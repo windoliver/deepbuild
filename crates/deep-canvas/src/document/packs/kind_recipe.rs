@@ -19,7 +19,7 @@ impl<'a> Resolved<'a> {
     fn word(&self, word: &str) -> Option<(&'a Pack, &'a Recipe)> {
         let mut found = self.by_name.values().filter_map(|pack| {
             let target = pack.aliases.get(word)?.get("target")?.as_str()?;
-            self.recipe(target).filter(|(p, _)| std::ptr::eq(*p, *pack))
+            self.recipe(target).filter(|(p, _)| p.id == pack.id)
         });
         let first = found.next()?;
         found.next().is_none().then_some(first)

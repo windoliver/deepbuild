@@ -11,7 +11,7 @@ fn foreign(text: &str, sealed: &Sealed, resolved: &Resolved<'_>, packs: &Packs) 
     ) {
         return false;
     }
-    let named = |pack: &Pack| resolved.by_name.values().any(|p| std::ptr::eq(*p, pack));
+    let named = |pack: &Pack| resolved.by_name.values().any(|p| p.id == pack.id);
     let rows: Vec<(&Pack, &str)> = packs
         .all()
         .flat_map(|p| p.census.iter().map(move |r| (p, r)))
