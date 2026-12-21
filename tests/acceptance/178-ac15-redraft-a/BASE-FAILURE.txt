@@ -1,0 +1,21 @@
+#178 criterion 15, blind redraft a, at the base a98f272d5d (with the acceptance folders on top, dff8b63ad0), attempted
+once on the reference Mac (Mac17,10, macOS 27.2), node v26.14.0, 2026-12-20.
+
+$ node node_modules/typescript/bin/tsc -p tests/acceptance/178-ac15-redraft-a/tsconfig.json
+(no output)
+tsc exit 0
+
+$ PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+    node scripts/throttle.mjs test --wait 45 -- npx vitest run --root tests/acceptance/178-ac15-redraft-a \
+    --testTimeout=600000 --hookTimeout=7200000
+INCONCLUSIVE no grant: no test grant came within 45 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+exit 3
+
+Not run: the throttle gave no test grant within its 45-minute wait, so the file did not run at the base and no test
+result is recorded here. This is INCONCLUSIVE, not a pass, and it was not run bare.
+
+What the base would show: its crates name none of path_traced, oidn or denoise_albedo_one_at_delta_hit (grep -rl over
+crates/ --include='*.rs' finds 0 files for each). The true final's test needs a receipt.final with the samples asked
+and its denoise, which no base reply carries, so it fails on its first final; the twin's test fails on the planted name
+deep-gpu refuses.
