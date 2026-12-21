@@ -1266,6 +1266,7 @@ pub mod mapped;
 mod probes;
 pub use holds_3d::has_3d;
 mod puff;
+mod readout_doc;
 mod shown;
 pub mod vertices;
 mod xy;
@@ -1273,6 +1274,7 @@ use cascades::cascades;
 use chunked::encode8;
 use probes::probes;
 use puff::puff;
+use readout_doc::readout_doc;
 use shown::shown;
 use xy::xy;
 
@@ -2448,18 +2450,8 @@ fn evaluate_one(
 
     // A readout sits in the view's top-left corner, its text the template's (#419), filled from
     // the values that move the parts at t; a figure's card stacks its lines below (#504).
-    let shown = (!readout_items.is_empty() || map.contains_key("card")).then(|| {
-        let mut shown = eval::shown_doc(map, program, &state);
-        if let Some(own) = shown.get_mut("items").and_then(Value::as_object_mut) {
-            own.extend(
-                beside
-                    .items
-                    .iter()
-                    .map(|(id, item)| (id.clone(), item.clone())),
-            );
-        }
-        shown
-    });
+    let shown = (!readout_items.is_empty() || map.contains_key("card"))
+        .then(|| readout_doc(map, program, &state, beside));
     let card: Vec<(String, Value)> = shown
         .as_ref()
         .map(|s| {

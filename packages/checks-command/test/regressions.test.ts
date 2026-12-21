@@ -1046,3 +1046,17 @@ describe('a run that leaves a read-only folder in its temp folder', () => {
     }
   }, 60_000);
 });
+
+describe('a score check reports its number through its test tool', () => {
+  it("node:test's score diagnostic and Vitest's score meta are the run's score; a run that reports none has none", async () => {
+    const own = folder({ 'package.json': '{ "type": "module" }\n', 'a.test.mjs': `import { test } from 'node:test';\ntest('the bundle', (t) => { t.diagnostic('score 7'); });\ntest('exists', () => {});\n` });
+    const node = await runCommandCheck(check(own, { spec: { ...VITEST, runner: 'node --test' } }));
+    expect([node.outcome, node.score], node.output.stdout).toEqual(['passed', 7]);
+    const vite = await runCommandCheck(check(project({ 'a.test.ts': `test('the bundle', ({ task }) => { task.meta.score = 9; });\n` })));
+    expect([vite.outcome, vite.score], vite.output.stdout).toEqual(['passed', 9]);
+    for (const said of ['', "t.diagnostic('score  ');"]) {
+      writeFileSync(join(own, 'a.test.mjs'), `import { test } from 'node:test';\ntest('the bundle', (t) => { ${said} });\n`);
+      expect((await runCommandCheck(check(own, { spec: { ...VITEST, runner: 'node --test' } }))).score, said).toBe(null);
+    }
+  }, 120_000);
+});

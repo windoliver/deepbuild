@@ -22,11 +22,13 @@ mod guards;
 mod gzip;
 mod lottie;
 mod mattes;
+mod mesh_files;
 mod page;
 mod paths;
 mod pdf;
 mod planes;
 mod pptx;
+mod printed;
 mod program;
 mod qualify;
 mod reuse;
@@ -42,6 +44,7 @@ pub(crate) mod tools;
 pub(crate) mod ship;
 mod sources;
 mod subset;
+mod usd;
 mod web;
 mod web_gpu;
 mod web_sound;
@@ -650,6 +653,8 @@ pub struct Job {
     pub mattes: Option<Value>,
     /// #1042: `web: {sources}` (or `video.web`), the web player's public sources.
     pub web: Value,
+    pub print: Option<Value>,
+    pub series: Value,
     pub share: Value,
     /// #231: `purpose: draft`: an export that runs film.blank and frames.finite but not the
     /// delivery decode, stays in the app's store and is never shared, attached or sent.
@@ -701,6 +706,8 @@ impl Default for Job {
             gltf: Value::Null,
             mattes: None,
             web: Value::Null,
+            print: None,
+            series: Value::Null,
             share: Value::Null,
             draft: false,
             readings: Vec::new(),
@@ -923,6 +930,8 @@ pub fn parse(c: &Map<String, Value>) -> Option<Job> {
             .or_else(|| video.and_then(|v| v.get("web")))
             .cloned()
             .unwrap_or(Value::Null),
+        print: c.get("target").and_then(|t| t.get("page")).cloned(),
+        series: c.get("series").cloned().unwrap_or(Value::Null),
         share: c
             .get("share")
             .or_else(|| video.and_then(|v| v.get("share")))

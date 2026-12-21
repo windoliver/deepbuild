@@ -1,7 +1,7 @@
 {
   "core": {
     "version": "0.0.0",
-    "digest": "c355196c27450bd483b14fd127316895717dd85b8687993ecc4291f4e9e5e393",
+    "digest": "6b69febd74877c65a39c2ac46527069f3ee003da5fa193c6fc790eccc7acb804",
     "verdict": "PASS",
     "parts": {
       "fixtures": "PASS",
@@ -275,7 +275,7 @@
   },
   "physics": {
     "version": "1.0.0",
-    "digest": "78a39c42d72aab28aa8fc56649abe7cc0e0f83108b5857e4dcd71148940a4d69",
+    "digest": "c6d97eb30b7057f3364f177d5d6ba6060701a79d695e70cde49173acba100bac",
     "verdict": "PASS",
     "parts": {
       "fixtures": "PASS",
@@ -340,7 +340,7 @@
   },
   "scene3d": {
     "version": "1.0.0",
-    "digest": "e258a657a5ce597f9dc5e4ea44313708a8c4d2750a9e6b6edc2d97bdbde8bcfe",
+    "digest": "c6f31d73bfc6c095de5c2ea017b3a242b9a857b3ba0c71ec5df62bb58f47da28",
     "verdict": "PASS",
     "parts": {
       "fixtures": "PASS",
@@ -352,6 +352,7 @@
       "repair_loop": "PASS",
       "time_order": "PASS",
       "catalog": "PASS",
+      "registries": "PASS",
       "references": "PASS"
     }
   },

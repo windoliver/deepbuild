@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: taste.test.ts builds deep-canvas-render and deep-gpu with cargo through scripts/lease and runs copies of them, draws on the Mac's GPU, and writes target/acceptance/1371-redraft-ac9a/", "timed": [], "slow": ["taste.test.ts"] }

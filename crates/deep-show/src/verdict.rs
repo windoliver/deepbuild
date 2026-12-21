@@ -19,10 +19,15 @@ use crate::hub::{Hub, Planted, Requirement, Show};
 use crate::kit::catalog::fix_of;
 use crate::{evidence::keep_pictures, shared::knows};
 
+mod brief_sweeps;
 mod certainty;
 mod changes;
+mod film_row;
+mod import_question;
 mod missing;
 mod stylized;
+use brief_sweeps::with_brief_sweeps;
+use film_row::film_row;
 use missing::{blocked_rows, missing_packs, missing_rows};
 
 /// A document the hub holds, at its current revision.
@@ -41,6 +46,7 @@ struct Timing {
 
 /// The core's honest-numbers check kind (canvas primitives: Honest numbers, the check).
 const HONEST: &str = "honest_numbers";
+const HIDDEN_CLAMP: &str = "hidden_clamp";
 
 /// The core's determinism check kind (Check input).
 const DETERMINISM: &str = "document.determinism";
@@ -863,6 +869,10 @@ impl<'a> Hub<'a> {
         if let Some(judged) = self.material_plausible(r, docs, &row) {
             return judged;
         }
+        if let Some(question) = self.import_question(&kind, &r.check) {
+            let b = json!({"code": "decision_needed", "question": question});
+            return done(row, "BLOCKED", vec![b]);
+        }
         let core = CORE_CHECK_KINDS.contains(&kind.as_str());
         let registered = if core { None } else { sealed.check_kind(&kind) };
         if !core && registered.is_none() {
@@ -932,10 +942,13 @@ impl<'a> Hub<'a> {
             // Checked with the pack store, so a deliverable that names an installed pack resolves
             // it, as its show did (#200).
             let checked = check_packed(cur.doc, sealed, &self.packs);
+            let lists_gltf = kind == "export" && r.check["target"] == "gltf";
             if !self.planted(Planted::ChecksSkipUnknownKind) {
                 let reads_particles =
                     kind == deep_canvas_effects::audit::KIND && crate::probe::draws_3d(cur.doc);
-                unknown_by_kind(&checked.notices, reads_particles, &mut by_kind);
+                if !lists_gltf {
+                    unknown_by_kind(&checked.notices, reads_particles, &mut by_kind);
+                }
                 blocked.extend(missing_rows(&checked.notices));
             }
             // A document that requires a canvas module the build lacks is BLOCKED, never a
@@ -1204,6 +1217,14 @@ impl<'a> Hub<'a> {
                         &checked.lowered,
                         &input,
                     ));
+                    if lists_gltf {
+                        let unheld = self.gltf_deliverable(doc, cur.doc, &input);
+                        raised.extend(
+                            unheld
+                                .into_iter()
+                                .map(|(id, r)| raised_json(self, &kind, &m.name, &id, r)),
+                        );
+                    }
                 }
             }
             if honest {
@@ -1328,6 +1349,20 @@ impl<'a> Hub<'a> {
         if let Err(r) = self.inline_tables(&mut doc) {
             return Err(json!({"code": r.code, "kind": HONEST, "ids": [], "path": r.path}));
         }
+        if std::env::var("DEEP_1371_PLANT").as_deref() == Ok(HIDDEN_CLAMP) {
+            for item in doc["items"]
+                .as_object_mut()
+                .into_iter()
+                .flat_map(|i| i.values_mut())
+            {
+                if let Some(clamp) = item
+                    .pointer_mut("/params/height/clamp")
+                    .and_then(Value::as_object_mut)
+                {
+                    clamp.remove("disclose");
+                }
+            }
+        }
         let empty = serde_json::Map::new();
         let (mut numbers, issues) =
             deep_canvas_marks::check::numbers(doc.as_object().unwrap_or(&empty));
@@ -1409,57 +1444,10 @@ fn data_assets(item: &Value) -> impl Iterator<Item = &str> {
     list.into_iter().flatten().filter_map(Value::as_str)
 }
 
-/// #457: camera.framing's `sweeps: from_brief` (its default) as the claim's brief's own
-/// `sweeps`, which it runs across; a brief with none sweeps nothing.
-fn with_brief_sweeps(r: &Requirement, brief: Option<&Value>) -> Requirement {
-    let mut check = r.check.clone();
-    if check["kind"] == deep_canvas_loop::framing::KIND
-        && check.get("sweeps").is_none_or(|s| s == "from_brief")
-    {
-        if let Some(m) = check.as_object_mut() {
-            match brief
-                .and_then(|b| b.get("sweeps"))
-                .filter(|s| s.is_object())
-            {
-                Some(s) => m.insert("sweeps".into(), s.clone()),
-                None => m.remove("sweeps"),
-            };
-        }
-    }
-    Requirement {
-        id: r.id.clone(),
-        check,
-    }
-}
-
 /// Adds `ms` (or a count) to a row's timing `key`, summed over its deliverables (#457).
 fn add_timing(timing: &mut Map<String, Value>, key: &str, v: f64) {
     let was = timing.get(key).and_then(Value::as_f64).unwrap_or(0.0);
     timing.insert(key.into(), json!(was + v));
-}
-
-/// #407: a film audit's or flicker check's row: BLOCKED where it can't decide (a script with no
-/// stated rate, a locale no caption profile covers), FAIL on any error, else PASS, with the parts
-/// it didn't run listed and never passed.
-fn film_row(r: &Requirement, issues: &[Value], blocked: &[Value], not_run: &[&str]) -> Value {
-    let mut row = Map::new();
-    row.insert("id".into(), json!(r.id));
-    row.insert("kind".into(), r.check["kind"].clone());
-    row.insert("machines".into(), json!("any"));
-    row.insert("determinism".into(), json!("exact"));
-    row.insert("issues".into(), json!(issues));
-    if !not_run.is_empty() {
-        row.insert("not_run".into(), json!(not_run));
-    }
-    if !blocked.is_empty() {
-        return done(row, "BLOCKED", blocked.to_vec());
-    }
-    let result = if issues.iter().any(|i| i["severity"] == "error") {
-        "FAIL"
-    } else {
-        "PASS"
-    };
-    done(row, result, Vec::new())
 }
 
 /// A module's check kind run on the lowered document for the check input `input`: its errors

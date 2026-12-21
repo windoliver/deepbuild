@@ -33,6 +33,7 @@ pub const OUT_OF_RANGE: &str = "grid.out_of_range";
 pub enum Sample {
     Nearest,
     Smooth,
+    Cells,
 }
 
 /// The wrong programs a proof plants into the rebuild.
@@ -546,7 +547,7 @@ pub fn pixel(
         g.classes[y * g.cols + x]
     };
     let own = at(u.floor() as i64, v.floor() as i64);
-    if g.sample == Sample::Nearest || own == OUT {
+    if g.sample != Sample::Smooth || own == OUT {
         return colors[own as usize];
     }
     let (fx, fy) = (u - 0.5, v - 0.5);

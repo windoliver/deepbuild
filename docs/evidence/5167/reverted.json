@@ -1,0 +1,53 @@
+{
+ "entries": [
+  {
+   "ask": "ask:01MACJ1SA1X7SST4T99JQAHRP6",
+   "step": "recorded",
+   "entry": "01MACJ2NP5QN99F9KNJSJ846N3",
+   "issue": 100,
+   "attempt": 1,
+   "run": "run:01MACJ1TV1B218HD0M1TSB790Q",
+   "agent": "claude-code",
+   "approach": null,
+   "lines": [
+    {
+     "req": "req:taskacmeshop100#R2",
+     "outcome": "FAIL",
+     "line": "req:taskacmeshop100#R2 FAIL",
+     "evidence": [],
+     "runs": []
+    }
+   ],
+   "check": false,
+   "by": null
+  }
+ ],
+ "attempts": [
+  {
+   "step": "started",
+   "attempt": 1,
+   "cause": "none"
+  },
+  {
+   "step": "ended",
+   "attempt": 1,
+   "cause": "landed with your call open"
+  },
+  {
+   "step": "started",
+   "attempt": 2,
+   "cause": "none"
+  }
+ ],
+ "verdicts": [
+  {
+   "outcome": "FAIL",
+   "requirements": [
+    "req:taskacmeshop100#R1 PASS",
+    "req:taskacmeshop100#R2 FAIL"
+   ]
+  }
+ ],
+ "main": "open 100\n",
+ "brief": "Work issue #100: Issue 100. This is attempt 2: you start again from main, where the last change landed and was reverted.\nAttempt 1: claude-code on claude-haiku-5-5, ended landed with your call open: landed at cc3563dd815ec986089376f53187279667744645; your calls settle the look of #100's change is right to you.\nYou sent its change back on ask:01MACJ2J6QJW0NKXE4FS57TVSD (\"the look of #100's change is right to you\"): Keep the look it had..\nWhen your change is ready, commit it, push the branch and open a pull request whose body says Closes #100.\nDead ends, from the record: each earlier attempt that ended without landing, or whose landing was reverted, with the verdict lines and evidence handles that ended it.\n- Dead end 01MACJ2NP5QN99F9KNJSJ846N3, attempt 1 in claude-code: req:taskacmeshop100#R2 FAIL."
+}

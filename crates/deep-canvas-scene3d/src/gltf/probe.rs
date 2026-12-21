@@ -13,7 +13,7 @@ use super::{
 
 pub const IMPORTER: &str = "deep-gltf@1.0.0";
 
-pub const PLANTED: [&str; 61] = [
+pub const PLANTED: [&str; 63] = [
     "admits_required_extension",
     "instancing_ignored",
     "instancing_outside_node",
@@ -75,6 +75,8 @@ pub const PLANTED: [&str; 61] = [
     "clip_after_pose",
     "blend_toward_next_step",
     "pose_normalizes_long_quat",
+    "bone_boxes_ungrown",
+    "drops_app_attributes",
 ];
 
 // fixed: the one planted program a run names, set once at its start
@@ -668,6 +670,7 @@ fn probed(
     let mut report = report(&doc, sha, &ids, &im, meshes, counts);
     skeleton_report(&skeleton, &mut report);
     report["probe"]["mesh"]["targets"] = json!(super::morph::probed(&doc));
+    report["probe"]["mesh"]["attributes"] = json!(own_attribute_rows(&doc));
     let warned: Vec<Value> = (conformance::warnings(&doc).into_iter())
         .map(|(code, path)| {
             let what = format!(
@@ -992,4 +995,22 @@ pub fn held(
             })
         })
         .collect()
+}
+
+fn own_attribute_rows(doc: &Value) -> Vec<Value> {
+    let mut out: Vec<Value> = Vec::new();
+    let meshes = doc.get("meshes").and_then(Value::as_array);
+    for (m, mesh) in meshes.into_iter().flatten().enumerate() {
+        let prims = mesh.get("primitives").and_then(Value::as_array);
+        for prim in prims.into_iter().flatten() {
+            for (name, lanes, _) in super::own_attributes(doc, prim) {
+                let ty = ["f32", "vec2", "vec3", "vec4"][lanes - 1];
+                let row = json!({"mesh": m, "name": name, "type": ty});
+                if !out.contains(&row) {
+                    out.push(row);
+                }
+            }
+        }
+    }
+    out
 }

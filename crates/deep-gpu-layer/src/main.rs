@@ -20,6 +20,7 @@ use deep_scene3d_render::ao::Planted as AoPlant;
 mod allocations;
 mod axes;
 mod backend_name;
+mod bad_input;
 mod blur;
 mod budget;
 mod buffer_call;
@@ -36,11 +37,13 @@ mod cuts;
 mod decision;
 mod effects;
 mod emission;
+mod env_plant;
 mod envelope;
 #[cfg(feature = "test-faults")]
 mod faults;
 mod fed;
 mod film;
+mod finals;
 mod fix;
 mod fixtures;
 mod flat;
@@ -135,6 +138,7 @@ use serde_json::{json, Value};
 // through too.
 pub(crate) use deep_groups_render::{drawn, groups, lightfx};
 
+use crate::bad_input::bad_input;
 use crate::decision::Decision;
 use crate::scene::Scene;
 use crate::serve::serve;
@@ -1164,6 +1168,7 @@ impl Planted {
                         .chain(deep_scene3d_render::air::PLANTED)
                         .chain(deep_scene3d_render::colored::PLANTED)
                         .chain([deep_canvas_scene3d::atmosphere::PLANTED])
+                        .chain([deep_canvas_scene3d::inset::LIT_DRAPE])
                         .chain([deep_canvas_scene3d::volume::PLANTED_BACKGROUND_FOG])
                         .chain(deep_scene3d_render::volumes::PLANTED)
                         .chain(deep_scene3d_render::data_volume::PLANTED)
@@ -1182,6 +1187,8 @@ impl Planted {
                         .chain(deep_canvas_scene3d::gltf::groom::PLANTED)
                         .chain(envelope::OPENS_PLANTED)
                         .chain(op_arrays::PLANTED)
+                        .chain(finals::PLANTED)
+                        .chain(deep_scene3d_render::path::PLANTED.map(|p| p.0))
                         .find(|p| *p == name)?,
                 )
             }
@@ -1280,11 +1287,6 @@ impl App {
     }
 }
 
-fn bad_input() -> ! {
-    println!("{}", json!({"ok": false, "code": "bad_input"}));
-    std::process::exit(2);
-}
-
 fn main() {
     let mut args = std::env::args().skip(1);
     // #423: a copy of this binary started as the run's decode worker (deep-codecs).
@@ -1366,6 +1368,9 @@ fn main() {
             },
             _ => bad_input(),
         }
+    }
+    if let Some(p) = env_plant::lit_drape().filter(|_| planted.is_none()) {
+        (planted, planted_name) = (Planted::parse(&p), Some(p));
     }
     let Ok(vello) = marks2d::Gate::read(&spike, planted == Some(Planted::IgnoresSpike)) else {
         bad_input();
