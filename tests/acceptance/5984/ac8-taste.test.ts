@@ -2,7 +2,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
-  AC, REPO, TASTE, TIMEOUT, at, brief, docId, fixtureDoc, fixtureProgram, inconclusive, isObject, none, presentedFailures, putEvidence, readTaste,
+  AC, FIXTURE_LOOK, REPO, TASTE, TIMEOUT, at, brief, docId, fixtureDoc, fixtureProgram, inconclusive, isObject, none, presentedFailures, putEvidence, readTaste,
   runShow, scenario, sha256, showCall, useBin, useFolders, type JsonObject, type JsonValue,
 } from './helpers.ts';
 
@@ -20,7 +20,7 @@ describe(`${AC[8]} the recording of the fixture entering, holding and leaving a 
     const p = fixtureProgram();
     const ev = folders();
     const out = folders();
-    putEvidence(ev, [p]);
+    putEvidence(ev, [p, FIXTURE_LOOK]);
     const doc = docId(81);
     const file = join(out, NAME);
     const r = runShow(show(), scenario(ev, [doc], [

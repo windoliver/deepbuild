@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   AC, ARENA, CHILD, FIXTURE_PATHS, FIXTURE_RATES, FIXTURE_SPAN, FLICKS, STEP, TIMEOUT, blocked, brief, buildLinux, checkpointsOf, childAt, docId,
-  evalCall, failsSomeNaming, fixtureDoc, fixtureProgram, linuxBlocked, none, presentedFailures, putEvidence, runLinux, runShow, scenario, secs,
+  FIXTURE_LOOK, evalCall, failsSomeNaming, fixtureDoc, fixtureProgram, linuxBlocked, none, presentedFailures, putEvidence, runLinux, runShow, scenario, secs,
   seeded, showCall, str, useBin, useFolders, valuesOf, worldCall, type Checkpoint, type JsonObject, type Planted,
 } from './helpers.ts';
 
@@ -35,7 +35,7 @@ function shownOf(reply: JsonObject, t: number, what: string): Shown {
 function seekRun(planted?: Planted): { play: Shown[]; seek: Shown[] } {
   const p = fixtureProgram();
   const ev = folders();
-  putEvidence(ev, [p]);
+  putEvidence(ev, [p, FIXTURE_LOOK]);
   const [a, b] = [docId(61), docId(62)];
   const frames = sampledFrames();
   const played = [...frames].sort((x, y) => x - y);
@@ -84,7 +84,7 @@ describe(`${AC[6]} a 20 s fixture with three slow spans and a hold, seeked to 40
   it(`${AC[6]} its run replays on the second machine, linux/amd64 on the reference Mac, to the same full-state hash at every checkpoint`, () => {
     const p = fixtureProgram();
     const ev = folders();
-    putEvidence(ev, [p]);
+    putEvidence(ev, [p, FIXTURE_LOOK]);
     const doc = docId(63);
     const sc = scenario(ev, [doc], [showCall(doc, fixtureDoc(p)), worldCall(doc, ARENA)]);
     const mac = runShow(show(), sc, 'the fixture on this Mac');

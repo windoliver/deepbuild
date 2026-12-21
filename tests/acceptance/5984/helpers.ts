@@ -71,7 +71,8 @@ function assemblerBin(): string {
   return assembler;
 }
 
-export interface Program { name: string; bytes: Buffer; sha: string }
+export interface Stored { name: string; bytes: Buffer; sha: string }
+export type Program = Stored;
 export type Schedule = readonly (readonly [number, number])[];
 export interface Fire { slot: number; steps: readonly number[]; numbers?: readonly number[] }
 export interface Rules { name: string; rates: Schedule; once?: Schedule; fires?: readonly Fire[] }
@@ -111,8 +112,8 @@ export function rulesProgram(r: Rules): Program {
     rmSync(dir, { recursive: true, force: true });
   }
 }
-export function putEvidence(evidence: string, programs: readonly Program[]): void {
-  for (const p of programs) {
+export function putEvidence(evidence: string, files: readonly Stored[]): void {
+  for (const p of files) {
     mkdirSync(join(evidence, p.sha.slice(0, 2)), { recursive: true });
     writeFileSync(join(evidence, p.sha.slice(0, 2), p.sha.slice(2)), p.bytes);
   }
@@ -146,14 +147,15 @@ export const dynamicBody = (shape: string, material: string, pos: V3, extra: Jso
   ({ kind: 'dynamic', shapes: [{ shape, contact_material: material }], pose: { pos }, ...extra });
 export const poseOut = (body: string, item = body, extra: JsonObject = {}): JsonObject => ({ from: body, read: 'pose', to: `items/${item}/at`, ...extra });
 export const camera = (position: V3, target: V3): JsonObject => ({ kind: 'camera@1', params: { projection: 'perspective', position, target, fov: 45 } });
-export const markBox = (size: V3, pos: V3 = [0, 0, 0]): JsonObject => ({ kind: 'mark.box@1', params: { size }, at: { pos } });
+export const markBox = (size: V3, pos: V3 = [0, 0, 0], role?: string): JsonObject =>
+  ({ kind: 'mark.box@1', params: { size, ...(role ? { paint: { fill: { role } } } : {}) }, at: { pos } });
 export const logicItem = (p: Program, fires?: JsonObject, write: JsonObject = { type: 'f64', count: 1 }): JsonObject =>
   ({ kind: 'logic@1', params: { program: p.sha, step_rate: LOGIC_HZ, writes: { rate: write }, ...(fires ? { fires } : {}) } });
 export const logicRemap = (target: string, array = RATE_ARRAY): JsonObject => ({ target, map: { logic: { rate: array } } });
 
 export interface Scene {
   title: string; span: number; fps?: number; items: Record<string, JsonObject>; programs: readonly Program[];
-  worlds?: JsonObject; remaps?: JsonObject; clips?: JsonObject; placements?: JsonObject; effects?: boolean;
+  worlds?: JsonObject; remaps?: JsonObject; clips?: JsonObject; placements?: JsonObject; effects?: boolean; look?: Stored;
 }
 export function sceneDoc(s: Scene): JsonObject {
   const items: JsonObject = {};
@@ -162,7 +164,11 @@ export function sceneDoc(s: Scene): JsonObject {
     format: 1, profile: 'scene', title: s.title, description: `${s.title}: a #5984 acceptance fixture.`, size: [640, 360], camera: 'cam', seed: 5984,
     transport: { span: `${s.span}s`, frame_rate: [s.fps ?? 60, 1] },
     requires: { modules: { scene3d: '^1', physics: '^1', logic: '^1', ...(s.effects ? { effects: '^1' } : {}) } },
-    assets: Object.fromEntries(s.programs.map((p) => [`${p.name}_program`, { sha256: p.sha, license: LICENSE }])),
+    ...(s.look ? { look: { asset: `${s.look.name}@1`, theme: 'light' } } : {}),
+    assets: {
+      ...Object.fromEntries(s.programs.map((p) => [`${p.name}_program`, { sha256: p.sha, license: LICENSE }])),
+      ...(s.look ? { [s.look.name]: { sha256: s.look.sha, license: LICENSE } } : {}),
+    },
     ...(s.worlds ? { worlds: s.worlds } : {}),
     ...(s.remaps ? { time_remaps: s.remaps } : {}),
     ...(s.clips ? { clips: s.clips } : {}),
@@ -342,6 +348,13 @@ export function fixtureProgram(): Program {
     fires: [{ slot: 0, steps: [0] }, { slot: 4, steps: [240, 540, 900], numbers: [1] }, { slot: 16, steps: [170, 470, 830], numbers: [0] }],
   });
 }
+const LOOK_ID = 'arena-dusk';
+const LOOK_BYTES = Buffer.from(JSON.stringify({
+  id: LOOK_ID, description: 'A night arena: amber sparks, pale stone chunks and a blue hero on a dark floor.',
+  palette: { night: '#0d0f16', chalk: '#e8eaf0', ash: '#8b90a0', amber: '#ffb347', slate: '#2c3242', azure: '#37b6ff', bone: '#d9d4c7' },
+  roles: { ground: 'night', ink: 'chalk', muted: 'ash', accent: 'amber', floor: 'slate', hero: 'azure', stone: 'bone' },
+}));
+export const FIXTURE_LOOK: Stored = { name: LOOK_ID, bytes: LOOK_BYTES, sha: sha256(LOOK_BYTES) };
 export function fixtureDoc(p: Program): JsonObject {
   const shapes: JsonObject = { ground: { kind: 'box', half: [40, 0.5, 6] }, capsule: CAPSULE, chunk: { kind: 'box', half: [0.2, 0.2, 0.2] } };
   const bodies: JsonObject = { [FLOOR]: staticBox('ground', 'ground', [10, -0.5, 0]), [HERO]: heroBody([-6, STANDING, 0], { rate: 'document' }) };
@@ -353,18 +366,18 @@ export function fixtureDoc(p: Program): JsonObject {
   };
   const outputs: JsonObject = { [HERO]: poseOut(HERO), ...Object.fromEntries(DEBRIS.map((id) => [id, poseOut(id)])) };
   const items: Record<string, JsonObject> = {
-    cam: camera([6, 5, 18], [6, 1, -1]),
-    ground_mark: markBox([80, 0.1, 12], [10, -0.05, 0]),
-    [HERO]: markBox([0.6, 1.8, 0.6], [-6, STANDING, 0]),
-    ...Object.fromEntries(DEBRIS.map((id, i) => [id, markBox([0.4, 0.4, 0.4], [-2 + 3 * i, 0.2, -2.5])])),
+    cam: camera([5.25, 5, 10.9], [5.25, 1, -1]),
+    ground_mark: markBox([80, 0.1, 12], [10, -0.05, 0], 'floor'),
+    [HERO]: markBox([0.6, 1.8, 0.6], [-6, STANDING, 0], 'hero'),
+    ...Object.fromEntries(DEBRIS.map((id, i) => [id, markBox([0.4, 0.4, 0.4], [-2 + 3 * i, 0.2, -2.5], 'stone')])),
     [SPARKS]: {
-      kind: 'particles@1', at: { pos: [6, 0.4, -1.5] },
-      params: { count: 256, life: 1.2, emit: { rate: 60 }, motion: { ballistic: { v0: [2, 5], gravity: [0, -G, 0], drag: 0.3 } }, draw: 'spark', size: 3, opacity: 1, color: [{ at: 0, role: 'accent' }, { at: 1, role: 'accent' }] },
+      kind: 'particles@1', at: { pos: [5.25, 0.1, 2] },
+      params: { count: 256, life: 1.2, emit: { rate: 60 }, motion: { ballistic: { v0: [2, 5], gravity: [0, -G, 0], drag: 0.3 } }, draw: 'spark', size: 14, opacity: 1, color: [{ at: 0, role: 'accent' }, { at: 1, role: 'accent' }] },
     },
     [LOGIC]: logicItem(p, { [ARENA]: ['walk', 'hop', 'burst'] }),
   };
   return sceneDoc({
-    title: 'Slow spans and a hold in a sword-and-shadow arena', span: FIXTURE_SPAN, fps: 30, programs: [p], effects: true, items,
+    title: 'Slow spans and a hold in a sword-and-shadow arena', span: FIXTURE_SPAN, fps: 30, programs: [p], effects: true, look: FIXTURE_LOOK, items,
     worlds: { [ARENA]: world({ shapes, bodies, inputs, outputs }) },
     remaps: { [REMAP]: logicRemap(ARENA), [SPARKS_REMAP]: logicRemap(SPARKS) },
   });
