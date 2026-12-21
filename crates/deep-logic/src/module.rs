@@ -23,9 +23,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::OnceLock;
 
 use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
+use deep_canvas::contributed;
 use deep_canvas::kinds::{Entry as KindEntry, Param, ParamType, Version};
 use deep_canvas::refs::{self, Decl, Holds};
-use deep_canvas::contributed;
 use deep_canvas::registry::{
     Dependency, Equivalence, Implementation, Manifest, Module, Pin, Raised, Range, Registrar,
     Report, SealedOutline, Semver, StateClass, StepInput, Stepper,
