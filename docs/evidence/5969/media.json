@@ -1,0 +1,56 @@
+[
+  {
+    "name": "import-profile-after.png",
+    "bytes": 88434,
+    "sha256": "22bebfea97f34793322826b6a1519a89b4c4dcb820d1b700e070e523a99bac70",
+    "commit": "64b5a27b15c05b2d0452fd55e1653a45eb0aea8c"
+  },
+  {
+    "name": "import-record-after.png",
+    "bytes": 96810,
+    "sha256": "49a400ea81aedb49f973cc664e22e23438e247040a5a7d38e5411085c4f09df6",
+    "commit": "64b5a27b15c05b2d0452fd55e1653a45eb0aea8c"
+  },
+  {
+    "name": "import-save-after.png",
+    "bytes": 77847,
+    "sha256": "e8dc2f9f2b415525a1f2acb0f98f78cd6eb3d12915141cc7396101ec6b932abf",
+    "commit": "64b5a27b15c05b2d0452fd55e1653a45eb0aea8c"
+  },
+  {
+    "name": "open-save-after.mp4",
+    "bytes": 53646,
+    "sha256": "beb747f3dca647777f1dc9084a4e8d811e824ce95cd5a2d313130a298fb3360d",
+    "commit": "64b5a27b15c05b2d0452fd55e1653a45eb0aea8c"
+  },
+  {
+    "name": "open-save-after.png",
+    "bytes": 80647,
+    "sha256": "dd3e269f360e05fa2b4127beade465ffab83dea747d8e84f33db7e3050b85bfa",
+    "commit": "64b5a27b15c05b2d0452fd55e1653a45eb0aea8c"
+  },
+  {
+    "name": "open-save-before.png",
+    "bytes": 92394,
+    "sha256": "79cf1ab0a3d291951f159f2ce557455be612d028d04b002d6db6eea4b58c7933",
+    "commit": "64b5a27b15c05b2d0452fd55e1653a45eb0aea8c"
+  },
+  {
+    "name": "paused-first-after.png",
+    "bytes": 79621,
+    "sha256": "5edccc9541f3b87771aec4ab26f3897272a7d4126258e0644a609da901dcf3f3",
+    "commit": "64b5a27b15c05b2d0452fd55e1653a45eb0aea8c"
+  },
+  {
+    "name": "shell-page-before.png",
+    "bytes": 55566,
+    "sha256": "711f47840c44ac5081651a2300026fd9c97f73658e2081663c75ca0f1f902dca",
+    "commit": "64b5a27b15c05b2d0452fd55e1653a45eb0aea8c"
+  },
+  {
+    "name": "start-fresh-after.png",
+    "bytes": 79760,
+    "sha256": "baec24b3c0993b7f85bcbca39278ffe5809944cb6c45eb20d9f4cd4f492a4e14",
+    "commit": "64b5a27b15c05b2d0452fd55e1653a45eb0aea8c"
+  }
+]
