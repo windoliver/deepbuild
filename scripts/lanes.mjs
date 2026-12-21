@@ -1012,8 +1012,9 @@ export function unrunOf(key, cwd = root) {
   return { unrun, of: files.flat().length };
 }
 
-export function runLanes(lanes, { cwd = root, kept: key, fill = false, tree: treeOf, stall } = {}) {
+export function runLanes(lanes, { cwd = root, kept: key, fill = false, tree: treeOf, stall, timedWait } = {}) {
   const failures = [];
+  let refused = false;
   // A remote lane's far end passes its stall bound: each grant then waits while its class's grants change hands (#3350).
   // Every other run waits 30 minutes, as section 6's table says.
   const grantWait = stall === undefined ? ['--wait', '30'] : ['--stall', String(stall)];
@@ -1123,9 +1124,10 @@ export function runLanes(lanes, { cwd = root, kept: key, fill = false, tree: tre
             const line = reported?.command ?? [command, ...args], argv = join(directory, 'argv.json'), vitest = line[1]?.endsWith('vitest.mjs');
             if (vitest) writeFileSync(argv, JSON.stringify(line.slice(1)));
             const began = performance.now(), leased = [leaseScript, ...vitest ? [line[0], vitestScript, argv] : line];
-            result = spawnSync(...fill && shards ? [leased[0], leased.slice(1)] : [process.execPath, [throttle, cls, ...grantWait, '--', ...leased]], { cwd, env: { ...environment, ...reported?.env, ...reported && binaries ? { DEEP_BIN_DIR: join(binaries, 'bin') } : {} }, stdio: ['ignore', descriptor, descriptor] });
+            result = spawnSync(...fill && shards ? [leased[0], leased.slice(1)] : [process.execPath, [throttle, cls, ...cls === 'timed' && timedWait !== undefined ? ['--wait', String(refused ? 0 : timedWait)] : grantWait, '--', ...leased]], { cwd, env: { ...environment, ...reported?.env, ...reported && binaries ? { DEEP_BIN_DIR: join(binaries, 'bin') } : {} }, stdio: ['ignore', descriptor, descriptor] });
             output = readFileSync(log, 'utf8').trim();
             results = testsOf([command, ...args], cwd, { report, output, status: result.status });
+            refused ||= cls === 'timed' && Boolean(results?.noGrant);
             if (kept && shards) try { keptRead += JSON.parse(readFileSync(report, 'utf8')).kept?.read ?? 0; } catch {}
             if (kept && !shards) {
               if (wholeJob({ label: 'vitest', status: result.status, output, results })) kept.keep(job, names, results, performance.now() - began);

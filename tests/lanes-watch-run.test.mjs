@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
+import { join } from 'node:path';
 import { before, test } from 'node:test';
 import { aloneFile, inside, parallelFile, scene, timedParallelFile, until } from './acceptance/3297/helpers.mjs';
 
@@ -71,4 +72,18 @@ test('a lane other than unit runs its commands as written: an env-prefixed vites
   const run = spawnSync(process.execPath, ['--input-type=module', '-e', code], { cwd: live.tree, env: live.env, encoding: 'utf8', timeout: 10 * 60_000 });
   assert.equal(live.spans('t', () => true).length, 1, `${live.fileOf('t')} ran ${live.spans('t', () => true).length} times; the lane said: ${run.stdout.slice(-600)}`);
   assert.equal(run.status, 0, run.stdout.slice(-600));
+});
+
+test('given a timed wait, as the main watch gives one, a timed file another session\'s grant blocks waits that long for its grant and each timed file after it looks once', async () => {
+  const held = scene({ files: { [timedParallelFile(0)]: 't', [timedParallelFile(1)]: 'u' } });
+  const holder = spawn(process.execPath, [join(held.tree, 'scripts/throttle.mjs'), 'watch', '--', process.execPath, '-e', 'setTimeout(() => {}, 600000)'], { cwd: held.dir, env: held.env, detached: true, stdio: 'ignore' });
+  held.children.push({ stop: () => { try { process.kill(-holder.pid, 'SIGKILL'); } catch {} } });
+  assert.ok(await until(() => held.log().some(({ event, class: cls }) => event === 'granted' && cls === 'watch'), 60), 'the other session got no watch grant');
+  const command = [process.execPath, 'node_modules/vitest/vitest.mjs', 'run', held.fileOf('t'), held.fileOf('u')];
+  const code = `const m = await import(process.cwd() + '/scripts/lanes.mjs'); process.exitCode = m.runLanes([{ name: 'unit', fix: 'none', commands: [${JSON.stringify(command)}] }], { cwd: process.cwd(), timedWait: 0.05 });`;
+  const run = spawnSync(process.execPath, ['--input-type=module', '-e', code], { cwd: held.tree, env: held.env, encoding: 'utf8', timeout: 5 * 60_000 });
+  const waits = held.log().filter(({ event, class: cls }) => event === 'timeout' && cls === 'timed').map(({ wait }) => wait);
+  assert.deepEqual(waits, [0.05, 0], `the timed requests that got no grant waited ${JSON.stringify(waits)} min; the lane said: ${String(run.stdout).slice(-600)}`);
+  assert.deepEqual([held.spans('t', () => true).length, held.spans('u', () => true).length], [0, 0], 'a timed file ran with no timed grant');
+  assert.match(run.stdout, /INCONCLUSIVE unit/, run.stdout.slice(-600));
 });
