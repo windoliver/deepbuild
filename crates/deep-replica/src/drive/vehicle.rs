@@ -234,6 +234,7 @@ pub fn rides(document: &Value, play: &Value, bot: Option<&Value>) -> Result<Ride
 impl Physics {
     pub fn fields(&self, document: &Value, piece: &mut Value) {
         let items = document.get("items").and_then(Value::as_object);
+        let declared = &document["worlds"][self.id.as_str()]["inputs"];
         for (item, i) in items.into_iter().flatten() {
             let Some(list) = i
                 .pointer(&format!("/params/fires/{}", self.id))
@@ -245,8 +246,8 @@ impl Physics {
                 .iter()
                 .filter_map(Value::as_str)
                 .filter_map(|input| {
-                    let kind = &self.world.inputs.get(input)?.kind;
-                    Some((input.to_string(), json!(number_fields(kind))))
+                    let fields = number_fields(declared.get(input)?);
+                    Some((input.to_string(), json!(fields)))
                 })
                 .collect();
             if let Some(params) = piece.pointer_mut(&format!("/items/{item}/params")) {

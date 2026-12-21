@@ -243,7 +243,13 @@ fn bad(path: String, actual: &Value, what: String) -> Box<Refusal> {
 /// `v` as field `key` of `kind`, or its refusal.
 /// #194: the number fields of an input kind, in the kind's order: what a logic item that fires an
 /// input of this kind writes in its slot, after the count.
-pub fn number_fields(kind: &str) -> Vec<String> {
+pub fn number_fields(input: &Value) -> Vec<String> {
+    let kind = input.get("kind").and_then(Value::as_str);
+    let kind = kind.unwrap_or_default();
+    let moves_as_given = kind == "move"
+        && ["velocity", "to", "ray"]
+            .iter()
+            .any(|f| input.get(f).is_some());
     KINDS
         .iter()
         .find(|(n, _)| *n == kind)
@@ -251,6 +257,7 @@ pub fn number_fields(kind: &str) -> Vec<String> {
         .iter()
         .flat_map(|(n, f)| match f {
             Field::Num(..) => vec![n.to_string()],
+            Field::Fired(_) if moves_as_given => Vec::new(),
             Field::Fired(_) => (0..3).map(|i| format!("{n}.{i}")).collect(),
             _ => Vec::new(),
         })
