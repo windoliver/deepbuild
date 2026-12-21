@@ -39,6 +39,7 @@ pub(super) struct Declared {
     /// `circuit`: its nodes and parts, built into a table at check (#1181).
     circuit: Option<Value>,
     tiles: Option<Value>,
+    race: Option<Value>,
     /// The item's fields as given, for its bake key.
     given: String,
     live: Option<Value>,
@@ -82,6 +83,7 @@ pub(super) fn declared(id: &str, params: &Map<String, Value>) -> Result<Declared
             "separation",
             "circuit",
             "tiles",
+            "race",
             "behave",
             "source",
             "live",
@@ -381,6 +383,7 @@ pub(super) fn declared(id: &str, params: &Map<String, Value>) -> Result<Declared
         separation: params.get("separation").cloned(),
         circuit: params.get("circuit").cloned(),
         tiles: params.get("tiles").cloned(),
+        race: params.get("race").cloned(),
         given: Value::Object(params.clone()).to_string(),
         live: params.get("live").cloned(),
     })
@@ -742,6 +745,9 @@ pub(super) fn declarations(piece: &Value) -> Result<Declarations, Refused> {
         }
         // A floor path steps nothing: a lane graph is built from it (#981).
         if item.get("kind").and_then(Value::as_str) == Some("path@1") {
+            continue;
+        }
+        if item.get("kind").and_then(Value::as_str) == Some("curve@1") {
             continue;
         }
         if item.get("kind").and_then(Value::as_str) == Some(crate::pages::cells::KIND) {
@@ -1220,6 +1226,10 @@ pub fn check_in(
                 Some(std::sync::Arc::new(t))
             }
         };
+        if let Some(v) = &d.race {
+            let race = crate::race::build(v, piece, d.step).map_err(|r| logic_refused(id, r))?;
+            assets.push((rewrite::hash(&race.bytes), race.bytes));
+        }
         for sha in &d.assets {
             assets.push((sha.clone(), asset(sha).ok_or_else(|| missing("data", sha))?));
         }

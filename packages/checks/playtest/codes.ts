@@ -68,6 +68,18 @@ export const CODES = {
     meaning: 'In a soak\'s long run, a window\'s logic memory, save size or p99 step time passed the brief\'s limit.',
     fix: 'Open the window named: free what the piece keeps growing, or keep a step\'s work and a save within the limits.',
   },
+  'race.on_course': {
+    meaning: 'In a run of a piece that races, a car\'s chassis centre was further from the declared line than half the course\'s width less half the car\'s.',
+    fix: 'Open the run at the step named and slow the car for the bend, narrow its lane or widen the course there.',
+  },
+  'race.ram': {
+    meaning: 'In a run of a piece that races, a car hit one ahead of it that was moving under 1 m/s.',
+    fix: 'Open the run at the step named: have the car pass or wait behind the one ahead, and give it the room its brakes need.',
+  },
+  'race.field': {
+    meaning: 'The interval of the share of a bot\'s runs whose field came home with its spread, the seconds from the first car home to the last, inside the brief\'s band lies wholly outside the share it asks for.',
+    fix: 'Read the spreads the failure lists: spread the cars\' skills to widen the field, or bring them together to narrow it.',
+  },
   'rules.listed_refused': {
     meaning: 'A row the piece listed, put as its entry from a state a run reached, wasn\'t taken: accepted didn\'t rise, refused did, or nothing else changed.',
     fix: 'List only what the piece takes from that state, or take what it lists, at the run and step named.',

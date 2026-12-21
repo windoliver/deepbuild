@@ -48,6 +48,8 @@ fn played(sk: &Skeleton, clip: usize, seconds: f64) -> Vec<M34> {
         from: None,
         mask: None,
         mirror: None,
+        lap: None,
+        mix: false,
     }])
 }
 

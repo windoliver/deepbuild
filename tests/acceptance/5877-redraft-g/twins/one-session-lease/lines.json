@@ -1,0 +1,12 @@
+{
+  "packages/extension-host/src/host.ts": [
+    {
+      "find": [
+        "        const reply = await inTurn(this.options.leases, `ext:${id}#${String(given)}`, r.frames, this.options.plant === 'lease-grants-one-session-every-replica', () => this.plays.of(given, ext) === running, (lease) => replicaOf(this.options.replica)({ ...r, call: 'play', piece: target, lease }));"
+      ],
+      "wrong": [
+        "        const reply = await inTurn(this.options.leases, `ext:${id}#${String(given)}`, r.frames, true, () => this.plays.of(given, ext) === running, (lease) => replicaOf(this.options.replica)({ ...r, call: 'play', piece: target, lease }));"
+      ]
+    }
+  ]
+}
