@@ -123,6 +123,38 @@ fn torn() -> (Value, Vec<u8>) {
     (doc, bytes)
 }
 
+fn gridded(id: &str, params: Value, bytes: &[u8]) -> Value {
+    let sha = deep_canvas::canon::sha256_hex(bytes);
+    let mut doc = fixture(id, params);
+    doc["assets"] = json!({"cover": {"sha256": sha, "license": "CC0-1.0"}});
+    doc["description"] = json!("A map whose grid doesn't draw on it.");
+    doc["items"]["classes"] = json!({"id": "classes", "kind": "scale@1", "name": "Classes", "order": "a2",
+        "params": {"type": "classes", "breaks": [1.5], "closed": "left", "roles": ["ink", "muted"],
+            "missing": {"role": "muted", "label": "No data"}}});
+    doc["items"]["cities"]["params"] =
+        json!({"mark": "grid", "asset": "cover", "scale": "classes"});
+    doc
+}
+
+fn lon_lat_grid() -> Vec<u8> {
+    let mut out = b"GEOGRID1".to_vec();
+    for v in [1u32, 2, 1, 0] {
+        out.extend(v.to_le_bytes());
+    }
+    for v in [108.0f64, 35.0, 2.0, 2.0] {
+        out.extend(v.to_le_bytes());
+    }
+    let crs = crate::grid::LON_LAT;
+    out.extend((crs.len() as u32).to_le_bytes());
+    out.extend(5u32.to_le_bytes());
+    out.extend(crs.bytes().chain("class".bytes()));
+    out.resize(out.len().div_ceil(8) * 8, 0);
+    out.extend([1u8, 2]);
+    out.resize(out.len().div_ceil(8) * 8, 0);
+    out.push(0);
+    out
+}
+
 fn register(r: &mut Registrar) {
     r.kind(projection(), &[], "").drawn(Value::clone).described(
         "where longitude and latitude land: one projection a map's marks, lines and regions read",
@@ -189,4 +221,34 @@ fn register(r: &mut Registrar) {
         .planted()
         .fixture_assets(vec![bytes])
         .sidecar(json!({"codes": [BAD_SHAPES, "unknown_kind"], "checks": [{"kind": "document.validate"}]}));
+    let torn = b"a grid torn from its header".to_vec();
+    r.fixture(
+        "geo-torn-grid",
+        gridded(
+            "geo-torn-grid",
+            json!({"kind": "equirectangular", "center": [110, 34], "scale": 0.5}),
+            &torn,
+        ),
+        None,
+    )
+    .planted()
+    .fixture_assets(vec![torn])
+    .sidecar(
+        json!({"codes": [BAD_GRID, "unknown_kind"], "checks": [{"kind": "document.validate"}]}),
+    );
+    let grid = lon_lat_grid();
+    r.fixture(
+        "geo-far-grid",
+        gridded(
+            "geo-far-grid",
+            json!({"kind": "albers", "center": [110, 34], "parallels": [25, 47], "scale": 0.5}),
+            &grid,
+        ),
+        None,
+    )
+    .planted()
+    .fixture_assets(vec![grid])
+    .sidecar(
+        json!({"codes": [GRID_CRS, "unknown_kind"], "checks": [{"kind": "document.validate"}]}),
+    );
 }
