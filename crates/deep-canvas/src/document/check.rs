@@ -604,8 +604,9 @@ fn module_checks(
         let Some(c) = o.op.cost else {
             continue;
         };
+        let applies = o.op.applies_in(lowered);
         for (id, item) in items {
-            if !o.op.applies.is_none_or(|a| a(lowered, id, item)) {
+            if !applies(id, item) {
                 continue;
             }
             let ms = c(item);
