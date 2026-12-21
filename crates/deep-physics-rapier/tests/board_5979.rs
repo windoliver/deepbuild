@@ -87,13 +87,13 @@ fn a_crouch_let_go_on_a_wide_ground_stands_up() {
 
 const SLOWED: u32 = 4;
 
-fn slowed_by_the_cart(steps: u32, friend: Option<Value>, track: Value) -> Value {
+fn slowed_by_the_cart(steps: u32, seat: Value, friend: Option<Value>, track: Value) -> Value {
     let mut bodies = json!({
         "ground": {"kind": "static", "shapes": [{"shape": "ground", "contact_material": "m"}],
                    "pose": {"pos": [0, -0.5, 0]}},
         "cart": {"kind": "dynamic", "shapes": [{"shape": "hull", "contact_material": "m"}],
                  "pose": {"pos": [0, 0.5, 0]},
-                 "anchors": {"seat": [0, 0.4, 0], "left": [LEFT, 0.4, 0]}},
+                 "anchors": {"seat": seat, "left": [LEFT, 0.4, 0]}},
         "hero": hero(LEFT + 0.5, 0.0, json!({"rate": "document", "board": {"exits": ["left"]}}))
     });
     let mut walkers = vec!["hero"];
@@ -142,7 +142,7 @@ fn a_hero_on_document_time_boards_and_leaves_between_the_steps_of_a_slowed_world
         entry(board, "board", "hero", json!({"body": "cart"})),
         entry(leave, "leave", "hero", json!({})),
     ]);
-    let reply = slowed_by_the_cart(12 * SLOWED, None, track);
+    let reply = slowed_by_the_cart(12 * SLOWED, json!([0, 0.4, 0]), None, track);
     let hero = along(&reply["document"]["bodies"]["hero"], 0);
     let cart = along(&reply["bodies"]["cart"], 0);
     let seated = &hero[board as usize + 1..=leave as usize];
@@ -168,13 +168,14 @@ fn a_seated_hero_stops_no_one_between_the_steps_of_a_slowed_world() {
             track.push(entry(board as u32, "board", "hero", onto));
         }
         let friend = hero(LEFT + 0.5, -apart, json!({"rate": "document"}));
-        let reply = slowed_by_the_cart(60, Some(friend), json!(track));
+        let open_seat = json!([LEFT + 0.5, 0.4, 2]);
+        let reply = slowed_by_the_cart(60, open_seat, Some(friend), json!(track));
         along(&reply["document"]["bodies"]["friend"], 2)
     };
     let stopped = friend_walks(false);
     assert!(stopped[60] < 0.0, "a hero on foot stops no one: {stopped:?}");
     let passes = friend_walks(true);
-    let stalled: Vec<usize> = (board + 1..60)
+    let stalled: Vec<usize> = (board..60)
         .filter(|k| passes[k + 1] - passes[*k] < 0.9 * speed / 120.0)
         .collect();
     assert_eq!(stalled, Vec::<usize>::new(), "{passes:?}");
