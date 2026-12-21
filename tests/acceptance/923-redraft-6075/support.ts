@@ -184,6 +184,7 @@ class Replica {
   private next(ms: number): Promise<Obj> {
     if (this.exited) return Promise.resolve({ exited: true, stderr: this.log() });
     return new Promise((done) => {
+      // deadline: a replica that neither answers nor exits under this machine's load
       const timer = setTimeout(() => done({ timedOut: ms }), ms);
       this.waiting.push((line) => { clearTimeout(timer); done(line); });
     });
