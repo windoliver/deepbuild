@@ -343,6 +343,7 @@ impl Vehicles {
             (c.spin, c.slips) = (spin, slips);
             if plant == Plant::DropSpinRate {
                 c.spin.iter_mut().for_each(|s| *s = 0.0);
+                c.turned.iter_mut().for_each(|t| *t = 0.0);
             }
             if plant == Plant::DropEngineSpeed {
                 c.engine = 0.0;
@@ -363,7 +364,6 @@ impl Vehicles {
                     .map(|(i, (name, w))| deep_canvas_physics::backend::TyreState {
                         name: name.clone(),
                         tyre: w.tyre.is_some(),
-                        spin_speed: c.spin[i].to_degrees(),
                         slip_ratio: c.slips[i].0,
                         slip_angle: c.slips[i].1,
                     })

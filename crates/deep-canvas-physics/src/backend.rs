@@ -320,7 +320,6 @@ pub const HELD_TYRE_LINE_FIELDS: [&str; 8] = [
 pub struct TyreState {
     pub name: String,
     pub tyre: bool,
-    pub spin_speed: f64,
     pub slip_ratio: f64,
     pub slip_angle: f64,
 }

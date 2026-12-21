@@ -153,7 +153,6 @@ fn state(v: &VehicleState, d: Option<&DriveState>) -> Value {
         .zip(&d.wheels)
     {
         if t.tyre {
-            w["spin_speed"] = json!(t.spin_speed);
             w["slip_ratio"] = json!(t.slip_ratio);
             w["slip_angle"] = json!(t.slip_angle);
         }
