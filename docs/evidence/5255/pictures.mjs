@@ -11,7 +11,13 @@ const dir = mkdtempSync(join(tmpdir(), 'deep-5255-pictures-'));
 mkdirSync(outDir, { recursive: true });
 const tilde = (text) => text.split(homedir()).join('~').split(dir).join('<tmp>');
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
-const tagged = (path) => execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=color_transfer,color_primaries', '-of', 'csv=p=0', path], { encoding: 'utf8' }).trim();
+const tagged = (path) => {
+  const bytes = readFileSync(path);
+  const at = bytes.indexOf('colr');
+  const colr = at < 0 ? 'none' : `${bytes.toString('latin1', at + 4, at + 8)} primaries ${bytes.readUInt16BE(at + 8)} transfer ${bytes.readUInt16BE(at + 10)} matrix ${bytes.readUInt16BE(at + 12)}`;
+  const stream = execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=color_transfer,color_primaries', '-of', 'csv=p=0', path], { encoding: 'utf8' }).trim();
+  return { colr, stream };
+};
 const ff = (args, input) => execFileSync('ffmpeg', ['-v', 'error', '-y', ...args], { input, maxBuffer: 1 << 30 });
 
 const [W, H, COUNT] = [512, 256, 3];
@@ -30,6 +36,7 @@ const pqRamp = () => {
   const frame = Buffer.concat([plane, chroma, chroma]);
   const path = join(dir, 'pq-ramp.mp4');
   ff(['-f', 'rawvideo', '-pix_fmt', 'yuv420p10le', '-s', `${W}x${H}`, '-r', '30', '-i', '-',
+    '-vf', 'setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc:range=tv',
     '-c:v', 'libx265', '-x265-params', 'lossless=1:colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc:range=limited',
     '-pix_fmt', 'yuv420p10le', '-color_primaries', 'bt2020', '-color_trc', 'smpte2084', '-colorspace', 'bt2020nc', '-color_range', 'tv',
     '-tag:v', 'hvc1', '-movflags', '+write_colr', path], Buffer.concat(Array.from({ length: COUNT }, () => frame)));
@@ -79,6 +86,7 @@ const draw = (side, name, path) => {
 };
 
 const pq = pqRamp();
+if (!tagged(pq).colr.includes('transfer 16')) throw new Error(`the PQ fixture's colr box is not PQ: ${JSON.stringify(tagged(pq))}`);
 const sdr = srgbRamp();
 const shots = {};
 for (const side of ['base', 'change']) {
