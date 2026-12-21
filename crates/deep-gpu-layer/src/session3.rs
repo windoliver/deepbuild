@@ -1028,10 +1028,14 @@ pub fn probe_irradiance(app: &App, at: Vec<([f64; 3], [f64; 3])>) -> Result<Vec<
 
 pub fn rays_allowed(app: &App) -> bool {
     app.backend != Backend::Noop
-        && app.worker.run(move |state| {
-            (state.scene3d.as_ref()).filter(|s| deep_scene3d_render::rays::allowed(s.view.device())).map(|_| ())
-        })
-        .is_some()
+        && app
+            .worker
+            .run(move |state| {
+                (state.scene3d.as_ref())
+                    .filter(|s| deep_scene3d_render::rays::allowed(s.view.device()))
+                    .map(|_| ())
+            })
+            .is_some()
 }
 
 pub fn traced_probes(app: &App) -> Vec<String> {
@@ -1047,7 +1051,11 @@ pub fn traced_probes(app: &App) -> Vec<String> {
     })
 }
 
-pub fn gi_points(app: &App, at: Vec<([f64; 3], [f64; 2])>, size: [u32; 2]) -> Option<Vec<[f64; 3]>> {
+pub fn gi_points(
+    app: &App,
+    at: Vec<([f64; 3], [f64; 2])>,
+    size: [u32; 2],
+) -> Option<Vec<[f64; 3]>> {
     if app.backend == Backend::Noop {
         return None;
     }

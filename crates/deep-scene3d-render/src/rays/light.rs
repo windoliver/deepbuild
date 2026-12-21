@@ -34,12 +34,14 @@ const MATERIALS_AT: u32 = 21;
 
 pub(crate) type Shade<'a> = [wgpu::BindingResource<'a>; 6];
 
+deep_gpu::paired! { traced_layout: "rays/light.wgsl", Traced;
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
 pub(crate) struct Traced {
     counts: [u32; 4],
     params: [f32; 4],
     planted: [u32; 4],
+}
 }
 
 fn traced(r: &Policy, planted: &super::Planted) -> Option<Traced> {
@@ -105,7 +107,11 @@ fn key(scene: &Scene) -> u64 {
     let mut h = std::collections::hash_map::DefaultHasher::new();
     for l in &scene.lights {
         l.id.hash(&mut h);
-        let values = (l.pos.iter().chain(&l.dir).chain(&l.color)).chain([&l.intensity, &l.cone[0], &l.cone[1]]);
+        let values = (l.pos.iter().chain(&l.dir).chain(&l.color)).chain([
+            &l.intensity,
+            &l.cone[0],
+            &l.cone[1],
+        ]);
         values.for_each(|v| v.to_bits().hash(&mut h));
     }
     h.finish()
@@ -173,11 +179,14 @@ pub(crate) fn targets(d: &deep_gpu::counted::Wgpu, size: [u32; 2]) -> [wgpu::Tex
         | wgpu::TextureUsages::TEXTURE_BINDING
         | wgpu::TextureUsages::COPY_SRC
         | wgpu::TextureUsages::COPY_DST;
-    ["scene3d ray light reflections", "scene3d ray light indirect"]
-        .map(|label| texture2d(d, label, size, FORMAT, usage).counted_view(&Default::default()))
+    [
+        "scene3d ray light reflections",
+        "scene3d ray light indirect",
+    ]
+    .map(|label| texture2d(d, label, size, FORMAT, usage).counted_view(&Default::default()))
 }
 
-fn source(main: &str) -> String {
+pub(crate) fn source(main: &str) -> String {
     let rays = emit::rename(&super::shader(&[], false), &RENAMED);
     let rays = (0..7).fold(rays, |text, b| {
         text.replace(
@@ -306,7 +315,9 @@ impl Renderer {
             });
             let module = d.create_shader_module(wgpu::ShaderModuleDescriptor {
                 label: Some(PASS),
-                source: wgpu::ShaderSource::Wgsl(source(&crate::shader(&self.planted, true)).into()),
+                source: wgpu::ShaderSource::Wgsl(
+                    source(&crate::shader(&self.planted, true)).into(),
+                ),
             });
             let pipeline = pipeline(
                 d,
@@ -314,7 +325,10 @@ impl Renderer {
                 Some(&pipeline_layout),
                 &module,
                 ("rays_vs", &[]),
-                Some(("ray_light_fs", &[target(FORMAT, None), target(FORMAT, None)])),
+                Some((
+                    "ray_light_fs",
+                    &[target(FORMAT, None), target(FORMAT, None)],
+                )),
                 None,
             );
             let probe = crate::pipeline(
@@ -377,7 +391,10 @@ impl Renderer {
         }
         let cells = self.grids.cells();
         if !self.grids.traced.is_empty()
-            && lit.scratch.as_ref().is_none_or(|s| s.size() != cells.size())
+            && lit
+                .scratch
+                .as_ref()
+                .is_none_or(|s| s.size() != cells.size())
         {
             lit.scratch = Some(probes::scratch(d, cells));
         }
@@ -386,7 +403,8 @@ impl Renderer {
         if lit.denoise.first {
             lit.traced_ids.clear();
         }
-        lit.traced_ids.extend(self.grids.traced.iter().map(|t| t.1.clone()));
+        lit.traced_ids
+            .extend(self.grids.traced.iter().map(|t| t.1.clone()));
     }
 
     pub(crate) fn lit_frame(

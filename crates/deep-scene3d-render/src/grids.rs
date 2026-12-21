@@ -196,7 +196,8 @@ impl Store {
             let probe = scene.probes.iter().find(|p| p.id == g.id);
             let params = probe.and_then(|p| p.irradiance.as_ref());
             if let (true, Some(i)) = (g.sha.starts_with(TRACED), params) {
-                self.traced.push((slot as u32, g.id.clone(), i.rays, i.bounces));
+                self.traced
+                    .push((slot as u32, g.id.clone(), i.rays, i.bounces));
             }
         }
         let mut u = Heads::zeroed();

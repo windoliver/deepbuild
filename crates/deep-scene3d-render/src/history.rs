@@ -476,7 +476,11 @@ impl Window {
                     e.layer as f32,
                     h.near as f32,
                     if h.perspective { 1.0 } else { 0.0 },
-                    if renderer.lit_rejects(h.lights) { 1.0 } else { 0.0 },
+                    if renderer.lit_rejects(h.lights) {
+                        1.0
+                    } else {
+                        0.0
+                    },
                 ],
                 jitter: [h.jitter[0] as f32, h.jitter[1] as f32, 0.0, 0.0],
             };

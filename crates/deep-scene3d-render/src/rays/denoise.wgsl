@@ -10,6 +10,7 @@ struct Pair {
 };
 
 const TAPS = array<f32, 3>(0.375, 0.25, 0.0625);
+const INDIRECT_REACH: i32 = 6;
 
 @vertex
 fn denoise_vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
@@ -46,14 +47,20 @@ fn filter_fs(@builtin(position) pos: vec4<f32>) -> Pair {
     for (var y = -2; y <= 2; y++) {
         for (var x = -2; x <= 2; x++) {
             let q = clamp(px + vec2<i32>(x, y), vec2<i32>(0), last);
-            let w = TAPS[abs(x)] * TAPS[abs(y)] * alike(d0, n0, q);
             let a = textureLoad(reflect_t, q, 0);
-            let b = textureLoad(indirect_t, q, 0);
             if a.w > 0.5 {
+                let w = TAPS[abs(x)] * TAPS[abs(y)] * alike(d0, n0, q);
                 r += w * a.rgb;
                 wr += w;
             }
+        }
+    }
+    for (var y = -INDIRECT_REACH; y <= INDIRECT_REACH; y++) {
+        for (var x = -INDIRECT_REACH; x <= INDIRECT_REACH; x++) {
+            let q = clamp(px + vec2<i32>(x, y), vec2<i32>(0), last);
+            let b = textureLoad(indirect_t, q, 0);
             if b.w > 0.5 {
+                let w = alike(d0, n0, q);
                 g += w * b.rgb;
                 wg += w;
             }

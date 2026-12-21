@@ -97,7 +97,7 @@ pub(crate) fn lane() -> &'static Lane {
                 &["mask_dump.wgsl"],
                 crate::mask_dump_source(&scene).expect("the scene's band masks"),
             ),
-            Module::new(SCENE, scene),
+            Module::new(SCENE, scene.clone()),
             Module::new(&["output.wgsl"], crate::OUTPUT),
             Module::new(
                 &["output.wgsl", "outline.wgsl", "label.wgsl"],
@@ -113,6 +113,14 @@ pub(crate) fn lane() -> &'static Lane {
             ),
             Module::new(&["sss.rs"], crate::sss::SHADER),
             Module::new(&["rays.wgsl"], crate::rays::shader(&[], false)),
+            Module::new(
+                Box::leak(
+                    [SCENE, &["rays.wgsl", "rays/light.wgsl"]]
+                        .concat()
+                        .into_boxed_slice(),
+                ),
+                crate::rays::light::source(&scene),
+            ),
             Module::new(
                 &["reflect_probes.wgsl", "probe_points.wgsl"],
                 concat!(

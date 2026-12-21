@@ -336,7 +336,8 @@ impl Passes {
         match (&self.on, &self.targets) {
             (Some(_), Some(t)) => {
                 let shadows = t.shadows.as_ref().unwrap_or(&self.white_rays);
-                let [reflect, indirect] = t.traced.as_ref().map_or([&self.dark; 2], |[r, i]| [r, i]);
+                let [reflect, indirect] =
+                    t.traced.as_ref().map_or([&self.dark; 2], |[r, i]| [r, i]);
                 if self.reads_blur {
                     (&t.shade, [&t.blurred, &t.depth, shadows, reflect, indirect])
                 } else {
@@ -345,19 +346,33 @@ impl Passes {
             }
             _ => (
                 &self.off,
-                [&self.white, &self.off_depth, &self.white_rays, &self.dark, &self.dark],
+                [
+                    &self.white,
+                    &self.off_depth,
+                    &self.white_rays,
+                    &self.dark,
+                    &self.dark,
+                ],
             ),
         }
     }
 
     pub(crate) fn prepass_views(&self) -> Option<[&wgpu::TextureView; 4]> {
-        let t = self.targets.as_ref().filter(|_| self.on.is_some() && self.lit)?;
+        let t = self
+            .targets
+            .as_ref()
+            .filter(|_| self.on.is_some() && self.lit)?;
         let [reflect, indirect] = t.traced.as_ref()?;
         Some([&t.depth, &t.normal, reflect, indirect])
     }
 
-    pub(crate) fn lit_views(&self) -> Option<(crate::rays::light::Shade<'_>, [&wgpu::TextureView; 2])> {
-        let t = self.targets.as_ref().filter(|_| self.on.is_some() && self.lit)?;
+    pub(crate) fn lit_views(
+        &self,
+    ) -> Option<(crate::rays::light::Shade<'_>, [&wgpu::TextureView; 2])> {
+        let t = self
+            .targets
+            .as_ref()
+            .filter(|_| self.on.is_some() && self.lit)?;
         let (_, [seen, depth, shadows, ..]) = self.shading();
         let [reflect, indirect] = t.traced.as_ref()?;
         Some((
@@ -552,13 +567,11 @@ impl Passes {
         } else {
             size
         };
-        if self
-            .targets
-            .as_ref()
-            .is_none_or(|t| {
-                t.size != ao_size || t.shadows.is_some() != rays.is_some() || t.traced.is_some() != (lit != 0)
-            })
-        {
+        if self.targets.as_ref().is_none_or(|t| {
+            t.size != ao_size
+                || t.shadows.is_some() != rays.is_some()
+                || t.traced.is_some() != (lit != 0)
+        }) {
             self.targets = Some(deep_gpu::alloc::outside(|| {
                 self.targets_at(d, ao_size, rays.is_some(), lit != 0)
             }));
@@ -600,7 +613,12 @@ impl Passes {
             contact: contact.map_or([0.0; 4], |(c, l)| {
                 [l[0] as f32, l[1] as f32, l[2] as f32, c.length as f32]
             }),
-            steps: [contact.map_or(0, |(c, _)| c.samples), light_sample, lit >> 1, 0],
+            steps: [
+                contact.map_or(0, |(c, _)| c.samples),
+                light_sample,
+                lit >> 1,
+                0,
+            ],
         };
         deep_gpu::alloc::outside(|| {
             device
@@ -610,7 +628,13 @@ impl Passes {
         compiled
     }
 
-    fn targets_at(&self, d: &deep_gpu::counted::Wgpu, size: [u32; 2], rays: bool, lit: bool) -> Targets {
+    fn targets_at(
+        &self,
+        d: &deep_gpu::counted::Wgpu,
+        size: [u32; 2],
+        rays: bool,
+        lit: bool,
+    ) -> Targets {
         let usage = wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING;
         let view = |label, format| {
             texture2d(d, label, size, format, usage).counted_view(&Default::default())

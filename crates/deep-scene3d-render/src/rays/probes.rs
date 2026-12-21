@@ -5,10 +5,12 @@ pub const PASS: &str = "scene3d.probe_trace";
 pub(crate) const PROBING_AT: u32 = 22;
 pub(crate) const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Float;
 
+deep_gpu::paired! { probing_layout: "rays/light.wgsl", Probing;
 #[repr(C)]
 #[derive(Clone, Copy, Default, Pod, Zeroable)]
 pub(crate) struct Probing {
     grid: [u32; 4],
+}
 }
 
 pub(crate) fn steps(traced: &[(u32, String, u32, u32)]) -> Vec<Probing> {
@@ -61,11 +63,18 @@ impl Trace {
         let last = self.groups.len().saturating_sub(1);
         crate::timed(profiler, PASS, encoder, |encoder, timestamps| {
             for (i, group) in self.groups.iter().enumerate() {
-                let timestamp_writes = timestamps.as_ref().map(|t| wgpu::RenderPassTimestampWrites {
-                    query_set: t.query_set,
-                    beginning_of_pass_write_index: t.beginning_of_pass_write_index.filter(|_| i == 0),
-                    end_of_pass_write_index: t.end_of_pass_write_index.filter(|_| i == last),
-                });
+                let timestamp_writes =
+                    timestamps
+                        .as_ref()
+                        .map(|t| wgpu::RenderPassTimestampWrites {
+                            query_set: t.query_set,
+                            beginning_of_pass_write_index: t
+                                .beginning_of_pass_write_index
+                                .filter(|_| i == 0),
+                            end_of_pass_write_index: t
+                                .end_of_pass_write_index
+                                .filter(|_| i == last),
+                        });
                 {
                     let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                         label: Some(PASS),

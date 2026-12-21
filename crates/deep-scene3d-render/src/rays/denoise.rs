@@ -161,12 +161,20 @@ pub(crate) struct Jobs {
 }
 
 impl Jobs {
-    pub(crate) fn record(&self, profiler: &Option<crate::Profiler>, encoder: &mut wgpu::CommandEncoder) {
+    pub(crate) fn record(
+        &self,
+        profiler: &Option<crate::Profiler>,
+        encoder: &mut wgpu::CommandEncoder,
+    ) {
         if let Some(p) = &self.filter {
-            crate::timed(profiler, FILTER_PASS, encoder, |e, t| p.record(e, FILTER_PASS, t));
+            crate::timed(profiler, FILTER_PASS, encoder, |e, t| {
+                p.record(e, FILTER_PASS, t)
+            });
         }
         if let Some(p) = &self.history {
-            crate::timed(profiler, HISTORY_PASS, encoder, |e, t| p.record(e, HISTORY_PASS, t));
+            crate::timed(profiler, HISTORY_PASS, encoder, |e, t| {
+                p.record(e, HISTORY_PASS, t)
+            });
         }
         if let Some(p) = &self.sum {
             p.record(encoder, SUM_PASS, None);
@@ -174,7 +182,12 @@ impl Jobs {
     }
 }
 
-fn plain(d: &deep_gpu::counted::Wgpu, label: &str, size: [u32; 2], format: wgpu::TextureFormat) -> wgpu::Texture {
+fn plain(
+    d: &deep_gpu::counted::Wgpu,
+    label: &str,
+    size: [u32; 2],
+    format: wgpu::TextureFormat,
+) -> wgpu::Texture {
     let usage = wgpu::TextureUsages::RENDER_ATTACHMENT
         | wgpu::TextureUsages::TEXTURE_BINDING
         | wgpu::TextureUsages::COPY_SRC
@@ -192,7 +205,11 @@ fn same(t: &Option<wgpu::Texture>, size: [u32; 2], layers: u32) -> bool {
 impl Renderer {
     pub(crate) fn prepare_denoise(&mut self, device: &Device) {
         let lit = &self.rays.lit;
-        let Some([reflect, _]) = self.ao.prepass_views().map(|[_, _, r, i]| [r.texture().size(), i.texture().size()]) else {
+        let Some([reflect, _]) = self
+            .ao
+            .prepass_views()
+            .map(|[_, _, r, i]| [r.texture().size(), i.texture().size()])
+        else {
             return;
         };
         let size = [reflect.width, reflect.height];
@@ -203,14 +220,21 @@ impl Renderer {
         if den.kit.is_none() && (filtering || keeps.is_some() || gi) {
             den.kit = Some(kit(d));
             self.compiled += 4;
-            self.names.extend([FILTER_PASS, SUM_PASS, HISTORY_PASS, HISTORY_PASS]);
+            self.names
+                .extend([FILTER_PASS, SUM_PASS, HISTORY_PASS, HISTORY_PASS]);
         }
         if filtering || keeps.is_some() {
             if !den.scratch.as_ref().is_some_and(|[a, _]| {
                 let s = a.size();
                 [s.width, s.height] == size
             }) {
-                den.scratch = Some(["scene3d rays filtered reflections", "scene3d rays filtered indirect"].map(|l| plain(d, l, size, FORMAT)));
+                den.scratch = Some(
+                    [
+                        "scene3d rays filtered reflections",
+                        "scene3d rays filtered indirect",
+                    ]
+                    .map(|l| plain(d, l, size, FORMAT)),
+                );
             }
         }
         if keeps == Some(Keeps::Held) && !same(&den.held, size, 1) {
@@ -249,7 +273,9 @@ impl Renderer {
             (Some(Keeps::Window), Some(_)) => Readout::Window(
                 (self.frame_history.frame.as_ref())
                     .and_then(|f| f.resolve.as_ref())
-                    .map_or_else(Vec::new, |(_, entries)| entries.iter().map(|e| e.layer).collect()),
+                    .map_or_else(Vec::new, |(_, entries)| {
+                        entries.iter().map(|e| e.layer).collect()
+                    }),
             ),
             _ => Readout::Sum,
         });
@@ -258,7 +284,9 @@ impl Renderer {
     pub(crate) fn denoise_jobs(&self, device: &Device) -> Jobs {
         let lit = &self.rays.lit;
         let den = &lit.denoise;
-        let (Some(kit), Some([depth, normal, reflect, indirect])) = (&den.kit, self.ao.prepass_views()) else {
+        let (Some(kit), Some([depth, normal, reflect, indirect])) =
+            (&den.kit, self.ao.prepass_views())
+        else {
             return Jobs::default();
         };
         let d = &device.device;
@@ -270,18 +298,25 @@ impl Renderer {
                 [depth, normal, reflect, indirect, held].map(wgpu::BindingResource::TextureView),
             )
         };
-        let scratch = den.scratch.as_ref().map(|s| s.each_ref().map(|t| t.counted_view(&Default::default())));
+        let scratch = den
+            .scratch
+            .as_ref()
+            .map(|s| s.each_ref().map(|t| t.counted_view(&Default::default())));
         let clear = wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT);
-        let filter = (lit.filtering).then(|| scratch.clone()).flatten().zip(den.scratch.as_ref()).map(|(views, textures)| Pass {
-            pipeline: kit.filter.clone(),
-            group: group(indirect),
-            outputs: views.to_vec(),
-            load: clear,
-            copies: vec![
-                (textures[0].clone(), reflect.texture().clone()),
-                (textures[1].clone(), indirect.texture().clone()),
-            ],
-        });
+        let filter = (lit.filtering)
+            .then(|| scratch.clone())
+            .flatten()
+            .zip(den.scratch.as_ref())
+            .map(|(views, textures)| Pass {
+                pipeline: kit.filter.clone(),
+                group: group(indirect),
+                outputs: views.to_vec(),
+                load: clear,
+                copies: vec![
+                    (textures[0].clone(), reflect.texture().clone()),
+                    (textures[1].clone(), indirect.texture().clone()),
+                ],
+            });
         let history = match (lit.keeps, lit.window) {
             (Some(Keeps::Window), Some((layer, ..))) => den.layers.as_ref().map(|layers| Pass {
                 pipeline: kit.store.clone(),
@@ -295,29 +330,45 @@ impl Renderer {
                 load: clear,
                 copies: Vec::new(),
             }),
-            (Some(Keeps::Held), _) => (den.held.as_ref()).zip(den.scratch.as_ref()).map(|(held, s)| Pass {
-                pipeline: kit.held.clone(),
-                group: group(&held.counted_view(&Default::default())),
-                outputs: vec![s[1].counted_view(&Default::default())],
-                load: clear,
-                copies: vec![
-                    (s[1].clone(), indirect.texture().clone()),
-                    (indirect.texture().clone(), held.clone()),
-                ],
-            }),
+            (Some(Keeps::Held), _) => {
+                (den.held.as_ref())
+                    .zip(den.scratch.as_ref())
+                    .map(|(held, s)| Pass {
+                        pipeline: kit.held.clone(),
+                        group: group(&held.counted_view(&Default::default())),
+                        outputs: vec![s[1].counted_view(&Default::default())],
+                        load: clear,
+                        copies: vec![
+                            (s[1].clone(), indirect.texture().clone()),
+                            (indirect.texture().clone(), held.clone()),
+                        ],
+                    })
+            }
             _ => None,
         };
-        let sum = (den.readout.is_some()).then_some(()).and(den.sum.as_ref()).map(|sum| Pass {
-            pipeline: kit.sum.clone(),
-            group: group(indirect),
-            outputs: vec![sum.counted_view(&Default::default())],
-            load: if den.first { clear } else { wgpu::LoadOp::Load },
-            copies: Vec::new(),
-        });
-        Jobs { filter, history, sum }
+        let sum = (den.readout.is_some())
+            .then_some(())
+            .and(den.sum.as_ref())
+            .map(|sum| Pass {
+                pipeline: kit.sum.clone(),
+                group: group(indirect),
+                outputs: vec![sum.counted_view(&Default::default())],
+                load: if den.first { clear } else { wgpu::LoadOp::Load },
+                copies: Vec::new(),
+            });
+        Jobs {
+            filter,
+            history,
+            sum,
+        }
     }
 
-    pub fn gi_points(&self, device: &Device, at: &[([f64; 3], [f64; 2])], display: [u32; 2]) -> Option<Vec<[f64; 3]>> {
+    pub fn gi_points(
+        &self,
+        device: &Device,
+        at: &[([f64; 3], [f64; 2])],
+        display: [u32; 2],
+    ) -> Option<Vec<[f64; 3]>> {
         let lit = &self.rays.lit;
         let den = &lit.denoise;
         let mut reads: Vec<(usize, &wgpu::Texture, u32, [u32; 2], Option<f64>)> = Vec::new();
@@ -351,7 +402,8 @@ impl Renderer {
                         }
                         let x = (q[0] / q[3] * 0.5 + 0.5) * f64::from(s.width);
                         let y = (0.5 - q[1] / q[3] * 0.5) * f64::from(s.height);
-                        if x >= 0.0 && y >= 0.0 && x < f64::from(s.width) && y < f64::from(s.height) {
+                        if x >= 0.0 && y >= 0.0 && x < f64::from(s.width) && y < f64::from(s.height)
+                        {
                             reads.push((i, array, layer, [x as u32, y as u32], Some(q[2] / q[3])));
                         }
                     }
@@ -365,7 +417,11 @@ impl Renderer {
                     wgpu::TexelCopyTextureInfo {
                         texture,
                         mip_level: 0,
-                        origin: wgpu::Origin3d { x: *x, y: *y, z: *layer },
+                        origin: wgpu::Origin3d {
+                            x: *x,
+                            y: *y,
+                            z: *layer,
+                        },
                         aspect: wgpu::TextureAspect::All,
                     },
                     wgpu::TexelCopyBufferInfo {
@@ -376,7 +432,11 @@ impl Renderer {
                             rows_per_image: None,
                         },
                     },
-                    wgpu::Extent3d { width: 1, height: 1, depth_or_array_layers: 1 },
+                    wgpu::Extent3d {
+                        width: 1,
+                        height: 1,
+                        depth_or_array_layers: 1,
+                    },
                 );
             }
         })?;
@@ -384,9 +444,20 @@ impl Renderer {
         for (k, (i, texture, _, _, z)) in reads.iter().enumerate() {
             let at = k * TEXEL_STRIDE as usize;
             let v: [f64; 4] = if texture.format() == SUM {
-                std::array::from_fn(|c| f64::from(f32::from_le_bytes(read[at + 4 * c..at + 4 * c + 4].try_into().unwrap_or([0; 4]))))
+                std::array::from_fn(|c| {
+                    f64::from(f32::from_le_bytes(
+                        read[at + 4 * c..at + 4 * c + 4]
+                            .try_into()
+                            .unwrap_or([0; 4]),
+                    ))
+                })
             } else {
-                std::array::from_fn(|c| f64::from(crate::env::f16_to_f32(u16::from_le_bytes([read[at + 2 * c], read[at + 2 * c + 1]]))))
+                std::array::from_fn(|c| {
+                    f64::from(crate::env::f16_to_f32(u16::from_le_bytes([
+                        read[at + 2 * c],
+                        read[at + 2 * c + 1],
+                    ])))
+                })
             };
             let (rgb, n) = &mut sums[*i];
             match z {

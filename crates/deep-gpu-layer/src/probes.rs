@@ -150,7 +150,10 @@ impl Bakes {
     ) -> Result<Shown, Value> {
         let r = &scene.shadowing.rays;
         let traces = r.asked() && r.gi;
-        let traces = traces && *self.traces.get_or_insert_with(|| crate::session3::rays_allowed(app));
+        let traces = traces
+            && *self
+                .traces
+                .get_or_insert_with(|| crate::session3::rays_allowed(app));
         let mut rows = Vec::new();
         let mut grids = Vec::new();
         let mut settling = false;
@@ -163,7 +166,11 @@ impl Bakes {
             if a != b && w > 0.0 {
                 shares.push((b, w));
             }
-            let job = g.bake.as_ref().and_then(|job| self.by_job.get(job)).cloned();
+            let job = g
+                .bake
+                .as_ref()
+                .and_then(|job| self.by_job.get(job))
+                .cloned();
             let mut keys = Vec::new();
             let mut ready = true;
             let mut first = Value::Null;
@@ -175,7 +182,8 @@ impl Bakes {
                     continue;
                 };
                 let key = bake::key(s, q, qg, self.omit);
-                let found = (job.as_ref()).and_then(|bakes| bakes.iter().find(|(inputs, _)| *inputs == key));
+                let found = (job.as_ref())
+                    .and_then(|bakes| bakes.iter().find(|(inputs, _)| *inputs == key));
                 keys.push(key.clone());
                 let Some((_, sha)) = found else {
                     ready &= traces;
@@ -224,7 +232,10 @@ impl Bakes {
             false => bake::key(s, q, qg, self.omit),
         };
         let at = (q.id.clone(), key.clone(), bake::TRACED.to_string());
-        let ready = self.held.entry(at).or_insert_with(|| Arc::new(bake::traced(s, q, qg, &key)));
+        let ready = self
+            .held
+            .entry(at)
+            .or_insert_with(|| Arc::new(bake::traced(s, q, qg, &key)));
         ready.clone()
     }
 }
@@ -297,7 +308,10 @@ pub(crate) fn points(app: &App, scene: &Scene, at: &[[f64; 2]]) -> Result<Value,
         .map(|hits| hits.last().map(|h| (h.point, h.normal, sets(h))))
         .collect();
     let surfaces: Vec<Surface> = met.iter().flatten().copied().collect();
-    let pixels = at.iter().zip(&met).filter_map(|(a, m)| m.map(|(p, ..)| (p, *a)));
+    let pixels = at
+        .iter()
+        .zip(&met)
+        .filter_map(|(a, m)| m.map(|(p, ..)| (p, *a)));
     let gathered = crate::session3::gi_points(app, pixels.collect(), scene.size);
     let lit = match (gathered, scene.grids.is_empty()) {
         (Some(e), _) => e,

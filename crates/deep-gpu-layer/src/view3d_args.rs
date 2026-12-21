@@ -632,7 +632,10 @@ pub(crate) fn parse(call: &Value, planted: Option<Planted>) -> Result<Args, Valu
         snapshots,
         instances: call["instances"].as_bool().unwrap_or(false),
         finite: call["finite"].as_bool().unwrap_or(false),
-        noise: call["render_noise"].as_bool().unwrap_or(false).then(Default::default),
+        noise: call["render_noise"]
+            .as_bool()
+            .unwrap_or(false)
+            .then(Default::default),
         errors: call["errors"].as_bool().unwrap_or(false),
         labels: call["labels"].as_bool().unwrap_or(false),
         clicks,
