@@ -1,0 +1,12 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/6006/ac5-hosts.test.ts › AC5 #6006.def6b027 the service's answers are the same bytes on every host › AC5 #6006.def6b027 1,000 seeded lit requests and 64 footprints on the 40-caster village give Linux x86_64 the answer bytes of macOS arm64",
+      "note": "",
+      "reason": "retired by #6006: the first draft builds deep-show in scripts/lane-x86.json's pinned image, which has no libclang, and thorvg-sys's build script needs it, so the build stops there on any program; tests/acceptance/6006-redraft-ac5/ runs the same requests and comparison in a local image made from the pinned one with libclang-dev. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "#6006, whose criterion 5 this test can't reach on any program; the merge of the PR that adds this entry approves it",
+      "retired": true,
+      "redraft": "tests/acceptance/6006-redraft-ac5/ac5-linux.test.ts"
+    }
+  ]
+}
