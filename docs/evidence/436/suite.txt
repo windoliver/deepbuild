@@ -98,6 +98,10 @@
 
 == 141 (ac5-settings), on the merged code on the work (#141 AC5): 3 passed (3)
 
+== motion-redraft-2 (ac14), on the later merge of main on the work (AC14): 3 passed (3)
+
+== door (ac8), on the later merge of main on the work (AC8): 2 passed (2)
+
 == door-ac22-redraft-2 on the merge base (AC22): 3 failed (3)
    FAIL ac22-stated.test.ts > AC22 #436.9c443257 each output's receipt names its up axis and unit > AC22 #436.9c443257 the glTF, USD, USDZ and 3MF receipts name the axis and unit their files declare, and the STL, OBJ and PLY ones say "not stated" with the assumed values that stand the block at its own height
    FAIL ac22-stated.test.ts > AC22 #436.9c443257 each output's receipt names its up axis and unit > AC22 #436.9c443257 the planted receipt_omits_up_axis fails, naming each file whose receipt lacks it
