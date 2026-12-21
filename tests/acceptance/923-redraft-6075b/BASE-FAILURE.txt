@@ -1,0 +1,15 @@
+Base: bcc4f6f38ebc101ade0bcbd1fde28aaa560d9a10
+
+NOT RUN: INCONCLUSIVE. This suite was not run at the base. Every test starts deep-drive replicas, which
+run on macOS only, and building and running them on the Spark needs a coordinator GO this job did not
+have. Checked instead: tsc on this folder's tsconfig.json (pass) and scripts/wait-ratchet.mjs (no
+finding in this folder).
+
+Expected at the base, where the replica and the race program may number actions in the order the
+document writes them: the race program here reads the pad's actions by name in code-point order (brake
+0, throttle 1), so a replica or logic module that hands it throttle as 0 drives with the brake held
+when the driver presses throttle and fails AC1, AC3 and AC5's clean tests (stuck runs, no laps), and
+the policy's throttle release in AC4 releases the wrong action. Expected on main once #6075 lands:
+every clean test passes, and each twin fails as its test says (stuck naming the last gate; the bend
+entered above 15 m/s naming the missed gate; playtest.expect naming a run; one median and
+playtest.band naming the goal).

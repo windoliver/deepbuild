@@ -1,0 +1,12 @@
+#291 redraft after #6075 (ac03-lock-end, ac06-replay) on the base c94d26fb81f7b816a6cb4db9274194b4473aa6cf: NOT RUN: INCONCLUSIVE.
+
+The job ran no build and no test: a run on the Spark needs a coordinator GO, and these files need the Mac's GPU or replicas.
+Only the typecheck ran: timeout 300 node node_modules/typescript/bin/tsc -p tests/acceptance/291-redraft-6075/tsconfig.json, exit 0.
+
+Expected on the base, which carries the design change (#6075), where deep-show numbers actions by name:
+- ac03-lock-end: both tests pass; router_writes_no_lock_end fails its judge with "still running at step 300", and
+  input_lock_end_without_serial is refused at the seal by control@1's input rule for actions, naming lock_end.
+- ac06-replay: all three tests pass; actions_release_by_frames gives the walk fixture another hash at 30 than at 120,
+  naming walk's release entry.
+A base that still numbered actions as written would fail ac03 on fire's press and release (index 0, not 1) and on
+fire's held slot, and ac06 on the contexts fixture's north entries and the lock fixture's [3, 1, 0, 0] read.

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; ac07-prompts.test.ts builds deep-show and deep-input with cargo, copies them out of target/ and draws the prompt's text through deep-show's eval" }

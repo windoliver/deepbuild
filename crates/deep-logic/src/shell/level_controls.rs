@@ -11,7 +11,7 @@ pub struct Action {
     pub pad: Vec<String>,
 }
 
-pub(super) fn actions_of(doc: &Value) -> Vec<Action> {
+pub(super) fn actions_of(doc: &Value, as_written: bool) -> Vec<Action> {
     let mut out = Vec::new();
     for (id, c) in doc
         .get("controls")
@@ -30,13 +30,16 @@ pub(super) fn actions_of(doc: &Value) -> Vec<Action> {
                 .map(str::to_string)
                 .collect::<Vec<_>>()
         };
-        for (index, (name, a)) in c
-            .get("actions")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-            .enumerate()
-        {
+        let numbered = match as_written {
+            true => c
+                .get("actions")
+                .and_then(Value::as_object)
+                .into_iter()
+                .flatten()
+                .collect(),
+            false => deep_canvas_input::actions::numbered(c),
+        };
+        for (index, (name, a)) in numbered.into_iter().enumerate() {
             out.push(Action {
                 control: id.clone(),
                 index,

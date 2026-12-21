@@ -1,0 +1,18 @@
+#6075 blind redraft 1 at base bcc4f6f38e: NOT RUN: INCONCLUSIVE
+
+No test in this folder was run at the base. The Spark needs a coordinator GO before any build or test unit, and these
+tests need the Mac's GPU (the web player in headless Chrome with WebGPU) or replicas built under scripts/lease, which this
+blind job was not given. No result here is observed; nothing below is a pass.
+
+Checked by this job: `node node_modules/typescript/bin/tsc -p tests/acceptance/6075-redraft-1/tsconfig.json` exits 0, and
+`node scripts/wait-ratchet.mjs` reports no finding in tests/acceptance/6075-redraft-1/.
+
+What main is expected to do (not observed):
+- replica.test.ts and web-player.test.ts (AC1): pass where main numbers an actions control's actions by name, in
+  code-point order, on the replica and the web player; fail at the step the first `jump` press shows, naming `jump`,
+  where either side numbers them as written.
+- planted.test.ts, AC1: passes (the comparison fails as required) where deep-drive knows DEEP_DRIVE_PLANT=actions-as-written;
+  where it doesn't, deep-drive refuses the plant name or plays the shipped program, and the test fails.
+- planted.test.ts, AC2: passes where deep-show knows --planted corpus_plays_nothing.
+- gallery.test.ts (AC2): passes where every shipped logic game's stored golden still matches the base's
+  (stored-hashes.json) and the corpus run reproduces it; fails naming each game whose stored or played hash changed.

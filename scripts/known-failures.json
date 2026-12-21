@@ -1029,6 +1029,78 @@
       "reason": "retired by #6110's two blind redrafts: the first draft builds its world on tests/acceptance/1347/helpers.ts, whose World.open reads `deep workspace new` without --json, which since #1812 prints a sentence, so the test stops at setup before any criterion is read, at every head; tests/acceptance/6110-redraft-1812/ and tests/acceptance/6110-redraft2-1812/ are its tests, on #1347's world as 1347-redraft-1812 reads it (each fails on the base 2c3c707e60 at its own assertion and passes at PR 6123's head ca908e02de, Spark run i6110c). It still runs and reads as LISTED.",
       "approval": "#6110, the design's Dogfooding rule: \"When the new draft passes on the work, a third draft settles it, and two that pass decide against the test with no ask\"",
       "redraft": "tests/acceptance/6110-redraft-1812/"
+    },
+    {
+      "id": "tests/acceptance/6075-redraft-2/gallery.test.ts › AC2 #6075.f101d52b each shipped logic game's stored hashes still match › AC2 #6075.f101d52b corpus_run plays every gallery logic game and reads its stored golden deep hash at its golden step",
+      "note": "",
+      "reason": "retired by the owner's ruling on a failing second blind redraft (#6075, the design's Dogfooding rule: a redraft that fails on the work comes to the owner once): it reads empty {} hashes from corpus_run at the head and at main alike, so it fails on both and tells no right program from a wrong one (run mac6075m). tests/acceptance/6075-redraft-1/ is the criterion's test: 6 of 6 at the head, 4 of 6 fail at main.",
+      "approval": "#6075, the owner's words, typed in the #6075 session on 2026-12-20 in answer to \"Shall I go ahead: retire `6075-redraft-2` and 923b's AC4 test, and restore `923-redraft-6075` with a wait ceiling of 1?\": \"Y\"",
+      "redraft": "tests/acceptance/6075-redraft-1/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/6075-redraft-2/planted.test.ts › AC1 #6075.e05b13e6 a logic module that numbers actions as written fails the comparison › AC1 #6075.e05b13e6 planted actions-as-written: the replica comparison fails naming the first step that differs and the action right",
+      "note": "",
+      "reason": "retired by the owner's ruling on a failing second blind redraft (#6075, the design's Dogfooding rule: a redraft that fails on the work comes to the owner once): the planted comparison does fail, but its message doesn't name the action right as this test asks, at the head and at main alike (run mac6075m). tests/acceptance/6075-redraft-1/ is the criterion's test: 6 of 6 at the head, 4 of 6 fail at main.",
+      "approval": "#6075, the owner's words, typed in the #6075 session on 2026-12-20 in answer to \"Shall I go ahead: retire `6075-redraft-2` and 923b's AC4 test, and restore `923-redraft-6075` with a wait ceiling of 1?\": \"Y\"",
+      "redraft": "tests/acceptance/6075-redraft-1/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/923-redraft-6075b/ac4-shortcut.test.ts › #923 criterion 4: the gates stop a shortcut through the infield › AC4 #923.d4911a2b a policy bot that cuts across after gate 2 crosses the finish line, the gate goal stays unreached in every run and expect lap_1 miss passes",
+      "note": "",
+      "reason": "retired by the owner's ruling on a failing second blind redraft (#6075, the design's Dogfooding rule: a redraft that fails on the work comes to the owner once): its goals that are expected to be missed read as failed at the head (run mac6075m). tests/acceptance/923-redraft-6075/ac4-shortcut.test.ts, the first blind redraft, passes AC4 at the head (run mac6075l, 8 of 8) and is the criterion's test.",
+      "approval": "#6075, the owner's words, typed in the #6075 session on 2026-12-20 in answer to \"Shall I go ahead: retire `6075-redraft-2` and 923b's AC4 test, and restore `923-redraft-6075` with a wait ceiling of 1?\": \"Y\"",
+      "redraft": "tests/acceptance/923-redraft-6075/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/543-redraft-6075/ac04-release.test.ts › AC4 #543.b5de2937 › AC4 #543.b5de2937 Esc releases the lock and writes no entry though play binds Esc to close (index 0 by name), focus moving to p2 releases it, a synthetic press doesn't lock, and motion writes no look entry until the next press",
+      "note": "",
+      "reason": "retired by the owner's ruling on #543 AC4 (#6075, the design's Dogfooding rule: a redraft that fails on the work comes to the owner once): this draft's AC4 tests fail alike at main and at the head on points other than action numbering (run mac6075f). tests/acceptance/543-redraft-6075c/ is the criterion's test: 2 of 2 at the head (run mac6075k), its twin router-keeps-lock-under-card fails naming the card and its W press test fails at main (run mac6075l).",
+      "approval": "#6075, the owner's words, typed in the #6075 session on 2026-12-20 after this session listed #543 AC4 as needing the owner's answer: \"Use your suggestions\". This session's suggestion: 543-redraft-6075c stands for #543 AC4 and the two drafts that fail on the work retire to it.",
+      "redraft": "tests/acceptance/543-redraft-6075c/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/543-redraft-6075/ac04-release.test.ts › AC4 #543.b5de2937 › AC4 #543.b5de2937 the question card ask:01JB543A0000000000000001 presenting releases the lock before its first frame, arms as usual, and motion under it writes no look entry",
+      "note": "",
+      "reason": "retired by the owner's ruling on #543 AC4 (#6075, the design's Dogfooding rule: a redraft that fails on the work comes to the owner once): this draft's AC4 tests fail alike at main and at the head on points other than action numbering (run mac6075f). tests/acceptance/543-redraft-6075c/ is the criterion's test: 2 of 2 at the head (run mac6075k), its twin router-keeps-lock-under-card fails naming the card and its W press test fails at main (run mac6075l).",
+      "approval": "#6075, the owner's words, typed in the #6075 session on 2026-12-20 after this session listed #543 AC4 as needing the owner's answer: \"Use your suggestions\". This session's suggestion: 543-redraft-6075c stands for #543 AC4 and the two drafts that fail on the work retire to it.",
+      "redraft": "tests/acceptance/543-redraft-6075c/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/543-redraft-6075b/ac04-release.test.ts › AC4 #543.b5de2937: the pointer lock's releases › AC4 #543.b5de2937 a question card presenting releases the lock before the card's first frame and arms as usual, and motion after it writes no look entry, naming the card",
+      "note": "",
+      "reason": "retired by the owner's ruling on #543 AC4 (#6075, the design's Dogfooding rule: a redraft that fails on the work comes to the owner once): this second draft reads the first motion after each lock, which #543's router drops, so it finds no look entry at the head (run mac6075j). tests/acceptance/543-redraft-6075c/ is the criterion's test: 2 of 2 at the head (run mac6075k), its twin router-keeps-lock-under-card fails naming the card and its W press test fails at main (run mac6075l).",
+      "approval": "#6075, the owner's words, typed in the #6075 session on 2026-12-20 after this session listed #543 AC4 as needing the owner's answer: \"Use your suggestions\". This session's suggestion: 543-redraft-6075c stands for #543 AC4 and the two drafts that fail on the work retire to it.",
+      "redraft": "tests/acceptance/543-redraft-6075c/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/543-redraft-6075b/ac04-release.test.ts › AC4 #543.b5de2937: the pointer lock's releases › AC4 #543.b5de2937 Esc, focus moving to another panel and a synthetic press: Esc releases with no entry though play binds it, W writes north's index by name, and motion after each release writes no look entry until the next press",
+      "note": "",
+      "reason": "retired by the owner's ruling on #543 AC4 (#6075, the design's Dogfooding rule: a redraft that fails on the work comes to the owner once): this second draft reads the first motion after each lock, which #543's router drops, so it finds no look entry at the head (run mac6075j). tests/acceptance/543-redraft-6075c/ is the criterion's test: 2 of 2 at the head (run mac6075k), its twin router-keeps-lock-under-card fails naming the card and its W press test fails at main (run mac6075l).",
+      "approval": "#6075, the owner's words, typed in the #6075 session on 2026-12-20 after this session listed #543 AC4 as needing the owner's answer: \"Use your suggestions\". This session's suggestion: 543-redraft-6075c stands for #543 AC4 and the two drafts that fail on the work retire to it.",
+      "redraft": "tests/acceptance/543-redraft-6075c/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/541-redraft-6075/ac07-prompts.test.ts › #541 criterion 7, redrafted for actions numbered by name (#6075) › AC7 #541.c3425b24: the jump prompt draws Z under AZERTY and W under US, the pad family's south glyph after a south entry, L after the rebind, and prompt.agree passes",
+      "note": "",
+      "reason": "retired by the third blind draft of #541.c3425b24 (#6075): this draft expects the letters family's south glyph to be A where the code table's is (A), so it fails alike at the head and at main (run mac6075n). tests/acceptance/541-redraft-6075c/ is the criterion's test: 3 of 3 at the head, and its two prompts tests fail at main on jump's index by name (run mac6075p).",
+      "approval": "#6075, the owner's words, typed in the #6075 session on 2026-12-21 in answer to \"Do you allow a third blind draft of #541 AC7, beyond the two-redraft cap?\": \"Yes, third draft\"; and the design's Dogfooding rule, by which a third draft settles it. The third draft passes on the work and fails on the base (run mac6075p).",
+      "redraft": "tests/acceptance/541-redraft-6075c/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/541-redraft-6075b/ac07-prompts.test.ts › #541 criterion 7, redrafted for actions numbered by name (#6075) › AC7 #541.c3425b24 a prompt for jump draws its key's layout label, then the pad family's south glyph, then L after the rebind, and prompt.agree passes over 600 steps",
+      "note": "",
+      "reason": "retired by the third blind draft of #541.c3425b24 (#6075): this draft reads the logic reply's arrays under the key bindings where the region is rules.bindings, so it stops there at the head after passing its by-name press assertion (run mac6075o). tests/acceptance/541-redraft-6075c/ is the criterion's test: 3 of 3 at the head, and its two prompts tests fail at main on jump's index by name (run mac6075p).",
+      "approval": "#6075, the owner's words, typed in the #6075 session on 2026-12-21 in answer to \"Do you allow a third blind draft of #541 AC7, beyond the two-redraft cap?\": \"Yes, third draft\"; and the design's Dogfooding rule, by which a third draft settles it. The third draft passes on the work and fails on the base (run mac6075p).",
+      "redraft": "tests/acceptance/541-redraft-6075c/",
+      "retired": true
     }
   ]
 }

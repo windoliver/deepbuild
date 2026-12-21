@@ -1,0 +1,27 @@
+The #541 redraft suite (tests/acceptance/541-redraft-6075/) at base commit c94d26fb81f7b816a6cb4db9274194b4473aa6cf.
+
+The base run: NOT RUN: INCONCLUSIVE.
+
+Why: these tests build deep-show and deep-input with cargo and run them; this job wrote them on the Spark, where any build or
+test unit needs a coordinator GO first, and the suite's lane is alone on the shared GPU (deep-show presents and draws the
+documents), which the Mac (or its replicas) gives. No build, cargo, vitest or test ran here.
+
+What ran: `timeout 300 node node_modules/typescript/bin/tsc -p tests/acceptance/541-redraft-6075/tsconfig.json`, exit 0.
+
+What the base is expected to do: the base carries #541's implementation and the #6075 design change (an actions control's
+actions numbered by name, in code-point order). Every test here is expected to pass there:
+
+  ac01-contexts.test.ts   north is 2 and up is 3 (close, inventory, north, up); the W press at step 100 writes {action: 2},
+                          the one at step 200 {action: 3}; the mode program reads [0, 2, 0, 0] and [0, 3, 0, 0] at those
+                          steps on the record and on the replay; the shared-W document is refused naming north and sprint.
+  ac06-rebinding.test.ts  fire is 0 and jump is 1; jump's slots are 4 to 7 of rules.bindings; the K press at 300 and the L
+                          press at 520 write {action: 1}, the K press at 540 nothing; the replay under a J record keeps the
+                          entries and hashes; bind_fire = K at 500 raises actions.binding naming jump, fire and step 500.
+  ac07-prompts.test.ts    the prompt draws Z (AZERTY), W (US), A after a south entry of the letters family, L after the
+                          rebind; prompt.agree PASS; the hard-coded W fails prompt.agree naming hint.
+  ac12-two-rows.test.ts   press_east 0, press_l1 1, press_north 2, press_r1 3, press_south 4, press_west 5; both rows write
+                          the same 16 entries and one hash.
+
+Each listed twin (twins.json) is expected to fail its test: resolves-in-context-0 at ac01's step-200 entry (north's 2, not
+up's 3); resolves-key-on-replay at ac06's replay (playtest.replay: the K press at step 300 resolves to nothing);
+app-row-negates-stick-y at ac12's first left-stick entry ((0, -64) from the app's row where the web's row writes (0, 64)).

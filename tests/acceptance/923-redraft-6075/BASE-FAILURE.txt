@@ -1,0 +1,5 @@
+Base run at c94d26fb81f7b816a6cb4db9274194b4473aa6cf: NOT RUN: INCONCLUSIVE.
+
+Why: every test plays deep-drive replicas, which run on macOS only (the Mac's GPU); off macOS each test fails INCONCLUSIVE by macOnly(). The Spark could build them only under a coordinator GO, and this job ran no build, cargo, vitest or test.
+
+Expected at the base: the base carries the design change of #6075 (an actions control numbers its actions by name, in code-point order). If its replica and logic module number them so, the clean tests pass: the race program reads throttle at index 1 and brake at 0, which is where a by-name control puts them, and each planted twin fails its own test's planted case as named (the steer-blind piece stuck, the curvature-blind driver off the track, the finish-only piece reaching lap >= 1, the grip-blind driver failing a band). If the base still numbered actions as written, the clean tests would fail: the driver's throttle press would reach the program as brake, the kart would not move under the bot, and AC1, AC3, AC5 would end stuck and AC4's policy would never cross the finish.

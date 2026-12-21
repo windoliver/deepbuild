@@ -249,6 +249,7 @@ impl Hub<'_> {
                 );
             }
         }
+        super::ladder_files::keep(&self.scenario.evidence, &held.document);
         let Some(doc) = self.scenario.docs.keys().next().cloned() else {
             return unplayed(name, golden, "the scenario holds no document to play it in");
         };

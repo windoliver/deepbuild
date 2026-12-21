@@ -1,0 +1,7 @@
+Base run: NOT RUN: INCONCLUSIVE.
+
+Base: bcc4f6f38ebc101ade0bcbd1fde28aaa560d9a10.
+Why not run: this blind redraft job runs no build, cargo, vitest or test. A run on the Spark needs a coordinator GO, and this suite's lane (shared: the GPU) runs on the Mac's GPU or a replica.
+
+What the base is expected to do: the base carries #543's mouse look and its releases and the design change of #6075 (an actions control numbers its actions by name, in code-point order). Both tests are expected to pass at the base: W writes {action: 1, repeat: 0}, north's index by name, though the document writes north before close; Esc, focus moving to p2 and the question card each release the lock with no entry; a synthetic press doesn't lock; motion after each release writes no look entry until the next press.
+With the twin router-keeps-lock-under-card applied (twins.json), the card test is expected to fail with a message naming the card ask:01JB543B0000000000000001: the pointer stays locked to moves in p1 under the card, its transcript holds no release, and the motion after the card writes look entries.

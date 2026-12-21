@@ -53,6 +53,7 @@ pub struct Plants {
     pub focus_in_arrays: bool,
     pub opens_ninth_layer: bool,
     pub controls_by_key_order: bool,
+    pub actions_as_written: bool,
 }
 
 /// One device input, as a journey or a replica gives it.
@@ -114,7 +115,7 @@ pub struct LevelRun {
     pub actions: Vec<Action>,
     /// Touch zones in the view's pixels: the action each writes and its box.
     pub zones: Vec<(String, Box4)>,
-    pending: Vec<(String, f64)>,
+    pending: Vec<(String, u32)>,
     given: Vec<(String, usize, f64)>,
     hides_settings: bool,
 }
@@ -753,7 +754,7 @@ impl<'a> Run<'a> {
             Input::Drag(_) => None,
         };
         if let Some(a) = action.cloned() {
-            level.pending.push((a.control, a.index as f64));
+            level.pending.push((a.control, a.index as u32));
         }
         Then::Nothing
     }
@@ -843,7 +844,7 @@ impl<'a> Run<'a> {
         .map_err(|e| super::refused("refused", format!("{words}: {e:?}"), json!({"level": l})))?;
         let step = piece.items.first().map_or(STEP, |i| i.step);
         let ids = piece.items.iter().map(|i| i.id.clone()).collect();
-        let actions = actions_of(doc);
+        let actions = actions_of(doc, self.plants.actions_as_written);
         let zones = zones_of(doc, self.size);
         self.entered.push(
             json!({"level": l, "step": self.step, "carry": taken.as_ref().map(|t| t.2.clone()),
@@ -886,7 +887,7 @@ impl<'a> Run<'a> {
                 *last = now;
             }
         }
-        for (control, value) in std::mem::take(&mut level.pending) {
+        for (control, of) in std::mem::take(&mut level.pending) {
             let seq = level.world.track.get(&control).map_or(0, Vec::len) as u32;
             level
                 .world
@@ -894,7 +895,11 @@ impl<'a> Run<'a> {
                     t: k * level.step,
                     seq,
                     control,
-                    value: Given::Number(value),
+                    value: Given::Action {
+                        tag: 0,
+                        of,
+                        values: [0, 0],
+                    },
                     writer: "you".into(),
                     player: 1,
                     as_of: None,
@@ -1045,7 +1050,11 @@ impl<'a> Run<'a> {
     }
 
     pub fn keys_read(&self) -> BTreeSet<String> {
-        let levels = self.shell.levels.iter().flat_map(|l| actions_of(&l.doc));
+        let levels = self
+            .shell
+            .levels
+            .iter()
+            .flat_map(|l| actions_of(&l.doc, false));
         (MENU_KEYS.iter().map(ToString::to_string))
             .chain(self.shell.pause.keys.iter().cloned())
             .chain(levels.flat_map(|a| a.keys))
@@ -1422,6 +1431,7 @@ pub fn plants_of(name: Option<&str>) -> Plants {
         focus_in_arrays: name == Some("focus-in-arrays"),
         opens_ninth_layer: name == Some("opens-ninth-layer"),
         controls_by_key_order: name == Some("controls-by-key-order"),
+        actions_as_written: name == Some("actions-as-written"),
     }
 }
 

@@ -1,0 +1,11 @@
+NOT RUN: INCONCLUSIVE
+
+The base c94d26fb81f7b816a6cb4db9274194b4473aa6cf was not run with this folder. Running it needs a
+coordinator GO on the Spark, and these tests need the Mac's GPU or replicas.
+
+What the base is expected to do: the base numbers an actions control's actions by name in code-point
+order (crates/deep-canvas-input/src/actions.rs, numbered), and the redraft's fixture writes jump
+before fire while its program writes jump's binding slot at index 1, by name. The base is expected
+to pass both under-layout tests (W under US, Z under AZERTY, the shapes family's south glyph after
+the pad entry at step 200, L after step 500, prompt.agree PASS over 600 steps) and the hard-coded
+"W" test (prompt.agree FAIL naming hint and jump).

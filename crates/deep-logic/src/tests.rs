@@ -233,3 +233,45 @@ fn a_golden_holds_no_time_and_verifies_by_step_and_deep_hash() {
     other["checkpoint_hashes"]["e"][1]["deep_hash"] = json!("0000000000000000");
     assert_eq!(call("golden_verify", Some(&other))["verdict"], "FAIL");
 }
+
+#[test]
+fn a_bot_press_gives_the_same_action_number_whatever_order_the_control_writes_the_actions_in() {
+    let names = ["zoom", "fire", "jump", "aim", "wait", "Open", "b2", "b10"];
+    let numbers = |order: &[&str]| {
+        let actions: serde_json::Map<String, Value> = order
+            .iter()
+            .map(|name| (name.to_string(), json!({"keys": ["KeyX"]})))
+            .collect();
+        let controls = json!({"moves": {"kind": "actions", "actions": actions}});
+        names
+            .iter()
+            .map(|name| {
+                let row = grid_bot::Action {
+                    name: name.to_string(),
+                    control: "moves".into(),
+                    action: Some(name.to_string()),
+                    args: "none".into(),
+                    button: None,
+                    mods: Vec::new(),
+                };
+                play::gesture(&controls, &row, [0, 0, 0], play::Plants::default())
+            })
+            .collect::<Vec<_>>()
+    };
+    let as_written = numbers(&names);
+    let mut state = 1u64;
+    for _ in 0..64 {
+        let mut order = names.to_vec();
+        for i in (1..order.len()).rev() {
+            state = state
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            order.swap(i, (state >> 33) as usize % (i + 1));
+        }
+        assert_eq!(
+            numbers(&order),
+            as_written,
+            "the actions written as {order:?} number the bot's presses otherwise"
+        );
+    }
+}
