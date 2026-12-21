@@ -72,6 +72,7 @@ pub mod pointer;
 pub mod points;
 pub mod poly;
 pub mod probe;
+pub mod profiles;
 pub mod reading;
 mod recess;
 mod refresh;

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: the file builds deep-show with cargo into the checkout's target folder, where the import lane reads our side, and starts both headless importers", "timed": [], "slow": ["ac6-walker.test.ts"] }
