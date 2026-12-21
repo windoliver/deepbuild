@@ -1488,7 +1488,7 @@ for (const path of ['936/ac1-crate', '936/ac2-capsule', '936/ac3-facing', '936/a
   redrafted[`tests/acceptance/${path}.test.ts`] = 'tests/acceptance/936-redraft-b/';
   byHand.push(`tests/acceptance/${path}.test.ts`);
 }
-const redrafted6075 = [['413', 'redraft-6075', ['ac01-menu']], ['543', 'redraft-6075', ['ac02-without-logic']], ['543', 'redraft-6075c', ['ac04-release']], ['923', 'redraft-6075b', ['ac1-three-laps', 'ac3-bend-speed', 'ac5-lap-bands']], ['923', 'redraft-6075', ['ac4-shortcut']]]
+const redrafted6075 = [['413', 'redraft-6075', ['ac01-menu']], ['543', 'redraft-6075', ['ac02-without-logic']], ['543', 'redraft-6075c', ['ac04-release']], ['923', 'redraft-6075b', ['ac1-three-laps', 'ac3-bend-speed', 'ac5-lap-bands']], ['923', 'redraft-6075', ['ac4-shortcut']], ['291', 'redraft-6075', ['ac03-lock-end', 'ac06-replay']], ['541', 'redraft-6075', ['ac01-contexts', 'ac06-rebinding', 'ac07-prompts', 'ac12-two-rows']]]
   .flatMap(([suite, draft, files]) => files.map((file) => [`tests/acceptance/${suite}/${file}.test.ts`, `tests/acceptance/${suite}-${draft}/`]));
 Object.assign(redrafted, Object.fromEntries(redrafted6075));
 byHand.push(...redrafted6075.map(([path]) => path), 'tests/acceptance/543-redraft-6075b/', ...['ac1-three-laps', 'ac3-bend-speed', 'ac5-lap-bands'].map((file) => `tests/acceptance/923-redraft-6075/${file}.test.ts`));
