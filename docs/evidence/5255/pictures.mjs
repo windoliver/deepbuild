@@ -64,7 +64,7 @@ const documentOf = (sha) => ({
     sky: { id: 'sky', name: 'sky', order: 'a001', layer: 'main', kind: 'sky@1', params: { ambient_top: [0, 0, 0], ambient_low: [0, 0, 0], background: { video: { asset: sha, frames: { start: '0s', in: 0, rate: [1, 1] } } } } },
   },
 });
-const LOOK = { tone_map: 'none', exposure: -3 };
+const LOOK = { tone_map: 'none', exposure: 2 };
 const PITCH = Math.atan(0.35);
 const FOCAL = SIZE[0] / 2 / Math.tan((70 / 2) * (Math.PI / 180));
 const expectedAt = (x, y) => {
