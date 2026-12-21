@@ -89,8 +89,8 @@ fn nearest(lab: vec3<f32>) -> vec2<f32> {
     return vec2<f32>(at, best);
 }
 
-fn settled(target: vec3<f32>) -> vec3<f32> {
-    var lin = clamp(from_oklab(target), vec3<f32>(0.0), vec3<f32>(1.0));
+fn settled(goal: vec3<f32>) -> vec3<f32> {
+    var lin = clamp(from_oklab(goal), vec3<f32>(0.0), vec3<f32>(1.0));
     if guard.quantize == 1u {
         lin = srgb_decode(round(srgb_encode(lin) * 255.0) / 255.0);
     }
@@ -112,8 +112,8 @@ struct Found {
     at: f32,
 };
 
-fn closer(best: Found, start: vec3<f32>, target: vec3<f32>) -> Found {
-    let lin = settled(target);
+fn closer(best: Found, start: vec3<f32>, goal: vec3<f32>) -> Found {
+    let lin = settled(goal);
     let lab = to_oklab(lin);
     let d = distance(lab, start);
     if within(lab) == 0u && d < best.at {
