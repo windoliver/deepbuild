@@ -8,6 +8,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU8, Ordering};
 
 use deep_canvas::document::packs::{programs, Resolved};
 use deep_canvas::document::{CheckResult, Expansion, Issue, Pack, PackPlanted, Packs};
@@ -315,7 +316,60 @@ pub fn reply(
 /// made, which draw in its place, and each cue list by what it expanded to; everything else as
 /// the writer sent it.
 pub fn drawn(doc: &Value, expansions: &[Expansion]) -> Value {
-    deep_canvas::document::expands::drawn(doc, expansions)
+    let mut out = deep_canvas::document::expands::drawn(doc, expansions);
+    if FRAME_PLANT.load(Ordering::Relaxed) == KEEPS_FRAME_LITERALS {
+        keep_written_params(doc, &mut out);
+    }
+    out
+}
+
+const KEEPS_FRAME_LITERALS: u8 = 7;
+const DROPS_FRAME_LENGTHS: u8 = 8;
+static FRAME_PLANT: AtomicU8 = AtomicU8::new(0);
+
+fn plant_frame_lengths(module: Option<&str>) {
+    let at = PLANTED.iter().position(|p| Some(*p) == module);
+    FRAME_PLANT.store(at.map_or(0, |i| i as u8 + 1), Ordering::Relaxed);
+}
+
+pub(crate) fn without_planted_frame_lengths(mut doc: Value) -> Value {
+    fn relative(v: &Value) -> bool {
+        match v {
+            Value::String(s) => s.trim_end().ends_with("fw") || s.trim_end().ends_with("fh"),
+            Value::Array(list) => list.iter().any(relative),
+            _ => false,
+        }
+    }
+    fn strip(v: &mut Value) {
+        if let Value::Object(map) = v {
+            map.retain(|_, m| !relative(m));
+            map.values_mut().for_each(strip);
+        }
+    }
+    if FRAME_PLANT.load(Ordering::Relaxed) == DROPS_FRAME_LENGTHS {
+        let items = doc.get_mut("items").and_then(Value::as_object_mut);
+        for item in items.into_iter().flat_map(|m| m.values_mut()) {
+            for field in ["params", "at"] {
+                item.get_mut(field).map(strip);
+            }
+        }
+    }
+    doc
+}
+
+fn keep_written_params(doc: &Value, out: &mut Value) {
+    let (Some(written), Some(drawn)) = (
+        doc.get("items").and_then(Value::as_object),
+        out.get_mut("items").and_then(Value::as_object_mut),
+    ) else {
+        return;
+    };
+    for (id, item) in written {
+        let same_kind = |d: &&mut Value| d.get("kind") == item.get("kind");
+        if let (Some(d), Some(params)) = (drawn.get_mut(id).filter(same_kind), item.get("params")) {
+            d["params"] = params.clone();
+        }
+    }
 }
 
 /// Each derived item the expansions wrote, with its expansion key and instance: what the 2D draw
@@ -545,13 +599,15 @@ pub fn notes(list: Option<&Value>) -> Option<Vec<Value>> {
 /// #1857's wrong programs of the expansion, by the names its acceptance suite gives them: a
 /// count that refuses nothing until everything is expanded, and a nested recipe step that copies
 /// the document's items for each nested instance.
-pub const PLANTED: [&str; 6] = [
+pub const PLANTED: [&str; 8] = [
     "expansion_counts_after",
     "expansion_copies_items",
     "bare_names_from_any_pack",
     programs::SKIPS_LOGIC_STEPS,
     programs::BINDS_NO_READS,
     "budget_skips_derived_logic",
+    "drawn_keeps_frame_literal",
+    "frame_length_draws_default",
 ];
 
 pub(crate) fn lent(
@@ -567,6 +623,7 @@ pub(crate) fn lent(
 pub(crate) fn planted(scenario: &crate::hub::Scenario) -> PackPlanted {
     use crate::hub::Planted;
     let module = scenario.module_planted.as_deref();
+    plant_frame_lengths(module);
     PackPlanted {
         seed_by_order: scenario.planted == Some(Planted::SeedsByExpansionOrder),
         drops_stroke: scenario.planted == Some(Planted::ExpansionDropsStroke),

@@ -15,8 +15,7 @@ use super::{
 };
 use crate::cost::{Coefficients, Sizes};
 use crate::grammar::{
-    forms_for, lower_frame_literals, Handle, Id, Path, Refusal, Section, Time, TimeContext,
-    UnitContext, UnitLiteral,
+    forms_for, Handle, Id, Path, Refusal, Section, Time, TimeContext, UnitContext, UnitLiteral,
 };
 use crate::kinds::{
     lookup, parse_kind, parse_required, Entry, Lookup, ParamType, Registry, Version,
@@ -220,14 +219,7 @@ fn lower<'a>(
     let mut notices = Vec::new();
     let mut draws = Vec::new();
     let pool = packs.pool.as_deref();
-    // `fw` and `fh` read the document's design size (Units and axes).
-    if let (Some(size), Some(Value::Object(items))) = (frame_of(doc), items.as_deref_mut()) {
-        for item in items.values_mut() {
-            if let Some(params) = item.get_mut("params") {
-                lower_frame_literals(params, size);
-            }
-        }
-    }
+    super::expands::lower_frame_lengths(doc, items.as_deref_mut());
 
     check_envelope(doc, &mut issues);
     check_transport(doc, &mut issues);
