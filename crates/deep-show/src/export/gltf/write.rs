@@ -355,11 +355,11 @@ pub(super) fn gltf(plan: &Plan, w: &Writing) -> (Gltf, Counts) {
     }
     let mut animations = Vec::new();
     for clip in &plan.clips {
-        let input = b.floats(
-            1,
-            clip.times.iter().map(|t| f64::from(*t as f32)).collect(),
-            true,
-        );
+        let times = clip.times.iter().map(|t| f64::from(*t as f32)).collect();
+        let input = match clip.channels.is_empty() {
+            true => 0,
+            false => b.floats(1, times, true),
+        };
         let (mut samplers, mut channels) = (Vec::new(), Vec::new());
         for ch in &clip.channels {
             let keys = sampled(&ch.worlds, w.alternates_sign);
@@ -372,11 +372,21 @@ pub(super) fn gltf(plan: &Plan, w: &Writing) -> (Gltf, Counts) {
                 ),
                 ("scale", 3, keys.iter().flat_map(|k| k.s).collect()),
             ];
-            for (path, width, values) in paths {
+            for ((path, width, values), _) in paths.into_iter().zip(ch.paths).filter(|(_, on)| *on)
+            {
                 let output = b.floats(width, values, false);
                 samplers.push(json!({"input": input, "output": output, "interpolation": "LINEAR"}));
                 channels.push(json!({"sampler": samplers.len() - 1, "target": {"node": ch.node, "path": path}}));
             }
+        }
+        for d in clip.delivered.iter().filter(|_| clip.channels.is_empty()) {
+            let input = b.typed(&d.input, Role::Other, None, true);
+            let output = b.typed(&d.output, Role::Other, None, false);
+            samplers
+                .push(json!({"input": input, "output": output, "interpolation": d.interpolation}));
+            channels.push(
+                json!({"sampler": samplers.len() - 1, "target": {"node": d.node, "path": d.path}}),
+            );
         }
         if !channels.is_empty() {
             animations

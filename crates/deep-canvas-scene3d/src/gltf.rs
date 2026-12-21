@@ -15,6 +15,7 @@ mod conformance;
 pub mod decoded;
 pub mod groom;
 pub mod lines;
+pub mod morph;
 mod operator;
 mod picture;
 pub(crate) mod pointers;
@@ -746,6 +747,7 @@ pub struct Imported {
     pub images: Vec<(String, Vec<u8>)>,
     pub dropped: Vec<(usize, String)>,
     pub dropped_primitives: Vec<(String, &'static str)>,
+    pub dropped_targets: Vec<(String, String)>,
     pub kept: Vec<(usize, String, &'static str)>,
     pub variants: Vec<String>,
     pub animations: Vec<Animation>,
@@ -1134,6 +1136,8 @@ pub fn code(fault: &str) -> &'static str {
         "node_two_parents",
         "extension_required",
         "splat_kind",
+        "MESH_PRIMITIVES_UNEQUAL_TARGETS_COUNT",
+        "MESH_PRIMITIVE_MORPH_TARGET_NO_BASE_ACCESSOR",
     ]
     .into_iter()
     .find(|code| fault.contains(&format!(": {code}: ")))
