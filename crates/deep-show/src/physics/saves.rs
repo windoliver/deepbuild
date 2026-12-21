@@ -609,9 +609,19 @@ fn opened(
         return json!({"ok": false, "code": "save_refused", "save": save.hash, "differs": [{"what": "state"}]});
     };
     let mut offset = at + ln;
+    let fires = deep_play::fires::any(form);
+    let mut core = match track_of_save(dir, h) {
+        Some(t) => t,
+        None if fires => {
+            return json!({"ok": false, "code": "save_refused", "save": save.hash, "differs": [{"what": "track", "track": h["track"]}]})
+        }
+        None => Vec::new(),
+    };
+    core.extend(viewer.iter().cloned());
+    let baked = fires.then(|| hub.baked_on(form, &core)).flatten();
     // Each world restored from its checkpoint and stepped on, its readings delivered to logic.
     let planted = hub.physics_planted();
-    let sourced = hub.sourced(form);
+    let sourced = hub.sourced(baked.as_ref().unwrap_or(form));
     let scene = &*sourced;
     let run = Run::new(None)
         .expect("the unplanted runner")
@@ -717,8 +727,6 @@ fn opened(
     }
     // Later saves the opened run asks for, with the save's own track before the viewer's entries.
     let held = w.held.take().unwrap_or_default();
-    let mut core = track_of_save(dir, h).unwrap_or_default();
-    core.extend(viewer.iter().cloned());
     let saves = hub.write_saves(dir, doc, piece, held, &restored, &read, &core);
     json!({"ok": true, "opened": via, "notices": notices, "deep_hash": deep, "checkpoints": checkpoints,
            "worlds": worlds_out, "steps": rec.steps_json(piece, None), "saves": saves})
