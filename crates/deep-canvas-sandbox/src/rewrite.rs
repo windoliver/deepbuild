@@ -803,12 +803,12 @@ fn units(op: &Operator<'_>, faults: Faults) -> u32 {
 fn vector_units(op: &Operator<'_>) -> u32 {
     use Operator::*;
     match op {
-        F64x2Sqrt | I8x16Bitmask => 16,
-        F64x2Div | F32x4Sqrt | I16x8Bitmask | I32x4Bitmask => 13,
+        F64x2Sqrt | I8x16Bitmask => 18,
+        F64x2Div | F32x4Sqrt | I16x8Bitmask | I32x4Bitmask => 14,
         F32x4Div | I64x2Mul | I64x2Bitmask | I8x16AllTrue | I16x8AllTrue | I32x4AllTrue
-        | I64x2AllTrue | V128AnyTrue => 11,
+        | I64x2AllTrue | V128AnyTrue => 12,
         F32x4Ceil | F32x4Floor | F32x4Trunc | F32x4Nearest | F64x2Ceil | F64x2Floor
-        | F64x2Trunc | F64x2Nearest | F32x4DemoteF64x2Zero | F64x2PromoteLowF32x4 => 7,
+        | F64x2Trunc | F64x2Nearest | F32x4DemoteF64x2Zero | F64x2PromoteLowF32x4 => 8,
         F32x4Add
         | F32x4Sub
         | F32x4Mul
@@ -822,7 +822,7 @@ fn vector_units(op: &Operator<'_>) -> u32 {
         | I32x4ReplaceLane { .. }
         | I64x2ReplaceLane { .. }
         | F32x4ReplaceLane { .. }
-        | F64x2ReplaceLane { .. } => 6,
+        | F64x2ReplaceLane { .. } => 7,
         F32x4Min
         | F32x4Max
         | F64x2Min
@@ -847,10 +847,10 @@ fn vector_units(op: &Operator<'_>) -> u32 {
         | I32x4ExtractLane { .. }
         | I64x2ExtractLane { .. }
         | F32x4ExtractLane { .. }
-        | F64x2ExtractLane { .. } => 5,
+        | F64x2ExtractLane { .. } => 6,
         I8x16Abs | I16x8Abs | I32x4Abs | I64x2Abs | I32x4TruncSatF32x4S | I32x4TruncSatF32x4U
         | F32x4ConvertI32x4S | F32x4ConvertI32x4U | I8x16Ne | I16x8Ne | I32x4Ne | I64x2Ne
-        | F32x4Ne | F64x2Ne | F32x4PMin | F32x4PMax | F64x2PMin | F64x2PMax => 3,
+        | F32x4Ne | F64x2Ne | F32x4PMin | F32x4PMax | F64x2PMin | F64x2PMax => 4,
         V128Not
         | I8x16Neg
         | I16x8Neg
@@ -899,13 +899,19 @@ fn vector_units(op: &Operator<'_>) -> u32 {
         | I64x2ExtMulLowI32x4S
         | I64x2ExtMulHighI32x4S
         | I64x2ExtMulLowI32x4U
-        | I64x2ExtMulHighI32x4U => 2,
-        _ => 1,
+        | I64x2ExtMulHighI32x4U => 3,
+        V128Const { .. } => 1,
+        _ if classify(op).1.starts_with("visit_v128_load")
+            || classify(op).1.starts_with("visit_v128_store") =>
+        {
+            1
+        }
+        _ => 2,
     }
 }
 
-const FLOAT_UNITS: [u32; 4] = [6, 7, 11, 15];
-const INTEGER_UNITS: [u32; 6] = [2, 7, 12, 7, 15, 2];
+const FLOAT_UNITS: [u32; 4] = [7, 8, 14, 18];
+const INTEGER_UNITS: [u32; 6] = [3, 8, 14, 7, 17, 3];
 
 fn integer_class(op: &Operator<'_>) -> Option<usize> {
     use Operator::*;
