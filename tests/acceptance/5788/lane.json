@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary and GPU: one Rust integration test of deep-scene3d-render, its own cargo test binary built in the shared target dir, that runs the status guard's pass on the machine's GPU; no file here is a vitest file, so none is timed or slow" }
