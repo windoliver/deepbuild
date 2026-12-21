@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: modules, picks and steps build deep-show (full), the #923 oval's deep-logic and its assembler, and steps, ceiling and builds build every player set with scripts/player-wasm.mjs and deep-show in scratch checkouts of their own", "slow": ["steps.test.ts", "ceiling.test.ts", "builds.test.ts"] }

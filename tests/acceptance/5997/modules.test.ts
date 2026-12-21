@@ -11,6 +11,8 @@ const temp = useTemp();
 
 describe(`${AC[2]} game3d holds what its two fixtures use and need, and no more`, () => {
   it(`${AC[2]} ${GAME3D}'s modules are the union of the modules the check finds in the oval and the walker, closed under what each needs; a set with one more module neither uses or needs fails, naming it`, () => {
+    const sets = readSets();
+    const game3d = setNamed(sets, GAME3D);
     const evidence = temp();
     const w = walker(evidence);
     none(walkerFailures(w), 'the walker is a character body walking a terrain plate under a sky, with logic, a sound, a text overlay and its own textures');
@@ -18,8 +20,7 @@ describe(`${AC[2]} game3d holds what its two fixtures use and need, and no more`
     const walked = modulesUsed(shows(FULL), evidence, w.document, 'the walker');
     const needs = { ...oval.needs, ...walked.needs };
     const wanted = closedUnder([...oval.modules, ...walked.modules], needs);
-    const sets = readSets();
-    none(moduleFailures(setNamed(sets, GAME3D), wanted), `${GAME3D}'s modules against the fixtures' ${wanted.join(', ')}`);
+    none(moduleFailures(game3d, wanted), `${GAME3D}'s modules against the fixtures' ${wanted.join(', ')}`);
 
     const extra = setNamed(sets, FULL_SET).modules.find((m) => !wanted.includes(m))!;
     const planted = recordWith(readRecordText(), (s) => { (s[GAME3D]!['modules'] as string[]).push(extra); });
