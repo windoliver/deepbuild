@@ -64,7 +64,15 @@ const documentOf = (sha) => ({
     sky: { id: 'sky', name: 'sky', order: 'a001', layer: 'main', kind: 'sky@1', params: { ambient_top: [0, 0, 0], ambient_low: [0, 0, 0], background: { video: { asset: sha, frames: { start: '0s', in: 0, rate: [1, 1] } } } } },
   },
 });
-const LOOK = { tone_map: 'filmic', exposure: -2 };
+const LOOK = { tone_map: 'none', exposure: -3 };
+const PITCH = Math.atan(0.35);
+const FOCAL = SIZE[0] / 2 / Math.tan((70 / 2) * (Math.PI / 180));
+const expectedAt = (x, y) => {
+  const [dx, dy] = [x + 0.5 - SIZE[0] / 2, SIZE[1] / 2 - (y + 0.5)];
+  const up = dy * Math.cos(PITCH) + FOCAL * Math.sin(PITCH);
+  const latitude = Math.asin(up / Math.hypot(dx, dy, FOCAL)) * (180 / Math.PI);
+  return (1000 * (latitude + 90)) / 180 / 203;
+};
 
 const draw = (side, name, path) => {
   const bytes = readFileSync(path);
@@ -104,7 +112,7 @@ const reading = {
   look: LOOK,
   fixture: { size: [W, H], pq: 'HEVC Main10 lossless, BT.2020 PQ limited range, 0 to 1,000 cd/m² top to bottom', bt709: 'H.264 8-bit BT.709 limited range, luma 16 to 235 top to bottom' },
   tagged: { pq: tagged(pq), bt709: tagged(sdr) },
-  expected_linear: { top: nitsAt(0) / 203, bottom: 0 },
+  expected_linear_at: { top: expectedAt(160, 12), centre: expectedAt(160, 120), bottom: expectedAt(160, 228) },
   shots: Object.fromEntries(Object.entries(shots).map(([k, v]) => [k, { ...v, png: undefined }])),
   bt709_equal: shots['bt709-base'].final_sha256 !== undefined && shots['bt709-base'].final_sha256 === shots['bt709-change'].final_sha256,
   media: media.map((m) => m.split('/').pop()),
