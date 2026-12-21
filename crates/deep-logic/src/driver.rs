@@ -8,6 +8,7 @@ use crate::world::World;
 
 const FULL: f64 = 64.0;
 const OVER: f64 = 0.5;
+const UNTRIED_BRAKES: f64 = 0.1;
 const SPACING: f64 = 0.5;
 const CHORD: f64 = 2.0;
 const FLICKS: f64 = 705_600_000.0;
@@ -218,6 +219,8 @@ pub(crate) struct Wheel {
     last_s: Option<f64>,
     pub(crate) held: [bool; 2],
     decel: f64,
+    shed: f64,
+    braked: f64,
     last_speed: Option<f64>,
     plants: Plants,
 }
@@ -270,6 +273,8 @@ impl Wheel {
             last_s: None,
             held: [false; 2],
             decel: 0.0,
+            shed: 0.0,
+            braked: 0.0,
             last_speed: None,
             plants,
         })
@@ -300,6 +305,8 @@ impl Wheel {
         if let (true, Some(v0)) = (self.held[1], self.last_speed) {
             let seen = (v0 - speed) / self.dt;
             self.decel = self.decel.max(seen);
+            self.shed += v0 - speed;
+            self.braked += self.dt;
         }
         self.last_speed = Some(speed);
         let s = self.line.nearest([p[0], p[2]]);
@@ -346,7 +353,8 @@ impl Wheel {
             (grip * self.line.least_radius(s, reach)).sqrt()
         };
         let rest = halt.map_or(f64::INFINITY, |to| {
-            (2.0 * decel * self.line.ahead(s, to)).sqrt()
+            let brakes = (self.shed / self.braked.max(self.dt)).max(UNTRIED_BRAKES);
+            (2.0 * brakes * self.line.ahead(s, to)).sqrt()
         });
         let target = bend.min(rest);
         let want = [
