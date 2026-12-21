@@ -1,0 +1,30 @@
+NOT RUN at the base 31ee05376bc179bf1228b105e3093f2c4a4bd951, Dec 20 2026: no test grant came.
+
+Both files draw with deep-gpu on the Mac's Metal device, so they run only under a test grant. The suite was queued at 18:28, taken out by its own PID at 18:33 and queued again at once with a scratch probe to run after it under the same grant. That request waited its full 60 minutes, with 23 other test requests ahead of it at first and 12 at 19:29, at a one-minute load of 27 to 37. The throttle ended it at 19:33:
+
+INCONCLUSIVE no grant: no test grant came within 60 min
+exit 3
+
+The command it would have run:
+
+PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_TARGET_DIR=<the blind parts' target> node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/286-redraft-ac3 --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+deep-gpu itself did build at the base through scripts/lease (exit 0); it was never run bare.
+
+So nothing here shows, from deep-gpu, that the elbow stands at 0, 45 and 90 degrees at 0, 1 and 2 s. The tests read it themselves before they judge anything: the first call of AC3's first test plays the arm with no operator and evaluates items/arm#forearm/world at the three times, and prints the angles.
+
+What did run, with no test grant needed (no deep-gpu, no GPU):
+
+- The TypeScript check of this folder's tsconfig.json: no errors.
+- The Khronos glTF Validator 2.0.0-dev.3.10 (packages/jobs/import/scene/vendor) on both glbs: the arm and the eye each have 0 errors, 0 warnings and 0 infos, only the BUFFER_VIEW_TARGET_MISSING hints every glb from tests/acceptance/1988/glb.ts's writer carries.
+- A scratch CPU probe that imports fixtures.ts and helpers.ts, samples the glbs' own clips by the f64 reference in tests/acceptance/1988/glb.ts, runs the two graphs step by step in f64, and rasterizes the skinned mesh through AC3's camera:
+  - the clip bend is keyed at 0, 1, 2 and 3 s, so its span is 3 s and the times read lie inside its placement's [0 s, 3 s); at 0, 1 and 2 s the forearm bone turns the elbow 0.0000, 45.0000 and 90.0000 degrees;
+  - painted by bind_position, the check finds 0 failures at each bend over 646 forearm vertices, 45 of them in the disc;
+  - painted by the posed position, as disc_posed_position does, it finds 0 failures at 0 degrees, and 45 at 45 and at 90 degrees, naming vertex 4032, the disc's centre: "elbow 90°: forearm vertex 4032 lies 0.0 mm from the disc's centre in bind space and should show the disc, but shows the skin";
+  - the eyelid's clip gives closures 0, 0.5 and 1 at 0, 1 and 2 s; every lid vertex the graph moves lies at radius 1.1 in the ball's normalized space within 5e-7 and its normal within 5e-7 of the ellipsoid's own; the longest offset is 16.4 mm, under the graph's offset_max of 20 mm.
+
+Expected at the base once a grant comes, read from the code and not from a run:
+
+- AC3's first test: the arm with no operator reads 0, 45 and 90 degrees, then the painted arm is refused, since the base has no vertex_space and no input from {bind: position}.
+- AC3's twin: the base knows no planted program named disc_posed_position, so deep-gpu run --planted disc_posed_position answers bad_input.
+- AC9: the eye with no operator reads its closures and its turned head, then the closing eyelid is refused for the same missing surfaces, before a picture is written.
