@@ -115,21 +115,21 @@ The files sit where cargo puts them: `debug/deps/lib<crate>-<hash>.rlib`, `debug
 ## Twins
 
 The base never clears, so `#6200.07329ab0` passes there, and `clear.test.mjs`'s tests fail there only because nothing
-is cleared. `twins.json` names the planted wrong programs, under the tag of the test each breaks. Each is a copy of a
-throwaway implementation's `scripts/main-watch.mjs` (written by this job outside the checkout and not kept: it measures
-`target/` with `du -sk`, takes `lsof -Fn +D` as the open files, removes the rest before `runAt` of main's head, prints a
-`CLEARED main-watch: …` line, and runs the lanes' runner with `CARGO_INCREMENTAL=0`), which passes all 4 tests, with one
-fault planted. Each replaces only `scripts/main-watch.mjs`.
+is cleared. `twins.json` names the planted wrong programs, under the tag of the test each breaks. Each is kept in the
+line form (`tests/acceptance/1832/README.md`, The line form): one `twins/<name>/lines.json` holding its wrong lines
+for `scripts/main-watch.mjs`, written against that file at the implementing branch's head `82ede144e9`, which passes
+all 4 tests. Each `find` matches at exactly one place there. The faults are the ones this job first planted as whole
+copies of its own throwaway implementation (not kept).
 
-| Tag | Twin | The planted fault | Fails with |
+| Tag | Twin | The planted fault (its lines) | Fails with |
 |---|---|---|---|
-| `#6200.07329ab0` | `clears-always` | It clears `target/` whatever its size | `the unit lane started with 365 of the 365 build files gone from a target/ of 96.6 GB` |
-| `#6200.63c523e9` | `clears-open` | It clears every file, open or not | `the unit lane started without debug/deps/libheld-0123456789abcdef.rmeta, which a running process had open` |
-| `#6200.03143836` | `silent` | It clears, and says nothing | `no line of the tick's output names target/ and the size it cleared (100 GB or more)` |
-| `#6200.03143836` | `after-lanes` | It clears once its lanes ran | `the unit lane started with 408 of the 408 old build files still under target/ (108.4 GB)` |
+| `#6200.07329ab0` | `clears-always` | It clears `target/` whatever its size (removes `if (used <= TARGET_LIMIT) return;`) | `the unit lane started with 365 of the 365 build files gone from a target/ of 96.6 GB` |
+| `#6200.63c523e9` | `clears-open` | It clears every file, open or not (`const open = new Set(lsof…)` becomes `const open = new Set();`) | `the unit lane started without debug/deps/libheld-0123456789abcdef.rmeta, which a running process had open` |
+| `#6200.03143836` | `silent` | It clears, and says nothing (removes the line that says `CLEARED main-watch: …`) | `no line of the tick's output names target/ and the size it cleared (100 GB or more)` |
+| `#6200.03143836` | `after-lanes` | It clears once its lanes ran (`trimTarget();` moves after `runAt(head, …)`) | `the unit lane started with 408 of the 408 old build files still under target/ (108.4 GB)` |
 
-To run one: copy this checkout's `scripts/` and this suite into a scratch tree, put the implementation's
-`scripts/main-watch.mjs` there with the fault planted (or the twin's file over it), and run the suite. `BASE-FAILURE.txt`
+To run one: copy this checkout's `scripts/` and this suite into a scratch tree, replace each `find` run of lines in
+the named file with its `wrong` lines, and run the suite. `BASE-FAILURE.txt`
 holds the base's run.
 
 ## Files
@@ -138,7 +138,7 @@ holds the base's run.
   landings, the fixture lane, filling `target/` with clones, the holder, and the scene.
 - `clear.test.mjs`: the over-100 GB scene, `#6200.03143836` and `#6200.63c523e9`.
 - `keep.test.mjs`: the under-100 GB scene, `#6200.07329ab0` and `#6200.361c95ae`.
-- `twins.json`, `twins/`: the planted wrong programs.
+- `twins.json`, `twins/<name>/lines.json`: the planted wrong programs, as lines.
 - `BASE-FAILURE.txt`: the run on the base.
 
 No fixture holds a secret or personal data.
