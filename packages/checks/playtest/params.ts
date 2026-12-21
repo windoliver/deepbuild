@@ -2,6 +2,7 @@ const n = (dflt?: number, unit?: string) => ({ type: 'number', ...(dflt === unde
 const steps = { type: 'integer', default: 1, unit: 'steps' };
 const regions = { type: 'string[]', required: true };
 const jitter = { type: 'integer', default: 0, unit: 'steps' };
+const axis = { type: '{action, rate: deg/s}' };
 
 export const PARAMS = {
   bots: {
@@ -19,6 +20,7 @@ export const PARAMS = {
       to: regions, reaction: n(0.3, 's'), error: n(2, '°'), max_turn: n(30, '°'), fire_cone: n(2, '°'), cadence: n(0.1, 's'), fov: n(90, '°'), range: n(50, 'm'),
     },
     driver: { line: { type: 'curve@1', required: true }, look_ahead: n(6, 'm'), grip_use: { type: 'number', default: 0.8, range: [0, 1] }, wander: n(0, 'm') },
+    pilot: { line: { type: 'curve@1', required: true }, look_ahead: n(12, 'm'), turn_use: { type: 'number', default: 0.8, range: [0, 1] }, wander: n(0, 'm') },
   },
   goals: { gates: { gates: regions, laps: { type: 'integer', default: 1 }, unit: { type: 'integer', default: 'self' } } },
   bands: { laps: { type: '{goal: {best: [s, s], share: [min, max]}}' } },
@@ -36,6 +38,12 @@ export const PARAMS = {
       'units.self': { type: 'integer', default: 0 }, body: { type: 'body', required: true }, regions: { type: '{name: {min: vec3, max: vec3}}' },
       throttle: { type: 'action', required: true }, brake: { type: 'action', required: true }, steer: { type: 'action', required: true },
       steer_full: { ...n(undefined, '°'), required: true }, reset: { type: 'action' },
+    },
+    craft: {
+      'units.pos': { type: 'name', required: true }, 'units.rot': { type: 'name', required: true }, 'units.speed': { type: 'name', required: true },
+      'units.alive': { type: 'name' }, 'units.self': { type: 'integer', default: 0 }, regions: { type: '{name: {min: vec3, max: vec3}}' },
+      throttle: { type: 'action', required: true }, brake: { type: 'action' }, yaw: axis, pitch: axis, roll: axis,
+      turn_accel: { ...n(undefined, 'm/s²'), required: true },
     },
   },
 };

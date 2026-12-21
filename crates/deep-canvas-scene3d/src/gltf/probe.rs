@@ -13,7 +13,7 @@ use super::{
 
 pub const IMPORTER: &str = "deep-gltf@1.0.0";
 
-pub const PLANTED: [&str; 44] = [
+pub const PLANTED: [&str; 58] = [
     "admits_required_extension",
     "instancing_ignored",
     "instancing_outside_node",
@@ -58,6 +58,20 @@ pub const PLANTED: [&str; 44] = [
     "mask_bits_by_joint_index",
     "mirror_without_reflected_rotations",
     "mirror_writes_second_clip",
+    "morph_bounds_bind_pose",
+    "morph_weights_kept_between_frames",
+    "targets_count_strict",
+    "untargeted_primitive_morphed",
+    "unequal_targets_admitted",
+    "viseme_others_held",
+    "weights_second_writer",
+    "visemes_ignore_influence",
+    "except_mouth_ignored",
+    "pose_in_joint_order",
+    "pose_from_off_by_one",
+    "clip_after_pose",
+    "blend_toward_next_step",
+    "pose_normalizes_long_quat",
 ];
 
 // fixed: the one planted program a run names, set once at its start
@@ -435,7 +449,8 @@ fn probed(
     let issues = conformance::errors(&doc, bin, &ext);
     if let Some((code, path)) = issues.first().cloned() {
         let what = format!(
-            "{code} at {path}: the file breaks glTF's rules ({} errors in all)",
+            "{code} at {path}{}: the file breaks glTF's rules ({} errors in all)",
+            mesh_named(&doc, &path),
             issues.len()
         );
         return Err(Refusal {
@@ -649,6 +664,19 @@ fn probed(
     })?;
     let mut report = report(&doc, sha, &ids, &im, meshes, counts);
     skeleton_report(&skeleton, &mut report);
+    report["probe"]["mesh"]["targets"] = json!(super::morph::probed(&doc));
+    let warned: Vec<Value> = (conformance::warnings(&doc).into_iter())
+        .map(|(code, path)| {
+            let what = format!(
+                "{code} at {path}{}: a primitive with no targets beside primitives with targets, which glTF's text allows since its September 2026 revision; the mesh imports",
+                mesh_named(&doc, &path)
+            );
+            json!({"code": code, "path": path, "what": what})
+        })
+        .collect();
+    if !warned.is_empty() {
+        report["warnings"] = json!(warned);
+    }
     report["contents"] = json!(contents::admitted(&doc, scene as usize, &roots, &im));
     report["curve_tangents"] = json!(curve_tangents(&doc, &rows));
     if let (Some((_, e)), Some(dropped)) = (admitted, report["dropped"].as_array_mut()) {
@@ -783,6 +811,9 @@ fn report(
                 .iter()
                 .map(|(p, input)| json!({"primitive": p, "input": input})),
         )
+        .chain(
+            (im.dropped_targets.iter()).map(|(p, input)| json!({"primitive": p, "input": input})),
+        )
         .collect();
     let kept: Vec<Value> = im
         .kept
@@ -823,6 +854,23 @@ fn report(
     })
 }
 
+fn mesh_named(doc: &Value, path: &str) -> String {
+    let Some(m) = path
+        .strip_prefix("/meshes/")
+        .and_then(|r| r.split('/').next())
+        .and_then(|m| m.parse::<usize>().ok())
+    else {
+        return String::new();
+    };
+    match doc
+        .pointer(&format!("/meshes/{m}/name"))
+        .and_then(Value::as_str)
+    {
+        Some(name) => format!(" (mesh {m}, {name})"),
+        None => format!(" (mesh {m})"),
+    }
+}
+
 fn skeleton_report(sk: &skinned::Skeleton, report: &mut Value) {
     let bones: Vec<Value> = sk
         .bones
@@ -830,7 +878,7 @@ fn skeleton_report(sk: &skinned::Skeleton, report: &mut Value) {
         .map(|b| json!({"id": b.id, "node": b.node, "name": b.name, "joint": b.joint}))
         .collect();
     let mut boxes: BTreeMap<usize, ([f64; 3], [f64; 3])> = BTreeMap::new();
-    for b in &sk.boxes {
+    for b in sk.boxes.iter().filter(|b| !sk.skins[b.skin].rigid) {
         let e = boxes.entry(b.node).or_insert((b.min, b.max));
         for a in 0..3 {
             e.0[a] = e.0[a].min(b.min[a]);

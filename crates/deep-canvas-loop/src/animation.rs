@@ -126,8 +126,12 @@ pub fn contacts_report(lowered: &Value, input: &Value) -> Report {
             return out;
         }
     };
+    let posed = lowered["items"][&item]["params"]
+        .get("pose")
+        .is_some_and(|p| !p.is_null());
     let ids = match placements(lowered, input, &item, CONTACTS) {
         Ok(ids) => ids,
+        Err(_) if posed && input.get("placement").is_none() => Vec::new(),
         Err(b) => {
             out.blocked.push(b);
             return out;
@@ -138,7 +142,8 @@ pub fn contacts_report(lowered: &Value, input: &Value) -> Report {
     let spanned = skinning::with_spans(lowered, &read);
     let doc = spanned.as_ref().unwrap_or(lowered);
     let step = tracks::step_seconds(doc);
-    for id in ids {
+    let pose = posed.then(|| "pose".to_string()).filter(|_| ids.is_empty());
+    for id in ids.into_iter().chain(pose) {
         let (times, points) = match drawn(doc, input, &item, &id, &rule, CONTACTS) {
             Ok(d) => d,
             Err(b) => {
@@ -147,8 +152,12 @@ pub fn contacts_report(lowered: &Value, input: &Value) -> Report {
             }
         };
         let slides = tracks::slides(&rule, &times, &points, step);
+        let (placement, path) = match doc["placements"].get(&id) {
+            Some(_) => (json!(id), format!("placements/{id}")),
+            None => (Value::Null, format!("items/{item}/params/pose")),
+        };
         out.results.push(json!({
-            "item": item, "placement": id, "frames": times.len(), "slides": slides.len(),
+            "item": item, "placement": placement, "frames": times.len(), "slides": slides.len(),
             "pass": slides.is_empty(),
         }));
         for s in slides {
@@ -157,7 +166,7 @@ pub fn contacts_report(lowered: &Value, input: &Value) -> Report {
                 actual: Some(actual.clone()),
                 code: CONTACTS,
                 severity: "error",
-                path: format!("placements/{id}"),
+                path: path.clone(),
                 what: format!(
                     "{} slides at {:.3} m/s while {:.4} m above the ground, from t {}; a planted foot moves under {} m/s",
                     s.bone, s.speed, s.height, s.t, rule.speed
@@ -178,7 +187,10 @@ fn drawn(
     rule: &tracks::Rule,
     kind: &str,
 ) -> Result<(Vec<i64>, tracks::Points), Value> {
-    let times = tracks::active(doc, id);
+    let times = match doc["placements"].get(id) {
+        Some(_) => tracks::active(doc, id),
+        None => tracks::span_frames(doc),
+    };
     let mut evaluate = |t: i64| scene::evaluate(doc, input, t, kind);
     let points = tracks::points(&mut evaluate, item, &rule.bones, &times)?;
     let unread =

@@ -13,7 +13,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use deep_canvas::columns::baked::{self, Arrays, BakedStep};
-use deep_canvas_scene3d::contributed::Memo;
+use deep_canvas_scene3d::contributed::{Fills, Memo};
 use deep_canvas_scene3d::logic_mesh::{self, Bake};
 use deep_canvas_scene3d::scene::{placed_at, Assets, Refused, Scene};
 use deep_canvas_scene3d::{points, slots};
@@ -271,6 +271,14 @@ impl Baked {
 
     pub(crate) fn columns(&self) -> &Arrays {
         &self.settled
+    }
+
+    pub(crate) fn fed<'a>(&'a self, fills: Fills<'a>) -> Fills<'a> {
+        Fills {
+            logic: Some(&self.settled),
+            bake: Some(&self.arrays),
+            ..fills
+        }
     }
 
     pub(crate) fn array(&self, form: &str) -> Option<&baked::Baked> {

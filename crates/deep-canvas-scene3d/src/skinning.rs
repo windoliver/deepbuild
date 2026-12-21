@@ -15,6 +15,7 @@ pub struct SolidSkin {
     pub node: usize,
     pub primitive: usize,
     pub palette: Arc<Vec<[[f64; 4]; 3]>>,
+    pub weights: Arc<Vec<f64>>,
     pub bounds: [deep_canvas::camera::Vec3; 2],
 }
 
@@ -25,6 +26,7 @@ impl PartialEq for SolidSkin {
             && self.node == o.node
             && self.primitive == o.primitive
             && self.palette == o.palette
+            && self.weights == o.weights
             && self.bounds == o.bounds
     }
 }
@@ -37,9 +39,11 @@ impl SolidSkin {
 
 pub mod bone_channels;
 pub mod borrowed;
+pub mod faces;
 pub mod masks;
 pub mod mirror;
 pub mod placed;
+pub mod pose;
 pub mod props;
 pub mod rig;
 pub mod root;
@@ -51,6 +55,8 @@ pub struct Around<'a, 'd> {
     pub items: &'a dyn Fn(&str) -> Option<(M34, &'d Value)>,
     pub memo: Option<&'a std::cell::RefCell<crate::contributed::Memo>>,
     pub clock_ms: Option<crate::shore::ClockMs<'a>>,
+    pub logic: Option<&'a deep_canvas::columns::baked::Arrays>,
+    pub bake: Option<&'a deep_canvas::columns::baked::Arrays>,
 }
 
 impl<'a, 'd> Around<'a, 'd> {
@@ -59,12 +65,14 @@ impl<'a, 'd> Around<'a, 'd> {
         items: &'a dyn Fn(&str) -> Option<(M34, &'d Value)>,
         host: crate::contributed::Fills<'a>,
     ) -> Self {
-        let (memo, clock_ms) = (host.memo, host.clock_ms);
+        let (memo, clock_ms, logic, bake) = (host.memo, host.clock_ms, host.logic, host.bake);
         Around {
             doc,
             items,
             memo,
             clock_ms,
+            logic,
+            bake,
         }
     }
 }
@@ -198,6 +206,8 @@ pub struct Posed {
     pub skeleton: Arc<Skeleton>,
     pub worlds: Vec<M34>,
     pub palettes: Vec<Arc<Vec<M34>>>,
+    pub weights: Vec<Arc<Vec<f64>>>,
+    pub visemes: std::collections::BTreeMap<String, f64>,
     pub model: M34,
     pub drawn: Vec<usize>,
     pub moves: bool,
@@ -215,6 +225,7 @@ impl PartialEq for Posed {
         self.item == o.item
             && Arc::ptr_eq(&self.skeleton, &o.skeleton)
             && self.worlds == o.worlds
+            && self.weights == o.weights
             && self.model == o.model
             && self.drawn == o.drawn
             && self.materials == o.materials
@@ -260,6 +271,22 @@ pub fn posed(
         }
         false => rig::Pass::All,
     };
+    let host = (
+        around.doc,
+        around.bake.or(around.logic),
+        around.logic.is_some(),
+    );
+    let posing = (item, params);
+    let applied = match crate::gltf::planted("clip_after_pose") {
+        true => {
+            let mut rested = skeleton.rest.clone();
+            let applied = pose::apply(host, posing, &skeleton, t, &mut rested)?;
+            locals = skeleton.played(rested, &base);
+            applied
+        }
+        false => pose::apply(host, posing, &skeleton, t, &mut locals)?,
+    };
+    notices.extend(applied.notices);
     bone_channels::apply(program, t, item, &skeleton, &mut locals);
     let roots: Vec<(placed::Placed, Play)> = listed
         .iter()
@@ -280,6 +307,11 @@ pub fn posed(
         return Ok(None);
     }
     let worlds = skeleton.worlds_of(&locals);
+    let stack = {
+        let plays: Vec<(&placed::Placed, &Play)> =
+            listed.iter().map(|(_, pd, pl)| (pd, pl)).collect();
+        faces::stacked(&skeleton, &plays, (around.doc, item, params), (program, t))?
+    };
     let held = props::held(around, (item, &skeleton), (&locals, &worlds, model))?;
     let pointed = skeleton.pointed(&plays);
     let clips = clips_of(&listed, sha);
@@ -296,6 +328,14 @@ pub fn posed(
         skeleton,
         worlds,
         palettes,
+        weights: match crate::gltf::planted("morph_weights_kept_between_frames") {
+            true => faces::kept(around.memo, item, stack.weights),
+            false => stack.weights,
+        }
+        .into_iter()
+        .map(Arc::new)
+        .collect(),
+        visemes: stack.visemes,
         model: *model,
         drawn: Vec::new(),
         moves,
@@ -439,15 +479,22 @@ impl Posed {
             .collect()
     }
 
+    fn weight_lists(&self) -> Vec<Vec<f64>> {
+        self.weights.iter().map(|w| w.to_vec()).collect()
+    }
+
     pub fn bounds(&self) -> Option<[[f64; 3]; 2]> {
-        self.skeleton.bounds(&self.worlds, &self.model, None)
+        let weights = self.weight_lists();
+        self.skeleton
+            .bounds((&self.worlds, &weights), &self.model, None)
     }
 
     pub fn solid_skin(&self, k: usize, primitive: usize) -> Arc<SolidSkin> {
         let skin = self.skeleton.skinned[k].skin;
+        let weights = self.weight_lists();
         let bounds = self
             .skeleton
-            .bounds(&self.worlds, &skinned::IDENTITY, Some(skin))
+            .bounds((&self.worlds, &weights), &skinned::IDENTITY, Some(skin))
             .unwrap_or([[0.0; 3]; 2]);
         Arc::new(SolidSkin {
             item: self.item.clone(),
@@ -455,8 +502,19 @@ impl Posed {
             node: k,
             primitive,
             palette: self.palettes[k].clone(),
+            weights: self.weights[k].clone(),
             bounds,
         })
+    }
+
+    pub fn named_weights(&self) -> std::collections::BTreeMap<String, f64> {
+        let mut out = std::collections::BTreeMap::new();
+        for (k, node) in self.skeleton.skinned.iter().enumerate() {
+            for (name, w) in node.names.iter().zip(self.weights[k].iter()) {
+                out.entry(name.clone()).or_insert(*w);
+            }
+        }
+        out
     }
 
     pub fn skinned(&self) -> Value {
@@ -466,7 +524,11 @@ impl Posed {
                 continue;
             }
             for prim in &node.primitives {
-                let v = skinned::skin_primitive(prim, &self.palettes[k], &self.model);
+                let v = skinned::skin_primitive(
+                    prim,
+                    (&self.palettes[k], &self.weights[k]),
+                    &self.model,
+                );
                 out.push(json!({
                     "node": self.skeleton.bones[node.node].id,
                     "primitive": prim.index,
@@ -486,6 +548,12 @@ impl Posed {
             (None, "clips") => Some(Value::Array(self.clips.clone())),
             (None, "bounds") => self.bounds().map(|b| json!(b)),
             (None, "skinned") => Some(self.skinned()),
+            (None, "weights") => Some(json!(self.named_weights())),
+            (None, "visemes") => Some(json!(self.visemes)),
+            (None, f) if f.starts_with("weights/") => self
+                .named_weights()
+                .get(&f["weights/".len()..])
+                .map(|w| json!(w)),
             (None, f) => {
                 let (k, rest) = f.strip_prefix("materials/")?.split_once("/params/")?;
                 let m = self.materials.get(k.parse::<usize>().ok()?)?;

@@ -352,6 +352,10 @@ pub fn imports(
                     .iter()
                     .map(|(primitive, input)| json!({"primitive": primitive, "input": input})),
             )
+            .chain(
+                (im.dropped_targets.iter())
+                    .map(|(primitive, input)| json!({"primitive": primitive, "input": input})),
+            )
             .collect();
         let variant = item
             .pointer("/params/variant")

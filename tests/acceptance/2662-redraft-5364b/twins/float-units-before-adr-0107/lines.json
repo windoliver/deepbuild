@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas-sandbox/src/rewrite.rs": [
+    {
+      "find": [
+        "const FLOAT_UNITS: [u32; 4] = [7, 8, 14, 18];"
+      ],
+      "wrong": [
+        "const FLOAT_UNITS: [u32; 4] = [6, 7, 11, 15];"
+      ]
+    }
+  ]
+}

@@ -1154,6 +1154,8 @@ Object.assign(redrafted, { 'tests/acceptance/1156/redraft/fast.test.ts': 'tests/
 byHand.push('tests/acceptance/1156/redraft/fast.test.ts');
 Object.assign(redrafted, { 'tests/acceptance/1156/fast.test.ts': 'tests/acceptance/1156-redraft-1813/' });
 byHand.push('tests/acceptance/1156/fast.test.ts');
+alone.push('tests/acceptance/1156-redraft-1813/');
+timed.push('tests/acceptance/1156-redraft-1813/fast.test.ts');
 byHand.push('tests/acceptance/1355/');
 byHand.push('tests/proof/1355/');
 byHand.push('tests/proof/4468/');

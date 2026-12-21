@@ -42,6 +42,7 @@ pub mod module;
 pub mod pages;
 pub mod pictures;
 pub mod piece;
+pub mod pilot;
 mod planted;
 pub mod play;
 pub mod point;
