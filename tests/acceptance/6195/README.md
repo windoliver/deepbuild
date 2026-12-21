@@ -58,7 +58,7 @@ in any channel (`TOLERANCE`), as #5838's suite compares two runs' windows. A rea
 
 ## What each test reads
 
-**`#6195.aa1bd803`, `text-size.test.ts`.** The figure holds one `text@1`, `headline` ("Sixty", `font: body`, box
+**`#6195.aa1bd803`, `text-size.test.ts`.** The figure holds one `text@1`, `headline` ("Hello", `font: body`, box
 720 × 160, at `[40, 120, 0]`), drawn three times: `size: "0.2fh"`, `size: 80` and `size: 13` (the default). The 80
 and 13 drawings must be presented with no error and drawn on all four surfaces; if any surface draws them alike, the
 test is INCONCLUSIVE (it couldn't tell a size from the default). Then on each surface the `"0.2fh"` drawing must be the

@@ -8,7 +8,7 @@ const show = useShow();
 const ITEM = 'headline';
 
 const textDoc = (size: JsonValue) => figure(`One text@1 of size ${JSON.stringify(size)}`, {
-  [ITEM]: { id: ITEM, kind: 'text@1', name: 'Headline', order: 'a1', at: { pos: [40, 120, 0] }, params: { text: 'Sixty', font: 'body', size, box: { w: 720, h: 160 } } },
+  [ITEM]: { id: ITEM, kind: 'text@1', name: 'Headline', order: 'a1', at: { pos: [40, 120, 0] }, params: { text: 'Hello', font: 'body', size, box: { w: 720, h: 160 } } },
 });
 
 function references(): { eighty: Drawn; thirteen: Drawn } {
