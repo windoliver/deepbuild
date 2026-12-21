@@ -26,6 +26,15 @@ struct Params {
 }
 }
 
+deep_gpu::paired! { moving: "skins.wgsl", Moving;
+#[repr(C)]
+#[derive(Clone, Copy, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
+struct Moving {
+    shape: u32,
+    weight: f32,
+}
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Planted {
     pub per_pass: bool,
@@ -37,7 +46,7 @@ pub struct Planted {
     pub uploads_every_item: bool,
 }
 
-type HeldPalette = (Vec<[[f32; 4]; 3]>, Vec<(u32, f32)>);
+type HeldPalette = (Vec<[[f32; 4]; 3]>, Vec<Moving>);
 
 struct Skinner {
     item: String,
@@ -244,10 +253,13 @@ impl Skins {
                 true => self.last.insert(s.shape, rows.clone()).unwrap_or(rows),
                 false => rows,
             };
-            let active: Vec<(u32, f32)> = (skin.weights.iter().enumerate())
+            let active: Vec<Moving> = (skin.weights.iter().enumerate())
                 .take(skinner.targets)
                 .filter(|(_, w)| **w != 0.0)
-                .map(|(i, w)| (i as u32, *w as f32))
+                .map(|(i, w)| Moving {
+                    shape: i as u32,
+                    weight: *w as f32,
+                })
                 .collect();
             let next = (uploaded, active);
             if !self.planted.uploads_every_item && skinner.held.as_ref() == Some(&next) {
@@ -263,14 +275,11 @@ impl Skins {
                     0,
                 ],
             };
-            let listed: Vec<u32> = (active.iter())
-                .flat_map(|(i, w)| [*i, w.to_bits()])
-                .collect();
             deep_gpu::alloc::outside(|| {
                 let q = &device.queue;
                 q.write_buffer(&skinner.params, 0, bytemuck::bytes_of(&p));
-                if !listed.is_empty() {
-                    q.write_buffer(&skinner.active, 0, bytemuck::cast_slice(&listed));
+                if !active.is_empty() {
+                    q.write_buffer(&skinner.active, 0, bytemuck::cast_slice(&active));
                 }
                 q.write_buffer(
                     &skinner.palette,
