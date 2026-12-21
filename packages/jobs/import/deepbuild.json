@@ -1,7 +1,7 @@
 {
   "id": "deepbuild/import",
   "version": "1.0.0",
-  "digest": "d1:3f1e3fd6f14b4d631f8a0875d9acd7049ecae074ba4916b95bdb5eb6612b95d4",
+  "digest": "d1:be54a691bd566e45a91309cc8b37acfbf539091069d66c142b4d11df62b4bb1f",
   "checks": [
     "import.document",
     "import.colors_mapped",
@@ -37,7 +37,7 @@
     },
     {
       "kind": "import",
-      "tool": "tilemap-import@1.1.0"
+      "tool": "tilemap-import@1.2.0"
     },
     {
       "kind": "import",
@@ -45,7 +45,7 @@
     },
     {
       "kind": "import",
-      "tool": "sprites-import@1.1.0"
+      "tool": "sprites-import@1.2.0"
     },
     {
       "kind": "import",
@@ -73,11 +73,15 @@
     },
     {
       "kind": "import",
-      "tool": "geo-import@1.1.0"
+      "tool": "geo-import@1.3.0"
     },
     {
       "kind": "import",
-      "tool": "geotiff-import@1.0.0"
+      "tool": "geotiff-import@1.2.0"
+    },
+    {
+      "kind": "import",
+      "tool": "geogrid-import@1.0.0"
     },
     {
       "kind": "contour.build",

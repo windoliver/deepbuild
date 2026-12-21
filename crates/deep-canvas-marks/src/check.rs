@@ -161,6 +161,7 @@ pub(crate) fn traced(doc: &Map<String, Value>) -> (Vec<Value>, Vec<Issue>) {
     let (mut shown, mut issues) = (Vec::new(), Vec::new());
     for (id, item) in items {
         let mut found = crate::data::numbers(id, item, items);
+        found.extend(crate::data::geo::spikes::disclosed(id, item, items));
         crate::sources::lines(item, items, &mut found);
         let mut named = Vec::new();
         for n in &found {

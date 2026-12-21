@@ -37,7 +37,15 @@ function lzw(input, expected) {
   return out;
 }
 
-export function readTiff(bytes) {
+const SAMPLES = { 1: { 8: 'u8', 16: 'u16', 32: 'u32' }, 2: { 16: 'i16', 32: 'i32' }, 3: { 32: 'f32', 64: 'f64' } };
+const READS = { u8: 1, u16: 2, i16: 2, u32: 4, i32: 4, f32: 4, f64: 8 };
+
+function metadataItem(text, name) {
+  const found = typeof text === 'string' ? text.match(new RegExp(`<Item[^>]*name="${name}"[^>]*>([^<]*)</Item>`, 'i')) : null;
+  return found ? Number(found[1].trim()) : undefined;
+}
+
+export function readTiff(bytes, role = 'height') {
   const order = bytes.toString('latin1', 0, 2);
   if (order !== 'II' && order !== 'MM') throw new Refused('geo.tiff', 'it is no TIFF file');
   const le = order === 'II';
@@ -73,26 +81,33 @@ export function readTiff(bytes) {
   const width = first(256), height = first(257);
   const bits = first(258, 1), format = first(339, 1), bands = first(277, 1);
   const compression = first(259, 1), predictor = first(317, 1);
-  if (bands !== 1) throw new Refused('geo.tiff_bands', `it has ${bands} bands; a height import reads one`);
-  const dtype = format === 2 && bits === 16 ? 'i16' : format === 2 && bits === 32 ? 'i32' : format === 3 && bits === 32 ? 'f32' : null;
-  if (!dtype) throw new Refused('geo.tiff_type', `its samples are ${bits}-bit ${{ 1: 'unsigned', 2: 'signed', 3: 'float' }[format] ?? `format ${format}`}; a height import reads i16, i32 or f32`);
+  if (bands !== 1) throw new Refused('geo.tiff_bands', `it has ${bands} bands; a ${role} import reads one`);
+  const data = role === 'data';
+  const dtype = data ? SAMPLES[format]?.[bits] ?? null : format === 2 && bits === 16 ? 'i16' : format === 2 && bits === 32 ? 'i32' : format === 3 && bits === 32 ? 'f32' : null;
+  if (!dtype) throw new Refused('geo.tiff_type', `its samples are ${bits}-bit ${{ 1: 'unsigned', 2: 'signed', 3: 'float' }[format] ?? `format ${format}`}; a ${role} import reads ${data ? 'u8, u16, u32, i16, i32, f32 or f64' : 'i16, i32 or f32'}`);
+  if (data) {
+    const scale = metadataItem(tags.get(42112), 'SCALE') ?? 1, offset = metadataItem(tags.get(42112), 'OFFSET') ?? 0;
+    if (scale !== 1 || offset !== 0) throw new Refused('geo.tiff_scale', `its GDAL_METADATA tag (42112) gives scale ${scale} and offset ${offset}; a data grid holds the file's values as they are, so a scale other than 1 or an offset other than 0 is refused`);
+  }
   if (![1, 5, 8, 32946].includes(compression)) throw new Refused('geo.tiff', `its compression ${compression} isn't read; it reads none, LZW and deflate`);
   const tiled = tags.has(322);
   const [bw, bh] = tiled ? [first(322), first(323)] : [width, first(278, height)];
   const offsets = tags.get(tiled ? 324 : 273), lengths = tags.get(tiled ? 325 : 279);
   const across = Math.ceil(width / bw);
-  const step = bits / 8;
+  const step = READS[dtype];
   const values = new Float64Array(width * height);
   offsets.forEach((offset, k) => {
     const raw = bytes.subarray(offset, offset + lengths[k]);
     const rows = tiled ? bh : Math.min(bh, height - k * bh);
     const size = bw * rows * step;
     let block = compression === 1 ? raw : compression === 5 ? lzw(raw, size) : inflateSync(raw);
+    if (predictor === 2 && step === 8) throw new Refused('geo.tiff', 'its predictor 2 on 8-byte samples isn\'t read');
     if (predictor === 2) {
       block = Buffer.from(block);
       for (let r = 0; r < rows; r++) for (let c = 1; c < bw; c++) {
         const o = (r * bw + c) * step, p = o - step;
-        if (step === 2) le ? block.writeInt16LE((block.readInt16LE(o) + block.readInt16LE(p)) << 16 >> 16, o) : block.writeInt16BE((block.readInt16BE(o) + block.readInt16BE(p)) << 16 >> 16, o);
+        if (step === 1) block[o] = (block[o] + block[p]) & 255;
+        else if (step === 2) le ? block.writeInt16LE((block.readInt16LE(o) + block.readInt16LE(p)) << 16 >> 16, o) : block.writeInt16BE((block.readInt16BE(o) + block.readInt16BE(p)) << 16 >> 16, o);
         else le ? block.writeInt32LE((block.readInt32LE(o) + block.readInt32LE(p)) | 0, o) : block.writeInt32BE((block.readInt32BE(o) + block.readInt32BE(p)) | 0, o);
       }
     } else if (predictor !== 1) throw new Refused('geo.tiff', `its predictor ${predictor} isn't read`);
@@ -101,7 +116,7 @@ export function readTiff(bytes) {
       const [x, y] = [bx + c, by + r];
       if (x >= width || y >= height) continue;
       const o = (r * bw + c) * step;
-      values[y * width + x] = dtype === 'i16' ? (le ? block.readInt16LE(o) : block.readInt16BE(o)) : dtype === 'i32' ? (le ? block.readInt32LE(o) : block.readInt32BE(o)) : le ? block.readFloatLE(o) : block.readFloatBE(o);
+      values[y * width + x] = sample(block, o, dtype, le);
     }
   });
   const keys = new Map();
@@ -116,6 +131,18 @@ export function readTiff(bytes) {
     scale: tags.get(33550), tie: tags.get(33922), transform: tags.get(34264), keys,
     nodata: typeof nodataText === 'string' && nodataText.trim() !== '' ? Number(nodataText) : undefined,
   };
+}
+
+function sample(block, o, dtype, le) {
+  switch (dtype) {
+    case 'u8': return block[o];
+    case 'u16': return le ? block.readUInt16LE(o) : block.readUInt16BE(o);
+    case 'i16': return le ? block.readInt16LE(o) : block.readInt16BE(o);
+    case 'u32': return le ? block.readUInt32LE(o) : block.readUInt32BE(o);
+    case 'i32': return le ? block.readInt32LE(o) : block.readInt32BE(o);
+    case 'f64': return le ? block.readDoubleLE(o) : block.readDoubleBE(o);
+    default: return le ? block.readFloatLE(o) : block.readFloatBE(o);
+  }
 }
 
 export function georeferenced(t) {
