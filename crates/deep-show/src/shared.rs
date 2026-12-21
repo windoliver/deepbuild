@@ -337,6 +337,7 @@ pub fn drawable(doc: &Value) -> Value {
     if let Some(Value::Object(items)) = out.get_mut("items") {
         items.retain(|id, _| keep.contains(id));
     }
+    crate::packs::lengths_as_drawn(&mut out);
     out
 }
 

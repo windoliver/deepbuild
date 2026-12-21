@@ -359,7 +359,7 @@ pub fn drawn(doc: &Value, expansions: &[Expansion]) -> Value {
     out
 }
 
-pub(super) fn lower_frame_lengths(doc: &Value, items: Option<&mut Value>) {
+pub fn lower_frame_lengths(doc: &Value, items: Option<&mut Value>) {
     if let (Some(size), Some(Value::Object(items))) = (super::check::frame_of(doc), items) {
         for item in items.values_mut() {
             if let Some(params) = item.get_mut("params") {

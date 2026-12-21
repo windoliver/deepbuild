@@ -8,7 +8,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use deep_canvas::document::packs::{programs, Resolved};
 use deep_canvas::document::{CheckResult, Expansion, Issue, Pack, PackPlanted, Packs};
@@ -313,23 +313,27 @@ pub fn reply(
 }
 
 /// The document as it draws: each recipe instance replaced by the derived items its expansion
-/// made, which draw in its place, and each cue list by what it expanded to; everything else as
-/// the writer sent it.
+/// made, which draw in its place, each cue list by what it expanded to, `fw` and `fh` in u;
+/// everything else as the writer sent it.
 pub fn drawn(doc: &Value, expansions: &[Expansion]) -> Value {
     let mut out = deep_canvas::document::expands::drawn(doc, expansions);
-    if FRAME_PLANT.load(Ordering::Relaxed) == KEEPS_FRAME_LITERALS {
+    if KEEPS_PLANTED.load(Ordering::Relaxed) {
         keep_written_params(doc, &mut out);
     }
     out
 }
 
-const KEEPS_FRAME_LITERALS: u8 = 7;
-const DROPS_FRAME_LENGTHS: u8 = 8;
-static FRAME_PLANT: AtomicU8 = AtomicU8::new(0);
+const KEEPS_FRAME_LITERALS: &str = "drawn_keeps_frame_literal";
+const DROPS_FRAME_LENGTHS: &str = "frame_length_draws_default";
+static KEEPS_PLANTED: AtomicBool = AtomicBool::new(false);
+static DROPS_PLANTED: AtomicBool = AtomicBool::new(false);
 
 fn plant_frame_lengths(module: Option<&str>) {
-    let at = PLANTED.iter().position(|p| Some(*p) == module);
-    FRAME_PLANT.store(at.map_or(0, |i| i as u8 + 1), Ordering::Relaxed);
+    match module {
+        Some(KEEPS_FRAME_LITERALS) => KEEPS_PLANTED.store(true, Ordering::Relaxed),
+        Some(DROPS_FRAME_LENGTHS) => DROPS_PLANTED.store(true, Ordering::Relaxed),
+        _ => {}
+    }
 }
 
 pub(crate) fn without_planted_frame_lengths(mut doc: Value) -> Value {
@@ -346,7 +350,7 @@ pub(crate) fn without_planted_frame_lengths(mut doc: Value) -> Value {
             map.values_mut().for_each(strip);
         }
     }
-    if FRAME_PLANT.load(Ordering::Relaxed) == DROPS_FRAME_LENGTHS {
+    if DROPS_PLANTED.load(Ordering::Relaxed) {
         let items = doc.get_mut("items").and_then(Value::as_object_mut);
         for item in items.into_iter().flat_map(|m| m.values_mut()) {
             for field in ["params", "at"] {
@@ -357,6 +361,16 @@ pub(crate) fn without_planted_frame_lengths(mut doc: Value) -> Value {
         }
     }
     doc
+}
+
+pub(crate) fn lengths_as_drawn(doc: &mut Value) {
+    if !KEEPS_PLANTED.load(Ordering::Relaxed) {
+        let mut items = doc.get_mut("items").map(Value::take);
+        deep_canvas::document::expands::lower_frame_lengths(doc, items.as_mut());
+        if let Some(items) = items {
+            doc["items"] = items;
+        }
+    }
 }
 
 fn keep_written_params(doc: &Value, out: &mut Value) {
@@ -608,8 +622,8 @@ pub const PLANTED: [&str; 8] = [
     programs::SKIPS_LOGIC_STEPS,
     programs::BINDS_NO_READS,
     "budget_skips_derived_logic",
-    "drawn_keeps_frame_literal",
-    "frame_length_draws_default",
+    KEEPS_FRAME_LITERALS,
+    DROPS_FRAME_LENGTHS,
 ];
 
 pub(crate) fn lent(
