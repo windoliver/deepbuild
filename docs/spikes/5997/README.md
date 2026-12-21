@@ -51,7 +51,8 @@ Code bytes by module, each counted on a build that keeps its function names:
   What a 3D game plays with, and the code every module shares, is the other 90%.
 - **A tighter cut wouldn't reach it.** `game3d` still links 1,547,307 B that belongs to modules it leaves out
   (`still_linked`), most of it `effects`, whose renderer draws the sun's shadows. With all of that gone too, its code
-  would be 14.0% under `full`'s.
+  would be 14.0% under `full`'s. With `marks2d` and `media` gone as well, which leaves only what the oval uses, it
+  would be 22.5% under.
 
 ## How the readings were taken
 
@@ -65,8 +66,11 @@ Code bytes by module, each counted on a build that keeps its function names:
 
 ## What this doesn't show
 
-- The walker fixture wasn't authored, since the gate comes first. Its modules are read from the issue's description.
-  One more module would make `game3d` larger, not smaller. The one that could go is media, 0.5% of `game3d`'s code.
+- The walker fixture wasn't authored, since the gate comes first, and no check ran over the two fixtures. Their modules
+  are read from the issue's description, #923's document and the picker's rules in `web.rs`. If the walker used a
+  module more, `game3d` would be larger. If it used neither `marks2d` nor `media`, the 22.5% above is the most it
+  could save in code.
+- `figure` and `game2d` weren't counted by module, and `sets.json` doesn't record it.
 - `game3d` was loaded and asked what it holds. No piece was played in it, so its step hashes weren't compared.
 - The issue's other criteria (exports that pick the set, its ceiling, two builds alike) are about a shipped set and
   fall away with it.
