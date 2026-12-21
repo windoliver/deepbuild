@@ -1,0 +1,46 @@
+NOT RUN at the base 31ee05376bc179bf1228b105e3093f2c4a4bd951.
+
+The one request for a test grant was made at 2026-12-20 18:30 PST and waited its 60 minutes. None came:
+
+  node scripts/throttle.mjs test --wait 60 -- node <scratchpad>/granted.mjs <worktree> <scratchpad>
+  INCONCLUSIVE no grant: no test grant came within 60 min
+    Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+  exit 3
+
+So no test here has started, under the throttle or bare, and deep-gpu has not run on these fixtures. Three things are owed:
+
+- the failure of the disc test and of the picture test at the base;
+- the base's own evaluation of the bones, items/arm#forearm/world and items/eye#closure/world, at the times read;
+- the judge of the disc on real pixels, and the framing of the pictures, which nobody has looked at.
+
+What did run, without deep-gpu:
+
+- scripts/lease cargo build --locked -p deep-gpu-layer --bin deep-gpu, at the base: finished in 6 min 16 s.
+- The TypeScript check of this folder's tsconfig.json: no errors. vitest collects 4 tests in 2 files.
+- The Khronos glTF Validator 2.0.0-dev.3.10 on both fixtures: 0 errors, 0 warnings, 0 infos. The only messages are hints,
+  BUFFER_VIEW_TARGET_MISSING, 5 on the arm and 24 on the eye.
+- The fixtures' poses, sampled from the glb files by tests/acceptance/1988/glb.ts in f64. This is the suites' own reader, not the
+  program:
+
+    arm clip span 3 s; eye clip span 3 s
+    arm t = 0 s: elbow 0.00000 deg (0 wanted)
+    arm t = 1 s: elbow 45.00000 deg (45 wanted)
+    arm t = 2 s: elbow 90.00000 deg (90 wanted)
+    eye frame 0, t = 0 s: closure -0.000000 (0 wanted)
+    eye frame 20, t = 1 s: closure 0.500000 (0.5 wanted)
+    eye frame 40, t = 2 s: closure 1.000000 (1 wanted)
+
+  The base's rule, read in crates/deep-canvas-motion/src/eval.rs, is that a placement is active while start <= t < start + span.
+  Every time read is at most 2 s, inside [0 s, 3 s).
+- The two operators' graphs, worked through in f64 by a scratch script. The lid's puts each of its 4,209 vertices at radius 1.1
+  within 3.5e-7 at closures 0, 0.5 and 1, its longest offset is 17.1 mm under an offset_max of 20 mm, and its normals match the
+  ellipsoid's. The disc's agrees with the judge on all 689 judged vertices, 55 of them inside the disc.
+
+Expected at the base, once a grant comes:
+
+- The two tests with no operator pass: they use only what the base has.
+- The disc test fails in its first call, which has no planted program: the base has neither params.vertex_space nor an input from
+  {bind: 'position'}, so it should refuse the operator before a frame is drawn. It never reaches the twin. By the source
+  (crates/deep-canvas-effects/src/graph/read.rs and graph.rs) the refusals are operator_type at vertex_space, "not a field of an
+  operator", and "an input's from is not one of the closed list".
+- The picture test fails the same way on the lid's operator, and writes nothing to docs/evidence/286/.
