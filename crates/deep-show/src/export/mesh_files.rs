@@ -38,12 +38,12 @@ pub(crate) struct Plants {
 
 const METRES_Y_UP: Frame = Frame {
     unit: "m",
-    up: "+Y",
+    up: "+y",
 };
 
 const MILLIMETRES_Z_UP: Frame = Frame {
     unit: "mm",
-    up: "+Z",
+    up: "+z",
 };
 
 struct Piece {
@@ -481,7 +481,7 @@ pub(crate) fn three_mf(glb: &[u8], stem: &str, plants: Plants) -> Result<Written
         }],
         stated: Some(Frame {
             unit: "millimeter",
-            up: "+Z",
+            up: "+z",
         }),
         written_in: MILLIMETRES_Z_UP,
     })

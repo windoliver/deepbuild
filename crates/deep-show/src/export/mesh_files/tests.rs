@@ -236,14 +236,14 @@ fn a_turned_mirrored_box_prints_as_3mf_and_stl_in_millimetres_z_up_and_outward()
         written.stated,
         Some(Frame {
             unit: "millimeter",
-            up: "+Z"
+            up: "+z"
         })
     );
     assert_eq!(
         written.written_in,
         Frame {
             unit: "mm",
-            up: "+Z"
+            up: "+z"
         }
     );
     for part in ["[Content_Types].xml", "_rels/.rels"] {
@@ -264,7 +264,7 @@ fn a_turned_mirrored_box_prints_as_3mf_and_stl_in_millimetres_z_up_and_outward()
             None,
             Frame {
                 unit: "mm",
-                up: "+Z"
+                up: "+z"
             }
         )
     );
@@ -334,7 +334,7 @@ fn obj_holds_each_vertex_in_world_space_with_its_normal_flipped_uv_and_base_colo
             None,
             Frame {
                 unit: "m",
-                up: "+Y"
+                up: "+y"
             }
         )
     );
@@ -446,7 +446,7 @@ fn ply_is_binary_little_endian_with_world_positions_normals_uv_and_srgb_colors_t
             None,
             Frame {
                 unit: "m",
-                up: "+Y"
+                up: "+y"
             }
         )
     );

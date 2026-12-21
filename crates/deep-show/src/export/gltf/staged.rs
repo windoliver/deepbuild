@@ -172,7 +172,7 @@ pub(super) fn write(plain: &[u8], out: &Path, output: &str, ask: &Ask) -> Result
         "format": ask.format,
         "tool": written.tool,
         "checker": {"tool": CHECKER, "errors": 0, "arkit": ask.format == "usdz"},
-        "up": format!("+{read_up}"),
+        "up": format!("+{read_up}").to_lowercase(),
         "unit": unit_word(read_mpu),
         "warnings": written.warnings,
     });

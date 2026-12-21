@@ -144,8 +144,8 @@ pub(super) fn axes(stated: Option<(&str, &str)>, assumed: (&str, &str)) -> Map<S
 }
 
 pub(super) fn gltf_axes() -> Map<String, Value> {
-    let mut row = axes(Some(("+Y", "m")), ("+Y", "m"));
-    row.insert("front".into(), json!("+Z"));
+    let mut row = axes(Some(("+y", "m")), ("+y", "m"));
+    row.insert("front".into(), json!("+z"));
     row
 }
 
@@ -700,15 +700,15 @@ mod tests {
 
     #[test]
     fn a_format_that_states_nothing_names_not_stated_with_its_assumed_up_axis_and_unit() {
-        let row = Value::Object(axes(None, ("+Z", "mm")));
+        let row = Value::Object(axes(None, ("+z", "mm")));
         assert_eq!(
             row,
-            json!({"up": {"file": NOT_STATED, "assumed": "+Z"}, "unit": {"file": NOT_STATED, "assumed": "mm"}})
+            json!({"up": {"file": NOT_STATED, "assumed": "+z"}, "unit": {"file": NOT_STATED, "assumed": "mm"}})
         );
         assert_eq!(axes_gap(&row), None);
         assert_eq!(
             Value::Object(gltf_axes()),
-            json!({"up": "+Y", "front": "+Z", "unit": "m"})
+            json!({"up": "+y", "front": "+z", "unit": "m"})
         );
     }
 
