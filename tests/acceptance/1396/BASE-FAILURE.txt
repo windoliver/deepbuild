@@ -1,0 +1,26 @@
+Base commit 658b8cd64158f2614387fa0854ac6945eecf2e83 ("Merge pull request #6264 …"), Mac17,10, macOS 27.2.
+
+$ node node_modules/typescript/bin/tsc -p tests/acceptance/1396/tsconfig.json
+(no output, exit 0: the suite type-checks)
+
+$ PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 RUSTC_WRAPPER= CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+    node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/1396 \
+    --testTimeout=600000 --hookTimeout=7200000 --no-file-parallelism
+INCONCLUSIVE no grant: no test grant came within 60 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+exit 3
+
+The run at the base is INCONCLUSIVE: not run, not a pass. No test file started, so no failing output exists. It waited
+on December 22 from 01:06 to 02:06 with the load average between 47 and 220.
+
+What the base answers without a grant, since it stops at its arguments and draws nothing:
+
+$ node scripts/parity-suite.mjs run truth
+usage: node scripts/parity-suite.mjs run <quick|full|cross|oracle|import> [--base <commit>] | report | promote <fixture> | baseline <fixture> --via you | list  [--suite <file>] [--store <dir>] [--commit <id>] [--now <time>] [--planted <name>] [--manifest <file>]
+exit 2
+
+Read from the base's source, all 17 tests would fail before anything is built or drawn: each reads its row through
+shippedSuite() in helpers.ts first, and the base's scripts/parity-suite.json has the lanes quick, full, oracle and import
+alone, so each stops at that helper's assertion:
+
+  scripts/parity-suite.json has a truth lane; its lanes are quick, full, oracle, import
