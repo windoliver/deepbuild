@@ -269,6 +269,7 @@ fn load_oidn() -> Result<Oidn, String> {
 }
 
 fn oidn() -> Result<&'static Oidn, String> {
+    // fixed: load_oidn, one library's entry points, tool name and weights hash, once a process
     static LOADED: OnceLock<Result<Oidn, String>> = OnceLock::new();
     LOADED.get_or_init(load_oidn).as_ref().map_err(Clone::clone)
 }

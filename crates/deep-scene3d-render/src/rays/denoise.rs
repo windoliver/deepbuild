@@ -10,6 +10,8 @@ pub const FILTER_PASS: &str = "scene3d.rays_filter";
 pub const HISTORY_PASS: &str = "scene3d.gi_history";
 const SUM_PASS: &str = "scene3d gi sum";
 const SHADER: &str = include_str!("denoise.wgsl");
+// wide-target: each pass blends its light onto a running sum; a half float rounds every add by up to 4.9e-4 of the
+// sum, so 64 passes can drift the mean by 1.6%, and its count of passes stops growing at 2,048
 const SUM: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Float;
 const TEXEL_STRIDE: u64 = 256;
 

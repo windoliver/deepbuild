@@ -1124,6 +1124,7 @@ fn group_layout(d: &Wgpu) -> wgpu::BindGroupLayout {
     })
 }
 
+// fixed: path_tables::build, the samplers' albedo tables, once a process
 static TABLES: OnceLock<Vec<f32>> = OnceLock::new();
 
 pub fn tables() -> &'static [f32] {

@@ -17,6 +17,8 @@ pub(crate) mod probes;
 
 pub const PASS: &str = "scene3d.rays";
 pub const SLOTS: usize = 4;
+// wide-target: one channel holds the picked light's index plus half its visibility; a half float steps by 0.5
+// from light 512 on, so the visibility rounds to all or none, and by 1 from light 1,024 on, so it is lost
 pub const SHADOWS: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Float;
 pub const PLANTED: [&str; 18] = [
     "candidate_ignores_discard",

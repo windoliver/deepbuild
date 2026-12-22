@@ -139,6 +139,7 @@ pub(crate) fn lane() -> &'static Lane {
                 crate::rays::shader(&[], false),
             ),
             Module::new(
+                // fixed: one list of file names, built once by the layout lane
                 Box::leak(
                     [SCENE, &["rays.wgsl", "tree_node.wgsl", "rays/light.wgsl"]]
                         .concat()
