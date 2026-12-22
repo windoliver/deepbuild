@@ -1,0 +1,28 @@
+Base: be0e43ff02 (main with #6295), December 22, 2026, arm64 Mac.
+
+The suite itself was not run at the base: INCONCLUSIVE, no grant.
+  sh scripts/lease sh <build deep-physics, deep-logic and deep-drive>          (10:19 to 10:34)
+  INCONCLUSIVE no grant: no build grant came within 15 min
+  node scripts/throttle.mjs test --wait 9 -- ... vitest run --root tests/acceptance/6276 ...   (10:33 to 10:42)
+  INCONCLUSIVE no grant: no test grant came within 9 min
+
+No test here has been seen to fail at its own assertion. Below is what node scripts outside vitest printed, calling this
+folder's own helpers.ts and car.ts as the tests do.
+
+AC1 #6276.ae007a59  the base's tool, its five files taken from git into a folder of their own, on the test's own piece:
+  refused, unknown_field, path bodies/car/vehicle/wheels/fl/tyre: "bodies/car/vehicle/wheels/fl/tyre is not a field
+  here; the fields are at, radius, suspension, grip, steers, drives, brakes"
+  So the test fails at the base and the twin, the same five files, is caught. With `tyre` and `contact_material` taken
+  off the wheels the same tool trains the piece: 400 steps in 17 episodes. The base registers deep-train@1.0.0.
+AC2 #6276.1b0db470  the base has no scripts/train-tool.mjs, no crates/deep-train/built.json and no such command in the
+  lint lane, so every test fails there: the first and the twin at the missing record, the second at the lane's list.
+  The judges were tried on a record of the five crates' 537 files and two throwaway checks, all removed since: a check
+  that compares hashes passed the checkout and the copy and was judged right on each crate's change, and one that only
+  prints PASS was caught.
+AC3 #6276.51466673  the yard with the car wasn't sent to the tool or the replica: the yard's program needs deep-logic
+  and the assembler, and no build grant came. The base's tool refuses the car as in AC1, so both tests are expected to
+  fail there at "the yard with a car is trained on". The base's physics runner (its wasm32 build) steps the yard's floor,
+  crate and bay with this car for 1,200 steps: it rolls from z = -15 to 5 m on the floor, every wheel turning at
+  2.728 rad/s.
+
+tsc -p tests/acceptance/6276/tsconfig.json: no diagnostic.
