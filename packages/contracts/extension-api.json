@@ -1867,7 +1867,7 @@
     "tracking": "#184",
     "preview_since": "R6",
     "decide_by": "R9",
-    "digest": "d1:3dfbdac3821e50ffa753bfa63103a9a73f8ba880acc84c15f5f7efc5c5211072",
+    "digest": "d1:55cac6f684d2cc61a45d5594d57362fb810d0e2a2c0aa76153427c4afbcd018d",
     "params": {
       "type": "object",
       "properties": {
@@ -1911,6 +1911,14 @@
                 "type": "integer",
                 "minimum": 0
               }
+            },
+            "sees": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "description": "Steps whose frames a player sees come back by hash, each with the fingerprint of the machine that drew it."
             }
           },
           "required": [
@@ -1958,7 +1966,7 @@
     "tracking": "#1048",
     "preview_since": "R6",
     "decide_by": "R9",
-    "digest": "d1:d0835533deaa7af647e1972af79858f1e2f367ea8118be8b50466f1db38390cb",
+    "digest": "d1:491f34fe1ed268965c4eb65adae4cf0b13596119c0db55413bd241371e80a9d7",
     "params": {
       "type": "object",
       "properties": {
@@ -1978,6 +1986,11 @@
             "prompt": {
               "type": "string",
               "description": "What the model is asked."
+            },
+            "frame": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$",
+              "description": "The hash of a frame a play of the running check drew with sees; the hub sends its picture beside the prompt."
             }
           },
           "required": [
