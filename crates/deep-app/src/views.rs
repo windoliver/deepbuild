@@ -1946,16 +1946,11 @@ impl Render for Shipped {
                                     );
                                 }
                                 // An older hub gets the one screen naming it and its fix (#41), in place of rows.
-                                drawn.extend(crate::record::older().map(|screen| {
+                                drawn.extend(crate::record::older_side().map(|side| {
                                     div()
                                         .id("hub-older")
-                                        .flex()
-                                        .flex_col()
-                                        .gap(s.space(1))
                                         .px(s.space(1))
-                                        .children(
-                                            screen.lines().map(|line| div().child(line.to_owned())),
-                                        )
+                                        .child(crate::hub_down::older_says(side))
                                         .into_any_element()
                                 }));
                                 // A view that replaces Needs you draws the section under its heading (#1461).
