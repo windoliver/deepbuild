@@ -1,0 +1,12 @@
+{
+  "scripts/app-inventory.mjs": [
+    {
+      "find": [
+        "  const names = new Set((table?.pages ?? []).map((page) => page.name));"
+      ],
+      "wrong": [
+        "  const names = new Set(['ask', 'session', 'project', 'first-launch', 'numbers', 'index', 'agents', 'wiki', 'decided', 'document']);"
+      ]
+    }
+  ]
+}

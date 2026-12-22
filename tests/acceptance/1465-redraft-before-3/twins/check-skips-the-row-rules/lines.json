@@ -1,0 +1,17 @@
+{
+  "scripts/app-inventory.mjs": [
+    {
+      "find": [
+        "  const rowFindings = rows.flatMap((page) => [",
+        "    ...(Number.isInteger(page.issue) && page.issue > 0 ? [] : [`FAIL pages: ${page.name} has a row in ${PAGES} that no issue requires`]),",
+        "    ...Object.entries(EMPTIES).filter(([empty]) => !page.empties?.[empty]?.trim()).map(([empty, says]) => `FAIL pages: ${page.name} has no ${empty} empty (${says}) in ${PAGES}`),",
+        "    ...(page.reach?.length && page.reach.every((place) => ['view', 'commands'].includes(place)) ? [] : [`FAIL pages: ${page.name} is listed in neither the View menu nor ⌘K`]),",
+        "    ...(page.words === undefined || page.words in words ? [] : [`FAIL pages: ${page.name}'s words ${page.words} are not in the app's copy`]),",
+        "  ]);"
+      ],
+      "wrong": [
+        "  const rowFindings = [];"
+      ]
+    }
+  ]
+}

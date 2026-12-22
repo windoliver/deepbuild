@@ -1,0 +1,12 @@
+{
+  "scripts/word-list.mjs": [
+    {
+      "find": [
+        "        if (pattern(word).test(text)) findings.push(`FAIL words: ${path}:${number}: ${word}; the glossary says ${say}`);"
+      ],
+      "wrong": [
+        "        if (pattern(word).test(text)) continue;"
+      ]
+    }
+  ]
+}

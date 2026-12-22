@@ -1,0 +1,12 @@
+{
+  "crates/deep-app/src/pages/numbers.rs": [
+    {
+      "find": [
+        "        [\"pages.numbers\", \"pages.numbers_empty\"],"
+      ],
+      "wrong": [
+        "        [\"pages.index\", \"pages.numbers_empty\"],"
+      ]
+    }
+  ]
+}

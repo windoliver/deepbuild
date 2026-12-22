@@ -1,0 +1,13 @@
+{
+  "scripts/app-inventory.mjs": [
+    {
+      "find": [
+        "  const fileFindings = sources.map(({ path }) => pageOf(path)).filter((name) => name && !names.includes(name))",
+        "    .map((name) => `FAIL pages: ${name} has its file in ${PAGE_FILES} but no row in ${PAGES}`);"
+      ],
+      "wrong": [
+        "  const fileFindings = [];"
+      ]
+    }
+  ]
+}
