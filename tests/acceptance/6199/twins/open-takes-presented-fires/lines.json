@@ -1,0 +1,12 @@
+{
+  "crates/deep-show/src/physics/saves.rs": [
+    {
+      "find": [
+        "    let sourced = hub.sourced(baked.as_ref().unwrap_or(form));"
+      ],
+      "wrong": [
+        "    let sourced = hub.sourced(form);"
+      ]
+    }
+  ]
+}

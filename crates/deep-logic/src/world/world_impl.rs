@@ -1,7 +1,9 @@
 use super::*;
 
+mod extend;
 mod loads;
 mod ring;
+use extend::extend;
 
 impl World {
     /// A fresh instance of `item` running `bytes`. #2662: its own program is compiled once, for
@@ -1490,12 +1492,5 @@ impl World {
                 },
             )
             .collect()
-    }
-}
-
-/// `fields`' entries added to the object `v`.
-pub(super) fn extend(v: &mut Value, fields: Value) {
-    if let (Some(o), Value::Object(f)) = (v.as_object_mut(), fields) {
-        o.extend(f);
     }
 }

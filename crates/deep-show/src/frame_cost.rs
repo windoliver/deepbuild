@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 use std::time::Instant;
 
+use deep_canvas_input::track::Track;
 use deep_canvas_marks::scene::{self, Palette, Type};
 use deep_canvas_motion::eval;
 use deep_canvas_motion::program::Program;
@@ -120,12 +121,17 @@ impl Hub<'_> {
         if let Some(why) = deep_gpu::machine::why_not_reference(&machine).filter(|_| !any_machine) {
             return said(&mut out, "INCONCLUSIVE", why);
         }
-        let Some(t) = read["of"]["t"].as_str().and_then(flicks) else {
-            return said(
-                &mut out,
-                "BLOCKED",
-                "frame_cost reads a track by its hash in a later part".into(),
-            );
+        let held = self
+            .tracks
+            .get(doc_id)
+            .map_or_else(|| Track::default().hash(), Track::hash);
+        let t = match read["of"]["track"].as_str() {
+            None => read["of"]["t"].as_str().and_then(flicks),
+            Some(of) => (of == held).then_some(0),
+        };
+        let Some(t) = t else {
+            let why = format!("frame_cost reads the document's held track, {held}, from its start, and holds no other");
+            return said(&mut out, "BLOCKED", why);
         };
         let track = self.played_track(doc_id);
         let against = match read["against"].as_u64() {
@@ -139,11 +145,11 @@ impl Hub<'_> {
         if self.scenario.planted == Some(Planted::FrameCost(Twin::OtherTrack)) {
             after_track.push(json!({"t": 0, "control": "frame_cost.other_track", "value": 1}));
         }
-        let (before_hash, after_hash) = (track_hash(&track), track_hash(&after_track));
-        if against.is_some() && before_hash != after_hash {
+        let after_hash = track_hash(&after_track);
+        if against.is_some() && track_hash(&track) != after_hash {
             out["code"] = json!("track_mismatch");
-            out["tracks"] = json!({"before": before_hash, "after": after_hash});
-            let why = format!("against replays track {after_hash}, not the read's track {before_hash}, so the two runs aren't the same play");
+            out["tracks"] = json!({"before": held, "after": after_hash});
+            let why = format!("against replays track {after_hash}, not the read's track {held}, so the two runs aren't the same play");
             return said(&mut out, "INVALID", why);
         }
         let step = if read["at"] == "step" { STEP } else { 1 };
