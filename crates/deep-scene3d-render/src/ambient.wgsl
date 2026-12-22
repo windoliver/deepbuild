@@ -122,8 +122,10 @@ fn ambient_lobes(in: MeshOut, n: vec3<f32>, v: vec3<f32>, s: Surface, from_env: 
     var metal = metal_ambient(s.base, dfg_v, off);
     if irid > 0.0 {
         let below = lobe_f0(traced_tint(in, s));
-        e = mix(e, film_ambient(film, below, nv, rough, dfg_v, off), irid);
-        kept = mix(kept, vec3<f32>(film_lets_in(film, below, nv)), irid);
+        let filmed = film_ambient(film, below, nv, rough, dfg_v, off);
+        let most = (1.0 - filmed) / max(s.base, vec3<f32>(1e-4));
+        e = mix(e, filmed, irid);
+        kept = mix(kept, min(vec3<f32>(film_lets_in(film, below, nv)), most), irid);
         if s.metallic > 0.0 {
             metal = mix(metal, film_ambient(film, s.base, nv, rough, dfg_v, off), irid);
         }
