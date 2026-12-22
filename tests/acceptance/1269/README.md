@@ -33,6 +33,8 @@ Each file builds `deep-logic` (#190's helpers) and #416's assembler; `ac4` and `
 `inChrome`), and a missing Chrome is `BLOCKED:`. `lane.json` sets the folder alone. Nothing waits on a clock: criterion
 6 is fuel times the recorded nanoseconds a fuel unit.
 
+The base run is `INCONCLUSIVE`: no grant came. `BASE-FAILURE.txt` says what was checked without one, and what wasn't.
+
 ## The surface
 
 The issue names the interface, the item's fields, the arrays and the seven kind rules, but no library signature, memory
@@ -110,14 +112,15 @@ The issue's fields, with two more: `projection` and `junctions`.
 - `plans`: `[{junction, phases: [{movements: [[from, to], …], green, amber, all_red}]}]` (*mine*), times in seconds. The
   first phase's green starts at t = 0; the phases follow in order and repeat. A light is green for t in [start, start +
   `green`), then amber, then red for everyone for `all_red`.
-- `counts`: `[{edge, from, count}]` (*mine*): `count` cars enter by the line `edge` in the 15 minutes from `from`
-  seconds on, at seeded Poisson times.
-- `shares`: `[{junction, from, to, share}]` (*mine*): of the vehicles that reach the junction by `from`, the part that
+- `counts`: `[{edge, from, count}]` (*mine*): in the 15 minutes from `from` seconds on, cars (class `car`) enter by the
+  line `edge` at seeded Poisson times, at the rate of `count` in those 15 minutes.
+- `shares`: `[{junction, from, to, share}]` (*mine*): of the cars that reach the junction by `from`, the part that
   leaves it by `to`. An approach's shares add up to 1. No row turns back onto its own street.
 - `transit`: `{tracks, stops: [{id, track, at: [lon, lat], dwell}], headway}` (*mine* the rows): `track` is a line of the
   tracks asset, whose points run along streets from junction to junction. A vehicle of the class `streetcar` enters it
   every `headway` seconds and follows its points in order, in the streets' own lanes. A stop is at the track's point
-  nearest `at`; a streetcar stands there, its front at that point, for `dwell` seconds.
+  nearest `at`; a streetcar stands there for `dwell` seconds, in state 3. Its front may be at that point or its middle:
+  the tests look for its middle within 15.5 m.
 - `classes`, `seed`, `stuck_s` and `max_vehicles` are the issue's. These tests give `length` and `v0_scale` and leave
   `T`, `a`, `b`, `s0`, `stuck_s` and, in `ac6`, `max_vehicles` at the issue's defaults.
 
@@ -144,9 +147,10 @@ vehicle's slot, and the first step whose arrays show the fault. For `red` the fr
 and wasn't at the one before. For `lanes` the vehicle faces or has moved against its lane. For `conserve` its slot is
 no longer `alive`, and `left` hasn't counted it. For `dwell` it has gone on from the stop too soon, or passed it.
 
-`roads.counts` also holds `edges: [{edge, given, counted}]` (*mine*), a row for each edge in `counts`: the vehicles the
-rows give over the run's time, and the vehicles that entered by that edge. GEH is √(2(m − c)² ÷ (m + c)) on hourly
-volumes; the runs these tests judge by it last exactly an hour.
+`roads.counts` also holds `edges: [{edge, given, counted}]` (*mine*), a row for each edge in `counts`: the cars its rows
+give over the run's time, added up, and the cars that entered by it. Streetcars are in neither number, though they enter
+by a counted edge too. GEH is √(2(m − c)² ÷ (m + c)) on hourly volumes; the runs these tests judge by it last exactly an
+hour.
 
 ### The planted libraries
 
@@ -177,7 +181,6 @@ planted library passes.
 | 5 `#1269.3ae607c2` | `ac5-demand`, 1 | 900 and 1,080 vehicles an hour at one entry: `roads.counts` passes on both, and the second count is within GEH 5 of 1.2 times the first |
 | 5 `#1269.3ae607c2` | `ac5-demand`, 2 | the plan-less junction is listed `inferred` with one phase an approach axis, and every vehicle that crosses a stop line in four minutes does so in its own axis' green or amber |
 | 6 `#1269.e466773a` | `ac6-budget` | the busiest step's fuel, in the app and in Chrome, times `about`'s recorded ns a fuel unit: at most 2 ms and 4 ms, with 2,000 vehicles or more on the map |
-
 
 ## The scenes (`scenes.ts`)
 
