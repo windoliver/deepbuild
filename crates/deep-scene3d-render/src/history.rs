@@ -143,6 +143,7 @@ struct Held {
     jitter: [f64; 2],
     /// Each solid's pick, model and appearance, by pick.
     solids: Vec<(u32, rules::Affine, Appearance)>,
+    lights: u64,
 }
 
 /// The window: its layers at the render size and what each frame in them was drawn from.
@@ -286,6 +287,11 @@ impl Window {
         &self.targets[layer as usize]
     }
 
+    pub(crate) fn held_at(&self, layer: u32) -> ([[f64; 4]; 4], u64) {
+        let h = &self.held[layer as usize];
+        (h.clip, h.lights)
+    }
+
     /// Keeps the frame the renderer just drew in `layer`: the output pass wrote its color there
     /// already; its depth and pick IDs are copied in, and what it was drawn from held beside it.
     pub fn store(
@@ -324,6 +330,7 @@ impl Window {
         h.near = near;
         h.perspective = scene.camera.perspective;
         h.jitter = jitter;
+        h.lights = renderer.rays.lit.key;
         h.solids.clear();
         let picks = renderer.picks();
         for s in scene.layers.iter().flat_map(|l| &l.solids) {
@@ -469,7 +476,11 @@ impl Window {
                     e.layer as f32,
                     h.near as f32,
                     if h.perspective { 1.0 } else { 0.0 },
-                    0.0,
+                    if renderer.lit_rejects(h.lights) {
+                        1.0
+                    } else {
+                        0.0
+                    },
                 ],
                 jitter: [h.jitter[0] as f32, h.jitter[1] as f32, 0.0, 0.0],
             };
@@ -540,6 +551,7 @@ impl Window {
 pub struct Frame {
     pub layer: u32,
     pub layers: u32,
+    pub step: i64,
     pub jitter: [f64; 2],
     pub resolve: Option<(History, Vec<rules::Entry>)>,
 }

@@ -1,0 +1,24 @@
+Base commit 688ae8c4f2970851ef3104d7c6677cb59cff8fac ("Merge pull request #6167 …"), Mac17,10, macOS 27.2.
+
+$ node node_modules/typescript/bin/tsc -p tests/acceptance/476/tsconfig.json
+(no output, exit 0: the suite type-checks)
+
+$ PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+    node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/476 \
+    --testTimeout=600000 --hookTimeout=7200000 --no-file-parallelism
+INCONCLUSIVE no grant: no test grant came within 60 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+exit 3
+
+The run at the base is INCONCLUSIVE: not run, not a pass. No test file started, so no failing output exists.
+
+Read from the base's source, each file would fail before any pass is possible:
+- ac1-floor-reflection, ac3-tinted-floor, ac5-taste: their documents ask for reflections alone, and the base's
+  Rays::asked() (crates/deep-canvas-scene3d/src/light/shadowing.rs) asks rays only for shadows or ambient occlusion,
+  so receipt.light reads without_history where rays is expected.
+- ac2-house-gi: the base's irradiance probe rows have no traced field (crates/deep-gpu-layer/src/probes.rs).
+- ac4-filter-compiled-out, ac6-indirect-history: crates/deep-gpu-layer/Cargo.toml has no without-edge-filter or
+  without-indirect-history feature, so the second build fails; the base lists no scene3d.rays_filter or
+  scene3d.gi_history pass anywhere.
+- Every planted twin: Planted::parse at the base knows none of this suite's six names, so `deep-gpu run --planted
+  <name>` answers bad_input.

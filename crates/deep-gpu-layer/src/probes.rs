@@ -11,6 +11,9 @@ use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
 use crate::session3::lock;
+use deep_scene3d_render::rays::PLANTED as RAYS_PLANTED;
+
+const TRACE_OMITS_LIGHTS: &str = RAYS_PLANTED[15];
 use crate::{refused, App, Planted};
 
 type Surface = ([f64; 3], [f64; 3], u32);
@@ -79,6 +82,8 @@ pub struct Bakes {
     out: PathBuf,
     held: BTreeMap<(String, String, String), Arc<Ready>>,
     omit: bool,
+    traces: Option<bool>,
+    omits_lights: bool,
 }
 
 pub struct Shown {
@@ -116,6 +121,8 @@ impl Bakes {
             out: PathBuf::from(out),
             held: BTreeMap::new(),
             omit: omits_content(app),
+            traces: None,
+            omits_lights: app.planted == Some(Planted::Named(TRACE_OMITS_LIGHTS)),
         })
     }
 
@@ -137,9 +144,16 @@ impl Bakes {
 
     pub fn shade(
         &mut self,
+        app: &App,
         scene: &mut Scene,
         frame: &mut Map<String, Value>,
     ) -> Result<Shown, Value> {
+        let r = &scene.shadowing.rays;
+        let traces = r.asked() && r.gi;
+        let traces = traces
+            && *self
+                .traces
+                .get_or_insert_with(|| crate::session3::rays_allowed(app));
         let mut rows = Vec::new();
         let mut grids = Vec::new();
         let mut settling = false;
@@ -152,7 +166,11 @@ impl Bakes {
             if a != b && w > 0.0 {
                 shares.push((b, w));
             }
-            let job = g.bake.as_ref().and_then(|job| self.by_job.get(job));
+            let job = g
+                .bake
+                .as_ref()
+                .and_then(|job| self.by_job.get(job))
+                .cloned();
             let mut keys = Vec::new();
             let mut ready = true;
             let mut first = Value::Null;
@@ -164,10 +182,14 @@ impl Bakes {
                     continue;
                 };
                 let key = bake::key(s, q, qg, self.omit);
-                let found = job.and_then(|bakes| bakes.iter().find(|(inputs, _)| *inputs == key));
+                let found = (job.as_ref())
+                    .and_then(|bakes| bakes.iter().find(|(inputs, _)| *inputs == key));
                 keys.push(key.clone());
                 let Some((_, sha)) = found else {
-                    ready = false;
+                    ready &= traces;
+                    if traces {
+                        grids.push((self.traced(s, q, qg), share as f32));
+                    }
                     continue;
                 };
                 let at = (p.id.clone(), key, sha.clone());
@@ -199,6 +221,23 @@ impl Bakes {
         }
         Ok(Shown { rows })
     }
+
+    fn traced(&mut self, s: &Scene, q: &Probe, qg: &Irradiance) -> Arc<Ready> {
+        let key = match self.omits_lights {
+            true => {
+                let mut dark = s.clone();
+                dark.lights.clear();
+                bake::key(&dark, q, qg, self.omit)
+            }
+            false => bake::key(s, q, qg, self.omit),
+        };
+        let at = (q.id.clone(), key.clone(), bake::TRACED.to_string());
+        let ready = self
+            .held
+            .entry(at)
+            .or_insert_with(|| Arc::new(bake::traced(s, q, qg, &key)));
+        ready.clone()
+    }
 }
 
 pub(crate) fn report(
@@ -213,7 +252,13 @@ pub(crate) fn report(
         frame.insert("settling".into(), json!(true));
     }
     if probes {
-        rows.extend(shown.rows.iter().cloned());
+        let traced = crate::session3::traced_probes(app);
+        let marked = shown.rows.iter().map(|r| {
+            let mut r = r.clone();
+            r["traced"] = json!(traced.iter().any(|id| r["id"] == json!(id)));
+            r
+        });
+        rows.extend(marked);
         frame.insert("probes".into(), json!(rows));
     }
     if let Some(at) = at {
@@ -263,9 +308,15 @@ pub(crate) fn points(app: &App, scene: &Scene, at: &[[f64; 2]]) -> Result<Value,
         .map(|hits| hits.last().map(|h| (h.point, h.normal, sets(h))))
         .collect();
     let surfaces: Vec<Surface> = met.iter().flatten().copied().collect();
-    let lit = match scene.grids.is_empty() {
-        true => Vec::new(),
-        false => crate::session3::probe_irradiance(
+    let pixels = at
+        .iter()
+        .zip(&met)
+        .filter_map(|(a, m)| m.map(|(p, ..)| (p, *a)));
+    let gathered = crate::session3::gi_points(app, pixels.collect(), scene.size);
+    let lit = match (gathered, scene.grids.is_empty()) {
+        (Some(e), _) => e,
+        (None, true) => Vec::new(),
+        (None, false) => crate::session3::probe_irradiance(
             app,
             surfaces.iter().map(|&(p, n, _)| (p, n)).collect(),
         )?,
