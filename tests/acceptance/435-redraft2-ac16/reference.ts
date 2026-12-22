@@ -1,8 +1,9 @@
 import {
-  add, attenuation, cross, dot, fromSrgb, frameOf, iridescence, length, list, max3, orthoPoint, orthoProject, scale, schlick, sub, trace, transmittedPoint, unit,
+  add, attenuation, cross, dot, fromSrgb, iridescence, length, list, max3, orthoPoint, orthoProject, scale, schlick, sub, trace, transmittedPoint, unit,
   type Frame, type Gltf, type GltfMaterial, type Hit, type Image, type JsonObject, type JsonValue, type Lobes, type Ortho, type Rgb, type Traced, type V3,
 } from '../428/reference.ts';
 import { FLOOR, HELD, sampleRgba, texturesOf, transformUv, type Light, type Rgba, type TextureUse } from '../435/materials-redraft-ac16/reference.ts';
+import { gradientFrame, normalAt, tangentFrame } from './geometry.ts';
 import { layeredCos, weightedF0, type Coat } from './lobes.ts';
 
 export interface Scene { view: Ortho; light: Light; images: Map<number, Image>; judged: readonly number[] }
@@ -68,14 +69,6 @@ function hitOnPlane(h: Hit, o: V3): Hit {
   return { ...h, bw, n: blend(n), tangent: t ? blend(t) : null, uv: uv.map(([a, b, c]) => [0, 1].map((k) => a[k]! * bw[0] + b[k]! * bw[1] + c[k]! * bw[2]) as [number, number]) };
 }
 
-function cotangentFrame(h: Hit, n: V3): Frame {
-  const [a, b, c] = h.tri.uv[0]!;
-  const p1 = cross(n, sub(h.tri.p[1], h.tri.p[0])); const p2 = cross(sub(h.tri.p[2], h.tri.p[0]), n);
-  const t = add(scale(p2, b[0] - a[0]), scale(p1, c[0] - a[0])); const bt = add(scale(p2, b[1] - a[1]), scale(p1, c[1] - a[1]));
-  const longest = Math.max(length(t), length(bt));
-  return { n, t: scale(t, 1 / longest), b: scale(bt, 1 / longest) };
-}
-
 function mappedNormal(fr: Frame, texel: Rgba, by: number, rebuiltZ: boolean): V3 {
   const x = 2 * texel[0] - 1; const y = 2 * texel[1] - 1;
   const z = rebuiltZ ? Math.sqrt(Math.max(0, 1 - x * x - y * y)) : 2 * texel[2] - 1;
@@ -84,8 +77,7 @@ function mappedNormal(fr: Frame, texel: Rgba, by: number, rebuiltZ: boolean): V3
 
 interface Normals { frame: Frame; shaded: V3; coat: V3 }
 function normalsAt(gm: GltfMaterial, h: Hit, o: Pick<Variant, 'values' | 'cotangent' | 'rebuiltZ'>): Normals {
-  const own = frameOf(h, gm.doubleSided);
-  const frame = o.cotangent ? cotangentFrame(h, own.n) : own;
+  const frame = (o.cotangent ? gradientFrame : tangentFrame)(h, gm.doubleSided);
   const shaded = o.values.get(NORMAL); const coat = o.values.get(COAT_NORMAL);
   return { frame, shaded: shaded ? mappedNormal(frame, shaded, gm.normalScale, o.rebuiltZ) : frame.n, coat: coat ? mappedNormal(frame, coat, 1, o.rebuiltZ) : frame.n };
 }
@@ -94,7 +86,7 @@ function underSun(gm: GltfMaterial, h: Hit, surface: Surface, o: Variant): Rgb {
   const { frame, shaded, coat } = normalsAt(gm, h, o);
   const turn = surface.lobes.anisotropy?.rotation ?? 0;
   const over = o.shadedGrain ? shaded : frame.n;
-  const { t, b } = h.tangent ? frameOf(h, gm.doubleSided) : frame;
+  const { t, b } = h.tangent ? tangentFrame(h, gm.doubleSided) : frame;
   const drawn = add(scale(t, Math.cos(turn)), scale(b, Math.sin(turn)));
   const along = unit(sub(drawn, scale(over, dot(over, drawn))));
   const grain = { along, across: cross(over, along) };
@@ -103,7 +95,7 @@ function underSun(gm: GltfMaterial, h: Hit, surface: Surface, o: Variant): Rgb {
 
 function throughGlass(gm: GltfMaterial, h: Hit, surface: Surface): Rgb {
   const { lobes } = surface;
-  const nv = dot(frameOf(h, gm.doubleSided).n, VIEW);
+  const nv = dot(normalAt(h, gm.doubleSided), VIEW);
   const f0 = weightedF0(lobes);
   const film = lobes.iridescence ?? { weight: 0, ior: 1, thickness: 0 };
   const plain = max3(f0.map((f) => schlick(f, lobes.specular, nv)));
@@ -141,7 +133,7 @@ export function holdPixels(g: Gltf, tr: Traced, s: Scene, candidates: Iterable<[
     return Math.hypot((to[0] - from[0]) * im.width, (to[1] - from[1]) * im.height);
   };
   const backdropBehind = (h: Hit, gm: GltfMaterial, surface: Surface): boolean => {
-    const [x, y] = orthoProject(s.view, transmittedPoint(h.p, DOWN, frameOf(h, gm.doubleSided).n, surface.lobes.ior, surface.thickness * h.tri.scale));
+    const [x, y] = orthoProject(s.view, transmittedPoint(h.p, DOWN, normalAt(h, gm.doubleSided), surface.lobes.ior, surface.thickness * h.tri.scale));
     return COPY_TEXELS.every(([dx, dy]) => (trace(tr, above(x + dx, y + dy), DOWN, opaque)?.tri.node ?? 0) < 0);
   };
   const valueOf = (gm: GltfMaterial, h: Hit, o: Variant): Rgb => {

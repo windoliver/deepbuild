@@ -3,8 +3,9 @@
 A second redraft of one criterion, `#435.f0f1df8d` (AC16), written blind because the design now states one formula for a
 bare part's direct light and the earlier drafts' references took another. It was written from issue #435, the design
 (`node scripts/design-section.mjs docs/canvas-primitives.md#material`, Material: texture maps, Asset: meshes), AGENTS.md,
-GLOSSARY.md, ADR 0001, the published texts the design names (glTF 2.0 Appendix B and the READMEs of the KHR_materials
-extensions these samples use) and commit d52bc23a39 of the branch worktree-github-issue-1396-2c5b2d, on top of main.
+GLOSSARY.md, ADR 0001, the published texts the design names (glTF 2.0's sections on meshes, textures and normal textures,
+its Appendix B, and the READMEs of the KHR_materials extensions these samples use) and commit d52bc23a39 of the branch
+worktree-github-issue-1396-2c5b2d, on top of main.
 
 At the base, `tests/acceptance/428/` and `tests/acceptance/435/materials-redraft-ac16/` were read for their `helpers.ts`,
 `reference.ts` and `samples.ts`, which this suite imports, `crates/deep-canvas-scene3d/src/gltf/walk.rs` and `probe.rs`
@@ -58,14 +59,24 @@ channel, and a metal's specular × (1 + Fₘ × (1 − E₁(n·v)) ÷ E(n·v)). 
 KHR_materials_sheen and KHR_materials_clearcoat say, and the stretched lobe is KHR_materials_anisotropy's. The sheen,
 stretched, film and absorption functions are imported from `../428/reference.ts`, checked against each extension's text.
 
+`geometry.ts` derives two steps itself, since `../428/reference.ts` gets them wrong for these files:
+
+- **A normal in world space.** glTF's normal is "a unit XYZ vector perpendicular to the surface", and the inverse
+  transpose of its node's global transform keeps it so. The imported step applies the inverse, which turns a rotated
+  node's normals the wrong way: up to 6° on TransmissionTest's judged nodes, which are turned 177° about y.
+- **A normal map's frame in a file without TANGENT.** The design puts a normal map's +y "toward the image's top edge",
+  and glTF puts uv (0, 0) at the image's upper-left corner. So the tangent runs along ∂position ÷ ∂u and the bitangent,
+  ±N × T, toward decreasing v. The imported frame points it toward increasing v, which laid SheenChair's map upside
+  down. With TANGENT the bitangent is the cross product of normal and tangent times W, as glTF says.
+
 `reference.ts` traces the sample's own triangles and samples its own textures. It judges a pixel only where the value is
 exact for any correct renderer:
 
 - 2 px inside the part's outline, one triangle under the whole pixel, no texture minified, metallic at 0 or 1, and n·v at
   0.5 or more (0.99 in the furnace); under the sun, a channel of 0.02 or more;
 - none of these moves the value by more than a quarter of the 1%: a lobe texture's lowest or highest texel within 3
-  texels, squared alpha widened by the normal's change over the pixel, a normal map laid in the file's tangent frame or in
-  one built per pixel from uv0, its z read or rebuilt, and the grain laid in the plane of the vertex normal or of the
+  texels, squared alpha widened by the normal's change over the pixel, a normal map laid in the part's tangent frame or in
+  one from uv0's gradients, its z read or rebuilt, and the grain laid in the plane of the vertex normal or of the
   mapped one;
 - glass at roughness 0.1 or less, with nothing but the backdrop within 8 px of where the ray leaves it.
 

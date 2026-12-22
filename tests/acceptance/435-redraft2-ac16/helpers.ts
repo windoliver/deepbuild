@@ -4,9 +4,10 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, expect } from 'vitest';
 import { REPO, frameAt, framesOf, insideAt, readIds, readLinear, shown, type JsonObject } from '../428/helpers.ts';
-import { list, traceable, type Gltf } from '../428/reference.ts';
+import { list, type Gltf } from '../428/reference.ts';
 import { ASSET, PIXELS, droppedFailures, runGpu, view3dOf, type Fetched } from '../435/materials-redraft-ac16/helpers.ts';
 import { FLOOR, decodeImages, lobeTextureInputs } from '../435/materials-redraft-ac16/reference.ts';
+import { tracedInWorld } from './geometry.ts';
 import { withHalvedImages } from './halved.ts';
 import { holdPixels } from './reference.ts';
 import { OVER_THE_IMAGE_CAP } from './samples.ts';
@@ -57,7 +58,7 @@ function judgeRender(f: Fetched, reply: JsonObject, out: string, { unjudged, wro
     const id = ids.at(x, y);
     if (id && (id === ASSET || id.startsWith(`${ASSET}#`)) && insideAt(ids, id, x, y, 2)) inside.push([x, y]);
   }
-  const held = holdPixels(gltf, traceable(gltf, backdrop?.tris ?? []), { view, light, judged, images: decodeImages(gltf, judged) }, shuffled(inside), PIXELS);
+  const held = holdPixels(gltf, tracedInWorld(gltf, backdrop?.tris ?? []), { view, light, judged, images: decodeImages(gltf, judged) }, shuffled(inside), PIXELS);
   const spread = judged.map((m) => `${held.pixels.filter((p) => p.material === m).length} pixels on ${materialName(gltf, m)}`).join(', ');
   if (held.pixels.length < PIXELS) unjudged.push(`${name}: ${PIXELS} pixels are to be held to the CPU reference, not ${spread}; the others: ${[...held.refused].map(([why, n]) => `${n} ${why}`).join(', ')}`);
   let worst = 0;
