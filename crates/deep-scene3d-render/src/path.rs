@@ -487,7 +487,8 @@ impl Renderer {
         let sky = scene.sky.as_ref();
         let sky_power = match (cube, env) {
             (Some(c), Some(e)) => {
-                (lum([c.sh[0][0], c.sh[0][1], c.sh[0][2]].map(f64::from)) * 0.282_095 * e.intensity)
+                let strength = e.intensity * f64::from(c.scale);
+                (lum([c.sh[0][0], c.sh[0][1], c.sh[0][2]].map(f64::from)) * 0.282_095 * strength)
                     .max(1e-3)
             }
             _ => sky.map_or(0.0, |s| (lum(s.ambient[0]) + lum(s.ambient[1])) * 0.5),
@@ -523,12 +524,10 @@ impl Renderer {
                 asked.samples.max(1),
             ],
             env: match (cube, env) {
-                (Some(_), Some(e)) => [
-                    1.0,
-                    e.rotation.to_radians() as f32,
-                    e.intensity as f32,
-                    e.mix.as_ref().map_or(0.0, |m| m.1) as f32,
-                ],
+                (Some(c), Some(e)) => {
+                    let [strength, by] = crate::env::strength(e, c, self.env.to.as_ref());
+                    [1.0, e.rotation.to_radians() as f32, strength, by]
+                }
                 _ => [0.0; 4],
             },
             sky_top: sky.map_or([0.0; 4], |s| v4(s.ambient[0], 1.0)),
