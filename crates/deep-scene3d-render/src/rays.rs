@@ -816,7 +816,7 @@ impl Renderer {
         }
         self.rays.instances = instances;
         self.compile_rays(device);
-        let hits = self.hit_rows(&seen);
+        let hits = self.hit_rows(&seen, 0);
         self.prepare_lit(device, hits);
         self.rays.frame = (self.ao.ray_views())
             .and_then(|(depth, normal, _, _)| self.rays_frame(device, depth, normal));

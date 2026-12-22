@@ -133,7 +133,10 @@ pub(crate) fn lane() -> &'static Lane {
                     .concat()
                     .into_boxed_slice(),
                 ),
-                crate::rays::light::source(&scene, Some(&crate::hits::written(&[], 1))),
+                crate::rays::light::source(
+                    &scene,
+                    Some(&crate::hits::written(&[], 1, Default::default())),
+                ),
             ),
             Module::new(
                 &["reflect_probes.wgsl", "probe_points.wgsl"],

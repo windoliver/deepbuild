@@ -17,7 +17,7 @@ fn hit_placed(index: u32, prim: u32, bary: vec2<f32>, foot: f32) -> HitPoint {
 }
 
 fn hit_hidden(row: Hit, c: RayIntersection, at: vec3<f32>, dir: vec3<f32>, arrived: Arrived) -> bool {
-    if (row.flags & COVERED) == 0u {
+    if !HIT_THROUGH || (row.flags & COVERED) == 0u {
         return false;
     }
     let index = c.instance_custom_data;

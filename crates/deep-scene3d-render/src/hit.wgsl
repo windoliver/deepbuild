@@ -57,8 +57,13 @@ const PLANT_FINEST_LEVEL: u32 = 0x4000u;
 const PLANT_NO_DERIVATIVE: u32 = 0x8000u;
 const PLANT_CAMERA_VIEW: u32 = 0x10000u;
 const PLANT_NO_FILTER: u32 = 0x20000u;
+const PLANT_NEIGHBOR_FOOT: u32 = 0x80000u;
 
 var<private> hit_pixel: vec2<f32>;
+
+fn hit_planted(bit: u32) -> bool {
+    return (HIT_PLANTED & bit) != 0u;
+}
 
 fn hit_floats(corner: u32, at: u32) -> vec3<f32> {
     let k = corner * FLOATS + at;
@@ -85,10 +90,6 @@ fn hit_point(row: u32, corners: vec3<u32>, bary: vec2<f32>, model: mat4x3<f32>, 
         foot,
         model,
     );
-}
-
-fn hit_has(at: HitPoint, k: u32) -> bool {
-    return (hit_rows[at.row].op.w & (1u << k)) != 0u;
 }
 
 fn hit_mode(at: HitPoint) -> u32 {
@@ -122,26 +123,26 @@ fn hit_long(at: HitPoint, k: u32) -> f32 {
     let d1 = hit_uv(at.corners.y, coords) - a;
     let d2 = hit_uv(at.corners.z, coords) - a;
     let size = vec2<f32>(m.u.w, m.v.w);
-    let along = length(at.e1);
-    let x = at.e1 / max(along, 1e-20);
-    let lean = dot(at.e2, x);
-    let across = length(at.e2 - x * lean);
-    let t1 = vec2<f32>(dot(m.u.xy, d1), dot(m.v.xy, d1)) * size / max(along, 1e-20);
-    let t2 = (vec2<f32>(dot(m.u.xy, d2), dot(m.v.xy, d2)) * size - t1 * lean) / max(across, 1e-20);
-    let sum = 0.5 * (dot(t1, t1) + dot(t2, t2));
-    let less = 0.5 * (dot(t1, t1) - dot(t2, t2));
-    let both = dot(t1, t2);
-    return at.foot * sqrt(sum + sqrt(less * less + both * both));
+    let t1 = vec2<f32>(dot(m.u.xy, d1), dot(m.v.xy, d1)) * size;
+    let t2 = vec2<f32>(dot(m.u.xy, d2), dot(m.v.xy, d2)) * size;
+    let face = cross(at.e1, at.e2);
+    let g = vec3<f32>(dot(at.e2, at.e2), dot(at.e1, at.e2), dot(at.e1, at.e1)) / max(dot(face, face), 1e-37);
+    let along = g.x * t1 - g.y * t2;
+    let across = g.z * t2 - g.y * t1;
+    let own = t1 * along + t2 * across;
+    let both = t1.y * along.x + t2.y * across.x;
+    let less = 0.5 * (own.x - own.y);
+    return at.foot * sqrt(0.5 * (own.x + own.y) + sqrt(less * less + both * both));
 }
 
 fn hit_texel(at: HitPoint, k: u32) -> HitTexel {
     let m = hit_rows[at.row].maps[k];
     let long = hit_long(at, k);
-    var level = log2(max(long, 1.0));
-    if planted_on(PLANT_FINEST_LEVEL) {
-        level = 0.0;
-    }
+    let level = select(log2(max(long, 1.0)), 0.0, hit_planted(PLANT_FINEST_LEVEL));
     var uv = hit_uv_of(at, k);
+    if HIT_ALL_REPEAT {
+        return HitTexel(textureSampleLevel(hit_textures[m.info.x], hit_repeat, uv, level), long);
+    }
     let wrap = vec2<u32>(m.info.y & 3u, m.info.y >> 2u);
     let folded = vec2<f32>(1.0) - abs(vec2<f32>(1.0) - (uv - 2.0 * floor(uv * 0.5)));
     uv = select(uv, folded, wrap == vec2<u32>(HIT_WRAP_MIRROR));
@@ -153,7 +154,7 @@ fn hit_texel(at: HitPoint, k: u32) -> HitTexel {
 }
 
 fn hit_painted(at: HitPoint, base: vec4<f32>) -> vec4<f32> {
-    if !hit_has(at, 0u) {
+    if (HIT_MAPS & 1u) == 0u {
         return base;
     }
     let c = hit_texel(at, 0u).c;
@@ -166,26 +167,26 @@ fn hit_painted(at: HitPoint, base: vec4<f32>) -> vec4<f32> {
 fn hit_texels(at: HitPoint) -> HitTexels {
     var t = HitTexels(1.0, 1.0, vec3<f32>(0.0, 0.0, 1.0), false, 1.0, 1.0, vec3<f32>(1.0));
     let values = hit_rows[at.row].values;
-    if hit_has(at, 1u) {
+    if (HIT_MAPS & 2u) != 0u {
         let c = hit_texel(at, 1u).c;
         t.rough = c.g;
         t.metallic = c.b;
     }
-    if hit_has(at, 2u) {
+    if (HIT_MAPS & 4u) != 0u {
         let read = hit_texel(at, 2u);
         let c = read.c.xyz * 2.0 - 1.0;
         t.normal = vec3<f32>(c.xy * values.x, c.z);
-        t.bent = true;
+        t.bent = (hit_rows[at.row].op.w & 4u) != 0u;
         if (hit_rows[at.row].maps[2].info.z & HIT_TWO_CHANNELS) != 0u {
             t.normal.z = sqrt(max(1.0 - dot(c.xy, c.xy), 0.0));
         } else {
             t.spread = mix(1.0, clamp(length(c), 1e-3, 1.0), clamp(read.long - 1.0, 0.0, 1.0));
         }
     }
-    if hit_has(at, 3u) {
+    if (HIT_MAPS & 8u) != 0u {
         t.occlusion = 1.0 + values.y * (hit_texel(at, 3u).c.r - 1.0);
     }
-    if hit_has(at, 4u) {
+    if (HIT_MAPS & 16u) != 0u {
         t.emission = hit_texel(at, 4u).c.rgb;
     }
     return t;
@@ -254,7 +255,7 @@ fn hit_outputs(at: HitPoint, arrived: Arrived, covering: bool) -> MatOut {
     let camera = hit_camera();
     let first = camera.viewer;
     var seen = viewer_of(arrived.viewer, first);
-    if planted_on(PLANT_CAMERA_VIEW) {
+    if hit_planted(PLANT_CAMERA_VIEW) {
         seen = first;
     }
     op_frame = OpFrame(
@@ -272,7 +273,7 @@ fn hit_outputs(at: HitPoint, arrived: Arrived, covering: bool) -> MatOut {
     let g = hit_geom(at, vec3<f32>(0.0), vec2<f32>(0.0), seen);
     var gx = g;
     var gy = g;
-    if hit_differences(slot) && !planted_on(PLANT_NO_DERIVATIVE) {
+    if hit_differences(slot) && !hit_planted(PLANT_NO_DERIVATIVE) {
         let n = normalize(cross(at.e1, at.e2));
         var x = seen.right - n * dot(n, seen.right);
         if dot(x, x) < 1e-6 {
@@ -292,7 +293,7 @@ fn hit_outputs(at: HitPoint, arrived: Arrived, covering: bool) -> MatOut {
 
 fn hit_cutoff(at: HitPoint) -> f32 {
     let c = hit_rows[at.row].values.z;
-    if !hit_has(at, 0u) {
+    if (HIT_MAPS & 1u) == 0u {
         return c;
     }
     let long = hit_long(at, 0u);
@@ -327,7 +328,7 @@ fn hit_coverage(at: HitPoint, seen: Arrived, alpha: f32) -> f32 {
     if mode == 0u {
         return 1.0;
     }
-    if hit_has(at, 0u) && (row.maps[0].info.z & HIT_OVER) == 0u {
+    if (HIT_MAPS & 1u) != 0u && (row.maps[0].info.z & HIT_OVER) == 0u {
         a = a * hit_texel(at, 0u).c.a;
     }
     if mode == HIT_MASK {
@@ -344,7 +345,7 @@ fn hit_light_filter(at: HitPoint, seen: Arrived) -> vec4<f32> {
     if o.wrote.w != 0u {
         return vec4<f32>(0.0);
     }
-    if (o.wrote.x & 2097152u) == 0u || planted_on(PLANT_NO_FILTER) {
+    if (o.wrote.x & 2097152u) == 0u || hit_planted(PLANT_NO_FILTER) {
         return vec4<f32>(1.0);
     }
     return vec4<f32>(clamp(o.light_filter.rgb, vec3<f32>(0.0), vec3<f32>(1.0)), 1.0);

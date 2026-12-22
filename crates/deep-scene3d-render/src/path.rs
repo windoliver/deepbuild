@@ -646,7 +646,7 @@ impl Renderer {
             mats.push(mat);
             solids.push((s, op));
         }
-        let hits = self.hit_rows(&solids);
+        let hits = self.hit_rows(&solids, asked.planted);
         let env = scene.sky.as_ref().and_then(|s| s.environment.as_ref());
         let cube = self.env.cube.as_ref().filter(|_| env.is_some());
         let sky = scene.sky.as_ref();

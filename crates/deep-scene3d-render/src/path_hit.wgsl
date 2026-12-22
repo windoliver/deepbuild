@@ -6,8 +6,6 @@ fn hit_corners(row: Inst, prim: u32) -> vec3<u32> {
     return vec3<u32>(vertex_at(row, prim, 0u), vertex_at(row, prim, 1u), vertex_at(row, prim, 2u));
 }
 
-const PLANT_NEIGHBOR_FOOT: u32 = 0x80000u;
-
 fn hit_kept(beside: u32) -> u32 {
     let pixels = params.size.x * params.size.y;
     let at = vec2<u32>(hit_pixel);
@@ -29,7 +27,7 @@ fn hit_mapped(row: Inst) -> bool {
 
 fn hit_foot(arrived: Arrived, t: f32) -> f32 {
     let own = footprint(arrived, t);
-    if !planted_on(PLANT_NEIGHBOR_FOOT) {
+    if !hit_planted(PLANT_NEIGHBOR_FOOT) {
         return own;
     }
     aux[hit_kept(0u)][hit_batch()] = own;
@@ -41,10 +39,16 @@ fn hit_candidate(row: Inst, c: RayIntersection, arrived: Arrived) -> HitPoint {
 }
 
 fn hit_alpha(row: Inst, c: RayIntersection, arrived: Arrived, alpha: f32) -> f32 {
+    if !HIT_THROUGH {
+        return alpha;
+    }
     return hit_coverage(hit_candidate(row, c, arrived), arrived, alpha);
 }
 
 fn hit_through(row: Inst, c: RayIntersection, arrived: Arrived, base: vec4<f32>, through: f32, blends: bool) -> vec3<f32> {
+    if !HIT_THROUGH {
+        return transmits(base, through, blends);
+    }
     let at = hit_candidate(row, c, arrived);
     let filtered = hit_light_filter(at, arrived);
     if filtered.w == 0.0 {
@@ -105,14 +109,9 @@ fn hit_overlay(m: ptr<function, Mat>, o: MatOut, sheen: vec4<f32>) {
 }
 
 fn hit_surface(row: Inst, hit: Hit, arrived: Arrived, wo: vec3<f32>, m: ptr<function, Mat>, g: ptr<function, Geo>) {
-    let own = hit_rows[row.mat].op;
-    let maps = own.w & 31u;
-    if (maps | own.x) == 0u || ((*m).info.x & M_HAIR) != 0u {
-        return;
-    }
     let at = hit_point(row.mat, hit_corners(row, hit.prim), hit.bary, hit.o2w, hit_foot(arrived, hit.t));
     var bend = vec4<f32>(0.0);
-    if HIT_OPERATORS && own.x != 0u {
+    if HIT_OPERATORS && hit_rows[at.row].op.x != 0u {
         let o = hit_outputs(at, arrived, false);
         hit_overlay(m, o, hit_rows[at.row].sheen);
         if (o.wrote.x & 128u) != 0u {
@@ -124,7 +123,7 @@ fn hit_surface(row: Inst, hit: Hit, arrived: Arrived, wo: vec3<f32>, m: ptr<func
         (*g).tint.w = 0.0;
     }
     (*m).base = hit_painted(at, (*m).base);
-    if (maps & 30u) != 0u {
+    if (HIT_MAPS & 30u) != 0u {
         let t = hit_texels(at);
         (*m).surf.x = (*m).surf.x * t.metallic;
         (*m).surf.y = (*m).surf.y * t.rough;

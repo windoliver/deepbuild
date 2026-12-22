@@ -58,11 +58,20 @@ pub(crate) struct HitRow {
 }
 }
 
+#[derive(Clone, Copy, Default, PartialEq)]
+pub(crate) struct Reads {
+    maps: u32,
+    all_repeat: bool,
+    through: bool,
+    planted: u32,
+}
+
 #[derive(Default)]
 pub(crate) struct Hits {
     rows: Vec<HitRow>,
     ops: Vec<u64>,
     textures: Vec<String>,
+    reads: Reads,
 }
 
 pub(crate) struct Program {
@@ -72,6 +81,7 @@ pub(crate) struct Program {
     pub films: bool,
     ops: Vec<u64>,
     textures: usize,
+    reads: Reads,
     inputs: wgpu::Buffer,
 }
 
@@ -99,6 +109,14 @@ fn wrapped(w: Wrap) -> u32 {
         Wrap::Repeat => 0,
         Wrap::Clamp => 1,
         Wrap::Mirror => 2,
+    }
+}
+
+fn no_map(white: usize) -> HitMap {
+    HitMap {
+        u: [0.0, 0.0, 0.0, 1.0],
+        v: [0.0, 0.0, 0.0, 1.0],
+        info: [white as u32, 0, 0, 1],
     }
 }
 
@@ -136,7 +154,7 @@ fn inputs_of(c: &Checked) -> Vec<u8> {
     emit::input_bytes(c, &values)
 }
 
-pub(crate) fn written(ops: &[(&Checked, &[TexIn])], textures: usize) -> String {
+pub(crate) fn written(ops: &[(&Checked, &[TexIn])], textures: usize, reads: Reads) -> String {
     let mut helpers = BTreeSet::new();
     let (mut structs, mut fields, mut functions) = (String::new(), String::new(), String::new());
     let mut bindings = String::new();
@@ -184,7 +202,18 @@ pub(crate) fn written(ops: &[(&Checked, &[TexIn])], textures: usize) -> String {
         fields.push_str("    unused: vec4<f32>,\n");
     }
     let sees = (ops.iter()).any(|(c, _)| !c.hit.beside.is_empty() || check::reads_view(&c.op));
-    let mut text = format!("const HIT_OPERATORS: bool = {};\n", !ops.is_empty());
+    let mut text = format!(
+        "const HIT_OPERATORS: bool = {};\n\
+         const HIT_MAPS: u32 = {}u;\n\
+         const HIT_ALL_REPEAT: bool = {};\n\
+         const HIT_THROUGH: bool = {};\n\
+         const HIT_PLANTED: u32 = {}u;\n",
+        !ops.is_empty(),
+        reads.maps,
+        reads.all_repeat,
+        reads.through,
+        reads.planted
+    );
     text.push_str(&emit::shared_at_hits(&helpers));
     text.push_str(&structs);
     text.push_str(&format!(
@@ -229,7 +258,7 @@ pub(crate) fn text_for(scene: &Scene) -> Option<String> {
         return None;
     }
     let ops: Vec<(&Checked, &[TexIn])> = read.iter().map(|(c, t)| (c, &t[..])).collect();
-    Some(written(&ops, FEWEST_TEXTURES))
+    Some(written(&ops, FEWEST_TEXTURES, Reads::default()))
 }
 
 pub(crate) fn read_at_hits(scene: &Scene) -> u64 {
@@ -329,7 +358,12 @@ impl Renderer {
             })
     }
 
-    pub(crate) fn hit_rows(&self, solids: &[(&Solid, Option<u64>)]) -> Option<Hits> {
+    fn read_in_passing(&self, s: &Solid, op: Option<u64>) -> bool {
+        self.covered_at_hit(s, op)
+            || crate::colored::colors(s) && (op.is_some() || s.maps.is_some())
+    }
+
+    pub(crate) fn hit_rows(&self, solids: &[(&Solid, Option<u64>)], planted: u32) -> Option<Hits> {
         let ops: BTreeSet<u64> = solids.iter().filter_map(|(_, op)| *op).collect();
         if ops.is_empty() && solids.iter().all(|(s, _)| s.maps.is_none()) {
             return None;
@@ -345,12 +379,22 @@ impl Renderer {
                 }
             }
         }
+        let white = hits.textures.len();
+        hits.textures.push(String::new());
         hits.rows = (solids.iter())
             .map(|(s, op)| {
                 let slot = op.and_then(|k| hits.ops.binary_search(&k).ok());
-                self.hit_row(s, slot, &mut hits.textures)
+                self.hit_row(s, slot, white, &mut hits.textures)
             })
             .collect();
+        let rows = &hits.rows;
+        hits.reads = Reads {
+            maps: rows.iter().fold(0, |all, r| all | r.op[3]) & ((1 << MODE_SHIFT) - 1),
+            all_repeat: (rows.iter().flat_map(|r| &r.maps))
+                .all(|m| m.info[1] == 0 && m.info[2] & NEAREST == 0),
+            through: solids.iter().any(|(s, op)| self.read_in_passing(s, *op)),
+            planted,
+        };
         Some(hits)
     }
 
@@ -358,8 +402,17 @@ impl Renderer {
         hits.ops.iter().filter_map(|k| self.made(*k)).collect()
     }
 
-    fn hit_row(&self, s: &Solid, slot: Option<usize>, textures: &mut Vec<String>) -> HitRow {
-        let mut row = HitRow::default();
+    fn hit_row(
+        &self,
+        s: &Solid,
+        slot: Option<usize>,
+        white: usize,
+        textures: &mut Vec<String>,
+    ) -> HitRow {
+        let mut row = HitRow {
+            maps: [no_map(white); 5],
+            ..HitRow::default()
+        };
         let Some(material) = &s.material else {
             return row;
         };
@@ -434,13 +487,15 @@ impl Renderer {
             ));
         }
         let mut made = store.programs.iter();
-        if let Some(p) = made.find(|p| p.ops == hits.ops && p.textures == count) {
+        if let Some(p) =
+            made.find(|p| p.ops == hits.ops && p.textures == count && p.reads == hits.reads)
+        {
             return Ok(p.clone());
         }
         let read: Vec<(&Checked, &[TexIn])> = (ops.iter())
             .map(|m| (&m.checked, &m.textures[..]))
             .collect();
-        let text = written(&read, count);
+        let text = written(&read, count, hits.reads);
         let mut h = std::collections::hash_map::DefaultHasher::new();
         text.hash(&mut h);
         let bytes: Vec<u8> = ops.iter().flat_map(|m| inputs_of(&m.checked)).collect();
@@ -451,6 +506,7 @@ impl Renderer {
             films: (ops.iter()).any(|m| m.checked.op.outputs.contains_key("iridescence")),
             ops: hits.ops.clone(),
             textures: count,
+            reads: hits.reads,
             inputs: storage(d, "scene3d hit inputs", &bytes, COPIED),
         });
         store.programs.push(program.clone());
