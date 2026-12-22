@@ -594,6 +594,7 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
             ("light.area@1", "light", "area"),
             ("light.probe@1", "light", "probe"),
             ("material@1", "", "material"),
+            (light::slabs::KIND, "material", "slabs"),
             ("sky@1", "", "sky"),
             ("puff@1", "", "puff"),
         ] {
@@ -780,6 +781,7 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
             ],
         },
     }));
+    light::slabs::register(r);
     // #486: the lobe outputs, occlusion and normal in gpu.output@1, core.bump@1 in gpu.function@1.
     crate::gpu::register(r);
     // #2776: every kind above draws in 3D, and says what each path does with it.

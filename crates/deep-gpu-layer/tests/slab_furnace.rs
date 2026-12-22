@@ -1,0 +1,241 @@
+#![cfg(target_os = "macos")]
+
+use std::io::Write;
+use std::path::Path;
+use std::process::{Command, Stdio};
+
+use serde_json::{json, Value};
+
+const KINDS: [&str; 6] = [
+    "base",
+    "conductor",
+    "subsurface",
+    "flake",
+    "dielectric",
+    "sheen",
+];
+const CLEAR: [&str; 2] = ["dielectric", "sheen"];
+const ACROSS: usize = 15;
+const CELL: usize = 32;
+const SIDE: usize = ACROSS * CELL;
+const RADIUS: f64 = 0.46;
+const RINGS: usize = 4;
+const WITHIN: f64 = 0.01;
+const WHAT_A_CUT_WALK_KEEPS: f64 = 0.85;
+const CELLS_APART: usize = 19;
+
+type Stack = Vec<&'static str>;
+
+fn every_stack() -> Vec<Stack> {
+    let mut stacks: Vec<Stack> = Vec::new();
+    let mut tops: Vec<Stack> = vec![Vec::new()];
+    for _ in 0..4 {
+        tops = tops
+            .iter()
+            .flat_map(|below| KINDS.map(|kind| [below.as_slice(), &[kind]].concat()))
+            .collect();
+        stacks.extend(tops.iter().cloned());
+    }
+    stacks.sort_by(|a, b| least(b, "final").total_cmp(&least(a, "final")));
+    stacks
+}
+
+fn least(stack: &[&str], renderer: &str) -> f64 {
+    match stack.iter().rev().find(|kind| !CLEAR.contains(kind)) {
+        None => 0.0,
+        Some(&"subsurface") if renderer == "final" => WHAT_A_CUT_WALK_KEEPS,
+        Some(_) => 1.0 - WITHIN,
+    }
+}
+
+fn center(cell: usize) -> [f64; 2] {
+    let middle = (ACROSS - 1) as f64 / 2.0;
+    [
+        (cell % ACROSS) as f64 - middle,
+        middle - (cell / ACROSS) as f64,
+    ]
+}
+
+fn white(stack: &Stack) -> Vec<Value> {
+    stack.iter().map(|kind| json!({"kind": kind})).collect()
+}
+
+fn furnace(stacks: &[Vec<Value>], cells_apart: usize) -> Value {
+    let mut items = serde_json::Map::new();
+    items.insert("cam".into(), json!({"kind": "camera@1", "params": {"projection": "orthographic",
+        "position": [0, 0, 5], "target": [0, 0, 0], "view_width": ACROSS, "near": 0.05, "far": 100}}));
+    items.insert("sky".into(), json!({"kind": "sky@1", "params": {"top": [1, 1, 1, 1], "low": [1, 1, 1, 1],
+        "ambient_top": [0, 0, 0], "ambient_low": [0, 0, 0], "environment": {"from": "sky", "intensity": 1}}}));
+    for (k, slabs) in stacks.iter().enumerate() {
+        let cell = k * cells_apart;
+        let [x, y] = center(cell);
+        items.insert(
+            format!("stack{cell}"),
+            json!({"kind": "material.slabs@1", "params": {"slabs": slabs}}),
+        );
+        items.insert(
+            format!("ball{cell}"),
+            json!({"kind": "ball@1", "params": {"radius": RADIUS, "segments": 96},
+            "at": {"pos": [x, y, 0]}, "material": format!("stack{cell}")}),
+        );
+    }
+    for (k, (id, item)) in items.iter_mut().enumerate() {
+        item["id"] = json!(id);
+        item["name"] = json!(id);
+        item["layer"] = json!("main");
+        item["order"] = json!(format!("a{k:04}"));
+    }
+    json!({
+        "format": 1, "id": "slabs-4008", "profile": "scene", "title": "Every stack in a furnace",
+        "description": "A #4008 fixture: a ball for each stack of white slabs, light 1 from everywhere.",
+        "size": [SIDE, SIDE], "camera": "cam", "seed": 4008, "transport": {"span": "1s"},
+        "requires": {"modules": {"scene3d": "^1"}},
+        "layers": {"main": {"writer": "agent:a", "title": "Main", "order": "a0"}},
+        "items": items,
+    })
+}
+
+fn in_both(name: &str, docs: &[Value]) -> [Vec<Vec<f32>>; 2] {
+    let dir = std::env::temp_dir().join(format!("deep-4008-{name}-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("the test's folder");
+    let final_frame = json!({"frames": "path_traced", "path": {"samples": 256}, "match": {"iou": 0, "exposure": 100}});
+    let frames = [None, Some(final_frame)].map(|export| drawn(&dir, docs, export));
+    let _ = std::fs::remove_dir_all(&dir);
+    frames
+}
+
+fn drawn(dir: &Path, docs: &[Value], export: Option<Value>) -> Vec<Vec<f32>> {
+    let calls: Vec<Value> = docs
+        .iter()
+        .enumerate()
+        .map(|(k, doc)| {
+            let path = dir.join(format!("doc{k}.json"));
+            std::fs::write(&path, doc.to_string()).expect("the document is written");
+            let look = deep_canvas_effects::particles::neutral_look(doc);
+            let mut call = json!({"call": "view3d", "class": "export", "doc": path, "look": look,
+                "size": [SIDE, SIDE], "fps": 30, "from": 0, "frames": 1, "capture": "every", "targets": ["linear"]});
+            if let Some(export) = &export {
+                call["export"] = export.clone();
+            }
+            call
+        })
+        .collect();
+    let mut child = Command::new(env!("CARGO_BIN_EXE_deep-gpu"))
+        .arg("run")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("deep-gpu runs");
+    writeln!(
+        child.stdin.take().expect("stdin"),
+        "{}",
+        json!({"out": dir, "calls": calls})
+    )
+    .expect("the scenario is written");
+    let out = child.wait_with_output().expect("deep-gpu exits");
+    let text = String::from_utf8_lossy(&out.stdout);
+    let answer: Value = serde_json::from_str(text.lines().last().expect("an answer"))
+        .unwrap_or_else(|e| panic!("the answer is JSON ({e}): {text}"));
+    (0..docs.len())
+        .map(|k| {
+            let name = answer["replies"][k]["frames"][0]["linear"]
+                .as_str()
+                .unwrap_or_else(|| panic!("frame {k}'s linear target: {}", answer["replies"][k]));
+            std::fs::read(dir.join(format!("{name}.f32")))
+                .expect("the linear frame")
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|b| f32::from_le_bytes(*b))
+                .collect()
+        })
+        .collect()
+}
+
+fn ring_means(frame: &[f32], cell: usize) -> [f64; RINGS] {
+    let inside = RADIUS * CELL as f64 - 1.0;
+    let (x0, y0) = (cell % ACROSS * CELL, cell / ACROSS * CELL);
+    let mut sums = [[0.0; 2]; RINGS];
+    for y in 0..CELL {
+        for x in 0..CELL {
+            let from_center = |k: usize| k as f64 + 0.5 - CELL as f64 / 2.0;
+            let share = (from_center(x).powi(2) + from_center(y).powi(2)) / (inside * inside);
+            if share < 1.0 {
+                let at = ((y0 + y) * SIDE + x0 + x) * 4;
+                let ring = &mut sums[(share * RINGS as f64) as usize];
+                ring[0] += frame[at..at + 3].iter().map(|v| f64::from(*v)).sum::<f64>() / 3.0;
+                ring[1] += 1.0;
+            }
+        }
+    }
+    sums.map(|[light, pixels]| light / pixels)
+}
+
+fn unbalanced(renderer: &str, stacks: &[Stack], frame: &[f32]) -> Vec<String> {
+    stacks
+        .iter()
+        .enumerate()
+        .filter_map(|(cell, stack)| {
+            let rings = ring_means(frame, cell);
+            let kept = least(stack, renderer)..=1.0 + WITHIN;
+            (!rings.iter().all(|r| kept.contains(r))).then(|| {
+                format!(
+                    "{renderer}: {} from the middle to the rim sends back {rings:.4?}",
+                    stack.join(" under ")
+                )
+            })
+        })
+        .collect()
+}
+
+#[test]
+fn every_stack_of_one_to_four_white_slabs_sends_back_no_more_than_it_receives() {
+    let stacks = every_stack();
+    assert_eq!(stacks.len(), 6 + 36 + 216 + 1296);
+    let sheets: Vec<&[Stack]> = stacks
+        .chunk_by(|a, b| least(a, "final") == least(b, "final"))
+        .flat_map(|alike| alike.chunks(ACROSS * ACROSS))
+        .collect();
+    let docs: Vec<Value> = (sheets.iter())
+        .map(|s| furnace(&s.iter().map(white).collect::<Vec<_>>(), 1))
+        .collect();
+    let [raster, traced] = in_both("every-stack", &docs);
+    let wrong: Vec<String> = sheets
+        .iter()
+        .zip(raster.iter().zip(&traced))
+        .flat_map(|(s, (r, t))| [unbalanced("raster", s, r), unbalanced("final", s, t)].concat())
+        .collect();
+    assert!(
+        wrong.is_empty(),
+        "{} balls:\n{}",
+        wrong.len(),
+        wrong[..wrong.len().min(20)].join("\n")
+    );
+}
+
+#[test]
+fn a_clear_slab_over_black_sends_back_the_same_light_in_both_renderers() {
+    let stacks: Vec<Vec<Value>> = (CLEAR.iter())
+        .flat_map(|kind| {
+            [0.2, 0.35, 0.5, 0.75, 1.0].map(|roughness| {
+                vec![
+                    json!({"kind": "base", "color": [0, 0, 0]}),
+                    json!({"kind": kind, "roughness": roughness}),
+                ]
+            })
+        })
+        .collect();
+    let [raster, traced] = in_both("over-black", &[furnace(&stacks, CELLS_APART)]);
+    for (k, stack) in stacks.iter().enumerate() {
+        let cell = k * CELLS_APART;
+        let (raster, traced) = (ring_means(&raster[0], cell), ring_means(&traced[0], cell));
+        let mut rings = raster.iter().zip(&traced);
+        let same = rings.all(|(r, t)| (r - t).abs() < WITHIN);
+        let seen = raster[RINGS - 1] > WITHIN;
+        assert!(
+            same && seen,
+            "{} from the middle to the rim: raster {raster:.4?}, final {traced:.4?}",
+            stack[1]
+        );
+    }
+}

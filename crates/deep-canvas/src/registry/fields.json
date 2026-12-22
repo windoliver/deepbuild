@@ -173,6 +173,7 @@
 {"list":"marks@1.grid.hex.orient","closed":"determinism","reopens_if":"never: a hex grid's cells point flat or pointy","instead":"nothing"},
 {"list":"marks@1.grid.shape","closed":"draw_path","reopens_if":"a mark set needs a grid shape none of the three lays out","instead":"tiles at free positions, each with an angle and a scale"},
 {"list":"marks@1.recipe.rules","closed":"determinism","reopens_if":"terrain needs matching by neighbours none of the four rule sets reads","instead":"`recipe.precedence` orders terrains where their edges meet"},
+{"list":"material.slabs@1.slabs.kind","closed":"ring","reopens_if":"a stack needs a lobe none of the six gives","instead":"a `material@1` with its own lobes"},
 {"list":"material@1.alpha_mode","closed":"ring","reopens_if":"a part needs a blend into what's behind it none of the modes gives","instead":"`transmission` for glass"},
 {"list":"material@1.catch","closed":"ring","reopens_if":"a catcher needs to keep something other than shadow","instead":"nothing"},
 {"list":"material@1.flakes.color","closed":"determinism","reopens_if":"never: base takes the material's own base color","instead":"a color"},
