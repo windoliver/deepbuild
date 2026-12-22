@@ -1,0 +1,29 @@
+INCONCLUSIVE: no test of this suite ran at the base. This file holds no failing test, because none was started.
+
+Base commit 658b8cd64158f2614387fa0854ac6945eecf2e83 ("Merge pull request #6264 ..."), Mac17,10, macOS 27.2,
+December 22, 2026.
+
+$ node node_modules/typescript/bin/tsc -p tests/acceptance/2758/tsconfig.json
+(no output, exit 0: the suite type-checks)
+
+$ DEEP_LEASE_WAIT=60 scripts/lease cargo build --locked -p deep-gpu-layer --bin deep-gpu --features test-seam
+scripts/lease: no deep on PATH and no built CLI at packages/cli/dist, so `cargo build --locked -p deep-gpu-layer --bin deep-gpu --features test-seam` runs under the throttle's grant with no lease
+INCONCLUSIVE no grant: no build grant came within 60 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+exit 3
+
+$ DEEP_LEASE_WAIT=60 scripts/lease cargo build --locked --bin deep-show --no-default-features --features full
+scripts/lease: no deep on PATH and no built CLI at packages/cli/dist, so `cargo build --locked --bin deep-show --no-default-features --features full` runs under the throttle's grant with no lease
+INCONCLUSIVE no grant: no build grant came within 60 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+exit 3
+
+Two more requests, one build grant for both binaries and one test grant to build them and draw the fixtures once, had
+waited 39 and 31 minutes when the job was asked to hand over. Both were stopped, exit 143, before they started.
+
+Not run, and not requested: the suite's own run,
+  node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/2758 \
+    --testTimeout=600000 --hookTimeout=7200000 --no-file-parallelism
+
+README.md, "At the base", says what the base's source suggests each test would meet, and lists each fixture nobody has
+seen drawn or checked.
