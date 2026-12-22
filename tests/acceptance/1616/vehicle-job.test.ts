@@ -22,15 +22,14 @@ const runs = useRuns({
 
 it(`${AC[1]} a car whose wheels are parts of their own passes, and its LOD 0 draws the body, the glass, each light and each wheel as a node of its own`, () => {
   const { parts } = deliveredCar(runs('clean'));
-  expect([...parts.keys()]).toEqual(expect.arrayContaining(['body', 'glass', 'light_l', 'light_r', ...WHEELS]));
+  const drawn = [...parts].filter(([, { triangles }]) => triangles.length > 0).map(([name]) => name);
+  expect(drawn).toEqual(expect.arrayContaining(['body', 'glass', 'light_l', 'light_r', ...WHEELS]));
 }, TIMEOUT);
 
 it(`${AC[1]} the same car with its wheels merged into the body fails vehicle.parts, naming the asset, with a separate job as the fix`, () => {
   const finding = findingOf(runs('wheelsInBody'), 'vehicle.parts');
   expect(finding).toContain(ASSET);
-  const fix = finding.slice(finding.indexOf('Fix:'));
-  expect(fix).toMatch(/^Fix:.*\bseparat/is);
-  expect(fix).toMatch(/\bjobs?\b/i);
+  expect(finding).toMatch(/\bseparat[\s\S]{0,160}\bjobs?\b|\bjobs?\b[\s\S]{0,160}\bseparat/i);
 }, TIMEOUT);
 
 it(`${AC[2]} 64 points sampled on each delivered wheel and turned by 1/16 turn about its node land within 1 mm of its surface, and the node lies on its axle within 1 mm`, () => {
@@ -62,7 +61,7 @@ it(`${AC[3]} each physics wheel's radius is its drawn radius within 1%, its hub 
 
 it(`${AC[5]} the body as 8 or fewer convex hulls agrees with the drawn body within 1 mm on all 20,480 rays`, async () => {
   const { asset, set, vehicle } = deliveredCar(runs('clean'));
-  expect(set.shape).toMatchObject({ kind: 'decompose', max_hulls: 8 });
+  expect(set.shape).toMatchObject({ kind: 'decompose', max_hulls: 8, from: { part: ['body'] } });
   expect(vehicle.shapes.body).toEqual(set.shape);
   const reply = await agreement(asset, set.shape);
   expect({ verdict: reply.verdict, rays: reply.result?.rays, failing: reply.result?.failing, tolerance: reply.result?.tolerance }, JSON.stringify(reply).slice(0, 2000)).toEqual({ verdict: 'PASS', rays: RAYS, failing: 0, tolerance: MM });
@@ -92,7 +91,7 @@ it(`${AC[6]} a body with one side's door 1 cm lower fails vehicle.symmetry, nami
   const finding = findingOf(runs('lowDoor'), 'vehicle.symmetry');
   expect(finding).toMatch(/\bbody\b/);
   const number = '(-?\\d+(?:\\.\\d+)?)';
-  const region = new RegExp(['x', 'y', 'z'].map((axis) => `\\b${axis} ${number} to ${number}`).join(', ')).exec(finding);
+  const region = new RegExp(['x', 'y', 'z'].map((axis) => `\\b${axis} ${number}(?: m)? to ${number}(?: m)?`).join(', ')).exec(finding);
   expect(region, `the finding names a region as x a to b, y c to d, z e to f: ${finding}`).not.toBeNull();
   const [x0, x1, y0, y1, z0, z1] = region!.slice(1).map(Number) as [number, number, number, number, number, number];
   const near = 0.15;

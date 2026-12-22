@@ -18,7 +18,7 @@ export const AC = {
 } as const;
 
 const VEHICLE_CODES = [...CODES, 'vehicle.parts', 'wheel.pivot', 'wheel.physics', 'vehicle.sag', 'vehicle.symmetry'];
-const STARTS = new RegExp(`(?<=^|\\n|; |\\(\\w+: |failed: )(${VEHICLE_CODES.map((c) => c.replaceAll('.', '\\.')).join('|')})\\b(?![._])`, 'g');
+const FINDING_STARTS = new RegExp(`(?<=^|\\n|; |: )(${VEHICLE_CODES.map((c) => c.replaceAll('.', '\\.')).join('|')})\\b(?![._])`, 'g');
 
 export interface Run { status: string; reason: string; reply: string; delivered?: { asset: Buffer; set: Json } }
 
@@ -72,9 +72,9 @@ export function deliveredCar(run: Run): { asset: Buffer; set: Json; vehicle: Jso
 
 export function findingOf(run: Run, code: string): string {
   expect(['failed', 'refused'], run.reply).toContain(run.status);
-  const starts = [...run.reason.matchAll(STARTS)];
-  const at = starts.findIndex((m) => m[1] === code);
-  expect(at, `the reason holds a ${code} finding: ${run.reason}`).toBeGreaterThanOrEqual(0);
-  return run.reason.slice(starts[at]!.index, starts[at + 1]?.index);
+  const starts = [...run.reason.matchAll(FINDING_STARTS)];
+  const found = starts.flatMap((m, k) => (m[1] === code ? [run.reason.slice(m.index, starts[k + 1]?.index)] : []));
+  expect(found, `the reason holds a ${code} finding: ${run.reason}`).not.toEqual([]);
+  return found.join('\n');
 }
 export const names = (finding: string, metres: number, within: number): boolean => numbersIn(finding).some((n) => Math.abs(Math.abs(n) - metres) <= within);

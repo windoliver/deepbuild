@@ -34,6 +34,7 @@ A two-door hatchback 4.27 m long, 1.375 m high, 6,516 triangles: a body of flat 
 
 - The body is closed and its own mirror image. Every part reads 0 hidden faces and no more than 4 islands.
 - Its body as `decompose {max_hulls: 8}` agrees with the drawn body: PASS, 20,480 rays, 0 failing. The corrugated roof FAILS with 1,144. The low door passes, so AC6's twin fails for its symmetry alone.
+- The base's own `unwrap` and `simplify` tools, run on its parts with no hub, make a set that fits the class: at 323 px/m one 2,048 px atlas is 65% full, and levels of 6,516, 3,258, 1,652 and 872 triangles have errors that rise from each to the next.
 - A wheel turned by 1/16 turn lands within 0.00000002 m. With its pivot 3 cm off it lands 0.0112 m away, and its axle is 0.0300 m from the node.
 - A vehicle written by hand at the drawn hubs (2 Hz, rest 0.3 m, travel 0.2 m, 1,200 kg) settles within 0.01% of the sag on every spring, with the wheel cylinders and without them. With its mass 0.4 m forward the rear springs are 32% short; with one radius typed as 0.25 m that spring is 81% short.
 
@@ -47,7 +48,7 @@ Every measure is this suite's own code over the delivered .glb and set; the job'
 - **The mount** (AC3) is read in closed form: `at` less `rest`, plus the sag g ÷ (2π hz)², against the drawn hub. The settled hub can't show it: a wheel's cylinder at the drawn radius rests on the floor and holds a car whose mount is up to a whole sag too high at the right height. The sag test catches that car too, 48% short.
 - **The agreement** (AC5) is the base's own `agree` on the delivered bytes, on a static body that holds the body's shape alone, on its 64 × 64 grid.
 - **The sag** (AC5) is #251's fixture: the delivered vehicle is set down with its springs at rest length on a floor at y = 0, and each spring is read 3 s later at 120 Hz.
-- **A finding** starts at its code inside the hub's sentence and ends at the next code. Lengths in it are read as metres.
+- **A finding** starts at its code inside the hub's sentence and ends at the next code. The findings of one code are read together, and lengths in them are read as metres. A failure may come from the plan, the tool or the output check, as `failed` or `refused`; a `BLOCKED` run is neither.
 
 ## Run them
 
@@ -66,7 +67,7 @@ node node_modules/typescript/bin/tsc -p tests/acceptance/1616/tsconfig.json
 
 - **A long run.** `deep mcp` answers "unavailable" after 55 s while the job runs on. `job.ts` asks again on that one answer, which joins the running job, and on no other.
 - **Trim.** The exhaust is read as a part like any other: it keeps a node of its own, so the delivered `body` doesn't hold it. The contract's "trim goes with the body" could also be read as merged into it; AC6's clean test would then fail.
-- **The fix** (AC1) is accepted when it holds a word starting `separat` and the word `job`, since the issue names no job.
+- **The fix** (AC1) is accepted when the finding holds a word starting `separat` within 160 characters of the word `job`, since the issue names no job.
 - **Numbers in a finding.** The offset and the typed radius are accepted within 1 mm, and the drawn radius within 5 mm, so a finding may round to the centimetre.
 - **The assumption rows** have no tolerance in the issue; they take the mount's 1 cm. The clearance is the drawn body's lowest point.
 - **AC5's sag twin.** No input makes a right tool deliver a car that misses its sag, so the twin is the delivered vehicle with its mass moved. No test reads a `vehicle.sag` finding.
@@ -79,7 +80,8 @@ No criterion names these parts of the Scope, so no test reads them: which parts 
 
 ## Where the contract and the issue differ
 
-No contradiction was found. Two things a right program has to work out for itself:
+No contradiction was found. Three things a right program has to work out for itself:
 
 - **Levels of a small car.** The base's plan simplifies by `min(1, budget ÷ triangles)`. A car of under 12,000 triangles, as the contract asks for, would get a LOD 1 identical to LOD 0 and fail `lod.error`, so the vehicle plan has to take its levels from the car's own count.
 - **The centre of mass.** #251's sag on every spring holds only with the mass centred over the wheels, and neither text says where it goes. This car is the same front and back, so its body's centroid is there.
+- **Merged wheels.** The base's `agree` doesn't answer for a body with its wheels merged in: after about a minute the wasm stops with `RuntimeError: unreachable`. `vehicle.parts` has to be named before the body's physics is measured.
