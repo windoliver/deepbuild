@@ -124,7 +124,7 @@ async function sessionNames(query: Query, ids: readonly string[]): Promise<Map<s
   const of = listed(query, ids);
   const yours = new Map<string, string>();
   const agents = new Map<string, string>();
-  for (const n of (await query(`SELECT session_id, json_extract(data, '$.name') AS name, json_extract(data, '$.by') AS by FROM events WHERE kind = 'session.named' AND session_id IN ${of.sql} ORDER BY log_pos`, of.values)) as { session_id: string; name: string; by: string }[]) (n.by === 'you' ? yours : agents).set(n.session_id, n.name);
+  for (const n of (await query(`SELECT session_id, json_extract(data, '$.name') AS name, json_extract(data, '$.by') AS by FROM events INDEXED BY events_session_facts WHERE kind = 'session.named' AND session_id IN ${of.sql} ORDER BY log_pos`, of.values)) as { session_id: string; name: string; by: string }[]) (n.by === 'you' ? yours : agents).set(n.session_id, n.name);
   // A session's task is the first task.created that names it, as the app reads it.
   const tasks = new Map<string, string>();
   for (const t of (await query(`SELECT thread, title FROM tasks WHERE thread IN ${of.sql} AND title IS NOT NULL ORDER BY created DESC`, of.values)) as { thread: string; title: string }[]) tasks.set(t.thread, t.title);
@@ -183,7 +183,7 @@ export async function buildRows(query: Query, readings: readonly Reading[], open
   const titles = await sessionNames(query, readings.map((r) => r.id));
   const doing = await doings(query, readings);
   // A failed issue read opens a words-only task, never a silent fallback. Keep its warning through the turn.
-  const unread = new Map((readings.length ? await query(`SELECT r.session_id, json_extract(r.data, '$.reading') AS text FROM events r
+  const unread = new Map((readings.length ? await query(`SELECT r.session_id, json_extract(r.data, '$.reading') AS text FROM events r INDEXED BY events_session_facts
     WHERE r.kind = 'session.reading' AND r.session_id IN ${ids.sql}
     AND json_extract(r.data, '$.reading') LIKE ${quote(`${ISSUE_UNREAD}%`)}
     AND NOT EXISTS (SELECT 1 FROM events p WHERE p.session_id = r.session_id AND p.log_pos > r.log_pos

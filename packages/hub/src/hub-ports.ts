@@ -41,6 +41,7 @@ import { UsageTail } from '@deepbuild/readings';
 import { type StatusRow } from './status.js';
 import { type Placed, type Row, type RunningJob } from './rows.js';
 
+import { type CarriedBy } from './rules-heard.js';
 import { type IndexFill } from './search.js';
 
 import type { Stamp } from './session-types.js';
@@ -175,7 +176,7 @@ export interface StopJudgingPort {
 /** The memory capabilities consumed by another hub domain. */
 export interface SessionMemoryPort {
   tasted: Map<string, Set<string>>;
-  ruleState: Map<string, { given: Set<string>; full: boolean; editing: Map<string, RuleFileBefore[]> }>;
+  ruleState: Map<string, { given: CarriedBy; typed: Set<string>; full: boolean; editing: Map<string, RuleFileBefore[]> }>;
   firstPrompted: Set<string>;
   forget(session: string): void;
   judgeRules(): Promise<void>;
@@ -183,7 +184,7 @@ export interface SessionMemoryPort {
   lessons(): Promise<Lesson[]>;
   ruleStateOf(session: string): void;
   startRules(meta: HookMeta): Promise<Piece[] | undefined>;
-  promptRules(meta: HookMeta, prompt: string, from: string | undefined): Promise<Piece[] | undefined>;
+  promptRules(meta: HookMeta): Promise<Piece[] | undefined>;
   ruleHook(meta: HookMeta): Promise<void>;
   syncRules(): Promise<Obj>;
   draftRules(): Promise<Obj>;
