@@ -80,8 +80,10 @@ pub struct Played {
     pub span: i64,
     worlds: BTreeMap<String, Run1>,
     logic: BTreeMap<String, Run1>,
-    /// The time the session last framed, in flicks.
+    /// The time the session last framed, in flicks: at most the transport's last flick.
     t: i64,
+    /// The time last asked for, in flicks, up to the span: the steps run by then.
+    at: i64,
     /// #1042: the readings the export recorded, by handle, each `{value, as_of}` (Bound value):
     /// what a bound value shows until a public source's value on the track replaces it.
     recorded: BTreeMap<String, Value>,
@@ -189,6 +191,7 @@ impl Played {
             worlds,
             logic,
             t: -1,
+            at: -1,
             recorded: BTreeMap::new(),
             rewritten,
             source: doc.clone(),
@@ -270,7 +273,7 @@ impl Played {
 
     /// The shown time and the seq an entry stamped then takes.
     fn stamp(&self) -> (i64, usize) {
-        let t = self.t();
+        let t = self.at();
         let seq = self
             .track
             .iter()
@@ -286,7 +289,7 @@ impl Played {
         entry: Value,
         read: &dyn Fn(&str) -> Option<Vec<u8>>,
     ) -> Result<(), String> {
-        let t = self.t();
+        let t = self.at();
         let mut track = self.track.clone();
         track.push(entry);
         track.sort_by_key(|e| (e["t"].as_i64().unwrap_or(0), e["seq"].as_i64().unwrap_or(0)));
@@ -369,9 +372,8 @@ impl Played {
     /// frame reads.
     pub fn set_recorded(&mut self, readings: BTreeMap<String, Value>) {
         self.recorded = readings;
-        let t = std::mem::replace(&mut self.t, -1);
-        if t >= 0 {
-            self.frame(t);
+        if std::mem::replace(&mut self.t, -1) >= 0 {
+            self.frame(self.at);
         }
     }
 
@@ -403,7 +405,8 @@ impl Played {
             self.copy_shown = None;
             self.t = -1;
         }
-        let t = t.clamp(0, self.span);
+        self.at = t.clamp(0, self.span);
+        let t = self.at.min(self.span - 1).max(0);
         if t != self.t {
             self.session.set_readings(self.readings_at(t));
             let view: [Value; 6] = Default::default();
@@ -443,6 +446,7 @@ impl Played {
         self.baked = Some(baked);
         self.copy_shown = Some(shown);
         self.t = shown.t.max(0);
+        self.at = self.t;
         self.session.set_readings(self.readings_at(self.t));
         let view: [Value; 6] = Default::default();
         self.session
@@ -465,7 +469,11 @@ impl Played {
 
     /// The steps run at the shown time.
     pub fn step_at(&self) -> i64 {
-        self.t() / self.step
+        self.at() / self.step
+    }
+
+    fn at(&self) -> i64 {
+        self.at.max(0)
     }
 
     /// What the player holds at the shown time: its step, each world's and logic item's step hash
