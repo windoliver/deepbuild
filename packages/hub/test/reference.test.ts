@@ -47,7 +47,7 @@ describe('what a reference is', () => {
   });
   test('a .jsonl file is a recording', async () => {
     expect(await read(recorded)).toMatchObject({ kind: 'recording', runs: null, file: null });
-    expect(exchangesIn(bytes('{"request":"a","answer":"b"}\n\n{"request":{"n":1},"answer":2}\n'))).toEqual([{ request: 'a', answer: 'b' }, { request: { n: 1 }, answer: 2 }]);
+    expect(exchangesIn(bytes('{"request":"a","answer":"b\\n"}\n\n{"request":{"n":1},"answer":2}\n')), 'one final newline is not part of an answer').toEqual([{ request: 'a', answer: 'b' }, { request: { n: 1 }, answer: 2 }]);
   });
   test("a tag answers by the result's command at its commit, and a tracked file by its own command at the default branch's head", async () => {
     expect(await read('v1')).toEqual({ kind: 'implementation', handle: v1, name: 'v1', command: 'node bin/slug.mjs', runs: 'node bin/slug.mjs', file: null });
@@ -62,6 +62,9 @@ describe('what a reference is', () => {
     ['the result', 'python3 bin/slug.py', recorded], ['the reference', 'node bin/slug.mjs', `python3 ${legacy}`],
   ])('%s on another runtime is refused, naming its program, since the gate counts no run it starts', async (_, command, to) => {
     expect(await read(to, command)).toMatch(/^python3 can't answer in a check/);
+  });
+  test('a result that answers from your home folder is refused, since the result is a checkout', async () => {
+    expect(await read(recorded, 'node ~/slug.mjs')).toMatch(/^node ~\/slug\.mjs names a file under your home folder/);
   });
   test('a recording with a line that is no exchange is refused, naming the line', async () => {
     expect(await read(file(join(root, 'bad.jsonl'), '{"request":"a","answer":"b"}\n{"request":"c"}\n'))).toContain('line 2');
