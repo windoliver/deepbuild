@@ -25,7 +25,7 @@ import { gitEnv } from '@deepbuild/gate';
 import type { WorkItem } from './ask-tasks.js';
 import { mergeOf, onlyWindow, type Landing, type Outcome, type RaiseCall } from './landing.js';
 import type { Plant } from './plant.js';
-import type { Starts } from './starts.js';
+import { defaultRef, type Starts } from './starts.js';
 import type { WorkspaceService } from './workspaces-port.js';
 import { agentWords as agentName } from './socket-adapters.js';
 import { refusal, Refused } from './wire.js';
@@ -35,6 +35,9 @@ import { Beat } from './beat.js';
 import { attemptTimes, CHECK_WAIT_MS, CheckQueue, minutes } from './check-queue.js';
 import { bestPass } from './race.js';
 import { DeadEnds, type DeadEnd } from './dead-ends.js';
+import { Differences, type DifferencesOptions } from './differences.js';
+import { clauseOf, REFERENCE_FORM, referenceOf, type Reference } from './reference.js';
+import { letters } from './hub-shared.js';
 
 type Obj = Record<string, unknown>;
 const DAY = 86_400_000;
@@ -108,7 +111,7 @@ interface WorkOptions {
   now(): number;
   plant: Plant | undefined;
   /** The workspaces a run's folder may be (#1347), and a workspace task's change judged on its merge with main. */
-  spaces(): Pick<WorkspaceService, 'idAt' | 'tasksOf' | 'finished'>;
+  spaces(): Pick<WorkspaceService, 'idAt' | 'tasksOf' | 'finished' | 'task'>;
   mustRun(claim: string, check: string): Promise<boolean | undefined>;
   /** Each pass's turn for the briefs (#1342). */
   due?(): Promise<boolean>;
@@ -117,6 +120,7 @@ interface WorkOptions {
   answered(claim: string, req: string, ask: string, answer?: 'PASS' | 'FAIL' | 'unanswered'): Promise<void>;
   score?(claim: string): Promise<{ unit: string; better: 'lower' | 'higher'; reading: number | null; base: number | null } | undefined>;
   deadEnds: DeadEnds;
+  compare: Pick<DifferencesOptions, 'folder' | 'runner' | 'checkouts' | 'keep' | 'fetch' | 'run' | 'ended' | 'output'>;
 }
 
 const git = (cwd: string, ...args: string[]): Promise<string> =>
@@ -147,7 +151,11 @@ export class Work {
   private you: string | undefined;
   private readonly repos = new Map<string, string>();
   private readonly checks: CheckQueue;
-  constructor(private readonly o: WorkOptions) { this.checks = new CheckQueue(o); }
+  private readonly differences: Differences;
+  constructor(private readonly o: WorkOptions) {
+    this.checks = new CheckQueue(o);
+    this.differences = new Differences({ ...o, ...o.compare, login: () => this.login(), closed: () => this.closed, head: (repo, space) => (space ? git(repo, 'rev-parse', 'refs/heads/main') : o.landing().headOf(repo)) });
+  }
 
   /** After the starts are reconciled with what still runs: nothing new starts before that. */
   open(): void {
@@ -166,18 +174,30 @@ export class Work {
   /** `deep work "<scope>"`: its words as #1330's bounds, raised as the same `start.approve` ask, and the run recorded. */
   async approve(params: Obj, caller: Parameters<Starts['approve']>[1]): Promise<{ ask: string; question?: string; bounds: Obj }> {
     const words = typeof params.scope === 'string' ? params.scope : '';
-    const bounds = scopeOf(words, this.o.now());
-    if (typeof bounds === 'string') throw new Refused(refusal('type', '/params/scope', bounds, words));
-    const asked = await this.o.starts().approve({ repo: params.repo, ...bounds, lands: typeof params.repo === 'string' && this.o.spaces().idAt(params.repo) ? 'workspace' : true }, caller);
+    if (clauseOf(words)) await this.o.starts().yours(caller);
+    const read = await this.boundsOf(typeof params.repo === 'string' ? params.repo : '', words);
+    if (typeof read === 'string') throw new Refused(refusal('type', '/params/scope', read, words));
+    const { bounds, reference } = read;
+    const asked = await this.o.starts().approve({ repo: params.repo, ...bounds, lands: typeof params.repo === 'string' && this.o.spaces().idAt(params.repo) ? 'workspace' : true }, caller, reference);
     await this.o.appendCore('work.run', { ask: asked.ask, step: 'asked', scope: words.slice(0, 2000) }, { subject: asked.ask });
     return { ...asked, bounds };
   }
   /** A run your yes on a brief's card approved (#1342): the same bounds and record, under that card's ask, with no ask of its own. */
   async under(ask: string, folder: string, words: string): Promise<void> {
-    const bounds = scopeOf(words, this.o.now());
-    if (typeof bounds === 'string') throw Error(bounds);
-    await this.o.starts().approved(ask, { repo: folder, ...bounds, lands: this.o.spaces().idAt(folder) ? 'workspace' : true });
+    const read = await this.boundsOf(folder, words);
+    if (typeof read === 'string') throw Error(read);
+    await this.o.starts().approved(ask, { repo: folder, ...read.bounds, lands: this.o.spaces().idAt(folder) ? 'workspace' : true }, read.reference);
     await this.o.appendCore('work.run', { ask, step: 'asked', scope: words.slice(0, 2000) }, { subject: ask });
+  }
+  private async boundsOf(folder: string, words: string): Promise<{ bounds: Obj; reference?: Reference } | string> {
+    const clause = clauseOf(words);
+    const bounds = scopeOf(clause?.scope ?? words, this.o.now());
+    if (typeof bounds === 'string') return bounds;
+    if (!clause) return /\bmatching\b/i.test(words) ? REFERENCE_FORM : { bounds };
+    if (bounds.rule) return 'A standing run has no end, so it has no result to compare with a reference: name the issues by number.';
+    const ref = await defaultRef(folder);
+    const reference = await referenceOf({ clause, folder, head: ref && await git(folder, 'rev-parse', `${ref}^{commit}`), git: (...args) => git(folder, ...args), keep: this.o.compare.keep });
+    return typeof reference === 'string' ? reference : { bounds, reference };
   }
   /** `deep work pause`: no new starts, and running turns finish. */
   async pause(params: Obj, actor = 'you'): Promise<{ paused: string[] }> {
@@ -204,10 +224,10 @@ export class Work {
           return word ? { ...row, word } : row;
         }));
       }
-      const [approval] = (await this.o.raw(`SELECT json_extract(data, '$.rule') AS rule, json_extract(data, '$.check_wait_ms') AS bound FROM events WHERE kind = 'start.approval' AND subject = ? LIMIT 1`, [r.ask])) as { rule: string | null; bound: number | null }[];
+      const [approval] = (await this.o.raw(`SELECT json_extract(data, '$.rule') AS rule, json_extract(data, '$.check_wait_ms') AS bound, json_extract(data, '$.reference') AS reference FROM events WHERE kind = 'start.approval' AND subject = ? LIMIT 1`, [r.ask])) as { rule: string | null; bound: number | null; reference: string | null }[];
       const rule = approval?.rule ? (JSON.parse(approval.rule) as Rule) : undefined;
       const raced = await this.o.starts().approvalOf(r.ask);
-      const read = { queue: { ...queue, bound_ms: approval?.bound ?? CHECK_WAIT_MS }, attempts: await attemptTimes(this.o.raw, r.ask, this.o.now()), ...(raced?.attempts !== undefined ? { races: await this.races(r.ask, raced) } : {}) };
+      const read = { queue: { ...queue, bound_ms: approval?.bound ?? CHECK_WAIT_MS }, attempts: await attemptTimes(this.o.raw, r.ask, this.o.now()), ...(raced?.attempts !== undefined ? { races: await this.races(r.ask, raced) } : {}), ...(approval?.reference ? await this.differences.page(r, JSON.parse(approval.reference) as Reference) : {}) };
       if (!rule) { out.push({ ask: r.ask, repo: r.repo, paused: r.paused, issues: rows, ...read }); continue; }
       const left = await this.outOf(r.ask);
       const breaker = await this.runBreakerOf(r.ask);
@@ -950,6 +970,17 @@ export class Work {
       const b = before.get(r.issue);
       if (b && b.word === r.word && b.waits_on === r.waits_on) continue;
       await this.o.appendCore('work.state', { ask: run.ask, issue: r.issue, word: r.word, waits_on: r.waits_on?.slice(0, 8192) ?? null, why: r.why.slice(0, 2000) }, { subject: run.ask });
+    }
+    if (approval.reference) {
+      const landings = set.map((n) => {
+        const l = rows.get(n)!.word === 'sent back' ? undefined : landed.get(n);
+        return l ? `#${n} ${l.pr ? `PR #${l.pr}` : String(l.at)}` : baseline.has(n) || issues.get(n)?.open === false ? `#${n} closed` : undefined;
+      });
+      const session = starts.sessionOfRun([...attempts.values()].flat().at(-1)?.run ?? '');
+      this.differences.turn({
+        ask: run.ask, paused: run.paused, repo: approval.repo, slug: repo, space, agents: approval.agents, reference: approval.reference, session: session && letters(session),
+        landed: set.some((n) => landed.has(n)) && landings.every((l) => l !== undefined) ? landings : undefined,
+      });
     }
     if (rule) {
       await this.recordOut(run.ask, out);

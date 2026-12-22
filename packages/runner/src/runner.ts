@@ -46,7 +46,7 @@ const ENDED_KEPT = 64;
 const OUTPUT_BYTES = 8 * 1024 * 1024;
 /** The read cap of an event's text field: a result recorded past it is cut there. */
 const TEXT_CAP = 8192;
-const KINDS = new Set(['draft', 'review', 'read', 'smoke', 'acceptance', 'eval', 'work']);
+const KINDS = new Set(['draft', 'review', 'read', 'smoke', 'acceptance', 'eval', 'work', 'difference']);
 /** All a blind job may read (#1328): nothing of a branch, a transcript or a session has a handle here. */
 const INPUTS = new Set(['issue', 'design', 'base', 'criterion']);
 /**
@@ -60,6 +60,7 @@ function badWrites(spec: JobSpec): string | undefined {
     return isAbsolute(folder) && existsSync(folder) && statSync(folder).isDirectory() ? undefined : `work job runs in a folder the hub made for it, an absolute path, not ${JSON.stringify(folder)}`;
   }
   if (spec.workspace !== undefined) return `${spec.kind} job has no workspace`;
+  if (spec.kind === 'difference') return badDifference(spec);
   if (spec.kind !== 'acceptance') return spec.writes === undefined && spec.inputs === undefined ? undefined : `${spec.kind} job is read-only and names no inputs`;
   if (!spec.checkout) return 'acceptance job runs on a checkout of its base';
   if (!/^tests\/acceptance\/\d+$/.test(spec.writes ?? '')) return `acceptance job writes only tests/acceptance/<issue>, not ${String(spec.writes)}`;
@@ -68,6 +69,14 @@ function badWrites(spec: JobSpec): string | undefined {
   if (other) return `acceptance job reads only the issue, the design and the base, not ${String(other.kind)} ${other.ref}`;
   const base = spec.inputs.find((i) => i.kind === 'base')?.ref;
   return base === spec.checkout.commit ? undefined : `acceptance job's checkout is its base, ${String(base)}, not ${spec.checkout.commit}`;
+}
+function badDifference(spec: JobSpec): string | undefined {
+  if (spec.writes !== undefined) return 'difference job is read-only';
+  const inputs = spec.inputs ?? [];
+  const other = inputs.find((i) => i.kind !== 'result' && i.kind !== 'reference');
+  if (other) return `difference job reads only the result and the reference, not ${String(other.kind)} ${other.ref}`;
+  if (inputs.length !== 2 || inputs[0]!.kind !== 'result' || inputs[1]!.kind !== 'reference') return 'difference job names one result and one reference';
+  return inputs[0]!.ref === spec.checkout?.commit ? undefined : `difference job's checkout is its result, ${inputs[0]!.ref}, not ${String(spec.checkout?.commit)}`;
 }
 /** What a job's environment may carry from the hub's: never the variables that mark a nested session. */
 // A job's way out is the runner's forwarder, never a proxy of yours: the forwarder takes your HTTPS_PROXY instead.
@@ -171,10 +180,10 @@ class LocalRunner implements Runner {
 
   // ---- The record.
 
-  private append(kind: string, data: Obj, subject?: string): Promise<void> {
+  private append(kind: string, data: Obj, subject?: string, v = kind === 'job.ended' ? 2 : 1): Promise<void> {
     const ts = this.o.now();
     // job.ended@2 also holds what a row read from the record needs (#2650).
-    const event: EventInput = { v: kind === 'job.ended' ? 2 : 1, id: ulid(ts), kind, ts, data: data as JsonValue, ...(subject ? { subject } : {}) };
+    const event: EventInput = { v, id: ulid(ts), kind, ts, data: data as JsonValue, ...(subject ? { subject } : {}) };
     return this.o.record.append(CORE, event).then(() => undefined);
   }
   /**
@@ -296,11 +305,11 @@ class LocalRunner implements Runner {
 
   async submit(spec: JobSpec, evaluate?: EvaluationWork): Promise<JobRecord> {
     if (this.closed) throw Error('the runner is closed');
-    if (!isObj(spec) || !KINDS.has(spec.kind)) throw Error(`a job's kind is draft, review, read, smoke, acceptance, eval or work, not ${String(isObj(spec) ? spec.kind : spec)}`);
+    if (!isObj(spec) || !KINDS.has(spec.kind)) throw Error(`a job's kind is draft, review, read, smoke, acceptance, eval, work or difference, not ${String(isObj(spec) ? spec.kind : spec)}`);
     if ((spec.kind === 'eval') !== (typeof evaluate === 'function')) throw Error('an eval needs its trusted evaluator, never an agent prompt alone');
     if (typeof spec.prompt !== 'string') throw Error('a job has a prompt');
     const bad = badWrites(spec);
-    if (bad) throw Error(`an ${bad}`);
+    if (bad) throw Error(`${/^[aeiou]/.test(bad) ? 'an' : 'a'} ${bad}`);
     for (const field of ['deadline_ms', 'output_timeout_ms'] as const) {
       const bad = spec[field] !== undefined ? badDeadline(field, spec[field]) : null;
       if (bad) throw Error(`a job's ${bad}`);
@@ -324,7 +333,7 @@ class LocalRunner implements Runner {
     await this.append('job.recorded', {
       job: id, kind: spec.kind, agent: spec.agent, account, folder, prompt: sha256(spec.prompt), waiting: [spec.task, spec.claim].filter((x): x is string => typeof x === 'string'),
       ...(spec.inputs ? { inputs: spec.inputs as unknown as JsonValue } : {}),
-    }, id);
+    }, id, spec.kind === 'difference' ? 2 : 1);
     if (evaluate) await this.o.record.sync();
     if (!parts) return this.refuse(job, `no agent ${String(spec.agent)}`);
     if ((spec.writes || spec.workspace) && !parts.writing) return this.refuse(job, `${spec.agent} has no job that writes yet`);
@@ -1006,7 +1015,7 @@ class LocalRunner implements Runner {
     };
     // A launch that ends in `-`, the prompt on stdin, keeps it last.
     const stdin = args.at(-1) === '-' ? args.splice(-1) : [];
-    const argv = [binary.path, ...args, ...parts.confine(job.spec.mcp ?? {}, job.spec.subagents ?? {}, job.spec.writes ?? (job.spec.workspace ? '.' : undefined)), ...stdin];
+    const argv = [binary.path, ...args, ...parts.confine(job.spec.mcp ?? {}, job.spec.subagents ?? {}, job.spec.writes ?? (job.spec.workspace ? '.' : undefined), job.spec.kind === 'difference' ? job.spec.grant?.read : undefined), ...stdin];
     // The bytes it verified, or none: a file changed since is refused here and checked again next time.
     if (!this.unchanged(binary)) {
       this.verified.delete(job.spec.agent);

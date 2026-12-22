@@ -1,0 +1,46 @@
+{
+  "v": 5,
+  "id": "01K74FKZVK8Q2X5R7M3N9P4T7A",
+  "kind": "start.approval",
+  "subject": "ask:01K74FKZVK8Q2X5R7M3N9P4T7B",
+  "writer": "core",
+  "actor": "you",
+  "scope": "you",
+  "ts": 1760013451123,
+  "data": {
+    "ask": "ask:01K74FKZVK8Q2X5R7M3N9P4T7B",
+    "repo": "/srv/src/shop",
+    "issues": [
+      100
+    ],
+    "rule": null,
+    "agents": [
+      "claude-code"
+    ],
+    "homes": {},
+    "modes": {},
+    "at_once": 2,
+    "plan_share": 50,
+    "until": null,
+    "check_wait_ms": 300000,
+    "hosts": [],
+    "sandbox": {
+      "claude-code": {
+        "sandboxed": true,
+        "walls": {
+          "writes": true,
+          "credentials": true,
+          "network": true
+        }
+      }
+    },
+    "reference": {
+      "kind": "program",
+      "handle": "ev:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+      "name": "node ~/legacy/slug.mjs",
+      "command": "node bin/slug.mjs",
+      "runs": "node slug.mjs",
+      "file": "slug.mjs"
+    }
+  }
+}
