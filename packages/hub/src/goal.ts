@@ -9,9 +9,9 @@ export const goalText = (request: string): string => `${request} is answered as 
 
 export const numberOf = (task: string): number => Number(task.slice(task.lastIndexOf('#') + 1));
 
-export async function goalTasks(raw: Raw): Promise<Map<string, number[]>> {
+export async function goalsOf(raw: Raw): Promise<Map<string, GoalCheck[]>> {
   const rows = (await raw(`SELECT subject, data FROM events WHERE kind = 'goal.locked' ORDER BY log_pos`)) as { subject: string; data: string }[];
-  return new Map(rows.map((r) => [r.subject, (JSON.parse(r.data) as Goal).checks.map((c) => numberOf(c.task))]));
+  return new Map(rows.map((r) => [r.subject, (JSON.parse(r.data) as Goal).checks]));
 }
 
 export async function goalCheckOf(raw: Raw, task: string): Promise<GoalCheck | undefined> {

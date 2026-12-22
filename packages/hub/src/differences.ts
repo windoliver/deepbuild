@@ -24,6 +24,7 @@ interface Proposal { handle: string; open: boolean; checks: string[]; option: st
 interface State { last: Pass | undefined; newest: Map<string, Candidate>; asks: Proposal[]; answered: Map<string, string>; goals: Goal[]; kept: Map<string, string> }
 interface Side { dir: string; commit: string; claim: string; argv: string[] | undefined; ended(): Promise<void> }
 interface Found { job: string | null; run: string | null; requests: number; differ: Exchange[]; dropped: Candidate[] }
+interface OnMain { commit: string; passed: Set<string> }
 interface Turn { ask: string; paused: boolean; repo: string; slug: string; space: string | undefined; agents: string[]; reference: Reference; landed: string[] | undefined; session: string | undefined }
 
 export interface DifferencesOptions {
@@ -94,7 +95,7 @@ export class Differences {
   private readonly saved = new Set<string>();
   private readonly waits = new Map<string, string>();
   private readonly asking = new Map<string, Promise<unknown>>();
-  private readonly main = new Map<string, { landed: string; ran?: { commit: string; outcome: string } }>();
+  private readonly main = new Map<string, { landed: string; ran?: OnMain }>();
   constructor(private readonly o: DifferencesOptions) {}
 
   turn(t: Turn): void {
@@ -197,19 +198,20 @@ export class Differences {
     await asked;
   }
 
-  onMain(t: Pick<Turn, 'repo' | 'space'>, goal: GoalCheck, landed: string): { commit: string; outcome: string } | undefined {
-    const held = this.main.get(goal.task);
+  onMain(t: Pick<Turn, 'ask' | 'repo' | 'space'>, open: GoalCheck[], landed: string): OnMain | undefined {
+    const held = this.main.get(t.ask);
     if (held?.landed === landed) return held.ran;
-    const next: { landed: string; ran?: { commit: string; outcome: string } } = { landed };
-    this.main.set(goal.task, next);
-    void this.ranOn(t, goal).then((ran) => { next.ran = ran; }, (error: unknown) => { next.ran = { commit: '', outcome: said(error) }; });
+    const next: { landed: string; ran?: OnMain } = { landed };
+    this.main.set(t.ask, next);
+    void this.ranOn(t, open).then((ran) => { next.ran = ran; }, () => { next.ran = { commit: '', passed: new Set() }; });
     return undefined;
   }
-  private async ranOn(t: Pick<Turn, 'repo' | 'space'>, { check, sha256 }: GoalCheck): Promise<{ commit: string; outcome: string }> {
+  private async ranOn(t: Pick<Turn, 'repo' | 'space'>, open: GoalCheck[]): Promise<OnMain> {
     const commit = await this.o.head(t.repo, t.space);
     const main = await this.checkout(t.repo, commit);
     try {
-      return { commit, outcome: await this.o.ended(await this.o.run({ claim: main.claim, check, approved: sha256, command: commandOf(check), commit, cwd: main.dir, env: {} })) };
+      const runs = await Promise.all(open.map(async ({ check, sha256, task }) => ({ task, outcome: await this.o.ended(await this.o.run({ claim: main.claim, check, approved: sha256, command: commandOf(check), commit, cwd: main.dir, env: {} })) })));
+      return { commit, passed: new Set(runs.filter((r) => r.outcome === 'passed').map((r) => r.task)) };
     } finally {
       await main.ended();
     }

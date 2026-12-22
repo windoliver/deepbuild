@@ -23,7 +23,7 @@ import { refusal, Refused, ulid, type Plant } from './wire.js';
 import { repoOf } from './paths.js';
 import { ROLES, type Rule } from './work-rule.js';
 import { CHECK_WAIT_MS, minutes } from './check-queue.js';
-import { goalTasks } from './goal.js';
+import { goalsOf, numberOf } from './goal.js';
 import type { Reference } from './reference.js';
 
 type Obj = Record<string, unknown>;
@@ -326,13 +326,13 @@ export class Starts {
   private async approvals(repo: string): Promise<Approval[]> {
     const rows = (await this.o.raw(`SELECT a.ts AS ts, a.data AS data, (SELECT y.data FROM events y WHERE y.kind = 'ask.answered' AND y.subject = a.subject ORDER BY y.log_pos LIMIT 1) AS answer
       FROM events a WHERE a.kind = 'start.approval' ORDER BY a.log_pos DESC`)) as { ts: number; data: string; answer: string | null }[];
-    const joined = await goalTasks(this.o.raw);
+    const goals = await goalsOf(this.o.raw);
     return rows.flatMap((row) => {
       const d = JSON.parse(row.data) as Approval;
       const answer = row.answer ? JSON.parse(row.answer) as Obj : undefined;
       // Only your yes counts: a token the trusted path minted, verified, never text typed in a session.
       const yes = answer?.decision === 'allow' && typeof answer.token === 'string' && answer.verified !== false && answer.via !== 'session';
-      return yes && d.repo === repo ? [{ ...d, issues: [...new Set([...d.issues, ...(joined.get(d.ask) ?? [])])], at: row.ts }] : [];
+      return yes && d.repo === repo ? [{ ...d, issues: [...new Set([...d.issues, ...(goals.get(d.ask) ?? []).map((c) => numberOf(c.task))])], at: row.ts }] : [];
     });
   }
 

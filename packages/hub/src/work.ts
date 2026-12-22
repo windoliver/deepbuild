@@ -37,7 +37,7 @@ import { bestPass } from './race.js';
 import { DeadEnds, type DeadEnd } from './dead-ends.js';
 import { theCheck } from './difference-checks.js';
 import { Differences, type DifferencesOptions } from './differences.js';
-import { goalCheckOf } from './goal.js';
+import { goalCheckOf, goalsOf, numberOf } from './goal.js';
 import { clauseOf, REFERENCE_FORM, referenceOf, type Reference } from './reference.js';
 import { letters } from './hub-shared.js';
 
@@ -951,12 +951,14 @@ export class Work {
     let free = stopped ? 0 : Math.max(0, approval.at_once - live);
     const before = new Map((await this.rows(run.ask)).map((r) => [r.issue, r]));
     const queued = ready.length && free > 0 ? await this.checksHeld(approval) : undefined;
+    const goals = approval.reference && ready.length && !stopped ? (await goalsOf(this.o.raw)).get(run.ask) ?? [] : [];
+    const unlanded = goals.filter((c) => !landed.has(numberOf(c.task)));
+    const main = unlanded.length ? this.differences.onMain({ ask: run.ask, repo: approval.repo, space }, unlanded, [goals.length, ...[...landed.values()].map((l) => l.pr || l.at)].join()) : undefined;
     for (const n of ready) {
       if (this.closed) return;
-      const goal = approval.reference && !stopped ? await goalCheckOf(this.o.raw, `${repo}#${n}`) : undefined;
-      const main = goal && this.differences.onMain({ repo: approval.repo, space }, goal, [...landed.values()].map((l) => l.pr || l.at).join());
+      const goal = unlanded.find((c) => numberOf(c.task) === n);
       if (goal && !main) { rows.set(n, { ...rows.get(n)!, waits_on: 'its check on main' }); continue; }
-      if (goal && main?.outcome === 'passed') {
+      if (goal && main?.passed.has(goal.task)) {
         const why = `its check ${goal.check} already passes on main at ${main.commit}, so nothing is left to change`;
         const k = `close ${n} ${main.commit}`;
         if (!space && !this.done.has(k)) { this.done.set(k, null); await this.o.landing().closeAnswered(approval.repo, n, why).catch(() => this.done.delete(k)); }

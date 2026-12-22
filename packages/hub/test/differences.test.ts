@@ -129,13 +129,13 @@ it("a default you undo puts its row back though the run has compared again since
   await vi.waitFor(async () => expect(await s.shown(TWO, ['#5 PR #6'])).toMatchObject({ differences: null, waits_on: `ann/shop#9 of ${ONE}'s run comes first` }));
 
   const onMain = (landed: string): Promise<unknown> => vi.waitFor(() => {
-    const ran = s.differences.onMain({ repo: s.repo, space: undefined }, goal.checks[0]!, landed);
+    const ran = s.differences.onMain({ ask: ONE, repo: s.repo, space: undefined }, goal.checks, landed);
     expect(ran).toBeDefined();
     return ran;
   }, { timeout: 120_000, interval: 50 });
-  expect(await onMain('4')).toMatchObject({ outcome: 'failed' });
+  expect(await onMain('4')).toMatchObject({ passed: new Set() });
   const fixed = s.lands('bin/slug.mjs', slug(FOLDS_ACCENTS));
-  expect(await onMain('4,10')).toEqual({ commit: fixed, outcome: 'passed' });
+  expect(await onMain('4,10')).toEqual({ commit: fixed, passed: new Set(['ann/shop#9']) });
 
   await s.core('work.state', { ask: ONE, issue: 9, word: 'closed', waits_on: null, why: 'its check passes on main' }, ONE);
   expect(await s.compared(TWO, ['#5 PR #6'])).toMatchObject({ proposed: [], dropped: [{ request: 'Crème Brûlée', why: 'its check passes on both' }] });
