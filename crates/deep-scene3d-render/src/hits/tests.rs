@@ -7,7 +7,7 @@ use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::scene::{evaluate, Labels, OpArray, Scene, SolidOp};
 use serde_json::{json, Value};
 
-use super::{read_at_hits, written, FEWEST_TEXTURES};
+use super::{read_at_hits, written, Reads, FEWEST_TEXTURES};
 use crate::op::{self, TexIn};
 use crate::tests::stamped;
 use crate::{path, rays, Planted};
@@ -41,13 +41,14 @@ fn tiles() -> (Checked, Vec<TexIn>) {
             "uv": {"op": "uv0@1"},
             "world": {"op": "position@1", "args": {"space": "world"}},
             "p": {"op": "clamp@1", "args": {"x": "world", "lo": -100, "hi": 100}},
+            "flat": {"op": "split@1", "args": {"x": "p", "pick": "xy"}},
             "n": {"op": "normal@1", "args": {"space": "world"}},
             "seed": {"op": "seed@1"},
             "picture": {"op": "sample@1", "args": {"tex": "photo", "uv": "uv"}},
             "tile": {"op": "sample@1", "args": {"tex": "kinds", "uv": "uv", "layer": 1}},
             "sides": {"op": "triplanar_sample@1", "args": {"tex": "photo", "p": "p", "n": "n"}},
             "cell": {"op": "cells@1", "args": {"p": "p", "seed": "seed"}},
-            "rough": {"op": "noise@1", "args": {"p": "p", "seed": "seed"}},
+            "rough": {"op": "noise@1", "args": {"p": "flat", "seed": "seed"}},
             "sum": {"op": "repeat@1", "args": {"count": 3, "index": "i",
                 "accumulate": {"total": {"type": "f32", "init": "rough"}},
                 "body": {"total": {"op": "mul@1", "args": {"a": "total", "b": 0.5}}}}},
@@ -107,7 +108,12 @@ fn valid(what: &str, text: &str) {
 fn operators_a_ray_can_hit_join_one_valid_module_in_a_final_and_in_a_reflection() {
     let ops = [tiles(), rim(), flat()];
     let ops: Vec<(&Checked, &[TexIn])> = ops.iter().map(|(c, t)| (c, &t[..])).collect();
-    let text = written(&ops, FEWEST_TEXTURES);
+    let reads = Reads {
+        maps: 31,
+        through: true,
+        ..Reads::default()
+    };
+    let text = written(&ops, FEWEST_TEXTURES, reads);
     valid("a final", &path::shader_at_hits(&text));
     let scene = crate::shader(&Planted::default(), true);
     valid("a reflection", &rays::light::source(&scene, Some(&text)));

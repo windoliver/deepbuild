@@ -100,12 +100,13 @@ fn striped(steps: Value, outputs: Value) -> Value {
 fn only_the_steps_that_feed_a_derivative_count_three_times_at_a_hit() {
     let noise = json!({"op": "noise@1", "args": {"p": "p", "seed": 1}});
     let steps = json!({"at": {"op": "position@1", "args": {"space": "world"}},
-        "p": {"op": "clamp@1", "args": {"x": "at", "lo": -100, "hi": 100}},
+        "flat": {"op": "split@1", "args": {"x": "at", "pick": "xy"}},
+        "p": {"op": "clamp@1", "args": {"x": "flat", "lo": -100, "hi": 100}},
         "a": noise, "b": noise, "w": {"op": "fwidth@1", "args": {"x": "a"}},
         "c": {"op": "add@1", "args": {"a": "w", "b": "b"}}});
     let c = read_and_check(&striped(steps, json!({"roughness": "c"}))).expect("it checks");
     let beside: Vec<&str> = c.hit.beside.iter().map(String::as_str).collect();
-    assert_eq!(beside, ["a", "at", "p"]);
+    assert_eq!(beside, ["a", "at", "flat", "p"]);
     assert!(
         c.hit.estimate > 1.9 * c.estimate && c.hit.estimate < 2.1 * c.estimate,
         "one of two equal noises runs three times: {} of {}",
