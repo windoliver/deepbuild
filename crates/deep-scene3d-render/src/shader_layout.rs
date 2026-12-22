@@ -53,6 +53,11 @@ const GPU_ONLY: &[(&str, &str, &str)] = &[
         "a material operator's frame, which the effects core's emitter declares and writes, outside this crate",
     ),
     (
+        "hits.rs",
+        "HitInputs",
+        "the inputs of the operators a ray can hit, which `written` declares from each operator's own list, with no host struct",
+    ),
+    (
         "skins/bind.rs",
         "OpFrame",
         "a bind-space operator's frame in the pre-skin, which the effects core's emitter declares and the pre-skin's vertex steps write, outside this crate",
@@ -121,11 +126,14 @@ pub(crate) fn lane() -> &'static Lane {
             Module::new(&["rays.wgsl"], crate::rays::shader(&[], false)),
             Module::new(
                 Box::leak(
-                    [SCENE, &["rays.wgsl", "rays/light.wgsl"]]
-                        .concat()
-                        .into_boxed_slice(),
+                    [
+                        SCENE,
+                        &["rays.wgsl", "rays/light.wgsl", "hit.wgsl", "hits.rs"],
+                    ]
+                    .concat()
+                    .into_boxed_slice(),
                 ),
-                crate::rays::light::source(&scene),
+                crate::rays::light::source(&scene, Some(&crate::hits::written(&[], 1))),
             ),
             Module::new(
                 &["reflect_probes.wgsl", "probe_points.wgsl"],

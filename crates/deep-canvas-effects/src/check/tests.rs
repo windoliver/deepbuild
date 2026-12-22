@@ -90,3 +90,56 @@ fn a_stepped_operator_carries_the_class_of_its_steps() {
     let float = read_and_check(&counter("f32", json!(0.5))).expect("the float counter checks");
     assert_eq!(float.class, Class::SameMachine);
 }
+
+fn striped(steps: Value, outputs: Value) -> Value {
+    json!({"id": "striped", "kind": "material", "origin": "composed", "about": "Stripes.",
+        "steps": steps, "outputs": outputs, "cost": {"ns_per_px": 5000}})
+}
+
+#[test]
+fn only_the_steps_that_feed_a_derivative_count_three_times_at_a_hit() {
+    let noise = json!({"op": "noise@1", "args": {"p": "p", "seed": 1}});
+    let steps = json!({"at": {"op": "position@1", "args": {"space": "world"}},
+        "p": {"op": "clamp@1", "args": {"x": "at", "lo": -100, "hi": 100}},
+        "a": noise, "b": noise, "w": {"op": "fwidth@1", "args": {"x": "a"}},
+        "c": {"op": "add@1", "args": {"a": "w", "b": "b"}}});
+    let c = read_and_check(&striped(steps, json!({"roughness": "c"}))).expect("it checks");
+    let beside: Vec<&str> = c.hit.beside.iter().map(String::as_str).collect();
+    assert_eq!(beside, ["a", "at", "p"]);
+    assert!(
+        c.hit.estimate > 1.9 * c.estimate && c.hit.estimate < 2.1 * c.estimate,
+        "one of two equal noises runs three times: {} of {}",
+        c.hit.estimate,
+        c.estimate
+    );
+}
+
+#[test]
+fn a_view_step_is_found_through_the_repeat_a_discard_reads_and_not_beside_it() {
+    let discarding = |body: Value, cond: &str| {
+        json!({"at": {"op": "screen_uv@1"}, "x": {"op": "split@1", "args": {"x": "at", "pick": "x"}},
+            "r": {"op": "repeat@1", "args": {"count": 2, "accumulate": {"n": {"type": "f32", "init": 0}}, "body": {"n": body}}},
+            "hole": {"op": "lt@1", "args": {"a": cond, "b": 0.5}},
+            "gone": {"op": "discard_if@1", "args": {"cond": "hole"}}})
+    };
+    let reads = |steps: Value| {
+        let c = read_and_check(&striped(steps, json!({"alpha": "x"}))).expect("it checks");
+        super::discard_reads_view(&c.op)
+    };
+    let add = |b: Value| json!({"op": "add@1", "args": {"a": "n", "b": b}});
+    assert_eq!(
+        reads(discarding(add(json!("x")), "r.n")).as_deref(),
+        Some("screen_uv@1")
+    );
+    assert_eq!(reads(discarding(add(json!(0.25)), "r.n")), None);
+}
+
+#[test]
+fn a_depth_offset_with_no_bound_is_refused_naming_it() {
+    let steps = json!({"lift": {"op": "const@1", "args": {"value": 0.02, "type": "f32"}}});
+    let mut op = striped(steps, json!({"depth_offset": "lift"}));
+    let issues = read_and_check(&op).unwrap_err();
+    assert_eq!(issues[0].code, "operator.depth_max_missing");
+    op["depth_max"] = json!(0.05);
+    assert_eq!(read_and_check(&op).unwrap().op.depth_max, Some(0.05));
+}

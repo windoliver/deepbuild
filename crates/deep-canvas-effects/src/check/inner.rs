@@ -88,6 +88,7 @@ fn check_iterating(op: &Operator, options: CheckOptions) -> Result<Checked, Vec<
         );
         let body = Operator {
             offset_max: None,
+            depth_max: None,
             bind_space: false,
             id: key.clone(),
             kind: Kind::Pass,
@@ -294,6 +295,7 @@ fn check_inner(
         options,
         weight: 0.0,
         fetches: 0,
+        beside: hit::Beside::of(op),
         body_order: BTreeMap::new(),
         accs: Vec::new(),
     };
@@ -603,6 +605,16 @@ fn check_inner(
             format!("{} writes vertex_offset with no offset_max, which bounds it and grows its item's bounds", op.id),
         ));
     }
+    if op.outputs.contains_key(crate::graph::DEPTH_OFFSET) && op.depth_max.is_none() {
+        issues.push(Issue::at_path(
+            "operator.depth_max_missing",
+            "depth_max",
+            format!(
+                "{} writes depth_offset with no depth_max, which bounds it",
+                op.id
+            ),
+        ));
+    }
     issues.extend(bind_space_issues(op));
     if !issues.is_empty() {
         return Err(issues);
@@ -663,8 +675,8 @@ fn check_inner(
     {
         return Err(issues.clone());
     }
-    let work = ctx.weight * crate::table::ns_per_unit(options.table)
-        + f64::from(ctx.fetches) * NS_PER_FETCH;
+    let ns_per_unit = crate::table::ns_per_unit(options.table);
+    let work = ctx.weight * ns_per_unit + f64::from(ctx.fetches) * NS_PER_FETCH;
     let written = match op.kind {
         Kind::Pass => PASS_BYTES_PER_PX * NS_PER_BYTE,
         Kind::Compute => NS_PER_ELEMENT_RUN,
@@ -712,6 +724,7 @@ fn check_inner(
         iterates: Vec::new(),
         responses: BTreeMap::new(),
         values,
+        hit: ctx.beside.at_hit(ctx.weight, ctx.fetches, ns_per_unit),
     })
 }
 

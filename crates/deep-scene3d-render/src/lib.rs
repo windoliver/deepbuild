@@ -59,6 +59,7 @@ pub mod hdr;
 pub mod held;
 pub mod hidden;
 pub mod history;
+mod hits;
 mod images;
 pub mod inset;
 mod inset_views;
@@ -145,6 +146,7 @@ pub use crate::module::{
     draw_offscreen, draw_offscreen_texture, timed, AfterFrame, Counts, HdrFrame, Module3,
     PostFrame, Profiler, Shared, LIGHT,
 };
+pub use crate::op::reads_backdrop;
 pub use crate::op::{
     fragment_bindings, FragmentBindings, SCENE_FRAGMENT_SAMPLED_TEXTURES,
     SCENE_FRAGMENT_STORAGE_BUFFERS,
@@ -581,20 +583,7 @@ fn solid_record(
         flags |= INSET;
         surface[3] = s.inset as f32;
     }
-    let mut op = s.op.as_ref().map_or([0; 4], |o| {
-        let alpha = s.material().map_or(1.0, |m| m.base[3]);
-        let opacity = if alpha > 0.0 {
-            (s.alpha / alpha).min(1.0)
-        } else {
-            1.0
-        };
-        [
-            (o.t as f32).to_bits(),
-            deep_canvas_effects::surface::item_seed(o.doc_seed, &s.id),
-            (opacity as f32).to_bits(),
-            0,
-        ]
-    });
+    let mut op = op::words(s);
     // Its adjust's entry in the frame's adjust table, 0 for none (#424; Object: adjust).
     op[3] = adjust;
     let [r0, r1, r2] = m.map(|r| [r[0] as f32, r[1] as f32, r[2] as f32, r[3] as f32]);
@@ -3134,7 +3123,7 @@ impl Renderer {
                 self.plan_paths(at, &camera);
                 self.trace_paths(device, size, self.families.linear);
             } else if rays::supported(device) {
-                self.path_pipelines(device, self.families.linear);
+                self.path_pipelines(device, self.families.linear, None);
                 self.paths.size = size;
             }
         }

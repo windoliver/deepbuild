@@ -309,6 +309,10 @@ impl Device {
                         .max_sampled_textures_per_shader_stage,
                     max_storage_buffers_per_shader_stage: limits
                         .max_storage_buffers_per_shader_stage,
+                    max_binding_array_elements_per_shader_stage: match rays {
+                        true => limits.max_binding_array_elements_per_shader_stage,
+                        false => 0,
+                    },
                     ..Default::default()
                 };
                 futures::executor::block_on(adapter.request_device(&wgpu::DeviceDescriptor {

@@ -15,6 +15,7 @@ pub const OUTPUTS: &[(&str, &str, Option<&str>)] = &[
     ("coat", "f32", Some("coat")),
     ("coat_normal", "vec3<f32>", Some("coat")),
     ("coat_roughness", "f32", Some("coat")),
+    ("depth_offset", "f32", None),
     ("diffuse_roughness", "f32", Some("diffuse_roughness")),
     ("iridescence", "f32", Some("iridescence/weight")),
     ("iridescence_thickness", "f32", Some("iridescence/weight")),
@@ -291,6 +292,9 @@ pub fn register(r: &mut Registrar) {
             json!({"kind": "material", "type": ty, "read_as": ty}),
             SINCE,
         );
+        if *name == "depth_offset" {
+            r.entry_described("how far toward the camera depth tests place the part, in m, at most its operator's depth_max; a path-traced final draws the part without it");
+        }
     }
     // #485: the light loop's responses, each the radiance it reads, and the vertex offset.
     for name in ["light", "ambient", "vertex_offset", "filter"] {

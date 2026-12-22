@@ -7,7 +7,11 @@ use deep_canvas_scene3d::scene::{Scene, Shape, Solid};
 use deep_gpu::counted::Wgpu;
 use deep_gpu::device::Device;
 
+use crate::hits::{self, Hits, Store};
 use crate::Renderer;
+
+mod probe;
+pub use probe::{lobe_draws, lobe_values, probe_material, sampler_values, LOBE_NAMES};
 
 pub const PASS: &str = "scene3d.path";
 const FLOATS: u64 = crate::mesh::FLOATS as u64;
@@ -19,22 +23,29 @@ const RAYS_PER_BATCH: u64 = 1 << 24;
 const READ_PIXELS: u64 = 1 << 19;
 const M_UNLIT: u32 = 1;
 const M_HAIR: u32 = 2;
+const M_BLEND: u32 = 4;
 const I_PASS: u32 = 4;
 const I_CLEAR: u32 = 8;
+const I_COLORED: u32 = 16;
+const I_TWO_SIDED: u32 = 32;
+const I_COVERED: u32 = 64;
 const TIE_SHIFT: u32 = 8;
-const SOURCES: [&str; 7] = [
+const FROM_NEIGHBOR: u32 = 0x8_0000;
+const SOURCES: [&str; 8] = [
     include_str!("path_sobol.wgsl"),
     include_str!("path_bsdf.wgsl"),
     include_str!("path_fiber.wgsl"),
     include_str!("thin_film.wgsl"),
     include_str!("path.wgsl"),
+    include_str!("path_ids.wgsl"),
     include_str!("path_media.wgsl"),
     include_str!("path_walk.wgsl"),
 ];
-const PROBE: &str = include_str!("path_probe.wgsl");
+const PLAIN: &str = include_str!("path_plain.wgsl");
+const AT_HITS: &str = include_str!("path_hit.wgsl");
 const RESOLVE: &str = include_str!("path_resolve.wgsl");
 
-pub const PLANTED: [(&str, u32); 13] = [
+pub const PLANTED: [(&str, u32); 19] = [
     ("path_cut_short", 1),
     ("roulette_without_reweight", 2),
     ("final_camera_off_2deg", 4),
@@ -48,6 +59,12 @@ pub const PLANTED: [(&str, u32); 13] = [
     ("specular_pdf_without_jacobian", 1024),
     ("fiber_draws_uniform_sphere", 2048),
     ("final_light_1ev_bright", 8192),
+    ("final_reads_level_0", 0x4000),
+    ("final_derivatives_zero", 0x8000),
+    ("final_view_from_camera", 0x1_0000),
+    ("final_drops_shadow_filter", 0x2_0000),
+    ("footprint_restarts_at_mirror", 0x4_0000),
+    ("footprint_from_neighbor_pixel", FROM_NEIGHBOR),
 ];
 
 pub fn planted_bits(name: &str) -> u32 {
@@ -168,7 +185,7 @@ impl Placed {
     fn structure(&self) -> (Shape, bool) {
         (
             self.shape,
-            self.inst.flags & I_PASS == 0 && self.inst.slot == 0,
+            self.inst.flags & (I_PASS | I_COLORED) == 0 && self.inst.slot == 0,
         )
     }
 }
@@ -180,9 +197,11 @@ struct Plan {
     fogs: Vec<crate::volumes::FogUniform>,
     params: Params,
     asked: Final,
+    hits: Option<Hits>,
 }
 
 struct Built {
+    program: u64,
     layout: wgpu::BindGroupLayout,
     path: wgpu::ComputePipeline,
     cells: wgpu::ComputePipeline,
@@ -201,12 +220,13 @@ pub struct Paths {
     pub failed: Option<String>,
     pub shutter: Shutter,
     blas: BTreeMap<(Shape, bool), (wgpu::Blas, wgpu::BlasTriangleGeometrySizeDescriptor, bool)>,
-    built: Option<Built>,
+    built: Vec<Built>,
+    hits: Store,
     plan: Option<Plan>,
     pub(crate) size: [u32; 2],
 }
 
-fn v4(v: [f64; 3], w: f64) -> [f32; 4] {
+pub(crate) fn v4(v: [f64; 3], w: f64) -> [f32; 4] {
     [v[0] as f32, v[1] as f32, v[2] as f32, w as f32]
 }
 
@@ -304,6 +324,9 @@ fn material_row(
     let mut flags = 0;
     if mat.unlit {
         flags |= M_UNLIT;
+    }
+    if mat.alpha_mode == AlphaMode::Blend {
+        flags |= M_BLEND;
     }
     if let Some(h) = &l.hair {
         flags |= M_HAIR;
@@ -457,12 +480,23 @@ fn light_rows(scene: &Scene, sky_power: f64) -> (Vec<PLight>, f32) {
     (rows, sky_share as f32)
 }
 
-pub fn shader() -> String {
-    format!("enable wgpu_ray_query;\n{}", SOURCES.concat())
+fn shader() -> String {
+    format!(
+        "enable wgpu_ray_query;\n{}{}{PLAIN}",
+        SOURCES.concat(),
+        hits::arrived(false)
+    )
 }
 
-pub fn probe_shader() -> String {
-    format!("{}{PROBE}", shader())
+pub fn shader_for(scene: &Scene) -> String {
+    hits::text_for(scene).map_or_else(shader, |t| shader_at_hits(&t))
+}
+
+pub(crate) fn shader_at_hits(written: &str) -> String {
+    let sources = SOURCES.concat();
+    format!(
+        "enable wgpu_ray_query;\nenable wgpu_binding_array;\nconst HIT_GROUP: u32 = 1u;\n{sources}{written}{AT_HITS}"
+    )
 }
 
 pub fn unpacked<T: Pod>(bytes: &[u8]) -> Vec<T> {
@@ -491,7 +525,12 @@ fn rows<T: Pod + Zeroable>(v: &[T]) -> Vec<u8> {
     }
 }
 
-fn storage(d: &Wgpu, label: &str, bytes: &[u8], extra: wgpu::BufferUsages) -> wgpu::Buffer {
+pub(crate) fn storage(
+    d: &Wgpu,
+    label: &str,
+    bytes: &[u8],
+    extra: wgpu::BufferUsages,
+) -> wgpu::Buffer {
     let padded;
     let contents = if bytes.len() < 16 {
         padded = [bytes, &[0u8; 16][..16 - bytes.len()]].concat();
@@ -548,17 +587,27 @@ impl Renderer {
         };
         let mut placed = Vec::new();
         let mut mats = Vec::new();
+        let mut solids = Vec::new();
         for s in scene.layers.iter().flat_map(|l| &l.solids) {
             let mask = solid_mask(s);
             if mask == 0 || self.meshes.peek(&s.shape).is_none() {
                 continue;
             }
             let mat = mat_of(s);
-            let pass = mat.base[3] < 1.0;
+            let op = self.op_at_hit(s);
+            let covered = self.covered_at_hit(s, op);
             let rank = self.ties.ranks.get(&s.id).copied().unwrap_or(0);
-            let flags = (rank << TIE_SHIFT)
-                | if pass { I_PASS } else { 0 }
-                | if crate::clear(s) { I_CLEAR } else { 0 };
+            let two_sided = s.material.as_ref().is_some_and(|m| m.double_sided);
+            let flags = [
+                (I_PASS, covered || mat.base[3] < 1.0),
+                (I_CLEAR, crate::clear(s)),
+                (I_COLORED, crate::colored::colors(s)),
+                (I_TWO_SIDED, two_sided),
+                (I_COVERED, covered),
+            ]
+            .into_iter()
+            .filter(|(_, on)| *on)
+            .fold(rank << TIE_SHIFT, |all, (bit, _)| all | bit);
             let o = self.origin;
             let times: Vec<[[f64; 4]; 3]> = (self.paths.shutter.iter())
                 .filter_map(|m| m.get(&s.id))
@@ -595,7 +644,9 @@ impl Renderer {
                 });
             }
             mats.push(mat);
+            solids.push((s, op));
         }
+        let hits = self.hit_rows(&solids);
         let env = scene.sky.as_ref().and_then(|s| s.environment.as_ref());
         let cube = self.env.cube.as_ref().filter(|_| env.is_some());
         let sky = scene.sky.as_ref();
@@ -619,7 +670,7 @@ impl Renderer {
         let params = Params {
             inv: std::array::from_fn(|c| std::array::from_fn(|k| inv[c * 4 + k] as f32)),
             view: std::array::from_fn(|c| std::array::from_fn(|k| camera[c * 4 + k] as f32)),
-            eye: v4(cam.eye, 1.0),
+            eye: v4(cam.eye, cam.near),
             forward: v4(cam.forward, 0.0),
             right: v4(cam.right, 0.0),
             up: v4(cam.up, 0.0),
@@ -650,9 +701,8 @@ impl Renderer {
             pick: [
                 sky_share,
                 reach,
-                (cam.scale * f64::from(self.internal()[0]) / f64::from(scene.size[0].max(1)))
-                    as f32,
-                0.0,
+                self.pixels_a_meter(scene) as f32,
+                if cam.perspective { 1.0 } else { 0.0 },
             ],
             media: [
                 self.origin[0] as f32,
@@ -668,27 +718,38 @@ impl Renderer {
             fogs,
             params,
             asked,
+            hits,
         });
     }
 
-    pub(crate) fn path_pipelines(&mut self, device: &Device, format: wgpu::TextureFormat) {
-        if self
-            .paths
-            .built
-            .as_ref()
-            .is_some_and(|b| b.resolve_format == format)
+    pub(crate) fn path_pipelines(
+        &mut self,
+        device: &Device,
+        format: wgpu::TextureFormat,
+        at_hits: Option<&hits::Program>,
+    ) {
+        let program = at_hits.map_or(0, |p| p.key);
+        let finished = self.paths.light.is_some();
+        if let Some(k) = (self.paths.built.iter())
+            .rposition(|b| b.resolve_format == format && (b.program == program || finished))
         {
+            self.paths.built[k..].rotate_left(1);
             return;
         }
         let d = &device.device;
+        let source = at_hits.map_or_else(shader, |p| shader_at_hits(&p.text));
         let module = d.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some(PASS),
-            source: wgpu::ShaderSource::Wgsl(shader().into()),
+            source: wgpu::ShaderSource::Wgsl(source.into()),
         });
         let layout = group_layout(d);
+        let groups: Vec<Option<&wgpu::BindGroupLayout>> = std::iter::once(&layout)
+            .chain(at_hits.map(|p| &p.layout))
+            .map(Some)
+            .collect();
         let pipeline_layout = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some(PASS),
-            bind_group_layouts: &[Some(&layout)],
+            bind_group_layouts: &groups,
             immediate_size: 0,
         });
         let compute = |entry: &str| {
@@ -728,7 +789,8 @@ impl Renderer {
         );
         self.compiled += 5;
         self.names.push(PASS);
-        self.paths.built = Some(Built {
+        self.paths.built.push(Built {
+            program,
             path: compute("path_cs"),
             layout,
             cells: compute("sky_cells_cs"),
@@ -753,7 +815,24 @@ impl Renderer {
             return;
         }
         self.paths.size = size;
-        self.path_pipelines(device, format);
+        let mut store = std::mem::take(&mut self.paths.hits);
+        let at_hits = (plan.hits.take())
+            .map(|h| {
+                let p = self.hit_program(device, &mut store, &h, OWN_BUFFERS)?;
+                Ok((self.hit_group(device, &mut store, &h, &p), p))
+            })
+            .transpose();
+        self.paths.hits = store;
+        let at_hits = match at_hits {
+            Ok(at_hits) => at_hits,
+            Err(e) => {
+                self.paths.failed = Some(e);
+                return;
+            }
+        };
+        self.path_pipelines(device, format, at_hits.as_ref().map(|(_, p)| &**p));
+        let films = at_hits.as_ref().is_some_and(|(_, p)| p.films);
+        let hit_group = at_hits.map(|(g, _)| g);
         let started = std::time::Instant::now();
         let d = &device.device;
         let mut at: BTreeMap<Shape, (u32, u32)> = BTreeMap::new();
@@ -825,7 +904,9 @@ impl Renderer {
                     index_count: Some(mesh.count),
                     flags: match solid {
                         true => wgpu::AccelerationStructureGeometryFlags::OPAQUE,
-                        false => wgpu::AccelerationStructureGeometryFlags::empty(),
+                        false => {
+                            wgpu::AccelerationStructureGeometryFlags::NO_DUPLICATE_ANY_HIT_INVOCATION
+                        }
                     },
                 };
                 let blas = deep_gpu::alloc::outside(|| {
@@ -907,11 +988,13 @@ impl Renderer {
             pixels * 16,
             wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC | copy,
         );
-        let splits = (plan.mats.iter()).any(|m| m.sheen[3] > 0.0 || m.atten[3] > 0.0);
+        let neighbors = plan.asked.planted & FROM_NEIGHBOR != 0;
+        let splits =
+            films || neighbors || (plan.mats.iter()).any(|m| m.sheen[3] > 0.0 || m.atten[3] > 0.0);
         let aux = blank(
             d,
             "scene3d path albedo, normals, roulette and channel splits",
-            pixels * if splits { 96 } else { 64 },
+            pixels * (if splits { 96 } else { 64 } + if neighbors { 16 } else { 0 }),
             wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC | copy,
         );
         let sky = blank(
@@ -949,7 +1032,7 @@ impl Renderer {
         let batches: Vec<[u32; 4]> = (0..samples.div_ceil(per))
             .map(|b| [b * per, per.min(samples - b * per), 0, 0])
             .collect();
-        let built = self.paths.built.as_ref().expect("built above");
+        let built = self.paths.built.last().expect("built above");
         let env = self.env.pair.as_ref().unwrap_or(&self.env.pair_stub);
         let group = |batch: &wgpu::Buffer| {
             let list: Vec<wgpu::BindGroupEntry> = vec![
@@ -990,6 +1073,9 @@ impl Renderer {
             let g = group(&first);
             let mut pass = encoder.begin_compute_pass(&Default::default());
             pass.set_bind_group(0, &g, &[]);
+            if let Some(hits) = &hit_group {
+                pass.set_bind_group(1, hits, &[]);
+            }
             pass.set_pipeline(&built.cells);
             pass.dispatch_workgroups(32, 1, 1);
             pass.set_pipeline(&built.cdf);
@@ -1011,6 +1097,9 @@ impl Renderer {
                 let mut pass = encoder.begin_compute_pass(&Default::default());
                 pass.set_pipeline(&built.path);
                 pass.set_bind_group(0, &g, &[]);
+                if let Some(hits) = &hit_group {
+                    pass.set_bind_group(1, hits, &[]);
+                }
                 pass.dispatch_workgroups(size[0].div_ceil(8), size[1].div_ceil(8), 1);
             }
             device.queue.submit([encoder.finish()]);
@@ -1073,7 +1162,7 @@ impl Renderer {
     ) -> Option<deep_gpu::encode::Job> {
         self.paths.asked?;
         let colors = self.paths.light.as_ref()?;
-        let built = self.paths.built.as_ref()?;
+        let built = self.paths.built.last()?;
         let size = self.paths.size;
         if colors.len() as u64 != u64::from(size[0]) * u64::from(size[1]) {
             return None;
@@ -1130,6 +1219,8 @@ impl Renderer {
     }
 }
 
+const OWN_BUFFERS: usize = 14;
+
 fn group_layout(d: &Wgpu) -> wgpu::BindGroupLayout {
     let stage = wgpu::ShaderStages::COMPUTE;
     let buffer = |binding, ty| crate::buffer_entry(binding, stage, ty);
@@ -1184,262 +1275,4 @@ static TABLES: OnceLock<Vec<f32>> = OnceLock::new();
 
 pub fn tables() -> &'static [f32] {
     TABLES.get_or_init(crate::path_tables::build)
-}
-
-pub const LOBE_NAMES: [(&str, u32); 6] = [
-    ("diffuse", 0),
-    ("specular", 2),
-    ("coat", 3),
-    ("sheen", 4),
-    ("transmission", 5),
-    ("fiber", 7),
-];
-
-pub fn probe_material(lobe: &str, roughness: f64) -> Option<(u32, Mat)> {
-    let index = LOBE_NAMES.iter().find(|(n, _)| *n == lobe)?.1;
-    let r = roughness;
-    let params = match lobe {
-        "diffuse" => {
-            serde_json::json!({"base_color": [1, 1, 1, 1], "metallic": 0, "specular_level": 0, "diffuse_roughness": r})
-        }
-        "specular" => {
-            serde_json::json!({"base_color": [1, 1, 1, 1], "metallic": 1, "roughness": r})
-        }
-        "coat" => serde_json::json!({"base_color": [1, 1, 1, 1], "coat": 1, "coat_roughness": r}),
-        "sheen" => {
-            serde_json::json!({"base_color": [1, 1, 1, 1], "sheen": {"weight": 1, "color": [1, 1, 1], "roughness": r}})
-        }
-        "transmission" => {
-            serde_json::json!({"base_color": [1, 1, 1, 1], "metallic": 0, "roughness": r, "transmission": 1, "ior": 1.5})
-        }
-        _ => {
-            serde_json::json!({"base_color": [1, 1, 1, 1], "hair": {"melanin": 0, "roughness": r, "azimuthal_roughness": r}})
-        }
-    };
-    let material = serde_json::json!({"kind": "material@1", "params": params});
-    let item = serde_json::json!({"material": "probe"});
-    let look = deep_canvas_scene3d::look::Look3::from_roles(BTreeMap::new());
-    let m =
-        deep_canvas_scene3d::light::material(&item, |_| Some(&material), &look, "probe").ok()??;
-    Some((index, material_row([255; 3], [0.0; 3], 1.0, 1.0, Some(&m))))
-}
-
-#[repr(C)]
-#[derive(Clone, Copy, Default, Pod, Zeroable)]
-struct ProbeArgs {
-    count: [u32; 4],
-    view: [f32; 4],
-}
-
-#[allow(clippy::too_many_arguments)]
-fn probe_run(
-    device: &Device,
-    entry: &str,
-    seed: (u64, u32, u32),
-    args: ProbeArgs,
-    mat: Mat,
-    dirs: &[[f32; 4]],
-    out_len: u64,
-    invocations: u32,
-) -> Vec<u8> {
-    let d = &device.device;
-    let module = d.create_shader_module(wgpu::ShaderModuleDescriptor {
-        label: Some("scene3d.path.probe"),
-        source: wgpu::ShaderSource::Wgsl(probe_shader().into()),
-    });
-    let pipeline = d.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-        label: Some("scene3d.path.probe"),
-        layout: None,
-        module: &module,
-        entry_point: Some(entry),
-        compilation_options: Default::default(),
-        cache: None,
-    });
-    let params = Params {
-        seed: [seed.0 as u32, (seed.0 >> 32) as u32, seed.1, seed.2],
-        ..Params::default()
-    };
-    let uniform = |contents: &[u8]| {
-        d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("scene3d.path.probe"),
-            contents,
-            usage: wgpu::BufferUsages::UNIFORM,
-        })
-    };
-    let params = uniform(bytemuck::bytes_of(&params));
-    let probe = uniform(bytemuck::bytes_of(&args));
-    let tables = storage(
-        d,
-        "scene3d path tables",
-        bytemuck::cast_slice(tables()),
-        wgpu::BufferUsages::empty(),
-    );
-    let mat = storage(
-        d,
-        "scene3d path probe material",
-        bytemuck::bytes_of(&mat),
-        wgpu::BufferUsages::empty(),
-    );
-    let dirs = storage(
-        d,
-        "scene3d path probe directions",
-        bytemuck::cast_slice(dirs),
-        wgpu::BufferUsages::empty(),
-    );
-    let out = blank(
-        d,
-        "scene3d path probe out",
-        out_len,
-        wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
-    );
-    let wanted = |group: u32| -> Vec<(u32, wgpu::BindingResource)> {
-        match (entry, group) {
-            ("sampler_cs", 0) => vec![(0, params.as_entire_binding())],
-            ("sampler_cs", _) => vec![
-                (0, probe.as_entire_binding()),
-                (2, out.as_entire_binding()),
-                (3, dirs.as_entire_binding()),
-            ],
-            (_, 0) => vec![
-                (0, params.as_entire_binding()),
-                (7, tables.as_entire_binding()),
-            ],
-            ("lobe_cs", _) => vec![
-                (0, probe.as_entire_binding()),
-                (1, mat.as_entire_binding()),
-                (2, out.as_entire_binding()),
-            ],
-            _ => vec![
-                (0, probe.as_entire_binding()),
-                (1, mat.as_entire_binding()),
-                (2, out.as_entire_binding()),
-                (3, dirs.as_entire_binding()),
-            ],
-        }
-    };
-    let groups: Vec<wgpu::BindGroup> = (0..2)
-        .map(|g| {
-            let entries: Vec<wgpu::BindGroupEntry> = wanted(g)
-                .into_iter()
-                .map(|(binding, resource)| wgpu::BindGroupEntry { binding, resource })
-                .collect();
-            d.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("scene3d.path.probe"),
-                layout: &pipeline.get_bind_group_layout(g),
-                entries: &entries,
-            })
-        })
-        .collect();
-    let mut encoder = d.create_command_encoder(&Default::default());
-    {
-        let mut pass = encoder.begin_compute_pass(&Default::default());
-        pass.set_pipeline(&pipeline);
-        pass.set_bind_group(0, &groups[0], &[]);
-        pass.set_bind_group(1, &groups[1], &[]);
-        let blocks = invocations.div_ceil(64);
-        pass.dispatch_workgroups(blocks.min(65_535), blocks.div_ceil(65_535), 1);
-    }
-    device.queue.submit([encoder.finish()]);
-    read_back(device, &out, 0, out_len)
-}
-
-pub fn sampler_values(
-    device: &Device,
-    seed: u64,
-    frame: u32,
-    pixels: &[[u32; 2]],
-    samples: u32,
-    groups: u32,
-    planted: u32,
-) -> Vec<u32> {
-    let n = pixels.len() as u32 * samples * groups;
-    let dirs: Vec<[f32; 4]> = pixels
-        .iter()
-        .map(|p| [p[0] as f32, p[1] as f32, 0.0, 0.0])
-        .collect();
-    let args = ProbeArgs {
-        count: [pixels.len() as u32, samples, groups, 0],
-        view: [0.0; 4],
-    };
-    let bytes = probe_run(
-        device,
-        "sampler_cs",
-        (seed, frame, planted),
-        args,
-        Mat::default(),
-        &dirs,
-        u64::from(n) * 16,
-        n,
-    );
-    let words: Vec<u32> = unpacked(&bytes);
-    words.chunks(4).flat_map(|w| [w[0], w[1]]).collect()
-}
-
-fn view_of(degrees: f64) -> [f32; 4] {
-    let t = degrees.to_radians();
-    [t.sin() as f32, 0.0, t.cos() as f32, 0.0]
-}
-
-pub fn lobe_draws(
-    device: &Device,
-    lobe: (u32, Mat),
-    view: f64,
-    count: u32,
-    seed: u32,
-    planted: u32,
-) -> Vec<[f32; 5]> {
-    let args = ProbeArgs {
-        count: [lobe.0, count, seed, planted],
-        view: view_of(view),
-    };
-    let bytes = probe_run(
-        device,
-        "lobe_cs",
-        (0, 0, planted),
-        args,
-        lobe.1,
-        &[[0.0; 4]],
-        u64::from(count) * 32,
-        count,
-    );
-    let v: Vec<f32> = unpacked(&bytes);
-    v.chunks(8)
-        .map(|c| {
-            let w = (c[4] + c[5] + c[6]) / 3.0;
-            if c[3] > 0.0 {
-                [c[0], c[1], c[2], c[3], w]
-            } else {
-                [0.0, 0.0, 0.0, 0.0, 0.0]
-            }
-        })
-        .collect()
-}
-
-pub fn lobe_values(
-    device: &Device,
-    lobe: (u32, Mat),
-    view: f64,
-    dirs: &[[f32; 3]],
-    planted: u32,
-) -> Vec<[f32; 2]> {
-    let n = dirs.len() as u32;
-    let args = ProbeArgs {
-        count: [lobe.0, n, 0, planted],
-        view: view_of(view),
-    };
-    let padded: Vec<[f32; 4]> = dirs.iter().map(|d| [d[0], d[1], d[2], 0.0]).collect();
-    let bytes = probe_run(
-        device,
-        "lobe_eval_cs",
-        (0, 0, planted),
-        args,
-        lobe.1,
-        &padded,
-        u64::from(n) * 16,
-        n,
-    );
-    let v: Vec<f32> = unpacked(&bytes);
-    v.chunks(4)
-        .map(|c| [c[3], (c[0] + c[1] + c[2]) / 3.0])
-        .collect()
 }

@@ -53,6 +53,7 @@ pub const MAT_OUTPUTS: &[(&str, u32, &str)] = &[
     ),
     ("thickness", 4_194_304, "o.lobes.w = {v};"),
     ("iridescence", 8_388_608, "o.aniso.z = {v};"),
+    ("depth_offset", 16_777_216, "o.aniso.w = {v};"),
 ];
 
 pub(super) fn mat_output_ty(name: &str) -> Ty {

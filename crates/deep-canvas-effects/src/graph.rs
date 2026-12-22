@@ -509,6 +509,7 @@ pub struct Operator {
     /// none, leaves the core's own shading.
     pub responses: BTreeMap<String, Operator>,
     pub offset_max: Option<f64>,
+    pub depth_max: Option<f64>,
     pub bind_space: bool,
 }
 
@@ -541,6 +542,7 @@ const FIELDS: &[&str] = &[
     "light",
     "ambient",
     "offset_max",
+    "depth_max",
     "vertex_space",
 ];
 /// Fields that hold a program's text in other engines' formats.
@@ -593,6 +595,7 @@ pub const STATUS_ROLES: &[&str] = &[
 /// transmission samples, the core's target `backdrop`.
 pub const VERTEX_OFFSET: &str = "vertex_offset";
 pub const VERTEX_NORMAL: &str = "vertex_normal";
+pub const DEPTH_OFFSET: &str = "depth_offset";
 pub const BIND_READS: [&str; 2] = ["position", "normal"];
 pub const BONE_READS: [&str; 2] = ["rest_relative", "palette"];
 pub const BIND_EXTENT: f64 = 1.0e6;

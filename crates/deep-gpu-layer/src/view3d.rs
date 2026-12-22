@@ -572,10 +572,10 @@ pub(crate) fn play(
             crate::trails::plant_wake(&mut scene, app.planted, t);
             let trails = crate::trails::report(&scene, args.trails.as_deref());
             let probes_shown = row.shade(app, &mut bakes, &mut scene)?;
-            let scene = Arc::new(scene);
-            if let Some(f) = finals.as_ref() {
-                f.responses(&scene)?;
+            if let Some(f) = finals.as_mut() {
+                f.takes(&mut scene)?;
             }
+            let scene = Arc::new(scene);
             // #1381: the horizon tables this frame's build baked: those no earlier frame drew.
             let mut baked = 0u32;
             for h in scene
