@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: the file builds deep-physics with cargo and runs it from target/, as #251's and #2009's suites do" }
