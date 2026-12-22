@@ -431,7 +431,7 @@ export default function (deep: Deep) {
                                      // or mcp: { server, tool, args }: server is a URL the grant names or a command the manifest names; only a tool counted as read; args may name {row}
                                      // while_shown?: { every ≥ 10 s }, a cadence run only while a view that binds the source is shown
   deep.work.fetch(call, request)       // a work or library source's one call to its provider, only while a call of its own is under way: GET or POST to a path on the source's host, with its secret and under its quota, answered through the hub (R2)
-  deep.source.ask(name, request)       // a model source the manifest lists, asked for a reply to { provider, prompt }: the hub makes the call, from a recording when replaying, and gives the answer's status and body, or no answer and why (R6)
+  deep.source.ask(name, request)       // a model source the manifest lists, asked for a reply to { provider, prompt, frame }: the hub makes the call, from a recording when replaying, and gives its status and body, or no answer and why (R6)
   deep.registerEnvironment(name, env)  // env.up(spec, lease, checkout) → handle · env.down(handle)
                                      // checkout: the folder to start from; the core works out the tree a stack served from the supervisor's records
   deep.registerStateSource(name, source) // read() → items · compare(item, expected) → diff · undo(change) → plan | cannot (R2)
