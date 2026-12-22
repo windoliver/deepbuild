@@ -1,6 +1,6 @@
 const WIDTH = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };
 const COMPONENT = { 5120: ['getInt8', 1, 127], 5121: ['getUint8', 1, 255], 5122: ['getInt16', 2, 32767], 5123: ['getUint16', 2, 65535], 5125: ['getUint32', 4, 1], 5126: ['getFloat32', 4, 1] };
-const READ = /^(POSITION|NORMAL|TEXCOORD_\d|COLOR_0|_UNSNAPPED)$/;
+const READ = /^(POSITION|NORMAL|TEXCOORD_\d|COLOR_0)$/;
 
 export class Refused extends Error {}
 
@@ -25,8 +25,8 @@ function values({ json, bin }, index) {
 }
 
 export const primitivesOf = (glb, mesh) => glb.json.meshes[mesh].primitives.filter((p) => (p.mode ?? 4) === 4).map((p) => {
-  const { POSITION: snapped, _UNSNAPPED = snapped, ...worn } = Object.fromEntries(Object.entries(p.attributes).filter(([name]) => READ.test(name)).map(([name, i]) => [name, values(glb, i)]));
-  return { material: p.material, snapped, attributes: { POSITION: _UNSNAPPED, ...worn }, order: p.indices === undefined ? snapped.map((_, i) => i) : values(glb, p.indices).map(([i]) => i) };
+  const attributes = Object.fromEntries(Object.entries(p.attributes).filter(([name]) => READ.test(name)).map(([name, i]) => [name, values(glb, i)]));
+  return { material: p.material, attributes, order: p.indices === undefined ? attributes.POSITION.map((_, i) => i) : values(glb, p.indices).map(([i]) => i) };
 });
 
 export function writeGlb(roots, source) {

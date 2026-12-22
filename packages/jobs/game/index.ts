@@ -50,10 +50,6 @@ const PART_JOBS = [
     fixtures: [{ name: 'car', params: {}, inputs: { mesh: fixture('car.glb') }, expect: { mesh: fixture('car-joined.glb') } }],
   },
   {
-    kind: 'parts.snap', entry: 'snap.mjs', params: { type: 'object', properties: { primitives: { type: 'array', items: { type: 'integer', minimum: 0 } } }, additionalProperties: false }, inputs: { mesh: GLB },
-    fixtures: [{ name: 'two-faces', params: { primitives: [1] }, inputs: { mesh: fixture('two-faces.glb') }, expect: { mesh: fixture('two-faces-snapped.glb') } }],
-  },
-  {
     kind: 'parts.lay', entry: 'lay.mjs', params: { type: 'object', properties: { texel_density: density, resolution, padding }, required: ['texel_density', 'resolution', 'padding'], additionalProperties: false }, inputs: { mesh: GLB },
     fixtures: [{ name: 'two-faces', params: { texel_density: 64, resolution: 128, padding: 4 }, inputs: { mesh: fixture('two-faces.glb') }, expect: { mesh: fixture('two-faces-laid.glb') } }],
   },
@@ -87,7 +83,7 @@ export default async function (deep: any): Promise<void> {
   await deep.registerCheck('asset.game', check('asset.game', 'check/game.mjs', (spec) => judge(spec)));
   await deep.registerCheck('atlas.texels', check('atlas.texels', 'check/atlas.mjs', (spec) => ({ found: checkAtlas(bytes(spec.job?.inputs?.mesh), bytes(spec.outputs?.mesh), [spec.job?.inputs?.source ?? []].flat().length ? bytes(spec.job?.inputs?.source) : null) })));
   await deep.registerJob('asset.game', {
-    schema: { params: RECIPE, inputs: { mesh: { ...GLB, many: true }, rigged: { ...GLB, many: true }, lod0: GLB, lods: GLB, hull: { ...GLB, many: true } } },
+    schema: { params: RECIPE, inputs: { mesh: { ...GLB, many: true }, rigged: { ...GLB, many: true }, lod0: GLB, lods: GLB } },
     outputs: { asset: GLB, set: JSON_OUT },
     key: ['tool', 'params', 'inputs'],
     output_checks: ['asset.game'],
@@ -95,7 +91,7 @@ export default async function (deep: any): Promise<void> {
     qualification: { fixtures: [{ name: 'block', params: { class: 'prop', prompt: 'a block', height: 1, budget: 'small_prop' }, inputs: { mesh: [fixture('block.glb')], lod0: fixture('block.glb'), lods: fixture('block-lods.glb') }, expect: { set: expected('block.set.json') } },
       { name: 'car', params: { class: 'vehicle', wheels: 2, prompt: 'a two-wheeled car', height: 1, budget: 'vehicle' }, inputs: { mesh: [fixture('car.glb')], lod0: fixture('car-joined.glb'), lods: fixture('car-lods.glb') }, expect: { set: expected('car.set.json') } }] },
   });
-  await deep.registerJobTool('asset.game', { tool: 'asset-game@1.1.0', params: SET, run: { dir: 'tool', entry: 'asset.mjs' }, qualification: { same_bytes: true } });
+  await deep.registerJobTool('asset.game', { tool: 'asset-game@1.2.0', params: SET, run: { dir: 'tool', entry: 'asset.mjs' }, qualification: { same_bytes: true } });
   await deep.registerJobTool('asset.game', { tool: 'asset-vehicle@1.0.0', params: VEHICLE, run: { dir: 'vehicle', entry: 'asset.mjs' }, qualification: { same_bytes: true } });
   for (const { kind, entry, params, inputs, fixtures } of PART_JOBS) {
     await deep.registerJob(kind, { schema: { params, inputs }, outputs: { mesh: GLB }, key: ['tool', 'params', 'inputs'], output_checks: [], qualification: { fixtures } });
@@ -108,5 +104,5 @@ export default async function (deep: any): Promise<void> {
     output_checks: ['atlas.texels'],
     qualification: { fixtures: [{ name: 'two-faces', params: { size: 8 }, inputs: { mesh: fixture('two-faces.glb') }, expect: { receipt: expected('two-faces.receipt.json') } }] },
   });
-  await deep.registerJobTool('atlas', { tool: 'game-atlas@1.1.0', params: ATLAS, run: { dir: 'tool', entry: 'atlas.mjs' }, qualification: { same_bytes: true } });
+  await deep.registerJobTool('atlas', { tool: 'game-atlas@1.2.0', params: ATLAS, run: { dir: 'tool', entry: 'atlas.mjs' }, qualification: { same_bytes: true } });
 }

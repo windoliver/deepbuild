@@ -3,7 +3,7 @@ import { primitivesOf, readGlb, Refused, serve, writeGlb } from './glb.mjs';
 import { cross, dot, isWheel, partsOf, positionsOf, span } from './parts.mjs';
 
 const CLASSES = JSON.parse(readFileSync(new URL('./classes.json', import.meta.url), 'utf8'));
-const SIMPLIFY = 'meshoptimizer@1.3.0';
+const SIMPLIFY = 'meshoptimizer@1.3.1';
 const PARTS = 'game-parts@1.0.0';
 const GRAVITY = 9.81;
 const ROOM = 0.85;
@@ -24,7 +24,6 @@ const totalArea = (faces) => sum(faces.map(areaOf));
 const whole = (parts, wheels) => ['body', 'glass'].every((n) => parts.some((p) => p.name === n)) && parts.some((p) => p.name.startsWith('light_')) && parts.filter(isWheel).length === wheels;
 const keeps = (level) => ({ name }) => (level < 2 ? true : level === 2 ? name !== 'interior' : name !== 'interior' && name !== 'glass' && !name.startsWith('light_'));
 
-const hullOf = (parts) => parts.flatMap((part) => part.primitives.map(() => part)).flatMap((part, k) => (keeps(3)(part) && !isWheel(part) ? [k] : []));
 const meshesOf = (bytes, what) => { const glb = readGlb(bytes, what); return glb.json.scenes[0].nodes.map((n) => primitivesOf(glb, glb.json.nodes[n].mesh)); };
 
 function plan(params, budget, inputs, given) {
@@ -32,7 +31,7 @@ function plan(params, budget, inputs, given) {
   const named = (made) => Object.entries(made).map(([name, input]) => ({ name, ...input }));
   if (!whole(parts, params.wheels)) return named({ lod0: given.mesh, lods: given.mesh });
   const job = (kind, tool, options, made, output = 'mesh') => ({ job: { kind, tool, params: JSON.stringify(options), inputs: named(made) }, output });
-  const simplified = (mesh, options, primitives) => job('simplify', SIMPLIFY, { error: 1, lock_border: true, ...options }, { mesh: job('parts.snap', PARTS, primitives ? { primitives } : {}, { mesh }) }, 'lods');
+  const simplified = (mesh, options) => job('simplify', SIMPLIFY, { error: 1, lock_border: true, ...options }, { mesh }, 'lods');
   const faces = (given.lod0 ? meshesOf(inputs.lod0, 'lod0')[0] : parts.flatMap((p) => p.primitives)).map((p) => p.order.length / 3);
   const total = sum(faces);
   const most = given.lod0 ? total : Math.min(total, Math.floor(budget.triangles[0] * 0.95));
@@ -42,10 +41,9 @@ function plan(params, budget, inputs, given) {
   const flat = job('unwrap', 'planar-unwrap@1.0.0', { uv: 'uv1', rotate_charts: false, ...square }, { mesh: job('parts.lay', PARTS, square, { mesh: car }) });
   const lod0 = given.lod0 ?? job('parts.sew', PARTS, {}, { mesh: car, flat });
   const level = (i, held, of) => ({ ratio: Math.min((ROOM * held * total) / (most * of), 0.5 ** i) });
-  const hull = hullOf(parts);
-  const lods = simplified(lod0, { keep: ['TEXCOORD_1'], levels: [1, 2].map((i) => level(i, budget.triangles[i], total)) });
-  const far = simplified(lod0, { keep: ['TEXCOORD_1'], levels: [level(3, budget.triangles[3] - DISC * params.wheels, sum(hull.map((k) => faces[k])))] }, hull);
-  return named({ lod0, lods, ...(given.lods ? {} : { hull: far }) });
+  const hull = sum(parts.flatMap((part) => part.primitives.map(() => keeps(3)(part) && !isWheel(part))).map((kept, k) => (kept ? faces[k] : 0)));
+  const levels = [...[1, 2].map((i) => level(i, budget.triangles[i], total)), level(3, budget.triangles[3] - DISC * params.wheels, hull)];
+  return named({ lod0, lods: simplified(lod0, { keep: ['TEXCOORD_1'], levels }) });
 }
 
 function nearest(p, [a, b, c]) {
@@ -129,10 +127,8 @@ function assemble(params, budget, inputs, plant) {
   const recipe = { class: params.class, budget: { class: params.budget, ...budget } };
   if (!whole(parts, params.wheels)) return { asset: inputs.mesh, set: text(recipe) };
   const given = parts.flatMap((p) => p.primitives);
-  const hull = hullOf(parts);
   const made = [...meshesOf(inputs.lod0, 'lod0'), ...meshesOf(inputs.lods, 'lods')];
   made.forEach((level, i) => { if (level.length !== given.length) throw new Refused(`LOD ${i} holds ${level.length} primitives, and the mesh's parts hold ${given.length}`); });
-  if (inputs.hull?.length) made.push(...meshesOf(inputs.hull, 'hull').map((level) => given.map((_, k) => level[hull.indexOf(k)])));
   const levels = made.map((_, i) => {
     let next = 0;
     return parts.map((part) => ({ ...part, primitives: part.primitives.map(({ material }) => {

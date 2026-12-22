@@ -77,7 +77,7 @@ export default async function (deep: any): Promise<void> {
     qualification: { same_bytes: true },
   });
   await deep.registerJobTool('unwrap', {
-    tool: 'xatlas@1.0.0',
+    tool: 'xatlas@1.1.0',
     params: PARAMS,
     run: { dir: 'xatlas', entry: 'unwrap.mjs' },
     qualification: { same_bytes: true },

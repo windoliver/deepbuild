@@ -51,7 +51,7 @@ function extent(boxes, density, padding) {
 }
 
 await serve(({ texel_density: density, resolution, padding }, { mesh }) => {
-  const parts = primitivesOf(readGlb(mesh, 'the mesh'), 0).map(({ snapped: at, order }) => patchesOf(Array.from({ length: order.length / 3 }, (_, f) => [0, 1, 2].map((k) => at[order[3 * f + k]]))));
+  const parts = primitivesOf(readGlb(mesh, 'the mesh'), 0).map(({ attributes: { POSITION: at }, order }) => patchesOf(Array.from({ length: order.length / 3 }, (_, f) => [0, 1, 2].map((k) => at[order[3 * f + k]]))));
   const boxes = parts.flat().map((patch) => boxOf(patch.flatMap(({ face }) => face)));
   let by = 1;
   while (by > 1 / 16 && extent(boxes, density * by, padding) > 0.99 * resolution) by *= 0.98;

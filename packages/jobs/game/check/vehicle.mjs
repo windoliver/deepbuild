@@ -122,7 +122,8 @@ export function judgeVehicle({ asset, assetBytes, sha, lod0, levels, name, param
   const stood = { kind: 'static', shapes: [{ shape: 'body', contact_material: 'ground' }] };
   const agreed = ask('agree', worldOf({ body: shapes.body }, { body: stood }), { shapes: ['body'], grid: 64 });
   readings.agree_rays = agreed.result?.rays ?? 0;
-  if (agreed.ok !== true || agreed.verdict !== 'PASS') say('physics.agree', `the body of ${name} as ${shapes.body?.kind} ${agreed.verdict === 'FAIL' ? `misses its drawn surface: ${JSON.stringify(agreed.failures).slice(0, 400)}` : `wasn't judged: ${JSON.stringify(agreed).slice(0, 400)}`}; the shape comes from ${tool}`);
+  const { largest } = agreed;
+  if (agreed.ok !== true || agreed.verdict !== 'PASS') say('physics.agree', `the body of ${name} as ${shapes.body?.kind} ${agreed.verdict === 'FAIL' ? `misses its drawn surface${largest ? ` by up to ${round(largest.gap, 4)} m at ${metres(largest.at)}` : ''}: ${JSON.stringify(agreed.failures).slice(0, 400)}` : `wasn't judged: ${JSON.stringify(agreed).slice(0, 400)}`}; the shape comes from ${tool}`);
 
   for (const why of tied ? setDown({ body: set.vehicle.body, wheels, shapes, held: params.wheels < 3, ask }) : []) say('vehicle.sag', `${name} ${why}; the vehicle body comes from ${tool}`);
 

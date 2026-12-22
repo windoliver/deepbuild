@@ -59,13 +59,13 @@ export function judge(spec) {
   const readings = {};
   const say = (code, text) => found.push(`${code}: ${text}. Fix: ${CODES[code].fix}`);
   const vehicle = params.class === 'vehicle';
-  const tool = `${vehicle ? 'asset-vehicle@1.0.0' : 'asset-game@1.1.0'}, this job's own tool`;
+  const tool = `${vehicle ? 'asset-vehicle@1.0.0' : 'asset-game@1.2.0'}, this job's own tool`;
   const sourceName = given(inputs.rigged) ? 'rigged' : 'mesh';
   const source = makerOf(chain, sourceName) ?? `the input ${sourceName}, given by hash`;
   const lod0Made = makerOf(chain, 'lod0') ? null : 'the input lod0, given by hash';
   const remeshed = makerOf(chain, 'lod0', 'remesh');
   const unwrapped = lod0Made ?? makerOf(chain, 'lod0', 'unwrap') ?? 'no unwrap job';
-  const simplified = (i) => makerOf(chain, i === 3 && given(inputs.hull) ? 'hull' : 'lods', 'simplify') ?? 'the input lods, given by hash';
+  const simplified = makerOf(chain, 'lods', 'simplify') ?? 'the input lods, given by hash';
   const atlas = makerOf(chain, 'lod0', 'atlas');
   const without = vehicle && lacking(open(bytes(inputs.mesh), 'the generation mesh'), params.wheels);
   if (without) {
@@ -85,12 +85,12 @@ export function judge(spec) {
   const [xs, ys, zs] = [0, 1, 2].map((k) => span(points, k));
 
   readings.lods = levels.length;
-  if (levels.length !== budget.lods) say('budget.lods', `the set ${name} holds ${levels.length} levels of detail, and ${params.budget} sets ${budget.lods}; the levels after LOD 0 come from ${simplified(1)}`);
+  if (levels.length !== budget.lods) say('budget.lods', `the set ${name} holds ${levels.length} levels of detail, and ${params.budget} sets ${budget.lods}; the levels after LOD 0 come from ${simplified}`);
   levels.forEach((parts, i) => {
     const n = parts.reduce((s, p) => s + p.order.length / 3, 0);
     readings[`lod${i}_triangles`] = n;
     const limit = budget.triangles[i];
-    if (limit !== undefined && n > limit) say('budget.triangles', `LOD ${i} of ${name} has ${n} triangles, over ${params.budget}'s budget of ${limit} at LOD ${i}; LOD ${i} comes from ${i ? simplified(i) : lod0From}`);
+    if (limit !== undefined && n > limit) say('budget.triangles', `LOD ${i} of ${name} has ${n} triangles, over ${params.budget}'s budget of ${limit} at LOD ${i}; LOD ${i} comes from ${i ? simplified : lod0From}`);
   });
 
   levels.forEach((parts, i) => {
@@ -108,7 +108,7 @@ export function judge(spec) {
   const sourceFaces = faces(sourceParts).map((f) => f.map((v) => point(placeSource, v)));
   const errors = levels.map((parts) => errorOf(faces(parts), sourceFaces));
   errors.forEach((e, i) => { readings[`lod${i}_error`] = e; });
-  for (let i = 1; i < errors.length; i += 1) if (!(errors[i] > errors[i - 1])) say('lod.error', `LOD ${i}'s screen-space error ${errors[i].toPrecision(3)} doesn't rise above LOD ${i - 1}'s ${errors[i - 1].toPrecision(3)}; LOD ${i} comes from ${simplified(i)}`);
+  for (let i = 1; i < errors.length; i += 1) if (!(errors[i] > errors[i - 1])) say('lod.error', `LOD ${i}'s screen-space error ${errors[i].toPrecision(3)} doesn't rise above LOD ${i - 1}'s ${errors[i - 1].toPrecision(3)}; LOD ${i} comes from ${simplified}`);
 
   const images = (asset.json.images ?? []).map((im) => imageSize(asset, im));
   readings.texture_px = images.length ? Math.max(...images) : 0;

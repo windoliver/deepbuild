@@ -21,9 +21,9 @@ const FAMILIAR_ITEMS = 1_000;
 const MAPS = ['base_color', 'normal', 'metallic', 'roughness', 'emission'];
 const CHEST_JOBS = {
   jobs: {
-    cut: { kind: 'unwrap', tool: 'xatlas@1.0.0', input: 'chest', out: 'chest_uv1', params: { uv: 'uv1', texel_density: 256, resolution: 1024, padding: 32 } },
+    cut: { kind: 'unwrap', tool: 'xatlas@1.1.0', input: 'chest', out: 'chest_uv1', params: { uv: 'uv1', texel_density: 256, resolution: 1024, padding: 32 } },
     look: { kind: 'bake', tool: 'deep-bake@1.0.0', input: 'chest_uv1', out: MAPS, params: { from: 'document', mode: 'atlas', maps: MAPS, size: 1024, uv: 'uv1', padding: 16 } },
-    levels: { kind: 'simplify', tool: 'meshoptimizer@1.3.0', input: 'chest_uv1', out: 'chest_lods', params: { levels: [{ ratio: 1, max_triangles: 1600 }, { ratio: 1, max_triangles: 500 }] } },
+    levels: { kind: 'simplify', tool: 'meshoptimizer@1.3.1', input: 'chest_uv1', out: 'chest_lods', params: { levels: [{ ratio: 1, max_triangles: 1600 }, { ratio: 1, max_triangles: 500 }] } },
   },
   textures: { size: 1024, maps: MAPS, uv: 'uv1', mode: 'atlas' },
   lods: { from: 'jobs', levels: [{ triangles: 1944 }, { triangles: 1600 }, { triangles: 500 }] },

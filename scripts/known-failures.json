@@ -320,14 +320,14 @@
       "redraft": "tests/acceptance/1912-redraft-4615/"
     },
     {
-      "id": "tests/acceptance/4595/ac1-xatlas-joins-and-passes.test.ts › AC1 The xatlas tool joins unwrap at deep install packages/jobs/unwrap, and the chest passes unwrap.charts at texel_density 256, resolution 1024 › deep install packages/jobs/unwrap lists xatlas@1.0.0 for unwrap, and xatlas@1.0.0 unwraps the chest at texel_density 256, resolution 1024 to a done run whose mesh and receipt are stored",
+      "id": "tests/acceptance/4595/ac1-xatlas-joins-and-passes.test.ts › AC1 The xatlas tool joins unwrap at deep install packages/jobs/unwrap, and the chest passes unwrap.charts at texel_density 256, resolution 1024 › deep install packages/jobs/unwrap lists xatlas@1.1.0 for unwrap, and xatlas@1.1.0 unwraps the chest at texel_density 256, resolution 1024 to a done run whose mesh and receipt are stored",
       "note": "",
       "reason": "retired by #4615's blind redraft: since #4615 the unwrap kind's mesh is a binary glTF (.glb) in and out for both of its tools, and this first draft unwraps #1911's chest as a JSON mesh and plants its twin by parsing the stub's JSON output; tests/acceptance/4595-redraft-4615/ states the same criterion with .glb meshes",
       "approval": "#4615, the owner's words in the issue: \"Make unwrap's input and output GLB (uv1 as TEXCOORD_1), keep `unwrap.charts`'s checks unchanged, and update the #1911 acceptance meshes through a redraft\"",
       "redraft": "tests/acceptance/4595-redraft-4615/"
     },
     {
-      "id": "tests/acceptance/4595/ac1-xatlas-joins-and-passes.test.ts › AC1 The xatlas tool joins unwrap at deep install packages/jobs/unwrap, and the chest passes unwrap.charts at texel_density 256, resolution 1024 › a copy of the plug-in whose xatlas@1.0.0 halves the chest's uv1 joins unwrap and its chest run fails unwrap.charts on texel density",
+      "id": "tests/acceptance/4595/ac1-xatlas-joins-and-passes.test.ts › AC1 The xatlas tool joins unwrap at deep install packages/jobs/unwrap, and the chest passes unwrap.charts at texel_density 256, resolution 1024 › a copy of the plug-in whose xatlas@1.1.0 halves the chest's uv1 joins unwrap and its chest run fails unwrap.charts on texel density",
       "note": "",
       "reason": "retired by #4615's blind redraft: since #4615 the unwrap kind's mesh is a binary glTF (.glb) in and out for both of its tools, and this first draft unwraps #1911's chest as a JSON mesh and plants its twin by parsing the stub's JSON output; tests/acceptance/4595-redraft-4615/ states the same criterion with .glb meshes",
       "approval": "#4615, the owner's words in the issue: \"Make unwrap's input and output GLB (uv1 as TEXCOORD_1), keep `unwrap.charts`'s checks unchanged, and update the #1911 acceptance meshes through a redraft\"",

@@ -103,7 +103,7 @@ export default async function (deep: any): Promise<void> {
   await check(deep, 'compress.mesh', 'check/mesh.mjs', (p, s) => checkCompressed(p, bytes(s.job?.inputs?.mesh), decoded(s.outputs)));
 
   const kinds = [
-    { kind: 'simplify', params: SIMPLIFY, inputs: { mesh: MESH }, outputs: { lods: MESH, receipt: JSON_OUT }, checks: ['simplify.shading', 'simplify.levels', 'simplify.textures'], delta: { lods: 'sampled_distance' }, tools: [{ tool: 'meshoptimizer@1.3.0', dir: 'simplify' }],
+    { kind: 'simplify', params: SIMPLIFY, inputs: { mesh: MESH }, outputs: { lods: MESH, receipt: JSON_OUT }, checks: ['simplify.shading', 'simplify.levels', 'simplify.textures'], delta: { lods: 'sampled_distance' }, tools: [{ tool: 'meshoptimizer@1.3.1', dir: 'simplify' }],
       fixtures: [{ name: 'grid', params: { levels: [{ ratio: 0.5 }] }, inputs: { mesh: fixture('grid.glb') }, expect: { receipt: expected('simplify.receipt.json') } }] },
     { kind: 'tangents', params: TANGENTS, inputs: { mesh: MESH }, outputs: { mesh: MESH, receipt: JSON_OUT }, checks: ['geometry.tangents', 'tangents.frame', 'tangents.textures'], delta: { mesh: 'tangent_angle' }, tools: [{ tool: 'mikktspace@1.0.0', dir: 'tangents' }],
       fixtures: [{ name: 'grid', params: {}, inputs: { mesh: fixture('grid.glb') }, expect: { receipt: expected('tangents.receipt.json') } }] },

@@ -1,10 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { faults, welded as weldedAt, withoutFlats } from './faults.mjs';
 import { itemsOf, primitivesOf, readGlb, Refused, subset, writeMeshes } from './glb.mjs';
 
 const require = createRequire(import.meta.url);
 const PLANT = process.env.DEEP_1914_PLANT;
 const LOCK_BORDER = 1;
+const STEP = 1.1;
 
 async function meshopt() {
   return require('./meshopt.cjs')({ wasmBinary: readFileSync(new URL('./meshopt.wasm', import.meta.url)), print: () => {}, printErr: () => {} });
@@ -64,8 +66,16 @@ async function simplify(params, bytes) {
   const indices = primitives.map((p) => (params.weld ? welded(p) : p.indices));
   const triangles = indices.reduce((n, i) => n + i.length / 3, 0);
   const m = await meshopt();
+  const surfaces = primitives.map(({ attributes: { POSITION, NORMAL } }) => ({ points: POSITION.values, normals: NORMAL?.values, vertex: weldedAt(POSITION.values) }));
+  const given = surfaces.map((surface, k) => faults(surface, indices[k]));
+  const reduced = (k, target) => {
+    const made = simplifyOne(m, primitives[k], indices[k], target, params);
+    made.indices = withoutFlats(surfaces[k].points, made.indices);
+    const worse = 3 * target < indices[k].length && faults(surfaces[k], made.indices).some((n, i) => n > given[k][i]);
+    return worse ? reduced(k, Math.ceil(STEP * target)) : made;
+  };
   const run = (target) => {
-    const done = primitives.map((p, k) => simplifyOne(m, p, indices[k], Math.max(1, Math.round((target * indices[k].length) / 3 / triangles)), params));
+    const done = primitives.map((_, k) => reduced(k, Math.max(1, Math.round((target * indices[k].length) / 3 / triangles))));
     return { done, triangles: done.reduce((n, d) => n + d.indices.length / 3, 0), error: Math.max(0, ...done.map((d) => d.error)) };
   };
   const levels = [];
