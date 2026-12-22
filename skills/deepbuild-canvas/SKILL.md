@@ -1,6 +1,6 @@
 ---
 name: deepbuild-canvas
-description: Teaches writing DeepBuild canvas documents (figures, films, boards and pieces) as JSON, and where to read the craft rules their checks hold them to. Use it to draw in DeepBuild. Generated from DeepBuild 0.0.0's kinds' schemas, module set 85ec0c27ae7766f9b5773ae165eab3c351170d887c9452b609e62010b92e9e74; never edit by hand.
+description: Teaches writing DeepBuild canvas documents (figures, films, boards and pieces) as JSON, and where to read the craft rules their checks hold them to. Use it to draw in DeepBuild. Generated from DeepBuild 0.0.0's kinds' schemas, module set b00ccde1e8bfb3e167e97d187985fa9b51d8a252fdd2b9fa01e290c29d309e1a; never edit by hand.
 version: 0.0.0
 ---
 
@@ -102,7 +102,7 @@ A film's brief names the craft checks it wants, which hold it to the brief's thr
 }
 ```
 
-## Kinds (module set 85ec0c27ae7766f9b5773ae165eab3c351170d887c9452b609e62010b92e9e74)
+## Kinds (module set b00ccde1e8bfb3e167e97d187985fa9b51d8a252fdd2b9fa01e290c29d309e1a)
 
 Each kind as name@major and its line, grouped by the module that draws it. `deep_kinds` gives a kind's fields, each with its type, unit, range and default: op field, path <name@major>.
 
@@ -205,6 +205,7 @@ deep_kinds with op list also gives every other registry's entries, such as the e
 - light.area@1: light given off by a lit surface, for soft light and glowing screens
 - light.probe@1: captures bounced light and reflections in a part of the scene for the surfaces in it
 - material@1: a surface's look in 3D: color, metal, roughness, texture maps, water, mirror or subsurface
+- material.slabs@1: a surface built from up to 4 layers, such as varnish over wood or a clear coat over flakes, each tinting and dimming what lies under it
 - sky@1: the sky behind a 3D scene: atmosphere, sun, stars, fog and environment light
 - puff@1: a soft cloud sprite lit by the sun, drawn as a depth-sorted soft particle
 - slab@1: a slab from an outline or a size, with thickness, rounded corners, bevel and groove
