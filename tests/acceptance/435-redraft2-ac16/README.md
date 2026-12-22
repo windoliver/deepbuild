@@ -1,0 +1,75 @@
+# Blind redraft of #435's AC16: six Khronos samples held to a CPU reference
+
+A second redraft of one criterion, `#435.f0f1df8d` (AC16), written blind because the design now states one formula for a
+bare part's direct light and the earlier drafts' references took another. It was written from issue #435, the design
+(`node scripts/design-section.mjs docs/canvas-primitives.md#material`, Material: texture maps, Asset: meshes), AGENTS.md,
+GLOSSARY.md, ADR 0001, the published texts the design names (glTF 2.0 Appendix B and the READMEs of the KHR_materials
+extensions these samples use) and commit d52bc23a39 of the branch worktree-github-issue-1396-2c5b2d, on top of main.
+
+At the base, `tests/acceptance/428/` and `tests/acceptance/435/materials-redraft-ac16/` were read for their `helpers.ts`,
+`reference.ts` and `samples.ts`, which this suite imports, and `crates/deep-canvas-scene3d/src/gltf/walk.rs` and
+`probe.rs` for what `dropped` lists and what the twin drops. Not read: the criterion's earlier tests, any shader of
+`crates/deep-scene3d-render`, ADR 0112, ADR 0126, `parity/truth/`, other branches and pull requests.
+
+## Criterion, tests and twin
+
+| AC | ID | File | Tests | Planted twin |
+| --- | --- | --- | --- | --- |
+| 16 | `#435.f0f1df8d` | `ac16.test.ts` | the six samples import with an empty `dropped`, and 20 pixels of each are within 1% of the CPU reference in every channel; the planted importer fails | `drops_lobe_texture` (`deep-gpu run --planted`): every material with a lobe texture fails, and a failure names it and the texture |
+
+## Samples
+
+Views, licenses and SHA-256s come from `../435/materials-redraft-ac16/samples.ts`, but for the barn lamp's view, which
+`samples.ts` widens to reach its collar; a sample is fetched on first use into `~/.cache/deepbuild-acceptance/khronos/`.
+The 20 pixels are shared evenly between a sample's judged materials, and at most half of a material's are darker than
+0.02.
+
+| Sample | Light | Judged materials | What it holds |
+| --- | --- | --- | --- |
+| IridescenceLamp | none, a white unlit backdrop behind | 1 | light let through a film whose thickness is a texture |
+| AnisotropyBarnLamp | a sun of π lx from the camera | 0 | the stretched metal and dielectric lobes under a coat, by their anisotropy and coat normal textures |
+| SpecularTest | a white furnace | 6, 12, 18 | specular and specular color textures on black smooth dielectrics |
+| AttenuationTest | none, a white unlit backdrop behind | 6 | absorption by a thickness texture |
+| TransmissionTest | none, a white unlit backdrop behind | 1, 9 | a transmission texture, on glass and on a part-metal mask |
+| SheenChair | a sun of π lx from the camera | 0 | sheen over the dielectric lobe |
+
+## The reference
+
+`lobes.ts` takes the direct-light formula from the design's Material section: E(μ) = F0 × A(μ) + F90 × B(μ) by
+quadrature, a dielectric's single scatter over a diffuse of base ÷ π × (1 − E(n·v)) × (1 − E(n·l)) ÷ (1 − Ē) in each
+channel, and a metal's specular × (1 + Fₘ × (1 − E₁(n·v)) ÷ E(n·v)). Sheen and coat are layered over those lobes as
+KHR_materials_sheen and KHR_materials_clearcoat say, and the stretched lobe is KHR_materials_anisotropy's. The sheen,
+stretched, film and absorption functions are imported from `../428/reference.ts`, checked against each extension's text.
+
+`reference.ts` traces the sample's own triangles and samples its own textures. It judges a pixel only where the value is
+exact for any correct renderer:
+
+- 2 px inside the part's outline, one triangle under the whole pixel, no texture minified, metallic at 0 or 1, and n·v at
+  0.5 or more (0.99 in the furnace); under the sun, a channel of 0.02 or more;
+- none of these moves the value by more than a quarter of the 1%: a lobe texture's lowest or highest texel within 3
+  texels, squared alpha widened by the normal's change over the pixel, a normal map laid in the file's tangent frame or in
+  one built per pixel from uv0, its z read or rebuilt, and the grain laid in the plane of the vertex normal or of the
+  mapped one;
+- glass at roughness 0.1 or less, with nothing but the backdrop within 8 px of where the ray leaves it.
+
+Readings: the 1% is of the reference, or of 0.02 where the reference is darker, as in the earlier redraft; a metal's lost
+light is the DFG table's at the part's own roughness, whatever its anisotropy; the grain follows the file's tangents where
+it has them; light let through glass keeps 1 − the Fresnel's, or the film's, strongest channel at n·v.
+
+## Run
+
+```sh
+npm ci
+PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 RUSTC_WRAPPER= CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+  node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/435-redraft2-ac16 \
+  --testTimeout=600000 --hookTimeout=7200000 --no-file-parallelism
+node node_modules/typescript/bin/tsc -p tests/acceptance/435-redraft2-ac16/tsconfig.json
+```
+
+The suite builds `deep-gpu` once under `scripts/lease` and draws on macOS's Metal device; elsewhere it reads
+`INCONCLUSIVE`. Each sample logs its pixels per material and the worst difference.
+
+## Assumed surfaces
+
+None beyond the base's: `deep-gpu run` with `probe` and `view3d` (targets `linear` and `ids`), and
+`--planted drops_lobe_texture`.
