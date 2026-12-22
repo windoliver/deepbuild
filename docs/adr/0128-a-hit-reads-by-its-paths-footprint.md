@@ -1,4 +1,4 @@
-# 0121: A hit reads by its path's footprint
+# 0128: A hit reads by its path's footprint
 
 Status: accepted (#2773).
 
