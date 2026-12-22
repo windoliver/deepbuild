@@ -16,6 +16,8 @@
     "crates/deep-scene3d-render/src/ao_shade.wgsl",
     "crates/deep-scene3d-render/src/area.wgsl",
     "crates/deep-scene3d-render/src/backdrop.wgsl",
+    "crates/deep-scene3d-render/src/bare.wgsl",
+    "crates/deep-scene3d-render/src/bare_terms.wgsl",
     "crates/deep-scene3d-render/src/busy.wgsl",
     "crates/deep-scene3d-render/src/caps.wgsl",
     "crates/deep-scene3d-render/src/colored.wgsl",

@@ -42,6 +42,13 @@ it('a pass that leaves a held-out run out of its list is refused, naming the run
   expect(unplayed(running, listing(heldOut.slice(0, 1)))).toEqual([`bot 0 held-out run 1 (seed ${heldOut[1]}) in its held_out list`]);
 });
 
+it('a model bot\'s run is the last play its replies grew, so a pass lists that play\'s track, not the first one\'s', () => {
+  const model = { model: { provider: 'stand-in@1' } };
+  const grown = ['nothing asked yet', 'every reply kept'].map((track): Played => ({ ...playOf(runSeed(7, 0)), bot: canonical(model), track }));
+  const passed = { ...listing([]), held_out: [], testsRun: 1, evidence: ['every reply kept'] };
+  expect(unplayed({ input: { seed: 7, runs: 1, bots: [model] }, tracks: new Set(), played: grown }, passed)).toEqual([]);
+});
+
 it('two runs of one package\'s check at once each play their own input\'s piece, one after the other', async () => {
   const dir = temp();
   const record = await openRecord({ path: join(dir, 'ledger.db'), now: Date.now });

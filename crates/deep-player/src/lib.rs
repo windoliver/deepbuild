@@ -8,7 +8,7 @@ pub mod pads;
 pub mod play;
 pub mod seal;
 
-#[cfg(any(target_arch = "wasm32", test))]
+#[cfg(any(target_arch = "wasm32", test, feature = "full"))]
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 mod draw;
 #[cfg(target_arch = "wasm32")]
@@ -18,3 +18,5 @@ mod page;
 #[cfg(all(feature = "game2d", any(target_arch = "wasm32", test)))]
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 mod shell;
+#[cfg(all(feature = "full", not(target_arch = "wasm32")))]
+pub mod still;
