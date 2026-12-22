@@ -7,20 +7,20 @@
   },
   {
     "name": "furnace.png",
-    "bytes": 173514,
-    "sha256": "0b24ad30aee44639be589491ad06382f7f19096957e3ddeab015adad95c7d196",
-    "commit": "25c1aff267c05ea223ec8ddf7f7dba1f9490b409"
+    "bytes": 104317,
+    "sha256": "71ef7253d36852b361e69ef42226c650c74cfd7484facf9a155bd4326bd748dd",
+    "commit": "b862adc276658285ab2d4363863064594f2006ad"
   },
   {
     "name": "stacks.png",
-    "bytes": 833667,
-    "sha256": "9c9936eaa9c816ea4296812e3bdcd7d2f13070d7e9a7ec483bbf1e93eb835839",
-    "commit": "25c1aff267c05ea223ec8ddf7f7dba1f9490b409"
+    "bytes": 834573,
+    "sha256": "b0e0a7cb114914f663c744b6f38d7d8885b62b0337fb555e1d2483419b285de6",
+    "commit": "b862adc276658285ab2d4363863064594f2006ad"
   },
   {
     "name": "thickness.png",
-    "bytes": 806121,
-    "sha256": "dd984b74cbe4ca84f790b8d27a31f82b697d79e7401eda386f818c6d81c4f702",
-    "commit": "25c1aff267c05ea223ec8ddf7f7dba1f9490b409"
+    "bytes": 805821,
+    "sha256": "1fbc0e6c337ad8960d5a8c50aee611bb7cc6f2021fbdefb78810ed088ad0d25a",
+    "commit": "b862adc276658285ab2d4363863064594f2006ad"
   }
 ]

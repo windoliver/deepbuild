@@ -47,13 +47,10 @@ fn slab_is_delta(c: Slab) -> bool {
 }
 
 fn slab_lobe(c: Slab) -> u32 {
-    if c.kind == SLAB_DIELECTRIC {
+    if slab_mirrors(c) {
         return L_SPEC;
     }
-    if c.kind == SLAB_SUBSURFACE {
-        return L_SSS;
-    }
-    return select(L_DIFFUSE, L_METAL, slab_mirrors(c));
+    return select(L_DIFFUSE, L_SSS, c.kind == SLAB_SUBSURFACE);
 }
 
 fn slab_bsdf(b: Bsdf, c: Slab) -> Bsdf {
@@ -67,6 +64,10 @@ fn slab_bsdf(b: Bsdf, c: Slab) -> Bsdf {
     let f = select(vec2<f32>(0.0), slab_fresnel(c), c.kind == SLAB_DIELECTRIC);
     one.f0 = vec3<f32>(f.x);
     one.f90 = f.y;
+    if c.kind == SLAB_CONDUCTOR || c.kind == SLAB_FLAKE {
+        one.f0 = c.color;
+        one.f90 = 1.0;
+    }
     return one;
 }
 
@@ -85,7 +86,7 @@ fn stack_weights(b: ptr<function, Bsdf>, wo: vec3<f32>) {
     for (var i = (*b).stack; i > 0u; i--) {
         let c = stack[i - 1u];
         var e = 0.0;
-        var over = 1.0;
+        var whole = 1.0;
         var albedo = max(c.color, vec3<f32>(0.02));
         if c.kind == SLAB_DIELECTRIC {
             let f = slab_fresnel(c);
@@ -95,12 +96,14 @@ fn stack_weights(b: ptr<function, Bsdf>, wo: vec3<f32>) {
             }
             albedo = vec3<f32>(e);
         } else if c.kind == SLAB_SHEEN {
-            let whole = table_slab(mu, max(c.rough, SHEEN_FLOOR)).z;
+            whole = table_slab(mu, max(c.rough, SHEEN_FLOOR)).z;
             e = min(whole, 1.0);
-            over = max(whole, 1.0);
             albedo = c.color * e;
+        } else if slab_mirrors(c) {
+            let once = table_slab(mu, c.rough);
+            whole = once.x + once.y;
         }
-        stack_seen[i - 1u] = vec3<f32>(e, slab_secant(mu, c.ior), over);
+        stack_seen[i - 1u] = vec3<f32>(e, slab_secant(mu, c.ior), whole);
         w[i - 1u] = luminance(left * albedo) * c.coverage;
         total += w[i - 1u];
         left *= stack_passes(*b, i - 1u, slab_mean_secant(c.ior));
@@ -114,14 +117,15 @@ fn stack_weights(b: ptr<function, Bsdf>, wo: vec3<f32>) {
 fn slab_eval(b: Bsdf, i: u32, wo: vec3<f32>, wi: vec3<f32>) -> vec4<f32> {
     let c = stack[i];
     if c.kind != SLAB_SHEEN {
-        return lobe_eval(slab_lobe(c), slab_bsdf(b, c), wo, wi);
+        let e = lobe_eval(slab_lobe(c), slab_bsdf(b, c), wo, wi);
+        return vec4<f32>(e.xyz * (vec3<f32>(1.0) + c.color * (1.0 / stack_seen[i].z - 1.0)), e.w);
     }
     if wi.z <= 0.0 || wo.z <= 0.0 {
         return vec4<f32>(0.0);
     }
     let r = max(c.rough, SHEEN_FLOOR);
     let f = sheen_d(normalize(wo + wi).z, r * r) * sheen_v(wo.z, wi.z, r * r);
-    return vec4<f32>(c.color * (f * wi.z / stack_seen[i].z), INV_2PI);
+    return vec4<f32>(c.color * (f * wi.z / max(stack_seen[i].z, 1.0)), INV_2PI);
 }
 
 fn stack_eval(b: Bsdf, wo: vec3<f32>, wi: vec3<f32>) -> vec4<f32> {

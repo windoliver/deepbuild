@@ -23,6 +23,8 @@ const RINGS: usize = 4;
 const WITHIN: f64 = 0.01;
 const WHAT_A_CUT_WALK_KEEPS: f64 = 0.85;
 const CELLS_APART: usize = 19;
+const PLATE_LENGTH: f64 = 80.0;
+const PLATE_CELLS_HIGH: f64 = 1.5;
 
 type Stack = Vec<&'static str>;
 
@@ -60,24 +62,47 @@ fn white(stack: &Stack) -> Vec<Value> {
     stack.iter().map(|kind| json!({"kind": kind})).collect()
 }
 
+fn camera(position: [f64; 3], view_width: f64) -> Value {
+    json!({"kind": "camera@1", "params": {"projection": "orthographic", "position": position,
+        "target": [0, 0, 0], "view_width": view_width, "near": 0.05, "far": 400}})
+}
+
 fn furnace(stacks: &[Vec<Value>], cells_apart: usize) -> Value {
+    let balls = stacks.iter().enumerate().map(|(k, slabs)| {
+        let [x, y] = center(k * cells_apart);
+        let ball = json!({"kind": "ball@1", "params": {"radius": RADIUS, "segments": 96}, "at": {"pos": [x, y, 0]}});
+        (slabs, ball)
+    });
+    in_even_light(camera([0.0, 0.0, 5.0], ACROSS as f64), balls)
+}
+
+fn plates_seen_from(degrees: f64, stacks: &[Vec<Value>]) -> Value {
+    let (rise, run) = degrees.to_radians().sin_cos();
+    let cell = PLATE_LENGTH * rise / PLATE_CELLS_HIGH;
+    let plates = stacks.iter().enumerate().map(|(k, slabs)| {
+        let plate = json!({"kind": "mark.box@1", "params": {"size": [cell, 0.01, PLATE_LENGTH]},
+            "at": {"pos": [center(k)[0] * cell, -0.005, 0]}});
+        (slabs, plate)
+    });
+    let far = 2.0 * PLATE_LENGTH;
+    in_even_light(
+        camera([0.0, far * rise, far * run], cell * ACROSS as f64),
+        plates,
+    )
+}
+
+fn in_even_light<'a>(camera: Value, parts: impl Iterator<Item = (&'a Vec<Value>, Value)>) -> Value {
     let mut items = serde_json::Map::new();
-    items.insert("cam".into(), json!({"kind": "camera@1", "params": {"projection": "orthographic",
-        "position": [0, 0, 5], "target": [0, 0, 0], "view_width": ACROSS, "near": 0.05, "far": 100}}));
+    items.insert("cam".into(), camera);
     items.insert("sky".into(), json!({"kind": "sky@1", "params": {"top": [1, 1, 1, 1], "low": [1, 1, 1, 1],
         "ambient_top": [0, 0, 0], "ambient_low": [0, 0, 0], "environment": {"from": "sky", "intensity": 1}}}));
-    for (k, slabs) in stacks.iter().enumerate() {
-        let cell = k * cells_apart;
-        let [x, y] = center(cell);
+    for (k, (slabs, mut part)) in parts.enumerate() {
         items.insert(
-            format!("stack{cell}"),
+            format!("stack{k}"),
             json!({"kind": "material.slabs@1", "params": {"slabs": slabs}}),
         );
-        items.insert(
-            format!("ball{cell}"),
-            json!({"kind": "ball@1", "params": {"radius": RADIUS, "segments": 96},
-            "at": {"pos": [x, y, 0]}, "material": format!("stack{cell}")}),
-        );
+        part["material"] = json!(format!("stack{k}"));
+        items.insert(format!("part{k}"), part);
     }
     for (k, (id, item)) in items.iter_mut().enumerate() {
         item["id"] = json!(id);
@@ -86,8 +111,8 @@ fn furnace(stacks: &[Vec<Value>], cells_apart: usize) -> Value {
         item["order"] = json!(format!("a{k:04}"));
     }
     json!({
-        "format": 1, "id": "slabs-4008", "profile": "scene", "title": "Every stack in a furnace",
-        "description": "A #4008 fixture: a ball for each stack of white slabs, light 1 from everywhere.",
+        "format": 1, "id": "slabs-4008", "profile": "scene", "title": "Stacks in a furnace",
+        "description": "A #4008 fixture: stacks of slabs, light 1 from everywhere.",
         "size": [SIDE, SIDE], "camera": "cam", "seed": 4008, "transport": {"span": "1s"},
         "requires": {"modules": {"scene3d": "^1"}},
         "layers": {"main": {"writer": "agent:a", "title": "Main", "order": "a0"}},
@@ -237,5 +262,38 @@ fn a_clear_slab_over_black_sends_back_the_same_light_in_both_renderers() {
             "{} from the middle to the rim: raster {raster:.4?}, final {traced:.4?}",
             stack[1]
         );
+    }
+}
+
+#[test]
+fn no_smooth_slab_seen_near_edge_on_sends_back_more_than_it_receives() {
+    let black = vec![json!({"kind": "base", "color": [0, 0, 0]})];
+    let mut stacks: Vec<Vec<Value>> = (["conductor", "flake", "dielectric"].iter())
+        .flat_map(|kind| {
+            [0.032, 0.036, 0.05, 0.1].map(|roughness| {
+                vec![
+                    json!({"kind": "base"}),
+                    json!({"kind": kind, "roughness": roughness}),
+                ]
+            })
+        })
+        .collect();
+    stacks.push(black);
+    let from = [0.05, 0.1, 0.5];
+    let docs = from.map(|degrees| plates_seen_from(degrees, &stacks));
+    let middle_row = ACROSS / 2 * ACROSS;
+    for (renderer, frames) in ["raster", "final"].iter().zip(in_both("edge-on", &docs)) {
+        for (degrees, frame) in from.iter().zip(&frames) {
+            let light = |k: usize| ring_means(frame, middle_row + k);
+            for (k, stack) in stacks[..stacks.len() - 1].iter().enumerate() {
+                assert!(
+                    light(k).iter().all(|ring| *ring <= 1.0 + WITHIN),
+                    "{renderer}, {degrees} degrees from edge-on: {} sends back {:.4?}",
+                    stack[1],
+                    light(k)
+                );
+            }
+            assert!(light(stacks.len() - 1).iter().all(|ring| *ring < WITHIN));
+        }
     }
 }
