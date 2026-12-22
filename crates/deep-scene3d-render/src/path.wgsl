@@ -152,7 +152,9 @@ const PLANT_ALBEDO_DELTA: u32 = 256u;
 const PLANT_SAMPLER: u32 = 512u;
 const PLANT_SPEC_JACOBIAN: u32 = 1024u;
 const PLANT_FIBER_UNIFORM: u32 = 2048u;
+const PLANT_RADIUS_CM: u32 = 4096u;
 const PLANT_BRIGHT: u32 = 8192u;
+const PLANT_COAT_TWICE: u32 = 16384u;
 
 fn planted_on(bit: u32) -> bool {
     return (params.seed.w & bit) != 0u;
@@ -723,6 +725,7 @@ fn mat_bsdf(m: Mat, tint: vec4<f32>) -> Bsdf {
     b.film = m.atten.w;
     b.film_ior = m.film.x;
     b.film_nm = m.film.y;
+    b.film_over = min(ior_to_f0(m.coat.w, 1.0) * m.spec.rgb, vec3<f32>(1.0));
     b.sss = m.film.z;
     b.sss_color = select(m.sss.rgb, base, m.sss.r < 0.0);
     if (m.info.x & M_HAIR) != 0u {
@@ -1165,7 +1168,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
                 break;
             }
             var b = mat_bsdf(m, g.tint);
-            if scattered > 0u {
+            if scattered > 0u && params.path.w == 0u {
                 regularize(&b);
             }
             b.fh = 2.0 * group_pair(pseed, sample, g0 + 4u).x - 1.0;

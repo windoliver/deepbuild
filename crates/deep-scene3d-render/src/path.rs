@@ -22,11 +22,12 @@ const M_HAIR: u32 = 2;
 const I_PASS: u32 = 4;
 const I_CLEAR: u32 = 8;
 const TIE_SHIFT: u32 = 8;
-const SOURCES: [&str; 7] = [
+const SOURCES: [&str; 8] = [
     include_str!("path_sobol.wgsl"),
     include_str!("path_bsdf.wgsl"),
     include_str!("path_fiber.wgsl"),
     include_str!("thin_film.wgsl"),
+    include_str!("sheen.wgsl"),
     include_str!("path.wgsl"),
     include_str!("path_media.wgsl"),
     include_str!("path_walk.wgsl"),
@@ -34,7 +35,7 @@ const SOURCES: [&str; 7] = [
 const PROBE: &str = include_str!("path_probe.wgsl");
 const RESOLVE: &str = include_str!("path_resolve.wgsl");
 
-pub const PLANTED: [(&str, u32); 13] = [
+pub const PLANTED: [(&str, u32); 15] = [
     ("path_cut_short", 1),
     ("roulette_without_reweight", 2),
     ("final_camera_off_2deg", 4),
@@ -47,7 +48,9 @@ pub const PLANTED: [(&str, u32); 13] = [
     ("sampler_hash_per_sample", 512),
     ("specular_pdf_without_jacobian", 1024),
     ("fiber_draws_uniform_sphere", 2048),
+    ("radius_in_centimetres", 4096),
     ("final_light_1ev_bright", 8192),
+    ("coat_share_twice", 16384),
 ];
 
 pub fn planted_bits(name: &str) -> u32 {
@@ -67,6 +70,8 @@ pub struct Final {
     pub frame: u32,
     pub planted: u32,
     pub batch: u32,
+    pub unbiased: bool,
+    pub beam: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -183,6 +188,7 @@ struct Plan {
 }
 
 struct Built {
+    beam: bool,
     layout: wgpu::BindGroupLayout,
     path: wgpu::ComputePipeline,
     cells: wgpu::ComputePipeline,
@@ -634,7 +640,7 @@ impl Renderer {
                 asked.bounces,
                 asked.roulette_after,
                 lights.len() as u32,
-                asked.samples.max(1),
+                u32::from(asked.unbiased),
             ],
             env: match (cube, env) {
                 (Some(_), Some(e)) => [
@@ -672,18 +678,19 @@ impl Renderer {
     }
 
     pub(crate) fn path_pipelines(&mut self, device: &Device, format: wgpu::TextureFormat) {
-        if self
-            .paths
-            .built
-            .as_ref()
-            .is_some_and(|b| b.resolve_format == format)
+        let beam = self.paths.asked.is_some_and(|f| f.beam);
+        if (self.paths.built.as_ref()).is_some_and(|b| b.resolve_format == format && b.beam == beam)
         {
             return;
         }
+        let (source, entry) = match beam {
+            true => (probe_shader(), "beam_cs"),
+            false => (shader(), "path_cs"),
+        };
         let d = &device.device;
         let module = d.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some(PASS),
-            source: wgpu::ShaderSource::Wgsl(shader().into()),
+            source: wgpu::ShaderSource::Wgsl(source.into()),
         });
         let layout = group_layout(d);
         let pipeline_layout = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -729,7 +736,8 @@ impl Renderer {
         self.compiled += 5;
         self.names.push(PASS);
         self.paths.built = Some(Built {
-            path: compute("path_cs"),
+            beam,
+            path: compute(entry),
             layout,
             cells: compute("sky_cells_cs"),
             cdf: compute("sky_cdf_cs"),
@@ -1343,6 +1351,23 @@ fn probe_run(
     read_back(device, &out, 0, out_len)
 }
 
+pub fn material_values(
+    device: &Device,
+    m: &Material,
+    view: [f32; 4],
+    toward: &[[f32; 4]],
+    planted: u32,
+) -> Vec<[f32; 4]> {
+    let args = ProbeArgs {
+        count: [0, toward.len() as u32, 0, planted],
+        view,
+    };
+    let row = material_row([255; 3], [0.0; 3], 1.0, 1.0, Some(m));
+    let (n, seed) = (toward.len() as u32, (0, 0, planted));
+    let (entry, bytes) = ("bsdf_eval_cs", u64::from(n) * 16);
+    unpacked(&probe_run(device, entry, seed, args, row, toward, bytes, n))
+}
+
 pub fn sampler_values(
     device: &Device,
     seed: u64,
@@ -1375,7 +1400,7 @@ pub fn sampler_values(
     words.chunks(4).flat_map(|w| [w[0], w[1]]).collect()
 }
 
-fn view_of(degrees: f64) -> [f32; 4] {
+pub fn view_of(degrees: f64) -> [f32; 4] {
     let t = degrees.to_radians();
     [t.sin() as f32, 0.0, t.cos() as f32, 0.0]
 }

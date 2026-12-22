@@ -7,9 +7,11 @@ use deep_gpu::device::Device;
 
 use crate::{air, Job};
 
+pub mod shade_probe;
+
 pub use deep_canvas_scene3d::module::COLORED_PASS as PASS;
 
-pub const PLANTED: [&str; 12] = [
+pub const PLANTED: [&str; 15] = [
     "colored_into_depth",
     "colored_no_depth",
     "colored_key_omits_color",
@@ -22,6 +24,9 @@ pub const PLANTED: [&str; 12] = [
     "area_light_skips_horizon_clip",
     "transmission_nearest_level",
     "transmission_coarsest_past_last",
+    "coat_share_twice",
+    "coat_base_undimmed",
+    "ambient_dropped",
 ];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -55,6 +60,9 @@ impl Planted {
             ("area_light_skips_horizon_clip", 128),
             ("transmission_nearest_level", 256),
             ("transmission_coarsest_past_last", 512),
+            ("coat_share_twice", 1024),
+            ("coat_base_undimmed", 2048),
+            ("ambient_dropped", 4096),
         ]
         .iter()
         .filter(|(n, _)| self.has(n))

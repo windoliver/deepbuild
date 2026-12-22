@@ -13,7 +13,7 @@ pub fn apply(edit: &str, frame: &Frame, subject: Option<u32>) -> Result<Frame, S
     let needs_subject = || subject.ok_or_else(|| format!("{edit} needs the fixture's subject"));
     Ok(match edit {
         "crush_darkest_tenth" => crush_darkest_tenth(frame),
-        "cast_2_delta_e" => cast(frame, 2.0),
+        "cast_2_delta_e" => cast(frame, 2.0, |_| true),
         "move_subject_8px" => moved(frame, needs_subject()?, 8),
         "subject_mean_color" => mean_colored(frame, needs_subject()?),
         "blur_edges_1_5px" => blurred_edges(frame, needs_subject()?, 1.5),
@@ -31,13 +31,13 @@ fn crush_darkest_tenth(frame: &Frame) -> Frame {
     out
 }
 
-fn cast(frame: &Frame, by: f64) -> Frame {
+pub fn cast(frame: &Frame, by: f64, picked: impl Fn(usize) -> bool) -> Frame {
     let direction = [
         std::f64::consts::FRAC_1_SQRT_2,
         std::f64::consts::FRAC_1_SQRT_2,
     ];
     let mut out = frame.clone();
-    for i in 0..frame.pixels() {
+    for i in (0..frame.pixels()).filter(|i| picked(*i)) {
         let lab = lab_of_linear(frame.linear(i));
         let shifted = |t: f64| [lab[0], lab[1] + t * direction[0], lab[2] + t * direction[1]];
         let (mut lo, mut hi) = (0.0, 4.0 * by);

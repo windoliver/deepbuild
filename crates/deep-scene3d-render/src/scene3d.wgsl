@@ -779,12 +779,13 @@ struct Surface {
     sheen_ev: f32,
     // The flake lobe's α², widened where a cell is smaller than the pixel's footprint.
     flake_a2: f32,
+    film_f0: vec3<f32>,
 };
 
 // Our physically based BRDF: GGX with a height-correlated Smith visibility, Schlick's Fresnel
 // from F0 to F90, multiple scattering restored from the DFG table, over an energy-preserving
-// Lambert, under a clear coat (GGX at F0 0.04 with Kelemen's visibility) that takes what it
-// reflects from both. Diffuse and specular apart, per unit illuminance (× n·l outside).
+// Lambert, under a clear coat (GGX at F0 0.04 by its own n·v, KHR_materials_clearcoat) that takes
+// that share from both. Diffuse and specular apart, per unit illuminance (× n·l outside).
 struct Lobes {
     diffuse: vec3<f32>,
     spec: vec3<f32>,
@@ -850,19 +851,9 @@ fn lobes(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, s: Surface, a2: f32, dfg_v: v
         diffuse = s.base * (1.0 - s.metallic) * (1.0 - max(fd.r, max(fd.g, fd.b))) / PI;
     }
     if s.coat > 0.0 {
-        let ca = max(s.coat_rough * s.coat_rough, 0.002);
-        let fc = (0.04 + 0.96 * fc5) * s.coat;
-        // A coat with its own normal (#486) takes its own n·h, and its n·l where the caller
-        // multiplies by the base's.
-        var cnh = nh;
-        var cnl = 1.0;
-        if coat_bent {
-            cnh = max(dot(coat_n, h), 0.0);
-            cnl = max(dot(coat_n, l), 0.0) / nl;
-        }
-        let coat = ggx(cnh, ca * ca) * 0.25 / max(vh * vh, 1e-4) * fc * cnl;
-        diffuse = diffuse * (1.0 - fc);
-        spec = spec * (1.0 - fc) + vec3<f32>(coat);
+        let coat = coat_lobe(n, v, l, s);
+        diffuse = diffuse * coat.x;
+        spec = spec * coat.x + vec3<f32>(coat.y / nl);
     }
     return Lobes(diffuse * sss_keep, spec * spec_on());
 }
@@ -938,38 +929,6 @@ fn sss_entry(k: u32, i: u32) -> vec4<f32> {
 // 0 while the lights shade the share alone, else 1: what every specular term is times.
 fn spec_on() -> f32 {
     return select(1.0, 0.0, sss_only);
-}
-
-fn max3(c: vec3<f32>) -> f32 {
-    return max(c.r, max(c.g, c.b));
-}
-
-// Charlie's sheen distribution and Estevez and Kulla's visibility, as KHR_materials_sheen
-// gives them, at α = sheen roughness².
-fn sheen_d(nh: f32, a: f32) -> f32 {
-    let inv = 1.0 / a;
-    let sin2 = max(1.0 - nh * nh, 1e-7);
-    return (2.0 + inv) * pow(sin2, 0.5 * inv) / (2.0 * PI);
-}
-
-fn sheen_l(x: f32, a: f32) -> f32 {
-    let t = (1.0 - a) * (1.0 - a);
-    let p = mix(21.5473, 25.3245, t);
-    let q = mix(3.82987, 3.32435, t);
-    let r = mix(0.19823, 0.16801, t);
-    let u = mix(-1.97760, -1.27393, t);
-    let w = mix(-4.32054, -4.85967, t);
-    return p / (1.0 + q * pow(x, r)) + u * x + w;
-}
-
-// Λ(c), with L(0.5) given: it is the same for both directions.
-fn sheen_lambda(c: f32, a: f32, l5: f32) -> f32 {
-    return exp(select(2.0 * l5 - sheen_l(1.0 - c, a), sheen_l(c, a), c < 0.5));
-}
-
-fn sheen_v(nv: f32, nl: f32, a: f32) -> f32 {
-    let l5 = sheen_l(0.5, a);
-    return clamp(1.0 / ((1.0 + sheen_lambda(nv, a, l5) + sheen_lambda(nl, a, l5)) * 4.0 * nv * nl), 0.0, 1.0);
 }
 
 // The sheen lobe's directional albedo at (cos view, sheen roughness), bilinear, from the table
@@ -1219,7 +1178,7 @@ fn extra_lobes(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, s: Surface, a2: f32, df
     if irid > 0.0 {
         let nm = select(film.y, 400.0, planted(P_FILM_400));
         let fi = iridescence(film.x, vh, nm, f0);
-        let layer = (1.0 - max3(fi)) * diffuse + fi * dv * compensation(fi, dfg_v, off) * nl * sp;
+        let layer = (1.0 - max3(fi)) * diffuse + fi * dv * compensation(s.film_f0, dfg_v, off) * nl * sp;
         dielectric = mix(dielectric, layer, irid);
     }
     let metal = lobe_m * compensation(s.base, dfg_v, off) * nl * sp;
@@ -1247,12 +1206,9 @@ fn extra_lobes(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, s: Surface, a2: f32, df
         let flake = schlick3(col, vh) * ggx(fnh, fa2) * fvis * fnl * sp;
         out = mix(out, flake, film.z);
     }
-    if s.coat > 0.0 && !back {
-        let ca = max(s.coat_rough * s.coat_rough, 0.002);
-        let fc = (0.04 + 0.96 * pow(1.0 - vh, 5.0)) * s.coat;
-        let cn = select(n, coat_n, coat_bent);
-        let coat = ggx(max(dot(cn, h), 0.0), ca * ca) * 0.25 / max(vh * vh, 1e-4) * fc;
-        out = out * (1.0 - fc) + vec3<f32>(coat) * max(dot(cn, l), 0.0) * sp;
+    if s.coat > 0.0 {
+        let coat = coat_lobe(n, v, l, s);
+        out = out * coat.x + vec3<f32>(coat.y) * sp;
     }
     return out;
 }
@@ -1884,7 +1840,7 @@ fn pattern(id: u32, q: vec3<f32>, n: vec3<f32>, seed: u32) -> vec2<f32> {
 
 fn surface_of(in: MeshOut, local_n: vec3<f32>) -> Surface {
     var s = Surface(select(in.base.rgb, in.tangent.rgb, tinted_by_vertex(in)), in.surface.x, in.surface.y, in.surface.z,
-        in.specular.rgb, in.surface.w, in.specular.w, lobe_index(in), vec3<f32>(0.0), vec3<f32>(0.0), 0.0, 0.0);
+        in.specular.rgb, in.surface.w, in.specular.w, lobe_index(in), vec3<f32>(0.0), vec3<f32>(0.0), 0.0, 0.0, vec3<f32>(0.0));
     let id = (in.flags >> 9u) & 15u;
     if id != 0u {
         let t = pattern(id, in.local / max(in.base.w, 1e-6), local_n, in.flags >> 16u);
@@ -1910,7 +1866,7 @@ struct Arriving {
 
 fn arriving(li: Light, p: vec3<f32>, table: u32) -> Arriving {
     var l = -li.dir.xyz;
-    var e = li.color.rgb;
+    var e = li.color.rgb * select(1.0, SUN_RAISED, colored_planted(AMBIENT_DROPPED));
     if li.pos.w > 0.5 {
         let d = li.pos.xyz - p;
         let d2 = dot(d, d);
@@ -2063,7 +2019,9 @@ fn local_x(in: MeshOut) -> vec3<f32> {
     return select(vec3<f32>(0.0), g / len, len > 1e-8);
 }
 
-fn direct(in: MeshOut, n: vec3<f32>, s: Surface, spread: f32, curved: bool) -> Direct {
+fn direct(in: MeshOut, n: vec3<f32>, s0: Surface, spread: f32, curved: bool) -> Direct {
+    var s = s0;
+    s.film_f0 = film_normal(s);
     let v = view_at(in.world);
     var local_t = vec3<f32>(0.0);
     if planted(P_LOCAL_TANGENT) {

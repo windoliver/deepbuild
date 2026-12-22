@@ -116,6 +116,7 @@ mod timing;
 mod tone;
 mod touches;
 mod trails;
+mod truth;
 mod validation;
 mod video;
 mod view3d;

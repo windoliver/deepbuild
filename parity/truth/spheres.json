@@ -1,0 +1,268 @@
+{
+ "format": 1,
+ "id": "truth-spheres",
+ "profile": "scene",
+ "title": "truth-spheres",
+ "description": "Truth lane: spheres on a plane under a sun and a flat ambient. Every lit surface sends back about what the ambient sends, so the light that bounces between them matches it.",
+ "size": [
+  512,
+  512
+ ],
+ "camera": "cam",
+ "seed": 1396,
+ "transport": {
+  "span": "1s"
+ },
+ "requires": {
+  "modules": {
+   "scene3d": "^1"
+  }
+ },
+ "budget": {
+  "class": "showpiece"
+ },
+ "light_policy": {
+  "soft": {
+   "method": "pcss",
+   "filter_taps": 32,
+   "max_penumbra": 8
+  }
+ },
+ "layers": {
+  "main": {
+   "writer": "agent:parity",
+   "title": "main",
+   "order": "a0"
+  }
+ },
+ "items": {
+  "cam": {
+   "id": "cam",
+   "name": "cam",
+   "order": "a000",
+   "layer": "main",
+   "kind": "camera@1",
+   "params": {
+    "projection": "perspective",
+    "position": [
+     0,
+     4.2,
+     3.6
+    ],
+    "target": [
+     0,
+     0.1,
+     0
+    ],
+    "fov": 36,
+    "near": 0.05,
+    "far": 100
+   }
+  },
+  "sky": {
+   "id": "sky",
+   "name": "sky",
+   "order": "a001",
+   "layer": "main",
+   "kind": "sky@1",
+   "params": {
+    "top": [
+     0.15,
+     0.15,
+     0.15,
+     1
+    ],
+    "low": [
+     0.15,
+     0.15,
+     0.15,
+     1
+    ],
+    "ambient_top": [
+     0.15,
+     0.15,
+     0.15
+    ],
+    "ambient_low": [
+     0.15,
+     0.15,
+     0.15
+    ]
+   }
+  },
+  "sun": {
+   "id": "sun",
+   "name": "sun",
+   "order": "a002",
+   "layer": "main",
+   "kind": "light.sun@1",
+   "params": {
+    "illuminance": 2.66572976289502,
+    "color": [
+     1,
+     1,
+     1
+    ],
+    "shadow": true,
+    "angle": 2.5
+   },
+   "at": {
+    "rot": [
+     -45,
+     35,
+     0
+    ]
+   }
+  },
+  "grey": {
+   "id": "grey",
+   "name": "grey",
+   "order": "a003",
+   "layer": "main",
+   "kind": "material@1",
+   "params": {
+    "base_color": [
+     0.2,
+     0.2,
+     0.2,
+     1
+    ],
+    "metallic": 0,
+    "roughness": 1,
+    "specular_level": 0
+   }
+  },
+  "red": {
+   "id": "red",
+   "name": "red",
+   "order": "a004",
+   "layer": "main",
+   "kind": "material@1",
+   "params": {
+    "base_color": [
+     0.4,
+     0.15,
+     0.1,
+     1
+    ],
+    "metallic": 0,
+    "roughness": 1,
+    "specular_level": 0
+   }
+  },
+  "green": {
+   "id": "green",
+   "name": "green",
+   "order": "a005",
+   "layer": "main",
+   "kind": "material@1",
+   "params": {
+    "base_color": [
+     0.12,
+     0.24,
+     0.14,
+     1
+    ],
+    "metallic": 0,
+    "roughness": 1,
+    "specular_level": 0
+   }
+  },
+  "blue": {
+   "id": "blue",
+   "name": "blue",
+   "order": "a006",
+   "layer": "main",
+   "kind": "material@1",
+   "params": {
+    "base_color": [
+     0.12,
+     0.2,
+     0.42,
+     1
+    ],
+    "metallic": 0,
+    "roughness": 0.6
+   }
+  },
+  "plane": {
+   "id": "plane",
+   "name": "plane",
+   "order": "a007",
+   "layer": "main",
+   "kind": "mark.box@1",
+   "params": {
+    "size": [
+     40,
+     0.1,
+     40
+    ]
+   },
+   "at": {
+    "pos": [
+     0,
+     -0.05,
+     0
+    ]
+   },
+   "material": "grey"
+  },
+  "left": {
+   "id": "left",
+   "name": "left",
+   "order": "a008",
+   "layer": "main",
+   "kind": "ball@1",
+   "params": {
+    "radius": 0.4,
+    "segments": 256
+   },
+   "at": {
+    "pos": [
+     -0.95,
+     0.4,
+     0.1
+    ]
+   },
+   "material": "red"
+  },
+  "middle": {
+   "id": "middle",
+   "name": "middle",
+   "order": "a009",
+   "layer": "main",
+   "kind": "ball@1",
+   "params": {
+    "radius": 0.3,
+    "segments": 256
+   },
+   "at": {
+    "pos": [
+     0.05,
+     0.3,
+     0.65
+    ]
+   },
+   "material": "green"
+  },
+  "right": {
+   "id": "right",
+   "name": "right",
+   "order": "a010",
+   "layer": "main",
+   "kind": "ball@1",
+   "params": {
+    "radius": 0.5,
+    "segments": 256
+   },
+   "at": {
+    "pos": [
+     0.95,
+     0.5,
+     -0.35
+    ]
+   },
+   "material": "blue"
+  }
+ }
+}

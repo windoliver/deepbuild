@@ -9,10 +9,40 @@ const FOUR_FIXED_TAPS: u32 = 64u;
 const AREA_UNCLIPPED: u32 = 128u;
 const NEAREST_LEVEL: u32 = 256u;
 const COARSEST_PAST_LAST: u32 = 512u;
+const COAT_SHARE_TWICE: u32 = 1024u;
+const COAT_BASE_UNDIMMED: u32 = 2048u;
+const AMBIENT_DROPPED: u32 = 4096u;
+const SUN_RAISED: f32 = 1.45;
 override COLORED_PLANT: u32 = 0u;
 
 fn colored_planted(bit: u32) -> bool {
     return (bitcast<u32>(lights.fill_view.y) & bit) != 0u;
+}
+
+fn coat_lobe(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, s: Surface) -> vec2<f32> {
+    let cn = select(n, coat_n, coat_bent);
+    let nv = max(dot(cn, v), 1e-4);
+    let nl = max(dot(cn, l), 0.0);
+    let a = max(s.coat_rough * s.coat_rough, 0.002);
+    let a2 = a * a;
+    let share = (0.04 + 0.96 * pow(max(1.0 - nv, 0.0), 5.0)) * s.coat;
+    let vis = 0.5 / max(nl * sqrt(nv * nv * (1.0 - a2) + a2) + nv * sqrt(nl * nl * (1.0 - a2) + a2), 1e-6);
+    var under = 1.0 - share;
+    if colored_planted(COAT_SHARE_TWICE) {
+        under = under * under;
+    }
+    if colored_planted(COAT_BASE_UNDIMMED) {
+        under = 1.0;
+    }
+    return vec2<f32>(under, share * ggx(max(dot(cn, normalize(l + v)), 0.0), a2) * vis * nl);
+}
+
+fn film_normal(s: Surface) -> vec3<f32> {
+    if s.k == 0u || lobe(s.k, 4u).w <= 0.0 {
+        return vec3<f32>(0.0);
+    }
+    let film = lobe(s.k, 5u);
+    return iridescence(film.x, 1.0, film.y, lobe_f0(s));
 }
 
 fn mip_level(level: f32) -> f32 {

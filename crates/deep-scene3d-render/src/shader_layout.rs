@@ -135,6 +135,10 @@ pub(crate) fn lane() -> &'static Lane {
                 ),
             ),
             Module::new(
+                &["colored/shade_probe.wgsl"],
+                crate::colored::shade_probe::shader(),
+            ),
+            Module::new(
                 &["grid.wgsl", "grid_points.wgsl"],
                 concat!(include_str!("grid.wgsl"), include_str!("grid_points.wgsl")),
             ),

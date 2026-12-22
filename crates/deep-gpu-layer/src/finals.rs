@@ -51,6 +51,8 @@ pub(crate) struct Asked {
     bounces: u32,
     roulette_after: u32,
     denoise: bool,
+    unbiased: bool,
+    beam: bool,
     batch: u32,
     iou: f64,
     exposure: f64,
@@ -91,6 +93,14 @@ pub(crate) fn asked(
         Some("oidn") => true,
         Some(_) => return Err(bad("export.path.denoise is none or oidn")),
     };
+    let unbiased = path["unbiased"].as_bool().unwrap_or(false);
+    let biasing = [("denoise", denoise), ("stop", !path["stop"].is_null())];
+    if let Some((setting, _)) = biasing.iter().find(|(_, on)| unbiased && *on) {
+        return Err(Refusal::new(
+            "biased_reference",
+            format!("export.path.{setting} is on, and an unbiased final takes no setting that biases it"),
+        ));
+    }
     let unit = |k: &str, d: f64| -> Result<f64, Refusal> {
         match &export["match"][k] {
             Value::Null => Ok(d),
@@ -115,6 +125,8 @@ pub(crate) fn asked(
         bounces: whole("bounces", 8, 1, 255)?,
         roulette_after: whole("roulette_after", 3, 0, 255)?,
         denoise,
+        unbiased,
+        beam: path["beam"].as_bool().unwrap_or(false),
         batch: whole("batch", 0, 1, 65_536)?,
         iou: unit("iou", 0.99)?,
         exposure: unit("exposure", 0.33)?,
@@ -366,6 +378,13 @@ fn finisher(denoise: bool, app: Option<Planted>) -> Finish {
     })
 }
 
+fn adapter(app: &mut App) -> Value {
+    app.worker.run(|state| {
+        let traced_on = |c: &deep_gpu::seam::Choice| json!({"name": c.adapter.name, "driver": c.adapter.driver});
+        state.gpu.seam().map_or(Value::Null, traced_on)
+    })
+}
+
 pub(crate) fn blocked(app: &mut App) -> Option<String> {
     app.worker.run(|state| {
         let device = state.gpu.device();
@@ -389,6 +408,7 @@ struct Kept {
     key: String,
     hash: String,
     part: Option<Part>,
+    adapter: Value,
     matched: Vec<Value>,
 }
 
@@ -437,6 +457,7 @@ pub(crate) struct Run {
     bits: u32,
     seed: u64,
     store: Option<PathBuf>,
+    adapter: Value,
     base_key: Value,
     finish: Finish,
     position: u32,
@@ -444,6 +465,7 @@ pub(crate) struct Run {
     hashes: Vec<String>,
     traced: Vec<u64>,
     matched: Vec<Value>,
+    slab: Value,
     issues: Vec<Value>,
     oracle: Vec<Value>,
     match_s: Vec<f64>,
@@ -454,7 +476,7 @@ pub(crate) struct Run {
 struct Pending {
     n: u64,
     key: String,
-    cached: Option<(String, Vec<Value>)>,
+    cached: Option<(String, Vec<Value>, Value)>,
     reference: Option<Reference>,
     match_s: f64,
 }
@@ -503,6 +525,8 @@ impl Run {
                 "samples": asked.samples,
                 "bounces": asked.bounces,
                 "roulette_after": asked.roulette_after,
+                "unbiased": asked.unbiased,
+                "beam": asked.beam,
                 "denoise": if omits { Value::Null } else { denoise },
             },
             "planted": named,
@@ -515,6 +539,7 @@ impl Run {
             bits,
             seed: deep_canvas::document::seed(&args.doc),
             store: args.store.clone(),
+            adapter: adapter(app),
             base_key,
             asked,
             position: 0,
@@ -522,6 +547,7 @@ impl Run {
             hashes: Vec::new(),
             traced: Vec::new(),
             matched: Vec::new(),
+            slab: Value::Null,
             issues: Vec::new(),
             oracle: Vec::new(),
             match_s: Vec::new(),
@@ -556,7 +582,7 @@ impl Run {
         hex(k.to_string().as_bytes())
     }
 
-    fn cached(&self, key: &str) -> Option<(String, Vec<Value>, Vec<[f32; 4]>)> {
+    fn cached(&self, key: &str) -> Option<(String, Vec<Value>, Value, Vec<[f32; 4]>)> {
         let store = self.store.as_ref()?;
         let record: Value =
             serde_json::from_slice(&std::fs::read(record_path(store, key)).ok()?).ok()?;
@@ -569,6 +595,7 @@ impl Run {
         Some((
             hash,
             record["match"].as_array().cloned().unwrap_or_default(),
+            record["adapter"].clone(),
             light,
         ))
     }
@@ -589,7 +616,9 @@ impl Run {
         }
         let key = self.key(n);
         let (cached, light, reference, match_s) = match self.cached(&key) {
-            Some((hash, matched, light)) => (Some((hash, matched)), Some(light), None, 0.0),
+            Some((hash, matched, adapter, light)) => {
+                (Some((hash, matched, adapter)), Some(light), None, 0.0)
+            }
             None => {
                 session3::ask_final(app, None);
                 let started = std::time::Instant::now();
@@ -612,6 +641,8 @@ impl Run {
             frame,
             planted: self.bits,
             batch: self.asked.batch,
+            unbiased: self.asked.unbiased,
+            beam: self.asked.beam,
         };
         session3::ask_final(
             app,
@@ -646,14 +677,21 @@ impl Run {
             self.issues
                 .push(json!({"check": "frames.finite", "frame": n}));
         }
+        if let (true, Some(t)) = (self.asked.beam, traced.as_ref()) {
+            self.slab = json!({
+                "paths": t.color.len() as u64 * u64::from(t.samples),
+                "reflected": share(t.color.iter().map(|c| [c[0], c[1], c[2]])),
+                "transmitted": share(t.albedo.iter().copied()),
+            });
+        }
         let bytes: &[u8] = bytemuck::cast_slice(&light);
-        let (hash, matched, part) = match p.cached {
-            Some((hash, matched)) => (hash, matched, None),
+        let (hash, matched, adapter, part) = match p.cached {
+            Some((hash, matched, adapter)) => (hash, matched, adapter, None),
             None => {
                 self.traced.push(n);
                 let started = std::time::Instant::now();
                 let matched = match (p.reference.as_ref(), traced.as_ref()) {
-                    (Some(r), Some(t)) => matched(n, r, t),
+                    (Some(r), Some(t)) if !self.asked.beam => matched(n, r, t),
                     _ => Vec::new(),
                 };
                 self.match_s
@@ -662,7 +700,7 @@ impl Run {
                     .map(|store| Part::write(store, &p.key, bytes))
                     .transpose()
                     .map_err(|e| Refusal::new("not_written", e.to_string()))?;
-                (hex(bytes), matched, part)
+                (hex(bytes), matched, self.adapter.clone(), part)
             }
         };
         for m in &matched {
@@ -697,6 +735,7 @@ impl Run {
             key: p.key,
             hash,
             part,
+            adapter,
             matched,
         });
         Ok(())
@@ -721,7 +760,7 @@ impl Run {
                     std::fs::rename(&part.0, &at)
                         .map_err(|e| Refusal::new("not_written", e.to_string()))?;
                 }
-                let r = json!({"hash": k.hash, "match": k.matched});
+                let r = json!({"hash": k.hash, "match": k.matched, "adapter": k.adapter});
                 std::fs::write(&record, r.to_string())
                     .map_err(|e| Refusal::new("not_written", e.to_string()))?;
             }
@@ -744,12 +783,20 @@ impl Run {
         let mut f = json!({
             "frame_hashes": self.hashes,
             "samples": self.asked.samples,
+            "bounces": self.asked.bounces,
             "denoise": denoise,
             "match": self.matched,
             "traced": self.traced,
             "keys": self.keys,
             "timing": {"match": per_frame},
+            "adapters": self.kept.iter().map(|k| k.adapter.clone()).collect::<Vec<_>>(),
+            "stop": "none",
+            "roulette": "unbiased",
+            "regularized": !self.asked.unbiased,
         });
+        if self.asked.beam {
+            f["slab"] = self.slab;
+        }
         if self.asked.oracle.is_some() {
             f["oracle"] = json!(self.oracle);
         }
@@ -798,6 +845,18 @@ fn matched(n: u64, reference: &Reference, traced: &Traced) -> Vec<Value> {
             json!({"frame": n, "item": item, "iou": iou, "ev": ev})
         })
         .collect()
+}
+
+fn share(pixels: impl Iterator<Item = [f32; 3]> + Clone) -> Value {
+    let count = pixels.clone().count() as f64;
+    let of = |c: usize| {
+        let values = pixels.clone().map(|p| f64::from(p[c]));
+        let mean = values.clone().sum::<f64>() / count;
+        let spread = values.map(|v| (v - mean).powi(2)).sum::<f64>();
+        (mean, (spread / (count - 1.0) / count).sqrt())
+    };
+    let [r, g, b] = [of(0), of(1), of(2)];
+    json!({"share": [r.0, g.0, b.0], "error": [r.1, g.1, b.1]})
 }
 
 fn luminance(c: [f32; 3]) -> f64 {

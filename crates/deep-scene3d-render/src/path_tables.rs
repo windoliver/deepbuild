@@ -84,30 +84,6 @@ fn dfg(mu: f64, rough: f64) -> [f64; 2] {
     [sa / n, sb / n]
 }
 
-fn sheen(mu: f64, rough: f64) -> f64 {
-    let a = rough.max(0.07);
-    let inv = 1.0 / a;
-    let mut sum = 0.0;
-    for y in 0..GRID {
-        for x in 0..GRID {
-            let u = [
-                (x as f64 + 0.5) / GRID as f64,
-                (y as f64 + 0.5) / GRID as f64,
-            ];
-            let r = u[0].sqrt();
-            let phi = 2.0 * PI * u[1];
-            let wi = [r * phi.cos(), r * phi.sin(), (1.0 - u[0]).max(0.0).sqrt()];
-            let wo = [(1.0 - mu * mu).max(0.0).sqrt(), 0.0, mu];
-            let h = norm([wo[0] + wi[0], wo[1] + wi[1], wo[2] + wi[2]]);
-            let s2 = (1.0 - h[2] * h[2]).max(0.0);
-            let d = (2.0 + inv) * s2.powf(0.5 * inv) / (2.0 * PI);
-            let v = 1.0 / (4.0 * (wi[2] + mu - wi[2] * mu));
-            sum += d * v * PI;
-        }
-    }
-    sum / (GRID * GRID) as f64
-}
-
 fn kept_at_height(wo: V, a: f64, v: V, z: f64) -> f64 {
     let s = (1.0 - z * z).max(0.0).sqrt();
     let zz = z + v[2];
@@ -364,7 +340,9 @@ pub fn build() -> Vec<f32> {
     let lit = in_parallel(SIDE, |j| {
         let rough = rough_at(j);
         let rows: Vec<[f64; 2]> = (0..SIDE).map(|i| dfg(mu_at(i), rough)).collect();
-        let sheens: Vec<f64> = (0..SIDE).map(|i| sheen(mu_at(i), rough)).collect();
+        let sheens: Vec<f64> = (0..SIDE)
+            .map(|i| crate::albedo::sheen_albedo(mu_at(i), rough))
+            .collect();
         (rows, sheens)
     });
     for (j, (rows, sheens)) in lit.iter().enumerate() {
