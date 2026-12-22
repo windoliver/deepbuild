@@ -220,7 +220,9 @@ impl Core {
     }
 
     pub fn page_docs(&self) -> Vec<(String, Value)> {
-        let current = |(session, p): (&String, &Page)| Some((session.clone(), self.current(&p.doc)?.doc.clone()));
+        let current = |(session, p): (&String, &Page)| {
+            Some((session.clone(), self.current(&p.doc)?.doc.clone()))
+        };
         self.pages.iter().filter_map(current).collect()
     }
 
