@@ -36,8 +36,15 @@ passes. `lane.json` runs the folder alone, since it shares the GPU.
 
 ## At the base
 
-Not recorded yet: the run at `658b8cd641` was still building `deep-gpu` when these files were committed. What it answers
-goes in `BASE-FAILURE.txt`.
+`BASE-FAILURE.txt` holds the one run at `658b8cd641`: 10 of the 12 tests fail. The base accepts the scene and renders
+every final it is asked for without a planted program.
+
+- AC1 is `BLOCKED:` for want of the spike's record, and AC3 because the Mac is an Apple M5 Max.
+- AC2's and AC4's finals complete and their receipts name no `tile`; AC5's frame names no `trace_peak_bytes`.
+- AC6's final carries on past the lost device: it names no frame, leaves four pictures in `out` and stores all four
+  frames, so the rerun traces none.
+- The four twins that need a planted program fail as the base refuses the name, so none of them is shown to be caught
+  yet. AC1's and AC3's twins pass: they judge wrong inputs and need no program.
 
 ## Assumed surfaces
 
