@@ -203,6 +203,30 @@ pub fn hull(input: &[V3]) -> Option<Hull> {
 }
 
 impl Hull {
+    pub fn ends(&self) -> [V3; 2] {
+        [f64::min, f64::max].map(|far: fn(f64, f64) -> f64| {
+            let each = self.points.iter().copied();
+            each.reduce(|a, b| [0, 1, 2].map(|k| far(a[k], b[k])))
+                .unwrap_or_default()
+        })
+    }
+
+    pub fn thickness(&self) -> f64 {
+        let through = |f: &Face| {
+            let far = self.points.iter().map(|q| f.d - dot(f.n, *q));
+            far.fold(0.0, f64::max)
+        };
+        self.faces.iter().map(through).fold(f64::INFINITY, f64::min)
+    }
+
+    pub fn volume(&self) -> f64 {
+        let cone = |f: &Face| {
+            let [a, b, c] = f.v.map(|i| sub(self.points[i], self.points[0]));
+            dot(a, cross(b, c)) / 6.0
+        };
+        self.faces.iter().map(cone).sum()
+    }
+
     pub fn outside(&self, q: V3) -> f64 {
         self.faces
             .iter()

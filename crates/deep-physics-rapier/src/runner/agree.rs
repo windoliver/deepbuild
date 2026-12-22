@@ -168,20 +168,20 @@ impl Run {
             Ok(x) => x,
             Err(e) => return Some(e),
         };
-        let made = match shapes::resolve(Some(scene), doc, shapes::planted_lod()) {
-            Ok(r) => r,
-            Err(e) => return Some(refused(&e)),
+        let resolved = |lod| shapes::resolve(Some(scene), doc, lod);
+        let coarse = shapes::planted_lod().then(|| resolved(true)).transpose();
+        let (drawn, coarse) = match (resolved(false), coarse) {
+            (Ok(drawn), Ok(coarse)) => (drawn, coarse),
+            (Err(e), _) | (_, Err(e)) => return Some(refused(&e)),
         };
-        let drawn = match shapes::resolve(Some(scene), doc, false) {
-            Ok(r) => r,
-            Err(e) => return Some(refused(&e)),
-        };
+        let made = coarse.as_ref().unwrap_or(&drawn);
         let mut failures = Vec::new();
         let mut rays = 0usize;
         let mut failing = 0usize;
+        let mut largest: Option<(f64, Value)> = None;
         for name in names {
             let found = |all: &[Resolved]| all.iter().position(|r| r.id == name);
-            let (Some(m), Some(d)) = (found(&made), found(&drawn)) else {
+            let (Some(m), Some(d)) = (found(made), found(&drawn)) else {
                 failures.push(json!({"shape": name, "ray": null, "gap": null, "what": format!("shape {name} is no shape built from a source in this world")}));
                 continue;
             };
@@ -271,6 +271,7 @@ impl Run {
                         max,
                     })
                     .map(|h| h.distance);
+                    let at = |t: f64| add(from, scaled(g.dir, t));
                     let gap = match (drawn_hit, shape_hit) {
                         (None, None) => None,
                         (drawn, Some(s)) => {
@@ -278,26 +279,32 @@ impl Run {
                             let close = drawn.is_some_and(|t| (s - t).abs() <= tolerance);
                             let off = match close {
                                 true => 0.0,
-                                false => gap_to(&tris, add(from, scaled(g.dir, s))),
+                                false => gap_to(&tris, at(s)),
                             };
                             match (off > if inside { late } else { early }, drawn) {
-                                (true, _) => Some((off, if inside { "inside" } else { "outside" })),
+                                (true, _) => {
+                                    Some((off, if inside { "inside" } else { "outside" }, at(s)))
+                                }
                                 (false, Some(t)) if s > t + tolerance => {
-                                    let p = add(from, scaled(g.dir, t));
-                                    (!within(p, far)).then(|| (shape_gap(p), "missing"))
+                                    let p = at(t);
+                                    (!within(p, far)).then(|| (shape_gap(p), "missing", p))
                                 }
                                 _ => None,
                             }
                         }
                         (Some(t), None) => {
-                            let p = add(from, scaled(g.dir, t));
-                            (!within(p, far)).then(|| (shape_gap(p), "missing"))
+                            let p = at(t);
+                            (!within(p, far)).then(|| (shape_gap(p), "missing", p))
                         }
                     };
-                    let Some((gap, side)) = gap else {
+                    let Some((gap, side, at)) = gap else {
                         continue;
                     };
                     failing += 1;
+                    if largest.as_ref().is_none_or(|(most, _)| gap > *most) {
+                        let worst = json!({"shape": name, "gap": gap, "at": at, "side": side});
+                        largest = Some((gap, worst));
+                    }
                     if failures.len() < REPORTED * names_len(call) {
                         failures.push(json!({"shape": name, "ray": {"grid": g.name, "index": k, "from": from, "dir": g.dir},
                                              "gap": gap, "side": side, "drawn": drawn_hit, "collided": shape_hit}));
@@ -306,10 +313,12 @@ impl Run {
             }
         }
         let verdict = if failures.is_empty() { "PASS" } else { "FAIL" };
-        Some(
-            json!({"ok": true, "kind": "physics.agree", "verdict": verdict, "failures": failures,
-                    "result": {"rays": rays, "failing": failing, "tolerance": tolerance}}),
-        )
+        let mut reply = json!({"ok": true, "kind": "physics.agree", "verdict": verdict, "failures": failures,
+                    "result": {"rays": rays, "failing": failing, "tolerance": tolerance}});
+        if let Some((_, worst)) = largest {
+            reply["largest"] = worst;
+        }
+        Some(reply)
     }
 }
 

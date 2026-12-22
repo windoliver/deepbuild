@@ -9,6 +9,9 @@ use crate::utils::{self, SortedPair};
 use alloc::vec::Vec;
 use core::f64; // for .abs(), .sqrt(), and .sin_cos()
 
+// DeepBuild patch (windoliver/deepbuild#6272): a face the merge below bends goes back to its flat parts.
+mod bends;
+
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(
     feature = "rkyv",
@@ -473,6 +476,8 @@ impl ConvexPolyhedron {
                 e.deleted = true;
             }
         }
+        // DeepBuild patch (windoliver/deepbuild#6272): a face the merge above bent goes back to its flat parts.
+        bends::split(&points, &triangles, &mut edges);
 
         /*
          * Extract faces by following  contours.

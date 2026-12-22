@@ -10,11 +10,12 @@ use crate::glb;
 
 const KEPT: &str = "physics.assets";
 
-pub const PLANTED: [&str; 4] = [
+pub const PLANTED: [&str; 5] = [
     "part_from_lod1",
     "decompose_thread_order",
     "box_axis_aligned",
     "inset_declared_zero",
+    "hull_dropped_quietly",
 ];
 
 thread_local! {

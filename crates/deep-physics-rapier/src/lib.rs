@@ -78,7 +78,7 @@ mod twin;
 mod tyre;
 mod vehicle;
 pub use resolved::{build, build_2d};
-use rigid_shapes::{centred, shared};
+use rigid_shapes::{centred, shared, solid, unbuilt};
 pub use twin::Twin;
 pub use vehicle::Plant as VehiclePlant;
 
@@ -386,16 +386,11 @@ impl Rapier {
             ));
             return None;
         }
-        let Some(shared) = shared(&w.shapes, shape) else {
-            out.push(refusal(
-                "out_of_range",
-                format!("shapes/{}", u.shape),
-                Value::Null,
-                format!(
-                    "{} builds no shape: its points are flat or its triangles degenerate",
-                    u.shape
-                ),
-            ));
+        let weighed = b.kind == BodyKind::Dynamic;
+        let Some(shared) = solid(&w.shapes, shape, weighed) else {
+            if shapes::planted() != Some("hull_dropped_quietly") {
+                out.extend(unbuilt(&w.shapes, &u.shape, weighed));
+            }
             return None;
         };
         let mut c = ColliderBuilder::new(shared);
@@ -1376,7 +1371,7 @@ impl Backend for Rapier {
     }
 
     fn vehicles(&self) -> Vec<VehicleState> {
-        self.vehicles.read()
+        self.vehicles.read(&self.world)
     }
 
     fn drivetrains(&self) -> Vec<deep_canvas_physics::backend::DriveState> {
