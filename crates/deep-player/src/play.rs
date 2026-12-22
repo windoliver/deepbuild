@@ -118,6 +118,7 @@ pub struct Played {
     profiles_taken: i64,
     baked: Option<Value>,
     copy_shown: Option<CopyFrame>,
+    replay_shown: Option<CopyFrame>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -214,6 +215,7 @@ impl Played {
             profiles_taken: 0,
             baked: None,
             copy_shown: None,
+            replay_shown: None,
         })
     }
 
@@ -401,6 +403,7 @@ impl Played {
             self.session.load(&mut self.sched, &baked);
             self.doc = baked;
             self.copy_shown = None;
+            self.replay_shown = None;
             self.t = -1;
         }
         let t = t.clamp(0, self.span);
@@ -424,6 +427,33 @@ impl Played {
         let Some(arrays) = arrays() else {
             return;
         };
+        self.load_copy(arrays, |_| {});
+        self.copy_shown = Some(shown);
+        self.replay_shown = None;
+        self.frame_loaded(shown.t);
+    }
+
+    pub fn frame_replay(&mut self, opened: CopyFrame, level: &Value, t: i64) {
+        if self.replay_shown != Some(opened) {
+            let arrays = level["arrays"].as_object().cloned().unwrap_or_default();
+            self.load_copy(arrays, |form| {
+                form.retain(|field, _| !["card", "shots", "transitions"].contains(&field.as_str()));
+                form.insert("camera".into(), level["camera"].clone());
+                if let Some(items) = form["items"].as_object_mut() {
+                    items.retain(|id, _| level["items"].get(id).is_some());
+                }
+            });
+            self.replay_shown = Some(opened);
+            self.copy_shown = None;
+        }
+        self.frame_loaded(t);
+    }
+
+    fn load_copy(
+        &mut self,
+        arrays: Map<String, Value>,
+        change: impl FnOnce(&mut Map<String, Value>),
+    ) {
         let baked = match self.baked.take() {
             Some(baked) => baked,
             None => std::mem::take(&mut self.doc),
@@ -431,6 +461,7 @@ impl Played {
         let mut form = baked.clone();
         let held = form["arrays"].as_object().cloned().unwrap_or_default();
         form["arrays"] = Value::Object(held.into_iter().chain(arrays).collect());
+        change(form.as_object_mut().expect("a played form"));
         let _ = deep_play::logic::column_view(self.sealed, &mut form, 0);
         let items = form["items"].take();
         let drawn = (items.as_object().into_iter().flatten())
@@ -441,8 +472,10 @@ impl Played {
         form["items"] = items;
         self.doc = form;
         self.baked = Some(baked);
-        self.copy_shown = Some(shown);
-        self.t = shown.t.max(0);
+    }
+
+    fn frame_loaded(&mut self, t: i64) {
+        self.t = t.max(0);
         self.session.set_readings(self.readings_at(self.t));
         let view: [Value; 6] = Default::default();
         self.session
@@ -1177,12 +1210,12 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
 
 // The logic module's sets (#1490: game2d and full) run the logic item this test plays.
 #[cfg(all(test, feature = "game2d"))]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     /// crates/deep-logic/src/fixture.wat, as deep-show's logic_canvas test holds it: writes
     /// `steps` (the steps run) at 0 and `presses` (the sum of each step's entry counts) at 8.
-    const COUNTER: &str = "0061736d0100000001050160017e0003030200000504010101010617047f004180080b7f004180100b7f0141000b7f0141000b072f05066d656d6f727902000872656164735f61740300097772697465735f6174030104696e69740000047374657000010a290202000b2400230241016a240223034180082802006a2403418010230236020041881023033602000b0028046e616d65020e020001000473656564010100016b07110202057374657073030770726573736573";
+    pub(crate) const COUNTER: &str = "0061736d0100000001050160017e0003030200000504010101010617047f004180080b7f004180100b7f0141000b7f0141000b072f05066d656d6f727902000872656164735f61740300097772697465735f6174030104696e69740000047374657000010a290202000b2400230241016a240223034180082802006a2403418010230236020041881023033602000b0028046e616d65020e020001000473656564010100016b07110202057374657073030770726573736573";
     const MS: i64 = FLICKS / 1000;
 
     fn press(ms: i64) -> Value {
