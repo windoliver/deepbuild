@@ -179,6 +179,9 @@ fn regularize(b: ptr<function, Bsdf>) {
     (*b).ca = alpha_of((*b).crough);
     (*b).grough = max((*b).grough, REGULAR_ROUGHNESS);
     (*b).ga = alpha_of((*b).grough);
+    if USES_ANISOTROPY {
+        brush(b);
+    }
 }
 
 fn luminance(c: vec3<f32>) -> f32 {
@@ -282,6 +285,11 @@ struct Bsdf {
     film_nm: f32,
     sss: f32,
     sss_color: vec3<f32>,
+    tint: vec3<f32>,
+    stretch: f32,
+    wide: f32,
+    even: f32,
+    coat_n: vec3<f32>,
     layer: f32,
     ce: f32,
     es_o: vec3<f32>,
@@ -314,13 +322,13 @@ struct Sampled {
     lobe: u32,
 };
 
-fn spec_e(b: Bsdf, mu: f32) -> vec3<f32> {
-    let ab = table_dfg(mu, b.rough);
+fn spec_e(b: Bsdf, w: vec3<f32>) -> vec3<f32> {
+    let ab = table_dfg(w.z, layer_rough(b, w));
     return b.f0 * ab.x + b.f90 * ab.y;
 }
 
 fn spec_e_avg(b: Bsdf) -> vec3<f32> {
-    let ab = table_dfg_avg(b.rough);
+    let ab = table_dfg_avg(select(b.rough, sqrt(b.even), brushed(b)));
     return b.f0 * ab.x + b.f90 * ab.y;
 }
 
@@ -343,10 +351,14 @@ fn film_reflectance(b: Bsdf, cos_i: f32, eta: f32) -> vec3<f32> {
 }
 
 fn film_transmittance(b: Bsdf, r: vec3<f32>, cos_i: f32, eta: f32) -> vec3<f32> {
+    var t = vec3<f32>(1.0) - r;
     if (b.planted & PLANT_FILM_ADDED) != 0u {
-        return vec3<f32>(1.0 - fresnel_dielectric(cos_i, eta));
+        t = vec3<f32>(1.0 - fresnel_dielectric(cos_i, eta));
     }
-    return vec3<f32>(1.0) - r;
+    if USES_GLASS_COLOR {
+        t = t * b.tint;
+    }
+    return t;
 }
 
 fn metal_ms(b: Bsdf, oz: f32, iz: f32) -> vec3<f32> {
@@ -368,7 +380,7 @@ fn lobe_eval(k: u32, b: Bsdf, wo: vec3<f32>, wi: vec3<f32>) -> vec4<f32> {
         if iz <= 0.0 || oz <= 0.0 {
             return vec4<f32>(0.0);
         }
-        let ei = spec_e(b, iz);
+        let ei = spec_e(b, wi);
         let avg = spec_e_avg(b);
         var d = b.base * INV_PI;
         if b.drough > 0.0 {
@@ -397,6 +409,9 @@ fn lobe_eval(k: u32, b: Bsdf, wo: vec3<f32>, wi: vec3<f32>) -> vec4<f32> {
     }
     if k == L_FIBER {
         return fiber_eval(b, wo, wi);
+    }
+    if stretches(k, b) {
+        return brush_eval(k, b, wo, wi);
     }
     var a = b.a;
     if k == L_COAT {
@@ -592,6 +607,9 @@ fn lobe_sample(k: u32, b: Bsdf, wo: vec3<f32>, u_lobe: f32, u4: vec4<f32>) -> Sa
         out.weight = select(vec3<f32>(0.0), e.xyz / e.w, e.w > 0.0);
         return out;
     }
+    if stretches(k, b) {
+        return brush_sample(k, b, wo, u.xy);
+    }
     var a = b.a;
     if k == L_COAT {
         a = b.ca;
@@ -641,9 +659,16 @@ fn lobe_sample(k: u32, b: Bsdf, wo: vec3<f32>, u_lobe: f32, u4: vec4<f32>) -> Sa
     return out;
 }
 
+fn facing(k: u32, b: Bsdf, w: vec3<f32>) -> vec3<f32> {
+    if USES_COAT_NORMAL && k == L_COAT {
+        return to_local(basis(b.coat_n), w);
+    }
+    return w;
+}
+
 fn lobe_is_delta(k: u32, b: Bsdf) -> bool {
     if k == L_METAL || k == L_SPEC {
-        return b.a <= DELTA_ALPHA;
+        return b.a <= DELTA_ALPHA && !stretches(k, b);
     }
     if k == L_COAT {
         return b.ca <= DELTA_ALPHA;
@@ -690,11 +715,11 @@ fn lobe_scale(k: u32, b: Bsdf) -> f32 {
 
 fn bsdf_weights(b: ptr<function, Bsdf>, wo: vec3<f32>) {
     let mu = max(wo.z, 1e-4);
-    let ce = coat_e(*b, mu);
+    let ce = coat_e(*b, max(facing(L_COAT, *b, wo).z, 1e-4));
     let se = luminance((*b).sheen) * table_sheen(mu, (*b).srough);
     (*b).layer = (1.0 - ce) * (1.0 - clamp(se, 0.0, 1.0));
     (*b).ce = ce;
-    (*b).es_o = spec_e(*b, mu);
+    (*b).es_o = spec_e(*b, vec3<f32>(wo.xy, mu));
     let base = (*b).layer * (1.0 - (*b).metallic);
     let opaque = base * (1.0 - (*b).trans);
     var w: array<f32, 8>;
@@ -727,10 +752,10 @@ fn bsdf_eval(b: Bsdf, wo: vec3<f32>, wi: vec3<f32>) -> vec4<f32> {
     var f = vec3<f32>(0.0);
     var pdf = 0.0;
     for (var k = 0u; k < LOBES; k++) {
-        if b.w[k] <= 0.0 || k == L_SSS || lobe_is_delta(k, b) {
+        if b.w[k] <= 0.0 || k == L_SSS || lobe_is_delta(k, b) || (USES_COAT_NORMAL && k == L_COAT && wi.z <= 0.0) {
             continue;
         }
-        let e = lobe_eval(k, b, wo, wi);
+        let e = lobe_eval(k, b, facing(k, b, wo), facing(k, b, wi));
         f += e.xyz * lobe_scale(k, b);
         pdf += b.w[k] * e.w;
     }
@@ -761,8 +786,12 @@ fn bsdf_sample(b: Bsdf, wo: vec3<f32>, u_lobe: f32, u: vec4<f32>) -> Sampled {
     if chosen == LOBES {
         return out;
     }
-    var s = lobe_sample(chosen, b, wo, u_lobe, vec4<f32>(picked.y, u.yzw));
-    if s.pdf <= 0.0 {
+    var s = lobe_sample(chosen, b, facing(chosen, b, wo), u_lobe, vec4<f32>(picked.y, u.yzw));
+    if USES_COAT_NORMAL && chosen == L_COAT {
+        s.wi = basis(b.coat_n) * s.wi;
+        s.wi.z = select(s.wi.z, abs(s.wi.z), s.delta);
+    }
+    if s.pdf <= 0.0 || (USES_COAT_NORMAL && chosen == L_COAT && s.wi.z <= 0.0) {
         return out;
     }
     if s.delta || chosen == L_FIBER || chosen == L_SSS {

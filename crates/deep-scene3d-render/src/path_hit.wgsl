@@ -106,6 +106,15 @@ fn hit_overlay(m: ptr<function, Mat>, o: MatOut, sheen: vec4<f32>) {
     if (wrote & 8388608u) != 0u {
         (*m).atten.w = clamp(o.aniso.z, 0.0, 1.0);
     }
+    if (wrote & 1048576u) != 0u {
+        (*m).film.w = clamp(o.aniso.x, -1.0, 1.0);
+        (*m).sss.w = radians(o.aniso.y);
+    }
+}
+
+fn hit_faced(m: Mat, g: Geo, wo: vec3<f32>) -> vec3<f32> {
+    let n = select(g.ns, g.ng, m.coat.z > 0.0 && g.creased);
+    return select(-n, n, dot(g.ng, wo) >= 0.0);
 }
 
 fn hit_surface(row: Inst, hit: Hit, arrived: Arrived, wo: vec3<f32>, m: ptr<function, Mat>, g: ptr<function, Geo>) {
@@ -117,10 +126,16 @@ fn hit_surface(row: Inst, hit: Hit, arrived: Arrived, wo: vec3<f32>, m: ptr<func
         if (o.wrote.x & 128u) != 0u {
             bend = vec4<f32>(o.normal.xyz, 1.0);
         }
+        if USES_COAT_NORMAL && (o.wrote.x & 256u) != 0u {
+            (*g).coat_n = hit_bent(at, hit_faced(*m, *g, wo), o.coat_normal.xyz);
+        }
     }
     if (*g).tint.w > 0.5 {
         (*m).base = vec4<f32>((*g).tint.rgb, (*m).base.a);
         (*g).tint.w = 0.0;
+    }
+    if USES_PATTERN {
+        draw_pattern(hit, footprint(arrived, hit.t), m, g);
     }
     (*m).base = hit_painted(at, (*m).base);
     if (HIT_MAPS & 30u) != 0u {
@@ -139,10 +154,8 @@ fn hit_surface(row: Inst, hit: Hit, arrived: Arrived, wo: vec3<f32>, m: ptr<func
         }
     }
     if bend.w > 0.0 {
-        let n = select((*g).ns, (*g).ng, (*m).coat.z > 0.0 && (*g).creased);
-        let facing = dot((*g).ng, wo) >= 0.0;
-        let b = hit_bent(at, select(-n, n, facing), bend.xyz);
-        (*g).ns = select(-b, b, facing);
+        let b = hit_bent(at, hit_faced(*m, *g, wo), bend.xyz);
+        (*g).ns = select(-b, b, dot((*g).ng, wo) >= 0.0);
         (*g).creased = false;
     }
 }

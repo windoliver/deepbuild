@@ -2,13 +2,14 @@ use std::collections::BTreeMap;
 
 use bytemuck::{Pod, Zeroable};
 use deep_gpu::device::Device;
+use serde_json::Value;
 
-use super::{blank, material_row, read_back, shader, storage, tables, unpacked, Mat, Params};
+use super::{blank, material_row, read_back, shader, storage, tables, unpacked, Mat, Params, Uses};
 
 const PROBE: &str = include_str!("../path_probe.wgsl");
 
-pub fn probe_shader() -> String {
-    format!("{}{PROBE}", shader())
+pub(crate) fn probe_shader(uses: Uses) -> String {
+    format!("{}{PROBE}", shader(uses))
 }
 
 pub const LOBE_NAMES: [(&str, u32); 6] = [
@@ -20,10 +21,10 @@ pub const LOBE_NAMES: [(&str, u32); 6] = [
     ("fiber", 7),
 ];
 
-pub fn probe_material(lobe: &str, roughness: f64) -> Option<(u32, Mat)> {
+pub fn probe_material(lobe: &str, roughness: f64, anisotropy: &Value) -> Option<(u32, Mat)> {
     let index = LOBE_NAMES.iter().find(|(n, _)| *n == lobe)?.1;
     let r = roughness;
-    let params = match lobe {
+    let mut params = match lobe {
         "diffuse" => {
             serde_json::json!({"base_color": [1, 1, 1, 1], "metallic": 0, "specular_level": 0, "diffuse_roughness": r})
         }
@@ -41,6 +42,9 @@ pub fn probe_material(lobe: &str, roughness: f64) -> Option<(u32, Mat)> {
             serde_json::json!({"base_color": [1, 1, 1, 1], "hair": {"melanin": 0, "roughness": r, "azimuthal_roughness": r}})
         }
     };
+    if !anisotropy.is_null() {
+        params["anisotropy"] = anisotropy.clone();
+    }
     let material = serde_json::json!({"kind": "material@1", "params": params});
     let item = serde_json::json!({"material": "probe"});
     let look = deep_canvas_scene3d::look::Look3::from_roles(BTreeMap::new());
@@ -70,9 +74,13 @@ fn probe_run(
     invocations: u32,
 ) -> Vec<u8> {
     let d = &device.device;
+    let uses = Uses {
+        anisotropy: mat.film[3] != 0.0,
+        ..Uses::default()
+    };
     let module = d.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some("scene3d.path.probe"),
-        source: wgpu::ShaderSource::Wgsl(probe_shader().into()),
+        source: wgpu::ShaderSource::Wgsl(probe_shader(uses).into()),
     });
     let pipeline = d.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
         label: Some("scene3d.path.probe"),

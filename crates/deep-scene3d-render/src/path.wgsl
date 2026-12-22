@@ -328,6 +328,7 @@ struct Geo {
     tangent: vec3<f32>,
     tint: vec4<f32>,
     creased: bool,
+    coat_n: vec3<f32>,
 };
 
 const CREASE_COS: f32 = 0.8660254;
@@ -790,6 +791,12 @@ fn mat_bsdf(m: Mat, tint: vec4<f32>) -> Bsdf {
     b.film_nm = m.film.y;
     b.sss = m.film.z;
     b.sss_color = select(m.sss.rgb, base, m.sss.r < 0.0);
+    b.tint = vec3<f32>(1.0);
+    b.coat_n = vec3<f32>(0.0, 0.0, 1.0);
+    if USES_ANISOTROPY {
+        b.stretch = m.film.w * m.film.w;
+        brush(&b);
+    }
     if (m.info.x & M_HAIR) != 0u {
         b.fiber = true;
         b.sigma = m.hair.rgb;
@@ -1086,12 +1093,20 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
                 }
                 let ior = channel_ior(b.eta, m.sheen.w, channel);
                 b.eta = select(1.0 / ior, ior, entering);
+                if entering {
+                    b.tint = b.base;
+                }
             }
             b.hero = channel;
             var frame = basis(ns);
             if b.fiber && dot(g.tangent, g.tangent) > 0.0 {
                 let tt = normalize(g.tangent - ns * dot(g.tangent, ns));
                 frame = mat3x3<f32>(tt, cross(ns, tt), ns);
+            } else if brushed(b) {
+                frame = brush_frame(row, hit, g, ns, m);
+            }
+            if USES_COAT_NORMAL && dot(g.coat_n, wo_world) > 0.0 {
+                b.coat_n = to_local(frame, g.coat_n);
             }
             var wo = to_local(frame, wo_world);
             if !b.fiber {

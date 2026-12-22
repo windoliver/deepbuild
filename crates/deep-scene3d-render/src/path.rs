@@ -11,9 +11,11 @@ use crate::hits::{self, Hits, Store};
 use crate::Renderer;
 
 mod probe;
-pub use probe::{
-    lobe_draws, lobe_values, probe_material, probe_shader, sampler_values, LOBE_NAMES,
-};
+mod uses;
+#[cfg(test)]
+pub(crate) use probe::probe_shader;
+pub use probe::{lobe_draws, lobe_values, probe_material, sampler_values, LOBE_NAMES};
+pub(crate) use uses::Uses;
 
 pub const PASS: &str = "scene3d.path";
 const FLOATS: u64 = crate::mesh::FLOATS as u64;
@@ -33,9 +35,12 @@ const I_TWO_SIDED: u32 = 32;
 const I_COVERED: u32 = 64;
 const TIE_SHIFT: u32 = 8;
 const FROM_NEIGHBOR: u32 = 0x8_0000;
-const SOURCES: [&str; 8] = [
+const SOURCES: [&str; 11] = [
     include_str!("path_sobol.wgsl"),
     include_str!("path_bsdf.wgsl"),
+    include_str!("path_brush.wgsl"),
+    include_str!("path_pattern.wgsl"),
+    include_str!("pattern.wgsl"),
     include_str!("path_fiber.wgsl"),
     include_str!("thin_film.wgsl"),
     include_str!("path.wgsl"),
@@ -47,7 +52,7 @@ const PLAIN: &str = include_str!("path_plain.wgsl");
 const AT_HITS: &str = include_str!("path_hit.wgsl");
 const RESOLVE: &str = include_str!("path_resolve.wgsl");
 
-pub const PLANTED: [(&str, u32); 19] = [
+pub const PLANTED: [(&str, u32); 22] = [
     ("path_cut_short", 1),
     ("roulette_without_reweight", 2),
     ("final_camera_off_2deg", 4),
@@ -67,6 +72,12 @@ pub const PLANTED: [(&str, u32); 19] = [
     ("final_drops_shadow_filter", 0x2_0000),
     ("footprint_restarts_at_mirror", 0x4_0000),
     ("footprint_from_neighbor_pixel", FROM_NEIGHBOR),
+    (
+        "final_glass_ignores_base_color",
+        uses::GLASS_IGNORES_BASE_COLOR,
+    ),
+    ("final_without_pattern", uses::WITHOUT_PATTERN),
+    ("final_round_highlight", uses::ROUND_HIGHLIGHT),
 ];
 
 pub fn planted_bits(name: &str) -> u32 {
@@ -208,10 +219,12 @@ struct Plan {
     params: Params,
     asked: Final,
     hits: Option<Hits>,
+    uses: Uses,
 }
 
 struct Built {
     program: u64,
+    uses: Uses,
     layout: wgpu::BindGroupLayout,
     path: wgpu::ComputePipeline,
     cells: wgpu::ComputePipeline,
@@ -325,11 +338,12 @@ fn material_row(
         l.film_ior as f32,
         l.film_nm as f32,
         l.subsurface as f32,
-        0.0,
+        l.anisotropy as f32,
     ];
-    m.sss = l
-        .subsurface_color
-        .map_or([-1.0, 0.0, 0.0, 0.0], |c| v4(c, 0.0));
+    m.sss = v4(
+        l.subsurface_color.unwrap_or([-1.0, 0.0, 0.0]),
+        l.anisotropy_rotation,
+    );
     m.sss_r = v4(l.subsurface_radius, 0.0);
     let mut flags = 0;
     if mat.unlit {
@@ -345,7 +359,12 @@ fn material_row(
         m.hair2 = e.v[1];
         m.sss_r = e.v[2];
     }
-    m.info = [flags, 0, 0, 0];
+    m.info = [
+        flags,
+        0,
+        mat.pattern | (mat.pattern_seed & 0xffff) << 16,
+        (mat.pattern_scale as f32).to_bits(),
+    ];
     m
 }
 
@@ -490,22 +509,24 @@ fn light_rows(scene: &Scene, sky_power: f64) -> (Vec<PLight>, f32) {
     (rows, sky_share as f32)
 }
 
-fn shader() -> String {
+fn shader(uses: Uses) -> String {
     format!(
-        "enable wgpu_ray_query;\n{}{}{PLAIN}",
+        "enable wgpu_ray_query;\n{}{}{}{PLAIN}",
+        uses.text(),
         SOURCES.concat(),
         hits::arrived(false)
     )
 }
 
 pub fn shader_for(scene: &Scene) -> String {
-    hits::text_for(scene).map_or_else(shader, |t| shader_at_hits(&t))
+    let uses = Uses::default();
+    hits::text_for(scene).map_or_else(|| shader(uses), |t| shader_at_hits(&t, uses))
 }
 
-pub(crate) fn shader_at_hits(written: &str) -> String {
-    let sources = SOURCES.concat();
+pub(crate) fn shader_at_hits(written: &str, uses: Uses) -> String {
+    let (uses, sources) = (uses.text(), SOURCES.concat());
     format!(
-        "enable wgpu_ray_query;\nenable wgpu_binding_array;\nconst HIT_GROUP: u32 = 1u;\n{sources}{written}{AT_HITS}"
+        "enable wgpu_ray_query;\nenable wgpu_binding_array;\nconst HIT_GROUP: u32 = 1u;\n{uses}{sources}{written}{AT_HITS}"
     )
 }
 
@@ -657,6 +678,7 @@ impl Renderer {
             solids.push((s, op));
         }
         let hits = self.hit_rows(&solids, asked.planted);
+        let uses = Uses::of(solids.iter().map(|(s, _)| *s).zip(&mats), asked.planted);
         let env = scene.sky.as_ref().and_then(|s| s.environment.as_ref());
         let cube = self.env.cube.as_ref().filter(|_| env.is_some());
         let sky = scene.sky.as_ref();
@@ -729,6 +751,7 @@ impl Renderer {
             params,
             asked,
             hits,
+            uses,
         });
     }
 
@@ -737,17 +760,18 @@ impl Renderer {
         device: &Device,
         format: wgpu::TextureFormat,
         at_hits: Option<&hits::Program>,
+        uses: Uses,
     ) {
         let program = at_hits.map_or(0, |p| p.key);
         let finished = self.paths.light.is_some();
-        if let Some(k) = (self.paths.built.iter())
-            .rposition(|b| b.resolve_format == format && (b.program == program || finished))
-        {
+        if let Some(k) = (self.paths.built.iter()).rposition(|b| {
+            b.resolve_format == format && (finished || b.program == program && b.uses == uses)
+        }) {
             self.paths.built[k..].rotate_left(1);
             return;
         }
         let d = &device.device;
-        let source = at_hits.map_or_else(shader, |p| shader_at_hits(&p.text));
+        let source = at_hits.map_or_else(|| shader(uses), |p| shader_at_hits(&p.text, uses));
         let module = d.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some(PASS),
             source: wgpu::ShaderSource::Wgsl(source.into()),
@@ -801,6 +825,7 @@ impl Renderer {
         self.names.push(PASS);
         self.paths.built.push(Built {
             program,
+            uses,
             path: compute("path_cs"),
             layout,
             cells: compute("sky_cells_cs"),
@@ -840,7 +865,8 @@ impl Renderer {
                 return;
             }
         };
-        self.path_pipelines(device, format, at_hits.as_ref().map(|(_, p)| &**p));
+        let program = at_hits.as_ref().map(|(_, p)| &**p);
+        self.path_pipelines(device, format, program, plan.uses);
         let films = at_hits.as_ref().is_some_and(|(_, p)| p.films);
         let hit_group = at_hits.map(|(g, _)| g);
         let started = std::time::Instant::now();

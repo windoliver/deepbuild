@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use deep_canvas_effects::{check, graph, module};
-use deep_canvas_scene3d::light;
-use deep_canvas_scene3d::scene::Scene;
+use deep_canvas_scene3d::scene::{Scene, Solid};
+use deep_canvas_scene3d::{gpu, light};
 use deep_scene3d_render::path::{self, Final, Finish, Traced};
 use serde_json::{json, Value};
 
@@ -474,6 +474,14 @@ fn part_of(id: &str) -> &str {
     id.split('#').next().unwrap_or(id)
 }
 
+fn brushed_glass(s: &Solid) -> bool {
+    let writes = |output| (s.op.as_ref()).is_some_and(|o| gpu::writes(&o.item, &[output]));
+    s.material.as_ref().is_some_and(|m| {
+        (m.lobes.transmission > 0.0 || writes("transmission"))
+            && (m.lobes.anisotropy != 0.0 || writes("anisotropy"))
+    })
+}
+
 fn discards_by_the_view(part: &str, id: &str, op: &Value) -> Result<(), Refusal> {
     let read = module::operator_of(id, op).and_then(|o| graph::read(&o).ok());
     let Some(step) = read.and_then(|o| check::discard_reads_view(&o)) else {
@@ -576,15 +584,18 @@ impl Run {
         self.responses(scene)?;
         let mut read = BTreeSet::new();
         for s in scene.layers.iter_mut().flat_map(|l| &mut l.solids) {
-            let Some(op) = s.op.as_mut() else { continue };
             let part = part_of(&s.id);
-            if s.cast_shadow && read.insert(op.id.clone()) {
-                discards_by_the_view(part, &op.id, &op.item)?;
-            }
             let mut lists = |what: &'static str| {
                 let parts = self.drawn_without.entry(what).or_default();
                 parts.insert(part.to_string());
             };
+            if brushed_glass(s) {
+                lists("anisotropy");
+            }
+            let Some(op) = s.op.as_mut() else { continue };
+            if s.cast_shadow && read.insert(op.id.clone()) {
+                discards_by_the_view(part, &op.id, &op.item)?;
+            }
             if deep_scene3d_render::reads_backdrop(op) {
                 lists("backdrop");
             }
@@ -977,10 +988,10 @@ pub(crate) fn lobe(app: &mut App, out: &str, call: &Value) -> Value {
     ) else {
         return crate::refusal::refused(
             "bad_input",
-            "final_lobe takes {lobe, roughness 0..1, view in degrees under 90, mode}",
+            "final_lobe takes {lobe, roughness 0..1, anisotropy, view in degrees under 90, mode}",
         );
     };
-    let Some(material) = path::probe_material(lobe, roughness) else {
+    let Some(material) = path::probe_material(lobe, roughness, &call["anisotropy"]) else {
         return crate::refusal::refused(
             "bad_input",
             "lobe is diffuse, specular, coat, sheen, transmission or fiber",

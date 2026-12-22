@@ -3123,7 +3123,7 @@ impl Renderer {
                 self.plan_paths(at, &camera);
                 self.trace_paths(device, size, self.families.linear);
             } else if rays::supported(device) {
-                self.path_pipelines(device, self.families.linear, None);
+                self.path_pipelines(device, self.families.linear, None, Default::default());
                 self.paths.size = size;
             }
         }

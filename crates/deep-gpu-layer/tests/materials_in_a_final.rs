@@ -1,0 +1,259 @@
+#![cfg(target_os = "macos")]
+
+use std::f64::consts::PI;
+use std::io::Write;
+use std::process::{Command, Stdio};
+
+use serde_json::{json, Value};
+
+const SIDE: usize = 64;
+
+struct Drawn {
+    red: Vec<f64>,
+    receipt: Value,
+}
+
+impl Drawn {
+    fn mean(&self) -> f64 {
+        self.red.iter().sum::<f64>() / self.red.len() as f64
+    }
+
+    fn brightest(&self) -> f64 {
+        self.red.iter().copied().fold(0.0, f64::max)
+    }
+}
+
+fn seen_from(distance: f64, view_width: f64, things: &Value) -> Value {
+    let mut items = json!({
+        "cam": {"kind": "camera@1", "params": {"projection": "orthographic", "position": [0, 0, distance], "target": [0, 0, 0],
+                                               "view_width": view_width, "near": 0.05, "far": 100}},
+        "sky": {"kind": "sky@1", "params": {"top": [0, 0, 0, 1], "low": [0, 0, 0, 1], "ambient_top": [0, 0, 0], "ambient_low": [0, 0, 0]}},
+        "sun": {"kind": "light.sun@1", "params": {"illuminance": PI, "color": [1, 1, 1], "shadow": true, "angle": 0},
+                "at": {"rot": [0, 0, 0]}},
+    });
+    let held = items.as_object_mut().expect("items");
+    held.extend(things.as_object().expect("things").clone());
+    for (k, (id, item)) in held.iter_mut().enumerate() {
+        item["id"] = json!(id);
+        item["name"] = json!(id);
+        item["layer"] = json!("main");
+        item["order"] = json!(format!("a{k:04}"));
+    }
+    json!({
+        "format": 1, "id": "materials-in-a-final", "profile": "scene", "title": "One material in the sun",
+        "description": "A #2773 and #6284 fixture: a part lit by one sun, seen straight on.",
+        "size": [SIDE, SIDE], "camera": "cam", "seed": 2773, "transport": {"span": "1s"},
+        "requires": {"modules": {"scene3d": "^1"}},
+        "layers": {"main": {"writer": "agent:a", "title": "Main", "order": "a0"}},
+        "items": items,
+    })
+}
+
+fn drawn<const N: usize>(test: &str, calls: [(&Value, bool, u32); N]) -> [Drawn; N] {
+    let dir = std::env::temp_dir().join(format!("deep-6284-{test}-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("the test's folder");
+    let mut asked = Vec::new();
+    for (k, (doc, traced, samples)) in calls.into_iter().enumerate() {
+        let path = dir.join(format!("doc-{k}.json"));
+        std::fs::write(&path, doc.to_string()).expect("the document is written");
+        let look = deep_canvas_effects::particles::neutral_look(doc);
+        let mut call = json!({"call": "view3d", "class": "export", "doc": path, "look": look, "size": [SIDE, SIDE], "fps": 30,
+                              "from": 0, "frames": 1, "capture": "every", "targets": ["linear"], "receipt": true});
+        if traced {
+            call["export"] = json!({"frames": "path_traced", "path": {"samples": samples, "denoise": "none"},
+                                    "match": {"iou": 0, "exposure": 100}});
+        }
+        asked.push(call);
+    }
+    let mut child = Command::new(env!("CARGO_BIN_EXE_deep-gpu"))
+        .arg("run")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("deep-gpu runs");
+    let line = json!({"out": dir, "calls": asked});
+    writeln!(child.stdin.take().expect("stdin"), "{line}").expect("the scenario is written");
+    let out = child.wait_with_output().expect("deep-gpu exits");
+    let text = String::from_utf8_lossy(&out.stdout);
+    let answer: Value = serde_json::from_str(text.lines().last().expect("an answer"))
+        .unwrap_or_else(|e| panic!("the answer is JSON ({e}): {text}"));
+    let frames = std::array::from_fn(|k| {
+        let reply = &answer["replies"][k];
+        let name = reply["frames"][0]["linear"]
+            .as_str()
+            .unwrap_or_else(|| panic!("the linear frame of call {k}: {answer}"));
+        let bytes = std::fs::read(dir.join(format!("{name}.f32"))).expect("the linear frame");
+        let red = (bytes.as_chunks::<16>().0.iter())
+            .map(|px| f64::from(f32::from_le_bytes([px[0], px[1], px[2], px[3]])))
+            .collect();
+        Drawn {
+            red,
+            receipt: reply["receipt"].clone(),
+        }
+    });
+    std::fs::remove_dir_all(&dir).expect("the test's folder is removed");
+    frames
+}
+
+fn writes(output: &str, value: &Value, ty: &str) -> Value {
+    json!({"kind": "gpu.material@1", "params": {
+        "kind": "material", "origin": "composed", "about": "One output, the same everywhere.",
+        "steps": {"same": {"op": "const@1", "args": {"value": value, "type": ty}}},
+        "outputs": {output: "same"}, "cost": {"ns_per_px": 50},
+    }})
+}
+
+fn ball(skin: &Value) -> Value {
+    json!({
+        "skin": {"kind": "material@1", "params": skin},
+        "ball": {"kind": "ball@1", "params": {"radius": 1, "segments": 128}, "at": {"pos": [0, 0, 0]}, "material": "skin"},
+    })
+}
+
+fn with(mut things: Value, id: &str, item: Value) -> Value {
+    things[id] = item;
+    things
+}
+
+#[test]
+fn light_that_reflects_inside_a_colored_block_is_not_counted_a_second_time_on_the_floor_below() {
+    let floor = 0.8;
+    let doc = seen_from(
+        0.5,
+        1.0,
+        &json!({
+            "white": {"kind": "material@1", "params": {"base_color": [floor, floor, floor, 1], "roughness": 1, "specular_level": 0}},
+            "glass": {"kind": "material@1", "params": {"base_color": [1, 0.6, 0.3, 1], "transmission": 1, "roughness": 0, "ior": 1.5,
+                                                       "shadow": "colored"}},
+            "floor": {"kind": "mark.box@1", "params": {"size": [4, 4, 0.1]}, "at": {"pos": [0, 0, -0.05]}, "material": "white"},
+            "block": {"kind": "mark.box@1", "params": {"size": [1, 1, 0.5]}, "at": {"pos": [0, 0, 1]}, "material": "glass"},
+        }),
+    );
+    let [mut traced] = drawn("block", [(&doc, true, 64)]);
+    traced.red.sort_by(f64::total_cmp);
+    let (middle, brightest) = (traced.red[traced.red.len() / 2], traced.brightest());
+    assert!(
+        (middle / floor - 1.0).abs() < 0.05,
+        "the block lets all red light through to the floor: its middle pixel reads {middle}, not {floor}"
+    );
+    assert!(
+        brightest < 1.25 * middle,
+        "the brightest pixel of the floor reads {brightest}, {:.1} times the middle one's {middle}",
+        brightest / middle
+    );
+}
+
+#[test]
+fn an_operator_stretches_a_highlight_in_a_final_as_the_materials_own_field_does() {
+    let metal = |strength: f64, rotation: u32| {
+        json!({"base_color": [0.8, 0.8, 0.8, 1], "metallic": 1, "roughness": 0.4,
+               "anisotropy": {"strength": strength, "rotation": rotation}})
+    };
+    let faint = metal(0.2, 0);
+    let mut driven = faint.clone();
+    driven["op"] = json!("brush");
+    let brush = writes("anisotropy", &json!([0.9, 30]), "vec2");
+    let own = seen_from(4.0, 2.2, &ball(&metal(0.9, 30)));
+    let driven = seen_from(4.0, 2.2, &with(ball(&driven), "brush", brush));
+    let faint = seen_from(4.0, 2.2, &ball(&faint));
+    let calls = [(&own, true, 16), (&driven, true, 16), (&faint, true, 16)];
+    let [own, driven, faint] = drawn("stretch", calls);
+    let apart = |other: &Drawn| {
+        let off = (driven.red.iter().zip(&other.red)).map(|(a, b)| (a - b).abs());
+        off.fold(0.0, f64::max) / own.brightest()
+    };
+    let (from_own, from_faint) = (apart(&own), apart(&faint));
+    assert!(
+        from_own < 0.02 && from_faint > 0.1,
+        "the operator's highlight is {from_own:.3} of the brightest pixel off the material's own, and {from_faint:.3} off the one it replaces"
+    );
+}
+
+#[test]
+fn an_operators_coat_normal_and_glass_color_read_in_a_final_as_in_the_real_time_frame() {
+    let coat = json!({"base_color": [0, 0, 0, 1], "roughness": 1, "specular_level": 0, "coat": 1, "coat_roughness": 0.4, "op": "bend"});
+    let bent = with(
+        ball(&coat),
+        "bend",
+        writes("coat_normal", &json!([0.35, 0, 0.9367]), "vec3"),
+    );
+    let coat = seen_from(4.0, 2.2, &bent);
+    let glass = seen_from(
+        1.0,
+        1.0,
+        &json!({
+            "tint": writes("base_color", &json!([0.3, 1, 1]), "vec3"),
+            "glow": {"kind": "material@1", "params": {"base_color": [1, 1, 1, 1], "unlit": true}},
+            "glass": {"kind": "material@1", "params": {"base_color": [1, 1, 1, 1], "transmission": 1, "roughness": 0, "ior": 1.3, "op": "tint"}},
+            "wall": {"kind": "mark.box@1", "params": {"size": [9, 9, 0.1]}, "at": {"pos": [0, 0, -2]}, "material": "glow"},
+            "pane": {"kind": "mark.box@1", "params": {"size": [4, 4, 0.01]}, "at": {"pos": [0, 0, 0]}, "material": "glass"},
+        }),
+    );
+    let calls = [
+        (&coat, false, 0),
+        (&coat, true, 64),
+        (&glass, false, 0),
+        (&glass, true, 64),
+    ];
+    let [coat, traced_coat, glass, traced_glass] = drawn("written", calls);
+    let off = (coat.red.iter().zip(&traced_coat.red)).map(|(a, b)| (a - b).abs());
+    let off = off.sum::<f64>() / coat.red.iter().sum::<f64>();
+    assert!(
+        off < 0.1,
+        "the bent coat's highlight is {off:.3} of its light off the real-time one"
+    );
+    let share = traced_glass.mean() / glass.mean();
+    assert!(
+        (share - 1.0).abs() < 0.05,
+        "red glass by an operator lets through {:.3} in a final and {:.3} in real time",
+        traced_glass.mean(),
+        glass.mean()
+    );
+}
+
+#[test]
+fn a_pattern_far_smaller_than_a_pixel_draws_flat_in_a_final() {
+    let wall = |view_width: f64| {
+        let side = 1.2 * view_width;
+        seen_from(
+            4.0,
+            view_width,
+            &json!({
+                "stone": {"kind": "material@1", "params": {"base_color": [0.8, 0.8, 0.8, 1], "roughness": 1, "specular_level": 0, "pattern": "stone_courses"}},
+                "wall": {"kind": "mark.box@1", "params": {"size": [side, side, 0.1]}, "at": {"pos": [0, 0, -0.05]}, "material": "stone"},
+            }),
+        )
+    };
+    let [near, far] = drawn("far", [(&wall(6.4), true, 16), (&wall(256.0), true, 16)]);
+    let grain = |d: &Drawn| {
+        let mean = d.mean();
+        let squares = d.red.iter().map(|v| (v / mean - 1.0).powi(2)).sum::<f64>();
+        (squares / d.red.len() as f64).sqrt()
+    };
+    assert!(
+        grain(&near) > 0.05,
+        "the stones up close vary by {:.4}",
+        grain(&near)
+    );
+    assert!(
+        grain(&far) < 0.005,
+        "the stones at 4 m a pixel vary by {:.4}",
+        grain(&far)
+    );
+}
+
+#[test]
+fn a_final_lists_the_glass_it_draws_without_its_stretched_highlight() {
+    let stretched = |transmission: u32| {
+        let skin = json!({"base_color": [0.5, 0.5, 0.5, 1], "transmission": transmission, "roughness": 0.3,
+                          "anisotropy": {"strength": 0.8, "rotation": 0}});
+        seen_from(4.0, 2.2, &ball(&skin))
+    };
+    let [glass, solid] = drawn(
+        "listed",
+        [(&stretched(1), true, 1), (&stretched(0), true, 1)],
+    );
+    let listed = |d: &Drawn| d.receipt["final"]["drawn_without"].clone();
+    assert_eq!(listed(&glass), json!({"anisotropy": ["ball"]}));
+    assert_eq!(listed(&solid), Value::Null);
+}
