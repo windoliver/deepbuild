@@ -139,7 +139,11 @@ pub(crate) fn lane() -> &'static Lane {
                 ),
             ),
             Module::new(
-                &["colored/shade_probe.wgsl"],
+                Box::leak(
+                    [SCENE, &["colored/shade_probe.wgsl"]]
+                        .concat()
+                        .into_boxed_slice(),
+                ),
                 crate::colored::shade_probe::shader(),
             ),
             Module::new(
