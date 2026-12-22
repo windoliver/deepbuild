@@ -1,7 +1,7 @@
 {
   "core": {
     "version": "0.0.0",
-    "digest": "b00ccde1e8bfb3e167e97d187985fa9b51d8a252fdd2b9fa01e290c29d309e1a",
+    "digest": "6d1dd5342882b10facc41d1c2be1076ab5bfffc247fa9fc0419e1502cce2429c",
     "verdict": "PASS",
     "parts": {
       "fixtures": "PASS",
@@ -153,7 +153,7 @@
   },
   "logic": {
     "version": "1.0.0",
-    "digest": "cb342c3fe60f06a39d0d84e8c604218f2b71fa95ad304a47ea8b1cff4ce4cc7a",
+    "digest": "cb25d819b6f9a609c73d1891599d21ee7bff92758ce05e98058c306090bb2381",
     "verdict": "PASS",
     "parts": {
       "fixtures": "PASS",
