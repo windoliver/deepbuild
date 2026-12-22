@@ -11,6 +11,7 @@ pub const BAD_SHAPES: &str = "geo.bad_shapes";
 pub const BAD_GRID: &str = "geo.bad_grid";
 pub const GRID_CRS: &str = "geo.grid_crs";
 pub const HEIGHT_SCALE: &str = "geo.height_scale";
+const SHOWN: &str = "01JB138S000000000000000001";
 
 fn manifest() -> Manifest {
     let first = Semver {
@@ -161,13 +162,12 @@ fn log_spikes() -> Value {
         json!({"dtype": "f64", "len": v.len(), "data": deep_canvas::base64::encode(&bytes)})
     };
     let placed = json!({"lon": "lon", "lat": "lat", "scale": "geo"});
-    let item = |order: &str, kind: &str, params: Value| json!({"kind": kind, "name": kind, "order": order, "layer": "main", "params": params});
-    let mut doc = json!({"format": 1, "profile": "scene",
+    let item = |order: &str, kind: &str, params: Value| json!({"kind": kind, "name": kind, "order": order, "params": params});
+    let mut doc = json!({"format": 1, "id": SHOWN, "profile": "scene",
     "title": "The geo module's fixture geo-log-spikes",
     "description": "Two places' spikes on a log height scale.", "size": [800, 600], "camera": "cam",
     "seed": 1, "transport": {"span": "1s"},
     "requires": {"modules": {"scene3d": "^1", "marks2d": "^1", "effects": "^1", "geo": "^1"}},
-    "layers": {"main": {"writer": "agent:thread-alpha", "title": "Main", "order": "a0"}},
     "items": {
         "cam": item("a0", "camera@1", json!({"projection": "perspective", "position": [0, 520, 620],
             "target": [0, 60, 0], "fov": 40, "near": 0.5, "far": 5000})),
@@ -186,7 +186,8 @@ fn log_spikes() -> Value {
     }
     doc["items"]["sun"]["at"] = json!({"rot": [-45, 30, 0]});
     doc["items"]["map"]["at"] = json!({"pos": [0, 0, 0]});
-    json!({"profile": "scene", "document": doc, "calls": [{"call": "read", "doc": "geo-log-spikes"}]})
+    json!({"profile": "scene", "calls": [{"call": "deep_show", "session": "sess-alpha", "doc": SHOWN,
+        "document": doc, "include": ["issues"]}]})
 }
 
 fn register(r: &mut Registrar) {
