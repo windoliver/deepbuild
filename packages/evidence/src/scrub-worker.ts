@@ -80,7 +80,8 @@ function start(): ChildProcessByStdio<Writable, Readable, null> {
   return child = started;
 }
 
-port.on('message', (job: Job) => {
+port.on('message', (job: Job | 'stuck') => {
+  if (job === 'stuck') { child?.kill('SIGKILL'); port.close(); return; }
   if (job.input) input = job.input;
   const helper = child ?? start();
   expecting.push('answer');

@@ -433,7 +433,9 @@ fn projects(
         }
         if !quiet.is_empty() {
             let id = format!("quiet:{}", project_id(project));
-            let was = kept.remove(&id).filter(|was| quiet_holds(was, &quiet));
+            let was = kept
+                .remove(&id)
+                .filter(|was| quiet_holds(was, project, &quiet));
             items.push(was.unwrap_or_else(|| built(quiet_row(id, project, &quiet))));
         }
     }
@@ -459,11 +461,19 @@ fn session_row(id: String, s: &Session) -> Item {
     }))
 }
 
-fn quiet_holds(was: &Item, quiet: &[&Session]) -> bool {
+fn quiet_address(project: Option<&str>, quiet: &[&Session]) -> Address {
+    match quiet {
+        [only] => Address::session(&only.id),
+        _ => Address::new(Place::Project, &project_id(project)),
+    }
+}
+
+fn quiet_holds(was: &Item, project: Option<&str>, quiet: &[&Session]) -> bool {
     let Item::Row(was) = was else {
         return false;
     };
-    was.time == quiet.iter().filter_map(|s| s.since).max().map(Time::Since)
+    was.address == quiet_address(project, quiet)
+        && was.time == quiet.iter().filter_map(|s| s.since).max().map(Time::Since)
         && was.loud == quiet.iter().any(|s| s.unread)
         && was.title == copy::count("list.quiet_sessions", quiet.len() as u64, &[])
 }
@@ -472,7 +482,7 @@ fn quiet_row(id: String, project: Option<&str>, quiet: &[&Session]) -> Item {
     let last = quiet.iter().filter_map(|s| s.since).max();
     Item::Row(Rc::new(Row {
         id,
-        address: Address::new(Place::Project, &project_id(project)),
+        address: quiet_address(project, quiet),
         title: copy::count("list.quiet_sessions", quiet.len() as u64, &[]),
         word: "quiet".to_owned(),
         value: "idle".to_owned(),
@@ -1122,6 +1132,15 @@ mod tests {
         };
         assert_eq!(folded.title, "2 quiet agents");
         assert_eq!(folded.address.to_string(), "project/shop");
+        let Item::Row(alone) = &items[4] else {
+            panic!()
+        };
+        assert_eq!(alone.title, "1 quiet agent");
+        assert_eq!(
+            alone.address.to_string(),
+            "session/b",
+            "one quiet agent opens as itself"
+        );
     }
 
     #[test]

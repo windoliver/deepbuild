@@ -65,7 +65,7 @@ interface AnswerDeliveryOptions {
   };
   state: () => Pick<SessionStatePort, "acks" | "attention" | "live" | "midTurn" | "onScreen" | "projects" | "sessionPeople" | "sessions" | "startOf" | "turnsStarted" | "waiterUnbound">;
   mcp: () => Pick<McpOperationsPort, "pinOf">;
-  judging: () => Pick<StopJudgingPort, "delivery" | "landedLine" | "lineStanding" | "openedPr">;
+  judging: () => Pick<StopJudgingPort, "delivery" | "landedLine" | "late" | "lineStanding" | "openedPr">;
   control: () => Pick<HubControlPort, "trusted" | "briefAnswered">;
   memory: () => Pick<SessionMemoryPort, "syncStanding" | "permissionsAnswered">;
   events: Pick<HubEvents, "appendSession" | "appendReading" | "connection" | "append">;
@@ -700,7 +700,7 @@ export class AnswerDelivery {
     this.permits.get(delivery.ask)?.(delivery);
     if (this.prompts.delete(delivery.ask)) return;
     // Your answer to a library fetch's authority ask (#1731), which no session raised: a yes runs the fetch's job.
-    if (this.options.services.libraries?.answered(delivery.ask, delivery.decision)) return;
+    if (this.options.services.libraries?.answered(delivery.ask, delivery.decision, delivery.option)) return;
     // Your answer to a brief's card (#1342), which no session raised: a yes makes the project and starts its run.
     if (this.options.control().briefAnswered(delivery)) return;
     // Your answer to a paid job call's authority ask (#1922): a yes lets that call run once.
@@ -757,7 +757,8 @@ export class AnswerDelivery {
       }
       const rows = await this.answers.waitingFor(session);
       const notes = this.notes.get(session) ?? [];
-      if (!rows.length && !notes.length && !r.later.length) return;
+      r.later.push(...await this.options.judging().late.toWake(session));
+      if (r.waiter !== waiter || !idle() || (!rows.length && !notes.length && !r.later.length)) return;
       if (this.options.settings.plant === 'waiter-checks-every-5s') {
         // The planted waiter asks every 5 s instead of being told.
         const due = 5000 - ((Date.now() - waiter.at) % 5000);

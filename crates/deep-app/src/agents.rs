@@ -56,7 +56,7 @@ fn agents_row(
 
 /// The Agents page (#148): the agents installed, each MCP server and skill with the agents it is synced to, what each
 /// agent has that DeepBuild doesn't manage, and the syncs waiting for you; the one you review shows its diff per file,
-/// and Apply opens its ask, whose answer carries it out.
+/// and opens its ask, whose answer carries it out.
 pub(crate) fn agents_page(
     page: Stateful<Div>,
     view: &Shipped,
@@ -86,101 +86,50 @@ pub(crate) fn agents_page(
             })
             .unwrap_or_default()
     };
+    let connected =
+        crate::record::with_view(|view| view.table().agents().to_vec()).unwrap_or_default();
     let named = |installed: bool| {
         agents
             .iter()
             .filter(|a| (a["installed"] == true) == installed)
-            .filter_map(|a| a["name"].as_str().map(str::to_owned))
+            .filter(|a| !connected.iter().any(|(id, _)| a["id"] == id.as_str()))
+            .filter_map(|a| a["name"].as_str())
             .collect::<Vec<_>>()
             .join(", ")
     };
-    let section = |id: &'static str, text: &'static str| {
-        heading(id, text).mt(sizes().space(3)).mb(sizes().space(0))
+    let line = |id: &'static str, words: &'static str, names: String| {
+        (!names.is_empty())
+            .then(|| label(id, copy::fill(words, &[&names])).text_color(chrome.ink_secondary))
     };
-    let servers = list("servers").into_iter().enumerate().map(|(i, s)| {
-        let spec = &s["spec"];
-        let scope = spec["scope"]["repos"]
-            .as_array()
-            .filter(|r| !r.is_empty())
-            .map_or(copy::text("views.every_repo").to_owned(), |repos| {
-                let repos: Vec<String> = repos
-                    .iter()
-                    .filter_map(|r| r.as_str())
-                    .map(|r| r.rsplit('/').next().unwrap_or(r).to_owned())
-                    .collect();
-                copy::fill("views.scoped_to", &[&repos.join(", ")])
-            });
-        let secrets = spec["secrets"]
-            .as_array()
-            .filter(|v| !v.is_empty())
-            .map(|v| {
-                let v: Vec<&str> = v.iter().filter_map(|x| x.as_str()).collect();
-                copy::fill("views.by_handle", &[&v.join(", ")])
-            })
-            .unwrap_or_default();
-        let how = format!(
-            "{} · {scope}{secrets}",
-            spec["transport"].as_str().unwrap_or("stdio")
-        );
-        agents_row(
-            ("agents-server", i),
-            [
-                s["name"].as_str().unwrap_or_default().to_owned(),
-                how,
-                copy::fill("views.synced_to", &[&names(&s["agents"])]),
-            ],
-            chrome,
-        )
-    });
+    let section = |id: &'static str, text: &'static str, shown: bool| {
+        shown.then(|| {
+            heading(id, copy::text(text))
+                .mt(sizes().space(3))
+                .mb(sizes().space(0))
+        })
+    };
     // In reading order, which ⌘F walks (#1815).
-    let servers = servers.collect::<Vec<_>>();
-    let skills = list("skills").into_iter().enumerate().map(|(i, k)| {
-        let repo = k["repo"].as_str().unwrap_or_default();
-        let commit = k["commit"].as_str().unwrap_or_default();
-        let how = copy::fill(
-            "views.skill_at",
-            &[
-                &repo.rsplit('/').next().unwrap_or(repo),
-                &&commit[..commit.len().min(7)],
-                &k["path"].as_str().unwrap_or_default(),
-            ],
-        );
-        let pin = if k["differs"] == true {
-            copy::text("views.pin_differs")
-        } else {
-            copy::text("views.pin_matches")
-        };
-        agents_row(
-            ("agents-skill", i),
-            [
-                k["name"].as_str().unwrap_or_default().to_owned(),
-                how,
-                copy::fill("views.synced_to_pin", &[&names(&k["agents"]), &pin]),
-            ],
-            chrome,
-        )
-    });
-    let skills = skills.collect::<Vec<_>>();
-    let yours = agents
+    // Whether each agent's sessions reach DeepBuild, from its newest agent.reach (#2019): one waiting for its first
+    // session says so, and one whose sessions can't reach DeepBuild says why, with its fix.
+    let reach = connected
         .iter()
-        .filter(|a| a["installed"] == true)
-        .enumerate()
-        .map(|(i, a)| {
-            let mine: Vec<&str> = a["yours"]
-                .as_array()
-                .map(|v| v.iter().filter_map(|x| x.as_str()).collect())
-                .unwrap_or_default();
-            agents_row(
-                ("agents-yours", i),
-                [
-                    a["name"].as_str().unwrap_or_default().to_owned(),
-                    if mine.is_empty() {
-                        copy::text("views.nothing_of_yours").to_owned()
-                    } else {
-                        mine.join(", ")
-                    },
-                    copy::text("views.yours_left_alone").to_owned(),
+        .map(|(agent, r)| {
+            let text = |key: &str| r[key].as_str().unwrap_or_default().to_owned();
+            let [how, fix] = match r["state"].as_str() {
+                Some("waiting") => [
+                    copy::text("views.waits_first_session").to_owned(),
+                    String::new(),
                 ],
+                Some("unreachable") => [
+                    copy::fill("views.cant_reach", &[&copy::hub(&text("why"))]),
+                    copy::hub(&text("fix")),
+                ],
+                _ => [copy::text("views.reaches").to_owned(), String::new()],
+            };
+            let name = r["name"].as_str().unwrap_or(agent).to_owned();
+            agents_row(
+                ElementId::Name(format!("agent:{agent}").into()),
+                [name, how, fix],
                 chrome,
             )
         })
@@ -250,28 +199,89 @@ pub(crate) fn agents_page(
         .as_ref()
         .and_then(|id| waiting.iter().find(|s| s["id"] == id.as_str()))
         .map(|s| review_panel(s, &view.diff_open, &name_of, chrome, cx));
-    // Whether each agent's sessions reach DeepBuild, from its newest agent.reach (#2019): one waiting for its first
-    // session says so, and one whose sessions can't reach DeepBuild says why, with its fix.
-    let reach = crate::record::with_view(|view| view.table().agents().to_vec())
-        .unwrap_or_default()
-        .into_iter()
-        .map(|(agent, r)| {
-            let text = |key: &str| r[key].as_str().unwrap_or_default().to_owned();
-            let [how, fix] = match r["state"].as_str() {
-                Some("waiting") => [
-                    copy::text("views.waits_first_session").to_owned(),
-                    String::new(),
-                ],
-                Some("unreachable") => [
-                    copy::fill("views.cant_reach", &[&copy::hub(&text("why"))]),
-                    copy::hub(&text("fix")),
-                ],
-                _ => [copy::text("views.reaches").to_owned(), String::new()],
-            };
-            let name = r["name"].as_str().unwrap_or(&agent).to_owned();
+    let servers = list("servers").into_iter().enumerate().map(|(i, s)| {
+        let spec = &s["spec"];
+        let scope = spec["scope"]["repos"]
+            .as_array()
+            .filter(|r| !r.is_empty())
+            .map_or(copy::text("views.every_repo").to_owned(), |repos| {
+                let repos: Vec<String> = repos
+                    .iter()
+                    .filter_map(|r| r.as_str())
+                    .map(|r| r.rsplit('/').next().unwrap_or(r).to_owned())
+                    .collect();
+                copy::fill("views.scoped_to", &[&repos.join(", ")])
+            });
+        let secrets = spec["secrets"]
+            .as_array()
+            .filter(|v| !v.is_empty())
+            .map(|v| {
+                let v: Vec<&str> = v.iter().filter_map(|x| x.as_str()).collect();
+                copy::fill("views.by_handle", &[&v.join(", ")])
+            })
+            .unwrap_or_default();
+        let how = format!(
+            "{} · {scope}{secrets}",
+            spec["transport"].as_str().unwrap_or("stdio")
+        );
+        agents_row(
+            ("agents-server", i),
+            [
+                s["name"].as_str().unwrap_or_default().to_owned(),
+                how,
+                copy::fill("views.synced_to", &[&names(&s["agents"])]),
+            ],
+            chrome,
+        )
+    });
+    let servers = servers.collect::<Vec<_>>();
+    let skills = list("skills").into_iter().enumerate().map(|(i, k)| {
+        let repo = k["repo"].as_str().unwrap_or_default();
+        let commit = k["commit"].as_str().unwrap_or_default();
+        let how = copy::fill(
+            "views.skill_at",
+            &[
+                &repo.rsplit('/').next().unwrap_or(repo),
+                &&commit[..commit.len().min(7)],
+                &k["path"].as_str().unwrap_or_default(),
+            ],
+        );
+        let pin = if k["differs"] == true {
+            copy::text("views.pin_differs")
+        } else {
+            copy::text("views.pin_matches")
+        };
+        agents_row(
+            ("agents-skill", i),
+            [
+                k["name"].as_str().unwrap_or_default().to_owned(),
+                how,
+                copy::fill("views.synced_to_pin", &[&names(&k["agents"]), &pin]),
+            ],
+            chrome,
+        )
+    });
+    let skills = skills.collect::<Vec<_>>();
+    let yours = agents
+        .iter()
+        .filter(|a| a["installed"] == true)
+        .filter_map(|a| {
+            let mine: Vec<&str> = a["yours"]
+                .as_array()?
+                .iter()
+                .filter_map(|x| x.as_str())
+                .collect();
+            (!mine.is_empty()).then(|| (a["name"].as_str().unwrap_or_default(), mine.join(", ")))
+        })
+        .enumerate()
+        .map(|(i, (name, mine))| {
             agents_row(
-                ElementId::Name(format!("agent:{agent}").into()),
-                [name, how, fix],
+                ("agents-yours", i),
+                [
+                    name.to_owned(),
+                    mine,
+                    copy::text("views.yours_left_alone").to_owned(),
+                ],
                 chrome,
             )
         })
@@ -282,43 +292,50 @@ pub(crate) fn agents_page(
         return page;
     }
     let page = page.children(crate::rows::hub_down_line(crate::views::now(), chrome));
-    page.child(section(
+    page.children(section(
         "agents-reach-title",
-        copy::text("views.how_each_agent_reaches"),
+        "views.how_each_agent_reaches",
+        !reach.is_empty(),
     ))
     .children(reach)
-    .child(label(
-        "agents-installed",
-        copy::fill("views.installed", &[&named(true)]),
+    .children(line("agents-installed", "views.installed", named(true)))
+    .children(line(
+        "agents-missing",
+        "views.not_installed_here",
+        named(false),
     ))
-    .child(
-        label(
-            "agents-missing",
-            copy::fill("views.not_installed_here", &[&named(false)]),
-        )
-        .text_color(chrome.ink_secondary),
-    )
-    .child(section(
-        "agents-servers-title",
-        copy::text("views.mcp_servers"),
-    ))
-    .children(servers)
-    .child(section("agents-skills-title", copy::text("views.skills")))
-    .children(skills)
-    .child(section(
-        "agents-yours-title",
-        copy::text("views.already_in_each_agent"),
-    ))
-    .children(yours)
-    .child(section(
+    .children(section(
         "agents-waiting-title",
-        copy::text("views.waiting_for_you"),
+        "views.waiting_for_you",
+        !rows.is_empty(),
     ))
     .children(rows)
     .children(review)
+    .children(section(
+        "agents-servers-title",
+        "views.mcp_servers",
+        view.agents.is_some(),
+    ))
+    .children(
+        (view.agents.is_some() && servers.is_empty())
+            .then(|| label("agents-no-servers", copy::text("views.none_synced"))),
+    )
+    .children(servers)
+    .children(section(
+        "agents-skills-title",
+        "views.skills",
+        !skills.is_empty(),
+    ))
+    .children(skills)
+    .children(section(
+        "agents-yours-title",
+        "views.already_in_each_agent",
+        !yours.is_empty(),
+    ))
+    .children(yours)
 }
 
-/// One sync's diff, file by file, each with the agents that read it, then Apply, which opens its ask.
+/// One sync's diff, file by file, each with the agents that read it, and the control that opens its ask.
 fn review_panel(
     sync: &serde_json::Value,
     opened: &std::collections::BTreeSet<usize>,
@@ -442,7 +459,7 @@ fn review_panel(
         .rounded(sizes().radius)
         .flex()
         .flex_col()
-        // Apply and Close beside the title, so they show however long the diff runs.
+        // Its card and Close beside the title, so they show however long the diff runs.
         .child(
             div()
                 .flex()
@@ -463,10 +480,9 @@ fn review_panel(
                     control(
                         "agents-apply",
                         Control::Main,
-                        copy::text("views.apply"),
+                        copy::text("words.open_its_card"),
                         chrome,
                     )
-                    .aria_label(copy::text("views.apply_the_sync"))
                     .on_click(move |_, window, cx| {
                         crate::open::open(&Address::ask(&ask), window, cx).ok();
                     }),

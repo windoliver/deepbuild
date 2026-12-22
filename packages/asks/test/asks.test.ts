@@ -256,6 +256,68 @@ describe('a block someone else owns (#320)', () => {
   });
 });
 
+describe('a task nobody did', () => {
+  it('stays blocked at its deadline: its card says so before then, and the agent never hears that you did it', async () => {
+    await start('S1', 'T1');
+    const handle = await asks.raise(agent('S1'), 'deep_ask.unblock', {
+      kind: 'unblock', may_answer: 'verified_channel', question: 'Sign in to GitHub in your own terminal?',
+      options: [{ id: 'done', label: 'I did it', decision: 'none' }], recommended: 'done', deadline: T0 + 48 * HOUR, fallback: 'you', default: 'done',
+      provisional: false, owner: 'you', key: sha('unblock:gh'), pinned_to: { kind: 'evidence', ref: sha('gh') },
+      steps: ['Run gh auth login'], where: 'your terminal', why: 'the push needs a token', unblocks: ['session:S1'], proves: 'auth.unit',
+    });
+    const raised = (await events('ask.created'))[0]!.data as { options: { id: string; label: string }[]; default: string };
+    expect(raised.options.map((o) => o.label)).toEqual(['I did it', 'Leave it blocked', 'The agent can do it']);
+    expect(raised.options.find((o) => o.id === raised.default)?.label).toBe('Leave it blocked');
+    expect(await shown()).toEqual([handle]);
+    now = T0 + 48 * HOUR;
+    await asks.tick();
+    expect((await events('ask.defaulted')).map((e) => (e.data as Obj).answer)).toEqual(['wait']);
+    expect(deliveries.filter((d) => d.ask === handle)).toMatchObject([{ option: 'wait', decision: 'none' }]);
+  });
+});
+
+describe('a task you did', () => {
+  const step = (question: string, over: Obj = {}): Obj => ({
+    kind: 'unblock', may_answer: 'verified_channel', question, options: [{ id: 'done', label: 'I did it', decision: 'none' }], recommended: 'done', deadline: T0 + 48 * HOUR, fallback: 'you', default: 'wait',
+    provisional: false, owner: 'you', key: sha('unblock:one step'), pinned_to: { kind: 'evidence', ref: sha(question) },
+    steps: [question], where: 'your terminal', why: 'the agent stopped on it', unblocks: ['session:S1'], proves: 'auth.unit', ...over,
+  });
+
+  it('answers that step alone: the next one is shown to you, and the agent is never told you did it', async () => {
+    await start('S1', 'T1');
+    const first = await asks.raise(agent('S1'), 'question.unblock', step('Plug the test phone into this Mac'));
+    expect((await asks.needsYou()).map((c) => c.saves), 'its card offers to save nothing').toEqual([null]);
+    await asks.answer(card, first, { option: 'done' });
+    const saved = (await events('decision.created')).map((e) => `decision:${e.id}`);
+    const off = asks.registerResolver('test/resolver', () => (saved[0] ? { answer: 'done', because: saved[0] } : undefined));
+    try {
+      const second = await asks.raise(agent('S1'), 'question.unblock', step('Approve the release on the store page'));
+      await asks.tick();
+      expect(await shown(), 'the second step is shown').toEqual([second]);
+      expect(deliveries.map((d) => [d.ask, d.option]), 'the agent hears of the first alone').toEqual([[first, 'done']]);
+    } finally {
+      off();
+    }
+  });
+
+  it('is offered back to the agent only where one asked', async () => {
+    await start('S1', 'T1');
+    await asks.raise(agent('S1'), 'question.unblock', step('Plug the test phone into this Mac'));
+    await asks.raise({ writer: 'core', ...who }, 'doctor.item', step('Open the login service in System Settings', { key: sha('unblock:service') }));
+    expect((await events('ask.created')).map((e) => ((e.data as Obj).options as { id: string }[]).map((o) => o.id))).toEqual([['done', 'wait', 'agent'], ['done', 'wait']]);
+  });
+});
+
+describe('asks DeepBuild raises itself', () => {
+  it('are each shown, and never held behind a session that keeps asking', async () => {
+    const own: Connection = { writer: 'core', ...who };
+    const handles = [];
+    for (let i = 0; i < 6; i++) handles.push(await asks.raise(own, 'wiki.merge', choice(`repo ${i}`, { kind: 'exception', may_answer: 'trusted_path' })));
+    await asks.tick();
+    expect(await shown()).toEqual(handles);
+  });
+});
+
 describe('#349 resolvers are consulted outside the core\'s lock', () => {
   it('a resolver that reads the core while it answers doesn\'t deadlock raise: the ask is raised, and its refusals read empty', async () => {
     let read: unknown;

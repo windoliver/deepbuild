@@ -25,7 +25,7 @@ kernel: Pick<HubRuntime, "blocked">;
 schedule: Pick<HookSchedule, "queue" | "askingSoon" | "abandoned">;
 
 delivery: () => Pick<AnswerDeliveryPort, "deliver" | "handed" | "offer" | "unwoken" | "answers">;
- judging: () => Pick<StopJudgingPort, "judging" | "laneOf" | "claimRequirements" | "requirementsOf" | "verdictWrites" | "completion" | "prDelivery" | "noWorkOnce" | "stallGate" | "sizedAt" | "idleOrResumed" | "questionHolds" | "slowStop" | "provisionalCarried" | "smallestOf" | "stopHold" | "stillNeeded" | "judgedLine" | "heldLine" | "lanes">;
+ judging: () => Pick<StopJudgingPort, "late" | "judging" | "laneOf" | "claimRequirements" | "requirementsOf" | "verdictWrites" | "completion" | "prDelivery" | "noWorkOnce" | "stallGate" | "sizedAt" | "idleOrResumed" | "questionHolds" | "slowStop" | "provisionalCarried" | "smallestOf" | "stopHold" | "stillNeeded" | "judgedLine" | "heldLine" | "lanes">;
 state: () => Pick<SessionStatePort, "live">;
 }
 
@@ -55,7 +55,7 @@ export class StopReply {
     // Codex's hold may run as long as its Stop timeout lets a slow check, but an answer waits no longer than anyone's.
     const held = until;
     until = noWake(meta.agent) ? Math.min(until, Date.now() + STOP_HOLD_MS) : until;
-    const lane = judged?.claim ? await this.options.judging().laneOf(judged.claim, until) : undefined;
+    const lane = judged?.claim ? await this.options.judging().laneOf(judged.claim, until, !noWake(meta.agent)) : undefined;
     // What the stop ends on, sorted before the stall rule reads whether a question holds its send-back (#84).
     const message = meta.fields?.last_assistant_message?.trim() ?? '';
     // A test's planted sorter answers its question first: what it answered "proceed" is sorted no further (#321).
@@ -167,6 +167,8 @@ export class StopReply {
     }
     // The verdict in the chat: one line at every judged stop, as the verdict stands once the hold is over, first in a send-back's reason too (#83).
     if (judged?.claim) await this.options.judging().verdictWrites.get(judged.claim)?.catch(() => undefined);
+    if (judged?.claim && lane?.sendBack) this.options.judging().late.delete(judged.claim);
+    else if (judged?.claim) await this.options.judging().late.follow(meta.session, judged.claim, lane?.unjudged);
     let line = judged ? await this.options.judging().judgedLine(judged).catch(async (e: unknown) => {
       await this.options.events.appendReading(meta.session, meta.agent, `This stop's verdict line could not be read from the record: ${e instanceof Error ? e.message : String(e)}`).catch(() => undefined);
       return undefined;

@@ -605,8 +605,9 @@ export async function doctorCommand(args: readonly string[], also: () => Promise
   // A person reads `Fix:` only where something needs fixing, and how to check an item that wasn't (#1455).
   const fixes = (i: Item) => i.level === 'warn' || i.level === 'fail' || (plant() === 'doctor-healthy-fix' && i.item === 'hub.socket');
   const next = (i: Item) => (fixes(i) ? `\n  Fix: ${i.fix}` : i.code === 'not_checked' ? `\n  To check: ${i.fix}` : '');
+  const last = (i: Item) => (i.code === 'not_checked' ? 1 : i.level === 'warn' ? 2 : i.level === 'fail' ? 3 : 0);
   if (json && repairs) console.log(JSON.stringify({ fixes: repairs, items }));
-  else for (const i of items) {
+  else for (const i of json ? items : [...items].sort((a, b) => last(a) - last(b))) {
     const state = i.code === 'not_checked' ? 'not checked' : i.level.toUpperCase();
     // Its state once, in words; its code name is the JSON's (#1812).
     console.log(json ? JSON.stringify(i) : `${agents[i.agent] ?? i.agent} ${i.item}: ${state}\n  ${i.evidence}${next(i)}`);
