@@ -18,12 +18,12 @@ import { basename, dirname, join } from 'node:path';
 import { baseProof, claimVerdict, ownChanges, ownRead, OverBudget, setAsideUnderLoad, type DeclaredSurface, type JudgeFault, type RecordedRun, type Silenced, type TempCheckout } from '@deepbuild/gate';
 import { sha256Hex } from '@deepbuild/contracts';
 import { ulid } from '@deepbuild/record';
-import { moreRuns, type BaseResult, type Result, type RunOutcome, type Verdict } from '@deepbuild/verdicts';
+import { moreRuns, type BaseResult, type RunOutcome, type Verdict } from '@deepbuild/verdicts';
 import { SLOT_WAIT } from '@deepbuild/readings';
 import { plantedKeeps } from './plant.js';
 import { shownOf } from './shown-output.js';
 import { changesOf, type Changes } from './claim-changes.js';
-import type { Claim, ClaimCheck, DefinitionState, Entry, StatePin, StopRequest } from './claim-types.js';
+import type { Claim, ClaimCheck, DefinitionState, Entry, Standing, StatePin, StopRequest } from './claim-types.js';
 import { contents, EMPTY, installsOf, keptRecord, keyId, keyPaths, keyRows, missingRun, namesOf, plain, repoOf, sawOnlyOwnFiles, SharedRuns, stemOf, withheld, type Group, type KeptRow, type KeyFacts, type Source } from './shared-runs.js';
 import { agreeing, Audits, chosen, linkedIn, readsIn, said } from './audits.js';
 import { audited, auditedBase, type Auditor } from './audit-runs.js';
@@ -1007,14 +1007,17 @@ export class GateRunner {
     return (run ? this.records.get(run)?.output.stdout : undefined) ?? '';
   }
   /** The claim's checks as they stand: each check's result as the verdict engine judges its runs, whether it can send the claim back, and the slow checks still to start. */
-  standing(claim: string): { check: string; lane: 'fast' | 'slow'; result: Result; stale: boolean; holds: boolean; covers: string[]; smallest: string | null }[] {
+  standing(claim: string): Standing[] {
     const c = this.claimOf(claim);
     if (!c) return [];
     const v = this.verdictOf(claim);
-    return [...c.entries.values()].map((e) => ({
-      check: e.check.check, lane: e.lane, result: v?.checks.find((x) => x.check === e.check.check)?.outcome ?? 'pending', stale: e.stale, holds: e.check.holds !== false, covers: [...e.check.covers],
-      smallest: v?.send_backs.find((b) => b.checks.includes(e.check.check))?.smallest ?? null,
-    }));
+    return [...c.entries.values()].map((e) => {
+      const judged = v?.checks.find((x) => x.check === e.check.check);
+      return {
+        check: e.check.check, lane: e.lane, result: judged?.outcome ?? 'pending', stale: e.stale, holds: e.check.holds !== false, covers: [...e.check.covers], inherited: judged?.inherited === true,
+        why: v?.send_backs.find((b) => b.checks.includes(e.check.check))?.smallest ?? judged?.reasons[0] ?? null,
+      };
+    });
   }
 
   /**

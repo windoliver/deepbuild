@@ -2,13 +2,22 @@
 // kinds typed text may answer and an answer's fields.
 
 import type { JsonValue } from '@deepbuild/contracts';
-import { AskRefused, isObj, type Ask } from './model.js';
+import { AskRefused, isObj, type Ask, type Obj } from './model.js';
 
 /**
  * The one check of that declaration: whether a channel you verified may answer the ask, as its account link does
  * (#65), that ask alone. An ask the record holds from before asks declared it takes the trusted path alone.
  */
 export const channelMayAnswer = (ask: { may_answer?: unknown }): boolean => ask.may_answer === 'verified_channel';
+const LEFT_BLOCKED = { id: 'wait', label: 'Leave it blocked', decision: 'none' };
+const HANDED_BACK = { id: 'agent', label: 'The agent can do it', decision: 'none' };
+export function withTaskAnswers(raised: unknown, inSession: boolean): unknown {
+  if (!isObj(raised) || raised.kind !== 'unblock' || !Array.isArray(raised.options)) return raised;
+  const given = raised.options as Obj[];
+  const task = raised.default === 'done' ? { ...raised, default: LEFT_BLOCKED.id } : raised;
+  const missing = [...(task.default === LEFT_BLOCKED.id ? [LEFT_BLOCKED] : []), ...(inSession ? [HANDED_BACK] : [])].filter((answer) => !given.some((o) => o.id === answer.id));
+  return { ...task, options: [...given, ...missing] };
+}
 export const ANSWER_FIELDS = new Set(['option', 'words', 'image', 'plan_hash', 'token', 'steps', 'pictures']);
 export const SHA256 = /^[0-9a-f]{64}$/;
 export const PROVISIONAL_KINDS = new Set(['taste', 'choice']);

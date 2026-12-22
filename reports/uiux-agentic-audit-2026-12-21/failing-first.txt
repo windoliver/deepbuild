@@ -1,0 +1,376 @@
+# The new tests on main's own build (85c1b8d843), before the fixes. One block a test, as the runner printed it.
+# node node_modules/vitest/vitest.mjs run <file>, on a plain copy of main with the new test files put in.
+# Not here: "a broken item you say you fixed is asked about again while it still fails", which passes on main (a guard);
+# the app's tests; and those of the two later fixes: scrub-stuck, late-failures and late-failures-hub. These have not run.
+
+FAIL packages/asks/test/asks.test.ts > a task nobody did > stays blocked at its deadline: its card says so before then, and the agent never hears that you did it
+  AssertionError: expected [ 'I did it', 'The agent can do it' ] to deeply equal [ Array(3) ]
+  
+  - Expected
+  + Received
+  
+    [
+      "I did it",
+  -   "Leave it blocked",
+      "The agent can do it",
+    ]
+  
+   ❯ packages/asks/test/asks.test.ts:269:48
+
+FAIL packages/asks/test/asks.test.ts > a task you did > answers that step alone: the next one is shown to you, and the agent is never told you did it
+  AskRefused: the default names no option
+   ❯ packages/asks/src/index.ts:262:51
+
+FAIL packages/asks/test/asks.test.ts > a task you did > is offered back to the agent only where one asked
+  AskRefused: the default names no option
+   ❯ packages/asks/src/index.ts:262:51
+
+FAIL packages/asks/test/asks.test.ts > asks DeepBuild raises itself > are each shown, and never held behind a session that keeps asking
+  AssertionError: expected [ …(6) ] to deeply equal [ …(6) ]
+  
+  - Expected
+  + Received
+  
+  @@ -2,7 +2,7 @@
+      "ask:01M5CJXHG0DB12N0GXA6XSFE0J",
+      "ask:01M5CJXHG090AGVMNXQ6QN47PS",
+      "ask:01M5CJXHG0JJRV2BDY4KN9N8GA",
+      "ask:01M5CJXHG0QAVFBMGVGW8ATY0H",
+      "ask:01M5CJXHG0N4AQXCXZE7S2RTMA",
+  -   "ask:01M5CJXHG0TAH4YFS4NH1QMX2B",
+  +   "ask:01M5CJXHG0ZAYYNGSTF02F4F7A",
+    ]
+
+FAIL packages/hub/test/canvas-hub-failure.test.ts > says which values the canvas could not read, and never to send the same call again
+  AssertionError: expected { Object (error) } to match object { error: { code: 'pattern', …(2) } }
+  (3 matching properties omitted from actual)
+  
+  - Expected
+  + Received
+  
+    {
+      "error": {
+  -     "code": "pattern",
+  -     "remediation": StringMatching /times such as 4\.2s.*\[width, height\]/,
+  -     "retryable": false,
+  +     "code": "unavailable",
+  +     "remediation": "The canvas core gave no reply to revisions: {\"id\":\"01MADP9S74QH46YJMPKTR2BT0B\",\"ok\":false,\"code\":\"bad_input\",\"played\":[]}",
+  +     "retryable": true,
+
+FAIL packages/hub/test/holds.test.ts > what a call that does not run tells the agent > a merge that names no commit is corrected before the person is asked, so the same merge is asked once
+  AssertionError: expected 'DeepBuild denied this (guard merge-ne…' to contain 'Name cccccccccccccccccccccccccccccccc…'
+  
+  Expected: "Name cccccccccccccccccccccccccccccccccccccccc"
+  Received: "DeepBuild denied this (guard merge-needs-ask): Run `gh pr merge 12`? It merges, and no request in this thread names that. Run the same call again once the person says yes at ask/01K742SSRGVQT7XYCAGZA3GV29."
+  
+   ❯ packages/hub/test/holds.test.ts:353:61
+
+FAIL packages/hub/test/holds.test.ts > what a call that does not run tells the agent > a call nobody answered for in time says so, and never that the person said no
+  AssertionError: expected 'DeepBuild denied this (guard delete-n…' to match /nobody answered in time.*Go on with t…/
+  
+  - Expected:
+  /nobody answered in time.*Go on with the rest/
+  
+  + Received:
+  "DeepBuild denied this (guard delete-needs-ask): DeepBuild held this: the person said no to `gh release delete v1 --yes` (defaulted); it doesn't run. ask/01K742SMW8668Z7706S270EHEQ"
+  
+   ❯ packages/hub/test/holds.test.ts:367:18
+
+FAIL packages/hub/test/holds.test.ts > what a call that does not run tells the agent > closing an issue by hand names the open ask each time, and once the person chose to keep it open asks for no choice
+  TypeError: Cannot read properties of undefined (reading 'id')
+   ❯ packages/hub/test/holds.test.ts:378:49
+
+FAIL packages/hub/test/reach-scope.test.ts > a signed approval a run needs > gives a command that signs when pasted as it stands, with a line for each file it approves
+  Error: Command failed: /bin/sh -c undefined
+  /bin/sh: undefined: command not found
+  
+   ❯ packages/hub/test/reach-scope.test.ts:123:5
+
+FAIL packages/hub/test/siblings-notices.test.ts > a session that starts hears who changed files, three of them named and the rest counted, and of no session with neither an issue nor a change
+  AssertionError: expected 'DeepBuild: session a (claude-code) is…' to contain 'session a (claude-code) is also in th…'
+  
+  - Expected
+  + Received
+  
+  - session a (claude-code) is also in this repo, on issue #7; it changed src/part1.js, src/part2.js, src/part3.js and 2 more (a behavior change).
+  + DeepBuild: session a (claude-code) is also in this repo, on issue #7; it changed src/part1.js, src/part2.js, src/part3.js, src/part4.js, src/part5.js (a behavior change).
+  + DeepBuild: session c (claude-code) is also in this repo (a behavior change), and has changed no file yet.
+  
+   ❯ packages/hub/test/siblings-notices.test.ts:120:16
+
+FAIL packages/hub/test/siblings-notices.test.ts > two sessions on one issue are named by what each works on, with its agent and the start of its ID
+  AssertionError: expected 'Sessions 7b0d4e22-0000-4000-8000-0000…' to be '"Cart totals" (claude-code 3f2a9c1e) …' // Object.is equality
+  
+  Expected: ""Cart totals" (claude-code 3f2a9c1e) and "Fix issue #9 in the cart" (claude-code 7b0d4e22) both work on issue #7 in repo. Keep which?"
+  Received: "Sessions 7b0d4e22-0000-4000-8000-000000000002 (claude-code) and 3f2a9c1e-0000-4000-8000-000000000001 (claude-code) both work on issue #7 in repo. Keep which?"
+  
+   ❯ packages/hub/test/siblings-notices.test.ts:377:26
+
+FAIL packages/hub/test/state-table.test.ts > why takes a session as the terminal prints it: the ID deep read takes, the start of its address, or the name in the list
+  AssertionError: session:7c4d5e60201842228333444455552018: expected { Object (refused) } to match object { Object (id) }
+  (1 matching property omitted from actual)
+  
+  - Expected
+  + Received
+  
+    {
+  -   "id": "session:7c4d5e60-2018-4222-8333-444455552018",
+  +   "refused": "No session has that ID: deep status --json lists each row with its session.",
+    }
+  
+   ❯ packages/hub/test/state-table.test.ts:166:69
+
+FAIL packages/hub/test/tried-again.test.ts > a library the person got back online asks again the next time it is away, and one left blocked does not
+  AssertionError: it is away again after "I did it": expected 'ask:1' to be 'ask:2' // Object.is equality
+  
+  Expected: "ask:2"
+  Received: "ask:1"
+  
+   ❯ packages/hub/test/tried-again.test.ts:82:66
+
+FAIL packages/hub/test/tried-again.test.ts > a tool the person installed asks again the next time it is missing, and one left blocked does not
+  AssertionError: it is missing again after "I did it": expected 'ask:1' to be 'ask:2' // Object.is equality
+  
+  Expected: "ask:2"
+  Received: "ask:1"
+  
+   ❯ packages/hub/test/tried-again.test.ts:100:65
+
+FAIL packages/hub/test/waits.test.ts > an overrun > is not called on a repeat that takes a little longer than before, only on one far past it
+  AssertionError: expected { …(3) } to deeply equal {}
+  
+  - Expected
+  + Received
+  
+  - {}
+  + {
+  +   "context": "DeepBuild: your call `npm test` ran 44 s, past the 40 s expected for it. Its effect is unknown: read what it did before retrying it.",
+  +   "message": "DeepBuild: `npm test` ran 44 s, about 40 s was expected",
+  +   "overran": {
+  +     "call": {
+  +       "call": "c2",
+  +       "command": "npm test",
+  +       "deadline": "none",
+
+FAIL packages/reading/test/links.test.ts > an answered ask reads back with the words of the option chosen, not its ID
+  AssertionError: expected 'authority ask, answered\nquestion: Ap…' to match /^answer: Do not fund it$/m
+  
+  - Expected:
+  /^answer: Do not fund it$/m
+  
+  + Received:
+  "authority ask, answered
+  question: Approve a budget of $4.00 for task:item42?
+  options: Approve $4.00 | Do not fund it
+  answer: decline"
+  
+   ❯ packages/reading/test/links.test.ts:136:52
+
+FAIL packages/verdicts/test/line.test.ts > verdictLine > a BLOCKED line names its cause when no requirement holds it, and a claim with no requirement shows no count
+  AssertionError: expected 'BLOCKED 0/0: price also fails on the …' to be 'BLOCKED: price also fails on the merg…' // Object.is equality
+  
+  Expected: "BLOCKED: price also fails on the merge base · next: you"
+  Received: "BLOCKED 0/0: price also fails on the merge base · next: you"
+  
+   ❯ packages/verdicts/test/line.test.ts:40:87
+
+FAIL packages/hub/test/decision-hits.test.ts > a saved decision is found with the words of the option chosen, however long its question
+  AssertionError: expected [ Array(1) ] to deeply equal [ StringMatching{…} ]
+  
+  - Expected
+  + Received
+  
+    [
+  -   StringMatching /^How should the invoice be rounded\?.* → Round the total once \(all\)$/,
+  +   "How should the invoice be rounded? Each line has its own tax rate. Each line has its own tax rate. Each line has its own tax rate. Each line has its own tax rate. Each line has its own tax rate. Each line has its own tax rate. Each line has its own tax rate. Each line has its own tax rate. Each line has its own tax rate. Each line has its own tax rate. Each line has its own tax rate. Each lin
+    ]
+  
+   ❯ packages/hub/test/decision-hits.test.ts:36:40
+
+FAIL packages/hub/test/decision-hits.test.ts > a decision the person overruled is no longer found
+  AssertionError: expected [ { …(2) } ] to deeply equal []
+  
+  - Expected
+  + Received
+  
+  - []
+  + [
+  +   {
+  +     "quote": "How should the invoice be rounded? → b (all)",
+  +     "source": "decision:01K742SHYGPZ4Z32TZ3GQ9T26W",
+  +   },
+  + ]
+  
+   ❯ packages/hub/test/decision-hits.test.ts:46:48
+
+FAIL packages/hub/test/doctor-left.test.ts > a broken item you leave blocked is not asked about again before the time its card named
+  AssertionError: expected [ 'ask:01MAC7J5EGP1MVQ2F216T6C3HK' ] to deeply equal []
+  
+  - Expected
+  + Received
+  
+  - []
+  + [
+  +   "ask:01MAC7J5EGP1MVQ2F216T6C3HK",
+  + ]
+  
+   ❯ packages/hub/test/doctor-left.test.ts:62:24
+
+FAIL packages/hub/test/land-command.test.ts > deep land and deep work with a word they cannot read print their usage, exit 2 and reach no hub
+  AssertionError: expected [ …(5) ] to deeply equal [ …(5) ]
+  
+  - Expected
+  + Received
+  
+    [
+      [
+        "land --repo . judge",
+  -     2,
+  -     "Usage: deep land",
+  +     3,
+  +     "The hub isn't",
+      ],
+      [
+
+FAIL packages/hub/test/land-command.test.ts > deep work and deep start approve print the whole of what your yes would start, and the line that says yes
+  AssertionError: expected 'ask:01MADF9782S6FEBDW1HR3M3ECB asks y…' to match /Let DeepBuild start sessions without …/
+  
+  - Expected:
+  /Let DeepBuild start sessions without your Send on .*shop, for issue 12\?/
+  
+  + Received:
+  "ask:01MADF9782S6FEBDW1HR3M3ECB asks you to approve the run; answer it with deep inbox answer ask:01MADF9782S6FEBDW1HR3M3ECB allow
+  "
+  
+   ❯ packages/hub/test/land-command.test.ts:37:24
+
+FAIL packages/hub/test/list-text.test.ts > an ask takes one line of the list, a longer question its first, under a heading that names the command that answers
+  AssertionError: expected [] to deeply equal [ …(6) ]
+  
+  - Expected
+  + Received
+  
+  - [
+  -   "Needs you (answer with deep inbox)",
+  -   "  Which chart?  needs you  shop",
+  -   "  Launch plan …  needs you  shop",
+  -   "  Ship it?  needs you  shop",
+  -   "Start Claude Code or Codex in a project and it shows here; deep doctor checks the setup.",
+  -   "3 asks need you",
+  - ]
+  + []
+
+FAIL packages/hub/test/run-answers.test.ts > what a tool call tells the agent next > a check that failed answers with what failed and where, and one that passed with neither
+  TypeError: .toMatch() expects to receive a string, but got undefined
+   ❯ packages/hub/test/run-answers.test.ts:68:57
+
+FAIL packages/hub/test/run-answers.test.ts > what a tool call tells the agent next > asking again for a check that is still running waits on that run, and starts none beside it
+  AssertionError: {"claim":"claim:01MADM2RARPMXQ6WR5VKPF8R9J","run":"run:01MADM2T1MPGFXRP0R6Y3K81GN","outcome":"running","evidence":[],"results":[{"check":"slow","run":"run:01MADM2T1MPGFXRP0R6Y3K81GN","outcome":"running","tests_run":null,"failures":null,"evidence_hash":[]}],"verdict":"pending"}: expected { …(6) } to match object { outcome: 'running', next: { …(2) } }
+  (5 matching properties omitted from actual)
+  
+  - Expected
+  + Received
+  
+    {
+  -   "next": {
+  -     "example_args": {
+  -       "check": "slow",
+  -       "claim": "claim:01MADM2RARPMXQ6WR5VKPF8R9J",
+  -     },
+  -     "tool": "deep_run",
+  -   },
+
+FAIL packages/hub/test/run-answers.test.ts > what a tool call tells the agent next > a question still waiting says the answer comes by itself, and deep_status shows what was asked
+  TypeError: .toMatch() expects to receive a string, but got undefined
+   ❯ packages/hub/test/run-answers.test.ts:115:51
+
+FAIL packages/hub/test/run-answers.test.ts > what a tool call tells the agent next > a task for the person in a repo with no approved check says what to do in place of naming one
+  AssertionError: {"code":"enum","retryable":false,"remediation":"Name a check this repo's .deepbuild/done.yaml names: it names none.","path":"/params/arguments/check","actual":"login","evidence":[]}: expected 'Name a check this repo\'s .deepbuild/…' to match /names no check.*write the steps in y…/s
+  
+  - Expected:
+  /names no check.*write the steps in your reply/s
+  
+  + Received:
+  "Name a check this repo's .deepbuild/done.yaml names: it names none."
+  
+   ❯ packages/hub/test/run-answers.test.ts:130:58
+
+FAIL packages/hub/test/stop-spec.test.ts > a claim the agent declared runs the repo's checks at its stop, as one the stop makes does
+  AssertionError: {"systemMessage":"says done · next: DeepBuild · session/5b8f2d04/01MADP91XSM29XHSGXCQYP9V6E"}: expected [] to deep equally contain [ 'verdict.made', 'FAIL' ]
+  
+  - Expected
+  + Received
+  
+  - [
+  -   "verdict.made",
+  -   "FAIL",
+  - ]
+  + []
+  
+   ❯ packages/hub/test/stop-spec.test.ts:85:70
+
+FAIL packages/hub/test/stop-spec.test.ts > a check the agent's own commit broke is its FAIL, sent back with what the command printed, never main's
+  AssertionError: {"decision":"block","reason":"BLOCKED 0/0 · next: you · session/5b8f2d04/01MADP9AG4JSRTJ7WA4K0C0BVD\nDeepBuild sent this claim back: the repo's spec check price BLOCKED.","systemMessage":"BLOCKED 0/0 · next: you · session/5b8f2d04/01MADP9AG4JSRTJ7WA4K0C0BVD"}: expected [ 'BLOCKED' ] to deeply equal [ 'FAIL' ]
+  
+  - Expected
+  + Received
+  
+    [
+  -   "FAIL",
+  +   "BLOCKED",
+    ]
+  
+   ❯ packages/hub/test/stop-spec.test.ts:95:110
+
+FAIL packages/hub/test/stop-spec.test.ts > a check that fails on main too sends nobody back, and the chat line names it
+  AssertionError: expected '{"decision":"block","reason":"BLOCKED…' not to match /sent this claim back/
+  
+  - Expected:
+  /sent this claim back/
+  
+  + Received:
+  "{\"decision\":\"block\",\"reason\":\"BLOCKED 0/0 · next: you · session/5b8f2d04/01MADP9NYCBS3E8JT4AHAQ543P\\nDeepBuild sent this claim back: the repo's spec check price BLOCKED.\",\"systemMessage\":\"BLOCKED 0/0 · next: you · session/5b8f2d04/01MADP9NYCBS3E8JT4AHAQ543P\"}"
+  
+   ❯ packages/hub/test/stop-spec.test.ts:106:22
+
+FAIL packages/pi/test/tool-replies.test.ts > a refused call carries the next call the hub names
+  AssertionError: expected { code: 'missing_field', …(1) } to deeply equal { code: 'missing_field', …(2) }
+  
+  - Expected
+  + Received
+  
+    {
+      "code": "missing_field",
+  -   "next": {
+  -     "example_args": {
+  -       "query": "invoice rounding",
+  -     },
+  -     "tool": "deep_search",
+  -   },
+      "remediation": "Give query.",
+
+FAIL packages/pi/test/tool-replies.test.ts > deep_show hands the agent the pictures it drew, each once
+  AssertionError: expected [] to deeply equal [ { type: 'image', …(2) } ]
+  
+  - Expected
+  + Received
+  
+  - [
+  -   {
+  -     "data": "iVBORw0KGgpkcmF3bg==",
+  -     "mimeType": "image/png",
+  -     "type": "image",
+  -   },
+  - ]
+  + []
+
+FAIL packages/hub/test/split-told.test.ts > a split tells its session what is left for a new issue, once, so the person is shown it
+  AssertionError: expected [] to have a length of 1 but got +0
+  
+  - Expected
+  + Received
+  
+  - 1
+  + 0
+  
+   ❯ packages/hub/test/split-told.test.ts:42:19

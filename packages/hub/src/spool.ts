@@ -24,8 +24,8 @@ interface SpoolOptions {
   appendCore(kind: string, data: Record<string, unknown>): Promise<void>;
   /** A Claude Code network stop's one try of its host, shared across the pass by `tries`. */
   tryNetwork(drafts: Draft[], meta: HookMeta, tries: Map<string, Promise<boolean>>): Promise<void> | undefined;
-  /** The core's hook path, queued as a replayed hook; resolves once the hook has settled. */
-  replay(drafts: Draft[], meta: HookMeta): Promise<void>;
+  /** The core's hook path, queued as a replayed hook; resolves once the hook has settled, or true when its line must be kept: its prompt waits for its transcript entry. */
+  replay(drafts: Draft[], meta: HookMeta): Promise<boolean>;
   /** A FULL commit of everything appended so far. */
   sync(): Promise<void>;
 }
@@ -119,10 +119,11 @@ export class Spool {
           if (parsed?.kind === 'hook') {
             const { drafts, meta } = parsed;
             if (!(await this.recorded(meta.id))) await this.o.tryNetwork(drafts, meta, tries);
-            await this.o.replay(drafts, meta).catch((error: unknown) => {
-              failed = true;
+            const kept = await this.o.replay(drafts, meta).catch((error: unknown) => {
               process.stderr.write(`deep hub: ${name} kept: ${meta.id} not replayed: ${error instanceof Error ? error.message : String(error)}\n`);
+              return true;
             });
+            failed ||= kept;
             // The planted wrong program appends the first event it replays a second time, under a new ID.
             if (plant === 'replay-appends-twice' && !this.doubled) {
               this.doubled = true;

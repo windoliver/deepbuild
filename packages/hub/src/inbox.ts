@@ -152,7 +152,7 @@ export async function inboxCommand(args: readonly string[], setUp: () => Promise
   }
   // What was decided for you in the last day (#27), each line led by its label so no reader takes it for an open ask.
   for (const r of (reply.result.asks as Row[]).filter((r) => r.outcome === 'decided_for_you' && r.age < DAY_MS)) {
-    say(`decided for you  ${r.ask}  ${r.decision ?? ''}  ${r.session}  ${elapsed(r.age)}  ${r.question}  → ${r.answer ?? ''}${r.answered_by ? `, answered by ${r.answered_by}` : ''}`);
+    say(`decided for you  ${r.ask}  ${r.decision ?? ''}  ${r.session}  ${elapsed(r.age)}  ${r.question}  → ${r.answer ?? ''}${r.answered_by ? `, answered by ${r.answered_by}` : r.decision ? `  (deep undo ${r.decision})` : ''}`);
   }
   for (const r of (reply.result.asks as Row[]).filter((r) => r.outcome === 'handed' && r.age < DAY_MS)) say(`handed on  ${r.ask}  to ${r.handed?.at(-1)?.to ?? ''}  ${r.question}`);
   // What you said yes to in the terminal, offered back: one click saves it as a decision.

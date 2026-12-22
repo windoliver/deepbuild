@@ -43,7 +43,7 @@ export async function claimState(query: Query, id: string, expected: ReadonlyMap
   // A check proven on a stand-in (#874) says so on the receipt.
   const stoodIn = new Set(requirements.filter((r) => typeof r.check === 'string' && r.stand_in).map((r) => String(r.check)));
   const runs = (await query(`SELECT id, check_id, commit_sha, ended, outcome, tests_run FROM runs WHERE claim_id = '${sql(id)}' ORDER BY started`)) as { id: string; check_id: string; commit_sha: string | null; ended: number | null; outcome: string | null; tests_run: number | null }[];
-  const [verdict] = (await query(`SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '${sql(id)}' AND stale = 0 ORDER BY created DESC LIMIT 1`)) as { outcome: string; requirements: string; smallest: string | null; points_to: string | null; created: number }[];
+  const [verdict] = (await query(`SELECT outcome, requirements, smallest, points_to, reasons, created FROM verdicts WHERE claim_id = '${sql(id)}' AND stale = 0 ORDER BY created DESC LIMIT 1`)) as { outcome: string; requirements: string; smallest: string | null; points_to: string | null; reasons: string | null; created: number }[];
   const going = runs.filter((r) => r.ended === null).map((r) => ({ check: r.check_id, about_s: expected.get(`run:${r.id}`) ?? null }));
   const running = [...going, ...starting.filter((check) => !going.some((r) => r.check === check)).map((check) => ({ check, about_s: null }))];
   // Its checks held in their places (#965): the newest record of each place, while it neither started nor gave way.
@@ -77,8 +77,10 @@ export async function claimState(query: Query, id: string, expected: ReadonlyMap
   let state: LineState;
   if (verdict) {
     const reqs = (JSON.parse(verdict.requirements) as Obj[]).map((r): LineRequirement => ({ req: String(r.req), outcome: r.outcome as Result, smallest: typeof r.smallest === 'string' ? r.smallest : null, points_to: typeof r.points_to === 'string' ? r.points_to : null }));
-    // A check that covers no requirement, as a review's, fails the claim with the verdict's own cause (#1537).
-    const cause = verdict.smallest || verdict.points_to ? { cause: { smallest: verdict.smallest, points_to: framesOf(verdict.points_to) } } : {};
+    // A check that covers no requirement gives the verdict's own cause (#1537), a BLOCKED one its first settled reason.
+    const why = verdict.outcome === 'BLOCKED' ? (JSON.parse(verdict.reasons ?? '[]') as string[]).find((reason) => !reason.endsWith(': runs still to come')) : undefined;
+    const smallest = verdict.smallest ?? why?.replace(': inherited: also', ' also').replace(/: \(run\)$/, '') ?? null;
+    const cause = smallest || verdict.points_to ? { cause: { smallest, points_to: framesOf(verdict.points_to) } } : {};
     state = { outcome: verdict.outcome as Outcome, requirements: reqs, round: claim.round ?? 1, running, ...(queued.length ? { queued } : {}), ...(held.length ? { held } : {}), ...(tests ? { tests } : {}), ...cause };
   } else {
     const seen = new Set(own.map((r) => r.check_id));

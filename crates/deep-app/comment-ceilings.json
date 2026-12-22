@@ -58,7 +58,7 @@
   "crates/deep-app/src/images.rs": 13,
   "crates/deep-app/src/installed.rs": 18,
   "crates/deep-app/src/keystore.rs": 15,
-  "crates/deep-app/src/kinds.rs": 107,
+  "crates/deep-app/src/kinds.rs": 104,
   "crates/deep-app/src/kinds/tests.rs": 28,
   "crates/deep-app/src/lib.rs": 66,
   "crates/deep-app/src/lines.rs": 20,

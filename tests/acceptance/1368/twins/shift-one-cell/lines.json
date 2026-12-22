@@ -1,0 +1,12 @@
+{
+  "packages/jobs/import/geo/contour.mjs": [
+    {
+      "find": [
+        "    points: l.points.map(([c, r]) => geo.toModel(c, r)),"
+      ],
+      "wrong": [
+        "    points: l.points.map(([c, r]) => geo.toModel(c + 1, r)),"
+      ]
+    }
+  ]
+}

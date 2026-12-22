@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: ac06 builds deep-canvas-render and deep-gpu with cargo through scripts/lease into this checkout's target/ and runs them, deep-gpu on macOS's Metal device" }

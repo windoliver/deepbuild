@@ -18,7 +18,13 @@ interface Manifest {
   calls?: string[]; sources?: { name?: string; variant?: string; host?: string }[];
 }
 
-const list = (values: readonly string[] | undefined): string => (values?.length ? values.join(', ') : 'none');
+function permissions(m: Manifest): string[] {
+  const asked = Object.entries({
+    access: m.access?.words, notices: m.notices, actions: m.actions, 'check kinds': m.checks, provides: m.provides?.map((p) => p.interface), uses: m.uses?.map((u) => u.interface),
+    replaces: m.replaces, 'conflicts with': m.conflicts, 'runs on': m.kernel, hosts: libraryHosts(m),
+  }).flatMap(([kind, values]) => (values?.length ? [`  ${kind}: ${values.join(', ')}`] : []));
+  return asked.length ? ['Permissions:', ...asked] : ['Permissions: none'];
+}
 
 /** `deep install [--trust-key] <folder>`: exit 0 installed, 2 a usage error, 3 not decided, 1 refused. */
 export async function installCommand(args: readonly string[], setUp: () => Promise<number> = async () => 0): Promise<number> {
@@ -54,18 +60,7 @@ export async function installCommand(args: readonly string[], setUp: () => Promi
   process.stdout.write([
     `Source: ${from}`,
     `  ${m.id}@${m.version}, digest ${m.digest}, ${m.publisher_key ? `signed by ${m.publisher_key}` : 'unsigned'}`,
-    'Permissions:',
-    `  access: ${list(m.access?.words)}`,
-    `  notices: ${list(m.notices)}`,
-    `  actions: ${list(m.actions)}`,
-    `  check kinds: ${list(m.checks)}`,
-    `  provides: ${list(m.provides?.map((p) => p.interface))}`,
-    `  uses: ${list(m.uses?.map((u) => u.interface))}`,
-    `  replaces: ${list(m.replaces)}`,
-    `  conflicts with: ${list(m.conflicts)}`,
-    `  runs on: ${list(m.kernel)}`,
-    // A library source's one host (#1731), which the install grants: its search and fetch reach it, through the hub.
-    `  hosts: ${list(libraryHosts(m))}`,
+    ...permissions(m),
     // The install check names each deprecated method the manifest calls, served through its adapter until it stops (#139).
     ...deprecatedCalls(m).map((e) => `  deprecated: ${m.id} calls ${e.method}, deprecated since ${e.deprecated_since}; it is served through ${e.replaced_by}${e.stops_serving ? ` until ${e.stops_serving}` : ''}, so call ${e.replaced_by}`),
     '',

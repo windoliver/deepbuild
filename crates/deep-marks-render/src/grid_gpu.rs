@@ -50,6 +50,10 @@ pub struct GridFrame {
 }
 
 impl GridFrame {
+    pub(crate) fn any(&self) -> bool {
+        !self.rows.is_empty() || self.times.is_some()
+    }
+
     /// Once the drawing's work is done: each timed grid image's uploads and rebuild, in ms.
     pub fn draw_ms(&self, device: &wgpu::Device, queue: &impl Submits) -> BTreeMap<String, f64> {
         let Some((stamps, period_ns, items)) = &self.times else {
