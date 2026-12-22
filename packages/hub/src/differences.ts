@@ -7,7 +7,7 @@ import type { Checkouts } from '@deepbuild/gate';
 import type { JobInput, JobRecord, Runner } from '@deepbuild/runner';
 import { checkText, COMPARE, jobPrompt, PLAYER, quoted, shorten, theCheck } from './difference-checks.js';
 import type { ForgeProvider } from './forge-port.js';
-import { commandOf, type Goal, type GoalCheck, goalText, numberOf, type Raw } from './goal.js';
+import { commandOf, type Goal, type GoalCheck, goalsOf, goalText, numberOf, type Raw } from './goal.js';
 import { writeApproved } from './hub-shared.js';
 import { repoOf } from './paths.js';
 import type { Plant } from './plant.js';
@@ -21,11 +21,11 @@ interface Item { c: Candidate; x?: Exchange }
 interface Seen { job: string | null; run: string | null; requests: number; more: number; refused: string | null; candidates: Candidate[] }
 interface Pass extends Seen { ask: string; commit: string; reference: string; landed: string[] }
 interface Proposal { handle: string; open: boolean; checks: string[]; option: string | null; rows: string[] }
-interface State { last: Pass | undefined; newest: Map<string, Candidate>; asks: Proposal[]; answered: Map<string, string>; goals: Goal[]; kept: Map<string, string> }
+interface State { passes: Pass[]; newest: Map<string, Candidate>; asks: Proposal[]; answered: Map<string, string>; goals: Goal[]; kept: Map<string, string> }
 interface Side { dir: string; commit: string; claim: string; argv: string[] | undefined; ended(): Promise<void> }
 interface Found { job: string | null; run: string | null; requests: number; differ: Exchange[]; dropped: Candidate[] }
 interface OnMain { commit: string; passed: Set<string> }
-interface Turn { ask: string; paused: boolean; repo: string; slug: string; space: string | undefined; agents: string[]; reference: Reference; landed: string[] | undefined; session: string | undefined }
+interface Turn { ask: string; stopped: string | undefined; repo: string; slug: string; space: string | undefined; agents: string[]; reference: Reference; landed: string[] | undefined; session: string | undefined }
 
 export interface DifferencesOptions {
   request: ForgeProvider['request'];
@@ -41,7 +41,7 @@ export interface DifferencesOptions {
   now(): number;
   plant: Plant | undefined;
   folder: string;
-  runner(): Pick<Runner, 'submit' | 'wait'>;
+  runner(): Pick<Runner, 'submit' | 'wait' | 'status'>;
   checkouts(): Pick<Checkouts, 'checkout'> & { ended(checkout: { dir: string; commit: string }, run: string): Promise<void> };
   keep(bytes: Uint8Array, source: string): Promise<string>;
   fetch(sha256: string): Promise<Uint8Array>;
@@ -71,6 +71,7 @@ const proposalsKey = (run: string): string => sha256Hex(canonicalize({ kind: SOU
 const recorded = (value: JsonValue): string => shorten(scrubText(JSON.stringify(value)), 2000);
 const left = (s: Pick<State, 'answered' | 'kept'>, c: Candidate): boolean => ['allow', 'deny'].includes(s.answered.get(c.check ?? '') ?? '') || s.kept.has(c.key);
 const waiting = (s: State): Candidate[] => [...s.newest.values()].filter((c) => c.outcome === 'proposed' && !left(s, c));
+const droppedOn = (s: State, commit: string): Candidate[] => [...new Map(s.passes.filter((p) => p.commit === commit).flatMap((p) => p.candidates).filter((c) => c.outcome === 'dropped').map((c) => [c.key, c])).values()];
 
 function candidateOf(command: string, request: JsonValue, answer?: JsonValue): Candidate {
   const key = sha256Hex(canonicalize({ command, request: textOf(request), ...(answer === undefined ? {} : { answer }) }));
@@ -88,41 +89,50 @@ export async function proposalsScope(raw: Raw, ask: string): Promise<string | un
 }
 
 export class Differences {
-  private readonly busy = new Set<string>();
+  private readonly turns = new Map<string, Promise<void>>();
+  private readonly comparing = new Map<string, string>();
+  private readonly jobs = new Map<string, string>();
   private readonly settled = new Map<string, string>();
   private readonly again = new Map<string, number>();
-  private readonly refused = new Set<string>();
+  private readonly refused = new Map<string, { tries: number; until: number }>();
   private readonly saved = new Set<string>();
+  private readonly made = new Map<string, number>();
   private readonly waits = new Map<string, string>();
   private readonly asking = new Map<string, Promise<unknown>>();
-  private readonly main = new Map<string, { landed: string; ran?: OnMain }>();
+  private readonly main = new Map<string, { landed: string; ran?: OnMain; until?: number }>();
   constructor(private readonly o: DifferencesOptions) {}
 
   turn(t: Turn): void {
-    const program = `${scopeOf(t.repo)} ${t.reference.command}`;
-    if (this.busy.has(program) || this.o.now() < (this.again.get(t.ask) ?? 0)) return;
-    this.busy.add(program);
-    void this.step(t).catch((error: unknown) => {
+    if (!this.turns.has(t.ask) && this.o.now() >= (this.again.get(t.ask) ?? 0)) void this.take(t, () => this.step(t));
+  }
+  private take(t: Turn, work: () => Promise<void>): Promise<void> {
+    const taken = work().catch((error: unknown) => {
       if (this.o.closed()) return;
+      this.settled.delete(t.ask);
       this.again.set(t.ask, this.o.now() + RETRY_MS);
       this.waits.set(t.ask, `it tries again each minute: ${shorten(scrubText(said(error)), 300)}`);
       process.stderr.write(`deep hub: work run ${t.ask}'s differences: ${said(error)}\n`);
-    }).finally(() => this.busy.delete(program));
+    }).finally(() => this.turns.delete(t.ask));
+    this.turns.set(t.ask, taken);
+    return taken;
   }
 
   private async step(t: Turn): Promise<void> {
+    const program = `${scopeOf(t.repo)} ${t.reference.command}`;
     const [{ at }] = (await this.o.raw(`SELECT max(${WATCHED.map((kind) => `coalesce((SELECT log_pos FROM events WHERE kind = '${kind}' ORDER BY log_pos DESC LIMIT 1), 0)`).join(', ')}) AS at`)) as [{ at: number }];
-    const state = [at, t.paused, ...(t.landed ?? [])].join();
+    const state = [at, t.stopped, this.comparing.get(program), this.retries(t), ...(t.landed ?? [])].join();
     if (this.settled.get(t.ask) === state) return;
     const s = await this.raised(t);
     let locked = false;
     for (const a of s.asks) if (a.option === 'allow' || (a.open && this.o.plant === 'difference-adds-unapproved')) locked = (await this.approve(t, s, a)) || locked;
     if (locked) return;
-    const due = !t.paused && this.due(t, s);
-    const ahead = due ? await this.ahead(t) : undefined;
-    if (due) this.waits.set(t.ask, ahead ?? 'its comparison is running');
-    if (due && !ahead) await this.look(t, s);
-    if (!ahead) this.waits.delete(t.ask);
+    if (this.comparing.get(program) !== t.ask) {
+      const due = this.due(t, s);
+      const first = !due ? undefined : t.stopped ? `it waits on ${t.stopped}` : await this.ahead(t) ?? (this.comparing.has(program) ? `the comparison of ${this.comparing.get(program)!}'s run comes first` : undefined);
+      if (first) this.waits.set(t.ask, first);
+      else if (due) void this.look(t, s, program);
+      else if (!this.refused.has(t.ask)) this.waits.delete(t.ask);
+    }
     this.settled.set(t.ask, state);
   }
 
@@ -133,26 +143,38 @@ export class Differences {
     return s;
   }
 
+  private retries(t: Turn): boolean {
+    return this.o.now() >= (this.refused.get(t.ask)?.until ?? 0);
+  }
   private due(t: Turn, s: State): boolean {
-    const { last } = s;
+    const last = s.passes.at(-1);
     if (!t.landed) return false;
     if (!last || last.landed.join() !== t.landed.join()) return true;
-    if (last.refused !== null) return !this.refused.has(t.ask);
-    return last.candidates.some((c) => c.outcome === 'kept' && !s.kept.has(c.key)) || (last.more > 0 && last.candidates.some((c) => c.outcome === 'proposed') && !waiting(s).length);
+    if (last.refused !== null) return this.retries(t);
+    return last.candidates.some((c) => c.outcome === 'kept' && !s.kept.has(c.key)) || (last.more > 0 && !waiting(s).length);
   }
 
+  private async others(t: Turn): Promise<{ ask: string; repo: string }[]> {
+    if (this.o.plant === 'difference-proposed-again') return [];
+    const runs = (await this.o.raw(`SELECT subject AS ask, json_extract(data, '$.repo') AS repo FROM events WHERE kind = 'start.approval' AND subject != ? AND json_extract(data, '$.reference.command') = ? ORDER BY log_pos`, [t.ask, t.reference.command])) as { ask: string; repo: string }[];
+    return runs.filter((r) => scopeOf(r.repo) === scopeOf(t.repo));
+  }
   private async ahead(t: Turn): Promise<string | undefined> {
-    if (this.o.plant === 'difference-proposed-again') return undefined;
-    const others = (await this.o.raw(`SELECT subject AS ask, json_extract(data, '$.repo') AS repo FROM events WHERE kind = 'start.approval' AND subject != ? AND json_extract(data, '$.reference.command') = ? ORDER BY log_pos`, [t.ask, t.reference.command])) as { ask: string; repo: string }[];
-    for (const run of others.filter((r) => scopeOf(r.repo) === scopeOf(t.repo))) {
+    for (const run of await this.others(t)) {
       const s = await this.read(run);
       const checks = s.goals.at(-1)?.checks ?? [];
       if (waiting(s).length || [...s.answered].some(([check, option]) => option === 'allow' && !checks.some((c) => c.check === check))) return `the rows of ${run.ask}'s run come first`;
-      const words = new Map(((await this.o.raw(`SELECT json_extract(data, '$.issue') AS issue, json_extract(data, '$.word') AS word FROM events WHERE kind = 'work.state' AND subject = ? ORDER BY log_pos`, [run.ask])) as { issue: number; word: string }[]).map((r) => [r.issue, r.word]));
-      const open = checks.filter((c) => !DONE.includes(words.get(numberOf(c.task)) ?? ''));
-      if (open.length) return `${open.map((c) => c.task).join(', ')} of ${run.ask}'s run ${open.length === 1 ? 'comes' : 'come'} first`;
     }
     return undefined;
+  }
+  private async theirs(t: Turn): Promise<Map<string, string>> {
+    const goals = await goalsOf(this.o.raw);
+    const theirs = new Map<string, string>();
+    for (const { ask } of await this.others(t)) {
+      const words = new Map(((await this.o.raw(`SELECT json_extract(data, '$.issue') AS issue, json_extract(data, '$.word') AS word FROM events WHERE kind = 'work.state' AND subject = ? ORDER BY log_pos`, [ask])) as { issue: number; word: string }[]).map((r) => [r.issue, r.word]));
+      for (const c of goals.get(ask) ?? []) if (!DONE.includes(words.get(numberOf(c.task)) ?? '')) theirs.set(c.check, `its check is already a task: ${c.task} of ${ask}'s run`);
+    }
+    return theirs;
   }
 
   private async read(t: { ask: string; repo: string }): Promise<State> {
@@ -177,7 +199,7 @@ export class Differences {
     }
     const newest = new Map(passes.flatMap((p) => p.candidates).flatMap((c): [string, Candidate][] => (c.check ? [[c.check, c]] : [])));
     return {
-      last: passes.at(-1), newest, asks: [...asks.values()], goals, kept: await this.kept(t.repo, [...newest.values()].map((c) => c.key)),
+      passes, newest, asks: [...asks.values()], goals, kept: await this.kept(t.repo, [...newest.values()].map((c) => c.key)),
       answered: new Map([...asks.values()].flatMap((a) => a.rows.map((check): [string, string] => [check, a.option!]))),
     };
   }
@@ -188,22 +210,35 @@ export class Differences {
     return new Map(rows.map((r) => [r.key, r.handle]));
   }
 
-  private async look(t: Turn, s: State): Promise<void> {
-    const commit = await this.o.head(t.repo, t.space);
-    const seen = await this.compare(t, s, commit).catch((error: unknown): Seen => ({ job: null, run: null, requests: 0, more: 0, refused: shorten(scrubText(said(error)), 4000), candidates: [] }));
-    if (this.o.closed()) return;
-    if (seen.refused !== null) this.refused.add(t.ask);
-    const asked = this.o.appendCore('work.compared', { ask: t.ask, commit, reference: t.reference.handle, landed: t.landed!, ...seen }, { subject: t.ask }).then(() => this.raised(t));
-    this.asking.set(t.ask, asked.catch(() => undefined));
-    await asked;
+  private async look(t: Turn, s: State, program: string): Promise<void> {
+    this.comparing.set(program, t.ask);
+    this.waits.set(t.ask, 'its comparison is running');
+    const seen = await this.o.head(t.repo, t.space).then((commit) => this.compare(t, s, commit).then((x) => ({ commit, ...x }), (error: unknown) => ({ commit, job: null, run: null, requests: 0, more: 0, refused: shorten(scrubText(said(error)), 4000), candidates: [] }))).catch((error: unknown) => Error(said(error)));
+    while (this.turns.has(t.ask)) await this.turns.get(t.ask);
+    await this.take(t, async () => {
+      if (seen instanceof Error) throw seen;
+      if (this.o.closed()) return;
+      const tries = seen.refused === null ? 0 : (this.refused.get(t.ask)?.tries ?? 0) + 1;
+      const until = this.o.now() + RETRY_MS * 2 ** tries;
+      if (tries) this.refused.set(t.ask, { tries, until }); else this.refused.delete(t.ask);
+      const asked = this.o.appendCore('work.compared', { ask: t.ask, reference: t.reference.handle, landed: t.landed!, ...seen }, { subject: t.ask, evidence: seen.candidates.flatMap((c) => c.sha256 ?? []) }).then(() => this.raised(t));
+      this.asking.set(t.ask, asked.catch(() => undefined));
+      await asked;
+      if (tries) this.waits.set(t.ask, `it tries again at ${new Date(until).toISOString()}`); else this.waits.delete(t.ask);
+    });
+    this.jobs.delete(t.ask);
+    this.comparing.delete(program);
   }
 
   onMain(t: Pick<Turn, 'ask' | 'repo' | 'space'>, open: GoalCheck[], landed: string): OnMain | undefined {
     const held = this.main.get(t.ask);
-    if (held?.landed === landed) return held.ran;
-    const next: { landed: string; ran?: OnMain } = { landed };
+    if (held?.landed === landed && this.o.now() < (held.until ?? Infinity)) return held.ran;
+    const next: { landed: string; ran?: OnMain; until?: number } = { landed };
     this.main.set(t.ask, next);
-    void this.ranOn(t, open).then((ran) => { next.ran = ran; }, () => { next.ran = { commit: '', passed: new Set() }; });
+    void this.ranOn(t, open).then((ran) => { next.ran = ran; }, (error: unknown) => {
+      next.until = this.o.now() + RETRY_MS;
+      if (!this.o.closed()) process.stderr.write(`deep hub: work run ${t.ask}'s checks on main: ${said(error)}\n`);
+    });
     return undefined;
   }
   private async ranOn(t: Pick<Turn, 'repo' | 'space'>, open: GoalCheck[]): Promise<OnMain> {
@@ -225,10 +260,11 @@ export class Differences {
       if (reference.kind === 'recording' && this.o.plant === 'difference-compares-by-model') await this.submit(t, commit, against);
       const { job, run, requests, differ, dropped } = await (reference.kind === 'recording' ? this.fromRecording(reference, result) : this.fromJob(t, commit, against));
       const carried = waiting(s);
-      const fresh = differ.map((x): Item => ({ x, c: candidateOf(reference.command, x.request, x.answer) })).filter(({ c }) => !carried.some((w) => w.key === c.key));
-      const kept = await this.kept(t.repo, fresh.map(({ c }) => c.key));
-      const queue: Item[] = [...carried.map((c) => ({ c })), ...fresh.filter(({ c }) => !left({ ...s, kept }, c))];
-      const candidates = [...dropped, ...fresh.flatMap(({ c }): Candidate[] => (kept.has(c.key) ? [{ ...c, outcome: 'kept', decision: kept.get(c.key)! }] : []))];
+      const known = new Set([...carried, ...droppedOn(s, commit)].map((c) => c.key));
+      const fresh = differ.map((x): Item => ({ x, c: candidateOf(reference.command, x.request, x.answer) })).filter(({ c }) => !known.has(c.key));
+      const [kept, theirs] = [await this.kept(t.repo, fresh.map(({ c }) => c.key)), await this.theirs(t)];
+      const queue: Item[] = [...carried.map((c) => ({ c })), ...fresh.filter(({ c }) => !left({ ...s, kept }, c) && !theirs.has(c.check!))];
+      const candidates = [...dropped, ...fresh.flatMap(({ c }): Candidate[] => (kept.has(c.key) ? [{ ...c, outcome: 'kept', decision: kept.get(c.key)! }] : theirs.has(c.check!) ? [{ ...c, why: theirs.get(c.check!)! }] : []))];
       for (let weighed = 0, rows = 0; queue.length && rows < ROWS && weighed < WEIGHED && !this.o.closed();) {
         const batch = await Promise.all(queue.splice(0, ROWS - rows).map((item) => this.weigh(reference.command, item, result, against)));
         candidates.push(...batch);
@@ -264,6 +300,7 @@ export class Differences {
 
   private async fromJob(t: Turn, commit: string, against: Side): Promise<Found> {
     const submitted = await this.submit(t, commit, against);
+    this.jobs.set(t.ask, submitted.job);
     const rec = submitted.state === 'refused' ? submitted : await this.o.runner().wait(submitted.job);
     if (rec.state !== 'finished') throw Error(`the job ${rec.job} ended ${rec.state}${rec.refused ?? rec.stop ? `: ${rec.refused ?? rec.stop!.cause}` : ''}`);
     const text = rec.result ?? '';
@@ -346,9 +383,15 @@ export class Differences {
     const { version, checks: had } = s.goals.at(-1) ?? { version: 1, checks: [] };
     const rows = (a.open ? a.checks : a.rows).flatMap((check) => s.newest.get(check) ?? []).filter((c) => !had.some((x) => x.check === c.check));
     if (!rows.length) return false;
-    const filed = await this.filed(t);
+    const goals = new Set([...(await goalsOf(this.o.raw)).values()].flat().map((c) => c.task));
+    const filed = (await this.filed(t)).filter(({ n }) => !goals.has(`${t.slug}#${n}`));
     const checks = [...had];
-    for (const c of rows) checks.push({ check: c.check!, sha256: c.sha256!, request: textOf(valueOf(c.request)) || '""', task: `${t.slug}#${filed.find((f) => f.text.includes(c.check!))?.n ?? await this.file(t, c)}` });
+    for (const c of rows) {
+      const row = `${a.handle} ${c.check!}`;
+      const task = this.made.get(row) ?? filed.find((f) => f.text.includes(c.check!))?.n ?? await this.file(t, c);
+      this.made.set(row, task);
+      checks.push({ check: c.check!, sha256: c.sha256!, request: textOf(valueOf(c.request)) || '""', task: `${t.slug}#${task}` });
+    }
     const goal = { ask: t.ask, by: a.handle, version: version + 1, checks };
     await this.o.appendCore('goal.locked', goal, { subject: t.ask, evidence: checks.map((c) => c.sha256) });
     s.goals.push(goal);
@@ -392,18 +435,20 @@ export class Differences {
       await asking;
       s = await this.read(r);
     } while (asking !== this.asking.get(r.ask));
-    const { last } = s;
+    const last = s.passes.at(-1);
     const { version, checks } = s.goals.at(-1) ?? { version: 1, checks: [] };
+    const job = this.jobs.get(r.ask);
+    const held = job && (await this.o.runner().status(job)).blocked?.why;
     const placed = (check: string): { ask: string | null; row: number | null } => {
       const a = s.asks.find((x) => x.open && x.checks.includes(check));
       return a ? { ask: a.handle, row: a.checks.indexOf(check) + 1 } : { ask: null, row: null };
     };
     return {
-      reference: { kind, handle, name, command }, goal: { version, checks }, waits_on: this.waits.get(r.ask) ?? null,
+      reference: { kind, handle, name, command }, goal: { version, checks }, waits_on: held ? `its job waits: ${held}` : this.waits.get(r.ask) ?? null,
       differences: last ? {
         commit: last.commit, requests: last.requests, more: last.more, refused: last.refused, job: last.job, run: last.run,
         proposed: waiting(s).map((c) => ({ request: valueOf(c.request), answer: valueOf(c.answer!), check: c.check, sha256: c.sha256, ...placed(c.check!), result: c.result, reference: c.against })),
-        dropped: last.candidates.filter((c) => c.outcome === 'dropped').map((c) => ({ request: valueOf(c.request), why: c.why, result: c.result, reference: c.against })),
+        dropped: droppedOn(s, last.commit).map((c) => ({ request: valueOf(c.request), why: c.why, result: c.result, reference: c.against })),
         left_out: [...s.newest.values()].flatMap((c) => { const a = s.asks.find((x) => x.option === 'deny' && x.rows.includes(c.check!)); return a ? [{ request: valueOf(c.request), ask: a.handle }] : []; }),
         kept: last.candidates.flatMap((c) => { const decision = c.outcome === 'dropped' ? undefined : c.decision ?? s.kept.get(c.key); return decision ? [{ request: valueOf(c.request), decision }] : []; }),
       } : null,

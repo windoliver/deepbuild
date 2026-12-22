@@ -23,7 +23,7 @@ it("a run's reference and its approved checks outlive the retention pass that re
       if (stored.status !== 'stored') throw Error(stored.reason);
       return stored.evidence.sha256;
     };
-    for (const name of ['start.approval@5', 'goal.locked@1']) {
+    for (const name of ['start.approval@5', 'work.compared@1', 'goal.locked@1']) {
       const { v, kind, subject, data } = fixture(name);
       await record.append({ writer: 'core', actor: 'you', scope: 'you' }, { v, id: ulid(now()), kind, subject, ts: now(), data, evidence: [await put(`what ${name} cites\n`)] });
     }

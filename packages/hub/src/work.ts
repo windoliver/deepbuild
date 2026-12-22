@@ -951,7 +951,7 @@ export class Work {
     let free = stopped ? 0 : Math.max(0, approval.at_once - live);
     const before = new Map((await this.rows(run.ask)).map((r) => [r.issue, r]));
     const queued = ready.length && free > 0 ? await this.checksHeld(approval) : undefined;
-    const goals = approval.reference && ready.length && !stopped ? (await goalsOf(this.o.raw)).get(run.ask) ?? [] : [];
+    const goals = approval.reference && ready.length ? (await goalsOf(this.o.raw)).get(run.ask) ?? [] : [];
     const unlanded = goals.filter((c) => !landed.has(numberOf(c.task)));
     const main = unlanded.length ? this.differences.onMain({ ask: run.ask, repo: approval.repo, space }, unlanded, [goals.length, ...[...landed.values()].map((l) => l.pr || l.at)].join()) : undefined;
     for (const n of ready) {
@@ -993,7 +993,7 @@ export class Work {
       });
       const session = starts.sessionOfRun([...attempts.values()].flat().at(-1)?.run ?? '');
       this.differences.turn({
-        ask: run.ask, paused: run.paused, repo: approval.repo, slug: repo, space, agents: approval.agents, reference: approval.reference, session: session && letters(session),
+        ask: run.ask, stopped, repo: approval.repo, slug: repo, space, agents: approval.agents, reference: approval.reference, session: session && letters(session),
         landed: set.some((n) => landed.has(n)) && landings.every((l) => l !== undefined) ? landings : undefined,
       });
     }

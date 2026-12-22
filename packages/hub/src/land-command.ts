@@ -95,7 +95,7 @@ function shown(r: Record<string, unknown>): string {
   };
   const named = (request: unknown): string => visible(JSON.stringify(request));
   const compared = ({ reference, goal, waits_on, differences: d }: (typeof runs)[number] & Partial<Compared>): string[] => (reference ? [
-    `  compared with ${visible(reference.name)}, the ${reference.kind} ${reference.handle}: ${!d ? `not yet, ${visible(waits_on ?? 'its issues land first')}` : d.refused !== null ? `it couldn't be, ${visible(d.refused)}` : `${d.requests} request${d.requests === 1 ? '' : 's'} on ${d.commit.slice(0, 12)}${d.more ? `, ${d.more} more to check once you answer` : ''}`}`,
+    `  compared with ${visible(reference.name)}, the ${reference.kind} ${reference.handle}: ${!d ? `not yet, ${visible(waits_on ?? 'its issues land first')}` : d.refused !== null ? `it couldn't be, ${visible(d.refused)}` : `${d.requests} request${d.requests === 1 ? '' : 's'} on ${d.commit.slice(0, 12)}${d.more ? `, ${d.more} more to check next` : ''}`}`,
     ...(d && waits_on ? [`  next: ${visible(waits_on)}`] : []),
     ...(d?.proposed ?? []).map((p) => `  differs on ${named(p.request)}: ${p.row === null ? 'its row comes next' : `waits on ${p.ask} row ${p.row}`}`),
     ...(d?.dropped ?? []).map((p) => `  dropped ${named(p.request)}: ${visible(p.why)}`),
