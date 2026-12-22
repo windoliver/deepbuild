@@ -1,0 +1,31 @@
+Base: be0e43ff02 (main with #6295), December 22, 2026, arm64 Mac.
+
+The suite itself was not run at the base: INCONCLUSIVE, no grant.
+  sh scripts/lease cargo build --locked --bin deep-physics          (10:17 to 10:32)
+  INCONCLUSIVE no grant: no build grant came within 15 min
+  node scripts/throttle.mjs test --wait 9 -- ... vitest run --root tests/acceptance/6269 ...   (10:33 to 10:42)
+  INCONCLUSIVE no grant: no test grant came within 9 min
+
+No test here has been seen to fail at its own assertion, and no native deep-physics was built. Below is what node
+scripts outside vitest printed, calling this folder's own helpers.ts, cars.ts and player-document.ts as the tests do.
+
+The base's runner as its wasm32 build (packages/jobs/game/check/game.wasm at the base commit), 240 steps a car:
+AC1 #6269.a9975739  the standing car fails the judge on all four wheels:
+  fl: the hub is at 287.877 mm at step 0 and 350.000 mm at step 1, 62.122 mm apart
+  fl: the hub is at 287.877 mm at step 0, not at the wheel's radius 350.000 mm above the road
+  fl: contact_count is 0 at step 0, not 1
+  The twin is this same runner, so it is caught, with a rise of 62 mm on each wheel.
+AC2 #6269.7e307fa8  the car in the air passes: its hubs are at 1287.877 mm at step 0 and touch nothing.
+  The twin's test is expected to fail at the base, where a standing car also reads its rest length at step 0.
+AC3 #6269.3ccdcce5  base-hashes.json is this run's step hashes of the four cars, so the hash test passes at the base.
+  Its judge names step 60 when that hash is changed, and a step between the named ones when step 90's is.
+  The seeks weren't called: the wasm32 build keeps no store. The pose test is expected to fail at the base on its last
+  clause, step 0's hubs 62.122 mm below the springs' place. The planted name spring_on_whole_mass wasn't run.
+
+The base's two players:
+AC4 #6269.3d25c24d  game2d in headless Chrome, through #172's Server and Chrome and the page script of the test, in
+  1.5 s: each hub at 287.877 mm at frame 0 and 350.000 mm at frame 1, contact_count 0 at frame 0. full in Node, by the
+  same calls (Player, add_file, load, frame, probe) on a car with the same numbers: the same heights and contacts. So
+  both sets fail the judge, and the twin, the same game2d taken from git, is caught with a rise of 62 mm.
+
+tsc -p tests/acceptance/6269/tsconfig.json: no diagnostic.
