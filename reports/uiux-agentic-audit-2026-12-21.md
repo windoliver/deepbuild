@@ -374,6 +374,10 @@ final code; no Rust file has changed since `rustfmt` passed. Six fail, each nami
 - `repo-rules`: `packages/hub/test/startup-memory.test.ts` sets a V8 flag after its start, and
   `crates/deep-player/web/dist/full/player_bg.wasm` is older than three of its shaders. Its check for secrets passes.
 
+Main was then merged in at `6e22670760`, with no conflict. The same checks but `rustfmt` ran again on the merged tree at
+21:08. `size-ratchet` now passes. The other five fail as before, only on main's files: `wide-target-lint` names two
+more, `cache-lint` one more, and `repo-rules` only the V8 flag. Nothing was compiled or tested after the merge.
+
 **For whoever merges this**
 
 - Suite 2403 compares every English page with the merge base byte for byte. It fails on any change to the app's words, and
