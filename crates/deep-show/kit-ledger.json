@@ -275,7 +275,7 @@
   },
   "physics": {
     "version": "1.0.0",
-    "digest": "c6d97eb30b7057f3364f177d5d6ba6060701a79d695e70cde49173acba100bac",
+    "digest": "c87969d5008401c67c9c672d63297a456718052049e760374f14e76b7cf6d849",
     "verdict": "PASS",
     "parts": {
       "fixtures": "PASS",
