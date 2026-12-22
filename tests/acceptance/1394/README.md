@@ -69,3 +69,65 @@ The same document gives one hash per item in all three.
 | --- | --- | --- |
 | `majorant_half_height` | builds every cell's majorant at half its height | 2 |
 | `medium_removed` | draws live frames and finals without their media | 6 |
+
+## Criteria
+
+| AC | ID | File | Tests | Planted twin |
+| --- | --- | --- | --- | --- |
+| 1 | `#1394.829cd0d3` | `ac1-slab.test.ts` | 1e6 ratio-tracking samples through a 2 m slab hold exp(−0.8), exp(−1) and exp(−1.2) within 3 standard errors | none named |
+| 2 | `#1394.91982d85` | `ac2-grid.test.ts` | 4e6 tracked samples under 0.5% from our stratified comparator of 1e8; every cell's majorant is its hull rounded outward, and none of the program's 1e6 probes or our 1e6 exceeds it | `majorant_half_height`, naming the cell |
+| 3 | `#1394.768ab072` | `ac3-roulette.test.ts` | over 1e6 pairs the total energy with roulette is under 0.2% from without, and both hold 1 within 3 standard errors | none named |
+| 4 | `#1394.020b0b4b` | `ac4-energy.test.ts` | the three shares, each from its own 1e7 walks, sum to 1 within 1e-3, and each matches our own walk within 4 standard errors | none named |
+| 5 | `#1394.f764a020` | `ac5-fog-reference.test.ts` | the reference at one scatter against our quadrature; live against the reference by ΔE2000 and SSIM | none named |
+| 6 | `#1394.fa92e9a5` | `ac6-ablation.test.ts` | without the fog at least 10% of surface pixels change by ΔE2000 above 5, live and in a final | `medium_removed` |
+| 7 | `#1394.706e6f3e` | `ac7-thick-cloud.test.ts` | the thick cloud's reading, recorded and finite; its value passes or fails nothing | none named |
+| 8 | `#1394.80b0b79a` | `ac8-taste.test.ts` | the four pictures and the one recorded taste call | none; INCONCLUSIVE until `TASTE.json` names this run's pictures |
+
+`twins.json` maps a criterion's ID to its planted program.
+
+## Fixtures and expected values
+
+- **The slab (AC1):** a 2 m deep fog box with extinction 0.4, 0.5 and 0.6 per m. The expected value is exp(−τ).
+- **The lumps (AC2, `lump.ts`):** a seeded 16 × 12 × 8 f32 grid over 2 × 1.5 × 1 m, 3% of its voxels over three times
+  denser than the rest, extinction 1.6 per m at density 1, crossed by one oblique ray of τ 1.4686. The comparator is the
+  exponential of −τ, with τ from 1e8 stratified points in f64 (`stratifiedTransmittance`): 0.230251.
+- **The sphere (AC3, AC4, `ball.ts`):** radius 1 m, extinction 1, 0.95 and 0.8 per m, Henyey-Greenstein with g 0.5,
+  entered 0.3 m off its center. A walk's energy is 1 by conservation. The transmitted share is exp(−σ × 1.9079 m); the
+  other two are compared with `analogSphere`, 2e6 analog walks a channel in f64.
+- **The hall (AC5, AC6, AC8):** a fog box 8 × 3 × 4 m, extinction 0.15 per m in every channel and greatest optical depth
+  under 1, under a sun at 60° whose light four slats above cut into shafts, before a black sky and over a near-black
+  floor. Its scattering albedo is about 0.13 and its floor's base color 0.005, so what live fog leaves out, the second
+  scatter and the floor's bounce, stays small. The sky's pixels counted are those with no item and fog on their ray.
+  The shafts' region is x 8 to 119, y 6 to 53 of the 128 × 72 frame.
+- **The plume (AC8):** a still 24 × 32 × 24 f32 grid the fixture writes, over a gray floor.
+- **The thick cloud (AC7):** a full 300 m layer of extinction 0.06 per m, optical depth 18, seen from below beside a mast.
+
+ΔE2000 and SSIM (an 11 × 11 Gaussian window on sRGB-encoded luminance) are computed here from the `linear` targets, which
+hold radiance under this look. `labOf` clips a channel to 0..1.
+
+## The thick cloud's reading
+
+`ac7-thick-cloud.test.ts` writes `docs/evidence/1394/thick-cloud.json`: the sample count, both frames' mean log2 luminance,
+their gap in EV, final.match's 0.33 EV limit and how far the gap is past it. The final runs with its match limits wide open,
+so the reading is taken whatever it says.
+
+## The taste call
+
+`ac8-taste.test.ts` writes `fog-live.png`, `fog-reference.png`, `smoke-live.png` and `smoke-reference.png` into
+`docs/evidence/1394/` and prints their SHA-256s. It stays INCONCLUSIVE until `tests/acceptance/1394/TASTE.json` records
+`{issue: 1394, criterion: "#1394.80b0b79a", verdict: "looks_right" | "looks_wrong", who, when, screenshots: {name: sha256}}`
+naming exactly this run's four pictures; `looks_wrong` fails.
+
+## Run them
+
+```sh
+npm ci
+PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+  node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/1394 \
+  --testTimeout=600000 --hookTimeout=7200000 --no-file-parallelism
+node node_modules/typescript/bin/tsc -p tests/acceptance/1394/tsconfig.json
+```
+
+Each file builds `deep-gpu` with the test seam through `scripts/lease`; a build with no grant reads `INCONCLUSIVE:`. The
+statistical files (AC1 to AC4) and the reference's own test in AC5 need no Mac; the rest read `BLOCKED:` off macOS, and AC6
+and AC7 also where the adapter grants no `ray_query`. `BASE-FAILURE.txt` holds the run at the base.
