@@ -1070,8 +1070,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
             if scattered > 0u {
                 regularize(&b);
             }
-            let spare = group_pair(pseed, sample, g0 + 4u);
-            b.fh = 2.0 * spare.x - 1.0;
+            b.fh = 2.0 * group_pair(pseed, sample, g0 + 4u).x - 1.0;
             let entering = dot(g.ng, wo_world) >= 0.0;
             var ns = select(g.ns, g.ng, b.trans > 0.0 && g.creased);
             var ng = g.ng;
@@ -1113,7 +1112,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
             if USES_COAT_NORMAL && dot(g.coat_n, g.coat_n) > 0.0 {
                 b.coat_n = to_local(frame, g.coat_n);
                 b.coat = select(0.0, b.coat, dot(b.coat_n, wo) > 1e-5);
-                b.coat_lost = coat_lost(b, wo, spare);
+                b.coat_lost = coat_lost(b, wo, vec2<f32>(group_pair(pseed, sample, g0 + 1u).x, group_pair(pseed, sample, g0 + 4u).x));
             }
             bsdf_weights(&b, wo);
             let delta_only = all_delta(b);
