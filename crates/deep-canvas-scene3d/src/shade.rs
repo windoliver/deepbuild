@@ -222,7 +222,7 @@ pub fn casters(scene: &Scene, light: &Light) -> Vec<Caster> {
     out
 }
 
-fn meets(from: V3, dir: V3, t: &[V3; 3]) -> Option<f64> {
+pub(crate) fn meets(from: V3, dir: V3, t: &[V3; 3]) -> Option<f64> {
     let (e1, e2) = (sub(t[1], t[0]), sub(t[2], t[0]));
     let p = cross(dir, e2);
     let det = dot(e1, p);

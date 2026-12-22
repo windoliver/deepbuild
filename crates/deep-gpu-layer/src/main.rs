@@ -71,6 +71,7 @@ mod look_ops;
 mod marks2d;
 mod marks2d_call;
 mod material_at;
+mod medium;
 mod merge;
 mod mesh_probe;
 mod op_arrays;
@@ -1232,6 +1233,7 @@ pub struct App {
     /// #458: the adapter the full lane's configuration names, which only the planted lane reads.
     pub lane_adapter: Option<full_lane::Adapter>,
     pub memo: Arc<deep_canvas_scene3d::memo::Memo>,
+    given_light: Option<Vec<[f32; 4]>>,
 }
 
 impl App {
@@ -1472,6 +1474,7 @@ fn main() {
         rectangle: None,
         lane_adapter: None,
         memo: Arc::default(),
+        given_light: None,
     };
     serve(|out, call| app.call(out, call));
 }

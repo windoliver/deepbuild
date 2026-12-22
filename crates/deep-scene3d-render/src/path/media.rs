@@ -1,0 +1,122 @@
+use deep_canvas_scene3d::medium::{records, Field, Medium, Overflow, Region};
+use deep_canvas_scene3d::scene::Scene;
+
+use crate::path::{v4, Failure};
+
+pub(crate) const MOST: usize = 16;
+const ROWS: usize = 10;
+const CELL_BITS: u32 = 24;
+
+#[derive(Debug, Default)]
+pub(crate) struct Media {
+    pub(crate) rows: Vec<[f32; 4]>,
+    items: Vec<(String, [u32; 3])>,
+}
+
+fn padded(rows: &mut Vec<[f32; 4]>, values: impl Iterator<Item = f32>) {
+    let mut row = [0.0; 4];
+    let mut held = 0;
+    for v in values {
+        row[held] = v;
+        held += 1;
+        if held == 4 {
+            rows.push(std::mem::take(&mut row));
+            held = 0;
+        }
+    }
+    if held > 0 {
+        rows.push(row);
+    }
+}
+
+fn header(m: &Medium, share: f64) -> [[f32; 4]; ROWS] {
+    let summed = |k: usize| m.sigma_a[k] as f32 + m.sigma_s[k] as f32;
+    let peak = summed(0).max(summed(1)).max(summed(2));
+    let majorant = f64::from(peak.max(m.majorant as f32));
+    let (region, bottom, top) = match m.region {
+        Region::Box => (0.0, 0.0, 0.0),
+        Region::Ellipsoid => (1.0, 0.0, 0.0),
+        Region::World { reach } => (2.0, reach.min(1e30), 0.0),
+        Region::Slab { bottom, top } => (3.0, bottom, top),
+    };
+    let still = [1.0, 0.0, 0.0, 0.0];
+    let noise = |n: &deep_canvas_scene3d::volume::Noise| {
+        [n.scale, n.amount, f64::from(n.seed % 65_536), n.drift].map(|v| v as f32)
+    };
+    let (field, edge, coverage, noise) = match &m.field {
+        Field::Even => (0.0, 0.0, 0.0, still),
+        Field::Shaped { edge, noise: n } => (1.0, *edge, 0.0, n.as_ref().map_or(still, noise)),
+        Field::Cloud { coverage, noise: n } => (2.0, 0.0, *coverage, noise(n)),
+        Field::Grid(_) => (3.0, 0.0, 0.0, still),
+    };
+    [
+        v4(m.center, region),
+        v4(m.axes[0], m.half[0]),
+        v4(m.axes[1], m.half[1]),
+        v4(m.axes[2], m.half[2]),
+        v4(m.sigma_a, majorant * share),
+        v4(m.sigma_s, m.g),
+        v4(m.emission, edge),
+        noise,
+        [field, coverage, bottom, top].map(|v| v as f32),
+        [0.0; 4],
+    ]
+}
+
+impl Media {
+    pub(crate) fn of(scene: &Scene, share: f64) -> Result<Media, Failure> {
+        let mut media = Vec::new();
+        for m in records(scene) {
+            media.push(
+                m.proved()
+                    .map_err(|Overflow { item, cell }| Failure::Medium {
+                        code: "majorant_overflow",
+                        item,
+                        cell,
+                    })?,
+            );
+        }
+        if media.len() > MOST {
+            return Err(Failure::Blocked(format!(
+                "a final tracks {MOST} media, and the scene draws {}",
+                media.len()
+            )));
+        }
+        let mut out = Media::default();
+        for m in &media {
+            out.rows.extend(header(m, share));
+        }
+        for (k, m) in media.iter().enumerate() {
+            let mut dims = [1; 3];
+            if let Field::Grid(l) = &m.field {
+                dims = l.dims;
+                let from = out.rows.len();
+                padded(&mut out.rows, l.values.iter().copied());
+                padded(&mut out.rows, l.bounds.iter().copied());
+                out.rows[k * ROWS + ROWS - 1] =
+                    [from as f32, dims[0] as f32, dims[1] as f32, dims[2] as f32];
+            }
+            out.items.push((m.item.clone(), dims));
+        }
+        Ok(out)
+    }
+
+    pub(crate) fn count(&self) -> usize {
+        self.items.len()
+    }
+
+    pub(crate) fn broken(&self, word: u32) -> Option<Failure> {
+        let code = match word >> 30 {
+            1 => "majorant_exceeded",
+            2 => "tracking_unfinished",
+            _ => return None,
+        };
+        let (item, [w, h, _]) = self.items.get((word >> CELL_BITS & 63) as usize)?;
+        let cell = word & ((1 << CELL_BITS) - 1);
+        Some(Failure::Medium {
+            code,
+            item: item.clone(),
+            cell: [cell % w, cell / w % h, cell / w / h],
+        })
+    }
+}

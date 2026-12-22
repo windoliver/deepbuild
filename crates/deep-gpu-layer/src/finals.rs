@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use deep_canvas_scene3d::scene::Scene;
-use deep_scene3d_render::path::{self, Final, Finish, Traced};
+use deep_scene3d_render::path::{self, Failure, Final, Finish, Traced};
 use serde_json::{json, Value};
 
 use crate::frames::hex;
@@ -449,6 +449,8 @@ pub(crate) struct Run {
     match_s: Vec<f64>,
     kept: Vec<Kept>,
     pending: Option<Pending>,
+    media: Value,
+    given: Option<Vec<[f32; 4]>>,
 }
 
 struct Pending {
@@ -527,6 +529,8 @@ impl Run {
             match_s: Vec::new(),
             kept: Vec::new(),
             pending: None,
+            media: json!({}),
+            given: app.given_light.take(),
         }))
     }
 
@@ -584,11 +588,17 @@ impl Run {
     ) -> Result<(), Refusal> {
         let position = self.position;
         self.position += 1;
+        if let (Value::Object(all), Value::Object(own)) =
+            (&mut self.media, crate::medium::media(&scene))
+        {
+            all.extend(own);
+        }
         if self.raster {
             return Ok(());
         }
         let key = self.key(n);
-        let (cached, light, reference, match_s) = match self.cached(&key) {
+        let given = (self.given.take()).map(|light| (String::new(), Vec::new(), light));
+        let (cached, light, reference, match_s) = match given.or_else(|| self.cached(&key)) {
             Some((hash, matched, light)) => (Some((hash, matched)), Some(light), None, 0.0),
             None => {
                 session3::ask_final(app, None);
@@ -632,8 +642,12 @@ impl Run {
             return Ok(());
         };
         let (traced, light, failed) = session3::take_final(app);
-        if let Some(reason) = failed {
-            return Err(Refusal::new("blocked", reason));
+        match failed {
+            None => {}
+            Some(Failure::Blocked(reason)) => return Err(Refusal::new("blocked", reason)),
+            Some(Failure::Medium { code, item, cell }) => {
+                return Err(Refusal(json!({"code": code, "item": item, "cell": cell})))
+            }
         }
         let Some(light) = light else {
             return Err(Refusal::new(
@@ -749,6 +763,7 @@ impl Run {
             "traced": self.traced,
             "keys": self.keys,
             "timing": {"match": per_frame},
+            "media": self.media,
         });
         if self.asked.oracle.is_some() {
             f["oracle"] = json!(self.oracle);

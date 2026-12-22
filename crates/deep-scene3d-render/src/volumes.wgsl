@@ -6,6 +6,7 @@ struct FogVolume {
     albedo: vec4<f32>,
     emission: vec4<f32>,
     noise: vec4<f32>,
+    phase: vec4<f32>,
 };
 
 struct Volumes {
@@ -13,7 +14,7 @@ struct Volumes {
     opts: vec4<u32>,
     sky: vec4<f32>,
     fogs: array<FogVolume, 16>,
-    cloud: array<vec4<f32>, 3>,
+    cloud: array<vec4<f32>, 4>,
     origin: vec4<f32>,
 };
 
@@ -25,7 +26,6 @@ const FROXEL_PIECES: u32 = 8u;
 const FROXEL_PIECE_SPREAD: f32 = 1.0 / (12.0 * f32(FROXEL_PIECES * FROXEL_PIECES));
 const FROXEL_NEAREST_CELL: u32 = 1u;
 const FROXEL_NEAREST_SLICE: u32 = 2u;
-const CLOUD_PHASE: f32 = 0.3;
 const CLOUD_SUN_STEPS: u32 = 6u;
 
 struct FroxelOut {
@@ -400,7 +400,7 @@ fn froxel_light_fs(@builtin(position) pos: vec4<f32>) -> FroxelOut {
             let sigma = volume_density(v, p) * (hi - lo);
             if sigma > 0.0 {
                 tau += sigma;
-                source += sigma * (v.albedo.rgb * (volume_lit(p, o + dir * lo, o + dir * hi, dir, 0.0) + ambient) + v.emission.rgb);
+                source += sigma * (v.albedo.rgb * (volume_lit(p, o + dir * lo, o + dir * hi, dir, v.phase.x) + ambient) + v.emission.rgb);
             }
         }
         if tau > 0.0 {
@@ -457,7 +457,7 @@ fn cloud_light(p: vec3<f32>, dir: vec3<f32>) -> vec3<f32> {
             continue;
         }
         let a = arriving(li, p, 0u);
-        sum += a.e * (cloud_sun(p, a.l) * shaft_phase(CLOUD_PHASE, dot(dir, a.l)));
+        sum += a.e * (cloud_sun(p, a.l) * shaft_phase(c[2].y, dot(dir, a.l)));
     }
     let thick = c[0].w * c[0].z;
     var above = frame.sky_top.rgb * frame.sky_top.w;
@@ -468,7 +468,7 @@ fn cloud_light(p: vec3<f32>, dir: vec3<f32>) -> vec3<f32> {
     }
     let up = exp(-thick * max(c[0].y - p.y, 0.0));
     let down = exp(-thick * max(p.y - c[0].x, 0.0));
-    return sum + 0.5 * (above * up + below * down);
+    return c[3].rgb * (sum + 0.5 * (above * up + below * down));
 }
 
 @fragment

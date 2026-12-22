@@ -1529,6 +1529,7 @@ dependencies = [
  "deep-scene3d-render",
  "deep-shell",
  "deep-text",
+ "deep-threads",
  "libc",
  "meshopt",
  "naga 30.0.1 (registry+https://github.com/rust-lang/crates.io-index)",

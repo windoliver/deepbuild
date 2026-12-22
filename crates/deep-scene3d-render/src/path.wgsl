@@ -1085,6 +1085,9 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
             if any(sigma > vec3<f32>(0.0)) {
                 beta = beta * exp(-sigma * min(t, 1e6));
             }
+            if fog_count() > 0u {
+                beta *= fog.weight;
+            }
             if fog.found {
                 if scattered > bounces {
                     break;
@@ -1101,14 +1104,15 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
                 beta = beta * fog.albedo;
                 var ph: Bsdf;
                 ph.phase = true;
+                ph.g = fog.g;
                 let pframe = basis(ray.d);
                 let ul = group_pair(pseed, sample, g0 + 2u);
                 let uc = group_pair(pseed, sample, g0 + 3u);
                 l += beta * next_event(ph, pframe, to_local(pframe, -ray.d), fog.p, -ray.d, 0xffffffffu, ul, uc.x, depth, sample);
                 let ud = group_pair(pseed, sample, g0);
-                let z = 1.0 - 2.0 * ud.x;
+                let z = medium_turn(fog.g, ud.x);
                 let r = sqrt(max(0.0, 1.0 - z * z));
-                prev_pdf = INV_4PI;
+                prev_pdf = medium_phase(fog.g, z);
                 prev_delta = false;
                 scattered += 1u;
                 prev_receivers = 0xffffffffu;
@@ -1122,7 +1126,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
                     }
                 }
                 ray.o = fog.p;
-                ray.d = vec3<f32>(r * cos(2.0 * PI * ud.y), r * sin(2.0 * PI * ud.y), z);
+                ray.d = normalize(pframe * vec3<f32>(r * cos(2.0 * PI * ud.y), r * sin(2.0 * PI * ud.y), z));
                 continue;
             }
             if !hit.found {
@@ -1383,7 +1387,7 @@ fn next_event(b: Bsdf, frame: mat3x3<f32>, wo: vec3<f32>, p: vec3<f32>, ng: vec3
     if occluded(o, wi_world, dist * 0.9999, mask, depth, sample) {
         return vec3<f32>(0.0);
     }
-    var tr = 1.0;
+    var tr = vec3<f32>(1.0);
     if fog_count() > 0u {
         tr = fog_transmittance(o, wi_world, min(dist, 1e30), mix32(mix32(bitcast<u32>(u.x), bitcast<u32>(u.y)), depth));
     }
@@ -1391,7 +1395,7 @@ fn next_event(b: Bsdf, frame: mat3x3<f32>, wo: vec3<f32>, p: vec3<f32>, ng: vec3
     if !delta {
         mis = power_heuristic(pdf, e.w);
     }
-    return e.xyz * radiance * (mis * tr / pdf);
+    return e.xyz * radiance * tr * (mis / pdf);
 }
 
 @compute @workgroup_size(8, 8)

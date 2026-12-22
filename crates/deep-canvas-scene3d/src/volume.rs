@@ -5,6 +5,7 @@ use deep_canvas::ops::sqrt;
 use serde_json::{json, Map, Value};
 
 use crate::look::Look3;
+use crate::medium::Proof;
 use crate::scene::{num, Affine3, Assets, Refused};
 use crate::spec::{item, p, ranged, Spec, S};
 
@@ -61,10 +62,19 @@ pub struct Cloud {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Smoke {
     pub grid: String,
+    pub dims: Option<[u32; 3]>,
     pub size: Vec3,
     pub density: f64,
     pub emission: Option<Vec<Vec3>>,
     pub steps: u32,
+    pub values: Option<Arc<Grid>>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Optics {
+    pub sigma_a: Vec3,
+    pub sigma_s: Vec3,
+    pub g: f64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -118,6 +128,8 @@ pub struct Volume {
     pub fallback: Option<String>,
     pub center: Vec3,
     pub axes: [Vec3; 3],
+    pub optics: Option<Optics>,
+    pub proof: Option<Proof>,
 }
 
 impl Volume {
@@ -227,6 +239,21 @@ pub fn window_refusal(r: &Refused) -> Option<Value> {
         "window": pair(window)?,
         "range": pair(range)?,
     }))
+}
+
+impl Grid {
+    fn shares(self, dtype: Dtype) -> Option<Grid> {
+        let most = match dtype {
+            Dtype::U8 => 255.0,
+            Dtype::U16 => 65_535.0,
+            Dtype::F32 => 1.0,
+        };
+        (self.range[0] >= 0.0).then(|| Grid {
+            values: self.values.iter().map(|v| v / most).collect(),
+            range: self.range.map(|v| v / f64::from(most)),
+            ..self
+        })
+    }
 }
 
 pub fn grid_of(sha: &str, bytes: &[u8], dims: [u32; 3], dtype: Dtype) -> Option<Grid> {
@@ -401,6 +428,66 @@ pub fn parse(
                 .ok_or_else(|| bad("steps")),
         }
     };
+    let optics = match params.get("medium") {
+        None | Some(Value::Null) => None,
+        Some(m) => {
+            let sigma = |k: &str| match m.get(k) {
+                None => Ok([0.0; 3]),
+                Some(v) => (v.as_f64().map(|x| [x; 3]))
+                    .or_else(|| {
+                        let a = v.as_array().filter(|a| a.len() == 3)?;
+                        Some([num(a.first())?, num(a.get(1))?, num(a.get(2))?])
+                    })
+                    .filter(|c| c.iter().all(|x| x.is_finite() && *x >= 0.0))
+                    .ok_or_else(|| bad(&format!("medium/{k}"))),
+            };
+            let g = f(m, "g", 0.0, &|x| x.abs() < 1.0).map_err(|_| bad("medium/g"))?;
+            Some(Optics {
+                sigma_a: sigma("sigma_a")?,
+                sigma_s: sigma("sigma_s")?,
+                g: match m.get("phase").and_then(Value::as_str) {
+                    Some("hg") => g,
+                    None | Some("isotropic") if g == 0.0 => 0.0,
+                    _ => return Err(bad("medium/phase")),
+                },
+            })
+        }
+    };
+    let density = |default: f64| -> Result<f64, Refused> {
+        match params.get("medium").filter(|m| m.is_object()) {
+            Some(m) => f(m, "density", 1.0, &|x| x >= 0.0 && x.is_finite())
+                .map_err(|_| bad("medium/density")),
+            None => f(params, "density", default, &|x| x >= 0.0),
+        }
+    };
+    let lattice = || -> Result<([u32; 3], Dtype), Refused> {
+        let dims = params
+            .get("dims")
+            .and_then(Value::as_array)
+            .filter(|a| a.len() == 3)
+            .and_then(|a| {
+                let n = |x: &Value| {
+                    x.as_u64()
+                        .filter(|n| (1..=256).contains(n))
+                        .map(|n| n as u32)
+                };
+                Some([n(&a[0])?, n(&a[1])?, n(&a[2])?])
+            })
+            .ok_or_else(|| bad("dims"))?;
+        let dtype = match params.get("dtype").and_then(Value::as_str) {
+            Some("u8") => Dtype::U8,
+            Some("u16") => Dtype::U16,
+            Some("f32") => Dtype::F32,
+            _ => return Err(bad("dtype")),
+        };
+        Ok((dims, dtype))
+    };
+    let albedo = || {
+        color("albedo", [1.0; 3]).and_then(|c| match c.iter().all(|x| *x <= 1.0) {
+            true => Ok(c),
+            false => Err(bad("albedo")),
+        })
+    };
     let seed = seed_of(id);
     let kind = match params.get("kind").and_then(Value::as_str) {
         Some("fog") => {
@@ -425,8 +512,8 @@ pub fn parse(
             Kind::Fog(Fog {
                 shape,
                 size: vec3(params, "size", [1.0; 3])?,
-                density: f(params, "density", 0.1, &|x| x >= 0.0)?,
-                albedo: color("albedo", [1.0; 3])?,
+                density: density(0.1)?,
+                albedo: albedo()?,
                 emission: color("emission", [0.0; 3])?,
                 edge: f(params, "edge", 0.5, &|x| x >= 0.0)?,
                 noise,
@@ -457,7 +544,7 @@ pub fn parse(
                 bottom,
                 top,
                 coverage: f(params, "coverage", 0.5, &|x| (0.0..=1.0).contains(&x))?,
-                density: f(params, "density", 0.02, &|x| x >= 0.0)?,
+                density: density(0.02)?,
                 noise,
                 steps: steps(48)?,
             })
@@ -491,34 +578,33 @@ pub fn parse(
                     Some(out)
                 }
             };
+            let grid = sha("grid")?;
+            let still = match params.get("dims") {
+                None | Some(Value::Null) => None,
+                Some(_) => Some(lattice()?),
+            };
+            let values = match (assets, still) {
+                (Some(read), Some((dims, dtype))) => {
+                    let bytes = read(&grid).ok_or_else(|| bad("grid"))?;
+                    let g = grid_of(&grid, &bytes, dims, dtype)
+                        .and_then(|g| g.shares(dtype))
+                        .ok_or_else(|| bad("grid"))?;
+                    Some(Arc::new(g))
+                }
+                _ => None,
+            };
             Kind::Smoke(Smoke {
-                grid: sha("grid")?,
+                grid,
+                dims: still.map(|(dims, _)| dims),
                 size: vec3(params, "size", [1.0; 3])?,
-                density: f(params, "density", 1.0, &|x| x >= 0.0)?,
+                density: density(1.0)?,
                 emission,
                 steps: steps(64)?,
+                values,
             })
         }
         Some("data") => {
-            let dims = params
-                .get("dims")
-                .and_then(Value::as_array)
-                .filter(|a| a.len() == 3)
-                .and_then(|a| {
-                    let n = |x: &Value| {
-                        x.as_u64()
-                            .filter(|n| (1..=256).contains(n))
-                            .map(|n| n as u32)
-                    };
-                    Some([n(&a[0])?, n(&a[1])?, n(&a[2])?])
-                })
-                .ok_or_else(|| bad("dims"))?;
-            let dtype = match params.get("dtype").and_then(Value::as_str) {
-                Some("u8") => Dtype::U8,
-                Some("u16") => Dtype::U16,
-                Some("f32") => Dtype::F32,
-                _ => return Err(bad("dtype")),
-            };
+            let (dims, dtype) = lattice()?;
             let window = params
                 .get("window")
                 .and_then(Value::as_array)
@@ -609,13 +695,27 @@ pub fn parse(
         Some(_) => return Err(bad("fallback")),
     };
     let axis = |k: usize| unit([model[0][k], model[1][k], model[2][k]]);
-    Ok(Volume {
+    let v = Volume {
         id: id.to_string(),
         kind,
         fallback,
+        optics,
+        proof: None,
         center: [model[0][3], model[1][3], model[2][3]],
         axes: [axis(0), axis(1), axis(2)],
-    })
+    };
+    let named = match params.get("majorant") {
+        None | Some(Value::Null) => None,
+        Some(p) => Some(
+            p.as_str()
+                .and_then(Proof::named)
+                .ok_or_else(|| bad("majorant"))?,
+        ),
+    };
+    if named.is_some() && v.record().is_some_and(|m| Some(m.proof) != named) {
+        return Err(bad("majorant"));
+    }
+    Ok(Volume { proof: named, ..v })
 }
 
 pub fn schema() -> Spec {
@@ -678,6 +778,25 @@ pub fn schema() -> Spec {
                 json!([0.1, 0.1, 0.1]),
             ),
             p("edge", "m", "m", json!(0.5), S, json!(0.5), json!(0)),
+            p(
+                "medium",
+                "{sigma_a: linear RGB, sigma_s: linear RGB, density, phase, g}",
+                "",
+                Value::Null,
+                S,
+                Value::Null,
+                json!({"sigma_a": [0.1, 0.1, 0.1], "sigma_s": [0.2, 0.2, 0.2], "density": 1, "phase": "hg", "g": 0.3}),
+            )
+            .takes("{sigma_a?: linear RGB, sigma_s?: linear RGB, density?: at least 0, phase?: isotropic | hg, g?: -1 to 1} | none"),
+            p(
+                "majorant",
+                "exact | procedural | trilinear",
+                "",
+                Value::Null,
+                S,
+                Value::Null,
+                json!("procedural"),
+            ),
             p(
                 "noise",
                 "{scale: m, amount, drift: m/s, seed}",

@@ -182,7 +182,13 @@ impl Row {
         crate::probes::report(app, &mut self.0, asked, shown, scene)
     }
 
-    pub(crate) fn volumes(&mut self, app: &App, args: &Args, noop: bool) -> Result<(), Value> {
+    pub(crate) fn volumes(
+        &mut self,
+        app: &App,
+        args: &Args,
+        scene: &Scene,
+        noop: bool,
+    ) -> Result<(), Value> {
         if args.volumes {
             let key = session3::volumes_key(app).unwrap_or_default();
             let items: Map<String, Value> =
@@ -190,7 +196,7 @@ impl Row {
             let fog = if key.fog.is_empty() { "none" } else { key.fog };
             self.put(
                 "volumes",
-                json!({"on": key.on, "fog": fog, "march": key.march, "items": items}),
+                json!({"on": key.on, "fog": fog, "march": key.march, "items": items, "media": crate::medium::media(scene)}),
             );
         }
         if let Some(at) = &args.fog_points {
@@ -655,6 +661,7 @@ pub(crate) fn light_reports(
     args: &Args,
     drawn: &Drawn,
     choices: &[Choice],
+    scene: &Scene,
     capture: bool,
     noop: bool,
 ) -> Result<(), Value> {
@@ -764,7 +771,7 @@ pub(crate) fn light_reports(
             .collect();
         frame.insert("shadows".into(), json!({"passes": passes, "maps": maps}));
     }
-    row.volumes(app, args, noop)
+    row.volumes(app, args, scene, noop)
 }
 
 pub(crate) fn motion_targets(row: &mut Row, app: &mut App) {

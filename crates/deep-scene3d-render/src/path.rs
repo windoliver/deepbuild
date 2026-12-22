@@ -1,3 +1,5 @@
+mod media;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 
@@ -31,10 +33,12 @@ const SOURCES: [&str; 7] = [
     include_str!("path_media.wgsl"),
     include_str!("path_walk.wgsl"),
 ];
+const HALF_HEIGHT: u32 = 16_384;
+const REMOVED: u32 = 32_768;
 const PROBE: &str = include_str!("path_probe.wgsl");
 const RESOLVE: &str = include_str!("path_resolve.wgsl");
 
-pub const PLANTED: [(&str, u32); 13] = [
+pub const PLANTED: [(&str, u32); 15] = [
     ("path_cut_short", 1),
     ("roulette_without_reweight", 2),
     ("final_camera_off_2deg", 4),
@@ -48,6 +52,8 @@ pub const PLANTED: [(&str, u32); 13] = [
     ("specular_pdf_without_jacobian", 1024),
     ("fiber_draws_uniform_sphere", 2048),
     ("final_light_1ev_bright", 8192),
+    ("majorant_half_height", HALF_HEIGHT),
+    ("medium_removed", REMOVED),
 ];
 
 pub fn planted_bits(name: &str) -> u32 {
@@ -177,7 +183,7 @@ struct Plan {
     placed: Vec<Placed>,
     mats: Vec<Mat>,
     lights: Vec<PLight>,
-    fogs: Vec<crate::volumes::FogUniform>,
+    media: media::Media,
     params: Params,
     asked: Final,
 }
@@ -192,13 +198,23 @@ struct Built {
     resolve_format: wgpu::TextureFormat,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Failure {
+    Blocked(String),
+    Medium {
+        code: &'static str,
+        item: String,
+        cell: [u32; 3],
+    },
+}
+
 #[derive(Default)]
 pub struct Paths {
     pub asked: Option<Final>,
     pub traced: Option<Traced>,
     pub light: Option<Vec<[f32; 4]>>,
     pub finish: Option<Finish>,
-    pub failed: Option<String>,
+    pub failed: Option<Failure>,
     pub shutter: Shutter,
     blas: BTreeMap<(Shape, bool), (wgpu::Blas, wgpu::BlasTriangleGeometrySizeDescriptor, bool)>,
     built: Option<Built>,
@@ -206,7 +222,7 @@ pub struct Paths {
     pub(crate) size: [u32; 2],
 }
 
-fn v4(v: [f64; 3], w: f64) -> [f32; 4] {
+pub(crate) fn v4(v: [f64; 3], w: f64) -> [f32; 4] {
     [v[0] as f32, v[1] as f32, v[2] as f32, w as f32]
 }
 
@@ -607,13 +623,22 @@ impl Renderer {
             _ => sky.map_or(0.0, |s| (lum(s.ambient[0]) + lum(s.ambient[1])) * 0.5),
         };
         let (lights, sky_share) = light_rows(scene, sky_power);
-        let fogs: Vec<crate::volumes::FogUniform> = (scene.media.items.iter())
-            .filter(|_| scene.media.drawn)
-            .filter_map(crate::volumes::fog_uniform)
-            .collect();
-        let reach = (scene.sky.as_ref())
-            .and_then(|s| s.froxels)
-            .map_or(1e30, |f| f.range as f32);
+        let share = match asked.planted & HALF_HEIGHT {
+            0 => 1.0,
+            _ => 0.5,
+        };
+        let media = match asked.planted & REMOVED {
+            0 => media::Media::of(scene, share),
+            _ => Ok(Default::default()),
+        };
+        let media = match media {
+            Ok(media) => media,
+            Err(e) => {
+                self.paths.failed = Some(e);
+                self.paths.plan = None;
+                return;
+            }
+        };
         let inv = crate::ao::invert(camera);
         let cam = &scene.camera;
         let params = Params {
@@ -649,7 +674,7 @@ impl Renderer {
             sky_low: sky.map_or([0.0; 4], |s| v4(s.ambient[1], 1.0)),
             pick: [
                 sky_share,
-                reach,
+                0.0,
                 (cam.scale * f64::from(self.internal()[0]) / f64::from(scene.size[0].max(1)))
                     as f32,
                 0.0,
@@ -658,14 +683,14 @@ impl Renderer {
                 self.origin[0] as f32,
                 self.origin[1] as f32,
                 self.origin[2] as f32,
-                fogs.len() as f32,
+                media.count() as f32,
             ],
         };
         self.paths.plan = Some(Plan {
             placed,
             mats,
             lights,
-            fogs,
+            media,
             params,
             asked,
         });
@@ -749,7 +774,10 @@ impl Renderer {
             return;
         };
         if !crate::rays::supported(device) {
-            self.paths.failed = Some(format!("{} grants no ray queries", device.name));
+            self.paths.failed = Some(Failure::Blocked(format!(
+                "{} grants no ray queries",
+                device.name
+            )));
             return;
         }
         self.paths.size = size;
@@ -894,7 +922,7 @@ impl Renderer {
         let insts = storage(d, "scene3d path instances", &rows(&insts), copy);
         let mats = storage(d, "scene3d path materials", &rows(&plan.mats), copy);
         let lights = storage(d, "scene3d path lights", &rows(&plan.lights), copy);
-        let fogs = storage(d, "scene3d path fogs", &rows(&plan.fogs), copy);
+        let media = storage(d, "scene3d path media", &rows(&plan.media.rows), copy);
         let tables = storage(
             d,
             "scene3d path tables",
@@ -923,7 +951,7 @@ impl Renderer {
         let ids = blank(
             d,
             "scene3d path ids",
-            pixels * 4,
+            pixels * 4 + 4,
             wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
         );
         encoder.clear_buffer(&accum, 0, None);
@@ -968,7 +996,7 @@ impl Renderer {
                 (12, sky.as_entire_binding()),
                 (13, batch.as_entire_binding()),
                 (14, ids.as_entire_binding()),
-                (15, fogs.as_entire_binding()),
+                (15, media.as_entire_binding()),
             ]
             .into_iter()
             .map(|(binding, resource)| wgpu::BindGroupEntry { binding, resource })
@@ -1017,7 +1045,12 @@ impl Renderer {
             let _ = deep_gpu::wait::poll(d, PASS);
         }
         let ids_read: Vec<u32> = read_back(device, &ids, 0, pixels * 4);
+        let broken: Vec<u32> = read_back(device, &ids, pixels * 4, 4);
         drop(ids);
+        if let Some(e) = broken.first().and_then(|w| plan.media.broken(*w)) {
+            self.paths.failed = Some(e);
+            return;
+        }
         let color: Vec<[f32; 4]> = read_back(device, &accum, 0, pixels * 16);
         drop(accum);
         let n = samples as f32;
@@ -1061,7 +1094,7 @@ impl Renderer {
         };
         match light {
             Ok(light) => self.paths.light = Some(light),
-            Err(e) => self.paths.failed = Some(e),
+            Err(e) => self.paths.failed = Some(Failure::Blocked(e)),
         }
         self.paths.traced = Some(traced);
     }
