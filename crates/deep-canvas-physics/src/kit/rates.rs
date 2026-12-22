@@ -93,6 +93,7 @@ fn at(f: &Fixture, rate: f64) -> Result<Fixture, String> {
         | Measure::Circle { step, .. }
         | Measure::Carried { step, .. }
         | Measure::Sink { step, .. }
+        | Measure::Rotated(super::ragdolls::Rotated { step, .. })
         | Measure::Along { step, .. }
         | Measure::Apart { step, .. }
         | Measure::Dip { step, .. }
@@ -103,6 +104,7 @@ fn at(f: &Fixture, rate: f64) -> Result<Fixture, String> {
         | Measure::Parked { from, to, .. } => (*from, *to) = (down(*from), k(*to)),
         Measure::Angle { from, .. } | Measure::Held { from, .. } => *from = down(*from),
         Measure::Kept { asleep, .. } => *asleep = k(*asleep),
+        Measure::Tyres(m) => m.rescale(&k),
         Measure::Cell { enter, exit, .. } => {
             let first = |n: f64| ((n - 1.0) * s).floor() + 1.0;
             let at = |n: f64| {
@@ -243,6 +245,10 @@ fn tags(doc: &Value) -> BTreeSet<String> {
         if b["ccd"] == true {
             out.insert("ccd".into());
         }
+        let wheels = b["vehicle"]["wheels"].as_object();
+        if wheels.is_some_and(|w| w.values().any(|w| w.get("tyre").is_some())) {
+            out.insert("tyre".into());
+        }
         let spin = &b["velocity"]["angular"];
         if spin
             .as_array()
@@ -319,6 +325,18 @@ mod tests {
     #[test]
     fn a_480_hz_world_of_resting_boxes_reads_no_spin_warning() {
         assert!(!named(&boxed([0.0; 3])).contains(&"spin_long_axis".to_string()));
+    }
+
+    fn car(wheel: Value) -> Value {
+        json!({"step_rate": 240, "bodies": {"floor": {"kind": "static"},
+               "car": {"kind": "vehicle", "vehicle": {"wheels": {"fl": wheel}}}}})
+    }
+
+    #[test]
+    fn a_240_hz_car_reads_the_tyre_warning_only_with_a_tyre() {
+        let warned = |wheel| named(&car(wheel)).contains(&"tyre_four_wheel_lock".to_string());
+        assert!(warned(json!({"tyre": {}})));
+        assert!(!warned(json!({"grip": 1})));
     }
 
     #[test]

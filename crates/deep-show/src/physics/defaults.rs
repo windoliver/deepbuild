@@ -60,13 +60,45 @@ fn object<'a>(doc: &'a mut Value, parent: &str) -> Option<&'a mut Map<String, Va
 fn taken(v: &Vehicle) -> Value {
     let wheel = |w: &deep_canvas_physics::doc::Wheel| {
         let suspension = json!({"rest": w.rest, "travel": w.travel, "hz": w.hz, "damping_ratio": w.damping_ratio});
-        json!({"at": w.at, "radius": w.radius, "suspension": suspension, "grip": w.grip,
-               "steers": w.steers, "drives": w.drives, "brakes": w.brakes})
+        let mut out = json!({"at": w.at, "radius": w.radius, "suspension": suspension, "grip": w.grip,
+               "steers": w.steers, "drives": w.drives, "brakes": w.brakes, "handbrake": w.handbrake});
+        if let Some(t) = &w.tyre {
+            out["tyre"] = json!({"slip_ratio": t.slip_ratio, "slip_angle": t.slip_angle,
+                                 "slide": t.slide, "inertia": t.inertia});
+        }
+        if let Some(m) = &w.contact_material {
+            out["contact_material"] = json!(m);
+        }
+        out
     };
     let wheels: Map<String, Value> = (v.wheels.iter())
         .map(|(name, w)| (name.clone(), wheel(w)))
         .collect();
-    json!({"wheels": wheels, "steer_max": v.steer_max})
+    let mut out = json!({"wheels": wheels, "steer_max": v.steer_max});
+    if let Some(e) = &v.engine {
+        out["engine"] =
+            json!({"torque": e.torque, "idle": e.idle, "redline": e.redline, "inertia": e.inertia});
+        out["differential"] = json!(match v.differential {
+            deep_canvas_physics::doc::Differential::Open => "open",
+            deep_canvas_physics::doc::Differential::Locked => "locked",
+        });
+    }
+    if let Some(g) = &v.gearbox {
+        out["gearbox"] = json!({"ratios": g.ratios, "reverse": g.reverse, "final": g.last});
+    }
+    out
+}
+
+fn with_tyres_and_engine(world: &mut Value, wheels: &[String]) {
+    if let Some(inputs) = world["inputs"].as_object_mut() {
+        inputs.remove("drive");
+    }
+    let vehicle = &mut world["bodies"][CAR]["vehicle"];
+    for w in wheels {
+        vehicle["wheels"][w]["tyre"] = json!({});
+    }
+    vehicle["engine"] = json!({"torque": [[1000, 100], [6000, 100]], "redline": 6000});
+    vehicle["gearbox"] = json!({"ratios": [3, 2], "reverse": 3, "final": 4});
 }
 
 /// `doc` read and checked by the world reader and built on the pinned backend: the IDs of the
@@ -110,6 +142,7 @@ pub(crate) fn lists(sealed: &Sealed, planted: bool) -> (Vec<Value>, Vec<Value>) 
     let mut world = car_world(0.0);
     let wheels = world["bodies"][CAR]["vehicle"]["wheels"].as_object();
     let wheels: Vec<String> = wheels.into_iter().flat_map(Map::keys).cloned().collect();
+    with_tyres_and_engine(&mut world, &wheels);
     for (path, _) in &printed {
         for (parent, key) in places(path, &wheels) {
             if let Some(o) = object(&mut world, &parent) {

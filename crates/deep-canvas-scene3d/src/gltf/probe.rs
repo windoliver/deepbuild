@@ -13,7 +13,7 @@ use super::{
 
 pub const IMPORTER: &str = "deep-gltf@1.0.0";
 
-pub const PLANTED: [&str; 60] = [
+pub const PLANTED: [&str; 63] = [
     "admits_required_extension",
     "instancing_ignored",
     "instancing_outside_node",
@@ -58,6 +58,9 @@ pub const PLANTED: [&str; 60] = [
     "mask_bits_by_joint_index",
     "mirror_without_reflected_rotations",
     "mirror_writes_second_clip",
+    "blend2_inverse_distance",
+    "blend2_extrapolates",
+    crate::skinning::BLEND2_OWN_PHASES,
     "morph_bounds_bind_pose",
     "morph_weights_kept_between_frames",
     "targets_count_strict",

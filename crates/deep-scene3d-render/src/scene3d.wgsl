@@ -2087,18 +2087,16 @@ fn direct(in: MeshOut, n: vec3<f32>, s: Surface, spread: f32, curved: bool) -> D
     var total = 0.0;
     var removed = 0.0;
     let reach = cluster_at(in.pos.xy, in.world);
+    let picked = picked_at(in.pos);
     for (var i = 0u; i < lights.count.x; i++) {
-        if ((reach >> i) & 1u) == 0u {
+        if ((reach >> i) & 1u) == 0u || (picked.on && lights.answers[i].w < 0.0) {
             continue;
         }
         let li = lights.items[i];
-        // A light skips what its receivers don't hold (#446): a material's `color` word holds the
-        // receiver sets it belongs to.
         let only = bitcast<u32>(li.cone.w);
         if only != 0u && (in.color & only) == 0u {
             continue;
         }
-        // A part whose operator has its own light response answers each light itself (#485).
         if HAS_LIGHT && !catches {
             out += answer_light(in, n, v, s, i, curved);
             continue;
@@ -2140,7 +2138,7 @@ fn direct(in: MeshOut, n: vec3<f32>, s: Surface, spread: f32, curved: bool) -> D
         if !CLEAR_CUT && local > 0u && (in.flags & NO_RECEIVE) == 0u && any(add > vec3<f32>(0.0)) {
             lit = local_lit(lights.locals[local - 1u], in.world, n, curved, in.pos.xy);
         }
-        ray_lit(&lit, &tint, in.pos, u32(lights.answers[i].w), (in.flags & NO_RECEIVE) == 0u);
+        ray_lit(&lit, &tint, in.pos, u32(max(lights.answers[i].w, 0.0)), (in.flags & NO_RECEIVE) == 0u);
         if catches {
             let y = dot(add, vec3<f32>(0.2126, 0.7152, 0.0722));
             total += y;
@@ -2161,9 +2159,7 @@ fn direct(in: MeshOut, n: vec3<f32>, s: Surface, spread: f32, curved: bool) -> D
         }
         out += add;
     }
-    // The fill lights that reach the fragment's cluster (#1634), in the policy's order, each
-    // at its weight there: no shadow, and its receivers as a key light's.
-    if lights.fill.x > 0.5 && !at_hit {
+    if lights.fill.x > 0.5 && !at_hit && !picked.on {
         let at = fill_at(in.pos.xy, in.world);
         let most = u32(lights.fill.w);
         let count = min(light_grid[at], most);
@@ -2171,7 +2167,7 @@ fn direct(in: MeshOut, n: vec3<f32>, s: Surface, spread: f32, curved: bool) -> D
             let f = FILL_LIGHTS + light_grid[at + 2u + k] * FILL_LIGHT_WORDS;
             let w = bitcast<f32>(light_grid[at + 2u + most + k]);
             let only = light_grid[f + 15u];
-            if w <= 0.0 || (only != 0u && (in.color & only) == 0u) {
+            if w <= 0.0 || (only != 0u && (in.color & only) == 0u) || light_grid[f + 26u] != 0u {
                 continue;
             }
             // Most of a cell's lights end short of any one pixel of it.
@@ -2204,6 +2200,10 @@ fn direct(in: MeshOut, n: vec3<f32>, s: Surface, spread: f32, curved: bool) -> D
             }
         }
     }
+    let tree = tree_lit(in, n, v, s, a2, dfg_v, picked, catches);
+    out += tree.add;
+    total += tree.total;
+    removed += tree.removed;
     // The planted loop that calls `light` for the lights the policy cut too, at weight 1.
     if HAS_LIGHT && !catches && planted(P_CALLS_CUT) {
         for (var k = 0u; k < u32(lights.answers[0].z); k++) {

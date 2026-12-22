@@ -20,6 +20,7 @@ const SHADER: &str = concat!(
     include_str!("oklab.wgsl"),
     include_str!("reflect_probes.wgsl"),
     include_str!("ao_shade.wgsl"),
+    include_str!("tree_shade.wgsl"),
     include_str!("ambient.wgsl"),
     include_str!("tint.wgsl"),
     include_str!("cover.wgsl"),

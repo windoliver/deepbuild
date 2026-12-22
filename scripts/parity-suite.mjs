@@ -6,7 +6,7 @@
 //   node scripts/parity-suite.mjs report            the release report of a commit; exits 0 only when the bar holds
 //   node scripts/parity-suite.mjs promote <fixture> must-pass, once every backend the fixture names ran clean
 //   node scripts/parity-suite.mjs list              the shipped suite
-//   [--suite <file>] [--store <dir>] [--commit <id>] [--now <time>] [--planted <name>]
+//   [--suite <file>] [--store <dir>] [--commit <id>] [--now <time>] [--planted <name>] [--manifest <file>]
 //
 // A lane's runner is started once, asked for each fixture and then each of its twins, one JSON line each, and never
 // asked twice. A fixture passes only when its own run passed and every twin failed: a twin that passes, or no twin,
@@ -28,14 +28,14 @@ const PLANTED = ['expected_failure_kept', 'expected_failure_by_backend', 'promot
 const RANK = ['FAIL', 'INVALID', 'INCONCLUSIVE', 'BLOCKED', 'PASS'];
 
 function usage() {
-  console.error('usage: node scripts/parity-suite.mjs run <quick|full|cross|oracle|import> [--base <commit>] | report | promote <fixture> | baseline <fixture> --via you | list  [--suite <file>] [--store <dir>] [--commit <id>] [--now <time>] [--planted <name>]');
+  console.error('usage: node scripts/parity-suite.mjs run <quick|full|cross|oracle|import> [--base <commit>] | report | promote <fixture> | baseline <fixture> --via you | list  [--suite <file>] [--store <dir>] [--commit <id>] [--now <time>] [--planted <name>] [--manifest <file>]');
   process.exit(2);
 }
 const words = [], options = {};
 for (let args = process.argv.slice(2); args.length;) {
   const arg = args.shift();
   if (!arg.startsWith('--')) words.push(arg);
-  else if (['--suite', '--store', '--commit', '--now', '--planted', '--base', '--via'].includes(arg) && args.length) options[arg.slice(2)] = args.shift();
+  else if (['--suite', '--store', '--commit', '--now', '--planted', '--base', '--via', '--manifest'].includes(arg) && args.length) options[arg.slice(2)] = args.shift();
   else usage();
 }
 const [command, subject] = words;
@@ -120,8 +120,8 @@ function report() {
 
 /** `run <lane>`: the lane's runner asked once for each fixture and twin, and the lane's record. */
 function run(lane) {
-  const fixtures = suite.fixtures.filter((f) => f.lanes.includes(lane));
-  const context = { suite: suiteFile, store, commit, planted: options.planted ?? null, base: options.base ?? null };
+  const fixtures = suite.fixtures.filter((f) => f.lanes.includes(lane)).map((f) => ({ twins: [], ...f }));
+  const context = { suite: suiteFile, store, commit, planted: options.planted ?? null, base: options.base ?? null, manifest: options.manifest ? resolve(options.manifest) : null };
   const requests = fixtures.flatMap((f) => [{ lane, fixture: f.name, twin: null, ...context }, ...f.twins.map((twin) => ({ lane, fixture: f.name, twin, ...context }))]);
   const runner = suite.lanes?.[lane]?.runner ?? [];
   const started = runner.length ? spawnSync(runner[0], runner.slice(1), { cwd: root, input: requests.map((r) => `${JSON.stringify(r)}\n`).join(''), encoding: 'utf8', maxBuffer: 2 ** 30, stdio: ['pipe', 'pipe', 'inherit'] }) : { error: Error('no runner') };

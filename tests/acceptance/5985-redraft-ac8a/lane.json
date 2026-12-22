@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU, since its one test draws three recordings, each from two cameras, on macOS's Metal device, with deep-gpu and deep-physics built by cargo into this checkout's target/", "slow": ["ac8-taste.test.ts"] }

@@ -30,6 +30,7 @@ pub struct Targets {
     pub forces: BTreeMap<String, [f64; 3]>,
     pub caps: BTreeMap<String, f64>,
     pub drives: BTreeMap<String, f64>,
+    pub pose_motors: BTreeMap<String, [f64; 4]>,
 }
 
 /// One entry of the world's input track (Input track entries).
@@ -157,6 +158,8 @@ pub const CHARACTER_FIELDS: [&str; 8] = [
 
 pub const PLATFORM_FIELDS: [&str; 4] = ["stands_on", "carried.x", "carried.y", "carried.z"];
 
+pub const SEATED_FIELDS: [&str; 1] = ["seated"];
+
 /// #182: one character body's own state as a step left it (Body `body@1`: character: State).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct CharacterState {
@@ -172,6 +175,7 @@ pub struct CharacterState {
     pub touching: Vec<ShapeRef>,
     pub stands_on: Option<String>,
     pub carried: [f32; 3],
+    pub seated: Option<String>,
 }
 
 /// One body's, one particle's (`<soft>#<address>`), one vehicle body's own or one wheel's
@@ -296,6 +300,43 @@ pub struct VehicleState {
 pub const HELD_FIELDS: [&str; 3] = ["drive", "steer", "brake"];
 pub const HELD_LINE_FIELDS: [&str; 4] = ["drive", "steer", "brake", "free_speed"];
 pub const WHEEL_FIELDS: [&str; 3] = ["spin", "spin_rate", "touching"];
+pub const HELD_TYRE_FIELDS: [&str; 7] = [
+    "drive",
+    "steer",
+    "brake",
+    "handbrake",
+    "throttle",
+    "gear",
+    "engine_speed",
+];
+pub const HELD_TYRE_LINE_FIELDS: [&str; 8] = [
+    "drive",
+    "steer",
+    "brake",
+    "free_speed",
+    "handbrake",
+    "throttle",
+    "gear",
+    "engine_speed",
+];
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct TyreState {
+    pub name: String,
+    pub tyre: bool,
+    pub slip_ratio: f64,
+    pub slip_angle: f64,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct DriveState {
+    pub id: String,
+    pub handbrake: f64,
+    pub throttle: f64,
+    pub gear: i32,
+    pub engine_speed: Option<f64>,
+    pub wheels: Vec<TyreState>,
+}
 
 /// A deep checkpoint: the backend's whole-world state as its own bytes, stamped with the backend
 /// and the version that wrote them, which no other version loads (Checkpoint ring).
@@ -388,4 +429,7 @@ pub trait Backend {
     fn drive_vehicle(&mut self, body: &str) -> Result<(), Box<Refusal>>;
     /// #251: every vehicle body's own state, by ID.
     fn vehicles(&self) -> Vec<VehicleState>;
+    fn drivetrains(&self) -> Vec<DriveState> {
+        Vec::new()
+    }
 }

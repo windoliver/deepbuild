@@ -188,7 +188,7 @@ pub(crate) fn targets(d: &deep_gpu::counted::Wgpu, size: [u32; 2]) -> [wgpu::Tex
 
 pub(crate) fn source(main: &str) -> String {
     let rays = emit::rename(&super::shader(&[], false), &RENAMED);
-    let rays = (0..7).fold(rays, |text, b| {
+    let rays = (0..9).fold(rays, |text, b| {
         text.replace(
             &format!("@group(0) @binding({b})"),
             &format!("@group(2) @binding({})", RAYS_AT + b),

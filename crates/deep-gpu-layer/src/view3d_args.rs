@@ -418,6 +418,11 @@ pub(crate) fn parse(call: &Value, planted: Option<Planted>) -> Result<Args, Valu
         Some("export" | "render_back") => true,
         Some(_) => return Err(bad("class is live, export or render_back")),
     };
+    if let Some(n) = call.get("samples").filter(|n| !n.is_null()) {
+        look.samples.export = (n.as_u64().filter(|n| export && (1..=4096).contains(n)))
+            .ok_or_else(|| bad("samples is 1 to 4,096, on an export or a render_back"))?
+            as u32;
+    }
     let mut viewer = Vec::new();
     for v in call["viewer"].as_array().into_iter().flatten() {
         let Some(frame) = v["frame"].as_u64() else {

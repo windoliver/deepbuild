@@ -268,8 +268,8 @@ impl Passes {
             &device.queue,
             &white_rays,
             0,
-            &[0x00, 0x3c].repeat(4),
-            8,
+            &1.0f32.to_le_bytes().repeat(4),
+            16,
             [1, 1],
         );
         let white_rays = white_rays.counted_view(&Default::default());

@@ -78,6 +78,7 @@ const SCENE: &[&str] = &[
     "oklab.wgsl",
     "reflect_probes.wgsl",
     "ao_shade.wgsl",
+    "tree_shade.wgsl",
     "ambient.wgsl",
     "tint.wgsl",
     "cover.wgsl",

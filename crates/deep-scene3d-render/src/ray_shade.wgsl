@@ -1,6 +1,9 @@
 @group(2) @binding(5) var ray_t: texture_2d<f32>;
 
 fn ray_seen(pos: vec4<f32>, slot: u32) -> f32 {
+    if at_hit {
+        return -1.0;
+    }
     let dims = vec2<i32>(textureDimensions(ray_t));
     let px = vec2<i32>(pos.xy);
     if any(px >= dims) {

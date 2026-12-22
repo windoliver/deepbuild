@@ -1650,6 +1650,7 @@ dependencies = [
  "deep-canvas-marks",
  "deep-canvas-physics",
  "deep-canvas-sandbox",
+ "deep-canvas-scene3d",
  "deep-canvas-test-modules",
  "deep-catalog",
  "deep-cpu-time",
@@ -1881,6 +1882,7 @@ dependencies = [
  "deep-canvas-motion",
  "deep-canvas-physics",
  "deep-canvas-popup",
+ "deep-canvas-sandbox",
  "deep-canvas-scene3d",
  "deep-canvas-vector",
  "deep-logic",
@@ -1889,6 +1891,7 @@ dependencies = [
  "deep-physics-rapier",
  "deep-text",
  "serde_json",
+ "wat",
 ]
 
 [[package]]

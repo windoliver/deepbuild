@@ -33,6 +33,7 @@ pub fn leaked_world() -> rapier3d::prelude::PhysicsWorld {
 mod active_edges;
 mod articulated;
 mod belt;
+mod board;
 pub mod bound;
 pub mod breakable;
 pub mod cast;
@@ -41,6 +42,7 @@ mod character;
 mod cone;
 mod delta;
 mod dim2;
+mod drivetrain;
 mod exact_ray;
 mod follow;
 mod forces;
@@ -58,6 +60,7 @@ mod nearest;
 mod occurrences;
 mod pairs;
 pub mod planted;
+pub mod ragdoll;
 mod stall;
 mod thrust;
 pub use recorder::{Recorder, RingPlant, Saved};
@@ -72,6 +75,7 @@ pub mod shapes;
 mod soft;
 pub mod source;
 mod twin;
+mod tyre;
 mod vehicle;
 pub use resolved::{build, build_2d};
 use rigid_shapes::{centred, shared};
@@ -150,6 +154,7 @@ pub struct Rapier {
     last_coordinates: Vec<(String, f64)>,
     coordinates_after_step: Vec<(String, f64)>,
     motors: Vec<(String, ImpulseJointHandle, JointKind, Motor)>,
+    pose_motors: Vec<(String, ImpulseJointHandle, Motor)>,
     /// #2310: every articulated joint, by ID, with its kind; and those whose motor target a
     /// channel sets.
     links: Vec<(String, MultibodyJointHandle, JointKind)>,
@@ -588,8 +593,12 @@ impl Rapier {
             return self.link(id, j, (h1, h2), data, out);
         }
         let h = self.world.insert_impulse_joint(h1, h2, data);
-        if let Some(m) = cone::pose_motor(j) {
-            self.world.insert_impulse_joint(h1, h2, m);
+        if let (Some(m), Some(motor)) = (cone::pose_motor(j), &j.motor) {
+            let posed = self.world.insert_impulse_joint(h1, h2, m);
+            self.pose_motors.push((id.into(), posed, motor.clone()));
+        }
+        for d in cone::drags(j) {
+            self.world.insert_impulse_joint(h1, h2, d);
         }
         self.joints.push((id.into(), h, j.kind));
         if let Some(b) = &j.breaks_at {
@@ -742,6 +751,15 @@ impl Rapier {
             match m.stall_at_rest {
                 Some(s) => stall::set(&mut j.data, *kind, *target, s as f32, self.twin),
                 None => articulated::drive(&mut j.data, *kind, m, *target),
+            }
+        }
+        for (id, h, m) in &self.pose_motors {
+            let Some(q) = t.pose_motors.get(id) else {
+                continue;
+            };
+            let ratios = cone::inertia_ratios(&self.world, *h).unwrap_or([1.0; 3]);
+            if let Some(j) = self.world.impulse_joints.get_mut(*h, true) {
+                cone::aim(&mut j.data, *q, m, ratios);
             }
         }
         self.aim_links(t);
@@ -969,7 +987,7 @@ impl Backend for Rapier {
             self.joint(&handles, id, (j, j.articulated && links), &mut out);
         }
         self.couple(w);
-        self.vehicles.build(w, &handles);
+        self.vehicles.build(w, &handles, (&self.rows, &self.world));
         self.kinematic(w);
         self.walked.clear();
         self.characters_build(w);
@@ -1086,6 +1104,7 @@ impl Backend for Rapier {
             belts: &belts,
         };
         let torn = self.soft.step(&mut self.world, &hooks, &mut self.solved);
+        self.seat();
         self.world.integration_parameters.warmstart_coefficient = warm;
         self.spring_half_kicks(targets);
         if self.twin == Twin::SlipFromEndState {
@@ -1358,6 +1377,10 @@ impl Backend for Rapier {
 
     fn vehicles(&self) -> Vec<VehicleState> {
         self.vehicles.read()
+    }
+
+    fn drivetrains(&self) -> Vec<deep_canvas_physics::backend::DriveState> {
+        self.vehicles.drivetrains()
     }
 
     /// Each collider's own ray cast at its placed pose, so a world never stepped answers too.

@@ -34,7 +34,10 @@ export interface SpaceForm {
   rate: number;
   links?: { jump?: string; wall?: string; open?: Name };
   combat?: { fire?: string; sight?: { shapes?: string; eye?: number; centre?: number } };
+  ride?: Ride;
 }
+export interface Ride { seated: Name; vehicles: string[]; at: Name; board: string; leave: string; throttle: string; brake: string; steer: string; steer_full: number }
+export const RIDE_VEHICLES = 16;
 export const SPACE_REFUSES = 'reads the grid form of the play interface, and this one declares the space form';
 export interface VehicleForm {
   units: { pos: Name; yaw?: Name; speed?: Name; alive?: Name; self?: number };
@@ -360,12 +363,13 @@ const unitAt = (units: unknown, row: number): number[] | undefined => {
 };
 
 export function gateTest(when: { gates: string[]; laps?: number; unit?: number }, play: PlayIface | undefined): { reads: string[]; at: (values: Values, k: number) => boolean; laps: (values: Values) => Laps } {
-  const vehicle = play?.vehicle ?? play?.craft;
-  if (!vehicle) throw Error(`a goal of gates is the vehicle or craft form's, and this play interface declares ${play?.space ? 'the space form' : play?.side ? 'the side form' : play?.grid ? 'the grid form' : 'neither'}`);
+  const vehicle = play?.vehicle ?? play?.craft ?? (play?.space?.ride ? play.space : undefined);
+  if (!vehicle) throw Error(`a goal of gates is the vehicle or craft form's, or a space form's with a ride, and this play interface declares ${play?.space ? 'the space form with no ride' : play?.side ? 'the side form' : play?.grid ? 'the grid form' : 'neither'}`);
   if (!when.gates.length) throw Error('a goal of gates names at least one gate');
+  const form = play?.craft ? 'craft' : play?.vehicle ? 'vehicle' : 'space';
   const boxes = when.gates.map((g) => {
     const box = vehicle.regions?.[g];
-    if (!box) throw Error(`the goal passes the gate ${g}, which the ${play?.craft ? 'craft' : 'vehicle'} form's regions don't declare`);
+    if (!box) throw Error(`the goal passes the gate ${g}, which the ${form} form's regions don't declare`);
     return box;
   });
   const laps = when.laps ?? 1;

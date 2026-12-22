@@ -18,10 +18,12 @@ mod encode;
 pub mod geo;
 pub mod holds;
 mod legend;
+mod number_runs;
 mod series_rows;
 
 use dash::dashed;
 use encode::{base_of, encoded, prop_number, set_role, Encoded, Props};
+use number_runs::number_runs;
 use series_rows::{series_box, series_len, series_numbers, series_window};
 
 use serde_json::{json, Map, Value};
@@ -1637,29 +1639,6 @@ pub fn series(
         }
     }
     Ok(out)
-}
-
-/// The numbers in a shown string: each run of digits, with the separators between them.
-fn number_runs(text: &str) -> Vec<String> {
-    let chars: Vec<char> = text.chars().collect();
-    let mut out = Vec::new();
-    let mut i = 0;
-    while i < chars.len() {
-        if !chars[i].is_ascii_digit() {
-            i += 1;
-            continue;
-        }
-        let start = i;
-        while i < chars.len()
-            && (chars[i].is_ascii_digit()
-                || (matches!(chars[i], '.' | ',')
-                    && chars.get(i + 1).is_some_and(char::is_ascii_digit)))
-        {
-            i += 1;
-        }
-        out.push(chars[start..i].iter().collect());
-    }
-    out
 }
 
 /// What a table column's cell traces to: the table, its column and data row, the cell's byte
