@@ -1,32 +1,38 @@
 [
   {
-    "name": "lamps-512-after.png",
-    "bytes": 104598,
-    "sha256": "24df146a49ed45983850aae5e227cbd47e855fea527d3a0f4d66b9e393d1bbf1",
-    "commit": "a97b113b0b86d13e1bf29b543b0dc8e28b399824"
+    "name": "castle-before-after.png",
+    "bytes": 172405,
+    "sha256": "0cf1e94ceb16b1f4cef63cd6482b117f87afca73a64ccf0878f2127a7a431aae",
+    "commit": "24d3caae57e62253184da7b4c4f3596d8cd542db"
   },
   {
-    "name": "lamps-512-before.png",
-    "bytes": 254913,
-    "sha256": "9ecdf19f71d6322cc264c87dc1669c926061c7b4cbf3849191eb6d3cdf3b7ac9",
-    "commit": "a97b113b0b86d13e1bf29b543b0dc8e28b399824"
+    "name": "lamps-512-before-after.png",
+    "bytes": 468195,
+    "sha256": "d4196d0bb29727de387d8f7c69d6f5f88441043208d9244399d83c5a32959e18",
+    "commit": "24d3caae57e62253184da7b4c4f3596d8cd542db"
   },
   {
-    "name": "product-after.png",
-    "bytes": 553935,
-    "sha256": "5339fb1f0f2264be8413769a3307bf7d1400f461a3e3ad7e06ea48f80a8de0ef",
-    "commit": "a97b113b0b86d13e1bf29b543b0dc8e28b399824"
+    "name": "noon-sun-before-after.png",
+    "bytes": 459915,
+    "sha256": "4aa31ae55a1228d8861cb0b75d90a2649bc1969c34b4e6c5d22509fad09b81d6",
+    "commit": "24d3caae57e62253184da7b4c4f3596d8cd542db"
   },
   {
-    "name": "product-before.png",
-    "bytes": 486328,
-    "sha256": "0aa5685a4c7fbd8804501ee75421292e6c86dcc5126c49bd80deba6c78a7f9d7",
-    "commit": "a97b113b0b86d13e1bf29b543b0dc8e28b399824"
+    "name": "small-sun-before-after.png",
+    "bytes": 724122,
+    "sha256": "a99b30a197de80756cf23a76041ca1cfd73b2cd86197e622ddad28a3e5791e91",
+    "commit": "24d3caae57e62253184da7b4c4f3596d8cd542db"
   },
   {
-    "name": "product-samples-map.png",
-    "bytes": 5980,
-    "sha256": "885e3365d53ead3d0f1a3313b377994662f69944602e8d12747af1c5afef9420",
-    "commit": "a97b113b0b86d13e1bf29b543b0dc8e28b399824"
+    "name": "stopping-tiles.gif",
+    "bytes": 3079962,
+    "sha256": "74ba04a571c9719bbd2f63a8ecff30aea566587e34a87c0de8955446afb06821",
+    "commit": "24d3caae57e62253184da7b4c4f3596d8cd542db"
+  },
+  {
+    "name": "stopping-tiles.mp4",
+    "bytes": 6632916,
+    "sha256": "df6613831ccd373d16e02cceb98d734f3ac2a15afd8894334dd04603cd3be745",
+    "commit": "24d3caae57e62253184da7b4c4f3596d8cd542db"
   }
 ]
