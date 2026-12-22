@@ -1936,6 +1936,10 @@
     },
     "crates/deep-gpu-layer/Cargo.toml": {
       "dependencies": {
+        "deep-canvas-loop": {
+          "spec": "* path=../deep-canvas-loop",
+          "why": "Issue #476: view3d's render_noise reads render.noise over the frames it captured, so a render-back's variance is read from the frames it drew."
+        },
         "deep-canvas-geo": {
           "spec": "* path=../deep-canvas-geo",
           "why": "Issue #898: the geo canvas module joins the GPU layer's build set, and the live view asks which zoom bucket a map's regions are simplified for."

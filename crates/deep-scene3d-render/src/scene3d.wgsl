@@ -1418,7 +1418,7 @@ fn with_lobes(in: MeshOut, n: vec3<f32>, s0: Surface) -> Surface {
     }
     let sheen = lobe(s.k, 0u);
     if max3(sheen.rgb) > 0.0 {
-        let v = select(normalize(lights.view.xyz), normalize(lights.view.xyz - in.world), lights.view.w > 0.5);
+        let v = view_at(in.world);
         s.sheen_ev = sheen_e(max(dot(n, v), 1e-4), sheen.w);
     }
     let film = lobe(s.k, 5u);
@@ -1727,7 +1727,7 @@ fn lit_share(world: vec3<f32>, n: vec3<f32>, curved: bool, px: vec2<f32>) -> f32
 
 // Which of the shaded lights reach a fragment: a bit each, by the policy's order.
 fn cluster_at(px: vec2<f32>, world: vec3<f32>) -> u32 {
-    if lights.grid.x < 0.5 {
+    if lights.grid.x < 0.5 || at_hit {
         return 0xffffffffu;
     }
     let z = max(dot(world - lights.view.xyz, lights.forward.xyz), lights.grid.z);
@@ -2029,7 +2029,7 @@ fn answer_light(in: MeshOut, n: vec3<f32>, v: vec3<f32>, s: Surface, i: u32, cur
 // ambient occlusion and the part's own occlusion `occ`, and one sample along the mirror ray at its
 // roughness, as env_light and sky_light read them.
 fn answer_ambient(in: MeshOut, n: vec3<f32>, s: Surface, occ: f32) -> vec3<f32> {
-    let v = select(normalize(lights.view.xyz), normalize(lights.view.xyz - in.world), lights.view.w > 0.5);
+    let v = view_at(in.world);
     let rough = clamp(s.rough, 0.045, 1.0);
     let r = reflect(-v, n);
     var irradiance = vec3<f32>(0.0);
@@ -2064,7 +2064,7 @@ fn local_x(in: MeshOut) -> vec3<f32> {
 }
 
 fn direct(in: MeshOut, n: vec3<f32>, s: Surface, spread: f32, curved: bool) -> Direct {
-    let v = select(normalize(lights.view.xyz), normalize(lights.view.xyz - in.world), lights.view.w > 0.5);
+    let v = view_at(in.world);
     var local_t = vec3<f32>(0.0);
     if planted(P_LOCAL_TANGENT) {
         local_t = local_x(in);
@@ -2072,7 +2072,7 @@ fn direct(in: MeshOut, n: vec3<f32>, s: Surface, spread: f32, curved: bool) -> D
     let rough = clamp(s.rough, 0.045, 1.0);
     // Geometric specular antialiasing (Kaplanyan): the normal's change across the pixel widens
     // the lobe.
-    let dn = dot(dpdx(n), dpdx(n)) + dot(dpdy(n), dpdy(n));
+    let dn = select(dot(dpdx(n), dpdx(n)) + dot(dpdy(n), dpdy(n)), 0.0, at_hit);
     // The lobe is never narrower than the pixel's footprint in slope space (#422): a lobe under a
     // pixel wide is point-sampled at pixel centers, and a mirror's sun loses up to a fifth of its
     // light between them. A rough lobe is left exactly as it is.
@@ -2159,7 +2159,7 @@ fn direct(in: MeshOut, n: vec3<f32>, s: Surface, spread: f32, curved: bool) -> D
         }
         out += add;
     }
-    if lights.fill.x > 0.5 && !picked.on {
+    if lights.fill.x > 0.5 && !at_hit && !picked.on {
         let at = fill_at(in.pos.xy, in.world);
         let most = u32(lights.fill.w);
         let count = min(light_grid[at], most);
@@ -2270,7 +2270,7 @@ fn sss_lobe(in: MeshOut, n: vec3<f32>, s: Surface, m: Mapped, curved: bool, raw:
         share += sky_light(in, n, c) * m.occlusion;
     }
     sss_only = false;
-    let v = select(normalize(lights.view.xyz), normalize(lights.view.xyz - in.world), lights.view.w > 0.5);
+    let v = view_at(in.world);
     let rough = clamp(s.rough, 0.045, 1.0);
     let dfg_v = dfg_at(max(dot(n, v), 1e-4), rough);
     let f0 = lobe_weight(s) * lobe_f0(s);
@@ -2449,7 +2449,7 @@ fn shade(in0: MeshOut, front: bool, local_n: vec3<f32>, g: array<vec4<f32>, 2>, 
         // A map's occlusion scales the ambient term alone (#423).
         var through = vec3<f32>(0.0);
         if s.k != 0u && lobe(s.k, 3u).x > 0.0 {
-            let v = select(normalize(lights.view.xyz), normalize(lights.view.xyz - in.world), lights.view.w > 0.5);
+            let v = view_at(in.world);
             through = transmitted(in, facing, v, s);
         }
         var raw = d.color + ambient * occ + m.emission + through;

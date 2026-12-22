@@ -101,11 +101,12 @@ export const label = (v: { look: string; dim: Dim }): string => `look ${v.look} 
 // ---------------------------------------------------------------------------------------------------
 // The reference Mac and the perf lane (scripts/benchmark.mjs, imported, never copied)
 
-/** The perf lane's reference Macs (scripts/benchmark.mjs). */
-export const REFERENCE_MODELS = ['Mac15,7', 'Mac15,12', 'Mac17,10'] as const;
+const { references } = (await import(join(REPO, 'scripts', 'benchmark.mjs'))) as { references: readonly { model: string }[] };
+const REFERENCE_MODELS: readonly string[] = references.map(({ model }) => model);
+export const referenceModelNames = (): string => `${REFERENCE_MODELS.slice(0, -1).join(', ')} or ${REFERENCE_MODELS.at(-1)}`;
 export function onReferenceMac(): boolean {
   if (process.platform !== 'darwin') return false;
-  try { return (REFERENCE_MODELS as readonly string[]).includes(execFileSync('sysctl', ['-n', 'hw.model'], { encoding: 'utf8' }).trim()); } catch { return false; }
+  try { return REFERENCE_MODELS.includes(execFileSync('sysctl', ['-n', 'hw.model'], { encoding: 'utf8' }).trim()); } catch { return false; }
 }
 export const load = (): number => loadavg()[0]!;
 export const cores = (): number => availableParallelism();

@@ -1,7 +1,7 @@
 {
   "id": "deepbuild/import",
   "version": "1.0.0",
-  "digest": "d1:e9faa9f8871e61310aa1aa8ce24ff4221aebfe2d9fa94f161900e82416322736",
+  "digest": "d1:be54a691bd566e45a91309cc8b37acfbf539091069d66c142b4d11df62b4bb1f",
   "checks": [
     "import.document",
     "import.colors_mapped",
@@ -19,7 +19,8 @@
     "geo.labels"
   ],
   "jobs": [
-    "import"
+    "import",
+    "contour.build"
   ],
   "job_tools": [
     {
@@ -81,6 +82,10 @@
     {
       "kind": "import",
       "tool": "geogrid-import@1.0.0"
+    },
+    {
+      "kind": "contour.build",
+      "tool": "contour-build@1.0.0"
     }
   ],
   "requires": {

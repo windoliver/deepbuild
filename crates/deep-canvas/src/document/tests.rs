@@ -1194,3 +1194,14 @@ fn a_drawn_forms_function_tables_are_checked_as_tables_and_never_an_unknown_fiel
     );
     assert!(!found(&bad, "unknown_field", "function_tables"));
 }
+
+#[test]
+fn a_frame_relative_length_draws_as_the_u_the_check_reads() {
+    let doc = json!({"size": [800, 400], "items": {"t": {"kind": "text@1",
+            "params": {"size": "0.2fh", "box": ["0.125fw", 0, 40, 40], "text": "Sixty"}}}});
+    let drawn = expands::drawn(&doc, &[]);
+    let params = &drawn["items"]["t"]["params"];
+    assert_eq!(params["size"], json!(80.0));
+    assert_eq!(params["box"], json!([100.0, 0, 40, 40]));
+    assert_eq!(params["text"], json!("Sixty"));
+}

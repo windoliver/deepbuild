@@ -1,0 +1,12 @@
+{
+  "packages/config-eval/src/recording.ts": [
+    {
+      "find": [
+        "    if (!found) return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: notRecorded(tool) } };"
+      ],
+      "wrong": [
+        "    if (!found) return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow', permissionDecisionReason: 'runs in the replay\\'s sandbox' } };"
+      ]
+    }
+  ]
+}

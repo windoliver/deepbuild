@@ -1,10 +1,10 @@
 {
  "fixture": "print.silent_film.3d",
  "fingerprint": {
-  "os": "27.2 (26B8119)",
-  "gpu": "Apple M5 Max",
+  "os": "27.2.1 (26B7131)",
+  "gpu": "Apple M6",
   "driver": "Metal",
   "wgpu": "30.0.1"
  },
- "pixels": "14849168c21e6f59b2caa830fd62574679680738679eee837a23d72edd3c0498"
+ "pixels": "a044730cb4dc583ce0d3903dcd13c5381228c1c1ae8f0c3493be5fd5c97e2832"
 }

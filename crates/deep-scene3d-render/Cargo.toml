@@ -261,3 +261,11 @@ path = "../../tests/acceptance/4402/packed.rs"
 [[test]]
 name = "acceptance_2658_resting"
 path = "../../tests/acceptance/2658/resting.rs"
+
+[[test]]
+name = "acceptance_5788_guard"
+path = "../../tests/acceptance/5788/guard.rs"
+
+[features]
+without-edge-filter = []
+without-indirect-history = []

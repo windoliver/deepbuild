@@ -8,6 +8,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use deep_canvas::document::packs::{programs, Resolved};
 use deep_canvas::document::{CheckResult, Expansion, Issue, Pack, PackPlanted, Packs};
@@ -312,17 +313,76 @@ pub fn reply(
 }
 
 /// The document as it draws: each recipe instance replaced by the derived items its expansion
-/// made, which draw in its place, and each cue list by what it expanded to; everything else as
-/// the writer sent it.
+/// made, which draw in its place, each cue list by what it expanded to, `fw` and `fh` in u;
+/// everything else as the writer sent it.
 pub fn drawn(doc: &Value, expansions: &[Expansion]) -> Value {
-    if expansions.iter().any(|e| e.kind == BLEND2) {
-        let kept: Vec<Expansion> = (expansions.iter())
+    let kept: Vec<Expansion>;
+    let expansions = if expansions.iter().any(|e| e.kind == BLEND2) {
+        kept = (expansions.iter())
             .filter(|e| e.kind != BLEND2)
             .cloned()
             .collect();
-        return deep_canvas::document::expands::drawn(doc, &kept);
+        &kept[..]
+    } else {
+        expansions
+    };
+    let mut out = deep_canvas::document::expands::drawn(doc, expansions);
+    if KEEPS_PLANTED.load(Ordering::Relaxed) {
+        keep_written_params(doc, &mut out);
     }
-    deep_canvas::document::expands::drawn(doc, expansions)
+    out
+}
+
+const KEEPS_FRAME_LITERALS: &str = "drawn_keeps_frame_literal";
+const LENGTHS_AT_DEFAULT_FRAME: &str = "frame_length_draws_default";
+static KEEPS_PLANTED: AtomicBool = AtomicBool::new(false);
+static DEFAULT_FRAME_PLANTED: AtomicBool = AtomicBool::new(false);
+
+fn plant_frame_lengths(module: Option<&str>) {
+    match module {
+        Some(KEEPS_FRAME_LITERALS) => KEEPS_PLANTED.store(true, Ordering::Relaxed),
+        Some(LENGTHS_AT_DEFAULT_FRAME) => DEFAULT_FRAME_PLANTED.store(true, Ordering::Relaxed),
+        _ => {}
+    }
+}
+
+pub(crate) fn with_planted_frame_lengths(mut doc: Value) -> Value {
+    if DEFAULT_FRAME_PLANTED.load(Ordering::Relaxed) {
+        let items = doc.get_mut("items").and_then(Value::as_object_mut);
+        for item in items.into_iter().flat_map(|m| m.values_mut()) {
+            for field in ["params", "at"] {
+                if let Some(v) = item.get_mut(field) {
+                    deep_canvas::grammar::lower_frame_literals(v, (1920, 1080));
+                }
+            }
+        }
+    }
+    doc
+}
+
+pub(crate) fn lengths_as_drawn(doc: &mut Value) {
+    if !KEEPS_PLANTED.load(Ordering::Relaxed) {
+        let mut items = doc.get_mut("items").map(Value::take);
+        deep_canvas::document::expands::lower_frame_lengths(doc, items.as_mut());
+        if let Some(items) = items {
+            doc["items"] = items;
+        }
+    }
+}
+
+fn keep_written_params(doc: &Value, out: &mut Value) {
+    let (Some(written), Some(drawn)) = (
+        doc.get("items").and_then(Value::as_object),
+        out.get_mut("items").and_then(Value::as_object_mut),
+    ) else {
+        return;
+    };
+    for (id, item) in written {
+        let same_kind = |d: &&mut Value| d.get("kind") == item.get("kind");
+        if let (Some(d), Some(params)) = (drawn.get_mut(id).filter(same_kind), item.get("params")) {
+            d["params"] = params.clone();
+        }
+    }
 }
 
 pub const BLEND2: &str = "motion.blend2@1";
@@ -605,13 +665,15 @@ pub fn notes(list: Option<&Value>) -> Option<Vec<Value>> {
 /// #1857's wrong programs of the expansion, by the names its acceptance suite gives them: a
 /// count that refuses nothing until everything is expanded, and a nested recipe step that copies
 /// the document's items for each nested instance.
-pub const PLANTED: [&str; 7] = [
+pub const PLANTED: [&str; 9] = [
     "expansion_counts_after",
     "expansion_copies_items",
     "bare_names_from_any_pack",
     programs::SKIPS_LOGIC_STEPS,
     programs::BINDS_NO_READS,
     "budget_skips_derived_logic",
+    KEEPS_FRAME_LITERALS,
+    LENGTHS_AT_DEFAULT_FRAME,
     ADDS_EVALUATOR,
 ];
 
@@ -628,6 +690,7 @@ pub(crate) fn lent(
 pub(crate) fn planted(scenario: &crate::hub::Scenario) -> PackPlanted {
     use crate::hub::Planted;
     let module = scenario.module_planted.as_deref();
+    plant_frame_lengths(module);
     PackPlanted {
         seed_by_order: scenario.planted == Some(Planted::SeedsByExpansionOrder),
         drops_stroke: scenario.planted == Some(Planted::ExpansionDropsStroke),
