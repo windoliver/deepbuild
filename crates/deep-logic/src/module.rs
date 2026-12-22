@@ -666,6 +666,7 @@ fn piece_of(
     let mut piece = json!({"seed": seed, "controls": controls, "items": items, "assets": assets});
     crate::play::budget_class(doc, &mut piece);
     crate::play::image_slots(&mut piece);
+    crate::roads::parts(doc, &mut piece);
     if let Some(libraries) = doc.get("libraries") {
         piece["packs"] = libraries.clone();
     }
