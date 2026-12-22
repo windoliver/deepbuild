@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: the import lane it starts reads deep-show from the checkout's target folder, which a sibling's cargo build rewrites", "timed": [], "slow": ["silent-importer.test.ts"] }
