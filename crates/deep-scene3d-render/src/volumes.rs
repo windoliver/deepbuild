@@ -58,7 +58,7 @@ impl Planted {
     }
 }
 
-deep_gpu::paired! { fog_volume_uniform: "volumes.wgsl", FogVolume;
+deep_gpu::paired! { fog_volume_uniform: "volumes.wgsl", FogVolume; "path_media.wgsl", PFog;
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
 pub struct FogUniform {
