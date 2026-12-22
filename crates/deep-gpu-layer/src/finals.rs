@@ -910,12 +910,7 @@ fn mean_log(values: impl Iterator<Item = f64>) -> f64 {
 }
 
 fn decoded(v: u8) -> f32 {
-    let s = f32::from(v) / 255.0;
-    if s <= 0.04045 {
-        s / 12.92
-    } else {
-        ((s + 0.055) / 1.055).powf(2.4)
-    }
+    deep_canvas::color::srgb_decode(f64::from(v) / 255.0) as f32
 }
 
 fn mean_log_bgra(bytes: &[u8]) -> f64 {

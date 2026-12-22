@@ -223,15 +223,6 @@ fn v4(v: [f64; 3], w: f64) -> [f32; 4] {
     [v[0] as f32, v[1] as f32, v[2] as f32, w as f32]
 }
 
-fn srgb(c: u8) -> f32 {
-    let c = f32::from(c) / 255.0;
-    if c <= 0.04045 {
-        c / 12.92
-    } else {
-        ((c + 0.055) / 1.055).powf(2.4)
-    }
-}
-
 pub fn mat_of(s: &Solid) -> Mat {
     material_row(
         s.color,
@@ -254,7 +245,7 @@ fn material_row(
     mat: Option<&Material>,
 ) -> Mat {
     let mut m = Mat {
-        base: [srgb(color[0]), srgb(color[1]), srgb(color[2]), 1.0],
+        base: v4(color.map(crate::decode), 1.0),
         surf: [0.0, 1.0, 0.0, 0.0],
         spec: [1.0, 1.0, 1.0, 0.0],
         coat: [0.0, 0.0, 0.0, 1.5],
