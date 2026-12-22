@@ -566,7 +566,7 @@ export class Core {
       }),
       stopping: () => this.stopping, session: (id) => this.state.sessions.get(id),
       pending: (worktree) => this.gate.pendingIn(worktree), idle: (session) => this.state.live.get(session)?.state !== 'working',
-      plantedAsk: async (session, question) => { await this.control.raiseTask(session, this.state.sessions.get(session)?.agent ?? 'claude-code', { kind: 'unblock', may_answer: 'verified_channel', question, options: [{ id: 'done', label: 'I did it', decision: 'none' }], recommended: 'done', default: 'done', steps: [question], where: 'your terminal', why: 'The pool is full', unblocks: [`session:${letters(session)}`], proves: 'stack.slot', fallback: 'you', provisional: false, owner: 'you', key: sha256Hex(new TextEncoder().encode(question)), pinned_to: { kind: 'evidence', ref: sha256Hex(new TextEncoder().encode(question)) } }); },
+      plantedAsk: async (session, question) => { await this.control.raiseTask(session, this.state.sessions.get(session)?.agent ?? 'claude-code', { kind: 'unblock', may_answer: 'verified_channel', question, options: [{ id: 'done', label: 'I did it', decision: 'none' }], recommended: 'done', default: 'wait', steps: [question], where: 'your terminal', why: 'The pool is full', unblocks: [`session:${letters(session)}`], proves: 'stack.slot', fallback: 'you', provisional: false, owner: 'you', key: sha256Hex(new TextEncoder().encode(question)), pinned_to: { kind: 'evidence', ref: sha256Hex(new TextEncoder().encode(question)) } }); },
     });
     this.teardowns = new Teardowns({
       raw: this.raw, held: options.held, append: (session, agent, kind, data) => this.appendSession(session, agent, kind, data),
@@ -1567,9 +1567,9 @@ export class Core {
     // session's next turns.
     if (meta.event === 'Stop' && verified && watching(live).length) void settled.then(() => this.appendReading(meta.session, meta.agent, waitingOn(watching(live)), undefined, 'monitor_waiting')).catch(() => undefined);
     if (claimed) {
-      const early = !(live.claim && live.claimTurn === live.turn && !live.workedSinceClaim);
+      const standing = live.claim && live.claimTurn === live.turn && !live.workedSinceClaim ? live.claim : undefined, early = !standing || !this.judging.lanes.has(standing);
       const task = this.judging.turnTaskOf(meta.session, live);
-      const claim = async () => this.tasks.claim(meta.session, meta.agent, meta.cwd, { early, task: await task });
+      const claim = async () => this.tasks.claim(meta.session, meta.agent, meta.cwd, { early, task: await task, standing });
       if (watching(live).length) live.deferred = claim;
       else live.claiming = settled.then(claim).catch((error: unknown): string[] => { process.stderr.write(`deep hub: the claim at ${meta.id} was not recorded: ${error instanceof Error ? error.message : String(error)}\n`); return []; });
     }
@@ -2277,7 +2277,7 @@ export class Core {
         // A verdict that landed after the stop's reply goes with the next prompt (#83).
         // Your answer to a question that held the send-back goes with the claim's line as it stands (#84).
         const landed = (await this.judging.landedLine(meta.session)) ?? (answers ? await this.judging.lineStanding(meta.session) : undefined);
-        const slow = this.judging.slowVerdicts(r);
+        const slow = this.judging.late.atPrompt(meta.session);
         // A continue the core recorded since the timer last read them goes with this prompt, not the one after (#85).
         await this.delivery.continues();
         // Notes go as its context, once, those waiting too while it's set aside for its entry (#340, #1577); a prompt typed mid-turn is acknowledged in its reply.

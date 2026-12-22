@@ -242,7 +242,7 @@ export class HostRelay {
     const key = sha(`host.relay:${host}:${name}:${port}:${why}`);
     return {
       kind: 'unblock', may_answer: 'verified_channel', question: `The relay at ${relayUrl(name, port)} isn't set up: ${why}. ${fix}?`,
-      options: [{ id: 'done', label: 'I did it', decision: 'none' }], recommended: 'done', default: 'done', steps: [fix, 'Run the relay check again'],
+      options: [{ id: 'done', label: 'I did it', decision: 'none' }], recommended: 'done', default: 'wait', steps: [fix, 'Run the relay check again'],
       where: host, why, fallback: 'you', provisional: false, owner: 'you', key, pinned_to: { kind: 'evidence', ref: key },
     };
   }

@@ -154,7 +154,7 @@ export const paseoParts: AdapterParts = {
   permissionReply: (answer) => ({
     decision: answer.decision,
     ...(answer.option ? { because: answer.option } : {}),
-    ...(answer.decision === 'deny' ? { message: `DeepBuild denied this${answer.option ? ` by your saved decision ${answer.option}` : ''}.` } : {}),
+    ...(answer.decision === 'deny' ? { message: `DeepBuild denied this${answer.option ? ` by the person's saved decision ${answer.option}` : ''}.` } : {}),
   }),
 };
 

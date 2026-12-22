@@ -996,10 +996,7 @@ fn needs_you_count(
         Empty::Unreachable { .. } if crate::plain::planted("quiet-hub-down-counts-0") => {
             (asks_need_you(0), Some("0".to_owned()), "0".to_owned())
         }
-        Empty::Unreachable { .. } => {
-            let words = empty.words("", now);
-            (words.clone(), Some(words), String::new())
-        }
+        Empty::Unreachable { .. } => (empty.words("", now), None, String::new()),
     }
 }
 
@@ -1091,7 +1088,7 @@ pub(crate) fn empty_line(
         .aria_label(words.clone())
         .aria_value(empty.entry().unwrap_or("idle"))
         .typed(s.body)
-        .h(s.space(5))
+        .min_h(s.space(5))
         .flex_none()
         .flex()
         .items_center()
@@ -1109,7 +1106,7 @@ pub(crate) fn empty_line(
                 .items_center()
                 .child(crate::icons::mark(entry, 0, chrome.dark))
         }))
-        .child(div().flex_1().min_w_0().truncate().child(words))
+        .child(div().flex_1().min_w_0().child(words))
 }
 
 pub(crate) fn hub_down_line(

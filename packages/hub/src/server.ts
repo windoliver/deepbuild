@@ -812,7 +812,7 @@ class Hub {
     if (decision === 'none') return void conn.sock.end(EMPTY_REPLY);
     if (decision === 'deny') this.waits.drop(meta.session, meta.toolUse);
     const request = { payload: { permission_suggestions: meta.call?.suggestions ?? [] } } as unknown as HookRequestLine;
-    const words = decision === 'deny' ? `DeepBuild denied this by your saved decision ${because ?? ''}`.trim() : null;
+    const words = decision === 'deny' ? `DeepBuild denied this by the person's saved decision ${because ?? ''}`.trim() : null;
     const reply = adapterOf(meta.agent)!.permissionReply!({ ask: '', session: meta.session, option: because ?? null, label: null, decision, for: 'call', words, provisional: false, undoes: null }, request) as Obj;
     // The planted wrong program picks the agent's own "always allow", writing a lasting rule into its settings.
     if (this.plant === 'permission-always-allow' && decision === 'allow' && isObj(reply.hookSpecificOutput) && isObj(reply.hookSpecificOutput.decision)) {
@@ -841,7 +841,7 @@ class Hub {
     }
     // A saved decision answers the card: the call runs with its questions and the decided options, never blocked (#84).
     if (!('late' in gate) && gate.answers) {
-      const output = { hookEventName: 'PreToolUse', permissionDecision: 'allow', permissionDecisionReason: 'DeepBuild answered this from your saved decision.', updatedInput: { questions: meta.call?.input.questions, answers: gate.answers } };
+      const output = { hookEventName: 'PreToolUse', permissionDecision: 'allow', permissionDecisionReason: "DeepBuild answered this from the person's saved decision.", updatedInput: { questions: meta.call?.input.questions, answers: gate.answers } };
       return void conn.sock.end(line({ exit: 0, stdout: JSON.stringify({ hookSpecificOutput: output }), stderr: '' }));
     }
     // Your standing rule's yes, and why: Claude Code's explicit allow, never past a permission mode that denies the call;
@@ -1314,7 +1314,7 @@ class Hub {
       case 'mcp.revoke': {
         const gateway = this.gateway;
         if (!gateway?.on) return conn.write({ id, error: refusal('unavailable', '/method', 'The MCP gateway is off: set mcp.gateway.listen in this hub\'s config.json and restart the hub.', method) });
-        if (method === 'mcp.revoke' && !gateway.tokens.holderOf(params.token_id)) return conn.write({ id, error: refusal('not_found', '/params/token_id', 'No gateway token this hub issued has that token_id.', params.token_id) });
+        if (method === 'mcp.revoke' && !gateway.tokens.holderOf(params.token_id)) return conn.write({ id, error: refusal('not_found', '/params/token_id', 'No gateway token this hub issued has that token_id: deep inbox lists them.', params.token_id) });
         return void reply(this.core.request({ op: 'call', method, params, context: { role: conn.name, ...(conn.peer ? { peer: conn.peer } : {}) } }).then(() => {
           if (method === 'mcp.pair') return gateway.tokens.pair(params.scope as GatewayScope);
           const revoked = gateway.tokens.revoke(params.token_id)!;

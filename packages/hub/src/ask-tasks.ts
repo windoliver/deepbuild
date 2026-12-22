@@ -43,6 +43,7 @@ import { docCheckIn } from './doc-checks.js';
 import type { ClaimCheck, DefinitionState, StatePin, Surface } from './gate-runner.js';
 import { approvedSpec } from './approved-spec.js';
 import { ISSUE_LINK, readIssue, recordedFetch, type Fetch } from './issue-source.js';
+import { baseOf } from './dependencies.js';
 import { headOf } from './session-facts.js';
 import { approvedChecks } from './spec-checks.js';
 import type { WorkspaceService, WorkspacesProvider } from './workspaces-port.js';
@@ -713,7 +714,7 @@ export class AskTasks {
    * never another the thread opened. Answers the claims it made, in order; one task's failure is reported and the
    * others still claimed.
    */
-  async claim(session: string, agent: string, cwd: string, o: { early?: boolean; task?: string } = {}): Promise<string[]> {
+  async claim(session: string, agent: string, cwd: string, o: { early?: boolean; task?: string; standing?: string | undefined } = {}): Promise<string[]> {
     await this.locking.get(session);
     const made: string[] = [];
     for (const row of await this.lockedIn(session)) {
@@ -725,10 +726,11 @@ export class AskTasks {
         process.stderr.write(`deep hub: ${task_ref} was not claimed: ${error instanceof Error ? error.message : String(error)}\n`);
       }
     }
-    // A turn whose claim already stands (a deep_claim with no work since) claims no early task anew.
-    for (const task_ref of o.early === false ? [] : (await this.unlockedIn(session)).filter((t) => t === o.task)) {
+    // A claim that already stands for the turn (a deep_claim with no work since) is judged as itself, never claimed anew.
+    const [stands] = (o.standing ? await this.o.raw(`SELECT subject_ref AS task FROM claims WHERE id = ?`, [o.standing.slice('claim:'.length)]) : []) as { task: string }[];
+    for (const task_ref of o.early === false ? [] : (await this.unlockedIn(session)).filter((t) => t === (stands?.task ?? o.task))) {
       try {
-        made.push(await this.claimEarly(session, agent, cwd, task_ref));
+        made.push(await this.claimEarly(session, agent, cwd, task_ref, o.standing));
       } catch (error) {
         process.stderr.write(`deep hub: ${task_ref} was not claimed: ${error instanceof Error ? error.message : String(error)}\n`);
       }
@@ -767,22 +769,26 @@ export class AskTasks {
     return newest?.outcome === 'PASS' && !newest.stale;
   }
   /** A claim on a task whose definition hasn't locked: judged on the repo's spec, its definition pending, or held by the plan window. */
-  private async claimEarly(session: string, agent: string, from: string, task_ref: string): Promise<string> {
+  private async claimEarly(session: string, agent: string, from: string, task_ref: string, standing?: string): Promise<string> {
     const cwd = await this.homeOf(task_ref, from);
-    const head = await (this.o.far?.(session)?.head(cwd) ?? headOf(cwd)).catch(() => undefined);
+    const far = this.o.far?.(session);
+    const head = await (far?.head(cwd) ?? headOf(cwd)).catch(() => undefined);
     const commit = head?.sha ?? '0'.repeat(40);
-    const [{ n } = { n: 0 }] = await this.o.raw(`SELECT COUNT(*) AS n FROM events WHERE kind = 'claim.made' AND json_extract(data, '$.task_ref') = ?`, [task_ref]) as { n: number }[];
+    const base = far ? commit : (await baseOf(cwd)) ?? commit;
     const ts = this.o.now();
     const id = ulid(ts);
-    await this.o.append(this.o.connection(session, agent), { v: 2, id, kind: 'claim.made', ts, data: { task_ref, attempt: Number(n) + 1, commit, scope: 'session', predictions: [] } });
-    const claim = `claim:${id}`;
+    if (!standing) {
+      const [{ n } = { n: 0 }] = await this.o.raw(`SELECT COUNT(*) AS n FROM events WHERE kind = 'claim.made' AND json_extract(data, '$.task_ref') = ?`, [task_ref]) as { n: number }[];
+      await this.o.append(this.o.connection(session, agent), { v: 2, id, kind: 'claim.made', ts, data: { task_ref, attempt: Number(n) + 1, commit, scope: 'session', predictions: [] } });
+    }
+    const claim = standing ?? `claim:${id}`;
     const why = helperBuilt() ? this.waitingWhy(task_ref) : "deep-evidence isn't built, so this task's prompt couldn't be scrubbed and its definition can't be drafted; run cargo build -p deep-evidence";
     // A lock is on its way when your answer about the definition is still open or its lock is still being made.
     const expected = [...this.pending.values()].some((p) => p.definition.task_ref === task_ref) || this.locking.has(session);
     // The planted wrong program judges the claim on the spec alone, as if its definition were locked with nothing in it.
     const definition: DefinitionState = this.o.plant === 'spec-only-judges-early-claim' ? 'locked' : why ? { blocked: why } : expected ? 'waiting' : 'pending';
     this.early.set(task_ref, { claim, session, agent, cwd });
-    await this.o.run({ claim, session, task: task_ref, commit, base: commit, cwd, deliverables: [], requirements: [], checks: [], definition });
+    await this.o.run({ claim, session, task: task_ref, commit, base, cwd, deliverables: [], requirements: [], checks: [], definition });
     return claim;
   }
   /**

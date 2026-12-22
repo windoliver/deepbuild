@@ -547,10 +547,10 @@ export class Hosts {
     if (rule) steps.push({ does: `Allow this one script on ${host} by a sudo rule naming its sha256 digest ${locked.slice(0, 12)}: your user runs its root-only copy with sudo -n and no password, and sudo refuses the file once a byte of it changes`, changes: [rule], undo: `rm -f ${rule}` });
     // The script itself is evidence, so the ask shows the exact bytes your yes locks.
     await this.o.put(bytes, 'root-plan.script', `${host}:${script}`);
-    const question = own?.question ?? `Run this root plan on ${host} as root? ${steps.length} step${steps.length === 1 ? '' : 's'}, from the script ${script} (sha256 ${locked.slice(0, 12)}); only you run it, with deep host run in your own terminal.`;
+    const question = own?.question ?? `Run this root plan on ${host} as root? ${steps.length} step${steps.length === 1 ? '' : 's'}, from the script ${script} (sha256 ${locked.slice(0, 12)}).`;
     const ask = await this.o.raise('host.root_plan', {
-      kind: 'authority', may_answer: 'trusted_path', question,
-      options: [{ id: 'approve', label: 'Run it as root', decision: 'allow' }, { id: 'decline', label: "Don't run it", decision: 'deny' }],
+      kind: 'authority', may_answer: 'trusted_path', question: `${question} Your yes runs nothing: you then run it with deep host run in your own terminal.`,
+      options: [{ id: 'approve', label: "I'll run it", decision: 'allow' }, { id: 'decline', label: "Don't run it", decision: 'deny' }],
       recommended: null, deadline: this.o.now() + DAY, fallback: 'you', default: 'decline', provisional: false, owner: 'you',
       key: sha(`host.root_plan:${host}:${script}:${locked}`), pinned_to: { kind: 'evidence', ref: locked },
     }, { steps: steps.map((s) => ({ does: s.does, changes: s.changes, undo: s.undo, public: false, cost: 0 })), diff: locked });

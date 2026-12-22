@@ -271,19 +271,22 @@ fn restart() {
 }
 
 fn update() {
-    let note = match crate::setup::set_up() {
-        Ok(_) => copy::text("hub_down.updated").to_owned(),
-        Err(stopped) => copy::fill(
+    let stopped = crate::setup::set_up().err().map(|stopped| {
+        copy::fill(
             "hub_down.update_stopped",
             &[&stopped
                 .line
                 .or_else(crate::setup::reason)
                 .unwrap_or_default()],
-        ),
-    };
+        )
+    });
+    let installed = stopped.is_none();
     if let Ok(mut state) = STATE.lock() {
-        state.updated = Some(note);
+        state.updated = stopped;
         state.checked = None;
+    }
+    if installed {
+        restart();
     }
 }
 
@@ -356,6 +359,13 @@ pub fn place(
         let at = at.unwrap_or(drawn.len());
         drawn.insert(at, section(chrome));
     }
+}
+
+pub fn older_says(side: Older) -> &'static str {
+    copy::text(match side {
+        Older::Hub => "hub_down.hub_older",
+        Older::App => "hub_down.app_older",
+    })
 }
 
 fn section(chrome: &chrome::Chrome) -> AnyElement {

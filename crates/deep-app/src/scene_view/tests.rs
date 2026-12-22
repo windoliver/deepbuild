@@ -192,9 +192,10 @@ fn a_session_look_the_store_lacks_is_the_views_reason_and_no_clean_frame() {
     view.show(&"b".repeat(64), Some(&"d".repeat(64)));
     ask(&view, 0);
     let _ = items_after(&view, 1);
-    let reason = view.reason().map(|r| r.recorded);
+    let reason = view.reason().expect("the view gives its reason");
     let _ = std::fs::remove_dir_all(&dir);
-    assert_eq!(reason.as_deref(), Some("asset_missing: the session's look"));
+    assert_eq!(reason.recorded, "asset_missing: the session's look");
+    assert_eq!(reason.shown, "Can't find the session's look");
 }
 
 #[cfg(all(feature = "canvas-fixture", target_os = "macos"))]

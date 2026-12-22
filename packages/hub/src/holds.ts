@@ -203,7 +203,7 @@ export class Holds {
     const source = effect === 'spend' ? 'budget.raise' : `effect.${effect}`;
     const yes = ANSWERS[effect] ?? ['Go ahead', 'Hold it'];
     const does = `Let the agent do what it offered: ${question}`;
-    await this.raise(meta.session, meta.agent, meta.cwd, source, k, `The agent offers: "${question}" The person decides.`, yes, {
+    await this.raise(meta.session, meta.agent, meta.cwd, source, k, `The agent offers: "${question}"`, yes, {
       steps: [{ does: does.slice(0, 8192), changes: ['what the offered step touches'], undo: null, public: true, cost: 0 }],
       diff: key({ source, does }),
     });
@@ -265,6 +265,7 @@ export class Holds {
     const [asked] = await this.o.raw(`SELECT key, question FROM asks WHERE id = ?`, [handle.slice(4)]) as { key: string; question: string | null }[];
     const row = await this.askOf(asked?.key ?? '');
     if (row?.status === 'held') return `DeepBuild is holding this: the person said yes to \`${label}\`, and since it can't be undone it starts only once its 10 s hold is over, with Undo on its card until then. Run the same call again after that. ${address(handle)}`;
+    if (row?.status === 'defaulted') return `DeepBuild held this: nobody answered in time, so \`${label}\` doesn't run. Go on with the rest; the person can still allow it. ${address(handle)}`;
     return row && row.status !== 'open' && row.status !== 'later'
       ? `DeepBuild held this: the person said no to \`${label}\` (${row.status}); it doesn't run. ${address(handle)}`
       : holding(asked?.question ?? `\`${label}\` needs the person's yes.`, handle);
@@ -294,6 +295,15 @@ export class Holds {
   private async passed(sessions: string[]): Promise<string | undefined> {
     const [row] = (await this.o.raw(`SELECT c.commit_sha AS commit_sha FROM verdicts v JOIN claims c ON c.id = v.claim_id WHERE v.outcome = 'PASS' AND c.session_id IN (${sessions.map(() => '?').join(',')}) ORDER BY v.created DESC LIMIT 1`, sessions)) as { commit_sha: string | null }[];
     return row?.commit_sha ?? undefined;
+  }
+  private misnamed(call: Gated, pass: string | undefined): string | undefined {
+    const denied = "DeepBuild denied this (guard merge-names-head): merge authority covers one head commit, and";
+    // gt merge and git town ship merge whatever the head is by then: authority for one commit can't cover them.
+    if (call.merge?.blind) return `${denied} \`${call.label}\` can't name one. Merge with gh pr merge --match-head-commit ${pass ?? "<the commit the claim's PASS is pinned to>"}, which merges only that commit.`;
+    if (!pass) return `${denied} no claim in this thread has a PASS yet. End your turn to have its checks run, or give the person the merge command.`;
+    const head = call.merge?.head;
+    if (head && head.length >= 7 && pass.startsWith(head)) return undefined;
+    return `${denied} this call names ${head ?? 'none'}. Name ${pass}, the commit the claim's PASS is pinned to: --match-head-commit for gh pr merge, --sha for glab mr merge, expectedHeadOid for GraphQL, sha for the API and the MCP tool.`;
   }
   /**
    * The merges armed with `--auto` the thread hasn't disarmed: each pull request's branch, by its number, or by '' for
@@ -334,6 +344,10 @@ export class Holds {
       if (offer) return `DeepBuild denied this (guard ${rule}): ${unled(await this.waiting(`ask:${offer.id}`, call.label))}`;
       open.push({ rule, effect });
     }
+    const merges = !every && call.named!.some((n) => n.rule === 'merge-names-head') && !call.merge?.disable && !(unpinned && call.merge?.auto);
+    const pass = merges ? await this.passed(sessions) : undefined;
+    const misnamed = merges ? this.misnamed(call, pass) : undefined;
+    if (pass && misnamed) return misnamed;
     if (open.length) {
       const [{ effect }] = open as [{ rule: string; effect: Exclude<Named, 'split'> }];
       const does = [...new Set(open.map((o) => DOES[o.effect]!))].join(' and ');
@@ -348,15 +362,7 @@ export class Holds {
       }
     }
     if (every) return undefined;
-    const rule = 'merge-names-head';
-    if (call.named!.some((n) => n.rule === rule) && !call.merge?.disable && !(unpinned && call.merge?.auto)) {
-      const pass = await this.passed(sessions);
-      // gt merge and git town ship merge whatever the head is by then: authority for one commit can't cover them.
-      if (call.merge?.blind) return `DeepBuild denied this (guard ${rule}): merge authority covers one head commit, and \`${call.label}\` can't name one. Merge with gh pr merge --match-head-commit ${pass ?? "<the commit the claim's PASS is pinned to>"}, which merges only that commit.`;
-      if (!pass) return `DeepBuild denied this (guard ${rule}): merge authority covers one head commit, and no claim in this thread has a PASS yet.`;
-      const head = call.merge?.head;
-      if (!head || head.length < 7 || !pass.startsWith(head)) return `DeepBuild denied this (guard ${rule}): merge authority covers one head commit, and this call names ${head ?? 'none'}. Name ${pass}, the commit the claim's PASS is pinned to: --match-head-commit for gh pr merge, --sha for glab mr merge, expectedHeadOid for GraphQL, sha for the API and the MCP tool.`;
-    }
+    if (misnamed) return misnamed;
     const pr = call.merge?.pr ?? '';
     if (call.merge?.auto && !unpinned) await this.o.reading(meta.session, meta.agent, `Merge of pull request ${pr} armed with --auto on branch ${await this.branch(meta.cwd)}`);
     // A disarm with no number, or one of a merge armed with none, may be the same pull request's: each such is disarmed.
@@ -371,7 +377,7 @@ export class Holds {
         const current = await this.branch(meta.cwd);
         const input = meta.call?.input ?? {};
         const targets = typeof input.branch === 'string' ? [input.branch] : pushBranches(String(input.command ?? ''), current);
-        for (const [number, branch] of armed) if (targets.includes(branch) || targets.includes('*')) return `DeepBuild denied this (guard ${rule}): a merge of ${number ? `pull request ${number}` : `${branch}'s pull request`} armed with --auto is pending, so \`${call.label}\` to ${branch} would change what it merges. Run gh pr merge --disable-auto${number ? ` ${number}` : ''} first; the new head needs its own verdict.`;
+        for (const [number, branch] of armed) if (targets.includes(branch) || targets.includes('*')) return `DeepBuild denied this (guard merge-names-head): a merge of ${number ? `pull request ${number}` : `${branch}'s pull request`} armed with --auto is pending, so \`${call.label}\` to ${branch} would change what it merges. Run gh pr merge --disable-auto${number ? ` ${number}` : ''} first; the new head needs its own verdict.`;
       }
     }
     return undefined;
@@ -396,15 +402,15 @@ export class Holds {
       const open = Number.isInteger(issue) && issue > 0 ? await this.o.unproven?.(meta.session, issue) : undefined;
       if (open?.left.length) {
         const k = key({ kind: 'close.by_hand', task: open.task_ref });
-        const [chosen] = (await this.o.raw(`SELECT answer FROM asks WHERE key = ? ORDER BY created DESC LIMIT 1`, [k])) as { answer: string | null }[];
+        const [chosen] = (await this.o.raw(`SELECT id, status, answer FROM asks WHERE key = ? ORDER BY created DESC LIMIT 1`, [k])) as { id: string; status: string; answer: string | null }[];
         if (chosen?.answer !== '"split"' && chosen?.answer !== '"accept"') {
           const left = open.left.map((r) => `${r.id} (${r.text})`).join(', ');
           const question = `Close ${open.task_ref} by hand? Its definition has not passed: ${left} still open. Split the issue, accept what is proven, or keep it open?`;
-          const handle = chosen ? undefined : await this.o.asks().raise(this.o.connection(meta.session, meta.agent), 'close.by_hand', {
+          const handle = chosen ? `ask:${chosen.id}` : await this.o.asks().raise(this.o.connection(meta.session, meta.agent), 'close.by_hand', {
             kind: 'exception', may_answer: 'trusted_path', question, recommended: null, default: 'keep', fallback: 'you', provisional: false, owner: 'you', key: k, pinned_to: await this.o.pin(meta.cwd, question),
             options: [{ id: 'split', label: 'Split the issue: what is proven closes now', decision: 'none' }, { id: 'accept', label: 'Accept what is proven and close it', decision: 'none' }, { id: 'keep', label: 'Keep it open', decision: 'none' }],
           });
-          return `DeepBuild denied this (guard ${CLOSE_AFTER_PASS}): ${open.task_ref}'s definition has not passed, with ${left} still open. Finish those, or wait for the person to choose split or accept${handle ? ` at ${address(handle)}` : ''}.`;
+          return `DeepBuild denied this (guard ${CLOSE_AFTER_PASS}): ${open.task_ref}'s definition has not passed, with ${left} still open. Finish those${chosen?.status === 'answered' ? ', since the person chose to keep it open' : `, or wait for the person to choose split or accept at ${address(handle)}`}.`;
         }
       }
     }
@@ -449,7 +455,7 @@ export class Holds {
     const k = key({ source, session: meta.session, call: call.label });
     const asked = await this.askOf(k);
     if (asked) return asked.decision === 'allow' ? undefined : `ask:${asked.id}`;
-    const question = `Run \`${call.label}\`? It is a forced push, which rewrites the remote branch's history, and only the person allows it: ${rules.join(' ')}`;
+    const question = `Run \`${call.label}\`? It is a forced push, which rewrites the remote branch's history, and only you can allow it: ${rules.join(' ')}`;
     const targets = await this.placed(meta, pushTargets(call.label));
     return this.raise(meta.session, meta.agent, meta.cwd, source, k, question, ['Force-push it', 'Hold the push'], planFor(source, `Run \`${call.label}\`, which force-pushes`, [call.label], targets));
   }
@@ -487,8 +493,8 @@ export class Holds {
     const asked = await this.askOf(k);
     if (asked) return asked.decision === 'allow' ? undefined : `ask:${asked.id}`;
     const question = turn
-      ? `Run \`${call.label}\`? It ${classes.map((c) => DOES[c]).join(' and ')}, in the turn a "proceed" started for "${turn.question}" (rule ${turn.rule}); no proceed covers a call only the person allows.`
-      : `Run \`${call.label}\`? It replies as the person to a reviewer's thread on the pull request, a send only they allow.`;
+      ? `Run \`${call.label}\`? It ${classes.map((c) => DOES[c]).join(' and ')}, in the turn a "proceed" started for "${turn.question}" (rule ${turn.rule}); no proceed covers a call only you can allow.`
+      : `Run \`${call.label}\`? It replies as you to a reviewer's thread on the pull request, a send only you can allow.`;
     const targets = await this.placed(meta, classes.includes('push') ? pushTargets(call.label) : []);
     return this.raise(meta.session, meta.agent, meta.cwd, source, k, question, ANSWERS[classes[0]!]!, planFor(source, `Run \`${call.label}\`, which ${classes.map((c) => DOES[c]).join(' and ')}`, [call.label], targets));
   }
@@ -544,7 +550,7 @@ export class Holds {
       if (answered) await this.o.heard?.(answered);
       return { allow: `DeepBuild allowed this${why}: ${about.question.replace(/\? No plan names it\.$/, '.')}` };
     }
-    if (decision) return { deny: `DeepBuild denied this${why}, a no. ${about.question}` };
+    if (decision) return { deny: `DeepBuild denied this${why}, a no: ${about.question.replace(/\? No plan names it\.$/, '.')} Go on without it.` };
     return { held: holding(about.question, ask) };
   }
 

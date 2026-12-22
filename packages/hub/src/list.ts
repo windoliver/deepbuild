@@ -51,6 +51,11 @@ function planted(rows: Row[]): Row[] {
   return rows;
 }
 
+const firstLine = (question: string): string => {
+  const [first = '', ...more] = question.trim().split('\n');
+  return `${first.replace(/^#+ /, '')}${more.length ? ' …' : ''}`;
+};
+
 /**
  * The list as text: each project's sessions under its name, a host's (#999) under the host's, the quiet ones folded into one line, then the open asks,
  * then how many sessions and the count sentence. With `detail`, each session's detail under its row; a finished
@@ -105,8 +110,8 @@ export function listText(rows: readonly Row[], o: { detail?: Record<string, Deta
   const jobs = rows.filter((r) => r.id.startsWith('job:') && !r.id.startsWith('job:brief-'));
   if (jobs.length) out.push('Running jobs:');
   for (const r of jobs) out.push(`  ${r.word.padEnd(9)}  ${r.title}${r.progress ? ` · ${r.progress}` : age(r)}`, `      ${r.why}`);
-  if (asks.length) out.push('Needs you');
-  for (const r of asks) out.push(`  ${r.title}  ${r.word}  ${r.project ?? none}${age(r)}`);
+  if (asks.length) out.push('Needs you (answer with deep inbox)');
+  for (const r of asks) out.push(`  ${firstLine(r.title)}  ${r.word}  ${r.project ?? none}${age(r)}`);
   const one = o.detail ? 'session' : 'agent';
   if (!sessions.length) out.push(o.detail ? 'Start a Claude Code or Codex session in a repo and it shows here; deep doctor checks the setup.' : 'Start Claude Code or Codex in a project and it shows here; deep doctor checks the setup.');
   else out.push(`${sessions.length} ${one}${sessions.length === 1 ? '' : 's'}`);
