@@ -100,7 +100,11 @@ The same document gives one hash per item in all three.
   scatter and the floor's bounce, stays small. The sky's pixels counted are those with no item and fog on their ray.
   The shafts' region is x 8 to 119, y 6 to 53 of the 128 × 72 frame.
 - **The plume (AC8):** a still 24 × 32 × 24 f32 grid the fixture writes, over a gray floor.
-- **The thick cloud (AC7):** a full 300 m layer of extinction 0.06 per m, optical depth 18, seen from below beside a mast.
+- **The thick cloud (AC7):** a full 300 m layer of extinction 0.06 per m, optical depth 18, seen from 600 m
+  above its sunlit top, past a mast; every pixel but the mast's looks down into it. Redrafted once: the first camera stood
+  below, where one scatter leaves exp(−21) or less of the sun, under a half float's smallest step, so a correct live frame
+  read 0. From above, one scatter off the top returns about 0.7 (E ω p ÷ (1 + sin 21.8° ÷ sin 50°)). Over 90% of those
+  pixels must pass 1e-3, live and in the final, so a cloud that isn't drawn still fails before the black sky.
 
 ΔE2000 and SSIM (an 11 × 11 Gaussian window on sRGB-encoded luminance) are computed here from the `linear` targets, which
 hold radiance under this look. `labOf` clips a channel to 0..1.

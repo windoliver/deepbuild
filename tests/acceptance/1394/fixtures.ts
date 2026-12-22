@@ -42,7 +42,7 @@ export const CLOUD = { size: [96, 54] as Size, bottom: 1500, top: 1800, sigma: 0
 export function thickCloudDoc(): JsonObject {
   const medium: JsonObject = { sigma_a: [0.0006, 0.0006, 0.0006], sigma_s: [0.0594, 0.0594, 0.0594], density: 1, phase: 'hg', g: 0.6 };
   return sceneDoc('thick-cloud', CLOUD.size, {
-    cam: camera([0, 2, 0], [0, 100, 60], 50, 10_000), sky: blackSky(100), stone: matte(0.3), sun: sun(20, 50), mast: box([4, 30, 4], [0, 40, 30], 'stone'),
+    cam: camera([0, 2400, 0], [0, 1800, 1500], 50, 10_000), sky: blackSky(100), stone: matte(0.3), sun: sun(20, 50), mast: box([4, 10, 4], [0, 2385, 37], 'stone'),
     layer: volume({ kind: 'cloud', bottom: CLOUD.bottom, top: CLOUD.top, coverage: 1, noise: null, medium, majorant: 'procedural' }, [0, 0, 0]),
   });
 }
