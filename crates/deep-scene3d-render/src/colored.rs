@@ -11,7 +11,7 @@ pub mod shade_probe;
 
 pub use deep_canvas_scene3d::module::COLORED_PASS as PASS;
 
-pub const PLANTED: [&str; 15] = [
+pub const PLANTED: [&str; 16] = [
     "colored_into_depth",
     "colored_no_depth",
     "colored_key_omits_color",
@@ -27,6 +27,7 @@ pub const PLANTED: [&str; 15] = [
     "coat_share_twice",
     "coat_base_undimmed",
     "ambient_dropped",
+    "published_bare_lobes",
 ];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -63,6 +64,7 @@ impl Planted {
             ("coat_share_twice", 1024),
             ("coat_base_undimmed", 2048),
             ("ambient_dropped", 4096),
+            ("published_bare_lobes", 8192),
         ]
         .iter()
         .filter(|(n, _)| self.has(n))

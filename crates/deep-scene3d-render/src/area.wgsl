@@ -1,4 +1,4 @@
-fn area_irradiance(li: Light, p: vec3<f32>, n: vec3<f32>, radiance: vec3<f32>) -> vec3<f32> {
+fn area_irradiance(li: Light, p: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
     let c = li.pos.xyz - p;
     let r = li.right.xyz;
     let u = li.up.xyz;
@@ -34,17 +34,17 @@ fn area_irradiance(li: Light, p: vec3<f32>, n: vec3<f32>, radiance: vec3<f32>) -
             m++;
         }
     }
-    var sum = 0.0;
+    var sum = vec3<f32>(0.0);
     for (var i = 0u; i < m; i++) {
         let a = normalize(clipped[i]);
         let b = normalize(clipped[(i + 1u) % m]);
         let x = cross(a, b);
         let len = length(x);
         if len > 1e-7 {
-            sum += acos(clamp(dot(a, b), -1.0, 1.0)) * dot(x / len, n);
+            sum += acos(clamp(dot(a, b), -1.0, 1.0)) * (x / len);
         }
     }
-    return radiance * (0.5 * abs(sum));
+    return select(0.5, -0.5, dot(sum, n) < 0.0) * sum;
 }
 
 fn emission_level(layer: i32, uv: vec2<f32>, k: u32, size: vec2<f32>) -> vec3<f32> {
@@ -81,7 +81,7 @@ fn emission_at(li: Light, st: vec2<f32>, footprint: f32) -> vec3<f32> {
     return mix(a, b, lod - f32(k));
 }
 
-fn area_light(li: Light, p: vec3<f32>, n: vec3<f32>, v: vec3<f32>, s: Surface, a2: f32, dfg_v: vec2<f32>) -> vec3<f32> {
+fn area_light(li: Light, p: vec3<f32>, n: vec3<f32>, v: vec3<f32>, s: Surface, a2: f32, dfg_v: vec4<f32>) -> vec3<f32> {
     let dir = li.dir.xyz;
     let depth = dot(p - li.pos.xyz, dir);
     if depth <= 0.0 {
@@ -94,14 +94,15 @@ fn area_light(li: Light, p: vec3<f32>, n: vec3<f32>, v: vec3<f32>, s: Surface, a
     let radiance = li.color.rgb * 4.0 / area;
     let below = p - dir * depth - li.pos.xyz;
     let near = clamp(vec2<f32>(dot(below, li.right.xyz) / (hx * hx), dot(below, li.up.xyz) / (hy * hy)), vec2<f32>(-1.0), vec2<f32>(1.0));
-    var e = area_irradiance(li, p, n, radiance) * emission_at(li, near, 2.0 * depth);
+    let irradiance = area_irradiance(li, p, n);
+    var e = radiance * dot(irradiance, n) * emission_at(li, near, 2.0 * depth);
     if colored_planted(AREA_AS_POINT) {
         let d = li.pos.xyz - p;
         let d2 = max(dot(d, d), 1e-8);
         let l = d * inverseSqrt(d2);
         e = li.color.rgb * 4.0 * max(dot(-l, dir), 0.0) * max(dot(n, l), 0.0) / d2;
     }
-    var out = lobes(n, v, n, s, a2, dfg_v).diffuse * e;
+    var out = lobes(n, v, irradiance / max(length(irradiance), 1e-9), s, a2, dfg_v).diffuse * e;
     let rr = reflect(-v, n);
     let toward = dot(rr, dir);
     var q = p - dir * dot(p - li.pos.xyz, dir);

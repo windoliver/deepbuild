@@ -35,7 +35,7 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>) {{
     if i >= arrayLength(&sums) {{ return; }}
     let b = i * {CASE}u;
     let li = Light(vec4<f32>(at(b), 0.0), vec4<f32>(at(b + 3u), 0.0), vec4<f32>(at(b + 6u), 0.0));
-    sums[i] = area_irradiance(li, at(b + 9u), at(b + 12u), vec3<f32>(1.0)).x;
+    sums[i] = dot(area_irradiance(li, at(b + 9u), at(b + 12u)), at(b + 12u));
 }}
 ",
         unclipped_bit()?,

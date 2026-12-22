@@ -18,9 +18,8 @@ const T_SHEEN: u32 = 2112u;
 const T_SHEEN_AVG: u32 = 3136u;
 const T_ALBEDO: u32 = 3168u;
 const T_ALBEDO_AVG: u32 = 7264u;
-const T_MS: u32 = 7328u;
-const T_GLASS: u32 = 15520u;
-const GLASS_TRIES: u32 = 32u;
+const T_GLASS: u32 = 7328u;
+const TRIES: u32 = 32u;
 
 fn table_dfg(mu: f32, rough: f32) -> vec2<f32> {
     let x = clamp(mu, 0.0, 1.0) * 31.0;
@@ -124,46 +123,6 @@ fn table_albedo_avg(rough: f32) -> f32 {
     let y0 = min(i32(y), 62);
     let taps = vec4<f32>(albedo_average_tap(y0 - 1), albedo_average_tap(y0), albedo_average_tap(y0 + 1), albedo_average_tap(y0 + 2));
     return clamp(catmull(taps, y - f32(y0)), 0.0, 1.0);
-}
-
-fn ms_row(rough: f32, k: u32) -> f32 {
-    let y = clamp(rough, 0.0, 1.0) * 63.0;
-    let y0 = min(u32(y), 62u);
-    let i = T_MS + y0 * 128u + k;
-    return mix(tables[i], tables[i + 128u], y - f32(y0));
-}
-
-fn ms_pdf(rough: f32, iz: f32) -> f32 {
-    let total = ms_row(rough, 127u);
-    let x = clamp(iz, 0.0, 1.0) * 63.0;
-    let k = min(u32(x), 62u);
-    let g = mix(ms_row(rough, k), ms_row(rough, k + 1u), x - f32(k));
-    return g / (total * 2.0 * PI);
-}
-
-fn ms_sample(rough: f32, u: vec2<f32>) -> vec3<f32> {
-    let wanted = u.y * ms_row(rough, 127u);
-    var lo = 0u;
-    var hi = 62u;
-    loop {
-        if lo >= hi {
-            break;
-        }
-        let mid = (lo + hi) / 2u;
-        if ms_row(rough, 65u + mid) <= wanted {
-            lo = mid + 1u;
-        } else {
-            hi = mid;
-        }
-    }
-    let g0 = ms_row(rough, lo);
-    let g1 = ms_row(rough, lo + 1u);
-    let rest = max(wanted - ms_row(rough, 64u + lo), 0.0) * 63.0;
-    let t = clamp(2.0 * rest / max(g0 + sqrt(max(g0 * g0 + 2.0 * (g1 - g0) * rest, 0.0)), 1e-30), 0.0, 1.0);
-    let z = clamp((f32(lo) + t) / 63.0, 1e-6, 1.0);
-    let s = sqrt(max(1.0 - z * z, 0.0));
-    let phi = 2.0 * PI * u.x;
-    return vec3<f32>(s * cos(phi), s * sin(phi), z);
 }
 
 fn alpha_of(rough: f32) -> f32 {
@@ -358,16 +317,35 @@ fn film_transmittance(b: Bsdf, r: vec3<f32>, cos_i: f32, eta: f32) -> vec3<f32> 
     return vec3<f32>(1.0) - r;
 }
 
-fn metal_ms(b: Bsdf, oz: f32, iz: f32) -> vec3<f32> {
+fn metal_eval(b: Bsdf, wo: vec3<f32>, wi: vec3<f32>) -> vec4<f32> {
+    let h = normalize(wo + wi);
+    let oh = max(dot(wo, h), 0.0);
+    let single = ggx_d(h, b.a) * ggx_g2(wo.z, wi.z, b.a) / (4.0 * wo.z);
+    let f = schlick(b.base, 1.0, oh) * single;
+    let pdf = single * select(1.0, 4.0 * oh, (b.planted & PLANT_SPEC_JACOBIAN) != 0u);
     if (b.planted & PLANT_NO_MS) != 0u {
-        return vec3<f32>(0.0);
+        return vec4<f32>(f, pdf);
     }
-    let e1o = table_albedo(oz, b.rough);
-    let e1i = table_albedo(iz, b.rough);
-    let e1avg = table_albedo_avg(b.rough);
-    let favg = b.base + (vec3<f32>(1.0) - b.base) / 21.0;
-    let fms = favg * favg * e1avg / (vec3<f32>(1.0) - favg * (1.0 - e1avg));
-    return fms * (1.0 - e1o) * (1.0 - e1i) / (PI * max(1.0 - e1avg, 1e-6));
+    let sent = table_albedo(wo.z, b.rough);
+    let grazing = table_dfg(wo.z, b.rough).y;
+    return vec4<f32>(f * metal_restored(b.base, vec2<f32>(sent - grazing, grazing), table_albedo_avg(b.rough)), pdf / sent);
+}
+
+fn metal_sample(b: Bsdf, wo: vec3<f32>, first: vec3<f32>) -> vec3<f32> {
+    let seed = mix32(mix32(bitcast<u32>(first.x), bitcast<u32>(first.y)), bitcast<u32>(first.z));
+    let tries = select(TRIES, 1u, (b.planted & PLANT_NO_MS) != 0u);
+    var u = first;
+    for (var k = 0u; k < tries; k++) {
+        if k > 0u {
+            u = unit3_of(seed + 3u * k);
+        }
+        let h = vndf_sample(wo, b.a, u.xy);
+        let wi = reflect_local(wo, h);
+        if wi.z > 0.0 && dot(wo, h) > 0.0 && u.z < ggx_g2(wo.z, wi.z, b.a) / ggx_g1(wo.z, b.a) {
+            return wi;
+        }
+    }
+    return vec3<f32>(0.0);
 }
 
 fn lobe_eval(k: u32, b: Bsdf, wo: vec3<f32>, wi: vec3<f32>) -> vec4<f32> {
@@ -383,7 +361,7 @@ fn lobe_eval(k: u32, b: Bsdf, wo: vec3<f32>, wi: vec3<f32>) -> vec4<f32> {
         if b.drough > 0.0 {
             d = eon(b.base, b.drough, oz, iz, dot(wo, wi));
         }
-        var f = d * (vec3<f32>(1.0) - b.es_o) * (vec3<f32>(1.0) - ei) / max(vec3<f32>(1.0) - avg, vec3<f32>(1e-6));
+        var f = d * diffuse_kept(b.es_o, ei, avg);
         if b.film > 0.0 {
             f = mix(f, d * (1.0 - max3(film_fresnel(b, dot(wo, normalize(wo + wi))))), b.film);
         }
@@ -417,20 +395,15 @@ fn lobe_eval(k: u32, b: Bsdf, wo: vec3<f32>, wi: vec3<f32>) -> vec4<f32> {
     if a <= DELTA_ALPHA || iz <= 0.0 || oz <= 0.0 {
         return vec4<f32>(0.0);
     }
+    if k == L_METAL {
+        return metal_eval(b, wo, wi);
+    }
     let h = normalize(wo + wi);
     let oh = max(dot(wo, h), 0.0);
     let dg = ggx_d(h, a) * ggx_g2(oz, iz, a) / (4.0 * oz * iz);
     var pdf = vndf_pdf(wo, h, a) / (4.0 * max(oh, 1e-7));
-    if (k == L_SPEC || k == L_METAL) && (b.planted & PLANT_SPEC_JACOBIAN) != 0u {
+    if k == L_SPEC && (b.planted & PLANT_SPEC_JACOBIAN) != 0u {
         pdf = vndf_pdf(wo, h, a);
-    }
-    if k == L_METAL {
-        let f = schlick(b.base, 1.0, oh) * dg + metal_ms(b, oz, iz);
-        let kept = pdf * ggx_g2(oz, iz, a) / ggx_g1(oz, a);
-        if (b.planted & PLANT_NO_MS) != 0u {
-            return vec4<f32>(f * iz, kept);
-        }
-        return vec4<f32>(f * iz, kept + (1.0 - table_albedo(oz, b.rough)) * ms_pdf(b.rough, iz));
     }
     if k == L_COAT {
         return vec4<f32>(vec3<f32>(coat_share(b, oz) * dg * iz), pdf);
@@ -501,16 +474,19 @@ fn unit_of(h: u32) -> f32 {
     return f32(h >> 8u) * (1.0 / 16777216.0);
 }
 
+fn unit3_of(n: u32) -> vec3<f32> {
+    return vec3<f32>(unit_of(lowbias32(n)), unit_of(lowbias32(n + 1u)), unit_of(lowbias32(n + 2u)));
+}
+
 fn rough_glass_sample(b: Bsdf, wo: vec3<f32>, first: vec3<f32>) -> Sampled {
     var out: Sampled;
     out.lobe = L_GLASS;
     let a = b.ga;
     let seed = mix32(mix32(bitcast<u32>(first.x), bitcast<u32>(first.y)), bitcast<u32>(first.z));
     var u = first;
-    for (var tries = 0u; tries < GLASS_TRIES; tries++) {
+    for (var tries = 0u; tries < TRIES; tries++) {
         if tries > 0u {
-            let n = seed + 3u * tries;
-            u = vec3<f32>(unit_of(lowbias32(n)), unit_of(lowbias32(n + 1u)), unit_of(lowbias32(n + 2u)));
+            u = unit3_of(seed + 3u * tries);
         }
         let h = vndf_sample(wo, a, u.xy);
         let oh = dot(wo, h);
@@ -608,18 +584,7 @@ fn lobe_sample(k: u32, b: Bsdf, wo: vec3<f32>, u_lobe: f32, u4: vec4<f32>) -> Sa
         a = b.ca;
     }
     if k == L_METAL && a > DELTA_ALPHA {
-        let h = vndf_sample(wo, a, u.xy);
-        var wi = reflect_local(wo, h);
-        var keep = 0.0;
-        if wi.z > 0.0 && dot(wo, h) > 0.0 {
-            keep = ggx_g2(wo.z, wi.z, a) / ggx_g1(wo.z, a);
-        }
-        if u.z >= keep {
-            if (b.planted & PLANT_NO_MS) != 0u {
-                return out;
-            }
-            wi = ms_sample(b.rough, vec2<f32>(u4.w, min((u.z - keep) / max(1.0 - keep, 1e-7), 0.99999994)));
-        }
+        let wi = metal_sample(b, wo, u);
         let ev = lobe_eval(k, b, wo, wi);
         out.wi = wi;
         out.pdf = ev.w;

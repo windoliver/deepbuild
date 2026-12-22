@@ -22,12 +22,13 @@ const M_HAIR: u32 = 2;
 const I_PASS: u32 = 4;
 const I_CLEAR: u32 = 8;
 const TIE_SHIFT: u32 = 8;
-const SOURCES: [&str; 8] = [
+const SOURCES: [&str; 9] = [
     include_str!("path_sobol.wgsl"),
     include_str!("path_bsdf.wgsl"),
     include_str!("path_fiber.wgsl"),
     include_str!("thin_film.wgsl"),
     include_str!("sheen.wgsl"),
+    include_str!("bare.wgsl"),
     include_str!("path.wgsl"),
     include_str!("path_media.wgsl"),
     include_str!("path_walk.wgsl"),

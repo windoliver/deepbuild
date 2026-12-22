@@ -12,6 +12,7 @@ const COARSEST_PAST_LAST: u32 = 512u;
 const COAT_SHARE_TWICE: u32 = 1024u;
 const COAT_BASE_UNDIMMED: u32 = 2048u;
 const AMBIENT_DROPPED: u32 = 4096u;
+const PUBLISHED_BARE_LOBES: u32 = 8192u;
 const SUN_RAISED: f32 = 1.45;
 override COLORED_PLANT: u32 = 0u;
 
@@ -34,7 +35,7 @@ fn coat_lobe(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, s: Surface) -> vec2<f32> 
     if colored_planted(COAT_BASE_UNDIMMED) {
         under = 1.0;
     }
-    return vec2<f32>(under, share * ggx(max(dot(cn, normalize(l + v)), 0.0), a2) * vis * nl);
+    return vec2<f32>(under, share * ggx(cn, normalize(l + v), a2) * vis * nl);
 }
 
 fn film_normal(s: Surface) -> vec3<f32> {

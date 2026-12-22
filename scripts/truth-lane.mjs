@@ -28,6 +28,8 @@ const LOBES = {
   coat: { roughness: '/coat_roughness', weight: '/coat' },
   sheen: { roughness: '/sheen/roughness', weight: '/sheen/weight' },
   iridescence: { roughness: '/roughness', weight: '/iridescence/weight' },
+  plastic: { bare: true, roughness: '/roughness', weight: '/specular_level' },
+  metal: { bare: true, roughness: '/roughness', weight: '/metallic' },
 };
 const PLANTED_LANE = {
   tone_maps_differ: { traced: { tone_map: 'agx' } },
@@ -122,9 +124,9 @@ function albedoCases(fixture, params) {
 
 function albedoMisses(lobe, cases) {
   return cases.flatMap(({ roughness, view: degrees, expected, ...sides }) => ['shipped', 'traced'].flatMap((side) => sides[side].flatMap((value, k) => {
-    const what = `the ${lobe} over its base at roughness ${roughness} and ${degrees}°, ${CHANNELS[k]}, ${side === 'shipped' ? 'in raster' : 'traced'}: albedo ${value.toFixed(4)}`;
+    const what = `the ${lobe}${LOBES[lobe].bare ? '' : ' over its base'} at roughness ${roughness} and ${degrees}°, ${CHANNELS[k]}, ${side === 'shipped' ? 'in raster' : 'traced'}: albedo ${value.toFixed(4)}`;
     if (value > 1) return [`${what} passes 1`];
-    return Math.abs(value / expected[k] - 1) > ALBEDO_WITHIN ? [`${what} is ${apart(value, expected[k])} off the published layering's ${expected[k].toFixed(4)}`] : [];
+    return Math.abs(value / expected[k] - 1) > ALBEDO_WITHIN ? [`${what} is ${apart(value, expected[k])} off the f64 reference's ${expected[k].toFixed(4)}`] : [];
   })));
 }
 

@@ -44,7 +44,7 @@ pub fn material_values(
     let mut table = vec![LobeEntry::zeroed(); LOBE_ENTRIES];
     table[0] = lobe_entry(&m.lobes, m.pattern_seed, 1.0, false);
     let mut dfg = crate::albedo::dfg_table();
-    dfg[512..].copy_from_slice(&crate::albedo::sheen_table());
+    dfg[1024..].copy_from_slice(&crate::albedo::sheen_table());
     let buffer = |contents: &[u8], usage| {
         d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some(PASS),

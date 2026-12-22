@@ -21,7 +21,7 @@ fn picked_at(pos: vec4<f32>) -> Picked {
     return Picked(true, i32(row), weight, 2.0 * (z - row));
 }
 
-fn tree_lit(in: MeshOut, n: vec3<f32>, v: vec3<f32>, s: Surface, a2: f32, dfg_v: vec2<f32>, p: Picked, catches: bool) -> TreeLit {
+fn tree_lit(in: MeshOut, n: vec3<f32>, v: vec3<f32>, s: Surface, a2: f32, dfg_v: vec4<f32>, p: Picked, catches: bool) -> TreeLit {
     var out = TreeLit(vec3<f32>(0.0), 0.0, 0.0);
     if !p.on || p.row < 0 {
         return out;

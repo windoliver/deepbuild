@@ -4241,7 +4241,7 @@ impl Renderer {
             deep_gpu::alloc::outside(|| {
                 device
                     .queue
-                    .write_buffer(&self.dfg_buffer, 512 * 16, bytemuck::cast_slice(&table))
+                    .write_buffer(&self.dfg_buffer, 1024 * 16, bytemuck::cast_slice(&table))
             });
             self.sheen_written = true;
         }

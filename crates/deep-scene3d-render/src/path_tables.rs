@@ -8,9 +8,8 @@ pub const SHEEN_AVG: usize = SHEEN + SIDE * SIDE;
 pub const ALBEDO_SIDE: usize = 64;
 pub const ALBEDO: usize = SHEEN_AVG + SIDE;
 pub const ALBEDO_AVG: usize = ALBEDO + ALBEDO_SIDE * ALBEDO_SIDE;
-pub const MS: usize = ALBEDO_AVG + ALBEDO_SIDE;
 pub const GLASS_IORS: usize = 17;
-pub const GLASS: usize = MS + ALBEDO_SIDE * ALBEDO_SIDE * 2;
+pub const GLASS: usize = ALBEDO_AVG + ALBEDO_SIDE;
 pub const LEN: usize = GLASS + SIDE * SIDE * GLASS_IORS * 2;
 const GRID: usize = 96;
 
@@ -366,15 +365,8 @@ pub fn build() -> Vec<f32> {
             .collect::<Vec<f64>>()
     });
     for (j, row) in albedos.iter().enumerate() {
-        let height = |k: usize| (1.0 - row[k]).max(1e-7) * at(k);
-        let mut cumulative = 0.0;
-        for k in 0..ALBEDO_SIDE {
-            if k > 0 {
-                cumulative += (at(k) - at(k - 1)) * 0.5 * (height(k - 1) + height(k));
-            }
-            t[ALBEDO + j * ALBEDO_SIDE + k] = row[k] as f32;
-            t[MS + j * ALBEDO_SIDE * 2 + k] = height(k) as f32;
-            t[MS + j * ALBEDO_SIDE * 2 + ALBEDO_SIDE + k] = cumulative as f32;
+        for (k, e) in row.iter().enumerate() {
+            t[ALBEDO + j * ALBEDO_SIDE + k] = *e as f32;
         }
         t[ALBEDO_AVG + j] = albedo_average(row) as f32;
     }
