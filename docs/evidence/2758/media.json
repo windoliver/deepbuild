@@ -1,21 +1,45 @@
 [
   {
+    "name": "app-window.png",
+    "bytes": 151967,
+    "sha256": "f7a7502dee5f76ce5f2323b31451159e45f94259f8728b560643636dce045538",
+    "commit": "9f361e81a62edd3c5a07c9c2c60c0b377079a664"
+  },
+  {
     "name": "before-after.png",
-    "bytes": 151623,
-    "sha256": "f4153d4212e5f327e002fa74976e48e34aad753b8109139abbe74630b35e68e0",
-    "commit": "f704113fbefc0f3df59a285d5ba53de8caf7e7f4"
+    "bytes": 155617,
+    "sha256": "6daf80ea0c6fb8f8e3d03dab1f5438f2b9eff514ae9a6dd7590e68b4618575cf",
+    "commit": "9f361e81a62edd3c5a07c9c2c60c0b377079a664"
   },
   {
     "name": "mirror-before-after.png",
-    "bytes": 150267,
-    "sha256": "52294ace4730568b7925d2358dfe9611105abc1624127cfdf3bb05fb889e2243",
-    "commit": "f704113fbefc0f3df59a285d5ba53de8caf7e7f4"
+    "bytes": 102684,
+    "sha256": "bf441eb6c4be3c80d51c1fc302e89678fb5db9b8c579bfda1d8609a4e9bfbec1",
+    "commit": "9f361e81a62edd3c5a07c9c2c60c0b377079a664"
+  },
+  {
+    "name": "person-onlooker.png",
+    "bytes": 268709,
+    "sha256": "22771814d01462a3762bee305a7f4b91451de4aca07e94751e793f0b3ad4cde0",
+    "commit": "9f361e81a62edd3c5a07c9c2c60c0b377079a664"
+  },
+  {
+    "name": "person-own-eyes.png",
+    "bytes": 198638,
+    "sha256": "c357338aaefb3cb98469ad999e72294774fd91ebb3c04863c9965ed916bacbdb",
+    "commit": "9f361e81a62edd3c5a07c9c2c60c0b377079a664"
+  },
+  {
+    "name": "walk-end.png",
+    "bytes": 73433,
+    "sha256": "19a8d943ec1aa1b54c7a015cf60ee509b37a619afbeca41bcca0085fc870a9f3",
+    "commit": "9f361e81a62edd3c5a07c9c2c60c0b377079a664"
   },
   {
     "name": "walk.mp4",
-    "bytes": 991599,
-    "sha256": "db0919ae4d340d563fa3c7bb9af6cce108a18e0c760773d9073d69817fe31b8f",
-    "commit": "f704113fbefc0f3df59a285d5ba53de8caf7e7f4"
+    "bytes": 1655340,
+    "sha256": "74c9f06b4da948bc2c9e8afd07f7fcf0353ec7578f00ed03f83858b5f7b83eba",
+    "commit": "9f361e81a62edd3c5a07c9c2c60c0b377079a664"
   },
   {
     "name": "walker-onlooker.png",
@@ -36,9 +60,15 @@
     "commit": "f704113fbefc0f3df59a285d5ba53de8caf7e7f4"
   },
   {
+    "name": "waterline-gap.png",
+    "bytes": 41182,
+    "sha256": "7410e72db3816980f8c90ac35fc7e60a71c65e3ca1cb88a3d2bd3eb0e18f2ac9",
+    "commit": "9f361e81a62edd3c5a07c9c2c60c0b377079a664"
+  },
+  {
     "name": "web-player.png",
-    "bytes": 139253,
-    "sha256": "7806d9ea6f98928ec8a93ef9be4e9fe71eb9576af0ab7bc951ebde257dc77a24",
-    "commit": "f704113fbefc0f3df59a285d5ba53de8caf7e7f4"
+    "bytes": 150792,
+    "sha256": "2f1fd97f85c36de3a16876362bd2bcf837b55a4ef7412d5705378fdb25d69fe0",
+    "commit": "9f361e81a62edd3c5a07c9c2c60c0b377079a664"
   }
 ]
