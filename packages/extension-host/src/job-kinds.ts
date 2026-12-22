@@ -3,7 +3,7 @@
 // build, the digest of its files as installed. All of it is data: a tool's code is its own files, which the host runs
 // as a process of their own, never the package's `deep`.
 import { readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
-import { isAbsolute, join, normalize } from 'node:path';
+import { isAbsolute, join, normalize, posix, sep } from 'node:path';
 import { registry, sha256Hex, type JsonValue, type Schema } from '@deepbuild/contracts';
 import { packageDigest } from './digest.js';
 
@@ -271,15 +271,40 @@ function files(dir: string, at = ''): string[] {
   return readdirSync(join(dir, at), { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))
     .flatMap((d) => (d.isDirectory() ? files(dir, join(at, d.name)) : [join(at, d.name)]));
 }
+const COMPUTED_LOAD = /\b(?:import|require)\s*\(\s*(?!(?:'[^'\n]*'|"[^"\n]*"|`[^`$]*`)\s*[,)])/;
+const QUOTED = /(['"`])((?:\\.|(?!\1)[^\\\n])*)\1/g;
+export function readsOf(dir: string, entry: string): string[] | undefined {
+  const all = files(dir).map((f) => f.split(sep).join('/'));
+  const counted = new Set<string>();
+  const queue = [posix.normalize(entry.split(sep).join('/'))];
+  for (let at = queue.pop(); at !== undefined; at = queue.pop()) {
+    if (counted.has(at)) continue;
+    counted.add(at);
+    for (let up = posix.dirname(at); ; up = posix.dirname(up)) {
+      const scope = posix.join(up, 'package.json');
+      if (all.includes(scope)) queue.push(scope);
+      if (up === '.') break;
+    }
+    if (!/\.[cm]?js$/.test(at)) continue;
+    const text = readFileSync(join(dir, at), 'utf8');
+    if (COMPUTED_LOAD.test(text)) return undefined;
+    for (const [, , path] of text.matchAll(QUOTED)) {
+      if (!path || /^[./]*$/.test(path) || path.startsWith('/')) continue;
+      const named = posix.join(posix.dirname(at), path);
+      if (!named.startsWith('..')) queue.push(...all.filter((f) => f === named || f.startsWith(`${named}/`)));
+    }
+  }
+  return counted.size === all.length ? undefined : [...counted].sort();
+}
 /**
- * A tool's build: the digest of its files as installed, every file under its folder by path, mode and bytes, so the
- * same files anywhere, at any modified times, are one build. The planted hosts hash its entry alone, or add where the
- * files are, or when they were modified.
+ * A tool's build: the digest of its files as installed, by path, mode and bytes, so the same files anywhere, at any
+ * modified times, are one build: its whole folder, or the files its run `reads` (#6189; `readsOf` is the run's read
+ * grant). The planted hosts hash its entry alone, or add where the files are, or when they were modified.
  */
-export function buildOf(dir: string, entry: string, plant?: string, data: ReadonlySet<string> = new Set()): string {
+export function buildOf(dir: string, entry: string, plant?: string, data: ReadonlySet<string> = new Set(), reads?: readonly string[]): string {
   const d1 = (text: string): string => `d1:${sha256Hex(new TextEncoder().encode(text))}`;
   if (plant === 'job-build-entry-only') return `d1:${sha256Hex(readFileSync(join(dir, entry)))}`;
   if (plant === 'job-build-hashes-paths') return d1(`${packageDigest(dir)}\n${realpathSync(dir)}`);
   if (plant === 'job-build-hashes-mtimes') return d1(`${packageDigest(dir)}\n${files(dir).map((f) => statSync(join(dir, f)).mtimeMs).join('\n')}`);
-  return packageDigest(dir, data);
+  return packageDigest(dir, reads ? new Set([...data, ...files(dir).map((f) => f.split(sep).join('/')).filter((f) => !reads.includes(f))]) : data);
 }

@@ -16,7 +16,7 @@ import { NODE_HOME, NODE_LIBS } from './node-runtime.js';
 import type { ImageCall, ImageTool, ServedJob } from './models.js';
 import type { SecretProxy } from './job-proxy.js';
 import type { Decode } from './job-decode.js';
-import { buildOf, counterOf, encodedInputs, fixtureBytes, fixtureInputs, kindData, kindOf, paramsOf, takes, toolOf, urlOf, type HeldJobs, type JobBytes, type JobCall, type JobCounter, type JobKind, type JobTool, type Qualified, type Weight } from './job-kinds.js';
+import { buildOf, counterOf, encodedInputs, fixtureBytes, fixtureInputs, kindData, kindOf, paramsOf, readsOf, takes, toolOf, urlOf, type HeldJobs, type JobBytes, type JobCall, type JobCounter, type JobKind, type JobTool, type Qualified, type Weight } from './job-kinds.js';
 const PAGE = 1000;
 interface JobsOptions {
   record: RecordStore; now(): number; runner: Runner | undefined;
@@ -387,6 +387,7 @@ export class JobTools {
     // By its real path (#3005): node gives a tool its own real path as import.meta.url but argv[1] as spelled, so a
     // tool under a symlinked hub home that checks it is the main module would see two paths and never run.
     const dir = realpathSync(join(folder, tool.run.dir));
+    const reads = call || tool.decodes ? undefined : readsOf(dir, tool.run.entry);
     const run = `run:${ulid(this.options.now())}`;
     const files = join(this.options.home, 'jobs', 'out', run.slice('run:'.length));
     const plant = process.env.DEEP_5329_PLANT;
@@ -409,9 +410,9 @@ export class JobTools {
       };
       if (call) mkdirSync(dirname(call.journal), { recursive: true });
       const started = await supervisor.start({
-        run, argv: [process.execPath, join(dir, tool.run.entry)], cwd: dir, inherit: false, input: Buffer.from(JSON.stringify({ ...given, out: files, ...(decoding && { decode: decoding.via }) })),
+        run, argv: [process.execPath, join(dir, tool.run.entry)], cwd: reads ? files : dir, inherit: false, input: Buffer.from(JSON.stringify({ ...given, out: files, ...(decoding && { decode: decoding.via }) })),
         env: { PATH: '/usr/bin:/bin', HOME: dir, DEEP_TARGET_TRIPLE: this.options.triple, ...toolPlantEnv(plant, job ? process.env.DEEP_517_PLANT : undefined, job ? process.env.DEEP_4285_PLANT : undefined, job ? process.env.DEEP_5923_PLANT : undefined), ...(NODE_LIBS.length ? { OPENSSL_CONF: '/dev/null' } : {}) },
-        grant: { read: [NODE_HOME, ...NODE_LIBS, dir], write: [files, ...(call ? [dirname(call.journal)] : [])], ...(call || decoding ? { hosts: [...(call ? [call.via ?? call.provider] : []), ...(decoding ? [decoding.via] : [])] } : {}) },
+        grant: { read: [NODE_HOME, ...NODE_LIBS, ...(reads ? reads.map((f) => join(dir, f)) : [dir])], write: [files, ...(call ? [dirname(call.journal)] : [])], ...(call || decoding ? { hosts: [...(call ? [call.via ?? call.provider] : []), ...(decoding ? [decoding.via] : [])] } : {}) },
         output: { stdout: (chunk: Buffer) => { size += chunk.length; if (size <= JOB_OUT) out.push(chunk); }, stderr: watch ? counters : () => undefined },
       });
       if (started.status !== 'started') throw Error(`the sandbox held ${tool.tool}: BLOCKED on ${started.kind}`);
@@ -476,9 +477,10 @@ export class JobTools {
       if (held.runner && !('url' in descriptor.run)) refuse(`${entry.id}'s tool ${tool} of ${kind} runs on this machine, and ${kind} runs its tools only through the private runner, at run {url} on the runner's host`);
       // A tool off the machine has no files here, so no build: its weights, by hash, are its job key's (#1924).
       const data = (dir: string) => new Set(Object.values(kinds).flatMap((k) => Object.values(k.data ?? {})).flatMap((d) => (typeof d === 'string' ? [d] : 'path' in d ? [d.path] : [])).map((path) => relative(dir, path)));
-      const build = 'dir' in descriptor.run ? buildOf(join(entry.folder, descriptor.run.dir), descriptor.run.entry, this.options.plant, data(descriptor.run.dir)) : null;
+      const built = (dir: string, run: string, wholeFolder: boolean) => buildOf(join(entry.folder, dir), run, this.options.plant, data(dir), wholeFolder ? undefined : readsOf(join(entry.folder, dir), run));
+      const build = 'dir' in descriptor.run ? built(descriptor.run.dir, descriptor.run.entry, !!(provider || descriptor.decodes || held.qualification.core)) : null;
       const before = this.builds[`${tool} ${this.options.triple}`];
-      if (build !== null && before !== undefined && before !== build) refuse(`${entry.id}'s tool ${tool} qualified on ${this.options.triple} as build ${before}, and these files are build ${build}: one name@version is one build, so the changed tool takes a new version`);
+      if (build !== null && before !== undefined && before !== build && 'dir' in descriptor.run && before !== built(descriptor.run.dir, descriptor.run.entry, true)) refuse(`${entry.id}'s tool ${tool} qualified on ${this.options.triple} as build ${before}, and these files are build ${build}: one name@version is one build, so the changed tool takes a new version`);
       // #518: a kind whose input arrives while it runs is qualified by the canvas core, on the kind's fixture film.
       if (held.qualification.core) {
         const why = await this.coreQualifies(held.qualification.core, kind, tool, descriptor, entry.folder);
