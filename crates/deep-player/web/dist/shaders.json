@@ -74,6 +74,7 @@
     "crates/deep-scene3d-render/src/sea.wgsl",
     "crates/deep-scene3d-render/src/shafts.wgsl",
     "crates/deep-scene3d-render/src/sheen.wgsl",
+    "crates/deep-scene3d-render/src/sheen_table.wgsl",
     "crates/deep-scene3d-render/src/side_passes.wgsl",
     "crates/deep-scene3d-render/src/skins.wgsl",
     "crates/deep-scene3d-render/src/skins/bind.wgsl",
