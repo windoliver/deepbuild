@@ -20,6 +20,7 @@ struct Leaf {
     bounds: [u32; 4],
     fill: Option<&'static str>,
     role: &'static str,
+    masked: bool,
 }
 
 fn look() -> Value {
@@ -43,11 +44,18 @@ fn document(leaves: &[Leaf], layer_of: impl Fn(usize) -> String) -> Map<String, 
             fill["fill"] = json!(name);
         }
         let layer = layer_of(i);
-        items.insert(
-            id.clone(),
-            json!({"id": id, "kind": "rect@1", "layer": layer, "order": order,
-                "params": {"box": leaf.bounds, "paint": {"fill": fill}}}),
-        );
+        let mut item = json!({"id": id, "kind": "rect@1", "layer": layer, "order": order,
+            "params": {"box": leaf.bounds, "paint": {"fill": fill}}});
+        if leaf.masked {
+            let (mask, [x, y, w, h]) = (format!("mask{i:03}"), leaf.bounds);
+            item["parent"] = json!(mask);
+            items.insert(
+                mask.clone(),
+                json!({"id": mask, "kind": "mask@1", "layer": layer, "order": order,
+                    "params": {"box": [x + 4, y + 4, w - 8, h - 8], "feather": 6}}),
+            );
+        }
+        items.insert(id, item);
         layers.entry(layer).or_insert(json!({"order": order}));
     }
     let doc = json!({"size": SIZE, "layers": layers, "items": items});
@@ -91,16 +99,18 @@ fn scattered(count: u32) -> Vec<Leaf> {
             bounds: [next(SIZE[0]), next(SIZE[1]), 20 + next(160), 20 + next(120)],
             fill: FILLS[next(5) as usize],
             role: ROLES[i % ROLES.len()],
+            masked: i % 4 == 3,
         })
         .collect()
 }
 
-fn apart(count: u32) -> Vec<Leaf> {
+fn apart(count: u32, masked: bool) -> Vec<Leaf> {
     (0..count)
         .map(|i| Leaf {
             bounds: [16 + (i % 10) * 62, 16 + (i / 10) * 86, 30, 40],
             fill: Some("inked"),
             role: "ink",
+            masked,
         })
         .collect()
 }
@@ -133,11 +143,24 @@ fn leaves_apart_from_each_other_cost_no_more_submissions_than_a_few() {
     let device = gpu.device();
     let mut frames = Frames2::new(&device);
     let mut submissions = |count: u32| {
-        let doc = document(&apart(count), |_| "main".into());
+        let doc = document(&apart(count, false), |_| "main".into());
         draw(&mut frames, &device, &doc);
         let before = device.device.counts().read();
         draw(&mut frames, &device, &doc);
         device.device.counts().read().since(before).command_buffers
     };
     assert_eq!(submissions(40), submissions(4));
+}
+
+#[test]
+fn leaves_each_under_a_soft_mask_hold_no_more_textures_than_a_few() {
+    let gpu = Gpu::open(Backend::Gpu).expect("this test runs on the machine's GPU");
+    let device = gpu.device();
+    let textures = |count: u32| {
+        let doc = document(&apart(count, true), |_| "main".into());
+        let before = device.device.counts().read();
+        draw(&mut Frames2::new(&device), &device, &doc);
+        device.device.counts().read().since(before).textures
+    };
+    assert_eq!(textures(40), textures(4));
 }

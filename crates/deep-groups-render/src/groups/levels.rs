@@ -16,6 +16,7 @@ pub(super) struct Piece<'a> {
     holds: [u32; 4],
     paints: [u32; 4],
     rect: [u32; 4],
+    masked: bool,
 }
 
 pub(super) fn soft_radius(m: &Medium) -> f64 {
@@ -46,12 +47,19 @@ fn grown([x, y, w, h]: [u32; 4], by: u32, size: [u32; 2]) -> [u32; 4] {
     [left, top, right - left, bottom - top]
 }
 
+fn under_a_mask(marks: &[Drawn]) -> bool {
+    let mut scopes = marks.iter().flat_map(|d| &d.scopes);
+    scopes.any(|s| matches!(s, Scope::Mask { .. }))
+}
+
 fn stacked<'a>(pieces: Vec<Piece<'a>>) -> Vec<Vec<Piece<'a>>> {
     let mut levels: Vec<Vec<Piece<'a>>> = Vec::new();
     for piece in pieces {
         let meets = |p: &Piece<'a>| shown(shared(p.holds, piece.holds));
         let under = |level: &Vec<Piece<'a>>| level.iter().any(meets);
-        let at = levels.iter().rposition(under).map_or(0, |k| k + 1);
+        let above = levels.iter().rposition(under).map_or(0, |k| k + 1);
+        let taken = |level: &&Vec<Piece<'a>>| piece.masked && level.iter().any(|p| p.masked);
+        let at = above + levels[above..].iter().take_while(taken).count();
         if at == levels.len() {
             levels.push(Vec::new());
         }
@@ -69,6 +77,7 @@ impl Run<'_> {
             holds: rect,
             paints: rect,
             rect,
+            masked: under_a_mask(marks),
         }
     }
 
@@ -95,6 +104,7 @@ impl Run<'_> {
         let holds = grown(rect, reads_past(m), self.size);
         let drawn = self.covers(bounds, past_marks(&inside) + 2.0);
         Some(Piece {
+            masked: under_a_mask(&inside),
             marks: Cow::Owned(inside),
             medium: Some(self.seen_medium(m)),
             holds,

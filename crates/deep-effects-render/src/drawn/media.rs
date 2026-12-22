@@ -17,7 +17,7 @@ pub fn reads_past(m: &Medium) -> u32 {
         Kind::Wash(w) => w.bleed.max(0.0),
         _ => return 0,
     };
-    reach.ceil() as u32 + 1
+    (reach.ceil() as u32).saturating_add(1)
 }
 
 impl Drawn {
