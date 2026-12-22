@@ -42,11 +42,11 @@ export const PROPS = {
 } as const;
 export type Prop = keyof typeof PROPS;
 
-export async function unwrapStep(jobs: Jobs, name: Prop, from: Entry): Promise<{ params: Json; mesh: Buffer }> {
+export async function unwrapStep(jobs: Jobs, name: Prop, base: { recipe: Entry; remesh: Entry }): Promise<{ params: Json; mesh: Buffer }> {
   const { mesh, recipe } = PROPS[name];
-  const planned = jobs.plan(recipe, mesh(), 'asset-game@1.1.0', from);
+  const planned = jobs.plan(recipe, mesh(), jobs.recipeTool(recipe.class), base.recipe);
   const find = (list: Planned[]): Planned[] => list.flatMap((p) => (p.job ? [...(p.job.kind === 'unwrap' ? [p] : []), ...find(p.job.inputs)] : []));
   const [step] = find(planned);
   if (!step?.job) throw Error(`the base's asset.game plans no unwrap for the ${name}`);
-  return { params: JSON.parse(step.job.params) as Json, mesh: (await jobs.made(step.job.inputs[0]!)).bytes };
+  return { params: JSON.parse(step.job.params) as Json, mesh: (await jobs.made(step.job.inputs[0]!, { remesh: base.remesh })).bytes };
 }
