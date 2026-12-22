@@ -1,0 +1,13 @@
+{
+  "crates/deep-canvas/src/lib.rs": [
+    {
+      "find": [
+        "pub mod base64;"
+      ],
+      "wrong": [
+        "pub mod base64;",
+        "pub const PLANTED_MARK: &str = \"mark.sphere@1\";"
+      ]
+    }
+  ]
+}

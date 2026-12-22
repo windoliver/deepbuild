@@ -1,0 +1,12 @@
+{
+  "crates/deep-show/kit-ledger.json": [
+    {
+      "find": [
+        "    \"digest\": \"2b72c9757df0c5cc3a578bbc5ba4595714c8e291458c26958bd777c880549049\","
+      ],
+      "wrong": [
+        "    \"digest\": \"7d1f2c0a9b6e4f3815a2c4d6e8f0a1b3c5d7e9f1a2b4c6d8e0f1a3b5c7d9e1f2\","
+      ]
+    }
+  ]
+}
