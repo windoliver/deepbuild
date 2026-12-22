@@ -102,7 +102,7 @@ const PAGE_SHIM = `(() => {
   const turn = () => new Promise((next) => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); next(); }; c.port2.postMessage(0); });
   window.__deep6003 = {
     hold() { s.at = real.now(); s.held = true; },
-    async frames(n) { for (let i = 0; i < n; i++) { s.at += 1000 / 120; flush(s.at); await (i % 60 === 59 ? new Promise((drawn) => real.raf(drawn)) : turn()); } },
+    async frames(n, hz) { for (let i = 0; i < n; i++) { s.at += 1000 / hz; flush(s.at); await (i % 60 === 59 ? new Promise((drawn) => real.raf(drawn)) : turn()); } },
   };
 })();`;
 const STARTED = `(async () => {
@@ -122,7 +122,7 @@ const STARTED = `(async () => {
 })()`;
 const KEY_CODES: Record<string, [string, number]> = { ArrowDown: ['ArrowDown', 40], Enter: ['Enter', 13], KeyK: ['k', 75] };
 
-export interface PagePlayed { rows: Row[]; inputs: Obj[]; size: [number, number] }
+interface PagePlayed { rows: Row[]; inputs: Obj[]; size: [number, number] }
 export class Player {
   private constructor(private readonly cdp: Protocol, private readonly session: string) {}
 
@@ -163,11 +163,11 @@ export class Player {
   async now(): Promise<Row> { return (await this.probed())['steps'][0] as Row; }
   private async until(test: (row: Row) => boolean, what: string, frames = 600): Promise<Row> {
     let row: Row | undefined = await this.now();
-    for (let i = 0; i < frames && !(row && test(row)); i++) { await this.evaluate('window.__deep6003.frames(1)'); row = await this.now(); }
+    for (let i = 0; i < frames && !(row && test(row)); i++) { await this.evaluate('window.__deep6003.frames(1, 120)'); row = await this.now(); }
     expect(row && test(row), `${what} within ${frames} frames; the last step run is ${show(row)}, notices ${show(await this.notices())}`).toBe(true);
     return row!;
   }
-  private async near(steps: number): Promise<void> { if (steps > 4) await this.evaluate(`window.__deep6003.frames(${2 * (steps - 4)})`); }
+  private async near(steps: number): Promise<void> { if (steps > 4) await this.evaluate(`window.__deep6003.frames(${steps - 4}, 60)`); }
   async steps(n: number): Promise<Row> {
     const to = (await this.now()).step + n;
     await this.near(n);

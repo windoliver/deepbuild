@@ -34,6 +34,8 @@ the ball of level step 420 + ⌊i ÷ 2⌋.
 
 A failure that names "the first level step that differs" may write 661, the step, or 662, the rows' count of steps run.
 
+Level times are compared exactly, in flicks, and places and poses within 0.1 mm.
+
 ## Surfaces invented here
 
 Everything the base has is used as it is. The issue names `replays` and its fields, the array `replay`, the journey
@@ -117,8 +119,9 @@ past the edge the check allows.
 `game.ts`, made at test time. A 900 × 900 board with one `shell@1` item, `game`: the six screens, the modal screen `replay`
 with its tag, its prompt and one control, `skip`, which does back, and one level.
 
-The level is a 3D scene with two cameras, `main_cam` and `behind_net`, a pitch, a goal with a net of cords, `keeper`, `ball` and
-one overlay. Its rules, `match`, are WebAssembly bytes encoded in `game.ts` against the region map `deep_query` gives:
+The level is a 3D scene with two cameras, `main_cam` and `behind_net`, a pitch, a goal with a net of cords, `keeper` and `ball`,
+whose place three drivers read from the rules' arrays. Its rules, `match`, are WebAssembly bytes encoded in `game.ts` against
+the region map `deep_query` gives:
 
 - `kick` (KeyK, west, a zone bottom left) starts the ball from its spot at (−7.3, 0.3, −4.0) m. It moves (0.028, 0.005, 0.025) m a
   step for 180 steps and rests in the net at (−2.26, 1.2, 0.5) m. It is back on its spot 300 steps after the kick. A kick
@@ -159,7 +162,11 @@ here as `TASTE.json`:
 With no call, or a call on other pictures, the test ends `INCONCLUSIVE`, which is not a pass; `looks_wrong` fails it. No other
 test reads a picture or the call.
 
+At the base the web player shows a shell's 3D level as blank ground when a driver reads one of the level's logic arrays, as this
+fixture's ball does. The same level exported alone draws, and so does the shell's level with those drivers taken out. The rows and
+hashes AC7 compares are right either way, so only these pictures show it.
+
 ## Not tested
 
-A `where` expression, `pan` and `follow`, more than one replay on different kinds, the limit of 8, and the level's overlays being
-left out of a replay: no criterion names them. The replay picture of AC8 shows whether the overlay is gone.
+A `where` expression, `pan` and `follow`, replays on more than one kind, the limit of 8, and the level's overlays being left out
+of a replay: no criterion names them.

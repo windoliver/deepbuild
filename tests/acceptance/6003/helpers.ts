@@ -116,16 +116,16 @@ export function exported(): string {
 
 export const BALL_PATH = 'items/ball/at/pos';
 export const KEEPER_PATH = 'items/keeper/at/pos';
-export type Device = 'keys' | 'pad' | 'touch';
+type Device = 'keys' | 'pad' | 'touch';
 export const DEVICES: Device[] = ['keys', 'pad', 'touch'];
-export interface Pose { position: Vec3; target: Vec3; fov: number; roll?: number }
+interface Pose { position: Vec3; target: Vec3; fov: number }
 export interface Replayed { t: number; camera: string; pose: Pose; values: Record<string, Vec3> }
 export interface Row {
   step: number; screen: string | null; level: number; level_step: number; focus: string | null; layers: string[]; values: Record<string, number[]> | null; level_hash: string | null; hash: string;
   replay: number; replayed: Replayed | null;
 }
 export interface Answer { rows: Row[]; levelTracks: Obj[]; track: Obj[]; sought: Row[]; refused: Obj | null }
-export interface Journey { to: number; actions?: Record<string, number[]>; during?: Record<string, number[]>; device?: Device; without?: boolean; seek?: number[] }
+interface Journey { to: number; actions?: Record<string, number[]>; during?: Record<string, number[]>; device?: Device; without?: boolean; seek?: number[] }
 const SPAN = 6000;
 const levelInput = (j: Journey): Obj => ({ level: { actions: j.actions ?? { kick: [KICK] }, span: SPAN }, replay: { level: 0, to: j.to, ...(j.during ? { during: j.during } : {}) } });
 
@@ -173,8 +173,8 @@ export const replica = once(() => Replica.start());
 
 const PLAYTEST = join(REPO, 'packages', 'checks', 'playtest');
 const JOURNEYS_KIND = 'shell.journeys';
-export interface Checked { result: CheckResult; failures: string[] }
-export type Check = (j: Journey, devices?: readonly Device[]) => Promise<Checked>;
+interface Checked { result: CheckResult; failures: string[] }
+type Check = (j: Journey, devices?: readonly Device[]) => Promise<Checked>;
 export async function checkOn(played: Replica): Promise<Check> {
   const { document, files } = game();
   const assets = Object.fromEntries([...files].map(([sha, bytes]) => [sha, bytes.toString('base64')]));

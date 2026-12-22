@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 
 export type Obj = { [key: string]: any };
 export type Vec3 = [number, number, number];
-export type Action = 'kick' | 'tap_in';
+type Action = 'kick' | 'tap_in';
 type Box = [number, number, number, number];
 
 export const sha256 = (b: Uint8Array | string): string => createHash('sha256').update(b).digest('hex');
@@ -145,7 +145,6 @@ const LEVEL_PAINTS: Obj[] = [
 const levelDoc = (program: string): Obj => document('scene', 'The shootout', [
   camera('main_cam', { position: [-2, 5.5, -22], target: [-1.2, 1, 0], fov: 40 }), camera('behind_net', BEHIND_NET),
   SKY, ...LEVEL_PAINTS, ...stadium(), KEEPER_BODY, ball(ballAt(0)), logic(program),
-  { id: 'fixture_name', kind: 'overlay.text@1', params: { anchor: 'corner', role: 'caption', template: 'Cup final', show: true } },
 ], {
   camera: 'main_cam', safe: 24, requires: { modules: { input: '^1', logic: '^1', scene3d: '^1' } }, transport: { span: '120s', frame_rate: [60, 1] }, controls: CONTROLS,
   drivers: Object.fromEntries((['x', 'y', 'z'] as const).map((axis, i) => [`ball_${axis}`, { target: `items/ball/at/pos/${i}`, expr: 'mm / 1000', vars: { mm: `${RULES}.ball_${axis}[0]` } }])),
@@ -159,7 +158,6 @@ const plate = (id: string, box: Box): Obj => ({ id, kind: 'rect@1', params: { bo
 interface Button { label: string; box: Box; does: unknown }
 interface Screen { heading: string; at?: Box; buttons: Record<string, Button>; prompts?: Record<string, string>; more?: Obj }
 const button = (label: string, does: unknown, box: Box = [300, 380, 300, 64]): Button => ({ label, box, does });
-export const SKIP = 'skip';
 const SCREENS: Record<string, Screen> = {
   title: {
     heading: 'Shootout', prompts: { title_prompt: 'confirm' },
@@ -170,9 +168,8 @@ const SCREENS: Record<string, Screen> = {
   pause: { heading: 'Paused', buttons: { resume_button: button('Resume', 'resume', [300, 300, 300, 64]), leave_button: button('Leave level', 'back', [300, 384, 300, 64]) } },
   game_over: { heading: 'Game over', more: { back: 'title' }, buttons: { game_over_levels_button: button('Level select', { go: 'levels' }) } },
   credits: { heading: 'Credits', more: { ends: 3600 }, buttons: { credits_back: button('Back', 'back') } },
-  replay: { heading: 'Replay', at: [40, 40, 200, 60], prompts: { skip_prompt: 'confirm' }, more: { modal: true }, buttons: { [SKIP]: button('Skip', 'back', [350, 796, 200, 56]) } },
+  replay: { heading: 'Replay', at: [40, 40, 200, 60], prompts: { skip_prompt: 'confirm' }, more: { modal: true }, buttons: { skip: button('Skip', 'back', [350, 796, 200, 56]) } },
 };
-export const controlBox = (id: string): Box => Object.values(SCREENS).find((s) => id in s.buttons)!.buttons[id]!.box;
 const screenDoc = (name: string, s: Screen): Obj => document('board', `${s.heading} screen`, [
   ...(s.at ? [plate(`${name}_plate`, s.at)] : []), text(`${name}_heading`, s.heading, s.at ?? [150, 120, 600, 60], 40),
   ...Object.entries(s.buttons).flatMap(([id, { label, box: [x, y, w, h] }]) => [plate(id, [x, y, w, h]), text(`${id}_label`, label, [x + 20, y + (h - 32) / 2, w - 40, 32], 24)]),

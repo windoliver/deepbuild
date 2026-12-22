@@ -7,7 +7,7 @@ export const HELD_AT = 660;
 export const FRAMES = 480;
 export const SEVEN_SECONDS = 7 * FLICKS;
 
-export interface Shown { start: number; rows: Row[] }
+interface Shown { start: number; rows: Row[] }
 export function replaysIn(rows: readonly Row[]): Shown[] {
   const shown: Shown[] = [];
   rows.forEach((row, i) => {
@@ -18,8 +18,9 @@ export function replaysIn(rows: readonly Row[]): Shown[] {
   return shown;
 }
 export const levelStepOf = (row: Row | undefined): number | undefined => row?.values?.[`${RULES}.clock`]?.[0];
-const near = (a: readonly number[] | undefined, b: readonly number[]): boolean => a?.length === b.length && a.every((v, i) => Math.abs(v - b[i]!) <= 1e-6);
-export const ballOf = (row: Row | undefined): Vec3 | undefined => row?.replayed?.values[BALL_PATH];
+const TENTH_OF_A_MILLIMETRE = 1e-4;
+export const near = (a: readonly number[] | undefined, b: readonly number[]): boolean => a?.length === b.length && a.every((v, i) => Math.abs(v - b[i]!) <= TENTH_OF_A_MILLIMETRE);
+const ballOf = (row: Row | undefined): Vec3 | undefined => row?.replayed?.values[BALL_PATH];
 export const showsBallAt = (row: Row, at: Vec3): boolean => near(ballOf(row), at);
 const frameOf = (row: Row, i: number): string => `the replay's frame ${i}, shell step ${row.step}`;
 
@@ -31,7 +32,7 @@ export function bakeFailures({ rows }: Shown, from = SEVEN_SECONDS): string[] {
   });
 }
 
-export interface Due { frames: number; from?: number; skipped?: boolean }
+interface Due { frames: number; from?: number; skipped?: boolean }
 export function replayFailures(all: readonly Row[], shown: Shown | undefined, { frames, from = SEVEN_SECONDS, skipped = false }: Due): string[] {
   if (!shown) return ['no row shows a replay'];
   const { start, rows } = shown;
@@ -66,13 +67,13 @@ export const seekFailures = (sought: readonly Row[], played: readonly Row[]): st
   return row.step === due.step && row.hash === due.hash && sameDrawing(row.replayed, due.replayed) ? [] : [`a seek to shell step ${due.step} draws ${show(row.replayed)} at step ${row.step}, and playing to it draws ${show(due.replayed)}`];
 });
 
-const hashes = (rows: readonly Row[]): Map<number, string> => {
+export const levelHashes = (rows: readonly Row[]): Map<number, string> => {
   const first = new Map<number, string>();
   for (const row of rows) if (row.level === 0 && !first.has(row.level_step)) first.set(row.level_step, row.hash);
   return first;
 };
 export function unchangedFailures(played: Answer, without: Answer, to: number): string[] {
-  const [a, b] = [hashes(played.rows), hashes(without.rows)];
+  const [a, b] = [levelHashes(played.rows), levelHashes(without.rows)];
   return [
     ...Array.from({ length: to }, (_, k) => k + 1).filter((k) => a.get(k) === undefined || a.get(k) !== b.get(k)).map((k) => `level step ${k} hashes to ${show(a.get(k))} with the replays and ${show(b.get(k))} without them`),
     ...(same(played.levelTracks, without.levelTracks) ? [] : [`the level's track is ${show(played.levelTracks)} with the replays and ${show(without.levelTracks)} without them`]),

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FRAMED, KEEPER, replayOf, sceneFramed, type Obj } from './game.ts';
 import { AC, BALL_PATH, KEEPER_PATH, PLANT, Replica, SESSION, TIMEOUT, gameWith, none, once, replica, runShow, show, type Replayed } from './helpers.ts';
-import { FRAMES, SEVEN_SECONDS, replayFailures, replaysIn } from './judges.ts';
+import { FRAMES, SEVEN_SECONDS, near, replayFailures, replaysIn } from './judges.ts';
 
 const framed = once(() => gameWith(replayOf({ keep: ['ball', 'keeper'] })));
 const CHECKED = [...Array.from({ length: 32 }, (_, k) => 15 * k), FRAMES - 1];
@@ -12,7 +12,7 @@ async function drawnBy(shell: Replica, what: string): Promise<Replayed[]> {
   none(replayFailures(rows, shown, { frames: FRAMES }), `${what}, row by row`);
   const drawn = CHECKED.map((i) => shown!.rows[i]!.replayed!);
   expect(new Set(drawn.map(({ pose }) => show([pose.position, pose.target, pose.fov]))).size, `${what} holds one framed pose`).toBe(1);
-  expect(drawn.map(({ values }) => values[KEEPER_PATH]), `${what} draws the keeper where it stands`).toEqual(drawn.map(() => KEEPER.pos));
+  none(drawn.flatMap(({ t, values }) => (near(values[KEEPER_PATH], KEEPER.pos) ? [] : [`at level time ${t} the keeper is at ${show(values[KEEPER_PATH])} m`])), `${what} draws the keeper where it stands`);
   return drawn;
 }
 

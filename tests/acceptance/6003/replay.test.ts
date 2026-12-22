@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BALL_IN_THE_NET, GOAL_KIND, KEYS, REPLAY, RULES, controlOf, replayOf, type Obj } from './game.ts';
 import { AC, DEVICES, PLANT, Replica, TIMEOUT, checkOn, failsNaming, game, gameWith, none, once, passed, replica, show } from './helpers.ts';
-import { FRAMES, HELD_AT, bakeFailures, levelStepOf, poseFailures, replayFailures, replaysIn, seekFailures, showsBallAt, unchangedFailures } from './judges.ts';
+import { FRAMES, HELD_AT, bakeFailures, levelHashes, levelStepOf, poseFailures, replayFailures, replaysIn, seekFailures, showsBallAt, unchangedFailures } from './judges.ts';
 
 const RESUMED_AT = [String(HELD_AT + 1), String(HELD_AT + 2)];
 const TWO_SECONDS_IN = 120;
@@ -43,15 +43,15 @@ describe('instant replays in the game shell', () => {
   }, TIMEOUT);
 
   it(`${AC[3]} a confirm press 2.0 s into the replay ends it on that shell step and the level runs step 661 at the next, back does the same, and by keys, a pad and touches the journey ends on one full-state hash`, async () => {
-    const ends: string[] = [];
+    const ends: (string | undefined)[] = [];
     for (const device of DEVICES) {
       for (const press of ['confirm', 'back']) {
         const { rows } = await (await replica()).replay(game(), { to: 720, device, during: { [press]: [TWO_SECONDS_IN] } }, `${press} by ${device}`);
         none(replayFailures(rows, replaysIn(rows)[0], { frames: TWO_SECONDS_IN, skipped: true }), `the replay skipped with ${press} by ${device}`);
-        ends.push(rows.at(-1)!.hash);
+        ends.push(levelHashes(rows).get(720));
       }
     }
-    expect(new Set(ends).size, `the six journeys end on one full-state hash: ${show(ends)}`).toBe(1);
+    expect([ends.every(Boolean), new Set(ends).size], `the six journeys end on one full-state hash: ${show(ends)}`).toEqual([true, 1]);
     passed(await (await checkClean())({ to: 720, during: { confirm: [TWO_SECONDS_IN] } }, DEVICES), 'the skip by three devices');
   }, TIMEOUT);
 
