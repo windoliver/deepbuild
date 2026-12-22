@@ -7,15 +7,17 @@ GLOSSARY.md, ADR 0001, the published texts the design names (glTF 2.0 Appendix B
 extensions these samples use) and commit d52bc23a39 of the branch worktree-github-issue-1396-2c5b2d, on top of main.
 
 At the base, `tests/acceptance/428/` and `tests/acceptance/435/materials-redraft-ac16/` were read for their `helpers.ts`,
-`reference.ts` and `samples.ts`, which this suite imports, and `crates/deep-canvas-scene3d/src/gltf/walk.rs` and
-`probe.rs` for what `dropped` lists and what the twin drops. Not read: the criterion's earlier tests, any shader of
+`reference.ts` and `samples.ts`, which this suite imports, `crates/deep-canvas-scene3d/src/gltf/walk.rs` and `probe.rs`
+for what `dropped` lists and what the twin drops, and `crates/deep-gpu-layer/src/textures.rs`,
+`crates/deep-canvas-scene3d/src/light/chains.rs` and `crates/deep-codecs/src/maps.rs` for how a document's maps are
+counted against its image cap. Not read: the criterion's earlier tests, any shader of
 `crates/deep-scene3d-render`, ADR 0112, ADR 0126, `parity/truth/`, other branches and pull requests.
 
 ## Criterion, tests and twin
 
 | AC | ID | File | Tests | Planted twin |
 | --- | --- | --- | --- | --- |
-| 16 | `#435.f0f1df8d` | `ac16.test.ts` | the six samples import with an empty `dropped`, and 20 pixels of each are within 1% of the CPU reference in every channel; the planted importer fails | `drops_lobe_texture` (`deep-gpu run --planted`): every material with a lobe texture fails, and a failure names it and the texture |
+| 16 | `#435.f0f1df8d` | `ac16.test.ts` | the six samples import with an empty `dropped`, and 20 pixels of each are within 1% of the CPU reference in every channel; the planted importer fails | `drops_lobe_texture` (`deep-gpu run --planted`): every sample is still judged, every material with a lobe texture fails, and a failure names it and the texture |
 
 ## Samples
 
@@ -32,6 +34,21 @@ The 20 pixels are shared evenly between a sample's judged materials, and at most
 | AttenuationTest | none, a white unlit backdrop behind | 6 | absorption by a thickness texture |
 | TransmissionTest | none, a white unlit backdrop behind | 1, 9 | a transmission texture, on glass and on a part-metal mask |
 | SheenChair | a sun of π lx from the camera | 0 | sheen over the dielectric lobe |
+
+### The barn lamp is drawn from a copy
+
+`view3d` refuses the published AnisotropyBarnLamp with `over_budget`. The design counts each map whole, at its image's
+size and in its format ("w × h × 4 B × 1.33 per decoded map"), against the document's 64 MiB, and a PNG decodes to
+RGBA8; `textures.rs` adds up the same whole chains and reads no view, so coarser pixels don't lower the count. The file's four 2,048 px PNGs are read as five maps, since its normal map is the coat's too: 5 ×
+22,369,620 = 111,848,100 B, where the cap is 67,108,864 B.
+
+So `halved.ts` writes a copy in the test's own folder whose four images are 2 × 2 box means of the published ones, as the
+design's encode job shrinks a map to a `max_size`. The copy takes 5 × 5,592,404 = 27,962,020 B. Its nodes, meshes,
+materials, textures and samplers are the published file's, and the reference samples the copy's images. `dropped` is
+read from the published file. The other five samples are drawn as published: IridescenceLamp takes 67,108,860 B, and the
+rest at most 25,165,812 B.
+
+This is the one place where the suite draws something other than the file the criterion names.
 
 ## The reference
 
@@ -67,7 +84,9 @@ node node_modules/typescript/bin/tsc -p tests/acceptance/435-redraft2-ac16/tscon
 ```
 
 The suite builds `deep-gpu` once under `scripts/lease` and draws on macOS's Metal device; elsewhere it reads
-`INCONCLUSIVE`. Each sample logs its pixels per material and the worst difference.
+`INCONCLUSIVE`. Each sample is drawn by a `deep-gpu run` of its own and logs its pixels per material and the worst
+difference. A sample that is refused, can't be read or gives fewer than 20 pixels is listed as unjudged and the rest are
+judged all the same, so a failing test names every sample's problem at once.
 
 ## Assumed surfaces
 
