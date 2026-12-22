@@ -18,7 +18,7 @@ import { referenceOf, type Reference } from '../src/reference.js';
 const slug = (fold: string): string => `import { readFileSync } from 'node:fs';\nconsole.log(readFileSync(0, 'utf8')${fold}.toLowerCase().replace(/[^a-z0-9]+/g, '-'));\n`;
 const FOLDS_ACCENTS = ".normalize('NFD').replace(/\\p{M}/gu, '')";
 
-it("a second implementation answers from its own commit, and a row you leave out isn't asked again after a later landing", async () => {
+it("a second implementation answers from its own commit, and you're asked about a difference once, whichever run finds it", async () => {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'differences-')));
   const repo = join(dir, 'repo');
   const git = (...args: string[]): string => execFileSync('git', ['-C', repo, '-c', 'user.name=Ann', '-c', 'user.email=ann@example.com', ...args], { encoding: 'utf8' }).trim();
@@ -45,9 +45,9 @@ it("a second implementation answers from its own commit, and a row you leave out
       ended.set(handle, { outcome: ran.outcome, stdout: ran.output.stdout });
       return handle;
     };
+    const appendCore: DifferencesOptions['appendCore'] = async (kind, data, extra = {}) => void await record.append({ writer: 'core', actor: 'you', scope: 'you' }, { v: 1, id: ulid(Date.now()), kind, ts: Date.now(), data: data as JsonValue, ...extra });
     const differences = new Differences({
-      request: async () => { throw Error('no answer here files a task'); }, api: '', token: async () => undefined, login: async () => undefined, raw: (query, values) => record.raw(query, values),
-      appendCore: async (kind, data, extra = {}) => void await record.append({ writer: 'core', actor: 'you', scope: 'you' }, { v: 1, id: ulid(Date.now()), kind, ts: Date.now(), data: data as JsonValue, ...extra }),
+      request: async () => { throw Error('no answer here files a task'); }, api: '', token: async () => undefined, login: async () => undefined, raw: (query, values) => record.raw(query, values), appendCore,
       asks: () => asks, spaces: () => ({}) as ReturnType<DifferencesOptions['spaces']>, head: async () => head, closed: () => false, now: Date.now, plant: undefined, folder: dir,
       runner: () => ({
         submit: async (spec: JobSpec) => ({ job: `job of ${spec.inputs!.map((i) => i.ref).join(' and ')}`, state: 'running' }) as JobRecord,
@@ -55,8 +55,8 @@ it("a second implementation answers from its own commit, and a row you leave out
       }),
       checkouts: () => checkouts, keep, fetch: async (sha256) => held.get(sha256)!, run, ended: async (handle) => ended.get(handle)!.outcome, output: async (handle) => ended.get(handle)!.stdout,
     });
-    const ask = 'ask:01KRUN0000000000000000RVN1';
-    const looked = async (landed: string[]): Promise<Record<string, unknown>> => {
+    const [one, two, three] = ['1', '2', '3'].map((n) => `ask:01KRUN0000000000000000RVN${n}`) as [string, string, string];
+    const looked = async (ask: string, landed: string[]): Promise<Record<string, unknown>> => {
       const at = head;
       return vi.waitFor(async () => {
         differences.turn({ ask, paused: false, repo, slug: 'ann/shop', space: undefined, agents: ['claude-code'], reference, landed, session: undefined });
@@ -66,15 +66,18 @@ it("a second implementation answers from its own commit, and a row you leave out
       }, { timeout: 120_000, interval: 50 });
     };
 
-    const first = await looked(['#1 PR #2']);
+    const first = await looked(one, ['#1 PR #2']);
     expect(first).toMatchObject({
       job: `job of ${head} and ${old}`, requests: 2, left_out: [], kept: [],
       proposed: [{ request: 'Crème Brûlée', answer: 'creme-brulee', row: 1 }], dropped: [{ request: 'Hello World', why: 'its check passes on both' }],
     });
-    const { ask: proposal } = (first.proposed as { ask: string }[])[0]!;
-    await asks.answer({ writer: 'cli', actor: 'you', scope: 'you' }, proposal, { option: 'deny', rows: [1] });
+    const [row] = first.proposed as { ask: string; check: string; sha256: string }[];
+    expect(await looked(two, ['#5 PR #6'])).toMatchObject({ proposed: [], dropped: expect.arrayContaining([expect.objectContaining({ request: 'Crème Brûlée', why: `another run already holds it: ${row!.ask}` })]) });
+    await asks.answer({ writer: 'cli', actor: 'you', scope: 'you' }, row!.ask, { option: 'deny', rows: [1] });
     head = commit('README.md', 'Pages are named by slug.\n');
-    expect(await looked(['#1 PR #2', '#3 PR #4'])).toMatchObject({ proposed: [], left_out: [{ request: 'Crème Brûlée', ask: proposal }] });
+    expect(await looked(one, ['#1 PR #2', '#3 PR #4'])).toMatchObject({ proposed: [], left_out: [{ request: 'Crème Brûlée', ask: row!.ask }] });
+    await appendCore('goal.locked', { ask: two, by: row!.ask, version: 2, checks: [{ check: row!.check, sha256: row!.sha256, request: 'Crème Brûlée', task: 'ann/shop#9' }] }, { subject: two });
+    expect(await looked(three, ['#7 PR #8'])).toMatchObject({ proposed: [], dropped: expect.arrayContaining([expect.objectContaining({ request: 'Crème Brûlée', why: 'another run already holds it: ann/shop#9' })]) });
     expect(await record.raw(`SELECT count(*) AS asked FROM events WHERE kind = 'ask.created'`)).toEqual([{ asked: 1 }]);
   } finally {
     await checkouts.close();

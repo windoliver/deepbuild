@@ -66,6 +66,7 @@ const said = (error: unknown): string => (error instanceof Error ? error.message
 const valueOf = (text: string): JsonValue => { try { return JSON.parse(text) as JsonValue; } catch { return text; } };
 const scopeOf = (repo: string): string => `repo:${repoOf(repo) ?? ''}`;
 const proposalsKey = (run: string): string => sha256Hex(canonicalize({ kind: SOURCE, ask: run }));
+const taskIn = (slug: string): string => `a task in ${slug}`;
 const recorded = (value: JsonValue): string => shorten(scrubText(JSON.stringify(value)), 2000);
 const left = (s: Pick<State, 'answered' | 'kept'>, c: Candidate): boolean => ['allow', 'deny'].includes(s.answered.get(c.check ?? '') ?? '') || s.kept.has(c.key);
 const waiting = (s: Pick<State, 'answered' | 'kept' | 'last'>): Candidate[] => (s.last?.candidates ?? []).filter((c) => c.outcome === 'proposed' && !left(s, c));
@@ -163,6 +164,14 @@ export class Differences {
     return new Map(rows.map((r) => [r.key, r.handle]));
   }
 
+  private async inAnotherRun(slug: string, checks: string[]): Promise<Map<string, string>> {
+    if (!checks.length || this.o.plant === 'difference-proposed-again') return new Map();
+    const rows = (await this.o.raw(`SELECT json_extract(s.value, '$.changes[0]') AS "check", 'ask:' || a.id AS held FROM asks a JOIN events e ON e.kind = 'plan.proposed' AND e.writer = 'core' AND json_extract(e.data, '$.ask') = 'ask:' || a.id, json_each(e.data, '$.steps') s
+        WHERE a.status IN ('open', 'later') AND json_extract(s.value, '$.changes[1]') = ?
+      UNION ALL SELECT json_extract(c.value, '$.check'), json_extract(c.value, '$.task') FROM events e, json_each(e.data, '$.checks') c WHERE e.kind = 'goal.locked'`, [taskIn(slug)])) as { check: string; held: string }[];
+    return new Map(rows.filter((r) => checks.includes(r.check) && (r.held.startsWith('ask:') || r.held.startsWith(`${slug}#`))).map((r) => [r.check, r.held]));
+  }
+
   private async look(t: Turn, before: State): Promise<void> {
     const commit = await this.o.head(t.repo, t.space);
     const seen = await this.compare(t, before, commit).catch((error: unknown): Seen => ({ job: null, run: null, requests: 0, more: 0, refused: shorten(scrubText(said(error)), 4000), candidates: waiting(before) }));
@@ -180,11 +189,16 @@ export class Differences {
     try {
       if (reference.kind === 'recording' && this.o.plant === 'difference-compares-by-model') await this.submit(t, commit, against);
       const { job, run, requests, differ, dropped } = await (reference.kind === 'recording' ? this.fromRecording(reference, result) : this.fromJob(t, commit, against));
-      const fresh = differ.map((x): Item => ({ x, c: candidateOf(reference.command, x.request, x.answer) }));
-      const kept = await this.kept(t.repo, fresh.map(({ c }) => c.key));
       const carried = waiting(s);
-      const queue: Item[] = [...carried.map((c) => ({ c })), ...fresh.filter(({ c }) => !carried.some((w) => w.key === c.key) && !left({ ...s, kept }, c))];
-      const candidates = [...dropped, ...fresh.flatMap(({ c }): Candidate[] => (kept.has(c.key) ? [{ ...c, outcome: 'kept', decision: kept.get(c.key)! }] : []))];
+      const fresh = differ.map((x): Item => ({ x, c: candidateOf(reference.command, x.request, x.answer) })).filter(({ c }) => !carried.some((w) => w.key === c.key));
+      const kept = await this.kept(t.repo, fresh.map(({ c }) => c.key));
+      const unsettled = fresh.filter(({ c }) => !left({ ...s, kept }, c));
+      const elsewhere = await this.inAnotherRun(t.slug, unsettled.map(({ c }) => c.check!));
+      const queue: Item[] = [...carried.map((c) => ({ c })), ...unsettled.filter(({ c }) => !elsewhere.has(c.check!))];
+      const candidates = [
+        ...dropped, ...unsettled.flatMap(({ c }) => (elsewhere.has(c.check!) ? [{ ...c, why: `another run already holds it: ${elsewhere.get(c.check!)}` }] : [])),
+        ...fresh.flatMap(({ c }): Candidate[] => (kept.has(c.key) ? [{ ...c, outcome: 'kept', decision: kept.get(c.key)! }] : [])),
+      ];
       for (let weighed = 0, rows = 0; queue.length && rows < ROWS && weighed < WEIGHED && !this.o.closed();) {
         const batch = await Promise.all(queue.splice(0, ROWS - rows).map((item) => this.weigh(reference.command, item, result, against)));
         candidates.push(...batch);
@@ -290,7 +304,7 @@ export class Differences {
   }
   private plan(t: Turn, rows: Candidate[]): { steps: { does: string; changes: string[]; undo: string; public: boolean; cost: number }[]; diff: string } {
     return {
-      steps: rows.map((c) => ({ does: `Add the check that ${quoted(valueOf(c.request))} is answered ${quoted(valueOf(c.answer!))}, as the reference answers it, and file the task that makes it pass`, changes: [c.check!, `a task in ${t.slug}`], undo: 'close the task it filed', public: true, cost: 0 })),
+      steps: rows.map((c) => ({ does: `Add the check that ${quoted(valueOf(c.request))} is answered ${quoted(valueOf(c.answer!))}, as the reference answers it, and file the task that makes it pass`, changes: [c.check!, taskIn(t.slug)], undo: 'close the task it filed', public: true, cost: 0 })),
       diff: sha256Hex(canonicalize(rows.map((c) => c.sha256))),
     };
   }
