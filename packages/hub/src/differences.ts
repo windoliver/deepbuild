@@ -119,9 +119,9 @@ export class Differences {
     if (locked) return;
     const due = !t.paused && this.due(t, s);
     const ahead = due ? await this.ahead(t) : undefined;
-    if (ahead) this.waits.set(t.ask, ahead);
-    else this.waits.delete(t.ask);
+    if (due) this.waits.set(t.ask, ahead ?? 'its comparison is running');
     if (due && !ahead) await this.look(t, s);
+    if (!ahead) this.waits.delete(t.ask);
     this.settled.set(t.ask, state);
   }
 
