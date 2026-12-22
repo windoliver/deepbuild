@@ -3220,6 +3220,10 @@
           "spec": "* path=../deep-canvas-scene3d",
           "why": "Issue #5990: a race's line is a curve@1 sampled as the canvas samples it, for the course race.lib@1 reads."
         },
+        "deep-canvas-geo": {
+          "spec": "* path=../deep-canvas-geo",
+          "why": "Issue #1269: roads@1's table is built from a geo.shapes@1 asset's lines, read by the geo module's own reader and placed by its projection."
+        },
         "deep-canvas-marks": {
           "spec": "* path=../deep-canvas-marks",
           "why": "Issue #934: tiles.agree expands the terrain recipe tiles.terrain@1 through its own expand, so a library is held to the recipe itself."
