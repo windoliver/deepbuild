@@ -153,7 +153,7 @@
   },
   "logic": {
     "version": "1.0.0",
-    "digest": "b2c07dc8f73053bab0b09bb8d4d6ffdec6eb1946e8d4d797aa536a49b6d6aa20",
+    "digest": "64a03a20d03e31285098ba77168915d8a7b83434ccef49cc51c190493141c213",
     "verdict": "PASS",
     "parts": {
       "fixtures": "PASS",

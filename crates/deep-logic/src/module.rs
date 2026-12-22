@@ -46,7 +46,7 @@ pub const INTERFACE: &str = "logic@1";
 pub const STATE: &str = "logic.state";
 /// A step at 60 Hz, in flicks: the rate of a document whose items name none.
 const STEP: i64 = 11_760_000;
-const SHELL_PARAMS: [(&str, &str); 6] = [
+const SHELL_PARAMS: [(&str, &str); 7] = [
     (
         "screens",
         "{screen ID → {doc, controls?: {control ID → {kind: press | toggle | slider | choice | drag_along, item: item ID, text?: item ID, row?: u32, does?: resume | back | quit | {go: screen ID} | {start: index | selected} | {select: index} | {set: name}, enabled?: bool | expr, range?: [min, max], increment?: number, options?: [number]}}, focus?: [control ID], prompts?: {item ID → {action: confirm | back | pause | adjust}}, back?: screen ID, modal?: bool, ends?: integer}}",
@@ -64,6 +64,10 @@ const SHELL_PARAMS: [(&str, &str); 6] = [
     (
         "pause",
         "{keys?: [key], pad?: [name], button?: {corner?: top_left | top_right, size?: px}}",
+    ),
+    (
+        "replays",
+        "[{on: {kind: <logic ID>.<kind>, where?: expr}, before?: s, after?: s, rate?: number | text (p/q) | [p, q], camera: item ID, move?: hold | pan | orbit | {follow: [[m, m, m]]}, keep?: [item ID], screen: screen ID}] ≤ 8",
     ),
 ];
 /// The params a logic item takes here: every field the logic check reads (`piece::declared`) and
