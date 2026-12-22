@@ -1,0 +1,7 @@
+Base commit: 658b8cd64158f2614387fa0854ac6945eecf2e83.
+Command: NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/1616 --no-file-parallelism --testTimeout=3600000 --hookTimeout=3600000
+
+Result at the base: not run yet. At this commit the Rust binaries deep-hook, deep-evidence and deep-show were still
+waiting for the machine's build grant, so none of the three test files has run: vehicle-job.test.ts and
+typed-radius.test.ts need a hub, and wheel-roll.test.ts needs deep-show.
+Typecheck: node node_modules/typescript/bin/tsc -p tests/acceptance/1616/tsconfig.json reports no error.
