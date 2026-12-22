@@ -416,8 +416,7 @@ deep-hook writes each spooled request as one append of one line. The hub skips a
 
 ```
 export default function (deep: Deep) {
-  deep.on(event, handler)              // session.start · tool.before · tool.after · prompt.submit
-                                     // agent.stop · pr.opened · merged · released · schedule
+  deep.on(event, handler)              // session.start · tool.before · tool.after · prompt.submit · agent.stop · pr.opened · merged · released · schedule
                                      // handler → { context?, deny? }: add context for the agent, or deny with a reason
                                      // outside DeepBuild's signed release, both fill templates the manifest declares, with typed values only
   deep.registerCheck(type, runner)     // runner(spec, ctx) → { outcome, testsRun, failures[], evidence[] }
@@ -437,8 +436,7 @@ export default function (deep: Deep) {
                                      // fixture: { start, make, run }: the source's own world, where its kit makes and undoes changes, since a kit can't change a real host
   deep.lease(resource, mode)            // resource: { kind, key }, its kind a lease.kind@1 a plug-in declares as data; mode: exclusive | shared
                                      // → a lease held by the caller, or a refusal naming the holder; it ends only on proof, never on its expiry
-  deep.registerView(name, panel, area) // a JavaScript panel in the app, run by deep-panel-runtime
-                                     // in a guest that imports only DeepBuild's modules, or an export
+  deep.registerView(name, panel, area) // a JavaScript panel in the app, run by deep-panel-runtime in a guest that imports only DeepBuild's modules, or an export
                                      // area: sidebar · home · a tab in any panel · the line, or replace a shipped view
   deep.readNow(view)                   // re-read every source a view binds, each through its quota
   deep.registerLayer(name, layer)      // a map layer: rows(project) → rows and links, each row with its anchor and what supports it (R2) · children(id, level) → rows, called only when that level is reached; every answer is recorded
@@ -472,7 +470,7 @@ export default function (deep: Deep) {
   deep.registerJobTool(kind, tool)     // a tool for a registered kind, a hosted model among them: { name@version, params, run, qualification } (R6)
   deep.canvas.read(doc, query)         // a revision's evaluated values and occurrences by stable ID, with content keys; read only
   deep.canvas.play(piece, run)         // a piece played headless in a replica from a seed and entries: its track, values and frames by hash
-  deep.canvas.replicas(want)           // how many of a check's runs may play at once, granted from the machine's cores and memory
+  deep.canvas.replicas(want)           // how many runs of a check may play at once, by cores and memory
   deep.registerModel(name, endpoint, host?) // a model the runner can use, such as a vLLM server here or on one of your hosts; runs under that machine's GPU lease, cost in GPU-hours (R3)
   deep.send(message)                   // anything that leaves your machine for a person: an ask, or a standing rule
   deep.registerChannel(name, channel)  // a way to reach you: deliver({ summary, link, thread_key }) → delivered | stalled | timed_out (R2)
@@ -480,8 +478,7 @@ export default function (deep: Deep) {
   deep.channel.fetch(call, request)    // a channel's one call to its own service, only during a send or read of its own: GET or POST to a path on the host the channel was granted, answered through the hub (R2)
   deep.registerRoute(route)            // "<METHOD> <path>": an HTTP route served on 127.0.0.1, which reaches the plug-in only once you turn it on; the host refuses a request a browser sent (one with an Origin or a Sec-Fetch-Site header) and one whose Host isn't the listener's, before the plug-in sees it
   deep.provide(name@major, kind, schema) // an output other pieces may use: readings, actions, notice kinds, views or checks
-  deep.use(name@major, { from?, optional? }) // an output interface; the hub resolves it by type to an installed provider,
-                                     // the one named in from first; typed and pinned to a version
+  deep.use(name@major, { from?, optional? }) // an output interface; the hub resolves it by type to an installed provider, the one named in from first; typed and pinned to a version
   deep.read(name@major)                // an interface the plug-in uses, read through the provider its use resolved to: the value, with a handle its model jobs may take, or missing when none provides it
   deep.call(name@major, input)         // an action the plug-in uses, called through that edge: a read runs, and a change or a send asks you first, naming the caller; it never borrows the provider's grant
   deep.stream(name, panel)             // ordered output for one panel, with backpressure; never written to the record
