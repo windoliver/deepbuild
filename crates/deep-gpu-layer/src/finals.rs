@@ -473,10 +473,12 @@ pub(crate) struct Run {
     pending: Option<Pending>,
 }
 
+type Found = (String, Vec<Value>, Value);
+
 struct Pending {
     n: u64,
     key: String,
-    cached: Option<(String, Vec<Value>, Value)>,
+    cached: Option<Found>,
     reference: Option<Reference>,
     match_s: f64,
 }
@@ -582,7 +584,7 @@ impl Run {
         hex(k.to_string().as_bytes())
     }
 
-    fn cached(&self, key: &str) -> Option<(String, Vec<Value>, Value, Vec<[f32; 4]>)> {
+    fn cached(&self, key: &str) -> Option<(Found, Vec<[f32; 4]>)> {
         let store = self.store.as_ref()?;
         let record: Value =
             serde_json::from_slice(&std::fs::read(record_path(store, key)).ok()?).ok()?;
@@ -592,12 +594,8 @@ impl Run {
             return None;
         }
         let light = bytemuck::pod_collect_to_vec::<u8, [f32; 4]>(&bytes);
-        Some((
-            hash,
-            record["match"].as_array().cloned().unwrap_or_default(),
-            record["adapter"].clone(),
-            light,
-        ))
+        let matched = record["match"].as_array().cloned().unwrap_or_default();
+        Some(((hash, matched, record["adapter"].clone()), light))
     }
 
     pub(crate) fn before(
@@ -616,9 +614,7 @@ impl Run {
         }
         let key = self.key(n);
         let (cached, light, reference, match_s) = match self.cached(&key) {
-            Some((hash, matched, adapter, light)) => {
-                (Some((hash, matched, adapter)), Some(light), None, 0.0)
-            }
+            Some((found, light)) => (Some(found), Some(light), None, 0.0),
             None => {
                 session3::ask_final(app, None);
                 let started = std::time::Instant::now();
