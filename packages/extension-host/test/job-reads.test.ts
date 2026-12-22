@@ -19,6 +19,7 @@ const FILES: Record<string, string> = {
   'alone.mjs': "const dot = '.'; const up = '../..'; const root = '/';\n",
   'computed.mjs': 'const lib = await import(`./${process.argv[2]}.mjs`);\n',
   'required.mjs': "require('./lib/' + name);\n",
+  'loose.mjs': "require('./lib/shared'); readFileSync(here + '/table.json');\n",
   'unnamed.txt': 'first',
 };
 mkdirSync(join(dir, 'lib'), { recursive: true });
@@ -31,11 +32,13 @@ const NAMED = ['deep.mjs', 'fonts/a.otf', 'fonts/b.otf', 'lib/package.json', 'li
 it('counts a tool\'s entry, what its counted scripts name by a quoted path, a named folder whole and each package.json above them', () => {
   expect(readsOf(dir, 'named.mjs')).toEqual(NAMED);
   expect(readsOf(dir, 'alone.mjs')).toEqual(['alone.mjs']);
+  expect(readsOf(dir, 'loose.mjs')).toEqual(['deep.mjs', 'lib/package.json', 'lib/shared.mjs', 'loose.mjs', 'table.json']);
 });
 
 it('counts the whole folder for a tool that imports or requires by a computed path', () => {
   expect(readsOf(dir, 'computed.mjs')).toBeUndefined();
   expect(readsOf(dir, 'required.mjs')).toBeUndefined();
+  expect(readsOf(dir, 'Named.mjs'), 'an entry spelled otherwise than its file').toBeUndefined();
   expect(buildOf(dir, 'computed.mjs', undefined, new Set(), readsOf(dir, 'computed.mjs'))).toBe(packageDigest(dir));
 });
 

@@ -272,11 +272,13 @@ function files(dir: string, at = ''): string[] {
     .flatMap((d) => (d.isDirectory() ? files(dir, join(at, d.name)) : [join(at, d.name)]));
 }
 const COMPUTED_LOAD = /\b(?:import|require)\s*\(\s*(?!(?:'[^'\n]*'|"[^"\n]*"|`[^`$]*`)\s*[,)])/;
+const MOST_GRANTS = 64;
 const QUOTED = /(['"`])((?:\\.|(?!\1)[^\\\n])*)\1/g;
 export function readsOf(dir: string, entry: string): string[] | undefined {
   const all = files(dir).map((f) => f.split(sep).join('/'));
   const counted = new Set<string>();
   const queue = [posix.normalize(entry.split(sep).join('/'))];
+  if (!all.includes(queue[0]!)) return undefined;
   for (let at = queue.pop(); at !== undefined; at = queue.pop()) {
     if (counted.has(at)) continue;
     counted.add(at);
@@ -285,16 +287,16 @@ export function readsOf(dir: string, entry: string): string[] | undefined {
       if (all.includes(scope)) queue.push(scope);
       if (up === '.') break;
     }
-    if (!/\.[cm]?js$/.test(at)) continue;
+    if (!/\.[cm]?[jt]s$/.test(at)) continue;
     const text = readFileSync(join(dir, at), 'utf8');
     if (COMPUTED_LOAD.test(text)) return undefined;
     for (const [, , path] of text.matchAll(QUOTED)) {
-      if (!path || /^[./]*$/.test(path) || path.startsWith('/')) continue;
-      const named = posix.join(posix.dirname(at), path);
-      if (!named.startsWith('..')) queue.push(...all.filter((f) => f === named || f.startsWith(`${named}/`)));
+      if (/^[./]*$/.test(path ?? '')) continue;
+      const named = posix.join(posix.dirname(at), path!.replace(/^\/+/, ''));
+      if (!named.startsWith('..')) queue.push(...all.filter((f) => f === named || f.startsWith(`${named}/`) || f.startsWith(`${named}.`)));
     }
   }
-  return counted.size === all.length ? undefined : [...counted].sort();
+  return counted.size === all.length || counted.size > MOST_GRANTS ? undefined : [...counted].sort();
 }
 /**
  * A tool's build: the digest of its files as installed, by path, mode and bytes, so the same files anywhere, at any
