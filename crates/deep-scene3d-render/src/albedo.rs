@@ -40,11 +40,12 @@ pub(super) fn dfg_table() -> Vec<[f32; 4]> {
     out
 }
 
-pub(super) fn sheen_albedo(nv: f64, rough: f64) -> f64 {
-    use std::f64::consts::PI;
-    const T: u32 = 128;
-    const P: u32 = 64;
-    let a = rough.max(1e-3).powi(2);
+pub(super) fn sheen_d(nh: f64, a: f64) -> f64 {
+    let sin2 = (1.0 - nh * nh).max(1e-7);
+    (2.0 + 1.0 / a) * sin2.powf(0.5 / a) / (2.0 * std::f64::consts::PI)
+}
+
+pub(super) fn sheen_v(nv: f64, nl: f64, a: f64) -> f64 {
     let l = |x: f64| {
         let t = (1.0 - a) * (1.0 - a);
         let m = |p: f64, q: f64| p + (q - p) * t;
@@ -52,30 +53,35 @@ pub(super) fn sheen_albedo(nv: f64, rough: f64) -> f64 {
             + m(-1.97760, -1.27393) * x
             + m(-4.32054, -4.85967)
     };
-    let half = l(0.5);
     let lambda = |c: f64| {
         if c < 0.5 {
             l(c).exp()
         } else {
-            (2.0 * half - l(1.0 - c)).exp()
+            (2.0 * l(0.5) - l(1.0 - c)).exp()
         }
     };
-    let seen = 1.0 + lambda(nv);
+    (1.0 / ((1.0 + lambda(nv) + lambda(nl)) * 4.0 * nv * nl)).clamp(0.0, 1.0)
+}
+
+pub(super) fn sheen_albedo(nv: f64, rough: f64) -> f64 {
+    use std::f64::consts::PI;
+    const T: u32 = 128;
+    const P: u32 = 64;
+    let a = rough.max(1e-3).powi(2);
     let v = [(1.0 - nv * nv).sqrt(), 0.0, nv];
     let mut e = 0.0;
     for ti in 0..T {
         let th = (f64::from(ti) + 0.5) * PI / 2.0 / f64::from(T);
         let (st, ct) = th.sin_cos();
-        let vis = (1.0 / ((seen + lambda(ct)) * 4.0 * nv * ct)).clamp(0.0, 1.0);
+        let vis = sheen_v(nv, ct, a);
         for pi in 0..P {
             let ph = (f64::from(pi) + 0.5) * 2.0 * PI / f64::from(P);
             let h = [v[0] + st * ph.cos(), v[1] + st * ph.sin(), v[2] + ct];
             let nh = h[2] / (h[0] * h[0] + h[1] * h[1] + h[2] * h[2]).sqrt();
-            let sin2 = (1.0 - nh * nh).max(1e-7);
-            e += (2.0 + 1.0 / a) * sin2.powf(0.5 / a) / (2.0 * PI) * vis * ct * st;
+            e += sheen_d(nh, a) * vis * ct * st;
         }
     }
-    (e * ((PI / 2.0 / f64::from(T)) * (2.0 * PI / f64::from(P)))).min(1.0)
+    e * ((PI / 2.0 / f64::from(T)) * (2.0 * PI / f64::from(P)))
 }
 
 pub(super) fn sheen_table() -> Vec<[f32; 4]> {
@@ -87,6 +93,7 @@ pub(super) fn sheen_table() -> Vec<[f32; 4]> {
         })
         .collect();
     let dims = sent.iter().map(|row| {
+        let row = row.map(|e| e.min(1.0));
         row.map(|seen| {
             (0..63)
                 .map(|k| seen.max((row[k] + row[k + 1]) / 2.0) * (2 * k + 1) as f64 / 3969.0)

@@ -83,6 +83,7 @@ mod particles;
 mod pass_trail;
 mod passes;
 mod physics;
+mod planted_doc;
 mod plugin;
 mod print2d;
 mod probes;
@@ -1194,6 +1195,7 @@ impl Planted {
                         .chain(op_arrays::PLANTED)
                         .chain(deep_physics_rapier::ragdoll::PLANTED)
                         .chain(finals::PLANTED)
+                        .chain(planted_doc::PLANTED)
                         .chain(deep_scene3d_render::path::PLANTED.map(|p| p.0))
                         .find(|p| *p == name)?,
                 )

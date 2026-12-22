@@ -251,7 +251,7 @@ const usage = [
   'deep kinds --dump <folder> | --diff <a> <b>   the canvas core\'s listing as JSON, or two listings compared',
   'deep inbox [--json]   your open asks',
   'deep open <address>   opens ask/<id>, session/<id>, project/<id> or page/<name> in the app, or the newest thing tied to a PR or issue URL, "#n", commit, branch, session ID or agent app link',
-  'deep inbox answer <ask> [--] <option>   answer one, with an option as deep inbox printed it *',
+  'deep inbox answer <ask> [--rows <n,...>] [--] <option>   answer one, with an option as deep inbox printed it, for all its rows or those you name *',
   'deep inbox hand-on <ask> <person> --why <line>   hand one on to the person who should answer it *',
   'deep race <issue>   its sessions race, and the first PASS is kept',
   'deep start approve --repo <path> --issues <n,...> --agents <agent,...> [--home <agent>=<folder> ...] [--mode <agent>=<mode> ...] --at-once <n> --plan-share <percent> [--until <ISO time>] [--host <host> ...] [--json]   asks you to approve sessions that start without your Send',

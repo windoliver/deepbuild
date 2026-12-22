@@ -1158,7 +1158,7 @@ fn extra_lobes(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, s: Surface, a2: f32, df
     var out = mix(dielectric, metal, s.metallic);
     if max3(sheen.rgb) > 0.0 {
         let e = max3(sheen.rgb);
-        let scale = min(1.0 - e * s.sheen_ev, 1.0 - e * sheen_e(nl, sheen.w));
+        let scale = min(1.0 - e * s.sheen_ev, 1.0 - e * sheen_e(nl, sheen.w, 1.0));
         var f_sheen = vec3<f32>(0.0);
         if !back {
             let a = max(sheen.w, 1e-3) * max(sheen.w, 1e-3);
@@ -1347,7 +1347,7 @@ fn with_lobes(in: MeshOut, n: vec3<f32>, s0: Surface) -> Surface {
     let sheen = lobe(s.k, 0u);
     if max3(sheen.rgb) > 0.0 {
         let v = view_at(in.world);
-        s.sheen_ev = sheen_e(max(dot(n, v), 1e-4), sheen.w);
+        s.sheen_ev = sheen_e(max(dot(n, v), 1e-4), sheen.w, 1.0);
     }
     let film = lobe(s.k, 5u);
     if film.z > 0.0 {
@@ -1378,7 +1378,7 @@ fn with_lobes(in: MeshOut, n: vec3<f32>, s0: Surface) -> Surface {
         s.flake = normalize(mix(rotate_q(q, fp), n, wide));
         s.flake_a2 = min(ca * ca + wide * 2.0 * spread, 1.0);
     }
-    return s;
+    return with_slabs(in, n, s);
 }
 
 // #446's planted wrong program: the filter disk sized in the cascade's own texels.

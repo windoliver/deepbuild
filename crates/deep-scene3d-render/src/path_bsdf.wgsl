@@ -138,6 +138,9 @@ fn regularize(b: ptr<function, Bsdf>) {
     (*b).ca = alpha_of((*b).crough);
     (*b).grough = max((*b).grough, REGULAR_ROUGHNESS);
     (*b).ga = alpha_of((*b).grough);
+    for (var i = 0u; i < (*b).stack; i++) {
+        stack[i].rough = max(stack[i].rough, select(0.0, REGULAR_ROUGHNESS, slab_mirrors(stack[i])));
+    }
 }
 
 fn luminance(c: vec3<f32>) -> f32 {
@@ -248,6 +251,7 @@ struct Bsdf {
     phase: bool,
     planted: u32,
     hero: u32,
+    stack: u32,
 };
 
 fn fresnel_pick(b: Bsdf, r: vec3<f32>) -> f32 {
@@ -629,6 +633,9 @@ fn lobe_sample(k: u32, b: Bsdf, wo: vec3<f32>, u_lobe: f32, u4: vec4<f32>) -> Sa
 }
 
 fn lobe_is_delta(k: u32, b: Bsdf) -> bool {
+    if b.stack > 0u {
+        return slab_is_delta(stack[k]);
+    }
     if k == L_METAL || k == L_SPEC {
         return b.a <= DELTA_ALPHA;
     }
@@ -677,6 +684,10 @@ fn lobe_scale(k: u32, b: Bsdf, iz: f32) -> f32 {
 }
 
 fn bsdf_weights(b: ptr<function, Bsdf>, wo: vec3<f32>) {
+    if (*b).stack > 0u {
+        stack_weights(b, wo);
+        return;
+    }
     let mu = max(wo.z, 1e-4);
     let coated = coat_share(*b, mu);
     (*b).layer = 1.0 - coated;
@@ -719,6 +730,9 @@ fn bsdf_eval(b: Bsdf, wo: vec3<f32>, wi: vec3<f32>) -> vec4<f32> {
     if b.phase {
         return vec4<f32>(vec3<f32>(INV_4PI), INV_4PI);
     }
+    if b.stack > 0u {
+        return stack_eval(b, wo, wi);
+    }
     var f = vec3<f32>(0.0);
     var pdf = 0.0;
     for (var k = 0u; k < LOBES; k++) {
@@ -750,6 +764,9 @@ fn pick_lobe(b: Bsdf, u: f32) -> vec2<f32> {
 }
 
 fn bsdf_sample(b: Bsdf, wo: vec3<f32>, u_lobe: f32, u: vec4<f32>) -> Sampled {
+    if b.stack > 0u {
+        return stack_sample(b, wo, u_lobe, u);
+    }
     let picked = pick_lobe(b, u.x);
     let chosen = u32(picked.x);
     var out: Sampled;

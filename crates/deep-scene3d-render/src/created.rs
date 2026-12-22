@@ -45,6 +45,9 @@ pub fn item_of(solid: &str) -> &str {
 
 /// The extra lobes a material shades, by name, joined with `+` (Material: lobes).
 pub fn lobe_names(l: &deep_canvas_scene3d::light::Lobes) -> Vec<&'static str> {
+    if l.slabs.is_some() {
+        return vec!["slabs"];
+    }
     let lit = |c: [f64; 3]| c.iter().any(|x| *x > 0.0);
     let mut out = Vec::new();
     for (on, name) in [

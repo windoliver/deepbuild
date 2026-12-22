@@ -29,7 +29,7 @@ fn shade_probe_cs(@builtin(global_invocation_id) id: vec3<u32>) {
     let dfg_v = dfg_at(nv, rough);
     let a2 = rough * rough * rough * rough;
     if s.k != 0u {
-        s.sheen_ev = sheen_e(nv, lobe(s.k, 0u).w);
+        s.sheen_ev = sheen_e(nv, lobe(s.k, 0u).w, 1.0);
         shade_lit[at] = vec4<f32>(extra_lobes(n, v, l, s, a2, dfg_v), 0.0);
         return;
     }

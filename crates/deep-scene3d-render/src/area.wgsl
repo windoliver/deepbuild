@@ -103,6 +103,9 @@ fn area_light(li: Light, p: vec3<f32>, n: vec3<f32>, v: vec3<f32>, s: Surface, a
         e = li.color.rgb * 4.0 * max(dot(-l, dir), 0.0) * max(dot(n, l), 0.0) / d2;
     }
     var out = lobes(n, v, irradiance / max(length(irradiance), 1e-9), s, a2, dfg_v).diffuse * e;
+    if slabs_on(s.k) {
+        out = slab_spread(n, v, normalize(li.pos.xyz - p), s) * e;
+    }
     let rr = reflect(-v, n);
     let toward = dot(rr, dir);
     var q = p - dir * dot(p - li.pos.xyz, dir);
@@ -123,11 +126,16 @@ fn area_light(li: Light, p: vec3<f32>, n: vec3<f32>, v: vec3<f32>, s: Surface, a
     let facing = dot(-l, dir);
     if nl > 0.0 && facing > 0.0 {
         let a = sqrt(sqrt(a2));
-        let wide = clamp(a + 0.5 * sqrt(area / PI) * inverseSqrt(d2), 0.0, 1.0);
+        let widened = 0.5 * sqrt(area / PI) * inverseSqrt(d2);
+        let wide = clamp(a + widened, 0.0, 1.0);
         let a2w = wide * wide * wide * wide;
         let energy = a2 / max(a2w, 1e-8);
         let seen = emission_at(li, st, 2.0 * a * sqrt(d2));
-        out += lobes(n, v, l, s, a2w, dfg_v).spec * energy * radiance * seen * area * facing / d2 * nl;
+        var spec = lobes(n, v, l, s, a2w, dfg_v).spec * energy;
+        if slabs_on(s.k) {
+            spec = slab_lobes(n, v, l, s, a2, widened).spec;
+        }
+        out += spec * radiance * seen * area * facing / d2 * nl;
     }
     return out;
 }
