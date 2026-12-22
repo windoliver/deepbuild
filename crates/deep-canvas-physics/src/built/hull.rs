@@ -25,9 +25,25 @@ struct Working {
     outside: Vec<usize>,
 }
 
-fn plane(p: &[V3], v: [usize; 3]) -> (V3, f64) {
-    let n = unit(cross(sub(p[v[1]], p[v[0]]), sub(p[v[2]], p[v[0]]))).unwrap_or([0.0; 3]);
-    (n, dot(n, p[v[0]]))
+type Cell = [i128; 3];
+
+fn between(a: Cell, b: Cell) -> Cell {
+    [b[0] - a[0], b[1] - a[1], b[2] - a[2]]
+}
+
+fn area(cells: &[Cell], [a, b, c]: [usize; 3]) -> Cell {
+    let [ux, uy, uz] = between(cells[a], cells[b]);
+    let [vx, vy, vz] = between(cells[a], cells[c]);
+    [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx]
+}
+
+fn volume(cells: &[Cell], v: [usize; 3], i: usize) -> i128 {
+    let (n, w) = (area(cells, v), between(cells[v[0]], cells[i]));
+    n[0] * w[0] + n[1] * w[1] + n[2] * w[2]
+}
+
+fn largest_power_of_two_within(x: f64) -> f64 {
+    f64::from_bits(x.to_bits() & (0xfff << 52))
 }
 
 pub fn tolerance(points: &[V3]) -> f64 {
@@ -81,32 +97,47 @@ pub fn hull(input: &[V3]) -> Option<Hull> {
     if d3 <= eps {
         return None;
     }
-    let simplex = [i0, i1, i2, i3];
-    let centre = simplex
+    let cell = largest_power_of_two_within(eps);
+    let cells: Vec<Cell> = p
         .iter()
-        .fold([0.0; 3], |c, &i| [0, 1, 2].map(|k| c[k] + p[i][k] / 4.0));
-    let mut faces: Vec<Working> = Vec::new();
-    for v in [[i0, i1, i2], [i0, i3, i1], [i0, i2, i3], [i1, i3, i2]] {
-        let (n, d) = plane(&p, v);
-        let v = if dot(n, centre) - d > 0.0 {
-            [v[0], v[2], v[1]]
-        } else {
-            v
-        };
-        let (n, d) = plane(&p, v);
-        faces.push(Working {
+        .map(|q| q.map(|c| (c / cell).round() as i128))
+        .collect();
+    if volume(&cells, [i0, i1, i2], i3) == 0 {
+        return None;
+    }
+    let working = |v: [usize; 3]| {
+        let n = unit(area(&cells, v).map(|c| c as f64)).unwrap_or([0.0; 3]);
+        Working {
             v,
             n,
-            d,
+            d: dot(n, p[v[0]]),
             alive: true,
             outside: Vec::new(),
-        });
-    }
-    for (i, q) in p.iter().enumerate() {
-        if simplex.contains(&i) {
-            continue;
         }
-        if let Some(f) = faces.iter_mut().find(|f| dot(f.n, *q) - f.d > eps) {
+    };
+    let above = |f: &Working, i: usize| {
+        let s = dot(f.n, p[i]) - f.d;
+        match s.abs() > 2.0 * eps {
+            true => s > 0.0,
+            false => volume(&cells, f.v, i) > 0,
+        }
+    };
+    let simplex = [i0, i1, i2, i3];
+    let mut faces: Vec<Working> = [
+        [i0, i1, i2, i3],
+        [i0, i3, i1, i2],
+        [i0, i2, i3, i1],
+        [i1, i3, i2, i0],
+    ]
+    .map(
+        |[a, b, c, other]| match volume(&cells, [a, b, c], other) > 0 {
+            true => working([a, c, b]),
+            false => working([a, b, c]),
+        },
+    )
+    .into();
+    for i in (0..p.len()).filter(|i| !simplex.contains(i)) {
+        if let Some(f) = faces.iter_mut().find(|f| above(f, i)) {
             f.outside.push(i);
         }
     }
@@ -124,7 +155,7 @@ pub fn hull(input: &[V3]) -> Option<Hull> {
             })?
             .0;
         let visible: Vec<usize> = (0..faces.len())
-            .filter(|&k| faces[k].alive && dot(faces[k].n, p[apex]) - faces[k].d > eps)
+            .filter(|&k| faces[k].alive && above(&faces[k], apex))
             .collect();
         let edges: BTreeSet<(usize, usize)> = visible
             .iter()
@@ -146,21 +177,9 @@ pub fn hull(input: &[V3]) -> Option<Hull> {
             orphans.extend(faces[k].outside.drain(..).filter(|&i| i != apex));
         }
         let first = faces.len();
-        for (a, b) in horizon {
-            let (n, d) = plane(&p, [a, b, apex]);
-            faces.push(Working {
-                v: [a, b, apex],
-                n,
-                d,
-                alive: true,
-                outside: Vec::new(),
-            });
-        }
+        faces.extend(horizon.into_iter().map(|(a, b)| working([a, b, apex])));
         for i in orphans {
-            if let Some(f) = faces[first..]
-                .iter_mut()
-                .find(|f| dot(f.n, p[i]) - f.d > eps)
-            {
+            if let Some(f) = faces[first..].iter_mut().find(|f| above(f, i)) {
                 f.outside.push(i);
             }
         }
@@ -295,5 +314,35 @@ pub fn outer(points: &[V3]) -> Option<Vec<V3>> {
             Some(next) if next.len() <= MAX_POINTS => best = next,
             _ => return Some(best),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_hull_of_a_turned_box_of_small_faces_is_the_whole_box() {
+        let turned = |[i, j, k]: [i32; 3]| {
+            let [x, y, z] = [i, j, 2 * k].map(|c| f64::from(c) / 3.0);
+            let (a, b) = (0.8 * x - 0.6 * y, 0.6 * x + 0.8 * y);
+            [a, (12.0 * b - 5.0 * z) / 13.0, (5.0 * b + 12.0 * z) / 13.0]
+                .map(|c| f64::from(c as f32))
+        };
+        let drawn: Vec<V3> = (0..64)
+            .map(|c| [c % 4, c / 4 % 4, c / 16])
+            .filter(|at| at.iter().any(|c| c % 3 == 0))
+            .map(turned)
+            .collect();
+        let h = hull(&drawn).expect("a hull");
+        let filled: f64 = h
+            .faces
+            .iter()
+            .map(|f| {
+                let [a, b, c] = f.v.map(|i| h.points[i]);
+                dot(a, cross(b, c)) / 6.0
+            })
+            .sum();
+        assert!((filled - 2.0).abs() < 1e-6, "{filled} m³ of 2 m³");
     }
 }
