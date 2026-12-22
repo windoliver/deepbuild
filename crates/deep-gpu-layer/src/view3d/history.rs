@@ -260,6 +260,7 @@ impl Run {
             let frame = Frame {
                 layer: e.layer,
                 layers: self.schedule.layers(),
+                step: e.k,
                 jitter: rules::jitter(e.k),
                 resolve: last.then(|| (self.look.clone(), resolve.clone())),
             };

@@ -395,6 +395,10 @@ fn rays(doc: &Map<String, Value>, p: Option<&Value>) -> Result<crate::light::Ray
                 _ => return Err(bad("gi/bounces")),
             },
         };
+        out.history = match g.get("history") {
+            None => false,
+            Some(v) => v.as_bool().ok_or(bad("gi/history"))?,
+        };
     }
     if let Some(s) = p.get("per_sample") {
         let s = s.as_object().ok_or(bad("per_sample"))?;

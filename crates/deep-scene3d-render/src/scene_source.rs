@@ -30,7 +30,7 @@ const SHADER: &str = concat!(
 );
 
 const RAY_SHADE: &str = include_str!("ray_shade.wgsl");
-const NO_RAY_SHADE: &str = "fn ray_seen(pos: vec4<f32>, slot: u32) -> f32 { return -1.0; }\nfn ray_lit(lit: ptr<function, f32>, tint: ptr<function, vec3<f32>>, pos: vec4<f32>, ray: u32, receives: bool) {}\n";
+const NO_RAY_SHADE: &str = include_str!("no_ray_shade.wgsl");
 
 pub(crate) fn scene_source(rays: bool) -> String {
     [SHADER, if rays { RAY_SHADE } else { NO_RAY_SHADE }].concat()
