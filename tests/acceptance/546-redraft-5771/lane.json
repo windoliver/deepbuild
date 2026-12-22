@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: web-ceiling.test.ts runs deep-logic and deep-show from this checkout's target/debug (or DEEP_BIN_DIR) and builds nothing, so it reads the binaries another suite's build may be relinking; its bakes run steps of about 7,500,000 fuel", "timed": [], "slow": [] }

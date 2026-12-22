@@ -1,0 +1,12 @@
+{
+  "crates/deep-logic/src/budget.rs": [
+    {
+      "find": [
+        "                held(piece.class, item, host)"
+      ],
+      "wrong": [
+        "                held(piece.class, item, \"app\")"
+      ]
+    }
+  ]
+}

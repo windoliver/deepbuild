@@ -1,0 +1,36 @@
+Runs of tests/acceptance/546-redraft-5771 at the base 30da5053676ef6da3bc96bef29271f3685062ccd
+On the Spark (Linux aarch64), unit r5771e, 2026-12-22 UTC. Debug deep-logic and deep-show built at the base under one
+build grant (cargo build --locked -j 1 --bin deep-logic --bin deep-show). Each run:
+node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --no-file-parallelism --reporter=verbose tests/acceptance/546-redraft-5771/
+Logs: ~/runs/r5771e/out on the Spark.
+
+1. record.mjs at the base, 03:13:06Z, 1-minute load 16.04: exit 0, wrote recorded.json
+   120 Hz, figure: app ceiling 7,614,213, web ceiling 7,537,688; shares [8, 8, 8, 445641, 8, 8];
+   the bake's fuel a step 180, 180, 180, 7,575,941, 180, 180; one failure: ceiling, search, step 3, host web, 7,537,688.
+
+2. The suite at the base, 03:13:12Z, 1-minute load 16.12: PASS, exit 0. Test Files 1 passed (1), Tests 4 passed (4).
+   ✓ #546.73b1f110 with on [app, web], a figure's step whose bake fuel lies between the web and app step ceilings deep_kinds publishes passes on the app and fails on the web alone, naming the step, the host web and the ceiling
+   ✓ #546.73b1f110 the bake's fuel and the web failure are the same on macOS and Linux: both equal the recording made on Linux at #5771's load units
+   ✓ #546.73b1f110 a figure whose steps all fit both ceilings, its busiest sized to the web ceiling, passes on the app and reads BLOCKED on the web with one ask, never PASS from fuel alone
+   ✓ #546.73b1f110 the planted logic.budget that passes the web part from fuel alone reads PASS on the piece that fits, and fails this criterion, naming the host web
+
+3. Twin web-held-to-app-ceiling (one line of crates/deep-logic/src/budget.rs, the two binaries rebuilt under their own
+   build grant), 03:13:26Z to 03:21:36Z, 1-minute load 15.99 at its start and 11.93 at its end: FAIL, exit 1.
+   Tests 2 failed | 2 passed (4).
+   × the first test: "on [app, web] the step of 7575941 fuel, past the web ceiling of 7537688, reads BLOCKED, not FAIL"
+     and "on [app, web] 0 failures name the host web, not the one step past its ceiling: []"
+   × the second test: "logic.budget on [app, web] on linux aarch64, against the recording made on linux aarch64 at
+     30da505367: expected 'BLOCKED' to be 'FAIL'"
+   ✓ the third and fourth tests
+
+4. Twin web-passes-from-fuel (one line of crates/deep-logic/src/budget.rs, rebuilt the same way), 03:21:41Z to
+   03:26:42Z, 1-minute load 12.09 at its start and 11.03 at its end: FAIL, exit 1. Tests 1 failed | 3 passed (4).
+   × the third test: "on [app, web] the piece whose steps all fit both ceilings reads PASS on the host web, not
+     BLOCKED until the player's timed run" and "on [app, web] the reading holds 0 blocked rows, 0 of them an ask naming
+     the host web, not one: []"
+   ✓ the first, second and fourth tests
+
+After each twin the line was taken back with git checkout -- crates.
+
+Not run: the suite on macOS, which the second test needs for the criterion's "the same on macOS and Linux" to be read
+there against this Linux recording; and tsc over this folder's tsconfig.json.

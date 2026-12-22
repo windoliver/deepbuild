@@ -1,0 +1,39 @@
+{
+  "made_by": "node tests/acceptance/546-redraft-5771/record.mjs, on the debug deep-logic and deep-show built at commit",
+  "commit": "30da5053676ef6da3bc96bef29271f3685062ccd",
+  "platform": {
+    "os": "linux",
+    "arch": "aarch64"
+  },
+  "hz": 120,
+  "ceilings": {
+    "app": 7614213,
+    "web": 7537688
+  },
+  "shares": [
+    8,
+    8,
+    8,
+    445641,
+    8,
+    8
+  ],
+  "fuel": {
+    "0": 180,
+    "1": 180,
+    "2": 180,
+    "3": 7575941,
+    "4": 180,
+    "5": 180
+  },
+  "failures": [
+    {
+      "rule": "ceiling",
+      "item": "search",
+      "step": 3,
+      "host": "web",
+      "ceiling": 7537688,
+      "fuel": 7575941
+    }
+  ]
+}
