@@ -1,108 +1,141 @@
 use deep_canvas_input::actions::{controls, Spec};
 use deep_canvas_input::keys::Bound;
+use deep_shell::ui::Keystroke;
 use serde_json::{json, Value};
 
 use super::Replica;
 
 struct Routed {
     card: bool,
-    docs: Vec<Value>,
+    page: Option<String>,
+    keys: bool,
+    locked: bool,
+    holder: Value,
+    docs: Vec<(String, Value)>,
     t: i64,
 }
 
-fn row(at: &Routed, kind: &str, target: &Value, fields: Value) -> Value {
-    let mut out = json!({
-        "serial": null, "t": at.t, "kind": kind, "target": target, "delivered_to": null, "control": null,
-        "action": null, "context": null, "entry": null, "dropped": "none", "why": null,
-    });
-    for (k, v) in fields.as_object().into_iter().flatten() {
-        out[k] = v.clone();
-    }
-    out
-}
-
-fn card_presented(at: &Routed, kind: &str, target: &Value) -> Value {
-    row(
-        at,
-        kind,
-        target,
-        json!({"dropped": "router", "why": {"kind": "card_presented"}}),
-    )
-}
-
-fn holds(spec: &Spec, doc: &Value, t: i64, action: usize, code: &str) -> bool {
-    let table = spec.table(doc, t);
-    let mut chords = table.chords(action);
-    chords.any(|b| matches!(b, Bound::Key(chord) if chord.split('+').any(|k| k == code)))
-}
-
-fn key_rows(at: &Routed, code: &str, target: &Value) -> Vec<Value> {
-    let pieces = at.docs.iter().any(|doc| !controls(doc).is_empty());
-    if at.card && pieces {
-        return vec![card_presented(at, "key", target)];
-    }
-    let mut out = Vec::new();
-    for doc in &at.docs {
-        for spec in controls(doc) {
-            let Some((context, held)) = spec
-                .context_at(doc, at.t)
-                .ok()
-                .and_then(|c| spec.contexts.get(c))
-            else {
-                continue;
-            };
-            let action = held.iter().find(|a| holds(&spec, doc, at.t, **a, code));
-            let delivered = json!({"layer": "page", "id": spec.id});
-            out.push(row(at, "key", target, match action {
-                Some(a) => json!({"delivered_to": delivered, "control": spec.id, "context": context, "action": spec.actions[*a].name}),
-                None => json!({"delivered_to": delivered, "control": spec.id, "context": context, "dropped": "control",
-                               "why": {"kind": "no_action", "key": code, "context": context}}),
-            }));
+impl Routed {
+    fn row(&self, kind: &str, target: &Value, fields: Value) -> Value {
+        let mut out = json!({
+            "serial": null, "t": self.t, "kind": kind, "target": target, "delivered_to": null, "control": null,
+            "action": null, "context": null, "entry": null, "dropped": "none", "why": null,
+        });
+        for (k, v) in fields.as_object().into_iter().flatten() {
+            out[k] = v.clone();
         }
+        out
     }
-    out
-}
 
-fn look_rows(at: &Routed, target: &Value) -> Vec<Value> {
-    let looks = at
-        .docs
-        .iter()
-        .flat_map(controls)
-        .filter(|s| s.look.is_some());
-    looks
-        .map(|spec| match at.card {
-            true => card_presented(at, "look", target),
-            false => row(at, "look", target, json!({"control": spec.id, "dropped": "router", "why": {"kind": "pointer_unlocked"}})),
-        })
-        .collect()
-}
+    fn router(&self, kind: &str, target: &Value, why: Value) -> Value {
+        self.row(kind, target, json!({"dropped": "router", "why": why}))
+    }
 
-fn rows(at: &Routed, kind: &str, keys: &[String], target: &Value) -> Vec<Value> {
-    match kind {
-        "press" => keys
-            .iter()
-            .filter_map(|k| deep_app::key_code(k))
-            .flat_map(|(code, _)| key_rows(at, &code, target))
-            .collect(),
-        "hover" => look_rows(at, target),
-        _ => Vec::new(),
+    fn shown(&self) -> Option<&Value> {
+        let page = self.page.as_ref()?;
+        let held = self.docs.iter().find(|(session, _)| session == page);
+        held.map(|(_, doc)| doc)
+    }
+
+    fn any_control(&self) -> bool {
+        self.docs.iter().any(|(_, doc)| !controls(doc).is_empty())
+    }
+
+    fn key(&self, code: &str, target: &Value) -> Vec<Value> {
+        if !self.any_control() {
+            return Vec::new();
+        }
+        if self.card {
+            return vec![self.router("key", target, json!({"kind": "card_presented"}))];
+        }
+        let Some(doc) = self.shown().filter(|_| self.keys) else {
+            let why = json!({"kind": "not_focused", "holder": self.holder});
+            return vec![self.router("key", target, why)];
+        };
+        let specs = controls(doc);
+        let rows = specs.iter().filter_map(|spec| {
+            let at = spec.context_at(doc, self.t).ok()?;
+            let (context, open) = spec.contexts.get(at)?;
+            let table = spec.table(doc, self.t);
+            let pressed = |a: &&usize| {
+                table
+                    .chords(**a)
+                    .any(|by| matches!(by, Bound::Key(chord) if chord == code))
+            };
+            let reached = json!({"delivered_to": {"layer": "page", "id": spec.id}, "control": spec.id, "context": context});
+            let mut row = self.row("key", target, reached);
+            match open.iter().find(pressed) {
+                Some(a) => row["action"] = json!(spec.actions[*a].name),
+                None => {
+                    row["dropped"] = json!("control");
+                    row["why"] = json!({"kind": "no_action", "key": code, "context": context});
+                }
+            }
+            Some(row)
+        });
+        rows.collect()
+    }
+
+    fn look(&self, target: &Value) -> Vec<Value> {
+        let looks = |doc: &Value| -> Vec<Spec> {
+            let specs = controls(doc).into_iter();
+            specs.filter(|s| s.look.is_some()).collect()
+        };
+        if self.card {
+            let any = self.docs.iter().any(|(_, doc)| !looks(doc).is_empty());
+            let why = json!({"kind": "card_presented"});
+            return Vec::from_iter(any.then(|| self.router("look", target, why)));
+        }
+        let specs = self.shown().map(looks).unwrap_or_default();
+        let rows = specs.iter().map(|spec| match self.locked {
+            true => {
+                let reached =
+                    json!({"delivered_to": {"layer": "page", "id": spec.id}, "control": spec.id});
+                self.row("look", target, reached)
+            }
+            false => {
+                let mut row = self.router("look", target, json!({"kind": "pointer_unlocked"}));
+                row["control"] = json!(spec.id);
+                row
+            }
+        });
+        rows.collect()
     }
 }
 
 impl Replica {
     pub(super) fn input_routed(&mut self, kind: &str, act: &Value, locator: &Value) -> u64 {
+        let canvas = self.canvas.clone();
+        let taken = self
+            .cx
+            .update_window(self.window, |_, window, cx| canvas.read(cx).takes(window));
+        let (page, keys, locked) = taken.unwrap_or_default();
         let at = Routed {
             card: self.cx.update(|cx| deep_app::card::showing(cx).is_some()),
+            page,
+            keys,
+            locked,
+            holder: json!(self.focus.as_ref().map(|f| f.summary())),
             docs: self.hub_copy.core(|core| core.page_docs()),
             t: self.clock.t as i64,
         };
-        let keys: Vec<String> = act["keys"]
+        let strokes: Vec<&str> = act["keys"]
             .as_str()
             .unwrap_or_default()
             .split_whitespace()
-            .map(str::to_owned)
             .collect();
-        for input in rows(&at, kind, &keys, locator) {
+        let sent = strokes
+            .iter()
+            .all(|k| Keystroke::parse_with_os(k, deep_app::actions::host()).is_ok());
+        let rows: Vec<Value> = match kind {
+            "press" if sent => {
+                let codes = strokes.iter().filter_map(|k| deep_app::key_code(k));
+                codes.flat_map(|(code, _)| at.key(&code, locator)).collect()
+            }
+            "hover" => at.look(locator),
+            _ => Vec::new(),
+        };
+        for input in rows {
             self.trace.push(json!({"input": input}));
         }
         let when = self.clock.t;
