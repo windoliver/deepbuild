@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { writeAsset } from '../526/gpu/helpers.ts';
 import { drawing, look } from '../2758/fixtures.ts';
 import { AC, REPO, failsNaming, finalPng, frameOf, inconclusive, isObject, none, requireMetal, runGpu, sha256, useBin, useDir, type JsonObject, type JsonValue } from '../2758/helpers.ts';
-import { CAMERAS, FPS, FRAME, RIGHT_PHASE, firstDraft, person, pictureFaults, poseFaults, steppingOff, walking, wholePersonFaults, type Through } from './stepping-off.ts';
+import { CAMERAS, FPS, FRAME, RIGHT_PHASE, armShadowFaults, firstDraft, person, pictureFaults, poseFaults, walkOverPool, walking, wholePersonFaults, type Through } from './thin-pool.ts';
 
 const gpu = useBin('deep-gpu');
 const dir = useDir();
@@ -14,13 +14,15 @@ const PICTURES: [string, Through][] = [['person-own-eyes.png', 'cam'], ['person-
 const NAMES = PICTURES.map(([name]) => name);
 
 describe(`${AC[10]} a person who walks naturally, their shadow on the ground ahead and their shape in a pond`, () => {
-  it(`${AC[10]} at the moment the pictures show, the person is mid-stride as people are: each leg within 7 degrees of the measured mean, each arm within 6 of the captured swing and forward with the opposite leg, each planted shoe wholly on what it stands on and within a centimetre of its top; their shadow on the ground ahead and their shape in the pond fall inside both pictures; and the first draft's walker fails the pose at every point of a stride`, () => {
+  it(`${AC[10]} at the moment the pictures show, the person is mid-stride as people are: each leg within 7 degrees of the measured mean, each arm within 6 of the captured swing and forward with the opposite leg, each planted shoe wholly on what it stands on and within a centimetre of its top; the shadows of their head, trunk and arms fall on the paving ahead inside both pictures, neither arm's within 3 cm of the legs'; their mirror image lies whole in the pool, all below the head through their own eyes and all of it, joined at the feet, through the second camera; and the first draft's walker fails the pose at every point of a stride`, () => {
     none(poseFaults(walking, RIGHT_PHASE), 'the pose the pictures show');
-    for (const [name, through] of PICTURES) none(pictureFaults(CAMERAS[through]), name);
+    for (const [name, through] of PICTURES) none(pictureFaults(through), name);
+    none(armShadowFaults(), 'the shadow on the paving');
     none(wholePersonFaults(CAMERAS.onlooker), 'person-onlooker.png');
 
     const { position } = CAMERAS.cam;
-    failsNaming(pictureFaults({ ...CAMERAS.cam, target: [position[0], position[1], position[2] + 1] }), 'no mirror image in the pond', 'a walker looking level ahead');
+    failsNaming(pictureFaults('cam', { ...CAMERAS.cam, target: [position[0], position[1], position[2] + 1] }), 'no mirror image in the pool', 'a walker looking level ahead');
+    failsNaming(armShadowFaults(69, [-45, -144, 0]), "the right arm's shadow is 0.0 cm from the legs' shadow", "the first round's moment and sun");
     const draft = firstDraft();
     const tries = Array.from({ length: 100 }, (_, percent) => poseFaults(draft, percent / 100));
     for (const [percent, faults] of tries.entries()) for (const wrong of ["the left arm's reach out to its side is 73.3 degrees", "the right arm's reach out to its side is 73.3 degrees", 'not with the opposite one', "thigh's lean"]) failsNaming(faults, wrong, `the first draft's walker at ${percent}% of a stride`);
@@ -33,7 +35,7 @@ describe(`${AC[10]} a person who walks naturally, their shadow on the ground ahe
     const out = dir();
     const asset = writeAsset(out, person);
     const shot: JsonObject = { class: 'export', targets: ['final'], look: look({ tone: 'filmic', exposure: 0, samples: 32 }), fps: FPS, from: FRAME, assets: { [asset.sha]: asset.path } };
-    const replies = runGpu(gpu(), out, PICTURES.map(([, through]) => drawing(out, steppingOff(asset.sha, through), shot)));
+    const replies = runGpu(gpu(), out, PICTURES.map(([, through]) => drawing(out, walkOverPool(asset.sha, through), shot)));
     mkdirSync(SHOTS, { recursive: true });
     const hashes = NAMES.map((name, i) => {
       const png = finalPng(out, frameOf(replies[i]!, name), name);

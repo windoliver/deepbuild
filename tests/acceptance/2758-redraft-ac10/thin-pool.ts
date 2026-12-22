@@ -2,7 +2,7 @@ import { readAccessor, readGlb, translation, type Matrix, type Vec3 } from '../1
 import { ITEM, PLACEMENT, obj, walkDoc, type JsonObject } from '../526/gpu/helpers.ts';
 import { JOINTS, SIDES, jointIndex, type Side } from '../526-redraft-ac15/body.ts';
 import { armOf, legOf } from '../526-redraft-ac15/check.ts';
-import { GAIT, TOE_OFF, measuredLeg, phaseOf } from '../526-redraft-ac15/gait.ts';
+import { CYCLE_S, GAIT, TOE_OFF, measuredLeg, phaseOf } from '../526-redraft-ac15/gait.ts';
 import { RIGHT_STRIKE_S, posing, strideAt, walkingPerson } from '../526-redraft-ac15/person.ts';
 import { STAGE } from '../526-redraft-ac15/stage.ts';
 import { walkerByPond } from '../2758/fixtures.ts';
@@ -10,7 +10,7 @@ import type { Size } from '../2758/helpers.ts';
 
 const SIZE: Size = [1080, 1080];
 export const FPS = 30;
-export const FRAME = Math.round(RIGHT_STRIKE_S * FPS);
+export const FRAME = Math.round((RIGHT_STRIKE_S - CYCLE_S / 2) * FPS);
 export const RIGHT_PHASE = strideAt(FRAME / FPS);
 const RAD = Math.PI / 180;
 
@@ -21,80 +21,80 @@ const unit = (a: Vec3): Vec3 => a.map((v) => v / Math.hypot(...a)) as Vec3;
 const moved = (m: Matrix, [x, y, z]: Vec3): Vec3 => [0, 1, 2].map((r) => m[r]! * x + m[4 + r]! * y + m[8 + r]! * z + m[12 + r]!) as Vec3;
 
 export const person = walkingPerson();
-const { bones, placed } = posing(person).at(FRAME / FPS);
+const clip = posing(person);
 const heaviestJoint = (() => {
   const glb = readGlb(person);
   return readAccessor(glb, glb.json.meshes[0].primitives[0].attributes.JOINTS_0).map(([first]) => JOINTS[first!]!.name);
 })();
-const pointsOf = (joints: readonly string[]): Vec3[] => placed(heaviestJoint.flatMap((name, v) => (joints.includes(name) ? [v] : [])));
 const limb = (side: Side, joints: readonly string[]): string[] => joints.map((name) => `${name}_${side}`);
 const ARM = ['shoulder', 'upper_arm', 'elbow', 'forearm', 'hand'];
 const SHOE = ['foot', 'toes'];
 const LEG = ['hip', 'thigh', 'knee', 'shin', ...SHOE];
-const PARTS = {
-  head: pointsOf(['head']), trunk: pointsOf(['neck', 'clavicle_l', 'clavicle_r', 'chest', 'spine', 'hips']),
-  'forward arm': pointsOf(limb('l', ARM)), 'rear arm': pointsOf(limb('r', ARM)), 'forward leg': pointsOf(limb('r', LEG)), 'rear leg': pointsOf(limb('l', LEG)),
+const JOINTS_OF = {
+  head: ['head'], trunk: ['neck', 'clavicle_l', 'clavicle_r', 'chest', 'spine', 'hips'],
+  'left arm': limb('l', ARM), 'right arm': limb('r', ARM), 'left leg': limb('l', LEG), 'right leg': limb('r', LEG),
 };
-type Part = keyof typeof PARTS;
+type Part = keyof typeof JOINTS_OF;
+const EVERY_PART = Object.keys(JOINTS_OF) as Part[];
+function bodyAt(frame: number): { bones: Record<string, Matrix>; shoes: Record<Side, Vec3[]>; parts: Record<Part, Vec3[]> } {
+  const { bones, placed } = clip.at(frame / FPS);
+  const pointsOf = (joints: readonly string[]): Vec3[] => placed(heaviestJoint.flatMap((name, v) => (joints.includes(name) ? [v] : [])));
+  return { bones, shoes: { l: pointsOf(limb('l', SHOE)), r: pointsOf(limb('r', SHOE)) }, parts: Object.fromEntries(EVERY_PART.map((part) => [part, pointsOf(JOINTS_OF[part])])) as Record<Part, Vec3[]> };
+}
+const { bones, shoes, parts: PARTS } = bodyAt(FRAME);
 const EYES_AT_REST: Vec3 = [0, 1.6572, 0.0508];
 const EYES = moved(bones['head']!, less(EYES_AT_REST, JOINTS[jointIndex('head')]!.at));
 
 export type Through = 'cam' | 'onlooker';
 interface Cam { position: Vec3; target: Vec3; fov: number }
 export const CAMERAS: Record<Through, Cam> = {
-  cam: { position: EYES, target: [0.16, 0, 0.32], fov: 78 },
-  onlooker: { position: [-5.4, 2, -1.3], target: [0.1, 0.1, 0.1], fov: 41 },
+  cam: { position: EYES, target: [EYES[0] + 0.08, 0, EYES[2] + 0.5], fov: 74 },
+  onlooker: { position: [-5.4, 2, -1.97], target: [0.1, 0.1, -0.5], fov: 41 },
 };
 
-const SUN_TURN: Vec3 = [-45, -144, 0];
-const TOWARD_SUN: Vec3 = [Math.cos(SUN_TURN[0] * RAD) * Math.sin(SUN_TURN[1] * RAD), -Math.sin(SUN_TURN[0] * RAD), Math.cos(SUN_TURN[0] * RAD) * Math.cos(SUN_TURN[1] * RAD)];
+const SUN_TURN: Vec3 = [-42, -150, 0];
+const PAVING_Y = -0.006;
+const WATER_Y = -0.002;
 const TILE_M = 0.7;
-const TILES = [7, 4] as const;
-const POND = { from: [-3.5, -2.92], to: [1.4, -0.12], bed: -0.5, water: -0.06 } as const;
-const STONE_M = 0.36;
-const STONES: [number, number][] = [[0.056, -0.6], [-0.056, -1.27], [0.056, -1.94], [-0.056, -2.61]];
-const FAR_M = 150;
-const PAVED_M = 14;
+const COURT_TURN = 28;
+const POOL = { side: [-5 * TILE_M, 3 * TILE_M], ahead: [0.53 - 5 * TILE_M, 0.53] } as const;
+const [SIN, COS] = [Math.sin(COURT_TURN * RAD), Math.cos(COURT_TURN * RAD)];
+const fromEyes = (side: number, ahead: number, y: number): Vec3 => [EYES[0] + side * COS + ahead * SIN, y, EYES[2] - side * SIN + ahead * COS];
+const sideAndAhead = ([x, , z]: Vec3): [number, number] => [(x - EYES[0]) * COS - (z - EYES[2]) * SIN, (x - EYES[0]) * SIN + (z - EYES[2]) * COS];
+const laid = ([side, ahead]: [number, number], y: number, size: [number, number], material: string, cells = 1): JsonObject => ({
+  kind: 'plate@1', params: { grid: [cells, cells], size }, at: { pos: fromEyes(side, ahead, y), rot: [0, COURT_TURN, 0] }, material,
+});
+const joints = Object.fromEntries((['ahead', 'side'] as const).flatMap((across) => Array.from({ length: 41 }, (_, i) => i - 20).flatMap((k) => {
+  const along = across === 'ahead' ? 'side' : 'ahead';
+  const [at, [from, to]] = [POOL[across][0] + k * TILE_M, POOL[along]];
+  const pieces: [number, number][] = at > POOL[across][0] + 0.01 && at < POOL[across][1] - 0.01 ? [[-14, from], [to, 14]] : [[-14, 14]];
+  return pieces.map(([start, end], i) => {
+    const [middle, long] = [(start + end) / 2, end - start];
+    return [`joint_${across}_${k + 20}_${i}`, across === 'ahead' ? laid([middle, at], PAVING_Y + 0.0015, [long, 0.008], 'joint_mat') : laid([at, middle], PAVING_Y + 0.0015, [0.008, long], 'joint_mat')];
+  });
+})));
 
 const [SKY, SUN] = [STAGE['sky']!, STAGE['sun']!].map((item) => obj(item['params'], 'params')) as [JsonObject, JsonObject];
-const BRIGHTER = 4;
-const brightened = (color: unknown): number[] => (color as number[]).map((v, c) => (c < 3 ? v * BRIGHTER : v));
+const brighter = (color: unknown, times: number): number[] => (color as number[]).map((v, c) => (c < 3 ? v * times : v));
 const LIGHT: Record<string, JsonObject> = {
-  sky: { kind: 'sky@1', params: { ...SKY, top: brightened(SKY['top']), low: brightened(SKY['low']), environment: { from: 'sky', intensity: Number(obj(SKY['environment'], 'environment')['intensity']) / BRIGHTER } } },
+  sky: { kind: 'sky@1', params: { ...SKY, top: brighter(SKY['top'], 16), low: brighter(SKY['low'], 4), environment: { from: 'sky', intensity: Number(obj(SKY['environment'], 'environment')['intensity']) / 10 } } },
   sun: { kind: 'light.sun@1', params: { ...SUN, cascades: 4, shadow_far: 12 }, at: { rot: SUN_TURN } },
 };
 
-const box = (from: Vec3, to: Vec3): JsonObject => ({ kind: 'mark.box@1', params: { size: less(to, from) }, at: { pos: from.map((v, c) => (v + to[c]!) / 2) }, material: 'floor_mat' });
-const ground = (from: [number, number], to: [number, number]): JsonObject => box([from[0], POND.bed, from[1]], [to[0], 0, to[1]]);
-function joints(axis: 0 | 1): [string, JsonObject][] {
-  const other = axis === 0 ? 1 : 0;
-  const [start, end] = [POND.from[other] - PAVED_M, POND.to[other] + PAVED_M];
-  return Array.from({ length: 41 }, (_, i) => i - 17).flatMap((k) => {
-    const pieces: [number, number][] = k > 0 && k < TILES[axis] ? [[start, POND.from[other]], [POND.to[other], end]] : [[start, end]];
-    return pieces.map(([a, b], i): [string, JsonObject] => {
-      const [at, long, middle] = [POND.from[axis] + k * TILE_M, b - a, (a + b) / 2];
-      return [`joint_${axis}_${k + 17}_${i}`, { kind: 'plate@1', params: { grid: [1, 1], size: axis === 0 ? [0.008, long] : [long, 0.008] }, at: { pos: axis === 0 ? [at, 0.0015, middle] : [middle, 0.0015, at] }, material: 'joint_mat' }];
-    });
-  });
-}
-
-export function steppingOff(sha: string, through: Through): JsonObject {
-  const [[x0, z0], [x1, z1]] = [POND.from, POND.to];
+export function walkOverPool(sha: string, through: Through): JsonObject {
+  const [[right, left], [back, front]] = [POOL.side, POOL.ahead];
   const camera = (cam: Cam, more: JsonObject): JsonObject => ({ kind: 'camera@1', params: { projection: 'perspective', ...cam, near: 0.05, ...more } });
   const doc = walkDoc({
     sha, size: SIZE, animation: 'walk', items: {
       cam: camera(CAMERAS.cam, { far: 12, leaves_out: [ITEM] }), onlooker: camera(CAMERAS.onlooker, { far: 200 }),
       ...LIGHT, floor_mat: STAGE['floor_mat']!, joint_mat: STAGE['joint_mat']!,
-      water_mat: { kind: 'material@1', params: { roughness: 0, water: { waves: [{ direction: 0, length: 10, amplitude: 0, steepness: 0 }], ripples: { strength: 0 }, rain: 0, absorption: { color: [0.01, 0.03, 0.04], depth: 0.03 } } } },
-      floor: ground([-FAR_M, z1], [FAR_M, FAR_M]), ground_behind: ground([-FAR_M, -FAR_M], [FAR_M, z0]), ground_right: ground([-FAR_M, z0], [x0, z1]), ground_left: ground([x1, z0], [FAR_M, z1]),
-      ...Object.fromEntries([...joints(0), ...joints(1)]),
-      pond_bed: box([x0, POND.bed - 0.1, z0], [x1, POND.bed, z1]),
-      pond: { kind: 'plate@1', params: { grid: [32, 32], size: [x1 - x0, z1 - z0] }, at: { pos: [(x0 + x1) / 2, POND.water, (z0 + z1) / 2] }, material: 'water_mat' },
-      ...Object.fromEntries(STONES.map(([x, z], i) => [`stone_${i}`, { kind: 'mark.cylinder@1', params: { size: [STONE_M, -POND.bed, STONE_M] }, at: { pos: [x, POND.bed / 2, z] }, material: 'floor_mat' }])),
+      water_mat: { kind: 'material@1', params: { roughness: 0, water: { waves: [{ direction: 0, length: 10, amplitude: 0, steepness: 0 }], ripples: { strength: 0 }, rain: 0, absorption: { color: [0, 0, 0], depth: 0.001 } } } },
+      floor: laid([0, 0], PAVING_Y, [300, 300], 'floor_mat'), ...joints,
+      pool: laid([(right + left) / 2, (back + front) / 2], WATER_Y, [left - right, front - back], 'water_mat', 32),
     },
   });
   return {
-    ...doc, id: 'person-by-pond', title: 'A person stepping off the last stone of a pond', description: 'A person stepping off the last stone of a pond: a #2758 acceptance fixture.', camera: through, budget: { class: 'showpiece' },
+    ...doc, id: 'person-over-pool', title: 'A person walking over a pool as thin as a film', description: 'A person walking over a pool as thin as a film, on a paved court: a #2758 acceptance fixture.', camera: through, budget: { class: 'showpiece' },
     placements: { [PLACEMENT]: { ...obj(obj(doc['placements'], 'placements')[PLACEMENT], PLACEMENT), repeat: { count: 1, mode: 'wrap' } } },
   };
 }
@@ -108,10 +108,8 @@ function topsOf(doc: JsonObject): Tops {
     return (kind === 'mark.box@1' ? Math.max(Math.abs(u), Math.abs(v)) : Math.hypot(u, v)) <= 1 ? [pos[1] + size[1] / 2] : [];
   }));
 }
-const topAt = topsOf(steppingOff('', 'onlooker'));
-
 interface Figure { bones: Record<string, Matrix>; shoes: Record<Side, Vec3[]>; topAt: Tops }
-export const walking: Figure = { bones, shoes: { l: pointsOf(limb('l', SHOE)), r: pointsOf(limb('r', SHOE)) }, topAt };
+export const walking: Figure = { bones, shoes, topAt: () => PAVING_Y };
 
 interface Tube { path: Vec3[]; radius: number }
 export function firstDraft(): Figure {
@@ -170,29 +168,45 @@ function pixelOf({ position, target, fov }: Cam, p: Vec3): [number, number] {
   return [SIZE[0] / 2 + focal * dot(to, right), SIZE[1] / 2 - focal * dot(to, up)];
 }
 const inPicture = (cam: Cam, p: Vec3): boolean => pixelOf(cam, p).every((v, c) => v >= 0 && v < SIZE[c]!);
-const shadowOf = (p: Vec3): Vec3 => less(p, TOWARD_SUN.map((v) => (v * p[1]) / TOWARD_SUN[1]) as Vec3);
-const mirroredAt = (eye: Vec3, p: Vec3): Vec3 => {
-  const share = (eye[1] - POND.water) / (eye[1] + p[1] - 2 * POND.water);
-  return [eye[0] + (p[0] - eye[0]) * share, POND.water, eye[2] + (p[2] - eye[2]) * share];
+const shadowOf = (p: Vec3, [lift, turn]: Vec3): Vec3 => {
+  const along = (p[1] - PAVING_Y) / Math.tan(-lift * RAD);
+  return [p[0] - along * Math.sin(turn * RAD), PAVING_Y, p[2] - along * Math.cos(turn * RAD)];
 };
-const openWater = (from: Vec3, to: Vec3): boolean => [0, 0.25, 0.5, 0.75, 1].every((s) => {
-  const along = (s * -POND.water) / (to[1] - POND.water);
-  return topAt(from[0] + (to[0] - from[0]) * along, from[2] + (to[2] - from[2]) * along) < POND.water;
-});
-const SHADOWED: readonly Part[] = ['head', 'trunk', 'forward arm', 'rear arm', 'forward leg'];
-const MIRRORED: readonly Part[] = ['head', 'trunk', 'rear arm'];
-export function pictureFaults(cam: Cam): string[] {
+const mirroredAt = (eye: Vec3, p: Vec3): Vec3 => {
+  const share = (eye[1] - WATER_Y) / (eye[1] + p[1] - 2 * WATER_Y);
+  return [eye[0] + (p[0] - eye[0]) * share, WATER_Y, eye[2] + (p[2] - eye[2]) * share];
+};
+const within = (v: number, [least, most]: readonly [number, number]): boolean => v > least && v < most;
+const inPool = (p: Vec3): boolean => { const [side, ahead] = sideAndAhead(p); return within(side, POOL.side) && within(ahead, POOL.ahead); };
+
+const SHADOWED: readonly Part[] = ['head', 'trunk', 'left arm', 'right arm'];
+const MIRRORED: Record<Through, readonly Part[]> = { cam: EVERY_PART.filter((part) => part !== 'head'), onlooker: EVERY_PART };
+export function pictureFaults(through: Through, cam = CAMERAS[through]): string[] {
   const missing = (part: Part, what: string, shows: (p: Vec3) => boolean): string[] => {
     const lost = PARTS[part].filter((p) => !shows(p)).length;
     return lost === 0 ? [] : [`${lost} of the ${part}'s ${PARTS[part].length} points have no ${what} in the picture`];
   };
   return [
-    ...SHADOWED.flatMap((part) => missing(part, 'shadow on the ground ahead', (p) => { const s = shadowOf(p); return s[2] > POND.to[1] && topAt(s[0], s[2]) === 0 && inPicture(cam, s); })),
-    ...MIRRORED.flatMap((part) => missing(part, 'mirror image in the pond', (p) => { const w = mirroredAt(cam.position, p); return openWater(w, cam.position) && openWater(w, p) && inPicture(cam, w); })),
+    ...SHADOWED.flatMap((part) => missing(part, 'shadow on the paving ahead', (p) => { const s = shadowOf(p, SUN_TURN); return sideAndAhead(s)[1] > POOL.ahead[1] && inPicture(cam, s); })),
+    ...MIRRORED[through].flatMap((part) => missing(part, 'mirror image in the pool', (p) => { const w = mirroredAt(cam.position, p); return inPool(w) && inPicture(cam, w); })),
   ];
+}
+export function armShadowFaults(frame = FRAME, sunTurn = SUN_TURN): string[] {
+  const { parts } = bodyAt(frame);
+  const cast = (part: Part): Vec3[] => parts[part].map((p) => shadowOf(p, sunTurn));
+  const legs = [...cast('left leg'), ...cast('right leg')];
+  return (['left arm', 'right arm'] as const).flatMap((arm) => {
+    const gap = Math.sqrt(cast(arm).reduce((least, a) => legs.reduce((low, b) => Math.min(low, (a[0] - b[0]) ** 2 + (a[2] - b[2]) ** 2), least), Infinity));
+    return gap >= 0.03 ? [] : [`the ${arm}'s shadow is ${(100 * gap).toFixed(1)} cm from the legs' shadow`];
+  });
 }
 export function wholePersonFaults(cam: Cam): string[] {
   const spots = Object.values(PARTS).flat().map((p) => pixelOf(cam, p));
   const lost = spots.filter(([x, y]) => x < 0 || x >= SIZE[0] || y < SIZE[1] / 20 || y >= SIZE[1]).length;
-  return lost === 0 ? [] : [`${lost} of the person's ${spots.length} points lie outside the picture or in the twentieth of it above the head`];
+  const parted = SIDES.flatMap((side) => {
+    const sole = shoes[side].reduce((low, p) => (p[1] < low[1] ? p : low));
+    const gap = pixelOf(cam, mirroredAt(cam.position, sole))[1] - pixelOf(cam, sole)[1];
+    return gap < 4 ? [] : [`the ${NAMED[side]} shoe is ${gap.toFixed(1)} pixels from its mirror image`];
+  });
+  return [...(lost === 0 ? [] : [`${lost} of the person's ${spots.length} points lie outside the picture or in the twentieth of it above the head`]), ...parted];
 }
