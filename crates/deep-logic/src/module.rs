@@ -161,7 +161,7 @@ const PARAMS: [(&str, &str); 37] = [
     ),
     (
         "race",
-        "{line: item ID, width: m, cars: [{body: body ID, skill: number, drive_max: N, brake_max: N, line_error?: m}]}",
+        "{line: item ID, width: m, cars: [{body: body ID, skill: number, drive_max: number (N), brake_max: number (N), line_error?: m}]}",
     ),
     (
         "source",
