@@ -75,7 +75,7 @@ impl Slabs {
     }
 
     fn mirror_roughness(&self) -> f64 {
-        let mirrors = [Layer::Dielectric, Layer::Conductor, Layer::Flake];
+        let mirrors = [Layer::Dielectric, Layer::Conductor];
         (self.bottom_up().iter().rev())
             .find(|s| mirrors.contains(&s.layer))
             .map_or(1.0, |s| s.roughness)

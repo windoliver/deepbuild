@@ -22,7 +22,8 @@ const RADIUS: f64 = 0.46;
 const RINGS: usize = 4;
 const WITHIN: f64 = 0.01;
 const WHAT_A_CUT_WALK_KEEPS: f64 = 0.85;
-const CELLS_APART: usize = 19;
+const CELLS_APART: usize = 52;
+const BALLS_APART_A_SHEET: usize = 5;
 const PLATE_LENGTH: f64 = 80.0;
 const PLATE_CELLS_HIGH: f64 = 1.5;
 
@@ -239,21 +240,30 @@ fn every_stack_of_one_to_four_white_slabs_sends_back_no_more_than_it_receives() 
 }
 
 #[test]
-fn a_clear_slab_over_black_sends_back_the_same_light_in_both_renderers() {
-    let stacks: Vec<Vec<Value>> = (CLEAR.iter())
-        .flat_map(|kind| {
+fn a_slab_over_black_sends_back_the_same_light_in_both_renderers() {
+    let clear = CLEAR.map(|kind| (kind, 1.0));
+    let gray = ["conductor", "flake"].map(|kind| (kind, 0.5));
+    let stacks: Vec<Vec<Value>> = (clear.iter().chain(&gray))
+        .flat_map(|(kind, color)| {
             [0.2, 0.35, 0.5, 0.75, 1.0].map(|roughness| {
                 vec![
                     json!({"kind": "base", "color": [0, 0, 0]}),
-                    json!({"kind": kind, "roughness": roughness}),
+                    json!({"kind": kind, "roughness": roughness, "color": [color, color, color]}),
                 ]
             })
         })
         .collect();
-    let [raster, traced] = in_both("over-black", &[furnace(&stacks, CELLS_APART)]);
+    let sheets: Vec<Value> = (stacks.chunks(BALLS_APART_A_SHEET))
+        .map(|sheet| furnace(sheet, CELLS_APART))
+        .collect();
+    let [raster, traced] = in_both("over-black", &sheets);
     for (k, stack) in stacks.iter().enumerate() {
-        let cell = k * CELLS_APART;
-        let (raster, traced) = (ring_means(&raster[0], cell), ring_means(&traced[0], cell));
+        let (sheet, cell) = (
+            k / BALLS_APART_A_SHEET,
+            k % BALLS_APART_A_SHEET * CELLS_APART,
+        );
+        let raster = ring_means(&raster[sheet], cell);
+        let traced = ring_means(&traced[sheet], cell);
         let mut rings = raster.iter().zip(&traced);
         let same = rings.all(|(r, t)| (r - t).abs() < WITHIN);
         let seen = raster[RINGS - 1] > WITHIN;

@@ -100,10 +100,12 @@ fn slab_spread(n: vec3<f32>, v: vec3<f32>, toward: vec3<f32>, s: Surface) -> vec
     return slab_lobes(n, v, l, s, 1.0, 0.0).diffuse;
 }
 
-fn slab_mirrored(in: MeshOut, m: vec3<f32>, v: vec3<f32>, rough: f32, from_env: bool, scale: f32) -> vec3<f32> {
+fn slab_mirrored(in: MeshOut, c: Slab, n: vec3<f32>, v: vec3<f32>, s: Surface, from_env: bool, scale: f32) -> vec3<f32> {
+    let m = slab_facing(c, n, s);
+    let rough = sqrt(sqrt(slab_a2(c, s)));
     let r = reflect(-v, m);
     let rest = ambient_along(r, m, rough, from_env);
-    if abs(rough - max(in.surface.y, 0.045)) < 1e-3 {
+    if c.kind != SLAB_FLAKE && abs(rough - max(in.surface.y, 0.045)) < 1e-3 {
         return traced_along(in, r, rough, rest, scale);
     }
     return probe_radiance(in.world, r, rough, rest, in.color);
@@ -129,7 +131,7 @@ fn slab_ambient(in: MeshOut, n: vec3<f32>, v: vec3<f32>, s: Surface, from_env: b
             if c.kind != SLAB_DIELECTRIC {
                 share = (c.color * seen.x + seen.y) * compensation(c.color, seen, false);
             }
-            let light = slab_mirrored(in, slab_facing(c, n, s), v, sqrt(sqrt(slab_a2(c, s))), from_env, scale);
+            let light = slab_mirrored(in, c, n, v, s, from_env, scale);
             out.spec += mirrored * c.coverage * share * light;
         }
         if !SLABS_UNATTENUATED {
