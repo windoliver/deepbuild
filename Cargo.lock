@@ -1647,6 +1647,7 @@ dependencies = [
  "addr2line",
  "base64",
  "deep-canvas",
+ "deep-canvas-geo",
  "deep-canvas-input",
  "deep-canvas-marks",
  "deep-canvas-physics",

@@ -1,0 +1,190 @@
+{
+  "name": "dwell",
+  "item": {
+    "kind": "logic@1",
+    "params": {
+      "program": "7af6543d1954ec4094f13f820bac06cb079e7b3b79becd919ec1f4848727d621",
+      "step_rate": 10,
+      "writes": {
+        "pos": {
+          "type": "vec2",
+          "count": 8
+        },
+        "heading": {
+          "type": "f64",
+          "count": 8
+        },
+        "speed": {
+          "type": "f64",
+          "count": 8
+        },
+        "class": {
+          "type": "i32",
+          "count": 8
+        },
+        "state": {
+          "type": "i32",
+          "count": 8
+        },
+        "lane": {
+          "type": "i32",
+          "count": 8
+        },
+        "alive": {
+          "type": "bool",
+          "count": 8
+        },
+        "entered": {
+          "type": "i32"
+        },
+        "left": {
+          "type": "i32"
+        }
+      },
+      "roads": {
+        "classes": {
+          "car": {
+            "length": 4.5,
+            "v0_scale": 1
+          },
+          "slow": {
+            "length": 4.5,
+            "v0_scale": 0.5
+          },
+          "streetcar": {
+            "length": 24,
+            "v0_scale": 0.8
+          }
+        },
+        "seed": 1,
+        "max_vehicles": 8,
+        "roads": "287290fe19e53cdff92ec8874f3879b3a09cc207aac61c0677505f722deea5c3",
+        "transit": {
+          "tracks": "287290fe19e53cdff92ec8874f3879b3a09cc207aac61c0677505f722deea5c3",
+          "stops": [
+            {
+              "id": "halt",
+              "track": "street",
+              "at": [
+                10.001271831055298,
+                45
+              ],
+              "dwell": 20
+            }
+          ],
+          "headway": 600
+        }
+      },
+      "budget": {
+        "fuel": 10000000,
+        "memory": 2
+      }
+    }
+  },
+  "items": {
+    "map": {
+      "kind": "projection@1",
+      "params": {
+        "kind": "equirectangular",
+        "center": [
+          10,
+          45
+        ],
+        "scale": 1000
+      }
+    }
+  },
+  "track": [],
+  "steps": 260,
+  "expect": {
+    "arrays": {
+      "259": {
+        "pos": [
+          [
+            87.7,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "speed": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "class": [
+          2,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "state": [
+          3,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "alive": [
+          true,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "entered": [
+          1
+        ],
+        "left": [
+          0
+        ]
+      }
+    },
+    "tolerance": {
+      "abs": 0.3,
+      "rel": 0
+    }
+  },
+  "answer": "A streetcar enters at 0 s with a stop of 20 s 76 m ahead of its nose. At its 40 km/h it needs 41 m and 7.4 s to brake at 1.5 m/s², so it stands by about 15 s and leaves after 30 s: at 25.9 s it dwells, its nose at the stop."
+}
