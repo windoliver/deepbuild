@@ -472,6 +472,7 @@ export default function (deep: Deep) {
   deep.registerJobTool(kind, tool)     // a tool for a registered kind, a hosted model among them: { name@version, params, run, qualification } (R6)
   deep.canvas.read(doc, query)         // a revision's evaluated values and occurrences by stable ID, with content keys; read only
   deep.canvas.play(piece, run)         // a piece played headless in a replica from a seed and entries: its track, values and frames by hash
+  deep.canvas.replicas(want)           // how many of a check's runs may play at once, granted from the machine's cores and memory
   deep.registerModel(name, endpoint, host?) // a model the runner can use, such as a vLLM server here or on one of your hosts; runs under that machine's GPU lease, cost in GPU-hours (R3)
   deep.send(message)                   // anything that leaves your machine for a person: an ask, or a standing rule
   deep.registerChannel(name, channel)  // a way to reach you: deliver({ summary, link, thread_key }) → delivered | stalled | timed_out (R2)
