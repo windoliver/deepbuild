@@ -1261,6 +1261,9 @@ export class Core {
     await this.promptItems.keep(intake.then(({ settled }) => settled), meta, intake);
     return aside;
   }
+  unspooled(drafts: Draft[], meta: HookMeta): void {
+    this.spool.keep(drafts, meta, () => this.replayLate());
+  }
   /** Network reads precede the chain; once queued, hooks are checked and appended in order, without waiting on commits. */
   hook(drafts: Draft[], meta: HookMeta, writer: string): Promise<void> {
     const pending = this.promptItems.settling.get(meta.id); if (pending) return pending;
@@ -1324,10 +1327,7 @@ export class Core {
   private replayLate(kept = false): void {
     // A start that failed leaves the spool where it is: asking again would find it again, without end (#2783).
     if (this.stopping || this.unstarted) return;
-    if (this.replaying) {
-      this.retake ||= kept;
-      return;
-    }
+    if (this.replaying) return void (this.retake ||= kept);
     // A file a failed replay kept is taken again once appends work again.
     if (!this.spool.waiting(kept)) return;
     // A hub that couldn't start replays nothing; its start reports why.

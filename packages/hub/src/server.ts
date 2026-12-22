@@ -622,8 +622,8 @@ class Hub {
     if (this.plant === 'git-in-hook-handler') {
       try { execFileSync('git', ['rev-parse', '--show-toplevel'], { stdio: 'ignore' }); } catch { /* the plant only needs the call */ }
     }
-    // A deep-hook gone before its acknowledgement spooled the request marked late: that copy is the one recorded.
-    if (conn.done || !conn.sock.writable) return;
+    // A deep-hook gone before its acknowledgement spools the request marked late: that copy is the one recorded, or this one where none comes.
+    if (conn.done || !conn.sock.writable) return this.lost || conn.host || conn.remote ? undefined : this.core.post({ op: 'unspooled', drafts: parsed.drafts, meta: parsed.meta });
     conn.done = true;
     // With its lock lost the hub acknowledges nothing: closed with no ack, deep-hook fails open and spools the hook.
     if (this.lost) return void conn.sock.end();
