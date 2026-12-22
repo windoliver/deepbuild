@@ -18,8 +18,6 @@
       "empties": { "nothing": "No numbers yet", "reading": "reading", "unreachable": "The hub isn't answering" } },
     { "name": "index", "title": "Index", "words": "pages.index", "area": "page", "issue": 1096, "reach": ["view", "commands"], "address": "index",
       "empties": { "nothing": "No sessions placed yet", "reading": "reading", "unreachable": "The hub isn't answering" } },
-    { "name": "fixture", "title": "Fixture", "area": "page", "issue": 1465, "reach": ["commands"], "address": "fixture",
-      "empties": { "nothing": "No numbers yet", "reading": "reading", "unreachable": "The hub isn't answering" } },
     { "name": "document", "title": "Document", "words": "pages.document", "area": "page", "issue": 1453, "reach": ["view", "commands"], "address": "document",
       "empties": { "nothing": "Nothing drawn yet", "reading": "reading", "unreachable": "The hub isn't answering" } }
   ]
