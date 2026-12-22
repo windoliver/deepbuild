@@ -1,0 +1,32 @@
+[
+  {
+    "name": "lamps-512-after.png",
+    "bytes": 104598,
+    "sha256": "24df146a49ed45983850aae5e227cbd47e855fea527d3a0f4d66b9e393d1bbf1",
+    "commit": "a97b113b0b86d13e1bf29b543b0dc8e28b399824"
+  },
+  {
+    "name": "lamps-512-before.png",
+    "bytes": 254913,
+    "sha256": "9ecdf19f71d6322cc264c87dc1669c926061c7b4cbf3849191eb6d3cdf3b7ac9",
+    "commit": "a97b113b0b86d13e1bf29b543b0dc8e28b399824"
+  },
+  {
+    "name": "product-after.png",
+    "bytes": 553935,
+    "sha256": "5339fb1f0f2264be8413769a3307bf7d1400f461a3e3ad7e06ea48f80a8de0ef",
+    "commit": "a97b113b0b86d13e1bf29b543b0dc8e28b399824"
+  },
+  {
+    "name": "product-before.png",
+    "bytes": 486328,
+    "sha256": "0aa5685a4c7fbd8804501ee75421292e6c86dcc5126c49bd80deba6c78a7f9d7",
+    "commit": "a97b113b0b86d13e1bf29b543b0dc8e28b399824"
+  },
+  {
+    "name": "product-samples-map.png",
+    "bytes": 5980,
+    "sha256": "885e3365d53ead3d0f1a3313b377994662f69944602e8d12747af1c5afef9420",
+    "commit": "a97b113b0b86d13e1bf29b543b0dc8e28b399824"
+  }
+]
