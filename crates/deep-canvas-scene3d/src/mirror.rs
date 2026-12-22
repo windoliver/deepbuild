@@ -214,6 +214,7 @@ pub fn view_into(s: &mut Scene, scene: &Scene, m: &Mirror, size: [u32; 2]) {
     crate::refresh::shared(s, scene);
     s.camera.clone_from(&scene.camera);
     let c = &mut s.camera;
+    c.leaves_out = None;
     let k = f64::from(size[0]) / f64::from(scene.size[0]);
     c.eye = point(c.eye);
     c.forward = vector(c.forward);
