@@ -215,7 +215,7 @@ export class Starts {
   // ---- The approval.
 
   /** `deep start approve`: one authority ask bound to the run's bounds, and its record; nothing counts until you answer it. */
-  async approve(params: Obj, caller: Caller): Promise<{ ask: string }> {
+  async approve(params: Obj, caller: Caller): Promise<{ ask: string; question?: string }> {
     if (caller.role !== 'cli' && caller.role !== 'gateway') throw new Refused(refusal('role', '/method', 'Ask for a run from your own terminal, with deep start approve.', 'start.approve'));
     const agent = await this.o.agentAbove(caller.peer);
     if (agent) throw new Refused(refusal('role', '/method', `Nothing was asked: this deep command runs inside agent session ${agent}'s process tree, and no session asks for a run of its own. Ask from your own terminal.`, 'start.approve'));
@@ -260,7 +260,7 @@ export class Starts {
       diff: key,
     });
     await this.recordApproval(ask, bounds, sandbox);
-    return { ask };
+    return caller.role === 'cli' ? { ask, question } : { ask };
   }
 
   /** A run's bounds from its params, refused where one is out of range, with what each agent's own sandbox holds at the version installed now. */

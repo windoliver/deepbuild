@@ -221,7 +221,7 @@ export async function doctorItems(env: NodeJS.ProcessEnv, options: { prompt: boo
 function rulesItems(repo: string): Item[] {
   if (!existsSync(join(repo, '.git'))) return [];
   const p = plant();
-  const lost = lostIn(repo, readRuleFiles(repo, null).map((f) => dirname(f.path)), { perFile: p === 'doctor-sums-per-file', linesOnly: p === 'doctor-counts-lines-only' });
+  const lost = lostIn(repo, [repo, ...readRuleFiles(repo, null).map((f) => dirname(f.path))], { perFile: p === 'doctor-sums-per-file', linesOnly: p === 'doctor-counts-lines-only' });
   if (!lost.length) return [{ item: 'rules.not_loaded', agent: 'deepbuild', code: 'healthy', level: 'ok', evidence: `every rule line in ${repo} reaches each agent its facts cover, by the agent's own loading`, fix: 'Nothing to do.' }];
   return lost.map((l) => ({ item: 'rules.not_loaded', agent: l.agent, code: 'not_loaded', level: 'fail', evidence: l.why, fix: `${l.fix} Until then DeepBuild sends these rules to ${l.name}'s sessions itself where they fit.` }));
 }
@@ -605,8 +605,9 @@ export async function doctorCommand(args: readonly string[], also: () => Promise
   // A person reads `Fix:` only where something needs fixing, and how to check an item that wasn't (#1455).
   const fixes = (i: Item) => i.level === 'warn' || i.level === 'fail' || (plant() === 'doctor-healthy-fix' && i.item === 'hub.socket');
   const next = (i: Item) => (fixes(i) ? `\n  Fix: ${i.fix}` : i.code === 'not_checked' ? `\n  To check: ${i.fix}` : '');
+  const last = (i: Item) => (i.code === 'not_checked' ? 1 : i.level === 'warn' ? 2 : i.level === 'fail' ? 3 : 0);
   if (json && repairs) console.log(JSON.stringify({ fixes: repairs, items }));
-  else for (const i of items) {
+  else for (const i of json ? items : [...items].sort((a, b) => last(a) - last(b))) {
     const state = i.code === 'not_checked' ? 'not checked' : i.level.toUpperCase();
     // Its state once, in words; its code name is the JSON's (#1812).
     console.log(json ? JSON.stringify(i) : `${agents[i.agent] ?? i.agent} ${i.item}: ${state}\n  ${i.evidence}${next(i)}`);

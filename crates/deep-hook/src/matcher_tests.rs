@@ -204,6 +204,29 @@ fn a_pattern_or_a_hard_link_reaches_a_guarded_file_on_disk() {
 }
 
 #[test]
+fn every_guard_reads_a_call_s_paths_as_the_first_one_did() {
+    let top = std::env::temp_dir().join(format!("dh-paths-once-{}", std::process::id()));
+    let (home, work) = (top.join("h"), top.join("w"));
+    fs::create_dir_all(home.join(".deepbuild")).unwrap();
+    fs::create_dir_all(work.join("plain")).unwrap();
+    let link = work.join("to");
+    std::os::unix::fs::symlink(home.join(".deepbuild"), &link).unwrap();
+    let call = Call::new(
+        Some("echo x > to/new.json"),
+        (&[], &[], Names::Writes),
+        Some(&work),
+        &home,
+        &home.join(".deepbuild/hub.sock"),
+    );
+    let elsewhere = call.matches("write:/nowhere/*").is_some();
+    fs::remove_file(&link).unwrap();
+    std::os::unix::fs::symlink(work.join("plain"), &link).unwrap();
+    let guarded = call.matches("write:~/.deepbuild/*").is_some();
+    fs::remove_dir_all(&top).unwrap();
+    assert_eq!((elsewhere, guarded), (false, true));
+}
+
+#[test]
 fn a_glob_after_a_bang_takes_paths_out() {
     let m = "write:.deepbuild/* !~/.deepbuild/*";
     assert!(bash("echo x > /repo/.deepbuild/done.yaml")

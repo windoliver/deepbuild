@@ -130,7 +130,7 @@ impl Draw {
     }
 
     /// The session's 2D writer layers at `px`, over `ground` when given.
-    fn layers(
+    pub(crate) fn layers(
         &mut self,
         p: &Played,
         px: [u16; 2],
@@ -376,7 +376,7 @@ impl Draw {
     /// A 3D frame: the scene evaluated at the session's time, with its 2D writer layers to lay
     /// over it (`clear`'s where it has none); none when the scene is refused.
     #[cfg(feature = "full")]
-    fn scene(
+    pub(crate) fn scene(
         &mut self,
         p: &Played,
         px: [u16; 2],

@@ -281,7 +281,7 @@ fn patch_sessions(
             let held = patched
                 .rest_at
                 .get(&id)
-                .is_some_and(|&at| quiet_holds(&patched.rest[at], &quiet));
+                .is_some_and(|&at| quiet_holds(&patched.rest[at], project, &quiet));
             if held {
                 continue;
             }

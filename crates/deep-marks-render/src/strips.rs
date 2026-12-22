@@ -38,6 +38,7 @@ pub(crate) enum Op {
     Draw(Source, Range<u32>),
     Push,
     Pop(Option<u32>, Range<u32>),
+    Part { holds: [u32; 4], paints: [u32; 4] },
 }
 
 #[derive(Clone)]
@@ -498,6 +499,10 @@ impl Recorder {
         self.ops.push(Op::Pop(l.mask, first..last));
     }
 
+    pub(crate) fn part(&mut self, holds: [u32; 4], paints: [u32; 4]) {
+        self.ops.push(Op::Part { holds, paints });
+    }
+
     pub(crate) fn alphas(&self) -> &[u8] {
         &self.storage.alphas
     }
@@ -646,6 +651,7 @@ pub(crate) struct Fine {
     strip: wgpu::RenderPipeline,
     pop: wgpu::RenderPipeline,
     blit: wgpu::RenderPipeline,
+    wipe: wgpu::RenderPipeline,
     view: wgpu::Buffer,
     instances: Grown,
     alphas: Grown,
@@ -660,6 +666,7 @@ pub(crate) struct Fine {
     backdrop: Option<(wgpu::Texture, wgpu::TextureView)>,
     masks: Vec<(wgpu::Texture, wgpu::TextureView)>,
     blank: wgpu::TextureView,
+    nothing: wgpu::BindGroup,
     layer: wgpu::TextureFormat,
     pub(crate) stamps: Option<wgpu::QuerySet>,
 }
@@ -761,6 +768,7 @@ impl Fine {
         let strip = pipeline("vs_strip", "fs_strip", layer, over);
         let pop = pipeline("vs_strip", "fs_pop", layer, None);
         let blit = pipeline("vs_full", "fs_blit", format, None);
+        let wipe = pipeline("vs_full", "fs_wipe", layer, None);
         let usage = wgpu::BufferUsages::STORAGE;
         let blank = texture(
             device,
@@ -769,12 +777,14 @@ impl Fine {
             wgpu::TextureUsages::TEXTURE_BINDING,
         )
         .counted_view(&Default::default());
+        let nothing = pictures(device, &images, [&blank, &blank, &blank]);
         Fine {
             format,
             layouts: [shared, images],
             strip,
             pop,
             blit,
+            wipe,
             view: buffer(device, 16, wgpu::BufferUsages::UNIFORM),
             instances: Grown::new(device, usage),
             alphas: Grown::new(device, usage),
@@ -789,6 +799,7 @@ impl Fine {
             backdrop: None,
             masks: Vec::new(),
             blank,
+            nothing,
             layer,
             stamps: None,
         }
@@ -820,6 +831,17 @@ impl Fine {
         self.layers[depth].1.clone()
     }
 
+    fn behind(&mut self, device: &deep_gpu::counted::Wgpu) -> (wgpu::Texture, wgpu::TextureView) {
+        let (size, layer) = (self.size, self.layer);
+        let made = self.backdrop.get_or_insert_with(|| {
+            let usage = wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST;
+            let t = texture(device, size, layer, usage);
+            let v = t.counted_view(&Default::default());
+            (t, v)
+        });
+        made.clone()
+    }
+
     fn images(
         &self,
         device: &deep_gpu::counted::Wgpu,
@@ -827,15 +849,7 @@ impl Fine {
         backdrop: &wgpu::TextureView,
         mask: &wgpu::TextureView,
     ) -> wgpu::BindGroup {
-        let entry = |binding, view| wgpu::BindGroupEntry {
-            binding,
-            resource: wgpu::BindingResource::TextureView(view),
-        };
-        device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("strips images"),
-            layout: &self.layouts[1],
-            entries: &[entry(0, image), entry(1, backdrop), entry(2, mask)],
-        })
+        pictures(device, &self.layouts[1], [image, backdrop, mask])
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -940,10 +954,7 @@ impl Fine {
         if size != self.size {
             self.size = size;
             self.layers.clear();
-            let usage = wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST;
-            let t = texture(device, size, self.layer, usage);
-            let v = t.counted_view(&Default::default());
-            self.backdrop = Some((t, v));
+            self.backdrop = None;
         }
         let view = [
             size[0] as f32,
@@ -953,21 +964,34 @@ impl Fine {
         ];
         queue.write_buffer(&self.view, 0, bytemuck::cast_slice(&view));
         let pixels = (self.canvas[0] * self.canvas[1]) as usize;
+        let apart = matches!(rec.ops.first(), Some(Op::Part { .. }));
         let root = self.layer(device, 0);
+        let mut within = [0, 0, size[0], size[1]];
         let mut depth = 0;
-        let mut pass = Some(begin(encoder, &root, true, self.stamp(0)));
+        let mut pass = Some(begin(encoder, &root, !apart, self.stamp(0)));
         let mut bound = None;
         for op in &rec.ops {
+            if empty(within) && !matches!(op, Op::Part { .. }) {
+                continue;
+            }
             match op {
+                Op::Part { holds, paints } => {
+                    let p = pass.get_or_insert_with(|| begin(encoder, &root, false, None));
+                    self.wipe(p, *holds);
+                    within = *paints;
+                    scissor(p, within);
+                    bound = None;
+                }
                 Op::Draw(source, range) => {
                     let p = pass.get_or_insert_with(|| {
                         let v = self.layers[depth].1.clone();
-                        begin(encoder, &v, false, None)
+                        let mut p = begin(encoder, &v, false, None);
+                        scissor(&mut p, within);
+                        p
                     });
                     if bound != Some(*source) {
                         let image = sources(*source).unwrap_or_else(|| self.blank.clone());
-                        let backdrop = &self.backdrop.as_ref().unwrap().1;
-                        let g = self.images(device, &image, backdrop, &self.blank);
+                        let g = self.images(device, &image, &self.blank, &self.blank);
                         p.set_pipeline(&self.strip);
                         p.set_bind_group(0, self.shared.as_ref(), &[]);
                         p.set_bind_group(1, &g, &[]);
@@ -979,19 +1003,27 @@ impl Fine {
                     drop(pass.take());
                     depth += 1;
                     let v = self.layer(device, depth);
-                    pass = Some(begin(encoder, &v, true, None));
+                    let mut p = begin(encoder, &v, !apart, None);
+                    if apart {
+                        self.wipe(&mut p, within);
+                    }
+                    pass = Some(p);
                     bound = None;
                 }
                 Op::Pop(mask, range) => {
                     drop(pass.take());
-                    let (parent, _) = &self.layers[depth - 1];
-                    let (back, back_view) = self.backdrop.as_ref().unwrap();
+                    let (back, back_view) = self.behind(device);
+                    let [x, y, width, height] = within;
+                    let at = |t| wgpu::TexelCopyTextureInfo {
+                        origin: wgpu::Origin3d { x, y, z: 0 },
+                        ..wgpu::Texture::as_image_copy(t)
+                    };
                     encoder.copy_texture_to_texture(
-                        parent.as_image_copy(),
-                        back.as_image_copy(),
+                        at(&self.layers[depth - 1].0),
+                        at(&back),
                         wgpu::Extent3d {
-                            width: size[0],
-                            height: size[1],
+                            width,
+                            height,
                             depth_or_array_layers: 1,
                         },
                     );
@@ -999,10 +1031,11 @@ impl Fine {
                         Some(at) => &self.masks[*at as usize / pixels].1,
                         None => &self.blank,
                     };
-                    let g = self.images(device, &self.layers[depth].1, back_view, mask);
+                    let g = self.images(device, &self.layers[depth].1, &back_view, mask);
                     depth -= 1;
                     let v = self.layers[depth].1.clone();
                     let mut p = begin(encoder, &v, false, None);
+                    scissor(&mut p, within);
                     p.set_pipeline(&self.pop);
                     p.set_bind_group(0, self.shared.as_ref(), &[]);
                     p.set_bind_group(1, &g, &[]);
@@ -1014,11 +1047,58 @@ impl Fine {
         }
         drop(pass);
         let g = self.images(device, &root, &self.blank, &self.blank);
-        let mut p = begin(encoder, target, true, self.stamp(1));
+        let mut p = begin(encoder, target, !apart, self.stamp(1));
         p.set_pipeline(&self.blit);
         p.set_bind_group(0, self.shared.as_ref(), &[]);
         p.set_bind_group(1, &g, &[]);
-        p.draw(0..3, 0..1);
+        if !apart {
+            p.draw(0..3, 0..1);
+        }
+        for op in &rec.ops {
+            if let Op::Part { holds, .. } = op {
+                if !empty(*holds) {
+                    scissor(&mut p, *holds);
+                    p.draw(0..3, 0..1);
+                }
+            }
+        }
+    }
+
+    fn wipe(&self, pass: &mut wgpu::RenderPass<'_>, rect: [u32; 4]) {
+        if empty(rect) {
+            return;
+        }
+        scissor(pass, rect);
+        pass.set_pipeline(&self.wipe);
+        pass.set_bind_group(0, self.shared.as_ref(), &[]);
+        pass.set_bind_group(1, &self.nothing, &[]);
+        pass.draw(0..3, 0..1);
+    }
+}
+
+fn pictures(
+    device: &deep_gpu::counted::Wgpu,
+    layout: &wgpu::BindGroupLayout,
+    [image, backdrop, mask]: [&wgpu::TextureView; 3],
+) -> wgpu::BindGroup {
+    let entry = |binding, view| wgpu::BindGroupEntry {
+        binding,
+        resource: wgpu::BindingResource::TextureView(view),
+    };
+    device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("strips images"),
+        layout,
+        entries: &[entry(0, image), entry(1, backdrop), entry(2, mask)],
+    })
+}
+
+fn empty([_, _, w, h]: [u32; 4]) -> bool {
+    w == 0 || h == 0
+}
+
+fn scissor(pass: &mut wgpu::RenderPass<'_>, rect: [u32; 4]) {
+    if !empty(rect) {
+        pass.set_scissor_rect(rect[0], rect[1], rect[2], rect[3]);
     }
 }
 

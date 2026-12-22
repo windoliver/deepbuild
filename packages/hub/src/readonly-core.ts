@@ -91,6 +91,7 @@ export class ReadOnlyCore {
   notifierGone(): void {}
   callGone(): void {}
   hookGone(): void {}
+  told(): Promise<void> { return Promise.resolve(); }
   overrun(): Promise<void> { return Promise.resolve(); }
   later(): void {}
   line(): Promise<void> { return Promise.resolve(); }

@@ -40,6 +40,7 @@ const GCODE_TOOL = 'gcode-import@1.0.0';
 const GEO_TOOL = 'geo-import@1.3.0';
 const GEOTIFF_TOOL = 'geotiff-import@1.2.0';
 const GEOGRID_TOOL = 'geogrid-import@1.0.0';
+const CONTOUR_TOOL = 'contour-build@1.0.0';
 
 const TABLE_FIELDS = {
   member: { type: 'string', minLength: 1 },
@@ -117,6 +118,17 @@ const GCODE_PARAMS = { ...PARAMS, properties: { from: { enum: ['gcode'] }, look:
 const GEO_PARAMS = { ...PARAMS, properties: { from: { enum: ['geojson', 'topojson'] }, look: { enum: ['generated'], default: 'generated' }, ...GEO_FIELDS }, required: ['from', 'files', 'key'] };
 const GEOTIFF_PARAMS = { ...PARAMS, properties: { from: { enum: ['geotiff'] }, look: { enum: ['generated'], default: 'generated' }, ...GEOTIFF_FIELDS }, required: ['from', 'file', 'projection', 'plate'] };
 const GEOGRID_PARAMS = { ...PARAMS, properties: { from: { enum: ['geotiff'] }, look: { enum: ['generated'], default: 'generated' }, ...GEOGRID_FIELDS }, required: ['from', 'role', 'file', 'unit'] };
+const CONTOUR_PARAMS = {
+  type: 'object',
+  properties: {
+    heights: SHA,
+    interval: { oneOf: [{ type: 'number', exclusiveMinimum: 0 }, { enum: ['auto'] }] },
+    index: { type: 'integer', minimum: 1, maximum: 255, default: 5 },
+    smooth: { 'x-opaque': 'none, or {sigma: m} above 0; the tool refuses any other', default: 'none' },
+  },
+  required: ['heights', 'interval'],
+  additionalProperties: false,
+};
 const INPUTS = { file: { media: 'application/octet-stream' }, look: { media: 'application/json', many: true }, tileset: { media: 'image/png', many: true }, image: { media: 'image/png', many: true }, palette: { media: 'application/json', many: true }, period: { media: 'application/octet-stream', many: true }, document: { media: 'application/json', many: true } };
 const OUTPUTS = ['document', 'report', 'look'];
 const TABLE_OUTPUTS = ['table', 'report'];
@@ -222,6 +234,10 @@ const COUNTY = {
   columns: { GEO_ID: { from: 'GEO_ID', dtype: 'str', unit: 'text' }, NAME: { from: 'NAME', dtype: 'str', unit: 'text' }, POP: { from: 'POP', dtype: 'i64', unit: 'people', missing: ['(D)'] } },
   key: 'GEO_ID', where: [{ column: 'GEO_ID', prefix: '0500000US' }],
 };
+const contour = (name: string, params: Record<string, unknown>) => ({
+  name: `geo/${name}`, params: { heights: sha('geo/cone.tif'), index: 5, ...params }, inputs: { heights: [base64('geo/cone.tif')] },
+  expect: { shapes: base64(`geo/${name}.shapes`), report: read(`geo/${name}.report.json`) },
+});
 const FIXTURES = [
   fixture('loader', 'loader.json', { from: 'lottie', look: 'generated' }), fixture('loader-clean', 'loader.json', { from: 'lottie', look: 'clean@1' }),
   robot('arm'), robot('axes'), robot('gripper'),
@@ -394,6 +410,19 @@ export default async function (deep: any): Promise<void> {
     run: { dir: 'geo', entry: 'geo.mjs' },
     qualification: { same_bytes: true },
     outputs: GEO_OUTPUTS,
+  });
+  await deep.registerJob('contour.build', {
+    schema: { params: CONTOUR_PARAMS, inputs: { heights: { media: 'image/tiff', many: true } } },
+    outputs: { shapes: { media: 'application/octet-stream' }, report: { media: 'application/json' } },
+    key: ['tool', 'params', 'inputs'],
+    output_checks: [],
+    qualification: { fixtures: [contour('cone-contours', { interval: 'auto', smooth: 'none' }), contour('cone-contours-smooth', { interval: 250, smooth: { sigma: 20_000 } })] },
+  });
+  await deep.registerJobTool('contour.build', {
+    tool: CONTOUR_TOOL,
+    params: CONTOUR_PARAMS,
+    run: { dir: 'geo', entry: 'contour.mjs' },
+    qualification: { same_bytes: true },
   });
   await deep.registerJobTool('import', {
     tool: GEOTIFF_TOOL,

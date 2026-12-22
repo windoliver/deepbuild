@@ -630,7 +630,14 @@ impl Renderer {
             Some(Op::Instances(r)) if r.end == index => r.end += 1,
             _ => ops.push(Op::Instances(index..index + 1)),
         };
-        order.extend(0..scene.len());
+        let touched = |p: &Primitive| {
+            path_tile(device_rect(&p.bounds), device_rect(&p.clip), size)
+                .is_some_and(|(device, _)| scissors.iter().any(|s| overlaps(*s, device)))
+        };
+        order.extend((0..scene.len()).filter(|&i| match &scene[i].paint {
+            Paint::Image { .. } | Paint::Chrome(_) => true,
+            _ => touched(&scene[i]),
+        }));
         let effects_last = super::chrome_layers::effects_last();
         order.sort_unstable_by_key(|&i| {
             let after_frame = effects_last
@@ -768,9 +775,6 @@ impl Renderer {
                     let Some((device, whole)) = path_tile(rect, clip, size) else {
                         continue;
                     };
-                    if !scissors.iter().any(|s| overlaps(*s, device)) {
-                        continue;
-                    }
                     let corners = &triangles[..triangles.len() / 3 * 3];
                     let apart = path_atlas::planted() == path_atlas::Planted::TrianglesApart;
                     let each = if apart { 3 } else { corners.len().max(1) };
@@ -1209,4 +1213,40 @@ fn offscreen_texture(device: &Wgpu, size: [u32; 2], format: wgpu::TextureFormat)
             | wgpu::TextureUsages::TEXTURE_BINDING,
         view_formats: &[],
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::bands::Band;
+    use crate::ui::{bounds, point, px, rgb, size};
+
+    #[test]
+    fn a_repainted_row_draws_only_what_touches_it() {
+        let row = |k: u8| {
+            let at = bounds(
+                point(px(0.), px(f32::from(k) * 20.)),
+                size(px(100.), px(18.)),
+            );
+            Primitive {
+                band: Band::Canvas,
+                bounds: at,
+                clip: at,
+                paint: Paint::Quad {
+                    background: rgb(0x2050D0).into(),
+                    gradient: None,
+                    border_color: rgb(0x000000).into(),
+                    border: Default::default(),
+                    radii: Default::default(),
+                },
+                private: false,
+            }
+        };
+        let scene: Vec<Primitive> = (0..200).map(row).collect();
+        let mut gpu = Offscreen::new([100, 4000]).expect("a GPU adapter");
+        let white = rgb(0xFFFFFF).into();
+        gpu.render_damage(&scene, &[scene[100].bounds], 1., &Atlas::new(), white);
+        let drawn = gpu.renderer.scratch.instances.len();
+        assert_eq!(drawn, 2, "the ground and the row, of 200 rows");
+    }
 }

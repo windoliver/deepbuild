@@ -1,0 +1,44 @@
+[
+  {
+    "name": "counts.png",
+    "bytes": 118687,
+    "sha256": "b6f7a61207787b24d241bc340774da4dcd19b6fa1ebcbb5392bc65d8019e3225",
+    "commit": "59bd67601dae0b169fbcec8d77ae019518b442c7"
+  },
+  {
+    "name": "grid.png",
+    "bytes": 80259,
+    "sha256": "be07bc47883be68f2162fa57e5daf1d2e98fa9fec6b09a68d56f4ffeac9a78b6",
+    "commit": "59bd67601dae0b169fbcec8d77ae019518b442c7"
+  },
+  {
+    "name": "lights.png",
+    "bytes": 72140,
+    "sha256": "6c99ba81603bca186f23e0646c8258ef4b860b81a4dce3bd0a78588b5ea61226",
+    "commit": "59bd67601dae0b169fbcec8d77ae019518b442c7"
+  },
+  {
+    "name": "stop-line.png",
+    "bytes": 104903,
+    "sha256": "d4428f97794f2efa07d4b4c3e2dfce08807421a35ac25273ef4684de35cee1b3",
+    "commit": "59bd67601dae0b169fbcec8d77ae019518b442c7"
+  },
+  {
+    "name": "street.png",
+    "bytes": 53456,
+    "sha256": "d5773f7ea57f621d551d01841066549941ca66c15a6877799143213dab5fc0ca",
+    "commit": "59bd67601dae0b169fbcec8d77ae019518b442c7"
+  },
+  {
+    "name": "traffic.mp4",
+    "bytes": 1494549,
+    "sha256": "cf2b755fd29cde5db649a49bc94ee9e7ddc01ebd7f3f6d5d087e6ad3979c78ac",
+    "commit": "59bd67601dae0b169fbcec8d77ae019518b442c7"
+  },
+  {
+    "name": "web.png",
+    "bytes": 25507,
+    "sha256": "f6670cda4e8b73bdb7f1a0b213b1e0a83407dfcb946f32292fdedcf0c884d178",
+    "commit": "59bd67601dae0b169fbcec8d77ae019518b442c7"
+  }
+]

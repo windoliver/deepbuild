@@ -803,6 +803,10 @@
     "text": "你的话没有送达：投递超时",
     "source": "8cc9b2fc1077fe30b69ddb1e30a91ddd190a620f159535ec14b7443e8513af03"
   },
+  "hub_down.app_older": {
+    "text": "此应用比中心旧，因此无法读取中心。",
+    "source": "4118ee84bb133a5c1da20d24943ed9fb12605df494adf24b018063fccbb5ba4b"
+  },
   "hub_down.app_older_steps": {
     "text": "请把此应用更新到与中心匹配的版本，然后重新打开它。重新启动中心无法解决此问题。",
     "source": "4016a04522160be2e8a8b39d68ceab678c15a1916b5373eec75ed6b4c250076c"
@@ -815,9 +819,13 @@
     "text": "{0} GB",
     "source": "ed585b7be72624100e550a396388b34a7cf275714e6886576ae33a54b5a25938"
   },
+  "hub_down.hub_older": {
+    "text": "中心比此应用旧，因此应用无法读取它。",
+    "source": "580b1a8b0bbbd5758abea21093c656c6fe3e09ff60969d4aba39780f2428fba0"
+  },
   "hub_down.hub_older_steps": {
-    "text": "先把中心更新到此应用的版本，然后重新启动它。只重新启动仍会运行同一个旧版中心。",
-    "source": "2b9b7ad7245834bf58177ea0bdd00c5af7f97cbc7394ad6e41812a47d7266728"
+    "text": "请把中心更新到与此应用匹配的版本。它会自动重新启动。",
+    "source": "b3ec9c2279889f9efe0c2a2b8545aaf9d9cb23f2e1f63e429adbb35135842d1d"
   },
   "hub_down.login_item": {
     "text": "DeepBuild 的登录项在系统设置中已关闭，因此中心无法启动。",
@@ -862,10 +870,6 @@
   "hub_down.update_stopped": {
     "text": "更新已停止：{0}",
     "source": "4afbfec83b8e53bb46ce8dd2d3a65e8b275b9cb5810290516ddd77e3c5abb3ca"
-  },
-  "hub_down.updated": {
-    "text": "此应用版本的中心已安装。现在重新启动中心以运行它。",
-    "source": "e6e38dade1d9fd68dcde37be2a765cf2329552c01b4c5c2b43d5eaa82ef7a216"
   },
   "hub_down.updating": {
     "text": "正在把中心更新到此应用的版本…",
@@ -997,10 +1001,6 @@
     "text": "差异",
     "source": "df087996d45b03e7eb8c133c0298fd98d35113fca26aaba58612fef3cc212cad"
   },
-  "kinds.field_effect": {
-    "text": "作用",
-    "source": "dcb576426a17b7df13907007cb02a1f1dfc12fc6c69f603717abca59d03b888e"
-  },
   "kinds.field_element": {
     "text": "元素",
     "source": "445929267209c034d1e324834c17e0c8305df3dcb21d1710a639ac6ca08c648b"
@@ -1037,10 +1037,6 @@
     "text": "{0} 的费用",
     "source": "0299e728ca9f70ebd237bd56edaafc2e786ce5a374722640c9a248bfe3678de1"
   },
-  "kinds.field_point": {
-    "text": "要点",
-    "source": "251fecd592e56e6c4a95121752f4a73bb802dffc1cc4bce6100206ee2b7cb650"
-  },
   "kinds.field_proven": {
     "text": "已证明",
     "source": "db5344cc58ca48817a3419331e212b30fc77d25358dcf6b65d8be54c60328491"
@@ -1072,14 +1068,6 @@
   "kinds.field_steps": {
     "text": "步骤",
     "source": "b7595e2a863957fc6c225ed540d335dd1e859dd3032451c2e11bceb0329defa6"
-  },
-  "kinds.field_target": {
-    "text": "目标",
-    "source": "34a04005bcaf206eec990bd9637d9fdb6725e0a0c0d4aebf003f17f4c956eb5c"
-  },
-  "kinds.field_undoable": {
-    "text": "可撤销",
-    "source": "36111aa6c885a91e8d0471636f904419ee042cc0f67df63eff0d00757e8638b1"
   },
   "kinds.field_waives": {
     "text": "豁免",
@@ -1403,7 +1391,7 @@
   },
   "question.applies_at": {
     "text": "{0} 将于 {1} 生效",
-    "source": "d1c0401b590ebf4db73b9b37135a4a5dc80945c15b02050a555e0416695c2746"
+    "source": "328dd3e95fa6762801f58d34f7f6d2ce291c3a143996f3c77796dbe1631ef7c6"
   },
   "question.back_sends": {
     "text": "{0} · {1}",
@@ -1423,7 +1411,7 @@
   },
   "question.default_at": {
     "text": "默认：{0} · {1} 生效",
-    "source": "14b1857fae9dade75836409ad71f6c40a319e1b9dc01028d0c0431a37087f8c6"
+    "source": "6c07f6003e62a603f78d29c17cdf794d3d562b4c2d61d218e6907d831d44f75b"
   },
   "question.diff_left": {
     "text": "先把每个文件的差异读到最后",
@@ -1646,8 +1634,8 @@
     "source": "4a2a9ea39879ee4375a78103e11c9b7d88dafb0ab79218f4fde9ff773eafc7a2"
   },
   "setup.adds_reads": {
-    "text": "为 {0} 添加钩子，并把它们的历史读入 wiki，由你自己的智能体按你的套餐来读。钩子是{1}。",
-    "source": "a1db6169236b1d21bacb463394aba473d476bc2497aec18791dca7703f22ca26"
+    "text": "为 {0} 添加钩子，并让你自己的智能体按你的套餐把它们的历史读入 wiki。钩子是{1}。",
+    "source": "222c7e36d9c461afc55fa32c14c18be808ee742a0630faae267ac9cc641e075e"
   },
   "setup.couldnt_run_deep": {
     "text": "设置无法运行 DeepBuild 的 deep 命令。请再按“开始设置”重试。",
@@ -1738,8 +1726,8 @@
     "source": "f56fa2c995e42b267445b20134180d81dfd89720bfcef997be85d2ef9e599a9d"
   },
   "setup.then_adds_reads": {
-    "text": "{2}然后为 {0} 添加钩子，并把它们的历史读入 wiki，由你自己的智能体按你的套餐来读。钩子是{1}。",
-    "source": "6a3dbbcd31beb2aff52232d470f09ca4de7254b5aec1889980a9cf7d5e74b9a6"
+    "text": "{2}然后为 {0} 添加钩子，并让你自己的智能体按你的套餐把它们的历史读入 wiki。钩子是{1}。",
+    "source": "5a5f33c17ecb832e335340d9dbba9aa66c4da2ea01918220799402359cde2654"
   },
   "setup.undo_run": {
     "text": "要撤销，请运行 deep setup --undo。",
@@ -1921,14 +1909,6 @@
     "text": "各智能体中已有的",
     "source": "8f66468c066b60a4e04f8adbaf6f2ead98085eac104c48a1c22705caa13db6c9"
   },
-  "views.apply": {
-    "text": "应用",
-    "source": "31e392d1c0378beca611de66c0f4c71cba29159905cc54242d9bddee5b23d851"
-  },
-  "views.apply_the_sync": {
-    "text": "应用此同步",
-    "source": "ce3e2d7fc319f0e41a52e67e8b9062ea0c450c753821619f049794105f4b970d"
-  },
   "views.approve_the_sync": {
     "text": "批准同步 {0}：DeepBuild 只在用户级别写入它自己的条目",
     "source": "b3f7a4b3ff9d55aa4e971e01c92d2cbf2c677ecdfdaba2ddf280a4136e7ae07d"
@@ -1945,12 +1925,12 @@
     "source": "7aa0a16dc4f628217b0eddd282aabe6e795f12a9cd8942b9dc3acac583049a38"
   },
   "views.asset_missing": {
-    "text": "asset_missing：{0}",
-    "source": "bf6b44f005edfa873b5b06e63f90b93ac27dc95c80f712321f80ab07c9a502d3"
+    "text": "找不到 {0}",
+    "source": "64069140f8c4bc5f2c2f50b4966f075baf6c55c206652940ab60030b899655e9"
   },
   "views.bad_look": {
-    "text": "bad_look：{0}",
-    "source": "e140b5b89be48f9176ff88dcec7731e5e0103a492950c986bdb31f3a5232099f"
+    "text": "无法读取 {0}",
+    "source": "063f256cc440889c7c41fc756d050138d942421c1163b55f706225f05c1b2351"
   },
   "views.by_handle": {
     "text": " · {0}（按句柄）",
@@ -1993,12 +1973,12 @@
     "source": "d32667b9181b75951bc9a3319d781c90073c8bdf5b0ae94c50bfab3bf0b51be7"
   },
   "views.feature_absent": {
-    "text": "feature_absent：{0}",
-    "source": "0e0d3b45b497b3add6cdf57ffa5a4e6b22900507132da463495f51ca88db7456"
+    "text": "此处无法绘制 {0}",
+    "source": "cec62457c490befa01593c170c6dad3b05e8e75f8cf252164d1f3af14084079f"
   },
   "views.fill_unresolved": {
-    "text": "fill_unresolved：{0}",
-    "source": "c17d9400e575d706cfdc303fe051752763ec75382ae58c7f205f8060f469624b"
+    "text": "找不到 {0}",
+    "source": "64069140f8c4bc5f2c2f50b4966f075baf6c55c206652940ab60030b899655e9"
   },
   "views.hours": {
     "text": "{0} 小时",
@@ -2025,8 +2005,8 @@
     "source": "22a7559f09bf8f82c510280f934bf50db4c45cc611fd4dd47d7cbf7c7d4f5b82"
   },
   "views.module_missing": {
-    "text": "module_missing：{0}",
-    "source": "e5478626ebfeeb1233dce4925f9f11bc15f3110ae4afcf098fe80697f9b4b2f6"
+    "text": "此处无法绘制 {0}",
+    "source": "cec62457c490befa01593c170c6dad3b05e8e75f8cf252164d1f3af14084079f"
   },
   "views.needs_you": {
     "text": "待你处理",
@@ -2044,6 +2024,14 @@
     "text": "此会话没有终端。",
     "source": "7a9b15c67974a3001a271dd5cd08170c21bf07da90eaf61dcae6231007fd619d"
   },
+  "views.no_terminal_in": {
+    "text": "此处没有终端：此会话在 {0} 中运行。",
+    "source": "0c239c37a0bef69728dccc2534a043e7013d61e9465022b3050f20d7913d1dd9"
+  },
+  "views.none_synced": {
+    "text": "尚未同步任何内容",
+    "source": "476be1ac7cce0737d23e313a8d4a4d64fb069156c4e0ba7477a558bf4ca44b15"
+  },
   "views.not_installed_here": {
     "text": "此处未安装：{0}",
     "source": "cd63d0e506dff6029ffef8e1445993dd682817b1e4ad90301d2c322e91b2a167"
@@ -2055,10 +2043,6 @@
   "views.not_reported": {
     "text": "{0} · 未报告",
     "source": "bc9aed189dc1d4b700a5b64bbf88d81b071768e4c2563b7f6698825866bc7841"
-  },
-  "views.nothing_of_yours": {
-    "text": "没有你的内容",
-    "source": "56b84bc0dc1898d21a55a4c2b4ebfc68758ada714b489ba377bb8cb29ccaa443"
   },
   "views.pin_differs": {
     "text": "与固定版本不同：有一个更新等你处理",
@@ -2132,6 +2116,10 @@
     "text": "{0} 条规则 · {1} 条仅为文本",
     "source": "ef1d053b8070d40eff0cbb7966af7f27dbe439d2a828bcd940b116038d376898"
   },
+  "views.rules_empty": {
+    "text": "还没有规则",
+    "source": "d29cf782366d138c1caa5421be061a9bd8a9d6607c3a6b8ca9f0d5ea986e5db8"
+  },
   "views.rules_file": {
     "text": "{0} · 整个文件 {1} 个词元",
     "source": "c4afa3d8030e67e92a2836744a8d0794808882d1f6370042a650ac81292cb004"
@@ -2185,8 +2173,8 @@
     "source": "a039dfb9628b53ddaebcfe8ef0793e3fdf19867601295f00d192acef59050869"
   },
   "views.unreadable_image": {
-    "text": "unreadable_image：{0}",
-    "source": "8294dd8d45558d9c17425d0a7877e0ef31a2a49a2602b77bc46437951866647b"
+    "text": "无法读取 {0}",
+    "source": "063f256cc440889c7c41fc756d050138d942421c1163b55f706225f05c1b2351"
   },
   "views.untitled_task": {
     "text": "未命名任务",
@@ -2297,12 +2285,12 @@
     "source": "5e5eba7f41abfe4ca8626fed02d332b15460bdec03f3313290986aa31a44ef05"
   },
   "words.questions": {
-    "text": "输入框能回答 what did you learn? 和 what costs me most?",
-    "source": "ada35101056936d47ad6c1d182d7a83d60f6091a7bb15f168b55e586d0052780"
+    "text": "输入框能回答 \"What did you learn?\" 和 \"What costs me most?\"。要开始工作，请说出你想完成的事。",
+    "source": "831b953ef63b847560adf7822e54895b6cf661d5fda4a3a3fbe352940a165504"
   },
   "words.repo_not_built": {
-    "text": "从仓库链接开始项目尚未实现（#1341）；没有创建任何内容。",
-    "source": "e4b69d4489ebd4ebd6d1ec310f84f7c35d4c5ad28be3bae1b982992c6f7eaf5b"
+    "text": "从仓库链接开始项目尚未实现（#1341）。请加上文字，说出你想完成的事。",
+    "source": "691fed6de6dfbfea11dd7e746011ad9b54e8cc06c7db3406a5886156c27c305a"
   },
   "words.return_answers_nothing": {
     "text": "点击发送，将文字作为理由发送——回车键从不批准",

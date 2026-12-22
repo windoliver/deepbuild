@@ -355,7 +355,7 @@ impl Played {
         std::borrow::Cow::Owned(variants::applied(&self.doc, &picked))
     }
 
-    #[cfg(all(feature = "full", any(target_arch = "wasm32", test)))]
+    #[cfg(feature = "full")]
     pub(crate) fn posed(&self, shown: &Value) -> Option<(Value, Option<&Program>)> {
         use deep_canvas_motion::{eval::Validity, shots};
         shown.get("shots")?.as_object()?;
@@ -460,6 +460,13 @@ impl Played {
     /// What the session's last frame draws, as the app reads it.
     pub fn painted(&self) -> Option<deep_play::drawing::Painted> {
         deep_play::drawing::drawing_of(&self.sched, &self.session, &deep_play::drawing::program_of)
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn issues(&self) -> String {
+        let issues = self.session.report.issues.iter();
+        let named = issues.map(|i| format!("{} at {}", i.code, i.path));
+        named.collect::<Vec<_>>().join(", ")
     }
 
     /// The time the session last framed, in flicks.
