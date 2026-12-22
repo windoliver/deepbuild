@@ -7,6 +7,10 @@ use super::{blank, material_row, read_back, shader, storage, tables, unpacked, M
 
 const PROBE: &str = include_str!("../path_probe.wgsl");
 
+pub fn probe_shader() -> String {
+    format!("{}{PROBE}", shader())
+}
+
 pub const LOBE_NAMES: [(&str, u32); 6] = [
     ("diffuse", 0),
     ("specular", 2),
@@ -45,11 +49,13 @@ pub fn probe_material(lobe: &str, roughness: f64) -> Option<(u32, Mat)> {
     Some((index, material_row([255; 3], [0.0; 3], 1.0, 1.0, Some(&m))))
 }
 
+deep_gpu::paired! { probe_args: "path_probe.wgsl", Probe;
 #[repr(C)]
 #[derive(Clone, Copy, Default, Pod, Zeroable)]
 struct ProbeArgs {
     count: [u32; 4],
     view: [f32; 4],
+}
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -66,7 +72,7 @@ fn probe_run(
     let d = &device.device;
     let module = d.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some("scene3d.path.probe"),
-        source: wgpu::ShaderSource::Wgsl(format!("{}{PROBE}", shader()).into()),
+        source: wgpu::ShaderSource::Wgsl(probe_shader().into()),
     });
     let pipeline = d.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
         label: Some("scene3d.path.probe"),

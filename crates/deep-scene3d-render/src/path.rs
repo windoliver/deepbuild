@@ -11,7 +11,9 @@ use crate::hits::{self, Hits, Store};
 use crate::Renderer;
 
 mod probe;
-pub use probe::{lobe_draws, lobe_values, probe_material, sampler_values, LOBE_NAMES};
+pub use probe::{
+    lobe_draws, lobe_values, probe_material, probe_shader, sampler_values, LOBE_NAMES,
+};
 
 pub const PASS: &str = "scene3d.path";
 const FLOATS: u64 = crate::mesh::FLOATS as u64;
@@ -112,6 +114,7 @@ pub fn models(scene: &Scene) -> BTreeMap<String, [[f64; 4]; 3]> {
 pub type Finish =
     std::sync::Arc<dyn Fn(&Final, &Traced) -> Result<Vec<[f32; 4]>, String> + Send + Sync>;
 
+deep_gpu::paired! { path_mat: "path.wgsl", Mat;
 #[repr(C)]
 #[derive(Clone, Copy, Default, Pod, Zeroable)]
 pub struct Mat {
@@ -129,7 +132,9 @@ pub struct Mat {
     pub hair2: [f32; 4],
     pub info: [u32; 4],
 }
+}
 
+deep_gpu::paired! { path_inst: "path.wgsl", Inst;
 #[repr(C)]
 #[derive(Clone, Copy, Default, Pod, Zeroable)]
 struct Inst {
@@ -142,7 +147,9 @@ struct Inst {
     seed: u32,
     slot: u32,
 }
+}
 
+deep_gpu::paired! { path_light: "path.wgsl", PLight;
 #[repr(C)]
 #[derive(Clone, Copy, Default, Pod, Zeroable)]
 struct PLight {
@@ -154,7 +161,9 @@ struct PLight {
     info: [u32; 4],
     pick: [f32; 4],
 }
+}
 
+deep_gpu::paired! { path_params: "path.wgsl", Params;
 #[repr(C)]
 #[derive(Clone, Copy, Default, Pod, Zeroable)]
 struct Params {
@@ -172,6 +181,7 @@ struct Params {
     sky_low: [f32; 4],
     pick: [f32; 4],
     media: [f32; 4],
+}
 }
 
 struct Placed {

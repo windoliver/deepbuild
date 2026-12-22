@@ -139,6 +139,14 @@ pub(crate) fn lane() -> &'static Lane {
                 ),
             ),
             Module::new(
+                &["path.wgsl", "path_media.wgsl", "path_probe.wgsl"],
+                crate::path::probe_shader(),
+            ),
+            Module::new(
+                &["path.wgsl", "path_media.wgsl", "hit.wgsl", "hits.rs"],
+                crate::path::shader_at_hits(&crate::hits::written(&[], 1, Default::default())),
+            ),
+            Module::new(
                 &["reflect_probes.wgsl", "probe_points.wgsl"],
                 concat!(
                     include_str!("reflect_probes.wgsl"),
