@@ -2,6 +2,8 @@
 
 Written blind from the issue, its Oracle page, the design and the base commit `658b8cd641`, against a contract of surfaces the job was handed. No implementation was seen. The implementing agent doesn't edit these files (AGENTS.md, Proof); a dispute goes to a blind redraft of this job (design: Dogfooding).
 
+No test here has run yet: no machine grant came in the job's hour. `BASE-FAILURE.txt` says what was checked in its place.
+
 ## What was read
 
 - Issue #1616 (it has no comments), its Oracle page (no upstream test for any criterion) and what `node scripts/design-section.mjs --issue 1616` prints.
