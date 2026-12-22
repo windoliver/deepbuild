@@ -18,6 +18,7 @@ pub(super) struct Clock {
     walkers: Vec<String>,
     dt: f32,
     at: Option<u64>,
+    from: u64,
     track: BTreeMap<u64, Vec<Input>>,
     rate: (String, i64),
     change: Change,
@@ -63,6 +64,7 @@ impl Clock {
                 .collect(),
             dt: 0.0,
             at: None,
+            from: c["from"].as_u64().unwrap_or(0),
             track,
             rate: deep_canvas_physics::bake::frame_rate(&c["frame_rate"]).ok()?,
             change,
@@ -72,6 +74,11 @@ impl Clock {
             placed: BTreeMap::new(),
             cuts: Cuts::new(),
         })
+    }
+
+    pub(super) fn resumed(call: &Value, run: &super::Run) -> Option<Clock> {
+        let (_, frame) = super::rate(call).ok()?;
+        Clock::of(call, Change::new(run.acceleration, run.module, frame))
     }
 
     fn record(&mut self, b: &Rapier, w: &World) {
@@ -138,7 +145,7 @@ impl Clock {
         if self.at.is_none() {
             self.dt = b.world.integration_parameters.dt;
             b.clock_walkers(&self.walkers);
-            self.at = Some(0);
+            self.at = Some(self.from);
             self.record(b, w);
         }
         if self.walkers.is_empty() {

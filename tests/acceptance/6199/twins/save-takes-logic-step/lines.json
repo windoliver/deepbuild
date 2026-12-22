@@ -1,0 +1,12 @@
+{
+  "crates/deep-show/src/physics/saves.rs": [
+    {
+      "find": [
+        "        let taken = b.taken(k);"
+      ],
+      "wrong": [
+        "        let taken = k;"
+      ]
+    }
+  ]
+}
