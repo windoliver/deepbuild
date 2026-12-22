@@ -5,12 +5,12 @@
 //! Tab walks the parts' anchors and Enter places a point at the one focused. A press that moves
 //! is still the camera's drag. The points are the panel's session state: no entry, value or
 //! revision is written, a click the tool takes selects nothing, and only the app's window draws
-//! them, over the frame.
+//! them, over the frame; on a map's plate (#1373) each point and a hover read through it.
 
 use deep_canvas::scope::{Done, Event, Hit};
 use deep_canvas_input::track::{Entry, Writer};
 use deep_canvas_scene3d::measure::{self, Point, Tool};
-use deep_canvas_scene3d::scene::{Leader, Overlay, Scene, Shape2};
+use deep_canvas_scene3d::scene::{mapped, Leader, Overlay, Scene, Shape2};
 use deep_canvas_scene3d::{overlay, pointer};
 use serde_json::{json, Value};
 
@@ -114,13 +114,21 @@ impl Hub<'_> {
                 }
                 return Ok(None);
             }
+            Event::Move(pos) if on && press.is_none() && mapped::surveys(doc) => {
+                let hover = self.measure_pick(panel, &id, *pos, 0.0)?;
+                if let Some(s) = self.scopes.get_mut(panel) {
+                    s.measure.tool.hover = hover;
+                }
+                done = Some(self.measure_scope(panel, doc, event, serial));
+            }
             // A click: a point where it went down, and neither a selection nor a card.
             Event::Up(_) if press.is_some() => {
                 if let Some(s) = self.scopes.get_mut(panel) {
                     s.measure.press = None;
                     s.scope.release();
                 }
-                placed = self.measure_pick(panel, &id, press.unwrap_or_default())?;
+                let snap = self.scopes.get(panel).map_or(0.0, |s| s.measure.tool.snap);
+                placed = self.measure_pick(panel, &id, press.unwrap_or_default(), snap)?;
                 if let (Some(p), Some(s)) = (&placed, self.scopes.get_mut(panel)) {
                     s.measure.tool.put(p.clone());
                 }
@@ -209,16 +217,16 @@ impl Hub<'_> {
     }
 
     /// The point a click at panel point `pos` places: on the item the object-ID target names
-    /// there, within the hit margin, where the click's ray meets it; none on the sky, or where
-    /// this machine draws no 3D.
+    /// there, within the hit margin, where the click's ray meets it within `snap` px, read on
+    /// the document's map; none on the sky, or where this machine draws no 3D.
     fn measure_pick(
         &mut self,
         panel: &str,
         doc: &str,
         pos: [f64; 2],
+        snap: f64,
     ) -> Result<Option<Point>, Value> {
         let now = self.now;
-        let snap = self.scopes.get(panel).map_or(0.0, |s| s.measure.tool.snap);
         let Some((scene, look)) = self.scene_at(panel, doc, now)? else {
             return Ok(None);
         };
@@ -232,7 +240,11 @@ impl Hub<'_> {
             picks: &drawn.picks,
         };
         let named = pointer::topmost(&scene, &ids, px, measure::MARGIN, &|_: &str| true, None);
-        Ok(named.and_then(|target| measure::place(&scene, px, &target, snap)))
+        let placed = named.and_then(|target| measure::place(&scene, px, &target, snap));
+        Ok(match (placed, self.forms.get(doc)) {
+            (Some(p), Some(form)) => Some(measure::surveyed(form, now, p)),
+            (p, _) => p,
+        })
     }
 
     /// The anchors of the parts the panel shows now, in the world.
@@ -270,6 +282,9 @@ impl Hub<'_> {
             _ => 1.0,
         };
         let [a, b] = measure::shown(&tool, scene);
+        let hover = (tool.hover.as_ref())
+            .and_then(|p| scene.camera.project(p.point))
+            .map(|h| [h[0], h[1]]);
         let line = (a.zip(b)).map(|(a, b)| Leader {
             points: Some(vec![a, b]),
             width: 2.0 * k,
@@ -277,7 +292,7 @@ impl Hub<'_> {
             end: overlay::End::None,
             dash: false,
         });
-        let dots = [a, b].into_iter().flatten().map(|at| Overlay {
+        let dots = [a, b, hover].into_iter().flatten().map(|at| Overlay {
             id: String::new(),
             layer: String::new(),
             origin: Some(at),
@@ -295,27 +310,43 @@ impl Hub<'_> {
             over_at(rgba, size, &p.rgba, p.size, p.at);
         }
         let planted = self.scenario.module_planted.clone();
-        let (Some(read), Some((a, b))) = (tool.readout(&doc, planted.as_deref()), a.zip(b)) else {
+        let lines = match tool.reading(planted.as_deref()) {
+            Some(reading) => measure::geo_label(&reading),
+            None => (tool.readout(&doc, planted.as_deref()).iter())
+                .map(measure::label)
+                .collect(),
+        };
+        let Some(by) = a
+            .zip(b)
+            .map(|(a, b)| [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0])
+            .or(hover)
+        else {
             return;
         };
-        let text = measure::label(&read);
-        // A plate beside the line's middle, kept inside the frame.
-        let (w, h) = (text.chars().count() as f64 * 7.3 + 16.0, 24.0);
+        if lines.is_empty() {
+            return;
+        }
+        // A plate beside the line's middle, or the hover, kept inside the frame.
+        let widest = lines.iter().map(|l| l.chars().count()).max().unwrap_or(0);
+        let (w, h) = (widest as f64 * 7.3 + 16.0, 16.0 * lines.len() as f64 + 8.0);
         let paint = json!({"fill": {"role": "ground"}, "stroke": {"role": "accent", "width": 1}});
-        let items = vec![
+        let mut items = vec![
             json!({"id": "plate", "kind": "rect@1", "name": "Plate", "order": "a0",
-                "params": {"box": [0.5, 0.5, w - 1.0, h - 1.0], "paint": paint}}),
-            json!({"id": "readout", "kind": "text@1", "name": "Measure", "order": "a1", "at": {"pos": [8, 5, 0]},
-                "params": {"text": text, "font": "mono", "size": 12, "box": {"w": w - 16.0, "h": h - 8.0}}}),
+            "params": {"box": [0.5, 0.5, w - 1.0, h - 1.0], "paint": paint}}),
         ];
+        items.extend(lines.iter().enumerate().map(|(i, text)| {
+            json!({"id": format!("readout{i}"), "kind": "text@1", "name": "Measure", "order": format!("a{}", i + 1),
+                "at": {"pos": [8, 5.0 + 16.0 * i as f64, 0]},
+                "params": {"text": text, "font": "mono", "size": 12, "box": {"w": w - 16.0, "h": 16.0}}})
+        }));
         let px = [(w * k).round() as u16, (h * k).round() as u16];
         let Some((plate, px)) = self.board_rgba("measure-readout", items, [w, h], px) else {
             return;
         };
         let room = |i: usize| (i64::from(size[i]) - i64::from(px[i])).max(0);
         let at = [
-            (((a[0] + b[0]) / 2.0 + 12.0 * k) as i64).clamp(0, room(0)),
-            (((a[1] + b[1]) / 2.0) as i64 - i64::from(px[1]) / 2).clamp(0, room(1)),
+            ((by[0] + 12.0 * k) as i64).clamp(0, room(0)),
+            (by[1] as i64 - i64::from(px[1]) / 2).clamp(0, room(1)),
         ];
         over_at(rgba, size, &plate, px, at);
     }
