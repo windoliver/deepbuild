@@ -87,7 +87,7 @@ fn plates_seen(device: &Device, stacks: &[Value], rays: &str) -> Vec<[f64; 2]> {
 }
 
 #[test]
-fn where_the_view_traces_flakes_keep_their_glitter_and_the_metal_under_them_mirrors_the_board() {
+fn where_the_view_traces_flakes_keep_their_glitter_and_the_metal_lowest_down_mirrors_the_board() {
     let rays_allowed = Startup {
         verdicts: Verdicts {
             hardware: true,
@@ -109,6 +109,7 @@ fn where_the_view_traces_flakes_keep_their_glitter_and_the_metal_under_them_mirr
         json!([flake]),
         json!([flake, {"kind": "dielectric", "roughness": 0.3}]),
         json!([{"kind": "conductor", "roughness": 0.05}, few_flakes]),
+        json!([{"kind": "conductor", "roughness": 0.05}, {"kind": "dielectric", "roughness": 0.3}]),
     ];
     let [plain, traced] = ["off", "auto"].map(|rays| plates_seen(&device, &stacks, rays));
     for (stack, ([_, plain], [_, traced])) in stacks.iter().zip(plain.iter().zip(&traced)).take(2) {
@@ -117,9 +118,10 @@ fn where_the_view_traces_flakes_keep_their_glitter_and_the_metal_under_them_mirr
             "{stack} glitters by {plain:.1} codes, and by {traced:.1} where the view traces"
         );
     }
-    let ([without, _], [with, _]) = (plain[2], traced[2]);
-    assert!(
-        with < 0.7 * without,
-        "the metal under the flakes reads {with:.1} codes where the view traces the board and {without:.1} where it doesn't"
-    );
+    for (stack, ([without, _], [with, _])) in stacks.iter().zip(plain.iter().zip(&traced)).skip(2) {
+        assert!(
+            *with < 0.7 * without,
+            "{stack} reads {with:.1} codes where the view traces the board and {without:.1} where it doesn't"
+        );
+    }
 }

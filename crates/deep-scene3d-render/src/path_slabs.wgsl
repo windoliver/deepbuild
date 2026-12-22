@@ -1,9 +1,8 @@
 override STACKS: bool = false;
 
-const PLANT_SLABS_UNATTENUATED: u32 = 4096u;
-const PLANT_SLABS_CLEAR: u32 = 16384u;
+const PLANT_SLABS_UNATTENUATED: u32 = 0x100000u;
+const PLANT_SLABS_CLEAR: u32 = 0x200000u;
 const T_SLABS: u32 = 50336u;
-const SHEEN_FLOOR: f32 = 0.1;
 const INV_2PI: f32 = 0.15915494309;
 
 var<private> stack: array<Slab, 4>;

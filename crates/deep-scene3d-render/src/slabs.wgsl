@@ -4,6 +4,7 @@ const SLAB_CONDUCTOR: u32 = 2u;
 const SLAB_SUBSURFACE: u32 = 3u;
 const SLAB_SHEEN: u32 = 4u;
 const SLAB_FLAKE: u32 = 5u;
+const SHEEN_FLOOR: f32 = 0.1;
 
 struct Slab {
     color: vec3<f32>,

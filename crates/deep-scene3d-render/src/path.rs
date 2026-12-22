@@ -51,8 +51,8 @@ pub const PLANTED: [(&str, u32); 15] = [
     ("specular_pdf_without_jacobian", 1024),
     ("fiber_draws_uniform_sphere", 2048),
     ("final_light_1ev_bright", 8192),
-    (crate::targets::PLANTED[3], 4096),
-    (crate::targets::PLANTED[4], 16384),
+    (crate::targets::PLANTED[3], 0x10_0000),
+    (crate::targets::PLANTED[4], 0x20_0000),
 ];
 
 pub fn planted_bits(name: &str) -> u32 {

@@ -2,7 +2,8 @@ use deep_canvas::camera::Vec3;
 use deep_canvas::registry::{Raised, Registrar};
 use serde_json::{json, Map, Value};
 
-use super::{color3, AlphaMode, Material};
+use super::{color3, AlphaMode, Material, Rays};
+use crate::hdr::luminance;
 use crate::scene::{num, Refused};
 use crate::spec::{item, p, Spec, S};
 
@@ -46,6 +47,25 @@ pub struct Slab {
     pub coverage: f64,
 }
 
+impl Slab {
+    fn passes_straight(&self) -> Option<Vec3> {
+        let color = match self.layer {
+            Layer::Dielectric => self.color,
+            Layer::Sheen => [1.0; 3],
+            _ => return None,
+        };
+        Some([0, 1, 2].map(|k| color[k] * (-2.0 * self.thickness * self.absorption[k]).exp()))
+    }
+
+    fn mirrors_straight(&self) -> Vec3 {
+        match self.layer {
+            Layer::Dielectric => [((self.ior - 1.0) / (self.ior + 1.0)).powi(2); 3],
+            Layer::Conductor => self.color,
+            _ => [0.0; 3],
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Slabs {
     held: [Slab; MOST],
@@ -63,22 +83,31 @@ impl Slabs {
 
     pub(crate) fn paint(&self) -> Vec3 {
         self.bottom_up().iter().fold([0.0; 3], |under, s| {
+            let passes = s.passes_straight();
             [0, 1, 2].map(|k| {
-                let over = match s.layer {
-                    Layer::Dielectric => under[k] * s.color[k],
-                    Layer::Sheen => under[k],
-                    _ => s.color[k],
-                };
+                let over = passes.map_or(s.color[k], |p| under[k] * p[k]);
                 under[k] + (over - under[k]) * s.coverage
             })
         })
     }
 
     fn mirror_roughness(&self) -> f64 {
-        let mirrors = [Layer::Dielectric, Layer::Conductor];
-        (self.bottom_up().iter().rev())
-            .find(|s| mirrors.contains(&s.layer))
-            .map_or(1.0, |s| s.roughness)
+        let roughest_traced = Rays::default().max_roughness;
+        let mut left = [1.0; 3];
+        let mut brightest = ((false, 0.0), 1.0);
+        for s in self.bottom_up().iter().rev() {
+            let mirrors = s.mirrors_straight();
+            let light = luminance([0, 1, 2].map(|k| left[k] * s.coverage * mirrors[k]));
+            let rank = (light > 0.0 && s.roughness <= roughest_traced, light);
+            if rank > brightest.0 {
+                brightest = (rank, s.roughness);
+            }
+            let passes = s.passes_straight().unwrap_or_default();
+            left = [0, 1, 2].map(|k| {
+                left[k] * (1.0 - s.coverage + s.coverage * (1.0 - mirrors[k]) * passes[k])
+            });
+        }
+        brightest.1
     }
 }
 
@@ -243,4 +272,26 @@ fn refusals(_: &Value, id: &str, item: &Value) -> Vec<Raised> {
         fix_ops: None,
         actual: slabs.filter(|_| code == TOO_DEEP).map(|s| json!(s.len())),
     }]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_stack_drawn_as_one_plain_color_keeps_the_tint_of_the_varnish_over_it() {
+        let varnish =
+            json!({"kind": "dielectric", "thickness": 0.001, "absorption": [0, 100, 1000]});
+        let item =
+            json!({"params": {"slabs": [{"kind": "base", "color": [0.8, 0.8, 0.8]}, varnish]}});
+        let stack = material("board", &item).unwrap();
+        let there_and_back = [0.0, 0.2, 2.0_f64].map(|depth| 0.8 * (-depth).exp());
+        for (got, want) in stack.base.iter().zip(there_and_back) {
+            assert!(
+                (got - want).abs() < 1e-12,
+                "{:?} for {there_and_back:?}",
+                stack.base
+            );
+        }
+    }
 }

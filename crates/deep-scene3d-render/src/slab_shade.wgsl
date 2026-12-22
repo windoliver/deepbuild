@@ -46,7 +46,8 @@ fn with_slabs(in: MeshOut, n: vec3<f32>, s0: Surface) -> Surface {
         let c = slab_at(s.k, i);
         let mu = max(dot(slab_facing(c, n, s), v), 1e-4);
         if c.kind == SLAB_SHEEN {
-            slab_seen[i] = vec2<f32>(sheen_e(mu, c.rough), 0.0);
+            let whole = sheen_e(mu, max(c.rough, SHEEN_FLOOR), 1e9);
+            slab_seen[i] = vec2<f32>(min(whole, 1.0), max(whole, 1.0));
         } else if c.kind != SLAB_BASE && c.kind != SLAB_SUBSURFACE {
             slab_seen[i] = dfg_at(mu, sqrt(sqrt(slab_a2(c, s))));
         }
@@ -73,8 +74,9 @@ fn slab_lobes(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, s: Surface, a2: f32, wid
         } else if c.kind == SLAB_SUBSURFACE {
             out.diffuse += lit * c.color / PI;
         } else if c.kind == SLAB_SHEEN {
-            let a = max(c.rough, 1e-3) * max(c.rough, 1e-3);
-            out.spec += lit * c.color * sheen_d(max(dot(n, h), 0.0), a) * sheen_v(nv, nl, a);
+            let r = max(c.rough, SHEEN_FLOOR);
+            let once = sheen_d(max(dot(n, h), 0.0), r * r) * sheen_v(nv, nl, r * r);
+            out.spec += lit * c.color * once / seen.y;
         } else {
             let m = slab_facing(c, n, s);
             let narrow = max(slab_a2(c, s), a2);

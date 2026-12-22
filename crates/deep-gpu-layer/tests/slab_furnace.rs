@@ -307,3 +307,36 @@ fn no_smooth_slab_seen_near_edge_on_sends_back_more_than_it_receives() {
         }
     }
 }
+
+#[test]
+fn a_lamp_low_behind_the_eye_lights_a_sharp_sheen_slab_alike_in_both_renderers() {
+    let stacks: Vec<Vec<Value>> = [0.05, 0.1, 0.15]
+        .map(|roughness| {
+            vec![
+                json!({"kind": "base", "color": [0, 0, 0]}),
+                json!({"kind": "sheen", "roughness": roughness}),
+            ]
+        })
+        .to_vec();
+    let from = [1.0, 3.0];
+    let docs = from.map(|degrees| {
+        let mut doc = plates_seen_from(degrees, &stacks);
+        let items = &mut doc["items"];
+        items["sky"]["params"] = json!({"top": [0, 0, 0, 1], "low": [0, 0, 0, 1]});
+        items["lamp"] = json!({"id": "lamp", "name": "lamp", "layer": "main", "order": "b0", "kind": "light.sun@1",
+            "params": {"illuminance": 1, "shadow": false}, "at": {"rot": [-2, 0, 0]}});
+        doc
+    });
+    let [raster, traced] = in_both("lamp", &docs);
+    let middle_row = ACROSS / 2 * ACROSS;
+    for (degrees, (raster, traced)) in from.iter().zip(raster.iter().zip(&traced)) {
+        for (k, stack) in stacks.iter().enumerate() {
+            let [raster, traced] = [raster, traced].map(|f| ring_means(f, middle_row + k)[0]);
+            assert!(
+                traced > WITHIN && (raster / traced - 1.0).abs() < 0.04,
+                "{degrees} degrees from edge-on: {} reads {raster:.4} in raster, {traced:.4} in a final",
+                stack[1]
+            );
+        }
+    }
+}

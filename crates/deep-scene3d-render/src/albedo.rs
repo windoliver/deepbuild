@@ -85,7 +85,7 @@ pub(super) fn sheen_table() -> Vec<[f32; 4]> {
                 }
             }
             let dw = (PI / 2.0 / f64::from(T)) * (2.0 * PI / f64::from(P));
-            flat[(j * 64 + i) as usize] = (e * dw).min(1.0) as f32;
+            flat[(j * 64 + i) as usize] = (e * dw) as f32;
         }
     }
     flat.chunks(4).map(|c| [c[0], c[1], c[2], c[3]]).collect()
