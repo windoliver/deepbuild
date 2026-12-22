@@ -18,7 +18,7 @@ export function withTaskAnswers(raised: unknown, inSession: boolean): unknown {
   const missing = [...(task.default === LEFT_BLOCKED.id ? [LEFT_BLOCKED] : []), ...(inSession ? [HANDED_BACK] : [])].filter((answer) => !given.some((o) => o.id === answer.id));
   return { ...task, options: [...given, ...missing] };
 }
-export const ANSWER_FIELDS = new Set(['option', 'words', 'image', 'plan_hash', 'token', 'steps', 'pictures']);
+export const ANSWER_FIELDS = new Set(['option', 'words', 'image', 'plan_hash', 'token', 'steps', 'pictures', 'rows']);
 export const SHA256 = /^[0-9a-f]{64}$/;
 export const PROVISIONAL_KINDS = new Set(['taste', 'choice']);
 /** Kinds typed text can answer: questions that need no authority. An unblock closes only on its check. */
@@ -45,4 +45,13 @@ export function picturesOf(ask: Ask, via: 'card' | 'inbox' | 'channel', given: u
   const shas = (given as { sha256: string }[]).map((p) => p.sha256);
   if (listed && shas.join() !== listed.join()) throw new AskRefused(`${ask.handle}'s evidence lists ${listed.length} pictures, and the answer's entries name others`, { field: 'pictures' });
   return given.length ? given as JsonValue[] : undefined;
+}
+
+export function rowsOf(ask: Ask, option: unknown, given: unknown): number[] | undefined {
+  if (given === undefined) return undefined;
+  const held = ask.plan?.steps.length ?? 0;
+  if (typeof option !== 'string') throw new AskRefused('rows go with the option you chose for them', { field: 'rows' });
+  if (!Array.isArray(given) || !given.length || !given.every((n) => Number.isInteger(n) && n >= 1 && n <= held)) throw new AskRefused(`${ask.handle} has ${held} row${held === 1 ? '' : 's'}: name each by its number, from 1`, { field: 'rows' });
+  const rows = [...new Set(given as number[])].sort((a, b) => a - b).map((n) => n - 1);
+  return rows.length === held ? undefined : rows;
 }
