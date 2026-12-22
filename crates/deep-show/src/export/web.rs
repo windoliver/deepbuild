@@ -419,8 +419,8 @@ fn light_fallbacks(doc: &Value) -> Vec<Value> {
 }
 
 /// The kinds whose effects the web player's sets don't draw yet: its 3D frame hands the effects'
-/// post stage only the key sun's shadow (crates/deep-player/README.md).
-const UNDRAWN: [&str; 3] = ["effect@1", "particles@1", "particles.stepped@1"];
+/// post stage only the key sun's shadow and the particles (crates/deep-player/README.md).
+const UNDRAWN: [&str; 1] = ["effect@1"];
 
 /// #6229: each item of `doc` whose effect the page doesn't draw, as the receipt's `stand_in`
 /// lists it, naming the item, so a page that leaves an effect out says so.
@@ -435,6 +435,39 @@ fn undrawn_effects(doc: &Value) -> Vec<Value> {
                 "receipt": "the effect left out of the page"})
         })
         .collect()
+}
+
+/// Planted (#6229 AC1, AC2): the page's document without its particles items, or with none of the
+/// time remaps that target one, so its player draws them as one that drops them, or one that
+/// ignores their remap, would.
+fn planted_particles(doc: &mut Value, hub: &Hub<'_>) {
+    let particles = |doc: &Value, id: &str| {
+        let kind = doc
+            .pointer(&format!("/items/{id}/kind"))
+            .and_then(Value::as_str);
+        kind.is_some_and(|k| k.starts_with("particles"))
+    };
+    let ids: Vec<String> = doc["items"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter(|(id, _)| particles(doc, id))
+        .map(|(id, _)| id.clone())
+        .collect();
+    if hub.planted(Planted::Export(Guard::WebDropsParticles)) {
+        for id in &ids {
+            doc["items"].as_object_mut().map(|items| items.remove(id));
+        }
+    }
+    if hub.planted(Planted::Export(Guard::WebParticlesIgnoreRemap)) {
+        if let Some(remaps) = doc.get_mut("time_remaps").and_then(Value::as_object_mut) {
+            remaps.retain(|_, r| {
+                !r["target"]
+                    .as_str()
+                    .is_some_and(|t| ids.iter().any(|i| i == t))
+            });
+        }
+    }
 }
 
 /// The page `manifest`'s media paths as the bundle names them, by `names`.
@@ -805,6 +838,7 @@ impl Hub<'_> {
     /// `video.codec: web`: the web player's bundle of `doc`, written as a folder at `job.out`.
     pub(super) fn export_web(&mut self, job: &Job, doc: &Value) -> Result<Value, Value> {
         let mut by_hash = doc.clone();
+        planted_particles(&mut by_hash, self);
         let parts = shells::parts(&mut by_hash, &self.scenario.evidence)?;
         let doc = &by_hash;
         let documents: Vec<&Value> = std::iter::once(doc)

@@ -161,6 +161,10 @@ pub enum Guard {
     WebCarriesRefused,
     /// #6229: the web export leaves the effects its page doesn't draw out of its receipt.
     WebOmitsUndrawn,
+    /// #6229: the page's player draws no particles item.
+    WebDropsParticles,
+    /// #6229: the page's player draws each particles item at the document's time, not its remap's.
+    WebParticlesIgnoreRemap,
     /// #2856: the web player catches a throw from the core while a piece plays and plays on.
     WebPlaysOnFailure,
     /// #2856: the web player leaves the index page's line that it hasn't started in place.
@@ -327,6 +331,8 @@ pub(crate) fn planted(name: &str) -> Option<Planted> {
         "web_announces_every_frame" => Planted::Export(G::WebAnnouncesEveryFrame),
         "web_export_carries_refused" => Planted::Export(G::WebCarriesRefused),
         "web_export_omits_undrawn" => Planted::Export(G::WebOmitsUndrawn),
+        "web_drops_particles" => Planted::Export(G::WebDropsParticles),
+        "web_particles_ignore_remap" => Planted::Export(G::WebParticlesIgnoreRemap),
         "web_plays_on_failure" => Planted::Export(G::WebPlaysOnFailure),
         "web_element_leaves_line" => Planted::Export(G::WebElementLeavesLine),
         "web_stores_player_as_is" => Planted::Export(G::WebStoresPlayerAsIs),
