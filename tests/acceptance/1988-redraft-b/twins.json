@@ -1,0 +1,10 @@
+{
+  "#1988.e6b479f7": [
+    "composes-rotations-reversed",
+    "premultiplies-each-rotation"
+  ],
+  "#1988.d5a8beb9": [
+    "time-mode-6-reads-24",
+    "keys-even-not-at-rate"
+  ]
+}

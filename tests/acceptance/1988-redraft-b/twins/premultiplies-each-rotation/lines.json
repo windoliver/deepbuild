@@ -1,0 +1,12 @@
+{
+  "packages/jobs/asset-tools/check/bvh.mjs": [
+    {
+      "find": [
+        "        const want = turned(joint.channels.reduce((q, c, k) => (c.rotation ? quatMul(q, about(c.axis, own[k])) : q), [0, 0, 0, 1]));"
+      ],
+      "wrong": [
+        "        const want = turned(joint.channels.reduce((q, c, k) => (c.rotation ? quatMul(about(c.axis, own[k]), q) : q), [0, 0, 0, 1]));"
+      ]
+    }
+  ]
+}

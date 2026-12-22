@@ -1,0 +1,12 @@
+{
+  "packages/jobs/asset-tools/check/fbx-time.mjs": [
+    {
+      "find": [
+        "      const off = times.findIndex((t, k) => Math.abs(t - k / source.rate) > KEY_TOLERANCE);"
+      ],
+      "wrong": [
+        "      const off = times.findIndex((t, k) => Math.abs(t - k * (times[1] ?? 0)) > KEY_TOLERANCE);"
+      ]
+    }
+  ]
+}
