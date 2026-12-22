@@ -171,14 +171,14 @@ fn an_operator_stretches_a_highlight_in_a_final_as_the_materials_own_field_does(
 
 #[test]
 fn an_operators_coat_normal_and_glass_color_read_in_a_final_as_in_the_real_time_frame() {
-    let coat = json!({"base_color": [0, 0, 0, 1], "roughness": 1, "specular_level": 0, "coat": 1, "coat_roughness": 0.4, "op": "bend"});
+    let coat = json!({"base_color": [0, 0, 0, 1], "roughness": 1, "coat": 1, "coat_roughness": 0.4, "op": "bend"});
     let bent = with(
         ball(&coat),
         "bend",
         writes("coat_normal", &json!([0.35, 0, 0.9367]), "vec3"),
     );
     let coat = seen_from(4.0, 2.2, &bent);
-    let glass = seen_from(
+    let mut glass = seen_from(
         1.0,
         1.0,
         &json!({
@@ -189,6 +189,7 @@ fn an_operators_coat_normal_and_glass_color_read_in_a_final_as_in_the_real_time_
             "pane": {"kind": "mark.box@1", "params": {"size": [4, 4, 0.01]}, "at": {"pos": [0, 0, 0]}, "material": "glass"},
         }),
     );
+    glass["items"]["sun"]["at"]["rot"] = json!([-60, 0, 0]);
     let calls = [
         (&coat, false, 0),
         (&coat, true, 64),
