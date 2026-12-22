@@ -82,7 +82,7 @@ async function shop(requests: string[]): Promise<{
       return Response.json(issues.at(-1), { status });
     },
     api: '', token: async () => undefined, login: async () => odd.login, raw: (query, values) => record.raw(query, values), appendCore,
-    asks: () => asks, spaces: () => ({}) as ReturnType<DifferencesOptions['spaces']>, head: async () => { if (odd.offline) throw Error('no network'); return head; }, closed: () => false, now, plant: undefined, folder: dir,
+    asks: () => asks, spaces: () => ({}) as ReturnType<DifferencesOptions['spaces']>, head: async () => { if (odd.offline) { odd.offline = false; throw Error('no network'); } return head; }, closed: () => false, now, plant: undefined, folder: dir,
     runner: () => ({
       submit: async (spec: JobSpec) => { inputs.push(spec.inputs); return { job: `run:${ulid(now())}`, state: 'running' } as JobRecord; },
       wait: async (job: string) => { await odd.hold; return { job, state: odd.ends.shift() ?? 'finished', result: JSON.stringify({ requests: requests.map((request) => ({ request, why: '' })) }) } as JobRecord; },
@@ -93,7 +93,7 @@ async function shop(requests: string[]): Promise<{
   for (const ask of [ONE, TWO]) await record.append({ writer: 'core', actor: 'you', scope: 'you' }, { v: 5, id: ulid(now()), kind: 'start.approval', subject: ask, ts: now(), data: { ...approval, ask, repo, reference: { ...reference } } });
 
   const shown = async (ask: string, landed: string[], stopped?: string): Promise<Page> => {
-    differences.turn({ ask, stopped, repo, slug: 'ann/shop', space: undefined, agents: ['claude-code'], reference, landed, session: undefined });
+    await differences.turn({ ask, stopped, repo, slug: 'ann/shop', space: undefined, agents: ['claude-code'], reference, landed, session: undefined });
     return await differences.page({ ask, repo }, reference) as unknown as Page;
   };
   return {
@@ -133,10 +133,7 @@ it("a default you undo puts its row back though the run has compared again since
   s.lands('README.md', 'Pages are named by slug.\n');
   expect(await s.compared(ONE, ['#1 PR #2', '#3 PR #4'])).toMatchObject({ proposed: [], left_out: [{ request: 'Crème Brûlée', ask }] });
   await s.asks.undo(you, ask!);
-  for (let turn = 0; turn < 5; turn += 1) {
-    expect((await s.shown(ONE, ['#1 PR #2', '#3 PR #4'])).differences!.proposed).toMatchObject([{ request: 'Crème Brûlée', ask, row: 1 }]);
-    await new Promise((done) => setTimeout(done, 100));
-  }
+  for (let turn = 0; turn < 3; turn += 1) expect((await s.shown(ONE, ['#1 PR #2', '#3 PR #4'])).differences!.proposed).toMatchObject([{ request: 'Crème Brûlée', ask, row: 1 }]);
 
   const landed = ['#1 PR #2', '#3 PR #4', '#7 PR #8'];
   let release = (): void => undefined;
@@ -160,9 +157,8 @@ it("a default you undo puts its row back though the run has compared again since
   const fixed = s.lands('bin/slug.mjs', slug(FOLDS_ACCENTS));
   s.odd.offline = true;
   onMain('4,10');
-  await new Promise((done) => setTimeout(done, 100));
-  s.odd.offline = false;
-  expect(onMain('4,10')).toBeUndefined();
+  await s.shown(ONE, landed);
+  expect([s.odd.offline, onMain('4,10')]).toEqual([false, undefined]);
   await s.pass(MINUTE);
   expect(await ran('4,10')).toEqual({ commit: fixed, passed: new Set(['ann/shop#9']) });
 
@@ -194,13 +190,16 @@ it('a stopped run compares nothing, a failed comparison is tried again when its 
   await vi.waitFor(async () => expect(await s.shown(ONE, ['#1 PR #2'], "the run's pause")).toMatchObject({ differences: null, waits_on: "it waits on the run's pause" }), SOON);
   expect(s.inputs).toHaveLength(0);
   s.odd.ends = ['stopped'];
-  await vi.waitFor(async () => expect(await s.shown(ONE, ['#1 PR #2'])).toMatchObject({ differences: { refused: expect.stringContaining('ended stopped') }, waits_on: expect.stringMatching(/^it tries again at 20/) }), SOON);
+  const { waits_on } = await vi.waitFor(async () => {
+    const page = await s.shown(ONE, ['#1 PR #2']);
+    expect(page).toMatchObject({ differences: { refused: expect.stringContaining('ended stopped') }, waits_on: expect.stringMatching(/^it tries again at 20/) });
+    return page;
+  }, SOON);
   await s.pass(MINUTE);
-  await s.shown(ONE, ['#1 PR #2']);
-  await new Promise((done) => setTimeout(done, 100));
-  expect(s.inputs).toHaveLength(1);
+  expect(await s.shown(ONE, ['#1 PR #2'])).toMatchObject({ waits_on });
   await s.pass(MINUTE);
   const first = await s.compared(ONE, ['#1 PR #2']);
+  expect(s.inputs).toHaveLength(2);
   expect(first).toMatchObject({ proposed: [{ request: 'Crème Brûlée' }], dropped: [{ request: 'Hello World' }] });
   await s.asks.answer(you, first.proposed[0]!.ask!, { option: 'deny' });
 

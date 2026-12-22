@@ -102,8 +102,9 @@ export class Differences {
   private readonly main = new Map<string, { landed: string; ran?: OnMain; until?: number }>();
   constructor(private readonly o: DifferencesOptions) {}
 
-  turn(t: Turn): void {
+  async turn(t: Turn): Promise<void> {
     if (!this.turns.has(t.ask) && this.o.now() >= (this.again.get(t.ask) ?? 0)) void this.take(t, () => this.step(t));
+    await this.turns.get(t.ask);
   }
   private take(t: Turn, work: () => Promise<void>): Promise<void> {
     const taken = work().catch((error: unknown) => {

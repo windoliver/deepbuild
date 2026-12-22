@@ -992,7 +992,7 @@ export class Work {
         return l ? `#${n} ${l.pr ? `PR #${l.pr}` : String(l.at)}` : word.startsWith('closed') ? `#${n} closed` : undefined;
       });
       const session = starts.sessionOfRun([...attempts.values()].flat().at(-1)?.run ?? '');
-      this.differences.turn({
+      void this.differences.turn({
         ask: run.ask, stopped, repo: approval.repo, slug: repo, space, agents: approval.agents, reference: approval.reference, session: session && letters(session),
         landed: set.some((n) => landed.has(n)) && landings.every((l) => l !== undefined) ? landings : undefined,
       });
