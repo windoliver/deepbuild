@@ -1,9 +1,15 @@
 use super::{fitted, held, lacks};
-use deep_gpu::counted::Reading;
+use deep_gpu::counted::{Reading, Wgpu};
 use deep_gpu::device::{Backend, Gpu};
-use deep_shell::ui::{bounds, point, px, size, Hsla, Offscreen, Paint, Primitive};
+use deep_shell::ui::prelude::*;
+use deep_shell::ui::{
+    bounds, canvas, point, px, size, App, Bounds, Context, Dispatcher, Hsla, Offscreen, Paint,
+    Pixels, Primitive, Window, WindowBounds, WindowId, WindowOptions,
+};
 use deep_shell::Band;
 use serde_json::{json, Value};
+use std::cell::RefCell;
+use std::rc::Rc;
 use std::sync::Arc;
 
 fn scene(more: Value) -> Value {
@@ -915,4 +921,170 @@ fn the_3d_layer_reads_each_frame_of_the_every_pass_scene_on_the_noop_lane() {
         "every frame after the first makes 0 textures and 0 samplers"
     );
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+struct Painted(Rc<dyn Fn(Bounds<Pixels>, &mut Window, &mut App)>);
+
+impl Render for Painted {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let paint = self.0.clone();
+        let paint = move |at, (), window: &mut Window, cx: &mut App| paint(at, window, cx);
+        canvas(|_, _, _| (), paint).size_full()
+    }
+}
+
+fn window_painting(
+    cx: &mut App,
+    room: [u32; 2],
+    scale: f32,
+    paint: impl Fn(Bounds<Pixels>, &mut Window, &mut App) + 'static,
+) -> WindowId {
+    let side = |i: usize| px(room[i] as f32 / scale);
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(bounds(
+            point(px(0.), px(0.)),
+            size(side(0), side(1)),
+        ))),
+        ..WindowOptions::default()
+    };
+    let window = cx.open_window(options, move |window, cx| {
+        window.set_scale_factor(scale);
+        cx.new(|_| Painted(Rc::new(paint)))
+    });
+    window.expect("a window").window_id()
+}
+
+fn draw(cx: &mut App, id: WindowId, shell: &mut Offscreen) {
+    cx.draw_window(id).expect("a frame");
+    let ground = crate::chrome::chrome(false).ground;
+    cx.update_window(id, |window, _| {
+        shell.render(
+            window.scene(),
+            window.scale_factor(),
+            &window.text.atlas,
+            ground,
+        )
+    });
+}
+
+#[test]
+fn a_title_and_a_caption_over_a_scene_upload_only_their_own_rows() {
+    let room = [1280, 800];
+    let text = |id: &str, y: u32| {
+        json!({"id": id, "kind": "text@1", "layer": "main", "name": id, "order": "a1",
+            "at": {"pos": [40, y, 0]}, "params": {"text": "Energy moves between stores", "size": 28,
+                "font": "body", "paint": {"fill": {"role": "ink"}}}})
+    };
+    let doc = json!({"size": room, "camera": "cam",
+        "items": {
+            "cam": {"id": "cam", "kind": "camera@1", "layer": "main", "name": "cam", "order": "a0",
+                "params": {"position": [0, 1, 6], "target": [0, 0, 0], "fov": 40}},
+            "title": text("title", 60), "caption": text("caption", 760)},
+        "layers": {"main": {"writer": "agent-a", "title": "Main", "order": "a0"}},
+        "requires": {"modules": {"scene3d": "^1", "motion": "^1"}}});
+    let dir = std::env::temp_dir().join(format!("deep-app-rows-{}", std::process::id()));
+    let sha = "b".repeat(64);
+    let kept = dir.join(&sha[..2]);
+    std::fs::create_dir_all(&kept).expect("a folder");
+    std::fs::write(kept.join(&sha[2..]), doc.to_string()).expect("the document is kept");
+    let gpu = Gpu::open(Backend::Noop).expect("the noop lane opens a device");
+    let view = Rc::new(RefCell::new(super::SceneView::on(
+        dir.clone(),
+        Some(gpu.clone()),
+    )));
+    view.borrow_mut().show(&sha, None);
+    let app = App::start(Dispatcher::test());
+    let cx = &mut *app.borrow_mut();
+    let shown = view.clone();
+    let id = window_painting(cx, room, 1., move |at, window, cx| {
+        shown.borrow_mut().paint(at, window, cx);
+    });
+    let device = gpu.device();
+    let own = Wgpu::new((*device.device).clone(), Arc::default());
+    let mut shell = Offscreen::on(&own, &device.queue, room);
+    draw(cx, id, &mut shell);
+    let start = std::time::Instant::now();
+    while !view.borrow().draws_items() {
+        assert_eq!(view.borrow().reason(), None);
+        assert!(start.elapsed().as_secs() < 60, "the items are drawn");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    let before = own.counts().read();
+    cx.update_window(id, |window, _| window.refresh());
+    draw(cx, id, &mut shell);
+    let uploaded = own.counts().read().since(before).uploaded;
+    let whole = u64::from(room[0] * room[1] * 4);
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(
+        uploaded > 0 && uploaded * 8 < whole,
+        "two lines of text upload {uploaded} bytes, the whole frame's picture is {whole}"
+    );
+}
+
+#[test]
+fn an_overlay_painted_in_strips_reads_as_the_whole_picture() {
+    let side = [240, 180];
+    let room = [264, 200];
+    let inked = |marks: &[[u32; 4]]| {
+        let mut bgra = vec![0; (side[0] * side[1] * 4) as usize];
+        for &[x, y, w, h] in marks {
+            for (i, j) in (y..y + h).flat_map(|j| (x..x + w).map(move |i| (i, j))) {
+                let at = ((j * side[0] + i) * 4) as usize;
+                let alpha = 1 + (i * 37 + j * 91) % 255;
+                let ink = [i * 5, j * 3, i ^ j].map(|v| (v % 256) as u8);
+                bgra[at..at + 4].copy_from_slice(&[ink[0], ink[1], ink[2], alpha as u8]);
+            }
+        }
+        bgra
+    };
+    let pictures = [
+        (
+            "a title and a caption",
+            vec![[30, 8, 120, 20], [10, 150, 200, 14]],
+        ),
+        (
+            "ink in every corner",
+            vec![
+                [0, 0, 12, 12],
+                [228, 0, 12, 12],
+                [0, 168, 12, 12],
+                [228, 168, 12, 12],
+            ],
+        ),
+        ("a picture mostly of ink", vec![[4, 4, 230, 170]]),
+        ("no ink", vec![]),
+    ];
+    let app = App::start(Dispatcher::test());
+    let cx = &mut *app.borrow_mut();
+    let mut shell = Offscreen::new(room).expect("a GPU adapter");
+    for (name, marks) in &pictures {
+        let over = super::painter::Overlay::of(inked(marks), side);
+        for (origin, scale) in [
+            ([0., 0.], 1.),
+            ([3.5, 2.25], 1.),
+            ([7., 5.], 2.),
+            ([4.3, 6.1], 1.5),
+        ] {
+            let mut shot = |strips: bool, picture: bool| {
+                let over = over.clone();
+                let id = window_painting(cx, room, scale, move |_, window, _| {
+                    let sides = size(px(side[0] as f32 / scale), px(side[1] as f32 / scale));
+                    let at = bounds(point(px(origin[0]), px(origin[1])), sides);
+                    if strips {
+                        over.paint(at, window);
+                    } else if picture {
+                        let image = over.image.clone();
+                        let whole = window.paint_image(at, at, Default::default(), image, 0, false);
+                        whole.expect("the whole picture");
+                    }
+                });
+                draw(cx, id, &mut shell);
+                shell.read()
+            };
+            let (strips, whole, ground) =
+                (shot(true, false), shot(false, true), shot(false, false));
+            assert!(strips == whole, "{name} at {origin:?}, scale {scale}");
+            assert_eq!(whole != ground, !marks.is_empty(), "{name} is drawn");
+        }
+    }
 }
