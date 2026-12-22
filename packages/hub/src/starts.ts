@@ -103,6 +103,7 @@ export async function defaultRef(dir: string): Promise<string> {
 
 export class Starts {
   private readonly started = new Map<string, Started>();
+  private readonly linking = new Map<string, Promise<string | undefined>>();
   /** The logins GitHub records the agents' app's pushes as. */
   private readonly agentLogins = new Set<string>();
   constructor(private readonly o: StartsOptions) {}
@@ -524,13 +525,19 @@ export class Starts {
   }
 
   /**
-   * A hook's process, read when a session's first hook arrives: the started run whose terminal its agent runs under,
-   * now that session's; the core records `start.session` before the hook's own events.
+   * A hook's process, read when a session's first hook or held call arrives, whichever is first: the started run whose
+   * terminal its agent runs under, now that session's; the core records `start.session` before the hook's own events.
    */
   async sessionOf(session: string, pid: number, agent: string, model?: string): Promise<string | undefined> {
+    const linking = this.linking.get(session) ?? this.link(session, pid, agent).finally(() => this.linking.delete(session));
+    this.linking.set(session, linking);
+    const run = await linking;
     // The model a started session's agent reports in its hooks (#1332): its attempt records it.
     const linked = model ? this.runOf(session) : undefined;
     if (linked && model) linked.model = model;
+    return run;
+  }
+  private async link(session: string, pid: number, agent: string): Promise<string | undefined> {
     const waiting = [...this.started.values()].filter((s) => !s.ended && !s.session && s.pid !== undefined);
     if (!waiting.length || this.runOf(session)) return undefined;
     const up = await parents();
@@ -540,7 +547,6 @@ export class Starts {
       const s = waiting.find((w) => w.pid === p);
       if (!s) continue;
       s.session = session;
-      if (model) s.model = model;
       clearTimeout(s.timer);
       await this.o.appendCore('start.session', { run: s.run, session, agent }, { subject: s.run });
       return s.run;

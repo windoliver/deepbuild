@@ -2163,7 +2163,7 @@ export class Core {
       if (call.decided?.includes('cloud-resource') || call.asks) return { deny: `DeepBuild blocked this: ${call.asks ? `\`${call.label}\` needs the person's yes (guard ${call.asks.map((a) => a.rule).join(', ')})` : 'creating a cloud resource the plan doesn\'t name needs the person\'s rule or answer'}, and this session can't be asked.` };
       return call.stage !== undefined ? this.staging.gate(meta, call, false) : {};
     }
-    const held = await this.holds.gate(meta, call);
+    const held = await (meta.host ? Promise.resolve() : this.sessionStarts.sessionOf(meta.session, meta.ppid, meta.agent).catch(() => undefined)).then(() => this.holds.gate(meta, call));
     if (held) return { held };
     // A destructive command runs only once what it reaches is staged, or you said yes (#347, #1294).
     if (call.stage !== undefined) {
