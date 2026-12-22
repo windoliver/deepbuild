@@ -37,9 +37,10 @@ import type { WikiBuild, KnowledgeProvider } from './knowledge-port.js';
 
 import { standingRules } from './standing.js';
 
-import { Refused, refusal, ulid, type CoreOptions, type HookMeta } from './wire.js';
+import { Refused, refusal, ulid, type CoreOptions, type HookMeta, type HookRef } from './wire.js';
 import type { CallContext } from './session-types.js';
 
+import { LateHooks, untell, type CarriedBy } from './rules-heard.js';
 import { TYPED_RULE, RULES_HEAD, SLICE_HEAD, letters, rulePieces, type Obj, isObj } from "./hub-shared.js";
 
 const PERMISSION_ASKS = 'permission-asks.json';
@@ -87,8 +88,8 @@ export class SessionMemory {
   /** The taste calls each session was given since it started, and the sessions whose first prompt was read for its screen (#111). */
   tasted = new Map<string, Set<string>>();
 
-  /** What each session was given of your rules (#344): the set's handles, whether its next prompt carries every rule you typed, and a rule file's lines before an agent's edit. */
-  ruleState = new Map<string, { given: Set<string>; full: boolean; editing: Map<string, RuleFileBefore[]> }>();
+  /** What each session was given of your rules (#344): the set's handles, each with the hook whose reply carried it, whether its next prompt carries every rule you typed, and a rule file's lines before an agent's edit. */
+  ruleState = new Map<string, { given: CarriedBy; typed: Set<string>; full: boolean; editing: Map<string, RuleFileBefore[]> }>();
 
   /** Each repo's rule files, read at most once a few seconds, so a call's notice reads no folder tree. */
   private ruleFiles = new Map<string, FilesRead>();
@@ -172,7 +173,7 @@ export class SessionMemory {
 
   ruleStateOf(session: string) {
     let st = this.ruleState.get(session);
-    if (!st) this.ruleState.set(session, (st = { given: new Set(), full: false, editing: new Map() }));
+    if (!st) this.ruleState.set(session, (st = { given: new Map(), typed: new Set(), full: false, editing: new Map() }));
     return st;
   }
 
@@ -196,9 +197,26 @@ export class SessionMemory {
   private readonly typing = new Map<string, string>();
   private readonly saving = new Map<string, Promise<void>>();
   private rejecting: Promise<void> = Promise.resolve();
-  /** Settles once every rule typed and every rejection so far is saved or failed. */
-  async saved(): Promise<void> { await Promise.all([this.rejecting, ...this.saving.values()]); }
-  captureRejection(meta: HookMeta, prompt: string, from: string | undefined): void {
+  private readonly unsaved = new Map<string, Promise<unknown>>();
+  /** Settles once every rule typed and every rejection so far is saved or failed, and each rule line not saved is said. */
+  async saved(): Promise<void> { await Promise.all([this.rejecting, ...this.saving.values(), ...this.unsaved.values()]); }
+  async savePrompt(meta: HookMeta, from: string): Promise<void> {
+    const prompt = meta.fields?.prompt ?? '';
+    this.captureRejection(meta, prompt, from);
+    if (![...prompt.matchAll(TYPED_RULE)].some((m) => m[1]!.trim())) return;
+    if (from === 'person') {
+      for (const rule of await this.saveTyped(prompt)) this.ruleStateOf(meta.session).typed.add(rule);
+      return;
+    }
+    const reading = `A rule line in a prompt nobody typed was not saved (origin: ${from}).`;
+    const said = `${meta.session}\0${reading}`;
+    const [seen] = this.unsaved.has(said) ? [true] : await this.options.services.record.raw(`SELECT 1 FROM events WHERE session_id = ? AND kind = 'session.reading' AND json_extract(data, '$.reading') = ? LIMIT 1`, [meta.session, reading]);
+    if (seen) return;
+    this.unsaved.set(said, this.options.events.appendReading(meta.session, meta.agent, reading)
+      .catch((error: unknown) => { process.stderr.write(`deep hub: ${meta.session}'s reading was not recorded: ${error instanceof Error ? error.message : String(error)}\n`); })
+      .finally(() => this.unsaved.delete(said)));
+  }
+  private captureRejection(meta: HookMeta, prompt: string, from: string): void {
     if (from !== 'person' || !prompt.includes('rejected:')) return;
     const message = { id: meta.id, role: 'user', text: prompt, outside: false } as Message;
     const unread = [{ session: meta.session.replace(/[^0-9A-Za-z]/g, ''), project: repoOf(meta.cwd) ?? null, messages: [message], from: 0 }];
@@ -208,17 +226,23 @@ export class SessionMemory {
     }).catch((error: unknown) => { process.stderr.write(`deep hub: ${meta.session}'s rejection was not saved: ${error instanceof Error ? error.message : String(error)}\n`); });
   }
 
+  readonly late = new LateHooks();
+  untell(hook: HookRef): void { untell(this.ruleState.get(hook.session)?.given, hook); }
+  wentLate(hook: HookRef): void { this.late.add(hook.id); this.untell(hook); }
+  async told(session: string, rules: readonly string[]): Promise<void> { for (const rule of rules) await this.delivered(session, 'notice', [rule]); }
+
   /** At a session's start: its rules, first; after a compaction or a resume its next prompt carries every rule you typed, and a scoped rule is heard once more. */
   async startRules(meta: HookMeta): Promise<Piece[] | undefined> {
     const st = this.ruleStateOf(meta.session);
     const set = await this.startSet(meta.session, meta.cwd, meta.agent);
-    st.given = new Set(set.handles);
+    st.given = new Map(set.handles.map((h) => [h, meta.id]));
+    st.typed.clear();
     await this.delivered(meta.session, 'start', set.handles);
     return set.lines.size ? [{ text: SLICE_HEAD, keep: true }, ...rulePieces(RULES_HEAD, [...set.lines])] : undefined;
   }
 
   /** A rule you type, `rule: <text>.`, saved at once as yours; resolves with the targets this prompt typed. */
-  async saveTyped(prompt: string): Promise<Set<string>> {
+  private async saveTyped(prompt: string): Promise<Set<string>> {
     const out = new Set<string>();
     if (prompt.includes('<task-notification>')) return out;
     // This prompt's rules, saved one after another in the order typed, and any it repeats that are still on their way.
@@ -260,8 +284,7 @@ export class SessionMemory {
   }
 
   /** At a prompt: a new set (a rule typed anywhere, a slice entry) is carried and recorded; after a compaction or a resume, every rule you typed. */
-  async promptRules(meta: HookMeta, prompt: string, from: string | undefined): Promise<Piece[] | undefined> {
-    const typedNow = from === 'person' ? await this.saveTyped(prompt) : new Set<string>();
+  async promptRules(meta: HookMeta): Promise<Piece[] | undefined> {
     const st = this.ruleStateOf(meta.session);
     const set = await this.startSet(meta.session, meta.cwd, meta.agent);
     const fresh = set.handles.filter((h) => !st.given.has(h));
@@ -269,25 +292,24 @@ export class SessionMemory {
     const typedAll = await this.typedRules();
     for (const t of typedAll) if (!set.lines.has(t.target)) set.lines.set(t.target, t.text);
     const typed = st.full ? typedAll.map((t) => t.target) : [];
-    const carried = [...new Set([...typed, ...fresh])].filter((h) => !typedNow.has(h));
-    st.given = new Set(set.handles);
+    const carried = [...new Set([...typed, ...fresh])].filter((h) => !st.typed.has(h));
+    st.given = new Map(set.handles.map((h) => [h, carried.includes(h) ? meta.id : st.given.get(h) ?? '']));
+    for (const h of set.handles) st.typed.delete(h);
     st.full = false;
     await this.delivered(meta.session, 'prompt', set.handles);
     return carried.length ? rulePieces(`${RULES_HEAD}${typed.length ? ', every rule you typed again after the compaction or resume' : ', new since your last prompt'}`, carried.map((h) => [h, set.lines.get(h)!])) : undefined;
   }
 
   /**
-   * At a tool call, behind its hook (#344): the scoped rules the server's reply carried, recorded as delivered; an agent's
-   * edit of a rule file, read before the call by the server and after it here, and each rule line it removed held.
+   * At a tool call, behind its hook (#344): an agent's edit of a rule file, read before the call by the server and after
+   * it here, and each rule line it removed held.
    */
   async ruleHook(meta: HookMeta): Promise<void> {
-    if (FOREIGN.has(meta.agent) || !meta.session) return;
+    if (meta.event === 'SessionEnd') this.ruleState.delete(meta.session);
+    if (FOREIGN.has(meta.agent) || !meta.session || (meta.event !== 'PreToolUse' && meta.event !== 'PostToolUse')) return;
     const st = this.ruleStateOf(meta.session);
     const key = meta.toolUse ?? '';
-    if (meta.event === 'PreToolUse' && meta.rules) {
-      for (const handle of meta.rules.notices) await this.delivered(meta.session, 'notice', [handle]);
-      if (meta.rules.before?.length && key) st.editing.set(key, meta.rules.before);
-    }
+    if (meta.event === 'PreToolUse' && meta.rulesBefore && key) st.editing.set(key, meta.rulesBefore);
     const before = meta.event === 'PostToolUse' ? st.editing.get(key) : undefined;
     const repo = before ? repoRoot(meta.cwd) : undefined;
     if (before) st.editing.delete(key);

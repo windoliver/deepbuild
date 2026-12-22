@@ -1,0 +1,12 @@
+# 0119: a typed rule is saved when its prompt is recorded
+
+Decisions in `packages/hub/src/session-memory.ts`, `core.ts` and `spool.ts`.
+
+A `rule:` line in a prompt counts only when a person typed that prompt. Claude Code says who typed it in the prompt's transcript entry, and writes that entry after the prompt's hooks have returned: 65 to 916 ms later on 2.1.354. The hub looked for it while it worked out the reply to the hook, when the entry was mostly not there yet, and then the rule was lost. A prompt the hub learned of only from the spool, because deep-hook gave up on it or it was away, never had its rule saved at all.
+
+- **One place saves the rule: where the prompt goes on the record.** Its origin is settled by then. A prompt answered in time, one read from the spool and one typed while the agent worked all pass there. One that came both ways passes twice, and its rule is saved once. A `rejected:` line is saved there too.
+- **A prompt from the spool waits for its entry as a live one does.** One read within 3 seconds of being sent waits for at most 3 more, or until the session's next hook. An older one already has its entry, if it gets one at all. The reading of the spool doesn't wait with it, because replies wait for that reading. The line stays in the spool instead and is read again once the prompt is recorded, so a hub that stops or is killed in between finds it at its next start.
+- **Only the session's own next hook ends the wait.** A subagent's call doesn't show that the prompt's turn has begun. An older line from the spool and a second copy of the same prompt don't either.
+- **The session that typed a rule isn't told it back.** Its next prompt leaves that rule out. A compaction empties the agent's context, so the first prompt after one carries every rule you typed.
+- **The reply no longer waits for the save when the entry is still to come.** The technical design has a typed rule's reply wait for its save. That still holds when the origin is known at the hook. Otherwise the reply goes out first. The session's own next hook then saves the rule before anything else, and other sessions find it saved within 3 seconds.
+- **An entry that comes after that wait is too late.** The prompt is recorded with an unknown origin, its rule isn't saved, and the session's record says so. A hub that stops or is killed while a prompt it answered still waits loses the rule too, because no spool line holds that prompt.
