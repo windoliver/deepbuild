@@ -14,6 +14,8 @@ describe('instant replays in the game shell', () => {
     expect(replays.length, 'one goal shows one replay').toBe(1);
     none(replayFailures(rows, replays[0], { frames: FRAMES }), 'the replay, row by row');
     none(poseFailures(replays[0]!), 'the replay seen through behind_net');
+    const last = replays[0]!.rows.at(-1)!;
+    expect(showsBallAt(last, BALL_IN_THE_NET), `the level is held with the ball at rest on the ground, touching the net's cords at ${show(BALL_IN_THE_NET)} m: ${show(last.replayed)}`).toBe(true);
   }, TIMEOUT);
 
   it(`${AC[1]} a planted shell that steps the level under the replay has run level step 1140 when the replay ends, and fails shell.replay naming the first level step that differs`, async () => {

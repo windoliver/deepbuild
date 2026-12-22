@@ -7,7 +7,7 @@ import { FRAMES, HELD_AT } from './judges.ts';
 import { Player, animated, pictureFile } from './page.ts';
 
 const TASTE = join(REPO, 'tests', 'acceptance', '6003', 'TASTE.json');
-const [FILMED_FROM, FILMED_TO, STEPS_A_PICTURE] = [GOAL - 90, HELD_AT + 120, 4];
+const [FILMED_FROM, FILMED_TO, PICTURED, STEPS_A_PICTURE] = [GOAL - 90, HELD_AT + 120, 120, 4];
 const inconclusive = (why: string): never => expect.fail(`INCONCLUSIVE: ${why}; this is not a pass`);
 
 describe('an instant replay shown in the web player', () => {
@@ -26,9 +26,9 @@ describe('an instant replay shown in the web player', () => {
     await player.toLevelStep(HELD_AT + 1);
     const opened = await player.steps(1);
     expect([opened.screen, opened.replay], `the goal at level step ${GOAL} opens its replay in the page: ${show(opened)}`).toEqual(['replay', 0]);
-    await filmed(FRAMES / 2);
+    await filmed(PICTURED);
     const replayed = await player.screenshot();
-    await filmed(FRAMES / 2 - STEPS_A_PICTURE);
+    await filmed(FRAMES - PICTURED - STEPS_A_PICTURE);
     const resumed = await player.toLevelStep(HELD_AT + 2);
     expect([resumed.screen, resumed.level_step], 'play resumes at the step after the held one').toEqual([null, HELD_AT + 2]);
     const after = await player.screenshot();

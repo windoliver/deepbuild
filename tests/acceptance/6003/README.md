@@ -9,7 +9,7 @@ files (AGENTS.md, Proof); a dispute goes to a blind redraft.
 
 | Criterion | File | What it does | Planted twin |
 |---|---|---|---|
-| AC1 `#6003.a92ab8c5` | `replay` | The goal's replay row by row: held at 660, 480 rows, level times, `behind_net`, the ball where the bake has it, then step 661 | `replay-steps-level` fails `shell.journeys` with `shell.replay`, naming 661 or 662; its last replayed row has run level step 1140 |
+| AC1 `#6003.a92ab8c5` | `replay` | The goal's replay row by row: held at 660, 480 rows, level times, `behind_net`, the ball where the bake has it and at the end at rest on the ground against the net's cords, then step 661 | `replay-steps-level` fails `shell.journeys` with `shell.replay`, naming 661 or 662; its last replayed row has run level step 1140 |
 | AC2 `#6003.1b35fecc` | `replay` | To level step 3,600 with two replays and with none: one hash at every level step and one level track, the kick key pressed in each replay; `shell.journeys` passes it | `replay-keys-reach-level` fails with `shell.replay`, naming the kick |
 | AC3 `#6003.de437e8a` | `replay` | Confirm and back, 2.0 s in, by keys, a pad and touches, row by row, all six ending on one hash; `shell.journeys` passes confirm by the three devices | `replay-ignores-skip` shows 480 rows and fails with `shell.replay`, naming confirm |
 | AC4 `#6003.45f88142` | `replay` | An orbiting replay: 20 seeks inside it, out of order, and one past it, each against the row played | `replay-draws-held-state` shows the ball in the net on all 480 rows and fails the row-by-row judgement of AC1 and AC4, naming frame 0 |
@@ -111,7 +111,7 @@ them in a plain 3D scene whose own time is the level time, and asks the base's `
 failure names the ball and the level time in the check's own words, and nothing new is asked of `camera.framing`.
 
 By the fit the Shot section describes, the whole span's framing keeps the ball inside by over 180 px of 900 and the pair
-spans at least 0.25 of the safe frame, where the check asks 0.2. The held step's framing puts the ball at 7.0 s about 60 px
+spans at least 0.23 of the safe frame, where the check asks 0.2. The held step's framing puts the ball at 7.0 s about 70 px
 past the edge the check allows.
 
 ## The fixture game
@@ -123,9 +123,12 @@ The level is a 3D scene with two cameras, `main_cam` and `behind_net`, a pitch, 
 whose place three drivers read from the rules' arrays. Its rules, `match`, are WebAssembly bytes encoded in `game.ts` against
 the region map `deep_query` gives:
 
-- `kick` (KeyK, west, a zone bottom left) starts the ball from its spot at (−7.3, 0.3, −4.0) m. It moves (0.028, 0.005, 0.025) m a
-  step for 180 steps and rests in the net at (−2.26, 1.2, 0.5) m. It is back on its spot 300 steps after the kick. A kick
-  while the ball is away from its spot moves nothing.
+- `kick` (KeyK, west, a zone bottom left) rolls the ball along the ground from its spot at (−7, 0.3, −6.525) m. The pitch
+  is flat at 0 and the ball's radius is 0.3 m. n steps after the kick it is n × (720 − n) × (47, 0, 71) µm from its spot, so
+  it runs straight, at 3.7 m/s at first, and slows evenly as a ball on grass does. The 180th step is the first with the whole
+  ball over the goal line. On the 220th it reaches the net at 1.4 m/s, touches the fourth upright cord, whose near face is at
+  1.585 m, and stays there at (−1.83, 0.3, 1.285) m: at rest from level step 640, 20 steps before the hold. It is back on its
+  spot 300 steps after the kick. A kick while the ball is away from its spot moves nothing.
 - `match.goal` is emitted on the 180th step after the kick, and on any step that reads `tap_in` (KeyT, north, a zone
   bottom right).
 - `noise` mixes every step and every press, so a level one step off, or one press off, differs at every later hash.
@@ -150,8 +153,9 @@ page's clock and give it frames of 1/120 s, so every key lands on a known step. 
 
 AC8 writes `before-the-goal.png`, `replay.png`, `after-the-replay.png` and `goal-replay-restart.apng` to the git-ignored
 `target/evidence/6003/` and prints their hashes. They are the page's own frames, and the recording runs at the shell's
-speed, 15 pictures a second. Push them with `node scripts/evidence-media.mjs push 6003 <file>…`, show them, and record the call
-here as `TASTE.json`:
+speed, 15 pictures a second. `replay.png` is the replay's frame 120: through `behind_net` the whole ball is in clear view up to
+frame 181, and after that a post or the net's cords cross it. Push them with
+`node scripts/evidence-media.mjs push 6003 <file>…`, show them, and record the call here as `TASTE.json`:
 
 ```json
 { "issue": 6003, "criterion": "#6003.2a7681af", "verdict": "looks_right", "who": "…", "when": "<ISO 8601>",

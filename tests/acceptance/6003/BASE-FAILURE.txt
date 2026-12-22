@@ -25,3 +25,6 @@ What scripts outside the test runner saw on the base's binaries, with this suite
 - The web export AC7 and AC8 start from is refused: unknown_field at items/game/params/replays, "shell@1.0 does not define `replays`".
 
 Not seen at the base in any way: what deep-drive answers to the five planted names.
+
+The fixture's ball, cameras and pitch were redrawn after that commit, and nothing has been run at the base since. The refusals
+above answer `replays` and the replay journey's input, which are the same.

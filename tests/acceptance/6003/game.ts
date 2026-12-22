@@ -17,19 +17,22 @@ export const FLICKS = 705_600_000;
 
 export const KICK = 420;
 export const GOAL = 600;
-const FLIGHT = GOAL - KICK;
-const RESTART = 300;
-const SPOT_MM: Vec3 = [-7300, 300, -4000];
-const PER_STEP_MM: Vec3 = [28, 5, 25];
+const [TO_THE_LINE, TO_THE_NET, SPENT, RESTART] = [GOAL - KICK, 220, 360, 300] as const;
+const SPOT_UM: Vec3 = [-7_000_000, 300_000, -6_525_000];
+const PATH_UM: Vec3 = [47, 0, 71];
 export function ballAt(levelStep: number, kicks: readonly number[] = [KICK]): Vec3 {
   const since = levelStep - Math.max(-RESTART, ...kicks.filter((k) => k <= levelStep));
-  const flown = since >= RESTART ? 0 : Math.min(since, FLIGHT);
-  return SPOT_MM.map((mm, i) => (mm + PER_STEP_MM[i]! * flown) / 1000) as Vec3;
+  const rolling = since >= RESTART ? 0 : Math.min(since, TO_THE_NET);
+  const rolled = rolling * (2 * SPENT - rolling);
+  return SPOT_UM.map((um, i) => (um + PATH_UM[i]! * rolled) / 1_000_000) as Vec3;
 }
-export const BALL_IN_THE_NET = ballAt(GOAL);
+const spread = (from: number, to: number, n: number): number[] => Array.from({ length: n }, (_, i) => from + ((to - from) * i) / (n - 1));
 const BALL_M = 0.6;
+const GOAL_M = { half: 3.66, high: 2.44, deep: 1.6, cord: 0.03 };
+const CORDS_X = spread(-GOAL_M.half, GOAL_M.half, 13);
+export const BALL_IN_THE_NET: Vec3 = [CORDS_X[3]!, BALL_M / 2, GOAL_M.deep - GOAL_M.cord / 2 - BALL_M / 2];
 export const KEEPER = { size: [0.9, 2, 0.5] as Vec3, pos: [2.6, 1, -0.6] as Vec3 };
-export const BEHIND_NET = { position: [-1.5, 2.6, 18] as Vec3, target: [-1.5, 1.2, 0] as Vec3, fov: 40 };
+export const BEHIND_NET = { position: [-1.5, 3.5, 28] as Vec3, target: [-1.5, 1.2, 0] as Vec3, fov: 26 };
 
 export const KEYS: Record<Action, string> = { kick: 'KeyK', tap_in: 'KeyT' };
 const PADS: Record<Action, string> = { kick: 'west', tap_in: 'north' };
@@ -64,7 +67,7 @@ const store = (at: number, value: number[]): number[] => [...i32(at), ...value, 
 const get = (local: number): number[] => [0x20, local];
 const set = (local: number): number[] => [0x21, local];
 const LEVEL_STEP = [0x20, 0x00, 0xa7];
-const [ADD, MUL, OR, EQ, NE, GT, SELECT] = [0x6a, 0x6c, 0x72, 0x46, 0x47, 0x4a, 0x1b];
+const [ADD, SUB, MUL, OR, EQ, NE, GT, SELECT] = [0x6a, 0x6b, 0x6c, 0x72, 0x46, 0x47, 0x4a, 0x1b];
 
 function moduleOf(step: number[]): Buffer {
   const section = (id: number, body: number[]): number[] => [id, ...uleb(body.length), ...body];
@@ -90,16 +93,16 @@ export type Offsets = (region: 'reads' | 'writes' | 'emits', name: string) => nu
 function rulesProgram(at: Offsets): Buffer {
   const pressed = (action: Action): number[] => load(READS_AT + at('reads', controlOf(action)));
   const array = (name: string): number => WRITES_AT + at('writes', name);
-  const [flight, flown] = [1, 2];
+  const [flight, rolling] = [1, 2];
   return moduleOf([
     ...load(array('flight')), ...i32(1), ADD, ...pressed('kick'), ...i32(0), NE, ...load(array('flight')), SELECT, ...set(flight),
     ...i32(0), ...get(flight), ...get(flight), ...i32(RESTART), GT, SELECT, ...set(flight),
     ...store(array('flight'), get(flight)),
-    ...i32(FLIGHT), ...get(flight), ...i32(-1), ADD, ...get(flight), ...i32(FLIGHT + 1), GT, SELECT, ...i32(0), ...get(flight), SELECT, ...set(flown),
-    ...(['ball_x', 'ball_y', 'ball_z'] as const).flatMap((axis, i) => store(array(axis), [...get(flown), ...i32(PER_STEP_MM[i]!), MUL, ...i32(SPOT_MM[i]!), ADD])),
+    ...i32(TO_THE_NET), ...get(flight), ...i32(-1), ADD, ...get(flight), ...i32(TO_THE_NET + 1), GT, SELECT, ...i32(0), ...get(flight), SELECT, ...set(rolling),
+    ...(['ball_x', 'ball_y', 'ball_z'] as const).flatMap((axis, i) => store(array(axis), [...i32(2 * SPENT), ...get(rolling), SUB, ...get(rolling), MUL, ...i32(PATH_UM[i]!), MUL, ...i32(SPOT_UM[i]!), ADD])),
     ...store(array('clock'), LEVEL_STEP),
     ...store(array('noise'), [...load(array('noise')), ...i32(1664525), MUL, ...i32(1013904223), ADD, ...pressed('kick'), ADD, ...pressed('tap_in'), ...i32(2), MUL, ADD]),
-    ...store(EMITS_AT + at('emits', 'goal'), [...get(flight), ...i32(FLIGHT + 1), EQ, ...pressed('tap_in'), ...i32(0), NE, OR]),
+    ...store(EMITS_AT + at('emits', 'goal'), [...get(flight), ...i32(TO_THE_LINE + 1), EQ, ...pressed('tap_in'), ...i32(0), NE, OR]),
   ]);
 }
 
@@ -118,24 +121,21 @@ const PAINTS: Obj[] = [paint('ball_paint', [0.95, 0.75, 0.05]), paint('keeper_pa
 const ball = (pos: Vec3): Obj => solid('ball', 'sphere', [BALL_M, BALL_M, BALL_M], pos, 'ball_paint');
 const KEEPER_BODY: Obj = solid('keeper', 'box', KEEPER.size, KEEPER.pos, 'keeper_paint');
 
-const GOAL_M = { half: 3.66, high: 2.44, deep: 1.6 };
-const spread = (from: number, to: number, n: number): number[] => Array.from({ length: n }, (_, i) => from + ((to - from) * i) / (n - 1));
 function stadium(): Obj[] {
-  const { half, high, deep } = GOAL_M;
-  const stripes = spread(-30, 6, 7).map((z, i) => solid(`stripe_${i}`, 'box', [44, 0.02, 3], [0, 0.01, z], 'stripe_paint'));
+  const { half, high, deep, cord: thick } = GOAL_M;
+  const pitch = spread(-30.5, 23.5, 19).map((z, i) => solid(`pitch_${i}`, 'box', [44, 0.2, 3], [0, -0.1, z], i % 2 ? 'stripe_paint' : 'pitch_paint'));
   const lines: [string, Vec3, Vec3][] = [
-    ['goal_line', [32, 0.02, 0.14], [0, 0.03, 0]], ['box_line', [18, 0.02, 0.14], [0, 0.03, -7]],
-    ['box_left', [0.14, 0.02, 7], [-9, 0.03, -3.5]], ['box_right', [0.14, 0.02, 7], [9, 0.03, -3.5]],
+    ['goal_line', [32, 0.01, 0.14], [0, 0.005, 0]], ['box_line', [18, 0.01, 0.14], [0, 0.005, -7]],
+    ['box_left', [0.14, 0.01, 7], [-9, 0.005, -3.5]], ['box_right', [0.14, 0.01, 7], [9, 0.005, -3.5]],
   ];
   const cord = (id: string, size: Vec3, pos: Vec3): Obj => solid(id, 'box', size, pos, 'cord_paint');
   return [
-    solid('pitch', 'box', [44, 0.2, 48], [0, -0.1, -8], 'pitch_paint'), ...stripes,
-    ...lines.map(([id, size, pos]) => solid(id, 'box', size, pos, 'frame_paint')),
+    ...pitch, ...lines.map(([id, size, pos]) => solid(id, 'box', size, pos, 'frame_paint')),
     ...[-half, half].map((x, i) => solid(`post_${i}`, 'box', [0.14, high, 0.14], [x, high / 2, 0], 'frame_paint')),
     solid('bar', 'box', [2 * half + 0.14, 0.14, 0.14], [0, high, 0], 'frame_paint'),
-    ...spread(-half, half, 13).map((x, i) => cord(`cord_up_${i}`, [0.03, high, 0.03], [x, high / 2, deep])),
-    ...spread(0, high, 5).map((y, i) => cord(`cord_across_${i}`, [2 * half, 0.03, 0.03], [0, y, deep])),
-    ...spread(-half, half, 5).map((x, i) => cord(`cord_roof_${i}`, [0.03, 0.03, deep], [x, high, deep / 2])),
+    ...CORDS_X.map((x, i) => cord(`cord_up_${i}`, [thick, high, thick], [x, high / 2, deep])),
+    ...spread(0, high, 5).map((y, i) => cord(`cord_across_${i}`, [2 * half, thick, thick], [0, y, deep])),
+    ...spread(-half, half, 5).map((x, i) => cord(`cord_roof_${i}`, [thick, thick, deep], [x, high, deep / 2])),
     solid('keeper_head', 'sphere', [0.5, 0.5, 0.5], [KEEPER.pos[0], 2.25, KEEPER.pos[2]], 'skin_paint'),
   ];
 }
@@ -143,11 +143,11 @@ const LEVEL_PAINTS: Obj[] = [
   ...PAINTS, paint('pitch_paint', [0.05, 0.3, 0.08]), paint('stripe_paint', [0.07, 0.38, 0.1]), paint('frame_paint', [0.92, 0.92, 0.92]), paint('cord_paint', [0.72, 0.74, 0.78]), paint('skin_paint', [0.75, 0.5, 0.35]),
 ];
 const levelDoc = (program: string): Obj => document('scene', 'The shootout', [
-  camera('main_cam', { position: [-2, 5.5, -22], target: [-1.2, 1, 0], fov: 40 }), camera('behind_net', BEHIND_NET),
+  camera('main_cam', { position: [-2.4, 5.6, -27], target: [-2, 0.9, 0], fov: 32 }), camera('behind_net', BEHIND_NET),
   SKY, ...LEVEL_PAINTS, ...stadium(), KEEPER_BODY, ball(ballAt(0)), logic(program),
 ], {
   camera: 'main_cam', safe: 24, requires: { modules: { input: '^1', logic: '^1', scene3d: '^1' } }, transport: { span: '120s', frame_rate: [60, 1] }, controls: CONTROLS,
-  drivers: Object.fromEntries((['x', 'y', 'z'] as const).map((axis, i) => [`ball_${axis}`, { target: `items/ball/at/pos/${i}`, expr: 'mm / 1000', vars: { mm: `${RULES}.ball_${axis}[0]` } }])),
+  drivers: Object.fromEntries((['x', 'y', 'z'] as const).map((axis, i) => [`ball_${axis}`, { target: `items/ball/at/pos/${i}`, expr: 'um / 1000000', vars: { um: `${RULES}.ball_${axis}[0]` } }])),
   assets: { rules: { sha256: program, license: LICENSE } },
 });
 
