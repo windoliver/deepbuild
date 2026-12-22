@@ -2,7 +2,7 @@
 // plan. Here are the job's shape as the plug-in gives it, the prompt the agent reads and what its run answered. The
 // host checks each handle against the plug-in's grant before any of this, and filters what the answer cites after.
 import { closeSync, constants, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
-import { dirname, join, relative } from 'node:path';
+import { dirname, join, normalize, relative } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import { canonicalize, sha256Hex, type JsonValue } from '@deepbuild/contracts';
 import { ulid, type Event, type RecordStore } from '@deepbuild/record';
@@ -299,7 +299,7 @@ export class JobTools {
     if (held.model !== undefined && call && this.options.imageProxy) {
       const images = await this.options.imageProxy(held.model, call);
       try {
-        return await this.runTool(folder, held.descriptor, params, inputs, { provider: held.provider!, ...call, via: images.via }, stop, watch, usage, true);
+        return await this.runTool(folder, held.descriptor, held.reads, params, inputs, { provider: held.provider!, ...call, via: images.via }, stop, watch, usage, true);
       } finally {
         await images.close();
       }
@@ -311,7 +311,7 @@ export class JobTools {
       proxy = await (await import('./job-proxy.js')).secretProxy(held.provider, value);
     }
     try {
-      return await this.runTool(folder, held.descriptor, params, inputs, held.provider && call ? { provider: held.provider, ...call, ...(proxy && { via: proxy.via }) } : undefined, stop, watch, usage, true);
+      return await this.runTool(folder, held.descriptor, held.reads, params, inputs, held.provider && call ? { provider: held.provider, ...call, ...(proxy && { via: proxy.via }) } : undefined, stop, watch, usage, true);
     } finally {
       await proxy?.close();
     }
@@ -377,7 +377,7 @@ export class JobTools {
    * that calls a provider is also given `call` (#1923), and may reach that one host and write its call journal's folder.
    * Its counters come as lines on stderr while it runs (`counterOf`), each handed to `watch` (#1925); its other text is its own.
    */
-  private async runTool(folder: string, tool: JobTool, params: Record<string, JsonValue>, inputs: JobBytes, call?: JobCall, stop?: AbortSignal, watch?: (counter: JobCounter) => void, usage?: (used: Used) => void, job = false): Promise<Record<string, Uint8Array>> {
+  private async runTool(folder: string, tool: JobTool, reads: readonly string[] | undefined, params: Record<string, JsonValue>, inputs: JobBytes, call?: JobCall, stop?: AbortSignal, watch?: (counter: JobCounter) => void, usage?: (used: Used) => void, job = false): Promise<Record<string, Uint8Array>> {
     const given = { params, inputs: encodedInputs(inputs), ...(call ? { call } : {}) };
     // A tool off the machine (#1924): one POST of the same object to its URL, answered the same way.
     if ('url' in tool.run) return outputsOf(tool.tool, await this.hostCall(tool.tool, new URL(tool.run.url), 'POST', JSON.stringify(given)));
@@ -387,7 +387,6 @@ export class JobTools {
     // By its real path (#3005): node gives a tool its own real path as import.meta.url but argv[1] as spelled, so a
     // tool under a symlinked hub home that checks it is the main module would see two paths and never run.
     const dir = realpathSync(join(folder, tool.run.dir));
-    const reads = call || tool.decodes ? undefined : readsOf(dir, tool.run.entry);
     const run = `run:${ulid(this.options.now())}`;
     const files = join(this.options.home, 'jobs', 'out', run.slice('run:'.length));
     const plant = process.env.DEEP_5329_PLANT;
@@ -477,10 +476,13 @@ export class JobTools {
       if (held.runner && !('url' in descriptor.run)) refuse(`${entry.id}'s tool ${tool} of ${kind} runs on this machine, and ${kind} runs its tools only through the private runner, at run {url} on the runner's host`);
       // A tool off the machine has no files here, so no build: its weights, by hash, are its job key's (#1924).
       const data = (dir: string) => new Set(Object.values(kinds).flatMap((k) => Object.values(k.data ?? {})).flatMap((d) => (typeof d === 'string' ? [d] : 'path' in d ? [d.path] : [])).map((path) => relative(dir, path)));
-      const built = (dir: string, run: string, wholeFolder: boolean) => buildOf(join(entry.folder, dir), run, this.options.plant, data(dir), wholeFolder ? undefined : readsOf(join(entry.folder, dir), run));
-      const build = 'dir' in descriptor.run ? built(descriptor.run.dir, descriptor.run.entry, !!(provider || descriptor.decodes || held.qualification.core)) : null;
+      const { run } = descriptor;
+      const sharesFolder = 'dir' in run && ext.jobTools.filter((t) => { const dir = (t.tool as { run?: { dir?: unknown } } | null)?.run?.dir; return typeof dir === 'string' && normalize(dir) === normalize(run.dir); }).length > 1;
+      const reads = 'dir' in run && sharesFolder && !(provider || descriptor.decodes || held.qualification.core) ? readsOf(join(entry.folder, run.dir), run.entry) : undefined;
+      const built = (counted?: string[]) => ('dir' in run ? buildOf(join(entry.folder, run.dir), run.entry, this.options.plant, data(run.dir), counted) : null);
+      const build = built(reads);
       const before = this.builds[`${tool} ${this.options.triple}`];
-      if (build !== null && before !== undefined && before !== build && 'dir' in descriptor.run && before !== built(descriptor.run.dir, descriptor.run.entry, true)) refuse(`${entry.id}'s tool ${tool} qualified on ${this.options.triple} as build ${before}, and these files are build ${build}: one name@version is one build, so the changed tool takes a new version`);
+      if (build !== null && before !== undefined && before !== build && before !== built()) refuse(`${entry.id}'s tool ${tool} qualified on ${this.options.triple} as build ${before}, and these files are build ${build}: one name@version is one build, so the changed tool takes a new version`);
       // #518: a kind whose input arrives while it runs is qualified by the canvas core, on the kind's fixture film.
       if (held.qualification.core) {
         const why = await this.coreQualifies(held.qualification.core, kind, tool, descriptor, entry.folder);
@@ -501,7 +503,7 @@ export class JobTools {
         const scratch = provider ? join(this.options.home, 'jobs', 'qualify', ulid(this.options.now())) : undefined;
         try {
           const call = provider && scratch ? { provider, key: sha256Hex(canonicalize({ qualification: f.name, kind, tool })), journal: join(scratch, 'journal.jsonl') } : undefined;
-          wrote = await this.runTool(entry.folder, descriptor, paramsOf(held.schema.params, f.params), fixtureInputs(held.schema.inputs, f.inputs), call);
+          wrote = await this.runTool(entry.folder, descriptor, reads, paramsOf(held.schema.params, f.params), fixtureInputs(held.schema.inputs, f.inputs), call);
         } catch (e) {
           return refuse(`${entry.id}'s tool ${tool} fails ${kind}'s qualification at the fixture ${f.name}: ${message(e)}`);
         } finally {
@@ -523,7 +525,7 @@ export class JobTools {
       for (const f of fixtures) differs.push(...unlisted(f.name, f.rows, written[f.name]!));
       if (differs.length) refuse(`${entry.id}'s tool ${tool} fails ${kind}'s qualification ${differs.join('; and ')}, and it doesn't join ${kind}`);
       const qualified = fixtures.length && 'dir' in descriptor.run ? { qualified: { triple: this.options.triple, fixtures: ran } } : {};
-      tools.push({ kind, tool, build, ...(host && { host }), descriptor, ...(provider ? { provider } : {}), ...(secret ? { secret } : {}), ...qualified });
+      tools.push({ kind, tool, build, ...(reads && { reads }), ...(host && { host }), descriptor, ...(provider ? { provider } : {}), ...(secret ? { secret } : {}), ...qualified });
     }
     return { kinds, tools };
   }

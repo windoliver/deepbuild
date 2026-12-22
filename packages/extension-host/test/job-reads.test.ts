@@ -51,7 +51,7 @@ it('grants a run the files its build covers and no other file of its folder, fro
     wait: async () => ({ code: 0 }), cleanup: async () => undefined, signal: async () => undefined,
   };
   const kind = { schema: { params: {}, inputs: {} }, outputs: {}, key: ['tool', 'params', 'inputs'], output_checks: [], qualification: { fixtures: [] } };
-  const tools = ['named.mjs', 'computed.mjs'].map((entry) => ({ kind: 'test.read', tool: tool(entry).tool, build: null, descriptor: tool(entry) }));
+  const tools = ['named.mjs', 'computed.mjs'].map((entry) => ({ kind: 'test.read', tool: tool(entry).tool, build: null, descriptor: tool(entry), reads: readsOf(dir, entry) }));
   const entries = { 'test/reads': { id: 'test/reads', folder, jobs: { kinds: { 'test.read': kind }, tools } } };
   const host = new JobTools({ entries, home: folder, now: () => 0, plant: undefined, triple: 'test', files: { read: () => ({}), save: () => undefined }, supervisor } as never);
   for (const t of tools) await host.runJobTool(t.tool, 'test.read', {}, {});
