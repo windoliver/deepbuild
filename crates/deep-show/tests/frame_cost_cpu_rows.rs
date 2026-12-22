@@ -311,3 +311,38 @@ fn a_board_with_no_camera_reads_its_logic_rows_and_its_marks_pass() {
         .count();
     assert_eq!(passes, 30, "one marks pass span a frame of the window");
 }
+
+#[test]
+fn a_read_of_the_held_tracks_hash_measures_it_and_another_hash_is_blocked_naming_it() {
+    let root =
+        std::env::temp_dir().join(format!("deep-show-frame-cost-track-{}", std::process::id()));
+    let load = json!({"call": "track", "doc": DOC, "load": []});
+    let held = replies(&root, &[game(&root, false)], vec![load.clone()])[1]["hash"]
+        .as_str()
+        .expect("the track call answers the held track's hash")
+        .to_string();
+    let of = |track: &str| {
+        let mut read = frame_cost(None);
+        read["of"] = json!(track);
+        read
+    };
+    let other = "0".repeat(64);
+    let all = replies(
+        &root,
+        &[game(&root, false)],
+        vec![load, of(&held), of(&other)],
+    );
+    std::fs::remove_dir_all(&root).ok();
+    let (read, refused) = (&all[2], &all[3]);
+    assert_eq!(read["status"], "MEASURED", "{read}");
+    assert_eq!(read["read"]["of"]["track"], held.as_str(), "{read}");
+    let rows = read["rows"].as_array().expect("rows");
+    assert!(row(rows, "logic", "tick")["cpu_ms"].as_f64() > Some(0.0));
+    assert_eq!(refused["status"], "BLOCKED", "{refused}");
+    assert!(refused["rows"].is_null(), "{refused}");
+    let why = refused["why"].as_str().expect("why");
+    assert!(
+        why.contains(&held),
+        "the refusal names the held track: {why}"
+    );
+}

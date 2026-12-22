@@ -5,7 +5,7 @@
         "      ? bubblewrapWith('bubblewrap', guarded.map((g) => (typeof g === 'string' ? { path: g, except: [] } : g)), {}, options.unread)"
       ],
       "wrong": [
-        "      ? bubblewrapWith('bubblewrap', guarded.map((g) => (typeof g === 'string' ? { path: g, except: [] } : g)), { helper: ['--plant-writes'] }, options.unread)"
+        "      ? bubblewrapWith('bubblewrap', guarded.map((g) => (typeof g === 'string' ? { path: g, except: [] } : g)), { helper: ['--write', '/tmp'] }, options.unread)"
       ]
     }
   ]

@@ -319,9 +319,10 @@ fn merge_into(doc: &mut Value, sections: &Map<String, Value>) {
 
 /// The document as it draws: each recipe instance replaced by the derived items its expansion
 /// made, which draw in its place, and each cue list by what it expanded to, the sections every
-/// expansion wrote merged in; everything else as the writer sent it.
+/// expansion wrote merged in, `fw` and `fh` lengths in u; everything else as the writer sent it.
 pub fn drawn(doc: &Value, expansions: &[Expansion]) -> Value {
     let mut out = doc.clone();
+    lower_frame_lengths(doc, out.get_mut("items"));
     if let Some(Value::Object(items)) = out.get_mut("items") {
         let mut roots = BTreeMap::new();
         for e in expansions {
@@ -359,6 +360,16 @@ pub fn drawn(doc: &Value, expansions: &[Expansion]) -> Value {
         crate::page::lower(items);
     }
     out
+}
+
+pub fn lower_frame_lengths(doc: &Value, items: Option<&mut Value>) {
+    if let (Some(size), Some(Value::Object(items))) = (super::check::frame_of(doc), items) {
+        for item in items.values_mut() {
+            if let Some(params) = item.get_mut("params") {
+                crate::grammar::lower_frame_literals(params, size);
+            }
+        }
+    }
 }
 
 fn root_of(e: &Expansion) -> Option<String> {
