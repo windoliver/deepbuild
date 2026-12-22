@@ -1228,7 +1228,7 @@ fn transmitted(in: MeshOut, n: vec3<f32>, v: vec3<f32>, s: Surface) -> vec3<f32>
         let film = lobe(s.k, 5u);
         through = mix(through, 1.0 - max3(iridescence(film.x, nv, film.y, f0)), irid);
     }
-    return t3.x * (1.0 - s.metallic) * through * s.base * exp(-sigma * path) * out;
+    return layers_pass(n, v, s) * t3.x * (1.0 - s.metallic) * through * s.base * exp(-sigma * path) * out;
 }
 
 // Duff et al.'s orthonormal basis about unit n.

@@ -46,6 +46,11 @@ fn coat_lobe(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, s: Surface) -> vec2<f32> 
     return vec2<f32>(coat_keeps(share), share * ggx(cn, normalize(l + v), a2) * vis * nl);
 }
 
+fn layers_pass(n: vec3<f32>, v: vec3<f32>, s: Surface) -> f32 {
+    let nv = max(dot(select(n, coat_n, coat_bent), v), 1e-4);
+    return coat_keeps(coat_share(s, nv)) * (1.0 - max3(lobe(s.k, 0u).rgb) * s.sheen_ev);
+}
+
 fn film_normal(s: Surface, below: vec3<f32>) -> vec3<f32> {
     if s.k == 0u || lobe(s.k, 4u).w <= 0.0 {
         return vec3<f32>(0.0);
