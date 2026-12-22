@@ -39,6 +39,10 @@ impl Tiles {
     }
 }
 
+pub(super) fn all_stopped(tiles: &[Tile]) -> bool {
+    tiles.iter().all(|t| t.stopped != 0)
+}
+
 pub(super) fn batches(samples: u32, per: u32, stop: Option<Stop>) -> Vec<[u32; 4]> {
     let mut out = Vec::new();
     let mut at = 0;
@@ -71,9 +75,24 @@ mod tests {
         for per in [7, 16, 64, 1000] {
             let run = batches(300, per, stop);
             let checked: Vec<u32> = run.iter().map(|b| b[2]).filter(|c| *c > 0).collect();
-            assert_eq!(checked, [144, 192, 240, 288], "batches of {per}");
+            assert_eq!(checked, [144, 192, 240, 288, 300], "batches of {per}");
             assert_eq!(run.iter().map(|b| b[1]).sum::<u32>(), 300);
             assert!(run.windows(2).all(|w| w[0][0] + w[0][1] == w[1][0]));
         }
+    }
+
+    #[test]
+    fn a_ceiling_under_the_first_checkpoint_is_still_measured() {
+        let stop = Some(Stop {
+            noise: 0.01,
+            min: 64,
+            every: 64,
+        });
+        assert_eq!(batches(32, 64, stop), [[0u32, 32, 32, 0]]);
+    }
+
+    #[test]
+    fn tiles_that_could_not_be_read_do_not_end_the_frame() {
+        assert!(!all_stopped(&[]));
     }
 }

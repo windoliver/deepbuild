@@ -14,7 +14,7 @@ mod sky;
 mod stop;
 
 use lamps::{lum, scale_of, Lamps};
-use stop::{batches, Tile, TILE};
+use stop::{all_stopped, batches, Tile, TILE};
 pub use stop::{Stop, Tiles};
 
 pub const PASS: &str = "scene3d.path";
@@ -928,7 +928,7 @@ impl Renderer {
             ran += 1;
             if b[2] > 0 {
                 let now: Vec<Tile> = read_back(device, &tiles, 0, tile_bytes);
-                if now.iter().all(|t| t.stopped != 0) {
+                if all_stopped(&now) {
                     break;
                 }
             }
