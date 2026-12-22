@@ -283,8 +283,14 @@ fn sheen_passes(b: Bsdf, mu: f32) -> f32 {
     return 1.0 - max3(b.sheen) * table_sheen(mu, b.srough);
 }
 
-fn film_fresnel(b: Bsdf, oh: f32) -> vec3<f32> {
-    return iridescence(b.film_ior, clamp(oh, 0.0, 1.0), b.film_nm, b.film_over);
+fn film_fresnel(b: Bsdf, below: vec3<f32>, oh: f32) -> vec3<f32> {
+    return iridescence(b.film_ior, clamp(oh, 0.0, 1.0), b.film_nm, below);
+}
+
+fn film_restored(b: Bsdf, below: vec3<f32>, oh: f32, mu: f32) -> vec3<f32> {
+    let e = table_dfg(mu, b.rough);
+    let restored = vec3<f32>(1.0) + film_fresnel(b, below, 1.0) * (1.0 / max(e.x + e.y, 1e-4) - 1.0);
+    return film_fresnel(b, below, oh) * restored;
 }
 
 fn dielectric_fresnel(b: Bsdf, oh: f32, mu: f32) -> vec3<f32> {
@@ -292,9 +298,7 @@ fn dielectric_fresnel(b: Bsdf, oh: f32, mu: f32) -> vec3<f32> {
     if b.film <= 0.0 {
         return bare;
     }
-    let e = table_dfg(mu, b.rough);
-    let restored = vec3<f32>(1.0) + film_fresnel(b, 1.0) * (1.0 / max(e.x + e.y, 1e-4) - 1.0);
-    return mix(bare, film_fresnel(b, oh) * restored, b.film);
+    return mix(bare, film_restored(b, b.film_over, oh, mu), b.film);
 }
 
 fn film_reflectance(b: Bsdf, cos_i: f32, eta: f32) -> vec3<f32> {
@@ -328,7 +332,11 @@ fn metal_eval(b: Bsdf, wo: vec3<f32>, wi: vec3<f32>) -> vec4<f32> {
     }
     let sent = table_albedo(wo.z, b.rough);
     let grazing = table_dfg(wo.z, b.rough).y;
-    return vec4<f32>(f * metal_restored(b.base, vec2<f32>(sent - grazing, grazing), table_albedo_avg(b.rough)), pdf / sent);
+    var filmed = f * metal_restored(b.base, vec2<f32>(sent - grazing, grazing), table_albedo_avg(b.rough));
+    if b.film > 0.0 {
+        filmed = mix(filmed, film_restored(b, b.base, oh, wo.z) * single, b.film);
+    }
+    return vec4<f32>(filmed, pdf / sent);
 }
 
 fn metal_sample(b: Bsdf, wo: vec3<f32>, first: vec3<f32>) -> vec3<f32> {
@@ -363,7 +371,7 @@ fn lobe_eval(k: u32, b: Bsdf, wo: vec3<f32>, wi: vec3<f32>) -> vec4<f32> {
         }
         var f = d * diffuse_kept(b.es_o, ei, avg);
         if b.film > 0.0 {
-            f = mix(f, d * (1.0 - max3(film_fresnel(b, dot(wo, normalize(wo + wi))))), b.film);
+            f = mix(f, d * (1.0 - max3(film_fresnel(b, b.film_over, dot(wo, normalize(wo + wi))))), b.film);
         }
         return vec4<f32>(f * iz, iz * INV_PI);
     }
@@ -598,6 +606,9 @@ fn lobe_sample(k: u32, b: Bsdf, wo: vec3<f32>, u_lobe: f32, u4: vec4<f32>) -> Sa
         out.delta = true;
         if k == L_METAL {
             out.weight = schlick(b.base, 1.0, wo.z);
+            if b.film > 0.0 {
+                out.weight = mix(out.weight, film_fresnel(b, b.base, wo.z), b.film);
+            }
         } else if k == L_COAT {
             out.weight = vec3<f32>(coat_share(b, wo.z));
         } else {
@@ -676,7 +687,7 @@ fn bsdf_weights(b: ptr<function, Bsdf>, wo: vec3<f32>) {
     (*b).es_o = spec_e(*b, mu);
     (*b).reflects = (*b).es_o;
     if (*b).film > 0.0 {
-        (*b).reflects = mix((*b).es_o, film_fresnel(*b, mu), (*b).film);
+        (*b).reflects = mix((*b).es_o, film_fresnel(*b, (*b).film_over, mu), (*b).film);
     }
     let under = (*b).layer * (*b).under_sheen;
     let base = under * (1.0 - (*b).metallic);

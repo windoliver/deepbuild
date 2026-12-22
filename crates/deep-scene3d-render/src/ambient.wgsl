@@ -13,11 +13,9 @@ fn sky_light(in: MeshOut, n: vec3<f32>, s: Surface) -> vec3<f32> {
     }
     let rough = clamp(s.rough, 0.045, 1.0);
     let dfg_v = dfg_at(max(dot(n, v), 1e-4), rough);
-    let albedo = max(dfg_v.x + dfg_v.y, 1e-4);
     let f0 = dielectric_f0(traced_tint(in, s));
     let e = f0 * dfg_v.x + dielectric_f90(s) * dfg_v.y;
-    let metal = s.base * dfg_v.x + dfg_v.y;
-    var spec = mix(e * (1.0 + f0 * (1.0 / albedo - 1.0)), metal * (1.0 + s.base * (1.0 / albedo - 1.0)), s.metallic);
+    let spec = mix(e, metal_ambient(s.base, dfg_v, false), s.metallic);
     let r = reflect(-v, n);
     // A rough lobe sees the sky's average over the hemisphere, as a diffuse one does.
     let reflected = traced_along(in, r, rough, mix(sky_at(r), sky_at(n), rough * rough), 1.0);
@@ -47,8 +45,7 @@ fn env_light(in: MeshOut, n: vec3<f32>, s: Surface) -> vec3<f32> {
         let pf90 = mix(dielectric_f90(s), 1.0, s.metallic);
         spec = (pf0 * dfg_v.x + pf90 * dfg_v.y) * compensation(pf0, dfg_v, off);
     } else {
-        let metal = (s.base * dfg_v.x + dfg_v.y) * compensation(s.base, dfg_v, off);
-        spec = mix(e * compensation(f0, dfg_v, off), metal, s.metallic);
+        spec = mix(e, metal_ambient(s.base, dfg_v, off), s.metallic);
     }
     let diffuse = s.base * (1.0 - s.metallic) * (1.0 - e);
     let r = reflect(-v, n);
@@ -118,13 +115,17 @@ fn ambient_lobes(in: MeshOut, n: vec3<f32>, v: vec3<f32>, s: Surface, from_env: 
     let amount = L[7].y;
     let f0 = lobe_weight(s) * lobe_f0(traced_tint(in, s));
     var e = f0 * dfg_v.x + lobe_weight(s) * dfg_v.y;
-    var metal = s.base * dfg_v.x + dfg_v.y;
+    var kept = 1.0 - e;
+    var metal = metal_ambient(s.base, dfg_v, off);
     if irid > 0.0 {
-        let albedo = dfg_v.x + dfg_v.y;
-        e = mix(e, iridescence(film.x, nv, film.y, f0) * albedo, irid);
-        metal = mix(metal, iridescence(film.x, nv, film.y, s.base) * albedo, irid);
+        let below = lobe_f0(traced_tint(in, s));
+        e = mix(e, film_ambient(film, below, nv, rough, dfg_v, off), irid);
+        kept = mix(kept, vec3<f32>(film_lets_in(film, below, nv)), irid);
+        if s.metallic > 0.0 {
+            metal = mix(metal, film_ambient(film, s.base, nv, rough, dfg_v, off), irid);
+        }
     }
-    let spec = mix(e * compensation(f0, dfg_v, off), metal * compensation(s.base, dfg_v, off), s.metallic);
+    let spec = mix(e, metal, s.metallic);
     var r = reflect(-v, n);
     if x1.x != 0.0 {
         // The mirror ray bent toward the stretched lobe (KHR_materials_anisotropy's bent normal).
@@ -138,28 +139,27 @@ fn ambient_lobes(in: MeshOut, n: vec3<f32>, v: vec3<f32>, s: Surface, from_env: 
         // FON alone keeps only its single scattering's albedo (the planted wrong program).
         rho = select(eon_albedo(rho, x1.z, nv), rho * fon_e(nv, x1.z), planted(P_FON));
     }
-    // The diffuse keeps what the compensated specular doesn't take, so a part never reflects
-    // more than it receives, F0 1 included.
-    let taken = min(e * compensation(f0, dfg_v, off), vec3<f32>(1.0));
     var irr = ambient_irradiance2(n, from_env);
     let gi = gathered(in);
     let scale = select(1.0, env.k.z, from_env);
     if gi.w > 0.5 {
         irr[0] = gi.rgb / max(scale, 1e-6);
     }
-    var diffuse = rho * (1.0 - max3(taken)) * irr[0];
+    var diffuse = rho * kept * irr[0];
     if tr.w < 0.0 {
         diffuse = diffuse * (1.0 - amount)
-            + (1.0 - s.metallic) * tr.rgb * amount * (1.0 - max3(taken)) * irr[1];
+            + (1.0 - s.metallic) * tr.rgb * amount * (1.0 - max3(1.0 - kept)) * irr[1];
     }
     diffuse = diffuse * select(occlusion(in.pos.xy, in.world, normalize(in.normal), rho), vec3<f32>(1.0), gi.w > 0.5) * sss_keep;
     let sp = spec_on();
-    var out = diffuse + spec * traced_along(in, r, rough, ambient_along(r, n, rough, from_env), scale) * sp;
+    var mirrored = spec * traced_along(in, r, rough, ambient_along(r, n, rough, from_env), scale) * sp;
     let sheen = L[0];
     if max3(sheen.rgb) > 0.0 {
-        let a = s.sheen_ev;
-        out = out * (1.0 - max3(sheen.rgb) * a) + sheen.rgb * a * irr[0] * sp;
+        let dims = max3(sheen.rgb) * sheen_dims(nv, sheen.w);
+        diffuse = diffuse * (1.0 - dims);
+        mirrored = mirrored * (1.0 - mix(max3(sheen.rgb) * s.sheen_ev, dims, rough * rough)) + sheen.rgb * s.sheen_ev * irr[0] * sp;
     }
+    var out = diffuse + mirrored;
     if film.z > 0.0 {
         let fv = max(dot(s.flake, v), 1e-4);
         let col = lobe(k, 6u).rgb;
@@ -230,4 +230,71 @@ fn grid_light(in: MeshOut, n: vec3<f32>, s: Surface) -> vec3<f32> {
     let dfg_v = dfg_at(max(dot(n, v), 1e-4), clamp(s.rough, 0.045, 1.0));
     let spec = dielectric_f0(s) * dfg_v.x + dielectric_f90(s) * dfg_v.y;
     return s.base * (1.0 - s.metallic) * (1.0 - spec) * e / 3.14159265;
+}
+
+fn metal_ambient(base: vec3<f32>, dfg_v: vec4<f32>, off: bool) -> vec3<f32> {
+    let restored = select(metal_restored(base, dfg_v.xy, dfg_v.z + dfg_v.w), vec3<f32>(1.0), off);
+    return (base * dfg_v.x + dfg_v.y) * restored;
+}
+
+fn film_turn(i: i32) -> vec2<f32> {
+    return vec2<f32>(select(0.2113249, 0.7886751, i > 2), 0.8660254 * f32(1 - i % 3));
+}
+
+fn film_ambient(film: vec4<f32>, below: vec3<f32>, nv: f32, rough: f32, dfg_v: vec4<f32>, off: bool) -> vec3<f32> {
+    let a = rough * rough;
+    let a2 = a * a;
+    let sv = sqrt(max(1.0 - nv * nv, 0.0));
+    let vs = normalize(vec2<f32>(a * sv, nv));
+    let seen = sqrt(nv * nv * (1.0 - a2) + a2);
+    var sum = vec4<f32>(0.0);
+    for (var i = 0; i < 6; i++) {
+        let at = film_turn(i);
+        let up = 1.0 - at.x * (1.0 + vs.y);
+        let out = sqrt(max(1.0 - up * up, 0.0));
+        let h = normalize(vec3<f32>(a * (out * at.y + vs.x), a * out * sqrt(1.0 - at.y * at.y), max(up + vs.y, 1e-6)));
+        let vh = min(sv * h.x + nv * h.z, 1.0);
+        let nl = 2.0 * vh * h.z - nv;
+        if nl > 0.0 {
+            let w = nl * (nv + seen) / (nl * seen + nv * sqrt(nl * nl * (1.0 - a2) + a2));
+            sum += vec4<f32>(iridescence(film.x, vh, film.y, below), 1.0) * w;
+        }
+    }
+    let restored = compensation(iridescence(film.x, 1.0, film.y, below), dfg_v, off);
+    return sum.rgb / max(sum.w, 1e-6) * (dfg_v.x + dfg_v.y) * restored;
+}
+
+fn film_lets_in(film: vec4<f32>, below: vec3<f32>, nv: f32) -> f32 {
+    let sv = sqrt(max(1.0 - nv * nv, 0.0));
+    var sum = 0.0;
+    for (var i = 0; i < 6; i++) {
+        let at = film_turn(i);
+        let vl = nv * sqrt(1.0 - at.x) + sv * sqrt(at.x) * at.y;
+        sum += max3(iridescence(film.x, sqrt(0.5 + 0.5 * vl), film.y, below));
+    }
+    return 1.0 - sum / 6.0;
+}
+
+fn ambient_light(in: MeshOut, n: vec3<f32>, s: Surface) -> vec3<f32> {
+    if env.k.x > 0.0 {
+        return env_light(in, n, s);
+    }
+    return sky_light(in, n, s);
+}
+
+fn under_coat(in: MeshOut, n: vec3<f32>, s: Surface, below: vec3<f32>) -> vec3<f32> {
+    let from_env = env.k.x > 0.0;
+    if s.coat <= 0.0 || (!from_env && frame.sky_top.w <= 0.0) {
+        return below;
+    }
+    let v = view_at(in.world);
+    let cn = select(n, coat_n, coat_bent);
+    let nv = max(dot(cn, v), 1e-4);
+    let share = coat_share(s, nv);
+    let rough = clamp(s.coat_rough, 0.045, 1.0);
+    let sent = dfg_at(nv, rough);
+    let r = reflect(-v, cn);
+    let scale = select(1.0, env.k.z, from_env);
+    let mirrored = traced_along(in, r, rough, ambient_along(r, cn, rough, from_env) * scale, 1.0);
+    return below * coat_keeps(share) + share * (sent.x + sent.y) * mirrored * spec_on();
 }

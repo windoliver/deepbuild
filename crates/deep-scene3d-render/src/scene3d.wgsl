@@ -177,7 +177,7 @@ struct Lights {
 };
 
 @group(1) @binding(0) var<uniform> lights: Lights;
-@group(1) @binding(1) var<uniform> dfg: array<vec4<f32>, 1536>;
+@group(1) @binding(1) var<uniform> dfg: array<vec4<f32>, 2048>;
 // The key sun's cascades (#422), one layer each (a texel's stand-in before one is drawn).
 @group(1) @binding(2) var shadow_map: texture_depth_2d_array;
 // Every local shadow map's layers (#446).
@@ -771,6 +771,7 @@ struct Surface {
     // The flake lobe's α², widened where a cell is smaller than the pixel's footprint.
     flake_a2: f32,
     film_f0: vec3<f32>,
+    film_metal: vec3<f32>,
 };
 
 // Our physically based BRDF: GGX with a height-correlated Smith visibility, Schlick's Fresnel
@@ -922,28 +923,6 @@ fn sss_entry(k: u32, i: u32) -> vec4<f32> {
 // 0 while the lights shade the share alone, else 1: what every specular term is times.
 fn spec_on() -> f32 {
     return select(1.0, 0.0, sss_only);
-}
-
-// The sheen lobe's directional albedo at (cos view, sheen roughness), bilinear, from the table
-// after the DFG's.
-fn sheen_e(nv: f32, rough: f32) -> f32 {
-    let x = clamp(nv * 63.0, 0.0, 63.0);
-    let y = clamp(rough * 31.0, 0.0, 31.0);
-    let x0 = u32(floor(x));
-    let y0 = u32(floor(y));
-    let x1 = min(x0 + 1u, 63u);
-    let y1 = min(y0 + 1u, 31u);
-    let fx = x - f32(x0);
-    let fy = y - f32(y0);
-    let a = mix(sheen_at(y0 * 64u + x0), sheen_at(y0 * 64u + x1), fx);
-    let b = mix(sheen_at(y1 * 64u + x0), sheen_at(y1 * 64u + x1), fx);
-    return mix(a, b, fy);
-}
-
-fn sheen_at(i: u32) -> f32 {
-    // A dot with a one-hot lane, not a dynamic component index, which spills to memory.
-    let lane = vec4<f32>(vec4<u32>(0u, 1u, 2u, 3u) == vec4<u32>(i & 3u));
-    return dot(dfg[1024u + (i >> 2u)], lane);
 }
 
 // The anisotropic GGX distribution and height-correlated visibility (KHR_materials_anisotropy),
@@ -1164,14 +1143,18 @@ fn extra_lobes(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, s: Surface, a2: f32, df
         lobe_m = mix(lobe_m, dvm * schlick3(s.base, vhr), retro);
     }
     var dielectric = (bare.kept * front + (1.0 - max3(fd)) * through) * keep + w * lobe_d * bare.plastic * nl * sp;
+    var metal = lobe_m * bare.metal * nl * sp;
     if irid > 0.0 {
         let nm = select(film.y, 400.0, planted(P_FILM_400));
         let fi = iridescence(film.x, vh, nm, f0);
         let restored = compensation(s.film_f0, dfg_v, direct_uncompensated());
         let layer = (1.0 - max3(fi)) * (front + through) * keep + fi * dv * restored * nl * sp;
         dielectric = mix(dielectric, layer, irid);
+        if s.metallic > 0.0 {
+            let over_metal = iridescence(film.x, vh, nm, s.base) * compensation(s.film_metal, dfg_v, direct_uncompensated());
+            metal = mix(metal, over_metal * dv * nl * sp, irid);
+        }
     }
-    let metal = lobe_m * bare.metal * nl * sp;
     var out = mix(dielectric, metal, s.metallic);
     if max3(sheen.rgb) > 0.0 {
         let e = max3(sheen.rgb);
@@ -1829,7 +1812,7 @@ fn pattern(id: u32, q: vec3<f32>, n: vec3<f32>, seed: u32) -> vec2<f32> {
 
 fn surface_of(in: MeshOut, local_n: vec3<f32>) -> Surface {
     var s = Surface(select(in.base.rgb, in.tangent.rgb, tinted_by_vertex(in)), in.surface.x, in.surface.y, in.surface.z,
-        in.specular.rgb, in.surface.w, in.specular.w, lobe_index(in), vec3<f32>(0.0), vec3<f32>(0.0), 0.0, 0.0, vec3<f32>(0.0));
+        in.specular.rgb, in.surface.w, in.specular.w, lobe_index(in), vec3<f32>(0.0), vec3<f32>(0.0), 0.0, 0.0, vec3<f32>(0.0), vec3<f32>(0.0));
     let id = (in.flags >> 9u) & 15u;
     if id != 0u {
         let t = pattern(id, in.local / max(in.base.w, 1e-6), local_n, in.flags >> 16u);
@@ -2010,7 +1993,8 @@ fn local_x(in: MeshOut) -> vec3<f32> {
 
 fn direct(in: MeshOut, n: vec3<f32>, s0: Surface, spread: f32, curved: bool) -> Direct {
     var s = s0;
-    s.film_f0 = film_normal(s);
+    s.film_f0 = film_normal(s, lobe_f0(s));
+    s.film_metal = film_normal(s, s.base);
     let v = view_at(in.world);
     var local_t = vec3<f32>(0.0);
     if planted(P_LOCAL_TANGENT) {
@@ -2210,12 +2194,7 @@ fn sss_lobe(in: MeshOut, n: vec3<f32>, s: Surface, m: Mapped, curved: bool, raw:
     }
     sss_keep = sss_weight(s.k);
     sss_only = true;
-    var share = direct(in, n, c, m.spread, curved).color;
-    if env.k.x > 0.0 {
-        share += env_light(in, n, c) * m.occlusion;
-    } else {
-        share += sky_light(in, n, c) * m.occlusion;
-    }
+    let share = direct(in, n, c, m.spread, curved).color + under_coat(in, n, c, ambient_light(in, n, c)) * m.occlusion;
     sss_only = false;
     let v = view_at(in.world);
     let rough = clamp(s.rough, 0.045, 1.0);
@@ -2382,14 +2361,11 @@ fn shade(in0: MeshOut, front: bool, local_n: vec3<f32>, g: array<vec4<f32>, 2>, 
         // Its own ambient response takes the occlusion in its irradiance (#485).
         var occ = m.occlusion;
         if HAS_AMBIENT {
-            ambient = answer_ambient(in, facing, s, m.occlusion);
+            ambient = answer_ambient(in, facing, s, m.occlusion) + grid_light(in, facing, s);
             occ = 1.0;
-        } else if env.k.x > 0.0 {
-            ambient = env_light(in, facing, s);
         } else {
-            ambient = sky_light(in, facing, s);
+            ambient = under_coat(in, facing, s, ambient_light(in, facing, s) + grid_light(in, facing, s));
         }
-        ambient += grid_light(in, facing, s);
         if !HAS_AMBIENT && planted(P_AMBIENT_NZ) {
             ambient += vec3<f32>(0.01 * to_view(facing).z);
         }

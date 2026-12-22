@@ -21,10 +21,11 @@ fn shade_probe_cs(@builtin(global_invocation_id) id: vec3<u32>) {
     let l = shade_toward[at].xyz;
     var s = Surface(shade_probe.base.rgb, shade_probe.surface.x, shade_probe.surface.y, shade_probe.surface.z,
         shade_probe.specular.rgb, shade_probe.surface.w, shade_probe.specular.w, shade_probe.count.y,
-        vec3<f32>(0.0), vec3<f32>(0.0), 0.0, 0.0, vec3<f32>(0.0));
+        vec3<f32>(0.0), vec3<f32>(0.0), 0.0, 0.0, vec3<f32>(0.0), vec3<f32>(0.0));
     let nv = max(dot(n, v), 1e-4);
     let rough = clamp(s.rough, 0.045, 1.0);
-    s.film_f0 = film_normal(s);
+    s.film_f0 = film_normal(s, lobe_f0(s));
+    s.film_metal = film_normal(s, s.base);
     let dfg_v = dfg_at(nv, rough);
     let a2 = rough * rough * rough * rough;
     if s.k != 0u {

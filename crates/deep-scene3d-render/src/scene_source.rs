@@ -2,6 +2,7 @@ const SHADER: &str = concat!(
     include_str!("scene3d.wgsl"),
     include_str!("thin_film.wgsl"),
     include_str!("sheen.wgsl"),
+    include_str!("sheen_table.wgsl"),
     include_str!("bare.wgsl"),
     include_str!("bare_terms.wgsl"),
     include_str!("hair.wgsl"),

@@ -1,6 +1,6 @@
 pub(super) fn dfg_table() -> Vec<[f32; 4]> {
     const N: u32 = 1024;
-    let mut out = vec![[0f32; 4]; 1536];
+    let mut out = vec![[0f32; 4]; 2048];
     for j in 0..32u32 {
         let rough = f64::from(j) / 31.0;
         let a = (rough * rough).max(1e-4);
@@ -79,12 +79,23 @@ pub(super) fn sheen_albedo(nv: f64, rough: f64) -> f64 {
 }
 
 pub(super) fn sheen_table() -> Vec<[f32; 4]> {
-    let mut flat = vec![0f32; 2048];
-    for j in 0..32u32 {
-        for i in 0..64u32 {
-            let nv = (f64::from(i) / 63.0).max(1.0 / 128.0);
-            flat[(j * 64 + i) as usize] = sheen_albedo(nv, f64::from(j) / 31.0) as f32;
-        }
-    }
+    let sent: Vec<[f64; 64]> = (0..32u32)
+        .map(|j| {
+            std::array::from_fn(|i| {
+                sheen_albedo((i as f64 / 63.0).max(1.0 / 128.0), f64::from(j) / 31.0)
+            })
+        })
+        .collect();
+    let dims = sent.iter().map(|row| {
+        row.map(|seen| {
+            (0..63)
+                .map(|k| seen.max((row[k] + row[k + 1]) / 2.0) * (2 * k + 1) as f64 / 3969.0)
+                .sum()
+        })
+    });
+    let flat: Vec<f32> = (sent.iter().copied().chain(dims))
+        .flatten()
+        .map(|x: f64| x as f32)
+        .collect();
     flat.chunks(4).map(|c| [c[0], c[1], c[2], c[3]]).collect()
 }

@@ -24,7 +24,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const LANES = ['quick', 'full', 'cross', 'oracle', 'import', 'truth'];
 /** The wrong suites criterion 8 names, each reachable only through `--planted`. */
 const PLANTED = ['expected_failure_kept', 'expected_failure_by_backend', 'promoted_on_one_backend', 'widens_tolerance', 'trusts_exit_zero', 'report_ours_only', 'scores_without_light_fixtures', 'transforms_by_name', 'asks_on_final_alone', 'review_decides', 'flip_test_shifted',
-  'tone_maps_differ', 'shadow_edge_hardened', 'lit_pixels_off', 'ambient_dropped', 'reference_denoised', 'reference_stopped', 'coat_share_twice', 'coat_base_undimmed', 'published_bare_lobes', 'radius_in_centimetres'];
+  'tone_maps_differ', 'shadow_edge_hardened', 'lit_pixels_off', 'lobe_dropped', 'ambient_dropped', 'reference_denoised', 'reference_stopped', 'coat_share_twice', 'coat_base_undimmed', 'published_bare_lobes', 'radius_in_centimetres'];
 /** Worst first: what a fixture reads when its lanes disagree. */
 const RANK = ['FAIL', 'INVALID', 'INCONCLUSIVE', 'BLOCKED', 'PASS'];
 

@@ -25,11 +25,12 @@ const SHARE_ERRORS = 4;
 const SHARES_WITHIN = 0.005;
 const CHANNELS = ['red', 'green', 'blue'];
 const LOBES = {
-  coat: { roughness: '/coat_roughness', weight: '/coat' },
-  sheen: { roughness: '/sheen/roughness', weight: '/sheen/weight' },
-  iridescence: { roughness: '/roughness', weight: '/iridescence/weight' },
-  plastic: { bare: true, roughness: '/roughness', weight: '/specular_level' },
-  metal: { bare: true, roughness: '/roughness', weight: '/metallic' },
+  coat: { of: 'the coat over its base', roughness: '/coat_roughness', weight: '/coat' },
+  sheen: { of: 'the sheen over its base', roughness: '/sheen/roughness', weight: '/sheen/weight' },
+  iridescence: { of: 'the iridescence over its base', roughness: '/roughness', weight: '/iridescence/weight' },
+  anodized: { of: 'the anodized metal', roughness: '/roughness', weight: '/iridescence/weight' },
+  plastic: { of: 'the plastic', roughness: '/roughness', weight: '/specular_level' },
+  metal: { of: 'the metal', roughness: '/roughness', weight: '/metallic' },
 };
 const PLANTED_LANE = {
   tone_maps_differ: { traced: { tone_map: 'agx' } },
@@ -37,6 +38,7 @@ const PLANTED_LANE = {
   reference_stopped: { path: { stop: { noise: 0.01, min: 64, every: 64 } } },
   shadow_edge_hardened: { raster: { '/light_policy/soft/max_penumbra': 1 } },
   lit_pixels_off: { edit: 'lit_pixels_off' },
+  lobe_dropped: { drop: true },
 };
 
 const requests = readFileSync(0, 'utf8').split('\n').filter((line) => line.trim()).map((line) => JSON.parse(line));
@@ -124,7 +126,7 @@ function albedoCases(fixture, params) {
 
 function albedoMisses(lobe, cases) {
   return cases.flatMap(({ roughness, view: degrees, expected, ...sides }) => ['shipped', 'traced'].flatMap((side) => sides[side].flatMap((value, k) => {
-    const what = `the ${lobe}${LOBES[lobe].bare ? '' : ' over its base'} at roughness ${roughness} and ${degrees}°, ${CHANNELS[k]}, ${side === 'shipped' ? 'in raster' : 'traced'}: albedo ${value.toFixed(4)}`;
+    const what = `${LOBES[lobe].of} at roughness ${roughness} and ${degrees}°, ${CHANNELS[k]}, ${side === 'shipped' ? 'in raster' : 'traced'}: albedo ${value.toFixed(4)}`;
     if (value > 1) return [`${what} passes 1`];
     return Math.abs(value / expected[k] - 1) > ALBEDO_WITHIN ? [`${what} is ${apart(value, expected[k])} off the f64 reference's ${expected[k].toFixed(4)}`] : [];
   })));
@@ -156,7 +158,7 @@ function compared(fixture, doc, plant, change) {
   const { truth, first, rest: [second], here } = reference(fixture, doc, looks.traced, change.path, [other]);
 
   const cases = lobe ? albedoCases(fixture, doc.items[material].params) : [];
-  const raster = [withSet(doc, change.raster ?? {}), ...(lobe ? [other] : [])];
+  const raster = [change.drop ? other : withSet(doc, change.raster ?? {}), ...(lobe ? [other] : [])];
   const inShader = change === NOTHING ? plant : null;
   const replies = gpu([
     traced(doc, looks.traced, size, { samples: MATCH_SAMPLES }),
@@ -212,7 +214,7 @@ function answer({ fixture: name, twin }) {
   const plant = twin?.planted ?? planted;
   try {
     const path = isAbsolute(fixture.document) ? fixture.document : join(root, fixture.document);
-    const doc = withSet(JSON.parse(readFileSync(path, 'utf8')), twin?.set ?? {});
+    const doc = withSet(JSON.parse(readFileSync(path, 'utf8')), { ...fixture.set, ...twin?.set });
     const { adapter, ...judged } = fixture.beam ? slab(fixture, doc, plant) : compared(fixture, doc, plant, PLANTED_LANE[plant] ?? NOTHING);
     return { ...judged, digest: sha256(judged.truth), backend: 'metal', adapter: { name: adapter.name, driver: adapter.driver } };
   } catch (error) {
