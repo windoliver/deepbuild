@@ -1,7 +1,7 @@
 # The new tests on main's own build (85c1b8d843), before the fixes. One block a test, as the runner printed it.
 # node node_modules/vitest/vitest.mjs run <file>, on a plain copy of main with the new test files put in.
-# Not here: "a broken item you say you fixed is asked about again while it still fails", which passes on main (a guard),
-# and the app's tests, which have not run.
+# Not here: "a broken item you say you fixed is asked about again while it still fails", which passes on main (a guard);
+# the app's tests; and those of the two later fixes: scrub-stuck, late-failures and late-failures-hub. These have not run.
 
 FAIL packages/asks/test/asks.test.ts > a task nobody did > stays blocked at its deadline: its card says so before then, and the agent never hears that you did it
   AssertionError: expected [ 'I did it', 'The agent can do it' ] to deeply equal [ Array(3) ]
