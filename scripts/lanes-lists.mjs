@@ -680,7 +680,7 @@ export const redrafted = Object.fromEntries([
   ['tests/acceptance/4440/phone.test.ts', 'tests/acceptance/4440/redraft-ac4-phone/'],
   ['tests/acceptance/5130/ac1-lwo-winding.test.ts', 'tests/acceptance/5130-redraft-a/'],
   ['tests/acceptance/1385/ac7-taste.test.ts', 'tests/acceptance/1385-redraft-ac7/'],
-  ...['178-oracle', '178-oracle-redraft-a'].map((suite) => [`tests/acceptance/${suite}/ac9-glass-furnace.test.ts`, 'tests/acceptance/178-oracle-redraft-b/']),
+  ...['178-oracle', '178-oracle-redraft-a'].map((suite) => [`tests/acceptance/${suite}/ac9-glass-furnace.test.ts`, 'tests/acceptance/178-oracle-redraft-b/']), ['tests/acceptance/1391/ac3-furnace-cornell.test.ts', 'tests/acceptance/1391-redraft-ac3/'],
 ]);
 byHand.push(...Object.keys(redrafted).filter((path) => /\.test\.m?[jt]s$/.test(path) && !byHand.includes(path)));
 alone.push(...['103', '365', '262', '761', '1098', '417', '149', '124', '1427', '311', '1018', '166', '268', '465', '968'].map((n) => `tests/acceptance/${n}-redraft-1830/`), 'tests/acceptance/1830/ac2-timing.test.ts');

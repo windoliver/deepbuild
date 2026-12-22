@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; the file builds deep-gpu with the test seam through scripts/lease and traces finals with ray queries on the Metal GPU, one with a 4,096-sample ceiling", "slow": ["ac3-furnace-cornell.test.ts"] }
