@@ -1,0 +1,33 @@
+{
+  "issue": 1396,
+  "criterion": "#1396.1dc216de",
+  "verdict": "looks_right",
+  "who": "Claude (Opus 5.6), on the owner's delegation of taste criteria (AGENTS.md: Delivery, \"A taste criterion is delegated\"); the owner overrules by reopening #1396",
+  "when": "2026-12-22T13:18:40.192Z",
+  "screenshots": {
+    "spheres-raster.png": "cac5dcd0a7853cbc3332689d457697ee9378f0f91eae4b40e433c5222b0b0d5b",
+    "spheres-traced.png": "6b6f1d422360a8dc21ddda748cc9c01ee1e795ac63ac4ff95b651a477b666c0f",
+    "spheres-lit.png": "9fcce8e01da99c11b52a8066ce8c89feb10d23cec26f0512b33e70e52cf18ea5",
+    "spheres-shadow-band.png": "e6f057465152b35e26e9e132c6975a91a708ba30df86ef062622401dbe8d01b4",
+    "spheres-failing.png": "466af1b3a4c05f0264e5c7ee972d8da6f769463c12c54c13e10f7edd9f805444",
+    "coat-raster.png": "592308e0c97a958746ccb378651a8fb782a5c79610faf08402f5af16901e6828",
+    "coat-traced.png": "4fc1ec729a4991a5a952880e57459ea9987c6a495c724a4fa6d8f8e315aff81f",
+    "coat-sphere.png": "8f86924faa2b1a813e83a60dc7b921d6412289c16486acacd623facd803f668a",
+    "coat-failing.png": "5afef0b31a55c0d9bc2e5286d0bf3507fa729dcb9ab42b6c4e96740fce3020d0",
+    "sheen-raster.png": "b20174754733b803b1e17b6b96ba2955046042f1410fa5568e55a5320f1ef0e8",
+    "sheen-traced.png": "e80e34b27634f74b53e8eaed3338d6466392b0e9b6709f6ead449d7853691820",
+    "sheen-sphere.png": "8f86924faa2b1a813e83a60dc7b921d6412289c16486acacd623facd803f668a",
+    "sheen-failing.png": "c94a968d4af45c6a4e39270c72dac8677da9569c0c302b6e877419da989f0447",
+    "iridescence-raster.png": "51f364a290fcf0aba6794c58897cbb5766c8aa98487ece65e446d794d3cc5169",
+    "iridescence-traced.png": "3d04e08f519328634082a50e90c252d5a774dabf3d222ed252c89f0270fe7aa5",
+    "iridescence-sphere.png": "8f86924faa2b1a813e83a60dc7b921d6412289c16486acacd623facd803f668a",
+    "iridescence-failing.png": "13ce97a5e59b52503a174f074ccdbce596482a60425d20b24d618d6575de32c3"
+  },
+  "note": "Drawn on the reference Mac by the suite run of 2026-12-22T12:55Z, from #1396 on main 658b8cd641. spheres-raster.png and spheres-traced.png: a red, a green and a blue matte sphere on a grey floor under one sun, with the same shapes, colors and soft shadow edges in both; the traced floor is also darker right beside each sphere and faintly tinted by it, which raster with rays off does not draw. spheres-lit.png: white wherever sunlight reaches in the reference, black in the three shadows and on each sphere's far side; the thin white notch under the blue sphere is sunlight the floor sends back up. spheres-shadow-band.png: a white band along the edge of each cast shadow, which goes on along the line where sunlight ends near each sphere's upper left outline. spheres-failing.png: red patches on the floor in front of each sphere, where the bounced light is missing from raster, a dotted red outline round the spheres, and blue strips along the lower shadow edges, where the traced shadow is deeper near the contact. coat-raster.png and coat-traced.png: a grey sphere with one small white highlight, alike in both; coat-failing.png: a broken one-pixel red line along the upper outline. sheen-raster.png and sheen-traced.png: a dark gold metal sphere with a warm highlight and a pale rim, alike in both except for the outermost one to three pixels, which are warmer in raster at the top and warmer in the traced frame at the lower sides; sheen-failing.png: that same thin red line round most of the outline. iridescence-raster.png and iridescence-traced.png: a grey sphere with a blue-green highlight, alike in both; iridescence-failing.png: red dots along the upper outline. coat-sphere.png, sheen-sphere.png and iridescence-sphere.png: the same white disc, the sphere's own pixels.",
+  "maker": {
+    "agent": {
+      "model": "claude-opus-5-6",
+      "session": null
+    }
+  }
+}

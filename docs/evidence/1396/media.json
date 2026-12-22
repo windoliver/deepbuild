@@ -1,0 +1,128 @@
+[
+  {
+    "name": "coat-failing.png",
+    "bytes": 50848,
+    "sha256": "5afef0b31a55c0d9bc2e5286d0bf3507fa729dcb9ab42b6c4e96740fce3020d0",
+    "commit": "0431755c1be75689c742280c7c30e40011464409"
+  },
+  {
+    "name": "coat-raster.png",
+    "bytes": 93804,
+    "sha256": "592308e0c97a958746ccb378651a8fb782a5c79610faf08402f5af16901e6828",
+    "commit": "0431755c1be75689c742280c7c30e40011464409"
+  },
+  {
+    "name": "coat-sphere.png",
+    "bytes": 6586,
+    "sha256": "8f86924faa2b1a813e83a60dc7b921d6412289c16486acacd623facd803f668a",
+    "commit": "0431755c1be75689c742280c7c30e40011464409"
+  },
+  {
+    "name": "coat-traced.png",
+    "bytes": 93341,
+    "sha256": "4fc1ec729a4991a5a952880e57459ea9987c6a495c724a4fa6d8f8e315aff81f",
+    "commit": "0431755c1be75689c742280c7c30e40011464409"
+  },
+  {
+    "name": "iridescence-failing.png",
+    "bytes": 51239,
+    "sha256": "13ce97a5e59b52503a174f074ccdbce596482a60425d20b24d618d6575de32c3",
+    "commit": "0431755c1be75689c742280c7c30e40011464409"
+  },
+  {
+    "name": "iridescence-raster.png",
+    "bytes": 97889,
+    "sha256": "51f364a290fcf0aba6794c58897cbb5766c8aa98487ece65e446d794d3cc5169",
+    "commit": "0431755c1be75689c742280c7c30e40011464409"
+  },
+  {
+    "name": "iridescence-sphere.png",
+    "bytes": 6586,
+    "sha256": "8f86924faa2b1a813e83a60dc7b921d6412289c16486acacd623facd803f668a",
+    "commit": "0431755c1be75689c742280c7c30e40011464409"
+  },
+  {
+    "name": "iridescence-traced.png",
+    "bytes": 96423,
+    "sha256": "3d04e08f519328634082a50e90c252d5a774dabf3d222ed252c89f0270fe7aa5",
+    "commit": "0431755c1be75689c742280c7c30e40011464409"
+  },
+  {
+    "name": "materials-before-after.png",
+    "bytes": 1365395,
+    "sha256": "155cd7d8aaea6c9bfb331dcfde8d278c83a4c43c7be779a1d997c1bf7c619f8d",
+    "commit": "0431755c1be75689c742280c7c30e40011464409"
+  },
+  {
+    "name": "sheen-failing.png",
+    "bytes": 38375,
+    "sha256": "c94a968d4af45c6a4e39270c72dac8677da9569c0c302b6e877419da989f0447",
+    "commit": "0431755c1be75689c742280c7c30e40011464409"
+  },
+  {
+    "name": "sheen-raster.png",
+    "bytes": 65234,
+    "sha256": "b20174754733b803b1e17b6b96ba2955046042f1410fa5568e55a5320f1ef0e8",
+    "commit": "0431755c1be75689c742280c7c30e40011464409"
+  },
+  {
+    "name": "sheen-sphere.png",
+    "bytes": 6586,
+    "sha256": "8f86924faa2b1a813e83a60dc7b921d6412289c16486acacd623facd803f668a",
+    "commit": "0431755c1be75689c742280c7c30e40011464409"
+  },
+  {
+    "name": "sheen-traced.png",
+    "bytes": 65247,
+    "sha256": "e80e34b27634f74b53e8eaed3338d6466392b0e9b6709f6ead449d7853691820",
+    "commit": "0431755c1be75689c742280c7c30e40011464409"
+  },
+  {
+    "name": "spheres-failing.png",
+    "bytes": 46611,
+    "sha256": "466af1b3a4c05f0264e5c7ee972d8da6f769463c12c54c13e10f7edd9f805444",
+    "commit": "0431755c1be75689c742280c7c30e40011464409"
+  },
+  {
+    "name": "spheres-lit.png",
+    "bytes": 6401,
+    "sha256": "9fcce8e01da99c11b52a8066ce8c89feb10d23cec26f0512b33e70e52cf18ea5",
+    "commit": "0431755c1be75689c742280c7c30e40011464409"
+  },
+  {
+    "name": "spheres-raster.png",
+    "bytes": 45915,
+    "sha256": "cac5dcd0a7853cbc3332689d457697ee9378f0f91eae4b40e433c5222b0b0d5b",
+    "commit": "0431755c1be75689c742280c7c30e40011464409"
+  },
+  {
+    "name": "spheres-shadow-band.png",
+    "bytes": 6867,
+    "sha256": "e6f057465152b35e26e9e132c6975a91a708ba30df86ef062622401dbe8d01b4",
+    "commit": "0431755c1be75689c742280c7c30e40011464409"
+  },
+  {
+    "name": "spheres-traced.png",
+    "bytes": 66812,
+    "sha256": "6b6f1d422360a8dc21ddda748cc9c01ee1e795ac63ac4ff95b651a477b666c0f",
+    "commit": "0431755c1be75689c742280c7c30e40011464409"
+  },
+  {
+    "name": "truth-materials.png",
+    "bytes": 223811,
+    "sha256": "0560a739c33ca88f4edda78b136e79bc08d2991392335e196f6944d5edc28295",
+    "commit": "0431755c1be75689c742280c7c30e40011464409"
+  },
+  {
+    "name": "truth-spheres.png",
+    "bytes": 141006,
+    "sha256": "b47db59a5923bb575b34ab77c8ddc1a1a989f1bbe7d00e4b300c3fd90698d00a",
+    "commit": "0431755c1be75689c742280c7c30e40011464409"
+  },
+  {
+    "name": "truth-twins.png",
+    "bytes": 491823,
+    "sha256": "3163c69c6f1414c877dfe52a1eeb1ca38aa5a9a43480559d86f95a2cadcc4f10",
+    "commit": "0431755c1be75689c742280c7c30e40011464409"
+  }
+]
