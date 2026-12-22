@@ -5,6 +5,7 @@ const SHEEN_MASKING_JOIN = Math.PI / 3;
 const AIR_IOR = 1;
 const COAT_F0 = 0.04;
 const SMALLEST_ALPHA = 1e-4;
+const MEAN_SCHLICK_RISE = 1 / 21;
 const CHANNELS = [0, 1, 2];
 
 const mix = (from, to, share) => from + (to - from) * share;
@@ -55,15 +56,15 @@ function angleWhereItFlips(low, high, holds) {
   return before;
 }
 
-function lightRings(polarEdges, turnEdgesOf) {
+function turnNodes(edges) {
+  return panelNodes(edges, Math.PI).map(({ at, weight }) => ({ sinHalfSquared: Math.sin(at / 2) ** 2, weight: 2 * weight }));
+}
+
+function lightRings(polarEdges, turnsOf) {
   const edges = [...polarEdges, SHEEN_MASKING_JOIN, ...doublingEdges(HORIZON, NEAR_HORIZON)];
   return panelNodes(edges, HORIZON).map(({ at, weight }) => {
     const light = directionAt(at);
-    const turnsFromMirror = panelNodes(turnEdgesOf(light), Math.PI).map((turn) => ({
-      sinHalfSquared: Math.sin(turn.at / 2) ** 2,
-      weight: 2 * turn.weight,
-    }));
-    return { ...light, weight: weight * light.sin * light.cos, turnsFromMirror };
+    return { ...light, weight: weight * light.sin * light.cos, turnsFromMirror: turnsOf(light) };
   });
 }
 
@@ -79,6 +80,45 @@ function specularBrdf(alpha, view, light, half) {
   const viewTerm = light.cos * Math.sqrt(squared + (1 - squared) * view.cos ** 2);
   const lightTerm = view.cos * Math.sqrt(squared + (1 - squared) * light.cos ** 2);
   return distribution / (2 * (viewTerm + lightTerm));
+}
+
+const highlightTurnEdges = (alpha, view) => doublingEdges(0, Math.min(alpha / Math.tan(view.angle), 1));
+
+function specularSplit(alpha, view, rings) {
+  const split = { perF0: 0, perF90: 0 };
+  for (const light of rings) {
+    for (const turn of light.turnsFromMirror) {
+      const half = halfVector(view, light, turn);
+      const reflected = light.weight * turn.weight * specularBrdf(alpha, view, light, half);
+      const grazing = schlick(0, 1, half.viewCos);
+      split.perF0 += reflected * (1 - grazing);
+      split.perF90 += reflected * grazing;
+    }
+  }
+  return split;
+}
+
+function specularSplitToward(alpha, direction) {
+  const turns = turnNodes(highlightTurnEdges(alpha, direction));
+  return specularSplit(alpha, direction, lightRings(doublingEdges(direction.angle, alpha), () => turns));
+}
+
+function hemisphereMean(rings) {
+  const mean = { perF0: 0, perF90: 0 };
+  for (const { weight, split } of rings) {
+    mean.perF0 += 2 * weight * split.perF0;
+    mean.perF90 += 2 * weight * split.perF90;
+  }
+  return mean;
+}
+
+const lobeAlbedo = ({ f0, f90 }, { perF0, perF90 }) => f0.map((value) => value * perF0 + f90 * perF90);
+const whiteAlbedo = ({ perF0, perF90 }) => perF0 + perF90;
+
+function metalCompensation(f0, towardView, whiteTowardView, whiteMean) {
+  const meanFresnel = mix(f0, 1, MEAN_SCHLICK_RISE);
+  const scatteredAgain = (meanFresnel ** 2 * whiteMean) / (1 - meanFresnel * (1 - whiteMean));
+  return 1 + (scatteredAgain * (1 - whiteTowardView)) / towardView;
 }
 
 function sheenMasking(alpha, cosine) {
@@ -165,12 +205,7 @@ function viewToLightAnglesWhereFilmTurnsDark(film, baseF0) {
   });
 }
 
-function fresnel({ f0, f90 }, film, cosine) {
-  const bare = f0.map((value) => schlick(value, f90, cosine));
-  if (film.weight === 0) return bare;
-  const filmed = unclampedFilmFresnel(film, f0, cosine);
-  return bare.map((value, k) => mix(value, Math.max(filmed[k], 0), film.weight));
-}
+const filmFresnel = (film, baseF0, cosine) => unclampedFilmFresnel(film, baseF0, cosine).map((value) => Math.max(value, 0));
 
 function readMaterial({
   base_color: baseColor = [0.8, 0.8, 0.8],
@@ -192,8 +227,8 @@ function readMaterial({
   return {
     alpha: alphaOf(roughness),
     lobes: [
-      { share: 1 - metallic, f0: dielectricF0, f90: Math.min(strength, 1), diffuse: base },
-      { share: metallic, f0: base, f90: 1, diffuse: [0, 0, 0] },
+      { share: 1 - metallic, isMetal: false, f0: dielectricF0, f90: Math.min(strength, 1), diffuse: base },
+      { share: metallic, isMetal: true, f0: base, f90: 1, diffuse: [0, 0, 0] },
     ].filter(({ share }) => share > 0),
     film: { weight: filmWeight, ior: filmIor, thickness: filmThickness },
     coat: { weight: coat, alpha: alphaOf(coatRoughness) },
@@ -209,7 +244,7 @@ export function directionalAlbedo(params, viewDegrees) {
   const view = directionAt((viewDegrees * Math.PI) / 180);
 
   const strongestSheen = Math.max(...sheen.color);
-  const sheenRings = strongestSheen > 0 ? lightRings([], () => doublingEdges(0, 0.05)) : [];
+  const sheenRings = strongestSheen > 0 ? lightRings([], () => turnNodes(doublingEdges(0, 0.05))) : [];
   const shareUnderSheen = (direction) =>
     Math.max(1 - strongestSheen * sheenAlbedo(sheen.alpha, direction, sheenRings), 0);
   const viewShareUnderSheen = shareUnderSheen(view);
@@ -217,7 +252,6 @@ export function directionalAlbedo(params, viewDegrees) {
   const sheenHidesBaseFrom = angleWhereItFlips(SHEEN_MASKING_JOIN, HORIZON - NEAR_HORIZON, isBaseLit);
 
   const narrowest = coat.weight > 0 ? Math.min(alpha, coat.alpha) : alpha;
-  const narrowestTurn = Math.min(narrowest / Math.tan(view.angle), 1);
   const kinks = film.weight > 0 ? lobes.flatMap(({ f0 }) => viewToLightAnglesWhereFilmTurnsDark(film, f0)) : [];
   const rings = lightRings(
     [
@@ -225,22 +259,28 @@ export function directionalAlbedo(params, viewDegrees) {
       ...doublingEdges(view.angle, narrowest),
       ...kinks.flatMap((kink) => [view.angle - kink, kink - view.angle, view.angle + kink]),
     ],
-    (light) => [
-      ...doublingEdges(0, narrowestTurn),
-      ...kinks.map((kink) => Math.acos((light.cos * view.cos - Math.cos(kink)) / (light.sin * view.sin))),
-    ],
-  );
+    (light) =>
+      turnNodes([
+        ...highlightTurnEdges(narrowest, view),
+        ...kinks.map((kink) => Math.acos((light.cos * view.cos - Math.cos(kink)) / (light.sin * view.sin))),
+      ]),
+  ).map((light) => ({ ...light, split: specularSplitToward(alpha, light) }));
 
-  let singleScatteringAlbedo = 0;
-  for (const light of rings) {
-    for (const turn of light.turnsFromMirror) {
-      singleScatteringAlbedo += light.weight * turn.weight * specularBrdf(alpha, view, light, halfVector(view, light, turn));
-    }
-  }
-  const compensated = lobes.map((lobe) => ({
-    ...lobe,
-    compensation: fresnel(lobe, film, 1).map((atNormal) => 1 + atNormal * (1 / singleScatteringAlbedo - 1)),
-  }));
+  const viewSplit = specularSplit(alpha, view, rings);
+  const meanSplit = hemisphereMean(rings);
+  const [whiteTowardView, whiteMean] = [viewSplit, meanSplit].map(whiteAlbedo);
+  const compensated = lobes.map((lobe) => {
+    const [towardView, mean] = [viewSplit, meanSplit].map((split) => lobeAlbedo(lobe, split));
+    return {
+      ...lobe,
+      towardView,
+      mean,
+      bareCompensation: lobe.f0.map((f0, k) =>
+        lobe.isMetal ? metalCompensation(f0, towardView[k], whiteTowardView, whiteMean) : 1,
+      ),
+      filmCompensation: filmFresnel(film, lobe.f0, 1).map((atNormal) => 1 + atNormal * (1 / whiteTowardView - 1)),
+    };
+  });
 
   const coatShare = coat.weight * schlick(COAT_F0, 1, view.cos);
 
@@ -255,10 +295,15 @@ export function directionalAlbedo(params, viewDegrees) {
       const clear = coatShare > 0 ? specularBrdf(coat.alpha, view, light, half) : 0;
       const base = [0, 0, 0];
       for (const lobe of compensated) {
-        const reflectance = fresnel(lobe, film, half.viewCos);
-        const diffuseShare = (1 - Math.max(...reflectance)) / Math.PI;
+        const towardLight = lobeAlbedo(lobe, light.split);
+        const filmed = filmFresnel(film, lobe.f0, half.viewCos);
         for (const k of CHANNELS) {
-          base[k] += lobe.share * (reflectance[k] * lobe.compensation[k] * specular + diffuseShare * lobe.diffuse[k]);
+          const bareSpecular = schlick(lobe.f0[k], lobe.f90, half.viewCos) * lobe.bareCompensation[k] * specular;
+          const diffuse = lobe.diffuse[k] / Math.PI;
+          const bareDiffuse = (diffuse * (1 - lobe.towardView[k]) * (1 - towardLight[k])) / (1 - lobe.mean[k]);
+          const filmSpecular = filmed[k] * lobe.filmCompensation[k] * specular;
+          const filmDiffuse = diffuse * (1 - Math.max(...filmed));
+          base[k] += lobe.share * mix(bareSpecular + bareDiffuse, filmSpecular + filmDiffuse, film.weight);
         }
       }
       for (const k of CHANNELS) {
