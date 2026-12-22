@@ -19,6 +19,7 @@ export interface Deep {
             track?: Array<{ [key: string]: unknown }>;
             values?: Array<string>;
             frames?: Array<number>;
+            sees?: Array<number>;
         };
     }): Promise<unknown>;
     "canvas.read"(params: {
@@ -74,6 +75,7 @@ export interface Deep {
         request: {
             provider: string;
             prompt: string;
+            frame?: string;
         };
     }): Promise<unknown>;
     "store.get"(params: {

@@ -24,7 +24,8 @@ export interface RoamerParams {
   report?: ('trapped' | 'unreached')[];
 }
 /** A model bot (#1048): a model reached through the plug-in's source picks a listed row every `every` steps (15 or more), within its budget. */
-export type ModelBot = { model: { provider: string; every?: number; budget?: { calls?: number; tokens?: number } } };
+export type ModelBot = { model: { provider: string; every?: number; sees?: 'values' | 'frame'; budget?: { calls?: number; tokens?: number } } };
+export interface SeenFrame { step: number; sha256: string; size: [number, number]; machine: Record<string, unknown> }
 /** What a replica's play runs: a policy, a logic bot or a first-party bot. */
 export type Lowered = { policy: Policy } | { logic: LogicBot } | FirstParty | ModelBot;
 /**
@@ -85,6 +86,7 @@ export interface PlayAnswer {
   checkpoints: { step: number; hash: string }[];
   final: string;
   frames: { step: number; sha256: string }[];
+  seen?: SeenFrame[];
   /** #1048: a soak's logic memories, the bytes of their pages holding a nonzero byte, at each window's last step. */
   memory?: { step: number; bytes: number }[];
   /** #556: each array the run asked `changes` for, at step 0 and at each step it differs from the step before. */
@@ -112,6 +114,7 @@ export interface PlayRun {
   soak?: { every: number };
   /** #1048: a model bot's replies so far, `[step, action, a, b]`, each played when the piece lists it at that step. */
   rows?: number[][];
+  sees?: number[];
   roam?: { from: number; round: number; toward?: number[] };
   access?: Record<string, unknown>;
   live?: Live;
