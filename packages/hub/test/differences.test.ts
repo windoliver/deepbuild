@@ -30,7 +30,7 @@ const ends: (() => Promise<void> | void)[] = [];
 afterEach(async () => { for (const end of ends.splice(0).reverse()) await end(); });
 
 async function shop(requests: string[]): Promise<{
-  asks: Asks; record: RecordStore; differences: Differences; repo: string; old: string; pass(ms: number): Promise<void>; lands(path: string, text: string): string;
+  asks: Asks; record: RecordStore; differences: Differences; inputs: JobSpec['inputs'][]; repo: string; old: string; pass(ms: number): Promise<void>; lands(path: string, text: string): string;
   shown(ask: string, landed: string[]): Promise<Page>; compared(ask: string, landed: string[]): Promise<NonNullable<Page['differences']>>; core(kind: string, data: Record<string, unknown>, subject: string): Promise<void>;
 }> {
   let ahead = 0;
@@ -54,6 +54,7 @@ async function shop(requests: string[]): Promise<{
   const checkouts = await openCheckouts({ store: join(dir, 'objects'), root: join(dir, 'checkouts'), kinds: [], host, leases: {} as LeaseTable, now });
   ends.push(() => checkouts.close());
 
+  const inputs: JobSpec['inputs'][] = [];
   const held = new Map<string, Uint8Array>();
   const ended = new Map<string, { outcome: string; stdout: string }>();
   const keep = async (bytes: Uint8Array): Promise<string> => { held.set(sha256Hex(bytes), bytes); return sha256Hex(bytes); };
@@ -71,7 +72,7 @@ async function shop(requests: string[]): Promise<{
     api: '', token: async () => undefined, login: async () => undefined, raw: (query, values) => record.raw(query, values), appendCore,
     asks: () => asks, spaces: () => ({}) as ReturnType<DifferencesOptions['spaces']>, head: async () => head, closed: () => false, now, plant: undefined, folder: dir,
     runner: () => ({
-      submit: async (spec: JobSpec) => ({ job: `job of ${spec.inputs!.map((i) => i.ref).join(' and ')}`, state: 'running' }) as JobRecord,
+      submit: async (spec: JobSpec) => { inputs.push(spec.inputs); return { job: `run:${ulid(now())}`, state: 'running' } as JobRecord; },
       wait: async (job: string) => ({ job, state: 'finished', result: JSON.stringify({ requests: requests.map((request) => ({ request, why: '' })) }) }) as JobRecord,
     }),
     checkouts: () => checkouts, keep, fetch: async (sha256) => held.get(sha256)!, run, ended: async (handle) => ended.get(handle)!.outcome, output: async (handle) => ended.get(handle)!.stdout,
@@ -83,7 +84,7 @@ async function shop(requests: string[]): Promise<{
     return await differences.page({ ask, repo }, reference) as unknown as Page;
   };
   return {
-    asks, record, differences, repo, old, lands, shown,
+    asks, record, differences, inputs, repo, old, lands, shown,
     pass: async (ms) => { ahead += ms; await asks.tick(); },
     core: (kind, data, subject) => appendCore(kind, data, { subject }),
     compared: async (ask, landed) => {
@@ -100,7 +101,8 @@ async function shop(requests: string[]): Promise<{
 it('a second implementation answers from its own commit, a secret never reaches a check, and runs that name one command ask one at a time', async () => {
   const s = await shop(['Crème Brûlée', 'Hello World', 'password=hunter2']);
   const first = await s.compared(ONE, ['#1 PR #2']);
-  expect(first).toMatchObject({ job: `job of ${first.commit} and ${s.old}`, proposed: [{ request: 'Crème Brûlée', answer: 'creme-brulee', row: 1 }] });
+  expect(s.inputs).toEqual([[{ kind: 'result', ref: first.commit }, { kind: 'reference', ref: s.old }]]);
+  expect(first.proposed).toMatchObject([{ request: 'Crème Brûlée', answer: 'creme-brulee', row: 1 }]);
   expect(first.dropped).toEqual([expect.objectContaining({ request: 'Hello World', why: 'its check passes on both' }), expect.objectContaining({ request: expect.not.stringContaining('hunter2'), why: expect.stringContaining('a secret') })]);
   await vi.waitFor(async () => expect(await s.shown(TWO, ['#5 PR #6'])).toMatchObject({ differences: null, waits_on: `the rows of ${ONE}'s run come first` }));
   await s.asks.answer(you, first.proposed[0]!.ask!, { option: 'deny', rows: [1] });
