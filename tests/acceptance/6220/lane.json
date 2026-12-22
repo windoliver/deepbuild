@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU and this checkout's target/: both files build deep-show (full) with cargo and play exported bundles in headless Chrome with WebGPU", "timed": [], "slow": ["held-picture.test.ts", "last-step.test.ts"] }
