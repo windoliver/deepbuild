@@ -44,6 +44,7 @@ pub(super) struct Declared {
     circuit: Option<Value>,
     tiles: Option<Value>,
     race: Option<Value>,
+    roads: Option<Value>,
     /// The item's fields as given, for its bake key.
     given: String,
     live: Option<Value>,
@@ -88,6 +89,7 @@ pub(super) fn declared(id: &str, params: &Map<String, Value>) -> Result<Declared
             "circuit",
             "tiles",
             "race",
+            "roads",
             "behave",
             "source",
             "live",
@@ -388,6 +390,7 @@ pub(super) fn declared(id: &str, params: &Map<String, Value>) -> Result<Declared
         circuit: params.get("circuit").cloned(),
         tiles: params.get("tiles").cloned(),
         race: params.get("race").cloned(),
+        roads: params.get("roads").cloned(),
         given: Value::Object(params.clone()).to_string(),
         live: params.get("live").cloned(),
     })
@@ -748,10 +751,8 @@ pub(super) fn declarations(piece: &Value) -> Result<Declarations, Refused> {
             continue;
         }
         // A floor path steps nothing: a lane graph is built from it (#981).
-        if item.get("kind").and_then(Value::as_str) == Some("path@1") {
-            continue;
-        }
-        if item.get("kind").and_then(Value::as_str) == Some("curve@1") {
+        let kind = item["kind"].as_str();
+        if matches!(kind, Some("path@1" | "curve@1" | "projection@1")) {
             continue;
         }
         if item.get("kind").and_then(Value::as_str) == Some(crate::pages::cells::KIND) {
@@ -1209,6 +1210,15 @@ pub fn check_in(
             let race = crate::race::build(v, piece, d.step).map_err(|r| logic_refused(id, r))?;
             assets.push((rewrite::hash(&race.bytes), race.bytes));
         }
+        let roads = match &d.roads {
+            None => None,
+            Some(v) => {
+                let r = crate::roads::of(v, piece, d.step, &asset, &layout)
+                    .map_err(|r| logic_refused(id, r))?;
+                assets.push((rewrite::hash(&r.bytes), r.bytes.clone()));
+                Some(std::sync::Arc::new(r))
+            }
+        };
         for sha in &d.assets {
             assets.push((sha.clone(), asset(sha).ok_or_else(|| missing("data", sha))?));
         }
@@ -1381,6 +1391,7 @@ pub fn check_in(
             separation,
             circuit,
             tiles,
+            roads,
             cells: Vec::new(),
         });
     }
