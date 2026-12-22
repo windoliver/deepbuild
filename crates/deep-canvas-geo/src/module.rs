@@ -123,7 +123,6 @@ fn torn() -> (Value, Vec<u8>) {
     (doc, bytes)
 }
 
-/// A whole `geo.grid@1` file of 2 × 1 one-byte cells in `crs`, none masked.
 fn grid_file(crs: &str) -> Vec<u8> {
     let unit = "class";
     let mut out = b"GEOGRID1".to_vec();
@@ -143,7 +142,6 @@ fn grid_file(crs: &str) -> Vec<u8> {
     out
 }
 
-/// A map whose grid set reads `bytes` as its `geo.grid@1` asset.
 fn gridded(id: &str, bytes: &[u8], description: &str) -> Value {
     let params =
         json!({"kind": "albers", "center": [110, 34], "parallels": [25, 47], "scale": 0.5});
@@ -159,7 +157,6 @@ fn gridded(id: &str, bytes: &[u8], description: &str) -> Value {
     doc
 }
 
-/// A spike map in a scene whose height scale is logarithmic, not linear from zero.
 fn log_spikes() -> Value {
     let column = |v: &[f64]| {
         let bytes: Vec<u8> = v.iter().flat_map(|x| x.to_le_bytes()).collect();
