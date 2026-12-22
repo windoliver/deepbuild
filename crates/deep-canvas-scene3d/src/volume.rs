@@ -389,7 +389,7 @@ pub fn parse(
     };
     let color = |k: &str, default: Vec3| -> Result<Vec3, Refused> {
         match params.get(k) {
-            None => Ok(default),
+            None | Some(Value::Null) => Ok(default),
             Some(Value::Number(n)) => n
                 .as_f64()
                 .filter(|x| *x >= 0.0)
@@ -490,7 +490,7 @@ pub fn parse(
     };
     let seed = seed_of(id);
     let kind = match params.get("kind").and_then(Value::as_str) {
-        Some("fog") => {
+        None | Some("fog") => {
             let shape = match params.get("shape").and_then(Value::as_str) {
                 None | Some("box") => Shape::Box,
                 Some("ellipsoid") => Shape::Ellipsoid,
@@ -754,7 +754,7 @@ pub fn schema() -> Spec {
                 "density",
                 "1/m",
                 "1/m",
-                json!(0.1),
+                Value::Null,
                 S,
                 json!(0.1),
                 json!(0.2),
@@ -772,7 +772,7 @@ pub fn schema() -> Spec {
                 "emission",
                 "linear RGB",
                 "",
-                json!([0, 0, 0]),
+                Value::Null,
                 S,
                 json!([0, 0, 0]),
                 json!([0.1, 0.1, 0.1]),
@@ -808,7 +808,7 @@ pub fn schema() -> Spec {
             )
             .takes("{scale?: m, amount?: 0 to 1, drift?: m/s, seed?: u32} | none"),
             p("bottom", "m", "m", json!(1500), S, json!(1500), json!(1000)),
-            p("top", "m", "m", json!(1800), S, json!(1800), json!(1400)),
+            p("top", "m", "m", Value::Null, S, json!(1800), json!(1400)),
             ranged(
                 p("coverage", "f32", "", json!(0.5), S, json!(0.5), json!(1)),
                 0.0,
