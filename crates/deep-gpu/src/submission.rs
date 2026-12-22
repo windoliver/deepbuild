@@ -57,6 +57,7 @@ impl<'a> Submissions<'a> {
             return Err(buffer.describe());
         }
         self.longest_ms = self.longest_ms.max(clocked.unwrap_or(took));
+        wait::submission_finished();
         Ok(())
     }
 }
