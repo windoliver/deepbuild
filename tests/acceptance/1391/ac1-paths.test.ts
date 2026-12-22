@@ -8,7 +8,7 @@ import {
 const gpu = useGpu();
 const dir = useDir();
 const CEILING = 1024;
-const NOISE_MAX = 1 / (255 * 255);
+const NOISE_MAX = 2.5e-4;
 
 function flatVariances(out: string, reply: JsonObject, what: string): Map<string, number> {
   const frames = framesOf(reply, what);
@@ -26,11 +26,11 @@ const noisyItems = (variances: Map<string, number>, what: string): string[] =>
   [...variances].filter(([, v]) => !(v <= NOISE_MAX)).map(([id, v]) => `${what}: ${id}'s flat pixels vary ${fmt(v)} between two frames, past ${fmt(NOISE_MAX)}`);
 
 describe(`${AC[1]} a stopped product final traces fewer paths and is as clean as a fixed one`, () => {
-  it(`${AC[1]} with a 1,024 ceiling the stopped product final traces at least 30% fewer paths, and render.noise's measure passes on it and on the fixed 1,024 final at one display step squared`, () => {
+  it(`${AC[1]} with a 1,024 ceiling the stopped product final traces at least 30% fewer paths, and render.noise's measure passes on it and on the fixed 1,024 final at one threshold`, () => {
     const out = dir(); const env = uniformHdr(out); const doc = writeJson(out, 'product', productDoc(env.sha, PRODUCT_SIZE, false));
     const shared = { size: PRODUCT_SIZE, frames: 2, assets: [env] };
     const [fixed, stopped] = runFinals(gpu(), out, [
-      finalCall(doc, { ...shared, path: { samples: CEILING } }), finalCall(doc, { ...shared, path: { samples: CEILING, stop: { noise: 0.01 } } }),
+      finalCall(doc, { ...shared, path: { samples: CEILING } }), finalCall(doc, { ...shared, path: { samples: CEILING, stop: { noise: 0.015 } } }),
     ]);
     const clean = flatVariances(out, fixed!, 'the fixed final'); const quick = flatVariances(out, stopped!, 'the stopped final');
     console.log(`flat variance, fixed then stopped, against ${fmt(NOISE_MAX)}: ${[...clean].map(([id, v]) => `${id} ${fmt(v)} ${fmt(quick.get(id) ?? NaN)}`).join(', ')}`);

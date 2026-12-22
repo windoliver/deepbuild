@@ -11,7 +11,7 @@ const dir = useDir();
 describe(`${AC[3]} the white furnace and the Cornell box with stopping on`, () => {
   it(`${AC[3]} every pixel of the diffuse white furnace is 1 within 1% after tiles stop early`, () => {
     const out = dir(); const env = uniformHdr(out); const what = 'the stopped furnace'; const ceiling = 2048;
-    const [reply] = runFinals(gpu(), out, [finalCall(writeJson(out, 'furnace', furnaceDoc(env.sha)), { path: { samples: ceiling, stop: { noise: 0.001 } }, size: FURNACE_SIZE, assets: [env] })]);
+    const [reply] = runFinals(gpu(), out, [finalCall(writeJson(out, 'furnace', furnaceDoc(env.sha)), { path: { samples: ceiling, stop: { noise: 0.0005 } }, size: FURNACE_SIZE, assets: [env] })]);
     const img = linearOf(out, frameAt(framesOf(reply!, what), 0, what), FURNACE_SIZE, what);
     expect(tileMapsOf(out, reply!, 0, FURNACE_SIZE, what).summary.min, 'a tile of the furnace stops early').toBeLessThan(ceiling);
     const off: string[] = [];

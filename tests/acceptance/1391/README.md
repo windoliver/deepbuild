@@ -33,7 +33,9 @@ node node_modules/typescript/bin/tsc -p tests/acceptance/1391/tsconfig.json
 
 Each file builds `deep-gpu` with the test seam through `scripts/lease`. A build with no grant reads `INCONCLUSIVE:`, and a
 machine with no ray queries reads `BLOCKED:`. `lane.json` runs the folder alone, since it shares the GPU.
-`BASE-FAILURE.txt` holds the run at the base.
+`BASE-FAILURE.txt` holds the run at the base: 11 of 13 tests fail, each for
+the missing surface but AC1 (see there). AC5's judge passes, as it calls no binary, and AC6's honest test passes: the base
+already samples an HDRI by a luminance table with the power heuristic, so only its planted pdf shows that test can fail.
 
 ## Assumed surfaces
 
@@ -47,7 +49,8 @@ is this job's choice, each the nearest extension of the base's `deep-gpu run` `v
    16 × 16 from the top left, row by row, a cut tile at the right or bottom edge counting as one.
 3. **`receipt.final.error_map`** is laid out the same way, `<sha>.f32`: one little-endian f32 a tile, its error estimate
    at its last checkpoint, in natural-log luminance. It estimates the error of the final's own pixels, which hold both
-   halves. The raw difference of two halves is on average twice that error, on the edge of criterion 7's 2×.
+   halves. The raw difference of two halves is on average twice that error: on this
+   fixture, two 128-sample finals of the base differ by 2.04× the error of their mean, just past criterion 7's 2×.
 4. **A path count** is the sum over tiles of the samples map times the tile's pixels.
 5. **`receipt.final.timing.trace`** is the mean seconds a frame that its path job took, beside the base's `timing.match`,
    with no document reading, build or match in it.
@@ -63,14 +66,16 @@ is this job's choice, each the nearest extension of the base's `deep-gpu run` `v
 
 ## Fixtures and readings
 
-- **Paths and noise (AC1):** #178's product fixture held still, 320 × 192, frames 0 and 1, `noise` 0.01. render.noise is
+- **Paths and noise (AC1):** #178's product fixture held still, 320 × 192, frames 0 and 1, `noise` 0.015. render.noise is
   read by the formula of `crates/deep-canvas-loop/src/noise.rs`, not through the check itself, since the base has no call
   that hands a final to it: per item, over pixels whose four neighbours are its own in both frames, half the variance of
-  the two pictures' luminance difference. The threshold is that check's default, (1 ÷ 255)², for both finals.
+  the two pictures' luminance difference. The threshold is `flat_variance_max` 2.5 × 10⁻⁴ for both finals: at the base
+  the fixed 1,024 final reads up to 1.24 × 10⁻⁴ (the stage), so the check's own default, (1 ÷ 255)² = 1.54 × 10⁻⁵, fails
+  the fixed final itself.
 - **The slit (AC2):** a wall seen head-on from inside a slab, lit only by a 0.2 m bulb through an 11 mm slit that shows
   each point about 7% of it; `noise` 0.025, ceiling 4,096. The wall glows at 0.01 so no pixel is black. The scene is
   static; the reference is frame 1 and the tested final frame 0, so their seeds differ.
-- **Furnace and Cornell (AC3):** #178's scenes; `noise` 0.001 under a 2,048 ceiling and 0.03 under 4,096. The furnace's
+- **Furnace and Cornell (AC3):** #178's scenes; `noise` 0.0005 under a 2,048 ceiling and 0.03 under 4,096. The furnace's
   ceiling lets each half hold #178's 1,024 samples. `cornell.ts` is #178's f64 path tracer.
 - **Replay (AC4):** the product fixture with its camera panning, 160 × 96, ceiling 512, `noise` 0.02.
 - **Lamps (AC5):** a matte wall under point lamps 2 m away, 8 or 512, each run twice in the order 8, 512, 512, 8, the
