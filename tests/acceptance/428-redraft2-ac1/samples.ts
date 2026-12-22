@@ -49,11 +49,18 @@ function weightsAt(tri: Tri, o: V3, d: V3): V3 {
   const u = dot(s, q) / dot(e1, q); const w = dot(d, cross(s, e1)) / dot(e1, q);
   return [1 - u - w, u, w];
 }
+function frameByEdges(tri: Tri, n: V3): Frame {
+  const [a, b, c] = tri.uv[0]!; const e1 = sub(tri.p[1], tri.p[0]); const e2 = sub(tri.p[2], tri.p[0]);
+  const [du1, dv1, du2, dv2] = [b[0] - a[0], b[1] - a[1], c[0] - a[0], c[1] - a[1]]; const area = du1 * dv2 - du2 * dv1;
+  const alongU = scale(sub(scale(e1, dv2), scale(e2, dv1)), 1 / area); const downTheImage = scale(sub(scale(e2, du1), scale(e1, du2)), 1 / area);
+  const t = unit(sub(alongU, scale(n, dot(n, alongU)))); const side = cross(n, t);
+  return { n, t, b: dot(side, downTheImage) < 0 ? side : scale(side, -1) };
+}
 function frameByCotangents(tri: Tri, n: V3): Frame {
   const [a, b, c] = tri.uv[0]!; const p = cross(sub(tri.p[2], tri.p[0]), n); const q = cross(n, sub(tri.p[1], tri.p[0]));
   const along = (k: 0 | 1): V3 => add(scale(p, b[k] - a[k]), scale(q, c[k] - a[k]));
   const k = 1 / Math.max(length(along(0)), length(along(1)));
-  return { n, t: scale(along(0), k), b: scale(along(1), k) };
+  return { n, t: scale(along(0), k), b: scale(along(1), -k) };
 }
 function bumped(fr: Frame, texel: Rgb, by: number, zFromXy: boolean): Frame {
   const x = 2 * texel[0] - 1; const y = 2 * texel[1] - 1; const z = zFromXy ? Math.sqrt(1 - x * x - y * y) : 2 * texel[2] - 1;
@@ -61,8 +68,10 @@ function bumped(fr: Frame, texel: Rgb, by: number, zFromXy: boolean): Frame {
 }
 function framesOf(hit: Hit, m: GltfMaterial, texel: Rgb | null): Frame[] {
   const own = frameOf(hit, m.doubleSided);
-  const other = hit.tangent ? { ...own, t: hit.tangent, b: scale(cross(own.n, hit.tangent), hit.tri.tw) } : frameByCotangents(hit.tri, own.n);
-  return texel ? [own, other].flatMap((fr) => [bumped(fr, texel, m.normalScale, false), bumped(fr, texel, m.normalScale, true)]) : [own, other];
+  const frames = hit.tangent
+    ? [own, { ...own, t: hit.tangent, b: scale(cross(own.n, hit.tangent), hit.tri.tw) }]
+    : [frameByEdges(hit.tri, own.n), frameByCotangents(hit.tri, own.n)];
+  return texel ? frames.flatMap((fr) => [bumped(fr, texel, m.normalScale, false), bumped(fr, texel, m.normalScale, true)]) : frames;
 }
 
 export function judgedPixels({ traced, textures }: Loaded, camera: Pinhole, light: Light, materials: number[], every: number): Judged[] {
