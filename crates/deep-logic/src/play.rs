@@ -157,6 +157,7 @@ pub fn piece_of(form: &Value) -> Option<Value> {
         "items": items,
     });
     crate::race::parts(form, &mut piece);
+    crate::roads::parts(form, &mut piece);
     let reads = world_reads(form);
     if !reads.is_empty() {
         piece["world_reads"] = json!(reads);
