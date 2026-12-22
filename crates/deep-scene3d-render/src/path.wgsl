@@ -877,7 +877,7 @@ fn spawn(p: vec3<f32>, ng: vec3<f32>, d: vec3<f32>) -> vec3<f32> {
     return p + ng * side * 1e-4 * scale;
 }
 
-fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathOut {
+fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, global_sample: u32, next_channel: u32) -> PathOut {
     var out: PathOut;
     let jitter = group_pair(pseed, sample, 0u);
     let lens = group_pair(pseed, sample, 1u);
@@ -910,7 +910,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
     loop {
         for (; depth <= bounces + 1u + DELTA_EXTRA; depth++) {
             let g0 = 3u + depth * 5u;
-            let hit = intersect(ray.o, ray.d, 1e30, depth, sample);
+            let hit = intersect(ray.o, ray.d, 1e30, depth, global_sample);
             var t = select(1e30, hit.t, hit.found);
             var fog: FogHit;
             if fog_count() > 0u {
@@ -920,7 +920,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
                 }
             }
             if depth > 0u {
-                l += beta * lamps_hit(ray, prev, select(1e38, fog.t, fog.found), depth, sample);
+                l += beta * lamps_hit(ray, prev, select(1e38, fog.t, fog.found), depth, global_sample);
             }
             if any(sigma > vec3<f32>(0.0)) {
                 beta = beta * exp(-sigma * min(t, 1e6));
@@ -944,7 +944,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
                 let pframe = basis(ray.d);
                 let ul = group_pair(pseed, sample, g0 + 2u);
                 let uc = group_pair(pseed, sample, g0 + 3u);
-                l += beta * next_event(ph, pframe, to_local(pframe, -ray.d), fog.p, -ray.d, 0xffffffffu, ul, uc.x, depth, sample);
+                l += beta * next_event(ph, pframe, to_local(pframe, -ray.d), fog.p, -ray.d, 0xffffffffu, ul, uc.x, depth, global_sample);
                 let ud = group_pair(pseed, sample, g0);
                 let z = 1.0 - 2.0 * ud.x;
                 let r = sqrt(max(0.0, 1.0 - z * z));
@@ -1020,7 +1020,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
             if b.trans > 0.0 {
                 let splits = (m.sheen.w > 0.0 && !planted_on(PLANT_ONE_IOR)) || m.atten.w > 0.0;
                 if splits && channel > 2u {
-                    channel = split_count % 3u;
+                    channel = next_channel;
                     var pick = vec3<f32>(0.0);
                     pick[channel] = 1.0;
                     beta = beta * pick;
@@ -1054,7 +1054,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
             if !delta_only {
                 let ul = group_pair(pseed, sample, g0 + 2u);
                 let uc = group_pair(pseed, sample, g0 + 3u);
-                l += beta * next_event(b, frame, wo, p, ng, row.receivers, ul, uc.x, depth, sample);
+                l += beta * next_event(b, frame, wo, p, ng, row.receivers, ul, uc.x, depth, global_sample);
             }
             var ud = group_pair(pseed, sample, g0);
             if coupled < 2u && !delta_only {
@@ -1098,7 +1098,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
             prev = Left(p, lamp_normal(b, frame), s.pdf, s.delta, row.receivers);
             if s.lobe == L_SSS {
                 let seed = mix32(mix32(pseed, sample), depth);
-                let walk = sss_walk(hit.inst, p, ng, wi_world, m.sss_r.xyz, b.sss_color, seed, depth, sample);
+                let walk = sss_walk(hit.inst, p, ng, wi_world, m.sss_r.xyz, b.sss_color, seed, depth, global_sample);
                 if all(walk.weight <= vec3<f32>(0.0)) {
                     break;
                 }
@@ -1108,7 +1108,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
                 let out_frame = basis(walk.n);
                 let ul = walk_unit(seed, WALK_STEPS * 2u);
                 let uc = walk_unit(seed, WALK_STEPS * 2u + 1u);
-                l += beta * next_event(white_diffuse(), out_frame, vec3<f32>(0.0, 0.0, 1.0), walk.p, walk.n, row.receivers, ul, uc.x, depth, sample);
+                l += beta * next_event(white_diffuse(), out_frame, vec3<f32>(0.0, 0.0, 1.0), walk.p, walk.n, row.receivers, ul, uc.x, depth, global_sample);
                 let c = cosine_sample(walk_unit(seed, WALK_STEPS * 2u + 2u));
                 next_d = out_frame * c;
                 prev = Left(walk.p, walk.n, c.z * INV_PI, s.delta, row.receivers);
@@ -1268,7 +1268,9 @@ fn trace_half(px: vec2<u32>, pixel: u32, half: u32, pseed: u32) {
     var partial = vec4<f32>(0.0);
     let ways = halves();
     for (var k = (half + ways - batch.x % ways) % ways; k < batch.y; k += ways) {
-        let r = trace_path(px, pseed, half_index(batch.x + k), u32(counts.x + counts.y + counts.z));
+        let global_sample = batch.x + k;
+        let next_channel = half_channel(u32(counts.x + counts.y + counts.z), half);
+        let r = trace_path(px, pseed, half_index(global_sample), global_sample, next_channel);
         if planted_on(PLANT_PARTIALS) {
             partial += vec4<f32>(r.l, 1.0);
         } else {

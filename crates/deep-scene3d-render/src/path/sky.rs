@@ -8,7 +8,7 @@ pub(super) const CELLS: u32 = (WIDTH * HEIGHT) as u32;
 pub(super) const FLOATS: u64 = (2 * WIDTH * HEIGHT + HEIGHT + 1) as u64;
 
 fn row_sin(y: usize) -> f64 {
-    let tap = |j: usize| (PI * (y as f64 + (j as f64 + 0.5) / TAPS as f64) / HEIGHT as f64).sin();
+    let tap = |j: usize| (PI * (y as f64 + j as f64 / (TAPS - 1) as f64) / HEIGHT as f64).sin();
     (0..TAPS).map(tap).sum::<f64>() / TAPS as f64
 }
 

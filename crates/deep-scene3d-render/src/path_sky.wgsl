@@ -24,8 +24,8 @@ fn sky_cells_cs(@builtin(global_invocation_id) id: vec3<u32>) {
     var sum = 0.0;
     for (var j = 0u; j < 4u; j++) {
         for (var i = 0u; i < 4u; i++) {
-            let u = (f32(x) + (f32(i) + 0.5) / 4.0) / f32(SKY_W);
-            let v = (f32(y) + (f32(j) + 0.5) / 4.0) / f32(SKY_H);
+            let u = (f32(x) + f32(i) / 3.0) / f32(SKY_W);
+            let v = (f32(y) + f32(j) / 3.0) / f32(SKY_H);
             sum += luminance(sky_radiance(sky_cell_dir(u, v))) * sin(PI * v);
         }
     }

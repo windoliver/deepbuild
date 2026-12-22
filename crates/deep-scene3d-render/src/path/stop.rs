@@ -40,7 +40,7 @@ impl Tiles {
 }
 
 pub(super) fn all_stopped(tiles: &[Tile]) -> bool {
-    tiles.iter().all(|t| t.stopped != 0)
+    !tiles.is_empty() && tiles.iter().all(|t| t.stopped != 0)
 }
 
 pub(super) fn batches(samples: u32, per: u32, stop: Option<Stop>) -> Vec<[u32; 4]> {
@@ -51,7 +51,7 @@ pub(super) fn batches(samples: u32, per: u32, stop: Option<Stop>) -> Vec<[u32; 4
         let mut checked = 0;
         if let Some(s) = stop {
             end = end.min((at / s.every + 1) * s.every);
-            if end.is_multiple_of(s.every) && end >= s.min {
+            if end == samples || (end.is_multiple_of(s.every) && end >= s.min) {
                 checked = end;
             }
         }

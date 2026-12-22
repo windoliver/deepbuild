@@ -31,6 +31,11 @@ fn half_index(sample: u32) -> u32 {
     return sample / halves();
 }
 
+fn half_channel(split_count: u32, half: u32) -> u32 {
+    let turn = split_count % 3u;
+    return select(turn, 2u - turn, half == 1u);
+}
+
 fn tile_of(px: vec2<u32>) -> u32 {
     return px.y / TILE * ((params.size.x + TILE - 1u) / TILE) + px.x / TILE;
 }
