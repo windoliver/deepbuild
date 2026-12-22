@@ -1,5 +1,11 @@
 [
   {
+    "name": "app.png",
+    "bytes": 372245,
+    "sha256": "390791d47bb5d5602ab06fe2ddf7d460c9df14045c91fe9cfffa6cdaf11d6154",
+    "commit": "de09db70f3a5f8790f0debfe08634cf6309d10e8"
+  },
+  {
     "name": "furnace.png",
     "bytes": 173514,
     "sha256": "0b24ad30aee44639be589491ad06382f7f19096957e3ddeab015adad95c7d196",
