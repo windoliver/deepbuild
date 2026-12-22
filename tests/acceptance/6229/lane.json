@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; every file builds deep-show through scripts/lease (ac2 also #545's assembler), ac1 and ac2 draw film stills on the Metal device and play exported pages in headless Chrome with WebGPU", "slow": ["ac1-dots-and-meshes.test.ts", "ac2-hold.test.ts", "ac3-undrawn-named.test.ts"] }
