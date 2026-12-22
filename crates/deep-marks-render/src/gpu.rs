@@ -409,6 +409,12 @@ impl Default for Options {
     }
 }
 
+pub struct Part<'a> {
+    pub marks: &'a [Drawn],
+    pub holds: [u32; 4],
+    pub paints: [u32; 4],
+}
+
 /// Vello GPU on one device, drawing into targets of one format: its renderer and resources, kept
 /// from drawing to drawing, and the images it decoded and the pixmaps in its atlas, kept while
 /// each frame draws them.
@@ -581,6 +587,52 @@ impl Vello2d {
         if let Some(r) = refusal(marks.clone()) {
             return Err(r);
         }
+        let paint = |p: &mut Painter<'_, Gpu<'_>>| match knocks {
+            Some(knocks) => paint_knocking_out(p, marks, knocks, options.knocks_out_each_mark),
+            None => p.marks(marks),
+        };
+        self.painted(device, queue, encoder, paint, size, view, options)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_parts(
+        &mut self,
+        device: &deep_gpu::counted::Wgpu,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        parts: &[Part<'_>],
+        size: [u32; 2],
+        view: &wgpu::TextureView,
+        options: Options,
+    ) -> Result<(), Value> {
+        if let Some(r) = refusal(parts.iter().flat_map(|p| p.marks)) {
+            return Err(r);
+        }
+        if parts.is_empty() {
+            return Ok(());
+        }
+        let paint = |p: &mut Painter<'_, Gpu<'_>>| {
+            parts.iter().try_for_each(|part| {
+                p.ctx.rec.part(part.holds, part.paints);
+                p.marks(part.marks)
+            })
+        };
+        let drawn = self.painted(device, queue, encoder, paint, size, view, options);
+        self.cut = None;
+        drawn
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn painted(
+        &mut self,
+        device: &deep_gpu::counted::Wgpu,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        paint: impl FnOnce(&mut Painter<'_, Gpu<'_>>) -> Result<(), Value>,
+        size: [u32; 2],
+        view: &wgpu::TextureView,
+        options: Options,
+    ) -> Result<(), Value> {
         let margin = options.margin;
         let canvas = size.map(|n| n + 2 * margin);
         let (Ok(w), Ok(h)) = (u16::try_from(canvas[0]), u16::try_from(canvas[1])) else {
@@ -615,10 +667,7 @@ impl Vello2d {
         let origin = (options.at[0] + m, options.at[1] + m);
         p.ctx
             .set_transform(Affine::translate(origin) * Affine::scale(options.zoom));
-        let painted = match knocks {
-            Some(knocks) => paint_knocking_out(&mut p, marks, knocks, options.knocks_out_each_mark),
-            None => p.marks(marks),
-        };
+        let painted = paint(&mut p);
         let mut gpu = p.ctx;
         if gpu.per_draw {
             gpu.uploaded.clear();

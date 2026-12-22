@@ -32,7 +32,7 @@ use deep_gpu::surface::Path;
 use deep_gpu::view::{Config, Ui, View};
 use deep_scene3d_render::{Module3, Shared};
 use deep_shell::ui::{
-    px, size, App, AsyncWindowContext, Bounds, Pixels, RenderImage, Task, Window,
+    px, size, App, AsyncWindowContext, Bounds, ImageFrame, Pixels, RenderImage, Task, Window,
 };
 use serde_json::{json, Map, Value};
 
@@ -150,7 +150,7 @@ struct Told {
     took: Duration,
     /// Why the view draws nothing.
     reason: Option<Reason>,
-    items: Option<Arc<RenderImage>>,
+    items: Option<painter::Overlay>,
     views: Vec<hosted::Laid>,
     #[cfg(feature = "canvas-fixture")]
     times: Vec<(u64, i64, Value)>,
@@ -293,14 +293,14 @@ impl SceneView {
         let laid = laid.map(|l| (l, hosted::bounds(fitted, l.rect, scale)));
         let mut painted: Vec<Arc<RenderImage>> = Vec::new();
         if let Some(items) = told.items.as_ref().filter(|_| told.reason.is_none()) {
-            let _ = window.paint_image(fitted, fitted, Default::default(), items.clone(), 0, false);
-            painted.push(items.clone());
+            items.paint(fitted, window);
+            painted.push(items.image.clone());
         }
         for (view, at) in laid {
             crate::gpu_view::paint(&view.ui, at, window);
             if let Some(items) = &view.items {
-                let _ = window.paint_image(at, at, Default::default(), items.clone(), 0, false);
-                painted.push(items.clone());
+                items.paint(at, window);
+                painted.push(items.image.clone());
             }
         }
         let gone = std::mem::replace(&mut self.items, painted);
