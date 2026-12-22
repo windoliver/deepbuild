@@ -48,7 +48,7 @@ import { headOf } from './session-facts.js';
 import { approvedChecks } from './spec-checks.js';
 import type { WorkspaceService, WorkspacesProvider } from './workspaces-port.js';
 import { derivedId, type Plant } from './wire.js';
-import { goalCheckOf, goalRequirement } from './goal.js';
+import { goalCheckOf, goalHolds, goalRequirement } from './goal.js';
 
 type Obj = Record<string, unknown>;
 const sql = (s: string) => s.replace(/'/g, "''");
@@ -811,7 +811,7 @@ export class AskTasks {
     // A stand-in recorded since the lock is the base run's finding, not the definition: the hash leaves it out.
     for (const { stand_in: _found, ...r } of stored) {
       const bytes = r.check ? await this.bytesOf(session, cwd, r.check) : undefined;
-      const now = bytes ? sha256Hex(bytes) : null;
+      const now = bytes ? sha256Hex(bytes) : r.check && await goalHolds(this.o.raw, r.check, r.check_sha256) ? r.check_sha256 : null;
       if (r.check && now !== r.check_sha256) changed.push({ check: r.check, approved: r.check_sha256, now });
       const references: { path: string; sha256: string }[] = [];
       for (const ref of r.references ?? []) {

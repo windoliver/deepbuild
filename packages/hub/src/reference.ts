@@ -32,7 +32,7 @@ export function exchangesIn(bytes: Uint8Array): Exchange[] | string {
     let read: unknown;
     try { read = JSON.parse(line); } catch { read = undefined; }
     if (!isObj(read) || read.request === undefined || read.answer === undefined) return `holds no recorded request on line ${i + 1}: each line is {"request": …, "answer": …}.`;
-    out.push({ request: read.request as JsonValue, answer: read.answer as JsonValue });
+    out.push({ request: read.request as JsonValue, answer: typeof read.answer === 'string' ? read.answer.replace(/\n$/, '') : read.answer as JsonValue });
   }
   return out.length ? out : 'holds no recorded request.';
 }
@@ -40,6 +40,7 @@ export function exchangesIn(bytes: Uint8Array): Exchange[] | string {
 export async function referenceOf(o: Reading): Promise<Reference | string> {
   const { command, to } = o.clause;
   if (!command || !to || SHELL.test(command) || SHELL.test(to)) return REFERENCE_FORM;
+  if (/(^|\s)~/.test(command)) return `${command} names a file under your home folder, and the result answers from a checkout of the repo. ${REFERENCE_FORM}`;
   const named = { name: to.replaceAll(homedir(), '~'), command };
   const words = to.split(/\s+/);
   const programs = [command, ...(words.length > 1 ? [to] : [])].map((side) => side.split(/\s+/)[0]!);

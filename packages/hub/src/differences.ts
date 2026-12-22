@@ -5,9 +5,9 @@ import { canonicalize, isRecord as isObj, sha256Hex, type JsonValue } from '@dee
 import { scrubText } from '@deepbuild/evidence';
 import type { Checkouts } from '@deepbuild/gate';
 import type { JobInput, JobRecord, Runner } from '@deepbuild/runner';
-import { checkText, COMPARE, jobPrompt, PLAYER, quoted, shorten } from './difference-checks.js';
+import { checkText, COMPARE, jobPrompt, PLAYER, quoted, shorten, theCheck } from './difference-checks.js';
 import type { ForgeProvider } from './forge-port.js';
-import { commandOf, type Goal, goalText, type Raw } from './goal.js';
+import { commandOf, type Goal, type GoalCheck, goalText, numberOf, type Raw } from './goal.js';
 import { writeApproved } from './hub-shared.js';
 import { repoOf } from './paths.js';
 import type { Plant } from './plant.js';
@@ -21,7 +21,7 @@ interface Item { c: Candidate; x?: Exchange }
 interface Seen { job: string | null; run: string | null; requests: number; more: number; refused: string | null; candidates: Candidate[] }
 interface Pass extends Seen { ask: string; commit: string; reference: string; landed: string[] }
 interface Proposal { handle: string; open: boolean; checks: string[]; option: string | null; rows: string[] }
-interface State { last: Pass | undefined; found: Map<string, Candidate>; asks: Proposal[]; answered: Map<string, string>; goals: Goal[]; kept: Map<string, string> }
+interface State { last: Pass | undefined; newest: Map<string, Candidate>; asks: Proposal[]; answered: Map<string, string>; goals: Goal[]; kept: Map<string, string> }
 interface Side { dir: string; commit: string; claim: string; argv: string[] | undefined; ended(): Promise<void> }
 interface Found { job: string | null; run: string | null; requests: number; differ: Exchange[]; dropped: Candidate[] }
 interface Turn { ask: string; paused: boolean; repo: string; slug: string; space: string | undefined; agents: string[]; reference: Reference; landed: string[] | undefined; session: string | undefined }
@@ -59,20 +59,20 @@ const CHECK_CHARS = 50_000;
 const FOLDER = '.deepbuild/goal';
 const CLOSES = ['ask.answered', 'ask.defaulted', 'ask.cancelled', 'ask.moot', 'ask.superseded', 'ask.unanswerable'];
 const MOVES = [...CLOSES, 'default.undone'];
-const WATCHED = [...MOVES, 'ask.created', 'decision.created', 'decision.revoked', 'decision.overruled', 'decision.judged'];
+const WATCHED = [...MOVES, 'ask.created', 'decision.created', 'decision.revoked', 'decision.overruled', 'decision.judged', 'work.compared', 'goal.locked', 'work.state'];
+const DONE = ['PASS', 'closed', 'closed before the gate'];
 const enc = new TextEncoder();
 const list = (kinds: string[]): string => kinds.map((kind) => `'${kind}'`).join(', ');
 const said = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 const valueOf = (text: string): JsonValue => { try { return JSON.parse(text) as JsonValue; } catch { return text; } };
 const scopeOf = (repo: string): string => `repo:${repoOf(repo) ?? ''}`;
 const proposalsKey = (run: string): string => sha256Hex(canonicalize({ kind: SOURCE, ask: run }));
-const taskIn = (slug: string): string => `a task in ${slug}`;
 const recorded = (value: JsonValue): string => shorten(scrubText(JSON.stringify(value)), 2000);
 const left = (s: Pick<State, 'answered' | 'kept'>, c: Candidate): boolean => ['allow', 'deny'].includes(s.answered.get(c.check ?? '') ?? '') || s.kept.has(c.key);
-const waiting = (s: Pick<State, 'answered' | 'kept' | 'last'>): Candidate[] => (s.last?.candidates ?? []).filter((c) => c.outcome === 'proposed' && !left(s, c));
+const waiting = (s: State): Candidate[] => [...s.newest.values()].filter((c) => c.outcome === 'proposed' && !left(s, c));
 
 function candidateOf(command: string, request: JsonValue, answer?: JsonValue): Candidate {
-  const key = sha256Hex(canonicalize({ command, request, ...(answer === undefined ? {} : { answer }) }));
+  const key = sha256Hex(canonicalize({ command, request: textOf(request), ...(answer === undefined ? {} : { answer }) }));
   return {
     key, request: recorded(request), answer: answer === undefined ? null : recorded(answer), check: answer === undefined ? null : `${FOLDER}/${key.slice(0, 12)}.test.mjs`, sha256: null,
     outcome: 'dropped', why: null, result: null, against: null, decision: null,
@@ -92,33 +92,42 @@ export class Differences {
   private readonly again = new Map<string, number>();
   private readonly refused = new Set<string>();
   private readonly saved = new Set<string>();
+  private readonly waits = new Map<string, string>();
+  private readonly asking = new Map<string, Promise<unknown>>();
+  private readonly main = new Map<string, { landed: string; ran?: { commit: string; outcome: string } }>();
   constructor(private readonly o: DifferencesOptions) {}
 
   turn(t: Turn): void {
-    if (this.busy.has(t.ask) || this.o.now() < (this.again.get(t.ask) ?? 0)) return;
-    this.busy.add(t.ask);
+    const program = `${scopeOf(t.repo)} ${t.reference.command}`;
+    if (this.busy.has(program) || this.o.now() < (this.again.get(t.ask) ?? 0)) return;
+    this.busy.add(program);
     void this.step(t).catch((error: unknown) => {
       if (this.o.closed()) return;
       this.again.set(t.ask, this.o.now() + RETRY_MS);
+      this.waits.set(t.ask, `it tries again each minute: ${shorten(scrubText(said(error)), 300)}`);
       process.stderr.write(`deep hub: work run ${t.ask}'s differences: ${said(error)}\n`);
-    }).finally(() => this.busy.delete(t.ask));
+    }).finally(() => this.busy.delete(program));
   }
 
   private async step(t: Turn): Promise<void> {
     const [{ at }] = (await this.o.raw(`SELECT max(${WATCHED.map((kind) => `coalesce((SELECT log_pos FROM events WHERE kind = '${kind}' ORDER BY log_pos DESC LIMIT 1), 0)`).join(', ')}) AS at`)) as [{ at: number }];
     const state = [at, t.paused, ...(t.landed ?? [])].join();
     if (this.settled.get(t.ask) === state) return;
-    const s = await this.settle(t);
-    if (!t.paused && this.due(t, s)) await this.look(t, s);
+    const s = await this.raised(t);
+    let locked = false;
+    for (const a of s.asks) if (a.option === 'allow' || (a.open && this.o.plant === 'difference-adds-unapproved')) locked = (await this.approve(t, s, a)) || locked;
+    if (locked) return;
+    const due = !t.paused && this.due(t, s);
+    const ahead = due ? await this.ahead(t) : undefined;
+    if (ahead) this.waits.set(t.ask, ahead);
+    else this.waits.delete(t.ask);
+    if (due && !ahead) await this.look(t, s);
     this.settled.set(t.ask, state);
   }
 
-  private async settle(t: Turn): Promise<State> {
+  private async raised(t: Turn): Promise<State> {
     let s = await this.read(t);
-    for (const a of s.asks) {
-      if (a.option === 'allow' || (a.open && this.o.plant === 'difference-adds-unapproved')) await this.approve(t, s, a);
-      if (a.option === 'keep' && !this.saved.has(a.handle)) { await this.keep(t, s, a); s = await this.read(t); }
-    }
+    for (const a of s.asks) if (a.option === 'keep' && !this.saved.has(a.handle)) { await this.keep(t, s, a); s = await this.read(t); }
     await this.propose(t, s);
     return s;
   }
@@ -128,7 +137,21 @@ export class Differences {
     if (!t.landed) return false;
     if (!last || last.landed.join() !== t.landed.join()) return true;
     if (last.refused !== null) return !this.refused.has(t.ask);
-    return last.more > 0 && last.candidates.some((c) => c.outcome === 'proposed') && !waiting(s).length;
+    return last.candidates.some((c) => c.outcome === 'kept' && !s.kept.has(c.key)) || (last.more > 0 && last.candidates.some((c) => c.outcome === 'proposed') && !waiting(s).length);
+  }
+
+  private async ahead(t: Turn): Promise<string | undefined> {
+    if (this.o.plant === 'difference-proposed-again') return undefined;
+    const others = (await this.o.raw(`SELECT subject AS ask, json_extract(data, '$.repo') AS repo FROM events WHERE kind = 'start.approval' AND subject != ? AND json_extract(data, '$.reference.command') = ? ORDER BY log_pos`, [t.ask, t.reference.command])) as { ask: string; repo: string }[];
+    for (const run of others.filter((r) => scopeOf(r.repo) === scopeOf(t.repo))) {
+      const s = await this.read(run);
+      const checks = s.goals.at(-1)?.checks ?? [];
+      if (waiting(s).length || [...s.answered].some(([check, option]) => option === 'allow' && !checks.some((c) => c.check === check))) return `the rows of ${run.ask}'s run come first`;
+      const words = new Map(((await this.o.raw(`SELECT json_extract(data, '$.issue') AS issue, json_extract(data, '$.word') AS word FROM events WHERE kind = 'work.state' AND subject = ? ORDER BY log_pos`, [run.ask])) as { issue: number; word: string }[]).map((r) => [r.issue, r.word]));
+      const open = checks.filter((c) => !DONE.includes(words.get(numberOf(c.task)) ?? ''));
+      if (open.length) return `${open.map((c) => c.task).join(', ')} of ${run.ask}'s run ${open.length === 1 ? 'comes' : 'come'} first`;
+    }
+    return undefined;
   }
 
   private async read(t: { ask: string; repo: string }): Promise<State> {
@@ -151,9 +174,9 @@ export class Differences {
       a.option = yours ? String(d.option ?? 'deny') : e.kind === 'ask.defaulted' ? 'deny' : null;
       a.rows = !a.option ? [] : Array.isArray(d.steps) ? (d.steps as number[]).map((i) => a.checks[i]!) : a.checks;
     }
-    const found = new Map(passes.flatMap((p) => p.candidates).filter((c) => c.outcome === 'proposed').map((c) => [c.check!, c]));
+    const newest = new Map(passes.flatMap((p) => p.candidates).flatMap((c): [string, Candidate][] => (c.check ? [[c.check, c]] : [])));
     return {
-      last: passes.at(-1), found, asks: [...asks.values()], goals, kept: await this.kept(t.repo, [...found.values()].map((c) => c.key)),
+      last: passes.at(-1), newest, asks: [...asks.values()], goals, kept: await this.kept(t.repo, [...newest.values()].map((c) => c.key)),
       answered: new Map([...asks.values()].flatMap((a) => a.rows.map((check): [string, string] => [check, a.option!]))),
     };
   }
@@ -164,22 +187,32 @@ export class Differences {
     return new Map(rows.map((r) => [r.key, r.handle]));
   }
 
-  private async inAnotherRun(slug: string, checks: string[]): Promise<Map<string, string>> {
-    if (!checks.length || this.o.plant === 'difference-proposed-again') return new Map();
-    const rows = (await this.o.raw(`SELECT json_extract(s.value, '$.changes[0]') AS "check", 'ask:' || a.id AS held FROM asks a JOIN events e ON e.kind = 'plan.proposed' AND e.writer = 'core' AND json_extract(e.data, '$.ask') = 'ask:' || a.id, json_each(e.data, '$.steps') s
-        WHERE a.status IN ('open', 'later') AND json_extract(s.value, '$.changes[1]') = ?
-      UNION ALL SELECT json_extract(c.value, '$.check'), json_extract(c.value, '$.task') FROM events e, json_each(e.data, '$.checks') c WHERE e.kind = 'goal.locked'`, [taskIn(slug)])) as { check: string; held: string }[];
-    return new Map(rows.filter((r) => checks.includes(r.check) && (r.held.startsWith('ask:') || r.held.startsWith(`${slug}#`))).map((r) => [r.check, r.held]));
-  }
-
-  private async look(t: Turn, before: State): Promise<void> {
+  private async look(t: Turn, s: State): Promise<void> {
     const commit = await this.o.head(t.repo, t.space);
-    const seen = await this.compare(t, before, commit).catch((error: unknown): Seen => ({ job: null, run: null, requests: 0, more: 0, refused: shorten(scrubText(said(error)), 4000), candidates: waiting(before) }));
+    const seen = await this.compare(t, s, commit).catch((error: unknown): Seen => ({ job: null, run: null, requests: 0, more: 0, refused: shorten(scrubText(said(error)), 4000), candidates: [] }));
     if (this.o.closed()) return;
     if (seen.refused !== null) this.refused.add(t.ask);
-    const pass: Pass = { ask: t.ask, commit, reference: t.reference.handle, landed: t.landed!, ...seen };
-    await this.propose(t, { ...await this.read(t), last: pass });
-    await this.o.appendCore('work.compared', { ...pass }, { subject: t.ask });
+    const asked = this.o.appendCore('work.compared', { ask: t.ask, commit, reference: t.reference.handle, landed: t.landed!, ...seen }, { subject: t.ask }).then(() => this.raised(t));
+    this.asking.set(t.ask, asked.catch(() => undefined));
+    await asked;
+  }
+
+  onMain(t: Pick<Turn, 'repo' | 'space'>, goal: GoalCheck, landed: string): { commit: string; outcome: string } | undefined {
+    const held = this.main.get(goal.task);
+    if (held?.landed === landed) return held.ran;
+    const next: { landed: string; ran?: { commit: string; outcome: string } } = { landed };
+    this.main.set(goal.task, next);
+    void this.ranOn(t, goal).then((ran) => { next.ran = ran; }, (error: unknown) => { next.ran = { commit: '', outcome: said(error) }; });
+    return undefined;
+  }
+  private async ranOn(t: Pick<Turn, 'repo' | 'space'>, { check, sha256 }: GoalCheck): Promise<{ commit: string; outcome: string }> {
+    const commit = await this.o.head(t.repo, t.space);
+    const main = await this.checkout(t.repo, commit);
+    try {
+      return { commit, outcome: await this.o.ended(await this.o.run({ claim: main.claim, check, approved: sha256, command: commandOf(check), commit, cwd: main.dir, env: {} })) };
+    } finally {
+      await main.ended();
+    }
   }
 
   private async compare(t: Turn, s: State, commit: string): Promise<Seen> {
@@ -192,13 +225,8 @@ export class Differences {
       const carried = waiting(s);
       const fresh = differ.map((x): Item => ({ x, c: candidateOf(reference.command, x.request, x.answer) })).filter(({ c }) => !carried.some((w) => w.key === c.key));
       const kept = await this.kept(t.repo, fresh.map(({ c }) => c.key));
-      const unsettled = fresh.filter(({ c }) => !left({ ...s, kept }, c));
-      const elsewhere = await this.inAnotherRun(t.slug, unsettled.map(({ c }) => c.check!));
-      const queue: Item[] = [...carried.map((c) => ({ c })), ...unsettled.filter(({ c }) => !elsewhere.has(c.check!))];
-      const candidates = [
-        ...dropped, ...unsettled.flatMap(({ c }) => (elsewhere.has(c.check!) ? [{ ...c, why: `another run already holds it: ${elsewhere.get(c.check!)}` }] : [])),
-        ...fresh.flatMap(({ c }): Candidate[] => (kept.has(c.key) ? [{ ...c, outcome: 'kept', decision: kept.get(c.key)! }] : [])),
-      ];
+      const queue: Item[] = [...carried.map((c) => ({ c })), ...fresh.filter(({ c }) => !left({ ...s, kept }, c))];
+      const candidates = [...dropped, ...fresh.flatMap(({ c }): Candidate[] => (kept.has(c.key) ? [{ ...c, outcome: 'kept', decision: kept.get(c.key)! }] : []))];
       for (let weighed = 0, rows = 0; queue.length && rows < ROWS && weighed < WEIGHED && !this.o.closed();) {
         const batch = await Promise.all(queue.splice(0, ROWS - rows).map((item) => this.weigh(reference.command, item, result, against)));
         candidates.push(...batch);
@@ -226,7 +254,7 @@ export class Differences {
   private async fromRecording(reference: Reference, result: Side): Promise<Found> {
     const read = exchangesIn(await this.o.fetch(reference.handle.slice(3)));
     if (typeof read === 'string') throw Error(`${reference.name} ${read}`);
-    const all = [...new Map(read.map((x) => [canonicalize(x as unknown as JsonValue), x])).values()];
+    const all = [...new Map(read.map((x) => [canonicalize([textOf(x.request), x.answer]), x])).values()];
     const { run, told } = await this.put(result, { argv: reference.command.split(/\s+/), requests: all.map((x) => textOf(x.request)), answers: all.map((x) => x.answer) });
     if (told.compared !== all.length) throw Error(`${run} compared ${String(told.compared)} of ${all.length} requests`);
     return { job: null, run, requests: all.length, differ: (told.differ as number[]).map((i) => all[i]!), dropped: [] };
@@ -240,7 +268,7 @@ export class Differences {
     const read = valueOf(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)) as unknown;
     if (!isObj(read) || !Array.isArray(read.requests)) throw Error(`the job ${rec.job} answered with no list of requests`);
     const named = read.requests.flatMap((r: unknown) => (isObj(r) && r.request !== undefined ? [r.request as JsonValue] : []));
-    const requests = [...new Map(named.map((r) => [canonicalize(r), r])).values()].slice(0, ROWS);
+    const requests = [...new Map(named.map((r) => [textOf(r), r])).values()].slice(0, ROWS);
     if (!requests.length) return { job: rec.job, run: null, requests: 0, differ: [], dropped: [] };
     const { run, told } = await this.put(against, { argv: against.argv!, requests: requests.map(textOf) });
     const answers = (told.answered as { said: string; status: number | null }[]).map((a, i) => ({ ...a, request: requests[i]! }));
@@ -270,6 +298,8 @@ export class Differences {
   }
 
   private async weigh(command: string, { c, x }: Item, result: Side, against: Side): Promise<Candidate> {
+    const told = JSON.stringify([x?.request, x?.answer]);
+    if (scrubText(told) !== told) return { ...c, check: null, why: 'its request or its answer looks like it holds a secret, and a check and its task would show it' };
     const text = x && enc.encode(checkText(x, command.split(/\s+/)));
     if (text && text.length > CHECK_CHARS) return { ...c, check: null, why: 'its request and answer are too long for a check a task can carry' };
     const sha256 = text ? await this.o.keep(text, c.check!) : c.sha256;
@@ -293,20 +323,9 @@ export class Differences {
       for (const c of rows) if (!open.some((a) => a.checks.includes(c.check!))) await this.raise(t, [c], c.key);
       return;
     }
-    const [was] = open;
-    if (was?.checks.every((check, i) => check === rows[i]?.check)) {
-      if (rows.length === was.checks.length) return;
-      const plan = this.plan(t, rows);
-      return this.o.appendCore('plan.proposed', { ask: was.handle, ...plan, hash: sha256Hex(canonicalize(plan as unknown as JsonValue)) });
-    }
-    if (was) await this.o.appendCore('ask.cancelled', { answer: 'cancel', plan_hash: null, decision: 'none' }, { subject: was.handle });
+    if (open.length === 1 && open[0]!.checks.join() === rows.map((c) => c.check).join()) return;
+    for (const a of open) await this.o.appendCore('ask.cancelled', { answer: 'cancel', plan_hash: null, decision: 'none' }, { subject: a.handle });
     if (rows.length) await this.raise(t, rows);
-  }
-  private plan(t: Turn, rows: Candidate[]): { steps: { does: string; changes: string[]; undo: string; public: boolean; cost: number }[]; diff: string } {
-    return {
-      steps: rows.map((c) => ({ does: `Add the check that ${quoted(valueOf(c.request))} is answered ${quoted(valueOf(c.answer!))}, as the reference answers it, and file the task that makes it pass`, changes: [c.check!, taskIn(t.slug)], undo: 'close the task it filed', public: true, cost: 0 })),
-      diff: sha256Hex(canonicalize(rows.map((c) => c.sha256))),
-    };
   }
   private async raise(t: Turn, rows: Candidate[], key = proposalsKey(t.ask)): Promise<void> {
     await this.o.asks().raise({ writer: 'core', actor: 'you', scope: 'you' }, SOURCE, {
@@ -314,37 +333,38 @@ export class Differences {
       question: shorten(`\`${t.reference.command}\` answers some requests differently from ${t.reference.name}, the reference you named for this run on ${t.slug}. Each row is one request, with a check that fails on the result and passes on the reference. Add the checks to the run's goal and file a task for each, keep the differences, or leave them out of this run?`, 2000),
       options: [{ id: 'allow', label: 'Add the checks and file their tasks', decision: 'allow' }, { id: 'keep', label: 'Keep the difference', decision: 'none' }, { id: 'deny', label: 'Leave them out of this run', decision: 'deny' }],
       recommended: null, deadline: this.o.now() + DAY, fallback: 'you', default: 'deny', provisional: false, owner: 'you', key, pinned_to: { kind: 'evidence', ref: proposalsKey(t.ask) },
-    }, this.plan(t, rows));
+    }, {
+      steps: rows.map((c) => ({ does: `Add the check that ${quoted(valueOf(c.request))} is answered ${quoted(valueOf(c.answer!))}, as the reference answers it, and file the task that makes it pass`, changes: [c.check!, `a task in ${t.slug}`], undo: 'close the task it filed', public: true, cost: 0 })),
+      diff: sha256Hex(canonicalize(rows.map((c) => c.sha256))),
+    });
   }
 
-  private async approve(t: Turn, s: State, a: Proposal): Promise<void> {
-    if (s.goals.some((g) => g.by === a.handle)) return;
+  private async approve(t: Turn, s: State, a: Proposal): Promise<boolean> {
+    if (s.goals.some((g) => g.by === a.handle)) return false;
     const { version, checks: had } = s.goals.at(-1) ?? { version: 1, checks: [] };
-    const rows = (a.open ? a.checks : a.rows).flatMap((check) => s.found.get(check) ?? []).filter((c) => !had.some((x) => x.check === c.check));
-    if (!rows.length) return;
+    const rows = (a.open ? a.checks : a.rows).flatMap((check) => s.newest.get(check) ?? []).filter((c) => !had.some((x) => x.check === c.check));
+    if (!rows.length) return false;
     const filed = await this.filed(t);
     const checks = [...had];
     for (const c of rows) checks.push({ check: c.check!, sha256: c.sha256!, request: textOf(valueOf(c.request)) || '""', task: `${t.slug}#${filed.find((f) => f.text.includes(c.check!))?.n ?? await this.file(t, c)}` });
     const goal = { ask: t.ask, by: a.handle, version: version + 1, checks };
     await this.o.appendCore('goal.locked', goal, { subject: t.ask, evidence: checks.map((c) => c.sha256) });
     s.goals.push(goal);
+    return true;
   }
   private async filed(t: Turn): Promise<{ n: number; text: string }[]> {
     if (t.space) return (await this.o.spaces().tasksOf(t.space)).map((x) => ({ n: x.task, text: x.criteria.join('\n') }));
     const login = await this.o.login();
     const res = await this.forge(t, '?state=open&per_page=100&page=1', { method: 'GET' });
-    if (res.status >= 500) throw Error(`the forge answered ${res.status} to ${t.slug}'s issues`);
-    const listed = res.status === 200 ? await res.json() as unknown[] : [];
-    return listed.filter(isObj).filter((i) => !i.pull_request && login !== undefined && isObj(i.user) && i.user.login === login).map((i) => ({ n: Number(i.number), text: String(i.body ?? '') }));
+    if (res.status !== 200) throw Error(`the forge answered ${res.status} to ${t.slug}'s issues`);
+    return (await res.json() as unknown[]).filter(isObj).filter((i) => !i.pull_request && login !== undefined && isObj(i.user) && i.user.login === login).map((i) => ({ n: Number(i.number), text: String(i.body ?? '') }));
   }
   private async file(t: Turn, c: Candidate): Promise<number> {
     const request = quoted(valueOf(c.request));
     const title = shorten(`Answer ${request} as ${t.reference.name} does`, 240);
     const criterion = `${goalText(request)}, ${quoted(valueOf(c.answer!))}: \`${commandOf(c.check!)}\` passes`;
     if (t.space) return (await this.o.spaces().task(t.space, { title, criteria: [criterion] })).task;
-    const text = Buffer.from(await this.o.fetch(c.sha256!)).toString('utf8');
-    const fence = '`'.repeat(1 + Math.max(2, ...[...text.matchAll(/`+/g)].map((m) => m[0].length)));
-    const body = `\`${t.reference.command}\` answers one request differently from ${t.reference.name}, the reference its work run named, and you approved the check below for it.\n\n## Acceptance criteria\n\n- [ ] ${criterion}\n\n## The check\n\nThe gate runs these approved bytes as \`${c.check}\`, so a change doesn't need to carry the file.\n\n${fence}js\n${text}${fence}\n`;
+    const body = `\`${t.reference.command}\` answers one request differently from ${t.reference.name}, the reference its work run named, and you approved the check below for it.\n\n## Acceptance criteria\n\n- [ ] ${criterion}\n\n## The check\n\n${theCheck(c.check!, await this.o.fetch(c.sha256!))}`;
     const res = await this.forge(t, '', { method: 'POST', body: { title, body } });
     const made = res.status === 201 ? await res.json() as Obj : {};
     if (typeof made.number !== 'number') throw Error(`the forge answered ${res.status} to the task of ${c.check} in ${t.slug}`);
@@ -355,7 +375,7 @@ export class Differences {
   }
 
   private async keep(t: Turn, s: State, a: Proposal): Promise<void> {
-    for (const c of a.rows.flatMap((check) => s.found.get(check) ?? [])) {
+    for (const c of a.rows.flatMap((check) => s.newest.get(check) ?? [])) {
       const made = await this.o.raw(`SELECT 1 FROM events WHERE kind = 'decision.created' AND subject = ? AND json_extract(data, '$.key') = ? LIMIT 1`, [a.handle, c.key]);
       if (!made.length) await this.o.appendCore('decision.created', { key: c.key, scope: scopeOf(t.repo), answer: 'keep', ask: a.handle }, { subject: a.handle });
     }
@@ -363,7 +383,13 @@ export class Differences {
   }
 
   async page(r: { ask: string; repo: string }, { kind, handle, name, command }: Reference): Promise<Obj> {
-    const s = await this.read(r);
+    let s: State;
+    let asking: Promise<unknown> | undefined;
+    do {
+      asking = this.asking.get(r.ask);
+      await asking;
+      s = await this.read(r);
+    } while (asking !== this.asking.get(r.ask));
     const { last } = s;
     const { version, checks } = s.goals.at(-1) ?? { version: 1, checks: [] };
     const placed = (check: string): { ask: string | null; row: number | null } => {
@@ -371,12 +397,12 @@ export class Differences {
       return a ? { ask: a.handle, row: a.checks.indexOf(check) + 1 } : { ask: null, row: null };
     };
     return {
-      reference: { kind, handle, name, command }, goal: { version, checks },
+      reference: { kind, handle, name, command }, goal: { version, checks }, waits_on: this.waits.get(r.ask) ?? null,
       differences: last ? {
         commit: last.commit, requests: last.requests, more: last.more, refused: last.refused, job: last.job, run: last.run,
         proposed: waiting(s).map((c) => ({ request: valueOf(c.request), answer: valueOf(c.answer!), check: c.check, sha256: c.sha256, ...placed(c.check!), result: c.result, reference: c.against })),
         dropped: last.candidates.filter((c) => c.outcome === 'dropped').map((c) => ({ request: valueOf(c.request), why: c.why, result: c.result, reference: c.against })),
-        left_out: [...s.found.values()].flatMap((c) => { const a = s.asks.find((x) => x.option === 'deny' && x.rows.includes(c.check!)); return a ? [{ request: valueOf(c.request), ask: a.handle }] : []; }),
+        left_out: [...s.newest.values()].flatMap((c) => { const a = s.asks.find((x) => x.option === 'deny' && x.rows.includes(c.check!)); return a ? [{ request: valueOf(c.request), ask: a.handle }] : []; }),
         kept: last.candidates.flatMap((c) => { const decision = c.outcome === 'dropped' ? undefined : c.decision ?? s.kept.get(c.key); return decision ? [{ request: valueOf(c.request), decision }] : []; }),
       } : null,
     };

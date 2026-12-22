@@ -177,7 +177,7 @@
                   "dropped",
                   "kept"
                 ],
-                "description": "proposed: its check failed on the result and passed on the reference; dropped: it did not, or another run already holds it; kept: a decision of yours keeps the difference.",
+                "description": "proposed: its check failed on the result and passed on the reference; dropped: it did not; kept: a decision of yours keeps the difference.",
                 "x-closure": {
                   "closed": "a candidate's three outcomes",
                   "reopens": "a new major of this schema",

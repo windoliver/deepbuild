@@ -35,7 +35,9 @@ import { Beat } from './beat.js';
 import { attemptTimes, CHECK_WAIT_MS, CheckQueue, minutes } from './check-queue.js';
 import { bestPass } from './race.js';
 import { DeadEnds, type DeadEnd } from './dead-ends.js';
+import { theCheck } from './difference-checks.js';
 import { Differences, type DifferencesOptions } from './differences.js';
+import { goalCheckOf } from './goal.js';
 import { clauseOf, REFERENCE_FORM, referenceOf, type Reference } from './reference.js';
 import { letters } from './hub-shared.js';
 
@@ -951,6 +953,16 @@ export class Work {
     const queued = ready.length && free > 0 ? await this.checksHeld(approval) : undefined;
     for (const n of ready) {
       if (this.closed) return;
+      const goal = approval.reference && !stopped ? await goalCheckOf(this.o.raw, `${repo}#${n}`) : undefined;
+      const main = goal && this.differences.onMain({ repo: approval.repo, space }, goal, [...landed.values()].map((l) => l.pr || l.at).join());
+      if (goal && !main) { rows.set(n, { ...rows.get(n)!, waits_on: 'its check on main' }); continue; }
+      if (goal && main?.outcome === 'passed') {
+        const why = `its check ${goal.check} already passes on main at ${main.commit}, so nothing is left to change`;
+        const k = `close ${n} ${main.commit}`;
+        if (!space && !this.done.has(k)) { this.done.set(k, null); await this.o.landing().closeAnswered(approval.repo, n, why).catch(() => this.done.delete(k)); }
+        rows.set(n, { issue: n, word: 'closed', waits_on: null, why });
+        continue;
+      }
       if (stopped || free <= 0) { rows.set(n, { ...rows.get(n)!, waits_on: stopped ?? 'a free slot' }); continue; }
       // At its plan share a run starts nothing until the next window, and asks nothing (#1335).
       const list = attempts.get(n) ?? [];
@@ -973,8 +985,9 @@ export class Work {
     }
     if (approval.reference) {
       const landings = set.map((n) => {
-        const l = rows.get(n)!.word === 'sent back' ? undefined : landed.get(n);
-        return l ? `#${n} ${l.pr ? `PR #${l.pr}` : String(l.at)}` : baseline.has(n) || issues.get(n)?.open === false ? `#${n} closed` : undefined;
+        const { word } = rows.get(n)!;
+        const l = word === 'sent back' ? undefined : landed.get(n);
+        return l ? `#${n} ${l.pr ? `PR #${l.pr}` : String(l.at)}` : word.startsWith('closed') ? `#${n} closed` : undefined;
       });
       const session = starts.sessionOfRun([...attempts.values()].flat().at(-1)?.run ?? '');
       this.differences.turn({
@@ -1076,7 +1089,9 @@ export class Work {
     const tried = racing ? this.nextTry(n, issue, list, approval.agents, ends) : undefined;
     if (tried && 'waits' in tried) return { started: false, why: tried.waits };
     const agent = tried?.agent ?? approval.agents[k % approval.agents.length]!;
-    const prompt = tried?.prompt ?? this.brief(n, issue, list, tree?.branch, task, back, ends);
+    const goal = task ? await goalCheckOf(this.o.raw, `${this.repos.get(ask)!}#${n}`) : undefined;
+    const given = goal ? { ...issue, body: `${issue.body}\n\n${theCheck(goal.check, await this.o.compare.fetch(goal.sha256))}` } : issue;
+    const prompt = tried?.prompt ?? this.brief(n, given, list, tree?.branch, task, back, ends);
     const turn = racing ? `${agent}, a try no earlier attempt of its race made` : approval.agents.length > 1 ? `${agent}'s turn, as the approved agents take turns` : `${agent}, the approved agent`;
     const r = await this.o.starts().runStart({ ask, repo: approval.repo, issue: n, agent, prompt, ...(tree ? { worktree: tree } : {}) });
     if (r.status !== 'started') return { started: false, why: `its start was refused: ${r.reason}` };

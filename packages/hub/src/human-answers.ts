@@ -106,12 +106,12 @@ export class HumanAnswers {
     const settled = older.slice(0, SETTLED_PAGE);
     const raw: RecordStore['raw'] = (sql, values) => this.options.services.record.raw(sql, values);
     // An authority ask's plan, by the digest an approval binds: what `deep inbox` shows before you answer (#69).
-    // The newest the core proposed for each ask, as the asks core holds it; an agent's plan.proposed binds nothing.
+    // The first the core proposed for each ask, as the asks core holds it; an agent's plan.proposed binds nothing.
     const plans = (await raw("SELECT data FROM events WHERE kind = 'plan.proposed' AND writer = 'core' ORDER BY log_pos")) as { data: string }[];
     const planOf = new Map<string, { hash: string; steps: unknown }>();
     for (const { data } of plans) {
       const d = JSON.parse(data) as { ask: string; hash: string; steps: unknown };
-      planOf.set(d.ask, { hash: d.hash, steps: d.steps });
+      if (!planOf.has(d.ask)) planOf.set(d.ask, { hash: d.hash, steps: d.steps });
     }
     type Listed = (typeof all)[number];
     const shown = async (batch: Listed[]): Promise<{ ask: Obj; rows: Placed[] }[]> => {
@@ -258,9 +258,7 @@ export class HumanAnswers {
     }
     const proposals = input.rows !== undefined || ask.options.some((o) => o.id === 'keep') ? await proposalsScope(this.options.services.raw, handle) : undefined;
     if (input.rows !== undefined && (!proposals || channel)) throw new Refused(refusal('type', '/params/rows', `${handle} takes one answer for all of it: only a work run's proposals are answered by row, from deep inbox or the app.`, input.rows));
-    const listed = proposals ? (await this.options.services.asks.card(handle)).plan?.steps.length ?? 0 : 0;
-    const rows = Array.isArray(input.rows) ? `row${input.rows.length === 1 ? '' : 's'} ${input.rows.join(', ')} of ` : !proposals ? '' : listed === 1 ? 'the one row of ' : `all ${listed} rows of `;
-    if (proposals && chosen) input.rows ??= Array.from({ length: listed }, (_, i) => i + 1);
+    const rows = Array.isArray(input.rows) ? `row${input.rows.length === 1 ? '' : 's'} ${input.rows.join(', ')} of ` : '';
     // A channel's answer was checked by the channels (#65): a paired device's signature over the card it showed, or an account link.
     if (!channel) {
       await this.options.control().trusted('ask.answer', params, context, `answer ${rows}“${ask.question.slice(0, 120)}” with ${chosen ? `“${chosen.label.slice(0, 80)}”` : 'your words'}`, handle, await this.revisionOf(handle, ask));

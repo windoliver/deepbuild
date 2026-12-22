@@ -10,7 +10,7 @@ const READ = `const read = (text) => {
 };
 `;
 
-export const shorten = (text: string, most: number): string => (text.length > most ? `${text.slice(0, most - 1)}…` : text);
+export const shorten = (text: string, most: number): string => (text.length > most ? `${text.slice(0, most - 1).replace(/\p{Surrogate}$/u, '')}…` : text);
 export const quoted = (value: JsonValue): string => shorten(JSON.stringify(value), 160);
 
 export const checkText = ({ request, answer }: Exchange, argv: string[]): string => `import assert from 'node:assert/strict';
@@ -27,6 +27,12 @@ test(${JSON.stringify(`answers ${quoted(request)} as the reference does`)}, () =
   assert.deepEqual({ answer: ${typeof answer === 'string' ? 'said' : 'read(said)'}, status: run.status }, { answer, status: 0 });
 });
 `;
+
+export function theCheck(check: string, bytes: Uint8Array): string {
+  const text = Buffer.from(bytes).toString('utf8');
+  const fence = '`'.repeat(1 + Math.max(2, ...[...text.matchAll(/`+/g)].map((m) => m[0].length)));
+  return `The gate runs these approved bytes as \`${check}\`. Leave that file out of your change: a copy that differs in one byte makes it INVALID.\n\n${fence}js\n${text}${fence}\n`;
+}
 
 export const COMPARE = `import { spawn } from 'node:child_process';
 import { readFileSync, rmSync } from 'node:fs';
@@ -71,7 +77,7 @@ const request = readFileSync(0, 'utf8');
 const text = (value) => (typeof value === 'string' ? value : JSON.stringify(value));
 const held = readFileSync(new URL('recording.jsonl', import.meta.url), 'utf8').split('\\n').filter((line) => line.trim()).map((line) => JSON.parse(line)).find((each) => text(each.request) === request);
 if (!held) process.exit(1);
-process.stdout.write(text(held.answer) + '\\n');
+process.stdout.write(text(held.answer).replace(/\\n$/, '') + '\\n');
 `;
 
 export const jobPrompt = (r: { commit: string; command: string; name: string; dir: string; runs: string }): string => `Two programs should answer every request the same way. Each reads one request on stdin and prints one answer on stdout. Find requests they answer differently.

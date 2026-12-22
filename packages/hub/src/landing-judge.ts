@@ -6,9 +6,8 @@ import { dirname, join } from 'node:path';
 import { sha256Hex } from '@deepbuild/contracts';
 import { gitEnv } from '@deepbuild/gate';
 import { AskTasks } from './ask-tasks.js';
-import { goalCheckOf } from './goal.js';
 import { readIssue, recordedFetch } from './issue-source.js';
-import { ghToken, letters, writeApproved } from './hub-shared.js';
+import { ghToken, letters } from './hub-shared.js';
 import type { Outcome } from './landing.js';
 import { scoreOf } from '@deepbuild/verdicts';
 import type { StopJudgingOptions } from './stop-judging-options.js';
@@ -59,8 +58,6 @@ export class LandingJudge {
     await worktree('add', '--quiet', '--detach', '--force', tree, r.commit);
     // The checkout's installs serve the claim's checks: a link, which the gate's checkouts clone from where it points.
     for (const dep of ['node_modules', '.venv']) if (existsSync(join(r.checkout, dep)) && !existsSync(join(tree, dep))) symlinkSync(join(r.checkout, dep), join(tree, dep));
-    const goal = await goalCheckOf((query, params) => this.services.record.raw(query, params), item.source_id);
-    if (goal && !existsSync(join(tree, goal.check))) writeApproved(tree, goal.check, await this.services.store.read(goal.sha256), 0o644);
     try {
       this.o.options().state().live.set(r.session, { agent: 'claude-code', cwd: tree, last: this.services.now(), calls: new Map(), wakeups: [], crons: new Map(), background: new Map(), looping: false, turn: 0, judged: false });
       const made = await this.services.tasks.landing({ session: r.session, cwd: tree, item, at: this.services.now() });
