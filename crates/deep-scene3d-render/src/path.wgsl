@@ -1072,14 +1072,18 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
                         continue;
                     }
                     let lh = light_hit(li, ray.o, ray.d);
-                    if lh.pdf <= 0.0 || (fog.found && lh.t > fog.t) || occluded(ray.o, ray.d, lh.t * 0.9999, li.info.y, depth, sample) {
+                    if lh.pdf <= 0.0 || occluded(ray.o, ray.d, lh.t * 0.9999, li.info.y, depth, sample) {
                         continue;
                     }
                     var mis = 1.0;
                     if !prev_delta {
                         mis = power_heuristic(prev_pdf, lh.pdf * li.pick.x);
                     }
-                    l += beta * lh.l * mis;
+                    var through = vec3<f32>(1.0);
+                    if fog_count() > 0u {
+                        through = fog_transmittance(ray.o, ray.d, lh.t, mix32(mix32(mix32(pseed, sample), depth), 0x6c697465u + i));
+                    }
+                    l += beta * lh.l * through * mis;
                 }
             }
             if any(sigma > vec3<f32>(0.0)) {

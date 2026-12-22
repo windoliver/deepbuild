@@ -255,7 +255,7 @@ fn flight_on(m: u32, f: ptr<function, Flight>, seed: u32, drawn: ptr<function, u
 }
 
 struct Flights {
-    of: array<Flight, 16>,
+    ahead: array<Flight, 16>,
     live: u32,
     drawn: u32,
 };
@@ -268,7 +268,7 @@ fn flights_of(o: vec3<f32>, d: vec3<f32>, tmax: f32, seed: u32) -> Flights {
             continue;
         }
         if flight_on(m, &f, seed, &all.drawn) {
-            all.of[m] = f;
+            all.ahead[m] = f;
             all.live |= 1u << m;
         }
     }
@@ -280,8 +280,8 @@ fn nearest_flight(all: ptr<function, Flights>) -> u32 {
     var t = 3.0e38;
     for (var left = (*all).live; left != 0u; left &= left - 1u) {
         let m = firstTrailingBit(left);
-        if (*all).of[m].t < t {
-            t = (*all).of[m].t;
+        if (*all).ahead[m].t < t {
+            t = (*all).ahead[m].t;
             best = m;
         }
     }
@@ -308,7 +308,7 @@ fn fog_collide(o: vec3<f32>, d: vec3<f32>, tmax: f32, seed: u32) -> FogHit {
     var all = flights_of(o, d, tmax, seed);
     while all.live != 0u {
         let m = nearest_flight(&all);
-        var f = all.of[m];
+        var f = all.ahead[m];
         let p = o + d * f.t;
         let sigma = sampled_extinction(m, f, p, medium_density(m, p));
         let mean = (sigma.r + sigma.g + sigma.b) / 3.0;
@@ -326,7 +326,7 @@ fn fog_collide(o: vec3<f32>, d: vec3<f32>, tmax: f32, seed: u32) -> FogHit {
         }
         out.weight *= (vec3<f32>(f.bound) - sigma) / (f.bound - mean);
         if flight_on(m, &f, seed, &all.drawn) {
-            all.of[m] = f;
+            all.ahead[m] = f;
         } else {
             all.live &= ~(1u << m);
         }
@@ -339,7 +339,7 @@ fn fog_transmittance(o: vec3<f32>, d: vec3<f32>, tmax: f32, seed: u32) -> vec3<f
     var all = flights_of(o, d, tmax, seed);
     while all.live != 0u {
         let m = nearest_flight(&all);
-        var f = all.of[m];
+        var f = all.ahead[m];
         let p = o + d * f.t;
         tr *= vec3<f32>(1.0) - sampled_extinction(m, f, p, medium_density(m, p)) / f.bound;
         let most = max(tr.r, max(tr.g, tr.b));
@@ -355,7 +355,7 @@ fn fog_transmittance(o: vec3<f32>, d: vec3<f32>, tmax: f32, seed: u32) -> vec3<f
             tr *= TRACK_ROULETTE / most;
         }
         if flight_on(m, &f, seed, &all.drawn) {
-            all.of[m] = f;
+            all.ahead[m] = f;
         } else {
             all.live &= ~(1u << m);
         }

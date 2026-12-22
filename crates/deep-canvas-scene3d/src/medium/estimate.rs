@@ -1,6 +1,6 @@
 use deep_canvas::ops::sqrt;
 
-use super::track::{scattered, Broken, Rng, Tracker, ROULETTE_UNDER};
+use super::track::{scattered, Broken, Rng, Tracker, PATH_SURVIVAL};
 use super::{Exceeded, Field, Medium, Region};
 use crate::geom::{add, scale, V3};
 
@@ -142,8 +142,8 @@ impl Tracker<'_> {
             if left <= 0.0 {
                 return Ok(out);
             }
-            if let Some(r) = roulette.as_deref_mut().filter(|_| left < ROULETTE_UNDER) {
-                let survives = left / ROULETTE_UNDER;
+            if let Some(r) = roulette.as_deref_mut() {
+                let survives = (left * PATH_SURVIVAL).min(1.0);
                 if r.unit() >= survives {
                     out.ended = true;
                     return Ok(out);

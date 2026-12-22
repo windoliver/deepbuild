@@ -5,6 +5,7 @@ use crate::geom::{add, dot, scale, V3};
 
 pub const MOST_CANDIDATES: u32 = 65_536;
 pub(crate) const ROULETTE_UNDER: f64 = 0.1;
+pub(crate) const PATH_SURVIVAL: f64 = 0.95;
 
 #[derive(Clone, Debug)]
 pub struct Rng(u64);

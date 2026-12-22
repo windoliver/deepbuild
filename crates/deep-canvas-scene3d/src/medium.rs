@@ -457,13 +457,13 @@ impl Volume {
                     bottom: c.bottom,
                     top: c.top,
                 };
+                m.proof = Proof::Procedural;
                 match c.noise {
                     Some(noise) => {
                         m.field = Field::Cloud {
                             coverage: c.coverage,
                             noise,
                         };
-                        m.proof = Proof::Procedural;
                     }
                     None => m.sigma_s = [c.density * c.coverage; 3],
                 }

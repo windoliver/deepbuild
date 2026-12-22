@@ -1,0 +1,32 @@
+[
+  {
+    "name": "before-after.png",
+    "bytes": 518175,
+    "sha256": "bd9266502a7dfdba1c317a0117f3ffc2f790a90f6f470a3e4b679dac15cc8654",
+    "commit": "9ddbdea35b87188d60b66f32465c797178a60066"
+  },
+  {
+    "name": "fog-live.png",
+    "bytes": 92791,
+    "sha256": "f424c234070c458b73f1f6fca40f2b1ba1318802b286ad3b0787dab7970acc4b",
+    "commit": "9ddbdea35b87188d60b66f32465c797178a60066"
+  },
+  {
+    "name": "fog-reference.png",
+    "bytes": 264155,
+    "sha256": "ea67e4c6a6ef393038caf756651778f5eef0b15c37b2d3e0f59d208a2ee4c253",
+    "commit": "9ddbdea35b87188d60b66f32465c797178a60066"
+  },
+  {
+    "name": "smoke-live.png",
+    "bytes": 48201,
+    "sha256": "2cf9819bd9f5838f23d0787864db21cb6169f1a46e14e93725f2896c630e4334",
+    "commit": "9ddbdea35b87188d60b66f32465c797178a60066"
+  },
+  {
+    "name": "smoke-reference.png",
+    "bytes": 65199,
+    "sha256": "ad59312f8eb1f24a6f534aac1e57fbc1e38d78c1cf38b21c091d22d6dbed80bf",
+    "commit": "9ddbdea35b87188d60b66f32465c797178a60066"
+  }
+]
