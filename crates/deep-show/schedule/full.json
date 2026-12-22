@@ -2,7 +2,7 @@
   "uri": "deep://schedule/core@0.0.0",
   "core": "core@0.0.0",
   "build_set": "full",
-  "set_digest": "85ec0c27ae7766f9b5773ae165eab3c351170d887c9452b609e62010b92e9e74",
+  "set_digest": "ff447446fefca677bdf2c32cf01e22ba78cc71af1de279b2abe8ebaa947d3cc3",
   "runtime_digest": "e3bc3ce496fd199a58e1ae4391452032553e037f1c1b1852b7438026c8677205",
   "interfaces": {
     "building@1": {
@@ -246,7 +246,7 @@
       }
     },
     "logic@1": {
-      "digest": "cb342c3fe60f06a39d0d84e8c604218f2b71fa95ad304a47ea8b1cff4ce4cc7a",
+      "digest": "cb25d819b6f9a609c73d1891599d21ee7bff92758ce05e98058c306090bb2381",
       "reference": "logic",
       "kit": [
         "fixtures",

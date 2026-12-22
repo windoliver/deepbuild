@@ -221,6 +221,7 @@
 {"list":"score.music@1.instruments.source","closed":"determinism","reopens_if":"an instrument needs a sound source none of the three makes","instead":"a `synth.preset@1` graph over synth's node list makes a new sound"},
 {"list":"series@1.decimate","closed":"determinism","reopens_if":"a series needs its rows kept per pixel by a rule none of the four keeps","instead":"compute the column before drawing and set `decimate: none`"},
 {"list":"shell@1.pause.button.corner","closed":"determinism","reopens_if":"a game's touch layout needs both top corners for its own zones","instead":"nothing"},
+{"list":"shell@1.replays.move","closed":"determinism","reopens_if":"a replay's camera needs a path none of the four gives","instead":"another camera of the level's document"},
 {"list":"shell@1.screens.controls.does","closed":"determinism","reopens_if":"a screen needs an act that none of these nor `go`, `start`, `select` and `set` does","instead":"a level of its own, whose logic does it"},
 {"list":"shell@1.screens.controls.does.start","closed":"determinism","reopens_if":"a control needs to start a level picked by another rule than the player's selection","instead":"a level's index"},
 {"list":"shell@1.screens.controls.kind","closed":"determinism","reopens_if":"a screen needs a control keys, a pad and touches can all reach that none of the five is","instead":"a choice over the values as numbers"},

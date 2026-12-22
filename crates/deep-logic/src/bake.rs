@@ -27,6 +27,7 @@ pub struct Range {
 const RANGE_HEAD: u64 = 20;
 /// Elements compared at once before a run is looked for inside them.
 const BLOCK: usize = 64;
+const KEPT_EVERY: i64 = 60;
 
 /// The runs of elements of each write that step k changed, from `old` to `new` (both the write
 /// region), in write order and ascending.
@@ -222,6 +223,54 @@ impl Record {
             .or_default()
             .entry(at)
             .or_insert_with(|| arrays.to_vec());
+    }
+
+    pub(crate) fn keep_from(&mut self, piece: &Piece, t: i64) {
+        for item in &piece.items {
+            let Some(wholes) = self.wholes.get_mut(&item.id) else {
+                continue;
+            };
+            let mut newest = wholes.keys().rev().copied();
+            if let (Some(last), Some(before)) = (newest.next(), newest.next()) {
+                if last < before + KEPT_EVERY {
+                    wholes.remove(&last);
+                    continue;
+                }
+            }
+            let shown = t.div_euclid(item.step);
+            let first = wholes.range(..=shown).next_back().map_or(0, |(k, _)| *k);
+            wholes.retain(|k, _| *k >= first);
+            if let Some(ranges) = self.ranges.get_mut(&item.id) {
+                ranges.retain(|r| r.step >= first);
+            }
+        }
+        self.steps.clear();
+        self.fuel.clear();
+    }
+
+    pub(crate) fn arrays_from(&self, piece: &Piece, t: i64) -> Map<String, Value> {
+        let mut shown = Record::default();
+        for item in &piece.items {
+            let step = (t.div_euclid(item.step) - 1).max(0);
+            let mut player = Player::new(self, item);
+            let Some(region) = player.at(step) else {
+                continue;
+            };
+            let later = self.ranges.get(&item.id).into_iter().flatten();
+            let list = shown.ranges.entry(item.id.clone()).or_default();
+            list.extend(item.writes.iter().enumerate().map(|(j, w)| {
+                let e = item.write(&w.name).expect("a write entry");
+                Range {
+                    step,
+                    write: j as u32,
+                    start: 0,
+                    end: w.count,
+                    bytes: region[e.offset as usize..(e.offset + e.size) as usize].to_vec(),
+                }
+            }));
+            list.extend(later.filter(|r| r.step > step).cloned());
+        }
+        shown.arrays(piece)
     }
 
     /// The bytes the bake keeps for item `id`'s arrays: its whole arrays at each checkpoint and
