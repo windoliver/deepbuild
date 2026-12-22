@@ -272,5 +272,25 @@
         "fails": "087e2fe8f4103c103ee83bad279a408ac0dbbbac046cdb779f1a272496d331bd"
       }
     ]
+  },
+  "roads@1.0.0": {
+    "roads@1": [
+      {
+        "planted": "bb97c7fcb79ae60f4b2607d3df03fb8359c4b7ff38aaf8eebf5a402a2e7e5a86",
+        "fails": "333326719187b8b58bfe0f7e5666f831677e0ddf69d226ee850fe0b199a98ace"
+      },
+      {
+        "planted": "09f299f6b0ec8c5384342ae4bdd0f42ec6d19ba6595849221b125a4f1b6b14c2",
+        "fails": "26fc46121c796fe389d38148d2aed03de850da3b010c4fc60259c953c34060e9"
+      },
+      {
+        "planted": "bfa471646b3e4bc7e8a27c6cbddcd0ce36eba6403f22110edfe709a96441c791",
+        "fails": "5c2ef090e0862249f2954bb59e8d6a048bbecab761ccaa7a4dfe1e5a6e788eb6"
+      },
+      {
+        "planted": "b3a3c758fffba34249f0bee86b85bd166dca30a179dbb195a5aa0474077d8345",
+        "fails": "1f9214bdd0977312508eed6e116db654517a95ac0b273242d33c5bd95e86dba1"
+      }
+    ]
   }
 }
