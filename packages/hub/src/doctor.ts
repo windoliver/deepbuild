@@ -221,7 +221,7 @@ export async function doctorItems(env: NodeJS.ProcessEnv, options: { prompt: boo
 function rulesItems(repo: string): Item[] {
   if (!existsSync(join(repo, '.git'))) return [];
   const p = plant();
-  const lost = lostIn(repo, readRuleFiles(repo, null).map((f) => dirname(f.path)), { perFile: p === 'doctor-sums-per-file', linesOnly: p === 'doctor-counts-lines-only' });
+  const lost = lostIn(repo, [repo, ...readRuleFiles(repo, null).map((f) => dirname(f.path))], { perFile: p === 'doctor-sums-per-file', linesOnly: p === 'doctor-counts-lines-only' });
   if (!lost.length) return [{ item: 'rules.not_loaded', agent: 'deepbuild', code: 'healthy', level: 'ok', evidence: `every rule line in ${repo} reaches each agent its facts cover, by the agent's own loading`, fix: 'Nothing to do.' }];
   return lost.map((l) => ({ item: 'rules.not_loaded', agent: l.agent, code: 'not_loaded', level: 'fail', evidence: l.why, fix: `${l.fix} Until then DeepBuild sends these rules to ${l.name}'s sessions itself where they fit.` }));
 }

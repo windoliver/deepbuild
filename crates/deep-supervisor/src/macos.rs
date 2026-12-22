@@ -862,6 +862,14 @@ pub fn scan_cmd(markers: &[String]) -> i32 {
         .map(|m| m.strip_prefix("pgid:").and_then(|s| s.parse::<u32>().ok()))
         .collect();
     let (numer, denom) = timebase();
+    let may_look_up = |pid: libc::pid_t, name: &CStr| unsafe {
+        sandbox_check(
+            pid,
+            c"mach-lookup".as_ptr(),
+            FILTER_GLOBAL_NAME | NO_REPORT,
+            name.as_ptr(),
+        ) == 0
+    };
     let mut out = io::BufWriter::new(io::stdout().lock());
 
     for &pid in &pids[..n as usize] {
@@ -872,6 +880,9 @@ pub fn scan_cmd(markers: &[String]) -> i32 {
         for (idx, marker) in markers.iter().enumerate() {
             let mut info: libc::proc_bsdinfo = unsafe { zeroed() };
             if let Some(pgid) = pgid_markers[idx] {
+                if unsafe { libc::getpgid(pid) } != pgid as libc::pid_t {
+                    continue;
+                }
                 let got = unsafe {
                     libc::proc_pidinfo(
                         pid,
@@ -886,25 +897,12 @@ pub fn scan_cmd(markers: &[String]) -> i32 {
                 }
             } else {
                 let is_boxed = *boxed.get_or_insert_with(|| unsafe {
-                    sandbox_check(
-                        pid,
-                        c"mach-lookup".as_ptr(),
-                        FILTER_GLOBAL_NAME | NO_REPORT,
-                        WINDOW_SERVER.as_ptr(),
-                    ) != 0
+                    sandbox_check(pid, ptr::null(), FILTER_NONE | NO_REPORT) != 0
                 });
                 let Some(ref cm) = c_markers[idx] else {
                     continue;
                 };
-                let allowed = unsafe {
-                    sandbox_check(
-                        pid,
-                        c"mach-lookup".as_ptr(),
-                        FILTER_GLOBAL_NAME | NO_REPORT,
-                        cm.as_ptr(),
-                    ) == 0
-                };
-                if !is_boxed || !allowed {
+                if !is_boxed || !may_look_up(pid, cm) || may_look_up(pid, WINDOW_SERVER) {
                     continue;
                 }
                 let got = unsafe {

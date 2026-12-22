@@ -13,7 +13,7 @@ import { leftOpen } from '@deepbuild/gate';
 import type { Connection } from '@deepbuild/record';
 import { address, type Effect, type Holds } from './holds.js';
 import { repoRoot, type Rule } from './rules.js';
-import { formBreaks, ONE_PR } from './rule-drafts.js';
+import { formBreaks, mayBreakForm, ONE_PR } from './rule-drafts.js';
 import type { HookMeta, Plant } from './wire.js';
 import { couldDo, SECRET_NAME, struck, type Found, type Reach } from './could-do.js';
 import { registry } from './socket-adapters.js';
@@ -243,7 +243,7 @@ export class Questions {
   }
 
   async ruledBack(meta: HookMeta, message: string): Promise<string[]> {
-    const rules = this.o.rules ? await this.o.rules(meta.cwd) : [];
+    const rules = this.o.rules && mayBreakForm(message) ? await this.o.rules(meta.cwd) : [];
     const out = formBreaks(message, rules).filter((b) => this.first(meta.session, `form ${b.rule}\u0000${message}`))
       .map((b) => `DeepBuild sent this reply back by your rule "${b.rule}": it has ${b.found}. Write it again keeping the rule.`);
     const read = readStop(message, []);

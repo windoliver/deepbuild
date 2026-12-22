@@ -3,7 +3,7 @@
 import './test-adapters.js';
 import { parentPort, workerData } from 'node:worker_threads';
 import { parseLine, warm } from './hookmap.js';
-import { scopedAt, warmRules } from './rules.js';
+import { scopedAt } from './rules.js';
 import { shedStartup } from './settle.js';
 import type { Plant } from './wire.js';
 
@@ -25,5 +25,4 @@ parentPort!.on('message', ({ n, chunks, first, scrub }: { n: number; chunks: Uin
   // Your rules at a call's paths (#344) are read here: the event loop walks no folder for them.
   const scoped = parsed.kind === 'hook' ? scopedAt(parsed.meta, dir, parsed.drafts) : undefined;
   parentPort!.postMessage({ n, parsed: scoped ? { ...parsed, scoped } : parsed });
-  if (parsed.kind === 'hook') warmRules(parsed.meta, dir);
 });

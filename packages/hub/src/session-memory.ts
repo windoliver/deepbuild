@@ -28,7 +28,7 @@ import { draftOf, NO_EFFECT, permissionRule, readPermissions, type PermissionDra
 import { type Piece } from './context-fit.js';
 
 import { agentOf, marksOf, pathsOf, rulesOwnedAs } from './rule-load.js';
-import { cachedLost, cachedRuleFiles, diffPaths, handleOf as ruleHandle, indexFiles, pageLines, reaches, reachOf as ruleReach, reachSince, readHeld, readRuleFiles, repoRoot, reviewedOf, rubricLines, ruleFilesAt, ruleId, rulesInFile, rulesOf, saveHeld, savePage, sameRule, sentBackOf, setOf, tokensOf, type Held, type Rule, type RuleFile, type RuleFileBefore } from './rules.js';
+import { cachedLost, cachedRuleFiles, diffPaths, foldersAbove, handleOf as ruleHandle, indexFiles, pageLines, reaches, reachOf as ruleReach, reachSince, readHeld, readRuleFiles, repoRoot, reviewedOf, rubricLines, ruleFilesAt, ruleId, rulesInFile, rulesOf, saveHeld, savePage, sameRule, sentBackOf, setOf, tokensOf, type FilesRead, type Held, type LostRead, type Rule, type RuleFile, type RuleFileBefore } from './rules.js';
 import type { RubricRule } from './review-port.js';
 
 import { deepHook, repoOf, type Root } from './paths.js';
@@ -91,8 +91,8 @@ export class SessionMemory {
   ruleState = new Map<string, { given: Set<string>; full: boolean; editing: Map<string, RuleFileBefore[]> }>();
 
   /** Each repo's rule files, read at most once a few seconds, so a call's notice reads no folder tree. */
-  private ruleFiles = new Map<string, { at: number; files: RuleFile[] }>();
-  private ruleLost = new Map<string, { at: number; lost: import('./rule-load.js').Lost[] }>();
+  private ruleFiles = new Map<string, FilesRead>();
+  private ruleLost = new Map<string, LostRead>();
   private raising = new Map<string, Promise<string | undefined>>();
 
   firstPrompted = new Set<string>();
@@ -123,10 +123,6 @@ export class SessionMemory {
   }
 
   // ---- Your rules (#344): the rules page, the start slice's rules, rules you type, scoped notices and held rule lines.
-  private filesOf(repo: string): RuleFile[] {
-    return cachedRuleFiles(this.ruleFiles, repo);
-  }
-
   /** The rules you typed, in force: base changes to `rule:typed<id>`. */
   private async typedRules(): Promise<{ target: string; text: string }[]> {
     const rows = (await this.options.services.record.raw(`SELECT target, diff FROM learned_layer WHERE kind IN ('learn.applied', 'learn.widened') AND state = 'applied' AND layer = 'base' AND target LIKE 'rule:typed%' ORDER BY log_pos`)) as { target: string; diff: string }[];
@@ -162,9 +158,10 @@ export class SessionMemory {
     const repo = repoRoot(cwd);
     const own = rulesOwnedAs(agent);
     const lines = new Map<string, string>();
-    const files = [...(repo ? this.filesOf(repo) : []), ...readRuleFiles(undefined)];
-    const lost = repo ? cachedLost(this.ruleLost, repo, files) : [];
-    for (const r of rulesOf({ files, typed: [], held: await this.heldRules(), guards: [] })) {
+    const held = await this.heldRules();
+    const read = repo ? cachedRuleFiles(this.ruleFiles, repo, held.flatMap((h) => (h.repo === repo ? foldersAbove(h.file) : []))) : [];
+    const lost = repo ? cachedLost(this.ruleLost, repo, read, own) : [];
+    for (const r of rulesOf({ files: [...read, ...readRuleFiles(undefined)], typed: [], held, guards: [], repo })) {
       if (r.scope === 'all' && reaches(r, own, lost)) lines.set(ruleHandle(r), r.text);
     }
     for (const e of await this.options.services.record.startSlice(session)) lines.set(e.target, e.text);
@@ -381,7 +378,7 @@ export class SessionMemory {
 
   async rulesAt(cwd: string): Promise<Rule[]> {
     const repo = repoRoot(cwd);
-    return rulesOf({ files: [...(repo ? this.filesOf(repo) : []), ...readRuleFiles(undefined)], typed: await this.typedRules(), held: [], guards: [] });
+    return rulesOf({ files: [...(repo ? cachedRuleFiles(this.ruleFiles, repo) : []), ...readRuleFiles(undefined)], typed: await this.typedRules(), held: [], guards: [] });
   }
 
   /** `deep rules sync`: the rules page, each rule with its file, scope, size and what enforces it, written through the wiki. */

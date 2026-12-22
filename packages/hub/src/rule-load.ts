@@ -41,13 +41,13 @@ interface Plants { perFile?: boolean; linesOnly?: boolean }
 const NAMES: Record<string, string> = { 'claude-code': 'Claude Code', codex: 'Codex' };
 const n = (v: number): string => v.toLocaleString('en-US');
 const read = (file: string): string | undefined => { try { return readFileSync(file, 'utf8'); } catch { return undefined; } };
-const isFile = (file: string): boolean => { try { return statSync(file).isFile(); } catch { return false; } };
+const isFile = (file: string): boolean => { try { return statSync(file, { throwIfNoEntry: false })?.isFile() ?? false; } catch { return false; } };
 
 /**
  * Every agent whose facts carry a rule-load entry, with the entry for the newest version they cover. DEEP_HUB_TEST_FACTS
  * names a folder whose facts files are read instead (tests only), as the hub's adapters read them.
  */
-export function loaders(): Loader[] {
+function loaders(): Loader[] {
   const folder = process.env.DEEP_HUB_TEST_FACTS;
   const files: [string, unknown][] = folder
     ? readdirSync(folder).filter((f) => f.endsWith('.facts.json')).sort().map((f) => [f, JSON.parse(readFileSync(join(folder, f), 'utf8')) as unknown])
@@ -79,7 +79,7 @@ export function foldsCase(rel: string): boolean {
 }
 export const previewFolds = (): boolean => folding().length > 0;
 let folders: Loader[] | undefined;
-const folding = (): Loader[] => (folders ??= loaders().filter(folds));
+const folding = (): Loader[] => (folders ??= shipped.filter(folds));
 /** A path the entry writes under the agent's home (`~/.codex/…`), under the folder its variable names when that is set. */
 function expand(path: string, entry: LoadEntry): string {
   const moved = entry.home.env ? process.env[entry.home.env] : undefined;
@@ -194,11 +194,11 @@ export const indexFile = (l: Loader, repo: string): string | undefined =>
   l.entry.memoryIndex ? expand(l.entry.memoryIndex.file.replace('<project>', projectSlug(repo)), l.entry) : undefined;
 
 /**
- * Each file of `repo` (its folders `folders`, the repo's own first) and of your user level that an agent loses lines of,
+ * Each file of `repo` (in its folders `folders`), and of your user level when they name the repo's own, that an agent loses lines of,
  * by its entry: for every folder a session reading that file starts in, the files it loads there in order, which win,
  * what the budget leaves and what stops the load; then the memory index's limits.
  */
-export function lostIn(repo: string, folders: readonly string[], plants: Plants = {}, of: readonly Loader[] = loaders()): Lost[] {
+export function lostIn(repo: string, folders: readonly string[], plants: Plants = {}, of: readonly Loader[] = shipped): Lost[] {
   const out: Lost[] = [];
   for (const l of of) {
     const { entry } = l;
@@ -209,7 +209,7 @@ export function lostIn(repo: string, folders: readonly string[], plants: Plants 
       if (!out.some((o) => o.agent === l.agent && o.path === path)) out.push({ agent: l.agent, name: l.name, version: l.version, path, line, text, cause, why, fix, ...(by ? { by } : {}) });
     };
     const said = `as ${l.name}'s facts for ${l.version} say`;
-    for (const folder of [...new Set([repo, ...folders])]) {
+    for (const folder of new Set(folders)) {
       const { loaded, shadowed } = launch(entry, mode, folder);
       // Only the files read from this folder itself, or a dot folder in it: one above it is judged where a session starts beside it.
       const here = (p: string): boolean => { const r = relative(folder, p); return !r.startsWith('..') && (!r.includes('/') || r.startsWith('.')); };
@@ -227,7 +227,7 @@ export function lostIn(repo: string, folders: readonly string[], plants: Plants 
         add(path, 1, lineAt(text, 1), 'shadowed', `${l.name} reads ${rel(by)} instead of ${rel(path)}${entry.setting ? ` (${entry.setting.name} is ${modeName})` : ''}, so line 1 of ${rel(path)} and every line after it never reach ${l.name} (${said}).`, `Move ${rel(path)}'s rules into ${rel(by)}${entry.setting ? `, or set ${entry.setting.name} in ${entry.setting.file} so both load` : ''}.`, rel(by));
       }
       let left = bytes;
-      for (const s of loaded) {
+      for (const s of entry.cap?.per === 'file' ? loaded.filter((x) => here(x.path)) : loaded) {
         const text = read(s.path) ?? '';
         // A blank file holds no rule and costs nothing.
         if (!text.trim()) continue;
@@ -235,7 +235,7 @@ export function lostIn(repo: string, folders: readonly string[], plants: Plants 
         const cap = entry.cap;
         if (cap && left !== undefined && bytes !== undefined) {
           if (cap.per === 'file') {
-            if (size > bytes && here(s.path)) add(s.path, 1, lineAt(text, 1), 'over_budget', `${rel(s.path)} is ${n(size)} bytes, over ${l.name}'s ${n(bytes)}-byte cap on one file, so ${l.name} skips it whole: line 1 and every line after it never reach it (${said}).`, `Split ${rel(s.path)} into files under ${n(bytes)} bytes.`);
+            if (size > bytes) add(s.path, 1, lineAt(text, 1), 'over_budget', `${rel(s.path)} is ${n(size)} bytes, over ${l.name}'s ${n(bytes)}-byte cap on one file, so ${l.name} skips it whole: line 1 and every line after it never reach it (${said}).`, `Split ${rel(s.path)} into files under ${n(bytes)} bytes.`);
           } else {
             const budget = plants.perFile ? bytes : left;
             const lost = budget <= 0 ? { line: 1 } : firstLost(text, { bytes: budget });
@@ -248,6 +248,7 @@ export function lostIn(repo: string, folders: readonly string[], plants: Plants 
         }
       }
     }
+    if (!folders.includes(repo)) continue;
     // Your user-level files: the first one an agent reads wins over the rest when it picks one.
     if (mode.user) {
       const user = entry.user.files.flatMap((f) => filesIn(dirname(expand(f, entry)), [f.slice(f.lastIndexOf('/') + 1)]));
@@ -269,7 +270,7 @@ export function lostIn(repo: string, folders: readonly string[], plants: Plants 
 }
 
 /** The files a session of agent `agent` started in `cwd` loads at its start, by its entry: undefined for an agent with none. */
-export function loadedAtStart(agent: string, cwd: string, of: readonly Loader[] = loaders()): string[] | undefined {
+export function loadedAtStart(agent: string, cwd: string, of: readonly Loader[] = shipped): string[] | undefined {
   const l = of.find((x) => x.agent === agent);
   if (!l) return undefined;
   const { mode } = modeOf(l.entry);
@@ -293,7 +294,7 @@ export function marksOf(path: string, line: number, lost: readonly Lost[], recor
   }
   return marks;
 }
-const shipped = loaders();
+export const shipped = loaders();
 const stemOf = new Map(shipped.map((l) => [l.adapter, l.agent]));
 const adapterOfName = (name: string): string => ADAPTERS[name] ?? name;
 /** The agent a recorded session ran, as its facts file names it. */
