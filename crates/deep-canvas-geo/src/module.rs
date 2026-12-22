@@ -156,24 +156,36 @@ fn lon_lat_grid() -> Vec<u8> {
 }
 
 fn log_spikes() -> Value {
-    let params = json!({"kind": "equirectangular", "center": [110, 34], "scale": 0.5});
-    let mut doc = fixture("geo-log-spikes", params);
-    doc["description"] = json!("Two cities' spikes on a log height scale.");
-    doc["camera"] = json!("cam");
-    doc["requires"]["modules"]["scene3d"] = json!("^1");
-    doc["items"]["cam"] = json!({"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a2",
-        "params": {"projection": "isometric", "target": [320, 0, 240], "view_width": 600}});
-    doc["items"]["spike"] = json!({"id": "spike", "kind": "scale@1", "name": "Spike height", "order": "a3",
-        "params": {"type": "log", "domain": [1, 1000], "range": [0, 50]}});
-    let people: Vec<u8> = [100.0f64, 900.0]
-        .iter()
-        .flat_map(|x| x.to_le_bytes())
-        .collect();
-    let cities = &mut doc["items"]["cities"]["params"];
-    cities["mark"] = json!("box");
-    cities["columns"]["people"] =
-        json!({"dtype": "f64", "len": 2, "data": deep_canvas::base64::encode(&people)});
-    cities["height"] = json!({"column": "people", "scale": "spike"});
+    let column = |v: &[f64]| {
+        let bytes: Vec<u8> = v.iter().flat_map(|x| x.to_le_bytes()).collect();
+        json!({"dtype": "f64", "len": v.len(), "data": deep_canvas::base64::encode(&bytes)})
+    };
+    let placed = json!({"lon": "lon", "lat": "lat", "scale": "geo"});
+    let item = |order: &str, kind: &str, params: Value| json!({"kind": kind, "name": kind, "order": order, "layer": "main", "params": params});
+    let mut doc = json!({"format": 1, "id": "geo-log-spikes", "profile": "scene",
+    "title": "The geo module's fixture geo-log-spikes",
+    "description": "Two places' spikes on a log height scale.", "size": [800, 600], "camera": "cam",
+    "seed": 1, "transport": {"span": "1s"},
+    "requires": {"modules": {"scene3d": "^1", "marks2d": "^1", "effects": "^1", "geo": "^1"}},
+    "layers": {"main": {"writer": "agent-a", "title": "Main", "order": "a0"}},
+    "items": {
+        "cam": item("a0", "camera@1", json!({"projection": "perspective", "position": [0, 520, 620],
+            "target": [0, 60, 0], "fov": 40, "near": 0.5, "far": 5000})),
+        "sky": item("a1", "sky@1", json!({"top": [0.15, 0.3, 0.75, 1], "low": [0.45, 0.6, 0.85, 1],
+            "ambient_top": [0.25, 0.25, 0.25], "ambient_low": [0.1, 0.1, 0.1]})),
+        "sun": item("a2", "light.sun@1", json!({"illuminance": 3, "color": [1, 1, 1], "shadow": false})),
+        "map": item("a3", "projection@1", json!({"kind": "equirectangular", "center": [0, 0], "scale": 100})),
+        "spike": item("a4", "scale@1", json!({"type": "log", "domain": [1, 1000], "range": [0, 50]})),
+        "spikes": item("a5", "marks@1", json!({"mark": "box", "n": 2,
+            "columns": {"lon": column(&[0.01, -0.02]), "lat": column(&[0.01, 0.02]), "people": column(&[100.0, 900.0])},
+            "encode": {"x": placed, "y": placed}, "height": {"column": "people", "scale": "spike"},
+            "paint": {"fill": {"role": "accent"}}})),
+    }});
+    for (id, item) in doc["items"].as_object_mut().into_iter().flatten() {
+        item["id"] = json!(id);
+    }
+    doc["items"]["sun"]["at"] = json!({"rot": [-45, 30, 0]});
+    doc["items"]["map"]["at"] = json!({"pos": [0, 0, 0]});
     doc
 }
 
