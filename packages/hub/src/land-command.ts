@@ -7,6 +7,7 @@ import { resolve } from 'node:path';
 import { call, notAnswered, UNDECIDED_CODES } from './client.js';
 import { hubControl } from './paths.js';
 import { minutes } from './check-queue.js';
+import { toApprove } from './start-command.js';
 import { startOf } from './wire.js';
 
 const LAND = 'Usage: deep land [judge] --repo <checkout> [--json]   judge each open PR on its merge with main, or land the PASSes in turn';
@@ -38,7 +39,7 @@ export async function landCommand(args: readonly string[]): Promise<number> {
   const judge = args[0] === 'judge';
   const rest = judge ? args.slice(1) : args;
   const repo = flag(rest, '--repo');
-  if (!repo || rest.some((a, i) => a.startsWith('-') && !['--repo', '--json'].includes(a) && rest[i - 1] !== '--repo')) {
+  if (!repo || rest.some((a, i) => !['--repo', '--json'].includes(a) && rest[i - 1] !== '--repo')) {
     process.stderr.write(`${LAND}\n`);
     return 2;
   }
@@ -57,12 +58,12 @@ export async function workCommand(args: readonly string[]): Promise<number> {
     const repo = resolve(flag(rest, '--repo') ?? '.');
     if (words === 'show') return send('work.show', { repo }, json ? undefined : shown);
     if (words === 'pause') return send('work.pause', { repo }, json ? undefined : (r) => `Paused: ${(r.paused as string[]).join(', ') || 'no run was running'}`);
-    return send('work.approve', { repo, scope: words }, json ? undefined
-      : (r) => `${String(r.ask)} asks you to approve the run; answer it with deep inbox answer ${String(r.ask)} allow`);
+    return send('work.approve', { repo, scope: words }, json ? undefined : toApprove);
   }
   const repo = flag(args, '--repo');
   const issues = (flag(args, '--issues') ?? '').split(',').filter(Boolean).map(Number);
-  if (!repo || !args.includes('--once') || !issues.length || issues.some((n) => !Number.isSafeInteger(n) || n <= 0)) {
+  const known = (a: string, i: number): boolean => ['--repo', '--issues', '--once', '--json'].includes(a) || ['--repo', '--issues'].includes(args[i - 1] ?? '');
+  if (!repo || !args.every(known) || !args.includes('--once') || !issues.length || issues.some((n) => !Number.isSafeInteger(n) || n <= 0)) {
     process.stderr.write(`${WORK}\n`);
     return 2;
   }

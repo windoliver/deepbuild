@@ -1,4 +1,5 @@
 import { StopReply } from './stop-reply.js';
+import { LateFailures } from './late-failures.js';
 import { recordRefusal } from './claim-refusal.js';
 import { plantedVerdict } from './planted-verdict.js';
 import { backgrounded, CHILD_PROMPT_AGENTS } from './hub-shared.js';
@@ -34,6 +35,7 @@ import { GateRecord, type GateAsk } from './gate-record.js';
 import { headOf, routeOf } from './session-facts.js';
 import { baseOf } from './dependencies.js';
 import { type ClaimCheck, type DefinitionState, type RunKey, type StatePin } from './gate-runner.js';
+import type { Standing } from './claim-types.js';
 import { partOfIssue, prUrlIn } from './pr-links.js';
 import { gatePrBodies } from './pr-commands.js';
 import { claimState, newestClaim, type ClaimState } from './verdict-chat.js';
@@ -54,13 +56,15 @@ export type { StopJudgingOptions } from './stop-judging-options.js';
 /** StopJudging: owns its domain state; services are resolved only when used. */
 export class StopJudging {
   private readonly reply: StopReply;
+  readonly late: LateFailures;
   private readonly gateRecord: GateRecord;
   constructor(private readonly options: StopJudgingOptions) {
     this.gateRecord = new GateRecord({ record: () => options.services.record, now: () => options.services.now(), events: options.events });
     const readclaimRequirements = () => this.claimRequirements;
     const readverdictWrites = () => this.verdictWrites;
     const readlanes = () => this.lanes;
-    this.reply = new StopReply({ settings: options.settings, services: options.services, events: options.events, kernel: options.kernel, schedule: options.schedule, delivery: options.delivery, state: options.state, judging: () => ({ judging: (meta) => this.judging(meta), laneOf: (claim, until) => this.laneOf(claim, until), requirementsOf: (session) => this.requirementsOf(session), completion: (meta, claim, sendBack) => this.completion(meta, claim, sendBack), prDelivery: (judged) => this.prDelivery(judged), noWorkOnce: (session, claim) => this.noWorkOnce(session, claim), stallGate: (meta, claim, sendBack) => this.stallGate(meta, claim, sendBack), sizedAt: (claim, meta, deadline) => this.sizedAt(claim, meta, deadline), idleOrResumed: (meta, judged, sentBack) => this.idleOrResumed(meta, judged, sentBack), questionHolds: (session) => this.questionHolds(session), slowStop: (meta, r, claim, held, turnEnds) => this.slowStop(meta, r, claim, held, turnEnds), provisionalCarried: (session) => this.provisionalCarried(session), smallestOf: (claim) => this.smallestOf(claim), stopHold: (meta, r, until) => this.stopHold(meta, r, until), stillNeeded: (meta, claim) => this.stillNeeded(meta, claim), judgedLine: (live) => this.judgedLine(live), heldLine: (session, line) => this.heldLine(session, line), get claimRequirements() { return readclaimRequirements(); }, get verdictWrites() { return readverdictWrites(); }, get lanes() { return readlanes(); } }) });
+    this.late = new LateFailures(options, this);
+    this.reply = new StopReply({ settings: options.settings, services: options.services, events: options.events, kernel: options.kernel, schedule: options.schedule, delivery: options.delivery, state: options.state, judging: () => ({ late: this.late, judging: (meta) => this.judging(meta), laneOf: (claim, until, slowToo) => this.laneOf(claim, until, slowToo), requirementsOf: (session) => this.requirementsOf(session), completion: (meta, claim, sendBack) => this.completion(meta, claim, sendBack), prDelivery: (judged) => this.prDelivery(judged), noWorkOnce: (session, claim) => this.noWorkOnce(session, claim), stallGate: (meta, claim, sendBack) => this.stallGate(meta, claim, sendBack), sizedAt: (claim, meta, deadline) => this.sizedAt(claim, meta, deadline), idleOrResumed: (meta, judged, sentBack) => this.idleOrResumed(meta, judged, sentBack), questionHolds: (session) => this.questionHolds(session), slowStop: (meta, r, claim, held, turnEnds) => this.slowStop(meta, r, claim, held, turnEnds), provisionalCarried: (session) => this.provisionalCarried(session), smallestOf: (claim) => this.smallestOf(claim), stopHold: (meta, r, until) => this.stopHold(meta, r, until), stillNeeded: (meta, claim) => this.stillNeeded(meta, claim), judgedLine: (live) => this.judgedLine(live), heldLine: (session, line) => this.heldLine(session, line), get claimRequirements() { return readclaimRequirements(); }, get verdictWrites() { return readverdictWrites(); }, get lanes() { return readlanes(); } }) });
   }
 
   /** The commands each claim's final message told you to run, which its gate ran as the agent's own checks (#323). */
@@ -141,13 +145,12 @@ export class StopJudging {
    */
   letGo(session: string): void {
     const live = this.options.state().live.get(session);
-    const told = this.options.delivery().routes.get(session)?.slowClaims ?? [];
     for (const [claim, k] of this.kept) {
-      if (k.session !== session || !k.laned || this.verdictWrites.has(claim) || told.includes(claim) || (live && live.turn === k.turn) || this.options.services.gate.holds(claim)) continue;
+      if (k.session !== session || !k.laned || this.verdictWrites.has(claim) || (live && live.turn === k.turn) || this.options.services.gate.holds(claim)) continue;
       const task = this.claimScopes.get(claim)?.task;
       this.kept.delete(claim);
       plantedKeeps(this.options.settings.plant, 'churn-keeps-claim-lane', claim, this.lanes.get(claim));
-      for (const of of [this.told, this.lanes, this.claimRequirements, this.claimScopes, this.paidChecks, this.unresolvedTargets, this.kindChecks, this.verdictsMade]) of.delete(claim);
+      for (const of of [this.told, this.lanes, this.claimRequirements, this.claimScopes, this.paidChecks, this.unresolvedTargets, this.kindChecks, this.verdictsMade, this.late]) of.delete(claim);
       this.watchOnlyClaims.delete(claim);
       this.options.services.canvasSide.letGo(claim);
       if (task !== undefined) this.options.services.openItems.letGo(task);
@@ -291,28 +294,37 @@ export class StopJudging {
     const left = await this.options.services.tasks.leftOf(s.task) ?? [];
     const decision = await this.gateRecord.decisionOf(ask);
     const items = left.map((r) => ({ id: r.id, text: r.text, needs: r.check ? `its check ${r.check} to pass${r.paid ? `, a ${r.paid} the issue's budget pays for` : ''}` : 'a check that proves it' }));
-    const ts = this.options.services.now();
+    const ts = this.options.services.now(), title = `The rest of ${s.task}: ${items.map((i) => i.text).join('; ') || 'nothing left'}`.slice(0, 200);
     await this.options.events.append(this.options.events.connection('core', { session: s.session, agent: s.agent }), {
       v: 1, id: ulid(ts), kind: 'issue.drafted', ts, subject: ask,
       data: {
-        task_ref: s.task, issue: s.task, because: 'split', decision, title: `The rest of ${s.task}: ${items.map((i) => i.text).join('; ') || 'nothing left'}`.slice(0, 200), items,
+        task_ref: s.task, issue: s.task, because: 'split', decision, title, items,
         follow_up: `File this issue for what the split moved out of ${s.task}; ${s.task} closes with what's proven.`,
       },
     });
+    this.showDraft(s.session, title, items);
+  }
+
+  private showDraft(session: string, title: string, items: readonly { text: string; needs: string }[]): void {
+    const cwd = this.options.state().live.get(session)?.cwd;
+    if (!cwd || !items.length) return;
+    this.options.delivery().later(session, cwd, `DeepBuild: a new issue is drafted and not filed. Give the person its title and items in your final message, to file or have you file: "${title}". ${items.map((i) => `${i.text}: needs ${i.needs}`).join('; ')}.`);
+    this.options.delivery().offer(session);
   }
 
   /** A switch you decided stays off (#325): the decision is saved with its follow-up, a drafted issue to turn it on. */
   private async followUp(ask: string, off: { name: string; deployed: string; task: string; issue: number; session: string; agent: string }): Promise<void> {
     const decision = await this.gateRecord.decisionOf(ask);
-    const ts = this.options.services.now();
+    const ts = this.options.services.now(), title = `Turn ${off.name} on where it's deployed`;
+    const items = [{ id: off.name, text: `${off.name} is on where it's deployed`, needs: `${off.name} switched on in ${off.deployed}, and #${off.issue}'s checks run again with it on` }];
     await this.options.events.append(this.options.events.connection('core', { session: off.session, agent: off.agent }), {
       v: 1, id: ulid(ts), kind: 'issue.drafted', ts, subject: ask,
       data: {
-        task_ref: off.task, issue: `#${off.issue}`, because: 'switch', decision, title: `Turn ${off.name} on where it's deployed`,
-        items: [{ id: off.name, text: `${off.name} is on where it's deployed`, needs: `${off.name} switched on in ${off.deployed}, and #${off.issue}'s checks run again with it on` }],
+        task_ref: off.task, issue: `#${off.issue}`, because: 'switch', decision, title, items,
         follow_up: `Turn ${off.name} on in ${off.deployed} and check #${off.issue}'s change with it on: you decided it stays off for now${decision ? ` (${decision})` : ''}.`,
       },
     });
+    this.showDraft(off.session, title, items);
   }
 
   /**
@@ -367,7 +379,7 @@ export class StopJudging {
           }
           if (asked?.answer === 'stay-off') continue;
           const open = asked?.status === 'open' || asked?.status === 'later';
-          refused.push(`${w.name} (${w.state === 'off' ? 'off' : 'unset'} in ${spec.switches.deployed}): ${open ? "decide whether it stays off; you're asked in your inbox" : 'the pull request stays at Part of until the switch is on'}`);
+          refused.push(`${w.name} (${w.state === 'off' ? 'off' : 'unset'} in ${spec.switches.deployed}): ${open ? 'the person is asked whether it stays off' : 'the pull request stays at Part of until the switch is on'}`);
         }
         if (refused.length) return `DeepBuild blocked this: the pull request can't say Closes #${issue} while the change ships behind ${refused.join('; ')}. ${instead}.`;
       }
@@ -629,7 +641,7 @@ export class StopJudging {
     await this.options.events.append(core, { v: 1, id: ulid(ts), kind: 'claim.stalled', ts, subject: claim, data: { claim, rule } });
     const left = await this.options.services.tasks.leftOf(task) ?? [];
     const named = left.length ? left.map((r) => `${r.id} ("${r.text}")`).join(', ') : 'its open items';
-    const question = `The claim on ${task} stalled: ${rule} and no new passing evidence, with ${named} still open, so DeepBuild stopped sending the agent back. Split the issue (what's proven closes now, and the rest moves to a new issue with what each item needs), fund the live runs it needs, or accept what's proven?`;
+    const question = `The claim on ${task} stalled: ${rule} and no new passing evidence, with ${named} still open, so DeepBuild stopped sending the agent back. A split drafts a new issue for the rest, for you to file.`;
     const ask = await this.options.services.asks.raise(core, 'claim.stalled', {
       action: { kind: 'claim.stalled', task }, kind: 'exception', may_answer: 'trusted_path', question,
       options: [{ id: 'split', label: "Split the issue: what's proven closes now", decision: 'none' }, { id: 'fund', label: 'Fund the live runs it needs', decision: 'none' }, { id: 'accept', label: "Accept what's proven", decision: 'none' }],
@@ -662,30 +674,37 @@ export class StopJudging {
   }
 
   /**
-   * A claim's fast lane as the stop's hold sees it (#29), waited for until `until`: the validity gate's findings and a
-   * fast-lane check that failed send the claim back, naming what's missing or which check failed.
+   * A claim's fast lane as the stop's hold sees it (#29), waited for until `until`: the validity gate's findings and each
+   * check known to have failed by then send the claim back, naming what's missing or which check failed.
    */
-  async laneOf(claim: string, until: number): Promise<{ fast: string[]; slow: string[]; readyAt: number; budgetCost?: string[]; changed?: boolean; sendBack?: string } | undefined> {
+  async laneOf(claim: string, until: number, slowToo: boolean): Promise<{ fast: string[]; slow: string[]; unjudged: string[]; readyAt: number; budgetCost?: string[]; changed?: boolean; sendBack?: string } | undefined> {
     const lane = this.lanes.get(claim);
     if (!lane) return undefined;
     let timer: NodeJS.Timeout | undefined;
     const late = new Promise<undefined>((done) => { timer = setTimeout(() => done(undefined), Math.max(0, until - Date.now())); });
     const ran = await Promise.race([lane.catch(() => undefined), late]).finally(() => clearTimeout(timer));
     if (!ran) return undefined;
-    // A send-back is a FAIL's (or a BLOCKED's cause): an INVALID names a check or a definition the agent can't change,
-    // so it is recorded for a person, never sent back.
-    // A definition still to lock, or held by a cause outside the code, is never a send-back (#322).
-    const failed = this.options.services.gate.standing(claim).filter((c) => c.lane === 'fast' && (c.result === 'FAIL' || (c.result === 'BLOCKED' && c.holds)));
-    // The message names the missing proof precisely (#322): each requirement left unproven, by its ID and text, with
-    // the check that fails it, or the spec's check by name; never just "tests failed".
-    const named = this.claimRequirements.get(claim);
-    const sendBack = ran.findings.length ? `DeepBuild sent this claim back before any check ran:\n${ran.findings.map((f) => `- ${f}`).join('\n')}`
-      : failed.length ? `DeepBuild sent this claim back: ${failed.map((c) => {
-        const reqs = c.covers.map((req) => named?.get(req)).filter((q): q is { id: string; text: string } => q !== undefined), said = `${c.check} ${c.result}${c.smallest ? `: ${c.smallest}` : ''}`;
-        if (this.told.get(claim)?.has(c.check)) return `the command your final message tells you to run, \`${c.check}\`, ${c.result === 'FAIL' ? 'fails' : c.result}:\n${this.options.services.gate.outputOf(claim, c.check)}`;
+    const sendBack = ran.findings.length ? `DeepBuild sent this claim back before any check ran:\n${ran.findings.map((f) => `- ${f}`).join('\n')}` : this.sentBackFor(claim, (c) => c.lane === 'fast' || (slowToo && !c.stale));
+    const unjudged = this.options.services.gate.standing(claim).filter((c) => c.result === 'pending' || (c.lane === 'slow' && !slowToo)).map((c) => c.check);
+    return { fast: ran.fast, slow: ran.slow, unjudged, readyAt: ran.readyAt, ...(ran.budgetCost ? { budgetCost: ran.budgetCost } : {}), ...(ran.changed === undefined ? {} : { changed: ran.changed }), ...(sendBack ? { sendBack } : {}) };
+  }
+
+  /**
+   * What a lane's checks send a claim back with, or nothing: each requirement left unproven, or the spec's check by name,
+   * with what the run printed (#322). An INVALID, a definition still to lock and a failure main shares aren't the agent's.
+   */
+  sentBackFor(claim: string, of: (check: Standing) => boolean): string | undefined {
+    const gate = this.options.services.gate, named = this.claimRequirements.get(claim);
+    const failed = gate.standing(claim).filter((c) => of(c) && (c.result === 'FAIL' || (c.result === 'BLOCKED' && c.holds && !c.inherited)));
+    return failed.length
+      ? `DeepBuild sent this claim back: ${failed.map((c) => {
+        const reqs = c.covers.map((req) => named?.get(req)).filter((q): q is { id: string; text: string } => q !== undefined);
+        if (this.told.get(claim)?.has(c.check)) return `the command your final message tells you to run, \`${c.check}\`, ${c.result === 'FAIL' ? 'fails' : c.result}:\n${gate.outputOf(claim, c.check)}`;
+        const printed = c.why?.startsWith('(run): ') ? gate.outputOf(claim, c.check).trim() : '';
+        const said = `${c.check} ${c.result}${c.why ? `: ${c.why}` : ''}${printed ? `, printing:\n${printed}\n` : ''}`;
         return reqs.length ? `${reqs.map((q) => `${q.id} ("${q.text}")`).join(' and ')} ${reqs.length === 1 ? 'is' : 'are'} unproven: its check ${said}` : `the repo's spec check ${said}`;
-      }).join('; ')}.` : undefined;
-    return { fast: ran.fast, slow: ran.slow, readyAt: ran.readyAt, ...(ran.budgetCost ? { budgetCost: ran.budgetCost } : {}), ...(ran.changed === undefined ? {} : { changed: ran.changed }), ...(sendBack ? { sendBack } : {}) };
+      }).join('; ')}.`
+      : undefined;
   }
 
   /**
@@ -710,11 +729,9 @@ export class StopJudging {
    */
   async slowStop(meta: HookMeta, r: Routes, claim: string, held: number, turnEnds: () => Promise<void>): Promise<string | undefined> {
     const timeoutS = stopTimeoutS(this.options.services.root.dir) ?? 600;
-    const slowClaims = (r.slowClaims ??= []);
     const verdictLater = async (why: string) => {
       // A claim the agent stopped on again is told once, and said once.
-      if (slowClaims.includes(claim)) return;
-      slowClaims.push(claim);
+      if (this.late.has(claim)) return;
       await this.options.events.appendReading(meta.session, meta.agent, `This stop isn't held: ${why}. Its verdict comes with your next message.`, undefined, 'stop_not_held').catch(() => undefined);
     };
     // Something already sends the agent on: the turn isn't ending, so no slow check starts.
@@ -738,23 +755,10 @@ export class StopJudging {
     while (Date.now() < held && this.options.services.gate.slowStanding(claim, waits).pending) {
       await this.options.services.gate.slowEnded(claim, Math.min(held, Date.now() + 500));
       // An answer goes back at once; the check's verdict then comes with your next message.
-      if (r.sendBacks.length || (await waiting()).length) { if (!slowClaims.includes(claim)) slowClaims.push(claim); return undefined; }
+      if (r.sendBacks.length || (await waiting()).length) return undefined;
     }
-    const standing = this.options.services.gate.slowStanding(claim, waits);
-    if (standing.pending) { await verdictLater(`its checks were still going when the hold ended, 5 s before Codex's Stop hook timeout, ${timeoutS} s`); return undefined; }
-    return standing.failed.length ? `DeepBuild sent this claim back: ${standing.failed.join(', ')}.` : undefined;
-  }
-
-  /** The verdicts of the slow checks no stop was held for, once each has ended: what a prompt carries, or nothing. */
-  slowVerdicts(r: Routes): string | undefined {
-    const told: string[] = [];
-    r.slowClaims = (r.slowClaims ?? []).filter((claim) => {
-      const { pending, failed } = this.options.services.gate.slowStanding(claim);
-      if (pending) return true;
-      if (failed.length) told.push(`DeepBuild sent this claim back: ${failed.join(', ')}.`);
-      return false;
-    });
-    return told.join('\n') || undefined;
+    if (this.options.services.gate.slowStanding(claim, waits).pending) { await verdictLater(`its checks were still going when the hold ended, 5 s before Codex's Stop hook timeout, ${timeoutS} s`); return undefined; }
+    return this.sentBackFor(claim, (c) => c.lane === 'slow' && !c.stale && !waits.includes(c.check));
   }
 
   /** A stop held while the agent left a question: what it is sent back with, or nothing. */
@@ -841,9 +845,10 @@ export class StopJudging {
     // With none, the turn's claim stands while nothing changed since it: a stop after a send-back that changed code
     // claims anew, for the turn's own task.
     if (live.claim && live.claimTurn === live.turn && !live.workedSinceClaim) {
-      // An agent paseo runs with no hooks of its own claims through deep_claim alone: its turn's end runs the gate on
-      // that claim, the repo's spec checks at its commit (#55).
-      if (unseenTools(meta.agent) && !this.lanes.has(live.claim)) await this.specClaim(meta, live.claim, 'pending');
+      // A claim deep_claim made that no task's definition judged: its turn's end runs the gate on it, the repo's spec
+      // checks at its commit. An agent paseo runs with no hooks of its own claims that way alone (#55).
+      const paseo = unseenTools(meta.agent);
+      if ((paseo || live.claimedInTurn) && !this.lanes.has(live.claim)) await this.specClaim(meta, live.claim, paseo);
       return live;
     }
     // The head as the turn's last commits left it, read by the chain follow() started.
@@ -870,9 +875,8 @@ export class StopJudging {
     if (!locked && !(await this.specRan(s.cwd, claim))) return;
     if (this.ranClaims.has(claim)) return;
     this.ranClaims.add(claim);
-    const [opened] = locked ? [] : await this.options.services.record.raw(`SELECT 1 FROM definitions WHERE task_ref = ? UNION ALL SELECT 1 FROM events e, json_each(e.data, '$.tasks') t WHERE e.kind = 'user.ask' AND t.value = ? LIMIT 1`, [row.task, row.task]);
     if (locked) await this.options.services.tasks.judgeMade(session, s.agent, s.cwd, row.task, claim);
-    else await this.specClaim({ session, cwd: s.cwd, agent: s.agent } as HookMeta, claim, opened ? 'pending' : 'none');
+    else await this.specClaim({ session, cwd: s.cwd, agent: s.agent } as HookMeta, claim, false);
     await this.lanes.get(claim)?.catch(() => undefined);
     await this.options.services.gate.turnEnded(claim, [], this.options.services.now(), { session, origin: 'person', due: null, starter: 'claim' });
   }
@@ -885,13 +889,16 @@ export class StopJudging {
   }
 
   /** A deep_claim with no locked definition, of a session paseo's plugin gates or one deep_run ran every spec check for, judged on the repo's spec against where the folder's HEAD left the default branch (#5369), never a commit the agent named (#1864). */
-  private async specClaim(meta: HookMeta, claim: string, definition: DefinitionState): Promise<void> {
+  private async specClaim(meta: HookMeta, claim: string, waits: boolean): Promise<void> {
     const [row] = (await this.options.services.record.raw(`SELECT data FROM events WHERE id = ? AND kind = 'claim.made'`, [claim.slice('claim:'.length)])) as { data: string }[];
     if (!row) return;
     const d = JSON.parse(row.data) as Obj;
     const commit = typeof d.commit === 'string' ? d.commit : '0'.repeat(40);
     const base = (await baseOf(meta.cwd)) ?? '0'.repeat(40);
-    await this.runClaim({ claim, session: meta.session, task: String(d.task_ref), commit, base, cwd: meta.cwd, deliverables: [], requirements: [], checks: [], definition });
+    const task = String(d.task_ref);
+    const [opened] = await this.options.services.record.raw(`SELECT 1 FROM definitions WHERE task_ref = ? UNION ALL SELECT 1 FROM events e, json_each(e.data, '$.tasks') t WHERE e.kind = 'user.ask' AND t.value = ? LIMIT 1`, [task, task]);
+    const spec = waits || opened ? undefined : await approvedSpec(meta.cwd, base, this.options.services.record).catch(() => undefined);
+    await this.runClaim({ claim, session: meta.session, task, commit, base, cwd: meta.cwd, deliverables: [], requirements: [], checks: [], definition: spec && approvedChecks(spec).length > 0 ? 'none' : 'pending' });
   }
 
   /** The turn's task: the one the prompt that opened the turn named, kept at the prompt; after a restart, the newest a person named; else the session's own. */
@@ -939,8 +946,9 @@ export class StopJudging {
     // Judged here once: a later wake's stop with no work in it doesn't judge it again.
     live.judged = false;
     if (!judged?.claim) return;
-    await this.laneOf(judged.claim, Date.now() + STOP_HOLD_MS);
+    await this.laneOf(judged.claim, Date.now() + STOP_HOLD_MS, true);
     await this.options.services.gate.turnEnded(judged.claim, [...live.background.values()].map((x) => x.what), this.options.services.now(), { session, origin: live.turnFrom, due: null, starter: 'claim' }).catch(() => undefined);
+    await this.late.follow(session, judged.claim);
   }
 
   /**
@@ -1273,7 +1281,7 @@ export class StopJudging {
    * recorded, through the gate; recorded as verdict.made once it isn't pending, and again each time it changes as
    * pending results land. The line in the chat and the receipt read it from the record.
    */
-  async judged(claim: string): Promise<void> {
+  private async writeVerdict(claim: string): Promise<void> {
     // A claim let go keeps the verdict the record holds (#1866), which only what comes of its session and its task moves.
     const held = this.kept.has(claim);
     this.options.services.gate.writing(claim);
@@ -1340,6 +1348,11 @@ export class StopJudging {
       return;
     }
     this.options.services.gate.written(claim);
+  }
+
+  async judged(claim: string): Promise<void> {
+    await this.writeVerdict(claim);
+    await this.late.landed(claim);
   }
 
   /** A claim's newest recorded verdict, when it passed (#1866): what the record holds of a claim let go. */

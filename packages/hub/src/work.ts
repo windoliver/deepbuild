@@ -164,13 +164,13 @@ export class Work {
   // ---- The commands.
 
   /** `deep work "<scope>"`: its words as #1330's bounds, raised as the same `start.approve` ask, and the run recorded. */
-  async approve(params: Obj, caller: Parameters<Starts['approve']>[1]): Promise<{ ask: string; bounds: Obj }> {
+  async approve(params: Obj, caller: Parameters<Starts['approve']>[1]): Promise<{ ask: string; question?: string; bounds: Obj }> {
     const words = typeof params.scope === 'string' ? params.scope : '';
     const bounds = scopeOf(words, this.o.now());
     if (typeof bounds === 'string') throw new Refused(refusal('type', '/params/scope', bounds, words));
-    const { ask } = await this.o.starts().approve({ repo: params.repo, ...bounds, lands: typeof params.repo === 'string' && this.o.spaces().idAt(params.repo) ? 'workspace' : true }, caller);
-    await this.o.appendCore('work.run', { ask, step: 'asked', scope: words.slice(0, 2000) }, { subject: ask });
-    return { ask, bounds };
+    const asked = await this.o.starts().approve({ repo: params.repo, ...bounds, lands: typeof params.repo === 'string' && this.o.spaces().idAt(params.repo) ? 'workspace' : true }, caller);
+    await this.o.appendCore('work.run', { ask: asked.ask, step: 'asked', scope: words.slice(0, 2000) }, { subject: asked.ask });
+    return { ...asked, bounds };
   }
   /** A run your yes on a brief's card approved (#1342): the same bounds and record, under that card's ask, with no ask of its own. */
   async under(ask: string, folder: string, words: string): Promise<void> {
@@ -378,7 +378,7 @@ export class Work {
     const question = `${change.name} for #${issue} is held, and only you can clear it: ${held.unblocks.join(' ')}`.slice(0, 2000);
     const handle = await this.o.asks().raise({ writer: 'core', actor: 'you', scope: 'you' }, 'check.unblock', {
       kind: 'unblock', may_answer: 'verified_channel', question,
-      options: [{ id: 'done', label: 'I did it', decision: 'none' }, { id: 'wait', label: 'Leave it waiting', decision: 'none' }],
+      options: [{ id: 'done', label: 'I did it', decision: 'none' }, { id: 'wait', label: 'Leave it waiting', decision: 'none' }, { id: 'agent', label: 'The agent can do it', decision: 'none' }],
       recommended: 'done', deadline: this.o.now() + DAY, fallback: 'you', default: 'wait', provisional: false, owner: 'you', key: pin, pinned_to: { kind: 'commit', ref: change.head },
       steps: [...held.unblocks.map((u) => u.slice(0, 8192)), `Answer "I did it": ${change.name}'s merge with ${change.main} is judged again`], where: 'this machine',
       why: `${change.verdict} on ${change.name}'s merge with ${change.main} reads ${held.reason}`.slice(0, 8192), unblocks: [held.claim], proves: `${change.verdict} on ${change.name}`,
