@@ -162,12 +162,12 @@ fn log_spikes() -> Value {
     };
     let placed = json!({"lon": "lon", "lat": "lat", "scale": "geo"});
     let item = |order: &str, kind: &str, params: Value| json!({"kind": kind, "name": kind, "order": order, "layer": "main", "params": params});
-    let mut doc = json!({"format": 1, "id": "geo-log-spikes", "profile": "scene",
+    let mut doc = json!({"format": 1, "profile": "scene",
     "title": "The geo module's fixture geo-log-spikes",
     "description": "Two places' spikes on a log height scale.", "size": [800, 600], "camera": "cam",
     "seed": 1, "transport": {"span": "1s"},
     "requires": {"modules": {"scene3d": "^1", "marks2d": "^1", "effects": "^1", "geo": "^1"}},
-    "layers": {"main": {"writer": "agent-a", "title": "Main", "order": "a0"}},
+    "layers": {"main": {"writer": "agent:thread-alpha", "title": "Main", "order": "a0"}},
     "items": {
         "cam": item("a0", "camera@1", json!({"projection": "perspective", "position": [0, 520, 620],
             "target": [0, 60, 0], "fov": 40, "near": 0.5, "far": 5000})),
@@ -186,7 +186,7 @@ fn log_spikes() -> Value {
     }
     doc["items"]["sun"]["at"] = json!({"rot": [-45, 30, 0]});
     doc["items"]["map"]["at"] = json!({"pos": [0, 0, 0]});
-    doc
+    json!({"profile": "scene", "document": doc, "calls": [{"call": "read", "doc": "geo-log-spikes"}]})
 }
 
 fn register(r: &mut Registrar) {
@@ -287,5 +287,5 @@ fn register(r: &mut Registrar) {
     );
     r.fixture("geo-log-spikes", log_spikes(), None)
         .planted()
-        .sidecar(json!({"codes": [HEIGHT_SCALE, "unknown_kind"], "checks": [{"kind": "document.validate"}]}));
+        .sidecar(json!({"codes": [HEIGHT_SCALE], "checks": [{"kind": "document.validate"}]}));
 }
