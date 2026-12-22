@@ -5,8 +5,8 @@ pub(super) fn dfg_table() -> Vec<[f32; 4]> {
         let rough = f64::from(j) / 31.0;
         let a = (rough * rough).max(1e-4);
         let a2 = a * a;
-        let mut row = [[0.0; 32]; 2];
-        for i in 0..32 {
+        let mut row = [[0.0; 2]; 32];
+        for (i, sent) in row.iter_mut().enumerate() {
             let nv = (i as f64 / 31.0).max(1.0 / 64.0);
             let v = [(1.0 - nv * nv).sqrt(), 0.0, nv];
             let (mut sa, mut sb) = (0.0, 0.0);
@@ -29,13 +29,12 @@ pub(super) fn dfg_table() -> Vec<[f32; 4]> {
                 sa += (1.0 - fc) * g;
                 sb += fc * g;
             }
-            row[0][i] = sa / f64::from(N);
-            row[1][i] = sb / f64::from(N);
+            *sent = [sa / f64::from(N), sb / f64::from(N)];
         }
-        let [mean_a, mean_b] = row.map(|e| crate::path_tables::average(&e));
-        for i in 0..32 {
-            let entry = [row[0][i], row[1][i], mean_a, mean_b];
-            out[j as usize * 32 + i] = entry.map(|x| x as f32);
+        let [mean_a, mean_b] =
+            [0, 1].map(|k| crate::path_tables::average(&row.map(|sent| sent[k])));
+        for (entry, [sent_a, sent_b]) in out[j as usize * 32..].iter_mut().zip(row) {
+            *entry = [sent_a, sent_b, mean_a, mean_b].map(|x| x as f32);
         }
     }
     out
