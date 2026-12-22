@@ -1,0 +1,12 @@
+{
+  "crates/deep-player/web/element.js": [
+    {
+      "find": [
+        "    this.#player.frame(this.#t);"
+      ],
+      "wrong": [
+        "    this.#player.frame(Math.min(this.#t, this.#duration - 1 / 705600000));"
+      ]
+    }
+  ]
+}
