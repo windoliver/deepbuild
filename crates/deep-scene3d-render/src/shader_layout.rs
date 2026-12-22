@@ -87,6 +87,21 @@ const SCENE: &[&str] = &[
     "inset.wgsl",
 ];
 
+const PATH: &[&str] = &[
+    "path_sobol.wgsl",
+    "path_bsdf.wgsl",
+    "path_fiber.wgsl",
+    "thin_film.wgsl",
+    "path.wgsl",
+    "path_media.wgsl",
+    "path_walk.wgsl",
+    "tree_node.wgsl",
+    "path_sky.wgsl",
+    "path_lamps.wgsl",
+    "path_stop.wgsl",
+    "path_probe.wgsl",
+];
+
 /// A pass whose module is one file.
 macro_rules! alone {
     ($($name:literal),* $(,)?) => {
@@ -118,10 +133,14 @@ pub(crate) fn lane() -> &'static Lane {
                 concat!(include_str!("inset_unlit.wgsl"), include_str!("inset.wgsl")),
             ),
             Module::new(&["sss.rs"], crate::sss::SHADER),
-            Module::new(&["rays.wgsl"], crate::rays::shader(&[], false)),
+            Module::new(PATH, crate::path::probe_shader()),
+            Module::new(
+                &["rays.wgsl", "tree_node.wgsl"],
+                crate::rays::shader(&[], false),
+            ),
             Module::new(
                 Box::leak(
-                    [SCENE, &["rays.wgsl", "rays/light.wgsl"]]
+                    [SCENE, &["rays.wgsl", "tree_node.wgsl", "rays/light.wgsl"]]
                         .concat()
                         .into_boxed_slice(),
                 ),

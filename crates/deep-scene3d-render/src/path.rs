@@ -2,19 +2,26 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 
 use bytemuck::{Pod, Zeroable};
-use deep_canvas_scene3d::light::{AlphaMode, LightKind, Material};
+use deep_canvas_scene3d::light::{AlphaMode, Material};
 use deep_canvas_scene3d::scene::{Scene, Shape, Solid};
 use deep_gpu::counted::Wgpu;
 use deep_gpu::device::Device;
 
 use crate::Renderer;
 
+mod lamps;
+mod sky;
+mod stop;
+
+use lamps::{lum, scale_of, Lamps};
+use stop::{batches, Tile, TILE};
+pub use stop::{Stop, Tiles};
+
 pub const PASS: &str = "scene3d.path";
 const FLOATS: u64 = crate::mesh::FLOATS as u64;
 const SEEN: u32 = 0x80;
 const CASTS: u32 = 1;
 const SETS: u32 = 6;
-const SKY_FLOATS: u64 = 4129;
 const RAYS_PER_BATCH: u64 = 1 << 24;
 const READ_PIXELS: u64 = 1 << 19;
 const M_UNLIT: u32 = 1;
@@ -22,7 +29,7 @@ const M_HAIR: u32 = 2;
 const I_PASS: u32 = 4;
 const I_CLEAR: u32 = 8;
 const TIE_SHIFT: u32 = 8;
-const SOURCES: [&str; 7] = [
+const SOURCES: [&str; 11] = [
     include_str!("path_sobol.wgsl"),
     include_str!("path_bsdf.wgsl"),
     include_str!("path_fiber.wgsl"),
@@ -30,11 +37,15 @@ const SOURCES: [&str; 7] = [
     include_str!("path.wgsl"),
     include_str!("path_media.wgsl"),
     include_str!("path_walk.wgsl"),
+    include_str!("tree_node.wgsl"),
+    include_str!("path_sky.wgsl"),
+    include_str!("path_lamps.wgsl"),
+    include_str!("path_stop.wgsl"),
 ];
 const PROBE: &str = include_str!("path_probe.wgsl");
 const RESOLVE: &str = include_str!("path_resolve.wgsl");
 
-pub const PLANTED: [(&str, u32); 13] = [
+pub const PLANTED: [(&str, u32); 16] = [
     ("path_cut_short", 1),
     ("roulette_without_reweight", 2),
     ("final_camera_off_2deg", 4),
@@ -48,6 +59,9 @@ pub const PLANTED: [(&str, u32); 13] = [
     ("specular_pdf_without_jacobian", 1024),
     ("fiber_draws_uniform_sphere", 2048),
     ("final_light_1ev_bright", 8192),
+    ("sky_pdf_ignores_solid_angle", 16384),
+    ("stop_on_tile_mean", 32768),
+    ("halves_by_parity", 65536),
 ];
 
 pub fn planted_bits(name: &str) -> u32 {
@@ -58,7 +72,7 @@ pub fn planted_bits(name: &str) -> u32 {
         .sum()
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Final {
     pub samples: u32,
     pub bounces: u32,
@@ -67,6 +81,7 @@ pub struct Final {
     pub frame: u32,
     pub planted: u32,
     pub batch: u32,
+    pub stop: Option<Stop>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -80,6 +95,7 @@ pub struct Traced {
     pub normal: Vec<[f32; 3]>,
     pub hits: Vec<f32>,
     pub ids: Vec<u32>,
+    pub tiles: Tiles,
 }
 
 pub type Shutter = Vec<BTreeMap<String, [[f64; 4]; 3]>>;
@@ -95,6 +111,7 @@ pub fn models(scene: &Scene) -> BTreeMap<String, [[f64; 4]; 3]> {
 pub type Finish =
     std::sync::Arc<dyn Fn(&Final, &Traced) -> Result<Vec<[f32; 4]>, String> + Send + Sync>;
 
+deep_gpu::paired! { path_mat: "path.wgsl", Mat;
 #[repr(C)]
 #[derive(Clone, Copy, Default, Pod, Zeroable)]
 pub struct Mat {
@@ -112,7 +129,9 @@ pub struct Mat {
     pub hair2: [f32; 4],
     pub info: [u32; 4],
 }
+}
 
+deep_gpu::paired! { path_inst: "path.wgsl", Inst;
 #[repr(C)]
 #[derive(Clone, Copy, Default, Pod, Zeroable)]
 struct Inst {
@@ -125,19 +144,9 @@ struct Inst {
     seed: u32,
     slot: u32,
 }
-
-#[repr(C)]
-#[derive(Clone, Copy, Default, Pod, Zeroable)]
-struct PLight {
-    pos: [f32; 4],
-    dir: [f32; 4],
-    color: [f32; 4],
-    right: [f32; 4],
-    up: [f32; 4],
-    info: [u32; 4],
-    pick: [f32; 4],
 }
 
+deep_gpu::paired! { path_params: "path.wgsl", Params;
 #[repr(C)]
 #[derive(Clone, Copy, Default, Pod, Zeroable)]
 struct Params {
@@ -155,6 +164,9 @@ struct Params {
     sky_low: [f32; 4],
     pick: [f32; 4],
     media: [f32; 4],
+    lamps: [f32; 4],
+    stop: [f32; 4],
+}
 }
 
 struct Placed {
@@ -176,7 +188,8 @@ impl Placed {
 struct Plan {
     placed: Vec<Placed>,
     mats: Vec<Mat>,
-    lights: Vec<PLight>,
+    lamps: Lamps,
+    sky: bool,
     fogs: Vec<crate::volumes::FogUniform>,
     params: Params,
     asked: Final,
@@ -186,7 +199,7 @@ struct Built {
     layout: wgpu::BindGroupLayout,
     path: wgpu::ComputePipeline,
     cells: wgpu::ComputePipeline,
-    cdf: wgpu::ComputePipeline,
+    stop: wgpu::ComputePipeline,
     ids: wgpu::ComputePipeline,
     resolve: wgpu::RenderPipeline,
     resolve_format: wgpu::TextureFormat,
@@ -210,10 +223,6 @@ fn v4(v: [f64; 3], w: f64) -> [f32; 4] {
     [v[0] as f32, v[1] as f32, v[2] as f32, w as f32]
 }
 
-fn lum(c: [f64; 3]) -> f64 {
-    0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
-}
-
 fn srgb(c: u8) -> f32 {
     let c = f32::from(c) / 255.0;
     if c <= 0.04045 {
@@ -221,13 +230,6 @@ fn srgb(c: u8) -> f32 {
     } else {
         ((c + 0.055) / 1.055).powf(2.4)
     }
-}
-
-fn scale_of(m: &[[f64; 4]; 3]) -> f64 {
-    let det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1])
-        - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
-        + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
-    det.abs().cbrt().max(1e-9)
 }
 
 pub fn mat_of(s: &Solid) -> Mat {
@@ -329,132 +331,12 @@ fn solid_mask(s: &Solid) -> u32 {
     mask
 }
 
-fn caster_mask(bit: u32) -> u32 {
-    if bit == 0 {
-        return CASTS;
-    }
-    let k = bit.trailing_zeros();
-    if k < SETS {
-        1 << (k + 1)
-    } else {
-        CASTS
-    }
-}
-
 fn seed_of(id: &str) -> u32 {
     let mut h = 0x811c_9dc5u32;
     for b in id.bytes() {
         h = (h ^ u32::from(b)).wrapping_mul(0x0100_0193);
     }
     h
-}
-
-fn bounds(scene: &Scene) -> f64 {
-    let solids = || scene.layers.iter().flat_map(|l| &l.solids);
-    let n = solids().count().max(1) as f64;
-    let mut c = [0.0; 3];
-    for s in solids() {
-        for (k, c) in c.iter_mut().enumerate() {
-            *c += s.model[k][3] / n;
-        }
-    }
-    solids()
-        .map(|s| {
-            let d: f64 = (0..3).map(|k| (s.model[k][3] - c[k]).powi(2)).sum();
-            d.sqrt() + scale_of(&s.model) * 2.0
-        })
-        .fold(1.0, f64::max)
-}
-
-fn light_rows(scene: &Scene, sky_power: f64) -> (Vec<PLight>, f32) {
-    let radius = bounds(scene);
-    let area = std::f64::consts::PI * radius * radius;
-    let mut rows = Vec::new();
-    let mut power = Vec::new();
-    for l in &scene.lights {
-        let e = l.color.map(|c| c * l.intensity);
-        let range = if l.range.is_finite() { l.range } else { 0.0 };
-        let info = [l.receiver_bit, caster_mask(l.caster_bit), 0, 0];
-        let (row, p) = match l.kind {
-            LightKind::Sun => {
-                let toward = scene
-                    .sun
-                    .as_ref()
-                    .map_or([-l.dir[0], -l.dir[1], -l.dir[2]], |s| s.toward);
-                (
-                    PLight {
-                        pos: [0.0; 4],
-                        dir: v4(toward, 0.0),
-                        color: v4(e, (l.angle.to_radians() * 0.5).tan()),
-                        info,
-                        ..PLight::default()
-                    },
-                    lum(e) * area,
-                )
-            }
-            LightKind::Area => {
-                let a = l.area.unwrap_or(deep_canvas_scene3d::light::Area {
-                    right: l.axes[0],
-                    up: l.axes[1],
-                    disk: false,
-                });
-                (
-                    PLight {
-                        pos: v4(l.pos, if a.disk { 4.0 } else { 3.0 }),
-                        dir: v4(l.dir, range),
-                        color: v4(e, 0.0),
-                        right: v4(a.right, 0.0),
-                        up: v4(a.up, 0.0),
-                        info,
-                        pick: [0.0; 4],
-                    },
-                    lum(e) * 4.0 * std::f64::consts::PI,
-                )
-            }
-            kind => {
-                let spot = kind == LightKind::Spot;
-                let share = if spot { (1.0 - l.cone[0]) * 0.5 } else { 1.0 };
-                (
-                    PLight {
-                        pos: v4(l.pos, if spot { 2.0 } else { 1.0 }),
-                        dir: v4(l.dir, range),
-                        color: v4(e, l.radius),
-                        right: [0.0, 0.0, 0.0, l.cone[0] as f32],
-                        up: [0.0, 0.0, 0.0, l.cone[1] as f32],
-                        info,
-                        pick: [0.0; 4],
-                    },
-                    lum(e) * 4.0 * std::f64::consts::PI * share.max(1e-3),
-                )
-            }
-        };
-        rows.push(row);
-        power.push(p.max(1e-9));
-    }
-    let lights: f64 = power.iter().sum();
-    let sky = sky_power * area * std::f64::consts::PI;
-    let total = lights + sky;
-    let sky_share = if rows.is_empty() {
-        if sky > 0.0 {
-            1.0
-        } else {
-            0.0
-        }
-    } else if total > 0.0 {
-        (sky / total).clamp(0.0, 0.9)
-    } else {
-        0.0
-    };
-    let mut acc = sky_share;
-    for (row, p) in rows.iter_mut().zip(&power) {
-        let share = (1.0 - sky_share) * p / lights;
-        acc += share;
-        row.pick = [share as f32, acc as f32, 0.0, 0.0];
-    }
-    if let Some(last) = rows.last_mut() {
-        last.pick[1] = 1.0;
-    }
-    (rows, sky_share as f32)
 }
 
 pub fn shader() -> String {
@@ -482,6 +364,10 @@ fn split_light(whole: [f32; 4], split: [f32; 4], counts: [f32; 4]) -> [f32; 3] {
         };
         whole[c] + split[c] * share
     })
+}
+
+fn add(a: &mut [f32; 4], b: &[f32; 4]) {
+    a.iter_mut().zip(b).for_each(|(a, b)| *a += b);
 }
 
 fn rows<T: Pod + Zeroable>(v: &[T]) -> Vec<u8> {
@@ -606,7 +492,7 @@ impl Renderer {
             }
             _ => sky.map_or(0.0, |s| (lum(s.ambient[0]) + lum(s.ambient[1])) * 0.5),
         };
-        let (lights, sky_share) = light_rows(scene, sky_power);
+        let lamps = lamps::lamps(scene, sky_power);
         let fogs: Vec<crate::volumes::FogUniform> = (scene.media.items.iter())
             .filter(|_| scene.media.drawn)
             .filter_map(crate::volumes::fog_uniform)
@@ -633,7 +519,7 @@ impl Renderer {
             path: [
                 asked.bounces,
                 asked.roulette_after,
-                lights.len() as u32,
+                lamps.rows.len() as u32,
                 asked.samples.max(1),
             ],
             env: match (cube, env) {
@@ -648,7 +534,7 @@ impl Renderer {
             sky_top: sky.map_or([0.0; 4], |s| v4(s.ambient[0], 1.0)),
             sky_low: sky.map_or([0.0; 4], |s| v4(s.ambient[1], 1.0)),
             pick: [
-                sky_share,
+                lamps.sky_share,
                 reach,
                 (cam.scale * f64::from(self.internal()[0]) / f64::from(scene.size[0].max(1)))
                     as f32,
@@ -660,11 +546,16 @@ impl Renderer {
                 self.origin[2] as f32,
                 fogs.len() as f32,
             ],
+            lamps: [lamps.suns as f32, lamps.tree_share, 0.0, 0.0],
+            stop: asked
+                .stop
+                .map_or([0.0, 0.0, 0.0, 1.0], |s| [s.noise, 0.0, 0.0, 2.0]),
         };
         self.paths.plan = Some(Plan {
             placed,
             mats,
-            lights,
+            lamps,
+            sky: sky.is_some(),
             fogs,
             params,
             asked,
@@ -732,7 +623,7 @@ impl Renderer {
             path: compute("path_cs"),
             layout,
             cells: compute("sky_cells_cs"),
-            cdf: compute("sky_cdf_cs"),
+            stop: compute("stop_cs"),
             ids: compute("ids_cs"),
             resolve,
             resolve_format: format,
@@ -893,7 +784,8 @@ impl Renderer {
         let insts: Vec<Inst> = plan.placed.iter().map(|p| p.inst).collect();
         let insts = storage(d, "scene3d path instances", &rows(&insts), copy);
         let mats = storage(d, "scene3d path materials", &rows(&plan.mats), copy);
-        let lights = storage(d, "scene3d path lights", &rows(&plan.lights), copy);
+        let lights = storage(d, "scene3d path lights", &rows(&plan.lamps.rows), copy);
+        let nodes = storage(d, "scene3d path light tree", &rows(&plan.lamps.nodes), copy);
         let fogs = storage(d, "scene3d path fogs", &rows(&plan.fogs), copy);
         let tables = storage(
             d,
@@ -901,29 +793,38 @@ impl Renderer {
             bytemuck::cast_slice(tables()),
             copy,
         );
+        let halves = plan.asked.stop.map_or(1, |_| 2);
         let accum = blank(
             d,
             "scene3d path light",
-            pixels * 16,
+            pixels * halves * 16,
             wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC | copy,
         );
         let splits = (plan.mats.iter()).any(|m| m.sheen[3] > 0.0 || m.atten[3] > 0.0);
         let aux = blank(
             d,
             "scene3d path albedo, normals, roulette and channel splits",
-            pixels * if splits { 96 } else { 64 },
+            pixels * halves * if splits { 96 } else { 64 },
             wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC | copy,
         );
-        let sky = blank(
+        let sky_table = blank(
             d,
             "scene3d path sky table",
-            SKY_FLOATS * 4,
-            wgpu::BufferUsages::STORAGE,
+            sky::FLOATS * 4,
+            wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC | copy,
         );
         let ids = blank(
             d,
             "scene3d path ids",
             pixels * 4,
+            wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
+        );
+        let across = [size[0].div_ceil(TILE), size[1].div_ceil(TILE)];
+        let tile_bytes = u64::from(across[0] * across[1]) * std::mem::size_of::<Tile>() as u64;
+        let tiles = blank(
+            d,
+            "scene3d path tiles",
+            tile_bytes,
             wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
         );
         encoder.clear_buffer(&accum, 0, None);
@@ -946,9 +847,6 @@ impl Renderer {
             0 => (RAYS_PER_BATCH / pixels.max(1)).clamp(1, 64) as u32,
             b => b,
         };
-        let batches: Vec<[u32; 4]> = (0..samples.div_ceil(per))
-            .map(|b| [b * per, per.min(samples - b * per), 0, 0])
-            .collect();
         let built = self.paths.built.as_ref().expect("built above");
         let env = self.env.pair.as_ref().unwrap_or(&self.env.pair_stub);
         let group = |batch: &wgpu::Buffer| {
@@ -965,10 +863,12 @@ impl Renderer {
                 (9, aux.as_entire_binding()),
                 (10, wgpu::BindingResource::TextureView(env)),
                 (11, wgpu::BindingResource::Sampler(&self.env.sampler)),
-                (12, sky.as_entire_binding()),
+                (12, sky_table.as_entire_binding()),
                 (13, batch.as_entire_binding()),
                 (14, ids.as_entire_binding()),
                 (15, fogs.as_entire_binding()),
+                (16, tiles.as_entire_binding()),
+                (17, nodes.as_entire_binding()),
             ]
             .into_iter()
             .map(|(binding, resource)| wgpu::BindGroupEntry { binding, resource })
@@ -991,17 +891,23 @@ impl Renderer {
             let mut pass = encoder.begin_compute_pass(&Default::default());
             pass.set_bind_group(0, &g, &[]);
             pass.set_pipeline(&built.cells);
-            pass.dispatch_workgroups(32, 1, 1);
-            pass.set_pipeline(&built.cdf);
-            pass.dispatch_workgroups(1, 1, 1);
+            if plan.sky {
+                pass.dispatch_workgroups(sky::CELLS.div_ceil(64), 1, 1);
+            }
             pass.set_pipeline(&built.ids);
             pass.dispatch_workgroups(size[0].div_ceil(8), size[1].div_ceil(8), 1);
         }
         device.queue.submit([encoder.finish()]);
-        for b in &batches {
+        if plan.sky {
+            let cells = read_back(device, &sky_table, 0, u64::from(sky::CELLS) * 4);
+            let table = sky::table(cells);
+            (device.queue).write_buffer(&sky_table, 0, bytemuck::cast_slice(&table));
+        }
+        let mut ran = 0;
+        for b in batches(samples, per, plan.asked.stop) {
             let batch = d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
                 label: Some(PASS),
-                contents: bytemuck::bytes_of(b),
+                contents: bytemuck::bytes_of(&b),
                 usage: wgpu::BufferUsages::UNIFORM,
             });
             let g = group(&batch);
@@ -1012,32 +918,68 @@ impl Renderer {
                 pass.set_pipeline(&built.path);
                 pass.set_bind_group(0, &g, &[]);
                 pass.dispatch_workgroups(size[0].div_ceil(8), size[1].div_ceil(8), 1);
+                if b[2] > 0 {
+                    pass.set_pipeline(&built.stop);
+                    pass.dispatch_workgroups(across[0], across[1], 1);
+                }
             }
             device.queue.submit([encoder.finish()]);
             let _ = deep_gpu::wait::poll(d, PASS);
+            ran += 1;
+            if b[2] > 0 {
+                let now: Vec<Tile> = read_back(device, &tiles, 0, tile_bytes);
+                if now.iter().all(|t| t.stopped != 0) {
+                    break;
+                }
+            }
         }
+        let tiles = match plan.asked.stop {
+            Some(_) => Tiles::of(
+                &read_back::<Tile>(device, &tiles, 0, tile_bytes),
+                across,
+                samples,
+            ),
+            None => Tiles::default(),
+        };
         let ids_read: Vec<u32> = read_back(device, &ids, 0, pixels * 4);
         drop(ids);
-        let color: Vec<[f32; 4]> = read_back(device, &accum, 0, pixels * 16);
+        let mut color: Vec<[f32; 4]> = read_back(device, &accum, 0, pixels * 16);
+        if halves > 1 {
+            let other: Vec<[f32; 4]> = read_back(device, &accum, pixels * 16, pixels * 16);
+            color.iter_mut().zip(&other).for_each(|(a, b)| add(a, b));
+        }
         drop(accum);
-        let n = samples as f32;
         let mut traced = Traced {
             samples,
-            batches: batches.len() as u32,
+            batches: ran,
             size,
             color,
             ids: ids_read,
+            tiles,
             ..Default::default()
         };
         for from in (0..pixels).step_by(READ_PIXELS as usize) {
             let count = READ_PIXELS.min(pixels - from);
-            let seen: Vec<[[f32; 4]; 2]> = read_back(device, &aux, from * 32, count * 32);
-            let split: Vec<[[f32; 4]; 2]> = match splits {
-                true => read_back(device, &aux, pixels * 64 + from * 32, count * 32),
+            let pairs = |base: u64| -> Vec<[[f32; 4]; 2]> {
+                let mut sum: Vec<[[f32; 4]; 2]> =
+                    read_back(device, &aux, (base + from) * 32, count * 32);
+                if halves > 1 {
+                    let other: Vec<[[f32; 4]; 2]> =
+                        read_back(device, &aux, (base + pixels + from) * 32, count * 32);
+                    for (a, b) in sum.iter_mut().zip(&other) {
+                        a.iter_mut().zip(b).for_each(|(a, b)| add(a, b));
+                    }
+                }
+                sum
+            };
+            let seen = pairs(0);
+            let split = match splits {
+                true => pairs(pixels * halves * 2),
                 false => vec![Default::default(); seen.len()],
             };
             let color = &mut traced.color[from as usize..];
             for ((c, [a, b]), s) in color.iter_mut().zip(&seen).zip(&split) {
+                let n = c[3].max(1.0);
                 let hit = a[3] / n;
                 let l = split_light(*c, s[0], s[1]);
                 *c = [l[0] / n, l[1] / n, l[2] / n, hit];
@@ -1176,6 +1118,8 @@ fn group_layout(d: &Wgpu) -> wgpu::BindGroupLayout {
             buffer(13, uniform),
             buffer(14, write),
             buffer(15, read),
+            buffer(16, write),
+            buffer(17, read),
         ],
     })
 }
@@ -1224,11 +1168,13 @@ pub fn probe_material(lobe: &str, roughness: f64) -> Option<(u32, Mat)> {
     Some((index, material_row([255; 3], [0.0; 3], 1.0, 1.0, Some(&m))))
 }
 
+deep_gpu::paired! { path_probe: "path_probe.wgsl", Probe;
 #[repr(C)]
 #[derive(Clone, Copy, Default, Pod, Zeroable)]
 struct ProbeArgs {
     count: [u32; 4],
     view: [f32; 4],
+}
 }
 
 #[allow(clippy::too_many_arguments)]

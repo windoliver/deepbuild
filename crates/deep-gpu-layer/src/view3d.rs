@@ -166,7 +166,7 @@ pub(crate) fn play(
         normal: app.relation_reads.contains("geometry_normal"),
     };
     session3::core_targets(app, want)?;
-    let mut finals = crate::finals::Run::open(app, &args)?;
+    let mut finals = crate::finals::Run::open(app, out, &args)?;
     let opening = opening.elapsed();
     let mut build_ms = None;
     let (ui, fx) = (opened.ui.clone(), opened.fx.clone());

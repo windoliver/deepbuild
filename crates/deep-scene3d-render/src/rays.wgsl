@@ -20,12 +20,6 @@ struct Rays {
     lights: array<RayLight, 4>,
 };
 
-struct Node {
-    lo: vec4<f32>,
-    hi: vec4<f32>,
-    kids: vec4<u32>,
-};
-
 struct Hit {
     flags: u32,
     op: u32,
@@ -48,13 +42,10 @@ const DISK: u32 = 4u;
 
 const AO_MASK: u32 = 0x80u;
 const FLOATS: u32 = 15u;
-const LEAF: u32 = 0xffffffffu;
 const PICK_STREAM: u32 = 6u;
 const TREE_STREAM: u32 = 5u;
 const STACK: u32 = 16u;
 const MOST_SPLITS: u32 = 128u;
-const LEAST_FACING: f32 = 0.1;
-const LARGEST_BELOW_ONE: f32 = 0.99999994;
 
 @group(0) @binding(0) var depth_t: texture_depth_2d;
 @group(0) @binding(1) var normal_t: texture_2d<f32>;
@@ -324,29 +315,10 @@ fn light_weight(row: u32, p: vec3<f32>, n: vec3<f32>) -> f32 {
     return w;
 }
 
-fn reaches(nd: Node, p: vec3<f32>) -> bool {
-    let out = p - clamp(p, nd.lo.xyz, nd.hi.xyz);
-    return dot(out, out) < nd.lo.w * nd.lo.w;
-}
-
 fn acts_as_one(nd: Node, p: vec3<f32>) -> bool {
     let away = length(0.5 * (nd.lo.xyz + nd.hi.xyz) - p);
     let half = 0.5 * length(nd.hi.xyz - nd.lo.xyz);
     return away > 2.0 * half && away + half < 0.5 * nd.lo.w;
-}
-
-fn facing(n: vec3<f32>, d: vec3<f32>, d2: f32) -> f32 {
-    return max(dot(n, d) * inverseSqrt(max(d2, 1e-12)), LEAST_FACING);
-}
-
-fn cluster_weight(nd: Node, p: vec3<f32>, n: vec3<f32>) -> f32 {
-    if !reaches(nd, p) {
-        return 0.0;
-    }
-    let mid = 0.5 * (nd.lo.xyz + nd.hi.xyz) - p;
-    let half = 0.5 * (nd.hi.xyz - nd.lo.xyz);
-    let d2 = dot(mid, mid);
-    return nd.hi.w * facing(n, mid, d2) / max(d2, max(dot(half, half), 1e-4));
 }
 
 fn node_weight(nd: Node, p: vec3<f32>, n: vec3<f32>) -> f32 {

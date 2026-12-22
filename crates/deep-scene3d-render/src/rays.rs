@@ -38,7 +38,7 @@ pub const PLANTED: [&str; 18] = [
     "render_back_runs_edge_filter",
     "render_back_reads_indirect_history",
 ];
-const SHADER: &str = include_str!("rays.wgsl");
+const SHADER: &str = concat!(include_str!("rays.wgsl"), include_str!("tree_node.wgsl"));
 const CASTS: u32 = 1;
 const SEEN: u32 = 0x80;
 const SETS: u32 = 6;

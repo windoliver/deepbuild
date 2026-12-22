@@ -13,6 +13,8 @@ struct Params {
     sky_low: vec4<f32>,
     pick: vec4<f32>,
     media: vec4<f32>,
+    lamps: vec4<f32>,
+    stop: vec4<f32>,
 };
 
 struct Inst {
@@ -60,12 +62,16 @@ fn survives(scattered: u32, q: f32, u: f32) -> bool {
     return true;
 }
 
+fn slots() -> u32 {
+    return params.size.x * params.size.y * halves();
+}
+
 fn rr_base() -> u32 {
-    return params.size.x * params.size.y * 2u;
+    return slots() * 2u;
 }
 
 fn split_base() -> u32 {
-    return params.size.x * params.size.y * 4u;
+    return slots() * 4u;
 }
 
 fn in_time(inst: u32) -> bool {
@@ -116,13 +122,6 @@ struct PLight {
 @group(0) @binding(14) var<storage, read_write> ids_out: array<u32>;
 
 const FLOATS: u32 = 15u;
-const SKY_W: u32 = 64u;
-const SKY_H: u32 = 32u;
-const SKY_CELLS: u32 = 2048u;
-const SKY_COND: u32 = 2048u;
-const SKY_MARG: u32 = 4096u;
-const SKY_TOTAL: u32 = 4128u;
-
 const SEEN_MASK: u32 = 0x80u;
 const CASTS_MASK: u32 = 0x01u;
 
@@ -341,131 +340,6 @@ fn sky_radiance(d: vec3<f32>) -> vec3<f32> {
     return vec3<f32>(0.0);
 }
 
-fn sky_cell_dir(u: f32, v: f32) -> vec3<f32> {
-    let phi = 2.0 * PI * u;
-    let theta = PI * v;
-    let st = sin(theta);
-    return vec3<f32>(st * cos(phi), cos(theta), st * sin(phi));
-}
-
-@compute @workgroup_size(64)
-fn sky_cells_cs(@builtin(global_invocation_id) id: vec3<u32>) {
-    let k = id.x;
-    if k >= SKY_CELLS {
-        return;
-    }
-    let x = k % SKY_W;
-    let y = k / SKY_W;
-    var sum = 0.0;
-    for (var j = 0u; j < 4u; j++) {
-        for (var i = 0u; i < 4u; i++) {
-            let u = (f32(x) + (f32(i) + 0.5) / 4.0) / f32(SKY_W);
-            let v = (f32(y) + (f32(j) + 0.5) / 4.0) / f32(SKY_H);
-            sum += luminance(sky_radiance(sky_cell_dir(u, v))) * sin(PI * v);
-        }
-    }
-    sky_table[k] = sum / 16.0;
-}
-
-fn row_sin(y: u32) -> f32 {
-    var s = 0.0;
-    for (var j = 0u; j < 4u; j++) {
-        s += sin(PI * (f32(y) + (f32(j) + 0.5) / 4.0) / f32(SKY_H));
-    }
-    return s / 4.0;
-}
-
-@compute @workgroup_size(1)
-fn sky_cdf_cs() {
-    var seen = 0.0;
-    var spread = 0.0;
-    for (var y = 0u; y < SKY_H; y++) {
-        let s = row_sin(y);
-        for (var x = 0u; x < SKY_W; x++) {
-            seen += sky_table[y * SKY_W + x];
-            spread += s;
-        }
-    }
-    let mean = seen / max(spread, 1e-12) * 1.001;
-    var total = 0.0;
-    for (var y = 0u; y < SKY_H; y++) {
-        let s = row_sin(y);
-        var row = 0.0;
-        for (var x = 0u; x < SKY_W; x++) {
-            let k = y * SKY_W + x;
-            sky_table[k] = max(sky_table[k] - mean * s, 0.0);
-            row += sky_table[k];
-            sky_table[SKY_COND + y * SKY_W + x] = row;
-        }
-        total += row;
-        sky_table[SKY_MARG + y] = total;
-    }
-    sky_table[SKY_TOTAL] = total;
-}
-
-fn search(first: u32, count: u32, wanted: f32) -> u32 {
-    var lo = 0u;
-    var hi = count - 1u;
-    loop {
-        if lo >= hi {
-            break;
-        }
-        let mid = (lo + hi) / 2u;
-        if sky_table[first + mid] <= wanted {
-            lo = mid + 1u;
-        } else {
-            hi = mid;
-        }
-    }
-    return lo;
-}
-
-struct SkySample {
-    d: vec3<f32>,
-    pdf: f32,
-};
-
-fn sky_sample(u: vec2<f32>) -> SkySample {
-    let total = sky_table[SKY_TOTAL];
-    var out: SkySample;
-    if total <= 0.0 {
-        return out;
-    }
-    let y = search(SKY_MARG, SKY_H, u.y * total);
-    let row_lo = select(0.0, sky_table[SKY_MARG + y - 1u], y > 0u);
-    let row = sky_table[SKY_MARG + y] - row_lo;
-    let x = search(SKY_COND + y * SKY_W, SKY_W, u.x * row);
-    let cell_lo = select(0.0, sky_table[SKY_COND + y * SKY_W + x - 1u], x > 0u);
-    let cell = sky_table[y * SKY_W + x];
-    let fx = clamp((u.x * row - cell_lo) / max(cell, 1e-12), 0.0, 1.0);
-    let fy = clamp((u.y * total - row_lo) / max(row, 1e-12), 0.0, 1.0);
-    let uu = (f32(x) + fx) / f32(SKY_W);
-    let vv = (f32(y) + fy) / f32(SKY_H);
-    out.d = sky_cell_dir(uu, vv);
-    out.pdf = sky_pdf_cell(x, y, vv);
-    return out;
-}
-
-fn sky_pdf_cell(x: u32, y: u32, v: f32) -> f32 {
-    if sky_table[SKY_TOTAL] <= 0.0 {
-        return 0.0;
-    }
-    let st = max(sin(PI * v), 1e-6);
-    let p = sky_table[y * SKY_W + x] / sky_table[SKY_TOTAL];
-    return p * f32(SKY_CELLS) / (2.0 * PI * PI * st);
-}
-
-fn sky_pdf(d: vec3<f32>) -> f32 {
-    let v = acos(clamp(d.y, -1.0, 1.0)) / PI;
-    var u = atan2(d.z, d.x) / (2.0 * PI);
-    if u < 0.0 {
-        u += 1.0;
-    }
-    let x = min(u32(u * f32(SKY_W)), SKY_W - 1u);
-    let y = min(u32(v * f32(SKY_H)), SKY_H - 1u);
-    return sky_pdf_cell(x, y, v);
-}
-
 fn has_sky() -> bool {
     return params.env.x > 0.5 || params.sky_top.w > 0.0;
 }
@@ -676,24 +550,6 @@ fn light_hit(li: PLight, o: vec3<f32>, d: vec3<f32>) -> LightHit {
     out.pdf = 1.0 / omega;
     out.t = t;
     return out;
-}
-
-fn pick_light(u: f32) -> u32 {
-    let n = params.path.z;
-    var lo = 0u;
-    var hi = n - 1u;
-    loop {
-        if lo >= hi {
-            break;
-        }
-        let mid = (lo + hi) / 2u;
-        if lights[mid].pick.y <= u {
-            lo = mid + 1u;
-        } else {
-            hi = mid;
-        }
-    }
-    return lo;
 }
 
 fn receives(li: PLight, receivers: u32) -> bool {
@@ -1030,9 +886,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
     var ray = camera_ray(px, jitter, lens);
     var beta = vec3<f32>(1.0);
     var l = vec3<f32>(0.0);
-    var prev_pdf = 0.0;
-    var prev_delta = true;
-    var prev_receivers = 0xffffffffu;
+    var prev = Left(vec3<f32>(0.0), vec3<f32>(0.0), 0.0, true, 0xffffffffu);
     var channel = 3u;
     var before_split = vec3<f32>(0.0);
     var sigma = vec3<f32>(0.0);
@@ -1066,21 +920,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
                 }
             }
             if depth > 0u {
-                for (var i = 0u; i < params.path.z; i++) {
-                    let li = lights[i];
-                    if !(planted_on(PLANT_RECEIVERS_NEE) || receives(li, prev_receivers)) {
-                        continue;
-                    }
-                    let lh = light_hit(li, ray.o, ray.d);
-                    if lh.pdf <= 0.0 || (fog.found && lh.t > fog.t) || occluded(ray.o, ray.d, lh.t * 0.9999, li.info.y, depth, sample) {
-                        continue;
-                    }
-                    var mis = 1.0;
-                    if !prev_delta {
-                        mis = power_heuristic(prev_pdf, lh.pdf * li.pick.x);
-                    }
-                    l += beta * lh.l * mis;
-                }
+                l += beta * lamps_hit(ray, prev, select(1e38, fog.t, fog.found), depth, sample);
             }
             if any(sigma > vec3<f32>(0.0)) {
                 beta = beta * exp(-sigma * min(t, 1e6));
@@ -1108,10 +948,8 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
                 let ud = group_pair(pseed, sample, g0);
                 let z = 1.0 - 2.0 * ud.x;
                 let r = sqrt(max(0.0, 1.0 - z * z));
-                prev_pdf = INV_4PI;
-                prev_delta = false;
+                prev = Left(fog.p, vec3<f32>(0.0), INV_4PI, false, 0xffffffffu);
                 scattered += 1u;
-                prev_receivers = 0xffffffffu;
                 if scattered >= params.path.y && channel > 2u {
                     let q = min(max(beta.x, max(beta.y, beta.z)) * eta_scale * 0.95, 1.0);
                     if !survives(scattered, q, uc.y) {
@@ -1134,8 +972,8 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
                     aux_done = true;
                 } else if has_sky() {
                     var mis = 1.0;
-                    if !prev_delta {
-                        mis = power_heuristic(prev_pdf, sky_pdf(ray.d) * params.pick.x);
+                    if !prev.delta {
+                        mis = power_heuristic(prev.pdf, sky_pdf(ray.d) * params.pick.x);
                     }
                     l += beta * sky_radiance(ray.d) * mis;
                 }
@@ -1257,8 +1095,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
             var next_n = g.ng;
             var next_d = wi_world;
             beta = beta * s.weight;
-            prev_pdf = s.pdf;
-            prev_delta = s.delta;
+            prev = Left(p, lamp_normal(b, frame), s.pdf, s.delta, row.receivers);
             if s.lobe == L_SSS {
                 let seed = mix32(mix32(pseed, sample), depth);
                 let walk = sss_walk(hit.inst, p, ng, wi_world, m.sss_r.xyz, b.sss_color, seed, depth, sample);
@@ -1274,12 +1111,11 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
                 l += beta * next_event(white_diffuse(), out_frame, vec3<f32>(0.0, 0.0, 1.0), walk.p, walk.n, row.receivers, ul, uc.x, depth, sample);
                 let c = cosine_sample(walk_unit(seed, WALK_STEPS * 2u + 2u));
                 next_d = out_frame * c;
-                prev_pdf = c.z * INV_PI;
+                prev = Left(walk.p, walk.n, c.z * INV_PI, s.delta, row.receivers);
             }
             if !s.delta {
                 scattered += 1u;
             }
-            prev_receivers = row.receivers;
             if !s.delta && scattered >= params.path.y && channel > 2u {
                 let ur = group_pair(pseed, sample, g0 + 3u);
                 let q = min(max(beta.x, max(beta.y, beta.z)) * eta_scale * 0.95, 1.0);
@@ -1314,12 +1150,10 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
         sigma = h.sigma;
         eta_scale = h.eta_scale;
         depth = h.depth;
-        prev_receivers = h.receivers;
         scattered = h.scattered;
         coupled = h.coupled;
         channel = h.channel;
-        prev_pdf = 1.0;
-        prev_delta = true;
+        prev = Left(h.o, vec3<f32>(0.0), 1.0, true, h.receivers);
         aux_done = true;
         l = vec3<f32>(0.0);
         before_split = vec3<f32>(0.0);
@@ -1359,7 +1193,11 @@ fn next_event(b: Bsdf, frame: mat3x3<f32>, wo: vec3<f32>, p: vec3<f32>, ng: vec3
         if params.path.z == 0u {
             return vec3<f32>(0.0);
         }
-        let li = lights[pick_light(uc)];
+        let chosen = pick_lamp(p, lamp_normal(b, frame), uc);
+        if chosen.pdf <= 0.0 {
+            return vec3<f32>(0.0);
+        }
+        let li = lights[chosen.row];
         if !receives(li, receivers) {
             return vec3<f32>(0.0);
         }
@@ -1368,7 +1206,7 @@ fn next_event(b: Bsdf, frame: mat3x3<f32>, wo: vec3<f32>, p: vec3<f32>, ng: vec3
             return vec3<f32>(0.0);
         }
         wi_world = s.wi;
-        pdf = s.pdf * li.pick.x;
+        pdf = s.pdf * chosen.pdf;
         radiance = s.l;
         dist = s.dist;
         delta = s.delta;
@@ -1401,8 +1239,17 @@ fn path_cs(@builtin(global_invocation_id) id: vec3<u32>) {
     if id.x >= w || id.y >= h {
         return;
     }
+    if stopped(id.xy) {
+        return;
+    }
     let pixel = id.y * w + id.x;
     let pseed = pixel_seed(params.seed.xy, params.seed.z, id.x, id.y);
+    for (var half = 0u; half < halves(); half++) {
+        trace_half(id.xy, pixel + half * w * h, half, half_seed(pseed, half));
+    }
+}
+
+fn trace_half(px: vec2<u32>, pixel: u32, half: u32, pseed: u32) {
     var sum = accum[pixel];
     var albedo = aux[pixel * 2u];
     var normal = aux[pixel * 2u + 1u];
@@ -1419,8 +1266,9 @@ fn path_cs(@builtin(global_invocation_id) id: vec3<u32>) {
         counts = aux[held_split + 1u];
     }
     var partial = vec4<f32>(0.0);
-    for (var k = 0u; k < batch.y; k++) {
-        let r = trace_path(id.xy, pseed, batch.x + k, u32(counts.x + counts.y + counts.z));
+    let ways = halves();
+    for (var k = (half + ways - batch.x % ways) % ways; k < batch.y; k += ways) {
+        let r = trace_path(px, pseed, half_index(batch.x + k), u32(counts.x + counts.y + counts.z));
         if planted_on(PLANT_PARTIALS) {
             partial += vec4<f32>(r.l, 1.0);
         } else {

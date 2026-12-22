@@ -9,11 +9,11 @@ use crate::{fill, op, Renderer};
 
 pub const ROWS: usize = MOST_FILL;
 pub const LEAF: u32 = u32::MAX;
-const FAR: f64 = 1e30;
+pub const FAR: f64 = 1e30;
 
 type Fill = (Vec<(usize, f64)>, Vec<fill::Record>);
 
-deep_gpu::paired! { tree_node: "rays.wgsl", Node;
+deep_gpu::paired! { tree_node: "tree_node.wgsl", Node;
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
 pub struct Node {
