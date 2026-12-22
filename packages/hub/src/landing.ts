@@ -181,8 +181,10 @@ export class Landing {
   }
 
   async headOf(checkout: string): Promise<string> {
-    await this.fetch(checkout, []);
-    return must(checkout, ['rev-parse', 'refs/remotes/origin/main']);
+    return this.inTurn(await this.repoOf(checkout), async () => {
+      await this.fetch(checkout, []);
+      return must(checkout, ['rev-parse', 'refs/remotes/origin/main']);
+    });
   }
 
   /**
