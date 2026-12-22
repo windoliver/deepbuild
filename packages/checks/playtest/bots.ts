@@ -64,9 +64,10 @@ export function refusal(bot: Bot, play: PlayIface | undefined): string | undefin
   if ((FIRST_PARTY.some((k) => k in bot) || 'model' in bot) && !play) return `the ${kind} plays a play interface, and the input gives none`;
   // #1048: a model bot picks among listed rows, at most once every 15 steps.
   if ('model' in bot) {
-    if (!play?.legal) return 'the model picks one of the rows the piece lists, and the interface declares no legal list';
+    if (!play?.legal) return `the model picks one of the rows the piece lists, and the interface declares no legal list (it declares ${formOf(play!)})`;
     if (!(typeof bot.model.provider === 'string' && /^[^@\s]+@[^@\s]+$/.test(bot.model.provider))) return 'a model bot names its provider as name@version';
     if ((bot.model.every ?? 15) < 15) return `a model bot asks at most once every 15 steps, not every ${bot.model.every}`;
+    if (!['values', 'frame'].includes(bot.model.sees ?? 'values')) return `a model bot sees values or frame, not ${JSON.stringify(bot.model.sees)}`;
   }
   // A policy's string names an action on its control, or (#1048) on a text control is a commit: the replica, which
   // reads the control's kind, refuses an action the interface doesn't declare there before any run.
