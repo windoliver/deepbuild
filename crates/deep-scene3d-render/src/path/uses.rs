@@ -39,7 +39,7 @@ impl Uses {
     pub(super) fn of<'a>(parts: impl Iterator<Item = (&'a Solid, &'a Mat)>, planted: u32) -> Self {
         let mut uses = Self::default();
         for (s, m) in parts {
-            let pattern = m.info[2] != 0;
+            let pattern = m.info[2] & 0xffff != 0;
             let white = m.base[..3] == [1.0; 3] && !pattern && !reads_a_color(s);
             uses.glass_color |= (m.coat[2] > 0.0 || op_writes(s, &["transmission"])) && !white;
             uses.pattern |= pattern;
@@ -73,9 +73,18 @@ impl Uses {
 
 #[cfg(test)]
 mod tests {
-    use deep_canvas_scene3d::pattern::pattern;
+    use std::sync::Arc;
 
+    use deep_canvas_scene3d::geom::Mesh;
+    use deep_canvas_scene3d::light::{MapSlot, Maps, Wrap};
+    use deep_canvas_scene3d::look::Look3;
+    use deep_canvas_scene3d::pattern::pattern;
+    use deep_canvas_scene3d::scene::{evaluate, Labels};
+    use serde_json::{json, Value};
+
+    use super::super::mat_of;
     use super::*;
+    use crate::tests::stamped;
 
     const SAMPLES: u32 = 1 << 13;
     const EVEN_STEPS: [f64; 3] = [
@@ -100,6 +109,79 @@ mod tests {
                 off.iter().all(|o| o.abs() < 0.01),
                 "{name} averages {sum:?}, not {tone} and {rough}"
             );
+        }
+    }
+
+    fn worn(field: &str, value: Value) -> Solid {
+        let mut skin = json!({"base_color": [1, 1, 1, 1], "transmission": 1});
+        skin[field] = value;
+        let doc = stamped(
+            &[
+                (
+                    "cam",
+                    json!({"kind": "camera@1", "params": {"projection": "orthographic",
+                        "position": [0, 0, 20], "target": [0, 0, 0], "view_width": 2, "near": 0.1, "far": 100}}),
+                ),
+                (
+                    "tint",
+                    json!({"kind": "gpu.material@1", "params": {"kind": "material", "origin": "composed", "about": "One color.",
+                        "steps": {"red": {"op": "const@1", "args": {"value": [1, 0, 0], "type": "vec3"}}},
+                        "outputs": {"base_color": "red"}, "cost": {"ns_per_px": 50}}}),
+                ),
+                ("skin", json!({"kind": "material@1", "params": skin})),
+                (
+                    "pane",
+                    json!({"kind": "mark.box@1", "params": {"size": [1, 1, 1]}, "at": {"pos": [0, 0, 0]}, "material": "skin"}),
+                ),
+            ],
+            json!({}),
+        );
+        let look = Look3::read(&json!({"basis": "physical"})).unwrap();
+        let mut scene = evaluate(&doc, 0, &look, &mut Labels::new()).unwrap();
+        scene.layers.remove(0).solids.remove(0)
+    }
+
+    fn uses(s: &Solid) -> Uses {
+        Uses::of([(s, &mat_of(s))].into_iter(), 0)
+    }
+
+    #[test]
+    fn glass_is_drawn_in_color_wherever_a_part_has_a_color_to_give_it() {
+        let white = worn("roughness", json!(0));
+        let mut mapped = white.clone();
+        mapped.maps = Some(Arc::new(Maps {
+            base_color: Some(MapSlot {
+                sha: "a".repeat(64),
+                uv: 0,
+                transform: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
+                wrap: [Wrap::Repeat; 2],
+                taps: None,
+                nearest: false,
+                chain: None,
+            }),
+            ..Maps::default()
+        }));
+        let mut painted = white.clone();
+        painted.mesh = Some(Arc::new(Mesh {
+            attributes: [("color.r".to_owned(), vec![1.0])].into(),
+            ..Mesh::default()
+        }));
+        let patterned = worn("pattern", json!("wood"));
+        let colored = [
+            ("its field", worn("base_color", json!([1, 0, 0, 1]))),
+            ("its operator", worn("op", json!("tint"))),
+            ("its map", mapped),
+            ("its vertices", painted),
+            ("its pattern", patterned),
+        ];
+        for (from, glass) in &colored {
+            assert!(
+                uses(glass).glass_color,
+                "glass colored by {from} draws white"
+            );
+        }
+        for plain in [white, worn("pattern_seed", json!(5))] {
+            assert_eq!(uses(&plain), Uses::default());
         }
     }
 }

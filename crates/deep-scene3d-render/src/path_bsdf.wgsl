@@ -290,6 +290,7 @@ struct Bsdf {
     wide: f32,
     even: f32,
     coat_n: vec3<f32>,
+    coat_lost: f32,
     layer: f32,
     ce: f32,
     es_o: vec3<f32>,
@@ -666,6 +667,11 @@ fn facing(k: u32, b: Bsdf, w: vec3<f32>) -> vec3<f32> {
     return w;
 }
 
+fn coat_lost(b: Bsdf, wo: vec3<f32>, u: vec2<f32>) -> f32 {
+    let s = lobe_sample(L_COAT, b, facing(L_COAT, b, wo), 0.0, vec4<f32>(u, 0.0, 0.0));
+    return select(0.0, s.weight.x, (basis(b.coat_n) * s.wi).z <= 0.0);
+}
+
 fn lobe_is_delta(k: u32, b: Bsdf) -> bool {
     if k == L_METAL || k == L_SPEC {
         return b.a <= DELTA_ALPHA && !stretches(k, b);
@@ -717,8 +723,9 @@ fn bsdf_weights(b: ptr<function, Bsdf>, wo: vec3<f32>) {
     let mu = max(wo.z, 1e-4);
     let ce = coat_e(*b, max(facing(L_COAT, *b, wo).z, 1e-4));
     let se = luminance((*b).sheen) * table_sheen(mu, (*b).srough);
-    (*b).layer = (1.0 - ce) * (1.0 - clamp(se, 0.0, 1.0));
-    (*b).ce = ce;
+    let over = ce - (*b).coat_lost;
+    (*b).layer = (1.0 - over) * (1.0 - clamp(se, 0.0, 1.0));
+    (*b).ce = over;
     (*b).es_o = spec_e(*b, vec3<f32>(wo.xy, mu));
     let base = (*b).layer * (1.0 - (*b).metallic);
     let opaque = base * (1.0 - (*b).trans);
@@ -732,7 +739,7 @@ fn bsdf_weights(b: ptr<function, Bsdf>, wo: vec3<f32>) {
     w[L_SPEC] = opaque * luminance((*b).es_o);
     w[L_METAL] = (*b).layer * (*b).metallic * max(luminance((*b).base), 0.02);
     w[L_COAT] = ce;
-    w[L_SHEEN] = (1.0 - ce) * clamp(se, 0.0, 1.0);
+    w[L_SHEEN] = (1.0 - over) * clamp(se, 0.0, 1.0);
     w[L_GLASS] = base * (*b).trans;
     w[L_SSS] = opaque * (*b).sss * luminance((vec3<f32>(1.0) - (*b).es_o) * (*b).sss_color);
     var total = 0.0;
@@ -789,7 +796,6 @@ fn bsdf_sample(b: Bsdf, wo: vec3<f32>, u_lobe: f32, u: vec4<f32>) -> Sampled {
     var s = lobe_sample(chosen, b, facing(chosen, b, wo), u_lobe, vec4<f32>(picked.y, u.yzw));
     if USES_COAT_NORMAL && chosen == L_COAT {
         s.wi = basis(b.coat_n) * s.wi;
-        s.wi.z = select(s.wi.z, abs(s.wi.z), s.delta);
     }
     if s.pdf <= 0.0 || (USES_COAT_NORMAL && chosen == L_COAT && s.wi.z <= 0.0) {
         return out;

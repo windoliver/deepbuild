@@ -115,6 +115,17 @@ fn with(mut things: Value, id: &str, item: Value) -> Value {
     things
 }
 
+fn under_a_bent_coat(degrees: f64, base: u32, coat_roughness: f64) -> Value {
+    let skin = json!({"base_color": [base, base, base, 1], "roughness": 1, "coat": 1,
+                      "coat_roughness": coat_roughness, "op": "bend"});
+    let (x, z) = degrees.to_radians().sin_cos();
+    with(
+        ball(&skin),
+        "bend",
+        writes("coat_normal", &json!([x, 0, z]), "vec3"),
+    )
+}
+
 #[test]
 fn light_that_reflects_inside_a_colored_block_is_not_counted_a_second_time_on_the_floor_below() {
     let floor = 0.8;
@@ -171,13 +182,7 @@ fn an_operator_stretches_a_highlight_in_a_final_as_the_materials_own_field_does(
 
 #[test]
 fn an_operators_coat_normal_and_glass_color_read_in_a_final_as_in_the_real_time_frame() {
-    let coat = json!({"base_color": [0, 0, 0, 1], "roughness": 1, "coat": 1, "coat_roughness": 0.4, "op": "bend"});
-    let bent = with(
-        ball(&coat),
-        "bend",
-        writes("coat_normal", &json!([0.35, 0, 0.9367]), "vec3"),
-    );
-    let coat = seen_from(4.0, 2.2, &bent);
+    let coat = seen_from(4.0, 2.2, &under_a_bent_coat(20.0, 0, 0.4));
     let mut glass = seen_from(
         1.0,
         1.0,
@@ -213,7 +218,31 @@ fn an_operators_coat_normal_and_glass_color_read_in_a_final_as_in_the_real_time_
 }
 
 #[test]
-fn a_pattern_far_smaller_than_a_pixel_draws_flat_in_a_final() {
+fn a_bent_coat_loses_no_light_and_does_not_shine_where_it_faces_away() {
+    let sky = json!({"kind": "sky@1", "params": {"top": [1, 1, 1, 1], "low": [1, 1, 1, 1],
+                                                 "ambient_top": [1, 1, 1], "ambient_low": [1, 1, 1]}});
+    let mut white = seen_from(4.0, 2.2, &with(under_a_bent_coat(20.0, 1, 0.2), "sky", sky));
+    let items = white["items"].as_object_mut().expect("items");
+    items.remove("sun").expect("the sun");
+    items["skin"]["params"]["specular_level"] = json!(0);
+    let mut black = seen_from(4.0, 2.2, &under_a_bent_coat(35.0, 0, 0.4));
+    black["items"]["sun"]["at"]["rot"] = json!([0, -130, 0]);
+    let calls = [(&white, true, 64), (&black, false, 0), (&black, true, 64)];
+    let [white, black, traced_black] = drawn("bent", calls);
+    assert!(
+        (white.mean() - 1.0).abs() < 0.005,
+        "a white ball under a bent coat sends back {:.4} of an even sky's light",
+        white.mean()
+    );
+    let (glint, real) = (traced_black.brightest(), black.brightest());
+    assert!(
+        glint > 0.5 * real && glint < 2.0 * real,
+        "a sun low behind a bent coat glints at {glint:.2} in a final and {real:.2} in real time"
+    );
+}
+
+#[test]
+fn a_pattern_far_smaller_than_a_pixel_draws_flat_at_its_average_in_a_final() {
     let wall = |view_width: f64| {
         let side = 1.2 * view_width;
         seen_from(
@@ -236,9 +265,10 @@ fn a_pattern_far_smaller_than_a_pixel_draws_flat_in_a_final() {
         "the stones up close vary by {:.4}",
         grain(&near)
     );
+    let tone = far.mean() / near.mean();
     assert!(
-        grain(&far) < 0.005,
-        "the stones at 4 m a pixel vary by {:.4}",
+        grain(&far) < 0.005 && (tone - 1.0).abs() < 0.05,
+        "the stones at 4 m a pixel vary by {:.4} and are {tone:.3} times as bright as up close",
         grain(&far)
     );
 }
