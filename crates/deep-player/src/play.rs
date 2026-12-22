@@ -1269,6 +1269,12 @@ mod tests {
     }
 
     fn probe_a_second_after_a_ball_dropped_from(height: f64) -> Value {
+        let mut played = a_ball_dropped_from(height, "2s");
+        played.frame(FLICKS);
+        Value::Object(played.probe())
+    }
+
+    fn a_ball_dropped_from(height: f64, span: &str) -> Played {
         let sealed: &'static Sealed =
             // fixed: a test build's sealed module set for this probe, made once a call
             Box::leak(Box::new(crate::seal::sealed().expect("the sealed set")));
@@ -1280,7 +1286,7 @@ mod tests {
         let look = deep_canvas_marks::look::resolve(&clean, &bundled).expect("it resolves");
         let doc = json!({"format": 1, "profile": "board", "seed": 1075, "title": "Drop",
             "description": "A ball that falls onto a slab, and a logic item that reads their contact.",
-            "size": [64, 36], "transport": {"span": "2s", "frame_rate": [60, 1]},
+            "size": [64, 36], "transport": {"span": span, "frame_rate": [60, 1]},
             "items": {"game": {"id": "game", "kind": "logic@1", "name": "Game", "order": "a1", "params": {
                 "program": sha, "reads": ["drop.occurrences"],
                 "writes": {"won": {"type": "i32"}, "lost": {"type": "i32"}}}}},
@@ -1294,9 +1300,25 @@ mod tests {
                                      "pose": {"pos": [0, -0.5, 0]}},
                            "ball": {"kind": "dynamic", "shapes": [{"shape": "ball", "contact_material": "m"}],
                                     "pose": {"pos": [0, height, 0]}}}}}});
-        let mut played = Played::new(sealed, &doc, &[], &read, look).expect("plays");
-        played.frame(FLICKS);
-        Value::Object(played.probe())
+        Played::new(sealed, &doc, &[], &read, look).expect("plays")
+    }
+
+    #[test]
+    fn a_piece_ended_at_its_span_names_the_step_taken_there() {
+        let mut played = a_ball_dropped_from(0.6, "1s");
+        let probe = |played: &mut Played, t: i64| {
+            played.frame(t);
+            let probe = played.probe();
+            (probe["step"].clone(), probe["step_hash"].clone())
+        };
+        let before = probe(&mut played, FLICKS - 1);
+        let (step, hash) = probe(&mut played, FLICKS);
+        assert_eq!(step, json!(60), "the step at the span");
+        assert!(
+            hash["game"].is_string() && hash["drop"].is_string(),
+            "{hash}"
+        );
+        assert_ne!(hash, before.1, "the step at the span is taken");
     }
 
     #[test]

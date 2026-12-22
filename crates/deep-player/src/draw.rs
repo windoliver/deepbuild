@@ -505,6 +505,44 @@ mod lesson_tests {
     }
 
     #[test]
+    fn a_piece_that_ends_with_its_clip_holds_the_picture_of_its_last_flick() {
+        let sealed = Box::leak(Box::new(crate::seal::sealed().expect("sealed set")));
+        let bundled: Vec<_> = deep_text::FACES.iter().map(|f| f.file).collect();
+        let clean = deep_canvas_marks::look::shipped("clean").expect("clean look");
+        let look = deep_canvas_marks::look::resolve(&clean, &bundled).expect("resolved look");
+        let doc = json!({
+            "format":1, "profile":"scene", "size":[160,120], "camera":"cam",
+            "transport":{"span":"1s","frame_rate":[60,1]},
+            "layers":{"main":{"order":"a0","writer":"author","title":"Main"}},
+            "items":{
+                "cam":{"id":"cam","kind":"camera@1","layer":"main","order":"a0","params":{
+                    "projection":"perspective","position":[0,0,8],"target":[0,0,0],"fov":40}},
+                "card":{"id":"card","kind":"mark.box@1","layer":"main","order":"a1","at":{"pos":[-2,0,0]},
+                    "params":{"size":[1,1,1],"paint":{"fill":{"role":"ink"}}}}
+            },
+            "clips":{"slide":{"slots":{"target":{"type":"mark.box@1","required":true}},"span":"1s",
+                "channels":{"x":{"target":"slot:target/at/pos/0","type":"f32","keys":{
+                    "k0":{"t":"0s","value":-2,"interp":"linear"},"k1":{"t":"1s","value":2,"interp":"linear"}}}}}},
+            "placements":{"p":{"clip":"slide","slots":{"target":"card"},"start":"0s"}}
+        });
+        let mut played = Played::new(sealed, &doc, &[], &|_| None, look).expect("played");
+        let mut draw = Draw::new(Arc::new(deep_images::Store::memory()));
+        let mut frame = |t| {
+            played.frame(t);
+            let Frame::Scene(_, _, _, pixels) = draw.frame(&played, [160, 120], &Maps::new(), None)
+            else {
+                panic!("expected a 3D scene");
+            };
+            pixels.to_vec()
+        };
+        let start = frame(0);
+        let last = frame(crate::play::FLICKS - 1);
+        let end = frame(crate::play::FLICKS);
+        assert_ne!(start, last, "the clip slides the box");
+        assert!(end == last, "at the span the box is back at its own place");
+    }
+
+    #[test]
     fn a_driven_hinge_reports_its_angle_when_open_and_after_seeking_back() {
         let sealed = Box::leak(Box::new(crate::seal::sealed().expect("sealed set")));
         let bundled: Vec<_> = deep_text::FACES.iter().map(|f| f.file).collect();
