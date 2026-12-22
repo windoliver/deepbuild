@@ -971,8 +971,8 @@ fn a_title_and_a_caption_over_a_scene_upload_only_their_own_rows() {
     let room = [1280, 800];
     let text = |id: &str, y: u32| {
         json!({"id": id, "kind": "text@1", "layer": "main", "name": id, "order": "a1",
-            "params": {"text": "Energy moves between stores", "at": [40, y], "size": 28, "font": "body",
-                "paint": {"fill": {"role": "ink"}}}})
+            "at": {"pos": [40, y, 0]}, "params": {"text": "Energy moves between stores", "size": 28,
+                "font": "body", "paint": {"fill": {"role": "ink"}}}})
     };
     let doc = json!({"size": room, "camera": "cam",
         "items": {
@@ -1015,7 +1015,7 @@ fn a_title_and_a_caption_over_a_scene_upload_only_their_own_rows() {
     let whole = u64::from(room[0] * room[1] * 4);
     let _ = std::fs::remove_dir_all(&dir);
     assert!(
-        uploaded > 0 && uploaded * 4 < whole,
+        uploaded > 0 && uploaded * 8 < whole,
         "two lines of text upload {uploaded} bytes, the whole frame's picture is {whole}"
     );
 }
