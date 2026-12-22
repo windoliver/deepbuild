@@ -219,6 +219,11 @@ impl Core {
         })
     }
 
+    pub fn page_docs(&self) -> Vec<Value> {
+        let current = self.pages.values().filter_map(|p| self.current(&p.doc));
+        current.map(|r| r.doc.clone()).collect()
+    }
+
     fn current(&self, doc: &str) -> Option<&Revision> {
         self.shown
             .iter()

@@ -36,7 +36,7 @@ pub(crate) enum Next {
     Rest,
 }
 
-pub(crate) fn code(key: &str) -> Option<(String, String)> {
+pub fn code(key: &str) -> Option<(String, String)> {
     let named = |code: &str, key: &str| Some((code.to_owned(), key.to_owned()));
     match key {
         "escape" => named("Escape", "Escape"), // copy-exception: a DOM key code sent to the hub, never drawn

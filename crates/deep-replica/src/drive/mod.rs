@@ -31,6 +31,7 @@ mod plant;
 mod play;
 mod png_file;
 mod record_copy;
+mod routed;
 mod said;
 mod see;
 mod vehicle;
@@ -1274,8 +1275,7 @@ impl Replica {
                 .with("box", json!(target.bounds)));
             }
         }
-        let when = self.clock.t;
-        self.input_at(when);
+        let when = self.input_routed(&kind, act, locator);
         match kind.as_str() {
             "click" | "double_click" => {
                 let count = if kind == "click" { 1 } else { 2 };
