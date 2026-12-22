@@ -1,0 +1,4 @@
+import { serve } from './case.mjs';
+import { MARK } from './mark.mjs';
+
+await serve(MARK.startsWith('mark-'));
