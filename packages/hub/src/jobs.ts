@@ -256,6 +256,7 @@ export class Jobs {
   }
   /** Your answer to a paid call's authority ask: true when it was one. A yes lets that call run once. */
   answered(ask: string, decision: string, option: string | null = null): boolean {
+    if (option === 'done') for (const [cause, open] of this.unblocks) if (open === ask) this.unblocks.delete(cause);
     const picking = Object.values(this.saved.cache).find((c) => c.candidates && c.pick === ask);
     if (picking) {
       const outputs = option === null ? undefined : picking.candidates![option]?.outputs;
@@ -901,7 +902,7 @@ export class Jobs {
     if (!ask) {
       const ref = sha256Hex(new TextEncoder().encode(id));
       ask = await this.d.raise('job.unblock', {
-        kind: 'unblock', may_answer: 'verified_channel', question: a.question, options: [{ id: 'done', label: 'I did it', decision: 'none' }], recommended: 'done', default: 'done', deadline: this.d.now() + DAY,
+        kind: 'unblock', may_answer: 'verified_channel', question: a.question, options: [{ id: 'done', label: 'I did it', decision: 'none' }], recommended: 'done', default: 'wait', deadline: this.d.now() + DAY,
         steps: a.steps, where: a.where, why: a.why, unblocks: [`req:${ref.slice(0, 16)}`], proves: a.proves,
         fallback: 'you', provisional: false, owner: 'you', key: ref, pinned_to: { kind: 'evidence', ref },
       });

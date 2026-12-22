@@ -519,7 +519,7 @@ function said(method: string, params: Record<string, unknown>, r: Record<string,
   if (method === 'rules.sync') return `The rules page lists ${String(r.rules)} rules from ${String(r.files)} files.`;
   if (method === 'rules.draft') {
     const entries = Object.entries(r.entries as Record<string, { match: string }>);
-    return `${entries.length} guard entr${entries.length === 1 ? 'y' : 'ies'} drafted from your rules${entries.length ? `: ${entries.map(([n, e]) => `${n} (${e.match})`).join(', ')}` : ''}; ${(r.text_only as unknown[]).length} rules stay text only. Approve them with deep guard add on the --json output.`;
+    return `${entries.length} guard entr${entries.length === 1 ? 'y' : 'ies'} drafted from your rules${entries.length ? `: ${entries.map(([n, e]) => `${n} (${e.match})`).join(', ')}` : ''}; ${(r.text_only as unknown[]).length} rules stay text only.${entries.length ? ' Approve them with deep guard add on the --json output.' : ''}`;
   }
   if (method === 'rules.reach') {
     const sessions = r.sessions as { handle: string; tool_calls: number }[];

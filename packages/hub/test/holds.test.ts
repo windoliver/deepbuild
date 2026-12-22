@@ -320,3 +320,66 @@ describe('a held push (#1156)', () => {
     expect(Date.now() - started).toBeLessThan(5000);
   }, 20_000);
 });
+
+describe('what a call that does not run tells the agent', () => {
+  const PASSED = 'c'.repeat(40);
+  async function held() {
+    dir = mkdtempSync(join(tmpdir(), 'holds-'));
+    writeFileSync(join(dir, 'config.json'), JSON.stringify({ asks: { deadline: { authority: '1d', exception: '2d' }, default: { authority: 'no', exception: 'no-change' } } }));
+    let t = 1_760_000_000_000;
+    const now = () => (t += 1000);
+    const record = await openRecord({ path: join(dir, 'record.db'), now });
+    const asks = await openAsks({ record, now, deliver: () => undefined, home: dir });
+    const as = (writer: string, session = 's1'): Connection => ({ writer, actor: 'you', scope: 'you', session, agent: 'claude-code' });
+    const holds = new Holds({
+      raw: (q, params) => record.raw(q, params), asks: () => asks, now, plant: undefined, sorter: undefined,
+      append: async (c, e) => { await record.append(c, e); }, connection: (s) => as('core', s), pin: async () => ({ kind: 'commit', ref: '0'.repeat(40) }),
+      archived: async () => undefined, reading: async () => undefined, unproven: async () => ({ task_ref: 'task:item7', left: [{ id: 'R2', text: 'rounds each line' }] }),
+    });
+    const meta = { session: 's1', agent: 'claude-code', cwd: dir } as HookMeta;
+    const raised = async () => (await record.raw('SELECT id, question FROM asks')) as { id: string; question: string }[];
+    return { record, now, as, holds, meta, raised };
+  }
+  const merge = (label: string, head?: string) => ({ label, classes: [], named: [{ rule: 'merge-needs-ask', effect: 'merge' as const }, { rule: 'merge-names-head', effect: 'merge' as const }], merge: { pr: '12', ...(head ? { head } : {}) } });
+
+  it('a merge that names no commit is corrected before the person is asked, so the same merge is asked once', async () => {
+    const { record, now, as, holds, meta, raised } = await held();
+    const claim = ulid(now());
+    await record.append(as('core'), { v: 3, id: claim, kind: 'claim.made', ts: now(), data: { task_ref: 'task:item7', attempt: 1, commit: PASSED, scope: 'session', predictions: [], hash: 'e'.repeat(64) } });
+    await record.append(as('core'), { v: 1, id: ulid(now()), kind: 'verdict.made', ts: now(), data: {
+      outcome: 'PASS', verdict: `verdict:${ulid(now())}`, claim: `claim:${claim}`, reasons: [], requirements: [], smallest: null, points_to: null, commit: PASSED,
+      key: { commit: PASSED, doc_revisions: [], check_digests: [], state_digests: [], environment: 'node/darwin', tools: [] },
+    } });
+    expect(await holds.gate(meta, merge('gh pr merge 12'))).toContain(`Name ${PASSED}`);
+    expect(await raised(), 'nobody was asked about a merge that could not run').toEqual([]);
+    expect(await holds.gate(meta, merge(`gh pr merge 12 --match-head-commit ${PASSED}`, PASSED))).toMatch(/ask\//);
+    expect((await raised()).map((ask) => ask.question)).toEqual([expect.stringContaining(`--match-head-commit ${PASSED}`)]);
+    await record.close();
+  });
+
+  it('a call nobody answered for in time says so, and never that the person said no', async () => {
+    const { record, now, as, holds, meta, raised } = await held();
+    const remove = () => holds.gate(meta, { label: 'gh release delete v1 --yes', classes: [], named: [{ rule: 'delete-needs-ask', effect: 'delete' }] });
+    await remove();
+    const [ask] = await raised();
+    await record.append(as('core'), { v: 1, id: ulid(now()), kind: 'ask.defaulted', subject: `ask:${ask!.id}`, ts: now(), data: { answer: 'decline', plan_hash: null, decision: 'deny' } });
+    const told = await remove();
+    expect(told).toMatch(/nobody answered in time.*Go on with the rest/);
+    expect(told).toContain(`ask/${ask!.id}`);
+    expect(told).not.toContain('said no');
+    await record.close();
+  });
+
+  it('closing an issue by hand names the open ask each time, and once the person chose to keep it open asks for no choice', async () => {
+    const { record, now, as, holds, meta, raised } = await held();
+    const close = () => holds.gate(meta, { label: 'gh issue close 7', classes: [], named: [{ rule: 'close-after-pass', effect: 'close' }] });
+    await close();
+    const [ask] = await raised();
+    expect(await close()).toContain(`ask/${ask!.id}`);
+    await record.append(as('core'), { v: 7, id: ulid(now()), kind: 'ask.answered', subject: `ask:${ask!.id}`, ts: now(), data: { answer: 'keep', plan_hash: null, decision: 'none', via: 'card', verified: true, on: { kind: 'commit', ref: '0'.repeat(40) }, token: null, words: null, image: null, option: 'keep', pictures: [] } });
+    const told = await close();
+    expect(told).toContain('the person chose to keep it open');
+    expect(told).not.toContain('wait for the person');
+    await record.close();
+  });
+});

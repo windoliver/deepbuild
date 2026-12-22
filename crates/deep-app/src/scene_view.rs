@@ -470,10 +470,7 @@ fn lacks(doc: &Value, held: &Sealed) -> Option<Reason> {
 
 /// The reason for a canvas module the view doesn't hold.
 fn missing(module: &str) -> Reason {
-    Reason {
-        recorded: crate::copy::english("views.module_missing", &[&module]),
-        shown: crate::copy::fill("views.module_missing", &[&module]),
-    }
+    refused("views.module_missing", module)
 }
 
 /// The reason for a part of the frame the view doesn't draw.
@@ -483,7 +480,7 @@ fn absent(what: &str) -> Reason {
 
 fn refused(key: &'static str, at: &str) -> Reason {
     Reason {
-        recorded: crate::copy::english(key, &[&at]),
+        recorded: format!("{}: {at}", key.trim_start_matches("views.")),
         shown: crate::copy::fill(key, &[&at]),
     }
 }
@@ -688,9 +685,9 @@ fn render(
                     drawn_in = session.clone();
                 }
                 scene = match (doc, &session, look) {
-                    (None, ..) => Err(Reason::from("asset_missing: the revision's document")),
+                    (None, ..) => Err(refused("views.asset_missing", "the revision's document")),
                     (Some(_), None, Some(_)) => {
-                        Err(Reason::from("asset_missing: the session's look"))
+                        Err(refused("views.asset_missing", "the session's look"))
                     }
                     (Some(doc), ..) => load(doc, session.as_ref(), &read),
                 };
