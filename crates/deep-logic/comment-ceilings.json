@@ -48,7 +48,7 @@
   "crates/deep-logic/src/shell/focus.rs": 9,
   "crates/deep-logic/src/shell/journey.rs": 31,
   "crates/deep-logic/src/shell/rules.rs": 16,
-  "crates/deep-logic/src/shell/run.rs": 41,
+  "crates/deep-logic/src/shell/run.rs": 40,
   "crates/deep-logic/src/tests.rs": 18,
   "crates/deep-logic/src/track.rs": 45,
   "crates/deep-logic/src/world.rs": 144,
