@@ -1,0 +1,48 @@
+# #1616 evidence: a game-ready car from `asset.game`
+
+Recorded on this Mac on Dec 22, 2026. The car is an open beach buggy that `buggy.mjs` draws from formulas, so nothing here is a third party's model. It went through `asset.game`'s vehicle class on a real hub, as one job by hash, and every picture draws the set that job returned.
+
+| File | What it shows |
+|---|---|
+| `vehicle-1616.mp4`, `vehicle-1616.gif` | the three clips below, one after the other. The GIF is 1,000 px wide and plays on the PR |
+| `driving-1616.png` | the buggy driven over three bumps and through two bends on the vehicle body the set carries. Each wheel is a node of its own, placed by that body's `pose` output |
+| `hub-1616.png` | the same document shown by a real hub at 2, 4 and 5.6 s, where the scene's own logic item works the pedals and the steering wheel |
+| `typed-radius-1616.png` | the same drive twice: with the radius measured from the drawn wheel (0.360 m), and with 0.25 m typed for the front left wheel, which then runs through the road |
+| `keyed-1616.png` | a shot keyed by hand, with no physics, at the right rate and at half of it. A white stripe lies on the road every wheel turn |
+| `levels-1616.png` | the four levels of detail side by side |
+| `hulls-1616.png` | the hulls the buggy's body collides with: 2 from main's physics module, where 15,965 of 20,480 rays miss the drawn body by over 1 mm, and 5 from this change's, where none does |
+
+`media.json` lists each with the commit on `refs/evidence/1616` that holds it.
+
+## What the hub said
+
+| Mesh | Answer |
+|---|---|
+| the buggy | `done`, no finding. Triangles by level: 8,892, 4,446, 2,426 and 842. Each wheel measures 0.360 m, its pivot under a micrometre off its axle |
+| the buggy with its wheels merged into its body | `failed`, `vehicle.parts` |
+| the buggy on a hub planted to type a radius | `failed`, `wheel.physics` |
+
+```text
+vehicle.parts: the asset buggy has the parts body, glass, light_fl, light_fr, light_rl, light_rr, interior, fenders, bars, and its recipe needs 4 parts wheel_*, where it has 0; it comes from the input mesh, given by hash. Fix: Run a separate job on the mesh first, which splits each wheel, the glass and the lights from the body as nodes named by role, and give this recipe what it makes.
+
+wheel.physics: the wheel wheel_fl of buggy_LOD0 has the physics radius 0.25 m and the drawn radius 0.36 m, more than 1% apart; the physics radius comes from asset-vehicle@1.0.0, this job's own tool. Fix: Take each physics wheel's radius and mount from the drawn wheel, never by hand.
+```
+
+## What `wheel.roll` said of the keyed shot
+
+At the right rate: `PASS`, 4 wheels on 90 frames each, none off. At half the rate: `FAIL`, one finding a wheel. The first:
+
+```text
+at 0.000 s the wheel wheel_fl turns 2.094 rad/s, which rolls its 0.360 m radius 0.754 m/s forward, while its hub goes 1.508 m/s over the ground; a wheel that touches the ground rolls within 2% of its hub's speed
+```
+
+## How the pictures were made
+
+- `record.test.ts` runs the recipe on a real hub: the buggy, the buggy with its wheels merged into its body, and the buggy on a hub planted to type a radius (`game-types-wheel-radius`). It then judges the keyed shots with `deep-show` and draws every scene in `scenes.ts` with `deep-gpu`.
+- The driving films start at frame 1. At step 0 a vehicle's wheels read their rest length and draw 6 cm low, on main too (#6269).
+- `deep-gpu` takes a world's inputs from the call, so the films pass the same input track the scene's logic item fires. The hub needs no such help: it runs the logic item itself.
+- `shoot.mjs` lays the frames out and writes the captions outside the picture.
+
+## Not here
+
+The app's own window. The screen was locked for the whole recording, and a locked screen draws nothing, so `record.test.ts` skipped that test as `BLOCKED`. Run it again on an unlocked Mac and `shoot.mjs` adds `window-1616.mp4`. No picture here depends on it: this change adds no drawing code, and the hub's stills come through the hub's own renderer.

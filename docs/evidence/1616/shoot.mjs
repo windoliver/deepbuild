@@ -60,6 +60,7 @@ for (const p of pairs) {
 }
 compose('film', HEIGHT, shown);
 run('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(FPS), '-i', join(OUT, 'frames', '%04d.png'), '-c:v', 'libx264', '-crf', '20', '-pix_fmt', 'yuv420p', '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2', join(OUT, 'vehicle-1616.mp4')]);
+run('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(FPS), '-i', join(OUT, 'frames', '%04d.png'), '-vf', 'fps=15,scale=1000:-2:flags=lanczos,split[a][b];[a]palettegen[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle', join(OUT, 'vehicle-1616.gif')]);
 for (const [name, at] of [['driving-1616', Math.round(4.2 * FPS)], ['typed-radius-1616', pairs[0].last + 1 + Math.round(0.8 * FPS)], ['keyed-1616', pairs[1].last + 1 + Math.round(2.2 * FPS)]]) copyFileSync(shown[at].out, join(OUT, `${name}.png`));
 
 const { readings } = { readings: recipe.good.receipt };
