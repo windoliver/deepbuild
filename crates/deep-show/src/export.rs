@@ -409,7 +409,7 @@ impl Hub<'_> {
         if !self.media.readings.is_empty() {
             session.set_readings(self.readings_at(t));
         }
-        session.frame_leaving(sched, t, &default_view(doc), &["scene3d.lights"]);
+        session.frame(sched, t, &default_view(doc));
         let (block, pictures) = self.videos_at(doc, t, true);
         // #157: a video the decode worker couldn't decode at this frame stops the frame.
         if let Some(id) = undecoded(doc, &block, t) {
@@ -1379,53 +1379,4 @@ fn undecoded(doc: &Value, block: &Map<String, Value>, t: i64) -> Option<String> 
         .map(|(id, _)| id)
         .find(|id| !block.contains_key(*id) && !crate::video::hidden_at(doc, id, t))
         .cloned()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn an_exported_frame_leaves_out_the_light_policy_no_export_reads() {
-        let full = crate::BuildSet::Full;
-        let sealed = crate::assemble(full, crate::modules(full))
-            .seal()
-            .expect("the shipped set seals");
-        let startup = crate::tests::startup_of(sealed);
-        let evidence =
-            std::env::temp_dir().join(format!("deep-export-lights-{}", std::process::id()));
-        let input = json!({"evidence": evidence, "calls": []});
-        let scenario = input
-            .as_object()
-            .and_then(crate::scenario)
-            .expect("a scenario");
-        let mut hub = Hub::new(&scenario, &startup);
-        let doc = json!({"format": 1, "profile": "scene", "title": "Lamp", "description": "A lamp.",
-            "size": [64, 36], "camera": "cam", "transport": {"span": "2s", "frame_rate": [30, 1]},
-            "layers": {"main": {"writer": "author", "title": "Main", "order": "a0"}},
-            "items": {
-                "cam": {"id": "cam", "kind": "camera@1", "name": "cam", "layer": "main", "order": "a0",
-                    "params": {"projection": "perspective", "target": [0, 0, 0], "fov": 40,
-                        "orbit": {"azimuth": 0, "elevation": 20, "distance": 8}}},
-                "lamp": {"id": "lamp", "kind": "light.point@1", "name": "lamp", "layer": "main",
-                    "order": "a1", "at": {"pos": [0, 2, 2]}, "params": {"power": 5}},
-                "ball": {"id": "ball", "kind": "mark.sphere@1", "name": "ball", "layer": "main",
-                    "order": "a2", "at": {"pos": [0, 0, 0]},
-                    "params": {"radius": 1, "paint": {"fill": {"role": "ink"}}}}},
-            "channels": {"turn": {"type": "f32", "target": "items/cam/params/orbit/azimuth", "keys": {
-                "a": {"t": "0s", "value": 0, "interp": "linear"}, "b": {"t": "2s", "value": 90}}}}});
-        let mut sched = Scheduler::new(&startup.sealed, hub.options());
-        let mut session = hub.new_session(&doc);
-        session.load(&mut sched, &doc);
-        for t in [0, deep_canvas::grammar::FLICKS_PER_SECOND] {
-            hub.export_evaluated(&mut sched, &mut session, &doc, t)
-                .unwrap_or_else(|u| panic!("no frame at {t}: {} at {}", u.code, u.path));
-        }
-        let ran = session.ran_by_operator(&sched);
-        assert!(ran.len() > 1, "the frame's other operators ran: {ran:?}");
-        assert!(
-            !ran.contains_key("scene3d.lights"),
-            "the light policy ran: {ran:?}"
-        );
-    }
 }

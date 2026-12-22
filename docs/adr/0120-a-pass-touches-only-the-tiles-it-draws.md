@@ -1,8 +1,8 @@
-# 0115: A pass touches only the tiles it draws
+# 0120: A pass touches only the tiles it draws
 
 Status: accepted (GPU audit of 2026-12-21, [measurements](../../reports/package-story-gpu-2026-12-21.md)).
 
-On Apple's GPUs a pass that clears a big target and draws a small mark costs as much as redrawing the whole target. A pass that loads the target and draws only inside a rect touches only that rect's tiles. After that, the number of passes sets the cost.
+On Apple's GPUs a pass that clears a big target and draws a small mark costs as much as redrawing the whole target. A pass that loads the target and draws only inside a rect touches only that rect's tiles; [0080](0080-a-gpu-time-is-read-on-a-frame-that-holds-something.md) had found the same of what a pass writes back. After that, the number of passes sets the cost.
 
 - **Items that stay apart share their passes.** `crates/deep-groups-render/src/groups/levels.rs` gives each item the rect it `holds` and puts it one level above the highest item whose rect it meets. A level is one drawing of marks, one pass of fills and one composite. Items that overlap land on different levels, so they still draw in order.
 - **A fill that reads coverage beyond its own pixel says how far.** `reads_past` in `crates/deep-effects-render/src/drawn/media.rs` grows the rect an item holds, so no neighbour's marks are ever in reach. Ink and wash read further today. A new fill that does too needs its reach there; without it, two close items can bleed into each other.
