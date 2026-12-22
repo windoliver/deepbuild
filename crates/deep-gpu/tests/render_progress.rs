@@ -1,6 +1,5 @@
 use std::sync::mpsc::{channel, Receiver, TryRecvError};
 use std::sync::Arc;
-use std::thread;
 use std::time::{Duration, Instant};
 
 use deep_gpu::device::{Backend, Gpu};
@@ -8,7 +7,6 @@ use deep_gpu::submission::Submissions;
 use deep_gpu::wait::Render;
 
 const LIMIT: Duration = Duration::from_secs(2);
-const A_TILE: Duration = Duration::from_millis(100);
 
 fn render_thread(name: &str) -> Render<Arc<Gpu>> {
     Render::start(name, || Gpu::open(Backend::Noop).expect("a device")).expect("a thread")
@@ -18,7 +16,6 @@ fn trace_while(gpu: &Gpu, more: impl Fn() -> bool) {
     let device = gpu.device();
     let mut submissions = Submissions::begin(&device, None);
     while more() {
-        thread::sleep(A_TILE);
         let tile = device.device.create_command_encoder(&Default::default());
         submissions.complete(tile, "tile", 0).expect("a tile");
     }
