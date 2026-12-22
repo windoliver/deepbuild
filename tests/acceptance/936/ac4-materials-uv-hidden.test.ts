@@ -6,7 +6,7 @@ const CRATE: Recipe = { class: 'prop', prompt: 'a wooden crate', height: CRATE_S
 const innerFace = (text: string): boolean => [...text.matchAll(/\b\d+:(\d+)\b/g)].some((m) => Number(m[1]) >= SMALL_CRATE_TRIANGLES && Number(m[1]) < SMALL_CRATE_TRIANGLES + INNER_TRIANGLES);
 
 describe(`${AC[4]} materials, uv1 fill and hidden faces are judged against the class: 3 materials fail until an atlas bake, a 0.35 uv1 fill fails naming the unwrap job, and a sealed interior box fails naming its faces`, () => {
-  it(`${AC[4]} the 3-material crate fails materials_max: 1 naming the count and an atlas bake; with bake: atlas it passes with one material, the atlas job on game-atlas@1.1.0 in LOD 0's chain`, async () => {
+  it(`${AC[4]} the 3-material crate fails materials_max: 1 naming the count and an atlas bake; with bake: atlas it passes with one material, the atlas job on game-atlas@1.2.0 in LOD 0's chain`, async () => {
     await withWorld(async (w) => {
       const mesh = fileOf(w, 'mesh', threeMaterialCrate());
       const three = await runGame(w, CRATE, [asInput(mesh)]);

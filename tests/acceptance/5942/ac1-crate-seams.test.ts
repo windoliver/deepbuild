@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { AC, CHECK, CRATE_SIDES, CRATE_TRIANGLES, RESOLUTION, SEAM_VERTICES, XATLAS, brief, crateGlb, proof, readUnwrapped, stored, unwrapRun, uvCharts, withWorld } from './helpers.ts';
 
 describe(AC[1], () => {
-  test('AC1 #5942.9d0aaabf xatlas@1.0.0 on the 1 m crate of 1,080 triangles with a uv0 seam across each side is done at 323.9 px/m, 1,024 px and 4 px padding, unwrap.charts passing it with six charts and the seams kept', async () => {
+  test('AC1 #5942.9d0aaabf xatlas@1.1.0 on the 1 m crate of 1,080 triangles with a uv0 seam across each side is done at 323.9 px/m, 1,024 px and 4 px padding, unwrap.charts passing it with six charts and the seams kept', async () => {
     await withWorld(async (w) => {
       const ran = await unwrapRun(w, XATLAS, 'crate', crateGlb());
       expect(ran.status, `${XATLAS} on the crate isn't done, so ${CHECK} or another check refused it: ${brief(ran)}`).toBe('done');
