@@ -984,6 +984,7 @@ pub(crate) fn slot_driven(doc: &serde_json::Value) -> bool {
                             | "sky@1"
                             | "material@1"
                             | "gpu.material@1"
+                            | "op.group@1"
                             | "cutaway@1"
                             | "puff@1"
                             | "mark.box@1"

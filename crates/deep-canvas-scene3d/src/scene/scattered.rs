@@ -1287,7 +1287,7 @@ fn op_of(
     let own = motion.item_time(id, eval::position(motion, t).0) - motion.transport.start;
     Ok(Some(SolidOp {
         id: op.to_string(),
-        item: Arc::new(op_item.clone()),
+        item: Arc::new(crate::gpu::grouped(op_item, |g| items.get(g)).into_owned()),
         t: own as f64 / deep_canvas::camera::FLICKS_PER_SECOND as f64,
         doc_seed: deep_canvas::document::seed(map),
         lobe_inputs: false,

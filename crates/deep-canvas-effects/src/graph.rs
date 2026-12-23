@@ -515,6 +515,7 @@ pub struct Operator {
     /// none, leaves the core's own shading.
     pub responses: BTreeMap<String, Operator>,
     pub offset_max: Option<f64>,
+    pub depth_max: Option<f64>,
     pub bind_space: bool,
 }
 
@@ -547,6 +548,7 @@ const FIELDS: &[&str] = &[
     "light",
     "ambient",
     "offset_max",
+    "depth_max",
     "vertex_space",
 ];
 /// Fields that hold a program's text in other engines' formats.
@@ -581,6 +583,7 @@ pub const LITERAL_FIELDS: &[&str] = &[
     "profile",
     "phase",
     "scale",
+    groups::SOCKET,
 ];
 
 pub(crate) fn pick_lane(c: char) -> Option<usize> {
@@ -597,6 +600,7 @@ pub(crate) fn pick_xyzw(pick: &str) -> String {
 /// transmission samples, the core's target `backdrop`.
 pub const VERTEX_OFFSET: &str = "vertex_offset";
 pub const VERTEX_NORMAL: &str = "vertex_normal";
+pub const DEPTH_OFFSET: &str = "depth_offset";
 pub const BIND_READS: [&str; 2] = ["position", "normal"];
 pub const BONE_READS: [&str; 2] = ["rest_relative", "palette"];
 pub const BIND_EXTENT: f64 = 1.0e6;
@@ -657,7 +661,7 @@ pub fn role_input(name: &str) -> String {
 
 fn ident(s: &str) -> bool {
     !s.is_empty()
-        && s.len() <= 64
+        && s.split("__").all(|part| part.len() <= 64)
         && s.chars().next().is_some_and(|c| c.is_ascii_lowercase())
         && s.chars()
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
@@ -1070,6 +1074,7 @@ fn input(name: &str, v: &Value, issues: &mut Vec<Issue>) -> Option<Input> {
 
 mod arrays;
 mod blend;
+pub mod groups;
 mod issue;
 pub use blend::{blend_in, frame_color};
 pub use issue::Issue;
@@ -1226,11 +1231,8 @@ fn function<'a>(functions: &'a Functions, shipped: &'a Shipped, name: &str) -> O
 /// Whether `steps`, or a repeat's body among them, calls a shipped step function.
 fn calls_shipped(steps: &Value, shipped: &Shipped) -> bool {
     steps.as_object().into_iter().flatten().any(|(_, s)| {
-        (s["op"] == "use@1"
-            && s["args"]["name"]
-                .as_str()
-                .is_some_and(|n| shipped.get(n).is_some()))
-            || calls_shipped(&s["args"]["body"], shipped)
+        let called = || s["args"]["name"].as_str().and_then(|n| shipped.get(n));
+        (s["op"] == "use@1" && called().is_some()) || calls_shipped(&s["args"]["body"], shipped)
     })
 }
 
@@ -1302,6 +1304,14 @@ fn inline_with(
         issues: &mut Vec<Issue>,
     ) {
         let depth = chain.len();
+        let coded = |names: &[String], group: &'static str, plain: &'static str| {
+            let mut called = names.iter().filter_map(|n| function(functions, shipped, n));
+            if called.any(groups::is_group) {
+                group
+            } else {
+                plain
+            }
+        };
         let ids: Vec<String> = steps.keys().cloned().collect();
         for id in ids {
             let step = steps[&id].clone();
@@ -1334,7 +1344,7 @@ fn inline_with(
                 let mut cycle: Vec<String> = chain[at..].to_vec();
                 cycle.push(name.to_string());
                 issues.push(Issue::at_step(
-                    "operator_cycle",
+                    coded(&cycle, groups::CYCLE, "operator_cycle"),
                     &id,
                     format!(
                         "{} call each other: {}",
@@ -1361,13 +1371,25 @@ fn inline_with(
                 continue;
             }
             if depth >= USE_DEPTH {
+                let nest = [chain, &[name.to_string()]].concat();
                 issues.push(Issue::at_step(
-                    "operator_limit",
+                    coded(&nest, groups::DEPTH, "operator_limit"),
                     &id,
                     format!(
                         "{} nest {} deep, past {USE_DEPTH}",
-                        [chain, &[name.to_string()]].concat().join(" calls "),
+                        nest.join(" calls "),
                         depth + 1
+                    ),
+                ));
+                continue;
+            }
+            if groups::is_group(f) && kind & 1 == 0 {
+                issues.push(Issue::at_step(
+                    "operator_kind_rule",
+                    &id,
+                    format!(
+                        "{name} is a material's group, which a {} graph can't call",
+                        kind_word(kind)
                     ),
                 ));
                 continue;
@@ -1400,36 +1422,23 @@ fn inline_with(
                 });
                 continue;
             }
-            let ins = f["ports"]["in"].as_object().cloned().unwrap_or_default();
-            let body = f["steps"].as_object().cloned().unwrap_or_default();
-            steps.remove(&id);
-            let mut inlined = Map::new();
-            for (inner, s) in &body {
-                let mut s = s.clone();
-                if let Some(args) = s["args"].as_object_mut() {
-                    for (port, v) in args.iter_mut() {
-                        if LITERAL_FIELDS.contains(&port.as_str()) {
-                            continue;
-                        }
-                        let Some(r) = v.as_str() else { continue };
-                        let head = r.split('.').next().unwrap_or(r);
-                        if ins.contains_key(r) {
-                            *v = step["args"].get(r).cloned().unwrap_or(Value::Null);
-                        } else if body.contains_key(head) {
-                            *v = json!(format!("{id}__{r}"));
-                        }
-                    }
+            let made = if groups::is_group(f) {
+                groups::group(&id, name, f, &step["args"])
+            } else {
+                Ok(groups::function(&id, f, &step["args"]))
+            };
+            let groups::Inlined {
+                steps: mut inlined,
+                renames: outs,
+            } = match made {
+                Ok(made) => made,
+                Err(refused) => {
+                    issues.extend(refused);
+                    continue;
                 }
-                inlined.insert(format!("{id}__{inner}"), s);
-            }
-            for port in f["ports"]["out"]
-                .as_object()
-                .into_iter()
-                .flatten()
-                .map(|(k, _)| k)
-            {
-                renames.push((format!("{id}.{port}"), format!("{id}__{port}")));
-            }
+            };
+            steps.remove(&id);
+            renames.extend(outs);
             let deeper: Vec<String> = [chain, &[name.to_string()]].concat();
             expand(
                 &mut inlined,

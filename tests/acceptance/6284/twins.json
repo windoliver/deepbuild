@@ -1,0 +1,6 @@
+{
+  "#6284.cea8a61f": ["final_glass_ignores_base_color"],
+  "#6284.dae4ec2e": ["final_without_pattern"],
+  "#6284.7ace76a3": ["final_round_highlight"],
+  "#6284.a795d54e": ["specular_without_ms_compensation"]
+}

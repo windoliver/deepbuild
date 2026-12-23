@@ -638,9 +638,8 @@
           "task": "#2773"
         },
         "final": {
-          "answer": "refused",
-          "code": "path_undefined",
-          "task": "#2762"
+          "answer": "same",
+          "held_by": "document.determinism"
         },
         "web": {
           "answer": "same",
@@ -1311,6 +1310,26 @@
         "web": {
           "answer": "same",
           "held_by": "document.determinism"
+        }
+      }
+    },
+    {
+      "entry": "op.group@1",
+      "registry": "kind@1",
+      "module": "effects",
+      "section": "GPU operator",
+      "paths": {
+        "rays": {
+          "answer": "not_applicable",
+          "why": "It draws nothing itself: a material's operator that calls it takes its steps in and answers for them."
+        },
+        "final": {
+          "answer": "not_applicable",
+          "why": "It draws nothing itself: a material's operator that calls it takes its steps in and answers for them."
+        },
+        "web": {
+          "answer": "not_applicable",
+          "why": "It draws nothing itself: a material's operator that calls it takes its steps in and answers for them."
         }
       }
     },
