@@ -6,6 +6,31 @@ for, and no other worktree, branch, pull request, session or plan was read. The 
 files (AGENTS.md, Proof); a dispute goes to a blind redraft of this job (design: Dogfooding). Lean: one file per
 criterion, its real program and its planted twin.
 
+## What was read
+
+- The issue's body, live, and `node scripts/design-section.mjs --issue 5991 --all`: Builder `extrude`: sweep along a
+  curve; Builder plate: terrain; Curve `curve@1`; Shape; Asset job: navigate; Check input `nav.reach`; Honest numbers;
+  Geometry audit. AGENTS.md, GLOSSARY.md.
+- At the base, for call shapes only: the suites `441`, `2014`, `927`, `2009`, `271`, `3263-redraft-ac4`, `1636`, `1216`,
+  `923`, `5979`, `1269`, `524`, `556`, `251`; `crates/deep-show/src/{geometry.rs, terrain.rs, geometry_audit.rs,
+  verdict/certainty.rs}`, `crates/deep-canvas-scene3d/src/{geom.rs, terrain.rs}`,
+  `crates/deep-physics-rapier/src/{runner.rs, runner/nav.rs, source.rs}`, `crates/deep-canvas/src/expr.rs`,
+  `crates/deep-replica/src/drive/play.rs`.
+
+## Run it
+
+```sh
+scripts/lease npm ci                                                   # once, in a fresh worktree
+PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+  node scripts/throttle.mjs test --wait 30 -- \
+  npx vitest run --root tests/acceptance/5991 --testTimeout=600000 --no-file-parallelism [ac4-junctions]
+node node_modules/typescript/bin/tsc --noEmit -p tests/acceptance/5991/tsconfig.json
+```
+
+The files build what they drive through the helpers they import: `deep-show` with every feature (#2014's: ac1 to ac7),
+`deep-physics` (#2009's: ac5), `deep-logic` (#190's), a `deep-drive` replica (#184's and #556's) and `deep-gpu` (#524's),
+all three for ac8. `lane.json` sets the folder alone. No hub, no runner job, no model is started or called.
+
 ## The surface
 
 The issue fixes the builder's fields and defaults, the parts' names (`carriageway`, `kerb`, `pavement`, `crossing`,
@@ -21,7 +46,7 @@ mesh shape `from: {item}` (#927).
 ```json
 {"kind": "road@1", "params": {
   "lines": [{"curve": "street_a", "width": 7, "lanes": 2, "lane": 3.5, "kind": "street"}],
-  "join": 0.5, "bank": "6 * clamp(…u…, 0, 1)", "kerb": {"height": 0.15, "width": 0.3} , "pavement": {"width": 2},
+  "join": 0.5, "bank": "6 * smoothstep(0.2, 0.3, u)", "kerb": {"height": 0.15, "width": 0.3}, "pavement": {"width": 2},
   "corner": 4, "crossings": [{"line": 0, "at": 0.5, "width": 4}], "segment": 2000}}
 ```
 
@@ -90,3 +115,69 @@ item, in `deep-physics` with `scene` and `world`, in a play's replica and in `de
 | `road_walk_links_mid_block` | 5 | the walk graph also links the pavements on both sides of a street, away from any crossing |
 | `road_marks_all_documented` | 6 | every part is marked `documented`, whatever the line's tags |
 | `road_one_key` | 7 | every segment has the whole road's content key |
+
+## Criteria to tests
+
+IDs are `scripts/proof-change.mjs`'s rule over each criterion's text. Each of files 1 to 7 holds two tests: the real
+program, and the planted one failing the same judge.
+
+| # | ID | File | What it holds |
+|---|---|---|---|
+| 1 | `#5991.b638e3a7` | `ac1-sections` | at 50 sections the carriageway over the line at the line's height, ± 3.5 × tan 6° either side in the bend and level on the straight, each kerb top 0.15 m over the edge, all within 1 mm; `road_banks_about_inner_edge` is 0.368 m up over the line at every section in the bend, each named |
+| 2 | `#5991.e2272a80` | `ac2-cut-and-fill` | each of 1,002,001 samples: under the road 0.05 m under it; beside it, the side slope's rule; else the plate's without `meets`, bit for bit; `plate_ignores_meets` stands over the road, the first sample named with how far |
+| 3 | `#5991.75ef9e4b` | `ac3-rays` | 80 points on carriageways, 60 on kerbs, 60 on the junction: the physics hit within 1 mm of the drawn top; `road_collides_on_plate` is 0.05 m under at every point on open carriageway, each named |
+| 4 | `#5991.f2edfbfa` | `ac4-junctions` | a four-way and a T: no open edge with paving on both its sides, no hole, the audit PASS at 0.1 mm, the kerb's face within 1 cm of the 4 m arc at 23 angles a corner; `road_runs_to_line_end` fails the audit, an overlap naming `roads#node.<n>.` |
+| 5 | `#5991.e12714a7` | `ac5-walk` | 24 pavements by 24 joined with six crossings; every pavement polygon off the carriageways, every crossing polygon on a crossing, every link over a shared edge; without crossings every pair in two blocks fails and is named, every pair in one block is joined; `road_walk_links_mid_block` has its link named |
+| 6 | `#5991.31fec365` | `ac6-marks` | three roads' parts `inferred`, nine `documented`, the honest-numbers row PASS; `road_marks_all_documented` has the three roads named |
+| 7 | `#5991.5a3ed526` | `ac7-segments` | 12 segments, 12 keys, none over 2,000 m, seams with no open edge at 0.1 mm; one moved point changes keys 4 to 6 and those of the plates they cross; `road_one_key` changes 12, and the count is named |
+| 8 | `#5991.a2dcf189` | `ac8-taste` | the stills and the drive, INCONCLUSIVE without the recorded call |
+
+`twins.json` lists the planted programs by criterion.
+
+## Readings where the issue leaves a choice
+
+- **Criterion 1.** "A 40 m bend" has a radius of 40 m; it turns 90° between two straights of 60 m. `bank` eases from 0 to 6°
+  over the 20 m from 25 m to 5 m before the bend, and back after it; no section is sampled where it eases. The line's
+  points and directions are `curve@1`'s own, from `geometry`'s `at`. "Either side" is measured in plan, square to the
+  line. A height is read on the named part's nearest triangle, up to 2 cm across, so an edge drawn in chords is still read.
+- **Criterion 2.** "The fixture road" is criterion 1's, on `20 * noise(…)`. The road's surface is the top of its drawn mesh;
+  the footprint's edge is that mesh's outline in plan, and h the height at the outline's nearest point (any within 1 mm of
+  the nearest). A sample within 5 mm of a kerb's face or of the outline may take either side's height. The 1 mm the
+  criterion gives samples under the road is given to the side slope's bounds too.
+- **Criterion 3** uses the four-way junction on a flat plate that meets it. The planted road's hits are judged where the
+  plate's own cell lies wholly under open carriageway.
+- **Criterion 4.** The roads are flat, 40 m from the node. The arc of radius `corner` is the kerb's face, where the
+  carriageway ends, so its centre lies 7.5 m from both centre lines.
+- **Criterion 5.** The nine nodes stand 60 m apart, joined by 12 streets, so the outer nodes are corners and Ts, and the
+  pavements make five blocks: four inside and one round the outside. A crossing's polygon runs from pavement to pavement,
+  over the dropped kerbs; it may be in several pieces.
+- **Criterion 6.** The nine tagged lines carry `width`. No line carries `lanes` alone.
+- **Criterion 7.** The line is 23.9 km, so that 12 segments of at most 2,000 m hold it before and after the edit, however a
+  builder places its cuts. Point 18 of 49 moves 5 m across, which lengthens the road by some 5 cm: a builder whose later
+  segments are cut, or keyed, by metres from the start rebuilds them all and fails. The plates crossed are read from the
+  rebuilt segments' own `from` and `to`.
+
+## The taste call (criterion 8)
+
+`ac8-taste` writes four files to `docs/evidence/5991/` (ignored by git; `scripts/evidence-media.mjs` pushes them):
+`junction.png`, a four-way junction with four crossings; `cut.png` and `fill.png`, one road through a hillside and over
+its hollow; and `lap.apng`, #923's driver at `grip_use` 0.8 lapping its oval on a `road@1` along the driver's own line,
+the car's wheels on the road's mesh shape. The lap's inputs come from one playtest run's `tracks`. The call is
+`TASTE.json` in this folder:
+
+```json
+{"issue": 5991, "criterion": "#5991.a2dcf189", "verdict": "looks_right" | "looks_wrong", "who": "…", "when": "…",
+ "files": {"junction.png": "<sha256>", "cut.png": "<sha256>", "fill.png": "<sha256>", "lap.apng": "<sha256>"}, "note": "…"}
+```
+
+Without it, or on other files than the run's, the test is INCONCLUSIVE, never a pass. No other test reads a picture.
+
+## Not covered, because no criterion reaches it
+
+`join` between ends that don't touch, `kerb` and `pavement` as `"none"`, a path's default width, `bank` as a number, a
+crossing on a bend or a grade, and the refusals of the builder's fields.
+
+## At the base
+
+`BASE-FAILURE.txt` says what ran and what didn't. The judges were tried once, outside the suite, on a hand-made mesh of
+each fixture for criteria 1 to 7, right and wrong: each right one passed and each planted one failed as its test asks.
