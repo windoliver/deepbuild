@@ -197,6 +197,53 @@ fn a_brushed_metal_sends_back_as_much_of_an_even_sky_in_the_real_time_frame_as_i
 }
 
 #[test]
+fn a_brushed_metal_under_an_area_light_reads_in_the_real_time_frame_as_in_a_final() {
+    let skin = json!({"base_color": [0.8, 0.8, 0.8, 1], "metallic": 1, "roughness": 0.25,
+                      "anisotropy": {"strength": 0.85, "rotation": 30}});
+    let coated = json!({"base_color": [0.8, 0.8, 0.8, 1], "metallic": 1, "roughness": 0.3, "coat": 1, "coat_roughness": 0.1,
+                        "anisotropy": {"strength": 0.85, "rotation": 30}});
+    let near = json!({"pos": [1.1, 0.6, 1.4], "rot": [-18, 38, 0]});
+    let front = json!({"pos": [0, 0, 4], "rot": [0, 0, 0]});
+    let balls = [
+        (&skin, "rect", &near),
+        (&skin, "disk", &front),
+        (&coated, "rect", &front),
+    ];
+    for (material, shape, at) in balls {
+        let light = json!({"kind": "light.area@1", "at": at,
+                           "params": {"power": 900, "range": 40, "shape": shape, "size": [1.2, 1.2]}});
+        let doc = seen_from(6.0, 2.2, &with(ball(material), "sun", light));
+        let read = drawn("area-light", [(&doc, false, 0), (&doc, true, 128)]);
+        let [live, traced] = read.map(|d| d.mean());
+        assert!(
+            (live / traced - 1.0).abs() < 0.05,
+            "under a {shape} light at {at} a ball of {material} reads {live:.3} in the real-time frame and {traced:.3} in a final"
+        );
+    }
+}
+
+#[test]
+fn a_long_area_light_draws_no_stripes_on_a_smooth_brushed_metal() {
+    let things = json!({
+        "sun": {"kind": "light.area@1", "at": {"pos": [0, 0, 2.4]},
+                "params": {"power": 900, "range": 40, "shape": "rect", "size": [2, 0.4]}},
+        "skin": {"kind": "material@1", "params": {"base_color": [0.8, 0.8, 0.8, 1], "metallic": 1, "roughness": 0.08,
+                                                  "anisotropy": {"strength": 0.5, "rotation": 90}}},
+        "plate": {"kind": "mark.box@1", "params": {"size": [4, 4, 0.02]}, "material": "skin"},
+    });
+    let doc = seen_from(6.0, 2.2, &things);
+    let [live] = drawn("long-light", [(&doc, false, 0)]);
+    let row = &live.red[SIDE * SIDE / 2..][..SIDE];
+    let most = |part: &[f64]| part.iter().copied().fold(0.0, f64::max);
+    let dip = (0..SIDE).map(|x| most(&row[..=x]).min(most(&row[x..])) - row[x]);
+    let deepest = most(&dip.collect::<Vec<_>>()) / most(row);
+    assert!(
+        deepest < 0.1,
+        "a smooth brushed plate under a long light dips by {deepest:.3} of its brightest pixel between two brighter ones: {row:.0?}"
+    );
+}
+
+#[test]
 fn an_operators_coat_normal_and_glass_color_read_in_a_final_as_in_the_real_time_frame() {
     let coat = seen_from(4.0, 2.2, &under_a_bent_coat(20.0, 0, 0.4));
     let mut glass = seen_from(
