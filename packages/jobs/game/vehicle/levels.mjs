@@ -23,6 +23,16 @@ function nearest(p, [a, b, c]) {
   return along(along(a, ab, vb / (va + vb + vc)), ac, vc / (va + vb + vc));
 }
 
+export function meets([a, b, c]) {
+  const [u, v] = [sub(b, a), sub(c, a)];
+  return (from, way) => {
+    const [p, s] = [cross(way, v), sub(from, a)];
+    const [k, q] = [1 / dot(u, p), cross(s, u)];
+    const [i, j, t] = [k * dot(s, p), k * dot(way, q), k * dot(v, q)];
+    return i >= 0 && j >= 0 && i + j <= 1 && t > 0 ? t : Infinity;
+  };
+}
+
 const apart = (a, b) => Math.sqrt((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2);
 
 export function distanceTo(faces) {

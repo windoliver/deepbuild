@@ -84,6 +84,12 @@ const wheel = (): Primitive[] => [
   primitive(2, [...turned([[0.1, 0.22], [0.08, 0.06]]), ...turned([[-0.08, 0.06], [-0.1, 0.22]])]),
   primitive(3, [...turned([[0.08, 0.06], [0.09, 0]]), ...turned([[-0.09, 0], [-0.08, 0.06]])]),
 ];
+const spoked = (): Primitive[] => {
+  const split = (faces: V[][], apart: (band: number, sector: number) => boolean): V[][][] => [true, false].map((is) => faces.filter((_, i) => apart(i >> 6, (i >> 1) % 32) === is));
+  const [marks, tyre] = split(turned([[-0.1, 0.22], [-0.1, 0.305], [-0.1, 0.325], [-0.1, R], [0.1, R], [0.1, 0.325], [0.1, 0.305], [0.1, 0.22]]), (band, sector) => band % 4 === 1 || (sector + 1) % 32 < 3);
+  const [spokes, rim] = split([...turned([[0.1, 0.22], [0.08, 0.12]]), ...turned([[-0.08, 0.12], [-0.1, 0.22]])], (_, sector) => (sector + 1) % 8 < 3);
+  return [primitive(4, marks!), primitive(1, tyre!), primitive(0, spokes!), primitive(2, rim!), primitive(3, [...turned([[0.08, 0.12], [0.09, 0]]), ...turned([[-0.09, 0], [-0.08, 0.12]])])];
+};
 const coated = { json: { materials: Array.from({ length: 5 }, (_, i) => (i ? {} : { extensions: { [CLEARCOAT]: { clearcoatFactor: 1 } } })), extensionsUsed: [CLEARCOAT] } as unknown as Glb['json'], bin: Buffer.alloc(0) };
 interface Json { nodes: (Node & { scale?: V; mesh?: number })[]; scenes: { nodes: number[] }[]; meshes: { primitives: { mode?: number; attributes?: object }[] }[]; accessors: { bufferView?: number; count?: number }[]; extensionsRequired: string[] }
 function changed(bytes: Buffer, change: (json: Json) => void): Buffer {
@@ -103,12 +109,12 @@ const facing = ([a, b, c]: V[]): V => {
 const apart = (p: Primitive): Primitive => ({ ...p, attributes: { POSITION: facesOf(p).flat() }, order: p.order.map((_, i) => i) });
 const flatShaded = (p: Primitive): Primitive => ({ ...apart(p), attributes: { POSITION: facesOf(p).flat(), NORMAL: facesOf(p).flatMap((face) => face.map(() => facing(face))) } });
 const trianglesIn = (primitives: Primitive[]): number => primitives.reduce((n, p) => n + p.order.length / 3, 0);
-const car = (drawn = 4, stored = (p: Primitive): Primitive => p): Buffer => writeGlb([{ name: 'car', children: [
+const car = (drawn = 4, stored = (p: Primitive): Primitive => p, wheels = wheel): Buffer => writeGlb([{ name: 'car', children: [
   { name: 'body', primitives: [primitive(0, boxed([0, 0.6, 0], [1.4, 0.4, 3.6], 20))] },
   { name: 'glass', primitives: [primitive(4, boxed([0, 0.925, -0.2], [1.2, 0.25, 1.4]))] },
   { name: 'light_front', primitives: [primitive(4, boxed([0, 0.6, 1.85], [1, 0.1, 0.1]))] },
   { name: 'interior', primitives: [primitive(0, turned([[-0.5, 0], [-0.4, 0.06], [0, 0.1], [0.4, 0.06], [0.5, 0]], [0.92, -0.2]))] },
-  ...[[0.8, 1.2], [-0.8, 1.2], [0.8, -1.2], [-0.8, -1.2]].map(([x, z], i) => ({ name: `wheel_${i}`, translation: [x!, R, z!], ...(i < drawn && { primitives: wheel() }) })),
+  ...[[0.8, 1.2], [-0.8, 1.2], [0.8, -1.2], [-0.8, -1.2]].map(([x, z], i) => ({ name: `wheel_${i}`, translation: [x!, R, z!], ...(i < drawn && { primitives: wheels() }) })),
 ].map((part) => ({ ...part, ...(part.primitives && { primitives: part.primitives.map(stored) }) })) }], coated);
 
 describe('asset.game makes a car over its triangle budget into a set that keeps to it', () => {
@@ -121,18 +127,24 @@ describe('asset.game makes a car over its triangle budget into a set that keeps 
     asset = readGlb(set.outputs['asset']!);
   }, 600_000);
 
-  const wheelsAt = (level: number): Primitive[][] => {
-    const { nodes, scenes } = asset.json;
-    return nodes[scenes[0]!.nodes[level]!]!.children!.map((n) => nodes[n]!).filter((n) => n.name.startsWith('wheel_')).map((n) => primitivesOf(asset, n.mesh!));
+  const wheelsAt = (level: number, from = asset): Primitive[][] => {
+    const { nodes, scenes } = from.json;
+    return nodes[scenes[0]!.nodes[level]!]!.children!.map((n) => nodes[n]!).filter((n) => n.name.startsWith('wheel_')).map((n) => primitivesOf(from, n.mesh!));
   };
+  const rimsOf = (wheels: Primitive[][]): number[] => wheels.map((wheel) => Math.round(1000 * Math.max(...wheel.filter((p) => p.material !== 1).flatMap((p) => p.attributes['POSITION']!.map(([, y, z]) => Math.hypot(y!, z!))))));
 
   it('leaves every wheel at LOD 0 as it was drawn and takes the cut from the rest', () => {
     expect(wheelsAt(0).map(trianglesIn)).toEqual([0, 0, 0, 0].map(() => trianglesIn(wheel())));
   });
 
   it('draws a wheel at LOD 3 as a disc whose rim is as large as the drawn one', () => {
-    const rims = wheelsAt(3).map((wheel) => wheel.filter((p) => p.material !== 1).flatMap((p) => p.attributes['POSITION']!));
-    expect(rims.map((points) => Math.round(1000 * Math.max(...points.map(([, y, z]) => Math.hypot(y!, z!)))))).toEqual([220, 220, 220, 220]);
+    expect(rimsOf(wheelsAt(3))).toEqual([220, 220, 220, 220]);
+  });
+
+  it('gives a wheel at LOD 3 what most of its tyre and rim show, not the stripe and the spoke at its top, the line round its wall or the cap at its middle', () => {
+    const wheels = wheelsAt(3, readGlb(made(car(4, (p) => p, spoked), within(TRIANGLES)).outputs['asset']!));
+    expect(wheels.map((wheel) => wheel.map((p) => p.material))).toEqual([0, 0, 0, 0].map(() => [1, 1, 2, 1, 2]));
+    expect(rimsOf(wheels)).toEqual([220, 220, 220, 220]);
   });
 
   it('keeps every level within its budget, wheels that can\'t be cut further included', () => {

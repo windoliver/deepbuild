@@ -193,7 +193,7 @@ export function convoy(all: Record<string, Made>): { bake: JsonObject; shown: (p
     return [`${name}_`, { made, at, ...(name === 'moto' && { more: { locks: { angular: [false, false, true] } } }), ...(name === 'truck' && { load: LOAD.map((p) => p.map((x, k) => x + at[k]!) as V3) }) }];
   }));
   const [track, half] = [tracked(cars, STARTS, (made, value) => value * made.set.vehicle.body.mass), 7];
-  const view = { from: [7.5, 4.6, 10.5], aim: [0.4, 0.7, -2.6], fov: 42 } as View;
+  const view = { from: [7.2, 4.9, 11], aim: [-0.3, 0.6, -2.6], fov: 48 } as View;
   return { bake: bakeOf(cars, CONVOY_SECONDS, track, half), shown: (path) => ({ track, ...driven('Six vehicles no test had seen, over the same bumps', CONVOY_SECONDS, cars, path, view, { half }) }) };
 }
 
