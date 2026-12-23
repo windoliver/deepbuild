@@ -63,10 +63,12 @@ describe('a viewer turns a view whose camera is moved by channels, in the web pl
     await seek(page.tab, PLAYED_TO);
     const end = await picture(page.tab);
     await done(page);
+    const strayed = seen.filter((s) => travelFailures([s], still.by).length > 0);
     const near = LOOKED_AT.map((t) => seen.reduce((best, s) => (Math.abs(s.t - t) < Math.abs(best.t - t) ? s : best)));
     expect(new Set(near).size, `the piece plays through ${LOOKED_AT.join(', ')} s, a frame seen near each; frames seen at ${seen.map((s) => s.t.toFixed(2)).join(', ').slice(0, 400)}`).toBe(LOOKED_AT.length);
     none([
-      ...travelFailures(near, still.by), ...travelFailures(seen, still.by),
+      ...travelFailures(near, still.by),
+      ...(strayed.length ? [`${strayed.length} of the ${seen.length} frames seen report another view than the channels' pose turned by the drag`] : []),
       ...(sameView(end, still.turned) ? [] : [`at ${PLAYED_TO} s ${percent(shareApart(end, still.turned))} of the picture's pixels part from the turned still camera's`]),
     ], 'the turned view as the piece plays');
   }, TIMEOUT);

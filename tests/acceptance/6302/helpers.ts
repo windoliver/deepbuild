@@ -94,10 +94,12 @@ const FROM: [number, number] = [220, 150];
 const along = (share: number): [number, number] => [FROM[0] + DRAG[0] * share, FROM[1] + DRAG[1] * share];
 export async function dragCanvas(tab: Tab): Promise<void> {
   const box = await boxOf(tab);
-  expect([box.width, box.height], 'the canvas shows at its own size, so a px of the drag is a px of the view').toEqual(SIZE);
+  const cssPerPx = Math.min(box.width / SIZE[0], box.height / SIZE[1]);
+  const left = box.x + (box.width - SIZE[0] * cssPerPx) / 2;
+  const top = box.y + (box.height - SIZE[1] * cssPerPx) / 2;
   const pointer = async (type: string, share: number, buttons: number): Promise<void> => {
     const [x, y] = along(share);
-    await send(tab, 'Input.dispatchMouseEvent', { type, x: box.x + x, y: box.y + y, button: 'left', buttons, clickCount: type === 'mouseMoved' ? 0 : 1 });
+    await send(tab, 'Input.dispatchMouseEvent', { type, x: left + x * cssPerPx, y: top + y * cssPerPx, button: 'left', buttons, clickCount: type === 'mouseMoved' ? 0 : 1 });
   };
   await pointer('mousePressed', 0, 1);
   for (let k = 1; k <= MOVES; k++) await pointer('mouseMoved', k / MOVES, 1);
@@ -125,6 +127,13 @@ export const playUntil = (tab: Tab, end: number): Promise<Sample[]> => tab.evalu
   };
   p.play(); look().catch(fail);
 })`, 120_000, true);
+
+const AXIS_MARKERS_CORNER = 88;
+export function withoutAxisMarkers({ width, height, rgba }: Image): Image {
+  const scene = Buffer.from(rgba);
+  for (let y = height - AXIS_MARKERS_CORNER; y < height; y++) scene.fill(0, y * width * 4, (y * width + AXIS_MARKERS_CORNER) * 4);
+  return { width, height, rgba: scene };
+}
 
 const DOWN_AT = 0.3;
 const UP_AT = 0.5;

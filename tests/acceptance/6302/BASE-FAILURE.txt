@@ -1,0 +1,189 @@
+The whole suite on base commit 0f03ae920f, 23 December 2026: 4 of 7 tests fail, 3 pass.
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/6302
+
+ ❯ page.test.ts (3 tests | 2 failed) 29521ms
+   ❯ a viewer turns a view whose camera is moved by channels, in the web player (3)
+     × #6302.71dc12f1 paused at 2.3 s, a drag turns the picture to the one the same drag gives from that pose written into the camera, and camera.reset brings back the paused frame byte for byte 14447ms
+     × #6302.915156ff turned at 0.5 s and played, the view at each t is the channels' pose at that t turned by the drag, in the reported camera of every frame and in the picture at 3.4 s 13560ms
+ ❯ window.test.ts (2 tests | 2 failed) 7454ms
+   ❯ a viewer turns a view whose camera is moved by channels, in the app's window (2)
+     × #6302.11311326 a drag turns the frame at 2.3 s to the one the same drag gives from that pose written into the camera, and camera.reset brings back that frame byte for byte 4577ms
+     × #6302.11311326 turned at 0.5 s, the frames at 1 s and 3.4 s are those of the channels' pose at each t turned by the drag 1708ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  page.test.ts > a viewer turns a view whose camera is moved by channels, in the web player > #6302.71dc12f1 paused at 2.3 s, a drag turns the picture to the one the same drag gives from that pose written into the camera, and camera.reset brings back the paused frame byte for byte
+AssertionError: the paused view turned and reset:
+  the drag of 200 by 40 px leaves the picture as it was, byte for byte
+  41.45% of the turned picture's pixels part from the turned still camera's
+  after the drag: the view's azimuth is -13.1301, want -48.4176
+  after the drag: the view's elevation is 24.0362, want 27.8473
+  after the drag: the view's distance is 10.3078, want 9.5112
+  after the drag: the view's target x is 0.0000, want 0.7000
+  after the drag: the view's target y is 0.5000, want 0.8600
+  after the drag: the view's target z is 0.0000, want -0.3500
+  the canvas takes no focus, so the key of camera.reset reaches nothing
+  after camera.reset: the view's azimuth is -13.1301, want 1.5824
+  after camera.reset: the view's elevation is 24.0362, want 17.8473
+  after camera.reset: the view's distance is 10.3078, want 9.5112
+  after camera.reset: the view's target x is 0.0000, want 0.7000
+  after camera.reset: the view's target y is 0.5000, want 0.8600
+  after camera.reset: the view's target z is 0.0000, want -0.3500: expected [ …(15) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the drag of 200 by 40 px leaves the picture as it was, byte for byte",
++   "41.45% of the turned picture's pixels part from the turned still camera's",
++   "after the drag: the view's azimuth is -13.1301, want -48.4176",
++   "after the drag: the view's elevation is 24.0362, want 27.8473",
++   "after the drag: the view's distance is 10.3078, want 9.5112",
++   "after the drag: the view's target x is 0.0000, want 0.7000",
++   "after the drag: the view's target y is 0.5000, want 0.8600",
++   "after the drag: the view's target z is 0.0000, want -0.3500",
++   "the canvas takes no focus, so the key of camera.reset reaches nothing",
++   "after camera.reset: the view's azimuth is -13.1301, want 1.5824",
++   "after camera.reset: the view's elevation is 24.0362, want 17.8473",
++   "after camera.reset: the view's distance is 10.3078, want 9.5112",
++   "after camera.reset: the view's target x is 0.0000, want 0.7000",
++   "after camera.reset: the view's target y is 0.5000, want 0.8600",
++   "after camera.reset: the view's target z is 0.0000, want -0.3500",
++ ]
+
+ ❯ none helpers.ts:18:144
+     16| const tilde = (text: string): string => text.split(REPO).join('<checko…
+     17| const shown = (v: unknown, most = 1500): string => tilde((JSON.stringi…
+     18| export const none = (failures: readonly string[], what: string): void …
+       |                                                                                                                                                ^
+     19|
+     20| export const hashOf = (image: Image): string => createHash('sha256').u…
+ ❯ page.test.ts:48:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯
+
+ FAIL  page.test.ts > a viewer turns a view whose camera is moved by channels, in the web player > #6302.915156ff turned at 0.5 s and played, the view at each t is the channels' pose at that t turned by the drag, in the reported camera of every frame and in the picture at 3.4 s
+AssertionError: the turned view as the piece plays:
+  at 0.997 s: the view's azimuth is -13.1301, want -28.1496
+  at 0.997 s: the view's elevation is 24.0362, want 26.8190
+  at 0.997 s: the view's distance is 10.3078, want 9.8459
+  at 0.997 s: the view's target x is 0.0000, want 0.4985
+  at 0.997 s: the view's target y is 0.5000, want 0.6495
+  at 0.997 s: the view's target z is 0.0000, want -0.2492
+  at 1.697 s: the view's azimuth is -13.1301, want -39.2662
+  at 1.697 s: the view's elevation is 24.0362, want 28.1502
+  at 1.697 s: the view's distance is 10.3078, want 9.9320
+  at 1.697 s: the view's target x is 0.0000, want 0.8485
+  at 1.697 s: the view's target y is 0.5000, want 0.7545
+  at 1.697 s: the view's target z is 0.0000, want -0.4242
+  at 2.597 s: the view's azimuth is -13.1301, want -53.2742
+  at 2.597 s: the view's elevation is 24.0362, want 26.9874
+  at 2.597 s: the view's distance is 10.3078, want 9.0119
+  at 2.597 s: the view's target x is 0.0000, want 0.4031
+  at 2.597 s: the view's target y is 0.5000, want 0.9194
+  at 2.597 s: the view's target z is 0.0000, want -0.2015
+  at 3.297 s: the view's azimuth is -13.1301, want -66.5311
+  at 3.297 s: the view's distance is 10.3078, want 8.1224: expected [ …(25) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "at 0.997 s: the view's azimuth is -13.1301, want -28.1496",
++   "at 0.997 s: the view's elevation is 24.0362, want 26.8190",
++   "at 0.997 s: the view's distance is 10.3078, want 9.8459",
++   "at 0.997 s: the view's target x is 0.0000, want 0.4985",
++   "at 0.997 s: the view's target y is 0.5000, want 0.6495",
++   "at 0.997 s: the view's target z is 0.0000, want -0.2492",
++   "at 1.697 s: the view's azimuth is -13.1301, want -39.2662",
++   "at 1.697 s: the view's elevation is 24.0362, want 28.1502",
++   "at 1.697 s: the view's distance is 10.3078, want 9.9320",
++   "at 1.697 s: the view's target x is 0.0000, want 0.8485",
++   "at 1.697 s: the view's target y is 0.5000, want 0.7545",
++   "at 1.697 s: the view's target z is 0.0000, want -0.4242",
++   "at 2.597 s: the view's azimuth is -13.1301, want -53.2742",
++   "at 2.597 s: the view's elevation is 24.0362, want 26.9874",
++   "at 2.597 s: the view's distance is 10.3078, want 9.0119",
++   "at 2.597 s: the view's target x is 0.0000, want 0.4031",
++   "at 2.597 s: the view's target y is 0.5000, want 0.9194",
++   "at 2.597 s: the view's target z is 0.0000, want -0.2015",
++   "at 3.297 s: the view's azimuth is -13.1301, want -66.5311",
++   "at 3.297 s: the view's distance is 10.3078, want 8.1224",
++   "at 3.297 s: the view's target x is 0.0000, want -0.2969",
++   "at 3.297 s: the view's target y is 0.5000, want 1.0594",
++   "at 3.297 s: the view's target z is 0.0000, want 0.1485",
++   "176 of the 176 frames seen report another view than the channels' pose turned by the drag",
++   "at 3.4 s 46.90% of the picture's pixels part from the turned still camera's",
++ ]
+
+ ❯ none helpers.ts:18:144
+     16| const tilde = (text: string): string => text.split(REPO).join('<checko…
+     17| const shown = (v: unknown, most = 1500): string => tilde((JSON.stringi…
+     18| export const none = (failures: readonly string[], what: string): void …
+       |                                                                                                                                                ^
+     19|
+     20| export const hashOf = (image: Image): string => createHash('sha256').u…
+ ❯ page.test.ts:69:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯
+
+ FAIL  window.test.ts > a viewer turns a view whose camera is moved by channels, in the app's window > #6302.11311326 a drag turns the frame at 2.3 s to the one the same drag gives from that pose written into the camera, and camera.reset brings back that frame byte for byte
+AssertionError: the window's view turned and reset:
+  the drag leaves the scene as it was, byte for byte
+  38.54% of the turned frame's pixels part from the turned still camera's
+  after camera.reset 0.76% of the pixels part from the frame no one touched: expected [ …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the drag leaves the scene as it was, byte for byte",
++   "38.54% of the turned frame's pixels part from the turned still camera's",
++   "after camera.reset 0.76% of the pixels part from the frame no one touched",
++ ]
+
+ ❯ none helpers.ts:18:144
+     16| const tilde = (text: string): string => text.split(REPO).join('<checko…
+     17| const shown = (v: unknown, most = 1500): string => tilde((JSON.stringi…
+     18| export const none = (failures: readonly string[], what: string): void …
+       |                                                                                                                                                ^
+     19|
+     20| export const hashOf = (image: Image): string => createHash('sha256').u…
+ ❯ window.test.ts:17:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯
+
+ FAIL  window.test.ts > a viewer turns a view whose camera is moved by channels, in the app's window > #6302.11311326 turned at 0.5 s, the frames at 1 s and 3.4 s are those of the channels' pose at each t turned by the drag
+AssertionError: the turned view as time runs:
+  at 1 s 38.36% of the frame's pixels part from the still camera's at that pose, turned by the same drag
+  at 3.4 s 44.20% of the frame's pixels part from the still camera's at that pose, turned by the same drag: expected [ …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "at 1 s 38.36% of the frame's pixels part from the still camera's at that pose, turned by the same drag",
++   "at 3.4 s 44.20% of the frame's pixels part from the still camera's at that pose, turned by the same drag",
++ ]
+
+ ❯ none helpers.ts:18:144
+     16| const tilde = (text: string): string => text.split(REPO).join('<checko…
+     17| const shown = (v: unknown, most = 1500): string => tilde((JSON.stringi…
+     18| export const none = (failures: readonly string[], what: string): void …
+       |                                                                                                                                                ^
+     19|
+     20| export const hashOf = (image: Image): string => createHash('sha256').u…
+ ❯ window.test.ts:25:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯
+
+
+ Test Files  2 failed | 1 passed (3)
+      Tests  4 failed | 3 passed (7)
+   Start at  07:03:28
+   Duration  58.06s (tests 100%)
