@@ -591,6 +591,7 @@ impl View {
             renderer.warm_shadows = warm_shadows;
             // The view opens at check: what its first scene compiles is the warm-up's (#432).
             renderer.log.warming = true;
+            renderer.compile_whole(device);
             let mut frames = frames;
             let prepared = match &mut frames {
                 Content::Scene(frames) => match frames.at(0, size, &Offsets::default(), labels) {

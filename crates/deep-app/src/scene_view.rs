@@ -26,7 +26,7 @@ use deep_canvas_scene3d::scene::{Assets, Labels, Scene};
 use deep_effects_render::drawn::{frame3, Frame3, Post3};
 use deep_effects_render::frame::{Effects, Shared as Post};
 use deep_effects_render::scene::{staged, Staged};
-use deep_gpu::device::Gpu;
+use deep_gpu::device::{Device, Gpu};
 use deep_gpu::encode::Pool;
 use deep_gpu::surface::Path;
 use deep_gpu::view::{Config, Ui, View};
@@ -43,6 +43,8 @@ const FLICKS: u128 = 705_600_000;
 pub(crate) const PATH: Path = Path::ZeroCopy;
 
 const ASSET: &str = "/look/asset";
+
+const QUIET: Duration = Duration::from_secs(2);
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Reason {
@@ -354,7 +356,7 @@ impl SceneView {
             return;
         }
         let flicks = ((until - t).max(0) as f64 / self.rate()).ceil() as u128;
-        let wake = Duration::from_nanos((flicks * 1_000_000_000).div_ceil(FLICKS) as u64);
+        let wake = duration(flicks);
         #[cfg(feature = "canvas-fixture")]
         let wake = match crate::canvas_fixture::view_plant() {
             Some("sleeps_past_valid_until") => wake + Duration::from_millis(250),
@@ -408,6 +410,10 @@ impl SceneView {
         self.asks.send(Ask::Read(frame, to)).ok()?;
         from.recv().ok()?
     }
+}
+
+fn duration(flicks: u128) -> Duration {
+    Duration::from_nanos((flicks * 1_000_000_000).div_ceil(FLICKS) as u64)
 }
 
 async fn until_instant(cx: &AsyncWindowContext, at: Instant) {
@@ -495,6 +501,7 @@ fn fitted(doc: &Value, room: [u32; 2]) -> [u32; 2] {
 struct Held {
     doc: Value,
     program: Program,
+    sized: deep_play::scene::SizedProgram,
     look: Dressed,
     dirt: Dirt,
     items: Option<Map<String, Value>>,
@@ -545,6 +552,7 @@ fn load(doc: Value, session: Option<&Look>, read: Assets<'_>) -> Result<Held, Re
     Ok(Held {
         doc,
         program,
+        sized: Default::default(),
         look,
         dirt,
         items,
@@ -590,7 +598,10 @@ fn evaluated(
     let doc = posed.as_ref().unwrap_or(&held.doc);
     let look = held.drawn_in(PAINT_ROLES_IN_CLEAN);
     let mut frame = staged(doc, t, &look.json, &mut |doc, t| {
-        deep_play::scene::evaluate_in(doc, t, look.look.clone(), px, &mut *labels, read, fills)
+        let own = std::ptr::eq(doc, &held.doc).then(|| held.sized.of(doc, px));
+        let (look, program) = (look.look.clone(), own.flatten());
+        let program = program.as_deref();
+        deep_play::scene::evaluate_held(doc, t, look, px, &mut *labels, read, fills, program)
             .map_err(|r| Refusal::new(r.code, r.path, ""))
     })
     .map_err(|r| format!("{}: {}", r.code, r.path))?;
@@ -645,6 +656,24 @@ use deep_canvas_marks::look::Look;
 use dressed::{dressed, session_look, Dirt};
 use painter::{assemblies_read, flat, Painter};
 
+fn next(asks: &mpsc::Receiver<Ask>, hold: Duration, quiet: impl FnOnce()) -> Option<Ask> {
+    match asks.recv_timeout(hold + QUIET) {
+        Err(mpsc::RecvTimeoutError::Timeout) => {
+            quiet();
+            asks.recv().ok()
+        }
+        ask => ask.ok(),
+    }
+}
+
+fn free_targets(shared: &Mutex<Shared>, device: &Device) {
+    let mut shared = lock(shared);
+    if let Some(renderer) = shared.renderer.as_mut() {
+        renderer.free_targets(device);
+    }
+    shared.post.iter_mut().for_each(|post| post.rest());
+}
+
 /// The render thread: the view, its renderer and each frame's evaluation, off the UI thread, until the panel lets
 /// the view go.
 fn render(
@@ -673,7 +702,11 @@ fn render(
     let mut frame = 0;
     #[cfg(feature = "canvas-fixture")]
     let mut slots: Vec<(u64, usize, [u32; 2])> = Vec::new();
-    for ask in asks {
+    let mut hold = Duration::ZERO;
+    while let Some(ask) = next(&asks, hold, || {
+        free_targets(&shared, view.device());
+        views.free_targets();
+    }) {
         let (t, room, offsets) = match ask {
             Ask::Scene(sha, look) => {
                 let doc = read(&sha).and_then(|b| serde_json::from_slice(&b).ok());
@@ -788,6 +821,7 @@ fn render(
             }
             Err(why) => (told.reason, told.valid_until) = (Some(why), None),
         }
+        hold = duration((told.valid_until.unwrap_or(t) - t).max(0) as u128);
     }
     views.close();
     crate::gpu_view::unwatch(&ui);

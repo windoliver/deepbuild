@@ -1269,6 +1269,13 @@ impl Post for Post3 {
         self.inner.written(pass)
     }
 
+    fn rest(&mut self) {
+        self.scratch = None;
+        self.targets.clear();
+        let mut fx = self.fx.lock().unwrap_or_else(|e| e.into_inner());
+        fx.free_targets();
+    }
+
     fn jobs(
         &mut self,
         device: &Device,
@@ -1284,6 +1291,7 @@ impl Post for Post3 {
                 .is_some_and(|t| t.width() == frame.size[0] && t.height() == frame.size[1]);
             if !same {
                 self.scratch = Some(color_target(device, frame.size, "drawn scratch"));
+                self.targets.clear();
             }
             let mut targets = Vec::new();
             let mut views = BTreeMap::new();
