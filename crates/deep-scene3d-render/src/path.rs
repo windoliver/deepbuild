@@ -552,7 +552,7 @@ pub fn read_back<T: Pod>(device: &Device, buffer: &wgpu::Buffer, offset: u64, si
     );
     let mut encoder = d.create_command_encoder(&Default::default());
     encoder.copy_buffer_to_buffer(buffer, offset, &staging, 0, size);
-    device.queue.submit([encoder.finish()]);
+    deep_gpu::readback::submit(d, &device.queue, encoder);
     let slice = staging.slice(..size);
     slice.map_async(wgpu::MapMode::Read, |_| {});
     let _ = deep_gpu::wait::poll(d, "scene3d path read back");
