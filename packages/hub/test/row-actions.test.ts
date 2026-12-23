@@ -16,7 +16,7 @@ it('records Later an hour before the ask\'s default and Pause on the session, fr
     const { work } = session(home, id);
     await reply(join(root, 'hub.sock'), lineOf(home, id, 'SessionStart', { source: 'startup' }));
     const ask = `ask:${await roadAsk(root, home, work)}`;
-    const { deadline } = JSON.parse(rows<{ data: string }>(root, "SELECT data FROM events WHERE kind = 'ask.created'")[0]!.data) as { deadline: number };
+    const { deadline } = JSON.parse(rows<{ data: string }>(root, 'SELECT data FROM events WHERE id = ?', ask.slice(4))[0]!.data) as { deadline: number };
     const cli = await client(join(root, 'hub.sock'), readFileSync(join(root, 'control.token'), 'utf8').trim());
     await expect(cli('ask.later', { ask }), 'Later is the app\'s').rejects.toThrow();
     const app = await client(join(root, 'hub.sock'), readFileSync(join(root, 'app', 'hub.token'), 'utf8').trim(), 'app');

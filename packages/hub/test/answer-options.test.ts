@@ -23,7 +23,7 @@ it('names each option of a refused answer as deep inbox answer takes it', async 
     const options = [{ id: '-fast', label: 'Fast' }, { id: 'red, green', label: 'Both' }, { id: 'esc\u001bkey', label: 'Escaped' }, { id: 'plain', label: 'Plain' }];
     void tools.call('deep_ask', { kind: 'choice', question: 'Which way?', options, recommended: 'plain' }).catch(() => undefined);
     // The ask's ID is its ask.created event's.
-    const ask = (await first(root, 'ask.created')).id as string | undefined;
+    const ask = (await first(root, 'ask.created', undefined, (e) => e.data?.question === 'Which way?')).id as string | undefined;
     expect(ask, 'the ask').toBeTruthy();
     tools.close();
     const done = spawnSync(process.execPath, [CLI, 'inbox', 'answer', `ask:${ask}`, 'nope'], { env: { ...process.env, HOME: home }, encoding: 'utf8', timeout: 60_000 });

@@ -46,7 +46,7 @@ export async function roadAsk(root: string, home: string, work: string): Promise
   const tools = mcp(home, work, false);
   await tools.request('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } });
   void tools.call('deep_ask', { kind: 'taste', question: 'Which road?', options: [{ id: 'first', label: 'North' }, { id: 'second', label: 'South' }], recommended: 'second' }).catch(() => undefined);
-  const ask = (await first(root, 'ask.created')).id as string;
+  const ask = (await first(root, 'ask.created', undefined, (e) => e.data?.question === 'Which road?')).id as string;
   tools.close();
   return ask;
 }
