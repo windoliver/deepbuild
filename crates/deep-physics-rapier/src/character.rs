@@ -10,7 +10,8 @@
 //! now are. Two stop at each other, each keeping its own offset, and neither moves the other.
 
 use deep_canvas_physics::backend::{
-    Canonical, CharacterState, ShapeRef, Targets, CHARACTER_FIELDS, PLATFORM_FIELDS, SEATED_FIELDS,
+    Canonical, CharacterState, ShapeRef, Targets, CHARACTER_FIELDS, KNOCKED_FIELDS,
+    PLATFORM_FIELDS, SEATED_FIELDS,
 };
 use deep_canvas_physics::doc::{BodyKind, Character, OnLeave, World};
 use deep_canvas_physics::occurrence::{code, Payload, Raw};
@@ -59,6 +60,7 @@ fn bodiless(c: &Collider, at: Pose) -> Collider {
 pub(crate) struct Walker {
     pub(crate) body: RigidBodyHandle,
     pub(crate) collider: ColliderHandle,
+    pub(crate) built: Pose,
     pub(crate) conf: Character,
     gravity_scale: f32,
     /// Its capsule's pose on its body, standing.
@@ -79,6 +81,18 @@ pub(crate) struct Walker {
 
 impl Walker {
     pub(crate) fn sit(&mut self, body: &str) -> Vec<Raw> {
+        let ended = self.rest();
+        self.state.seated = Some(body.into());
+        ended
+    }
+
+    pub(crate) fn fall(&mut self, step: u64) -> Vec<Raw> {
+        let ended = self.rest();
+        self.state.knocked = Some(step);
+        ended
+    }
+
+    fn rest(&mut self) -> Vec<Raw> {
         let me = ShapeRef {
             body: self.state.id.clone(),
             index: 0,
@@ -87,7 +101,6 @@ impl Walker {
             .into_iter()
             .map(|t| row("contact_end", &me, &t, Payload::None))
             .collect();
-        self.state.seated = Some(body.into());
         self.state.wants = [0.0; 3];
         self.state.grounded = false;
         self.state.sliding = false;
@@ -163,6 +176,7 @@ impl Rapier {
             let walker = Walker {
                 body: h,
                 collider: c,
+                built: *self.world.bodies[h].position(),
                 conf,
                 gravity_scale: b.gravity_scale as f32,
                 tall: pose(&b.shapes[0].offset),
@@ -232,6 +246,9 @@ impl Rapier {
         let (up, g) = (self.up, self.fall);
         let twin = self.twin;
         let wk = &mut self.walkers[i];
+        if wk.state.knocked.is_some() && !self.world.bodies[wk.body].is_enabled() {
+            return true;
+        }
         match kind {
             "move" if wk.state.seated.is_none() || twin == Twin::SeatedMoves => {
                 let v = v3(vec_of(d, "velocity").unwrap_or_default());
@@ -995,7 +1012,13 @@ impl Rapier {
                     values: vec![place(b) as f32],
                     names: &SEATED_FIELDS,
                 });
-                std::iter::once(own).chain(platform).chain(seated)
+                let knocked = s.knocked.map(|k| Canonical {
+                    id: format!("{}#knocked", s.id),
+                    values: vec![k as f32],
+                    names: &KNOCKED_FIELDS,
+                });
+                let more = platform.into_iter().chain(seated).chain(knocked);
+                std::iter::once(own).chain(more)
             })
             .collect()
     }
@@ -1034,6 +1057,9 @@ impl Rapier {
                 }
                 if let (Some(on), false) = (&s.seated, self.twin == Twin::CheckpointWithoutSeated) {
                     v["seated"] = json!(on);
+                }
+                if let (Some(k), false) = (s.knocked, self.twin == Twin::CheckpointWithoutKnock) {
+                    v["knocked"] = json!(k);
                 }
                 v
             })
@@ -1074,6 +1100,7 @@ impl Rapier {
             s.vertical = bits(&v["vertical"]);
             s.stands_on = v["stands_on"].as_str().map(String::from);
             s.seated = v["seated"].as_str().map(String::from);
+            s.knocked = v["knocked"].as_u64();
             s.carried = [0.0; 3];
             for (k, x) in v["carried"]
                 .as_array()
