@@ -1,5 +1,7 @@
 use std::f64::consts::PI;
 
+use crate::albedo::{sheen_d, sheen_v};
+
 pub const SIDE: usize = 32;
 pub const DFG: usize = 0;
 pub const DFG_AVG: usize = SIDE * SIDE * 2;
@@ -11,8 +13,12 @@ pub const ALBEDO_AVG: usize = ALBEDO + ALBEDO_SIDE * ALBEDO_SIDE;
 pub const MS: usize = ALBEDO_AVG + ALBEDO_SIDE;
 pub const GLASS_IORS: usize = 17;
 pub const GLASS: usize = MS + ALBEDO_SIDE * ALBEDO_SIDE * 2;
-pub const LEN: usize = GLASS + SIDE * SIDE * GLASS_IORS * 2;
+pub const SLAB_SIDE: usize = 64;
+pub const SLABS: usize = GLASS + SIDE * SIDE * GLASS_IORS * 2;
+pub const LEN: usize = SLABS + SLAB_SIDE * SLAB_SIDE * 3;
 const GRID: usize = 96;
+const SHEEN_RINGS: usize = 64;
+const SHEEN_SECTORS: usize = 48;
 
 type V = [f64; 3];
 
@@ -106,6 +112,25 @@ fn sheen(mu: f64, rough: f64) -> f64 {
         }
     }
     sum / (GRID * GRID) as f64
+}
+
+fn slab_sheen(mu: f64, rough: f64) -> f64 {
+    let a = rough.max(0.05).powi(2);
+    let wo = [(1.0 - mu * mu).max(0.0).sqrt(), 0.0, mu];
+    let mut sum = 0.0;
+    for y in 0..SHEEN_RINGS {
+        let t = (y as f64 + 0.5) / SHEEN_RINGS as f64;
+        let iz = t * t * t;
+        let r = (1.0 - iz * iz).sqrt();
+        let ring: f64 = (0..SHEEN_SECTORS)
+            .map(|x| {
+                let phi = PI * (x as f64 + 0.5) / SHEEN_SECTORS as f64;
+                sheen_d(norm([wo[0] + r * phi.cos(), r * phi.sin(), mu + iz])[2], a)
+            })
+            .sum();
+        sum += ring * sheen_v(mu, iz, a) * iz * 3.0 * t * t;
+    }
+    sum * 2.0 * PI / (SHEEN_RINGS * SHEEN_SECTORS) as f64
 }
 
 fn kept_at_height(wo: V, a: f64, v: V, z: f64) -> f64 {
@@ -417,5 +442,15 @@ pub fn build() -> Vec<f32> {
             t[GLASS + n * SIDE + i] = *e as f32;
         }
     }
+    let slabs = in_parallel(SLAB_SIDE, |j| {
+        (0..SLAB_SIDE)
+            .flat_map(|i| {
+                let mu = (at(i) * at(i)).max(1e-5);
+                let [a, b] = dfg(mu, at(j));
+                [a, b, slab_sheen(mu, at(j))].map(|e| e as f32)
+            })
+            .collect::<Vec<f32>>()
+    });
+    t[SLABS..].copy_from_slice(&slabs.concat());
     t
 }

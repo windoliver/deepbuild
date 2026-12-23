@@ -547,6 +547,23 @@
       }
     }
   },
+  "material.slabs@1": {
+    "section": "Material: slabs",
+    "rays": {
+      "answer": "refused",
+      "code": "path_undefined",
+      "task": "#2773"
+    },
+    "final": {
+      "answer": "refused",
+      "code": "path_undefined",
+      "task": "#2773"
+    },
+    "web": {
+      "answer": "same",
+      "held_by": "document.determinism"
+    }
+  },
   "mesh.asset@1": {
     "section": "Asset: meshes",
     "rays": {

@@ -5,7 +5,7 @@ import { YOUNG } from './settle.js';
 import { Refused, type CoreOptions, type HookRef, type Refusal } from './wire.js';
 
 export interface CoreLink {
-  post(message: CoreMessage & { op: 'hook' | 'replayed' | 'unsubscribe' | 'waiter-gone' | 'notifier-gone' | 'hook-gone' | 'told' | 'overrun' | 'later' | 'line' | 'denied' | 'call-gone' | 'unheld' }): void;
+  post(message: CoreMessage & { op: 'hook' | 'replayed' | 'unspooled' | 'unsubscribe' | 'waiter-gone' | 'notifier-gone' | 'hook-gone' | 'told' | 'overrun' | 'later' | 'line' | 'denied' | 'call-gone' | 'unheld' }): void;
   request(request: CoreRequest): Promise<unknown>;
   started: Promise<{ hooks: string[] }>;
   close(): Promise<void>;
@@ -55,6 +55,7 @@ export async function coreInline(options: CoreOptions, onFrame: OnFrame, onFatal
     post: (message) => {
       if (message.op === 'hook') void core.hook(message.drafts, message.meta, message.writer).catch(() => undefined);
       else if (message.op === 'replayed') void core.replayed(message.drafts, message.meta).catch(() => undefined);
+      else if (message.op === 'unspooled') core.unspooled(message.drafts, message.meta);
       else if (message.op === 'waiter-gone') core.waiterGone(message.key);
       else if (message.op === 'notifier-gone') void core.notifierGone();
       else if (message.op === 'hook-gone') core.hookGone(message.id, message.session, message.sent === true);
