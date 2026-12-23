@@ -1,0 +1,148 @@
+{
+ "format": 1,
+ "id": "truth-retroreflection",
+ "profile": "scene",
+ "title": "truth-retroreflection",
+ "description": "Truth lane: a white retroreflective metal, on one sphere 0.5 m across under one sun 20° from the camera's axis in the dark.",
+ "size": [
+  512,
+  512
+ ],
+ "camera": "cam",
+ "seed": 6326,
+ "transport": {
+  "span": "1s"
+ },
+ "requires": {
+  "modules": {
+   "scene3d": "^1"
+  }
+ },
+ "budget": {
+  "class": "showpiece"
+ },
+ "layers": {
+  "main": {
+   "writer": "agent:parity",
+   "title": "main",
+   "order": "a0"
+  }
+ },
+ "items": {
+  "cam": {
+   "id": "cam",
+   "name": "cam",
+   "order": "a000",
+   "layer": "main",
+   "kind": "camera@1",
+   "params": {
+    "projection": "perspective",
+    "position": [
+     0,
+     0,
+     1.6
+    ],
+    "target": [
+     0,
+     0,
+     0
+    ],
+    "fov": 20,
+    "near": 0.05,
+    "far": 100
+   }
+  },
+  "sky": {
+   "id": "sky",
+   "name": "sky",
+   "order": "a001",
+   "layer": "main",
+   "kind": "sky@1",
+   "params": {
+    "top": [
+     0,
+     0,
+     0,
+     1
+    ],
+    "low": [
+     0,
+     0,
+     0,
+     1
+    ],
+    "ambient_top": [
+     0,
+     0,
+     0
+    ],
+    "ambient_low": [
+     0,
+     0,
+     0
+    ]
+   }
+  },
+  "sun": {
+   "id": "sun",
+   "name": "sun",
+   "order": "a002",
+   "layer": "main",
+   "kind": "light.sun@1",
+   "params": {
+    "illuminance": 3.141592653589793,
+    "color": [
+     1,
+     1,
+     1
+    ],
+    "shadow": false,
+    "angle": 0
+   },
+   "at": {
+    "rot": [
+     -20,
+     0,
+     0
+    ]
+   }
+  },
+  "surface": {
+   "id": "surface",
+   "name": "surface",
+   "order": "a003",
+   "layer": "main",
+   "kind": "material@1",
+   "params": {
+    "base_color": [
+     1,
+     1,
+     1,
+     1
+    ],
+    "metallic": 1,
+    "roughness": 0.3,
+    "retroreflection": 1
+   }
+  },
+  "sphere": {
+   "id": "sphere",
+   "name": "sphere",
+   "order": "a004",
+   "layer": "main",
+   "kind": "ball@1",
+   "params": {
+    "radius": 0.25,
+    "segments": 256
+   },
+   "at": {
+    "pos": [
+     0,
+     0,
+     0
+    ]
+   },
+   "material": "surface"
+  }
+ }
+}

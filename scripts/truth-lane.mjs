@@ -31,6 +31,8 @@ const LOBES = {
   anodized: { of: 'the anodized metal', roughness: '/roughness', weight: '/iridescence/weight' },
   plastic: { of: 'the plastic', roughness: '/roughness', weight: '/specular_level' },
   metal: { of: 'the metal', roughness: '/roughness', weight: '/metallic' },
+  flakes: { of: 'the flakes over their base', roughness: '/coat_roughness', weight: '/flakes/weight' },
+  retroreflection: { of: 'the retroreflection', roughness: '/roughness', weight: '/retroreflection' },
 };
 const PLANTED_LANE = {
   tone_maps_differ: { traced: { tone_map: 'agx' } },

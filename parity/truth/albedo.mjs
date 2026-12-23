@@ -6,6 +6,7 @@ const AIR_IOR = 1;
 const COAT_F0 = 0.04;
 const SMALLEST_ALPHA = 1e-4;
 const MEAN_SCHLICK_RISE = 1 / 21;
+const SMOOTHEST_FLAKE = 0.002;
 const CHANNELS = [0, 1, 2];
 
 const mix = (from, to, share) => from + (to - from) * share;
@@ -218,9 +219,12 @@ function readMaterial({
   coat_roughness: coatRoughness = 0.03,
   sheen: { weight: sheenWeight = 0, color: sheenColor = 'base', roughness: sheenRoughness = 0.5 } = {},
   iridescence: { weight: filmWeight = 0, ior: filmIor = 1.3, thickness: filmThickness = 400 } = {},
+  flakes: { weight: flakeWeight = 0, tilt = 15, color: flakeColor = 'base' } = {},
 }) {
   const base = baseColor.slice(0, 3);
   const strength = 2 * specularLevel;
+  const leastCosine = Math.cos((tilt * Math.PI) / 180);
+  const meanSquaredTilt = 1 - (1 + leastCosine + leastCosine ** 2) / 3;
   const dielectricF0 = specularColor
     .slice(0, 3)
     .map((tint) => Math.min(strength * Math.min(interfaceF0(ior, AIR_IOR) * tint, 1), 1));
@@ -236,11 +240,24 @@ function readMaterial({
       color: (sheenColor === 'base' ? base : sheenColor.slice(0, 3)).map((value) => sheenWeight * value),
       alpha: alphaOf(sheenRoughness),
     },
+    flakes: {
+      weight: flakeWeight,
+      color: flakeColor === 'base' ? base : flakeColor.slice(0, 3),
+      alpha: Math.min(Math.sqrt(Math.max(coatRoughness ** 2, SMOOTHEST_FLAKE) ** 2 + 2 * meanSquaredTilt), 1),
+    },
   };
 }
 
+function metalOf(color, alpha, view) {
+  const rings = lightRings(doublingEdges(view.angle, alpha), () => turnNodes(highlightTurnEdges(alpha, view)));
+  const towardView = specularSplit(alpha, view, rings);
+  const mean = hemisphereMean(rings.map((light) => ({ ...light, split: specularSplitToward(alpha, light) })));
+  const restored = color.map((f0) => metalCompensation(f0, lobeAlbedo({ f0: [f0], f90: 1 }, towardView)[0], whiteAlbedo(towardView), whiteAlbedo(mean)));
+  return lobeAlbedo({ f0: color, f90: 1 }, towardView).map((albedo, k) => albedo * restored[k]);
+}
+
 export function directionalAlbedo(params, viewDegrees) {
-  const { alpha, lobes, film, coat, sheen } = readMaterial(params);
+  const { alpha, lobes, film, coat, sheen, flakes } = readMaterial(params);
   const view = directionAt((viewDegrees * Math.PI) / 180);
 
   const strongestSheen = Math.max(...sheen.color);
@@ -284,7 +301,8 @@ export function directionalAlbedo(params, viewDegrees) {
 
   const coatShare = coat.weight * schlick(COAT_F0, 1, view.cos);
 
-  const albedo = [0, 0, 0];
+  const flaked = flakes.weight > 0 ? metalOf(flakes.color, flakes.alpha, view) : [0, 0, 0];
+  const albedo = flaked.map((sent) => (1 - coatShare) * flakes.weight * sent);
   for (const light of rings) {
     const baseShare = Math.min(viewShareUnderSheen, shareUnderSheen(light));
     const softVisibility = sheenVisibility(sheen.alpha, view, light);
@@ -307,7 +325,8 @@ export function directionalAlbedo(params, viewDegrees) {
         }
       }
       for (const k of CHANNELS) {
-        albedo[k] += light.weight * turn.weight * mix(sheen.color[k] * soft + baseShare * base[k], clear, coatShare);
+        const besideFlakes = (1 - flakes.weight) * (sheen.color[k] * soft + baseShare * base[k]);
+        albedo[k] += light.weight * turn.weight * mix(besideFlakes, clear, coatShare);
       }
     }
   }
