@@ -3,7 +3,8 @@
 // its transcript. Through the real hub and deep-hook, on #965's acceptance world (tests/acceptance/965/helpers.ts).
 import { randomBytes } from 'node:crypto';
 import { afterEach, expect, it } from 'vitest';
-import { begin, cleanup, journeysOn, judgedAt, landing, stopHub, allEvents, WAKE_LINE } from '../../../tests/acceptance/965/helpers.ts';
+import { allEvents, cleanup, journeysOn, judgedAt, landing, stopHub, WAKE_LINE } from '../../../tests/acceptance/965/helpers.ts';
+import { begin } from './approved-loop.js';
 
 afterEach(cleanup, 60_000);
 

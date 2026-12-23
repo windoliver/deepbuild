@@ -5,26 +5,13 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
 import {
-  allEvents, cleanup, failureOf, heldOf, journeysOn, judgedAt, landing, opened, runStarted, shownHeld, startHub, stopHub, world,
-  Clock, J, Session, TASK, WAKE_LINE, type Ev,
+  allEvents, cleanup, failureOf, heldOf, journeysOn, judgedAt, landing, runStarted, shownHeld, stopHub,
+  J, WAKE_LINE, type Ev,
 } from '../../../tests/acceptance/965/helpers.ts';
-import { approveChecks } from './approve-checks.js';
+import { begin } from './approved-loop.js';
 import { client } from './hub.js';
 
 afterEach(cleanup, 60_000);
-
-async function begin(plant?: string) {
-  const w = await world();
-  const hub = await startHub(w, plant);
-  await approveChecks(w.root, w.home, w.repo);
-  const clock = new Clock(hub);
-  const s = new Session(w, clock);
-  await s.start();
-  await s.typed(TASK);
-  await opened(hub, s);
-  await s.stop('I will keep the cart total right in a loop.');
-  return { hub, s, clock };
-}
 
 /** AC1's /loop session, with the app's words in its second turn: that turn's stop starts the journey, and the third holds again. */
 async function loop(plant?: string): Promise<void> {
