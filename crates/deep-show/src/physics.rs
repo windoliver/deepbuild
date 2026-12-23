@@ -349,6 +349,8 @@ fn balance_issues(id: &str, w: &World, bake: &Value, doc: &Value, most: f64) -> 
 
 const REPLAY_DEFAULT_RUN: i64 = 10 * deep_canvas::grammar::FLICKS_PER_SECOND;
 
+const OUTPUTS: [&str; 3] = ["channels", "occurrences", "arrays"];
+
 fn first_replayed_step(doc: &Value, rows: &Value) -> Option<usize> {
     let remaps = doc.get("time_remaps")?.as_object()?;
     let on = remaps.values().find_map(|r| r.pointer("/map/replay/on"))?;
@@ -811,31 +813,20 @@ impl Hub<'_> {
     }
 
     pub(crate) fn adds_outputs(&self, doc: &str) -> bool {
-        self.forms.get(doc).is_some_and(|f| {
-            f.get("channels").is_some()
-                || f.get("occurrences").is_some()
-                || (deep_canvas_physics::skin::writes(f) && f.get("arrays").is_some())
-        })
+        let held = |f: &Value| OUTPUTS.iter().any(|key| f.get(key).is_some());
+        self.forms.get(doc).is_some_and(held)
     }
 
-    /// #2293: `document` with the channels of the form `doc`'s session loads, which hold each
-    /// output its worlds write to an item path ([`Hub::inline_worlds`] is the only thing that adds
-    /// any): what a 3D frame or a 3D mode draws, so each item stands where the session's frame at
-    /// the same time puts it, as `eval` reads it.
+    /// #2293: `document` with what its worlds and programs put in the form `doc`'s session loads:
+    /// what a 3D frame or a 3D mode draws, so each item stands where the session's frame at the
+    /// same time puts it, as `eval` reads it.
     pub(crate) fn with_outputs(&self, doc: &str, document: &Value) -> Value {
         let mut out = document.clone();
         let form = self.forms.get(doc);
-        for key in ["channels", "occurrences"] {
+        for key in OUTPUTS {
             if let (Some(held), Some(map)) = (form.and_then(|f| f.get(key)), out.as_object_mut()) {
                 map.insert(key.into(), held.clone());
             }
-        }
-        // #524: and the arrays its skins draw from, which the frame writes at its own time.
-        let skins = form.filter(|f| deep_canvas_physics::skin::writes(f));
-        if let (Some(arrays), Some(map)) =
-            (skins.and_then(|f| f.get("arrays")), out.as_object_mut())
-        {
-            map.insert("arrays".into(), arrays.clone());
         }
         out
     }

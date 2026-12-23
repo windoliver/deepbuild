@@ -395,13 +395,11 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
                 shown.as_object().expect("a document is an object").clone()
             }
             None => {
-                let current = &hub
+                let current = hub
                     .current(doc)
-                    .expect("a layer on screen has a current revision")
-                    .doc;
-                let mut own =
-                    crate::hub::presented::only_layer(&hub.arranged(doc, current), &row.layer)
-                        .into_owned();
+                    .expect("a layer on screen has a current revision");
+                let placed = hub.arranged(doc, current.doc.as_ref().clone());
+                let mut own = crate::hub::presented::only_layer(&placed, &row.layer).into_owned();
                 crate::packs::lengths_as_drawn(&mut own);
                 own.as_object().expect("a revision is an object").clone()
             }

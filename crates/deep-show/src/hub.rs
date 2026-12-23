@@ -1876,7 +1876,7 @@ impl<'a> Hub<'a> {
         };
         if three {
             let shown = self.shown_at(&show.doc, &self.with_outputs(&show.doc, &doc), show.t);
-            let placed = self.arranged(&show.doc, &shown);
+            let placed = self.arranged(&show.doc, shown);
             crate::over3d::unpin(drawn.as_mut(), &placed);
             self.pending3d = Some(self.draw3d(&placed, show.t, show.size));
             self.pending_light = self.light3d(&placed, show.t, show.size);
@@ -1886,18 +1886,17 @@ impl<'a> Hub<'a> {
 
     /// #1732: `document` as a 3D frame draws it, each arranged item at the place its session's
     /// check solved (the derived value), never solved again here.
-    pub(crate) fn arranged(&self, doc: &str, document: &Value) -> Value {
-        let mut out = document.clone();
+    pub(crate) fn arranged(&self, doc: &str, mut document: Value) -> Value {
         if let Some((v, _)) = self
             .sessions
             .get(doc)
             .and_then(|s| s.read(&self.sched, "motion.arranged", None))
         {
             if let Some(a) = v.as_typed::<deep_canvas_motion::arrange::Arranged>() {
-                a.apply(&mut out);
+                a.apply(&mut document);
             }
         }
-        out
+        document
     }
 
     /// The geometry audit of a document's current revision on its session's frame at `t`
@@ -1927,7 +1926,7 @@ impl<'a> Hub<'a> {
                 .unwrap_or_else(|| deep_canvas_motion::arrange::At::of(item.get("at")))
         };
         let failures = deep_canvas_motion::arrange::audit(document, &at_of);
-        let placed = self.arranged(doc, &self.with_outputs(doc, document));
+        let placed = self.arranged(doc, self.with_outputs(doc, document));
         json!({"failures": failures, "support": crate::geometry_audit::resting(&placed, t)})
     }
 

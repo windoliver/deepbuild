@@ -88,7 +88,7 @@ impl Hub<'_> {
     /// planted program; or the frame's refusal.
     fn drawn_at(&self, doc: &str, rev: &Value, item: &str, t: i64) -> Result<Drawn, Value> {
         let shown = self.shown_at(doc, &self.with_outputs(doc, rev), t);
-        let form = self.arranged(doc, &shown);
+        let form = self.arranged(doc, shown);
         let planted = self.scenario.module_planted.as_deref();
         let sealed = &self.startup.sealed;
         let scene = crate::scene3d::scene_at(&form, t, &self.look.light, sealed, planted)

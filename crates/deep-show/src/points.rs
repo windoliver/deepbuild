@@ -537,7 +537,7 @@ impl Hub<'_> {
             return Ok(None);
         };
         let shown = self.shown_at(doc, &self.with_outputs(doc, &rev), t);
-        let mut form = self.arranged(doc, &shown);
+        let mut form = self.arranged(doc, shown);
         if let Some(pose) = self.scopes.get(panel).map(|s| s.scope.pose()) {
             posed(&mut form, &pose);
         }

@@ -129,7 +129,7 @@
   "crates/deep-show/src/net_web.rs": 15,
   "crates/deep-show/src/over3d.rs": 43,
   "crates/deep-show/src/packs.rs": 60,
-  "crates/deep-show/src/physics.rs": 71,
+  "crates/deep-show/src/physics.rs": 69,
   "crates/deep-show/src/physics/cast.rs": 2,
   "crates/deep-show/src/physics/defaults.rs": 19,
   "crates/deep-show/src/physics/derive.rs": 15,

@@ -61,7 +61,7 @@ impl Hub<'_> {
         let Some(rev) = self.sessions.get(doc).and_then(|s| s.document().cloned()) else {
             return;
         };
-        let shown = self.arranged(doc, &self.shown_at(doc, &self.with_outputs(doc, &rev), t));
+        let shown = self.arranged(doc, self.shown_at(doc, &self.with_outputs(doc, &rev), t));
         let Some(map) = shown.as_object().filter(|_| has_3d(&shown)) else {
             return;
         };
