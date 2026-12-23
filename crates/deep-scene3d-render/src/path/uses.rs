@@ -37,12 +37,8 @@ fn reads_a_color(s: &Solid) -> bool {
         || (s.mesh.as_ref()).is_some_and(|m| m.attributes.contains_key("color.r"))
 }
 
-fn transmits(s: &Solid, m: &Mat) -> bool {
+pub(super) fn transmits(s: &Solid, m: &Mat) -> bool {
     m.coat[2] > 0.0 || op_writes(s, &["transmission"])
-}
-
-pub(super) fn is_sheet(s: &Solid, m: &Mat) -> bool {
-    transmits(s, m) && s.mesh.as_ref().is_some_and(|mesh| !mesh.encloses())
 }
 
 impl Uses {

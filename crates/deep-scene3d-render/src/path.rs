@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 
 use bytemuck::{Pod, Zeroable};
+use deep_canvas_scene3d::geom::{encloses, Mesh};
 use deep_canvas_scene3d::light::{AlphaMode, LightKind, Material};
 use deep_canvas_scene3d::scene::{Scene, Shape, Solid};
 use deep_gpu::counted::Wgpu;
@@ -21,6 +22,7 @@ pub const PASS: &str = "scene3d.path";
 const FLOATS: u64 = crate::mesh::FLOATS as u64;
 const SEEN: u32 = 0x80;
 const CASTS: u32 = 1;
+const EVERY_LIGHT: u32 = 0x7f;
 const SETS: u32 = 6;
 const SKY_FLOATS: u64 = 4129;
 const RAYS_PER_BATCH: u64 = 1 << 24;
@@ -28,6 +30,8 @@ const READ_PIXELS: u64 = 1 << 19;
 const M_UNLIT: u32 = 1;
 const M_HAIR: u32 = 2;
 const M_BLEND: u32 = 4;
+const I_LIT_THROUGH: u32 = 1;
+const I_BODY: u32 = 2;
 const I_PASS: u32 = 4;
 const I_CLEAR: u32 = 8;
 const I_COLORED: u32 = 16;
@@ -221,7 +225,7 @@ impl Placed {
     fn structure(&self) -> (Shape, bool) {
         (
             self.shape,
-            self.inst.flags & (I_PASS | I_COLORED) == 0 && self.inst.slot == 0,
+            self.inst.flags & (I_PASS | I_LIT_THROUGH) == 0 && self.inst.slot == 0,
         )
     }
 }
@@ -258,10 +262,21 @@ pub struct Paths {
     pub failed: Option<String>,
     pub shutter: Shutter,
     blas: BTreeMap<(Shape, bool), (wgpu::Blas, wgpu::BlasTriangleGeometrySizeDescriptor, bool)>,
+    enclosing: BTreeMap<Vec<Shape>, bool>,
     built: Vec<Built>,
     hits: Store,
     plan: Option<Plan>,
     pub(crate) size: [u32; 2],
+}
+
+impl Paths {
+    fn encloses(&mut self, s: &Solid, item: &[&Solid]) -> bool {
+        let shapes = std::iter::once(&s).chain(item).map(|s| s.shape);
+        *self.enclosing.entry(shapes.collect()).or_insert_with(|| {
+            let pieces: Vec<&Mesh> = item.iter().filter_map(|s| s.mesh.as_deref()).collect();
+            s.mesh.as_deref().is_none_or(|m| encloses(m, &pieces))
+        })
+    }
 }
 
 pub(crate) fn v4(v: [f64; 3], w: f64) -> [f32; 4] {
@@ -618,25 +633,38 @@ impl Renderer {
         let mut placed = Vec::new();
         let mut mats = Vec::new();
         let mut solids = Vec::new();
-        for s in scene.layers.iter().flat_map(|l| &l.solids) {
+        let all = || scene.layers.iter().flat_map(|l| &l.solids);
+        let mut items: BTreeMap<&str, Vec<&Solid>> = BTreeMap::new();
+        for s in all() {
+            items.entry(&s.id).or_default().push(s);
+        }
+        for s in all() {
             let mask = solid_mask(s);
             if mask == 0 || self.meshes.peek(&s.shape).is_none() {
                 continue;
             }
             let mut mat = mat_of(s);
-            let sheet = asked.planted & SHEET_FOR_SOLID == 0 && uses::is_sheet(s, &mat);
+            let glass = uses::transmits(s, &mat);
+            let shadowless = glass && !s.cast_shadow;
+            let sheet = asked.planted & SHEET_FOR_SOLID == 0
+                && glass
+                && !self.paths.encloses(s, &items[&*s.id]);
             if let Some(m) = s.material.as_ref().filter(|_| sheet) {
                 let through = (m.lobes.thickness * scale_of(&s.model)) as f32;
                 mat.atten[..3].iter_mut().for_each(|a| *a *= through);
             }
             let op = self.op_at_hit(s);
             let covered = self.covered_at_hit(s, op);
+            let passed = covered || mat.base[3] < 1.0;
             let rank = self.ties.ranks.get(&s.id).copied().unwrap_or(0);
             let two_sided = s.material.as_ref().is_some_and(|m| m.double_sided);
+            let colored = crate::colored::colors(s);
             let flags = [
-                (I_PASS, covered || mat.base[3] < 1.0),
+                (I_LIT_THROUGH, colored || shadowless),
+                (I_BODY, glass && !sheet && !passed),
+                (I_PASS, passed),
                 (I_CLEAR, crate::clear(s)),
-                (I_COLORED, crate::colored::colors(s)),
+                (I_COLORED, colored),
                 (I_TWO_SIDED, two_sided),
                 (I_COVERED, covered),
                 (I_SHEET, sheet),
@@ -667,7 +695,7 @@ impl Renderer {
                 placed.push(Placed {
                     shape: s.shape,
                     transform: std::array::from_fn(|i| m[i / 4][i % 4] as f32),
-                    mask: mask as u8,
+                    mask: (mask | if shadowless { EVERY_LIGHT } else { 0 }) as u8,
                     inst: Inst {
                         mat: mats.len() as u32,
                         flags,

@@ -128,6 +128,8 @@ const SKY_TOTAL: u32 = 4128u;
 const SEEN_MASK: u32 = 0x80u;
 const CASTS_MASK: u32 = 0x01u;
 
+const I_LIT_THROUGH: u32 = 1u;
+const I_BODY: u32 = 2u;
 const I_PASS: u32 = 4u;
 const FORCE_NO_OPAQUE: u32 = 2u;
 const I_CLEAR: u32 = 8u;
@@ -135,7 +137,6 @@ const I_COLORED: u32 = 16u;
 const I_TWO_SIDED: u32 = 32u;
 const I_COVERED: u32 = 64u;
 const I_SHEET: u32 = 128u;
-const NO_INST: u32 = 0xffffffffu;
 const TIE_SHIFT: u32 = 8u;
 
 const M_UNLIT: u32 = 1u;
@@ -240,7 +241,7 @@ fn intersect(o: vec3<f32>, d: vec3<f32>, t_max: f32, depth: u32, sample: u32, ar
             continue;
         }
         if alpha_passes(c, depth, sample, arrived) {
-            if (insts[c.instance_custom_data].flags & I_COLORED) != 0u {
+            if (insts[c.instance_custom_data].flags & I_LIT_THROUGH) != 0u {
                 veil = min(veil, c.t);
             }
             continue;
@@ -292,7 +293,7 @@ const TINTS: u32 = 0u;
 const BLOCKS: u32 = 1u;
 const AS_SURFACE: u32 = 2u;
 
-fn lit(o: vec3<f32>, d: vec3<f32>, t_max: f32, mask: u32, depth: u32, sample: u32, arrived: Arrived, casters: u32, body: u32) -> Lit {
+fn lit(o: vec3<f32>, d: vec3<f32>, t_max: f32, mask: u32, depth: u32, sample: u32, arrived: Arrived, casters: u32, enclosed: bool) -> Lit {
     var out = Lit(vec3<f32>(1.0), false);
     if t_max <= 0.0 {
         return out;
@@ -304,9 +305,12 @@ fn lit(o: vec3<f32>, d: vec3<f32>, t_max: f32, mask: u32, depth: u32, sample: u3
         if !in_time(c.instance_custom_data) {
             continue;
         }
-        if casters != AS_SURFACE && (insts[c.instance_custom_data].flags & I_COLORED) != 0u {
-            if casters == TINTS && c.instance_custom_data != body {
-                out.through = out.through * colored(c, d, arrived);
+        let flags = insts[c.instance_custom_data].flags;
+        if casters != AS_SURFACE && (flags & I_LIT_THROUGH) != 0u {
+            if casters == TINTS && !(enclosed && (flags & I_BODY) != 0u) {
+                if (flags & I_COLORED) != 0u {
+                    out.through = out.through * colored(c, d, arrived);
+                }
                 out.tinted = true;
                 continue;
             }
@@ -917,7 +921,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
     hit_starts(vec2<f32>(px) + jitter);
     var looked = false;
     var tinted = false;
-    var body = NO_INST;
+    var enclosed = false;
     var beta = vec3<f32>(1.0);
     var l = vec3<f32>(0.0);
     var prev_pdf = 0.0;
@@ -965,7 +969,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
                     if lh.pdf <= 0.0 || (fog.found && lh.t > fog.t) {
                         continue;
                     }
-                    if lit(ray.o, ray.d, lh.t * 0.9999, li.info.y, depth, sample, arrived, select(AS_SURFACE, BLOCKS, looked), NO_INST).through.x <= 0.0 {
+                    if lit(ray.o, ray.d, lh.t * 0.9999, li.info.y, depth, sample, arrived, select(AS_SURFACE, BLOCKS, looked), enclosed).through.x <= 0.0 {
                         continue;
                     }
                     var mis = 1.0;
@@ -997,7 +1001,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
                 let pframe = basis(ray.d);
                 let ul = group_pair(pseed, sample, g0 + 2u);
                 let uc = group_pair(pseed, sample, g0 + 3u);
-                let look = Look(0xffffffffu, NO_INST, 1.0, false, at_surface(arrived, t));
+                let look = Look(0xffffffffu, eta_scale, false, at_surface(arrived, t));
                 l += beta * next_event(ph, pframe, to_local(pframe, -ray.d), fog.p, -ray.d, look, ul, uc.x, depth, sample);
                 let ud = group_pair(pseed, sample, g0);
                 let z = 1.0 - 2.0 * ud.x;
@@ -1019,7 +1023,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
                 arrived = bounced(arrived, fog.p, ray.d, fog_d, true, footprint(arrived, t), 1.0);
                 looked = true;
                 tinted = false;
-                body = NO_INST;
+                enclosed = eta_scale > IN_GLASS;
                 ray.o = fog.p;
                 ray.d = fog_d;
                 continue;
@@ -1031,28 +1035,31 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
                     out.hit = 1.0;
                     out.albedo = clamp(seen, vec3<f32>(0.0), vec3<f32>(1.0));
                     aux_done = true;
-                } else if has_sky() && !(looked && (tinted || hit.veiled)) {
-                    var mis = 1.0;
-                    if !prev_delta {
-                        mis = power_heuristic(prev_pdf, sky_pdf(ray.d) * params.pick.x);
+                } else if has_sky() {
+                    let sampled = sky_pdf(ray.d) * params.pick.x;
+                    if sampled <= 0.0 || !(looked && (tinted || hit.veiled)) {
+                        var mis = 1.0;
+                        if !prev_delta {
+                            mis = power_heuristic(prev_pdf, sampled);
+                        }
+                        l += beta * sky_radiance(ray.d) * mis;
                     }
-                    l += beta * sky_radiance(ray.d) * mis;
                 }
                 break;
             }
             if depth == 0u {
                 out.hit = 1.0;
             }
-            if hit.inst == body {
+            let row = insts[hit.inst];
+            if enclosed && (row.flags & I_BODY) != 0u {
                 looked = false;
                 tinted = false;
             }
-            let row = insts[hit.inst];
             let wo_world = -ray.d;
             var g = geometry(hit, ray);
             var m = mats[row.mat];
             hit_surface(row, hit, arrived, wo_world, &m, &g);
-            let colors = (row.flags & I_COLORED) != 0u;
+            let passes = (row.flags & I_LIT_THROUGH) != 0u;
             if any(m.emit.rgb > vec3<f32>(0.0)) {
                 l += beta * m.emit.rgb;
             }
@@ -1104,7 +1111,6 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
                     b.tint = b.base * exp(-m.atten.rgb);
                 }
             }
-            let encloses = colors && !b.sheet;
             b.hero = channel;
             var frame = basis(ns);
             if b.fiber && dot(g.tangent, g.tangent) > 0.0 {
@@ -1136,7 +1142,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
             if !delta_only {
                 let ul = group_pair(pseed, sample, g0 + 2u);
                 let uc = group_pair(pseed, sample, g0 + 3u);
-                let look = Look(row.receivers, select(NO_INST, hit.inst, encloses), select(-1.0, 1.0, entering), colors && looked, at_surface(arrived, t));
+                let look = Look(row.receivers, eta_scale, passes && looked, at_surface(arrived, t));
                 l += beta * next_event(b, frame, wo, p, ng, look, ul, uc.x, depth, sample);
             }
             var ud = group_pair(pseed, sample, g0);
@@ -1193,7 +1199,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
                 let out_frame = basis(walk.n);
                 let ul = walk_unit(seed, WALK_STEPS * 2u);
                 let uc = walk_unit(seed, WALK_STEPS * 2u + 1u);
-                let look = Look(row.receivers, NO_INST, 1.0, false, at_surface(arrived, t));
+                let look = Look(row.receivers, eta_scale, false, at_surface(arrived, t));
                 l += beta * next_event(white_diffuse(), out_frame, vec3<f32>(0.0, 0.0, 1.0), walk.p, walk.n, look, ul, uc.x, depth, sample);
                 let c = cosine_sample(walk_unit(seed, WALK_STEPS * 2u + 2u));
                 next_d = out_frame * c;
@@ -1203,12 +1209,12 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
             let crosses = dot(next_n, ray.d) * dot(next_n, next_d) > 0.0;
             let refracts = s.lobe == L_GLASS && s.wi.z < 0.0;
             let inward = dot(next_n, next_d) < 0.0;
-            if looked && colors && (refracts || (tinted && inward)) {
+            if looked && passes && (refracts || (tinted && inward)) {
                 tinted = true;
             } else {
                 looked = !s.delta;
                 tinted = false;
-                body = select(NO_INST, hit.inst, encloses && inward);
+                enclosed = eta_scale > IN_GLASS;
             }
             arrived = bounced(arrived, next_p, ray.d, next_d, crosses, footprint(arrived, t), lobe_width(s.lobe, s.delta, b));
             if !s.delta {
@@ -1248,7 +1254,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
         arrived = h.arrived;
         looked = false;
         tinted = false;
-        body = NO_INST;
+        enclosed = false;
         beta = h.beta;
         sigma = h.sigma;
         eta_scale = h.eta_scale;
@@ -1277,10 +1283,11 @@ fn finite_or_zero(v: vec3<f32>) -> vec3<f32> {
     return select(v, vec3<f32>(0.0), any(v != v) || any(abs(v) > vec3<f32>(3.0e38)));
 }
 
+const IN_GLASS: f32 = 1.001;
+
 struct Look {
     receivers: u32,
-    body: u32,
-    outside: f32,
+    eta_scale: f32,
     reached: bool,
     arrived: Arrived,
 };
@@ -1353,8 +1360,9 @@ fn next_event(b: Bsdf, frame: mat3x3<f32>, wo: vec3<f32>, p: vec3<f32>, ng: vec3
         return vec3<f32>(0.0);
     }
     let o = spawn(p, ng, wi_world);
-    let body = select(NO_INST, look.body, dot(ng, wi_world) * look.outside < 0.0);
-    let clear = lit(o, wi_world, dist * 0.9999, mask, depth, sample, look.arrived, TINTS, body);
+    let into = b.trans > 0.0 && !b.sheet && wi.z < 0.0;
+    let enclosed = look.eta_scale * select(1.0, b.eta * b.eta, into) > IN_GLASS;
+    let clear = lit(o, wi_world, dist * 0.9999, mask, depth, sample, look.arrived, TINTS, enclosed);
     if all(clear.through <= vec3<f32>(0.0)) {
         return vec3<f32>(0.0);
     }

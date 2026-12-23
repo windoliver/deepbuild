@@ -258,6 +258,122 @@ fn a_sheet_of_glass_lets_through_and_reflects_what_a_thin_closed_pane_does_from_
 }
 
 #[test]
+fn a_solid_of_two_glasses_bends_and_absorbs_light_as_a_solid_of_one_does() {
+    let glass = |ior: f64| {
+        json!({"base_color": [0.5, 1, 1, 1], "transmission": 1, "roughness": 0, "ior": ior,
+               "absorption": {"thickness": 0.4, "attenuation": {"color": [0.5, 1, 1], "distance": 0.4}}})
+    };
+    let mut slab = json!({"kind": "slab@1", "params": {"size": [2, 2, 0.4]}, "material": "glass"});
+    let whole = before_a_wall(&glass(1.5), 0, slab.clone());
+    slab["materials"] = json!({"top": "lid"});
+    let mut split = before_a_wall(&glass(1.5), 0, slab);
+    split["items"]["lid"] = split["items"]["glass"].clone();
+    split["items"]["lid"]["id"] = json!("lid");
+    split["items"]["lid"]["params"] = glass(1.4);
+    let calls = [(&whole, true, 64), (&split, true, 64)];
+    let [whole, split] = drawn("split", calls).map(|d| d.mean());
+    assert!(
+        (split / whole - 1.0).abs() < 0.02,
+        "a slab reads {split:.4} with a lid of another glass and {whole:.4} without"
+    );
+}
+
+fn in_the_light(id: &str, light: &Value, view_width: f64, things: &Value) -> Value {
+    let mut doc = seen_from(0.5, view_width, &with(things.clone(), id, light.clone()));
+    if id == "sky" {
+        let items = doc["items"].as_object_mut().expect("items");
+        items.remove("sun").expect("the sun");
+    }
+    doc
+}
+
+fn pane(shadow: &str, roughness: f64, z: f64) -> Value {
+    json!({
+        "glass": {"kind": "material@1", "params": {"base_color": [1, 1, 1, 1], "transmission": 1, "roughness": roughness, "shadow": shadow}},
+        "pane": {"kind": "mark.box@1", "params": {"size": [4, 4, 0.02]}, "at": {"pos": [0, 0, z]}, "material": "glass"},
+    })
+}
+
+fn chalk() -> Value {
+    json!({"kind": "material@1", "params": {"base_color": [0.5, 0.5, 0.5, 1], "roughness": 1, "specular_level": 0}})
+}
+
+#[test]
+fn light_reaches_a_floor_once_through_glass_that_casts_a_colored_shadow_or_none() {
+    let lights = [
+        (
+            "sun",
+            json!({"kind": "light.sun@1", "params": {"illuminance": PI, "angle": 5}, "at": {"rot": [0, 20, 0]}}),
+        ),
+        (
+            "sun",
+            json!({"kind": "light.area@1", "params": {"power": 3000, "size": [1, 1]}, "at": {"pos": [0, 0, 3]}}),
+        ),
+        (
+            "sky",
+            json!({"kind": "sky@1", "params": {"top": [1, 1, 1, 1], "low": [1, 1, 1, 1],
+                                               "ambient_top": [1, 1, 1], "ambient_low": [1, 1, 1]}}),
+        ),
+    ];
+    let above = [json!({}), pane("auto", 0.0, 1.0), pane("colored", 0.0, 1.0)];
+    let docs: [Value; 9] = std::array::from_fn(|k| {
+        let mut things = above[k % 3].clone();
+        things["chalk"] = chalk();
+        things["floor"] = json!({"kind": "mark.box@1", "params": {"size": [9, 9, 0.1]}, "at": {"pos": [0, 0, -0.05]}, "material": "chalk"});
+        let (id, light) = &lights[k / 3];
+        in_the_light(id, light, 0.1, &things)
+    });
+    let calls: [_; 9] = std::array::from_fn(|k| (&docs[k], true, 64));
+    let read = drawn("floor", calls).map(|d| d.mean());
+    for ((_, light), floors) in lights.iter().zip(read.chunks(3)) {
+        assert!(
+            floors.iter().all(|f| (f / floors[0] - 1.0).abs() < 0.15),
+            "in {light} the floor reads {floors:.3?}: bare, under clear glass and under glass that casts in color"
+        );
+    }
+}
+
+#[test]
+fn a_lamp_shines_as_brightly_through_glass_that_casts_a_colored_shadow_or_none() {
+    let lamp = json!({"kind": "light.area@1", "params": {"power": 3000, "size": [1, 1]}, "at": {"pos": [0, 0, -2], "rot": [0, 180, 0]}});
+    let through =
+        |shadow, roughness| in_the_light("sun", &lamp, 0.1, &pane(shadow, roughness, 0.0));
+    for roughness in [0.0, 0.5] {
+        let docs = ["auto", "colored"].map(|shadow| through(shadow, roughness));
+        let read = drawn("lamp", [(&docs[0], true, 256), (&docs[1], true, 256)]);
+        let [clear, colored] = read.map(|d| d.mean());
+        assert!(
+            (clear / colored - 1.0).abs() < 0.05,
+            "a lamp behind glass of roughness {roughness} reads {clear:.1} where the glass casts nothing and {colored:.1} where it casts in color"
+        );
+    }
+}
+
+#[test]
+fn a_ball_inside_glass_takes_the_light_that_bends_into_it_whatever_shadow_the_glass_casts() {
+    let sun = json!({"kind": "light.sun@1", "params": {"illuminance": PI, "angle": 5}, "at": {"rot": [0, 60, 0]}});
+    let round = |radius: f64, material: &str| json!({"kind": "ball@1", "params": {"radius": radius, "segments": 64}, "at": {"pos": [0, 0, -1]}, "material": material});
+    let docs = ["cast", "auto", "colored"].map(|shadow| {
+        let mut things = pane(shadow, 0.0, 0.0);
+        things["pane"] = round(0.5, "glass");
+        things["lens"] = round(0.35, "glass");
+        things["chalk"] = chalk();
+        things["seed"] = round(0.2, "chalk");
+        in_the_light("sun", &sun, 0.1, &things)
+    });
+    let calls = [
+        (&docs[0], true, 64),
+        (&docs[1], true, 64),
+        (&docs[2], true, 64),
+    ];
+    let [cast, clear, colored] = drawn("inside", calls).map(|d| d.mean());
+    assert!(
+        (clear / cast - 1.0).abs() < 0.1 && (colored / cast - 1.0).abs() < 0.1,
+        "a ball inside glass reads {cast:.3} where the glass casts its whole shadow, {clear:.3} where it casts none and {colored:.3} where it casts in color"
+    );
+}
+
+#[test]
 fn glass_takes_up_the_light_its_thickness_asks_for_at_any_scale() {
     let glass = |thickness: f64| {
         json!({"base_color": [1, 1, 1, 1], "transmission": 1, "roughness": 0,
@@ -332,6 +448,32 @@ fn a_pattern_far_smaller_than_a_pixel_draws_flat_at_its_average_in_a_final() {
         grain(&far) < 0.005 && (tone - 1.0).abs() < 0.05,
         "the stones at 4 m a pixel vary by {:.4} and are {tone:.3} times as bright as up close",
         grain(&far)
+    );
+}
+
+#[test]
+fn a_glossy_slab_mirrors_a_pattern_as_sharply_over_rough_metal_as_over_black() {
+    let mirrored = |under: Value| {
+        let slabs = json!([under, {"kind": "dielectric", "ior": 4, "roughness": 0.05}]);
+        let things = json!({
+            "skin": {"kind": "material.slabs@1", "params": {"slabs": slabs}},
+            "stones": {"kind": "material@1", "params": {"base_color": [1, 1, 1, 1], "unlit": true, "pattern": "stone_courses"}},
+            "plate": {"kind": "mark.box@1", "params": {"size": [4, 4, 0.1]}, "at": {"pos": [0, 0, -0.05]}, "material": "skin"},
+            "wall": {"kind": "mark.box@1", "params": {"size": [99, 99, 0.1]}, "at": {"pos": [0, 0, 4]}, "material": "stones"},
+        });
+        seen_from(1.0, 1.0, &things)
+    };
+    let over_black = mirrored(json!({"kind": "base", "color": [0, 0, 0]}));
+    let over_metal =
+        mirrored(json!({"kind": "conductor", "color": [0.9, 0.9, 0.9], "roughness": 0.5}));
+    let frames = drawn("slab", [(&over_black, true, 64), (&over_metal, true, 64)]);
+    let [black, metal] = frames.map(|d| {
+        let mean = d.mean();
+        (d.red.iter().map(|r| (r - mean).powi(2)).sum::<f64>() / d.red.len() as f64).sqrt()
+    });
+    assert!(
+        metal > black * 0.8,
+        "the mirrored stones vary by {metal:.4} over rough metal and by {black:.4} over black"
     );
 }
 

@@ -527,7 +527,7 @@ fn print_part(s: &Scene, plants: Plants) -> Result<Part, Refused> {
             }
         }
     }
-    match open_edges(&part.triangles) {
+    match open_edges(&part.triangles).len() {
         0 => Ok(part),
         edges => Err(Refused::Open { edges }),
     }
