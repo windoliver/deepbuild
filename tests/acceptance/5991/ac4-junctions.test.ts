@@ -5,11 +5,11 @@ import { AC, JOINED, MM, Surface, TIMEOUT, arr, brief, claimOf, docId, isObject,
 const bin = useShow();
 const folder = useFolders();
 const AUDIT: JsonObject = { kind: 'geometry.audit', scope: 'scene', tolerance: { sunk: JOINED }, support: { floating: [ROAD] } };
-const JUNCTIONS = [
+interface Junction { name: string; doc: string; n: number; items: () => Record<string, JsonObject>; corners: [number, number][] }
+const JUNCTIONS: Junction[] = [
   { name: 'the four-way junction', doc: docId(41), n: 41, items: fourWay, corners: [[1, 1], [-1, 1], [-1, -1], [1, -1]] },
   { name: 'the T junction', doc: docId(42), n: 42, items: tee, corners: [[1, 1], [-1, 1]] },
-] as const;
-type Junction = (typeof JUNCTIONS)[number];
+];
 const CENTRE = HALF_ROAD + CORNER;
 const OUTER = HALF_ROAD + KERB.width + PAVEMENT;
 
