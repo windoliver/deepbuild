@@ -115,6 +115,13 @@ pub struct Identity {
     /// A test adapter standing on the platform's (test-seam builds).
     pub test: bool,
     pub ray_class: Option<String>,
+    pub clock: Option<Clock>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Clock {
+    pub ns_per_path: u64,
+    pub limit_ms: u64,
 }
 
 pub fn software(name: &str, kind: &str) -> bool {
@@ -516,6 +523,7 @@ pub fn pick(startup: &Startup) -> Result<Choice, Refusal> {
                     memory: memory(&raw),
                     test: false,
                     ray_class: ray_class(&raw),
+                    clock: None,
                 };
                 (a, holds(raw.features()), raw)
             })

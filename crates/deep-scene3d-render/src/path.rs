@@ -7,15 +7,19 @@ use deep_canvas_scene3d::light::{AlphaMode, LightKind, Material};
 use deep_canvas_scene3d::scene::{Scene, Shape, Solid};
 use deep_gpu::counted::Wgpu;
 use deep_gpu::device::Device;
+use deep_gpu::seam::Clock;
+use deep_gpu::submission::Submissions;
 
 use crate::hits::{self, Hits, Store};
 use crate::Renderer;
 
 mod probe;
+pub mod tiles;
 mod uses;
 #[cfg(test)]
 pub(crate) use probe::probe_shader;
 pub use probe::{lobe_draws, lobe_values, probe_material, sampler_values, LOBE_NAMES};
+use tiles::{area, grid, Accumulators, Cell};
 pub(crate) use uses::Uses;
 
 pub const PASS: &str = "scene3d.path";
@@ -26,7 +30,6 @@ const EVERY_LIGHT: u32 = 0x7f;
 const SETS: u32 = 6;
 const SKY_FLOATS: u64 = 4129;
 const RAYS_PER_BATCH: u64 = 1 << 24;
-const READ_PIXELS: u64 = 1 << 19;
 const M_UNLIT: u32 = 1;
 const M_HAIR: u32 = 2;
 const M_BLEND: u32 = 4;
@@ -66,7 +69,7 @@ const AT_HITS: &str = include_str!("path_hit.wgsl");
 const RESOLVE: &str = include_str!("path_resolve.wgsl");
 
 const LEAVES_OUT_MASKS_EVERY_PATH: u32 = 4096;
-pub const PLANTED: [(&str, u32); 27] = [
+pub const PLANTED: [(&str, u32); 28] = [
     ("path_cut_short", 1),
     ("roulette_without_reweight", 2),
     ("final_camera_off_2deg", 4),
@@ -80,6 +83,7 @@ pub const PLANTED: [(&str, u32); 27] = [
     ("specular_pdf_without_jacobian", 1024),
     ("fiber_draws_uniform_sphere", 2048),
     ("leaves_out_masks_every_path", LEAVES_OUT_MASKS_EVERY_PATH),
+    ("seed_from_tile_pixel", 0x800_0000),
     ("final_light_1ev_bright", 8192),
     (crate::targets::PLANTED[3], 0x10_0000),
     (crate::targets::PLANTED[4], 0x20_0000),
@@ -119,6 +123,14 @@ pub struct Final {
     pub frame: u32,
     pub planted: u32,
     pub batch: u32,
+    pub tile: [u32; 2],
+    pub clock: Option<Clock>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Failure {
+    Blocked(String),
+    Submission(String),
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -127,6 +139,8 @@ pub struct Traced {
     pub batches: u32,
     pub size: [u32; 2],
     pub ms: f64,
+    pub longest_submission_ms: f64,
+    pub peak_bytes: Option<u64>,
     pub color: Vec<[f32; 4]>,
     pub albedo: Vec<[f32; 3]>,
     pub normal: Vec<[f32; 3]>,
@@ -215,6 +229,7 @@ struct Params {
     sky_low: [f32; 4],
     pick: [f32; 4],
     media: [f32; 4],
+    tile: [u32; 4],
 }
 }
 
@@ -263,7 +278,7 @@ pub struct Paths {
     pub traced: Option<Traced>,
     pub light: Option<Vec<[f32; 4]>>,
     pub finish: Option<Finish>,
-    pub failed: Option<String>,
+    pub failed: Option<Failure>,
     pub shutter: Shutter,
     blas: BTreeMap<(Shape, bool), (wgpu::Blas, wgpu::BlasTriangleGeometrySizeDescriptor, bool)>,
     enclosing: BTreeMap<Vec<Shape>, bool>,
@@ -789,6 +804,7 @@ impl Renderer {
                 self.origin[2] as f32,
                 fogs.len() as f32,
             ],
+            tile: [asked.tile[0], asked.tile[1], 0, 0],
         };
         self.paths.plan = Some(Plan {
             placed,
@@ -893,7 +909,8 @@ impl Renderer {
             return;
         };
         if !crate::rays::supported(device) {
-            self.paths.failed = Some(format!("{} grants no ray queries", device.name));
+            let why = format!("{} grants no ray queries", device.name);
+            self.paths.failed = Some(Failure::Blocked(why));
             return;
         }
         self.paths.size = size;
@@ -907,8 +924,8 @@ impl Renderer {
         self.paths.hits = store;
         let at_hits = match at_hits {
             Ok(at_hits) => at_hits,
-            Err(e) => {
-                self.paths.failed = Some(e);
+            Err(why) => {
+                self.paths.failed = Some(Failure::Blocked(why));
                 return;
             }
         };
@@ -916,7 +933,35 @@ impl Renderer {
         self.path_pipelines(device, format, program, plan.uses);
         let films = at_hits.as_ref().is_some_and(|(_, p)| p.films);
         let hit_group = at_hits.map(|(g, _)| g);
+        let asked = plan.asked;
+        let traced = match self.traced(device, size, plan, films, hit_group) {
+            Ok(traced) => traced,
+            Err(why) => {
+                self.paths.failed = Some(Failure::Submission(why));
+                return;
+            }
+        };
+        let light = match self.paths.finish.clone() {
+            Some(finish) => finish(&asked, &traced),
+            None => Ok(traced.color.clone()),
+        };
+        match light {
+            Ok(light) => self.paths.light = Some(light),
+            Err(why) => self.paths.failed = Some(Failure::Blocked(why)),
+        }
+        self.paths.traced = Some(traced);
+    }
+
+    fn traced(
+        &mut self,
+        device: &Device,
+        size: [u32; 2],
+        mut plan: Plan,
+        films: bool,
+        hit_group: Option<wgpu::BindGroup>,
+    ) -> Result<Traced, String> {
         let started = std::time::Instant::now();
+        let mut submissions = Submissions::begin(device, plan.asked.clock);
         let d = &device.device;
         let mut at: BTreeMap<Shape, (u32, u32)> = BTreeMap::new();
         let (mut v, mut x) = (0u64, 0u64);
@@ -1053,7 +1098,8 @@ impl Renderer {
                 b.2 = true;
             }
         }
-        let pixels = u64::from(size[0]) * u64::from(size[1]);
+        let tile = plan.asked.tile;
+        let tile_pixels = area(tile);
         let insts: Vec<Inst> = plan.placed.iter().map(|p| p.inst).collect();
         let insts = storage(d, "scene3d path instances", &rows(&insts), copy);
         let mats = storage(d, "scene3d path materials", &rows(&plan.mats), copy);
@@ -1068,7 +1114,7 @@ impl Renderer {
         let accum = blank(
             d,
             "scene3d path light",
-            pixels * 16,
+            tile_pixels * 16,
             wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC | copy,
         );
         let neighbors = plan.asked.planted & FROM_NEIGHBOR != 0;
@@ -1077,7 +1123,7 @@ impl Renderer {
         let aux = blank(
             d,
             "scene3d path albedo, normals, roulette and channel splits",
-            pixels * (if splits { 96 } else { 64 } + if neighbors { 16 } else { 0 }),
+            tile_pixels * (if splits { 96 } else { 64 } + if neighbors { 16 } else { 0 }),
             wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC | copy,
         );
         let sky = blank(
@@ -1089,35 +1135,35 @@ impl Renderer {
         let ids = blank(
             d,
             "scene3d path ids",
-            pixels * 4,
+            tile_pixels * 4,
             wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
         );
-        encoder.clear_buffer(&accum, 0, None);
-        encoder.clear_buffer(&aux, 0, None);
         plan.params.size = [
             size[0],
             size[1],
             self.families.samples.max(1),
             self.paths.shutter.len() as u32,
         ];
-        let params = {
+        let uniform = |contents: &[u8]| {
             d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
                 label: Some(PASS),
-                contents: bytemuck::bytes_of(&plan.params),
+                contents,
                 usage: wgpu::BufferUsages::UNIFORM,
             })
         };
+        let params = uniform(bytemuck::bytes_of(&plan.params));
         let samples = plan.asked.samples.max(1);
         let per = match plan.asked.batch {
-            0 => (RAYS_PER_BATCH / pixels.max(1)).clamp(1, 64) as u32,
+            0 => (RAYS_PER_BATCH / area(size).max(1)).clamp(1, 64) as u32,
             b => b,
         };
-        let batches: Vec<[u32; 4]> = (0..samples.div_ceil(per))
-            .map(|b| [b * per, per.min(samples - b * per), 0, 0])
+        let batches: Vec<[u32; 2]> = (0..samples.div_ceil(per))
+            .map(|b| [b * per, per.min(samples - b * per)])
             .collect();
         let built = self.paths.built.last().expect("built above");
         let env = self.env.pair.as_ref().unwrap_or(&self.env.pair_stub);
-        let group = |batch: &wgpu::Buffer| {
+        let group = |[first, count]: [u32; 2], [x, y]: [u32; 2]| {
+            let batch = uniform(bytemuck::bytes_of(&[first, count, x, y]));
             let list: Vec<wgpu::BindGroupEntry> = vec![
                 (0, params.as_entire_binding()),
                 (1, tlas.as_binding()),
@@ -1145,15 +1191,8 @@ impl Renderer {
                 entries: &list,
             })
         };
-        let first = {
-            d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: Some(PASS),
-                contents: bytemuck::bytes_of(&[0u32; 4]),
-                usage: wgpu::BufferUsages::UNIFORM,
-            })
-        };
         {
-            let g = group(&first);
+            let g = group([0, 0], [0, 0]);
             let mut pass = encoder.begin_compute_pass(&Default::default());
             pass.set_bind_group(0, &g, &[]);
             if let Some(hits) = &hit_group {
@@ -1163,79 +1202,50 @@ impl Renderer {
             pass.dispatch_workgroups(32, 1, 1);
             pass.set_pipeline(&built.cdf);
             pass.dispatch_workgroups(1, 1, 1);
-            pass.set_pipeline(&built.ids);
-            pass.dispatch_workgroups(size[0].div_ceil(8), size[1].div_ceil(8), 1);
         }
-        device.queue.submit([encoder.finish()]);
-        for b in &batches {
-            let batch = d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: Some(PASS),
-                contents: bytemuck::bytes_of(b),
-                usage: wgpu::BufferUsages::UNIFORM,
-            });
-            let g = group(&batch);
+        submissions.complete(encoder, PASS, 0)?;
+        let over = |encoder: &mut wgpu::CommandEncoder,
+                    pipeline: &wgpu::ComputePipeline,
+                    batch: [u32; 2],
+                    cell: Cell| {
+            let g = group(batch, cell.at);
+            let mut pass = encoder.begin_compute_pass(&Default::default());
+            pass.set_pipeline(pipeline);
+            pass.set_bind_group(0, &g, &[]);
+            if let Some(hits) = &hit_group {
+                pass.set_bind_group(1, hits, &[]);
+            }
+            pass.dispatch_workgroups(cell.size[0].div_ceil(8), cell.size[1].div_ceil(8), 1);
+        };
+        let mut traced = Traced::blank(samples, size);
+        traced.batches = batches.len() as u32;
+        let accumulators = Accumulators {
+            light: &accum,
+            aux: &aux,
+            ids: &ids,
+            tile,
+            splits,
+        };
+        for cell in grid(size, tile) {
             let mut encoder =
                 d.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some(PASS) });
-            {
-                let mut pass = encoder.begin_compute_pass(&Default::default());
-                pass.set_pipeline(&built.path);
-                pass.set_bind_group(0, &g, &[]);
-                if let Some(hits) = &hit_group {
-                    pass.set_bind_group(1, hits, &[]);
-                }
-                pass.dispatch_workgroups(size[0].div_ceil(8), size[1].div_ceil(8), 1);
+            encoder.clear_buffer(&accum, 0, None);
+            encoder.clear_buffer(&aux, 0, None);
+            over(&mut encoder, &built.ids, [0, 0], cell);
+            submissions.complete(encoder, PASS, 0)?;
+            for &batch in &batches {
+                let mut encoder =
+                    d.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some(PASS) });
+                over(&mut encoder, &built.path, batch, cell);
+                let paths = area(cell.size) * u64::from(batch[1]);
+                submissions.complete(encoder, PASS, paths)?;
             }
-            device.queue.submit([encoder.finish()]);
-            let _ = deep_gpu::wait::poll(d, PASS);
+            accumulators.read_into(device, cell, &mut traced)?;
         }
-        let ids_read: Vec<u32> = read_back(device, &ids, 0, pixels * 4);
-        drop(ids);
-        let color: Vec<[f32; 4]> = read_back(device, &accum, 0, pixels * 16);
-        drop(accum);
-        let n = samples as f32;
-        let mut traced = Traced {
-            samples,
-            batches: batches.len() as u32,
-            size,
-            color,
-            ids: ids_read,
-            ..Default::default()
-        };
-        for from in (0..pixels).step_by(READ_PIXELS as usize) {
-            let count = READ_PIXELS.min(pixels - from);
-            let seen: Vec<[[f32; 4]; 2]> = read_back(device, &aux, from * 32, count * 32);
-            let split: Vec<[[f32; 4]; 2]> = match splits {
-                true => read_back(device, &aux, pixels * 64 + from * 32, count * 32),
-                false => vec![Default::default(); seen.len()],
-            };
-            let color = &mut traced.color[from as usize..];
-            for ((c, [a, b]), s) in color.iter_mut().zip(&seen).zip(&split) {
-                let hit = a[3] / n;
-                let l = split_light(*c, s[0], s[1]);
-                *c = [l[0] / n, l[1] / n, l[2] / n, hit];
-                let guided = b[3].max(1.0);
-                traced
-                    .albedo
-                    .push([a[0] / guided, a[1] / guided, a[2] / guided]);
-                let l = (b[0] * b[0] + b[1] * b[1] + b[2] * b[2]).sqrt();
-                traced.normal.push(match l > 0.0 {
-                    true => [b[0] / l, b[1] / l, b[2] / l],
-                    false => [0.0; 3],
-                });
-                traced.hits.push(hit);
-            }
-        }
-        drop(aux);
+        traced.longest_submission_ms = submissions.longest_ms;
+        traced.peak_bytes = submissions.peak_bytes;
         traced.ms = started.elapsed().as_secs_f64() * 1e3;
-        let light = match self.paths.finish.clone() {
-            Some(finish) => finish(&plan.asked, &traced),
-            None => Ok(traced.color.clone()),
-        };
-        match light {
-            Ok(light) => self.paths.light = Some(light),
-            Err(e) => self.paths.failed = Some(e),
-        }
-        self.paths.traced = Some(traced);
+        Ok(traced)
     }
 
     pub(crate) fn path_job(

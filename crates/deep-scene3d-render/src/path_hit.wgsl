@@ -7,9 +7,8 @@ fn hit_corners(row: Inst, prim: u32) -> vec3<u32> {
 }
 
 fn hit_kept(beside: u32) -> u32 {
-    let pixels = params.size.x * params.size.y;
-    let at = vec2<u32>(hit_pixel);
-    let pixel = min(at.y * params.size.x + at.x, pixels - 1u);
+    let pixels = params.tile.x * params.tile.y;
+    let pixel = min(tile_index(vec2<u32>(hit_pixel) - batch.zw), pixels - 1u);
     return split_base() + pixels * 2u + min(pixel ^ beside, pixels - 1u);
 }
 

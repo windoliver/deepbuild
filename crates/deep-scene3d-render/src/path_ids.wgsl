@@ -182,23 +182,24 @@ fn raster_item(px: vec2<u32>, at: vec2<f32>) -> u32 {
 
 @compute @workgroup_size(8, 8)
 fn ids_cs(@builtin(global_invocation_id) id: vec3<u32>) {
-    if id.x >= params.size.x || id.y >= params.size.y {
+    if !in_tile(id.xy) {
         return;
     }
+    let px = batch.zw + id.xy;
     let n = max(params.size.z, 1u);
     path_slot = params.size.w + 1u;
-    hit_starts(vec2<f32>(id.xy) + 0.5);
+    hit_starts(vec2<f32>(px) + 0.5);
     var item = 0u;
     for (var k = 0u; k < n; k++) {
-        item = raster_item(id.xy, msaa_at(n, k));
+        item = raster_item(px, msaa_at(n, k));
         if item != 0u {
             break;
         }
     }
-    let mid = camera_ray(id.xy, vec2<f32>(0.5), vec2<f32>(0.5));
+    let mid = camera_ray(px, vec2<f32>(0.5), vec2<f32>(0.5));
     let seen = id_hit(mid.o, mid.d, I_LEFT_OUT);
     if seen.found && seen.clear {
         item = seen.item;
     }
-    ids_out[id.y * params.size.x + id.x] = item;
+    ids_out[tile_index(id.xy)] = item;
 }

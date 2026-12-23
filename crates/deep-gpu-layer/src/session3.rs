@@ -722,7 +722,7 @@ pub fn ask_final(app: &mut App, asked: Option<AskedFinal>) {
 pub type TakenFinal = (
     Option<deep_scene3d_render::path::Traced>,
     Option<Vec<[f32; 4]>>,
-    Option<String>,
+    Option<deep_scene3d_render::path::Failure>,
 );
 
 pub fn take_final(app: &mut App) -> TakenFinal {

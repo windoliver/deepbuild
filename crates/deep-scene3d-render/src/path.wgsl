@@ -13,6 +13,7 @@ struct Params {
     sky_low: vec4<f32>,
     pick: vec4<f32>,
     media: vec4<f32>,
+    tile: vec4<u32>,
 };
 
 struct Inst {
@@ -62,11 +63,19 @@ fn survives(scattered: u32, q: f32, u: f32) -> bool {
 }
 
 fn rr_base() -> u32 {
-    return params.size.x * params.size.y * 2u;
+    return params.tile.x * params.tile.y * 2u;
 }
 
 fn split_base() -> u32 {
-    return params.size.x * params.size.y * 4u;
+    return params.tile.x * params.tile.y * 4u;
+}
+
+fn tile_index(local: vec2<u32>) -> u32 {
+    return local.y * params.tile.x + local.x;
+}
+
+fn in_tile(local: vec2<u32>) -> bool {
+    return all(local < params.tile.xy) && all(batch.zw + local < params.size.xy);
 }
 
 fn in_time(inst: u32) -> bool {
@@ -162,6 +171,7 @@ const PLANT_ALBEDO_DELTA: u32 = 256u;
 const PLANT_SAMPLER: u32 = 512u;
 const PLANT_SPEC_JACOBIAN: u32 = 1024u;
 const PLANT_FIBER_UNIFORM: u32 = 2048u;
+const PLANT_TILE_SEED: u32 = 0x8000000u;
 const PLANT_BRIGHT: u32 = 8192u;
 
 fn planted_on(bit: u32) -> bool {
@@ -1388,13 +1398,13 @@ fn next_event(b: Bsdf, frame: mat3x3<f32>, wo: vec3<f32>, p: vec3<f32>, ng: vec3
 
 @compute @workgroup_size(8, 8)
 fn path_cs(@builtin(global_invocation_id) id: vec3<u32>) {
-    let w = params.size.x;
-    let h = params.size.y;
-    if id.x >= w || id.y >= h {
+    if !in_tile(id.xy) {
         return;
     }
-    let pixel = id.y * w + id.x;
-    let pseed = pixel_seed(params.seed.xy, params.seed.z, id.x, id.y);
+    let px = batch.zw + id.xy;
+    let pixel = tile_index(id.xy);
+    let seeded = select(px, id.xy, planted_on(PLANT_TILE_SEED));
+    let pseed = pixel_seed(params.seed.xy, params.seed.z, seeded.x, seeded.y);
     var sum = accum[pixel];
     var albedo = aux[pixel * 2u];
     var normal = aux[pixel * 2u + 1u];
@@ -1412,7 +1422,7 @@ fn path_cs(@builtin(global_invocation_id) id: vec3<u32>) {
     }
     var partial = vec4<f32>(0.0);
     for (var k = 0u; k < batch.y; k++) {
-        let r = trace_path(id.xy, pseed, batch.x + k, u32(counts.x + counts.y + counts.z));
+        let r = trace_path(px, pseed, batch.x + k, u32(counts.x + counts.y + counts.z));
         if planted_on(PLANT_PARTIALS) {
             partial += vec4<f32>(r.l, 1.0);
         } else {
