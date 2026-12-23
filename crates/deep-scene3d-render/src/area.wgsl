@@ -147,11 +147,27 @@ fn lamp_glint(f: Facet, v: vec3<f32>) -> vec2<f32> {
     return vec2<f32>(whole * (1.0 + from_eye) / (from_eye + from_lamp), vh);
 }
 
+fn lamp_place(li: Light, q: vec3<f32>) -> vec2<f32> {
+    let half = vec2<f32>(dot(li.right.xyz, li.right.xyz), dot(li.up.xyz, li.up.xyz));
+    return vec2<f32>(dot(q, li.right.xyz), dot(q, li.up.xyz)) / half;
+}
+
+fn lamp_behind(v: vec3<f32>) -> bool {
+    let q = lamp_from - lamp.pos.xyz;
+    let away = dot(v, lamp.dir.xyz);
+    let place = abs(lamp_place(lamp, q - v * (dot(q, lamp.dir.xyz) / max(away, 1e-6))));
+    return away > 0.0 && max(place.x, place.y) < 1.5;
+}
+
 fn glint(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, t: vec3<f32>, x: f32, a2: f32) -> vec2<f32> {
     let a = max(sqrt(a2), 1e-4);
     let at = a + (1.0 - a) * x * x;
     if lamp_on {
-        let up = normalize(n + v * max(1e-3 - dot(n, v), 0.0));
+        let under = 1e-3 - dot(n, v);
+        var up = n;
+        if under > 0.0 && lamp_behind(v) {
+            up = normalize(n + v * under);
+        }
         let along = select(onb(up)[0], normalize(t - up * dot(t, up)), x != 0.0);
         return lamp_glint(Facet(up, along, cross(up, along), vec2<f32>(at, a)), v);
     }
@@ -276,8 +292,7 @@ fn emission_at(li: Light, st: vec2<f32>, footprint: f32) -> vec3<f32> {
 }
 
 fn on_lamp(li: Light, q: vec3<f32>) -> vec2<f32> {
-    let half = vec2<f32>(dot(li.right.xyz, li.right.xyz), dot(li.up.xyz, li.up.xyz));
-    return clamp(vec2<f32>(dot(q, li.right.xyz), dot(q, li.up.xyz)) / half, vec2<f32>(-1.0), vec2<f32>(1.0));
+    return clamp(lamp_place(li, q), vec2<f32>(-1.0), vec2<f32>(1.0));
 }
 
 fn emission_along(li: Light, p: vec3<f32>, r: vec3<f32>, rough: f32) -> vec3<f32> {
