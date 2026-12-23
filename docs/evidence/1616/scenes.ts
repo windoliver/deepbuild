@@ -56,13 +56,13 @@ export function levels(made: Made): Scene {
   return scene('The four levels of detail', 1, { position: [0, 3.4, 10.4], target: [0, 0.6, 0], fov: 58 }, Object.assign({ floor: box([40, 0.1, 40], [0, -0.05, 0], 'sand') }, ...cars) as Record<string, JsonObject>);
 }
 
-export function hulls(made: Made, drawn: string, counts: Record<string, number>): Scene {
-  const at = (x: number): JsonObject => ({ pos: [x, 0, 0], rot: [0, 28, 0] });
-  const built = Object.entries(counts).flatMap(([set, count], i) =>
-    Array.from({ length: count }, (_, k): [string, JsonObject] => [`${set}_${k}`, { kind: 'mesh.asset@1', params: { sha256: drawn, node: `${set}_${k}` }, at: at(3.4 * i - 0.5) }]));
-  return scene('The buggy, and the hulls its body collides with', 1, { position: [0, 5.2, 10], target: [0, 0.3, 0], fov: 50 }, {
-    floor: box([40, 0.1, 40], [0, -0.05, 0], 'sand'), ...car(made, 0, at(-3.9), (_, hub) => ({ parent: 'car', at: { pos: hub } })), ...Object.fromEntries(built),
-  });
+const turnedAt = (x: number): JsonObject => ({ pos: [x, 0, 0], rot: [0, 28, 0] });
+export const buggyDrawn = (made: Made): Record<string, JsonObject> => car(made, 0, turnedAt(-3.9), (_, hub) => ({ parent: 'car', at: { pos: hub } }));
+export const bodyDrawn = (asset: string): Record<string, JsonObject> => ({ body: { kind: 'mesh.asset@1', params: { sha256: asset, node: 'body' }, at: turnedAt(-3.9) } });
+export function hulls(title: string, drawn: Record<string, JsonObject>, built: string, counts: Record<string, number>): Scene {
+  const pieces = Object.entries(counts).flatMap(([set, count], i) =>
+    Array.from({ length: count }, (_, k): [string, JsonObject] => [`${set}_${k}`, { kind: 'mesh.asset@1', params: { sha256: built, node: `${set}_${k}` }, at: turnedAt(3.4 * i - 0.5) }]));
+  return scene(title, 1, { position: [0, 5.2, 10], target: [0, 0.3, 0], fov: 50 }, { floor: box([40, 0.1, 40], [0, -0.05, 0], 'sand'), ...drawn, ...Object.fromEntries(pieces) });
 }
 
 export const KEYED_SECONDS = 3;

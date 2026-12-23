@@ -38,7 +38,7 @@ const roll = (i) => `${i.actual.wheel} at ${(i.actual.t / flicks).toFixed(2)} s`
 const pairs = [
   { from: 'drive', to: 'drive', frames: films.drive.length, title: 'The buggy asset.game made, driven on the vehicle body the set carries: each wheel is drawn by its node, where that body puts it',
     left: ['Sag, spin and steer from the physics', INK], single: true },
-  { from: 'beside', to: 'typed', frames: 3.5 * FPS, start: FPS / 2, first: 1, title: `Left: the wheel radius measured from the drawn mesh. Right: the same set with ${sunk} m typed for the front left wheel`,
+  { from: 'beside', to: 'typed', frames: 3.5 * FPS, start: FPS / 2, title: `Left: the wheel radius measured from the drawn mesh. Right: the same set with ${sunk} m typed for the front left wheel`,
     left: [`${drawn} m, as drawn: the tyre meets the road`, GOOD], right: [`Refused by wheel.physics: ${sunk} m in the physics, ${drawn} m as drawn`, BAD] },
   { from: 'right', to: 'half', frames: films.right.length, title: 'A keyed shot with no physics, judged by wheel.roll: a white stripe on the road every wheel turn',
     left: [`wheel.roll ${rolls.right.result}: the tyre's white mark meets each stripe`, GOOD], right: [`wheel.roll ${rolls.half.result}: half the rate, ${slips.map(roll).slice(0, 2).join(', ')}…`, BAD] },
@@ -53,7 +53,7 @@ for (const p of pairs) {
     shown.push({ out, items: [
       text(p.title, GAP, 14, 19, INK, true), text(...[p.left[0], p.single ? x : GAP], 52, 17, p.left[1]), ...(p.right ? [text(p.right[0], 2 * GAP + half, 52, 17, p.right[1])] : []),
       { img: films[p.from][k], x, y: STRIP, w, h: tall(w) }, ...(p.single ? [] : [{ img: films[p.to][k], x: 2 * GAP + half, y: STRIP, w: half, h: tall(half) }]),
-      ...(p.single ? [] : [text(`${((k + (p.first ?? 0)) / FPS).toFixed(2)} s`, GAP, STRIP + tall(half) + 14, 16, MUTED)]),
+      ...(p.single ? [] : [text(`${(k / FPS).toFixed(2)} s`, GAP, STRIP + tall(half) + 14, 16, MUTED)]),
     ] });
   }
   p.last = n - 1;
@@ -71,10 +71,19 @@ compose('levels', 110 + BAND.h, [{ out: join(OUT, 'levels-1616.png'), items: [
   { img: films.levels[0], ...BAND },
 ] }]);
 const followed = ({ points, verdict, result }) => `${points.length} hulls, physics.agree ${verdict}: ${result.failing.toLocaleString('en')} of ${result.rays.toLocaleString('en')} rays off by over 1 mm`;
-compose('hulls', 110 + BAND.h, [{ out: join(OUT, 'hulls-1616.png'), items: [
-  text('What the buggy collides with: its body as decompose {max_hulls: 8}, each hull in its own color', GAP, 14, 21, INK, true),
-  text('As drawn', GAP + 60, 56, 19, MUTED), text(`Main: ${followed(hulls.main)}`, GAP + 330, 56, 19, BAD), text(`Now: ${followed(hulls.now)}`, GAP + 960, 56, 19, GOOD),
-  { img: films.hulls[0], ...BAND },
+const beside = [
+  ['hulls', 'buggy', 'What the buggy collides with: its body as decompose {max_hulls: 8}, each hull in its own color'],
+  ['crowned', 'crowned', 'A cabin on a hull, every panel with 3 cm of crown, as decompose {max_hulls: 8}, each hull in its own color'],
+];
+for (const [film, body, title] of beside) compose(film, 110 + BAND.h, [{ out: join(OUT, `${film}-1616.png`), items: [
+  text(title, GAP, 14, 21, INK, true),
+  text('As drawn', GAP + 60, 56, 19, MUTED), text(`Main: ${followed(hulls[body].main)}`, GAP + 330, 56, 19, BAD), text(`Now: ${followed(hulls[body].now)}`, GAP + 960, 56, 19, GOOD),
+  { img: films[film][0], ...BAND },
+] }]);
+if (existsSync(join(WORK, 'first-before.png'))) compose('first', 110 + tall(half), [{ out: join(OUT, 'first-frame-1616.png'), items: [
+  text('The first frame of the drive, before any physics step', GAP, 14, 21, INK, true),
+  text('Before: the wheels stand 6 cm low, in the road', GAP, 56, 19, BAD), text('Now: the wheels stand where the springs hold them', 2 * GAP + half, 56, 19, GOOD),
+  { img: join(WORK, 'first-before.png'), x: GAP, y: 94, w: half, h: tall(half) }, { img: films.beside[0], x: 2 * GAP + half, y: 94, w: half, h: tall(half) },
 ] }]);
 const third = (W - 4 * GAP) / 3;
 compose('hub', 110 + tall(third), [{ out: join(OUT, 'hub-1616.png'), items: [
@@ -88,4 +97,4 @@ if (existsSync(join(WORK, 'window.json'))) {
   ] })));
   run('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', '12', '-i', join(OUT, 'frames', 'w-%04d.png'), '-c:v', 'libx264', '-crf', '20', '-pix_fmt', 'yuv420p', '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2', join(OUT, 'window-1616.mp4')]);
 }
-console.log(JSON.stringify({ out: OUT, frames: n, merged, typed, hulls: { main: followed(hulls.main), now: followed(hulls.now) }, rolls: Object.fromEntries(Object.entries(rolls).map(([k, r]) => [k, r.result])) }, null, 1));
+console.log(JSON.stringify({ out: OUT, frames: n, merged, typed, hulls: Object.fromEntries(beside.map(([film, body]) => [film, [hulls[body].main, hulls[body].now].map(followed)])), rolls: Object.fromEntries(Object.entries(rolls).map(([k, r]) => [k, r.result])) }, null, 1));

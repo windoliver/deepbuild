@@ -11,10 +11,11 @@ import {
 import { LOOK, gpu, type JsonObject as GpuCall } from '../../../tests/acceptance/524/helpers.ts';
 import { REPO, input, stored, withWorld, type World } from '../../../tests/acceptance/936-redraft-b/helpers.ts';
 import { claimId, docId, putEvidence, reqId, rowOf, run as runShow, scenarioOf, verdict, type JsonObject as Doc } from '../../../tests/acceptance/1938/helpers.ts';
+import { CROWNED, bodyAsset, hullsScene } from '../../../tests/acceptance/6272/bodies.ts';
 import { physics } from '../../../packages/jobs/game/check/wasm.mjs';
 import { buggy } from './buggy.mjs';
 import { hullsGlb } from './hulls.mjs';
-import { DRIVE_SECONDS, SIZE, TRACK, bakeOf, bodyAlone, drive, hulls, keyed, levels, pilot, sha256, typed, type Made, type Scene } from './scenes.ts';
+import { DRIVE_SECONDS, SIZE, TRACK, bakeOf, bodyAlone, bodyDrawn, buggyDrawn, drive, hulls, keyed, levels, pilot, sha256, typed, type Made, type Scene } from './scenes.ts';
 
 const screenLocked = (): boolean => /CGSSessionScreenIsLocked<\/key>\s*<true/.test(spawnSync('ioreg', ['-n', 'Root', '-d1', '-a'], { encoding: 'utf8' }).stdout);
 const app = screenLocked() ? undefined : useApp();
@@ -26,7 +27,7 @@ const RECIPE = { class: 'vehicle', wheels: 4, prompt: 'an open beach buggy', hei
 const TYPED = 0.25;
 const FPS = 30;
 const DRIVEN = ['drive', 'beside', 'typed'];
-const STILLS = ['levels', 'hulls'];
+const STILLS = ['levels', 'hulls', 'crowned'];
 const BESIDE_WHEEL: [from: [number, number, number], view: { fov: number; aim: [number, number, number] }] = [[3.9, 0.75, 3.1], { fov: 40, aim: [0.3, 0.4, 0.55] }];
 const RUN_MS = 11_000;
 const save = (name: string, value: unknown): void => writeFileSync(join(WORK, name), `${JSON.stringify(value, null, 1)}\n`);
@@ -51,13 +52,13 @@ async function mainsPhysics(): Promise<Physics> {
 
 interface Built { world: { shapes: Record<string, { points: number[][]; children?: { shape: string }[] }> } }
 interface Agreed { verdict: string; result: { rays: number; failing: number } }
-function collided(by: Physics, all: Made): Agreed & { points: number[][][] } {
-  const { shapes } = (by({ call: 'built_shapes', ...bodyAlone(all) }) as Built).world;
-  const { verdict, result } = by({ call: 'agree', ...bodyAlone(all), shapes: ['body'], grid: 64 }) as Agreed;
+function collided(by: Physics, body: object): Agreed & { points: number[][][] } {
+  const { shapes } = (by({ call: 'built_shapes', ...body }) as Built).world;
+  const { verdict, result } = by({ call: 'agree', ...body, shapes: ['body'], grid: 64 }) as Agreed;
   return { verdict, result, points: (shapes['body']!.children ?? [{ shape: 'body' }]).map((c) => shapes[c.shape]!.points) };
 }
 
-let ready: { made: Made; hulls: Buffer; scenes: Record<string, Scene> } | undefined;
+let ready: { made: Made; meshes: Record<string, Buffer>; scenes: Record<string, Scene> } | undefined;
 
 it('makes the buggy on a real hub, which refuses it with its wheels merged into the body and with a hand-typed wheel radius', async () => {
   rmSync(WORK, { recursive: true, force: true });
@@ -69,20 +70,25 @@ it('makes the buggy on a real hub, which refuses it with its wheels merged into 
     return { good, merged: await made(w, buggy({ merged: true })), asset, set };
   });
   const radius = await withWorld((w) => made(w, buggy()), 'game-types-wheel-radius');
-  writeFileSync(join(WORK, 'buggy.glb'), asset);
   writeFileSync(join(WORK, 'set.json'), set);
   save('recipe.json', { good, merged, radius });
   const all: Made = { asset, set: JSON.parse(set.toString('utf8')) };
   const sunk = typed(all, 'wheel_fl', TYPED);
   const [path, sunkPath] = [all, sunk].map((m) => (physics(bakeOf(m)) as { bodies: { car: { pos: [number, number, number] }[] } }).bodies.car);
-  const bodies = { main: collided(await mainsPhysics(), all), now: collided(physics, all) };
-  save('hulls.json', bodies);
-  const drawn = hullsGlb({ main: bodies.main.points, now: bodies.now.points });
-  writeFileSync(join(WORK, 'hulls.glb'), drawn);
+  const before = await mainsPhysics();
+  const builtOf = (body: object, title: string, drawn: Parameters<typeof hulls>[1]) => {
+    const both = { main: collided(before, body), now: collided(physics, body) };
+    const mesh = hullsGlb({ main: both.main.points, now: both.now.points });
+    return { both, mesh, scene: hulls(title, drawn, sha256(mesh), { main: both.main.points.length, now: both.now.points.length }) };
+  };
+  const crownedBody = bodyAsset(CROWNED);
+  const ofBuggy = builtOf(bodyAlone(all), 'The buggy, and the hulls its body collides with', buggyDrawn(all));
+  const ofCrowned = builtOf(hullsScene(crownedBody), 'Crowned panels, and the hulls the body collides with', bodyDrawn(crownedBody.sha));
+  save('hulls.json', { buggy: ofBuggy.both, crowned: ofCrowned.both });
   ready = {
-    made: all, hulls: drawn,
+    made: all, meshes: { buggy: asset, hulls: ofBuggy.mesh, crowned: crownedBody.glb, crownedHulls: ofCrowned.mesh },
     scenes: {
-      levels: levels(all), hulls: hulls(all, sha256(drawn), { main: bodies.main.points.length, now: bodies.now.points.length }), right: keyed(all, 1), half: keyed(all, 0.5), drive: drive(all, path!, [4.6, 1.9, 4.2]), beside: drive(all, path!, ...BESIDE_WHEEL),
+      levels: levels(all), hulls: ofBuggy.scene, crowned: ofCrowned.scene, right: keyed(all, 1), half: keyed(all, 0.5), drive: drive(all, path!, [4.6, 1.9, 4.2]), beside: drive(all, path!, ...BESIDE_WHEEL),
       typed: drive(sunk, sunkPath!, ...BESIDE_WHEEL),
     },
   };
@@ -109,12 +115,12 @@ it('judges the keyed shots with wheel.roll', (ctx) => {
 }, HOUR);
 
 it('films each document with the renderer', async (ctx) => {
-  const { made: m, hulls: h, scenes } = needed(ctx);
-  const files = { [sha256(m.asset)]: join(WORK, 'buggy.glb'), [sha256(h)]: join(WORK, 'hulls.glb'), [sha256(pilot())]: join(WORK, 'pilot.wasm') };
-  writeFileSync(join(WORK, 'pilot.wasm'), pilot());
+  const { meshes, scenes } = needed(ctx);
+  const files = Object.fromEntries(Object.entries({ ...meshes, pilot: pilot() }).map(([name, bytes]) => [sha256(bytes), join(WORK, `${name}.bin`)]));
+  for (const [name, bytes] of Object.entries({ ...meshes, pilot: pilot() })) writeFileSync(join(WORK, `${name}.bin`), bytes);
   await underTheGpuLease(ctx, async () => {
     const calls = Object.entries(scenes).map(([name, s]): GpuCall => ({
-      call: 'view3d', look: LOOK, doc: join(WORK, `${name}.document.json`), assets: files, size: SIZE, fps: FPS, ...(DRIVEN.includes(name) && { tracks: { road: TRACK } }), from: DRIVEN.includes(name) ? 1 : 0, frames: STILLS.includes(name) ? 1 : s.seconds * FPS - 1, capture: 'every', targets: ['final'],
+      call: 'view3d', look: LOOK, doc: join(WORK, `${name}.document.json`), assets: files, size: SIZE, fps: FPS, ...(DRIVEN.includes(name) && { tracks: { road: TRACK } }), from: 0, frames: STILLS.includes(name) ? 1 : s.seconds * FPS, capture: 'every', targets: ['final'],
     }));
     const replies = gpu(join(WORK, 'frames'), calls);
     save('films.json', Object.fromEntries(Object.keys(scenes).map((name, i) => {

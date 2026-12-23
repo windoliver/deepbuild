@@ -10,7 +10,9 @@ Recorded on this Mac on Dec 22, 2026. The car is an open beach buggy that `buggy
 | `typed-radius-1616.png` | the same drive twice: with the radius measured from the drawn wheel (0.360 m), and with 0.25 m typed for the front left wheel, which then runs through the road |
 | `keyed-1616.png` | a shot keyed by hand, with no physics, at the right rate and at half of it. A white stripe lies on the road every wheel turn |
 | `levels-1616.png` | the four levels of detail side by side |
-| `hulls-1616.png` | the hulls the buggy's body collides with: 2 from main's physics module, where 15,965 of 20,480 rays miss the drawn body by over 1 mm, and 5 from this change's, where none does |
+| `hulls-1616.png` | the hulls the buggy's body collides with: 2 from main's physics module, where 15,965 of 20,480 rays miss the drawn body by over 1 mm, and 6 from this change's, where none does |
+| `crowned-1616.png` | a cabin on a hull, every panel with 3 cm of crown, and the hulls it collides with: 2 from main's module, where 20,443 of 20,480 rays miss by over 1 mm, and 4 from this change's, where none does (#6272) |
+| `first-frame-1616.png` | the first frame of the drive, before and after #6269. Before, a car standing on its springs was drawn for one frame with its wheels 6 cm down in the road |
 
 `media.json` lists each with the commit on `refs/evidence/1616` that holds it.
 
@@ -18,7 +20,7 @@ Recorded on this Mac on Dec 22, 2026. The car is an open beach buggy that `buggy
 
 | Mesh | Answer |
 |---|---|
-| the buggy | `done`, no finding. Triangles by level: 8,892, 4,446, 2,426 and 842. Each wheel measures 0.360 m, its pivot under a micrometre off its axle |
+| the buggy | `done`, no finding. Triangles by level: 8,892, 4,446, 2,420 and 838. Each wheel measures 0.360 m, its pivot under a micrometre off its axle |
 | the buggy with its wheels merged into its body | `failed`, `vehicle.parts` |
 | the buggy on a hub planted to type a radius | `failed`, `wheel.physics` |
 
@@ -39,10 +41,10 @@ at 0.000 s the wheel wheel_fl turns 2.094 rad/s, which rolls its 0.360 m radius 
 ## How the pictures were made
 
 - `record.test.ts` runs the recipe on a real hub: the buggy, the buggy with its wheels merged into its body, and the buggy on a hub planted to type a radius (`game-types-wheel-radius`). It then judges the keyed shots with `deep-show` and draws every scene in `scenes.ts` with `deep-gpu`.
-- The driving films start at frame 1. At step 0 a vehicle's wheels read their rest length and draw 6 cm low, on main too (#6269).
+- The left half of `first-frame-1616.png` was drawn once from the same document by `deep-gpu` as it was before #6269, and `shoot.mjs` lays it beside this run's frame. `record.test.ts` doesn't make it.
 - `deep-gpu` takes a world's inputs from the call, so the films pass the same input track the scene's logic item fires. The hub needs no such help: it runs the logic item itself.
 - `shoot.mjs` lays the frames out and writes the captions outside the picture.
 
 ## Not here
 
-The app's own window. The screen was locked for the whole recording, and a locked screen draws nothing, so `record.test.ts` skipped that test as `BLOCKED`. Run it again on an unlocked Mac and `shoot.mjs` adds `window-1616.mp4`. No picture here depends on it: this change adds no drawing code, and the hub's stills come through the hub's own renderer.
+The app's own window. The screen was locked both times this was recorded, and a locked screen draws nothing, so `record.test.ts` skipped that test as `BLOCKED`. Run it again on an unlocked Mac and `shoot.mjs` adds `window-1616.mp4`. No picture here depends on it: this change adds no drawing code, and the hub's stills come through the hub's own renderer.
