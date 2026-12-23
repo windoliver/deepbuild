@@ -1172,7 +1172,7 @@ fn the_planted_8_bit_upload_draws_a_1000_nit_sky_at_paper_white_or_below() {
 }
 
 #[test]
-fn every_float_sky_texel_reads_back_as_written_and_the_8_bit_upload_clamps_at_one() {
+fn every_float_sky_texel_reads_back_as_written_and_uploads_within_a_half_float_or_clamped_8_bit() {
     let mut seed = 0x2545_f491_4f6c_dd1du64;
     let mut next = || {
         seed ^= seed << 13;
@@ -1202,8 +1202,17 @@ fn every_float_sky_texel_reads_back_as_written_and_the_8_bit_upload_clamps_at_on
         );
     }
     let (format, texel, bytes) = backdrop::upload(&frame, false);
-    assert_eq!((format, texel), (wgpu::TextureFormat::Rgba32Float, 16));
-    assert_eq!(&bytes[..], &frame.data[..]);
+    assert_eq!((format, texel), (wgpu::TextureFormat::Rgba16Float, 8));
+    for (k, v) in values.iter().enumerate() {
+        for (c, want) in [*v, v * 0.5, v * 2.0, 1.0].into_iter().enumerate() {
+            let at = 8 * k + 2 * c;
+            let held = crate::env::f16_to_f32(u16::from_le_bytes([bytes[at], bytes[at + 1]]));
+            assert!(
+                (held - want).abs() <= want * 4.9e-4 + 3.0e-8,
+                "{held} for {want}"
+            );
+        }
+    }
     let (format, texel, bytes) = backdrop::upload(&frame, true);
     assert_eq!((format, texel), (wgpu::TextureFormat::Rgba8UnormSrgb, 4));
     for (k, v) in values.iter().enumerate() {
