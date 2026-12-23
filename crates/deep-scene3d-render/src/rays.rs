@@ -45,6 +45,7 @@ const SETS: u32 = 6;
 const COLORED: u32 = 1;
 const CUT: u32 = 2;
 const DISCARDS: u32 = 4;
+const COVERED: u32 = 8;
 const MOST_OPERATORS: usize = 8;
 const MULTIPLY: wgpu::BlendState = wgpu::BlendState {
     color: wgpu::BlendComponent {
@@ -55,17 +56,6 @@ const MULTIPLY: wgpu::BlendState = wgpu::BlendState {
     alpha: wgpu::BlendComponent::REPLACE,
 };
 const FLOATS: u64 = crate::mesh::FLOATS as u64;
-const VIEW: [&str; 9] = [
-    "camera",
-    "screen_uv",
-    "pixel",
-    "screen_size",
-    "depth",
-    "view_z",
-    "object_id",
-    "normal_target",
-    "backdrop",
-];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Planted {
@@ -386,7 +376,7 @@ fn candidate(o: &SolidOp) -> Candidate {
             continue;
         };
         let word = step.op.split('@').next().unwrap_or("");
-        if VIEW.contains(&word) {
+        if check::VIEW.contains(&word) {
             return Candidate::Keeps("discard_if_reads_view");
         }
         if check::implicit_derivative(step) {
@@ -413,33 +403,9 @@ fn candidate(o: &SolidOp) -> Candidate {
     Candidate::Discards(emit::material(&reduced, emit::Options::default(), [9, 3]))
 }
 
-fn declared(text: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    for line in text.lines().filter(|l| !l.starts_with([' ', '\t', '}'])) {
-        let line = line
-            .rsplit_once(") var")
-            .map_or(line.to_string(), |(_, r)| format!("var{r}"));
-        let rest = ["struct ", "fn ", "const ", "alias ", "var"]
-            .iter()
-            .find_map(|k| line.strip_prefix(k));
-        let Some(rest) = rest else { continue };
-        let rest = rest
-            .split_once('>')
-            .filter(|_| rest.starts_with('<'))
-            .map_or(rest, |(_, r)| r);
-        let name: String = (rest.trim_start().chars())
-            .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
-            .collect();
-        if !name.is_empty() {
-            out.push(name);
-        }
-    }
-    out
-}
-
 fn discards(text: &str, slot: usize) -> String {
     let prefix = format!("r{slot}_");
-    let names: Vec<(String, String)> = (declared(text).into_iter())
+    let names: Vec<(String, String)> = (emit::declared(text).into_iter())
         .map(|n| (n.clone(), format!("{prefix}{n}")))
         .collect();
     let map: Vec<(&str, &str)> = names
@@ -693,6 +659,7 @@ impl Renderer {
         self.rays.refits.clear();
         self.rays.lit.records.clear();
         let lit = self.rays.lit.on();
+        let mut seen = Vec::new();
         for s in &solids {
             let mask = solid_mask(s);
             let mask = if s.cast_only { mask & !SEEN } else { mask };
@@ -765,6 +732,11 @@ impl Renderer {
                 packing.insert(s.shape);
             }
             if lit {
+                let op = self.op_at_hit(s);
+                if self.covered_at_hit(s, op) {
+                    flags |= COVERED;
+                }
+                seen.push((*s, op));
                 let lobe = self.lobe_slot(s).unwrap_or(0);
                 (self.rays.lit.records).push(crate::solid_record(s, 0, 0, true, false, lobe));
             }
@@ -844,7 +816,8 @@ impl Renderer {
         }
         self.rays.instances = instances;
         self.compile_rays(device);
-        self.prepare_lit(device);
+        let hits = self.hit_rows(&seen, 0);
+        self.prepare_lit(device, hits);
         self.rays.frame = (self.ao.ray_views())
             .and_then(|(depth, normal, _, _)| self.rays_frame(device, depth, normal));
     }

@@ -10,6 +10,7 @@
 pub mod air;
 mod albedo;
 pub mod ao;
+pub mod aov;
 pub mod area;
 mod atlas;
 mod backdrop;
@@ -59,6 +60,7 @@ pub mod hdr;
 pub mod held;
 pub mod hidden;
 pub mod history;
+mod hits;
 mod images;
 pub mod inset;
 mod inset_views;
@@ -146,6 +148,7 @@ pub use crate::module::{
     draw_offscreen, draw_offscreen_texture, timed, AfterFrame, Counts, HdrFrame, Module3,
     PostFrame, Profiler, Shared, LIGHT,
 };
+pub use crate::op::reads_backdrop;
 pub use crate::op::{
     fragment_bindings, FragmentBindings, SCENE_FRAGMENT_SAMPLED_TEXTURES,
     SCENE_FRAGMENT_STORAGE_BUFFERS,
@@ -582,20 +585,7 @@ fn solid_record(
         flags |= INSET;
         surface[3] = s.inset as f32;
     }
-    let mut op = s.op.as_ref().map_or([0; 4], |o| {
-        let alpha = s.material().map_or(1.0, |m| m.base[3]);
-        let opacity = if alpha > 0.0 {
-            (s.alpha / alpha).min(1.0)
-        } else {
-            1.0
-        };
-        [
-            (o.t as f32).to_bits(),
-            deep_canvas_effects::surface::item_seed(o.doc_seed, &s.id),
-            (opacity as f32).to_bits(),
-            0,
-        ]
-    });
+    let mut op = op::words(s);
     // Its adjust's entry in the frame's adjust table, 0 for none (#424; Object: adjust).
     op[3] = adjust;
     let [r0, r1, r2] = m.map(|r| [r[0] as f32, r[1] as f32, r[2] as f32, r[3] as f32]);
@@ -1403,55 +1393,6 @@ fn opaque_pipeline(
             "scene3d.opaque"
         },
         &[("LOBES", if lobes { 1.0 } else { 0.0 })],
-    )
-}
-
-/// A see-through part's material operator pipeline (#431): as a blend part draws, its
-/// premultiplied color over what's behind, depth-tested, writing no depth and no object ID.
-pub(crate) fn op_blend_pipeline(
-    d: &deep_gpu::counted::Wgpu,
-    samples: u32,
-    linear: wgpu::TextureFormat,
-    module: &wgpu::ShaderModule,
-    layout: &wgpu::PipelineLayout,
-    forward_z: bool,
-    after_resolve: bool,
-) -> wgpu::RenderPipeline {
-    // After the resolve it draws into the one-sample targets, as the late parts do (#1173).
-    let (samples, ids) = if after_resolve {
-        (1, IDS)
-    } else {
-        (samples, IDS_MS)
-    };
-    let depth = wgpu::DepthStencilState {
-        format: DEPTH,
-        depth_write_enabled: Some(false),
-        depth_compare: Some(if forward_z {
-            wgpu::CompareFunction::Less
-        } else {
-            wgpu::CompareFunction::GreaterEqual
-        }),
-        stencil: Default::default(),
-        bias: Default::default(),
-    };
-    let targets = [
-        target(linear, Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING)),
-        Some(wgpu::ColorTargetState {
-            format: ids,
-            blend: None,
-            write_mask: wgpu::ColorWrites::empty(),
-        }),
-    ];
-    culled(
-        d,
-        samples,
-        "scene3d material operator see-through",
-        Some(layout),
-        module,
-        ("mesh_vs", &mesh_buffers()),
-        Some(("op_mesh_fs", &targets)),
-        Some(depth),
-        None,
     )
 }
 
@@ -3130,12 +3071,12 @@ impl Renderer {
         self.prepare_placed(device, at, look, false);
         if self.paths.asked.is_some() {
             let size = self.internal();
-            if self.paths.light.is_none() {
+            if self.paths.light.is_none() || self.paths.asks_aov() {
                 let camera = self.camera.0;
                 self.plan_paths(at, &camera);
                 self.trace_paths(device, size, self.families.linear);
             } else if rays::supported(device) {
-                self.path_pipelines(device, self.families.linear, false);
+                self.path_pipelines(device, self.families.linear, None, Default::default());
                 self.paths.size = size;
             }
         }

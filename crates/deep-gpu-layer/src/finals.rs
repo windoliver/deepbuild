@@ -1,9 +1,11 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::{c_char, c_void, CStr};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
-use deep_canvas_scene3d::scene::Scene;
+use deep_canvas_effects::{check, graph, module};
+use deep_canvas_scene3d::scene::{Scene, Solid};
+use deep_canvas_scene3d::{gpu, light};
 use deep_gpu::seam::Clock;
 use deep_scene3d_render::path::{self, tiles, Failure, Final, Finish, Traced};
 use serde_json::{json, Value};
@@ -510,6 +512,7 @@ pub(crate) struct Run {
     match_s: Vec<f64>,
     kept: Vec<Kept>,
     pending: Option<Pending>,
+    drawn_without: BTreeMap<&'static str, BTreeSet<String>>,
 }
 
 type Found = (String, Vec<Value>, Value);
@@ -539,6 +542,52 @@ fn record_path(store: &Path, key: &str) -> PathBuf {
     store.join("finals").join(format!("{key}.json"))
 }
 
+fn part_of(id: &str) -> &str {
+    id.split('#').next().unwrap_or(id)
+}
+
+fn brushed_glass(s: &Solid) -> bool {
+    let writes = |output| (s.op.as_ref()).is_some_and(|o| gpu::writes(&o.item, &[output]));
+    s.material.as_ref().is_some_and(|m| {
+        (m.lobes.transmission > 0.0 || writes("transmission"))
+            && (m.lobes.anisotropy != 0.0 || writes("anisotropy"))
+    })
+}
+
+fn discards_by_the_view(part: &str, id: &str, op: &Value) -> Result<(), Refusal> {
+    let read = module::operator_of(id, op).and_then(|o| graph::read(&o).ok());
+    let Some(step) = read.and_then(|o| check::discard_reads_view(&o)) else {
+        return Ok(());
+    };
+    Err(Refusal(json!({
+        "code": "view_discard_in_final",
+        "part": part,
+        "operator": id,
+        "step": step,
+        "reason": format!("{part} casts a shadow and {id}'s discard_if reads {step}, which has no meaning on a shadow path: discard by the part's own position, normal or uv, or set its cast_shadow to false"),
+    })))
+}
+
+fn casters_discard_by_their_own(args: &Args) -> Result<(), Refusal> {
+    let items = &args.doc["items"];
+    let named = |id: &str| items.get(id);
+    for (part, item) in items.as_object().into_iter().flatten() {
+        let by_part = item["materials"].as_object().into_iter().flatten();
+        for m in std::iter::once(&item["material"]).chain(by_part.map(|(_, m)| m)) {
+            let holder = json!({ "material": m });
+            let Ok(Some((id, op))) = light::material_op(&holder, named) else {
+                continue;
+            };
+            let material = light::material(&holder, named, &args.look, part);
+            let casts = matches!(&material, Ok(Some(m)) if m.casts || m.colored);
+            if casts && item["cast_shadow"] != false {
+                discards_by_the_view(part, id, op)?;
+            }
+        }
+    }
+    Ok(())
+}
+
 impl Run {
     pub(crate) fn open(app: &mut App, args: &Args) -> Result<Option<Run>, Refusal> {
         let Some(asked) = asked(&args.call, &args.assets)? else {
@@ -550,6 +599,7 @@ impl Run {
             Some(reason) => return Err(Refusal::new("blocked", reason)),
             None => false,
         };
+        casters_discard_by_their_own(args)?;
         let denoiser = match asked.denoise {
             true => Some(oidn().map_err(|e| Refusal::new("blocked", e))?),
             false => None,
@@ -580,7 +630,6 @@ impl Run {
                 "denoise": if omits { Value::Null } else { denoise },
             },
             "planted": named,
-            "shader": hex(path::shader().as_bytes()),
         });
         let tile = match planted(app.planted, "final_untiled") {
             true => args.size,
@@ -612,10 +661,45 @@ impl Run {
             match_s: Vec::new(),
             kept: Vec::new(),
             pending: None,
+            drawn_without: BTreeMap::new(),
         }))
     }
 
-    pub(crate) fn responses(&self, scene: &Scene) -> Result<(), Refusal> {
+    pub(crate) fn takes(&mut self, scene: &mut Scene) -> Result<(), Refusal> {
+        self.responses(scene)?;
+        let mut read = BTreeSet::new();
+        for s in scene.layers.iter_mut().flat_map(|l| &mut l.solids) {
+            let part = part_of(&s.id);
+            let mut lists = |what: &'static str| {
+                let parts = self.drawn_without.entry(what).or_default();
+                parts.insert(part.to_string());
+            };
+            if brushed_glass(s) {
+                lists("anisotropy");
+            }
+            let Some(op) = s.op.as_mut() else { continue };
+            if s.cast_shadow && read.insert(op.id.clone()) {
+                discards_by_the_view(part, &op.id, &op.item)?;
+            }
+            if deep_scene3d_render::reads_backdrop(op) {
+                lists("backdrop");
+            }
+            if op.item["params"]["outputs"][graph::DEPTH_OFFSET].is_null() {
+                continue;
+            }
+            lists(graph::DEPTH_OFFSET);
+            let params = &mut Arc::make_mut(&mut op.item)["params"];
+            if let Some(outputs) = params["outputs"].as_object_mut() {
+                outputs.remove(graph::DEPTH_OFFSET);
+            }
+            if let Some(params) = params.as_object_mut() {
+                params.remove("depth_max");
+            }
+        }
+        Ok(())
+    }
+
+    fn responses(&self, scene: &Scene) -> Result<(), Refusal> {
         if planted(self.planted, "default_lobe_for_light_response") {
             return Ok(());
         }
@@ -623,7 +707,7 @@ impl Run {
             let Some(op) = s.op.as_ref() else { continue };
             let params = &op.item["params"];
             if !params["light"].is_null() || !params["ambient"].is_null() {
-                let part = s.id.split('#').next().unwrap_or(&s.id);
+                let part = part_of(&s.id);
                 return Err(Refusal(json!({
                     "code": "light_response_in_final",
                     "part": part,
@@ -647,9 +731,10 @@ impl Run {
         }
     }
 
-    fn key(&self, n: u64) -> String {
+    fn key(&self, n: u64, scene: &Scene) -> String {
         let mut k = self.base_key.clone();
         k["frame"] = json!(n);
+        k["shader"] = json!(hex(path::shader_for(scene).as_bytes()));
         hex(k.to_string().as_bytes())
     }
 
@@ -682,7 +767,7 @@ impl Run {
             return Ok(());
         }
         self.device_kept(app, n)?;
-        let key = self.key(n);
+        let key = self.key(n, &scene);
         let (cached, light, reference, match_s) = match self.cached(&key) {
             Some((found, light)) => (Some(found), Some(light), None, 0.0),
             None => {
@@ -711,6 +796,7 @@ impl Run {
             beam: self.asked.beam,
             tile: self.tile,
             clock: self.clock,
+            aov: args.targets.contains("aov"),
         };
         session3::ask_final(
             app,
@@ -730,7 +816,7 @@ impl Run {
         let Some(p) = self.pending.take() else {
             return Ok(());
         };
-        let (traced, light, failed) = session3::take_final(app);
+        let (mut traced, light, failed) = session3::take_final(app);
         self.device_kept(app, p.n)?;
         match failed {
             Some(Failure::Blocked(reason)) => return Err(Refusal::new("blocked", reason)),
@@ -747,6 +833,7 @@ impl Run {
             ));
         };
         let n = p.n;
+        drawn.aov = traced.as_mut().and_then(|t| t.aov.take());
         self.trace_peak_bytes = traced.as_ref().and_then(|t| t.peak_bytes);
         if light.iter().any(|c| c.iter().any(|v| !v.is_finite())) {
             self.issues
@@ -894,6 +981,9 @@ impl Run {
         if self.asked.oracle.is_some() {
             f["oracle"] = json!(self.oracle);
         }
+        if !self.drawn_without.is_empty() {
+            f["drawn_without"] = json!(self.drawn_without);
+        }
         receipt["final"] = f;
         Ok(Some(receipt))
     }
@@ -914,7 +1004,7 @@ fn matched(n: u64, reference: &Reference, traced: &Traced) -> Vec<Value> {
     }
     *pairs.entry(last).or_default() += run;
     let items: BTreeMap<u32, &str> = (reference.picks.iter())
-        .map(|(id, pick)| (*pick, id.split('#').next().unwrap_or(id)))
+        .map(|(id, pick)| (*pick, part_of(id)))
         .collect();
     let mut counts: BTreeMap<&str, [u64; 3]> = BTreeMap::new();
     for ((a, b), pixels) in pairs {
@@ -1059,10 +1149,10 @@ pub(crate) fn lobe(app: &mut App, out: &str, call: &Value) -> Value {
     ) else {
         return crate::refusal::refused(
             "bad_input",
-            "final_lobe takes {lobe, roughness 0..1, view in degrees under 90, mode}",
+            "final_lobe takes {lobe, roughness 0..1, anisotropy, view in degrees under 90, mode}",
         );
     };
-    let Some(material) = path::probe_material(lobe, roughness) else {
+    let Some(material) = path::probe_material(lobe, roughness, &call["anisotropy"]) else {
         return crate::refusal::refused(
             "bad_input",
             "lobe is diffuse, specular, coat, sheen, transmission or fiber",

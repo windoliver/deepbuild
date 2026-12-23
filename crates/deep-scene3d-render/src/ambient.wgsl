@@ -162,9 +162,9 @@ fn ambient_lobes(in: MeshOut, n: vec3<f32>, v: vec3<f32>, s: Surface, from_env: 
     }
     let rough = clamp(s.rough, 0.045, 1.0);
     let nv = max(dot(n, v), 1e-4);
-    let dfg_v = dfg_at(nv, rough);
-    let off = from_env && (lights.count.z & NO_COMP) != 0u;
     let x1 = lobe(k, 1u);
+    let dfg_v = base_albedo(n, v, s, brushing(k));
+    let off = from_env && (lights.count.z & NO_COMP) != 0u;
     let film = lobe(k, 5u);
     let sent = sent_by(traced_tint(in, s), nv, dfg_v, off);
     let spec = mix(sent.plastic, sent.metal, s.metallic);
@@ -278,7 +278,7 @@ fn grid_lobes(in: MeshOut, n: vec3<f32>, v: vec3<f32>, s: Surface, e: vec3<f32>)
         return hair_albedo(s.k, s.t, v) * 0.5 * (e + behind);
     }
     let nv = max(dot(n, v), 1e-4);
-    let sent = sent_by(s, nv, dfg_at(nv, clamp(s.rough, 0.045, 1.0)), false);
+    let sent = sent_by(s, nv, base_albedo(n, v, s, brushing(s.k)), false);
     let spread = spread_by(s, nv, sent.kept);
     let lit = spread.front * e + spread.back * behind + lobe(s.k, 0u).rgb * s.sheen_ev * e * spec_on();
     return lit * (1.0 - lobe(s.k, 5u).z);

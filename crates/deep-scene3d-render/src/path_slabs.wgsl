@@ -1,5 +1,3 @@
-override STACKS: bool = false;
-
 const PLANT_SLABS_UNATTENUATED: u32 = 0x100000u;
 const PLANT_SLABS_CLEAR: u32 = 0x200000u;
 const T_SLABS: u32 = 42144u;
@@ -9,6 +7,7 @@ var<private> stack: array<Slab, 4>;
 var<private> stack_seen: array<vec3<f32>, 4>;
 var<private> stack_restored: array<vec3<f32>, 4>;
 var<private> stack_inside: vec3<f32>;
+var<private> stack_left: f32;
 
 fn table_slab(mu: f32, rough: f32) -> vec3<f32> {
     let x = sqrt(clamp(mu, 0.0, 1.0)) * 63.0;
@@ -26,7 +25,7 @@ fn table_slab(mu: f32, rough: f32) -> vec3<f32> {
 }
 
 fn hold_stack(m: Mat) -> u32 {
-    if !STACKS {
+    if !USES_STACKS {
         return 0u;
     }
     for (var i = 0u; i < m.info.y; i++) {
@@ -152,6 +151,7 @@ fn stack_sample(b: Bsdf, wo: vec3<f32>, u_lobe: f32, u: vec4<f32>) -> Sampled {
         return none;
     }
     let c = stack[i];
+    stack_left = alpha_of(c.rough);
     var s: Sampled;
     if c.kind == SLAB_SHEEN {
         let r = sqrt(max(1.0 - picked.y * picked.y, 0.0));

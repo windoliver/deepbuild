@@ -847,7 +847,8 @@ fn lobes(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, s: Surface, a2: f32, dfg_v: v
     } else {
         let f0 = dielectric_f0(s);
         let f90 = dielectric_f90(s);
-        let bare = bare_terms(s, f0, f90, f0 + (f90 - f0) * fc5, nl, dfg_v);
+        let dfg_l = dfg_at(nl, clamp(s.rough, 0.045, 1.0));
+        let bare = bare_terms(s, f0, f90, f0 + (f90 - f0) * fc5, dfg_l, dfg_v);
         let metal = spec_lobe(s.base, 1.0, d_vis, fc5, bare.metal);
         spec = mix(spec_lobe(f0, f90, d_vis, fc5, bare.plastic), metal, s.metallic);
         diffuse = s.base * (1.0 - s.metallic) * bare.kept / PI;
@@ -859,35 +860,6 @@ fn lobes(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, s: Surface, a2: f32, dfg_v: v
     }
     return Lobes(diffuse * sss_keep, spec * spec_on());
 }
-
-// ---- the extra lobes (#428; Material): each read only where its part's lobe entry turns it on.
-
-fn lobe(k: u32, i: u32) -> vec4<f32> {
-    if op_lobes_on {
-        return op_lobes[i];
-    }
-    return lobe_table[k - 1u].v[i];
-}
-
-// A part's whole lobe entry, read once where a function needs most of it.
-fn entry_of(k: u32) -> array<vec4<f32>, 8> {
-    if op_lobes_on {
-        return op_lobes;
-    }
-    return lobe_table[k - 1u].v;
-}
-
-// A material operator's outputs at this pixel (#486; Operator output), which op.wgsl sets before
-// it shades and every other entry leaves off: the part's lobe entry with the lobes it wrote
-// replaced; the occlusion that scales its ambient light; its normal and its coat's normal in
-// tangent space, w 1 where written. `coat_n` is the coat's normal in the world, where it bends.
-var<private> op_lobes: array<vec4<f32>, 8>;
-var<private> op_lobes_on: bool = false;
-var<private> op_occlusion: f32 = 1.0;
-var<private> op_normal: vec4<f32> = vec4<f32>(0.0);
-var<private> op_coat_normal: vec4<f32> = vec4<f32>(0.0);
-var<private> coat_n: vec3<f32> = vec3<f32>(0.0);
-var<private> coat_bent: bool = false;
 
 // A tangent-space normal in the world, in the frame a normal map's is (#423): the tangent made
 // normal to n, and the bitangent cross(n, t) times the frame's handedness.
@@ -1128,7 +1100,7 @@ fn extra_lobes(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, s: Surface, a2: f32, df
         }
     }
     let sp = spec_on();
-    let bare = bare_terms(s, weighted_f0(s), dielectric_f90(s), fd, nl, dfg_v);
+    let bare = bare_terms(s, weighted_f0(s), dielectric_f90(s), fd, base_albedo(n, ls, s, x1.x), dfg_v);
     out.diffuse = (bare.kept * front + (1.0 - max3(fd)) * through) * keep;
     out.spec = plastic * bare.plastic * sp;
     metal = metal * bare.metal * sp;
@@ -1676,130 +1648,6 @@ fn fill_row(at: u32) -> vec4<f32> {
         bitcast<f32>(light_grid[at + 2u]), bitcast<f32>(light_grid[at + 3u]));
 }
 
-// A seeded integer hash to [0, 1).
-fn hash3(p: vec3<i32>, seed: u32) -> f32 {
-    var h = (bitcast<u32>(p.x) * 73856093u) ^ (bitcast<u32>(p.y) * 19349663u) ^ (bitcast<u32>(p.z) * 83492791u) ^ (seed * 2654435761u);
-    h = (h ^ (h >> 16u)) * 0x45d9f3bu;
-    h = (h ^ (h >> 16u)) * 0x45d9f3bu;
-    h = h ^ (h >> 16u);
-    return f32(h & 0xffffffu) / 16777216.0;
-}
-
-// Trilinear value noise and four octaves of it.
-fn vnoise(p: vec3<f32>, seed: u32) -> f32 {
-    let i = vec3<i32>(floor(p));
-    let f = fract(p);
-    let w = f * f * (3.0 - 2.0 * f);
-    var out = 0.0;
-    for (var k = 0; k < 8; k++) {
-        let o = vec3<i32>(k & 1, (k >> 1) & 1, (k >> 2) & 1);
-        let t = select(1.0 - w, w, vec3<bool>(o == vec3<i32>(1)));
-        out += hash3(i + o, seed) * t.x * t.y * t.z;
-    }
-    return out;
-}
-
-fn fbm(p: vec3<f32>, seed: u32) -> f32 {
-    var out = 0.0;
-    var amp = 0.5;
-    var q = p;
-    for (var k = 0u; k < 4u; k++) {
-        out += amp * vnoise(q, seed + k);
-        q = q * 2.03;
-        amp = amp * 0.5;
-    }
-    return out;
-}
-
-// A face's two axes in its part's space: up its height, and across the one the normal leaves.
-fn face(q: vec3<f32>, n: vec3<f32>) -> vec2<f32> {
-    if abs(n.y) > max(abs(n.x), abs(n.z)) {
-        return q.xz;
-    }
-    return vec2<f32>(select(q.x, q.z, abs(n.x) > abs(n.z)), q.y);
-}
-
-// A pattern at `q` (in m over its scale) on a face whose part-space normal is `n`: its tone
-// (× base color) and its roughness change.
-fn pattern(id: u32, q: vec3<f32>, n: vec3<f32>, seed: u32) -> vec2<f32> {
-    let f = face(q, n);
-    switch id {
-        case 1u: { // plaster
-            return vec2<f32>(0.9 + 0.2 * fbm(q * 4.0, seed), 0.1);
-        }
-        case 2u: { // stone courses: running bond, 0.3 m courses of 0.6 m stones in mortar
-            let row = floor(f.y / 0.3);
-            let x = f.x / 0.6 + 0.5 * row;
-            let cell = vec3<i32>(i32(floor(x)), i32(row), 0);
-            let edge = min(min(fract(x), 1.0 - fract(x)) * 0.6, min(fract(f.y / 0.3), 1.0 - fract(f.y / 0.3)) * 0.3);
-            if edge < 0.012 {
-                return vec2<f32>(0.55, 0.2);
-            }
-            return vec2<f32>(0.75 + 0.35 * hash3(cell, seed) + 0.08 * (fbm(q * 9.0, seed) - 0.5), 0.05);
-        }
-        case 3u: { // roof tiles: 0.2 m rows of 0.3 m tiles, each row lapping the one below
-            let row = floor(f.y / 0.2);
-            let x = f.x / 0.3 + 0.5 * row;
-            let down = fract(f.y / 0.2);
-            let tone = 0.7 + 0.25 * hash3(vec3<i32>(i32(floor(x)), i32(row), 1), seed) + 0.15 * down;
-            return vec2<f32>(select(tone, 0.45, down < 0.08 || min(fract(x), 1.0 - fract(x)) < 0.03), 0.0);
-        }
-        case 4u: { // wood: rings around the part's height, warped by grain
-            let r = length(q.xz) * 9.0 + 2.0 * fbm(q * vec3<f32>(2.0, 0.4, 2.0), seed);
-            return vec2<f32>(0.7 + 0.3 * smoothstep(0.2, 0.8, fract(r)), 0.0);
-        }
-        case 5u: { // rock: ridged noise
-            let ridge = 1.0 - abs(2.0 * fbm(q * 3.0, seed) - 1.0);
-            return vec2<f32>(0.55 + 0.6 * ridge * ridge, 0.2);
-        }
-        case 6u: { // grass: fine blades of noise
-            return vec2<f32>(0.6 + 0.6 * vnoise(q * vec3<f32>(60.0, 12.0, 60.0), seed), 0.25);
-        }
-        case 7u: { // cobbles: cells of a jittered grid with dark joints
-            let g = f / 0.18;
-            let i = vec2<i32>(floor(g));
-            var d1 = 9.0;
-            var d2 = 9.0;
-            var near = vec2<i32>(0);
-            for (var y = -1; y <= 1; y++) {
-                for (var x = -1; x <= 1; x++) {
-                    let c = i + vec2<i32>(x, y);
-                    let at = vec2<f32>(c) + vec2<f32>(hash3(vec3<i32>(c, 2), seed), hash3(vec3<i32>(c, 3), seed));
-                    let d = length(g - at);
-                    if d < d1 {
-                        d2 = d1;
-                        d1 = d;
-                        near = c;
-                    } else if d < d2 {
-                        d2 = d;
-                    }
-                }
-            }
-            if d2 - d1 < 0.12 {
-                return vec2<f32>(0.4, 0.2);
-            }
-            return vec2<f32>(0.7 + 0.35 * hash3(vec3<i32>(near, 4), seed), 0.0);
-        }
-        case 8u: { // glass curtain: 1.5 × 3.5 m panes between mullions
-            let g = abs(fract(f / vec2<f32>(1.5, 3.5) + 0.5) - 0.5) * vec2<f32>(1.5, 3.5);
-            if min(g.x, g.y) < 0.05 {
-                return vec2<f32>(0.35, 0.3);
-            }
-            return vec2<f32>(1.0, -0.45);
-        }
-        case 9u: { // concrete: soft mottling and pores
-            let pore = select(1.0, 0.6, hash3(vec3<i32>(floor(q * 220.0)), seed) > 0.985);
-            return vec2<f32>((0.9 + 0.15 * (fbm(q * 6.0, seed) - 0.5)) * pore, 0.05);
-        }
-        case 10u: { // asphalt: speckled aggregate
-            return vec2<f32>(0.7 + 0.6 * (vnoise(q * 90.0, seed) - 0.5) + 0.2 * (fbm(q * 3.0, seed) - 0.5), 0.15);
-        }
-        default: {
-            return vec2<f32>(1.0, 0.0);
-        }
-    }
-}
-
 fn surface_of(in: MeshOut, local_n: vec3<f32>) -> Surface {
     var s = Surface(select(in.base.rgb, in.tangent.rgb, tinted_by_vertex(in)), in.surface.x, in.surface.y, in.surface.z,
         in.specular.rgb, in.surface.w, in.specular.w, lobe_index(in), vec3<f32>(0.0), vec3<f32>(0.0), 0.0, 0.0, vec3<f32>(0.0), vec3<f32>(0.0));
@@ -2002,7 +1850,7 @@ fn direct(in: MeshOut, n: vec3<f32>, s0: Surface, spread: f32, curved: bool) -> 
     let l = spread;
     let tok = select(0.0, 2.0 * (1.0 - l * l) / max(3.0 * l - l * l * l, 1e-4), l < 0.9999);
     let a2 = clamp(max(rough * rough * rough * rough, min(2.0 * dn, 0.18)) + min(tok, 1.0), 0.0, 1.0);
-    let dfg_v = dfg_at(max(dot(n, v), 1e-4), rough);
+    let dfg_v = base_albedo(n, v, s, brushing(s.k));
     let catches = (in.flags & CATCH) != 0u;
     var out = vec3<f32>(0.0);
     var total = 0.0;
@@ -2186,9 +2034,7 @@ fn sss_lobe(in: MeshOut, n: vec3<f32>, s: Surface, m: Mapped, curved: bool, raw:
     sss_only = true;
     let share = direct(in, n, c, m.spread, curved).color + ambient_light(in, n, c) * m.occlusion;
     sss_only = false;
-    let v = view_at(in.world);
-    let rough = clamp(s.rough, 0.045, 1.0);
-    let dfg_v = dfg_at(max(dot(n, v), 1e-4), rough);
+    let dfg_v = base_albedo(n, view_at(in.world), s, brushing(s.k));
     sss_exit = 1.0 - max3(weighted_f0(s) * dfg_v.x + dielectric_f90(s) * dfg_v.y);
     sss_share = fogged(adjusted(raw + share, in.op.w), in.world) - lit;
     sss_albedo = clamp(c.base, vec3<f32>(0.0), vec3<f32>(1.0));
@@ -2321,6 +2167,10 @@ fn shade(in0: MeshOut, front: bool, local_n: vec3<f32>, g: array<vec4<f32>, 2>, 
             alpha = 1.0;
         }
         let facing = m.n;
+        if AOV {
+            aov_note(m.s.base, widened_by(m.s.rough, m.spread), facing, m.s.k);
+            return targets(vec4<f32>(0.0), 0u);
+        }
         let s = with_lobes(in, facing, m.s);
         // A subsurface part's diffuse keeps what its weight leaves (#481); the planted wrong
         // program keeps all of it.
@@ -2390,6 +2240,10 @@ fn shade(in0: MeshOut, front: bool, local_n: vec3<f32>, g: array<vec4<f32>, 2>, 
         tint = sun_tint(in.world, n, curved);
     }
     let albedo = overlaid_paint(select(paint(in.color), in.tangent.rgb, tinted_by_vertex(in)), in, local_n, n);
+    if AOV {
+        aov_note(albedo, 1.0, select(-n, n, front != ((in.flags & MIRRORED) != 0u)), 0u);
+        return targets(vec4<f32>(0.0), 0u);
+    }
     let lit = ambient * occlusion(in.pos.xy, in.world, normalize(in.normal), albedo) * far_sky + vec3<f32>(direct) * tint;
     let a = in.emission.w;
     return targets(vec4<f32>(fogged(adjusted(albedo * lit + in.emission.rgb, in.op.w), in.world) * a, a), in.pick);
