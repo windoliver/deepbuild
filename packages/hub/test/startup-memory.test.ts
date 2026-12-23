@@ -195,13 +195,13 @@ console.log(JSON.stringify({ heapUsed, heapTotal, kept: kept.length }));`;
 it("the hub's event loop gives back what the first requests after its start left on its heap", async () => {
   const heap = join(dir, 'event-loop-heap.json');
   const preload = join(dir, 'event-loop-heap.mjs');
-  writeFileSync(preload, `import { writeFileSync } from 'node:fs';\nimport { getHeapStatistics, setFlagsFromString } from 'node:v8';\nimport { runInNewContext } from 'node:vm';\nimport { isMainThread } from 'node:worker_threads';\nsetFlagsFromString('--expose-gc');\nglobalThis.gc = runInNewContext('gc');\nif (isMainThread) setInterval(() => { const { total_physical_size, used_heap_size } = getHeapStatistics(); writeFileSync(process.env.DEEP_TEST_HEAP, String(total_physical_size - used_heap_size)); }, 250).unref();\n`);
+  writeFileSync(preload, `import { writeFileSync } from 'node:fs';\nimport { getHeapStatistics } from 'node:v8';\nimport { isMainThread } from 'node:worker_threads';\nif (isMainThread) setInterval(() => { const { total_physical_size, used_heap_size } = getHeapStatistics(); writeFileSync(process.env.DEEP_TEST_HEAP, String(total_physical_size - used_heap_size)); }, 250).unref();\n`);
   const spare = () => Number(readFileSync(heap, 'utf8')) / 1e6;
   await withHub(async (root, home) => {
     for (let i = 0; i < 3; i++) expect(spawnSync(process.execPath, [CLI, 'hub', 'status', '--root', root], { env: { ...process.env, HOME: home }, encoding: 'utf8' }).status).toBe(0);
     await vi.waitFor(() => expect(spare(), 'the requests left pages the event loop does not use').toBeGreaterThan(3), { timeout: 5_000, interval: 100 });
     await vi.waitFor(() => expect(spare(), 'MB the event loop holds beyond what it uses').toBeLessThan(2), { timeout: 20_000, interval: 250 });
-  }, { NODE_OPTIONS: `--import=${preload}`, DEEP_TEST_HEAP: heap });
+  }, { NODE_OPTIONS: `--expose-gc --import=${preload}`, DEEP_TEST_HEAP: heap });
 }, 60_000);
 
 it('an idle deep mcp holds little heap beyond what it uses', () => idleHeap('test'), 60_000);
