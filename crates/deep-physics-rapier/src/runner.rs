@@ -976,6 +976,7 @@ impl Run {
                     bodies,
                     particles,
                     vehicles: vehicle::named(call, &b),
+                    clock: clock::Clock::resumed(call, self),
                     ..Trace::default()
                 };
                 if let Err(Stop::Refused(v)) = self.run(&mut b, &w, &plan, &mut t) {
@@ -985,6 +986,9 @@ impl Run {
                 let mut reply = json!({"ok": true, "bodies": t.bodies, "step_hashes": t.step_hashes,
                                        "occurrences": occurrence::listed(&t.occurrences),
                                        "occurrences_hash": occurrence::hash(&t.occurrences, &rank)});
+                if let Some(document) = clock::Clock::document(&t.clock) {
+                    reply["document"] = document;
+                }
                 if with_checkpoints {
                     let kept = t.ring.kept.iter().map(|k| checkpoint(&k.checkpoint));
                     reply["checkpoints"] = Value::Array(kept.collect());

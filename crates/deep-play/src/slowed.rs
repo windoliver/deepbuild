@@ -237,13 +237,38 @@ impl Slowed {
     }
 
     pub fn by_document(&self, reply: &Value) -> Value {
+        self.since(reply, 0)
+    }
+
+    pub fn taken(&self, k: i64) -> usize {
+        self.runs.partition_point(|m| *m <= k.max(0) as u64)
+    }
+
+    fn walked_to(&self, k: i64) -> u64 {
+        self.taken(k).checked_sub(1).map_or(0, |c| self.runs[c])
+    }
+
+    pub fn resumed(&self, call: &mut Value, k: i64) {
+        let c = self.taken(k);
+        call["steps"] = json!(self.runs.len() - c);
+        call["clock"]["runs"] = json!(self.runs[c..]);
+        call["clock"]["scale"] = json!(self.scale.get(c..).unwrap_or_default());
+        call["clock"]["from"] = json!(self.walked_to(k));
+    }
+
+    pub fn since(&self, reply: &Value, k: i64) -> Value {
+        let (c, from) = (self.taken(k), self.walked_to(k) as usize);
         let mut out = self.document_reply(reply);
         for (id, rows) in out["bodies"].as_object_mut().into_iter().flatten() {
-            if self.walks(id) {
-                continue;
-            }
-            let at = |j: u64| rows[self.runs.partition_point(|m| *m <= j)].clone();
-            let each: Vec<Value> = (0..=self.steps as u64).map(at).collect();
+            let each: Vec<Value> = match self.walks(id) {
+                true => (rows.as_array().into_iter().flatten())
+                    .skip(k.max(0) as usize - from)
+                    .cloned()
+                    .collect(),
+                false => (k.max(0)..=self.steps)
+                    .map(|j| rows[self.taken(j) - c].clone())
+                    .collect(),
+            };
             *rows = json!(each);
         }
         out
