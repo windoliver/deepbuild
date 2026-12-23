@@ -170,6 +170,7 @@ pub fn check_operator(app: &mut App, out: &str, call: &Value) -> Value {
         if let Ok(c) = &alone {
             extra.insert("class".into(), json!(c.class.name()));
             extra.insert("estimate_ns".into(), json!(c.estimate));
+            extra.insert("estimate_hit_ns".into(), json!(c.hit.estimate));
             extra.insert("fetches".into(), json!(c.fetches));
         }
         if let Ok(o) = graph::read(&op) {

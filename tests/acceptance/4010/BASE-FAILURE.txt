@@ -1,0 +1,35 @@
+#4010 acceptance suite at the base 0f03ae920f (on main), December 22, 2026, node v26.14.0, macOS 27.2.
+
+1. The type check: run, passes.
+
+$ node node_modules/typescript/bin/tsc -p tests/acceptance/4010/tsconfig.json
+(no output)
+exit 0
+
+2. The suite: not run. Every test needs deep-gpu built with the test seam, and the build got no grant in its one try:
+
+$ CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 PATH=/opt/homebrew/opt/rustup/bin:$PATH DEEP_LEASE_WAIT=10 \
+    scripts/lease cargo build --locked -p deep-gpu-layer --bin deep-gpu --features test-seam
+INCONCLUSIVE no grant: no build grant came within 10 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+exit 3
+
+The load average was 40 to 102 during the wait. It was not run bare and not tried again. No test result exists at the
+base: this is INCONCLUSIVE, not a pass and not a recorded failure. The fixtures' documents have not been drawn or checked
+by any build.
+
+3. What the base's source shows each file would read: read, not run.
+
+- agreement.test.ts, criterion 1: `view3d` takes a closed list of targets (crates/deep-gpu-layer/src/view3d_args.rs) that
+  has no `aov`, so it refuses the raster call with "targets are final, linear, …" and no frame is read.
+- folding.test.ts, criterion 3: its first draw asks for `graph_drawn_as_flattened`, which no list of planted names under
+  crates/ has, so deep-gpu refuses the run and "exited 0" fails.
+- refusals.test.ts, the cycle and depth 5: nothing under crates/ names `op.group@1`, `op.group_cycle` or `op.group_depth`.
+  The group items are let through with an `unknown_kind` notice (crates/deep-canvas/src/document/check.rs), so no issue
+  has either code and the test fails.
+- refusals.test.ts, the heavy groups: the document's GPU time sums only operators that a `material@1` names
+  (`passes_over_budget`, crates/deep-canvas-effects/src/module.rs), so the one on a `material.slabs@1` raises no
+  `over_budget`; and a call to a group's item ID is no step function, so its steps are never costed and no
+  `cost_understated` is raised for them.
+- The twins `final_lowers_its_own_graph`, `group_steps_uncounted` and `folds_in_half_precision`: crates/ has none of the
+  names, so deep-gpu refuses the run and "exited 0" fails.

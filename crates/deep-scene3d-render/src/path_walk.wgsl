@@ -17,7 +17,7 @@ fn single_scatter(a: vec3<f32>) -> vec3<f32> {
     return clamp(vec3<f32>(1.0) - r * r, vec3<f32>(0.0), vec3<f32>(1.0));
 }
 
-fn sss_walk(inst: u32, p: vec3<f32>, n: vec3<f32>, d0: vec3<f32>, radius: vec3<f32>, color: vec3<f32>, seed: u32, depth: u32, sample: u32) -> Walk {
+fn sss_walk(inst: u32, p: vec3<f32>, n: vec3<f32>, d0: vec3<f32>, radius: vec3<f32>, color: vec3<f32>, seed: u32, depth: u32, sample: u32, arrived: Arrived) -> Walk {
     let open = Walk(p, n, color);
     let sigma_t = vec3<f32>(1.0) / max(radius, vec3<f32>(1e-5));
     let albedo = single_scatter(color);
@@ -31,7 +31,7 @@ fn sss_walk(inst: u32, p: vec3<f32>, n: vec3<f32>, d0: vec3<f32>, radius: vec3<f
         let c = select(select(2u, 1u, ua.x < pick.x + pick.y), 0u, ua.x < pick.x);
         let t = -log(max(1.0 - ua.y, 1e-12)) / sigma_t[c];
         let origin = select(pos, spawn(p, n, d0), k == 0u);
-        let h = intersect(origin, dir, select(t, 1e30, k == 0u), depth + 1u, sample);
+        let h = intersect(origin, dir, select(t, 1e30, k == 0u), depth + 1u, sample, arrived);
         if k == 0u && (!h.found || h.inst != inst) {
             return open;
         }
