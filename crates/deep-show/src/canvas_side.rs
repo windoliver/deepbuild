@@ -42,6 +42,8 @@ const READS: [&str; 11] = [
     "live_run",
 ];
 
+const QUIET: std::time::Duration = std::time::Duration::from_secs(2);
+
 struct CanvasSide {
     /// The world but its record's objects, which `record` holds.
     world: Map<String, Value>,
@@ -186,7 +188,9 @@ fn play_lines<'scope>(
     };
     let mut kept: Option<hub::Hub> = None;
     let mut carried = None;
-    while let Some(Line { seq, id, line }) = carried.take().or_else(|| read.recv().ok()) {
+    while let Some(Line { seq, id, line }) =
+        (carried.take()).or_else(|| next_line(&read, kept.as_mut()))
+    {
         let call = match line.map(|input| side.line(input, &mut kept)) {
             None => {
                 answers.answer(seq, id, bad_input(), None);
@@ -240,7 +244,7 @@ fn play_lines<'scope>(
                     beside: *beside,
                 }),
             }
-            let Ok(next) = read.recv() else {
+            let Some(next) = next_line(&read, Some(&mut hub)) else {
                 return;
             };
             match next.line.map(call_of) {
@@ -256,15 +260,37 @@ fn play_lines<'scope>(
     }
 }
 
+fn next_line(read: &mpsc::Receiver<Line>, hub: Option<&mut hub::Hub>) -> Option<Line> {
+    let gpu = hub.and_then(|hub| hub.gpu3.as_mut()?.as_mut());
+    let Some((used, gpu)) = gpu.and_then(|gpu| Some((gpu.used?, gpu))) else {
+        return read.recv().ok();
+    };
+    match read.recv_timeout(QUIET.saturating_sub(used.elapsed())) {
+        Err(mpsc::RecvTimeoutError::Timeout) => {
+            gpu.free_targets();
+            read.recv().ok()
+        }
+        line => line.ok(),
+    }
+}
+
 fn play_beside(startup: &'static Startup, queue: &Mutex<mpsc::Receiver<Job>>, answers: &Answers) {
     let _ends = EndsOnPanic;
     let nowhere = CanvasSide::new()
         .scenario(false, false)
         .expect("the side's first world is a scenario");
-    let take = || queue.lock().ok()?.recv().ok();
+    let take = |hub: Option<&mut hub::Hub>| {
+        let ready = queue.try_lock().ok().and_then(|jobs| jobs.try_recv().ok());
+        ready.or_else(|| {
+            if let Some(gpu) = hub.and_then(|hub| hub.gpu3.as_mut()?.as_mut()) {
+                gpu.free_targets();
+            }
+            queue.lock().ok()?.recv().ok()
+        })
+    };
     let mut kept: Option<hub::Hub> = None;
     let mut carried = None;
-    while let Some(job) = carried.take().or_else(take) {
+    while let Some(job) = carried.take().or_else(|| take(kept.as_mut())) {
         let world = job.beside.world.clone();
         let Some(scenario) = world.scenario() else {
             answers.played_beside(job.seq, job.id, job.ran, bad_input());
@@ -278,7 +304,7 @@ fn play_beside(startup: &'static Startup, queue: &Mutex<mpsc::Receiver<Job>>, an
         loop {
             let (seq, id, ran) = (job.seq, job.id, job.ran);
             answers.played_beside(seq, id, ran, job.beside.played_on(&mut hub));
-            match take() {
+            match take(Some(&mut hub)) {
                 Some(next) if Arc::ptr_eq(&next.beside.world, &world) => job = next,
                 Some(next) => {
                     carried = Some(next);
