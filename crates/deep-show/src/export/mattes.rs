@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use deep_canvas_scene3d::light::{AlphaMode, Lobes, Material};
+use deep_canvas_scene3d::light::{is_material, AlphaMode, Lobes, Material};
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::samples::{plan, Blur, Method};
 use deep_canvas_scene3d::scene::{Adjust3, Scene, Solid};
@@ -132,7 +132,7 @@ pub(super) fn read(doc: &Value, given: Option<&Value>) -> Result<Vec<Matte>, Val
                 Members::Items(ids)
             }
             (None, Some(Value::String(id))) => {
-                if kind_of(id) != Some(Some("material@1")) {
+                if !kind_of(id).is_some_and(is_material) {
                     return Err(refused(
                         "matte_unknown_material",
                         json!({"matte": name, "material": id}),

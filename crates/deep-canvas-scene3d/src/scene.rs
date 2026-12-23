@@ -1013,7 +1013,7 @@ fn surface(items: &Items<'_>, look: &Look3, id: &str, item: &Value) -> Result<Su
     let mid = material.as_str().ok_or_else(unresolved)?;
     let m = items
         .get(mid)
-        .filter(|m| m.get("kind").and_then(Value::as_str) == Some("material@1"))
+        .filter(|m| light::is_material(m.get("kind").and_then(Value::as_str)))
         .ok_or_else(unresolved)?;
     let empty = Value::Object(Map::new());
     let params = m.get("params").unwrap_or(&empty);
@@ -2098,7 +2098,7 @@ fn evaluate_one(
                         (assets, &kept),
                     )?;
                 }
-                "camera@1" | "sky@1" | "material@1" | "group@1" => {}
+                "camera@1" | "sky@1" | "material@1" | light::slabs::KIND | "group@1" => {}
                 "instance@1" => instancers.push((layers.len(), id.clone())),
                 crate::bars::KIND => bar_items.push(id.clone()),
                 // #465, #468: the first flare and the first dof are the view's; scene3d draws no

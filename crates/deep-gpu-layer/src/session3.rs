@@ -118,6 +118,8 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
         normal_through_bias: p == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[0])),
         emission_through_bias: p == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[1])),
         hair_over_base: p == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[2])),
+        slabs_unattenuated: p == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[3])),
+        slabs_clear: p == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[4])),
         instanced_skips_velocity: p == Some(Planted::InstancedSkipsVelocity),
         motion: match p {
             Some(Planted::VelocityTargetFourF32) => deep_scene3d_render::motion::Planted::FourF32,

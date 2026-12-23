@@ -3,6 +3,8 @@ use deep_canvas_scene3d::scene::Scene;
 
 use crate::path::{v4, Failure};
 
+pub(crate) const HALF_HEIGHT: u32 = 16_384;
+pub(crate) const REMOVED: u32 = 32_768;
 pub(crate) const MOST: usize = 16;
 const ROWS: usize = 10;
 const CELL_BITS: u32 = 24;
@@ -64,7 +66,14 @@ fn header(m: &Medium, share: f64) -> [[f32; 4]; ROWS] {
 }
 
 impl Media {
-    pub(crate) fn of(scene: &Scene, share: f64) -> Result<Media, Failure> {
+    pub(crate) fn of(scene: &Scene, planted: u32) -> Result<Media, Failure> {
+        if planted & REMOVED != 0 {
+            return Ok(Media::default());
+        }
+        let share = match planted & HALF_HEIGHT {
+            0 => 1.0,
+            _ => 0.5,
+        };
         let mut media = Vec::new();
         for m in records(scene) {
             media.push(
