@@ -639,10 +639,10 @@ fn mesh_out(p: vec3<f32>, n4: vec4<f32>, e: Element, uv: vec4<f32>, tangent: vec
     let rank = tie & RANK;
     if frame.light.w >= 0.0 && rank > 0u {
         let cos_t = max(abs(dot(cof, normalize(cross(frame.up.xyz, frame.right.xyz)))), 1.0 / 64.0);
-        let slope = sqrt(1.0 - cos_t * cos_t) / cos_t / max(frame.viewport.z, 1.0);
-        // 2⁻²² a rank is two f32 steps of depth: enough to part an exact tie, and small enough
-        // that a thin part 0.05 mm in front of another on a 200 m range stays in front (#428).
-        let k = f32(rank) * (2.384e-7 + slope / 64.0);
+        let slope = sqrt(1.0 - cos_t * cos_t) / cos_t / max(frame.viewport.z, 1e-6);
+        // 2⁻²² a rank is two f32 steps of depth: enough to part an exact tie.
+        let even = length(vec3<f32>(frame.clip[0].z, frame.clip[1].z, frame.clip[2].z)) / max(out.pos.z, 1e-6);
+        let k = f32(rank) * (2.384e-7 + slope / 64.0 * select(even, 1.0, frame.viewport.w > 0.5));
         out.pos.z = out.pos.z * select(1.0 - k, 1.0 + k, frame.px.w > 0.5);
     }
     out.normal = cof;

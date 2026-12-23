@@ -1002,10 +1002,13 @@ impl Renderer {
         }
         let r = &scene.shadowing.rays;
         let cam = &scene.camera;
+        let pixel = f64::from(scene.size[0]) / (cam.scale * f64::from(size[0].max(1)));
+        let deepest = f64::from(self.ties.deepest()).max(1.0);
         let eye = if cam.perspective {
-            v4(cam.eye, 1.0)
+            v4(cam.eye, (78.125 * pixel * deepest).max(1.0))
         } else {
-            v4([-cam.forward[0], -cam.forward[1], -cam.forward[2]], 0.0)
+            let reach = 78.125 * pixel * deepest.max(8.0) + 1.2e-3 * (cam.far - cam.near) * deepest;
+            v4(cam.forward.map(|f| -f * reach), 0.0)
         };
         let (ao_rays, length, strength) = self.rays.ao.unwrap_or((0, 0.0, 0.0));
         let seed = if self.planted.rays.seed_from_frames {

@@ -86,6 +86,11 @@ fn world_at(p: vec2<i32>, d: f32) -> vec3<f32> {
     return w.xyz / w.w;
 }
 
+fn leaving(p: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
+    let reach = select(length(rays.eye.xyz), length(rays.eye.xyz - p) * rays.eye.w, rays.eye.w > 0.5);
+    return p + n * (1e-4 + 2e-4 * reach);
+}
+
 fn hilbert(p: vec2<u32>) -> u32 {
     let n = 64u;
     var x = p.x % n;
@@ -453,8 +458,7 @@ fn rays_fs(@builtin(position) pos: vec4<f32>) -> Out {
     let to_eye = select(normalize(rays.eye.xyz), normalize(rays.eye.xyz - p), rays.eye.w > 0.5);
     var n = normalize(textureLoad(normal_t, px, 0).xyz);
     n = select(n, -n, dot(n, to_eye) < 0.0);
-    let lift = 1e-4 + 2e-4 * length(rays.eye.xyz - p) * rays.eye.w;
-    let origin = p + n * lift;
+    let origin = leaving(p, n);
     let h = hilbert(vec2<u32>(px));
     var ao = 1.0;
     if rays.counts.z > 0u {

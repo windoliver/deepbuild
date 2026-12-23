@@ -14,8 +14,7 @@ pub(crate) const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 const SHADER: &str = include_str!("light.wgsl");
 const STUB: &str = "fn traced_seen(slot: u32) -> f32 {\n    return -1.0;\n}";
 const TRACED: &str = "fn traced_seen(slot: u32) -> f32 {
-    let lift = 1e-4 + 2e-4 * length(rays.eye.xyz - hit_at) * rays.eye.w;
-    return light_seen(rays.lights[slot], hit_at + hit_n * lift, hit_n, hit_h, slot);
+    return light_seen(rays.lights[slot], leaving(hit_at, hit_n), hit_n, hit_h, slot);
 }";
 const RENAMED: [(&str, &str); 5] = [
     ("pattern", "ray_pattern"),

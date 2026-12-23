@@ -280,6 +280,57 @@ fn albedos(cases: &[(Value, f64)]) -> Vec<Value> {
 }
 
 #[test]
+fn a_thin_plate_on_a_floor_shows_whole_whichever_of_them_comes_first() {
+    let views = [
+        (
+            "orthographic",
+            json!({"projection": "orthographic", "view_width": 8, "far": 100}),
+        ),
+        (
+            "deep orthographic",
+            json!({"projection": "orthographic", "view_width": 8, "far": 1000}),
+        ),
+        (
+            "perspective",
+            json!({"projection": "perspective", "fov": 22, "far": 100}),
+        ),
+    ];
+    let lying_on = |floor: &str, view: &Value| {
+        let mut items = json!({
+            "cam": {"kind": "camera@1", "params": both(view, &json!({"position": [0, 10, 17.32], "target": [0, 0, 0], "near": 0.05}))},
+            "sun": {"kind": "light.sun@1", "params": {"illuminance": PI, "shadow": false}, "at": {"rot": [-60, 0, 0]}},
+            "grey": material(json!({"base_color": [0.2, 0.2, 0.2, 1]})),
+            "red": material(json!({"base_color": [0.8, 0, 0, 1]})),
+            "plate": {"kind": "mark.box@1", "params": {"size": [3, 0.002, 3]}, "at": {"pos": [0, 0.001, 0]}, "material": "red"},
+        });
+        items[floor] = json!({"kind": "mark.box@1", "params": {"size": [10, 0.2, 10]}, "at": {"pos": [0, -0.1, 0]}, "material": "grey"});
+        scene_across(160, items)
+    };
+    let docs: Vec<Value> = (views.iter())
+        .flat_map(|(_, view)| ["the-floor", "a-floor"].map(|floor| lying_on(floor, view)))
+        .collect();
+    let mut wrong = Vec::new();
+    for traced in [None, Some(0.99)] {
+        let what = traced.map_or("raster", |_| "a final");
+        let drawn = frames(&format!("plate in {what}"), &docs, traced);
+        let red = |frame: &Frame| {
+            let pixels = frame.as_chunks::<4>().0.iter();
+            pixels.filter(|p| p[0] > 2.0 * p[1] + 0.02).count()
+        };
+        for ((view, _), shown) in views.iter().zip(drawn.as_chunks::<2>().0) {
+            let [first, last] = shown.each_ref().map(red);
+            println!("{view}, {what}: {first} red pixels where the plate comes first, {last} where the floor does");
+            if first < 1000 || last.abs_diff(first) * 50 > first {
+                wrong.push(format!(
+                    "in {what}'s {view} view a plate shows {last} of its {first} pixels on a floor that comes first"
+                ));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
 fn a_part_sends_back_as_much_in_raster_as_in_its_final_and_no_more_than_it_can() {
     let grey = json!({"base_color": [0.8, 0.8, 0.8, 1], "metallic": 0});
     let metal = |c: f64| json!({"base_color": [c, c, c, 1], "metallic": 1, "roughness": 1});

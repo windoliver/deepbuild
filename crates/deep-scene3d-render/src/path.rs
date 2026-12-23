@@ -661,7 +661,7 @@ impl Renderer {
         let params = Params {
             inv: std::array::from_fn(|c| std::array::from_fn(|k| inv[c * 4 + k] as f32)),
             view: std::array::from_fn(|c| std::array::from_fn(|k| camera[c * 4 + k] as f32)),
-            eye: v4(cam.eye, 1.0),
+            eye: v4(cam.eye, f64::from(u8::from(cam.perspective))),
             forward: v4(cam.forward, 0.0),
             right: v4(cam.right, 0.0),
             up: v4(cam.up, 0.0),

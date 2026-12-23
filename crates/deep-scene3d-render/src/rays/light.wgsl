@@ -210,8 +210,7 @@ fn ray_light_fs(@builtin(position) pos: vec4<f32>) -> LightOut {
     let texel = textureLoad(normal_t, px, 0);
     var n = normalize(texel.xyz);
     n = select(n, -n, dot(n, to_eye) < 0.0);
-    let lift = 1e-4 + 2e-4 * length(rays.eye.xyz - p) * rays.eye.w;
-    let origin = p + n * lift;
+    let origin = leaving(p, n);
     hit_h = hilbert(vec2<u32>(px));
     if (traced.counts.z & TRACES_REFLECTIONS) != 0u && texel.w <= traced.params.x {
         out.reflect = reflected_light(origin, n, to_eye, texel.w);

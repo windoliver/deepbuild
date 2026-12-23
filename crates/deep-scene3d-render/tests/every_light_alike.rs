@@ -646,3 +646,55 @@ fn a_coat_mirrors_what_was_traced_for_its_own_roughness_only() {
     );
 }
 
+#[test]
+fn a_floor_with_parts_on_it_takes_no_traced_shadow_from_itself() {
+    let gpu = tracing_gpu();
+    let device = gpu.device();
+    let light = json!({
+        "sun": {"kind": "light.sun@1", "params": {"illuminance": PI, "shadow": true}, "at": {"rot": [-60, 0, 0]}},
+    });
+    let views = [
+        (
+            "orthographic",
+            viewed_from([0.0, 5.0, 8.66], [0.0, 0.0, 0.0], 4.0),
+        ),
+        (
+            "perspective",
+            json!({"cam": {"kind": "camera@1", "params": {"position": [0, 5, 8.66], "target": [0, 0, 0], "fov": 22, "near": 0.05}}}),
+        ),
+    ];
+    let on_a_floor = |floor: &str, parts: usize, camera: &Value| {
+        let mut items = json!({
+            "grey": of(&json!({"base_color": [0.5, 0.5, 0.5, 1], "roughness": 0.5}), &json!({})),
+        });
+        for k in 0..parts {
+            items[format!("part{k:02}")] = json!({"kind": "ball@1", "params": {"radius": 0.4 - 0.005 * k as f64}, "at": {"pos": [0, 0.4, 0]}, "material": "grey"});
+        }
+        items[floor] = json!({"kind": "mark.box@1", "params": {"size": [8, 0.2, 8]}, "at": {"pos": [0, -0.1, 0]}, "material": "grey"});
+        let doc = scene(
+            [320, 160],
+            4.0,
+            &[&in_a_white_room(), &light, &items, camera],
+        );
+        let drawn = frame(
+            &device,
+            &with_rays(doc, &["shadows", "ao", "reflections"], "auto"),
+            None,
+        );
+        let greens = drawn.iter().skip(1).step_by(4).map(|g| f64::from(*g));
+        greens.sum::<f64>() / f64::from(320 * 160)
+    };
+    let mut wrong = Vec::new();
+    for (view, camera) in &views {
+        for parts in [1, 40] {
+            let [before, after] =
+                ["a-floor", "the-floor"].map(|floor| on_a_floor(floor, parts, camera));
+            if (before - after).abs() >= 1.0 || before <= 100.0 {
+                wrong.push(format!(
+                    "in a {view} view a floor under {parts} parts reads {before:.1} where its ID comes before theirs, and {after:.1} after them"
+                ));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
