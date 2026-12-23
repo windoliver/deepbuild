@@ -1800,11 +1800,13 @@ Every field list of the sealed listing, generated from it with its closure (Regi
 
 | Field list | Words | Closure | Reopens if | Instead |
 |---|---|---|---|---|
+| `sky@1.atmosphere` | `none`, `physical` | closed: draw_path | a sky needs air the physical model doesn't give | `top` and `low` for a gradient, or an HDR environment |
 | `sky@1.background` | `auto`, `sky`, `environment`, `video` | closed: ring | a background needs a source none of the four is | an item far behind the scene |
 | `sky@1.background_ground` | `none` | closed: determinism | never: none leaves the background without ground | `{height, radius}` |
 | `sky@1.environment.from` | `sky`, `studio` | closed: ring | an environment needs a source other than the sky, the studio or an HDR asset | an HDR asset by its sha256 in `environment.from` |
 | `sky@1.fog` | `background` | closed: determinism | never: background takes the background's own color | a color or a role |
 | `sky@1.fog_curve` | `exp`, `exp2`, `linear` | closed: interval_forms | fog needs a falloff with distance none of the three gives | a volume (`volume@1`) for fog that varies in space |
+| `sky@1.shafts.resolution` | `half`, `full` | closed: budget | light shafts need a scale between the two or under half | fewer `steps` |
 
 #### Field lists: `slab`
 
@@ -1887,6 +1889,7 @@ Every field list of the sealed listing, generated from it with its closure (Regi
 | `volume@1.fallback` | `none` | closed: determinism | never: none leaves a volume with no stand-in where volumes are off | an item ID |
 | `volume@1.kind` | `fog`, `cloud`, `smoke`, `data` | closed: ring | a medium needs a march none of fog, cloud, smoke or data draws | nothing |
 | `volume@1.majorant` | `exact`, `procedural`, `trilinear` | closed: determinism | a density field needs a bound none of a constant, a closed form or a voxel hull proves | nothing: the field's own proof is taken |
+| `volume@1.medium.phase` | `isotropic`, `hg` | closed: draw_path | a medium scatters in a way neither of the two gives | `hg` at the nearest `g` |
 | `volume@1.mode` | `composite`, `max` | closed: draw_path | a data volume needs a projection other than compositing or its brightest value | `slice_planes` |
 | `volume@1.noise` | `none` | closed: determinism | never: none leaves the density unvaried | `{scale, amount, drift, seed}` |
 | `volume@1.shape` | `box`, `ellipsoid`, `world` | closed: interval_forms | a fog volume needs a shape whose span along a ray none of box, ellipsoid and world gives in closed form | several boxes or ellipsoids |
