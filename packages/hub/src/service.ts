@@ -576,7 +576,7 @@ export function removeService(): void {
   const { file } = definition([], '');
   if (process.platform === 'win32' && !throwaway('schtasks')) for (const how of [['/End'], ['/Delete', '/F']]) spawnSync('schtasks', [how[0]!, '/TN', TASK, ...how.slice(1)], { encoding: 'utf8', windowsHide: true });
   const path = process.platform === 'win32' ? undefined : loadedFrom();
-  const ours = path !== undefined && same(path, file);
+  const ours = !path || same(path, file);
   if (process.platform === 'darwin' && ours && !throwaway('launchctl')) run('launchctl', ['bootout', `gui/${process.getuid!()}`, file]);
   if (process.platform === 'linux' && ours) run('systemctl', ['--user', 'disable', '--now', UNIT]);
   rmSync(file, { force: true });
