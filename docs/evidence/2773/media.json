@@ -73,9 +73,9 @@
   },
   {
     "name": "patterned-shadow-final.png",
-    "bytes": 288133,
-    "sha256": "088e244588dcad37ca36b1e171e64aea09de925149c87daa6630bce89d164406",
-    "commit": "19a29e544c949481b60a2f824e26191acaec639c"
+    "bytes": 284625,
+    "sha256": "109d844b47d68ad5386cc3903fd2e8288a3c978baad204aa8684cc0c409807e2",
+    "commit": "88fa4e111fb5c04a6e69284b788ef11b84684b7b"
   },
   {
     "name": "patterned-shadow-realtime.png",
