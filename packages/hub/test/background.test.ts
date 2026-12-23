@@ -3,29 +3,13 @@
 // keeps failing is seen rather than silently doing nothing (AGENTS.md, invariant 2), and it clears once a run of
 // that job succeeds again. Real hub, real record; the test VFS refuses every write while a file exists, as on a
 // full disk, so the jobs that write fail for real.
-import { spawn, type ChildProcess } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import Database from 'better-sqlite3';
-import { afterEach, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 import { askSources } from '@deepbuild/asks';
 import { openRecord, ulid } from '@deepbuild/record';
-import { client } from './hub.js';
-
-const MAIN = fileURLToPath(new URL('../../cli/dist/main.js', import.meta.url));
-let dir = '';
-let hub: ChildProcess | undefined;
-afterEach(async () => {
-  if (hub && hub.exitCode === null) {
-    const gone = new Promise((done) => hub!.once('exit', done));
-    hub.kill('SIGTERM');
-    await gone;
-  }
-  hub = undefined;
-  rmSync(dir, { recursive: true, force: true });
-});
+import { folders, ownHub } from './own-hub.js';
 
 async function waitFor<T>(probe: () => Promise<T | undefined>, ms: number, what: string): Promise<T> {
   const end = Date.now() + ms;
@@ -38,9 +22,7 @@ async function waitFor<T>(probe: () => Promise<T | undefined>, ms: number, what:
 }
 
 it('a background job that fails is named in hub.health with its error, and cleared once it runs clean again', async () => {
-  dir = realpathSync(mkdtempSync(join(tmpdir(), 'deep-hub-background-')));
-  const [home, root] = ['home', 'root'].map((p) => join(dir, p)) as [string, string];
-  for (const p of [home, root]) mkdirSync(p);
+  const [home, root] = folders('background', 'home', 'root') as [string, string];
   // An ask that had shown before the hub stopped: #908 leaves its deadline, and the test steps the clock past it.
   const now = Date.now();
   const due = 600_000;
@@ -59,12 +41,8 @@ it('a background job that fails is named in hub.health with its error, and clear
   image.close();
   for (const f of ['ledger.db', 'ledger.db-wal', 'ledger.db-shm']) rmSync(join(root, f), { force: true });
   writeFileSync(join(root, 'ledger.db'), bytes);
-  const refuse = join(dir, 'disk-full');
-  hub = spawn(process.execPath, [MAIN, 'hub', 'run', '--root', root], {
-    stdio: ['ignore', 'pipe', 'inherit'], env: { PATH: '/usr/bin:/bin', HOME: home, DEEP_HUB_TEST_VFS: JSON.stringify({ refuse }), DEEP_HUB_TEST_CLOCK_STEPS: '1' },
-  });
-  const ready = await new Promise<{ socket: string }>((done) => hub!.stdout!.once('data', (d) => done(JSON.parse(String(d).split('\n')[0]!))));
-  const call = await client(ready.socket, readFileSync(join(root, 'control.token'), 'utf8').trim());
+  const refuse = join(dirname(root), 'disk-full');
+  const { call } = await ownHub(root, home, { DEEP_HUB_TEST_VFS: JSON.stringify({ refuse }), DEEP_HUB_TEST_CLOCK_STEPS: '1' });
   // The disk fills once the hub is up: every write it tries is refused until the file goes. Then the ask comes due.
   writeFileSync(refuse, '');
   await call('test.clock', { advance_ms: due });

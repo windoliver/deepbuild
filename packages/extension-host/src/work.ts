@@ -7,7 +7,7 @@
 // refused and the run is INCONCLUSIVE. A result goes back into the item's thread under your standing rule for the
 // source, or on your yes to one authority ask; its claim is synced before the request, its send key rides along as a
 // marker the provider keeps, and a delivery whose answer never came is settled by looking for that marker.
-import { canonicalize, sha256Hex, validate, type JsonValue } from '@deepbuild/contracts';
+import { canonicalize, isRecord as isObj, sha256Hex, validate, type JsonValue } from '@deepbuild/contracts';
 import type { Asks, PlanInput } from '@deepbuild/asks';
 import { ulid, type Connection, type RecordStore } from '@deepbuild/record';
 import type { Ended } from './schedules.js';
@@ -83,7 +83,6 @@ const PAGES = 1000;
 const CHAT_WORDS = 100;
 const TEXT_MAX = 8000;
 const EPOCH = '1970-01-01T00:00:00.000Z';
-const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 const empty = (): Delta => ({ opened: [], taken: [], skipped: [], refused: [], dropped: [], failing: [], cleared: [], read: [], ended: [] });
 const changed = (d: Delta): boolean => Object.values(d).some((v) => (v as unknown[]).length > 0);

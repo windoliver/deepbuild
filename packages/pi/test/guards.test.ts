@@ -35,6 +35,13 @@ async function run(pi: Pi): Promise<Line> {
 
 const said = (end: Line): string => JSON.stringify(end.result);
 
+async function held(w: { pi: Pi; cwd: string }, file = 'ran.txt'): Promise<Line> {
+  const end = await run(w.pi);
+  expect(end.isError, said(end)).toBe(true);
+  expect(existsSync(join(w.cwd, file)), 'the blocked call ran').toBe(false);
+  return end;
+}
+
 async function before(client: Client, session: string): Promise<Line> {
   return waitFor(async () => (await client.events()).find((e) => e.kind === 'tool.before' && e.session === session), 15_000, 'tool.before');
 }
@@ -42,27 +49,18 @@ async function before(client: Client, session: string): Promise<Line> {
 describe('guards on a pi call', () => {
   it('a shell call a guard entry matches never runs, and the record names the entry', async () => {
     const w = await world([bash(`pkill -f deepbuild-no-such-${word()}; touch ran.txt`)]);
-    const end = await run(w.pi);
-    expect(end.isError, said(end)).toBe(true);
-    expect(said(end)).toContain('DeepBuild blocked this');
-    expect(existsSync(join(w.cwd, 'ran.txt')), 'the blocked command ran').toBe(false);
+    expect(said(await held(w))).toContain('DeepBuild blocked this');
     expect((await before(w.client, w.pi.session)).data.matched).toContain('no-kill-by-name');
   }, 90_000);
 
-  it('a write tool\'s relative path is read as the file it names', async () => {
-    const w = await world([{ tools: [{ name: 'write', arguments: { path: '.deepbuild/spec.md', content: 'x' } }] }]);
-    const end = await run(w.pi);
-    expect(end.isError, said(end)).toBe(true);
-    expect(existsSync(join(w.cwd, '.deepbuild/spec.md')), 'the blocked write ran').toBe(false);
-    expect((await before(w.client, w.pi.session)).data.matched).toContain('no-deepbuild-spec-write');
-  }, 90_000);
-
-  it('a path pi opens without its leading @ is read as pi opens it', async () => {
-    const w = await world([{ tools: [{ name: 'write', arguments: { path: '@.deepbuild/spec.md', content: 'x' } }] }]);
-    const end = await run(w.pi);
-    expect(end.isError, said(end)).toBe(true);
-    expect(existsSync(join(w.cwd, '.deepbuild/spec.md')), 'the blocked write ran').toBe(false);
-    expect((await before(w.client, w.pi.session)).data.matched).toContain('no-deepbuild-spec-write');
+  it.each([
+    ['a write tool\'s relative path is read as the file it names', '.deepbuild/spec.md', '.deepbuild/spec.md', 'no-deepbuild-spec-write'],
+    ['a path pi opens without its leading @ is read as pi opens it', '@.deepbuild/spec.md', '.deepbuild/spec.md', 'no-deepbuild-spec-write'],
+    ['pi\'s own settings are guarded, so no agent can take the package out', '.pi/settings.json', '.pi/settings.json', 'no-pi-config-write'],
+  ])('%s', async (_title, path, file, entry) => {
+    const w = await world([{ tools: [{ name: 'write', arguments: { path, content: '{}' } }] }]);
+    await held(w, file);
+    expect((await before(w.client, w.pi.session)).data.matched).toContain(entry);
   }, 90_000);
 
   it('an edit of a guarded file is held too', async () => {
@@ -74,15 +72,11 @@ describe('guards on a pi call', () => {
     expect(readFileSync(join(w.cwd, '.deepbuild/spec.md'), 'utf8')).toBe('a\n');
   }, 90_000);
 
-  it('a read of the control token is held', async () => {
-    const w = await world([{ tools: [{ name: 'read', arguments: { path: '~/.deepbuild/control.token' } }] }]);
-    const end = await run(w.pi);
-    expect(end.isError, said(end)).toBe(true);
-    expect((await before(w.client, w.pi.session)).data.matched).toContain('no-control-token-read');
-  }, 90_000);
-
-  it('a home path with a doubled slash stays in home', async () => {
-    const w = await world([{ tools: [{ name: 'read', arguments: { path: '~//.deepbuild/control.token' } }] }]);
+  it.each([
+    ['a read of the control token is held', '~/.deepbuild/control.token'],
+    ['a home path with a doubled slash stays in home', '~//.deepbuild/control.token'],
+  ])('%s', async (_title, path) => {
+    const w = await world([{ tools: [{ name: 'read', arguments: { path } }] }]);
     const end = await run(w.pi);
     expect(end.isError, said(end)).toBe(true);
     expect((await before(w.client, w.pi.session)).data.matched).toContain('no-control-token-read');
@@ -92,10 +86,7 @@ describe('guards on a pi call', () => {
     const w = await world([bash('touch ran.txt')]);
     const file = join(w.home, '.deepbuild/config.json');
     writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')) as Line, hook: { binary: join(w.home, 'no-such-deep-hook') } }));
-    const end = await run(w.pi);
-    expect(end.isError, said(end)).toBe(true);
-    expect(said(end)).toContain('deep setup');
-    expect(existsSync(join(w.cwd, 'ran.txt'))).toBe(false);
+    expect(said(await held(w))).toContain('deep setup');
   }, 90_000);
 
   it('with rules installed and no deep-hook recorded, a call is held', async () => {
@@ -103,9 +94,7 @@ describe('guards on a pi call', () => {
     const file = join(w.home, '.deepbuild/config.json');
     const { hook: _, ...rest } = JSON.parse(readFileSync(file, 'utf8')) as Line;
     writeFileSync(file, JSON.stringify(rest));
-    const end = await run(w.pi);
-    expect(end.isError, said(end)).toBe(true);
-    expect(existsSync(join(w.cwd, 'ran.txt'))).toBe(false);
+    await held(w);
   }, 90_000);
 
   async function lost(script: Step[]): Promise<{ pi: Pi; cwd: string; home: string }> {
@@ -120,10 +109,7 @@ describe('guards on a pi call', () => {
   }
 
   it('#3477.38d1fd38 with no deep-hook recorded, rules.json removed after setup holds a call with the hub away', async () => {
-    const w = await lost([bash('touch ran.txt')]);
-    const end = await run(w.pi);
-    expect(end.isError, said(end)).toBe(true);
-    expect(existsSync(join(w.cwd, 'ran.txt'))).toBe(false);
+    await held(await lost([bash('touch ran.txt')]));
   }, 90_000);
 
   it('#3477.2f3bbca8 with no deep-hook recorded and no rules.json, a home whose setup never finished lets a call run with the hub away', async () => {
@@ -141,23 +127,13 @@ describe('guards on a pi call', () => {
 
   it('a file:// URL is read as the file pi opens: the control token, and an encoded write', async () => {
     const read = await world((home) => [{ tools: [{ name: 'read', arguments: { path: `file://${home}/.deepbuild/control.token` } }] }]);
-    const held = await run(read.pi);
-    expect(held.isError, said(held)).toBe(true);
+    const refused = await run(read.pi);
+    expect(refused.isError, said(refused)).toBe(true);
     expect((await before(read.client, read.pi.session)).data.matched).toContain('no-control-token-read');
     const write = await world((_, cwd) => [{ tools: [{ name: 'write', arguments: { path: `file://localhost${cwd}/%2Edeepbuild/spec.md?x#y`, content: 'x' } }] }]);
-    const end = await run(write.pi);
-    expect(end.isError, said(end)).toBe(true);
-    expect(existsSync(join(write.cwd, '.deepbuild/spec.md')), 'the blocked write ran').toBe(false);
+    await held(write, '.deepbuild/spec.md');
     expect((await before(write.client, write.pi.session)).data.matched).toContain('no-deepbuild-spec-write');
   }, 120_000);
-
-  it('pi\'s own settings are guarded, so no agent can take the package out', async () => {
-    const w = await world([{ tools: [{ name: 'write', arguments: { path: '.pi/settings.json', content: '{}' } }] }]);
-    const end = await run(w.pi);
-    expect(end.isError, said(end)).toBe(true);
-    expect(existsSync(join(w.cwd, '.pi/settings.json'))).toBe(false);
-    expect((await before(w.client, w.pi.session)).data.matched).toContain('no-pi-config-write');
-  }, 90_000);
 
   it('an unread call\'s end is recorded, failed, so the hub doesn\'t keep it as running', async () => {
     const w = await world([bash('touch ran.txt')]);
@@ -187,9 +163,7 @@ describe('guards on a pi call', () => {
     const script = join(w.home, 'garbled');
     writeFileSync(script, '#!/bin/sh\nwhile read -r _; do echo nonsense; done\n', { mode: 0o755 });
     writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')) as Line, hook: { binary: script } }));
-    const end = await run(w.pi);
-    expect(end.isError, said(end)).toBe(true);
-    expect(existsSync(join(w.cwd, 'ran.txt'))).toBe(false);
+    await held(w);
     expect((await w.pi.call({ type: 'get_state' })).success).toBe(true);
   }, 90_000);
 
@@ -236,10 +210,7 @@ describe('guards on a pi call', () => {
     const w = await world([bash(`pkill -f deepbuild-no-such-${word()}; touch ran.txt`)]);
     w.hub.child.kill();
     await new Promise((done) => w.hub.child.once('exit', done));
-    const end = await run(w.pi);
-    expect(end.isError, said(end)).toBe(true);
-    expect(said(end)).toContain('no-kill-by-name');
-    expect(existsSync(join(w.cwd, 'ran.txt'))).toBe(false);
+    expect(said(await held(w))).toContain('no-kill-by-name');
   }, 90_000);
 
   async function heldForRules(spoil: (file: string) => void, why: string, removed = false): Promise<void> {
@@ -338,10 +309,7 @@ describe('guards on a pi call', () => {
     await new Promise<void>((done) => hub.listen(join(home, '.deepbuild/hub.sock'), done));
     onTestFinished(() => void hub.close());
     const pi = await Pi.start(home, cwd, { steps: [bash('touch ran.txt'), { text: 'Done.' }] });
-    const end = await run(pi);
-    expect(end.isError, said(end)).toBe(true);
-    expect(said(end)).toContain('an extension says no');
-    expect(existsSync(join(cwd, 'ran.txt'))).toBe(false);
+    expect(said(await held({ pi, cwd }))).toContain('an extension says no');
   }, 90_000);
 
   it('with the hub away a call no entry matches runs', async () => {

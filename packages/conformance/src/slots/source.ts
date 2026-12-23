@@ -3,8 +3,8 @@
 // in-memory stream; the planted fills skip the first event after a resume, reverse a page, and overrun the limit.
 import type { JsonValue } from '@deepbuild/contracts';
 import type { Random } from '../generator.js';
-import { fail, Finding } from '../slot-types.js';
-import type { Fixture, PlantedFill, SlotCase, SlotFill, SlotKitImpl, SlotRule } from '../slot-types.js';
+import { fail, Finding, fixturesOf, plant, rulesOf } from '../slot-types.js';
+import type { PlantedFill, SlotCase, SlotFill, SlotKitImpl } from '../slot-types.js';
 import { canonical, list, object, same, word } from './shared.js';
 
 const SOURCE = 'source@1';
@@ -28,7 +28,6 @@ const RULES = {
   resume: { id: 'resume-loses-nothing', rule: 'A read from a cursor after a restart gives every event after it, none lost.', message: 'lost events after a restart from a cursor' },
   cursor: { id: 'reads-at-cursor', rule: 'A read gives the page after the cursor given, whatever was read before it: the cursor says where the stream continues, not the order of the calls.', message: 'read by the order of the calls instead of the cursor' },
 };
-const rules: SlotRule[] = Object.values(RULES).map(({ id, rule }) => ({ id, rule }));
 
 const KINDS = ['note', 'edit', 'run', 'ask'];
 
@@ -52,12 +51,11 @@ function reference(fault: 'none' | 'skips-after-resume' | 'reversed' | 'over-lim
   };
 }
 
-const plant = (name: string, breaks: keyof typeof RULES, codes: string[], fill: SourceFill): PlantedFill<SourceFill> => ({ name, message: RULES[breaks].message, codes, breaks: RULES[breaks].id, fill });
 const plantedFills = (): PlantedFill<SourceFill>[] => [
-  plant('skips-first-after-resume', 'resume', ['event_lost'], reference('skips-after-resume')),
-  plant('out-of-order', 'order', ['out_of_order'], reference('reversed')),
-  plant('over-limit', 'limit', ['page_overrun'], reference('over-limit')),
-  plant('ignores-cursor', 'cursor', ['cursor_ignored'], reference('by-call-order')),
+  plant('skips-first-after-resume', RULES.resume, ['event_lost'], reference('skips-after-resume')),
+  plant('out-of-order', RULES.order, ['out_of_order'], reference('reversed')),
+  plant('over-limit', RULES.limit, ['page_overrun'], reference('over-limit')),
+  plant('ignores-cursor', RULES.cursor, ['cursor_ignored'], reference('by-call-order')),
 ];
 
 const toCase = (id: string, part: 'fixed' | 'seeded', input: Input): SlotCase => {
@@ -65,10 +63,10 @@ const toCase = (id: string, part: 'fixed' | 'seeded', input: Input): SlotCase =>
   return { id, part, input: input as unknown as JsonValue, expected: expected as unknown as JsonValue };
 };
 const events = (data: string[], kinds = KINDS): StreamEvent[] => data.map((d, i) => ({ seq: i + 1, kind: kinds[i % kinds.length]!, data: d }));
-const fixtures: Fixture[] = [
+const fixtures = fixturesOf([
   toCase('five-by-two', 'fixed', { events: events(['opened the cart', 'added a line', 'ran the checks', 'asked about tax', 'closed the cart']), limit: 2 }),
   toCase('seven-by-three', 'fixed', { events: events(['a', 'b', 'c', 'd', 'e', 'f', 'g']), limit: 3 }),
-].map(({ id, input, expected }) => ({ id, input, expected }));
+]);
 
 /** Three streams from the draw, each at least two pages long. */
 const generate = (random: Random): SlotCase[] => [0, 1, 2].map((i) => {
@@ -107,6 +105,6 @@ function* judge(fill: SourceFill, c: SlotCase): Generator<() => unknown, void, u
 }
 
 export const sourceKit = (): SlotKitImpl<SourceFill> => ({
-  slot: SOURCE, fills: 'many', revision: 1, rules, fixtures, planted: plantedFills(),
+  slot: SOURCE, fills: 'many', revision: 1, rules: rulesOf(RULES), fixtures, planted: plantedFills(),
   clean: () => [reference()], generate, judge,
 });

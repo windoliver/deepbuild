@@ -2,29 +2,20 @@
 // command's process group ends (#907): the session's row says what they wait for. Through deep-hook and a Claude Code
 // stand-in whose hooks are children of this process, as an agent's are of it, so the command this test starts in the
 // background is the agent's. Needs `npm run build` and `cargo build -p deep-hook`.
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { chmodSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
-  allEvents, askNamed, BEHAVIOR, childEnv, cleanup, DEEP_HOOK, draftFor, lockedFor, makeWorld, own, req, run, Session, settle, sleep, startHub, stopHub, taskOf,
-  type Ev, type Line, type Ran,
+  allEvents, askNamed, BEHAVIOR, cleanup, draftFor, lockedFor, makeWorld, own, req, settle, sleep, startHub, stopHub, taskOf, type Ev,
 } from '../../../tests/acceptance/29/h-d.ts';
+import { Direct } from './direct.js';
 
 afterEach(cleanup);
 const CHECK = '.deepbuild/checks/journey.sh';
 /** The background command: its process's arguments hold its text, as a shell running it does. */
 const COMMAND = 'sleep 300; : npm run e2e';
 
-/** A Claude Code session whose hooks run as children of this process: the agent whose process tree the hub reads. */
-class Direct extends Session {
-  override async hook(event: string, fields: Line = {}, timeoutMs = 150_000): Promise<Ran> {
-    const body: Line = { session_id: this.id, transcript_path: this.transcript, cwd: this.cwd, hook_event_name: event, permission_mode: 'default', ...(this.prompt && event !== 'SessionStart' ? { prompt_id: this.prompt } : {}), ...fields };
-    const ran = await run(DEEP_HOOK, ['claude-code', event], { cwd: this.cwd, input: JSON.stringify(body), timeoutMs, env: childEnv(this.w.home, { CLAUDECODE: '1', CLAUDE_CODE_ENTRYPOINT: 'cli', CLAUDE_PROJECT_DIR: this.w.repo }) });
-    this.hooks.push({ event, ran });
-    return ran;
-  }
-}
 const runsOf = (events: readonly Ev[], claim: Ev) => events.filter((e) => e.kind === 'run.started' && e.data.claim === `claim:${claim.id}`);
 const claimsOf = (events: readonly Ev[], ref: string) => events.filter((e) => e.kind === 'claim.made' && e.data.task_ref === ref);
 
@@ -36,9 +27,7 @@ describe('#907 a background command holds a stop\'s slow checks in a real hub un
     writeFileSync(join(w.repo, CHECK), '#!/bin/sh\nnode --test .deepbuild/checks/journey.test.mjs\n');
     writeFileSync(join(w.repo, '.deepbuild/checks/journey.test.mjs'), "import { test } from 'node:test';\ntest('the journey', async () => { await new Promise((done) => setTimeout(done, 11_000)); });\n");
     chmodSync(join(w.repo, CHECK), 0o755);
-    const { execFileSync } = await import('node:child_process');
-    execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.test', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', 'add', '-A'], { cwd: w.repo });
-    execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.test', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', 'commit', '-qm', 'the check'], { cwd: w.repo });
+    for (const args of [['add', '-A'], ['commit', '-qm', 'the check']]) execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.test', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', ...args], { cwd: w.repo });
     const hub = await startHub(w);
     const background = spawn('/bin/sh', ['-c', COMMAND], { detached: true, stdio: 'ignore' });
     own(background.pid);

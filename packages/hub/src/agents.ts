@@ -23,6 +23,7 @@ import { readFacts } from '@deepbuild/adapters';
 import { scrubText } from '@deepbuild/evidence';
 import { CANT_UNDO } from '@deepbuild/asks';
 import { switchOffIn, ulid } from '@deepbuild/record';
+import { authorityAsk } from './authority-ask.js';
 import { keepOriginal, noteWritten, saveRecord, setupRecord, strictObject, target } from './agent-files.js';
 import { tomlTables } from './codex-settings.js';
 import { hubSecrets as secretStore } from './held.js';
@@ -52,6 +53,7 @@ interface AgentFacts {
   skills?: { write: string; readFrom: string[] };
   daemon?: { restart?: string[]; picksUp?: Record<string, Obj> };
   skipping: Record<string, string[]>;
+  hooked: boolean;
 }
 let factsCache: AgentFacts[] | undefined;
 function agentFacts(): AgentFacts[] {
@@ -60,7 +62,7 @@ function agentFacts(): AgentFacts[] {
     try { f = readFacts<Obj>(`${id}.facts.json`); } catch { return []; }
     const e = isObj(f.entries) ? f.entries : {};
     const versions = (f.versions ?? []) as string[];
-    const out: AgentFacts = { id, name: typeof e.name === 'string' ? e.name : id, binary: String(f.agent), versions, skipping: skippingOf(f, versions) };
+    const out: AgentFacts = { id, name: typeof e.name === 'string' ? e.name : id, binary: String(f.agent), versions, skipping: skippingOf(f, versions), hooked: isObj(f.mapping) && typeof e.name === 'string' };
     if (typeof e.home === 'string') out.home = e.home;
     if (isObj(e.mcp)) out.mcp = e.mcp as unknown as NonNullable<AgentFacts['mcp']>;
     if (isObj(e.skills)) out.skills = e.skills as unknown as NonNullable<AgentFacts['skills']>;
@@ -84,19 +86,8 @@ function skippingOf(f: Obj, versions: string[]): Record<string, string[]> {
   const by = started && isObj(started.skippingBy) && isObj(started.skippingBy.versions) ? started.skippingBy.versions : {};
   return Object.fromEntries(versions.map((v) => [v, [...launch, ...(Array.isArray(by[v]) ? by[v].map(String) : [])]]));
 }
-let hookedCache: readonly { id: string; name: string }[] | undefined;
-/**
- * The agents whose sessions reach DeepBuild through hooks, by their facts: those that map hook events and name the
- * agent (#2019). Read once, as agentFacts reads them: the hub asks every second, and the shipped facts don't change under it.
- */
-export function hookedAgents(): readonly { id: string; name: string }[] {
-  return (hookedCache ??= AGENT_IDS.flatMap((id) => {
-    let f: Obj;
-    try { f = readFacts<Obj>(`${id}.facts.json`); } catch { return []; }
-    const e = isObj(f.entries) ? f.entries : {};
-    return isObj(f.mapping) && typeof e.name === 'string' ? [{ id, name: e.name }] : [];
-  }));
-}
+/** The agents whose sessions reach DeepBuild through hooks, by their facts: those that map hook events and name the agent (#2019). */
+export const hookedAgents = (): readonly { id: string; name: string }[] => agentFacts().filter((a) => a.hooked);
 const expand = (p: string): string => (p.startsWith('~/') ? join(homedir(), p.slice(2)) : p);
 /** A path as you'd read it: under your home as ~/... */
 const shownPath = (p: string): string => (p.startsWith(`${homedir()}/`) ? `~/${relative(homedir(), p)}` : p);
@@ -318,12 +309,11 @@ function entryFor(agent: AgentFacts, s: ServerSpec): Obj {
       out[named('command')] = command;
       if (args.length) out[named('args')] = args;
     }
-    if (s.env && Object.keys(s.env).length) out[named('env')] = { ...s.env };
   } else {
     out[named('url')] = s.url;
     if (s.headers && Object.keys(s.headers).length) out[named('headers')] = { ...s.headers };
-    if (s.env && Object.keys(s.env).length) out[named('env')] = { ...s.env };
   }
+  if (s.env && Object.keys(s.env).length) out[named('env')] = { ...s.env };
   if (t.commandArray) out.enabled = true;
   return out;
 }
@@ -547,11 +537,7 @@ export class Agents {
         // A pin or sync record still changes when every agent file already has the wanted bytes.
         if (!plan.steps.length) plan.steps.push({ does: `Record ${itemName(sync.item)} as synced; no agent file needs writing`, changes: [join(this.dir, sync.item.kind === 'skill' ? 'skills.json' : 'servers.json')], undo: `deep undo sync:${id}`, public: false, cost: 0 });
         // The per-file diff itself is the Agents page's to show (agents.read); the plan binds its digest.
-        sync.ask = await this.o.raise('agents.sync', {
-          kind: 'authority', may_answer: 'trusted_path', question, options: [{ id: 'apply', label: 'Apply it', decision: 'allow' }, { id: 'keep', label: 'Leave the agents as they are', decision: 'deny' }],
-          recommended: null, deadline: this.o.now() + 7 * 86_400_000, fallback: 'you', default: 'keep', provisional: false, owner: 'you',
-          key: sha(canonical({ kind: 'agents.sync', sync: id })), pinned_to: { kind: 'evidence', ref: sha(canonical({ kind: 'agents.sync', sync: id })) },
-        }, plan);
+        sync.ask = await this.o.raise('agents.sync', authorityAsk(question, ['apply', 'Apply it'], ['keep', 'Leave the agents as they are'], this.o.now() + 7 * 86_400_000, sha(canonical({ kind: 'agents.sync', sync: id }))), plan);
         this.save(sync);
         this.asks.set(sync.ask, { sync: id });
         plans.push(this.shown(sync));
@@ -762,7 +748,7 @@ export class Agents {
       t.before = journal[i]!.before;
       this.write(s, record, t, bytes);
     }
-    this.finish(s, journal);
+    this.finish(s);
   }
   /** One target replaced, its original kept first, and what it now holds noted for undo. */
   private write(s: Sync, record: ReturnType<typeof setupRecord>, t: Target, bytes: Buffer): void {
@@ -801,14 +787,13 @@ export class Agents {
     return made;
   }
   /** A sync's end: complete when every target holds its planned bytes, else in conflict; the journal goes. */
-  private finish(s: Sync, journal: { path: string; before: string | null; after: string }[]): void {
+  private finish(s: Sync): void {
     const open = s.targets.filter((t) => t.status !== 'written');
     s.status = open.length ? 'conflict' : 'complete';
     if (!open.length) s.completed = this.o.now();
     this.save(s);
     if (!open.length) this.o.durable.point('sync_complete');
     rmSync(join(this.dir, 'journal', `${s.id}.json`), { force: true });
-    void journal;
     if (s.status === 'complete') this.landed(s);
     for (const t of open) if (t.status === 'conflict') void this.askConflict(s, t).catch((error: unknown) => process.stderr.write(`deep hub: sync:${s.id}'s conflict on ${shownPath(t.path)} wasn't asked: ${error instanceof Error ? error.message : String(error)}\n`));
   }
@@ -831,10 +816,11 @@ export class Agents {
   }
   private async askConflict(s: Sync, t: Target): Promise<void> {
     const question = `${shownPath(t.path)} changed while sync:${s.id} was writing it, and the change ${s.reason ? `means: ${s.reason}` : 'changes what you approved'}. DeepBuild left it as you have it. Write DeepBuild's entry over it, or keep yours?`;
+    const key = sha(canonical({ kind: 'agents.conflict', sync: s.id, path: t.path }));
     const ask = await this.o.raise('agents.conflict', {
       kind: 'choice', may_answer: 'verified_channel', question, options: [{ id: 'apply', label: 'Write DeepBuild\'s entry', decision: 'none' }, { id: 'keep', label: 'Keep mine', decision: 'none' }],
       recommended: 'keep', deadline: this.o.now() + 7 * 86_400_000, fallback: 'you', default: 'keep', provisional: false, owner: 'you',
-      key: sha(canonical({ kind: 'agents.conflict', sync: s.id, path: t.path })), pinned_to: { kind: 'evidence', ref: sha(canonical({ kind: 'agents.conflict', sync: s.id, path: t.path })) },
+      key, pinned_to: { kind: 'evidence', ref: key },
     });
     this.asks.set(ask, { conflict: { sync: s.id, path: t.path } });
     this.saveAsks();
@@ -848,7 +834,7 @@ export class Agents {
     const next = t.config ? render(t.config, current, () => true, path) : this.next(id, { ...t, before: digestOf(current) }, current);
     if (!('bytes' in next)) { t.status = 'refused'; this.save(s); return; }
     this.write(s, setupRecord(this.o.root), t, next.bytes);
-    this.finish(s, []);
+    this.finish(s);
   }
 
   // ---- Recovery, at the hub's start and before each sync.
@@ -891,7 +877,7 @@ export class Agents {
       }
       saveRecord(this.o.root, record);
       this.save(s);
-      this.finish(s, files);
+      this.finish(s);
     }
   }
 
@@ -1036,11 +1022,7 @@ export class Agents {
     const served = this.o.sessions().filter((s) => s.agent === agent);
     const daemons = [...new Set(served.map((s) => s.pid))];
     const question = `Restart ${facts.name}'s daemon${daemons.length ? ` (pid ${daemons.join(', ')})` : ''} with \`${facts.binary} ${command.join(' ')}\`? It interrupts ${served.length ? `the sessions it serves: ${served.map((s) => s.id).join(', ')}` : 'no session DeepBuild knows of'}, which then start with the new set of MCP servers and hooks.`;
-    const ask = await this.o.raise('agents.restart', {
-      kind: 'authority', may_answer: 'trusted_path', question, options: [{ id: 'restart', label: 'Restart it', decision: 'allow' }, { id: 'later', label: 'Not now', decision: 'deny' }],
-      recommended: null, deadline: this.o.now() + 86_400_000, fallback: 'you', default: 'later', provisional: false, owner: 'you',
-      key: sha(canonical({ kind: 'agents.restart', agent, at: this.o.now() })), pinned_to: { kind: 'evidence', ref: sha(canonical({ kind: 'agents.restart', agent, sessions: served.map((s) => s.id) })) },
-    }, { steps: [{ does: `Run ${facts.binary} ${command.join(' ')}`, changes: served.length ? served.map((s) => `session:${s.id}`) : [`${facts.name}'s daemon`], undo: CANT_UNDO, public: false, cost: 0 }], diff: sha(question) });
+    const ask = await this.o.raise('agents.restart', authorityAsk(question, ['restart', 'Restart it'], ['later', 'Not now'], this.o.now() + 86_400_000, sha(canonical({ kind: 'agents.restart', agent, at: this.o.now() })), sha(canonical({ kind: 'agents.restart', agent, sessions: served.map((s) => s.id) }))), { steps: [{ does: `Run ${facts.binary} ${command.join(' ')}`, changes: served.length ? served.map((s) => `session:${s.id}`) : [`${facts.name}'s daemon`], undo: CANT_UNDO, public: false, cost: 0 }], diff: sha(question) });
     this.asks.set(ask, { restart: { agent } });
     this.restarting.set(agent, ask);
     this.saveAsks();

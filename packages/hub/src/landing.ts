@@ -33,7 +33,7 @@ const FIXED = { GIT_AUTHOR_NAME: 'DeepBuild', GIT_AUTHOR_EMAIL: 'land@deepbuild.
 /** A pull request with no activity this long is stale: listed on the run's page, never closed (#110). */
 const STALE_MS = 7 * 86_400_000;
 /** The words GitHub reads as linking an issue, closing ones first, and `Part of`, which links without closing. */
-const LINKS = /\b(close[sd]?|fix(?:e[sd])?|resolve[sd]?|part of):?\s+#(\d+)\b/i;
+export const LINKS = /\b(close[sd]?|fix(?:e[sd])?|resolve[sd]?|part of):?\s+#(\d+)\b/i;
 
 export type Outcome = 'PASS' | 'FAIL' | 'INVALID' | 'BLOCKED' | 'INCONCLUSIVE';
 /** A requirement as a verdict and its definition hold it: its handle, its text, what alone settles it, its outcome and whose word decides it. */

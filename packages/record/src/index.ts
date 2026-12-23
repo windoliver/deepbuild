@@ -11,7 +11,7 @@ import Database from 'better-sqlite3';
 import { isRecord as isObj, canonicalize, listSchemas, registry, sha256Hex } from '@deepbuild/contracts';
 import type { JsonValue, Registry, SchemaEntry } from '@deepbuild/contracts';
 import { helperBuilt, scrubText, UNSCRUBBED } from '@deepbuild/evidence';
-import type { EvidenceStore, Writer as EvidenceWriter } from '@deepbuild/evidence';
+import type { Evidence, EvidenceStore, Writer as EvidenceWriter } from '@deepbuild/evidence';
 import { findMessages, foldText, holdsWords, indexTerms, queryWords, refreshIndex, spaceless, touched, type FoundMessage, type MessageSelection } from './archive.js';
 import { CHECKED, copyLines, copyParts, loadLearned, parseClaimLine, PERSONAL_READER, readEvidence, replayCheck, resolveHandle, ROLLERS, placingTranscript, YOURS, sessionTranscript, startSlice, toRollBack, dependsOn, type ClaimLine, type Entry as Resolved, type LearnedChange, type LearnedLoad, type Message, Placing, type SliceEntry, type TranscriptReader, Transcripts, type Turn } from './learned.js';
 import { compareReplay, planHash } from './replay.js';
@@ -186,6 +186,11 @@ export interface RecordStore {
 
 /** The core's connection, appending for the person (and session) behind `connection`. */
 export const asCore = (connection: Connection): Connection => ({ writer: 'core', actor: connection.actor, scope: connection.scope, ...(connection.session ? { session: connection.session } : {}) });
+const storedEvent = (ev: Evidence, ts: number): EventInput => ({
+  v: 1, id: ulid(ts), kind: 'evidence.stored', ts,
+  data: { sha256: ev.sha256, kind: ev.kind, type: ev.type, size: ev.size, origin: ev.origin, redaction: ev.redaction, license: ev.license.name, derived_from: [...ev.derivedFrom], step_times: [] },
+});
+const PUT_META = 'INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value';
 /** The record's JSON for one event: seq as its decimal string. */
 export const toJson = (event: Event): string => JSON.stringify(event, (_, v: unknown) => (typeof v === 'bigint' ? v.toString() : v));
 
@@ -457,7 +462,7 @@ class SqliteRecord implements RecordStore {
     });
   }
   private commitMeta(values: Record<string, string>): void {
-    const put = this.stmt('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value');
+    const put = this.stmt(PUT_META);
     this.full(() => {
       for (const [key, value] of Object.entries(values)) put.run(key, value);
     });
@@ -653,13 +658,8 @@ class SqliteRecord implements RecordStore {
         if (put.status === 'stored') {
           prepared.evidence.push(put.evidence.sha256);
           // The record runs this put as the core, so the file is an event too, ahead of the event citing it.
-          const ev = put.evidence;
-          const ts = this.options.now();
           // Straight to appendNow: this append is already counted in flight, so a close waits for both.
-          await this.appendNow(asCore(connection), {
-            v: 1, id: ulid(ts), kind: 'evidence.stored', ts,
-            data: { sha256: ev.sha256, kind: ev.kind, type: ev.type, size: ev.size, origin: ev.origin, redaction: ev.redaction, license: ev.license.name, derived_from: [...ev.derivedFrom], step_times: [] },
-          });
+          await this.appendNow(asCore(connection), storedEvent(put.evidence, this.options.now()));
         } else failure = put.reason;
       } catch (error) {
         failure = error instanceof Error ? error.message : String(error);
@@ -977,7 +977,7 @@ class SqliteRecord implements RecordStore {
 
   // ---- Reads.
 
-  async read({ after, limit = 1000, kinds, most, only }: { after: number; limit?: number; kinds?: readonly string[]; most?: boolean; only?: { through: number; of: readonly { kinds: readonly string[]; sessions: readonly string[] }[] } }): Promise<Event[]> {
+  async read({ after, limit = 1000, kinds, most, only }: Parameters<RecordStore['read']>[0]): Promise<Event[]> {
     const of = kinds ? ` AND ${most ? '+' : ''}kind IN (SELECT value FROM json_each(?))` : '';
     const within = (only?.of ?? []).map(() => ` AND (${most ? '+' : ''}kind NOT IN (SELECT value FROM json_each(?)) OR session_id IS NULL OR session_id IN (SELECT value FROM json_each(?)) OR log_pos > ?)`).join('');
     const rows = this.stmt(`SELECT * FROM events WHERE log_pos > ?${of}${within} ORDER BY log_pos LIMIT ?`).safeIntegers(true)
@@ -1022,7 +1022,7 @@ class SqliteRecord implements RecordStore {
     await this.replay((replayed) => replaying?.({ replayed, events }), (replayed) => {
       replaying?.({ replayed, events });
       const kept = JSON.parse((this.stmt("SELECT value FROM meta WHERE key = 'rebuilds'").get() as { value: string } | undefined)?.value ?? '[]') as unknown[];
-      this.stmt('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value').run('rebuilds', JSON.stringify([...kept, { table: this.stale ?? null, ...(this.refold ? { fold: true } : {}), events: replayed, ms: now() - began }]));
+      this.stmt(PUT_META).run('rebuilds', JSON.stringify([...kept, { table: this.stale ?? null, ...(this.refold ? { fold: true } : {}), events: replayed, ms: now() - began }]));
     });
     replaying?.();
   }
@@ -1144,13 +1144,8 @@ class SqliteRecord implements RecordStore {
     if (!this.evidenceWriter) throw new RecordError('storage', 'the record was opened without an evidence store');
     const put = await this.evidenceWriter.put({ bytes: file.bytes, kind: file.kind, source: file.source, redaction: 'complete', license: { name: 'own', allows: [] } });
     if (put.status !== 'stored') throw new RecordError('storage', `the evidence store refused ${file.source}: ${put.reason}`);
-    const ev = put.evidence;
-    const ts = this.options.now();
-    await this.append({ writer: 'core', actor: connection.actor, scope: connection.scope, ...(connection.project ? { project: connection.project } : {}) }, {
-      v: 1, id: ulid(ts), kind: 'evidence.stored', ts,
-      data: { sha256: ev.sha256, kind: ev.kind, type: ev.type, size: ev.size, origin: ev.origin, redaction: ev.redaction, license: ev.license.name, derived_from: [...ev.derivedFrom], step_times: [] },
-    });
-    return `ev:${ev.sha256}`;
+    await this.append({ writer: 'core', actor: connection.actor, scope: connection.scope, ...(connection.project ? { project: connection.project } : {}) }, storedEvent(put.evidence, this.options.now()));
+    return `ev:${put.evidence.sha256}`;
   }
 
   rollBack(connection: Connection, what: { change: string } | { since: number }): Promise<string[]> {
@@ -1215,7 +1210,7 @@ class SqliteRecord implements RecordStore {
    * opens; the record's own storage puts it back in WAL at its next open.
    */
   sealRestored(generation: number, next: number): void {
-    const put = this.db.prepare('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value');
+    const put = this.db.prepare(PUT_META);
     this.backend.commit(this.db, 'full', () => {
       put.run('generation', String(generation));
       put.run('state', 'running');
@@ -1241,7 +1236,7 @@ class SqliteRecord implements RecordStore {
     await this.indexing.catch(() => undefined);
     while (this.inFlight || this.queue.length || this.fulls.length || this.scheduled || this.flushing || this.window) await new Promise<void>((resolve) => setImmediate(resolve));
     const lost = this.db.prepare('INSERT OR IGNORE INTO lost_sessions (session) VALUES (?)');
-    const put = this.db.prepare('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value');
+    const put = this.db.prepare(PUT_META);
     this.full(() => {
       for (const session of this.lost) lost.run(session);
       put.run('state', 'stopped');

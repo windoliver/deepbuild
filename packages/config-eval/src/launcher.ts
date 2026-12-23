@@ -11,9 +11,9 @@ import { dirname, isAbsolute, join, relative } from 'node:path';
 import type { ReplayPlan } from '@deepbuild/record';
 import { bubblewrap, seatbelt, type Grant, type SandboxBackend } from '@deepbuild/supervisor';
 import type { AgentResult, AgentRun, EvalOptions, Grade, JudgeRequest, Launcher, Made } from './replay-types.js';
-import { openAnswering, serve, type ListedTool } from './recording.js';
+import { isObj, openAnswering, serve, type ListedTool } from './recording.js';
 
-export interface CaseWorld { model: string; prompt: string; skill: string; tools: ListedTool[]; instructions?: string }
+interface CaseWorld { model: string; prompt: string; skill: string; tools: ListedTool[]; instructions?: string }
 export type Answer = (tool: string, input: unknown) => Promise<{ result: string; error?: boolean }>;
 export interface CaseAgent { run(world: CaseWorld, call: Answer): Promise<{ ok: boolean }> }
 
@@ -67,7 +67,6 @@ export function runCli(argv: string[], prompt: string, cwd: string, env: Record<
     child.stdin!.end(prompt);
   });
 }
-const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 
 /** The run's final reply and the tokens it reported, read from the CLI's JSON lines. */

@@ -3,10 +3,9 @@
 // started again keeps watching the agent the last one watched.
 import { spawn } from 'node:child_process';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { expect, it } from 'vitest';
 import { ulid } from '../src/wire.js';
-import { hookLine, reply, session, withHub } from './hub.js';
+import { hookLine, reply, rows, session, withHub } from './hub.js';
 
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
@@ -22,10 +21,7 @@ it('a session whose hooks each came from a process that then ended is not gone',
       // The first hook's wrapper ends, as every hook's would.
       wrappers[0]!.kill('SIGKILL');
       await sleep(3000);
-      const db = new DatabaseSync(join(root, 'ledger.db'), { readOnly: true });
-      try {
-        expect(db.prepare("SELECT COUNT(*) AS n FROM events WHERE kind = 'session.gone' AND session_id = ?").get(id)).toMatchObject({ n: 0 });
-      } finally { db.close(); }
+      expect(rows(root, "SELECT COUNT(*) AS n FROM events WHERE kind = 'session.gone' AND session_id = ?", id)).toMatchObject([{ n: 0 }]);
     } finally {
       for (const w of wrappers) w.kill('SIGKILL');
     }
@@ -44,10 +40,7 @@ it('a hub started again watches the agent the last hub watched, and records its 
       await hub.restart();
       // Its terminal closes before any hook reaches the new hub.
       agent.kill('SIGKILL');
-      const gone = () => {
-        const db = new DatabaseSync(join(root, 'ledger.db'), { readOnly: true });
-        try { return (db.prepare("SELECT COUNT(*) AS n FROM events WHERE kind = 'session.gone' AND session_id = ?").get(id) as { n: number }).n; } finally { db.close(); }
-      };
+      const gone = () => rows<{ n: number }>(root, "SELECT COUNT(*) AS n FROM events WHERE kind = 'session.gone' AND session_id = ?", id)[0]!.n;
       for (let i = 0; i < 20 && gone() === 0; i++) await sleep(250);
       expect(gone(), 'the new hub records the agent gone within 5 s').toBe(1);
     } finally {

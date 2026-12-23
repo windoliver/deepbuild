@@ -1,11 +1,10 @@
 import net from 'node:net';
 import { readFileSync } from 'node:fs';
-import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { openRecord, ulid } from '@deepbuild/record';
 import { expect, it } from 'vitest';
-import { deep, withHub } from './hub.js';
+import { deep, rows, withHub } from './hub.js';
 
 type Line = Record<string, any>;
 const OPEN = 300;
@@ -89,9 +88,7 @@ it('inbox.read pages a record of 300 open asks within 64 KiB of asks and rows a 
     await hub.restart({}, async () => { handles = await seedOpenAsks(join(root, 'ledger.db')); });
     const cli = await asCli(root);
     try {
-      const ledger = new DatabaseSync(join(root, 'ledger.db'), { readOnly: true });
-      const open = (ledger.prepare("SELECT 'ask:' || id AS id, status FROM asks WHERE status IN ('open', 'shown', 'later')").all() as { id: string; status: string }[]).map((a) => a.id);
-      ledger.close();
+      const open = rows<{ id: string }>(root, "SELECT 'ask:' || id AS id FROM asks WHERE status IN ('open', 'shown', 'later')").map((a) => a.id);
       expect(open, 'the record holds every seeded ask open').toEqual(expect.arrayContaining(handles));
       await cli.listed(open);
       const first = await cli.call('inbox.read', {});

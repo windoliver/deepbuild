@@ -89,7 +89,7 @@ export interface CommandRun extends CheckResult {
   reading?: { text: string; sha256: string; quote: string | null; ms: number };
   cause?: RunCause;
 }
-export type RunCause =
+type RunCause =
   | { cause: 'signal'; signal: string; pid: number; report: { text: string; sha256: string } | null; frames: CrashFrame[]; key: string | null }
   | { cause: 'memory'; pid: number; peak_mb: number; limit_mb: number | null; pressure: string | null }
   | { cause: 'deadline'; sample: { text: string; sha256: string }; busy: { thread: string; frames: string[] } };

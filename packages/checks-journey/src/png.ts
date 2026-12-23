@@ -1,7 +1,7 @@
 // Screens as pixels (#37, design: Screens). A small PNG codec (8-bit RGB and RGBA, non-interlaced, which is what
 // Playwright writes), an exact comparison outside painted masks, a size difference as a difference, and the
 // highlighted copy: the frame untouched, each changed box marked in a strip beside it, never over it.
-import { deflateSync, inflateSync } from 'node:zlib';
+import { crc32, deflateSync, inflateSync } from 'node:zlib';
 
 export interface Image { width: number; height: number; /** RGBA, 4 bytes per pixel. */ data: Uint8Array }
 export interface Box { x: number; y: number; width: number; height: number }
@@ -11,12 +11,6 @@ type Compared =
   | { same: false; reason: 'pixels'; differing: number; boxes: Box[] };
 
 const SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-const CRC_TABLE = new Int32Array(256).map((_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c; });
-function crc32(...parts: Uint8Array[]): number {
-  let c = -1;
-  for (const part of parts) for (const b of part) c = CRC_TABLE[(c ^ b) & 0xff]! ^ (c >>> 8);
-  return (c ^ -1) >>> 0;
-}
 const paeth = (a: number, b: number, c: number): number => { const p = a + b - c, pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c); return pa <= pb && pa <= pc ? a : pb <= pc ? b : c; };
 
 /** Decodes a PNG Playwright wrote; refuses what it doesn't read (interlace, palettes, 16-bit, grayscale). */
@@ -64,7 +58,7 @@ export function encodePng(image: Image): Uint8Array {
   const chunk = (type: string, body: Buffer): Buffer => {
     const t = Buffer.from(type, 'latin1');
     const head = Buffer.alloc(4); head.writeUInt32BE(body.length);
-    const crc = Buffer.alloc(4); crc.writeUInt32BE(crc32(t, body));
+    const crc = Buffer.alloc(4); crc.writeUInt32BE(crc32(body, crc32(t)));
     return Buffer.concat([head, t, body, crc]);
   };
   const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(width, 0); ihdr.writeUInt32BE(height, 4); ihdr[8] = 8; ihdr[9] = 6; ihdr[10] = 0; ihdr[11] = 0; ihdr[12] = 0;

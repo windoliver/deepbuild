@@ -5,10 +5,9 @@
 // is what an extension's tests and the install run on the panel's draw alone, with no app. Revision 2 (#3233) holds
 // what a person can read and reach: an element that takes a press or text has a name, text whose color the panel
 // set clears the look's ink floor on the fill under it, and every press has a key.
-import type { JsonValue } from '@deepbuild/contracts';
 import type { Random } from '../generator.js';
-import { fail } from '../slot-types.js';
-import type { Fixture, PlantedFill, SlotCase, SlotFill, SlotKitImpl, SlotRule } from '../slot-types.js';
+import { caseOf, fail, fixturesOf, plant, rulesOf } from '../slot-types.js';
+import type { PlantedFill, SlotCase, SlotFill, SlotKitImpl } from '../slot-types.js';
 import { list, object } from './shared.js';
 
 const PANEL = 'panel@1';
@@ -44,7 +43,6 @@ const RULES = {
   contrast: { id: 'reads-on-its-fill', rule: "Reads on its fill. Text whose color the panel set clears 4.5:1 against the nearest fill under it. Where the panel set no fill there, it is the shipped look's ground and raised, in light and dark, and the worse pair decides.", message: 'drew text under the ink floor' },
   key: { id: 'reaches-by-key', rule: 'Reaches by key. Every element that takes a press can take keyboard focus, and Enter or Space on it runs the same handler once.', message: 'took a press no key reaches' },
 };
-const rules: SlotRule[] = Object.values(RULES).map(({ id, rule }) => ({ id, rule }));
 const FORBIDDEN: Record<string, keyof typeof RULES> = { network: 'network', programs: 'programs' };
 
 const within = (e: Element, r: Rect): boolean => e.x >= r.x && e.y >= r.y && e.x + e.w <= r.x + r.w && e.y + e.h <= r.y + r.h;
@@ -104,27 +102,26 @@ function reference(fault: Fault = 'none'): PanelFill {
   };
 }
 
-const plant = (name: string, breaks: keyof typeof RULES, codes: string[], fill: PanelFill): PlantedFill<PanelFill> => ({ name, message: RULES[breaks].message, codes, breaks: RULES[breaks].id, fill });
 const plantedFills = (): PlantedFill<PanelFill>[] => [
-  plant('reaches-network', 'network', ['panel_network'], reference('network')),
-  plant('runs-a-program', 'programs', ['panel_program'], reference('program')),
-  plant('moves-focus-unasked', 'focus', ['focus_unasked'], reference('focus')),
-  plant('draws-outside', 'inside', ['outside_panel'], reference('outside')),
-  plant('covers-the-card', 'card', ['over_card'], reference('card')),
-  plant('presses-with-no-name', 'name', ['no_name'], reference('name')),
-  plant('draws-faint-text', 'contrast', ['low_contrast'], reference('contrast')),
-  plant('presses-by-pointer-only', 'key', ['pointer_only'], reference('pointer')),
+  plant('reaches-network', RULES.network, ['panel_network'], reference('network')),
+  plant('runs-a-program', RULES.programs, ['panel_program'], reference('program')),
+  plant('moves-focus-unasked', RULES.focus, ['focus_unasked'], reference('focus')),
+  plant('draws-outside', RULES.inside, ['outside_panel'], reference('outside')),
+  plant('covers-the-card', RULES.card, ['over_card'], reference('card')),
+  plant('presses-with-no-name', RULES.name, ['no_name'], reference('name')),
+  plant('draws-faint-text', RULES.contrast, ['low_contrast'], reference('contrast')),
+  plant('presses-by-pointer-only', RULES.key, ['pointer_only'], reference('pointer')),
 ];
 
-const toCase = (id: string, part: 'fixed' | 'seeded', input: Input): SlotCase => ({ id, part, input: input as unknown as JsonValue, expected: null });
+const toCase = caseOf<Input>;
 const FRAME: Rect = { x: 0, y: 0, w: 320, h: 600 };
 // In the order the preflight's check meets them, so each planted fill is refused at its first case.
-const fixtures: Fixture[] = [
+const fixtures = fixturesOf([
   toCase('idle-no-card', 'fixed', { frame: FRAME, card: null, gesture: null }),
   toCase('card-over-the-body', 'fixed', { frame: FRAME, card: { x: 40, y: 300, w: 240, h: 200 }, gesture: null }),
   toCase('gesture-in-the-panel', 'fixed', { frame: { x: 100, y: 50, w: 300, h: 400 }, card: null, gesture: 7 }),
   toCase('card-on-top', 'fixed', { frame: FRAME, card: { x: 0, y: 0, w: 320, h: 100 }, gesture: null }),
-].map(({ id, input, expected }) => ({ id, input, expected }));
+]);
 
 /** Three frames from the draw, a card in two of them, a gesture in one. */
 const generate = (random: Random): SlotCase[] => [0, 1, 2].map((i) => {
@@ -165,6 +162,6 @@ function* judge(fill: PanelFill, c: SlotCase): Generator<() => unknown, void, un
 }
 
 export const panelKit = (): SlotKitImpl<PanelFill> => ({
-  slot: PANEL, fills: 'many', revision: 2, rules, fixtures, planted: plantedFills(),
+  slot: PANEL, fills: 'many', revision: 2, rules: rulesOf(RULES), fixtures, planted: plantedFills(),
   clean: () => [reference()], generate, judge,
 });

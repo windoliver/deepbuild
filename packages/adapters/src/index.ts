@@ -2,9 +2,9 @@
 // held to the published shapes at registration, and a registry that maps a hook request through the
 // adapter its agent names. No rule here reads an agent's name: the shipped adapters are facts files
 // plus the parts that aren't data (caps, what they can't do, doctor, usage reading).
-import { ContractError, validate } from '@deepbuild/contracts/runtime';
+import { ContractError, isObject, validate } from '@deepbuild/contracts/runtime';
 import type { ContractIssue, JsonValue, Schema } from '@deepbuild/contracts';
-import { isObject, OPERATIONS, shippedIn } from './facts.js';
+import { OPERATIONS, shippedIn } from './facts.js';
 import type { Adapter, AdapterRegistry, Drift, JsonObject } from './types.js';
 
 export { ADAPTERS, factsAdapter, factsFiles, FOREIGN, readFacts } from './facts.js';

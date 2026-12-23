@@ -27,11 +27,11 @@ const grid = (text: string[], revision: number): Obj => ({
   runs: text.map((row) => (row ? [[0, row.length, '#ffffff', '#000000']] : [])), glyphs: text.map((row) => [...row].map((g, col) => ({ col, g }))),
 });
 
-function stand(cells: () => Obj, agents: () => Obj = () => ({}), feed = 0) {
+function stand(cells: (session: string, appearance?: string) => Obj | Promise<Obj>, agents: () => Obj = () => ({}), feed = 0) {
   const pushed: { sub: string; frame: Obj }[] = [];
   const played: ((call: Obj) => void)[] = [];
   const pushes = new Pushes({
-    agents, watched: () => ({ read: [], run: [] }), cells: async () => cells(),
+    agents, watched: () => ({ read: [], run: [] }), cells: async (session, appearance) => cells(session, appearance),
     played: (listener) => played.push(listener), feed: () => feed, push: (sub, json) => pushed.push({ sub, frame: JSON.parse(json) as Obj }),
   });
   return { pushes, pushed, play: (call: Obj) => { for (const listener of played) listener(call); } };
@@ -126,15 +126,10 @@ it('a terminal subscribed in dark is read in dark, for its reply and for every p
   vi.useFakeTimers();
   const asked: unknown[] = [];
   let revision = 1;
-  const played: ((call: Obj) => void)[] = [];
-  const pushes = new Pushes({
-    agents: () => ({}), watched: () => ({ read: [], run: [] }), feed: () => 0, push: () => undefined,
-    played: (listener) => played.push(listener),
-    cells: async (_session, appearance) => { asked.push(appearance); return grid([`$ ${revision}`, '', ''], revision); },
-  });
-  await pushes.subscribeTerminal('app:5', 's5', 'dark');
+  const hub = stand((_session, appearance) => { asked.push(appearance); return grid([`$ ${revision}`, '', ''], revision); });
+  await hub.pushes.subscribeTerminal('app:5', 's5', 'dark');
   revision = 2;
-  for (const listener of played) listener({ call: 'terminal_open', terminal: 't5' });
+  hub.play({ call: 'terminal_open', terminal: 't5' });
   await later(10);
   expect(asked).toEqual(['dark', 'dark']);
 });
@@ -191,19 +186,13 @@ it('a terminal subscription that ends while its first read waits is pushed nothi
   vi.useFakeTimers();
   let reads = 0;
   let answer: (grid: Obj) => void = () => undefined;
-  const played: ((call: Obj) => void)[] = [];
-  const pushed: string[] = [];
-  const pushes = new Pushes({
-    agents: () => ({}), watched: () => ({ read: [], run: [] }), feed: () => 0, push: (sub) => pushed.push(sub),
-    played: (listener) => played.push(listener),
-    cells: () => { reads += 1; return reads === 1 ? new Promise<Obj>((done) => { answer = done; }) : Promise.resolve(grid(['$ ls', '', ''], reads)); },
-  });
-  const subscribing = pushes.subscribeTerminal('app:9', 's9');
-  pushes.unsubscribe('app:9');
+  const hub = stand(() => { reads += 1; return reads === 1 ? new Promise<Obj>((done) => { answer = done; }) : grid(['$ ls', '', ''], reads); });
+  const subscribing = hub.pushes.subscribeTerminal('app:9', 's9');
+  hub.pushes.unsubscribe('app:9');
   answer(grid(['$', '', ''], 1));
   await subscribing;
-  for (const listener of played) listener({ call: 'terminal_open', terminal: 't9' });
+  hub.play({ call: 'terminal_open', terminal: 't9' });
   await later(10);
   expect(reads, 'the ended subscription is read no more').toBe(1);
-  expect(pushed).toEqual([]);
+  expect(hub.pushed).toEqual([]);
 });

@@ -3,12 +3,11 @@
 // drafted once into config.json, and the answer to an unclear merge. Nothing is mocked; the sessions are files where
 // the agents keep them, and no job reads free text (no message here states something worth a reading).
 import { spawnSync } from 'node:child_process';
-import { DatabaseSync } from 'node:sqlite';
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { call } from '../src/client.js';
-import { withHub } from './hub.js';
+import { rows, withHub } from './hub.js';
 
 type Obj = Record<string, unknown>;
 const uuid = (n: number): string => `0000${n.toString(16).padStart(4, '0')}-0000-4000-8000-${n.toString(16).padStart(12, '0')}`;
@@ -64,11 +63,6 @@ class Codex {
 }
 
 const confirmFile = join('/tmp', `deep-wiki-356-confirm-${process.pid}`);
-/** Rows of the ledger, read on their own connection. */
-function rows<T>(root: string, sql: string): T[] {
-  const db = new DatabaseSync(join(root, 'ledger.db'), { readOnly: true });
-  try { return db.prepare(sql).all() as T[]; } finally { db.close(); }
-}
 const socket = (root: string): string => join(root, 'hub.sock');
 const token = (root: string): string => readFileSync(join(root, 'control.token'), 'utf8').trim();
 async function build(root: string): Promise<{ changed: string[] }> {

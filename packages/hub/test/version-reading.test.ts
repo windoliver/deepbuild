@@ -2,12 +2,11 @@
 // names the version and the listed ones, whether the version lies between two listed or above them all.
 import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
 import net from 'node:net';
-import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
-import { hookLine, reply, withHub } from './hub.js';
+import { hookLine, readings, reply, withHub } from './hub.js';
 import { ulid } from '../src/wire.js';
 
 const LISTED = (JSON.parse(readFileSync(fileURLToPath(new URL('../../../adapters/claude-code.facts.json', import.meta.url)), 'utf8')) as { versions: string[] }).versions;
@@ -42,14 +41,6 @@ it('reads a version between two listed, and one above them all, as not a version
   expect(LISTED.filter((v) => v === '2.1.300' || v === '2.1.400'), 'the shipped facts list neither version tried').toEqual([]);
   await withHub(async (root, home) => {
     const sock = join(root, 'hub.sock');
-    const readings = (session: string) => {
-      const db = new DatabaseSync(join(root, 'ledger.db'), { readOnly: true });
-      try {
-        return (db.prepare("SELECT json_extract(data, '$.reading') AS r FROM events WHERE session_id = ? AND kind = 'session.reading' ORDER BY log_pos").all(session) as { r: string }[]).map((x) => x.r);
-      } finally {
-        db.close();
-      }
-    };
     const events = await stream(root);
     for (const [session, version] of [['s300', '2.1.300'], ['s400', '2.1.400']] as const) {
       const transcript = join(home, '.claude', 'projects', 'w', `${session}.jsonl`);
@@ -62,7 +53,7 @@ it('reads a version between two listed, and one above them all, as not a version
       let timer: NodeJS.Timeout | undefined;
       // deadline: only bounds the wait for the reading, so one that never comes fails at the expect below, naming what was read
       await Promise.race([read, new Promise((done) => { timer = setTimeout(done, 10_000); })]).finally(() => clearTimeout(timer));
-      expect(readings(session).filter((r) => r.includes(version)), `${version}: ${JSON.stringify(readings(session))}`).toEqual([words(version)]);
+      expect(readings(root, session).filter((r) => r.includes(version)), `${version}: ${JSON.stringify(readings(root, session))}`).toEqual([words(version)]);
     }
     events.close();
   });

@@ -44,14 +44,13 @@ import type { ClaimCheck, DefinitionState, StatePin, Surface } from './gate-runn
 import { approvedSpec } from './approved-spec.js';
 import { ISSUE_LINK, readIssue, recordedFetch, type Fetch } from './issue-source.js';
 import { baseOf } from './dependencies.js';
+import { letters, sql } from './hub-shared.js';
 import { headOf } from './session-facts.js';
 import { approvedChecks } from './spec-checks.js';
 import type { WorkspaceService, WorkspacesProvider } from './workspaces-port.js';
 import { derivedId, type Plant } from './wire.js';
 
 type Obj = Record<string, unknown>;
-const sql = (s: string) => s.replace(/'/g, "''");
-const letters = (s: string) => s.replace(/[^0-9A-Za-z]/g, '');
 /** One read, including credentials and every page, fits inside the prompt's 2 s context hold. */
 const ITEM_READ_MS = 1000;
 
@@ -165,7 +164,7 @@ const trusted = (a: Author): boolean => TRUSTED.has(a.role) && a.automated !== t
 const BUDGET_WINDOW = 'budget-window';
 /** The kinds of spend a check can cost (#325). */
 const PAID = new Set<string>(['live call', 'hosted browser run', 'model job']);
-export interface Score { unit: string; better: 'lower' | 'higher'; honest_bound: number | null }
+interface Score { unit: string; better: 'lower' | 'higher'; honest_bound: number | null }
 function scoreIn(v: unknown, id: string): Score {
   const bound = isObj(v) ? v.honest_bound ?? null : undefined;
   if (!isObj(v) || typeof v.unit !== 'string' || !v.unit || (v.better !== 'lower' && v.better !== 'higher') || (bound !== null && !(typeof bound === 'number' && Number.isFinite(bound)))) throw Error(`${id}'s score names no unit, no better of lower or higher, or an honest bound that is no number`);

@@ -1,18 +1,18 @@
-export type Cap = 'turns' | 'tokens' | 'wall' | 'spend';
-export interface Caps { turns: number; tokens: number; wall: number; spend: number }
-export interface QualificationTurn { n: number; agent: string; version: string; model: string; effort: string; said: string }
-export interface QualificationSession {
+type Cap = 'turns' | 'tokens' | 'wall' | 'spend';
+interface Caps { turns: number; tokens: number; wall: number; spend: number }
+interface QualificationTurn { n: number; agent: string; version: string; model: string; effort: string; said: string }
+interface QualificationSession {
   session: string; adapter: string; date: string; caps: Caps; turns: QualificationTurn[];
   checks: { check: string; passed: boolean }[]; stoppedBy: Cap | null;
 }
-export interface Qualification { id: string; sessions: QualificationSession[] }
-export interface QualificationBuild { session: string; passed: boolean; capped: Cap | 'none'; mixed: boolean }
-export interface TallyRow {
+interface Qualification { id: string; sessions: QualificationSession[] }
+interface QualificationBuild { session: string; passed: boolean; capped: Cap | 'none'; mixed: boolean }
+interface TallyRow {
   adapter: string; agent: string; version: string; model: string; effort: string; caps: Caps; date: string;
   builds: QualificationBuild[]; k: number; n: number; interval: [number, number];
   status: 'met' | 'not met' | 'BLOCKED'; ask: string | null;
 }
-export interface Tally { qualification: string; rows: TallyRow[]; mixed: QualificationBuild[] }
+interface Tally { qualification: string; rows: TallyRow[]; mixed: QualificationBuild[] }
 
 const BUILDS = 5;
 const BAR = 4;

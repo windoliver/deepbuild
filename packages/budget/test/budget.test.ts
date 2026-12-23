@@ -50,30 +50,8 @@ afterEach(async () => {
 });
 
 /** The same record behind another object: a ledger on it folds the log afresh. */
-const wrap = (store: RecordStore): RecordStore => ({
-  append: (connection, event) => store.append(connection, event),
-  read: (query) => store.read(query),
-  table: (name) => store.table(name),
-  session: (id) => store.session(id),
-  rebuild: () => store.rebuild(),
-  raw: (sql, params) => store.raw(sql, params),
-  rows: (sql, params) => store.rows(sql, params),
-  sync: () => store.sync(),
-  startSlice: (id) => store.startSlice(id),
-  loadLearned: (id) => store.loadLearned(id),
-  resolve: (handle) => store.resolve(handle),
-  transcript: (session) => store.transcript(session),
-  indexTranscripts: () => store.indexTranscripts(),
-  findMessages: (terms, sessions) => store.findMessages(terms, sessions),
-  touched: (file, cwd) => store.touched(file, cwd),
-  keep: (connection, file) => store.keep(connection, file),
-  keepReceipt: (receipt, outcome) => store.keepReceipt(receipt, outcome),
-  rollBack: (connection, what) => store.rollBack(connection, what),
-  backup: (path) => store.backup(path),
-  storage: () => store.storage(),
-  compact: () => store.compact(),
-  close: () => store.close(),
-});
+const wrap = (store: RecordStore, own: Partial<RecordStore> = {}): RecordStore =>
+  new Proxy(store, { get: (to, key) => (key in own ? Reflect.get(own, key) : (Reflect.get(to, key) as (...a: unknown[]) => unknown).bind(to)) });
 const approve = (cap: number): Promise<string> => ledger.approve(card, { scope: { kind: 'issue', ref: ISSUE }, cap_usd: cap, ends: T0 + 30 * DAY });
 const askOf = (o: Outcome): string => (o as { ask: string }).ask;
 const yes = async (ask: string): Promise<void> => asks.answer(card, ask, { option: 'approve', plan_hash: (await asks.card(ask)).plan!.hash, token: `click-${ask}` });
@@ -205,8 +183,7 @@ it('a cost reading past the reservation is spent in full, and the next run that 
 
 it("a resolver's answer whose reservation failed to append strands no money, and its retry, past the ask's deadline and in a reopened ledger, starts the run", async () => {
   let failOnce = true;
-  const flaky: RecordStore = {
-    ...wrap(record),
+  const flaky = wrap(record, {
     append: async (connection, event) => {
       if (event.kind === 'spend.reserved' && failOnce) {
         failOnce = false;
@@ -214,7 +191,7 @@ it("a resolver's answer whose reservation failed to append strands no money, and
       }
       return record.append(connection, event);
     },
-  };
+  });
   const resolving = await openLedger({ record: flaky, asks, now, price });
   const work = await resolving.approve(card, { scope: { kind: 'work', ref: 'paid-checks' }, cap_usd: 10, ends: T0 + 3 * DAY });
   const asked = await resolving.request(core, run('a', 'windoliver/deepbuild#77'));

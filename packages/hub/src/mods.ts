@@ -2,12 +2,12 @@
 // the facts' overriding event (tool.check) answers after the PreToolUse hooks, so it can approve a call deep-hook
 // denied, unless one of the facts' cases holds the deny. A home's mods are read from Claude Code's plugin list and
 // each plugin's `claude plugin validate` lines, never by loading a mod's code.
-import { execFile } from 'node:child_process';
 import { accessSync, constants, existsSync, readdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, delimiter, join } from 'node:path';
 import { readFacts } from '@deepbuild/adapters';
 import { isRecord as isObj } from '@deepbuild/contracts';
+import { ran as runProgram, type Ran } from './run-program.js';
 
 type Obj = Record<string, unknown>;
 
@@ -82,14 +82,7 @@ export function homeOfTranscript(transcript: string): string | undefined {
  * Runs claude with no traffic of its own: plugin list, validate and auth status each reach its API host otherwise, and
  * DeepBuild sends nothing anywhere by default.
  */
-function run(claude: string, args: string[], env: NodeJS.ProcessEnv, cwd?: string): Promise<{ code: number | null; out: string; err: string } | null> {
-  return new Promise((done) => {
-    execFile(claude, args, { timeout: 10_000, encoding: 'utf8', env: { ...env, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' }, maxBuffer: 16 << 20, ...(cwd ? { cwd } : {}) }, (error, out, err) => {
-      if (error && (error as NodeJS.ErrnoException).code === 'ENOENT') return done(null);
-      done({ code: error ? (typeof error.code === 'number' ? error.code : null) : 0, out: String(out), err: String(err) });
-    });
-  });
-}
+const run = (claude: string, args: string[], env: NodeJS.ProcessEnv, cwd?: string): Promise<Ran | null> => runProgram(claude, args, { timeout: 10_000, env: { ...env, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' }, maxBuffer: 16 << 20, ...(cwd ? { cwd } : {}) });
 /**
  * What each of a plugin's hooks modules lists after `prefix`, as `❯ ./register.ts hooks: tool.check`, joined; a bare
  * line that starts with it counts too, but no `❯` line without a module, which is a manifest finding such as

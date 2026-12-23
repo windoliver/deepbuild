@@ -13,7 +13,7 @@ import { takeLock } from './lock.js';
 import { dropTestSettings, hubAddress, hubControl, installedRoot, rootOf, type Root } from './paths.js';
 import { activePlant } from './plant.js';
 import { Devices } from './trusted.js';
-import { startOf, type VfsSettings } from './wire.js';
+import { thisProcess, type VfsSettings } from './wire.js';
 import { copySynced, disk, type Durable, syncPath, testVfs, writeSynced } from './vfs.js';
 
 /** The folders a backup holds beside the record. */
@@ -96,7 +96,7 @@ export async function restoreCommand(args: readonly string[]): Promise<number> {
     dropTestSettings(root.dir);
     const durable = process.env.DEEP_HUB_TEST_VFS ? testVfs(JSON.parse(process.env.DEEP_HUB_TEST_VFS) as VfsSettings) : disk;
     const confirmer = new Confirmer({ devices: new Devices(root.devices), key: root.confirmKey, ...(process.env.DEEP_HUB_TEST_CONFIRM ? { stub: process.env.DEEP_HUB_TEST_CONFIRM } : {}), ...(process.env.DEEP_HUB_TEST_POLKIT ? { polkit: process.env.DEEP_HUB_TEST_POLKIT } : {}), ...(process.env.DEEP_HUB_TEST_HELLO ? { hello: process.env.DEEP_HUB_TEST_HELLO } : {}) });
-    const self = { pid: process.pid, start: (await startOf(process.pid)) ?? '' };
+    const self = await thisProcess();
     const sentence = cut === undefined
       ? `restore DeepBuild's record from ${folder}, replacing the one in ${root.dir}${lossSaid(restoreLoss(from, root.ledger), keeps)}${keeps ? keptSaid(root, folder) : ''}`
       : `finish restoring DeepBuild's record from ${folder} into ${root.dir}, a restore cut off midway${keeps ? `; the record it replaced is kept in ${root.kept}` : ''}`;

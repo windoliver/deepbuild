@@ -1,14 +1,10 @@
 import { createHash } from 'node:crypto';
-import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, expect, it } from 'vitest';
-import { openAsks } from '@deepbuild/asks';
 import { openEvidenceStore } from '@deepbuild/evidence';
-import { openRecord } from '@deepbuild/record';
-import { openSupervisor } from '@deepbuild/supervisor';
-import { openExtensionHost, openTrust, packageDigest } from '../src/index.js';
-import { cleanup, closing, temp } from './package.js';
+import { packageDigest } from '../src/index.js';
+import { cleanup, openCore, openHost, passing } from './package.js';
 
 afterAll(cleanup);
 
@@ -17,18 +13,11 @@ const PNG: string = new URL('../../jobs/asset-tools/pixel/png.mjs', import.meta.
 const [DARK, LIGHT] = [[0x3d, 0x6b, 0x34, 255], [0x74, 0xa8, 0x4a, 255]];
 
 it('tiles.seams fails a shaded tile through the host, and the evidence it cites is in the store', async () => {
-  const dir = temp();
-  const record = await openRecord({ path: join(dir, 'ledger.db'), now: Date.now });
-  const asks = await openAsks({ record, now: Date.now, deliver: () => undefined });
-  const supervisor = await openSupervisor({ record, asks, now: Date.now, settings: { asks: { unblock: { deadline_ms: 86_400_000 } } } });
+  const core = await openCore();
+  const { dir, asks } = core;
   const evidence = await openEvidenceStore({ root: join(dir, 'evidence'), now: Date.now });
-  closing.push(record, supervisor);
-  mkdirSync(join(dir, 'home'));
-  const h = await openExtensionHost({ record, supervisor, trust: await openTrust({ record, now: Date.now }), home: join(dir, 'home'), release: [{ id: 'deepbuild/asset-tools', version: '1.0.0', digest: packageDigest(FOLDER) }], now: Date.now, asks, evidence });
-  closing.push(h);
-  await h.ready();
-  const p = await h.install({ from: FOLDER, builtBy: null });
-  expect((await h.check(p)).passed).toBe(true);
+  const h = await openHost(core, { asks, evidence, release: [{ id: 'deepbuild/asset-tools', version: '1.0.0', digest: packageDigest(FOLDER) }] });
+  const p = await passing(h, { from: FOLDER, builtBy: null });
   const load = await h.load(p);
   expect(load.status === 'loaded' && load.place).toBe('hub');
 

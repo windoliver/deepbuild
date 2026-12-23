@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { PlanInput } from '@deepbuild/asks';
 import type { ModelReach, ModelService, ServiceAt } from '@deepbuild/extension-host';
+import { authorityAsk } from './authority-ask.js';
 
 type Obj = Record<string, unknown>;
 const DAY = 86_400_000;
@@ -73,12 +74,8 @@ export class HostServices implements ModelReach {
         const held = this.asked()[at];
         if (held) return held;
         const key = sha(`host.open:${at}`);
-        const ask = await this.o.raise('host.open', {
-          kind: 'authority', may_answer: 'trusted_path',
-          question: `Use the service on ${host} at port ${port} for ${service.piece}'s model ${service.model}? It listens on ${wide.join(', ')}, wider than localhost, so anything that reaches ${host} reaches it.`,
-          options: [{ id: 'allow', label: `Use it on ${host}`, decision: 'allow' }, { id: 'decline', label: "Don't", decision: 'deny' }],
-          recommended: null, deadline: this.o.now() + DAY, fallback: 'you', default: 'decline', provisional: false, owner: 'you', key, pinned_to: { kind: 'evidence', ref: key },
-        }, { steps: [{ does: `Send model jobs to the service on ${host} at port ${port}, which listens on ${wide.join(', ')}, with its API key`, changes: [`${host}: the service at port ${port} stays open beyond localhost`], undo: `Bind the service to 127.0.0.1 on ${host}`, public: false, cost: 0 }], diff: key });
+        const question = `Use the service on ${host} at port ${port} for ${service.piece}'s model ${service.model}? It listens on ${wide.join(', ')}, wider than localhost, so anything that reaches ${host} reaches it.`;
+        const ask = await this.o.raise('host.open', authorityAsk(question, ['allow', `Use it on ${host}`], ['decline', "Don't"], this.o.now() + DAY, key), { steps: [{ does: `Send model jobs to the service on ${host} at port ${port}, which listens on ${wide.join(', ')}, with its API key`, changes: [`${host}: the service at port ${port} stays open beyond localhost`], undo: `Bind the service to 127.0.0.1 on ${host}`, public: false, cost: 0 }], diff: key });
         const asked: Asked = { ask, decision: null };
         this.keep(at, asked);
         return asked;

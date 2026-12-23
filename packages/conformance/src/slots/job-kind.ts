@@ -3,10 +3,9 @@
 // (the name of the first that fails, or null) and `job` what the hub hands back (the outputs an item may name, or the
 // check that failed and none). The kit holds the two things the slot's rules are about: a tool joins only once it
 // writes each qualification fixture's expected bytes, and a run whose output fails a check names no output.
-import type { JsonValue } from '@deepbuild/contracts';
 import type { Random } from '../generator.js';
-import { fail } from '../slot-types.js';
-import type { Fixture, PlantedFill, SlotCase, SlotFill, SlotKitImpl, SlotRule } from '../slot-types.js';
+import { caseOf, fail, fixturesOf, plant, rulesOf } from '../slot-types.js';
+import type { PlantedFill, SlotCase, SlotFill, SlotKitImpl } from '../slot-types.js';
 import { object, word } from './shared.js';
 
 const JOB = 'job.kind@1';
@@ -28,7 +27,6 @@ const RULES = {
   bytes: { id: 'qualified-bytes', rule: 'A tool joins its kind only once it writes each qualification fixture\'s expected bytes.', message: 'wrote other bytes than a fixture expects' },
   checked: { id: 'checked-before-named', rule: 'An output reaches an item only after every output check of its kind passes: a run whose output fails one names no output and names that check.', message: 'named an output that failed an output check' },
 };
-const rules: SlotRule[] = Object.values(RULES).map(({ id, rule }) => ({ id, rule }));
 
 type Fault = 'none' | 'lowercases-last-letter' | 'names-before-checks';
 /** test.upper's reference: upper-case the text, or lower-case it; its output check refuses any lower-case letter. */
@@ -51,13 +49,12 @@ function reference(fault: Fault = 'none'): JobKindFill {
   };
 }
 
-const plant = (name: Fault & string, breaks: keyof typeof RULES, codes: string[]): PlantedFill<JobKindFill> => ({ name, message: RULES[breaks].message, codes, breaks: RULES[breaks].id, fill: reference(name) });
 const plantedFills = (): PlantedFill<JobKindFill>[] => [
-  plant('lowercases-last-letter', 'bytes', ['fixture_mismatch']),
-  plant('names-before-checks', 'checked', ['named_unchecked']),
+  plant('lowercases-last-letter', RULES.bytes, ['fixture_mismatch'], reference('lowercases-last-letter')),
+  plant('names-before-checks', RULES.checked, ['named_unchecked'], reference('names-before-checks')),
 ];
 
-const toCase = (id: string, part: 'fixed' | 'seeded', input: Input): SlotCase => ({ id, part, input: input as unknown as JsonValue, expected: null });
+const toCase = caseOf<Input>;
 // The kind's qualification fixtures first, then a run whose output fails the check, so each planted fill is refused at
 // the first case its rule reads.
 const cases: SlotCase[] = [
@@ -65,7 +62,6 @@ const cases: SlotCase[] = [
   toCase('fx-route', 'fixed', { params: { case: 'upper' }, inputs: { text: 'route 66' }, expect: { text: 'ROUTE 66' } }),
   toCase('lower-fails-check', 'fixed', { params: { case: 'lower' }, inputs: { text: 'ABC' }, expect: null }),
 ];
-const fixtures: Fixture[] = cases.map(({ id, input, expected }) => ({ id, input, expected }));
 
 /** Words from the draw: one a qualified tool upper-cases, one whose lower-case output fails the check. */
 const generate = (random: Random): SlotCase[] => {
@@ -96,6 +92,6 @@ function* judge(fill: JobKindFill, c: SlotCase): Generator<() => unknown, void, 
 }
 
 export const jobKindKit = (): SlotKitImpl<JobKindFill> => ({
-  slot: JOB, fills: 'many', revision: 1, rules, fixtures, planted: plantedFills(),
+  slot: JOB, fills: 'many', revision: 1, rules: rulesOf(RULES), fixtures: fixturesOf(cases), planted: plantedFills(),
   clean: () => [reference()], generate, judge,
 });

@@ -11,13 +11,13 @@
 // A fail_closed entry that names a program or an effect class must also deny its planted call with the program
 // computed by the line (#1097).
 import { execFile } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { factsFiles, readFacts } from '@deepbuild/adapters/unchecked';
 import { isRecord as isObj } from '@deepbuild/contracts/json';
 import { callAsYou } from './client.js';
 import { writeRulesBin } from './rules-bin.js';
+import { factsNow } from './socket-adapters.js';
 import { writeSynced } from './vfs.js';
 import type { Plant } from './wire.js';
 
@@ -136,13 +136,9 @@ export async function provenGuards(dir: string, deepHook: string): Promise<{ nam
 }
 
 function hookTables(): { tools: Obj; agents?: Obj } {
-  const folder = process.env.DEEP_HUB_TEST_FACTS;
-  const files: [string, unknown][] = folder
-    ? readdirSync(folder).filter((f) => f.endsWith('.facts.json')).sort().map((f) => [f, JSON.parse(readFileSync(join(folder, f), 'utf8')) as unknown])
-    : factsFiles().map((f) => [f, readFacts(f)]);
   const tools: Obj = {};
   let agents: Obj | undefined;
-  for (const [file, facts] of files) {
+  for (const [file, facts] of factsNow()) {
     if (!isObj(facts)) continue;
     if (file === 'hooks.facts.json' && isObj(facts.agents)) agents = facts.agents;
     const kinds = isObj(facts.toolKinds) && isObj(facts.toolKinds.tools) ? facts.toolKinds.tools : {};

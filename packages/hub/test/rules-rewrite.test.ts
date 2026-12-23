@@ -5,16 +5,14 @@ import net from 'node:net';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
-import { hookLine, send, withHub } from './hub.js';
+import { bashCall, send, withHub } from './hub.js';
 
 const SESSION = '6f1c2b9e-1111-4222-8333-444455552204';
 const GUARD = { match: 'kill:by-name', scope: 'all_repos', mode: 'block', reason: 'Killing by name can stop another session.', next_step: 'Kill by PID.', fail_closed: true };
 const RULES = `${JSON.stringify({ v: 1, entries: { 'no-kill-by-name': GUARD }, classes: { 'mcp__x__send': 'send' } }, null, 2)}\n`;
 
 /** A PreToolUse as deep-hook writes it for a Bash call it matched against nothing. */
-function request(id: string, command: string): string {
-  return hookLine(id, 'PreToolUse', { session_id: SESSION, cwd: '/tmp', hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command }, tool_use_id: `toolu_${id}` });
-}
+const request = (id: string, command: string) => bashCall(SESSION, id, command);
 
 /** The entries rules.json holds now. The hub installs entries of its own beside the test's, so the file is never compared whole. */
 const entries = (file: string) => (JSON.parse(readFileSync(file, 'utf8')) as { entries: Record<string, unknown> }).entries;

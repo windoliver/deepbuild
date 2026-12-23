@@ -8,7 +8,8 @@ import { dirname, join } from 'node:path';
 import { endpoint, hubControl, installedRoot, rootOf, rootToken } from './paths.js';
 import { checkCompat, type Hello } from './compat.js';
 import { refusedGeneration, StaleHub } from './generations.js';
-import { CONTRACT, startOf, type Refusal } from './wire.js';
+import { fromRecordFile } from './record-file.js';
+import { CONTRACT, thisProcess, type Refusal } from './wire.js';
 
 type Obj = Record<string, unknown>;
 /** The hub's answer to one call: its result, or its refusal. */
@@ -39,13 +40,7 @@ export async function notAnswering(socket?: string): Promise<string> {
   const ledger = [...(socket ? [join(dirname(socket), 'ledger.db')] : []), root.ledger].find((p) => existsSync(p));
   if (ledger) {
     try {
-      const { default: Database } = await import('better-sqlite3');
-      const db = new Database(ledger, { readonly: true, fileMustExist: true });
-      try {
-        since = (db.prepare('SELECT ts FROM events ORDER BY log_pos DESC LIMIT 1').get() as { ts: number } | undefined)?.ts;
-      } finally {
-        db.close();
-      }
+      since = await fromRecordFile(ledger, (db) => (db.prepare('SELECT ts FROM events ORDER BY log_pos DESC LIMIT 1').get() as { ts: number } | undefined)?.ts);
     } catch { /* a record that can't be read says nothing of since when */ }
   }
   return notAnsweringSince(since);
@@ -138,7 +133,7 @@ export async function call(socket: string, token: string, method: string, params
 export async function handleRead(root: string, params: Obj): Promise<Obj | undefined> {
   const at = rootOf(root);
   try {
-    const reply = await call(at.socket, rootToken(at), 'handle.read', params, { pid: process.pid, start: (await startOf(process.pid)) ?? '' });
+    const reply = await call(at.socket, rootToken(at), 'handle.read', params, await thisProcess());
     return 'error' in reply ? { refused: reply.error.remediation } : reply.result;
   } catch {
     return undefined;
@@ -148,27 +143,30 @@ export async function handleRead(root: string, params: Obj): Promise<Obj | undef
 /** Refusals that leave nothing done and nothing decided: not confirmed, an agent's command, or a hub that couldn't. */
 export const UNDECIDED_CODES = new Set(['unconfirmed', 'role', 'unavailable']);
 
+export async function resultOrExit(ask: (socket: string, token: string) => Promise<Reply>, exit: (code: string) => number): Promise<Obj | number> {
+  let reply: Reply;
+  try {
+    const { path: socket, token } = hubControl();
+    reply = await ask(socket, token);
+  } catch (error) {
+    return notAnswered(error);
+  }
+  if ('result' in reply) return reply.result;
+  process.stderr.write(`${reply.error.remediation}\n`);
+  return exit(reply.error.code);
+}
+
 /**
  * One call to the installed hub as this process, so its peer check can tell whether an agent's process tree runs it:
  * the result of a call the hub did, or, once stderr says why, the exit code of one it didn't: 1 refused, 2 refused
  * at the door, 3 not decided.
  */
 export async function callAsYou(method: string, params: Obj): Promise<Obj | number> {
-  let reply: Reply;
-  try {
-    const { path: socket, token } = hubControl();
-    const peer = { pid: process.pid, start: (await startOf(process.pid)) ?? '' };
-    reply = await withPrompt(() => call(socket, token, method, params, peer));
-  } catch (error) {
-    return notAnswered(error);
-  }
-  if ('error' in reply) {
-    process.stderr.write(`${reply.error.remediation}\n`);
-    return UNDECIDED_CODES.has(reply.error.code) ? 3 : 2;
-  }
-  if (reply.result.status === 'refused') {
-    process.stderr.write(`REFUSED: ${String(reply.result.reason)}\n`);
-    return 1;
-  }
-  return reply.result;
+  const result = await resultOrExit(async (socket, token) => {
+    const peer = await thisProcess();
+    return withPrompt(() => call(socket, token, method, params, peer));
+  }, (code) => UNDECIDED_CODES.has(code) ? 3 : 2);
+  if (typeof result === 'number' || result.status !== 'refused') return result;
+  process.stderr.write(`REFUSED: ${String(result.reason)}\n`);
+  return 1;
 }

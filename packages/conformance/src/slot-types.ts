@@ -8,8 +8,8 @@ import type { Random } from './generator.js';
 import type { Verdict } from './types.js';
 
 /** What a check run came to, run.finished@1's closed list; the core, never the runner, matches it to a verdict. */
-export type RunOutcome = 'passed' | 'failed' | 'ran_nothing' | 'missing' | 'overran' | 'stopped' | 'uncounted';
-export const RUN_OUTCOMES: readonly RunOutcome[] = ['passed', 'failed', 'ran_nothing', 'missing', 'overran', 'stopped', 'uncounted'];
+export const RUN_OUTCOMES = ['passed', 'failed', 'ran_nothing', 'missing', 'overran', 'stopped', 'uncounted'] as const;
+export type RunOutcome = (typeof RUN_OUTCOMES)[number];
 
 /** A fill for a hub slot other than adapter@1: its slot, the kit revision it declares, a variant where the slot names several, and its methods. */
 export interface SlotFill { slot: string; revision: number; variant?: string; [member: string]: unknown }
@@ -58,6 +58,10 @@ export class Finding extends Error {
 }
 /** A case's finding under one of the kit's rules: `${message}: ${detail}`, so a planted fill's message leads it. */
 export const fail = (message: string, codes: string[], detail?: string): Finding => new Finding('FAIL', detail ? `${message}: ${detail}` : message, codes);
+export const plant = <F extends SlotFill>(name: string, rule: SlotRule & { message: string }, codes: string[], fill: F): PlantedFill<F> => ({ name, message: rule.message, codes, breaks: rule.id, fill });
+export const rulesOf = (table: Record<string, SlotRule>): SlotRule[] => Object.values(table).map(({ id, rule }) => ({ id, rule }));
+export const caseOf = <I>(id: string, part: 'fixed' | 'seeded', input: I): SlotCase => ({ id, part, input: input as unknown as JsonValue, expected: null });
+export const fixturesOf = (cases: SlotCase[]): Fixture[] => cases.map(({ id, input, expected }) => ({ id, input, expected }));
 
 /** A shipped kit with what the runner needs beside the public data: its reference fills, its generator and its judge. */
 export interface SlotKitImpl<F extends SlotFill = SlotFill> extends SlotKit<F> {

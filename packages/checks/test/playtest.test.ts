@@ -61,11 +61,31 @@ function drive(plant: string | null): (line: Record<string, unknown>) => Promise
   };
 }
 
+function replicas(mazes: Record<string, object>): (plant: string | null) => Play {
+  needsMac();
+  const built = spawnSync('cargo', ['build', '--locked', '-p', 'deep-replica', '--bin', 'deep-drive', '--features', 'env-plants'], { cwd: REPO, stdio: 'inherit' });
+  expect(built.status, 'deep-drive builds').toBe(0);
+  const drives = new Map<string, ReturnType<typeof drive>>();
+  const seen = new Map<string, Promise<PlayAnswer>>();
+  return (plant) => async (piece, run) => {
+    const key = JSON.stringify([plant, piece, run]);
+    if (!seen.has(key)) {
+      if (!drives.has(plant ?? '')) drives.set(plant ?? '', drive(plant));
+      seen.set(key, drives.get(plant ?? '')!({ call: 'play', ...mazes[piece.slice(0, piece.lastIndexOf('@'))], ...run }).then((r) => {
+        if (r['ok'] !== true) throw Error(JSON.stringify(r['error']));
+        return r as unknown as PlayAnswer;
+      }));
+    }
+    return seen.get(key)!;
+  };
+}
+
+const play = (o: Partial<PlayAnswer>): PlayAnswer => ({
+  steps: 10, step: 1, track: '', entries: [], values: {}, trap: null, bot_trap: null, step_times: [], fuel: {}, ceilings: {}, checkpoints: [], final: '', frames: [], ...o,
+});
+
 describe('the playtest kit', () => {
   it('judges a run from what it recorded: the earliest failure decides, a bot\'s trap makes it invalid', () => {
-    const play = (o: Partial<PlayAnswer>): PlayAnswer => ({
-      steps: 10, step: 1, track: '', entries: [], values: {}, trap: null, bot_trap: null, step_times: [], fuel: {}, ceilings: {}, checkpoints: [], final: '', frames: [], ...o,
-    });
     const at = (cells: number[][]) => play({ values: { pos: cells, won: cells.map(() => [0]) } });
     expect(outcomeOf(at([[0, 0], [1, 0], [1, 0], [1, 0], [1, 0], [2, 0]]), [], { measure: 'pos', by: 1, within: 3 })).toMatchObject({ kind: 'stuck', from_step: 1, step: 4 });
     expect(outcomeOf(play({ fuel: { maze: [1, 9, 9] }, ceilings: { maze: 5 }, trap: { step: 2 } }), [], undefined)).toMatchObject({ kind: 'over_budget', step: 1, fuel: 9, ceiling: 5 });
@@ -74,61 +94,37 @@ describe('the playtest kit', () => {
 
   // #1047: a run from a save lists what it recorded from the save's step, which its first checkpoint names.
   it('judges a run from a save by the piece\'s own steps', () => {
-    const play = (o: Partial<PlayAnswer>): PlayAnswer => ({
-      steps: 6, step: 1, track: '', entries: [], values: { pos: [[0, 0], [1, 0], [1, 0], [1, 0], [1, 0], [2, 0]] }, trap: null, bot_trap: null, step_times: [], fuel: {}, ceilings: {},
-      checkpoints: [{ step: 1800, hash: '' }], final: '', frames: [], ...o,
-    });
+    const saved = { steps: 6, values: { pos: [[0, 0], [1, 0], [1, 0], [1, 0], [1, 0], [2, 0]] }, checkpoints: [{ step: 1800, hash: '' }] };
     const stuck = { measure: 'pos', by: 1, within: 3 };
-    expect(outcomeOf(play({}), [], stuck)).toMatchObject({ kind: 'stuck', from_step: 1801, step: 1804 });
-    expect(outcomeOf(play({ trap: { step: 1802 } }), [], stuck)).toMatchObject({ kind: 'trap', step: 1802 });
-    expect(outcomeOf(play({ fuel: { maze: [1, 9, 9] }, ceilings: { maze: 5 } }), [], undefined)).toMatchObject({ kind: 'over_budget', step: 1801 });
-    expect(outcomeOf(play({}), [{ name: 'far', at: (values, k) => (values['pos']?.[k] as number[])[0] === 2 }], undefined)).toEqual({ kind: 'reached', step: 1805 });
-    expect(outcomeOf(play({}), [], undefined)).toEqual({ kind: 'ended', step: 1806 });
-    const soak = play({ step_times: [1e6, 2e6, 3e6, 9e6, 5e6, 6e6], memory: [{ step: 1802, bytes: 65_536 }, { step: 1805, bytes: 131_072 }] });
+    expect(outcomeOf(play(saved), [], stuck)).toMatchObject({ kind: 'stuck', from_step: 1801, step: 1804 });
+    expect(outcomeOf(play({ ...saved, trap: { step: 1802 } }), [], stuck)).toMatchObject({ kind: 'trap', step: 1802 });
+    expect(outcomeOf(play({ ...saved, fuel: { maze: [1, 9, 9] }, ceilings: { maze: 5 } }), [], undefined)).toMatchObject({ kind: 'over_budget', step: 1801 });
+    expect(outcomeOf(play(saved), [{ name: 'far', at: (values, k) => (values['pos']?.[k] as number[])[0] === 2 }], undefined)).toEqual({ kind: 'reached', step: 1805 });
+    expect(outcomeOf(play(saved), [], undefined)).toEqual({ kind: 'ended', step: 1806 });
+    const soak = play({ ...saved, step_times: [1e6, 2e6, 3e6, 9e6, 5e6, 6e6], memory: [{ step: 1802, bytes: 65_536 }, { step: 1805, bytes: 131_072 }] });
     expect(windowsOf(soak, 3)).toEqual([{ window: 1, from: 1800, to: 1802, memory: 65_536, p99_ms: 3 }, { window: 2, from: 1803, to: 1805, memory: 131_072, p99_ms: 9 }]);
   });
 
   it('never passes a non-finite value or expression: out of range, no goal reached, an always rule broken, an order rule\'s first unmet', () => {
-    const play = { values: { score: 'g.score', denom: 'g.denom', hp: 'g.hp', won: 'g.won' } };
+    const reads = { values: { score: 'g.score', denom: 'g.denom', hp: 'g.hp', won: 'g.won' } };
     expect(outOfRange([NaN], [0, 100])).toEqual({ step: 0, row: 0, value: NaN });
     expect(outOfRange([[50, NaN]], [0, 100])).toEqual({ step: 0, row: 1, value: NaN });
     expect(outOfRange([[50], [null]], [0, 100])).toEqual({ step: 1, row: 0, value: NaN });
     expect(outOfRange([[50, -Infinity]], [0, 100])).toEqual({ step: 0, row: 1, value: -Infinity });
     expect(outOfRange([[0, 100]], [0, 100])).toBeUndefined();
     const values = { 'g.score': [NaN, 0], 'g.denom': [0, 0], 'g.hp': [-1, null], 'g.won': [0, 1] };
-    for (const when of ['score', 'score / denom', 'sqrt(hp)', 'hp == 1 || score', '!(score == 3)', 'score ? 1 : 1', 'hp / 0 > 1', 'mod(hp, 0)']) expect(goalTest(when, play).at(values, 0), when).toBe(false);
-    expect(goalTest('score != 3 || denom == 0', play).at(values, 1)).toBe(true);
-    expect(goalTest('hp == 0', play).at(values, 1)).toBe(false);
-    const answer = (v: Record<string, unknown[]>): PlayAnswer => ({
-      steps: 3, step: 1, track: '', entries: [], values: v, trap: null, bot_trap: null, step_times: [], fuel: {}, ceilings: {}, checkpoints: [{ step: 0, hash: '' }], final: '', frames: [],
-    });
-    const hp = answer({ 'g.hp': [[3], [NaN], [3]], 'g.won': [[0], [0], [1]] });
-    const always = (when: string) => rulesRead(hp, { always: [{ name: 'alive', when: ruleTest('alive', when, play) }], order: [] }).broken;
+    for (const when of ['score', 'score / denom', 'sqrt(hp)', 'hp == 1 || score', '!(score == 3)', 'score ? 1 : 1', 'hp / 0 > 1', 'mod(hp, 0)']) expect(goalTest(when, reads).at(values, 0), when).toBe(false);
+    expect(goalTest('score != 3 || denom == 0', reads).at(values, 1)).toBe(true);
+    expect(goalTest('hp == 0', reads).at(values, 1)).toBe(false);
+    const hp = play({ steps: 3, values: { 'g.hp': [[3], [NaN], [3]], 'g.won': [[0], [0], [1]] }, checkpoints: [{ step: 0, hash: '' }] });
+    const always = (when: string) => rulesRead(hp, { always: [{ name: 'alive', when: ruleTest('alive', when, reads) }], order: [] }).broken;
     for (const when of ['hp', 'hp != 0', '!(hp == 0)']) expect(always(when), when).toEqual([{ code: 'playtest.always', rule: 'alive', step: 1, values: { hp: NaN } }]);
-    const order = rulesRead(hp, { always: [], order: [{ name: 'hurt-first', first: ruleTest('hurt-first', 'hp != 3', play), then: ruleTest('hurt-first', 'won', play) }] });
+    const order = rulesRead(hp, { always: [], order: [{ name: 'hurt-first', first: ruleTest('hurt-first', 'hp != 3', reads), then: ruleTest('hurt-first', 'won', reads) }] });
     expect(order.broken).toEqual([{ code: 'playtest.order', rule: 'hurt-first', step: 2, values: { hp: 3, won: 1 } }]);
   });
 
   it('passes the clean maze, fails each twin with its code, and catches each planted runner', async () => {
-    needsMac();
-    const built = spawnSync('cargo', ['build', '--locked', '-p', 'deep-replica', '--bin', 'deep-drive', '--features', 'env-plants'], { cwd: REPO, stdio: 'inherit' });
-    expect(built.status, 'deep-drive builds').toBe(0);
-    const mazes = pieces();
-    const drives = new Map<string, ReturnType<typeof drive>>();
-    const seen = new Map<string, Promise<PlayAnswer>>();
-    const replica = (plant: string | null): Play => async (piece, run) => {
-      const maze = mazes[piece.slice(0, piece.lastIndexOf('@')) as keyof typeof mazes];
-      const key = JSON.stringify([plant, piece, run]);
-      if (!seen.has(key)) {
-        if (!drives.has(plant ?? '')) drives.set(plant ?? '', drive(plant));
-        seen.set(key, drives.get(plant ?? '')!({ call: 'play', ...maze, ...run }).then((r) => {
-          if (r['ok'] !== true) throw Error(JSON.stringify(r['error']));
-          return r as unknown as PlayAnswer;
-        }));
-      }
-      return seen.get(key)!;
-    };
-    const kit = playtestKit(replica);
+    const kit = playtestKit(replicas(pieces()));
     const clean = await runKit(kit, kit.clean()[0]!, { parts: ['fixed'] });
     expect(clean.cases.filter((c) => c.outcome !== 'PASS'), 'the reference passes every case').toEqual([]);
     for (const p of kit.planted) {
@@ -140,23 +136,7 @@ describe('the playtest kit', () => {
 
   // #556: grid.reach's kit, each planted runner caught by its fixture: opens-locks by the key inside its own vault.
   it('passes grid.reach\'s clean fixtures and catches each planted runner', async () => {
-    needsMac();
-    const built = spawnSync('cargo', ['build', '--locked', '-p', 'deep-replica', '--bin', 'deep-drive', '--features', 'env-plants'], { cwd: REPO, stdio: 'inherit' });
-    expect(built.status, 'deep-drive builds').toBe(0);
-    const kitPieces = reachPieces();
-    const play = drive(null);
-    const seen = new Map<string, Promise<PlayAnswer>>();
-    const replica = (): Play => async (piece, run) => {
-      const key = JSON.stringify([piece, run]);
-      if (!seen.has(key)) {
-        seen.set(key, play({ call: 'play', ...kitPieces[piece.slice(0, piece.lastIndexOf('@'))], ...run }).then((r) => {
-          if (r['ok'] !== true) throw Error(JSON.stringify(r['error']));
-          return r as unknown as PlayAnswer;
-        }));
-      }
-      return seen.get(key)!;
-    };
-    const kit = reachKit(replica);
+    const kit = reachKit(replicas(reachPieces()));
     const clean = await runKit(kit, kit.clean()[0]!, { parts: ['fixed'] });
     expect(clean.cases.filter((c) => c.outcome !== 'PASS'), 'the reference passes every case').toEqual([]);
     for (const p of kit.planted) {

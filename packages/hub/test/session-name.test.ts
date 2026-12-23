@@ -5,8 +5,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { expect, it } from 'vitest';
-import { ulid } from '../src/wire.js';
-import { client, hookLine, reply, session, withHub } from './hub.js';
+import { client, reply, session, withHub } from './hub.js';
+import { lineOf } from './typed-session.js';
 
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 type Answer = Record<string, any>;
@@ -14,8 +14,8 @@ type Answer = Record<string, any>;
 it('names a session by its first prompt, then its agent\'s title, then your Rename, and says why it reads as it does', async () => {
   const id = '7c4d5e60-2018-4222-8333-444455552018';
   await withHub(async (root, home) => {
-    const { work, transcript } = session(home, id);
-    const hook = (event: string, payload: object) => reply(join(root, 'hub.sock'), hookLine(ulid(Date.now()), event, { session_id: id, transcript_path: transcript, cwd: work, hook_event_name: event, ...payload }, { ppid: process.pid }));
+    const { work } = session(home, id);
+    const hook = (event: string, payload: Record<string, unknown>) => reply(join(root, 'hub.sock'), lineOf(home, id, event, payload));
     await hook('SessionStart', { source: 'startup' });
     await hook('UserPromptSubmit', { prompt: 'fix the flaky checkout test\nit fails one run in five' });
     const token = readFileSync(join(root, 'control.token'), 'utf8').trim();

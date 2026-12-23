@@ -17,7 +17,9 @@ const fixture = (name: string): Record<string, JsonValue> =>
 
 const dirs: string[] = [];
 const records: RecordStore[] = [];
+const slicers: { close(): void }[] = [];
 afterEach(async () => {
+  for (const slicer of slicers.splice(0)) slicer.close();
   for (const record of records.splice(0)) await record.close();
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
@@ -69,35 +71,29 @@ const linked = (slice: Slice): string[] => (slice.links ?? []).map((link) => `${
 test('each slice links what the record refers to from its source: a session, an ask, a run and a decision', async () => {
   const r = await recordWithOneSession();
   const slicer = await openSlicer(r.dir);
-  try {
-    const session = await slicer.read(HANDLE);
-    expect(linked(session)).toEqual([`ask ${r.answered}`, `ask ${r.decided}`, `run ${r.run}`, `decision ${r.decision}`, `evidence ${r.cited}`]);
-    expect(session.text).toBe('The api store is what is left to settle.');
-    expect(linked(await slicer.read(r.answered))).toEqual([`session ${HANDLE}`, `decision ${r.decision}`]);
-    expect(linked(await slicer.read(r.decided))).toEqual([`session ${HANDLE}`, `decision ${r.decision}`]);
-    expect(linked(await slicer.read(r.run))).toEqual([`session ${HANDLE}`, `evidence ${r.produced}`]);
-    expect(linked(await slicer.read(r.decision))).toEqual([`ask ${r.answered}`, `ask ${r.decided}`]);
-    expect(linked(await slicer.read(`${HANDLE}#m0`))).toEqual([]);
-    for (const handle of [HANDLE, r.answered, r.run, r.decision]) expect(validate('reading.slice@2', await slicer.read(handle)), handle).toMatchObject({ ok: true });
-  } finally {
-    slicer.close();
-  }
+  slicers.push(slicer);
+  const session = await slicer.read(HANDLE);
+  expect(linked(session)).toEqual([`ask ${r.answered}`, `ask ${r.decided}`, `run ${r.run}`, `decision ${r.decision}`, `evidence ${r.cited}`]);
+  expect(session.text).toBe('The api store is what is left to settle.');
+  expect(linked(await slicer.read(r.answered))).toEqual([`session ${HANDLE}`, `decision ${r.decision}`]);
+  expect(linked(await slicer.read(r.decided))).toEqual([`session ${HANDLE}`, `decision ${r.decision}`]);
+  expect(linked(await slicer.read(r.run))).toEqual([`session ${HANDLE}`, `evidence ${r.produced}`]);
+  expect(linked(await slicer.read(r.decision))).toEqual([`ask ${r.answered}`, `ask ${r.decided}`]);
+  expect(linked(await slicer.read(`${HANDLE}#m0`))).toEqual([]);
+  for (const handle of [HANDLE, r.answered, r.run, r.decision]) expect(validate('reading.slice@2', await slicer.read(handle)), handle).toMatchObject({ ok: true });
 });
 
 test("a link's line is one line of the record's own words, cut at 120 characters", async () => {
   const r = await recordWithOneSession();
   const slicer = await openSlicer(r.dir);
-  try {
-    const lines = new Map((await slicer.read(HANDLE)).links!.map((link) => [link.handle, link.line]));
-    expect(lines.get(r.answered)).toBe('authority ask, answered: Keep the api store on SQLite or move it to plain files?');
-    expect(lines.get(r.decided)).toBe(`${`authority ask, decided: ${LONG_QUESTION}`.slice(0, 119)}…`);
-    expect(lines.get(r.run)).toBe('unit: passed');
-    expect(lines.get(r.decision)).toBe('active decision: plain files');
-    expect(lines.get(r.cited)).toBe('file, binary, 25 bytes');
-    expect((await slicer.read(r.run)).links![0]!.line).toBe('claude-code session on main, running');
-  } finally {
-    slicer.close();
-  }
+  slicers.push(slicer);
+  const lines = new Map((await slicer.read(HANDLE)).links!.map((link) => [link.handle, link.line]));
+  expect(lines.get(r.answered)).toBe('authority ask, answered: Keep the api store on SQLite or move it to plain files?');
+  expect(lines.get(r.decided)).toBe(`${`authority ask, decided: ${LONG_QUESTION}`.slice(0, 119)}…`);
+  expect(lines.get(r.run)).toBe('unit: passed');
+  expect(lines.get(r.decision)).toBe('active decision: plain files');
+  expect(lines.get(r.cited)).toBe('file, binary, 25 bytes');
+  expect((await slicer.read(r.run)).links![0]!.line).toBe('claude-code session on main, running');
 });
 
 test('deep read prints each link on a line, how many it left out and the command that lists them', async () => {
@@ -118,12 +114,9 @@ test('deep read prints each link on a line, how many it left out and the command
   expect(rest).toHaveLength(5);
   expect(rest!.slice(2)).toEqual([`${r.run}  run  unit: passed`, `${r.decision}  decision  active decision: plain files`, `${r.cited}  evidence  file, binary, 25 bytes`]);
   const slicer = await openSlicer(r.dir);
-  try {
-    await expect(slicer.read(HANDLE, 'l45')).rejects.toThrow(NotFound);
-    await expect(slicer.read(r.run, 'l0')).rejects.toThrow(NotFound);
-  } finally {
-    slicer.close();
-  }
+  slicers.push(slicer);
+  await expect(slicer.read(HANDLE, 'l45')).rejects.toThrow(NotFound);
+  await expect(slicer.read(r.run, 'l0')).rejects.toThrow(NotFound);
 });
 
 test('an answered ask reads back with the words of the option chosen, not its ID', async () => {

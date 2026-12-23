@@ -34,6 +34,19 @@ function shape(reply: Line): Line {
   return rest;
 }
 
+async function sentToThisHub(address: string, body: () => Promise<void>): Promise<void> {
+  const file = join(w.agent.home, '.deepbuild', 'config.json');
+  const kept = existsSync(file) ? readFileSync(file, 'utf8') : undefined;
+  const config = kept ? JSON.parse(kept) : {};
+  config.hub = { ...config.hub, address, use: { [realpathSync(w.session.cwd)]: `unix:${w.hub.socket}` } };
+  writeFileSync(file, JSON.stringify(config));
+  try {
+    await body();
+  } finally {
+    if (kept === undefined) rmSync(file); else writeFileSync(file, kept);
+  }
+}
+
 let w: HubWorld;
 beforeAll(async () => {
   if (!existsSync(HOOK)) throw Error(`BLOCKED: build deep-hook first (cargo build -p deep-hook): ${HOOK}`);
@@ -74,34 +87,20 @@ describe('deep-hook mcp actions answers as deep mcp actions does', () => {
   }, 120_000);
 
   it('a session in a worktree sent to a dev hub (hub.use) reaches that hub, as deep mcp does', async () => {
-    const file = join(w.agent.home, '.deepbuild', 'config.json');
-    const kept = existsSync(file) ? readFileSync(file, 'utf8') : undefined;
-    const config = kept ? JSON.parse(kept) : {};
     // The default address leads nowhere; only the worktree's entry names the hub that knows the session.
-    config.hub = { ...config.hub, address: `unix:${join(w.agent.home, 'nowhere.sock')}`, use: { [realpathSync(w.session.cwd)]: `unix:${w.hub.socket}` } };
-    writeFileSync(file, JSON.stringify(config));
-    try {
+    await sentToThisHub(`unix:${join(w.agent.home, 'nowhere.sock')}`, async () => {
       const r = await ask(w, 'rust', 'tools/call', { name: 'find_actions', arguments: { query: null } }, 'rust-use', 'actions-rust-use');
       expect(r.result?.isError, JSON.stringify(r).slice(0, 800)).toBe(false);
-    } finally {
-      if (kept === undefined) rmSync(file); else writeFileSync(file, kept);
-    }
+    });
   }, 120_000);
 
   it('hub.use reaches the dev hub even when hub.address isn\'t unix:<absolute path>, on both', async () => {
-    const file = join(w.agent.home, '.deepbuild', 'config.json');
-    const kept = existsSync(file) ? readFileSync(file, 'utf8') : undefined;
-    const config = kept ? JSON.parse(kept) : {};
-    config.hub = { ...config.hub, address: 'tcp:nowhere', use: { [realpathSync(w.session.cwd)]: `unix:${w.hub.socket}` } };
-    writeFileSync(file, JSON.stringify(config));
-    try {
+    await sentToThisHub('tcp:nowhere', async () => {
       for (const side of ['node', 'rust'] as const) {
         const r = await ask(w, side, 'tools/call', { name: 'find_actions', arguments: { query: null } }, `${side}-use-bad-address`, `actions-${side}-use-bad-address`);
         expect(r.result?.isError, `${side}: ${JSON.stringify(r).slice(0, 800)}`).toBe(false);
       }
-    } finally {
-      if (kept === undefined) rmSync(file); else writeFileSync(file, kept);
-    }
+    });
   }, 180_000);
 
   it('a plug-in action that throws is a failed call on both, not the hub unavailable', async () => {

@@ -2,7 +2,7 @@
 // the checkout itself), the approved statements found in it, and the result put together from the checker's
 // report: a closed run outcome, never a verdict.
 import { spawnSync } from 'node:child_process';
-import { closeSync, cpSync, existsSync, mkdtempSync, openSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { closeSync, cpSync, existsSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, join, relative, sep } from 'node:path';
 import type { CheckContext, Failure } from '@deepbuild/conformance';
@@ -36,10 +36,17 @@ export function exec(program: string, args: string[], cwd: string, env: NodeJS.P
 /** Build output and history a run never copies. */
 const SKIP = new Set(['.lake', 'target', '.git', 'node_modules']);
 /** A copy of a checkout the run builds in, so no build output or substituted statement lands in the checkout. */
-export function workCopy(from: string): string {
-  const dir = mkdtempSync(join(tmpdir(), 'deep-proof-'));
-  cpSync(from, dir, { recursive: true, filter: (src) => src === from || !SKIP.has(basename(src)) });
-  return dir;
+export function inCopy<T>(from: string, run: (work: string) => T, stopped: (error: Error) => T): T {
+  const work = mkdtempSync(join(tmpdir(), 'deep-proof-'));
+  cpSync(from, work, { recursive: true, filter: (src) => src === from || !SKIP.has(basename(src)) });
+  try {
+    return run(work);
+  } catch (error) {
+    if (error instanceof Overran || error instanceof Missing) return stopped(error);
+    throw error;
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
 }
 /** Every file under a folder whose name ends with one of `endings`, relative and sorted. */
 export function sources(dir: string, endings: readonly string[]): string[] {

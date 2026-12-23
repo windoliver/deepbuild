@@ -291,14 +291,19 @@ describe('a Codex heartbeat gone from the automations', () => {
   }, 120_000);
 });
 
+async function elsewhere(): Promise<{ h: Home; other: string; hub: Awaited<ReturnType<typeof startHub>> }> {
+  const h = makeHome();
+  const other = join(h.tmp, 'elsewhere');
+  mkdirSync(join(other, 'sessions'), { recursive: true });
+  const hub = await startHub(h);
+  const set = await deep(h, ['setup'], { CODEX_HOME: other });
+  expect(set.code, shown(set)).toBe(0);
+  return { h, other, hub };
+}
+
 describe('a Codex home set by CODEX_HOME at setup', () => {
   it('has its sessions verified, and its entries read, by a hub without that variable', async () => {
-    const h = makeHome();
-    const other = join(h.tmp, 'elsewhere');
-    mkdirSync(join(other, 'sessions'), { recursive: true });
-    const hub = await startHub(h);
-    const set = await deep(h, ['setup'], { CODEX_HOME: other });
-    expect(set.code, shown(set)).toBe(0);
+    const { h, other, hub } = await elsewhere();
     expect(existsSync(join(other, 'hooks.json'))).toBe(true);
     const t = newThread(h);
     t.transcript = join(other, 'sessions', `rollout-${t.id}.jsonl`);
@@ -311,15 +316,6 @@ describe('a Codex home set by CODEX_HOME at setup', () => {
 });
 
 describe('a Codex home set by CODEX_HOME at setup, later', () => {
-  async function elsewhere(): Promise<{ h: Home; other: string; hub: Awaited<ReturnType<typeof startHub>> }> {
-    const h = makeHome();
-    const other = join(h.tmp, 'elsewhere');
-    mkdirSync(join(other, 'sessions'), { recursive: true });
-    const hub = await startHub(h);
-    const set = await deep(h, ['setup'], { CODEX_HOME: other });
-    expect(set.code, shown(set)).toBe(0);
-    return { h, other, hub };
-  }
   it('is the one doctor reads for hooks = false', async () => {
     const { h, other } = await elsewhere();
     writeFileSync(join(other, 'config.toml'), `${readFileSync(join(other, 'config.toml'), 'utf8')}\n[features]\nhooks = false\n`);

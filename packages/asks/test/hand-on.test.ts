@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { openRecord, ulid, type Connection, type RecordStore } from '@deepbuild/record';
 import { openAsks } from '../src/index.js';
+import { signedApproval } from './ids.js';
 
 const T0 = Date.UTC(2026, 9, 20, 12, 0, 0);
 const sha = (text: string): string => createHash('sha256').update(text).digest('hex');
@@ -72,12 +73,7 @@ it('a signed approval is offered only to approvers who are people of its project
   const asks = await openAsks({ record, now: () => T0, deliver: () => undefined, home: dir });
   const where = { scope: 'repo:shop', project: 'repo:shop' };
   await record.append({ writer: 'hook', actor: 'carol', ...where, session: 'S1' }, { v: 1, id: '01K74G4B6D8F0H2K4M6P8R0T2B', kind: 'session.start', ts: T0, data: { agent: 'claude-code', worktree: path, branch: 'main', thread: 'S1' } });
-  const handle = await asks.raise({ writer: 'core', actor: 'carol', ...where, session: 'S1' }, 'approval.needed', {
-    kind: 'exception', may_answer: 'trusted_path', question: `Approve commit ${commit.slice(0, 12)}'s change to note.txt?`,
-    options: [{ id: 'signed', label: 'I signed and pushed the approval', decision: 'none' }, { id: 'later', label: 'Not now', decision: 'none' }],
-    recommended: 'signed', deadline: T0 + 48 * 3_600_000, fallback: 'you', default: 'later', provisional: false, owner: 'you',
-    key: sha(commit), pinned_to: { kind: 'commit', ref: commit },
-  });
+  const handle = await asks.raise({ writer: 'core', actor: 'carol', ...where, session: 'S1' }, 'approval.needed', signedApproval(commit, "'s change to note.txt", T0 + 48 * 3_600_000));
   expect((await asks.inbox()).find((r) => r.ask === handle)?.routes).toEqual(['bob']);
   expect((await asks.handTo(handle, 'bob', ['you', 'bob', 'maya', 'carol'])).to).toEqual(['maya']);
   await expect(asks.handOn({ writer: 'cli', actor: 'bob', ...where }, handle, 'dave', 'Dave signs these', ['you', 'bob', 'maya', 'carol'])).rejects.toThrow(/approvers list/);
@@ -108,12 +104,7 @@ it('a hand-on of an ask that leaves memory while its approvers are read is refus
   const where = { scope: 'repo:shop', project: 'repo:shop' };
   const hook = (session: string): Connection => ({ writer: 'hook', actor: 'carol', ...where, session });
   await record.append(hook('S1'), { v: 1, id: ulid(T0), kind: 'session.start', ts: T0, data: { agent: 'claude-code', worktree: path, branch: 'main', thread: 'S1' } });
-  const handle = await asks.raise({ writer: 'core', actor: 'carol', ...where, session: 'S1' }, 'approval.needed', {
-    kind: 'exception', may_answer: 'trusted_path', question: `Approve commit ${commit.slice(0, 12)}?`,
-    options: [{ id: 'signed', label: 'I signed and pushed the approval', decision: 'none' }, { id: 'later', label: 'Not now', decision: 'none' }],
-    recommended: 'signed', deadline: T0 + 48 * 3_600_000, fallback: 'you', default: 'later', provisional: false, owner: 'you',
-    key: sha(commit), pinned_to: { kind: 'commit', ref: commit },
-  });
+  const handle = await asks.raise({ writer: 'core', actor: 'carol', ...where, session: 'S1' }, 'approval.needed', signedApproval(commit, '', T0 + 48 * 3_600_000));
   await asks.answer({ writer: 'app', actor: 'you', ...where }, handle, { option: 'later' });
   await record.append(hook('S1'), { v: 1, id: ulid(T0), kind: 'session.end', ts: T0, data: { reason: 'other' } });
   const gate = join(dir, 'gate');

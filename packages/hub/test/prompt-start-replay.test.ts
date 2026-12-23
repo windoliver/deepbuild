@@ -3,11 +3,11 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { dirname, join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
 import { Conn, nextSeq, ulid } from '../../../tests/acceptance/16/helpers.js';
 import { until } from '../../../tests/acceptance/2068/helpers.js';
+import { rows } from './hub.js';
 
 it('starts when a live issue hook arrives after the startup spool was renamed', async () => {
   const home = mkdtempSync('/tmp/issue-start-');
@@ -25,7 +25,6 @@ it('starts when a live issue hook arrives after the startup spool was renamed', 
   if (!address || typeof address === 'string') throw Error('no forge address');
   let child: ChildProcess | undefined;
   let connection: Conn | undefined;
-  let db: DatabaseSync | undefined;
   try {
     mkdirSync(join(root, 'spool'), { recursive: true });
     writeFileSync(join(root, 'rules.json'), readFileSync(join(repo, 'crates/deep-hook/default-rules.json')));
@@ -48,11 +47,9 @@ it('starts when a live issue hook arrives after the startup spool was renamed', 
     release();
     await until(() => output.includes('"ready"'), 5000);
     expect(output, 'startup replay must not await a live settlement that needs ready first').toContain('"ready"');
-    db = new DatabaseSync(join(root, 'ledger.db'), { readOnly: true });
-    const copies = db.prepare('SELECT count(*) AS n FROM events WHERE id = ?').get(duplicate.id) as { n: number };
-    expect(copies.n, 'one identity across startup spool and live hook').toBe(1);
+    expect(rows(root, 'SELECT id FROM events WHERE id = ?', duplicate.id).length, 'one identity across startup spool and live hook').toBe(1);
   } finally {
-    connection?.close(); db?.close(); server.closeAllConnections();
+    connection?.close(); server.closeAllConnections();
     await new Promise<void>((done) => server.close(() => done()));
     if (child && child.exitCode === null && child.signalCode === null) {
       child.kill('SIGTERM');

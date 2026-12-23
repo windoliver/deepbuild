@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterAll, describe, expect, it } from 'vitest';
-import { hookLine, reply, send, session, withHub } from './hub.js';
+import { hookLine, reply, rows, send, session, withHub } from './hub.js';
 import { first } from './stream.js';
 
 const QUESTION = 'Shall I push the fix to main?';
@@ -36,10 +36,7 @@ async function unlistable(home: string, body: (projects: string) => Promise<void
     chmodSync(projects, 0o755);
   }
 }
-const copied = (root: string): string[] => {
-  const db = new DatabaseSync(join(root, 'ledger.db'), { readOnly: true });
-  try { return (db.prepare("SELECT json_extract(data, '$.session') AS s FROM events WHERE kind = 'transcript.archived'").all() as { s: string }[]).map((r) => r.s); } finally { db.close(); }
-};
+const copied = (root: string): string[] => rows<{ s: string }>(root, "SELECT json_extract(data, '$.session') AS s FROM events WHERE kind = 'transcript.archived'").map((r) => r.s);
 /** Whether the record's first `transcript.archived` comes before its first `ask.created`. */
 const copiedBeforeAsk = (root: string): boolean => {
   const db = new DatabaseSync(join(root, 'ledger.db'), { readOnly: true });

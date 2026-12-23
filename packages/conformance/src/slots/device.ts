@@ -1,7 +1,6 @@
-import type { JsonValue } from '@deepbuild/contracts';
 import type { Random } from '../generator.js';
-import { fail } from '../slot-types.js';
-import type { Fixture, PlantedFill, SlotCase, SlotFill, SlotKitImpl, SlotRule } from '../slot-types.js';
+import { caseOf, fail, fixturesOf, plant, rulesOf } from '../slot-types.js';
+import type { PlantedFill, SlotCase, SlotFill, SlotKitImpl } from '../slot-types.js';
 import { same } from './shared.js';
 
 const DEVICE = 'device.class@1';
@@ -19,7 +18,6 @@ interface DeviceFill extends SlotFill {
 }
 
 const RULE = { id: 'layout', rule: 'A plug-in\'s class is a fixed layout of integer fields of at most 256 B, and its bridge\'s entry is taken only when it fits that layout and each field lies in the range the class declares.', message: 'admitted an entry outside its class\'s layout or range' };
-const rules: SlotRule[] = [{ id: RULE.id, rule: RULE.rule }];
 
 const read = (layout: Layout, bytes: number[]): Record<string, number> | null => {
   if (bytes.length !== layout.bytes) return null;
@@ -46,18 +44,17 @@ const reference = (skipsRange = false): DeviceFill => ({
 });
 
 const plantedFills = (): PlantedFill<DeviceFill>[] => [
-  { name: 'skips-range', message: RULE.message, codes: ['device_out_of_range'], breaks: RULE.id, fill: reference(true) },
+  plant('skips-range', RULE, ['device_out_of_range'], reference(true)),
 ];
 
 const le16 = (v: number): number[] => [v & 255, (v >> 8) & 255];
-const toCase = (id: string, part: 'fixed' | 'seeded', bytes: number[]): SlotCase => ({ id, part, input: bytes as unknown as JsonValue, expected: null });
+const toCase = caseOf<number[]>;
 const cases: SlotCase[] = [
   toCase('inside', 'fixed', [...le16(900), ...le16(-900)]),
   toCase('outside', 'fixed', [...le16(901), ...le16(0)]),
   toCase('short', 'fixed', [1, 2, 3]),
   toCase('long', 'fixed', new Array<number>(CAP + 1).fill(0)),
 ];
-const fixtures: Fixture[] = cases.map(({ id, input, expected }) => ({ id, input, expected }));
 
 const generate = (random: Random): SlotCase[] => [toCase('seeded', 'seeded', [...le16(random.int(-2000, 2000)), ...le16(random.int(-2000, 2000))])];
 
@@ -69,6 +66,6 @@ function* judge(fill: DeviceFill, c: SlotCase): Generator<() => unknown, void, u
 }
 
 export const deviceKit = (): SlotKitImpl<DeviceFill> => ({
-  slot: DEVICE, fills: 'many', revision: 1, rules, fixtures, planted: plantedFills(),
+  slot: DEVICE, fills: 'many', revision: 1, rules: rulesOf({ RULE }), fixtures: fixturesOf(cases), planted: plantedFills(),
   clean: () => [reference()], generate, judge,
 });

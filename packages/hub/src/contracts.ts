@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { Asks } from '@deepbuild/asks';
 import type { RecordStore } from '@deepbuild/record';
+import { authorityAsk } from './authority-ask.js';
 
 /** One published JSON-RPC method of the hub. */
 interface RpcEntry {
@@ -93,12 +94,8 @@ export async function extendPreview(o: { root: string; record: RecordStore; asks
   const later = releaseNumber(o.decide_by) - releaseNumber(from);
   if (!(later >= 1 && later <= 2)) throw Error(`${o.entry}: ${o.decide_by} isn't 1 or 2 releases after its decide_by ${from}, and an extension moves it at most 2`);
   const key = createHash('sha256').update(`contract.extension:${o.entry}:${from}:${o.decide_by}`).digest('hex');
-  const ask = await o.asks.raise({ writer: 'core', actor: 'you', scope: 'you' }, 'contract.extension', {
-    kind: 'authority', may_answer: 'trusted_path', question: `Extend the preview ${o.entry} from ${from} to ${o.decide_by}? ${o.reason}`,
-    options: [{ id: 'approve', label: `Extend it to ${o.decide_by}`, decision: 'allow' }, { id: 'decline', label: `Keep ${from}`, decision: 'deny' }],
-    recommended: null, deadline: Date.now() + 86_400_000, fallback: 'you', default: 'decline', provisional: false, owner: 'you', key,
-    pinned_to: { kind: 'evidence', ref: key },
-  }, { steps: [{ does: `Move ${o.entry}'s decide_by from ${from} to ${o.decide_by}, its one extension`, changes: [o.entry, 'contracts/extensions.json'], undo: `Set its decide_by back to ${from} and take its row out of contracts/extensions.json`, public: false, cost: 0 }], diff: key });
+  const question = `Extend the preview ${o.entry} from ${from} to ${o.decide_by}? ${o.reason}`;
+  const ask = await o.asks.raise({ writer: 'core', actor: 'you', scope: 'you' }, 'contract.extension', authorityAsk(question, ['approve', `Extend it to ${o.decide_by}`], ['decline', `Keep ${from}`], Date.now() + 86_400_000, key), { steps: [{ does: `Move ${o.entry}'s decide_by from ${from} to ${o.decide_by}, its one extension`, changes: [o.entry, 'contracts/extensions.json'], undo: `Set its decide_by back to ${from} and take its row out of contracts/extensions.json`, public: false, cost: 0 }], diff: key });
   // Nothing moves until you answer: the extension waits on the ask's close, and goes on only on your yes on record.
   for (;;) {
     const row = (await o.asks.inbox()).find((r) => r.ask === ask);

@@ -7,7 +7,7 @@
   "packages/record/src/learned.ts": 147,
   "packages/record/src/lifecycle.ts": 30,
   "packages/record/src/meta.ts": 7,
-  "packages/record/src/projections.ts": 132,
+  "packages/record/src/projections.ts": 131,
   "packages/record/src/replay.ts": 33,
   "packages/record/src/storage.ts": 36,
   "packages/record/src/trust.ts": 13,

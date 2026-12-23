@@ -2,12 +2,9 @@ import { generateKeyPairSync, sign } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { openAsks } from '@deepbuild/asks';
 import { canonicalize } from '@deepbuild/contracts';
-import { openRecord } from '@deepbuild/record';
-import { openSupervisor } from '@deepbuild/supervisor';
-import { approvalOf, openExtensionHost, openTrust, packageDigest, type Approval, type ExtensionHost } from '../src/index.js';
-import { cleanup, closing, pkgOf, temp } from './package.js';
+import { approvalOf, packageDigest, type Approval, type ExtensionHost } from '../src/index.js';
+import { cleanup, openCore, openHost, pkgOf, temp } from './package.js';
 
 afterAll(cleanup);
 
@@ -16,17 +13,9 @@ const manifestAt = (folder: string): Record<string, unknown> => JSON.parse(readF
 const approved = (folder: string): Approval => approvalOf(manifestAt(folder), packageDigest(folder));
 
 async function opened(): Promise<{ h: ExtensionHost; keys(): Record<string, string>; project(pack: string): Promise<string> }> {
-  const dir = temp();
-  const record = await openRecord({ path: join(dir, 'ledger.db'), now: Date.now });
-  const asks = await openAsks({ record, now: Date.now, deliver: () => undefined });
-  const supervisor = await openSupervisor({ record, asks, now: Date.now, settings: { asks: { unblock: { deadline_ms: 86_400_000 } } } });
-  closing.push(record, supervisor);
-  const home = join(dir, 'home');
-  mkdirSync(home);
-  const trust = await openTrust({ record, now: Date.now });
-  const h = await openExtensionHost({ record, asks, supervisor, trust, home, now: Date.now, release: [] });
-  closing.push(h);
-  await h.ready();
+  const core = await openCore();
+  const { home, trust, asks } = core;
+  const h = await openHost(core, { asks });
   return {
     h,
     keys: () => { const file = join(home, 'extensions', 'keys.json'); return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) as Record<string, string> : {}; },

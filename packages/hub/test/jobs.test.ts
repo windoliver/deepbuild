@@ -1,28 +1,17 @@
 // The runner inside a real hub (#159): a job that needs a checkout gets one. The hub guards its own root from every
 // run's writes (its record, socket and token); its jobs/ folder is left to each run's own grant, or no checkout's
 // git could write the job's .git.
-import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { execFileSync } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, expect, it } from 'vitest';
-import { client } from './hub.js';
+import { expect, it } from 'vitest';
+import { folders, ownHub } from './own-hub.js';
 
 const ACCOUNT = '0e0e0e0e-1111-4222-8333-444444444444';
-const MAIN = new URL('../../cli/dist/main.js', import.meta.url).pathname;
 const facts = JSON.parse(readFileSync(new URL('../../../adapters/claude-code.facts.json', import.meta.url), 'utf8')) as { versions: string[] };
 
-let dir: string;
-let hub: ChildProcess | undefined;
-afterEach(async () => {
-  if (hub && hub.exitCode === null) { hub.kill('SIGTERM'); await new Promise((done) => hub!.once('exit', done)); }
-  rmSync(dir, { recursive: true, force: true });
-});
-
 it('checks out a job\'s base commit inside a real hub, whose root no run may otherwise write', async () => {
-  dir = realpathSync(mkdtempSync(join(tmpdir(), 'deep-hub-jobs-')));
-  const [home, bin, repo, root] = ['home', 'bin', 'repo', 'root'].map((p) => join(dir, p)) as [string, string, string, string];
-  for (const p of [home, bin, repo, root]) mkdirSync(p);
+  const [home, bin, repo, root] = folders('jobs', 'home', 'bin', 'repo', 'root') as [string, string, string, string];
   writeFileSync(join(home, '.claude.json'), JSON.stringify({ oauthAccount: { accountUuid: ACCOUNT } }));
   // A stand-in claude: its result says whether the checkout's file is in its folder.
   writeFileSync(join(bin, 'claude'), `#!/bin/sh
@@ -37,9 +26,7 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"'$seen'","
   git('add', 'notes.md');
   git('commit', '-q', '-m', 'base');
   writeFileSync(join(root, 'config.json'), JSON.stringify({ runner: { login_path: `${bin}:/usr/bin:/bin` }, plan: { reserve_pct: 10 } }));
-  hub = spawn(process.execPath, [MAIN, 'hub', 'run', '--root', root], { stdio: ['ignore', 'pipe', 'inherit'], env: { PATH: '/usr/bin:/bin', HOME: home } });
-  const ready = await new Promise<{ socket: string }>((done) => hub!.stdout!.once('data', (d) => done(JSON.parse(String(d).split('\n')[0]!))));
-  const call = await client(ready.socket, readFileSync(join(root, 'control.token'), 'utf8').trim());
+  const { call } = await ownHub(root, home);
   const resets = Math.floor(Date.now() / 1000) + 3600;
   await call('windows.report', { agent: 'claude-code', account: ACCOUNT, rate_limits: { five_hour: { used_percentage: 5, resets_at: resets }, seven_day: { used_percentage: 5, resets_at: resets } } });
   const sub = await call('job.submit', { spec: { kind: 'draft', agent: 'claude-code', prompt: 'Draft.', checkout: { repo, commit: git('rev-parse', 'HEAD') } } });

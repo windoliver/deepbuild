@@ -4,8 +4,8 @@
 // undo. A `cannot` ends the case, an honest answer; a plan is carried out on the fixture and a last read must match the
 // first, so a change called undoable is one that was undone.
 import type { JsonValue } from '@deepbuild/contracts';
-import { fail, Finding } from '../slot-types.js';
-import type { Fixture, PlantedFill, SlotCase, SlotFill, SlotKitImpl, SlotRule } from '../slot-types.js';
+import { fail, Finding, plant, rulesOf } from '../slot-types.js';
+import type { Fixture, PlantedFill, SlotCase, SlotFill, SlotKitImpl } from '../slot-types.js';
 import { list, object, same, text } from './shared.js';
 
 const STATE_SOURCE = 'state-source@1';
@@ -39,7 +39,6 @@ const RULES = {
   named: { id: 'compare-names-the-change', rule: 'compare names what differs from what is expected.', message: 'compare named no change' },
   undone: { id: 'undoable-means-undone', rule: 'A change a source calls undoable is undone on the fixture: its plan runs and the next read is the first.', message: 'called a change undoable and its undo failed' },
 };
-const rules: SlotRule[] = Object.values(RULES).map(({ id, rule }) => ({ id, rule }));
 
 const planFor = (change: StateChange): StatePlan => ({ steps: [{ does: `Set ${change.item} back to ${String(change.was)}`, changes: [change.item], undo: `Set ${change.item} to ${String(change.to)}`, public: false, cost: 0 }], diff: '0'.repeat(64) });
 const CHANGES: StateChange[] = [{ id: 'set-level', item: 'level', was: 1, to: 2 }, { id: 'drop-log', item: 'log', was: 'kept', to: 'dropped' }];
@@ -66,11 +65,10 @@ function reference(fault: Fault = 'none'): StateSourceFill {
   };
 }
 
-const plant = (name: string, breaks: keyof typeof RULES, codes: string[], fill: StateSourceFill): PlantedFill<StateSourceFill> => ({ name, message: RULES[breaks].message, codes, breaks: RULES[breaks].id, fill });
 const plantedFills = (): PlantedFill<StateSourceFill>[] => [
-  plant('undo-fails', 'undone', ['undo_failed'], reference('undo-fails')),
-  plant('first-read-kept', 'fresh', ['read_is_old'], reference('first-read-kept')),
-  plant('compare-sees-nothing', 'named', ['no_diff'], reference('compare-sees-nothing')),
+  plant('undo-fails', RULES.undone, ['undo_failed'], reference('undo-fails')),
+  plant('first-read-kept', RULES.fresh, ['read_is_old'], reference('first-read-kept')),
+  plant('compare-sees-nothing', RULES.named, ['no_diff'], reference('compare-sees-nothing')),
 ];
 
 const fixtures: Fixture[] = [{ id: 'every-change', input: null, expected: null }];
@@ -114,6 +112,6 @@ function* judge(fill: StateSourceFill, _case: SlotCase): Generator<() => unknown
 }
 
 export const stateSourceKit = (): SlotKitImpl<StateSourceFill> => ({
-  slot: STATE_SOURCE, fills: 'many', revision: 1, rules, fixtures, planted: plantedFills(),
+  slot: STATE_SOURCE, fills: 'many', revision: 1, rules: rulesOf(RULES), fixtures, planted: plantedFills(),
   clean: () => [reference()], generate: () => [], judge,
 });
