@@ -53,8 +53,8 @@ impl<'a> Occluders<'a> {
     fn new(scene: &'a Scene, glass: bool) -> Occluders<'a> {
         let (mut tris, mut cut) = (Vec::new(), Vec::new());
         let cutaway = scene.cutaway.as_ref();
-        for s in scene.layers.iter().flat_map(|l| &l.solids) {
-            if s.cast_only || !(s.opaque() || (glass && transmits(s))) {
+        for s in scene.drawn_solids() {
+            if !(s.opaque() || (glass && transmits(s))) {
                 continue;
             }
             let of = crate::shore::triangles(s);
@@ -369,10 +369,7 @@ fn key(scene: &Scene, edges: &EdgesOf, planted: Option<Planted>) -> [u8; 16] {
     f.extend(edges.list.iter().flatten().flatten());
     let mut h = deep_canvas::schedule::Hasher::new("scene3d.spans");
     h.int(planted.map_or(0, |p| p as i64 + 1));
-    for s in scene.layers.iter().flat_map(|l| &l.solids) {
-        if s.cast_only {
-            continue;
-        }
+    for s in scene.drawn_solids() {
         let (shape, mesh) = match s.shape {
             Shape::Box => (0, 0),
             Shape::Cylinder => (1, 0),

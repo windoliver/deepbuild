@@ -102,6 +102,7 @@ fn lod_level(i: &[f64]) -> Option<Vec<f64>> {
         roll: [0.0, 0.0],
         near: 0.01,
         far: f64::INFINITY,
+        leaves_out: None,
     };
     let model = [
         [scale, 0.0, 0.0, 0.0],
