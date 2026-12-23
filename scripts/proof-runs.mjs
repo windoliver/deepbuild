@@ -400,10 +400,11 @@ export const unkeptReports = () => keeping.unkept;
 function keepReports(side, reports) {
   const folder = process.env.DEEP_PROOF_REPORTS;
   if (!folder || keeping.unkept) return;
+  const run = `${String(++keeping.count).padStart(3, '0')}-${side.replace(/[^\w.-]+/g, '-')}`;
   for (const report of reports.filter((path) => existsSync(path))) {
-    const file = `${String(++keeping.count).padStart(3, '0')}-${side.replace(/[^\w.-]+/g, '-')}-${basename(report)}`;
+    const file = `${run}/${basename(report)}`;
     try {
-      mkdirSync(folder, { recursive: true });
+      mkdirSync(join(folder, run), { recursive: true });
       copyFileSync(report, join(folder, file));
       const bytes = readFileSync(join(folder, file));
       console.log(`REPORT ${JSON.stringify({ side, file, sha256: createHash('sha256').update(bytes).digest('hex'), bytes: bytes.length })}`);
