@@ -4,7 +4,7 @@ Base: main at `658b8cd641`, with main at `0f03ae920f` merged in after the work. 
 apply KISS, hill-climb modularity and extensibility, reduce lines, remove unnecessary tests, no regression. Then, on
 December 22: close the gaps, and show it.
 
-**The change stands at 43,878 lines of code fewer across 2,143 files**, this report left out. Main's programs and these
+**The change stands at 43,743 lines of code fewer across 2,148 files**, this report left out. Main's programs and these
 gave the same answers wherever both were asked, app walks, exports and the Linux sandbox included, but for the three
 edges under "What behaves differently". Every package, crate and test program builds. Of 1,065 test files and programs
 that touch the change, 966 pass, 73 fail in tests main's own record lists by name, 22 more fail on main too, and 4 need
@@ -110,7 +110,8 @@ Main's programs and this change's were built with the same settings and asked th
 | `deep-hook` deciding 7,832 tool calls against the shipped rules, some 970 of them refused | all equal, words included; five that main's busy first run refused with "couldn't read its guards within 500 ms" were asked five times again on both |
 | `deep-hook`'s MCP server: its 16 tools and 2 actions | equal but for one line about a 50 ms wait |
 | The digests of all 23 canvas modules | equal |
-| Work done by `deep-show` in five cases: start, show and audit, name what is wrong, 14 large documents at 40 instants, draw at 3 instants | instructions −0.7% to 0.0%, peak memory −0.6% to +1.2% |
+| Work done by `deep-show` in five cases: start, show and audit, name what is wrong, 14 large documents at 40 instants, draw at 3 instants | instructions −0.7% to 0.0%, peak memory −0.6% to +1.2%; with main merged in −0.7% to +0.1% and −2.0% to +0.9% |
+| The programs as a release builds them, main's against these: `deep-hook` on 66 tool calls, `deep-physics` on 21 worlds of 300 steps, `deep-replica` on five views of the app, `deep-gpu` on 24 scenes in 3D and 60 drawings in the live canvas, 30 frames each | all answers equal; instructions −0.8% to +0.2%, peak memory −3.7% to +1.6%, but for one run of main's `deep-physics` that took 37 MB where every other took 25; `deep-show` 274.7 MB against 275.6, `deep-gpu` 127.2 against 127.8, `deep-replica` 89.8 against 90.2, `deep-physics` 24.4 against 24.5, `deep-hook` 3.61 against 3.58 |
 | The commands, folders and variables ten WebAssembly build scripts give their compilers, in nine set-ups each, failures and missing tools among them | the same in all 90 |
 | The 19 pack scripts, main's and these, each on its own copy of main's tree | the printed results and all 897 files equal, and equal to the committed packs, but for the build folder's path that `mech` writes into four modules |
 | Every name a person, a script or another program can use: 1,033 flags, 317 environment names, 21,000 codes and names in quotes, 1,119 names the packages export, every cargo feature, program and npm script | none gone but the retired suites' names and three planted names only they used, two variables that told a test where to keep pictures, and 12 exports nothing imports |
@@ -143,10 +144,10 @@ The first session ran these on its own version of the tree, and what they cover 
 | Package and script tests | 487 files, every changed one among them: 441 pass, 2 need another machine. 34 fail in tests that main's own record lists by name, and 10 more fail on main too ("Red on main"). None fails only here |
 | Rust tests | 578 programs: 525 pass. 39 fail in tests that main's own record lists by name, and 12 more fail alike on main, asked at the same moment. 2 aren't failures ("Red on main"). None fails only here |
 
-## What the review caught in the first session's work
+## What the reviews caught
 
-Ten fresh readers and the lead compared every changed file with main's text. They found 35 things. Each was checked and
-settled:
+Ten fresh readers and the lead compared every changed file of the first session with main's text. They found 35 things.
+Each was checked and settled:
 
 - **A test that no longer compiled**: two helpers of `Bounds` that `crates/deep-shell/tests/render.rs` calls.
 - **Three planted wrong programs that could no longer build** (#1471, #2243, #5551) and a helper of #2065's test that
@@ -159,6 +160,13 @@ settled:
 - **Four folds that made the code longer or harder to read.** They read as on main again.
 
 The rest were stale words in READMEs, lane files and one design record, and comment counts.
+
+Another fresh reader then went through the last fixes and found six faults in them. Four were fixes that stopped short:
+some forms of a dependency, the drawings of an agent a restarted hub had not met, the credential of a session you stop,
+and a hub that ends late. They are finished, and in the rows of "Fixed on the way". One is the undo on Windows ("Found
+and not fixed"). And one this change had brought in itself: since it greets a caller at once, a hub that was still
+starting ran a command whose caller had already gone, as if you had given it. It drops such a command now, as main does
+(`b7ca14c064`).
 
 ## Red on main, not from this change
 
@@ -241,6 +249,11 @@ lists as known and holds by two new tests.
     first, and `16-redraft-1865` holds the corrected steps. 44 of its 46 tests pass on both trees.
 15. **`regressions` of checks-command** fails 15 of its 56 tests on both trees: they want pytest, pnpm or Go, which
     this Mac doesn't have.
+16. **`tests/acceptance/2330/lifecycle.test.mjs`** can't start: it compiles the command's own modules and doesn't know
+    `better-sqlite3`, which they load now. A copy that knows it answers alike on both trees. The three tests of a hub
+    that still answers, or never does, pass. One timing has no verdict on a busy Mac, and two expect older words.
+17. **The first test of `tests/acceptance/806/unbound.test.ts`** wants a refused `deep_show` to come back without the
+    error flag. Since #1415 every refusal sets it, and `806-redraft-ac3` holds the corrected test, which passes here.
 
 ## Fixed on the way
 
@@ -349,13 +362,13 @@ closed. Each has a test that asks for the right behavior.
 | The receipt after a pull request read an issue's blockers in one spelling, a work run in another, and neither read `- [ ] #12` | One reader, which reads both spellings and checklists | `2b1c4493d6`, `f426ffcf6f` |
 | That receipt could name an issue that GitHub's own links hold back, which no work run would start | It reads those links too | `15ab788260` |
 | An issue blocked by an issue of another repository started once your own repository's issue of that number had landed | It waits, and names the other issue by its address, until that one closes | `a5ba219354` |
-| Of a line such as `- #12, #14` under Depends on, only #12 held the issue back | Each number does | `a5ba219354` |
-| `deep setup --undo` in a second or temporary home stopped your real home's hub | It leaves a service that another home loaded running | `5de89431f8` |
-| When the hub had restarted while a session it started was still running, nobody noticed the session's end: its GitHub credential went on working for up to an hour, and it kept its place among the sessions its run may have at a time | Both go within ten seconds of its end | `2c6e1a7e2c` |
+| Under Depends on, a work run read a number only where it stood right after a dash. Of `- #12, #14` only #12 held the issue back, and `1. #12`, `- **#12**`, `- [#12](…)` and `- acme/gears#5` held nothing | Each issue that a line names holds it back, and another repository's until it closes there. A number inside a title, as in `- #12 #9's form`, is no issue of its own | `a5ba219354`, `9097fbe354` |
+| `deep setup --undo` in a second or temporary home stopped your real home's hub | On macOS and Linux it leaves a service that another home loaded running. A second home on Windows is as before ("Found and not fixed") | `5de89431f8` |
+| When the hub had restarted while a session it started was still running, nobody noticed the session's end: its GitHub credential went on working for up to an hour, and it kept its place among the sessions its run may have at a time. Stopping the session yourself left the credential too | Both go within ten seconds of its end, and at once when you stop it | `2c6e1a7e2c`, `1d0434278a` |
 | A stop sent the moment a run had started was lost: a tool's job cancelled just then ran on for up to two minutes, and a check package that starts a program and stops it at once stopped nothing. Asked for its processes in that moment, the run named none | A run's first process shows whose it is some 30 ms after its start, once its sandbox holds it. A stop, a reading and the question whether it lives now wait for that | `3cc022fe42` |
-| On a busy Mac `deep hub status` and `deep hub stop` said that no hub answers, while it ran and had greeted them: since #3915 the hub first asks `ps` who calls, and they gave its answer two seconds | They wait up to 25 seconds for each answer of a hub that has greeted them, as they did for its health | `e69a6c95fd` |
+| On a busy Mac `deep hub status` and `deep hub stop` said that no hub answers, while it ran and had greeted them: since #3915 the hub first asks `ps` who calls, and they gave its answer two seconds | They wait up to 25 seconds for each answer of a hub that has greeted them, as they did for its health, and `stop` as long for a hub that listens no more to end | `e69a6c95fd`, `07fecf4682` |
 | While the hub rebuilt its tables, as it does after an update that changes one, `deep hub start` printed nothing and gave up after two minutes, `deep hub status` and `deep hub stop` said that no hub answers, and `deep` and `deep doctor` hung. Since #3915 its answer to their greeting waited for its core, which was busy | It greets them at once, and they say how far the rebuild is. A call that depends on who makes it waits until the core has asked the system | `37f633ccb4` |
-| After a restart the hub didn't know which processes are its agents' until each agent's next hook. A command that only you may give, such as `deep numbers refresh`, was served to an agent's own process as if you had given it | It asks also for the agents the last hub watched, which that hub had left it | `6a11cb251e` |
+| After a restart the hub didn't know which processes are its agents' until each agent's next hook. A command that only you may give, such as `deep numbers refresh`, was served to an agent's own process as if you had given it, and what the agent drew with `deep show` was filed as yours | It asks also for the agents the last hub watched, which that hub had left it, whether or not their transcripts are still there | `6a11cb251e`, `d531db6b7b` |
 | The gear pack's modules held the home folder they were built in | Rebuilt without it; the pack's digests change | `e0873766d5` |
 | A session that waits gave its reason twice on its page, once in the state line and once under it | Once | `564ffeee6a`, `328ee0d75b` |
 | Its page went on saying that it waits on its monitor after the watch had ended and its stop had been judged | The line goes at its next stop, its end or the watch's end, the rule the hub's own status has | `60d23e0c8c` |
@@ -378,10 +391,11 @@ Tests that failed on main through their own set-up, each asserting what it did b
 
 **Each fix's test fails on main and passes here.** The 33 new tests in the Rust crates were asked of both trees: on
 main's code all 33 fail, each with the fault its row names, and here all 33 pass. So do these in the packages: one of
-`service-launch`, three of `forge`, and one each of `confirm-order`, `cli-peer` and the supervisor's own tests, all
-new; and four files that main has and fails, `gate-identity`, `status-slow-health`, `loop-transcript` and
-`tests/acceptance/3544/rebuild`, which holds the hub to saying how far a rebuild is. A second new test of `cli-peer`
-passes on both trees. It guards the way the hub's greeting takes now, and fails on a hub with that one line taken out.
+`service-launch`, four of `forge`, two of `cli-peer`, and one each of `confirm-order`, `push-before-first-hook`,
+`status-slow-health` and the supervisor's own tests, all new; and four files that main has and fails, `gate-identity`,
+`status-slow-health`, `loop-transcript` and `tests/acceptance/3544/rebuild`, which holds the hub to saying how far a
+rebuild is. Two more new tests of `cli-peer` pass on both trees. They guard the way the hub's greeting takes now, and
+each fails on a hub with its one line taken out.
 
 The rebuilt gear pack was asked for the same shapes as main's: five programs, two of them planted, 150 sets of numbers
 each. All 750 answers are the same, 246 MB of them, and none of the five programs names a home folder. Two of #902's
@@ -433,6 +447,9 @@ Met on the way, read and not run, and left as they are:
    surface had at first. They are worked out from the document alone, which holds no simulated shape.
 6. The receipt after a pull request counts an issue closed as not planned as done, which `tests/acceptance/83` asks
    for. A work run goes on waiting for it.
+7. **On Windows, `deep setup --undo` in a second home still removes the logon task your first home made**, as on main.
+   Every home gives that task the same name. Telling whose it is means reading its definition back, which no machine
+   here can try, and a wrong reading would leave the task behind after an undo of your own home.
 
 ## Yours to decide
 
@@ -507,9 +524,9 @@ The retired test files are a commit of their own, the first, because merging it 
 - **It looks as main does, but for the fixes.** The app went through thirteen steps in light and dark on both programs,
   751 frames, and six gallery documents were exported as pictures, 481 of them. Every file is equal, byte for byte. The
   pull request's film shows them side by side, and then five of the fixed faults.
-- **Its tests pass, but for those that fail on main too.** They ran in ten test turns, every later correction with the
-  files it reaches. Of 356 Rust programs 322 pass, and of 138 test files of the packages, the scripts and the
-  acceptance suites 127, with 643 tests. 34 programs and seven files fail in tests that fail on main ("Red on main").
+- **Its tests pass, but for those that fail on main too.** They ran in sixteen test turns, every later correction with
+  the files it reaches. Of 356 Rust programs 322 pass, and of 148 test files of the packages, the scripts and the
+  acceptance suites 136, with 668 tests. 34 programs and eight files fail in tests that fail on main ("Red on main").
   Of the other four files two are for Linux, one reads windows (below), and one, `mcp-tool-digests`, let a first call
   of a new tool through on a busy Mac: the hub has 20 ms for its answer. Asked 200 times on each tree by hand, both let
   one through.
@@ -519,9 +536,9 @@ The retired test files are a commit of their own, the first, because merging it 
 **Past the repository's limits**
 
 - Testing a change may take an hour here. The two test turns took 75 minutes, the repeats after them fifteen more, and
-  the waits for grants hours. With main merged in, ten more turns took about three hours: three for the tests and the
-  comparison, and short ones for the files each later correction reaches. The change is too wide for one hour, and
-  stopping there would have left suites without an answer and five of the bugs above unseen.
+  the waits for grants hours. With main merged in, sixteen more turns took a little over three hours: three for the
+  tests and the comparison, and short ones for the files each later correction reaches. The change is too wide for one
+  hour, and stopping there would have left suites without an answer and five of the bugs above unseen.
 - The first session had paused its `clippy` run for a grant and may have held up other sessions' cargo for about 80
   seconds.
 
@@ -533,7 +550,12 @@ The retired test files are a commit of their own, the first, because merging it 
 - **The windowed programs of `deep-shell`, `deep-live` and `deep-app`.** They open real windows on the owner's screen.
   The app was driven without a window instead.
 - **PowerPoint decks** were compared up to `blocked`, because this Mac has no LibreOffice.
-- **Benchmarks on a release build**, against their own budgets. The scripts' text was compared, and each edited script
+- **Benchmarks on a release build**, against their own budgets. In their place the programs themselves were built as a
+  release builds them and compared ("Checked"): the same answers for the same work. That comparison found one fault of
+  this change: `deep-show` had grown by 4.2 MB. The packs' table was a `const`, which the compiler copies into each
+  part of the program that reads it, and the shared reader had added one such part. It is a `static` now
+  (`7712a3a4e4`), and the program is 0.9 MB smaller than main's. A release `deep-show` refuses to start on main too
+  ("Red on main"), so its work was compared in a debug build. The scripts' text was compared, and each edited script
   that nothing had started yet was started once on both trees: `doctor`, `pi-client`, `hub`, `hub-launchd`, `hub-soak`,
   `hub-churn`, `phone-reads`, `app-select-700`, `playtest`, `particle-landing`, `operator-subset`, `export-436` on
   three documents, `kit-191-shots` and `limit-4291-shots`. They end alike, with the same numbers and the same 24 files.
@@ -542,9 +564,10 @@ The retired test files are a commit of their own, the first, because merging it 
   don't finish on this Mac either.
 - **The committed WebAssembly was not rebuilt**, but for the formula module. No check compares the other modules with a
   rebuild.
-- **Four tests have no verdict on this Mac.** `tests/acceptance/427/paths-picks-redraft` reads real windows, and the
-  screen has been locked. `denied-ceiling` and `bubblewrap` of the supervisor and the second half of `4289/ac2-spin`
-  run on Linux only.
+- **Four tests have no verdict on this Mac.** `tests/acceptance/427/paths-picks-redraft` shows a real window, and the
+  screen has been locked. Its two parts that need none were asked by hand: they pass here and on main, with the same
+  fourteen pictures. `denied-ceiling` and `bubblewrap` of the supervisor and the second half of `4289/ac2-spin` run on
+  Linux only.
 
 **Not read in search of folds**
 
