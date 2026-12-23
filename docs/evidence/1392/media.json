@@ -18,6 +18,12 @@
     "commit": "ab432e303e74c24fc163b4220fec04343684e7a5"
   },
   {
+    "name": "merged-features.png",
+    "bytes": 725043,
+    "sha256": "94ecf04c49924d1470c0dbe55b169fd5bbbc33e839f5f3fb9f8d133c1d3a21a9",
+    "commit": "63110d93dff81678bf04fb863a1810aaf3c061c7"
+  },
+  {
     "name": "tiled-final-before-after.png",
     "bytes": 1065814,
     "sha256": "f0607e341c70ca393d4e52f4703dc8f5f31a7ab1c0792e14d2326c8d4860611a",
