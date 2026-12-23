@@ -667,6 +667,7 @@ mod tests {
         let look = Look3::read(&neutral_look(&doc)).expect("look");
         let [first, later] = [0.0, 1.0].map(|x| {
             doc["items"]["hall"]["at"]["pos"][0] = json!(x);
+            doc["items"]["first"]["params"]["turbulence"]["strength"] = json!(1.0 + x);
             let scene = evaluate(&doc, 0, &look, &mut Labels::new()).expect("scene");
             let plain = Planted::default();
             item::baked(&doc, &scene, "first", 1, plain, &mut Vec::new()).expect("bake")

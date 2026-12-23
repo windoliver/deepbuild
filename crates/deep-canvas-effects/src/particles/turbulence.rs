@@ -89,7 +89,9 @@ pub fn kept(t: &Turbulence, item_seed: u32, zero: bool) -> Arc<Table> {
     static GAUGE: Gauge = Gauge::new("PATHS", Place::Heap, 16, 16 * MOST_BYTES);
     // cache: entries 16, bytes 3_145_728
     static PATHS: Mutex<Option<Kept<String, Arc<Table>>>> = Mutex::new(None);
-    let key = format!("{t:?} {item_seed} {zero}");
+    let seed = t.seed.unwrap_or(item_seed);
+    let read = (t.frequency, t.paths, t.steps, t.travel, seed, zero);
+    let key = format!("{read:?}");
     let mut held = PATHS.lock().unwrap_or_else(|e| e.into_inner());
     let held = held.get_or_insert_with(|| Kept::new(&GAUGE));
     held.turn();
