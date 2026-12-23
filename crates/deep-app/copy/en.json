@@ -220,6 +220,7 @@
   "hub.watch_version_unnamed_at": "it runs its agent {0}, not a version its facts cover",
   "hub.words_stalled": "your words didn't reach it: their delivery stalled",
   "hub.words_timed_out": "your words didn't reach it: their delivery timed out",
+  "hub_down.another_home": "The hub wasn't restarted: {0} is already loaded from {1}, another home's hub; unload it with launchctl bootout {2} if it is yours to stop, then start this one again.",
   "hub_down.app_older": "This app is older than the hub, so it can't read it.",
   "hub_down.app_older_steps": "Update this app to the version that matches the hub, then open it again. Restarting the hub won't fix this.",
   "hub_down.disk": "The disk is nearly full: {0} free where DeepBuild keeps its record.",

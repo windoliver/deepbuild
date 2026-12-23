@@ -82,8 +82,11 @@ fn uid() -> u32 {
     std::fs::metadata(home()).map(|m| m.uid()).unwrap_or(0)
 }
 
+fn real(path: &Path) -> PathBuf {
+    std::fs::canonicalize(path).unwrap_or_else(|_| path.to_owned())
+}
+
 fn under_temp(path: &Path) -> bool {
-    let real = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_owned());
     let temps: Vec<PathBuf> = [std::env::temp_dir(), "/tmp".into(), "/var/folders".into()]
         .iter()
         .flat_map(|temp| [temp.clone(), real(temp)])
@@ -93,6 +96,13 @@ fn under_temp(path: &Path) -> bool {
             .skip(1)
             .any(|above| temps.iter().any(|temp| temp == above))
     })
+}
+
+fn another_homes_plist(printed: &str, ours: &Path) -> Option<String> {
+    let from = printed
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("path = "))?;
+    (real(Path::new(from)) != real(ours)).then(|| from.to_owned())
 }
 
 fn ended(mut child: Child) -> bool {
@@ -266,10 +276,16 @@ fn restart() {
         }
         _ => {
             let domain = format!("gui/{}", uid());
-            ran(
-                "/bin/launchctl",
-                &["kickstart", "-k", &format!("{domain}/{LABEL}")],
-            ) || ran("/bin/launchctl", &["bootstrap", &domain, &file])
+            let job = format!("{domain}/{LABEL}");
+            let printed = said("/bin/launchctl", &["print", &job]);
+            if let Some(from) = another_homes_plist(&printed, &plist()) {
+                if let Ok(mut state) = STATE.lock() {
+                    state.note = Some(copy::fill("hub_down.another_home", &[&LABEL, &from, &job]));
+                }
+                return;
+            }
+            ran("/bin/launchctl", &["kickstart", "-k", &job])
+                || ran("/bin/launchctl", &["bootstrap", &domain, &file])
         }
     };
     let by = Instant::now() + BACK_WITHIN;
@@ -556,6 +572,37 @@ mod tests {
                 "The restart didn't bring the hub back within 10 s: The hub's login service isn't loaded.",
             ],
             "what the page says after Restart the hub in {HOMES:?}"
+        );
+    }
+
+    #[test]
+    fn launchctls_text_tells_another_homes_login_service_from_this_homes_and_from_none() {
+        let dir = std::env::temp_dir().join(format!("deep-2203-plists-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let [this, linked, other] =
+            ["this", "linked", "other"].map(|home| dir.join(home).join("com.deepbuild.hub.plist"));
+        std::fs::create_dir_all(dir.join("this")).unwrap();
+        std::fs::write(&this, "").unwrap();
+        std::os::unix::fs::symlink(dir.join("this"), dir.join("linked")).unwrap();
+        let loaded_from = |plist: &std::path::Path| {
+            format!(
+                "gui/501/com.deepbuild.hub = {{\n\tactive count = 1\n\tpath = {}\n\ttype = LaunchAgent\n\tstate = running\n\n\tstdout path = /hub.log\n}}\n",
+                plist.display()
+            )
+        };
+        let none_loaded = String::new();
+        let found = [
+            loaded_from(&this),
+            loaded_from(&linked),
+            loaded_from(&other),
+            none_loaded,
+        ]
+        .map(|printed| super::another_homes_plist(&printed, &this));
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(
+            found,
+            [None, None, Some(other.display().to_string()), None],
+            "another home's plist, for a job loaded from this home's, from this home's through a link, from another home's, and for no job"
         );
     }
 
