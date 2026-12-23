@@ -40,6 +40,7 @@ pub mod places;
 mod view;
 pub use axes::{Marker, DOT};
 use depth::{face_depth, path_depth};
+pub use glide::{reset_keys, resets};
 pub use picks::{pick_targets, reading_sets, PickTarget, READING};
 pub use view::Clamp;
 

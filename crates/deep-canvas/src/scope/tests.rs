@@ -477,3 +477,66 @@ fn a_release_a_frame_after_the_last_move_at_its_place_keeps_the_fling() {
         "the view coasts on after the release"
     );
 }
+
+fn turned_scope(doc: &Value) -> Scope {
+    let mut s = scope(doc);
+    let press = Event::Down {
+        pos: [100.0, 100.0],
+        toggle: false,
+        alt: false,
+    };
+    s.input(doc, 0, 1, &press);
+    s.input(doc, 20 * MS, 1, &Event::Move([300.0, 160.0]));
+    s.input(doc, 40 * MS, 1, &Event::Up([300.0, 160.0]));
+    let wheel = Event::Scroll {
+        phase: Phase::Change,
+        pos: [500.0, 200.0],
+        delta: [0.0, -120.0],
+    };
+    s.input(doc, 60 * MS, 2, &wheel);
+    assert!(s.offsets.azimuth != 0.0 && s.offsets.elevation != 0.0 && s.offsets.zoom != 1.0);
+    s
+}
+
+#[test]
+fn a_reset_eases_the_turn_and_the_zoom_out_over_ease_back_and_ends_on_the_authored_view() {
+    let mut doc = scene();
+    doc["items"]["cam"]["params"]["yield"] = json!({"ease_back": 2});
+    let authored = scope(&doc).pose();
+    let mut s = turned_scope(&doc);
+    let from = s.offsets;
+    s.reset(&doc, 100 * MS, false);
+    s.settle(&doc, 1100 * MS);
+    assert!((s.offsets.azimuth - from.azimuth / 2.0).abs() < 1e-9);
+    assert!((s.offsets.elevation - from.elevation / 2.0).abs() < 1e-9);
+    assert!((s.offsets.zoom * s.offsets.zoom - from.zoom).abs() < 1e-9);
+    assert!(s.gliding());
+    s.settle(&doc, 2100 * MS);
+    assert!(!s.gliding() && !s.moved());
+    assert_eq!(s.pose(), authored);
+    s.snap_view();
+    assert_eq!(s.pose(), authored);
+}
+
+#[test]
+fn a_reset_with_reduced_motion_cuts_and_a_drag_takes_over_a_reset_under_way() {
+    let doc = scene();
+    let mut cut = turned_scope(&doc);
+    cut.reset(&doc, 100 * MS, true);
+    assert!(!cut.gliding() && !cut.moved());
+
+    let mut s = turned_scope(&doc);
+    s.reset(&doc, 100 * MS, false);
+    s.settle(&doc, 700 * MS);
+    let half = s.offsets.azimuth;
+    let press = Event::Down {
+        pos: [100.0, 100.0],
+        toggle: false,
+        alt: false,
+    };
+    s.input(&doc, 700 * MS, 3, &press);
+    s.input(&doc, 720 * MS, 3, &Event::Move([110.0, 100.0]));
+    s.settle(&doc, 5000 * MS);
+    let turned = s.offsets.azimuth - half;
+    assert!(turned != 0.0 && turned.abs() < 5.0, "turned {turned}");
+}

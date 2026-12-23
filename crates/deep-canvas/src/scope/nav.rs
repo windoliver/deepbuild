@@ -80,7 +80,7 @@ impl Scope {
 
     pub fn moves_at(&self) -> Option<i64> {
         let now = self.nav.settled.max(self.nav.now);
-        if self.nav_motion() || (self.gliding() && !self.nav_moving()) {
+        if self.nav_motion() || self.resetting() || (self.gliding() && !self.nav_moving()) {
             return Some(now);
         }
         let [after, _] = self.spec.user.idle_turn.filter(|_| !self.nav.reduced)?;
@@ -89,6 +89,7 @@ impl Scope {
     }
 
     pub(super) fn nav_face(&mut self, from: [f64; 2], to: [f64; 2]) {
+        self.end_reset();
         self.nav.facing = None;
         if self.nav.reduced {
             [self.offsets.azimuth, self.offsets.elevation] = to;
@@ -99,6 +100,11 @@ impl Scope {
             to,
             start: self.nav.now,
         });
+    }
+
+    pub(super) fn nav_rest(&mut self, t: i64) {
+        self.nav.settled = t;
+        self.nav_still();
     }
 
     pub(super) fn nav_still(&mut self) {
@@ -130,7 +136,8 @@ impl Scope {
     }
 
     pub(super) fn nav_settle(&mut self, doc: &Value, t: i64) {
-        if !self.nav_moving() || self.press.is_some() || t < self.nav.anchor.at {
+        if !self.nav_moving() || self.resetting() || self.press.is_some() || t < self.nav.anchor.at
+        {
             return;
         }
         self.nav.settled = t;
@@ -291,6 +298,7 @@ impl Scope {
         if !keys.iter().any(|k| k.contains(&code)) {
             return false;
         }
+        self.end_reset();
         self.nav_settle(doc, t);
         self.nav.held.retain(|k| k != code);
         if down {
@@ -329,6 +337,7 @@ impl Scope {
         if !self.walking() {
             return;
         }
+        self.end_reset();
         self.nav_settle(doc, t);
         let (from, user) = (self.offsets, self.spec.user);
         self.turned(&from, -delta[0] * user.turn, delta[1] * user.tilt);

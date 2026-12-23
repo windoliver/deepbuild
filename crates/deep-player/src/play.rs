@@ -367,6 +367,23 @@ impl Played {
         shots::posed_at(shown, self.t(), program, &state).map(|doc| (doc, Some(program)))
     }
 
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn camera(&self) -> Option<Map<String, Value>> {
+        use deep_canvas_motion::shots::{camera_at, moves_camera};
+        let shown = self.shown();
+        let own = self.baked.is_none() && std::ptr::eq(&*shown, &self.doc);
+        if !moves_camera(&shown) {
+            return None;
+        }
+        match self.motion.as_ref().filter(|_| own) {
+            Some(program) => camera_at(&shown, self.t(), program),
+            None => {
+                let program = Program::compile(shown.as_object()?).ok()?;
+                camera_at(&shown, self.t(), &program)
+            }
+        }
+    }
+
     /// #1042: the readings the export recorded (`{handle: {value, as_of}}`), which the next
     /// frame reads.
     pub fn set_recorded(&mut self, readings: BTreeMap<String, Value>) {

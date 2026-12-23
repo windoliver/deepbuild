@@ -1,7 +1,9 @@
 use serde_json::Value;
 
 use super::{targets, Bounds, Event, Scope};
-use crate::camera::{add, ease_in_out_cubic, scale, sub, Projector, Vec3, FLICKS_PER_SECOND};
+use crate::camera::{
+    add, ease_in_out_cubic, scale, sub, Offsets, Projector, Vec3, FLICKS_PER_SECOND,
+};
 
 #[derive(Clone, Copy, Debug)]
 struct Eased {
@@ -12,6 +14,27 @@ struct Eased {
     span: i64,
 }
 
+#[derive(Clone, Copy, Debug)]
+struct Reset {
+    from: Offsets,
+    start: i64,
+    span: i64,
+}
+
+impl Reset {
+    fn at(&self, t: i64) -> Option<Offsets> {
+        let keep = 1.0 - ease_in_out_cubic((t - self.start) as f64 / self.span as f64);
+        let from = self.from;
+        (keep > 0.0).then(|| Offsets {
+            azimuth: from.azimuth * keep,
+            elevation: from.elevation * keep,
+            zoom: crate::ops::exp(crate::ops::log(from.zoom) * keep),
+            pan: scale(from.pan, keep),
+            turn: crate::nav::part(from.turn, keep),
+        })
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct Glide {
     at: i64,
@@ -19,6 +42,20 @@ pub(super) struct Glide {
     held: bool,
     away: bool,
     eased: Option<Eased>,
+    reset: Option<Reset>,
+}
+
+pub fn resets(control: &Value) -> bool {
+    control["class"] == "viewer" && control["verb"] == "camera.reset"
+}
+
+pub fn reset_keys(doc: &Value) -> impl Iterator<Item = &str> {
+    let controls = doc.get("controls").and_then(Value::as_object);
+    let controls = controls.into_iter().flat_map(serde_json::Map::values);
+    controls
+        .filter(|control| resets(control))
+        .filter_map(|control| control.get("keys")?.as_object())
+        .flat_map(|keys| keys.keys().map(String::as_str))
 }
 
 fn side(at: f64, size: f64, margin: f64) -> f64 {
@@ -72,6 +109,38 @@ impl Scope {
 
     pub(super) fn still(&mut self) {
         self.glide.eased = None;
+        self.glide.reset = None;
+    }
+
+    pub(super) fn resetting(&self) -> bool {
+        self.glide.reset.is_some()
+    }
+
+    pub(super) fn end_reset(&mut self) {
+        if self.glide.reset.take().is_none() {
+            return;
+        }
+        if let Some(press) = &mut self.press {
+            press.from = self.offsets;
+        }
+        self.nav_still();
+    }
+
+    pub fn reset(&mut self, doc: &Value, t: i64, cut: bool) {
+        self.settle(doc, t);
+        self.still();
+        self.unfollow();
+        let mut from = self.offsets;
+        let [low, high] = self.spec.user.yaw;
+        if high - low >= 360.0 {
+            from.azimuth = super::axes::wrapped(from.azimuth);
+        }
+        let span = (self.spec.ease_back * FLICKS_PER_SECOND as f64) as i64;
+        let eases = self.moved() && !cut && span > 0;
+        self.offsets = if eases { from } else { Offsets::default() };
+        self.nav_still();
+        let start = t;
+        self.glide.reset = eases.then_some(Reset { from, start, span });
     }
 
     fn edge(&self) -> Option<(f64, f64, f64)> {
@@ -91,12 +160,21 @@ impl Scope {
     }
 
     pub fn gliding(&self) -> bool {
-        self.glide.eased.is_some() || self.edge().is_some() || self.nav_moving()
+        self.glide.eased.is_some() || self.resetting() || self.edge().is_some() || self.nav_moving()
     }
 
     pub fn settle(&mut self, doc: &Value, t: i64) {
         let seconds = (t - self.glide.at) as f64 / FLICKS_PER_SECOND as f64;
         self.glide.at = t;
+        if let Some(reset) = self.glide.reset {
+            let left = reset.at(t);
+            self.offsets = left.unwrap_or_default();
+            if left.is_none() {
+                self.glide.reset = None;
+                self.nav_rest(t);
+            }
+            return;
+        }
         if self.press.as_ref().is_some_and(|press| press.dragging) {
             self.glide.eased = None;
         }
@@ -143,6 +221,7 @@ impl Scope {
         cut: bool,
     ) {
         self.settle(doc, t);
+        self.end_reset();
         let (from, zoom) = (self.offsets.pan, self.offsets.zoom);
         match framing {
             Some(bounds) => self.frame(&bounds),

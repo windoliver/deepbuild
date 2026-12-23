@@ -235,3 +235,77 @@ fn an_overlay_frames_soft_edge_keeps_its_color_where_nothing_lies_under_it() {
         "the tag's partly covered lower edge keeps its color: inside {inside:?}, edge {edge:?}"
     );
 }
+
+fn turned_view(doc: &Value) -> deep_canvas::camera::Pose {
+    use deep_canvas::scope::{Planted, Scope};
+    let rect = [0.0, 0.0, WIDE as f64, HIGH as f64];
+    let mut view =
+        Scope::new(doc, rect, [rect[2], rect[3]], Planted::default()).expect("the camera reads");
+    view.read_view(doc, "0.5,1,0,40,25,5")
+        .expect("six numbers read as a 3D view");
+    view.pose()
+}
+
+fn camera_drawn(doc: &Value, t: i64, viewed: &deep_canvas::camera::Pose) -> [[f64; 3]; 2] {
+    let store = Arc::new(deep_images::Store::memory());
+    let mut played = played(doc, &store);
+    played.frame(t);
+    let size = [WIDE as u32, HIGH as u32];
+    let Frame::Scene(scene, ..) = Draw::new(store).frame(&played, size, &Maps::new(), Some(viewed))
+    else {
+        panic!("a 3D frame");
+    };
+    [scene.camera.eye, scene.camera.target]
+}
+
+fn near(a: [[f64; 3]; 2], b: [[f64; 3]; 2]) -> bool {
+    a.iter()
+        .flatten()
+        .zip(b.iter().flatten())
+        .all(|(a, b)| (a - b).abs() < 1e-9)
+}
+
+#[test]
+fn a_viewers_pose_is_what_draws_over_channels_a_driver_a_clip_and_a_lens_on_the_camera() {
+    let plain = on_a_writer_layer(serde_json::from_str(OVERLAY_FRAME).expect("the fixture"));
+    let pose = turned_view(&plain);
+    let mut moved = plain.clone();
+    let field = |i: usize| {
+        format!(
+            "items/cam/params/{}/{}",
+            ["position", "target"][i / 3],
+            i % 3
+        )
+    };
+    let channel = |i: usize| {
+        let from = if i == 2 { 6.0 } else { 0.0 };
+        json!({"type": "f32", "target": field(i), "keys": {
+            "a": {"t": "0s", "value": from}, "b": {"t": "1s", "value": from + 0.5}}})
+    };
+    moved["channels"] = (0..5).map(|i| (format!("c{i}"), channel(i))).collect();
+    moved["drivers"] = json!({"d": {"target": field(5), "expr": "t * 0.1", "vars": {"t": "time"}}});
+    let mut clipped = plain.clone();
+    let mut slotted = channel(0);
+    slotted["target"] = json!("slot:view/params/position/0");
+    clipped["clips"] = json!({"swing": {"span": "1s", "channels": {"x": slotted},
+        "slots": {"view": {"type": "camera@1", "required": true}}}});
+    clipped["placements"] =
+        json!({"p": {"clip": "swing", "slots": {"view": "cam"}, "start": "0s"}});
+    let mut lensed = plain.clone();
+    lensed["items"]["cam"]["params"]["lens"] = json!({"focal_length": 35});
+    if let Some(params) = lensed["items"]["cam"]["params"].as_object_mut() {
+        params.remove("fov");
+    }
+    for (name, doc) in [
+        ("plain", plain),
+        ("moved", moved),
+        ("clipped", clipped),
+        ("lensed", lensed),
+    ] {
+        let drawn = camera_drawn(&doc, FLICKS / 2, &pose);
+        assert!(
+            near(drawn, [pose.position, pose.target]),
+            "{name}: drew {drawn:?} for {pose:?}"
+        );
+    }
+}
