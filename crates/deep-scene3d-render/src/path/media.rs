@@ -4,8 +4,8 @@ use deep_gpu::device::Device;
 
 use crate::path::{read_back, v4, Failure};
 
-pub(crate) const HALF_HEIGHT: u32 = 16_384;
-pub(crate) const REMOVED: u32 = 32_768;
+pub(super) const HALF_HEIGHT: u32 = 0x2000_0000;
+pub(super) const REMOVED: u32 = 0x4000_0000;
 pub(crate) const MOST: usize = 16;
 const ROWS: usize = 10;
 const CELL_BITS: u32 = 24;

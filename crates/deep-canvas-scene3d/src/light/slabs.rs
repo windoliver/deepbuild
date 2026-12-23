@@ -6,7 +6,7 @@ use serde_json::{json, Map, Value};
 use super::{color3, AlphaMode, Material, Rays};
 use crate::hdr::luminance;
 use crate::scene::{num, Refused};
-use crate::spec::{item, p, Spec, S};
+use crate::spec::{item, p, Spec, P, S};
 
 pub const KIND: &str = "material.slabs@1";
 pub const MOST: usize = 4;
@@ -193,13 +193,17 @@ pub(super) fn material(id: &str, item: &Value) -> Result<Material, Refused> {
     })
 }
 
+fn op() -> P {
+    p("op", "ID", "", Value::Null, S, Value::Null, json!("shader"))
+}
+
 pub(crate) fn spec() -> Spec {
     let wood = json!({"kind": "base", "color": [0.4, 0.2, 0.1], "roughness": 0.8});
     let varnish = json!({"kind": "dielectric", "roughness": 0.1, "thickness": 0.001, "absorption": [20, 60, 200]});
     Spec {
         kind: KIND,
         module: "scene3d",
-        params: vec![p(
+        params: vec![op(), p(
             "slabs",
             "[{kind, ior, roughness, color, thickness: m, absorption, coverage}]",
             "m",
