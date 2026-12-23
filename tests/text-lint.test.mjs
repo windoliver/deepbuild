@@ -5,22 +5,19 @@
 // (tests/acceptance/390/lint.test.ts); this covers the ways a line can hide one from a text scan.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
+import { scratch } from './scratch.mjs';
 
 const lintScript = fileURLToPath(new URL('../scripts/text-lint.mjs', import.meta.url));
 
 /** A throwaway workspace with one scope crate (by its deep-text prefix) holding `lib`. */
 function lint(t, lib) {
-  const dir = mkdtempSync(join(tmpdir(), 'deep-text-lint-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  writeFileSync(join(dir, 'Cargo.toml'), '[workspace]\nmembers = ["deep-text-planted"]\nresolver = "2"\n');
-  mkdirSync(join(dir, 'deep-text-planted', 'src'), { recursive: true });
-  writeFileSync(join(dir, 'deep-text-planted', 'Cargo.toml'), '[package]\nname = "deep-text-planted"\nversion = "0.0.0"\nedition = "2021"\npublish = false\n');
-  writeFileSync(join(dir, 'deep-text-planted', 'src', 'lib.rs'), lib);
+  const dir = scratch(t, 'deep-text-lint-', {
+    'Cargo.toml': '[workspace]\nmembers = ["deep-text-planted"]\nresolver = "2"\n',
+    'deep-text-planted/Cargo.toml': '[package]\nname = "deep-text-planted"\nversion = "0.0.0"\nedition = "2021"\npublish = false\n',
+    'deep-text-planted/src/lib.rs': lib,
+  });
   const run = spawnSync(process.execPath, [lintScript, '--root', dir], { encoding: 'utf8' });
   assert.equal(run.error, undefined);
   return { status: run.status, output: `${run.stdout}\n${run.stderr}` };

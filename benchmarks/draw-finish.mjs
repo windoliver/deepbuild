@@ -12,7 +12,7 @@ const FRAMES = 300;
 const PARTS = ['encode', 'submit', 'gpu', 'wait'];
 const mean = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
 
-function runRelease(root, line) {
+export function runRelease(root, line) {
   const target = process.env.CARGO_TARGET_DIR || join(root, 'target');
   const bin = join(target, 'release', process.platform === 'win32' ? 'deep-gpu.exe' : 'deep-gpu');
   const out = spawnSync(bin, ['run'], { input: `${JSON.stringify(line)}\n`, encoding: 'utf8', maxBuffer: 1 << 30 });

@@ -1,10 +1,8 @@
 import { readFileSync } from 'node:fs';
-import { loadavg } from 'node:os';
 import { framesHold } from '../packages/jobs/asset-tools/check/pixel.mjs';
 import { encodeRgba } from '../packages/jobs/asset-tools/pixel/png.mjs';
-import { fingerprint, idleMark, idleSince, judgeLimit } from '../scripts/benchmark.mjs';
+import { fiveMedians, judged, report } from './one-target.mjs';
 
-const RUNS = 5;
 const TASKS = { 'sprite-frames-sheet': ['sheet_ms', 50], 'sprite-frames-readings': ['readings_ms', 2] };
 const [SIDE, FRAMES] = [64, 8];
 const LIFTS = [0, 0, 4, 3, 0, 0, 6, 3];
@@ -28,17 +26,15 @@ function run() {
   return encodeRgba(width, SIDE, rgba);
 }
 
-function judged(current) {
+function judgedTask(current) {
   const [target, limit] = TASKS[current?.task] ?? [];
   if (!target) return { task: current?.task ?? null, status: 'BLOCKED', reason: `the report names no task of ${Object.keys(TASKS).join(', ')}` };
-  const read = current?.targets?.[target];
-  const verdict = judgeLimit({ limit, runs: read?.runs, loads: read?.loads, idle: read?.idle, fingerprint: current?.fingerprint });
-  return { task: current.task, status: verdict.status, targets: { [target]: verdict }, ...(verdict.status === 'PASS' ? {} : { reason: `${target} ${verdict.status}: ${verdict.reason}` }) };
+  return judged(current, current.task, target, limit);
 }
 
 const mode = process.argv[2];
 if (mode === 'judge') {
-  console.log(JSON.stringify(judged(JSON.parse(readFileSync(0, 'utf8')).current)));
+  console.log(JSON.stringify(judgedTask(JSON.parse(readFileSync(0, 'utf8')).current)));
 } else if (mode === 'sheet' || mode === 'readings') {
   const sprite = run();
   const timed = (plant) => {
@@ -52,17 +48,11 @@ if (mode === 'judge') {
   };
   const once = mode === 'sheet' ? () => timed() : () => timed() - timed('frames_merge_base_box');
   once();
-  const readings = Array.from({ length: RUNS }, () => {
-    const mark = idleMark();
-    const load = loadavg()[0];
-    const taken = [];
-    while (taken.length < 5 || performance.now() - mark.at < 150) taken.push(once());
-    return { ms: Math.max(0, taken.sort((a, b) => a - b)[taken.length >> 1]), idle: idleSince(mark), load: { start: load, end: loadavg()[0] } };
-  });
+  const readings = fiveMedians(once);
   delete process.env.DEEP_2426_PLANT;
   const task = mode === 'sheet' ? 'sprite-frames-sheet' : 'sprite-frames-readings';
   const [target] = TASKS[task];
-  console.log(JSON.stringify({ task, fingerprint: fingerprint(), frames: FRAMES, side: SIDE, targets: { [target]: { runs: readings.map((r) => Math.round(r.ms * 1000) / 1000), idle: readings.map((r) => r.idle), loads: readings.map((r) => r.load) } } }));
+  report(task, target, readings, (ms) => Math.round(Math.max(0, ms) * 1000) / 1000, { frames: FRAMES, side: SIDE });
 } else {
   console.error('sprite-frames.mjs sheet | readings | judge');
   process.exit(1);

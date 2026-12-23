@@ -19,6 +19,7 @@ import { loadavg, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { idleMark, idleSince } from '../scripts/benchmark.mjs';
+import { answersOf } from './drive.mjs';
 
 const SPAN_S = 120;
 const SEED = 184;
@@ -43,17 +44,7 @@ function maze(root) {
 async function replicas(bin, n, out) {
   const started = await Promise.all(Array.from({ length: n }, async (_, i) => {
     const child = spawn(bin, ['--out', join(out, String(i))], { stdio: ['pipe', 'pipe', 'inherit'] });
-    let buffer = '';
-    const waiting = [];
-    child.stdout.setEncoding('utf8').on('data', (d) => {
-      buffer += d;
-      for (let at = buffer.indexOf('\n'); at >= 0; at = buffer.indexOf('\n')) {
-        const line = buffer.slice(0, at);
-        buffer = buffer.slice(at + 1);
-        waiting.shift()?.(JSON.parse(line));
-      }
-    });
-    const next = () => new Promise((done) => waiting.push(done));
+    const next = answersOf(child);
     const ready = await next();
     if (ready.ready !== true) throw Error(`deep-drive didn't start: ${JSON.stringify(ready)}`);
     return { child, call: (line) => { const r = next(); child.stdin.write(`${JSON.stringify(line)}\n`); return r; } };

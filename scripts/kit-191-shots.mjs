@@ -4,30 +4,14 @@
 // step in `sand`, static bodies in `stone`), drawn once by `deep-gpu`'s view3d. Nothing here judges: the kit's report
 // holds the numbers; these show the worlds.
 //   node scripts/kit-191-shots.mjs <out dir>   (builds nothing: target/debug/deep-physics and deep-gpu must exist)
-import { spawnSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { bin, euler, lines, plainLook, root } from './shots.mjs';
 
-const root = join(fileURLToPath(new URL('.', import.meta.url)), '..');
 const out = process.argv[2] ?? join(root, 'docs', 'evidence', '191');
-const bin = (name) => join(process.env.CARGO_TARGET_DIR ?? join(root, 'target'), 'debug', name);
-const HZ = 120;
 
-function lines(file, args, calls) {
-  const r = spawnSync(file, args, { input: `${calls.map((c) => JSON.stringify(c)).join('\n')}\n`, encoding: 'utf8', maxBuffer: 1 << 30 });
-  if (r.status !== 0) throw Error(`${file} ${args.join(' ')} exited ${r.status}: ${r.stderr.slice(-2000)}`);
-  return r.stdout.trim().split('\n').map((l) => JSON.parse(l));
-}
 const physics = (calls, planted) => lines(bin('deep-physics'), planted ? ['--planted', planted] : [], calls);
-
-/** The canvas's rotation from a body's quaternion: degrees about X, then Y, then Z (as the physics pose output writes). */
-function euler([x, y, z, w]) {
-  const deg = (r) => (r * 180) / Math.PI;
-  return [deg(Math.atan2(2 * (w * x + y * z), 1 - 2 * (x * x + y * y))), deg(Math.asin(Math.max(-1, Math.min(1, 2 * (w * y - z * x))))),
-    deg(Math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z)))];
-}
 
 /** The mark that draws one shape use, sized in metres, or none for a shape this picture leaves out. */
 function mark(shape) {
@@ -104,17 +88,7 @@ function scene(id, world, states, steps, view) {
 }
 
 // The look the canvas's physics evidence draws with (#484's acceptance look: physical, tone map none, exposure for scale 1).
-const LOOK = {
-  id: 'look-191-plain', format: 1, basis: 'physical', license: 'Apache-2.0', description: 'A behavior kit evidence look.',
-  palette: { night: '#101114', graphite: '#1b1d22', slate: '#8b8f97', stone: '#d9dde3', sand: '#e6d3a3' },
-  roles: { ground: 'night', ink: 'graphite', muted: 'slate', stone: 'stone', sand: 'sand' }, themes: { light: {}, dark: {} },
-  fonts: { body: { family: 'Inter', file: 'InterVariable.ttf', license: 'OFL-1.1', embed: true, single_line: false },
-    mono: { family: 'JetBrains Mono', file: 'JetBrainsMono-Regular.ttf', license: 'OFL-1.1', embed: true, single_line: false } },
-  tone_map: 'none', exposure: -Math.log2(1.2), finish: [], deband: 'none', bloom: 'none', ground_3d: { kind: 'none' },
-  status: { pass: '#007429', fail: '#bf232b', invalid: '#8645b0', blocked: '#a44700', inconclusive: '#666600', running: '#0063b8', needs_you: '#8a5900', stale: '#326c6f', idle: '#636464' },
-  status_treatment: { core_min_px: 4, glyph: { pass: '✓', fail: '✗', invalid: '⊘', blocked: '■', inconclusive: '?', running: '↻', needs_you: '!', stale: '◇', idle: '○' } },
-  min_distance: 0.1, attention_treatment: { line: 'dashed', role: 'ink', glyph: '⚠' }, legend: 'auto',
-};
+const LOOK = plainLook('look-191-plain', 'A behavior kit evidence look.', { sand: '#e6d3a3' }, { sand: 'sand' });
 
 const range = (a, b, d) => Array.from({ length: Math.floor((b - a) / d) + 1 }, (_, i) => a + i * d);
 /** Each picture: a fixture of the kit (or a planted run of one), the steps it strobes, its view, and its caption. */

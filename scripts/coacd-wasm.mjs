@@ -1,23 +1,12 @@
-import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { root, run } from './wasm-build.mjs';
 
-const root = fileURLToPath(new URL('../', import.meta.url));
 const here = join(root, 'scripts/coacd-wasm');
 const COACD = { url: 'https://github.com/SarahWeiii/CoACD.git', tag: '1.0.11', commit: 'b678aa0802996fa03e1ec0e68bd05acf8cd20cf9' };
 const CDT = { commit: 'ec03b309fd18102ab1da069f2edf3b37be5d1fb3' };
 const out = join(root, 'packages/jobs/asset-tools/mesh');
-
-const run = (cmd, args, cwd) => {
-  const r = spawnSync(cmd, args, { cwd, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
-  if (r.status !== 0) {
-    console.error(`${cmd} ${args.join(' ')} failed:\n${(r.error?.message ?? `${r.stdout}\n${r.stderr}`).slice(-4000)}`);
-    process.exit(1);
-  }
-  return r.stdout.trim();
-};
 
 const work = mkdtempSync(join(tmpdir(), 'coacd-wasm-'));
 try {

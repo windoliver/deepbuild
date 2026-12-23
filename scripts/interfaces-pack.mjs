@@ -9,50 +9,11 @@
 //
 // The pack's files are written whole each run; a changed fixture or export changes its interface's digest,
 // which takes a new major.
-import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { digestOf, json, openPack, sig } from './pack-build.mjs';
 
 const assembler = process.argv[2];
 if (!assembler) throw Error('usage: node scripts/interfaces-pack.mjs <assembler>');
-const OUT = join(dirname(fileURLToPath(import.meta.url)), '..', 'packs', 'interfaces-1.0.0');
-rmSync(OUT, { recursive: true, force: true });
-mkdirSync(OUT, { recursive: true });
-
-const sha256 = (b) => createHash('sha256').update(b).digest('hex');
-/** One canonical form before a hash: sorted keys, no white space (the values here hold no floats). */
-const canonical = (v) => Array.isArray(v) ? `[${v.map(canonical).join(',')}]`
-  : v !== null && typeof v === 'object' ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonical(v[k])}`).join(',')}}`
-  : JSON.stringify(v);
-const assets = [];
-function put(path, bytes) {
-  mkdirSync(dirname(join(OUT, path)), { recursive: true });
-  writeFileSync(join(OUT, path), bytes);
-  const sha = sha256(bytes);
-  assets.push({ path, sha256: sha, size: bytes.length });
-  return sha;
-}
-function assemble(name, text, form) {
-  const dir = mkdtempSync(join(tmpdir(), 'interfaces-pack-'));
-  try {
-    writeFileSync(join(dir, `${name}.wat`), text);
-    const run = spawnSync(assembler, [dir, `--${form}`, join(dir, `${name}.wat`)], { encoding: 'utf8' });
-    if (run.status !== 0) throw Error(`${name} doesn't assemble: ${run.stderr}`);
-    return readFileSync(join(dir, `${name}.wasm`));
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-}
-/** A program's or library's text, kept beside its object, and the object. */
-function object(name, text, form) {
-  mkdirSync(join(OUT, 'src'), { recursive: true });
-  writeFileSync(join(OUT, 'src', `${name}.wat`), text.trimStart());
-  return put(`objects/${name}.wasm`, assemble(name, text, form));
-}
-const fixture = (name, f) => put(`fixtures/${name}.json`, Buffer.from(`${JSON.stringify({ name, ...f }, null, 2)}\n`));
+const { OUT, assets, fixture, object, put, write } = openPack('interfaces-1.0.0', ['.'], { assembler });
 /** A fixture program's memory: no reads, its writes at 4096, its own data at 8192, the library's state at 16384. */
 const head = (module, imports) => `
 (module
@@ -77,7 +38,6 @@ const PHYSICS2D = [
   { name: 'x', params: ['i32', 'i32'], results: ['f64'] },
   { name: 'y', params: ['i32', 'i32'], results: ['f64'] },
 ];
-const sig = (e) => `${e.params.length ? `(param ${e.params.join(' ')})` : ''}${e.results.length ? ` (result ${e.results.join(' ')})` : ''}`;
 const physicsImports = PHYSICS2D.map((e) => [e.name, sig(e)]);
 const G = 9.81;
 /** A world of one box: the box's start and friction against ground friction 0.8, at 120 Hz in 4 substeps. */
@@ -400,7 +360,7 @@ const nnPlanted = object('mlp_fused', `
 
 /** An interface's digest: the d1 digest of its exports, its layout and its fixtures. */
 function iface(exports, fixtures, planted) {
-  return { exports, fixtures, planted, digest: sha256(canonical({ exports, layout: null, fixtures })) };
+  return { exports, fixtures, planted, digest: digestOf({ exports, layout: null, fixtures }) };
 }
 const manifest = {
   name: 'interfaces', version: '1.0.0', license: 'Apache-2.0',
@@ -413,5 +373,5 @@ const manifest = {
   },
   assets,
 };
-writeFileSync(join(OUT, 'pack.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+write('pack.json', json(manifest));
 console.log(`wrote ${OUT}: ${assets.length} assets; nn.mlp@1's table from seed ${table.seed}: ${table.out.join(', ')} (fused ${table.fused.join(', ')})`);

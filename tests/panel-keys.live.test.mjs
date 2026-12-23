@@ -56,6 +56,12 @@ const exercise = async ({ send }, compose = true) => {
   return send({ cmd: 'rebuild' });
 };
 
+const refusesTheRebuild = async (tree) => {
+  const check = await open(tree);
+  assert.equal((await check.send({ cmd: 'rebuild' })).ok, false);
+  assert.equal(await check.finish(), 2);
+};
+
 test('a panel with every kind of state exercised over a rebuild passes', async () => {
   const check = await open(whole());
   const reply = await exercise(check);
@@ -120,15 +126,11 @@ test('a fold inside a row leaves later rows measured where they are', async () =
 });
 
 test('a key on two elements is refused: state can\'t follow it', async () => {
-  const check = await open(whole('keys(0, 100).map((k) => row(gen >= 1 && k === "r30" ? "r5" : k))'));
-  assert.equal((await check.send({ cmd: 'rebuild' })).ok, false);
-  assert.equal(await check.finish(), 2);
+  await refusesTheRebuild(whole('keys(0, 100).map((k) => row(gen >= 1 && k === "r30" ? "r5" : k))'));
 });
 
 test('a row with no key is refused: there is nothing to follow', async () => {
-  const check = await open(whole('keys(0, 100).map((k) => gen >= 1 ? div().h(20).child(k) : row(k))'));
-  assert.equal((await check.send({ cmd: 'rebuild' })).ok, false);
-  assert.equal(await check.finish(), 2);
+  await refusesTheRebuild(whole('keys(0, 100).map((k) => gen >= 1 ? div().h(20).child(k) : row(k))'));
 });
 
 test('the visible rows come from the list\'s laid out box, not a height it declares', async () => {
@@ -142,9 +144,7 @@ test('the visible rows come from the list\'s laid out box, not a height it decla
 
 test('a list laid out in a way the scrolled rows wouldn\'t keep is refused', async () => {
   const tree = `v_flex().id("root").size_full().child(gen >= 1 ? ${list('keys(0, 100).map(row)', '.h(100).gap(10)')} : ${list('keys(0, 100).map(row)')})`;
-  const check = await open(tree);
-  assert.equal((await check.send({ cmd: 'rebuild' })).ok, false);
-  assert.equal(await check.finish(), 2);
+  await refusesTheRebuild(tree);
 });
 
 test('a row\'s text is found below its first level, and a fold\'s is what it shows', async () => {
@@ -204,16 +204,12 @@ test('a list never scrolled hasn\'t held a scroll: no pass', async () => {
 
 test('a list with no height of its own is refused: its rows would give it none', async () => {
   const tree = `v_flex().id("root").size_full().child(gen >= 1 ? ${list('keys(0, 100).map(row)', '')} : ${list('keys(0, 100).map(row)')})`;
-  const check = await open(tree);
-  assert.equal((await check.send({ cmd: 'rebuild' })).ok, false);
-  assert.equal(await check.finish(), 2);
+  await refusesTheRebuild(tree);
 });
 
 test('a row placed by hand is refused: the anchor is read from where the flow puts it', async () => {
   const rows = 'keys(0, 100).map((k) => gen >= 1 ? div().id(k).absolute().top(500).h(20).child(k) : row(k))';
-  const check = await open(whole(rows));
-  assert.equal((await check.send({ cmd: 'rebuild' })).ok, false);
-  assert.equal(await check.finish(), 2);
+  await refusesTheRebuild(whole(rows));
 });
 
 test('a fold above the anchor opening keeps the same row at the top, in the reply and the next rebuild', async () => {
@@ -238,17 +234,13 @@ test('an input below its keyed wrapper\'s first level is still that field', asyn
 });
 
 test('a second input is refused: state follows one field', async () => {
-  const check = await open(`v_flex().id("root").size_full().children(gen >= 1 ? [div().id("new").child(Input.new(this.draft))] : [])
+  await refusesTheRebuild(`v_flex().id("root").size_full().children(gen >= 1 ? [div().id("new").child(Input.new(this.draft))] : [])
     .child(${list('keys(0, 100).map(row)')}).child(div().id("field").child(Input.new(this.draft)))`);
-  assert.equal((await check.send({ cmd: 'rebuild' })).ok, false);
-  assert.equal(await check.finish(), 2);
 });
 
 test('an input holding a list is refused: it draws no children', async () => {
   const tree = `v_flex().id("root").size_full().child(div().id("field").child(gen >= 1 ? Input.new(this.draft).child(${list('keys(0, 100).map(row)')}) : Input.new(this.draft)))`;
-  const check = await open(tree);
-  assert.equal((await check.send({ cmd: 'rebuild' })).ok, false);
-  assert.equal(await check.finish(), 2);
+  await refusesTheRebuild(tree);
 });
 
 test('a value lost with its caret at 0 is a lost state', async () => {
@@ -321,7 +313,5 @@ test('rows past the panel\'s edge aren\'t visible', async () => {
 
 test('keyed rows inside a keyed row are refused: the scroll would follow the wrapper, not them', async () => {
   const rows = 'gen >= 1 ? [v_flex().id("content").children(keys(0, 100).map(row))] : keys(0, 100).map(row)';
-  const check = await open(whole(rows));
-  assert.equal((await check.send({ cmd: 'rebuild' })).ok, false);
-  assert.equal(await check.finish(), 2);
+  await refusesTheRebuild(whole(rows));
 });

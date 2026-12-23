@@ -1,3 +1,6 @@
+import { readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+
 // Rust source with every comment, string, byte string, raw string and char literal blanked to
 // spaces (newlines kept, so line and column numbers hold). A line-based strip would let a string
 // holding `//` hide the rest of its line, so this walks the tokens that can contain `//` or `"`.
@@ -50,3 +53,10 @@ export function stripRust(source, { keepComments = false, literals } = {}) {
   }
   return out;
 }
+
+export const code = (line) => line.replace(/"(?:\\.|[^"\\])*"/g, '""').replace(/\/\/.*$/, '');
+
+export const rustFiles = (dir) => readdirSync(dir).flatMap((name) => {
+  const path = join(dir, name);
+  return statSync(path).isDirectory() ? rustFiles(path) : name.endsWith('.rs') ? [path] : [];
+});

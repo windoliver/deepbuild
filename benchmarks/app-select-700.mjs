@@ -9,6 +9,7 @@ import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { answersOf } from './drive.mjs';
 
 const REPO = fileURLToPath(new URL('..', import.meta.url));
 const DRIVE = join(process.env.CARGO_TARGET_DIR ?? join(REPO, 'target'), 'debug', 'deep-drive');
@@ -34,17 +35,7 @@ const fixture = join(dir, 'record.jsonl');
 writeFileSync(fixture, lines.map((l) => JSON.stringify(l)).join('\n'));
 
 const drive = spawn(DRIVE, ['--out', join(dir, 'out')], { cwd: REPO, env: { ...process.env, HOME: dir }, stdio: ['pipe', 'pipe', 'inherit'] });
-let buffer = '';
-const waiting = [];
-drive.stdout.setEncoding('utf8').on('data', (d) => {
-  buffer += d;
-  for (let i = buffer.indexOf('\n'); i >= 0; i = buffer.indexOf('\n')) {
-    const line = buffer.slice(0, i);
-    buffer = buffer.slice(i + 1);
-    waiting.shift()?.(JSON.parse(line));
-  }
-});
-const next = () => new Promise((resolve) => waiting.push(resolve));
+const next = answersOf(drive);
 const call = async (args) => {
   const reply = next();
   drive.stdin.write(`${JSON.stringify(args)}\n`);

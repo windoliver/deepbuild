@@ -1,21 +1,10 @@
-import { spawnSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { root, run } from './wasm-build.mjs';
 
-const root = fileURLToPath(new URL('../', import.meta.url));
 const MESHOPT = { url: 'https://github.com/zeux/meshoptimizer.git', tag: 'v1.3', commit: '9e1f07b159d3cb777f1c67ed31fc11fd117986f4' };
 const engine = join(root, 'packages/jobs/engine');
-
-const run = (cmd, args, cwd) => {
-  const r = spawnSync(cmd, args, { cwd, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
-  if (r.status !== 0) {
-    console.error(`${cmd} ${args.join(' ')} failed:\n${(r.error?.message ?? `${r.stdout}\n${r.stderr}`).slice(-4000)}`);
-    process.exit(1);
-  }
-  return r.stdout.trim();
-};
 
 const work = mkdtempSync(join(tmpdir(), 'meshopt-wasm-'));
 try {

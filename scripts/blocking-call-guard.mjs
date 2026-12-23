@@ -4,9 +4,9 @@
 // with its reason, a `// blocking call: <why>` comment on its line or in the comment lines just above it. One
 // `FAIL blocking call: <path>:<line>:<column>: ...` line per other call, or one `PASS blocking call` line; exit 1 on a
 // finding. `--root <dir>` checks the app's source under another checkout.
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { stripRust } from './rust-source.mjs';
+import { rustFiles, stripRust } from './rust-source.mjs';
 import { lintRoot } from './lint-root.mjs';
 
 const SOURCE = 'crates/deep-app/src';
@@ -15,11 +15,6 @@ const CALL = /\.\s*(output|status|wait|wait_with_output)\s*\(\s*\)|\b(?:Command|
 const ALLOWED = /\/\/\s*blocking call:\s*\S/;
 
 const { root, needs } = lintRoot('blocking call', 'blocking-call-guard');
-
-const files = (dir) => readdirSync(dir).flatMap((name) => {
-  const path = join(dir, name);
-  return statSync(path).isDirectory() ? files(path) : name.endsWith('.rs') ? [path] : [];
-});
 
 /** Whether the call on `lines[index]` carries its reason: on its line, or in the `//` lines just above it. `lines` keeps
  * the comments and blanks the strings, so a string that reads like a reason is none. */
@@ -31,7 +26,7 @@ function allowed(lines, index) {
 
 needs(SOURCE);
 const findings = [];
-for (const file of files(join(root, SOURCE)).sort()) {
+for (const file of rustFiles(join(root, SOURCE)).sort()) {
   const path = relative(root, file).replaceAll('\\', '/');
   const text = readFileSync(file, 'utf8');
   const lines = stripRust(text, { keepComments: true }).split('\n');

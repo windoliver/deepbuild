@@ -1,18 +1,13 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { lintRoot } from './lint-root.mjs';
-import { stripRust } from './rust-source.mjs';
+import { rustFiles, stripRust } from './rust-source.mjs';
 
 const MAKES = /\.\s*(create_texture|create_texture_with_data|create_sampler)\s*\(/g;
 const RAW_DEVICE = /&\s*(?:'\w+\s+)?(?:mut\s+)?wgpu::Device\b|:\s*wgpu::Device\b|->\s*wgpu::Device\b/g;
 const COUNTED = 'crates/deep-gpu/src/counted.rs';
 
 const { root, some } = lintRoot('counted texture', 'counted-texture-lint');
-
-const rustFiles = (dir) => readdirSync(dir).flatMap((name) => {
-  const path = join(dir, name);
-  return statSync(path).isDirectory() ? rustFiles(path) : name.endsWith('.rs') ? [path] : [];
-});
 
 const crates = join(root, 'crates');
 const sources = some((existsSync(crates) ? readdirSync(crates) : [])

@@ -1,4 +1,4 @@
-import { FLARE_SIZE } from './stages.mjs';
+import { FLARE_SIZE, ordered } from './stages.mjs';
 
 const VASE = [[0, 0], [0.3, 0.02], [0.34, 0.1], [0.36, 0.3], [0.3, 0.5], [0.2, 0.62], [0.16, 0.7], [0.18, 0.8], [0.22, 0.86], [0.2, 0.9], [0, 0.9]].map((p) => [...p, false]);
 export const groundMaterial = (base, roughness = 0.8) => ({ kind: 'material@1', params: { base_color: [...base, 1], roughness, metallic: 0 } });
@@ -19,10 +19,8 @@ const groundScatter = (on, max) => ({ kind: 'instance@1', params: { of: ['bush',
 const GROUND_PLATE = { height: '0.03 * (1 - 4 * fract(position.x * 0.5)) + 6 * sin(position.x * 0.025) * cos(position.z * 0.019) + 2 * sin((position.x + position.z) * 0.07)',
   size: [512, 512], spacing: 1, tile: 64, lod_levels: 6 };
 export function groundDoc(id, size, items) {
-  let order = 0;
-  for (const [key, item] of Object.entries(items)) Object.assign(item, { id: key, name: key, order: `a${String(order++).padStart(4, '0')}`, layer: 'main' });
   return { format: 1, id, profile: 'scene', title: id, description: `${id}: the #2017 budgets' fixture.`, size, camera: 'cam', seed: 2017,
-    requires: { modules: { scene3d: '^1' } }, budget: { class: 'work_product' }, layers: { main: { writer: 'agent:alpha', title: 'Main', order: 'a0' } }, items };
+    requires: { modules: { scene3d: '^1' } }, budget: { class: 'work_product' }, layers: { main: { writer: 'agent:alpha', title: 'Main', order: 'a0' } }, items: ordered(items, 4) };
 }
 const showpiece = (doc) => ({ ...doc, budget: { class: 'showpiece' } });
 export const groundStages = () => ({

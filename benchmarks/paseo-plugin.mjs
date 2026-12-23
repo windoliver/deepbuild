@@ -4,26 +4,26 @@
 // handlers held each gated event, p50 and p95 in ms, as one JSON line. The issue's 10 ms stays in
 // tests/acceptance/55/budgets.test.ts. It stops only the hub and the stand-in it started.
 import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
+import { envWithout, ready, startHub } from './cli-hub.mjs';
+import { tempFolder } from './folders.mjs';
 
 const REPO = fileURLToPath(new URL('../', import.meta.url));
-const CLI = join(REPO, 'packages/cli/dist/main.js');
 const HOST = join(REPO, 'tests/acceptance/55/fixtures/paseo-host.mjs');
 const ENTRY = join(REPO, 'packages/paseo/index.server.ts');
 const ROUNDS = 40;
 const WARM = 3;
 const at = (xs, p) => [...xs].sort((a, b) => a - b)[Math.max(0, Math.ceil((p / 100) * xs.length) - 1)];
 
-const dir = realpathSync(mkdtempSync(join(tmpdir(), 'deep-paseo-bench-')));
+const dir = tempFolder('deep-paseo-bench-');
 const cwd = join(dir, 'w');
 mkdirSync(cwd);
-const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('DEEP_') && !k.startsWith('CLAUDE'))), HOME: join(dir, 'h') };
+const env = { ...envWithout(), HOME: join(dir, 'h') };
 mkdirSync(env.HOME, { recursive: true });
-const hub = spawn(process.execPath, [CLI, 'hub', 'run'], { env, stdio: ['ignore', 'pipe', 'inherit'] });
+const hub = startHub(env);
 const host = spawn(process.execPath, [HOST, ENTRY], { cwd: dir, env, stdio: ['pipe', 'pipe', 'inherit'] });
 const lines = [];
 const waiting = [];
@@ -55,7 +55,7 @@ async function fired(name, payload) {
 }
 
 try {
-  await new Promise((resolve, reject) => { hub.stdout.once('data', resolve); hub.once('exit', () => reject(Error('the hub did not start'))); });
+  await ready(hub);
   await send({ op: 'load' });
   const id = 'bench-agent';
   const agent = { id, workspaceId: null, parentAgentId: null, provider: 'copilot', cwd, title: null };

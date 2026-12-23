@@ -511,7 +511,7 @@ function day(calls, s) {
 
 /** A record grown past `bytes` through @deepbuild/record, before the hub starts: one session's shell calls, ~7 KB each. */
 async function seed(path, bytes) {
-  const { openRecord, recordSize } = await import(join(REPO, 'packages/record/dist/index.js'));
+  const { openRecord, recordSize, ulid } = await import(join(REPO, 'packages/record/dist/index.js'));
   let now = Date.now() - 86_400_000;
   const record = await openRecord({ path, now: () => now });
   const conn = { writer: 'hook', actor: 'you', scope: 'you', session: 'bench-572', agent: 'claude-code' };
@@ -523,7 +523,7 @@ async function seed(path, bytes) {
       const batch = [];
       for (let i = 0; i < 2000; i++) {
         now += 5;
-        batch.push(record.append(conn, { v: 1, id: ulid(now, ++n), kind: n % 2 ? 'tool.after' : 'tool.before', ts: now, seq: String(BigInt(now) * 1_000_000n + BigInt(n % 1_000_000)), data: { kind: 'shell', paths: [], command: `${command}${n}` } }));
+        batch.push(record.append(conn, { v: 1, id: ulid(now, (++n).toString(16)), kind: n % 2 ? 'tool.after' : 'tool.before', ts: now, seq: String(BigInt(now) * 1_000_000n + BigInt(n % 1_000_000)), data: { kind: 'shell', paths: [], command: `${command}${n}` } }));
       }
       await Promise.all(batch);
       await record.sync();
@@ -531,15 +531,6 @@ async function seed(path, bytes) {
   } finally {
     await record.close();
   }
-}
-/** A ULID at `ms`, its random part the counter `n`, so every ID is new. */
-function ulid(ms, n) {
-  const crockford = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
-  let out = '';
-  for (let t = BigInt(ms), i = 0; i < 10; i++, t >>= 5n) out = crockford[Number(t & 31n)] + out;
-  let tail = '';
-  for (let r = BigInt(n), i = 0; i < 16; i++, r >>= 5n) tail = crockford[Number(r & 31n)] + tail;
-  return out + tail;
 }
 
 const mode = process.argv[2];

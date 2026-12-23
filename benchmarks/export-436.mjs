@@ -6,14 +6,14 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fingerprint, judgeLimit, measureOnce } from '../scripts/benchmark.mjs';
 import { budgetsText } from '../scripts/budget-tasks.mjs';
+import { glbOf } from './glb.mjs';
+import { PEER as YOU, PROCESSES } from './show-run.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const TARGET = process.env.CARGO_TARGET_DIR ?? join(root, 'target');
 const TASK = 'export-budgets-436';
 const RUNS = 5;
 const DOC = '01JB0436B00000000000000001';
-const YOU = { pid: 3002, start: 3_000 };
-const PROCESSES = [{ pid: 1, ppid: 0, start: 0 }, { pid: 3000, ppid: 1, start: 100 }, { pid: 3001, ppid: 3000, start: 110 }, { pid: 3002, ppid: 3001, start: 3_000 }];
 const LICENSE = { id: 'CC0-1.0', terms: 'https://creativecommons.org/publicdomain/zero/1.0/legalcode', shareable: true, credit: 'The #436 budget fixture.' };
 const CAMERA = { kind: 'camera@1', params: { projection: 'perspective', position: [8, 6, 10], target: [2, 1, 1], fov: 45 } };
 const CUTS = 9;
@@ -85,18 +85,11 @@ function chestGlb() {
   const idx = Buffer.from(new Uint16Array(indices).buffer);
   const idxPadded = Buffer.concat([idx, Buffer.alloc((4 - (idx.length % 4)) % 4)]);
   const [min, max] = [0, 1].map((m) => [0, 1, 2].map((c) => positions.filter((_, i) => i % 3 === c).map(Math.fround).reduce((x, y) => (m ? Math.max(x, y) : Math.min(x, y)))));
-  const json = { asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ name: 'chest', mesh: 0 }],
+  return glbOf({ asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ name: 'chest', mesh: 0 }],
     meshes: [{ primitives: [{ attributes: { POSITION: 0 }, indices: 1, mode: 4 }] }],
     accessors: [{ bufferView: 0, componentType: 5126, count: positions.length / 3, type: 'VEC3', min, max }, { bufferView: 1, componentType: 5123, count: indices.length, type: 'SCALAR' }],
     bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: pos.length, target: 34962 }, { buffer: 0, byteOffset: pos.length, byteLength: idx.length, target: 34963 }],
-    buffers: [{ byteLength: pos.length + idxPadded.length }] };
-  let text = Buffer.from(JSON.stringify(json));
-  text = Buffer.concat([text, Buffer.alloc((4 - (text.length % 4)) % 4, 0x20)]);
-  const bin = Buffer.concat([pos, idxPadded]);
-  const chunk = (body, type) => { const h = Buffer.alloc(8); h.writeUInt32LE(body.length, 0); h.writeUInt32LE(type, 4); return Buffer.concat([h, body]); };
-  const head = Buffer.alloc(12);
-  head.writeUInt32LE(0x46546c67, 0); head.writeUInt32LE(2, 4); head.writeUInt32LE(12 + 8 + text.length + 8 + bin.length, 8);
-  return Buffer.concat([head, chunk(text, 0x4e4f534a), chunk(bin, 0x004e4942)]);
+    buffers: [{ byteLength: pos.length + idxPadded.length }] }, Buffer.concat([pos, idxPadded]));
 }
 
 function grainSteps() {

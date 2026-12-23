@@ -16,42 +16,36 @@ const inspectorOnceReady = (child) => new Promise((resolve, reject) => {
   child.once('exit', () => reject(Error(`the process ended before it was ready: ${said}`)));
 });
 
-test('a heap snapshot the churn takes of a thread leaves its footprint within 10 MB of where it was', { skip: process.platform !== 'darwin' }, async () => {
-  const child = spawn(process.execPath, ['--inspect=127.0.0.1:0', '-e', HOLDS_HALF_A_MILLION_OBJECTS], { env: { PATH: process.env.PATH, MallocSpaceEfficient: '1' } });
+async function inspected(code, env, read) {
+  const child = spawn(process.execPath, ['--inspect=127.0.0.1:0', '-e', code], { env: { PATH: process.env.PATH, ...env } });
   try {
     const inspector = await inspect(await inspectorOnceReady(child));
     try {
-      await inspector.memory();
-      const before = readSinceStart(child.pid).total.footprintBytes;
-      await inspector.stores();
-      await inspector.memory();
-      const after = readSinceStart(child.pid).total.footprintBytes;
-      assert.ok(before > 0, `the footprint read ${before}`);
-      assert.ok(after - before < 10_000_000, `a snapshot left the footprint ${((after - before) / 1e6).toFixed(1)} MB above its ${(before / 1e6).toFixed(1)} MB`);
+      await read(child.pid, inspector);
     } finally {
       inspector.close();
     }
   } finally {
     child.kill();
   }
-});
+}
+
+test('a heap snapshot the churn takes of a thread leaves its footprint within 10 MB of where it was', { skip: process.platform !== 'darwin' }, () => inspected(HOLDS_HALF_A_MILLION_OBJECTS, { MallocSpaceEfficient: '1' }, async (pid, inspector) => {
+  await inspector.memory();
+  const before = readSinceStart(pid).total.footprintBytes;
+  await inspector.stores();
+  await inspector.memory();
+  const after = readSinceStart(pid).total.footprintBytes;
+  assert.ok(before > 0, `the footprint read ${before}`);
+  assert.ok(after - before < 10_000_000, `a snapshot left the footprint ${((after - before) / 1e6).toFixed(1)} MB above its ${(before / 1e6).toFixed(1)} MB`);
+}));
 
 const ONE_LASTING_TIMER_AND_ONE_ENDING_IN_25_S = 'setInterval(() => {}, 1000); setTimeout(() => {}, 25_000).unref(); console.log("ready");';
 
-test('a timer that ends within half a minute of a reading is not counted as left behind', async () => {
-  const child = spawn(process.execPath, ['--inspect=127.0.0.1:0', '-e', ONE_LASTING_TIMER_AND_ONE_ENDING_IN_25_S], { env: { PATH: process.env.PATH } });
-  try {
-    const inspector = await inspect(await inspectorOnceReady(child));
-    try {
-      const { timers } = await openCounts(child.pid, inspector);
-      assert.equal(timers, 1);
-    } finally {
-      inspector.close();
-    }
-  } finally {
-    child.kill();
-  }
-});
+test('a timer that ends within half a minute of a reading is not counted as left behind', () => inspected(ONE_LASTING_TIMER_AND_ONE_ENDING_IN_25_S, {}, async (pid, inspector) => {
+  const { timers } = await openCounts(pid, inspector);
+  assert.equal(timers, 1);
+}));
 
 const VMMAP_MALLOC_ROWS = `
 Malloc Large                      2272K    2192K    2192K       0K       0K       0K       0K        1         see MALLOC ZONE table below

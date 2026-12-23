@@ -8,13 +8,11 @@
 //   (2,000 x 4); a difference over a large batch, never a ratio.
 // It prints the four readings as one JSON line. The issue's limits (100 ms, 0.5 ms) stay in
 // tests/acceptance/348/budgets.test.ts.
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { openAsks } from '../packages/asks/dist/index.js';
 import { openExtensionHost, openTrust, packageDigest } from '../packages/extension-host/dist/index.js';
-import { openRecord } from '../packages/record/dist/index.js';
-import { openSupervisor } from '../packages/supervisor/dist/index.js';
+import { stamp, tempFolder } from './folders.mjs';
+import { openCore } from './temp-core.mjs';
 
 const LOADS = 10;
 const SUBSCRIBED = 4;
@@ -27,10 +25,8 @@ export default function (deep: any): void {
 }
 `;
 
-const dir = realpathSync(mkdtempSync(join(tmpdir(), 'deep-ext-bench-')));
-const record = await openRecord({ path: join(dir, 'ledger.db'), now: Date.now });
-const asks = await openAsks({ record, now: Date.now, deliver: () => undefined });
-const supervisor = await openSupervisor({ record, asks, now: Date.now, settings: { asks: { unblock: { deadline_ms: 172_800_000 } } } });
+const dir = tempFolder('deep-ext-bench-');
+const { record, supervisor, close } = await openCore(dir);
 const trust = await openTrust({ record, now: Date.now });
 let made = 0;
 let homes = 0;
@@ -42,9 +38,7 @@ function pkg() {
   writeFileSync(join(folder, 'index.ts'), CODE);
   // deep.on is preview until a shipped piece calls it, so the package lists it by name (#139).
   const manifest = { id: `bench/sub${n}`, version: '1.0.0', digest: '', access: { words: ['record'] }, requires: { preview: ['deep.on'] } };
-  writeFileSync(join(folder, 'deepbuild.json'), JSON.stringify(manifest));
-  manifest.digest = packageDigest(folder);
-  writeFileSync(join(folder, 'deepbuild.json'), JSON.stringify(manifest));
+  stamp(folder, manifest, packageDigest);
   return { folder, entry: { id: manifest.id, version: manifest.version, digest: manifest.digest } };
 }
 /** A ready host on a home of its own, its release listing `count` new packages when in the hub, each installed and checked. */
@@ -102,7 +96,5 @@ try {
   }
   console.log(JSON.stringify(readings));
 } finally {
-  await supervisor.close();
-  await record.close();
-  rmSync(dir, { recursive: true, force: true });
+  await close();
 }

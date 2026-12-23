@@ -1,23 +1,19 @@
 // #2444 regression coverage beyond the blind node-runner fixture: Vitest, Cargo and evidence states.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { checks, readRun, testsOf } from '../scripts/lanes.mjs';
+import { scratch } from './scratch.mjs';
 
 const checkout = fileURLToPath(new URL('../', import.meta.url));
 const runner = new URL('../scripts/lanes.mjs', import.meta.url).href;
 const reason = 'fixture failure on main (#2444, added 2026-11-15)';
 function fixture(t, files, failures) {
-  const cwd = realpathSync(mkdtempSync(join(tmpdir(), 'deep-listed-')));
-  t.after(() => rmSync(cwd, { recursive: true, force: true }));
-  for (const [file, text] of Object.entries({ 'scripts/known-failures.json': JSON.stringify({ failures, skips: [] }), ...files })) {
-    mkdirSync(dirname(join(cwd, file)), { recursive: true });
-    writeFileSync(join(cwd, file), text);
-  }
+  const cwd = realpathSync(scratch(t, 'deep-listed-', { 'scripts/known-failures.json': JSON.stringify({ failures, skips: [] }), ...files }));
   symlinkSync(join(checkout, 'node_modules'), join(cwd, 'node_modules'));
   return cwd;
 }

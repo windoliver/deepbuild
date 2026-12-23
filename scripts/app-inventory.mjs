@@ -3,26 +3,17 @@
 // src/pages/ with a row in crates/deep-app/pages.json, written to crates/deep-app/inventory.json. `--check` writes nothing
 // and fails, one `FAIL inventory:` line each, for a row that differs from a fresh one, is missing or is extra, and one
 // `FAIL pages:` line each against the page table's rules. `--root <dir>` reads another checkout's app.
-import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { LITERAL } from './color-literal-guard.mjs';
+import { rootOf } from './lint-root.mjs';
+import { rustFiles } from './rust-source.mjs';
 
 const SOURCE = 'crates/deep-app/src';
 const INVENTORY = 'crates/deep-app/inventory.json';
 
-const at = process.argv.indexOf('--root');
-if (at !== -1 && (!process.argv[at + 1] || process.argv[at + 1].startsWith('--'))) {
-  console.log('BLOCKED inventory: --root takes a folder\n  Fix: node scripts/app-inventory.mjs [--check] [--root <checkout>]');
-  process.exit(2);
-}
-const root = at === -1 ? fileURLToPath(new URL('../', import.meta.url)) : process.argv[at + 1];
-
-const files = (dir) => readdirSync(dir).flatMap((name) => {
-  const path = join(dir, name);
-  return statSync(path).isDirectory() ? files(path) : name.endsWith('.rs') ? [path] : [];
-});
-const sources = files(join(root, SOURCE)).map((file) => ({ path: relative(root, file).replaceAll('\\', '/'), lines: readFileSync(file, 'utf8').split('\n') }));
+const root = rootOf('inventory', 'node scripts/app-inventory.mjs [--check] [--root <checkout>]');
+const sources = rustFiles(join(root, SOURCE)).map((file) => ({ path: relative(root, file).replaceAll('\\', '/'), lines: readFileSync(file, 'utf8').split('\n') }));
 const all = sources.flatMap(({ path, lines }) => lines.map((text, i) => ({ path, line: i + 1, text })));
 
 /** A `const NAME: &str = "...";` anywhere in the app, a `pub const` first, so a test's own constant of that name

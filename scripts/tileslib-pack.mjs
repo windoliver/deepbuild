@@ -1,33 +1,8 @@
-import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { dataText, digestOf, json, libraryPack, must, offsets } from './pack-build.mjs';
 
 const assembler = process.argv[2];
 if (!assembler) throw Error('usage: node scripts/tileslib-pack.mjs <assembler>');
-const REPO = join(dirname(fileURLToPath(import.meta.url)), '..');
-const OUT = join(REPO, 'packs', 'tileslib-1.0.0');
-for (const d of ['objects', 'fixtures']) rmSync(join(OUT, d), { recursive: true, force: true });
-for (const f of readdirSync(join(OUT, 'src'))) if (f.endsWith('.wat')) rmSync(join(OUT, 'src', f));
-
-const sha256 = (b) => createHash('sha256').update(b).digest('hex');
-const canonical = (v) => Array.isArray(v) ? `[${v.map(canonical).join(',')}]`
-  : v !== null && typeof v === 'object' ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonical(v[k])}`).join(',')}}`
-  : JSON.stringify(v);
-const assets = [];
-function put(path, bytes) {
-  mkdirSync(dirname(join(OUT, path)), { recursive: true });
-  writeFileSync(join(OUT, path), bytes);
-  const sha = sha256(bytes);
-  if (!assets.some((a) => a.path === path)) assets.push({ path, sha256: sha, size: bytes.length });
-  return sha;
-}
-function scratch(f) {
-  const dir = mkdtempSync(join(tmpdir(), 'tileslib-pack-'));
-  try { return f(dir); } finally { rmSync(dir, { recursive: true, force: true }); }
-}
 
 const INTERFACE = 'tiles.lib@1';
 const REF = 'tiles.masks@1.0.0';
@@ -37,44 +12,19 @@ const EXPORTS = [
 ];
 const PLANTS = ['ignores_diagonals', 'edited_cell_only', 'counter_variants'];
 
-const channel = /channel\s*=\s*"([^"]+)"/.exec(readFileSync(join(REPO, 'rust-toolchain.toml'), 'utf8'))[1];
-function library(name, plant) {
-  const bytes = scratch((dir) => {
-    const out = join(dir, `${name}.o`);
-    const run = spawnSync('rustc', [
-      '--target', 'wasm32-unknown-unknown', '--crate-type=lib', '--crate-name', 'tiles', '--edition', '2021', '--emit=obj',
-      '-C', 'opt-level=3', '-C', 'panic=abort', '-C', 'target-cpu=mvp', '-C', 'debuginfo=0',
-      '-C', 'target-feature=+bulk-memory,+sign-ext,+nontrapping-fptoint', '--check-cfg', `cfg(${PLANTS.join(',')})`,
-      ...(plant ? ['--cfg', plant] : []), '-o', out, join(OUT, 'src', 'tiles.rs'),
-    ], { encoding: 'utf8', env: { ...process.env, RUSTUP_TOOLCHAIN: channel } });
-    if (run.status !== 0) throw Error(`${name} doesn't build: ${run.stderr}`);
-    return readFileSync(out);
-  });
-  const imports = WebAssembly.Module.imports(new WebAssembly.Module(bytes));
-  if (JSON.stringify(imports) !== JSON.stringify([{ module: 'env', name: '__linear_memory', kind: 'memory' }])) {
-    throw Error(`${name} imports ${JSON.stringify(imports)}: a library imports only the caller's memory`);
-  }
-  return put(`objects/${name}.wasm`, bytes);
-}
-const reference = library('tiles_masks', null);
+const { OUT, assets, fixture, library, program: assembled, write } = libraryPack('tileslib-1.0.0', 'tiles', assembler, { known: PLANTS });
+const reference = library('tiles_masks');
 const plants = Object.fromEntries(PLANTS.map((p) => [p, library(p, p)]));
 
 const PAGES = 8, WRITES_AT = 65_536, HEADER_AT = 131_072, LIST_AT = 196_608, DATA_AT = 200_704, ASSETS_AT = 262_144;
 const FUEL = 10_000_000;
 const SEED = 934;
 const writesOf = (n) => ({ terrain: { type: 'i32', count: n }, tile: { type: 'i32', count: n }, flip: { type: 'i32', count: n } });
-function offsets(writes) {
-  const at = {};
-  let off = 0;
-  for (const [name, w] of Object.entries(writes)) { at[name] = WRITES_AT + off; off = (off + 4 * w.count + 7) & ~7; }
-  return at;
-}
-const dataText = (b) => Array.from(b, (x) => `\\${x.toString(16).padStart(2, '0')}`).join('');
 const i32Bytes = (xs) => { const b = Buffer.alloc(4 * xs.length); xs.forEach((x, i) => b.writeInt32LE(x, 4 * i)); return b; };
 
 function program(name, module, g, steps) {
   const n = g.cols * g.rows;
-  const at = offsets(writesOf(n));
+  const at = offsets(writesOf(n), WRITES_AT);
   const edits = steps.map((s, k) => !s.length ? '' : `
     (if (i64.eq (local.get $k) (i64.const ${k})) (then
       ${s.map(([c, v], j) => `(i32.store (i32.const ${at.terrain + 4 * c}) (i32.const ${v})) (i32.store (i32.const ${LIST_AT + 4 * j}) (i32.const ${c}))`).join('\n      ')}
@@ -96,14 +46,7 @@ function program(name, module, g, steps) {
     (call $fill (i32.const ${HEADER_AT})))
   (func (export "step") (param $k i64)${edits})
   (data (i32.const ${DATA_AT}) "${dataText(i32Bytes(g.initial))}"))`;
-  writeFileSync(join(OUT, 'src', `${name}.wat`), text.trimStart());
-  const bytes = scratch((dir) => {
-    writeFileSync(join(dir, `${name}.wat`), text);
-    const run = spawnSync(assembler, [dir, '--program', join(dir, `${name}.wat`)], { encoding: 'utf8' });
-    if (run.status !== 0) throw Error(`${name} doesn't assemble: ${run.stderr}`);
-    return readFileSync(join(dir, `${name}.wasm`));
-  });
-  return put(`objects/${name}.wasm`, bytes);
+  return assembled(name, text);
 }
 
 const OFFSETS = {
@@ -170,7 +113,6 @@ function declaration(g) {
 const item = (prog, g, links) => ({
   kind: 'logic@1', params: { program: prog, writes: writesOf(g.cols * g.rows), budget: { fuel: FUEL }, tiles: declaration(g), ...(links ? { links } : {}) },
 });
-const fixture = (name, f) => put(`fixtures/${name}.json`, Buffer.from(`${JSON.stringify({ name, ...f }, null, 2)}\n`));
 function worked(name, g, steps, answer) {
   const prog = program(name, `lib:${INTERFACE}`, g, steps);
   const arrays = Object.fromEntries(steps.map((_, k) => [k, { tile: expand(g, after(g, steps, k)), flip: Array(g.cols * g.rows).fill(0) }]));
@@ -184,7 +126,6 @@ const fiveSteps = [[[12, 1]]];
 five.tiles = neededTiles(five, fiveSteps, 1);
 const fiveTiles = expand(five, after(five, fiveSteps, 0));
 const corner = (i) => five.tiles.find((t) => t.terrain === 'grass' && t.labels.every((l, j) => l === (j === i ? 'water' : 'grass'))).tile;
-const must = (ok, what) => { if (!ok) throw Error(`a fixture's answer doesn't hold: ${what}`); };
 must([6, 8, 16, 18].map((c) => fiveTiles[c]).join() === [3, 5, 1, 7].map(corner).join(), 'each diagonal cell of the 5 × 5 grid takes the tile whose corner toward (2, 2) is water');
 const diagonalsFixture = worked('diagonals', five, fiveSteps, `A 5 × 5 grass grid under corners_and_sides with precedence [water, grass], and step 0 sets (2, 2) to water. Labels run N, NE, E, SE, S, SW, W, NW. (1, 1) sees water only to its SE, (3, 1) to its SW, (1, 3) to its NE and (3, 3) to its NW, both sides beside that corner grass: each takes the tile whose one corner label toward (2, 2) is water. (2, 1) sees water to its S, and its SE and SW corners, each beside that side, stay grass; (1, 2), (3, 2) and (2, 3) likewise. (2, 2) is water with all eight labels water, water coming first. The tiles are each terrain and labels the grid wants at either step, sorted; ${DRAW} A library that reads the corners as the cell's own terrain gives (1, 1) the plain grass tile.`);
 
@@ -218,12 +159,12 @@ const manifest = {
   requires: { core: '>=0.0.0', modules: { logic: '>=0.0.0', sandbox: '>=0.0.0' } },
   interfaces: {
     [INTERFACE]: {
-      exports: EXPORTS, fixtures, planted, plants, digest: sha256(canonical({ exports: EXPORTS, layout: null, fixtures })),
+      exports: EXPORTS, fixtures, planted, plants, digest: digestOf({ exports: EXPORTS, layout: null, fixtures }),
       rules: { 'tiles.agree': {} },
     },
   },
   libs: { [REF]: { asset: reference, exports: EXPORTS.map((e) => e.name), fixtures: [ownFixture], implements: [INTERFACE] } },
   assets,
 };
-writeFileSync(join(OUT, 'pack.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+write('pack.json', json(manifest));
 console.log(`wrote ${OUT}: ${assets.length} assets; ${INTERFACE} digest ${manifest.interfaces[INTERFACE].digest}`);

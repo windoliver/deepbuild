@@ -1,33 +1,8 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { corpusFailures } from './corpus-failures.mjs';
 
-const root = fileURLToPath(new URL('../', import.meta.url));
-
-function spentWindowFailures(plant) {
-  const dir = mkdtempSync(join(tmpdir(), 'corpus-spent-window-'));
-  try {
-    for (const file of ['scripts/corpus.mjs', 'scripts/corpus-redact.mjs', 'packages/contracts/schemas/mcp.handshake@1.json']) {
-      mkdirSync(join(dir, file, '..'), { recursive: true });
-      cpSync(join(root, file), join(dir, file));
-    }
-    cpSync(join(root, 'adapters'), join(dir, 'adapters'), { recursive: true });
-    const file = join(dir, 'adapters/claude-code.facts.json');
-    const facts = JSON.parse(readFileSync(file, 'utf8'));
-    plant(facts.stop.cause);
-    writeFileSync(file, JSON.stringify(facts));
-    const run = spawnSync(process.execPath, ['scripts/corpus.mjs', 'check'], { cwd: dir, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
-    assert.ok(run.status === 0 || run.status === 1, `corpus.mjs check exited ${run.status}: ${run.stderr.slice(-2000)}`);
-    assert.match(run.stdout, /^(PASS corpus|FAIL corpus: )/m, 'corpus.mjs check reported no verdict');
-    return run.stdout.split('\n').filter((line) => /^FAIL corpus: .*spentWindow/.test(line));
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-}
+const spentWindowFailures = (plant) => corpusFailures('adapters/claude-code.facts.json', /^FAIL corpus: .*spentWindow/, (facts) => plant(facts.stop.cause));
 
 test("the shipped Claude Code facts pass the spent-window case", () => {
   assert.deepEqual(spentWindowFailures(() => undefined), []);

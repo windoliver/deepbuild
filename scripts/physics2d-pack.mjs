@@ -1,46 +1,9 @@
-import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { digestOf, json, openPack, sig } from './pack-build.mjs';
 
 const assembler = process.argv[2];
 if (!assembler) throw Error('usage: node scripts/physics2d-pack.mjs <assembler>');
 const INTERFACE = 'physics2d.lib@2';
-const OUT = join(dirname(fileURLToPath(import.meta.url)), '..', 'packs', 'physics2d-2.0.0');
-rmSync(OUT, { recursive: true, force: true });
-mkdirSync(OUT, { recursive: true });
-
-const sha256 = (b) => createHash('sha256').update(b).digest('hex');
-const canonical = (v) => Array.isArray(v) ? `[${v.map(canonical).join(',')}]`
-  : v !== null && typeof v === 'object' ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonical(v[k])}`).join(',')}}`
-  : JSON.stringify(v);
-const assets = [];
-function put(path, bytes) {
-  mkdirSync(dirname(join(OUT, path)), { recursive: true });
-  writeFileSync(join(OUT, path), bytes);
-  const sha = sha256(bytes);
-  assets.push({ path, sha256: sha, size: bytes.length });
-  return sha;
-}
-function assemble(name, text, form) {
-  const dir = mkdtempSync(join(tmpdir(), 'physics2d-pack-'));
-  try {
-    writeFileSync(join(dir, `${name}.wat`), text);
-    const run = spawnSync(assembler, [dir, ...(form === 'module' ? [] : [`--${form}`]), join(dir, `${name}.wat`)], { encoding: 'utf8' });
-    if (run.status !== 0) throw Error(`${name} doesn't assemble: ${run.stderr}`);
-    return readFileSync(join(dir, `${name}.wasm`));
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-}
-function object(name, text, form) {
-  mkdirSync(join(OUT, 'src'), { recursive: true });
-  writeFileSync(join(OUT, 'src', `${name}.wat`), text.trimStart());
-  return put(`objects/${name}.wasm`, assemble(name, text, form));
-}
-const fixture = (name, f) => put(`fixtures/${name}.json`, Buffer.from(`${JSON.stringify({ name, ...f }, null, 2)}\n`));
+const { OUT, assets, fixture, object, put, write } = openPack('physics2d-2.0.0', ['.'], { assembler });
 
 const EXPORTS = [
   { name: 'world', params: ['i32', 'f64', 'i32', 'f64'], results: [] },
@@ -52,7 +15,6 @@ const EXPORTS = [
   { name: 'ladder', params: ['i32', 'f64', 'f64', 'f64', 'f64'], results: ['i32'] },
   { name: 'side.move', params: ['i32', 'i32', 'i32', 'f64', 'f64', 'f64', 'i32'], results: [] },
 ];
-const sig = (e) => `${e.params.length ? `(param ${e.params.join(' ')})` : ''}${e.results.length ? ` (result ${e.results.join(' ')})` : ''}`;
 const local = (name) => name.replace('.', '_');
 const G = 9.81;
 const FEEL = { coyote: 0.12, buffer: 0.10, to_run: 0.15, to_stop: 0.10, turn: 2, air: 0.5 };
@@ -564,7 +526,7 @@ const manifest = {
   interfaces: {
     [INTERFACE]: (() => {
       const fixtures = [slideFixture, fallFixture, oneWayFixture, ladderFixture, sideMoveFixture];
-      return { exports: EXPORTS, fixtures, planted: [average, fromBelow, floats], digest: sha256(canonical({ exports: EXPORTS, layout: null, fixtures })) };
+      return { exports: EXPORTS, fixtures, planted: [average, fromBelow, floats], digest: digestOf({ exports: EXPORTS, layout: null, fixtures }) };
     })(),
   },
   layouts: {
@@ -575,5 +537,5 @@ const manifest = {
   },
   assets,
 };
-writeFileSync(join(OUT, 'pack.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+write('pack.json', json(manifest));
 console.log(`wrote ${OUT}: ${assets.length} assets; the launch peaks ${bottoms[peak]} m up at step ${peak} and lands at step ${landing}`);

@@ -64,7 +64,7 @@ function scene(t, scripts = join(CHECKOUT, 'scripts'), extra = {}, [a, b] = [A, 
   };
   const events = () => (existsSync(env.T_SHARDS_EVENTS) ? readFileSync(env.T_SHARDS_EVENTS, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line)) : []);
   const at = (name, event) => events().find((e) => e.name === name && e.event === event);
-  return { tree, files: Object.keys(files), affected, events, at, home };
+  return { tree, git, files: Object.keys(files), affected, events, at, home };
 }
 
 test('two alone folders run at once, each in a shard of its own at a path apart from the worktree, under one test grant', async (t) => {
@@ -144,10 +144,9 @@ test('the scripts from before the shards, the wrong program, run the two alone f
 // shard copied them all in full off macOS (#2574's review: 81 worktrees there); a worktree at the top level too.
 test('a new shard leaves behind the other worktrees the checkout holds', async (t) => {
   const s = scene(t);
-  const git = (...args) => execFileSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', ...args], { cwd: s.tree, stdio: 'pipe' });
   writeFileSync(join(s.tree, '.git/info/exclude'), '.claude/worktrees/\ntop/\n');
-  git('worktree', 'add', '-q', '-b', 'other', '.claude/worktrees/other');
-  git('worktree', 'add', '-q', '-b', 'top', 'top');
+  s.git('worktree', 'add', '-q', '-b', 'other', '.claude/worktrees/other');
+  s.git('worktree', 'add', '-q', '-b', 'top', 'top');
   const run = await s.affected([`${A}shard-a.test.mjs`, `${B}shard-b.test.mjs`]);
   const shards = join(s.home, 'deepbuild-shards');
   const made = existsSync(shards) ? readdirSync(shards).filter((name) => /^\d+$/.test(name)) : [];

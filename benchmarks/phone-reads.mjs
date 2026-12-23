@@ -15,21 +15,15 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { askSources, openAsks } from '../packages/asks/dist/index.js';
-import { openRecord } from '../packages/record/dist/index.js';
+import { openRecord, ulid } from '../packages/record/dist/index.js';
+import { eachLine } from './hub-socket.mjs';
 
 const CLI = fileURLToPath(new URL('../packages/cli/dist/main.js', import.meta.url));
 const CORPUS = fileURLToPath(new URL('../adapters/corpus/claude-code/2.1.308/tools/', import.meta.url));
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const sha256 = (text) => createHash('sha256').update(text).digest('hex');
-const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 let counter = 0n;
-/** A ULID at `ms`, with a counter for its random part: unique and ordered. */
-function ulidAt(ms) {
-  let s = '';
-  let value = (BigInt(ms) << 80n) | counter++;
-  for (let i = 0; i < 26; i++) { s = CROCKFORD[Number(value & 31n)] + s; value >>= 5n; }
-  return s;
-}
+const ulidAt = (ms) => ulid(ms, (counter++).toString(16));
 const seqAt = (ms) => `${BigInt(ms) * 1_000_000n + counter++}`;
 
 const dir = realpathSync(mkdtempSync(join(tmpdir(), 'deep-phone-bench-')));
@@ -171,17 +165,10 @@ async function turn(home) {
     const sock = net.connect(join(home, '.deepbuild', 'hub.sock'));
     // The hub's hello, then the request; its reply ends on a line with `exit`, or a refusal.
     const replied = await new Promise((resolve, reject) => {
-      let buffer = '';
-      sock.setEncoding('utf8');
       sock.on('error', reject);
-      sock.on('data', (chunk) => {
-        buffer += chunk;
-        for (let i = buffer.indexOf('\n'); i >= 0; i = buffer.indexOf('\n')) {
-          const line = JSON.parse(buffer.slice(0, i));
-          buffer = buffer.slice(i + 1);
-          if (line.hello) sock.write(`${JSON.stringify({ v: 1, agent: 'claude-code', event: payload.hook_event_name, seq: seqAt(at), id: ulidAt(at), matched: [], payload: { ...payload, cwd, transcript_path: transcript }, pid: process.pid, ppid: process.ppid })}\n`);
-          else if ('exit' in line || 'error' in line) resolve(line);
-        }
+      eachLine(sock, (line) => {
+        if (line.hello) sock.write(`${JSON.stringify({ v: 1, agent: 'claude-code', event: payload.hook_event_name, seq: seqAt(at), id: ulidAt(at), matched: [], payload: { ...payload, cwd, transcript_path: transcript }, pid: process.pid, ppid: process.ppid })}\n`);
+        else if ('exit' in line || 'error' in line) resolve(line);
       });
     });
     sock.destroy();
