@@ -122,6 +122,7 @@ struct Run<'a> {
     name: &'a str,
     side: usize,
     picture: &'a str,
+    frames: usize,
     assets: Value,
 }
 
@@ -131,6 +132,7 @@ impl<'a> Run<'a> {
             name,
             side: SIDE,
             picture: "linear",
+            frames: 1,
             assets: Value::Null,
         }
     }
@@ -145,7 +147,7 @@ impl<'a> Run<'a> {
                 json!({"call": "medium_reference", "samples": samples, "seed": 5})
             }
             Shot::Final(samples) => {
-                json!({"call": "view3d", "class": "export", "fps": 30, "from": 0, "frames": 1, "capture": "every",
+                json!({"call": "view3d", "class": "export", "fps": 30, "from": 0, "frames": self.frames, "capture": "every",
                     "targets": [self.picture], "export": {"frames": "path_traced", "path": {"samples": samples},
                     "match": {"iou": 0, "exposure": 1000}}})
             }
@@ -185,7 +187,7 @@ impl<'a> Run<'a> {
     }
 
     fn mean_of(&self, dir: &Path, reply: &Value) -> Option<[f64; 3]> {
-        let name = reply["frames"][0][self.picture].as_str()?;
+        let name = reply["frames"][self.frames - 1][self.picture].as_str()?;
         let read =
             |kind: &str| std::fs::read(dir.join(format!("{name}.{kind}"))).expect("the frame");
         let pixels: Vec<[f64; 4]> = match self.picture {
@@ -325,6 +327,31 @@ fn a_tint_takes_from_the_sky_and_from_the_bare_ground_behind_it_what_each_channe
             alike(&what, kept, law, WITHIN);
         }
     }
+}
+
+#[test]
+fn a_fog_that_comes_in_after_the_first_frame_is_in_a_final_from_then_on() {
+    let mut late = fog("late", 2.0, TINT, [0.0; 3]);
+    late.1["visible"] = json!(false);
+    let mut doc = document(vec![
+        straight_on(0.05, 40.0, 5.0),
+        sky(SKY),
+        gray(),
+        block("aside", [1.0; 3], [30.0, 0.0, 0.0]),
+        late,
+    ]);
+    doc["channels"] = json!({"arrival": {"target": "items/late/visible", "type": "bool",
+        "keys": {"k0": {"t": "0s", "value": false}, "k1": {"t": "0.02s", "value": true}}}});
+    let seen = [1, 2].map(|frames| {
+        let run = Run {
+            frames,
+            ..Run::of("late")
+        };
+        run.means(&[(Shot::Final(1024), doc.clone())])[0]
+    });
+    alike("the sky before the fog", seen[0], SKY, WITHIN);
+    let tinted = std::array::from_fn(|c| SKY[c] * (-2.0 * TINT[c]).exp());
+    alike("the sky through the fog", seen[1], tinted, WITHIN);
 }
 
 #[test]

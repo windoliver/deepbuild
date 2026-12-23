@@ -1,3 +1,5 @@
+override MEDIA: bool = false;
+
 struct FogHit {
     found: bool,
     t: f32,
@@ -45,6 +47,9 @@ const BROKEN_EXCEEDED: u32 = 1u;
 const BROKEN_UNFINISHED: u32 = 2u;
 
 fn fog_count() -> u32 {
+    if !MEDIA {
+        return 0u;
+    }
     return u32(params.media.w);
 }
 

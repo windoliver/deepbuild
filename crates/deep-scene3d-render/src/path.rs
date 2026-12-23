@@ -1,3 +1,4 @@
+mod built;
 mod media;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -10,6 +11,9 @@ use deep_gpu::counted::Wgpu;
 use deep_gpu::device::Device;
 
 use crate::Renderer;
+
+use built::Built;
+pub(crate) use built::Parts;
 
 pub const PASS: &str = "scene3d.path";
 const FLOATS: u64 = crate::mesh::FLOATS as u64;
@@ -199,17 +203,6 @@ struct Plan {
     media: media::Media,
     params: Params,
     asked: Final,
-}
-
-struct Built {
-    layout: wgpu::BindGroupLayout,
-    path: wgpu::ComputePipeline,
-    cells: wgpu::ComputePipeline,
-    cdf: wgpu::ComputePipeline,
-    ids: wgpu::ComputePipeline,
-    resolve: wgpu::RenderPipeline,
-    resolve_format: wgpu::TextureFormat,
-    stacks: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -715,10 +708,11 @@ impl Renderer {
         &mut self,
         device: &Device,
         format: wgpu::TextureFormat,
-        stacks: bool,
+        parts: Parts,
     ) {
         let built = self.paths.built.as_ref();
-        if built.is_some_and(|b| b.resolve_format == format && b.stacks >= stacks) {
+        let parts = built.map_or(parts, |b| b.parts.and(parts));
+        if built.is_some_and(|b| b.resolve_format == format && b.parts == parts) {
             return;
         }
         let d = &device.device;
@@ -739,7 +733,7 @@ impl Renderer {
                 module: &module,
                 entry_point: Some(entry),
                 compilation_options: wgpu::PipelineCompilationOptions {
-                    constants: &[("STACKS", f64::from(u8::from(stacks)))],
+                    constants: &parts.constants(),
                     ..Default::default()
                 },
                 cache: None,
@@ -780,7 +774,7 @@ impl Renderer {
             ids: compute("ids_cs"),
             resolve,
             resolve_format: format,
-            stacks,
+            parts,
         });
     }
 
@@ -801,8 +795,7 @@ impl Renderer {
             return;
         }
         self.paths.size = size;
-        let stacks = plan.mats.iter().any(|m| m.info[1] > 0);
-        self.path_pipelines(device, format, stacks);
+        self.path_pipelines(device, format, Parts::of(&plan.mats, &plan.media));
         let started = std::time::Instant::now();
         let d = &device.device;
         let mut at: BTreeMap<Shape, (u32, u32)> = BTreeMap::new();
