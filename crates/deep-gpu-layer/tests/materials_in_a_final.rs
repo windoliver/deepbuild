@@ -258,6 +258,28 @@ fn a_sheet_of_glass_lets_through_and_reflects_what_a_thin_closed_pane_does_from_
 }
 
 #[test]
+fn glass_takes_up_the_light_its_thickness_asks_for_at_any_scale() {
+    let glass = |thickness: f64| {
+        json!({"base_color": [1, 1, 1, 1], "transmission": 1, "roughness": 0,
+               "absorption": {"thickness": thickness, "attenuation": {"color": [0.5, 1, 1], "distance": 0.4}}})
+    };
+    let ball = json!({"kind": "ball@1", "params": {"radius": 0.2, "segments": 96}, "at": {"scale": [2, 2, 2]}, "material": "glass"});
+    let ball = before_a_wall(&glass(0.4), 0, ball);
+    let sheet = before_a_wall(&glass(0.4), 0, sheet("v", "u"));
+    let calls = [
+        (&ball, false, 0),
+        (&ball, true, 64),
+        (&sheet, false, 0),
+        (&sheet, true, 64),
+    ];
+    let [ball, traced_ball, sheet, traced_sheet] = drawn("absorbs", calls).map(|d| d.mean());
+    assert!(
+        (traced_ball / ball - 1.0).abs() < 0.05 && (traced_sheet / sheet - 1.0).abs() < 0.05,
+        "a ball at twice its size reads {traced_ball:.4} in a final and {ball:.4} in real time, and a sheet {traced_sheet:.4} and {sheet:.4}"
+    );
+}
+
+#[test]
 fn a_bent_coat_loses_no_light_and_does_not_shine_where_it_faces_away() {
     let sky = json!({"kind": "sky@1", "params": {"top": [1, 1, 1, 1], "low": [1, 1, 1, 1],
                                                  "ambient_top": [1, 1, 1], "ambient_low": [1, 1, 1]}});

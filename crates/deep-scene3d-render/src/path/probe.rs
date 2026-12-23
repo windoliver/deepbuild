@@ -50,7 +50,7 @@ pub fn probe_material(lobe: &str, roughness: f64, anisotropy: &Value) -> Option<
     let look = deep_canvas_scene3d::look::Look3::from_roles(BTreeMap::new());
     let m =
         deep_canvas_scene3d::light::material(&item, |_| Some(&material), &look, "probe").ok()??;
-    Some((index, material_row([255; 3], [0.0; 3], 1.0, 1.0, Some(&m))))
+    Some((index, material_row([255; 3], [0.0; 3], 1.0, Some(&m))))
 }
 
 deep_gpu::paired! { probe_args: "path_probe.wgsl", Probe;

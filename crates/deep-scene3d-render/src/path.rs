@@ -283,26 +283,10 @@ fn scale_of(m: &[[f64; 4]; 3]) -> f64 {
 }
 
 pub fn mat_of(s: &Solid) -> Mat {
-    material_row(
-        s.color,
-        s.emission,
-        s.alpha,
-        if s.mesh.is_some() {
-            scale_of(&s.model)
-        } else {
-            1.0
-        },
-        s.material.as_deref(),
-    )
+    material_row(s.color, s.emission, s.alpha, s.material.as_deref())
 }
 
-fn material_row(
-    color: [u8; 3],
-    emission: [f64; 3],
-    alpha: f64,
-    scale: f64,
-    mat: Option<&Material>,
-) -> Mat {
+fn material_row(color: [u8; 3], emission: [f64; 3], alpha: f64, mat: Option<&Material>) -> Mat {
     let mut m = Mat {
         base: [srgb(color[0]), srgb(color[1]), srgb(color[2]), 1.0],
         surf: [0.0, 1.0, 0.0, 0.0],
@@ -341,8 +325,7 @@ fn material_row(
         if l.ior > 0.0 { l.ior as f32 } else { 1.5 },
     ];
     m.sheen = v4(l.sheen, l.dispersion);
-    let k = 1.0 / scale;
-    m.atten = v4(l.attenuation.map(|a| a * k), l.iridescence);
+    m.atten = v4(l.attenuation, l.iridescence);
     m.film = [
         l.film_ior as f32,
         l.film_nm as f32,
