@@ -18,14 +18,11 @@ fn frame_rate(raw: &Value) -> f64 {
             .reduce(f64::max)
             .unwrap_or(120.0);
     }
-    match raw
-        .pointer("/transport/frame_rate")
-        .and_then(Value::as_array)
-        .map(Vec::as_slice)
-    {
-        Some([p, q]) => p.as_f64().zip(q.as_f64()).map_or(60.0, |(p, q)| p / q),
-        _ => 60.0,
-    }
+    let (p, q) = raw
+        .get("transport")
+        .and_then(deep_canvas::document::frame_rate_of)
+        .unwrap_or((60, 1));
+    f64::from(p) / f64::from(q)
 }
 
 /// The array paths a reader draws as a pose.

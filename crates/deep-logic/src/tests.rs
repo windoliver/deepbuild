@@ -41,6 +41,21 @@ fn a_tour_whose_keys_all_come_before_its_start_plays_once() {
 }
 
 #[test]
+fn a_held_camera_judders_at_the_rate_its_piece_is_drawn_at_however_that_is_written() {
+    let (sha, assets) = fixture();
+    let judders_at = |frame_rate: Value| {
+        let piece = json!({"seed": 545, "transport": {"frame_rate": frame_rate}, "assets": assets,
+            "readers": {"follow": {"kind": "shot", "move": {"logic": {"position": "cam.position"}}}},
+            "items": {"cam": {"kind": "logic@1", "params": {"program": sha, "step_rate": 60,
+                "writes": {"position": {"type": "vec3"}}}}}});
+        let checked = Logic::default().handle(&json!({"call": "check", "piece": piece}));
+        checked["issues"][0]["frame_rate"].clone()
+    };
+    let rates = [json!([120, 1]), json!("120/1"), json!(120)].map(judders_at);
+    assert_eq!(rates, [json!(120.0), json!(120.0), json!(120.0)]);
+}
+
+#[test]
 fn a_reading_waits_for_its_readers_alone() {
     // `r` reads the feed at 60 Hz and `s` reads nothing at 15 Hz, so after step 3 `s` has run
     // to 12/60 s while `r` next runs step 4: the reading is stamped at 4/60 s, and taken.
