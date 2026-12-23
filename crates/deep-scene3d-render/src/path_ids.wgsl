@@ -155,7 +155,7 @@ fn raster_item(px: vec2<u32>, at: vec2<f32>) -> u32 {
     var empty = false;
     for (var j = 0u; j < 5u; j++) {
         let r = camera_ray(px, at + nudges[j], vec2<f32>(0.5));
-        let h = id_hit(r.o, r.d, I_CLEAR);
+        let h = id_hit(r.o, r.d, I_CLEAR | I_LEFT_OUT);
         if j == 0u {
             direct = h;
         }
@@ -196,7 +196,7 @@ fn ids_cs(@builtin(global_invocation_id) id: vec3<u32>) {
         }
     }
     let mid = camera_ray(id.xy, vec2<f32>(0.5), vec2<f32>(0.5));
-    let seen = id_hit(mid.o, mid.d, 0u);
+    let seen = id_hit(mid.o, mid.d, I_LEFT_OUT);
     if seen.found && seen.clear {
         item = seen.item;
     }

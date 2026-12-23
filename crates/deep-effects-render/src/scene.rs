@@ -481,9 +481,11 @@ pub fn settings(
             }
         }
         if let Some(e) = emit_of(scene, o, look, effect_seed(doc_seed, o, seeding)) {
-            emits.push(e);
+            emits.extend(scene.camera.draws(&o.id).then_some(e));
         }
     }
+    let drawn = |id: &str| scene.camera.draws(id);
+    sparks.retain(|sp| drawn(&sp.item) && sp.effect.as_deref().is_none_or(drawn));
     roles.insert("selection".into(), role(look, Some("selection"), "accent"));
     let edges = look.edges.as_ref().map(|e| {
         roles.insert("edges".into(), role(look, Some(&e.role), "ink"));

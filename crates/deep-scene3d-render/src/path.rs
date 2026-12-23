@@ -38,7 +38,8 @@ const I_COLORED: u32 = 16;
 const I_TWO_SIDED: u32 = 32;
 const I_COVERED: u32 = 64;
 const I_SHEET: u32 = 128;
-const TIE_SHIFT: u32 = 8;
+const I_LEFT_OUT: u32 = 256;
+const TIE_SHIFT: u32 = 9;
 const FROM_NEIGHBOR: u32 = 0x8_0000;
 const EVERY_SUN_FROM_THE_FIRST: u32 = 0x80_0000;
 const SHEET_FOR_SOLID: u32 = 0x100_0000;
@@ -63,7 +64,8 @@ const PLAIN: &str = include_str!("path_plain.wgsl");
 const AT_HITS: &str = include_str!("path_hit.wgsl");
 const RESOLVE: &str = include_str!("path_resolve.wgsl");
 
-pub const PLANTED: [(&str, u32); 26] = [
+const LEAVES_OUT_MASKS_EVERY_PATH: u32 = 4096;
+pub const PLANTED: [(&str, u32); 27] = [
     ("path_cut_short", 1),
     ("roulette_without_reweight", 2),
     ("final_camera_off_2deg", 4),
@@ -76,6 +78,7 @@ pub const PLANTED: [(&str, u32); 26] = [
     ("sampler_hash_per_sample", 512),
     ("specular_pdf_without_jacobian", 1024),
     ("fiber_draws_uniform_sphere", 2048),
+    ("leaves_out_masks_every_path", LEAVES_OUT_MASKS_EVERY_PATH),
     ("final_light_1ev_bright", 8192),
     (crate::targets::PLANTED[3], 0x10_0000),
     (crate::targets::PLANTED[4], 0x20_0000),
@@ -225,7 +228,7 @@ impl Placed {
     fn structure(&self) -> (Shape, bool) {
         (
             self.shape,
-            self.inst.flags & (I_PASS | I_LIT_THROUGH) == 0 && self.inst.slot == 0,
+            self.inst.flags & (I_PASS | I_LIT_THROUGH | I_LEFT_OUT) == 0 && self.inst.slot == 0,
         )
     }
 }
@@ -640,7 +643,9 @@ impl Renderer {
         }
         for s in all() {
             let mask = solid_mask(s);
-            if mask == 0 || self.meshes.peek(&s.shape).is_none() {
+            let left_out = !scene.camera.draws(&s.id);
+            let nowhere = left_out && asked.planted & LEAVES_OUT_MASKS_EVERY_PATH != 0;
+            if mask == 0 || nowhere || self.meshes.peek(&s.shape).is_none() {
                 continue;
             }
             let mut mat = mat_of(s);
@@ -668,6 +673,7 @@ impl Renderer {
                 (I_TWO_SIDED, two_sided),
                 (I_COVERED, covered),
                 (I_SHEET, sheet),
+                (I_LEFT_OUT, left_out),
             ]
             .into_iter()
             .filter(|(_, on)| *on)
@@ -726,9 +732,11 @@ impl Renderer {
             _ => sky.map_or(0.0, |s| (lum(s.ambient[0]) + lum(s.ambient[1])) * 0.5),
         };
         let (lights, sky_share) = light_rows(scene, sky_power, asked.planted);
-        let fogs: Vec<crate::volumes::FogUniform> = (scene.media.items.iter())
-            .filter(|_| scene.media.drawn)
-            .filter_map(crate::volumes::fog_uniform)
+        let (seen, unseen): (Vec<_>, Vec<_>) = (scene.media.items.iter())
+            .filter(|v| scene.media.drawn && crate::volumes::fog_uniform(v).is_some())
+            .partition(|v| scene.camera.draws(&v.id));
+        let fogs: Vec<crate::volumes::FogUniform> = (seen.iter().chain(&unseen))
+            .filter_map(|v| crate::volumes::fog_uniform(v))
             .collect();
         let reach = (scene.sky.as_ref())
             .and_then(|s| s.froxels)
@@ -741,7 +749,7 @@ impl Renderer {
             eye: v4(cam.eye, cam.near),
             forward: v4(cam.forward, 0.0),
             right: v4(cam.right, 0.0),
-            up: v4(cam.up, 0.0),
+            up: v4(cam.up, f64::from(u8::from(cam.perspective))),
             size: [0; 4],
             seed: [
                 asked.seed as u32,
@@ -765,12 +773,14 @@ impl Renderer {
                 _ => [0.0; 4],
             },
             sky_top: sky.map_or([0.0; 4], |s| v4(s.ambient[0], 1.0)),
-            sky_low: sky.map_or([0.0; 4], |s| v4(s.ambient[1], 1.0)),
+            sky_low: sky.map_or([0.0; 4], |s| {
+                v4(s.ambient[1], f64::from(u8::from(cam.draws(&s.id))))
+            }),
             pick: [
                 sky_share,
                 reach,
                 self.pixels_a_meter(scene) as f32,
-                if cam.perspective { 1.0 } else { 0.0 },
+                seen.len() as f32,
             ],
             media: [
                 self.origin[0] as f32,

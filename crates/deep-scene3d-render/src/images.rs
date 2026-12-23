@@ -43,7 +43,7 @@ pub(crate) fn record(i: &Image, picks: &BTreeMap<String, u32>) -> TextRecord {
     }
 }
 
-pub(crate) fn stale(held: &[Bind], images: &[Image], ready: impl Fn(&str) -> bool) -> bool {
+pub(crate) fn stale(held: &[Bind], images: &[&Image], ready: impl Fn(&str) -> bool) -> bool {
     held.len() != images.len()
         || held
             .iter()
@@ -73,7 +73,7 @@ pub(crate) fn bind(
     })
 }
 
-pub(crate) fn binds(images: &[Image], mut made: impl FnMut(&Image) -> Bind) -> Vec<Bind> {
+pub(crate) fn binds(images: &[&Image], mut made: impl FnMut(&Image) -> Bind) -> Vec<Bind> {
     let mut by_asset: BTreeMap<&str, Bind> = BTreeMap::new();
     images
         .iter()

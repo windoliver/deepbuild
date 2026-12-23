@@ -137,7 +137,8 @@ const I_COLORED: u32 = 16u;
 const I_TWO_SIDED: u32 = 32u;
 const I_COVERED: u32 = 64u;
 const I_SHEET: u32 = 128u;
-const TIE_SHIFT: u32 = 8u;
+const I_LEFT_OUT: u32 = 256u;
+const TIE_SHIFT: u32 = 9u;
 
 const M_UNLIT: u32 = 1u;
 const M_HAIR: u32 = 2u;
@@ -231,13 +232,17 @@ fn alpha_passes(c: RayIntersection, depth: u32, sample: u32, arrived: Arrived) -
     return f32(h >> 8u) * (1.0 / 16777216.0) >= a;
 }
 
+fn left_out(c: RayIntersection, depth: u32) -> bool {
+    return depth == 0u && (insts[c.instance_custom_data].flags & I_LEFT_OUT) != 0u;
+}
+
 fn intersect(o: vec3<f32>, d: vec3<f32>, t_max: f32, depth: u32, sample: u32, arrived: Arrived) -> Hit {
     var veil = 3.0e38;
     var rq: ray_query;
     rayQueryInitialize(&rq, scene_as, RayDesc(0u, SEEN_MASK, 0.0, t_max, o, d));
     while rayQueryProceed(&rq) {
         let c = rayQueryGetCandidateIntersection(&rq);
-        if !in_time(c.instance_custom_data) {
+        if !in_time(c.instance_custom_data) || left_out(c, depth) {
             continue;
         }
         if alpha_passes(c, depth, sample, arrived) {
@@ -897,7 +902,7 @@ fn first_viewer() -> Viewer {
 
 fn first_arrival(ray: Ray) -> Arrived {
     var a = Arrived(1.0 / params.pick.z, 0.0, viewer_kept(first_viewer()));
-    if params.pick.w > 0.5 {
+    if params.up.w > 0.5 {
         a.spread = dot(ray.d, params.forward.xyz) / params.pick.z;
         a.width = max(dot(ray.o - params.eye.xyz, params.forward.xyz), 0.0) / params.pick.z;
     }
@@ -953,8 +958,9 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
             let hit = intersect(ray.o, ray.d, 1e30, depth, sample, arrived);
             var t = select(1e30, hit.t, hit.found);
             var fog: FogHit;
-            if fog_count() > 0u {
-                fog = fog_collide(ray.o, ray.d, t, mix32(mix32(mix32(pseed, sample), depth), 0x766f6cu));
+            let fogs_met = select(fog_count(), u32(params.pick.w), depth == 0u);
+            if fogs_met > 0u {
+                fog = fog_collide(ray.o, ray.d, t, mix32(mix32(mix32(pseed, sample), depth), 0x766f6cu), fogs_met);
                 if fog.found {
                     t = fog.t;
                 }
@@ -1029,6 +1035,9 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
                 continue;
             }
             if !hit.found {
+                if depth == 0u && params.sky_low.w == 0.0 {
+                    break;
+                }
                 if depth == 0u && has_sky() {
                     let seen = sky_radiance(ray.d);
                     l += seen;
