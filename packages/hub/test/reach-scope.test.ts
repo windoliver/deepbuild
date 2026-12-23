@@ -87,7 +87,7 @@ describe('a signed approval a run needs', () => {
     record = await openRecord({ path: join(dir, 'record.db'), now: () => now });
     const asks = await openAsks({ record, now: () => now, deliver: () => undefined });
     await askForApproval({ worktree: shop, asks, connection: { writer: 'core', actor: 'you', scope: 'you' }, now });
-    const question = String((await record.read({ after: 0, limit: 100 })).find((e) => e.kind === 'ask.created')?.data.question);
+    const question = String(((await record.read({ after: 0, limit: 100 })).find((e) => e.kind === 'ask.created')?.data as { question?: string } | undefined)?.question);
     const [, pasted, pushed] = /(git -c gpg\.format=ssh .*) && git push origin refs\/tags\/(\S+)$/s.exec(question) ?? [];
     mkdirSync(join(dir, '.ssh'));
     execFileSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-f', join(dir, '.ssh', 'deepbuild_approver')]);
