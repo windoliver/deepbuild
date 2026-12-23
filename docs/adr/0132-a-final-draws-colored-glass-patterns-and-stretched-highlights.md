@@ -1,6 +1,6 @@
 # 0132: A final draws colored glass, patterns and stretched highlights
 
-Status: accepted (#6284, #6304).
+Status: accepted (#6284, #6304, #6306).
 
 A final and the real-time frame read one material, so they have to agree on what it looks like. The path tracer had no place for three of a material's fields. These are the choices that adding them took, in `crates/deep-scene3d-render/src/path*`.
 
@@ -12,7 +12,7 @@ A final and the real-time frame read one material, so they have to agree on what
 - **A far pattern is its mean.** A pattern is a function of a point, with no mip levels to read. Its detail fades to its mean tone and roughness while the hit's footprint grows from one of its largest cells to two. `PATTERN_MEANS` in `path/uses.rs` holds the means, and a test compares them with the patterns themselves.
 - **The stretched lobe is the one the raster draws, with its own sampler.** It has two widths, one along the brushed direction and one across it. The path draws a visible normal of that lobe and reports its pdf.
 - **The light a stretched metal's single scatter loses comes back as one gain for the view.** A round metal gives it back as a second, broad lobe (ADR 0112, "A rough metal keeps a visible-normal draw"). Under a stretched highlight that broad lobe shows as a round glow: a ball at roughness 0.4 and strength 0.9 spreads its highlight 1.7 times as long as wide, where the real-time frame reads 3.1 and a walk over the facets, with every bounce followed, 2.9. The gain leaves the shape alone (3.1) and gives back the light to within 2% of the walk's total.
-- **The energy tables are read at one width.** They're made for round lobes. A stretched one reads them at the power mean of its two widths (exponent 1.7), at the angle the lobe itself sees. Over 1,920 cases that is off by 1.4% for a white metal and 0.5% for the base under a stretched dielectric, both root mean square.
+- **The energy tables are read at one width.** They're made for round lobes. A stretched one reads them at the power mean of its two widths (exponent 1.7), at the angle the lobe itself sees. Over 1,920 cases that is off by 1.4% for a white metal and 0.5% for the base under a stretched dielectric, both root mean square. The real-time frame follows the same rule on direct light. It used to read the tables at the part's own roughness, so a white ball with roughness 0.25 and strength 0.85 sent back 0.69 of the light of 24 suns, and brushed steel under one sun was 0.42 EV darker than in its final.
 - **A bent coat has its own frame.** An operator's `coat_normal` turns directions into that frame for the coat's lobe alone, so the base keeps its normal.
 - **What a bent coat would send into the surface goes to the layer beneath.** Near a ball's edge a tilted coat's reflection can point below the surface. Dropping it leaves a dark band: a white ball under an even sky read 0.51 there. Folding it back up keeps the light but draws a highlight 4 times as bright as the real-time one when the sun is low. So each hit draws one direction from the coat, and the light it would send below isn't taken from the layer beneath. Where the coat faces away from the viewer, it isn't seen at all.
 - **Stretched glass stays out.** Glass keeps a round highlight (#3143), and the receipt lists the part under `drawn_without`.
