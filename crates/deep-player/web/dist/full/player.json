@@ -3,7 +3,7 @@
   "set": "full",
   "files": {
     "player.js": "4b3a5496e0014265bcddb26b3f84534de5a70410eb10cab05387fd54bc815aff",
-    "player_bg.wasm": "e5b37e4ddb8a6282523d3d06203f3acebd697ecc0a5514fe9ddfd602a90f6860"
+    "player_bg.wasm": "12f92fe5d8fe35c8b5639721ea1066d8e9ac1f3e4afb7648707747d009f0fb00"
   },
   "core_version": "0.0.0",
   "set_digest": "3e0f02b16cc0a86d1b2d7c22d7ab340adcd0f49e27f5db14448b75c4a335bcbb",
