@@ -310,6 +310,7 @@ struct Bsdf {
     fcos: vec3<f32>,
     fh: f32,
     phase: bool,
+    g: f32,
     planted: u32,
     hero: u32,
     stack: u32,
@@ -779,8 +780,9 @@ fn bsdf_weights(b: ptr<function, Bsdf>, wo: vec3<f32>) {
 }
 
 fn bsdf_eval(b: Bsdf, wo: vec3<f32>, wi: vec3<f32>) -> vec4<f32> {
-    if b.phase {
-        return vec4<f32>(vec3<f32>(INV_4PI), INV_4PI);
+    if USES_MEDIA && b.phase {
+        let f = medium_phase(b.g, -dot(wo, wi));
+        return vec4<f32>(vec3<f32>(f), f);
     }
     if USES_STACKS && b.stack > 0u {
         return stack_eval(b, wo, wi);
