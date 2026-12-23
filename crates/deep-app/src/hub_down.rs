@@ -361,13 +361,6 @@ pub fn place(
     }
 }
 
-pub fn older_says(side: Older) -> &'static str {
-    copy::text(match side {
-        Older::Hub => "hub_down.hub_older",
-        Older::App => "hub_down.app_older",
-    })
-}
-
 fn section(chrome: &chrome::Chrome) -> AnyElement {
     refresh();
     let older = crate::record::older_side()

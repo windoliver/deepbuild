@@ -109,6 +109,13 @@ pub enum Older {
     App,
 }
 
+pub fn older_says(side: Older) -> &'static str {
+    copy::text(match side {
+        Older::Hub => "hub_down.hub_older",
+        Older::App => "hub_down.app_older",
+    })
+}
+
 /// The one screen the app shows instead of calling, when the hub's hello doesn't cover what the app calls: which side
 /// is older and the one step that fixes it, as packages/hub/src/compat.ts words it. `None` when the hello covers it.
 #[cfg(not(feature = "plant-calls-unlisted"))]

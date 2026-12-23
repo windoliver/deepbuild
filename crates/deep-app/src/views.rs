@@ -1937,7 +1937,7 @@ impl Render for Shipped {
                                     div()
                                         .id("hub-older")
                                         .px(s.space(1))
-                                        .child(crate::hub_down::older_says(side))
+                                        .child(crate::hub::older_says(side))
                                         .into_any_element()
                                 }));
                                 // A view that replaces Needs you draws the section under its heading (#1461).
