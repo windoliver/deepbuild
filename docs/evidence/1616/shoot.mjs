@@ -67,11 +67,11 @@ function film(name, frames, rate) {
 film('vehicle-1616', '%04d.png', FPS);
 for (const [name, at] of [['driving-1616', Math.round(4.2 * FPS)], ['typed-radius-1616', pairs[0].last + 1 + Math.round(0.8 * FPS)], ['keyed-1616', pairs[1].last + 1 + Math.round(2.2 * FPS)]]) copyFileSync(shown[at].out, join(OUT, `${name}.png`));
 
-const { readings } = { readings: recipe.good.receipt };
+const readings = recipe.good.receipt;
 const BAND = { crop: [0, 120, 1280, 480], x: GAP, y: 94, w: wide, h: Math.round((wide * 480) / 1280) };
 compose('levels', 110 + BAND.h, [{ out: join(OUT, 'levels-1616.png'), items: [
   text('LOD 0, 1, 2 and 3 of the same buggy: the seats go at LOD 2; the glass and lights at LOD 3, whose wheels are discs', GAP, 14, 21, INK, true),
-  ...[0, 1, 2, 3].map((l) => text(`LOD ${l}: ${readings[`lod${l}_triangles`]} triangles`, GAP + 70 + l * (wide / 4), 56, 19, MUTED)),
+  ...[0, 1, 2, 3].map((l) => text(`LOD ${l}: ${readings[`lod${l}_triangles`].toLocaleString('en')} triangles`, GAP + 70 + l * (wide / 4), 56, 19, MUTED)),
   { img: films.levels[0], ...BAND },
 ] }]);
 const strip = Math.round((half * 400) / 1280);

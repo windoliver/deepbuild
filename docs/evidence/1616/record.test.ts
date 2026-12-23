@@ -28,7 +28,7 @@ const RECIPE = { class: 'vehicle', wheels: 4, prompt: 'an open beach buggy', hei
 const TYPED = 0.25;
 const FPS = 30;
 const BESIDE_WHEEL: { from: [number, number, number]; aim: [number, number, number]; fov: number } = { from: [3.9, 0.75, 3.1], aim: [0.3, 0.4, 0.55], fov: 40 };
-const APART: Record<string, number> = { moto: 0.55, trike: 0.75, sedan: 1.05, truck: 1.55, carrier: 1.7, tractor: 0.95 };
+const APART: Record<string, number> = { moto: 0.62, trike: 0.95, sedan: 1.15, truck: 1.7, carrier: 1.9, tractor: 1.25 };
 const RUN_MS = 11_000;
 const save = (name: string, value: unknown): void => writeFileSync(join(WORK, name), `${JSON.stringify(value, null, 1)}\n`);
 
