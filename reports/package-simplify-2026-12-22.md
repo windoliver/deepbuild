@@ -1,16 +1,19 @@
 # KISS and modularity audit, 2026-12-22
 
-Base: main at `658b8cd641`, with main at `3abe466bed` merged in after the work. Asked for: audit package by package,
-apply KISS, hill-climb modularity and extensibility, reduce lines, remove unnecessary tests, no regression.
+Base: main at `658b8cd641`, with main at `0f03ae920f` merged in after the work. Asked for: audit package by package,
+apply KISS, hill-climb modularity and extensibility, reduce lines, remove unnecessary tests, no regression. Then, on
+December 22: close the gaps, and show it.
 
-**The change stands at 45,015 lines fewer across 2,094 files.** Main's programs and these gave the same answers
-wherever both were asked, app walks, exports and the Linux sandbox included, but for the three edges under "What
-behaves differently". Every package, crate and test program builds. Of 1,065 test files and programs that touch the
-change, 966 pass, 73 fail in tests main's own record lists by name, 22 more fail on main too, and 4 need something this
-run lacks. None fails only here. Three of main's bugs were fixed after that ("Fixed on the way").
+**The change stands at 43,878 lines of code fewer across 2,143 files**, this report left out. Main's programs and these
+gave the same answers wherever both were asked, app walks, exports and the Linux sandbox included, but for the three
+edges under "What behaves differently". Every package, crate and test program builds. Of 1,065 test files and programs
+that touch the change, 966 pass, 73 fail in tests main's own record lists by name, 22 more fail on main too, and 4 need
+something this run lacks. None fails only here.
 
-Everything here was measured before main's five newest pull requests came in, unless it says otherwise. What has and
-hasn't run since is under "Not read, not run".
+**36 of main's bugs are fixed**, each named with its commit under "Fixed on the way".
+
+The comparisons and tests above were made before main's seven newest pull requests came in. What was asked again since
+is under "Not read, not run".
 
 A first session did most of this on December 21 and was cut off before it could report. Its work was moved onto today's
 main, read again in full against main's text, corrected, and carried further with a second pass over every area.
@@ -42,7 +45,8 @@ The rest is smaller folds of the same kinds. The counts are of handwritten and g
 
 ## What behaves differently
 
-Nothing a person sees changed. Three edges answer in another way, all on input the shipped programs don't send:
+The simplification changes nothing a person sees. What the fixes change is under "Fixed on the way". Three edges answer
+in another way, all on input the shipped programs don't send:
 
 1. **A `batch` column of `deep-show` reads base64 without padding**, as every other column does. It had a decoder of
    its own, which refused that. The shared one refuses an `=` in the middle of the text, which the old one took.
@@ -158,73 +162,85 @@ The rest were stale words in READMEs, lane files and one design record, and comm
 
 ## Red on main, not from this change
 
-Each fails the same way on main's own text, built and asked beside this change.
+Each failed the same way on main's own text, built and asked beside this change.
 
-**Broken programs**
+**Fixed here**, each in a commit of its own (the list is under "Fixed on the way"): `deep-app` on Windows; its tests
+with the `canvas-fixture` feature; twelve hub test files; the five script tests no lane ran; three more test files
+whose own set-up failed; the three waits of `wait-ratchet`; the V8 flag `repo-rules` names; two of `cache-lint`'s five
+findings; and the three type errors that stopped `tsc` over the whole repository.
 
-1. **A release `deep-show` refuses six modules at start.** `crates/deep-show/kit-ledger.json` holds older digests of
-   effects, export, geo, logic, physics and scene3d than the tree has, so `scripts/kit-ledger.mjs` fails, and a release
-   build admits only what the ledger passed (`crates/deep-show/src/kit/ledger.rs`). A canvas kit run writes the new
-   rows.
-2. **`deep-gpu`'s `host` call refuses every document**, since #1369. `views::hosted` puts a `declared_size` into the
-   document, and the envelope's list of fields doesn't name it.
-3. **`deep-app` doesn't compile for Windows**: `crates/deep-app/src/views.rs` uses `crate::hub_down`, a module that is
-   `#[cfg(unix)]`. **Its tests don't compile with the `canvas-fixture` feature**: `scene_view/tests.rs:190` calls an
-   `as_bytes` that `painter::Overlay` doesn't have.
+**Repaired on main since**: `deep-gpu`'s `host` call, which refused every document since #1369, by #6287 (this change
+had a repair of its own, and main's stands); the shader list `shader_layout::closed` asks for, by #6288; the design's
+line for `deep.canvas.replicas`, which `acceptance_3016_noop` missed; and `acceptance_3256_twin_shaders`, which #6287
+lists as known and holds by two new tests.
 
-**Checks**
+**Fixed in pull requests that are open**, so left to them:
 
-4. **`scripts/canvas-lint.mjs`**, 6 findings: `powi` in `deep-canvas-physics/src/kit/vehicles/tyres.rs` (2), a
-   `HashMap` in `deep-canvas-scene3d/src/shade.rs` (2), and sRGB through `powf` in `deep-gpu-layer/src/finals.rs` and
-   `deep-scene3d-render/src/path.rs`.
-5. **`cache-lint`**, 5: `finals.rs:257`, two `Box::leak` in deep-player's `play.rs`, `TABLES` in deep-scene3d-render's
-   `path.rs` and a `Box::leak` in its `shader_layout.rs:123`. **`wide-target-lint`**, 2: `rays.rs:20` and
-   `rays/denoise.rs:13`. **`wait-ratchet`**, 3 fixed waits in `packages/hub/test/typed-rules-saved.test.ts`.
-6. **`repo-rules`**: `packages/hub/test/startup-memory.test.ts:198` sets a V8 flag. **`loads-lint`**:
-   `tests/acceptance/284/helpers.ts:186`. **`alone-lint`**: `5877-redraft-f` and `-g`. **`known-failures-check`**: a
-   #2706 entry names the closed #5256. The taste lane names 15 records whose maker is prose.
+1. **A release `deep-show` refuses four modules at start.** `crates/deep-show/kit-ledger.json` holds older digests of
+   effects, export, geo and physics than the tree has, and a release build admits only what the ledger passed
+   (`crates/deep-show/src/kit/ledger.rs`). It was six before #6288. This change makes no module's digest older or
+   newer. windoliver/deepbuild#6221 holds passing rows at the very digests of effects, export and physics, and
+   windoliver/deepbuild#6265 renews geo's.
+2. **`scripts/canvas-lint.mjs`**, 6 findings: windoliver/deepbuild#6294 fixes the four in `tyres.rs` and `shade.rs`,
+   windoliver/deepbuild#6299 the two sRGB curves in `finals.rs` and `path.rs`.
+3. **`wide-target-lint`**, 3, and the other three of `cache-lint`: windoliver/deepbuild#6299.
+4. **Three tests of forms and the schedule**: `every_structured_field_prints_forms_that_take_its_own_values`,
+   `projection_placement_closure_898` and `the_published_schedule_matches_its_committed_snapshot`. The forms of
+   `mesh.asset@1.visemes` and `projection@1.placement` aren't written in the form language, and `schedule/r2.json`
+   holds an older digest. windoliver/deepbuild#6221 rewrites both forms and prints the schedule again.
+
+**Still red, and nobody's yet:**
+
+5. `loads-lint` names `tests/acceptance/284/helpers.ts:186`, `alone-lint` the folders `5877-redraft-f` and `-g`, and
+   `twins-lint` 728 planted twins that hold whole files where only the wrong lines belong. These folders are written by
+   a job that doesn't see the code, and only that job changes them.
+6. `known-failures-check`: the #2706 entry names #5256, which is closed. Pointing it at another issue takes your signed
+   approval. It lapses by itself on December 24. The taste lane names 15 records whose maker is prose.
 
 **Tests**
 
-7. **39 Rust test programs** fail in the tests main's own recorded runs list. Twelve more fail in the same tests on
-   both trees, run at the same moment:
-   - `heightmap_plate`: item 2. `acceptance_2662_redraft_5409_goldens`: retired, and the ledger says why.
-   - `deep-show`'s own `the_published_schedule_matches_its_committed_snapshot`: `schedule/r2.json` holds an older
-     digest of `scene3d@1`. Its `every_structured_field_prints_forms_that_take_its_own_values` and
-     `projection_placement_closure_898`: the forms of `mesh.asset@1.visemes` and `projection@1.placement` aren't in the
-     form language (#1371).
-   - `shader_layout::closed`: `Mat` and `Inst` in `path.rs` (#178) are in no layout list.
-     `acceptance_3256_twin_shaders`: main moved `const SHADER` into `scene_source.rs`. `acceptance_3016_noop`: line 415
-     of the technical design.
-   - `box_and_menus`, the test with the hub stopped (#6262): it looks for the hub's line at the heading's height, and
-     the page on the right writes one there.
-   - The `chains` programs of #5335, #5365, #5367 and #5408 in `deep-logic`: they hold an instruction's time on this
-     Mac against a limit recorded on another model.
+7. **39 Rust test programs** fail in the tests main's own recorded runs list. Twelve more failed in the same tests on
+   both trees, run at the same moment. Seven of them are named above: two are fixed here (`heightmap_plate`, whose call
+   main has repaired since, and `box_and_menus`), two on main, three in #6221. Of the other five:
+   - `acceptance_2662_redraft_5409_goldens` is retired, and the ledger says why.
+   - The `chains` programs of #5335, #5365, #5367 and #5408 in `deep-logic` hold an instruction's time on this Mac
+     against a limit recorded on another model. windoliver/deepbuild#6242 gives loads a price of their own.
 
-   Two more fail now and then, on main too: `busy_disk` of `deep-hook` on a busy disk, and `gallery` of `deep-show`,
-   whose tests share one folder that each deletes after every call. Both passed here while main's failed beside them.
-   `lists_1477` and `deep_shell_macros` are no failures: the first is a tool that wants a command, and the second needs
-   a library path that only cargo sets.
-8. **Hub tests that take the record's first ask** (`answer-after-restart`, `answer-options`, `notification-idle` and
-   `waiter-bound`). On this Mac the hub's doctor raises an `unblock` ask of its own first, so they answer the wrong
-   one. Asking for the ask by its question fixes each in one line.
-9. **`dead-ends-race`** of the hub: since #5164 a `work.attempt` event must name its `agent`, and the test leaves it
-   out. **`claim-numbers`**: since #5439 a timing check needs five repeats a side, and the test gives two.
-10. **`work-show-race`** of the hub: the played agent pushes before the hub has recorded which session its run started,
-    so the hub asks you about the push and the race waits for good. In a run on both at once the question came 23 ms
-    too early on main and 26 ms here. #6275, merged since, makes the gate wait.
-11. **Hub tests that fail alike on both trees, run at the same moment on a busy machine.** Only the first has a known
-    cause:
-    - four of `monitor-ends`: the first bug under "Fixed on the way". All four pass since the fix, and fail on main at
-      the same moment;
-    - two of `loop-starters`: a stop whose reply is empty;
-    - one of `late-failures-hub`: the idle agent isn't woken within 10 seconds of the failed check;
-    - one of `typed-rules-saved`: five decisions in the record where it expects one;
-    - five of `codex-hub`: a prompt, a held stop and a resumed thread the record doesn't show yet, or shows otherwise.
-      The fifth, the hub asking Codex for its trust, comes and goes: it failed in four of eight repeats on main and six
-      here, and a probe of its steps at the same moments succeeded 6 times in 16 on main and 9 here.
-12. **`bays`** in `tests/`, two tests: `scripts/fetch-lock.json` is now 1.06 MB, past the 1 MiB one of them reads a
-    file in. The other finds no `target/debug/deps` after its build; why isn't known.
+   `busy_disk` of `deep-hook` fails now and then on a busy disk, on main too. `lists_1477` and `deep_shell_macros` are
+   no failures: the first is a tool that wants a command, and the second needs a library path that only cargo sets.
+8. **`work-show-race`** of the hub: the played agent pushes before the hub has recorded which session its run started,
+   so the hub asks you about the push and the race waits for good. In a run on both at once the question came 23 ms too
+   early on main and 26 ms here. #6275, merged since, makes the gate wait.
+9. **Hub tests that fail alike on both trees**, run at the same moment. Four causes:
+    - Since #1833 the hub holds a stop only in a repository whose checks you approved. Two tests of `loop-starters`,
+      two of `codex-hub` and one of `loop-transcript` play in repositories that approve none, so their stops get an
+      empty reply. Their set-up approves the checks now, as #5939 did for five others (`8505e82ea7`, `10fa3db52b`).
+    - Two more of `codex-hub` read an event before the hub had recorded it. They wait for it now, in the same commit.
+    - The second session of `drive` plays Codex, whose calls are bound by the hook Codex fires first since #39. It
+      fired none, so its call was refused on both hubs. It fires it now (`1dcdf01db6`).
+    - `late-failures-hub`: its played agent leaves the line that names its transcript out of the prompt it is woken
+      with, so the question it waits for never comes. The correction lies in another open branch and is left there.
+
+        With their set-up corrected both files pass here, 32 tests of 32, on the branch with all of main in it.
+
+    One test of `codex-hub` comes and goes: the hub asking Codex for its trust. It failed in four of eight repeats on
+    main and six here, and a probe of its steps at the same moments succeeded 6 times in 16 on main and 9 here.
+10. **`tests/acceptance/902/ac08-kit.test.ts`** compares each row of the gear pack's answers with the time in it, so no
+    two runs are equal. Built in two processes, all ten examples give the same meshes and differ in nothing but that
+    time, with main's own pack too.
+11. **One more place reads cargo's old folder.** Since cargo 1.100 the intermediate files are no longer in
+    `target/debug/deps`. `tests/acceptance/1117/seal.test.mjs` looks there, in a folder that only its own job changes.
+    `bays`, which did too, is fixed here.
+12. **`tests/acceptance/2570-redraft-5/exiting.test.mjs`** holds a hub at its exit by the name of the socket it closes,
+    `hub.sock`. Since `090d46672d` a hub listens under another name and renames it, so the hold never takes and the
+    scene waits in vain. Only the job that wrote the folder changes it.
+13. **`tests/acceptance/4289/ac2-spin.test.ts`** wants the stack of a spinning program within a second and a half.
+    macOS's own `sample` reads it, and on this Mac, its screen locked and its developer mode off, `sample` gave no
+    answer in 98 seconds. It fails on main in the same words.
+14. **`tests/acceptance/16/roles.test.ts`** stops an installed hub on the token alone, twice. Since #1865 that asks you
+    first, and `16-redraft-1865` holds the corrected steps. 44 of its 46 tests pass on both trees.
+15. **`regressions` of checks-command** fails 15 of its 56 tests on both trees: they want pytest, pnpm or Go, which
+    this Mac doesn't have.
 
 ## Fixed on the way
 
@@ -270,8 +286,8 @@ at 16:48 and 18:33. The owner let them wait for a slot past the repository's hou
        of them took longer than that with main's helper and 12 of 40 with this one. The count then starts one too high
        and no scan is noticed. The test's own steps, 14 rounds on each side, showed that once, here: the count started
        at 1, a probe, and neither cleanup saw a scan. The other 27 rounds started at 0 and saw a scan in both. So on
-       main it is worked out and not seen. Nothing in this change reaches it: the supervisor's TypeScript and the
-       test's text are main's, and the helper's probe takes the same steps. The test is unchanged.
+       main it is worked out and not seen. Nothing in this change reaches it: the scan, the count and the test's text
+       are main's, and the helper's probe takes the same steps. The test is unchanged.
    - Both programs were asked for the token of a started process at 109 sizes, from 100 to 1,045,000 bytes of argument,
      most of them around the edge. This one reads every token. Main's reads the 52 whose whole text is up to 16,412
      bytes, and none of the 57 past that.
@@ -306,41 +322,117 @@ The hub's real build makes the very files these tests ran on, all 290. The tests
 supervisor's helper. Its release build reads the token at all 11 lengths tried, up to 1,045,000 bytes, and main's only
 at 100 and 8,000. The supervisor's two test files pass on the release build too, 12 tests.
 
+**The faults this audit had listed and left**, fixed the same evening because the owner asked for the gaps to be
+closed. Each has a test that asks for the right behavior.
+
+| What went wrong on main | Now | Commit |
+|---|---|---|
+| In a world with eleven bodies of one item, or a breakable, a force, a held grab or an input missed some of them | Every body is found by its ID | `1d8e415b41` |
+| "Restart the hub", pressed in an app opened on a temporary or second home, restarted or replaced your real home's login service | It stops a hub only when launchctl says that this home loaded it, and else the page says why, by the rule `deep hub start` has | `6905c8f5ce`, `1e7c4c7d37`, `6386d0950e` |
+| A KTX2 header that claims 2³¹ by 2³¹ pixels passed the size cap with no pixels in the file | It is refused as unreadable | `8274ab75aa` |
+| A live picture's hash with a letter outside ASCII stopped the whole piece | The answer is refused | `d79126dfa7` |
+| Particles that burst at another item's births took those births from a fixed rate and one place | They burst when and where the parent's particles are born | `1db8342c73` |
+| After an edit to when a rate stops, you went on seeing the old births | The renderer keeps what it baked by everything the bake reads | `007d155a79` |
+| **Smoke left behind by a rocket vanished once the rocket left the picture** | The smoke stays until it has faded | `e0c4e61dcb` |
+| A flame or a spark anchored to a group, a lamp or the camera stayed where it was written while its anchor moved on; an arc that ended on a group wasn't drawn. The effects audit called the first a still one, so it passed particles a camera had carried out of their declared box | Each follows the item it is anchored to, a camera at its eye, whether a channel or a shot moves that camera, and the audit follows it too | `281c57becb`, `4d1efb3330`, `e73754fd9e`, `ee213123b4`, `9273b657ed` |
+| Smoke set off once in world space moved with whatever had set it off, so a puff trailed a moving car | It stays where it went off | `7395a1de3b` |
+| Particles born along a rail in world space drifted off the rail when something else in the scene moved, and those left by a moving rail vanished with it | They stay where the rail was | `5faef59024` |
+| After an edit to where a surface stands, what carries it, what sets it off, what it rests on or what it is built from, or after a viewer moved a slider it reads, the particles still left it at the old place | They leave it where it is | `b361ee941d`, `7efc90491e`, `d8c29413df`, `8d2d6f0699`, `990634fe08` |
+| Motion paths of a document at `[30, 1]` frames a second were sampled at 60, and their ticks counted a key's frames at 60 | At the document's rate, however it is written | `206d47154b`, `e89b77d82b` |
+| A lag in frames, `lag(x, "3f")`, was refused in a document that writes its rate as `"30/1"` or 30, or states none | It is read at the document's rate, 60 where none is stated | `e89b77d82b` |
+| In a document that writes its rate as `"30"`, a sound cue that lands on a frame was blocked, and a spawn on a tempo map's beats counted its start at 60 | Both read the rate as the document's check does | `e89b77d82b` |
+| A walk was judged for sliding feet, and a camera for judder, at 30 or 60 frames a second whatever the document said | At the document's rate | `df6e651eef`, `817fa54ebc` |
+| A path-traced final on Linux could be read before the GPU had finished writing it | It waits, as every other read-back does | `0e1d32f325` |
+| A refused `render_frames` left planted faults on for the next request | They go off after every request | `eda5a1c167` |
+| A journey step whose address holds words past ASCII stopped the driver | The address is read | `6ff767df73`, `e7901cc525` |
+| A refused pack rule or gateway token was told that no agent changes who is on a project | Each refusal names its own change | `bfcb2c3677` |
+| The receipt after a pull request read an issue's blockers in one spelling, a work run in another, and neither read `- [ ] #12` | One reader, which reads both spellings and checklists | `2b1c4493d6`, `f426ffcf6f` |
+| That receipt could name an issue that GitHub's own links hold back, which no work run would start | It reads those links too | `15ab788260` |
+| An issue blocked by an issue of another repository started once your own repository's issue of that number had landed | It waits, and names the other issue by its address, until that one closes | `a5ba219354` |
+| Of a line such as `- #12, #14` under Depends on, only #12 held the issue back | Each number does | `a5ba219354` |
+| `deep setup --undo` in a second or temporary home stopped your real home's hub | It leaves a service that another home loaded running | `5de89431f8` |
+| When the hub had restarted while a session it started was still running, nobody noticed the session's end: its GitHub credential went on working for up to an hour, and it kept its place among the sessions its run may have at a time | Both go within ten seconds of its end | `2c6e1a7e2c` |
+| A stop sent the moment a run had started was lost: a tool's job cancelled just then ran on for up to two minutes, and a check package that starts a program and stops it at once stopped nothing. Asked for its processes in that moment, the run named none | A run's first process shows whose it is some 30 ms after its start, once its sandbox holds it. A stop, a reading and the question whether it lives now wait for that | `3cc022fe42` |
+| On a busy Mac `deep hub status` and `deep hub stop` said that no hub answers, while it ran and had greeted them: since #3915 the hub first asks `ps` who calls, and they gave its answer two seconds | They wait up to 25 seconds for each answer of a hub that has greeted them, as they did for its health | `e69a6c95fd` |
+| While the hub rebuilt its tables, as it does after an update that changes one, `deep hub start` printed nothing and gave up after two minutes, `deep hub status` and `deep hub stop` said that no hub answers, and `deep` and `deep doctor` hung. Since #3915 its answer to their greeting waited for its core, which was busy | It greets them at once, and they say how far the rebuild is. A call that depends on who makes it waits until the core has asked the system | `37f633ccb4` |
+| After a restart the hub didn't know which processes are its agents' until each agent's next hook. A command that only you may give, such as `deep numbers refresh`, was served to an agent's own process as if you had given it | It asks also for the agents the last hub watched, which that hub had left it | `6a11cb251e` |
+| The gear pack's modules held the home folder they were built in | Rebuilt without it; the pack's digests change | `e0873766d5` |
+| A session that waits gave its reason twice on its page, once in the state line and once under it | Once | `564ffeee6a`, `328ee0d75b` |
+| Its page went on saying that it waits on its monitor after the watch had ended and its stop had been judged | The line goes at its next stop, its end or the watch's end, the rule the hub's own status has | `60d23e0c8c` |
+| `deep-app` didn't compile for Windows, nor its tests with the `canvas-fixture` feature | Both do | `932e2b640b`, `b8357f1fb9` |
+
+Tests that failed on main through their own set-up, each asserting what it did before:
+
+- **Hub**: five tests that took the record's first ask, which the hub's doctor can raise itself (`da2510e10f`,
+  `e109662f5c`); `loop-transcript`, which played in a repository that approves no checks (`10fa3db52b`); `drive`, whose
+  Codex session never fired the hook its call is bound by since #39 (`1dcdf01db6`); `dead-ends-race`, whose events
+  lacked fields (`31ff50ac73`); `claim-numbers`, two repeats where five are asked (`ee7e9f9706`); `status-slow-health`,
+  which left a hub running each time it failed (`e3fc513a10`); `typed-rules-saved`, which had three fixed waits
+  (`0d213fd4f5`) and took the workspaces the hub makes for decisions of its own session (`97872b7522`); a V8 flag set
+  too late in `startup-memory` (`237afd10f8`).
+- **Scripts**: five test files in `scripts/`, where no lane looks, run in the unit lane now (`7bccb00a1b`), and a test
+  fails while one lies there (`be5c31acbc`). `bays` reads a file past 1 MiB, and finds the built library where cargo
+  1.100 puts it (`90b6da7447`).
+- **Rust**: `gallery` of `deep-show` gives each call a folder of its own (`c3a42f87f3`), and `box_and_menus` looks for
+  the hub's line beside the heading and not on the page at the right (`725cd0c558`).
+
+**Each fix's test fails on main and passes here.** The 33 new tests in the Rust crates were asked of both trees: on
+main's code all 33 fail, each with the fault its row names, and here all 33 pass. So do these in the packages: one of
+`service-launch`, three of `forge`, and one each of `confirm-order`, `cli-peer` and the supervisor's own tests, all
+new; and four files that main has and fails, `gate-identity`, `status-slow-health`, `loop-transcript` and
+`tests/acceptance/3544/rebuild`, which holds the hub to saying how far a rebuild is. A second new test of `cli-peer`
+passes on both trees. It guards the way the hub's greeting takes now, and fails on a hub with that one line taken out.
+
+The rebuilt gear pack was asked for the same shapes as main's: five programs, two of them planted, 150 sets of numbers
+each. All 750 answers are the same, 246 MB of them, and none of the five programs names a home folder. Two of #902's
+suites pass on it, `ac01-gear` and `ac05-cam`.
+
+What these fixes change beyond the bug itself:
+
+- Motion paths refuse a frame rate with no whole frame, as `bad_rate`. The skinned checks take 60 frames a second for a
+  document that names none, as the design says; they took 30.
+- A child item with `max_bursts: 0` gets no bursts.
+- The receipt after a pull request passes over an issue whose Depends on list has a line that names no issue by number,
+  as a work run does.
+- "Restart the hub" leaves launchd's service alone when launchctl doesn't say who loaded it. The button then only loads
+  its own, which can't touch one that runs. `deep setup --undo` unloads it then, as main does, because
+  `tests/acceptance/19/setup/uninstall` holds it to that.
+- What a moving thing carries is baked anew at each frame: an emitter anchored to it, and a child of a moving parent.
+  On main that held for a moving solid, and now it holds for a group, a lamp and a camera too. For a plain emitter it
+  costs nothing that can be measured. The paths of its turbulence took 502 million instructions a frame in a debug
+  build, where the rest of the frame took 176; they are worked out once now (`d1b2defe30`), and a moving anchor takes 2
+  million more a frame than a still one, inside the measurement's own spread. The maps of what its particles land on
+  still take 1,323 million a frame, for a moving solid as on main.
+- Particles that leave a surface are baked anew when that surface's item, any item it names, the frame rate, a marker,
+  a layer, or any channel, clip, driver, constraint, control or data value is edited, and when a viewer moves a control
+  or a bell rings that the surface reads. The paths, places and shapes a world or a program writes at each step are
+  left out, and so is the camera.
+- The maps of what particles land on are no longer worked out anew while only a camera moves.
+- A document posed for one frame of a film carries the view it was posed over, as `unposed`, so that what a filmed
+  camera leaves behind is placed where the film had the camera then. A view the viewer turns by hand has no history in
+  the document: what the camera left stays where the film had it.
+- A document whose emitter or effect names a group, a light, a label or a camera as its anchor looks different now:
+  what it emits is where the anchor is. No document in the repository names one.
+- When a particle item has two faults, one of them an anchor with no place, the refusal names the anchor first.
+
 ## Found and not fixed
 
-Bugs in main's own code, met on the way. They were read, not run, so each needs a failing test first.
+Met on the way, read and not run, and left as they are:
 
-1. **A body isn't found once a world has eleven or more of an ensemble, or a breakable**
-   (`crates/deep-physics-rapier/src/lib.rs`, `handle_of`). It searches the list in plain text order, but the list is
-   kept with `crate#2` before `crate#10`. A force on such a body is skipped, an input is refused `no_target`.
-2. **The app's restart button registers a login service for any home** (`crates/deep-app/src/hub_down.rs`, `restart`),
-   without the check for a temporary home that `packages/hub/src/service.ts` makes (#2203). One of the first session's
-   own app walks hit it on December 21: a scratch home's hub ran as `com.deepbuild.hub` from 20:38 until it was found
-   and unloaded at 20:43.
-3. `crates/deep-hdr/src/ktx2.rs`, `level_bytes`: the size multiplies without a check, so a header that claims 2³¹ by
-   2³¹ pixels wraps to 0 bytes in a release build and passes the cap.
-4. `crates/deep-logic/src/pictures.rs`, `asset_value`: panics on a 64-byte hash that holds other than ASCII.
-5. `crates/deep-canvas-effects/src/particles/eval.rs`, `fates`: a child that bursts at its parent's births takes them
-   from the constant `spec.rate` and ignores a keyed rate, a moving anchor and lanes.
-6. `crates/deep-scene3d-render/src/path.rs`, `read_back`: the only mapped read-back without the
-   `deep_gpu::readback::to_host` barrier. On Linux with Vulkan a path-traced final could read the bytes too early.
-7. `crates/deep-show/src/modes.rs` and `synth.rs`, `frame_flicks`: a frame rate written `[30, 1]` samples motion paths
-   at 60 a second, and `"30/1"` isn't read in the other.
-8. `crates/deep-text-render/src/main.rs`, `render_frames`: a refused frames request leaves three planted faults on for
-   the next one.
-9. `packages/hub/src/trusted-actions.ts`, `asYou()`: a refused pack rule or gateway token is told "Who is on a project
-   changes from your own terminal", which is another action's reason.
-10. `packages/hub/src/forge.ts` reads only `### Depends on`; `work.ts` reads any heading level and case. The two can
-    name a different next issue of an epic.
-11. `packs/mech-1.0.0/objects/{gear,cam}.wasm` and two under `plants/` hold the full path of the folder they were built
-    in, a home folder included. A fix changes the pack's digests.
-12. **Proofs whose planted wrong program no longer fits main's text**: 143 of 2,083 planted lines, and whole-file
-    copies of #490, #491, #881, #2086, #2694, #2700, #2740 and #3282. Each such criterion reads `BLOCKED` when its
-    proof is run.
-13. Five test files under `scripts/` run in no lane: `approval-at-lines`, `evidence-media-push`,
-    `loads-lint-made-up-idle`, `proof-rust-tests` and `proof-vitest-each-file` (`.test.mjs`).
-14. `packages/hub/test/status-slow-health.test.ts` leaves a hub running each time it fails, which on this Mac is every
-    time. Its clean-up needs the hub's PID, and it learns that only from the answer that didn't come.
+1. **Proofs whose planted wrong program no longer fits main's text**: 143 of 2,083 planted lines, and whole-file copies
+   of #490, #491, #881, #2086, #2694, #2700, #2740 and #3282. Each such criterion reads `BLOCKED` when its proof is
+   run. They lie in acceptance folders, which only the job that wrote them changes.
+2. The first test of `tests/acceptance/2706/unedited-446.test.ts` expects what #5585 changed, and
+   `tests/acceptance/5551/README.md` names a folder that moved.
+3. The job tools under `packages/jobs` (`bake`, `synth`, `lottie`, `urdf` and the score's `synth`, all `.wasm`) hold
+   the home folder they were built in. The build scripts hide it since this change, so it goes at each tool's next
+   rebuild. A rebuild now would change the tools and the digests jobs are pinned by.
+4. `crates/deep-text-render/src/main.rs`: a refused request leaves the windows it had opened. Only tests start this
+   program, and it ends with them.
+5. **Particles that leave a surface which physics or a program bends live**, a rope or a cloth, leave the shape that
+   surface had at first. They are worked out from the document alone, which holds no simulated shape.
+6. The receipt after a pull request counts an issue closed as not planned as done, which `tests/acceptance/83` asks
+   for. A work run goes on waiting for it.
 
 ## Yours to decide
 
@@ -371,14 +463,15 @@ Bugs in main's own code, met on the way. They were read, not run, so each needs 
 
 ## Merging
 
-**Main moved by five pull requests** after this change's base: #6295 (road traffic), #6270 (a bot that plays from the
-picture), #6282 (instant replay), #6288 (stacks of slabs) and #6275 (the differences a reference shows). They are
-merged in: 31 conflicts, in 23 of the 309 files main had changed. Most were both sides adding to one list. Two calls in
-main's new code used a function this change had renamed or removed, which git can't see. So main's new lines were
-searched for every import, changed argument list, changed type and removed file; those two were all it found. The
-compiler has the last word.
+**Main moved by seven pull requests** after this change's base: #6295 (road traffic), #6270 (a bot that plays from the
+picture), #6282 (instant replay), #6288 (stacks of slabs), #6275 (the differences a reference shows), #6289 (a camera
+leaves items out of its own picture) and #6287 (finals go to the GPU a tile at a time). They are merged in, the last
+two each in a merge of its own: 31 conflicts in 23 of the first five's 309 files, 6 in 6 of the sixth's 88 and 2 in 2
+of the seventh's 52. Most were both sides adding to one list or one struct. Two calls in main's new code used a
+function this change had renamed or removed, which git can't see. So main's new lines were searched for every import,
+changed argument list, changed type and removed file; those two were all it found. The compiler has the last word.
 
-**Two other audits of the same night** touch the same files. A trial merge on copies, before main's five came in:
+**Two other audits of the same night** touch the same files. A trial merge on copies, before main's six came in:
 
 | Worktree | Files both changed | Merge clean | What conflicts, and the way through |
 |---|---|---|---|
@@ -389,8 +482,7 @@ Whichever lands second takes these on.
 
 **The 37 pull requests open at 08:30**, each tried against this change. Seven conflict with main already. Of the other
 30, nine merge clean and 21 conflict, in one to six files each: 52 conflicts over 40 files, 15 of them ceiling lists
-and ledger rows. The most are in #6289 and #6282 (six each; the second is merged in since), #6242 and #6285 (five
-each).
+and ledger rows. The most are in #6289 and #6282 (six each; both are merged in since), #6242 and #6285 (five each).
 
 So the cheap order is: the pull requests that are ready first, then one more merge of main into this change.
 
@@ -398,17 +490,38 @@ The retired test files are a commit of their own, the first, because merging it 
 
 ## Not read, not run
 
-**On the tree with main merged in**
+**On the tree with main merged in**, all seven pull requests of `0f03ae920f`
 
-- Passed: `cargo fmt`, the lock file, the types of the 99 TypeScript files main had changed, and the 49 quick lints.
-  The lints that fail give the findings under "Red on main" and no other.
-- **Not compiled, and no test run yet.** Both wait for a turn in this Mac's build line, asked for at 15:18.
+- **It compiles**, asked on the branch's last code: every program and test program, `cargo clippy` over every crate and
+  target, `deep-app`'s tests with `canvas-fixture`, and `deep-app` for Windows. The one finding is main's own warning
+  (`crates/deep-app/src/scene_view/tests.rs:926`). `tsc` over the whole repository finds nothing: main's three type
+  errors are repaired (`fc860bea75`).
+- **It answers as main does.** Programs built from main's `0f03ae920f` and from this branch were asked the same, and
+  every answer is equal but for clocks, process numbers, lease times and a program's reading of its own memory:
+  `deep-show` on 1,853 inputs (2,891 answers) and the exports of 124 documents; `deep-gpu` on 1,791 inputs, with the
+  875 files they wrote; 244 physics worlds (3,274 answers); 7,832 tool calls through `deep-hook`; the smaller programs
+  (24,204 answers); the app's views of 23 recorded sessions; and 150 random walks through the app, 8,200 actions and
+  956 pictures. Two of the walks differed once, over a note that comes after ten real seconds and a list still being
+  searched, and were equal when asked again. Of 31 browser journeys two draw another picture each time, on main as
+  well.
+- **It looks as main does, but for the fixes.** The app went through thirteen steps in light and dark on both programs,
+  751 frames, and six gallery documents were exported as pictures, 481 of them. Every file is equal, byte for byte. The
+  pull request's film shows them side by side, and then five of the fixed faults.
+- **Its tests pass, but for those that fail on main too.** They ran in ten test turns, every later correction with the
+  files it reaches. Of 356 Rust programs 322 pass, and of 138 test files of the packages, the scripts and the
+  acceptance suites 127, with 643 tests. 34 programs and seven files fail in tests that fail on main ("Red on main").
+  Of the other four files two are for Linux, one reads windows (below), and one, `mcp-tool-digests`, let a first call
+  of a new tool through on a busy Mac: the hub has 20 ms for its answer. Asked 200 times on each tree by hand, both let
+  one through.
+- Passed: `cargo fmt`, the lock file and the quick lints. The lints that fail give the findings under "Red on main" and
+  no other.
 
 **Past the repository's limits**
 
 - Testing a change may take an hour here. The two test turns took 75 minutes, the repeats after them fifteen more, and
-  the waits for grants hours. The change is too wide for one hour, and stopping there would have left 19 files and
-  programs without an answer.
+  the waits for grants hours. With main merged in, ten more turns took about three hours: three for the tests and the
+  comparison, and short ones for the files each later correction reaches. The change is too wide for one hour, and
+  stopping there would have left suites without an answer and five of the bugs above unseen.
 - The first session had paused its `clippy` run for a grant and may have held up other sessions' cargo for about 80
   seconds.
 
@@ -420,17 +533,18 @@ The retired test files are a commit of their own, the first, because merging it 
 - **The windowed programs of `deep-shell`, `deep-live` and `deep-app`.** They open real windows on the owner's screen.
   The app was driven without a window instead.
 - **PowerPoint decks** were compared up to `blocked`, because this Mac has no LibreOffice.
-- **Benchmarks on a release build.** The scripts' text was compared, so no real timing was taken. Edited and never
-  started: `doctor`, `pi-client`, `hub`, `hub-launchd`, `hub-soak`, `hub-churn`, `phone-reads`, `app-select-700`,
-  `playtest`, `particle-landing`, `operator-subset` and `export-436`, and `scripts/kit-191-shots.mjs` and
-  `limit-4291-shots.mjs`. Main's own `deep-list`, `inbox`, `package-processes` and the 60 Hz half of `hosted-terminals`
+- **Benchmarks on a release build**, against their own budgets. The scripts' text was compared, and each edited script
+  that nothing had started yet was started once on both trees: `doctor`, `pi-client`, `hub`, `hub-launchd`, `hub-soak`,
+  `hub-churn`, `phone-reads`, `app-select-700`, `playtest`, `particle-landing`, `operator-subset`, `export-436` on
+  three documents, `kit-191-shots` and `limit-4291-shots`. They end alike, with the same numbers and the same 24 files.
+  `hub-soak` and `hub-churn` fail their own limits on both: the hub's memory grows by 14% from 60 events to 300 here
+  and by 15% on main. Main's own `deep-list`, `inbox`, `package-processes` and the 60 Hz half of `hosted-terminals`
   don't finish on this Mac either.
 - **The committed WebAssembly was not rebuilt**, but for the formula module. No check compares the other modules with a
   rebuild.
-- **Sixteen unchanged package tests beside changed source**: `regressions` of checks-command, `github`,
-  `confirm-enroll`, `drive`, `gate-identity`, `loop-transcript`, `mcp-tool-digests` and `shared-runs-hub` of the hub,
-  and eight of the supervisor (`check-host`, `denied-ceiling`, `egress`, `egress-absolute-form`, `guarded-writes`,
-  `node-runtime`, `scan`, `seatbelt`).
+- **Four tests have no verdict on this Mac.** `tests/acceptance/427/paths-picks-redraft` reads real windows, and the
+  screen has been locked. `denied-ceiling` and `bubblewrap` of the supervisor and the second half of `4289/ac2-spin`
+  run on Linux only.
 
 **Not read in search of folds**
 
@@ -445,3 +559,7 @@ The retired test files are a commit of their own, the first, because merging it 
   40 small ones; `benchmarks/canvas.mjs` from line 130.
 - Most tests of `deep-app` and `deep-hook`, and the unit tests inside the canvas crates, were sampled, not read
   through.
+
+A scan stands in for that reading. The files named above, all of `scripts` and `deep-hook`'s sources hold 33 repeats of
+six lines or more, 268 lines in all. Over the whole tree, outside generated code and the job tools, whose copies are
+pinned by digest, 190 repeats of ten lines or more are left, 2,456 lines. Main has 472, with 6,089 lines.
