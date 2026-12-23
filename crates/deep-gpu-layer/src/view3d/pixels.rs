@@ -151,7 +151,6 @@ impl Part {
 #[derive(Default)]
 pub(super) struct Sum {
     parts: usize,
-    total: f64,
     ao: Vec<f64>,
     linear: Vec<f64>,
     bytes: Vec<f64>,
@@ -162,12 +161,12 @@ impl Sum {
         self.parts == 0
     }
 
-    pub(super) fn add(&mut self, w: f64, p: &Part) {
+    pub(super) fn add(&mut self, p: &Part) {
         let floats = |acc: &mut Vec<f64>, of: &Option<Vec<u8>>| {
             let words = of.iter().flat_map(|l| l.as_chunks::<4>().0);
             acc.resize(acc.len().max(of.as_ref().map_or(0, |l| l.len() / 4)), 0.0);
             for (a, b) in acc.iter_mut().zip(words) {
-                *a += w * f64::from(f32::from_le_bytes(*b));
+                *a += f64::from(f32::from_le_bytes(*b));
             }
         };
         floats(&mut self.ao, &p.ao);
@@ -175,20 +174,20 @@ impl Sum {
         let bytes = p.bytes.as_deref().unwrap_or_default();
         self.bytes.resize(self.bytes.len().max(bytes.len()), 0.0);
         for (i, (a, c)) in self.bytes.iter_mut().zip(bytes).enumerate() {
-            *a += w * if i % 4 == 3 {
+            *a += if i % 4 == 3 {
                 f64::from(*c)
             } else {
                 srgb_decode(*c)
             };
         }
         self.parts += 1;
-        self.total += w;
     }
 
     pub(super) fn mean_into(&self, drawn: &mut session3::Drawn) {
+        let count = self.parts as f64;
         let floats = |acc: &[f64]| -> Vec<u8> {
             acc.iter()
-                .flat_map(|v| ((v / self.total) as f32).to_le_bytes())
+                .flat_map(|v| ((v / count) as f32).to_le_bytes())
                 .collect()
         };
         if let Some(ao) = drawn.ao.as_mut() {
@@ -200,18 +199,18 @@ impl Sum {
         if let Some(bytes) = drawn.bytes.as_mut() {
             for (i, (out, a)) in bytes.iter_mut().zip(&self.bytes).enumerate() {
                 *out = if i % 4 == 3 {
-                    (a / self.total).round().clamp(0.0, 255.0) as u8
+                    (a / count).round().clamp(0.0, 255.0) as u8
                 } else {
-                    srgb_encode(a / self.total)
+                    srgb_encode(a / count)
                 };
             }
         }
     }
 }
 
-pub(super) fn mean(drawn: &mut session3::Drawn, parts: &[(f64, &Part)]) {
+pub(super) fn mean(drawn: &mut session3::Drawn, parts: &[Part]) {
     if parts.len() < 2 {
-        if let Some((_, d)) = parts.first() {
+        if let Some(d) = parts.first() {
             drawn.bytes.clone_from(&d.bytes);
             if let (Some((l, _)), Some(dl)) = (drawn.targets.as_mut(), &d.linear) {
                 l.clone_from(dl);
@@ -220,42 +219,42 @@ pub(super) fn mean(drawn: &mut session3::Drawn, parts: &[(f64, &Part)]) {
         }
         return;
     }
-    let total: f64 = parts.iter().map(|(w, _)| w).sum();
+    let count = parts.len() as f64;
     if let Some(ao) = drawn.ao.as_mut() {
         let mut acc = vec![0f64; ao.len() / 4];
-        for (w, s) in parts {
+        for s in parts {
             for (a, b) in acc
                 .iter_mut()
                 .zip(s.ao.iter().flat_map(|l| l.as_chunks::<4>().0))
             {
-                *a += w * f64::from(f32::from_le_bytes(*b));
+                *a += f64::from(f32::from_le_bytes(*b));
             }
         }
         *ao = acc
             .iter()
-            .flat_map(|v| ((v / total) as f32).to_le_bytes())
+            .flat_map(|v| ((v / count) as f32).to_le_bytes())
             .collect();
     }
     if let Some((linear, _)) = drawn.targets.as_mut() {
         let mut acc = vec![0f64; linear.len() / 4];
-        for (w, s) in parts {
+        for s in parts {
             if let Some(l) = &s.linear {
                 for (a, b) in acc.iter_mut().zip(l.as_chunks::<4>().0) {
-                    *a += w * f64::from(f32::from_le_bytes(*b));
+                    *a += f64::from(f32::from_le_bytes(*b));
                 }
             }
         }
         *linear = acc
             .iter()
-            .flat_map(|v| ((v / total) as f32).to_le_bytes())
+            .flat_map(|v| ((v / count) as f32).to_le_bytes())
             .collect();
     }
     if let Some(bytes) = drawn.bytes.as_mut() {
         let mut acc = vec![0f64; bytes.len()];
-        for (w, s) in parts {
+        for s in parts {
             if let Some(b) = &s.bytes {
                 for (i, (a, c)) in acc.iter_mut().zip(b).enumerate() {
-                    *a += w * if i % 4 == 3 {
+                    *a += if i % 4 == 3 {
                         f64::from(*c)
                     } else {
                         srgb_decode(*c)
@@ -265,9 +264,9 @@ pub(super) fn mean(drawn: &mut session3::Drawn, parts: &[(f64, &Part)]) {
         }
         for (i, (out, a)) in bytes.iter_mut().zip(acc).enumerate() {
             *out = if i % 4 == 3 {
-                (a / total).round().clamp(0.0, 255.0) as u8
+                (a / count).round().clamp(0.0, 255.0) as u8
             } else {
-                srgb_encode(a / total)
+                srgb_encode(a / count)
             };
         }
     }

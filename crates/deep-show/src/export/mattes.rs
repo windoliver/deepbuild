@@ -313,7 +313,6 @@ impl Hub<'_> {
             .map(|g| g.iter().collect())
             .collect();
         let mut sums = vec![vec![0f64; n]; mattes.len()];
-        let mut weights = 0f64;
         let mut held: Option<(i64, Scene)> = None;
         for sub in &subs {
             let at = t + (sub.time * shutter).round() as i64;
@@ -344,12 +343,11 @@ impl Hub<'_> {
                 for (c, _) in group.iter().enumerate() {
                     let sum = &mut sums[first + c];
                     for (i, s) in sum.iter_mut().enumerate() {
-                        *s += sub.weight * f64::from(rgba[i * 4 + c]);
+                        *s += f64::from(rgba[i * 4 + c]);
                     }
                 }
                 first += group.len();
             }
-            weights += sub.weight;
             held = Some((at, scene));
         }
         Ok(sums
@@ -357,7 +355,7 @@ impl Hub<'_> {
             .map(|sum| {
                 sum.into_iter()
                     .map(|s| {
-                        let v = (s / weights) as f32;
+                        let v = (s / subs.len() as f64) as f32;
                         match wrong.srgb {
                             true => srgb(v),
                             false => v,
