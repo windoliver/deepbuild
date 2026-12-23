@@ -124,6 +124,7 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
         hair_over_base: p == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[2])),
         slabs_unattenuated: p == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[3])),
         slabs_clear: p == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[4])),
+        brush_reads_round: p == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[5])),
         instanced_skips_velocity: p == Some(Planted::InstancedSkipsVelocity),
         motion: match p {
             Some(Planted::VelocityTargetFourF32) => deep_scene3d_render::motion::Planted::FourF32,
@@ -134,6 +135,7 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
         exposure_after_tone_map: p == Some(Planted::ExposureAfterToneMap),
         absolute_positions: p == Some(Planted::AbsoluteF32WorldPositions),
         sample_grad_implicit: p == Some(Planted::SampleGradImplicit),
+        flattening: effects::operator_plants(p).1.flattening,
         cull_ignores_offset_max: p == Some(Planted::Named(PLANTED[7])),
         ids_without_offset: p == Some(Planted::Named(PLANTED[8])),
         backdrop_after_see_through: p == Some(Planted::BackdropAfterSeeThrough),
@@ -721,7 +723,7 @@ pub fn ask_final(app: &mut App, asked: Option<AskedFinal>) {
 pub type TakenFinal = (
     Option<deep_scene3d_render::path::Traced>,
     Option<Vec<[f32; 4]>>,
-    Option<String>,
+    Option<deep_scene3d_render::path::Failure>,
 );
 
 pub fn take_final(app: &mut App) -> TakenFinal {
@@ -737,6 +739,15 @@ pub fn take_final(app: &mut App) -> TakenFinal {
         p.asked = None;
         p.finish = None;
         (p.traced.take(), p.light.take(), p.failed.take())
+    })
+}
+
+pub fn aov(app: &App) -> Option<deep_scene3d_render::aov::Aov> {
+    app.worker.run(|state| {
+        let s = state.scene3d.as_ref()?;
+        let device = s.view.device().clone();
+        let shared = lock(&s.shared);
+        shared.renderer.as_ref()?.read_aov(&device)
     })
 }
 
@@ -1018,6 +1029,7 @@ pub struct Drawn {
     pub velocity: Option<Vec<u8>>,
     /// #458: the solids' world normals while the frame builds that target, f32 RGBA.
     pub geometry_normal: Option<Vec<u8>>,
+    pub aov: Option<deep_scene3d_render::aov::Aov>,
     pub trail: Option<(Vec<deep_gpu::trail::Row>, std::time::Duration)>,
 }
 
@@ -1198,6 +1210,7 @@ fn still(s: &Scene3Session, slot: usize, timed: bool, noop: bool) -> Result<Draw
         coc: None,
         velocity: None,
         geometry_normal: None,
+        aov: None,
         trail: None,
     })
 }
@@ -1375,6 +1388,7 @@ pub fn draw_on(
                 } else {
                     None
                 },
+                aov: None,
                 backdrop: if read_targets && !noop {
                     r.read_backdrop(&device)
                 } else {

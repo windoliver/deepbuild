@@ -1,3 +1,6 @@
+use deep_canvas_scene3d::gpu::GROUPS;
+
+use super::groups::apart;
 use super::*;
 
 /// An output's carried state (#252; #1993 on a texture): `carry: {every: steps ≥ 1, budget:
@@ -46,8 +49,9 @@ pub fn read(v: &Value) -> Result<Operator, Vec<Issue>> {
     // A call to a step function scene3d ships, such as core.bump@1, is inlined first (#486), on
     // every path that reads an operator.
     let shipped = Shipped::default();
-    if calls_shipped(&v["steps"], &shipped) {
-        return read(&inline_with(v, &Functions::new(), &shipped, true)?);
+    if v.get(GROUPS).is_some() || calls_shipped(&v["steps"], &shipped) {
+        let (own, groups) = apart(v);
+        return read(&inline_with(&own, &groups, &shipped, true)?);
     }
     let mut issues = Vec::new();
     let Some(o) = v.as_object() else {
@@ -499,16 +503,20 @@ pub fn read(v: &Value) -> Result<Operator, Vec<Issue>> {
         })
         .unwrap_or_default();
     let responses = read_responses(o, kind, &inputs, &id, &mut issues);
-    let offset_max = o
-        .get("offset_max")
-        .map(|v| v.as_f64().filter(|m| m.is_finite() && *m >= 0.0));
-    if offset_max == Some(None) {
-        issues.push(Issue::at_path(
-            "operator_type",
-            "offset_max",
-            "offset_max is a length in m, 0 or more",
-        ));
-    }
+    let mut length = |field: &str| {
+        let read = o
+            .get(field)
+            .map(|v| v.as_f64().filter(|m| m.is_finite() && *m >= 0.0));
+        if read == Some(None) {
+            issues.push(Issue::at_path(
+                "operator_type",
+                field,
+                format!("{field} is a length in m, 0 or more"),
+            ));
+        }
+        read.flatten()
+    };
+    let (offset_max, depth_max) = (length("offset_max"), length("depth_max"));
     let bind_space = match o.get("vertex_space") {
         None => false,
         Some(v) if v == "object" => false,
@@ -534,7 +542,8 @@ pub fn read(v: &Value) -> Result<Operator, Vec<Issue>> {
     }
     Ok(Operator {
         responses,
-        offset_max: offset_max.flatten(),
+        offset_max,
+        depth_max,
         bind_space,
         id,
         kind,
