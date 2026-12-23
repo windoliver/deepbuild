@@ -145,11 +145,11 @@ describe('Forge.nextIssue', () => {
     });
     expect(await new Forge(api, undefined).nextIssue(pr, 83)).toEqual({ number: 28, url: 'https://github.com/acme/widgets/issues/28' });
   });
-  it("reads a sibling's Depends on list as a work run does: under a heading of any level and case, and none of the next heading's items", async () => {
-    const sibling = (n: number, body: string) => ({ ...epic(n), body: `**Epic:** #1\n\n${body}\n` });
+  it("reads an issue's epic and a sibling's Depends on list as a work run does: a plain Epic line, a heading of any level and case, a checklist's items too, and none of the next heading's", async () => {
+    const sibling = (n: number, body: string) => ({ ...epic(n), body: `Epic: #1\n\n${body}\n` });
     serve((u) => {
-      if (u.pathname.endsWith('/issues/83')) return { body: { number: 83, state: 'closed', body: '**Epic:** #1', html_url: '' } };
-      if (u.pathname.endsWith('/issues')) return { body: [sibling(25, '## depends on\n- #27'), sibling(26, '### Depends on\n\n### Related\n- #27'), epic(27)] };
+      if (u.pathname.endsWith('/issues/83')) return { body: { number: 83, state: 'closed', body: 'Epic: #1', html_url: '' } };
+      if (u.pathname.endsWith('/issues')) return { body: [sibling(23, '### Depends on\n- [ ] #27'), sibling(24, '### Depends on\n+ #27'), sibling(25, '## depends on\n- #27'), sibling(26, '### Depends on\n\n### Related\n- #27'), epic(27)] };
       return undefined;
     });
     expect(await new Forge(api, undefined).nextIssue(pr, 83)).toEqual({ number: 26, url: 'https://github.com/acme/widgets/issues/26' });

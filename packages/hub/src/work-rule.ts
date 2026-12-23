@@ -79,7 +79,7 @@ export function meets(rule: Rule, i: Listed, under: ReadonlySet<number> | undefi
 }
 
 /** The epic an issue's `**Epic:** #n` field names. */
-function epicOf(body: string): number | undefined {
+export function epicOf(body: string): number | undefined {
   const m = /(?:^\s*|\*\*)Epic:?(?:\*\*)?:?\s*#(\d+)/im.exec(body);
   return m ? Number(m[1]) : undefined;
 }
@@ -90,8 +90,9 @@ function section(body: string, name: string): string[] | undefined {
   return m ? m[1]!.split(/\r?\n/).map((l) => l.trim()).filter(Boolean) : undefined;
 }
 
+const DEPENDENCY = /^[-*+]\s*(?:\[[ xX]\]\s*)?#(\d+)\b/;
 export function dependsOn(body: string): number[] {
-  return (section(body, 'depends on') ?? []).flatMap((line) => /^[-*]\s*#(\d+)\b/.exec(line)?.[1] ?? []).map(Number);
+  return (section(body, 'depends on') ?? []).flatMap((line) => DEPENDENCY.exec(line)?.[1] ?? []).map(Number);
 }
 
 /** The links on an issue's `**Design:**` field, as written, up to the line's next bold field. */
@@ -148,7 +149,7 @@ export async function whyOut(i: Listed, o: { repo: string; doc(path: string): Pr
   for (const line of section(i.body, 'depends on') ?? []) {
     // An item that says there is none, with or without why, reads as none.
     if (/^(?:[-*+]\s*)?(?:none|nothing|n\/a)\b|^(?:[-*+]\s*)?[—–]$/i.test(line)) continue;
-    if (!/^[-*+]\s*(?:\[[ xX]\]\s*)?#\d+\b/.test(line)) return `#${i.n}'s dependency "${line.replace(/^[-*+]\s*/, '').slice(0, 200)}" names no issue by number`;
+    if (!DEPENDENCY.test(line)) return `#${i.n}'s dependency "${line.replace(/^[-*+]\s*/, '').slice(0, 200)}" names no issue by number`;
   }
   if (o.blockers === undefined) return `#${i.n}'s blocked-by links are not read yet`;
   if (!Array.isArray(o.blockers)) return `#${i.n}'s dependencies don't read: ${o.blockers.unread}`;
