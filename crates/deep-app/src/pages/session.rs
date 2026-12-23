@@ -151,7 +151,7 @@ impl Shipped {
             });
             (
                 problem,
-                table.readings(&session).to_vec(),
+                unsaid(table.readings(&session), listed.as_ref()),
                 listed,
                 doing,
                 flagged,
@@ -305,5 +305,26 @@ impl Shipped {
             content,
             true,
         ))
+    }
+}
+
+fn unsaid(readings: &[String], listed: Option<&[String; 3]>) -> Vec<String> {
+    let why = listed.map(|[_, _, why]| why);
+    let unsaid = readings.iter().filter(|reading| Some(*reading) != why);
+    unsaid.cloned().collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::unsaid;
+
+    #[test]
+    fn a_reading_the_state_line_already_gives_as_its_reason_is_not_written_twice() {
+        let [idle, waiting] = ["at its prompt", "Waiting on its monitor"].map(str::to_owned);
+        let readings = [idle.clone(), waiting.clone()];
+        let listed = |why: &str| ["working", "running", why].map(str::to_owned);
+        assert_eq!(unsaid(&readings, Some(&listed(&waiting))), [idle]);
+        assert_eq!(unsaid(&readings, Some(&listed(""))), readings);
+        assert_eq!(unsaid(&readings, None), readings);
     }
 }
