@@ -37,7 +37,10 @@ fn live(b: &Baked, t: f64) -> Option<(Box3, f64, f64)> {
                 Some(bind) => bind,
                 None => sf.reach,
             },
-            (Shape::Along(_), _) => curve_box(&b.curve).unwrap_or([at, at]),
+            (Shape::Along(_), _) => {
+                let from_origin = super::sub(at, b.origin);
+                curve_box(&b.curve).map_or([at, at], |c| c.map(|p| add(p, from_origin)))
+            }
             (shape, _) => {
                 let [lo, hi] = regions::extent(shape);
                 [add(at, lo), add(at, hi)]

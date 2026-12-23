@@ -479,6 +479,54 @@ mod tests {
     }
 
     #[test]
+    fn what_is_born_along_a_curve_in_world_space_stays_where_the_curve_was_and_inside_the_bounds() {
+        let still = json!({"ballistic": {"velocity": [0, 0, 0], "gravity": [0, 0, 0], "drag": 0}});
+        let plain = Planted::default();
+        for (carried_by_the_hall, curve_starts_at) in [(false, 5.0), (true, 6.0)] {
+            for births in [
+                json!({"rate": 1}),
+                json!({"bursts": [{"t": 1, "count": 4}]}),
+            ] {
+                let mut doc = hall_with_two_droplet_items(Value::Null);
+                doc["channels"] = json!({"slide": {"target": "items/hall/at/pos/0", "type": "f32", "keys": {
+                    "k0": {"t": "0s", "value": 0, "interp": "linear"},
+                    "k1": {"t": "2s", "value": 2, "interp": "linear"}}}});
+                doc["items"]["rail"] = json!({"id": "rail", "name": "rail", "order": "a9", "kind": "curve@1",
+                    "layer": "main", "at": {"pos": [0, 0, 0]},
+                    "params": {"points": [[5, 0, 0], [6, 0, 0]], "mode": "linear"}});
+                if carried_by_the_hall {
+                    doc["items"]["rail"]["parent"] = json!("hall");
+                }
+                let mut emit = births.clone();
+                emit["shape"] = json!({"along": "rail"});
+                emit["anchor"] = json!("hall");
+                emit["span"] = json!(2);
+                doc["items"]["first"]["params"] =
+                    json!({"count": 4, "life": 1, "space": "world", "motion": still, "emit": emit});
+                let look = Look3::read(&neutral_look(&doc)).expect("look");
+                let [born, later] = [1.0, 1.5].map(|t: f64| {
+                    let flicks = (t * 705_600_000.0) as i64;
+                    let scene = evaluate(&doc, flicks, &look, &mut Labels::new()).expect("scene");
+                    let b = item::baked(&doc, &scene, "first", 1, plain, &mut Vec::new())
+                        .expect("bake");
+                    let x = super::eval::state(&b, 1, t).expect("live").pos[0];
+                    let [lo, hi] = crate::particles::bounds::bounds(&b, t).expect("bounds");
+                    assert!(
+                        (lo[0] - 1e-9..=hi[0] + 1e-9).contains(&x),
+                        "{births}, carried {carried_by_the_hall}: {x} at {t} s in {lo:?} to {hi:?}"
+                    );
+                    x
+                });
+                assert!(
+                    (curve_starts_at..=curve_starts_at + 1.0).contains(&born)
+                        && (later - born).abs() < 1e-9,
+                    "{births}, carried {carried_by_the_hall}: born at {born}, then at {later}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn a_tube_bent_at_each_step_keeps_the_key_of_what_leaves_its_surface() {
         let still = json!({"ballistic": {"velocity": [0, 0, 0], "gravity": [0, 0, 0], "drag": 0}});
         let key_with = |path: Value, radius: f64| {

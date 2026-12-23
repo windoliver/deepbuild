@@ -1,10 +1,11 @@
 use crate::interp::hash1;
 use deep_canvas_scene3d::scene::{Other, Scene};
+use deep_canvas_scene3d::shore;
 use serde_json::Value;
 
 use super::bake::{self, Inputs};
 use super::eval::{self, Baked};
-use super::spec::{self, Motion, Refusal, Space, Spec};
+use super::spec::{self, Motion, Refusal, Shape, Space, Spec};
 use super::{flows, Planted, V3};
 use crate::shipped;
 
@@ -111,6 +112,13 @@ pub fn cycle(chain: &mut Vec<String>, id: &str) -> Result<(), Refusal> {
     ))
 }
 
+fn along_a_still_curve(doc: &Value, shape: &Shape) -> bool {
+    let (Shape::Along(curve), Some(doc)) = (shape, doc.as_object()) else {
+        return false;
+    };
+    shore::moving_member(doc, [curve.as_str()]).is_none()
+}
+
 pub fn prepare<'a>(doc: &Value, scene: &'a Scene, id: &str) -> Result<Prepared<'a>, Refusal> {
     let o = scene
         .others
@@ -137,7 +145,7 @@ pub fn prepare<'a>(doc: &Value, scene: &'a Scene, id: &str) -> Result<Prepared<'
     let spec = spec::read(doc, id, p)?;
     let world = p["emit"]["anchor"]
         .as_str()
-        .filter(|_| spec.space == Space::World);
+        .filter(|_| spec.space == Space::World && !along_a_still_curve(doc, &spec.shape));
     let flows = match &spec.motion {
         Motion::Along { many: Some(m), .. } => {
             let names: Vec<String> = match &m.collection {
