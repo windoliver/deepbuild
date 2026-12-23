@@ -1402,6 +1402,7 @@ impl Player {
         #[cfg(feature = "full")]
         {
             draw.look = Some(look3_of(doc, &played.look, &read)?);
+            draw.shots = crate::worn::of_shots(doc, &read)?;
         }
         Ok((played, draw))
     }

@@ -12,6 +12,7 @@ It ships as a few fixed module sets (#1490), each a Cargo feature of its name an
 
 - `src/seal.rs`: the module set the player carries, by its set's feature.
 - `src/page.rs`: the player's surface to its index page (members, events, `probe()`).
+- `src/worn.rs`: the look the shown shot names, which the piece and its screens are drawn in.
 - `src/play.rs`: the piece played on its recorded track, the saves its steps ask for and a save opened (issue #1041).
 - `web/gate.js`: whether this browser can run the bundle, asked before anything loads (#1040). It needs WebGPU, an adapter, and the features and limits the bundle's `gpu_needs` lists, and names what it lacks; the index page then opens the fallback page in the player's place.
 - `web/bundle.js`: the bundle's manifest, each stored file inflated to the size the index gives and checked against its SHA-256 (#2892).

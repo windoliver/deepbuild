@@ -20,6 +20,7 @@ use serde_json::{json, Map, Value};
 
 use crate::evidence;
 use crate::hub::{Call, Eval, EvalTime, Frames, Hub, Show, INTERFACE_RUNS, SEAL_RUNS};
+use crate::over3d::Class;
 use crate::snapshot::{self, Drawn, Unfit};
 
 pub(crate) mod disclosure;
@@ -618,7 +619,7 @@ impl<'a> Hub<'a> {
             });
             let drawn = match (&folded, &sides, &document) {
                 (Some(stood), _, _) => self
-                    .rgba3d(stood, t, &drawing, e.size)
+                    .rgba3d(stood, t, &drawing, e.size, Class::Back)
                     .and_then(|(rgba, size)| Ok((self.put_png(rgba, size)?, None, size))),
                 (_, Some(sides), Some(doc)) => self
                     .film_png(&drawing, e.size, sides, doc)
@@ -802,14 +803,14 @@ impl<'a> Hub<'a> {
         let crate::film::Mix::Operator { id, op, p } = mix else {
             return Ok(None);
         };
-        let roles = self
-            .look
-            .light
-            .iter()
-            .map(|(k, c)| (k.clone(), c.map(|v| f64::from(v) / 255.0)))
-            .collect();
         let sides = [pictures[0].as_slice(), pictures[1].as_slice()];
-        crate::film_operator::draw(doc, id, op, *p, sides, size, &roles).map(Some)
+        crate::film_operator::draw(doc, id, op, *p, sides, size, &self.role_colors()).map(Some)
+    }
+
+    pub(crate) fn role_colors(&self) -> BTreeMap<String, [f64; 3]> {
+        let light = self.look.light.iter();
+        let share = |c: &[u8; 3]| c.map(|v| f64::from(v) / 255.0);
+        light.map(|(k, c)| (k.clone(), share(c))).collect()
     }
 
     /// A shot's look's tone map: the look@1 the document names by asset, read from the evidence
@@ -828,12 +829,13 @@ impl<'a> Hub<'a> {
         t: i64,
         drawing: &Painted,
         size: Option<[u16; 2]>,
+        class: Class,
     ) -> Result<(Vec<u8>, [u16; 2]), Unfit> {
         let size = size.unwrap_or_else(|| snapshot::px(drawing.size));
         // #506: with its insets' pictures, its overlay frames at their anchors and its view
         // overlays (over3d.rs).
         let mut rgba = self
-            .frame3d(doc, t, size, Some(drawing))
+            .frame3d(doc, t, size, Some(drawing), class)
             .map_err(|u| match u.code {
                 "unsupported_platform" => Unfit {
                     code: "gpu_unavailable",

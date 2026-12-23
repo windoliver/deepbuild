@@ -1,11 +1,6 @@
-//! Motion blur's helpers for `view3d` (#419; canvas primitives: Motion blur, Motion blur:
-//! velocity): whether two evaluations draw the same, how far anything travels between two
-//! sample times, and what the renderer's velocity target reads (deep_effects_render::velocity).
-
 use std::sync::Arc;
 
 use deep_canvas_scene3d::scene::{Affine3, Layer3, Scene, Shape, Solid};
-pub use deep_effects_render::velocity::{motion, Pairing};
 
 type V3 = [f64; 3];
 
@@ -13,8 +8,6 @@ fn apply(m: &Affine3, p: V3) -> V3 {
     [0, 1, 2].map(|r| m[r][0] * p[0] + m[r][1] * p[1] + m[r][2] * p[2] + m[r][3])
 }
 
-/// Whether two evaluations draw the same picture: their marks, camera, light, lens, water and
-/// fog. Readouts and atlas pages are left out: a readout draws over the frame, never in it.
 pub fn draws_same(a: &Scene, b: &Scene) -> bool {
     lit_same(a, b)
         && a.camera == b.camera
@@ -91,8 +84,6 @@ fn put_back<T: Clone>(marks: &mut Vec<T>, from: &[T], named: impl Fn(&T) -> bool
     marks.extend(others);
 }
 
-/// The points a solid's travel is measured at, in its own space: its mesh's vertices, or its
-/// unit shape's corners.
 fn points(s: &Solid) -> Vec<V3> {
     match (&s.mesh, s.shape) {
         (Some(m), _) => m.positions.clone(),
@@ -103,8 +94,6 @@ fn points(s: &Solid) -> Vec<V3> {
     }
 }
 
-/// The most any solid's points, or the background far away, move on screen between evaluations
-/// `a` and `b`, px, each seen through its own camera: a camera's move moves everything it shows.
 pub fn travel(a: &Scene, b: &Scene) -> f64 {
     if a.cutaway != b.cutaway {
         return f64::INFINITY;
@@ -125,7 +114,6 @@ pub fn travel(a: &Scene, b: &Scene) -> f64 {
         };
         let (pa, pb) = (points(sa), points(sb));
         if pa.len() != pb.len() {
-            // A topology change: the whole item counts as moving.
             return f64::INFINITY;
         }
         for (p, q) in pa.iter().zip(&pb) {
@@ -139,6 +127,14 @@ pub fn travel(a: &Scene, b: &Scene) -> f64 {
         }
     }
     most
+}
+
+pub fn moves(timed: &[Scene], adaptive: bool) -> bool {
+    match (timed.first(), timed.last()) {
+        (Some(a), Some(z)) if adaptive => travel(a, z) >= 0.5,
+        (Some(a), Some(z)) => !draws_same(a, z),
+        _ => false,
+    }
 }
 
 #[cfg(test)]

@@ -67,6 +67,49 @@ fn a_document_naming_no_look_draws_in_the_session_look_it_is_handed() {
 }
 
 #[test]
+fn a_shot_draws_in_the_look_it_names_from_its_cut_on() {
+    let chalk = deep_canvas_marks::look::shipped("chalk").expect("the chalk look ships");
+    let sha = "c".repeat(64);
+    let read = |of: &str| (of == sha).then(|| chalk.to_string().into_bytes());
+    let doc = json!({"size": [320, 240], "camera": "cam",
+    "requires": {"modules": {"scene3d": "^1", "motion": "^1"}},
+    "assets": {"night": {"sha256": sha}},
+    "transport": {"span": "2s"},
+    "shots": {
+        "one": {"start": "0s", "end": "1s", "camera": "cam"},
+        "two": {"start": "1s", "end": "2s", "camera": "cam", "look": "night"},
+    },
+    "transitions": {"meet": {"from": "one", "to": "two", "kind": "cross_fade", "span": "0.5s"}},
+    "items": {
+        "cam": {"kind": "camera@1", "params": {"position": [0, 2, 9], "target": [0, 0, 0], "fov": 40}},
+        "box": {"kind": "mark.box@1", "params": {"size": [1, 1, 1], "paint": {"fill": {"role": "accent"}}}},
+    }});
+    let held = super::load(doc.clone(), None, &read).unwrap_or_else(|why| panic!("{why:?}"));
+    let roles = |t: i64| {
+        let (mut labels, mut stored) = (super::Labels::new(), super::maps::Stored(&read));
+        let none = super::Offsets::default();
+        let drawn = super::evaluated(&held, t, [320, 240], &none, &mut labels, &read, &mut stored);
+        drawn.unwrap_or_else(|why| panic!("{why:?}")).0.look.roles
+    };
+    let second = super::FLICKS as i64;
+    assert_eq!(
+        roles(second - 1),
+        held.look.look.roles,
+        "the document's own"
+    );
+    let night = roles(second);
+    assert_eq!(
+        night,
+        super::session_look(&chalk).expect("it resolves").light
+    );
+    assert_ne!(night, held.look.look.roles);
+    let missing = super::load(doc, None, &|_| None)
+        .err()
+        .expect("no such look");
+    assert_eq!(missing.recorded, "asset_missing: shots/two/look");
+}
+
+#[test]
 fn a_frame_fits_its_room_at_the_documents_own_shape() {
     assert_eq!(fitted(&json!({"size": [480, 360]}), [960, 720]), [960, 720]);
     assert_eq!(fitted(&json!({"size": [960, 540]}), [800, 600]), [800, 450]);

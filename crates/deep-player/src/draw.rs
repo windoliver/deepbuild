@@ -6,7 +6,11 @@
 use std::sync::Arc;
 
 #[cfg(feature = "full")]
+use deep_canvas_motion::looks::Worn;
+#[cfg(feature = "full")]
 use deep_canvas_scene3d::contributed::Fills;
+#[cfg(feature = "full")]
+use deep_canvas_scene3d::dress::Dressed;
 #[cfg(feature = "full")]
 use deep_canvas_scene3d::light::{map_uses, Texels};
 #[cfg(feature = "full")]
@@ -63,6 +67,8 @@ pub struct Draw {
     memo: std::cell::RefCell<deep_canvas_scene3d::contributed::Memo>,
     #[cfg(feature = "full")]
     pub look: Option<Look3>,
+    #[cfg(feature = "full")]
+    pub shots: Option<Worn<Dressed>>,
 }
 
 #[cfg(feature = "full")]
@@ -96,6 +102,8 @@ impl Draw {
             memo: Default::default(),
             #[cfg(feature = "full")]
             look: None,
+            #[cfg(feature = "full")]
+            shots: None,
         }
     }
 
@@ -179,9 +187,9 @@ impl Draw {
             ..Fills::of(p.sealed, None)
         };
         let stood = deep_play::popup::lowered(doc, p.t());
-        let look = self
-            .look
-            .clone()
+        let own = self.shots.as_ref().and_then(|shots| shots.at(p.t()));
+        let look = (own.map(|own| own.look.clone()))
+            .or_else(|| self.look.clone())
             .unwrap_or_else(|| Look3::from_roles(p.look.palette("light").into_owned()));
         let result = match motion {
             Some(program)
@@ -224,6 +232,9 @@ impl Draw {
     fn paint_pictures(&mut self, p: &Played, scene: &mut Scene) -> Option<()> {
         self.pictures
             .retain(|key, _| scene.pictures.iter().any(|pic| &pic.key == key));
+        let own = self.shots.as_ref().and_then(|shots| shots.at(p.t()));
+        let flat = p.look.palette("light");
+        let (roles, ty) = own.map_or((&*flat, &p.look.light_type), |d| (&d.look.roles, &d.ty));
         for pic in &scene.pictures {
             let slot = self.pictures.entry(pic.key.clone());
             let texels = match slot {
@@ -244,7 +255,7 @@ impl Draw {
                         .prepare_typed(
                             form.as_object()?,
                             0,
-                            (&p.look.palette("light"), &p.look.light_type),
+                            (roles, ty),
                             None,
                             &deep_canvas_marks::scene::Record::default(),
                             &self.store,

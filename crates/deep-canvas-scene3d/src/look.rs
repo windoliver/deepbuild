@@ -13,6 +13,8 @@ pub use deep_canvas_marks::finish::exposure_scale;
 pub use deep_canvas_marks::finish::ToneMap;
 use deep_canvas_marks::finish::{self, read_grade, read_tone_map, Grade, DEBAND_MAX_LSB};
 
+use crate::samples::{self, Blur, Samples};
+
 /// The look's basis: physical looks deband by default, drawings don't.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Basis {
@@ -200,9 +202,9 @@ pub struct Look3 {
     /// Look: samples, `live`: the sub-samples a live frame is the mean of (#423), 1 by default.
     pub live_samples: u32,
     /// Look: samples in full (#419): live, export, settling, the filter and what samples vary.
-    pub samples: crate::samples::Samples,
+    pub samples: Samples,
     /// Motion blur (#419), `None` with it off.
-    pub blur: Option<crate::samples::Blur>,
+    pub blur: Option<Blur>,
     /// Frame history (#173), a live view's alone.
     pub history: crate::history::History,
     /// A drawing look's drawn fields (#149): its light, paper, lines and fills.
@@ -250,7 +252,7 @@ impl Look3 {
             deband: None,
             filter_taps: 8,
             live_samples: 1,
-            samples: crate::samples::Samples::default(),
+            samples: Samples::default(),
             blur: None,
             history: crate::history::History::default(),
             drawn: None,
@@ -269,6 +271,15 @@ impl Look3 {
             .text(&format!("{look:?}"))
             .finish();
         own
+    }
+
+    pub fn shutter(&self) -> Option<Blur> {
+        let time_only = || Blur {
+            samples: 1,
+            ..Blur::default()
+        };
+        let own = self.blur.clone();
+        own.or_else(|| self.samples.vary.time.then(time_only))
     }
 
     /// A `look@1` object: its roles through its palette, its ground, tone map and exposure.
@@ -343,9 +354,9 @@ impl Look3 {
             Some(Some(n @ (1 | 2 | 4 | 8))) => n as u8,
             Some(_) => return Err("filter_taps is 1, 2, 4 or 8".into()),
         };
-        out.samples = crate::samples::read_samples(look)?;
+        out.samples = samples::read_samples(look)?;
         out.live_samples = out.samples.live;
-        out.blur = crate::samples::read_blur(look)?;
+        out.blur = samples::read_blur(look)?;
         out.history = crate::history::read_history(look)?;
         out.ao = match look.get("ao") {
             None | Some(Value::Null) => None,

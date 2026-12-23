@@ -1040,7 +1040,7 @@ fn run_view(app: &mut App, out: &str, call: &Value, sub: &mut Option<Sub>) -> Re
     for n in named.values_mut() {
         n.look.reduced_motion = reduced_motion;
     }
-    let mut timeline = crate::regions::Timeline::of(&args.doc, |n| named.get(n).map(|x| &x.json))?;
+    let mut timeline = crate::regions::timeline_of(&args.doc, |n| named.get(n).map(|x| &x.json))?;
     let by_progress = app.planted == Some(Planted::MosaicRevealByProgress);
     let op_passes = crate::op_transition::passes(call, &args.doc, timeline.as_mut(), by_progress)?;
     let finishes = {

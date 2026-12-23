@@ -21,7 +21,6 @@ mod allocations;
 mod axes;
 mod backend_name;
 mod bad_input;
-mod blur;
 mod budget;
 mod buffer_call;
 mod bump_unbounded;

@@ -771,16 +771,25 @@ impl Hub<'_> {
         .find(|g| self.planted(Planted::Export(*g)))
     }
 
-    fn web_color_transform(&mut self, doc: &Value) -> Result<Option<Vec<u8>>, Value> {
+    fn web_color_transforms(&mut self, doc: &Value) -> Result<Vec<Vec<u8>>, Value> {
         if !deep_canvas_scene3d::scene::has_3d(doc) {
-            return Ok(None);
+            return Ok(Vec::new());
         }
-        let dressed = self.look3(doc).map_err(|u| {
-            json!({"outcome": "refused", "code": u.code, "path": u.path,
-                   "why": "the page can't draw the document in the look it names"})
-        })?;
-        let pinned = dressed.look.color_transform;
-        Ok(pinned.and_then(|t| crate::evidence::read(&self.scenario.evidence, &t.pin.asset)))
+        let named = deep_canvas_motion::looks::named(doc).into_iter();
+        let shots = named.map(|(name, path)| (crate::over3d::in_look(doc, Some(name)), path));
+        let own = (doc.clone(), "look/asset".to_string());
+        let mut out = Vec::new();
+        for (doc, path) in std::iter::once(own).chain(shots) {
+            let dressed = self.look3(&doc).map_err(|u| {
+                let path = u.path.replacen("look/asset", &path, 1);
+                json!({"outcome": "refused", "code": u.code, "path": path,
+                       "why": "the page can't draw the document in the look it names"})
+            })?;
+            let pinned = dressed.look.color_transform;
+            let read = |sha: &str| crate::evidence::read(&self.scenario.evidence, sha);
+            out.extend(pinned.and_then(|t| read(&t.pin.asset)));
+        }
+        Ok(out)
     }
 
     /// `video.codec: web`: the web player's bundle of `doc`, written as a folder at `job.out`.
@@ -912,7 +921,7 @@ impl Hub<'_> {
         }
         let mut color_transforms = Vec::new();
         for doc in &documents {
-            color_transforms.extend(self.web_color_transform(doc)?);
+            color_transforms.extend(self.web_color_transforms(doc)?);
         }
         let shared = match self.share_card(job, doc)? {
             None => None,

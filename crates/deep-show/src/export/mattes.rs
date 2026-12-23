@@ -3,11 +3,12 @@ use std::sync::Arc;
 
 use deep_canvas_scene3d::light::{is_material, AlphaMode, Lobes, Material};
 use deep_canvas_scene3d::look::Look3;
-use deep_canvas_scene3d::samples::{plan, Blur, Method};
+use deep_canvas_scene3d::samples::plan;
 use deep_canvas_scene3d::scene::{Adjust3, Scene, Solid};
 use serde_json::{json, Value};
 
 use crate::hub::Hub;
+use crate::scene3d::Frame3d;
 use crate::snapshot::Unfit;
 
 pub(super) const MOST: usize = 8;
@@ -266,8 +267,7 @@ impl Hub<'_> {
     pub(super) fn matte_planes(
         &mut self,
         doc: &Value,
-        (t, frame): (i64, i64),
-        size: [u16; 2],
+        frame: &Frame3d,
         mattes: &[Matte],
         (ids, wrong): (&[u32], Wrong),
     ) -> Result<Vec<Vec<f32>>, Unfit> {
@@ -289,24 +289,13 @@ impl Hub<'_> {
                 .collect();
             return Ok(planes);
         }
-        let look = self.look3(doc)?.look;
-        let samples = &look.samples;
-        let time_only = Blur {
-            samples: 1,
-            ..Default::default()
+        let (own, samples) = (&frame.staged.scene, &frame.staged.look.samples);
+        let one_instant = plan(samples.export, samples.export, samples, false);
+        let (subs, timed) = match &frame.shutter {
+            _ if wrong.at_shutter_centre => (plan(1, 1, samples, false), &[][..]),
+            shutter if shutter.is_open() => (shutter.plan.clone(), &shutter.timed[..]),
+            _ => (one_instant, &[][..]),
         };
-        let blur = (look.blur.as_ref())
-            .filter(|b| b.method == Method::Samples)
-            .or(samples.vary.time.then_some(&time_only));
-        let subs = match wrong.at_shutter_centre {
-            true => plan(1, 1, samples, false),
-            false => {
-                let pixel = samples.export;
-                let all = blur.map_or(pixel, |b| b.samples.max(pixel));
-                plan(all, pixel, samples, blur.is_some())
-            }
-        };
-        let shutter = blur.map_or(0.0, |b| b.shutter_angle / 360.0 * frame as f64);
         let neutral = Look3::from_roles(BTreeMap::from([("ground".to_string(), [0u8; 3])]));
         let groups: Vec<Vec<&Matte>> = mattes
             .chunks(if wrong.ignores_front { 1 } else { PER_DRAW })
@@ -314,14 +303,8 @@ impl Hub<'_> {
             .collect();
         let mut sums = vec![vec![0f64; n]; mattes.len()];
         let mut weights = 0f64;
-        let mut held: Option<(i64, Scene)> = None;
-        for sub in &subs {
-            let at = t + (sub.time * shutter).round() as i64;
-            let scene = match held.take() {
-                Some((was, scene)) if was == at => scene,
-                _ => self.scene3d_at(doc, at, size)?,
-            };
-            let mut jittered = scene.clone();
+        for (k, sub) in subs.iter().enumerate() {
+            let mut jittered = timed.get(k).unwrap_or(own).clone();
             jittered.jitter = sub.offset;
             let mut first = 0;
             for group in &groups {
@@ -350,7 +333,6 @@ impl Hub<'_> {
                 first += group.len();
             }
             weights += sub.weight;
-            held = Some((at, scene));
         }
         Ok(sums
             .into_iter()

@@ -39,6 +39,9 @@ impl Hub<'_> {
             self.media.exports
         ));
         self.media.exports += 1;
+        let unpictured = ["page", "web", "gltf", "dieline", "lottie"];
+        let pictured = job.print.is_some() || !unpictured.contains(&job.codec.as_str());
+        let undrawn = pictured.then(|| self.undrawn(&doc)).unwrap_or_default();
         // #231: the receipt's `wall` runs from the command to the file, and its `prepare` holds
         // what the export compiles and decodes from here on.
         let began = self.began();
@@ -51,6 +54,7 @@ impl Hub<'_> {
             .map_or_else(|_| Vec::new(), |r| self.encode_fallbacks(job, r));
         self.end_render(result.as_mut().ok(), encoded);
         self.media.readings = Vec::new();
+        self.media.frame = None;
         self.media.captions = None;
         // #518: an encode job the export opened and didn't finish is ended first, so its tool
         // has let go of what it wrote before that is removed.
@@ -70,6 +74,10 @@ impl Hub<'_> {
         let handed = self.media.handed.take();
         let mut reply = match result {
             Ok(mut receipt) => {
+                if !undrawn.is_empty() {
+                    let warnings = receipt["warnings"].as_array().cloned();
+                    receipt["warnings"] = json!([warnings.unwrap_or_default(), undrawn].concat());
+                }
                 // #525: the receipt names the runtime digest, so two backends' evidence never mixes.
                 if self.scenario.planted != Some(Planted::ReceiptOmitsRuntimeDigest) {
                     receipt["runtime_digest"] = json!(self.startup.sealed.runtime_digest);
@@ -218,6 +226,7 @@ impl Hub<'_> {
             .unwrap_or((60, 1));
         let frame = clock::frame_length(p, q)
             .map_err(|why| json!({"code": "bad_rate", "frame_rate": [p, q], "why": why}))?;
+        self.media.frame = Some(frame);
         let tc = timecode::of_rate(p, q, job.drop_frame).map_err(|why| {
             json!({"code": "drop_frame_rate", "frame_rate": format!("{p}/{q}"), "why": format!("drop_frame: {why}")})
         })?;

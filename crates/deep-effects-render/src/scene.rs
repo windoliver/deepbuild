@@ -41,6 +41,42 @@ pub struct Staged {
 /// A host's own evaluation of a document at a time, in the look it draws it in.
 pub type Evaluate<'a> = dyn FnMut(&Value, i64) -> Result<(Scene, Look3), Refusal> + 'a;
 
+fn has(doc: &Value, kind: &str) -> bool {
+    let mut items = doc["items"].as_object().into_iter().flatten();
+    items.any(|(_, i)| i["kind"] == kind)
+}
+
+fn lowered(doc: &Value) -> Option<Value> {
+    has(doc, "effect@1").then(|| {
+        let mut lowered = doc.clone();
+        effect::lower(&mut lowered);
+        lowered
+    })
+}
+
+fn followed(doc: &Value, t: i64, evaluate: &mut Evaluate<'_>) -> Result<(Scene, Look3), Refusal> {
+    let (mut scene, look) = evaluate(doc, t)?;
+    particles::follow_effects(&mut scene, doc).map_err(|r| {
+        let i = &r["issues"][0];
+        let text = |k: &str| i[k].as_str().unwrap_or_default().to_string();
+        Refusal::new("refused", text("path"), text("what"))
+    })?;
+    Ok((scene, look))
+}
+
+fn drawn(doc: &Value, t: i64, evaluate: &mut Evaluate<'_>) -> Result<(Scene, Look3), Refusal> {
+    let (scene, look) = followed(doc, t, evaluate)?;
+    match particles::meshes(doc, &scene, t as f64 / FLICKS, Default::default())? {
+        Some(fed) => followed(&fed, t, evaluate),
+        None => Ok((scene, look)),
+    }
+}
+
+pub fn moment(doc: &Value, t: i64, evaluate: &mut Evaluate<'_>) -> Result<(Scene, Look3), Refusal> {
+    let lowered = lowered(doc);
+    drawn(lowered.as_ref().unwrap_or(doc), t, evaluate)
+}
+
 /// #1719: `doc` at `t` flicks in the look `look_json` defines, for a host with no session of its own
 /// (no selection, no planted program, its noise keyed by its items' seeds), as `view3d` stages it:
 /// its film effects' particles written beside them (#508), its mesh particles an instancer's
@@ -52,34 +88,12 @@ pub fn staged(
     look_json: &Value,
     evaluate: &mut Evaluate<'_>,
 ) -> Result<Staged, Refusal> {
-    let kinds = || doc["items"].as_object().into_iter().flatten();
-    let has = |k: &str| kinds().any(|(_, i)| i["kind"] == k);
-    let lowered = has("effect@1").then(|| {
-        let mut d = doc.clone();
-        effect::lower(&mut d);
-        d
-    });
+    let lowered = lowered(doc);
     let doc = lowered.as_ref().unwrap_or(doc);
-    let mut at = |doc: &Value, t: i64| -> Result<(Scene, Look3), Refusal> {
-        let (mut scene, look) = evaluate(doc, t)?;
-        particles::follow_effects(&mut scene, doc).map_err(|r| {
-            let i = &r["issues"][0];
-            let text = |k: &str| i[k].as_str().unwrap_or_default().to_string();
-            Refusal::new("refused", text("path"), text("what"))
-        })?;
-        Ok((scene, look))
-    };
     let seconds = t as f64 / FLICKS;
     let plants = Default::default();
-    let mut drawn = |t: i64| -> Result<(Scene, Look3), Refusal> {
-        let (scene, look) = at(doc, t)?;
-        match particles::meshes(doc, &scene, t as f64 / FLICKS, plants)? {
-            Some(fed) => at(&fed, t),
-            None => Ok((scene, look)),
-        }
-    };
-    let (mut scene, look) = drawn(t)?;
-    let operators = module::OPERATOR_KINDS.iter().any(|(_, k)| has(k));
+    let (mut scene, look) = drawn(doc, t, evaluate)?;
+    let operators = module::OPERATOR_KINDS.iter().any(|(_, k)| has(doc, k));
     let reads = |target| operators && module::reads_core(doc, target);
     let want = Want {
         velocity: reads("velocity"),
@@ -91,7 +105,8 @@ pub fn staged(
         let fps = rate.map_or(60.0, |(p, q)| f64::from(p) / f64::from(q.max(1)));
         let shutter = (look.blur.as_ref()).map_or(0.5 / fps, |b| b.shutter_s(fps));
         let half = (shutter * FLICKS / 2.0).round() as i64;
-        let (open, close) = (drawn(t - half)?.0, drawn(t + half)?.0);
+        let (open, _) = drawn(doc, t - half, evaluate)?;
+        let (close, _) = drawn(doc, t + half, evaluate)?;
         let (pairing, blur) = (velocity::Pairing::Shipped, Default::default());
         let (motion, _) = velocity::motion(&scene, &open, &close, pairing, &blur);
         scene.velocity = Some(Arc::new(motion));

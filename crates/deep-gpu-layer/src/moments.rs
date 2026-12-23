@@ -6,6 +6,7 @@ use deep_canvas_scene3d::icons;
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::samples::Blur;
 use deep_canvas_scene3d::scene::{Assets, Labels, Outlines, Scene};
+use deep_effects_render::blur;
 use deep_effects_render::frame::Settings;
 use serde_json::Value;
 
@@ -16,7 +17,7 @@ use crate::paint::Paint;
 use crate::particles::{self, evaluate_with_meshes};
 use crate::refusal::Refusal;
 use crate::view3d_args::{self, Args};
-use crate::{blur, sea, status, Planted};
+use crate::{sea, status, Planted};
 
 #[derive(Clone, Copy)]
 pub(crate) struct Evaluate<'a> {
@@ -48,6 +49,7 @@ impl Evaluate<'_> {
 pub(crate) struct Moments<'a> {
     pub(crate) evaluate: Evaluate<'a>,
     pub(crate) args: &'a Args,
+    pub(crate) look: &'a Look3,
     pub(crate) composed: &'a Value,
     pub(crate) cuts: &'a Cuts,
     pub(crate) frame: &'a Scene,
@@ -93,7 +95,16 @@ impl Moments<'_> {
     }
 
     pub(crate) fn at_time(&self, at: (i64, i64), labels: &mut Labels) -> Result<Scene, Refusal> {
-        self.in_look(at, &self.args.look, labels)
+        self.in_look(at, self.look, labels)
+    }
+
+    pub(crate) fn dressed<'b>(&'b self, look: &'b Look3) -> Moments<'b> {
+        let marked = self.marked.clone();
+        Moments {
+            look,
+            marked,
+            ..*self
+        }
     }
 
     pub(crate) fn outlined(&self, scene: &mut Scene) -> Result<(), Refusal> {
@@ -143,12 +154,10 @@ impl Moments<'_> {
             }
             timed.push(scene);
         }
-        let moves = match (timed.first(), timed.last()) {
-            (Some(a), Some(z)) if blur.adaptive => blur::travel(a, z) >= 0.5,
-            (Some(a), Some(z)) => !blur::draws_same(a, z),
-            _ => false,
-        };
-        Ok(if moves { timed } else { Vec::new() })
+        if !blur::moves(&timed, blur.adaptive) {
+            timed.clear();
+        }
+        Ok(timed)
     }
 
     pub(crate) fn effects(

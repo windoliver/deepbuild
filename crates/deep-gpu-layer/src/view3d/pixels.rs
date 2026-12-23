@@ -1,7 +1,9 @@
 use deep_canvas_scene3d::hit::{hits, Hit};
 use deep_canvas_scene3d::scene::Scene;
 
-use crate::session3::{self, Drawn};
+use deep_effects_render::samples::{Part, Sum};
+
+use crate::session3::Drawn;
 use crate::{App, Planted};
 
 pub(super) type Click = ([f64; 2], Option<String>, Vec<Hit>);
@@ -122,154 +124,30 @@ fn depth_hits(
     }
 }
 
-pub(super) fn srgb_decode(c: u8) -> f64 {
-    deep_canvas::color::srgb_decode(f64::from(c) / 255.0)
-}
-
-pub(super) fn srgb_encode(c: f64) -> u8 {
-    (deep_canvas::color::srgb_encode(c) * 255.0)
-        .round()
-        .clamp(0.0, 255.0) as u8
-}
-
-pub(super) struct Part {
-    pub(super) bytes: Option<Vec<u8>>,
-    pub(super) linear: Option<Vec<u8>>,
-    pub(super) ao: Option<Vec<u8>>,
-}
-
-impl Part {
-    pub(super) fn of(d: &session3::Drawn) -> Part {
-        Part {
-            bytes: d.bytes.clone(),
-            linear: d.targets.as_ref().map(|(l, _)| l.clone()),
-            ao: d.ao.clone(),
-        }
+pub(super) fn part_of(d: &Drawn) -> Part {
+    Part {
+        bytes: d.bytes.clone(),
+        linear: d.targets.as_ref().map(|(l, _)| l.clone()),
+        ao: d.ao.clone(),
     }
 }
 
-#[derive(Default)]
-pub(super) struct Sum {
-    parts: usize,
-    total: f64,
-    ao: Vec<f64>,
-    linear: Vec<f64>,
-    bytes: Vec<f64>,
+pub(super) fn mean_of(parts: &[(f64, Part)]) -> Part {
+    if let [(_, only)] = parts {
+        return only.clone();
+    }
+    let mut sum = Sum::default();
+    for (weight, part) in parts {
+        sum.add(*weight, part);
+    }
+    sum.mean()
 }
 
-impl Sum {
-    pub(super) fn is_empty(&self) -> bool {
-        self.parts == 0
-    }
-
-    pub(super) fn add(&mut self, w: f64, p: &Part) {
-        let floats = |acc: &mut Vec<f64>, of: &Option<Vec<u8>>| {
-            let words = of.iter().flat_map(|l| l.as_chunks::<4>().0);
-            acc.resize(acc.len().max(of.as_ref().map_or(0, |l| l.len() / 4)), 0.0);
-            for (a, b) in acc.iter_mut().zip(words) {
-                *a += w * f64::from(f32::from_le_bytes(*b));
-            }
-        };
-        floats(&mut self.ao, &p.ao);
-        floats(&mut self.linear, &p.linear);
-        let bytes = p.bytes.as_deref().unwrap_or_default();
-        self.bytes.resize(self.bytes.len().max(bytes.len()), 0.0);
-        for (i, (a, c)) in self.bytes.iter_mut().zip(bytes).enumerate() {
-            *a += w * if i % 4 == 3 {
-                f64::from(*c)
-            } else {
-                srgb_decode(*c)
-            };
-        }
-        self.parts += 1;
-        self.total += w;
-    }
-
-    pub(super) fn mean_into(&self, drawn: &mut session3::Drawn) {
-        let floats = |acc: &[f64]| -> Vec<u8> {
-            acc.iter()
-                .flat_map(|v| ((v / self.total) as f32).to_le_bytes())
-                .collect()
-        };
-        if let Some(ao) = drawn.ao.as_mut() {
-            *ao = floats(&self.ao);
-        }
-        if let Some((linear, _)) = drawn.targets.as_mut() {
-            *linear = floats(&self.linear);
-        }
-        if let Some(bytes) = drawn.bytes.as_mut() {
-            for (i, (out, a)) in bytes.iter_mut().zip(&self.bytes).enumerate() {
-                *out = if i % 4 == 3 {
-                    (a / self.total).round().clamp(0.0, 255.0) as u8
-                } else {
-                    srgb_encode(a / self.total)
-                };
-            }
-        }
-    }
-}
-
-pub(super) fn mean(drawn: &mut session3::Drawn, parts: &[(f64, &Part)]) {
-    if parts.len() < 2 {
-        if let Some((_, d)) = parts.first() {
-            drawn.bytes.clone_from(&d.bytes);
-            if let (Some((l, _)), Some(dl)) = (drawn.targets.as_mut(), &d.linear) {
-                l.clone_from(dl);
-            }
-            drawn.ao.clone_from(&d.ao);
-        }
-        return;
-    }
-    let total: f64 = parts.iter().map(|(w, _)| w).sum();
-    if let Some(ao) = drawn.ao.as_mut() {
-        let mut acc = vec![0f64; ao.len() / 4];
-        for (w, s) in parts {
-            for (a, b) in acc
-                .iter_mut()
-                .zip(s.ao.iter().flat_map(|l| l.as_chunks::<4>().0))
-            {
-                *a += w * f64::from(f32::from_le_bytes(*b));
-            }
-        }
-        *ao = acc
-            .iter()
-            .flat_map(|v| ((v / total) as f32).to_le_bytes())
-            .collect();
-    }
-    if let Some((linear, _)) = drawn.targets.as_mut() {
-        let mut acc = vec![0f64; linear.len() / 4];
-        for (w, s) in parts {
-            if let Some(l) = &s.linear {
-                for (a, b) in acc.iter_mut().zip(l.as_chunks::<4>().0) {
-                    *a += w * f64::from(f32::from_le_bytes(*b));
-                }
-            }
-        }
-        *linear = acc
-            .iter()
-            .flat_map(|v| ((v / total) as f32).to_le_bytes())
-            .collect();
-    }
-    if let Some(bytes) = drawn.bytes.as_mut() {
-        let mut acc = vec![0f64; bytes.len()];
-        for (w, s) in parts {
-            if let Some(b) = &s.bytes {
-                for (i, (a, c)) in acc.iter_mut().zip(b).enumerate() {
-                    *a += w * if i % 4 == 3 {
-                        f64::from(*c)
-                    } else {
-                        srgb_decode(*c)
-                    };
-                }
-            }
-        }
-        for (i, (out, a)) in bytes.iter_mut().zip(acc).enumerate() {
-            *out = if i % 4 == 3 {
-                (a / total).round().clamp(0.0, 255.0) as u8
-            } else {
-                srgb_encode(a / total)
-            };
-        }
+pub(super) fn put(mean: Part, drawn: &mut Drawn) {
+    drawn.bytes = mean.bytes.filter(|_| drawn.bytes.is_some());
+    drawn.ao = mean.ao.filter(|_| drawn.ao.is_some());
+    if let (Some((linear, _)), Some(mean)) = (drawn.targets.as_mut(), mean.linear) {
+        *linear = mean;
     }
 }
 
@@ -331,24 +209,4 @@ pub(super) fn crop_share(b: [u32; 4], size: [u32; 2]) -> [f64; 4] {
         (hi(b[2]) / w).min(1.0),
         (hi(b[3]) / h).min(1.0),
     ]
-}
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn the_view_decode_and_encode_are_the_cores_for_every_code() {
-        for c in 0..=255u8 {
-            let core = deep_canvas::color::srgb_decode(f64::from(c) / 255.0);
-            assert_eq!(
-                super::srgb_decode(c).to_bits(),
-                core.to_bits(),
-                "view3d srgb_decode at code {c}"
-            );
-            assert_eq!(
-                super::srgb_encode(core),
-                c,
-                "view3d srgb_encode at code {c}"
-            );
-        }
-    }
 }

@@ -9,11 +9,12 @@ use std::sync::Arc;
 use deep_canvas::document::Issue;
 use deep_canvas_effects::interp::Image;
 use deep_canvas_marks::look::{self, Look, Refusal};
+use deep_canvas_motion::looks;
 use deep_canvas_scene3d::data_roles::used_roles;
 use deep_canvas_scene3d::dress::{self, binds_status};
 use deep_canvas_scene3d::look::Look3;
 use deep_effects_render::look_ops::{self, Finish};
-use serde_json::Value;
+use serde_json::{json, Value};
 
 use crate::hub::Hub;
 use crate::snapshot::Unfit;
@@ -72,20 +73,28 @@ impl Hub<'_> {
     }
 
     pub(crate) fn unresolved_look(&self, doc: &Value) -> Option<Issue> {
-        let named = doc.pointer("/look/asset")?;
         if self.scenario.module_planted.as_deref() == Some(KEEPS_LOOK) {
             return None;
         }
-        let (code, actual) = match self.look_file(doc) {
-            None => ("asset_missing", named.clone()),
-            Some((_, bytes)) => {
-                let def = serde_json::from_slice(&bytes).unwrap_or_default();
-                let refusal = self.look_in(doc, &def).err()?;
-                (refusal.code(), refusal.to_json())
-            }
-        };
-        let path = "look/asset".to_string();
-        Some(Issue::envelope(code, path, actual, UNRESOLVED))
+        let own = doc.pointer("/look/asset");
+        let own = own.map(|name| (name.clone(), "look/asset".to_string()));
+        let shots = looks::named(doc).into_iter();
+        let shots = shots.filter(|_| crate::geometry::popup::draws_3d(doc));
+        let shots = shots.map(|(name, path)| (json!(name), path));
+        own.into_iter().chain(shots).find_map(|(name, path)| {
+            let file = name
+                .as_str()
+                .and_then(|name| self.look_file_named(doc, name));
+            let (code, actual) = match file {
+                None => ("asset_missing", name),
+                Some((_, bytes)) => {
+                    let def = serde_json::from_slice(&bytes).unwrap_or_default();
+                    let refusal = self.look_in(doc, &def).err()?;
+                    (refusal.code(), refusal.to_json())
+                }
+            };
+            Some(Issue::envelope(code, path, actual, UNRESOLVED))
+        })
     }
 
     /// The look `doc` names, where the evidence store holds it.
@@ -119,7 +128,14 @@ impl Hub<'_> {
 
     /// The hash and the bytes of the look a document names by asset, where the store holds it.
     fn look_file(&self, doc: &Value) -> Option<(String, Vec<u8>)> {
-        let name = doc.pointer("/look/asset")?.as_str()?;
+        self.look_file_named(doc, doc.pointer("/look/asset")?.as_str()?)
+    }
+
+    pub(crate) fn look_named(&self, doc: &Value, name: &str) -> Option<Value> {
+        serde_json::from_slice(&self.look_file_named(doc, name)?.1).ok()
+    }
+
+    fn look_file_named(&self, doc: &Value, name: &str) -> Option<(String, Vec<u8>)> {
         let id = name.split('@').next()?;
         let sha = doc.pointer(&format!("/assets/{id}/sha256"))?.as_str()?;
         let bytes = self

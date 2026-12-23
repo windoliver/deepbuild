@@ -729,7 +729,7 @@ impl Plan {
                 moving: false,
             },
             None => Shown {
-                pose: camera.own.unwrap_or(Pose {
+                pose: (at.keyed)(cam).or(camera.own).unwrap_or(Pose {
                     position: [0.0; 3],
                     target: [0.0; 3],
                     fov: 0.0,
@@ -1108,13 +1108,14 @@ pub fn posed_at(doc: &Value, t: i64, program: &Program, state: &State) -> Option
         return None;
     }
     let plan = program.shots.as_deref()?;
+    let (clock, t) = (t, program.shot_position(t));
     let cam = plan.showing(doc, plan.camera(doc.get("camera")?.as_str()?)?, t);
     let id = plan.cameras[cam].id.as_str();
     let keyed = |c: usize| plan.keyed_pose(c, program, state);
     let pose = plan
         .sampled(
             cam,
-            (t, state.t),
+            (t, t + state.t - clock),
             &At {
                 reduced: false,
                 planted: Planted::None,
@@ -1124,8 +1125,14 @@ pub fn posed_at(doc: &Value, t: i64, program: &Program, state: &State) -> Option
         )
         .pose;
     let mut out = doc.clone();
-    out["camera"] = json!(id);
-    let params = out
+    pose_camera(&mut out, id, &pose)?;
+    Some(out)
+}
+
+pub fn pose_camera(doc: &mut Value, id: &str, pose: &Pose) -> Option<()> {
+    doc["camera"] = json!(id);
+    doc["posed"] = json!(id);
+    let params = doc
         .pointer_mut(&format!("/items/{id}/params"))?
         .as_object_mut()?;
     for k in ["orbit", "view_width", "kick"] {
@@ -1143,5 +1150,111 @@ pub fn posed_at(doc: &Value, t: i64, program: &Program, state: &State) -> Option
     } else {
         params.insert("view_width".into(), json!(pose.view_width));
     }
-    Some(out)
+    Some(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const S: i64 = FLICKS_PER_SECOND;
+
+    fn filmed(shots: Value) -> Value {
+        json!({
+            "transport": {"span": "2s"},
+            "camera": "cam",
+            "items": {"cam": {"kind": "camera@1", "params": {"projection": "perspective", "target": [0, 0, 0],
+                "orbit": {"azimuth": 0, "elevation": 0, "distance": 10}, "fov": 40}}},
+            "shots": shots,
+        })
+    }
+
+    fn turning(shots: Value) -> Value {
+        let keys = |to: f64| json!({"a": {"t": "0s", "value": 0, "interp": "linear"}, "b": {"t": "2s", "value": to, "interp": "linear"}});
+        let mut doc = filmed(shots);
+        doc["channels"] = json!({
+            "turn": {"target": "items/cam/params/orbit/azimuth", "type": "f32", "keys": keys(90.0)},
+            "rise": {"target": "items/cam/params/target/1", "type": "f32", "keys": keys(2.0)},
+        });
+        doc
+    }
+
+    fn drawn(doc: &Value, t: i64) -> Pose {
+        let posed = posed(doc, t).unwrap();
+        let map = posed.as_object().unwrap();
+        let program = Program::compile(map).unwrap();
+        let mut state = program.state();
+        program.evaluate(t, Validity::Full, &mut state);
+        let items = crate::eval::written(map, &program, &state);
+        let params = items["cam"]["params"].as_object().unwrap();
+        let params = deep_canvas::kinds::with_defaults("camera@1", params);
+        let spec = Spec::read(&params, "cam").expect("the camera a shot posed can be read");
+        Pose::of_core(&spec.pose(&spec.rig("cam").unwrap(), &Offsets::default()))
+    }
+
+    #[test]
+    fn a_camera_follows_its_channels_until_its_first_shot() {
+        let doc =
+            turning(json!({"late": {"start": "1s", "end": "2s", "camera": "cam", "keyed": true}}));
+        let away = scale(orbit_direction(22.5, 0.0), 10.0);
+        let (pose, eye) = (drawn(&doc, S / 2), add([0.0, 0.5, 0.0], away));
+        assert!(
+            length(sub(pose.position, eye)) < 1e-6,
+            "half a second before its first shot the camera is {pose:?}, not at {eye:?}"
+        );
+    }
+
+    #[test]
+    fn a_shot_is_shown_by_the_timelines_position_and_not_by_the_clock() {
+        let shot = |start: &str, end: &str, azimuth: f64| {
+            json!({"start": start, "end": end, "camera": "cam", "move": "hold", "target": [0, 0, 0],
+                "orbit": {"azimuth": azimuth, "elevation": 0, "distance": 10}})
+        };
+        let doc = filmed(json!({"one": shot("0s", "1s", 0.0), "two": shot("1s", "2s", 70.0)}));
+        let eye = |doc: &Value, t: i64| drawn(doc, t).position;
+        let [one, two] = [S / 2, 3 * S / 2].map(|t| eye(&doc, t));
+        assert!(
+            length(sub(one, two)) > 5.0,
+            "the shots stand on two sides: {one:?} and {two:?}"
+        );
+        let mut looped = doc.clone();
+        looped["transport"]["loop"] = json!("wrap");
+        assert_eq!(
+            [5 * S / 2, 7 * S / 2].map(|t| eye(&looped, t)),
+            [one, two],
+            "a loop's second pass shows its shots again"
+        );
+        let mut jumped = doc;
+        jumped["markers"] = json!({
+            "skip": {"kind": "section", "name": "Skip", "t": "0.5s", "goto": "on"},
+            "on": {"kind": "section", "name": "On", "t": "1.25s"},
+        });
+        assert_eq!(
+            eye(&jumped, 3 * S / 4),
+            two,
+            "past a marker that jumps into the second shot, that shot is shown"
+        );
+    }
+
+    #[test]
+    fn a_keyed_shot_draws_what_its_channels_and_a_whip_make_of_its_camera() {
+        let mut doc = turning(json!({
+            "one": {"start": "0s", "end": "1s", "camera": "cam", "keyed": true},
+            "two": {"start": "1s", "end": "2s", "camera": "cam", "keyed": true},
+        }));
+        doc["transitions"] = json!({"w": {"from": "one", "to": "two", "kind": "whip", "span": "1s",
+            "whip": {"angle": 0, "sweep": 20}}});
+        for (t, turned) in [(S / 4, 0.0), (3 * S / 4, 5.0), (7 * S / 4, 0.0)] {
+            let s = t as f64 / S as f64;
+            let away = orbit_direction(45.0 * s, 0.0);
+            let (pose, eye) = (drawn(&doc, t), add([0.0, s, 0.0], scale(away, 10.0)));
+            let ahead = yaw_pitch(scale(away, -1.0)).0;
+            let (yaw, pitch) = yaw_pitch(sub(pose.target, pose.position));
+            let off = length(sub(pose.position, eye)) + (yaw - ahead - turned).abs() + pitch.abs();
+            assert!(
+                off < 1e-6,
+                "at {s} s the camera is {pose:?}, not {turned}° aside of {eye:?}"
+            );
+        }
+    }
 }

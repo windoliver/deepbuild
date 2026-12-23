@@ -8,6 +8,7 @@ use deep_canvas_scene3d::light;
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::probe::{Irradiance, Probe};
 use deep_canvas_scene3d::scene::{Labels, Scene};
+use deep_effects_render::blur;
 use deep_gpu::device::Backend;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
@@ -16,7 +17,7 @@ use crate::session3::lock;
 use deep_scene3d_render::rays::PLANTED as RAYS_PLANTED;
 
 const TRACE_OMITS_LIGHTS: &str = RAYS_PLANTED[15];
-use crate::{blur, refused, App, Planted};
+use crate::{refused, App, Planted};
 
 type Surface = ([f64; 3], [f64; 3], u32);
 
