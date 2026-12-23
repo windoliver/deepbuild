@@ -7,10 +7,10 @@ a pass; the run below is still owed, and its output replaces this file.
     node scripts/throttle.mjs test --wait 60 -- \
     node node_modules/vitest/vitest.mjs run --root tests/acceptance/6318 --testTimeout=600000 --no-file-parallelism
 
-Asked for and not granted, both with --wait 60 (load averages 58 to 72 while waiting):
+Asked for and not granted, both with --wait 60 (load averages 52 to 72 while waiting):
 - build, from 10:59 PST: cargo build of deep-drive (env-plants), deep-show and #544's assembler. At 11:16 four builds
   held the class's slots and eleven requests stood before it.
-- test, from 11:07 PST: the command above. At 11:16 two runs held the class's slots and four requests stood before it.
+- test, from 11:07 PST: the command above. At 11:23 two runs held the class's slots and three requests stood before it.
 
 Checked without a grant:
 - the type check (tsc --noEmit -p tests/acceptance/6318/tsconfig.json): exit 0;
