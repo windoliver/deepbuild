@@ -7,15 +7,15 @@
   },
   {
     "name": "arm-raise.apng",
-    "bytes": 405918,
-    "sha256": "129f954245439dbe47071880297508d02ddb492886bb957bc17943bcc92ee8e5",
-    "commit": "7621dde5a0617f694bffd8384de8fbe182d2c1f6"
+    "bytes": 404103,
+    "sha256": "e4dcd77a64b023d41ee4dc2d2da5074ebefd23981e67f16c86c30a034fe0a25d",
+    "commit": "a7e13b7d6639c9113f00b76959f8e7ac0c545ef3"
   },
   {
     "name": "arm-shadow.png",
-    "bytes": 103242,
-    "sha256": "6f94738aef956e56f0fc9090d6e5f8c12f30d97ab55dd5e68f4ccdaf243a358b",
-    "commit": "7621dde5a0617f694bffd8384de8fbe182d2c1f6"
+    "bytes": 103251,
+    "sha256": "484d652841c1f61ebdde11da8db61928649b178e77aa1cb4446df6ebfcc3dc4d",
+    "commit": "a7e13b7d6639c9113f00b76959f8e7ac0c545ef3"
   },
   {
     "name": "discard-stripes.png",
@@ -25,8 +25,8 @@
   },
   {
     "name": "rect-penumbra.png",
-    "bytes": 214584,
-    "sha256": "3dd6163286794d485c2c6de61e732587712788b82a301b3d6ed41afe4bde47ff",
-    "commit": "7621dde5a0617f694bffd8384de8fbe182d2c1f6"
+    "bytes": 214415,
+    "sha256": "d3d0decd77349bcd218f5228670f015562f0a96d00f5fe4998872156e4842d69",
+    "commit": "a7e13b7d6639c9113f00b76959f8e7ac0c545ef3"
   }
 ]
