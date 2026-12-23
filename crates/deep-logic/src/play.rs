@@ -302,7 +302,7 @@ pub(crate) fn full(hashes: &Map<String, Value>, ids: &[String]) -> String {
     sha_hex(&b)
 }
 
-pub(crate) fn worlds_to(
+pub fn worlds_to(
     w: &mut dyn crate::driver::Worlds,
     world: &mut World,
     t: i64,

@@ -194,17 +194,22 @@ pub fn inline_logic(
     let spelled = piece_json(form)
         .map(|p| deep_canvas::schedule::canonical(&p))
         .unwrap_or_default();
-    let entries: Vec<Entry> = track
-        .iter()
-        .filter(|e| e.get("present").is_none())
-        .map(Entry::parse)
-        .collect::<Option<_>>()
-        .ok_or_else(|| {
-            refused(
-                json!({"code": "bad_input", "what": "track: each entry is {t, control, value}"}),
-            )
-        })?;
-    let track_json = Value::Array(entries.iter().map(Entry::to_json).collect()).to_string();
+    let parsed = |entries: Vec<&Value>| {
+        let each = entries.into_iter().map(deep_logic::track::entries);
+        each.collect::<Option<Vec<_>>>()
+            .map(|all| all.concat())
+            .ok_or_else(|| {
+                Box::new(refused(
+                    json!({"code": "bad_input", "what": "track: each entry is {t, control, value}"}),
+                ))
+            })
+    };
+    let given = track.iter().filter(|e| e.get("present").is_none());
+    let (reads, given): (Vec<_>, Vec<_>) = given.partition(|e| e.get("read").is_some());
+    let mut entries: Vec<Entry> = parsed(given)?;
+    let track_json = entries.iter().map(Entry::to_json);
+    let track_json = Value::Array(track_json.chain(reads.iter().copied().cloned()).collect());
+    let track_json = track_json.to_string();
     let span = deep_canvas_media::doc::time(form, form.pointer("/transport/span"))
         .unwrap_or(0)
         .max(0);
@@ -212,6 +217,7 @@ pub fn inline_logic(
     // arriving there: the bake reaches as far as the last entry's clock past the span (#1040).
     let last = entries.iter().map(|e| e.t).max().unwrap_or(0);
     let reach = if last > span { span + last } else { span };
+    entries.extend(parsed(reads)?);
     let steps = piece
         .items
         .iter()

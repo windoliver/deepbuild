@@ -132,7 +132,7 @@ pub(super) fn named(call: &Value, b: &Rapier) -> Map<String, Value> {
         .collect()
 }
 
-fn state(v: &VehicleState, d: Option<&DriveState>) -> Value {
+pub(super) fn state(v: &VehicleState, d: Option<&DriveState>) -> Value {
     let wheels: Vec<Value> = v
         .wheels
         .iter()
