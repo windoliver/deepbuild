@@ -3,19 +3,19 @@
   "criterion": "#475.796c19c5",
   "verdict": "looks_right",
   "who": "Claude (claude-opus-5-6), the owner's delegated taste call (AGENTS.md, Delivery: a taste criterion is delegated; the owner overrules by reopening #475)",
-  "when": "2026-12-23T10:13:52Z",
+  "when": "2026-12-23T23:01:32Z",
   "screenshots": {
-    "rect-penumbra.png": "d47d442ec8dee060e88585eacb9e51042e9e142a095a1a517624cb6875c486ff",
-    "ao-foot.png": "aa77809c8e87576a6bc670adcf67e5494e75fa633a1cb7f174fe8853f31cfd97",
-    "arm-shadow.png": "c5164317a74762471efbb6f76a115f1e4885060ed418e36e5cd0b15e2ab1112f",
-    "discard-stripes.png": "e12e174102d24b0e856360834b6d996bfcd6218f6d2228a56b524bf08c4a6af0",
-    "arm-raise.apng": "40fd2ca94adb021c5b8a9325010b1a1a13d4bea64cdd1213a48d352ed628becd"
+    "rect-penumbra.png": "b6c4d9b9eb62680edc97cc4e6d73031195f128c3b47cfad76683ce9082b7eb05",
+    "ao-foot.png": "df31bcad78bba425b223862d9daed96f9e4535060bbd875913e144159051794f",
+    "arm-shadow.png": "5b5d3385ee70848df5ccd21ec8cd6e0c52f8837e7f4a3987fbe2dcb9b27371ba",
+    "discard-stripes.png": "8fcf024099b483f097f81f8b052df32b5f14d0796a83cca11d0e0061b58c68ec",
+    "arm-raise.apng": "97acd6ccab068725197f68fd250f344b60f5eb6f1352970ae046aa8ddf8d4f4b"
   },
   "seen": {
     "rect-penumbra.png": "the black block's shadow on the floor has a soft edge about 0.05 m wide all round, as a 0.3 m panel 2 m up gives, and the floor brightens toward the point under the panel",
     "ao-foot.png": "the floor darkens smoothly toward the cube's foot on every side and the cube's sides darken toward the floor, with no banding or speckle",
     "arm-shadow.png": "under a high sun the raised arm casts a thin bar on the floor beside the feet, starting at the body and ending under the hand, and the torso shades the tops of the legs",
-    "discard-stripes.png": "four black stripes of equal width with lit gaps of the same width between them, the plate's kept strips under a sun straight down; enlarged beside the picture judged on 2026-12-19, each edge is two or three pixels wide on every side, where the top edge was four",
+    "discard-stripes.png": "four black stripes of equal width with lit gaps of the same width between them, the plate's kept strips under a sun straight down; enlarged, the left and right edges are two pixels wide and the top and bottom ones four, as in the picture judged on 2026-12-19",
     "arm-raise.apng": "over 20 frames at 20 fps the arm swings smoothly from the side to above level, and its shadow swings out from the feet with it, with no flicker between frames"
   }
 }
