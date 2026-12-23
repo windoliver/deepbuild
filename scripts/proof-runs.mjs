@@ -396,6 +396,7 @@ const keep = (results, key, result) => {
 };
 
 const keeping = { count: 0, unkept: null };
+export const unkeptReports = () => keeping.unkept;
 function keepReports(side, reports) {
   const folder = process.env.DEEP_PROOF_REPORTS;
   if (!folder || keeping.unkept) return;
@@ -873,7 +874,6 @@ function wrongProgram(runs, test) {
 /** The before lane's lines; returns the tests that failed on a wrong program. */
 export function before(runs, kills, say, print) {
   const proven = new Set();
-  if (keeping.unkept) say('BLOCKED', 'before', keeping.unkept, 'Name a folder this run can write in DEEP_PROOF_REPORTS, or unset it.');
   for (const path of runs.byHand ?? []) print(`before: ${path}: by hand, from the byHand list in scripts/lanes.mjs, so not run here and proves nothing`);
   for (const { key, redraft } of runs.retired ?? []) print(`before: ${key}: LISTED, retired by its redraft ${redraft}`);
   if (runs.timed?.length) print(`before: the timed set, from the timed list in scripts/lanes.mjs, run only under a timed grant (${runs.timed.length}): ${runs.timed.join(' ')}`);
