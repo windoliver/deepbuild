@@ -67,7 +67,7 @@ const numbers = async (spec: Parameters<ReturnType<typeof numbersFill>['run']>[0
 
 const TOOLCHAIN = { compiler: 'sh-1', driver: 'none-1', runtime: 'sleep-1' };
 const bench = (work: string) => `#!/bin/sh\ncd "$(dirname "$0")" || exit 2\ncase "$1" in\n  warmup) : ;;\n  flush) exit 0 ;;\n  work) ${work} ;;\n  report) printf '%s\\n' '${JSON.stringify({ toolchain: TOOLCHAIN, machine: 'm-1' })}' ;;\nesac\n`;
-const timing = (repeats = 2) => `${JSON.stringify({ repeats, machine: 'm-1', toolchain: { baseline: TOOLCHAIN, change: TOOLCHAIN }, warmup: 'sh bench.sh warmup', flush: 'sh bench.sh flush', work: 'sh bench.sh work', report: 'sh bench.sh report' })}\n`;
+const timing = (repeats = 5) => `${JSON.stringify({ repeats, machine: 'm-1', toolchain: { baseline: TOOLCHAIN, change: TOOLCHAIN }, warmup: 'sh bench.sh warmup', flush: 'sh bench.sh flush', work: 'sh bench.sh work', report: 'sh bench.sh report' })}\n`;
 const speedSpec = (base: string, stated = '1.8× faster than the merge base', file = '.deepbuild/timing/speed.json'): SpeedSpec =>
   ({ kind: 'numbers', runner: 'timing', inputs: [file], depth: 'unit', oracle: 'code', contract: null, stated, file, base });
 
