@@ -239,4 +239,27 @@ mod tests {
         assert!(report.blocked.is_empty(), "{:?}", report.blocked);
         assert_eq!(report.raised.len(), 1);
     }
+
+    #[test]
+    fn a_contacts_check_reads_a_foot_at_every_frame_of_the_rate_the_document_plays_at() {
+        let bytes = rig([0.0, 0.0, 0.0, 1.0]);
+        let sha = deep_canvas::canon::sha256_hex(&bytes);
+        let mut input =
+            json!({"kind": CONTACTS, "item": "walker", "bones": ["foot"], "assets": {}});
+        input["assets"][&sha] = json!(deep_canvas::base64::encode(&bytes));
+        let frames = |transport: Value| {
+            let mut doc = walker("foot", &sha, true);
+            doc["transport"] = transport;
+            let report = crate::animation::contacts_report(&doc, &input);
+            report.results[0]["frames"].clone()
+        };
+        let read = [
+            json!({"span": "1s", "frame_rate": [24, 1]}),
+            json!({"span": "1s", "frame_rate": "24/1"}),
+            json!({"span": "1s", "frame_rate": 24}),
+            json!({"span": "1s"}),
+        ]
+        .map(frames);
+        assert_eq!(read, [json!(24), json!(24), json!(24), json!(60)]);
+    }
 }

@@ -1,5 +1,5 @@
 use deep_canvas::camera::{length, sub};
-use deep_canvas::document::entries_in;
+use deep_canvas::document::{entries_in, frame_rate_of};
 use deep_canvas::grammar::{Time, TimeContext, FLICKS_PER_SECOND};
 use serde_json::{json, Map, Value};
 
@@ -15,14 +15,12 @@ pub struct Rule {
 }
 
 pub fn rate(doc: &Value) -> (i64, i64) {
-    let r = doc
-        .pointer("/transport/frame_rate")
-        .and_then(Value::as_array);
-    let at = |k: usize| r.and_then(|r| r.get(k)).and_then(Value::as_i64);
-    match (at(0), at(1)) {
-        (Some(n), Some(d)) if n > 0 && d > 0 => (n, d),
-        _ => (30, 1),
-    }
+    let (n, d) = doc
+        .get("transport")
+        .and_then(frame_rate_of)
+        .filter(|(n, d)| *n > 0 && *d > 0)
+        .unwrap_or((60, 1));
+    (n.into(), d.into())
 }
 
 pub fn flicks(v: &Value, doc: &Value) -> Option<i64> {
