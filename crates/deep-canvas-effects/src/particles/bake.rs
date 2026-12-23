@@ -48,7 +48,7 @@ pub fn bake_with(i: &Inputs<'_>, anchors: Option<eval::Anchors>) -> Result<Baked
     b.planted = i.planted;
     b.turbulence = spec
         .turbulence
-        .map(|t| turbulence::build(&t, i.seed, i.planted.zero_table));
+        .map(|t| turbulence::kept(&t, i.seed, i.planted.zero_table));
     if let Some(land) = &spec.land {
         if land.one_map_looking_down() {
             b.map = Some(land_map(i, land)?);
@@ -582,6 +582,25 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn an_emitter_carried_along_works_out_the_paths_of_its_turbulence_once() {
+        let still = json!({"ballistic": {"velocity": [0, 0, 0], "gravity": [0, 0, 0], "drag": 0}});
+        let mut doc = hall_with_two_droplet_items(Value::Null);
+        doc["items"]["first"]["params"] = json!({"count": 4, "life": 1, "motion": still,
+            "turbulence": {"strength": 1, "paths": 2, "steps": 4},
+            "emit": {"shape": "point", "anchor": "hall", "bursts": [{"t": 0, "count": 4}]}});
+        let look = Look3::read(&neutral_look(&doc)).expect("look");
+        let [first, later] = [0.0, 1.0].map(|x| {
+            doc["items"]["hall"]["at"]["pos"][0] = json!(x);
+            let scene = evaluate(&doc, 0, &look, &mut Labels::new()).expect("scene");
+            let plain = Planted::default();
+            item::baked(&doc, &scene, "first", 1, plain, &mut Vec::new()).expect("bake")
+        });
+        assert_eq!([first.origin[0], later.origin[0]], [0.0, 1.0]);
+        let paths = [first, later].map(|b| b.turbulence.expect("paths"));
+        assert!(std::sync::Arc::ptr_eq(&paths[0], &paths[1]));
     }
 
     #[test]

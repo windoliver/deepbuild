@@ -533,7 +533,7 @@ mod tests {
         let item = &doc["items"][id];
         let s = spec::read(doc, id, &item["params"]).expect("the plume's particles read");
         let mut b = eval::Baked::new(id, s.clone(), 11, origin);
-        b.turbulence = s.turbulence.map(|t| turbulence::build(&t, 11, false));
+        b.turbulence = s.turbulence.map(|t| turbulence::kept(&t, 11, false));
         let mut far: f64 = 0.0;
         for k in 0..30 {
             let cols = eval::columns(&b, 0.1 * f64::from(k));

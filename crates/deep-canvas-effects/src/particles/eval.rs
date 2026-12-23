@@ -44,7 +44,7 @@ pub struct Baked {
     /// The bursts, when the item bursts rather than emitting at its rate.
     pub bursts: Option<bursts::Table>,
     /// The turbulence table, when the item has turbulence.
-    pub turbulence: Option<turbulence::Table>,
+    pub turbulence: Option<std::sync::Arc<turbulence::Table>>,
     /// The emitted count, when a channel keys the rate.
     pub births: Option<Births>,
     /// The surface it emits on, when its shape is one.
