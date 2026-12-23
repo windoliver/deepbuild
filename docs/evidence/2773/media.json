@@ -1,9 +1,9 @@
 [
   {
     "name": "before-and-after.png",
-    "bytes": 959155,
-    "sha256": "e64363a462209a180b112eba0b679f782600e40858f0ff0c35c1de18eaa93bc4",
-    "commit": "19a29e544c949481b60a2f824e26191acaec639c"
+    "bytes": 950725,
+    "sha256": "5e2ff1dc0d2467592bffe5ea2ef794ae407cb9f42d815bdf6f5b95a172c6233a",
+    "commit": "a51293f76586cb70afb96ba4222fd287fb740373"
   },
   {
     "name": "before-bottle-final.png",
