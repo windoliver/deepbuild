@@ -295,8 +295,8 @@ fn at_parent(id: &str, on: &Value, parent: &Baked) -> Result<Vec<Event>, Refusal
 }
 
 /// The content key a host keeps a bake by: the item's params, seed and origin, the curve, its
-/// rate's keys, and every document field a table reads (the occurrence lists, the collections and
-/// their members' places).
+/// rate's keys, the items it emits on and their parents (a tube's path, bent live, left out), and
+/// every document field a table reads (the occurrence lists, the collections and their members).
 pub fn key(i: &Inputs<'_>, spec: &Spec) -> String {
     let mut h = deep_canvas::schedule::Hasher::new("particles.bake");
     h.bytes(i.id.as_bytes())
@@ -312,6 +312,23 @@ pub fn key(i: &Inputs<'_>, spec: &Spec) -> String {
         h.bytes(i.doc["occurrences"].to_string().as_bytes())
             .bytes(i.doc["collections"].to_string().as_bytes())
             .bytes(i.doc["items"].to_string().as_bytes());
+    }
+    if let Shape::Surface(of) = &spec.shape {
+        let items = i.doc["items"].as_object();
+        for member in surface::members(i.doc, of) {
+            for id in shore::chain(items, &member) {
+                let item = &i.doc["items"][id];
+                let bent_live = |param: &str| item["kind"] == "tube@1" && param == "path";
+                h.text(id)
+                    .text(&item["kind"].to_string())
+                    .text(&item["at"].to_string());
+                for (param, value) in item["params"].as_object().into_iter().flatten() {
+                    if !bent_live(param) {
+                        h.text(param).text(&value.to_string());
+                    }
+                }
+            }
+        }
     }
     h.finish().hex()
 }
@@ -459,5 +476,29 @@ mod tests {
         assert_eq!(at_1_and_1_5_s("world", 2.0), [1.0, 1.0]);
         assert_eq!(at_1_and_1_5_s("world", 0.5), [1.0, 1.0]);
         assert_eq!(at_1_and_1_5_s("local", 2.0), [1.0, 1.5]);
+    }
+
+    #[test]
+    fn a_tube_bent_at_each_step_keeps_the_key_of_what_leaves_its_surface() {
+        let still = json!({"ballistic": {"velocity": [0, 0, 0], "gravity": [0, 0, 0], "drag": 0}});
+        let key_with = |path: Value, radius: f64| {
+            let mut doc = hall_with_two_droplet_items(Value::Null);
+            doc["items"]["hall"]["kind"] = json!("tube@1");
+            doc["items"]["hall"]["params"] =
+                json!({"path": path, "radius": radius, "paint": {"fill": {"role": "floor"}}});
+            doc["items"]["first"]["params"] = json!({"count": 4, "life": 1, "motion": still,
+                "emit": {"shape": {"surface": {"of": "hall"}}, "bursts": [{"t": 0, "count": 4}]}});
+            let look = Look3::read(&neutral_look(&doc)).expect("look");
+            let scene = evaluate(&doc, 0, &look, &mut Labels::new()).expect("scene");
+            let p = item::prepare(&doc, &scene, "first").expect("first");
+            super::key(
+                &p.inputs(&doc, &scene, 1, Planted::default(), None),
+                &p.spec,
+            )
+        };
+        let straight = json!([[0, 0, 0], [0, 2, 0]]);
+        let bent = json!([[0, 0, 0], [1, 2, 0]]);
+        assert_eq!(key_with(bent, 0.1), key_with(straight.clone(), 0.1));
+        assert_ne!(key_with(straight.clone(), 0.2), key_with(straight, 0.1));
     }
 }

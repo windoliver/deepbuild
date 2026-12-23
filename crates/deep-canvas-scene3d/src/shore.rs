@@ -185,7 +185,7 @@ fn members<'a>(
 }
 
 /// `id` and its parents, nearest first (a part `owner#part` starts at its owner).
-fn chain<'a>(items: Option<&'a Map<String, Value>>, id: &'a str) -> Vec<&'a str> {
+pub fn chain<'a>(items: Option<&'a Map<String, Value>>, id: &'a str) -> Vec<&'a str> {
     let mut out = Vec::new();
     let mut at = id.split('#').next();
     while let Some(i) = at.filter(|i| !out.contains(i) && out.len() < 4096) {
