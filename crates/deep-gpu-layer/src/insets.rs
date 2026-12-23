@@ -66,7 +66,7 @@ impl Drop for Store {
 
 /// A run's inset pictures.
 pub struct Pictures {
-    kept: BTreeMap<String, Arc<Texels>>,
+    kept: BTreeMap<String, (Arc<Texels>, bool)>,
     /// Each overlay frame's picture by what it draws, kept between frames.
     frames: std::cell::RefCell<BTreeMap<String, Arc<image::RgbaImage>>>,
     store: Option<Store>,
@@ -253,8 +253,11 @@ impl Pictures {
 
     /// Each picture the scene's insets draw, under its key in the scene's texels.
     pub fn paint(&mut self, scene: &mut Scene) -> Result<(), Value> {
-        let keys: Vec<String> = scene.pictures.iter().map(|p| p.key.clone()).collect();
-        self.kept.retain(|k, _| keys.contains(k));
+        self.kept.retain(|_, (_, used)| std::mem::take(used));
+        self.paint_more(scene)
+    }
+
+    pub fn paint_more(&mut self, scene: &mut Scene) -> Result<(), Value> {
         for p in &scene.pictures {
             if !self.kept.contains_key(&p.key) {
                 let mut doc = p.document.as_object().cloned().unwrap_or_default();
@@ -270,11 +273,11 @@ impl Pictures {
                     mips: 1,
                     data: Arc::new(rgba),
                 };
-                self.kept.insert(p.key.clone(), Arc::new(texels));
+                self.kept.insert(p.key.clone(), (Arc::new(texels), true));
             }
-            scene
-                .texels
-                .insert(p.key.clone(), self.kept[&p.key].clone());
+            let (texels, used) = self.kept.get_mut(&p.key).expect("painted above");
+            *used = true;
+            scene.texels.insert(p.key.clone(), texels.clone());
         }
         Ok(())
     }

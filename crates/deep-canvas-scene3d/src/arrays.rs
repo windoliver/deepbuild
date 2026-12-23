@@ -151,6 +151,7 @@ pub(crate) fn operator_inputs(
                 OpArray {
                     words: Arc::new(words),
                     ranges,
+                    since: None,
                 },
             );
         }

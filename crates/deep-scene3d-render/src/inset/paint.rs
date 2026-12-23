@@ -428,12 +428,7 @@ struct Run {
     last: Option<u64>,
     seq: Vec<u32>,
     pictured: Option<u64>,
-    pictures: Vec<(
-        String,
-        Arc<Texels>,
-        usize,
-        deep_canvas_scene3d::scene::Solid,
-    )>,
+    pictures: Vec<Picture>,
 }
 
 pub struct Paint {
@@ -620,13 +615,32 @@ impl Paint {
         let mut rows = Map::new();
         let mut reads = Map::new();
         for k in 0..self.runs.len() {
-            let (report, read) = self.frame_of(k, on_gpu, at, look, scene, &arrived, write)?;
+            let (report, read) = self.frame_of(k, on_gpu, at, scene, &arrived, write)?;
             rows.insert(self.runs[k].id.clone(), report);
             if let Some(r) = read {
                 reads.insert(format!("{}.key", self.runs[k].id), r);
             }
         }
+        self.lay(look, scene)?;
         Ok((rows, reads))
+    }
+
+    pub fn lay(&self, look: &Look3, scene: &mut Scene) -> Result<(), Refusal> {
+        for p in self.runs.iter().flat_map(|r| &r.pictures) {
+            let on = scene.layers.iter().enumerate().find_map(|(k, l)| {
+                let parent = l.solids.iter().find(|s| s.id == p.item)?;
+                Some((k, parent))
+            });
+            let Some((layer, parent)) = on else {
+                continue;
+            };
+            let solid =
+                deep_canvas_scene3d::inset::face_picture(parent, &p.id, p.at, p.size, &p.key, look)
+                    .map_err(|r| Refusal::new(r.code, r.path))?;
+            scene.texels.insert(p.key.clone(), p.texels.clone());
+            scene.layers[layer].solids.push(solid);
+        }
+        Ok(())
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -635,8 +649,7 @@ impl Paint {
         k: usize,
         on_gpu: OnGpu<'_>,
         at: &At,
-        look: &Look3,
-        scene: &mut Scene,
+        scene: &Scene,
         arrived: &[(i64, Value)],
         write: &dyn Fn(&[u8]) -> Result<String, String>,
     ) -> Result<(Value, Option<Value>), Refusal> {
@@ -901,14 +914,8 @@ impl Paint {
                     .into_iter()
                     .map(decode)
                     .collect();
-                run.pictures = pictures(run, keys, &slots, &tiles, at.t, look, scene)?;
+                run.pictures = pictures(run, keys, &slots, &tiles, at.t);
                 run.pictured = Some(at.n);
-            }
-        }
-        for (key, texels, layer, solid) in &run.pictures {
-            scene.texels.insert(key.clone(), texels.clone());
-            if let Some(l) = scene.layers.get_mut(*layer) {
-                l.solids.push(solid.clone());
             }
         }
         let b = Bytes::of(run.rules.size, run.stamps.len());
@@ -1220,12 +1227,15 @@ fn colour(s: &Stamp, t: i64) -> [u8; 3] {
     base.map(|c| srgb(c * light))
 }
 
-type Picture = (
-    String,
-    Arc<Texels>,
-    usize,
-    deep_canvas_scene3d::scene::Solid,
-);
+#[derive(Clone)]
+struct Picture {
+    item: String,
+    id: String,
+    key: String,
+    at: Affine3,
+    size: [f64; 2],
+    texels: Arc<Texels>,
+}
 
 fn pictures(
     run: &Run,
@@ -1233,9 +1243,7 @@ fn pictures(
     slots: &BTreeMap<[u32; 2], u32>,
     tiles: &[u32],
     t: i64,
-    look: &Look3,
-    scene: &Scene,
-) -> Result<Vec<Picture>, Refusal> {
+) -> Vec<Picture> {
     let size = run.rules.size as usize;
     let colours: Vec<[u8; 3]> = run.stamps.iter().map(|s| colour(s, t)).collect();
     let tile = rules::TILE as usize;
@@ -1271,32 +1279,26 @@ fn pictures(
             continue;
         }
         deep_canvas_scene3d::inset::bleed(&mut rgba, [w, h]);
-        let Some((layer, parent)) = scene
-            .layers
-            .iter()
-            .enumerate()
-            .find_map(|(k, l)| l.solids.iter().find(|s| s.id == chart.item).map(|s| (k, s)))
-        else {
-            continue;
-        };
         let id = format!("{}:{}:{}", run.id, chart.item, chart.face);
-        let key = format!("paint:{id}@{t}");
-        let solid = deep_canvas_scene3d::inset::face_picture(
-            parent,
-            &id,
-            chart.at(),
-            chart.size,
-            &key,
-            look,
-        )
-        .map_err(|r| Refusal::new(r.code, r.path))?;
+        let unchanged = |p: &&Picture| p.id == id && *p.texels.data == rgba;
+        if let Some(p) = run.pictures.iter().find(unchanged) {
+            out.push(p.clone());
+            continue;
+        }
         let texels = Texels {
             format: super::FORMAT.into(),
             size: [w, h],
             mips: 1,
             data: Arc::new(rgba),
         };
-        out.push((key, Arc::new(texels), layer, solid));
+        out.push(Picture {
+            item: chart.item.clone(),
+            key: format!("paint:{id}@{t}"),
+            id,
+            at: chart.at(),
+            size: chart.size,
+            texels: Arc::new(texels),
+        });
     }
-    Ok(out)
+    out
 }

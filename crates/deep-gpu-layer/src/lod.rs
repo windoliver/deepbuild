@@ -151,6 +151,17 @@ impl Selection {
         (choices, policy)
     }
 
+    pub fn follow(&mut self, scene: &mut Scene, (chosen, scale, noop): (&[Choice], f64, bool)) {
+        let leveled = (scene.layers.iter().flat_map(|l| &l.solids)).filter(|s| s.lod.is_some());
+        if !leveled.map(|s| &s.id).eq(chosen.iter().map(|c| &c.item)) {
+            self.apply(scene, scale, noop);
+            return;
+        }
+        deep_scene3d_render::proxy::made(scene);
+        lod::resolve(scene, chosen);
+        self.collections.apply(scene);
+    }
+
     /// The light cut at the scene's view: the policy's, or the planted one held by session
     /// hysteresis, which the scene then draws.
     fn cut(&mut self, scene: &mut Scene) -> Policy {

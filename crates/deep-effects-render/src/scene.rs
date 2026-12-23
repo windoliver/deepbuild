@@ -70,11 +70,15 @@ pub fn staged(
         Ok((scene, look))
     };
     let seconds = t as f64 / FLICKS;
-    let (mut scene, look) = at(doc, t)?;
     let plants = Default::default();
-    if let Some(fed) = particles::meshes(doc, &scene, seconds, plants)? {
-        scene = at(&fed, t)?.0;
-    }
+    let mut drawn = |t: i64| -> Result<(Scene, Look3), Refusal> {
+        let (scene, look) = at(doc, t)?;
+        match particles::meshes(doc, &scene, t as f64 / FLICKS, plants)? {
+            Some(fed) => at(&fed, t),
+            None => Ok((scene, look)),
+        }
+    };
+    let (mut scene, look) = drawn(t)?;
     let operators = module::OPERATOR_KINDS.iter().any(|(_, k)| has(k));
     let reads = |target| operators && module::reads_core(doc, target);
     let want = Want {
@@ -87,7 +91,7 @@ pub fn staged(
         let fps = rate.map_or(60.0, |(p, q)| f64::from(p) / f64::from(q.max(1)));
         let shutter = (look.blur.as_ref()).map_or(0.5 / fps, |b| b.shutter_s(fps));
         let half = (shutter * FLICKS / 2.0).round() as i64;
-        let (open, close) = (at(doc, t - half)?.0, at(doc, t + half)?.0);
+        let (open, close) = (drawn(t - half)?.0, drawn(t + half)?.0);
         let (pairing, blur) = (velocity::Pairing::Shipped, Default::default());
         let (motion, _) = velocity::motion(&scene, &open, &close, pairing, &blur);
         scene.velocity = Some(Arc::new(motion));
@@ -685,6 +689,45 @@ mod tests {
             read("b"),
             accent,
             "wave field b (role accent) draws in another color"
+        );
+    }
+
+    #[test]
+    fn an_operator_that_reads_velocity_sees_particles_drawn_as_meshes_move() {
+        let item = |id: &str, kind: &str, params: Value| json!({"id": id, "name": id, "order": id, "layer": "main", "kind": kind, "params": params});
+        let doc = json!({
+            "format": 1, "id": "chips", "profile": "scene", "title": "t", "description": "d",
+            "size": [320, 240], "camera": "cam", "transport": {"span": "2s"},
+            "requires": {"modules": {"scene3d": "^1", "effects": "^1"}},
+            "layers": {"main": {"writer": "agent:a", "title": "Main", "order": "a0"}},
+            "items": {
+                "cam": item("cam", "camera@1", json!({"projection": "perspective", "position": [0, 0, 6], "target": [0, 0, 0], "fov": 45})),
+                "chip": item("chip", "mark.box@1", json!({"size": [0.1, 0.1, 0.1]})),
+                "chips": item("chips", "particles@1", json!({
+                    "count": 4, "life": 10, "emit": {"shape": "point", "bursts": [{"t": "0s", "count": 4}]},
+                    "motion": {"ballistic": {"velocity": [1, 0, 0], "gravity": [0, 0, 0]}},
+                    "draw": {"mesh": {"of": ["chip"], "orient": "fixed"}}})),
+                "smear": item("smear", "gpu.pass@1", json!({"inputs": {"moved": {"from": {"texture": {"op": "core", "output": "velocity"}}}}})),
+            },
+        });
+        let look_json = json!({"roles": {"ink": "#202020", "accent": "#e04010"}});
+        let look = Look3::read(&look_json).expect("the look reads");
+        let one_second = FLICKS as i64;
+        let frame = staged(&doc, one_second, &look_json, &mut |doc, t| {
+            let scene = evaluate(doc, t, &look, &mut Labels::new()).expect("the scene evaluates");
+            Ok((scene, look.clone()))
+        })
+        .expect("the frame stages");
+        let motion = frame.scene.velocity.expect("an operator reads velocity");
+        let moved: Vec<f64> = (motion.solids.iter())
+            .filter(|(id, _)| id.starts_with("chips_mesh#"))
+            .map(|(_, m)| m.close[0][3] - m.open[0][3])
+            .collect();
+        let half_a_frame = 1.0 / 120.0;
+        assert_eq!(moved.len(), 4, "{:?}", motion.solids.keys());
+        assert!(
+            moved.iter().all(|x| (x - half_a_frame).abs() < 1e-6),
+            "{moved:?}"
         );
     }
 }

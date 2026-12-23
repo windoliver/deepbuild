@@ -72,6 +72,8 @@ pub struct Mesh {
     pub cycle: Option<std::sync::Arc<crate::cycle::Frames>>,
 }
 
+impl Eq for Mesh {}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Chunk {
     pub item: std::sync::Arc<str>,

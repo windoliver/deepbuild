@@ -62,14 +62,20 @@ fn holds(include: &[String], id: &str) -> bool {
 fn seen<'a>(scene: &'a Scene, p: &Probe, g: &Irradiance) -> Vec<Seen<'a>> {
     let reach = p.size.iter().copied().fold(0.0, f64::max);
     let grid = grid(p, g);
+    let cutaway = scene.cutaway.as_ref().filter(|c| c.document);
     let mut out: Vec<Seen<'a>> = scene
         .layers
         .iter()
         .flat_map(|l| &l.solids)
         .filter(|s| !s.cast_only && g.include.as_ref().is_none_or(|i| holds(i, &s.id)))
         .filter_map(|s| {
-            let (triangles, outward): (Vec<[Vec3; 3]>, Vec<Vec3>) =
-                crate::shore::faces(s).into_iter().unzip();
+            let mut faces = crate::shore::faces(s);
+            if let Some(c) = cutaway.filter(|_| s.cut) {
+                faces = (faces.into_iter())
+                    .flat_map(|(t, n)| c.kept(t).into_iter().map(move |t| (t, n)))
+                    .collect();
+            }
+            let (triangles, outward): (Vec<[Vec3; 3]>, Vec<Vec3>) = faces.into_iter().unzip();
             let near = triangles
                 .iter()
                 .flatten()

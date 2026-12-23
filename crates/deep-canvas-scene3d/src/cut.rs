@@ -80,6 +80,29 @@ impl Cutaway {
             self.planes.iter().any(past)
         }
     }
+
+    pub(crate) fn kept(&self, triangle: [Vec3; 3]) -> Vec<[Vec3; 3]> {
+        let mut kept = Vec::new();
+        let mut rest = vec![triangle];
+        for (n, o) in &self.planes {
+            let side = |s: f64| -> Vec<[Vec3; 3]> {
+                (rest.iter())
+                    .flat_map(|t| crate::shade::clipped(t, n.map(|c| c * s), o * s))
+                    .collect()
+            };
+            if self.intersect {
+                kept.extend(side(-1.0));
+                rest = side(1.0);
+            } else {
+                rest = side(-1.0);
+            }
+        }
+        if self.intersect {
+            kept
+        } else {
+            rest
+        }
+    }
 }
 
 /// A cutaway's params, `role` resolving its cap's role to linear RGB and `physical` whether the

@@ -4,6 +4,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
 use deep_canvas_scene3d::bake::{self, Ready};
+use deep_canvas_scene3d::light;
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::probe::{Irradiance, Probe};
 use deep_canvas_scene3d::scene::{Labels, Scene};
@@ -81,14 +82,18 @@ struct Moment<'a> {
     scene: &'a Scene,
     probe: &'a Probe,
     settings: &'a Irradiance,
-    key: String,
+    key: Option<String>,
     share: f64,
 }
 
 impl<'a> Moment<'a> {
-    fn of((scene, probe): (&'a Scene, &'a Probe), share: f64, omit: bool) -> Option<Moment<'a>> {
+    fn of(
+        (scene, probe): (&'a Scene, &'a Probe),
+        share: f64,
+        (keyed, omit): (bool, bool),
+    ) -> Option<Moment<'a>> {
         let settings = irradiance(probe)?;
-        let key = bake::key(scene, probe, settings, omit);
+        let key = keyed.then(|| bake::key(scene, probe, settings, omit));
         Some(Moment {
             scene,
             probe,
@@ -112,6 +117,7 @@ pub struct Bakes {
     held: BTreeMap<(String, String, String), Arc<Ready>>,
     traced: BTreeMap<String, Traced>,
     omit: bool,
+    reports: bool,
     traces: Option<bool>,
     omits_lights: bool,
 }
@@ -152,6 +158,7 @@ impl Bakes {
             held: BTreeMap::new(),
             traced: BTreeMap::new(),
             omit: omits_content(app),
+            reports: call["probes"] == json!(true),
             traces: None,
             omits_lights: app.planted == Some(Planted::Named(TRACE_OMITS_LIGHTS)),
         })
@@ -191,15 +198,17 @@ impl Bakes {
                 .as_ref()
                 .and_then(|job| self.by_job.get(job))
                 .cloned();
-            let omit = self.omit;
+            let keyed = (self.reports || job.is_some(), self.omit);
             let listed = |i: usize, share: f64| {
                 Moment::of(
                     deep_canvas_scene3d::probe::at_time(scene, p, i)?,
                     share,
-                    omit,
+                    keyed,
                 )
             };
-            let baked = |m: &Moment<'_>| (job.iter().flatten()).find(|(key, _)| *key == m.key);
+            let baked = |m: &Moment<'_>| {
+                (job.iter().flatten()).find(|(key, _)| m.key.as_ref() == Some(key))
+            };
             let (a, b, w) = p.blend;
             let mut moments: Vec<Moment<'_>> = Vec::new();
             if !traces || p.times.len() > 1 {
@@ -209,19 +218,19 @@ impl Bakes {
                 }
             }
             if traces && (moments.is_empty() || moments.iter().any(|m| baked(m).is_none())) {
-                moments = Moment::of((&*scene, p), 1.0, omit).into_iter().collect();
+                moments = Moment::of((&*scene, p), 1.0, keyed).into_iter().collect();
             }
             let mut ready = true;
             let mut first = Value::Null;
             for m in &moments {
-                let Some((_, sha)) = baked(m) else {
+                let Some((key, sha)) = baked(m) else {
                     ready &= traces;
                     if traces {
                         grids.push((self.traced(m), m.share as f32));
                     }
                     continue;
                 };
-                let at = (p.id.clone(), m.key.clone(), sha.clone());
+                let at = (p.id.clone(), key.clone(), sha.clone());
                 if !self.held.contains_key(&at) {
                     let bytes = self.grid(sha)?;
                     let r =
@@ -238,7 +247,7 @@ impl Bakes {
                 }
                 grids.push((self.held[&at].clone(), m.share as f32));
             }
-            let key = moments.first().map(|m| &m.key);
+            let key = moments.first().and_then(|m| m.key.as_ref());
             rows.push(json!({
                 "id": p.id, "type": "irradiance", "key": key, "captured": false,
                 "ready": ready, "stale": !ready && job.is_some(),
@@ -260,11 +269,16 @@ impl Bakes {
         let held = (self.traced.get(&m.probe.id)).filter(|h| {
             h.settings == *m.settings && h.ready.grid == bake::grid(m.probe, m.settings)
         });
-        if let Some(h) = held.filter(|h| blur::lit_same(&h.seen, seen)) {
+        let holds = |h: &&Traced| {
+            blur::lit_same(&h.seen, seen)
+                && (!seen.camera.perspective || h.seen.camera == seen.camera)
+                && light::in_view(&h.seen) == light::in_view(seen)
+        };
+        if let Some(h) = held.filter(holds) {
             return h.ready.clone();
         }
         let id = TRACES.fetch_add(1, Ordering::Relaxed).to_string();
-        let ready = Arc::new(match held.filter(|h| h.seen.layers == seen.layers) {
+        let ready = Arc::new(match held.filter(|h| blur::same_walls(&h.seen, seen)) {
             Some(h) => Ready {
                 sha: format!("{}{id}", bake::TRACED),
                 ..(*h.ready).clone()

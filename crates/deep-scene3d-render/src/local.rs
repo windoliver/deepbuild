@@ -257,13 +257,7 @@ pub fn runs(owners: &[String], only: Option<&BTreeSet<String>>) -> Vec<std::ops:
 /// side for each face of the shadows its light policy keeps, six for a cube and one for a spot.
 pub fn bytes(scene: &Scene) -> u64 {
     use deep_canvas_scene3d::light::{self, LightKind};
-    let policy = scene
-        .light_cut
-        .clone()
-        .unwrap_or_else(|| light::policy(&scene.lights, &scene.camera));
-    let scores = light::scores(&scene.lights, &scene.camera);
-    let key = scene.sun.as_ref().map(|s| s.id.as_str());
-    let kept = light::shadowed(&scene.lights, &policy, &scene.shadowing, &scores, key).kept;
+    let kept = light::in_view(scene).1.kept;
     let texel = u64::from(FORMAT.block_copy_size(None).unwrap_or(4));
     let local = |&&(i, _): &&(usize, f64)| scene.lights[i].kind != LightKind::Sun;
     // Shadow tiles hold one atlas, whatever they hold (#2034).

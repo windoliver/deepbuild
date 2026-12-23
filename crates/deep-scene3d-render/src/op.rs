@@ -5,6 +5,7 @@
 
 use std::collections::BTreeMap;
 use std::hash::{Hash, Hasher};
+use std::sync::Arc;
 
 use deep_canvas_effects::graph::{From, Ty};
 use deep_canvas_effects::{check, emit, graph, interp, module};
@@ -33,6 +34,8 @@ pub(crate) enum TexIn {
     Backdrop,
     Layers(Vec<String>),
 }
+
+type Words = Arc<Vec<u32>>;
 
 /// One material operator on the GPU: its pipeline, and its group's layout and inputs, which
 /// bind with each solid's maps.
@@ -66,7 +69,7 @@ pub(crate) struct MatOp {
     clamped: Option<wgpu::Buffer>,
     bound: Option<wgpu::Buffer>,
     id: String,
-    arrays: Vec<(String, wgpu::Buffer, bool)>,
+    arrays: Vec<(String, wgpu::Buffer, Option<Words>)>,
 }
 
 impl MatOp {
@@ -115,13 +118,20 @@ impl MatOp {
         queue: &wgpu::Queue,
         arrays: &BTreeMap<String, deep_canvas_scene3d::scene::OpArray>,
     ) {
-        for (name, buffer, written) in &mut self.arrays {
+        for (name, buffer, held) in &mut self.arrays {
             let Some(a) = arrays.get(&format!("{}/{name}", self.id)) else {
                 continue;
             };
             let whole = [[0, a.words.len() as u32]];
-            let ranges = if *written { &a.ranges[..] } else { &whole[..] };
-            *written = true;
+            let is = |w: &Words| held.as_ref().is_some_and(|h| Arc::ptr_eq(h, w));
+            let ranges: &[[u32; 2]] = if is(&a.words) {
+                &[]
+            } else if a.since.as_ref().is_some_and(is) {
+                &a.ranges
+            } else {
+                &whole
+            };
+            *held = Some(Arc::clone(&a.words));
             for &[start, end] in ranges {
                 let words = &a.words[start as usize..(end as usize).min(a.words.len())];
                 let bytes: Vec<u8> = words.iter().flat_map(|w| w.to_le_bytes()).collect();
@@ -723,7 +733,7 @@ pub(crate) fn compile(
                 usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
                 mapped_at_creation: false,
             });
-            (n.clone(), buffer, false)
+            (n.clone(), buffer, None)
         })
         .collect();
     Ok(MatOp {
