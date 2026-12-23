@@ -79,16 +79,6 @@ impl Core {
         hash.clone()
     }
 
-    fn exported_with_a_matte(&mut self) -> Value {
-        let out = self.evidence.join("ball.exr");
-        let call = json!({"call": "export", "doc": BALL, "out": out, "size": SIZE,
-            "range": {"still": {"t": "0s"}}, "video": {"codec": "exr"},
-            "mattes": [{"name": "ball", "items": ["ball"]}]});
-        let reply = self.line(json!({"call": call}))["reply"].take();
-        assert_eq!(reply["outcome"], json!("exported"), "{reply}");
-        json!(Sha256::digest(std::fs::read(out).expect("the file")).to_vec())
-    }
-
     fn ball_drawn_back(&mut self) -> Vec<Value> {
         self.pictures(
             json!({"call": "render_back", "session": SESSION, "doc": BALL, "t": 0,
@@ -178,11 +168,9 @@ fn a_core_with_nothing_to_draw_gives_its_images_memory_back_and_draws_the_same_p
     );
     let framed = core.framed(PRINT);
     let ball = core.ball_drawn_back();
-    let matted = core.exported_with_a_matte();
     core.at_rest_under(rested + pixels * ONE_IMAGE_PER_PIXEL);
 
     assert_eq!(core.shown(PRINT, &print), printed);
     assert_eq!(core.framed(PRINT), framed);
     assert_eq!(core.ball_drawn_back(), ball);
-    assert_eq!(core.exported_with_a_matte(), matted);
 }

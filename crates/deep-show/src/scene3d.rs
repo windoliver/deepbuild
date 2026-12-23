@@ -321,10 +321,7 @@ impl Gpu3 {
     }
 
     pub fn free_targets(&mut self) {
-        let renderers = [Some(&mut self.renderer), self.coverage.as_mut()];
-        for renderer in renderers.into_iter().flatten() {
-            renderer.free_targets(&self.device);
-        }
+        self.renderer.free_targets(&self.device);
         self.post.rest();
         (self.printer, self.frames2, self.used) = (None, None, None);
     }
