@@ -1,0 +1,42 @@
+# #6301 runs
+
+Apple Silicon Mac, 18 cores, 2026-12-23 (PST), load 30 to 72, in one granted build turn. Base is main `0f03ae920f`; the change is `881b816c08`.
+
+## The blind suite, `tests/acceptance/6301/`
+
+Each file ran once on the change. AC1 and AC3 also ran once on the base.
+
+| Run | AC1 `957a48e8` | AC2 `991226fe` | AC3 `7497f1aa` |
+| --- | --- | --- | --- |
+| Base | FAIL, 2 of 2 | not run: it compares with the base | FAIL |
+| Change | PASS, 2 of 2 | PASS | PASS |
+
+What the base said:
+
+- AC1: `asset.validate ACCESSOR_JOINTS_INDEX_DUPLICATE at /meshes/0/primitives/0/attributes/JOINTS_0` and `asset.validate ACCESSOR_WEIGHTS_NON_NORMALIZED at /meshes/0/primitives/0/attributes/WEIGHTS_0`, once a vertex. Its second test fails on the base because the base has no `import_keeps_repeated_joint` plant.
+- AC3: `the post with its repeat in JOINTS_1 was refused skin_influences at /meshes/0/primitives/0/attributes/WEIGHTS_1: WEIGHTS_1 gives vertex 0 of primitive 0/0 5 influences, past the 4 a skinned vertex may carry`, and the same with the repeat in `JOINTS_0`.
+
+On the change, the planted `import_keeps_repeated_joint` export is `failed` and names `ACCESSOR_JOINTS_INDEX_DUPLICATE`.
+
+## The unit tests
+
+| Tests | Base | Change |
+| --- | --- | --- |
+| `five_joint_slots_that_name_one_joint_twice_import_as_four_influences` | FAIL: 5 influences, past the 4 | PASS |
+| `four_joint_slots_that_name_one_joint_twice_draw_with_the_slots_the_file_holds` | FAIL: `max_influences` 4, not 3 | PASS |
+| `deep-canvas-scene3d`, `gltf::` and `skinning::` | not run | 28 of 28 |
+| `deep-show`, `export::gltf` | not run | 19 of 19 |
+
+## The walking person of #526
+
+87,078 vertices, 527 of which name a joint twice. Drawn at 640 × 360, every third frame of 171.
+
+| Check | Base | Change |
+| --- | --- | --- |
+| glTF export | refused, 1,054 errors | exported, 0 errors |
+| 57 frames, `final` and `linear` | - | the same 114 hashes as the base |
+| The exported file, drawn | nothing to draw | 57 of 57 `final` the same as the original's; 2 of 57 `linear` differ, by 0.00006 in one value each |
+| With 619 vertices filling five slots with four joints | refused, nothing drawn | 19 of 19 `final` the same as the original's; 1 of 19 `linear` differs |
+| A model whose 8-bit weights sum to 254 of 255 | refused, `ACCESSOR_WEIGHTS_NON_NORMALIZED` | exported, 0 errors |
+
+Adding the weights in the file, as an importer that joins every repeat would, also changes 2 of the 57 `linear` frames. So the import keeps the file's slots where it can draw them.
