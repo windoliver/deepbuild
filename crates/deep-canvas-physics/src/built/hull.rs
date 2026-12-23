@@ -3,6 +3,7 @@ use std::collections::BTreeSet;
 use super::geom::{add, closest_on_triangle, cross, dot, length, order, scaled, sub, unit, V3};
 
 pub const MAX_POINTS: usize = 64;
+const SAME_POINT: f64 = 0.0001;
 
 #[derive(Clone, Debug)]
 pub struct Face {
@@ -76,27 +77,60 @@ fn farthest(p: &[V3], score: impl Fn(V3) -> f64) -> (usize, f64) {
     best
 }
 
-pub fn hull(input: &[V3]) -> Option<Hull> {
-    let p = unique(input);
+fn spread(p: &[V3], i0: usize, far: impl Fn(&dyn Fn(V3) -> f64) -> usize) -> Option<[usize; 4]> {
     if p.len() < 4 {
         return None;
     }
-    let eps = tolerance(&p);
-    let i0 = 0;
-    let (i1, d1) = farthest(&p, |q| length(sub(q, p[i0])));
-    if d1 <= eps {
-        return None;
-    }
+    let eps = tolerance(p);
+    let off = |off: &dyn Fn(V3) -> f64| Some(far(off)).filter(|&i| off(p[i]) > eps);
+    let i1 = off(&|q| length(sub(q, p[i0])))?;
     let axis = sub(p[i1], p[i0]);
-    let (i2, d2) = farthest(&p, |q| length(cross(axis, sub(q, p[i0]))) / length(axis));
-    if d2 <= eps {
-        return None;
-    }
+    let i2 = off(&|q| length(cross(axis, sub(q, p[i0]))) / length(axis))?;
     let n = unit(cross(axis, sub(p[i2], p[i0])))?;
-    let (i3, d3) = farthest(&p, |q| dot(n, sub(q, p[i0])).abs());
-    if d3 <= eps {
-        return None;
+    let i3 = off(&|q| dot(n, sub(q, p[i0])).abs())?;
+    Some([i0, i1, i2, i3])
+}
+
+pub fn near(input: &[V3]) -> Option<Hull> {
+    let p = unique(input);
+    let sum = p.iter().fold([0.0; 3], |s, q| add(s, *q));
+    let middle = scaled(sum, 1.0 / p.len() as f64);
+    let far = |off: &dyn Fn(V3) -> f64| {
+        let out: Vec<f64> = p.iter().map(|q| off(*q)).collect();
+        let top = out.iter().copied().fold(0.0, f64::max);
+        let as_far = |i: &usize| out[*i] >= f64::max(top - SAME_POINT, 0.5 * top);
+        let from = |i: usize| length(sub(p[i], middle));
+        let farther = |a: usize, b: usize| if from(b) > from(a) { b } else { a };
+        (0..p.len()).filter(as_far).reduce(farther).unwrap_or(0)
+    };
+    let start = far(&|q| length(sub(q, middle)));
+    let mut kept = spread(&p, start, far)?.map(|i| p[i]).to_vec();
+    let mut most = vec![f64::INFINITY; p.len()];
+    loop {
+        let h = hull(&kept)?;
+        let mut top = (SAME_POINT, None);
+        for (most, q) in most.iter_mut().zip(&p) {
+            if *most > top.0 - SAME_POINT {
+                *most = h.outside(*q);
+                if *most > top.0 {
+                    top = (*most, Some(*q));
+                }
+            }
+        }
+        let Some(q) = top.1.filter(|_| kept.len() < MAX_POINTS) else {
+            return Some(h);
+        };
+        let over = |f: &Face, q: V3| dot(f.n, q) - f.d;
+        let highest = |a: &&Face, b: &&Face| over(a, q).total_cmp(&over(b, q));
+        let f = h.faces.iter().max_by(highest)?;
+        kept.push(p[far(&|q| over(f, q))]);
     }
+}
+
+pub fn hull(input: &[V3]) -> Option<Hull> {
+    let p = unique(input);
+    let eps = tolerance(&p);
+    let [i0, i1, i2, i3] = spread(&p, 0, |off| farthest(&p, off).0)?;
     let cell = largest_power_of_two_within(eps);
     let cells: Vec<Cell> = p
         .iter()
@@ -211,6 +245,17 @@ impl Hull {
         })
     }
 
+    pub fn grown(&self, by: f64) -> Vec<V3> {
+        let [low, high] = self.ends();
+        let out = |q: &V3| {
+            [0, 1, 2].map(|k| {
+                let (middle, half) = (0.5 * (low[k] + high[k]), 0.5 * (high[k] - low[k]));
+                middle + (q[k] - middle) * (1.0 + by / half)
+            })
+        };
+        self.points.iter().map(out).collect()
+    }
+
     pub fn thickness(&self) -> f64 {
         let through = |f: &Face| {
             let far = self.points.iter().map(|q| f.d - dot(f.n, *q));
@@ -232,6 +277,11 @@ impl Hull {
             .iter()
             .map(|f| dot(f.n, q) - f.d)
             .fold(f64::NEG_INFINITY, f64::max)
+    }
+
+    pub fn leaves_out(&self, points: &[V3]) -> f64 {
+        let out = points.iter().map(|q| self.outside(*q));
+        out.filter(|out| *out > SAME_POINT).fold(0.0, f64::max)
     }
 
     pub fn distance(&self, q: V3) -> f64 {
@@ -293,6 +343,10 @@ pub fn corners(planes: &[(V3, f64)], eps: f64) -> Option<Vec<V3>> {
 }
 
 pub fn outer(points: &[V3]) -> Option<Vec<V3>> {
+    let few = near(points)?;
+    if few.leaves_out(points) == 0.0 {
+        return Some(few.points);
+    }
     let full = hull(points)?;
     if full.points.len() <= MAX_POINTS {
         return Some(full.points);
@@ -345,20 +399,23 @@ pub fn outer(points: &[V3]) -> Option<Vec<V3>> {
 mod tests {
     use super::*;
 
-    #[test]
-    fn the_hull_of_a_turned_box_of_small_faces_is_the_whole_box() {
+    fn turned_box_of_small_faces() -> Vec<V3> {
         let turned = |[i, j, k]: [i32; 3]| {
             let [x, y, z] = [i, j, 2 * k].map(|c| f64::from(c) / 3.0);
             let (a, b) = (0.8 * x - 0.6 * y, 0.6 * x + 0.8 * y);
             [a, (12.0 * b - 5.0 * z) / 13.0, (5.0 * b + 12.0 * z) / 13.0]
                 .map(|c| f64::from(c as f32))
         };
-        let drawn: Vec<V3> = (0..64)
+        (0..64)
             .map(|c| [c % 4, c / 4 % 4, c / 16])
             .filter(|at| at.iter().any(|c| c % 3 == 0))
             .map(turned)
-            .collect();
-        let h = hull(&drawn).expect("a hull");
+            .collect()
+    }
+
+    #[test]
+    fn the_hull_of_a_turned_box_of_small_faces_is_the_whole_box() {
+        let h = hull(&turned_box_of_small_faces()).expect("a hull");
         let filled: f64 = h
             .faces
             .iter()
@@ -368,5 +425,11 @@ mod tests {
             })
             .sum();
         assert!((filled - 2.0).abs() < 1e-6, "{filled} m³ of 2 m³");
+    }
+
+    #[test]
+    fn a_turned_box_of_small_faces_is_written_with_eight_corners() {
+        let written = outer(&turned_box_of_small_faces());
+        assert_eq!(written.map(|p| p.len()), Some(8));
     }
 }

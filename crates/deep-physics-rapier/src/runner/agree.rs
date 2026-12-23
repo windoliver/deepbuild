@@ -10,6 +10,7 @@ use super::{refused, Run};
 use crate::shapes::{self, Resolved};
 
 const REPORTED: usize = 32;
+const BESIDE: f64 = 1e-6;
 
 fn world_of(call: &Value) -> Option<(&Value, &Value)> {
     let scene = call.get("scene")?;
@@ -28,9 +29,25 @@ fn placed(p: &Pose, v: V3) -> V3 {
     add(p.pos, rotate(quat(&p.rot), v))
 }
 
-fn hit_of(tris: &[[V3; 3]], from: V3, dir: V3) -> Option<f64> {
-    tris.iter()
-        .filter_map(|t| ray_triangle(from, dir, t[0], t[1], t[2]))
+fn beside(tris: &[[V3; 3]], dir: V3, middle: f64, [xs, zs]: [&[f64]; 2]) -> Vec<Vec<usize>> {
+    let mut near = vec![Vec::new(); xs.len() * zs.len()];
+    for (t, tri) in tris.iter().enumerate() {
+        let shade = tri.map(|v| sub(v, scaled(dir, (v[1] - middle) / dir[1])));
+        let spans = |k: usize, at: f64| {
+            let [a, b, c] = shade.map(|q| q[k]);
+            a.min(b).min(c) - BESIDE <= at && at <= a.max(b).max(c) + BESIDE
+        };
+        for j in (0..zs.len()).filter(|&j| spans(2, zs[j])) {
+            for i in (0..xs.len()).filter(|&i| spans(0, xs[i])) {
+                near[j * xs.len() + i].push(t);
+            }
+        }
+    }
+    near
+}
+
+fn hit_of<'a>(tris: impl Iterator<Item = &'a [V3; 3]>, from: V3, dir: V3) -> Option<f64> {
+    tris.filter_map(|t| ray_triangle(from, dir, t[0], t[1], t[2]))
         .min_by(f64::total_cmp)
 }
 
@@ -224,6 +241,12 @@ impl Run {
                 },
             );
             let reach = length(sub(hi, lo)) + 1.0;
+            let middle = 0.5 * (lo[1] + hi[1]);
+            let across = |k: usize| -> Vec<f64> {
+                let line = |i: usize| lo[k] + (hi[k] - lo[k]) * (i as f64 + 0.5) / n as f64;
+                (0..n).map(line).collect()
+            };
+            let (xs, zs) = (across(0), across(2));
             let ours = |q: &Query| {
                 b.query(q, u32::MAX)
                     .into_iter()
@@ -254,17 +277,16 @@ impl Run {
                 z
             };
             for g in grids() {
+                let near = beside(&tris, g.dir, middle, [&xs, &zs]);
                 for k in 0..n * n {
-                    let (i, j) = (k % n, k / n);
-                    let x = lo[0] + (hi[0] - lo[0]) * (i as f64 + 0.5) / n as f64;
-                    let z = lo[2] + (hi[2] - lo[2]) * (j as f64 + 0.5) / n as f64;
+                    let (x, z) = (xs[k % n], zs[k / n]);
                     let from = match g.name {
                         "down" => [x, hi[1] + 1.0, z],
-                        _ => sub([x, 0.5 * (lo[1] + hi[1]), z], scaled(g.dir, reach)),
+                        _ => sub([x, middle, z], scaled(g.dir, reach)),
                     };
                     let max = 2.0 * reach + (hi[1] - lo[1]);
                     rays += 1;
-                    let drawn_hit = hit_of(&tris, from, g.dir);
+                    let drawn_hit = hit_of(near[k].iter().map(|t| &tris[*t]), from, g.dir);
                     let shape_hit = ours(&Query::Ray {
                         from,
                         dir: g.dir,
@@ -326,4 +348,35 @@ fn names_len(call: &Value) -> usize {
     call.get("shapes")
         .and_then(Value::as_array)
         .map_or(1, Vec::len)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_ray_meets_the_same_triangle_among_those_beside_it_as_among_all() {
+        let mut seed = 1u32;
+        let mut next = || {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            f64::from(seed >> 20) / 2048.0 - 1.0
+        };
+        let mut corner = || [next(), next(), next()];
+        let tris: Vec<[V3; 3]> = (0..200)
+            .map(|_| {
+                let at = corner();
+                [corner(), corner(), corner()].map(|by| add(at, scaled(by, 0.25)))
+            })
+            .collect();
+        let lines: Vec<f64> = (0..16).map(|i| f64::from(i) / 8.0 - 1.0).collect();
+        for g in grids() {
+            let near = beside(&tris, g.dir, 0.0, [&lines, &lines]);
+            for (k, few) in near.iter().enumerate() {
+                let at = [lines[k % 16], 0.0, lines[k / 16]];
+                let from = sub(at, scaled(g.dir, 4.0));
+                let found = hit_of(few.iter().map(|t| &tris[*t]), from, g.dir);
+                assert_eq!(found, hit_of(tris.iter(), from, g.dir), "{} {k}", g.name);
+            }
+        }
+    }
 }

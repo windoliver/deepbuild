@@ -133,6 +133,7 @@ pub(crate) fn unbuilt(shapes: &BTreeMap<String, Shape>, id: &str, weighed: bool)
 #[cfg(test)]
 mod tests {
     use deep_canvas_physics::backend::{rotate, Backend, Targets};
+    use deep_canvas_physics::built::{geom::length, hull::outer};
     use deep_canvas_physics::caps::RAPIER3D;
     use deep_canvas_physics::roles::TABLE;
     use rapier3d::prelude::*;
@@ -147,6 +148,33 @@ mod tests {
         let corners = [[0.8, 0.6], [0.8, -0.6], [-0.8, 0.6], [-0.8, -0.6]];
         let below = corners.map(|[x, z]| [x, -0.3, z]);
         crowned.chain(below).collect()
+    }
+
+    #[test]
+    fn a_turned_box_of_small_faces_is_met_where_it_is_drawn() {
+        for turn in 1..=24 {
+            let by = [f64::from(turn) / 10.0, 0.3, -0.2, 1.0];
+            let size = by.iter().map(|c| c * c).sum::<f64>().sqrt();
+            let drawn: Vec<[f64; 3]> = (0..125)
+                .map(|c| [c % 5, c / 5 % 5, c / 25])
+                .filter(|at| at.iter().any(|i| i % 4 == 0))
+                .map(|at| [0, 1, 2].map(|k| [1.6, 0.4, 0.8][k] * (f64::from(at[k]) / 2.0 - 1.0)))
+                .map(|q| rotate(by.map(|c| c / size), q).map(|c| f64::from(c as f32)))
+                .collect();
+            let corners = outer(&drawn).expect("corners");
+            let built: Vec<Vector> = corners.iter().map(|p| v3(*p)).collect();
+            let hull = SharedShape::convex_hull(&built).expect("a hull");
+            for q in &drawn {
+                let far = length(*q);
+                let inwards = Ray::new(v3(q.map(|c| 2.0 * c)), v3(q.map(|c| -c / far)));
+                let met = exact_ray(&*hull, &Pose::IDENTITY, &inwards, 9.0);
+                let at = met.map(|i| f64::from(i.time_of_impact));
+                assert!(
+                    at.is_some_and(|t| (t - far).abs() < 1e-4),
+                    "turn {turn}: a ray meets the box at {at:?} m, and {q:?} is at {far} m"
+                );
+            }
+        }
     }
 
     #[test]

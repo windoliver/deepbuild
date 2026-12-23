@@ -2,6 +2,7 @@ use super::geom::{add, cross, dot, length, lerp, order, sub, unit, V3};
 
 pub type Polygon = Vec<V3>;
 pub type Cut = [Vec<Polygon>; 2];
+const SAME_PLANE: f64 = 1e-7;
 
 pub fn points(polygons: &[Polygon]) -> Vec<V3> {
     let mut p: Vec<V3> = polygons.iter().flatten().copied().collect();
@@ -71,7 +72,7 @@ pub fn split(polygons: &[Polygon], plane: (V3, f64), eps: f64) -> Cut {
 }
 
 pub fn planes(polygons: &[Polygon], eps: f64) -> Vec<(V3, f64)> {
-    let snap = |x: f64| (x / eps).round() * eps;
+    let snap = |x: f64| (x / SAME_PLANE).round() * SAME_PLANE;
     let mut planes: Vec<(V3, f64)> = polygons
         .iter()
         .filter_map(|p| facing(p, eps).map(|n| (n, dot(n, p[0]))))

@@ -116,6 +116,14 @@ impl<'a> Surface<'a> {
         .collect()
     }
 
+    pub fn solids(&self) -> Vec<Vec<Polygon>> {
+        let mut solids: BTreeMap<usize, Vec<Polygon>> = BTreeMap::new();
+        for (poly, s) in self.polygons.iter().zip(self.joined(|_| true)) {
+            solids.entry(s).or_default().push(poly.clone());
+        }
+        solids.into_values().collect()
+    }
+
     pub fn patches(&self) -> Vec<Cut> {
         let patch = self.joined(|f| f.turn > FOLDED_IN);
         let mut areas: BTreeMap<usize, f64> = BTreeMap::new();
