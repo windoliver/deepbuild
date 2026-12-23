@@ -123,20 +123,26 @@ async function waitForHub(path: string, deadline: number, again?: () => void): P
 
 /** A closed control connection alone isn't proof: another connection must no longer get a hello. */
 async function waitForStop(path: string, connection: Connection): Promise<void> {
-  const deadline = Date.now() + WAIT_MS;
-  const timeout = () => Error(`no answer within ${WAIT_MS} ms`);
+  const asked = Date.now();
+  let limit = WAIT_MS;
+  const left = () => Math.max(0, asked + limit - Date.now());
+  const timeout = () => Error(`no answer within ${limit} ms`);
   try {
     for (;;) {
       let timer: ReturnType<typeof setTimeout> | undefined;
       try {
         await Promise.race([
           connection.closed,
-          new Promise<never>((_, reject) => { timer = setTimeout(() => reject(timeout()), Math.max(0, deadline - Date.now())); }),
+          new Promise<never>((_, reject) => { timer = setTimeout(() => reject(timeout()), left()); }),
         ]);
+      } catch (error) {
+        if (limit !== WAIT_MS || await answers(path)) throw error;
+        limit = STATUS_REPLY_MS;
+        continue;
       } finally {
         clearTimeout(timer);
       }
-      const remaining = deadline - Date.now();
+      const remaining = left();
       if (remaining <= 0) throw timeout();
       try {
         // A still-answering peer is watched to closure. Silence is not proof that it stopped.
