@@ -72,7 +72,13 @@ fn live(b: &Baked, t: f64) -> Option<(Box3, f64, f64)> {
             if t - life >= last {
                 return None;
             }
-            Some((region(b.origin), t.min(life), inherited(b)))
+            let path = b.anchors.as_ref().and_then(|a| {
+                let born_in = a.bucket(t - life)..=a.bucket(t);
+                curve_box(a.at.get(born_in)?)
+            });
+            let [lo, hi] = path.unwrap_or([b.origin; 2]);
+            let births = [region(lo)[0], region(hi)[1]];
+            Some((births, t.min(life), inherited(b)))
         }
     }
 }
@@ -251,5 +257,36 @@ pub fn speed(b: &Baked, t: f64) -> f64 {
             amplitude,
             frequency,
         } => amplitude * frequency * deep_canvas::ops::TAU * 1.8,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::bounds;
+    use crate::particles::eval::{state, Anchors, Baked};
+    use crate::particles::spec;
+
+    #[test]
+    fn a_trail_left_behind_a_moving_emitter_lies_inside_its_bounds() {
+        let params = json!({"count": 16, "life": 1, "space": "world",
+            "motion": {"ballistic": {"velocity": [0, 0, 0], "gravity": [0, 0, 0], "drag": 0}},
+            "emit": {"shape": "point", "anchor": "rocket", "rate": 4, "span": 2}});
+        let smoke = spec::read(&json!({}), "smoke", &params).expect("params");
+        let mut b = Baked::new("smoke", smoke, 7, [1.8, 0.0, 0.0]);
+        let step = 0.25;
+        let at = (0..=8).map(|k| [step * f64::from(k), 0.0, 0.0]).collect();
+        b.anchors = Some(Anchors { step, at });
+        let mut trail: Vec<f64> = (0..b.spec.count)
+            .filter_map(|e| state(&b, e, 1.8))
+            .map(|s| s.pos[0])
+            .collect();
+        trail.sort_by(f64::total_cmp);
+        assert_eq!(trail, [1.0, 1.25, 1.5, 1.75]);
+        let [lo, hi] = bounds(&b, 1.8).expect("live particles");
+        let holds_the_last_second_alone =
+            (0.75..=1.0).contains(&lo[0]) && (1.75..=1.8).contains(&hi[0]);
+        assert!(holds_the_last_second_alone, "{lo:?} to {hi:?}");
     }
 }
