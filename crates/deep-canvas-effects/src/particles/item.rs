@@ -28,6 +28,7 @@ pub fn item_pos(scene: &Scene, id: &str) -> Option<V3> {
         .find(|s| s.id == id)
         .map(|s| [s.model[0][3], s.model[1][3], s.model[2][3]])
         .or_else(|| scene.others.iter().find(|o| o.id == id).map(|o| o.pos))
+        .or_else(|| scene.anchors.get(id).copied())
 }
 
 pub fn resampled(points: &[V3]) -> (Vec<V3>, f64) {

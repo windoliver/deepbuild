@@ -464,6 +464,25 @@ mod tests {
     }
 
     #[test]
+    fn an_emitter_follows_the_group_or_the_lamp_it_is_anchored_to() {
+        let mut doc = hall_with_two_droplet_items(Value::Null);
+        doc["items"]["carriage"] = json!({"id": "carriage", "name": "carriage", "order": "a7", "kind": "group@1",
+            "layer": "main", "params": {}, "at": {"pos": [4, 0, 0]}});
+        doc["items"]["lamp"] = json!({"id": "lamp", "name": "lamp", "order": "a8", "kind": "light.point@1",
+            "layer": "main", "parent": "carriage", "params": {"power": 800}, "at": {"pos": [0, 2, 0]}});
+        let mut emits_at = |anchor: &str| {
+            doc["items"]["first"]["params"]["emit"]["anchor"] = json!(anchor);
+            let look = Look3::read(&neutral_look(&doc)).expect("look");
+            let scene = evaluate(&doc, 0, &look, &mut Labels::new()).expect("scene");
+            item::prepare(&doc, &scene, "first").expect("first").origin
+        };
+        assert_eq!(
+            [emits_at("carriage"), emits_at("lamp")],
+            [[4.0, 0.0, 0.0], [4.0, 2.0, 0.0]]
+        );
+    }
+
+    #[test]
     fn a_stated_burst_in_world_space_stays_where_its_anchor_was_when_it_went_off() {
         let still = json!({"ballistic": {"velocity": [0, 0, 0], "gravity": [0, 0, 0], "drag": 0}});
         let mut doc = hall_with_two_droplet_items(Value::Null);

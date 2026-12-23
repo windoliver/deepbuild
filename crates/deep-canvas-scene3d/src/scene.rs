@@ -661,6 +661,7 @@ pub struct Scene {
     /// fog and environment; with none, the solids keep the fixed ambient term.
     pub sky: Option<crate::sky::Sky>,
     pub others: Vec<Other>,
+    pub anchors: BTreeMap<String, Vec3>,
     /// Each curve item's samples in world metres, closed ones back to their start (#420).
     pub curves: BTreeMap<String, Vec<Vec3>>,
     /// The core's glyph atlas pages the labels' glyphs sample, by page number.
@@ -1269,6 +1270,7 @@ mod cascades;
 mod chunked;
 mod holds_3d;
 pub mod mapped;
+mod other;
 mod probes;
 pub use holds_3d::{has_3d, holds_nothing_3d};
 mod puff;
@@ -2100,12 +2102,7 @@ fn evaluate_one(
                         Some("wave_field" | "plume" | "arc" | "airflow")
                     ) =>
                 {
-                    others.push(Other {
-                        id: id.clone(),
-                        kind: kind.to_string(),
-                        params: params.clone(),
-                        pos: origin(&world(&items, id)),
-                    });
+                    others.push(Other::placed(&items, id, kind, params));
                 }
                 "effect@1" => {
                     let f = crate::flare::parse(id, params, look)?;
@@ -2146,12 +2143,7 @@ fn evaluate_one(
                         pictured: &mut pictured,
                     },
                 )?,
-                _ => others.push(Other {
-                    id: id.clone(),
-                    kind: kind.to_string(),
-                    params: params.clone(),
-                    pos: origin(&world(&items, id)),
-                }),
+                _ => others.push(Other::placed(&items, id, kind, params)),
             }
             if proto {
                 protos.insert(id.clone(), layer.solids[before..].to_vec());
@@ -2529,6 +2521,7 @@ fn evaluate_one(
         painted,
         lights,
         sky,
+        anchors: other::anchors(&items, &others),
         others,
         light_cut: None,
         curves,
