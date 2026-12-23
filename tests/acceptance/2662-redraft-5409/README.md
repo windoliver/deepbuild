@@ -42,12 +42,11 @@ programs hold `i32.mul` and the mixer `f64.convert_i64_u`, so the golden's bake 
 
 ## Run them
 
-`[[test]] acceptance_2662_redraft_5409_goldens` and `acceptance_2662_redraft_5409_live_record` in
-`crates/deep-logic/Cargo.toml`.
+`[[test]] acceptance_2662_redraft_5409_goldens` in `crates/deep-logic/Cargo.toml`.
 
 ```sh
-CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 sh scripts/lease cargo test --locked -p deep-logic --test acceptance_2662_redraft_5409_goldens --test acceptance_2662_redraft_5409_live_record --no-run
-node scripts/throttle.mjs test --wait 60 -- cargo test --locked -p deep-logic --test acceptance_2662_redraft_5409_goldens --test acceptance_2662_redraft_5409_live_record
+CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 sh scripts/lease cargo test --locked -p deep-logic --test acceptance_2662_redraft_5409_goldens --no-run
+node scripts/throttle.mjs test --wait 60 -- cargo test --locked -p deep-logic --test acceptance_2662_redraft_5409_goldens
 ```
 
 `RUNS.txt` holds the recording run, the run at the base and the run on the twin, with the load.

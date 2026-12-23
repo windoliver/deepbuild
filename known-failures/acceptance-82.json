@@ -1,13 +1,6 @@
 {
   "skips": [
     {
-      "id": "tests/acceptance/82/status.test.ts › AC8 #82.d9567c35 an OSC 7501 program status never makes a claim or a verdict on its own › AC8 #82.d9567c35 item 71: an answer carrying a \"done\" status makes no claim and no verdict; a judged stop whose test run says \"done\" is still FAIL and sent back on R1",
-      "note": "",
-      "reason": "retired by #82's amended AC8 (#82.b6297cd7, now #82.d9567c35): this first draft never approves its repo's checks, yet waits for its control stop and its last stop to be held and sent back naming R1. Since #1833 (eaaf19155f) no stop is held and no verdict blocks until you approve a repo's checks, so both stops are let through (exit 0 after 6 ms at merge base cf269a7496, Spark run i2615b). It also sends the old status bytes ESC ] 7501 ; done BEL, which #2615's reader drops. It still runs, so the entry names its redraft and its run reads LISTED",
-      "approval": "the design's Dogfooding rule: a redraft that also fails on the work comes to you once, naming the criterion, the test and each redraft's outcome on the work, and the test stands until you answer. PR 5700's description was that ask; the owner answered \"1833 wins\" and then \"Approve A + B for 82 AC8\" (coordinator session, 2026-12-15): these six entries, and AC8 amended to #82.d9567c35 with a fresh blind first draft",
-      "redraft": "tests/acceptance/82-ac8/status.test.ts"
-    },
-    {
       "id": "tests/acceptance/82-redraft-2615/status.test.ts › #82.d9567c35 OSC 7501 program status is one more signal, never a claim or a verdict on its own › #82.d9567c35 a \"done\" report makes no claim on an answer, and neither \"done\" nor \"error\" changes a verdict its checks make",
       "note": "",
       "reason": "retired by #82's amended AC8 (#82.b6297cd7, now #82.d9567c35): this blind redraft approves cart's checks first, through the box's 'stop checking lint in repo' change, then waits for .deepbuild/done.yaml to hold no lint at all; the box takes lint off the done list and keeps its definition under checks (#3466), so every test reads BLOCKED at that wait, before any stop, at head, merge base and trial alike (Spark runs i2615c and i2615d, PR 5700), as #5369 found for 55-redraft-gate-b. Its one return to its drafting job is spent. It still runs, so the entry names its redraft and its run reads LISTED",
@@ -25,20 +18,6 @@
       "id": "tests/acceptance/82-redraft-2615/status.test.ts › #82.d9567c35 OSC 7501 program status is one more signal, never a claim or a verdict on its own › #82.d9567c35 planted program-status-verdicts: a hub that takes a report's state for the verdict fails on the failing claim's stop",
       "note": "",
       "reason": "retired by #82's amended AC8 (#82.b6297cd7, now #82.d9567c35): this blind redraft approves cart's checks first, through the box's 'stop checking lint in repo' change, then waits for .deepbuild/done.yaml to hold no lint at all; the box takes lint off the done list and keeps its definition under checks (#3466), so every test reads BLOCKED at that wait, before any stop, at head, merge base and trial alike (Spark runs i2615c and i2615d, PR 5700), as #5369 found for 55-redraft-gate-b. Its one return to its drafting job is spent. It still runs, so the entry names its redraft and its run reads LISTED",
-      "approval": "the design's Dogfooding rule: a redraft that also fails on the work comes to you once, naming the criterion, the test and each redraft's outcome on the work, and the test stands until you answer. PR 5700's description was that ask; the owner answered \"1833 wins\" and then \"Approve A + B for 82 AC8\" (coordinator session, 2026-12-15): these six entries, and AC8 amended to #82.d9567c35 with a fresh blind first draft",
-      "redraft": "tests/acceptance/82-ac8/status.test.ts"
-    },
-    {
-      "id": "tests/acceptance/82-redraft-2615b/status.test.ts › AC8 #82.d9567c35: an OSC 7501 program status counts as one more signal and never makes a claim or a verdict on its own › #82.d9567c35 OSC 7501 state=done in test output, a read file and the final words makes no claim or verdict: the judged stop is still FAIL and sent back naming R1, the answer is let through with no claim",
-      "note": "",
-      "reason": "retired by #82's amended AC8 (#82.b6297cd7, now #82.d9567c35): this second blind redraft never approves its repo's checks and waits for the judged stop to be held and sent back naming R1, and for its planted gates to fail naming the stop. Since #1833 (eaaf19155f) no stop is held until you approve a repo's checks, so every stop is let through (exit 0 after 7 to 12 ms at head c63ac53934, merge base cf269a7496 and trial 9b4c3ef4a9, Spark run i2615d). It still runs, so the entry names its redraft and its run reads LISTED",
-      "approval": "the design's Dogfooding rule: a redraft that also fails on the work comes to you once, naming the criterion, the test and each redraft's outcome on the work, and the test stands until you answer. PR 5700's description was that ask; the owner answered \"1833 wins\" and then \"Approve A + B for 82 AC8\" (coordinator session, 2026-12-15): these six entries, and AC8 amended to #82.d9567c35 with a fresh blind first draft",
-      "redraft": "tests/acceptance/82-ac8/status.test.ts"
-    },
-    {
-      "id": "tests/acceptance/82-redraft-2615b/status.test.ts › AC8 #82.d9567c35: an OSC 7501 program status counts as one more signal and never makes a claim or a verdict on its own › #82.d9567c35 a gate that takes OSC 7501 state=done for a claim, or for a pass, fails naming the stop",
-      "note": "",
-      "reason": "retired by #82's amended AC8 (#82.b6297cd7, now #82.d9567c35): this second blind redraft never approves its repo's checks and waits for the judged stop to be held and sent back naming R1, and for its planted gates to fail naming the stop. Since #1833 (eaaf19155f) no stop is held until you approve a repo's checks, so every stop is let through (exit 0 after 7 to 12 ms at head c63ac53934, merge base cf269a7496 and trial 9b4c3ef4a9, Spark run i2615d). It still runs, so the entry names its redraft and its run reads LISTED",
       "approval": "the design's Dogfooding rule: a redraft that also fails on the work comes to you once, naming the criterion, the test and each redraft's outcome on the work, and the test stands until you answer. PR 5700's description was that ask; the owner answered \"1833 wins\" and then \"Approve A + B for 82 AC8\" (coordinator session, 2026-12-15): these six entries, and AC8 amended to #82.d9567c35 with a fresh blind first draft",
       "redraft": "tests/acceptance/82-ac8/status.test.ts"
     }

@@ -8,13 +8,6 @@
       "redraft": "tests/acceptance/3607-redraft-b/ac04-twins.test.ts"
     },
     {
-      "id": "tests/acceptance/3607/ac05-labels.test.ts › AC5 #3607.811d1cd9 the diagram's value labels › AC5 #3607.811d1cd9 every value label is a bound value, and a planted label typed as \"0.26 A\" fails honest numbers, naming the item",
-      "note": "",
-      "reason": "retired by #3607: the first draft builds each plant from the clean expansion's derived items with their `layer` and sends it as a deep_show document, and the connection stamps an item's layer and refuses one in a payload (unknown_field at items/<id>/layer, `stamp` in crates/deep-canvas/src/show.rs), as it did at the base, so no program presents a plant: it fails there on the work at cf9c4dd66f, at diagram.value.2, before honest numbers runs. tests/acceptance/3607-redraft-b/ac05-values.test.ts is AC5's test, 2 of 2 on the work. It still runs, so the entry names its redraft and its run reads LISTED",
-      "approval": "the design's Dogfooding rule: a redraft that also fails on the work comes to you once, naming the criterion, the test and each redraft's outcome on the work; this entry and the PR's description are that ask, and merging is the answer (#3850). AC5's redrafts on the work at cf9c4dd66f: 3607-redraft-b passes both its tests; 3607-redraft-a passes its typed-label test and fails its label test only on the volts across the lamp circuit's switch, which #5620 publishes (2026-12-13)",
-      "redraft": "tests/acceptance/3607-redraft-b/ac05-values.test.ts"
-    },
-    {
       "id": "tests/acceptance/3607-redraft-a/ac05-values.test.ts › AC5 #3607.811d1cd9 a value label is a bound value, and a typed one fails honest numbers › AC5 #3607.811d1cd9 every value label of the diagram is a text@1 whose text is a bound value reading the frame's solve, and honest numbers raises nothing",
       "note": "",
       "reason": "retired by #3607 until #5620: it asks the label of the volts across the lamp circuit's switch to change when the switch turns on. A bound value reads only the arrays circuit.state@2 publishes, which hold each node's instantaneous volts and no rms; at 100 steps a second on 50 Hz every step falls on a zero crossing, so those read 0, and the diagram binds v as the part's i_rms × r, 0 V across a switch open or closed (ADR 0098). Every assertion before that one holds on the work at cf9c4dd66f: one counter label a part values names, no number_unsourced, 0.00 A and 0.26 A beside the lamp, each with its unit. tests/acceptance/3607-redraft-b/ac05-values.test.ts is AC5's test. It still runs, so the entry names its redraft and its run reads LISTED",

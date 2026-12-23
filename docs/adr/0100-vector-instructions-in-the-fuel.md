@@ -68,9 +68,9 @@ Status: accepted (#5365). The design states the outcome under Logic: sandbox (`d
 ## Tests these units contradict
 
 - **Three acceptance tests record seeded programs' fuel, and those programs hold `i32x4.splat`, `i32x4.extract_lane` and, in one, `i32x4.mul`.** Each passes at the merge base and, on these units, fails on those programs' fuel, not on what it tests:
-  - #5335's float-free programs (`5335-redraft-5408/float_free.rs`): 147 of 300 differ;
-  - #5367's programs without its instructions (`5367-redraft-5408/unchanged.rs`): 112 of 300;
-  - #5408's programs without `popcnt` or `ctz` (`5408/unchanged.rs`): 92 of 300.
+  - #5335's float-free programs: 147 of 300 differ;
+  - #5367's programs without its instructions: 112 of 300;
+  - #5408's programs without `popcnt` or `ctz`: 92 of 300.
 
-  Each is retired in `known-failures/` and redrafted blind at these units in `5335-redraft-5365/`, `5367-redraft-5365/` and `5408-redraft-5365/`.
+  Each was retired and redrafted blind; the tests that stand are `5335-redraft-5364/float_free.rs`, `5367-redraft-5364/unchanged.rs` and `5408-redraft-5364/unchanged.rs`.
 - **#214's Gray-Scott steps its 128 × 256 grid in `f64x2` lanes, four passes a step.** At the merge base a step charges 6,678,025 of its 8,000,000 `budget.fuel`. On these units it traps fuel at step 0, at that budget and at the 10,000,000 cap, so it writes no colors. The two tests in `214-redraft-5376/ac8-gray-scott.test.ts` and the one in `214-redraft-5674/ac9-taste.test.ts` take their surface from it. They are retired in `known-failures/`, and #5773 redrafts their criteria at these units.

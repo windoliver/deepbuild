@@ -1,1 +1,0 @@
-{ "alone": true, "why": "shared: its tests run a child Vitest of packages/hub/test/claim-replay.test.ts, which starts a real deep hub under /tmp and whose hook order races under load" }

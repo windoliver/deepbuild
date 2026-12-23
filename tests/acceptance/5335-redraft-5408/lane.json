@@ -1,1 +1,0 @@
-{ "alone": true, "why": "binary: deep-logic runs float_free.rs in its own Cargo test binary, building deep-logic's tests into this checkout's target/", "timed": [], "slow": [] }
