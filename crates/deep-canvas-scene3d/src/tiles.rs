@@ -161,6 +161,7 @@ mod tests {
             roll: [1.0, 0.0],
             near: 0.1,
             far: 0.0,
+            leaves_out: None,
         }
     }
 
