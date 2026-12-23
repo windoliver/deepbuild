@@ -1182,7 +1182,7 @@ fn every_float_sky_texel_reads_back_as_written_and_uploads_within_a_half_float_o
     };
     let values: Vec<f32> = (0..4096)
         .map(|_| next())
-        .chain([0.0, 1.0, 4.926, 49.0])
+        .chain([0.0, 1.0e-6, 3.0e-5, 1.0, 4.926, 49.0])
         .collect();
     let data: Vec<u8> = (values.iter())
         .flat_map(|v| [*v, *v * 0.5, *v * 2.0, 1.0])
@@ -1203,6 +1203,7 @@ fn every_float_sky_texel_reads_back_as_written_and_uploads_within_a_half_float_o
     }
     let (format, texel, bytes) = backdrop::upload(&frame, false);
     assert_eq!((format, texel), (wgpu::TextureFormat::Rgba16Float, 8));
+    assert_eq!(bytes.len(), 8 * values.len());
     for (k, v) in values.iter().enumerate() {
         for (c, want) in [*v, v * 0.5, v * 2.0, 1.0].into_iter().enumerate() {
             let at = 8 * k + 2 * c;
