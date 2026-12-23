@@ -9,6 +9,7 @@
 use deep_canvas::camera::{add, cross, dot, normalize, scale as mul, sub};
 use deep_canvas::document::entries_in;
 use deep_canvas::schedule::core_ops::{Fields, Transform};
+use deep_canvas_motion::doc::read as read_motion;
 use deep_canvas_scene3d::scene::{Affine3, Layer3, Line, Scene, Segment};
 use deep_effects_render::scene::Staged;
 use serde_json::{json, Map, Value};
@@ -947,6 +948,8 @@ fn motion_paths(doc: &Value, args: &ModeArgs) -> Result<Read, Value> {
         t += frame;
     }
     let frames: Vec<Vec<(String, V3)>> = times.iter().map(|t| at(*t)).collect::<Result<_, _>>()?;
+    let motion = doc.as_object().and_then(|d| read_motion(d).ok());
+    let channels = motion.map(|m| m.channels).unwrap_or_default();
     let mut out = Read::default();
     for id in &args.select {
         let mut samples = Vec::new();
@@ -962,15 +965,10 @@ fn motion_paths(doc: &Value, args: &ModeArgs) -> Result<Read, Value> {
             samples.push(json!({"t": t, "pos": p}));
         }
         // The keys of every channel whose target is this item.
-        let prefix = format!("items/{id}/");
-        let mut keys: Vec<i64> = entries_in(doc.get("channels"))
-            .filter(|(_, c)| {
-                c.get("target")
-                    .and_then(Value::as_str)
-                    .is_some_and(|t| t.starts_with(&prefix))
-            })
-            .flat_map(|(_, c)| entries_in(c.get("keys")))
-            .filter_map(|(_, k)| crate::hub::flicks(k.get("t")?.as_str()?))
+        let mut keys: Vec<i64> = channels
+            .iter()
+            .filter(|c| c.target.owner == *id)
+            .flat_map(|c| c.curve.keys.iter().map(|k| k.t))
             .filter(|t| (t0..=t1).contains(t))
             .collect();
         keys.sort_unstable();
@@ -1287,17 +1285,24 @@ mod tests {
     fn motion_paths_hold_one_place_a_frame_however_the_frame_rate_is_written() {
         let prism = json!({"id": "prism", "name": "prism", "order": "a001", "kind": "extrude@1",
             "params": {"outline": [[-0.4, -0.4], [0.4, -0.4], [0.4, 0.4], [-0.4, 0.4]], "depth": 0.5}, "at": {"pos": [-3, 0.25, 0]}});
+        let run = json!({"target": "items/prism/at/pos/0", "type": "f32", "keys": {
+            "k0": {"t": 0, "value": -3, "interp": "linear"}, "k1": {"t": "12f", "value": 0, "interp": "linear"}}});
         let call = json!({"select": ["prism"], "span": ["0s", "1s"]});
         let args = ModeArgs::read("motion_paths", call.as_object().expect("a call")).expect("args");
-        let places_in_a_second = |rate: Value| {
+        let places_and_ticks_in_a_second = |rate: Value| {
             let doc = json!({"format": 1, "profile": "scene", "title": "Slab", "size": [320, 180],
-                "transport": {"span": "1s", "frame_rate": rate}, "items": {"prism": prism}});
+                "transport": {"span": "1s", "frame_rate": rate}, "items": {"prism": prism},
+                "channels": {"run": run}});
             let read = motion_paths(&doc, &args).expect("paths");
-            read.rows[0]["samples"].as_array().map(Vec::len)
+            let times = |of: &str| -> Vec<i64> {
+                let rows = read.rows[0][of].as_array().into_iter().flatten();
+                rows.filter_map(|row| row["t"].as_i64()).collect()
+            };
+            (times("samples").len(), times("ticks"))
         };
         assert_eq!(
-            [json!([30, 1]), json!("30/1"), json!(30)].map(places_in_a_second),
-            [Some(31); 3]
+            [json!([30, 1]), json!("30/1"), json!(30)].map(places_and_ticks_in_a_second),
+            [(); 3].map(|()| (31, vec![0, 282_240_000]))
         );
     }
 }

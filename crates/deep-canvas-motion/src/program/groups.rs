@@ -412,14 +412,9 @@ impl Program {
                 json!({"driver": driver.id, "why": why}),
             )
         };
-        let frame_rate = doc
-            .get("transport")
-            .and_then(|t| t.get("frame_rate"))
-            .and_then(Value::as_array)
-            .and_then(|r| Some((r.first()?.as_u64()? as u32, r.get(1)?.as_u64()? as u32)))
-            .unwrap_or_default();
+        let transport = doc.get("transport").and_then(Value::as_object);
         let time = deep_canvas::grammar::TimeContext {
-            frame_rate,
+            frame_rate: doc::frame_rate_of(transport)?,
             ..Default::default()
         };
         let (text, lagged) =

@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use deep_canvas::document::{elements_in, entries_in};
+use deep_canvas::document::{elements_in, entries_in, frame_rate_of};
 use deep_canvas::expr::{Expr, Nothing};
 use deep_canvas_media::air::Air;
 use deep_canvas_media::analysis::onsets::{self, Method, Onset};
@@ -144,8 +144,8 @@ fn cue(d: &Value, c: &Value, strips: &mut [Strip]) -> Result<i64, String> {
     let at = (moment + offset) as i128;
     let lands = match c.get("land").and_then(Value::as_str).unwrap_or("frame") {
         "frame" => {
-            let (p, q) = doc::rate(d.pointer("/transport/frame_rate"))
-                .filter(|_| d.pointer("/transport/frame_rate").is_some())
+            let (p, q) = (d.get("transport").and_then(frame_rate_of))
+                .filter(|(p, q)| *p > 0 && *q > 0)
                 .ok_or("land: frame needs the transport's frame_rate")?;
             let frame = FLICKS as i128 * q as i128;
             // The first frame that shows the moment: ⌈t ÷ Δ⌉ · Δ, in integer arithmetic.
