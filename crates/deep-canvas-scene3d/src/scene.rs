@@ -1271,6 +1271,7 @@ mod chunked;
 mod holds_3d;
 pub mod mapped;
 mod other;
+pub(crate) use other::origin_at;
 mod probes;
 pub use holds_3d::{has_3d, holds_nothing_3d};
 mod puff;
@@ -1426,18 +1427,12 @@ fn evaluate_one(
     items.held = props::drawn(assets, &Around::new(map, &near, outlines), (program, t));
     let items = items;
     let mut volumes = BTreeMap::new();
-    let own = map
-        .get("size")
-        .and_then(Value::as_array)
-        .map(|s| s.as_slice());
-    let size = match (beside.size, own) {
-        (Some(size), _) if size[0] >= 1 && size[1] >= 1 => size,
-        (Some(_), _) => return refused("out_of_range", "size"),
-        (None, Some([w, h])) => match (num(Some(w)), num(Some(h))) {
-            (Some(w), Some(h)) if w >= 1.0 && h >= 1.0 => [w.round() as u32, h.round() as u32],
-            _ => return refused("out_of_range", "size"),
-        },
-        (None, _) => return refused("out_of_range", "size"),
+    let size = match beside.size {
+        Some(size) => Some(size).filter(|s| s[0] >= 1 && s[1] >= 1),
+        None => other::size(map),
+    };
+    let Some(size) = size else {
+        return refused("out_of_range", "size");
     };
 
     let mut layer_order: Vec<(&str, &str)> = map
@@ -2626,14 +2621,12 @@ fn evaluate_one(
     Ok(scene)
 }
 
-/// Item `id`'s world origin at `t`, through the chain its channels and parents give: what a
-/// wake reads at an earlier time, never an earlier frame.
-pub(crate) fn origin_at(doc: &Value, program: &Program, id: &str, t: i64) -> Vec3 {
-    origin(&world_at(doc, program, id, t))
-}
-
 /// Item `id`'s world transform at `t`, evaluated afresh (#450: a local trail's parent then).
 pub(crate) fn world_at(doc: &Value, program: &Program, id: &str, t: i64) -> Affine3 {
+    items_at(doc, program, t, |items| world(items, id))
+}
+
+fn items_at<T>(doc: &Value, program: &Program, t: i64, read: impl FnOnce(&Items<'_>) -> T) -> T {
     let mut state = program.state();
     program.evaluate_local(t, eval::Validity::Full, &mut state);
     let empty = Map::new();
@@ -2653,7 +2646,7 @@ pub(crate) fn world_at(doc: &Value, program: &Program, id: &str, t: i64) -> Affi
         Rests::All,
         &mut Vec::new(),
     );
-    world(&items, id)
+    read(&items)
 }
 
 use adjust::{faded3, groups_opacity};

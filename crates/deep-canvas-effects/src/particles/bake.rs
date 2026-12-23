@@ -474,12 +474,15 @@ mod tests {
             doc["items"]["first"]["params"]["emit"]["anchor"] = json!(anchor);
             let look = Look3::read(&neutral_look(&doc)).expect("look");
             let scene = evaluate(&doc, 0, &look, &mut Labels::new()).expect("scene");
-            let at = item::prepare(&doc, &scene, "first").expect("first").origin;
-            at.map(|c| (c * 1e6).round() / 1e6)
+            let local = item::prepare(&doc, &scene, "first").expect("first").origin;
+            let world = item::anchors(&doc, "first", anchor, 0.0)
+                .expect("placed")
+                .at[0];
+            [local, world].map(|at| at.map(|c| (c * 1e6).round() / 1e6))
         };
         assert_eq!(
             [emits_at("carriage"), emits_at("lamp"), emits_at("cam")],
-            [[4.0, 0.0, 0.0], [4.0, 2.0, 0.0], [0.0, 20.0, 60.0]]
+            [[4.0, 0.0, 0.0], [4.0, 2.0, 0.0], [0.0, 20.0, 60.0]].map(|at| [at, at])
         );
     }
 

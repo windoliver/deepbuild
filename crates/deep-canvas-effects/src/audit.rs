@@ -571,6 +571,20 @@ mod tests {
     }
 
     #[test]
+    fn particles_a_moving_camera_carries_out_of_the_declared_box_fail() {
+        let input = input(json!({"bounds": [[-1, -1, 5], [1, 1, 7]]}));
+        let mut d = doc("snow", 64, 0.3, None);
+        d["items"]["snow"]["params"]["emit"]["anchor"] = json!("cam");
+        let still = frames(&d, &input, &drawn("snow", 1.0, 0.1));
+        assert!(still.raised.is_empty(), "{:?}", codes(&still));
+        d["channels"] = json!({"dolly": {"target": "items/cam/params/position/0", "type": "f32",
+            "keys": {"k0": {"t": "0s", "value": 0, "interp": "linear"},
+                "k1": {"t": "1s", "value": 50, "interp": "linear"}}}});
+        let moving = frames(&d, &input, &drawn("snow", 1.0, 0.1));
+        assert_eq!(codes(&moving), [BOUNDS]);
+    }
+
+    #[test]
     fn overdraw_past_its_max_and_time_past_its_declaration_fail_on_the_passes_drawn() {
         let input = input(json!({"gpu_ms": 0.5}));
         let d = doc("smoke", 64, 0.0, None);
