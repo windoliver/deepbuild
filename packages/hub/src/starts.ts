@@ -524,6 +524,7 @@ export class Starts {
     if (agent !== undefined) try { process.kill(agent, 'SIGTERM'); } catch { /* gone */ }
     await sup.signal(s.run, 'SIGTERM').catch(() => undefined);
     await sup.cleanup(s.run).catch(() => undefined);
+    this.endCredential(s);
   }
 
   /**
