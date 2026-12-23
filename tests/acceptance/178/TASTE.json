@@ -2,18 +2,18 @@
   "issue": 178,
   "criterion": "#178.027ba4ac",
   "verdict": "looks_right",
-  "who": "The implementing agent (model Claude Opus 5.5), on the owner's delegation under AGENTS.md (a taste criterion is delegated; the owner overrules by reopening); not the owner's own call",
-  "when": "2026-12-21T03:03:00Z",
+  "who": "Claude (Opus 5.6), on the owner's delegation under AGENTS.md (a taste criterion is delegated; the owner overrules by reopening); not the owner's own call",
+  "when": "2026-12-23T02:05:24Z",
   "screenshots": {
-    "product-final.png": "36085089b3de6437eeaac19671ec844adc294c4b17cc8e075c63cdcf88e5d211",
-    "product-realtime.png": "e55fbd8ca695d8e7ecec50065be6deb9fef93fd8ee0af24a0578523e4bc4de39",
+    "product-final.png": "731a2a17f021c3c540f2f96dd6409b81ced115d22eafc91b4b29afb3de0ef0fa",
+    "product-realtime.png": "6aa71bd5159ec9ef654dbeb637c8209871cd6a72727e9fc8e62b1411ec735242",
     "white-furnace.png": "a30204cb61f8a5340166cb0d531236fb4aa25f1a5c7f41d5f17c826bdcc2b80b",
     "glass-prism.png": "55592e9666ff5128c005561ad5fef9595d5ac23e6e7e5dadca19c417ac95b06c"
   },
-  "note": "Checked each whole picture against the issue. product-final.png: the clear glass ball refracts the red cube and the floor behind it, the gold ball reflects the cube and the sun's highlight, the shadows are soft with darker contact under each object, and the sun's caustic through the glass is a soft bright patch on the floor in front of it. product-realtime.png: the same three objects, framing and sun at frame 150, so the two can be compared side by side. white-furnace.png: every pixel white; the furnace's shapes are invisible, as they should be at albedo 1 in a uniform environment of radiance 1. glass-prism.png: the prism splits the white line into separate red, green and blue lines, the order dispersion gives, on black. One small thing that doesn't make them wrong: at 1,024 samples with no denoiser, a fine grain stays on the floor next to the glass ball and on the gold ball, with a few faint specks on the cube and in the glass, from light focused through the glass. This call replaces the one of 2026-12-20T23:34:55Z, made before the glass table's finer quadrature: the product final changed in 91 of its 518,400 pixels, by 1 step of 255 at most, and the other three pictures are the same bytes.",
+  "note": "Checked each whole picture against the issue. product-final.png: the clear glass ball refracts the red cube and the floor behind it and shows the sun's reflections as small points, the gold ball reflects the cube and the sun's highlight, and the cube and the gold ball have soft shadows with darker contact under them. The glass ball has none, because glass casts no shadow by default. product-realtime.png: the same three objects, framing and sun at frame 150, so the two can be compared side by side. It has colored grain in the shadows and on the floor: the test's look takes one sample a pixel and the view has no earlier frame, so the traced light that #476 added shows its noise. white-furnace.png: every pixel white; the furnace's shapes are invisible, as they should be at albedo 1 in a uniform environment of radiance 1. glass-prism.png: the prism splits the white line into separate red, green and blue lines, the order dispersion gives, on black. This call replaces the one of 2026-12-21T03:03:00Z. The final changed because light behind clear glass used to count two or three times: the bright patch in front of the ball and the white specks around it came from that, and they're gone. The real-time frame changed when #476 landed on main; main's program without this change draws the same scene in the same bytes. The other two pictures are the same bytes.",
   "maker": {
     "agent": {
-      "model": "claude-opus-5-5",
+      "model": "claude-opus-5-6",
       "session": null
     }
   }

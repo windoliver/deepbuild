@@ -1,0 +1,86 @@
+[
+  {
+    "name": "before-and-after.png",
+    "bytes": 950725,
+    "sha256": "5e2ff1dc0d2467592bffe5ea2ef794ae407cb9f42d815bdf6f5b95a172c6233a",
+    "commit": "a51293f76586cb70afb96ba4222fd287fb740373"
+  },
+  {
+    "name": "before-bottle-final.png",
+    "bytes": 216305,
+    "sha256": "715d926a679e54c0d8b9f1efdf29f3e514f702b1cf9ec77f9c4975475d6cf15b",
+    "commit": "19a29e544c949481b60a2f824e26191acaec639c"
+  },
+  {
+    "name": "before-bottle-realtime.png",
+    "bytes": 145466,
+    "sha256": "9684b17990ffd630d7ee6bcf707874e8326172a110a8c81206c061fa5838a00d",
+    "commit": "19a29e544c949481b60a2f824e26191acaec639c"
+  },
+  {
+    "name": "before-checker-wall-final.png",
+    "bytes": 6965,
+    "sha256": "07107b072cbbc419bfa4dddbed9e2dde28938b11b4e93de71f429d93074b960c",
+    "commit": "19a29e544c949481b60a2f824e26191acaec639c"
+  },
+  {
+    "name": "before-grid-lines-final.png",
+    "bytes": 9909,
+    "sha256": "b96a7d47405f8cc8d762d1fb79eb93b3771f516d22f796fba4d808f3373cbf6e",
+    "commit": "19a29e544c949481b60a2f824e26191acaec639c"
+  },
+  {
+    "name": "before-patterned-shadow-final.png",
+    "bytes": 1049236,
+    "sha256": "3d12a960ed808d7ce4235e603deb446be742deae806dcafd723fec53f7c36875",
+    "commit": "19a29e544c949481b60a2f824e26191acaec639c"
+  },
+  {
+    "name": "bottle-final.png",
+    "bytes": 293121,
+    "sha256": "62c3e9198cb9c386a0e5bc02e2f0f665344ed2502a3aeae7256d37ed4b2eb1fb",
+    "commit": "19a29e544c949481b60a2f824e26191acaec639c"
+  },
+  {
+    "name": "bottle-realtime.png",
+    "bytes": 154173,
+    "sha256": "21ef0590f0f82bc5b7d352703aa552d84d9839b9a63ae5b6922abec37f105025",
+    "commit": "19a29e544c949481b60a2f824e26191acaec639c"
+  },
+  {
+    "name": "checker-wall-final.png",
+    "bytes": 8693,
+    "sha256": "d79b9f25811f62eb32f0d2a655c4dcf6b1564ec194763483900a986baa349b34",
+    "commit": "19a29e544c949481b60a2f824e26191acaec639c"
+  },
+  {
+    "name": "checker-wall-realtime.png",
+    "bytes": 8693,
+    "sha256": "d79b9f25811f62eb32f0d2a655c4dcf6b1564ec194763483900a986baa349b34",
+    "commit": "19a29e544c949481b60a2f824e26191acaec639c"
+  },
+  {
+    "name": "grid-lines-final.png",
+    "bytes": 121267,
+    "sha256": "056c21006d3bdebe5c0fc305d53ea2cc7c0636254b2a7404fa4bbe9c42213e74",
+    "commit": "19a29e544c949481b60a2f824e26191acaec639c"
+  },
+  {
+    "name": "grid-lines-realtime.png",
+    "bytes": 102114,
+    "sha256": "feba247013e0d8431703491d4fc8060fa9932fe23b681fc7e017848adf861220",
+    "commit": "19a29e544c949481b60a2f824e26191acaec639c"
+  },
+  {
+    "name": "patterned-shadow-final.png",
+    "bytes": 284625,
+    "sha256": "109d844b47d68ad5386cc3903fd2e8288a3c978baad204aa8684cc0c409807e2",
+    "commit": "88fa4e111fb5c04a6e69284b788ef11b84684b7b"
+  },
+  {
+    "name": "patterned-shadow-realtime.png",
+    "bytes": 260425,
+    "sha256": "c62e2f5f090cc4ad2d560501478b276d51d3b3665ba8ad85886c9716d25a17a9",
+    "commit": "19a29e544c949481b60a2f824e26191acaec639c"
+  }
+]
