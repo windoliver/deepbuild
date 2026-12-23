@@ -18,6 +18,12 @@
     "commit": "b4cfe3539df7b5582f4faae22cee118e5a84b1ab"
   },
   {
+    "name": "brushed-metal-web-page.png",
+    "bytes": 155957,
+    "sha256": "2a7f4c25626462148282946790aaeeb8e975a2e727d4cfdfd234fd64a82c3013",
+    "commit": "b9f88acd096205f0cb126fcdad0a51d007570b88"
+  },
+  {
     "name": "shelf-realtime.png",
     "bytes": 949633,
     "sha256": "0ff3dd535b8d95ebe9b78fdc564feddc969c792c738ca60e5f57db6dfdd9356e",
