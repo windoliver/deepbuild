@@ -88,3 +88,4 @@ port.on('message', (job: Job | 'stuck') => {
   helper.stdin.write(job.header);
   helper.stdin.write(Buffer.from(input, 0, job.size));
 });
+start();

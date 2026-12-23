@@ -12,7 +12,7 @@ import type { Row as ListRow } from './rows.js';
 import { typed, visible } from './visible.js';
 import { startOf } from './wire.js';
 
-const USAGE = 'Usage: deep inbox [--json]\n       deep inbox answer <ask> [--] <option>\n       deep inbox hand-on <ask> <person> --why <line>\n       deep inbox undo <ask>\n       deep inbox save <offer>';
+const USAGE = 'Usage: deep inbox [--json]\n       deep inbox answer <ask> [--rows <n,...>] [--] <option>\n       deep inbox hand-on <ask> <person> --why <line>\n       deep inbox undo <ask>\n       deep inbox save <offer>';
 /** One line of output: an ask's, a plan's or a call's text comes from the record, so it prints through `visible` (#1510). */
 const say = (line: string): void => void process.stdout.write(`${visible(line)}\n`);
 /** Refusals of what you typed: nothing ran. */
@@ -36,6 +36,9 @@ export async function inboxCommand(args: readonly string[], setUp: () => Promise
   const saving = args[0] === 'save';
   const handing = args[0] === 'hand-on';
   if (handing) args = args.length === 5 && args[3] === '--why' ? [args[0]!, args[1]!, args[2]!, args[4]!] : [];
+  const at = answering ? args.indexOf('--rows') : -1;
+  const rows = at > 0 && args[at - 1] !== '--' ? (args[at + 1] ?? '').split(',').map(Number) : undefined;
+  if (rows) args = rows.every((n) => Number.isSafeInteger(n) && n > 0) ? args.filter((_, i) => i !== at && i !== at + 1) : [];
   // `--` before the option ends the flags, so an option that starts with `-` is read as typed (#2563).
   const ended = answering && args.length === 4 && args[2] === '--';
   if (ended) args = [args[0]!, args[1]!, args[3]!];
@@ -54,7 +57,7 @@ export async function inboxCommand(args: readonly string[], setUp: () => Promise
     // Only an answer or an undo is judged by the peer check, so only they pay for the `ps` that names this process.
     const peer = answering || undoing || saving || handing ? { pid: process.pid, start: (await startOf(process.pid)) ?? '' } : undefined;
     reply = answering
-      ? await withPrompt(() => write(socket, token, 'ask.answer', { ask: args[1], option: args[2] }, peer))
+      ? await withPrompt(() => write(socket, token, 'ask.answer', { ask: args[1], option: args[2], ...(rows ? { rows } : {}) }, peer))
       : undoing ? await withPrompt(() => write(socket, token, 'ask.undo', { ask: args[1] }, peer))
       : saving ? await withPrompt(() => write(socket, token, 'offer.save', { offer: args[1] }, peer))
       : handing ? await withPrompt(() => call(socket, token, 'ask.hand_on', { ask: args[1], to: args[2], why: args[3] }, peer))
