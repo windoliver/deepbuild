@@ -82,6 +82,19 @@ fn uid() -> u32 {
     std::fs::metadata(home()).map(|m| m.uid()).unwrap_or(0)
 }
 
+fn under_temp(path: &Path) -> bool {
+    let real = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_owned());
+    let temps: Vec<PathBuf> = [std::env::temp_dir(), "/tmp".into(), "/var/folders".into()]
+        .iter()
+        .flat_map(|temp| [temp.clone(), real(temp)])
+        .collect();
+    [path.to_owned(), real(path)].iter().any(|path| {
+        path.ancestors()
+            .skip(1)
+            .any(|above| temps.iter().any(|temp| temp == above))
+    })
+}
+
 fn ended(mut child: Child) -> bool {
     let by = Instant::now() + Duration::from_secs(10);
     while Instant::now() < by {
@@ -245,6 +258,12 @@ fn restart() {
     let file = file.to_string_lossy();
     let started = match std::env::var("DEEP_HUB_LAUNCHER") {
         Ok(launcher) if !launcher.is_empty() => ran(&launcher, &[&file]),
+        _ if cfg!(target_os = "macos") && under_temp(&home()) => {
+            if let Ok(mut state) = STATE.lock() {
+                state.note = Some(copy::fill("hub_down.temp_home", &[&home().display()]));
+            }
+            return;
+        }
         _ => {
             let domain = format!("gui/{}", uid());
             ran(
@@ -503,6 +522,40 @@ mod tests {
         assert!(
             ended > started,
             "the work ended and the window wasn't drawn again: {started} draws before, {ended} after"
+        );
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_restart_is_refused_only_in_a_home_under_a_temp_folder_and_says_why() {
+        const NAME: &str =
+            "hub_down::tests::a_restart_is_refused_only_in_a_home_under_a_temp_folder_and_says_why";
+        const HOMES: [&str; 2] = ["/private/var/folders/no-such-home", "/no-such-home"];
+        if std::env::var("HOME").is_ok_and(|home| HOMES.contains(&home.as_str())) {
+            super::restart();
+            let note = STATE.lock().unwrap_or_else(|e| e.into_inner()).note.clone();
+            println!("\nNOTE {}", note.unwrap_or_default());
+            return;
+        }
+        let notes = HOMES.map(|home| {
+            let ran = std::process::Command::new(std::env::current_exe().expect("this test"))
+                .args(["--exact", "--nocapture", NAME])
+                .env("HOME", home)
+                .env_remove("DEEP_HUB_LAUNCHER")
+                .env_remove("DEEP_APP_TEST_LOGIN_SERVICE")
+                .output()
+                .expect("the test runs itself in that home");
+            let said = String::from_utf8_lossy(&ran.stdout);
+            let note = said.lines().find_map(|line| line.strip_prefix("NOTE "));
+            note.unwrap_or(&said).to_owned()
+        });
+        assert_eq!(
+            notes,
+            [
+                "The hub wasn't restarted: this home, /private/var/folders/no-such-home, is under a temp folder, and its hub would keep the one login service every home shares, even after that folder is gone.",
+                "The restart didn't bring the hub back within 10 s: The hub's login service isn't loaded.",
+            ],
+            "what the page says after Restart the hub in {HOMES:?}"
         );
     }
 

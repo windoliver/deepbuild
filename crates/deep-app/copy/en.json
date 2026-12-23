@@ -235,6 +235,7 @@
   "hub_down.not_loaded": "The hub's login service isn't loaded.",
   "hub_down.program": "The program the hub's login service runs is gone: {0}",
   "hub_down.restart": "Restart the hub",
+  "hub_down.temp_home": "The hub wasn't restarted: this home, {0}, is under a temp folder, and its hub would keep the one login service every home shares, even after that folder is gone.",
   "hub_down.update": "Update the hub",
   "hub_down.update_stopped": "The update stopped: {0}",
   "hub_down.updating": "Updating the hub to this app's version…",

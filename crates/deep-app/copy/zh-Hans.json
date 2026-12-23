@@ -863,6 +863,10 @@
     "text": "重新启动中心",
     "source": "2afe87316594f5592b2118dd22e5e537e8f2fbdec2b9cfe10dc5ebe025f805ef"
   },
+  "hub_down.temp_home": {
+    "text": "中心没有重新启动：个人文件夹 {0} 位于临时文件夹中，它的中心会一直占用所有个人文件夹共用的唯一登录服务，即使该文件夹已不存在。",
+    "source": "d4f1a3507ddbf3b020f895f2bec889e7a8f0d5ac32a880279fd4eafdbf8f3707"
+  },
   "hub_down.update": {
     "text": "更新中心",
     "source": "f4cbd2f6f0e3391808fc2c8a73aca22335ab115dc49bc050dea8e3a8ceaaea36"
