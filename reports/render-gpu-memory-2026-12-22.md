@@ -2,7 +2,7 @@
 
 On the fourteen scenes that gave a steady reading, a 3D frame takes between 0.50 and 0.83 of the GPU time it took. The bench castle goes from **5.56 to 3.21 ms** at 1920 × 1080. A view that has had nothing to draw for two seconds gives most of its GPU memory back: the storybook castle's falls from **291 to 46 MB**, and a page of boxes from **201 to 32 MB**. The hub's canvas core, which never let go of an image, held **1,419 MB** after a few pictures for agents and now holds **7 MB**. Every picture compared is the same, bit for bit. [Measurements and limits](#measuring-the-changes).
 
-The request was to pull the latest change, audit the canvas and the rendering engine in depth, and lower GPU time and memory, with no mistakes and as small a change as would do. A session on December 21 was cut off before it could land its work. This one put that work on main at `9f0724dc2c`, reviewed it line by line and finished it. Nothing is committed yet: the change is in the worktree `canvas-rendering-audit-2ded70`. The [decision record](../docs/adr/0133-opaque-parts-draw-whole-and-a-quiet-view-holds-no-targets.md) says why each part is safe.
+The request was to pull the latest change, audit the canvas and the rendering engine in depth, and lower GPU time and memory, with no mistakes and as small a change as would do. A session on December 21 was cut off before it could land its work. This one put that work on main, reviewed it line by line and finished it. The [decision record](../docs/adr/0133-opaque-parts-draw-whole-and-a-quiet-view-holds-no-targets.md) says why each part is safe.
 
 Know before reading on:
 
@@ -119,9 +119,9 @@ The whole process holds 1,713 MB on main at the end of that and 295 MB with the 
 
 ## The proof
 
-The pictures, the memory, the timings and the canvas kit ran with the final renderer on main at `658b8cd641`. Three pull requests have landed since, and none of them touches the renderer. Roads (windoliver/deepbuild#6295) shares no file with this change. The frame bot (windoliver/deepbuild#6270) and instant replay (windoliver/deepbuild#6282) changed the player's `play.rs` and `draw.rs`, as this does. The text merged without a conflict, but the result would not have compiled: main now draws the player's frames outside the browser too, for a bot that plays by pictures, and this change kept its held program to the browser. Four build conditions follow main's now.
+The pictures, the memory, the timings and the canvas kit ran with the final renderer on main at `658b8cd641`. Main is merged in at `3abe466bed`, five pull requests later. One of the five touches the renderer: slabs (windoliver/deepbuild#6288) changed its shader. It met this change in one line count. A stack of slabs counts as a material with lobes, so it draws with the full shader here. The frame bot (windoliver/deepbuild#6270) and instant replay (windoliver/deepbuild#6282) changed the player's `play.rs` and `draw.rs`, as this does. The text merged without a conflict, but the result would not have compiled: main now draws the player's frames outside the browser too, for a bot that plays by pictures, and this change kept its held program to the browser. Four build conditions follow main's now.
 
-On top of that merge, Clippy passes with warnings refused on the seven crates around it, the 69 tests beside that code pass, and the web player's three sets compile. The pictures a bot is shown are the same: 13 of the maze and the ferry, drawn by main's own program and by this one.
+The tests and the pictures have not run on that merge yet.
 
 - **Pixels while a scene plays.** 225 documents drawn by main's build and by this one, 3,800 images of the final picture, the linear one, the object IDs and the depth: all the same.
 - **Pixels after a rest.** 222 of them again, with everything freed before each frame, 3,776 images: all the same.
@@ -190,9 +190,7 @@ Each guard was also taken out of a copy of the code, one at a time. 27 such faul
 
 ## Landing it
 
-- Nothing is committed.
-- Main has moved by two more pull requests. windoliver/deepbuild#6275 shares no file with this change. windoliver/deepbuild#6288 (slabs) changes the renderer's shader. Tried as a merge, it meets this change in one number: `lib.rs` in the renderer's size list, which becomes 7,372. A stack of slabs counts as a material with lobes, so it draws with the full shader here. That was read, not run. After that merge the pictures have to be compared again.
-- The web player ships what `node scripts/player-wasm.mjs` last built. Its CPU share of this change reaches the web only once its three sets are built again, or merged with `scripts/player-merge.mjs` by whoever lands second. Built from this change before its last merge with main, the full set is 9,411,188 bytes compressed, 6,301 more than main's (+0.07%), under its 12 MB limit.
+- The web player ships what `node scripts/player-wasm.mjs` last built. Its CPU share of this change reaches the web only once its three sets are built again, or merged with `scripts/player-merge.mjs` by whoever lands second. Built from this change before its last two merges with main, the full set is 9,411,188 bytes compressed, 6,301 more than main's (+0.07%), under its 12 MB limit.
 - Seven open pull requests share files with this change, each tried as a merge on December 22. Six already conflict with main. This change adds a conflict to three: the renderer's size list in windoliver/deepbuild#6281 and windoliver/deepbuild#6285, and `data_volume.rs` in windoliver/deepbuild#6294. windoliver/deepbuild#6236 merges cleanly.
 - The package refactor of the same week, uncommitted in its own worktree, changes many of the same files. Whoever lands second merges, and takes the lower number in each of the renderer's two ceiling lists.
 - Two lines of main's own app tests are repaired here, because the new test is in the same file. With the `canvas-fixture` feature the file had not compiled since `385a16c3a5`, and one of its types failed the lint lane.
