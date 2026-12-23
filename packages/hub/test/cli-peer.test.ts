@@ -69,14 +69,14 @@ it('a process in an agent session\'s tree is refused land.round, land.judge, wor
 it('a drain taken on a connection the hub greeted while it started is held by the process the OS reports', async () => {
   await withHub(async (root, _home, hub) => {
     const socket = join(root, 'hub.sock');
-    const token = readFileSync(join(root, 'control.token'), 'utf8').trim();
+    const connected = () => client(socket, readFileSync(join(root, 'control.token'), 'utf8').trim());
     let drained: Promise<unknown> | undefined;
     await hub.restart({}, () => {
       drained = vi.waitFor(() => { if (!existsSync(socket)) throw Error("the hub's socket isn't there yet"); }, { timeout: 60_000, interval: 5 })
-        .then(async () => (await client(socket, token))('hub.drain', { on: true }));
+        .then(async () => (await connected())('hub.drain', { on: true }));
     });
     await drained;
-    const health = await (await client(socket, token))('hub.health', {});
+    const health = await (await connected())('hub.health', {});
     expect((health.drain as { holder: { pid: number } | null }).holder?.pid).toBe(process.pid);
   });
 }, 600_000);
