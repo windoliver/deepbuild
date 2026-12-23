@@ -9,7 +9,7 @@ import { STATE, storyGraph } from './story-graph.mjs';
 const assembler = process.argv[2];
 if (!assembler) throw Error('usage: node scripts/story-pack.mjs <assembler>');
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..');
-const OUT = join(REPO, 'packs', 'story-1.0.0');
+const OUT = join(REPO, 'packs', 'story-1.0.0'), LAYOUT = join(REPO, 'crates', 'deep-canvas-sandbox', 'layouts');
 for (const d of ['objects', 'fixtures', 'data']) rmSync(join(OUT, d), { recursive: true, force: true });
 for (const f of readdirSync(join(OUT, 'src'))) if (f.endsWith('_own.wat') || f === 'drive.wat') rmSync(join(OUT, 'src', f));
 
@@ -58,9 +58,9 @@ function library(file, cfgs) {
 const refAsset = library('story_ref', []);
 const plantAsset = Object.fromEntries(PLANTS.map((p) => [p, library(p, [p])]));
 
-function assembled(name, form = []) {
+function assembled(name, form = [], from = join(OUT, 'src')) {
   const bytes = scratch((dir) => {
-    const run = spawnSync(assembler, [dir, ...form, join(OUT, 'src', `${name}.wat`)], { encoding: 'utf8' });
+    const run = spawnSync(assembler, [dir, ...form, join(from, `${name}.wat`)], { encoding: 'utf8' });
     if (run.status !== 0) throw Error(`${name} doesn't assemble: ${run.stderr}`);
     return readFileSync(join(dir, `${name}.wasm`));
   });
@@ -269,25 +269,23 @@ const libs = Object.fromEntries([[LIBRARY, refAsset], ...Object.entries(plantAss
   `${lib}@1.0.0`, { asset, exports: NAMES, fixtures: [ownFixture(lib, asset)], ...(lib === LIBRARY ? { implements: [INTERFACE] } : {}) },
 ]));
 
-const twin = (name, bytes) => put(`data/${name}.stg`, bytes);
-const small = (change) => {
-  const g = {
-    speakers: [speaker(1)], starts: [0],
-    nodes: [{ speaker: 0, line: 1, length: 1, choices: [{ text: 2, to: 1 }] }, { speaker: 0, line: 3, length: 1 }],
-    objectives: [{ source: { speaker: 0 }, hint: 4 }],
-  };
-  change(g);
-  return storyGraph(g);
+const soundGraph = storyGraph({
+  speakers: [speaker(1), speaker(7)], starts: [0],
+  nodes: [{ speaker: 0, line: 1, length: 1, choices: [{ text: 2, to: 1 }] }, { speaker: 0, line: 3, length: 1 }, { speaker: 1, line: 5, length: 1 }],
+  barks: [{ situation: 0, speaker: 1, lines: [2], priority: 0, cooldown: 0 }],
+  objectives: [{ source: { speaker: 0 }, hint: 4 }],
+});
+writeFileSync(join(LAYOUT, 'story_graph.stg'), soundGraph);
+const CHOICE_TO = 180, BARK_SPEAKER = 3044, SOURCE = 3136;
+const twin = (name, offset, value) => {
+  const bytes = Buffer.from(soundGraph);
+  bytes.writeInt32LE(value, offset);
+  return put(`data/${name}.stg`, bytes);
 };
-const twins = [
-  twin('no_source', small((g) => { g.objectives[0].source = null; })),
-  twin('unreached', small((g) => { g.nodes.push({ speaker: 0, line: 5, length: 1 }); })),
-  twin('past_end', small((g) => { g.nodes[0].choices.push({ text: 6, to: 2 }); })),
-  twin('not_theirs', small((g) => { g.speakers.push(speaker(7)); g.barks = [{ situation: 0, speaker: 1, lines: [1], priority: 0, cooldown: 0 }]; })),
-];
+const twins = [twin('no_source', SOURCE, 0), twin('unreached', CHOICE_TO, -1), twin('past_end', CHOICE_TO, 3), twin('not_theirs', BARK_SPEAKER, 0)];
 
 const fixtures = [talkFixture, ...lineFixtures, laterFixture, cooldownFixture];
-const doc = readFileSync(join(OUT, 'src', 'story_graph.txt'), 'utf8').trim();
+const doc = readFileSync(join(LAYOUT, 'story_graph.txt'), 'utf8').trim();
 const manifest = {
   name: 'story', version: '1.0.0', license: 'Apache-2.0',
   description: 'Talk, barks and objectives for story games (#6004): story.lib@1 steps a conversation node by node with choices listed by the values at the step their node is entered, picks a bark for a situation by priority, cooldown and the run\'s seed without cutting off a line being said, and keeps objectives that name who gave them. Its graph is story.graph@1, copy keys and numbers only; its state is story.state@1. Its reference library is story.ref, and every planted library fails a fixture. Written by scripts/story-pack.mjs; the library is src/story.rs and each program\'s text is in src/.',
@@ -298,7 +296,7 @@ const manifest = {
       digest: sha256(canonical({ exports: EXPORTS, layout: STATE_LAYOUT, fixtures })),
     },
   },
-  layouts: { [GRAPH_LAYOUT]: { validator: assembled('story_graph'), max_bytes: 4_142_720, twins, doc } },
+  layouts: { [GRAPH_LAYOUT]: { validator: assembled('story_graph', [], LAYOUT), max_bytes: 4_142_720, twins, doc } },
   libs,
   assets,
 };

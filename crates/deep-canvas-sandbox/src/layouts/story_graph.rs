@@ -1,15 +1,9 @@
 use super::Layout;
 
-macro_rules! data {
-    ($name:literal) => {
-        include_bytes!(concat!(
-            "../../../../packs/story-1.0.0/data/",
-            $name,
-            ".stg"
-        ))
-        .to_vec()
-    };
-}
+const SOUND: &[u8] = include_bytes!("../../layouts/story_graph.stg");
+const CHOICE_TO: usize = 180;
+const BARK_SPEAKER: usize = 3_044;
+const SOURCE: usize = 3_136;
 
 const SPEAKER: u64 = 8;
 const VALUE: u64 = 16;
@@ -29,19 +23,25 @@ pub(super) fn layout() -> Layout {
             + BARK * 1_024
             + OBJECTIVE * 256
             + 4 * 16,
-        doc: include_str!("../../../../packs/story-1.0.0/src/story_graph.txt").trim_ascii_end(),
-        program: |_| include_str!("../../../../packs/story-1.0.0/src/story_graph.wat").to_string(),
+        doc: include_str!("../../layouts/story_graph.txt").trim_ascii_end(),
+        program: |_| include_str!("../../layouts/story_graph.wat").to_string(),
         twins: || {
             vec![
-                data!("no_source"),
-                data!("unreached"),
-                data!("past_end"),
-                data!("not_theirs"),
+                changed(SOURCE, 0),
+                changed(CHOICE_TO, -1),
+                changed(CHOICE_TO, 3),
+                changed(BARK_SPEAKER, 0),
             ]
         },
-        fixtures: || vec![data!("talk"), data!("barks")],
+        fixtures: || vec![SOUND.to_vec()],
         field,
     }
+}
+
+fn changed(at: usize, to: i32) -> Vec<u8> {
+    let mut bytes = SOUND.to_vec();
+    bytes[at..at + 4].copy_from_slice(&to.to_le_bytes());
+    bytes
 }
 
 fn named(at: u64, names: &[(u64, &str)]) -> String {
