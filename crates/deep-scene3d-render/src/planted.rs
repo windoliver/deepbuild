@@ -202,6 +202,7 @@ pub struct Planted {
     pub rays: crate::rays::Planted,
     pub cascade_2_bias_doubled: bool,
     pub tone_map_changed: bool,
+    pub left_out_casts_nothing: bool,
 }
 
 impl Planted {
