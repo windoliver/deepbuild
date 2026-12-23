@@ -601,6 +601,62 @@ fn what_a_look_leaves_out_of_its_blur_is_drawn_where_the_frame_has_it() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
+#[test]
+fn a_fade_between_two_looks_blurs_what_moves_in_both() {
+    let dir = folder("faded");
+    let mut room = room_where_a_card_flies_past();
+    let card = room["items"]["card"].as_object_mut().expect("the card");
+    card.remove("material");
+    card["params"]["paint"] = json!({"fill": {"role": "accent"}});
+    let shown = |room: &Value, look: &Value| -> Vec<f64> {
+        let frame = drawn(&dir, room, &json!({}), "export", look.clone(), [2, 1]).remove(0);
+        let name = frame["final"].as_str().expect("a final picture");
+        let picture = image::open(dir.join(format!("{name}.png"))).expect("a PNG");
+        let codes = picture.to_rgb8().into_raw();
+        codes.into_iter().map(f64::from).collect()
+    };
+    let fade = |room: &mut Value, second: &str| {
+        let shot = |start: &str, end: &str| json!({"start": start, "end": end, "camera": "cam"});
+        room["shots"] = json!({"one": shot("0s", "0.2s"), "two": shot("0.2s", "1s")});
+        if !second.is_empty() {
+            room["shots"]["two"]["look"] = json!(second);
+        }
+        room["transitions"] = json!({"fade": {"from": "one", "to": "two", "kind": "cross_fade", "span": "0.2s", "ease": "linear"}});
+    };
+    let off = |a: &[f64], b: &[f64]| {
+        (a.iter().zip(b)).fold(0.0, |most: f64, (a, b)| most.max((a - b).abs()))
+    };
+    let by_samples = json!({"shutter_angle": 360, "samples": 4});
+    let by_velocity = json!({"shutter_angle": 360, "method": "velocity"});
+    let mut wrong = Vec::new();
+    for blur in [&by_samples, &by_velocity] {
+        let [sharp, day] = [json!({}), json!({"motion_blur": blur})]
+            .map(|more| with(json!({"exposure": 4, "samples": {"export": 4}}), &more));
+        fade(&mut room, "");
+        let sharp_day = shown(&room, &sharp);
+        let halves = [&day, &with(day.clone(), &night())].map(|look| shown(&room, look));
+        assert!(
+            off(&sharp_day, &halves[0]) > 10.0,
+            "the card is blurred: {blur}"
+        );
+        assert!(
+            off(&halves[0], &halves[1]) > 10.0,
+            "the looks differ: {blur}"
+        );
+        fade(&mut room, "night");
+        let mean = halves[0].iter().zip(&halves[1]).map(|(a, b)| (a + b) / 2.0);
+        let most = off(&shown(&room, &day), &mean.collect::<Vec<_>>());
+        if most > 1.5 {
+            wrong.push(format!("{blur}: {most} codes"));
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(
+        wrong.is_empty(),
+        "half way through a fade each pixel is half of each look's: {wrong:#?}"
+    );
+}
+
 fn pool_where_only_a_thing_out_of_sight_moves() -> Value {
     let stray = ("items/stray/at/pos/0", [30.0, 530.0]);
     let mut room = without_rays(room_where_a_channel_moves(stray));
