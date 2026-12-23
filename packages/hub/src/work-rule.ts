@@ -90,9 +90,22 @@ function section(body: string, name: string): string[] | undefined {
   return m ? m[1]!.split(/\r?\n/).map((l) => l.trim()).filter(Boolean) : undefined;
 }
 
-const DEPENDENCY = /^[-*+]\s*(?:\[[ xX]\]\s*)?#(\d+)\b/;
+const DEPENDENCY = /^[-*+]\s*(?:\[[ xX]\]\s*)?(#\d+\b(?:(?:[\s,&]|\band\b)+#\d+\b)*)/;
+/** An item that says there is none, with or without why, reads as none. */
+const NO_DEPENDENCY = /^(?:[-*+]\s*)?(?:none|nothing|n\/a)\b|^(?:[-*+]\s*)?[—–]$/i;
 export function dependsOn(body: string): number[] {
-  return (section(body, 'depends on') ?? []).flatMap((line) => DEPENDENCY.exec(line)?.[1] ?? []).map(Number);
+  return (section(body, 'depends on') ?? []).flatMap((line) => DEPENDENCY.exec(line)?.[1]?.match(/\d+/g) ?? []).map(Number);
+}
+export function unreadDependency(body: string): string | undefined {
+  return section(body, 'depends on')?.find((line) => !NO_DEPENDENCY.test(line) && !DEPENDENCY.test(line));
+}
+export function blockersIn(links: Record<string, unknown>[], repo: string, body: string): number[] | { unread: string } {
+  const here = `/repos/${repo}`.toLowerCase();
+  const elsewhere = (link: Record<string, unknown>) => typeof link.repository_url === 'string' && !link.repository_url.toLowerCase().endsWith(here);
+  const open = links.find((link) => elsewhere(link) && link.state !== 'closed');
+  if (open) return { unread: `${String(open.html_url)}, which is open in another repository` };
+  const own = links.filter((link) => !elsewhere(link)).map((link) => Number(link.number));
+  return [...new Set([...own, ...dependsOn(body)])].sort((a, b) => a - b);
 }
 
 /** The links on an issue's `**Design:**` field, as written, up to the line's next bold field. */
@@ -146,13 +159,10 @@ export async function whyOut(i: Listed, o: { repo: string; doc(path: string): Pr
     const problem = await unresolved(link, o.repo, o.doc);
     if (problem) return `#${i.n}'s design link ${link} doesn't resolve: ${problem}`;
   }
-  for (const line of section(i.body, 'depends on') ?? []) {
-    // An item that says there is none, with or without why, reads as none.
-    if (/^(?:[-*+]\s*)?(?:none|nothing|n\/a)\b|^(?:[-*+]\s*)?[—–]$/i.test(line)) continue;
-    if (!DEPENDENCY.test(line)) return `#${i.n}'s dependency "${line.replace(/^[-*+]\s*/, '').slice(0, 200)}" names no issue by number`;
-  }
+  const unread = unreadDependency(i.body);
+  if (unread !== undefined) return `#${i.n}'s dependency "${unread.replace(/^[-*+]\s*/, '').slice(0, 200)}" names no issue by number`;
   if (o.blockers === undefined) return `#${i.n}'s blocked-by links are not read yet`;
-  if (!Array.isArray(o.blockers)) return `#${i.n}'s dependencies don't read: ${o.blockers.unread}`;
+  if (!Array.isArray(o.blockers)) return `#${i.n} waits for ${o.blockers.unread}`;
   return undefined;
 }
 

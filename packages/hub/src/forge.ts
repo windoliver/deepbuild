@@ -3,7 +3,7 @@
 // with the token given; a forge that doesn't answer within the receipt's budget leaves the state unknown, never a guess.
 import { isRecord as isObj } from '@deepbuild/contracts/json';
 import { closingIssues, type Pr } from './pr-links.js';
-import { dependsOn, epicOf } from './work-rule.js';
+import { dependsOn, epicOf, unreadDependency } from './work-rule.js';
 
 export { closesIssue, isPrCreate, isPrEdit, parsePrUrl } from './pr-links.js';
 
@@ -191,6 +191,7 @@ export class Forge {
         return i.state;
       };
       const waits = async (i: Issue): Promise<boolean> => {
+        if (unreadDependency(i.body) !== undefined) return true;
         for (const d of dependsOn(i.body)) if (await stateOf(d) !== 'closed') return true;
         const links = i.held ? await this.all(`${repo}/issues/${i.number}/dependencies/blocked_by?per_page=100`) : [];
         return links.filter(isObj).map(issueOf).some((b) => b.state !== 'closed' && b.url !== passed.url);

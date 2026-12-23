@@ -29,7 +29,7 @@ import { defaultRef, type Starts } from './starts.js';
 import type { WorkspaceService } from './workspaces-port.js';
 import { agentWords as agentName } from './socket-adapters.js';
 import { refusal, Refused } from './wire.js';
-import { authored, byMilestone, dependsOn, meets, ruleOf, whyOut, type Listed, type Rule } from './work-rule.js';
+import { authored, blockersIn, byMilestone, meets, ruleOf, whyOut, type Listed, type Rule } from './work-rule.js';
 import type { ForgeProvider } from './forge-port.js';
 import { Beat } from './beat.js';
 import { attemptTimes, CHECK_WAIT_MS, CheckQueue, minutes } from './check-queue.js';
@@ -559,9 +559,9 @@ export class Work {
     return open;
   }
   private async blockersOf(repo: string, n: number, body: string): Promise<Issue['blockers']> {
-    const links = await this.get(`/repos/${repo}/issues/${n}/dependencies/blocked_by`);
+    const links = await this.get(`/repos/${repo}/issues/${n}/dependencies/blocked_by?per_page=100`);
     return links.status === 200 && Array.isArray(links.body)
-      ? [...new Set([...links.body.filter(isObj).map((b) => Number(b.number)), ...dependsOn(body)])].sort((a, b) => a - b)
+      ? blockersIn(links.body.filter(isObj), repo, body)
       : { unread: `#${n}'s blocked-by links, which the forge answered ${links.status} for` };
   }
   /** An issue's blocked-by links, the forge's and its Depends on list's, read again once the issue changed or after 5 minutes. */
@@ -916,7 +916,7 @@ export class Work {
       if (asked) { row('needs you', 'you', `its attempt waits on your answer to ${asked.handle}, so it gave up its slot`); continue; }
       if (breaker.raised === 'open') { row('needs you', 'you', `${replaced} attempts were replaced: ${breaker.handle} asks you`); continue; }
       if (breaker.raised === 'left') { row('queued', 'you', `${replaced} attempts were replaced, and you left it waiting (${breaker.handle})`); continue; }
-      if (!Array.isArray(i.blockers)) { row('queued', i.blockers.unread, "a blocked-by link the forge can't read"); continue; }
+      if (!Array.isArray(i.blockers)) { row('queued', i.blockers.unread, 'held by its blocked-by links'); continue; }
       const waiting = i.blockers.flatMap((b) => { const why = done(b); return why ? [why] : []; });
       if (waiting.length) { row('queued', waiting.join(', '), `blocked by ${i.blockers.map((b) => `#${b}`).join(', ')}`); continue; }
       const other = pulls.find((p) => p.issue === n && p.open && !list.some((a) => a.branch === p.branch));
