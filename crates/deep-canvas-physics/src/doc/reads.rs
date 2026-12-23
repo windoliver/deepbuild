@@ -28,6 +28,7 @@ pub enum Read {
     Grounded,
     Sliding,
     Crouched,
+    Seated,
     /// #2248: a body's speed, m/s, and its mass, kg, each one number an `expr` reads.
     Speed,
     Mass,
@@ -47,7 +48,7 @@ pub enum Read {
 }
 
 /// Each read's name, and whether it reads a joint rather than a body.
-pub const READS: [(&str, Read, bool); 27] = [
+pub const READS: [(&str, Read, bool); 28] = [
     ("pose", Read::Pose, false),
     ("position", Read::Position, false),
     ("angle", Read::Angle, false),
@@ -61,6 +62,7 @@ pub const READS: [(&str, Read, bool); 27] = [
     ("grounded", Read::Grounded, false),
     ("sliding", Read::Sliding, false),
     ("crouched", Read::Crouched, false),
+    ("seated", Read::Seated, false),
     ("speed", Read::Speed, false),
     ("mass", Read::Mass, false),
     ("acceleration", Read::Acceleration, false),
@@ -98,7 +100,10 @@ impl Read {
 
     /// #182: whether it reads a character body's own state.
     pub fn of_character(self) -> bool {
-        matches!(self, Read::Grounded | Read::Sliding | Read::Crouched)
+        matches!(
+            self,
+            Read::Grounded | Read::Sliding | Read::Crouched | Read::Seated
+        )
     }
 
     pub fn of_tyre(self) -> bool {

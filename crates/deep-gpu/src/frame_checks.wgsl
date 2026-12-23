@@ -9,9 +9,8 @@
 // The planted wrong program: the difference sum drops its carry, a 32-bit sum.
 override carry_dropped: bool = false;
 
-// A colour channel as it shows over black: c*a/255, rounded.
-fn premul(c: u32, a: u32) -> u32 {
-    return (c * a + 127u) / 255u;
+fn channels(word: u32) -> vec4<u32> {
+    return (vec4<u32>(word) >> vec4<u32>(0u, 8u, 16u, 24u)) & vec4<u32>(0xffu);
 }
 
 // Byte `i % 4` of a little-endian word.
@@ -24,13 +23,13 @@ struct Stats {
     count: u32,
     // Invocations dispatched, the stride of each one's walk.
     threads: u32,
-    pad0: u32,
-    pad1: u32,
+    keeps: u32,
+    pad: u32,
 }
 
 @group(0) @binding(0) var<uniform> st: Stats;
 @group(0) @binding(1) var<storage, read> frame: array<u32>;
-@group(0) @binding(2) var<storage, read> other: array<u32>;
+@group(0) @binding(2) var<storage, read_write> other: array<u32>;
 // The dark count, the difference sum's low and high words, a pad, then the 256 luma bins.
 @group(0) @binding(3) var<storage, read_write> sums: array<atomic<u32>, 260>;
 
@@ -46,19 +45,19 @@ fn stats(
     var dark = 0u;
     var diff = 0u;
     for (var i = gid.x; i < st.count; i += st.threads) {
-        let w = frame[i];
-        let a = w >> 24u;
+        let word = frame[i];
+        let bgra = channels(word);
+        let shown = (bgra.xyz * bgra.w + 127u) / 255u;
         // 10,000 times the Rec. 709 luma of the pixel over black, in 8-bit steps.
-        let s = 2126u * premul((w >> 16u) & 0xffu, a) + 7152u * premul((w >> 8u) & 0xffu, a)
-            + 722u * premul(w & 0xffu, a);
+        let s = 722u * shown.x + 7152u * shown.y + 2126u * shown.z;
         // Below 153,000: the blank guard's f64 rule puts the sum 153,000 itself above 0.06.
         dark += select(0u, 1u, s < 153000u);
         atomicAdd(&bins[(s + 5000u) / 10000u], 1u);
-        let v = other[i];
-        for (var k = 0u; k < 32u; k += 8u) {
-            let x = (w >> k) & 0xffu;
-            let y = (v >> k) & 0xffu;
-            diff += max(x, y) - min(x, y);
+        let v = channels(other[i]);
+        let apart = max(bgra, v) - min(bgra, v);
+        diff += apart.x + apart.y + apart.z + apart.w;
+        if (st.keeps == 1u) {
+            other[i] = word;
         }
     }
     atomicAdd(&dark_part, dark);

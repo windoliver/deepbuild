@@ -5,6 +5,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { leaseInTurn, replicaLease, type LeaseKind, type LeaseTable } from '@deepbuild/leases';
 import type { CheckResult } from '@deepbuild/conformance';
 import { isPlain } from './host-shared.js';
+import type { DrawnFrames } from './seen-frames.js';
 
 /**
  * What a check's input gives `deep.canvas.play` (Check input: extension reads, #184): the piece, the seed, the runs (20
@@ -16,12 +17,13 @@ interface PlayInput { piece?: unknown; seed?: unknown; runs?: unknown; held_out?
  * run gave it to start from, none for a play from step 0, with the step it started at, its first checkpoint's.
  */
 export interface Played { seed: number; bot: unknown; track: string; values: boolean; off?: number; from: string | undefined; first: number }
-interface PlayingRun<E> extends Running { ext: E }
+interface PlayingRun<E> extends Running { ext: E; drawn: DrawnFrames }
 export class Plays<E> {
   private readonly runs = new Map<string, PlayingRun<E> & { ended: () => void }>();
   private last: Promise<void> = Promise.resolve();
 
-  async begin(scope: string, run: PlayingRun<E>, leased: boolean): Promise<void> {
+  async begin(scope: string, begun: Running & { ext: E }, leased: boolean): Promise<void> {
+    const run = { ...begun, drawn: new Map() };
     if (!run.input) return;
     if (leased) {
       this.runs.set(scope, { ...run, ended: () => undefined });
@@ -128,6 +130,7 @@ export const BAND_LAST_LOOK = 8;
 export const banded = (input: PlayInput): boolean => Array.isArray(input.bots) && input.bots.some((b) => isPlain(b) && (b['share'] !== undefined || b['laps'] !== undefined));
 export interface Running { input: PlayInput | undefined; played: Played[]; tracks: Set<string>; shell?: boolean; feel?: 'side.feel' | 'controls.agree'; heldOut?: number[] }
 const botsOf = (input: PlayInput): (string | undefined)[] => (Array.isArray(input.bots) && input.bots.length ? input.bots.map((b) => canonical(botOf(b))) : [undefined]);
+const asksModel = (bots: unknown, b: number): boolean => Array.isArray(bots) && isPlain(bots[b]) && 'model' in bots[b];
 export function heldOutSeeds(seed: number, input: PlayInput | undefined): number[] {
   const count = input?.held_out ?? 20;
   return Array.from({ length: Number.isInteger(count) && (count as number) >= 0 && (count as number) <= 65_535 ? count as number : 0 }, (_, i) => runSeed(seed, i));
@@ -171,7 +174,10 @@ export function unplayed(running: Running | undefined, result: CheckResult): str
       const plays = running.played.filter((p) => p.seed === seed && (bot === undefined || p.bot === bot));
       const lack = lackOf(plays, input);
       if (lack) lacks.push(`${name}${lack}`);
-      else byTrack.set(plays[0]!.track, [...(byTrack.get(plays[0]!.track) ?? []), name]);
+      else {
+        const { track } = plays.at(asksModel(input.bots, b) ? -1 : 0)!;
+        byTrack.set(track, [...(byTrack.get(track) ?? []), name]);
+      }
     }
   });
   for (const [track, names] of byTrack) {
@@ -201,10 +207,12 @@ export async function replicasFor(table: LeaseTable | undefined, running: unknow
   return { at_once: Math.min(want as number, n), why: `the replica lease allows ${n} at once on this machine, the lesser of its performance cores less two and its free memory over 500 MB, never under one; checks running at once take turns for them` };
 }
 
-export async function inTurn<T>(table: LeaseTable | undefined, holder: string, frames: unknown, oneHolder: boolean, wanted: () => boolean, play: (lease?: string) => Promise<T>): Promise<T> {
+export const draws = (run: Record<string, unknown>): boolean => [run.frames, run.sees].some((steps) => Array.isArray(steps) && steps.length > 0);
+
+export async function inTurn<T>(table: LeaseTable | undefined, holder: string, drawing: boolean, oneHolder: boolean, wanted: () => boolean, play: (lease?: string) => Promise<T>): Promise<T> {
   const kinds = table ? await table.kinds() : [];
   if (!table || !(poolOf(kinds, 'replica') >= 1)) return play();
-  const gpu = Array.isArray(frames) && frames.length > 0 && kinds.some((k) => k.name === 'gpu') ? await leaseInTurn(table, { holder }, { host: 'local', kind: 'gpu', key: 'gpu' }, 'shared', false, wanted) : undefined;
+  const gpu = drawing && kinds.some((k) => k.name === 'gpu') ? await leaseInTurn(table, { holder }, { host: 'local', kind: 'gpu', key: 'gpu' }, 'shared', false, wanted) : undefined;
   try {
     const lease = await leaseInTurn(table, { holder }, { host: 'local', kind: 'replica', key: `play:${randomUUID()}` }, 'exclusive', oneHolder, wanted);
     try {

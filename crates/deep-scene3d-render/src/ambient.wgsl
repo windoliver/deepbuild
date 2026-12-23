@@ -7,22 +7,24 @@ fn sky_light(in: MeshOut, n: vec3<f32>, s: Surface) -> vec3<f32> {
     if frame.sky_top.w <= 0.0 {
         return vec3<f32>(0.0);
     }
-    let v = select(normalize(lights.view.xyz), normalize(lights.view.xyz - in.world), lights.view.w > 0.5);
+    let v = view_at(in.world);
     if s.k != 0u {
         return ambient_lobes(in, n, v, s, false);
     }
     let rough = clamp(s.rough, 0.045, 1.0);
     let dfg_v = dfg_at(max(dot(n, v), 1e-4), rough);
     let albedo = max(dfg_v.x + dfg_v.y, 1e-4);
-    let f0 = dielectric_f0(s);
+    let f0 = dielectric_f0(traced_tint(in, s));
     let e = f0 * dfg_v.x + dielectric_f90(s) * dfg_v.y;
     let metal = s.base * dfg_v.x + dfg_v.y;
     var spec = mix(e * (1.0 + f0 * (1.0 / albedo - 1.0)), metal * (1.0 + s.base * (1.0 / albedo - 1.0)), s.metallic);
     let r = reflect(-v, n);
     // A rough lobe sees the sky's average over the hemisphere, as a diffuse one does.
-    let reflected = probe_radiance(in.world, r, rough, mix(sky_at(r), sky_at(n), rough * rough), in.color);
+    let reflected = traced_along(in, r, rough, mix(sky_at(r), sky_at(n), rough * rough), 1.0);
     let diffuse = s.base * (1.0 - s.metallic) * (1.0 - e);
-    return diffuse * sky_at(n) * occlusion(in.pos.xy, in.world, normalize(in.normal), diffuse) + spec * reflected;
+    let gi = gathered(in);
+    let irr = select(sky_at(n) * occlusion(in.pos.xy, in.world, normalize(in.normal), diffuse), gi.rgb, gi.w > 0.5);
+    return diffuse * irr + spec * reflected;
 }
 
 // The environment's light on a material (#422): its irradiance by the normal on the diffuse
@@ -30,14 +32,14 @@ fn sky_light(in: MeshOut, n: vec3<f32>, s: Surface) -> vec3<f32> {
 // lobe's roughness on the specular lobes, each through the DFG table with the multiple
 // scattering restored, the dielectric and metal lobes shaded apart and mixed by metallic.
 fn env_light(in: MeshOut, n: vec3<f32>, s: Surface) -> vec3<f32> {
-    let v = select(normalize(lights.view.xyz), normalize(lights.view.xyz - in.world), lights.view.w > 0.5);
+    let v = view_at(in.world);
     if s.k != 0u {
         return ambient_lobes(in, n, v, s, true) * env.k.z;
     }
     let rough = clamp(s.rough, 0.045, 1.0);
     let dfg_v = dfg_at(max(dot(n, v), 1e-4), rough);
     let off = (lights.count.z & NO_COMP) != 0u;
-    let f0 = dielectric_f0(s);
+    let f0 = dielectric_f0(traced_tint(in, s));
     let e = f0 * dfg_v.x + dielectric_f90(s) * dfg_v.y;
     var spec: vec3<f32>;
     if (lights.count.z & PREMIX) != 0u {
@@ -51,7 +53,9 @@ fn env_light(in: MeshOut, n: vec3<f32>, s: Surface) -> vec3<f32> {
     let diffuse = s.base * (1.0 - s.metallic) * (1.0 - e);
     let r = reflect(-v, n);
     let lod = rough * env.k.y;
-    return diffuse * env_irradiance(n) * occlusion(in.pos.xy, in.world, normalize(in.normal), diffuse) * env.k.z + spec * probe_radiance(in.world, r, rough, env_radiance(r, lod) * env.k.z, in.color);
+    let gi = gathered(in);
+    let irr = select(env_irradiance(n) * occlusion(in.pos.xy, in.world, normalize(in.normal), diffuse) * env.k.z, gi.rgb, gi.w > 0.5);
+    return diffuse * irr + spec * traced_along(in, r, rough, env_radiance(r, lod) * env.k.z, 1.0);
 }
 
 // The ambient light along `d` at roughness `rough`: the environment's prefiltered radiance, or
@@ -93,6 +97,9 @@ fn ambient_irradiance2(n: vec3<f32>, from_env: bool) -> array<vec3<f32>, 2> {
 // by its albedo over both, and the flakes' mirror rays mixed in by weight.
 fn ambient_lobes(in: MeshOut, n: vec3<f32>, v: vec3<f32>, s: Surface, from_env: bool) -> vec3<f32> {
     let k = s.k;
+    if slabs_on(k) {
+        return stack_ambient(in, n, v, s, from_env);
+    }
     var fiber = vec3<f32>(0.0);
     if hair_on(k) {
         let both = ambient_irradiance2(n, from_env);
@@ -104,15 +111,15 @@ fn ambient_lobes(in: MeshOut, n: vec3<f32>, v: vec3<f32>, s: Surface, from_env: 
     }
     let rough = clamp(s.rough, 0.045, 1.0);
     let nv = max(dot(n, v), 1e-4);
-    let dfg_v = dfg_at(nv, rough);
-    let off = from_env && (lights.count.z & NO_COMP) != 0u;
     let L = entry_of(k);
     let x1 = L[1];
+    let dfg_v = select(dfg_at(nv, rough), s.brush_ev, x1.x != 0.0);
+    let off = from_env && (lights.count.z & NO_COMP) != 0u;
     let tr = L[2];
     let film = L[5];
     let irid = L[4].w;
     let amount = L[7].y;
-    let f0 = lobe_weight(s) * lobe_f0(s);
+    let f0 = lobe_weight(s) * lobe_f0(traced_tint(in, s));
     var e = f0 * dfg_v.x + lobe_weight(s) * dfg_v.y;
     var metal = s.base * dfg_v.x + dfg_v.y;
     if irid > 0.0 {
@@ -137,15 +144,20 @@ fn ambient_lobes(in: MeshOut, n: vec3<f32>, v: vec3<f32>, s: Surface, from_env: 
     // The diffuse keeps what the compensated specular doesn't take, so a part never reflects
     // more than it receives, F0 1 included.
     let taken = min(e * compensation(f0, dfg_v, off), vec3<f32>(1.0));
-    let irr = ambient_irradiance2(n, from_env);
+    var irr = ambient_irradiance2(n, from_env);
+    let gi = gathered(in);
+    let scale = select(1.0, env.k.z, from_env);
+    if gi.w > 0.5 {
+        irr[0] = gi.rgb / max(scale, 1e-6);
+    }
     var diffuse = rho * (1.0 - max3(taken)) * irr[0];
     if tr.w < 0.0 {
         diffuse = diffuse * (1.0 - amount)
             + (1.0 - s.metallic) * tr.rgb * amount * (1.0 - max3(taken)) * irr[1];
     }
-    diffuse = diffuse * occlusion(in.pos.xy, in.world, normalize(in.normal), rho) * sss_keep;
+    diffuse = diffuse * select(occlusion(in.pos.xy, in.world, normalize(in.normal), rho), vec3<f32>(1.0), gi.w > 0.5) * sss_keep;
     let sp = spec_on();
-    var out = diffuse + spec * probe_radiance(in.world, r, rough, ambient_along(r, n, rough, from_env), in.color) * sp;
+    var out = diffuse + spec * traced_along(in, r, rough, ambient_along(r, n, rough, from_env), scale) * sp;
     let sheen = L[0];
     if max3(sheen.rgb) > 0.0 {
         let a = s.sheen_ev;
@@ -210,11 +222,17 @@ fn sky_at(d: vec3<f32>) -> vec3<f32> {
 }
 
 fn grid_light(in: MeshOut, n: vec3<f32>, s: Surface) -> vec3<f32> {
+    if (at_hit && !hit_grid) || gathered(in).w > 0.5 {
+        return vec3<f32>(0.0);
+    }
     let e = probe_grid_irradiance(in.world, n);
     if all(e == vec3<f32>(0.0)) {
         return e;
     }
-    let v = select(normalize(lights.view.xyz), normalize(lights.view.xyz - in.world), lights.view.w > 0.5);
+    let v = view_at(in.world);
+    if slabs_on(s.k) {
+        return slab_ambient(in, n, v, s, env.k.x > 0.0, 1.0).diffuse * e / 3.14159265;
+    }
     let dfg_v = dfg_at(max(dot(n, v), 1e-4), clamp(s.rough, 0.045, 1.0));
     let spec = dielectric_f0(s) * dfg_v.x + dielectric_f90(s) * dfg_v.y;
     return s.base * (1.0 - s.metallic) * (1.0 - spec) * e / 3.14159265;

@@ -1,0 +1,43 @@
+The test as it stands, on the base 9f0724dc2c, 22 December 2026: PASS, 1 test of 1.
+It ran once in <tmp>/tree, in a test slot held for it, with CARGO_TARGET_DIR=<tmp>/target.
+
+$ cargo test --locked -p deep-scene3d-render --test acceptance_3256_redraft_ac2_a -- --nocapture
+
+   Compiling deep-scene3d-render v0.0.0 (<tmp>/tree/crates/deep-scene3d-render)
+    Finished `test` profile [unoptimized] target(s) in 2.07s
+     Running ../../tests/acceptance/3256-redraft-ac2-a/swapped_frame.rs (<tmp>/target/debug/deps/acceptance_3256_redraft_ac2_a-d2d28ada7d323456)
+
+running 1 test
+naga validates the twin with rays: `Frame` is 352 bytes and `FrameUniform` is 352, `sky_low` at 144 and `sky_top` at 160
+naga validates the twin without rays: `Frame` is 352 bytes and `FrameUniform` is 352, `sky_low` at 144 and `sky_top` at 160
+test a_frame_with_sky_top_and_sky_low_swapped_passes_naga_at_the_size_of_frame_uniform ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+exit 0
+
+----
+
+The first draft of this test failed on the same base, once, before the run above, and the fault was the draft's. It validated with naga's `Capabilities::default()`, which leaves out the half-float packing (`pack2x16float`) the scene uses, so naga refused the scene for a reason that has nothing to do with the swap. The test now allows every capability (README.md, How it is read). That is the only change between the two runs. The build tool's own lines and the second list of failures are cut:
+
+$ cargo test --locked -p deep-scene3d-render --test acceptance_3256_redraft_ac2_a -- --nocapture
+
+running 1 test
+
+thread 'a_frame_with_sky_top_and_sky_low_swapped_passes_naga_at_the_size_of_frame_uniform' (715375813) panicked at crates/deep-scene3d-render/../../tests/acceptance/3256-redraft-ac2-a/swapped_frame.rs:84:29:
+naga refuses the twin with rays: error: Entry point oit_fs at Fragment is invalid
+     ┌─ wgsl:2519:34
+     │
+2519 │         oit_nodes[i] = vec4<u32>(pack2x16float(t.color.rg), pack2x16float(t.color.ba), bitcast<u32>(in.pos.z), prev);
+     │                                  ^^^^^^^^^^^^^ naga::ir::Expression [55]
+     │
+     = Expression [55] is invalid
+     = Shader requires capability Capabilities(SHADER_FLOAT16_IN_FLOAT32)
+
+
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test a_frame_with_sky_top_and_sky_low_swapped_passes_naga_at_the_size_of_frame_uniform ... FAILED
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+exit 101

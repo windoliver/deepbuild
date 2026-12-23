@@ -74,6 +74,11 @@ pub enum Plant {
     ShellFocusResetsOnBack,
     ShellFocusEscapesModal,
     ShellControlsByKeyOrder,
+    ShellReplayStepsLevel,
+    ShellReplayKeysReachLevel,
+    ShellReplayIgnoresSkip,
+    ShellReplayDrawsHeldState,
+    ShellReplayFramedAtHeldStep,
     /// The process's footprint read fails, as the system call does on any error (#1431 criterion 2).
     FootprintReadFails,
     /// A reader that gives 0 for a footprint read that failed (#1431 criterion 2).
@@ -106,6 +111,8 @@ pub enum Plant {
     WalkerPressesOnce,
     WalkerJitterByStep,
     WalkerBoardsClosedRide,
+    WalkerBoardsFromAfar,
+    RideGateSkipsSeat,
     RoamerWritesPosition,
     DriverWorldSteer,
     DriverIgnoresCurvature,
@@ -114,6 +121,12 @@ pub enum Plant {
     PilotIgnoresCurvature,
     PilotIgnoresTurnUse,
     PilotWingsLevel,
+    RaceIgnoresCurvature,
+    RaceNeverPasses,
+    RaceIgnoresCarsAhead,
+    RaceIgnoresSkill,
+    RaceIgnoresCatchUp,
+    RaceReportsOnLine,
     FighterSkipsSight,
     FighterReactionInSteps,
     FighterErrorByStep,
@@ -128,6 +141,18 @@ pub enum Plant {
 }
 
 impl Plant {
+    pub fn race_library(self) -> Option<&'static str> {
+        Some(match self {
+            Plant::RaceIgnoresCurvature => "race_ignores_curvature",
+            Plant::RaceNeverPasses => "race_never_passes",
+            Plant::RaceIgnoresCarsAhead => "race_ignores_cars_ahead",
+            Plant::RaceIgnoresSkill => "race_ignores_skill",
+            Plant::RaceIgnoresCatchUp => "race_ignores_catch_up",
+            Plant::RaceReportsOnLine => "race_reports_on_line",
+            _ => return None,
+        })
+    }
+
     pub fn parse(name: &str) -> Option<Plant> {
         match name {
             "answers-your-record" => Some(Plant::AnswersYourRecord),
@@ -164,6 +189,11 @@ impl Plant {
             "focus-resets-on-back" => Some(Plant::ShellFocusResetsOnBack),
             "focus-escapes-modal" => Some(Plant::ShellFocusEscapesModal),
             "controls-by-key-order" => Some(Plant::ShellControlsByKeyOrder),
+            "replay-steps-level" => Some(Plant::ShellReplayStepsLevel),
+            "replay-keys-reach-level" => Some(Plant::ShellReplayKeysReachLevel),
+            "replay-ignores-skip" => Some(Plant::ShellReplayIgnoresSkip),
+            "replay-draws-held-state" => Some(Plant::ShellReplayDrawsHeldState),
+            "replay-framed-at-held-step" => Some(Plant::ShellReplayFramedAtHeldStep),
             "footprint-read-fails" => Some(Plant::FootprintReadFails),
             "footprint-reads-zero" => Some(Plant::FootprintReadsZero),
             "leaks-ungauged-buffer" => Some(Plant::LeaksUngaugedBuffer),
@@ -188,6 +218,8 @@ impl Plant {
             "walker-presses-once" => Some(Plant::WalkerPressesOnce),
             "walker-jitter-by-step" => Some(Plant::WalkerJitterByStep),
             "walker-boards-closed-ride" => Some(Plant::WalkerBoardsClosedRide),
+            "walker-boards-from-afar" => Some(Plant::WalkerBoardsFromAfar),
+            "ride-gate-skips-seat" => Some(Plant::RideGateSkipsSeat),
             "roamer-writes-position" => Some(Plant::RoamerWritesPosition),
             "driver-world-steer" => Some(Plant::DriverWorldSteer),
             "driver-ignores-curvature" => Some(Plant::DriverIgnoresCurvature),
@@ -196,6 +228,12 @@ impl Plant {
             "pilot-ignores-curvature" => Some(Plant::PilotIgnoresCurvature),
             "pilot-ignores-turn-use" => Some(Plant::PilotIgnoresTurnUse),
             "pilot-wings-level" => Some(Plant::PilotWingsLevel),
+            "race_ignores_curvature" => Some(Plant::RaceIgnoresCurvature),
+            "race_never_passes" => Some(Plant::RaceNeverPasses),
+            "race_ignores_cars_ahead" => Some(Plant::RaceIgnoresCarsAhead),
+            "race_ignores_skill" => Some(Plant::RaceIgnoresSkill),
+            "race_ignores_catch_up" => Some(Plant::RaceIgnoresCatchUp),
+            "race_reports_on_line" => Some(Plant::RaceReportsOnLine),
             "fighter-skips-sight" => Some(Plant::FighterSkipsSight),
             "fighter-reaction-in-steps" => Some(Plant::FighterReactionInSteps),
             "fighter-error-by-step" => Some(Plant::FighterErrorByStep),

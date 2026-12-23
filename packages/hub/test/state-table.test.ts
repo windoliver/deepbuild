@@ -156,6 +156,19 @@ it('why is the same reading: a session by the start of its ID, its row\'s word a
   });
 });
 
+it('why takes a session as the terminal prints it: the ID deep read takes, the start of its address, or the name in the list', async () => {
+  await world(async (w) => {
+    await w.hook('session.start', 1, data('session.start@1'));
+    await w.hook('user.ask', 1, prompt('fix the flaky checkout test'));
+    const rows = await buildRows(w.query, await sessionStates(w.query, w.now() + 1), []);
+    const letters = S.replaceAll('-', '');
+    for (const shown of [`session:${letters}`, letters.slice(0, 14), `session/${S}`, rows[0]!.title]) {
+      expect(await whyOf(w.query, w.now() + 1, shown, rows), shown).toMatchObject({ id: `session:${S}` });
+    }
+    expect(await whyOf(w.query, w.now() + 1, 'nosuch', rows)).toEqual({ refused: 'No session has that ID or name: deep status lists them.' });
+  });
+});
+
 it('sessions with no name of their own are named from their first prompts in one read, however many they are', async () => {
   await world(async (w) => {
     const ids = Array.from({ length: 12 }, (_, i) => `9e6f${String(i).padStart(4, '0')}-2018-4222-8333-444455552018`);

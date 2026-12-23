@@ -130,7 +130,7 @@ impl Draw {
     }
 
     /// The session's 2D writer layers at `px`, over `ground` when given.
-    fn layers(
+    pub(crate) fn layers(
         &mut self,
         p: &Played,
         px: [u16; 2],
@@ -201,15 +201,19 @@ impl Draw {
                 )
                 .map(|scene| (scene, look))
             }
-            _ => deep_play::scene::evaluate_in(
-                stood.as_ref().unwrap_or(doc),
-                p.t(),
-                look,
-                px,
-                &mut self.labels,
-                &read,
-                fills,
-            ),
+            _ => {
+                let doc = stood.as_ref().unwrap_or(doc);
+                deep_play::scene::evaluate_held(
+                    doc,
+                    p.t(),
+                    look,
+                    px,
+                    &mut self.labels,
+                    &read,
+                    fills,
+                    p.program_at(doc, px).as_deref(),
+                )
+            }
         }
         .ok();
         self.memo.get_mut().take_mapped();
@@ -376,7 +380,7 @@ impl Draw {
     /// A 3D frame: the scene evaluated at the session's time, with its 2D writer layers to lay
     /// over it (`clear`'s where it has none); none when the scene is refused.
     #[cfg(feature = "full")]
-    fn scene(
+    pub(crate) fn scene(
         &mut self,
         p: &Played,
         px: [u16; 2],

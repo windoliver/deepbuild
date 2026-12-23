@@ -108,6 +108,10 @@ impl Pass {
         !self.slots.is_empty()
     }
 
+    pub(crate) fn rest(&mut self) {
+        self.slots.iter_mut().for_each(|s| s.bind = None);
+    }
+
     pub fn new(
         device: &Device,
         module: &wgpu::ShaderModule,
@@ -331,6 +335,7 @@ impl Pass {
 
 pub(crate) fn drawn(scene: &Scene) -> Vec<(&Volume, &Data)> {
     (scene.media.items.iter())
+        .filter(|v| scene.camera.draws(&v.id))
         .filter_map(|v| match &v.kind {
             Kind::Data(d) if d.values.is_some() => Some((v, d)),
             _ => None,

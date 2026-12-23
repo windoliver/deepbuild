@@ -1,0 +1,1 @@
+{"alone":true,"why":"in-turn.test.ts plays two playtests of twenty two-minute runs on four deep-drive replicas and judges each session's longest stretch with no replica against one run's length, so suites beside it would stretch the runs it compares","timed":[],"slow":["in-turn.test.ts"]}

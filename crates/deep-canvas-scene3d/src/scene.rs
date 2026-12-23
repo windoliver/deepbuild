@@ -8,7 +8,7 @@
 //! Box, cylinder and sphere are unit meshes, 1 m across and centred on the item's origin, scaled
 //! by `size`; a cylinder's axis is +Y.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Index;
 use std::sync::Arc;
 
@@ -418,6 +418,7 @@ pub struct Camera {
     pub near: f64,
     /// An orthographic view's far distance, from the bounds; perspective views have none.
     pub far: f64,
+    pub leaves_out: Option<Arc<BTreeSet<String>>>,
 }
 
 mod op_array;
@@ -1013,7 +1014,7 @@ fn surface(items: &Items<'_>, look: &Look3, id: &str, item: &Value) -> Result<Su
     let mid = material.as_str().ok_or_else(unresolved)?;
     let m = items
         .get(mid)
-        .filter(|m| m.get("kind").and_then(Value::as_str) == Some("material@1"))
+        .filter(|m| light::is_material(m.get("kind").and_then(Value::as_str)))
         .ok_or_else(unresolved)?;
     let empty = Value::Object(Map::new());
     let params = m.get("params").unwrap_or(&empty);
@@ -1163,6 +1164,7 @@ pub(crate) fn posed(spec: &Spec, rig: &Rig, offsets: &Offsets, size: [f64; 2]) -
         roll: [cos(rad(pose.roll)), sin(rad(pose.roll))],
         near: 0.1,
         far: 1.0,
+        leaves_out: None,
     }
 }
 
@@ -1264,8 +1266,9 @@ mod chunked;
 mod holds_3d;
 pub mod mapped;
 mod probes;
-pub use holds_3d::has_3d;
+pub use holds_3d::{has_3d, holds_nothing_3d};
 mod puff;
+mod readout_doc;
 mod shown;
 pub mod vertices;
 mod xy;
@@ -1273,6 +1276,7 @@ use cascades::cascades;
 use chunked::encode8;
 use probes::probes;
 use puff::puff;
+use readout_doc::readout_doc;
 use shown::shown;
 use xy::xy;
 
@@ -1939,7 +1943,7 @@ fn evaluate_one(
                 // A curve draws nothing; what follows it (particles along it, #420) reads it
                 // sampled, in world metres.
                 "curve@1" => {
-                    if let Ok(c) = crate::curve::sample(params) {
+                    if let Some(c) = kept.curve(id, params) {
                         let m = world(&items, id);
                         let mut points: Vec<Vec3> =
                             c.points.iter().map(|p| apply(&m, *p)).collect();
@@ -2096,7 +2100,7 @@ fn evaluate_one(
                         (assets, &kept),
                     )?;
                 }
-                "camera@1" | "sky@1" | "material@1" | "group@1" => {}
+                "camera@1" | "sky@1" | "material@1" | light::slabs::KIND | "group@1" => {}
                 "instance@1" => instancers.push((layers.len(), id.clone())),
                 crate::bars::KIND => bar_items.push(id.clone()),
                 // #465, #468: the first flare and the first dof are the view's; scene3d draws no
@@ -2396,12 +2400,7 @@ fn evaluate_one(
         .get("params")
         .and_then(Value::as_object)
         .unwrap_or(&empty);
-    let camera = camera(
-        cam_params,
-        [f64::from(size[0]), f64::from(size[1])],
-        (&bounds, &placed),
-        &cam_path,
-    )?;
+    let camera = crate::leaves_out::camera(map, cam_params, size, (&bounds, &placed), &cam_path)?;
     chunked::cull(&mut layers, &camera);
     units.bars = crate::bars::read((map, outlines.logic), &bar_items, t, look)?;
     crate::icons::draw(map, &mut layers, &mut units, &camera, look);
@@ -2448,19 +2447,8 @@ fn evaluate_one(
 
     // A readout sits in the view's top-left corner, its text the template's (#419), filled from
     // the values that move the parts at t; a figure's card stacks its lines below (#504).
-    let shown = (!readout_items.is_empty() || map.contains_key("card")).then(|| {
-        let mut shown = eval::shown_doc(map, program, &state);
-        deep_canvas_marks::data::geo::spikes::shown(&mut shown);
-        if let Some(own) = shown.get_mut("items").and_then(Value::as_object_mut) {
-            own.extend(
-                beside
-                    .items
-                    .iter()
-                    .map(|(id, item)| (id.clone(), item.clone())),
-            );
-        }
-        shown
-    });
+    let shown = (!readout_items.is_empty() || map.contains_key("card"))
+        .then(|| readout_doc(map, program, &state, beside));
     let card: Vec<(String, Value)> = shown
         .as_ref()
         .map(|s| {

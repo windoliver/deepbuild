@@ -164,10 +164,11 @@ impl Row {
 
     pub(crate) fn shade(
         &mut self,
+        app: &App,
         bakes: &mut crate::probes::Bakes,
         scene: &mut Scene,
     ) -> Result<crate::probes::Shown, Value> {
-        bakes.shade(scene, &mut self.0)
+        bakes.shade(app, scene, &mut self.0)
     }
 
     pub(crate) fn probes(
@@ -885,6 +886,34 @@ pub(crate) fn captured(
     window_name: Option<String>,
 ) -> Result<(), Value> {
     let frame = &mut row.0;
+    if let (Some(noise), Some(bgra), Some((linear, ids))) =
+        (&args.noise, &drawn.bytes, &drawn.targets)
+    {
+        noise.borrow_mut().push(deep_canvas::registry::Frame {
+            t: frame.get("frame").and_then(Value::as_i64).unwrap_or(0),
+            size,
+            linear: linear
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|b| f32::from_le_bytes(*b))
+                .collect(),
+            rgba: bgra
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .flat_map(|p| [p[2], p[1], p[0], p[3]])
+                .collect(),
+            ids: ids
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|b| u32::from_le_bytes(*b))
+                .collect(),
+            picks: drawn.picks.iter().map(|(id, p)| (*p, id.clone())).collect(),
+            ..Default::default()
+        });
+    }
     if let (Some(bgra), true) = (&drawn.bytes, args.targets.contains("final")) {
         frame.insert("final".into(), json!(write_final(out, bgra, size)?));
     }
@@ -949,6 +978,13 @@ pub(crate) fn captured(
         args.targets.contains("reflection_hit"),
     ) {
         frame.insert("reflection_hit".into(), json!(write_named(out, h, "f32")?));
+    }
+    if let Some(aov) = &drawn.aov {
+        let mut named = serde_json::Map::new();
+        for (output, texels) in aov.targets() {
+            named.insert(output.into(), json!(write_named(out, texels, "f32")?));
+        }
+        frame.insert("aov".into(), named.into());
     }
     if let (Some(v), true) = (&drawn.velocity, args.targets.contains("velocity")) {
         frame.insert("velocity".into(), json!(write_named(out, v, "f32")?));

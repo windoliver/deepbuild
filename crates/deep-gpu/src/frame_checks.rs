@@ -299,21 +299,13 @@ impl FrameChecks {
             U::STORAGE | U::COPY_SRC | U::COPY_DST,
         );
         let groups = groups(count, PER_INVOCATION);
-        let params = uniform(
-            device,
-            queue,
-            "frame checks stats",
-            &[count, groups * GROUP, 0, 0],
-        );
-        let pass = |other| {
-            Pass::new(
-                device,
-                &self.stats,
-                &[&params, &input, other, &sums],
-                groups,
-            )
+        let pass = |other, keeps: bool| {
+            let words = [count, groups * GROUP, u32::from(keeps), 0];
+            let params = uniform(device, queue, "frame checks stats", &words);
+            let bound = [&params, &input, other, &sums];
+            Pass::new(device, &self.stats, &bound, groups)
         };
-        let (frame, wrap) = (pass(&before), pass(&kept));
+        let (frame, wrap) = (pass(&before, true), pass(&kept, false));
         let back = |label, size| buffer(device, label, size, U::COPY_DST | U::MAP_READ);
         Stats {
             device: device.clone(),
@@ -322,7 +314,6 @@ impl FrameChecks {
             frame,
             wrap,
             input,
-            before,
             kept,
             sums,
             ring: [(); 2].map(|()| back("frame checks reading", SUMS_WORDS * 4)),
@@ -407,12 +398,11 @@ pub struct Stats {
     device: Wgpu,
     queue: Queue,
     pixels: u64,
-    /// The pushed frame against the one before it, and against the kept one.
+    /// The pushed frame against the one before it, whose place it takes, and against the kept one.
     frame: Pass,
     wrap: Pass,
-    /// [`Frames`]' input, then copies of the frame before and of the kept frame.
+    /// [`Frames`]' input, then a copy of the kept frame.
     input: wgpu::Buffer,
-    before: wgpu::Buffer,
     kept: wgpu::Buffer,
     sums: wgpu::Buffer,
     /// Where readings are read back, in turn.
@@ -432,7 +422,6 @@ impl Stats {
         let mut encoder = self.device.create_command_encoder(&Default::default());
         encoder.clear_buffer(&self.sums, 0, None);
         self.frame.encode(&mut encoder);
-        encoder.copy_buffer_to_buffer(&self.input, 0, &self.before, 0, self.input.size());
         let back = &self.ring[self.slot];
         encoder.copy_buffer_to_buffer(&self.sums, 0, back, 0, back.size());
         let sent = self.queue.submit(

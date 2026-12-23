@@ -46,6 +46,7 @@ impl App {
             Some("final_lobe") => crate::finals::lobe(self, out, call),
             Some("light_inputs") => crate::probes::light_inputs(self, out, call),
             Some("relation") => relation::call(self, out, call),
+            Some("shade_agree") => crate::shade_agree::call(self, out, call),
             Some("view_rectangle") => view_rectangle::call(self, out, call),
             Some("full_lane") => full_lane::call(self, out, call),
             Some("particles") => particles::call(self, out, call),

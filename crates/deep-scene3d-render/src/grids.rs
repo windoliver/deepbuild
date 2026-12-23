@@ -1,5 +1,5 @@
 use bytemuck::{Pod, Zeroable};
-use deep_canvas_scene3d::bake::{Ready, CELL};
+use deep_canvas_scene3d::bake::{Ready, CELL, TRACED};
 use deep_canvas_scene3d::scene::Scene;
 use deep_gpu::counted::CountedView as _;
 use deep_gpu::degradations::Pipelined as _;
@@ -56,6 +56,7 @@ pub struct Store {
     held: Vec<String>,
     no_visibility: bool,
     kit: Option<Kit>,
+    pub(crate) traced: Vec<(u32, String, u32, u32)>,
 }
 
 struct Kit {
@@ -171,6 +172,7 @@ impl Store {
             held: Vec::new(),
             no_visibility,
             kit: None,
+            traced: Vec::new(),
         }
     }
 
@@ -181,14 +183,26 @@ impl Store {
             .take(MOST)
             .map(|(g, w)| (g.as_ref(), *w))
             .collect();
-        let held: Vec<String> = grids
+        let mut held: Vec<String> = grids
             .iter()
             .map(|(g, w)| format!("{}:{}:{}", g.id, g.sha, w.to_bits()))
             .collect();
+        if grids.iter().any(|(g, _)| g.sha.starts_with(TRACED)) {
+            held.push(crate::hits::read_at_hits(scene).to_string());
+        }
+        self.traced.clear();
         if held == self.held {
             return false;
         }
         let merged = merged(&grids);
+        for (slot, (g, _, _)) in merged.iter().enumerate() {
+            let probe = scene.probes.iter().find(|p| p.id == g.id);
+            let params = probe.and_then(|p| p.irradiance.as_ref());
+            if let (true, Some(i)) = (g.sha.starts_with(TRACED), params) {
+                self.traced
+                    .push((slot as u32, g.id.clone(), i.rays, i.bounces));
+            }
+        }
         let mut u = Heads::zeroed();
         u.count = [merged.len() as u32, u32::from(self.no_visibility), 0, 0];
         let mut floats: Vec<f32> = Vec::new();
@@ -237,6 +251,10 @@ impl Store {
         });
         self.held = held;
         remade
+    }
+
+    pub(crate) fn cells(&self) -> &wgpu::Texture {
+        &self.cells
     }
 
     pub fn irradiance(

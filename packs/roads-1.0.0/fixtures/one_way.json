@@ -1,0 +1,213 @@
+{
+  "name": "one_way",
+  "item": {
+    "kind": "logic@1",
+    "params": {
+      "program": "ad48318034d8b5d3a54a89537ae9a3a6da6f85e3c0cc68ba92026e51607418fd",
+      "step_rate": 10,
+      "writes": {
+        "pos": {
+          "type": "vec2",
+          "count": 8
+        },
+        "heading": {
+          "type": "f64",
+          "count": 8
+        },
+        "speed": {
+          "type": "f64",
+          "count": 8
+        },
+        "class": {
+          "type": "i32",
+          "count": 8
+        },
+        "state": {
+          "type": "i32",
+          "count": 8
+        },
+        "lane": {
+          "type": "i32",
+          "count": 8
+        },
+        "alive": {
+          "type": "bool",
+          "count": 8
+        },
+        "entered": {
+          "type": "i32"
+        },
+        "left": {
+          "type": "i32"
+        }
+      },
+      "roads": {
+        "classes": {
+          "car": {
+            "length": 4.5,
+            "v0_scale": 1
+          },
+          "slow": {
+            "length": 4.5,
+            "v0_scale": 0.5
+          },
+          "streetcar": {
+            "length": 24,
+            "v0_scale": 0.8
+          }
+        },
+        "seed": 1,
+        "max_vehicles": 8,
+        "roads": "287290fe19e53cdff92ec8874f3879b3a09cc207aac61c0677505f722deea5c3"
+      },
+      "budget": {
+        "fuel": 10000000,
+        "memory": 2
+      }
+    }
+  },
+  "items": {
+    "map": {
+      "kind": "projection@1",
+      "params": {
+        "kind": "equirectangular",
+        "center": [
+          10,
+          45
+        ],
+        "scale": 1000
+      }
+    }
+  },
+  "track": [],
+  "steps": 10,
+  "expect": {
+    "arrays": {
+      "0": {
+        "pos": [
+          [
+            37.75,
+            0
+          ],
+          [
+            77.75,
+            0
+          ],
+          [
+            117.75,
+            0
+          ],
+          [
+            157.75,
+            0
+          ],
+          [
+            197.75,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "heading": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "speed": [
+          10,
+          10,
+          10,
+          10,
+          10,
+          0,
+          0,
+          0
+        ],
+        "lane": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "alive": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          false,
+          false,
+          false
+        ],
+        "entered": [
+          5
+        ],
+        "left": [
+          0
+        ]
+      },
+      "9": {
+        "heading": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "lane": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "alive": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          false,
+          false,
+          false
+        ],
+        "entered": [
+          5
+        ],
+        "left": [
+          0
+        ]
+      }
+    },
+    "tolerance": {
+      "abs": 0.001,
+      "rel": 0
+    }
+  },
+  "answer": "Five cars seated 40 m apart at 10 m/s on a one-way street 300 m long that runs along x: at step 0 each stands where it was seated, its middle half its length behind its nose, and at every step each faces along the street."
+}

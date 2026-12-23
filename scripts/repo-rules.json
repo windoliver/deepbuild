@@ -477,6 +477,10 @@
         "deep-play": {
           "spec": "* path=../deep-play",
           "why": "Issue #5923: the replica's play steps a document's worlds beside its logic, its fires in and its occurrence rows out, through the driver the train job's copies step them with."
+        },
+        "deep-player": {
+          "spec": "* path=../deep-player",
+          "why": "Issue #4297: the frame a model bot is shown is drawn by the web player's own code, so it is the frame a player sees."
         }
       },
       "target.'cfg(target_os = \"macos\")'.dependencies": {
@@ -1936,6 +1940,10 @@
     },
     "crates/deep-gpu-layer/Cargo.toml": {
       "dependencies": {
+        "deep-canvas-loop": {
+          "spec": "* path=../deep-canvas-loop",
+          "why": "Issue #476: view3d's render_noise reads render.noise over the frames it captured, so a render-back's variance is read from the frames it drew."
+        },
         "deep-canvas-geo": {
           "spec": "* path=../deep-canvas-geo",
           "why": "Issue #898: the geo canvas module joins the GPU layer's build set, and the live view asks which zoom bucket a map's regions are simplified for."
@@ -3212,6 +3220,14 @@
           "spec": "* path=../deep-canvas-physics",
           "why": "Issue #273: the walker and the roamer read the space form's nav.graph through its parser, the one nav.reach uses."
         },
+        "deep-canvas-scene3d": {
+          "spec": "* path=../deep-canvas-scene3d",
+          "why": "Issue #5990: a race's line is a curve@1 sampled as the canvas samples it, for the course race.lib@1 reads."
+        },
+        "deep-canvas-geo": {
+          "spec": "* path=../deep-canvas-geo",
+          "why": "Issue #1269: roads@1's table is built from a geo.shapes@1 asset's lines, read by the geo module's own reader and placed by its projection."
+        },
         "deep-canvas-marks": {
           "spec": "* path=../deep-canvas-marks",
           "why": "Issue #934: tiles.agree expands the terrain recipe tiles.terrain@1 through its own expand, so a library is held to the recipe itself."
@@ -3993,6 +4009,16 @@
         "serde_json": {
           "spec": "^1",
           "why": "Issue #172: the document and the played form. Already in the workspace tree."
+        }
+      },
+      "dev-dependencies": {
+        "deep-canvas-sandbox": {
+          "spec": "* path=../deep-canvas-sandbox",
+          "why": "Issue #944: the module the logic module depends on, sealed beside it by the test that plays a ragdoll's start from a logic item's occurrence."
+        },
+        "wat": {
+          "spec": "=1.258.3",
+          "why": "Issue #944: assembles that test's logic program from its text, as deep-logic's tests do. Already in the lockfile."
         }
       }
     },

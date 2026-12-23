@@ -11,7 +11,7 @@ Configuration evals (#112). A change to instruction files, skills, hooks, guards
 - `src/control.ts`: what a judge is asked, and the control, kept by its hash.
 - `src/launcher.ts`: the default launcher, the real agents and judge on your plan, headless as the adapters' facts launch them; the replayed agent's throwaway home and sandbox.
 - `src/recording.ts`: what counts as an outside call, and as a call that changed a file (`writesFile`); matching one to the recording, and the replay's answering server (the recorded MCP servers, the shell hook, the tunnel to the model endpoint).
-- Tests: `test/`, against fake `claude` and `codex` executables; the acceptance suites are `tests/acceptance/112/` (with the live run), `tests/acceptance/1108/` and `tests/acceptance/3245/`.
+- Tests: `test/`, against fake `claude` and `codex` executables; the acceptance suites are `tests/acceptance/112/` (with the live run), `tests/acceptance/1108-redraft-6234/`, `tests/acceptance/1108-redraft2-6234/` and `tests/acceptance/3245/`.
 
 ## What it may import
 

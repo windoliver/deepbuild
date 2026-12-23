@@ -151,6 +151,7 @@ Landings go through the forge's pull request merge with the gate's app once `git
 - An issue whose `Runs on:` line names a machine this host can't serve (Mac, Spark) waits and says so.
 - An attempt's pull request is judged and landed in turn, and its session stops once it lands. A session that ends first, or whose turn ends with nothing changed, is replaced by a next attempt in the same worktree, uncommitted files kept. Three replaced attempts on an issue, in any agents and models, become one ask.
 - An issue whose session asks you something stops its session so the next issue can start, and starts again once you answer and a running one finishes.
+- Name a reference and the run looks for what the result does differently: `deep work "work through #100 with Claude Code, matching 'node bin/slug.mjs' to 'node ~/legacy/slug.mjs'"`. The first command answers for the result. The reference is a Node program, a `.jsonl` file of recorded requests with their answers (`{"request": …, "answer": …}` on each line), or a commit, branch or tag of the repo. Each reads one request on stdin and prints one answer on stdout. The first command runs in a plain checkout of the result, with its dependencies and no build step. Once every issue has landed, each difference whose check fails on the result and passes on the reference becomes a row of one ask. `deep inbox answer <ask> allow` adds the checks and files their tasks, `keep` keeps the differences and never proposes them again, `deny` leaves them out of this run, and `--rows 1,3` answers those rows alone.
 - `deep work show --repo <checkout>` prints each issue's state word and what it waits for, as the record's `work.state` holds them. It also gives each attempt's working time beside its time held at a stop, and the claims waiting for checks. While one has waited more than 5 minutes the run starts no new attempt; say another time in the scope, such as "10 min". `deep work pause` stops new starts while running turns finish.
 
 ## Approve an edit to a check
@@ -179,7 +180,7 @@ An agent's call that signs or pushes such a tag is refused by the `no-approval-t
 | --- | --- |
 | See how it's built | [Technical design](docs/technical-design.md) |
 | Trace a session across packages | [Package connections and CPU measurements](reports/package-story-cpu-2026-12-11.md) · [Direct dependencies and callers](reports/package-map-2026-12-11.md) |
-| Follow a frame to the encoder | [GPU work by package and video conversion measurements](reports/package-story-gpu-2026-12-11.md) |
+| Follow a frame, and what each step costs | [GPU work by package](reports/package-story-gpu-2026-12-21.md) · [Video conversion measurements](reports/package-story-gpu-2026-12-11.md) |
 | Build on the canvas | [Canvas primitives](docs/canvas-primitives.md), field by field |
 | Pick up a task | [Issues](https://github.com/windoliver/deepbuild/issues): each links the sections and fields it builds |
 | Work here with an agent | [AGENTS.md](AGENTS.md) · [CONTRIBUTING.md](CONTRIBUTING.md) |

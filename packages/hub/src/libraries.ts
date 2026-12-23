@@ -134,7 +134,8 @@ export class Libraries {
 
   /** Why `library` can't be turned on or given a rule, or, with `off`, turned off: read before the OS confirms you. Off also takes one a package that no longer loads left on. */
   unchangeable(library: string, off = false): string | undefined {
-    return this.registered(library) || (off && this.saved.on.includes(library)) ? undefined : `no loaded package registers the library ${library}`;
+    const here = (this.d.host()?.libraries() ?? []).map((l) => l.name).sort();
+    return this.registered(library) || (off && this.saved.on.includes(library)) ? undefined : `no loaded package registers the library ${library}; ${here.length ? `the ones here are ${here.join(', ')}` : 'none is installed, and deep install <package folder> adds one'}`;
   }
   /** `library.on` and `library.off`: a library ships off; on puts it in search, off takes it out and refuses its fetches. */
   turn(library: string, on: boolean): { library: string; on: boolean } {
@@ -344,7 +345,7 @@ export class Libraries {
     if (known) return known;
     const ref = sha256Hex(Buffer.from(cause));
     const ask = await this.d.raise('library.unblock', {
-      kind: 'unblock', may_answer: 'verified_channel', question: a.question, options: [{ id: 'done', label: 'I did it', decision: 'none' }], recommended: 'done', default: 'done', deadline: this.d.now() + DAY,
+      kind: 'unblock', may_answer: 'verified_channel', question: a.question, options: [{ id: 'done', label: 'I did it', decision: 'none' }], recommended: 'done', default: 'wait', deadline: this.d.now() + DAY,
       steps: a.steps, where: a.where, why: a.why, unblocks: [`req:${ref.slice(0, 16)}`], proves: a.proves,
       fallback: 'you', provisional: false, owner: 'you', key: ref, pinned_to: { kind: 'evidence', ref },
     });
@@ -354,8 +355,17 @@ export class Libraries {
     return ask;
   }
 
+  private cleared(ask: string): void {
+    const cause = [...this.unblocks].find(([, open]) => open === ask)?.[0];
+    if (cause === undefined) return;
+    this.unblocks.delete(cause);
+    delete this.saved.unblocks?.[cause];
+    this.save();
+  }
+
   /** Your answer to a fetch's authority ask: true when it was one. A yes runs the job; a no refuses the fetch. */
-  answered(ask: string, decision: string): boolean {
+  answered(ask: string, decision: string, option: string | null = null): boolean {
+    if (option === 'done') this.cleared(ask);
     const key = this.held.get(ask);
     if (!key) return false;
     this.held.delete(ask);

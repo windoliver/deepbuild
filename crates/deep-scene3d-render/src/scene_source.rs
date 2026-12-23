@@ -1,7 +1,15 @@
 const SHADER: &str = concat!(
     include_str!("scene3d.wgsl"),
+    include_str!("op_outputs.wgsl"),
+    include_str!("pattern.wgsl"),
     include_str!("thin_film.wgsl"),
     include_str!("hair.wgsl"),
+    include_str!("sheen.wgsl"),
+    include_str!("brush.wgsl"),
+    include_str!("brush_shade.wgsl"),
+    include_str!("slabs.wgsl"),
+    include_str!("slab_shade.wgsl"),
+    include_str!("aov.wgsl"),
     include_str!("side_passes.wgsl"),
     include_str!("lines.wgsl"),
     include_str!("local_lit.wgsl"),
@@ -20,6 +28,7 @@ const SHADER: &str = concat!(
     include_str!("oklab.wgsl"),
     include_str!("reflect_probes.wgsl"),
     include_str!("ao_shade.wgsl"),
+    include_str!("tree_shade.wgsl"),
     include_str!("ambient.wgsl"),
     include_str!("tint.wgsl"),
     include_str!("cover.wgsl"),
@@ -29,7 +38,7 @@ const SHADER: &str = concat!(
 );
 
 const RAY_SHADE: &str = include_str!("ray_shade.wgsl");
-const NO_RAY_SHADE: &str = "fn ray_lit(lit: ptr<function, f32>, tint: ptr<function, vec3<f32>>, pos: vec4<f32>, ray: u32, receives: bool) {}\n";
+const NO_RAY_SHADE: &str = include_str!("no_ray_shade.wgsl");
 
 pub(crate) fn scene_source(rays: bool) -> String {
     [SHADER, if rays { RAY_SHADE } else { NO_RAY_SHADE }].concat()

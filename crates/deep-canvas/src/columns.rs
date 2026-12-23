@@ -525,6 +525,13 @@ pub fn element_at(array: &Value, index: usize, t: i64) -> Option<(f64, i64)> {
     Some((*m.values.get(index)?, m.step))
 }
 
+pub fn element_read(array: &Value, index: usize, t: i64) -> Option<(Option<f64>, i64)> {
+    let read = Read::of(&Value::Null, array["type"].as_str()?)?;
+    let m = mapped(&read, array, t, None)?;
+    let value = *m.values.get(index)?;
+    Some(((!m.hidden[index]).then_some(value), m.step))
+}
+
 /// #538: element `index` of the scalar `array` (baked) at step 0, whether or not step 0 wrote it,
 /// then at each later step that wrote it: `(step, value)`, by the baked steps alone.
 pub fn element_steps(array: &Value, index: usize) -> Vec<(i64, f64)> {
@@ -669,7 +676,7 @@ pub fn excursions_by(
 /// reads an array also keeps what [`map`] folds at each frame, and its set takes the array's
 /// count as `n`.
 pub fn view(doc: &mut Value, entries: &[SealedEntry], t: i64) -> Vec<Issue> {
-    let mut issues = Vec::new();
+    let mut issues = placements_raised(doc, entries, None);
     // A source column's step is a 60 fps frame: 11,760,000 flicks.
     let step = t.max(0) as u64 / 11_760_000;
     let arrays = doc.get("arrays").cloned().unwrap_or(Value::Null);
@@ -768,7 +775,7 @@ pub fn view(doc: &mut Value, entries: &[SealedEntry], t: i64) -> Vec<Issue> {
 /// The `column.out_of_range` issues a frame at `t` of `doc` (its columns baked by [`view`])
 /// raises: each row whose excursion out of range begins at the frame's step.
 pub fn raised_at(doc: &Value, t: i64) -> Vec<Issue> {
-    let mut out = Vec::new();
+    let mut out = placements_raised(doc, &[], Some(t));
     for (id, item) in doc
         .get("items")
         .and_then(Value::as_object)
@@ -792,6 +799,115 @@ pub fn raised_at(doc: &Value, t: i64) -> Vec<Issue> {
         }
     }
     out
+}
+
+struct PlacementReader {
+    item: String,
+    field: String,
+    path: String,
+    array: String,
+}
+
+fn placement_readers(doc: &Value) -> Vec<PlacementReader> {
+    let placements = doc.get("placements").and_then(Value::as_object);
+    let item_of = |pid: &str| {
+        let p = placements.and_then(|p| p.get(pid));
+        let item = p
+            .and_then(|p| p.pointer("/slots/item"))
+            .and_then(Value::as_str);
+        item.unwrap_or(pid).to_string()
+    };
+    let is_array = |s: &str| !s.contains('/') && s.contains('.') && element_path(s).is_some();
+    let mut out: Vec<PlacementReader> = Vec::new();
+    let mut push = |item: String, field: &str, path: String, array: &Value| {
+        if let Some(a) = array.as_str().filter(|a| is_array(a)) {
+            if !out.iter().any(|r| r.item == item && r.array == a) {
+                out.push(PlacementReader {
+                    item,
+                    field: field.into(),
+                    path,
+                    array: a.into(),
+                });
+            }
+        }
+    };
+    for (id, p) in placements.into_iter().flatten() {
+        for field in ["phase", "influence"] {
+            let control = |v: &Value| v.as_str().is_some_and(|c| doc["controls"].get(c).is_some());
+            if let Some(v) = p.get(field).filter(|v| !control(v)) {
+                push(item_of(id), field, format!("placements/{id}/{field}"), v);
+            }
+        }
+        let by = p.pointer("/recipe/blend2/by").and_then(Value::as_array);
+        for (k, v) in by.into_iter().flatten().enumerate() {
+            push(
+                item_of(id),
+                "by",
+                format!("placements/{id}/recipe/blend2/by/{k}"),
+                v,
+            );
+        }
+    }
+    let drivers = doc.get("drivers").and_then(Value::as_object);
+    for (id, d) in drivers.into_iter().flatten() {
+        let target = d.get("target").and_then(Value::as_str).unwrap_or_default();
+        let Some(pid) =
+            (target.strip_prefix("placements/")).and_then(|t| t.strip_suffix("/influence"))
+        else {
+            continue;
+        };
+        for (name, v) in d
+            .get("vars")
+            .and_then(Value::as_object)
+            .into_iter()
+            .flatten()
+        {
+            push(
+                item_of(pid),
+                "influence",
+                format!("drivers/{id}/vars/{name}"),
+                v,
+            );
+        }
+    }
+    out
+}
+
+fn placements_raised(doc: &Value, entries: &[SealedEntry], at: Option<i64>) -> Vec<Issue> {
+    let (arrays, worlds) = (&doc["arrays"], &doc["worlds"]);
+    let mut issues = Vec::new();
+    for r in placement_readers(doc) {
+        let Some((form, index)) = element_path(&r.array) else {
+            continue;
+        };
+        let baked = match at {
+            Some(_) => arrays.get(form),
+            None => match source((arrays, worlds), entries, &r.item, &r.path, form) {
+                Ok(baked) => Some(baked),
+                Err(issue) => {
+                    issues.push(*issue);
+                    None
+                }
+            },
+        };
+        let Some(baked) = baked else {
+            continue;
+        };
+        let k = at.map(|t| t.div_euclid(baked["every"].as_i64().unwrap_or(1).max(1)));
+        let excursions = excursions_by(baked, |e| e.iter().copied().find(|v| !v.is_finite()));
+        for (step, row, value) in excursions {
+            if row != index || k.is_some_and(|k| k != step) {
+                continue;
+            }
+            let mut issue = out_of_range(&r.item, &r.field, &r.path, row, value, step);
+            if let Value::Object(actual) = &mut issue.actual {
+                actual.insert("array".into(), json!(r.array));
+                actual.insert("placement".into(), json!(r.path.split('/').nth(1)));
+            }
+            issues.push(issue);
+        }
+    }
+    issues
 }
 
 /// `column.out_of_range`, naming the set (or, #537, the instancer or line) as its reader.

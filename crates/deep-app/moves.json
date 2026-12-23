@@ -3,5 +3,18 @@
   { "from": "How each agent reaches DeepBuild", "to": "How agents connect", "by": "#1464" },
   { "from": "Asks you answered, those that took their default and those decided for you show here once one is settled.", "to": "Nothing decided yet", "by": "#1464" },
   { "from": "Asks you answered, those that took their default and those decided for you show here once one is settled.", "to": "The hub isn't answering since 08:00", "by": "#1464" },
-  { "from": "diff: e4404801e7da", "to": "diff: origin/cart-fix, a pull request", "by": "#1464" }
+  { "from": "diff: e4404801e7da", "to": "diff: origin/cart-fix, a pull request", "by": "#1464" },
+  { "from": "effect: push", "to": "git push origin cart-fix · can be undone", "by": "#1464" },
+  { "from": "target: origin/cart-fix", "to": "diff: origin/cart-fix, a pull request", "by": "#1464" },
+  { "from": "undoable: yes", "to": "git push origin cart-fix · can be undone", "by": "#1464" },
+  { "from": "Default: Hold the push · at tomorrow 11:46", "to": "Default: Hold the push · tomorrow 11:46", "by": "#1464" },
+  { "from": "Default: Blue header · at tomorrow 11:46", "to": "Default: Blue header · tomorrow 11:46", "by": "#1464" },
+  { "from": "How agents connect", "to": "Agents", "by": "#1464" },
+  { "from": "Installed: ", "to": "Agents", "by": "#1464" },
+  { "from": "Not installed here: ", "to": "Agents", "by": "#1464" },
+  { "from": "Skills", "to": "Agents", "by": "#1464" },
+  { "from": "Already in each agent", "to": "Agents", "by": "#1464" },
+  { "from": "Waiting for you", "to": "Agents", "by": "#1464" },
+  { "from": "0 rules · 0 text only", "to": "No rules yet", "by": "#1464" },
+  { "from": "Adds hooks to Claude Code and reads their history into the wiki, read by your own agent, on your plan. A hook is a command an agent runs at set points of its work, which tells DeepBuild what the agent is doing.", "to": "Adds hooks to Claude Code and has your own agent read their history into the wiki, on your plan. A hook is a command an agent runs at set points of its work, which tells DeepBuild what the agent is doing.", "by": "#1464" }
 ]

@@ -7,23 +7,28 @@ export interface Run { env?: Readonly<Record<string, string>>; held?: readonly s
 const SECRET_NAME = /TOKEN|KEY|SECRET|PASSWORD|AUTH/i;
 const MULTILINE_WINDOW = 65_536;
 const FIRST_SIZE = 1 << 20;
+const LEAST_WAIT_MS = 30_000;
+const SLOWEST_BYTES_PER_MS = 8;
 const FINAL = { false: 'f', true: 't', stable: 's', growing: 'g' } as const;
 
 interface Answer { line?: string; length?: number; output?: SharedArrayBuffer; error?: string }
-interface Bridge { port: MessagePort; input: SharedArrayBuffer; output: SharedArrayBuffer }
-const signal = new Int32Array(new SharedArrayBuffer(4));
+interface Bridge { port: MessagePort; signal: Int32Array<SharedArrayBuffer>; input: SharedArrayBuffer; output: SharedArrayBuffer }
 let bridge: Bridge | undefined;
 
 function open(): Bridge {
   const rules = loadRules().map((r) => `${r.group}\t${r.multiline ? 1 : 0}\t${r.keywords.join('\x1f')}\t${r.regex}`).join('\n');
   const { port1, port2 } = new MessageChannel();
-  const opened = { port: port1, input: new SharedArrayBuffer(FIRST_SIZE), output: new SharedArrayBuffer(FIRST_SIZE) };
+  const opened = { port: port1, signal: new Int32Array(new SharedArrayBuffer(4)), input: new SharedArrayBuffer(FIRST_SIZE), output: new SharedArrayBuffer(FIRST_SIZE) };
   const worker = new Worker(new URL(import.meta.url.endsWith('.ts') ? './scrub-worker.ts' : './scrub-worker.js', import.meta.url), {
-    execArgv: [], workerData: { program: helperPath(), rules, signal, port: port2, input: opened.input, output: opened.output }, transferList: [port2],
+    execArgv: [], workerData: { program: helperPath(), rules, signal: opened.signal, port: port2, input: opened.input, output: opened.output }, transferList: [port2],
   });
   worker.unref();
   port1.unref();
   return opened;
+}
+
+export function startScrubber(): void {
+  bridge ??= open();
 }
 
 function ask(request: string, values: readonly string[], text: string | Uint8Array): { line: string[]; bytes: Buffer } {
@@ -38,9 +43,14 @@ function ask(request: string, values: readonly string[], text: string | Uint8Arr
   if (typeof text === 'string') view.write(text, offset, 'utf8');
   else view.set(text, offset);
   const header = `scrub ${request} ${encoded.map((value) => value.length).join(',') || '-'} ${length}\n`;
-  Atomics.store(signal, 0, 0);
+  const limit = LEAST_WAIT_MS + (head + length) / SLOWEST_BYTES_PER_MS;
+  Atomics.store(at.signal, 0, 0);
   at.port.postMessage({ header, size: head + length, ...(grown && { input: grown }) });
-  while (Atomics.load(signal, 0) === 0) Atomics.wait(signal, 0, 0);
+  if (Atomics.wait(at.signal, 0, 0, limit) === 'timed-out') {
+    bridge = undefined;
+    at.port.postMessage('stuck');
+    throw Error(`deep-evidence gave no answer in ${Math.round(limit / 1000)} s`);
+  }
   const answer = receiveMessageOnPort(at.port)?.message as Answer | undefined;
   if (!answer || answer.error !== undefined) throw Error(answer?.error ?? 'deep-evidence gave no answer');
   if (answer.output) at.output = answer.output;

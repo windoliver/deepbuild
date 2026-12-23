@@ -8,10 +8,10 @@ use deep_canvas_scene3d::scene::{Assets, Labels};
 use deep_canvas_scene3d::views::{self, Placed};
 use deep_gpu::device::Gpu;
 use deep_gpu::view::Ui;
-use deep_shell::ui::{point, px, size, Bounds, Pixels, RenderImage};
+use deep_shell::ui::{point, px, size, Bounds, Pixels};
 use serde_json::{json, Value};
 
-use super::painter::Painter;
+use super::painter::{Overlay, Painter};
 use super::{evaluated, load, lock, maps, open, Held, Look, Opened, Reason};
 
 pub(super) fn arranged(mut doc: Value) -> Result<Value, Reason> {
@@ -69,7 +69,7 @@ pub(super) fn refused(held: &Held, size: [u32; 2], read: Assets<'_>) -> Option<R
 pub(super) struct Laid {
     pub(super) ui: Ui,
     pub(super) rect: [u32; 4],
-    pub(super) items: Option<Arc<RenderImage>>,
+    pub(super) items: Option<Overlay>,
 }
 
 struct Sub {
@@ -97,6 +97,12 @@ impl Views {
             doc: Value::Null,
             session: None,
             open,
+        }
+    }
+
+    pub(super) fn free_targets(&mut self) {
+        for sub in self.open.values_mut() {
+            super::free_targets(&sub.opened.1, &mut sub.opened.0);
         }
     }
 

@@ -87,10 +87,12 @@ export class ReadOnlyCore {
   stop(): Promise<void> { return Promise.resolve(); }
   hook(): Promise<void> { return Promise.resolve(); }
   replayed(): Promise<void> { return Promise.resolve(); }
+  unspooled(): void {}
   waiterGone(): void {}
   notifierGone(): void {}
   callGone(): void {}
   hookGone(): void {}
+  told(): Promise<void> { return Promise.resolve(); }
   overrun(): Promise<void> { return Promise.resolve(); }
   later(): void {}
   line(): Promise<void> { return Promise.resolve(); }

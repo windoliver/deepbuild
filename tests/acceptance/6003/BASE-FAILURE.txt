@@ -1,0 +1,30 @@
+NOT RUN. The suite's one run at the base got no test grant, so no test here has a result at the base yet.
+
+Suite: tests/acceptance/6003 at e2cedddf7f, on base 658b8cd641.
+Asked for at 2026-12-22 02:00:46 PST and still waiting when it was stopped by its process ID at 02:35:59. The one-minute load
+read 32 to 99 in between. It had started no test.
+
+Built at the base beforehand, under scripts/lease: deep-drive with env-plants, deep-show with --no-default-features --features full,
+and the workspace packages.
+
+The command:
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_TARGET_DIR=<this tree>/target NO_COLOR=1 \
+  node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/6003 \
+  --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+Its output:
+  line 8: 82356 Terminated: 15  node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/6003 ...
+  exit 143
+
+What scripts outside the test runner saw on the base's binaries, with this suite's fixture and helpers. This is not the suite's run:
+
+- The replay journey as AC1 to AC5 and AC6's first test ask for it:
+  {"ok":false,"t":0,"error":{"code":"bad_input","message":"{\"code\":\"bad_input\",\"message\":\"span: seconds or {steps}\",\"ok\":false}"}}
+- shell.journeys with journeys ["replay"]: ran_nothing, "refused: bad_input: ... span: seconds or {steps} ...".
+- A shell with a replay at rate 3/2 and one on match.own_goal, as AC6's second test asks: refused is null and one row is played.
+- The web export AC7 and AC8 start from is refused: unknown_field at items/game/params/replays, "shell@1.0 does not define `replays`".
+
+Not seen at the base in any way: what deep-drive answers to the five planted names.
+
+The fixture's ball, cameras and pitch were redrawn after that commit, and nothing has been run at the base since. The refusals
+above answer `replays` and the replay journey's input, which are the same.

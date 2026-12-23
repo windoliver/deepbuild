@@ -1,0 +1,50 @@
+[
+  {
+    "name": "before-floor-lamp.png",
+    "bytes": 6297,
+    "sha256": "2314570a59bb6a4325e03ad1a85443dab2df71e879c7f3dfa54b558583ec87aa",
+    "commit": "b14f467a58809985239403635b595d198c0d7490"
+  },
+  {
+    "name": "before-study-after.png",
+    "bytes": 147649,
+    "sha256": "453f7c5cb18bfcae29bc267454bd3fa13b3000ecc6b0c356ade49af417928fba",
+    "commit": "b14f467a58809985239403635b595d198c0d7490"
+  },
+  {
+    "name": "before-tinted-floor.png",
+    "bytes": 7557,
+    "sha256": "5fcbfb0a878f5060ebdb8a58d27fefe7df64f8948a90314e595431ff8b84e462",
+    "commit": "b14f467a58809985239403635b595d198c0d7490"
+  },
+  {
+    "name": "floor-lamp.png",
+    "bytes": 78331,
+    "sha256": "90596dc30f7c0ff6bd9ef548d3c7d7ac2573a62893fba19850a40a8f9f5ec0f6",
+    "commit": "b14f467a58809985239403635b595d198c0d7490"
+  },
+  {
+    "name": "lamp-move.apng",
+    "bytes": 7122897,
+    "sha256": "714f214daf5d7876988136dbe12af067ff504b030cc9d54e32b6124b24106a59",
+    "commit": "b14f467a58809985239403635b595d198c0d7490"
+  },
+  {
+    "name": "study-after.png",
+    "bytes": 330315,
+    "sha256": "c379fd12acb99943f4b0ba701001c4c8080ffc00d89b55ad8300b8590936c76a",
+    "commit": "b14f467a58809985239403635b595d198c0d7490"
+  },
+  {
+    "name": "study-before.png",
+    "bytes": 330249,
+    "sha256": "f962663b09262350b117a55d73ea938d65389df127bb77bf8d17eecf16b9e5f3",
+    "commit": "b14f467a58809985239403635b595d198c0d7490"
+  },
+  {
+    "name": "tinted-floor.png",
+    "bytes": 117459,
+    "sha256": "8adffa95af6414a463e7afaaf188407f8775295d92a454339ab6c9f8e59f37c9",
+    "commit": "b14f467a58809985239403635b595d198c0d7490"
+  }
+]

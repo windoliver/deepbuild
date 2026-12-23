@@ -8,6 +8,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use deep_canvas::document::packs::{programs, Resolved};
 use deep_canvas::document::{CheckResult, Expansion, Issue, Pack, PackPlanted, Packs};
@@ -312,10 +313,129 @@ pub fn reply(
 }
 
 /// The document as it draws: each recipe instance replaced by the derived items its expansion
-/// made, which draw in its place, and each cue list by what it expanded to; everything else as
-/// the writer sent it.
+/// made, which draw in its place, each cue list by what it expanded to, `fw` and `fh` in u;
+/// everything else as the writer sent it.
 pub fn drawn(doc: &Value, expansions: &[Expansion]) -> Value {
-    deep_canvas::document::expands::drawn(doc, expansions)
+    let kept: Vec<Expansion>;
+    let expansions = if expansions.iter().any(|e| e.kind == BLEND2) {
+        kept = (expansions.iter())
+            .filter(|e| e.kind != BLEND2)
+            .cloned()
+            .collect();
+        &kept[..]
+    } else {
+        expansions
+    };
+    let mut out = deep_canvas::document::expands::drawn(doc, expansions);
+    if KEEPS_PLANTED.load(Ordering::Relaxed) {
+        keep_written_params(doc, &mut out);
+    }
+    out
+}
+
+const KEEPS_FRAME_LITERALS: &str = "drawn_keeps_frame_literal";
+const LENGTHS_AT_DEFAULT_FRAME: &str = "frame_length_draws_default";
+static KEEPS_PLANTED: AtomicBool = AtomicBool::new(false);
+static DEFAULT_FRAME_PLANTED: AtomicBool = AtomicBool::new(false);
+
+fn plant_frame_lengths(module: Option<&str>) {
+    match module {
+        Some(KEEPS_FRAME_LITERALS) => KEEPS_PLANTED.store(true, Ordering::Relaxed),
+        Some(LENGTHS_AT_DEFAULT_FRAME) => DEFAULT_FRAME_PLANTED.store(true, Ordering::Relaxed),
+        _ => {}
+    }
+}
+
+pub(crate) fn with_planted_frame_lengths(mut doc: Value) -> Value {
+    if DEFAULT_FRAME_PLANTED.load(Ordering::Relaxed) {
+        let items = doc.get_mut("items").and_then(Value::as_object_mut);
+        for item in items.into_iter().flat_map(|m| m.values_mut()) {
+            for field in ["params", "at"] {
+                if let Some(v) = item.get_mut(field) {
+                    deep_canvas::grammar::lower_frame_literals(v, (1920, 1080));
+                }
+            }
+        }
+    }
+    doc
+}
+
+pub(crate) fn lengths_as_drawn(doc: &mut Value) {
+    if !KEEPS_PLANTED.load(Ordering::Relaxed) {
+        let mut items = doc.get_mut("items").map(Value::take);
+        deep_canvas::document::expands::lower_frame_lengths(doc, items.as_mut());
+        if let Some(items) = items {
+            doc["items"] = items;
+        }
+    }
+}
+
+fn keep_written_params(doc: &Value, out: &mut Value) {
+    let (Some(written), Some(drawn)) = (
+        doc.get("items").and_then(Value::as_object),
+        out.get_mut("items").and_then(Value::as_object_mut),
+    ) else {
+        return;
+    };
+    for (id, item) in written {
+        let same_kind = |d: &&mut Value| d.get("kind") == item.get("kind");
+        if let (Some(d), Some(params)) = (drawn.get_mut(id).filter(same_kind), item.get("params")) {
+            d["params"] = params.clone();
+        }
+    }
+}
+
+pub const BLEND2: &str = "motion.blend2@1";
+pub const ADDS_EVALUATOR: &str = "blend2_adds_evaluator";
+
+pub(crate) fn sized(
+    doc: &Value,
+    sealed: &Sealed,
+    packs: &Packs,
+    sizes: &deep_canvas::cost::Sizes,
+) -> CheckResult {
+    let mut checked = deep_canvas::document::check_sized(doc, sealed, packs, sizes);
+    let evaluator = packs.planted.module == Some(ADDS_EVALUATOR);
+    checked.expansions.extend(blends(doc, evaluator));
+    checked
+}
+
+fn blends(doc: &Value, evaluator: bool) -> Vec<Expansion> {
+    let all = doc.as_object().map(deep_canvas_motion::blend2::expansions);
+    let Some(Ok(all)) = all else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for (e, placements, drivers) in all {
+        let recipe = &doc["placements"][&e.placement];
+        let mut key = deep_canvas::schedule::Hasher::v1("blend2.key");
+        key.text(&e.placement)
+            .bytes(&deep_canvas::schedule::canonical(recipe));
+        let mut report = Map::new();
+        report.insert("placements".into(), Value::Object(placements));
+        report.insert("drivers".into(), Value::Object(drivers));
+        if evaluator {
+            let reads =
+                json!({"by": recipe.pointer("/recipe/blend2/by"), "phase": recipe["phase"]});
+            report.insert("evaluators".into(), json!({ e.placement.clone(): reads }));
+        }
+        out.push(Expansion {
+            instance: e.placement,
+            kind: BLEND2.into(),
+            pack: String::new(),
+            key: key.finish().hex(),
+            items: Vec::new(),
+            derived: Map::new(),
+            broken_out: Vec::new(),
+            orphaned: Vec::new(),
+            channels: Map::new(),
+            sections: Map::new(),
+            placed: Vec::new(),
+            report,
+            passed: Vec::new(),
+        });
+    }
+    out
 }
 
 /// Each derived item the expansions wrote, with its expansion key and instance: what the 2D draw
@@ -545,13 +665,16 @@ pub fn notes(list: Option<&Value>) -> Option<Vec<Value>> {
 /// #1857's wrong programs of the expansion, by the names its acceptance suite gives them: a
 /// count that refuses nothing until everything is expanded, and a nested recipe step that copies
 /// the document's items for each nested instance.
-pub const PLANTED: [&str; 6] = [
+pub const PLANTED: [&str; 9] = [
     "expansion_counts_after",
     "expansion_copies_items",
     "bare_names_from_any_pack",
     programs::SKIPS_LOGIC_STEPS,
     programs::BINDS_NO_READS,
     "budget_skips_derived_logic",
+    KEEPS_FRAME_LITERALS,
+    LENGTHS_AT_DEFAULT_FRAME,
+    ADDS_EVALUATOR,
 ];
 
 pub(crate) fn lent(
@@ -567,6 +690,7 @@ pub(crate) fn lent(
 pub(crate) fn planted(scenario: &crate::hub::Scenario) -> PackPlanted {
     use crate::hub::Planted;
     let module = scenario.module_planted.as_deref();
+    plant_frame_lengths(module);
     PackPlanted {
         seed_by_order: scenario.planted == Some(Planted::SeedsByExpansionOrder),
         drops_stroke: scenario.planted == Some(Planted::ExpansionDropsStroke),
@@ -602,7 +726,8 @@ pub(crate) fn planted(scenario: &crate::hub::Scenario) -> PackPlanted {
             (deep_canvas_media::PLANTED
                 .into_iter()
                 .chain(building)
-                .chain(logic))
+                .chain(logic)
+                .chain([ADDS_EVALUATOR]))
             .find(|m| *m == p)
         }),
         // #222: the planted cue-list expander.

@@ -20,6 +20,7 @@ use deep_scene3d_render::ao::Planted as AoPlant;
 mod allocations;
 mod axes;
 mod backend_name;
+mod bad_input;
 mod blur;
 mod budget;
 mod buffer_call;
@@ -36,6 +37,7 @@ mod cuts;
 mod decision;
 mod effects;
 mod emission;
+mod env_plant;
 mod envelope;
 #[cfg(feature = "test-faults")]
 mod faults;
@@ -81,9 +83,12 @@ mod particles;
 mod pass_trail;
 mod passes;
 mod physics;
+mod planted_doc;
 mod plugin;
 mod print2d;
 mod probes;
+#[cfg(feature = "test-faults")]
+mod raise_errors;
 mod records;
 mod reference;
 mod refusal;
@@ -98,6 +103,7 @@ mod sea;
 mod seam;
 mod serve;
 mod session3;
+mod shade_agree;
 mod shader_layout;
 mod simplify;
 mod spawn;
@@ -136,6 +142,7 @@ use serde_json::{json, Value};
 // through too.
 pub(crate) use deep_groups_render::{drawn, groups, lightfx};
 
+use crate::bad_input::bad_input;
 use crate::decision::Decision;
 use crate::scene::Scene;
 use crate::serve::serve;
@@ -1165,6 +1172,7 @@ impl Planted {
                         .chain(deep_scene3d_render::air::PLANTED)
                         .chain(deep_scene3d_render::colored::PLANTED)
                         .chain([deep_canvas_scene3d::atmosphere::PLANTED])
+                        .chain([deep_canvas_scene3d::shade::SHIFTED])
                         .chain([deep_canvas_scene3d::inset::LIT_DRAPE])
                         .chain([deep_canvas_scene3d::volume::PLANTED_BACKGROUND_FOG])
                         .chain(deep_scene3d_render::volumes::PLANTED)
@@ -1177,6 +1185,7 @@ impl Planted {
                         .chain(deep_canvas_scene3d::icons::PLANTED)
                         .chain(worker::PLANTED)
                         .chain(effects::PLANTED)
+                        .chain(deep_canvas_effects::check::FLATTENING_PLANTED)
                         .chain(deep_canvas_scene3d::bake::PLANTED)
                         .chain(emission::PLANTED)
                         .chain(session3::PLANTED)
@@ -1184,7 +1193,9 @@ impl Planted {
                         .chain(deep_canvas_scene3d::gltf::groom::PLANTED)
                         .chain(envelope::OPENS_PLANTED)
                         .chain(op_arrays::PLANTED)
+                        .chain(deep_physics_rapier::ragdoll::PLANTED)
                         .chain(finals::PLANTED)
+                        .chain(planted_doc::PLANTED)
                         .chain(deep_scene3d_render::path::PLANTED.map(|p| p.0))
                         .find(|p| *p == name)?,
                 )
@@ -1252,41 +1263,9 @@ impl App {
         Ok(self.window.as_ref().expect("opened above"))
     }
 
-    /// `raise_errors` (#1413, test-faults): `count` identical validation errors on the app's
-    /// device, through its uncaptured-error callback, as fast as it can.
-    #[cfg(feature = "test-faults")]
-    fn raise_errors(&mut self, call: &Value) -> Value {
-        let count = call["count"].as_u64().unwrap_or(0);
-        self.worker.run(move |state| {
-            let device = match state.gpu.recover() {
-                Ok(d) => d,
-                Err(e) => return refused("no_device", e),
-            };
-            let before = deep_gpu::device::raised_total();
-            let start = std::time::Instant::now();
-            for _ in 0..count {
-                // A buffer both read- and write-mapped: invalid, the same error each time.
-                drop(device.device.create_buffer(&wgpu::BufferDescriptor {
-                    label: Some("raise_errors"),
-                    size: 4,
-                    usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::MAP_WRITE,
-                    mapped_at_creation: false,
-                }));
-            }
-            let ms = start.elapsed().as_secs_f64() * 1e3;
-            device.take_raised();
-            json!({"raised": deep_gpu::device::raised_total() - before, "ms": ms, "burst": deep_gpu::device::BURST})
-        })
-    }
-
     fn health(&self) -> Value {
         json!({"readings": self.decision.readings})
     }
-}
-
-fn bad_input() -> ! {
-    println!("{}", json!({"ok": false, "code": "bad_input"}));
-    std::process::exit(2);
 }
 
 fn main() {
@@ -1371,15 +1350,8 @@ fn main() {
             _ => bad_input(),
         }
     }
-    if planted.is_none() {
-        let grid_plant = std::env::var("DEEP_1371_PLANT").ok();
-        if let Some(p) = grid_plant
-            .as_deref()
-            .filter(|n| *n == deep_canvas_scene3d::inset::LIT_DRAPE)
-        {
-            planted = Planted::parse(p);
-            planted_name = grid_plant;
-        }
+    if let Some(p) = env_plant::lit_drape().filter(|_| planted.is_none()) {
+        (planted, planted_name) = (Planted::parse(&p), Some(p));
     }
     let Ok(vello) = marks2d::Gate::read(&spike, planted == Some(Planted::IgnoresSpike)) else {
         bad_input();
@@ -1452,7 +1424,6 @@ fn main() {
     };
     if let Some(Planted::Named(name)) = planted {
         worker.plant(name);
-        deep_canvas_scene3d::gltf::plant(name);
     }
     if headless {
         // The headless canvas worker opens no window and holds no app: no GPUI context, the GPU

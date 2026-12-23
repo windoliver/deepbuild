@@ -2,14 +2,23 @@
 // kinds typed text may answer and an answer's fields.
 
 import type { JsonValue } from '@deepbuild/contracts';
-import { AskRefused, isObj, type Ask } from './model.js';
+import { AskRefused, isObj, type Ask, type Obj } from './model.js';
 
 /**
  * The one check of that declaration: whether a channel you verified may answer the ask, as its account link does
  * (#65), that ask alone. An ask the record holds from before asks declared it takes the trusted path alone.
  */
 export const channelMayAnswer = (ask: { may_answer?: unknown }): boolean => ask.may_answer === 'verified_channel';
-export const ANSWER_FIELDS = new Set(['option', 'words', 'image', 'plan_hash', 'token', 'steps', 'pictures']);
+const LEFT_BLOCKED = { id: 'wait', label: 'Leave it blocked', decision: 'none' };
+const HANDED_BACK = { id: 'agent', label: 'The agent can do it', decision: 'none' };
+export function withTaskAnswers(raised: unknown, inSession: boolean): unknown {
+  if (!isObj(raised) || raised.kind !== 'unblock' || !Array.isArray(raised.options)) return raised;
+  const given = raised.options as Obj[];
+  const task = raised.default === 'done' ? { ...raised, default: LEFT_BLOCKED.id } : raised;
+  const missing = [...(task.default === LEFT_BLOCKED.id ? [LEFT_BLOCKED] : []), ...(inSession ? [HANDED_BACK] : [])].filter((answer) => !given.some((o) => o.id === answer.id));
+  return { ...task, options: [...given, ...missing] };
+}
+export const ANSWER_FIELDS = new Set(['option', 'words', 'image', 'plan_hash', 'token', 'steps', 'pictures', 'rows']);
 export const SHA256 = /^[0-9a-f]{64}$/;
 export const PROVISIONAL_KINDS = new Set(['taste', 'choice']);
 /** Kinds typed text can answer: questions that need no authority. An unblock closes only on its check. */
@@ -36,4 +45,13 @@ export function picturesOf(ask: Ask, via: 'card' | 'inbox' | 'channel', given: u
   const shas = (given as { sha256: string }[]).map((p) => p.sha256);
   if (listed && shas.join() !== listed.join()) throw new AskRefused(`${ask.handle}'s evidence lists ${listed.length} pictures, and the answer's entries name others`, { field: 'pictures' });
   return given.length ? given as JsonValue[] : undefined;
+}
+
+export function rowsOf(ask: Ask, option: unknown, given: unknown): number[] | undefined {
+  if (given === undefined) return undefined;
+  const held = ask.plan?.steps.length ?? 0;
+  if (typeof option !== 'string') throw new AskRefused('rows go with the option you chose for them', { field: 'rows' });
+  if (!Array.isArray(given) || !given.length || !given.every((n) => Number.isInteger(n) && n >= 1 && n <= held)) throw new AskRefused(`${ask.handle} has ${held} row${held === 1 ? '' : 's'}: name each by its number, from 1`, { field: 'rows' });
+  const rows = [...new Set(given as number[])].sort((a, b) => a - b).map((n) => n - 1);
+  return rows.length === held ? undefined : rows;
 }

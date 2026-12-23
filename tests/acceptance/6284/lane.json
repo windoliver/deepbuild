@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; every file builds deep-gpu with the test seam through scripts/lease and traces finals or draws lobe samples on the Metal GPU, and ac5-same-as-base.test.ts also builds the merge base under target/acceptance-6284-base/", "slow": ["ac4-stretched-lobe.test.ts", "ac5-same-as-base.test.ts"] }

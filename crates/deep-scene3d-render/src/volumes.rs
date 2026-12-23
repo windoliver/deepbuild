@@ -58,7 +58,7 @@ impl Planted {
     }
 }
 
-deep_gpu::paired! { fog_volume_uniform: "volumes.wgsl", FogVolume;
+deep_gpu::paired! { fog_volume_uniform: "volumes.wgsl", FogVolume; "path_media.wgsl", PFog;
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
 pub struct FogUniform {
@@ -111,31 +111,30 @@ fn sky_fog(scene: &Scene) -> bool {
 
 fn plan(scene: &Scene, off: bool) -> Plan<'_> {
     let froxels = scene.sky.as_ref().and_then(|s| s.froxels);
-    let on = !off && scene.media.drawn && (froxels.is_some() || !scene.media.items.is_empty());
+    let seen = || {
+        scene
+            .media
+            .items
+            .iter()
+            .filter(|v| scene.camera.draws(&v.id))
+    };
+    let on = !off && scene.media.drawn && (froxels.is_some() || seen().next().is_some());
     let grid = froxels.filter(|_| on);
-    let fogs: Vec<&Volume> = scene
-        .media
-        .items
-        .iter()
+    let fogs: Vec<&Volume> = seen()
         .filter(|v| grid.is_some() && matches!(v.kind, Kind::Fog(_)))
         .take(MOST)
         .collect();
-    let cloud = scene
-        .media
-        .items
-        .iter()
-        .filter(|_| on)
-        .find_map(|v| match &v.kind {
-            Kind::Cloud(c) => Some((v, c)),
-            _ => None,
-        });
+    let cloud = seen().filter(|_| on).find_map(|v| match &v.kind {
+        Kind::Cloud(c) => Some((v, c)),
+        _ => None,
+    });
     let drawn =
         |v: &Volume| fogs.iter().any(|f| f.id == v.id) || cloud.is_some_and(|(c, _)| c.id == v.id);
     let hidden = scene
         .media
         .stand_ins
         .iter()
-        .filter(|(_, v)| scene.media.items.iter().any(|x| &x.id == *v && drawn(x)))
+        .filter(|(_, v)| !scene.camera.draws(v) || seen().any(|x| &x.id == *v && drawn(x)))
         .map(|(p, _)| p.clone())
         .collect();
     Plan {
@@ -616,6 +615,10 @@ impl Pass {
             pass.set_bind_group(0, &sum_bind, &[]);
             pass.draw(0..3, 0..1);
         }))
+    }
+
+    pub(crate) fn rest(&mut self) {
+        self.targets = None;
     }
 
     fn targets(&mut self, device: &Device, size: [u32; 2], depth: &wgpu::TextureView) -> &Targets {

@@ -470,9 +470,10 @@ fn geometry(scene: &Scene, diag: &Diag, levels: &BTreeMap<String, u32>, look: &L
     let tint = |t: f64| ramp(t).map(|x| x as f32);
     let mut vertices = Vec::new();
     let mut spans = BTreeMap::new();
+    let cam = &scene.camera;
     for layer in &scene.layers {
         for s in &layer.solids {
-            if s.cast_only || s.mask.is_some_and(|m| m.lower) {
+            if s.cast_only || !cam.draws(&s.id) || s.mask.is_some_and(|m| m.lower) {
                 continue;
             }
             let first = (vertices.len() / FLOATS) as u32;
@@ -539,11 +540,10 @@ fn geometry(scene: &Scene, diag: &Diag, levels: &BTreeMap<String, u32>, look: &L
         }
     }
     // The scene's lines, each segment clipped to the part in front of the near plane.
-    let cam = &scene.camera;
     let near = cam.near.max(1e-4) * 1.01;
     let mut lines = Vec::new();
     for layer in &scene.layers {
-        for line in &layer.lines {
+        for line in layer.lines.iter().filter(|l| cam.draws(&l.id)) {
             let segments = match &line.edges {
                 Some(e) => e.segments(true),
                 None => line.segments.clone(),

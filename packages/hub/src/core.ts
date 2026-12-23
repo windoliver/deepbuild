@@ -75,7 +75,7 @@ import { Devices } from './trusted.js';
 import type { ForgeObserver } from './forge-port.js';
 
 import { ISSUE_LINK, ISSUE_UNREAD, readIssue, recordedFetch, recordedGraphql } from './issue-source.js';
-import { OpenItems, planSteps } from './open-items.js';
+import { OpenItems } from './open-items.js';
 import { isStatusQuestion, newestClaim, statusAnswer } from './verdict-chat.js';
 import { apiHost, networkCheck, reachable, slackThreads } from './reach.js';
 import { serverErrorStop } from './server-error.js';
@@ -96,7 +96,8 @@ import { Stacks } from './stacks.js';
 import { Variants, heldOutSeed, variantSealer, withListing, type HeldOutKey } from './variants.js';
 import { Starts } from './starts.js';
 import { Work } from './work.js';
-import { DeadEnds } from './dead-ends.js';
+import { DeadEnds, sessionPlan } from './dead-ends.js';
+import { lateAnswered } from './late-answered.js';
 
 import { Replicas, REPLICA_LAUNCH_LEASE, REPLICA_LEASE } from './drive.js';
 import { plantedKeeps, plantedStatusClaim, plantedStop } from './plant.js';
@@ -112,9 +113,9 @@ import { excerpt, type Restored } from './waits.js';
 import { waitsFromRecord } from './waits-state.js';
 import { claudeHomes, claudeOnPath, denyHolds, homeMods, homeOfTranscript, MODS_GONE, MODS_WATCH, overrideWords, pluginDirs, type HomeMods } from './mods.js';
 import { disk, testVfs, writeAtomic, type Durable } from './vfs.js';
-import { EXTENSION_HOOK_MS, derivedId, refuse, signature, ulid, type CoreOptions, type Draft, type ExtensionReply, type Gated, type HookMeta, type Scope, SCREEN_TOOLS } from './wire.js';
+import { EXTENSION_HOOK_MS, derivedId, refuse, signature, ulid, type CoreOptions, type Draft, type ExtensionReply, type Gated, type HookMeta, type HookRef, type Scope, SCREEN_TOOLS } from './wire.js';
 import type { CallContext, Session, Live, Cursor, Counter, Routes } from './session-types.js';
-import { unseenTools, noWake, placesItself, adapterName, daemonWords, originJoined, stopTurnRead, HOUR, ARCHIVED_THREADS_MS, DRIFT_MS, DAY, sql, letters, ghToken, GITHUB_PASS_MS, HOOK_CHECK_MS, CALL_GRACE, sleptBetween, said, PROMPT_PLACE_MS, CORES, machineIdle, TEST_MEM_MB, machineLoad, signInCommands, type Obj, isObj, watching, waitingOn, READS, AUTOMATIC_QUEUED, effectEntries, callOf, MODS_MS, sendKey, holdsTurns, childPrompt, readsLogged, streamed, crashing, receipting, counted, TYPED_RULE, wakeable, planOf, hubConfig, lazyServices, picturesListed } from "./hub-shared.js";
+import { unseenTools, noWake, placesItself, adapterName, daemonWords, originJoined, stopTurnRead, HOUR, ARCHIVED_THREADS_MS, DRIFT_MS, DAY, sql, letters, ghToken, GITHUB_PASS_MS, HOOK_CHECK_MS, CALL_GRACE, sleptBetween, said, PROMPT_PLACE_MS, CORES, machineIdle, TEST_MEM_MB, machineLoad, signInCommands, type Obj, isObj, watching, waitingOn, READS, AUTOMATIC_QUEUED, effectEntries, callOf, MODS_MS, sendKey, holdsTurns, childPrompt, readsLogged, streamed, crashing, receipting, counted, wakeable, planOf, hubConfig, lazyServices, picturesListed } from "./hub-shared.js";
 import { leasesScreen, offScreen } from './screen-gate.js';
 
 import { HubCanvas } from './hub-canvas.js';
@@ -327,8 +328,6 @@ export class Core {
    * back from the log, behind the event's own commit and the evidence sync a resume's commit waits for (#2539).
    */
   private readonly origins = new Map<string, string>();
-  /** The readings of an unsaved rule line on their way to the record, by session and text: each is said once, and lands before a stop closes the record. */
-  private readonly unsaved = new Map<string, Promise<unknown>>();
   /** Other appends a reply made behind itself, each logged if it fails, and landed before a stop closes the record. */
   private readonly after = new Set<Promise<unknown>>();
   private behind(append: Promise<unknown>, what: string): void {
@@ -368,7 +367,7 @@ export class Core {
    * Claude Code prompts set aside until their transcript entry is written, by session (#567): Claude Code writes a
    * prompt's entry only once its hooks have returned, and the origin joins the prompt to that entry.
    */
-  private readonly unplaced = new Map<string, { drafts: Draft[]; meta: HookMeta; writer: string; timer: NodeJS.Timeout; done: (settled: Promise<void>) => void }>();
+  private readonly unplaced = new Map<string, { drafts: Draft[]; meta: HookMeta; writer: string; replayed: boolean; spooled: boolean; timer: NodeJS.Timeout; done: (settled: Promise<void>) => void }>();
   /** The calls a guard entry or the gate denied at PreToolUse, by session and call (#1033): what denied each, and the call in words. */
   private readonly denials = new Map<string, Map<string, { guard: string; label: string }>>();
   /** Each session's denied calls that ran anyway (#1033), as they arrive: its claims don't pass on its own evidence. */
@@ -391,7 +390,7 @@ export class Core {
    * you approved, so a stop is held for its line only there (#19, #1833: right after install, only for an answer);
    * `acking` hears a session with a message typed mid-turn to acknowledge, so its next tool call's hook is held (#340); `forgot` one the core forgot (#1866).
    */
-  constructor(options: CoreOptions, private readonly emit: (sub: string, event: string, key?: 'caught_up' | 'push') => void, private readonly providers: CoreProviders, private readonly asking: (sessions: string[], judged: string[], resend: string[], cantRun: string[], pathsLeased: boolean, approved: string[]) => void = () => undefined, private readonly acking: (session: string) => void = () => undefined, private readonly scrubbing: (values: string[]) => void = () => undefined, private readonly forgot: (session: string) => void = () => undefined, private readonly replayTold?: (at?: Replaying) => void) {
+  constructor(options: CoreOptions, private readonly emit: (sub: string, event: string, key?: 'caught_up' | 'push') => void, private readonly providers: CoreProviders, private readonly asking: (sessions: string[], judged: string[], resend: string[], cantRun: string[], pathsLeased: boolean, approved: string[]) => void = () => undefined, private readonly acking: (session: string) => void = () => undefined, private readonly scrubbing: (values: string[]) => void = () => undefined, private readonly forgot: (session: string) => void = () => undefined, private readonly replayTold?: (at?: Replaying) => void, private readonly untold: (hook: HookRef) => void = () => undefined) {
     this.options = { ...options, forge: options.forge ?? 'https://api.github.com' };
     this.wireHookServices();
     this.wireWorkServices();
@@ -513,13 +512,8 @@ export class Core {
   private deadEnds(): DeadEnds {
     return new DeadEnds({
       raw: (q, p) => this.record.raw(q, p), appendCore: (kind, data, extra) => this.appendCore(kind, data, extra), now: this.now, plant: this.options.plant,
-      resolve: (handle) => this.record.resolve(handle), learn: (claims) => this.wikiBuild.learn(claims),
+      resolve: (handle) => this.record.resolve(handle), learn: (claims) => this.wikiBuild.learn(claims), plan: async (session) => sessionPlan(this.state.sessions.get(session)),
       keep: (project, text) => this.record.keep(this.connection('core', { project }), { bytes: new TextEncoder().encode(text), kind: 'repo.file', source: 'dead-end' }),
-      plan: async (session) => {
-        const s = this.state.sessions.get(session);
-        const facts = s ? (adapterOf(s.agent)?.facts as Obj | undefined)?.taskList as TaskListFacts | undefined : undefined;
-        return s?.transcript && facts ? planSteps(facts, s.transcript) : undefined;
-      },
     });
   }
 
@@ -572,7 +566,7 @@ export class Core {
       }),
       stopping: () => this.stopping, session: (id) => this.state.sessions.get(id),
       pending: (worktree) => this.gate.pendingIn(worktree), idle: (session) => this.state.live.get(session)?.state !== 'working',
-      plantedAsk: async (session, question) => { await this.control.raiseTask(session, this.state.sessions.get(session)?.agent ?? 'claude-code', { kind: 'unblock', may_answer: 'verified_channel', question, options: [{ id: 'done', label: 'I did it', decision: 'none' }], recommended: 'done', default: 'done', steps: [question], where: 'your terminal', why: 'The pool is full', unblocks: [`session:${letters(session)}`], proves: 'stack.slot', fallback: 'you', provisional: false, owner: 'you', key: sha256Hex(new TextEncoder().encode(question)), pinned_to: { kind: 'evidence', ref: sha256Hex(new TextEncoder().encode(question)) } }); },
+      plantedAsk: async (session, question) => { await this.control.raiseTask(session, this.state.sessions.get(session)?.agent ?? 'claude-code', { kind: 'unblock', may_answer: 'verified_channel', question, options: [{ id: 'done', label: 'I did it', decision: 'none' }], recommended: 'done', default: 'wait', steps: [question], where: 'your terminal', why: 'The pool is full', unblocks: [`session:${letters(session)}`], proves: 'stack.slot', fallback: 'you', provisional: false, owner: 'you', key: sha256Hex(new TextEncoder().encode(question)), pinned_to: { kind: 'evidence', ref: sha256Hex(new TextEncoder().encode(question)) } }); },
     });
     this.teardowns = new Teardowns({
       raw: this.raw, held: options.held, append: (session, agent, kind, data) => this.appendSession(session, agent, kind, data),
@@ -1066,7 +1060,7 @@ export class Core {
     await this.delivery.restore();
     await this.acceptance.open();
     // The work runs (#1332), once the starts are reconciled with what still runs: a pass every 2 s from the record and the forge.
-    (this.work = new Work({ api: this.options.forge ?? 'https://api.github.com', request: this.providers.forge.request, token: async () => process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN ?? await ghToken(), repoOf: (remote) => this.providers.forge.repoOf(remote), raw: (q, p) => this.record.raw(q, p), appendCore: (kind, data, extra) => this.appendCore(kind, data, extra), starts: () => this.sessionStarts, landing: () => this.landing, asks: () => this.asks, now: this.now, plant: this.options.plant, spaces: () => this.spaces, judgeTask: (r) => this.judging.landing.judgeTask(r), score: (claim) => this.judging.landing.score(claim), answered: (claim, req, ask, answer) => this.judging.answered(claim, req, ask, answer), due: () => this.control.briefsDue(), mustRun: (claim, check) => this.gate.mustRun(claim, check), deadEnds: this.deadEnds() })).open();
+    (this.work = new Work({ api: this.options.forge ?? 'https://api.github.com', request: this.providers.forge.request, token: async () => process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN ?? await ghToken(), repoOf: (remote) => this.providers.forge.repoOf(remote), raw: (q, p) => this.record.raw(q, p), appendCore: (kind, data, extra) => this.appendCore(kind, data, extra), starts: () => this.sessionStarts, landing: () => this.landing, asks: () => this.asks, now: this.now, plant: this.options.plant, spaces: () => this.spaces, judgeTask: (r) => this.judging.landing.judgeTask(r), score: (claim) => this.judging.landing.score(claim), answered: (claim, req, ask, answer) => this.judging.answered(claim, req, ask, answer), due: () => this.control.briefsDue(), mustRun: (claim, check) => this.gate.mustRun(claim, check), deadEnds: this.deadEnds(), compare: { folder: join(this.root.dir, 'checkouts'), runner: () => this.runner, checkouts: () => this.checkouts, keep: (bytes, source) => this.control.keep(bytes, source), fetch: (sha256) => this.store.read(sha256), run: (r) => this.judging.runApproved(r), ended: (run) => this.judging.runEnded(run), output: async (run) => Buffer.from(String((await this.runs.output({ run })).text), 'base64').toString('utf8') } })).open();
     // The session map and what its notices delivered, and the loop rule's count, read back (#352).
     await this.siblings.restore().catch(() => undefined);
     for (const timer of this.timers) timer.unref();
@@ -1253,13 +1247,22 @@ export class Core {
     return trying.then((reached) => { meta.network = { host, reached }; });
   }
 
-  async replayed(drafts: Draft[], meta: HookMeta, starting = false): Promise<void> {
+  async replayed(drafts: Draft[], meta: HookMeta, starting = false): Promise<boolean> {
+    if (meta.late) { this.memory.wentLate(meta); this.untold({ session: meta.session, id: meta.id, event: meta.event }); }
     if (!starting) this.delivery.track(meta);
     if (this.opened) await this.promptItems.settling.get(meta.id);
     const known = await this.record.raw('SELECT 1 FROM events WHERE id = ? LIMIT 1', [meta.id]);
     const item = known.length ? undefined : this.promptItems.read(drafts, meta);
-    const intake = Promise.all([starting ? undefined : this.promptItems.ordering.get(meta.session), item]).then(() => this.queue(() => this.handleHook(drafts, meta, 'hook', true), starting));
-    return this.promptItems.keep(intake.then(({ settled }) => settled), meta, intake);
+    let aside = false;
+    const intake = Promise.all([starting ? undefined : this.promptItems.ordering.get(meta.session), item]).then(() => this.queue(async () => {
+      aside = starting && !known.length && await this.awaitsEntry(drafts, meta);
+      return aside ? { settled: Promise.resolve() } : this.handleHook(drafts, meta, 'hook', true);
+    }, starting));
+    await this.promptItems.keep(intake.then(({ settled }) => settled), meta, intake);
+    return aside;
+  }
+  unspooled(drafts: Draft[], meta: HookMeta): void {
+    this.spool.keep(drafts, meta, () => this.replayLate());
   }
   /** Network reads precede the chain; once queued, hooks are checked and appended in order, without waiting on commits. */
   hook(drafts: Draft[], meta: HookMeta, writer: string): Promise<void> {
@@ -1296,9 +1299,26 @@ export class Core {
     if (!held) return;
     this.unplaced.delete(session);
     clearTimeout(held.timer);
-    const handled = this.handleHook(held.drafts, held.meta, held.writer, false, false, true);
+    const handled = this.handleHook(held.drafts, held.meta, held.writer, held.replayed, false, true);
     held.done(handled.then(({ settled }) => settled));
     await handled.catch(() => undefined);
+    if (held.spooled) this.replayLate(true);
+  }
+  private setAside(drafts: Draft[], meta: HookMeta, writer: string, replayed: boolean): Promise<void> {
+    let done!: (settled: Promise<void>) => void;
+    const settled = new Promise<void>((resolve, reject) => { done = (s) => void s.then(resolve, reject); });
+    const timer = setTimeout(() => void this.queue(() => this.placeHeld(meta.session)).catch(() => undefined), PROMPT_PLACE_MS);
+    timer.unref();
+    this.unplaced.set(meta.session, { drafts, meta, writer, replayed, spooled: replayed, timer, done });
+    return settled;
+  }
+  private async awaitsEntry(drafts: Draft[], meta: HookMeta): Promise<boolean> {
+    const held = this.unplaced.get(meta.session);
+    if (held?.meta.id === meta.id) return (held.spooled = true);
+    if (meta.host || (held && meta.id < held.meta.id) || this.now() - (drafts[0]?.ts ?? 0) >= PROMPT_PLACE_MS || !await this.entryLater(meta)) return false;
+    await this.placeHeld(meta.session);
+    this.setAside(drafts, meta, 'hook', true).catch(() => undefined);
+    return true;
   }
   /**
    * A hook reaching the running hub shows it answers again: what deep-hook spooled while the hub was late is
@@ -1307,10 +1327,7 @@ export class Core {
   private replayLate(kept = false): void {
     // A start that failed leaves the spool where it is: asking again would find it again, without end (#2783).
     if (this.stopping || this.unstarted) return;
-    if (this.replaying) {
-      this.retake ||= kept;
-      return;
-    }
+    if (this.replaying) return void (this.retake ||= kept);
     // A file a failed replay kept is taken again once appends work again.
     if (!this.spool.waiting(kept)) return;
     // A hub that couldn't start replays nothing; its start reports why.
@@ -1348,16 +1365,11 @@ export class Core {
   }
 
   private async routeHook(drafts: Draft[], meta: HookMeta, writer: string, replayed: boolean, waited: boolean, placing: boolean): Promise<{ settled: Promise<void> } | undefined> {
-    // A prompt set aside for its entry goes first: the session's next hook means its turn has begun (#567).
-    if (!placing) await this.placeHeld(meta.session);
-    if (!placing && !replayed && await this.entryLater(meta)) {
-      let done!: (settled: Promise<void>) => void;
-      const settled = new Promise<void>((resolve, reject) => { done = (s) => void s.then(resolve, reject); });
-      const timer = setTimeout(() => void this.queue(() => this.placeHeld(meta.session)).catch(() => undefined), PROMPT_PLACE_MS);
-      timer.unref();
-      this.unplaced.set(meta.session, { drafts, meta, writer, timer, done });
-      return { settled };
-    }
+    const held = this.unplaced.get(meta.session);
+    if (held?.meta.id === meta.id) return { settled: Promise.resolve() };
+    // A prompt set aside for its entry goes first: the session's own next hook, not a subagent's, means its turn has begun (#567).
+    if (held && !placing && !meta.fields?.agent_id && !(replayed && meta.id < held.meta.id)) await this.placeHeld(meta.session);
+    if (!placing && !replayed && await this.entryLater(meta)) return { settled: this.setAside(drafts, meta, writer, false) };
     // The planted wrong program answers the first PostToolUse it reads and appends nothing for it.
     if (this.options.plant === 'drops-post-tool-use' && meta.event === 'PostToolUse' && !this.dropped) {
       this.dropped = true;
@@ -1372,7 +1384,7 @@ export class Core {
       if (known.length) {
         // Unless deep-hook gave up on an acknowledgement the hub sent just too late: the live copy is in the record
         // unmarked while deep-hook acted on its own, so the session says so rather than the fail-open going unseen.
-        if (meta.late && Number((known[0] as { late?: unknown }).late) !== 1) return { settled: this.lateAnswered(meta, meta.late.matched) };
+        if (meta.late && Number((known[0] as { late?: unknown }).late) !== 1) return { settled: lateAnswered(this.raw, (session, agent, reading) => this.appendReading(session, agent, reading), meta, meta.late.matched) };
         return { settled: Promise.resolve() };
       }
     }
@@ -1502,11 +1514,10 @@ export class Core {
     const count = this.judging.counters.get(meta.session) ?? await this.judging.counterOf(meta.session);
     const { appends, claimed, live, typed } = this.appendHookDrafts(drafts, meta, writer, verified, count);
     const done = await this.settleHook(drafts, meta, verified, replayed, session, call, appends, claimed, live, typed);
+    const prompted = meta.event === 'UserPromptSubmit' && meta.session && !FOREIGN.has(meta.agent) && !childPrompt(meta);
+    if (prompted) await this.memory.savePrompt(meta, session?.spliced?.get(meta.id)?.from ?? this.origins.get(meta.id) ?? 'unknown').catch((error: unknown) => process.stderr.write(`deep hub: what ${meta.session}'s prompt says to save was not saved: ${error instanceof Error ? error.message : String(error)}\n`));
     // Only live session hooks reach rules; jobs and unresolved ownership returned at routeHook above.
-    if (!replayed) {
-      if (meta.event === 'SessionEnd') this.memory.ruleState.delete(meta.session);
-      if (meta.event === 'PreToolUse' || meta.event === 'PostToolUse') await this.memory.ruleHook(meta).catch((error: unknown) => process.stderr.write(`deep hub: rules at ${meta.session}'s call: ${error instanceof Error ? error.message : String(error)}\n`));
-    }
+    if (!replayed) await this.memory.ruleHook(meta).catch((error: unknown) => process.stderr.write(`deep hub: rules at ${meta.session}'s call: ${error instanceof Error ? error.message : String(error)}\n`));
     return done;
   }
   private async settleHook(drafts: Draft[], meta: HookMeta, verified: boolean, replayed: boolean, session: Session | undefined, call: string | undefined, appends: Promise<void>[], claimed: boolean, live: Live, typed: { text: string; task: string | undefined }[]): Promise<{ settled: Promise<void> }> {
@@ -1556,9 +1567,9 @@ export class Core {
     // session's next turns.
     if (meta.event === 'Stop' && verified && watching(live).length) void settled.then(() => this.appendReading(meta.session, meta.agent, waitingOn(watching(live)), undefined, 'monitor_waiting')).catch(() => undefined);
     if (claimed) {
-      const early = !(live.claim && live.claimTurn === live.turn && !live.workedSinceClaim);
+      const standing = live.claim && live.claimTurn === live.turn && !live.workedSinceClaim ? live.claim : undefined, early = !standing || !this.judging.lanes.has(standing);
       const task = this.judging.turnTaskOf(meta.session, live);
-      const claim = async () => this.tasks.claim(meta.session, meta.agent, meta.cwd, { early, task: await task });
+      const claim = async () => this.tasks.claim(meta.session, meta.agent, meta.cwd, { early, task: await task, standing });
       if (watching(live).length) live.deferred = claim;
       else live.claiming = settled.then(claim).catch((error: unknown): string[] => { process.stderr.write(`deep hub: the claim at ${meta.id} was not recorded: ${error instanceof Error ? error.message : String(error)}\n`); return []; });
     }
@@ -2152,7 +2163,7 @@ export class Core {
       if (call.decided?.includes('cloud-resource') || call.asks) return { deny: `DeepBuild blocked this: ${call.asks ? `\`${call.label}\` needs the person's yes (guard ${call.asks.map((a) => a.rule).join(', ')})` : 'creating a cloud resource the plan doesn\'t name needs the person\'s rule or answer'}, and this session can't be asked.` };
       return call.stage !== undefined ? this.staging.gate(meta, call, false) : {};
     }
-    const held = await this.holds.gate(meta, call);
+    const held = await (meta.host ? Promise.resolve() : this.sessionStarts.sessionOf(meta.session, meta.ppid, meta.agent).catch(() => undefined)).then(() => this.holds.gate(meta, call));
     if (held) return { held };
     // A destructive command runs only once what it reaches is staged, or you said yes (#347, #1294).
     if (call.stage !== undefined) {
@@ -2178,7 +2189,7 @@ export class Core {
       return await this.buildReply(meta, until);
     } finally {
       this.replying.delete(meta.id);
-      this.abandoned.delete(meta.id);
+      if (this.abandoned.delete(meta.id) || this.memory.late.has(meta.id)) this.memory.untell(meta);
     }
   }
   async unheld(meta: HookMeta): Promise<void> { const hooked = this.promptItems.settling.get(meta.id) ?? this.promptItems.replying.get(meta.id); await new Promise((turned) => setImmediate(turned)); await hooked; await (this.replaying ?? Promise.resolve()); return this.judging.unheld(meta, () => this.stepped); }
@@ -2237,24 +2248,8 @@ export class Core {
       // an answer or a send-back waits for the agent at this prompt: that is never lost, so the prompt goes on
       // with it, and the status rides beside it where the chat shows it.
       const reply = await this.queue(async (): Promise<{ context?: string; block?: string; message?: string }> => {
-        const hasRule = [...prompt.matchAll(TYPED_RULE)].some((m) => m[1]!.trim());
-        const gone = this.abandoned.has(meta.id);
-        const from = hasRule || prompt.includes('rejected:') || (!gone && isStatusQuestion(prompt)) ? await this.promptOrigin(meta) : undefined;
-        if (from !== 'person' && hasRule) {
-          const reading = `A rule line in a prompt nobody typed was not saved (origin: ${from ?? 'unknown'}).`;
-          const said = `${meta.session}\0${reading}`;
-          const [seen] = this.unsaved.has(said) ? [true] : await this.record.raw(`SELECT 1 FROM events WHERE session_id = ? AND kind = 'session.reading' AND json_extract(data, '$.reading') = ? LIMIT 1`, [meta.session, reading]);
-          // Recorded after the reply, behind any evidence sync, never on its path (#2539); said once while on its way.
-          if (!seen) {
-            this.unsaved.set(said, this.appendReading(meta.session, meta.agent, reading).catch((error: unknown) => { process.stderr.write(`deep hub: ${meta.session}'s reading was not recorded: ${error instanceof Error ? error.message : String(error)}\n`); }).finally(() => this.unsaved.delete(said)));
-          }
-        }
-        if (gone) {
-          carryUnshown(r, prompt);
-          this.memory.captureRejection(meta, prompt, from);
-          if (from === 'person') await this.memory.saveTyped(prompt);
-          return {};
-        }
+        if (this.abandoned.has(meta.id)) { carryUnshown(r, prompt); return {}; }
+        const from = isStatusQuestion(prompt) ? await this.promptOrigin(meta) : undefined;
         const held = await loopHoldFor(meta, this.state.live.get(meta.session), this.state.sessions.get(meta.session), this.siblings, this.transcriptReader, (q, p) => this.record.raw(q, p), this.state.sessions, this.options.plant);
         if (held) return { block: held, message: held.split(':')[0]! };
         const status = await this.statusReply(meta, from);
@@ -2282,20 +2277,19 @@ export class Core {
         // A verdict that landed after the stop's reply goes with the next prompt (#83).
         // Your answer to a question that held the send-back goes with the claim's line as it stands (#84).
         const landed = (await this.judging.landedLine(meta.session)) ?? (answers ? await this.judging.lineStanding(meta.session) : undefined);
-        const slow = this.judging.slowVerdicts(r);
+        const slow = this.judging.late.atPrompt(meta.session);
         // A continue the core recorded since the timer last read them goes with this prompt, not the one after (#85).
         await this.delivery.continues();
         // Notes go as its context, once, those waiting too while it's set aside for its entry (#340, #1577); a prompt typed mid-turn is acknowledged in its reply.
         const notes = this.delivery.takeCarried(meta.session, this.unplaced.get(meta.session)?.drafts);
         const ack = this.acknowledge(meta.session);
         const promised = await this.delivery.promiseCarried(meta.session, 'next_prompt', prompt);
-        this.memory.captureRejection(meta, prompt, from);
         // A branch's name may not say which screen a session works on, so its first prompt is read too.
         const first = !this.memory.firstPrompted.has(meta.session);
         this.memory.firstPrompted.add(meta.session);
         const taste = first ? await this.memory.tasteAt(meta.session, meta.cwd, prompt, false) : undefined;
         // A rule you typed anywhere, or every one after a compaction or a resume (#344).
-        const rules = await this.memory.promptRules(meta, prompt, from).catch((error: unknown) => { process.stderr.write(`deep hub: rules at ${meta.session}'s prompt: ${error instanceof Error ? error.message : String(error)}\n`); return undefined; });
+        const rules = await this.memory.promptRules(meta).catch((error: unknown) => { process.stderr.write(`deep hub: rules at ${meta.session}'s prompt: ${error instanceof Error ? error.message : String(error)}\n`); return undefined; });
         const siblings = await this.siblings.deliver(meta, until);
         const later = r.later.splice(0).filter((text) => !prompt.includes(text)).map((text) => ({ name: 'continues', text }));
         const sent = [...(r.notices ?? [])];
@@ -2374,8 +2368,9 @@ export class Core {
   hookGone(id: string, session: string, sent = false): void {
     if (this.replying.has(id)) this.abandoned.add(id);
     this.delivery.hookGone(id, session, sent);
-    if (!sent) this.siblings.gone(id);
+    if (!sent) { this.siblings.gone(id); this.memory.untell({ session, id, event: '' }); }
   }
+  told(session: string, rules: readonly string[]): Promise<void> { return this.queue(() => this.memory.told(session, rules)); }
   /**
    * A deep mcp call cancelled, or its connection `closed` (#1923): it leaves the job it waits on. A cancel stops the job
    * once no caller is left; a closed session never does, so the job runs on (#1925).
@@ -2453,17 +2448,6 @@ export class Core {
   }
 
   /** Records, once, that a call the hub answered was let through by deep-hook as late, naming its guard entries. */
-  private async lateAnswered(meta: HookMeta, matched: string[]): Promise<void> {
-    const reading = `deep-hook let ${meta.event} ${meta.id} through as late, after the hub's answer missed its deadline; `
-      + (matched.length ? `it matched ${matched.join(', ')}` : 'it matched no guard entry');
-    // The ID is a ULID (checked before this is called), so it goes into the query as it is.
-    // The reading is its session's, after the call's own event: found from that event's ID, not among every reading (#1868).
-    const known = await this.record.raw(`SELECT 1 FROM events WHERE session_id = ? AND log_pos > COALESCE((SELECT log_pos FROM events WHERE id = ?), 0)
-      AND kind = 'session.reading' AND instr(json_extract(data, '$.reading'), ?) > 0 LIMIT 1`, [meta.session, meta.id, meta.id]);
-    if (known.length) return;
-    await this.appendReading(meta.session, meta.agent, reading);
-  }
-
   // ---- Methods.
 
   /**
@@ -2519,10 +2503,10 @@ export class Core {
     clearTimeout(bound);
     await this.replaying;
     await Promise.all(this.promptItems.pending);
-    for (const session of [...this.unplaced.keys()]) await this.queue(() => this.placeHeld(session)).catch(() => undefined);
+    for (const [session, { spooled, done }] of [...this.unplaced]) await (spooled && this.unplaced.delete(session) ? done(Promise.resolve()) : this.queue(() => this.placeHeld(session)).catch(() => undefined));
     await this.chain;
-    // What replies saved behind themselves, a typed rule or a rejection, lands before the record closes (#2539).
-    await Promise.all([this.memory.saved(), ...this.unsaved.values(), ...this.after]);
+    // What prompts saved behind themselves, a typed rule or a rejection, lands before the record closes (#2539).
+    await Promise.all([this.memory.saved(), ...this.after]);
     await this.tasks.settled();
     await this.state.flushStates();
     // The pass the stop kept from starting, so the rows a stopped hub's database holds are the list as it stood.

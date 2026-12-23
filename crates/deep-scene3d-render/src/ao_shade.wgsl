@@ -18,7 +18,7 @@ struct Ao {
 // multi-bounce on (Jimenez's fit); 1 with ao off.
 // The key light's contact shadow here (#446), 1 with none.
 fn contact_at(pos: vec2<f32>) -> f32 {
-    if ao.steps.x == 0u {
+    if ao.steps.x == 0u || at_hit {
         return 1.0;
     }
     let dims = textureDimensions(ao_t);
@@ -63,7 +63,7 @@ fn visibility_at(pos: vec2<f32>, p: vec3<f32>, n: vec3<f32>) -> f32 {
 }
 
 fn occlusion(pos: vec2<f32>, p: vec3<f32>, n: vec3<f32>, albedo: vec3<f32>) -> vec3<f32> {
-    if ao.opts.w == 0u {
+    if ao.opts.w == 0u || at_hit {
         return vec3<f32>(1.0);
     }
     let v = visibility_at(pos, p, n);
@@ -74,4 +74,17 @@ fn occlusion(pos: vec2<f32>, p: vec3<f32>, n: vec3<f32>, albedo: vec3<f32>) -> v
     let b = -4.7951 * albedo + 0.6417;
     let c = 2.7552 * albedo + 0.6903;
     return min(max(vec3<f32>(v), ((v * a + b) * v + c) * v), vec3<f32>(1.0));
+}
+
+var<private> at_hit: bool = false;
+var<private> hit_eye: vec3<f32> = vec3<f32>(0.0, 0.0, 1.0);
+var<private> hit_at: vec3<f32> = vec3<f32>(0.0);
+var<private> hit_n: vec3<f32> = vec3<f32>(0.0, 0.0, 1.0);
+var<private> hit_grid: bool = true;
+
+fn view_at(p: vec3<f32>) -> vec3<f32> {
+    if at_hit {
+        return hit_eye;
+    }
+    return select(normalize(lights.view.xyz), normalize(lights.view.xyz - p), lights.view.w > 0.5);
 }

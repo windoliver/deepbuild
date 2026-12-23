@@ -337,7 +337,8 @@ export async function sessionFacts(read: Query, only?: ReadonlySet<string>): Pro
   const events = (alias = '') => `events${alias ? ` ${alias}` : ''}${only ? ' INDEXED BY events_session' : ''}`;
   // A database the hub hasn't opened since a column joined the table has none yet: the stop's cause (#85), and the
   // events its status and last sighting came from (#2018).
-  const columns = new Set(((await query("SELECT name FROM pragma_table_info('sessions')")) as { name: string }[]).map((c) => c.name));
+  const columns = new Set(((await query("SELECT name FROM pragma_table_info('sessions') UNION ALL SELECT name FROM pragma_index_list('events')")) as { name: string }[]).map((c) => c.name));
+  const facts = (alias = '') => (only && columns.has('events_session_facts') ? `events${alias ? ` ${alias}` : ''} INDEXED BY events_session_facts` : events(alias));
   const placed = columns.has('status_at');
   // A row no event of its own made is no session: as the row a transcript.archived makes, which names the session by
   // its handle, its letters and digits, and so not by its ID.
@@ -361,15 +362,15 @@ export async function sessionFacts(read: Query, only?: ReadonlySet<string>): Pro
     asks.set(a.session_id, open);
   }
   // A process gone, unless the session started again since, as a resume does in a new process.
-  const gone = new Map(((await query(`SELECT g.session_id, g.ts, g.log_pos FROM ${events('g')} WHERE g.kind = 'session.gone' AND g.session_id IS NOT NULL${of('g.session_id')} AND NOT EXISTS (SELECT 1 FROM events s WHERE s.session_id = g.session_id AND s.kind = 'session.start' AND s.log_pos > g.log_pos) ORDER BY g.log_pos`)) as { session_id: string; ts: number; log_pos: number }[]).map((r) => [r.session_id, { kind: 'session.gone', ts: r.ts, log_pos: r.log_pos }]));
-  const due = await duePromises(query, events(), of('session_id'));
+  const gone = new Map(((await query(`SELECT g.session_id, g.ts, g.log_pos FROM ${facts('g')} WHERE g.kind = 'session.gone' AND g.session_id IS NOT NULL${of('g.session_id')} AND NOT EXISTS (SELECT 1 FROM events s WHERE s.session_id = g.session_id AND s.kind = 'session.start' AND s.log_pos > g.log_pos) ORDER BY g.log_pos`)) as { session_id: string; ts: number; log_pos: number }[]).map((r) => [r.session_id, { kind: 'session.gone', ts: r.ts, log_pos: r.log_pos }]));
+  const due = await duePromises(query, facts(), of('session_id'));
   // The newest reading that says why a session's holds don't apply (#39): watch-only past its facts, a stop not held,
   // or a call DeepBuild denied that ran anyway (#1033).
   // Read with the two below in one statement (#2646), each reading with which of the three it is: one walk of the
   // sessions' events, where three statements walked them three times.
   // Each reading is read by its code (#1456), and a reading recorded with none by the one table of earlier words.
   // Each code is worked out once per reading (MATERIALIZED), not once for each place below that reads it.
-  const said = (await query(`WITH coded AS MATERIALIZED (SELECT r.session_id, json_extract(r.data, '$.reading') AS text, ${readingCode('r')} AS code, r.ts, r.log_pos FROM ${events('r')} WHERE r.kind = 'session.reading' AND r.session_id IS NOT NULL${of('r.session_id')}) SELECT * FROM coded r WHERE
+  const said = (await query(`WITH coded AS MATERIALIZED (SELECT r.session_id, json_extract(r.data, '$.reading') AS text, ${readingCode('r')} AS code, r.ts, r.log_pos FROM ${facts('r')} WHERE r.kind = 'session.reading' AND r.session_id IS NOT NULL${of('r.session_id')}) SELECT * FROM coded r WHERE
     (r.code IN (${NOTED.map((c) => `'${c}'`).join(', ')}) AND (r.code <> 'stop_not_held' OR NOT EXISTS (SELECT 1 FROM events later WHERE later.session_id = r.session_id AND later.log_pos > r.log_pos AND later.kind = 'user.ask' AND json_extract(later.data, '$.from') <> 'subagent')))
     OR (r.code = 'monitor_waiting' AND NOT EXISTS (SELECT 1 FROM events later WHERE later.session_id = r.session_id AND later.log_pos > r.log_pos AND (later.kind = 'session.end' OR (later.kind = 'agent.stop' AND json_extract(later.data, '$.child') IS NULL) OR (later.kind = 'session.reading' AND ${readingCode('later')} = 'monitor_ended'))))
     OR (r.code = 'interrupted' AND NOT EXISTS (SELECT 1 FROM events a WHERE a.session_id = r.session_id AND (a.kind = 'user.ask' OR (a.kind = 'session.activity' AND json_extract(a.data, '$.activity') = 'turn_start')) AND a.log_pos > r.log_pos))
@@ -393,11 +394,11 @@ export async function sessionFacts(read: Query, only?: ReadonlySet<string>): Pro
   // Each session's newest stop of its own: a hook after it, such as Claude Code's idle-prompt notification, is no later
   // stop, and nor is a subagent's.
   // With when the limit that stopped it resets, where the stop names that (#2019).
-  const stopRows = (await query(`SELECT session_id, MAX(ts) AS ts, log_pos, json_extract(data, '$.plan_resets') AS resets FROM ${events()} WHERE kind = 'agent.stop' AND json_extract(data, '$.child') IS NULL AND session_id IS NOT NULL${of('session_id')} GROUP BY session_id`)) as { session_id: string; ts: number; log_pos: number; resets: number | null }[];
+  const stopRows = (await query(`SELECT session_id, MAX(ts) AS ts, log_pos, json_extract(data, '$.plan_resets') AS resets FROM ${facts()} WHERE kind = 'agent.stop' AND json_extract(data, '$.child') IS NULL AND session_id IS NOT NULL${of('session_id')} GROUP BY session_id`)) as { session_id: string; ts: number; log_pos: number; resets: number | null }[];
   const stops = new Map(stopRows.map((r) => [r.session_id, { kind: 'agent.stop', ts: r.ts, log_pos: r.log_pos }]));
   const resets = new Map(stopRows.filter((r) => typeof r.resets === 'number').map((r) => [r.session_id, r.resets!]));
   const claims = await newestClaims(query, of);
-  const flags = await flagFacts(query, sessions, gone, of, events);
+  const flags = await flagFacts(query, sessions, gone, of, events, facts);
   // An answer of yours whose delivery stalled or timed out (#2018), as the newest outcome its delivery recorded. A
   // database older than the deliveries table has none.
   const words = new Map<string, { outcome: string; at?: Fact }>();
@@ -445,7 +446,7 @@ export function callFrom(r: { data: string | Record<string, unknown>; ts: number
  * retries no reply, call, prompt or stop has followed (by the agent's own time, so a record read late after a later
  * one changes nothing); a working session's calls since its prompt; why holds only watch; and unpushed commits.
  */
-async function flagFacts(query: Query, sessions: readonly { id: string; status: string; cause: string | null }[], gone: ReadonlyMap<string, Fact>, of: (column: string) => string, events: (alias?: string) => string) {
+async function flagFacts(query: Query, sessions: readonly { id: string; status: string; cause: string | null }[], gone: ReadonlyMap<string, Fact>, of: (column: string) => string, events: (alias?: string) => string, facts: (alias?: string) => string) {
   // Since the session's newest prompt of its own.
   const sincePrompt = (alias: string) => `${alias}.log_pos > COALESCE((SELECT MAX(u.log_pos) FROM events u WHERE u.session_id = ${alias}.session_id AND u.kind = 'user.ask' AND json_extract(u.data, '$.from') IS NOT 'subagent'), 0)`;
   const doing = new Map<string, { call: Call; at: Fact }>();
@@ -454,8 +455,8 @@ async function flagFacts(query: Query, sessions: readonly { id: string; status: 
     if (b) doing.set(s.id, { call: callFrom(b), at: { kind: 'tool.before', ts: b.ts, log_pos: b.log_pos } });
   }
   const retries = new Map<string, { cause: string; attempt: number; max: number | null; first: number; at: Fact[] }>();
-  for (const r of (await query(`SELECT r.session_id, json_extract(r.data, '$.attempt') AS attempt, json_extract(r.data, '$.max') AS max, json_extract(r.data, '$.cause') AS cause, json_extract(r.data, '$.at') AS at, r.ts, r.log_pos FROM ${events('r')} WHERE r.kind = 'model.call' AND json_extract(r.data, '$.outcome') = 'retry' AND r.session_id IS NOT NULL${of('r.session_id')}
-    AND NOT EXISTS (SELECT 1 FROM events b WHERE b.session_id = r.session_id AND ((b.kind = 'model.call' AND json_extract(b.data, '$.outcome') = 'reply' AND json_extract(b.data, '$.at') >= json_extract(r.data, '$.at')) OR (b.writer = 'hook' AND b.kind IN ('user.ask', 'tool.before', 'tool.after', 'agent.stop', 'session.start', 'session.end') AND b.ts > json_extract(r.data, '$.at'))))
+  for (const r of (await query(`SELECT r.session_id, json_extract(r.data, '$.attempt') AS attempt, json_extract(r.data, '$.max') AS max, json_extract(r.data, '$.cause') AS cause, json_extract(r.data, '$.at') AS at, r.ts, r.log_pos FROM ${facts('r')} WHERE r.kind = 'model.call' AND json_extract(r.data, '$.outcome') = 'retry' AND r.session_id IS NOT NULL${of('r.session_id')}
+    AND (SELECT 1 FROM events b WHERE b.session_id = r.session_id AND ((b.kind = 'model.call' AND json_extract(b.data, '$.outcome') = 'reply' AND json_extract(b.data, '$.at') >= json_extract(r.data, '$.at')) OR (b.writer = 'hook' AND b.kind IN ('user.ask', 'tool.before', 'tool.after', 'agent.stop', 'session.start', 'session.end') AND b.ts > json_extract(r.data, '$.at'))) ORDER BY b.log_pos DESC LIMIT 1) IS NULL
     ORDER BY json_extract(r.data, '$.at'), r.log_pos`)) as { session_id: string; attempt: number | null; max: number | null; cause: string | null; at: number; ts: number; log_pos: number }[]) {
     const open = retries.get(r.session_id) ?? { cause: 'unknown', attempt: 0, max: null, first: r.at, at: [] };
     retries.set(r.session_id, { cause: r.cause ?? 'unknown', attempt: Math.max(open.attempt, r.attempt ?? open.at.length + 1), max: r.max ?? open.max, first: open.first, at: [...open.at, { kind: 'model.call', ts: r.ts, log_pos: r.log_pos }] });
@@ -467,7 +468,7 @@ async function flagFacts(query: Query, sessions: readonly { id: string; status: 
     if (rows.length) calls.set(s.id, rows.map(callFrom));
   }
   const watch = await watched(query, of('w.session_id'));
-  const unpushed = new Map(((await query(`SELECT session_id, MAX(log_pos) AS log_pos, ts, json_extract(data, '$.commits') AS commits, json_extract(data, '$.branch') AS branch FROM ${events()} WHERE kind = 'commits.unpushed' AND session_id IS NOT NULL${of('session_id')} GROUP BY session_id`)) as { session_id: string; log_pos: number; ts: number; commits: number; branch: string | null }[])
+  const unpushed = new Map(((await query(`SELECT session_id, MAX(log_pos) AS log_pos, ts, json_extract(data, '$.commits') AS commits, json_extract(data, '$.branch') AS branch FROM ${facts()} WHERE kind = 'commits.unpushed' AND session_id IS NOT NULL${of('session_id')} GROUP BY session_id`)) as { session_id: string; log_pos: number; ts: number; commits: number; branch: string | null }[])
     .map((r) => [r.session_id, { commits: r.commits, branch: r.branch, at: { kind: 'commits.unpushed', ts: r.ts, log_pos: r.log_pos } }]));
   return { doing, retries, calls, watch, unpushed };
 }
@@ -590,7 +591,7 @@ export async function statusRows(query: Query, now: number, only?: ReadonlySet<s
  * due one waiting for the session's next prompt or stop, with the quote its set carried.
  */
 async function duePromises(query: (sql: string) => Promise<unknown[]>, from = 'events', of = ''): Promise<Map<string, { due: number; quote: string; at: Fact }>> {
-  const events = (await query(`SELECT session_id, kind, data, ts, log_pos FROM ${from} WHERE kind IN ('promise.set', 'promise.due', 'promise.woken', 'promise.blocked', 'session.end') AND session_id IS NOT NULL${of} ORDER BY log_pos`)) as { session_id: string; kind: string; data: string | Obj; ts: number; log_pos: number }[];
+  const events = (await query(`SELECT session_id, kind, data, ts, log_pos FROM ${from} WHERE (kind = 'promise.set' OR kind = 'promise.due' OR kind = 'promise.woken' OR kind = 'promise.blocked' OR kind = 'session.end') AND session_id IS NOT NULL${of} ORDER BY log_pos`)) as { session_id: string; kind: string; data: string | Obj; ts: number; log_pos: number }[];
   const quotes = new Map<string, string>();
   const out = new Map<string, { due: number; quote: string; at: Fact }>();
   for (const e of events) {

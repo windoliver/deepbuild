@@ -1,0 +1,13 @@
+(module
+  (import "env" "__linear_memory" (memory 32 32))
+  (import "lib:roads_ref" "graph" (func $graph (param i32 i32)))
+  (import "lib:roads_ref" "vehicle" (func $vehicle (param i32 i32 f64 f64 i32)))
+  (import "lib:roads_ref" "go" (func $go (param i32 i64 i32)))
+  (global (export "reads_at") i32 (i32.const 0))
+  (global (export "writes_at") i32 (i32.const 4096))
+  (global (export "assets_at") i32 (i32.const 65536))
+  (func (export "init") (param $seed i64)
+    (call $graph (i32.const 1048576) (i32.const 65540))
+    (call $vehicle (i32.const 1048576) (i32.const 0) (f64.const 250.0) (f64.const 13.88888888888889) (i32.const 0)))
+  (func (export "step") (param $k i64)
+    (call $go (i32.const 1048576) (local.get $k) (i32.const 4096))))

@@ -85,6 +85,9 @@ impl Program {
                 curve.sample_into(at, &mut v);
                 v[0]
             }
+            doc::Influence::Array(_) | doc::Influence::Driven(_) => {
+                b.influence.read_at(&self.motion.arrays, at)
+            }
             doc::Influence::Control(control) => {
                 let last = self
                     .options
@@ -1110,7 +1113,7 @@ impl Program {
                 CoreInput::World(..) | CoreInput::Rate(_) => Iv::ENTIRE,
                 CoreInput::Remap(..) => Iv::new(0.0, 1.0),
                 CoreInput::Occurrence(read) => read.bound_in(time, span),
-                CoreInput::Array(read) => read.bound(),
+                CoreInput::Array(read) => read.bound_in(time, span),
                 CoreInput::Lag(inner, dt) => match &**inner {
                     CoreInput::Slot(s) => self.slot_bound(*s, Iv::new(0.0, span), seen),
                     CoreInput::Control {

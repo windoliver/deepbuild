@@ -1,0 +1,16 @@
+{
+  "id": "differences-1000",
+  "command": [
+    "node",
+    "benchmarks/differences.mjs",
+    "differences-1000"
+  ],
+  "margin": 0.5,
+  "limits": {
+    "p50Ms": 60000
+  },
+  "initialReason": "Issue #5165 first measurement (#5165.7a80a76a): the merge base compares no work run's result with a reference. One process puts 1,000 recorded requests to a small Node program with the comparison the hub writes into the result's checkout, one Node start for each request, and finds the 10 answers that differ, with no model call. The issue's 60 s for 1,000 requests is the p50 limit; p50 and peak memory get a 50% margin against the merge base once main has this task.",
+  "criteria": [
+    "#5165.7a80a76a"
+  ]
+}

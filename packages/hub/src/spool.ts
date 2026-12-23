@@ -9,6 +9,7 @@ import { ulid, ulidTime, type Draft, type HookMeta } from './wire.js';
 
 /** The spool file every deep-hook appends to. */
 const SPOOL = 'spool.jsonl';
+const SPOOLED_WITHIN_MS = 1000;
 /** How each request deep-hook writes begins, so one appended right after a cut line is found in it. */
 const REQUEST = Buffer.from('{"v":1,"agent":');
 
@@ -24,8 +25,8 @@ interface SpoolOptions {
   appendCore(kind: string, data: Record<string, unknown>): Promise<void>;
   /** A Claude Code network stop's one try of its host, shared across the pass by `tries`. */
   tryNetwork(drafts: Draft[], meta: HookMeta, tries: Map<string, Promise<boolean>>): Promise<void> | undefined;
-  /** The core's hook path, queued as a replayed hook; resolves once the hook has settled. */
-  replay(drafts: Draft[], meta: HookMeta): Promise<void>;
+  /** The core's hook path, queued as a replayed hook; resolves once the hook has settled, or true when its line must be kept: its prompt waits for its transcript entry. */
+  replay(drafts: Draft[], meta: HookMeta): Promise<boolean>;
   /** A FULL commit of everything appended so far. */
   sync(): Promise<void>;
 }
@@ -33,7 +34,14 @@ interface SpoolOptions {
 export class Spool {
   /** The planted wrong program's one extra append (`replay-appends-twice`). */
   private doubled = false;
+  private readonly unspooled: { drafts: Draft[]; meta: HookMeta }[] = [];
   constructor(private readonly o: SpoolOptions) {}
+
+  keep(drafts: Draft[], meta: HookMeta, replay: () => void): void {
+    const late = { matched: meta.matched };
+    const marked = drafts.map((d) => (d.kind === 'tool.before' ? { ...d, data: { ...d.data, late: true, ...late } } : d));
+    setTimeout(() => { this.unspooled.push({ drafts: marked, meta: { ...meta, late } }); replay(); }, SPOOLED_WITHIN_MS).unref();
+  }
 
   private async recorded(id: string): Promise<boolean> {
     return (await this.o.raw('SELECT 1 FROM events WHERE id = ? LIMIT 1', [id]).catch(() => [])).length > 0;
@@ -50,7 +58,13 @@ export class Spool {
 
   /** Whether a spool or a file a failed replay kept is waiting; `kept` counts kept replay files too. */
   waiting(kept: boolean): boolean {
-    return existsSync(join(this.o.dir, SPOOL)) || Boolean(kept && existsSync(this.o.dir) && readdirSync(this.o.dir).some((f) => f.endsWith('.jsonl')));
+    return this.unspooled.length > 0 || existsSync(join(this.o.dir, SPOOL)) || Boolean(kept && existsSync(this.o.dir) && readdirSync(this.o.dir).some((f) => f.endsWith('.jsonl')));
+  }
+
+  async replay(lined?: () => void): Promise<void> {
+    const unspooled = this.unspooled.splice(0);
+    await this.replayFiles(lined);
+    for (const { drafts, meta } of unspooled) if (!(await this.recorded(meta.id))) await this.o.replay(drafts, meta);
   }
 
   /**
@@ -58,7 +72,7 @@ export class Spool {
    * write that never finished, is skipped and recorded naming its offset, and every request after it is kept,
    * one appended right after the cut bytes included. A file is removed only once its events are in a FULL commit.
    */
-  async replay(lined: () => void = () => undefined): Promise<void> {
+  private async replayFiles(lined: () => void = () => undefined): Promise<void> {
     const { dir, held, plant } = this.o;
     // One try per host for the pass: a spool of stops from one outage holds later hooks for one try at most.
     const tries = new Map<string, Promise<boolean>>();
@@ -119,10 +133,11 @@ export class Spool {
           if (parsed?.kind === 'hook') {
             const { drafts, meta } = parsed;
             if (!(await this.recorded(meta.id))) await this.o.tryNetwork(drafts, meta, tries);
-            await this.o.replay(drafts, meta).catch((error: unknown) => {
-              failed = true;
+            const kept = await this.o.replay(drafts, meta).catch((error: unknown) => {
               process.stderr.write(`deep hub: ${name} kept: ${meta.id} not replayed: ${error instanceof Error ? error.message : String(error)}\n`);
+              return true;
             });
+            failed ||= kept;
             // The planted wrong program appends the first event it replays a second time, under a new ID.
             if (plant === 'replay-appends-twice' && !this.doubled) {
               this.doubled = true;

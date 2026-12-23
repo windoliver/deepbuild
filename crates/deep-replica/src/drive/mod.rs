@@ -22,6 +22,7 @@ mod frames;
 mod game_shell;
 pub mod glyphs;
 mod hubcopy;
+mod ink;
 mod launch_flag;
 mod locate;
 mod memory;
@@ -30,6 +31,7 @@ mod opener;
 mod plant;
 mod play;
 mod png_file;
+mod race;
 mod record_copy;
 mod said;
 mod see;
@@ -59,6 +61,7 @@ use sha2::{Digest, Sha256};
 use crate::shell::open_shell_with;
 use crate::snapshot::{from_observed, Node};
 use glyphs::Glyphs;
+use ink::ink;
 use launch_flag::launch_flag;
 use locate::{contains, Frame, Miss, Target};
 use opener::opener;
@@ -2052,12 +2055,6 @@ fn keep(node: &mut Value, include: &[&str]) {
     {
         keep(child, include);
     }
-}
-
-/// The look's ink role, opaque: what a mask fills with.
-fn ink() -> [u8; 4] {
-    let ink = deep_app::brand::INK;
-    [(ink >> 16) as u8, (ink >> 8) as u8, ink as u8, 0xFF]
 }
 
 fn clip(image: &RgbaImage, b: [i64; 4]) -> (u32, u32, u32, u32) {

@@ -1,0 +1,8 @@
+{
+  "issue": 436,
+  "runners": { "private": { "path": "~/.deepbuild/private-runner", "env": "DEEP_PRIVATE_RUNNER" } },
+  "criteria": {
+    "#436.304bfece": { "runner": "private" },
+    "#436.83ac3ec4": { "runner": "private" }
+  }
+}
