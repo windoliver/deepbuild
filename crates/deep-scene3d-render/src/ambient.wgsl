@@ -99,12 +99,14 @@ fn sent_by(s: Surface, nv: f32, dfg_v: vec4<f32>, off: bool) -> Sent {
     let irid = lobe(s.k, 4u).w;
     if irid > 0.0 {
         let film = lobe(s.k, 5u);
-        let below = lobe_f0(s);
         let rough = clamp(s.rough, 0.045, 1.0);
-        let filmed = film_ambient(film, below, nv, rough, dfg_v, off);
-        let most = max((1.0 - filmed) / max(s.base, vec3<f32>(1e-4)), vec3<f32>(0.0));
-        out.plastic = mix(e, filmed, irid);
-        out.kept = mix(out.kept, min(vec3<f32>(film_lets_in(film, below, nv)), most), irid);
+        if s.metallic < 1.0 {
+            let below = lobe_f0(s);
+            let filmed = film_ambient(film, below, nv, rough, dfg_v, off);
+            let most = max((1.0 - filmed) / max(s.base, vec3<f32>(1e-4)), vec3<f32>(0.0));
+            out.plastic = mix(e, filmed, irid);
+            out.kept = mix(out.kept, min(vec3<f32>(film_lets_in(film, below, nv)), most), irid);
+        }
         if s.metallic > 0.0 {
             out.metal = mix(out.metal, film_ambient(film, s.base, nv, rough, dfg_v, off), irid);
         }

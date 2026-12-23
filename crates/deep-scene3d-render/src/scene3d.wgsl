@@ -1134,10 +1134,11 @@ fn extra_lobes(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, s: Surface, a2: f32, df
     metal = metal * bare.metal * sp;
     if irid > 0.0 {
         let nm = select(film.y, 400.0, planted(P_FILM_400));
-        let fi = iridescence(film.x, at.y, nm, lobe_f0(s));
-        let restored = compensation(s.film_f0, dfg_v, direct_uncompensated());
-        out.diffuse = mix(out.diffuse, film_passes(fi) * (front + through) * keep, irid);
-        out.spec = mix(out.spec, fi * at.x * restored * sp, irid);
+        if s.metallic < 1.0 {
+            let fi = iridescence(film.x, at.y, nm, lobe_f0(s));
+            out.diffuse = mix(out.diffuse, film_passes(fi) * (front + through) * keep, irid);
+            out.spec = mix(out.spec, fi * at.x * compensation(s.film_f0, dfg_v, direct_uncompensated()) * sp, irid);
+        }
         if s.metallic > 0.0 {
             let over_metal = iridescence(film.x, at.y, nm, s.base) * compensation(s.film_metal, dfg_v, direct_uncompensated());
             metal = mix(metal, over_metal * at.x * sp, irid);
@@ -1156,8 +1157,7 @@ fn extra_lobes(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, s: Surface, a2: f32, df
         out.diffuse = out.diffuse * scale;
         out.spec = f_sheen + out.spec * scale;
     }
-    // Flakes under the coat: a metal of their color through GGX at the coat's roughness, mixed in
-    // by weight.
+    // Flakes under the coat: a metal of their color through GGX at the coat's roughness, by weight.
     if film.z > 0.0 && !back {
         let col = lobe(k, 6u).rgb;
         let seen = dfg_at(max(dot(s.flake, v), 1e-4), max(sqrt(sqrt(s.flake_a2)), 0.045));
