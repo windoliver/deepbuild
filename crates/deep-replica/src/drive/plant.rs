@@ -75,6 +75,11 @@ deep_gpu::named! {
         ShellFocusResetsOnBack = "focus-resets-on-back",
         ShellFocusEscapesModal = "focus-escapes-modal",
         ShellControlsByKeyOrder = "controls-by-key-order",
+        ShellReplayStepsLevel = "replay-steps-level",
+        ShellReplayKeysReachLevel = "replay-keys-reach-level",
+        ShellReplayIgnoresSkip = "replay-ignores-skip",
+        ShellReplayDrawsHeldState = "replay-draws-held-state",
+        ShellReplayFramedAtHeldStep = "replay-framed-at-held-step",
         /// The process's footprint read fails, as the system call does on any error (#1431 criterion 2).
         FootprintReadFails = "footprint-read-fails",
         /// A reader that gives 0 for a footprint read that failed (#1431 criterion 2).

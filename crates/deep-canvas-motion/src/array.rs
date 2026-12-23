@@ -6,6 +6,7 @@
 //! reads it without allocating.
 
 use deep_canvas::document::elements_in;
+use deep_canvas::grammar::FLICKS_PER_SECOND;
 use deep_canvas::interval::Iv;
 use serde_json::Value;
 
@@ -125,6 +126,23 @@ impl Read {
         self.steps.iter().fold(Iv::point(unwritten), |b, s| {
             Iv::new(b.lo.min(s.1), b.hi.max(s.1))
         })
+    }
+
+    pub(crate) fn bound_in(&self, time: Iv, span: f64) -> Iv {
+        if time.is_empty() || time.lo <= 0.0 && time.hi >= span {
+            return self.bound();
+        }
+        let flicks = FLICKS_PER_SECOND as f64;
+        let from = ((time.lo * flicks).floor() - 1.0) as i64;
+        let to = ((time.hi * flicks).ceil() + 1.0) as i64;
+        let blend = i64::from(self.linear);
+        let first = from.div_euclid(self.every) + 1 - blend;
+        let last = to.div_euclid(self.every) - blend;
+        let i = self.steps.partition_point(|s| s.0 < first);
+        (self.steps[i..].iter())
+            .take_while(|s| s.0 <= last)
+            .fold(Iv::point(self.at(from)), |b, s| b.hull(Iv::point(s.1)))
+            .hull(Iv::point(self.at(to)))
     }
 }
 

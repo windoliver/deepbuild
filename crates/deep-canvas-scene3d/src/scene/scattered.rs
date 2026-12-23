@@ -737,7 +737,7 @@ pub(super) fn by_material(
         }
         let material = |m: &&str| {
             let kind = items.get(m).and_then(|i| i.get("kind"));
-            kind.and_then(Value::as_str) == Some("material@1")
+            light::is_material(kind.and_then(Value::as_str))
         };
         m.as_str().filter(material).ok_or_else(unresolved)?;
     }
@@ -1040,17 +1040,15 @@ pub(super) fn asset_scene(
             };
             let mat_id = format!("{id}#material{}", drawn.map_or(-1, |m| m as i64));
             let keyed = posed.as_ref().and_then(|ps| ps.materials.get(drawn?));
-            let mut fields = drawn
+            let fields = drawn
                 .and_then(|m| imported.materials.get(m))
                 .map(|m| keyed.unwrap_or(&m.params))
                 .map_or_else(|| serde_json::json!({"metallic": 1.0, "roughness": 1.0, "base_color": [1, 1, 1, 1]}), Value::clone);
-            if let Some(chosen) = chosen_material(items, (id, item), node_id)? {
-                fields = chosen;
-            }
+            let mut mat_item = chosen_material(items, (id, item), node_id)?
+                .unwrap_or_else(|| serde_json::json!({"kind": "material@1", "params": fields}));
             for (field, value) in entries_in(overrides) {
-                fields[field] = value.clone();
+                mat_item["params"][field] = value.clone();
             }
-            let mat_item = serde_json::json!({"kind": "material@1", "params": fields});
             let holder = serde_json::json!({"material": mat_id});
             let named = |n: &str| (n == mat_id).then_some(&mat_item);
             let material = light::material(&holder, named, look, id)?;
@@ -1141,25 +1139,25 @@ pub(super) fn asset_scene(
         let Some(scalp) = scalp else {
             return refused("out_of_range", format!("{at}/strands/root"));
         };
-        let mut fields = (bound.material)
+        let fields = (bound.material)
             .and_then(|m| imported.materials.get(m))
             .map_or_else(
                 || serde_json::json!({"roughness": 1.0}),
                 |m| m.params.clone(),
             );
-        if let Some(chosen) = chosen_material(items, (id, item), &asked.from)? {
-            fields = chosen;
-        }
+        let mut mat_item = chosen_material(items, (id, item), &asked.from)?
+            .unwrap_or_else(|| serde_json::json!({"kind": "material@1", "params": fields}));
         let overrides = params.get("overrides").and_then(|o| o.get(&asked.from));
         for (field, value) in entries_in(overrides) {
-            fields[field] = value.clone();
+            mat_item["params"][field] = value.clone();
         }
-        fields["double_sided"] = Value::Bool(true);
         let mat_id = format!("{id}#strands");
-        let mat_item = serde_json::json!({"kind": "material@1", "params": fields});
         let holder = serde_json::json!({"material": mat_id});
         let named = |n: &str| (n == mat_id).then_some(&mat_item);
-        let material = light::material(&holder, named, look, id)?;
+        let mut material = light::material(&holder, named, look, id)?;
+        if let Some(m) = &mut material {
+            m.double_sided = true;
+        }
         let color = (material.as_ref())
             .map_or([204; 3], |m| [m.base[0], m.base[1], m.base[2]].map(encode8));
         let solid =
@@ -1202,13 +1200,12 @@ fn chosen_material(
     let material = name
         .as_str()
         .and_then(|n| items.get(n))
-        .filter(|m| m.get("kind").and_then(Value::as_str) == Some("material@1"));
+        .filter(|m| light::is_material(m.get("kind").and_then(Value::as_str)));
     match material {
-        Some(m) => Ok(Some(
-            m.get("params")
-                .cloned()
-                .unwrap_or_else(|| serde_json::json!({})),
-        )),
+        Some(m) => Ok(Some(serde_json::json!({
+            "kind": m["kind"],
+            "params": m.get("params").cloned().unwrap_or_else(|| serde_json::json!({})),
+        }))),
         None => refused("ref_unresolved", path),
     }
 }

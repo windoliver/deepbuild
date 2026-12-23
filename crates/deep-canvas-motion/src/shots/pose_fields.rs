@@ -388,6 +388,9 @@ impl Plan {
                 };
                 Move::FollowForward(i)
             }
+            Some(Value::Object(m)) if m.len() == 1 && m.contains_key("follow") => {
+                Move::Follow(Path::of(&m["follow"], &format!("{path}/move/follow"))?)
+            }
             Some(_) => return bad(format!("{path}/move")),
         };
         let Some(own) = cam.own else {

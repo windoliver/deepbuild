@@ -42,7 +42,7 @@ use serde_json::{json, Map, Value};
 
 use crate::frames::hex;
 use crate::liveview::{compile_upscale, Content, Drawing, Kit, Timer, Upscale, View, SLOTS};
-use crate::{bump_unbounded, refused, App, Planted};
+use crate::{planted_doc, refused, App, Planted};
 use deep_scene3d_render::surface::Surface;
 
 const FLICKS_PER_SECOND: i64 = 705_600_000;
@@ -482,7 +482,7 @@ pub(crate) fn admit(
             "a writer is kind:id",
         )]
     })?;
-    let mut doc = stamp(bump_unbounded::plant(payload, planted), doc_id, &w, writer)
+    let mut doc = stamp(planted_doc::plant(payload, planted), doc_id, &w, writer)
         .map_err(|issues| issues.iter().map(|i| i.to_json()).collect::<Vec<_>>())?;
     // The motion program reads what the check reads and never the size set below, so it
     // compiles beside the check, and is dropped with the document if the check refuses it.

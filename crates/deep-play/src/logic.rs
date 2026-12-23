@@ -96,6 +96,11 @@ pub fn inline_programs(form: &mut Value, read: &dyn Fn(&str) -> Option<Vec<u8>>)
                 .chain(links)
                 .chain(init.map(|v| v.get("asset").unwrap_or(v)))
                 .chain(live)
+                .chain(
+                    ["/params/roads/roads", "/params/roads/transit/tracks"]
+                        .into_iter()
+                        .filter_map(|lines| i.pointer(lines)),
+                )
         })
         .filter_map(|v| v.as_str().map(str::to_string))
         .chain(shaded)

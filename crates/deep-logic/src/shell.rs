@@ -10,9 +10,11 @@
 use serde_json::{json, Map, Value};
 
 mod focus;
+mod input;
 pub mod journey;
 mod level_controls;
 pub mod profile;
+mod replay;
 mod rules;
 pub mod run;
 
@@ -161,6 +163,7 @@ pub struct Shell {
     pub settings: Settings,
     pub pause: Pause,
     pub seed: u64,
+    pub replays: Vec<replay::Replay>,
 }
 
 /// A refusal at check, with its code and what it names.
@@ -187,6 +190,10 @@ pub fn level_words(levels: &[Level], i: usize) -> String {
 }
 
 impl Shell {
+    pub fn screen_index(&self, name: &str) -> Option<usize> {
+        self.screens.iter().position(|s| s.name == name)
+    }
+
     fn settable(&self, field: &str) -> bool {
         match field.split_once('.') {
             None => matches!(field, "text_size" | "reduced_motion"),
@@ -346,6 +353,7 @@ impl Shell {
                     .unwrap_or(48.0),
             },
             seed: deep_canvas::document::seed(doc),
+            replays: Vec::new(),
         };
         for name in &names {
             let s = &given[name];
@@ -502,6 +510,7 @@ impl Shell {
                 ));
             }
         }
+        shell.replays = replay::Replay::all(&shell, p.get("replays"))?;
         Ok(shell)
     }
 }

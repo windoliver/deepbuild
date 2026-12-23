@@ -7,7 +7,7 @@ use deep_canvas::document::{elements_in, entries_in};
 use serde_json::{json, Map, Value};
 
 use super::rules::PLAYING;
-use super::run::{Input, Plants, Run, Screens};
+use super::run::{Input, Inputs, Plants, Run, Screens};
 use super::{Does, Kind, Shell, CREDITS, GAME_OVER, LEVELS, PAUSE, TITLE};
 
 /// Why a run stopped short of its script: a move its device can't make, or a refusal.
@@ -53,6 +53,8 @@ fn tap(b: [f64; 4]) -> Input {
 struct J<'r, 'a> {
     run: &'r mut Run<'a>,
     device: String,
+    during: Policy,
+    inputs: Inputs,
 }
 
 impl<'r, 'a> J<'r, 'a> {
@@ -90,7 +92,10 @@ impl<'r, 'a> J<'r, 'a> {
     }
 
     fn tick(&mut self, input: Option<Input>) -> Result<(), Stop> {
-        self.run.tick(input.as_ref())
+        let step = self.run.step;
+        self.run.tick(input.as_ref())?;
+        self.inputs.extend(input.map(|i| (step, i)));
+        Ok(())
     }
 
     /// Steps with no input until no transition runs.
@@ -268,29 +273,33 @@ impl<'r, 'a> J<'r, 'a> {
         let input = if self.device != "touch" {
             self.press("east", "Escape")
         } else if let Some(s) = self.run.shown() {
-            let enabled = self.run.enabled(s);
-            let screen = &self.shell().screens[s];
-            // A Back control, or else one that goes where back would: the screen's own `back` screen.
-            let to = match screen.back {
-                super::Back::To(t) => Some(Does::Go(t)),
-                _ => None,
-            };
-            let doing = |does: &Does| {
-                let mut controls = screen.controls.iter();
-                controls.position(|c| c.does.as_ref() == Some(does))
-            };
-            let found = doing(&Does::Back)
-                .or_else(|| doing(to.as_ref()?))
-                .filter(|i| enabled[*i]);
-            let Some(i) = found else {
-                return Err(self.stopped(s, "back", "the screen has no Back control to tap"));
-            };
-            tap(self.center(s, i, &screen.controls[i].id)?)
+            self.back_tap(s)?
         } else {
             tap(self.run.pause_button())
         };
         self.tick(Some(input))?;
         self.settle()
+    }
+
+    fn back_tap(&mut self, s: usize) -> Result<Input, Stop> {
+        let enabled = self.run.enabled(s);
+        let screen = &self.shell().screens[s];
+        // A Back control, or else one that goes where back would: the screen's own `back` screen.
+        let to = match screen.back {
+            super::Back::To(t) => Some(Does::Go(t)),
+            _ => None,
+        };
+        let doing = |does: &Does| {
+            let mut controls = screen.controls.iter();
+            controls.position(|c| c.does.as_ref() == Some(does))
+        };
+        let found = doing(&Does::Back)
+            .or_else(|| doing(to.as_ref()?))
+            .filter(|i| enabled[*i]);
+        let Some(i) = found else {
+            return Err(self.stopped(s, "back", "the screen has no Back control to tap"));
+        };
+        Ok(tap(self.center(s, i, &screen.controls[i].id)?))
     }
 
     /// The device's pause in a level: Escape, the pad's start, or a tap on the shell's pause button.
@@ -336,18 +345,40 @@ impl<'r, 'a> J<'r, 'a> {
     /// Plays the loaded level with the policy until it is left, or until its own step `until`.
     fn play(&mut self, policy: &Policy, until: Option<i64>) -> Result<(), Stop> {
         self.settle()?;
-        let start = self.run.step;
-        while self.run.level.is_some() && self.run.state.screen == PLAYING {
-            let k = self.run.level.as_ref().map_or(0, |l| l.steps);
-            if until.is_some_and(|u| k >= u)
-                || self.run.step - start > policy.span + until.unwrap_or(0) + 240
+        let mut played = 0;
+        while let Some(k) = self.run.level.as_ref().map(|l| l.steps) {
+            let plays = self.run.state.screen == PLAYING || self.run.replaying.is_some();
+            if !plays
+                || until.is_some_and(|u| k >= u)
+                || played > policy.span + until.unwrap_or(0) + 240
             {
                 break;
             }
-            let input = policy.at(k).map(|a| self.action(a)).transpose()?;
+            let input = if let Some(n) = self.run.next_replayed() {
+                let press = self.during.at(n).map(str::to_string);
+                press.map(|p| self.during_replay(&p)).transpose()?
+            } else {
+                played += 1;
+                policy.at(k).map(|a| self.action(a)).transpose()?
+            };
             self.tick(input)?;
         }
         self.settle()
+    }
+
+    fn during_replay(&mut self, press: &str) -> Result<Input, Stop> {
+        let skips = matches!(press, "confirm" | "back");
+        Ok(match (self.device.as_str(), press) {
+            ("touch", _) if skips => {
+                let s = self.run.replay_screen().expect("a replay's screen");
+                self.back_tap(s)?
+            }
+            ("pad", "confirm") => Input::Pad("south".into()),
+            ("pad", "back") => Input::Pad("east".into()),
+            (_, "confirm") => Input::Key("Enter".into()),
+            (_, "back") => Input::Key("Escape".into()),
+            _ => self.action(press)?,
+        })
     }
 
     /// From the title to a screen by its `go` controls, breadth first; a level, pause or game over by playing.
@@ -462,13 +493,19 @@ pub fn play(
     let fresh = call.get("fresh") == Some(&Value::Bool(true))
         || spec.get("launch").and_then(Value::as_str) == Some("fresh");
     let profile = run.keeper.open(shell, &mut run.state, fresh);
+    let started = run.state.clone();
     let mut extra = Map::new();
+    let mut inputs = Inputs::new();
     let stopped = {
         let mut j = J {
             run: &mut run,
             device: device.clone(),
+            during: Policy::of(Some(&json!({"actions": spec["replay"]["during"]}))),
+            inputs: Inputs::new(),
         };
-        script(&mut j, &journey, &spec, &policy, &mut extra)
+        let stopped = script(&mut j, &journey, &spec, &policy, &mut extra);
+        inputs.append(&mut j.inputs);
+        stopped
     };
     // Each screen's controls' and texts' boxes at the size, and its frame there.
     let mut shown = Map::new();
@@ -565,6 +602,17 @@ pub fn play(
     for (k, v) in extra {
         out[k] = v;
     }
+    if let Some(steps) = spec["seek"].as_array() {
+        let mut sought = Vec::new();
+        for step in steps.iter().filter_map(Value::as_i64) {
+            run = run.again();
+            run.state = started.clone();
+            run.rows_from = step;
+            run.play_inputs(&inputs, step + 1)?;
+            sought.append(&mut run.rows);
+        }
+        out["sought"] = json!(sought);
+    }
     Ok(json!({"shell": out}))
 }
 
@@ -657,6 +705,24 @@ fn script(
                 }
                 j.play(policy, Some(to))?;
             }
+        }
+        "replay" => {
+            let given = |k: &str| spec["replay"][k].as_i64();
+            let paths = spec["paths"].as_array().into_iter().flatten();
+            j.run.paths = paths
+                .filter_map(|p| p.as_str().map(str::to_string))
+                .collect();
+            j.run.without_replays = spec["replays"] == json!(false);
+            let level = given("level").unwrap_or(0) as usize;
+            for before in 0..level {
+                if j.run.state.unlocked.get(level) == Some(&true) {
+                    break;
+                }
+                j.enter(before)?;
+                j.play(policy, None)?;
+            }
+            j.enter(level)?;
+            j.play(policy, Some(given("to").unwrap_or(3600)))?;
         }
         "credits" => {
             let Some(c) = j.find(&|d| *d == Does::Go(CREDITS as usize)) else {

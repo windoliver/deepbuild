@@ -635,7 +635,6 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
         "light.point@1" => local("light.point@1", false),
         "light.spot@1" => local("light.spot@1", true),
         "light.area@1" => local("light.area@1", false),
-        // #427: a light probe, captured or baked from what it sees; it draws nothing itself.
         "light.probe@1" => Spec {
             kind: "light.probe@1",
             module: "scene3d",
@@ -655,7 +654,7 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
                             "key": item("light.sun@1", json!({"illuminance": 10_000}))}),
         },
         "material@1" => material(),
-        // The sky and the soft cloud sprite (#422).
+        crate::light::slabs::KIND => crate::light::slabs::spec(),
         "sky@1" => Spec {
             kind: "sky@1",
             module: "scene3d",
@@ -1201,7 +1200,7 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
 }
 
 /// scene3d's kinds, in the order the `kinds` call lists them.
-pub const SCENE3D: [&str; 29] = [
+pub const SCENE3D: [&str; 30] = [
     "mark.box@1",
     "mark.cylinder@1",
     "mark.sphere@1",
@@ -1215,6 +1214,7 @@ pub const SCENE3D: [&str; 29] = [
     "light.area@1",
     "light.probe@1",
     "material@1",
+    crate::light::slabs::KIND,
     "sky@1",
     "puff@1",
     "slab@1",

@@ -7,7 +7,7 @@ import { expect } from 'vitest';
 import { cleanRuns } from '../../../tests/acceptance/907/helpers.ts';
 import { ulid } from '../src/wire.js';
 import { approveChecks } from './approve-checks.js';
-import { hookLine, mcp, reply, send, waiter, withHub } from './hub.js';
+import { hookLine, mcp, reply, send, sendAndHangUp, waiter, withHub } from './hub.js';
 
 type Obj = Record<string, any>;
 const SESSION = '5b8f2d04-3c69-4e17-8a4f-7d2e9b3c6a81';
@@ -20,6 +20,7 @@ export interface Agent {
   commits: () => void;
   claims: () => Promise<string>;
   stops: () => Promise<string>;
+  hangsUp: () => Promise<void>;
   woken: () => Promise<string>;
   prompted: (text: string) => Promise<string>;
   about: (claim: string) => Obj[];
@@ -49,6 +50,7 @@ export async function onBranch(price: string, body: (agent: Agent) => Promise<vo
     writeFileSync(transcript, '');
     const line = (event: string, extra: Obj = {}) => hookLine(ulid(Date.now()), event, { session_id: SESSION, transcript_path: transcript, cwd: work, hook_event_name: event, ...extra }, { ppid: process.pid });
     const hook = (event: string, extra: Obj = {}) => send(join(root, 'hub.sock'), line(event, extra));
+    const stop = () => line('Stop', { stop_hook_active: false, last_assistant_message: 'Done.' });
     if (started) await hook('SessionStart', { source: 'startup' });
     const words = 'Tidy the price code.';
     writeFileSync(transcript, `${JSON.stringify({ type: 'user', promptId: 'p1', sessionId: SESSION, message: { role: 'user', content: words }, origin: { kind: 'human' }, promptSource: 'typed', turnOrigin: 'human' })}\n`, { flag: 'a' });
@@ -71,8 +73,9 @@ export async function onBranch(price: string, body: (agent: Agent) => Promise<vo
           expect(isError, JSON.stringify(value)).toBe(false);
           return String(value.claim);
         },
+        hangsUp: () => sendAndHangUp(join(root, 'hub.sock'), stop()),
         async stops() {
-          const stopped = await reply(join(root, 'hub.sock'), line('Stop', { stop_hook_active: false, last_assistant_message: 'Done.' }));
+          const stopped = await reply(join(root, 'hub.sock'), stop());
           return `${stopped.stdout}${stopped.stderr}`;
         },
         woken: async () => String((await waiter(root, SESSION, work)).text),
