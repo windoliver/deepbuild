@@ -10,8 +10,8 @@ What the base's source says each test would meet, read and not observed:
 
 AC1, AC2, AC3, AC4, AC5  No crate reads an item's `held`, and nothing found in the scene reader refuses an unknown item
     field, so deep-gpu should draw the box as a plain item where its `at` stands in the world, under the ground in AC1,
-    AC2, AC3 and AC5 and on the floor in AC4. A test then fails because the frame holds no pixel of held_box or not the
-    pixels it should. AC5's evaluated at.pos already follows the logic item there.
+    AC2 and AC5, below the frame in AC3 and on the floor in AC4. A test then fails because the frame holds no pixel of
+    held_box or not the pixels it should. AC5's evaluated at.pos already follows the logic item there.
 AC1 to AC5, planted  `deep-gpu run --planted held_...` is no name the base knows: bad_input, "answered the run" fails.
 AC6  camera.framing measures every solid at its world place. The held box stands by the world's origin, 1.1 m under
     the eye, so a share of 0 and a passed clearance could read right by accident; the planted test then fails, since

@@ -33,7 +33,7 @@ IDs are the first 8 hex digits of SHA-256 of each criterion's text. Each test's 
 |---|---|---|---|
 | 1 | `#6000.bd9dafae` | `ac1-wall.test.ts` | Camera at 90°, a wall 0.25 m ahead, the 0.1 × 0.1 × 0.6 m box reaching 0.55 m: its pixels in the `ids` target are the ones it has with the wall taken away, none lost and none gained. Twin `held_tests_scene_depth` fails naming `held_box`, the pixels lost and how many it had |
 | 2 | `#6000.969cad19` | `ac2-zoom.test.ts` | At 90° and at 30° the box has one set of `ids` pixels while the ground's count changes. Twin `held_draws_through_camera_fov` fails naming `held_box`, and its far end grows 3.73 ± 0.25 times across |
-| 3 | `#6000.0d37a937` | `ac3-shading.test.ts` | Camera and `held.fov` both 60°: the box's `ids` pixels, and the bytes of `final` and `linear` under them, are those of the same box as a plain item at the same world pose. Sun the only light, a roof overhead: the box's pixels are those with the sun left out, and with the roof taken away they aren't. Twin `held_skips_shadow_maps` fails naming `noon_sun` |
+| 3 | `#6000.0d37a937` | `ac3-shading.test.ts` | Camera and `held.fov` both 60°, the sun and the sky's ambient light on and only the sky behind the box: its `ids` pixels, and the bytes of `final` and `linear` under them, are those of the same box as a plain item at the same world pose. Sun the only light, a roof overhead: the box's pixels are those with the sun left out, and with the roof taken away they aren't. Twin `held_skips_shadow_maps` fails naming `noon_sun` |
 | 4 | `#6000.a7eade61` | `ac4-nowhere-else.test.ts` | Camera turned 45° down: outside the box's silhouette grown by 2 px, `final`, `linear` and `ids` are those of the frame without it; over a mirror floor and a calm pond the whole `reflection` target is too; through `cam_b` the frame is the one without it and holds no pixel of it. Each has its control: the same box as a plain item casts the shadow, shows in both mirrors and shows through `cam_b`, so the fixture can show the fault. Twin `held_casts_shadows` fails naming `noon_sun` |
 | 5 | `#6000.71f0bd05` | `ac5-recoil.test.ts` | 20 frames of a 144 Hz display, most of them between steps, seeked backwards and played: equal `at.pos` and equal pictures, each `at.pos` within 1e-6 m of the linear write's value. At t = j ÷ 6 s, j = 0 … 19, a 30 Hz and a 144 Hz display draw one `at.pos` and one picture. Twin `held_eases_logic_per_frame` fails naming `held_box` |
 | 6 | `#6000.3543067c` | `ac6-framing.test.ts` | `camera.framing`: a kept crate wholly behind the box reads share 0 with no occluder; the camera 0.25 m from a wall passes `clearance: 0.2` with the box reaching past the wall and 0.05 m from the eye. Twin `framing_counts_held_items` fails both, naming `held_box` |
@@ -87,6 +87,9 @@ The tests read nothing else that the base lacks.
 - **The plain box** of AC3 has `cast_shadow: false`, since a held item casts none; AC4's controls let it cast.
 - **AC3's camera looks along the world's axes**, so its world pose is a sum with no rounded turn. A turned camera is AC4's,
   where the held box must share 99% of its pixels with the plain one instead of every byte.
+- **AC3's plain box has only the sky behind it.** At the base a pixel has four samples and carries the ID of the first one
+  an item covers, so over a ground the plain box's edge pixels depend on that ground, while AC1 and AC2 ask for a held
+  box's to depend on nothing behind it. Over the sky the plain box carries every pixel one of its samples covers.
 - **"The sun off"** is the document without the sun. That scene has no ground and no ambient light, so a pixel on the box's
   edge blends with a sky no light changes, and whatever differs is `noon_sun`'s.
 - **"Naming no camera"** covers an ID that names nothing and one that names an item that is no camera.
@@ -105,7 +108,10 @@ The tests read nothing else that the base lacks.
 Checked in plain Node on the fixtures' own geometry, with no build: AC1's box has 30,719 pixels at 480 × 360, 3,800 of them
 past 0.25 m. AC2's box drawn through the camera's projection grows 3.73 times across at its far end. In AC4 the box's lowest
 corner is 0.06 m above the floor, and beside its grown silhouette its shadow's core has 22,127 pixels and its
-reflection's 6,226; the roof stands between the sun and every corner of AC3's box. All 75 points tried on AC6's crate are behind the box. The recoil program, run in Node, writes the
+reflection's 6,226; the roof stands between the sun and every corner of AC3's box.
+At four samples a pixel, AC3's box covers part of 30,435 pixels, and drawn as a plain item over the sky it carries its ID in
+all of them; over the ground of the first draft it lost 147. AC4's plain box loses 180 of 23,337 to the floor, inside the 1%
+its test allows. All 75 points tried on AC6's crate are behind the box. The recoil program, run in Node, writes the
 expected values for 200 steps. The judging functions find nothing wrong with made-up right frames, and name the box, the
 count, `noon_sun` and each mirror on made-up wrong ones.
 
@@ -113,7 +119,7 @@ count, `noon_sun` and each mirror on made-up wrong ones.
 |---|---|
 | Every raster fixture | That it draws at the base; where one is wrong, the fixture is to blame and not the implementation |
 | The roof | That the sun's cascades hold the roof's shadow at the eye, so AC3's box is fully dark under it |
-| AC3, byte for byte | That an edge pixel resolves alike when the box is drawn after the scene |
+| AC3, byte for byte | That an edge pixel, box and sky, resolves alike when the box is drawn after the scene |
 | The pond at `ior: 1.8` | That its reflection of the plain box changes `linear` by over 0.01 on 95% of the core |
 | The `reflection` target | That it has the frame's own size |
 | The recoil | That a driver reads the scalar `recoil.back`; that 457 frames at 320 × 240 fit the test's time |

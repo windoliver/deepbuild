@@ -5,6 +5,7 @@ import { movedPixels, repainted, type Shot } from './judges.ts';
 
 const gpu = useBin('deep-gpu');
 const dir = useDir();
+const SKY_BEHIND = { fov: 60, ground: false };
 const SUN_ALONE: Room = { as: 'held', ground: false, ambient: false };
 const UNDER_ROOF = room({ ...SUN_ALONE, roof: true });
 const SUN_OFF = room({ ...SUN_ALONE, roof: true, sun: false });
@@ -12,10 +13,10 @@ const litUnderRoof = (lit: Shot, dark: Shot): string[] =>
   [...movedPixels(lit, dark, HELD, 'with the sun on', 'with the sun off'), ...repainted(lit, dark, HELD, `the light ${SUN} reaches it under the roof`, 'with that light off')];
 
 describe(`${AC[3]} how the scene's light falls on a held box`, () => {
-  it(`${AC[3]} with the camera's own fov and nothing nearer, its pixels are those of the same box drawn as a plain item at the same world pose, byte for byte`, () => {
+  it(`${AC[3]} with the camera's own fov, nothing nearer and only the sky behind it, its pixels are those of the same box drawn as a plain item at the same world pose, byte for byte`, () => {
     requireMetal();
     const out = dir();
-    const { held, plain } = shotsOf(out, { held: drawing(out, room({ as: 'held', fov: 60, hold: { fov: 60 } }), look()), plain: drawing(out, room({ as: 'plain', fov: 60 }), look()) }, (calls) => runGpu(gpu(), out, calls));
+    const { held, plain } = shotsOf(out, { held: drawing(out, room({ ...SKY_BEHIND, as: 'held', hold: { fov: 60 } }), look()), plain: drawing(out, room({ ...SKY_BEHIND, as: 'plain' }), look()) }, (calls) => runGpu(gpu(), out, calls));
     none([...movedPixels(held, plain, HELD, 'held', 'drawn as a plain item'), ...repainted(held, plain, HELD, 'held', 'of the plain item')], 'the held box against the plain one');
   });
 
