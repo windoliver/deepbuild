@@ -712,6 +712,10 @@ fn image_inputs(doc: &Value) -> BTreeMap<String, String> {
 
 /// The emitter's and the check's planted wrong programs (#429), from the binary's `--planted`.
 pub fn operator_plants(p: Option<Planted>) -> (Options, check::CheckOptions) {
+    let named = match p {
+        Some(Planted::Named(n)) => Some(n),
+        _ => None,
+    };
     (
         Options {
             drops_swizzle_last: p == Some(Planted::DropsSwizzleLast),
@@ -734,10 +738,8 @@ pub fn operator_plants(p: Option<Planted>) -> (Options, check::CheckOptions) {
             unit_float_textures: false,
             mul_two_corners: false,
             skips_integer_steps: false,
-            source: deep_canvas_effects::source::Plants::named(match p {
-                Some(Planted::Named(n)) => Some(n),
-                _ => None,
-            }),
+            flattening: check::Flattening::planted(named),
+            source: deep_canvas_effects::source::Plants::named(named),
             table: deep_effects_source::op_table(),
         },
     )

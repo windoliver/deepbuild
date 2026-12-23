@@ -47,6 +47,7 @@ pub(crate) fn scratch(d: &deep_gpu::counted::Wgpu, cells: &wgpu::Texture) -> wgp
 pub(crate) struct Trace {
     pub(crate) pipeline: wgpu::RenderPipeline,
     pub(crate) groups: Vec<wgpu::BindGroup>,
+    pub(crate) hits: Option<wgpu::BindGroup>,
     pub(crate) scratch: wgpu::Texture,
     pub(crate) cells: wgpu::Texture,
 }
@@ -94,6 +95,9 @@ impl Trace {
                     pass.set_bind_group(0, frame, &[]);
                     pass.set_bind_group(1, lights, &[]);
                     pass.set_bind_group(2, group, &[]);
+                    if let Some(hits) = &self.hits {
+                        pass.set_bind_group(3, hits, &[]);
+                    }
                     pass.draw(0..3, 0..1);
                 }
                 encoder.copy_texture_to_texture(

@@ -30,6 +30,7 @@ pub struct Planted {
     pub hair_over_base: bool,
     pub slabs_unattenuated: bool,
     pub slabs_clear: bool,
+    pub brush_reads_round: bool,
     pub spread_64: bool,
     /// #458: the core velocity target leaves out an instancer's elements.
     pub instanced_skips_velocity: bool,
@@ -45,6 +46,7 @@ pub struct Planted {
     pub absolute_positions: bool,
     /// #431: a material operator's `sample_grad` takes implicit derivatives.
     pub sample_grad_implicit: bool,
+    pub flattening: deep_canvas_effects::check::Flattening,
     pub cull_ignores_offset_max: bool,
     pub ids_without_offset: bool,
     /// #431: the opaque scene's copy is taken after the see-through parts draw.
