@@ -9,6 +9,9 @@ use deep_gpu::device::Device;
 
 use crate::Renderer;
 
+mod material_probe;
+pub use material_probe::material_values;
+
 pub const PASS: &str = "scene3d.path";
 const FLOATS: u64 = crate::mesh::FLOATS as u64;
 const SEEN: u32 = 0x80;
@@ -708,9 +711,8 @@ impl Renderer {
     ) {
         let beam = self.paths.asked.is_some_and(|f| f.beam);
         let built = self.paths.built.as_ref();
-        if built.is_some_and(|b| {
-            b.resolve_format == format && b.beam == beam && b.stacks >= stacks
-        }) {
+        if built.is_some_and(|b| b.resolve_format == format && b.beam == beam && b.stacks >= stacks)
+        {
             return;
         }
         let (source, entry) = match beam {
@@ -1386,23 +1388,6 @@ fn probe_run(
     }
     device.queue.submit([encoder.finish()]);
     read_back(device, &out, 0, out_len)
-}
-
-pub fn material_values(
-    device: &Device,
-    m: &Material,
-    view: [f32; 4],
-    toward: &[[f32; 4]],
-    planted: u32,
-) -> Vec<[f32; 4]> {
-    let args = ProbeArgs {
-        count: [0, toward.len() as u32, 0, planted],
-        view,
-    };
-    let row = material_row([255; 3], [0.0; 3], 1.0, 1.0, Some(m));
-    let (n, seed) = (toward.len() as u32, (0, 0, planted));
-    let (entry, bytes) = ("bsdf_eval_cs", u64::from(n) * 16);
-    unpacked(&probe_run(device, entry, seed, args, row, toward, bytes, n))
 }
 
 pub fn sampler_values(

@@ -94,6 +94,10 @@ macro_rules! alone {
     };
 }
 
+fn after_the_scene(files: &[&'static str]) -> &'static [&'static str] {
+    Box::leak([SCENE, files].concat().into_boxed_slice())
+}
+
 pub(crate) fn lane() -> &'static Lane {
     static LANE: OnceLock<Lane> = OnceLock::new();
     LANE.get_or_init(|| {
@@ -124,11 +128,7 @@ pub(crate) fn lane() -> &'static Lane {
             ),
             Module::new(&["rays.wgsl"], crate::rays::shader(&[], false)),
             Module::new(
-                Box::leak(
-                    [SCENE, &["rays.wgsl", "rays/light.wgsl"]]
-                        .concat()
-                        .into_boxed_slice(),
-                ),
+                after_the_scene(&["rays.wgsl", "rays/light.wgsl"]),
                 crate::rays::light::source(&scene),
             ),
             Module::new(
@@ -139,11 +139,7 @@ pub(crate) fn lane() -> &'static Lane {
                 ),
             ),
             Module::new(
-                Box::leak(
-                    [SCENE, &["colored/shade_probe.wgsl"]]
-                        .concat()
-                        .into_boxed_slice(),
-                ),
+                after_the_scene(&["colored/shade_probe.wgsl"]),
                 crate::colored::shade_probe::shader(),
             ),
             Module::new(
