@@ -100,9 +100,9 @@ impl Views {
         }
     }
 
-    pub(super) fn free_targets(&self) {
-        for sub in self.open.values() {
-            super::free_targets(&sub.opened.1, sub.opened.0.device());
+    pub(super) fn free_targets(&mut self) {
+        for sub in self.open.values_mut() {
+            super::free_targets(&sub.opened.1, &mut sub.opened.0);
         }
     }
 

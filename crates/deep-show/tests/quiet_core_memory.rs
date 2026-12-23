@@ -12,7 +12,6 @@ const SESSION: &str = "sess-alpha";
 const BALL: &str = "01JC0121000000000000000001";
 const PRINT: &str = "01JC0121000000000000000002";
 const SIZE: [u64; 2] = [1920, 1440];
-const SHOWN: [u64; 2] = [1440, 1080];
 const TARGETS_PER_PIXEL: u64 = 80;
 const ONE_IMAGE_PER_PIXEL: u64 = 4;
 
@@ -68,7 +67,7 @@ impl Core {
     fn shown(&mut self, doc: &str, document: &Value) -> Vec<Value> {
         self.pictures(
             json!({"call": "deep_show", "session": SESSION, "doc": doc, "document": document,
-            "t": "0s", "size": SHOWN, "include": ["pixels"]}),
+            "t": "0s", "size": SIZE, "include": ["pixels"]}),
         )
     }
 
@@ -78,6 +77,16 @@ impl Core {
         let hash = &reply["frames"][0]["pixel_hash"];
         assert!(hash.is_string(), "a frame is drawn: {reply}");
         hash.clone()
+    }
+
+    fn exported_with_a_matte(&mut self) -> Value {
+        let out = self.evidence.join("ball.exr");
+        let call = json!({"call": "export", "doc": BALL, "out": out, "size": SIZE,
+            "range": {"still": {"t": "0s"}}, "video": {"codec": "exr"},
+            "mattes": [{"name": "ball", "items": ["ball"]}]});
+        let reply = self.line(json!({"call": call}))["reply"].take();
+        assert_eq!(reply["outcome"], json!("exported"), "{reply}");
+        json!(Sha256::digest(std::fs::read(out).expect("the file")).to_vec())
     }
 
     fn ball_drawn_back(&mut self) -> Vec<Value> {
@@ -169,9 +178,11 @@ fn a_core_with_nothing_to_draw_gives_its_images_memory_back_and_draws_the_same_p
     );
     let framed = core.framed(PRINT);
     let ball = core.ball_drawn_back();
+    let matted = core.exported_with_a_matte();
     core.at_rest_under(rested + pixels * ONE_IMAGE_PER_PIXEL);
 
     assert_eq!(core.shown(PRINT, &print), printed);
     assert_eq!(core.framed(PRINT), framed);
     assert_eq!(core.ball_drawn_back(), ball);
+    assert_eq!(core.exported_with_a_matte(), matted);
 }

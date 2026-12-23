@@ -388,8 +388,16 @@ fn a_quiet_view_gives_its_targets_memory_back_and_draws_the_same_frame_again() {
             bytes.unwrap_or_else(|| panic!("{case}: no frame {frame}: {:?}", view.reason()))
         };
         drawn(1, [160, 120]);
+        drawn(2, room);
+        drawn(3, room);
         let asked = std::time::Instant::now();
-        let resized = drawn(2, room);
+        let resized = drawn(4, room);
+        let ui = super::lock(&view.told)
+            .ui
+            .clone()
+            .expect("the view's slots");
+        let shown = ui.latch().map(|(_, frame)| frame);
+        assert_eq!(shown, Some(4), "{case}: the last frame is on screen");
         let gpu = super::GPU
             .get()
             .cloned()
@@ -411,7 +419,7 @@ fn a_quiet_view_gives_its_targets_memory_back_and_draws_the_same_frame_again() {
             "{case}: at rest after {rested:?}, with a change due at {change:?}"
         );
         assert!(
-            drawn(3, room) == resized,
+            drawn(5, room) == resized,
             "{case}: other pixels after a rest"
         );
         let _ = std::fs::remove_dir_all(&dir);

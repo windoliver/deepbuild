@@ -26,7 +26,7 @@ use deep_canvas_scene3d::scene::{Assets, Labels, Scene};
 use deep_effects_render::drawn::{frame3, Frame3, Post3};
 use deep_effects_render::frame::{Effects, Shared as Post};
 use deep_effects_render::scene::{staged, Staged};
-use deep_gpu::device::{Device, Gpu};
+use deep_gpu::device::Gpu;
 use deep_gpu::encode::Pool;
 use deep_gpu::surface::Path;
 use deep_gpu::view::{Config, Ui, View};
@@ -666,10 +666,11 @@ fn next(asks: &mpsc::Receiver<Ask>, hold: Duration, quiet: impl FnOnce()) -> Opt
     }
 }
 
-fn free_targets(shared: &Mutex<Shared>, device: &Device) {
+fn free_targets(shared: &Mutex<Shared>, view: &mut View) {
+    view.free_unseen_slots();
     let mut shared = lock(shared);
     if let Some(renderer) = shared.renderer.as_mut() {
-        renderer.free_targets(device);
+        renderer.free_targets(view.device());
     }
     shared.post.iter_mut().for_each(|post| post.rest());
 }
@@ -704,7 +705,7 @@ fn render(
     let mut slots: Vec<(u64, usize, [u32; 2])> = Vec::new();
     let mut hold = Duration::ZERO;
     while let Some(ask) = next(&asks, hold, || {
-        free_targets(&shared, view.device());
+        free_targets(&shared, &mut view);
         views.free_targets();
     }) {
         let (t, room, offsets) = match ask {

@@ -19,8 +19,10 @@ Know before reading on:
 **Memory**
 
 - **A view that is asked for nothing for two seconds frees its targets, its shadow maps and every image its passes and effects drew at its size.** That is 80 bytes a pixel for the targets, 5 more for ambient occlusion in the studio's film and night looks, 8 and up for each effect, 4 to 16 for the lists behind see-through parts, and up to 33.5 MB for the sun. The next frame makes them again. A piece that holds a picture and then moves is not caught at rest: the two seconds start at its next change. [held.rs](../crates/deep-scene3d-render/src/held.rs), [handoff.rs](../crates/deep-effects-render/src/handoff.rs), [scene_view.rs](../crates/deep-app/src/scene_view.rs)
-- **The hub's canvas core frees them too.** It lives as long as the hub and draws an agent's pictures on its main line and on up to six workers on this Mac. Each has a renderer of its own, plus a compositor and a print pass for 2D pages in a drawn look, and each kept its images until the hub closed. [canvas_side.rs](../crates/deep-show/src/canvas_side.rs), [scene3d.rs](../crates/deep-show/src/scene3d.rs)
+- **A quiet view in the app also gives back the two screen images nobody sees.** A view takes turns on three, 4 bytes a pixel each, and only the one on the screen has to stay. [view.rs](../crates/deep-gpu/src/view.rs)
+- **The hub's canvas core frees them too.** It lives as long as the hub and draws an agent's pictures on its main line and on up to six workers on this Mac. Each has a renderer of its own, plus a compositor and a print pass for 2D pages in a drawn look, and each kept its images until the hub closed. The renderer an export makes for its mattes goes with them. [canvas_side.rs](../crates/deep-show/src/canvas_side.rs), [scene3d.rs](../crates/deep-show/src/scene3d.rs)
 - **Shadow and environment arrays hold the layers in use**, where they held four cascades and four cubes. [cascades.rs](../crates/deep-scene3d-render/src/cascades.rs), [env.rs](../crates/deep-scene3d-render/src/env.rs)
+- **The 2D compositor keeps the images of one size.** It kept a set for every size it had drawn a page at, until it closed. [compose.rs](../crates/deep-groups-render/src/groups/compose.rs)
 - **The player holds none of the arrays it never draws.** [play.rs](../crates/deep-player/src/play.rs)
 
 **The first frame**
@@ -42,7 +44,10 @@ Six mistakes came with these on the way, and each has a test that fails on it:
 - A rest left three kinds of image behind, 8 to 16 bytes a pixel each: the last one the effects handed over, the lists behind see-through parts, and a drawing look's collections. Drawing every page at two sizes showed it, since only a kept image makes what is left grow with the size.
 - A view could rest in the middle of a long hold. The app asks for the frame at the next change just early enough for one as fast as the last ([record 0085](../docs/adr/0085-a-held-3d-view-sleeps-on-a-timer-to-its-valid-until.md)), so after a rest the change could have shown late.
 
-One mistake of main's is repaired with them. A drawing look's collection kept the size of the first frame it was drawn at, so after a resize the passes that read it got a picture of the old size. A rest frees that image, and the next frame would have shown the repair as a change.
+Two mistakes of main's are repaired with them:
+
+- A drawing look's collection kept the size of the first frame it was drawn at, so after a resize the passes that read it got a picture of the old size. A rest frees that image, and the next frame would have shown the repair as a change.
+- An agent that showed a page in a drawn print look, at the page's own size, got the plain picture back and no print. The core looked for the page's layers in the text of the call, which has none, and dropped the error. It now prints the document the canvas shows. [print.rs](../crates/deep-show/src/print.rs)
 
 ## Measuring the changes
 
@@ -130,7 +135,7 @@ The tests and the pictures have not run on that merge yet.
 - **No frame compiles more.** Of 204 documents that both builds draw, none compiles a pipeline in a frame where main's compiles nothing. Nor does any of the 1,200 later frames of 1634's night city, whose lamps switch on and off as it plays.
 - **Tests.** 509 pass in the renderer, the effects, the canvas, the player, the app's view and the hub's core. Three fail, and they fail on main as well: `shader_layout::closed`, criterion 9 of 3016, and criterion 3 of 2656, which main lists as a known failure.
 - **Hub suites.** The nine files of 3828, 4212 and 3262's redraft that drive the core all pass.
-- **The canvas kit.** 23 of 24 modules pass on the core built from this change. The geo module fails, and main's own core fails it in the same way (finding 18).
+- **The canvas kit.** 23 of 24 modules pass on the core built from this change. The geo module fails, and main's own core fails it in the same way (finding 15).
 - **Lint.** Clippy passes with warnings refused on every changed crate. Of the lint lane's other commands, 40 pass, ten fail only on lines main already had, the canvas lint among them, and four need TypeScript packages that are not built here. Three more read the built core, and all three fail in the same way on main's: the kit ledger, the listing's drift and its descriptions.
 
 ## What was tried and dropped
@@ -160,21 +165,18 @@ None of these is changed here. A share is measured where one is given; the rest 
 10. **A texture's texels stay decoded after upload**, up to 64 MiB a document, because the renderer reads them for their size before it looks the texture up. `deep-scene3d-render/src/maps.rs:398`
 11. **A live match's record grows about 11 MB a minute.** `deep-logic/src/world.rs:960`
 12. **A chart clones each column to test one key.** `deep-canvas-marks/src/data.rs:86`
-13. **An agent that shows a page in a drawn print look, at the page's own size, gets no print of it back.** The reader that draws the page's inks refuses an item without a layer, a shown document never carries one, and the core drops the error. Only the plain picture comes back. At any other size both do. Main's core does the same. `deep-show/src/print.rs:139`
-14. **The web player still draws opaque parts with blending.** The same extra pipelines should save the same share of GPU time in a browser on an Apple GPU, but each one is a shader compile before a visitor's first picture. Not measured, so left off.
-15. **The suite for #3523 can no longer build.** It writes a `wgpu-hal` line into a copy of `.cargo/config.toml`, and #1552 has since put one there, so cargo refuses the file for its doubled key. It compares a cold open's pipelines with the merge base's, so once it runs it will name the ones added here. `tests/acceptance/3523/helpers.mjs:142`
-16. **While it draws, the 2D compositor never lets go of an image size it has used.** Free layer images are matched by size and format and stay in the pool, so a run of pages of several sizes in a drawn look holds a set for each until the core rests. Read from the code. `deep-groups-render/src/groups.rs:737`
-17. **A quiet view keeps the two screen images that are not on the screen**, 8 bytes a pixel together, 22 MB at 1920 × 1440. A view takes turns on three, and makes all of them before its first frame. `deep-gpu/src/view.rs:512`
-18. **Main's kit ledger is behind its own code.** It holds no pass at the present digest for five canvas modules: effects, export, geo, physics and scene3d. A release build of the hub's core refuses such a module at startup, so `node scripts/canvas-kit.mjs` has to pass and write the ledger again before the next one. It cannot pass yet: the geo module fails it on main, because no planted fixture proves the code `geo.bad_grid`. windoliver/deepbuild#6265, still open, adds one. The core built from this change lists the same modules, digests, registries and field lists as main's. `deep-show/kit-ledger.json`
-19. **The hub's core keeps one more renderer after an export with mattes**, with its targets at the export's size, because a quiet core frees only the renderer that draws pictures. Read from the code. `deep-show/src/scene3d.rs:616`
-20. **Three pipelines that differ only in the faces they cull compile the same Metal pipeline three times**, and the device holds each. Metal sets culling on the encoder, not in the pipeline. Sharing them means a patch to the vendored `wgpu-hal`. `vendor/wgpu-hal/src/metal/device.rs:1780`
-21. **One hung read can stop the whole machine's queue.** The throttle asks `sysctl` for the free memory while it holds the table's lock, with no time limit. On December 22 one such call hung for ten minutes, and no session got a slot meanwhile. windoliver/deepbuild#6299, still open, gives such a reading ten seconds. `scripts/throttle.mjs:152`
+13. **The web player still draws opaque parts with blending.** The same extra pipelines should save the same share of GPU time in a browser on an Apple GPU, but each one is a shader compile before a visitor's first picture. Not measured, so left off.
+14. **The suite for #3523 can no longer build.** It writes a `wgpu-hal` line into a copy of `.cargo/config.toml`, and #1552 has since put one there, so cargo refuses the file for its doubled key. It compares a cold open's pipelines with the merge base's, so once it runs it will name the ones added here. `tests/acceptance/3523/helpers.mjs:142`
+15. **Main's kit ledger is behind its own code.** It holds no pass at the present digest for five canvas modules: effects, export, geo, physics and scene3d. A release build of the hub's core refuses such a module at startup, so `node scripts/canvas-kit.mjs` has to pass and write the ledger again before the next one. It cannot pass yet: the geo module fails it on main, because no planted fixture proves the code `geo.bad_grid`. windoliver/deepbuild#6265, still open, adds one. The core built from this change lists the same modules, digests, registries and field lists as main's. `deep-show/kit-ledger.json`
+16. **Three pipelines that differ only in the faces they cull compile the same Metal pipeline three times**, and the device holds each. Metal sets culling on the encoder, not in the pipeline. Sharing them means a patch to the vendored `wgpu-hal`. `vendor/wgpu-hal/src/metal/device.rs:1780`
+17. **One hung read can stop the whole machine's queue.** The throttle asks `sysctl` for the free memory while it holds the table's lock, with no time limit. On December 22 one such call hung for ten minutes, and no session got a slot meanwhile. windoliver/deepbuild#6299, still open, gives such a reading ten seconds. `scripts/throttle.mjs:152`
 
 ## What would catch a regression
 
 - [held_memory.rs](../crates/deep-scene3d-render/tests/held_memory.rs): a renderer at rest holds no image of any pass it drew, and draws the same frame again.
 - [scene_view/tests.rs](../crates/deep-app/src/scene_view/tests.rs): a quiet view in the app gives its memory back, with shadows, with a document's own operators and in a drawing look, and never sooner than two seconds after a change it waits for.
-- [quiet_core_memory.rs](../crates/deep-show/tests/quiet_core_memory.rs): the hub's core gives back a 3D picture's images and a print picture's, and draws both again the same.
+- [quiet_core_memory.rs](../crates/deep-show/tests/quiet_core_memory.rs): the hub's core gives back the images of a 3D picture, a print picture and an export's mattes, and draws all three again the same.
+- [levels.rs](../crates/deep-groups-render/tests/levels.rs): the 2D compositor keeps no image of the size it drew before.
 - [tests.rs](../crates/deep-scene3d-render/src/tests.rs): a part first masked or first in haze mid-play compiles nothing, and a part turned over by its scale culls the right side.
 
 Each guard was also taken out of a copy of the code, one at a time. 27 such faults were planted, and each one made its test fail.
@@ -184,7 +186,7 @@ Each guard was also taken out of a copy of the code, one at a time. 27 such faul
 - **The hub's TypeScript suites that drive the core:** 464's print snapshot, 2694, 4213, 4215, and the hub's own files of 3262. They need some fifty packages built first.
 - **Rules that need those packages, or a program this worktree never built:** conformance-lint, slots, built-escapes, and two parts of repo-rules (licenses and physics-build).
 - **Longer lanes:** quiet-check, which compares the app's pages with main's, and the release preflight.
-- **Suites of the renderer's older issues:** the release runs of 379, 432, 486 and 2189, 1609's journeys, the timed budgets of 1634, and 854, 1434 and 3370. 3516 needs a release build and the whole command line, so its two documents were measured in the app's window instead. Suite 3523 cannot build on main (finding 15).
+- **Suites of the renderer's older issues:** the release runs of 379, 432, 486 and 2189, 1609's journeys, the timed budgets of 1634, and 854, 1434 and 3370. 3516 needs a release build and the whole command line, so its two documents were measured in the app's window instead. Suite 3523 cannot build on main (finding 14).
 - **A lit scene in the app's real window.** The screen was unlocked for one short run, whose scene was sky and clouds. The app's view tests draw lit scenes through the real renderer and read the pixels back.
 - **Other machines.** Everything here ran on one Apple GPU.
 
