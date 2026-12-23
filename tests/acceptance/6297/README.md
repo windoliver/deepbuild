@@ -61,7 +61,8 @@ For criteria 1 and 2 the wrong program is the base itself.
 node scripts/throttle.mjs test --wait 180 -- node tests/acceptance/6297/record.ts target/debug/deep-show
 ```
 
-Without the record criterion 3 is `BLOCKED:`. A document the kit gains later isn't judged; one it loses fails.
+Without the record criterion 3 is `BLOCKED:`. A document the kit gains later isn't judged; one it loses fails. A document
+main itself changes after this base differs for that reason, and the failure names it.
 
 ## What this job chose
 
