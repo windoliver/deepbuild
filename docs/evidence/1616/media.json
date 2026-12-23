@@ -3,61 +3,79 @@
     "name": "crowned-1616.png",
     "bytes": 230040,
     "sha256": "903c442cb827977bc71055ea6f5a789a66d7da52fceedcc12128315d5b09739c",
-    "commit": "96b5b278ad6390a492914d656e53cd545bfdb0d8"
+    "commit": "8dcf2a6f4e561ad8ee80ec77206fba6095f1a454"
   },
   {
     "name": "driving-1616.png",
-    "bytes": 228794,
-    "sha256": "71bd24ad33745a0197711b3de37311dfa064c14671bb2d27dc0ebb9a33336dcc",
-    "commit": "96b5b278ad6390a492914d656e53cd545bfdb0d8"
+    "bytes": 252083,
+    "sha256": "4c9ed6ed6f3aa6d08121b492750e0d81e715889bf2cddcee1c6764379cdded09",
+    "commit": "8dcf2a6f4e561ad8ee80ec77206fba6095f1a454"
   },
   {
     "name": "first-frame-1616.png",
-    "bytes": 312388,
-    "sha256": "c4ba86174ec9259c63736a937e212f918acf2a8f441bd4cf478b6c0b35a31904",
-    "commit": "96b5b278ad6390a492914d656e53cd545bfdb0d8"
+    "bytes": 312799,
+    "sha256": "37027f1c0f2d7cf0512b92d790899f43416f8ec06a81f4d204560fa525b33de5",
+    "commit": "8dcf2a6f4e561ad8ee80ec77206fba6095f1a454"
+  },
+  {
+    "name": "fleet-1616.gif",
+    "bytes": 7629478,
+    "sha256": "f07e1b2e5bccb69e739112299ad4adda662272251c5114ba9040300d392aa3aa",
+    "commit": "8dcf2a6f4e561ad8ee80ec77206fba6095f1a454"
+  },
+  {
+    "name": "fleet-1616.mp4",
+    "bytes": 2190689,
+    "sha256": "ca6907f1ef6604f955ab791b2ca0e5b1a296d70c73d3be004eff187e274da56b",
+    "commit": "8dcf2a6f4e561ad8ee80ec77206fba6095f1a454"
+  },
+  {
+    "name": "fleet-levels-1616.png",
+    "bytes": 579773,
+    "sha256": "6999ef51e84c538c894a1d453fca59477ec92a4f69b2b9ff632c225bf59a6243",
+    "commit": "8dcf2a6f4e561ad8ee80ec77206fba6095f1a454"
   },
   {
     "name": "hub-1616.png",
-    "bytes": 317289,
-    "sha256": "88561eb012262f83fb51119581b9bf3a7a4e2e868cc6f5017181cf050e4e3d2a",
-    "commit": "96b5b278ad6390a492914d656e53cd545bfdb0d8"
+    "bytes": 349964,
+    "sha256": "0f949dd94d29e42894b22b5a1e252113f458b3e23da94a76ed01742906882262",
+    "commit": "8dcf2a6f4e561ad8ee80ec77206fba6095f1a454"
   },
   {
     "name": "hulls-1616.png",
-    "bytes": 248943,
-    "sha256": "24405e05a3bf43284f6c4f4dac795c02ea4e4675e1ba3aa5897835705304ea76",
-    "commit": "96b5b278ad6390a492914d656e53cd545bfdb0d8"
+    "bytes": 248946,
+    "sha256": "0618b9647ac06de503923ea6e65d97d5a41be91ef425f47c3e0385b9f61cd343",
+    "commit": "8dcf2a6f4e561ad8ee80ec77206fba6095f1a454"
   },
   {
     "name": "keyed-1616.png",
-    "bytes": 201767,
-    "sha256": "c65a57a112e15108b4d8174af8381a3a1fe8211ba4f4c1cdb7b4b7ccd956f37d",
-    "commit": "96b5b278ad6390a492914d656e53cd545bfdb0d8"
+    "bytes": 201810,
+    "sha256": "71a166428d66d58528cc3b63733fe76c20a4d72fd4ffe72125712687a878466c",
+    "commit": "8dcf2a6f4e561ad8ee80ec77206fba6095f1a454"
   },
   {
     "name": "levels-1616.png",
-    "bytes": 300209,
-    "sha256": "766c6f1118435d60a4b6662e49784554459299fa5a82356ad7913b4ad3f509aa",
-    "commit": "96b5b278ad6390a492914d656e53cd545bfdb0d8"
+    "bytes": 303260,
+    "sha256": "f69ebb4eeb2d6581be680b3719ebd64a64b3de95ea78c0f787e07f72793a32d3",
+    "commit": "8dcf2a6f4e561ad8ee80ec77206fba6095f1a454"
   },
   {
     "name": "typed-radius-1616.png",
-    "bytes": 440545,
-    "sha256": "1b3eeb60f34c9af8182d8344309441bce9f9195e8e5fa40767571872010afed8",
-    "commit": "96b5b278ad6390a492914d656e53cd545bfdb0d8"
+    "bytes": 441264,
+    "sha256": "0aba0c9be46c4d8df442153e6e74d60500cf6c44fb38fa75209c8380255cd1ff",
+    "commit": "8dcf2a6f4e561ad8ee80ec77206fba6095f1a454"
   },
   {
     "name": "vehicle-1616.gif",
-    "bytes": 8721343,
-    "sha256": "b85b31f3387d8c8ada5156da0cd151ff576d88a764a40ccc9cf0a8b35553b7d8",
-    "commit": "96b5b278ad6390a492914d656e53cd545bfdb0d8"
+    "bytes": 9251488,
+    "sha256": "2d32deeb7ee23151a9b7a30a4e3d5d12d15144d00f4327046480b3c9ffdd3f10",
+    "commit": "8dcf2a6f4e561ad8ee80ec77206fba6095f1a454"
   },
   {
     "name": "vehicle-1616.mp4",
-    "bytes": 2072167,
-    "sha256": "aa136fdeabeb9e43906cec670be425178a1ecaa3661f08983608101d35e56cf6",
-    "commit": "96b5b278ad6390a492914d656e53cd545bfdb0d8"
+    "bytes": 2157662,
+    "sha256": "215c91cc513d109a8511b8e45f8125c13cf398ec3d678d9559bf8b719b9e9a25",
+    "commit": "8dcf2a6f4e561ad8ee80ec77206fba6095f1a454"
   },
   {
     "name": "window-1616.gif",

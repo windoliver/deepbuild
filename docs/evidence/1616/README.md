@@ -1,10 +1,12 @@
 # #1616 evidence: a game-ready car from `asset.game`
 
-Recorded on this Mac on Dec 22, 2026. The car is an open beach buggy that `buggy.mjs` draws from formulas, so nothing here is a third party's model. It went through `asset.game`'s vehicle class on a real hub, as one job by hash, and every picture draws the set that job returned.
+Recorded on this Mac on Dec 23, 2026. The car is an open beach buggy that `buggy.mjs` draws from formulas, and `fleet.mjs` draws six more vehicles the same way, so nothing here is a third party's model. Each went through `asset.game`'s vehicle class on a real hub, as one job by hash, and every picture draws the set that job returned.
 
 | File | What it shows |
 |---|---|
 | `vehicle-1616.mp4`, `vehicle-1616.gif` | the three clips below, one after the other. The GIF is 1,000 px wide and plays on the PR |
+| `fleet-1616.mp4`, `fleet-1616.gif` | a motorbike, a trike, a sedan, a flatbed truck with three crates, an eight-wheeled carrier and a tractor, driven over the same bumps, each on the vehicle body its set carries. The motorbike's roll is locked in this shot, since nothing in the scene balances it |
+| `fleet-levels-1616.png` | the four levels of detail of those six |
 | `driving-1616.png` | the buggy driven over three bumps and through two bends on the vehicle body the set carries. Each wheel is a node of its own, placed by that body's `pose` output |
 | `hub-1616.png` | the same document shown by a real hub at 2, 4 and 5.6 s, where the scene's own logic item works the pedals and the steering wheel |
 | `window-1616.mp4`, `window-1616.gif` | the same drive in the app's own window, its poses written as keys. That window draws `scene3d` and `motion` but no `physics` or `logic`, on main as here: it answers the drive's own document with "Can't draw logic here" |
@@ -21,7 +23,8 @@ Recorded on this Mac on Dec 22, 2026. The car is an open beach buggy that `buggy
 
 | Mesh | Answer |
 |---|---|
-| the buggy | `done`, no finding. Triangles by level: 8,892, 4,446, 2,420 and 838. Each wheel measures 0.360 m, its pivot under a micrometre off its axle |
+| the buggy | `done`, no finding. Triangles by level: 8,892, 4,362, 2,424 and 980. Each wheel measures 0.360 m, its pivot under a micrometre off its axle |
+| each of the six other vehicles | `done`, no finding |
 | the buggy with its wheels merged into its body | `failed`, `vehicle.parts` |
 | the buggy on a hub planted to type a radius | `failed`, `wheel.physics` |
 
@@ -30,6 +33,19 @@ vehicle.parts: the asset buggy has the parts body, glass, light_fl, light_fr, li
 
 wheel.physics: the wheel wheel_fl of buggy_LOD0 has the physics radius 0.25 m and the drawn radius 0.36 m, more than 1% apart; the physics radius comes from asset-vehicle@1.0.0, this job's own tool. Fix: Take each physics wheel's radius and mount from the drawn wheel, never by hand.
 ```
+
+## The six other vehicles
+
+They were drawn after the tool was written, to find what a passing suite had missed. Main's and this change's physics modules each built the hulls of every body and cast the check's 20,480 rays at them.
+
+| Vehicle | Wheels | Triangles by level | Rays over 1 mm off, on main | Now |
+|---|---|---|---|---|
+| Motorbike | 2 | 3,768, 1,784, 1,318, 526 | 11,651 | 0 |
+| Trike | 3 | 5,000, 2,496, 1,436, 420 | 0 | 0 |
+| Sedan | 4 | 24,178, 6,614, 3,300, 624 | no answer: the module stops at `unreachable` | 0 |
+| Flatbed truck | 6 | 8,472, 4,226, 2,528, 544 | 0 | 0 |
+| Eight-wheeled carrier | 8 | 11,072, 5,518, 3,246, 676 | 100 | 0 |
+| Tractor | 4 | 6,056, 2,990, 1,988, 438 | 12,772 | 0 |
 
 ## What `wheel.roll` said of the keyed shot
 
@@ -41,9 +57,9 @@ at 0.000 s the wheel wheel_fl turns 2.094 rad/s, which rolls its 0.360 m radius 
 
 ## How the pictures were made
 
-- `record.test.ts` runs the recipe on a real hub: the buggy, the buggy with its wheels merged into its body, and the buggy on a hub planted to type a radius (`game-types-wheel-radius`). It then judges the keyed shots with `deep-show` and draws every scene in `scenes.ts` with `deep-gpu`.
+- `record.test.ts` runs the recipe on a real hub: the buggy, the six other vehicles, the buggy with its wheels merged into its body, and the buggy on a hub planted to type a radius (`game-types-wheel-radius`). It then judges the keyed shots with `deep-show` and draws every scene in `scenes.ts` with `deep-gpu`.
 - The left half of `first-frame-1616.png` was drawn once from the same document by `deep-gpu` as it was before #6269, and `shoot.mjs` lays it beside this run's frame. `record.test.ts` doesn't make it.
 - `deep-gpu` takes a world's inputs from the call, so the films pass the same input track the scene's logic item fires. The hub needs no such help: it runs the logic item itself.
 - The keys in the window's document are the poses the physics module bakes for the drive, 30 a second. At 0, 2, 4 and 5.6 s the renderer drew that document and the drive's own to the same pixels, checked once by hand.
-- The window needs an unlocked screen. `record.test.ts` skips that test as `BLOCKED` on a locked one.
+- The window needs an unlocked screen. `record.test.ts` skips that test as `BLOCKED` on a locked one. The screen was locked for the last run, so `window-1616` is from the evening before, made by the tool as it was then. It shows LOD 0, which has the same 8,892 triangles now.
 - `shoot.mjs` lays the frames out and writes the captions outside the picture.
