@@ -98,11 +98,21 @@ fn under_temp(path: &Path) -> bool {
     })
 }
 
-fn another_homes_plist(printed: &str, ours: &Path) -> Option<String> {
+fn restart_by<'a>(
+    printed: &str,
+    (domain, job): (&'a str, &'a str),
+    ours: &'a str,
+) -> Result<[&'a str; 3], String> {
     let from = printed
         .lines()
-        .find_map(|line| line.trim().strip_prefix("path = "))?;
-    (real(Path::new(from)) != real(ours)).then(|| from.to_owned())
+        .find_map(|line| line.trim().strip_prefix("path = "));
+    match from {
+        None => Ok(["bootstrap", domain, ours]),
+        Some(from) if real(Path::new(from)) == real(Path::new(ours)) => {
+            Ok(["kickstart", "-k", job])
+        }
+        Some(from) => Err(from.to_owned()),
+    }
 }
 
 fn ended(mut child: Child) -> bool {
@@ -137,12 +147,14 @@ fn said(program: &str, args: &[&str]) -> String {
     else {
         return String::new();
     };
-    let mut out = String::new();
-    if let Some(mut stdout) = child.stdout.take() {
-        let _ = stdout.read_to_string(&mut out);
-    }
+    let stdout = child.stdout.take();
+    let read = std::thread::spawn(move || {
+        let mut out = String::new();
+        let _ = stdout.map(|mut stdout| stdout.read_to_string(&mut out));
+        out
+    });
     ended(child);
-    out
+    read.join().unwrap_or_default()
 }
 
 fn login_service() -> (bool, bool) {
@@ -278,14 +290,16 @@ fn restart() {
             let domain = format!("gui/{}", uid());
             let job = format!("{domain}/{LABEL}");
             let printed = said("/bin/launchctl", &["print", &job]);
-            if let Some(from) = another_homes_plist(&printed, &plist()) {
-                if let Ok(mut state) = STATE.lock() {
-                    state.note = Some(copy::fill("hub_down.another_home", &[&LABEL, &from, &job]));
+            match restart_by(&printed, (&domain, &job), &file) {
+                Ok(args) => ran("/bin/launchctl", &args),
+                Err(from) => {
+                    if let Ok(mut state) = STATE.lock() {
+                        let words = copy::fill("hub_down.another_home", &[&LABEL, &from, &job]);
+                        state.note = Some(words);
+                    }
+                    return;
                 }
-                return;
             }
-            ran("/bin/launchctl", &["kickstart", "-k", &job])
-                || ran("/bin/launchctl", &["bootstrap", &domain, &file])
         }
     };
     let by = Instant::now() + BACK_WITHIN;
@@ -576,7 +590,9 @@ mod tests {
     }
 
     #[test]
-    fn launchctls_text_tells_another_homes_login_service_from_this_homes_and_from_none() {
+    fn a_restart_kills_a_running_hub_only_when_launchctl_says_this_home_loaded_it() {
+        const DOMAIN: &str = "gui/501";
+        const JOB: &str = "gui/501/com.deepbuild.hub";
         let dir = std::env::temp_dir().join(format!("deep-2203-plists-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let [this, linked, other] =
@@ -590,20 +606,34 @@ mod tests {
                 plist.display()
             )
         };
-        let none_loaded = String::new();
+        let ours = this.display().to_string();
+        let no_word = String::new();
         let found = [
             loaded_from(&this),
             loaded_from(&linked),
             loaded_from(&other),
-            none_loaded,
+            no_word,
         ]
-        .map(|printed| super::another_homes_plist(&printed, &this));
+        .map(|printed| super::restart_by(&printed, (DOMAIN, JOB), &ours));
         std::fs::remove_dir_all(&dir).unwrap();
         assert_eq!(
             found,
-            [None, None, Some(other.display().to_string()), None],
-            "another home's plist, for a job loaded from this home's, from this home's through a link, from another home's, and for no job"
+            [
+                Ok(["kickstart", "-k", JOB]),
+                Ok(["kickstart", "-k", JOB]),
+                Err(other.display().to_string()),
+                Ok(["bootstrap", DOMAIN, &ours]),
+            ],
+            "how the hub is restarted with a job loaded from this home's plist, from this home's through a link, from another home's, and with no word of a job"
         );
+    }
+
+    #[test]
+    fn a_program_that_never_ends_is_stopped_and_what_it_said_is_kept() {
+        let began = Instant::now();
+        let said = super::said("/bin/sh", &["-c", "echo loaded; exec sleep 60"]);
+        assert_eq!(said, "loaded\n");
+        assert!(began.elapsed() < Duration::from_secs(40), "{began:?}");
     }
 
     #[test]
