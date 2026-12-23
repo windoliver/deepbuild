@@ -281,8 +281,8 @@ fn intersect(o: vec3<f32>, d: vec3<f32>, t_max: f32, depth: u32, sample: u32, ar
     return h;
 }
 
-fn transmits(base: vec4<f32>, through: f32, blends: bool) -> vec3<f32> {
-    let tau = select(base.rgb, through * base.rgb, through > 0.0);
+fn transmits(base: vec4<f32>, through: f32, open: f32, blends: bool) -> vec3<f32> {
+    let tau = select(base.rgb, through * base.rgb, through > 0.0) * open;
     let a = select(1.0, clamp(base.a, 0.0, 1.0), blends);
     return clamp(vec3<f32>(1.0 - a) + a * tau, vec3<f32>(0.0), vec3<f32>(1.0));
 }
@@ -298,7 +298,8 @@ fn colored(c: RayIntersection, d: vec3<f32>, arrived: Arrived) -> vec3<f32> {
     let m = mats[row.mat];
     let tint = vertex_tint(row, corners, vec3<f32>(1.0 - c.barycentrics.x - c.barycentrics.y, c.barycentrics));
     let base = vec4<f32>(select(m.base.rgb, tint.rgb, tint.w > 0.5), m.base.a);
-    return hit_through(row, c, arrived, base, m.coat.z, (m.info.x & M_BLEND) != 0u);
+    let open = select(1.0, 1.0 - m.hair2.w, USES_FLAKES && (m.info.x & M_HAIR) == 0u);
+    return hit_through(row, c, arrived, base, m.coat.z, open, (m.info.x & M_BLEND) != 0u);
 }
 
 struct Lit {
@@ -1113,6 +1114,9 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
             if dot(ns, wo_world) <= 0.0 {
                 ns = ng;
             }
+            if (USES_FLAKES || USES_RETRO) && !b.fiber && (entering || b.trans <= 0.0 || (row.flags & I_SHEET) != 0u) {
+                lay_flakes(&b, m, hit, g, ns, ng, ray.d, footprint(arrived, t), depth, group_pair(pseed, sample, g0 + 4u).y);
+            }
             if b.trans > 0.0 {
                 let splits = (m.sheen.w > 0.0 && !planted_on(PLANT_ONE_IOR)) || m.atten.w > 0.0;
                 if splits && channel > 2u {
@@ -1181,7 +1185,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
             if s.lobe == L_GLASS && s.delta && splits < GLASS_SPLITS {
                 let parts = glass_split(b, wo);
                 if any(parts.reflected > vec3<f32>(0.0)) && any(parts.refracted > vec3<f32>(0.0)) {
-                    var rd = frame * vec3<f32>(-wo.x, -wo.y, wo.z);
+                    var rd = frame * turned_back(L_GLASS, b, vec3<f32>(-wo.x, -wo.y, wo.z));
                     let rg = dot(rd, ng);
                     if rg <= 0.0 {
                         rd = normalize(rd - ng * (2.0 * rg));

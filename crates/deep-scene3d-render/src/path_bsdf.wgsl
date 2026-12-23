@@ -240,6 +240,9 @@ struct Bsdf {
     even: f32,
     coat_n: vec3<f32>,
     coat_lost: f32,
+    flake_n: vec3<f32>,
+    flaked: bool,
+    turned: bool,
     sheet: bool,
     layer: f32,
     under_sheen: f32,
@@ -681,6 +684,25 @@ fn facing(k: u32, b: Bsdf, w: vec3<f32>) -> vec3<f32> {
     return w;
 }
 
+fn laid_eval(k: u32, b: Bsdf, wo: vec3<f32>, wi: vec3<f32>) -> vec4<f32> {
+    if USES_FLAKES && b.flaked && k == L_METAL {
+        return flake_eval(k, b, wo, wi);
+    }
+    return lobe_eval(k, b, facing(k, b, wo), facing(k, b, turned_back(k, b, wi)));
+}
+
+fn laid_sample(k: u32, b: Bsdf, wo: vec3<f32>, u_lobe: f32, u: vec4<f32>) -> Sampled {
+    if USES_FLAKES && b.flaked && k == L_METAL {
+        return flake_sample(k, b, wo, u_lobe, u);
+    }
+    var s = lobe_sample(k, b, facing(k, b, wo), u_lobe, u);
+    if USES_COAT_NORMAL && k == L_COAT {
+        s.wi = basis(b.coat_n) * s.wi;
+    }
+    s.wi = turned_back(k, b, s.wi);
+    return s;
+}
+
 fn coat_lost(b: Bsdf, wo: vec3<f32>, u: vec2<f32>) -> f32 {
     let s = lobe_sample(L_COAT, b, facing(L_COAT, b, wo), 0.0, vec4<f32>(u, 0.0, 0.0));
     return select(0.0, s.weight.x, (basis(b.coat_n) * s.wi).z <= 0.0);
@@ -794,7 +816,7 @@ fn bsdf_eval(b: Bsdf, wo: vec3<f32>, wi: vec3<f32>) -> vec4<f32> {
         if b.w[k] <= 0.0 || k == L_SSS || lobe_is_delta(k, b) || (USES_COAT_NORMAL && k == L_COAT && wi.z <= 0.0) {
             continue;
         }
-        let e = lobe_eval(k, b, facing(k, b, wo), facing(k, b, wi));
+        let e = laid_eval(k, b, wo, wi);
         f += e.xyz * lobe_scale(k, b, wi.z);
         pdf += b.w[k] * e.w;
     }
@@ -828,10 +850,7 @@ fn bsdf_sample(b: Bsdf, wo: vec3<f32>, u_lobe: f32, u: vec4<f32>) -> Sampled {
     if chosen == LOBES {
         return out;
     }
-    var s = lobe_sample(chosen, b, facing(chosen, b, wo), u_lobe, vec4<f32>(picked.y, u.yzw));
-    if USES_COAT_NORMAL && chosen == L_COAT {
-        s.wi = basis(b.coat_n) * s.wi;
-    }
+    var s = laid_sample(chosen, b, wo, u_lobe, vec4<f32>(picked.y, u.yzw));
     if s.pdf <= 0.0 || (USES_COAT_NORMAL && chosen == L_COAT && s.wi.z <= 0.0) {
         return out;
     }

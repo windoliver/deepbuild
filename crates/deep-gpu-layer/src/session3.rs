@@ -125,6 +125,10 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
         slabs_unattenuated: p == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[3])),
         slabs_clear: p == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[4])),
         brush_reads_round: p == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[5])),
+        flakes_as_published: p == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[6])),
+        lamp_from_its_nearest_point: p
+            == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[7])),
+        lamp_on_the_base_alone: p == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[8])),
         instanced_skips_velocity: p == Some(Planted::InstancedSkipsVelocity),
         motion: match p {
             Some(Planted::VelocityTargetFourF32) => deep_scene3d_render::motion::Planted::FourF32,

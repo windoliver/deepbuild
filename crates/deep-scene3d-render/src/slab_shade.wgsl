@@ -77,13 +77,16 @@ fn slab_lobes(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, s: Surface, a2: f32) -> 
         } else if c.kind == SLAB_SHEEN {
             let r = max(c.rough, SHEEN_FLOOR);
             out.spec += lit * c.color * sheen_shone(n, v, l, r * r) / seen.y;
+        } else if c.kind == SLAB_FLAKE {
+            let sent = flake_sent(n, v, l, s.flake, max(slab_a2(c, s), a2), c.color);
+            out.spec += lit * sent * metal_restored(c.color, seen.xy, seen.z + seen.w);
         } else {
-            let at = glint(slab_facing(c, n, s), v, l, vec3<f32>(0.0), 0.0, max(slab_a2(c, s), a2));
+            let at = glint(n, v, l, vec3<f32>(0.0), 0.0, max(slab_a2(c, s), a2));
             if c.kind == SLAB_DIELECTRIC {
                 let f = slab_fresnel(c);
-                out.spec += lit * at.x * schlick(vec3<f32>(f.x), f.y, at.y);
+                out.spec += lit * at.xyz * schlick(vec3<f32>(f.x), f.y, at.w);
             } else {
-                out.spec += lit * at.x * schlick(c.color, 1.0, at.y) * metal_restored(c.color, seen.xy, seen.z + seen.w);
+                out.spec += lit * at.xyz * schlick(c.color, 1.0, at.w) * metal_restored(c.color, seen.xy, seen.z + seen.w);
             }
         }
         if !SLABS_UNATTENUATED {
@@ -113,7 +116,13 @@ fn slab_ambient(in: MeshOut, n: vec3<f32>, v: vec3<f32>, s: Surface, from_env: b
             if c.kind != SLAB_DIELECTRIC {
                 share = metal_ambient(c.color, seen, false);
             }
-            let light = layer_mirrored(in, slab_facing(c, n, s), v, sqrt(sqrt(slab_a2(c, s))), c.kind != SLAB_FLAKE, from_env);
+            let r = sqrt(sqrt(slab_a2(c, s)));
+            var light: vec3<f32>;
+            if c.kind == SLAB_FLAKE {
+                light = flake_mirrored(in, s.flake, n, v, r, from_env);
+            } else {
+                light = layer_mirrored(in, n, v, r, true, from_env);
+            }
             out.spec += mirrored * c.coverage * share * light;
         }
         if !SLABS_UNATTENUATED {

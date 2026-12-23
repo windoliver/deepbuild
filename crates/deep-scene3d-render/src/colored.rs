@@ -122,7 +122,8 @@ pub fn hash_color(s: &Solid, h: &mut impl Hasher) {
     let Some(m) = s.material.as_ref().filter(|m| m.colored) else {
         return;
     };
-    for v in m.base.iter().chain([&m.lobes.transmission, &s.alpha]) {
+    let l = &m.lobes;
+    for v in (m.base.iter()).chain([&l.transmission, &l.flake_weight, &s.alpha]) {
         v.to_bits().hash(h);
     }
     if let Some(maps) = &s.maps {

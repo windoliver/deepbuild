@@ -23,6 +23,13 @@ pub(crate) fn shader() -> String {
     crate::scene_source::scene_source(false) + include_str!("shade_probe.wgsl")
 }
 
+pub fn far_flake_roughness(m: &Material) -> f64 {
+    let a = (m.coat_roughness * m.coat_roughness).max(0.002);
+    (a * a + crate::lobe_table::flake_spread(&m.lobes))
+        .min(1.0)
+        .powf(0.25)
+}
+
 pub fn material_values(
     device: &Device,
     m: &Material,
@@ -74,12 +81,13 @@ pub fn material_values(
         compilation_options: Default::default(),
         cache: None,
     });
-    let group = |index: u32, entries: &[(u32, &wgpu::Buffer)]| {
-        let entries: Vec<wgpu::BindGroupEntry> = (entries.iter())
+    let group = |index: u32, buffers: &[(u32, &wgpu::Buffer)], others: &[wgpu::BindGroupEntry]| {
+        let entries: Vec<wgpu::BindGroupEntry> = (buffers.iter())
             .map(|(binding, b)| wgpu::BindGroupEntry {
                 binding: *binding,
                 resource: b.as_entire_binding(),
             })
+            .chain(others.iter().cloned())
             .collect();
         d.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some(PASS),
@@ -87,8 +95,22 @@ pub fn material_values(
             entries: &entries,
         })
     };
-    let lit_by = group(1, &[(0, &lights), (1, &dfg), (12, &table)]);
-    let probed = group(2, &[(0, &probe), (1, &toward_at), (2, &out)]);
+    let pictures = crate::local::Tables::new(d);
+    let lit_by = group(
+        1,
+        &[(0, &lights), (1, &dfg), (12, &table)],
+        &[
+            wgpu::BindGroupEntry {
+                binding: 15,
+                resource: wgpu::BindingResource::TextureView(&pictures.view),
+            },
+            wgpu::BindGroupEntry {
+                binding: 16,
+                resource: wgpu::BindingResource::Sampler(&pictures.sampler),
+            },
+        ],
+    );
+    let probed = group(2, &[(0, &probe), (1, &toward_at), (2, &out)], &[]);
     let mut encoder = d.create_command_encoder(&Default::default());
     {
         let mut pass = encoder.begin_compute_pass(&Default::default());

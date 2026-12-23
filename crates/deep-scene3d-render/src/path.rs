@@ -3,7 +3,7 @@ use std::sync::OnceLock;
 
 use bytemuck::{Pod, Zeroable};
 use deep_canvas_scene3d::geom::{encloses, Mesh};
-use deep_canvas_scene3d::light::{AlphaMode, Layer, LightKind, Material};
+use deep_canvas_scene3d::light::{AlphaMode, LightKind, Material};
 use deep_canvas_scene3d::scene::{Scene, Shape, Solid};
 use deep_gpu::counted::Wgpu;
 use deep_gpu::device::Device;
@@ -49,7 +49,7 @@ const TIE_SHIFT: u32 = 9;
 const FROM_NEIGHBOR: u32 = 0x8_0000;
 const EVERY_SUN_FROM_THE_FIRST: u32 = 0x80_0000;
 const SHEET_FOR_SOLID: u32 = 0x100_0000;
-const SOURCES: [&str; 18] = [
+const SOURCES: [&str; 20] = [
     include_str!("path_sobol.wgsl"),
     include_str!("path_bsdf.wgsl"),
     include_str!("brush.wgsl"),
@@ -57,6 +57,8 @@ const SOURCES: [&str; 18] = [
     include_str!("path_sheet.wgsl"),
     include_str!("path_pattern.wgsl"),
     include_str!("pattern.wgsl"),
+    include_str!("flake.wgsl"),
+    include_str!("path_flake.wgsl"),
     include_str!("path_fiber.wgsl"),
     include_str!("sheen.wgsl"),
     include_str!("slabs.wgsl"),
@@ -74,7 +76,7 @@ const AT_HITS: &str = concat!(include_str!("op_slabs.wgsl"), include_str!("path_
 const RESOLVE: &str = include_str!("path_resolve.wgsl");
 
 const LEAVES_OUT_MASKS_EVERY_PATH: u32 = 4096;
-pub const PLANTED: [(&str, u32); 31] = [
+pub const PLANTED: [(&str, u32); 32] = [
     ("path_cut_short", 1),
     ("roulette_without_reweight", 2),
     ("final_camera_off_2deg", 4),
@@ -112,6 +114,10 @@ pub const PLANTED: [(&str, u32); 31] = [
     ("final_lowers_its_own_graph", hits::ITS_OWN_GRAPH),
     ("radius_in_centimetres", 0x2000_0000),
     ("coat_share_twice", 0x4000_0000),
+    (
+        "final_without_flakes_or_retroreflection",
+        uses::WITHOUT_FLAKES_OR_RETROREFLECTION,
+    ),
 ];
 
 pub fn planted_bits(name: &str) -> u32 {
@@ -420,6 +426,16 @@ fn material_row(color: [u8; 3], emission: [f64; 3], alpha: f64, mat: Option<&Mat
         l.anisotropy_rotation,
     );
     m.sss_r = v4(l.subsurface_radius, 2.0 * bend * bend);
+    if l.flake_weight > 0.0 {
+        m.hair = v4(l.flakes, 0.0);
+        m.hair2 = [
+            l.flake_size as f32,
+            l.flake_cos_tilt as f32,
+            f32::from_bits(mat.pattern_seed),
+            l.flake_weight as f32,
+        ];
+    }
+    m.hair[3] = l.retroreflection as f32;
     let mut flags = 0;
     if mat.unlit {
         flags |= M_UNLIT;
@@ -435,16 +451,9 @@ fn material_row(color: [u8; 3], emission: [f64; 3], alpha: f64, mat: Option<&Mat
         m.sss_r = e.v[2];
     }
     if let Some(s) = &l.slabs {
-        let spread = crate::lobe_table::flake_spread(l);
-        let lowest = s.bottom_up()[0];
-        let flakes = lowest.layer == Layer::Flake;
-        m.slabs = crate::lobe_table::slab_entry(s, spread).v;
-        m.hair = [
-            if flakes { spread as f32 } else { 0.0 },
-            lowest.roughness as f32,
-            0.0,
-            0.0,
-        ];
+        m.slabs = crate::lobe_table::slab_entry(s, 0.0).v;
+        m.hair = [0.0, s.bottom_up()[0].roughness as f32, 0.0, 0.0];
+        m.hair2[3] = 0.0;
     }
     m.info = [
         flags,
@@ -705,6 +714,9 @@ impl Renderer {
                 continue;
             }
             let mut mat = mat_of(s);
+            if asked.planted & uses::WITHOUT_FLAKES_OR_RETROREFLECTION != 0 {
+                uses::flakes_as_one_lobe(s, &mut mat);
+            }
             let glass = uses::transmits(s, &mat);
             let shadowless = glass && !s.cast_shadow;
             let sheet = asked.planted & SHEET_FOR_SOLID == 0

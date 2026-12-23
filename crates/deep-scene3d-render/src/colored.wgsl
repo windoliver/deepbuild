@@ -39,16 +39,16 @@ fn coat_keeps(share: f32) -> f32 {
     return under;
 }
 
-fn coat_lobe(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, s: Surface) -> vec2<f32> {
+fn coat_lobe(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, s: Surface) -> vec4<f32> {
     let cn = select(n, coat_n, coat_bent);
     let share = coat_share(s, max(dot(cn, v), 1e-4));
     let a = max(s.coat_rough * s.coat_rough, 0.002);
-    return vec2<f32>(coat_keeps(share), share * glint(cn, v, l, vec3<f32>(0.0), 0.0, a * a).x);
+    return vec4<f32>(share * glint(cn, v, l, vec3<f32>(0.0), 0.0, a * a).xyz, coat_keeps(share));
 }
 
 fn layers_pass(n: vec3<f32>, v: vec3<f32>, s: Surface) -> f32 {
     let nv = max(dot(select(n, coat_n, coat_bent), v), 1e-4);
-    return coat_keeps(coat_share(s, nv)) * (1.0 - max3(lobe(s.k, 0u).rgb) * s.sheen_ev);
+    return coat_keeps(coat_share(s, nv)) * (1.0 - max3(lobe(s.k, 0u).rgb) * s.sheen_ev) * past_flakes(s.k);
 }
 
 fn film_normal(s: Surface, below: vec3<f32>) -> vec3<f32> {
@@ -89,10 +89,12 @@ fn transmittance(in: MeshOut) -> vec3<f32> {
     }
     let k = in.op.w >> 16u;
     var through = 0.0;
+    var open = 1.0;
     if k != 0u {
         through = lobe_table[k - 1u].v[3].x;
+        open = past_flakes(k);
     }
-    let tau = select(base.rgb, through * base.rgb, through > 0.0);
+    let tau = select(base.rgb, through * base.rgb, through > 0.0) * open;
     let a = select(1.0, clamp(base.a, 0.0, 1.0), ((in.flags >> 7u) & 3u) == 2u);
     return clamp(vec3<f32>(1.0 - a) + a * tau, vec3<f32>(0.0), vec3<f32>(1.0));
 }

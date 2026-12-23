@@ -93,22 +93,22 @@ struct Sent {
     kept: vec3<f32>,
 };
 
-fn sent_by(s: Surface, nv: f32, dfg_v: vec4<f32>, off: bool) -> Sent {
+fn sent_by(s: Surface, n: vec3<f32>, v: vec3<f32>, dfg_v: vec4<f32>, off: bool) -> Sent {
     let e = weighted_f0(s) * dfg_v.x + dielectric_f90(s) * dfg_v.y;
     var out = Sent(e, metal_ambient(s.base, dfg_v, off), 1.0 - e);
     let irid = lobe(s.k, 4u).w;
     if irid > 0.0 {
         let film = lobe(s.k, 5u);
-        let rough = clamp(s.rough, 0.045, 1.0);
+        let to = leaned(n, v, s, brushing(s.k));
         if s.metallic < 1.0 {
             let below = lobe_f0(s);
-            let filmed = film_ambient(film, below, nv, rough, dfg_v, off);
+            let filmed = film_ambient(film, below, to, dfg_v, off);
             let most = max((1.0 - filmed) / max(s.base, vec3<f32>(1e-4)), vec3<f32>(0.0));
             out.plastic = mix(e, filmed, irid);
-            out.kept = mix(out.kept, min(vec3<f32>(film_lets_in(film, below, nv)), most), irid);
+            out.kept = mix(out.kept, min(vec3<f32>(film_lets_in(film, below, to.w.z)), most), irid);
         }
         if s.metallic > 0.0 {
-            out.metal = mix(out.metal, film_ambient(film, s.base, nv, rough, dfg_v, off), irid);
+            out.metal = mix(out.metal, film_ambient(film, s.base, to, dfg_v, off), irid);
         }
     }
     return out;
@@ -166,7 +166,7 @@ fn ambient_lobes(in: MeshOut, n: vec3<f32>, v: vec3<f32>, s: Surface, from_env: 
     let dfg_v = base_albedo(n, v, s, brushing(k));
     let off = from_env && (lights.count.z & NO_COMP) != 0u;
     let film = lobe(k, 5u);
-    let sent = sent_by(traced_tint(in, s), nv, dfg_v, off);
+    let sent = sent_by(traced_tint(in, s), n, v, dfg_v, off);
     let spec = mix(sent.plastic, sent.metal, s.metallic);
     var r = reflect(-v, n);
     if x1.x != 0.0 {
@@ -185,7 +185,12 @@ fn ambient_lobes(in: MeshOut, n: vec3<f32>, v: vec3<f32>, s: Surface, from_env: 
     let open = select(occlusion(in.pos.xy, in.world, normalize(in.normal), spread.rho), vec3<f32>(1.0), gi.w > 0.5);
     let diffuse = (spread.front * irr[0] + spread.back * irr[1]) * open;
     let sp = spec_on();
-    var mirrored = spec * traced_along(in, r, rough, ambient_along(r, n, rough, from_env)) * sp;
+    var light = traced_along(in, r, rough, ambient_along(r, n, rough, from_env));
+    let retro = select(x1.w, 0.0, planted(P_RETRO) || FLAKES_AS_PUBLISHED);
+    if retro > 0.0 {
+        light = mix(light, layer_mirrored(in, n, r, rough, false, from_env), retro);
+    }
+    var mirrored = spec * light * sp;
     let sheen = lobe(k, 0u);
     if max3(sheen.rgb) > 0.0 {
         mirrored = mirrored * (1.0 - mix(max3(sheen.rgb) * s.sheen_ev, spread.dims, rough * rough)) + sheen.rgb * s.sheen_ev * irr[0] * sp;
@@ -194,7 +199,7 @@ fn ambient_lobes(in: MeshOut, n: vec3<f32>, v: vec3<f32>, s: Surface, from_env: 
     if film.z > 0.0 {
         let cr = max(sqrt(sqrt(s.flake_a2)), 0.045);
         let flake = metal_ambient(lobe(k, 6u).rgb, dfg_at(max(dot(s.flake, v), 1e-4), cr), off);
-        out = mix(out, flake * layer_mirrored(in, s.flake, v, cr, false, from_env) * sp, film.z);
+        out = mix(out, flake * flake_mirrored(in, s.flake, n, v, cr, from_env) * sp, film.z);
     }
     return out + fiber;
 }
@@ -278,7 +283,7 @@ fn grid_lobes(in: MeshOut, n: vec3<f32>, v: vec3<f32>, s: Surface, e: vec3<f32>)
         return hair_albedo(s.k, s.t, v) * 0.5 * (e + behind);
     }
     let nv = max(dot(n, v), 1e-4);
-    let sent = sent_by(s, nv, base_albedo(n, v, s, brushing(s.k)), false);
+    let sent = sent_by(s, n, v, base_albedo(n, v, s, brushing(s.k)), false);
     let spread = spread_by(s, nv, sent.kept);
     let lit = spread.front * e + spread.back * behind + lobe(s.k, 0u).rgb * s.sheen_ev * e * spec_on();
     return lit * (1.0 - lobe(s.k, 5u).z);
@@ -289,26 +294,28 @@ fn metal_ambient(base: vec3<f32>, dfg_v: vec4<f32>, off: bool) -> vec3<f32> {
     return (base * dfg_v.x + dfg_v.y) * restored;
 }
 
-fn film_turn(i: i32) -> vec2<f32> {
-    return vec2<f32>(select(0.2113249, 0.7886751, i > 2), 0.8660254 * f32(1 - i % 3));
+fn film_turn(i: i32) -> vec3<f32> {
+    let ahead = 0.8660254 * f32(1 - i % 3);
+    return vec3<f32>(select(0.2113249, 0.7886751, i > 2), ahead, select(-1.0, 1.0, i % 2 == 0) * sqrt(1.0 - ahead * ahead));
 }
 
-fn film_ambient(film: vec4<f32>, below: vec3<f32>, nv: f32, rough: f32, dfg_v: vec4<f32>, off: bool) -> vec3<f32> {
-    let a = rough * rough;
-    let a2 = a * a;
-    let sv = sqrt(max(1.0 - nv * nv, 0.0));
-    let vs = normalize(vec2<f32>(a * sv, nv));
-    let seen = sqrt(nv * nv * (1.0 - a2) + a2);
+fn film_ambient(film: vec4<f32>, below: vec3<f32>, to: Lean, dfg_v: vec4<f32>, off: bool) -> vec3<f32> {
+    let slope = vec3<f32>(to.widths * to.w.xy, to.w.z);
+    let seen = length(slope);
+    let vs = slope / seen;
+    let tilt = length(vs.xy);
+    let ahead = select(vec2<f32>(1.0, 0.0), vs.xy / max(tilt, 1e-6), tilt > 1e-6);
     var sum = vec4<f32>(0.0);
     for (var i = 0; i < 6; i++) {
         let at = film_turn(i);
-        let up = 1.0 - at.x * (1.0 + vs.y);
-        let out = sqrt(max(1.0 - up * up, 0.0));
-        let h = normalize(vec3<f32>(a * (out * at.y + vs.x), a * out * sqrt(1.0 - at.y * at.y), max(up + vs.y, 1e-6)));
-        let vh = min(sv * h.x + nv * h.z, 1.0);
-        let nl = 2.0 * vh * h.z - nv;
-        if nl > 0.0 {
-            let w = nl * (nv + seen) / (nl * seen + nv * sqrt(nl * nl * (1.0 - a2) + a2));
+        let up = 1.0 - at.x * (1.0 + vs.z);
+        let out = sqrt(max(1.0 - up * up, 0.0)) * at.yz;
+        let c = vs.xy + ahead * out.x + vec2<f32>(-ahead.y, ahead.x) * out.y;
+        let h = normalize(vec3<f32>(to.widths * c, max(up + vs.z, 1e-6)));
+        let vh = min(dot(to.w, h), 1.0);
+        let l = 2.0 * vh * h - to.w;
+        if l.z > 0.0 {
+            let w = l.z * (to.w.z + seen) / (l.z * seen + to.w.z * length(vec3<f32>(to.widths * l.xy, l.z)));
             sum += vec4<f32>(iridescence(film.x, vh, film.y, below), 1.0) * w;
         }
     }

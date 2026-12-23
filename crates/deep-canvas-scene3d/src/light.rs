@@ -824,11 +824,12 @@ pub fn material<'a>(
 fn lobes(p: &serde_json::Map<String, Value>, base: Vec3) -> Result<Lobes, &'static str> {
     let sub = |k: &str, f: &str| p.get(k).and_then(|o| o.get(f));
     let at = |k: &str, f: &str, d: f64| num(sub(k, f)).unwrap_or(d);
-    let color = |k: &str| match sub(k, "color") {
-        None | Some(Value::Null) => Some(base),
-        Some(Value::String(s)) if s == "base" => Some(base),
+    let color_or = |k: &str, unset: Vec3| match sub(k, "color") {
+        None | Some(Value::Null) => Some(unset),
+        Some(Value::String(s)) if s == "base" => Some(unset),
         v => color3(v),
     };
+    let color = |k: &str| color_or(k, base);
     let unit = |v: f64, k: &'static str| (0.0..=1.0).contains(&v).then_some(v).ok_or(k);
     let scaled = |c: Vec3, w: f64| c.map(|x| x * w);
     let sheen_w = unit(at("sheen", "weight", 0.0), "sheen/weight")?;
@@ -873,11 +874,8 @@ fn lobes(p: &serde_json::Map<String, Value>, base: Vec3) -> Result<Lobes, &'stat
         sheen_color: color("sheen").ok_or("sheen/color")?,
         anisotropy,
         anisotropy_rotation: at("anisotropy", "rotation", 0.0).to_radians(),
-        translucency: match sub("translucency", "color") {
-            None | Some(Value::Null) if wrap.is_some() => [1.0; 3],
-            Some(Value::String(s)) if wrap.is_some() && s == "base" => [1.0; 3],
-            _ => color("translucency").ok_or("translucency/color")?,
-        },
+        translucency: color_or("translucency", wrap.map_or(base, |_| [1.0; 3]))
+            .ok_or("translucency/color")?,
         amount,
         wrap,
         transmission: unit(top("transmission").unwrap_or(0.0), "transmission")?,

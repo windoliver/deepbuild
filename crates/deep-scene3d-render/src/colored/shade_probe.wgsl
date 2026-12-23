@@ -30,6 +30,10 @@ fn shade_probe_cs(@builtin(global_invocation_id) id: vec3<u32>) {
     let a2 = rough * rough * rough * rough;
     if s.k != 0u {
         s.sheen_ev = sheen_e(nv, lobe(s.k, 0u).w, 1.0);
+        let size = lobe(s.k, 5u).w;
+        let flake = flake_at(vec3<f32>(0.0), vec4<f32>(0.0, 0.0, 0.0, 1.0), n, v, 2.0 * size, size, lobe(s.k, 6u).w, s.coat_rough, 0u);
+        s.flake = flake.n;
+        s.flake_a2 = flake.a2;
         let extra = extra_lobes(n, v, l, s, a2, dfg_v);
         shade_lit[at] = vec4<f32>(extra.diffuse + extra.spec, 0.0);
         return;

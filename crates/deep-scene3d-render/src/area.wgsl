@@ -86,10 +86,14 @@ fn area_irradiance(li: Light, p: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
     return arrives;
 }
 
+const LAMP_FROM_ITS_NEAREST_POINT: bool = false;
+const LAMP_ON_THE_BASE_ALONE: bool = false;
+
 var<private> lamp_on: bool = false;
 var<private> lamp_solid: f32;
 var<private> lamp: Light;
 var<private> lamp_from: vec3<f32>;
+var<private> lamp_wide: vec3<f32>;
 
 fn half_way(l: vec3<f32>, v: vec3<f32>) -> vec3<f32> {
     let sum = l + v;
@@ -159,7 +163,57 @@ fn lamp_behind(v: vec3<f32>) -> bool {
     return away > 0.0 && max(place.x, place.y) < 1.5;
 }
 
-fn glint(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, t: vec3<f32>, x: f32, a2: f32) -> vec2<f32> {
+fn nearest_glint(n: vec3<f32>, v: vec3<f32>, a2: f32) -> vec2<f32> {
+    let st = mirrored_place(lamp, lamp_from, reflect(-v, n));
+    let l = normalize(lamp.pos.xyz + lamp.right.xyz * st.x + lamp.up.xyz * st.y - lamp_from);
+    let wide = pow(min(sqrt(sqrt(a2)) + 0.5 * sqrt(lamp_solid / PI), 1.0), 4.0);
+    let h = half_way(l, v);
+    let nv = max(dot(n, v), 1e-4);
+    let nl = max(dot(n, l), 1e-4);
+    let vis = 0.5 / (nl * sqrt(nv * nv * (1.0 - wide) + wide) + nv * sqrt(nl * nl * (1.0 - wide) + wide));
+    return vec2<f32>(ggx(n, h, wide) * vis * nl * a2 / wide * lamp_solid, max(dot(v, h), 0.0));
+}
+
+const PICTURE_POINTS: f32 = 16.0;
+
+fn streaked_color(f: Facet, v: vec3<f32>) -> vec3<f32> {
+    let layer = emission_layer(lamp);
+    let size = emission_size(layer);
+    let columns = exp2(clamp(round(2.0 + 0.5 * log2(size.x / size.y)), 0.0, 4.0));
+    let grid = vec2<f32>(columns, PICTURE_POINTS / columns);
+    let level = u32(round(log2(max(max(size.x / grid.x, size.y / grid.y), 1.0))));
+    let right = lamp.right.xyz / grid.x;
+    let up = lamp.up.xyz / grid.y;
+    var sum = vec4<f32>(0.0);
+    for (var i = 0.0; i < PICTURE_POINTS; i += 1.0) {
+        let st = (2.0 * vec2<f32>(i % columns, floor(i / columns)) + 1.0) / grid - 1.0;
+        let d = lamp.pos.xyz + lamp.right.xyz * st.x + lamp.up.xyz * st.y - lamp_from;
+        let d2 = max(dot(d, d), 1e-8);
+        let l = d * inverseSqrt(d2);
+        let x = cross(l, right);
+        let y = cross(l, up);
+        let wide = min(sqrt(f.along * f.along + max(dot(x, x), dot(y, y)) / d2), vec2<f32>(1.0));
+        let lobe = ggx_aniso(f.n, f.t, f.b, half_way(l, v), wide.x, wide.y) * vis_aniso(f.n, f.t, f.b, v, l, wide.x, wide.y);
+        let weight = lobe * max(dot(f.n, l), 1e-4) * max(-dot(l, lamp.dir.xyz), 0.0) / d2;
+        sum += vec4<f32>(emission_level(layer, 0.5 - 0.5 * st, level, size), 1.0) * weight;
+    }
+    return sum.rgb / max(sum.w, 1e-20);
+}
+
+fn lamp_color(f: Facet, v: vec3<f32>, stretched: bool) -> vec3<f32> {
+    if lamp.right.w < 1.5 {
+        return vec3<f32>(1.0);
+    }
+    let st = mirrored_place(lamp, lamp_from, reflect(-v, f.n));
+    let away = lamp.pos.xyz + lamp.right.xyz * st.x + lamp.up.xyz * st.y - lamp_from;
+    let wide = 4.0 * f.along.x * length(away);
+    if stretched && wide * wide > 4.0 / PICTURE_POINTS * length(lamp.right.xyz) * length(lamp.up.xyz) {
+        return streaked_color(f, v);
+    }
+    return emission_at(lamp, st, wide);
+}
+
+fn glint(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, t: vec3<f32>, x: f32, a2: f32) -> vec4<f32> {
     let a = max(sqrt(a2), 1e-4);
     let at = a + (1.0 - a) * x * x;
     if lamp_on {
@@ -169,21 +223,28 @@ fn glint(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, t: vec3<f32>, x: f32, a2: f32
             up = normalize(n + v * under);
         }
         let along = select(onb(up)[0], normalize(t - up * dot(t, up)), x != 0.0);
-        return lamp_glint(Facet(up, along, cross(up, along), vec2<f32>(at, a)), v);
+        let f = Facet(up, along, cross(up, along), vec2<f32>(at, a));
+        var sent: vec2<f32>;
+        if LAMP_FROM_ITS_NEAREST_POINT {
+            sent = nearest_glint(n, v, a2);
+        } else {
+            sent = lamp_glint(f, v);
+        }
+        return vec4<f32>(sent.x * lamp_color(f, v, x != 0.0), sent.y);
     }
     let h = half_way(l, v);
     let vh = max(dot(v, h), 0.0);
     let nl = dot(n, l);
     if nl <= 0.0 {
-        return vec2<f32>(0.0, vh);
+        return vec4<f32>(0.0, 0.0, 0.0, vh);
     }
     if x != 0.0 {
         let b = cross(n, t);
-        return vec2<f32>(ggx_aniso(n, t, b, h, at, a) * vis_aniso(n, t, b, v, l, at, a) * nl, vh);
+        return vec4<f32>(vec3<f32>(ggx_aniso(n, t, b, h, at, a) * vis_aniso(n, t, b, v, l, at, a) * nl), vh);
     }
     let nv = max(dot(n, v), 1e-4);
     let vis = 0.5 / max(nl * sqrt(nv * nv * (1.0 - a2) + a2) + nv * sqrt(nl * nl * (1.0 - a2) + a2), 1e-6);
-    return vec2<f32>(ggx(n, h, a2) * vis * nl, vh);
+    return vec4<f32>(vec3<f32>(ggx(n, h, a2) * vis * nl), vh);
 }
 
 fn sheen_glint(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, a: f32) -> f32 {
@@ -227,11 +288,11 @@ fn wide_shone(f: WideLobe, n: vec3<f32>, v: vec3<f32>) -> vec3<f32> {
     return abs(sum);
 }
 
-fn sheen_shone(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, a: f32) -> f32 {
+fn sheen_shone(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, a: f32) -> vec3<f32> {
     if !lamp_on {
-        return sheen_glint(n, v, l, a);
+        return vec3<f32>(sheen_glint(n, v, l, a));
     }
-    return wide_shone(WideLobe(false, a, vec3<f32>(0.0), false), n, v).x;
+    return wide_shone(WideLobe(false, a, vec3<f32>(0.0), false), n, v) * lamp_wide;
 }
 
 fn eon_shone(rho: vec3<f32>, r: f32, n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, ms: bool) -> vec3<f32> {
@@ -272,19 +333,27 @@ fn emission_level(layer: i32, uv: vec2<f32>, k: u32, size: vec2<f32>) -> vec3<f3
     );
 }
 
+fn emission_layer(li: Light) -> i32 {
+    return i32(li.right.w - 2.0 + 0.5);
+}
+
+fn emission_size(layer: i32) -> vec2<f32> {
+    return max(vec2<f32>(
+        textureLoad(ies_tables, vec2<i32>(128, 64), layer, 0).r,
+        textureLoad(ies_tables, vec2<i32>(129, 64), layer, 0).r,
+    ), vec2<f32>(1.0));
+}
+
 fn emission_at(li: Light, st: vec2<f32>, footprint: f32) -> vec3<f32> {
     if li.right.w < 1.5 {
         return vec3<f32>(1.0);
     }
-    let layer = i32(li.right.w - 2.0 + 0.5);
-    let size = vec2<f32>(
-        textureLoad(ies_tables, vec2<i32>(128, 64), layer, 0).r,
-        textureLoad(ies_tables, vec2<i32>(129, 64), layer, 0).r,
-    );
-    let last = floor(log2(max(max(size.x, size.y), 1.0)));
-    let texel = 2.0 * length(li.right.xyz) / max(size.x, 1.0);
+    let layer = emission_layer(li);
+    let size = emission_size(layer);
+    let last = floor(log2(max(size.x, size.y)));
+    let texel = 2.0 * length(li.right.xyz) / size.x;
     let lod = clamp(log2(max(footprint / texel, 1.0)), 0.0, last);
-    let uv = vec2<f32>(0.5 - 0.5 * st.x, 0.5 - 0.5 * st.y);
+    let uv = 0.5 - 0.5 * st;
     let k = u32(floor(lod));
     let a = emission_level(layer, uv, k, size);
     let b = emission_level(layer, uv, min(k + 1u, u32(last)), size);
@@ -295,15 +364,13 @@ fn on_lamp(li: Light, q: vec3<f32>) -> vec2<f32> {
     return clamp(lamp_place(li, q), vec2<f32>(-1.0), vec2<f32>(1.0));
 }
 
-fn emission_along(li: Light, p: vec3<f32>, r: vec3<f32>, rough: f32) -> vec3<f32> {
+fn mirrored_place(li: Light, p: vec3<f32>, r: vec3<f32>) -> vec2<f32> {
     var q = p - li.pos.xyz;
     let toward = dot(r, li.dir.xyz);
     if toward < -1e-4 {
         q -= r * (dot(q, li.dir.xyz) / toward);
     }
-    let st = on_lamp(li, q);
-    let away = li.pos.xyz + li.right.xyz * st.x + li.up.xyz * st.y - p;
-    return emission_at(li, st, 2.0 * rough * length(away));
+    return on_lamp(li, q);
 }
 
 fn area_light(li: Light, p: vec3<f32>, n: vec3<f32>, v: vec3<f32>, s: Surface, a2: f32, dfg_v: vec4<f32>) -> vec3<f32> {
@@ -312,13 +379,15 @@ fn area_light(li: Light, p: vec3<f32>, n: vec3<f32>, v: vec3<f32>, s: Surface, a
         return vec3<f32>(0.0);
     }
     let area = select(4.0, PI, abs(li.right.w - 1.0) < 0.5) * length(li.right.xyz) * length(li.up.xyz);
-    let spread = emission_at(li, on_lamp(li, p - li.pos.xyz), 2.0 * depth);
-    let mirrored = emission_along(li, p, reflect(-v, n), sqrt(sqrt(a2)));
     lamp = li;
     lamp_from = p;
+    lamp_wide = emission_at(li, on_lamp(li, p - li.pos.xyz), 2.0 * depth);
     lamp_on = true;
     var below = s;
     below.coat = 0.0;
+    if LAMP_ON_THE_BASE_ALONE {
+        below.k = 0u;
+    }
     var out = vec3<f32>(0.0);
     let through = s.k != 0u && (hair_on(s.k) || lobe(s.k, 7u).y > 0.0);
     for (var side = 0u; side < select(1u, 2u, through); side++) {
@@ -333,12 +402,11 @@ fn area_light(li: Light, p: vec3<f32>, n: vec3<f32>, v: vec3<f32>, s: Surface, a
             continue;
         }
         let b = lobes_along(n, v, arrives / lamp_solid, below, a2, dfg_v);
-        out += b.diffuse * lamp_solid * spread + b.spec * mirrored;
+        out += b.diffuse * lamp_solid * lamp_wide + b.spec;
     }
     if coated(s) {
-        let cn = select(n, coat_n, coat_bent);
-        let coat = coat_lobe(n, v, n, s) * vec2<f32>(1.0, spec_on());
-        out = out * coat.x + coat.y * emission_along(li, p, reflect(-v, cn), s.coat_rough);
+        let coat = coat_lobe(n, v, n, s);
+        out = out * coat.w + coat.xyz * spec_on();
     }
     lamp_on = false;
     return out * li.color.rgb * 4.0 / area;

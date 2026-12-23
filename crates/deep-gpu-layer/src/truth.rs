@@ -23,26 +23,39 @@ fn half_vector_density(v: [f64; 3], l: [f64; 3], a: f64) -> f64 {
     a * a * nh / (PI * d * d) / (2.0 * len)
 }
 
-fn toward(v: [f64; 3], alphas: &[f64]) -> (Vec<[f32; 4]>, Vec<f64>) {
+struct Peak {
+    alpha: f64,
+    turned: bool,
+}
+
+impl Peak {
+    fn faced(&self, l: [f64; 3]) -> [f64; 3] {
+        let side = if self.turned { -1.0 } else { 1.0 };
+        [side * l[0], side * l[1], l[2]]
+    }
+}
+
+fn toward(v: [f64; 3], peaks: &[Peak]) -> (Vec<[f32; 4]>, Vec<f64>) {
     let mut to = Vec::new();
     let mut weights = Vec::new();
-    for lobe in alphas.iter().copied().map(Some).chain([None]) {
+    for lobe in peaks.iter().map(Some).chain([None]) {
         for k in 0..DRAWS {
             let u = (f64::from(k) + 0.5) / f64::from(DRAWS);
             let (sin, cos) = (TAU * f64::from(k.reverse_bits()) / 4_294_967_296.0).sin_cos();
             let on_ring = |z: f64| [(1.0 - z * z).sqrt() * cos, (1.0 - z * z).sqrt() * sin, z];
             let l = match lobe {
-                Some(a) => {
+                Some(peak) => {
+                    let a = peak.alpha;
                     let h = on_ring(((1.0 - u) / (1.0 + (a * a - 1.0) * u)).sqrt());
                     let vh = v[0] * h[0] + v[1] * h[1] + v[2] * h[2];
-                    [0, 1, 2].map(|c| 2.0 * vh * h[c] - v[c])
+                    peak.faced([0, 1, 2].map(|c| 2.0 * vh * h[c] - v[c]))
                 }
                 None => on_ring(u),
             };
             if l[2] <= 0.0 {
                 continue;
             }
-            let half = alphas.iter().map(|a| half_vector_density(v, l, *a));
+            let half = (peaks.iter()).map(|p| half_vector_density(v, p.faced(l), p.alpha));
             to.push([l[0] as f32, l[1] as f32, l[2] as f32, 0.0]);
             weights.push(1.0 / (f64::from(DRAWS) * (half.sum::<f64>() + 1.0 / TAU)));
         }
@@ -65,6 +78,12 @@ pub(crate) fn albedo(app: &mut App, call: &Value) -> Value {
             "material_albedo takes {params: a material@1's, view: degrees from the normal under 90}",
         );
     };
+    if m.lobes.anisotropy != 0.0 {
+        return refused(
+            "bad_input",
+            "material_albedo sums over directions about the normal, and a stretched highlight needs the part's tangent",
+        );
+    }
     let planted = match app.planted {
         Some(Planted::Named(n)) => Some(n),
         _ => None,
@@ -73,15 +92,25 @@ pub(crate) fn albedo(app: &mut App, call: &Value) -> Value {
     if m.coat > 0.0 {
         rough.push(m.coat_roughness);
     }
+    if m.lobes.flake_weight > 0.0 {
+        rough.push(shade_probe::far_flake_roughness(&m));
+    }
     if rough.iter().any(|r| *r < SMOOTHEST_IN_RASTER) {
         return refused(
             "bad_input",
             "material_albedo sums over directions, and a final draws a lobe under roughness 0.045 as a mirror or nearly one",
         );
     }
-    let alphas: Vec<f64> = rough.iter().map(|r| r * r).collect();
+    let peak = |r: &f64, turned: bool| Peak {
+        alpha: r * r,
+        turned,
+    };
+    let mut peaks: Vec<Peak> = rough.iter().map(|r| peak(r, false)).collect();
+    if m.lobes.retroreflection > 0.0 {
+        peaks.push(peak(&m.roughness, true));
+    }
     let eye = view.to_radians();
-    let (to, weights) = toward([eye.sin(), 0.0, eye.cos()], &alphas);
+    let (to, weights) = toward([eye.sin(), 0.0, eye.cos()], &peaks);
     let v = path::view_of(view);
     let (raster, traced) = app.worker.run(move |state| {
         let device = state.gpu.device();

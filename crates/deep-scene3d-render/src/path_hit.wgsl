@@ -44,26 +44,23 @@ fn hit_alpha(row: Inst, c: RayIntersection, arrived: Arrived, alpha: f32) -> f32
     return hit_coverage(hit_candidate(row, c, arrived), arrived, alpha);
 }
 
-fn hit_through(row: Inst, c: RayIntersection, arrived: Arrived, base: vec4<f32>, through: f32, blends: bool) -> vec3<f32> {
+fn hit_through(row: Inst, c: RayIntersection, arrived: Arrived, base: vec4<f32>, through: f32, open: f32, blends: bool) -> vec3<f32> {
     if !HIT_THROUGH {
-        return transmits(base, through, blends);
+        return transmits(base, through, open, blends);
     }
     let at = hit_candidate(row, c, arrived);
     let filtered = hit_light_filter(at, arrived);
     if filtered.w == 0.0 {
         return vec3<f32>(1.0);
     }
-    return transmits(hit_painted(at, base), through, blends) * filtered.rgb;
+    return transmits(hit_painted(at, base), through, open, blends) * filtered.rgb;
 }
 
 fn hit_overlay(m: ptr<function, Mat>, o: MatOut, sheen: vec4<f32>) {
     let wrote = o.wrote.x;
     if USES_STACKS && (*m).info.y > 0u {
-        var rough = clamp(o.mr.y, 0.0, 1.0);
+        let rough = clamp(o.mr.y, 0.0, 1.0);
         (*m).hair.y = select((*m).hair.y, rough, (wrote & 16u) != 0u);
-        if (*m).hair.x > 0.0 {
-            rough = sqrt(sqrt(min(rough * rough * rough * rough + (*m).hair.x, 1.0)));
-        }
         (*m).slabs = slabs_over((*m).slabs, o, rough);
         return;
     }

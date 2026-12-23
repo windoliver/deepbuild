@@ -75,13 +75,9 @@ fn probe_run(
     invocations: u32,
 ) -> Vec<u8> {
     let d = &device.device;
-    let uses = Uses {
-        anisotropy: mat.film[3] != 0.0,
-        ..Uses::default()
-    };
     let module = d.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some("scene3d.path.probe"),
-        source: wgpu::ShaderSource::Wgsl(probe_shader(uses).into()),
+        source: wgpu::ShaderSource::Wgsl(probe_shader(Uses::laid(&mat)).into()),
     });
     let pipeline = d.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
         label: Some("scene3d.path.probe"),

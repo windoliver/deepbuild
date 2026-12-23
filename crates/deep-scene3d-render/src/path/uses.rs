@@ -1,12 +1,14 @@
 use deep_canvas_scene3d::light::PATTERNS;
 use deep_canvas_scene3d::scene::Solid;
 
-use super::Mat;
+use super::{Mat, M_HAIR};
+use crate::lobe_table::{flake_spread, slab_entry};
 use crate::op_writes;
 
 pub(super) const GLASS_IGNORES_BASE_COLOR: u32 = 0x200_0000;
 pub(super) const WITHOUT_PATTERN: u32 = 0x400_0000;
 pub(super) const ROUND_HIGHLIGHT: u32 = 0x40_0000;
+pub(super) const WITHOUT_FLAKES_OR_RETROREFLECTION: u32 = 0x8000_0000;
 
 pub(super) const PATTERN_MEANS: [[f32; 3]; PATTERNS.len()] = [
     [0.9937, 0.1, 0.25],
@@ -29,6 +31,8 @@ pub(crate) struct Uses {
     pub(super) coat_normal: bool,
     pub(super) sheet: bool,
     pub(super) stacks: bool,
+    pub(super) flakes: bool,
+    pub(super) retro: bool,
 }
 
 fn reads_a_color(s: &Solid) -> bool {
@@ -41,7 +45,24 @@ pub(super) fn transmits(s: &Solid, m: &Mat) -> bool {
     m.coat[2] > 0.0 || op_writes(s, &["transmission"])
 }
 
+pub(super) fn flakes_as_one_lobe(s: &Solid, m: &mut Mat) {
+    let lobes = s.material.as_ref().map(|held| &held.lobes);
+    if let Some((l, slabs)) = lobes.and_then(|l| Some((l, l.slabs.as_ref()?))) {
+        m.slabs = slab_entry(slabs, flake_spread(l)).v;
+    }
+}
+
 impl Uses {
+    pub(super) fn laid(m: &Mat) -> Self {
+        let own = m.info[0] & M_HAIR == 0;
+        Self {
+            anisotropy: m.film[3] != 0.0,
+            flakes: own && m.hair2[0] > 0.0,
+            retro: own && m.hair[3] > 0.0,
+            ..Self::default()
+        }
+    }
+
     pub(super) fn of<'a>(parts: impl Iterator<Item = (&'a Solid, &'a Mat)>, planted: u32) -> Self {
         let mut uses = Self::default();
         for (s, m) in parts {
@@ -49,13 +70,18 @@ impl Uses {
             let white = m.base[..3] == [1.0; 3] && !pattern && !reads_a_color(s);
             uses.glass_color |= transmits(s, m) && !white;
             uses.pattern |= pattern;
-            uses.anisotropy |= m.film[3] != 0.0 || op_writes(s, &["anisotropy"]);
+            let laid = Self::laid(m);
+            uses.anisotropy |= laid.anisotropy || op_writes(s, &["anisotropy"]);
+            uses.flakes |= laid.flakes;
+            uses.retro |= laid.retro;
             uses.coat_normal |= op_writes(s, &["coat_normal"]);
             uses.stacks |= m.info[1] > 0;
         }
         uses.glass_color &= planted & GLASS_IGNORES_BASE_COLOR == 0;
         uses.pattern &= planted & WITHOUT_PATTERN == 0;
         uses.anisotropy &= planted & ROUND_HIGHLIGHT == 0;
+        uses.flakes &= planted & WITHOUT_FLAKES_OR_RETROREFLECTION == 0;
+        uses.retro &= planted & WITHOUT_FLAKES_OR_RETROREFLECTION == 0;
         uses
     }
 
@@ -69,6 +95,8 @@ impl Uses {
              const USES_COAT_NORMAL: bool = {};\n\
              const USES_SHEET: bool = {};\n\
              const USES_STACKS: bool = {};\n\
+             const USES_FLAKES: bool = {};\n\
+             const USES_RETRO: bool = {};\n\
              const PATTERN_MEANS = array<vec3<f32>, {}>({});\n",
             self.glass_color,
             self.pattern,
@@ -76,6 +104,8 @@ impl Uses {
             self.coat_normal,
             self.sheet,
             self.stacks,
+            self.flakes,
+            self.retro,
             means.len(),
             means.join(", ")
         )

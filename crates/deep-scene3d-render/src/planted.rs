@@ -31,6 +31,9 @@ pub struct Planted {
     pub slabs_unattenuated: bool,
     pub slabs_clear: bool,
     pub brush_reads_round: bool,
+    pub flakes_as_published: bool,
+    pub lamp_from_its_nearest_point: bool,
+    pub lamp_on_the_base_alone: bool,
     pub spread_64: bool,
     /// #458: the core velocity target leaves out an instancer's elements.
     pub instanced_skips_velocity: bool,

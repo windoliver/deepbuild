@@ -31,10 +31,20 @@ fn probe_frame() -> mat3x3<f32> {
 }
 
 fn probe_bsdf(wo: vec3<f32>) -> Bsdf {
+    return probe_laid(wo, false, false);
+}
+
+fn probe_laid(wo: vec3<f32>, flaked: bool, turned: bool) -> Bsdf {
     var b = mat_bsdf(probe_mat, vec4<f32>(0.0));
     b.planted = probe.count.w;
     b.hero = 3u;
     b.fh = 0.3;
+    b.turned = turned;
+    if flaked {
+        let n = vec3<f32>(0.0, 0.0, 1.0);
+        let size = probe_mat.hair2.x;
+        become_flake(&b, probe_mat, flake_at(vec3<f32>(0.0), vec4<f32>(0.0, 0.0, 0.0, 1.0), n, wo, 2.0 * size, size, probe_mat.hair2.y, b.crough, 0u), n);
+    }
     bsdf_weights(&b, wo);
     return b;
 }
@@ -66,7 +76,15 @@ fn bsdf_eval_cs(@builtin(global_invocation_id) id: vec3<u32>) {
     }
     let frame = probe_frame();
     let wo = to_local(frame, probe.view.xyz);
-    probe_out[k] = bitcast<vec4<u32>>(bsdf_eval(probe_bsdf(wo), wo, to_local(frame, probe_dirs[k].xyz)));
+    let wi = to_local(frame, probe_dirs[k].xyz);
+    var lit = bsdf_eval(probe_bsdf(wo), wo, wi);
+    if USES_RETRO {
+        lit = mix(lit, bsdf_eval(probe_laid(wo, false, true), wo, wi), probe_mat.hair.w);
+    }
+    if USES_FLAKES {
+        lit = mix(lit, bsdf_eval(probe_laid(wo, true, false), wo, wi), probe_mat.hair2.w);
+    }
+    probe_out[k] = bitcast<vec4<u32>>(lit);
 }
 
 @compute @workgroup_size(8, 8)
