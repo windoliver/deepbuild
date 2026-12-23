@@ -1630,6 +1630,7 @@ pub(crate) fn play(
                 &args,
                 &drawn,
                 &chosen.items,
+                &evaluated,
                 capture,
                 noop,
             )?;

@@ -1,7 +1,7 @@
 use bytemuck::Pod;
 use deep_gpu::device::Device;
 
-use super::{read_back, split_light, Traced};
+use super::{read_back, split_light, Failure, Traced};
 use crate::aov::{Aov, Texel};
 
 pub const WHOLE_FRAME_PIXELS: u64 = 1_000_000;
@@ -138,6 +138,12 @@ impl Accumulators<'_> {
             }
         }
         Ok(())
+    }
+}
+
+impl From<String> for Failure {
+    fn from(why: String) -> Self {
+        Failure::Submission(why)
     }
 }
 

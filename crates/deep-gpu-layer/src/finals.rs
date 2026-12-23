@@ -433,6 +433,7 @@ struct Maps {
     error: Vec<u8>,
 }
 
+#[derive(Default)]
 struct Stored {
     hash: String,
     matched: Vec<Value>,
@@ -510,7 +511,7 @@ pub(crate) struct Run {
     asked: Asked,
     raster: bool,
     planted: Option<Planted>,
-    bits: u32,
+    bits: u64,
     seed: u64,
     store: Option<PathBuf>,
     base_key: Value,
@@ -532,6 +533,8 @@ pub(crate) struct Run {
     trace_s: Vec<f64>,
     kept: Vec<Kept>,
     pending: Option<Pending>,
+    media: Value,
+    given: Option<Vec<[f32; 4]>>,
     drawn_without: BTreeMap<&'static str, BTreeSet<String>>,
 }
 
@@ -689,6 +692,8 @@ impl Run {
             trace_s: Vec::new(),
             kept: Vec::new(),
             pending: None,
+            media: json!({}),
+            given: app.given_light.take(),
             drawn_without: BTreeMap::new(),
         }))
     }
@@ -809,12 +814,18 @@ impl Run {
     ) -> Result<(), Refusal> {
         let position = self.position;
         self.position += 1;
+        if let (Value::Object(all), Value::Object(own)) =
+            (&mut self.media, crate::medium::media(&scene))
+        {
+            all.extend(own);
+        }
         if self.raster {
             return Ok(());
         }
         self.device_kept(app, n)?;
         let key = self.key(n, &scene);
-        let (cached, light, reference, match_s) = match self.cached(&key) {
+        let given = (self.given.take()).map(|light| (Stored::default(), light));
+        let (cached, light, reference, match_s) = match given.or_else(|| self.cached(&key)) {
             Some((stored, light)) => (Some(stored), Some(light), None, 0.0),
             None => {
                 session3::ask_final(app, None);
@@ -868,6 +879,11 @@ impl Run {
             Some(Failure::Submission(why)) => {
                 let what = format!("a submission of frame {} failed: {why}", p.n);
                 return Err(stopped("gpu_failed", p.n, &what));
+            }
+            Some(Failure::Medium { code, item, cell }) => {
+                let broken = json!({"code": code, "item": item, "cell": cell});
+                self.issues.push(broken.clone());
+                return Err(Refusal(broken));
             }
             None => {}
         }
@@ -1026,6 +1042,7 @@ impl Run {
             "traced": self.traced,
             "keys": self.keys,
             "timing": {"match": mean(&self.match_s), "trace": mean(&self.trace_s)},
+            "media": self.media,
             "tile": self.tile,
             "longest_submission_ms":
                 (!self.traced.is_empty()).then_some(self.longest_submission_ms),
@@ -1170,7 +1187,7 @@ pub(crate) fn sampler(app: &mut App, out: &str, call: &Value) -> Value {
         );
     };
     let bits = match app.planted {
-        Some(Planted::Named(n)) => path::planted_bits(n),
+        Some(Planted::Named(n)) => path::planted_bits(n) as u32,
         _ => 0,
     };
     let values = app.worker.run(move |state| {
@@ -1210,7 +1227,7 @@ pub(crate) fn lobe(app: &mut App, out: &str, call: &Value) -> Value {
         );
     };
     let bits = match app.planted {
-        Some(Planted::Named(n)) => path::planted_bits(n),
+        Some(Planted::Named(n)) => path::planted_bits(n) as u32,
         _ => 0,
     };
     match call["mode"].as_str() {

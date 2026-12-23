@@ -67,7 +67,7 @@ fn bounds(scene: &Scene) -> f64 {
         .fold(1.0, f64::max)
 }
 
-pub(super) fn lamps(scene: &Scene, sky_power: f64, planted: u32) -> Lamps {
+pub(super) fn lamps(scene: &Scene, sky_power: f64, planted: u64) -> Lamps {
     let radius = bounds(scene);
     let area = std::f64::consts::PI * radius * radius;
     let mut rows = Vec::new();

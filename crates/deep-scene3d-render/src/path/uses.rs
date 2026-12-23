@@ -4,9 +4,9 @@ use deep_canvas_scene3d::scene::Solid;
 use super::Mat;
 use crate::op_writes;
 
-pub(super) const GLASS_IGNORES_BASE_COLOR: u32 = 0x200_0000;
-pub(super) const WITHOUT_PATTERN: u32 = 0x400_0000;
-pub(super) const ROUND_HIGHLIGHT: u32 = 0x40_0000;
+pub(super) const GLASS_IGNORES_BASE_COLOR: u64 = 0x200_0000;
+pub(super) const WITHOUT_PATTERN: u64 = 0x400_0000;
+pub(super) const ROUND_HIGHLIGHT: u64 = 0x40_0000;
 
 pub(super) const PATTERN_MEANS: [[f32; 3]; PATTERNS.len()] = [
     [0.9937, 0.1, 0.25],
@@ -29,6 +29,7 @@ pub(crate) struct Uses {
     pub(super) coat_normal: bool,
     pub(super) sheet: bool,
     pub(super) stacks: bool,
+    pub(super) media: bool,
 }
 
 fn reads_a_color(s: &Solid) -> bool {
@@ -42,7 +43,7 @@ pub(super) fn transmits(s: &Solid, m: &Mat) -> bool {
 }
 
 impl Uses {
-    pub(super) fn of<'a>(parts: impl Iterator<Item = (&'a Solid, &'a Mat)>, planted: u32) -> Self {
+    pub(super) fn of<'a>(parts: impl Iterator<Item = (&'a Solid, &'a Mat)>, planted: u64) -> Self {
         let mut uses = Self::default();
         for (s, m) in parts {
             let pattern = m.info[2] & 0xffff != 0;
@@ -69,6 +70,7 @@ impl Uses {
              const USES_COAT_NORMAL: bool = {};\n\
              const USES_SHEET: bool = {};\n\
              const USES_STACKS: bool = {};\n\
+             const USES_MEDIA: bool = {};\n\
              const PATTERN_MEANS = array<vec3<f32>, {}>({});\n",
             self.glass_color,
             self.pattern,
@@ -76,6 +78,7 @@ impl Uses {
             self.coat_normal,
             self.sheet,
             self.stacks,
+            self.media,
             means.len(),
             means.join(", ")
         )

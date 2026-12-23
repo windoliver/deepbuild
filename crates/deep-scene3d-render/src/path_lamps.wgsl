@@ -7,7 +7,7 @@ struct Left {
 };
 
 struct Reach {
-    limit: f32,
+    seed: u32,
     depth: u32,
     sample: u32,
     arrived: Arrived,
@@ -93,22 +93,27 @@ fn pick_lamp(p: vec3<f32>, n: vec3<f32>, first: f32) -> Lamp {
     return Lamp(nd.kids.z, pdf);
 }
 
-fn lamp_hit(li: PLight, share: f32, ray: Ray, left: Left, reach: Reach) -> vec3<f32> {
+fn lamp_hit(row: u32, share: f32, ray: Ray, left: Left, reach: Reach) -> vec3<f32> {
+    let li = lights[row];
     if !(planted_on(PLANT_RECEIVERS_NEE) || receives(li, left.receivers)) {
         return vec3<f32>(0.0);
     }
     let lh = light_hit(li, ray.o, ray.d);
-    if lh.pdf <= 0.0 || lh.t > reach.limit {
+    if lh.pdf <= 0.0 {
         return vec3<f32>(0.0);
     }
     let clear = lit(ray.o, ray.d, lh.t * 0.9999, li.info.y, reach.depth, reach.sample, reach.arrived, reach.casters, reach.enclosed);
     if clear.through.x <= 0.0 {
         return vec3<f32>(0.0);
     }
-    if left.delta {
-        return lh.l;
+    var l = lh.l;
+    if USES_MEDIA {
+        l *= fog_transmittance(ray.o, ray.d, lh.t, reach.seed + row);
     }
-    return lh.l * power_heuristic(left.pdf, lh.pdf * share);
+    if left.delta {
+        return l;
+    }
+    return l * power_heuristic(left.pdf, lh.pdf * share);
 }
 
 fn crosses(nd: Node, o: vec3<f32>, inv: vec3<f32>) -> bool {
@@ -127,7 +132,7 @@ fn lamps_hit(ray: Ray, left: Left, reach: Reach) -> vec3<f32> {
     var l = vec3<f32>(0.0);
     let suns = u32(params.lamps.x);
     for (var i = 0u; i < suns; i++) {
-        l += lamp_hit(lights[i], lights[i].pick.x, ray, left, reach);
+        l += lamp_hit(i, lights[i].pick.x, ray, left, reach);
     }
     if params.lamps.y <= 0.0 {
         return l;
@@ -144,7 +149,7 @@ fn lamps_hit(ray: Ray, left: Left, reach: Reach) -> vec3<f32> {
             continue;
         }
         if nd.kids.x == LEAF {
-            l += lamp_hit(lights[nd.kids.z], at.pdf, ray, left, reach);
+            l += lamp_hit(nd.kids.z, at.pdf, ray, left, reach);
             continue;
         }
         var pl = 0.0;

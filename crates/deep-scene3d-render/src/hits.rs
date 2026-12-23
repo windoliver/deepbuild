@@ -35,7 +35,7 @@ const TWO_CHANNELS: u32 = 4;
 const OVER: u32 = 8;
 const MODE_SHIFT: u32 = 8;
 const ALPHA_CUTOFF: f32 = 0.5;
-pub(crate) const ITS_OWN_GRAPH: u32 = 0x1000_0000;
+pub(crate) const ITS_OWN_GRAPH: u64 = 0x1000_0000;
 const RAMP: &str = "fn hit_ramp(lo: f32, hi: f32, x: f32) -> f32 {
     return clamp((x - lo) / (hi - lo), 0.0, 1.0);
 }
@@ -68,7 +68,7 @@ pub(crate) struct Reads {
     maps: u32,
     all_repeat: bool,
     through: bool,
-    planted: u32,
+    planted: u64,
 }
 
 #[derive(Default)]
@@ -220,7 +220,7 @@ pub(crate) fn written(ops: &[(&Checked, &[TexIn])], textures: usize, reads: Read
         reads.maps,
         reads.all_repeat,
         reads.through,
-        reads.planted
+        reads.planted as u32
     );
     text.push_str(&emit::shared_at_hits(&helpers));
     text.push_str(&structs);
@@ -374,7 +374,7 @@ impl Renderer {
             || crate::colored::colors(s) && (op.is_some() || s.maps.is_some())
     }
 
-    pub(crate) fn hit_rows(&self, solids: &[(&Solid, Option<u64>)], planted: u32) -> Option<Hits> {
+    pub(crate) fn hit_rows(&self, solids: &[(&Solid, Option<u64>)], planted: u64) -> Option<Hits> {
         let ops: BTreeSet<u64> = solids.iter().filter_map(|(_, op)| *op).collect();
         if ops.is_empty() && solids.iter().all(|(s, _)| s.maps.is_none()) {
             return None;
