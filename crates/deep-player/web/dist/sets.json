@@ -75,18 +75,18 @@
         "text",
         "vector"
       ],
-      "module_set_digest": "e68567b8b637a5991f8ab57ede8c5646df48c2e2ceac37131a060c60c781ed18",
+      "module_set_digest": "f3b8c08956264af1bb4e2b8aa00ac079188f78afbde9625e6ebef0c4f6df5efb",
       "wasm": {
         "path": "crates/deep-player/web/dist/full/player_bg.wasm",
-        "sha256": "47c0956a0b2a9b64195f2cdd2f833df4490544c7fb790d4180cf8cb7115ff362",
-        "commit": "9d2200f9977db96bebcc9d5dca5f9bcdd222fa12"
+        "sha256": "8d40bc1f372b906d361701ad2f45d7a4ec10d09e58eab08855a66e5bcf0095f7",
+        "commit": "dcd42837e8d9e0ca95cf051152f5fef090e9c41c"
       },
       "glue": {
         "path": "crates/deep-player/web/dist/full/player.js",
         "sha256": "599dd742ae6659e3050f8f541186ef7dadd4ccfff5b94e15f761699bd6e06bf6",
-        "commit": "9d2200f9977db96bebcc9d5dca5f9bcdd222fa12"
+        "commit": "dcd42837e8d9e0ca95cf051152f5fef090e9c41c"
       },
-      "compressed": 9515513
+      "compressed": 9517013
     }
   }
 }
