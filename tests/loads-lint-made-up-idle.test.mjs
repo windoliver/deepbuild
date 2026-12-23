@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
-const LINT = new URL('./loads-lint.mjs', import.meta.url).pathname;
+const LINT = new URL('../scripts/loads-lint.mjs', import.meta.url).pathname;
 const SUITE = 'tests/acceptance/9609/made-up.test.ts';
 
 const assigned = (idle) => [

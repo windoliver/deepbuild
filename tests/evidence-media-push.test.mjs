@@ -18,7 +18,7 @@ function checkout(t) {
   git(dir, 'init', '-q', '-b', 'main', repo);
   mkdirSync(join(repo, 'scripts'));
   mkdirSync(join(repo, 'docs/evidence'), { recursive: true });
-  for (const script of ['evidence-media.mjs', 'lint-root.mjs']) copyFileSync(new URL(`./${script}`, import.meta.url), join(repo, 'scripts', script));
+  for (const script of ['evidence-media.mjs', 'lint-root.mjs']) copyFileSync(new URL(`../scripts/${script}`, import.meta.url), join(repo, 'scripts', script));
   writeFileSync(join(repo, 'docs/evidence/media-keep.json'), '{}\n');
   git(repo, 'add', '-A');
   git(repo, 'commit', '-q', '--no-verify', '-m', 'base');

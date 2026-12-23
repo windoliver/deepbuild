@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { rustTests } from './proof-change.mjs';
+import { rustTests } from '../scripts/proof-change.mjs';
 
 const CHECKOUT = realpathSync(fileURLToPath(new URL('../', import.meta.url)));
 const ISSUE = 91455;

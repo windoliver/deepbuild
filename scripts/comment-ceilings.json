@@ -267,7 +267,6 @@
   "scripts/app-copy-lint.mjs": 43,
   "scripts/app-inventory.mjs": 12,
   "scripts/app-runtime.mjs": 25,
-  "scripts/approval-at-lines.test.mjs": 6,
   "scripts/ask-sources-guard.mjs": 44,
   "scripts/bays.mjs": 168,
   "scripts/benchmark.mjs": 130,
