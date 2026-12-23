@@ -616,6 +616,14 @@ impl DocOps {
         view
     }
 
+    pub(crate) fn free_targets(&mut self) {
+        self.targets.clear();
+        self.slots.clear();
+        self.blitted = None;
+        self.core.clear();
+        self.collections.clear();
+    }
+
     pub(super) fn blit_runner(&mut self, device: &Device) -> Arc<Runner> {
         self.blit
             .get_or_insert_with(|| {
