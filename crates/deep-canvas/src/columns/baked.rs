@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Elem {
@@ -127,26 +127,26 @@ impl Baked {
     }
 
     pub fn to_json(&self) -> Value {
-        let steps: Vec<Value> = (0..self.steps.len())
-            .map(|i| {
-                let s = &self.steps[i];
-                let values: Vec<Value> = self
-                    .slices(i)
-                    .map(|c| {
-                        let list: Vec<Value> =
-                            c.elements().map(|(_, b)| self.elem.value(b)).collect();
-                        json!([c.start, list])
-                    })
-                    .collect();
-                let mut row = json!({"step": s.step, "changed": s.changed, "values": values});
-                if !s.cut.is_empty() {
-                    row["cut"] = json!(s.cut);
-                }
-                row
-            })
-            .collect();
-        json!({"type": self.elem.name(), "count": self.count, "every": self.every,
-               "linear": self.linear, "steps": steps})
+        let steps = (0..self.steps.len()).map(|i| {
+            let s = &self.steps[i];
+            let runs = self.slices(i).map(|c| {
+                let list = c.elements().map(|(_, b)| self.elem.value(b)).collect();
+                Value::Array(vec![json!(c.start), Value::Array(list)])
+            });
+            let mut row = Map::new();
+            row.insert("step".into(), json!(s.step));
+            row.insert("changed".into(), json!(s.changed));
+            row.insert("values".into(), Value::Array(runs.collect()));
+            if !s.cut.is_empty() {
+                row.insert("cut".into(), json!(s.cut));
+            }
+            Value::Object(row)
+        });
+        let steps = Value::Array(steps.collect());
+        let mut baked = json!({"type": self.elem.name(), "count": self.count,
+            "every": self.every, "linear": self.linear});
+        baked["steps"] = steps;
+        baked
     }
 }
 

@@ -2,18 +2,17 @@ use serde_json::Value;
 
 use super::{canonical, HashVersion, Hasher, Item, Key, KeyTree};
 
-pub(super) fn doc_key(v: HashVersion, doc: &mut Value, items: &[Item]) -> (Key, KeyTree, Key) {
+pub(super) fn doc_key(v: HashVersion, doc: &Value, items: &[Item]) -> (Key, KeyTree, Key) {
     if v == HashVersion::V2 {
         return tree_parts(doc, items);
     }
-    let id = doc.as_object_mut().and_then(|map| {
-        let at = map.keys().position(|k| k == "id")?;
-        Some((at, map.shift_remove("id")?))
-    });
-    let key = Hasher::of(v, "document").bytes(&canonical(doc)).finish();
-    if let (Some((at, id)), Some(map)) = (id, doc.as_object_mut()) {
-        map.shift_insert(at, "id".into(), id);
+    let mut unnamed = doc.clone();
+    if let Some(map) = unnamed.as_object_mut() {
+        map.shift_remove("id");
     }
+    let key = Hasher::of(v, "document")
+        .bytes(&canonical(&unnamed))
+        .finish();
     (Key::default(), KeyTree::default(), key)
 }
 

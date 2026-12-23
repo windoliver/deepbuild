@@ -67,11 +67,17 @@ pub fn view_of(doc: &Map<String, Value>, items: &mut Map<String, Value>) -> Opti
 /// [`view_of`]'s camera as `items` hold it, which stay as they are: `Some` says the document is
 /// a 2D film's (#1561).
 pub fn camera_of(doc: &Map<String, Value>, items: &Map<String, Value>) -> Option<View> {
-    let id = doc.get("camera")?.as_str()?;
+    seen_by(items.get(doc.get("camera")?.as_str()?)?, doc, items)
+}
+
+pub fn seen_by(
+    camera: &Value,
+    doc: &Map<String, Value>,
+    items: &Map<String, Value>,
+) -> Option<View> {
     if items.values().any(is_3d) {
         return None;
     }
-    let camera = items.get(id)?;
     let params = object_or_empty(camera.get("params"));
     if params.get("projection").and_then(Value::as_str) != Some("orthographic") {
         return None;

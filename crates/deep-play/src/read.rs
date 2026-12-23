@@ -264,7 +264,8 @@ pub fn array(sched: &Scheduler<'_>, s: &Session, name: &str, t: i64) -> Value {
     let logic = || None;
     let bands = || {
         s.document()
-            .and_then(|d| deep_canvas::columns::map(d.get("arrays")?.get(name)?, t, None, false))
+            .and_then(|d| d.get("arrays")?.get(name))
+            .and_then(|a| deep_canvas::columns::map(a, a, t, None, false))
             .map(|m| json!(m.values))
     };
     n.or(x).or_else(logic).or_else(bands).unwrap_or(Value::Null)
