@@ -6,11 +6,12 @@ use std::collections::BTreeSet;
 
 use deep_canvas_scene3d::label::{PAGE, PAGES};
 use deep_canvas_scene3d::scene::Scene;
+use deep_gpu::device::Device;
 
 use crate::mesh::FLOATS;
 use crate::{
-    env, local, shadow, PassSet, Planted, SolidRecord, CULLED_ITEMS, DEPTH, IDS, IDS_MS, LINEAR,
-    MSAA,
+    env, local, oit, shadow, PassSet, Planted, Renderer, SolidRecord, CULLED_ITEMS, DEPTH, IDS,
+    IDS_MS, LINEAR, MSAA,
 };
 
 /// wgpu's two buffers that validate indirect draws, made at a device's first: 1 MiB each.
@@ -21,6 +22,61 @@ const INDIRECT_VALIDATION: u64 = 2 << 20;
 pub struct Held {
     pub per_px: f64,
     pub fixed: u64,
+}
+
+impl Renderer {
+    pub fn free_targets(&mut self, device: &Device) {
+        self.targets = None;
+        self.pre_tone = None;
+        self.post_bind = None;
+        self.output_written = None;
+        self.oit = oit::Oit::new(&device.device);
+        (self.resolved, self.toned_bind, self.print_source) = (None, None, None);
+        self.glass = None;
+        self.op_binds.clear();
+        self.outlines.binds = None;
+        self.subsurface = None;
+        self.pyramid = None;
+        self.ao.free_targets();
+        self.rays.frame = None;
+        self.hidden.iter_mut().for_each(|h| h.rest());
+        self.flarer.iter_mut().for_each(|f| f.rest());
+        self.shafter.iter_mut().for_each(|s| s.rest());
+        self.volumer.iter_mut().for_each(|v| v.rest());
+        self.data_volumer.iter_mut().for_each(|v| v.rest());
+        self.doffer.iter_mut().for_each(|d| d.rest());
+        self.toner.iter_mut().for_each(|t| t.rest());
+        if let Some(printer) = &self.printer {
+            printer.lock().unwrap_or_else(|e| e.into_inner()).rest();
+        }
+        self.maps.set_views(Default::default());
+        let sets = self.batches.values_mut().flat_map(|b| &mut b.solids);
+        for cull in sets.filter_map(|(_, s)| s.cull.as_mut()) {
+            cull.ao_shaded = None;
+        }
+        (self.emission_frame, self.normal_frame) = (None, None);
+        let core = &mut self.core;
+        (core.velocity, core.emission, core.normal) = (None, None, None);
+        if let Some(hdr) = &mut self.hdr_pass {
+            hdr.binds.clear();
+        }
+        self.shadow.view = None;
+        (self.cascaded.texture, self.cascaded.keys) = (None, [None; 4]);
+        self.locals.rest();
+        self.colored.ensure(device, false, 0, 0);
+        self.forget_encodings();
+        self.rebind_lights(device);
+        if let Some(mirror) = &mut self.mirrorer {
+            mirror.free_targets(device);
+        }
+        if let Some(water) = &mut self.waterer {
+            water.free_targets();
+        }
+        for view in self.views.values_mut() {
+            view.free_targets(device);
+        }
+        self.reflections.free_targets(device);
+    }
 }
 
 fn texel(f: wgpu::TextureFormat) -> u64 {
@@ -86,7 +142,7 @@ fn view(scene: &Scene, planted: &Planted, recorded: PassSet) -> Held {
     let records = solids * std::mem::size_of::<SolidRecord>() as u64;
     let map = u64::from(shadow::SIZE).pow(2) * texel(shadow::FORMAT);
     let shadows = if scene.cascaded() {
-        4 * map
+        u64::from(shadow::cascade_layers(scene)) * map
     } else if scene.sun.as_ref().is_some_and(|s| s.shadow) {
         map
     } else {
