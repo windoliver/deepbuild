@@ -58,21 +58,21 @@ fn half_luminance(slot: u32) -> f32 {
 @compute @workgroup_size(1)
 fn stop_cs(@builtin(global_invocation_id) id: vec3<u32>) {
     let first = id.xy * TILE;
-    if first.x >= params.size.x || first.y >= params.size.y {
+    if !in_tile(first) {
         return;
     }
-    let at = tile_of(first);
+    let at = tile_of(batch.zw + first);
     if tiles[at].stopped != 0u {
         return;
     }
-    let last = min(first + vec2<u32>(TILE), params.size.xy);
+    let last = min(first + vec2<u32>(TILE), min(params.tile.xy, params.size.xy - batch.zw));
     var apart = 0.0;
     var mean = vec2<f32>(0.0);
     var count = 0.0;
     for (var y = first.y; y < last.y; y++) {
         for (var x = first.x; x < last.x; x++) {
-            let slot = y * params.size.x + x;
-            let both = vec2<f32>(half_luminance(slot), half_luminance(slot + params.size.x * params.size.y));
+            let slot = tile_index(vec2<u32>(x, y));
+            let both = vec2<f32>(half_luminance(slot), half_luminance(slot + params.tile.x * params.tile.y));
             let logs = log(both + LOG_FLOOR);
             apart += abs(logs.x - logs.y);
             mean += both;
@@ -85,5 +85,5 @@ fn stop_cs(@builtin(global_invocation_id) id: vec3<u32>) {
         error = 0.5 * abs(logs.x - logs.y);
     }
     let passes = select(0u, tiles[at].passes + 1u, error <= params.stop.x);
-    tiles[at] = Tile(batch.z, passes, error, select(0u, 1u, passes >= PASSES));
+    tiles[at] = Tile(batch.x + batch.y, passes, error, select(0u, 1u, passes >= PASSES));
 }
