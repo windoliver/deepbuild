@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file builds deep-show with cargo into this checkout's target/ and copies it out, so a sibling's build could swap it mid-copy; page.test.ts and untouched.test.ts also play the export in headless Chrome with WebGPU", "timed": [], "slow": ["page.test.ts", "untouched.test.ts", "window.test.ts"] }
