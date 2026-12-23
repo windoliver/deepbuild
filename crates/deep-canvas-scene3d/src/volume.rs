@@ -6,7 +6,8 @@ use serde_json::{json, Map, Value};
 
 use crate::look::Look3;
 use crate::medium::Proof;
-use crate::scene::{num, Affine3, Assets, Refused};
+use crate::scene::{num, Affine3, Assets, Refused, Scene};
+use crate::sky::{self, Sky};
 use crate::spec::{item, p, ranged, Spec, S};
 
 pub const KIND: &str = "volume@1";
@@ -21,6 +22,22 @@ pub struct Froxels {
     pub cells: [u32; 2],
     pub slices: u32,
     pub range: f64,
+}
+
+impl Froxels {
+    const USUAL: Froxels = Froxels {
+        cells: [160, 90],
+        slices: 64,
+        range: 100.0,
+    };
+}
+
+impl Scene {
+    pub fn froxels(&self) -> Option<Froxels> {
+        let fogged = |v: &Volume| matches!(v.kind, Kind::Fog(_)) && self.camera.draws(&v.id);
+        (self.sky.as_ref().and_then(|s| s.froxels))
+            .or_else(|| (self.media.items.iter().any(fogged)).then_some(Froxels::USUAL))
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -169,6 +186,7 @@ pub(crate) fn media<'a>(
     map: &Map<String, Value>,
     items: Vec<Volume>,
     puffs: impl Iterator<Item = &'a str>,
+    sky: Option<&Sky>,
 ) -> Result<Media, Refused> {
     let class_doc: Value = ["profile", "budget"]
         .iter()
@@ -188,6 +206,13 @@ pub(crate) fn media<'a>(
                 path: "budget/volumes".into(),
             });
         }
+    }
+    let fogged = items.iter().any(|v| matches!(v.kind, Kind::Fog(_)));
+    if let Some(s) = sky.filter(|s| fogged && s.fog == sky::Fog::Background) {
+        return Err(Refused {
+            code: "out_of_range",
+            path: format!("items/{}/params/fog", s.id),
+        });
     }
     let stand_ins = puffs
         .filter_map(|p| {
@@ -301,7 +326,7 @@ pub fn froxels(v: Option<&Value>, path: &str) -> Result<Option<Froxels>, Refused
         Some(_) => return Err(bad("")),
     };
     let cells = match v.get("cells") {
-        None => [160, 90],
+        None => Froxels::USUAL.cells,
         Some(c) => {
             let a = c
                 .as_array()
@@ -319,14 +344,14 @@ pub fn froxels(v: Option<&Value>, path: &str) -> Result<Option<Froxels>, Refused
         }
     };
     let slices = match v.get("slices") {
-        None => 64,
+        None => Froxels::USUAL.slices,
         Some(s) => s
             .as_u64()
             .filter(|n| (1..=255).contains(n))
             .ok_or_else(|| bad("/slices"))? as u32,
     };
     let range = match v.get("range") {
-        None => 100.0,
+        None => Froxels::USUAL.range,
         Some(r) => num(Some(r))
             .filter(|r| *r > 0.0)
             .ok_or_else(|| bad("/range"))?,

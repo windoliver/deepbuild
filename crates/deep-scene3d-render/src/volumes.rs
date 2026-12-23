@@ -117,7 +117,7 @@ fn sky_fog(scene: &Scene) -> bool {
 }
 
 fn plan(scene: &Scene, off: bool, traced: bool, planted: Planted) -> Plan<'_> {
-    let froxels = scene.sky.as_ref().and_then(|s| s.froxels);
+    let froxels = scene.froxels();
     let seen = || {
         scene
             .media

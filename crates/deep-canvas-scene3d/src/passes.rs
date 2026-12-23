@@ -80,7 +80,8 @@ pub fn on(pass: &str) -> Option<PassOn> {
         MIRROR_PASS => |doc, _| surfaced(doc, "mirror") || surfaced(doc, "water"),
         WATER_PASS => |doc, _| surfaced(doc, "water"),
         SHAFTS_PASS => |doc, _| {
-            sky(doc).is_some_and(|s| present(param(s, "shafts")) && !present(param(s, "froxels")))
+            sky(doc).is_some_and(|s| present(param(s, "shafts")))
+                && !froxels(doc)
                 && drawn(doc).any(|i| kind(i).starts_with("light.") && flag(i, "shadow"))
         },
         FROXEL_PASS => |doc, _| drawn_in(doc) && froxels(doc),
@@ -221,7 +222,12 @@ fn sky(doc: &Value) -> Option<&Value> {
 }
 
 fn froxels(doc: &Value) -> bool {
-    sky(doc).is_some_and(|s| param(s, "froxels").is_some_and(Value::is_object))
+    let named = |s: &Value| param(s, "froxels").is_some_and(Value::is_object);
+    sky(doc).is_some_and(named)
+        || drawn(doc).any(|i| {
+            kind(i) == "volume@1"
+                && matches!(param(i, "kind").and_then(Value::as_str), None | Some("fog"))
+        })
 }
 
 fn drawn_in(doc: &Value) -> bool {

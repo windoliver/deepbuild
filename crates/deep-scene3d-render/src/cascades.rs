@@ -46,8 +46,7 @@ impl Renderer {
         self.counts.cascade_splits.clear();
         let size = shadow::SIZE * self.shadow_scale.max(1);
         let colored_on = self.colored_on(device, scene);
-        let froxels = (scene.sky.as_ref().and_then(|s| s.froxels))
-            .map(|g| air::size(Some(volumes::layout(g).0)));
+        let froxels = (scene.froxels()).map(|g| air::size(Some(volumes::layout(g).0)));
         let side = froxels.map_or(size, |f| size.max(f[0]).max(f[1]));
         if self.colored.ensure(device, colored_on, side) {
             self.cascaded.keys = [None; 4];

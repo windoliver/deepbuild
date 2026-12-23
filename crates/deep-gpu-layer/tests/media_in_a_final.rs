@@ -743,3 +743,45 @@ fn a_fog_a_cloud_and_a_smoke_their_camera_leaves_out_are_not_in_its_live_picture
         assert!(moved > 0.05, "{drawn} shows when it is drawn: {seen:.5?}");
     }
 }
+
+#[test]
+fn a_fog_volume_is_drawn_live_in_a_scene_that_names_no_grid() {
+    let plain = sky(SKY).1;
+    let with = |field: &str, value: Value| {
+        let mut sky = plain.clone();
+        sky["params"][field] = value;
+        Some(sky)
+    };
+    let scene = |sky: Option<Value>, left: &[&str], fogged: bool| {
+        let mut items = vec![
+            leaving_out(left, straight_on(0.05, 40.0, 5.0)),
+            sun(),
+            gray(),
+            block("wall", [20.0, 20.0, 0.2], [0.0, 0.0, -1.2]),
+        ];
+        items.extend(sky.map(|sky| ("sky", sky)));
+        items.extend(fogged.then(|| fog("haze", 2.0, TINT, [0.0; 3])));
+        document(items)
+    };
+    let run = Run::of("no-grid");
+    let named = json!({"cells": [160, 90], "slices": 64, "range": 100});
+    let [asked, unasked, left_out, clear, bare, bare_clear] = run
+        .means(&[
+            (Shot::Live, scene(with("froxels", named), &[], true)),
+            (Shot::Live, scene(Some(plain.clone()), &[], true)),
+            (Shot::Live, scene(Some(plain.clone()), &["haze"], true)),
+            (Shot::Live, scene(Some(plain.clone()), &[], false)),
+            (Shot::Live, scene(None, &[], true)),
+            (Shot::Live, scene(None, &[], false)),
+        ])
+        .try_into()
+        .expect("six pictures");
+    let through = |c: [f64; 3]| c.map(|c| c * (-1_f64).exp());
+    alike("a fog under a sky with no grid", unasked, asked, 1e-6);
+    alike("a fog its camera leaves out", left_out, clear, 1e-6);
+    alike("a wall through it", unasked, through(clear), 0.1);
+    alike("a wall with no sky at all", bare, through(bare_clear), 0.1);
+    let mist = scene(with("fog", json!("background")), &[], true);
+    let refused = run.replies(&[(Shot::Live, mist)]).remove(0).unwrap_err();
+    assert_eq!(refused["reason"], "items/sky/params/fog");
+}

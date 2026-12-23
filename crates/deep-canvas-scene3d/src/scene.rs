@@ -2507,7 +2507,7 @@ fn evaluate_one(
     let puff_ids = layers
         .iter()
         .flat_map(|l| l.puffs.iter().map(|p| p.id.as_str()));
-    let media = crate::volume::media(map, volume_items, puff_ids)?;
+    let media = crate::volume::media(map, volume_items, puff_ids, sky.as_ref())?;
     // Puffs past the document's cap are refused, never dropped (#422).
     let cap = map
         .get("budget")

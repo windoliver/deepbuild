@@ -1,5 +1,6 @@
 use deep_canvas_scene3d::look::Look3;
-use deep_canvas_scene3d::{spec, volume};
+use deep_canvas_scene3d::module::{FROXEL_PASS, SHAFTS_PASS};
+use deep_canvas_scene3d::{passes, spec, volume};
 use serde_json::{json, Value};
 
 fn read(params: &Value) -> Result<volume::Kind, String> {
@@ -51,4 +52,19 @@ fn a_sky_declares_the_froxels_its_fog_volumes_draw_in() {
     let froxels = sky.params.iter().find(|p| p.name == "froxels").unwrap();
     let read = volume::froxels(Some(&froxels.sweep.1), "sky").unwrap();
     assert_eq!(read.map(|f| f.slices), Some(48));
+}
+
+#[test]
+fn a_fog_volume_brings_the_grid_that_draws_it_and_ends_the_shafts_own_march() {
+    let on = |volume: Value| {
+        let doc = json!({"items": {
+            "sky": {"kind": "sky@1", "params": {"shafts": {"lights": ["sun"]}}},
+            "sun": {"kind": "light.sun@1", "params": {"shadow": true}},
+            "it": {"kind": "volume@1", "params": volume},
+        }});
+        [FROXEL_PASS, SHAFTS_PASS].map(|pass| passes::on(pass).unwrap()(&doc, &json!({})))
+    };
+    assert_eq!(on(json!({"kind": "fog"})), [true, false]);
+    assert_eq!(on(json!({})), [true, false]);
+    assert_eq!(on(json!({"kind": "cloud"})), [false, true]);
 }
