@@ -1739,6 +1739,84 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
             reads: None,
             fixture: json!({"it": item("tree@1", json!({"seed": 1, "levels": 3, "length": 2, "radius": 0.1, "leaves": {"per_twig": 4, "size": 0.1}, "paint": {"fill": {"role": "accent"}}}))}),
         },
+        crate::road::KIND => Spec {
+            kind: crate::road::KIND,
+            module: "scene3d",
+            params: vec![
+                p(
+                    "lines",
+                    "[{curve, width, lanes, lane, kind}] ≤ 256",
+                    "",
+                    Value::Null,
+                    G,
+                    json!([{"curve": "rail"}]),
+                    json!([{"curve": "rail", "width": 5}]),
+                )
+                .takes("[{curve: curve ID, width?: m, lanes?: u8, lane?: m = 3.5, kind?: street | path = street}] ≤ 256"),
+                ranged(
+                    p("join", "m", "m", json!(0.5), G, json!(0.5), json!(1)),
+                    0.0,
+                    100.0,
+                ),
+                p(
+                    "bank",
+                    "deg | expression over u",
+                    "deg",
+                    json!(0),
+                    G,
+                    json!(0),
+                    json!(4),
+                )
+                .takes("deg | expr"),
+                p(
+                    "kerb",
+                    "{height, width} | none",
+                    "m",
+                    Value::Null,
+                    G,
+                    json!({"height": 0.15, "width": 0.3}),
+                    json!("none"),
+                )
+                .takes("{height?: m = 0.15, width?: m = 0.3} | none"),
+                p(
+                    "pavement",
+                    "{width} | none",
+                    "m",
+                    Value::Null,
+                    G,
+                    json!({"width": 2}),
+                    json!("none"),
+                )
+                .takes("{width?: m = 2} | none"),
+                ranged(
+                    p("corner", "m", "m", json!(4), G, json!(4), json!(2)),
+                    0.0,
+                    1000.0,
+                ),
+                p(
+                    "crossings",
+                    "[{line, at, width}]",
+                    "",
+                    json!([]),
+                    G,
+                    json!([]),
+                    json!([{"line": 0, "at": 0.5}]),
+                )
+                .takes("[{line: integer, at: 0..1, width?: m = 4}]"),
+                ranged(
+                    p("segment", "m", "m", json!(2000), G, json!(2000), json!(10)),
+                    10.0,
+                    1_000_000.0,
+                ),
+                shade(),
+                paint(),
+            ],
+            reads: None,
+            fixture: json!({
+                "rail": item("curve@1", json!({"points": [[-20, 0, 0], [0, 0, 2], [20, 0, 0]], "mode": "catmull_rom"})),
+                "it": item(crate::road::KIND, json!({"lines": [{"curve": "rail"}], "paint": {"fill": {"role": "muted"}}})),
+            }),
+        },
         "plate@1" => Spec {
             kind: "plate@1",
             module: "scene3d",
@@ -2085,6 +2163,7 @@ pub const SCENE3D: [&str; 30] = [
     "hull@1",
     "surface@1",
     "tree@1",
+    crate::road::KIND,
     "curve@1",
     "mesh.asset@1",
     "mesh.sequence@1",

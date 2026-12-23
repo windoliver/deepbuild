@@ -29,6 +29,7 @@ pub fn of(kind: &str) -> Option<&'static str> {
         "display@1" => "a screen in a bezel that shows an inset view, sized in meters",
         "inset@1" => "2D content set into a part's face or cast onto the surfaces it names, or a view of the same document from another camera",
         "hull@1" => "the convex hull of a set of points or of another item's parts",
+        "road@1" => "paves curves as roads with kerbs, pavements, crossings and junctions, banked in bends, with a walk graph",
         "surface@1" => "a surface from formulas in u and v, or an implicit one, with grid lines and colors",
         "tree@1" => "a branching tree grown from a seed: levels, length, radius, split angle and gravity",
         "curve@1" => "a smooth path through points in 3D that tubes, sweeps, cameras and objects follow",

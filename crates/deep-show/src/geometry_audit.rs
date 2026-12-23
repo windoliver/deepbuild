@@ -306,7 +306,7 @@ fn placed_solids(
                     }));
                     continue;
                 }
-                let (shapes, ends) = built_shapes(doc, item, mesh, m);
+                let (shapes, ends) = built_shapes(doc, id, item, mesh, m);
                 (shapes, ends, built.seat(item, m))
             }
             "mesh.asset@1" => {

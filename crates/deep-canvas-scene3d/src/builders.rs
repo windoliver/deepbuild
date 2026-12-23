@@ -12,7 +12,7 @@ use crate::curve::{self, Sampled};
 use crate::geom::{add, area2, cross, dot, length, scale, sub, triangulate, unit, Mesh, V2, V3};
 
 /// The builder kinds, as documents name them.
-pub const KINDS: [&str; 12] = [
+pub const KINDS: [&str; 13] = [
     "hull@1",
     "slab@1",
     "lathe@1",
@@ -24,6 +24,7 @@ pub const KINDS: [&str; 12] = [
     "display@1",
     "surface@1",
     "tree@1",
+    crate::road::KIND,
     // #1781: the fixture builder, whose kind only a test build registers.
     crate::attrs::FIXTURE,
 ];
@@ -261,7 +262,7 @@ pub fn build(kind: &str, params: &Value, ctx: &Ctx<'_>) -> Result<Mesh, Fault> {
         "ball@1" => ball(params, ctx.plants)?,
         "coil@1" => coil(params)?,
         "plate@1" if crate::terrain::of_params(params).is_some() => {
-            crate::terrain::built(params, ctx.planted)?
+            crate::terrain::built(&crate::road::items_of(ctx.doc), ctx.id, params, ctx.planted)?
         }
         "plate@1" => plate(params)?,
         "display@1" => display(params)?,
@@ -275,6 +276,10 @@ pub fn build(kind: &str, params: &Value, ctx: &Ctx<'_>) -> Result<Mesh, Fault> {
             ctx.pool,
         )?,
         "tree@1" => crate::tree::build(params, ctx.plants.tree)?,
+        crate::road::KIND => {
+            let get = crate::road::items_of(ctx.doc);
+            crate::road::built(&get, params, ctx.planted)?.mesh.clone()
+        }
         crate::attrs::FIXTURE => slab(&crate::attrs::fixture_box(), ctx)?,
         _ => return Err("kind".into()),
     };
@@ -459,7 +464,12 @@ pub fn counts(kind: &str, params: &Value, ctx: &Ctx<'_>) -> Result<(u64, u64), F
             tube_count(&coil_tube(params)?, &p)?
         }
         "plate@1" if crate::terrain::of_params(params).is_some() => {
-            return crate::terrain::counted(params, ctx.planted)
+            return crate::terrain::counted(
+                &crate::road::items_of(ctx.doc),
+                ctx.id,
+                params,
+                ctx.planted,
+            )
         }
         "plate@1" => plate_count(params)?,
         "display@1" => {
@@ -474,6 +484,11 @@ pub fn counts(kind: &str, params: &Value, ctx: &Ctx<'_>) -> Result<(u64, u64), F
         }
         "surface@1" => crate::surface::counts(params)?,
         "tree@1" => crate::tree::counts(params)?,
+        crate::road::KIND => {
+            let road = crate::road::built(&crate::road::items_of(ctx.doc), params, ctx.planted)?;
+            let m = &road.mesh;
+            (m.positions.len() as u64, m.triangles() as u64)
+        }
         crate::attrs::FIXTURE => match slab_shape(&crate::attrs::fixture_box(), ctx)? {
             SlabShape::Levels(levels, _) => layered_count(&levels),
             SlabShape::Along(section, path) => sweep_count(&section, &path),
@@ -1977,7 +1992,7 @@ fn annotate(m: &mut Mesh, kind: &str, p: &Value, ctx: &Ctx<'_>) -> Result<(), Fa
         m.values.insert("volume".into(), v);
     }
     // A tree keeps its capsule chain per branch (#1636).
-    if kind != "tree@1" && kind != "hull@1" {
+    if !["tree@1", "hull@1", crate::road::KIND].contains(&kind) {
         m.true_shape = true_shape(kind, p, lo, hi)?;
     }
     // uv0 in metres (Builder: uv); uv1 from the builder's own charts where it has known ones.

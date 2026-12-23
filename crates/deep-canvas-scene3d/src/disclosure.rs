@@ -12,7 +12,40 @@ const CARD: [f64; 2] = [220.0, 64.0];
 pub fn part(kind: &str) -> bool {
     kind == "mesh.asset@1"
         || (crate::scene::is_3d(kind)
+            && kind != crate::road::KIND
             && !matches!(kind, "mark.text@1" | "mark.line@1" | "mark.point@1"))
+}
+
+pub fn paved<'d>(doc: &'d Value, id: &str, planted: Option<&str>) -> Vec<(String, &'d str)> {
+    let item = doc.get("items").and_then(|i| i.get(id));
+    let Some(item) = item.filter(|i| i.get("kind") == Some(&json!(crate::road::KIND))) else {
+        return Vec::new();
+    };
+    let params = item.get("params").unwrap_or(&Value::Null);
+    let own = certainty::mark(doc, id).map_or("documented", |m| m.kind);
+    let known = crate::road::documented(&crate::road::items_of(doc), params, planted);
+    (known.into_iter())
+        .map(|(part, known)| (part, if known { own } else { "inferred" }))
+        .collect()
+}
+
+fn paved_as<'d>(doc: &'d Value, id: &str) -> Option<&'d str> {
+    let marks = paved(doc, id, None);
+    let guessed = marks.iter().find(|(_, kind)| *kind == "inferred");
+    guessed.or(marks.first()).map(|(_, kind)| *kind)
+}
+
+fn kinds(doc: &Value, cover: &BTreeMap<String, f64>) -> Vec<&'static str> {
+    let min = certainty::disclosure(doc).min_cover;
+    let own = certainty::shown(doc, cover);
+    let seen = cover.iter().filter(|(_, share)| **share >= min);
+    let paving: Vec<&str> = seen
+        .flat_map(|(id, _)| paved(doc, id, None))
+        .map(|(_, kind)| kind)
+        .collect();
+    let mut all = certainty::KINDS.to_vec();
+    all.retain(|k| own.contains(k) || paving.contains(k));
+    all
 }
 
 pub fn cover(size: [u32; 2], ids: &[u8], picks: &BTreeMap<u32, String>) -> BTreeMap<String, f64> {
@@ -68,7 +101,7 @@ pub fn shown(doc: &Value, cover: &BTreeMap<String, f64>) -> Shown {
         return Shown::default();
     }
     let d = certainty::disclosure(doc);
-    let kinds = certainty::shown(doc, cover);
+    let kinds = kinds(doc, cover);
     let line = (d.line() && !kinds.is_empty()).then(|| certainty::line_text(&kinds));
     let mut badges = Vec::new();
     let cards = doc.get("items").and_then(Value::as_object);
@@ -82,7 +115,7 @@ pub fn shown(doc: &Value, cover: &BTreeMap<String, f64>) -> Shown {
         let on = cover
             .iter()
             .any(|(part, share)| *share > 0.0 && under(doc, part, anchor));
-        let kind = certainty::mark(doc, anchor).map(|m| m.kind);
+        let kind = paved_as(doc, anchor).or(certainty::mark(doc, anchor).map(|m| m.kind));
         if let Some(kind) = kind.filter(|k| on && certainty::BADGED.contains(k)) {
             badges.push((id.clone(), certainty::label(kind).to_string()));
         }

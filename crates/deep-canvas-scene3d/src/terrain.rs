@@ -5,14 +5,16 @@
 //! queries all read these samples split that one way ([`deep_canvas::heights`]), so they agree
 //! everywhere on a cell. The size cap counts samples: size ÷ spacing is at most 4,096 a side.
 
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, RwLock};
 
 use deep_canvas::expr::{Expr, Nothing, V};
-use deep_canvas::heights::Heights;
-use serde_json::Value;
+use deep_canvas::heights::{Cut, Heights};
+use serde_json::{json, Value};
 
 use crate::builders::Fault;
 use crate::geom::{add, cross, dot, scale, sub, unit, Mesh, V3};
+use crate::road::Get;
 
 /// The most cells a plate takes a side: 4,097 samples.
 pub const MAX_CELLS: u64 = 4096;
@@ -31,7 +33,10 @@ pub struct Terrain {
     pub cols: usize,
     pub rows: usize,
     pub h: Vec<f64>,
+    pub cut: Option<Arc<Cut>>,
 }
+
+pub const MEETS: &str = "meets";
 
 pub type Reader = Box<dyn Fn(&str) -> Option<Vec<u8>> + Send + Sync>;
 // fixed: the host's store reader, set once as it starts
@@ -284,6 +289,7 @@ pub fn build(params: &Value, cap_in_metres: bool) -> Result<Terrain, Fault> {
             cols,
             rows,
             h: h?,
+            cut: None,
         });
     }
     let f = field(t)?;
@@ -303,17 +309,82 @@ pub fn build(params: &Value, cap_in_metres: bool) -> Result<Terrain, Fault> {
         cols,
         rows,
         h,
+        cut: None,
     })
+}
+
+pub fn of_item(
+    get: Get<'_, '_>,
+    id: &str,
+    params: &Value,
+    planted: Option<&str>,
+) -> Result<Terrain, Fault> {
+    match crate::road::meets::of(get, id, params, planted)? {
+        Some(met) => Ok(met.terrain.clone()),
+        None => build(params, planted == Some(CAP_IN_METRES)),
+    }
+}
+
+pub fn samples<'a>(m: &'a Mesh, cols: usize, rows: usize) -> Option<&'a [V3]> {
+    let beside = (m.outputs.get(MEETS)).and_then(|v| v.get("points")?.as_u64());
+    let n = cols * rows;
+    (m.positions.len() == n + beside.unwrap_or(0) as usize).then(|| &m.positions[..n])
+}
+
+pub fn apart(m: &Mesh) -> Option<(Mesh, Value)> {
+    let read = m.outputs.get(MEETS)?;
+    let beside = read.get("points")?.as_u64()? as usize;
+    let n = m.positions.len().checked_sub(beside)?;
+    let mut own = m.clone();
+    own.outputs.remove(MEETS);
+    own.positions.truncate(n);
+    own.normals.truncate(n);
+    own.uv0.truncate(n);
+    own.uv1.truncate(n);
+    own.attributes.values_mut().for_each(|v| v.truncate(n));
+    let (mut kept, mut edge): (Vec<u32>, Vec<u32>) = Default::default();
+    let mut faces = Vec::new();
+    for (t, corners) in m.indices.chunks_exact(3).enumerate() {
+        match corners.iter().all(|i| (*i as usize) < n) {
+            true => {
+                kept.extend(corners);
+                faces.push(m.faces[t]);
+            }
+            false => edge.extend(corners),
+        }
+    }
+    own.indices = kept;
+    own.faces = faces;
+    let edge = json!({"positions": m.positions[n..], "indices": edge});
+    Some((own, json!({"key": read["key"], "edge": edge})))
 }
 
 /// The builder: the drawn plate, split along the other diagonal under the planted builder; the
 /// cap read in metres under the planted cap.
-pub fn built(params: &Value, planted: Option<&str>) -> Result<Mesh, Fault> {
-    let t = build(params, planted == Some(CAP_IN_METRES))?;
+pub fn built(
+    get: Get<'_, '_>,
+    id: &str,
+    params: &Value,
+    planted: Option<&str>,
+) -> Result<Mesh, Fault> {
+    let met = crate::road::meets::of(get, id, params, planted)?;
+    let own;
+    let t = match &met {
+        Some(met) => &met.terrain,
+        None => {
+            own = build(params, planted == Some(CAP_IN_METRES))?;
+            &own
+        }
+    };
     let mut m = t.mesh(planted == Some(OTHER_DIAGONAL));
+    if let Some(met) = &met {
+        let points = t.cut.as_ref().map_or(0, |c| c.points.len());
+        let read = json!({"key": met.key.hex(), "points": points});
+        m.outputs.insert(MEETS.into(), read);
+    }
     // #1381: its horizon table, when it asks for one, baked with it once per content key.
     if let Some(texels) = crate::horizon::asked(params)? {
-        m.horizon = Some(std::sync::Arc::new(crate::horizon::of_terrain(&t, texels)));
+        m.horizon = Some(std::sync::Arc::new(crate::horizon::of_terrain(t, texels)));
     }
     Ok(m)
 }
@@ -331,7 +402,15 @@ pub fn places(kind: &str, params: &Value, m: &Mesh) -> Option<Vec<[f64; 2]>> {
 
 /// Its vertex and triangle counts from its params alone, its own cap in samples in place of a
 /// builder's vertex cap.
-pub fn counted(params: &Value, planted: Option<&str>) -> Result<(u64, u64), Fault> {
+pub fn counted(
+    get: Get<'_, '_>,
+    id: &str,
+    params: &Value,
+    planted: Option<&str>,
+) -> Result<(u64, u64), Fault> {
+    if let Some(met) = crate::road::meets::of(get, id, params, planted)? {
+        return Ok(crate::road::meets::counts(&met.terrain));
+    }
     let t = of_params(params).ok_or_else(|| bad(""))?;
     let (_, [cols, rows]) = grid(t, planted == Some(CAP_IN_METRES))?;
     Ok(((cols * rows) as u64, 2 * ((cols - 1) * (rows - 1)) as u64))
@@ -342,6 +421,7 @@ impl Terrain {
     pub fn heights(&self, centre: V3) -> Heights {
         Heights::new(centre, self.size, self.cols, self.rows, self.h.clone())
             .unwrap_or_else(|| unreachable!("a built terrain has 2 × 2 finite samples or more"))
+            .cut_by(self.cut.clone())
     }
 
     /// The drawn plate: a vertex per sample, two triangles per cell split as the surface is (the
@@ -355,9 +435,27 @@ impl Terrain {
             }
         }
         let at = |c: usize, r: usize| (r * self.cols + c) as u32;
+        let cut = self.cut.as_deref();
+        for p in cut.iter().flat_map(|c| &c.points) {
+            m.vertex(*p, [0.0, 1.0, 0.0]);
+        }
         for r in 0..self.rows - 1 {
             for c in 0..self.cols - 1 {
                 let face = (r * (self.cols - 1) + c) as u32;
+                if let Some(cut) = cut {
+                    let whole = [
+                        [at(c, r), at(c, r + 1), at(c + 1, r)],
+                        [at(c, r + 1), at(c + 1, r + 1), at(c + 1, r)],
+                    ];
+                    for (k, own) in whole.iter().enumerate() {
+                        let kept = cut.halves.get(&(2 * face + k as u32));
+                        let own = std::slice::from_ref(own);
+                        for [a, b, c] in kept.map_or(own, Vec::as_slice) {
+                            m.tri(*a, *b, *c, face);
+                        }
+                    }
+                    continue;
+                }
                 let (p00, p01, p10, p11) = (at(c, r), at(c, r + 1), at(c + 1, r), at(c + 1, r + 1));
                 if other_diagonal {
                     m.tri(p00, p01, p11, face);
@@ -444,9 +542,10 @@ pub fn tiles(
     let levels = lod_levels(params);
     let t = of_params(params)?;
     let (_, [cols, rows]) = grid(t, false).ok()?;
-    if levels < 2 || full.positions.len() != cols * rows || full.normals.len() != cols * rows {
+    if levels < 2 || full.normals.len() != full.positions.len() {
         return None;
     }
+    samples(full, cols, rows)?;
     let spacing = t.get("spacing").and_then(Value::as_f64).unwrap_or(1.0);
     let tile = t.get("tile").and_then(Value::as_f64).unwrap_or(64.0);
     let mut tc = (cells(tile, spacing) as usize).next_multiple_of(1 << (levels - 1));
@@ -458,7 +557,14 @@ pub fn tiles(
     if let Some((_, tiles)) = made.lock().ok()?.iter().find(|(k, _)| *k == key) {
         return Some(tiles.clone());
     }
-    let tiles = Arc::new(Plate { full, cols, rows }.tiles(tc, levels, hash));
+    let cut = recut(full, cols, rows);
+    let plate = Plate {
+        full,
+        cols,
+        rows,
+        cut,
+    };
+    let tiles = Arc::new(plate.tiles(tc, levels, hash));
     if let Ok(mut m) = made.lock() {
         if m.len() >= 4 {
             m.remove(0);
@@ -473,9 +579,45 @@ struct Plate<'a> {
     full: &'a Mesh,
     cols: usize,
     rows: usize,
+    cut: BTreeMap<usize, Vec<[u32; 3]>>,
+}
+
+fn recut(full: &Mesh, cols: usize, rows: usize) -> BTreeMap<usize, Vec<[u32; 3]>> {
+    let samples = cols * rows;
+    if full.positions.len() == samples {
+        return BTreeMap::new();
+    }
+    let mut cells: Vec<u8> = vec![0; (cols - 1) * (rows - 1)];
+    let corners = |t: usize| [0, 1, 2].map(|k| full.indices[3 * t + k]);
+    for (t, face) in full.faces.iter().enumerate() {
+        let grid = corners(t).iter().all(|i| (*i as usize) < samples);
+        cells[*face as usize] += if grid { 1 } else { 3 };
+    }
+    let whole = |face: usize| cells[face] == 2;
+    let mut cut: BTreeMap<usize, Vec<[u32; 3]>> = (0..cells.len())
+        .filter(|face| !whole(*face))
+        .map(|face| (face, Vec::new()))
+        .collect();
+    for (t, face) in full.faces.iter().enumerate() {
+        if let Some(kept) = cut.get_mut(&(*face as usize)) {
+            kept.push(corners(t));
+        }
+    }
+    cut
 }
 
 impl Plate<'_> {
+    fn cut_in(
+        &self,
+        [c0, c1, r0, r1]: [usize; 4],
+    ) -> impl Iterator<Item = (usize, usize, &Vec<[u32; 3]>)> {
+        let across = self.cols - 1;
+        self.cut
+            .range(r0 * across..r1 * across)
+            .map(move |(face, kept)| (face % across, face / across, kept))
+            .filter(move |(c, ..)| (c0..c1).contains(c))
+    }
+
     fn h(&self, c: usize, r: usize) -> f64 {
         self.full.positions[r * self.cols + c][1]
     }
@@ -493,7 +635,8 @@ impl Plate<'_> {
                 // Each level's error is no lower than the finer one's (Level of detail: levels by
                 // error), so the coarsest within lod_px is the last.
                 let mut worst = 0.0f64;
-                (0..levels)
+                let met = self.cut_in([c0, c1, r0, r1]).next().is_some();
+                (0..if met { 1 } else { levels })
                     .take_while(|k| (c1 - c0) % (1 << k) == 0 && (r1 - r0) % (1 << k) == 0)
                     .map(|k| {
                         worst = worst.max(self.error([c0, c1, r0, r1], 1 << k));
@@ -507,9 +650,7 @@ impl Plate<'_> {
             key: hash,
             cols: self.cols as u32,
             rows: self.rows as u32,
-            xz: self
-                .full
-                .normals
+            xz: self.full.normals[..self.cols * self.rows]
                 .iter()
                 .map(|n| [n[0] as f32, n[2] as f32])
                 .collect(),
@@ -555,8 +696,11 @@ impl Plate<'_> {
                     })
                     .collect();
                 let ys = (r0..=r1).flat_map(|r| (c0..=c1).map(move |c| (c, r)));
-                let (lo, hi) = ys.fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), (c, r)| {
-                    (lo.min(self.h(c, r)), hi.max(self.h(c, r)))
+                let kept = self.cut_in([c0, c1, r0, r1]).flat_map(|(.., kept)| kept);
+                let beside = (kept.flatten()).map(|i| self.full.positions[*i as usize][1]);
+                let ys = ys.map(|(c, r)| self.h(c, r)).chain(beside);
+                let (lo, hi) = ys.fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), y| {
+                    (lo.min(y), hi.max(y))
                 });
                 let at = |c: usize, r: usize| self.full.positions[r * self.cols + c];
                 let (a, b) = (at(c0, r0), at(c1, r1));
@@ -605,19 +749,20 @@ impl Plate<'_> {
         let full = self.full;
         let (nc, nr) = ((c1 - c0) / s + 1, (r1 - r0) / s + 1);
         let mut m = Mesh::default();
-        let take = |m: &mut Mesh, i: usize, j: usize, down: f64| {
-            let (c, r) = (c0 + i * s, r0 + j * s);
-            let v = r * self.cols + c;
+        let place = |c: usize, r: usize| {
+            [
+                c as f64 / (self.cols - 1) as f64,
+                r as f64 / (self.rows - 1) as f64,
+            ]
+        };
+        let put = |m: &mut Mesh, v: usize, uv1: [f64; 2], down: f64| {
             let p = full.positions[v];
             m.positions.push([p[0], p[1] - down, p[2]]);
             m.normals.push(full.normals[v]);
             if let Some(u) = full.uv0.get(v) {
                 m.uv0.push(*u);
             }
-            m.uv1.push([
-                c as f64 / (self.cols - 1) as f64,
-                r as f64 / (self.rows - 1) as f64,
-            ]);
+            m.uv1.push(uv1);
             if let Some(t) = full.tangents.get(v) {
                 m.tangents.push(*t);
             }
@@ -626,14 +771,42 @@ impl Plate<'_> {
             }
             (m.positions.len() - 1) as u32
         };
+        let take = |m: &mut Mesh, i: usize, j: usize, down: f64| {
+            let (c, r) = (c0 + i * s, r0 + j * s);
+            put(m, r * self.cols + c, place(c, r), down)
+        };
         for j in 0..nr {
             for i in 0..nc {
                 take(&mut m, i, j, 0.0);
             }
         }
         let at = |i: usize, j: usize| (j * nc + i) as u32;
+        let cut = |i: usize, j: usize| {
+            let face = (r0 + j) * (self.cols - 1) + c0 + i;
+            s == 1 && self.cut.contains_key(&face)
+        };
+        let mut beside: BTreeMap<u32, u32> = BTreeMap::new();
+        for (c, r, kept) in self.cut_in([c0, c1, r0, r1]) {
+            let face = ((r - r0) * (nc - 1) + c - c0) as u32;
+            for t in kept {
+                let own = t.map(|v| {
+                    let (vc, vr) = (v as usize % self.cols, v as usize / self.cols);
+                    if vr < self.rows {
+                        return at(vc - c0, vr - r0);
+                    }
+                    *beside.entry(v).or_insert_with(|| {
+                        let uv1 = full.uv1.get(v as usize).copied().unwrap_or_default();
+                        put(&mut m, v as usize, uv1, 0.0)
+                    })
+                });
+                m.tri(own[0], own[1], own[2], face);
+            }
+        }
         for j in 0..nr - 1 {
             for i in 0..nc - 1 {
+                if cut(i, j) {
+                    continue;
+                }
                 let face = (j * (nc - 1) + i) as u32;
                 m.tri(at(i, j), at(i, j + 1), at(i + 1, j), face);
                 m.tri(at(i, j + 1), at(i + 1, j + 1), at(i + 1, j), face);

@@ -218,6 +218,7 @@ deep_kinds with op list also gives every other registry's entries, such as the e
 - plate@1: a flat or height-mapped surface from an outline or grid, such as terrain and its covers
 - display@1: a screen in a bezel that shows an inset view, sized in meters
 - hull@1: the convex hull of a set of points or of another item's parts
+- road@1: paves curves as roads with kerbs, pavements, crossings and junctions, banked in bends, with a walk graph
 - surface@1: a surface from formulas in u and v, or an implicit one, with grid lines and colors
 - tree@1: a branching tree grown from a seed: levels, length, radius, split angle and gravity
 - curve@1: a smooth path through points in 3D that tubes, sweeps, cameras and objects follow

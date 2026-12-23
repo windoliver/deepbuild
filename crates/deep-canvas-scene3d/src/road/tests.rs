@@ -1,0 +1,171 @@
+use serde_json::{json, Value};
+
+use super::pieces::tops;
+use super::{built, items_of, Road, IGNORES_MEETS, RUNS_TO_LINE_END};
+use crate::geom::V3;
+use crate::terrain;
+
+const NETWORKS: u64 = 60;
+
+struct Dice(u64);
+
+impl Dice {
+    fn next(&mut self) -> f64 {
+        self.0 = self
+            .0
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        ((self.0 >> 33) as f64) / f64::from(1u32 << 31)
+    }
+
+    fn between(&mut self, lo: f64, hi: f64) -> f64 {
+        lo + (hi - lo) * self.next()
+    }
+
+    fn one_in(&mut self, n: u32) -> bool {
+        self.next() * f64::from(n) < 1.0
+    }
+}
+
+fn network(seed: u64) -> Value {
+    let mut dice = Dice(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
+    for _ in 0..8 {
+        dice.next();
+    }
+    let rise = dice.between(0.0, 3.0);
+    let mut corner = |c: f64, r: f64| {
+        let (dx, dz) = (dice.between(-6.0, 6.0), dice.between(-6.0, 6.0));
+        json!([c * 70.0 + dx, dice.between(-rise, rise), r * 70.0 + dz])
+    };
+    let at: Vec<Vec<Value>> = (0..3)
+        .map(|r| {
+            (0..3)
+                .map(|c| corner(f64::from(c) - 1.0, f64::from(r) - 1.0))
+                .collect()
+        })
+        .collect();
+    let mut items = serde_json::Map::new();
+    let mut lines = Vec::new();
+    for r in 0..3 {
+        for c in 0..3 {
+            for (along, down) in [(1, 0), (0, 1)] {
+                if c + along > 2 || r + down > 2 || dice.one_in(4) {
+                    continue;
+                }
+                let id = format!("c{}", lines.len());
+                let ends = json!([at[r][c], at[r + down][c + along]]);
+                items.insert(
+                    id.clone(),
+                    json!({"kind": "curve@1", "params": {"points": ends}}),
+                );
+                let mut line = json!({"curve": id});
+                match dice.next() {
+                    x if x < 0.25 => line["kind"] = json!("path"),
+                    x if x < 0.5 => line["lanes"] = json!(1),
+                    x if x < 0.75 => line["width"] = json!(dice.between(4.0, 9.0)),
+                    _ => {}
+                }
+                lines.push(line);
+            }
+        }
+    }
+    let crossings: Vec<Value> = (0..lines.len())
+        .step_by(3)
+        .map(|line| json!({"line": line, "at": dice.next()}))
+        .collect();
+    items.insert(
+        "roads".into(),
+        json!({"kind": "road@1", "params": {"lines": lines, "crossings": crossings,
+               "corner": dice.between(0.5, 6.0), "segment": dice.between(20.0, 90.0)}}),
+    );
+    items.insert(
+        "land".into(),
+        json!({"kind": "plate@1", "params": {"meets": {"roads": ["roads"]}, "terrain": {"size": [260, 260],
+               "spacing": 2, "height": "4 * sin(position.x * 0.05) * cos(position.z * 0.04)"}}}),
+    );
+    json!({ "items": items })
+}
+
+fn paved(doc: &Value, planted: Option<&str>) -> std::sync::Arc<Road> {
+    built(&items_of(doc), &doc["items"]["roads"]["params"], planted).expect("the network paves")
+}
+
+fn over(t: &[V3; 3], x: f64, z: f64) -> Option<f64> {
+    let [a, b, c] = t;
+    let det = (b[0] - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (b[2] - a[2]);
+    let u = ((x - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (z - a[2])) / det;
+    let v = ((b[0] - a[0]) * (z - a[2]) - (x - a[0]) * (b[2] - a[2])) / det;
+    let inside = u > 1e-6 && v > 1e-6 && u + v < 1.0 - 1e-6;
+    inside.then(|| a[1] + u * (b[1] - a[1]) + v * (c[1] - a[1]))
+}
+
+fn middle(t: &[V3; 3]) -> V3 {
+    [0, 1, 2].map(|k| (t[0][k] + t[1][k] + t[2][k]) / 3.0)
+}
+
+fn paved_twice(road: &Road) -> Option<V3> {
+    let all = tops(&road.mesh, 0..road.mesh.triangles());
+    all.iter().map(|(_, t)| middle(t)).find(|p| {
+        all.iter()
+            .filter(|(_, t)| over(t, p[0], p[2]).is_some())
+            .count()
+            > 1
+    })
+}
+
+fn open_edges(road: &Road) -> usize {
+    let points = road.mesh.welded();
+    let mut edges = std::collections::BTreeMap::new();
+    for t in road.mesh.indices.chunks_exact(3) {
+        for (a, b) in [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])] {
+            let (a, b) = (points[a as usize], points[b as usize]);
+            *edges.entry((a.min(b), a.max(b))).or_insert(0) += if a < b { 1 } else { -1 };
+        }
+    }
+    edges.values().filter(|n| **n != 0).count()
+}
+
+#[test]
+fn a_random_street_network_closes_and_paves_no_place_twice() {
+    for seed in 0..NETWORKS {
+        let road = paved(&network(seed), None);
+        assert_eq!(open_edges(&road), 0, "network {seed} has open edges");
+        assert_eq!(
+            paved_twice(&road),
+            None,
+            "network {seed} paves a place twice"
+        );
+    }
+}
+
+#[test]
+fn a_network_whose_roads_run_to_their_lines_ends_paves_its_junctions_twice() {
+    let road = paved(&network(0), Some(RUNS_TO_LINE_END));
+    assert!(paved_twice(&road).is_some());
+}
+
+fn ground_over_road(doc: &Value, planted: Option<&str>) -> Option<(V3, f64)> {
+    let road = paved(doc, None);
+    let params = &doc["items"]["land"]["params"];
+    let get = items_of(doc);
+    let land = terrain::of_item(&get, "land", params, planted).expect("the ground meets the roads");
+    let heights = land.heights([0.0; 3]);
+    let all = tops(&road.mesh, 0..road.mesh.triangles());
+    all.iter().map(|(_, t)| middle(t)).find_map(|p| {
+        let ground = heights.height(p[0], p[2])?;
+        (ground > p[1] + 1e-6).then_some((p, ground))
+    })
+}
+
+#[test]
+fn ground_that_meets_a_random_network_never_rises_over_its_paving() {
+    for seed in 0..NETWORKS {
+        let over = ground_over_road(&network(seed), None);
+        assert_eq!(over, None, "network {seed}");
+    }
+}
+
+#[test]
+fn ground_that_ignores_the_roads_it_meets_rises_over_them() {
+    assert!(ground_over_road(&network(1), Some(IGNORES_MEETS)).is_some());
+}
