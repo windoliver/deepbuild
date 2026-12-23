@@ -35,6 +35,20 @@ pub(crate) fn draw_pipeline(
     )
 }
 
+pub(crate) fn nearest(forward_z: bool) -> wgpu::DepthStencilState {
+    wgpu::DepthStencilState {
+        format: DEPTH,
+        depth_write_enabled: Some(true),
+        depth_compare: Some(if forward_z {
+            wgpu::CompareFunction::Less
+        } else {
+            wgpu::CompareFunction::GreaterEqual
+        }),
+        stencil: Default::default(),
+        bias: Default::default(),
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn shaded(
     d: &deep_gpu::counted::Wgpu,
@@ -50,17 +64,6 @@ pub(crate) fn shaded(
     label: &str,
     constants: &[(&str, f64)],
 ) -> wgpu::RenderPipeline {
-    let depth = wgpu::DepthStencilState {
-        format: DEPTH,
-        depth_write_enabled: Some(true),
-        depth_compare: Some(if forward_z {
-            wgpu::CompareFunction::Less
-        } else {
-            wgpu::CompareFunction::GreaterEqual
-        }),
-        stencil: Default::default(),
-        bias: Default::default(),
-    };
     let targets = [
         target(linear, Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING)),
         target(IDS_MS, None),
@@ -73,7 +76,7 @@ pub(crate) fn shaded(
         module,
         (vs, buffers),
         Some((fs, &targets)),
-        Some(depth),
+        Some(nearest(forward_z)),
         cull,
         constants,
     )

@@ -2,7 +2,7 @@ use bytemuck::{Pod, Zeroable};
 use deep_canvas_scene3d::light::{Light, LightKind};
 use deep_canvas_scene3d::scene::Scene;
 
-use super::{v4, CASTS, SETS};
+use super::{v4, CASTS, EVERY_SUN_FROM_THE_FIRST, SETS};
 use crate::tree::{build, Entry, Node, FAR, LEAF};
 
 deep_gpu::paired! { path_light: "path.wgsl", PLight;
@@ -67,7 +67,7 @@ fn bounds(scene: &Scene) -> f64 {
         .fold(1.0, f64::max)
 }
 
-pub(super) fn lamps(scene: &Scene, sky_power: f64) -> Lamps {
+pub(super) fn lamps(scene: &Scene, sky_power: f64, planted: u32) -> Lamps {
     let radius = bounds(scene);
     let area = std::f64::consts::PI * radius * radius;
     let mut rows = Vec::new();
@@ -85,14 +85,12 @@ pub(super) fn lamps(scene: &Scene, sky_power: f64) -> Lamps {
         let info = [l.receiver_bit, caster_mask(l.caster_bit), 0, 0];
         let (row, p) = match l.kind {
             LightKind::Sun => {
-                let toward = scene
-                    .sun
-                    .as_ref()
-                    .map_or([-l.dir[0], -l.dir[1], -l.dir[2]], |s| s.toward);
+                let first =
+                    (scene.sun.as_ref()).filter(|_| planted & EVERY_SUN_FROM_THE_FIRST != 0);
                 (
                     PLight {
                         pos: [0.0; 4],
-                        dir: v4(toward, 0.0),
+                        dir: v4(first.map_or(l.dir.map(|x| -x), |s| s.toward), 0.0),
                         color: v4(e, (l.angle.to_radians() * 0.5).tan()),
                         info,
                         ..PLight::default()

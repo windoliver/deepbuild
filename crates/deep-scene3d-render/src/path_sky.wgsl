@@ -4,7 +4,7 @@ const SKY_CELLS: u32 = 524288u;
 const SKY_COND: u32 = 524288u;
 const SKY_MARG: u32 = 1048576u;
 const SKY_TOTAL: u32 = 1049088u;
-const PLANT_FLAT_SKY: u32 = 16384u;
+const PLANT_FLAT_SKY: u32 = 0x20000000u;
 
 fn sky_cell_dir(u: f32, v: f32) -> vec3<f32> {
     let phi = 2.0 * PI * u;

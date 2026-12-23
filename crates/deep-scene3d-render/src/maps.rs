@@ -190,7 +190,12 @@ pub struct Store {
     next: u32,
 }
 
-fn sampler(d: &deep_gpu::counted::Wgpu, wrap: [Wrap; 2], taps: u8, nearest: bool) -> wgpu::Sampler {
+pub(crate) fn sampler(
+    d: &deep_gpu::counted::Wgpu,
+    wrap: [Wrap; 2],
+    taps: u8,
+    nearest: bool,
+) -> wgpu::Sampler {
     let mode = |w: Wrap| match w {
         Wrap::Repeat => wgpu::AddressMode::Repeat,
         Wrap::Clamp => wgpu::AddressMode::ClampToEdge,

@@ -6,6 +6,15 @@ struct Left {
     receivers: u32,
 };
 
+struct Reach {
+    limit: f32,
+    depth: u32,
+    sample: u32,
+    arrived: Arrived,
+    casters: u32,
+    enclosed: bool,
+};
+
 struct Lamp {
     row: u32,
     pdf: f32,
@@ -27,7 +36,7 @@ fn lamp_normal(b: Bsdf, frame: mat3x3<f32>) -> vec3<f32> {
 fn lamp_weight(li: PLight, p: vec3<f32>, n: vec3<f32>) -> f32 {
     let d = li.pos.xyz - p;
     let d2 = dot(d, d);
-    let power = luminance(li.color.rgb) * facing(n, d, d2);
+    let power = luminance(li.color.rgb) * turned(n, d, d2);
     if li.pos.w >= K_RECT {
         if dot(d, li.dir.xyz) >= 0.0 {
             return 0.0;
@@ -84,12 +93,16 @@ fn pick_lamp(p: vec3<f32>, n: vec3<f32>, first: f32) -> Lamp {
     return Lamp(nd.kids.z, pdf);
 }
 
-fn lamp_hit(li: PLight, share: f32, ray: Ray, left: Left, limit: f32, depth: u32, sample: u32) -> vec3<f32> {
+fn lamp_hit(li: PLight, share: f32, ray: Ray, left: Left, reach: Reach) -> vec3<f32> {
     if !(planted_on(PLANT_RECEIVERS_NEE) || receives(li, left.receivers)) {
         return vec3<f32>(0.0);
     }
     let lh = light_hit(li, ray.o, ray.d);
-    if lh.pdf <= 0.0 || lh.t > limit || occluded(ray.o, ray.d, lh.t * 0.9999, li.info.y, depth, sample) {
+    if lh.pdf <= 0.0 || lh.t > reach.limit {
+        return vec3<f32>(0.0);
+    }
+    let clear = lit(ray.o, ray.d, lh.t * 0.9999, li.info.y, reach.depth, reach.sample, reach.arrived, reach.casters, reach.enclosed);
+    if clear.through.x <= 0.0 {
         return vec3<f32>(0.0);
     }
     if left.delta {
@@ -110,11 +123,11 @@ fn crosses(nd: Node, o: vec3<f32>, inv: vec3<f32>) -> bool {
     return max(near.x, max(near.y, near.z)) <= min(far.x, min(far.y, far.z)) && min(far.x, min(far.y, far.z)) > 0.0;
 }
 
-fn lamps_hit(ray: Ray, left: Left, limit: f32, depth: u32, sample: u32) -> vec3<f32> {
+fn lamps_hit(ray: Ray, left: Left, reach: Reach) -> vec3<f32> {
     var l = vec3<f32>(0.0);
     let suns = u32(params.lamps.x);
     for (var i = 0u; i < suns; i++) {
-        l += lamp_hit(lights[i], lights[i].pick.x, ray, left, limit, depth, sample);
+        l += lamp_hit(lights[i], lights[i].pick.x, ray, left, reach);
     }
     if params.lamps.y <= 0.0 {
         return l;
@@ -131,7 +144,7 @@ fn lamps_hit(ray: Ray, left: Left, limit: f32, depth: u32, sample: u32) -> vec3<
             continue;
         }
         if nd.kids.x == LEAF {
-            l += lamp_hit(lights[nd.kids.z], at.pdf, ray, left, limit, depth, sample);
+            l += lamp_hit(lights[nd.kids.z], at.pdf, ray, left, reach);
             continue;
         }
         var pl = 0.0;

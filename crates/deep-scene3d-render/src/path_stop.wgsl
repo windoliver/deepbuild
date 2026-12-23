@@ -10,8 +10,8 @@ struct Tile {
 const TILE: u32 = 16u;
 const PASSES: u32 = 3u;
 const LOG_FLOOR: f32 = 1e-3;
-const PLANT_TILE_MEAN: u32 = 32768u;
-const PLANT_PARITY: u32 = 65536u;
+const PLANT_TILE_MEAN: u32 = 0x40000000u;
+const PLANT_PARITY: u32 = 0x80000000u;
 
 fn halves() -> u32 {
     return max(u32(params.stop.w), 1u);
