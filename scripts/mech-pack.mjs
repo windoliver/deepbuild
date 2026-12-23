@@ -8,7 +8,7 @@ const json = (v) => Buffer.from(`${JSON.stringify(v, null, 2).replace(NUMBERS, (
 
 const PAGE = 65536;
 const SHAPES = { gear: { pages: 192, vertices: 196608 }, rack: { pages: 32, vertices: 16384 }, cam: { pages: 32, vertices: 16384 } };
-const program = (shape, plant) => provider(plant ?? shape, 'mech', [...memoryOf(SHAPES[shape].pages * PAGE), '-zstack-size=524288', ...GEN_EXPORTS], [shape, plant], `${OUT}/src/mech.rs`);
+const program = (shape, plant) => provider(plant ?? shape, 'mech', [...memoryOf(SHAPES[shape].pages * PAGE), '-zstack-size=524288', ...GEN_EXPORTS], [shape, plant], 'src/mech.rs', OUT);
 function table(x, y, monotone) {
   const b = Buffer.alloc(16 + 16 * x.length);
   b.write('FTAB', 0, 'latin1');

@@ -34,7 +34,7 @@ export const remapPaths = (pairs) => {
   env.CARGO_ENCODED_RUSTFLAGS = pairs.map(([from, to]) => `--remap-path-prefix=${from}=${to}`).join('\x1f');
 };
 
-export const remapMachinePaths = () => {
+const remapMachinePaths = () => {
   const cargoHome = process.env.CARGO_HOME ? resolve(process.env.CARGO_HOME) : join(homedir(), '.cargo');
   remapPaths([[target, '/target'], [cargoHome, '/cargo-home'], [root.replace(/\/$/, ''), '/checkout']]);
 };
@@ -54,6 +54,7 @@ export const useCompilerForC = () => {
 };
 
 export const buildModule = (crate, profile = 'dist') => {
+  remapMachinePaths();
   const r = spawnSync('cargo', ['rustc', '--locked', '--profile', profile, '-p', crate, '--lib', '--crate-type', 'cdylib', '--target', TARGET, '--', '-C', 'strip=symbols'], { cwd: root, env, ...TEXT });
   stdoutOf(r, `cargo rustc for ${TARGET}`, r.stderr);
   return join(target, TARGET, profile, `${crate.replaceAll('-', '_')}.wasm`);

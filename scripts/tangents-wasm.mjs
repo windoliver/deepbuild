@@ -1,9 +1,8 @@
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { TARGET, buildModule, env, remapMachinePaths, root } from './wasm-build.mjs';
+import { TARGET, buildModule, env, root } from './wasm-build.mjs';
 
-remapMachinePaths();
 const out = join(root, 'packages/jobs/engine/tangents/mikktspace.wasm');
 copyFileSync(buildModule('deep-tangents'), out);
 const metadata = spawnSync('cargo', ['metadata', '--locked', '--format-version', '1', '--filter-platform', TARGET], { cwd: root, env, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
