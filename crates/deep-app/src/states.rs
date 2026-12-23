@@ -640,6 +640,7 @@ struct Session {
     passed: HashMap<String, Vec<Option<u64>>>,
     /// Its newest readings (#990), oldest first: what the hub saw beside it, such as its terminal's program status.
     readings: Vec<String>,
+    waits_on_monitor: Option<String>,
     /// How long each check's clean runs took, shortest first.
     took: HashMap<String, Vec<u64>>,
     /// Its newest run's failure when that run failed (#1348): what it gave, its trace included, else its assertion.
@@ -1230,7 +1231,14 @@ impl Session {
         }
         // A reading is shown beside the session and moves nothing about it (#990): no state, no sign of life.
         if kind == "session.reading" {
+            let code = data["code"].as_str().unwrap_or_default();
+            if ["monitor_waiting", "monitor_ended"].contains(&code) {
+                self.wait_is_over();
+            }
             if let Some(reading) = text(&data["reading"]) {
+                if code == "monitor_waiting" {
+                    self.waits_on_monitor = Some(reading.clone());
+                }
                 self.readings.push(reading);
                 let over = self.readings.len().saturating_sub(READINGS);
                 self.readings.drain(..over);
@@ -1290,9 +1298,11 @@ impl Session {
             "verdict.stale" => self.stale.extend(text(&data["verdict"])),
             // A child's stop ends no turn of the session's own; a turn that ended well names no cause to show.
             "agent.stop" if data["child"].is_null() => {
+                self.wait_is_over();
                 self.stopped =
                     (data["outcome"] == "failed").then(|| text(&data["cause"]).unwrap_or_default());
             }
+            "session.end" => self.wait_is_over(),
             "claim.sent_back" => {
                 if let Some(claim) = text(&data["claim"]) {
                     self.rounds.insert(claim, data["round"].as_u64());
@@ -1331,6 +1341,12 @@ impl Session {
                 }
             }
             _ => {}
+        }
+    }
+
+    fn wait_is_over(&mut self) {
+        if let Some(said) = self.waits_on_monitor.take() {
+            self.readings.retain(|reading| *reading != said);
         }
     }
 

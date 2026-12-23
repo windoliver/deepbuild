@@ -100,6 +100,38 @@ fn a_sessions_readings_show_beside_it_and_move_nothing() {
 }
 
 #[test]
+fn a_session_reads_waiting_on_its_monitor_until_it_stops_again_or_ends_or_the_watch_does() {
+    let event = |pos: usize, kind: &str, data: Value| json!({"kind": kind, "writer": "core", "session": "s1", "log_pos": pos, "ts": pos, "data": data});
+    let waits = "Waiting on its monitor: its stop is judged once the watch ends.";
+    let says = |pos: usize, reading: &str, code: &str| {
+        event(
+            pos,
+            "session.reading",
+            json!({"reading": reading, "code": code}),
+        )
+    };
+    let shown = |then: &[Value]| {
+        let waiting = [
+            says(1, "at work", "other"),
+            says(2, waits, "monitor_waiting"),
+        ];
+        table(&[&waiting[..], then].concat())
+            .readings("s1")
+            .to_vec()
+    };
+    assert_eq!(shown(&[]), ["at work", waits]);
+    let childs_stop = event(3, "agent.stop", json!({"child": "c1"}));
+    assert_eq!(shown(&[childs_stop]), ["at work", waits]);
+    let stop = || event(3, "agent.stop", json!({}));
+    assert_eq!(shown(&[stop()]), ["at work"]);
+    let waits_again = says(4, waits, "monitor_waiting");
+    assert_eq!(shown(&[stop(), waits_again]), ["at work", waits]);
+    assert_eq!(shown(&[event(3, "session.end", json!({}))]), ["at work"]);
+    let ended = says(3, "Its monitor ended.", "monitor_ended");
+    assert_eq!(shown(&[ended]), ["at work", "Its monitor ended."]);
+}
+
+#[test]
 fn every_hooks_attention_is_attention_as_the_whole_list_read_has_it() {
     // #1141's equivalence: the fold reads a session as the record's whole-list reading does, so a hook's finished
     // after the core read the session quiet is attention too, and the session works.
