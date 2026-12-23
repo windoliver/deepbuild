@@ -13,6 +13,7 @@ pub const MAT_OUT: &str = "struct MatOut {
     lobes: vec4<f32>,
     aniso: vec4<f32>,
     light_filter: vec4<f32>,
+    slab_mask: vec4<f32>,
 };
 ";
 
@@ -53,12 +54,15 @@ pub const MAT_OUTPUTS: &[(&str, u32, &str)] = &[
     ),
     ("thickness", 4_194_304, "o.lobes.w = {v};"),
     ("iridescence", 8_388_608, "o.aniso.z = {v};"),
+    ("depth_offset", 16_777_216, "o.aniso.w = {v};"),
+    ("slab_mask", 33_554_432, "o.slab_mask = {v};"),
 ];
 
 pub(super) fn mat_output_ty(name: &str) -> Ty {
     let ty = deep_canvas::registry::core_lists::output_type("material", name)
         .or_else(|| deep_canvas_scene3d::gpu::output_type(name));
     match ty {
+        Some("vec4<f32>") => Ty::V(Sc::F32, 4),
         Some("vec3<f32>") => Ty::V(Sc::F32, 3),
         Some("vec2<f32>") => Ty::V(Sc::F32, 2),
         _ => Ty::F32,

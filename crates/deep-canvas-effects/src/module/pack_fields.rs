@@ -92,11 +92,15 @@ pub(super) fn pack_functions(manifest: &Value, services: &Services) -> Vec<(Stri
     let mut out: Vec<(String, String)> = functions
         .iter()
         .filter_map(|(name, f)| {
-            let shaped = f["ports"]["in"].is_object()
-                && f["ports"]["out"].is_object()
-                && (f["steps"].is_object() != f.get("source").is_some());
+            let shaped = if graph::groups::is_group(f) {
+                f["inputs"].is_object() && f["outputs"].is_object() && f["steps"].is_object()
+            } else {
+                f["ports"]["in"].is_object()
+                    && f["ports"]["out"].is_object()
+                    && (f["steps"].is_object() != f.get("source").is_some())
+            };
             if !shaped {
-                return Some((name.clone(), format!("{name} is a step function: ports in, ports out and steps or a source")));
+                return Some((name.clone(), format!("{name} is a step function: ports in, ports out and steps or a source; or a group: inputs, outputs and steps")));
             }
             if !(name.starts_with(&format!("{pack}.")) && name.contains('@')) {
                 return Some((name.clone(), format!("{name} is not named {pack}.<name>@<major>: a function's name carries its pack")));
@@ -108,8 +112,17 @@ pub(super) fn pack_functions(manifest: &Value, services: &Services) -> Vec<(Stri
         })
         .collect();
     if out.is_empty() {
-        if let Err(refused) = lowered_functions(manifest, services.get::<FrontEnd>()) {
-            out.extend(refused);
+        match lowered_functions(manifest, services.get::<FrontEnd>()) {
+            Err(refused) => out.extend(refused),
+            Ok(functions) => out.extend(
+                functions
+                    .iter()
+                    .filter(|(_, f)| graph::groups::is_group(f))
+                    .filter_map(|(name, _)| {
+                        let refused = super::group::in_a_pack(name, &functions, services)?;
+                        Some((name.clone(), refused))
+                    }),
+            ),
         }
     }
     out

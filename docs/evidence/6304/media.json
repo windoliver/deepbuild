@@ -1,0 +1,14 @@
+[
+  {
+    "name": "clear-glass-before-and-after.png",
+    "bytes": 209351,
+    "sha256": "07307d123f218a96f1eeafdeb7ec2c188d4a413811037b487bc3a0e0785abb17",
+    "commit": "0dab2124e77b5ff2df94c0e75de943c43998a6d3"
+  },
+  {
+    "name": "open-glass-before-and-after.png",
+    "bytes": 402739,
+    "sha256": "256f6fd01214a622ff3ca265de93cb569d41a7437cae3c83480023ec40668b3d",
+    "commit": "0dab2124e77b5ff2df94c0e75de943c43998a6d3"
+  }
+]
