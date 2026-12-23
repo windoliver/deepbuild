@@ -69,12 +69,11 @@ fn positions(
     let solids = layers.iter().flat_map(|l| &l.solids);
     let mut seen = BTreeSet::new();
     for s in solids.filter(|s| s.skin.is_none() && named(&s.id)) {
-        for p in s.mesh.iter().flat_map(|m| &m.positions) {
-            let at = apply(&s.model, *p);
-            if seen.insert(key(at)) {
-                out.push(at);
-            }
-        }
+        let drawn = match &s.mesh {
+            Some(m) => m.positions.iter().map(|p| apply(&s.model, *p)).collect(),
+            None => crate::shade::triangles(s).into_flattened(),
+        };
+        out.extend(drawn.into_iter().filter(|at| seen.insert(key(*at))));
     }
     out
 }
