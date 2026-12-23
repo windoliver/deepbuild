@@ -57,6 +57,8 @@ export const sql = (text: string): string => text.replace(/'/g, "''");
 /** A session ID as a handle holds it: letters and digits only. */
 export const letters = (session: string): string => session.replace(/[^0-9A-Za-z]/g, '');
 
+export const threadSql = (session: string): string => `COALESCE((SELECT json_extract(data, '$.thread') FROM events WHERE session_id = '${sql(session)}' AND kind = 'session.start' ORDER BY log_pos DESC LIMIT 1), '${sql(session)}')`;
+
 /** How long before its default a later ask comes back (#1462): an hour, drafted. */
 export const LATER_BEFORE_MS = 60 * 60 * 1000;
 

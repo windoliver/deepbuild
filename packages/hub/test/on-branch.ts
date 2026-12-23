@@ -24,10 +24,11 @@ export interface Agent {
   prompted: (text: string) => Promise<string>;
   about: (claim: string) => Obj[];
   newest: () => string;
+  taskOf: (claim: string) => string;
   asked: () => string[];
 }
 
-export async function onBranch(price: string, body: (agent: Agent) => Promise<void>, priceMinutes = 0): Promise<void> {
+export async function onBranch(price: string, body: (agent: Agent) => Promise<void>, priceMinutes = 0, started = true): Promise<void> {
   await withHub(async (root, home, hub) => {
     const work = join(home, 'work');
     const projects = join(home, '.claude', 'projects', work.replace(/[^a-zA-Z0-9]/g, '-'));
@@ -48,7 +49,7 @@ export async function onBranch(price: string, body: (agent: Agent) => Promise<vo
     writeFileSync(transcript, '');
     const line = (event: string, extra: Obj = {}) => hookLine(ulid(Date.now()), event, { session_id: SESSION, transcript_path: transcript, cwd: work, hook_event_name: event, ...extra }, { ppid: process.pid });
     const hook = (event: string, extra: Obj = {}) => send(join(root, 'hub.sock'), line(event, extra));
-    await hook('SessionStart', { source: 'startup' });
+    if (started) await hook('SessionStart', { source: 'startup' });
     const words = 'Tidy the price code.';
     writeFileSync(transcript, `${JSON.stringify({ type: 'user', promptId: 'p1', sessionId: SESSION, message: { role: 'user', content: words }, origin: { kind: 'human' }, promptSource: 'typed', turnOrigin: 'human' })}\n`, { flag: 'a' });
     await hook('UserPromptSubmit', { prompt: words, prompt_id: 'p1' });
@@ -78,6 +79,7 @@ export async function onBranch(price: string, body: (agent: Agent) => Promise<vo
         prompted: async (text) => (await reply(join(root, 'hub.sock'), line('UserPromptSubmit', { prompt: text, prompt_id: `p${++calls}` }))).stdout,
         about: (claim) => (record.prepare("SELECT kind, data FROM events WHERE kind IN ('run.finished', 'verdict.made') AND json_extract(data, '$.claim') = ? ORDER BY log_pos").all(claim) as { kind: string; data: string }[]).map((e) => ({ kind: e.kind, ...(JSON.parse(e.data) as Obj) })),
         newest: () => `claim:${(record.prepare("SELECT id FROM events WHERE kind = 'claim.made' ORDER BY log_pos DESC LIMIT 1").get() as { id: string }).id}`,
+        taskOf: (claim) => (record.prepare('SELECT subject_ref AS task FROM claims WHERE id = ?').get(claim.slice('claim:'.length)) as { task: string }).task,
         asked: () => (record.prepare("SELECT json_extract(data, '$.question') AS question FROM events WHERE kind = 'ask.created' ORDER BY log_pos").all() as { question: string }[]).map((a) => a.question),
       });
     } finally {
