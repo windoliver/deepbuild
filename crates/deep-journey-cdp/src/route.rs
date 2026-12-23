@@ -84,12 +84,12 @@ fn form_decode(s: &str) -> String {
     while i < b.len() {
         match b[i] {
             b'+' => out.push(b' '),
-            b'%' if i + 2 < b.len() => match u8::from_str_radix(&s[i + 1..i + 3], 16) {
-                Ok(v) => {
+            b'%' => match s.get(i + 1..i + 3).map(|hex| u8::from_str_radix(hex, 16)) {
+                Some(Ok(v)) => {
                     out.push(v);
                     i += 2;
                 }
-                Err(_) => out.push(b'%'),
+                _ => out.push(b'%'),
             },
             c => out.push(c),
         }
@@ -328,6 +328,7 @@ mod tests {
             route_of("http://h/find?q=%E6%9D%B1%E4%BA%AC%E9%83%BD%E5%BA%81")["query"],
             "q=東京都庁"
         );
+        assert_eq!(route_of("http://h/find?q=5%aé")["query"], "q=5%aé");
     }
 
     #[test]
