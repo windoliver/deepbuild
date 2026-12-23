@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::sync::Mutex;
 
 use deep_canvas_marks::drawn::read_look;
 use deep_canvas_marks::scene::{Palette, Type};
@@ -6,6 +7,7 @@ use deep_gpu::device::{Backend, Device, Gpu};
 use deep_groups_render::frame2::{page_of, Frames2};
 use serde_json::{json, Map, Value};
 
+static TURN: Mutex<()> = Mutex::new(());
 const SIZE: [u32; 2] = [640, 360];
 const FILLS: [Option<&str>; 5] = [
     Some("inked"),
@@ -126,6 +128,7 @@ fn apart(count: u32, masked: bool) -> Vec<Leaf> {
 
 #[test]
 fn leaves_drawn_together_read_as_each_drawn_over_the_last() {
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let gpu = Gpu::open(Backend::Gpu).expect("this test runs on the machine's GPU");
     let device = gpu.device();
     let mut frames = Frames2::new(&device);
@@ -148,6 +151,7 @@ fn leaves_drawn_together_read_as_each_drawn_over_the_last() {
 
 #[test]
 fn leaves_apart_from_each_other_cost_no_more_submissions_than_a_few() {
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let gpu = Gpu::open(Backend::Gpu).expect("this test runs on the machine's GPU");
     let device = gpu.device();
     let mut frames = Frames2::new(&device);
@@ -163,6 +167,7 @@ fn leaves_apart_from_each_other_cost_no_more_submissions_than_a_few() {
 
 #[test]
 fn leaves_each_under_a_soft_mask_hold_no_more_textures_than_a_few() {
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let gpu = Gpu::open(Backend::Gpu).expect("this test runs on the machine's GPU");
     let device = gpu.device();
     let textures = |count: u32| {
@@ -176,6 +181,7 @@ fn leaves_each_under_a_soft_mask_hold_no_more_textures_than_a_few() {
 
 #[test]
 fn a_page_drawn_at_another_size_keeps_none_of_the_last_sizes_images() {
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let gpu = Gpu::open(Backend::Gpu).expect("this test runs on the machine's GPU");
     let device = gpu.device();
     let mut frames = Frames2::new(&device);
