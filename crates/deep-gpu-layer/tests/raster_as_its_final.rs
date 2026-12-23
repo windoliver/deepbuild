@@ -1,0 +1,364 @@
+#![cfg(target_os = "macos")]
+
+use std::f64::consts::PI;
+use std::io::Write;
+use std::path::Path;
+use std::process::{Command, Stdio};
+
+use serde_json::{json, Map, Value};
+
+const SIZE: usize = 64;
+const LARGE: usize = 512;
+const BLOCKS: usize = 16;
+const APART_IN_A_BLOCK: f64 = 0.08;
+const APART_OVERALL: f64 = 0.02;
+const ALBEDOS_APART: f64 = 0.01;
+
+type Frame = Vec<f64>;
+
+fn answers<T>(
+    name: &str,
+    calls: impl FnOnce(&Path) -> Vec<Value>,
+    read: impl Fn(&Path, &Value) -> T,
+) -> Vec<T> {
+    let dir = std::env::temp_dir().join(format!("deep-as-its-final-{name}-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("the test's folder");
+    let asked = json!({"out": dir, "calls": calls(&dir)});
+    let mut child = Command::new(env!("CARGO_BIN_EXE_deep-gpu"))
+        .arg("run")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("deep-gpu runs");
+    writeln!(child.stdin.take().expect("stdin"), "{asked}").expect("the scenario is written");
+    let out = child.wait_with_output().expect("deep-gpu exits");
+    let text = String::from_utf8_lossy(&out.stdout);
+    let answer: Value = serde_json::from_str(text.lines().last().expect("an answer"))
+        .unwrap_or_else(|e| panic!("the answer is JSON ({e}): {text}"));
+    let replies = answer["replies"].as_array().expect("replies");
+    let read = replies.iter().map(|reply| read(&dir, reply)).collect();
+    let _ = std::fs::remove_dir_all(&dir);
+    read
+}
+
+fn frames(name: &str, docs: &[Value], traced: Option<f64>) -> Vec<Frame> {
+    let shoot = |dir: &Path, k: usize, doc: &Value| {
+        let path = dir.join(format!("doc{k}.json"));
+        std::fs::write(&path, doc.to_string()).expect("the document is written");
+        let mut look = deep_canvas_effects::particles::neutral_look(doc);
+        if doc["size"][0].as_u64() == Some(LARGE as u64) {
+            look["samples"] = json!({"export": 1});
+        }
+        let mut call = json!({"call": "view3d", "class": "export", "doc": path, "look": look,
+            "size": doc["size"], "fps": 30, "from": 0, "frames": 1, "capture": "every", "targets": ["linear"]});
+        if let Some(iou) = traced {
+            call["export"] = json!({"frames": "path_traced", "path": {"samples": 512}, "match": {"iou": iou, "exposure": 100}});
+        }
+        call
+    };
+    let linear = |dir: &Path, reply: &Value| {
+        let name = reply["frames"][0]["linear"].as_str();
+        let name = name.unwrap_or_else(|| panic!("a linear frame: {reply}"));
+        let bytes = std::fs::read(dir.join(format!("{name}.f32"))).expect("the linear frame");
+        let values = bytes.as_chunks::<4>().0.iter();
+        values.map(|b| f64::from(f32::from_le_bytes(*b))).collect()
+    };
+    let calls = |dir: &Path| {
+        (docs.iter().enumerate())
+            .map(|(k, doc)| shoot(dir, k, doc))
+            .collect()
+    };
+    answers(name, calls, linear)
+}
+
+fn scene(items: Value) -> Value {
+    scene_across(SIZE, items)
+}
+
+fn scene_across(pixels: usize, items: Value) -> Value {
+    let mut all: Map<String, Value> = json!({
+        "cam": {"kind": "camera@1", "params": {"projection": "orthographic", "position": [0, 0, 5], "target": [0, 0, 0],
+            "view_width": 1.1, "near": 0.05, "far": 100}},
+        "sky": {"kind": "sky@1", "params": {"top": [0, 0, 0, 1], "low": [0, 0, 0, 1], "ambient_top": [0, 0, 0], "ambient_low": [0, 0, 0]}},
+    })
+    .as_object()
+    .expect("items")
+    .clone();
+    all.extend(items.as_object().expect("items").clone());
+    for (k, (id, item)) in all.iter_mut().enumerate() {
+        item["id"] = json!(id);
+        item["name"] = json!(id);
+        item["layer"] = json!("main");
+        item["order"] = json!(format!("a{k:04}"));
+    }
+    json!({
+        "format": 1, "id": "as-its-final", "profile": "scene", "title": "As its final",
+        "description": "One part, drawn in raster and as a final.",
+        "size": [pixels, pixels], "camera": "cam", "seed": 6279, "transport": {"span": "1s"},
+        "requires": {"modules": {"scene3d": "^1"}},
+        "layers": {"main": {"writer": "agent:a", "title": "Main", "order": "a0"}},
+        "items": all,
+    })
+}
+
+fn ball(material: &Value) -> Value {
+    json!({"surface": material, "ball": {"kind": "ball@1", "params": {"radius": 0.5, "segments": 256}, "material": "surface"}})
+}
+
+fn both(a: &Value, b: &Value) -> Value {
+    let mut all = a.as_object().expect("items").clone();
+    all.extend(b.as_object().expect("items").clone());
+    json!(all)
+}
+
+fn material(params: Value) -> Value {
+    json!({"kind": "material@1", "params": params})
+}
+
+fn lamp(shape: &str, size: f64, radiance: f64, at: [f64; 3], turned: f64) -> Value {
+    let area = size * size * if shape == "disk" { PI / 4.0 } else { 1.0 };
+    json!({"lamp": {"kind": "light.area@1", "params": {"shape": shape, "size": [size, size], "power": PI * area * radiance, "range": 1000},
+        "at": {"pos": at, "rot": [turned, 0, 0]}}})
+}
+
+fn parts() -> Vec<(&'static str, Value)> {
+    let grey = |roughness: f64| {
+        material(json!({"base_color": [0.5, 0.5, 0.5, 1], "roughness": roughness}))
+    };
+    let steel = |roughness: f64| {
+        material(json!({"base_color": [0.8, 0.8, 0.8, 1], "metallic": 1, "roughness": roughness}))
+    };
+    let film = json!({"weight": 1, "ior": 1.3, "thickness": 400});
+    vec![
+        ("a smooth plastic", grey(0.05)),
+        ("a plastic", grey(0.3)),
+        ("a rough plastic", grey(1.0)),
+        ("a smooth metal", steel(0.05)),
+        ("a metal", steel(0.3)),
+        ("a rough metal", steel(1.0)),
+        (
+            "a smooth coat over a rough base",
+            material(
+                json!({"base_color": [0.5, 0.1, 0.1, 1], "roughness": 0.8, "coat": 1, "coat_roughness": 0.05}),
+            ),
+        ),
+        (
+            "a sheen",
+            material(
+                json!({"base_color": [0.2, 0.2, 0.2, 1], "roughness": 1, "sheen": {"weight": 1, "color": [1, 1, 1], "roughness": 0.4}}),
+            ),
+        ),
+        (
+            "a filmed plastic",
+            material(
+                json!({"base_color": [0.5, 0.5, 0.5, 1], "roughness": 0.3, "iridescence": film}),
+            ),
+        ),
+        (
+            "a filmed metal",
+            material(
+                json!({"base_color": [0.8, 0.5, 0.2, 1], "metallic": 1, "roughness": 0.3, "iridescence": film}),
+            ),
+        ),
+        (
+            "a rough diffuse",
+            material(
+                json!({"base_color": [0.5, 0.5, 0.5, 1], "roughness": 1, "diffuse_roughness": 1}),
+            ),
+        ),
+        (
+            "a stack of slabs",
+            json!({"kind": "material.slabs@1", "params": {"slabs": [{"kind": "base", "color": [0.5, 0.5, 0.5]},
+                {"kind": "conductor", "color": [0.8, 0.5, 0.2], "roughness": 0.3, "coverage": 0.5}, {"kind": "dielectric", "roughness": 0.2}]}}),
+        ),
+    ]
+}
+
+fn block_means(frame: &Frame, across: usize) -> Vec<f64> {
+    let block = across / BLOCKS;
+    let mut means = vec![0.0; BLOCKS * BLOCKS * 3];
+    for (i, pixel) in frame.as_chunks::<4>().0.iter().enumerate() {
+        let at = (i / across / block * BLOCKS + i % across / block) * 3;
+        for c in 0..3 {
+            means[at + c] += pixel[c] / (block * block) as f64;
+        }
+    }
+    means
+}
+
+#[test]
+fn a_part_under_a_lamp_is_drawn_in_raster_as_in_its_final() {
+    let front = lamp("rect", 1.0, 1.0, [0.0, 1.0, 1.5], -33.69);
+    let behind = lamp("disk", 1.0, 1.0, [0.0, 1.0, -1.5], -146.31);
+    let lamps = [
+        ("a square lamp in front", front, true),
+        ("a round lamp behind", behind, false),
+    ];
+    let mut shots = Vec::new();
+    for (under, lamp, whole) in &lamps {
+        for (part, surface) in parts() {
+            let items = both(lamp, &ball(&surface));
+            shots.push((format!("{part} under {under}"), items, *whole));
+        }
+    }
+    let docs = |across| -> Vec<Value> {
+        (shots.iter())
+            .map(|(_, items, _)| scene_across(across, items.clone()))
+            .collect()
+    };
+    let raster = frames("lamps", &docs(LARGE), None);
+    let traced = frames("lamps-final", &docs(SIZE), Some(0.0));
+    let mut wrong = Vec::new();
+    for ((what, _, whole), (raster, traced)) in shots.iter().zip(raster.iter().zip(&traced)) {
+        let [raster, traced] = [block_means(raster, LARGE), block_means(traced, SIZE)];
+        let furthest = (raster.iter().zip(&traced))
+            .map(|(r, t)| (r - t).abs())
+            .fold(0.0, f64::max);
+        let [r, t] =
+            [&raster, &traced].map(|blocks| blocks.iter().sum::<f64>() / blocks.len() as f64);
+        println!("{what}: raster {r:.5}, final {t:.5}, a block at most {furthest:.4} apart");
+        if furthest > APART_IN_A_BLOCK || *whole && (r / t - 1.0).abs() > APART_OVERALL {
+            wrong.push(format!(
+                "{what}: raster {r:.5}, final {t:.5}, a block {furthest:.4} apart"
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn a_small_lamp_far_away_lights_a_part_as_a_point_there_does() {
+    let at = [0.0, 3.0, 4.0];
+    let small = lamp("rect", 0.02, 1.0, at, -36.87);
+    let power = 4.0 * small["lamp"]["params"]["power"].as_f64().expect("a power");
+    let point = json!({"point": {"kind": "light.point@1", "params": {"power": power, "range": 1000}, "at": {"pos": at}}});
+    let shown = json!({"cam": {"kind": "camera@1", "params": {"projection": "orthographic", "position": [0, 0, 5], "target": [0, 0, 0],
+        "view_width": 0.1, "near": 0.05, "far": 100}}});
+    let tiny = |surface: &Value| {
+        let mut ball = ball(surface);
+        ball["ball"]["params"]["radius"] = json!(0.045);
+        both(&ball, &shown)
+    };
+    let parts: Vec<(&str, Value)> = (parts().into_iter())
+        .filter(|(part, _)| !part.contains("smooth"))
+        .collect();
+    let lit = |light: &Value| -> Vec<Value> {
+        parts
+            .iter()
+            .map(|(_, s)| scene(both(light, &tiny(s))))
+            .collect()
+    };
+    let [by_lamp, by_point] = [("small-lamp", &small), ("point", &point)]
+        .map(|(name, light)| frames(name, &lit(light), None));
+    for ((part, _), (lamp, point)) in parts.iter().zip(by_lamp.iter().zip(&by_point)) {
+        let brightest = point
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| i % 4 < 3)
+            .map(|(_, v)| *v)
+            .fold(0.0, f64::max);
+        let apart = lamp
+            .iter()
+            .zip(point)
+            .map(|(a, b)| (a - b).abs())
+            .fold(0.0, f64::max);
+        assert!(
+            apart <= 0.02 * brightest,
+            "{part}: a pixel is {:.2}% of the brightest one apart",
+            100.0 * apart / brightest
+        );
+    }
+}
+
+fn albedos(cases: &[(Value, f64)]) -> Vec<Value> {
+    let ask = |(params, view): &(Value, f64)| json!({"call": "material_albedo", "params": params, "view": view});
+    answers(
+        "albedo",
+        |_| cases.iter().map(ask).collect(),
+        |_, reply| reply.clone(),
+    )
+}
+
+#[test]
+fn a_part_sends_back_as_much_in_raster_as_in_its_final_and_no_more_than_it_can() {
+    let grey = json!({"base_color": [0.8, 0.8, 0.8, 1], "metallic": 0});
+    let metal = |c: f64| json!({"base_color": [c, c, c, 1], "metallic": 1, "roughness": 1});
+    let sheen = json!({"sheen": {"weight": 1, "color": [0.3, 0.3, 0.3], "roughness": 0.5}});
+    let bright = |level: f64, roughness: f64| {
+        both(
+            &both(&grey, &sheen),
+            &json!({"specular_level": level, "roughness": roughness}),
+        )
+    };
+    let mut cases: Vec<(String, Value, f64, f64)> = Vec::new();
+    for (level, roughness) in [(0.75, 0.05), (1.0, 0.05), (1.0, 0.5)] {
+        for view in [80.0, 85.0] {
+            let what = format!("a sheen over specular level {level} at roughness {roughness}");
+            cases.push((what, bright(level, roughness), view, 1.0));
+        }
+    }
+    for view in [0.0, 60.0] {
+        cases.push((
+            "an index of 2".into(),
+            both(&grey, &json!({"ior": 2, "roughness": 0.3})),
+            view,
+            1.0,
+        ));
+    }
+    for color in [1.25, 1.5, 1.75, 2.0] {
+        cases.push((
+            format!("a rough metal of base color {color}"),
+            metal(color),
+            45.0,
+            color,
+        ));
+    }
+    let asked: Vec<(Value, f64)> = cases
+        .iter()
+        .map(|(_, params, view, _)| (params.clone(), *view))
+        .collect();
+    let mut wrong = Vec::new();
+    for ((what, _, view, most), reply) in cases.iter().zip(albedos(&asked)) {
+        let [raster, traced] =
+            ["raster", "traced"].map(|side| reply[side][0].as_f64().unwrap_or(f64::NAN));
+        let alike = (raster / traced - 1.0).abs() <= ALBEDOS_APART;
+        if !(alike && traced > 0.0 && traced <= most * (1.0 + ALBEDOS_APART)) {
+            wrong.push(format!("{what} seen from {view} degrees sends back {raster:.4} in raster and {traced:.4} in its final"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn an_albedo_is_refused_for_a_lobe_too_smooth_to_sum() {
+    let coated = |rough: f64| json!({"base_color": [0.5, 0.5, 0.5, 1], "roughness": 0.5, "coat": 1, "coat_roughness": rough});
+    let [mirror, rough] =
+        <[Value; 2]>::try_from(albedos(&[(coated(0.03), 0.0), (coated(0.05), 0.0)]))
+            .expect("two replies");
+    assert!(mirror.to_string().contains("roughness 0.045"), "{mirror}");
+    assert!(rough["traced"][0].as_f64() > Some(0.4), "{rough}");
+}
+
+#[test]
+fn a_film_that_reflects_all_at_a_grazing_view_loses_no_light_in_a_final() {
+    let filmed = json!({"base_color": [1, 1, 1, 1], "metallic": 0, "roughness": 0.05, "iridescence": {"weight": 1, "ior": 1, "thickness": 1200}});
+    let view: f64 = 87.0;
+    let (across, up) = view.to_radians().sin_cos();
+    let plate = json!({
+        "cam": {"kind": "camera@1", "params": {"projection": "orthographic", "position": [0, 50.0 * up, 50.0 * across], "target": [0, 0, 0],
+            "view_width": 0.1, "near": 0.05, "far": 200}},
+        "sky": {"kind": "sky@1", "params": {"top": [1, 1, 1, 1], "low": [1, 1, 1, 1], "ambient_top": [0, 0, 0], "ambient_low": [0, 0, 0],
+            "environment": {"from": "sky", "intensity": 1}}},
+        "film": material(filmed.clone()),
+        "plate": {"kind": "mark.box@1", "params": {"size": [10, 0.01, 10]}, "at": {"pos": [0, -0.005, 0]}, "material": "film"},
+    });
+    let frame = &frames("film", &[scene(plate)], Some(0.0))[0];
+    let drawn = frame.iter().skip(1).step_by(4).sum::<f64>() / (SIZE * SIZE) as f64;
+    let summed = albedos(&[(filmed, view)])[0]["traced"][1]
+        .as_f64()
+        .expect("an albedo");
+    assert!(
+        (drawn / summed - 1.0).abs() < ALBEDOS_APART,
+        "the final draws {drawn:.4} of the sky, and its own terms sum to {summed:.4}"
+    );
+}

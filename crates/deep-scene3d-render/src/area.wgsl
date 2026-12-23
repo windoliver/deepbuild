@@ -1,50 +1,216 @@
-fn area_irradiance(li: Light, p: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
-    let c = li.pos.xyz - p;
-    let r = li.right.xyz;
-    let u = li.up.xyz;
-    var poly: array<vec3<f32>, 12>;
-    var count = 4u;
+struct LampWalk {
+    at: vec3<f32>,
+    leaves: vec3<f32>,
+    enters: vec3<f32>,
+};
+
+struct LampEdge {
+    a: vec3<f32>,
+    b: vec3<f32>,
+    on: bool,
+};
+
+fn lamp_sides(li: Light) -> u32 {
+    return select(4u, 12u, abs(li.right.w - 1.0) < 0.5);
+}
+
+fn lamp_corner(li: Light, p: vec3<f32>, i: u32) -> vec3<f32> {
+    var x = select(-1.0, 1.0, ((i + 1u) & 2u) != 0u);
+    var y = select(-1.0, 1.0, (i & 2u) != 0u);
     if abs(li.right.w - 1.0) < 0.5 {
-        count = 12u;
-        let k = 1.0233267;
-        for (var i = 0u; i < 12u; i++) {
-            let t = f32(i) * PI / 6.0;
-            poly[i] = c + (r * cos(t) + u * sin(t)) * k;
-        }
-    } else {
-        poly[0] = c - r - u;
-        poly[1] = c + r - u;
-        poly[2] = c + r + u;
-        poly[3] = c - r + u;
+        let t = f32(i % 12u) * PI / 6.0;
+        x = 1.0233267 * cos(t);
+        y = 1.0233267 * sin(t);
     }
-    var clipped: array<vec3<f32>, 16>;
-    var m = 0u;
-    let whole = colored_planted(AREA_UNCLIPPED);
-    for (var i = 0u; i < count; i++) {
-        let a = poly[i];
-        let b = poly[(i + 1u) % count];
+    return li.pos.xyz - p + li.right.xyz * x + li.up.xyz * y;
+}
+
+fn lamp_walk(li: Light, p: vec3<f32>) -> LampWalk {
+    return LampWalk(lamp_corner(li, p, 0u), vec3<f32>(0.0), vec3<f32>(0.0));
+}
+
+fn lamp_edge(li: Light, p: vec3<f32>, n: vec3<f32>, i: u32, walk: ptr<function, LampWalk>) -> LampEdge {
+    var a = (*walk).leaves;
+    var b = (*walk).enters;
+    if i < lamp_sides(li) {
+        a = (*walk).at;
+        b = lamp_corner(li, p, i + 1u);
+        (*walk).at = b;
         let da = dot(a, n);
         let db = dot(b, n);
-        if da > 0.0 || whole {
-            clipped[m] = a;
-            m++;
+        if !colored_planted(AREA_UNCLIPPED) {
+            if da <= 0.0 && db <= 0.0 {
+                return LampEdge(a, b, false);
+            }
+            let x = a + (b - a) * (da / (da - db));
+            if db <= 0.0 {
+                b = x;
+                (*walk).leaves = x;
+            } else if da <= 0.0 {
+                a = x;
+                (*walk).enters = x;
+            }
         }
-        if !whole && (da > 0.0) != (db > 0.0) {
-            clipped[m] = a + (b - a) * (da / (da - db));
-            m++;
-        }
+    } else if all(a == vec3<f32>(0.0)) {
+        return LampEdge(a, b, false);
     }
+    return LampEdge(normalize(a), normalize(b), true);
+}
+
+fn bowed(a: vec3<f32>, b: vec3<f32>) -> vec3<f32> {
+    let x = cross(a, b);
+    let len = length(x);
+    return x * select(0.0, atan2(len, dot(a, b)) / len - 1.0, len > 1e-6);
+}
+
+fn swept(a: vec3<f32>, b: vec3<f32>, start: vec3<f32>) -> vec3<f32> {
+    return cross(a - start, b - start) + bowed(a, b);
+}
+
+fn area_irradiance(li: Light, p: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
+    let start = normalize(li.pos.xyz - p);
+    var walk = lamp_walk(li, p);
     var sum = vec3<f32>(0.0);
-    for (var i = 0u; i < m; i++) {
-        let a = normalize(clipped[i]);
-        let b = normalize(clipped[(i + 1u) % m]);
-        let x = cross(a, b);
-        let len = length(x);
-        if len > 1e-7 {
-            sum += acos(clamp(dot(a, b), -1.0, 1.0)) * (x / len);
+    for (var i = 0u; i <= lamp_sides(li); i++) {
+        let e = lamp_edge(li, p, n, i, &walk);
+        if e.on {
+            sum += swept(e.a, e.b, start);
         }
     }
     return select(0.5, -0.5, dot(sum, n) < 0.0) * sum;
+}
+
+var<private> lamp_on: bool = false;
+var<private> lamp: Light;
+var<private> lamp_from: vec3<f32>;
+
+fn half_way(l: vec3<f32>, v: vec3<f32>) -> vec3<f32> {
+    let sum = l + v;
+    return select(normalize(sum), vec3<f32>(0.0), dot(sum, sum) < 1e-12);
+}
+
+struct Facet {
+    n: vec3<f32>,
+    t: vec3<f32>,
+    b: vec3<f32>,
+    along: vec2<f32>,
+};
+
+fn unstretched(f: Facet, h: vec3<f32>) -> vec3<f32> {
+    return normalize(vec3<f32>(dot(h, f.t) / f.along.x, dot(h, f.b) / f.along.y, max(dot(h, f.n), 1e-6)));
+}
+
+fn slope_length(f: Facet, d: vec3<f32>, c: f32) -> f32 {
+    return length(vec3<f32>(f.along.x * dot(d, f.t), f.along.y * dot(d, f.b), c)) / c;
+}
+
+fn lamp_glint(f: Facet, v: vec3<f32>) -> vec2<f32> {
+    let r = reflect(-v, f.n);
+    let start = unstretched(f, normalize(lamp.pos.xyz - lamp_from) + v);
+    var walk = lamp_walk(lamp, lamp_from);
+    var sum = vec3<f32>(0.0);
+    for (var i = 0u; i <= lamp_sides(lamp); i++) {
+        let e = lamp_edge(lamp, lamp_from, f.n, i, &walk);
+        if !e.on {
+            continue;
+        }
+        var from_a = unstretched(f, e.a + v);
+        let to_b = unstretched(f, e.b + v);
+        let m = cross(e.a, e.b);
+        let near = r - m * (dot(r, m) / max(dot(m, m), 1e-20));
+        if dot(cross(e.a, near), m) > 0.0 && dot(cross(near, e.b), m) > 0.0 {
+            let c = unstretched(f, normalize(near) + v);
+            sum += swept(from_a, c, start);
+            from_a = c;
+        }
+        sum += swept(from_a, to_b, start);
+    }
+    let flux = select(0.5, -0.5, sum.z < 0.0) * sum;
+    let nv = max(dot(f.n, v), 1e-4);
+    let seen = dot(flux, vec3<f32>(f.along.x * dot(v, f.t), f.along.y * dot(v, f.b), nv));
+    if seen <= 0.0 {
+        return vec2<f32>(0.0, 1.0);
+    }
+    let h = normalize(f.t * (f.along.x * flux.x) + f.b * (f.along.y * flux.y) + f.n * flux.z);
+    let vh = max(dot(v, h), 0.0);
+    let l = 2.0 * vh * h - v;
+    let from_eye = slope_length(f, v, nv);
+    let from_lamp = slope_length(f, l, max(dot(f.n, l), 1e-3));
+    let whole = min(2.0 * seen / (PI * nv * (1.0 + from_eye)), 1.0);
+    return vec2<f32>(whole * (1.0 + from_eye) / (from_eye + from_lamp), vh);
+}
+
+fn glint(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, t: vec3<f32>, x: f32, a2: f32) -> vec2<f32> {
+    let a = max(sqrt(a2), 1e-4);
+    let at = a + (1.0 - a) * x * x;
+    if lamp_on {
+        let away = dot(n, v);
+        let turned = n - v * away;
+        let up = select(n, normalize(turned), away < 0.0 && dot(turned, turned) > 1e-6);
+        let along = select(onb(up)[0], normalize(t - up * dot(t, up)), x != 0.0);
+        return lamp_glint(Facet(up, along, cross(up, along), vec2<f32>(at, a)), v);
+    }
+    let h = half_way(l, v);
+    let vh = max(dot(v, h), 0.0);
+    let nl = dot(n, l);
+    if nl <= 0.0 {
+        return vec2<f32>(0.0, vh);
+    }
+    if x != 0.0 {
+        let b = cross(n, t);
+        return vec2<f32>(ggx_aniso(n, t, b, h, at, a) * vis_aniso(n, t, b, v, l, at, a) * nl, vh);
+    }
+    let nv = max(dot(n, v), 1e-4);
+    let vis = 0.5 / max(nl * sqrt(nv * nv * (1.0 - a2) + a2) + nv * sqrt(nl * nl * (1.0 - a2) + a2), 1e-6);
+    return vec2<f32>(ggx(n, h, a2) * vis * nl, vh);
+}
+
+fn sheen_glint(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, a: f32) -> f32 {
+    let nl = max(dot(n, l), 1e-4);
+    return sheen_d(max(dot(n, half_way(l, v)), 0.0), a) * sheen_v(max(dot(n, v), 1e-4), nl, a) * nl;
+}
+
+fn sheen_sector(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, a: f32, from_a: vec3<f32>, to_b: vec3<f32>) -> f32 {
+    let half = select(0.5, -0.5, dot(l, cross(from_a, to_b)) < 0.0);
+    let arrives = half * (swept(from_a, to_b, l) + bowed(l, from_a) + bowed(to_b, l));
+    let solid = length(arrives);
+    return sheen_glint(n, v, arrives / max(solid, 1e-12), a) * solid;
+}
+
+fn sheen_shone(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, a: f32) -> f32 {
+    if !lamp_on {
+        return sheen_glint(n, v, l, a);
+    }
+    var walk = lamp_walk(lamp, lamp_from);
+    let in_halves = lamp_sides(lamp) < 12u;
+    var sum = 0.0;
+    for (var i = 0u; i <= lamp_sides(lamp); i++) {
+        let e = lamp_edge(lamp, lamp_from, n, i, &walk);
+        if !e.on {
+            continue;
+        }
+        let cut = select(e.b, normalize(e.a + e.b), in_halves);
+        sum += sheen_sector(n, v, l, a, e.a, cut);
+        if in_halves {
+            sum += sheen_sector(n, v, l, a, cut, e.b);
+        }
+    }
+    return sum;
+}
+
+fn lamp_spread(l: vec3<f32>, t: vec3<f32>) -> vec2<f32> {
+    if !lamp_on {
+        return vec2<f32>(0.0);
+    }
+    let to = lamp.pos.xyz - lamp_from;
+    let aside = cross(t, l);
+    let steep = max(dot(aside, aside), 1e-3);
+    let right = lamp.right.xyz - l * dot(lamp.right.xyz, l);
+    let up = lamp.up.xyz - l * dot(lamp.up.xyz, l);
+    let along = vec2<f32>(dot(right, t), dot(up, t));
+    let across = vec2<f32>(dot(right, aside), dot(up, aside));
+    let share = select(1.0 / 3.0, 0.25, abs(lamp.right.w - 1.0) < 0.5) / (dot(to, to) * steep);
+    return min(vec2<f32>(dot(along, along), dot(across, across) / steep) * share, vec2<f32>(1.0));
 }
 
 fn emission_level(layer: i32, uv: vec2<f32>, k: u32, size: vec2<f32>) -> vec3<f32> {
@@ -81,61 +247,56 @@ fn emission_at(li: Light, st: vec2<f32>, footprint: f32) -> vec3<f32> {
     return mix(a, b, lod - f32(k));
 }
 
+fn on_lamp(li: Light, q: vec3<f32>) -> vec2<f32> {
+    let half = vec2<f32>(dot(li.right.xyz, li.right.xyz), dot(li.up.xyz, li.up.xyz));
+    return clamp(vec2<f32>(dot(q, li.right.xyz), dot(q, li.up.xyz)) / half, vec2<f32>(-1.0), vec2<f32>(1.0));
+}
+
+fn emission_along(li: Light, p: vec3<f32>, r: vec3<f32>, rough: f32) -> vec3<f32> {
+    var q = p - li.pos.xyz;
+    let toward = dot(r, li.dir.xyz);
+    if toward < -1e-4 {
+        q -= r * (dot(q, li.dir.xyz) / toward);
+    }
+    let st = on_lamp(li, q);
+    let away = li.pos.xyz + li.right.xyz * st.x + li.up.xyz * st.y - p;
+    return emission_at(li, st, 2.0 * rough * length(away));
+}
+
 fn area_light(li: Light, p: vec3<f32>, n: vec3<f32>, v: vec3<f32>, s: Surface, a2: f32, dfg_v: vec4<f32>) -> vec3<f32> {
-    let dir = li.dir.xyz;
-    let depth = dot(p - li.pos.xyz, dir);
+    let depth = dot(p - li.pos.xyz, li.dir.xyz);
     if depth <= 0.0 {
         return vec3<f32>(0.0);
     }
-    let hx = length(li.right.xyz);
-    let hy = length(li.up.xyz);
-    let disk = abs(li.right.w - 1.0) < 0.5;
-    let area = select(4.0 * hx * hy, PI * hx * hy, disk);
-    let radiance = li.color.rgb * 4.0 / area;
-    let below = p - dir * depth - li.pos.xyz;
-    let near = clamp(vec2<f32>(dot(below, li.right.xyz) / (hx * hx), dot(below, li.up.xyz) / (hy * hy)), vec2<f32>(-1.0), vec2<f32>(1.0));
-    let irradiance = area_irradiance(li, p, n);
-    var e = radiance * dot(irradiance, n) * emission_at(li, near, 2.0 * depth);
-    if colored_planted(AREA_AS_POINT) {
-        let d = li.pos.xyz - p;
-        let d2 = max(dot(d, d), 1e-8);
-        let l = d * inverseSqrt(d2);
-        e = li.color.rgb * 4.0 * max(dot(-l, dir), 0.0) * max(dot(n, l), 0.0) / d2;
-    }
-    var out = lobes(n, v, irradiance / max(length(irradiance), 1e-9), s, a2, dfg_v).diffuse * e;
-    if slabs_on(s.k) {
-        out = slab_spread(n, v, normalize(li.pos.xyz - p), s) * e;
-    }
-    let rr = reflect(-v, n);
-    let toward = dot(rr, dir);
-    var q = p - dir * dot(p - li.pos.xyz, dir);
-    if toward < -1e-4 {
-        q = p + rr * (dot(li.pos.xyz - p, dir) / toward);
-    }
-    var st = vec2<f32>(dot(q - li.pos.xyz, li.right.xyz) / (hx * hx), dot(q - li.pos.xyz, li.up.xyz) / (hy * hy));
-    if disk {
-        st = st / max(length(st), 1.0);
-    } else {
-        st = clamp(st, vec2<f32>(-1.0), vec2<f32>(1.0));
-    }
-    let at = li.pos.xyz + li.right.xyz * st.x + li.up.xyz * st.y;
-    let d = at - p;
-    let d2 = max(dot(d, d), 1e-8);
-    let l = d * inverseSqrt(d2);
-    let nl = dot(n, l);
-    let facing = dot(-l, dir);
-    if nl > 0.0 && facing > 0.0 {
-        let a = sqrt(sqrt(a2));
-        let widened = 0.5 * sqrt(area / PI) * inverseSqrt(d2);
-        let wide = clamp(a + widened, 0.0, 1.0);
-        let a2w = wide * wide * wide * wide;
-        let energy = a2 / max(a2w, 1e-8);
-        let seen = emission_at(li, st, 2.0 * a * sqrt(d2));
-        var spec = lobes(n, v, l, s, a2w, dfg_v).spec * energy;
-        if slabs_on(s.k) {
-            spec = slab_lobes(n, v, l, s, a2, widened).spec;
+    let area = select(4.0, PI, abs(li.right.w - 1.0) < 0.5) * length(li.right.xyz) * length(li.up.xyz);
+    let spread = emission_at(li, on_lamp(li, p - li.pos.xyz), 2.0 * depth);
+    let mirrored = emission_along(li, p, reflect(-v, n), sqrt(sqrt(a2)));
+    lamp = li;
+    lamp_from = p;
+    lamp_on = true;
+    var below = s;
+    below.coat = 0.0;
+    var out = vec3<f32>(0.0);
+    let through = s.k != 0u && (hair_on(s.k) || lobe(s.k, 7u).y > 0.0);
+    for (var side = 0u; side < select(1u, 2u, through); side++) {
+        var arrives = area_irradiance(li, p, select(n, -n, side == 1u));
+        if colored_planted(AREA_AS_POINT) {
+            let to = li.pos.xyz - p;
+            let l = normalize(to);
+            arrives = l * area * max(dot(-l, li.dir.xyz), 0.0) / max(dot(to, to), 1e-8);
         }
-        out += spec * radiance * seen * area * facing / d2 * nl;
+        let solid = length(arrives);
+        if solid <= 0.0 {
+            continue;
+        }
+        let b = lobes_along(n, v, arrives / solid, below, a2, dfg_v);
+        out += b.diffuse * solid * spread + b.spec * mirrored;
     }
-    return out;
+    if coated(s) {
+        let cn = select(n, coat_n, coat_bent);
+        let coat = coat_lobe(n, v, n, s) * vec2<f32>(1.0, spec_on());
+        out = out * coat.x + coat.y * emission_along(li, p, reflect(-v, cn), s.coat_rough);
+    }
+    lamp_on = false;
+    return out * li.color.rgb * 4.0 / area;
 }

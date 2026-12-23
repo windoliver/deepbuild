@@ -19,7 +19,9 @@ fn sheen_l(x: f32, a: f32) -> f32 {
 }
 
 fn sheen_lambda(c: f32, a: f32, l5: f32) -> f32 {
-    return exp(select(2.0 * l5 - sheen_l(1.0 - c, a), sheen_l(c, a), c < 0.5));
+    let low = c < 0.5;
+    let at = sheen_l(select(1.0 - c, c, low), a);
+    return exp(select(2.0 * l5 - at, at, low));
 }
 
 fn sheen_v(nv: f32, nl: f32, a: f32) -> f32 {

@@ -717,7 +717,7 @@ fn mat_bsdf(m: Mat, tint: vec4<f32>) -> Bsdf {
     b.drough = m.surf.w;
     b.a = alpha_of(m.surf.y);
     let level = m.surf.z;
-    b.f0 = min(vec3<f32>(0.08 * level) * m.spec.rgb, vec3<f32>(1.0));
+    b.f0 = min(vec3<f32>(m.film.w * level) * m.spec.rgb, vec3<f32>(1.0));
     b.f90 = min(2.0 * level, 1.0);
     b.coat = m.spec.w;
     b.crough = m.coat.x;

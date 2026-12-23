@@ -8,7 +8,7 @@ const GROUP: u32 = 64;
 fn irradiance_source() -> Option<&'static str> {
     let start = AREA.find("fn area_irradiance(")?;
     let end = start + AREA[start..].find("\n}\n")? + 3;
-    Some(&AREA[start..end])
+    Some(&AREA[..end])
 }
 
 fn unclipped_bit() -> Option<&'static str> {

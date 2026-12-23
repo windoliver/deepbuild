@@ -291,6 +291,8 @@ fn material_row(
         return m;
     };
     let l = &mat.lobes;
+    let ior = if l.ior > 0.0 { l.ior } else { 1.5 };
+    let bend = (ior - 1.0) / (ior + 1.0);
     let see_through = matches!(mat.alpha_mode, AlphaMode::Blend | AlphaMode::Mask);
     m.base = [
         mat.base[0] as f32,
@@ -313,7 +315,7 @@ fn material_row(
         mat.coat_roughness as f32,
         l.sheen_roughness as f32,
         l.transmission as f32,
-        if l.ior > 0.0 { l.ior as f32 } else { 1.5 },
+        ior as f32,
     ];
     m.sheen = v4(l.sheen, l.dispersion);
     let k = 1.0 / scale;
@@ -322,7 +324,7 @@ fn material_row(
         l.film_ior as f32,
         l.film_nm as f32,
         l.subsurface as f32,
-        0.0,
+        (2.0 * bend * bend) as f32,
     ];
     m.sss = l
         .subsurface_color

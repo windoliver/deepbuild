@@ -870,7 +870,11 @@ fn lobes(p: &serde_json::Map<String, Value>, base: Vec3) -> Result<Lobes, &'stat
         sheen_color: color("sheen").ok_or("sheen/color")?,
         anisotropy,
         anisotropy_rotation: at("anisotropy", "rotation", 0.0).to_radians(),
-        translucency: color("translucency").ok_or("translucency/color")?,
+        translucency: match sub("translucency", "color") {
+            None | Some(Value::Null) if wrap.is_some() => [1.0; 3],
+            Some(Value::String(s)) if wrap.is_some() && s == "base" => [1.0; 3],
+            _ => color("translucency").ok_or("translucency/color")?,
+        },
         amount,
         wrap,
         transmission: unit(top("transmission").unwrap_or(0.0), "transmission")?,

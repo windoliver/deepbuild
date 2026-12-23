@@ -55,39 +55,32 @@ fn with_slabs(in: MeshOut, n: vec3<f32>, s0: Surface) -> Surface {
     return s;
 }
 
-fn slab_lobes(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, s: Surface, a2: f32, widened: f32) -> Lobes {
+fn slab_lobes(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, s: Surface, a2: f32) -> Lobes {
     var out = Lobes(vec3<f32>(0.0), vec3<f32>(0.0));
     let nl = dot(n, l);
     if nl <= 0.0 {
         return out;
     }
     let nv = max(dot(n, v), 1e-4);
-    let h = normalize(l + v);
-    let vh = max(dot(v, h), 0.0);
     var left = vec3<f32>(1.0);
     for (var i = slab_count(s.k); i > 0u; i--) {
         let c = slab_at(s.k, i - 1u);
         let seen = slab_seen[i - 1u];
         let lit = left * c.coverage;
         if c.kind == SLAB_BASE {
-            out.diffuse += lit * eon(c.color, c.rough, n, v, l, true);
+            out.diffuse += lit * eon(c.color, c.rough, n, v, l, true) * nl;
         } else if c.kind == SLAB_SUBSURFACE {
-            out.diffuse += lit * c.color / PI;
+            out.diffuse += lit * c.color / PI * nl;
         } else if c.kind == SLAB_SHEEN {
             let r = max(c.rough, SHEEN_FLOOR);
-            let once = sheen_d(max(dot(n, h), 0.0), r * r) * sheen_v(nv, nl, r * r);
-            out.spec += lit * c.color * once / seen.y;
+            out.spec += lit * c.color * sheen_shone(n, v, l, r * r) / seen.y;
         } else {
-            let m = slab_facing(c, n, s);
-            let narrow = max(slab_a2(c, s), a2);
-            let r = min(sqrt(sqrt(narrow)) + widened, 1.0);
-            let wide = select(r * r * r * r, narrow, widened == 0.0);
-            let mirrored = spec_d_vis(m, v, l, s, wide) * (narrow / wide) * max(dot(m, l), 0.0) / nl;
+            let at = glint(slab_facing(c, n, s), v, l, vec3<f32>(0.0), 0.0, max(slab_a2(c, s), a2));
             if c.kind == SLAB_DIELECTRIC {
                 let f = slab_fresnel(c);
-                out.spec += lit * mirrored * (f.x + (f.y - f.x) * pow(1.0 - vh, 5.0));
+                out.spec += lit * at.x * schlick(vec3<f32>(f.x), f.y, at.y);
             } else {
-                out.spec += lit * mirrored * schlick3(c.color, vh) * metal_restored(c.color, seen.xy, seen.z + seen.w);
+                out.spec += lit * at.x * schlick(c.color, 1.0, at.y) * metal_restored(c.color, seen.xy, seen.z + seen.w);
             }
         }
         if !SLABS_UNATTENUATED {
@@ -97,23 +90,7 @@ fn slab_lobes(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, s: Surface, a2: f32, wid
     return out;
 }
 
-fn slab_spread(n: vec3<f32>, v: vec3<f32>, toward: vec3<f32>, s: Surface) -> vec3<f32> {
-    let l = normalize(toward + n * max(0.05 - dot(n, toward), 0.0));
-    return slab_lobes(n, v, l, s, 1.0, 0.0).diffuse;
-}
-
-fn slab_mirrored(in: MeshOut, c: Slab, n: vec3<f32>, v: vec3<f32>, s: Surface, from_env: bool, scale: f32) -> vec3<f32> {
-    let m = slab_facing(c, n, s);
-    let rough = sqrt(sqrt(slab_a2(c, s)));
-    let r = reflect(-v, m);
-    let rest = ambient_along(r, m, rough, from_env);
-    if c.kind != SLAB_FLAKE && abs(rough - max(in.surface.y, 0.045)) < 1e-3 {
-        return traced_along(in, r, rough, rest, scale);
-    }
-    return probe_radiance(in.world, r, rough, rest, in.color);
-}
-
-fn slab_ambient(in: MeshOut, n: vec3<f32>, v: vec3<f32>, s: Surface, from_env: bool, scale: f32) -> Lobes {
+fn slab_ambient(in: MeshOut, n: vec3<f32>, v: vec3<f32>, s: Surface, from_env: bool) -> Lobes {
     var out = Lobes(vec3<f32>(0.0), vec3<f32>(0.0));
     let nv = max(dot(n, v), 1e-4);
     var mirrored = vec3<f32>(1.0);
@@ -133,7 +110,7 @@ fn slab_ambient(in: MeshOut, n: vec3<f32>, v: vec3<f32>, s: Surface, from_env: b
             if c.kind != SLAB_DIELECTRIC {
                 share = metal_ambient(c.color, seen, false);
             }
-            let light = slab_mirrored(in, c, n, v, s, from_env, scale);
+            let light = layer_mirrored(in, slab_facing(c, n, s), v, sqrt(sqrt(slab_a2(c, s))), c.kind != SLAB_FLAKE, from_env);
             out.spec += mirrored * c.coverage * share * light;
         }
         if !SLABS_UNATTENUATED {
@@ -146,10 +123,9 @@ fn slab_ambient(in: MeshOut, n: vec3<f32>, v: vec3<f32>, s: Surface, from_env: b
 }
 
 fn stack_ambient(in: MeshOut, n: vec3<f32>, v: vec3<f32>, s: Surface, from_env: bool) -> vec3<f32> {
-    let scale = select(1.0, env.k.z, from_env);
-    let light = slab_ambient(in, n, v, s, from_env, scale);
+    let light = slab_ambient(in, n, v, s, from_env);
     let gi = gathered(in);
-    var irr = gi.rgb / max(scale, 1e-6);
+    var irr = gi.rgb;
     if gi.w <= 0.5 {
         irr = ambient_irradiance2(n, from_env)[0] * occlusion(in.pos.xy, in.world, normalize(in.normal), light.diffuse);
     }

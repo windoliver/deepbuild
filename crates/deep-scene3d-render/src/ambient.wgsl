@@ -18,7 +18,7 @@ fn sky_light(in: MeshOut, n: vec3<f32>, s: Surface) -> vec3<f32> {
     let spec = mix(e, metal_ambient(s.base, dfg_v, false), s.metallic);
     let r = reflect(-v, n);
     // A rough lobe sees the sky's average over the hemisphere, as a diffuse one does.
-    let reflected = traced_along(in, r, rough, mix(sky_at(r), sky_at(n), rough * rough), 1.0);
+    let reflected = traced_along(in, r, rough, mix(sky_at(r), sky_at(n), rough * rough));
     let diffuse = s.base * (1.0 - s.metallic) * (1.0 - e);
     let gi = gathered(in);
     let irr = select(sky_at(n) * occlusion(in.pos.xy, in.world, normalize(in.normal), diffuse), gi.rgb, gi.w > 0.5);
@@ -32,7 +32,7 @@ fn sky_light(in: MeshOut, n: vec3<f32>, s: Surface) -> vec3<f32> {
 fn env_light(in: MeshOut, n: vec3<f32>, s: Surface) -> vec3<f32> {
     let v = view_at(in.world);
     if s.k != 0u {
-        return ambient_lobes(in, n, v, s, true) * env.k.z;
+        return ambient_lobes(in, n, v, s, true);
     }
     let rough = clamp(s.rough, 0.045, 1.0);
     let dfg_v = dfg_at(max(dot(n, v), 1e-4), rough);
@@ -52,14 +52,14 @@ fn env_light(in: MeshOut, n: vec3<f32>, s: Surface) -> vec3<f32> {
     let lod = rough * env.k.y;
     let gi = gathered(in);
     let irr = select(env_irradiance(n) * occlusion(in.pos.xy, in.world, normalize(in.normal), diffuse) * env.k.z, gi.rgb, gi.w > 0.5);
-    return diffuse * irr + spec * traced_along(in, r, rough, env_radiance(r, lod) * env.k.z, 1.0);
+    return diffuse * irr + spec * traced_along(in, r, rough, env_radiance(r, lod) * env.k.z);
 }
 
 // The ambient light along `d` at roughness `rough`: the environment's prefiltered radiance, or
 // the sky's, its average over the hemisphere for a rough lobe.
 fn ambient_along(d: vec3<f32>, n: vec3<f32>, rough: f32, from_env: bool) -> vec3<f32> {
     if from_env {
-        return env_radiance(d, rough * env.k.y);
+        return env_radiance(d, rough * env.k.y) * env.k.z;
     }
     return mix(sky_at(d), sky_at(n), rough * rough);
 }
@@ -84,7 +84,59 @@ fn ambient_irradiance2(n: vec3<f32>, from_env: bool) -> array<vec3<f32>, 2> {
         + 1.092548 * (c[4] * (d.x * d.y) + c[5] * (d.y * d.z) + c[7] * (d.x * d.z))
         + 0.315392 * (3.0 * d.z * d.z - 1.0) * c[6]
         + 0.546274 * (d.x * d.x - d.y * d.y) * c[8];
-    return array<vec3<f32>, 2>(max(even + odd, vec3<f32>(0.0)), max(even - odd, vec3<f32>(0.0)));
+    return array<vec3<f32>, 2>(max(even + odd, vec3<f32>(0.0)) * env.k.z, max(even - odd, vec3<f32>(0.0)) * env.k.z);
+}
+
+struct Sent {
+    plastic: vec3<f32>,
+    metal: vec3<f32>,
+    kept: vec3<f32>,
+};
+
+fn sent_by(s: Surface, nv: f32, dfg_v: vec4<f32>, off: bool) -> Sent {
+    let e = weighted_f0(s) * dfg_v.x + dielectric_f90(s) * dfg_v.y;
+    var out = Sent(e, metal_ambient(s.base, dfg_v, off), 1.0 - e);
+    let irid = lobe(s.k, 4u).w;
+    if irid > 0.0 {
+        let film = lobe(s.k, 5u);
+        let below = lobe_f0(s);
+        let rough = clamp(s.rough, 0.045, 1.0);
+        let filmed = film_ambient(film, below, nv, rough, dfg_v, off);
+        let most = max((1.0 - filmed) / max(s.base, vec3<f32>(1e-4)), vec3<f32>(0.0));
+        out.plastic = mix(e, filmed, irid);
+        out.kept = mix(out.kept, min(vec3<f32>(film_lets_in(film, below, nv)), most), irid);
+        if s.metallic > 0.0 {
+            out.metal = mix(out.metal, film_ambient(film, s.base, nv, rough, dfg_v, off), irid);
+        }
+    }
+    return out;
+}
+
+struct Spread {
+    rho: vec3<f32>,
+    front: vec3<f32>,
+    back: vec3<f32>,
+    dims: f32,
+};
+
+fn spread_by(s: Surface, nv: f32, kept: vec3<f32>) -> Spread {
+    let L = entry_of(s.k);
+    let whole = (1.0 - s.metallic) * (1.0 - L[3].x);
+    let thin = L[2].w < 0.0;
+    var rho = s.base * whole;
+    if L[1].z > 0.0 && !planted(P_LAMBERT) {
+        // FON alone keeps only its single scattering's albedo (the planted wrong program).
+        rho = select(eon_albedo(rho, L[1].z, nv), rho * fon_e(nv, L[1].z), planted(P_FON));
+    }
+    var dims = 0.0;
+    if max3(L[0].rgb) > 0.0 {
+        dims = max3(L[0].rgb) * sheen_dims(nv, L[0].w);
+    }
+    let passes = (1.0 - dims) * sss_keep;
+    let through = whole * L[2].rgb * L[7].y * (1.0 - max3(1.0 - kept));
+    let wrapped = select(s.base * through, vec3<f32>(0.0), thin);
+    let front = rho * kept * (1.0 - L[7].y) + wrapped;
+    return Spread(rho, front * passes, select(vec3<f32>(0.0), through, thin) * passes, dims);
 }
 
 // The environment's or the sky's light on a part with extra lobes (#428), as `env_light` and
@@ -110,27 +162,10 @@ fn ambient_lobes(in: MeshOut, n: vec3<f32>, v: vec3<f32>, s: Surface, from_env: 
     let nv = max(dot(n, v), 1e-4);
     let dfg_v = dfg_at(nv, rough);
     let off = from_env && (lights.count.z & NO_COMP) != 0u;
-    let L = entry_of(k);
-    let x1 = L[1];
-    let tr = L[2];
-    let film = L[5];
-    let irid = L[4].w;
-    let amount = L[7].y;
-    let f0 = lobe_weight(s) * lobe_f0(traced_tint(in, s));
-    var e = f0 * dfg_v.x + lobe_weight(s) * dfg_v.y;
-    var kept = 1.0 - e;
-    var metal = metal_ambient(s.base, dfg_v, off);
-    if irid > 0.0 {
-        let below = lobe_f0(traced_tint(in, s));
-        let filmed = film_ambient(film, below, nv, rough, dfg_v, off);
-        let most = (1.0 - filmed) / max(s.base, vec3<f32>(1e-4));
-        e = mix(e, filmed, irid);
-        kept = mix(kept, min(vec3<f32>(film_lets_in(film, below, nv)), most), irid);
-        if s.metallic > 0.0 {
-            metal = mix(metal, film_ambient(film, s.base, nv, rough, dfg_v, off), irid);
-        }
-    }
-    let spec = mix(e, metal, s.metallic);
+    let x1 = lobe(k, 1u);
+    let film = lobe(k, 5u);
+    let sent = sent_by(traced_tint(in, s), nv, dfg_v, off);
+    let spec = mix(sent.plastic, sent.metal, s.metallic);
     var r = reflect(-v, n);
     if x1.x != 0.0 {
         // The mirror ray bent toward the stretched lobe (KHR_materials_anisotropy's bent normal).
@@ -139,39 +174,25 @@ fn ambient_lobes(in: MeshOut, n: vec3<f32>, v: vec3<f32>, s: Surface, from_env: 
         let bend = 1.0 - abs(x1.x) * (1.0 - rough);
         r = reflect(-v, normalize(mix(an, n, bend * bend * bend * bend)));
     }
-    var rho = s.base * (1.0 - s.metallic) * (1.0 - L[3].x);
-    if x1.z > 0.0 && !planted(P_LAMBERT) {
-        // FON alone keeps only its single scattering's albedo (the planted wrong program).
-        rho = select(eon_albedo(rho, x1.z, nv), rho * fon_e(nv, x1.z), planted(P_FON));
-    }
+    let spread = spread_by(s, nv, sent.kept);
     var irr = ambient_irradiance2(n, from_env);
     let gi = gathered(in);
-    let scale = select(1.0, env.k.z, from_env);
     if gi.w > 0.5 {
-        irr[0] = gi.rgb / max(scale, 1e-6);
+        irr[0] = gi.rgb;
     }
-    var diffuse = rho * kept * irr[0];
-    if tr.w < 0.0 {
-        diffuse = diffuse * (1.0 - amount)
-            + (1.0 - s.metallic) * tr.rgb * amount * (1.0 - max3(1.0 - kept)) * irr[1];
-    }
-    diffuse = diffuse * select(occlusion(in.pos.xy, in.world, normalize(in.normal), rho), vec3<f32>(1.0), gi.w > 0.5) * sss_keep;
+    let open = select(occlusion(in.pos.xy, in.world, normalize(in.normal), spread.rho), vec3<f32>(1.0), gi.w > 0.5);
+    let diffuse = (spread.front * irr[0] + spread.back * irr[1]) * open;
     let sp = spec_on();
-    var mirrored = spec * traced_along(in, r, rough, ambient_along(r, n, rough, from_env), scale) * sp;
-    let sheen = L[0];
+    var mirrored = spec * traced_along(in, r, rough, ambient_along(r, n, rough, from_env)) * sp;
+    let sheen = lobe(k, 0u);
     if max3(sheen.rgb) > 0.0 {
-        let dims = max3(sheen.rgb) * sheen_dims(nv, sheen.w);
-        diffuse = diffuse * (1.0 - dims);
-        mirrored = mirrored * (1.0 - mix(max3(sheen.rgb) * s.sheen_ev, dims, rough * rough)) + sheen.rgb * s.sheen_ev * irr[0] * sp;
+        mirrored = mirrored * (1.0 - mix(max3(sheen.rgb) * s.sheen_ev, spread.dims, rough * rough)) + sheen.rgb * s.sheen_ev * irr[0] * sp;
     }
     var out = diffuse + mirrored;
     if film.z > 0.0 {
-        let fv = max(dot(s.flake, v), 1e-4);
-        let col = lobe(k, 6u).rgb;
         let cr = max(sqrt(sqrt(s.flake_a2)), 0.045);
-        let fd = dfg_at(fv, cr);
-        let flake = (col * fd.x + fd.y) * compensation(col, fd, off);
-        out = mix(out, flake * ambient_along(reflect(-v, s.flake), s.flake, cr, from_env) * sp, film.z);
+        let flake = metal_ambient(lobe(k, 6u).rgb, dfg_at(max(dot(s.flake, v), 1e-4), cr), off);
+        out = mix(out, flake * layer_mirrored(in, s.flake, v, cr, false, from_env) * sp, film.z);
     }
     return out + fiber;
 }
@@ -228,16 +249,37 @@ fn grid_light(in: MeshOut, n: vec3<f32>, s: Surface) -> vec3<f32> {
         return vec3<f32>(0.0);
     }
     let e = probe_grid_irradiance(in.world, n);
+    let v = view_at(in.world);
+    if s.k != 0u {
+        return grid_lobes(in, n, v, s, e) / PI;
+    }
     if all(e == vec3<f32>(0.0)) {
         return e;
-    }
-    let v = view_at(in.world);
-    if slabs_on(s.k) {
-        return slab_ambient(in, n, v, s, env.k.x > 0.0, 1.0).diffuse * e / 3.14159265;
     }
     let dfg_v = dfg_at(max(dot(n, v), 1e-4), clamp(s.rough, 0.045, 1.0));
     let spec = dielectric_f0(s) * dfg_v.x + dielectric_f90(s) * dfg_v.y;
     return s.base * (1.0 - s.metallic) * (1.0 - spec) * e / 3.14159265;
+}
+
+fn grid_lobes(in: MeshOut, n: vec3<f32>, v: vec3<f32>, s: Surface, e: vec3<f32>) -> vec3<f32> {
+    var behind = vec3<f32>(0.0);
+    if hair_on(s.k) || lobe(s.k, 7u).y > 0.0 {
+        behind = probe_grid_irradiance(in.world, -n);
+    }
+    if all(e + behind == vec3<f32>(0.0)) {
+        return behind;
+    }
+    if slabs_on(s.k) {
+        return slab_ambient(in, n, v, s, env.k.x > 0.0).diffuse * e;
+    }
+    if hair_on(s.k) {
+        return hair_albedo(s.k, s.t, v) * 0.5 * (e + behind);
+    }
+    let nv = max(dot(n, v), 1e-4);
+    let sent = sent_by(s, nv, dfg_at(nv, clamp(s.rough, 0.045, 1.0)), false);
+    let spread = spread_by(s, nv, sent.kept);
+    let lit = spread.front * e + spread.back * behind + lobe(s.k, 0u).rgb * s.sheen_ev * e * spec_on();
+    return lit * (1.0 - lobe(s.k, 5u).z);
 }
 
 fn metal_ambient(base: vec3<f32>, dfg_v: vec4<f32>, off: bool) -> vec3<f32> {
@@ -280,29 +322,40 @@ fn film_lets_in(film: vec4<f32>, below: vec3<f32>, nv: f32) -> f32 {
         let vl = nv * sqrt(1.0 - at.x) + sv * sqrt(at.x) * at.y;
         sum += max3(iridescence(film.x, sqrt(0.5 + 0.5 * vl), film.y, below));
     }
-    return 1.0 - sum / 6.0;
+    return max(1.0 - sum / 6.0, 0.0);
 }
 
 fn ambient_light(in: MeshOut, n: vec3<f32>, s: Surface) -> vec3<f32> {
+    let grid = grid_light(in, n, s);
     if env.k.x > 0.0 {
-        return env_light(in, n, s);
+        return under_coat(in, n, s, env_light(in, n, s) + grid);
     }
-    return sky_light(in, n, s);
+    return under_coat(in, n, s, sky_light(in, n, s) + grid);
+}
+
+fn layer_mirrored(in: MeshOut, m: vec3<f32>, v: vec3<f32>, rough: f32, on_surface: bool, from_env: bool) -> vec3<f32> {
+    let r = reflect(-v, m);
+    let rest = ambient_along(r, m, rough, from_env);
+    if on_surface && abs(rough - max(in.surface.y, 0.045)) < 1e-3 {
+        return traced_along(in, r, rough, rest);
+    }
+    return probe_radiance(in.world, r, rough, rest, in.color);
 }
 
 fn under_coat(in: MeshOut, n: vec3<f32>, s: Surface, below: vec3<f32>) -> vec3<f32> {
-    let from_env = env.k.x > 0.0;
-    if s.coat <= 0.0 || (!from_env && frame.sky_top.w <= 0.0) {
+    if !coated(s) {
         return below;
     }
     let v = view_at(in.world);
     let cn = select(n, coat_n, coat_bent);
     let nv = max(dot(cn, v), 1e-4);
     let share = coat_share(s, nv);
-    let rough = clamp(s.coat_rough, 0.045, 1.0);
-    let sent = dfg_at(nv, rough);
-    let r = reflect(-v, cn);
-    let scale = select(1.0, env.k.z, from_env);
-    let mirrored = traced_along(in, r, rough, ambient_along(r, cn, rough, from_env) * scale, 1.0);
-    return below * coat_keeps(share) + share * (sent.x + sent.y) * mirrored * spec_on();
+    let from_env = env.k.x > 0.0;
+    var mirrored = vec3<f32>(0.0);
+    if from_env || frame.sky_top.w > 0.0 {
+        let rough = clamp(s.coat_rough, 0.045, 1.0);
+        let sent = dfg_at(nv, rough);
+        mirrored = share * (sent.x + sent.y) * layer_mirrored(in, cn, v, rough, !coat_bent, from_env);
+    }
+    return below * coat_keeps(share) + mirrored * spec_on();
 }

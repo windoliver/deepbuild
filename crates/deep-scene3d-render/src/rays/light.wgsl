@@ -119,12 +119,10 @@ fn hit_light(in0: MeshOut, toward: vec3<f32>, second: bool) -> vec3<f32> {
     var ambient: vec3<f32>;
     if HAS_AMBIENT {
         ambient = answer_ambient(in, n, s, 1.0);
-    } else if env.k.x > 0.0 {
-        ambient = env_light(in, n, s);
+        ambient += grid_light(in, n, s);
     } else {
-        ambient = sky_light(in, n, s);
+        ambient = ambient_light(in, n, s);
     }
-    ambient += grid_light(in, n, s);
     return d.color + ambient + in.emission.rgb;
 }
 

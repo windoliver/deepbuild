@@ -188,12 +188,6 @@ fn vndf_pdf(wo: vec3<f32>, h: vec3<f32>, a: f32) -> f32 {
     return ggx_g1(wo.z, a) * oh * ggx_d(h, a) / wo.z;
 }
 
-fn schlick(f0: vec3<f32>, f90: f32, c: f32) -> vec3<f32> {
-    let m = clamp(1.0 - c, 0.0, 1.0);
-    let m2 = m * m;
-    return f0 + (vec3<f32>(f90) - f0) * (m2 * m2 * m);
-}
-
 fn fresnel_dielectric(cos_i: f32, eta: f32) -> f32 {
     let c = abs(cos_i);
     let g2 = eta * eta - 1.0 + c * c;
@@ -375,7 +369,7 @@ fn lobe_eval(k: u32, b: Bsdf, wo: vec3<f32>, wi: vec3<f32>) -> vec4<f32> {
         }
         var f = d * diffuse_kept(b.es_o, ei, avg);
         if b.film > 0.0 {
-            f = mix(f, d * (1.0 - max3(film_fresnel(b, b.film_over, dot(wo, normalize(wo + wi))))), b.film);
+            f = mix(f, d * film_passes(film_fresnel(b, b.film_over, dot(wo, normalize(wo + wi)))), b.film);
         }
         return vec4<f32>(f * iz, iz * INV_PI);
     }
@@ -698,7 +692,7 @@ fn bsdf_weights(b: ptr<function, Bsdf>, wo: vec3<f32>) {
     (*b).es_o = spec_e(*b, mu);
     (*b).reflects = (*b).es_o;
     if (*b).film > 0.0 {
-        (*b).reflects = mix((*b).es_o, film_fresnel(*b, (*b).film_over, mu), (*b).film);
+        (*b).reflects = min(mix((*b).es_o, film_fresnel(*b, (*b).film_over, mu), (*b).film), vec3<f32>(1.0));
     }
     let under = (*b).layer * (*b).under_sheen;
     let base = under * (1.0 - (*b).metallic);
