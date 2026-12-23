@@ -324,7 +324,7 @@ mod tests {
         let readings = [idle.clone(), waiting.clone()];
         let listed = |why: &str| ["working", "running", why].map(str::to_owned);
         for why in [waiting.clone(), format!("{waiting} · 2 replies unread")] {
-            assert_eq!(unsaid(&readings, Some(&listed(&why))), [idle.clone()]);
+            assert_eq!(unsaid(&readings, Some(&listed(&why))), [idle.as_str()]);
         }
         assert_eq!(unsaid(&readings, Some(&listed(""))), readings);
         assert_eq!(unsaid(&readings, None), readings);
