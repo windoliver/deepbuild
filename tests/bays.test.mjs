@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmodSync, closeSync, cpSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, statSync, symlinkSync, utimesSync, writeFileSync, writeSync } from 'node:fs';
+import { chmodSync, closeSync, cpSync, existsSync, globSync, mkdirSync, openSync, readFileSync, statSync, symlinkSync, utimesSync, writeFileSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import test from 'node:test';
@@ -29,7 +29,7 @@ test('a base bay holds the merge base\'s tree, apart from the change bay, and np
   assert.equal(base.claim.role, 'base');
   const tree = Object.fromEntries(git(repo.main, 'ls-tree', '-r', '-z', 'origin/main').split('\0').filter(Boolean).map((row) => {
     const [meta, path] = row.split('\t');
-    return [path, createHash('sha256').update(execFileSync('git', ['cat-file', 'blob', meta.split(' ')[2]], { cwd: repo.main })).digest('hex')];
+    return [path, createHash('sha256').update(execFileSync('git', ['cat-file', 'blob', meta.split(' ')[2]], { cwd: repo.main, maxBuffer: Infinity })).digest('hex')];
   }));
   assert.deepEqual(step(base.probe, 'snapshot').files, tree, 'the base bay does not hold the merge base\'s tree');
   assert.equal(base.claim.installed, true, 'the first claim of the base bay did not install its packages');
@@ -96,8 +96,7 @@ test('a holder\'s death stops the command it left running in the pair before the
 test('a target file rewritten in place, its size, mtime and inode put back breaks the seal', { timeout: 300_000 }, async (t) => {
   const { box, repo } = machine(t);
   const one = await claimed(box, repo, [{ do: 'build' }]);
-  const deps = join(one.bay, 'target/debug/deps');
-  const rlib = join(deps, readdirSync(deps).find((file) => /^libword-.*\.rlib$/.test(file)));
+  const rlib = join(one.bay, globSync('target/debug/**/libword*.rlib', { cwd: one.bay })[0]);
   const ref = join(box.dir, 'refs', 'rlib');
   writeFileSync(ref, '');
   stampLike(rlib, ref);
