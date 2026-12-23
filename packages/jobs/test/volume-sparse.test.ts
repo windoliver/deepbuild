@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import { packSparse, readSparse, type Tree } from '../import/vdb/sparse.mjs';
+import type { Tree } from '../import/vdb/read.mjs';
+import { packSparse, readSparse } from '../import/vdb/sparse.mjs';
 
 const treeOf = (nodes: Tree['nodes'], background = 0): Tree => ({ name: 'density', background, transform: { voxel: [1, 1, 1], toWorld: (p) => p }, nodes, fill: () => {} });
 const leafWith = (value: number): Tree['nodes'] => ({ tiles: [], leaves: [{ origin: [8, -16, 0], mask: () => 1, values: new Float32Array(512).fill(1).with(83, value) }] });

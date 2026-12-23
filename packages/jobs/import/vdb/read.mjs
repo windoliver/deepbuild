@@ -1,4 +1,5 @@
 import { inflateSync } from 'node:zlib';
+import { unblosc } from './blosc.mjs';
 
 export class Refused extends Error {
   constructor(code, reason) {
@@ -35,6 +36,7 @@ class Reader {
   i32() { this.need(4); const v = this.b.readInt32LE(this.at); this.at += 4; return v; }
   u32() { this.need(4); const v = this.b.readUInt32LE(this.at); this.at += 4; return v; }
   i64() { this.need(8); const v = this.b.readBigInt64LE(this.at); this.at += 8; return v; }
+  f32() { this.need(4); const v = this.b.readFloatLE(this.at); this.at += 4; return v; }
   f64() { this.need(8); const v = this.b.readDoubleLE(this.at); this.at += 8; return v; }
   bytes(n) { this.need(n); const v = this.b.subarray(this.at, this.at + n); this.at += n; return v; }
   str() { return this.bytes(this.u32()).toString('latin1'); }
@@ -91,15 +93,22 @@ function transformOf(r) {
   throw new Refused('vdb_transform', `the grid's transform is a ${JSON.stringify(type)}, which the convert doesn't read`);
 }
 
+function unbloscOr(packed, due) {
+  try {
+    return unblosc(packed, due);
+  } catch (e) {
+    throw new Refused('vdb_blosc', e.message);
+  }
+}
+
 function readValues(r, ctx, count, valueMask) {
   let metadata = NO_MASK_AND_ALL_VALS;
   if (ctx.version >= MASK_COMPRESSION) metadata = r.u8();
-  const value = () => (ctx.half ? halfToFloat(r.bytes(2).readUInt16LE(0)) : r.bytes(4).readFloatLE(0));
   let inactive1 = ctx.background;
   let inactive0 = metadata === NO_MASK_OR_INACTIVE_VALS ? ctx.background : -ctx.background;
   if ([NO_MASK_AND_ONE_INACTIVE_VAL, MASK_AND_ONE_INACTIVE_VAL, MASK_AND_TWO_INACTIVE_VALS].includes(metadata)) {
-    inactive0 = value();
-    if (metadata === MASK_AND_TWO_INACTIVE_VALS) inactive1 = value();
+    inactive0 = r.f32();
+    if (metadata === MASK_AND_TWO_INACTIVE_VALS) inactive1 = r.f32();
   }
   let selection = () => 0;
   if ([MASK_AND_NO_INACTIVE_VALS, MASK_AND_ONE_INACTIVE_VAL, MASK_AND_TWO_INACTIVE_VALS].includes(metadata)) selection = r.mask(count);
@@ -111,10 +120,13 @@ function readValues(r, ctx, count, valueMask) {
   }
   const width = ctx.half ? 2 : 4;
   let data;
-  if (ctx.compression & COMPRESS_BLOSC) throw new Refused('vdb_blosc', 'the grid is Blosc-compressed; the convert reads uncompressed and zip grids');
-  if (ctx.compression & COMPRESS_ZIP) {
+  if (ctx.half && stored === 0) {
+    data = r.bytes(0);
+  } else if (ctx.compression & (COMPRESS_BLOSC | COMPRESS_ZIP)) {
     const n = r.i64();
-    data = n <= 0n ? r.bytes(Number(-n)) : inflateSync(r.bytes(Number(n)));
+    const packed = r.bytes(Number(n < 0n ? -n : n));
+    if (n <= 0n) data = packed;
+    else data = ctx.compression & COMPRESS_BLOSC ? unbloscOr(packed, stored * width) : inflateSync(packed);
   } else {
     data = r.bytes(stored * width);
   }
@@ -247,6 +259,8 @@ export function openVdb(bytes, wanted) {
     const parent = r.str();
     const [at, blocks, end] = [r.i64(), r.i64(), r.i64()];
     grids.push({ name, type, parent, at: Number(at), blocks: Number(blocks), end: Number(end) });
+    if (Number(end) < r.at) throw new Refused('vdb_offsets', `the grid ${JSON.stringify(name)} ends at byte ${end}, before its own data`);
+    r.at = Number(end);
   }
   const floats = grids.filter((g) => /^Tree_float_5_4_3(_HalfFloat)?$/.test(g.type) && g.parent === '');
   const g = wanted === undefined ? floats[0] : floats.find((f) => f.name === wanted);
