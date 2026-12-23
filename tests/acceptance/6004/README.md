@@ -13,7 +13,7 @@ Issue #6004 and the design sections it names, printed by `node scripts/design-se
 - `deep-show run` validates a file against a listed layout, installs a pack and refuses one whose validator accepts its twin, and answers a claim's `verdict`. It has no `story.graph@1` and no `story.voices`.
 - The speech host speaks with `platform-say@1.0.0` and transcribes with `whisper-cpp@1.9.5`.
 
-So every test here fails on the base for want of the pack, its layout or its checks.
+So, by reading, every test here fails on the base for want of the pack, its layout or its checks. That has not been seen: no grant came for a base run (40 minutes for a build grant), so there is no `BASE-FAILURE.txt`, and the two driver programs in `programs.ts` have been type-checked but never assembled.
 
 ## Criteria and tests
 
@@ -278,4 +278,8 @@ A missing take, speech record or transcript is `BLOCKED`, never `PASS`, and name
 
 ### Changes to this section
 
-None yet.
+Corrected after it was first saved, while the tests were written:
+
+- The interface's key is `interfaces["story.lib@1"]`, as `bt@1`'s is, not `interfaces["story.lib"]`, and `implements` is a list.
+- The planted libraries' row says how each is linked: `lib:<plant>.<export>`.
+- `story.reach` and `story.on`: the replica's `play` is given `"piece_seed": "run"`.
