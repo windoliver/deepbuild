@@ -1,19 +1,19 @@
 import { writeGlb } from '../../../packages/jobs/game/vehicle/glb.mjs';
 
 const power = (x, e) => Math.sign(x) * Math.abs(x) ** e;
-const quads = (rows, closed = false) => rows.slice(1).flatMap((row, i) => Array.from({ length: row.length - (closed ? 0 : 1) }, (_, j) => {
+export const quads = (rows, closed = false) => rows.slice(1).flatMap((row, i) => Array.from({ length: row.length - (closed ? 0 : 1) }, (_, j) => {
   const [a, b, c, d] = [rows[i][j], rows[i][(j + 1) % row.length], row[(j + 1) % row.length], row[j]];
   return [[a, b, c], [a, c, d]];
 }).flat());
-const flipped = (faces) => faces.map(([a, b, c]) => [a, c, b]);
-const mirrored = (faces) => flipped(faces.map((f) => f.map(([x, y, z]) => [-x, y, z])));
-const both = (faces) => [...faces, ...mirrored(faces)];
+export const flipped = (faces) => faces.map(([a, b, c]) => [a, c, b]);
+export const mirrored = (faces) => flipped(faces.map((f) => f.map(([x, y, z]) => [-x, y, z])));
+export const both = (faces) => [...faces, ...mirrored(faces)];
 const moved = (faces, move) => faces.map((f) => f.map(move));
 const normal = ([a, b, c]) => { const u = b.map((x, k) => x - a[k]), v = c.map((x, k) => x - a[k]); return [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; };
 const outward = (faces, centre) => faces.map((f) => (normal(f).reduce((s, n, k) => s + n * (f[0][k] + f[1][k] + f[2][k] - 3 * centre[k]), 0) < 0 ? [f[0], f[2], f[1]] : f));
 const sliver = (f) => Math.hypot(...normal(f)) < 1e-9;
 
-function welded(faces) {
+export function welded(faces) {
   const at = new Map(), positions = [], order = [];
   for (const f of faces.filter((t) => !sliver(t))) for (const p of f) {
     const q = p.map((x) => Math.fround(Math.round(x * 1e5) / 1e5) + 0), k = q.join();
@@ -23,13 +23,13 @@ function welded(faces) {
   return { positions, order };
 }
 
-function block(rows, { floor = false, nose = 0, tail = 0 } = {}) {
+export function block(rows, { floor = false, nose = 0, tail = 0 } = {}) {
   const rings = rows.map(([y, w, front, rear]) => [[0, y, rear], [w - tail, y, rear], [w, y, rear + tail], [w, y, front - nose], [w - nose, y, front], [0, y, front]]);
   const lid = (ring) => ring.slice(1, -1).map((p, i) => [ring[0], p, ring[i + 2]]);
   const [low, high] = [rows[0], rows.at(-1)];
   return both(outward([...quads(rings), ...lid(rings.at(-1)), ...(floor ? lid(rings[0]) : [])], [0, (low[0] + high[0]) / 2, (low[2] + low[3]) / 2]));
 }
-function slab([x0, x1], [y0, y1], [z0, z1]) {
+export function slab([x0, x1], [y0, y1], [z0, z1]) {
   const at = (x, y, z) => [[x0, x1][x], [y0, y1][y], [z0, z1][z]];
   const sides = [[[0, 0, 0], [0, 0, 1], [0, 1, 1], [0, 1, 0]], [[1, 0, 0], [1, 0, 1], [1, 1, 1], [1, 1, 0]], [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]], [[0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]], [[0, 1, 0], [1, 1, 0], [1, 1, 1], [0, 1, 1]]];
   return both(outward(sides.flatMap((q) => { const [a, b, c, d] = q.map((i) => at(...i)); return [[a, b, c], [a, c, d]]; }), [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2]));
@@ -43,7 +43,7 @@ const tub = () => [
   ...slab([0.5, 0.56], [DECK, 0.76], [-0.92, 0.62]),
 ];
 
-function blob([cx, cy, cz], [hx, hy, hz], e = 0.4, n = 12, m = 8, tilt = 0) {
+export function blob([cx, cy, cz], [hx, hy, hz], e = 0.4, n = 12, m = 8, tilt = 0) {
   const rows = Array.from({ length: m + 1 }, (_, i) => Array.from({ length: n }, (_, j) => {
     const v = -Math.PI / 2 + (Math.PI * i) / m, u = (2 * Math.PI * j) / n, r = i % m ? power(Math.cos(v), e) : 0;
     const [x, y, z] = [hx * r * power(Math.cos(u), e), hy * power(Math.sin(v), e), hz * r * power(Math.sin(u), e)];
@@ -52,7 +52,7 @@ function blob([cx, cy, cz], [hx, hy, hz], e = 0.4, n = 12, m = 8, tilt = 0) {
   return flipped(quads(rows, true));
 }
 
-function tube(path, r, n, shape = 'half') {
+export function tube(path, r, n, shape = 'half') {
   const sub = (a, b) => a.map((x, k) => x - b[k]), unit = (a) => { const l = Math.hypot(...a) || 1; return a.map((x) => x / l); }, cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
   const ring = shape === 'ring', middle = (p) => !ring && p[0] === 0;
   const at = (i) => path[ring ? (i + path.length) % path.length : Math.max(0, Math.min(path.length - 1, i))];
@@ -63,7 +63,7 @@ function tube(path, r, n, shape = 'half') {
     return Array.from({ length: n }, (_, j) => { const a = (2 * Math.PI * j) / n; return p.map((x, k) => x + r * (Math.cos(a) * up[k] + Math.sin(a) * side[k])); });
   });
   if (ring) return flipped(quads([...rows, rows[0]], true));
-  const cap = middle(path[0]) ? [] : rows[0].map((q, j) => [rows[0][(j + 1) % n], path[0], q]);
+  const cap = middle(path[0]) ? [] : rows[0].map((q, j) => [q, path[0], rows[0][(j + 1) % n]]);
   return both(flipped([...quads(rows, true), ...cap]));
 }
 
@@ -77,7 +77,7 @@ function lathe(profile, sectors) {
   return profile.slice(1).flatMap((q, i) => sectors.flatMap((k) => { const [a, b, c, d] = [at(profile[i], k), at(q, k), at(q, k + 1), at(profile[i], k + 1)]; return [[a, b, c], [a, c, d]]; }));
 }
 const all = Array.from({ length: SIDES }, (_, k) => k);
-function wheel(outer) {
+export function wheel(outer) {
   const face = outer > 0 ? (f) => flipped(f) : (f) => flipped(mirrored(f));
   const [marked, dark] = [(k) => k < 3, (k) => k % 12 < 4];
   return [
@@ -110,7 +110,7 @@ const arch = (points, n = 6) => points.flatMap((p, i) => (i === 0 || i === point
   return p.map((x, j) => a[j] * (1 - t) ** 2 + 2 * x * t * (1 - t) + c[j] * t * t);
 })));
 
-const MATERIALS = [
+export const MATERIALS = [
   ['paint', [0.85, 0.3, 0.04, 1], 0, 0.35], ['tyre', [0.03, 0.03, 0.032, 1], 0, 0.9], ['mark', [0.9, 0.9, 0.86, 1], 0, 0.7], ['rim', [0.72, 0.73, 0.75, 1], 0.6, 0.35],
   ['glass', [0.35, 0.5, 0.56, 1], 0, 0.1], ['lamp', [1, 0.93, 0.72, 1], 0, 0.3], ['trim', [0.09, 0.09, 0.1, 1], 0.2, 0.6], ['seat', [0.32, 0.2, 0.12, 1], 0, 0.8],
 ].map(([name, baseColorFactor, metallicFactor, roughnessFactor]) => ({ name, pbrMetallicRoughness: { baseColorFactor, metallicFactor, roughnessFactor } }));

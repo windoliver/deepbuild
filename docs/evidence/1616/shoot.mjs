@@ -8,7 +8,7 @@ const HERE = fileURLToPath(new URL('.', import.meta.url));
 const WORK = join(tmpdir(), 'deep-1616-evidence');
 const OUT = join(WORK, 'out');
 const read = (name) => JSON.parse(readFileSync(join(WORK, name), 'utf8'));
-const [films, rolls, recipe, hulls] = ['films.json', 'wheel-roll.json', 'recipe.json', 'hulls.json'].map(read);
+const [films, rolls, recipe, hulls, fleet] = ['films.json', 'wheel-roll.json', 'recipe.json', 'hulls.json', 'fleet.json'].map(read);
 const [INK, MUTED, GOOD, BAD] = [[0.12, 0.12, 0.13], [0.4, 0.41, 0.44], [0.05, 0.45, 0.2], [0.7, 0.15, 0.12]];
 const [W, GAP, STRIP] = [1600, 16, 96];
 const FPS = 30;
@@ -70,10 +70,22 @@ for (const [name, at] of [['driving-1616', Math.round(4.2 * FPS)], ['typed-radiu
 const { readings } = { readings: recipe.good.receipt };
 const BAND = { crop: [0, 120, 1280, 480], x: GAP, y: 94, w: wide, h: Math.round((wide * 480) / 1280) };
 compose('levels', 110 + BAND.h, [{ out: join(OUT, 'levels-1616.png'), items: [
-  text('LOD 0, 1, 2 and 3 of the same buggy: the interior goes at LOD 2; the glass and lights at LOD 3, whose wheels are discs', GAP, 14, 21, INK, true),
+  text('LOD 0, 1, 2 and 3 of the same buggy: the seats go at LOD 2; the glass and lights at LOD 3, whose wheels are discs', GAP, 14, 21, INK, true),
   ...[0, 1, 2, 3].map((l) => text(`LOD ${l}: ${readings[`lod${l}_triangles`]} triangles`, GAP + 70 + l * (wide / 4), 56, 19, MUTED)),
   { img: films.levels[0], ...BAND },
 ] }]);
+const strip = Math.round((half * 400) / 1280);
+compose('fleet-levels', 60 + 3 * (strip + 44), [{ out: join(OUT, 'fleet-levels-1616.png'), items: [
+  text('The four levels of six vehicles no test had seen, made by the same job with nothing set by hand', GAP, 14, 21, INK, true),
+  ...Object.entries(fleet).flatMap(([name, { triangles }], i) => {
+    const [x, y] = [GAP + (i % 2) * (half + GAP), 56 + Math.floor(i / 2) * (strip + 44)];
+    return [text(`${name}: ${triangles.map((t) => t.toLocaleString('en')).join(', ')} triangles`, x, y, 18, MUTED), { img: films[`levels-${name}`][0], crop: [0, 170, 1280, 400], x, y: y + 28, w: half, h: strip }];
+  }),
+] }]);
+compose('convoy', 60 + tall(wide), films.convoy.map((img, k) => ({ out: join(OUT, 'frames', `c-${String(k).padStart(4, '0')}.png`), items: [
+  text(`Six vehicles no test had seen, each driven on the body asset.game made for it: ${(k / FPS).toFixed(2)} s`, GAP, 16, 21, INK, true), { img, x: GAP, y: 52, w: wide, h: tall(wide) },
+] })));
+film('fleet-1616', 'c-%04d.png', FPS);
 const followed = ({ points, verdict, result }) => `${points.length} hulls, physics.agree ${verdict}: ${result.failing.toLocaleString('en')} of ${result.rays.toLocaleString('en')} rays off by over 1 mm`;
 const beside = [
   ['hulls', 'buggy', 'What the buggy collides with: its body as decompose {max_hulls: 8}, each hull in its own color'],
@@ -101,4 +113,4 @@ if (existsSync(join(WORK, 'window.json'))) {
   ] })));
   film('window-1616', 'w-%04d.png', 12);
 }
-console.log(JSON.stringify({ out: OUT, frames: n, merged, typed, hulls: Object.fromEntries(beside.map(([film, body]) => [film, [hulls[body].main, hulls[body].now].map(followed)])), rolls: Object.fromEntries(Object.entries(rolls).map(([k, r]) => [k, r.result])) }, null, 1));
+console.log(JSON.stringify({ out: OUT, frames: n, merged, typed, hulls: Object.fromEntries(beside.map(([film, body]) => [film, [hulls[body].main, hulls[body].now].map(followed)])), fleet: Object.fromEntries(Object.entries(fleet).map(([name, { main, now }]) => [name, [main, now].map((h) => (typeof h === 'string' ? h : followed(h)))])), rolls: Object.fromEntries(Object.entries(rolls).map(([k, r]) => [k, r.result])) }, null, 1));
