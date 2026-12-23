@@ -92,10 +92,7 @@ fn parse(call: &Value) -> Result<Args, Value> {
         .ok_or_else(|| bad("size is [w, h]"))?;
     let path = call["doc"].as_str().ok_or_else(|| bad("doc is a path"))?;
     let text = std::fs::read_to_string(path).map_err(|e| bad(&format!("doc: {e}")))?;
-    let mut doc: Value = serde_json::from_str(&text).map_err(|e| bad(&format!("doc: {e}")))?;
-    if let Some(d) = doc.as_object_mut() {
-        deep_canvas_scene3d::views::hosted(d, json!(size));
-    }
+    let doc: Value = serde_json::from_str(&text).map_err(|e| bad(&format!("doc: {e}")))?;
     let mut revisions = Vec::new();
     for r in call["revisions"].as_array().into_iter().flatten() {
         let (Some(frame), Some(writer)) = (r["frame"].as_u64(), r["writer"].as_str()) else {
@@ -306,8 +303,12 @@ pub fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
             }
             let t = (n * FLICKS_PER_SECOND / args.fps) as i64;
             let read = |sha: &str| std::fs::read(args.assets.get(sha)?).ok();
+            let mut hosted = args.doc.clone();
+            if let Some(d) = hosted.as_object_mut() {
+                deep_canvas_scene3d::views::hosted(d, json!(size));
+            }
             let scene = Arc::new(
-                evaluate_with(&args.doc, t, &args.draw, &mut labels, &read)
+                evaluate_with(&hosted, t, &args.draw, &mut labels, &read)
                     .map_err(|r| refused(r.code, r.path))?,
             );
             let key = cache_key(&args, &args.doc, app.planted)?;
