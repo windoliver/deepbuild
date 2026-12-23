@@ -583,7 +583,7 @@ impl View {
         planted: Planted3,
         warm_shadows: bool,
     ) -> Result<View, String> {
-        let ((slots, renderer, frames, prepared), base_bytes) = memory::across(device, || {
+        let ((slots, mut renderer, frames, prepared), base_bytes) = memory::across(device, || {
             let slots: Result<Vec<_>, String> =
                 (0..slots).map(|_| allocate(device, path, size)).collect();
             let mut renderer = Renderer::new(device, planted);
@@ -591,7 +591,6 @@ impl View {
             renderer.warm_shadows = warm_shadows;
             // The view opens at check: what its first scene compiles is the warm-up's (#432).
             renderer.log.warming = true;
-            renderer.compile_whole(device);
             let mut frames = frames;
             let prepared = match &mut frames {
                 Content::Scene(frames) => match frames.at(0, size, &Offsets::default(), labels) {
@@ -607,6 +606,8 @@ impl View {
             settle();
             (slots, renderer, frames, prepared)
         });
+        renderer.compile_whole(device);
+        settle();
         Ok(View {
             size,
             slots: slots?,
