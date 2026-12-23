@@ -138,7 +138,8 @@ pub fn plan(n: u32, pixel: u32, s: &Samples, blur: bool) -> Vec<Sub> {
     let n = n.max(1);
     (0..n)
         .map(|k| {
-            let from_middle = r2(k).map(|u| u - 0.5);
+            let side = if k.is_multiple_of(2) { 1.0 } else { -1.0 };
+            let from_middle = r2(k.div_ceil(2)).map(|u| side * (u - 0.5));
             let offset = match s.filter {
                 _ if !s.vary.pixel || pixel <= 1 => [0.0, 0.0],
                 Filter::Box => from_middle,
