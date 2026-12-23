@@ -3,7 +3,7 @@
 // ID. Each pixel's centre ray, turned back by the environment's rotation about +Y as its lookups
 // are (scene3d.wgsl's `env_dir`), falls on the equirectangular frame as an HDR environment's does
 // (env.wgsl's `equirect`: u from −Z turning toward +X, v from the zenith). The four texels around
-// it load in linear light (an sRGB or a float texture) and mix bilinearly in f32, u wrapping and
+// it load in linear light (the frame is an sRGB texture) and mix bilinearly in f32, u wrapping and
 // v clamped, times the environment's intensity.
 
 struct Backdrop {
