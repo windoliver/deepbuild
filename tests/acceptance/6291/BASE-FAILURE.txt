@@ -1,0 +1,36 @@
+Base commit 0f03ae920f68d5e3a0c2de2ceb5d355d9043df9e, Mac17,10, macOS build 26B8119, December 22, 2026.
+
+The suite itself did not run: its test grant had not come. INCONCLUSIVE until it does.
+
+The suite's own checks on frames of a deep-gpu built from this commit with the test seam:
+
+AC1 still: 135 pixels fail, the first three:
+  pixel (168, 14) on the post's outline over still water has luminance 0.1837, brighter than the post (0.1042) and the water beside it (0.0249)
+  pixel (169, 14) on the post's outline over still water has luminance 0.1837, brighter than the post (0.1042) and the water beside it (0.0249)
+  pixel (170, 14) on the post's outline over still water has luminance 0.2073, brighter than the post (0.1042) and the water beside it (0.0249)
+  range of the failing pixels (luminance, or red for the bed): 0.1837 to 0.2927
+AC1 waves: 135 pixels fail, the first three:
+  pixel (168, 14) on the post's outline over waves water has luminance 0.1838, brighter than the post (0.1042) and the water beside it (0.0250)
+  pixel (169, 14) on the post's outline over waves water has luminance 0.1837, brighter than the post (0.1042) and the water beside it (0.0250)
+  pixel (170, 14) on the post's outline over waves water has luminance 0.2073, brighter than the post (0.1042) and the water beside it (0.0250)
+  range of the failing pixels (luminance, or red for the bed): 0.1837 to 0.2927
+AC2 still: 170 pixels fail, the first three:
+  pixel (228, 74) on the bed's edge under still water holds (0.1456, 0.2192, 0.2043), not between (0.0088, 0.0439, 0.1172) and (0.0620, 0.1555, 0.1320), the water's colors over the bed and beside it
+  pixel (229, 77) on the bed's edge under still water holds (0.1464, 0.2202, 0.2047), not between (0.0088, 0.0439, 0.1172) and (0.0623, 0.1560, 0.1320), the water's colors over the bed and beside it
+  pixel (230, 79) on the bed's edge under still water holds (0.1467, 0.2208, 0.2050), not between (0.0088, 0.0439, 0.1171) and (0.0624, 0.1564, 0.1320), the water's colors over the bed and beside it
+  range of the failing pixels (luminance, or red for the bed): 0.1456 to 0.355
+AC2 waves: 173 pixels fail, the first three:
+  pixel (226, 75) on the bed's edge under waves water holds (0.1459, 0.2197, 0.2047), not between (0.0088, 0.0439, 0.1148) and (0.0685, 0.1694, 0.1322), the water's colors over the bed and beside it
+  pixel (227, 75) on the bed's edge under waves water holds (0.1464, 0.2202, 0.2050), not between (0.0088, 0.0439, 0.1148) and (0.0685, 0.1694, 0.1322), the water's colors over the bed and beside it
+  pixel (228, 78) on the bed's edge under waves water holds (0.1478, 0.2222, 0.2058), not between (0.0088, 0.0439, 0.1147) and (0.0685, 0.1696, 0.1323), the water's colors over the bed and beside it
+  range of the failing pixels (luminance, or red for the bed): 0.1459 to 0.3748
+AC4: 86 pixels fail, the first three:
+  pixel (112, 88) on the post's waterline has luminance 0.1123, brighter than the post (0.1056), its reflection (0.0681) and the water beside it (0.0797)
+  pixel (113, 89) on the post's waterline has luminance 0.1124, brighter than the post (0.1056), its reflection (0.0684) and the water beside it (0.0787)
+  pixel (114, 90) on the post's waterline has luminance 0.1124, brighter than the post (0.1056), its reflection (0.0688) and the water beside it (0.0779)
+  range of the failing pixels (luminance, or red for the bed): 0.0996 to 0.1345
+AC3: all 540 tiles of the four frames hash as base-hashes.json holds them, in two runs.
+
+$ deep-gpu run --planted water_reads_resolved_bed
+{"ok":false,"code":"bad_input"}
+exit 2
