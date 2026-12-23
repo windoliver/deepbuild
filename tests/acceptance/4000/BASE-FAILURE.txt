@@ -1,0 +1,19 @@
+NOT RUN on the base commit 0f03ae920f68d5e3a0c2de2ceb5d355d9043df9e (2026-12-22): no test grant came.
+
+$ node scripts/throttle.mjs test --wait 20 -- <the vitest run in README.md, Run them>
+INCONCLUSIVE no grant: no test grant came within 20 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+exit 3
+
+A 10-minute wait just before it ended the same way. The suite was not run bare, so nothing below is a test's output.
+
+What the base's source (packages/jobs/import/vdb/vdb.mjs and read.mjs) says each test will fail on, still to be shown by a run:
+
+ac1-convert.test.ts          the convert ignores `layout` and refuses the 512³ grid: vdb_axis_over, 512 voxels along axis 0, over 256
+ac2-majorants.test.ts, 1st   the convert ignores `layout` and answers the dense grid, which has no VOLSPAR1 header
+ac2-majorants.test.ts, 2nd   the tool refuses `from: "volume.sparse@1"` with vdb_params, so the right crafted asset is refused
+ac3-cap.test.ts, 1st         the same vdb_params refusal of the asset as long as its max_bytes
+ac3-cap.test.ts, 2nd         the cut file is refused with vdb_short, not volume.sparse_cap
+ac4-global-majorant.test.ts  the zeroed majorants are refused with vdb_params, not volume.sparse_invalid
+
+Run it with a grant and replace this file with the redacted output.
