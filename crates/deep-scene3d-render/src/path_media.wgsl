@@ -53,6 +53,13 @@ fn fog_count() -> u32 {
     return u32(params.media.w);
 }
 
+fn fogs_met(depth: u32) -> u32 {
+    if MEDIA && depth == 0u {
+        return u32(params.pick.w);
+    }
+    return fog_count();
+}
+
 fn medium_row(m: u32, k: u32) -> vec4<f32> {
     return media_rows[m * MEDIUM_ROWS + k];
 }
@@ -314,11 +321,10 @@ fn tracked(m: u32, o: vec3<f32>, d: vec3<f32>, tmax: f32, seed: u32) -> Tracked 
     return Tracked(false, tmax, weight);
 }
 
-fn fog_collide(o: vec3<f32>, d: vec3<f32>, tmax: f32, seed: u32) -> FogHit {
+fn fog_collide(o: vec3<f32>, d: vec3<f32>, tmax: f32, seed: u32, count: u32) -> FogHit {
     var out: FogHit;
     out.t = tmax;
     out.weight = vec3<f32>(1.0);
-    let count = fog_count();
     var hit = 0u;
     for (var k = 0u; k < count + hit; k++) {
         let m = select(k, k - count, k >= count);

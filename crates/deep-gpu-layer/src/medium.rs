@@ -260,6 +260,11 @@ fn render(app: &mut App, out: &str, call: &Value) -> Result<Value, Refusal> {
     if scene.sky.as_ref().is_some_and(|s| s.environment.is_some()) {
         return Err(bad("the reference lights a scene by its lights and its sky's own fields, not by an environment"));
     }
+    if scene.camera.leaves_out.is_some() {
+        return Err(bad(
+            "the reference draws every item, and this camera leaves some out",
+        ));
+    }
     let records = records(&scene)
         .into_iter()
         .map(proved)

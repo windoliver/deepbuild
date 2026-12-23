@@ -23,7 +23,7 @@ use serde_json::{json, Value};
 use crate::worker::{Scene3Session, Worker, SLOTS, WORKERS};
 use crate::{effects, refused, App, Planted};
 
-pub(crate) const PLANTED: [&str; 55] = [
+pub(crate) const PLANTED: [&str; 57] = [
     "shafts_ignore_shadow",
     "shafts_offset_from_frames_drawn",
     "probe_key_influence_only",
@@ -79,12 +79,16 @@ pub(crate) const PLANTED: [&str; 55] = [
     deep_scene3d_render::rays::PLANTED[10],
     deep_scene3d_render::rays::PLANTED[11],
     KEEPS_WINDOW_AT_REST,
+    LEAVES_OUT_DROPS_SHADOW_CASTERS,
+    LEAVES_OUT_REACHES_MIRRORS,
 ];
 
 pub(crate) const AUTO_BY_NAME: &str = "auto_by_name";
 pub(crate) const AUTO_UNNAMED_AS_HARDWARE: &str = "auto_unnamed_as_hardware";
 pub(crate) const SNAPSHOT_KEY_OMITS_LIGHT: &str = "snapshot_key_omits_light";
 pub(crate) const KEEPS_WINDOW_AT_REST: &str = "window_reuse_at_rest";
+const LEAVES_OUT_DROPS_SHADOW_CASTERS: &str = "leaves_out_drops_shadow_casters";
+const LEAVES_OUT_REACHES_MIRRORS: &str = "leaves_out_reaches_mirrors";
 
 pub use deep_scene3d_render::status::lock;
 
@@ -175,7 +179,9 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
         mirror: deep_scene3d_render::mirror::Planted {
             halves_twice: p == Some(Planted::MirrorHalvesTwice),
             samples_full_frame: p == Some(Planted::MirrorSamplesFullFrame),
+            leaves_out_as_its_camera: p == Some(Planted::Named(LEAVES_OUT_REACHES_MIRRORS)),
         },
+        left_out_casts_nothing: p == Some(Planted::Named(LEAVES_OUT_DROPS_SHADOW_CASTERS)),
         dof: deep_scene3d_render::dof::Planted {
             linear_coc: p == Some(Planted::CocLinearInDistance),
             reads_shared_before_write: p == Some(Planted::DofReadsSharedBeforeWrite),

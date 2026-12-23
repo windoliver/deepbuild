@@ -118,19 +118,20 @@ fn sky_fog(scene: &Scene) -> bool {
 
 fn plan(scene: &Scene, off: bool, traced: bool, planted: Planted) -> Plan<'_> {
     let froxels = scene.sky.as_ref().and_then(|s| s.froxels);
-    let on = !off && scene.media.drawn && (froxels.is_some() || !scene.media.items.is_empty());
+    let seen = || {
+        scene
+            .media
+            .items
+            .iter()
+            .filter(|v| scene.camera.draws(&v.id))
+    };
+    let on = !off && scene.media.drawn && (froxels.is_some() || seen().next().is_some());
     let grid = froxels.filter(|_| on);
-    let fogs: Vec<&Volume> = scene
-        .media
-        .items
-        .iter()
+    let fogs: Vec<&Volume> = seen()
         .filter(|v| grid.is_some() && !planted.removed && matches!(v.kind, Kind::Fog(_)))
         .take(MOST)
         .collect();
-    let cloud = scene
-        .media
-        .items
-        .iter()
+    let cloud = seen()
         .filter(|_| on && !planted.removed)
         .find_map(|v| match &v.kind {
             Kind::Cloud(c) => Some((v, c)),
@@ -147,7 +148,7 @@ fn plan(scene: &Scene, off: bool, traced: bool, planted: Planted) -> Plan<'_> {
         .media
         .stand_ins
         .iter()
-        .filter(|(_, v)| scene.media.items.iter().any(|x| &x.id == *v && drawn(x)))
+        .filter(|(_, v)| !scene.camera.draws(v) || seen().any(|x| &x.id == *v && drawn(x)))
         .map(|(p, _)| p.clone())
         .collect();
     Plan {
@@ -185,7 +186,9 @@ fn key(scene: &Scene, plan: &Plan, march: bool, planted: Planted) -> Key {
                 || (plan.on && matches!(&v.kind, Kind::Data(d) if d.values.is_some()))
                 || (plan.smokes && smoked(v))
                 || plan.cloud.is_some_and(|(c, _)| c.id == v.id);
-            let shown = if drawn {
+            let shown = if !scene.camera.draws(&v.id) {
+                "none".to_string()
+            } else if drawn {
                 "volume".to_string()
             } else if sliced(v) {
                 if planted.key_leaves_out_slices {

@@ -371,6 +371,7 @@ impl Pass {
 
 pub(crate) fn drawn(scene: &Scene) -> Vec<(&Volume, &Data)> {
     (scene.media.items.iter())
+        .filter(|v| scene.camera.draws(&v.id))
         .filter_map(|v| match &v.kind {
             Kind::Data(d) if d.values.is_some() => Some((v, d)),
             _ => None,

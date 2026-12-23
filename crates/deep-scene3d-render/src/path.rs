@@ -27,6 +27,7 @@ const M_UNLIT: u32 = 1;
 const M_HAIR: u32 = 2;
 const I_PASS: u32 = 4;
 const I_CLEAR: u32 = 8;
+const I_LEFT_OUT: u32 = 16;
 const TIE_SHIFT: u32 = 8;
 const SOURCES: [&str; 10] = [
     include_str!("path_sobol.wgsl"),
@@ -43,7 +44,8 @@ const SOURCES: [&str; 10] = [
 const PROBE: &str = include_str!("path_probe.wgsl");
 const RESOLVE: &str = include_str!("path_resolve.wgsl");
 
-pub const PLANTED: [(&str, u32); 17] = [
+const LEAVES_OUT_MASKS_EVERY_PATH: u32 = 4096;
+pub const PLANTED: [(&str, u32); 18] = [
     ("path_cut_short", 1),
     ("roulette_without_reweight", 2),
     ("final_camera_off_2deg", 4),
@@ -56,6 +58,7 @@ pub const PLANTED: [(&str, u32); 17] = [
     ("sampler_hash_per_sample", 512),
     ("specular_pdf_without_jacobian", 1024),
     ("fiber_draws_uniform_sphere", 2048),
+    ("leaves_out_masks_every_path", LEAVES_OUT_MASKS_EVERY_PATH),
     ("final_light_1ev_bright", 8192),
     ("majorant_half_height", media::HALF_HEIGHT),
     ("medium_removed", media::REMOVED),
@@ -191,7 +194,7 @@ impl Placed {
     fn structure(&self) -> (Shape, bool) {
         (
             self.shape,
-            self.inst.flags & I_PASS == 0 && self.inst.slot == 0,
+            self.inst.flags & (I_PASS | I_LEFT_OUT) == 0 && self.inst.slot == 0,
         )
     }
 }
@@ -573,15 +576,17 @@ pub fn read_back<T: Pod>(device: &Device, buffer: &wgpu::Buffer, offset: u64, si
 
 impl Renderer {
     pub(crate) fn plan_paths(&mut self, scene: &Scene, camera: &[f64; 16]) {
+        self.paths.plan = None;
         let Some(asked) = self.paths.asked else {
-            self.paths.plan = None;
             return;
         };
         let mut placed = Vec::new();
         let mut mats = Vec::new();
         for s in scene.layers.iter().flat_map(|l| &l.solids) {
             let mask = solid_mask(s);
-            if mask == 0 || self.meshes.peek(&s.shape).is_none() {
+            let left_out = !scene.camera.draws(&s.id);
+            let nowhere = left_out && asked.planted & LEAVES_OUT_MASKS_EVERY_PATH != 0;
+            if mask == 0 || nowhere || self.meshes.peek(&s.shape).is_none() {
                 continue;
             }
             let mat = mat_of(s);
@@ -589,7 +594,8 @@ impl Renderer {
             let rank = self.ties.ranks.get(&s.id).copied().unwrap_or(0);
             let flags = (rank << TIE_SHIFT)
                 | if pass { I_PASS } else { 0 }
-                | if crate::clear(s) { I_CLEAR } else { 0 };
+                | if crate::clear(s) { I_CLEAR } else { 0 }
+                | if left_out { I_LEFT_OUT } else { 0 };
             let o = self.origin;
             let times: Vec<[[f64; 4]; 3]> = (self.paths.shutter.iter())
                 .filter_map(|m| m.get(&s.id))
@@ -642,7 +648,6 @@ impl Renderer {
             Ok(media) => media,
             Err(e) => {
                 self.paths.failed = Some(e);
-                self.paths.plan = None;
                 return;
             }
         };
@@ -678,13 +683,15 @@ impl Renderer {
                 _ => [0.0; 4],
             },
             sky_top: sky.map_or([0.0; 4], |s| v4(s.ambient[0], 1.0)),
-            sky_low: sky.map_or([0.0; 4], |s| v4(s.ambient[1], 1.0)),
+            sky_low: sky.map_or([0.0; 4], |s| {
+                v4(s.ambient[1], f64::from(u8::from(cam.draws(&s.id))))
+            }),
             pick: [
                 sky_share,
                 0.0,
                 (cam.scale * f64::from(self.internal()[0]) / f64::from(scene.size[0].max(1)))
                     as f32,
-                0.0,
+                media.seen as f32,
             ],
             media: [
                 self.origin[0] as f32,

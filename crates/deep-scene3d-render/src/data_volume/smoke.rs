@@ -53,6 +53,7 @@ pub(crate) fn drawn(scene: &Scene) -> Vec<Marched<'_, SmokeUniform>> {
         dot(r, r)
     };
     let mut smokes: Vec<(&Volume, &Smoke)> = (scene.media.items.iter())
+        .filter(|v| scene.camera.draws(&v.id))
         .filter_map(|v| match &v.kind {
             Kind::Smoke(s) => Some((v, s)),
             _ => None,

@@ -1,7 +1,7 @@
 #![cfg(target_os = "macos")]
 
 use std::io::{Read, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::mpsc::channel;
 use std::time::Duration;
@@ -95,6 +95,25 @@ fn fog(id: &'static str, side: f64, sigma_a: [f64; 3], sigma_s: [f64; 3]) -> (&'
         json!({"kind": "volume@1", "params": {"kind": "fog", "shape": "box", "size": [side, side, side],
             "edge": 0, "density": 1, "medium": medium}}),
     )
+}
+
+fn kept_grid(name: &str, values: &[u8]) -> (String, PathBuf) {
+    let kept = std::env::temp_dir().join(format!("deep-1394-grid-{name}-{}", std::process::id()));
+    std::fs::write(&kept, values).expect("the grid is written");
+    (deep_canvas::canon::sha256_hex(values), kept)
+}
+
+fn smoke(sha: &str, cells: usize, side: f64) -> (&'static str, Value) {
+    (
+        "smoke",
+        json!({"kind": "volume@1", "params": {"kind": "smoke", "grid": sha, "dims": [cells, cells, cells],
+            "dtype": "f32", "size": [side, side, side], "medium": {"sigma_a": [2, 2, 2], "sigma_s": [0, 0, 0]}}}),
+    )
+}
+
+fn leaving_out(names: &[&str], mut camera: (&'static str, Value)) -> (&'static str, Value) {
+    camera.1["params"]["leaves_out"] = json!(names);
+    camera
 }
 
 fn lit_wall_behind(media: [&str; 2]) -> Value {
@@ -615,20 +634,14 @@ fn a_detailed_smoke_far_from_the_eye_is_drawn_as_it_is_from_near() {
             (on as f32).to_le_bytes()
         })
         .collect();
-    let sha = deep_canvas::canon::sha256_hex(&values);
-    let kept = std::env::temp_dir().join(format!("deep-1394-grid-{}", std::process::id()));
-    std::fs::write(&kept, &values).expect("the grid is written");
+    let (sha, kept) = kept_grid("far", &values);
     let scene = |from: f64| {
         document(vec![
             straight_on(0.05, 2.0 * from, from),
             sky(SKY),
             gray(),
             block("aside", [1.0; 3], [30.0, 0.0, 0.0]),
-            (
-                "smoke",
-                json!({"kind": "volume@1", "params": {"kind": "smoke", "grid": sha, "dims": [cells, cells, cells],
-                    "dtype": "f32", "size": [1.1, 1.1, 1.1], "medium": {"sigma_a": [2, 2, 2], "sigma_s": [0, 0, 0]}}}),
-            ),
+            smoke(&sha, cells, 1.1),
         ])
     };
     let run = Run {
@@ -641,4 +654,92 @@ fn a_detailed_smoke_far_from_the_eye_is_drawn_as_it_is_from_near() {
     ]);
     let _ = std::fs::remove_file(&kept);
     alike("the smoke from 20 km", seen[1], seen[0], 0.05);
+}
+
+#[test]
+fn a_fog_its_camera_leaves_out_of_a_final_takes_the_suns_light_and_nothing_from_the_view() {
+    let wide = |id, sigma_a| {
+        let mut fog = fog(id, 2.0, sigma_a, [0.0; 3]);
+        fog.1["params"]["size"] = json!([20, 20, 2]);
+        fog
+    };
+    let scene = |left: &[&str], media: Vec<(&'static str, Value)>| {
+        let mut items = vec![
+            leaving_out(left, straight_on(0.05, 40.0, 5.0)),
+            sky([0.0; 3]),
+            sun(),
+            gray(),
+            block("wall", [20.0, 20.0, 0.2], [0.0, 0.0, -1.2]),
+        ];
+        items.extend(media);
+        document(items)
+    };
+    let (shade, tint) = ([0.9, 0.3, 0.0], [0.0, 0.3, 0.6]);
+    let cases = [
+        vec![wide("shade", shade)],
+        vec![wide("shade", shade), wide("tint", tint)],
+    ];
+    let run = Run::of("left-out");
+    let sunlit = 2.0 / 35_f64.to_radians().cos();
+    let clear = run.means(&[(Shot::Final(1024), scene(&[], vec![]))])[0];
+    for (k, media) in cases.into_iter().enumerate() {
+        let doc = scene(&["shade"], media);
+        let refused = run.replies(&[(Shot::Reference(1), doc.clone())]).remove(0);
+        assert_eq!(refused.unwrap_err()["code"], "bad_input");
+        let seen = run.means(&[(Shot::Final(1024), doc)])[0];
+        let law = std::array::from_fn(|c| {
+            let drawn = [0.0, tint[c]][k];
+            clear[c] * (-(shade[c] + drawn) * sunlit - 2.0 * drawn).exp()
+        });
+        alike(&format!("the wall by {} media", k + 1), seen, law, WITHIN);
+    }
+}
+
+#[test]
+fn a_fog_a_cloud_and_a_smoke_their_camera_leaves_out_are_not_in_its_live_picture() {
+    let media = ["tint", "layer", "smoke"];
+    let (sha, kept) = kept_grid("live", &1_f32.to_le_bytes().repeat(8));
+    let scene = |left: &[&str], held: bool| {
+        let mut gridded = sky(SKY);
+        gridded.1["params"]["froxels"] = json!({"cells": [160, 90], "slices": 64, "range": 12});
+        let view = perspective([0.0, 0.0, 5.0], [0.0; 3], 10.0, [0.05, 40.0]);
+        let mut items = vec![
+            leaving_out(left, view),
+            gridded,
+            sun(),
+            gray(),
+            block("aside", [1.0; 3], [30.0, 0.0, 0.0]),
+        ];
+        if held {
+            items.extend([
+                fog("tint", 2.0, TINT, [0.0; 3]),
+                (
+                    "layer",
+                    json!({"kind": "volume@1", "params": {"kind": "cloud", "bottom": -1, "top": 1,
+                        "coverage": 1, "density": 0.2}}),
+                ),
+                smoke(&sha, 2, 2.0),
+            ]);
+        }
+        document(items)
+    };
+    let run = Run {
+        assets: json!({sha.clone(): kept}),
+        ..Run::of("live")
+    };
+    let mut shots = vec![
+        (Shot::Live, scene(&[], false)),
+        (Shot::Live, scene(&media, true)),
+    ];
+    shots.extend(media.map(|drawn| {
+        let others: Vec<&str> = media.into_iter().filter(|id| *id != drawn).collect();
+        (Shot::Live, scene(&others, true))
+    }));
+    let seen = run.means(&shots);
+    let _ = std::fs::remove_file(&kept);
+    alike("the view with all three left out", seen[1], seen[0], 1e-6);
+    for (one, drawn) in seen[2..].iter().zip(media) {
+        let moved = (one[0] / seen[0][0] - 1.0).abs();
+        assert!(moved > 0.05, "{drawn} shows when it is drawn: {seen:.5?}");
+    }
 }

@@ -12,6 +12,7 @@ const CELL_BITS: u32 = 24;
 #[derive(Debug, Default)]
 pub(crate) struct Media {
     pub(crate) rows: Vec<[f32; 4]>,
+    pub(crate) seen: usize,
     items: Vec<(String, [u32; 3])>,
 }
 
@@ -74,8 +75,12 @@ impl Media {
             0 => 1.0,
             _ => 0.5,
         };
+        let (mut listed, unseen): (Vec<_>, Vec<_>) =
+            (records(scene).into_iter()).partition(|m| scene.camera.draws(&m.item));
+        let seen = listed.len();
+        listed.extend(unseen);
         let mut media = Vec::new();
-        for m in records(scene) {
+        for m in listed {
             media.push(
                 m.proved()
                     .map_err(|Overflow { item, cell }| Failure::Medium {
@@ -91,7 +96,10 @@ impl Media {
                 media.len()
             )));
         }
-        let mut out = Media::default();
+        let mut out = Media {
+            seen,
+            ..Media::default()
+        };
         for m in &media {
             out.rows.extend(header(m, share));
         }

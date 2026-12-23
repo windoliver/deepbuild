@@ -131,6 +131,7 @@ const CASTS_MASK: u32 = 0x01u;
 const I_PASS: u32 = 4u;
 const FORCE_NO_OPAQUE: u32 = 2u;
 const I_CLEAR: u32 = 8u;
+const I_LEFT_OUT: u32 = 16u;
 const TIE_SHIFT: u32 = 8u;
 
 const M_UNLIT: u32 = 1u;
@@ -212,12 +213,16 @@ fn alpha_passes(c: RayIntersection, depth: u32, sample: u32) -> bool {
     return f32(h >> 8u) * (1.0 / 16777216.0) >= a;
 }
 
+fn left_out(c: RayIntersection, depth: u32) -> bool {
+    return depth == 0u && (insts[c.instance_custom_data].flags & I_LEFT_OUT) != 0u;
+}
+
 fn intersect(o: vec3<f32>, d: vec3<f32>, t_max: f32, depth: u32, sample: u32) -> Hit {
     var rq: ray_query;
     rayQueryInitialize(&rq, scene_as, RayDesc(0u, SEEN_MASK, 0.0, t_max, o, d));
     while rayQueryProceed(&rq) {
         let c = rayQueryGetCandidateIntersection(&rq);
-        if !in_time(c.instance_custom_data) || alpha_passes(c, depth, sample) {
+        if !in_time(c.instance_custom_data) || left_out(c, depth) || alpha_passes(c, depth, sample) {
             continue;
         }
         rayQueryConfirmIntersection(&rq);
@@ -980,7 +985,7 @@ fn raster_item(px: vec2<u32>, at: vec2<f32>) -> u32 {
     var empty = false;
     for (var j = 0u; j < 5u; j++) {
         let r = camera_ray(px, at + nudges[j], vec2<f32>(0.5));
-        let h = id_hit(r.o, r.d, I_CLEAR);
+        let h = id_hit(r.o, r.d, I_CLEAR | I_LEFT_OUT);
         if j == 0u {
             direct = h;
         }
@@ -1020,7 +1025,7 @@ fn ids_cs(@builtin(global_invocation_id) id: vec3<u32>) {
         }
     }
     let mid = camera_ray(id.xy, vec2<f32>(0.5), vec2<f32>(0.5));
-    let seen = id_hit(mid.o, mid.d, 0u);
+    let seen = id_hit(mid.o, mid.d, I_LEFT_OUT);
     if seen.found && seen.clear {
         item = seen.item;
     }
@@ -1071,9 +1076,10 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
             let hit = intersect(ray.o, ray.d, 1e30, depth, sample);
             var t = select(1e30, hit.t, hit.found);
             var fog: FogHit;
-            if fog_count() > 0u {
+            let met = fogs_met(depth);
+            if met > 0u {
                 let back = select(0.0, before_near(ray), depth == 0u);
-                fog = fog_collide(ray.o - ray.d * back, ray.d, t + back, mix32(mix32(mix32(pseed, sample), depth), 0x766f6cu));
+                fog = fog_collide(ray.o - ray.d * back, ray.d, t + back, mix32(mix32(mix32(pseed, sample), depth), 0x766f6cu), met);
                 if fog.found {
                     t = fog.t - back;
                 }
@@ -1102,7 +1108,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
             if any(sigma > vec3<f32>(0.0)) {
                 beta = beta * exp(-sigma * min(t, 1e6));
             }
-            if fog_count() > 0u {
+            if met > 0u {
                 beta *= fog.weight;
             }
             if fog.found {
@@ -1147,7 +1153,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
                 continue;
             }
             if !hit.found {
-                if depth == 0u && !has_sky() {
+                if depth == 0u && params.sky_low.w == 0.0 {
                     let least = min(beta.x, min(beta.y, beta.z));
                     l += (beta - least) * params.ground.rgb;
                     out.hit = 1.0 - least;
