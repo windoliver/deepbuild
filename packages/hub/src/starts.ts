@@ -32,6 +32,7 @@ type Obj = Record<string, unknown>;
 const DAY = 86_400_000;
 /** How long a started agent has to write its first event before it ends as never started. */
 const FIRST_EVENT_MS = 60_000;
+const ADOPTED_MS = 10_000;
 /** The folders no command in a started session may read, under your home: your keys and the sign-ins other tools keep. */
 const CREDENTIALS = ['.ssh', '.aws', '.gnupg', '.config/gh', '.netrc', '.docker', '.kube', 'Library/Keychains', '.codex/auth.json', '.claude/.credentials.json'];
 /** The agents a start can name, and the name their facts and binary go by. */
@@ -104,6 +105,7 @@ export async function defaultRef(dir: string): Promise<string> {
 export class Starts {
   private readonly started = new Map<string, Started>();
   private readonly linking = new Map<string, Promise<string | undefined>>();
+  private adoptedWatch: NodeJS.Timeout | undefined;
   /** The logins GitHub records the agents' app's pushes as. */
   private readonly agentLogins = new Set<string>();
   constructor(private readonly o: StartsOptions) {}
@@ -142,8 +144,13 @@ export class Starts {
         }
       } else this.endCredential(s);
     }
+    const adopted = [...this.started.values()].filter((s) => s.adopted !== undefined);
+    if (!adopted.length) return;
+    this.adoptedWatch = setInterval(() => { if (!adopted.filter((s) => this.live(s.run)).length) clearInterval(this.adoptedWatch); }, ADOPTED_MS);
+    this.adoptedWatch.unref();
   }
   close(): void {
+    clearInterval(this.adoptedWatch);
     for (const s of this.started.values()) clearTimeout(s.timer);
   }
 
