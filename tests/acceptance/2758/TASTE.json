@@ -1,0 +1,18 @@
+{
+  "issue": 2758,
+  "criterion": "#2758.268cc622",
+  "verdict": "looks_wrong",
+  "who": "The #2758 session (Claude, Opus 5.6), withdrawing its own call of 2026-12-22T14:41:15Z after the owner saw the PR's pictures and film and wrote \"The walk looks unnautal , pelse ifx\"",
+  "when": "2026-12-22T19:20:49Z",
+  "maker": {
+    "agent": {
+      "model": "Opus 5.6",
+      "session": null
+    }
+  },
+  "screenshots": {
+    "walker-own-eyes.png": "a14a6c734e4339309a11faf8f9972fe3bebf6ad1a60dd766fb70423a6703cebe",
+    "walker-onlooker.png": "bc6b2988e3571167308a4d07e2a13a861eb131a4f2c994d5433a030e2f852410"
+  },
+  "note": "The walker isn't a person walking, and the figure itself is why. Both arms are held out sideways with the hands 1.4 m apart, and neither swings with a leg. The feet stand 0.42 m apart from side to side, where a measured person's stand 0.12 m apart. The body is four bent tubes and a ball, with no neck, hands or feet. The withdrawn call had judged the drawing and not the figure: that the camera draws none of its body, that the shadow and the reflection hold the whole body, and that both fall where they should. All of that still holds. Criterion 10 is now held by tests/acceptance/2758-redraft-ac10/, whose person walks."
+}

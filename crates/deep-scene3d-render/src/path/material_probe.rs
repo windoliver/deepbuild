@@ -3,6 +3,11 @@ use deep_gpu::device::Device;
 
 use super::{material_row, probe_run, unpacked, ProbeArgs};
 
+pub fn view_of(degrees: f64) -> [f32; 4] {
+    let t = degrees.to_radians();
+    [t.sin() as f32, 0.0, t.cos() as f32, 0.0]
+}
+
 pub fn material_values(
     device: &Device,
     m: &Material,

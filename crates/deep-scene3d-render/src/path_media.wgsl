@@ -104,11 +104,11 @@ fn fog_density(v: PFog, p: vec3<f32>) -> f32 {
     return sigma;
 }
 
-fn fog_bounds(o: vec3<f32>, d: vec3<f32>, tmax: f32) -> vec3<f32> {
+fn fog_bounds(o: vec3<f32>, d: vec3<f32>, tmax: f32, count: u32) -> vec3<f32> {
     var major = 0.0;
     var t0 = tmax;
     var t1 = 0.0;
-    for (var i = 0u; i < fog_count(); i++) {
+    for (var i = 0u; i < count; i++) {
         let span = fog_span(fogs[i], o, d);
         let a = max(span.x, 0.0);
         let b = min(span.y, tmax);
@@ -121,9 +121,9 @@ fn fog_bounds(o: vec3<f32>, d: vec3<f32>, tmax: f32) -> vec3<f32> {
     return vec3<f32>(major, t0, t1);
 }
 
-fn fog_collide(o: vec3<f32>, d: vec3<f32>, tmax: f32, seed: u32) -> FogHit {
+fn fog_collide(o: vec3<f32>, d: vec3<f32>, tmax: f32, seed: u32, count: u32) -> FogHit {
     var out: FogHit;
-    let span = fog_bounds(o, d, tmax);
+    let span = fog_bounds(o, d, tmax, count);
     let major = span.x;
     if major <= 0.0 {
         return out;
@@ -139,7 +139,7 @@ fn fog_collide(o: vec3<f32>, d: vec3<f32>, tmax: f32, seed: u32) -> FogHit {
         var sigma = 0.0;
         var albedo = vec3<f32>(0.0);
         var emission = vec3<f32>(0.0);
-        for (var i = 0u; i < fog_count(); i++) {
+        for (var i = 0u; i < count; i++) {
             let s = fog_density(fogs[i], p);
             sigma += s;
             albedo += fogs[i].albedo.rgb * s;
@@ -158,7 +158,7 @@ fn fog_collide(o: vec3<f32>, d: vec3<f32>, tmax: f32, seed: u32) -> FogHit {
 }
 
 fn fog_transmittance(o: vec3<f32>, d: vec3<f32>, tmax: f32, seed: u32) -> f32 {
-    let span = fog_bounds(o, d, tmax);
+    let span = fog_bounds(o, d, tmax, fog_count());
     let major = span.x;
     if major <= 0.0 {
         return 1.0;

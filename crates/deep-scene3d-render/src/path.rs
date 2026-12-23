@@ -10,7 +10,7 @@ use deep_gpu::device::Device;
 use crate::Renderer;
 
 mod material_probe;
-pub use material_probe::material_values;
+pub use material_probe::{material_values, view_of};
 
 pub const PASS: &str = "scene3d.path";
 const FLOATS: u64 = crate::mesh::FLOATS as u64;
@@ -24,6 +24,7 @@ const M_UNLIT: u32 = 1;
 const M_HAIR: u32 = 2;
 const I_PASS: u32 = 4;
 const I_CLEAR: u32 = 8;
+const I_LEFT_OUT: u32 = 16;
 const TIE_SHIFT: u32 = 8;
 const SOURCES: [&str; 11] = [
     include_str!("path_sobol.wgsl"),
@@ -41,7 +42,8 @@ const SOURCES: [&str; 11] = [
 const PROBE: &str = include_str!("path_probe.wgsl");
 const RESOLVE: &str = include_str!("path_resolve.wgsl");
 
-pub const PLANTED: [(&str, u32); 17] = [
+const LEAVES_OUT_MASKS_EVERY_PATH: u32 = 4096;
+pub const PLANTED: [(&str, u32); 18] = [
     ("path_cut_short", 1),
     ("roulette_without_reweight", 2),
     ("final_camera_off_2deg", 4),
@@ -54,11 +56,12 @@ pub const PLANTED: [(&str, u32); 17] = [
     ("sampler_hash_per_sample", 512),
     ("specular_pdf_without_jacobian", 1024),
     ("fiber_draws_uniform_sphere", 2048),
-    ("radius_in_centimetres", 4096),
+    ("leaves_out_masks_every_path", LEAVES_OUT_MASKS_EVERY_PATH),
     ("final_light_1ev_bright", 8192),
-    ("coat_share_twice", 16384),
     (crate::targets::PLANTED[3], 0x10_0000),
     (crate::targets::PLANTED[4], 0x20_0000),
+    ("radius_in_centimetres", 0x40_0000),
+    ("coat_share_twice", 0x80_0000),
 ];
 
 pub fn planted_bits(name: &str) -> u32 {
@@ -190,7 +193,7 @@ impl Placed {
     fn structure(&self) -> (Shape, bool) {
         (
             self.shape,
-            self.inst.flags & I_PASS == 0 && self.inst.slot == 0,
+            self.inst.flags & (I_PASS | I_LEFT_OUT) == 0 && self.inst.slot == 0,
         )
     }
 }
@@ -582,7 +585,9 @@ impl Renderer {
         let mut mats = Vec::new();
         for s in scene.layers.iter().flat_map(|l| &l.solids) {
             let mask = solid_mask(s);
-            if mask == 0 || self.meshes.peek(&s.shape).is_none() {
+            let left_out = !scene.camera.draws(&s.id);
+            let nowhere = left_out && asked.planted & LEAVES_OUT_MASKS_EVERY_PATH != 0;
+            if mask == 0 || nowhere || self.meshes.peek(&s.shape).is_none() {
                 continue;
             }
             let mat = mat_of(s);
@@ -590,7 +595,8 @@ impl Renderer {
             let rank = self.ties.ranks.get(&s.id).copied().unwrap_or(0);
             let flags = (rank << TIE_SHIFT)
                 | if pass { I_PASS } else { 0 }
-                | if crate::clear(s) { I_CLEAR } else { 0 };
+                | if crate::clear(s) { I_CLEAR } else { 0 }
+                | if left_out { I_LEFT_OUT } else { 0 };
             let o = self.origin;
             let times: Vec<[[f64; 4]; 3]> = (self.paths.shutter.iter())
                 .filter_map(|m| m.get(&s.id))
@@ -639,9 +645,11 @@ impl Renderer {
             _ => sky.map_or(0.0, |s| (lum(s.ambient[0]) + lum(s.ambient[1])) * 0.5),
         };
         let (lights, sky_share) = light_rows(scene, sky_power);
-        let fogs: Vec<crate::volumes::FogUniform> = (scene.media.items.iter())
-            .filter(|_| scene.media.drawn)
-            .filter_map(crate::volumes::fog_uniform)
+        let (seen, unseen): (Vec<_>, Vec<_>) = (scene.media.items.iter())
+            .filter(|v| scene.media.drawn && crate::volumes::fog_uniform(v).is_some())
+            .partition(|v| scene.camera.draws(&v.id));
+        let fogs: Vec<crate::volumes::FogUniform> = (seen.iter().chain(&unseen))
+            .filter_map(|v| crate::volumes::fog_uniform(v))
             .collect();
         let reach = (scene.sky.as_ref())
             .and_then(|s| s.froxels)
@@ -678,13 +686,15 @@ impl Renderer {
                 _ => [0.0; 4],
             },
             sky_top: sky.map_or([0.0; 4], |s| v4(s.ambient[0], 1.0)),
-            sky_low: sky.map_or([0.0; 4], |s| v4(s.ambient[1], 1.0)),
+            sky_low: sky.map_or([0.0; 4], |s| {
+                v4(s.ambient[1], f64::from(u8::from(cam.draws(&s.id))))
+            }),
             pick: [
                 sky_share,
                 reach,
                 (cam.scale * f64::from(self.internal()[0]) / f64::from(scene.size[0].max(1)))
                     as f32,
-                0.0,
+                seen.len() as f32,
             ],
             media: [
                 self.origin[0] as f32,
@@ -1420,11 +1430,6 @@ pub fn sampler_values(
     );
     let words: Vec<u32> = unpacked(&bytes);
     words.chunks(4).flat_map(|w| [w[0], w[1]]).collect()
-}
-
-pub fn view_of(degrees: f64) -> [f32; 4] {
-    let t = degrees.to_radians();
-    [t.sin() as f32, 0.0, t.cos() as f32, 0.0]
 }
 
 pub fn lobe_draws(

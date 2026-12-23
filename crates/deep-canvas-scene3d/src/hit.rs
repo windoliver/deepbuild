@@ -28,10 +28,7 @@ pub fn hits(scene: &Scene, at: [f64; 2], targets: &[&str]) -> Vec<Hit> {
     let mut found: Vec<(&str, f64, V3)> = Vec::new();
     for id in targets {
         let mut best: Option<(f64, V3)> = None;
-        for s in scene.layers.iter().flat_map(|l| &l.solids) {
-            if s.id != *id || s.cast_only {
-                continue;
-            }
+        for s in scene.drawn_solids().filter(|s| s.id == *id) {
             let cut = scene.cutaway.as_ref().filter(|_| s.cut);
             nearest(&mut best, o, d, &crate::shore::triangles(s), cut);
         }
@@ -55,10 +52,7 @@ pub const PER_PROBE: usize = 8;
 /// `drawn` is false the object-ID pass drew no surface, so only see-through ones are kept.
 pub fn through(scene: &Scene, ats: &[([f64; 2], bool)]) -> Vec<Vec<Hit>> {
     let solids: Vec<_> = scene
-        .layers
-        .iter()
-        .flat_map(|l| &l.solids)
-        .filter(|s| !s.cast_only)
+        .drawn_solids()
         .map(|s| {
             let cut = scene.cutaway.as_ref().filter(|_| s.cut);
             (
