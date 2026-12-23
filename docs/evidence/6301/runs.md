@@ -50,3 +50,17 @@ Files that name more than four different joints are still refused, naming the co
 | A model whose 8-bit weights sum to 254 of 255 | refused, `ACCESSOR_WEIGHTS_NON_NORMALIZED` | exported, 0 errors |
 
 Adding the weights in the file, as an importer that joins every repeat would, also changes 2 of the 57 `linear` frames. So the import keeps the file's slots where it can draw them.
+
+## Again, with main `77230de7ec` merged in
+
+Main brought new material and light shading and its own web player, so the player's `game2d` and `full` sets are rebuilt from the merged code. Each ran once on the merge `ea7691ae76`, 2026-12-23, in one granted build turn.
+
+| Tests | Result |
+| --- | --- |
+| AC1 `957a48e8` | 2 of 2 |
+| AC2 `991226fe`, its frames against `77230de7ec`'s renderer | 1 of 1 |
+| AC3 `7497f1aa` | 1 of 1 |
+| `deep-canvas-scene3d`, `gltf::` and `skinning::` | 28 of 28 |
+| `deep-show`, `export::gltf` | 19 of 19 |
+
+The older tests on the limit and the walking person weren't run again: main changed none of the importer's or the glTF export's files.
