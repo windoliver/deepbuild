@@ -1,0 +1,150 @@
+The same command with each of four planted wrong programs, right after the run in BASE-RUN.txt.
+Each part names the edit and its file, shows the edit as a diff against the base, then the run, then the file's checksum once it is put back.
+
+== longer frame: Frame has one more field at its end
+crates/deep-scene3d-render/src/scene3d.wgsl
+30a31
+>     more: vec4<f32>,
+$ cargo test --locked -p deep-scene3d-render --test acceptance_3256_redraft_ac2_b
+   Compiling deep-scene3d-render v0.0.0 (<tmp>/tree/crates/deep-scene3d-render)
+    Finished `test` profile [unoptimized] target(s) in 1.57s
+     Running ../../tests/acceptance/3256-redraft-ac2-b/swapped_frame.rs (<tmp>/target/debug/deps/acceptance_3256_redraft_ac2_b-67b19231bb8a1731)
+
+running 2 tests
+test naga_validates_the_twin_and_its_frame_is_the_size_of_frame_uniform ... FAILED
+test naga_reads_sky_top_and_sky_low_in_the_twin_at_each_others_offsets_in_frame_uniform ... ok
+
+failures:
+
+---- naga_validates_the_twin_and_its_frame_is_the_size_of_frame_uniform stdout ----
+
+thread 'naga_validates_the_twin_and_its_frame_is_the_size_of_frame_uniform' (715465124) panicked at crates/deep-scene3d-render/../../tests/acceptance/3256-redraft-ac2-b/swapped_frame.rs:120:9:
+assertion `left == right` failed: the twin's Frame in naga (left) isn't FrameUniform's size (right)
+  left: 368
+ right: 352
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    naga_validates_the_twin_and_its_frame_is_the_size_of_frame_uniform
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+error: test failed, to rerun pass `-p deep-scene3d-render --test acceptance_3256_redraft_ac2_b`
+exit 101
+935e34a0b0ca174ebddfead350131f9b5f70d81c992a6cd8489f9929962050a4  crates/deep-scene3d-render/src/scene3d.wgsl
+
+== shared binding: env is bound where lights is
+crates/deep-scene3d-render/src/scene3d.wgsl
+245c245
+< @group(1) @binding(5) var<uniform> env: Env;
+---
+> @group(1) @binding(0) var<uniform> env: Env;
+$ cargo test --locked -p deep-scene3d-render --test acceptance_3256_redraft_ac2_b
+   Compiling deep-scene3d-render v0.0.0 (<tmp>/tree/crates/deep-scene3d-render)
+    Finished `test` profile [unoptimized] target(s) in 1.77s
+     Running ../../tests/acceptance/3256-redraft-ac2-b/swapped_frame.rs (<tmp>/target/debug/deps/acceptance_3256_redraft_ac2_b-67b19231bb8a1731)
+
+running 2 tests
+test naga_validates_the_twin_and_its_frame_is_the_size_of_frame_uniform ... FAILED
+test naga_reads_sky_top_and_sky_low_in_the_twin_at_each_others_offsets_in_frame_uniform ... ok
+
+failures:
+
+---- naga_validates_the_twin_and_its_frame_is_the_size_of_frame_uniform stdout ----
+
+thread 'naga_validates_the_twin_and_its_frame_is_the_size_of_frame_uniform' (715465732) panicked at crates/deep-scene3d-render/../../tests/acceptance/3256-redraft-ac2-b/swapped_frame.rs:118:33:
+naga refuses the twin: error: Entry point mesh_fs at Fragment is invalid
+    ┌─ wgsl:245:23
+    │
+245 │ @group(1) @binding(0) var<uniform> env: Env;
+    │                       ^^^^^^^^^^^^^^^^^^^^^^ naga::ir::GlobalVariable [10]
+    │
+    = Bindings for [10] conflict with other resource
+
+
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    naga_validates_the_twin_and_its_frame_is_the_size_of_frame_uniform
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+error: test failed, to rerun pass `-p deep-scene3d-render --test acceptance_3256_redraft_ac2_b`
+exit 101
+935e34a0b0ca174ebddfead350131f9b5f70d81c992a6cd8489f9929962050a4  crates/deep-scene3d-render/src/scene3d.wgsl
+
+== swapped already: Frame holds sky_low before sky_top, so the twin puts them back
+crates/deep-scene3d-render/src/scene3d.wgsl
+20d19
+<     sky_top: vec4<f32>,
+21a21
+>     sky_top: vec4<f32>,
+$ cargo test --locked -p deep-scene3d-render --test acceptance_3256_redraft_ac2_b
+   Compiling deep-scene3d-render v0.0.0 (<tmp>/tree/crates/deep-scene3d-render)
+    Finished `test` profile [unoptimized] target(s) in 1.52s
+     Running ../../tests/acceptance/3256-redraft-ac2-b/swapped_frame.rs (<tmp>/target/debug/deps/acceptance_3256_redraft_ac2_b-67b19231bb8a1731)
+
+running 2 tests
+test naga_reads_sky_top_and_sky_low_in_the_twin_at_each_others_offsets_in_frame_uniform ... FAILED
+test naga_validates_the_twin_and_its_frame_is_the_size_of_frame_uniform ... ok
+
+failures:
+
+---- naga_reads_sky_top_and_sky_low_in_the_twin_at_each_others_offsets_in_frame_uniform stdout ----
+
+thread 'naga_reads_sky_top_and_sky_low_in_the_twin_at_each_others_offsets_in_frame_uniform' (715466418) panicked at crates/deep-scene3d-render/../../tests/acceptance/3256-redraft-ac2-b/swapped_frame.rs:102:13:
+assertion `left == right` failed: the twin's `sky_top` in naga (left) isn't at FrameUniform's `sky_low` (right)
+  left: Some(144)
+ right: Some(160)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    naga_reads_sky_top_and_sky_low_in_the_twin_at_each_others_offsets_in_frame_uniform
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+error: test failed, to rerun pass `-p deep-scene3d-render --test acceptance_3256_redraft_ac2_b`
+exit 101
+935e34a0b0ca174ebddfead350131f9b5f70d81c992a6cd8489f9929962050a4  crates/deep-scene3d-render/src/scene3d.wgsl
+
+== longer host: FrameUniform has one more field at its end
+crates/deep-scene3d-render/src/lib.rs
+301a302
+>     more: [f32; 4],
+4395a4397
+>             more: [0.0; 4],
+$ cargo test --locked -p deep-scene3d-render --test acceptance_3256_redraft_ac2_b
+   Compiling deep-scene3d-render v0.0.0 (<tmp>/tree/crates/deep-scene3d-render)
+    Finished `test` profile [unoptimized] target(s) in 2.11s
+     Running ../../tests/acceptance/3256-redraft-ac2-b/swapped_frame.rs (<tmp>/target/debug/deps/acceptance_3256_redraft_ac2_b-67b19231bb8a1731)
+
+running 2 tests
+test naga_validates_the_twin_and_its_frame_is_the_size_of_frame_uniform ... FAILED
+test naga_reads_sky_top_and_sky_low_in_the_twin_at_each_others_offsets_in_frame_uniform ... ok
+
+failures:
+
+---- naga_validates_the_twin_and_its_frame_is_the_size_of_frame_uniform stdout ----
+
+thread 'naga_validates_the_twin_and_its_frame_is_the_size_of_frame_uniform' (715467091) panicked at crates/deep-scene3d-render/../../tests/acceptance/3256-redraft-ac2-b/swapped_frame.rs:120:9:
+assertion `left == right` failed: the twin's Frame in naga (left) isn't FrameUniform's size (right)
+  left: 352
+ right: 368
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    naga_validates_the_twin_and_its_frame_is_the_size_of_frame_uniform
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+error: test failed, to rerun pass `-p deep-scene3d-render --test acceptance_3256_redraft_ac2_b`
+exit 101
+1cd9425c8a447db4f40cecdccdff1434c979f08cb52b3b9097fe2a786255bf48  crates/deep-scene3d-render/src/lib.rs
+
+== put back
+935e34a0b0ca174ebddfead350131f9b5f70d81c992a6cd8489f9929962050a4  crates/deep-scene3d-render/src/scene3d.wgsl
+1cd9425c8a447db4f40cecdccdff1434c979f08cb52b3b9097fe2a786255bf48  crates/deep-scene3d-render/src/lib.rs

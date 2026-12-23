@@ -1,9 +1,10 @@
+use std::cell::OnceCell;
 use std::fmt;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex, OnceLock};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 pub const POLL_LIMIT: Duration = Duration::from_secs(60);
 pub const CALL_LIMIT: Duration = Duration::from_secs(300);
@@ -122,12 +123,25 @@ fn poll_for(
     }
 }
 
+thread_local! {
+    static FINISHED: OnceCell<Arc<Mutex<Instant>>> = const { OnceCell::new() };
+}
+
+pub fn submission_finished() {
+    FINISHED.with(|finished| {
+        if let Some(last) = finished.get() {
+            *held(last) = Instant::now();
+        }
+    });
+}
+
 type Work<S> = Box<dyn FnOnce(&mut S) + Send>;
 
 pub struct Render<S> {
     work: mpsc::Sender<Work<S>>,
     thread: String,
     dead: Arc<Mutex<Option<String>>>,
+    finished: Arc<Mutex<Instant>>,
     running: Option<thread::JoinHandle<()>>,
 }
 
@@ -151,9 +165,12 @@ impl<S: 'static> Render<S> {
         let (work, queued) = mpsc::channel::<Work<S>>();
         let dead = Arc::new(Mutex::new(None));
         let died = dead.clone();
+        let finished = Arc::new(Mutex::new(Instant::now()));
+        let last = finished.clone();
         let running = thread::Builder::new()
             .name(thread.to_string())
             .spawn(move || {
+                let _ = FINISHED.with(|finished| finished.set(last));
                 let mut state = state();
                 for work in queued {
                     work(&mut state);
@@ -166,6 +183,7 @@ impl<S: 'static> Render<S> {
             work,
             thread: thread.to_string(),
             dead,
+            finished,
             running: Some(running),
         })
     }
@@ -212,16 +230,31 @@ impl<S: 'static> Render<S> {
         call: &str,
         answered: &mpsc::Receiver<Result<R, String>>,
     ) -> Result<R, String> {
-        match answered.recv_timeout(CALL_LIMIT) {
-            Ok(ran) => ran,
-            Err(mpsc::RecvTimeoutError::Disconnected) => Err(self.ended(call)),
-            Err(mpsc::RecvTimeoutError::Timeout) => {
+        self.answer_within(CALL_LIMIT, call, answered)
+    }
+
+    pub fn answer_within<R>(
+        &self,
+        limit: Duration,
+        call: &str,
+        answered: &mpsc::Receiver<Result<R, String>>,
+    ) -> Result<R, String> {
+        let mut from = Instant::now();
+        loop {
+            match answered.recv_timeout(limit.saturating_sub(from.elapsed())) {
+                Ok(ran) => return ran,
+                Err(mpsc::RecvTimeoutError::Disconnected) => return Err(self.ended(call)),
+                Err(mpsc::RecvTimeoutError::Timeout) => {}
+            }
+            let finished = *held(&self.finished);
+            if finished <= from {
                 let why = format!(
-                    "the call `{call}` on the thread `{}` passed its limit of {CALL_LIMIT:?}",
+                    "the call `{call}` on the thread `{}` passed its limit of {limit:?}",
                     self.thread
                 );
-                Err(held(&self.dead).get_or_insert(why).clone())
+                return Err(held(&self.dead).get_or_insert(why).clone());
             }
+            from = finished;
         }
     }
 

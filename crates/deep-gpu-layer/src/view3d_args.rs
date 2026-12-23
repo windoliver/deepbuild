@@ -1022,7 +1022,7 @@ fn points_of(call: &Value, name: &str) -> Result<Option<Points>, Value> {
 }
 
 pub fn call(app: &mut App, out: &str, call: &Value) -> Value {
-    match run(app, out, call) {
+    match crate::finals::whole(app, out, call, |app, out| run(app, out, call)) {
         Ok(v) | Err(v) => v,
     }
 }
