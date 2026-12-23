@@ -144,7 +144,10 @@ function closest(p, a, b, c) {
 const extent = (points, k) => points.reduce(([lo, hi], p) => [Math.min(lo, p[k]), Math.max(hi, p[k])], [Infinity, -Infinity]);
 const SLICES = 64;
 
-export function surface(tris) {
+export const areaOf = ([a, b, c]) => Math.hypot(...[[1, 2], [2, 0], [0, 1]].map(([i, j]) => (b[i] - a[i]) * (c[j] - a[j]) - (b[j] - a[j]) * (c[i] - a[i]))) / 2;
+
+export function surface(all) {
+  const tris = all.filter(areaOf);
   const [lo, hi] = extent(tris.flat(), 2);
   const thick = (hi - lo) / SLICES || 1;
   const at = (z) => Math.min(SLICES - 1, Math.max(0, Math.floor((z - lo) / thick)));
@@ -168,7 +171,7 @@ export function surface(tris) {
 }
 
 export function samplesOf(tris, count) {
-  const areas = tris.map(([a, b, c]) => Math.hypot(...[[1, 2], [2, 0], [0, 1]].map(([i, j]) => (b[i] - a[i]) * (c[j] - a[j]) - (b[j] - a[j]) * (c[i] - a[i]))) / 2);
+  const areas = tris.map(areaOf);
   const total = areas.reduce((s, x) => s + x, 0);
   let [t, walked] = [0, areas[0] ?? 0];
   return Array.from({ length: tris.length ? count : 0 }, (_, k) => {

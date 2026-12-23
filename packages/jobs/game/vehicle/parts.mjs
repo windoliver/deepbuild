@@ -43,6 +43,10 @@ export function partsOf(bytes, forward) {
   if (strips) throw new Refused(`the node ${strips.name} draws a primitive that isn't a triangle list; write its faces as single triangles first`);
   const sparse = nodes.find(({ mesh }) => glb.json.meshes?.[mesh]?.primitives.some(({ indices, attributes }) => [indices, ...Object.values(attributes)].some((i) => glb.json.accessors[i]?.sparse)));
   if (sparse) throw new Refused(`the node ${sparse.name} stores its vertices as sparse changes; write every vertex out first`);
+  const outside = glb.json.images?.find(({ bufferView }) => bufferView === undefined);
+  if (outside) throw new Refused(`the image ${outside.name ?? outside.uri.slice(0, 80)} isn't inside the file; pack it in first`);
+  const second = glb.json.materials?.find((material) => JSON.stringify(material).includes('"texCoord":1'));
+  if (second) throw new Refused(`the material ${second.name ?? glb.json.materials.indexOf(second)} reads the second uv set, which this job writes its own to; move its texture to the first`);
   const filled = ({ indices, attributes }) => glb.json.accessors[indices ?? attributes.POSITION].count > 0;
   const draws = (n) => (glb.json.meshes?.[nodes[n].mesh]?.primitives ?? []).some(filled) || (nodes[n].children ?? []).some(draws);
   const held = ({ children = [] }) => children.filter(draws);

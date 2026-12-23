@@ -32,7 +32,7 @@ function patchesOf(faces) {
     own.sort((a, b) => a - b);
     const laid = flat(own.map((f) => faces[f]), facing[seed], sum(own.map((f) => size[f])));
     const points = laid.flat();
-    return { own, laid, across: doubled(laid) / Math.max(...boxOf(points)), ends: [0, 1].map((k) => span(points, k)) };
+    return { own, laid, across: doubled(laid) / Math.max(...boxOf(points)) || 0, ends: [0, 1].map((k) => span(points, k)) };
   }).sort((a, b) => a.own[0] - b.own[0]);
 }
 

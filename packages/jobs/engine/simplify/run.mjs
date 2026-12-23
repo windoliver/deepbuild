@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { around, faults, welded as weldedAt, withoutFlats } from './faults.mjs';
+import { around, faults, welded as weldedAt, withoutFlats, withoutSpares } from './faults.mjs';
 import { itemsOf, primitivesOf, readGlb, Refused, subset, writeMeshes } from './glb.mjs';
 
 const require = createRequire(import.meta.url);
@@ -57,14 +57,16 @@ async function simplify(params, bytes) {
   const meshes = new Set(items.map((i) => i.mesh));
   if (meshes.size !== 1) throw new Refused(`simplify takes a .glb that places exactly one mesh, and this one places ${meshes.size}`);
   const primitives = primitivesOf(glb, [...meshes][0]);
-  const indices = primitives.map((p) => (params.weld ? welded(p) : p.indices));
-  const triangles = indices.reduce((n, i) => n + i.length / 3, 0);
+  const drawn = primitives.map((p) => (params.weld ? welded(p) : p.indices));
+  const triangles = drawn.reduce((n, i) => n + i.length / 3, 0);
   const m = await meshopt();
   const points = primitives.map((p) => p.attributes.POSITION.values);
   const surface = { points: points.flat(), normals: primitives.flatMap((p) => p.attributes.NORMAL?.values ?? p.attributes.POSITION.values.map(() => null)), vertex: weldedAt(points.flat()) };
   const starts = primitives.map((_, k) => primitives.slice(0, k).reduce((n, p) => n + p.count, 0));
   const inWhole = (k, order) => order.map((v) => starts[k] + v);
   const every = primitives.map((_, k) => k);
+  const without = withoutSpares(surface, every.flatMap((k) => inWhole(k, drawn[k])));
+  const indices = every.map((k) => without.map((v) => v - starts[k]).filter((v) => v >= 0 && v < primitives[k].count));
   const meet = primitives.some((p, k) => surface.vertex.slice(starts[k], starts[k] + p.count).some((v) => v < starts[k]));
   const counted = (own, orders) => faults(surface, own.flatMap((k) => inWhole(k, orders[k])));
   const given = Object.fromEntries([...every.map((k) => [k]), ...(meet ? [every] : [])].map((own) => [own, counted(own, indices)]));

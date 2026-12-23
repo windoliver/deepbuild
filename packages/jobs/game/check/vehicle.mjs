@@ -1,4 +1,4 @@
-import { evaluate, faces, local, point, samplesOf, surface, worlds } from './evaluate.mjs';
+import { areaOf, evaluate, faces, local, point, samplesOf, surface, worlds } from './evaluate.mjs';
 import { physics } from './wasm.mjs';
 
 const GRAVITY = 9.81;
@@ -8,14 +8,16 @@ const ON_AXLE = 0.001;
 const NEAR_HUB = 0.01;
 const MIRRORED = 0.004;
 const BESIDE = 0.05;
+const ASTRAY = 0.05;
+const ACROSS = '0,0,90';
 const PER_M2 = 2500;
 const MOST = 100_000;
 
 const round = (x, d = 3) => Number(x.toFixed(d));
 const apart = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 const span = (points, k) => points.reduce(([lo, hi], p) => [Math.min(lo, p[k]), Math.max(hi, p[k])], [Infinity, -Infinity]);
+const spans = (points) => [0, 1, 2].map((k) => span(points, k));
 const metres = (v) => `[${v.map((x) => round(x)).join(', ')}] m`;
-const areaOf = ([a, b, c]) => Math.hypot(...[[1, 2], [2, 0], [0, 1]].map(([i, j]) => (b[i] - a[i]) * (c[j] - a[j]) - (b[j] - a[j]) * (c[i] - a[i]))) / 2;
 const isWheel = (name) => /^wheel_/.test(name);
 const isLight = (name) => /^light_/.test(name);
 
@@ -50,9 +52,10 @@ function measured(tris) {
   const off = (p) => Math.hypot(p[1] - y, p[2] - z);
   const radius = points.reduce((m, p) => Math.max(m, off(p)), 0);
   const [x0, x1] = span(points.filter((p) => off(p) > 0.9 * radius), 0);
+  const [left, right] = span(points, 0);
   const turned = ([px, py, pz]) => [px, y + (py - y) * Math.cos(TURN) - (pz - z) * Math.sin(TURN), z + (py - y) * Math.sin(TURN) + (pz - z) * Math.cos(TURN)];
   const near = surface(tris);
-  return { hub: [(x0 + x1) / 2, y, z], radius, worst: samplesOf(tris, 64).reduce((m, p) => Math.max(m, near(turned(p))), 0) };
+  return { hub: [(x0 + x1) / 2, y, z], radius, width: right - left, worst: samplesOf(tris, 64).reduce((m, p) => Math.max(m, near(turned(p))), 0) };
 }
 
 function skewed(parts, tagged, centre) {
@@ -91,41 +94,54 @@ function setDown({ body, wheels, shapes, held, ask }) {
   });
 }
 
-export function judgeVehicle({ asset, assetBytes, sha, lod0, levels, name, params, set, source, tool, simplified, say, readings }) {
-  const { nodes } = asset.json;
-  const names = nodes[levels[0]].children.map((n) => nodes[n].name);
-  levels.forEach((root, i) => {
+export function judgeVehicle({ mesh, asset, assetBytes, sha, levels, name, params, set, source, tool, simplified, say, readings }) {
+  const { nodes, scenes } = asset.json;
+  const roots = scenes[asset.json.scene ?? 0].nodes;
+  const [lod0] = levels;
+  const names = nodes[roots[0]].children.map((n) => nodes[n].name);
+  const inLevel = (i, n) => (i ? `${n}_LOD${i}` : n);
+  const middleOf = (i, n) => spans(levels[i].filter((p) => p.name === inLevel(i, n)).flatMap((p) => p.positions)).map(([lo, hi]) => (lo + hi) / 2);
+  const long = Math.hypot(...spans(lod0.flatMap((p) => p.positions)).map(([lo, hi]) => hi - lo));
+  const { parts: given } = partsOf(mesh.json);
+  roots.forEach((root, i) => {
     const held = nodes[root].children.map((n) => nodes[n].name);
-    const due = names.filter((n) => keptAt(i, n)).map((n) => (i ? `${n}_LOD${i}` : n));
+    const due = given.filter((n) => keptAt(i, n)).map((n) => inLevel(i, n));
     const [gone, extra] = [due.filter((n) => !held.includes(n)), held.filter((n) => !due.includes(n))];
-    if (gone.length || extra.length) say('lod.parts', `LOD ${i} of ${name} ${[gone.length && `lacks ${gone.join(', ')}`, extra.length && `holds ${extra.join(', ')}`].filter(Boolean).join(' and ')}, against the class's keep rules; it comes from ${i ? simplified(i) : source}`);
+    if (gone.length || extra.length) say('lod.parts', `LOD ${i} of ${name} ${[gone.length && `lacks ${gone.join(', ')}`, extra.length && `holds ${extra.join(', ')}`].filter(Boolean).join(' and ')}, against the class's keep rules; it comes from ${i ? simplified : source}`);
+    const astray = names.map((n) => ({ n, off: apart(middleOf(i, n), middleOf(0, n)) })).filter(({ off }) => off > ASTRAY * long);
+    if (astray.length) say('lod.parts', `LOD ${i} of ${name} draws ${astray.map(({ n, off }) => `${n} ${round(off)} m`).join(', ')} from where LOD 0 does, over ${ASTRAY} of its diagonal; the set comes from ${tool}`);
   });
 
   const parts = names.map((n) => ({ name: n, tris: faces(lod0.filter((p) => p.name === n)) }));
   const world = worlds(asset.json);
   const written = set.vehicle.body.vehicle.wheels;
-  const wheels = parts.filter((p) => isWheel(p.name)).map((p) => ({ name: p.name, ...measured(p.tris), pivot: world[nodes.findIndex((n) => n.name === p.name)].slice(12, 15), made: written[p.name] }));
+  const wheels = parts.filter((p) => isWheel(p.name)).map((p) => ({ name: p.name, ...measured(p.tris), pivots: roots.map((_, i) => world[nodes.findIndex((n) => n.name === inLevel(i, p.name))]?.slice(12, 15)), made: written[p.name] }));
   let tied = true;
   const untied = (text) => { tied = false; say('wheel.physics', `${text} ${tool}`); };
-  for (const { name: wheel, hub, radius, worst, pivot, made } of wheels) {
+  for (const { name: wheel, hub, radius, width, worst, pivots, made } of wheels) {
+    const [pivot, ...later] = pivots;
     const offset = pivot.map((x, k) => x - hub[k]);
     readings[`${wheel}_radius_m`] = radius;
     readings[`${wheel}_pivot_m`] = Math.hypot(offset[1], offset[2]);
     if (worst > ON_AXLE) say('wheel.pivot', `the wheel ${wheel} of ${name} isn't round about its axle: a point of its surface turned by 1/16 lands ${round(worst, 4)} m off it; the wheel comes from ${source}`);
     if (Math.hypot(offset[1], offset[2]) > ON_AXLE || Math.abs(offset[0]) > NEAR_HUB) say('wheel.pivot', `the wheel ${wheel} of ${name} has its pivot ${round(Math.hypot(...offset))} m from its hub centre, offset ${metres(offset)}; the wheel comes from ${source}`);
+    const turned = later.findIndex((at) => at && apart(at, pivot) > ON_AXLE);
+    if (turned >= 0) say('wheel.pivot', `LOD ${turned + 1} of ${name} turns the wheel ${wheel} about ${metres(later[turned])}, ${round(apart(later[turned], pivot))} m from LOD 0's pivot; the set comes from ${tool}`);
     if (!made) untied(`the vehicle body of ${name} has no wheel ${wheel}; the body comes from`);
     else {
       const settled = [made.at[0], made.at[1] - made.suspension.rest + sag(made), made.at[2]];
-      const cylinder = set.vehicle.body.shapes.some((s) => s.shape === wheel) && set.vehicle.shapes[wheel]?.radius;
-      const typed = [made.radius, cylinder || 0].find((r) => Math.abs(r - radius) > 0.01 * radius);
+      const top = [hub[0], hub[1] + made.suspension.travel - sag(made), hub[2]];
+      const { offset: { pos = [0, 0, 0], rot } = {}, half_height: half, radius: rolls = 0 } = { ...set.vehicle.body.shapes.filter((s) => s.shape === wheel).map((s) => ({ ...set.vehicle.shapes[wheel], ...s }))[0] };
+      const typed = [made.radius, rolls].find((r) => Math.abs(r - radius) > 0.01 * radius);
       if (typed !== undefined) untied(`the wheel ${wheel} of ${name} has the physics radius ${round(typed)} m and the drawn radius ${round(radius)} m, more than 1% apart; the physics radius comes from`);
       if (apart(settled, hub) > NEAR_HUB) untied(`the wheel ${wheel} of ${name} mounts its hub at ${metres(settled)}, ${round(apart(settled, hub))} m from the drawn hub ${metres(hub)}; the mount comes from`);
+      if (typed === undefined && (apart(pos, top) > NEAR_HUB || Math.abs(2 * half - width) > NEAR_HUB || String(rot) !== ACROSS)) untied(`the wheel ${wheel} of ${name} has its cylinder at ${metres(pos)}, ${round(2 * half)} m wide and turned [${rot}]°, where the drawn wheel at the top of its travel is at ${metres(top)}, ${round(width)} m wide and turned [${ACROSS}]°; the cylinder comes from`);
     }
   }
 
   const shapes = Object.fromEntries(Object.entries(set.vehicle.shapes).map(([id, s]) => [id, s.from ? { ...s, from: { ...s.from, asset: sha } } : s]));
   const ask = (call, world, rest) => physics({ call, scene: { worlds: { set: world }, 'physics.assets': { [sha]: assetBytes.toString('base64') } }, world: 'set', ...rest });
-  const stood = { kind: 'static', shapes: [{ shape: 'body', contact_material: 'ground' }] };
+  const stood = { kind: 'static', shapes: set.vehicle.body.shapes.filter((s) => s.shape === 'body').map((s) => ({ ...s, contact_material: 'ground' })) };
   const agreed = ask('agree', worldOf({ body: shapes.body }, { body: stood }), { shapes: ['body'], grid: 64 });
   readings.agree_rays = agreed.result?.rays ?? 0;
   const { largest } = agreed;

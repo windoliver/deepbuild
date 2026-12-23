@@ -77,11 +77,33 @@ export function around(vertex, indices, places) {
   return facesOf(indices).filter((face) => face.some((v) => at.has(vertex[v]))).flat();
 }
 
-export function withoutFlats(points, indices) {
-  const faces = facesOf(indices);
+function sizesIn(points) {
   const lengths = (face) => face.map((v, k) => Math.hypot(...sub(points[face[(k + 1) % 3]], points[v])));
   const height = (face) => Math.hypot(...across(face.map((v) => points[v]))) / Math.max(...lengths(face)) || 0;
-  const least = ROUNDING * points.reduce((most, p) => Math.max(most, ...p.map(Math.abs)), 0);
+  return { lengths, height, least: ROUNDING * points.reduce((most, p) => Math.max(most, ...p.map(Math.abs)), 0) };
+}
+
+export function withoutSpares({ points, vertex }, indices) {
+  const { height, least } = sizesIn(points);
+  const faces = facesOf(indices);
+  const flat = new Set(faces.filter((face) => height(face) <= least));
+  if (!flat.size) return indices;
+  const met = new Map();
+  const edgesOf = (face) => face.map((i, k) => [vertex[i], vertex[face[(k + 1) % 3]]]).filter(([a, b]) => a !== b).map(([a, b]) => Math.min(a, b) * points.length + Math.max(a, b));
+  const whole = (face) => edgesOf(face).length === 3;
+  const meet = (face, n) => { for (const e of edgesOf(face)) met.set(e, (met.get(e) ?? 0) + n); };
+  for (const face of faces.filter(whole)) meet(face, 1);
+  const closes = (face) => whole(face) && edgesOf(face).some((e) => met.get(e) === 2);
+  return faces.filter((face) => {
+    if (!flat.has(face) || closes(face)) return true;
+    if (whole(face)) meet(face, -1);
+    return false;
+  }).flat();
+}
+
+export function withoutFlats(points, indices) {
+  const faces = facesOf(indices);
+  const { lengths, height, least } = sizesIn(points);
   const flat = [...faces.keys()].filter((f) => height(faces[f]) <= least);
   const beside = new Map();
   const edge = (a, b) => a * points.length + b;
@@ -94,8 +116,8 @@ export function withoutFlats(points, indices) {
     const k = long.indexOf(Math.max(...long));
     const [p, q, r] = [0, 1, 2].map((i) => faces[f][(k + i) % 3]);
     const g = beside.get(edge(q, p));
-    if (g === undefined) continue;
-    const s = faces[g].find((v) => v !== p && v !== q);
+    const s = faces[g]?.find((v) => v !== p && v !== q);
+    if (s === undefined) continue;
     const swapped = [[p, s, r], [s, q, r]];
     if (beside.has(edge(r, s)) || beside.has(edge(s, r)) || Math.min(...swapped.map(height)) <= Math.min(height(faces[f]), height(faces[g]))) continue;
     for (const e of [...edgesOf(f), ...edgesOf(g)]) beside.delete(e);

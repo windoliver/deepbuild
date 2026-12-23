@@ -36,7 +36,7 @@ export function meets([a, b, c]) {
 const apart = (a, b) => Math.sqrt((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2);
 
 export function distanceTo(faces) {
-  const balls = faces.map((face) => { const at = [0, 1, 2].map((k) => (face[0][k] + face[1][k] + face[2][k]) / 3); return { face, at, reach: Math.max(...face.map((q) => apart(q, at))) }; });
+  const balls = faces.filter(areaOf).map((face) => { const at = [0, 1, 2].map((k) => (face[0][k] + face[1][k] + face[2][k]) / 3); return { face, at, reach: Math.max(...face.map((q) => apart(q, at))) }; });
   return (p) => {
     let least = Infinity;
     for (const { face, at, reach } of balls) if (apart(p, at) - reach < least) least = Math.min(least, apart(p, nearest(p, face)));

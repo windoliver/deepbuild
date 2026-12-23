@@ -95,7 +95,8 @@ const spoked = (): Primitive[] => {
   return [primitive(4, marks!), primitive(1, tyre!), primitive(0, spokes!), primitive(2, rim!), primitive(3, [...turned([[0.08, 0.12], [0.09, 0]]), ...turned([[-0.09, 0], [-0.08, 0.12]])])];
 };
 const coated = { json: { materials: Array.from({ length: 5 }, (_, i) => (i ? {} : { extensions: { [CLEARCOAT]: { clearcoatFactor: 1 } } })), extensionsUsed: [CLEARCOAT] } as unknown as Glb['json'], bin: Buffer.alloc(0) };
-interface Json { nodes: (Node & { scale?: V; mesh?: number })[]; scenes: { nodes: number[] }[]; meshes: { primitives: { mode?: number; attributes?: object }[] }[]; accessors: { bufferView?: number; count?: number; sparse?: object }[]; extensionsRequired: string[] }
+interface Json { nodes: (Omit<Node, 'children'> & { scale?: V; mesh?: number; children?: number[] })[]; scenes: { nodes: number[] }[]; meshes: { primitives: { mode?: number; attributes?: object }[] }[]; accessors: { bufferView?: number; count?: number; sparse?: object }[]; materials: object[]; images?: object[]; extensionsRequired: string[] }
+interface Vehicle { shapes: Record<string, { half_height: number }>; body: { shapes: { shape: string; offset?: { pos?: V; rot?: V } }[] } }
 function changed(bytes: Buffer, change: (json: Json) => void): Buffer {
   const { json, bin } = readGlb(bytes);
   const own = Object.assign(json as unknown as Json, { extensionsRequired: [] });
@@ -111,6 +112,10 @@ const facing = ([a, b, c]: V[]): V => {
   return n.map((x) => x / Math.hypot(...n));
 };
 const apart = (p: Primitive): Primitive => ({ ...p, attributes: { POSITION: facesOf(p).flat() }, order: p.order.map((_, i) => i) });
+const withFlats = ({ attributes: { POSITION: at }, order, ...rest }: Primitive): Primitive => {
+  const [a, b] = order as [number, number];
+  return { ...rest, attributes: { POSITION: [...at!, at![a]!.map((x, k) => (x + at![b]![k]!) / 2)] }, order: [...order, a, b, b, a, a, b, a, at!.length, b] };
+};
 const flatShaded = (p: Primitive): Primitive => ({ ...apart(p), attributes: { POSITION: facesOf(p).flat(), NORMAL: facesOf(p).flatMap((face) => face.map(() => facing(face))) } });
 const trianglesIn = (primitives: Primitive[]): number => primitives.reduce((n, p) => n + p.order.length / 3, 0);
 const car = (drawn = 4, stored = (p: Primitive): Primitive => p, wheels = wheel): Buffer => writeGlb([{ name: 'car', children: [
@@ -186,6 +191,44 @@ describe('asset.game makes a car over its triangle budget into a set that keeps 
     expect(Math.max(...off)).toBeLessThan(0.001);
   });
 
+  it('passes a car with faces of no area in every part, and gives each level an error', () => {
+    const rough = made(car(4, withFlats), within(TRIANGLES));
+    expect(judged(rough).found).toEqual([]);
+    expect((JSON.parse(rough.outputs['set']!.toString()) as { lods: typeof lods }).lods.map(({ error }) => typeof error)).toEqual(['number', 'number', 'number', 'number']);
+  });
+
+  it('passes a toy car on a toy\'s suspension, which weighs less than half a kilogram', () => {
+    const toy = made(changed(car(), ({ nodes }) => { nodes.find((n) => n.name === 'car')!.scale = [0.1, 0.1, 0.1]; }), { ...within(TRIANGLES), height: 0.105, override: { triangles: TRIANGLES, texture: 512, suspension: { rest: 0.03, travel: 0.02, hz: 6, damping_ratio: 0.3 } } });
+    expect(judged(toy).found).toEqual([]);
+  });
+
+  it('refuses a set that collides, turns or draws elsewhere than its LOD 0', () => {
+    const found = (outputs: Files): string[] => judged({ ...set, outputs: { ...set.outputs, ...outputs } }).found.map((f) => f.split(':')[0]!);
+    const physics = (change: (vehicle: Vehicle) => void): Files => {
+      const own = JSON.parse(set.outputs['set']!.toString()) as { vehicle: Vehicle };
+      change(own.vehicle);
+      return { set: Buffer.from(JSON.stringify(own)) };
+    };
+    const drawn = (change: (json: Json) => void): Files => ({ asset: changed(set.outputs['asset']!, change) });
+    const levelsOf = ({ nodes, scenes }: Json): Json['nodes'] => scenes[0]!.nodes.map((n) => nodes[n]!);
+    const cases: [string, Files, string[]][] = [
+      ['a body that collides with nothing', physics(({ body }) => { body.shapes.shift(); }), ['physics.agree']],
+      ['a body that collides 0.2 m under where it is drawn', physics(({ body }) => { body.shapes[0]!.offset = { pos: [0, -0.2, 0] }; }), ['physics.agree']],
+      ['a cylinder 1 m beside its wheel', physics(({ body }) => { body.shapes[1]!.offset!.pos![0]! += 1; }), ['wheel.physics']],
+      ['a cylinder that stands on end', physics(({ body }) => { body.shapes[1]!.offset!.rot = [0, 0, 0]; }), ['wheel.physics']],
+      ['a cylinder twice as wide as its wheel', physics(({ shapes }) => { shapes['wheel_0']!.half_height *= 2; }), ['wheel.physics']],
+      ['a set without the interior', drawn((json) => { for (const level of levelsOf(json)) level.children = level.children!.filter((n) => !json.nodes[n]!.name.startsWith('interior')); }), ['lod.parts', 'lod.parts']],
+      ['a LOD 3 drawn 5 m to the side', drawn((json) => { levelsOf(json)[3]!.translation = [5, 0, 0]; }), ['lod.parts', ...[0, 1, 2, 3].map(() => 'wheel.pivot')]],
+      ['a LOD 1 wheel that turns about a point beside its hub', drawn((json) => { json.nodes.find((n) => n.name === 'wheel_0_LOD1')!.translation![1]! += 0.01; }), ['wheel.pivot']],
+    ];
+    expect(cases.map(([what, outputs]) => [what, found(outputs)])).toEqual(cases.map(([what, , codes]) => [what, codes]));
+  });
+
+  it('tells a vehicle with too many materials to draw it with fewer, since its recipe takes no bake', () => {
+    const [text] = judged({ ...set, params: { ...set.params, override: { triangles: TRIANGLES, materials_max: 3 } } }).found;
+    expect(text).toMatch(/^materials_max: LOD 0 of car_LOD0 carries 5 materials, over vehicle's materials_max 3; fix: draw its parts with fewer/);
+  });
+
   it('makes the same set of a car exported with a camera and a primitive of no faces', () => {
     const beside = changed(car(), ({ nodes, scenes, meshes, accessors }) => {
       scenes[0]!.nodes.push(nodes.push({ name: 'camera' }) - 1);
@@ -199,6 +242,8 @@ describe('asset.game makes a car over its triangle budget into a set that keeps 
     expect(refusal(({ meshes }) => { meshes[0]!.primitives[0]!.mode = 5; })).toMatch(/body.*triangle list/);
     expect(refusal(({ accessors, extensionsRequired }) => { delete accessors[0]!.bufferView; extensionsRequired.push('KHR_draco_mesh_compression'); })).toMatch(/KHR_draco_mesh_compression.*uncompressed/);
     expect(refusal(({ accessors }) => { accessors[0]!.sparse = { count: 1, indices: { bufferView: 0, componentType: 5123 }, values: { bufferView: 0 } }; })).toMatch(/body.*sparse/);
+    expect(refusal((json) => { json.images = [{ name: 'paint', uri: 'paint.png' }]; })).toMatch(/paint.*inside the file/);
+    expect(refusal(({ materials }) => { materials[1] = { name: 'rubber', occlusionTexture: { index: 0, texCoord: 1 } }; })).toMatch(/rubber.*second uv set/);
   });
 
   it('counts a wheel node that draws nothing as a missing wheel', () => {

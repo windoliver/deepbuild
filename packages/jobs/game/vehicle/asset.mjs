@@ -110,11 +110,11 @@ function bodyOf(wheels, body, shape, budget) {
   const front = wheels.reduce((m, w) => Math.max(m, w.hub[2] - w.radius), -Infinity);
   const raised = ({ hub: [x, y, z] }, by) => [mm(x), mm(y + by), mm(z)];
   const half = ({ width: [lo, hi] }) => mm((hi - lo) / 2);
-  const [x, y, z] = [0, 1, 2].map((k) => span(positionsOf(body), k));
+  const weight = [0, 1, 2].map((k) => span(positionsOf(body), k)).reduce((w, [lo, hi]) => w * (hi - lo), density);
   return {
     shapes: { body: shape, ...Object.fromEntries(wheels.map((w) => [w.name, { kind: 'cylinder', half_height: half(w), radius: mm(w.typed) }])) },
     body: {
-      kind: 'vehicle', mass: Math.round(density * (x[1] - x[0]) * (y[1] - y[0]) * (z[1] - z[0])),
+      kind: 'vehicle', mass: Math.round(weight) || mm(weight),
       centre_of_mass: [0, 1, 2].map((k) => mm(mean(wheels.map((w) => w.hub[k])))),
       shapes: [{ shape: 'body' }, ...wheels.map((w) => ({ shape: w.name, offset: { pos: raised(w, suspension.travel - sag), rot: [0, 0, 90] } }))],
       vehicle: { wheels: Object.fromEntries(wheels.map((w) => [w.name, { at: raised(w, suspension.rest - sag), radius: mm(w.typed), suspension, steers: w.hub[2] >= front, drives: w.hub[2] < front }])) },

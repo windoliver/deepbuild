@@ -119,7 +119,7 @@ export function judge(spec) {
 
   const materials = new Set(lod0.map((p) => p.material ?? -1)).size;
   readings.materials = materials;
-  if (materials > budget.materials_max) say('materials_max', `LOD 0 of ${name} carries ${materials} materials, over ${params.budget}'s materials_max ${budget.materials_max}; fix: bake them into one atlas (the recipe's bake: "atlas" runs the atlas job on uv1). they come from ${atlas ?? source}`);
+  if (materials > budget.materials_max) say('materials_max', `LOD 0 of ${name} carries ${materials} materials, over ${params.budget}'s materials_max ${budget.materials_max}; fix: ${vehicle ? 'draw its parts with fewer' : 'bake them into one atlas (the recipe\'s bake: "atlas" runs the atlas job on uv1)'}. they come from ${atlas ?? source}`);
 
   const height = ys[1] - ys[0];
   readings.ground_m = ys[0];
@@ -137,7 +137,7 @@ export function judge(spec) {
   const meshHash = (hs) => createHash('sha256').update(hs.join()).digest('hex');
   const lod0Sha = createHash('sha256').update(bytes(inputs.lod0)).digest('hex');
   if (vehicle) {
-    if (errors[0] > 0.01) say('facing', `LOD 0 of ${name} lies ${round(errors[0], 4)} of its diagonal from the given mesh turned from ${params.forward ?? '+z'} to +Z, over 0.01 (${tool})`);
+    if (!(errors[0] <= 0.01)) say('facing', `LOD 0 of ${name} lies ${round(errors[0], 4)} of its diagonal from the given mesh turned from ${params.forward ?? '+z'} to +Z, over 0.01 (${tool})`);
   } else if (!facesZ || !same) say('facing', `the asset ${name}${facesZ ? '' : ` doesn't face +Z: its root node turns ${params.forward ?? '+z'} to [${turned.map((v) => round(v))}]`}${same ? '' : `${facesZ ? '' : ', and'} its LOD 0 vertices (hash ${meshHash(kept)}) aren't those of the lod0 input ${lod0Sha} (hash ${meshHash(made)}): they were turned`}; turn it under a new root node, never by rotating vertices (${tool})`);
 
   const meshNodes = [...new Set(lod0.map((p) => p.node))];
@@ -165,7 +165,7 @@ export function judge(spec) {
   if (readings.hidden_share > budget.hidden_max) say('hidden_max', `${hidden} of LOD 0's ${triangles} triangles (${round(readings.hidden_share, 4)}) can't be seen from outside ${name}, over ${params.budget}'s hidden_max ${budget.hidden_max}: the hidden faces ${results.flatMap((r) => r.ids?.hidden_faces ?? []).join(', ')}; they come from ${lod0From}`);
   if (readings.islands > budget.islands_max) say('islands_max', `LOD 0 of ${name} is ${readings.islands} separate pieces, over ${params.budget}'s islands_max ${budget.islands_max}, the smallest ${results.flatMap((r) => r.ids?.smallest_island ?? []).join(', ')}; they come from ${lod0From}`);
 
-  if (vehicle) judgeVehicle({ asset, assetBytes, sha, lod0, levels: roots, name, params, set, source: partsFrom, tool, simplified, say, readings });
+  if (vehicle) judgeVehicle({ mesh: sourceGlb, asset, assetBytes, sha, levels, name, params, set, source: partsFrom, tool, simplified, say, readings });
 
   if (params.class === 'prop') {
     if (!set.shape) say('physics.agree', `the prop ${name} declares no static shape; its set comes from ${tool}`);
