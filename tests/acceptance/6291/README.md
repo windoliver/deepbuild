@@ -67,9 +67,17 @@ difference reads `INCONCLUSIVE`.
 
 ## At the base
 
-The suite itself has not run there: its test grant had not come. Its checks ran on frames of a `deep-gpu` built from the base,
-and `BASE-FAILURE.txt` holds what they found: criteria 1, 2 and 4 fail and name pixels, criterion 3 passes, and the
-planted name answers `bad_input`.
+**The suite has not run under vitest, at the base or anywhere**: no test grant
+came in 60 minutes, so its build hook and its test files have only been type-checked and listed. Its documents, `draw()`
+and checks did run at the base, in plain Node, on a `deep-gpu` built from that commit with the test seam:
+
+| Test | At the base |
+|---|---|
+| 1 | fails: 135 pixels of the outline over still water and 135 over waves, luminance 0.18 to 0.29, where the post has at most 0.104 and the water 0.025 |
+| 2 | fails: 170 pixels of the bed's edge under still water and 173 under waves, such as (0.146, 0.219, 0.204) where the bed gives at most (0.062, 0.156, 0.132) |
+| 3 | passes: all 540 tiles hash as pinned; a pond 1% clearer parts all 540 |
+| 4 | fails: 86 pixels of the waterline, luminance 0.100 to 0.135, where the post has 0.094 to 0.106 |
+| the twins of 1 and 2 | fail: `deep-gpu` answers `bad_input` and exits 2 |
 
 Drawn at the base, outside the suite, to see that each check passes on a right picture:
 
