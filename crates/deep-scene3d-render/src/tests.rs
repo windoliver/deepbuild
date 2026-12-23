@@ -75,6 +75,106 @@ fn a_frame_that_writes_what_moved_leaves_the_records_a_whole_prepare_writes() {
     }
 }
 
+#[test]
+fn a_part_whose_scale_turns_it_over_culls_the_faces_a_whole_prepare_culls() {
+    let gpu = Gpu::open(Backend::Noop).expect("the noop backend gives a device");
+    let device = gpu.device();
+    let look = Look3::read(&json!({"roles": {"accent": "#1aa3c8", "ground": "#000000"}})).unwrap();
+    let mut doc = stamped(
+        &[
+            (
+                "cam",
+                json!({"kind": "camera@1", "params": {"projection": "perspective",
+                    "position": [0, 1, 8], "target": [0, 0, 0], "fov": 40}}),
+            ),
+            (
+                "clay",
+                json!({"kind": "material@1", "params": {"base_color": [1, 0.5, 0.2, 1]}}),
+            ),
+            (
+                "box",
+                json!({"kind": "mark.box@1", "params": {"size": 1}, "material": "clay"}),
+            ),
+        ],
+        json!({"turn": {"target": "items/box/at/scale/0", "type": "f32", "keys": {
+            "k0": {"t": "0s", "value": 1, "interp": "linear"},
+            "k1": {"t": "2s", "value": -1, "interp": "linear"}}}}),
+    );
+    doc["transport"] = json!({"span": "2s"});
+    let mut labels = Labels::new();
+    let mut frames = Frames::new(&doc, &look, &mut labels).unwrap();
+    let moved = frames.moved().expect("a scale stays on the fast path");
+    let moved = moved.to_vec();
+    let mut playing = Renderer::new(&device, Planted::default());
+    let culls = |r: &Renderer| -> Vec<u32> {
+        let sets = r.batches.values().flat_map(|b| &b.solids);
+        let drawn = sets.filter(|(_, set)| set.count > 0);
+        drawn.map(|((_, maps, ..), _)| maps >> CULL_SHIFT).collect()
+    };
+    for (t, faces) in [(0i64, 1), (705_600_000 * 3 / 2, 2), (705_600_000 / 2, 1)] {
+        frames
+            .at(t, [128, 96], &Default::default(), &mut labels)
+            .unwrap();
+        if t == 0 {
+            playing.prepare(&device, frames.scene(), &look);
+        } else {
+            playing.prepare_moved(&device, frames.scene(), &look, &moved);
+        }
+        let mut whole = Renderer::new(&device, Planted::default());
+        whole.prepare(&device, frames.scene(), &look);
+        assert_eq!(culls(&whole), [faces], "at {t}, prepared whole");
+        assert_eq!(culls(&playing), [faces], "at {t}, as it plays");
+    }
+}
+
+#[test]
+fn a_part_first_masked_or_first_in_haze_mid_play_compiles_nothing_and_draws_as_from_the_start() {
+    let gpu = Gpu::open(Backend::Gpu).unwrap();
+    let device = gpu.device();
+    let look = Look3::read(&json!({"roles": {"accent": "#1aa3c8", "ground": "#000000"}})).unwrap();
+    let (camera, _) = orbiting_camera();
+    let sky =
+        json!({"kind": "sky@1", "params": {"top": [0.3, 0.4, 0.5, 1], "low": [0.4, 0.5, 0.6, 1]}});
+    let clay =
+        json!({"kind": "material@1", "params": {"base_color": [0.9, 0.5, 0.2], "unlit": true}});
+    let block = json!({"kind": "mark.box@1", "params": {"size": 3}, "material": "clay"});
+    let doc = stamped(
+        &[
+            ("cam", camera),
+            ("sky", sky),
+            ("clay", clay),
+            ("box", block),
+        ],
+        json!({}),
+    );
+    let frames = Frames::new(&doc, &look, &mut Labels::new()).unwrap();
+    let whole = frames.scene();
+    let mut masked = whole.clone();
+    masked.layers[0].solids[0].mask = Some(deep_canvas_scene3d::lod::Mask {
+        level: 8,
+        lower: false,
+        pair: false,
+    });
+    let mut hazy = whole.clone();
+    hazy.sky.as_mut().unwrap().fog_density = 0.2;
+    let draw = |r: &mut Renderer, s: &Scene| draw_offscreen(&device, r, s, &look, None).unwrap();
+    let mut playing = Renderer::new(&device, Planted::default());
+    playing.compile_whole(&device);
+    let first = draw(&mut playing, whole);
+    let made = playing.pipelines();
+    for (what, scene) in [("masked", &masked), ("in haze", &hazy)] {
+        let drawn = draw(&mut playing, scene);
+        let fresh = draw(&mut Renderer::new(&device, Planted::default()), scene);
+        assert!(fresh != first, "a part {what} draws as a whole one");
+        assert!(
+            drawn == fresh,
+            "a part {what} draws otherwise from the start"
+        );
+        assert_eq!(playing.pipelines(), made, "compiled for a part {what}");
+    }
+    assert!(device.take_raised().is_empty());
+}
+
 /// Glass (#428) and per-pixel items (#424) draw after the geometry pass resolves (#1173), so
 /// their pipelines take the resolved targets' sample count and ID format, not the geometry
 /// pass's.

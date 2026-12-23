@@ -986,6 +986,13 @@ pub(crate) fn captured(
     ) {
         frame.insert("reflection_hit".into(), json!(write_named(out, h, "f32")?));
     }
+    if let Some(aov) = &drawn.aov {
+        let mut named = serde_json::Map::new();
+        for (output, texels) in aov.targets() {
+            named.insert(output.into(), json!(write_named(out, texels, "f32")?));
+        }
+        frame.insert("aov".into(), named.into());
+    }
     if let (Some(v), true) = (&drawn.velocity, args.targets.contains("velocity")) {
         frame.insert("velocity".into(), json!(write_named(out, v, "f32")?));
     }

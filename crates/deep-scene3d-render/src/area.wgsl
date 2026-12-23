@@ -90,6 +90,9 @@ fn area_light(li: Light, p: vec3<f32>, n: vec3<f32>, v: vec3<f32>, s: Surface, a
     let hx = length(li.right.xyz);
     let hy = length(li.up.xyz);
     let disk = abs(li.right.w - 1.0) < 0.5;
+    if brushed(s.k) {
+        return brushed_area_light(li, p, n, v, s, a2, dfg_v, disk);
+    }
     let area = select(4.0 * hx * hy, PI * hx * hy, disk);
     let radiance = li.color.rgb * 4.0 / area;
     let below = p - dir * depth - li.pos.xyz;

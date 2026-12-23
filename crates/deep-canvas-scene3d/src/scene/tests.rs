@@ -850,3 +850,99 @@ fn a_skinned_asset_reads_its_posing_time_from_the_clock_it_is_handed_and_none_wi
     let read_us: Vec<Option<f64>> = scene.posed.iter().map(|p| p.cpu_us).collect();
     assert_eq!(read_us, [None]);
 }
+
+#[test]
+fn a_posed_frame_loops_a_clip_at_the_length_its_asset_gives_it() {
+    let look = crate::look::Look3::read(&json!({"roles": {}})).unwrap();
+    let keys = [0f32, 1.0, 0.0, 0.0, 0.0, 0.0, 2.0, 0.0].map(f32::to_le_bytes);
+    let keys = deep_canvas::base64::encode(&keys.concat());
+    let added = json!({
+        "buffers": [{"byteLength": 32, "uri": format!("data:application/octet-stream;base64,{keys}")}],
+        "bufferViews": [{"buffer": 1, "byteLength": 8}, {"buffer": 1, "byteOffset": 8, "byteLength": 24}],
+        "accessors": [{"bufferView": 3, "componentType": 5126, "count": 2, "type": "SCALAR", "min": [0], "max": [1]},
+                      {"bufferView": 4, "componentType": 5126, "count": 2, "type": "VEC3"}],
+    });
+    let mut file: Value = serde_json::from_slice(&one_skinned_triangle()).unwrap();
+    for (list, more) in added.as_object().unwrap() {
+        let more = more.as_array().unwrap().clone();
+        file[list].as_array_mut().unwrap().extend(more);
+    }
+    file["animations"] = json!([{"name": "hop", "samplers": [{"input": 3, "output": 4}],
+        "channels": [{"sampler": 0, "target": {"node": 1, "path": "translation"}}]}]);
+    let file = file.to_string().into_bytes();
+    let read = |_: &str| Some(file.clone());
+    let doc = json!({"size": [400, 300], "camera": "cam", "transport": {"span": "4s"},
+        "assets": {"rig": {"sha256": "6".repeat(64), "kind": "mesh"}},
+        "clips": {"hop": {"from_asset": {"asset": "rig", "animation": "hop"}}},
+        "placements": {"hops": {"clip": "hop", "slots": {"item": "rig"}, "start": "0s", "repeat": {"count": 4}}},
+        "items": {
+            "rig": {"kind": "mesh.asset@1", "params": {"sha256": "6".repeat(64), "node": {"scene": 0}}},
+            "cam": {"kind": "camera@1", "params": {"projection": "perspective",
+                "position": [0, 2, 10], "target": [0, 0, 0], "fov": 40}}}});
+    let motion = Program::compile(doc.as_object().unwrap()).unwrap();
+    let t = 705_600_000 * 3 / 2;
+    let bare = Outlines::default;
+    let whole = evaluate_sourced(&doc, t, &look, &mut Labels::new(), &read, bare()).unwrap();
+    let posed = evaluate_posed(&doc, &motion, t, &look, &mut Labels::new(), &read, bare()).unwrap();
+    let heights = [whole, posed].map(|scene| scene.posed[0].worlds[1][1][3]);
+    assert_eq!(heights, [1.0, 1.0]);
+}
+
+#[test]
+fn a_curve_whose_points_change_is_sampled_anew() {
+    let look = crate::look::Look3::read(&json!({"roles": {"ink": "#000000"}})).unwrap();
+    let doc = |bend: f64| {
+        json!({"size": [64, 64], "camera": "cam", "items": {
+            "cam": {"id": "cam", "kind": "camera@1", "layer": "main", "order": "a0",
+                "params": {"projection": "perspective", "target": [0, 0, 0], "position": [0, 0, 9], "fov": 40}},
+            "path": {"id": "path", "kind": "curve@1", "layer": "main", "order": "a1",
+                "params": {"mode": "catmull_rom", "points": [[0, 0, 0], [1, bend, 0], [2, 0, 0]]}},
+        }})
+    };
+    let curves = |bend: f64, labels: &mut Labels| {
+        let scene = evaluate(&doc(bend), 0, &look, labels).expect("the scene evaluates");
+        scene.curves.clone()
+    };
+    let mut held = Labels::new();
+    for bend in [1.0, 1.0, 2.0] {
+        let drawn = curves(bend, &mut held);
+        assert!(drawn["path"].len() > 3);
+        assert_eq!(drawn, curves(bend, &mut Labels::new()));
+    }
+}
+
+#[test]
+fn documents_that_differ_anywhere_have_their_own_revision_key() {
+    let ending = |last: f64| {
+        let mut steps = vec![0.5; 40_000];
+        steps.push(last);
+        json!({ "arrays": steps })
+    };
+    let telling = |last: &str| json!({"a": "x".repeat(70_000) + last});
+    let docs = [
+        json!({"a": 1, "b": 2}),
+        json!({"a": 1.0, "b": 2}),
+        json!({"a": "1", "b": 2}),
+        json!({"a": true, "b": 2}),
+        json!({"a": null, "b": 2}),
+        json!({"a": {"b": 2}}),
+        json!({"a": {}, "b": 2}),
+        json!({"a": [1, 2]}),
+        json!({"a": [[1], 2]}),
+        json!({"a": [[1, 2]]}),
+        json!({"a": -1}),
+        json!({ "a": u64::MAX }),
+        json!({"a": "bc"}),
+        json!({"ab": "c"}),
+        ending(0.5),
+        ending(0.25),
+        telling("y"),
+        telling("z"),
+    ];
+    let key = |doc: &Value| revision_key(doc.as_object().unwrap());
+    for (i, doc) in docs.iter().enumerate() {
+        assert!(key(doc) == key(&doc.clone()), "document {i} keys anew");
+        let same = docs[..i].iter().position(|other| key(other) == key(doc));
+        assert_eq!(same, None, "document {i} keys as an earlier one");
+    }
+}

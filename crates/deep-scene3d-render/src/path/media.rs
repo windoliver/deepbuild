@@ -4,8 +4,8 @@ use deep_gpu::device::Device;
 
 use crate::path::{read_back, v4, Failure};
 
-pub(crate) const HALF_HEIGHT: u32 = 16_384;
-pub(crate) const REMOVED: u32 = 32_768;
+pub(super) const HALF_HEIGHT: u32 = 0x2000_0000;
+pub(super) const REMOVED: u32 = 0x4000_0000;
 pub(crate) const MOST: usize = 16;
 const ROWS: usize = 10;
 const CELL_BITS: u32 = 24;
@@ -147,5 +147,83 @@ impl Media {
             item: item.clone(),
             cell: [cell % w, cell / w % h, cell / w / h],
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use naga::{Block, Expression, Function, Handle, Literal, Module, Statement};
+
+    use crate::path::{shader, Uses};
+
+    struct Reader<'a> {
+        module: &'a Module,
+        seen: BTreeSet<Handle<Function>>,
+    }
+
+    impl Reader<'_> {
+        fn is_off(&self, f: &Function, condition: Handle<Expression>) -> bool {
+            let value = match f.expressions[condition] {
+                Expression::Constant(c) => {
+                    &self.module.global_expressions[self.module.constants[c].init]
+                }
+                ref value => value,
+            };
+            matches!(value, Expression::Literal(Literal::Bool(false)))
+        }
+
+        fn reads_media(&mut self, f: &Function, block: &Block) -> bool {
+            let is_media = |e: &Expression| {
+                matches!(e, Expression::GlobalVariable(g)
+                    if self.module.global_variables[*g].name.as_deref() == Some("media_rows"))
+            };
+            f.expressions.iter().any(|(_, e)| is_media(e))
+                || block.iter().any(|s| match s {
+                    Statement::Call { function, .. } => {
+                        let called = &self.module.functions[*function];
+                        self.seen.insert(*function) && self.reads_media(called, &called.body)
+                    }
+                    Statement::Block(inner) => self.reads_media(f, inner),
+                    Statement::If {
+                        condition,
+                        accept,
+                        reject,
+                    } => {
+                        !self.is_off(f, *condition) && self.reads_media(f, accept)
+                            || self.reads_media(f, reject)
+                    }
+                    Statement::Loop {
+                        body, continuing, ..
+                    } => self.reads_media(f, body) || self.reads_media(f, continuing),
+                    Statement::Switch { cases, .. } => {
+                        cases.iter().any(|c| self.reads_media(f, &c.body))
+                    }
+                    _ => false,
+                })
+        }
+    }
+
+    fn a_final_reads_media(media: bool) -> bool {
+        let text = shader(Uses {
+            media,
+            ..Uses::default()
+        });
+        let module = naga::front::wgsl::parse_str(&text).expect("the tracer parses");
+        let traced = (module.entry_points.iter())
+            .find(|e| e.name == "path_cs")
+            .expect("the tracer has its entry");
+        let mut reader = Reader {
+            module: &module,
+            seen: BTreeSet::new(),
+        };
+        reader.reads_media(&traced.function, &traced.function.body)
+    }
+
+    #[test]
+    fn a_final_of_a_scene_without_a_medium_reaches_no_code_that_reads_one() {
+        assert!(a_final_reads_media(true));
+        assert!(!a_final_reads_media(false));
     }
 }

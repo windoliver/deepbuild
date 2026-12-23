@@ -54,6 +54,12 @@
     "commit": "97f7b38dd9da071258ef699e9fb29440737cfad0"
   },
   {
+    "name": "fog-with-glass-and-stone.png",
+    "bytes": 1897743,
+    "sha256": "9ddb09e1d94591fe6c0ac9a7ab791ca089c156a4abc74a885343276669fa974d",
+    "commit": "a408b2763cffa73fa7209a2c119e2deda0818ca4"
+  },
+  {
     "name": "lighthouse-before-after.mp4",
     "bytes": 291955,
     "sha256": "060cb49a8a33314057e29495c7f7a3e6f0c64a8b1fa045f216aa3ea8d0ea0b4e",

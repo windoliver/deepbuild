@@ -333,7 +333,10 @@ pub fn map_uses(scene: &crate::scene::Scene) -> MapUses {
 pub fn material_maps(doc: &Value) -> MapUses {
     let mut uses = MapUses::new();
     let items = doc.get("items").and_then(Value::as_object).into_iter();
-    for (_, i) in items.flatten().filter(|(_, i)| i["kind"] == "material@1") {
+    for (_, i) in items
+        .flatten()
+        .filter(|(_, i)| is_material(i["kind"].as_str()))
+    {
         let p = &i["params"];
         let op = (p["op"].as_str())
             .map(|id| &doc["items"][id])

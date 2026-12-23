@@ -7,6 +7,7 @@
 //! `timings` each frame reports its GPU time and the GPU memory the device holds. A moving live
 //! view draws through frame history's window (#173, `history`).
 
+mod aov;
 pub(crate) mod budget_notices;
 mod history;
 mod pixels;
@@ -572,10 +573,8 @@ pub(crate) fn play(
             crate::trails::plant_wake(&mut scene, app.planted, t);
             let trails = crate::trails::report(&scene, args.trails.as_deref());
             let probes_shown = row.shade(app, &mut bakes, &mut scene)?;
+            (finals.as_mut()).map_or(Ok(()), |f| f.takes(&mut scene))?;
             let scene = Arc::new(scene);
-            if let Some(f) = finals.as_ref() {
-                f.responses(&scene)?;
-            }
             // #1381: the horizon tables this frame's build baked: those no earlier frame drew.
             let mut baked = 0u32;
             for h in scene
@@ -1186,8 +1185,9 @@ pub(crate) fn play(
                     &keep,
                 )?;
             }
-            if let Some(f) = finals.as_mut() {
-                f.after(app, &mut drawn)?;
+            match finals.as_mut() {
+                Some(f) => f.after(app, &mut drawn)?,
+                None => aov::read(app, &opened, &args, (n, n_all), &moving, &mut drawn)?,
             }
             // #463: each other look the frame's sides draw, after the frame's own: a region's look
             // inside the bounds where its regions cover pixels of the frame's own depth (grown by

@@ -10,12 +10,11 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use deep_canvas::budget::{self, Class, Limits};
 use deep_canvas::camera::Offsets;
-use deep_canvas::registry::{BuildSet, Registry, Sealed};
 use deep_canvas::show::{stamp, Writer};
 use deep_canvas_scene3d::frames::{self, Frames};
 use deep_canvas_scene3d::look::Look3;
@@ -117,19 +116,6 @@ impl Plants {
             history_past: u32::from(p == Some(Planted::KeepsFramePastWindow)),
         }
     }
-}
-
-/// The build's sealed set: every shipped canvas module; in a `test-meter` build, also `test.gpu`.
-pub fn sealed() -> &'static Sealed {
-    static SEALED: OnceLock<Sealed> = OnceLock::new();
-    SEALED.get_or_init(|| {
-        let registry = crate::plugin::catalog("gpu-layer.live")
-            .into_iter()
-            .fold(Registry::new(BuildSet::Full), Registry::with);
-        #[cfg(feature = "test-meter")]
-        let registry = registry.with(deep_canvas_test_modules::test_gpu());
-        crate::plugin::lent(registry).expect("the live build's canvas modules seal")
-    })
 }
 
 // ------------------------------------------------------------------------------------------
@@ -768,7 +754,7 @@ impl Live {
         let kit = Kit::new(&device);
         // The build's canvas modules seal once, as the window opens, not in the first revision's
         // check.
-        sealed();
+        sealed_with(plants.planted);
         let compile = CompileThread::new();
         // The planted swap compiles nothing ahead.
         let warming = (!plants.compiles_at_swap).then(|| {
@@ -2648,7 +2634,10 @@ mod canonical;
 pub use canonical::*;
 mod args;
 mod payload;
+mod seal;
 pub(crate) use payload::{read_payload, shaped};
+pub use seal::sealed;
+use seal::sealed_with;
 mod sized;
 mod stub;
 mod writer;

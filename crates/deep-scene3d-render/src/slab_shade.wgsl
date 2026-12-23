@@ -13,6 +13,9 @@ fn slab_count(k: u32) -> u32 {
 
 fn slab_at(k: u32, i: u32) -> Slab {
     var c = slab_from(lobe_table[k].v[2u * i], lobe_table[k].v[2u * i + 1u]);
+    if op_slabs_on {
+        c = slab_from(op_slabs[2u * i], op_slabs[2u * i + 1u]);
+    }
     if SLABS_CLEAR {
         c.depth = vec3<f32>(0.0);
     }

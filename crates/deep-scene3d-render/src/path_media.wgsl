@@ -1,5 +1,3 @@
-override MEDIA: bool = false;
-
 struct FogHit {
     found: bool,
     t: f32,
@@ -46,18 +44,8 @@ const FIELD_GRID: f32 = 3.0;
 const BROKEN_EXCEEDED: u32 = 1u;
 const BROKEN_UNFINISHED: u32 = 2u;
 
-fn fog_count() -> u32 {
-    if !MEDIA {
-        return 0u;
-    }
-    return u32(params.media.w);
-}
-
 fn fogs_met(depth: u32) -> u32 {
-    if MEDIA && depth == 0u {
-        return u32(params.pick.w);
-    }
-    return fog_count();
+    return u32(select(params.media.w, params.pick.w, depth == 0u));
 }
 
 fn medium_row(m: u32, k: u32) -> vec4<f32> {
@@ -349,7 +337,7 @@ fn fog_collide(o: vec3<f32>, d: vec3<f32>, tmax: f32, seed: u32, count: u32) -> 
 
 fn fog_transmittance(o: vec3<f32>, d: vec3<f32>, tmax: f32, seed: u32) -> vec3<f32> {
     var tr = vec3<f32>(1.0);
-    for (var m = 0u; m < fog_count(); m++) {
+    for (var m = 0u; m < u32(params.media.w); m++) {
         var f = flight_of(m, o, d, tmax, seed);
         let taken = medium_extinction(m) > vec3<f32>(0.0);
         while flight_on(m, &f) {

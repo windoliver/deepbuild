@@ -1,6 +1,7 @@
 use deep_gpu::device::Device;
 
 use super::{read_back, split_light, Failure, Traced};
+use crate::aov::{Aov, Texel};
 
 pub const WHOLE_FRAME_PIXELS: u64 = 1_000_000;
 pub const TILE_SIDE: u32 = 1024;
@@ -44,6 +45,29 @@ pub(crate) struct Accumulators<'a> {
 }
 
 impl Accumulators<'_> {
+    pub fn read_aov(
+        &self,
+        device: &Device,
+        cell: Cell,
+        width: u32,
+        aov: &mut Aov,
+    ) -> Result<(), String> {
+        let stride = self.tile[0] as usize;
+        let held = stride * cell.size[1] as usize;
+        let texels: Vec<Texel> = read_back(device, self.aux, 0, (held * size_of::<Texel>()) as u64);
+        if texels.len() != held {
+            return Err("the traced material could not be read back from the GPU".into());
+        }
+        for (k, texel) in texels.into_iter().enumerate() {
+            let (x, y) = (k % stride, k / stride);
+            if x < cell.size[0] as usize {
+                let row = (cell.at[1] as usize + y) * width as usize;
+                aov.keep(row + cell.at[0] as usize + x, texel);
+            }
+        }
+        Ok(())
+    }
+
     pub fn read_into(
         &self,
         device: &Device,
