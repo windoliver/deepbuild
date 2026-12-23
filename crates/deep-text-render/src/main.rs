@@ -420,9 +420,6 @@ mod macos {
             for (handle, ..) in &windows {
                 self.close(*handle);
             }
-            deep_shell::ui::label::watch_new_glyphs(false);
-            deep_shell::ui::label::plant_whole_page_upload(false);
-            deep_shell::ui::label::plant_ring32_upload(false);
             Ok(json!({"ok": true, "frames": reports}))
         }
 
@@ -434,7 +431,11 @@ mod macos {
 
         pub fn render(&mut self, request: &Request) -> Result<Value, Value> {
             if let Some(frames) = &request.frames {
-                return self.render_frames(request, frames);
+                let answer = self.render_frames(request, frames);
+                deep_shell::ui::label::watch_new_glyphs(false);
+                deep_shell::ui::label::plant_whole_page_upload(false);
+                deep_shell::ui::label::plant_ring32_upload(false);
+                return answer;
             }
             let labels = labels_of(&request.labels)?;
             let painted = Rc::new(RefCell::new(Vec::new()));
