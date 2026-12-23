@@ -109,7 +109,7 @@ fn a_bake_sees_the_walls_a_documents_cutaway_keeps_and_every_wall_under_a_views(
         let area: f64 = (wall.iter())
             .map(|t| {
                 let n = cross(sub(t[1], t[0]), sub(t[2], t[0]));
-                dot(n, n).sqrt() * 0.5
+                deep_canvas::ops::sqrt(dot(n, n)) * 0.5
             })
             .sum();
         let above_the_cut = visibility(s, p, g)[(4 * 6 + 2) * 16 + 7][0];

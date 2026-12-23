@@ -11,6 +11,12 @@ const BLOCK: usize = 8;
 const STEP: i64 = 11_760_000;
 const FPS: usize = 10;
 const LAST: usize = 4;
+const BEAD: f64 = 0.5;
+const BEAD_PX: f64 = BEAD * SIZE[0] as f64 / 4.0;
+const SIX_FRAMES_AT_30_FPS: (&str, &str) = (
+    "../deep-show/tests/fixtures/hlg.mp4",
+    "db9f94676583112049b9243094c69bfd21a5e7b0327899198bd97c5cbe1dfed6",
+);
 const LAMP: (&str, [f64; 2]) = ("items/lamp/at/pos/0", [-1.0, 1.0]);
 const MOVES: [(&str, [f64; 2]); 5] = [
     LAMP,
@@ -87,10 +93,10 @@ fn drawn(
     [from, count]: [usize; 2],
 ) -> Vec<Value> {
     let look = json!({
-        "roles": {"accent": "#ff2010", "ink": "#2040ff", "health": "#30c050"},
+        "roles": {"accent": "#ff2010", "ink": "#2040ff", "health": "#30c050", "ground": "#000000"},
         "status": {"pass": "#007429", "fail": "#bf232b", "invalid": "#8645b0", "blocked": "#a44700", "inconclusive": "#666600",
                    "running": "#0063b8", "needs_you": "#8a5900", "stale": "#326c6f", "idle": "#636464"},
-        "status_treatment": {"core_min_px": 4}, "min_distance": 0.1,
+        "status_treatment": {"core_min_px": 4, "glyph": {"pass": "✓", "fail": "✗", "invalid": "⊘", "blocked": "■", "inconclusive": "?", "running": "↻", "needs_you": "!", "stale": "◇", "idle": "○"}}, "min_distance": 0.1,
     });
     let look = with(look, &more);
     let doc = dir.join("doc.json");
@@ -125,7 +131,7 @@ fn drawn(
     let reply = &answer["replies"][0];
     let rays = !room["light_policy"].is_null();
     assert!(!rays || reply["receipt"]["light"] == "rays", "{reply}");
-    reply["frames"].as_array().expect("frames").clone()
+    (reply["frames"].as_array().cloned()).unwrap_or_else(|| panic!("a frame, not {reply}"))
 }
 
 fn traced(frames: &[Value]) -> Vec<bool> {
@@ -258,12 +264,25 @@ fn room_with_a_unit_at_full_health() -> Value {
     room
 }
 
-fn room_with_a_ball_and_a_failed_part_drawn_as_their_boxes() -> Value {
+fn ball(pos: [f64; 3], lod: Value) -> Value {
+    json!({"kind": "ball@1", "at": {"pos": pos}, "params": {"radius": BEAD / 2.0}, "material": "plaster", "lod": lod})
+}
+
+fn room_with_a_ball_and_a_failed_part_drawn_as_their_boxes_and_a_bead_half_way_to_its_own() -> Value
+{
     let mut room = room_where_a_channel_moves(LAMP);
-    let lod = json!({"bands": [{"below_px": 4000, "show": "box"}], "margin": 0.1});
-    let ball = json!({"kind": "ball@1", "at": {"pos": [0.6, -0.4, 0.4]}, "params": {"radius": 0.25}, "material": "plaster", "lod": lod});
-    let part = json!({"kind": "mark.box@1", "at": {"pos": [1.2, 0.4, 0.4]}, "params": {"size": [0.5, 0.4, 0.4]}, "material": "plaster", "lod": lod});
-    add(&mut room, "ball", ball);
+    let boxed_below = |px: f64| json!({"bands": [{"below_px": px, "show": "box"}], "margin": 0.1});
+    let part = json!({"kind": "mark.box@1", "at": {"pos": [1.2, 0.4, 0.4]}, "params": {"size": [0.5, 0.4, 0.4]}, "material": "plaster", "lod": boxed_below(4000.0)});
+    add(
+        &mut room,
+        "ball",
+        ball([0.6, -0.4, 0.4], boxed_below(4000.0)),
+    );
+    add(
+        &mut room,
+        "bead",
+        ball([-0.4, 0.4, 0.4], boxed_below(BEAD_PX)),
+    );
     add(&mut room, "part", part);
     room["status_bindings"] =
         json!({"checked": {"target": "items/part/params/paint/stroke", "source": "verdict:part"}});
@@ -306,8 +325,10 @@ fn rooms_that_are_still() -> Vec<(&'static str, Value, Value)> {
             json!({"selection": ["units#0.0"]}),
         ),
         (
-            "a ball and a failed part drawn as their boxes",
-            without_rays(room_with_a_ball_and_a_failed_part_drawn_as_their_boxes()),
+            "a ball and a failed part drawn as their boxes and a bead half way to its own",
+            without_rays(
+                room_with_a_ball_and_a_failed_part_drawn_as_their_boxes_and_a_bead_half_way_to_its_own(),
+            ),
             json!({"states": {"verdict:part": "fail"}}),
         ),
         (
@@ -455,12 +476,149 @@ fn a_frame_blurred_by_what_moves_out_of_sight_is_the_frame_without_blur() {
     assert!(lost.is_empty(), "{lost:#?}");
 }
 
+fn path_traced() -> Value {
+    json!({"export": {"frames": "path_traced", "path": {"samples": 64}, "match": {"iou": 0, "exposure": 100}}})
+}
+
+fn room_where_a_card_flies_past() -> Value {
+    let mut room = room_where_a_channel_moves(("items/card/at/pos/0", [-1.0, 1.0]));
+    let card = json!({"kind": "mark.box@1", "at": {"pos": [-1, 0, 0.8]}, "params": {"size": [1, 1, 0.1]}, "material": "plaster"});
+    add(&mut room, "card", card);
+    without_rays(room)
+}
+
+#[test]
+fn what_a_look_leaves_out_of_its_blur_is_drawn_where_the_frame_has_it() {
+    let dir = folder("left-out");
+    let room = room_where_a_card_flies_past();
+    let samples = json!({"samples": {"export": 2}});
+    let by_samples = json!({"shutter_angle": 360, "samples": 2});
+    let by_velocity = json!({"shutter_angle": 360, "method": "velocity"});
+    let ways = [
+        ("samples", json!({}), &by_samples),
+        ("velocity", json!({}), &by_velocity),
+        ("a path-traced final", path_traced(), &by_samples),
+    ];
+    let mut wrong = Vec::new();
+    for (what, asked, blur) in ways {
+        let without_the_card = with(blur.clone(), &json!({"exclude": ["card"]}));
+        let looks = [
+            samples.clone(),
+            with(samples.clone(), &json!({"motion_blur": blur})),
+            with(samples.clone(), &json!({"motion_blur": without_the_card})),
+        ];
+        let [sharp, blurred, left_out] = looks.map(|look| {
+            let frames = drawn(&dir, &room, &asked, "export", look, [2, 1]);
+            blocks(&dir, &frames[0])
+        });
+        let changes = [&blurred, &left_out].map(|other| largest_change(&sharp, other));
+        if changes[0] < 0.1 || changes[1] > 0.05 {
+            wrong.push(format!(
+                "{what}: blur changes the frame by {:.3}, and by {:.3} without the card",
+                changes[0], changes[1]
+            ));
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+fn pool_where_only_a_thing_out_of_sight_moves() -> Value {
+    let stray = ("items/stray/at/pos/0", [30.0, 530.0]);
+    let mut room = without_rays(room_where_a_channel_moves(stray));
+    let wet = json!({"kind": "material@1", "params": {"water": {"waves": [], "ripples": {"strength": 0}}}});
+    let pool = json!({"kind": "plate@1", "at": {"pos": [0, -0.6, 1]}, "params": {"grid": [4, 4], "size": [3, 1.6]}, "material": "wet"});
+    for (id, item) in [("stray", box_out_of_sight()), ("wet", wet), ("pool", pool)] {
+        add(&mut room, id, item);
+    }
+    room["items"]["cam"]["params"] = json!({"projection": "perspective", "position": [0, 0.5, 4], "target": [0, -0.5, 0.8], "fov": 45, "near": 0.05, "far": 50});
+    room
+}
+
+#[test]
+fn a_blurred_or_windowed_frame_gives_back_every_picture_it_was_asked_for() {
+    let dir = folder("asked");
+    let pool = pool_where_only_a_thing_out_of_sight_moves();
+    let pictures = [
+        "ids",
+        "depth",
+        "normal",
+        "reflection",
+        "reflection_hit",
+        "foam",
+    ];
+    let asked = json!({"targets": pictures});
+    let samples = json!({"samples": {"export": 2}, "vary": ["time"]});
+    let blur = json!({"motion_blur": {"shutter_angle": 360, "samples": 2}});
+    let window = json!({"history": {"mode": "antialias", "window": 2}});
+    let ways = [
+        ("export", samples.clone()),
+        ("export", with(samples, &blur)),
+        ("live", window),
+    ];
+    let [sharp, blurred, windowed] =
+        ways.map(|(class, look)| drawn(&dir, &pool, &asked, class, look, [2, 1]).remove(0));
+    let of_the_water = ["normal", "reflection"].map(|p| {
+        let name = sharp[p].as_str().expect("the sharp frame's picture");
+        std::fs::read(dir.join(format!("{name}.f32"))).expect("its file")
+    });
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!((of_the_water.iter()).all(|bytes| bytes.iter().any(|b| *b != 0)));
+    let lost = [&sharp, &blurred, &windowed].map(|frame| {
+        let lost = pictures.into_iter().filter(|p| !frame[*p].is_string());
+        lost.collect::<Vec<_>>()
+    });
+    assert!(
+        lost.iter().all(Vec::is_empty),
+        "lost sharp, blurred and through a window: {lost:?}"
+    );
+    let changed = pictures.into_iter().filter(|p| sharp[*p] != blurred[*p]);
+    let changed: Vec<&str> = changed.collect();
+    assert!(changed.is_empty(), "blur changes {changed:?}");
+}
+
+type Lit = fn(Value) -> Value;
+
+fn with_traced_shadows(mut room: Value) -> Value {
+    room["light_policy"]["effects"] = json!(["shadows", "gi"]);
+    room
+}
+
+#[test]
+fn a_ball_that_has_just_begun_to_turn_into_its_box_is_traced_as_the_ball_alone() {
+    let dir = folder("half-way");
+    let cam = json!({"projection": "perspective", "position": [0, 0, 3.2], "target": [0, 0, 0], "fov": 68, "near": 0.05, "far": 50});
+    let px = BEAD * SIZE[0] as f64 / 2.0 / 34f64.to_radians().tan() / (3.2 - 0.4);
+    let begun = json!({"bands": [{"below_px": px / 1.099, "show": "box"}], "margin": 0.1});
+    let ways: [(&str, Value, Lit); 2] = [
+        ("a room with traced shadows", json!({}), with_traced_shadows),
+        ("a path-traced final", path_traced(), without_rays),
+    ];
+    let mut wrong = Vec::new();
+    for (what, asked, lit) in ways {
+        let [alone, turning] = [Value::Null, begun.clone()].map(|lod| {
+            let mut room = lit(room_where_a_channel_moves(LAMP));
+            room["items"]["cam"]["params"] = cam.clone();
+            add(&mut room, "bead", ball([-0.4, 0.4, 0.4], lod));
+            let frames = drawn(&dir, &room, &asked, "export", json!({}), [LAST, 1]);
+            blocks(&dir, &frames[0])
+        });
+        let change = largest_change(&alone, &turning);
+        if change > 0.05 {
+            wrong.push(format!("{what}: {change:.3} of the brightest block"));
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
 #[test]
 fn a_path_traced_final_with_blur_draws_a_still_box_that_stands_in_for_a_ball_at_its_own_size() {
     let dir = folder("final");
-    let room = without_rays(room_with_a_ball_and_a_failed_part_drawn_as_their_boxes());
-    let asked = json!({"states": {"verdict:part": "fail"},
-                       "export": {"frames": "path_traced", "path": {"samples": 64}, "match": {"iou": 0, "exposure": 100}}});
+    let room = without_rays(
+        room_with_a_ball_and_a_failed_part_drawn_as_their_boxes_and_a_bead_half_way_to_its_own(),
+    );
+    let asked = with(path_traced(), &json!({"states": {"verdict:part": "fail"}}));
     let blur = json!({"motion_blur": {"shutter_angle": 180}});
     let [sharp, blurred] = [json!({}), blur].map(|look| {
         let frames = drawn(&dir, &room, &asked, "export", look, [LAST, 1]);
@@ -520,7 +678,7 @@ fn samples_drawn(frames: &[Value]) -> Vec<u64> {
 #[test]
 fn a_live_view_of_a_still_room_adds_samples_until_it_holds_the_exports() {
     let dir = folder("rests");
-    let settles = json!({"samples": {"live": 1, "export": 3, "at_rest": "settle"}});
+    let settles = json!({"samples": {"live": 1, "export": 3, "at_rest": "settle"}, "motion_blur": {"samples": 8}});
     let mut restless = Vec::new();
     for (what, room, asked) in rooms_that_are_still() {
         let counts = samples_drawn(&drawn(
@@ -537,6 +695,22 @@ fn a_live_view_of_a_still_room_adds_samples_until_it_holds_the_exports() {
     }
     let _ = std::fs::remove_dir_all(&dir);
     assert!(restless.is_empty(), "{restless:#?}");
+}
+
+#[test]
+fn a_still_room_under_a_video_sky_adds_samples_only_once_the_video_has_ended() {
+    let dir = folder("video");
+    let video = Path::new(env!("CARGO_MANIFEST_DIR")).join(SIX_FRAMES_AT_30_FPS.0);
+    let mut room = without_rays(room_where_a_channel_moves(LAMP));
+    room.as_object_mut().expect("a room").remove("channels");
+    let shown = json!({"asset": SIX_FRAMES_AT_30_FPS.1, "frames": {"start": "0s", "in": 0, "rate": [1, 1]}});
+    room["items"]["sky"]["params"] =
+        json!({"ambient_top": [0, 0, 0], "ambient_low": [0, 0, 0], "background": {"video": shown}});
+    let asked = json!({"assets": {(SIX_FRAMES_AT_30_FPS.1): video}, "licenses": {(SIX_FRAMES_AT_30_FPS.1): "CC0-1.0"}});
+    let settles = json!({"samples": {"live": 2, "export": 3, "at_rest": "settle"}});
+    let counts = samples_drawn(&drawn(&dir, &room, &asked, "live", settles, [0, 6]));
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(counts, [1, 2, 2, 1, 2, 3]);
 }
 
 #[test]

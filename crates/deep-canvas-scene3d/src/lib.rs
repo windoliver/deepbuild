@@ -66,6 +66,7 @@ pub mod mirror;
 pub mod modifiers;
 pub mod module;
 pub mod overlay;
+pub mod pairs;
 pub mod passes;
 pub mod pattern;
 mod placing;

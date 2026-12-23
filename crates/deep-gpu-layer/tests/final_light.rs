@@ -67,6 +67,7 @@ struct Shot {
 struct Frame {
     light: Vec<[f32; 4]>,
     errors: Vec<f32>,
+    receipt: Value,
 }
 
 impl Frame {
@@ -148,6 +149,10 @@ fn matte() -> Value {
 }
 
 fn drawn(name: &str, shots: impl FnOnce(&Path) -> Vec<Shot>) -> Vec<Frame> {
+    drawn_by(&[], name, shots)
+}
+
+fn drawn_by(planted: &[&str], name: &str, shots: impl FnOnce(&Path) -> Vec<Shot>) -> Vec<Frame> {
     let dir = folder(name);
     let shots = shots(&dir);
     let calls: Vec<Value> = (shots.iter().enumerate())
@@ -155,6 +160,7 @@ fn drawn(name: &str, shots: impl FnOnce(&Path) -> Vec<Shot>) -> Vec<Frame> {
         .collect();
     let mut child = Command::new(env!("CARGO_BIN_EXE_deep-gpu"))
         .arg("run")
+        .args(planted)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()
@@ -181,6 +187,7 @@ fn drawn(name: &str, shots: impl FnOnce(&Path) -> Vec<Shot>) -> Vec<Frame> {
                 } else {
                     Vec::new()
                 },
+                receipt: reply["receipt"]["final"].clone(),
             }
         })
         .collect();
@@ -210,7 +217,7 @@ fn identical_panes_report_an_error_as_large_as_they_differ() {
             path: Some(json!({"samples": 256, "stop": {"noise": 1e-9}})),
         }]
     });
-    let Frame { light, errors } = &finals[0];
+    let Frame { light, errors, .. } = &finals[0];
     let mut panes = vec![0.0; ACROSS * ACROSS];
     for (i, px) in light.iter().enumerate() {
         let across = ACROSS * TILE;
@@ -301,4 +308,32 @@ fn a_sun_eight_times_as_bright_adds_eight_times_the_light() {
             "the sun adds {times:.3} times as much to {frame}: {sky:.4} without it, {sun:.4} at 30,000, {bright:.4} at 240,000"
         );
     }
+}
+
+#[test]
+fn a_final_over_a_megapixel_stops_at_the_same_samples_whole_and_in_traced_tiles() {
+    const NOISE: f32 = 0.1;
+    let shots = |dir: &Path| {
+        let map = sunny(dir, toward(0.6, 50f64.to_radians()), 3e4);
+        let stop = json!({"noise": NOISE, "min": 16, "every": 16});
+        let asked = json!({"samples": 64, "stop": stop});
+        let mut shot = floor(1100, map, matte(), Some(asked));
+        shot.items["glass"] = json!({"kind": "material@1", "params": {"base_color": [1, 1, 1, 1], "metallic": 0, "roughness": 0,
+                                                                         "transmission": 1, "ior": 1.5, "dispersion": 1}});
+        shot.items["ball"] = json!({"kind": "ball@1", "params": {"radius": 0.12}, "at": {"pos": [0.46, 0.12, -0.2]}, "material": "glass"});
+        vec![shot]
+    };
+    let tiled = &drawn("tiled", shots)[0];
+    let whole = &drawn_by(&["--planted", "final_untiled"], "untiled", shots)[0];
+    assert_eq!(tiled.receipt["tile"], json!([1024, 1024]));
+    assert_eq!(whole.receipt["tile"], json!([1100, 1100]));
+    let taken = &tiled.receipt["samples"];
+    assert!(
+        taken["median"].as_u64() < Some(64) && taken["max"] == 64,
+        "{taken}"
+    );
+    assert_eq!(whole.receipt["samples"], *taken);
+    assert!(tiled.errors == whole.errors, "a tile's error differs");
+    let apart = (tiled.light.iter().zip(&whole.light)).filter(|(a, b)| a != b);
+    assert_eq!(apart.count(), 0, "pixels that differ");
 }

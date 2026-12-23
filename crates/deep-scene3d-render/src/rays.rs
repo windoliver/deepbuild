@@ -684,7 +684,7 @@ impl Renderer {
             return;
         }
         let d = &device.device;
-        let solids: Vec<&Solid> = scene.layers.iter().flat_map(|l| &l.solids).collect();
+        let solids: Vec<&Solid> = scene.traced_solids().collect();
         let mut instances = Vec::with_capacity(solids.len());
         let mut packing = BTreeSet::new();
         self.rays.receipt.left_out.clear();

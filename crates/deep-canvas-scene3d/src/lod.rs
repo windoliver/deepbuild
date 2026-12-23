@@ -10,7 +10,7 @@ use deep_canvas::ops;
 use serde_json::Value;
 
 use crate::geom::{Mesh, V3};
-use crate::scene::{matmul, Affine3, Camera, Refused, Scene, Shape, Solid};
+use crate::scene::{matmul, Affine3, Camera, Motion, Refused, Scene, Shape, Solid};
 
 /// The blend's buckets: inside a margin the less detailed band keeps `level` of every `OF`
 /// pixels, by a hash of the pixel and the item.
@@ -384,16 +384,24 @@ pub fn resolve(scene: &mut Scene, choices: &[Choice]) {
     if scene.sources.is_none() && !scene.views.is_empty() {
         scene.sources = Some(std::sync::Arc::new(scene.layers.clone()));
     }
+    let moves = scene.motion.is_some() || scene.velocity.is_some();
+    let given = if moves { scene.places() } else { Vec::new() };
+    let mut from: Vec<usize> = Vec::with_capacity(given.len());
+    let mut before = 0;
     let mut next = choices.iter();
     let camera = scene.camera.clone();
     for layer in &mut scene.layers {
+        let first = before;
+        before += layer.solids.len();
         if layer.solids.iter().all(|s| s.lod.is_none()) {
+            from.extend(first..before);
             continue;
         }
         let solids = std::mem::take(&mut layer.solids);
-        for s in solids {
+        for (nth, s) in (first..).zip(solids) {
             let Some(lod) = s.lod.clone() else {
                 layer.solids.push(s);
+                from.push(nth);
                 continue;
             };
             let Some(c) = next.next() else { break };
@@ -421,12 +429,17 @@ pub fn resolve(scene: &mut Scene, choices: &[Choice]) {
                         let level = c.shadow_level.and_then(|l| lod.levels.get(l));
                         sh.inset = level.map_or(0.0, |l| l.error * lod.extent);
                         layer.solids.push(sh);
+                        from.push(nth);
                     }
                     layer.solids.push(d);
+                    from.push(nth);
                 }
             }
         }
     }
+    let carried =
+        |m: &Option<Arc<Motion>>| (m.as_ref()).map(|m| Arc::new(m.carried(&given, &from, scene)));
+    (scene.motion, scene.velocity) = (carried(&scene.motion), carried(&scene.velocity));
 }
 
 /// What one band draws of a solid.
@@ -535,7 +548,7 @@ pub fn levels(mesh: &Arc<Mesh>, hash: u64) -> Vec<Level> {
 mod tests {
     use super::*;
     use crate::look::Look3;
-    use crate::scene::{evaluate, Labels};
+    use crate::scene::{evaluate, Labels, MotionSolid};
     use serde_json::json;
 
     /// A 64-segment ball 10 m from the camera, with `lod` as given, under `budget`.
@@ -578,6 +591,62 @@ mod tests {
         };
         assert_eq!(px(0.5), 0.5);
         assert_eq!(px(4.0), LOD_PX);
+    }
+
+    fn rounded(x: f64) -> f64 {
+        (x * 1e6).round() / 1e6
+    }
+
+    #[test]
+    fn a_ball_and_the_box_it_turns_into_travel_together_each_at_its_own_size() {
+        let half_way = json!({"bands": [{"below_px": 88, "show": "box"}], "margin": 0.1});
+        let mut s = scene(half_way, json!({"class": "work_product"}));
+        let [open, close] = [-1.0, 1.0].map(|x| {
+            let mut place = ball(&s).model;
+            place[0][3] = x;
+            place
+        });
+        let travel = MotionSolid {
+            open,
+            close,
+            meshes: None,
+        };
+        s.velocity = Some(Arc::new(Motion {
+            open: s.camera.clone(),
+            close: s.camera.clone(),
+            solids: [("ball".to_string(), travel)].into(),
+            taps: 16,
+            max_px: 32.0,
+            tile_px: 20,
+        }));
+        let choices = select(&s);
+        assert_eq!(choices[0].bands, [Show::Full, Show::Box]);
+        resolve(&mut s, &choices);
+        let solids = &s.velocity.as_ref().expect("the travel").solids;
+        let placed: Vec<[(f64, f64); 3]> = (s.keyed_solids())
+            .map(|(key, drawn)| (&solids[&*key], drawn.model))
+            .map(|(m, at)| [m.open, at, m.close].map(|place| [place[0][0], place[0][3]]))
+            .map(|places| places.map(|[size, x]| (rounded(size), rounded(x))))
+            .collect();
+        let moved = |size: f64| [(size, -1.0), (size, 0.0), (size, 1.0)];
+        assert_eq!(placed, [moved(1.0), moved(2.0)]);
+    }
+
+    #[test]
+    fn a_ray_meets_the_finer_shape_of_a_pair_and_the_coarser_where_the_finer_draws_nothing() {
+        let shapes = |finer: &str| -> Vec<Shape> {
+            let bands = json!([{"below_px": 1000, "show": finer}, {"below_px": 88, "show": "box"}]);
+            let lod = json!({"bands": bands, "margin": 0.1});
+            let mut s = scene(lod, json!({"class": "work_product"}));
+            let choices = select(&s);
+            assert_eq!(choices[0].bands.len(), 2);
+            resolve(&mut s, &choices);
+            s.traced_solids().map(|s| s.shape).collect()
+        };
+        assert_eq!(shapes("label_only"), [Shape::Box]);
+        assert_eq!(shapes("none"), [Shape::Box]);
+        let mesh = shapes("proxy");
+        assert!(mesh.len() == 1 && mesh[0] != Shape::Box, "{mesh:?}");
     }
 
     #[test]

@@ -710,7 +710,8 @@ mod tests {
                 "smear": item("smear", "gpu.pass@1", json!({"inputs": {"moved": {"from": {"texture": {"op": "core", "output": "velocity"}}}}})),
             },
         });
-        let look_json = json!({"roles": {"ink": "#202020", "accent": "#e04010"}});
+        let look_json =
+            json!({"roles": {"ink": "#202020", "accent": "#e04010", "muted": "#808080"}});
         let look = Look3::read(&look_json).expect("the look reads");
         let one_second = FLICKS as i64;
         let frame = staged(&doc, one_second, &look_json, &mut |doc, t| {
@@ -718,7 +719,7 @@ mod tests {
             Ok((scene, look.clone()))
         })
         .expect("the frame stages");
-        let motion = frame.scene.velocity.expect("an operator reads velocity");
+        let motion = (frame.scene.velocity.as_ref()).expect("an operator reads velocity");
         let moved: Vec<f64> = (motion.solids.iter())
             .filter(|(id, _)| id.starts_with("chips_mesh#"))
             .map(|(_, m)| m.close[0][3] - m.open[0][3])

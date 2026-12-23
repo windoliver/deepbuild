@@ -73,6 +73,7 @@ mod marks2d_call;
 mod material_at;
 mod merge;
 mod mesh_probe;
+mod moments;
 mod op_arrays;
 mod op_transition;
 mod opframe;

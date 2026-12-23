@@ -17,14 +17,13 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use deep_canvas_scene3d::contributed::Fills;
-use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::scene::{Labels, Scene};
 use deep_gpu::device::Backend;
 use deep_scene3d_render::status::Mode;
-use serde_json::Value;
 
 use crate::lod::Selection;
-use crate::particles::{evaluate_sourced, evaluate_with_meshes};
+use crate::moments::{Evaluate, Moments};
+use crate::particles::evaluate_sourced;
 use crate::refusal::Refusal;
 use crate::regions::{self, Key, Seen};
 use crate::session3::{self, lock};
@@ -265,7 +264,7 @@ pub(crate) fn play(
     let mut holds = deep_canvas_scene3d::samples::holds(&args.doc);
     let mut worlds = view3d_args::worlds(&args.doc)?;
     let mut settle: Vec<(f64, Part)> = Vec::new();
-    let mut settled_on: Option<Scene> = None;
+    let mut settled_on: Option<(Scene, i64)> = None;
     // #173: frame history while the live view moves, your hand's turn, and each frame's
     // 128-bit pixel hash where the determinism check reads it.
     let mut hist = match args.export || noop {
@@ -388,11 +387,12 @@ pub(crate) fn play(
                 memo: Some(&memo),
                 ..deep_canvas_scene3d::contributed::Fills::of(view3d_args::pack_sealed()?, plant)
             });
-            let planted = app.planted;
-            let evaluate = |doc: &Value, t: i64, look: &Look3, labels: &mut Labels| {
-                evaluate_with_meshes(doc, t, look, labels, &read, outlines, planted)
+            let evaluate = Evaluate {
+                assets: &read,
+                outlines,
+                planted: app.planted,
             };
-            let mut scene = evaluate(&composed, t, &args.look, &mut labels)?;
+            let mut scene = evaluate.at(&composed, t, &args.look, &mut labels)?;
             // #265's planted trails through a linear array's stored steps.
             if app.planted == Some(Planted::TrailReadsStoredSteps) {
                 let stored = crate::trails::stored(&composed);
@@ -503,9 +503,9 @@ pub(crate) fn play(
                 .ground_points
                 .as_ref()
                 .map(|(item, _)| crate::lod::tiles_of(&scene, item));
-            let (choices, mut cut) = selection.apply(&mut scene, drawn_scale, noop);
+            let (chosen, mut cut) = selection.apply(&mut scene, drawn_scale, noop);
             let tiles_selected = selection.tiles_selected;
-            let lods = args.lod.then(|| selection.rows(&choices));
+            let lods = args.lod.then(|| selection.rows(&chosen));
             // #458's planted policy: a point or spot light is shaded only while its illuminance
             // at the eye, (power ÷ 4π) ÷ d², is at least 0.05 lx.
             if app.planted == Some(Planted::LightCutAbsoluteIlluminance) {
@@ -544,13 +544,16 @@ pub(crate) fn play(
             if let Some(status) = status.as_ref().filter(|_| bound) {
                 status::strokes(&mut scene, (status, args.drawn_in), &bindings, &args.states)?;
             }
-            // #166: each mirror part's lookup, read back as the `reflection` target.
-            scene.read_reflection = args.targets.contains("reflection");
-            // #268: the water's foam share, read back as the `foam` target.
-            scene.read_foam = args.targets.contains("foam");
-            // #968: the water's shaded normal, read back as the `normal` target.
-            scene.read_normal = args.targets.contains("normal");
-            scene.read_reflection_hit = args.targets.contains("reflection_hit");
+            let asked = |sc: &mut Scene| {
+                // #166: each mirror part's lookup, read back as the `reflection` target.
+                sc.read_reflection = args.targets.contains("reflection");
+                // #268: the water's foam share, read back as the `foam` target.
+                sc.read_foam = args.targets.contains("foam");
+                // #968: the water's shaded normal, read back as the `normal` target.
+                sc.read_normal = args.targets.contains("normal");
+                sc.read_reflection_hit = args.targets.contains("reflection_hit");
+            };
+            asked(&mut scene);
             let shore = (args.shore)
                 .then(|| {
                     let w = scene.water.as_ref()?;
@@ -767,53 +770,22 @@ pub(crate) fn play(
                 .or(looks.vary.time.then_some(&time_only))
                 .filter(|_| !in_hold && !noop && finals.is_none());
             let shutter = blur.map_or(0.0, |b| b.shutter_s(fps) * FLICKS_PER_SECOND as f64);
-            let edges = (
-                app.planted == Some(Planted::EdgesUnwelded),
-                app.planted == Some(Planted::EdgesSkipDepth),
+            let moments = Moments {
+                evaluate,
+                args: &args,
+                composed: &composed,
+                cuts: &cuts,
+                frame: &scene,
+                t,
+                azimuth,
+                marked: [&args.selection[..], &viewer_selection].concat(),
+                paint: paint.as_ref(),
                 edge_plant,
-            );
-            let marked: Vec<String> = (args.selection.iter())
-                .chain(&viewer_selection)
-                .cloned()
-                .collect();
-            let in_look = |(f, tk): (i64, i64),
-                           look: &Look3,
-                           labels: &mut Labels|
-             -> Result<Scene, Refusal> {
-                let (doc, tk) = cuts.at(f, tk, &composed);
-                let mut sc = evaluate(&doc, tk, look, labels)?;
-                if drops_dispersion {
-                    sc.plant_drops_dispersion();
-                }
-                deep_canvas_scene3d::icons::select(&mut sc, &marked);
-                view3d_args::turn(&doc, &mut sc, tk, azimuth)?;
-                crate::sea::plant(&mut sc, planted);
-                sc.texels.clone_from(&scene.texels);
-                if let Some(paint) = &paint {
-                    paint.lay(look, &mut sc)?;
-                }
-                if args.window.is_some() {
-                    sc.ground = scene.ground;
-                }
-                args.apply_cutaway(&mut sc, &doc)?;
-                sc.plant_edges(edges.0, edges.1, (edges.2, labels.memo()));
-                Ok(sc)
-            };
-            let at_time = |at: (i64, i64), labels: &mut Labels| in_look(at, &args.look, labels);
-            let outlined = |sc: &mut Scene| -> Result<(), Refusal> {
-                if let Some(status) = status.as_ref().filter(|_| bound) {
-                    status::strokes(sc, (status, args.drawn_in), &bindings, &args.states)?;
-                }
-                Ok(())
-            };
-            let moment = |tk: i64,
-                          selection: &mut Selection,
-                          labels: &mut Labels|
-             -> Result<Scene, Refusal> {
-                let mut sc = at_time((t, tk), labels)?;
-                selection.follow(&mut sc, (&choices, drawn_scale, noop));
-                outlined(&mut sc)?;
-                Ok(sc)
+                outlines: status
+                    .as_ref()
+                    .filter(|_| bound)
+                    .map(|s| (s, &bindings[..])),
+                chosen: &chosen,
             };
             let mut pictured = |sc: &mut Scene| -> Result<(), Refusal> {
                 pictures.paint_more(sc)?;
@@ -826,8 +798,10 @@ pub(crate) fn play(
             let planned = match hist.as_mut() {
                 Some(h) => {
                     let mut still = |tk: i64, step: i64| -> Result<bool, Refusal> {
-                        let before = at_time((tk - step, tk - step), &mut labels)?;
-                        Ok(blur::draws_same(&before, &at_time((tk, tk), &mut labels)?))
+                        let before = moments.at_time((tk - step, tk - step), &mut labels)?;
+                        let now = moments.at_time((tk, tk), &mut labels)?;
+                        Ok(blur::draws_same(&before, &now)
+                            && !videos.plays(app, &composed, &now, [tk - step, tk]))
                     };
                     Some(h.plan(t, reach, azimuth, &mut still)?)
                 }
@@ -841,21 +815,23 @@ pub(crate) fn play(
                 None => {
                     settling_view && !turning && {
                         let p = t - (FLICKS_PER_SECOND as f64 / fps).round() as i64;
-                        let mut prev = at_time((p, p), &mut labels)?;
+                        let mut prev = moments.at_time((p, p), &mut labels)?;
                         selection.apply(&mut prev, drawn_scale, noop);
-                        outlined(&mut prev)?;
-                        blur::same_walls(&prev, &scene) && {
-                            pictured(&mut prev)?;
-                            blur::draws_same(&prev, &scene)
-                        }
+                        moments.outlined(&mut prev)?;
+                        !videos.plays(app, &composed, &scene, [p, t])
+                            && blur::same_walls(&prev, &scene)
+                            && {
+                                pictured(&mut prev)?;
+                                blur::draws_same(&prev, &scene)
+                            }
                     }
                 }
             };
             if app.planted == Some(Planted::SettleResetsEachFrame)
                 || !at_rest
-                || settled_on
-                    .as_ref()
-                    .is_some_and(|s| !blur::draws_same(s, &scene))
+                || settled_on.as_ref().is_some_and(|(s, at)| {
+                    !blur::draws_same(s, &scene) || videos.plays(app, &composed, &scene, [*at, t])
+                })
             {
                 settle.clear();
             }
@@ -888,25 +864,13 @@ pub(crate) fn play(
                     .iter()
                     .map(|s| t + (s.time * shutter).round() as i64)
                     .collect();
-                for tk in &times {
-                    let mut sc = moment(*tk, &mut selection, &mut labels)?;
-                    if app.planted == Some(Planted::SamplerHoldsCamera) {
-                        sc.camera = scene.camera.clone();
-                    }
-                    // `exclude`: those items keep their frame-time evaluation.
-                    blur::hold(&mut sc, &scene, &b.exclude);
-                    timed.push(sc);
+                timed = moments.over_the_shutter(&times, b, &selection, &mut labels)?;
+                for sc in &mut timed {
+                    pictured(sc)?;
+                    asked(sc);
+                    bakes.shade(app, sc)?;
                 }
-                let moves = match (timed.first(), timed.last()) {
-                    (Some(a), Some(z)) if b.adaptive => blur::travel(a, z) >= 0.5,
-                    (Some(a), Some(z)) => !blur::draws_same(a, z),
-                    _ => false,
-                };
-                if moves {
-                    for sc in &mut timed {
-                        pictured(sc)?;
-                        bakes.shade(app, sc)?;
-                    }
+                if !timed.is_empty() {
                     blur_n = n_all;
                     // #419 AC5's wrong program steps each world to each sample's time.
                     if app.planted == Some(Planted::SamplerStepsWorld) {
@@ -919,8 +883,6 @@ pub(crate) fn play(
                             }
                         }
                     }
-                } else {
-                    timed.clear();
                 }
             }
             let n_all = if blur_n > 0 { blur_n } else { pixel };
@@ -951,9 +913,8 @@ pub(crate) fn play(
             // Motion blur by velocity: the renderer's velocity target reads the evaluations at
             // t ± s/2, never an earlier frame.
             if let (true, Some(b)) = (velocity_on, blur) {
-                let half = (shutter / 2.0).round() as i64;
-                let open = moment(t - half, &mut selection, &mut labels)?;
-                let close = moment(t + half, &mut selection, &mut labels)?;
+                let half = ((shutter / 2.0).round() as i64, &b.exclude[..]);
+                let (open, close) = moments.sides(half, &selection, &mut labels)?;
                 let pairing = match app.planted {
                     Some(Planted::VelocityFromTransform) => blur::Pairing::TransformOnly,
                     Some(Planted::VelocityPairsByIndex) => blur::Pairing::ByIndex,
@@ -973,10 +934,7 @@ pub(crate) fn play(
             if want.velocity {
                 let (open, close) = match last_drawn.as_ref() {
                     Some(prev) => ((**prev).clone(), (*scene).clone()),
-                    None => (
-                        moment(t - cuts.half_shutter, &mut selection, &mut labels)?,
-                        moment(t + cuts.half_shutter, &mut selection, &mut labels)?,
-                    ),
+                    None => moments.sides((cuts.half_shutter, &[]), &selection, &mut labels)?,
                 };
                 let (motion, _) = blur::motion(
                     &scene,
@@ -1122,35 +1080,28 @@ pub(crate) fn play(
             if let Some(f) = finals.as_mut() {
                 let blur = args.look.blur.as_ref().filter(|_| !in_hold && !noop);
                 let open = blur.map(|b| b.shutter_s(fps) * FLICKS_PER_SECOND as f64);
-                let shutter =
-                    crate::finals::shutter(open, |d| moment(t + d, &mut selection, &mut labels))?;
+                let exclude: &[String] = blur.map_or(&[], |b| &b.exclude);
+                let shutter = crate::finals::shutter(open, |d| {
+                    moments.moment((t + d, exclude), &selection, &mut labels)
+                })?;
                 let own = sub_scene(0, first_sub == 0);
                 f.before(app, &opened, own, &args, n, shutter)?;
             }
             session3::trail(app, args.trail && capture);
-            let effects_of = |sc: &Scene, (json, look): (&Value, &Look3), t: f64| {
-                let item = effects::Seeding::Item;
-                let mut settings =
-                    effects::settings(sc, json, look, &args.selection, t, doc_seed, item);
-                crate::particles::frame(&mut settings, &args.doc, sc, t, &args.call, planted)?;
-                crate::particles::effects(&mut settings, &args.doc, sc, t, planted, item)?;
-                if dirt.is_some() {
-                    settings.dirt = dirt.clone();
-                }
-                Ok::<_, Refusal>(settings)
-            };
             let mut drawn = match (hist.as_mut(), &planned) {
                 (Some(h), Some((_, plan))) if windowed => {
                     // Each window frame is the evaluation at its own grid step, drawn as any
                     // frame at that step is, so a frame reached by a seek equals one played.
                     let mut frame_at = |app: &mut App, tk: i64| -> Result<Arc<Scene>, Refusal> {
-                        let mut sc = at_time((tk, tk), &mut labels)?;
+                        let mut sc = moments.at_time((tk, tk), &mut labels)?;
                         pictured(&mut sc)?;
                         selection.apply(&mut sc, drawn_scale, noop);
-                        outlined(&mut sc)?;
+                        moments.outlined(&mut sc)?;
+                        asked(&mut sc);
                         bakes.shade(app, &mut sc)?;
                         let look = (&args.look_json, &args.look);
-                        let settings = effects_of(&sc, look, tk as f64 / FLICKS_PER_SECOND as f64)?;
+                        let seconds = tk as f64 / FLICKS_PER_SECOND as f64;
+                        let settings = moments.effects(&sc, look, seconds, dirt.as_ref())?;
                         lock(&fx).settings = settings;
                         Ok(Arc::new(sc))
                     };
@@ -1193,7 +1144,7 @@ pub(crate) fn play(
             if settling_now {
                 if settle.len() < n_all as usize {
                     settle.push((plan[new_k].weight, Part::of(&drawn)));
-                    settled_on = Some((*scene).clone());
+                    settled_on = Some(((*scene).clone(), t));
                 }
                 let parts: Vec<(f64, &Part)> = settle.iter().map(|(w, d)| (*w, d)).collect();
                 mean(&mut drawn, &parts);
@@ -1305,15 +1256,15 @@ pub(crate) fn play(
                         None => (doc_look.clone(), doc_look_json.clone()),
                     };
                     let look_k = effects::inked_over_regions(app.planted, look_k, own);
-                    let mut sc = in_look((t, t), &look_k, &mut labels)?;
+                    let mut sc = moments.in_look((t, t), &look_k, &mut labels)?;
                     sc.camera = scene.camera.clone();
                     sc.set_cutaway(scene.cutaway.clone());
                     sc.crop = crop;
                     pictured(&mut sc)?;
-                    selection.follow(&mut sc, (&choices, drawn_scale, noop));
-                    outlined(&mut sc)?;
+                    selection.follow(&mut sc, &chosen);
+                    moments.outlined(&mut sc)?;
                     bakes.shade(app, &mut sc)?;
-                    let settings = effects_of(&sc, (&json_k, &look_k), fx_t)?;
+                    let settings = moments.effects(&sc, (&json_k, &look_k), fx_t, dirt.as_ref())?;
                     if settings.bloom.is_some() || look_k.ao.is_some() || look_k.edges.is_some() {
                         sc.crop = None;
                     }
@@ -1673,7 +1624,7 @@ pub(crate) fn play(
                 app,
                 &drawn,
                 tiles.as_ref(),
-                &choices,
+                &chosen.items,
             );
             if args.cull_report && capture && !noop {
                 row.cull(app, out)?;
@@ -1682,7 +1633,14 @@ pub(crate) fn play(
                 row.put("light_cut", crate::lod::cut_json(&evaluated, &cut));
             }
             view3d_reply::light_reports(
-                &mut row, app, out, &args, &drawn, &choices, capture, noop,
+                &mut row,
+                app,
+                out,
+                &args,
+                &drawn,
+                &chosen.items,
+                capture,
+                noop,
             )?;
             if velocity_on {
                 view3d_reply::motion_targets(&mut row, app);

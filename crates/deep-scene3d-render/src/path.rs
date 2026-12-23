@@ -123,7 +123,7 @@ pub type Shutter = Vec<BTreeMap<String, [[f64; 4]; 3]>>;
 
 pub fn models(scene: &Scene) -> BTreeMap<String, [[f64; 4]; 3]> {
     let mut out = BTreeMap::new();
-    for s in scene.layers.iter().flat_map(|l| &l.solids) {
+    for s in scene.traced_solids() {
         out.entry(s.id.clone()).or_insert(s.model);
     }
     out
@@ -453,7 +453,7 @@ impl Renderer {
         };
         let mut placed = Vec::new();
         let mut mats = Vec::new();
-        for s in scene.layers.iter().flat_map(|l| &l.solids) {
+        for s in scene.traced_solids() {
             let mask = solid_mask(s);
             let left_out = !scene.camera.draws(&s.id);
             let nowhere = left_out && asked.planted & LEAVES_OUT_MASKS_EVERY_PATH != 0;
