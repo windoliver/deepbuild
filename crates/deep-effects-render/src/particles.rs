@@ -705,4 +705,45 @@ mod tests {
             [[0.0, 0.0], [10.0, 0.0], [30.0, 0.0], [30.0, 5.0]]
         );
     }
+
+    #[test]
+    fn an_edit_to_what_a_surface_is_built_from_moves_where_its_particles_leave_it() {
+        let still = json!({"ballistic": {"velocity": [0, 0, 0], "gravity": [0, 0, 0], "drag": 0}});
+        let farthest = |wall: Value, reach: f64| {
+            let mut doc = json!({
+                "format": 1, "profile": "scene", "size": [320, 240], "camera": "cam", "seed": 7,
+                "transport": {"span": "2s"},
+                "controls": {"reach": {"default": reach}},
+                "items": {
+                    "cam": {"id": "cam", "kind": "camera@1", "params": {"projection": "perspective",
+                        "position": [0, 0, 6], "target": [0, 0, 0], "fov": 40}},
+                    "rail": {"id": "rail", "kind": "curve@1",
+                        "params": {"points": [[0, 0, 0], [reach, 0, 0]], "mode": "linear"}},
+                    "wall": wall,
+                    "filings": {"id": "filings", "kind": "particles@1", "at": {"pos": [0, 0, 0]},
+                        "params": {"count": 256, "life": 1, "motion": still,
+                            "emit": {"shape": {"surface": {"of": "wall"}},
+                                "bursts": [{"t": 1, "count": 256}]}}}}});
+            doc["items"]["wall"]["id"] = json!("wall");
+            doc["items"]["wall"]["params"]["paint"] = json!({"fill": {"role": "block"}});
+            let held = drawn_with(&doc, "filings", 0);
+            let born = (0..256).map(|k| eval::state(&held.0, k, 1.0).expect("live").pos[0]);
+            born.fold(0.0_f64, f64::max).round()
+        };
+        let walls = |reach: f64| {
+            let tube =
+                |path: Value| json!({"kind": "tube@1", "params": {"path": path, "radius": 0.1}});
+            [
+                tube(json!([[0, 0, 0], [reach, 0, 0]])),
+                tube(json!("rail")),
+                json!({"kind": "slab@1", "params": {"size": [0.2, 0.2, 0.2]}, "modifiers": [
+                    {"kind": "mod.array@1", "params": {"count": 2, "along": "rail"}}]}),
+                json!({"kind": "surface@1", "params": {"u": [0, 1], "v": [0, 1], "max": [4, 4],
+                    "fn": {"x": "u * reach", "y": "v", "z": "0"},
+                    "vars": {"reach": "controls/reach/value"}}}),
+            ]
+        };
+        let reached = [1.0, 11.0].map(|reach| walls(reach).map(|wall| farthest(wall, reach)));
+        assert_eq!(reached, [[1.0; 4], [11.0; 4]]);
+    }
 }

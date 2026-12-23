@@ -562,7 +562,7 @@ fn reads<'d>(
 }
 
 /// Every string a value holds: the IDs it may name.
-fn names(v: &Value) -> Vec<&str> {
+pub fn names(v: &Value) -> Vec<&str> {
     match v {
         Value::String(s) => vec![s.as_str()],
         Value::Array(a) => a.iter().flat_map(names).collect(),

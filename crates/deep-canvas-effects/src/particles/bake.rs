@@ -3,8 +3,9 @@
 //! static items, and the bursts from stated times, a baked occurrence list or another item's
 //! particles. A host keeps a bake by [`key`] and evaluates or packs it at any t.
 
+use deep_canvas::document::entries_in;
 use deep_canvas_scene3d::scene::{Scene, Solid};
-use deep_canvas_scene3d::shore;
+use deep_canvas_scene3d::{contributed, shore};
 use serde_json::{json, Value};
 
 use super::bursts::{self, Event, Table};
@@ -295,8 +296,8 @@ fn at_parent(id: &str, on: &Value, parent: &Baked) -> Result<Vec<Event>, Refusal
 }
 
 /// The content key a host keeps a bake by: the item's params, seed and origin, the curve, its
-/// rate's keys, the items it emits on, their parents and what moves them (a tube's path, bent live,
-/// left out), and every field a table reads (the occurrence lists, the collections, their members).
+/// rate's keys, the items it emits on, all they name (not what a world writes live), what moves
+/// them, and every field a table reads (the occurrence lists, the collections, their members).
 pub fn key(i: &Inputs<'_>, spec: &Spec) -> String {
     let mut h = deep_canvas::schedule::Hasher::new("particles.bake");
     h.bytes(i.id.as_bytes())
@@ -321,26 +322,50 @@ pub fn key(i: &Inputs<'_>, spec: &Spec) -> String {
             "placements",
             "drivers",
             "constraints",
+            "controls",
+            "data",
         ] {
             h.text(&i.doc[mover].to_string());
         }
-        let items = i.doc["items"].as_object();
-        for member in surface::members(i.doc, of) {
-            for id in shore::chain(items, &member) {
-                let item = &i.doc["items"][id];
-                let bent_live = |param: &str| item["kind"] == "tube@1" && param == "path";
-                h.text(id)
-                    .text(&item["kind"].to_string())
-                    .text(&item["at"].to_string());
-                for (param, value) in item["params"].as_object().into_iter().flatten() {
-                    if !bent_live(param) {
-                        h.text(param).text(&value.to_string());
-                    }
+        for id in named(i.doc, &surface::members(i.doc, of)) {
+            let item = &i.doc["items"][id];
+            for field in ["kind", "at", "modifiers"] {
+                h.text(&item[field].to_string());
+            }
+            for (param, value) in entries_in(item.get("params")) {
+                if !WRITTEN_LIVE.contains(&param.as_str()) || !written_live(i.doc, id) {
+                    h.text(param).text(&value.to_string());
                 }
             }
         }
     }
     h.finish().hex()
+}
+
+fn named<'a>(doc: &'a Value, members: &'a [String]) -> Vec<&'a str> {
+    let (items, mut ids) = (&doc["items"], Vec::new());
+    let mut left: Vec<&str> = members.iter().map(String::as_str).collect();
+    while let Some(name) = left.pop() {
+        let own = name.trim_start_matches("items/");
+        let id = own.split(['#', '/']).next().unwrap_or(own);
+        if items.get(id).is_some() && !ids.contains(&id) {
+            ids.push(id);
+            left.extend(contributed::names(&items[id]));
+        }
+    }
+    ids
+}
+
+const WRITTEN_LIVE: [&str; 3] = ["path", "pos", "rot"];
+
+fn written_live(doc: &Value, id: &str) -> bool {
+    let skinned = |skin: &Value| skin["item"] == id;
+    let instanced = |to: &Value| to.as_str().and_then(|to| to.strip_prefix("items/")) == Some(id);
+    entries_in(doc.get("arrays")).any(|(_, array)| skinned(&array["skin"]))
+        || entries_in(doc.get("items")).any(|(_, item)| skinned(&item["params"]["skin"]))
+        || entries_in(doc.get("worlds"))
+            .flat_map(|(_, world)| entries_in(world.get("outputs")))
+            .any(|(_, output)| instanced(&output["to"]))
 }
 
 #[cfg(test)]
@@ -560,26 +585,33 @@ mod tests {
     }
 
     #[test]
-    fn a_tube_bent_at_each_step_keeps_the_key_of_what_leaves_its_surface() {
+    fn a_surface_a_world_moves_at_each_step_keeps_the_key_of_what_leaves_it() {
         let still = json!({"ballistic": {"velocity": [0, 0, 0], "gravity": [0, 0, 0], "drag": 0}});
-        let key_with = |path: Value, radius: f64| {
-            let mut doc = hall_with_two_droplet_items(Value::Null);
-            doc["items"]["hall"]["kind"] = json!("tube@1");
-            doc["items"]["hall"]["params"] =
-                json!({"path": path, "radius": radius, "paint": {"fill": {"role": "floor"}}});
-            doc["items"]["first"]["params"] = json!({"count": 4, "life": 1, "motion": still,
-                "emit": {"shape": {"surface": {"of": "hall"}}, "bursts": [{"t": 0, "count": 4}]}});
-            let look = Look3::read(&neutral_look(&doc)).expect("look");
-            let scene = evaluate(&doc, 0, &look, &mut Labels::new()).expect("scene");
-            let p = item::prepare(&doc, &scene, "first").expect("first");
+        let mut doc = hall_with_two_droplet_items(Value::Null);
+        doc["items"]["first"]["params"] = json!({"count": 4, "life": 1, "motion": still,
+            "emit": {"shape": {"surface": {"of": "hall"}}, "bursts": [{"t": 0, "count": 4}]}});
+        let look = Look3::read(&neutral_look(&doc)).expect("look");
+        let scene = evaluate(&doc, 0, &look, &mut Labels::new()).expect("scene");
+        let p = item::prepare(&doc, &scene, "first").expect("first");
+        let key_with = |section: &str, world: &Value, hall: Value| {
+            let mut doc = doc.clone();
+            doc[section] = world.clone();
+            doc["items"]["hall"]["params"] = hall;
             super::key(
                 &p.inputs(&doc, &scene, 1, Planted::default(), None),
                 &p.spec,
             )
         };
-        let straight = json!([[0, 0, 0], [0, 2, 0]]);
-        let bent = json!([[0, 0, 0], [1, 2, 0]]);
-        assert_eq!(key_with(bent, 0.1), key_with(straight.clone(), 0.1));
-        assert_ne!(key_with(straight.clone(), 0.2), key_with(straight, 0.1));
+        let rope = json!({"rig.rope.positions": {"skin": {"item": "hall", "as": "path"}}});
+        let chips = json!({"rig": {"outputs": {"chips": {"from": "chip#*", "to": "items/hall"}}}});
+        for (section, world, param) in [("arrays", rope, "path"), ("worlds", chips, "pos")] {
+            let hall =
+                |x: f64, radius: f64| json!({param: [[0, 0, 0], [x, 2, 0]], "radius": radius});
+            let live = |hall: Value| key_with(section, &world, hall);
+            let stated = |hall: Value| key_with(section, &json!({}), hall);
+            assert_eq!(live(hall(1.0, 0.1)), live(hall(0.0, 0.1)), "{param}");
+            assert_ne!(live(hall(0.0, 0.2)), live(hall(0.0, 0.1)), "{param}");
+            assert_ne!(stated(hall(1.0, 0.1)), stated(hall(0.0, 0.1)), "{param}");
+        }
     }
 }
