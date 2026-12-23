@@ -6,6 +6,7 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 
 use serde_json::{json, Map, Value};
+use sha2::{Digest, Sha256};
 
 const SIZE: usize = 64;
 const LARGE: usize = 512;
@@ -13,6 +14,7 @@ const BLOCKS: usize = 16;
 const APART_IN_A_BLOCK: f64 = 0.08;
 const APART_OVERALL: f64 = 0.02;
 const ALBEDOS_APART: f64 = 0.01;
+const FAR_CELLS: f64 = 0.0002;
 
 type Frame = Vec<f64>;
 
@@ -41,6 +43,14 @@ fn answers<T>(
     read
 }
 
+fn linear(dir: &Path, reply: &Value) -> Frame {
+    let name = reply["frames"][0]["linear"].as_str();
+    let name = name.unwrap_or_else(|| panic!("a linear frame: {reply}"));
+    let bytes = std::fs::read(dir.join(format!("{name}.f32"))).expect("the linear frame");
+    let values = bytes.as_chunks::<4>().0.iter();
+    values.map(|b| f64::from(f32::from_le_bytes(*b))).collect()
+}
+
 fn frames(name: &str, docs: &[Value], traced: Option<f64>) -> Vec<Frame> {
     let shoot = |dir: &Path, k: usize, doc: &Value| {
         let path = dir.join(format!("doc{k}.json"));
@@ -55,13 +65,6 @@ fn frames(name: &str, docs: &[Value], traced: Option<f64>) -> Vec<Frame> {
             call["export"] = json!({"frames": "path_traced", "path": {"samples": 512}, "match": {"iou": iou, "exposure": 100}});
         }
         call
-    };
-    let linear = |dir: &Path, reply: &Value| {
-        let name = reply["frames"][0]["linear"].as_str();
-        let name = name.unwrap_or_else(|| panic!("a linear frame: {reply}"));
-        let bytes = std::fs::read(dir.join(format!("{name}.f32"))).expect("the linear frame");
-        let values = bytes.as_chunks::<4>().0.iter();
-        values.map(|b| f64::from(f32::from_le_bytes(*b))).collect()
     };
     let calls = |dir: &Path| {
         (docs.iter().enumerate())
@@ -170,6 +173,30 @@ fn parts() -> Vec<(&'static str, Value)> {
             "a stack of slabs",
             json!({"kind": "material.slabs@1", "params": {"slabs": [{"kind": "base", "color": [0.5, 0.5, 0.5]},
                 {"kind": "conductor", "color": [0.8, 0.5, 0.2], "roughness": 0.3, "coverage": 0.5}, {"kind": "dielectric", "roughness": 0.2}]}}),
+        ),
+        (
+            "a car paint",
+            material(
+                json!({"base_color": [0.5, 0.1, 0.1, 1], "roughness": 0.4, "coat": 1, "coat_roughness": 0.3,
+                    "flakes": {"weight": 0.5, "size": FAR_CELLS, "color": [1, 1, 1]}}),
+            ),
+        ),
+        (
+            "a road sign",
+            material(
+                json!({"base_color": [0.8, 0.8, 0.8, 1], "metallic": 1, "roughness": 0.3, "retroreflection": 1}),
+            ),
+        ),
+        (
+            "a retroreflective film",
+            material(
+                json!({"base_color": [0.8, 0.5, 0.2, 1], "metallic": 1, "roughness": 0.3, "iridescence": film, "retroreflection": 0.5}),
+            ),
+        ),
+        (
+            "flakes under a clear slab",
+            json!({"kind": "material.slabs@1", "params": {"slabs": [{"kind": "flake", "color": [0.8, 0.5, 0.2], "roughness": 0.3},
+                {"kind": "dielectric", "roughness": 0.2}]}}),
         ),
     ]
 }
@@ -391,12 +418,13 @@ fn a_part_sends_back_as_much_in_raster_as_in_its_final_and_no_more_than_it_can()
 }
 
 #[test]
-fn an_albedo_is_refused_for_a_lobe_too_smooth_to_sum() {
+fn an_albedo_is_refused_for_a_lobe_that_is_too_smooth_or_stretched_to_sum() {
     let coated = |rough: f64| json!({"base_color": [0.5, 0.5, 0.5, 1], "roughness": 0.5, "coat": 1, "coat_roughness": rough});
-    let [mirror, rough] =
-        <[Value; 2]>::try_from(albedos(&[(coated(0.03), 0.0), (coated(0.05), 0.0)]))
-            .expect("two replies");
+    let brushed = json!({"base_color": [0.8, 0.8, 0.8, 1], "metallic": 1, "roughness": 0.5, "anisotropy": {"strength": 0.5}});
+    let asked = [(coated(0.03), 0.0), (coated(0.05), 0.0), (brushed, 0.0)];
+    let [mirror, rough, brushed] = <[Value; 3]>::try_from(albedos(&asked)).expect("three replies");
     assert!(mirror.to_string().contains("roughness 0.045"), "{mirror}");
+    assert!(brushed.to_string().contains("tangent"), "{brushed}");
     assert!(rough["traced"][0].as_f64() > Some(0.4), "{rough}");
 }
 
@@ -422,4 +450,274 @@ fn a_film_that_reflects_all_at_a_grazing_view_loses_no_light_in_a_final() {
         (drawn / summed - 1.0).abs() < ALBEDOS_APART,
         "the final draws {drawn:.4} of the sky, and its own terms sum to {summed:.4}"
     );
+}
+
+fn greens(frame: &Frame) -> Vec<f64> {
+    frame.iter().skip(1).step_by(4).copied().collect()
+}
+
+#[test]
+fn flakes_lie_where_they_lie_in_the_final_however_the_part_is_turned() {
+    let paint = material(
+        json!({"base_color": [0, 0, 0, 1], "specular_level": 0, "coat_roughness": 0.4, "pattern_seed": 7,
+        "flakes": {"weight": 1, "size": 0.15, "tilt": 30, "color": [0.9, 0.6, 0.3]}}),
+    );
+    let turned = [
+        ("upright", json!({"rot": [0, 0, 0]})),
+        ("turned", json!({"rot": [35, 50, 20]})),
+        ("turned halfway round", json!({"rot": [180, 40, 0]})),
+        (
+            "mirrored",
+            json!({"rot": [20, -30, 10], "scale": [-1, 1, 1]}),
+        ),
+        (
+            "stretched",
+            json!({"rot": [10, 60, -40], "scale": [1.4, 0.7, 1]}),
+        ),
+    ];
+    let docs: Vec<Value> = (turned.iter())
+        .map(|(_, at)| {
+            scene(json!({"paint": paint,
+                "sun": {"kind": "light.sun@1", "params": {"illuminance": PI, "angle": 0, "shadow": false}, "at": {"rot": [-30, 20, 0]}},
+                "box": {"kind": "mark.box@1", "params": {"size": [0.6, 0.6, 0.6]}, "at": at, "material": "paint"}}))
+        })
+        .collect();
+    let raster = frames("turned", &docs, None);
+    let traced = frames("turned-final", &docs, Some(0.0));
+    let mut wrong = Vec::new();
+    for ((how, _), (raster, traced)) in turned.iter().zip(raster.iter().zip(&traced)) {
+        let [raster, traced] = [raster, traced].map(greens);
+        let inside_a_cell = |at: usize| {
+            let (x, y) = (at % SIZE, at / SIZE);
+            x > 0
+                && x < SIZE - 1
+                && y > 0
+                && y < SIZE - 1
+                && raster[at] > 0.0
+                && (y - 1..=y + 1).all(|v| {
+                    (x - 1..=x + 1).all(|u| (raster[v * SIZE + u] / raster[at] - 1.0).abs() < 0.005)
+                })
+        };
+        let judged: Vec<usize> = (0..SIZE * SIZE).filter(|at| inside_a_cell(*at)).collect();
+        let shades: std::collections::BTreeSet<i64> = judged
+            .iter()
+            .map(|at| (raster[*at] * 200.0) as i64)
+            .collect();
+        let off = (judged.iter())
+            .filter(|at| (traced[**at] / raster[**at] - 1.0).abs() > 0.02)
+            .count();
+        println!(
+            "{how}: {off} of {} pixels inside a cell are off, in {} shades",
+            judged.len(),
+            shades.len()
+        );
+        if judged.len() < 200 || shades.len() < 8 || off > 0 {
+            wrong.push(format!("{how}: {off} of {} pixels inside a cell differ from the final's by over 2%, in {} shades", judged.len(), shades.len()));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn flakes_over_a_whole_part_hide_what_is_under_them() {
+    let under = [
+        ("a plastic", json!({})),
+        (
+            "clear glass",
+            json!({"base_color": [1, 1, 1, 1], "roughness": 0.05, "transmission": 1}),
+        ),
+        (
+            "a leaf",
+            json!({"base_color": [0.2, 0.8, 0.2, 1], "translucency": {"kind": "thin", "amount": 1}}),
+        ),
+        (
+            "wax",
+            json!({"base_color": [1, 0.8, 0.6, 1], "subsurface": {"weight": 1, "radius": [0.02, 0.01, 0.005], "thin": true}}),
+        ),
+        (
+            "a velvet",
+            json!({"sheen": {"weight": 1, "color": [1, 1, 1], "roughness": 0.4}}),
+        ),
+        (
+            "a film",
+            json!({"iridescence": {"weight": 1, "ior": 1.3, "thickness": 400}}),
+        ),
+    ];
+    let flaked = json!({"base_color": [0.2, 0.2, 0.2, 1], "coat_roughness": 0.3, "flakes": {"weight": 1, "size": FAR_CELLS, "color": [0.9, 0.6, 0.3]}});
+    let docs: Vec<Value> = (under.iter())
+        .map(|(_, base)| {
+            scene(both(
+                &ball(&material(both(&flaked, base))),
+                &json!({
+                    "sky": {"kind": "sky@1", "params": {"top": [0.5, 0.5, 0.5, 1], "low": [0.5, 0.5, 0.5, 1], "ambient_top": [0.5, 0.5, 0.5], "ambient_low": [0.5, 0.5, 0.5]}},
+                    "front": {"kind": "light.sun@1", "params": {"illuminance": PI, "angle": 0, "shadow": false}, "at": {"rot": [-30, 0, 0]}},
+                    "behind": {"kind": "light.point@1", "params": {"power": 1000, "range": 1000, "shadow": false}, "at": {"pos": [0, 1.5, -2]}},
+                    "bright": material(json!({"base_color": [1, 1, 1, 1], "unlit": true})),
+                    "wall": {"kind": "mark.box@1", "params": {"size": [3, 3, 0.02]}, "at": {"pos": [0, 0, -3]}, "material": "bright"},
+                }),
+            ))
+        })
+        .collect();
+    let well_inside = |at: usize| {
+        let [x, y] = [at % SIZE, at / SIZE].map(|k| 1.1 * ((k as f64 + 0.5) / SIZE as f64 - 0.5));
+        x.hypot(y) < 0.45
+    };
+    let mut wrong = Vec::new();
+    for traced in [None, Some(0.0)] {
+        let what = traced.map_or("raster", |_| "a final");
+        let drawn = frames(&format!("hidden in {what}"), &docs, traced);
+        for ((base, _), frame) in under.iter().zip(&drawn).skip(1) {
+            let apart = (frame.iter().zip(&drawn[0]).enumerate())
+                .filter(|(at, _)| well_inside(at / 4))
+                .map(|(_, (a, b))| (a - b).abs())
+                .fold(0.0, f64::max);
+            println!("{what}: {base} under flakes is at most {apart:.4} off a plastic under them");
+            if apart > 0.01 {
+                wrong.push(format!(
+                    "in {what}, {base} shows through flakes that cover it whole: {apart:.3} apart"
+                ));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+fn under_a_picture(
+    name: &str,
+    picture: &image::RgbaImage,
+    docs: impl Fn(&str) -> Vec<Value>,
+) -> Vec<Vec<f64>> {
+    answers(
+        name,
+        |dir| {
+            let file = dir.join("picture.png");
+            picture.save(&file).expect("the picture is written");
+            let bytes = std::fs::read(&file).expect("the picture");
+            let sha: String = (Sha256::digest(bytes).iter())
+                .map(|b| format!("{b:02x}"))
+                .collect();
+            (docs(&sha).iter().enumerate())
+                .map(|(k, doc)| {
+                    let path = dir.join(format!("doc{k}.json"));
+                    std::fs::write(&path, doc.to_string()).expect("the document is written");
+                    json!({"call": "view3d", "class": "export", "doc": path, "look": deep_canvas_effects::particles::neutral_look(doc),
+                        "size": doc["size"], "fps": 30, "from": 0, "frames": 1, "capture": "every", "targets": ["linear"], "assets": {&sha: file}})
+                })
+                .collect()
+        },
+        |dir, reply| greens(&linear(dir, reply)),
+    )
+}
+
+#[test]
+fn a_white_picture_on_a_low_lamp_lights_a_brushed_table_as_the_bare_lamp_does() {
+    let white = image::RgbaImage::from_pixel(64, 64, image::Rgba([255; 4]));
+    let drawn = under_a_picture("white", &white, |sha| {
+        let shown = [json!({}), json!({"emission": sha})];
+        let docs = shown.map(|shown| {
+            scene(json!({
+                "lamp": {"kind": "light.area@1", "params": both(&json!({"shape": "rect", "size": [1, 0.6], "power": 100, "range": 1000}), &shown),
+                    "at": {"pos": [0, 0.023, -0.737], "rot": [-160, 0, 0]}},
+                "surface": material(json!({"base_color": [0.9, 0.9, 0.9, 1], "metallic": 1, "roughness": 0.3, "anisotropy": {"strength": 1}})),
+                "table": {"kind": "mark.box@1", "params": {"size": [1, 1, 0.02]}, "at": {"rot": [-70, 0, 0]}, "material": "surface"},
+            }))
+        });
+        docs.to_vec()
+    });
+    let [bare, pictured] = drawn.as_slice() else {
+        panic!("two frames, not {}", drawn.len());
+    };
+    let light: f64 = bare.iter().sum();
+    let apart: f64 = pictured.iter().zip(bare).map(|(a, b)| (a - b).abs()).sum();
+    println!("{apart:.3} of {light:.2} apart");
+    assert!(
+        light > 1.0 && apart < 0.01 * light,
+        "the bare lamp sends {light:.2} off the table, and a white picture changes {apart:.2} of it"
+    );
+}
+
+#[test]
+fn a_lamp_that_its_picture_lights_on_one_half_lights_a_part_as_a_lamp_of_that_half_does() {
+    let metal = |more: Value| {
+        both(
+            &json!({"base_color": [0.9, 0.9, 0.9, 1], "metallic": 1}),
+            &more,
+        )
+    };
+    let slabs = json!([
+        {"kind": "conductor", "color": [0.9, 0.9, 0.9], "roughness": 0.7},
+        {"kind": "dielectric", "ior": 1.5, "roughness": 0.1},
+    ]);
+    let plates = [
+        (
+            "a metal of roughness 0.2",
+            material(metal(json!({"roughness": 0.2}))),
+            0,
+        ),
+        (
+            "flakes over half of a rough black base",
+            material(
+                json!({"base_color": [0, 0, 0, 1], "roughness": 1, "coat_roughness": 0.1, "flakes": {"weight": 0.5, "tilt": 0, "color": [1, 1, 1]}}),
+            ),
+            0,
+        ),
+        (
+            "a turned metal of which half is retroreflective",
+            material(metal(json!({"roughness": 0.1, "retroreflection": 0.5}))),
+            30,
+        ),
+        (
+            "a brushed metal",
+            material(metal(
+                json!({"roughness": 0.3, "anisotropy": {"strength": 1, "rotation": 90}}),
+            )),
+            0,
+        ),
+        (
+            "a clear slab over a rough conductor",
+            json!({"kind": "material.slabs@1", "params": {"slabs": slabs}}),
+            0,
+        ),
+        (
+            "a coat over a matte black base",
+            material(
+                json!({"base_color": [0, 0, 0, 1], "roughness": 1, "specular_level": 0, "coat": 1, "coat_roughness": 0.2}),
+            ),
+            0,
+        ),
+    ];
+    let half_lit = image::RgbaImage::from_fn(64, 64, |x, _| {
+        image::Rgba(if x < 32 { [255; 4] } else { [0, 0, 0, 255] })
+    });
+    let drawn = under_a_picture("half-lit", &half_lit, |sha| {
+        let pictured = json!({"kind": "light.area@1", "params": {"shape": "rect", "size": [1, 1], "power": 100, "range": 1000, "emission": sha},
+            "at": {"pos": [0, 0, 2]}});
+        let half = json!({"kind": "light.area@1", "params": {"shape": "rect", "size": [0.5, 1], "power": 100, "range": 1000},
+            "at": {"pos": [0.25, 0, 2]}});
+        let mut docs = Vec::new();
+        for (_, surface, turned) in &plates {
+            for lamp in [&pictured, &half] {
+                docs.push(scene(json!({
+                    "lamp": lamp,
+                    "surface": surface,
+                    "plate": {"kind": "mark.box@1", "params": {"size": [4, 4, 0.02]}, "at": {"rot": [0, turned, 0]}, "material": "surface"},
+                })));
+            }
+        }
+        docs
+    });
+    let mut wrong = Vec::new();
+    for ((what, _, _), pair) in plates.iter().zip(drawn.as_chunks::<2>().0) {
+        let [pictured, half] = pair;
+        let light: f64 = half.iter().sum();
+        let apart: f64 = pictured.iter().zip(half).map(|(a, b)| (a - b).abs()).sum();
+        let misplaced = 0.5 * apart / light;
+        println!("{what}: {misplaced:.3} of its light is elsewhere, of {light:.2}");
+        if light < 1.0 || misplaced > 0.08 {
+            wrong.push(format!(
+                "{what} shows {misplaced:.3} of its light elsewhere than under a lamp of that half"
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
