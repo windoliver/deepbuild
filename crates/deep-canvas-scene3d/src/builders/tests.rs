@@ -1,4 +1,5 @@
 use super::*;
+use crate::geom::encloses;
 use serde_json::json;
 
 fn both(kind: &str, p: Value) -> (Mesh, u64) {
@@ -64,6 +65,127 @@ fn declared_counts_equal_built_counts() {
         let (m, n) = both(kind, p.clone());
         assert_eq!(m.positions.len() as u64, n, "{kind} {p}");
     }
+}
+
+#[test]
+fn a_shape_with_an_inside_encloses_it_and_a_sheet_of_one_side_or_two_does_not() {
+    let square = json!([[0, 0], [2, 0], [2, 1], [0, 1]]);
+    let hole = json!([[0.5, 0.25], [1.5, 0.25], [1.5, 0.75], [0.5, 0.75]]);
+    let solids = [
+        ("slab@1", json!({"size": [1, 2, 3], "bevel": 0.05})),
+        (
+            "lathe@1",
+            json!({"outline": [[0.5, 0], [0, 1]], "segments": 16}),
+        ),
+        (
+            "lathe@1",
+            json!({"outline": [[0.5, 0], [0.5, 1]], "sweep": 180, "caps": "cut"}),
+        ),
+        ("ball@1", json!({"radius": 1, "segments": 32})),
+        (
+            "ball@1",
+            json!({"radius": 1, "tessellation": "geodesic", "detail": 2}),
+        ),
+        (
+            "extrude@1",
+            json!({"outline": square, "holes": [hole], "depth": 0.5}),
+        ),
+        (
+            "tube@1",
+            json!({"path": [[0, 0, 0], [0, 2, 0]], "radius": 0.5, "caps": "round"}),
+        ),
+        (
+            "coil@1",
+            json!({"radius": 0.5, "pitch": 0.2, "wire": 0.05, "turns": 3}),
+        ),
+        (
+            "hull@1",
+            json!({"points": [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]]}),
+        ),
+        (
+            "surface@1",
+            json!({"zero": "x*x + y*y + z*z - 0.25", "box": [[-0.6, 0.6], [-0.6, 0.6], [-0.6, 0.6]]}),
+        ),
+    ];
+    let wave = json!({"x": "u", "y": "0.1 * sin(3 * u) * v", "z": "v"});
+    let sheets = [
+        ("plate@1", json!({"grid": [4, 3], "size": [2, 1.5]})),
+        (
+            "plate@1",
+            json!({"grid": [4, 3], "size": [2, 1.5], "two_sided": true}),
+        ),
+        (
+            "surface@1",
+            json!({"fn": wave, "u": [0, 1], "v": [0, 1], "max": [16, 16]}),
+        ),
+    ];
+    let cases = (solids.map(|s| (s, true)).into_iter()).chain(sheets.map(|s| (s, false)));
+    for ((kind, p), inside) in cases {
+        let (m, _) = both(kind, p.clone());
+        assert_eq!(encloses(&m, &[&m]), inside, "{kind} {p}");
+    }
+    let (mut bricks, _) = both("slab@1", json!({"size": [1, 1, 1]}));
+    let beside = bricks.mapped(|q| [q[0] + 1.0, q[1], q[2]], |_, n| n);
+    bricks.append(&beside, "");
+    assert!(
+        encloses(&bricks, &[&bricks]),
+        "two bricks that share a face"
+    );
+}
+
+#[test]
+fn a_flaw_in_a_mesh_leaves_it_closed_and_an_opening_does_not() {
+    let (ball, _) = both("ball@1", json!({"radius": 1, "segments": 32}));
+    let middle = ball.indices.len() / 6 * 3;
+    let mut torn = ball.clone();
+    torn.indices.drain(middle..middle + 3);
+    let mut doubled = ball.clone();
+    doubled.indices.extend_from_within(middle..middle + 3);
+    let (mut notched, _) = both("slab@1", json!({"size": [1, 1, 1]}));
+    let [a, b, c] = [0, 1, 2].map(|k| notched.indices[k]);
+    let [p, q] = [a, b].map(|v| notched.positions[v as usize]);
+    let between = notched.vertex(scale(add(p, q), 0.5), notched.normals[a as usize]);
+    notched.indices.splice(..3, [a, between, c, between, b, c]);
+    for (flaw, m) in [
+        ("a missing triangle", &torn),
+        ("a triangle drawn twice", &doubled),
+        ("a corner on one side of an edge", &notched),
+    ] {
+        assert!(encloses(m, &[m]), "{flaw} opens a solid");
+    }
+    let bottle = json!([
+        [0, 0],
+        [0.0375, 0],
+        [0.0375, 0.2],
+        [0.01, 0.22],
+        [0.01, 0.25]
+    ]);
+    for (kind, p) in [
+        ("lathe@1", json!({"outline": bottle, "caps": "none"})),
+        (
+            "tube@1",
+            json!({"path": [[0, 0, 0], [0, 2, 0]], "radius": 0.05, "caps": "none"}),
+        ),
+    ] {
+        let (m, _) = both(kind, p.clone());
+        assert!(!encloses(&m, &[&m]), "{kind} {p} is open");
+    }
+}
+
+#[test]
+fn an_items_open_pieces_are_judged_without_its_closed_ones() {
+    let (ball, _) = both("ball@1", json!({"radius": 1, "segments": 32}));
+    let middle = ball.indices.len() / 6 * 3;
+    let (mut lid, mut bowl) = (ball.clone(), ball.clone());
+    lid.indices.truncate(middle);
+    bowl.indices.drain(..middle);
+    for half in [&lid, &bowl] {
+        assert!(!encloses(half, &[half]), "half a ball");
+        assert!(encloses(half, &[&lid, &bowl]), "a half beside the other");
+    }
+    let (label, _) = both("plate@1", json!({"grid": [1, 1], "size": [0.05, 0.05]}));
+    let bottle = [&ball, &label];
+    assert!(encloses(&ball, &bottle) && !encloses(&label, &bottle));
 }
 
 /// Welded on a 1e-6 m grid: each closed part's open edges and V − E + F.
