@@ -1,7 +1,7 @@
 {
   "id": "deepbuild/game",
   "version": "1.0.0",
-  "digest": "d1:8ea8b35a35721aed0ea815f32f53555a26b3fde11f165e5d9fd6015065bd230f",
+  "digest": "d1:997446a67a7e51a41fa59007c1af0b627e43a6ea89d11d40060a3ec285f92405",
   "checks": [
     "asset.game",
     "atlas.texels"

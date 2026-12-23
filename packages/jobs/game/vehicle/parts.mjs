@@ -41,7 +41,8 @@ export function partsOf(bytes, forward) {
   if (packed) throw new Refused(`the mesh is packed with ${packed}; write it uncompressed first`);
   const strips = nodes.find(({ mesh }) => glb.json.meshes?.[mesh]?.primitives.some(({ mode = 4 }) => mode !== 4));
   if (strips) throw new Refused(`the node ${strips.name} draws a primitive that isn't a triangle list; write its faces as single triangles first`);
-  const draws = (n) => nodes[n].mesh !== undefined || (nodes[n].children ?? []).some(draws);
+  const filled = ({ indices, attributes }) => glb.json.accessors[indices ?? attributes.POSITION].count > 0;
+  const draws = (n) => (glb.json.meshes?.[nodes[n].mesh]?.primitives ?? []).some(filled) || (nodes[n].children ?? []).some(draws);
   const held = ({ children = [] }) => children.filter(draws);
   let top = { name: 'asset', children: glb.json.scenes?.[glb.json.scene ?? 0]?.nodes };
   let frame = frameOf({});
@@ -51,7 +52,7 @@ export function partsOf(bytes, forward) {
   }
   const drawn = (n, outer) => {
     const own = under(outer, frameOf(nodes[n]));
-    return [...(nodes[n].mesh === undefined ? [] : primitivesOf(glb, nodes[n].mesh).map((p) => moved(p, own, turn))), ...(nodes[n].children ?? []).flatMap((c) => drawn(c, own))];
+    return [...(nodes[n].mesh === undefined ? [] : primitivesOf(glb, nodes[n].mesh).filter(({ order }) => order.length).map((p) => moved(p, own, turn))), ...(nodes[n].children ?? []).flatMap((c) => drawn(c, own))];
   };
   const parts = held(top).map((n) => ({ name: nodes[n].name ?? `node ${n}`, at: turn(under(frame, frameOf(nodes[n])).at), primitives: drawn(n, frame) }));
   const [ground] = span(parts.flatMap(positionsOf), 1);

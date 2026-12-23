@@ -85,7 +85,7 @@ const wheel = (): Primitive[] => [
   primitive(3, [...turned([[0.08, 0.06], [0.09, 0]]), ...turned([[-0.09, 0], [-0.08, 0.06]])]),
 ];
 const coated = { json: { materials: Array.from({ length: 5 }, (_, i) => (i ? {} : { extensions: { [CLEARCOAT]: { clearcoatFactor: 1 } } })), extensionsUsed: [CLEARCOAT] } as unknown as Glb['json'], bin: Buffer.alloc(0) };
-interface Json { nodes: (Node & { scale?: V })[]; scenes: { nodes: number[] }[]; meshes: { primitives: { mode?: number }[] }[]; accessors: { bufferView?: number }[]; extensionsRequired: string[] }
+interface Json { nodes: (Node & { scale?: V; mesh?: number })[]; scenes: { nodes: number[] }[]; meshes: { primitives: { mode?: number; attributes?: object }[] }[]; accessors: { bufferView?: number; count?: number }[]; extensionsRequired: string[] }
 function changed(bytes: Buffer, change: (json: Json) => void): Buffer {
   const { json, bin } = readGlb(bytes);
   const own = Object.assign(json as unknown as Json, { extensionsRequired: [] });
@@ -170,8 +170,11 @@ describe('asset.game makes a car over its triangle budget into a set that keeps 
     expect(Math.max(...off)).toBeLessThan(0.001);
   });
 
-  it('makes the same set of a car exported with a camera beside it', () => {
-    const beside = changed(car(), ({ nodes, scenes }) => { scenes[0]!.nodes.push(nodes.push({ name: 'camera' }) - 1); });
+  it('makes the same set of a car exported with a camera and a primitive of no faces', () => {
+    const beside = changed(car(), ({ nodes, scenes, meshes, accessors }) => {
+      scenes[0]!.nodes.push(nodes.push({ name: 'camera' }) - 1);
+      meshes[0]!.primitives.push({ attributes: { POSITION: accessors.push({ ...accessors[0]!, count: 0 }) - 1 } });
+    });
     expect(made(beside, within(TRIANGLES)).outputs['set']!.toString()).toBe(set.outputs['set']!.toString());
   });
 
@@ -182,7 +185,9 @@ describe('asset.game makes a car over its triangle budget into a set that keeps 
   });
 
   it('counts a wheel node that draws nothing as a missing wheel', () => {
-    expect(judged(made(car(3), within(TRIANGLES))).found.map((f) => f.slice(0, 160))).toEqual([expect.stringMatching(/^vehicle\.parts: .*needs 4 parts wheel_\*, where it has 3;/)]);
+    const emptied = changed(car(), ({ nodes, meshes }) => { meshes[nodes.find((n) => n.name === 'wheel_3')!.mesh!]!.primitives = []; });
+    const missing = [car(3), emptied].map((mesh) => judged(made(mesh, within(TRIANGLES))).found.map((f) => f.slice(0, 160)));
+    expect(missing).toEqual([0, 0].map(() => [expect.stringMatching(/^vehicle\.parts: .*needs 4 parts wheel_\*, where it has 3;/)]));
   });
 
   it('names the height of a car drawn in centimetres, and runs no job on it', () => {

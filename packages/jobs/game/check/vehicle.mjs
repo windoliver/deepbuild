@@ -19,8 +19,9 @@ const areaOf = ([a, b, c]) => Math.hypot(...[[1, 2], [2, 0], [0, 1]].map(([i, j]
 const isWheel = (name) => /^wheel_/.test(name);
 const isLight = (name) => /^light_/.test(name);
 
-function partsOf({ nodes, scenes, scene = 0 }) {
-  const draws = (n) => nodes[n].mesh !== undefined || (nodes[n].children ?? []).some(draws);
+function partsOf({ nodes, scenes, scene = 0, meshes, accessors }) {
+  const filled = ({ indices, attributes }) => accessors[indices ?? attributes.POSITION].count > 0;
+  const draws = (n) => (meshes[nodes[n].mesh]?.primitives ?? []).some(filled) || (nodes[n].children ?? []).some(draws);
   const held = ({ children = [] }) => children.filter(draws);
   let top = { name: 'asset', children: scenes[scene].nodes };
   while (held(top).length === 1 && nodes[held(top)[0]].mesh === undefined) top = nodes[held(top)[0]];
