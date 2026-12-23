@@ -124,10 +124,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use bytemuck::{Pod, Zeroable};
-use deep_canvas_scene3d::label::{half_fraction, PAGE, PAGES};
+use deep_canvas_scene3d::label::{half_fraction, PAGE};
 use deep_canvas_scene3d::light::{self, AlphaMode, LightKind, SHADED};
 use deep_canvas_scene3d::look::{Look3, ToneMap};
-use deep_canvas_scene3d::module::{GEOMETRY_PASS, HELD_PASS, INSET_VIEW_PASS, OUTPUT_PASS};
+use deep_canvas_scene3d::module::{GEOMETRY_PASS, INSET_VIEW_PASS, OUTPUT_PASS};
 use deep_canvas_scene3d::scene::{Adjust3, Depth, Facing, Layer3, PointShape, Scene, Shape, Solid};
 use deep_canvas_scene3d::{clusters, cut, gpu};
 use deep_gpu::counted::{CountedView as _, Reading};
@@ -2535,60 +2535,6 @@ impl Renderer {
         }
     }
 
-    /// The lights' bind group again, after a texture it binds changed.
-    fn rebind_lights(&mut self, device: &Device) {
-        let glass = self.glass.as_ref().map(|g| &g.view);
-        self.lights_bind = self.bind_lights(device, &self.lights_buffer, None, glass);
-        self.lights_generation += 1;
-        self.bound = self.shared_bound();
-    }
-
-    fn bind_lights(
-        &self,
-        device: &Device,
-        lights: &wgpu::Buffer,
-        lists: Option<&wgpu::Buffer>,
-        glass: Option<&wgpu::TextureView>,
-    ) -> wgpu::BindGroup {
-        let stub;
-        let cascades = match &self.cascaded.texture {
-            Some((array, _)) => array,
-            None => {
-                stub = cascade_stub(&device.device);
-                &stub
-            }
-        };
-        let local_stub;
-        let locals = match &self.locals.texture {
-            Some((array, _)) => array,
-            None => {
-                local_stub = cascade_stub(&device.device);
-                &local_stub
-            }
-        };
-        lights_bind(
-            &device.device,
-            &self.lights_layout,
-            [
-                lights,
-                &self.dfg_buffer,
-                &self.adjust_buffer,
-                &self.lobe_buffer,
-            ],
-            &self.oit,
-            cascades,
-            &self.env,
-            glass.unwrap_or(&self.glass_stub),
-            locals,
-            &self.ies,
-            lists.unwrap_or(&self.cluster_buffer),
-            [&self.tints.buffer, &self.insets.buffer, &self.covers.buffer],
-            (&self.reflections.view, &self.reflections.buffer),
-            &self.grids,
-            self.colored.view(),
-        )
-    }
-
     /// A light as scene3d.wgsl's `Light` holds one: `weight` the policy's near the cut, `local`
     /// 1 + its local shadow's slot, 0 for none.
     fn light_rows(
@@ -3052,34 +2998,6 @@ impl Renderer {
             self.counts.operators_refused.push((o.id.clone(), why));
         }
         0
-    }
-
-    /// Uploads each atlas page whose generation the GPU doesn't hold. The atlas is made by the
-    /// first frame that draws a label, and a frame that draws none lets go of it.
-    fn upload_pages(&mut self, device: &Device, scene: &Scene) {
-        let mut layers = scene.layers.iter().chain(self.in_hand.layers());
-        if layers.all(|l| l.labels.is_empty()) {
-            self.atlas = None;
-            return;
-        }
-        let (layout, sampler) = &self.mask;
-        let atlas = self
-            .atlas
-            .get_or_insert_with(|| AtlasTexture::new(&device.device, layout, sampler));
-        for (i, page) in scene.pages.iter().enumerate().take(PAGES) {
-            if atlas.generations[i] == Some(page.generation) {
-                continue;
-            }
-            write_texture(
-                &device.queue,
-                &atlas.texture,
-                i as u32,
-                &page.bytes,
-                PAGE,
-                [PAGE, PAGE],
-            );
-            atlas.generations[i] = Some(page.generation);
-        }
     }
 
     /// Takes the frame's scene: the uniforms, each batch's changed records, and the batches
@@ -6490,13 +6408,7 @@ impl Renderer {
             jobs.push((dof::DOF_PASS.into(), job));
         }
         repainted |= jobs.len() > painted;
-        if let Some(held) = self.held_frame(device) {
-            let profiler = self.profiler.clone();
-            jobs.push((
-                HELD_PASS.into(),
-                Box::new(move |encoder| held.record(encoder, repainted, &profiler)),
-            ));
-        }
+        jobs.extend(self.held_job(device, repainted));
         let covers = after.as_deref().and_then(|a| a.covers());
         deep_gpu::alloc::outside(|| self.cover(device, covers));
         let Some(t) = self.targets.as_ref() else {
@@ -7177,12 +7089,6 @@ impl Renderer {
         if let Some(held) = self.held_frame(device) {
             held.record(encoder, hidden.is_some(), &None);
         }
-    }
-
-    fn move_sways(&mut self, device: &Device, scene: &Scene) {
-        let layers = scene.layers.iter().chain(self.in_hand.layers());
-        self.sways
-            .move_all(device, layers, self.planted.sway_first_frame_only);
     }
 
     fn puff_draw(&self) -> Option<PuffDraw> {

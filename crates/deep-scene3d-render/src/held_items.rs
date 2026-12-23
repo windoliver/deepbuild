@@ -263,6 +263,11 @@ impl HeldItems {
         self.layers().any(|l| l.id == id)
     }
 
+    pub(crate) fn rest(&mut self) {
+        (self.glass, self.behind, self.status_bind) = (None, None, None);
+        self.groups.iter_mut().for_each(|g| g.lights_bind = None);
+    }
+
     fn ease(&mut self) {
         let solids = self.seen.iter_mut().flat_map(|s| &mut s.layer.solids);
         for s in solids {
@@ -284,8 +289,7 @@ impl Renderer {
         }
         self.in_hand.groups.truncate(self.in_hand.seen.len());
         if self.in_hand.seen.is_empty() {
-            (self.in_hand.glass, self.in_hand.behind) = (None, None);
-            self.in_hand.status_bind = None;
+            self.in_hand.rest();
         }
     }
 
@@ -560,6 +564,19 @@ impl Renderer {
             behind: held.behind.as_ref().map(|(view, _)| view.clone()),
             crop: self.crop.map(|c| crop_px(c, t.size)),
         })
+    }
+
+    pub(crate) fn held_job(&mut self, device: &Device, repainted: bool) -> Option<(String, Job)> {
+        let held = self.held_frame(device)?;
+        let profiler = self.profiler.clone();
+        let job: Job = Box::new(move |encoder| held.record(encoder, repainted, &profiler));
+        Some((HELD_PASS.into(), job))
+    }
+
+    pub(crate) fn move_sways(&mut self, device: &Device, scene: &Scene) {
+        let layers = scene.layers.iter().chain(self.in_hand.layers());
+        self.sways
+            .move_all(device, layers, self.planted.sway_first_frame_only);
     }
 
     pub(crate) fn behind_held(&self, statuses: OutlineDraw) -> OutlineDraw {

@@ -960,16 +960,7 @@ pub(super) fn build(inp: &Inputs) -> Result<Plan, String> {
             plan.warn(id, format!(
                 "leaves_out dropped: glTF cameras carry no such list, so the file's camera shows {left}"));
         }
-        let held: BTreeSet<&str> = (scene.held.iter())
-            .flat_map(|h| h.layer.ids())
-            .map(|held| item_of(held))
-            .collect();
-        for item in held {
-            plan.warn(
-                item,
-                format!("held item not written: glTF has no view of its own for what {id} holds"),
-            );
-        }
+        held::warn(&mut plan, scene, id);
         plan.cameras.push(gltf);
         let n = plan.node(id, id, "camera@1", world);
         n.camera = Some(0);
@@ -1505,3 +1496,4 @@ fn keep_extras(n: &mut NodeOut, node_json: &Value) {
 
 mod asset_skins;
 use asset_skins::{asset_tree, pass_skins};
+mod held;

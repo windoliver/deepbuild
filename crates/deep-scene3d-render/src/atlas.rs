@@ -1,7 +1,9 @@
 use deep_canvas_scene3d::label::{PAGE, PAGES};
+use deep_canvas_scene3d::scene::Scene;
 use deep_gpu::counted::CountedView as _;
+use deep_gpu::device::Device;
 
-use crate::bind_group;
+use crate::{bind_group, write_texture, Renderer};
 
 pub(crate) struct AtlasTexture {
     pub(crate) texture: wgpu::Texture,
@@ -46,6 +48,34 @@ impl AtlasTexture {
             texture,
             bind,
             generations: vec![None; PAGES],
+        }
+    }
+}
+
+impl Renderer {
+    pub(crate) fn upload_pages(&mut self, device: &Device, scene: &Scene) {
+        let mut layers = scene.layers.iter().chain(self.in_hand.layers());
+        if layers.all(|l| l.labels.is_empty()) {
+            self.atlas = None;
+            return;
+        }
+        let (layout, sampler) = &self.mask;
+        let atlas = self
+            .atlas
+            .get_or_insert_with(|| AtlasTexture::new(&device.device, layout, sampler));
+        for (i, page) in scene.pages.iter().enumerate().take(PAGES) {
+            if atlas.generations[i] == Some(page.generation) {
+                continue;
+            }
+            write_texture(
+                &device.queue,
+                &atlas.texture,
+                i as u32,
+                &page.bytes,
+                PAGE,
+                [PAGE, PAGE],
+            );
+            atlas.generations[i] = Some(page.generation);
         }
     }
 }

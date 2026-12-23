@@ -33,6 +33,7 @@ impl Renderer {
         self.oit = oit::Oit::new(&device.device);
         (self.resolved, self.toned_bind, self.print_source) = (None, None, None);
         self.glass = None;
+        self.in_hand.rest();
         self.op_binds.clear();
         self.outlines.binds = None;
         self.subsurface = None;
