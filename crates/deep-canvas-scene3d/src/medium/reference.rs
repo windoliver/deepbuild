@@ -366,7 +366,7 @@ impl Stage<'_> {
         let far = camera.unproject(x, y, 1.0);
         match camera.perspective {
             true => (camera.eye, unit(sub(far, camera.eye))),
-            false => (camera.unproject(x, y, 0.0), camera.forward),
+            false => (camera.unproject(x, y, camera.near), camera.forward),
         }
     }
 

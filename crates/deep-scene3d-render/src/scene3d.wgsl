@@ -238,6 +238,7 @@ struct Env {
     air_light: vec4<f32>,
     froxel: vec4<f32>,
     froxel_at: vec4<f32>,
+    froxel_span: vec4<f32>,
 };
 
 @group(1) @binding(3) var env_cube: texture_cube_array<f32>;

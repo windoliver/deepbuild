@@ -1,13 +1,13 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use deep_canvas::ops::sqrt;
+use deep_canvas::ops::{log2, sqrt};
 use serde_json::{json, Map, Value};
 
+use crate::geom::dot;
 use crate::look::Look3;
 use crate::medium::Proof;
-use crate::scene::{num, Affine3, Assets, Refused, Scene};
-use crate::sky::{self, Sky};
+use crate::scene::{num, Affine3, Assets, Camera, Refused, Scene};
 use crate::spec::{item, p, ranged, Spec, S};
 
 pub const KIND: &str = "volume@1";
@@ -32,11 +32,61 @@ impl Froxels {
     };
 }
 
+const GROWING: u32 = 16;
+const OPAQUE: f64 = 8.0;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FogGrid {
+    pub froxels: Froxels,
+    pub from: f64,
+    pub even: u32,
+    pub growth: f64,
+    pub holds_sky: bool,
+}
+
 impl Scene {
-    pub fn froxels(&self) -> Option<Froxels> {
-        let fogged = |v: &Volume| matches!(v.kind, Kind::Fog(_)) && self.camera.draws(&v.id);
-        (self.sky.as_ref().and_then(|s| s.froxels))
-            .or_else(|| (self.media.items.iter().any(fogged)).then_some(Froxels::USUAL))
+    pub fn fog_grid(&self) -> Option<FogGrid> {
+        let camera = &self.camera;
+        let start = if camera.perspective { 0.0 } else { camera.near };
+        let (mut from, mut to) = (f64::INFINITY, start);
+        for v in self.media.items.iter().filter(|v| camera.draws(&v.id)) {
+            let Kind::Fog(f) = &v.kind else { continue };
+            let [near, far] = v.depths(camera).unwrap_or_else(|| {
+                let thinned = f.noise.map_or(1.0, |n| 1.0 - 0.5 * n.amount);
+                let taken = v.record().map_or(0.0, |m| m.mean()) * thinned;
+                let deep = if taken > 0.0 { OPAQUE / taken } else { 0.0 };
+                [start, start + deep]
+            });
+            (from, to) = (from.min(near.max(start)), to.max(far));
+        }
+        if let Some(named) = self.sky.as_ref().and_then(|s| s.froxels) {
+            let from = from.min(0.0);
+            return Some(FogGrid {
+                froxels: Froxels {
+                    range: named.range - from,
+                    ..named
+                },
+                from,
+                even: named.slices,
+                growth: 0.0,
+                holds_sky: true,
+            });
+        }
+        let usual = Froxels::USUAL;
+        let deep = (to - from).max(1.0);
+        let range = deep.min(usual.range);
+        let grows = deep > range;
+        from.is_finite().then(|| FogGrid {
+            froxels: Froxels {
+                slices: usual.slices + if grows { GROWING } else { 0 },
+                range,
+                ..usual
+            },
+            from,
+            even: usual.slices,
+            growth: log2(deep / range) / f64::from(GROWING),
+            holds_sky: false,
+        })
     }
 }
 
@@ -150,6 +200,23 @@ pub struct Volume {
 }
 
 impl Volume {
+    pub(crate) fn depths(&self, camera: &Camera) -> Option<[f64; 2]> {
+        let size = match &self.kind {
+            Kind::Fog(f) if f.shape != Shape::World => f.size,
+            Kind::Smoke(s) => s.size,
+            Kind::Data(d) => d.size,
+            Kind::Fog(_) | Kind::Cloud(_) => return None,
+        };
+        let along: Vec3 =
+            std::array::from_fn(|k| size[k] / 2.0 * dot(self.axes[k], camera.forward).abs());
+        let half = match &self.kind {
+            Kind::Fog(f) if f.shape == Shape::Ellipsoid => sqrt(dot(along, along)),
+            _ => along.iter().sum(),
+        };
+        let at = camera.to_view(self.center)[2];
+        Some([at - half, at + half])
+    }
+
     pub fn kind_name(&self) -> &'static str {
         match self.kind {
             Kind::Fog(_) => "fog",
@@ -186,7 +253,6 @@ pub(crate) fn media<'a>(
     map: &Map<String, Value>,
     items: Vec<Volume>,
     puffs: impl Iterator<Item = &'a str>,
-    sky: Option<&Sky>,
 ) -> Result<Media, Refused> {
     let class_doc: Value = ["profile", "budget"]
         .iter()
@@ -206,13 +272,6 @@ pub(crate) fn media<'a>(
                 path: "budget/volumes".into(),
             });
         }
-    }
-    let fogged = items.iter().any(|v| matches!(v.kind, Kind::Fog(_)));
-    if let Some(s) = sky.filter(|s| fogged && s.fog == sky::Fog::Background) {
-        return Err(Refused {
-            code: "out_of_range",
-            path: format!("items/{}/params/fog", s.id),
-        });
     }
     let stand_ins = puffs
         .filter_map(|p| {

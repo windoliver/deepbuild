@@ -80,8 +80,7 @@ pub fn on(pass: &str) -> Option<PassOn> {
         MIRROR_PASS => |doc, _| surfaced(doc, "mirror") || surfaced(doc, "water"),
         WATER_PASS => |doc, _| surfaced(doc, "water"),
         SHAFTS_PASS => |doc, _| {
-            sky(doc).is_some_and(|s| present(param(s, "shafts")))
-                && !froxels(doc)
+            sky(doc).is_some_and(|s| present(param(s, "shafts")) && !present(param(s, "froxels")))
                 && drawn(doc).any(|i| kind(i).starts_with("light.") && flag(i, "shadow"))
         },
         FROXEL_PASS => |doc, _| drawn_in(doc) && froxels(doc),

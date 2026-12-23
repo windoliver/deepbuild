@@ -55,7 +55,7 @@ fn a_sky_declares_the_froxels_its_fog_volumes_draw_in() {
 }
 
 #[test]
-fn a_fog_volume_brings_the_grid_that_draws_it_and_ends_the_shafts_own_march() {
+fn a_fog_volume_brings_the_grid_that_draws_it_and_leaves_the_sky_its_shafts() {
     let on = |volume: Value| {
         let doc = json!({"items": {
             "sky": {"kind": "sky@1", "params": {"shafts": {"lights": ["sun"]}}},
@@ -64,7 +64,7 @@ fn a_fog_volume_brings_the_grid_that_draws_it_and_ends_the_shafts_own_march() {
         }});
         [FROXEL_PASS, SHAFTS_PASS].map(|pass| passes::on(pass).unwrap()(&doc, &json!({})))
     };
-    assert_eq!(on(json!({"kind": "fog"})), [true, false]);
-    assert_eq!(on(json!({})), [true, false]);
+    assert_eq!(on(json!({"kind": "fog"})), [true, true]);
+    assert_eq!(on(json!({})), [true, true]);
     assert_eq!(on(json!({"kind": "cloud"})), [false, true]);
 }

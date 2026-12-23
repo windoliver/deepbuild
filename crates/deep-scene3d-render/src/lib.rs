@@ -424,6 +424,7 @@ struct EnvUniform {
     air_light: [f32; 4],
     froxel: [f32; 4],
     froxel_at: [f32; 4],
+    froxel_span: [f32; 4],
 }
 }
 
@@ -2874,7 +2875,7 @@ impl Renderer {
             }
         }
         (u.shafts, u.shaft_lights) = shafts::uniform(scene, &policy.shaded, &local_of);
-        u.shafts = self.shafts_kept(u.shafts);
+        u.shafts = self.shafts_kept(scene, u.shafts);
         self.shafting = u.shafts[2] > 0.0;
         // The fill lights at this view (#1634), by the policy's order, for their clusters' pass.
         let ordering = web_time::Instant::now();

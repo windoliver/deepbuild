@@ -747,41 +747,141 @@ fn a_fog_a_cloud_and_a_smoke_their_camera_leaves_out_are_not_in_its_live_picture
 #[test]
 fn a_fog_volume_is_drawn_live_in_a_scene_that_names_no_grid() {
     let plain = sky(SKY).1;
-    let with = |field: &str, value: Value| {
-        let mut sky = plain.clone();
-        sky["params"][field] = value;
-        Some(sky)
-    };
-    let scene = |sky: Option<Value>, left: &[&str], fogged: bool| {
+    let mut asking = plain.clone();
+    asking["params"]["froxels"] = json!({"cells": [160, 90], "slices": 64, "range": 100});
+    let scene = |sky: Option<&Value>, left: &[&str], fogged: bool| {
         let mut items = vec![
             leaving_out(left, straight_on(0.05, 40.0, 5.0)),
             sun(),
             gray(),
             block("wall", [20.0, 20.0, 0.2], [0.0, 0.0, -1.2]),
         ];
-        items.extend(sky.map(|sky| ("sky", sky)));
+        items.extend(sky.map(|sky| ("sky", sky.clone())));
         items.extend(fogged.then(|| fog("haze", 2.0, TINT, [0.0; 3])));
         document(items)
     };
-    let run = Run::of("no-grid");
-    let named = json!({"cells": [160, 90], "slices": 64, "range": 100});
-    let [asked, unasked, left_out, clear, bare, bare_clear] = run
+    let [asked, unasked, left_out, clear, bare, bare_clear] = Run::of("no-grid")
         .means(&[
-            (Shot::Live, scene(with("froxels", named), &[], true)),
-            (Shot::Live, scene(Some(plain.clone()), &[], true)),
-            (Shot::Live, scene(Some(plain.clone()), &["haze"], true)),
-            (Shot::Live, scene(Some(plain.clone()), &[], false)),
+            (Shot::Live, scene(Some(&asking), &[], true)),
+            (Shot::Live, scene(Some(&plain), &[], true)),
+            (Shot::Live, scene(Some(&plain), &["haze"], true)),
+            (Shot::Live, scene(Some(&plain), &[], false)),
             (Shot::Live, scene(None, &[], true)),
             (Shot::Live, scene(None, &[], false)),
         ])
         .try_into()
         .expect("six pictures");
     let through = |c: [f64; 3]| c.map(|c| c * (-1_f64).exp());
-    alike("a fog under a sky with no grid", unasked, asked, 1e-6);
+    alike("a fog under a sky with no grid", unasked, asked, 2e-3);
     alike("a fog its camera leaves out", left_out, clear, 1e-6);
     alike("a wall through it", unasked, through(clear), 0.1);
     alike("a wall with no sky at all", bare, through(bare_clear), 0.1);
-    let mist = scene(with("fog", json!("background")), &[], true);
-    let refused = run.replies(&[(Shot::Live, mist)]).remove(0).unwrap_err();
-    assert_eq!(refused["reason"], "items/sky/params/fog");
+}
+
+#[test]
+fn a_fog_volume_is_drawn_whole_wherever_its_camera_stands() {
+    let absorbing = |shape: &str, size: f64, density: f64, z: f64| {
+        json!({"kind": "volume@1", "at": {"pos": [0, 0, z]}, "params": {"kind": "fog", "shape": shape,
+            "size": [size, size, size], "edge": 0, "density": density, "albedo": [0, 0, 0]}})
+    };
+    let around = || absorbing("ellipsoid", 8.0, 0.3, 0.0);
+    let deep = || absorbing("box", 400.0, 0.004, 150.0);
+    let from = |z: f64| {
+        json!({"projection": "perspective", "position": [0, 0, z], "target": [0, 0, 0],
+            "fov": 2.0 * (0.1 / z).atan().to_degrees()})
+    };
+    let isometric = json!({"projection": "isometric", "view_width": 0.2});
+    let far_off =
+        json!({"projection": "orthographic", "view_width": 0.2, "orbit": {"distance": 500}});
+    let cases = [
+        ("a camera beside it", from(10.0), None, around(), 1.05),
+        ("a long lens", from(300.0), None, around(), 1.05),
+        (
+            "an isometric camera",
+            isometric.clone(),
+            None,
+            around(),
+            1.05,
+        ),
+        ("a flat camera far off", far_off, None, around(), 1.05),
+        (
+            "an isometric camera and a named grid",
+            isometric,
+            Some(100),
+            around(),
+            1.05,
+        ),
+        ("60 m of a deep fog", from(60.0), None, deep(), 0.238),
+        ("150 m of a deep fog", from(150.0), None, deep(), 0.598),
+        ("300 m of a deep fog", from(300.0), None, deep(), 1.198),
+        (
+            "a fog with no end",
+            from(300.0),
+            None,
+            absorbing("world", 1.0, 0.004, 0.0),
+            1.198,
+        ),
+    ];
+    let glow = json!({"kind": "material@1", "params": {"base_color": [0, 0, 0, 1], "emission": [1, 1, 1], "roughness": 1}});
+    let ball = json!({"kind": "mark.sphere@1", "material": "glow"});
+    let scene = |camera: &Value, range: Option<u32>, fog: Option<&Value>| {
+        let mut sky = sky([0.0; 3]).1;
+        sky["params"]["froxels"] = range.map_or(Value::Null, |range| json!({"range": range}));
+        let mut items = vec![
+            ("cam", json!({"kind": "camera@1", "params": camera})),
+            ("sky", sky),
+            ("glow", glow.clone()),
+            ("ball", ball.clone()),
+        ];
+        items.extend(fog.map(|fog| ("haze", fog.clone())));
+        document(items)
+    };
+    let shots: Vec<(Shot, Value)> = cases
+        .iter()
+        .flat_map(|(_, camera, range, fog, _)| {
+            let fogged = scene(camera, *range, Some(fog));
+            [
+                (Shot::Live, scene(camera, *range, None)),
+                (Shot::Live, fogged.clone()),
+                (Shot::Final(16), fogged.clone()),
+                (Shot::Reference(16), fogged),
+            ]
+        })
+        .collect();
+    let seen = Run::of("wherever").means(&shots);
+    let mut wrong = Vec::new();
+    for ((what, _, _, _, depth), seen) in cases.iter().zip(seen.chunks(4)) {
+        let kept = [1, 2, 3].map(|k| seen[k][0] / seen[0][0]);
+        let right = f64::exp(-depth);
+        if kept.iter().any(|kept| (kept / right - 1.0).abs() > 0.03) {
+            wrong.push(format!("{what}: live, a final and the reference keep {kept:.4?}, where {right:.4} is right"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn a_fog_volume_leaves_the_mist_and_the_shafts_of_a_sky_that_names_no_grid() {
+    let scene = |mist: Value, fogged: bool| {
+        let mut sky = sky(SKY).1;
+        sky["params"]["fog"] = mist;
+        sky["params"]["fog_density"] = json!(0.004);
+        sky["params"]["shafts"] = json!({"lights": ["sun"]});
+        let mut items = vec![
+            perspective([0.0, 2.0, 0.0], [0.0, 2.0, -100.0], 40.0, [0.05, 10_000.0]),
+            ("sky", sky),
+            sun(),
+            gray(),
+            block("wall", [400.0, 400.0, 1.0], [0.0, 0.0, -300.0]),
+        ];
+        let mut behind = fog("behind", 2.0, TINT, [0.0; 3]);
+        behind.1["at"] = json!({"pos": [0, 2, 40]});
+        items.extend(fogged.then_some(behind));
+        document(items)
+    };
+    for mist in [json!([0.6, 0.7, 0.8, 1]), json!("background")] {
+        let [alone, beside] = [false, true].map(|fogged| (Shot::Live, scene(mist.clone(), fogged)));
+        let seen = Run::of("mist").means(&[alone, beside]);
+        alike(&format!("a sky with fog {mist}"), seen[1], seen[0], 1e-6);
+    }
 }

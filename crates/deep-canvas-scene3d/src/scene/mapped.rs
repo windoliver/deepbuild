@@ -86,7 +86,7 @@ fn seen(
     camera(
         params,
         size.map(f64::from),
-        (&[], &[]),
+        (&[], &[], &[]),
         &format!("items/{id}/params"),
     )
     .map(Some)

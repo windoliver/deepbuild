@@ -116,8 +116,12 @@ fn sky_fog(scene: &Scene) -> bool {
     })
 }
 
+fn holds_sky(scene: &Scene) -> bool {
+    scene.sky.as_ref().is_some_and(|s| s.froxels.is_some())
+}
+
 fn plan(scene: &Scene, off: bool, traced: bool, planted: Planted) -> Plan<'_> {
-    let froxels = scene.froxels();
+    let froxels = scene.fog_grid().map(|g| g.froxels);
     let seen = || {
         scene
             .media
@@ -170,7 +174,8 @@ fn sliced(v: &Volume) -> bool {
 }
 
 fn key(scene: &Scene, plan: &Plan, march: bool, planted: Planted) -> Key {
-    let fog = if plan.grid.is_some() {
+    let mist = sky_fog(scene) && !holds_sky(scene);
+    let fog = if plan.grid.is_some() && !mist {
         "froxels"
     } else if sky_fog(scene) {
         "mist"
@@ -835,8 +840,8 @@ impl crate::Renderer {
         read.unwrap_or_else(|| vec![[0.0, 0.0, 0.0, 1.0]; at.len()])
     }
 
-    pub(crate) fn shafts_kept(&self, shafts: [f32; 4]) -> [f32; 4] {
-        match self.froxel_region {
+    pub(crate) fn shafts_kept(&self, scene: &Scene, shafts: [f32; 4]) -> [f32; 4] {
+        match self.froxel_region.filter(|_| holds_sky(scene)) {
             Some(_) => [0.0; 4],
             None => shafts,
         }
@@ -934,7 +939,7 @@ impl crate::Renderer {
     }
 
     pub fn read_shafts(&self, device: &Device) -> Option<Vec<u8>> {
-        if self.froxel_region.is_some() {
+        if self.froxel_region.is_some() && !self.shafting {
             return self.volumer.as_ref()?.read_shafts(device);
         }
         self.shafter

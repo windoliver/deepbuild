@@ -26,14 +26,21 @@ fn fogged(lit: vec3<f32>, world: vec3<f32>) -> vec3<f32> {
     if CLEAR_CUT {
         return lit;
     }
-    let c = aerial(lit, world);
+    var c = aerial(lit, world);
+    if !froxels_on() || env.froxel_span.w < 0.5 {
+        c = misted(c, world);
+    }
     if froxels_on() {
         let f = froxel_world(world);
-        return drowned(c * f.a + f.rgb, world);
+        c = c * f.a + f.rgb;
     }
+    return drowned(c, world);
+}
+
+fn misted(c: vec3<f32>, world: vec3<f32>) -> vec3<f32> {
     let ramp = env.fog.y > 1.5;
     if env.low.w < 0.5 || (env.fog.x <= 0.0 && env.fog.w <= 0.0 && !ramp) {
-        return drowned(c, world);
+        return c;
     }
     let ray = world - env.eye.xyz;
     let dist = length(ray);
@@ -59,7 +66,7 @@ fn fogged(lit: vec3<f32>, world: vec3<f32>) -> vec3<f32> {
     if env.fog_color.w > 0.5 {
         tint = background(ray / max(dist, 1e-6), false);
     }
-    return drowned(mix(tint, c, keep), world);
+    return mix(tint, c, keep);
 }
 
 // #3034: in a frame under water, what reaches the eye of a color `c` at `world`: a share
