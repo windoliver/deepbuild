@@ -1,8 +1,9 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterAll, expect, it } from 'vitest';
+import { afterAll, expect, it, vi } from 'vitest';
+import { removeService, serviceFile } from '../src/service.js';
 import { removeHome } from './hub.js';
 import { launched, writeLauncher } from './launcher.js';
 
@@ -32,3 +33,30 @@ it('the login service starts the hub once, with its collector, with idle collect
   expect(read.filter((l) => l.pid === started[0]), 'the hub started once, never relaunching itself').toHaveLength(1);
   expect(read[0], 'with the collector, idle collections off and no incremental marking from its launch').toMatchObject({ gc: 'function', flags: expect.arrayContaining(['--expose-gc', '--memory-reducer-gc-count=0', '--no-incremental-marking']) });
 }, 150_000);
+
+it.skipIf(process.platform === 'win32')("an undone setup unloads the login service this home loaded, and leaves another home's hub running", () => {
+  const [bin, calls] = [join(tmp, 'bin'), join(tmp, 'calls')];
+  mkdirSync(bin);
+  for (const manager of ['launchctl', 'systemctl']) {
+    writeFileSync(join(bin, manager), `#!/bin/sh\necho "$@" >> ${calls}\ncase "$*" in *print*) printf '\\tpath = %s\\n' "$LOADED_FROM" ;; *FragmentPath*) echo "$LOADED_FROM" ;; esac\n`);
+    chmodSync(join(bin, manager), 0o755);
+  }
+  vi.stubEnv('HOME', join(tmp, 'undone'));
+  vi.stubEnv('PATH', `${bin}:/usr/bin:/bin`);
+  const file = serviceFile();
+  const undone = (loadedFrom: string) => {
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, '');
+    writeFileSync(calls, '');
+    vi.stubEnv('LOADED_FROM', loadedFrom);
+    removeService();
+    return { unloaded: /^bootout|disable --now/m.test(readFileSync(calls, 'utf8')), written: existsSync(file) };
+  };
+  try {
+    expect(file.startsWith(tmp), file).toBe(true);
+    expect(undone(file)).toEqual({ unloaded: true, written: false });
+    expect(undone(join(tmp, 'other', basename(file)))).toEqual({ unloaded: false, written: false });
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
