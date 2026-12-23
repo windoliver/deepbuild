@@ -92,6 +92,11 @@ The ramp world has the ramp's centre at the origin and the floor's top 1 m under
 | `ac6-patch.test.ts` | one output, no call that writes a document, and a patch `fit.patch` passes | `moves-another-body` |
 | `ac7-budget.test.ts` | the launch under 5 s and the ramp under 60 s; a miss with the load above the core count is INCONCLUSIVE and doesn't pass | |
 
+Neither world has been baked with `deep-physics` yet: no build grant came in this job's 30 minutes. That their targets
+can be reached rests on a small model of this job's own (a ball that never spins, the issue's gravity, a bounce of 0.5): 9.905 m/s lands
+9.99 m out, and about 1% of the ramp's box of angles and heights lands inside both tolerances. Bake both worlds before
+taking a failure here as the job's.
+
 Every judged world is baked here with `deep-physics`, from the world given and the patch returned.
 
 ## How to run
@@ -100,4 +105,5 @@ Every judged world is baked here with `deep-physics`, from the world given and t
 npx vitest run tests/acceptance/4241 --testTimeout=600000
 ```
 
-It builds `deep-physics` with cargo. `BASE-FAILURE.txt` is its run on the base commit.
+It builds `deep-physics` with cargo. `BASE-FAILURE.txt` records its one try on the base commit, which got no
+test grant and ran nothing.
