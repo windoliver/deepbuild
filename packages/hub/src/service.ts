@@ -22,8 +22,8 @@ const CONFIRM_MS = 600_000;
 /** How long `deep hub start` waits, once the hub answers, for its core to start: a busy machine's start takes seconds (#2801). */
 const CORE_WAIT_MS = 120_000;
 /**
- * How long `deep hub status` waits for the health of a hub that said hello: its readings start children (`ps`, the secret
- * store's) that a busy machine can hold past the 2 s a missing hub gets (#2801).
+ * How long `deep hub status` and `deep hub stop` wait for each answer of a hub that said hello: it starts children (`ps`,
+ * the secret store's) that a busy machine can hold past the 2 s a missing hub gets (#2801).
  */
 const STATUS_REPLY_MS = 25_000;
 /** How often `deep hub start` reads how far a record's replay is (#3544). */
@@ -196,7 +196,7 @@ export async function stopAsPeer(path: string, token: string, params: Obj, peer:
   }
   try {
     c.send({ hello: 'cli', token, peer });
-    const hello = await c.next();
+    const hello = await c.next(STATUS_REPLY_MS);
     if (hello.error) return `the hub refused the CLI's credential: ${JSON.stringify(hello.error)}`;
     c.send({ id: 'hub.stop', method: 'hub.stop', params });
     // The OS prompt is yours to answer: the reply waits for it.
@@ -213,14 +213,14 @@ export async function stopAsPeer(path: string, token: string, params: Obj, peer:
 }
 
 /**
- * One control call on the hub at `path`, as the CLI, presenting `token`: the hub's hello within `timeoutMs`, and the
- * call's reply within `replyMs`; with `peer`, the call names that process as its caller.
+ * One control call on the hub at `path`, as the CLI, presenting `token`: the hub's hello within `timeoutMs`, and each
+ * answer after it within `replyMs`; with `peer`, the call names that process as its caller.
  */
 export async function control(path: string, token: string, method: string, params: Obj = {}, timeoutMs = 2000, replyMs = timeoutMs, peer?: { pid: number; start: string }): Promise<Obj> {
   const c = await connect(path, timeoutMs);
   try {
     c.send({ hello: 'cli', token, ...(peer ? { peer } : {}) });
-    const hello = await c.next();
+    const hello = await c.next(replyMs);
     if (hello.error) throw Error(`the hub refused the CLI's credential: ${JSON.stringify(hello.error)}`);
     c.send({ id: method, method, params });
     const reply = await c.next(replyMs);
@@ -564,7 +564,7 @@ function stopFailed(path: string, error: unknown): number {
 export async function stopHub(options: { root: string }): Promise<number> {
   const root = rootOf(options.root);
   try {
-    await control(root.socket, rootToken(root), 'hub.stop');
+    await control(root.socket, rootToken(root), 'hub.stop', {}, 2000, STATUS_REPLY_MS);
   } catch (error) {
     return stopFailed(root.socket, error);
   }
