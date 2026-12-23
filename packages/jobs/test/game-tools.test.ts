@@ -17,13 +17,16 @@ const TRIANGLES = [5000, 2500, 900, 320];
 const within = (triangles: number[]): object => ({ class: 'vehicle', wheels: 4, prompt: 'a car', height: 1.05, budget: 'vehicle', override: { triangles } });
 const CLEARCOAT = 'KHR_materials_clearcoat';
 const tools = new Map<string, { file: string; params: Schema }>();
+const needed = new Map<string, string[]>();
 const { primitivesOf, readGlb, writeGlb } = await import(join(JOBS, 'game', 'vehicle', 'glb.mjs')) as { primitivesOf: (glb: Glb, mesh: number) => Primitive[]; readGlb: (bytes: Buffer) => Glb; writeGlb: (roots: Node[], source?: Glb) => Buffer };
 const { judge } = await import(join(JOBS, 'game', 'check', 'game.mjs')) as { judge: (spec: object) => { found: string[]; readings: Record<string, number> } };
 const { held: shadingHeld } = await import(join(JOBS, 'engine', 'check', 'shading.mjs')) as { held: (kind: string, inputs: [string, Buffer][], outputs: [string, Buffer, boolean][]) => { found: string[] } };
 for (const pack of ['game', 'engine', 'unwrap']) {
   const { default: register } = await import(join(JOBS, pack, 'index.ts')) as { default: (deep: unknown) => Promise<void> };
   const registerJobTool = (kind: string, { tool, params, run }: { tool: string; params: Schema; run: { dir: string; entry: string } }): void => { tools.set(`${kind} ${tool}`, { file: join(JOBS, pack, run.dir, run.entry), params }); };
-  await register(new Proxy({}, { get: (_, name) => (name === 'registerJobTool' ? registerJobTool : () => undefined) }));
+  const registerJob = (kind: string, { schema }: { schema: { inputs: Record<string, { many?: boolean }> } }): void => { needed.set(kind, Object.entries(schema.inputs).flatMap(([name, { many }]) => (many ? [] : [name]))); };
+  const deep = { registerJobTool, registerJob };
+  await register(new Proxy({}, { get: (_, name) => deep[name as keyof typeof deep] ?? (() => undefined) }));
 }
 const digest = (bytes: Buffer | string): string => createHash('sha256').update(bytes).digest('hex');
 const base64 = (files: Files): Record<string, string> => Object.fromEntries(Object.entries(files).map(([name, b]) => [name, b.toString('base64')]));
@@ -50,6 +53,7 @@ function made(mesh: Buffer, params: object): Made {
   const chain: Made['chain'] = [];
   const planned = ({ job, output }: Planned, input: string): Buffer => {
     if (!job) return mesh;
+    expect(job.inputs.map((i) => i.name), `the inputs of ${job.kind}`).toEqual(expect.arrayContaining(needed.get(job.kind)!));
     const key = JSON.stringify(job);
     if (!held.has(key)) held.set(key, ran(job.kind, job.tool, JSON.parse(job.params) as object, Object.fromEntries(job.inputs.map((i) => [i.name, planned(i, `${input}/${i.name}`)]))));
     chain.push({ input, kind: job.kind, tool: job.tool, key: digest(key) });
