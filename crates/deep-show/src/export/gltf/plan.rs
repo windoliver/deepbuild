@@ -955,6 +955,11 @@ pub(super) fn build(inp: &Inputs) -> Result<Plan, String> {
             plan.warn(id, format!(
                 "lens shift [{x}, {y}] (fractions of the frame) dropped: glTF cameras carry no shift, so the file's camera looks along the unshifted axis"));
         }
+        if let Some(left) = &scene.camera.leaves_out {
+            let left = Vec::from_iter(left.iter().map(String::as_str)).join(", ");
+            plan.warn(id, format!(
+                "leaves_out dropped: glTF cameras carry no such list, so the file's camera shows {left}"));
+        }
         plan.cameras.push(gltf);
         let n = plan.node(id, id, "camera@1", world);
         n.camera = Some(0);

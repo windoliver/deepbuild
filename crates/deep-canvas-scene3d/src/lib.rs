@@ -52,6 +52,7 @@ pub mod ies;
 pub mod image;
 pub mod inset;
 pub mod label;
+mod leaves_out;
 pub mod lens;
 pub mod light;
 pub mod light_fn;

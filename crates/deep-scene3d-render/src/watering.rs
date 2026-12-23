@@ -2,7 +2,7 @@ use deep_canvas_scene3d::scene::Scene;
 use deep_canvas_scene3d::water::Water;
 use deep_gpu::device::Device;
 
-use crate::{decode, water, PassSet, Renderer, WATER_PASS};
+use crate::{decode, left_out, water, PassSet, Renderer, WATER_PASS};
 
 impl Renderer {
     pub(crate) fn prepare_counted_water(&mut self, device: &Device, scene: &Scene, w: &Water) {
@@ -40,7 +40,7 @@ impl Renderer {
             picks: &self.picks,
             lighting,
             planted: self.planted.water,
-            above: (!self.sky).then(|| scene.ground.map(decode)),
+            above: (!left_out::backed_by_sky(scene)).then(|| scene.ground.map(decode)),
         };
         let sea = w.sea.is_some();
         if self.waterer.as_ref().is_some_and(|held| held.sea != sea) {
