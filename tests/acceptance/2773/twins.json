@@ -1,0 +1,8 @@
+{
+  "#2773.e8b11fe3": ["final_reads_level_0"],
+  "#2773.ce279914": ["footprint_restarts_at_mirror"],
+  "#2773.844e8e58": ["final_derivatives_zero"],
+  "#2773.8d590aac": ["final_view_from_camera"],
+  "#2773.56827645": ["final_drops_shadow_filter"],
+  "#2773.6f260d13": ["footprint_from_neighbor_pixel"]
+}
