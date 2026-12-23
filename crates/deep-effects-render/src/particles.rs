@@ -812,6 +812,30 @@ mod tests {
     }
 
     #[test]
+    fn an_edit_to_when_a_surface_is_lifted_moves_where_its_particles_leave_it() {
+        let lifted_from = |t: i64| {
+            let emits = json!({"ring": {"fields": {}, "max_per_step": 1}});
+            let bell = json!({"kind": "logic@1", "params": {"emits": emits}});
+            let up = json!({"target": "slot:it/at/pos/1", "type": "f32", "keys": {
+                "k0": {"t": "0s", "value": 5, "interp": "linear"}, "k1": {"t": "1s", "value": 5}}});
+            let rise = json!({"slots": {"it": {"type": "mark.box@1", "required": true}},
+                "span": "1s", "channels": {"up": up}});
+            let lift = json!({"clip": "rise", "slots": {"it": "anvil"},
+                "start_on": {"on": "bell.occurrences", "policy": "restart"}});
+            let rung = json!({"bell.occurrences": [{"t": t, "kind": "ring"}]});
+            let sections = json!({"clips": {"rise": rise}, "placements": {"lift": lift},
+                "occurrences": rung});
+            let items = json!({"anvil": block(0.0, 0.8), "bell": bell});
+            farthest(&filings_off("anvil", items, sections))
+        };
+        let before_the_burst_and_after = [FLICKS_PER_SECOND / 5, FLICKS_PER_SECOND * 3 / 2];
+        assert_eq!(
+            before_the_burst_and_after.map(lifted_from),
+            [[0.0, 5.0], [0.0, 0.0]]
+        );
+    }
+
+    #[test]
     fn an_edit_to_a_surfaces_items_a_frames_length_or_a_prototypes_size_is_drawn_with() {
         let scrap = |id: &str| {
             let sections = json!({"collections": {"scrap": {"members": [id]}}});

@@ -3,7 +3,8 @@
 //! static items, and the bursts from stated times, a baked occurrence list or another item's
 //! particles. A host keeps a bake by [`key`] and evaluates or packs it at any t.
 
-use std::collections::BTreeSet;
+use std::cell::LazyCell;
+use std::collections::{BTreeMap, BTreeSet};
 
 use deep_canvas::document::entries_in;
 use deep_canvas::schedule::Hasher;
@@ -300,7 +301,8 @@ fn at_parent(id: &str, on: &Value, parent: &Baked) -> Result<Vec<Event>, Refusal
 
 /// The content key a host keeps a bake by: the item's params, seed and origin, the curve, its
 /// rate's keys, the items it emits on or measures, all they name (not what a world writes live nor
-/// a camera), what moves them, and every field a table reads (the occurrence lists, the collections).
+/// a camera), what moves them (an input or a list only where one of them names it), and every field
+/// a table reads (the occurrence lists, the collections).
 pub fn key(i: &Inputs<'_>, spec: &Spec) -> String {
     let mut h = Hasher::new("particles.bake");
     h.bytes(i.id.as_bytes())
@@ -313,9 +315,12 @@ pub fn key(i: &Inputs<'_>, spec: &Spec) -> String {
         h.bytes(&x.to_le_bytes());
     }
     if spec.land.is_some() || i.params["emit"]["on"].is_object() {
-        h.bytes(i.doc["occurrences"].to_string().as_bytes())
-            .bytes(i.doc["collections"].to_string().as_bytes())
-            .bytes(i.doc["items"].to_string().as_bytes());
+        h.text(&i.doc["occurrences"].to_string())
+            .text(&i.doc["collections"].to_string());
+        let items = entries_in(i.doc.get("items"));
+        for (id, item) in items.filter(|(_, item)| !is_camera(item)) {
+            h.text(id).text(&item.to_string());
+        }
     }
     h.text(&format!("{spec:?}"));
     let mesh = &i.params["draw"]["mesh"];
@@ -327,32 +332,33 @@ pub fn key(i: &Inputs<'_>, spec: &Spec) -> String {
         read.push(of);
     }
     if !read.is_empty() {
-        for section in MOVERS {
-            h.text(&i.doc[section].to_string());
-        }
-        for id in named(i.doc, read) {
-            stated(&mut h, i.doc, id);
-        }
+        let stated = stated(i.doc, read);
+        h.text(&stated).text(&fed(i.doc, &stated));
     }
     h.finish().hex()
 }
 
-const MOVERS: [&str; 14] = [
+const MOVERS: [&str; 15] = [
     "transport",
     "tempo_map",
     "markers",
+    "present",
     "collections",
+    "layers",
     "channels",
     "clips",
     "placements",
+    "transitions",
     "time_remaps",
     "drivers",
     "constraints",
     "assemblies",
-    "controls",
-    "track",
     "data",
 ];
+
+fn is_camera(item: &Value) -> bool {
+    item["kind"] == "camera@1"
+}
 
 fn named<'a>(doc: &'a Value, mut left: Vec<&'a str>) -> Vec<&'a str> {
     let item_of = |name: &'a str| {
@@ -367,7 +373,7 @@ fn named<'a>(doc: &'a Value, mut left: Vec<&'a str>) -> Vec<&'a str> {
         }
         left.extend(contributed::names(&doc["collections"][id]["members"]));
         let own = doc["items"].get(id);
-        if let Some(item) = own.filter(|item| item["kind"] != "camera@1") {
+        if let Some(item) = own.filter(|item| !is_camera(item)) {
             found.push(id);
             left.extend(contributed::names(item));
             for (section, moved) in [("constraints", "owner"), ("drivers", "target")] {
@@ -382,20 +388,41 @@ fn named<'a>(doc: &'a Value, mut left: Vec<&'a str>) -> Vec<&'a str> {
     found
 }
 
-fn stated(h: &mut Hasher, doc: &Value, id: &str) {
-    let (item, live) = (&doc["items"][id], written_live(doc, id));
-    h.text(id);
-    for (field, value) in entries_in(Some(item)).filter(|(field, _)| *field != "params") {
-        h.text(field).text(&value.to_string());
-    }
-    for (param, value) in entries_in(item.get("params")) {
-        if !live || !WRITTEN_LIVE.contains(&param.as_str()) {
-            h.text(param).text(&value.to_string());
+fn stated(doc: &Value, read: Vec<&str>) -> String {
+    let mut text = MOVERS.map(|name| format!("{}\n", doc[name])).concat();
+    for id in named(doc, read) {
+        let item = &doc["items"][id];
+        let fields = entries_in(Some(item)).filter(|(field, _)| *field != "params");
+        let live = LazyCell::new(|| written_live(doc, id));
+        text.push_str(&format!("{id}\n"));
+        for (name, value) in fields.chain(entries_in(item.get("params"))) {
+            if !WRITTEN_LIVE.contains(&name.as_str()) || !*live {
+                text.push_str(&format!("{name} {value}\n"));
+            }
         }
     }
+    text
 }
 
-const WRITTEN_LIVE: [&str; 3] = ["path", "pos", "rot"];
+fn fed(doc: &Value, stated: &str) -> String {
+    let mut text = format!("{}\n", doc["controls"]);
+    for (list, rows) in entries_in(doc.get("occurrences")) {
+        if stated.contains(list) {
+            text.push_str(&format!("{list} {rows}\n"));
+        }
+    }
+    let mut asked = BTreeMap::new();
+    for entry in doc["track"].as_array().into_iter().flatten() {
+        let control = entry["control"].as_str().unwrap_or_default();
+        let read = || stated.contains(control) || doc["controls"][control]["stages"].is_object();
+        if *asked.entry(control).or_insert_with(read) {
+            text.push_str(&format!("{entry}\n"));
+        }
+    }
+    text
+}
+
+const WRITTEN_LIVE: [&str; 4] = ["path", "pos", "rot", "skin"];
 
 fn written_live(doc: &Value, id: &str) -> bool {
     let skinned = |skin: &Value| skin["item"] == id;
@@ -748,5 +775,61 @@ mod tests {
             assert_ne!(live(hall(0.0, 0.2)), live(hall(0.0, 0.1)), "{written}");
             assert_ne!(stated(hall(1.0, 0.1)), stated(hall(0.0, 0.1)), "{written}");
         }
+    }
+
+    #[test]
+    fn what_leaves_or_lands_on_a_surface_keeps_its_key_until_something_the_surface_reads_changes() {
+        let still = json!({"ballistic": {"velocity": [0, 0, 0], "gravity": [0, 0, 0], "drag": 0}});
+        let landing = hall_with_two_droplet_items(Value::Null);
+        let mut leaving = landing.clone();
+        leaving["items"]["first"]["params"] = json!({"count": 4, "life": 1, "motion": still,
+            "emit": {"shape": {"surface": {"of": "hall"}}, "bursts": [{"t": 0, "count": 4}]}});
+        let height = json!({"target": "items/hall/at/pos/1", "expr": "h",
+            "vars": {"h": "controls/height/value"}});
+        let hop = json!({"clip": "rise", "slots": {"it": "hall"}, "start_on": {"on": "bell.occurrences"}});
+        let sections = json!({
+            "controls": {"height": {"default": 0}, "volume": {"default": 0},
+                "act": {"stages": {"one": {}, "two": {}}}},
+            "drivers": {"lift": height},
+            "placements": {"hop": hop},
+            "arrays": {"rig.cloth.positions": {"skin": {"item": "hall", "as": "vertices"}}},
+            "occurrences": {"bell.occurrences": [], "gong.occurrences": []},
+            "track": [],
+        });
+        let look = Look3::read(&neutral_look(&landing)).expect("look");
+        let key_after = |plain: &Value, path: &str, value: &Value| {
+            let scene = evaluate(plain, 0, &look, &mut Labels::new()).expect("scene");
+            let p = item::prepare(plain, &scene, "first").expect("first");
+            let mut doc = plain.clone();
+            for (section, value) in entries_in(Some(&sections)) {
+                doc[section.as_str()] = value.clone();
+            }
+            doc["items"]["hall"]["skin"] = json!({"positions": [[0, 0, 0]]});
+            *doc.pointer_mut(path).expect("a place in the document") = value.clone();
+            let inputs = p.inputs(&doc, &scene, 1, Planted::default(), None);
+            super::key(&inputs, &p.spec)
+        };
+        let rung = json!([{"t": 0, "kind": "hit"}]);
+        let picked = |control: &str| json!([{"t": 0, "control": control, "value": 1, "seq": 1}]);
+        let before = key_after(&leaving, "/track", &json!([]));
+        for (path, value, kept) in [
+            ("/items/cam/params/position", json!([5, 20, 60]), true),
+            ("/items/hall/skin/positions", json!([[0, 1, 0]]), true),
+            ("/occurrences/gong.occurrences", rung.clone(), true),
+            ("/track", picked("volume"), true),
+            ("/occurrences/bell.occurrences", rung, false),
+            ("/track", picked("height"), false),
+            ("/track", picked("act"), false),
+            ("/track", json!([{"t": 0, "present": {"p1": true}}]), false),
+            ("/items/hall/at/pos/0", json!(1), false),
+        ] {
+            let after = key_after(&leaving, path, &value);
+            assert_eq!(before == after, kept, "{path} becomes {value}");
+        }
+        let landed =
+            |x: f64| key_after(&landing, "/items/cam/params/position", &json!([x, 20, 60]));
+        assert_eq!(landed(5.0), landed(0.0), "the camera moves over a landing");
+        let on = |x: f64| key_after(&landing, "/items/hall/at/pos/0", &json!(x));
+        assert_ne!(on(1.0), on(0.0), "what is landed on moves");
     }
 }
