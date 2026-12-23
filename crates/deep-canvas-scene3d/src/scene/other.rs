@@ -19,11 +19,24 @@ impl Other {
     }
 }
 
-pub(super) fn anchors(items: &Items<'_>, others: &[Other]) -> BTreeMap<String, Vec3> {
+pub(super) fn anchors(
+    items: &Items<'_>,
+    others: &[Other],
+    size: [u32; 2],
+) -> BTreeMap<String, Vec3> {
     others
         .iter()
         .flat_map(Other::anchors)
-        .filter(|id| items.get(id).is_some_and(|i| i["kind"] != "camera@1"))
-        .map(|id| (id.to_string(), origin(&world(items, id))))
+        .filter_map(|id| Some((id.to_string(), stands(items, id, size)?)))
         .collect()
+}
+
+fn stands(items: &Items<'_>, id: &str, size: [u32; 2]) -> Option<Vec3> {
+    let item = items.get(id)?;
+    if item["kind"] != "camera@1" {
+        return Some(origin(&world(items, id)));
+    }
+    let params = item["params"].as_object()?;
+    let seen = camera(params, size.map(f64::from), (&[], &[]), id).ok()?;
+    Some(seen.eye)
 }

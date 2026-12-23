@@ -2521,7 +2521,7 @@ fn evaluate_one(
         painted,
         lights,
         sky,
-        anchors: other::anchors(&items, &others),
+        anchors: other::anchors(&items, &others, size),
         others,
         light_cut: None,
         curves,

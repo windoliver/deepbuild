@@ -464,7 +464,7 @@ mod tests {
     }
 
     #[test]
-    fn an_emitter_follows_the_group_or_the_lamp_it_is_anchored_to() {
+    fn an_emitter_follows_the_group_the_lamp_or_the_camera_it_is_anchored_to() {
         let mut doc = hall_with_two_droplet_items(Value::Null);
         doc["items"]["carriage"] = json!({"id": "carriage", "name": "carriage", "order": "a7", "kind": "group@1",
             "layer": "main", "params": {}, "at": {"pos": [4, 0, 0]}});
@@ -474,11 +474,12 @@ mod tests {
             doc["items"]["first"]["params"]["emit"]["anchor"] = json!(anchor);
             let look = Look3::read(&neutral_look(&doc)).expect("look");
             let scene = evaluate(&doc, 0, &look, &mut Labels::new()).expect("scene");
-            item::prepare(&doc, &scene, "first").expect("first").origin
+            let at = item::prepare(&doc, &scene, "first").expect("first").origin;
+            at.map(|c| (c * 1e6).round() / 1e6)
         };
         assert_eq!(
-            [emits_at("carriage"), emits_at("lamp")],
-            [[4.0, 0.0, 0.0], [4.0, 2.0, 0.0]]
+            [emits_at("carriage"), emits_at("lamp"), emits_at("cam")],
+            [[4.0, 0.0, 0.0], [4.0, 2.0, 0.0], [0.0, 20.0, 60.0]]
         );
     }
 
