@@ -309,8 +309,8 @@ impl Shipped {
 }
 
 fn unsaid(readings: &[String], listed: Option<&[String; 3]>) -> Vec<String> {
-    let why = listed.map(|[_, _, why]| why);
-    let unsaid = readings.iter().filter(|reading| Some(*reading) != why);
+    let why = listed.map_or("", |[_, _, why]| why.as_str());
+    let unsaid = readings.iter().filter(|reading| !why.contains(*reading));
     unsaid.cloned().collect()
 }
 
@@ -323,7 +323,9 @@ mod tests {
         let [idle, waiting] = ["at its prompt", "Waiting on its monitor"].map(str::to_owned);
         let readings = [idle.clone(), waiting.clone()];
         let listed = |why: &str| ["working", "running", why].map(str::to_owned);
-        assert_eq!(unsaid(&readings, Some(&listed(&waiting))), [idle]);
+        for why in [waiting.clone(), format!("{waiting} · 2 replies unread")] {
+            assert_eq!(unsaid(&readings, Some(&listed(&why))), [idle.clone()]);
+        }
         assert_eq!(unsaid(&readings, Some(&listed(""))), readings);
         assert_eq!(unsaid(&readings, None), readings);
     }
