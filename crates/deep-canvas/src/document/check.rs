@@ -516,6 +516,7 @@ fn module_checks(
     issues: &mut Vec<Issue>,
     notices: &mut Vec<Notice>,
 ) -> bool {
+    issues.extend(sealed.document_issues(lowered));
     let Some(items) = member(lowered, "items").and_then(Value::as_object) else {
         return false;
     };

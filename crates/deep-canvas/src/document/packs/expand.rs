@@ -660,6 +660,9 @@ pub(super) fn expand_one(
                     fields.insert(key.into(), v.clone());
                 }
             }
+            if let (Some(held), None) = (member(&item, "held"), &step.parent) {
+                fields.insert("held".into(), held.clone());
+            }
             let mut params = params;
             for (k, v) in value.iter().flat_map(|(_, given)| given) {
                 params.entry(k.clone()).or_insert_with(|| v.clone());

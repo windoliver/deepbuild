@@ -634,6 +634,7 @@ pub struct Scene {
     pub ground: [u8; 3],
     /// The 3D writer layers that draw something, in layer order.
     pub layers: Vec<Layer3>,
+    pub held: Vec<crate::held::Held>,
     pub overlays: Vec<Overlay>,
     /// The first sun in item order, which shades the solids and casts the shadow.
     pub sun: Option<Sun>,
@@ -735,7 +736,35 @@ pub struct Scene {
     pub posed: Vec<Arc<crate::skinning::Posed>>,
 }
 
+impl Layer3 {
+    pub fn ids(&self) -> impl Iterator<Item = &String> {
+        let solids = self.solids.iter().map(|s| &s.id);
+        let lines = self.lines.iter().map(|l| &l.id);
+        let points = self.points.iter().map(|p| &p.id);
+        let labels = self.labels.iter().map(|l| &l.id);
+        let images = self.images.iter().map(|i| &i.id);
+        solids
+            .chain(lines)
+            .chain(points)
+            .chain(labels)
+            .chain(images)
+    }
+}
+
 impl Scene {
+    pub fn every_layer(&self) -> impl Iterator<Item = &Layer3> {
+        self.layers.iter().chain(self.held.iter().map(|h| &h.layer))
+    }
+
+    pub fn every_layer_mut(&mut self) -> impl Iterator<Item = &mut Layer3> {
+        let held = self.held.iter_mut().map(|h| &mut h.layer);
+        self.layers.iter_mut().chain(held)
+    }
+
+    pub fn every_solid(&self) -> impl Iterator<Item = &Solid> {
+        self.every_layer().flat_map(|l| &l.solids)
+    }
+
     /// Cuts the scene by `cutaway` (#424): a view input in session state replaces the
     /// document's, and reaches the solids its `applies_to` names.
     pub fn set_cutaway(&mut self, cutaway: Option<crate::cut::Cutaway>) {
@@ -763,7 +792,7 @@ impl Scene {
     /// material draws dispersion 0, as if its import had dropped KHR_materials_dispersion
     /// ([`crate::gltf::drop_dispersion`]).
     pub fn plant_drops_dispersion(&mut self) {
-        let solids = self.layers.iter_mut().flat_map(|l| &mut l.solids);
+        let solids = self.every_layer_mut().flat_map(|l| &mut l.solids);
         for m in solids.filter_map(|s| s.material.as_mut()) {
             Arc::make_mut(m).lobes.dispersion = 0.0;
         }
@@ -834,7 +863,7 @@ pub(crate) fn apply(m: &Affine3, p: Vec3) -> Vec3 {
     ]
 }
 
-fn turn(m: &Affine3, d: Vec3) -> Vec3 {
+pub(crate) fn turn(m: &Affine3, d: Vec3) -> Vec3 {
     [
         m[0][0] * d[0] + m[0][1] * d[1] + m[0][2] * d[2],
         m[1][0] * d[0] + m[1][1] * d[1] + m[1][2] * d[2],
@@ -895,6 +924,9 @@ pub(crate) fn world_moved(items: &Items<'_>, id: &str, pos: Option<Vec3>) -> Aff
     if let (Some(p), Some((own, _, _))) = (pos, items.at_of(id)) {
         (0..3).for_each(|r| m[r][3] += p[r] - own[r]);
     }
+    if items.holds.ends_chain(id) {
+        return items.holds.in_world(m);
+    }
     let mut seen: Vec<&str> = Vec::new();
     let mut at = item.get("parent").and_then(Value::as_str);
     while let Some(p) = at {
@@ -910,6 +942,9 @@ pub(crate) fn world_moved(items: &Items<'_>, id: &str, pos: Option<Vec3>) -> Aff
             break;
         };
         m = matmul(&local, &m);
+        if items.holds.ends_chain(p) {
+            return items.holds.in_world(m);
+        }
         seen.push(p);
         at = parent.get("parent").and_then(Value::as_str);
     }
@@ -1123,15 +1158,16 @@ pub(crate) fn anchor_point(items: &Items<'_>, handle: &str) -> Option<Vec3> {
         return None;
     }
     let m = world(items, id);
+    let shown = |p| items.holds.shown_at(id, p);
     match anchor {
-        None => Some(origin(&m)),
+        None => Some(shown(origin(&m))),
         // The item's anchor `a` (`anchors: {a: {pos, rot}}` in its own space, #506's).
         Some(a) => {
             let local = items
                 .get(id)?
                 .pointer(&format!("/anchors/{a}/pos"))
                 .and_then(|v| vec3(Some(v)))?;
-            Some(apply(&m, local))
+            Some(shown(apply(&m, local)))
         }
     }
 }
@@ -1143,7 +1179,7 @@ pub(crate) fn posed(spec: &Spec, rig: &Rig, offsets: &Offsets, size: [f64; 2]) -
     let perspective = !pose.flat && pose.fov > 0.0;
     let wider = size[0].max(size[1]);
     let scale = if perspective {
-        (wider / 2.0) / tan(rad(pose.fov) / 2.0)
+        crate::held::focal_px(size, pose.fov)
     } else {
         size[0] / pose.view_width
     };
@@ -1401,6 +1437,7 @@ fn evaluate_one(
     };
     laid_over(&mut written, doc_items, &beside.items);
     let mut items = Items::beside(doc_items, &written, &beside.items, &state, program);
+    items.holds = crate::held::Holds::of(map)?;
     // #265: the places trails and wakes read at earlier times, kept across frames by the
     // document and program they were read from.
     let memo = std::cell::RefCell::new(std::mem::take(&mut labels.places));
@@ -1418,7 +1455,6 @@ fn evaluate_one(
     );
     let near = |o: &str| items.get(o).map(|v| (world(&items, o), v));
     items.held = props::drawn(assets, &Around::new(map, &near, outlines), (program, t));
-    let items = items;
     let mut volumes = BTreeMap::new();
     let own = map
         .get("size")
@@ -1465,6 +1501,8 @@ fn evaluate_one(
     }
 
     let mut layers = Vec::new();
+    let mut held: Vec<crate::held::Held> = Vec::new();
+    let mut aside = Vec::new();
     let mut overlay_items = Vec::new();
     let mut readout_items: Vec<(String, Value)> = Vec::new();
     let mut fed_kept = crate::slots::Kept::taken(outlines.memo);
@@ -1530,6 +1568,10 @@ fn evaluate_one(
         };
         for &(_, id, item) in list.iter() {
             let kind = item.get("kind").and_then(Value::as_str).unwrap_or("");
+            let lens = items.holds.lens(id);
+            if lens.is_some() && crate::held::drawn_elsewhere(kind) {
+                continue;
+            }
             // An item draws when it and every parent are visible (Item: `visible`, inherited);
             // a prototype is read either way, for its instancers.
             let visible = shown(&items, id);
@@ -1541,9 +1583,11 @@ fn evaluate_one(
                 "mark.sphere@1" => Some(Shape::Sphere),
                 _ => None,
             };
-            if let (Some(shape), Some(s)) =
-                (primitive, size3(item.pointer("/params/size"), [1.0; 3]))
-            {
+            if let (Some(shape), Some(s), None) = (
+                primitive,
+                size3(item.pointer("/params/size"), [1.0; 3]),
+                lens,
+            ) {
                 let scaled = [
                     [s[0], 0.0, 0.0, 0.0],
                     [0.0, s[1], 0.0, 0.0],
@@ -1554,6 +1598,14 @@ fn evaluate_one(
             if !visible && !proto {
                 continue;
             }
+            let into = layers.len();
+            let (layer, bounds) = match lens {
+                Some(lens) => {
+                    let k = crate::held::slot(&mut held, lens);
+                    (&mut held[k].layer, &mut aside)
+                }
+                None => (&mut layer, &mut bounds),
+            };
             let before = layer.solids.len();
             let path = format!("items/{id}/params");
             let empty = Value::Object(Map::new());
@@ -1650,12 +1702,12 @@ fn evaluate_one(
                     layer.lines.push(l);
                 }
                 "marks@1" if mapped::draws(item, map) => {
-                    let into = (&mut bounds, &mut layer);
+                    let into = (&mut *bounds, &mut *layer);
                     mapped::draw(map, &items, (id, item), size, look, labels, into)?
                 }
                 "mesh.logic@1" | crate::flow3d::KIND => {
                     let at = (map, program, look, outlines, t);
-                    chunked::draw(&items, at, id, item, &mut bounds, &mut layer)?
+                    chunked::draw(&items, at, id, item, bounds, layer)?
                 }
                 "mesh.asset@1" if assets.is_none() => {}
                 "mesh.asset@1"
@@ -2101,7 +2153,7 @@ fn evaluate_one(
                     )?;
                 }
                 "camera@1" | "sky@1" | "material@1" | light::slabs::KIND | "group@1" => {}
-                "instance@1" => instancers.push((layers.len(), id.clone())),
+                "instance@1" => instancers.push((into, id.clone())),
                 crate::bars::KIND => bar_items.push(id.clone()),
                 // #465, #468: the first flare and the first dof are the view's; scene3d draws no
                 // other effect kind.
@@ -2158,8 +2210,8 @@ fn evaluate_one(
                     (&items, id, item),
                     (look, labels, (map, t)),
                     crate::contributed::Out {
-                        layer: &mut layer,
-                        bounds: &mut bounds,
+                        layer,
+                        bounds,
                         pictured: &mut pictured,
                     },
                 )?,
@@ -2200,6 +2252,7 @@ fn evaluate_one(
         }
     }
     let mut batches: Vec<(&str, Shape, Option<Material>)> = Vec::new();
+    let (mut placed_aside, mut units_aside) = (Vec::new(), Units::default());
     // #1636: a solid's material ID: the one its item's `materials` split it off in, else its
     // item's `material`.
     let material_of = |owner: &str, shape: Shape| {
@@ -2241,11 +2294,20 @@ fn evaluate_one(
             .collect();
         // #1636: the shapes this instancer's draws are named for already.
         let mut named: std::collections::BTreeSet<Shape> = std::collections::BTreeSet::new();
+        let lens = items.holds.lens(id);
+        let (layer, placed, units, bounds) = match lens {
+            Some(lens) => {
+                let k = crate::held::slot(&mut held, lens);
+                let layer = &mut held[k].layer;
+                (layer, &mut placed_aside, &mut units_aside, &mut aside)
+            }
+            None => (&mut layers[*l], &mut placed, &mut units, &mut bounds),
+        };
         let sink = (
             &mut batches,
-            &mut layers[*l],
-            &mut placed,
-            &mut units,
+            &mut *layer,
+            &mut *placed,
+            units,
             &mut fed_kept,
         );
         let fed_at = (&at, &of[..], &from[..], assets);
@@ -2255,7 +2317,8 @@ fn evaluate_one(
         // Above the line, or drawn from an instances output, the GPU culls each (prototype,
         // material) batch (#484); inside a batch elements upload by stable ID, so survivors in
         // index order are in stable-ID order.
-        let gpu = elements.len() > crate::cut::GPU_CULLED_ABOVE || fed.contains(id.as_str());
+        let many = elements.len() > crate::cut::GPU_CULLED_ABOVE || fed.contains(id.as_str());
+        let gpu = many && lens.is_none();
         let mut elements = elements;
         if gpu {
             elements.sort_by_key(|e| e.id);
@@ -2264,7 +2327,7 @@ fn evaluate_one(
         // sways as a shear of each element's place, so every element keeps the one rest mesh.
         type Sheared = BTreeMap<(usize, usize), Option<(Arc<crate::geom::Mesh>, u64)>>;
         let mut sheared: Sheared = BTreeMap::new();
-        layers[*l].solids.reserve(
+        layer.solids.reserve(
             elements
                 .iter()
                 .map(|e| {
@@ -2331,14 +2394,18 @@ fn evaluate_one(
                 if named.insert(s.shape) {
                     let p = &of[e.proto];
                     let names = (p.clone(), material_of(p, proto_shape));
-                    layers[*l].draw_names.insert((id.clone(), s.shape), names);
+                    layer.draw_names.insert((id.clone(), s.shape), names);
                 }
-                layers[*l].solids.push(s);
+                layer.solids.push(s);
             }
         }
     }
     crate::cycle::turn(map, &items, t, &mut layers, outlines)?;
-    for l in &mut layers {
+    held.iter_mut().for_each(crate::held::Held::settle);
+    for l in layers
+        .iter_mut()
+        .chain(held.iter_mut().map(|h| &mut h.layer))
+    {
         l.solids.retain(|s| {
             s.mesh
                 .as_ref()
@@ -2346,9 +2413,17 @@ fn evaluate_one(
         });
     }
     vertices::expand(&mut layers, &posed, &vertices_of, &mut bounds);
+    for h in &mut held {
+        let layer = std::slice::from_mut(&mut h.layer);
+        vertices::expand(layer, &posed, &vertices_of, &mut aside);
+    }
     layers.retain(|l| !l.draws_nothing());
+    held.retain(|h| !h.layer.draws_nothing());
     // #1636: every other solid draws its own item's mesh.
-    for l in &mut layers {
+    for l in layers
+        .iter_mut()
+        .chain(held.iter_mut().map(|h| &mut h.layer))
+    {
         let mut last = None;
         for s in &l.solids {
             let owner = s.id.split('#').next().unwrap_or(&s.id);
@@ -2363,7 +2438,10 @@ fn evaluate_one(
     let mut max_fragments: u64 = 8_388_608;
     // Each solid's adjust past opacity, by its item (an element's, its instancer's), and how it
     // resolves (#424).
-    for s in layers.iter_mut().flat_map(|l| &mut l.solids) {
+    let every = layers
+        .iter_mut()
+        .chain(held.iter_mut().map(|h| &mut h.layer));
+    for s in every.flat_map(|l| &mut l.solids) {
         let owner = s.id.split('#').next().unwrap_or(&s.id);
         s.adjust = faded3(look, &items, owner);
         let item = items.get(owner);
@@ -2379,6 +2457,9 @@ fn evaluate_one(
         }
     }
     adjust::fade_lines(look, &items, &mut layers);
+    for h in &mut held {
+        adjust::fade_lines(look, &items, std::slice::from_mut(&mut h.layer));
+    }
     crate::hidden::read(look, &items, &mut layers, (map, t))?;
     // The class's GPU memory, at 16 B a fragment (Object: see-through order).
     let budget = Value::Object(
@@ -2401,6 +2482,8 @@ fn evaluate_one(
         .and_then(Value::as_object)
         .unwrap_or(&empty);
     let camera = crate::leaves_out::camera(map, cam_params, size, (&bounds, &placed), &cam_path)?;
+    items.holds.see(camera_id.unwrap_or_default(), &camera);
+    let items = items;
     chunked::cull(&mut layers, &camera);
     units.bars = crate::bars::read((map, outlines.logic), &bar_items, t, look)?;
     crate::icons::draw(map, &mut layers, &mut units, &camera, look);
@@ -2437,6 +2520,7 @@ fn evaluate_one(
             camera: &camera,
             planted: outlines.planted,
             data: &data,
+            held: &held,
         },
         look,
         &mut layers,
@@ -2489,6 +2573,16 @@ fn evaluate_one(
             };
             labels.place(&l.text, l.role, &mut l.glyphs, l.bounds, em_px, l.world);
         }
+        for h in &mut held {
+            let through = h.lens.through(&camera);
+            for l in &mut h.layer.labels {
+                let em_px = match l.world {
+                    true => l.em * through.px_per_m(-l.pos[2]),
+                    false => l.em,
+                };
+                labels.place(&l.text, l.role, &mut l.glyphs, l.bounds, em_px, l.world);
+            }
+        }
         if pass == 1 || !labels.make_room() {
             break;
         }
@@ -2517,7 +2611,11 @@ fn evaluate_one(
     if puffs > cap {
         return refused("out_of_range", "budget/puffs");
     }
-    crate::sets::compile(map, &mut lights, &mut layers, &mut probe_items)?;
+    let every = layers
+        .iter_mut()
+        .chain(held.iter_mut().map(|h| &mut h.layer));
+    crate::sets::compile(map, &mut lights, every, &mut probe_items)?;
+    held.retain(|h| Some(h.lens.camera.as_str()) == camera_id);
     // #1634: a document holds its class's `fill_shaded` fill lights at most, and a light that
     // names no range ends where the shot's exposure cuts it.
     let class = deep_canvas::budget::of(&budget).map(|(class, _)| class);
@@ -2541,6 +2639,7 @@ fn evaluate_one(
         camera,
         ground: look.ground,
         layers,
+        held,
         overlays,
         sun,
         painted,

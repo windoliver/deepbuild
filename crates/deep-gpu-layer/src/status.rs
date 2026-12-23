@@ -160,8 +160,7 @@ pub fn strokes(
         };
         let color = status.in_theme(theme)[state];
         for solid in scene
-            .layers
-            .iter_mut()
+            .every_layer_mut()
             .flat_map(|l| &mut l.solids)
             .filter(|s| s.id == b.item)
         {
@@ -322,12 +321,15 @@ impl Canvas {
 fn screen_box(scene: &Scene, item: &str) -> Option<[f64; 4]> {
     let mut lo = [f64::INFINITY; 2];
     let mut hi = [f64::NEG_INFINITY; 2];
-    for s in scene.layers.iter().flat_map(|l| &l.solids) {
+    let held: Vec<_> = scene.held.iter().map(|h| h.seen(&scene.camera)).collect();
+    let own = scene.layers.iter().map(|l| (&scene.camera, l));
+    let drawn = own.chain(held.iter().map(|(camera, l)| (camera, l)));
+    for (camera, s) in drawn.flat_map(|(c, l)| l.solids.iter().map(move |s| (c, s))) {
         if s.id != item {
             continue;
         }
         for w in s.points() {
-            if let Some([x, y, _]) = scene.camera.project(w) {
+            if let Some([x, y, _]) = camera.project(w) {
                 lo = [lo[0].min(x), lo[1].min(y)];
                 hi = [hi[0].max(x), hi[1].max(y)];
             }

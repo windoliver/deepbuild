@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 
 use deep_canvas_scene3d::geom::Mesh;
-use deep_canvas_scene3d::scene::{Scene, Shape};
+use deep_canvas_scene3d::scene::{Layer3, Shape};
 use deep_gpu::degradations::Pipelined as _;
 use deep_gpu::device::Device;
 
@@ -152,7 +152,12 @@ impl Sways {
     /// Writes every swaying solid's vertices at this frame's t, in one submission. A solid whose
     /// params hold uploads none again and keeps the vertices its pass last wrote, so a frame in
     /// which every one holds records no pass and submits nothing (#2657).
-    pub fn move_all(&mut self, device: &Device, scene: &Scene, first_frame_only: bool) {
+    pub fn move_all<'a>(
+        &mut self,
+        device: &Device,
+        layers: impl Iterator<Item = &'a Layer3>,
+        first_frame_only: bool,
+    ) {
         let Some((pipeline, _)) = &self.pipeline else {
             return;
         };
@@ -160,7 +165,7 @@ impl Sways {
             return;
         }
         let mut moving = Vec::new();
-        for s in scene.layers.iter().flat_map(|l| &l.solids) {
+        for s in layers.flat_map(|l| &l.solids) {
             let (Some(at), Some(sway), Some(mover)) = (
                 s.sway,
                 s.mesh.as_ref().and_then(|m| m.sway.as_ref()),

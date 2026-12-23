@@ -134,12 +134,19 @@ const ITEM_FIELDS: &[Decl] = &[
     Decl::new("relations/seated_on", Item, kind::CONSTRAINT),
     Decl::new("relations/joined_to", Item, kind::CONSTRAINT),
     Decl::new("relations/fixed_to", Item, kind::CONSTRAINT),
+    Decl::new("held/camera", Item, kind::TARGET),
 ];
 
 /// The fields of the sections keyed by ID that name something (Document envelope; Channel;
 /// Driver; Constraint; Clip; Bound value; Status binding; Shot; Collections).
 const SECTION_FIELDS: &[(&str, &[Decl])] = &[
-    ("collections", &[Decl::new("members", Item, kind::TARGET)]),
+    (
+        "collections",
+        &[
+            Decl::new("members", Item, kind::TARGET),
+            Decl::new("held/camera", Item, kind::TARGET),
+        ],
+    ),
     ("channels", &[Decl::new("target", Path, kind::TARGET)]),
     (
         "drivers",

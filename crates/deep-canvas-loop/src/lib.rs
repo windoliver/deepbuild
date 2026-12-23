@@ -62,6 +62,7 @@ pub const PLANTED: [&str; 20] = [
     deep_canvas_scene3d::skinning::T_BASED_LOCAL_TIME,
     deep_canvas_scene3d::skinning::BLEND2_OWN_PHASES,
     scene::PLANTED_LEAVES_OUT_BY_ANY_CAMERA,
+    scene::PLANTED_COUNTS_HELD_ITEMS,
 ];
 
 /// The most IDs a result lists per field.

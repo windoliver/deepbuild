@@ -622,6 +622,7 @@ pub struct Registrar {
     pub planted_rules: Vec<(String, PlantedRule)>,
     pub host_rules: Vec<(String, HostRule)>,
     pub issue_rules: Vec<(String, rules::IssueRule)>,
+    pub document_rules: Vec<rules::DocumentRule>,
     /// Its kinds' CPU cost per item, by kind (`family.name`).
     pub costs: Vec<(String, Cost)>,
     pub bytes: Vec<(String, Bytes)>,

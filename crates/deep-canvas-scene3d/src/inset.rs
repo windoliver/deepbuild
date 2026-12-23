@@ -125,6 +125,7 @@ pub(crate) struct Ctx<'a> {
     pub camera: &'a Camera,
     pub planted: Option<&'a str>,
     pub data: &'a Value,
+    pub held: &'a [crate::held::Held],
 }
 
 /// The insets a scene draws.
@@ -713,10 +714,11 @@ pub(crate) fn evaluate(
                             by,
                             plane: (n, dot(n, o)),
                         }),
+                        held: Vec::new(),
                     });
                 } else {
-                    let cam = if eye {
-                        centred(ctx.camera, &at, size, texels)
+                    let (cam, held) = if eye {
+                        (centred(ctx.camera, &at, size, texels), Vec::new())
                     } else {
                         let Some(c) = camera else {
                             return refused("bad_input", format!("{path}/view/camera"));
@@ -729,7 +731,10 @@ pub(crate) fn evaluate(
                                 path: format!("{path}/view/camera"),
                             })?;
                         let path = format!("items/{c}/params");
-                        crate::leaves_out::camera(ctx.doc, params, texels, ctx.bounds, &path)?
+                        let seen =
+                            crate::leaves_out::camera(ctx.doc, params, texels, ctx.bounds, &path)?;
+                        let by = ctx.held.iter().filter(|h| h.lens.camera == c);
+                        (seen, by.map(|h| h.keeping(keep.as_ref())).collect())
                     };
                     window.maps = Some(window_maps(view_key(id), InsetMap::Map));
                     out.views.push(View {
@@ -738,6 +743,7 @@ pub(crate) fn evaluate(
                         size: texels,
                         keep,
                         eye: None,
+                        held,
                     });
                 }
             }

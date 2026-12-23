@@ -77,7 +77,9 @@ pub(crate) fn fallbacks_of(
     off: bool,
 ) -> Vec<(String, &'static str)> {
     let mut out: Vec<(String, &'static str)> = Vec::new();
-    for s in scene.layers.iter().flat_map(|l| &l.solids).filter(|_| off) {
+    let own = scene.layers.iter().flat_map(|l| &l.solids).filter(|_| off);
+    let held = scene.held.iter().flat_map(|h| &h.layer.solids);
+    for s in own.chain(held.filter(|s| off || crate::spreads(s))) {
         let Some(m) = s.material.as_ref() else {
             continue;
         };

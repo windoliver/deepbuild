@@ -960,6 +960,16 @@ pub(super) fn build(inp: &Inputs) -> Result<Plan, String> {
             plan.warn(id, format!(
                 "leaves_out dropped: glTF cameras carry no such list, so the file's camera shows {left}"));
         }
+        let held: BTreeSet<&str> = (scene.held.iter())
+            .flat_map(|h| h.layer.ids())
+            .map(|held| item_of(held))
+            .collect();
+        for item in held {
+            plan.warn(
+                item,
+                format!("held item not written: glTF has no view of its own for what {id} holds"),
+            );
+        }
         plan.cameras.push(gltf);
         let n = plan.node(id, id, "camera@1", world);
         n.camera = Some(0);
