@@ -11,7 +11,7 @@ const SIZE: [usize; 2] = [240, 180];
 const LARGER: usize = 4;
 const SHARE_OF_FULL_LIGHT: f64 = 0.01;
 const SHARE_A_BALLS_FACETS_MAY_MOVE: f64 = 0.04;
-const FAR_CAMERAS: [f64; 5] = [7.0, 9.0, 12.0, 16.0, 22.0];
+const FAR_CAMERAS: [f64; 5] = [11.0, 14.0, 18.0, 25.0, 34.0];
 const NEAR_CAMERA: f64 = 4.5;
 const SHADOW_MARCHED_ON_THE_ROCKS_FORMULA_FROM_THE_NEAR_CAMERA: f64 = 12.4;
 
