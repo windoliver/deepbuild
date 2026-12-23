@@ -3,13 +3,12 @@
 //! static items, and the bursts from stated times, a baked occurrence list or another item's
 //! particles. A host keeps a bake by [`key`] and evaluates or packs it at any t.
 
-use std::cell::LazyCell;
 use std::collections::{BTreeMap, BTreeSet};
 
-use deep_canvas::document::entries_in;
+use deep_canvas::document::{elements_in, entries_in};
 use deep_canvas::schedule::Hasher;
-use deep_canvas_scene3d::scene::{Scene, Solid};
-use deep_canvas_scene3d::{contributed, logic_mesh, shore};
+use deep_canvas_scene3d::scene::{revision_key, Scene, Solid};
+use deep_canvas_scene3d::{contributed, shore};
 use serde_json::{json, Value};
 
 use super::bursts::{self, Event, Table};
@@ -17,8 +16,8 @@ use super::eval::{self, Baked};
 use super::heightmap::{self, Map, MAX_SIDE};
 use super::landmaps::{Face, Facing, Grid, Maps, Sheet};
 use super::spec::{self, Axis, Land, Refusal, Shape, Spec};
-use super::{rule, surface};
-use super::{turbulence, Planted, V3};
+use super::surface::{self, is_camera, item_of, named};
+use super::{rule, turbulence, Planted, V3};
 
 /// What a bake reads.
 pub struct Inputs<'a> {
@@ -99,9 +98,6 @@ pub fn bake_with(i: &Inputs<'_>, anchors: Option<eval::Anchors>) -> Result<Baked
         b.bursts = Some(table);
     }
     if let Shape::Surface(of) = &spec.shape {
-        if let Some(r) = surface::over_cap(i.doc, i.id, of, Some(i.scene)) {
-            return Err(r);
-        }
         let step = i
             .doc
             .get("transport")
@@ -117,7 +113,21 @@ pub fn bake_with(i: &Inputs<'_>, anchors: Option<eval::Anchors>) -> Result<Baked
         for r in b.bursts.iter().flat_map(|t| &t.rows) {
             at.extend([r.t - 0.5 * step, r.t, r.t + 0.5 * step]);
         }
-        let times = surface::Times { at, span, step };
+        let born = match b.bursts {
+            Some(_) => at.iter().copied().fold(0.0, f64::max),
+            None => spec.span + 0.5 * step,
+        };
+        let until = match spec.follow {
+            true => born + spec.life[1],
+            false if b.bursts.is_some() => 0.0,
+            false => born,
+        };
+        let times = surface::Times {
+            at,
+            span,
+            until,
+            step,
+        };
         let sf = surface::bake(
             i.doc,
             i.id,
@@ -299,7 +309,7 @@ fn at_parent(id: &str, on: &Value, parent: &Baked) -> Result<Vec<Event>, Refusal
 
 /// The content key a host keeps a bake by: the item's params, seed and origin, the curve, its rate's
 /// keys, the items it emits on or measures and all they name, but cameras and what a world writes
-/// live, what moves them (inputs and lists only where named), and every field a table reads.
+/// live, what moves them (inputs, data, lists only where named), and every field a table reads.
 pub fn key(i: &Inputs<'_>, spec: &Spec) -> String {
     let mut h = Hasher::new("particles.bake");
     h.bytes(i.id.as_bytes())
@@ -320,14 +330,16 @@ pub fn key(i: &Inputs<'_>, spec: &Spec) -> String {
         }
     }
     h.text(&format!("{spec:?}"));
+    let drawn = match &spec.shape {
+        Shape::Surface(of) => surface::drawn_for(i.doc, of),
+        _ => BTreeSet::new(),
+    };
     let mesh = &i.params["draw"]["mesh"];
     let mut read = match mesh["stretch"] {
         Value::Null => Vec::new(),
         _ => contributed::names(&mesh["of"]),
     };
-    if let Shape::Surface(of) = &spec.shape {
-        read.push(of);
-    }
+    read.extend(drawn.iter().map(String::as_str));
     if !read.is_empty() {
         let stated = stated(i.doc, read);
         h.text(&stated).text(&fed(i.doc, &stated));
@@ -335,14 +347,13 @@ pub fn key(i: &Inputs<'_>, spec: &Spec) -> String {
     h.finish().hex()
 }
 
-const MOVERS: [&str; 15] = [
+const MOVERS: [&str; 13] = [
     "transport",
     "tempo_map",
     "markers",
     "present",
     "collections",
     "layers",
-    "channels",
     "clips",
     "placements",
     "transitions",
@@ -350,62 +361,53 @@ const MOVERS: [&str; 15] = [
     "drivers",
     "constraints",
     "assemblies",
-    "data",
 ];
-
-fn is_camera(item: &Value) -> bool {
-    item["kind"] == "camera@1"
-}
-
-fn named<'a>(doc: &'a Value, mut left: Vec<&'a str>) -> Vec<&'a str> {
-    let item_of = |name: &'a str| {
-        let own = name.strip_prefix("items/").unwrap_or(name);
-        own.split(['#', '/']).next().unwrap_or(own)
-    };
-    let skinned: Vec<(&String, String)> = logic_mesh::skinned(doc).collect();
-    let mut seen = BTreeSet::new();
-    let mut found = Vec::new();
-    while let Some(id) = left.pop().map(item_of) {
-        if !seen.insert(id) {
-            continue;
-        }
-        left.extend(id.split_once('.').map(|(writer, _)| writer));
-        left.extend(contributed::names(&doc["collections"][id]["members"]));
-        let own = doc["items"].get(id);
-        if let Some(item) = own.filter(|item| !is_camera(item)) {
-            found.push(id);
-            left.extend(contributed::names(item));
-            let shaping = skinned.iter().filter(|(_, on)| on == id);
-            left.extend(shaping.map(|(mesh, _)| mesh.as_str()));
-            for (section, moved) in [("constraints", "owner"), ("drivers", "target")] {
-                for (_, by) in entries_in(doc.get(section)) {
-                    if by[moved].as_str().map(item_of) == Some(id) {
-                        left.extend(contributed::names(by));
-                    }
-                }
-            }
-        }
-    }
-    found
-}
 
 fn stated(doc: &Value, read: Vec<&str>) -> String {
     let mut text = MOVERS.map(|name| format!("{}\n", doc[name])).concat();
-    for id in named(doc, read) {
-        for (name, array) in surface::simulated(doc, id) {
-            for (field, value) in entries_in(Some(array)).filter(|(field, _)| *field != "steps") {
-                text.push_str(&format!("{name} {field} {value}\n"));
-            }
+    let read = named(doc, read);
+    for (name, channel) in entries_in(doc.get("channels")) {
+        let target = channel["target"].as_str().unwrap_or_default();
+        let keys_an_item = channel["follow"].is_null() && target.starts_with("items/");
+        let of_another = keys_an_item && !read.contains(item_of(target));
+        if of_another && !read.contains("channels") {
+            continue;
         }
-        let item = &doc["items"][id];
+        for (field, value) in entries_in(Some(channel)) {
+            let said = match value {
+                Value::Object(keys) if field == "keys" => revision_key(keys).hex(),
+                _ => value.to_string(),
+            };
+            text.push_str(&format!("{name} {field} {said}\n"));
+        }
+    }
+    for (name, array) in entries_in(doc.get("arrays")) {
+        let on = array["skin"]["item"].as_str();
+        let by = name.split('.').next();
+        if !on.into_iter().chain(by).any(|id| read.contains(id)) {
+            continue;
+        }
+        for (field, value) in entries_in(Some(array)).filter(|(field, _)| *field != "steps") {
+            text.push_str(&format!("{name} {field} {value}\n"));
+        }
+        let last = elements_in(array.get("steps")).next_back();
+        text.push_str(&format!("{name} {}\n", last.unwrap_or(&Value::Null)));
+    }
+    let live = written_live(doc);
+    for id in read {
+        let Some(item) = doc["items"].get(id).filter(|item| !is_camera(item)) else {
+            continue;
+        };
         let fields = entries_in(Some(item)).filter(|(field, _)| *field != "params");
-        let live = LazyCell::new(|| written_live(doc, id));
         text.push_str(&format!("{id}\n"));
         for (name, value) in fields.chain(entries_in(item.get("params"))) {
-            if !WRITTEN_LIVE.contains(&name.as_str()) || !*live {
+            if !WRITTEN_LIVE.contains(&name.as_str()) || !live.contains(id) {
                 text.push_str(&format!("{name} {value}\n"));
             }
         }
+    }
+    if entries_in(doc.get("data")).any(|(name, _)| text.contains(name.as_str())) {
+        text.push_str(&format!("{}\n", doc["data"]));
     }
     text
 }
@@ -430,20 +432,19 @@ fn fed(doc: &Value, stated: &str) -> String {
 
 const WRITTEN_LIVE: [&str; 4] = ["path", "pos", "rot", "skin"];
 
-fn written_live(doc: &Value, id: &str) -> bool {
-    let instanced = |to: &Value| to.as_str().and_then(|to| to.strip_prefix("items/")) == Some(id);
-    surface::simulated(doc, id).next().is_some()
-        || logic_mesh::skinned(doc).any(|(_, on)| on == id)
-        || entries_in(doc.get("worlds"))
-            .flat_map(|(_, world)| entries_in(world.get("outputs")))
-            .any(|(_, output)| instanced(&output["to"]))
+fn written_live(doc: &Value) -> BTreeSet<String> {
+    let worlds = entries_in(doc.get("worlds"));
+    let outputs = worlds.flat_map(|(_, world)| entries_in(world.get("outputs")));
+    let instanced = outputs.filter_map(|(_, output)| output["to"].as_str()?.strip_prefix("items/"));
+    let shaped = surface::shaping(doc).into_keys();
+    instanced.map(str::to_string).chain(shaped).collect()
 }
 
 #[cfg(test)]
 mod tests {
     use deep_canvas_scene3d::label::Labels;
     use deep_canvas_scene3d::look::Look3;
-    use deep_canvas_scene3d::scene::evaluate;
+    use deep_canvas_scene3d::scene::{evaluate, Scene};
     use deep_canvas_scene3d::trail;
     use serde_json::{json, Value};
 
@@ -801,6 +802,284 @@ mod tests {
         }
     }
 
+    type Corners = [[f64; 3]; 4];
+
+    const A_STEP: i64 = 705_600_000 / 60;
+    const FLAT: Corners = [[0., 0., 0.], [1., 0., 0.], [0., 0., 1.], [1., 0., 1.]];
+
+    fn up(by: f64) -> Corners {
+        FLAT.map(|[x, y, z]| [x, y + by, z])
+    }
+
+    fn sparks_off(of: &str, mut emit: Value) -> Value {
+        let still = json!({"ballistic": {"velocity": [0, 0, 0], "gravity": [0, 0, 0], "drag": 0}});
+        let mut doc = hall_with_two_droplet_items(Value::Null);
+        emit["shape"] = json!({"surface": {"of": of}});
+        doc["items"]["first"]["params"] =
+            json!({"count": 4, "life": 1, "motion": still, "emit": emit});
+        doc
+    }
+
+    fn sparks_off_sheets(sheets: &[(&str, &[(usize, Corners)])], emit: Value) -> Value {
+        let mut doc = sparks_off("sheets", emit);
+        let ids: Vec<&str> = sheets.iter().map(|(id, _)| *id).collect();
+        doc["collections"]["sheets"] = json!({"members": ids});
+        doc["arrays"] = json!({});
+        for (sheet, shaped) in sheets {
+            let drape = format!("{sheet}-drape");
+            let skin = json!({"logic": "weaver", "positions": sheet, "item": sheet});
+            for (id, kind, params) in [
+                (drape.as_str(), "mesh.logic@1", json!({"skin": skin})),
+                (*sheet, "plate@1", json!({"grid": [1, 1], "size": [1, 1]})),
+            ] {
+                doc["items"][id] = json!({"id": id, "name": id, "order": id, "layer": "main",
+                    "kind": kind, "params": params});
+            }
+            let step = |(k, corners): &(usize, Corners)| json!({"step": k, "changed": [[0, 4]], "values": [[0, corners]]});
+            let steps: Vec<Value> = shaped.iter().map(step).collect();
+            doc["arrays"][format!("weaver.{sheet}")] = json!({"type": "vec3", "count": 4,
+                "every": A_STEP, "linear": false, "steps": steps});
+        }
+        doc
+    }
+
+    fn sparks_off_a_sheet(shaped: &[(usize, Corners)], emit: Value) -> Value {
+        sparks_off_sheets(&[("sheet", shaped)], emit)
+    }
+
+    fn a_burst_at_1_s() -> Value {
+        json!({"bursts": [{"t": 1, "count": 4}]})
+    }
+
+    fn drawn(doc: &Value) -> Scene {
+        let look = Look3::read(&neutral_look(doc)).expect("look");
+        evaluate(doc, 0, &look, &mut Labels::new()).expect("scene")
+    }
+
+    fn surface_in(scene: &Scene, doc: &Value) -> super::surface::Surface {
+        let plain = Planted::default();
+        let bake = item::baked(doc, scene, "first", 1, plain, &mut Vec::new()).expect("bake");
+        (*bake.surface.expect("a surface")).clone()
+    }
+
+    fn surface_of(doc: &Value) -> super::surface::Surface {
+        surface_in(&drawn(doc), doc)
+    }
+
+    fn frame_at(t: f64) -> f64 {
+        (t * 600.0).round() / 10.0
+    }
+
+    fn frames_and_heights(doc: &Value) -> Vec<(f64, f64)> {
+        let poses = surface_of(doc).poses.into_iter();
+        poses
+            .map(|(t, corners)| (frame_at(t), corners[0][1]))
+            .collect()
+    }
+
+    #[test]
+    fn a_sheet_a_program_shapes_is_posed_where_its_sparks_need_it_however_long_the_film() {
+        let once = [(0, FLAT), (30, up(1.0))];
+        let always: Vec<(usize, Corners)> = (0..700).map(|k| (k, up(k as f64))).collect();
+        let each_frame: Vec<(f64, f64)> = (0..700).map(|k| (k as f64, k as f64)).collect();
+        let rate = json!({"rate": 1});
+        let bursts = json!({"bursts": [{"t": 1, "count": 2}, {"t": 2, "count": 2}]});
+        let still = vec![(0.0, 0.0)];
+        let one_step = vec![(0.0, 0.0), (29.0, 0.0), (30.0, 1.0)];
+        let blended = vec![(0.0, 0.0), (30.0, 0.0), (31.0, 1.0)];
+        let around_births = vec![
+            (0.0, 0.0),
+            (59.5, 59.0),
+            (60.0, 60.0),
+            (60.5, 60.0),
+            (119.5, 119.0),
+            (120.0, 120.0),
+        ];
+        for transport in [json!({"span": "100s"}), json!({"frame_rate": [60, 1]})] {
+            for (linear, shaped, emit, posed) in [
+                (false, &once[..1], &bursts, &still),
+                (false, &once[..], &rate, &one_step),
+                (true, &once[..], &rate, &blended),
+                (false, &always[..], &bursts, &around_births),
+                (false, &always[..], &rate, &each_frame),
+            ] {
+                let mut doc = sparks_off_a_sheet(shaped, emit.clone());
+                doc["transport"] = transport.clone();
+                doc["arrays"]["weaver.sheet"]["linear"] = json!(linear);
+                let found = frames_and_heights(&doc);
+                assert_eq!(found.len(), posed.len(), "{transport}, {emit}");
+                assert_eq!(&found, posed, "{transport}, linear {linear}");
+            }
+        }
+    }
+
+    #[test]
+    fn each_sheet_of_a_set_is_where_its_own_steps_put_it_and_before_them_where_it_first_appears() {
+        let early = [(0, FLAT), (30, up(1.0))];
+        let late = [(90, up(3.0))];
+        for linear in [false, true] {
+            let sheets = [("early", &early[..]), ("late", &late[..])];
+            let mut doc = sparks_off_sheets(&sheets, a_burst_at_1_s());
+            let one_corner = json!({"step": 45, "changed": [[1, 2]], "values": [[1, [[1, 5, 0]]]]});
+            let steps = doc["arrays"]["weaver.early"]["steps"].as_array_mut();
+            steps.expect("steps").push(one_corner);
+            for id in ["weaver.early", "weaver.late"] {
+                doc["arrays"][id]["linear"] = json!(linear);
+            }
+            let surface = surface_of(&doc);
+            let own = surface.members[1].1 as usize;
+            let heights = |corners: &[[f64; 3]]| {
+                let heights = corners.iter().map(|corner| corner[1]);
+                heights.fold([f64::MAX, f64::MIN], |[low, high], y| {
+                    [low.min(y), high.max(y)]
+                })
+            };
+            let posed = surface.poses.iter();
+            let posed =
+                posed.map(|(t, at)| (frame_at(*t), heights(&at[..own]), heights(&at[own..])));
+            let expected = [
+                (0.0, [0.0, 0.0], [3.0, 3.0]),
+                (59.5, [1.0, 5.0], [3.0, 3.0]),
+            ];
+            assert_eq!(posed.collect::<Vec<_>>(), expected, "linear {linear}");
+        }
+    }
+
+    #[test]
+    fn sparks_leave_a_sheet_its_program_loses_from_where_it_is_written() {
+        let lost = up(20_000.0);
+        for shaped in [[(0, lost), (60, FLAT)], [(0, FLAT), (60, lost)]] {
+            let posed = frames_and_heights(&sparks_off_a_sheet(&shaped, a_burst_at_1_s()));
+            assert!(posed.iter().all(|(_, height)| *height == 0.0), "{posed:?}");
+        }
+    }
+
+    #[test]
+    fn a_sheet_rolled_up_when_the_film_starts_sheds_from_all_of_it() {
+        for wide in [1.0, 4.0] {
+            let flat = FLAT.map(|[x, y, z]| [wide * x, y, z]);
+            let mut rolled = flat;
+            rolled[3][2] = 0.001;
+            let unrolls = [(0, rolled), (10, flat)];
+            let surface = surface_of(&sparks_off_a_sheet(&unrolls, a_burst_at_1_s()));
+            assert_eq!(surface.cdf, [1 << 31, u32::MAX], "half each, {wide} m wide");
+        }
+    }
+
+    #[test]
+    fn a_rope_written_short_sheds_from_all_along_it() {
+        let mut doc = sparks_off_a_sheet(&[(0, FLAT)], a_burst_at_1_s());
+        let short = json!({"path": [[0, 0, 0], [0.001, 0, 0], [0.002, 0, 0]], "radius": 0.1});
+        doc["items"]["sheet"]["kind"] = json!("tube@1");
+        doc["items"]["sheet"]["params"] = short;
+        let stretched = json!([[0, [[0, 0, 0], [1, 0, 0], [2, 0, 0]]]]);
+        doc["arrays"]["weaver.sheet"]["count"] = json!(3);
+        doc["arrays"]["weaver.sheet"]["steps"] =
+            json!([{"step": 0, "changed": [[0, 3]], "values": stretched}]);
+        let surface = surface_of(&doc);
+        let (mut before, mut along) = (0, 0.0);
+        for (triangle, upto) in surface.tris.iter().zip(&surface.cdf) {
+            let [a, b, c] = triangle.map(|i| surface.poses[0].1[i as usize][0].round());
+            if a != b || b != c {
+                along += f64::from(upto - before);
+            }
+            before = *upto;
+        }
+        assert!(along > 0.9 * f64::from(u32::MAX), "{along}");
+    }
+
+    #[test]
+    fn sparks_leave_a_surface_that_is_hidden_or_see_through_when_the_film_starts() {
+        let mut seen = sparks_off("hall", a_burst_at_1_s());
+        seen["items"]["curtain"] = json!({"id": "curtain", "name": "curtain", "order": "a7",
+            "kind": "group@1", "layer": "main", "visible": false, "params": {}});
+        let later = json!({"target": "items/hall/visible", "type": "bool", "keys": {
+            "k0": {"t": "0s", "value": false, "interp": "hold"},
+            "k1": {"t": "1s", "value": true, "interp": "hold"}}});
+        let unseen = [
+            ("/items/hall/visible", json!(false)),
+            ("/items/hall/parent", json!("curtain")),
+            ("/items/hall/adjust", json!({"opacity": 0})),
+            ("/channels", json!({"later": later})),
+        ];
+        let place = surface_of(&seen).poses;
+        for (path, value) in unseen {
+            let mut doc = seen.clone();
+            let (at, field) = path.rsplit_once('/').expect("a field");
+            doc.pointer_mut(at).expect("its place")[field] = value;
+            assert_eq!(surface_of(&doc).poses, place, "{path}");
+        }
+    }
+
+    #[test]
+    fn what_leaves_a_surface_asks_nothing_of_the_rest_of_the_picture() {
+        let plain = sparks_off("hall", a_burst_at_1_s());
+        let (scene, alone) = (drawn(&plain), surface_of(&plain));
+        let glass = json!({"roughness": 0, "mirror": {"plane": "pond"}});
+        let crowd = json!({"rows": {"instances": {"instancer": "crowd"}}});
+        let painted = json!({"terrain": {"height": 0, "size": [2, 2]},
+            "overlays": [{"grid": "fog.seen", "size": [1, 1], "roles": ["floor"]}]});
+        let set_in = json!({"face": "pond#front", "size": [1, 1], "content": {}});
+        for (id, kind, params) in [
+            ("glass", "material@1", glass),
+            ("herd", "gpu.compute@1", json!({"outputs": crowd})),
+            ("moor", "plate@1", painted),
+            ("poster", "inset@1", set_in),
+        ] {
+            let mut doc = plain.clone();
+            if kind == "material@1" {
+                doc["items"]["hall"]["material"] = json!(id);
+            }
+            doc["items"][id] = json!({"id": id, "name": id, "order": id, "layer": "main",
+                "kind": kind, "params": params});
+            assert_eq!(surface_in(&scene, &doc).poses, alone.poses, "beside {id}");
+        }
+    }
+
+    #[test]
+    fn what_leaves_a_box_with_a_screen_set_into_it_leaves_the_box_as_it_is_cut() {
+        let mut doc = deep_canvas_scene3d::module::recessed_screen();
+        doc["items"]["first"] = sparks_off("monitor", a_burst_at_1_s())["items"]["first"].clone();
+        let (mut hidden, mut uncut) = (doc.clone(), doc.clone());
+        hidden["items"]["monitor"]["visible"] = json!(false);
+        let screen = uncut["items"]["screen"]["params"].as_object_mut();
+        screen.expect("params").remove("recess");
+        let triangles = |doc: &Value| surface_of(doc).tris.len();
+        assert!(triangles(&doc) > triangles(&uncut));
+        assert_eq!(triangles(&hidden), triangles(&doc), "the box is hidden");
+        doc["items"]["first"]["params"]["emit"]["shape"] = json!({"surface": {"of": "screen"}});
+        assert_eq!(triangles(&doc), 2, "the screen's own window");
+    }
+
+    #[test]
+    fn what_leaves_a_sheet_is_worked_out_again_after_another_run_of_what_shapes_it() {
+        let key_of = |doc: &Value| {
+            let scene = drawn(doc);
+            let p = item::prepare(doc, &scene, "first").expect("first");
+            let inputs = p.inputs(doc, &scene, 1, Planted::default(), None);
+            super::key(&inputs, &p.spec)
+        };
+        let mut doc = sparks_off_a_sheet(&[(0, FLAT)], a_burst_at_1_s());
+        doc["items"]["weaver"] = json!({"id": "weaver", "name": "weaver", "order": "w",
+            "layer": "main", "kind": "logic@1", "params": {"program": "0"}});
+        let (mut pressed, mut longer, mut corrected) = (doc.clone(), doc.clone(), doc.clone());
+        pressed["arrays"]["weaver.other"] = json!({"compares": "a run after a press"});
+        let steps = longer["arrays"]["weaver.sheet"]["steps"].as_array_mut();
+        steps.expect("steps").push(json!({"step": 1}));
+        corrected["arrays"]["weaver.sheet"]["steps"][0]["values"] = json!([[0, up(1.0)]]);
+        assert_eq!(key_of(&doc.clone()), key_of(&doc));
+        assert_ne!(key_of(&pressed), key_of(&doc), "another run");
+        assert_ne!(key_of(&longer), key_of(&doc), "a longer run");
+        assert_ne!(key_of(&corrected), key_of(&doc), "the same step again");
+        let [calm, windy] = ["calm", "windy"].map(|run| {
+            let mut doc = sparks_off("air.sheet", a_burst_at_1_s());
+            let skin = json!({"item": "air.sheet", "hash": run});
+            doc["arrays"] = json!({"air.sheet.positions": {"skin": skin}});
+            doc
+        });
+        assert_ne!(key_of(&calm), key_of(&windy), "a world's own sheet");
+    }
+
     #[test]
     fn what_leaves_or_lands_on_a_surface_keeps_its_key_until_something_the_surface_reads_changes() {
         let still = json!({"ballistic": {"velocity": [0, 0, 0], "gravity": [0, 0, 0], "drag": 0}});
@@ -808,20 +1087,33 @@ mod tests {
         let mut leaving = landing.clone();
         leaving["items"]["first"]["params"] = json!({"count": 4, "life": 1, "motion": still,
             "emit": {"shape": {"surface": {"of": "hall"}}, "bursts": [{"t": 0, "count": 4}]}});
-        let height = json!({"target": "items/hall/at/pos/1", "expr": "h",
-            "vars": {"h": "controls/height/value"}});
+        let height = json!({"target": "items/hall/at/pos/1", "expr": "h + w",
+            "vars": {"h": "controls/height/value", "w": "data/wind/value"}});
+        let wind =
+            json!({"target": "data/wind", "expr": "x", "vars": {"x": "items/vane/at/pos/0"}});
+        let apart =
+            json!({"target": "items/second/at/pos/1", "follow": {"stagger": {"targets": ["arm"]}}});
+        let swing = json!({"target": "assemblies/base/value", "expr": "x", "vars": {"x": "items/crank/at/pos/0"}});
+        let slide = |of: &str| {
+            json!({"target": format!("items/{of}/at/pos/0"), "type": "f32",
+            "keys": {"k0": {"t": "0s", "value": 0, "interp": "hold"}}})
+        };
         let hop = json!({"clip": "rise", "slots": {"it": "hall"}, "start_on": {"on": "bell.occurrences"}});
         let sections = json!({
             "controls": {"height": {"default": 0}, "volume": {"default": 0},
                 "act": {"stages": {"one": {}, "two": {}}}},
-            "drivers": {"lift": height},
+            "data": {"wind": {"value": 0}},
+            "assemblies": {"arm": {"parent": "base"}, "base": {}},
+            "drivers": {"lift": height, "blow": wind, "swing": swing},
+            "channels": {"own": slide("hall"), "carrier": slide("vane"), "crank": slide("crank"),
+                "other": slide("second"), "apart": apart},
             "placements": {"hop": hop},
             "arrays": {"rig.cloth.positions": {"skin": {"item": "hall", "as": "vertices"}}},
             "occurrences": {"bell.occurrences": [], "gong.occurrences": []},
             "track": [],
         });
         let look = Look3::read(&neutral_look(&landing)).expect("look");
-        let key_after = |plain: &Value, path: &str, value: &Value| {
+        let key_after = |plain: &Value, changes: &[(&str, Value)]| {
             let scene = evaluate(plain, 0, &look, &mut Labels::new()).expect("scene");
             let p = item::prepare(plain, &scene, "first").expect("first");
             let mut doc = plain.clone();
@@ -829,16 +1121,28 @@ mod tests {
                 doc[section.as_str()] = value.clone();
             }
             doc["items"]["hall"]["skin"] = json!({"positions": [[0, 0, 0]]});
-            *doc.pointer_mut(path).expect("a place in the document") = value.clone();
+            doc["items"]["hall"]["parent"] = json!("arm");
+            doc["items"]["poster"] =
+                json!({"kind": "inset@1", "params": {"face": "hall#top", "recess": 0}});
+            for (path, value) in changes {
+                *doc.pointer_mut(path).expect("a place in the document") = value.clone();
+            }
             let inputs = p.inputs(&doc, &scene, 1, Planted::default(), None);
             super::key(&inputs, &p.spec)
         };
         let rung = json!([{"t": 0, "kind": "hit"}]);
         let picked = |control: &str| json!([{"t": 0, "control": control, "value": 1, "seq": 1}]);
-        let before = key_after(&leaving, "/track", &json!([]));
+        let before = key_after(&leaving, &[]);
         for (path, value, kept) in [
             ("/items/cam/params/position", json!([5, 20, 60]), true),
             ("/items/hall/skin/positions", json!([[0, 1, 0]]), true),
+            ("/channels/other/keys/k0/value", json!(1), true),
+            ("/channels/own/keys/k0/value", json!(1), false),
+            ("/channels/carrier/keys/k0/value", json!(1), false),
+            ("/channels/crank/keys/k0/value", json!(1), false),
+            ("/channels/apart/follow/stagger/targets", json!([]), false),
+            ("/data/wind/value", json!(1), false),
+            ("/items/poster/params/recess", json!(1), false),
             ("/occurrences/gong.occurrences", rung.clone(), true),
             ("/track", picked("volume"), true),
             ("/occurrences/bell.occurrences", rung, false),
@@ -847,13 +1151,27 @@ mod tests {
             ("/track", json!([{"t": 0, "present": {"p1": true}}]), false),
             ("/items/hall/at/pos/0", json!(1), false),
         ] {
-            let after = key_after(&leaving, path, &value);
+            let after = key_after(&leaving, &[(path, value.clone())]);
             assert_eq!(before == after, kept, "{path} becomes {value}");
         }
-        let landed =
-            |x: f64| key_after(&landing, "/items/cam/params/position", &json!([x, 20, 60]));
+        let unread = ("/drivers", json!({}));
+        let rate = ("/drivers/lift/vars/w", json!("channels/other.rate"));
+        for (given, path, kept) in [
+            (unread, "/data/wind/value", true),
+            (rate, "/channels/other/keys/k0/value", false),
+        ] {
+            let [before, after] = [json!(0), json!(1)]
+                .map(|value| key_after(&leaving, &[given.clone(), (path, value)]));
+            assert_eq!(before == after, kept, "{path} after {given:?}");
+        }
+        let landed = |x: f64| {
+            key_after(
+                &landing,
+                &[("/items/cam/params/position", json!([x, 20, 60]))],
+            )
+        };
         assert_eq!(landed(5.0), landed(0.0), "the camera moves over a landing");
-        let on = |x: f64| key_after(&landing, "/items/hall/at/pos/0", &json!(x));
+        let on = |x: f64| key_after(&landing, &[("/items/hall/at/pos/0", json!(x))]);
         assert_ne!(on(1.0), on(0.0), "what is landed on moves");
     }
 }

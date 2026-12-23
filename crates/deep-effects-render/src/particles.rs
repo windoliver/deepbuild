@@ -121,14 +121,31 @@ pub type Held = Arc<(Baked, Tables)>;
 
 /// Bakes kept by content key, so a frame packs only its uniform.
 // cache: entries 16, bytes 16 bakes with their packed tables
-static BAKED: Mutex<BTreeMap<String, Held>> = Mutex::new(BTreeMap::new());
+static BAKED: Mutex<Recent<Held>> = Mutex::new(Recent(Vec::new()));
 
 /// At most this many bakes are kept.
 const KEPT: usize = 16;
 
+struct Recent<T>(Vec<(String, T)>);
+
+impl<T: Clone> Recent<T> {
+    fn get(&mut self, key: &str) -> Option<T> {
+        let at = self.0.iter().position(|(kept, _)| kept == key)?;
+        self.0[at..].rotate_left(1);
+        self.0.last().map(|(_, held)| held.clone())
+    }
+
+    fn keep(&mut self, key: String, held: T) {
+        if self.0.len() >= KEPT {
+            self.0.remove(0);
+        }
+        self.0.push((key, held));
+    }
+}
+
 /// #265: each world-space emitter's anchors, by item, anchor, span and document hash.
 // cache: entries 16, bytes 16 anchor lists
-static ANCHORS: Mutex<BTreeMap<String, eval::Anchors>> = Mutex::new(BTreeMap::new());
+static ANCHORS: Mutex<Recent<eval::Anchors>> = Mutex::new(Recent(Vec::new()));
 
 /// Item `id`'s bake: kept, or baked now with every particles item it bursts at baked first; a
 /// chain of `emit.on.particles` that comes back to an item is refused, naming its items. The
@@ -178,36 +195,26 @@ fn baked_with_key(
         parent_key.unwrap_or_default()
     );
     if let Some(h) = BAKED.lock().unwrap_or_else(|e| e.into_inner()).get(&key) {
-        return Ok((key, h.clone()));
+        return Ok((key, h));
     }
     let (span, moved) = (p.emits(), &p.moved);
     let b = item::finish(&inputs, &p, &mut |anchor| {
         // #265: the anchors are the document's, whatever frame asks: kept by its hash, so a
         // moving anchor that rekeys the bake each frame never reads its buckets again.
         let kept = format!("{id}#{anchor}#{span}#{moved}");
-        let held = ANCHORS
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .get(&kept)
-            .cloned();
+        let held = ANCHORS.lock().unwrap_or_else(|e| e.into_inner()).get(&kept);
         if let Some(a) = held {
             return Ok(a);
         }
         let a = item::anchors(doc, id, anchor, span)?;
         let mut all = ANCHORS.lock().unwrap_or_else(|e| e.into_inner());
-        if all.len() >= KEPT {
-            all.clear();
-        }
-        all.insert(kept, a.clone());
+        all.keep(kept, a.clone());
         Ok(a)
     })?;
     let tables = pack::tables(&b);
     let held: Held = Arc::new((b, tables));
     let mut kept = BAKED.lock().unwrap_or_else(|e| e.into_inner());
-    if kept.len() >= KEPT {
-        kept.clear();
-    }
-    kept.insert(key.clone(), held.clone());
+    kept.keep(key.clone(), held.clone());
     Ok((key, held))
 }
 
@@ -618,6 +625,18 @@ mod tests {
     use deep_canvas_scene3d::look::Look3;
     use deep_canvas_scene3d::scene::{evaluate, Labels};
 
+    #[test]
+    fn what_is_still_drawn_stays_kept_while_others_come_and_go() {
+        let mut kept = Recent(Vec::new());
+        kept.keep("still drawn".into(), 0);
+        for other in 1..=3 * KEPT {
+            kept.keep(other.to_string(), other);
+            assert_eq!(kept.get("still drawn"), Some(0), "after {other} others");
+        }
+        assert_eq!(kept.0.len(), KEPT);
+        assert_eq!(kept.get("1"), None);
+    }
+
     fn glints_at_moving_embers(embers_stop: &str) -> Value {
         let still = json!({"ballistic": {"velocity": [0, 0, 0], "gravity": [0, 0, 0], "drag": 0}});
         json!({
@@ -865,7 +884,7 @@ mod tests {
     }
 
     #[test]
-    fn what_leaves_or_rides_a_surface_while_it_is_hidden_is_where_the_surface_was_last_seen() {
+    fn what_leaves_or_rides_a_hidden_surface_is_where_the_surface_is() {
         let anvil_rising_until_hidden = |hidden: &str| {
             let rise = json!({"target": "items/anvil/at/pos/1", "type": "f32", "keys": {
                 "k0": {"t": "0s", "value": 0, "interp": "linear"},
@@ -878,7 +897,7 @@ mod tests {
             filings_off("anvil", items, channels)
         };
         let left_at = |hidden: &str| farthest(&anvil_rising_until_hidden(hidden))[1];
-        assert_eq!(["30f", "90f"].map(left_at), [5.0, 10.0]);
+        assert_eq!(["30f", "90f"].map(left_at), [10.0, 10.0]);
         let rides_at = |hidden: &str| {
             let mut doc = anvil_rising_until_hidden(hidden);
             doc["items"]["filings"]["params"]["follow"] = json!(true);
@@ -892,7 +911,7 @@ mod tests {
             let highest = heights.fold(0.0_f64, |top, p| top.max(p[1].as_f64().unwrap_or(0.0)));
             highest.round()
         };
-        assert_eq!(["30f", "90f"].map(rides_at), [5.0, 10.0]);
+        assert_eq!(["30f", "90f"].map(rides_at), [10.0, 10.0]);
     }
 
     #[test]

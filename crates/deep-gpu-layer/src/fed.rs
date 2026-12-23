@@ -546,12 +546,14 @@ pub(crate) fn framed(
 /// Whether `doc` reads an item's place at earlier times than the frame's (#265): a line's trail,
 /// a water material's wake, or a world-space particles item, each through the chain a trail reads.
 fn reads_earlier(doc: &Value) -> bool {
+    let moves = |of: &str| deep_canvas_effects::particles::surface::moves(doc, of);
     (doc["items"].as_object().into_iter().flatten()).any(|(_, i)| {
         let p = &i["params"];
+        let of = p.pointer("/emit/shape/surface/of").and_then(Value::as_str);
         !p["trail"].is_null()
             || p.pointer("/water/wake/item").is_some()
-            || (i["kind"] == "particles@1"
-                && (p["space"] == "world" || p.pointer("/emit/shape/surface").is_some()))
+            || (i["kind"] == "particles@1" && p["space"] == "world")
+            || of.is_some_and(moves)
     })
 }
 
@@ -651,4 +653,38 @@ pub(crate) fn timed(frame: &mut Map<String, Value>, counts: &Counts) {
     frame.insert("upload_ms".into(), json!(counts.upload_ms));
     let scene = frame.get("chunk_ms").and_then(Value::as_f64).unwrap_or(0.0);
     frame.insert("chunk_ms".into(), json!(scene + counts.chunk_ms));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sparks_read_earlier_times_only_off_a_surface_that_moves_or_changes_shape() {
+        let sparks_off_a_floor = |more: Option<(&str, Value)>| {
+            let mut doc = json!({"items": {
+                "floor": {"kind": "plate@1", "params": {"grid": [1, 1], "size": [1, 1]}},
+                "sparks": {"kind": "particles@1", "params": {
+                    "emit": {"shape": {"surface": {"of": "floor"}}}}}}});
+            if let Some((path, value)) = more {
+                let (at, name) = path.rsplit_once('/').expect("a name");
+                doc.pointer_mut(at).expect("its place")[name] = value;
+            }
+            reads_earlier(&doc)
+        };
+        let key = |t: &str, value: f64| json!({"t": t, "value": value, "interp": "linear"});
+        let lift = json!({"target": "items/floor/at/pos/1", "type": "number",
+            "keys": {"k0": key("0s", 0.0), "k1": key("1s", 1.0)}});
+        let skin = json!({"logic": "weaver", "positions": "points", "item": "floor"});
+        let drape = json!({"kind": "mesh.logic@1", "params": {"skin": skin}});
+        let cloth = json!({"lab.cloth.positions": {"skin": {"item": "floor"}}});
+        assert!(!sparks_off_a_floor(None), "it stands still");
+        for (what, more) in [
+            ("keys lift it", ("/channels", json!({"lift": lift}))),
+            ("a program shapes it", ("/items/drape", drape)),
+            ("a world shapes it", ("/arrays", cloth)),
+        ] {
+            assert!(sparks_off_a_floor(Some(more)), "{what}");
+        }
+    }
 }

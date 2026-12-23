@@ -192,8 +192,8 @@ fn answer(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
     }
     let look = Look3::read(&closed::neutral_look(&doc)).map_err(|e| bad(&format!("look: {e}")))?;
     let mut labels = Labels::sharing(app.memo.clone());
-    let mut at = scenes(&doc, &look, &mut labels).map_err(|r| refused(r.code, r.path))?;
-    let mut scene = at(0).map_err(|r| refused(r.code, r.path))?;
+    let mut at = scenes(&doc, None, &look, &mut labels).map_err(|r| refused(r.code, r.path))?;
+    let mut scene = at(0, &|_: &str, _: &Value| Some(0)).map_err(|r| refused(r.code, r.path))?;
     if let Err(r) = follow_effects(&mut scene, &doc) {
         return Ok(json!({"outcome": "refused", "issues": r["issues"]}));
     }
@@ -236,7 +236,7 @@ fn answer(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
                 Some(sf) if h.0.spec.follow => times
                     .iter()
                     .map(|t| {
-                        at(*t)
+                        at(*t, &|_: &str, _: &Value| Some(*t))
                             .map(|sc| Some(sf.now(&sc, *t as f64 / FLICKS)))
                             .map_err(|r| refused(r.code, r.path))
                     })

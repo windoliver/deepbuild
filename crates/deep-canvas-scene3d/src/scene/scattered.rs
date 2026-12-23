@@ -90,16 +90,25 @@ pub fn evaluate_posed(
 }
 
 pub fn program_any(doc: &Value, size: Option<[u32; 2]>) -> Result<Arc<Program>, Refused> {
-    let Some(map) = doc.as_object() else {
-        return refused("out_of_range", "");
-    };
+    match doc.as_object() {
+        Some(map) => program_of(map, revision_key(map), size),
+        None => refused("out_of_range", ""),
+    }
+}
+
+pub fn program_of(
+    map: &Map<String, Value>,
+    revision: deep_canvas::schedule::Key,
+    size: Option<[u32; 2]>,
+) -> Result<Arc<Program>, Refused> {
     // #506: an item a view-class control's value hides (Control: `binds` on its `visible`, as
     // the core's draw reads it), such as a card its close button closed.
     let unbound = bound_hidden(map);
+    let revision = unbound.as_ref().map_or(revision, revision_key);
     let map = unbound.as_ref().unwrap_or(map);
     check_motion(map)?;
     let size = size.filter(|s| map.get("size") != Some(&Value::from(s.to_vec())));
-    compiled_once(map, size)
+    compiled_once(map, revision, size)
 }
 
 fn check_motion(map: &Map<String, Value>) -> Result<(), Refused> {
@@ -110,7 +119,7 @@ fn check_motion(map: &Map<String, Value>) -> Result<(), Refused> {
     crate::shore::static_items(map)
 }
 
-type CompiledOf = (deep_canvas::schedule::Key, Arc<Program>);
+type CompiledOf = ((deep_canvas::schedule::Key, Option<[u32; 2]>), Arc<Program>);
 
 thread_local! {
     static LAST_COMPILED: std::cell::RefCell<Option<CompiledOf>> =
@@ -118,26 +127,18 @@ thread_local! {
 }
 
 pub fn revision_key(doc: &Map<String, Value>) -> deep_canvas::schedule::Key {
-    revision_hasher(doc).finish()
-}
-
-fn revision_hasher(doc: &Map<String, Value>) -> deep_canvas::schedule::Hasher {
     let mut h = deep_canvas::schedule::Hasher::new("scene3d.compiled");
     let mut gathered = Vec::new();
     fingerprint_fields(&mut h, &mut gathered, doc);
-    h.bytes(&gathered);
-    h
+    h.bytes(&gathered).finish()
 }
 
 fn compiled_once(
     map: &Map<String, Value>,
+    revision: deep_canvas::schedule::Key,
     size: Option<[u32; 2]>,
 ) -> Result<Arc<Program>, Refused> {
-    let mut h = revision_hasher(map);
-    if let Some([w, h_]) = size {
-        h.int(i64::from(w)).int(i64::from(h_));
-    }
-    let of = h.finish();
+    let of = (revision, size);
     let last = LAST_COMPILED.with_borrow(|last| {
         last.as_ref()
             .filter(|(key, _)| *key == of)
@@ -532,7 +533,7 @@ pub(super) fn items_at<R>(
     let Some(map) = doc.as_object() else {
         return refused("out_of_range", "");
     };
-    let program = compiled_once(map, None)?;
+    let program = compiled_once(map, revision_key(map), None)?;
     let mut state = program.state();
     program.evaluate_local(t, eval::Validity::Full, &mut state);
     let empty = Map::new();

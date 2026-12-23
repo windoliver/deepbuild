@@ -14,7 +14,7 @@ use deep_canvas_effects::particles::spec::Refusal;
 use deep_canvas_motion::program::Program;
 use deep_canvas_scene3d::light::{map_field, map_uses, MapUse, Texels, DECODED_CAP};
 use deep_canvas_scene3d::reading;
-use deep_canvas_scene3d::scene::Scene;
+use deep_canvas_scene3d::scene::{program_of, revision_key, Scene};
 use deep_codecs::DECODE_WORKER;
 use deep_effects_render::scene::{staged, Staged};
 use serde_json::{json, Map, Value};
@@ -81,7 +81,8 @@ impl Hub<'_> {
     }
 
     pub(crate) fn program3d(&self, doc: &Value, size: [u16; 2]) -> Option<Arc<Program>> {
-        let revision = deep_canvas_scene3d::scene::revision_key(doc.as_object()?);
+        let doc = doc.as_object()?;
+        let revision = revision_key(doc);
         let mut kept = self.programs.borrow_mut();
         if kept.revision != Some(revision) {
             *kept = Programs {
@@ -94,7 +95,7 @@ impl Hub<'_> {
             return Some(program.clone());
         }
         let wanted = Some(size.map(u32::from));
-        let program = deep_canvas_scene3d::scene::program_any(doc, wanted).ok()?;
+        let program = program_of(doc, revision, wanted).ok()?;
         if kept.sized.len() == SIZES_KEPT {
             kept.sized.remove(0);
         }

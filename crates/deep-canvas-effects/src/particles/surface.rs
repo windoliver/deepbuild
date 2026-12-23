@@ -7,12 +7,13 @@
 //! triangle and its place on it and is placed on the surface as evaluated at t.
 
 use std::borrow::Cow;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use deep_canvas::document::entries_in;
 use deep_canvas_physics::skin;
+use deep_canvas_scene3d::contributed::names;
 use deep_canvas_scene3d::label::Labels;
-use deep_canvas_scene3d::logic_mesh::{skinned, skins_drawn};
+use deep_canvas_scene3d::logic_mesh::{skinned, skins_drawn, Folded, Skinned};
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::scene::{evaluate_beside, program_any, Beside, Outlines, Refused, Scene};
 use deep_canvas_scene3d::shore;
@@ -26,6 +27,8 @@ use crate::interp::{hash, hash1};
 pub const MAX_TRIANGLES: usize = 1_048_576;
 /// Flicks a second (Units and axes: time).
 const FLICKS: f64 = 705_600_000.0;
+const MOST_VERTICES_POSED: u64 = 1 << 21;
+const FEWEST_COUNTED_A_POSE: u64 = 512;
 
 /// A surface: the named items' triangles (vertex indices into a pose), the area table, and the
 /// poses its particles read, each the vertices' world places at a time the bake evaluated.
@@ -150,39 +153,107 @@ fn toward(a: V3, b: V3, f: f64) -> V3 {
     [0, 1, 2].map(|k| a[k] + (b[k] - a[k]) * f)
 }
 
+pub type When<'a> = &'a dyn Fn(&str, &Value) -> Option<i64>;
+
 pub fn scenes<'d>(
     doc: &'d Value,
+    only: Option<BTreeSet<String>>,
     look: &'d Look3,
     labels: &'d mut Labels,
-) -> Result<impl FnMut(i64) -> Result<Scene, Refused> + 'd, Refused> {
+) -> Result<impl FnMut(i64, When<'_>) -> Result<Scene, Refused> + 'd, Refused> {
     let motion = program_any(doc, None)?;
-    Ok(move |t| {
-        let mut items = skin::drawn(doc, t);
-        items.extend(skins_drawn(doc, None, t));
-        let beside = Beside { size: None, items };
+    let mut folded = Folded::new();
+    let mut beside = Beside {
+        only,
+        ..Beside::default()
+    };
+    Ok(move |t: i64, when: When<'_>| {
+        beside.items = skin::drawn(doc, when);
+        let by_programs = skins_drawn(doc, None, when, &mut folded);
+        beside.items.extend(by_programs);
         let none = Outlines::default();
         evaluate_beside(doc, &beside, Some(&motion), t, look, labels, None, none)
     })
 }
 
-pub(super) fn simulated<'d>(
-    doc: &'d Value,
-    item: &'d str,
-) -> impl Iterator<Item = (&'d String, &'d Value)> {
-    entries_in(doc.get("arrays")).filter(move |(_, array)| array["skin"]["item"] == item)
+pub(super) fn shaping(doc: &Value) -> BTreeMap<String, Vec<&Value>> {
+    let mut by_item: BTreeMap<String, Vec<&Value>> = BTreeMap::new();
+    for (_, array) in entries_in(doc.get("arrays")) {
+        if let Some(on) = array["skin"]["item"].as_str() {
+            by_item.entry(on.into()).or_default().push(array);
+        }
+    }
+    for skin in skinned(doc) {
+        let array = doc["arrays"].get(&skin.form);
+        by_item.entry(skin.on).or_default().extend(array);
+    }
+    by_item
 }
 
-fn shaped(doc: &Value) -> BTreeSet<String> {
-    let arrays = entries_in(doc.get("arrays")).map(|(_, array)| &array["skin"]["item"]);
-    let by_worlds = arrays.filter_map(Value::as_str).map(str::to_string);
-    by_worlds.chain(skinned(doc).map(|(_, on)| on)).collect()
+fn written<'d>(doc: &'d Value, members: &[&'d str]) -> Option<&'d str> {
+    shore::moving_member(doc.as_object()?, members.iter().copied())
 }
 
 pub(super) fn moving_member<'d>(doc: &'d Value, members: &[&'d str]) -> Option<&'d str> {
-    let shaped = shaped(doc);
-    doc.as_object()
-        .and_then(|d| shore::moving_member(d, members.iter().copied()))
-        .or_else(|| members.iter().copied().find(|m| shaped.contains(*m)))
+    written(doc, members).or_else(|| {
+        let shaped = shaping(doc);
+        members.iter().copied().find(|m| shaped.contains_key(*m))
+    })
+}
+
+pub fn moves(doc: &Value, of: &str) -> bool {
+    let members = members(doc, of);
+    let named: Vec<&str> = members.iter().map(String::as_str).collect();
+    moving_member(doc, &named).is_some()
+}
+
+pub(super) fn is_camera(item: &Value) -> bool {
+    item["kind"] == "camera@1"
+}
+
+pub(super) fn item_of(name: &str) -> &str {
+    let mut sections = ["items/", "assemblies/"].into_iter();
+    let own = sections.find_map(|section| name.strip_prefix(section));
+    let own = own.unwrap_or(name);
+    own.split(['#', '/']).next().unwrap_or(own)
+}
+
+pub(super) fn named<'a>(doc: &'a Value, mut left: Vec<&'a str>) -> BTreeSet<&'a str> {
+    let skinned: Vec<Skinned> = skinned(doc).collect();
+    let mut seen = BTreeSet::new();
+    while let Some(id) = left.pop().map(item_of) {
+        if !seen.insert(id) {
+            continue;
+        }
+        left.extend(id.split_once('.').map(|(writer, _)| writer));
+        left.extend(names(&doc["collections"][id]["members"]));
+        left.extend(names(&doc["assemblies"][id]));
+        let own = doc["items"].get(id).filter(|item| !is_camera(item));
+        left.extend(own.into_iter().flat_map(names));
+        let shaping = skinned.iter().filter(|skin| skin.on == id);
+        left.extend(shaping.map(|skin| skin.by));
+        for (section, moved) in [("constraints", "owner"), ("drivers", "target")] {
+            for (_, by) in entries_in(doc.get(section)) {
+                if by[moved].as_str().map(item_of) == Some(id) {
+                    left.extend(names(by));
+                }
+            }
+        }
+    }
+    seen
+}
+
+pub(super) fn drawn_for(doc: &Value, of: &str) -> BTreeSet<String> {
+    let owner = |part: &str| part.split('#').next().unwrap_or(part).to_string();
+    let mut drawn: BTreeSet<String> = members(doc, of).iter().map(|m| owner(m)).collect();
+    for (id, item) in entries_in(doc.get("items")).filter(|(_, i)| i["kind"] == "inset@1") {
+        let face = item["params"]["face"].as_str().map(owner);
+        if drawn.contains(id) || face.as_ref().is_some_and(|on| drawn.contains(on)) {
+            drawn.insert(id.clone());
+            drawn.extend(face);
+        }
+    }
+    drawn
 }
 
 type Part = (Vec<V3>, Vec<[u32; 3]>);
@@ -313,16 +384,63 @@ fn bind_pose(doc: &Value, members: &[String]) -> Value {
     d
 }
 
-/// What a surface bake reads: the times its particles are born and inherit at, and whether its
-/// members move.
+fn flicks(t: f64) -> i64 {
+    (t * FLICKS).round() as i64
+}
+
+fn shown(t: f64, array: &Value) -> i64 {
+    flicks(t).max(skin::begins(array))
+}
+
+fn posed_at(times: &Times, keyed: bool, arrays: &[&Value], vertices: u64) -> Vec<f64> {
+    let mut wanted = vec![0.0];
+    if keyed || !arrays.is_empty() {
+        let until = if keyed { f64::MAX } else { times.until };
+        let frames = (until.min(times.span) / times.step).ceil().min(1e5) as usize;
+        wanted.extend((0..=frames).map(|k| k as f64 * times.step));
+        wanted.extend(times.at.iter().map(|t| t.max(0.0)));
+    }
+    wanted.sort_by(f64::total_cmp);
+    wanted.dedup();
+    if arrays.is_empty() {
+        return wanted;
+    }
+    if !keyed {
+        let shape = |t: &f64| -> Vec<(usize, i64)> {
+            let state = |a: &&Value| skin::state(a, shown(*t, a));
+            arrays.iter().map(state).collect()
+        };
+        let shapes: Vec<_> = wanted.iter().map(shape).collect();
+        let turns = |k: &usize| {
+            let next = shapes.get(k + 1).unwrap_or(&shapes[*k]);
+            *k == 0 || shapes[k - 1] != shapes[*k] || *next != shapes[*k]
+        };
+        let turning = (0..wanted.len()).filter(turns);
+        wanted = turning.map(|k| wanted[k]).collect();
+    }
+    let room = (MOST_VERTICES_POSED / vertices.max(FEWEST_COUNTED_A_POSE)).max(1) as usize;
+    let kept = match times.at.len() <= room / 2 {
+        true => &times.at[..],
+        false => &[],
+    };
+    let apart = wanted.len().div_ceil(room - kept.len());
+    let last = wanted.len() - 1;
+    let stays = |(k, t): &(usize, f64)| k % apart == 0 || *k == last || kept.contains(t);
+    let spread = wanted.into_iter().enumerate().filter(stays);
+    spread.map(|(_, t)| t).collect()
+}
+
+/// What a surface bake reads: the times its bursts are born and inherit at, how long the film is
+/// and until when its particles read their place on it, s.
 pub struct Times {
     pub at: Vec<f64>,
     pub span: f64,
+    pub until: f64,
     pub step: f64,
 }
 
-/// The surface `of` names, baked: its poses at every time `times` asks (and over the span when
-/// a member moves), its area table from its first pose, its reach over the span.
+/// The surface `of` names, baked: posed over the span if keys move it, else where arrays shape it
+/// anew; its area table as it is written, or a rope's first pose if longer; and its reach.
 pub fn bake(
     doc: &Value,
     id: &str,
@@ -332,8 +450,7 @@ pub fn bake(
     bind_box: bool,
 ) -> Result<Surface, Refusal> {
     let members = members(doc, of);
-    let named: Vec<&str> = members.iter().map(String::as_str).collect();
-    let moving = moving_member(doc, &named).is_some();
+    let own: Vec<&str> = members.iter().map(String::as_str).collect();
     let posed = if bind {
         Cow::Owned(bind_pose(doc, &members))
     } else {
@@ -346,30 +463,60 @@ pub fn bake(
         Refusal::new(r.code, r.path, why)
     };
     let mut labels = Labels::new();
-    let mut wanted: Vec<f64> = times.at.iter().map(|t| t.max(0.0)).collect();
-    wanted.push(0.0);
-    if moving {
-        let n = (times.span / times.step).ceil().min(1e5) as usize;
-        wanted.extend((0..=n).map(|k| k as f64 * times.step));
+    let keyed = written(doc, &own).is_some();
+    let shaping = shaping(doc);
+    let shaped = own.iter().filter_map(|m| shaping.get(*m));
+    let arrays: Vec<&Value> = shaped.flatten().copied().collect();
+    let only = drawn_for(doc, of);
+    let read = named(doc, own);
+    let mut at = scenes(&posed, Some(only.clone()), &look, &mut labels).map_err(unseen)?;
+    let as_written = if arrays.is_empty() {
+        None
+    } else {
+        at(0, &|_: &str, _: &Value| None).ok()
+    };
+    let mut pose = |t: f64| {
+        let when = |on: &str, array: &Value| read.contains(on).then(|| shown(t, array));
+        at(flicks(t), &when).map_err(unseen)
+    };
+    let first = pose(0.0)?;
+    if let Some(r) = over_cap(doc, id, of, Some(&first)) {
+        return Err(r);
     }
-    wanted.sort_by(f64::total_cmp);
-    wanted.dedup();
-    if !moving {
-        wanted.truncate(1);
-    }
+    let vertices = members.iter().map(|m| world(&first, m).0.len() as u64);
+    let wanted = posed_at(times, keyed, &arrays, vertices.sum());
     let mut pieces: Vec<Piece> = members.iter().map(|_| Piece::default()).collect();
-    let mut at = scenes(&posed, &look, &mut labels).map_err(unseen)?;
-    for t in &wanted {
-        let scene = at((t * FLICKS).round() as i64).map_err(unseen)?;
+    let mut hold = |scene: Scene| {
         for (piece, member) in pieces.iter_mut().zip(&members) {
             piece.hold(world(&scene, member));
         }
+    };
+    hold(first);
+    for t in &wanted[1..] {
+        hold(pose(*t)?);
     }
-    let (mut tris, mut starts) = (Vec::new(), Vec::new());
+    let (mut tris, mut shares, mut starts) = (Vec::new(), Vec::new(), Vec::new());
     let mut poses: Vec<(f64, Vec<V3>)> = wanted.iter().map(|t| (*t, Vec::new())).collect();
     for (member, piece) in members.iter().zip(pieces) {
         let base = poses[0].1.len() as u32;
         starts.push((member.clone(), base));
+        let placed = |shape: &[V3]| -> Vec<[V3; 3]> {
+            let corners = |t: &[u32; 3]| t.map(|i| shape[i as usize]);
+            piece.tris.iter().map(corners).collect()
+        };
+        let total = |placed: &[[V3; 3]]| placed.iter().map(area).sum::<f64>();
+        let mut share = placed(&piece.poses[0]);
+        if let Some(scene) = &as_written {
+            let (corners, faces) = world(scene, member);
+            let least = match doc["items"][member]["kind"] == "tube@1" {
+                true => total(&share),
+                false => 0.0,
+            };
+            if faces == piece.tris && total(&placed(&corners)) > least {
+                share = placed(&corners);
+            }
+        }
+        shares.extend(share);
         tris.extend(piece.tris.iter().map(|t| t.map(|i| base + i)));
         for ((_, all), own) in poses.iter_mut().zip(piece.poses) {
             all.extend(own);
@@ -382,9 +529,7 @@ pub fn bake(
             format!("{id}: {of} holds no mesh to emit on"),
         ));
     }
-    let first = &poses[0].1;
-    let placed: Vec<[V3; 3]> = tris.iter().map(|t| t.map(|i| first[i as usize])).collect();
-    let cdf = table(&placed);
+    let cdf = table(&shares);
     // The reach over the span, padded by the farthest a vertex moves between two poses.
     let mut lo = [f64::INFINITY; 3];
     let mut hi = [f64::NEG_INFINITY; 3];
@@ -409,8 +554,8 @@ pub fn bake(
     let reach = [lo.map(|x| x - pad), hi.map(|x| x + pad)];
     let bind = if bind_box {
         let resting = bind_pose(doc, &members);
-        let scene = scenes(&resting, &look, &mut Labels::new())
-            .and_then(|mut at| at(0))
+        let scene = scenes(&resting, Some(only), &look, &mut Labels::new())
+            .and_then(|mut at| at(0, &|_: &str, _: &Value| None))
             .map_err(unseen)?;
         let verts = members.iter().flat_map(|m| world(&scene, m).0);
         Some(deep_canvas::geometry_shape::bounds(
@@ -429,4 +574,40 @@ pub fn bake(
         bind,
         members: starts,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{json, Value};
+
+    use super::{posed_at, Times, FEWEST_COUNTED_A_POSE, MOST_VERTICES_POSED};
+
+    #[test]
+    fn a_sheet_that_never_stops_changing_is_posed_at_each_frame_until_its_poses_fill_their_room() {
+        let bursts = [10.0, 45.005];
+        let posed = |seconds: u32, vertices: u64, keyed: bool| {
+            let changes: Vec<Value> = (0..60 * seconds).map(|k| json!({"step": k})).collect();
+            let sheet = json!({"every": 11_760_000, "steps": changes});
+            let film = f64::from(seconds);
+            let times = Times {
+                at: bursts.to_vec(),
+                span: film,
+                until: film,
+                step: 1.0 / 60.0,
+            };
+            posed_at(&times, keyed, &[&sheet], vertices)
+        };
+        for keyed in [false, true] {
+            assert!(posed(60, 4, keyed).len() > 3600, "a minute, keyed {keyed}");
+            for (seconds, vertices, apart) in [(300, 4, 5.0), (90, 10_000, 27.0)] {
+                let posed = posed(seconds, vertices, keyed);
+                let counted = (posed.len() as u64 - 1) * vertices.max(FEWEST_COUNTED_A_POSE);
+                assert!(counted <= MOST_VERTICES_POSED, "{seconds} s: {counted}");
+                assert!(bursts.iter().all(|t| posed.contains(t)), "{seconds} s");
+                assert!(posed.last().is_some_and(|t| f64::from(seconds) - t < 0.02));
+                let wide = |two: &[f64]| (two[1] - two[0]) * 60.0 > apart + 1e-6;
+                assert!(!posed.windows(2).any(wide), "{seconds} s, keyed {keyed}");
+            }
+        }
+    }
 }

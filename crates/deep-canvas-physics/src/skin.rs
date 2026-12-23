@@ -252,20 +252,41 @@ fn at(array: &Value, t: i64) -> Option<Vec<Value>> {
     )
 }
 
+pub fn begins(array: &Value) -> i64 {
+    let (every, ..) = crate::written::placed(array, 0);
+    let first = array["steps"][0]["step"].as_i64().unwrap_or(0);
+    let blended = first > 0 && array["linear"] == true;
+    (first + i64::from(blended)) * every
+}
+
+pub fn state(array: &Value, t: i64) -> (usize, i64) {
+    let (_, k, rem) = crate::written::placed(array, t);
+    let steps = array["steps"].as_array().map_or(&[][..], Vec::as_slice);
+    let by = |k: i64| steps.partition_point(|s| s["step"].as_i64().is_some_and(|x| x <= k));
+    let shown = by(k);
+    match array["hold"].as_bool() {
+        Some(false) if by(k + 1) > shown => (shown, rem),
+        None if array["linear"] == true && k > 0 && by(k - 1) < shown => (shown - 1, rem),
+        _ => (shown, 0),
+    }
+}
+
 /// `form` with each skin's item drawn at `t`, from the form's `arrays` (baked by [`arrays`]): an
 /// `auto` item built where none is, its transform left out, and its positions written.
 pub fn write(form: &mut Value, t: i64) {
-    let drawn = drawn(form, t);
+    let drawn = drawn(form, |_, _| Some(t));
     if let Some(items) = form.get_mut("items").and_then(Value::as_object_mut) {
         items.extend(drawn);
     }
 }
 
-pub fn drawn(form: &Value, t: i64) -> Map<String, Value> {
+pub fn drawn(form: &Value, when: impl Fn(&str, &Value) -> Option<i64>) -> Map<String, Value> {
     let mut out = Map::new();
     for a in entries_in(form.get("arrays")).map(|(_, a)| a) {
         let Some(skin) = a.get("skin") else { continue };
-        let (Some(id), Some(positions)) = (skin["item"].as_str(), at(a, t)) else {
+        let id = skin["item"].as_str();
+        let positions = id.and_then(|id| at(a, when(id, a)?));
+        let (Some(id), Some(positions)) = (id, positions) else {
             continue;
         };
         let own = out.get(id).or_else(|| form.get("items")?.get(id));

@@ -13,7 +13,7 @@ use std::ops::Index;
 use std::sync::Arc;
 
 use deep_canvas::camera::{Offsets, Rig, Spec, Vec3};
-use deep_canvas::document::elements_in;
+use deep_canvas::document::{elements_in, entries_in};
 use deep_canvas::kinds::with_defaults;
 use deep_canvas::ops::{cos, rad, sin, sqrt, tan};
 pub(crate) use deep_canvas_motion::assembly::local_of;
@@ -1293,6 +1293,7 @@ use texts::data_at;
 pub struct Beside {
     pub size: Option<[u32; 2]>,
     pub items: Map<String, Value>,
+    pub only: Option<BTreeSet<String>>,
 }
 
 /// [`evaluate`] of a document whose motion program is compiled already.
@@ -1488,18 +1489,16 @@ fn evaluate_one(
         planted: outlines.planted,
         memo: outlines.memo,
     };
+    let whole = beside.only.is_none();
+    let draws = |id: &str| match &beside.only {
+        Some(only) => only.contains(id),
+        None => shown(&items, id),
+    };
     // #424: the prototypes instancers name, whose solids are kept in their own space whether or
     // not they draw themselves; the instancers, placed once every layer is read; the cutaway.
-    let mut protos_wanted: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();
-    for (id, item) in items.iter() {
-        if item.get("kind").and_then(Value::as_str) == Some("instance@1") && shown(&items, id) {
-            for p in elements_in(item.pointer("/params/of")) {
-                if let Some(p) = p.as_str() {
-                    protos_wanted.insert(p);
-                }
-            }
-        }
-    }
+    let instancing = (items.iter()).filter(|(id, i)| i["kind"] == "instance@1" && draws(id));
+    let of = instancing.flat_map(|(_, item)| elements_in(item.pointer("/params/of")));
+    let protos_wanted: BTreeSet<&str> = of.filter_map(Value::as_str).collect();
     let mut protos: BTreeMap<String, Vec<Solid>> = BTreeMap::new();
     // #1636: the material ID of each solid an item's `materials` split off, by item and shape.
     let mut part_materials: BTreeMap<(String, Shape), String> = BTreeMap::new();
@@ -1528,7 +1527,7 @@ fn evaluate_one(
             let kind = item.get("kind").and_then(Value::as_str).unwrap_or("");
             // An item draws when it and every parent are visible (Item: `visible`, inherited);
             // a prototype is read either way, for its instancers.
-            let visible = shown(&items, id);
+            let visible = draws(id);
             let proto = protos_wanted.contains(id.as_str());
             // #462: a box, cylinder or sphere's volume, drawn or not, for the masks regions name.
             let primitive = match kind {
@@ -1590,7 +1589,7 @@ fn evaluate_one(
                     let material = light::material(item, |m| items.get(m), look, id)?;
                     let maps = light::maps(item, |m| items.get(m), doc_items, &material)?;
                     let surface = surface(&items, look, id, item)?;
-                    if surface.alpha <= 0.0 {
+                    if surface.alpha <= 0.0 && whole {
                         continue;
                     }
                     layer.solids.push(Solid {
@@ -1816,7 +1815,7 @@ fn evaluate_one(
                         }
                         let maps = light::maps(holder, |m| items.get(m), doc_items, &material)?;
                         let surface = surface(&items, look, id, holder)?;
-                        if surface.alpha <= 0.0 {
+                        if surface.alpha <= 0.0 && whole {
                             return Ok(None);
                         }
                         Ok(Some(Solid {
@@ -2154,15 +2153,9 @@ fn evaluate_one(
     // The instancers an operator's instances output draws, whatever their count (#484); the
     // batches of the instancers the GPU culls, each its own across the scene.
     let mut fed = crate::cycle::rest(map, &items, (assets, outlines), &instancers, &mut protos)?;
-    for (id, item) in doc_items {
-        if item.get("kind").and_then(Value::as_str) != Some("gpu.compute@1") {
-            continue;
-        }
-        let outputs = item.pointer("/params/outputs").and_then(Value::as_object);
-        for v in outputs.into_iter().flat_map(|o| o.values()) {
-            let Some(named) = v.pointer("/instances/instancer").and_then(Value::as_str) else {
-                continue;
-            };
+    for (id, item) in (doc_items.iter()).filter(|(_, i)| whole && i["kind"] == "gpu.compute@1") {
+        let outputs = entries_in(item.pointer("/params/outputs"));
+        for named in outputs.filter_map(|(_, v)| v.pointer("/instances/instancer")?.as_str()) {
             if !instancers.iter().any(|(_, i)| i == named) {
                 return refused("ref_unresolved", format!("items/{id}/params/outputs"));
             }
@@ -2395,7 +2388,8 @@ fn evaluate_one(
         }
     };
     // #506: the insets: their windows join the layers; their pictures, views and casts, the scene.
-    let get = |k: &str| items.get(k);
+    let set_in = |k: &str, i: &Value| i["kind"] != crate::inset::KIND || draws(k);
+    let get = |k: &str| items.get(k).filter(|i| whole || set_in(k, i));
     let world_of = |k: &str| world(&items, k);
     let data = data_at(map, program, &state);
     let mut insets = crate::inset::evaluate(
@@ -2556,7 +2550,10 @@ fn evaluate_one(
         probes,
         media,
         grids: Vec::new(),
-        tints: crate::tints::tints((map, outlines.logic), look, t)?,
+        tints: match whole {
+            true => crate::tints::tints((map, outlines.logic), look, t)?,
+            false => Vec::new(),
+        },
         covers,
         volumes,
         stroked: BTreeMap::new(),
@@ -2578,9 +2575,10 @@ fn evaluate_one(
         scene.stroked = crate::strokes::targets(map, s, solids);
     }
     scene.set_cutaway(cutaway);
-    scene.mirror = crate::mirror::find(&scene.layers, scene.camera.eye, |id| items.get(id))?;
+    let material = |id: &str| items.get(id).filter(|_| whole);
+    scene.mirror = crate::mirror::find(&scene.layers, scene.camera.eye, material)?;
     // #166: the water, its wake's path, and its own mirror unless a material names one.
-    let found = crate::water::find(&scene.layers, |id| items.get(id), map, program, t);
+    let found = crate::water::find(&scene.layers, material, map, program, t);
     if let Some(mut w) = found.map_err(|f| f.kept(outlines.memo))? {
         if let Some(wake) = &mut w.wake {
             let step = frame_interval(map);

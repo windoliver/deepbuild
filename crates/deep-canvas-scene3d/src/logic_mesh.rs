@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use deep_canvas::columns::baked::{Arrays, Baked, Steps};
-use deep_canvas::columns::{self, Read};
+use deep_canvas::columns::{self, Mapped, Read};
 use deep_canvas::document::{elements_in, entries_in, Issue};
 use deep_canvas::grammar::spread;
 use deep_canvas::registry::lists::SealedEntry;
@@ -886,7 +886,14 @@ pub fn skins(doc: &Value) -> BTreeSet<String> {
         .collect()
 }
 
-pub fn skins_drawn(doc: &Value, logic: Option<&Arrays>, t: i64) -> Map<String, Value> {
+pub type Folded = BTreeMap<String, Mapped>;
+
+pub fn skins_drawn(
+    doc: &Value,
+    logic: Option<&Arrays>,
+    when: impl Fn(&str, &Value) -> Option<i64>,
+    folded: &mut Folded,
+) -> Map<String, Value> {
     let mut out = Map::new();
     for (id, item) in meshes(doc) {
         let Some(skin) = Skin::read(id, item) else {
@@ -900,6 +907,9 @@ pub fn skins_drawn(doc: &Value, logic: Option<&Arrays>, t: i64) -> Map<String, V
                 None => continue,
             },
         };
+        let Some(t) = when(&skin.on(), &doc["arrays"][&form]) else {
+            continue;
+        };
         let Some(target) = skin.target(doc, array) else {
             continue;
         };
@@ -907,13 +917,15 @@ pub fn skins_drawn(doc: &Value, logic: Option<&Arrays>, t: i64) -> Map<String, V
             continue;
         };
         let read = Read::whole(&json!({"as": "f64"}), "vec3");
-        let Some(m) = read.and_then(|r| columns::mapped(&r, array, t, None)) else {
+        let last = folded.remove(&form);
+        let Some(m) = read.and_then(|r| columns::mapped(&r, array, t, last.as_ref())) else {
             continue;
         };
         let origin = Skin::origin(&target.1);
         let lost = m.hidden.iter().any(|h| *h);
         let hidden = lost || m.values.chunks(3).any(|p| far(p, origin).is_some());
         let positions: Vec<Value> = m.values.chunks(3).map(|p| json!(p)).collect();
+        folded.insert(form, m);
         let (id, own) = target;
         let mut item = out.remove(&id).unwrap_or_else(|| own.clone());
         let Some(fields) = item.as_object_mut() else {
@@ -937,14 +949,24 @@ pub fn skins_drawn(doc: &Value, logic: Option<&Arrays>, t: i64) -> Map<String, V
 }
 
 pub fn write_skins(doc: &mut Value, logic: Option<&Arrays>, t: i64) {
-    let drawn = skins_drawn(doc, logic, t);
+    let drawn = skins_drawn(doc, logic, |_, _| Some(t), &mut Folded::new());
     if let Some(items) = doc.get_mut("items").and_then(Value::as_object_mut) {
         items.extend(drawn);
     }
 }
 
-pub fn skinned(doc: &Value) -> impl Iterator<Item = (&String, String)> {
-    meshes(doc).filter_map(|(id, mesh)| Some((id, Skin::read(id, mesh)?.on())))
+pub struct Skinned<'d> {
+    pub by: &'d str,
+    pub on: String,
+    pub form: String,
+}
+
+pub fn skinned(doc: &Value) -> impl Iterator<Item = Skinned<'_>> {
+    meshes(doc).filter_map(|(by, mesh)| {
+        let skin = Skin::read(by, mesh)?;
+        let (on, form) = (skin.on(), skin.form());
+        Some(Skinned { by, on, form })
+    })
 }
 
 pub fn drawn_at(doc: &Value, id: &str, item: &Value, t: i64) -> Vec<(u32, Vec<V3>, Vec<u32>)> {

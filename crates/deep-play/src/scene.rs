@@ -66,6 +66,7 @@ pub fn evaluate_held(
     let beside = Beside {
         size: Some(size.map(u32::from)),
         items: written_at(doc, t),
+        only: None,
     };
     let look = exposed(doc, look);
     let scene = evaluate_beside(doc, &beside, held, t, &look, labels, Some(assets), fills)?;
@@ -88,9 +89,13 @@ impl SizedProgram {
 
 #[cfg(feature = "physics")]
 fn written_at(doc: &Value, t: i64) -> Map<String, Value> {
-    let mut items = deep_canvas_physics::skin::drawn(doc, t);
+    let now = |_: &str, _: &Value| Some(t);
+    let mut items = deep_canvas_physics::skin::drawn(doc, now);
     deep_canvas_physics::written::readout_items(doc, t, &mut items);
-    items.extend(deep_canvas_scene3d::logic_mesh::skins_drawn(doc, None, t));
+    let folded = &mut Default::default();
+    items.extend(deep_canvas_scene3d::logic_mesh::skins_drawn(
+        doc, None, now, folded,
+    ));
     items
 }
 
