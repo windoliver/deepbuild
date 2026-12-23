@@ -27,6 +27,16 @@ On the change, the planted `import_keeps_repeated_joint` export is `failed` and 
 | `deep-canvas-scene3d`, `gltf::` and `skinning::` | not run | 28 of 28 |
 | `deep-show`, `export::gltf` | not run | 19 of 19 |
 
+## The older tests on the limit
+
+Files that name more than four different joints are still refused, naming the count. Each ran once on the change.
+
+| Suite | Result |
+| --- | --- |
+| `tests/acceptance/1995-redraft-ac2-b/` | 1 of 1 |
+| `tests/acceptance/1995-redraft-ac2/` | 2 of 2 |
+| `tests/acceptance/526/import/`, `ac3-limits` and `ac8-conformance` | 4 of 4 |
+
 ## The walking person of #526
 
 87,078 vertices, 527 of which name a joint twice. Drawn at 640 × 360, every third frame of 171.
