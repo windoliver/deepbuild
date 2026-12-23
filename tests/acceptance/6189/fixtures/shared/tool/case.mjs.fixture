@@ -1,0 +1,14 @@
+export function convert(text, params) {
+  const trimmed = params.trim === true ? text.trim() : text;
+  return params.case === 'lower' ? trimmed.toLowerCase() : trimmed.toUpperCase();
+}
+
+export async function serve(ready) {
+  const chunks = [];
+  for await (const chunk of process.stdin) chunks.push(chunk);
+  const request = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  if (ready !== true) throw new Error('the tool did not read its own files');
+  const text = Buffer.from(request.inputs.text, 'base64').toString('utf8');
+  const out = convert(text, request.params ?? {});
+  process.stdout.write(`${JSON.stringify({ outputs: { text: Buffer.from(out, 'utf8').toString('base64') } })}\n`);
+}

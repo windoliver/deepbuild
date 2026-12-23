@@ -1,0 +1,22 @@
+import { readFileSync } from 'node:fs';
+
+interface Probe { tools: { tool: string; entry: string }[] }
+const probe: Probe = JSON.parse(readFileSync(new URL('./probe.json', import.meta.url), 'utf8'));
+
+const PARAMS = {
+  type: 'object',
+  properties: { case: { enum: ['upper', 'lower'] }, trim: { type: 'boolean', default: false } },
+  required: ['case'],
+  additionalProperties: false,
+};
+
+export default async function (deep: any): Promise<void> {
+  for (const { tool, entry } of probe.tools) {
+    await deep.registerJobTool('test.upper', {
+      tool,
+      params: PARAMS,
+      run: { dir: 'tool', entry },
+      qualification: { same_bytes: true },
+    });
+  }
+}

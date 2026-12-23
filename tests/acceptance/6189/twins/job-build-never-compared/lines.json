@@ -1,0 +1,12 @@
+{
+  "packages/extension-host/src/jobs.ts": [
+    {
+      "find": [
+        "      const before = this.builds[`${tool} ${this.options.triple}`];"
+      ],
+      "wrong": [
+        "      const before = undefined as string | undefined;"
+      ]
+    }
+  ]
+}

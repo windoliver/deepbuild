@@ -1,0 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { serve } from './case.mjs';
+
+const table = JSON.parse(readFileSync(new URL('./table.json', import.meta.url), 'utf8'));
+
+await serve(String(table.mark).startsWith('mark-'));
