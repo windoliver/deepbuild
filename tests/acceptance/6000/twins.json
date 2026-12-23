@@ -1,0 +1,8 @@
+{
+  "#6000.bd9dafae": ["held_tests_scene_depth"],
+  "#6000.969cad19": ["held_draws_through_camera_fov"],
+  "#6000.0d37a937": ["held_skips_shadow_maps"],
+  "#6000.a7eade61": ["held_casts_shadows"],
+  "#6000.71f0bd05": ["held_eases_logic_per_frame"],
+  "#6000.3543067c": ["framing_counts_held_items"]
+}
