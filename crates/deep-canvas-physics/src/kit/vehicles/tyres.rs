@@ -179,7 +179,7 @@ pub(in crate::kit) fn measured(
 }
 
 fn tyred(friction: f64, linear: [f64; 3], differential: Option<&str>) -> Value {
-    let sag = G / (4.0 * std::f64::consts::PI).powi(2);
+    let sag = G / ops::powi(4.0 * std::f64::consts::PI, 2);
     let y = REST + RADIUS - sag - 0.5;
     let wheel = |x: f64, z: f64, front: bool| {
         json!({"at": [x, y, z], "radius": RADIUS, "suspension": {"rest": REST, "travel": 0.2, "hz": 2, "damping_ratio": 0.3},
@@ -298,7 +298,7 @@ fn top(gear: usize) -> f64 {
 
 fn run() -> f64 {
     let g = RATIOS[0] * FINAL;
-    let inertia = MASS + ENGINE_INERTIA * (g / RADIUS).powi(2) + WHEELS_AS_MASS;
+    let inertia = MASS + ENGINE_INERTIA * ops::powi(g / RADIUS, 2) + WHEELS_AS_MASS;
     5.0 * inertia / (TORQUE * g / RADIUS)
 }
 

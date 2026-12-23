@@ -1,4 +1,5 @@
 use deep_canvas::ops;
+use deep_canvas::steps::hash1;
 
 use crate::geom::{add, cross, dot, length, scale, sub, unit, V2, V3};
 use crate::light::{Light, LightKind};
@@ -412,9 +413,9 @@ pub fn footprint(
     let area = rings.iter().map(|r| outline::area(r)).sum::<f64>() * stretch;
     if planted.hash_order {
         for r in &mut rings {
-            let held: std::collections::HashMap<[u64; 2], V2> =
-                r.iter().map(|q| (q.map(f64::to_bits), *q)).collect();
-            *r = held.into_values().collect();
+            r.sort_by_cached_key(|q| {
+                q.map(|v| hash1(v.to_bits() as u32 ^ (v.to_bits() >> 32) as u32))
+            });
         }
     }
     let outlines = rings
