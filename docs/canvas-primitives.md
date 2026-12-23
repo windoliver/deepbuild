@@ -10809,7 +10809,7 @@ For: one-shot scenes: interpenetration and floating parts in the house, the city
 
 **Cost:** O(n log n) with a BVH, within the audit's 500 ms per 1,000 parts, off the UI thread. Budget class: checks, off the UI thread.
 
-**It can never:** Test rendered pixels; count puffs, particles or insets as solids; pass an item that floats without being declared.
+**It can never:** Test rendered pixels; count puffs, particles, insets, fog, clouds or smoke as solids; pass an item that floats without being declared.
 
 **Lands:** R6
 
