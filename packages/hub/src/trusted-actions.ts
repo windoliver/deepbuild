@@ -268,10 +268,10 @@ export class TrustedActions {
     return { token_id: params.token_id };
   }
 
-  /** A change to who is on a project counts only from your own terminal, never an agent's, once the OS confirms you. */
+  /** `what` counts only from your own terminal, never an agent's, once the OS confirms you; each refusal names it. */
   private async asYou(context: CallContext, method: string, what: string, handle: string, revision: string): Promise<void> {
-    if (context.role !== 'cli') throw new Refused(refusal('role', '/method', 'Who is on a project changes from your own terminal, once the OS confirms you.', method));
-    await this.noAgent(context, 'Nothing changed', 'no agent changes who is on a project. Run it from your own terminal.', method);
+    if (context.role !== 'cli') throw new Refused(refusal('role', '/method', `${what} changed nothing: it counts only from your own terminal, once the OS confirms you.`, method));
+    await this.noAgent(context, `${what} changed nothing`, 'no agent does this for you. Run it from your own terminal.', method);
     const why = await this.options.services.confirmer.you(what, { handle, revision });
     if (why) throw new Refused(refusal('unconfirmed', '/method', `${what} changed nothing: the OS didn't confirm you (${why}).`, method, true));
   }
