@@ -1,0 +1,138 @@
+{
+  "name": "cooldown",
+  "item": {
+    "kind": "logic@1",
+    "params": {
+      "program": "fbc881ba0fd83b53c793ad6277333e5f926364de95a102013f06cde273728907",
+      "writes": {
+        "node": {
+          "type": "i32",
+          "count": 1
+        },
+        "speaker": {
+          "type": "i32",
+          "count": 1
+        },
+        "line": {
+          "type": "i32",
+          "count": 1
+        },
+        "choices": {
+          "type": "i32",
+          "count": 8
+        },
+        "saying": {
+          "type": "i32",
+          "count": 3
+        },
+        "said": {
+          "type": "i32",
+          "count": 3
+        },
+        "values": {
+          "type": "i32",
+          "count": 1
+        },
+        "objectives": {
+          "type": "i32",
+          "count": 4
+        },
+        "journal": {
+          "type": "i32",
+          "count": 4
+        },
+        "dropped": {
+          "type": "i32",
+          "count": 1
+        },
+        "ended": {
+          "type": "i32",
+          "count": 1
+        },
+        "moved": {
+          "type": "i32"
+        },
+        "repeats": {
+          "type": "i32"
+        }
+      },
+      "assets": [
+        "19df72ab00931766f8b00ebe06dd960dbe4a3a1407384b46fbfb7deee81c3e9b",
+        "ed93fff85bf8c042d43c731986afeda193248c44e523d1f709b17d382cf0aa3b"
+      ],
+      "step_rate": 60,
+      "budget": {
+        "fuel": 10000000,
+        "memory": 16
+      }
+    }
+  },
+  "track": [],
+  "steps": 7201,
+  "expect": {
+    "arrays": {
+      "0": {
+        "said": [
+          -1,
+          60,
+          -1
+        ],
+        "repeats": [
+          0
+        ]
+      },
+      "599": {
+        "said": [
+          -1,
+          60,
+          -1
+        ],
+        "repeats": [
+          0
+        ]
+      },
+      "600": {
+        "said": [
+          -1,
+          660,
+          -1
+        ],
+        "repeats": [
+          0
+        ]
+      },
+      "1199": {
+        "said": [
+          -1,
+          660,
+          -1
+        ]
+      },
+      "1200": {
+        "said": [
+          -1,
+          1260,
+          -1
+        ]
+      },
+      "7200": {
+        "said": [
+          -1,
+          7260,
+          -1
+        ],
+        "repeats": [
+          0
+        ],
+        "dropped": [
+          0
+        ]
+      }
+    },
+    "tolerance": "exact",
+    "names": {
+      "said": "speaker"
+    }
+  },
+  "answer": "A greeting with a 10 s cooldown asked for every second for 120 s at 60 Hz: it starts at steps 0, 600, 1200 and so on, 13 times, and no start repeats the line before it. A library that keeps no last line repeats one."
+}

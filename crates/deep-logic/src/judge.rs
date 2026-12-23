@@ -9,8 +9,8 @@ use serde_json::{json, Map, Value};
 use crate::piece::{Item, Piece};
 use crate::world::{track_of, Record, World};
 use crate::{
-    bad, bake, behave, circuit, first_party, lanes, process, roads, separation, tiles, track,
-    world, Logic,
+    bad, bake, behave, circuit, first_party, lanes, process, roads, separation, story, tiles,
+    track, world, Logic,
 };
 
 /// A first-party interface's default for a rule's param, as its pack gives it.
@@ -128,6 +128,15 @@ impl Logic {
                 &entries,
                 self.planted,
                 &rec,
+                steps,
+                rules,
+                &mut out,
+            )?;
+            story::judge(
+                &piece,
+                piece_v,
+                &entries,
+                self.planted,
                 steps,
                 rules,
                 &mut out,

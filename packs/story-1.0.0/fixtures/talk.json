@@ -1,0 +1,187 @@
+{
+  "name": "talk",
+  "item": {
+    "kind": "logic@1",
+    "params": {
+      "program": "fbc881ba0fd83b53c793ad6277333e5f926364de95a102013f06cde273728907",
+      "writes": {
+        "node": {
+          "type": "i32",
+          "count": 1
+        },
+        "speaker": {
+          "type": "i32",
+          "count": 1
+        },
+        "line": {
+          "type": "i32",
+          "count": 1
+        },
+        "choices": {
+          "type": "i32",
+          "count": 8
+        },
+        "saying": {
+          "type": "i32",
+          "count": 3
+        },
+        "said": {
+          "type": "i32",
+          "count": 3
+        },
+        "values": {
+          "type": "i32",
+          "count": 1
+        },
+        "objectives": {
+          "type": "i32",
+          "count": 4
+        },
+        "journal": {
+          "type": "i32",
+          "count": 4
+        },
+        "dropped": {
+          "type": "i32",
+          "count": 1
+        },
+        "ended": {
+          "type": "i32",
+          "count": 1
+        },
+        "moved": {
+          "type": "i32"
+        },
+        "repeats": {
+          "type": "i32"
+        }
+      },
+      "assets": [
+        "c9d52bbfebd3e3b57dd4d196096349bf8adf84934163b898b1fe2d1f1ae5d803",
+        "f4595843e451eb91e920dfdf645a842044364b5a117446d69cec87901c496bcf"
+      ],
+      "step_rate": 60,
+      "budget": {
+        "fuel": 10000000,
+        "memory": 16
+      }
+    }
+  },
+  "track": [],
+  "steps": 151,
+  "expect": {
+    "arrays": {
+      "30": {
+        "node": [
+          1
+        ],
+        "choices": [
+          200,
+          201,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1
+        ],
+        "values": [
+          1
+        ],
+        "journal": [
+          -1,
+          -1,
+          -1,
+          -1
+        ]
+      },
+      "60": {
+        "node": [
+          3
+        ],
+        "choices": [
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1
+        ],
+        "values": [
+          2
+        ],
+        "objectives": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "journal": [
+          3,
+          -1,
+          -1,
+          -1
+        ]
+      },
+      "90": {
+        "node": [
+          5
+        ],
+        "speaker": [
+          2
+        ],
+        "choices": [
+          203,
+          204,
+          205,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1
+        ]
+      },
+      "120": {
+        "node": [
+          8
+        ],
+        "objectives": [
+          0,
+          1,
+          0,
+          2
+        ],
+        "journal": [
+          1,
+          3,
+          -1,
+          -1
+        ]
+      },
+      "150": {
+        "node": [
+          11
+        ],
+        "line": [
+          111
+        ],
+        "saying": [
+          111,
+          -1,
+          -1
+        ],
+        "ended": [
+          1
+        ]
+      }
+    },
+    "tolerance": "exact",
+    "names": {
+      "choices": "listed choice",
+      "objectives": "objective"
+    }
+  },
+  "answer": "With trust at 1, node 1 lists the choice with no condition and the one asking for 1 or more, not the one asking for 2; taking the second adds 1 to trust and opens objective 3 at step 60, so node 5, entered at step 90, lists all three; the third closes objective 3, which opens objective 1, and node 11 ends the story at step 150. A library that read node 5's conditions when the talk opened lists two there."
+}

@@ -13,7 +13,7 @@ use deep_canvas_media::analysis::{loudness, model};
 use deep_canvas_media::heard::{self, Expected};
 use deep_canvas_media::mix::Player;
 use deep_canvas_media::FLICKS;
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
 use crate::evidence;
@@ -92,15 +92,15 @@ pub(crate) struct Bakes {
 }
 
 /// A line's own PCM and its mix window, with what the job needs to run on each.
-struct Scope {
-    name: &'static str,
-    pcm: Vec<f32>,
-    rate: i64,
-    channels: usize,
+pub(crate) struct Scope {
+    pub(crate) name: &'static str,
+    pub(crate) pcm: Vec<f32>,
+    pub(crate) rate: i64,
+    pub(crate) channels: usize,
 }
 
 impl Scope {
-    fn sha(&self) -> String {
+    pub(crate) fn sha(&self) -> String {
         hex(Sha256::digest(f32_bytes(&self.pcm)))
     }
 }
@@ -150,15 +150,17 @@ pub(crate) fn compared(
     )
 }
 
+pub(crate) fn transcript_of<'a>(records: &'a [Value], pcm_sha256: &str) -> Option<&'a Value> {
+    records.iter().find(|r| {
+        r["kind"] == TRANSCRIPT && r["pcm_sha256"] == pcm_sha256 && r["analyzer"] == ANALYZER
+    })
+}
+
 pub(crate) fn passes_alone(line: &Line, records: &[Value], pcm_sha256: &str) -> bool {
     let Ok(expected) = expected_of(line) else {
         return false;
     };
-    records
-        .iter()
-        .find(|r| {
-            r["kind"] == TRANSCRIPT && r["pcm_sha256"] == pcm_sha256 && r["analyzer"] == ANALYZER
-        })
+    transcript_of(records, pcm_sha256)
         .is_some_and(|transcript| compared(&expected, transcript, &line.tags, 0).matched)
 }
 
@@ -436,6 +438,13 @@ impl Hub<'_> {
         })
     }
 
+    pub(crate) fn unheard(&self, scope: &Scope, sha: &str, locale: &str) -> Map<String, Value> {
+        let _ = evidence::put(&self.scenario.evidence, &f32_bytes(&scope.pcm));
+        let job = json!({"job": TRANSCRIPT, "analyzer": ANALYZER, "pcm_sha256": sha,
+            "sample_rate": scope.rate, "channels": scope.channels, "locale": locale});
+        job.as_object().cloned().unwrap_or_default()
+    }
+
     /// The records a line's audio asset lists, read.
     fn records_of(&self, line: &Line) -> Vec<Value> {
         line.attached
@@ -507,14 +516,12 @@ impl Hub<'_> {
                 }
             };
             let sha = scope.sha();
-            let Some(rec) = records.iter().find(|r| {
-                r["kind"] == TRANSCRIPT
-                    && r["pcm_sha256"] == sha.as_str()
-                    && r["analyzer"] == ANALYZER
-            }) else {
-                let _ = evidence::put(&self.scenario.evidence, &f32_bytes(&scope.pcm));
-                j.blocked.push(json!({"code": "narration.transcript_unrun", "line": line.id, "doc": doc, "scope": scope.name, "job": TRANSCRIPT,
-                    "analyzer": ANALYZER, "pcm_sha256": sha, "sample_rate": scope.rate, "channels": scope.channels, "locale": line.locale}));
+            let Some(rec) = transcript_of(&records, &sha) else {
+                let mut unrun = json!({"code": "narration.transcript_unrun", "line": line.id, "doc": doc, "scope": scope.name});
+                for (k, v) in self.unheard(&scope, &sha, &line.locale) {
+                    unrun[k] = v;
+                }
+                j.blocked.push(unrun);
                 continue;
             };
             let said = rec["text"].as_str().unwrap_or_default();
