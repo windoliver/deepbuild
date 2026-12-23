@@ -1,0 +1,13 @@
+{
+  "scripts/proof-runs.mjs": [
+    {
+      "find": [
+        "export function removeTemporaries() {"
+      ],
+      "wrong": [
+        "export function removeTemporaries() {",
+        "  console.log(`REPORT ${JSON.stringify({ side: 'change', file: 'report.jsonl', sha256: '', bytes: 0 })}`);"
+      ]
+    }
+  ]
+}
