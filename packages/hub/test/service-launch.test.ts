@@ -34,7 +34,7 @@ it('the login service starts the hub once, with its collector, with idle collect
   expect(read[0], 'with the collector, idle collections off and no incremental marking from its launch').toMatchObject({ gc: 'function', flags: expect.arrayContaining(['--expose-gc', '--memory-reducer-gc-count=0', '--no-incremental-marking']) });
 }, 150_000);
 
-it.skipIf(process.platform === 'win32')("an undone setup unloads the login service this home loaded, and leaves another home's hub running", () => {
+it.skipIf(process.platform === 'win32')('an undone setup unloads the login service only when it is known to be the one this home loaded', () => {
   const [bin, calls] = [join(tmp, 'bin'), join(tmp, 'calls')];
   mkdirSync(bin);
   for (const manager of ['launchctl', 'systemctl']) {
@@ -56,6 +56,7 @@ it.skipIf(process.platform === 'win32')("an undone setup unloads the login servi
     expect(file.startsWith(tmp), file).toBe(true);
     expect(undone(file)).toEqual({ unloaded: true, written: false });
     expect(undone(join(tmp, 'other', basename(file)))).toEqual({ unloaded: false, written: false });
+    expect(undone('')).toEqual({ unloaded: false, written: false });
   } finally {
     vi.unstubAllEnvs();
   }
