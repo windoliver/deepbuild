@@ -150,6 +150,10 @@ impl Pass {
         !self.slots.is_empty()
     }
 
+    pub(crate) fn rest(&mut self) {
+        self.slots.iter_mut().for_each(|s| s.bind = None);
+    }
+
     pub(crate) fn new(
         march: &'static March,
         device: &Device,

@@ -656,6 +656,11 @@ impl Pass {
         }))
     }
 
+    pub(crate) fn rest(&mut self) {
+        self.targets = None;
+        self.smoke.iter_mut().for_each(|s| s.rest());
+    }
+
     fn targets(&mut self, device: &Device, size: [u32; 2], depth: &wgpu::TextureView) -> &Targets {
         let kept = (self.targets.as_ref()).is_some_and(|t| t.size == size && t.depth == *depth);
         if !kept {
