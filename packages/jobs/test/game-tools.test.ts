@@ -95,7 +95,7 @@ const spoked = (): Primitive[] => {
   return [primitive(4, marks!), primitive(1, tyre!), primitive(0, spokes!), primitive(2, rim!), primitive(3, [...turned([[0.08, 0.12], [0.09, 0]]), ...turned([[-0.09, 0], [-0.08, 0.12]])])];
 };
 const coated = { json: { materials: Array.from({ length: 5 }, (_, i) => (i ? {} : { extensions: { [CLEARCOAT]: { clearcoatFactor: 1 } } })), extensionsUsed: [CLEARCOAT] } as unknown as Glb['json'], bin: Buffer.alloc(0) };
-interface Json { nodes: (Node & { scale?: V; mesh?: number })[]; scenes: { nodes: number[] }[]; meshes: { primitives: { mode?: number; attributes?: object }[] }[]; accessors: { bufferView?: number; count?: number }[]; extensionsRequired: string[] }
+interface Json { nodes: (Node & { scale?: V; mesh?: number })[]; scenes: { nodes: number[] }[]; meshes: { primitives: { mode?: number; attributes?: object }[] }[]; accessors: { bufferView?: number; count?: number; sparse?: object }[]; extensionsRequired: string[] }
 function changed(bytes: Buffer, change: (json: Json) => void): Buffer {
   const { json, bin } = readGlb(bytes);
   const own = Object.assign(json as unknown as Json, { extensionsRequired: [] });
@@ -198,6 +198,7 @@ describe('asset.game makes a car over its triangle budget into a set that keeps 
     const refusal = (change: Parameters<typeof changed>[1]): string | undefined => answered('parts.join', 'game-parts@1.0.0', {}, { mesh: changed(car(), change) }).refused;
     expect(refusal(({ meshes }) => { meshes[0]!.primitives[0]!.mode = 5; })).toMatch(/body.*triangle list/);
     expect(refusal(({ accessors, extensionsRequired }) => { delete accessors[0]!.bufferView; extensionsRequired.push('KHR_draco_mesh_compression'); })).toMatch(/KHR_draco_mesh_compression.*uncompressed/);
+    expect(refusal(({ accessors }) => { accessors[0]!.sparse = { count: 1, indices: { bufferView: 0, componentType: 5123 }, values: { bufferView: 0 } }; })).toMatch(/body.*sparse/);
   });
 
   it('counts a wheel node that draws nothing as a missing wheel', () => {
