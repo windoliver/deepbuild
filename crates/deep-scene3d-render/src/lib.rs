@@ -2876,7 +2876,6 @@ impl Renderer {
         }
         (u.shafts, u.shaft_lights) = shafts::uniform(scene, &policy.shaded, &local_of);
         u.shafts = self.shafts_kept(scene, u.shafts);
-        self.shafting = u.shafts[2] > 0.0;
         // The fill lights at this view (#1634), by the policy's order, for their clusters' pass.
         let ordering = web_time::Instant::now();
         let mut order = light::fill_order(&scene.lights, scores);

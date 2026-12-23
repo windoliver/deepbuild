@@ -840,11 +840,13 @@ impl crate::Renderer {
         read.unwrap_or_else(|| vec![[0.0, 0.0, 0.0, 1.0]; at.len()])
     }
 
-    pub(crate) fn shafts_kept(&self, scene: &Scene, shafts: [f32; 4]) -> [f32; 4] {
-        match self.froxel_region.filter(|_| holds_sky(scene)) {
+    pub(crate) fn shafts_kept(&mut self, scene: &Scene, shafts: [f32; 4]) -> [f32; 4] {
+        let kept = match self.froxel_region.filter(|_| holds_sky(scene)) {
             Some(_) => [0.0; 4],
             None => shafts,
-        }
+        };
+        self.shafting = kept[2] > 0.0;
+        kept
     }
 
     pub(crate) fn plan_volumes<'s>(&mut self, scene: &'s Scene) -> Plan<'s> {

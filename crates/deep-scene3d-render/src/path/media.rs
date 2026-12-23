@@ -1,7 +1,8 @@
 use deep_canvas_scene3d::medium::{records, Field, Medium, Overflow, Region};
 use deep_canvas_scene3d::scene::Scene;
+use deep_gpu::device::Device;
 
-use crate::path::{v4, Failure};
+use crate::path::{read_back, v4, Failure};
 
 pub(crate) const HALF_HEIGHT: u32 = 16_384;
 pub(crate) const REMOVED: u32 = 32_768;
@@ -122,7 +123,18 @@ impl Media {
         self.items.len()
     }
 
-    pub(crate) fn broken(&self, word: u32) -> Option<Failure> {
+    pub(crate) fn unbroken(
+        &self,
+        device: &Device,
+        ids: &wgpu::Buffer,
+        after: u64,
+    ) -> Result<(), Failure> {
+        let told: Vec<u32> = read_back(device, ids, after, 4);
+        let broken = told.first().and_then(|word| self.broken(*word));
+        broken.map_or(Ok(()), Err)
+    }
+
+    fn broken(&self, word: u32) -> Option<Failure> {
         let code = match word >> 30 {
             1 => "majorant_exceeded",
             2 => "tracking_unfinished",

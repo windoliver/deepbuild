@@ -143,6 +143,7 @@ struct Run<'a> {
     picture: &'a str,
     frames: usize,
     assets: Value,
+    planted: Option<&'a str>,
 }
 
 impl<'a> Run<'a> {
@@ -153,6 +154,7 @@ impl<'a> Run<'a> {
             picture: "linear",
             frames: 1,
             assets: Value::Null,
+            planted: None,
         }
     }
 
@@ -197,7 +199,7 @@ impl<'a> Run<'a> {
                 self.call(shot, &path, doc)
             })
             .collect();
-        let means = answers(&dir, &calls)
+        let means = answers(&dir, &calls, self.planted)
             .into_iter()
             .map(|reply| self.mean_of(&dir, &reply).ok_or(reply))
             .collect();
@@ -258,9 +260,10 @@ impl<'a> Run<'a> {
 
 const PROGRAMS: [&str; 2] = ["the reference", "a final"];
 
-fn answers(dir: &Path, calls: &[Value]) -> Vec<Value> {
+fn answers(dir: &Path, calls: &[Value], planted: Option<&str>) -> Vec<Value> {
     let mut child = Command::new(env!("CARGO_BIN_EXE_deep-gpu"))
         .arg("run")
+        .args(planted.into_iter().flat_map(|name| ["--planted", name]))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()
@@ -657,6 +660,35 @@ fn a_detailed_smoke_far_from_the_eye_is_drawn_as_it_is_from_near() {
 }
 
 #[test]
+fn a_smoke_denser_than_its_bound_stops_a_final_in_whichever_tile_it_stands() {
+    let dense: Vec<u8> = [1.0_f32; 8].iter().flat_map(|v| v.to_le_bytes()).collect();
+    let (sha, kept) = kept_grid("tile", &dense);
+    let mut puff = smoke(&sha, 2, 0.06);
+    puff.1["at"] = json!({"pos": [0.465, 0, 0]});
+    let doc = document(vec![
+        straight_on(0.05, 40.0, 5.0),
+        sky(SKY),
+        gray(),
+        block("aside", [1.0; 3], [30.0, 0.0, 0.0]),
+        puff,
+    ]);
+    let [right, planted] = [None, Some("majorant_half_height")].map(|planted| {
+        let run = Run {
+            side: 1100,
+            assets: json!({sha.clone(): kept}),
+            planted,
+            ..Run::of("tile")
+        };
+        run.replies(&[(Shot::Final(1), doc.clone())]).remove(0)
+    });
+    let _ = std::fs::remove_file(&kept);
+    assert!(right.is_ok(), "a right bound: {right:?}");
+    let told = planted.expect_err("a bound at half the density stops the final");
+    let named = [&told["code"], &told["item"]];
+    assert_eq!(named, ["majorant_exceeded", "smoke"], "{told}");
+}
+
+#[test]
 fn a_fog_its_camera_leaves_out_of_a_final_takes_the_suns_light_and_nothing_from_the_view() {
     let wide = |id, sigma_a| {
         let mut fog = fog(id, 2.0, sigma_a, [0.0; 3]);
@@ -814,6 +846,13 @@ fn a_fog_volume_is_drawn_whole_wherever_its_camera_stands() {
         ("60 m of a deep fog", from(60.0), None, deep(), 0.238),
         ("150 m of a deep fog", from(150.0), None, deep(), 0.598),
         ("300 m of a deep fog", from(300.0), None, deep(), 1.198),
+        (
+            "a wall behind a hair over 100 m of fog",
+            from(300.0),
+            None,
+            absorbing("box", 100.000_001, 0.01, 60.0),
+            1.0,
+        ),
         (
             "a fog with no end",
             from(300.0),

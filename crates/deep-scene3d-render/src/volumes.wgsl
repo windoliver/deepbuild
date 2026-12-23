@@ -108,7 +108,7 @@ fn froxel_edge(k: f32) -> f32 {
 fn froxel_place(depth: f32) -> f32 {
     let even = env.froxel_span.y;
     let d = depth - env.froxel_span.x;
-    if d <= env.froxel.w || env.froxel_span.z <= 0.0 {
+    if d <= env.froxel.w || env.froxel_span.z < 1e-4 {
         return d * even / env.froxel.w - 1.0;
     }
     let k = even + floor(log2(d / env.froxel.w) / env.froxel_span.z);

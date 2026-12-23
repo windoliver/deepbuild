@@ -1543,6 +1543,7 @@ pub(crate) fn play(
             row.put("selection", presented);
             if let Some(bytes) = drawn.gpu_bytes {
                 row.put("gpu_bytes", bytes);
+                crate::finals::report_memory(finals.as_ref(), &mut row);
             }
             let hdr_texels = hdr_headroom.and_then(|_| crate::hdr::read(app));
             if args.export {
@@ -1688,13 +1689,11 @@ pub(crate) fn play(
     let (msaa, render_targets, mirror_px) = session3::render_targets(app);
     let receipt = view3d_reply::with_rays(args.receipt, receipt, app);
     session3::close(app);
-    if let Err(r) = result {
-        return Err(view3d_reply::with_imports(r, args.imports, &import_report));
-    }
     let receipt = match finals {
-        Some(f) => f.end(receipt)?,
-        None => receipt,
-    };
+        Some(f) => f.end(result, receipt),
+        None => result.map(|()| receipt),
+    }
+    .map_err(|r| view3d_reply::with_imports(r, args.imports, &import_report))?;
     let below = args.surface.scale < 1.0 && !noop;
     let early = below && app.planted == Some(Planted::StatusBeforeUpscale);
     let internal = if below {

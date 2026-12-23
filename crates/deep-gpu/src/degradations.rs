@@ -311,6 +311,7 @@ mod tests {
             memory: 0,
             test: true,
             ray_class: None,
+            clock: None,
         }
     }
 

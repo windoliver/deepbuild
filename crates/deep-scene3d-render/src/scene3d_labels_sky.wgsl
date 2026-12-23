@@ -234,6 +234,7 @@ fn sky_fields(d: vec3<f32>, bodies: bool) -> vec3<f32> {
 // What the background shows along `d` from the eye: the environment (on its ground when it has
 // one, at its blur) or the sky's own fields, at the background's own intensity, which scales
 // nothing the environment lights (#1992).
+@group(1) @binding(19) var air: texture_2d_array<f32>;
 const AIR_SKY: vec2<f32> = vec2<f32>(192.0, 104.0);
 const AIR_SLICE: vec2<f32> = vec2<f32>(32.0, 32.0);
 const AIR_SLICES: f32 = 16.0;

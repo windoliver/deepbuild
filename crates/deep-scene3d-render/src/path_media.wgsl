@@ -69,7 +69,7 @@ fn tell_broken(kind: u32, m: u32, cell: vec3<i32>) {
     if medium_row(m, 8u).x == FIELD_GRID {
         index = medium_cell_index(m, cell);
     }
-    ids_out[params.size.x * params.size.y] = (kind << 30u) | (m << 24u) | index;
+    ids_out[params.tile.x * params.tile.y] = (kind << 30u) | (m << 24u) | index;
 }
 
 fn fog_hash(p: vec3<i32>, seed: u32) -> f32 {
