@@ -126,6 +126,7 @@ fn shade_service(doc: &Value, assets: &BTreeMap<String, PathBuf>) -> Service {
             doc["arrays"] = Value::Object(written.collect());
         }
         deep_canvas_physics::written::write(&mut doc, t, None);
+        logic_mesh::write_skins(&mut doc, None, t);
         let read = |sha: &str| std::fs::read(assets.get(sha)?).ok();
         let sealed = crate::view3d_args::pack_sealed().map_err(|e| e.to_string())?;
         let fills = Fills {
@@ -344,6 +345,7 @@ impl Baked {
             memo.borrow_mut().logic_bakes.clone_from(&self.meshed);
         }
         if self.arrays.is_empty() {
+            logic_mesh::write_skins(doc, None, t);
             return;
         }
         for (form, array) in self.arrays.iter().filter(|(_, a)| !a.linear) {

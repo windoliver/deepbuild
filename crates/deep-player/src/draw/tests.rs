@@ -11,6 +11,8 @@ const MAP: &[u8] = include_bytes!("../../../deep-canvas-scene3d/fixtures/pillow-
 const OVERLAY_FRAME: &str =
     include_str!("../../../../tests/acceptance/3807/fixtures/overlay-frame.json");
 const CLEAR_RIGHT_HALF: &[u8] = include_bytes!("../../fixtures/clear-right-half-4x4.png");
+const FOUR_POINTS_5_CM_LOWER_A_STEP: &[u8] =
+    include_bytes!("../../../deep-canvas-scene3d/fixtures/four-points-5-cm-lower-a-step.wasm");
 const WIDE: usize = 640;
 const HIGH: usize = 480;
 const COLS: usize = 33;
@@ -231,4 +233,45 @@ fn an_overlay_frames_soft_edge_keeps_its_color_where_nothing_lies_under_it() {
         near && (32..255).contains(&edge[3]),
         "the tag's partly covered lower edge keeps its color: inside {inside:?}, edge {edge:?}"
     );
+}
+
+#[test]
+fn a_sheet_a_logic_program_lowers_is_drawn_where_the_program_put_it() {
+    let sha = sha256_hex(FOUR_POINTS_5_CM_LOWER_A_STEP);
+    let mut doc = on_a_writer_layer(json!({
+        "format": 1, "id": "sheet", "profile": "scene", "title": "A sheet",
+        "description": "A logic program lowers a sheet.",
+        "size": [320, 240], "camera": "cam", "seed": 1, "transport": {"span": "1s"},
+        "requires": {"modules": {"scene3d": "^1", "logic": "^1"}},
+        "items": {
+            "cam": {"kind": "camera@1", "params": {"projection": "perspective", "position": [0.5, 1, 6], "target": [0.5, 1, 0], "fov": 45}},
+            "weaver": {"kind": "logic@1", "params": {"program": sha, "step_rate": 60, "writes": {"points": {"type": "vec3", "count": 4}}}},
+            "sheet": {"kind": "plate@1", "params": {"grid": [1, 1], "size": [1, 1], "two_sided": true, "paint": {"fill": {"role": "ink"}}}},
+            "drape": {"kind": "mesh.logic@1", "params": {"skin": {"logic": "weaver", "positions": "points", "item": "sheet"}}},
+        },
+    }));
+    for (id, item) in doc["items"].as_object_mut().expect("items") {
+        for field in ["id", "name", "order"] {
+            item[field] = json!(id);
+        }
+    }
+    let store = Arc::new(deep_images::Store::memory());
+    store.hold(FOUR_POINTS_5_CM_LOWER_A_STEP.to_vec());
+    let mut played = played(&doc, &store);
+    let mut draw = Draw::new(store);
+    let heights = [0, FLICKS / 2].map(|t| {
+        played.frame(t);
+        let size = [WIDE as u32, HIGH as u32];
+        let Frame::Scene(scene, ..) = draw.frame(&played, size, &Maps::new(), None) else {
+            panic!("a 3D frame");
+        };
+        let mut solids = scene.layers.iter().flat_map(|l| &l.solids);
+        let sheet = solids
+            .find(|s| s.id == "sheet")
+            .expect("the sheet is drawn");
+        let points = &sheet.mesh.as_ref().expect("the sheet's mesh").positions;
+        let highest = points.iter().map(|p| p[1] + sheet.model[1][3]);
+        (highest.fold(f64::MIN, f64::max) * 100.0).round() / 100.0
+    });
+    assert_eq!(heights, [1.95, 0.45]);
 }

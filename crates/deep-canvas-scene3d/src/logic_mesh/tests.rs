@@ -183,3 +183,29 @@ fn a_skin_more_than_10_km_from_its_item_hides_for_that_step() {
         json!([[0, 0, 0], [0, 1, 0]])
     );
 }
+
+#[test]
+fn a_document_whose_skins_were_drawn_at_one_time_draws_them_at_another_as_a_fresh_one_does() {
+    let up_there = |y: i32| json!([[0, y, 0], [0, y + 1, 0]]);
+    let rope = json!({"rope": {"kind": "tube@1", "at": {"pos": [0, 12_000, 0]}, "parent": "mast",
+        "params": {"path": [[0, 0, 0], [0, 1, 0]], "radius": 0.05}}});
+    let named = json!({"logic": "l", "positions": "p", "item": "rope"});
+    let (mut fresh, _) = skinned(named, up_there(12_000), rope);
+    let steps = fresh["arrays"]["l.p"]["steps"].as_array_mut();
+    let steps = steps.expect("the array's steps");
+    for (step, y) in [(1, 40_000), (2, 12_001)] {
+        let rows = up_there(y);
+        steps.push(json!({"step": step, "changed": [[0, 2]], "values": [[0, rows]]}));
+    }
+    let every = fresh["arrays"]["l.p"]["every"].as_i64().expect("a step");
+    let drawn = |doc: &Value, step: i64| {
+        let mut doc = doc.clone();
+        write_skins(&mut doc, None, step * every);
+        doc
+    };
+    let shown = |step: i64| drawn(&fresh, step)["items"]["rope"]["visible"] != false;
+    assert_eq!([0, 1, 2].map(shown), [true, false, true]);
+    for [before, step] in [[0, 2], [1, 2], [2, 1]] {
+        assert_eq!(drawn(&drawn(&fresh, before), step), drawn(&fresh, step));
+    }
+}

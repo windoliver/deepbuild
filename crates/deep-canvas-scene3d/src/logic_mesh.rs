@@ -6,7 +6,7 @@ use deep_canvas::columns::{self, Read};
 use deep_canvas::document::{elements_in, entries_in, Issue};
 use deep_canvas::grammar::spread;
 use deep_canvas::registry::lists::SealedEntry;
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 
 use crate::geom::{add, box_of, cross, dot, sub, unit, Chunk, Mesh, V3};
 use crate::spec::{from_default, Spec as KindSpec};
@@ -734,7 +734,13 @@ pub struct Skin {
     lattice: Option<Value>,
 }
 
-type Target = (String, Value, bool);
+type Target = (String, Value);
+
+const UNSKINNED: &str = "before_its_skin";
+
+fn before_its_skin(item: &Value) -> Value {
+    item.get(UNSKINNED).unwrap_or(item).clone()
+}
 
 impl Skin {
     pub fn read(id: &str, item: &Value) -> Option<Skin> {
@@ -752,6 +758,11 @@ impl Skin {
 
     pub fn form(&self) -> String {
         format!("{}.{}", self.logic, self.positions)
+    }
+
+    fn on(&self) -> String {
+        let own = || format!("{}.auto", self.own);
+        self.item.clone().unwrap_or_else(own)
     }
 
     fn first(array: &dyn Steps) -> Vec<V3> {
@@ -799,13 +810,11 @@ impl Skin {
     }
 
     fn target(&self, doc: &Value, array: &dyn Steps) -> Option<Target> {
-        match &self.item {
-            Some(id) => Some((id.clone(), doc.get("items")?.get(id)?.clone(), false)),
-            None => {
-                let built = self.built_for(doc, &Skin::first(array))?;
-                Some((format!("{}.auto", self.own), built, true))
-            }
-        }
+        let item = match &self.item {
+            Some(id) => before_its_skin(doc.get("items")?.get(id)?),
+            None => self.built_for(doc, &Skin::first(array))?,
+        };
+        Some((self.on(), item))
     }
 
     fn origin(item: &Value) -> V3 {
@@ -814,7 +823,7 @@ impl Skin {
         [part(0), part(1), part(2)]
     }
 
-    fn lattice(doc: &Value, (id, item, _): &Target) -> Option<(&'static str, u64)> {
+    fn lattice(doc: &Value, (id, item): &Target) -> Option<(&'static str, u64)> {
         let kind = LATTICES
             .into_iter()
             .find(|k| item.get("kind") == Some(&json!(k)))?;
@@ -876,8 +885,8 @@ pub fn skins(doc: &Value) -> BTreeSet<String> {
         .collect()
 }
 
-pub fn write_skins(doc: &mut Value, logic: Option<&Arrays>, t: i64) {
-    let mut writes = Vec::new();
+pub fn skins_drawn(doc: &Value, logic: Option<&Arrays>, t: i64) -> Map<String, Value> {
+    let mut out = Map::new();
     for (id, item) in meshes(doc) {
         let Some(skin) = Skin::read(id, item) else {
             continue;
@@ -904,32 +913,37 @@ pub fn write_skins(doc: &mut Value, logic: Option<&Arrays>, t: i64) {
         let lost = m.hidden.iter().any(|h| *h);
         let hidden = lost || m.values.chunks(3).any(|p| far(p, origin).is_some());
         let positions: Vec<Value> = m.values.chunks(3).map(|p| json!(p)).collect();
-        writes.push((target, kind == "tube@1", hidden, positions));
-    }
-    let Some(items) = doc.get_mut("items").and_then(Value::as_object_mut) else {
-        return;
-    };
-    for ((id, built, auto), path, hidden, positions) in writes {
-        if auto {
-            items.entry(id.clone()).or_insert(built);
-        }
-        let Some(item) = items.get_mut(&id).and_then(Value::as_object_mut) else {
+        let (id, own) = target;
+        let mut item = out.remove(&id).unwrap_or_else(|| own.clone());
+        let Some(fields) = item.as_object_mut() else {
             continue;
         };
+        fields.insert(UNSKINNED.into(), own);
         if hidden {
-            item.insert("visible".into(), Value::Bool(false));
-            continue;
-        }
-        item.remove("at");
-        item.remove("parent");
-        if path {
-            if let Some(params) = item.get_mut("params").and_then(Value::as_object_mut) {
+            fields.insert("visible".into(), Value::Bool(false));
+        } else {
+            fields.remove("at");
+            fields.remove("parent");
+            if kind != "tube@1" {
+                fields.insert("skin".into(), json!({ "positions": positions }));
+            } else if let Some(Value::Object(params)) = fields.get_mut("params") {
                 params.insert("path".into(), Value::Array(positions));
             }
-        } else {
-            item.insert("skin".into(), json!({ "positions": positions }));
         }
+        out.insert(id, item);
     }
+    out
+}
+
+pub fn write_skins(doc: &mut Value, logic: Option<&Arrays>, t: i64) {
+    let drawn = skins_drawn(doc, logic, t);
+    if let Some(items) = doc.get_mut("items").and_then(Value::as_object_mut) {
+        items.extend(drawn);
+    }
+}
+
+pub fn skinned(doc: &Value) -> impl Iterator<Item = (&String, String)> {
+    meshes(doc).filter_map(|(id, mesh)| Some((id, Skin::read(id, mesh)?.on())))
 }
 
 pub fn drawn_at(doc: &Value, id: &str, item: &Value, t: i64) -> Vec<(u32, Vec<V3>, Vec<u32>)> {

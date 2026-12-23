@@ -187,7 +187,8 @@ impl Draw {
             Some(program)
                 if stood.is_none()
                     && doc.get("size") == Some(&serde_json::json!(px))
-                    && !deep_canvas_physics::written::writes(doc) =>
+                    && !deep_canvas_physics::written::writes(doc)
+                    && deep_canvas_scene3d::logic_mesh::skins(doc).is_empty() =>
             {
                 let look = deep_play::scene::exposed(doc, look);
                 deep_canvas_scene3d::scene::evaluate_posed(

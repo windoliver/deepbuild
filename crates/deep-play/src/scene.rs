@@ -71,6 +71,7 @@ pub fn evaluate_held(
 fn written_at(doc: &Value, t: i64) -> Map<String, Value> {
     let mut items = deep_canvas_physics::skin::drawn(doc, t);
     deep_canvas_physics::written::readout_items(doc, t, &mut items);
+    items.extend(deep_canvas_scene3d::logic_mesh::skins_drawn(doc, None, t));
     items
 }
 
