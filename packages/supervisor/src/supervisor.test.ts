@@ -53,6 +53,22 @@ test('a clean run forgotten past the newest 64 still answers status and cleanup 
   });
 }, 180_000);
 
+test('a run can be read, found alive and stopped from the moment its start resolves', async () => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'supervisor-')));
+  dirs.push(dir);
+  await supervised({ dir }, async (sup) => {
+    const started = async (run: string): Promise<string> => {
+      expect((await sup.start({ run, argv: [process.execPath, '-e', 'setTimeout(() => {}, 10_000)'], cwd: dir, grant: { read: [process.execPath] } })).status).toBe('started');
+      return run;
+    };
+    expect(await sup.read(await started('run:READ'), 5000), 'its first process is read').toHaveLength(1);
+    expect(await sup.lives(await started('run:LIVES')), 'it is found alive').toBe(true);
+    const stopped = await started('run:STOPPED');
+    await sup.signal(stopped, 'SIGTERM');
+    expect((await sup.wait(stopped)).signal, 'the stop reaches it').toBe('SIGTERM');
+  });
+}, 60_000);
+
 // The denial stream filters by the subsystem macOS's sandbox reports carry, so `log` isn't sent every message the
 // machine writes. On a macOS whose reports carry another one (planted here: the filter names a subsystem no report
 // has) the canary never shows through it, so a stream on each wider filter warms beside it (#2977). Without a wider
