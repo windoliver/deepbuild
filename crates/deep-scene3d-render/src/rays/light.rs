@@ -16,12 +16,13 @@ const STUB: &str = "fn traced_seen(slot: u32) -> f32 {\n    return -1.0;\n}";
 const TRACED: &str = "fn traced_seen(slot: u32) -> f32 {
     return light_seen(rays.lights[slot], leaving(hit_at, hit_n), hit_n, hit_h, slot);
 }";
-const RENAMED: [(&str, &str); 5] = [
+const RENAMED: [(&str, &str); 6] = [
     ("pattern", "ray_pattern"),
     ("cut_hides", "ray_cut_hides"),
     ("Surface", "RaySurface"),
     ("COLORED", "RAY_COLORED"),
     ("CUT", "RAY_CUT"),
+    ("PUSH_STEP", "RAY_PUSH_STEP"),
 ];
 const REFLECTIONS: u32 = 1;
 const GI: u32 = 2;

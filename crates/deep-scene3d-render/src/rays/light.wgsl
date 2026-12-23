@@ -111,7 +111,7 @@ fn hit_light(in0: MeshOut, toward: vec3<f32>, second: bool) -> vec3<f32> {
         op_lobes[4].w = 0.0;
         op_lobes_on = true;
     }
-    let s = with_lobes(in, n, surface_of(in, normalize(in.object_n)));
+    let s = with_lobes(in, n, surface_of(in, normalize(in.object_n.xyz)));
     if (in.flags & UNLIT) != 0u {
         return s.base + in.emission.rgb;
     }
@@ -205,9 +205,9 @@ fn ray_light_fs(@builtin(position) pos: vec4<f32>) -> LightOut {
     if d <= 0.0 {
         return out;
     }
-    let p = world_at(px, d);
-    let to_eye = select(normalize(rays.eye.xyz), normalize(rays.eye.xyz - p), rays.eye.w > 0.5);
     let texel = textureLoad(normal_t, px, 0);
+    let p = stood(px, d, texel.xyz);
+    let to_eye = select(normalize(rays.eye.xyz), normalize(rays.eye.xyz - p), rays.eye.w > 0.5);
     var n = normalize(texel.xyz);
     n = select(n, -n, dot(n, to_eye) < 0.0);
     let origin = leaving(p, n);

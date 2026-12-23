@@ -19,6 +19,7 @@ const WIDER_THAN_A_PIXEL: f64 = 0.7;
 const EVEN: f32 = 1.0 / 0.282095;
 const SHEEN_ALIKE: f64 = 0.1;
 const HAIR_ALIKE: f64 = 0.4;
+const PLASTER_ALIKE: f64 = 0.03;
 
 struct Light {
     name: &'static str,
@@ -155,6 +156,10 @@ fn balls(materials: &[&Value]) -> (Value, [usize; 2]) {
 }
 
 fn frame(device: &Device, doc: &Value, lit_by: Option<[f32; 2]>) -> Vec<u8> {
+    frame_after(0, device, doc, lit_by)
+}
+
+fn frame_after(earlier: usize, device: &Device, doc: &Value, lit_by: Option<[f32; 2]>) -> Vec<u8> {
     let look = json!({"roles": {"accent": "#1aa3c8", "ground": "#000000"}, "ao": "none"});
     let look = Look3::read(&look).expect("the look");
     let size = [0, 1].map(|k| doc["size"][k].as_u64().expect("the size") as u32);
@@ -166,7 +171,11 @@ fn frame(device: &Device, doc: &Value, lit_by: Option<[f32; 2]>) -> Vec<u8> {
     let mut scene = frames.scene().clone();
     scene.grids = lit_by.map(|even| (grid(even), 1.0)).into_iter().collect();
     let mut renderer = Renderer::new(device, Planted::default());
-    draw_offscreen(device, &mut renderer, &scene, &look, None).expect("the frame")
+    let mut draw = || draw_offscreen(device, &mut renderer, &scene, &look, None).expect("a frame");
+    for _ in 0..earlier {
+        draw();
+    }
+    draw()
 }
 
 fn sheet(device: &Device, materials: &[&Value], light: &Light) -> Vec<u8> {
@@ -469,37 +478,128 @@ fn no_outline_flashes_on_the_side_away_from_a_sun_behind_the_part() {
 fn a_lamp_behind_a_part_lights_the_outline_pixels_that_lean_away_from_the_eye() {
     let gpu = gpu();
     let device = gpu.device();
-    let drawn = |params: Value, light: Value| -> Vec<u8> {
+    let mut wrong = Vec::new();
+    for (view, eye, perspective) in [
+        ("straight along an axis", [0.0, 0.0, 8.0], false),
+        ("from one side and above", [4.4, 3.2, 5.8], false),
+        ("in perspective", [4.4, 3.2, 5.8], true),
+    ] {
+        let [x, y, z] = eye.map(|c: f64| c / eye.iter().map(|c| c * c).sum::<f64>().sqrt());
+        let toward_the_eye = json!([y.asin().to_degrees(), (-x).atan2(-z).to_degrees(), 0]);
+        let from_the_eye = json!([-y.asin().to_degrees(), x.atan2(z).to_degrees(), 0]);
+        let camera = if perspective {
+            json!({"cam": {"kind": "camera@1", "params": {"position": eye, "target": [0, 0, 0], "fov": 20, "near": 0.05}}})
+        } else {
+            viewed_from(eye, [0.0, 0.0, 0.0], 2.2)
+        };
+        let drawn = |params: Value, around: Value| -> Vec<u8> {
+            let items = json!({
+                "part": of(&params, &json!({})),
+                "ball": {"kind": "ball@1", "params": {"radius": 1, "segments": 16}, "at": {"rot": [20, 35, 10]}, "material": "part"},
+            });
+            let doc = scene([512, 512], 2.2, &[&items, &around, &camera]);
+            let shown = frame(&device, &doc, None);
+            shown.iter().skip(1).step_by(4).copied().collect()
+        };
+        let blinding = if perspective {
+            json!({"kind": "light.point@1", "params": {"power": 1e8, "range": 1000}, "at": {"pos": eye}})
+        } else {
+            json!({"kind": "light.sun@1", "params": {"illuminance": 1e5, "shadow": false}, "at": {"rot": from_the_eye}})
+        };
+        let black_where_it_leans = drawn(
+            json!({"base_color": [1, 1, 1, 1], "roughness": 1, "specular_level": 0}),
+            json!({"light": blinding, "sky": sky(&json!({"top": [1, 1, 1, 1], "low": [1, 1, 1, 1]}))}),
+        );
+        let lit = drawn(
+            json!({"base_color": [1, 1, 1, 1], "metallic": 1, "roughness": 0.1}),
+            json!({"lamp": {"kind": "light.area@1", "at": {"pos": [-4.0 * x, -4.0 * y, -4.0 * z], "rot": toward_the_eye},
+                "params": {"shape": "rect", "size": [4, 4], "power": PI * 16.0, "range": 1000}}}),
+        );
+        let outline: Vec<u8> = (lit.iter().zip(&black_where_it_leans))
+            .filter(|(_, seen)| **seen <= WITHIN)
+            .map(|(green, _)| *green)
+            .collect();
+        let dark = outline.iter().filter(|green| **green < 60).count();
+        println!("{view}: {dark} of {} are dark", outline.len());
+        if outline.len() < 100 || dark * 50 > outline.len() {
+            wrong.push(format!(
+                "seen {view}, {dark} of the {} pixels that lean away from the eye are dark",
+                outline.len()
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn a_velvet_part_shows_no_bright_line_where_a_lamp_sets() {
+    let gpu = gpu();
+    let device = gpu.device();
+    let size = 1024;
+    let velvet = of(
+        &json!({"base_color": [0, 0, 0, 1], "roughness": 1, "specular_level": 0}),
+        &json!({"sheen": {"weight": 1, "color": [1, 1, 1], "roughness": 0.5}}),
+    );
+    let lamps = [
+        ("a panel", [3.0, 1.2], [-2.0, 2.6, 2.4], -41, 14.4),
+        ("a strip light", [2.0, 0.01], [0.0, 1.6, 0.9], -70, 4.0),
+    ];
+    let mut wrong = Vec::new();
+    for (name, wide, at, turn, power) in lamps {
         let items = json!({
-            "part": of(&params, &json!({})),
-            "ball": {"kind": "ball@1", "params": {"radius": 1, "segments": 16}, "at": {"rot": [20, 35, 10]}, "material": "part"},
+            "velvet": velvet,
+            "ball": {"kind": "ball@1", "params": {"radius": 1, "segments": 192}, "material": "velvet"},
+            "lamp": {"kind": "light.area@1", "params": {"shape": "rect", "size": wide, "power": PI * power, "range": 1000},
+                "at": {"pos": at, "rot": [turn, 0, 0]}},
         });
-        let shown = frame(&device, &scene([512, 512], 2.2, &[&items, &light]), None);
-        shown.iter().skip(1).step_by(4).copied().collect()
-    };
-    let leaning = drawn(
-        json!({"base_color": [1, 1, 1, 1], "roughness": 1, "specular_level": 0}),
-        json!({"sun": {"kind": "light.sun@1", "params": {"illuminance": PI, "shadow": false}, "at": {"rot": [180, 0, 0]}}}),
+        let drawn = frame(&device, &scene([size, size], 2.2, &[&items]), None);
+        let green = |x: usize, y: usize| drawn[(y * size + x) * 4 + 1];
+        let on_the_ball = |k: usize| k as f64 + 0.5 - size as f64 / 2.0;
+        let mut on_a_line = 0;
+        for (x, y) in (0..size * size).map(|i| (i % size, i / size)) {
+            if on_the_ball(x).hypot(on_the_ball(y)) > 0.43 * size as f64 {
+                continue;
+            }
+            let beside = green(x - 3, y).max(green(x + 3, y));
+            let above = green(x, y - 3).max(green(x, y + 3));
+            on_a_line += usize::from(green(x, y) > beside.min(above).saturating_add(3));
+        }
+        let brightest = drawn.iter().skip(1).step_by(4).max();
+        if on_a_line > 0 || brightest <= Some(&100) {
+            wrong.push(format!(
+                "under {name} {on_a_line} pixels of a velvet ball stand out from what lies on both sides of them"
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn a_velvet_part_facing_the_eye_keeps_its_sheen_in_every_pixel() {
+    let gpu = gpu();
+    let velvet = of(
+        &json!({"base_color": [0, 0, 0, 1], "roughness": 1, "specular_level": 0}),
+        &json!({"sheen": {"weight": 1, "color": [1, 1, 1], "roughness": 1}}),
     );
-    let lit = drawn(
-        json!({"base_color": [1, 1, 1, 1], "metallic": 1, "roughness": 0.1}),
-        json!({"lamp": {"kind": "light.area@1", "at": {"pos": [0, 0, -4], "rot": [180, 0, 0]},
-        "params": {"shape": "rect", "size": [4, 4], "power": PI * 16.0, "range": 1000}}}),
-    );
-    let outline: Vec<u8> = (lit.iter().zip(&leaning))
-        .filter(|(_, leans)| **leans > WITHIN)
-        .map(|(green, _)| *green)
-        .collect();
-    let dark = outline.iter().filter(|green| **green < 60).count();
+    let items = json!({
+        "velvet": velvet,
+        "ball": {"kind": "ball@1", "params": {"radius": 1, "segments": 64}, "material": "velvet"},
+        "sun": {"kind": "light.sun@1", "params": {"illuminance": PI, "shadow": false}, "at": {"rot": [-60, 0, 0]}},
+    });
+    let camera = viewed_from([4.4, 3.2, 5.8], [0.0, 0.0, 0.0], 0.001);
+    let doc = scene([256, 256], 0.001, &[&items, &camera]);
+    let drawn = frame(&gpu.device(), &doc, None);
+    let greens = || drawn.iter().skip(1).step_by(4).copied();
+    let [least, most] = [greens().min(), greens().max()].map(|g| g.unwrap_or(0));
+    let lost = greens().filter(|g| g.abs_diff(most) > WITHIN).count();
     assert!(
-        outline.len() > 100 && dark * 10 < outline.len(),
-        "{dark} of the {} pixels that lean away from the eye are dark",
-        outline.len()
+        most > 60 && lost == 0,
+        "over a millimetre that faces the eye the sheen reads {least} to {most}, and {lost} pixels lose it"
     );
 }
 
 #[test]
-fn a_lamp_lights_a_sheen_and_hair_as_the_small_lamps_that_fill_it_do() {
+fn a_lamp_lights_a_sheen_hair_and_a_rough_diffuse_as_the_small_lamps_that_fill_it_do() {
     let gpu = gpu();
     let device = gpu.device();
     let size = 128;
@@ -525,12 +625,19 @@ fn a_lamp_lights_a_sheen_and_hair_as_the_small_lamps_that_fill_it_do() {
         black(json!({"sheen": {"weight": 1, "color": [1, 1, 1], "roughness": roughness}}))
     };
     let hair = |roughness: f64| black(json!({"hair": {"melanin": 0, "roughness": roughness}}));
+    let plaster = of(
+        &json!({"base_color": [0.8, 0.8, 0.8, 1], "roughness": 1, "specular_level": 0}),
+        &json!({"diffuse_roughness": 1}),
+    );
+    let slab = json!({"kind": "material.slabs@1", "params": {"slabs": [{"kind": "base", "color": [0.8, 0.8, 0.8], "roughness": 1}]}});
     let mut wrong = Vec::new();
     for (name, part, within) in [
         ("a sheen", sheen(0.5), SHEEN_ALIKE),
         ("a rough sheen", sheen(1.0), SHEEN_ALIKE),
         ("smooth hair", hair(0.1), HAIR_ALIKE),
         ("hair", hair(0.3), HAIR_ALIKE),
+        ("a rough diffuse", plaster, PLASTER_ALIKE),
+        ("a slab's rough base", slab, PLASTER_ALIKE),
     ] {
         let items = json!({
             "part": part,
@@ -662,6 +769,10 @@ fn a_floor_with_parts_on_it_takes_no_traced_shadow_from_itself() {
             "perspective",
             json!({"cam": {"kind": "camera@1", "params": {"position": [0, 5, 8.66], "target": [0, 0, 0], "fov": 22, "near": 0.05}}}),
         ),
+        (
+            "level",
+            json!({"cam": {"kind": "camera@1", "params": {"position": [0, 1.6, 10], "target": [0, 1.6, 0], "fov": 60, "near": 0.05}}}),
+        ),
     ];
     let on_a_floor = |floor: &str, parts: usize, camera: &Value| {
         let mut items = json!({
@@ -697,4 +808,34 @@ fn a_floor_with_parts_on_it_takes_no_traced_shadow_from_itself() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn a_crowd_of_touching_parts_leaves_a_thin_one_its_traced_shadow() {
+    let gpu = tracing_gpu();
+    let device = gpu.device();
+    let in_shadow = |parts: usize| {
+        let mut items = json!({
+            "grey": of(&json!({"base_color": [0.5, 0.5, 0.5, 1], "roughness": 1, "specular_level": 0}), &json!({})),
+            "sun": {"kind": "light.sun@1", "params": {"illuminance": 2.0 * PI, "shadow": true}, "at": {"rot": [-30, -90, 0]}},
+            "a-floor": {"kind": "mark.box@1", "params": {"size": [2, 0.2, 2]}, "at": {"pos": [0, -0.1, 0]}, "material": "grey"},
+            "b-coaster": {"kind": "mark.box@1", "params": {"size": [0.1, 0.01, 0.1]}, "at": {"pos": [0.2, 0.005, 0]}, "material": "grey"},
+        });
+        for k in 0..parts {
+            items[format!("part{k:02}")] = json!({"kind": "ball@1", "params": {"radius": 0.05 - 0.0005 * k as f64}, "at": {"pos": [-0.3, 0.05, 0]}, "material": "grey"});
+        }
+        let mut camera = viewed_from([0.0, 20.0, 0.2], [0.0, 0.0, 0.0], 1.0);
+        camera["cam"]["params"]["far"] = json!(1000);
+        let doc = scene([640, 320], 1.0, &[&items, &camera]);
+        let drawn = frame_after(1, &device, &with_rays(doc, &["shadows"], "auto"), None);
+        (0..640 * 320)
+            .filter(|i| i % 640 > 320 && drawn[i * 4 + 1] < 30)
+            .count()
+    };
+    let [alone, crowded] = [1, 60].map(in_shadow);
+    println!("a 1 cm coaster shades {alone} pixels beside one part and {crowded} beside 60");
+    assert!(
+        alone > 500 && crowded * 10 > alone * 9,
+        "a 1 cm coaster shades {alone} pixels beside one part and {crowded} beside 60 that touch"
+    );
 }

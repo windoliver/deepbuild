@@ -179,7 +179,7 @@ fn covered(s0: Surface, pick: u32, local: vec3<f32>, world: vec3<f32>, uv0: vec2
 }
 
 fn overlaid(s0: Surface, in: MeshOut, local_n: vec3<f32>, n: vec3<f32>) -> Surface {
-    var s = covered(s0, in.pick, in.local, in.world, in.uv.xy, local_n, in.object_n);
+    var s = covered(s0, in.pick, in.local, in.world, in.uv.xy, local_n, in.object_n.xyz);
     s.base = projected(tinted(s.base, in.pick, in.local), in.pick, in.world, n);
     return s;
 }

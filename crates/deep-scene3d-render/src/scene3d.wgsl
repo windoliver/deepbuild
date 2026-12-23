@@ -488,9 +488,9 @@ struct MeshOut {
     // Its band's mask inside a margin (#425); and the part's rotation as a unit quaternion's
     // vector (its w ≥ 0, two 16-bit snorm pairs), which flakes read (#428).
     @location(14) @interpolate(flat) mask: vec4<u32>,
-    // Its normal in its mesh's own space; its material operator's time (f32 bits), seed and the
-    // item's opacity (f32 bits), which a material operator reads (#429).
-    @location(12) object_n: vec3<f32>,
+    // Its normal in its mesh's own space, and how far a tie pushed its depth back in w; its material
+    // operator's time (f32 bits), seed and the item's opacity (f32 bits) (#429).
+    @location(12) object_n: vec4<f32>,
     @location(13) @interpolate(flat) op: vec4<u32>,
 };
 
@@ -606,7 +606,7 @@ fn mesh_out(p: vec3<f32>, n4: vec4<f32>, e: Element, uv: vec4<f32>, tangent: vec
     let specular = e.specular;
     let op = e.op;
     var out: MeshOut;
-    out.object_n = n;
+    out.object_n = vec4<f32>(n, 0.0);
     out.op = op;
     out.emission = emission;
     // A cast-only level (#425) is drawn inside its surface by its inset, along its normals.
@@ -632,18 +632,18 @@ fn mesh_out(p: vec3<f32>, n4: vec4<f32>, e: Element, uv: vec4<f32>, tangent: vec
     let moved = vec3<f32>(dot(r0.xyz, n), dot(r1.xyz, n), dot(r2.xyz, n));
     let kept = select(select(n, moved, dot(moved, moved) > 1e-30), adj, dot(adj, adj) > 1e-30);
     let cof = normalize(kept) * select(1.0, -1.0, dot(c0, cross(c1, c2)) < 0.0);
-    // Coplanar opaque faces of two solids: the one whose ID ranks later is pushed back by 1/64
-    // px of its face's depth slope per rank, past the rasterizer's sub-pixel snapping, so ties
-    // draw the same way every frame, whatever the submission order (#421).
+    // Of two solids' coplanar faces, the later ID's is pushed back by 1/64 px of its depth slope a
+    // rank, so ties draw the same way every frame (#421; ADR 0144).
     out.mask.x = tie >> MASK_SHIFT;
     let rank = tie & RANK;
     if frame.light.w >= 0.0 && rank > 0u {
         let cos_t = max(abs(dot(cof, normalize(cross(frame.up.xyz, frame.right.xyz)))), 1.0 / 64.0);
-        let slope = sqrt(1.0 - cos_t * cos_t) / cos_t / max(frame.viewport.z, 1e-6);
-        // 2⁻²² a rank is two f32 steps of depth: enough to part an exact tie.
-        let even = length(vec3<f32>(frame.clip[0].z, frame.clip[1].z, frame.clip[2].z)) / max(out.pos.z, 1e-6);
-        let k = f32(rank) * (2.384e-7 + slope / 64.0 * select(even, 1.0, frame.viewport.w > 0.5));
-        out.pos.z = out.pos.z * select(1.0 - k, 1.0 + k, frame.px.w > 0.5);
+        let slope = sqrt(1.0 - cos_t * cos_t) / cos_t / max(frame.viewport.z, 1e-6) / 64.0;
+        let even = vec2<f32>(PUSH_STEP, slope * length(vec3<f32>(frame.clip[0].z, frame.clip[1].z, frame.clip[2].z)));
+        let k = f32(rank) * select(-1.0, 1.0, frame.px.w > 0.5) * select(even, vec2<f32>(PUSH_STEP + slope, 0.0), frame.viewport.w > 0.5);
+        out.object_n.w = out.pos.z;
+        out.pos.z = out.pos.z * (1.0 + k.x) + k.y;
+        out.object_n.w -= out.pos.z;
     }
     out.normal = cof;
     out.color = color;
@@ -1119,7 +1119,7 @@ fn extra_lobes(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, s: Surface, a2: f32, df
     } else {
         var lam = s.base / PI;
         if x1.z > 0.0 && !planted(P_LAMBERT) {
-            lam = eon(s.base, x1.z, n, v, ls, !planted(P_FON));
+            lam = eon_shone(s.base, x1.z, n, v, ls, !planted(P_FON));
         }
         front = lam * max(nl_raw, 0.0) * (1.0 - amount);
         if !thin {

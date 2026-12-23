@@ -15,7 +15,7 @@ fn sheen_l(x: f32, a: f32) -> f32 {
     let r = mix(0.19823, 0.16801, t);
     let u = mix(-1.97760, -1.27393, t);
     let w = mix(-4.32054, -4.85967, t);
-    return p / (1.0 + q * pow(x, r)) + u * x + w;
+    return p / (1.0 + q * pow(max(x, 0.0), r)) + u * x + w;
 }
 
 fn sheen_lambda(c: f32, a: f32, l5: f32) -> f32 {

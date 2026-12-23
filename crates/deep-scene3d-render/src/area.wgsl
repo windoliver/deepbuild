@@ -67,20 +67,27 @@ fn swept(a: vec3<f32>, b: vec3<f32>, start: vec3<f32>) -> vec3<f32> {
     return cross(a - start, b - start) + bowed(a, b);
 }
 
+var<private> lamp_middle: vec3<f32>;
+
 fn area_irradiance(li: Light, p: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
     let start = normalize(li.pos.xyz - p);
     var walk = lamp_walk(li, p);
     var sum = vec3<f32>(0.0);
+    var corners = vec3<f32>(0.0);
     for (var i = 0u; i <= lamp_sides(li); i++) {
         let e = lamp_edge(li, p, n, i, &walk);
         if e.on {
             sum += swept(e.a, e.b, start);
+            corners += e.a + e.b;
         }
     }
-    return select(0.5, -0.5, dot(sum, n) < 0.0) * sum;
+    let arrives = select(0.5, -0.5, dot(sum, n) < 0.0) * sum;
+    lamp_middle = arrives + 1e-3 * corners;
+    return arrives;
 }
 
 var<private> lamp_on: bool = false;
+var<private> lamp_solid: f32;
 var<private> lamp: Light;
 var<private> lamp_from: vec3<f32>;
 
@@ -144,9 +151,7 @@ fn glint(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, t: vec3<f32>, x: f32, a2: f32
     let a = max(sqrt(a2), 1e-4);
     let at = a + (1.0 - a) * x * x;
     if lamp_on {
-        let away = dot(n, v);
-        let turned = n - v * away;
-        let up = select(n, normalize(turned), away < 0.0 && dot(turned, turned) > 1e-6);
+        let up = normalize(n + v * max(1e-3 - dot(n, v), 0.0));
         let along = select(onb(up)[0], normalize(t - up * dot(t, up)), x != 0.0);
         return lamp_glint(Facet(up, along, cross(up, along), vec2<f32>(at, a)), v);
     }
@@ -170,32 +175,55 @@ fn sheen_glint(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, a: f32) -> f32 {
     return sheen_d(max(dot(n, half_way(l, v)), 0.0), a) * sheen_v(max(dot(n, v), 1e-4), nl, a) * nl;
 }
 
-fn sheen_sector(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, a: f32, from_a: vec3<f32>, to_b: vec3<f32>) -> f32 {
-    let half = select(0.5, -0.5, dot(l, cross(from_a, to_b)) < 0.0);
-    let arrives = half * (swept(from_a, to_b, l) + bowed(l, from_a) + bowed(to_b, l));
-    let solid = length(arrives);
-    return sheen_glint(n, v, arrives / max(solid, 1e-12), a) * solid;
+struct WideLobe {
+    diffuse: bool,
+    rough: f32,
+    rho: vec3<f32>,
+    ms: bool,
+};
+
+fn wide_sector(f: WideLobe, n: vec3<f32>, v: vec3<f32>, middle: vec3<f32>, from_a: vec3<f32>, to_b: vec3<f32>) -> vec3<f32> {
+    let arrives = 0.5 * (swept(from_a, to_b, middle) + bowed(middle, from_a) + bowed(to_b, middle));
+    let solid = select(1.0, -1.0, dot(arrives, middle) < 0.0) * max(length(arrives), 1e-12);
+    let along = arrives / solid;
+    if f.diffuse {
+        return eon(f.rho, f.rough, n, v, along, f.ms) * max(dot(n, along), 0.0) * solid;
+    }
+    return vec3<f32>(sheen_glint(n, v, along, f.rough) * solid);
 }
 
-fn sheen_shone(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, a: f32) -> f32 {
-    if !lamp_on {
-        return sheen_glint(n, v, l, a);
-    }
+fn wide_shone(f: WideLobe, n: vec3<f32>, v: vec3<f32>) -> vec3<f32> {
+    let middle = normalize(lamp_middle);
     var walk = lamp_walk(lamp, lamp_from);
     let in_halves = lamp_sides(lamp) < 12u;
-    var sum = 0.0;
+    var sum = vec3<f32>(0.0);
     for (var i = 0u; i <= lamp_sides(lamp); i++) {
         let e = lamp_edge(lamp, lamp_from, n, i, &walk);
         if !e.on {
             continue;
         }
         let cut = select(e.b, normalize(e.a + e.b), in_halves);
-        sum += sheen_sector(n, v, l, a, e.a, cut);
+        sum += wide_sector(f, n, v, middle, e.a, cut);
         if in_halves {
-            sum += sheen_sector(n, v, l, a, cut, e.b);
+            sum += wide_sector(f, n, v, middle, cut, e.b);
         }
     }
-    return sum;
+    return abs(sum);
+}
+
+fn sheen_shone(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, a: f32) -> f32 {
+    if !lamp_on {
+        return sheen_glint(n, v, l, a);
+    }
+    return wide_shone(WideLobe(false, a, vec3<f32>(0.0), false), n, v).x;
+}
+
+fn eon_shone(rho: vec3<f32>, r: f32, n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, ms: bool) -> vec3<f32> {
+    let nl = dot(n, l);
+    if !lamp_on || r <= 0.0 || nl <= 0.0 {
+        return eon(rho, r, n, v, l, ms);
+    }
+    return wide_shone(WideLobe(true, r, rho, ms), n, v) / max(nl * lamp_solid, 1e-12);
 }
 
 fn lamp_spread(l: vec3<f32>, t: vec3<f32>) -> vec2<f32> {
@@ -285,12 +313,12 @@ fn area_light(li: Light, p: vec3<f32>, n: vec3<f32>, v: vec3<f32>, s: Surface, a
             let l = normalize(to);
             arrives = l * area * max(dot(-l, li.dir.xyz), 0.0) / max(dot(to, to), 1e-8);
         }
-        let solid = length(arrives);
-        if solid <= 0.0 {
+        lamp_solid = length(arrives);
+        if lamp_solid <= 0.0 {
             continue;
         }
-        let b = lobes_along(n, v, arrives / solid, below, a2, dfg_v);
-        out += b.diffuse * solid * spread + b.spec * mirrored;
+        let b = lobes_along(n, v, arrives / lamp_solid, below, a2, dfg_v);
+        out += b.diffuse * lamp_solid * spread + b.spec * mirrored;
     }
     if coated(s) {
         let cn = select(n, coat_n, coat_bent);

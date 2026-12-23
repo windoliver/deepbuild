@@ -68,7 +68,7 @@ fn slab_lobes(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, s: Surface, a2: f32) -> 
         let seen = slab_seen[i - 1u];
         let lit = left * c.coverage;
         if c.kind == SLAB_BASE {
-            out.diffuse += lit * eon(c.color, c.rough, n, v, l, true) * nl;
+            out.diffuse += lit * eon_shone(c.color, c.rough, n, v, l, true) * nl;
         } else if c.kind == SLAB_SUBSURFACE {
             out.diffuse += lit * c.color / PI * nl;
         } else if c.kind == SLAB_SHEEN {

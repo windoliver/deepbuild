@@ -55,6 +55,7 @@ const STACK: u32 = 16u;
 const MOST_SPLITS: u32 = 128u;
 const LEAST_FACING: f32 = 0.1;
 const LARGEST_BELOW_ONE: f32 = 0.99999994;
+const PUSH_STEP: f32 = 2.384e-7;
 
 @group(0) @binding(0) var depth_t: texture_depth_2d;
 @group(0) @binding(1) var normal_t: texture_2d<f32>;
@@ -86,8 +87,12 @@ fn world_at(p: vec2<i32>, d: f32) -> vec3<f32> {
     return w.xyz / w.w;
 }
 
+fn stood(p: vec2<i32>, d: f32, told: vec3<f32>) -> vec3<f32> {
+    return world_at(p, d + d * (dot(told, told) - 1.0) * PUSH_STEP);
+}
+
 fn leaving(p: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
-    let reach = select(length(rays.eye.xyz), length(rays.eye.xyz - p) * rays.eye.w, rays.eye.w > 0.5);
+    let reach = select(length(rays.eye.xyz), length(rays.eye.xyz - p), rays.eye.w > 0.5);
     return p + n * (1e-4 + 2e-4 * reach);
 }
 
@@ -454,9 +459,10 @@ fn rays_fs(@builtin(position) pos: vec4<f32>) -> Out {
     if d <= 0.0 {
         return Out(vec4<f32>(1.0), vec4<f32>(1.0, 1.0, -1.0, -1.0));
     }
-    let p = world_at(px, d);
+    let told = textureLoad(normal_t, px, 0).xyz;
+    let p = stood(px, d, told);
     let to_eye = select(normalize(rays.eye.xyz), normalize(rays.eye.xyz - p), rays.eye.w > 0.5);
-    var n = normalize(textureLoad(normal_t, px, 0).xyz);
+    var n = normalize(told);
     n = select(n, -n, dot(n, to_eye) < 0.0);
     let origin = leaving(p, n);
     let h = hilbert(vec2<u32>(px));

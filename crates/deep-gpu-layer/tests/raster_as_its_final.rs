@@ -285,17 +285,25 @@ fn a_thin_plate_on_a_floor_shows_whole_whichever_of_them_comes_first() {
         (
             "orthographic",
             json!({"projection": "orthographic", "view_width": 8, "far": 100}),
+            10,
         ),
         (
             "deep orthographic",
             json!({"projection": "orthographic", "view_width": 8, "far": 1000}),
+            10,
+        ),
+        (
+            "orthographic with a floor that reaches past the far plane",
+            json!({"projection": "orthographic", "view_width": 8, "far": 30}),
+            24,
         ),
         (
             "perspective",
             json!({"projection": "perspective", "fov": 22, "far": 100}),
+            10,
         ),
     ];
-    let lying_on = |floor: &str, view: &Value| {
+    let lying_on = |floor: &str, view: &Value, wide: u32| {
         let mut items = json!({
             "cam": {"kind": "camera@1", "params": both(view, &json!({"position": [0, 10, 17.32], "target": [0, 0, 0], "near": 0.05}))},
             "sun": {"kind": "light.sun@1", "params": {"illuminance": PI, "shadow": false}, "at": {"rot": [-60, 0, 0]}},
@@ -303,11 +311,13 @@ fn a_thin_plate_on_a_floor_shows_whole_whichever_of_them_comes_first() {
             "red": material(json!({"base_color": [0.8, 0, 0, 1]})),
             "plate": {"kind": "mark.box@1", "params": {"size": [3, 0.002, 3]}, "at": {"pos": [0, 0.001, 0]}, "material": "red"},
         });
-        items[floor] = json!({"kind": "mark.box@1", "params": {"size": [10, 0.2, 10]}, "at": {"pos": [0, -0.1, 0]}, "material": "grey"});
+        items[floor] = json!({"kind": "mark.box@1", "params": {"size": [wide, 0.2, wide]}, "at": {"pos": [0, -0.1, 0]}, "material": "grey"});
         scene_across(160, items)
     };
     let docs: Vec<Value> = (views.iter())
-        .flat_map(|(_, view)| ["the-floor", "a-floor"].map(|floor| lying_on(floor, view)))
+        .flat_map(|(_, view, wide)| {
+            ["the-floor", "a-floor"].map(|floor| lying_on(floor, view, *wide))
+        })
         .collect();
     let mut wrong = Vec::new();
     for traced in [None, Some(0.99)] {
@@ -317,7 +327,7 @@ fn a_thin_plate_on_a_floor_shows_whole_whichever_of_them_comes_first() {
             let pixels = frame.as_chunks::<4>().0.iter();
             pixels.filter(|p| p[0] > 2.0 * p[1] + 0.02).count()
         };
-        for ((view, _), shown) in views.iter().zip(drawn.as_chunks::<2>().0) {
+        for ((view, _, _), shown) in views.iter().zip(drawn.as_chunks::<2>().0) {
             let [first, last] = shown.each_ref().map(red);
             println!("{view}, {what}: {first} red pixels where the plate comes first, {last} where the floor does");
             if first < 1000 || last.abs_diff(first) * 50 > first {
