@@ -95,8 +95,10 @@ const PRESSED: Pressed[] = [
   [0.6, 'throttle', 1100], [2.6, 'wheel', 14], [3.2, 'throttle', 250], [4.6, 'wheel', -16], [6.6, 'wheel', 0], [7, 'throttle', 0], [7, 'pedal', 2600],
 ];
 export const DRIVE_SECONDS = 8;
+const DRIVE_FPS = 30;
 const BUMPS = [2.4, 3.6, 4.8];
 const BUMP = { radius: 0.25, half: 1.6 };
+const OUTPUTS = Object.fromEntries([['car', 'car'], ...WHEELS.map((w) => [w, `car#${w}`])].map(([item, body]) => [item, { from: body, read: 'pose', to: `items/${item}/at` }]));
 const bumpAt = (z: number): JsonObject => ({ pos: [0, -0.19, z], rot: [0, 0, 90] });
 
 function road(made: Made): JsonObject {
@@ -117,8 +119,8 @@ function road(made: Made): JsonObject {
 }
 export const TRACK = PRESSED.map(([s, input, value]) => ({ step: Math.round(s * WORLD_RATE), kind: INPUTS[input], target: 'car', data: { [FIELD[INPUTS[input]]]: value } }));
 export const bakeOf = (made: Made): JsonObject => ({
-  call: 'bake', scene: { worlds: { road: { ...road(made), inputs: Object.fromEntries(Object.entries(INPUTS).map(([id, kind]) => [id, { kind, targets: ['car'] }])) } }, 'physics.assets': { [sha256(made.asset)]: made.asset.toString('base64') } },
-  world: 'road', steps: DRIVE_SECONDS * WORLD_RATE, read: ['car'], frame_rate: '30/1',
+  call: 'bake', scene: { worlds: { road: { ...road(made), inputs: Object.fromEntries(Object.entries(INPUTS).map(([id, kind]) => [id, { kind, targets: ['car'] }])), outputs: OUTPUTS } }, 'physics.assets': { [sha256(made.asset)]: made.asset.toString('base64') } },
+  world: 'road', steps: DRIVE_SECONDS * WORLD_RATE, read: ['car'], frame_rate: `${DRIVE_FPS}/1`,
   track: TRACK,
 });
 
@@ -151,7 +153,6 @@ export function pilot(): Buffer {
 }
 
 export function drive(made: Made, path: { pos: V3 }[], from: V3, { fov = 50, aim = [0, 0.5, 0] }: { fov?: number; aim?: V3 } = {}): Scene {
-  const outputs = Object.fromEntries([['car', 'car'], ...WHEELS.map((w) => [w, `car#${w}`])].map(([item, body]) => [item, { from: body, read: 'pose', to: `items/${item}/at` }]));
   const seen = Array.from({ length: DRIVE_SECONDS * 6 + 1 }, (_, i) => [i / 6, path[(i * WORLD_RATE) / 6]!.pos] as [number, V3]);
   const camera = (field: string, lift: V3): JsonObject => keys(`items/cam/params/${field}`, 'vec3', seen.map(([s, p]) => [s, [p[0] + lift[0], lift[1], p[2] + lift[2]]]));
   const lines = Array.from({ length: 18 }, (_, i) => [`across_${i}`, box([24, 0.01, 0.06], [4, 0, 2 * i - 4], 'chalk')] as [string, JsonObject])
@@ -163,9 +164,29 @@ export function drive(made: Made, path: { pos: V3 }[], from: V3, { fov = 50, aim
     pilot: { kind: 'logic@1', params: { program: sha256(pilot()), step_rate: LOGIC_RATE, writes: { k: { type: 'i32' } }, fires: { road: Object.keys(INPUTS) } } },
   }, {
     assets: { pilot_program: { sha256: sha256(pilot()), license: LICENSE } },
-    worlds: { road: { ...road(made), inputs: Object.fromEntries(Object.entries(INPUTS).map(([id, kind]) => [id, { kind, targets: ['car'], on: { logic: 'pilot' } }])), outputs } },
+    worlds: { road: { ...road(made), inputs: Object.fromEntries(Object.entries(INPUTS).map(([id, kind]) => [id, { kind, targets: ['car'], on: { logic: 'pilot' } }])), outputs: OUTPUTS } },
     channels: { eye: camera('position', from), aim: camera('target', aim) },
   }, { motion: '^1', physics: '^1', logic: '^1' });
+}
+
+export type Series = Record<string, { pos: V3; rot: [number, number, number, number] }[]>;
+function degrees([x, y, z, w]: [number, number, number, number], last: V3): V3 {
+  const turns = [Math.atan2(2 * (w * x + y * z), 1 - 2 * (x * x + y * y)), Math.asin(Math.max(-1, Math.min(1, 2 * (w * y - z * x)))), Math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z))];
+  return turns.map((a, i) => (a * 180) / Math.PI + 360 * Math.round((last[i]! - (a * 180) / Math.PI) / 360)) as V3;
+}
+export function asKeys({ document, seconds }: Scene, series: Series): Scene {
+  const without = (from: unknown, ...ids: string[]): JsonObject => Object.fromEntries(Object.entries(from as JsonObject).filter(([id]) => !ids.includes(id)));
+  const posed = Object.entries(series).flatMap(([item, poses]) => {
+    const turned = poses.reduce<V3[]>((rows, p) => [...rows, degrees(p.rot, rows.at(-1) ?? [0, 0, 0])], []);
+    return Object.entries({ pos: poses.map((p) => p.pos), rot: turned }).map(([field, rows]) => [`${item}_${field}`, keys(`items/${item}/at/${field}`, 'vec3', rows.map((v, i) => [i / DRIVE_FPS, v]))]);
+  });
+  return {
+    seconds,
+    document: {
+      ...without(document, 'worlds', 'assets'), requires: { modules: { scene3d: '^1', motion: '^1' } }, items: without(document['items'], 'pilot'),
+      channels: { ...(document['channels'] as JsonObject), ...Object.fromEntries(posed) },
+    },
+  };
 }
 
 export function typed(made: Made, wheel: string, radius: number): Made {

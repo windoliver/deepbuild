@@ -59,8 +59,12 @@ for (const p of pairs) {
   p.last = n - 1;
 }
 compose('film', HEIGHT, shown);
-run('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(FPS), '-i', join(OUT, 'frames', '%04d.png'), '-c:v', 'libx264', '-crf', '20', '-pix_fmt', 'yuv420p', '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2', join(OUT, 'vehicle-1616.mp4')]);
-run('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(FPS), '-i', join(OUT, 'frames', '%04d.png'), '-vf', 'fps=15,scale=1000:-2:flags=lanczos,split[a][b];[a]palettegen[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle', join(OUT, 'vehicle-1616.gif')]);
+function film(name, frames, rate) {
+  const from = ['-y', '-loglevel', 'error', '-framerate', String(rate), '-i', join(OUT, 'frames', frames)];
+  run('ffmpeg', [...from, '-c:v', 'libx264', '-crf', '20', '-pix_fmt', 'yuv420p', '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2', join(OUT, `${name}.mp4`)]);
+  run('ffmpeg', [...from, '-vf', `fps=${Math.min(rate, 15)},scale=1000:-2:flags=lanczos,split[a][b];[a]palettegen[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle`, join(OUT, `${name}.gif`)]);
+}
+film('vehicle-1616', '%04d.png', FPS);
 for (const [name, at] of [['driving-1616', Math.round(4.2 * FPS)], ['typed-radius-1616', pairs[0].last + 1 + Math.round(0.8 * FPS)], ['keyed-1616', pairs[1].last + 1 + Math.round(2.2 * FPS)]]) copyFileSync(shown[at].out, join(OUT, `${name}.png`));
 
 const { readings } = { readings: recipe.good.receipt };
@@ -93,8 +97,8 @@ compose('hub', 110 + tall(third), [{ out: join(OUT, 'hub-1616.png'), items: [
 if (existsSync(join(WORK, 'window.json'))) {
   const frames = read('window.json').frames.filter((f) => f.t !== null);
   compose('window', 60 + tall(wide), frames.map((f, k) => ({ out: join(OUT, 'frames', `w-${String(k).padStart(4, '0')}.png`), items: [
-    text(`deep-app's canvas in its own window, playing the same document: ${(f.t / flicks).toFixed(2)} s`, GAP, 16, 20, INK, true), { img: f.file, x: GAP, y: 52, w: wide, h: tall(wide) },
+    text(`deep-app's canvas in its own window, playing the same drive with its poses as keys: ${(f.t / flicks).toFixed(2)} s`, GAP, 16, 20, INK, true), { img: f.file, x: GAP, y: 52, w: wide, h: tall(wide) },
   ] })));
-  run('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', '12', '-i', join(OUT, 'frames', 'w-%04d.png'), '-c:v', 'libx264', '-crf', '20', '-pix_fmt', 'yuv420p', '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2', join(OUT, 'window-1616.mp4')]);
+  film('window-1616', 'w-%04d.png', 12);
 }
 console.log(JSON.stringify({ out: OUT, frames: n, merged, typed, hulls: Object.fromEntries(beside.map(([film, body]) => [film, [hulls[body].main, hulls[body].now].map(followed)])), rolls: Object.fromEntries(Object.entries(rolls).map(([k, r]) => [k, r.result])) }, null, 1));

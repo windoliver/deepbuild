@@ -15,7 +15,7 @@ import { CROWNED, bodyAsset, hullsScene } from '../../../tests/acceptance/6272/b
 import { physics } from '../../../packages/jobs/game/check/wasm.mjs';
 import { buggy } from './buggy.mjs';
 import { hullsGlb } from './hulls.mjs';
-import { DRIVE_SECONDS, SIZE, TRACK, bakeOf, bodyAlone, bodyDrawn, buggyDrawn, drive, hulls, keyed, levels, pilot, sha256, typed, type Made, type Scene } from './scenes.ts';
+import { DRIVE_SECONDS, SIZE, TRACK, asKeys, bakeOf, bodyAlone, bodyDrawn, buggyDrawn, drive, hulls, keyed, levels, pilot, sha256, typed, type Made, type Scene, type Series } from './scenes.ts';
 
 const screenLocked = (): boolean => /CGSSessionScreenIsLocked<\/key>\s*<true/.test(spawnSync('ioreg', ['-n', 'Root', '-d1', '-a'], { encoding: 'utf8' }).stdout);
 const app = screenLocked() ? undefined : useApp();
@@ -74,7 +74,8 @@ it('makes the buggy on a real hub, which refuses it with its wheels merged into 
   save('recipe.json', { good, merged, radius });
   const all: Made = { asset, set: JSON.parse(set.toString('utf8')) };
   const sunk = typed(all, 'wheel_fl', TYPED);
-  const [path, sunkPath] = [all, sunk].map((m) => (physics(bakeOf(m)) as { bodies: { car: { pos: [number, number, number] }[] } }).bodies.car);
+  const [driven, sunkDriven] = [all, sunk].map((m) => physics(bakeOf(m)) as { bodies: { car: { pos: [number, number, number] }[] }; outputs: { series: Series } });
+  const [path, sunkPath] = [driven!, sunkDriven!].map((d) => d.bodies.car);
   const before = await mainsPhysics();
   const builtOf = (body: object, title: string, drawn: Parameters<typeof hulls>[1]) => {
     const both = { main: collided(before, body), now: collided(physics, body) };
@@ -92,7 +93,7 @@ it('makes the buggy on a real hub, which refuses it with its wheels merged into 
       typed: drive(sunk, sunkPath!, ...BESIDE_WHEEL),
     },
   };
-  for (const [name, s] of Object.entries(ready.scenes)) save(`${name}.document.json`, s.document);
+  for (const [name, s] of Object.entries({ ...ready.scenes, window: asKeys(ready.scenes['drive']!, driven!.outputs.series) })) save(`${name}.document.json`, s.document);
 }, HOUR);
 
 function needed(ctx: TestContext): NonNullable<typeof ready> {
@@ -131,21 +132,22 @@ it('films each document with the renderer', async (ctx) => {
   });
 }, HOUR);
 
-it('shows the drive through the hub, then in the app\'s window', async (ctx) => {
+interface Shown { doc: string; panel: string; file: string }
+it('shows the drive through the hub, then as keys in the app\'s window', async (ctx) => {
   const { made: m } = needed(ctx);
-  const [doc, file] = ['01JB1616E00000000000000001', join(WORK, 'drive.document.json')];
+  const [drive, asKeyed] = ['drive', 'window'].map((name, i) => ({ doc: `01JB1616E0000000000000000${i + 1}`, panel: `p${i}`, file: join(WORK, `${name}.document.json`) })) as [Shown, Shown];
   await underTheGpuLease(ctx, async () => {
-    const hub = await hubShowing([{ doc, panel: 'p0', rect: [0, 0, 960, 540] }], [m.asset, pilot()]);
+    const hub = await hubShowing([drive, asKeyed].map(({ doc, panel }) => ({ doc, panel, rect: [0, 0, 960, 540] })), [m.asset, pilot()]);
     const stills = [2, 4, 5.6].map((t) => ({ t, file: join(WORK, `hub-${t}.png`) }));
-    for (const s of stills) writeFileSync(s.file, renderBackOf(hub, await deepShow(hub, doc, file, { t: `${s.t}s`, size: SIZE }), SIZE, `the drive at ${s.t} s`).bytes);
+    for (const s of stills) writeFileSync(s.file, renderBackOf(hub, await deepShow(hub, drive.doc, drive.file, { t: `${s.t}s`, size: SIZE }), SIZE, `the drive at ${s.t} s`).bytes);
     save('hub.json', stills);
     if (!app || screenLocked()) {
       await stopHub(hub);
       return ctx.skip('BLOCKED: the screen is locked, so the app\'s window draws nothing');
     }
-    await deepShow(hub, doc, file);
-    const revisions = [{ ...(await presentationOf(hub, doc)) }];
-    const replies = [{ atMs: 1_000, reply: await playheadAt(hub, 'p0', 0) }, { atMs: 1_000, reply: await control(hub, 'p0', { type: 'control', control: 'playhead', value: null }) }];
+    await deepShow(hub, asKeyed.doc, asKeyed.file);
+    const revisions = [{ ...(await presentationOf(hub, asKeyed.doc)) }];
+    const replies = [{ atMs: 1_000, reply: await playheadAt(hub, asKeyed.panel, 0) }, { atMs: 1_000, reply: await control(hub, asKeyed.panel, { type: 'control', control: 'playhead', value: null }) }];
     await stopHub(hub);
     const scale = await screenScale(ctx, app());
     const report = await appShowing(ctx, app(), { hub, window: [960, 540], runMs: RUN_MS, revisions, replies, captureMs: Array.from({ length: (DRIVE_SECONDS + 1) * 12 }, (_, k) => 900 + (k * 1000) / 12) });

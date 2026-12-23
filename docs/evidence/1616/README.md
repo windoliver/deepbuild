@@ -7,6 +7,7 @@ Recorded on this Mac on Dec 22, 2026. The car is an open beach buggy that `buggy
 | `vehicle-1616.mp4`, `vehicle-1616.gif` | the three clips below, one after the other. The GIF is 1,000 px wide and plays on the PR |
 | `driving-1616.png` | the buggy driven over three bumps and through two bends on the vehicle body the set carries. Each wheel is a node of its own, placed by that body's `pose` output |
 | `hub-1616.png` | the same document shown by a real hub at 2, 4 and 5.6 s, where the scene's own logic item works the pedals and the steering wheel |
+| `window-1616.mp4`, `window-1616.gif` | the same drive in the app's own window, its poses written as keys. That window draws `scene3d` and `motion` but no `physics` or `logic`, on main as here: it answers the drive's own document with "Can't draw logic here" |
 | `typed-radius-1616.png` | the same drive twice: with the radius measured from the drawn wheel (0.360 m), and with 0.25 m typed for the front left wheel, which then runs through the road |
 | `keyed-1616.png` | a shot keyed by hand, with no physics, at the right rate and at half of it. A white stripe lies on the road every wheel turn |
 | `levels-1616.png` | the four levels of detail side by side |
@@ -43,8 +44,6 @@ at 0.000 s the wheel wheel_fl turns 2.094 rad/s, which rolls its 0.360 m radius 
 - `record.test.ts` runs the recipe on a real hub: the buggy, the buggy with its wheels merged into its body, and the buggy on a hub planted to type a radius (`game-types-wheel-radius`). It then judges the keyed shots with `deep-show` and draws every scene in `scenes.ts` with `deep-gpu`.
 - The left half of `first-frame-1616.png` was drawn once from the same document by `deep-gpu` as it was before #6269, and `shoot.mjs` lays it beside this run's frame. `record.test.ts` doesn't make it.
 - `deep-gpu` takes a world's inputs from the call, so the films pass the same input track the scene's logic item fires. The hub needs no such help: it runs the logic item itself.
+- The keys in the window's document are the poses the physics module bakes for the drive, 30 a second. At 0, 2, 4 and 5.6 s the renderer drew that document and the drive's own to the same pixels, checked once by hand.
+- The window needs an unlocked screen. `record.test.ts` skips that test as `BLOCKED` on a locked one.
 - `shoot.mjs` lays the frames out and writes the captions outside the picture.
-
-## Not here
-
-The app's own window. The screen was locked both times this was recorded, and a locked screen draws nothing, so `record.test.ts` skipped that test as `BLOCKED`. Run it again on an unlocked Mac and `shoot.mjs` adds `window-1616.mp4`. No picture here depends on it: this change adds no drawing code, and the hub's stills come through the hub's own renderer.
