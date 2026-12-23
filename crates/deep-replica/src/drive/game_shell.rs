@@ -13,7 +13,7 @@ use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
 use deep_canvas::registry::{BuildSet, Registry, Sealed};
 use deep_canvas_marks::look::Look;
 use deep_canvas_marks::scene::Rgb;
-use deep_logic::shell::run::{plants_of, Screens};
+use deep_logic::shell::run::{plants_of, Posed, Screens};
 use deep_play::shell::{clean_look, Painter, Picture};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -89,6 +89,14 @@ impl Screens for Canvas {
         let apng = super::animated_png::animated_png(&paths, 60).ok()?;
         self.keep(&apng)
     }
+
+    fn replay(&mut self, level: &Value) -> Result<(), Value> {
+        self.painter.replay(level)
+    }
+
+    fn posed(&mut self, t: i64, paths: &[String]) -> Posed {
+        self.painter.posed(t, paths)
+    }
 }
 
 /// The play: the shell document, its documents and programs, the journey, and the planted shell when one is chosen.
@@ -96,7 +104,7 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Valu
     let document = call.get("document").ok_or_else(
         || json!({"ok": false, "code": "bad_input", "what": "a shell's play takes its document"}),
     )?;
-    if call.pointer("/shell/journey").and_then(Value::as_str) == Some("replay") {
+    if call.pointer("/shell/of").is_some() {
         return replay(document, call, out);
     }
     let mut call = call.clone();
@@ -138,6 +146,11 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Valu
         Some(Plant::ShellFocusResetsOnBack) => Some("focus-resets-on-back"),
         Some(Plant::ShellFocusEscapesModal) => Some("focus-escapes-modal"),
         Some(Plant::ShellControlsByKeyOrder) => Some("controls-by-key-order"),
+        Some(Plant::ShellReplayStepsLevel) => Some("replay-steps-level"),
+        Some(Plant::ShellReplayKeysReachLevel) => Some("replay-keys-reach-level"),
+        Some(Plant::ShellReplayIgnoresSkip) => Some("replay-ignores-skip"),
+        Some(Plant::ShellReplayDrawsHeldState) => Some("replay-draws-held-state"),
+        Some(Plant::ShellReplayFramedAtHeldStep) => Some("replay-framed-at-held-step"),
         _ => None,
     };
     // A screen's or a level's document by hash: the call's own, or one the evidence store holds.

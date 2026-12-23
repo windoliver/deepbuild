@@ -1085,6 +1085,48 @@
     }
   },
   {
+    "source": "work.proposals",
+    "kind": "authority",
+    "fixture": {
+      "ask": {
+        "kind": "authority",
+        "may_answer": "trusted_path",
+        "question": "`node bin/slug.mjs` answers some requests differently from node ~/legacy/slug.mjs, the reference you named for this run on acme/shop. Each row is one request, with a check that fails on the result and passes on the reference. Add the checks to the run's goal and file a task for each, keep the differences, or leave them out of this run?",
+        "options": [
+          {
+            "id": "allow",
+            "label": "Add the checks and file their tasks",
+            "decision": "allow"
+          },
+          {
+            "id": "keep",
+            "label": "Keep the difference",
+            "decision": "none"
+          },
+          {
+            "id": "deny",
+            "label": "Leave them out of this run",
+            "decision": "deny"
+          }
+        ],
+        "recommended": null,
+        "deadline": 1760099851123,
+        "fallback": "you",
+        "default": "deny",
+        "provisional": false,
+        "owner": "you",
+        "key": "8d4a1f6c2b9e7053d8c1f4a6b2e90375c6d8a1f3b5e7092c4d6f8a0b2c4e6f81",
+        "pinned_to": {
+          "kind": "evidence",
+          "ref": "8d4a1f6c2b9e7053d8c1f4a6b2e90375c6d8a1f3b5e7092c4d6f8a0b2c4e6f81"
+        }
+      },
+      "at_deadline": {
+        "decision": "deny"
+      }
+    }
+  },
+  {
     "source": "work.call",
     "kind": "taste",
     "fixture": {

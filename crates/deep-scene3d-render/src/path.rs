@@ -23,10 +23,13 @@ const I_PASS: u32 = 4;
 const I_CLEAR: u32 = 8;
 const I_LEFT_OUT: u32 = 16;
 const TIE_SHIFT: u32 = 8;
-const SOURCES: [&str; 7] = [
+const SOURCES: [&str; 10] = [
     include_str!("path_sobol.wgsl"),
     include_str!("path_bsdf.wgsl"),
     include_str!("path_fiber.wgsl"),
+    include_str!("sheen.wgsl"),
+    include_str!("slabs.wgsl"),
+    include_str!("path_slabs.wgsl"),
     include_str!("thin_film.wgsl"),
     include_str!("path.wgsl"),
     include_str!("path_media.wgsl"),
@@ -36,7 +39,7 @@ const PROBE: &str = include_str!("path_probe.wgsl");
 const RESOLVE: &str = include_str!("path_resolve.wgsl");
 
 const LEAVES_OUT_MASKS_EVERY_PATH: u32 = 4096;
-pub const PLANTED: [(&str, u32); 14] = [
+pub const PLANTED: [(&str, u32); 16] = [
     ("path_cut_short", 1),
     ("roulette_without_reweight", 2),
     ("final_camera_off_2deg", 4),
@@ -51,6 +54,8 @@ pub const PLANTED: [(&str, u32); 14] = [
     ("fiber_draws_uniform_sphere", 2048),
     ("leaves_out_masks_every_path", LEAVES_OUT_MASKS_EVERY_PATH),
     ("final_light_1ev_bright", 8192),
+    (crate::targets::PLANTED[3], 0x10_0000),
+    (crate::targets::PLANTED[4], 0x20_0000),
 ];
 
 pub fn planted_bits(name: &str) -> u32 {
@@ -98,6 +103,7 @@ pub fn models(scene: &Scene) -> BTreeMap<String, [[f64; 4]; 3]> {
 pub type Finish =
     std::sync::Arc<dyn Fn(&Final, &Traced) -> Result<Vec<[f32; 4]>, String> + Send + Sync>;
 
+deep_gpu::paired! { path_mat: "path.wgsl", Mat;
 #[repr(C)]
 #[derive(Clone, Copy, Default, Pod, Zeroable)]
 pub struct Mat {
@@ -114,8 +120,11 @@ pub struct Mat {
     pub hair: [f32; 4],
     pub hair2: [f32; 4],
     pub info: [u32; 4],
+    pub slabs: [[f32; 4]; 8],
+}
 }
 
+deep_gpu::paired! { path_inst: "path.wgsl", Inst;
 #[repr(C)]
 #[derive(Clone, Copy, Default, Pod, Zeroable)]
 struct Inst {
@@ -128,7 +137,9 @@ struct Inst {
     seed: u32,
     slot: u32,
 }
+}
 
+deep_gpu::paired! { path_light: "path.wgsl", PLight;
 #[repr(C)]
 #[derive(Clone, Copy, Default, Pod, Zeroable)]
 struct PLight {
@@ -140,7 +151,9 @@ struct PLight {
     info: [u32; 4],
     pick: [f32; 4],
 }
+}
 
+deep_gpu::paired! { path_params: "path.wgsl", Params;
 #[repr(C)]
 #[derive(Clone, Copy, Default, Pod, Zeroable)]
 struct Params {
@@ -158,6 +171,7 @@ struct Params {
     sky_low: [f32; 4],
     pick: [f32; 4],
     media: [f32; 4],
+}
 }
 
 struct Placed {
@@ -193,6 +207,7 @@ struct Built {
     ids: wgpu::ComputePipeline,
     resolve: wgpu::RenderPipeline,
     resolve_format: wgpu::TextureFormat,
+    stacks: bool,
 }
 
 #[derive(Default)]
@@ -315,7 +330,15 @@ fn material_row(
         m.hair2 = e.v[1];
         m.sss_r = e.v[2];
     }
-    m.info = [flags, 0, 0, 0];
+    if let Some(s) = &l.slabs {
+        m.slabs = crate::lobe_table::slab_entry(s, crate::lobe_table::flake_spread(l)).v;
+    }
+    m.info = [
+        flags,
+        l.slabs.map_or(0, |s| s.bottom_up().len() as u32),
+        0,
+        0,
+    ];
     m
 }
 
@@ -681,13 +704,14 @@ impl Renderer {
         });
     }
 
-    pub(crate) fn path_pipelines(&mut self, device: &Device, format: wgpu::TextureFormat) {
-        if self
-            .paths
-            .built
-            .as_ref()
-            .is_some_and(|b| b.resolve_format == format)
-        {
+    pub(crate) fn path_pipelines(
+        &mut self,
+        device: &Device,
+        format: wgpu::TextureFormat,
+        stacks: bool,
+    ) {
+        let built = self.paths.built.as_ref();
+        if built.is_some_and(|b| b.resolve_format == format && b.stacks >= stacks) {
             return;
         }
         let d = &device.device;
@@ -707,7 +731,10 @@ impl Renderer {
                 layout: Some(&pipeline_layout),
                 module: &module,
                 entry_point: Some(entry),
-                compilation_options: Default::default(),
+                compilation_options: wgpu::PipelineCompilationOptions {
+                    constants: &[("STACKS", f64::from(u8::from(stacks)))],
+                    ..Default::default()
+                },
                 cache: None,
             })
         };
@@ -746,6 +773,7 @@ impl Renderer {
             ids: compute("ids_cs"),
             resolve,
             resolve_format: format,
+            stacks,
         });
     }
 
@@ -763,7 +791,8 @@ impl Renderer {
             return;
         }
         self.paths.size = size;
-        self.path_pipelines(device, format);
+        let stacks = plan.mats.iter().any(|m| m.info[1] > 0);
+        self.path_pipelines(device, format, stacks);
         let started = std::time::Instant::now();
         let d = &device.device;
         let mut at: BTreeMap<Shape, (u32, u32)> = BTreeMap::new();
@@ -1234,11 +1263,13 @@ pub fn probe_material(lobe: &str, roughness: f64) -> Option<(u32, Mat)> {
     Some((index, material_row([255; 3], [0.0; 3], 1.0, 1.0, Some(&m))))
 }
 
+deep_gpu::paired! { path_probe: "path_probe.wgsl", Probe;
 #[repr(C)]
 #[derive(Clone, Copy, Default, Pod, Zeroable)]
 struct ProbeArgs {
     count: [u32; 4],
     view: [f32; 4],
+}
 }
 
 #[allow(clippy::too_many_arguments)]

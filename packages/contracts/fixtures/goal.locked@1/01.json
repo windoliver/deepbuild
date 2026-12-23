@@ -1,0 +1,23 @@
+{
+  "v": 1,
+  "id": "01K74FKZVK8Q2X5R7M3N9P4T7A",
+  "kind": "goal.locked",
+  "subject": "ask:01K74FKZVK8Q2X5R7M3N9P4T7B",
+  "writer": "core",
+  "actor": "you",
+  "scope": "you",
+  "ts": 1760013451123,
+  "data": {
+    "ask": "ask:01K74FKZVK8Q2X5R7M3N9P4T7B",
+    "by": "ask:01K74G4B6D8F0H2K4M6P8R0T2V",
+    "version": 2,
+    "checks": [
+      {
+        "check": ".deepbuild/goal/3b0c44298fc1.test.mjs",
+        "sha256": "60303ae22b998861bce3b28f33eec1be758a213c86c93c076dbe9f558c11c752",
+        "request": "Crème brûlée",
+        "task": "acme/shop#103"
+      }
+    ]
+  }
+}

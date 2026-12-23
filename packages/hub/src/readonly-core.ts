@@ -87,6 +87,7 @@ export class ReadOnlyCore {
   stop(): Promise<void> { return Promise.resolve(); }
   hook(): Promise<void> { return Promise.resolve(); }
   replayed(): Promise<void> { return Promise.resolve(); }
+  unspooled(): void {}
   waiterGone(): void {}
   notifierGone(): void {}
   callGone(): void {}
