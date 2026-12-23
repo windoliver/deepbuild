@@ -1,5 +1,3 @@
-const EVEN_POWER: f32 = 1.7;
-
 fn brushed(b: Bsdf) -> bool {
     return USES_ANISOTROPY && b.stretch > 0.0;
 }
@@ -8,7 +6,7 @@ fn brush(b: ptr<function, Bsdf>) {
     let across = (*b).a;
     let along = across + (1.0 - across) * (*b).stretch;
     (*b).wide = along / across;
-    (*b).even = pow(0.5 * (pow(along, EVEN_POWER) + pow(across, EVEN_POWER)), 1.0 / EVEN_POWER);
+    (*b).even = even_width(along, across);
 }
 
 fn stretches(k: u32, b: Bsdf) -> bool {

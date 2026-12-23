@@ -777,6 +777,7 @@ struct Surface {
     flake: vec3<f32>,
     // The sheen lobe's albedo at the view, read once a pixel (#428).
     sheen_ev: f32,
+    brush_ev: vec2<f32>,
     // The flake lobe's α², widened where a cell is smaller than the pixel's footprint.
     flake_a2: f32,
 };
@@ -1186,7 +1187,8 @@ fn extra_lobes(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, s: Surface, a2: f32, df
     diffuse = diffuse * sss_keep;
     let sp = spec_on();
     let off = (lights.count.z & (NO_COMP | ENV_COMP_ONLY)) != 0u;
-    let comp_d = compensation(w * f0, dfg_v, off);
+    let seen = select(dfg_v, s.brush_ev, x1.x != 0.0);
+    let comp_d = compensation(w * f0, seen, off);
     var lobe_d = dv * fs;
     var lobe_m = dv * schlick3(s.base, vh);
     if retro > 0.0 {
@@ -1197,10 +1199,10 @@ fn extra_lobes(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, s: Surface, a2: f32, df
     if irid > 0.0 {
         let nm = select(film.y, 400.0, planted(P_FILM_400));
         let fi = iridescence(film.x, vh, nm, f0);
-        let layer = (1.0 - max3(fi)) * diffuse + fi * dv * compensation(fi, dfg_v, off) * nl * sp;
+        let layer = (1.0 - max3(fi)) * diffuse + fi * dv * compensation(fi, seen, off) * nl * sp;
         dielectric = mix(dielectric, layer, irid);
     }
-    let metal = lobe_m * compensation(s.base, dfg_v, off) * nl * sp;
+    let metal = lobe_m * compensation(s.base, seen, off) * nl * sp;
     var out = mix(dielectric, metal, s.metallic);
     if max3(sheen.rgb) > 0.0 {
         let e = max3(sheen.rgb);
@@ -1393,6 +1395,9 @@ fn with_lobes(in: MeshOut, n: vec3<f32>, s0: Surface) -> Surface {
         // A negative strength stretches across the tangent instead.
         let r = select(x1.y + select(0.0, 0.5 * PI, x1.x < 0.0), 0.0, hair_on(s.k));
         s.t = normalize(t * cos(r) + b * sin(r));
+        if x1.x != 0.0 {
+            s.brush_ev = brush_albedo(n, view_at(in.world), s, x1.x);
+        }
     }
     let sheen = lobe(s.k, 0u);
     if max3(sheen.rgb) > 0.0 {
@@ -1738,7 +1743,7 @@ fn fill_row(at: u32) -> vec4<f32> {
 
 fn surface_of(in: MeshOut, local_n: vec3<f32>) -> Surface {
     var s = Surface(select(in.base.rgb, in.tangent.rgb, tinted_by_vertex(in)), in.surface.x, in.surface.y, in.surface.z,
-        in.specular.rgb, in.surface.w, in.specular.w, lobe_index(in), vec3<f32>(0.0), vec3<f32>(0.0), 0.0, 0.0);
+        in.specular.rgb, in.surface.w, in.specular.w, lobe_index(in), vec3<f32>(0.0), vec3<f32>(0.0), 0.0, vec2<f32>(0.0), 0.0);
     let id = (in.flags >> 9u) & 15u;
     if id != 0u {
         let t = pattern(id, in.local / max(in.base.w, 1e-6), local_n, in.flags >> 16u);
