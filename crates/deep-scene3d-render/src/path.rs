@@ -35,6 +35,7 @@ const I_TWO_SIDED: u32 = 32;
 const I_COVERED: u32 = 64;
 const TIE_SHIFT: u32 = 8;
 const FROM_NEIGHBOR: u32 = 0x8_0000;
+const EVERY_SUN_FROM_THE_FIRST: u32 = 0x80_0000;
 const SOURCES: [&str; 11] = [
     include_str!("path_sobol.wgsl"),
     include_str!("path_bsdf.wgsl"),
@@ -52,7 +53,7 @@ const PLAIN: &str = include_str!("path_plain.wgsl");
 const AT_HITS: &str = include_str!("path_hit.wgsl");
 const RESOLVE: &str = include_str!("path_resolve.wgsl");
 
-pub const PLANTED: [(&str, u32); 22] = [
+pub const PLANTED: [(&str, u32); 23] = [
     ("path_cut_short", 1),
     ("roulette_without_reweight", 2),
     ("final_camera_off_2deg", 4),
@@ -78,6 +79,10 @@ pub const PLANTED: [(&str, u32); 22] = [
     ),
     ("final_without_pattern", uses::WITHOUT_PATTERN),
     ("final_round_highlight", uses::ROUND_HIGHLIGHT),
+    (
+        "final_lights_every_sun_from_the_first",
+        EVERY_SUN_FROM_THE_FIRST,
+    ),
 ];
 
 pub fn planted_bits(name: &str) -> u32 {
@@ -418,7 +423,7 @@ fn bounds(scene: &Scene) -> f64 {
         .fold(1.0, f64::max)
 }
 
-fn light_rows(scene: &Scene, sky_power: f64) -> (Vec<PLight>, f32) {
+fn light_rows(scene: &Scene, sky_power: f64, planted: u32) -> (Vec<PLight>, f32) {
     let radius = bounds(scene);
     let area = std::f64::consts::PI * radius * radius;
     let mut rows = Vec::new();
@@ -429,14 +434,12 @@ fn light_rows(scene: &Scene, sky_power: f64) -> (Vec<PLight>, f32) {
         let info = [l.receiver_bit, caster_mask(l.caster_bit), 0, 0];
         let (row, p) = match l.kind {
             LightKind::Sun => {
-                let toward = scene
-                    .sun
-                    .as_ref()
-                    .map_or([-l.dir[0], -l.dir[1], -l.dir[2]], |s| s.toward);
+                let first =
+                    (scene.sun.as_ref()).filter(|_| planted & EVERY_SUN_FROM_THE_FIRST != 0);
                 (
                     PLight {
                         pos: [0.0; 4],
-                        dir: v4(toward, 0.0),
+                        dir: v4(first.map_or(l.dir.map(|x| -x), |s| s.toward), 0.0),
                         color: v4(e, (l.angle.to_radians() * 0.5).tan()),
                         info,
                         ..PLight::default()
@@ -689,7 +692,7 @@ impl Renderer {
             }
             _ => sky.map_or(0.0, |s| (lum(s.ambient[0]) + lum(s.ambient[1])) * 0.5),
         };
-        let (lights, sky_share) = light_rows(scene, sky_power);
+        let (lights, sky_share) = light_rows(scene, sky_power, asked.planted);
         let fogs: Vec<crate::volumes::FogUniform> = (scene.media.items.iter())
             .filter(|_| scene.media.drawn)
             .filter_map(crate::volumes::fog_uniform)
