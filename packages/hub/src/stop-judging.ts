@@ -936,7 +936,7 @@ export class StopJudging {
   /** Judges a turn that ended with no stop's reply to hold: its claim is made, its fast lane runs and its slow checks start. */
   async judgeEnded(session: string): Promise<void> {
     const live = this.options.state().live.get(session);
-    if (!live?.judged || live.state === 'working') return;
+    if (!live?.judged || live.state === 'working' || watching(live).length) return;
     live.claiming ??= (live.deferred ?? (async () => this.options.services.tasks.claim(session, live.agent, live.cwd)))().catch((): string[] => []);
     live.deferred = undefined;
     const judged = await this.options.schedule.queue(() => this.judging({ session, cwd: live.cwd, agent: live.agent } as HookMeta)).catch(() => undefined);
