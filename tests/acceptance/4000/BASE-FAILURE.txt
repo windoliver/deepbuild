@@ -1,0 +1,164 @@
+The suite on the base commit 0f03ae920f68d5e3a0c2de2ceb5d355d9043df9e, 2026-12-23, under a test grant: 6 of 6 fail, exit 1.
+The README's "Not run: the suite" line was written before this run. The implementer ran it and wrote this file; the tests are unchanged.
+
+$ node node_modules/vitest/vitest.mjs run --root tests/acceptance/4000 --no-file-parallelism --testTimeout=600000
+
+RUN  v5.0.5 ~/base/tests/acceptance/4000
+
+ ❯ ac3-cap.test.ts (2 tests | 2 failed) 1959ms
+   ❯ AC3 #4000.95e5b9cc an asset over its max_bytes is refused before its brick pool is allocated (2)
+     × AC3 #4000.95e5b9cc an asset as long as its max_bytes is taken in and one a byte longer is refused naming both sizes, and so is a 1,024³ asset whose file ends before its bricks, where a planted intake that reads the pool first fails 253ms
+     × AC3 #4000.95e5b9cc a 512³ volume whose file ends before its voxels is refused naming the asset's size and a max_bytes of 1 MiB, and a planted convert that fills the pool first fails 1705ms
+ ❯ ac2-majorants.test.ts (2 tests | 2 failed) 499ms
+   ❯ AC2 #4000.d3314881 every brick's majorant is its greatest voxel, and intake holds it (2)
+     × AC2 #4000.d3314881 every brick of a converted volume stores exactly its least and greatest voxel, and an asset with one majorant understated by 0.01 fails naming the brick 385ms
+     × AC2 #4000.d3314881 a crafted asset is taken in as it is, and refused with volume.sparse_invalid once a majorant understates one voxel by 0.01 or a voxel is NaN 113ms
+ ❯ ac1-convert.test.ts (1 test | 1 failed) 7133ms
+   ❯ AC1 #4000.600ee0c7 a sparse 512³ volume converts to a small volume.sparse@1 asset that keeps its voxels (1)
+     × AC1 #4000.600ee0c7 a 512³ volume, 10% occupied by a density sphere and a wisp at two opposite corners, converts to under 20% of the dense grid's bytes with every occupied voxel within half a half-float step, and an asset one step off or as large as the dense grid fails naming the voxel or the bytes 7133ms
+ ❯ ac4-global-majorant.test.ts (1 test | 1 failed) 159ms
+   ❯ AC4 #4000.2e9810cb a packer that keeps one global majorant is caught (1)
+     × AC4 #4000.2e9810cb a planted packer that computes one global majorant and writes zeros for each brick's keeps every voxel, fails the majorant check at every brick, and has its asset refused at intake 158ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 6 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac1-convert.test.ts > AC1 #4000.600ee0c7 a sparse 512³ volume converts to a small volume.sparse@1 asset that keeps its voxels > AC1 #4000.600ee0c7 a 512³ volume, 10% occupied by a density sphere and a wisp at two opposite corners, converts to under 20% of the dense grid's bytes with every occupied voxel within half a half-float step, and an asset one step off or as large as the dense grid fails naming the voxel or the bytes
+AssertionError: the 512³ volume is answered with an asset: expected 'vdb_axis_over: the grid "density"\'s …' to be 'converted' // Object.is equality
+
+Expected: "converted"
+Received: "vdb_axis_over: the grid "density"'s active bounds hold 512 voxels along axis 0, over the 256 a volume's axis holds"
+
+ ❯ assetOf helpers.ts:464:99
+    462|
+    463| export function assetOf(answer: Answer, what: string): Buffer {
+    464|   expect('refused' in answer ? answer.refused : 'converted', `${what} …
+       |                                                                                                   ^
+    465|   return (answer as { grid: Buffer }).grid;
+    466| }
+ ❯ ac1-convert.test.ts:15:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/6]⎯
+
+ FAIL  ac2-majorants.test.ts > AC2 #4000.d3314881 every brick's majorant is its greatest voxel, and intake holds it > AC2 #4000.d3314881 every brick of a converted volume stores exactly its least and greatest voxel, and an asset with one majorant understated by 0.01 fails naming the brick
+AssertionError: the converted volume's majorants:
+  the asset doesn't start with the VOLSPAR1 header; it starts "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000": expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the asset doesn't start with the VOLSPAR1 header; it starts \"\\u0000\\u0000\\u0000\\u0000\\u0000\\u0000\\u0000\\u0000\\u0000\\u0000\\u0000\\u0000\\u0000\\u0000\\u0000\\u0000\"",
++ ]
+
+ ❯ none helpers.ts:23:73
+     21|
+     22| export function none(failures: readonly string[], what: string): void {
+     23|   expect(failures, `${what}:\n  ${failures.slice(0, 40).join('\n  ')}`…
+       |                                                                         ^
+     24| }
+     25| export function failsNaming(failures: readonly string[], names: readon…
+ ❯ ac2-majorants.test.ts:11:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/6]⎯
+
+ FAIL  ac2-majorants.test.ts > AC2 #4000.d3314881 every brick's majorant is its greatest voxel, and intake holds it > AC2 #4000.d3314881 a crafted asset is taken in as it is, and refused with volume.sparse_invalid once a majorant understates one voxel by 0.01 or a voxel is NaN
+AssertionError: intake of the crafted asset:
+  the crafted asset was refused: vdb_params: from is "volume.sparse@1", and this tool converts vdb: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the crafted asset was refused: vdb_params: from is \"volume.sparse@1\", and this tool converts vdb",
++ ]
+
+ ❯ none helpers.ts:23:73
+     21|
+     22| export function none(failures: readonly string[], what: string): void {
+     23|   expect(failures, `${what}:\n  ${failures.slice(0, 40).join('\n  ')}`…
+       |                                                                         ^
+     24| }
+     25| export function failsNaming(failures: readonly string[], names: readon…
+ ❯ ac2-majorants.test.ts:17:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/6]⎯
+
+ FAIL  ac3-cap.test.ts > AC3 #4000.95e5b9cc an asset over its max_bytes is refused before its brick pool is allocated > AC3 #4000.95e5b9cc an asset as long as its max_bytes is taken in and one a byte longer is refused naming both sizes, and so is a 1,024³ asset whose file ends before its bricks, where a planted intake that reads the pool first fails
+AssertionError: intake at the cap:
+  the asset as long as its max_bytes was refused: vdb_params: from is "volume.sparse@1", and this tool converts vdb: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the asset as long as its max_bytes was refused: vdb_params: from is \"volume.sparse@1\", and this tool converts vdb",
++ ]
+
+ ❯ none helpers.ts:23:73
+     21|
+     22| export function none(failures: readonly string[], what: string): void {
+     23|   expect(failures, `${what}:\n  ${failures.slice(0, 40).join('\n  ')}`…
+       |                                                                         ^
+     24| }
+     25| export function failsNaming(failures: readonly string[], names: readon…
+ ❯ ac3-cap.test.ts:11:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/6]⎯
+
+ FAIL  ac3-cap.test.ts > AC3 #4000.95e5b9cc an asset over its max_bytes is refused before its brick pool is allocated > AC3 #4000.95e5b9cc a 512³ volume whose file ends before its voxels is refused naming the asset's size and a max_bytes of 1 MiB, and a planted convert that fills the pool first fails
+AssertionError: the convert over its cap:
+  the 512³ volume was refused, but not with volume.sparse_cap: vdb_short: the file ends at byte 1718612, inside a field at 1718612: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the 512³ volume was refused, but not with volume.sparse_cap: vdb_short: the file ends at byte 1718612, inside a field at 1718612",
++ ]
+
+ ❯ none helpers.ts:23:73
+     21|
+     22| export function none(failures: readonly string[], what: string): void {
+     23|   expect(failures, `${what}:\n  ${failures.slice(0, 40).join('\n  ')}`…
+       |                                                                         ^
+     24| }
+     25| export function failsNaming(failures: readonly string[], names: readon…
+ ❯ ac3-cap.test.ts:22:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/6]⎯
+
+ FAIL  ac4-global-majorant.test.ts > AC4 #4000.2e9810cb a packer that keeps one global majorant is caught > AC4 #4000.2e9810cb a planted packer that computes one global majorant and writes zeros for each brick's keeps every voxel, fails the majorant check at every brick, and has its asset refused at intake
+AssertionError: intake of zeroed majorants:
+  the crafted asset of zeroed majorants was refused, but not with volume.sparse_invalid: vdb_params: from is "volume.sparse@1", and this tool converts vdb: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the crafted asset of zeroed majorants was refused, but not with volume.sparse_invalid: vdb_params: from is \"volume.sparse@1\", and this tool converts vdb",
++ ]
+
+ ❯ none helpers.ts:23:73
+     21|
+     22| export function none(failures: readonly string[], what: string): void {
+     23|   expect(failures, `${what}:\n  ${failures.slice(0, 40).join('\n  ')}`…
+       |                                                                         ^
+     24| }
+     25| export function failsNaming(failures: readonly string[], names: readon…
+ ❯ ac4-global-majorant.test.ts:11:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/6]⎯
+
+
+ Test Files  4 failed (4)
+      Tests  6 failed (6)
+   Start at  05:31:10
+   Duration  11.31s (tests 98%, import 1%, transform 1%)
+
+    Isolate  4 workers spawned · ~331ms startup each (spawn + environment, per file)
+             at least ~992ms faster with isolate: false — reuses workers across files instead of one per file
