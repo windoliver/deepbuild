@@ -66,6 +66,7 @@
     "crates/deep-scene3d-render/src/path_pattern.wgsl",
     "crates/deep-scene3d-render/src/path_plain.wgsl",
     "crates/deep-scene3d-render/src/path_resolve.wgsl",
+    "crates/deep-scene3d-render/src/path_sheet.wgsl",
     "crates/deep-scene3d-render/src/path_slabs.wgsl",
     "crates/deep-scene3d-render/src/path_sobol.wgsl",
     "crates/deep-scene3d-render/src/path_walk.wgsl",
