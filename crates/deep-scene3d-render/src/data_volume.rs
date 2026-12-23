@@ -108,6 +108,10 @@ impl Pass {
         !self.slots.is_empty()
     }
 
+    pub(crate) fn rest(&mut self) {
+        self.slots.iter_mut().for_each(|s| s.bind = None);
+    }
+
     pub fn new(
         device: &Device,
         module: &wgpu::ShaderModule,
