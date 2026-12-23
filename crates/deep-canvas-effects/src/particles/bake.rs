@@ -289,15 +289,18 @@ fn at_parent(id: &str, on: &Value, parent: &Baked) -> Result<Vec<Event>, Refusal
     Ok(events)
 }
 
-/// The content key a host keeps a bake by: the item's params, seed and origin, the curve, and
-/// every document field a table reads (the occurrence lists, the collections and their members'
-/// places).
+/// The content key a host keeps a bake by: the item's params, seed and origin, the curve, its
+/// rate's keys, and every document field a table reads (the occurrence lists, the collections and
+/// their members' places).
 pub fn key(i: &Inputs<'_>, spec: &Spec) -> String {
     let mut h = deep_canvas::schedule::Hasher::new("particles.bake");
     h.bytes(i.id.as_bytes())
         .bytes(i.params.to_string().as_bytes())
         .bytes(&i.seed.to_le_bytes());
-    for x in i.origin.iter().chain(i.curve.0.iter().flatten()) {
+    let births = super::births::Births::of(i.doc, i.id);
+    let keyed = births.iter().flat_map(|b| b.pieces.iter().flatten());
+    let points = i.origin.iter().chain(i.curve.0.iter().flatten());
+    for x in points.chain(keyed) {
         h.bytes(&x.to_le_bytes());
     }
     if spec.land.is_some() || i.params["emit"]["on"].is_object() {

@@ -141,12 +141,23 @@ pub fn baked(
     plants: Planted,
     chain: &mut Vec<String>,
 ) -> Result<Held, Refusal> {
+    baked_with_key(doc, scene, id, seed, plants, chain).map(|(_, held)| held)
+}
+
+fn baked_with_key(
+    doc: &Value,
+    scene: &Scene,
+    id: &str,
+    seed: u32,
+    plants: Planted,
+    chain: &mut Vec<String>,
+) -> Result<(String, Held), Refusal> {
     item::cycle(chain, id)?;
     let p = item::prepare(doc, scene, id)?;
     chain.push(id.to_string());
     let doc_seed = deep_canvas::document::seed(doc);
-    let parent = match p.parent {
-        Some(pid) => Some(baked(
+    let (parent_key, parent) = match p.parent {
+        Some(pid) => Some(baked_with_key(
             doc,
             scene,
             pid,
@@ -155,12 +166,19 @@ pub fn baked(
             chain,
         )?),
         None => None,
-    };
+    }
+    .unzip();
     chain.pop();
     let inputs = p.inputs(doc, scene, seed, plants, parent.as_ref().map(|h| &h.0));
-    let key = format!("{}{:?}{}", bake::key(&inputs, &p.spec), plants, p.moved);
+    let key = format!(
+        "{}{:?}{}{}",
+        bake::key(&inputs, &p.spec),
+        plants,
+        p.moved,
+        parent_key.unwrap_or_default()
+    );
     if let Some(h) = BAKED.lock().unwrap_or_else(|e| e.into_inner()).get(&key) {
-        return Ok(h.clone());
+        return Ok((key, h.clone()));
     }
     let (span, moved) = (p.spec.span, &p.moved);
     let b = item::finish(&inputs, &p, &mut |anchor| {
@@ -189,8 +207,8 @@ pub fn baked(
     if kept.len() >= KEPT {
         kept.clear();
     }
-    kept.insert(key, held.clone());
-    Ok(held)
+    kept.insert(key.clone(), held.clone());
+    Ok((key, held))
 }
 
 /// Whether `bx`, grown by `reach` m and by `pad` px across the view, lies wholly outside what
@@ -590,4 +608,62 @@ pub fn normals_by_scale(scene: &mut Scene, fed: &Value) {
 
 fn dot3(a: [f64; 3], b: [f64; 3]) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use deep_canvas::grammar::FLICKS_PER_SECOND;
+    use deep_canvas_scene3d::look::Look3;
+    use deep_canvas_scene3d::scene::{evaluate, Labels};
+
+    fn glints_at_moving_embers(embers_stop: &str) -> Value {
+        let still = json!({"ballistic": {"velocity": [0, 0, 0], "gravity": [0, 0, 0], "drag": 0}});
+        json!({
+            "format": 1, "profile": "scene", "size": [320, 240], "camera": "cam", "seed": 7,
+            "transport": {"span": "3s"},
+            "channels": {
+                "carry": {"target": "items/embers/at/pos/0", "type": "f32", "keys": {
+                    "k0": {"t": "0s", "value": 0, "interp": "linear"},
+                    "k1": {"t": "2s", "value": 2, "interp": "linear"}}},
+                "stop": {"target": "items/embers/params/emit/rate", "type": "f32", "keys": {
+                    "k0": {"t": "0s", "value": 4, "interp": "hold"},
+                    "k1": {"t": embers_stop, "value": 0, "interp": "hold"}}}},
+            "items": {
+                "cam": {"id": "cam", "kind": "camera@1", "params": {"projection": "perspective",
+                    "position": [0, 0, 6], "target": [0, 0, 0], "fov": 40}},
+                "embers": {"id": "embers", "kind": "particles@1", "at": {"pos": [0, 0, 0]},
+                    "params": {"count": 16, "life": 1, "motion": still,
+                        "emit": {"shape": "point", "rate": 4, "span": 3}}},
+                "glints": {"id": "glints", "kind": "particles@1", "at": {"pos": [0, 0, 0]},
+                    "params": {"count": 64, "life": 1, "motion": still,
+                        "emit": {"shape": "point",
+                            "on": {"particles": "embers", "at": "birth", "count": 3}}}}}})
+    }
+
+    fn drawn_with(doc: &Value, id: &str, t: i64) -> Held {
+        let look = Look3::read(&closed::neutral_look(doc)).expect("look");
+        let scene = evaluate(doc, t, &look, &mut Labels::new()).expect("scene");
+        let seed = item_seed(deep_canvas::document::seed(doc), id);
+        baked(doc, &scene, id, seed, Planted::default(), &mut Vec::new()).expect("bake")
+    }
+
+    #[test]
+    fn an_edit_to_when_an_items_rate_stops_changes_how_many_particles_it_draws_with() {
+        let born = |stop: &str| {
+            let held = drawn_with(&glints_at_moving_embers(stop), "embers", 0);
+            eval::records(&held.0, 3.0).len()
+        };
+        assert_eq!([born("1s"), born("2s")], [4, 8]);
+    }
+
+    #[test]
+    fn a_burst_at_another_items_births_comes_where_that_item_is_in_the_frame_drawn() {
+        let doc = glints_at_moving_embers("1s");
+        let first_burst = |t: i64| {
+            let held = drawn_with(&doc, "glints", t);
+            held.0.bursts.as_ref().expect("bursts").rows[0].point[0]
+        };
+        assert_eq!([first_burst(0), first_burst(FLICKS_PER_SECOND)], [0.0, 1.0]);
+    }
 }
