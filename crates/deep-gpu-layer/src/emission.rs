@@ -202,7 +202,9 @@ mod tests {
         let mut page_of = |doc: &Value| {
             let mut scene = deep_canvas_scene3d::scene::evaluate(doc, 0, &look, &mut Labels::new())
                 .expect("the screen evaluates");
-            pictures.paint(&mut scene).expect("the screen paints");
+            pictures
+                .paint(&None, &mut scene)
+                .expect("the screen paints");
             inset_page(&mut pages, &scene, "screen", (64, false), "p").expect("a page")
         };
         let mut doc = deep_canvas_scene3d::module::recessed_screen();

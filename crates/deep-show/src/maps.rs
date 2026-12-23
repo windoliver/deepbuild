@@ -160,9 +160,9 @@ impl Hub<'_> {
             .ok_or_else(|| unfit("unsupported_platform", ""))?;
         gpu.paint(doc, t, &staged.look, &mut staged.scene)?;
         let open = doc.get(reading::MEMBER).and_then(reading::Open::of_row);
-        let lens = open.map(|open| open.staged(doc, &mut staged.scene));
+        let lens = open.map(|open| open.staged(doc, &staged.look, &mut staged.scene));
         // #2450: and its pictures, so every frame drawn from it shows them.
-        self.paint_pictures(&mut staged.scene)?;
+        self.paint_pictures(doc, &mut staged.scene)?;
         staged.look.lens = lens.map(|lens| reading::painted(lens, &staged.scene));
         if dressed.dirt.is_some() {
             staged.settings.dirt = dressed.dirt;

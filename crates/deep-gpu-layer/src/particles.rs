@@ -520,6 +520,10 @@ pub(crate) fn frame(
     Ok((!view.asked.is_empty()).then_some(Value::Object(view.report)))
 }
 
+pub(crate) fn play(settings: &Settings) -> bool {
+    !(settings.sparks.is_empty() && settings.emits.is_empty() && settings.hazes.is_empty())
+}
+
 /// #508: each film effect's footprint this frame, its haze in `settings`
 /// (deep_effects_render::particles::effects).
 pub(crate) fn effects(

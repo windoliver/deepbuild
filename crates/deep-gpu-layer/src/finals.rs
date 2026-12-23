@@ -6,16 +6,27 @@ use std::sync::{Arc, Mutex, OnceLock};
 use deep_canvas_scene3d::scene::Scene;
 use deep_gpu::seam::Clock;
 use deep_scene3d_render::path::{self, tiles, Failure, Final, Finish, Stop, Traced};
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 
 use crate::frames::hex;
 use crate::refusal::Refusal;
+use crate::regions::Named;
 use crate::session3::{self, Drawn, Opened};
 use crate::view3d_args::Args;
 use crate::view3d_reply::{write_named, Row};
 use crate::{App, Planted};
 
 const SHUTTER: usize = 8;
+
+const SHOWN: [&str; 7] = [
+    "cutaway",
+    "hidden",
+    "patches",
+    "reduced_motion",
+    "selection",
+    "states",
+    "viewer",
+];
 
 pub(crate) fn shutter(
     open: Option<f64>,
@@ -547,7 +558,12 @@ fn record_path(store: &Path, key: &str) -> PathBuf {
 }
 
 impl Run {
-    pub(crate) fn open(app: &mut App, out: &str, args: &Args) -> Result<Option<Run>, Refusal> {
+    pub(crate) fn open(
+        app: &mut App,
+        out: &str,
+        args: &Args,
+        looks: &BTreeMap<String, Named>,
+    ) -> Result<Option<Run>, Refusal> {
         let Some(asked) = asked(&args.call, &args.assets)? else {
             return Ok(None);
         };
@@ -571,11 +587,16 @@ impl Run {
             Some(o) => json!({"tool": o.tool, "weights": o.weights}),
             None => json!("none"),
         };
+        let looks: Map<String, Value> = (looks.iter())
+            .map(|(name, look)| (name.clone(), look.json.clone()))
+            .collect();
         let base_key = json!({
             "final": 1,
             "doc": args.doc,
             "assets": args.assets.keys().collect::<Vec<_>>(),
             "look": args.look_json,
+            "looks": looks,
+            "shown": SHOWN.map(|field| &args.call[field]),
             "fps": args.fps,
             "size": args.size,
             "path": {

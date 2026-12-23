@@ -943,8 +943,7 @@ pub(crate) fn turn(doc: &Value, scene: &mut Scene, t: i64, azimuth: f64) -> Resu
 
 pub(crate) fn lensed(
     pictures: &mut crate::insets::Pictures,
-    pointer: Option<[f64; 2]>,
-    smallest: f64,
+    (key, look, pointer, smallest): (&Key, &Look3, Option<[f64; 2]>, f64),
     doc: &Value,
     scene: &mut Scene,
 ) -> Result<Option<reading::Lens>, Value> {
@@ -953,8 +952,8 @@ pub(crate) fn lensed(
         focus: None,
     };
     let open = pointer.and_then(|_| reading::open(doc, scene, &viewer, smallest));
-    let lens = open.map(|open| open.staged(doc, scene));
-    pictures.paint(scene)?;
+    let lens = open.map(|open| open.staged(doc, look, scene));
+    pictures.paint(key, scene)?;
     Ok(lens.map(|lens| reading::painted(lens, scene)))
 }
 

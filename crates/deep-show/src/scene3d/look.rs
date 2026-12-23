@@ -58,6 +58,10 @@ impl Hub<'_> {
         self.look_in(doc, &self.look_def_of(doc)?).ok()
     }
 
+    pub(crate) fn drawn_in(&self, doc: &Value) -> Look {
+        self.look_of(doc).unwrap_or_else(|| self.look.clone())
+    }
+
     fn look_in(&self, doc: &Value, def: &Value) -> Result<Look, Refusal> {
         resolved(doc, def).or_else(|refusal| {
             if binds_status(doc) || !self.draws_3d(doc) {
@@ -129,7 +133,7 @@ impl Hub<'_> {
         let named = doc.pointer("/look/asset").is_some();
         if !named || self.scenario.module_planted.as_deref() == Some(DROPS_LOOK) {
             return Ok(Dressed {
-                look: Look3::from_roles(self.look.light.clone()),
+                look: Look3::of_session(&self.look),
                 json: Value::Null,
                 finish: Finish::default(),
                 dirt: None,

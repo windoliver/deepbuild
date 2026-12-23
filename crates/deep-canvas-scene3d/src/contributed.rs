@@ -419,7 +419,7 @@ pub(crate) struct Out<'a> {
 /// host rasters as an inset's content. The image takes the picture's key as its asset.
 pub(crate) fn pictures(
     pictured: Vec<(String, String, Value)>,
-    camera: &crate::scene::Camera,
+    (camera, look): (&crate::scene::Camera, &Look3),
     layers: &mut [Layer3],
 ) -> Vec<crate::inset::Picture> {
     let mut out = Vec::new();
@@ -445,7 +445,7 @@ pub(crate) fn pictures(
         }
         let document =
             crate::inset::content_doc(&id, size, &Map::from_iter([(of, item)]), &Value::Null);
-        let key = crate::inset::picture_key(&id, &document);
+        let key = crate::inset::picture_key(&id, &document, look);
         image.asset.clone_from(&key);
         out.push(crate::inset::Picture {
             id,

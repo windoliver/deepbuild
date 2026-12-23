@@ -162,12 +162,23 @@ fn lesson(dir: &std::path::Path, more: Value) -> super::SceneView {
         }
     }
     let sha = "b".repeat(64);
-    let kept = dir.join(&sha[..2]);
-    std::fs::create_dir_all(&kept).expect("a folder");
-    std::fs::write(kept.join(&sha[2..]), doc.to_string()).expect("the document is kept");
+    keep(dir, &sha, &doc);
     let mut view = super::SceneView::new(dir.to_path_buf());
     view.show(&sha, None);
     view
+}
+
+#[cfg(all(feature = "canvas-fixture", target_os = "macos"))]
+fn keep(dir: &std::path::Path, sha: &str, what: &Value) {
+    let kept = dir.join(&sha[..2]);
+    std::fs::create_dir_all(&kept).expect("a folder");
+    std::fs::write(kept.join(&sha[2..]), what.to_string()).expect("it is kept");
+}
+
+#[cfg(all(feature = "canvas-fixture", target_os = "macos"))]
+fn a_title() -> Value {
+    json!({"id": "title", "kind": "text@1", "layer": "main", "name": "title", "order": "a1",
+        "params": {"text": "Energy", "at": [10, 10], "size": 28, "font": "body", "paint": {"fill": {"role": "ink"}}}})
 }
 
 #[cfg(all(feature = "canvas-fixture", target_os = "macos"))]
@@ -187,7 +198,7 @@ fn items_after(view: &super::SceneView, answered: u64) -> Option<Vec<u8>> {
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
     let told = super::lock(&view.told);
-    (told.items.as_ref()).and_then(|i| i.as_bytes(0).map(<[u8]>::to_vec))
+    (told.items.as_ref()).and_then(|i| i.image.as_bytes(0).map(<[u8]>::to_vec))
 }
 
 #[cfg(all(feature = "canvas-fixture", target_os = "macos"))]
@@ -208,17 +219,12 @@ fn a_session_look_the_store_lacks_is_the_views_reason_and_no_clean_frame() {
 #[test]
 fn the_same_scene_shown_again_in_a_new_session_look_draws_its_2d_items_in_that_look() {
     let dir = std::env::temp_dir().join(format!("deep-app-5868-{}", std::process::id()));
-    let title = json!({"items": {"title": {"id": "title", "kind": "text@1", "layer": "main", "name": "title",
-        "order": "a1", "params": {"text": "Energy", "at": [10, 10], "size": 28, "font": "body",
-            "paint": {"fill": {"role": "ink"}}}}}});
-    let mut view = lesson(&dir, title);
+    let mut view = lesson(&dir, json!({"items": {"title": a_title()}}));
     ask(&view, 0);
     let clean = items_after(&view, 1).unwrap_or_else(|| panic!("no 2D items: {:?}", view.reason()));
     let chalk = deep_canvas_marks::look::shipped("chalk").expect("the chalk look ships");
     let look = "c".repeat(64);
-    let kept = dir.join(&look[..2]);
-    std::fs::create_dir_all(&kept).expect("a folder");
-    std::fs::write(kept.join(&look[2..]), chalk.to_string()).expect("the look is kept");
+    keep(&dir, &look, &chalk);
     let scene = "b".repeat(64);
     view.show(&scene, Some(&look));
     ask(&view, 0);
@@ -236,6 +242,34 @@ fn the_same_scene_shown_again_in_a_new_session_look_draws_its_2d_items_in_that_l
     assert_eq!(
         again, first,
         "the view draws what a new view in the session look draws"
+    );
+}
+
+#[cfg(all(feature = "canvas-fixture", target_os = "macos"))]
+#[test]
+fn a_scene_shown_again_with_a_new_look_of_its_own_draws_its_2d_items_in_that_look() {
+    let dir = std::env::temp_dir().join(format!("deep-app-6313-{}", std::process::id()));
+    let titled = |look: &str, sha: String| {
+        let def = deep_canvas_marks::look::shipped(look).expect("the look ships");
+        keep(&dir, &sha, &def);
+        let own = json!({"items": {"title": a_title()}, "look": {"asset": "own@1"}, "assets": {"own": {"sha256": sha}}});
+        lesson(&dir, own)
+    };
+    let items = |view: &super::SceneView, answered: u64| {
+        ask(view, 0);
+        let drawn = items_after(view, answered);
+        drawn.unwrap_or_else(|| panic!("no 2D items: {:?}", view.reason()))
+    };
+    let mut view = titled("clean", "c".repeat(64));
+    let clean = items(&view, 1);
+    let chalk = items(&titled("chalk", "d".repeat(64)), 1);
+    view.show(&"b".repeat(64), None);
+    let again = items(&view, 2);
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(clean != chalk, "the two looks draw the title alike");
+    assert!(
+        again == chalk,
+        "the title keeps the look the scene had first"
     );
 }
 
@@ -923,7 +957,9 @@ fn the_3d_layer_reads_each_frame_of_the_every_pass_scene_on_the_noop_lane() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-struct Painted(Rc<dyn Fn(Bounds<Pixels>, &mut Window, &mut App)>);
+type Painting = dyn Fn(Bounds<Pixels>, &mut Window, &mut App);
+
+struct Painted(Rc<Painting>);
 
 impl Render for Painted {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {

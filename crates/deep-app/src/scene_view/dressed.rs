@@ -29,7 +29,7 @@ pub(super) fn dressed(
             .cloned()
             .unwrap_or_else(deep_canvas_marks::modules::clean);
         let dressed = Dressed {
-            look: Look3::from_roles(look.light),
+            look: Look3::of_session(&look),
             json: Value::Null,
             ty: look.light_type,
             status: look.status,

@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 
 use serde_json::Value;
 
+use deep_canvas::schedule::{Hasher, Key};
 use deep_canvas_marks::color_transform::{self, Transform};
 pub use deep_canvas_marks::finish::exposure_scale;
 pub use deep_canvas_marks::finish::ToneMap;
@@ -178,6 +179,7 @@ impl Local {
 pub struct Look3 {
     /// Role → its color, sRGB-encoded.
     pub roles: BTreeMap<String, [u8; 3]>,
+    pub digest: Key,
     pub ground: [u8; 3],
     pub tone_map: ToneMap,
     /// Linear light's scale: 1 ÷ (1.2 × 2^EV100), the saturation-based photometric exposure.
@@ -232,6 +234,9 @@ impl Look3 {
     pub fn from_roles(roles: BTreeMap<String, [u8; 3]>) -> Look3 {
         let ground = roles.get("ground").copied().unwrap_or([255, 255, 255]);
         Look3 {
+            digest: Hasher::new("scene3d.look")
+                .text(&format!("{roles:?}"))
+                .finish(),
             roles,
             ground,
             tone_map: ToneMap::None,
@@ -256,6 +261,14 @@ impl Look3 {
             lens: None,
             color_transform: None,
         }
+    }
+
+    pub fn of_session(look: &deep_canvas_marks::look::Look) -> Look3 {
+        let mut own = Look3::from_roles(look.palette("light").into_owned());
+        own.digest = Hasher::new("scene3d.look")
+            .text(&format!("{look:?}"))
+            .finish();
+        own
     }
 
     /// A `look@1` object: its roles through its palette, its ground, tone map and exposure.
@@ -285,6 +298,7 @@ impl Look3 {
             }
         }
         let mut out = Look3::from_roles(roles);
+        out.digest = Hasher::new("scene3d.look").text(&look.to_string()).finish();
         out.strokes = crate::strokes::read(look)?.map(std::sync::Arc::new);
         out.motifs = deep_canvas_motion::motif::parse(look)
             .map_err(|r| format!("{}: {}", r.code, r.path))?;

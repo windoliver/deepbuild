@@ -13,10 +13,19 @@ fn apply(m: &Affine3, p: V3) -> V3 {
     [0, 1, 2].map(|r| m[r][0] * p[0] + m[r][1] * p[1] + m[r][2] * p[2] + m[r][3])
 }
 
-/// Whether two evaluations draw the same picture: their marks, camera and light. Readouts and
-/// atlas pages are left out: a readout draws over the frame, never in it.
+/// Whether two evaluations draw the same picture: their marks, camera, light, lens, water and
+/// fog. Readouts and atlas pages are left out: a readout draws over the frame, never in it.
 pub fn draws_same(a: &Scene, b: &Scene) -> bool {
-    lit_same(a, b) && a.camera == b.camera
+    lit_same(a, b)
+        && a.camera == b.camera
+        && a.projected == b.projected
+        && a.views == b.views
+        && a.exposure == b.exposure
+        && a.dof == b.dof
+        && a.flare == b.flare
+        && a.water == b.water
+        && a.tints == b.tints
+        && a.media == b.media
 }
 
 pub fn lit_same(a: &Scene, b: &Scene) -> bool {

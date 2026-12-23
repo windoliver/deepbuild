@@ -9,11 +9,14 @@ use std::sync::Arc;
 
 use deep_canvas_marks::scene::{self, Palette, Record, Type};
 use deep_canvas_scene3d::light::Texels;
+use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::scene::Scene;
 use serde_json::{Map, Value};
 
 use crate::refusal::Refusal;
 use crate::refused;
+use crate::regions::{Key, Named};
+use crate::view3d_args::Args;
 use crate::window::{OverlayPicture, RenderImage};
 
 /// The one conversion from the raster's premultiplied render to straight alpha (#506): each
@@ -70,8 +73,8 @@ pub struct Pictures {
     /// Each overlay frame's picture by what it draws, kept between frames.
     frames: std::cell::RefCell<BTreeMap<String, Arc<image::RgbaImage>>>,
     store: Option<Store>,
-    palette: Palette,
-    ty: Type,
+    looks: BTreeMap<Key, (Palette, Type)>,
+    look: Key,
     /// #506 criterion 8's planted wrong program: the premultiplied render sampled as straight.
     as_drawn: bool,
 }
@@ -79,17 +82,36 @@ pub struct Pictures {
 impl Pictures {
     pub fn new(
         assets: &BTreeMap<String, PathBuf>,
-        (palette, ty): (Palette, Type),
+        own: (Palette, Type),
         as_drawn: bool,
     ) -> Pictures {
         Pictures {
             kept: BTreeMap::new(),
             frames: Default::default(),
             store: Store::of(assets),
-            palette,
-            ty,
+            looks: BTreeMap::from([(None, own)]),
+            look: None,
             as_drawn,
         }
+    }
+
+    pub(crate) fn in_looks(
+        args: &Args,
+        named: &BTreeMap<String, Named>,
+        as_drawn: bool,
+    ) -> Pictures {
+        let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
+        let drawn_with = |(look, json): (&Look3, &Value)| {
+            let ty = deep_canvas_marks::look::light_type(json, &bundled);
+            (look.roles.clone(), ty.unwrap_or_default())
+        };
+        let own = drawn_with((&args.look, &args.look_json));
+        let mut pictures = Pictures::new(&args.assets, own, as_drawn);
+        for (name, n) in named {
+            let look = drawn_with((&n.look, &n.json));
+            pictures.looks.insert(Some(name.clone()), look);
+        }
+        pictures
     }
 
     fn store(&self) -> Option<&Path> {
@@ -113,6 +135,7 @@ impl Pictures {
         shift: [f64; 2],
     ) -> Result<image::RgbaImage, Value> {
         let empty = Map::new();
+        let (palette, ty) = &self.looks[&self.look];
         let items = doc
             .get("items")
             .and_then(Value::as_object)
@@ -120,7 +143,7 @@ impl Pictures {
         let frame = scene::frame_planted(
             doc,
             items,
-            (&self.palette, &self.ty),
+            (palette, ty),
             &Record::default(),
             1.0,
             scene::Planted::None,
@@ -179,7 +202,7 @@ impl Pictures {
             if let Some(items) = part.get_mut("items").and_then(Value::as_object_mut) {
                 items.retain(|id, _| f.items.contains(id));
             }
-            let key = format!("{}|{phase:?}", Value::Object(part.clone()));
+            let key = format!("{}|{phase:?}|{:?}", Value::Object(part.clone()), self.look);
             let picture = match kept.remove(&key) {
                 Some(p) => p,
                 None => Arc::new(self.draw_at(&part, canvas, phase)?),
@@ -252,12 +275,20 @@ impl Pictures {
     }
 
     /// Each picture the scene's insets draw, under its key in the scene's texels.
-    pub fn paint(&mut self, scene: &mut Scene) -> Result<(), Value> {
+    pub fn paint(&mut self, look: &Key, scene: &mut Scene) -> Result<(), Value> {
         self.kept.retain(|_, (_, used)| std::mem::take(used));
-        self.paint_more(scene)
+        self.look.clone_from(look);
+        self.paint_in(look, scene)
     }
 
-    pub fn paint_more(&mut self, scene: &mut Scene) -> Result<(), Value> {
+    pub fn paint_in(&mut self, look: &Key, scene: &mut Scene) -> Result<(), Value> {
+        let of_the_frame = std::mem::replace(&mut self.look, look.clone());
+        let painted = self.paint_more(scene);
+        self.look = of_the_frame;
+        painted
+    }
+
+    fn paint_more(&mut self, scene: &mut Scene) -> Result<(), Value> {
         for p in &scene.pictures {
             if !self.kept.contains_key(&p.key) {
                 let mut doc = p.document.as_object().cloned().unwrap_or_default();

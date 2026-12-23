@@ -182,7 +182,7 @@ impl Draw {
         let look = self
             .look
             .clone()
-            .unwrap_or_else(|| Look3::from_roles(p.look.light.clone()));
+            .unwrap_or_else(|| Look3::from_roles(p.look.palette("light").into_owned()));
         let result = match motion {
             Some(program)
                 if stood.is_none()
@@ -240,7 +240,7 @@ impl Draw {
                         .prepare_typed(
                             form.as_object()?,
                             0,
-                            (&p.look.light, &p.look.light_type),
+                            (&p.look.palette("light"), &p.look.light_type),
                             None,
                             &deep_canvas_marks::scene::Record::default(),
                             &self.store,

@@ -47,7 +47,7 @@ fn looks(doc: &Value, read: Read<'_>) -> Result<(Look, Look3), String> {
     let own = (def.as_ref().ok()).and_then(|d| look::resolve_in(d, &faces, distance).ok());
     let flat = own.unwrap_or_else(deep_canvas_marks::modules::clean);
     if !has_3d(doc) || doc.pointer("/look/asset").is_none() {
-        let deep = Look3::from_roles(flat.light.clone());
+        let deep = Look3::from_roles(flat.palette("light").into_owned());
         return Ok((flat, deep));
     }
     let dressed = deep_canvas_scene3d::dress::dress(doc, def?, &faces, read)

@@ -24,6 +24,18 @@
     "commit": "b9fb2f5bbbf56bfb6b798525c90e378b64fb9ef0"
   },
   {
+    "name": "screen-after-a-new-look.png",
+    "bytes": 67351,
+    "sha256": "c3b29c5ae82586a09f219692b729debd58b167720796f486c1b36e790b82eb0d",
+    "commit": "8cbf5de9fc75945f5f302f90aa7c335562e9cc16"
+  },
+  {
+    "name": "screen-in-each-look.png",
+    "bytes": 97279,
+    "sha256": "e8bf1f54e66534514befdec8482ad49bf2a1389068445c2d437992c37072f7ef",
+    "commit": "f391b347d9fe80e3a5c87f290ef5f8b00ce64779"
+  },
+  {
     "name": "tv-before-after.gif",
     "bytes": 530645,
     "sha256": "7a5f7b69e520d303e0372dce98c0c70e647701b22a04ba13d3168851ca1ef4f2",

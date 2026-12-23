@@ -168,7 +168,7 @@ pub(crate) fn play(
         normal: app.relation_reads.contains("geometry_normal"),
     };
     session3::core_targets(app, want)?;
-    let mut finals = crate::finals::Run::open(app, out, &args)?;
+    let mut finals = crate::finals::Run::open(app, out, &args, &named)?;
     let opening = opening.elapsed();
     let mut build_ms = None;
     let (ui, fx) = (opened.ui.clone(), opened.fx.clone());
@@ -238,14 +238,8 @@ pub(crate) fn play(
     )?;
     let mut receipt = None;
     let mut videos = crate::video::Session::new(map_paths.clone(), args.fps, args.export);
-    // #506: the pictures insets draw, in the look's roles, their images from the assets.
-    let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
-    let look_type = deep_canvas_marks::look::light_type(&args.look_json, &bundled);
-    let mut pictures = crate::insets::Pictures::new(
-        &args.assets,
-        (args.look.roles.clone(), look_type.unwrap_or_default()),
-        app.planted == Some(Planted::InsetPremultipliedAsStraight),
-    );
+    let as_drawn = app.planted == Some(Planted::InsetPremultipliedAsStraight);
+    let mut pictures = crate::insets::Pictures::in_looks(&args, &named, as_drawn);
     // Level of detail and the light cut, chosen from each frame's view (#425).
     let mut selection = Selection::of(app.planted, &args.doc, &args.assets)?;
     // #1381: the compute passes drawing began before this frame, and every horizon table a frame
@@ -459,9 +453,8 @@ pub(crate) fn play(
                 .filter(|v| v.frame <= n && v.pointer.is_some())
                 .max_by_key(|v| v.frame)
                 .and_then(|v| v.pointer.flatten());
-            let floor = text_floor[&look_key];
-            args.look.lens =
-                view3d_args::lensed(&mut pictures, pointer, floor, &composed, &mut scene)?;
+            let seen = (&look_key, &args.look, pointer, text_floor[&look_key]);
+            args.look.lens = view3d_args::lensed(&mut pictures, seen, &composed, &mut scene)?;
             crate::emission::attach_insets(
                 &mut scene,
                 &composed,
@@ -787,20 +780,20 @@ pub(crate) fn play(
                     .map(|s| (s, &bindings[..])),
                 chosen: &chosen,
             };
-            let mut pictured = |sc: &mut Scene| -> Result<(), Refusal> {
-                pictures.paint_more(sc)?;
+            let mut pictured = |sc: &mut Scene, look: &Key| -> Result<(), Refusal> {
+                pictures.paint_in(look, sc)?;
                 Ok(crate::emission::attach_insets(sc, &composed, plant)?)
             };
-            // A live view at rest (its frame draws as the one before it does) with `settle`
-            // adds samples frame by frame until it holds the export's; frame history turns settle
-            // on, and while the view moves draws through its window instead (#173).
+            // Frame history turns settle on, and draws a moving view through its window (#173).
             let settling_view = !args.export && (looks.settle || hist.is_some()) && !noop;
+            let play = settling_view && crate::particles::play(&lock(&fx).settings);
             let planned = match hist.as_mut() {
                 Some(h) => {
                     let mut still = |tk: i64, step: i64| -> Result<bool, Refusal> {
                         let before = moments.at_time((tk - step, tk - step), &mut labels)?;
                         let now = moments.at_time((tk, tk), &mut labels)?;
-                        Ok(blur::draws_same(&before, &now)
+                        Ok(!play
+                            && blur::draws_same(&before, &now)
                             && !videos.plays(app, &composed, &now, [tk - step, tk]))
                     };
                     Some(h.plan(t, reach, azimuth, &mut still)?)
@@ -813,7 +806,7 @@ pub(crate) fn play(
             let at_rest = match &planned {
                 Some(_) => settling_view && !windowed && reach != history::Reach::Scrub,
                 None => {
-                    settling_view && !turning && {
+                    settling_view && !turning && !play && {
                         let p = t - (FLICKS_PER_SECOND as f64 / fps).round() as i64;
                         let mut prev = moments.at_time((p, p), &mut labels)?;
                         selection.apply(&mut prev, drawn_scale, noop);
@@ -821,7 +814,7 @@ pub(crate) fn play(
                         !videos.plays(app, &composed, &scene, [p, t])
                             && blur::same_walls(&prev, &scene)
                             && {
-                                pictured(&mut prev)?;
+                                pictured(&mut prev, &look_key)?;
                                 blur::draws_same(&prev, &scene)
                             }
                     }
@@ -866,7 +859,7 @@ pub(crate) fn play(
                     .collect();
                 timed = moments.over_the_shutter(&times, b, &selection, &mut labels)?;
                 for sc in &mut timed {
-                    pictured(sc)?;
+                    pictured(sc, &look_key)?;
                     asked(sc);
                     bakes.shade(app, sc)?;
                 }
@@ -1094,7 +1087,7 @@ pub(crate) fn play(
                     // frame at that step is, so a frame reached by a seek equals one played.
                     let mut frame_at = |app: &mut App, tk: i64| -> Result<Arc<Scene>, Refusal> {
                         let mut sc = moments.at_time((tk, tk), &mut labels)?;
-                        pictured(&mut sc)?;
+                        pictured(&mut sc, &look_key)?;
                         selection.apply(&mut sc, drawn_scale, noop);
                         moments.outlined(&mut sc)?;
                         asked(&mut sc);
@@ -1260,7 +1253,7 @@ pub(crate) fn play(
                     sc.camera = scene.camera.clone();
                     sc.set_cutaway(scene.cutaway.clone());
                     sc.crop = crop;
-                    pictured(&mut sc)?;
+                    pictured(&mut sc, &key)?;
                     selection.follow(&mut sc, &chosen);
                     moments.outlined(&mut sc)?;
                     bakes.shade(app, &mut sc)?;

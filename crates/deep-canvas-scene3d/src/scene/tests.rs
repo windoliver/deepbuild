@@ -689,12 +689,25 @@ fn a_printed_page_keeps_its_picture_while_only_a_jar_changes() {
             deep_canvas::template::expand(&page, "{data/work:.1} J").expect("work"),
             format!("{work:.1} J")
         );
-        crate::inset::picture_key("page", &page)
+        crate::inset::picture_key("page", &page, &Look3::from_roles(BTreeMap::new()))
     };
     let raised = at(1.0, 14.7, 0.0);
     assert_eq!(raised, at(1.0, 14.7, 0.5));
     assert_ne!(raised, at(0.8, 14.7, 0.0));
     assert_ne!(raised, at(1.0, 11.8, 0.0));
+}
+
+#[test]
+fn a_picture_is_named_for_the_colors_and_the_fonts_it_is_drawn_in() {
+    let page = json!({"items": {}});
+    let named = |ink: &str, serif: &str| {
+        let look = json!({"roles": {"ink": ink}, "fonts": {"serif": {"family": serif}}});
+        crate::inset::picture_key("page", &page, &Look3::read(&look).expect("a look"))
+    };
+    let day = named("#101010", "Inter");
+    assert_eq!(day, named("#101010", "Inter"));
+    assert_ne!(day, named("#203080", "Inter"));
+    assert_ne!(day, named("#101010", "Source Serif 4"));
 }
 
 #[test]

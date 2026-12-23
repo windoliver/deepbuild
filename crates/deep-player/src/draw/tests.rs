@@ -235,3 +235,33 @@ fn an_overlay_frames_soft_edge_keeps_its_color_where_nothing_lies_under_it() {
         "the tag's partly covered lower edge keeps its color: inside {inside:?}, edge {edge:?}"
     );
 }
+
+#[test]
+fn a_screen_with_see_through_ink_draws_that_ink_over_the_ground() {
+    let store = Arc::new(deep_images::Store::memory());
+    let item = |id: &str, order: &str, kind: &str, params: Value| json!({"id": id, "name": id, "order": order, "kind": kind, "params": params});
+    let note = json!({"kind": "rect@1", "order": "a0", "params": {"box": [0, 0, 400, 400], "paint": {"fill": {"role": "ink_secondary"}}}});
+    let doc = on_a_writer_layer(json!({
+        "format": 1, "id": "screen-6313", "profile": "scene", "title": "A screen with see-through ink",
+        "description": "A #6313 fixture.", "size": [160, 120], "camera": "cam", "transport": {"span": "1s"},
+        "requires": {"modules": {"scene3d": "^1"}},
+        "items": {
+            "cam": item("cam", "a0", "camera@1", json!({"projection": "perspective", "position": [0, 0, 4], "target": [0, 0, 0], "fov": 40})),
+            "board": item("board", "a1", "mark.box@1", json!({"size": [2, 1.4, 0.2], "paint": {"fill": {"role": "ground"}}})),
+            "page": item("page", "a2", "inset@1", json!({"face": "board#front", "size": [1.6, 1], "px_per_unit": 250, "content": {"note": note}})),
+        },
+    }));
+    let played = played(&doc, &store);
+    let frame = Draw::new(store).frame(&played, [160, 120], &Maps::new(), None);
+    let Frame::Scene(scene, ..) = frame else {
+        panic!("the canvas is blank");
+    };
+    let page = scene.pictures.iter().find(|p| p.id == "page");
+    let page = &scene.texels[&page.expect("the page's picture").key];
+    let [w, h] = page.size.map(|n| n as usize);
+    let middle = 4 * (h / 2 * w + w / 2);
+    assert_eq!(
+        page.data[middle..middle + 3],
+        played.look.palette("light")["ink_secondary"]
+    );
+}

@@ -108,10 +108,11 @@ fn edged(doc: &Value, t: i64, size: [u16; 2]) -> Result<Option<Value>, Unfit> {
 impl Hub<'_> {
     /// Each picture `scene` draws (an inset's, or a module's mark's, #2450), rastered into its
     /// texels under its key and kept by key between frames.
-    pub(crate) fn paint_pictures(&mut self, scene: &mut Scene) -> Result<(), Unfit> {
+    pub(crate) fn paint_pictures(&mut self, doc: &Value, scene: &mut Scene) -> Result<(), Unfit> {
         let record = self.record();
         let keys: Vec<String> = scene.pictures.iter().map(|p| p.key.clone()).collect();
         self.inset_pictures.retain(|k, _| keys.contains(k));
+        let mut look = None;
         for p in &scene.pictures {
             if !self.inset_pictures.contains_key(&p.key) {
                 // #2450: a pictured module's item draws as the core kind its module registered, a
@@ -130,13 +131,12 @@ impl Hub<'_> {
                     }
                 }
                 let map = form.as_object().cloned().unwrap_or_default();
-                let unmapped = deep_canvas_marks::look::Look {
+                let look = look.get_or_insert_with(|| deep_canvas_marks::look::Look {
                     status: None,
-                    ..self.look.clone()
-                };
-                let drawn =
-                    self.renderer
-                        .prepare(&map, 0, &unmapped, &record, &self.scenario.evidence)?;
+                    ..self.drawn_in(doc)
+                });
+                let evidence = &self.scenario.evidence;
+                let drawn = self.renderer.prepare(&map, 0, look, &record, evidence)?;
                 let px = p.size.map(|v| v.min(u32::from(u16::MAX)) as u16);
                 let mut rgba = self.renderer.raster(&drawn, px, None);
                 deep_canvas_scene3d::inset::bleed(&mut rgba, p.size);
@@ -445,9 +445,9 @@ impl Hub<'_> {
             None => {
                 let part = deep_canvas_marks::scene::items_2d(&shown, |id| !inside.contains(id));
                 let map: &Map<String, Value> = part.as_object().expect("a document is an object");
+                let look = self.drawn_in(doc);
                 let evidence = &self.scenario.evidence;
-                self.renderer
-                    .prepare(map, t, &self.look, &record, evidence)?
+                self.renderer.prepare(map, t, &look, &record, evidence)?
             }
         };
         base.view = None;
@@ -459,8 +459,7 @@ impl Hub<'_> {
         if !clear {
             snapshot::over(&mut rgba, &self.renderer.raster(&base, size, None));
         }
-        let look = self.look.clone();
-        self.overlaid3d(doc, t, size, &scene, &mut rgba, &look)?;
+        self.overlaid3d(doc, t, size, &scene, &mut rgba)?;
         Ok(rgba)
     }
 
@@ -474,8 +473,7 @@ impl Hub<'_> {
         let Some((doc, scene)) = over else {
             return Ok(());
         };
-        let look = self.look_of(doc).unwrap_or_else(|| self.look.clone());
-        self.overlaid3d(doc, t, size, scene, rgba, &look)
+        self.overlaid3d(doc, t, size, scene, rgba)
     }
 
     pub(crate) fn unfit_frame(
@@ -509,9 +507,9 @@ impl Hub<'_> {
         size: [u16; 2],
         scene: &Scene,
         rgba: &mut [u8],
-        look: &deep_canvas_marks::look::Look,
     ) -> Result<(), Unfit> {
         let mut shown = None;
+        let mut look = None;
         let record = self.record();
         for f in deep_canvas_scene3d::views::framed(doc) {
             let origin = scene.overlays.iter().find(|o| o.id == f.overlay);
@@ -521,6 +519,7 @@ impl Hub<'_> {
             let shown = shown.get_or_insert_with(|| crate::shared::drawable(doc));
             let part = deep_canvas_marks::scene::items_2d(shown, |i| f.items.contains(i));
             let part = part.as_object().expect("a document is an object");
+            let look = look.get_or_insert_with(|| self.drawn_in(doc));
             let evidence = &self.scenario.evidence;
             let mut drawn = self.renderer.prepare(part, t, look, &record, evidence)?;
             let shift = Affine::translate((origin[0] - f.corner[0], origin[1] - f.corner[1]));

@@ -46,7 +46,7 @@ use increased::increased;
 pub use increased::{increased_contrast, ink_pairs};
 pub use lit::{Lamp, Lit};
 pub use pairs::status_pairs;
-pub use unguarded::unguarded;
+pub use unguarded::{light_type, unguarded};
 
 use std::collections::BTreeMap;
 
@@ -1293,15 +1293,6 @@ pub fn light_roles(def: &Value, bundled: &[&str]) -> Result<Palette, Refusal> {
         }
     }
     Ok(over_ground(&light, &alpha))
-}
-
-pub fn light_type(def: &Value, bundled: &[&str]) -> Result<Type, Refusal> {
-    let Value::Object(def) = def else {
-        return Err(Refusal::Bad(String::new()));
-    };
-    let fonts = fonts(def, bundled)?;
-    let (.., font_roles) = theme(def, "light")?;
-    type_of(def, &fonts, &font_roles)
 }
 
 pub use palette::over_ground;

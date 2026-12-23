@@ -1448,7 +1448,7 @@ fn look3_of(
 ) -> Result<Look3, String> {
     let three = deep_canvas_scene3d::scene::has_3d(doc);
     if !three || doc.pointer("/look/asset").is_none() {
-        return Ok(Look3::from_roles(flat.light.clone()));
+        return Ok(Look3::from_roles(flat.palette("light").into_owned()));
     }
     let unfit = |code: &str| format!("{code}: look/asset");
     let bytes = look_asset(doc)

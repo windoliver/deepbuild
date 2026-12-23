@@ -394,6 +394,7 @@ fn draw_items(
         &shown["assemblies"],
         &shown["controls"],
         size,
+        look.look.digest,
     )
         .hash(&mut hasher);
     for (shift, part) in laid {

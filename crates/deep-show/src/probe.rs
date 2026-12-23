@@ -210,8 +210,7 @@ impl Hub<'_> {
             Ok(None) => {}
             Err(u) => return json!({"code": u.code, "path": u.path}),
         }
-        let look = self.look_of(&doc).unwrap_or_else(|| self.look.clone());
-        if let Err(u) = self.overlaid3d(&doc, t, size, &scene, &mut rgba, &look) {
+        if let Err(u) = self.overlaid3d(&doc, t, size, &scene, &mut rgba) {
             return json!({"code": u.code, "path": u.path});
         }
         let light = self.light3d(&doc, t, Some(size));
