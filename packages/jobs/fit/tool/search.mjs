@@ -129,7 +129,7 @@ export function* search({ params, targets, bakes, seed }, start) {
     checked ||= read.length > 0;
     const spread = read.reduce((kept, t) => (kept.every((k) => apart(k.at, t.at) > SPREAD) ? [...kept, t] : kept), []);
     const steps = (stuck ? spread : read).slice(0, ANCHORS).map((a) => newton(a, free, read)).filter(Boolean);
-    next.push(...steps.map((s) => s.at).filter(fresh));
+    for (const { at } of steps) if (fresh(at)) next.push(at);
     const about = steps[0] ?? { at: best.at, reach: 0.25 };
     const wide = Math.min(BATCH - 3, 1 + stuck);
     while (next.length < BATCH - wide) {

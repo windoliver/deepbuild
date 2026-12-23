@@ -18,7 +18,7 @@ describe('the search of a fit', () => {
   });
 
   it('calls no param unfelt before it has moved it over its range', () => {
-    expect(fitted(([a, b]) => [a! + b! / 2], [1, 1], 5).quiet).toEqual([]);
+    expect(fitted(([a, b]) => [a! + b! / 2], [1, 1], 3).quiet).toEqual([]);
   });
 
   it('feels a param whose reading comes only where another has moved', () => {
