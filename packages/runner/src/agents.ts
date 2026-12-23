@@ -17,9 +17,9 @@ export interface AgentParts {
   facts: string;
   /**
    * Added to the facts' read-only launch: the job's own MCP servers and nothing else, their tools allowed, read tools
-   * only, and the sub-agents it may hand work to.
+   * only, the sub-agents it may hand work to, and the folders it reads beside its own.
    */
-  confine(mcp: Record<string, McpServer>, subagents: Record<string, Subagent>, writes?: string): string[];
+  confine(mcp: Record<string, McpServer>, subagents: Record<string, Subagent>, writes?: string, reads?: string[]): string[];
   /** Its job can write one folder. */
   writing?: true;
   subagents?: true;
@@ -95,7 +95,8 @@ export const AGENTS: Partial<Record<Agent, AgentParts>> = {
     facts: 'claude-code.facts.json',
     subagents: true,
     writing: true,
-    confine: (mcp, subagents, writes) => [
+    confine: (mcp, subagents, writes, reads = []) => [
+      ...reads.flatMap((folder) => ['--add-dir', folder]),
       '--mcp-config', JSON.stringify({ mcpServers: mcp }),
       ...(Object.keys(mcp).length || writes ? ['--allowedTools', [...Object.keys(mcp).map((name) => `mcp__${name}`), ...(writes ? [`Edit(${writes}/**)`, `Write(${writes}/**)`] : [])].join(',')] : []),
       '--tools', `Read,Grep,Glob${writes ? ',Write,Edit' : ''}${Object.keys(subagents).length ? ',Task' : ''}`,

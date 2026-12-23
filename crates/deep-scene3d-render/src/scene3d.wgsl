@@ -952,29 +952,7 @@ fn sheen_d(nh: f32, a: f32) -> f32 {
     return (2.0 + inv) * pow(sin2, 0.5 * inv) / (2.0 * PI);
 }
 
-fn sheen_l(x: f32, a: f32) -> f32 {
-    let t = (1.0 - a) * (1.0 - a);
-    let p = mix(21.5473, 25.3245, t);
-    let q = mix(3.82987, 3.32435, t);
-    let r = mix(0.19823, 0.16801, t);
-    let u = mix(-1.97760, -1.27393, t);
-    let w = mix(-4.32054, -4.85967, t);
-    return p / (1.0 + q * pow(x, r)) + u * x + w;
-}
-
-// Λ(c), with L(0.5) given: it is the same for both directions.
-fn sheen_lambda(c: f32, a: f32, l5: f32) -> f32 {
-    return exp(select(2.0 * l5 - sheen_l(1.0 - c, a), sheen_l(c, a), c < 0.5));
-}
-
-fn sheen_v(nv: f32, nl: f32, a: f32) -> f32 {
-    let l5 = sheen_l(0.5, a);
-    return clamp(1.0 / ((1.0 + sheen_lambda(nv, a, l5) + sheen_lambda(nl, a, l5)) * 4.0 * nv * nl), 0.0, 1.0);
-}
-
-// The sheen lobe's directional albedo at (cos view, sheen roughness), bilinear, from the table
-// after the DFG's.
-fn sheen_e(nv: f32, rough: f32) -> f32 {
+fn sheen_e(nv: f32, rough: f32, most: f32) -> f32 {
     let x = clamp(nv * 63.0, 0.0, 63.0);
     let y = clamp(rough * 31.0, 0.0, 31.0);
     let x0 = u32(floor(x));
@@ -983,15 +961,15 @@ fn sheen_e(nv: f32, rough: f32) -> f32 {
     let y1 = min(y0 + 1u, 31u);
     let fx = x - f32(x0);
     let fy = y - f32(y0);
-    let a = mix(sheen_at(y0 * 64u + x0), sheen_at(y0 * 64u + x1), fx);
-    let b = mix(sheen_at(y1 * 64u + x0), sheen_at(y1 * 64u + x1), fx);
+    let a = mix(sheen_at(y0 * 64u + x0, most), sheen_at(y0 * 64u + x1, most), fx);
+    let b = mix(sheen_at(y1 * 64u + x0, most), sheen_at(y1 * 64u + x1, most), fx);
     return mix(a, b, fy);
 }
 
-fn sheen_at(i: u32) -> f32 {
+fn sheen_at(i: u32, most: f32) -> f32 {
     // A dot with a one-hot lane, not a dynamic component index, which spills to memory.
     let lane = vec4<f32>(vec4<u32>(0u, 1u, 2u, 3u) == vec4<u32>(i & 3u));
-    return dot(dfg[512u + (i >> 2u)], lane);
+    return min(dot(dfg[512u + (i >> 2u)], lane), most);
 }
 
 // The anisotropic GGX distribution and height-correlated visibility (KHR_materials_anisotropy),
@@ -1226,7 +1204,7 @@ fn extra_lobes(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, s: Surface, a2: f32, df
     var out = mix(dielectric, metal, s.metallic);
     if max3(sheen.rgb) > 0.0 {
         let e = max3(sheen.rgb);
-        let scale = min(1.0 - e * s.sheen_ev, 1.0 - e * sheen_e(nl, sheen.w));
+        let scale = min(1.0 - e * s.sheen_ev, 1.0 - e * sheen_e(nl, sheen.w, 1.0));
         var f_sheen = vec3<f32>(0.0);
         if !back {
             let a = max(sheen.w, 1e-3) * max(sheen.w, 1e-3);
@@ -1419,7 +1397,7 @@ fn with_lobes(in: MeshOut, n: vec3<f32>, s0: Surface) -> Surface {
     let sheen = lobe(s.k, 0u);
     if max3(sheen.rgb) > 0.0 {
         let v = view_at(in.world);
-        s.sheen_ev = sheen_e(max(dot(n, v), 1e-4), sheen.w);
+        s.sheen_ev = sheen_e(max(dot(n, v), 1e-4), sheen.w, 1.0);
     }
     let film = lobe(s.k, 5u);
     if film.z > 0.0 {
@@ -1450,7 +1428,7 @@ fn with_lobes(in: MeshOut, n: vec3<f32>, s0: Surface) -> Surface {
         s.flake = normalize(mix(rotate_q(q, fp), n, wide));
         s.flake_a2 = min(ca * ca + wide * 2.0 * spread, 1.0);
     }
-    return s;
+    return with_slabs(in, n, s);
 }
 
 // #446's planted wrong program: the filter disk sized in the cascade's own texels.

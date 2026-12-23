@@ -4221,11 +4221,8 @@ impl Renderer {
         self.size = scene.size;
         let internal = self.internal();
         self.ensure_targets(device, internal);
-        let sheen = |s: &Solid| {
-            s.material()
-                .is_some_and(|m| m.lobes.sheen.iter().any(|c| *c > 0.0))
-        };
-        if !self.sheen_written && scene.layers.iter().flat_map(|l| &l.solids).any(sheen) {
+        let mut solids = scene.layers.iter().flat_map(|l| &l.solids);
+        if !self.sheen_written && solids.any(lobe_table::reads_sheen) {
             let table = sheen_table();
             deep_gpu::alloc::outside(|| {
                 device

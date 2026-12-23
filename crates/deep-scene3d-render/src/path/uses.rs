@@ -4,8 +4,8 @@ use deep_canvas_scene3d::scene::Solid;
 use super::Mat;
 use crate::op_writes;
 
-pub(super) const GLASS_IGNORES_BASE_COLOR: u32 = 0x10_0000;
-pub(super) const WITHOUT_PATTERN: u32 = 0x20_0000;
+pub(super) const GLASS_IGNORES_BASE_COLOR: u32 = 0x200_0000;
+pub(super) const WITHOUT_PATTERN: u32 = 0x400_0000;
 pub(super) const ROUND_HIGHLIGHT: u32 = 0x40_0000;
 
 pub(super) const PATTERN_MEANS: [[f32; 3]; PATTERNS.len()] = [
@@ -28,6 +28,7 @@ pub(crate) struct Uses {
     pub(super) anisotropy: bool,
     pub(super) coat_normal: bool,
     pub(super) sheet: bool,
+    pub(super) stacks: bool,
 }
 
 fn reads_a_color(s: &Solid) -> bool {
@@ -54,6 +55,7 @@ impl Uses {
             uses.pattern |= pattern;
             uses.anisotropy |= m.film[3] != 0.0 || op_writes(s, &["anisotropy"]);
             uses.coat_normal |= op_writes(s, &["coat_normal"]);
+            uses.stacks |= m.info[1] > 0;
         }
         uses.glass_color &= planted & GLASS_IGNORES_BASE_COLOR == 0;
         uses.pattern &= planted & WITHOUT_PATTERN == 0;
@@ -70,12 +72,14 @@ impl Uses {
              const USES_ANISOTROPY: bool = {};\n\
              const USES_COAT_NORMAL: bool = {};\n\
              const USES_SHEET: bool = {};\n\
+             const USES_STACKS: bool = {};\n\
              const PATTERN_MEANS = array<vec3<f32>, {}>({});\n",
             self.glass_color,
             self.pattern,
             self.anisotropy,
             self.coat_normal,
             self.sheet,
+            self.stacks,
             means.len(),
             means.join(", ")
         )

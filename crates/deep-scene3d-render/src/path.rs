@@ -38,7 +38,7 @@ const TIE_SHIFT: u32 = 8;
 const FROM_NEIGHBOR: u32 = 0x8_0000;
 const EVERY_SUN_FROM_THE_FIRST: u32 = 0x80_0000;
 const SHEET_FOR_SOLID: u32 = 0x100_0000;
-const SOURCES: [&str; 12] = [
+const SOURCES: [&str; 15] = [
     include_str!("path_sobol.wgsl"),
     include_str!("path_bsdf.wgsl"),
     include_str!("path_brush.wgsl"),
@@ -46,6 +46,9 @@ const SOURCES: [&str; 12] = [
     include_str!("path_pattern.wgsl"),
     include_str!("pattern.wgsl"),
     include_str!("path_fiber.wgsl"),
+    include_str!("sheen.wgsl"),
+    include_str!("slabs.wgsl"),
+    include_str!("path_slabs.wgsl"),
     include_str!("thin_film.wgsl"),
     include_str!("path.wgsl"),
     include_str!("path_ids.wgsl"),
@@ -56,7 +59,7 @@ const PLAIN: &str = include_str!("path_plain.wgsl");
 const AT_HITS: &str = include_str!("path_hit.wgsl");
 const RESOLVE: &str = include_str!("path_resolve.wgsl");
 
-pub const PLANTED: [(&str, u32); 24] = [
+pub const PLANTED: [(&str, u32); 26] = [
     ("path_cut_short", 1),
     ("roulette_without_reweight", 2),
     ("final_camera_off_2deg", 4),
@@ -70,6 +73,8 @@ pub const PLANTED: [(&str, u32); 24] = [
     ("specular_pdf_without_jacobian", 1024),
     ("fiber_draws_uniform_sphere", 2048),
     ("final_light_1ev_bright", 8192),
+    (crate::targets::PLANTED[3], 0x10_0000),
+    (crate::targets::PLANTED[4], 0x20_0000),
     ("final_reads_level_0", 0x4000),
     ("final_derivatives_zero", 0x8000),
     ("final_view_from_camera", 0x1_0000),
@@ -151,6 +156,7 @@ pub struct Mat {
     pub hair: [f32; 4],
     pub hair2: [f32; 4],
     pub info: [u32; 4],
+    pub slabs: [[f32; 4]; 8],
 }
 }
 
@@ -351,9 +357,12 @@ fn material_row(color: [u8; 3], emission: [f64; 3], alpha: f64, mat: Option<&Mat
         m.hair2 = e.v[1];
         m.sss_r = e.v[2];
     }
+    if let Some(s) = &l.slabs {
+        m.slabs = crate::lobe_table::slab_entry(s, crate::lobe_table::flake_spread(l)).v;
+    }
     m.info = [
         flags,
-        0,
+        l.slabs.map_or(0, |s| s.bottom_up().len() as u32),
         mat.pattern | (mat.pattern_seed & 0xffff) << 16,
         (mat.pattern_scale as f32).to_bits(),
     ];

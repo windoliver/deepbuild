@@ -182,6 +182,9 @@ fn regularize(b: ptr<function, Bsdf>) {
     if USES_ANISOTROPY {
         brush(b);
     }
+    for (var i = 0u; i < (*b).stack; i++) {
+        stack[i].rough = max(stack[i].rough, select(0.0, REGULAR_ROUGHNESS, slab_mirrors(stack[i])));
+    }
 }
 
 fn luminance(c: vec3<f32>) -> f32 {
@@ -259,7 +262,7 @@ fn sheen_d(hz: f32, a: f32) -> f32 {
     return (2.0 + inv) * pow(s2, 0.5 * inv) / (2.0 * PI);
 }
 
-fn sheen_v(oz: f32, iz: f32) -> f32 {
+fn smooth_sheen_v(oz: f32, iz: f32) -> f32 {
     return 1.0 / (4.0 * (iz + oz - iz * oz));
 }
 
@@ -307,6 +310,7 @@ struct Bsdf {
     phase: bool,
     planted: u32,
     hero: u32,
+    stack: u32,
 };
 
 fn fresnel_pick(b: Bsdf, r: vec3<f32>) -> f32 {
@@ -403,7 +407,7 @@ fn lobe_eval(k: u32, b: Bsdf, wo: vec3<f32>, wi: vec3<f32>) -> vec4<f32> {
         }
         let h = normalize(wo + wi);
         let a = max(b.srough, 0.07);
-        let f = b.sheen * sheen_d(h.z, a) * sheen_v(oz, iz);
+        let f = b.sheen * sheen_d(h.z, a) * smooth_sheen_v(oz, iz);
         return vec4<f32>(f * iz, iz * INV_PI);
     }
     if k == L_GLASS {
@@ -686,6 +690,9 @@ fn coat_lost(b: Bsdf, wo: vec3<f32>, u: vec2<f32>) -> f32 {
 }
 
 fn lobe_is_delta(k: u32, b: Bsdf) -> bool {
+    if b.stack > 0u {
+        return slab_is_delta(stack[k]);
+    }
     if k == L_METAL || k == L_SPEC {
         return b.a <= DELTA_ALPHA && !stretches(k, b);
     }
@@ -733,6 +740,10 @@ fn lobe_scale(k: u32, b: Bsdf) -> f32 {
 }
 
 fn bsdf_weights(b: ptr<function, Bsdf>, wo: vec3<f32>) {
+    if (*b).stack > 0u {
+        stack_weights(b, wo);
+        return;
+    }
     let mu = max(wo.z, 1e-4);
     let ce = coat_e(*b, max(facing(L_COAT, *b, wo).z, 1e-4));
     let se = luminance((*b).sheen) * table_sheen(mu, (*b).srough);
@@ -769,6 +780,9 @@ fn bsdf_eval(b: Bsdf, wo: vec3<f32>, wi: vec3<f32>) -> vec4<f32> {
     if b.phase {
         return vec4<f32>(vec3<f32>(INV_4PI), INV_4PI);
     }
+    if b.stack > 0u {
+        return stack_eval(b, wo, wi);
+    }
     var f = vec3<f32>(0.0);
     var pdf = 0.0;
     for (var k = 0u; k < LOBES; k++) {
@@ -800,6 +814,9 @@ fn pick_lobe(b: Bsdf, u: f32) -> vec2<f32> {
 }
 
 fn bsdf_sample(b: Bsdf, wo: vec3<f32>, u_lobe: f32, u: vec4<f32>) -> Sampled {
+    if b.stack > 0u {
+        return stack_sample(b, wo, u_lobe, u);
+    }
     let picked = pick_lobe(b, u.x);
     let chosen = u32(picked.x);
     var out: Sampled;

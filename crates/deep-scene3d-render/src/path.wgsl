@@ -88,6 +88,7 @@ struct Mat {
     hair: vec4<f32>,
     hair2: vec4<f32>,
     info: vec4<u32>,
+    slabs: array<vec4<f32>, 8>,
 };
 
 struct PLight {
@@ -809,6 +810,7 @@ fn mat_bsdf(m: Mat, tint: vec4<f32>) -> Bsdf {
     }
     b.planted = params.seed.w;
     b.hero = 3u;
+    b.stack = hold_stack(m);
     return b;
 }
 
@@ -1180,7 +1182,8 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
             prev_delta = s.delta;
             if s.lobe == L_SSS {
                 let seed = mix32(mix32(pseed, sample), depth);
-                let walk = sss_walk(hit.inst, p, ng, wi_world, m.sss_r.xyz, b.sss_color, seed, depth, sample, arrived);
+                let inside = select(b.sss_color, stack_inside, b.stack > 0u);
+                let walk = sss_walk(hit.inst, p, ng, wi_world, m.sss_r.xyz, inside, seed, depth, sample, arrived);
                 if all(walk.weight <= vec3<f32>(0.0)) {
                     break;
                 }
@@ -1294,7 +1297,7 @@ fn lobe_width(lobe: u32, delta: bool, b: Bsdf) -> f32 {
     }
     switch lobe {
         case L_SPEC, L_METAL: {
-            return b.a;
+            return select(b.a, stack_left, b.stack > 0u);
         }
         case L_COAT: {
             return b.ca;
