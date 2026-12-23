@@ -1,4 +1,4 @@
-import { box, dynamic, sphere, world, type JsonObject, type JsonValue } from '../1919/helpers.ts';
+import { box, dynamic, sphere, world, type JsonObject, type JsonValue } from '../2009/helpers.ts';
 
 export const FLICKS = 705_600_000;
 export const G = 9.81;
