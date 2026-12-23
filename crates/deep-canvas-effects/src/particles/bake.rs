@@ -316,7 +316,7 @@ mod tests {
     use serde_json::{json, Value};
 
     use super::{bake, Inputs};
-    use crate::particles::{neutral_look, Planted};
+    use crate::particles::{item, neutral_look, Planted};
 
     const HALL_SIDE: f64 = 30.025;
     const SIX_MAPS_TWO_LAYERS_BYTES: u64 = 6 * 601 * 601 * 2 * 4;
@@ -398,5 +398,33 @@ mod tests {
         assert_eq!(refused.path, "items/first/params/land");
         assert_eq!(refused.actual["bytes"], json!(SIX_MAPS_TWO_LAYERS_BYTES));
         assert_eq!(refused.actual["cap"], json!(FIGURE_STORAGE_BYTES));
+    }
+
+    #[test]
+    fn a_child_bursts_when_and_where_a_parent_with_a_keyed_rate_and_a_moving_anchor_bears_each() {
+        let still = json!({"ballistic": {"velocity": [0, 0, 0], "gravity": [0, 0, 0], "drag": 0}});
+        let mut doc = hall_with_two_droplet_items(Value::Null);
+        doc["channels"] = json!({
+            "slide": {"target": "items/hall/at/pos/0", "type": "f32", "keys": {
+                "k0": {"t": "0s", "value": 0, "interp": "linear"},
+                "k1": {"t": "2s", "value": 2, "interp": "linear"}}},
+            "stop": {"target": "items/first/params/emit/rate", "type": "f32", "keys": {
+                "k0": {"t": "0s", "value": 4, "interp": "hold"},
+                "k1": {"t": "1s", "value": 0, "interp": "hold"}}},
+        });
+        doc["items"]["first"]["params"] = json!({"count": 16, "life": 1, "space": "world", "motion": still,
+            "emit": {"shape": "point", "anchor": "hall", "rate": 4, "span": 2}});
+        doc["items"]["second"]["params"] = json!({"count": 16, "life": 1, "motion": still,
+            "emit": {"shape": "point", "on": {"particles": "first", "at": "birth", "count": 3}}});
+        let look = Look3::read(&neutral_look(&doc)).expect("look");
+        let scene = evaluate(&doc, 0, &look, &mut Labels::new()).expect("scene");
+        let plain = Planted::default();
+        let child = item::baked(&doc, &scene, "second", 1, plain, &mut Vec::new()).expect("child");
+        let bursts = child.bursts.expect("bursts");
+        let when_and_where: Vec<[f64; 2]> = bursts.rows.iter().map(|r| [r.t, r.point[0]]).collect();
+        assert_eq!(
+            when_and_where,
+            [[0.0, 0.0], [0.25, 0.25], [0.5, 0.5], [0.75, 0.75]]
+        );
     }
 }

@@ -179,6 +179,33 @@ impl Birth {
     }
 }
 
+fn emitted(b: &Baked, until: f64, mut goes_on: impl FnMut(u32, Birth) -> bool) {
+    let spec = &b.spec;
+    let whole = [Lane {
+        first: 0,
+        slots: spec.count,
+        rate: spec.rate,
+    }];
+    let (lanes, keyed) = if b.lanes.is_empty() {
+        (&whole[..], b.births.as_ref())
+    } else {
+        (&b.lanes[..], None)
+    };
+    for l in lanes.iter().filter(|l| l.slots > 0) {
+        let n = |t: f64| keyed.map_or(l.rate * t, |bt| bt.n(t));
+        let last = n(until).floor().min(last_birth(n(spec.span))).min(1e7);
+        for k in 0..=last.max(-1.0) as i64 {
+            let k = k as u64;
+            let born = keyed.map_or(k as f64 / l.rate, |bt| bt.time_of(k as f64));
+            let row = l.first + (k % u64::from(l.slots)) as u32;
+            let generation = (k / u64::from(l.slots)) as u32;
+            if !goes_on(row, Birth::emitted(b, row, generation, born, 0.0)) {
+                break;
+            }
+        }
+    }
+}
+
 /// Slot `e`'s latest birth at t, from the bursts or from the emitter's rate.
 pub(crate) fn birth(b: &Baked, e: u32, t: f64) -> Option<Birth> {
     let spec = &b.spec;
@@ -540,7 +567,6 @@ pub(crate) fn particle(
 /// The first `max` births (`death` false) or deaths of an item's particles, in time order: when,
 /// where, and the velocity there. Every one is the closed form's, so nothing reads live state.
 pub fn fates(b: &Baked, death: bool, max: usize) -> Vec<(f64, V3, V3)> {
-    let spec = &b.spec;
     let mut out: Vec<(f64, V3, V3)> = Vec::new();
     let take = |birth: Birth, e: u32, out: &mut Vec<(f64, V3, V3)>| {
         let s = if death {
@@ -560,7 +586,7 @@ pub fn fates(b: &Baked, death: bool, max: usize) -> Vec<(f64, V3, V3)> {
         }
         out.sort_by(|a, b| a.0.total_cmp(&b.0));
         out.truncate(max);
-        !death || next_birth > out[max - 1].0
+        out.last().is_none_or(|last| next_birth > last.0)
     };
     match &b.bursts {
         Some(table) => {
@@ -573,29 +599,13 @@ pub fn fates(b: &Baked, death: bool, max: usize) -> Vec<(f64, V3, V3)> {
                 }
             }
         }
-        None if spec.rate > 0.0 && spec.count > 0 => {
-            let last = last_birth(spec.rate * spec.span).min(1e7);
-            for k in (0..=last.max(0.0) as u64).take_while(|_| last >= 0.0) {
-                let born = k as f64 / spec.rate;
-                if enough(&mut out, born) {
-                    break;
-                }
-                let (e, generation) = (
-                    (k % u64::from(spec.count)) as u32,
-                    (k / u64::from(spec.count)) as u32,
-                );
-                let birth = Birth {
-                    generation,
-                    born,
-                    h: hash(&[b.seed, e, generation]),
-                    at: b.origin,
-                    push: [0.0; 3],
-                    age: 0.0,
-                };
-                take(birth, e, &mut out);
+        None => emitted(b, b.spec.span, |row, birth| {
+            let more = !enough(&mut out, birth.born);
+            if more {
+                take(birth, row, &mut out);
             }
-        }
-        None => {}
+            more
+        }),
     }
     out.sort_by(|a, b| a.0.total_cmp(&b.0));
     out.truncate(max);
@@ -690,46 +700,10 @@ pub fn records(b: &Baked, until: f64) -> Vec<Record> {
                 }
             }
         }
-        None if !b.lanes.is_empty() => {
-            for l in &b.lanes {
-                if l.slots == 0 || l.rate <= 0.0 {
-                    continue;
-                }
-                let last = (l.rate * until)
-                    .floor()
-                    .min(last_birth(l.rate * spec.span))
-                    .min(1e7);
-                for k in 0..=last.max(-1.0) as i64 {
-                    let k = k as u64;
-                    let row = l.first + (k % u64::from(l.slots)) as u32;
-                    let generation = (k / u64::from(l.slots)) as u32;
-                    let born = k as f64 / l.rate;
-                    one(row, Birth::emitted(b, row, generation, born, 0.0));
-                }
-            }
-        }
-        None if spec.count > 0 => {
-            let (n_end, n_span) = match &b.births {
-                Some(bt) => (bt.n(until), bt.n(spec.span)),
-                None => (spec.rate * until, spec.rate * spec.span),
-            };
-            let last = n_end.floor().min(last_birth(n_span)).min(1e7);
-            if last < 0.0 {
-                return out;
-            }
-            for k in 0..=last as u64 {
-                let born = match &b.births {
-                    Some(bt) => bt.time_of(k as f64),
-                    None => k as f64 / spec.rate,
-                };
-                let (row, generation) = (
-                    (k % u64::from(spec.count)) as u32,
-                    (k / u64::from(spec.count)) as u32,
-                );
-                one(row, Birth::emitted(b, row, generation, born, 0.0));
-            }
-        }
-        None => {}
+        None => emitted(b, until, |row, birth| {
+            one(row, birth);
+            true
+        }),
     }
     out
 }

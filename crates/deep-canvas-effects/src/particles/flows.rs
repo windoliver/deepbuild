@@ -174,4 +174,29 @@ mod tests {
             assert_eq!(st.pos[1], if e < 20 { 0.0 } else { 50.0 }, "row {e}");
         }
     }
+
+    #[test]
+    fn the_first_births_of_a_per_edge_flow_are_the_first_over_all_its_edges() {
+        let p = json!({"dimensions": 2, "count": 8, "life": 20, "per_edge": "traffic",
+                       "motion": {"along": {"curves": ["g#a", "g#b"], "speed": [1, 1]}}});
+        let s = spec::read(&json!({"items": {}}), "flow", &p).expect("read");
+        let mut b = Baked::new("flow", s, 451, [0.0; 3]);
+        b.flows = vec![
+            Curve::new(vec![[0.0, 0.0, 0.0], [100.0, 0.0, 0.0]]),
+            Curve::new(vec![[0.0, 50.0, 0.0], [100.0, 50.0, 0.0]]),
+        ];
+        b.lanes = [(0, 2.0), (4, 4.0)]
+            .map(|(first, rate)| Lane {
+                first,
+                slots: 4,
+                rate,
+            })
+            .to_vec();
+        let births = eval::fates(&b, false, 4);
+        let when_and_where: Vec<[f64; 2]> = births.iter().map(|(t, at, _)| [*t, at[1]]).collect();
+        assert_eq!(
+            when_and_where,
+            [[0.0, 0.0], [0.0, 50.0], [0.25, 50.0], [0.5, 0.0]]
+        );
+    }
 }
