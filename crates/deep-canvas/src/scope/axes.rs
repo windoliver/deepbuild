@@ -1,7 +1,7 @@
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 
 use super::{distance, Scope};
-use crate::camera::{deg, dot, Move, Pivot, Vec3};
+use crate::camera::{deg, dot, Move, Pivot, Pose, Refused, Vec3};
 use crate::ops::{asin, atan2};
 
 pub const AXES: &str = "canvas.axes";
@@ -53,11 +53,23 @@ impl Scope {
         [r[0], r[1], w, h]
     }
 
+    pub fn moving_camera(&mut self, posed: Option<&Map<String, Value>>) -> Result<(), Refused> {
+        let resting = self.resting.take().unwrap_or_else(|| self.rig.clone());
+        let read = self.shot_camera(posed);
+        self.resting = Some(resting);
+        read
+    }
+
+    fn marked_pose(&self) -> Pose {
+        let resting = self.resting.as_ref().filter(|_| !self.moved());
+        self.spec.pose(resting.unwrap_or(&self.rig), &self.offsets)
+    }
+
     pub fn markers(&self) -> Vec<Marker> {
         if !self.axes_shown() {
             return Vec::new();
         }
-        let (right, up, forward) = self.pose().basis();
+        let (right, up, forward) = self.marked_pose().basis();
         let r = self.drawn();
         let centre = [r[0] + CORNER, r[1] + r[3] - CORNER];
         let focus = self.focus.as_ref().map(|(id, _)| id.as_str());

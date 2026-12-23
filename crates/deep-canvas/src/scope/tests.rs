@@ -519,6 +519,28 @@ fn a_reset_eases_the_turn_and_the_zoom_out_over_ease_back_and_ends_on_the_author
 }
 
 #[test]
+fn the_axis_markers_follow_a_moving_camera_only_while_its_view_is_turned() {
+    let mut doc = scene();
+    let user = json!({"move": "orbit"});
+    doc["items"]["cam"]["params"]["user"] = user;
+    let places = |s: &Scope| s.markers().iter().map(|m| m.pos).collect::<Vec<_>>();
+    let mut s = scope(&doc);
+    let untouched = places(&s);
+    assert_eq!(untouched.len(), 6);
+    let mut there = doc["items"]["cam"]["params"].clone();
+    there["position"] = json!([9, 1, 0]);
+    let moves = |s: &mut Scope| s.moving_camera(there.as_object()).expect("it reads");
+    moves(&mut s);
+    assert_eq!(places(&s), untouched);
+    s.offsets.azimuth = 1e-6;
+    let far = (places(&s).iter().zip(&untouched)).any(|(a, b)| super::distance(*a, *b) > 1.0);
+    assert!(far, "a turned view's markers stand at the camera it shows");
+    moves(&mut s);
+    s.reset(&doc, 0, true);
+    assert_eq!(places(&s), untouched);
+}
+
+#[test]
 fn a_reset_with_reduced_motion_cuts_and_a_drag_takes_over_a_reset_under_way() {
     let doc = scene();
     let mut cut = turned_scope(&doc);

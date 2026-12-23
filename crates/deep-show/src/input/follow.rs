@@ -59,13 +59,15 @@ impl Hub<'_> {
         let moves = form.as_object().filter(|_| moves_camera(form));
         let program = moves.and_then(|map| Program::compile(map).ok());
         let params = program.and_then(|program| camera_at(form, t, &program));
-        match self.scopes.get_mut(panel) {
-            Some(s) => s
-                .scope
-                .shot_camera(params.as_ref())
-                .map_err(|r| json!({"code": r.code, "path": r.path})),
-            None => Ok(()),
-        }
+        let Some(scope) = self.scopes.get_mut(panel).map(|s| &mut s.scope) else {
+            return Ok(());
+        };
+        let shots = form.get("shots").and_then(Value::as_object);
+        let read = match shots.is_some_and(|shots| !shots.is_empty()) {
+            true => scope.shot_camera(params.as_ref()),
+            false => scope.moving_camera(params.as_ref()),
+        };
+        read.map_err(|r| json!({"code": r.code, "path": r.path}))
     }
 
     pub(crate) fn camera_time(&self, panel: &str, at: i64) -> i64 {
