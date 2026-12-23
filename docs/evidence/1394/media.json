@@ -55,15 +55,15 @@
   },
   {
     "name": "lighthouse-before-after.mp4",
-    "bytes": 324582,
-    "sha256": "0dc13a678d55f7452a93cd622886602c894c33dda8f949bb04a122826e462125",
-    "commit": "5689de45ebe88dab98f98c9c776a6234643b5531"
+    "bytes": 291955,
+    "sha256": "060cb49a8a33314057e29495c7f7a3e6f0c64a8b1fa045f216aa3ea8d0ea0b4e",
+    "commit": "739f99095859869136a9e20873c901f787d343e3"
   },
   {
     "name": "lighthouse-before-after.png",
-    "bytes": 475185,
-    "sha256": "b6c81799901247d2cedc1c513b1ca2c5103a9574964d1d257110293724ade66e",
-    "commit": "5689de45ebe88dab98f98c9c776a6234643b5531"
+    "bytes": 458140,
+    "sha256": "39edc8abe188efe199504389f9e029e2011344964e316e5fdb93461c57a515d5",
+    "commit": "739f99095859869136a9e20873c901f787d343e3"
   },
   {
     "name": "lighthouse-live-grid.png",
