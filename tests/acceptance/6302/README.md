@@ -33,8 +33,22 @@ dispute goes to a blind redraft.
   0.5% of the pixels may differ by more than 8 levels; a drag must change at least 5%. The frame after a reset is
   compared byte for byte.
 - **Tolerances of the reported view.** 0.1° and 0.01 m, for an address that keeps 6 digits and channels in f32.
-- **`base-frames.json`.** Criterion 4's hashes, recorded from the base by the run that `BASE-FAILURE.txt` holds; empty until that run. Another GPU, or a
-  Chrome that draws differently, needs them recorded again from the base.
+- **`base-frames.json`.** Criterion 4's hashes, to be recorded from the base. They are still empty, so both tests of
+  `untouched.test.ts` fail until then (Not run yet). Another GPU, or a Chrome that draws differently, needs them
+  recorded again from the base.
+
+## Not run yet
+
+The suite is type-checked and has never run: a test grant asked for with `--wait 180` didn't come, and neither did a
+build grant in 30 minutes, on 22 and 23 December 2026. So there is no `BASE-FAILURE.txt`, no program has read the
+fixtures, and the two shares of pixels below which pictures count as one view, or above which as another, are chosen,
+not measured. Still to do, at base commit `0f03ae920f`:
+
+1. Run `untouched.test.ts`. Its failures print the six hashes of the untouched frames; `base-frames.json` takes them as
+   `{ "page": { "0.5 s": "<hash>", "2.3 s": "<hash>", "3.4 s": "<hash>" }, "window": { the same three times } }`.
+2. Run the suite and save its redacted output as `BASE-FAILURE.txt`. The first two tests of `page.test.ts` and both of
+   `window.test.ts` should fail because the drag leaves the picture as it was or the view stays off the channels'
+   pose; the third of `page.test.ts` and both of `untouched.test.ts` should pass.
 
 ## Criteria to tests
 
