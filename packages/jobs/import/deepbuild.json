@@ -1,7 +1,7 @@
 {
   "id": "deepbuild/import",
   "version": "1.0.0",
-  "digest": "d1:be54a691bd566e45a91309cc8b37acfbf539091069d66c142b4d11df62b4bb1f",
+  "digest": "d1:477ddb6a35ca4bc3a5c14d46c933fc4b02e28124e050106c86ebbf5624de9300",
   "checks": [
     "import.document",
     "import.colors_mapped",
@@ -14,6 +14,7 @@
     "import.toolpath",
     "import.scene",
     "import.molecule",
+    "import.volume",
     "geo.topology",
     "geo.within",
     "geo.labels"
@@ -53,7 +54,7 @@
     },
     {
       "kind": "import",
-      "tool": "vdb-convert@1.0.0"
+      "tool": "vdb-convert@1.1.0"
     },
     {
       "kind": "import",

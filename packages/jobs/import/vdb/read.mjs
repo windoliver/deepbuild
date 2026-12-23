@@ -181,19 +181,38 @@ function readBuffers(r, ctx, nodes) {
   }
 }
 
-function denseOf(ctx, nodes, transform, plant) {
+export function boundsOf({ name, nodes }) {
   const lo = [Infinity, Infinity, Infinity];
   const hi = [-Infinity, -Infinity, -Infinity];
-  const grow = (p, span) => p.forEach((x, k) => { lo[k] = Math.min(lo[k], x); hi[k] = Math.max(hi[k], x + span - 1); });
-  for (const t of nodes.tiles) grow(t.origin, t.span);
-  for (const leaf of nodes.leaves) {
-    for (let n = 0; n < 512; n++) if (leaf.mask(n)) grow([leaf.origin[0] + (n >> 6), leaf.origin[1] + ((n >> 3) & 7), leaf.origin[2] + (n & 7)], 1);
+  const grow = (k, x) => { if (x < lo[k]) lo[k] = x; if (x > hi[k]) hi[k] = x; };
+  for (const { origin, span } of nodes.tiles) for (let k = 0; k < 3; k++) { grow(k, origin[k]); grow(k, origin[k] + span - 1); }
+  for (const { origin, mask } of nodes.leaves) {
+    for (let n = 0; n < 512; n++) {
+      if (!mask(n)) continue;
+      grow(0, origin[0] + (n >> 6));
+      grow(1, origin[1] + ((n >> 3) & 7));
+      grow(2, origin[2] + (n & 7));
+    }
   }
-  if (!Number.isFinite(lo[0])) throw new Refused('vdb_empty', `the grid ${JSON.stringify(ctx.name)} has no active voxel`);
+  if (!Number.isFinite(lo[0])) throw new Refused('vdb_empty', `the grid ${JSON.stringify(name)} has no active voxel`);
+  return { lo, hi };
+}
+
+export function placeOf({ transform }, { lo, hi }, plant) {
+  const middle = lo.map((l, k) => (l + hi[k]) / 2);
+  if (plant === 'vdb_ignores_transform') return { center: middle, spacing: [1, 1, 1] };
+  return { center: transform.toWorld(middle), spacing: transform.voxel };
+}
+
+export function denseOf(tree, plant) {
+  const { name, background, nodes } = tree;
+  tree.fill();
+  const box = boundsOf(tree);
+  const { lo, hi } = box;
   const dims = hi.map((h, k) => h - lo[k] + 1);
   const over = dims.findIndex((d) => d > MOST);
-  if (over >= 0) throw new Refused('vdb_axis_over', `the grid ${JSON.stringify(ctx.name)}'s active bounds hold ${dims[over]} voxels along axis ${over}, over the ${MOST} a volume's axis holds`);
-  const grid = new Float32Array(dims[0] * dims[1] * dims[2]).fill(ctx.background);
+  if (over >= 0) throw new Refused('vdb_axis_over', `the grid ${JSON.stringify(name)}'s active bounds hold ${dims[over]} voxels along axis ${over}, over the ${MOST} a volume's axis holds`);
+  const grid = new Float32Array(dims[0] * dims[1] * dims[2]).fill(background);
   const put = (p, v) => {
     const q = p.map((x, k) => x - lo[k]);
     if (q.some((x, k) => x < 0 || x >= dims[k])) return;
@@ -205,13 +224,10 @@ function denseOf(ctx, nodes, transform, plant) {
   for (const leaf of nodes.leaves) {
     for (let n = 0; n < 512; n++) put([leaf.origin[0] + (n >> 6), leaf.origin[1] + ((n >> 3) & 7), leaf.origin[2] + (n & 7)], leaf.values[n]);
   }
-  const middle = lo.map((l, k) => (l + hi[k]) / 2);
-  const center = plant === 'vdb_ignores_transform' ? middle : transform.toWorld(middle);
-  const spacing = plant === 'vdb_ignores_transform' ? [1, 1, 1] : transform.voxel;
-  return { name: ctx.name, dims, dtype: 'f32', spacing, center, background: ctx.background, grid: Buffer.from(grid.buffer) };
+  return { name, dims, dtype: 'f32', ...placeOf(tree, box, plant), grid: Buffer.from(grid.buffer) };
 }
 
-export function readVdb(bytes, wanted, plant) {
+export function openVdb(bytes, wanted) {
   const r = new Reader(bytes);
   if (r.i64() !== MAGIC) throw new Refused('vdb_magic', 'the file has no OpenVDB magic number');
   const version = r.u32();
@@ -244,7 +260,9 @@ export function readVdb(bytes, wanted, plant) {
   skipMeta(r);
   const transform = transformOf(r);
   const nodes = readTree(r, ctx);
-  r.at = g.blocks;
-  readBuffers(r, ctx, nodes);
-  return denseOf(ctx, nodes, transform, plant);
+  const fill = () => {
+    r.at = g.blocks;
+    readBuffers(r, ctx, nodes);
+  };
+  return { name: ctx.name, background: ctx.background, transform, nodes, fill };
 }
