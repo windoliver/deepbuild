@@ -224,12 +224,15 @@ fn with_the_hub_stopped_no_count_stands_beside_needs_you() {
     app.call(json!({"call": "hub", "hub": {"state": "stopped"}}));
     app.wait(4000);
     let heading = app.node("heading:needs-you").unwrap()["bounds"].clone();
-    let (top, height) = (heading[1].as_f64().unwrap(), heading[3].as_f64().unwrap());
+    let [left, top, width, height] = [0, 1, 2, 3].map(|side| heading[side].as_f64().unwrap());
     let beside: Vec<Value> = app.see()["snapshot"]["runs"]
         .as_array()
         .unwrap()
         .iter()
-        .filter(|run| (top..top + height).contains(&run["bounds"][1].as_f64().unwrap()))
+        .filter(|run| {
+            let [x, y] = [0, 1].map(|side| run["bounds"][side].as_f64().unwrap());
+            (left..left + width).contains(&x) && (top..top + height).contains(&y)
+        })
         .map(|run| run["text"].clone())
         .collect();
     assert!(beside.contains(&json!("Needs you")), "{beside:?}");
