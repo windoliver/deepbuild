@@ -118,10 +118,10 @@ test("a cleanup the record refused once runs again when asked, and ends the run'
   });
   const sup = await openSupervisor({ record: busyOnce, asks, now: Date.now, settings: { asks: { unblock: { deadline_ms: 86_400_000 } } }, resources: [{ kind: 'phone', keys: ['+15550100'] }] });
   closing.push(sup);
-  const started = await sup.start({ run: 'run:AGAIN', argv: ['/usr/bin/true'], cwd: dir, leases: [{ kind: 'phone' }] });
+  const started = await sup.start({ run: 'run:REFUSED', argv: ['/usr/bin/true'], cwd: dir, leases: [{ kind: 'phone' }] });
   expect(started.status).toBe('started');
-  await sup.wait('run:AGAIN');
-  await expect(sup.cleanup('run:AGAIN')).rejects.toThrow('the record is busy');
-  expect(await sup.cleanup('run:AGAIN')).toMatchObject({ outcome: 'clean', left: [] });
-  expect((await events(record, 'lease.released')).filter((e) => e.subject === 'run:AGAIN')).toHaveLength(1);
+  await sup.wait('run:REFUSED');
+  await expect(sup.cleanup('run:REFUSED')).rejects.toThrow('the record is busy');
+  expect(await sup.cleanup('run:REFUSED')).toMatchObject({ outcome: 'clean', left: [] });
+  expect((await events(record, 'lease.released')).filter((e) => e.subject === 'run:REFUSED')).toHaveLength(1);
 }, 60_000);

@@ -321,37 +321,17 @@ pub fn group_cpu(pgid: i32) -> io::Result<String> {
 }
 
 fn read_procargs2(pid: i32) -> Option<Vec<u8>> {
+    const ARG_MAX: usize = 1 << 20;
     if pid <= 0 {
         return None;
     }
     let mut mib = [libc::CTL_KERN, libc::KERN_PROCARGS2, pid];
-    let mut stack = [0u8; 16384];
-    let mut len = stack.len();
-    let rc = unsafe { sysctl(&mut mib, stack.as_mut_ptr() as *mut c_void, &mut len) };
-    if rc == 0 {
-        return Some(stack[..len].to_vec());
-    }
-    if io::Error::last_os_error().raw_os_error() != Some(libc::ENOMEM) {
-        return None;
-    }
-    for _ in 0..3 {
-        let mut need: usize = 0;
-        let rc_sz = unsafe { sysctl(&mut mib, ptr::null_mut(), &mut need) };
-        if rc_sz != 0 || need == 0 {
-            return None;
-        }
-        let mut buf = vec![0u8; need.saturating_add(4096)];
-        let mut cap = buf.len();
-        let rc2 = unsafe { sysctl(&mut mib, buf.as_mut_ptr() as *mut c_void, &mut cap) };
-        if rc2 == 0 {
-            buf.truncate(cap);
-            return Some(buf);
-        }
-        if io::Error::last_os_error().raw_os_error() != Some(libc::ENOMEM) {
-            return None;
-        }
-    }
-    None
+    let mut args = vec![0u8; size_of::<c_int>() + ARG_MAX];
+    let mut len = args.len();
+    let rc = unsafe { sysctl(&mut mib, args.as_mut_ptr() as *mut c_void, &mut len) };
+    let whole = rc == 0 && len < args.len();
+    args.truncate(len);
+    whole.then_some(args)
 }
 
 pub fn token_of(pid: i32) -> TokenRead {
