@@ -521,11 +521,7 @@ pub fn asset_value(v: &Value) -> Option<Vec<u8>> {
     let mut out = request.to_le_bytes().to_vec();
     out.extend(state.to_le_bytes());
     match o.get("sha256") {
-        Some(Value::String(h)) if h.len() == 64 => {
-            for i in (0..64).step_by(2) {
-                out.push(u8::from_str_radix(&h[i..i + 2], 16).ok()?);
-            }
-        }
+        Some(Value::String(h)) if h.len() == 64 => out.extend(crate::pages::unhex_bytes(h)?),
         None | Some(Value::Null) if state != 0 => out.extend([0; 32]),
         _ => return None,
     }

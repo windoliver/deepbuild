@@ -503,4 +503,15 @@ mod tests {
             None
         );
     }
+
+    #[test]
+    fn a_picture_answer_reads_its_hash_and_one_whose_hash_is_not_hex_is_no_asset() {
+        let read =
+            |hash: &str| Given::reading(&json!({"request": 1, "state": "ready", "sha256": hash}));
+        let mut asset = vec![1u8, 0, 0, 0, 0, 0, 0, 0];
+        asset.extend([15; 32]);
+        assert_eq!(read(&"0f".repeat(32)), Some(Given::Record(asset)));
+        let accents = format!("a{}a", "é".repeat(31));
+        assert_eq!(read(&accents), Some(Given::Record(Vec::new())));
+    }
 }
