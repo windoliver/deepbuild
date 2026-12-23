@@ -32,6 +32,17 @@ The time a live frame takes on the panel's thread, median of 38 frames. With a t
 | 420 s | no | 246 ms | 0.48 ms |
 | 420 s | yes | 1,958 ms | 0.67 ms |
 
+## The exported web page
+
+The same piece exported as a web page and played in headless Chrome at 1920 × 1080, from 100 s on, for 6 s of real time.
+
+| Span | Before | After |
+|---|---|---|
+| 200 s | 2.3 frames a second | 60.0 frames a second |
+| 420 s | not ready after 120 s, and black (`web.png`) | 60.0 frames a second |
+
+At 200 s the page's picture at 150 s is the same before and after, byte for byte. I did not look into what holds the 420 s page back on main.
+
 ## The replaced program
 
 Found on the way, and on main too: after a revision replaced a logic program, the panel kept drawing the old program's rows at that time and later. `program.png` shows the app's window at 5 s, right after program A (a blue grid) was replaced by program B (a red ring). `deep-show screen` drew it off screen, because the Mac was locked.
