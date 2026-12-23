@@ -295,8 +295,8 @@ fn at_parent(id: &str, on: &Value, parent: &Baked) -> Result<Vec<Event>, Refusal
 }
 
 /// The content key a host keeps a bake by: the item's params, seed and origin, the curve, its
-/// rate's keys, the items it emits on and their parents (a tube's path, bent live, left out), and
-/// every document field a table reads (the occurrence lists, the collections and their members).
+/// rate's keys, the items it emits on, their parents and what moves them (a tube's path, bent live,
+/// left out), and every field a table reads (the occurrence lists, the collections, their members).
 pub fn key(i: &Inputs<'_>, spec: &Spec) -> String {
     let mut h = deep_canvas::schedule::Hasher::new("particles.bake");
     h.bytes(i.id.as_bytes())
@@ -314,6 +314,16 @@ pub fn key(i: &Inputs<'_>, spec: &Spec) -> String {
             .bytes(i.doc["items"].to_string().as_bytes());
     }
     if let Shape::Surface(of) = &spec.shape {
+        for mover in [
+            "transport",
+            "channels",
+            "clips",
+            "placements",
+            "drivers",
+            "constraints",
+        ] {
+            h.text(&i.doc[mover].to_string());
+        }
         let items = i.doc["items"].as_object();
         for member in surface::members(i.doc, of) {
             for id in shore::chain(items, &member) {

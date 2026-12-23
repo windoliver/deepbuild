@@ -668,16 +668,19 @@ mod tests {
     }
 
     #[test]
-    fn an_edit_to_where_a_surface_stands_moves_where_its_particles_leave_it() {
+    fn an_edit_to_where_a_surface_stands_or_is_carried_moves_where_its_particles_leave_it() {
         let still = json!({"ballistic": {"velocity": [0, 0, 0], "gravity": [0, 0, 0], "drag": 0}});
-        let leaves_at = |bench: f64, anvil: f64| {
+        let leaves_at = |bench: f64, anvil: f64, bench_rises_to: f64| {
             let block = |id: &str, x: f64| {
                 json!({"id": id, "kind": "mark.box@1", "at": {"pos": [x, 0, 0]},
                     "params": {"size": [0.8, 0.8, 0.8], "paint": {"fill": {"role": "block"}}}})
             };
             let mut doc = json!({
                 "format": 1, "profile": "scene", "size": [320, 240], "camera": "cam", "seed": 7,
-                "transport": {"span": "1s"},
+                "transport": {"span": "2s"},
+                "channels": {"lift": {"target": "items/bench/at/pos/1", "type": "f32", "keys": {
+                    "k0": {"t": "0s", "value": 0, "interp": "linear"},
+                    "k1": {"t": "1s", "value": bench_rises_to, "interp": "linear"}}}},
                 "items": {
                     "cam": {"id": "cam", "kind": "camera@1", "params": {"projection": "perspective",
                         "position": [0, 0, 6], "target": [0, 0, 0], "fov": 40}},
@@ -686,18 +689,20 @@ mod tests {
                     "filings": {"id": "filings", "kind": "particles@1", "at": {"pos": [0, 0, 0]},
                         "params": {"count": 4, "life": 1, "motion": still,
                             "emit": {"shape": {"surface": {"of": "anvil"}},
-                                "bursts": [{"t": 0, "count": 4}]}}}}});
+                                "bursts": [{"t": 1, "count": 4}]}}}}});
             doc["items"]["anvil"]["parent"] = json!("bench");
             let held = drawn_with(&doc, "filings", 0);
-            eval::state(&held.0, 0, 0.0).expect("live").pos[0].round()
+            let [x, y, _] = eval::state(&held.0, 0, 1.0).expect("live").pos;
+            [x.round(), y.round()]
         };
         assert_eq!(
             [
-                leaves_at(0.0, 0.0),
-                leaves_at(0.0, 10.0),
-                leaves_at(20.0, 10.0)
+                leaves_at(0.0, 0.0, 0.0),
+                leaves_at(0.0, 10.0, 0.0),
+                leaves_at(20.0, 10.0, 0.0),
+                leaves_at(20.0, 10.0, 5.0)
             ],
-            [0.0, 10.0, 30.0]
+            [[0.0, 0.0], [10.0, 0.0], [30.0, 0.0], [30.0, 5.0]]
         );
     }
 }
