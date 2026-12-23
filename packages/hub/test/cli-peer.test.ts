@@ -1,7 +1,8 @@
+import { once } from 'node:events';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
-import { NODE, allEvents, cleanup, deep, shown, waitFor, world, type Line, type World } from '../../../tests/acceptance/19/authority/helpers.ts';
+import { NODE, allEvents, cleanup, deep, gateProbe, shown, startHub, waitFor, world, type Line, type World } from '../../../tests/acceptance/19/authority/helpers.ts';
 import { client, withHub } from './hub.ts';
 
 afterEach(cleanup, 60_000);
@@ -64,6 +65,19 @@ it('a process in an agent session\'s tree is refused land.round, land.judge, wor
   for (const [method, params] of calls) replies[method] = await fromAgent(w, 'own', method, params);
   expect(Object.entries(replies).filter(([, reply]) => !refusedWithRole(reply)), `served or refused for another reason, from agent session ${w.s.id}'s tree`).toEqual([]);
   expect((await allEvents(w.hub)).filter((e) => e.kind === 'landing.made')).toEqual([]);
+}, 600_000);
+
+it('a process in an agent session\'s tree is refused numbers.refresh with role by a hub that has just restarted, before that session\'s next hook', async () => {
+  const w = await world();
+  await gateProbe(w);
+  await gateProbe(w);
+  await waitFor(async () => refusedWithRole(await fromAgent(w, 'own', 'numbers.refresh')), 60_000, `numbers.refresh, naming its own process, refused inside agent session ${w.s.id}'s tree`);
+  const gone = once(w.hub.child, 'exit');
+  process.kill(w.hub.pid, 'SIGTERM');
+  await gone;
+  w.hub = await startHub(w.h.home);
+  const reply = await fromAgent(w, 'own', 'numbers.refresh');
+  expect(refusedWithRole(reply), `numbers.refresh after the restart, from agent session ${w.s.id}'s tree: ${JSON.stringify(reply)}`).toBe(true);
 }, 600_000);
 
 it('a drain taken on a connection the hub greeted while it started is held by the process the OS reports', async () => {

@@ -1281,11 +1281,16 @@ export class SessionState {
   }
 
   /**
-   * The peer check: the agent session whose process is above the caller's, by PID and start time as that session's
-   * hooks established them. It decides whose session a deep command acts as, never whether an answer counts.
+   * The peer check: the agent session whose process is above the caller's, by PID and start time as that session's hooks
+   * established them, here or at the last hub. It decides whose session a deep command acts as, never whether an answer counts.
    */
   agentAbove(peer: CallContext['peer']): Promise<string | undefined> {
     return this.readAgentAbove(peer).catch(() => undefined);
+  }
+
+  private agentProcesses(): Pick<Session, 'id' | 'pid' | 'start'>[] {
+    const leftByTheLastHub = [...this.options.transcripts().cursors].flatMap(([id, { watch }]) => (watch ? [{ id, pid: watch.pid, start: watch.start }] : []));
+    return [...leftByTheLastHub, ...this.sessions.values()];
   }
 
   /** A failed OS read is not a cached absence of a parent; public peer checks still refuse it as before. */
@@ -1293,7 +1298,7 @@ export class SessionState {
     if (!peer) return undefined;
     // Only a session of another process can be above it (a process table has no cycles): with none, the table isn't read;
     // with one, the caller's start and the table are read together, not one ps after the other (#2328).
-    const others = [...this.sessions.values()].some((s) => s.pid > 1 && s.pid !== peer.pid);
+    const others = this.agentProcesses().some((s) => s.pid > 1 && s.pid !== peer.pid);
     const [actual, up] = await Promise.all([this.startOf(peer.pid, true), others ? parents() : undefined]);
     if (!actual) throw Error('the peer process start could not be read');
     if (actual !== peer.start || !up) return undefined;
@@ -1304,7 +1309,7 @@ export class SessionState {
       // A PID another process now holds, with a start time no session recorded (#806's test seam): no agent's tree.
       if (reusedPids().includes(pid)) continue;
       // After a `/clear` the process's session is its newest one.
-      const session = [...this.sessions.values()].filter((s) => s.pid === pid).at(-1);
+      const session = this.agentProcesses().filter((s) => s.pid === pid).at(-1);
       // A start that can't be read (ps failing under load) proves nothing: the session's process still running counts.
       const start = session ? await this.startOf(pid, true) : undefined;
       if (session && (start === undefined ? running(pid) : start === session.start)) return session.id;
