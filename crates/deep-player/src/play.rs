@@ -27,6 +27,9 @@ use deep_logic::world::{track_of, Entry, Record, World};
 use deep_physics_rapier::runner::Run;
 use serde_json::{json, Map, Value};
 
+#[cfg(target_arch = "wasm32")]
+mod camera;
+
 /// Flicks in a second.
 pub const FLICKS: i64 = deep_canvas::camera::FLICKS_PER_SECOND;
 
@@ -393,23 +396,6 @@ impl Played {
         let mut state = program.state();
         program.evaluate(self.t(), Validity::Full, &mut state);
         shots::posed_at(shown, self.t(), program, &state).map(|doc| (doc, Some(program)))
-    }
-
-    #[cfg(target_arch = "wasm32")]
-    pub(crate) fn camera(&self) -> Option<Map<String, Value>> {
-        use deep_canvas_motion::shots::{camera_at, moves_camera};
-        let shown = self.shown();
-        let own = self.baked.is_none() && std::ptr::eq(&*shown, &self.doc);
-        if !moves_camera(&shown) {
-            return None;
-        }
-        match self.motion.as_ref().filter(|_| own) {
-            Some(program) => camera_at(&shown, self.t(), program),
-            None => {
-                let program = Program::compile(shown.as_object()?).ok()?;
-                camera_at(&shown, self.t(), &program)
-            }
-        }
     }
 
     /// #1042: the readings the export recorded (`{handle: {value, as_of}}`), which the next
