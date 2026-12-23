@@ -27,13 +27,13 @@ export const YAW = `${RACE}.yaw`;
 export const SPEED = `${RACE}.speed`;
 export const LAP = `${RACE}.lap`;
 export const WORLD_READS = [`${WORLD}.${BODY}.pos`, `${WORLD}.${BODY}.yaw`, `${WORLD}.${BODY}.speed`];
-export const THROTTLE_INDEX = 0;
-export const BRAKE_INDEX = 1;
+export const THROTTLE_INDEX = 1;
+export const BRAKE_INDEX = 0;
 
 export const CONTROLS: JsonObject = {
   [PAD]: {
     kind: 'actions', class: 'document', label: 'Pad', role: 'application',
-    actions: { throttle: { keys: ['KeyW'], pad: ['r2'] }, brake: { keys: ['KeyS'], pad: ['l2'] } },
+    actions: { brake: { keys: ['KeyS'], pad: ['l2'] }, throttle: { keys: ['KeyW'], pad: ['r2'] } },
     contexts: { drive: ['throttle', 'brake'] },
     sticks: { left: { dead_zone: 0 } },
   },
