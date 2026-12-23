@@ -332,6 +332,11 @@ impl Passes {
         self.on.is_some()
     }
 
+    pub(crate) fn free_targets(&mut self) {
+        self.targets = None;
+        self.generation += 1;
+    }
+
     fn shading(&self) -> (&wgpu::BindGroup, [&wgpu::TextureView; 5]) {
         match (&self.on, &self.targets) {
             (Some(_), Some(t)) => {
