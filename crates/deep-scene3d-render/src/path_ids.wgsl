@@ -12,20 +12,13 @@ fn msaa_at(n: u32, k: u32) -> vec2<f32> {
 }
 
 struct IdHit {
-    found: bool,
+    hit: Hit,
     clear: bool,
     item: u32,
-    inst: u32,
-    prim: u32,
     push: f32,
-    o2w: mat4x3<f32>,
 };
 
-fn tie_push(c: RayIntersection) -> f32 {
-    let rank = insts[c.instance_custom_data].flags >> TIE_SHIFT;
-    if rank == 0u {
-        return 1.0;
-    }
+fn hit_of(c: RayIntersection) -> Hit {
     var h: Hit;
     h.found = true;
     h.t = c.t;
@@ -35,8 +28,16 @@ fn tie_push(c: RayIntersection) -> f32 {
     h.front = c.front_face;
     h.w2o = c.world_to_object;
     h.o2w = c.object_to_world;
+    return h;
+}
+
+fn tie_push(c: RayIntersection) -> f32 {
+    let rank = insts[c.instance_custom_data].flags >> TIE_SHIFT;
+    if rank == 0u {
+        return 1.0;
+    }
     var r: Ray;
-    let g = geometry(h, r);
+    let g = geometry(hit_of(c), r);
     let axis = normalize(cross(params.up.xyz, params.right.xyz));
     let cos_t = max(abs(dot(g.ns, axis)), 1.0 / 64.0);
     let slope = sqrt(1.0 - cos_t * cos_t) / cos_t / max(params.pick.z, 1.0);
@@ -60,13 +61,10 @@ fn id_hit(o: vec3<f32>, d: vec3<f32>, skip: u32) -> IdHit {
         let t = c.t * push;
         if t < best {
             best = t;
-            out.found = true;
+            out.hit = hit_of(c);
             out.clear = (row.flags & I_CLEAR) != 0u;
             out.item = row.item;
-            out.inst = c.instance_custom_data;
-            out.prim = c.primitive_index;
             out.push = push;
-            out.o2w = c.object_to_world;
         }
     }
     return out;
@@ -103,7 +101,7 @@ fn inside_edge(a: vec2<f32>, b: vec2<f32>) -> bool {
 }
 
 fn corner_of(h: IdHit, k: u32) -> vec3<f32> {
-    return h.o2w * vec4<f32>(v3(vertex_at(insts[h.inst], h.prim, k), 0u), 1.0);
+    return h.hit.o2w * vec4<f32>(v3(vertex_at(insts[h.hit.inst], h.hit.prim, k), 0u), 1.0);
 }
 
 fn raster_covers(h: IdHit, p: vec2<f32>) -> i32 {
@@ -159,7 +157,7 @@ fn raster_item(px: vec2<u32>, at: vec2<f32>) -> u32 {
         if j == 0u {
             direct = h;
         }
-        if !h.found {
+        if !h.hit.found {
             empty = true;
             continue;
         }
@@ -198,7 +196,7 @@ fn ids_cs(@builtin(global_invocation_id) id: vec3<u32>) {
     }
     let mid = camera_ray(px, vec2<f32>(0.5), vec2<f32>(0.5));
     let seen = id_hit(mid.o, mid.d, I_LEFT_OUT);
-    if seen.found && seen.clear {
+    if seen.hit.found && seen.clear {
         item = seen.item;
     }
     ids_out[tile_index(id.xy)] = item;

@@ -868,35 +868,6 @@ fn lobes(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, s: Surface, a2: f32, dfg_v: v
     return Lobes(diffuse * sss_keep, spec * spec_on());
 }
 
-// ---- the extra lobes (#428; Material): each read only where its part's lobe entry turns it on.
-
-fn lobe(k: u32, i: u32) -> vec4<f32> {
-    if op_lobes_on {
-        return op_lobes[i];
-    }
-    return lobe_table[k - 1u].v[i];
-}
-
-// A part's whole lobe entry, read once where a function needs most of it.
-fn entry_of(k: u32) -> array<vec4<f32>, 8> {
-    if op_lobes_on {
-        return op_lobes;
-    }
-    return lobe_table[k - 1u].v;
-}
-
-// A material operator's outputs at this pixel (#486; Operator output), which op.wgsl sets before
-// it shades and every other entry leaves off: the part's lobe entry with the lobes it wrote
-// replaced; the occlusion that scales its ambient light; its normal and its coat's normal in
-// tangent space, w 1 where written. `coat_n` is the coat's normal in the world, where it bends.
-var<private> op_lobes: array<vec4<f32>, 8>;
-var<private> op_lobes_on: bool = false;
-var<private> op_occlusion: f32 = 1.0;
-var<private> op_normal: vec4<f32> = vec4<f32>(0.0);
-var<private> op_coat_normal: vec4<f32> = vec4<f32>(0.0);
-var<private> coat_n: vec3<f32> = vec3<f32>(0.0);
-var<private> coat_bent: bool = false;
-
 // A tangent-space normal in the world, in the frame a normal map's is (#423): the tangent made
 // normal to n, and the bitangent cross(n, t) times the frame's handedness.
 fn tangent_to_world(in: MeshOut, n: vec3<f32>, m: vec3<f32>) -> vec3<f32> {
@@ -2267,6 +2238,10 @@ fn shade(in0: MeshOut, front: bool, local_n: vec3<f32>, g: array<vec4<f32>, 2>, 
             alpha = 1.0;
         }
         let facing = m.n;
+        if AOV {
+            aov_note(m.s.base, widened_by(m.s.rough, m.spread), facing, m.s.k);
+            return targets(vec4<f32>(0.0), 0u);
+        }
         let s = with_lobes(in, facing, m.s);
         // A subsurface part's diffuse keeps what its weight leaves (#481); the planted wrong
         // program keeps all of it.
@@ -2339,6 +2314,10 @@ fn shade(in0: MeshOut, front: bool, local_n: vec3<f32>, g: array<vec4<f32>, 2>, 
         tint = sun_tint(in.world, n, curved);
     }
     let albedo = overlaid_paint(select(paint(in.color), in.tangent.rgb, tinted_by_vertex(in)), in, local_n, n);
+    if AOV {
+        aov_note(albedo, 1.0, select(-n, n, front != ((in.flags & MIRRORED) != 0u)), 0u);
+        return targets(vec4<f32>(0.0), 0u);
+    }
     let lit = ambient * occlusion(in.pos.xy, in.world, normalize(in.normal), albedo) * far_sky + vec3<f32>(direct) * tint;
     let a = in.emission.w;
     return targets(vec4<f32>(fogged(adjusted(albedo * lit + in.emission.rgb, in.op.w), in.world) * a, a), in.pick);

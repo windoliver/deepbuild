@@ -305,6 +305,8 @@ impl Device {
                     max_inter_stage_shader_variables: limits.max_inter_stage_shader_variables,
                     max_storage_buffer_binding_size: limits.max_storage_buffer_binding_size,
                     max_buffer_size: limits.max_buffer_size,
+                    max_color_attachment_bytes_per_sample: limits
+                        .max_color_attachment_bytes_per_sample,
                     max_sampled_textures_per_shader_stage: limits
                         .max_sampled_textures_per_shader_stage,
                     max_storage_buffers_per_shader_stage: limits

@@ -179,6 +179,9 @@ impl Ctx<'_> {
         out: &Ty,
         trips: u32,
     ) {
+        if self.options.flattening.counts_top_steps_only && id.contains("__") {
+            return;
+        }
         let lanes_of = |t: &Ty| match t {
             Ty::V(_, n) => f64::from(*n),
             Ty::Mat(n) => f64::from(*n) * f64::from(*n),

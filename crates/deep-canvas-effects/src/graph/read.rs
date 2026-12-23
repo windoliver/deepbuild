@@ -1,3 +1,6 @@
+use deep_canvas_scene3d::gpu::GROUPS;
+
+use super::groups::apart;
 use super::*;
 
 /// An output's carried state (#252; #1993 on a texture): `carry: {every: steps ≥ 1, budget:
@@ -46,8 +49,9 @@ pub fn read(v: &Value) -> Result<Operator, Vec<Issue>> {
     // A call to a step function scene3d ships, such as core.bump@1, is inlined first (#486), on
     // every path that reads an operator.
     let shipped = Shipped::default();
-    if calls_shipped(&v["steps"], &shipped) {
-        return read(&inline_with(v, &Functions::new(), &shipped, true)?);
+    if v.get(GROUPS).is_some() || calls_shipped(&v["steps"], &shipped) {
+        let (own, groups) = apart(v);
+        return read(&inline_with(&own, &groups, &shipped, true)?);
     }
     let mut issues = Vec::new();
     let Some(o) = v.as_object() else {

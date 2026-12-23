@@ -137,6 +137,7 @@ pub struct CheckOptions {
     pub unit_float_textures: bool,
     pub mul_two_corners: bool,
     pub skips_integer_steps: bool,
+    pub flattening: Flattening,
     pub source: crate::source::Plants,
     pub table: Option<&'static crate::table::Override>,
 }
@@ -502,7 +503,16 @@ impl Ctx<'_> {
                     .and_then(Value::as_str)
                     .and_then(Ty::parse)
                     .ok_or_else(|| bad(format!("{} takes to: a type", s.op)))?;
-                let x = concrete(need("x")?);
+                let x = need("x")?;
+                if s.is_socket() {
+                    let widens = x == to || unify(&to, &x).map(concrete).as_ref() == Ok(&to);
+                    return if widens {
+                        Ok(vec![(None, to)])
+                    } else {
+                        Err(s.refused_socket(&x, &to))
+                    };
+                }
+                let x = concrete(x);
                 match (lanes(&x), lanes(&to)) {
                     // A scalar's bits splat into every lane.
                     (Some((xs, a)), Some((ts, b)))
@@ -1035,7 +1045,9 @@ impl Ctx<'_> {
             1
         };
         let def = self.costed(name, s, def);
-        self.cost(id, &def, &args, &out, trips * octaves);
+        if !s.is_socket() {
+            self.cost(id, &def, &args, &out, trips * octaves);
+        }
         self.track_affine(id, name, s);
         Ok(vec![(None, out)])
     }
@@ -1494,32 +1506,10 @@ pub fn check(op: &Operator) -> Result<Checked, Vec<Issue>> {
     check_with(op, CheckOptions::default())
 }
 
-/// Every name the steps (and their repeats' and outputs') arguments read.
-fn reads_of(
-    steps: &BTreeMap<String, Step>,
-    outputs: &BTreeMap<String, Arg>,
-    out: &mut BTreeSet<String>,
-) {
-    let mut push = |a: &Arg| {
-        if let Arg::Ref(n, _) = a {
-            out.insert(n.clone());
-        }
-    };
-    outputs.values().for_each(&mut push);
-    let mut stack: Vec<&BTreeMap<String, Step>> = vec![steps];
-    while let Some(st) = stack.pop() {
-        for s in st.values() {
-            s.args.values().for_each(&mut push);
-            if let Some(b) = &s.body {
-                b.accumulate.iter().for_each(|(_, _, a)| push(a));
-                stack.push(&b.steps);
-            }
-        }
-    }
-}
-
 mod first_iterate;
 use first_iterate::first_iterate;
+mod flattening;
+pub use flattening::{Flattening, FLATTENING_PLANTED};
 mod hit;
 pub use hit::{
     covering, derives, discard_reads_view, discards, drawing, reads_time, reads_view, AtHit, VIEW,

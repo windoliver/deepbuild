@@ -10,6 +10,7 @@
 pub mod air;
 mod albedo;
 pub mod ao;
+pub mod aov;
 pub mod area;
 mod atlas;
 mod backdrop;
@@ -1392,55 +1393,6 @@ fn opaque_pipeline(
             "scene3d.opaque"
         },
         &[("LOBES", if lobes { 1.0 } else { 0.0 })],
-    )
-}
-
-/// A see-through part's material operator pipeline (#431): as a blend part draws, its
-/// premultiplied color over what's behind, depth-tested, writing no depth and no object ID.
-pub(crate) fn op_blend_pipeline(
-    d: &deep_gpu::counted::Wgpu,
-    samples: u32,
-    linear: wgpu::TextureFormat,
-    module: &wgpu::ShaderModule,
-    layout: &wgpu::PipelineLayout,
-    forward_z: bool,
-    after_resolve: bool,
-) -> wgpu::RenderPipeline {
-    // After the resolve it draws into the one-sample targets, as the late parts do (#1173).
-    let (samples, ids) = if after_resolve {
-        (1, IDS)
-    } else {
-        (samples, IDS_MS)
-    };
-    let depth = wgpu::DepthStencilState {
-        format: DEPTH,
-        depth_write_enabled: Some(false),
-        depth_compare: Some(if forward_z {
-            wgpu::CompareFunction::Less
-        } else {
-            wgpu::CompareFunction::GreaterEqual
-        }),
-        stencil: Default::default(),
-        bias: Default::default(),
-    };
-    let targets = [
-        target(linear, Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING)),
-        Some(wgpu::ColorTargetState {
-            format: ids,
-            blend: None,
-            write_mask: wgpu::ColorWrites::empty(),
-        }),
-    ];
-    culled(
-        d,
-        samples,
-        "scene3d material operator see-through",
-        Some(layout),
-        module,
-        ("mesh_vs", &mesh_buffers()),
-        Some(("op_mesh_fs", &targets)),
-        Some(depth),
-        None,
     )
 }
 
@@ -3119,7 +3071,7 @@ impl Renderer {
         self.prepare_placed(device, at, look, false);
         if self.paths.asked.is_some() {
             let size = self.internal();
-            if self.paths.light.is_none() {
+            if self.paths.light.is_none() || self.paths.asks_aov() {
                 let camera = self.camera.0;
                 self.plan_paths(at, &camera);
                 self.trace_paths(device, size, self.families.linear);

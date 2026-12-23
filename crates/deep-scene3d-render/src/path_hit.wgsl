@@ -58,6 +58,15 @@ fn hit_through(row: Inst, c: RayIntersection, arrived: Arrived, base: vec4<f32>,
 
 fn hit_overlay(m: ptr<function, Mat>, o: MatOut, sheen: vec4<f32>) {
     let wrote = o.wrote.x;
+    if USES_STACKS && (*m).info.y > 0u {
+        var rough = clamp(o.mr.y, 0.0, 1.0);
+        (*m).hair.y = select((*m).hair.y, rough, (wrote & 16u) != 0u);
+        if (*m).hair.x > 0.0 {
+            rough = sqrt(sqrt(min(rough * rough * rough * rough + (*m).hair.x, 1.0)));
+        }
+        (*m).slabs = slabs_over((*m).slabs, o, rough);
+        return;
+    }
     if (wrote & 1u) != 0u {
         (*m).base = vec4<f32>(max(o.base.rgb, vec3<f32>(0.0)), (*m).base.a);
     }

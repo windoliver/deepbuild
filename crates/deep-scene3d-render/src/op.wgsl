@@ -85,3 +85,9 @@ fn op_mesh(in: MeshOut, front: bool) -> Targets {
     // With no light, no sky and no environment it takes the view's key light.
     return shade(m, front, local_n, g, true);
 }
+
+@fragment
+fn op_aov_fs(in: MeshOut, @builtin(front_facing) front: bool) -> Aov {
+    op_mesh(in, front);
+    return aov;
+}

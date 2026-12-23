@@ -769,6 +769,7 @@ impl Run {
             batch: self.asked.batch,
             tile: self.tile,
             clock: self.clock,
+            aov: args.targets.contains("aov"),
         };
         session3::ask_final(
             app,
@@ -788,7 +789,7 @@ impl Run {
         let Some(p) = self.pending.take() else {
             return Ok(());
         };
-        let (traced, light, failed) = session3::take_final(app);
+        let (mut traced, light, failed) = session3::take_final(app);
         self.device_kept(app, p.n)?;
         match failed {
             Some(Failure::Blocked(reason)) => return Err(Refusal::new("blocked", reason)),
@@ -805,6 +806,7 @@ impl Run {
             ));
         };
         let n = p.n;
+        drawn.aov = traced.as_mut().and_then(|t| t.aov.take());
         self.trace_peak_bytes = traced.as_ref().and_then(|t| t.peak_bytes);
         if light.iter().any(|c| c.iter().any(|v| !v.is_finite())) {
             self.issues

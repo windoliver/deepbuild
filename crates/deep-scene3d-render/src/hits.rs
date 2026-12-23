@@ -35,6 +35,11 @@ const TWO_CHANNELS: u32 = 4;
 const OVER: u32 = 8;
 const MODE_SHIFT: u32 = 8;
 const ALPHA_CUTOFF: f32 = 0.5;
+pub(crate) const ITS_OWN_GRAPH: u32 = 0x1000_0000;
+const RAMP: &str = "fn hit_ramp(lo: f32, hi: f32, x: f32) -> f32 {
+    return clamp((x - lo) / (hi - lo), 0.0, 1.0);
+}
+";
 const COPIED: wgpu::BufferUsages = wgpu::BufferUsages::COPY_DST;
 
 deep_gpu::paired! { hit_map: "hit.wgsl", HitMap;
@@ -163,17 +168,17 @@ pub(crate) fn written(ops: &[(&Checked, &[TexIn])], textures: usize, reads: Read
     let mut texture = 0;
     let mut at = INPUTS_AT;
     for (slot, (c, inputs)) in ops.iter().enumerate() {
-        let mut reads = Vec::new();
+        let mut read = Vec::new();
         for (name, t) in c.textures.iter().zip(*inputs) {
             let ident = emit::input_ident(name);
             if let TexIn::Layers(_) = t {
                 bindings.push_str(&format!(
                     "@group(HIT_GROUP) @binding({at}) var h{slot}_{ident}: texture_2d_array<f32>;\n"
                 ));
-                reads.push((ident.clone(), format!("h{slot}_{ident}")));
+                read.push((ident.clone(), format!("h{slot}_{ident}")));
                 at += 1;
             } else {
-                reads.push((ident, format!("hit_textures[{texture}u]")));
+                read.push((ident, format!("hit_textures[{texture}u]")));
                 texture += 1;
             }
         }
@@ -181,13 +186,16 @@ pub(crate) fn written(ops: &[(&Checked, &[TexIn])], textures: usize, reads: Read
             bindings.push_str(&format!(
                 "@group(HIT_GROUP) @binding({at}) var<storage, read> h{slot}_{ident}: {ty};\n"
             ));
-            reads.push((ident.clone(), format!("h{slot}_{ident}")));
+            read.push((ident.clone(), format!("h{slot}_{ident}")));
             at += 1;
         }
-        let hit = emit::at_hit(c, slot, &reads);
+        let hit = emit::at_hit(c, slot, &read);
         structs.push_str(&hit.inputs);
         fields.push_str(&format!("    h{slot}: h{slot}_Inputs,\n"));
-        functions.push_str(&hit.functions);
+        functions.push_str(&match reads.planted & ITS_OWN_GRAPH {
+            0 => hit.functions,
+            _ => hit.functions.replace("smoothstep(", "hit_ramp("),
+        });
         helpers.extend(hit.helpers);
         for (cases, kind) in [(&mut shades, "shade"), (&mut covers, "cover")] {
             cases.push_str(&format!(
@@ -229,6 +237,9 @@ pub(crate) fn written(ops: &[(&Checked, &[TexIn])], textures: usize, reads: Read
         ));
     }
     text.push_str(&bindings);
+    if reads.planted & ITS_OWN_GRAPH != 0 {
+        text.push_str(RAMP);
+    }
     text.push_str(&functions);
     for (kind, cases) in [("shade", shades), ("cover", covers)] {
         text.push_str(&format!(
@@ -251,7 +262,7 @@ pub(crate) fn text_for(scene: &Scene) -> Option<String> {
         .map(|o| (op::key(o), o))
         .collect();
     let read: Vec<(Checked, Vec<TexIn>)> = (ops.values())
-        .filter_map(|o| op::read(o).ok())
+        .filter_map(|o| op::read(o, check::Flattening::default()).ok())
         .filter(|(_, reads)| !reads.contains(&TexIn::Backdrop))
         .collect();
     if read.is_empty() && solids().all(|s| s.maps.is_none()) {

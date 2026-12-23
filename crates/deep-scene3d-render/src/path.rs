@@ -3,13 +3,14 @@ use std::sync::OnceLock;
 
 use bytemuck::{Pod, Zeroable};
 use deep_canvas_scene3d::geom::{encloses, Mesh};
-use deep_canvas_scene3d::light::{AlphaMode, LightKind, Material};
+use deep_canvas_scene3d::light::{AlphaMode, Layer, LightKind, Material};
 use deep_canvas_scene3d::scene::{Scene, Shape, Solid};
 use deep_gpu::counted::Wgpu;
 use deep_gpu::device::Device;
 use deep_gpu::seam::Clock;
 use deep_gpu::submission::Submissions;
 
+use crate::aov::Aov;
 use crate::hits::{self, Hits, Store};
 use crate::Renderer;
 
@@ -46,7 +47,7 @@ const TIE_SHIFT: u32 = 9;
 const FROM_NEIGHBOR: u32 = 0x8_0000;
 const EVERY_SUN_FROM_THE_FIRST: u32 = 0x80_0000;
 const SHEET_FOR_SOLID: u32 = 0x100_0000;
-const SOURCES: [&str; 16] = [
+const SOURCES: [&str; 17] = [
     include_str!("path_sobol.wgsl"),
     include_str!("path_bsdf.wgsl"),
     include_str!("brush.wgsl"),
@@ -61,15 +62,16 @@ const SOURCES: [&str; 16] = [
     include_str!("thin_film.wgsl"),
     include_str!("path.wgsl"),
     include_str!("path_ids.wgsl"),
+    include_str!("path_aov.wgsl"),
     include_str!("path_media.wgsl"),
     include_str!("path_walk.wgsl"),
 ];
 const PLAIN: &str = include_str!("path_plain.wgsl");
-const AT_HITS: &str = include_str!("path_hit.wgsl");
+const AT_HITS: &str = concat!(include_str!("op_slabs.wgsl"), include_str!("path_hit.wgsl"));
 const RESOLVE: &str = include_str!("path_resolve.wgsl");
 
 const LEAVES_OUT_MASKS_EVERY_PATH: u32 = 4096;
-pub const PLANTED: [(&str, u32); 28] = [
+pub const PLANTED: [(&str, u32); 29] = [
     ("path_cut_short", 1),
     ("roulette_without_reweight", 2),
     ("final_camera_off_2deg", 4),
@@ -104,6 +106,7 @@ pub const PLANTED: [(&str, u32); 28] = [
         EVERY_SUN_FROM_THE_FIRST,
     ),
     ("final_takes_sheet_for_solid", SHEET_FOR_SOLID),
+    ("final_lowers_its_own_graph", hits::ITS_OWN_GRAPH),
 ];
 
 pub fn planted_bits(name: &str) -> u32 {
@@ -125,6 +128,7 @@ pub struct Final {
     pub batch: u32,
     pub tile: [u32; 2],
     pub clock: Option<Clock>,
+    pub aov: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -146,6 +150,7 @@ pub struct Traced {
     pub normal: Vec<[f32; 3]>,
     pub hits: Vec<f32>,
     pub ids: Vec<u32>,
+    pub aov: Option<Aov>,
 }
 
 pub type Shutter = Vec<BTreeMap<String, [[f64; 4]; 3]>>;
@@ -264,12 +269,36 @@ struct Built {
     program: u64,
     uses: Uses,
     layout: wgpu::BindGroupLayout,
+    module: wgpu::ShaderModule,
+    pipeline_layout: wgpu::PipelineLayout,
     path: wgpu::ComputePipeline,
     cells: wgpu::ComputePipeline,
     cdf: wgpu::ComputePipeline,
     ids: wgpu::ComputePipeline,
     resolve: wgpu::RenderPipeline,
     resolve_format: wgpu::TextureFormat,
+}
+
+impl Built {
+    fn aov(&self, d: &Wgpu) -> wgpu::ComputePipeline {
+        compute(d, &self.pipeline_layout, &self.module, "aov_cs")
+    }
+}
+
+fn compute(
+    d: &Wgpu,
+    layout: &wgpu::PipelineLayout,
+    module: &wgpu::ShaderModule,
+    entry: &str,
+) -> wgpu::ComputePipeline {
+    d.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+        label: Some(PASS),
+        layout: Some(layout),
+        module,
+        entry_point: Some(entry),
+        compilation_options: Default::default(),
+        cache: None,
+    })
 }
 
 #[derive(Default)]
@@ -289,6 +318,10 @@ pub struct Paths {
 }
 
 impl Paths {
+    pub(crate) fn asks_aov(&self) -> bool {
+        self.asked.is_some_and(|a| a.aov)
+    }
+
     fn encloses(&mut self, s: &Solid, item: &[&Solid]) -> bool {
         let shapes = std::iter::once(&s).chain(item).map(|s| s.shape);
         *self.enclosing.entry(shapes.collect()).or_insert_with(|| {
@@ -392,7 +425,16 @@ fn material_row(color: [u8; 3], emission: [f64; 3], alpha: f64, mat: Option<&Mat
         m.sss_r = e.v[2];
     }
     if let Some(s) = &l.slabs {
-        m.slabs = crate::lobe_table::slab_entry(s, crate::lobe_table::flake_spread(l)).v;
+        let spread = crate::lobe_table::flake_spread(l);
+        let lowest = s.bottom_up()[0];
+        let flakes = lowest.layer == Layer::Flake;
+        m.slabs = crate::lobe_table::slab_entry(s, spread).v;
+        m.hair = [
+            if flakes { spread as f32 } else { 0.0 },
+            lowest.roughness as f32,
+            0.0,
+            0.0,
+        ];
     }
     m.info = [
         flags,
@@ -826,7 +868,7 @@ impl Renderer {
         uses: Uses,
     ) {
         let program = at_hits.map_or(0, |p| p.key);
-        let finished = self.paths.light.is_some();
+        let finished = self.paths.light.is_some() && !self.paths.asks_aov();
         if let Some(k) = (self.paths.built.iter()).rposition(|b| {
             b.resolve_format == format && (finished || b.program == program && b.uses == uses)
         }) {
@@ -849,16 +891,7 @@ impl Renderer {
             bind_group_layouts: &groups,
             immediate_size: 0,
         });
-        let compute = |entry: &str| {
-            d.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-                label: Some(PASS),
-                layout: Some(&pipeline_layout),
-                module: &module,
-                entry_point: Some(entry),
-                compilation_options: Default::default(),
-                cache: None,
-            })
-        };
+        let compute = |entry: &str| compute(d, &pipeline_layout, &module, entry);
         let resolve_module = d.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("scene3d.path.resolve"),
             source: wgpu::ShaderSource::Wgsl(RESOLVE.into()),
@@ -896,6 +929,8 @@ impl Renderer {
             ids: compute("ids_cs"),
             resolve,
             resolve_format: format,
+            module,
+            pipeline_layout,
         });
     }
 
@@ -941,9 +976,10 @@ impl Renderer {
                 return;
             }
         };
-        let light = match self.paths.finish.clone() {
-            Some(finish) => finish(&asked, &traced),
-            None => Ok(traced.color.clone()),
+        let light = match (self.paths.light.take(), self.paths.finish.clone()) {
+            (Some(light), _) => Ok(light),
+            (None, Some(finish)) => finish(&asked, &traced),
+            (None, None) => Ok(traced.color.clone()),
         };
         match light {
             Ok(light) => self.paths.light = Some(light),
@@ -1157,7 +1193,11 @@ impl Renderer {
             0 => (RAYS_PER_BATCH / area(size).max(1)).clamp(1, 64) as u32,
             b => b,
         };
-        let batches: Vec<[u32; 2]> = (0..samples.div_ceil(per))
+        let left = match self.paths.light {
+            Some(_) => 0,
+            None => samples.div_ceil(per),
+        };
+        let batches: Vec<[u32; 2]> = (0..left)
             .map(|b| [b * per, per.min(samples - b * per)])
             .collect();
         let built = self.paths.built.last().expect("built above");
@@ -1219,6 +1259,7 @@ impl Renderer {
         };
         let mut traced = Traced::blank(samples, size);
         traced.batches = batches.len() as u32;
+        traced.aov = (plan.asked.aov).then(|| Aov::blank(area(size) as usize));
         let accumulators = Accumulators {
             light: &accum,
             aux: &aux,
@@ -1241,6 +1282,13 @@ impl Renderer {
                 submissions.complete(encoder, PASS, paths)?;
             }
             accumulators.read_into(device, cell, &mut traced)?;
+            if let Some(aov) = &mut traced.aov {
+                let mut encoder =
+                    d.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some(PASS) });
+                over(&mut encoder, &built.aov(d), [0, 0], cell);
+                submissions.complete(encoder, PASS, 0)?;
+                accumulators.read_aov(device, cell, size[0], aov)?;
+            }
         }
         traced.longest_submission_ms = submissions.longest_ms;
         traced.peak_bytes = submissions.peak_bytes;

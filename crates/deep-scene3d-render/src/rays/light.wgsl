@@ -123,6 +123,7 @@ fn hit_light(c: Closest, toward: vec3<f32>, second: bool, arrived: Arrived) -> v
     hit_n = n;
     hit_grid = second;
     op_lobes_on = false;
+    op_slabs_on = false;
     if (in.flags & MATERIAL) == 0u {
         return painted_light(in, n);
     }
@@ -168,6 +169,7 @@ fn radiance(origin: vec3<f32>, dir: vec3<f32>, second: bool, arrived: Arrived) -
     let lit = hit_light(c, -dir, second, arrived);
     at_hit = false;
     op_lobes_on = false;
+    op_slabs_on = false;
     return c.carried * lit;
 }
 

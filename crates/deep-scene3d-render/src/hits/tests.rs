@@ -26,7 +26,8 @@ fn worn(id: &str, inputs: Value, steps: Value, outputs: Value) -> SolidOp {
 }
 
 fn operator(id: &str, inputs: Value, steps: Value, outputs: Value) -> (Checked, Vec<TexIn>) {
-    op::read(&worn(id, inputs, steps, outputs)).unwrap_or_else(|e| panic!("{id}: {e}"))
+    op::read(&worn(id, inputs, steps, outputs), Default::default())
+        .unwrap_or_else(|e| panic!("{id}: {e}"))
 }
 
 fn tiles() -> (Checked, Vec<TexIn>) {

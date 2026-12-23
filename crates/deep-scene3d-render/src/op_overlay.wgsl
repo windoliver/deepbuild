@@ -44,6 +44,14 @@ fn op_overlay(in: MeshOut, o: MatOut) -> MeshOut {
         m.specular = vec4<f32>(max(o.specular.rgb, vec3<f32>(0.0)), m.specular.w);
     }
     let k = lobe_index(in);
+    if slabs_on(k) {
+        let mirrors = abs(slab_at(k, 0u).rough - in.surface.y) < 1e-3;
+        op_slabs = slabs_over(lobe_table[k].v, o, o.mr.y);
+        op_slabs_on = true;
+        m.base = in.base;
+        m.surface.y = select(in.surface.y, m.surface.y, mirrors);
+        return m;
+    }
     if k != 0u && (o.wrote.x & TABLE_LOBES) != 0u {
         var e = lobe_table[k - 1u].v;
         if (o.wrote.x & (2048u | 4096u | 32768u)) != 0u {

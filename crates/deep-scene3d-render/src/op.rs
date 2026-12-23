@@ -10,7 +10,46 @@ use deep_canvas_effects::graph::{From, Ty};
 use deep_canvas_effects::{check, emit, graph, interp, module};
 use deep_canvas_scene3d::scene::SolidOp;
 
-use crate::{buffer_entry, draw_pipeline, mesh_buffers};
+use crate::{buffer_entry, culled, draw_pipeline, mesh_buffers, target, IDS, IDS_MS};
+
+fn op_blend_pipeline(
+    d: &deep_gpu::counted::Wgpu,
+    samples: u32,
+    linear: wgpu::TextureFormat,
+    module: &wgpu::ShaderModule,
+    layout: &wgpu::PipelineLayout,
+    forward_z: bool,
+    after_resolve: bool,
+) -> wgpu::RenderPipeline {
+    let (samples, ids) = if after_resolve {
+        (1, IDS)
+    } else {
+        (samples, IDS_MS)
+    };
+    let depth = wgpu::DepthStencilState {
+        depth_write_enabled: Some(false),
+        ..crate::forward_draw::nearest(forward_z)
+    };
+    let targets = [
+        target(linear, Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING)),
+        Some(wgpu::ColorTargetState {
+            format: ids,
+            blend: None,
+            write_mask: wgpu::ColorWrites::empty(),
+        }),
+    ];
+    culled(
+        d,
+        samples,
+        "scene3d material operator see-through",
+        Some(layout),
+        module,
+        ("mesh_vs", &mesh_buffers()),
+        Some(("op_mesh_fs", &targets)),
+        Some(depth),
+        None,
+    )
+}
 
 /// The bind group the operator's inputs take, after the frame, the lights and ambient occlusion:
 /// the texture maps' (#423), at bindings after theirs.
@@ -18,7 +57,10 @@ const INPUTS_GROUP: u32 = 3;
 const INPUTS_BINDING: u32 = 1 + 2 * crate::maps::SLOTS as u32;
 /// A group no layout holds: the operator's frame there becomes a private the entry fills.
 const FRAME_GROUP: u32 = 9;
-pub(crate) const OVERLAY: &str = include_str!("op_overlay.wgsl");
+pub(crate) const OVERLAY: &str = concat!(
+    include_str!("op_slabs.wgsl"),
+    include_str!("op_overlay.wgsl")
+);
 const ENTRY: &str = include_str!("op.wgsl");
 const ENTRIES: &str = include_str!("op_entries.wgsl");
 const OFFSET_ENTRIES: &str = include_str!("op_offset.wgsl");
@@ -91,6 +133,17 @@ pub(crate) fn words(s: &deep_canvas_scene3d::scene::Solid) -> [u32; 4] {
 }
 
 impl MatOp {
+    pub fn aov(&self, d: &deep_gpu::counted::Wgpu, forward_z: bool) -> wgpu::RenderPipeline {
+        crate::aov::pipeline(
+            &d.programs(),
+            &self.module,
+            &self.pipeline_layout,
+            forward_z,
+            None,
+            "op_aov_fs",
+        )
+    }
+
     pub fn arrays(&self) -> impl Iterator<Item = &wgpu::Buffer> {
         self.arrays.iter().map(|(_, b, _)| b)
     }
@@ -444,7 +497,10 @@ pub(crate) fn light_hash(id: &str) -> u32 {
         .fold(interp::hash1(0), |h, b| interp::hash1(h ^ u32::from(b)))
 }
 
-pub(crate) fn read(op: &SolidOp) -> Result<(check::Checked, Vec<TexIn>), String> {
+pub(crate) fn read(
+    op: &SolidOp,
+    flattening: check::Flattening,
+) -> Result<(check::Checked, Vec<TexIn>), String> {
     let item = module::operator_of(&op.id, &op.item).ok_or("not a gpu.material@1 item")?;
     let refused = |issues: Vec<graph::Issue>| {
         let first = issues
@@ -452,8 +508,12 @@ pub(crate) fn read(op: &SolidOp) -> Result<(check::Checked, Vec<TexIn>), String>
             .map_or(String::new(), |i| format!("{}: {}", i.code, i.message));
         format!("the operator check refuses it: {first}")
     };
+    let options = check::CheckOptions {
+        flattening,
+        ..check_options(op)
+    };
     let checked = graph::read(&item)
-        .and_then(|o| check::check_with(&o, check_options(op)))
+        .and_then(|o| check::check_with(&o, options))
         .map_err(refused)?;
     if checked.op.kind != graph::Kind::Material {
         return Err("not a material operator".into());
@@ -508,7 +568,7 @@ pub(crate) fn compile(
     let programs = d.programs();
     let d = &programs;
     let forward_z = planted.forward_z;
-    let (checked, textures) = read(op)?;
+    let (checked, textures) = read(op, planted.flattening)?;
     let [responds, moves] = flags(&checked);
     let moves = moves && bound.is_none();
     let arrays = &checked.storage_inputs;
@@ -673,9 +733,8 @@ pub(crate) fn compile(
     );
     // As a see-through part (#431): its premultiplied color over what's behind, depth-tested
     // and writing no depth or object ID, as the renderer's blend parts draw.
-    let blend = crate::op_blend_pipeline(d, samples, linear, &module, &layout, forward_z, false);
-    let blend_late =
-        crate::op_blend_pipeline(d, samples, linear, &module, &layout, forward_z, true);
+    let blend = op_blend_pipeline(d, samples, linear, &module, &layout, forward_z, false);
+    let blend_late = op_blend_pipeline(d, samples, linear, &module, &layout, forward_z, true);
     let fade = crate::fade_pipelines(
         d,
         samples,
