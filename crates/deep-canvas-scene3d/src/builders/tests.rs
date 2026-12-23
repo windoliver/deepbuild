@@ -430,7 +430,7 @@ fn a_uv_ball_of_32_has_561_vertices_and_a_geodesic_icosahedron_at_detail_2_has_5
 }
 
 #[test]
-fn every_character_in_depth_fills_what_its_outline_fills() {
+fn every_character_in_depth_is_closed_and_fills_what_its_outline_fills() {
     let doc = json!({"items": {}});
     let outlines = [deep_canvas::registry::SealedOutline {
         entry: "text".into(),
@@ -457,6 +457,11 @@ fn every_character_in_depth_fills_what_its_outline_fills() {
             glyphs.entry(c.of.clone()).or_default().push(c.clone());
         }
         assert!(glyphs.len() > 80, "{}", glyphs.len());
+        for (part, open, ..) in closed_parts(&m) {
+            if open > 0 {
+                wrong.push(format!("{part} at {weight}: {open} open edges"));
+            }
+        }
         for (of, contours) in glyphs {
             let part = m.closed.get(of.split(' ').next().unwrap());
             let cap: Vec<[V3; 3]> = (part.iter().flat_map(|(tris, _)| tris))
