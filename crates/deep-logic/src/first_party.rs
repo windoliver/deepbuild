@@ -29,7 +29,7 @@ macro_rules! pack_file {
 type Files = &'static [(&'static str, &'static [u8])];
 
 /// Each first-party pack's `pack.json`, and each asset it lists by its path.
-const PACKS: &[(&str, Files)] = &[
+static PACKS: &[(&str, Files)] = &[
     (
         include_str!("../../../packs/interfaces-1.0.0/pack.json"),
         &[
