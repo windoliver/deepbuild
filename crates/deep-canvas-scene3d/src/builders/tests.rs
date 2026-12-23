@@ -428,3 +428,68 @@ fn a_uv_ball_of_32_has_561_vertices_and_a_geodesic_icosahedron_at_detail_2_has_5
         540
     );
 }
+
+#[test]
+fn every_character_in_depth_fills_what_its_outline_fills() {
+    let doc = json!({"items": {}});
+    let outlines = [deep_canvas::registry::SealedOutline {
+        entry: "text".into(),
+        module: "text".into(),
+        form: "text".into(),
+        fill: deep_canvas_marks::outline_sources::text_fill,
+    }];
+    let ctx = Ctx {
+        doc: &doc,
+        id: "",
+        plants: Plants::default(),
+        outlines: &outlines,
+        planted: None,
+        pool: None,
+    };
+    let text: String = (33u8..127).map(char::from).collect();
+    let mut wrong = Vec::new();
+    for weight in [400, 700] {
+        let p = json!({"outline": {"text": text, "size": 1, "weight": weight}, "flatten": 0.01, "depth": 0.1});
+        let o = outlines_of(&p, &ctx).unwrap();
+        let m = build("extrude@1", &p, &ctx).unwrap();
+        let mut glyphs = std::collections::BTreeMap::<String, Vec<_>>::new();
+        for c in &o.contours {
+            glyphs.entry(c.of.clone()).or_default().push(c.clone());
+        }
+        assert!(glyphs.len() > 80, "{}", glyphs.len());
+        for (of, contours) in glyphs {
+            let part = m.closed.get(of.split(' ').next().unwrap());
+            let cap: Vec<[V3; 3]> = (part.iter().flat_map(|(tris, _)| tris))
+                .map(|t| [0, 1, 2].map(|k| m.positions[m.indices[*t as usize * 3 + k] as usize]))
+                .filter(|t| t.iter().all(|p| p[2] == 0.0))
+                .collect();
+            let held = |p: V2| {
+                cap.iter().any(|t| {
+                    let turns = [0, 1, 2].map(|k| {
+                        let (a, b) = (t[k], t[(k + 1) % 3]);
+                        (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])
+                    });
+                    turns.iter().all(|s| *s >= 0.0) || turns.iter().all(|s| *s <= 0.0)
+                })
+            };
+            let across = |k: usize| {
+                let of = contours.iter().flat_map(|c| &c.points).map(|p| p[k]);
+                of.fold((f64::MAX, f64::MIN), |(lo, hi), x| (lo.min(x), hi.max(x)))
+            };
+            let ((x0, x1), (y0, y1)) = (across(0), across(1));
+            let glyph = deep_canvas::outline::Outlines {
+                contours,
+                rules: o.rules.clone(),
+            };
+            let missed = (0..576)
+                .map(|k| [f64::from(k % 24) + 0.4142, f64::from(k / 24) + 0.4142])
+                .map(|[x, y]| [x0 + (x1 - x0) * x / 24.0, y0 + (y1 - y0) * y / 24.0])
+                .filter(|p| held(*p) != glyph.covers(*p))
+                .count();
+            if missed > 0 {
+                wrong.push(format!("{of} at {weight}: {missed} of 576"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}

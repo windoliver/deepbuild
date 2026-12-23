@@ -982,7 +982,7 @@ pub fn outlines_of(p: &Value, ctx: &Ctx<'_>) -> Result<deep_canvas::outline::Out
 }
 
 fn shells_of(p: &Value, ctx: &Ctx<'_>) -> Result<Vec<deep_canvas::outline::Shell>, Fault> {
-    let o = outlines_of(p, ctx)?;
+    let o = crate::shade::outline::merged(outlines_of(p, ctx)?);
     let shells = deep_canvas::outline::shells(&o, ctx.plants.outline_ignores_rule);
     if shells.is_empty() {
         return Err(bad("outline"));

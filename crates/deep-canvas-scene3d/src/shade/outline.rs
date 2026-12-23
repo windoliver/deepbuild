@@ -2,6 +2,7 @@ use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
 use deep_canvas::ops;
+use deep_canvas::outline::{Contour, FillRule, Outlines};
 
 use crate::geom::V2;
 
@@ -124,21 +125,27 @@ fn split(points: &mut Points, segments: &[[usize; 2]]) -> Vec<Vec<usize>> {
     on
 }
 
+fn along(points: &Points, segment: &[usize; 2], mut on: Vec<usize>) -> Vec<usize> {
+    let (a, b) = (points.list[segment[0]], points.list[segment[1]]);
+    let ab = sub(b, a);
+    on.sort_by(|x, y| {
+        let tx = dot(sub(points.list[*x], a), ab);
+        let ty = dot(sub(points.list[*y], a), ab);
+        tx.total_cmp(&ty).then(x.cmp(y))
+    });
+    on.dedup();
+    on
+}
+
+fn either_way([a, b]: [usize; 2]) -> [usize; 2] {
+    [a.min(b), a.max(b)]
+}
+
 fn pieces(points: &Points, segments: &[[usize; 2]], on: Vec<Vec<usize>>) -> BTreeSet<[usize; 2]> {
     let mut out = BTreeSet::new();
-    for (s, mut list) in segments.iter().zip(on) {
-        let (a, b) = (points.list[s[0]], points.list[s[1]]);
-        let ab = sub(b, a);
-        list.sort_by(|x, y| {
-            let tx = dot(sub(points.list[*x], a), ab);
-            let ty = dot(sub(points.list[*y], a), ab);
-            tx.total_cmp(&ty).then(x.cmp(y))
-        });
-        list.dedup();
-        for w in list.windows(2) {
-            if w[0] != w[1] {
-                out.insert([w[0].min(w[1]), w[0].max(w[1])]);
-            }
+    for (s, list) in segments.iter().zip(on) {
+        for w in along(points, s, list).windows(2) {
+            out.insert(either_way([w[0], w[1]]));
         }
     }
     out
@@ -395,9 +402,174 @@ pub(crate) fn union(triangles: &[[V2; 3]], eps: f64) -> Vec<Vec<V2>> {
     out
 }
 
+struct Shared {
+    first: usize,
+    turns: Vec<(usize, i64)>,
+}
+
+type Lines = BTreeMap<[usize; 2], Shared>;
+
+fn filled_beside(
+    points: &Points,
+    lines: &Lines,
+    line: [usize; 2],
+    rules: &[FillRule],
+) -> (bool, bool) {
+    let [a, b] = line.map(|k| points.list[k]);
+    let d = sub(b, a);
+    let m = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
+    let upright = d[1].abs() > d[0].abs();
+    let (ray, across) = if upright { (0, 1) } else { (1, 0) };
+    let mut far: BTreeMap<usize, i64> = BTreeMap::new();
+    for (other, shared) in lines {
+        let [p, q] = other.map(|k| points.list[k]);
+        let below = p[across] <= m[across];
+        if *other == line || below == (q[across] <= m[across]) {
+            continue;
+        }
+        let at = p[ray] + (m[across] - p[across]) / (q[across] - p[across]) * (q[ray] - p[ray]);
+        if at > m[ray] {
+            let way = if below == upright { 1 } else { -1 };
+            for (fill, turn) in &shared.turns {
+                *far.entry(*fill).or_default() += way * turn;
+            }
+        }
+    }
+    let far_is_right = (d[across] > 0.0) == upright;
+    let mut near = far.clone();
+    for (fill, turn) in &lines[&line].turns {
+        *near.entry(*fill).or_default() += if far_is_right { *turn } else { -turn };
+    }
+    let filled = |turns: BTreeMap<usize, i64>| turns.iter().any(|(f, n)| rules[*f].filled(*n));
+    let (far, near) = (filled(far), filled(near));
+    if far_is_right {
+        (near, far)
+    } else {
+        (far, near)
+    }
+}
+
+fn resolved(o: &Outlines, group: &[usize], eps: f64) -> Option<Vec<Contour>> {
+    let mut points = Points {
+        list: Vec::new(),
+        eps,
+    };
+    let mut segments = Vec::new();
+    let mut from = Vec::new();
+    let mut corners = 0;
+    for &c in group {
+        let ring: Vec<usize> = (o.contours[c].points.iter())
+            .map(|p| points.at(*p))
+            .collect();
+        corners += ring.len();
+        for (k, &a) in ring.iter().enumerate() {
+            let b = ring[(k + 1) % ring.len()];
+            if a != b {
+                segments.push([a, b]);
+                from.push(c);
+            }
+        }
+    }
+    let apart = points.list.len() == corners;
+    let on = split(&mut points, &segments);
+    if apart && on.iter().all(|list| list.len() == 2) {
+        return None;
+    }
+    let mut lines = Lines::new();
+    for ((s, list), &c) in segments.iter().zip(on).zip(&from) {
+        for w in along(&points, s, list).windows(2) {
+            let line = lines.entry(either_way([w[0], w[1]])).or_insert(Shared {
+                first: c,
+                turns: Vec::new(),
+            });
+            line.turns
+                .push((o.contours[c].fill, if w[0] < w[1] { 1 } else { -1 }));
+        }
+    }
+    let edges: Vec<[usize; 2]> = lines
+        .keys()
+        .filter_map(
+            |&[a, b]| match filled_beside(&points, &lines, [a, b], &o.rules) {
+                (true, false) => Some([a, b]),
+                (false, true) => Some([b, a]),
+                _ => None,
+            },
+        )
+        .collect();
+    let contour = |ring: Vec<usize>| {
+        let first = (0..ring.len())
+            .filter_map(|k| lines.get(&either_way([ring[k], ring[(k + 1) % ring.len()]])))
+            .map(|line| line.first)
+            .min()?;
+        Some(Contour {
+            points: ring.into_iter().map(|k| points.list[k]).collect(),
+            of: o.contours[first].of.clone(),
+            fill: o.rules.len(),
+        })
+    };
+    Some(
+        chain(&points, &edges)
+            .into_iter()
+            .filter_map(contour)
+            .collect(),
+    )
+}
+
+fn neighbours(contours: &[Contour], eps: f64) -> Vec<Vec<usize>> {
+    let boxes: Vec<[f64; 4]> = (contours.iter())
+        .map(|c| {
+            c.points.iter().fold(
+                [f64::MAX, f64::MAX, f64::MIN, f64::MIN],
+                |[x0, y0, x1, y1], p| {
+                    [
+                        x0.min(p[0] - eps),
+                        y0.min(p[1] - eps),
+                        x1.max(p[0] + eps),
+                        y1.max(p[1] + eps),
+                    ]
+                },
+            )
+        })
+        .collect();
+    let mut groups: Vec<Vec<usize>> = Vec::new();
+    for (k, b) in boxes.iter().enumerate() {
+        let (near, rest): (Vec<_>, Vec<_>) = groups
+            .into_iter()
+            .partition(|g| g.iter().any(|&j| meet(&boxes[j], b)));
+        groups = rest;
+        let mut joined: Vec<usize> = near.into_iter().flatten().chain([k]).collect();
+        joined.sort_unstable();
+        groups.push(joined);
+    }
+    groups.sort_unstable();
+    groups
+}
+
+pub(crate) fn merged(o: Outlines) -> Outlines {
+    let extent = (o.contours.iter())
+        .flat_map(|c| c.points.iter().flatten())
+        .fold(0.0f64, |m, x| m.max(x.abs()));
+    let eps = 1e-12 * extent;
+    let mut placed: Vec<(usize, Contour)> = Vec::new();
+    for group in neighbours(&o.contours, eps) {
+        match resolved(&o, &group, eps) {
+            Some(rings) => placed.extend(rings.into_iter().map(|c| (group[0], c))),
+            None => placed.extend(group.iter().map(|&k| (k, o.contours[k].clone()))),
+        }
+    }
+    placed.sort_by_key(|(k, _)| *k);
+    let mut rules = o.rules;
+    rules.push(FillRule::NonZero);
+    Outlines {
+        contours: placed.into_iter().map(|(_, c)| c).collect(),
+        rules,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use deep_canvas::outline::shells;
 
     fn square(x0: f64, y0: f64, x1: f64, y1: f64) -> [[V2; 3]; 2] {
         [
@@ -450,5 +622,67 @@ mod tests {
         let out = union(&t, 1e-12);
         assert_eq!(out.len(), 2, "{out:?}");
         assert!(out.iter().all(|r| r.len() == 4 && area(r) > 0.0));
+    }
+
+    fn drawn(rings: &[&[V2]], rule: FillRule) -> Outlines {
+        let contours = rings.iter().enumerate().map(|(k, points)| Contour {
+            points: points.to_vec(),
+            of: format!("glyph{k}"),
+            fill: 0,
+        });
+        Outlines {
+            contours: contours.collect(),
+            rules: vec![rule],
+        }
+    }
+
+    #[test]
+    fn outlines_that_do_not_meet_keep_their_corners_and_their_order() {
+        let rings: [&[V2]; 3] = [
+            &[[0.0, 0.0], [1.0, 0.0], [1.0, 3.0], [0.0, 3.0]],
+            &[[0.0, 4.0], [1.0, 4.0], [1.0, 5.0], [0.0, 5.0]],
+            &[[0.9, -1.0], [2.0, -1.0], [3.0, -1.0], [3.0, 2.9]],
+        ];
+        let o = drawn(&rings, FillRule::NonZero);
+        assert_eq!(merged(o.clone()).contours, o.contours);
+    }
+
+    #[test]
+    fn merged_outlines_fill_what_their_rule_fills() {
+        let mut seed = 6326u64;
+        let mut next = || {
+            seed = seed
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            (seed >> 40) as f64 / (1u64 << 24) as f64
+        };
+        for case in 0..200 {
+            let rings: Vec<Vec<V2>> = (0..1 + case % 4)
+                .map(|_| {
+                    (0..3 + case % 6)
+                        .map(|_| match case % 3 {
+                            0 => [(next() * 6.0).floor(), (next() * 6.0).floor()],
+                            _ => [next() * 6.0, next() * 6.0],
+                        })
+                        .collect()
+                })
+                .collect();
+            let rule = if case % 2 == 0 {
+                FillRule::NonZero
+            } else {
+                FillRule::EvenOdd
+            };
+            let o = drawn(&rings.iter().map(Vec::as_slice).collect::<Vec<_>>(), rule);
+            let s = shells(&merged(o.clone()), false);
+            let held = |p: V2| {
+                s.iter()
+                    .any(|s| holds(&s.outer, p) && !s.holes.iter().any(|h| holds(h, p)))
+            };
+            let wrong = (0..1000)
+                .map(|_| [next() * 6.0, next() * 6.0])
+                .filter(|p| held(*p) != o.covers(*p))
+                .count();
+            assert_eq!(wrong, 0, "case {case}: {rings:?}");
+        }
     }
 }

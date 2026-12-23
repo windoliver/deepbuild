@@ -5,7 +5,7 @@ use crate::light::{Light, LightKind};
 use crate::scene::{Affine3, Scene, Shape, Solid};
 
 mod asked;
-mod outline;
+pub(crate) mod outline;
 
 pub use asked::{
     answer, colorless, entry, Handles, FUEL_FOOTPRINT, FUEL_LIT, MAX_PER_STEP, MOST_FOOTPRINTS,
