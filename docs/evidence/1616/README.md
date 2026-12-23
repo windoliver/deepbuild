@@ -31,7 +31,7 @@ Recorded on this Mac on Dec 23, 2026. The car is an open beach buggy that `buggy
 ```text
 vehicle.parts: the asset buggy has the parts body, glass, light_fl, light_fr, light_rl, light_rr, interior, fenders, bars, and its recipe needs 4 parts wheel_*, where it has 0; it comes from the input mesh, given by hash. Fix: Run a separate job on the mesh first, which splits each wheel, the glass and the lights from the body as nodes named by role, and give this recipe what it makes.
 
-wheel.physics: the wheel wheel_fl of buggy_LOD0 has the physics radius 0.25 m and the drawn radius 0.36 m, more than 1% apart; the physics radius comes from asset-vehicle@1.0.0, this job's own tool. Fix: Take each physics wheel's radius and mount from the drawn wheel, never by hand.
+wheel.physics: the wheel wheel_fl of buggy_LOD0 has the physics radius 0.25 m and the drawn radius 0.36 m, more than 1% apart; the physics radius comes from asset-vehicle@1.0.0, this job's own tool. Fix: Take each physics wheel's radius, mount and cylinder from the drawn wheel, never by hand.
 ```
 
 ## The six other vehicles

@@ -19,15 +19,15 @@
   },
   {
     "name": "fleet-1616.gif",
-    "bytes": 7629478,
-    "sha256": "f07e1b2e5bccb69e739112299ad4adda662272251c5114ba9040300d392aa3aa",
-    "commit": "8dcf2a6f4e561ad8ee80ec77206fba6095f1a454"
+    "bytes": 7611113,
+    "sha256": "4bcab78b5fe464930b6d1c3fc024d00e64051bb6e02f4e8273c5f6d7b86c406a",
+    "commit": "ab6137f0ec3d9abfff6706ae1c8a4a7ab148d04a"
   },
   {
     "name": "fleet-1616.mp4",
-    "bytes": 2190689,
-    "sha256": "ca6907f1ef6604f955ab791b2ca0e5b1a296d70c73d3be004eff187e274da56b",
-    "commit": "8dcf2a6f4e561ad8ee80ec77206fba6095f1a454"
+    "bytes": 2191392,
+    "sha256": "0e46fc0cc76602858830b42282c9c799e930e87d9e3206b2760381a54486ed02",
+    "commit": "ab6137f0ec3d9abfff6706ae1c8a4a7ab148d04a"
   },
   {
     "name": "fleet-levels-1616.png",
