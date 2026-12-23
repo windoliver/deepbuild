@@ -40,14 +40,14 @@ export function faults({ points, normals, vertex }, indices) {
     const v = face.map((i) => vertex[i]);
     const n = across(face.map((i) => points[i]));
     const whole = new Set(v).size === 3;
-    return { v, whole, flat: !whole || Math.hypot(...n) / 2 < NO_AREA * dot(wide, wide), flipped: normals && face.reduce((s, i) => s + dot(normals[i], n), 0) < 0 };
+    return { v, whole, flat: !whole || Math.hypot(...n) / 2 < NO_AREA * dot(wide, wide), flipped: normals[face[0]] && face.reduce((s, i) => s + dot(normals[i], n), 0) < 0 };
   });
   const faces = all.filter((f) => f.whole).map((f) => f.v);
   const edges = new Map();
   faces.forEach((v, f) => v.forEach((a, k) => {
     const next = (k + 1) % 3;
     const up = a < v[next];
-    const edge = up ? `${a} ${v[next]}` : `${v[next]} ${a}`;
+    const edge = Math.min(a, v[next]) * points.length + Math.max(a, v[next]);
     const side = { up, low: 3 * f + (up ? k : next), high: 3 * f + (up ? next : k) };
     if (edges.has(edge)) edges.get(edge).push(side);
     else edges.set(edge, [side]);
@@ -58,16 +58,23 @@ export function faults({ points, normals, vertex }, indices) {
     join(a.low, b.low);
     join(a.high, b.high);
   }
+  const corners = faces.flat();
   const fans = new Map();
-  faces.flat().forEach((v, corner) => { if (find(corner) === corner) fans.set(v, (fans.get(v) ?? 0) + 1); });
+  corners.forEach((v, corner) => { if (find(corner) === corner) fans.set(v, (fans.get(v) ?? 0) + 1); });
+  const ends = (which) => sides.filter(which).map(([{ low, high }]) => [corners[low], corners[high]]);
   return [
-    all.filter((f) => f.flat).length,
-    all.filter((f) => f.flipped).length,
-    sides.filter((s) => s.length > 2).length,
-    sides.filter((s) => s.length === 2 && s[0].up === s[1].up).length,
-    sides.filter((s) => s.length === 1).length,
-    [...fans.values()].filter((n) => n > 1).length,
+    all.filter((f) => f.flat).map((f) => f.v),
+    all.filter((f) => f.flipped).map((f) => f.v),
+    ends((s) => s.length > 2),
+    ends((s) => s.length === 2 && s[0].up === s[1].up),
+    ends((s) => s.length === 1),
+    [...fans].filter(([, n]) => n > 1).map(([v]) => [v]),
   ];
+}
+
+export function around(vertex, indices, places) {
+  const at = new Set(places.flat());
+  return facesOf(indices).filter((face) => face.some((v) => at.has(vertex[v]))).flat();
 }
 
 export function withoutFlats(points, indices) {
