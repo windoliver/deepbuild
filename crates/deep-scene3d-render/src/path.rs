@@ -26,11 +26,15 @@ const M_UNLIT: u32 = 1;
 const M_HAIR: u32 = 2;
 const I_PASS: u32 = 4;
 const I_CLEAR: u32 = 8;
+const I_LEFT_OUT: u32 = 16;
 const TIE_SHIFT: u32 = 8;
-const SOURCES: [&str; 7] = [
+const SOURCES: [&str; 10] = [
     include_str!("path_sobol.wgsl"),
     include_str!("path_bsdf.wgsl"),
     include_str!("path_fiber.wgsl"),
+    include_str!("sheen.wgsl"),
+    include_str!("slabs.wgsl"),
+    include_str!("path_slabs.wgsl"),
     include_str!("thin_film.wgsl"),
     include_str!("path.wgsl"),
     include_str!("path_media.wgsl"),
@@ -39,7 +43,8 @@ const SOURCES: [&str; 7] = [
 const PROBE: &str = include_str!("path_probe.wgsl");
 const RESOLVE: &str = include_str!("path_resolve.wgsl");
 
-pub const PLANTED: [(&str, u32); 14] = [
+const LEAVES_OUT_MASKS_EVERY_PATH: u32 = 4096;
+pub const PLANTED: [(&str, u32); 17] = [
     ("path_cut_short", 1),
     ("roulette_without_reweight", 2),
     ("final_camera_off_2deg", 4),
@@ -52,8 +57,11 @@ pub const PLANTED: [(&str, u32); 14] = [
     ("sampler_hash_per_sample", 512),
     ("specular_pdf_without_jacobian", 1024),
     ("fiber_draws_uniform_sphere", 2048),
-    ("seed_from_tile_pixel", 4096),
+    ("leaves_out_masks_every_path", LEAVES_OUT_MASKS_EVERY_PATH),
+    ("seed_from_tile_pixel", 0x800_0000),
     ("final_light_1ev_bright", 8192),
+    (crate::targets::PLANTED[3], 0x10_0000),
+    (crate::targets::PLANTED[4], 0x20_0000),
 ];
 
 pub fn planted_bits(name: &str) -> u32 {
@@ -111,6 +119,7 @@ pub fn models(scene: &Scene) -> BTreeMap<String, [[f64; 4]; 3]> {
 pub type Finish =
     std::sync::Arc<dyn Fn(&Final, &Traced) -> Result<Vec<[f32; 4]>, String> + Send + Sync>;
 
+deep_gpu::paired! { path_mat: "path.wgsl", Mat;
 #[repr(C)]
 #[derive(Clone, Copy, Default, Pod, Zeroable)]
 pub struct Mat {
@@ -127,8 +136,11 @@ pub struct Mat {
     pub hair: [f32; 4],
     pub hair2: [f32; 4],
     pub info: [u32; 4],
+    pub slabs: [[f32; 4]; 8],
+}
 }
 
+deep_gpu::paired! { path_inst: "path.wgsl", Inst;
 #[repr(C)]
 #[derive(Clone, Copy, Default, Pod, Zeroable)]
 struct Inst {
@@ -141,7 +153,9 @@ struct Inst {
     seed: u32,
     slot: u32,
 }
+}
 
+deep_gpu::paired! { path_light: "path.wgsl", PLight;
 #[repr(C)]
 #[derive(Clone, Copy, Default, Pod, Zeroable)]
 struct PLight {
@@ -153,7 +167,9 @@ struct PLight {
     info: [u32; 4],
     pick: [f32; 4],
 }
+}
 
+deep_gpu::paired! { path_params: "path.wgsl", Params;
 #[repr(C)]
 #[derive(Clone, Copy, Default, Pod, Zeroable)]
 struct Params {
@@ -173,6 +189,7 @@ struct Params {
     media: [f32; 4],
     tile: [u32; 4],
 }
+}
 
 struct Placed {
     shape: Shape,
@@ -185,7 +202,7 @@ impl Placed {
     fn structure(&self) -> (Shape, bool) {
         (
             self.shape,
-            self.inst.flags & I_PASS == 0 && self.inst.slot == 0,
+            self.inst.flags & (I_PASS | I_LEFT_OUT) == 0 && self.inst.slot == 0,
         )
     }
 }
@@ -207,6 +224,7 @@ struct Built {
     ids: wgpu::ComputePipeline,
     resolve: wgpu::RenderPipeline,
     resolve_format: wgpu::TextureFormat,
+    stacks: bool,
 }
 
 #[derive(Default)]
@@ -329,7 +347,15 @@ fn material_row(
         m.hair2 = e.v[1];
         m.sss_r = e.v[2];
     }
-    m.info = [flags, 0, 0, 0];
+    if let Some(s) = &l.slabs {
+        m.slabs = crate::lobe_table::slab_entry(s, crate::lobe_table::flake_spread(l)).v;
+    }
+    m.info = [
+        flags,
+        l.slabs.map_or(0, |s| s.bottom_up().len() as u32),
+        0,
+        0,
+    ];
     m
 }
 
@@ -567,7 +593,9 @@ impl Renderer {
         let mut mats = Vec::new();
         for s in scene.layers.iter().flat_map(|l| &l.solids) {
             let mask = solid_mask(s);
-            if mask == 0 || self.meshes.peek(&s.shape).is_none() {
+            let left_out = !scene.camera.draws(&s.id);
+            let nowhere = left_out && asked.planted & LEAVES_OUT_MASKS_EVERY_PATH != 0;
+            if mask == 0 || nowhere || self.meshes.peek(&s.shape).is_none() {
                 continue;
             }
             let mat = mat_of(s);
@@ -575,7 +603,8 @@ impl Renderer {
             let rank = self.ties.ranks.get(&s.id).copied().unwrap_or(0);
             let flags = (rank << TIE_SHIFT)
                 | if pass { I_PASS } else { 0 }
-                | if crate::clear(s) { I_CLEAR } else { 0 };
+                | if crate::clear(s) { I_CLEAR } else { 0 }
+                | if left_out { I_LEFT_OUT } else { 0 };
             let o = self.origin;
             let times: Vec<[[f64; 4]; 3]> = (self.paths.shutter.iter())
                 .filter_map(|m| m.get(&s.id))
@@ -624,9 +653,11 @@ impl Renderer {
             _ => sky.map_or(0.0, |s| (lum(s.ambient[0]) + lum(s.ambient[1])) * 0.5),
         };
         let (lights, sky_share) = light_rows(scene, sky_power);
-        let fogs: Vec<crate::volumes::FogUniform> = (scene.media.items.iter())
-            .filter(|_| scene.media.drawn)
-            .filter_map(crate::volumes::fog_uniform)
+        let (seen, unseen): (Vec<_>, Vec<_>) = (scene.media.items.iter())
+            .filter(|v| scene.media.drawn && crate::volumes::fog_uniform(v).is_some())
+            .partition(|v| scene.camera.draws(&v.id));
+        let fogs: Vec<crate::volumes::FogUniform> = (seen.iter().chain(&unseen))
+            .filter_map(|v| crate::volumes::fog_uniform(v))
             .collect();
         let reach = (scene.sky.as_ref())
             .and_then(|s| s.froxels)
@@ -663,13 +694,15 @@ impl Renderer {
                 _ => [0.0; 4],
             },
             sky_top: sky.map_or([0.0; 4], |s| v4(s.ambient[0], 1.0)),
-            sky_low: sky.map_or([0.0; 4], |s| v4(s.ambient[1], 1.0)),
+            sky_low: sky.map_or([0.0; 4], |s| {
+                v4(s.ambient[1], f64::from(u8::from(cam.draws(&s.id))))
+            }),
             pick: [
                 sky_share,
                 reach,
                 (cam.scale * f64::from(self.internal()[0]) / f64::from(scene.size[0].max(1)))
                     as f32,
-                0.0,
+                seen.len() as f32,
             ],
             media: [
                 self.origin[0] as f32,
@@ -689,13 +722,14 @@ impl Renderer {
         });
     }
 
-    pub(crate) fn path_pipelines(&mut self, device: &Device, format: wgpu::TextureFormat) {
-        if self
-            .paths
-            .built
-            .as_ref()
-            .is_some_and(|b| b.resolve_format == format)
-        {
+    pub(crate) fn path_pipelines(
+        &mut self,
+        device: &Device,
+        format: wgpu::TextureFormat,
+        stacks: bool,
+    ) {
+        let built = self.paths.built.as_ref();
+        if built.is_some_and(|b| b.resolve_format == format && b.stacks >= stacks) {
             return;
         }
         let d = &device.device;
@@ -715,7 +749,10 @@ impl Renderer {
                 layout: Some(&pipeline_layout),
                 module: &module,
                 entry_point: Some(entry),
-                compilation_options: Default::default(),
+                compilation_options: wgpu::PipelineCompilationOptions {
+                    constants: &[("STACKS", f64::from(u8::from(stacks)))],
+                    ..Default::default()
+                },
                 cache: None,
             })
         };
@@ -754,6 +791,7 @@ impl Renderer {
             ids: compute("ids_cs"),
             resolve,
             resolve_format: format,
+            stacks,
         });
     }
 
@@ -772,7 +810,8 @@ impl Renderer {
             return;
         }
         self.paths.size = size;
-        self.path_pipelines(device, format);
+        let stacks = plan.mats.iter().any(|m| m.info[1] > 0);
+        self.path_pipelines(device, format, stacks);
         let asked = plan.asked;
         let traced = match self.traced(device, size, plan) {
             Ok(traced) => traced,
@@ -1234,11 +1273,13 @@ pub fn probe_material(lobe: &str, roughness: f64) -> Option<(u32, Mat)> {
     Some((index, material_row([255; 3], [0.0; 3], 1.0, 1.0, Some(&m))))
 }
 
+deep_gpu::paired! { path_probe: "path_probe.wgsl", Probe;
 #[repr(C)]
 #[derive(Clone, Copy, Default, Pod, Zeroable)]
 struct ProbeArgs {
     count: [u32; 4],
     view: [f32; 4],
+}
 }
 
 #[allow(clippy::too_many_arguments)]

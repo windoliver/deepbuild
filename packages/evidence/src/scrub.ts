@@ -27,6 +27,10 @@ function open(): Bridge {
   return opened;
 }
 
+export function startScrubber(): void {
+  bridge ??= open();
+}
+
 function ask(request: string, values: readonly string[], text: string | Uint8Array): { line: string[]; bytes: Buffer } {
   const at = bridge ??= open();
   const encoded = values.map((value) => Buffer.from(value, 'utf8'));

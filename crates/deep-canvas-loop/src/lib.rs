@@ -39,7 +39,7 @@ pub const KIND: &str = "geometry.shading";
 /// The wrong programs #453's and #1935's criteria plant in geometry.shading, and #1938's in
 /// render.contrast, each reachable only through a proof surface's `planted`, which the hub puts in
 /// the check's input.
-pub const PLANTED: [&str; 19] = [
+pub const PLANTED: [&str; 20] = [
     "no_weld",
     "one_winding_sum",
     "degenerate_exact_zero",
@@ -61,6 +61,7 @@ pub const PLANTED: [&str; 19] = [
     limits::PLANTED_KEYS_ONLY,
     deep_canvas_scene3d::skinning::T_BASED_LOCAL_TIME,
     deep_canvas_scene3d::skinning::BLEND2_OWN_PHASES,
+    scene::PLANTED_LEAVES_OUT_BY_ANY_CAMERA,
 ];
 
 /// The most IDs a result lists per field.

@@ -96,6 +96,7 @@ struct Mat {
     hair: vec4<f32>,
     hair2: vec4<f32>,
     info: vec4<u32>,
+    slabs: array<vec4<f32>, 8>,
 };
 
 struct PLight {
@@ -138,6 +139,7 @@ const CASTS_MASK: u32 = 0x01u;
 const I_PASS: u32 = 4u;
 const FORCE_NO_OPAQUE: u32 = 2u;
 const I_CLEAR: u32 = 8u;
+const I_LEFT_OUT: u32 = 16u;
 const TIE_SHIFT: u32 = 8u;
 
 const M_UNLIT: u32 = 1u;
@@ -161,7 +163,7 @@ const PLANT_ALBEDO_DELTA: u32 = 256u;
 const PLANT_SAMPLER: u32 = 512u;
 const PLANT_SPEC_JACOBIAN: u32 = 1024u;
 const PLANT_FIBER_UNIFORM: u32 = 2048u;
-const PLANT_TILE_SEED: u32 = 4096u;
+const PLANT_TILE_SEED: u32 = 0x8000000u;
 const PLANT_BRIGHT: u32 = 8192u;
 
 fn planted_on(bit: u32) -> bool {
@@ -220,12 +222,16 @@ fn alpha_passes(c: RayIntersection, depth: u32, sample: u32) -> bool {
     return f32(h >> 8u) * (1.0 / 16777216.0) >= a;
 }
 
+fn left_out(c: RayIntersection, depth: u32) -> bool {
+    return depth == 0u && (insts[c.instance_custom_data].flags & I_LEFT_OUT) != 0u;
+}
+
 fn intersect(o: vec3<f32>, d: vec3<f32>, t_max: f32, depth: u32, sample: u32) -> Hit {
     var rq: ray_query;
     rayQueryInitialize(&rq, scene_as, RayDesc(0u, SEEN_MASK, 0.0, t_max, o, d));
     while rayQueryProceed(&rq) {
         let c = rayQueryGetCandidateIntersection(&rq);
-        if !in_time(c.instance_custom_data) || alpha_passes(c, depth, sample) {
+        if !in_time(c.instance_custom_data) || left_out(c, depth) || alpha_passes(c, depth, sample) {
             continue;
         }
         rayQueryConfirmIntersection(&rq);
@@ -746,6 +752,7 @@ fn mat_bsdf(m: Mat, tint: vec4<f32>) -> Bsdf {
     }
     b.planted = params.seed.w;
     b.hero = 3u;
+    b.stack = hold_stack(m);
     return b;
 }
 
@@ -978,7 +985,7 @@ fn raster_item(px: vec2<u32>, at: vec2<f32>) -> u32 {
     var empty = false;
     for (var j = 0u; j < 5u; j++) {
         let r = camera_ray(px, at + nudges[j], vec2<f32>(0.5));
-        let h = id_hit(r.o, r.d, I_CLEAR);
+        let h = id_hit(r.o, r.d, I_CLEAR | I_LEFT_OUT);
         if j == 0u {
             direct = h;
         }
@@ -1019,7 +1026,7 @@ fn ids_cs(@builtin(global_invocation_id) id: vec3<u32>) {
         }
     }
     let mid = camera_ray(px, vec2<f32>(0.5), vec2<f32>(0.5));
-    let seen = id_hit(mid.o, mid.d, 0u);
+    let seen = id_hit(mid.o, mid.d, I_LEFT_OUT);
     if seen.found && seen.clear {
         item = seen.item;
     }
@@ -1070,8 +1077,9 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
             let hit = intersect(ray.o, ray.d, 1e30, depth, sample);
             var t = select(1e30, hit.t, hit.found);
             var fog: FogHit;
-            if fog_count() > 0u {
-                fog = fog_collide(ray.o, ray.d, t, mix32(mix32(mix32(pseed, sample), depth), 0x766f6cu));
+            let fogs_met = select(fog_count(), u32(params.pick.w), depth == 0u);
+            if fogs_met > 0u {
+                fog = fog_collide(ray.o, ray.d, t, mix32(mix32(mix32(pseed, sample), depth), 0x766f6cu), fogs_met);
                 if fog.found {
                     t = fog.t;
                 }
@@ -1137,6 +1145,9 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
                 continue;
             }
             if !hit.found {
+                if depth == 0u && params.sky_low.w == 0.0 {
+                    break;
+                }
                 if depth == 0u && has_sky() {
                     let seen = sky_radiance(ray.d);
                     l += seen;
@@ -1272,7 +1283,8 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
             prev_delta = s.delta;
             if s.lobe == L_SSS {
                 let seed = mix32(mix32(pseed, sample), depth);
-                let walk = sss_walk(hit.inst, p, ng, wi_world, m.sss_r.xyz, b.sss_color, seed, depth, sample);
+                let inside = select(b.sss_color, stack_inside, b.stack > 0u);
+                let walk = sss_walk(hit.inst, p, ng, wi_world, m.sss_r.xyz, inside, seed, depth, sample);
                 if all(walk.weight <= vec3<f32>(0.0)) {
                     break;
                 }

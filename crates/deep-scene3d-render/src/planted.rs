@@ -28,6 +28,8 @@ pub struct Planted {
     pub normal_through_bias: bool,
     pub emission_through_bias: bool,
     pub hair_over_base: bool,
+    pub slabs_unattenuated: bool,
+    pub slabs_clear: bool,
     pub spread_64: bool,
     /// #458: the core velocity target leaves out an instancer's elements.
     pub instanced_skips_velocity: bool,
@@ -200,6 +202,7 @@ pub struct Planted {
     pub rays: crate::rays::Planted,
     pub cascade_2_bias_doubled: bool,
     pub tone_map_changed: bool,
+    pub left_out_casts_nothing: bool,
 }
 
 impl Planted {
