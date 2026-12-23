@@ -181,6 +181,22 @@ fn an_operator_stretches_a_highlight_in_a_final_as_the_materials_own_field_does(
 }
 
 #[test]
+fn a_brushed_metal_sends_back_as_much_of_an_even_sky_in_the_real_time_frame_as_in_a_final() {
+    let skin = json!({"base_color": [0.3, 0.3, 0.3, 1], "metallic": 1, "roughness": 0.1,
+                      "anisotropy": {"strength": 1, "rotation": 30}});
+    let sky = json!({"kind": "sky@1", "params": {"top": [1, 1, 1, 1], "low": [1, 1, 1, 1],
+                                                 "ambient_top": [1, 1, 1], "ambient_low": [1, 1, 1]}});
+    let mut doc = seen_from(4.0, 1.4, &with(ball(&skin), "sky", sky));
+    let items = doc["items"].as_object_mut().expect("items");
+    items.remove("sun").expect("the sun");
+    let [live, traced] = drawn("even-sky", [(&doc, false, 0), (&doc, true, 64)]).map(|d| d.mean());
+    assert!(
+        (live / traced - 1.0).abs() < 0.03,
+        "a brushed metal ball under an even sky reads {live:.4} in the real-time frame and {traced:.4} in a final"
+    );
+}
+
+#[test]
 fn an_operators_coat_normal_and_glass_color_read_in_a_final_as_in_the_real_time_frame() {
     let coat = seen_from(4.0, 2.2, &under_a_bent_coat(20.0, 0, 0.4));
     let mut glass = seen_from(
