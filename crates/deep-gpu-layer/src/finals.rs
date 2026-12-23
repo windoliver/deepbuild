@@ -4,13 +4,15 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use deep_canvas_scene3d::scene::Scene;
-use deep_scene3d_render::path::{self, Final, Finish, Traced};
+use deep_gpu::seam::Clock;
+use deep_scene3d_render::path::{self, tiles, Failure, Final, Finish, Traced};
 use serde_json::{json, Value};
 
 use crate::frames::hex;
 use crate::refusal::Refusal;
 use crate::session3::{self, Drawn, Opened};
 use crate::view3d_args::Args;
+use crate::view3d_reply::Row;
 use crate::{App, Planted};
 
 const SHUTTER: usize = 8;
@@ -30,7 +32,7 @@ pub(crate) fn shutter(
         .collect()
 }
 
-pub const PLANTED: [&str; 7] = [
+pub const PLANTED: [&str; 9] = [
     "seed_from_render_order",
     "nan_in_frame_12",
     "final_falls_back_to_raster",
@@ -38,7 +40,11 @@ pub const PLANTED: [&str; 7] = [
     "denoiser_reads_previous_frame",
     "denoise_multiplies_albedo_again",
     "final_key_omits_denoise",
+    "final_untiled",
+    LEAVES_LOSS,
 ];
+
+const LEAVES_LOSS: &str = "loss_leaves_files_and_drops_frames";
 
 const LOG_FLOOR: f64 = 1e-3;
 
@@ -412,6 +418,34 @@ struct Kept {
     matched: Vec<Value>,
 }
 
+struct Staging(PathBuf);
+
+impl Drop for Staging {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+pub(crate) fn whole(
+    app: &mut App,
+    out: &str,
+    call: &Value,
+    run: impl FnOnce(&mut App, &str) -> Result<Value, Value>,
+) -> Result<Value, Value> {
+    if call["export"]["frames"] != "path_traced" || planted(app.planted, LEAVES_LOSS) {
+        return run(app, out);
+    }
+    let unwritten = |e: std::io::Error| crate::refused("not_written", e.to_string());
+    let staging = Staging(Path::new(out).join(format!(".final-{}", std::process::id())));
+    std::fs::create_dir_all(&staging.0).map_err(unwritten)?;
+    let reply = run(app, &staging.0.to_string_lossy())?;
+    for file in std::fs::read_dir(&staging.0).map_err(unwritten)? {
+        let file = file.map_err(unwritten)?;
+        std::fs::rename(file.path(), Path::new(out).join(file.file_name())).map_err(unwritten)?;
+    }
+    Ok(reply)
+}
+
 struct Part(PathBuf);
 
 impl Part {
@@ -460,6 +494,11 @@ pub(crate) struct Run {
     adapter: Value,
     base_key: Value,
     finish: Finish,
+    tile: [u32; 2],
+    clock: Option<Clock>,
+    longest_submission_ms: f64,
+    trace_peak_bytes: Option<u64>,
+    epoch: Option<u64>,
     position: u32,
     keys: Vec<String>,
     hashes: Vec<String>,
@@ -481,6 +520,15 @@ struct Pending {
     cached: Option<Found>,
     reference: Option<Reference>,
     match_s: f64,
+}
+
+fn stopped(code: &str, n: u64, what: &str) -> Refusal {
+    Refusal(json!({
+        "code": code,
+        "reason": what,
+        "frame": n,
+        "issues": [{"code": code, "frame": n, "what": what}],
+    }))
 }
 
 fn store_path(store: &Path, hash: &str) -> PathBuf {
@@ -534,8 +582,17 @@ impl Run {
             "planted": named,
             "shader": hex(path::shader().as_bytes()),
         });
+        let tile = match planted(app.planted, "final_untiled") {
+            true => args.size,
+            false => tiles::tile(args.size),
+        };
         Ok(Some(Run {
             finish: finisher(asked.denoise, app.planted),
+            tile,
+            clock: (app.worker).run(|state| state.gpu.seam().and_then(|c| c.adapter.clock)),
+            longest_submission_ms: 0.0,
+            trace_peak_bytes: None,
+            epoch: app.worker.run(|state| Some(state.gpu.epoch())),
             raster,
             planted: app.planted,
             bits,
@@ -578,6 +635,18 @@ impl Run {
         Ok(())
     }
 
+    fn device_kept(&self, app: &App, n: u64) -> Result<(), Refusal> {
+        let now = (app.worker).run(|state| Some((state.gpu.epoch(), state.gpu.device().is_lost())));
+        match now {
+            Some((epoch, lost)) if lost || Some(epoch) != self.epoch => Err(stopped(
+                "device_lost",
+                n,
+                &format!("the GPU device was lost at frame {n}"),
+            )),
+            _ => Ok(()),
+        }
+    }
+
     fn key(&self, n: u64) -> String {
         let mut k = self.base_key.clone();
         k["frame"] = json!(n);
@@ -612,6 +681,7 @@ impl Run {
         if self.raster {
             return Ok(());
         }
+        self.device_kept(app, n)?;
         let key = self.key(n);
         let (cached, light, reference, match_s) = match self.cached(&key) {
             Some((found, light)) => (Some(found), Some(light), None, 0.0),
@@ -639,6 +709,8 @@ impl Run {
             batch: self.asked.batch,
             unbiased: self.asked.unbiased,
             beam: self.asked.beam,
+            tile: self.tile,
+            clock: self.clock,
         };
         session3::ask_final(
             app,
@@ -659,8 +731,14 @@ impl Run {
             return Ok(());
         };
         let (traced, light, failed) = session3::take_final(app);
-        if let Some(reason) = failed {
-            return Err(Refusal::new("blocked", reason));
+        self.device_kept(app, p.n)?;
+        match failed {
+            Some(Failure::Blocked(reason)) => return Err(Refusal::new("blocked", reason)),
+            Some(Failure::Submission(why)) => {
+                let what = format!("a submission of frame {} failed: {why}", p.n);
+                return Err(stopped("gpu_failed", p.n, &what));
+            }
+            None => {}
         }
         let Some(light) = light else {
             return Err(Refusal::new(
@@ -669,6 +747,7 @@ impl Run {
             ));
         };
         let n = p.n;
+        self.trace_peak_bytes = traced.as_ref().and_then(|t| t.peak_bytes);
         if light.iter().any(|c| c.iter().any(|v| !v.is_finite())) {
             self.issues
                 .push(json!({"check": "frames.finite", "frame": n}));
@@ -685,6 +764,8 @@ impl Run {
             Some((hash, matched, adapter)) => (hash, matched, adapter, None),
             None => {
                 self.traced.push(n);
+                let ms = traced.as_ref().map_or(0.0, |t| t.longest_submission_ms);
+                self.longest_submission_ms = self.longest_submission_ms.max(ms);
                 let started = std::time::Instant::now();
                 let matched = match (p.reference.as_ref(), traced.as_ref()) {
                     (Some(r), Some(t)) if !self.asked.beam => matched(n, r, t),
@@ -737,29 +818,43 @@ impl Run {
         Ok(())
     }
 
-    pub(crate) fn end(self, receipt: Option<Value>) -> Result<Option<Value>, Refusal> {
-        if self.raster {
-            return Ok(receipt);
-        }
-        if !self.issues.is_empty() {
-            return Err(Refusal(json!({"code": "failed", "issues": self.issues})));
-        }
-        if let Some(store) = &self.store {
-            for k in &self.kept {
-                let at = store_path(store, &k.hash);
-                let record = record_path(store, &k.key);
-                for dir in [at.parent(), record.parent()].into_iter().flatten() {
-                    std::fs::create_dir_all(dir)
-                        .map_err(|e| Refusal::new("not_written", e.to_string()))?;
-                }
-                if let Some(part) = &k.part {
-                    std::fs::rename(&part.0, &at)
-                        .map_err(|e| Refusal::new("not_written", e.to_string()))?;
-                }
-                let r = json!({"hash": k.hash, "match": k.matched, "adapter": k.adapter});
-                std::fs::write(&record, r.to_string())
-                    .map_err(|e| Refusal::new("not_written", e.to_string()))?;
+    fn keep(&self) -> std::io::Result<()> {
+        let Some(store) = &self.store else {
+            return Ok(());
+        };
+        for k in &self.kept {
+            let at = store_path(store, &k.hash);
+            let record = record_path(store, &k.key);
+            for dir in [at.parent(), record.parent()].into_iter().flatten() {
+                std::fs::create_dir_all(dir)?;
             }
+            if let Some(part) = &k.part {
+                std::fs::rename(&part.0, &at)?;
+            }
+            let r = json!({"hash": k.hash, "match": k.matched, "adapter": k.adapter});
+            std::fs::write(&record, r.to_string())?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn end(
+        self,
+        drawn: Result<(), Refusal>,
+        receipt: Option<Value>,
+    ) -> Result<Option<Value>, Refusal> {
+        if self.raster {
+            return drawn.map(|()| receipt);
+        }
+        if planted(self.planted, LEAVES_LOSS) && drawn.is_err() {
+            return drawn.map(|()| None);
+        }
+        if self.issues.is_empty() {
+            let kept = self.keep();
+            drawn?;
+            kept.map_err(|e| Refusal::new("not_written", e.to_string()))?;
+        } else {
+            drawn?;
+            return Err(Refusal(json!({"code": "failed", "issues": self.issues})));
         }
         let Some(mut receipt) = receipt else {
             return Ok(None);
@@ -789,6 +884,9 @@ impl Run {
             "stop": "none",
             "roulette": "unbiased",
             "regularized": !self.asked.unbiased,
+            "tile": self.tile,
+            "longest_submission_ms":
+                (!self.traced.is_empty()).then_some(self.longest_submission_ms),
         });
         if self.asked.beam {
             f["slab"] = self.slab;
@@ -853,6 +951,12 @@ fn share(pixels: impl Iterator<Item = [f32; 3]> + Clone) -> Value {
     };
     let [r, g, b] = [of(0), of(1), of(2)];
     json!({"share": [r.0, g.0, b.0], "error": [r.1, g.1, b.1]})
+}
+
+pub(crate) fn report_memory(finals: Option<&Run>, row: &mut Row) {
+    if let Some(bytes) = finals.and_then(|f| f.trace_peak_bytes) {
+        row.put("trace_peak_bytes", bytes);
+    }
 }
 
 fn luminance(c: [f32; 3]) -> f64 {

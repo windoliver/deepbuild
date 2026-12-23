@@ -5197,9 +5197,9 @@ For: a television or monitor lighting the house at night; a screen lighting a pr
 
 - `emission: inset ID | sha256 | none = none; emission_size: px = 64` (on `light.area@1` with shape rect; an atlas page with mips)
 
-**Semantics:** The light shades each lobe by the share of it that its rectangle covers, summed in closed form over the outline, and takes color from the emission source's mip chosen by the lobe's footprint, so a screen's picture tints the room. Power stays the light's lumens, distributed by the source's luminance. An inset source re-renders its atlas page only when its content key changes.
+**Semantics:** The light shades each lobe by the share of it that its rectangle covers, summed over the outline (a sheen in sectors of the light, hair with its lobes widened by the light's spread), and takes color from the emission source's mip chosen by the lobe's footprint, so a screen's picture tints the room. Power stays the light's lumens, distributed by the source's luminance. An inset source re-renders its atlas page only when its content key changes.
 
-**Cost:** 2 to 4 filtered fetches per pixel per textured area light in the cluster loop; one 64 px page with mips per source. Budget class: work product, showpiece, export.
+**Cost:** 2 to 4 filtered fetches per pixel per textured area light in the cluster loop, and up to 6 on a coated part, whose coat reads the page at its own footprint; one 64 px page with mips per source. Budget class: work product, showpiece, export.
 
 **It can never:** Change the light's flux; read a writer layer other than its own; act as a status color source.
 

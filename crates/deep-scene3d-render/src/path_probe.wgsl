@@ -64,12 +64,13 @@ fn bsdf_eval_cs(@builtin(global_invocation_id) id: vec3<u32>) {
 
 @compute @workgroup_size(8, 8)
 fn beam_cs(@builtin(global_invocation_id) id: vec3<u32>) {
-    if id.x >= params.size.x || id.y >= params.size.y {
+    if !in_tile(id.xy) {
         return;
     }
     path_slot = params.size.w + 1u;
-    let pixel = id.y * params.size.x + id.x;
-    let pseed = pixel_seed(params.seed.xy, params.seed.z, id.x, id.y);
+    let px = batch.zw + id.xy;
+    let pixel = tile_index(id.xy);
+    let pseed = pixel_seed(params.seed.xy, params.seed.z, px.x, px.y);
     let ray = Ray(params.eye.xyz, params.forward.xyz);
     let hit = intersect(ray.o, ray.d, 1e30, 0u, 0u);
     if !hit.found {
