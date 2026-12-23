@@ -648,18 +648,12 @@ fn kind_rules_ms(
 
 /// #1961: your notes the scenario gives, each `{note, doc, item, …}` (Note).
 pub fn notes(list: Option<&Value>) -> Option<Vec<Value>> {
-    let Some(list) = list else {
-        return Some(Vec::new());
-    };
-    list.as_array()?
-        .iter()
-        .map(|n| {
-            for field in ["note", "doc", "item"] {
-                n.get(field)?.as_str()?;
-            }
-            Some(n.clone())
-        })
-        .collect()
+    crate::listed(list, |n| {
+        for field in ["note", "doc", "item"] {
+            n.get(field)?.as_str()?;
+        }
+        Some(n.clone())
+    })
 }
 
 /// #1857's wrong programs of the expansion, by the names its acceptance suite gives them: a
@@ -824,19 +818,11 @@ impl crate::hub::Hub<'_> {
                     && h.fragment() == Some(id)
             })
         };
-        fn walk<'v>(v: &'v Value, out: &mut Vec<&'v str>) {
-            match v {
-                Value::String(s) => out.push(s),
-                Value::Array(list) => list.iter().for_each(|x| walk(x, out)),
-                Value::Object(map) => map.values().for_each(|x| walk(x, out)),
-                _ => {}
-            }
-        }
         let mut out = Vec::new();
         for (holder, shared) in &self.shared {
             for (item, fields) in shared.doc["items"].as_object().into_iter().flatten() {
                 let mut strings = Vec::new();
-                walk(&fields["params"], &mut strings);
+                crate::extended::texts(&fields["params"], &mut strings);
                 for handle in strings.into_iter().filter(|s| names(s)) {
                     out.push(json!({"doc": holder, "item": item, "handle": handle}));
                 }

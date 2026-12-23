@@ -1,3 +1,4 @@
+use deep_canvas::document::elements_in;
 use deep_canvas::document::expands::{Lowered, Refusal, Request};
 use deep_canvas::grammar::{Handle, Scheme, Time, TimeContext, FLICKS_PER_SECOND};
 use serde_json::{json, Map, Value};
@@ -64,21 +65,11 @@ fn events(record: &Map<String, Value>) -> Result<Vec<Event>, Vec<Refusal>> {
         Scheme::Task,
         "record/subject",
     )?;
-    let read: Vec<&str> = record
-        .get("read")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
+    let read: Vec<&str> = elements_in(record.get("read"))
         .filter_map(Value::as_str)
         .collect();
     let mut out = Vec::new();
-    for (n, e) in record
-        .get("events")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .enumerate()
-    {
+    for (n, e) in elements_in(record.get("events")).enumerate() {
         let path = format!("record/events/{n}");
         let id = handle(&e["id"], Scheme::Ev, &format!("{path}/id"))?;
         let Some(ts) = e["ts"].as_i64() else {
@@ -175,34 +166,15 @@ pub fn lower(doc: &Value, id: &str, item: &Value) -> Result<Lowered, Vec<Refusal
 }
 
 pub(crate) fn register(r: &mut deep_canvas::registry::Registrar) {
-    use deep_canvas::kinds::{Entry, Param, ParamType, Version};
-    let param = |(name, form, default): (&'static str, &'static str, Value)| Param {
-        name,
-        ty: ParamType::Json(form),
-        unit: "",
-        default,
-        min: None,
-        max: None,
-        minor: 0,
-        module: "",
-        operator: "",
-    };
+    use deep_canvas::kinds::{Entry, Param};
+    let param = |(name, form, default)| Param::json(name, form, default);
     let fields = [
         ("target", "path", Value::Null),
         ("from", "number", Value::Null),
         ("to", "number", Value::Null),
     ];
     r.kind(
-        Entry {
-            family: "record",
-            name: "timeline",
-            versions: vec![Version {
-                major: 1,
-                minor: 0,
-                params: fields.into_iter().map(param).collect(),
-            }],
-            migrations: vec![],
-        },
+        Entry::first("record", "timeline", fields.into_iter().map(param).collect()),
         &[],
         "",
     )

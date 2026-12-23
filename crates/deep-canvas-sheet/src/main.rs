@@ -90,7 +90,7 @@ fn cell(c: &Value) -> Option<Cell> {
         _ => return None,
     }
     if let Some(t) = c.get("treatment") {
-        Treatment::read(t.as_str()?)?;
+        Treatment::named(t.as_str()?)?;
     }
     Some(Cell {
         id: c.get("id")?.as_str()?.to_string(),
@@ -122,7 +122,7 @@ fn render_line(input: &Map<String, Value>) -> Option<Value> {
     for c in input.get("sheet")?.get("cells")?.as_array()? {
         let id = cell(c)?.id;
         let treatment =
-            Treatment::read(c.get("treatment").and_then(Value::as_str).unwrap_or("none"))?;
+            Treatment::named(c.get("treatment").and_then(Value::as_str).unwrap_or("none"))?;
         let still = still(stills.get(&id)?)?;
         if pair(c.get("size"))? != [still.width, still.height] {
             // A cell renders at its exact size, never scaled.

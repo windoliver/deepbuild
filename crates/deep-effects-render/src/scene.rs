@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
-use deep_canvas::document::frame_rate_of;
+use deep_canvas::document::{elements_in, frame_rate_of};
 use deep_canvas::gauge::{Gauge, Kept, Place};
 use deep_canvas::grammar::FLICKS_PER_SECOND;
 use deep_canvas::ops;
@@ -219,9 +219,7 @@ fn over_life(v: Option<&Value>, default: f64) -> [f64; 2] {
 /// #508: a channel over life's keys `[{at, value}]`, up to 12, as the draw reads them when there
 /// are more than two.
 fn life_keys(v: Option<&Value>) -> Vec<(f64, f64)> {
-    v.and_then(Value::as_array)
-        .into_iter()
-        .flatten()
+    elements_in(v)
         .filter(|k| k.is_object())
         .take(12)
         .map(|k| {

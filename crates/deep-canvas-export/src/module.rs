@@ -3,9 +3,8 @@
 //! tool apart from the writer; and the `export` check kind, which holds a deliverable export to
 //! its target.
 
-use deep_canvas::registry::{
-    Dependency, Implementation, Manifest, Module, Raised, Range, Registrar, Semver,
-};
+use deep_canvas::document::elements_in;
+use deep_canvas::registry::{Manifest, Module, Raised, Registrar};
 use serde_json::{json, Map, Value};
 
 use crate::lottie::{self, Frames, Plant, CANT_HOLD};
@@ -17,39 +16,10 @@ pub const PPTX_READER: &str = "pptx_reader";
 pub const SHEET_READER: &str = "sprites_import";
 pub const PAGE_READER: &str = "page_reader";
 
-fn manifest() -> Manifest {
-    let dep = |r: &str| Dependency {
-        range: Range::parse(r).expect("a range"),
-        optional: false,
-    };
-    Manifest {
-        name: "export".into(),
-        version: Semver {
-            major: 1,
-            minor: 0,
-            patch: 0,
-        },
-        core: Range::parse("*").expect("a range"),
-        depends_on: [
-            ("marks2d".to_string(), dep("^1")),
-            ("motion".to_string(), dep("^1")),
-        ]
-        .into_iter()
-        .collect(),
-        feature: "export".into(),
-        license: "Apache-2.0".into(),
-        implements: "export@1".into(),
-        implementation: Implementation::reference(
-            "export",
-            Semver::parse("1.0.0").expect("a version"),
-        ),
-    }
-}
-
 /// `export`, the shipped implementation of export@1.
 pub fn module() -> Module {
     Module {
-        manifest: manifest(),
+        manifest: Manifest::first("export", &["marks2d", "motion"], &[]),
         register,
     }
 }
@@ -138,11 +108,7 @@ pub fn check(doc: &Value, input: &Value) -> Vec<(String, Raised)> {
     if target != "lottie" {
         return Vec::new();
     }
-    let except: Vec<&str> = input
-        .get("except")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
+    let except: Vec<&str> = elements_in(input.get("except"))
         .filter_map(Value::as_str)
         .collect();
     let Some(map) = doc.as_object() else {
@@ -151,14 +117,7 @@ pub fn check(doc: &Value, input: &Value) -> Vec<(String, Raised)> {
     match listing(map) {
         Err(r) => vec![(
             String::new(),
-            Raised {
-                actual: None,
-                code: "export.refused",
-                severity: "error",
-                path: r.path.clone(),
-                what: r.what.clone(),
-                fix_ops: None,
-            },
+            Raised::error("export.refused", r.path.clone(), r.what.clone()),
         )],
         // An item the format can't hold fails, unless the definition lets it go; a let-go item and
         // a sampled value are listed as notices and never fail.
@@ -203,11 +162,7 @@ pub fn listing(doc: &Map<String, Value>) -> Result<Vec<lottie::Warning>, lottie:
         })
         .unwrap_or(705_600_000.0);
     let n = (span / frame as f64).ceil().max(1.0) as usize;
-    let look = deep_canvas_marks::look::shipped("clean").and_then(|d| {
-        let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
-        deep_canvas_marks::look::resolve(&d, &bundled).ok()
-    });
-    let palette = look.map(|l| l.light).unwrap_or_default();
+    let palette = deep_canvas_marks::modules::clean().light;
     let ty = deep_canvas_marks::scene::Type::default();
     let w = lottie::write(
         doc,

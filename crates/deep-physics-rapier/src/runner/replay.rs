@@ -10,19 +10,10 @@ impl Run {
     /// register; then the first step whose hash differs, and the first body and field that differ
     /// at the recording bake's first checkpoint at or after it.
     pub(super) fn verify(&self, call: &Value) -> Option<Value> {
-        let (world, scene) = match self.subject(call)? {
-            Ok(x) => x,
-            Err(e) => return Some(e),
-        };
+        let (world, scene) = or_answer!(self.subject(call)?);
         let (g, world) = (call.get("golden")?, &world);
-        let (w, mut b) = match self.build(world) {
-            Ok(x) => x,
-            Err(e) => return Some(e),
-        };
-        let track = match self.track(&w, call) {
-            Ok(t) => t,
-            Err(e) => return Some(e),
-        };
+        let (w, mut b) = or_answer!(self.build(world));
+        let track = or_answer!(self.track(&w, call));
         let shift = match call.get("shift") {
             None => None,
             Some(s) => Some((
@@ -50,10 +41,7 @@ impl Run {
             .get("store")
             .map(Value::as_str)
             .map_or(Some(None), |s| s.map(Some))?;
-        let (rate, _) = match rate(call) {
-            Ok(r) => r,
-            Err(e) => return Some(e),
-        };
+        let (rate, _) = or_answer!(rate(call));
         let reads = reads(&plan, plan.steps);
         let key = self.key(world, &reads, &track.json(), &rate, plan.steps, None);
         let digest = self.build_of(world).runtime_digest();

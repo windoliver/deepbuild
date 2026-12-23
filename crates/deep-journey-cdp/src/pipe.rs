@@ -38,6 +38,12 @@ impl fmt::Display for Error {
     }
 }
 
+impl From<Error> for String {
+    fn from(e: Error) -> String {
+        e.to_string()
+    }
+}
+
 pub type Outbox = Vec<(Option<String>, &'static str, Value)>;
 
 pub trait Watcher {
@@ -132,6 +138,13 @@ impl Pipe {
     ) -> Result<Value, Error> {
         let id = self.send(session, method, params)?;
         self.reply(id, method, within)
+    }
+
+    pub fn attach(&mut self, target: Value, within: Duration) -> Result<String, Error> {
+        let made = self.call(None, "Target.createTarget", target, within)?;
+        let attach = json!({ "targetId": made["targetId"], "flatten": true });
+        let answer = self.call(None, "Target.attachToTarget", attach, within)?;
+        Ok(answer["sessionId"].as_str().unwrap_or_default().to_owned())
     }
 
     pub fn calls(

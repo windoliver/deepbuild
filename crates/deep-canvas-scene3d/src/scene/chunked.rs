@@ -80,13 +80,7 @@ pub(super) fn draw(
             id: format!("{id}#{}", piece.chunk),
             shape,
             model,
-            color: match (surface.color, &material) {
-                (Some(c), _) => c,
-                (None, Some(m)) if params.pointer("/paint/fill").is_none() => {
-                    [m.base[0], m.base[1], m.base[2]].map(encode8)
-                }
-                (None, _) => paint_or_muted(look, params, &path)?,
-            },
+            color: solid_color(look, params, &path, surface.color, &material)?,
             stroke: inked(stroke(look, params, shape, &path)?, &material, shape, &path)?,
             lod: None,
             mesh: Some(piece.mesh),

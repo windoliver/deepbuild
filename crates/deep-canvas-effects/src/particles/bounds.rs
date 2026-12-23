@@ -119,6 +119,19 @@ fn radius(b: &Baked, e: &Box3) -> f64 {
         .fold(0.0, f64::max)
 }
 
+fn arc_growth(drag: f64, age: f64) -> (f64, f64, f64) {
+    let zero = [0.0; 3];
+    let (x0, v0, g) = (zero, zero, zero);
+    Arc { x0, v0, g, drag }.ks(age)
+}
+
+fn fastest_launch(launch: &Launch) -> f64 {
+    match launch {
+        Launch::Cone(v) => v[0].abs().max(v[1].abs()),
+        Launch::Vector(v) => len(*v),
+    }
+}
+
 /// The item's bounds at t, world metres, `[min, max]`; none when no particle can be live then.
 pub fn bounds(b: &Baked, t: f64) -> Option<Box3> {
     let s = &b.spec;
@@ -133,18 +146,9 @@ pub fn bounds(b: &Baked, t: f64) -> Option<Box3> {
             gravity,
             drag,
         } => {
-            let unit = Arc {
-                x0: [0.0; 3],
-                v0: [0.0; 3],
-                g: [0.0; 3],
-                drag: *drag,
-            };
-            let (k1, k2, _) = unit.ks(age);
+            let (k1, k2, _) = arc_growth(*drag, age);
             let turns = s.bounce.as_ref().is_some_and(|b| !b.planes.is_empty()) || s.land.is_some();
-            let fastest = match launch {
-                Launch::Cone(v) => v[0].abs().max(v[1].abs()),
-                Launch::Vector(v) => len(*v),
-            } + push;
+            let fastest = fastest_launch(launch) + push;
             if turns {
                 let r = fastest * k1 + len(*gravity) * k2;
                 for v in &mut bx[0] {
@@ -236,18 +240,8 @@ pub fn speed(b: &Baked, t: f64) -> f64 {
             gravity,
             drag,
         } => {
-            let unit = Arc {
-                x0: [0.0; 3],
-                v0: [0.0; 3],
-                g: [0.0; 3],
-                drag: *drag,
-            };
-            let (k1, _, _) = unit.ks(age);
-            let v = match launch {
-                Launch::Cone(v) => v[1].abs().max(v[0].abs()),
-                Launch::Vector(v) => len(*v),
-            };
-            v + push + len(*gravity) * k1
+            let (k1, _, _) = arc_growth(*drag, age);
+            fastest_launch(launch) + push + len(*gravity) * k1
         }
         Motion::Along { speed, many, .. } => many
             .as_ref()

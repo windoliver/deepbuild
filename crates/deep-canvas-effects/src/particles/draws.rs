@@ -242,24 +242,7 @@ pub struct Instance {
 
 impl Instance {
     pub fn linear(&self) -> [[f64; 3]; 3] {
-        let [x, y, z, w] = self.rot;
-        let turn = [
-            [
-                1.0 - 2.0 * (y * y + z * z),
-                2.0 * (x * y - z * w),
-                2.0 * (x * z + y * w),
-            ],
-            [
-                2.0 * (x * y + z * w),
-                1.0 - 2.0 * (x * x + z * z),
-                2.0 * (y * z - x * w),
-            ],
-            [
-                2.0 * (x * z - y * w),
-                2.0 * (y * z + x * w),
-                1.0 - 2.0 * (x * x + y * y),
-            ],
-        ];
+        let turn = deep_canvas::camera::rotation(self.rot);
         let sizes = [self.scale, self.scale, self.scale * self.lengthened];
         turn.map(|row| [row[0] * sizes[0], row[1] * sizes[1], row[2] * sizes[2]])
     }

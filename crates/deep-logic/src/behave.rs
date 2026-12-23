@@ -2,10 +2,11 @@ use std::rc::Rc;
 
 use serde_json::{json, Map, Value};
 
+use crate::judge::{f64_at, i32_at};
 use crate::piece::{h64, Item, Piece};
 use crate::sight::Level;
 use crate::track::Entry;
-use crate::world::{track_of, Record, World};
+use crate::world::{Record, World};
 use crate::{bad, bake, Planted};
 
 const ENTERED: usize = 32;
@@ -47,10 +48,6 @@ fn u32_at(b: &[u8], at: usize) -> u32 {
         .map_or(0, |x| u32::from_le_bytes(x.try_into().unwrap()))
 }
 
-fn f64_at(b: &[u8], at: usize) -> f64 {
-    f64::from_le_bytes(b[at..at + 8].try_into().unwrap())
-}
-
 fn v3_at(b: &[u8], at: usize) -> [f64; 3] {
     [f64_at(b, at), f64_at(b, at + 8), f64_at(b, at + 16)]
 }
@@ -59,7 +56,7 @@ fn asset<'a>(item: &'a Item, v: &Value, what: &str) -> Result<&'a [u8], Value> {
     v.as_u64()
         .and_then(|i| item.assets.get(i as usize))
         .map(|(_, b)| b.as_slice())
-        .ok_or_else(|| bad(&format!("behave.{what} is an index of the item's assets")))
+        .ok_or_else(|| bad(format!("behave.{what} is an index of the item's assets")))
 }
 
 pub(crate) fn declared(piece: &Value, item: &Item) -> Result<Option<Behave>, Value> {
@@ -69,7 +66,7 @@ pub(crate) fn declared(piece: &Value, item: &Item) -> Result<Option<Behave>, Val
     let name = |v: Option<&Value>, what: &str| {
         v.and_then(Value::as_str)
             .map(str::to_string)
-            .ok_or_else(|| bad(&format!("behave.{what} names a write array")))
+            .ok_or_else(|| bad(format!("behave.{what} names a write array")))
     };
     let trees = d
         .get("trees")
@@ -91,11 +88,11 @@ pub(crate) fn declared(piece: &Value, item: &Item) -> Result<Option<Behave>, Val
         None => None,
         Some(s) => {
             let level = Level::of(asset(item, &s["shapes"], "sense.shapes")?)
-                .map_err(|e| bad(&format!("behave.sense.shapes: {e}")))?;
+                .map_err(|e| bad(format!("behave.sense.shapes: {e}")))?;
             let num = |p: &str| {
                 s.pointer(p)
                     .and_then(Value::as_f64)
-                    .ok_or_else(|| bad(&format!("behave.sense{p} is a number")))
+                    .ok_or_else(|| bad(format!("behave.sense{p} is a number")))
             };
             Some(Sense {
                 level,
@@ -152,9 +149,7 @@ pub(crate) fn reach(
     for run in 0..runs {
         let mut p = (**piece).clone();
         p.seed = run_seed(seed, run);
-        let mut rec = Record::default();
-        let mut world = World::new(Rc::new(p), track_of(entries), true, planted, &mut rec, None)?;
-        world.run(steps, &mut rec, &mut |_, _| {});
+        let (mut world, _) = World::ran(&Rc::new(p), entries, steps, true, planted)?;
         for ((i, b), seen) in judged.iter().zip(entered.iter_mut()) {
             let memory = world.lives[*i].memory();
             for (t, nodes) in b.trees.iter().zip(seen.iter_mut()) {
@@ -198,7 +193,7 @@ pub(crate) fn agree(item: &Item, b: &Behave, rec: &Record, steps: i64) -> Result
         item.write(name)
             .filter(|e| e.ty == ty)
             .map(|e| (e.offset as usize, e.size as usize))
-            .ok_or_else(|| bad(&format!("behave names {name}, a {ty} write array")))
+            .ok_or_else(|| bad(format!("behave names {name}, a {ty} write array")))
     };
     let (pos, facing, targets) = (
         at(&s.agents, "vec3")?,
@@ -247,11 +242,11 @@ pub(crate) fn agree(item: &Item, b: &Behave, rec: &Record, steps: i64) -> Result
             }
         }
         for a in 0..n {
-            let node = i32::from_le_bytes(bytes[leaf.0 + 4 * a..][..4].try_into().unwrap());
+            let node = i32_at(bytes, leaf.0 + 4 * a);
             if node < 0 || !tree.needs_seen(node as usize) {
                 continue;
             }
-            let t = i32::from_le_bytes(bytes[target.0 + 4 * a..][..4].try_into().unwrap());
+            let t = i32_at(bytes, target.0 + 4 * a);
             let known = usize::try_from(t).ok().filter(|t| *t < m).is_some_and(|t| {
                 let p = &pairs[a * m + t];
                 p.seen || p.lost.is_some_and(|l| k - l < s.max_age)

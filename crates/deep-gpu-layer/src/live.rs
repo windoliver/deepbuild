@@ -474,7 +474,7 @@ pub(crate) fn admit(
     planted: Option<Planted>,
     assets: Option<frames::Reader>,
 ) -> Result<Admitted, Vec<Value>> {
-    let w = writer::writer_of(writer).ok_or_else(|| {
+    let w = deep_canvas::show::Writer::parse(writer).ok_or_else(|| {
         vec![issue(
             "out_of_range",
             "writer",
@@ -2651,7 +2651,6 @@ mod payload;
 pub(crate) use payload::{read_payload, shaped};
 mod sized;
 mod stub;
-mod writer;
 use args::parse;
 use stub::stub_of;
 

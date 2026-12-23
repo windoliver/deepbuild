@@ -1,6 +1,7 @@
 //! Issue #504: the items a control picks in the scene, with the labels their buttons are named by.
 
 use super::*;
+use crate::document::entries_in;
 
 /// One item a control picks in the scene (Control: `targets`): the control, the option or stage
 /// it picks, the item, and the label a screen reader names its button by.
@@ -19,11 +20,7 @@ pub struct PickTarget {
 pub fn pick_targets(doc: &Value, hidden: &[String]) -> Vec<PickTarget> {
     let items = member(doc, "items").and_then(Value::as_object);
     let mut out = Vec::new();
-    for (control, c) in member(doc, "controls")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (control, c) in entries_in(member(doc, "controls")) {
         let Some(targets) = member(c, "targets").and_then(Value::as_object) else {
             continue;
         };
@@ -92,19 +89,13 @@ pub const READING: &str = "#rows";
 /// hidden) that no pick control names in its `rows`, in reading order: its layer's `order`, then
 /// its own, then its ID.
 pub fn reading_sets(doc: &Value, hidden: &[String]) -> Vec<String> {
-    let picked: Vec<&str> = member(doc, "controls")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
+    let picked: Vec<&str> = entries_in(member(doc, "controls"))
         .filter_map(|(_, c)| member(c, "rows")?.as_array())
         .flatten()
         .filter_map(Value::as_str)
         .collect();
     let text = |v: Option<&Value>| v.and_then(Value::as_str).unwrap_or("").to_string();
-    let mut out: Vec<(String, String, String)> = member(doc, "items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
+    let mut out: Vec<(String, String, String)> = entries_in(member(doc, "items"))
         .filter(|(id, item)| {
             matches!(text(member(item, "kind")).as_str(), "marks@1" | "series@1")
                 && !matches!(text(member(item, "role")).as_str(), "" | "decoration")

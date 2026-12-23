@@ -19,7 +19,7 @@ use serde_json::{json, Map, Value};
 /// One element of an instancer: its ID, and its row's position, rotation and scale.
 type Element = (u64, Vec<f64>, [f64; 4], Vec<f64>);
 
-fn refusal(code: &'static str, path: String, actual: &Value, what: String) -> Refusal {
+pub(crate) fn refusal(code: &'static str, path: String, actual: &Value, what: String) -> Refusal {
     Refusal {
         code,
         path,

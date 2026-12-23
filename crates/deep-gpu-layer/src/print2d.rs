@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex};
 use deep_canvas_marks::print::{self, Print};
 use deep_canvas_marks::scene::Rgb;
 use deep_gpu::counted::CountedView as _;
+use deep_groups_render::indexed::role_of;
 use deep_scene3d_render::print::{Coverage, Placed, Planted, Printer, LINEAR};
 use serde_json::{Map, Value};
 
@@ -47,15 +48,6 @@ impl Printing {
     pub fn finish_hash(&self, size: [u32; 2]) -> String {
         crate::frames::hex(bytemuck::bytes_of(&self.params(size)))
     }
-}
-
-/// The role an item's paint names, its fill's or else its stroke's.
-fn role_of(item: &Value) -> Option<&str> {
-    let paint = item.pointer("/params/paint")?;
-    paint
-        .pointer("/fill/role")
-        .or_else(|| paint.pointer("/stroke/role"))
-        .and_then(Value::as_str)
 }
 
 /// Each separation's items among `items`.
@@ -228,11 +220,7 @@ pub(crate) fn read_f32(
             depth_or_array_layers: 1,
         },
     );
-    queue.submit(
-        [encoder.finish()]
-            .into_iter()
-            .chain(deep_gpu::readback::to_host(device)),
-    );
+    deep_gpu::readback::submit(device, queue, encoder);
     let half = map_rows(
         device,
         &buffer,

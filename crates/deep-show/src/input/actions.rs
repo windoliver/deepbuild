@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 
+use deep_canvas::document::{elements_in, entries_in};
 use deep_canvas::scope::Event;
 use deep_canvas_input::actions::{self, Device, Live, Wrote};
 use deep_canvas_input::keys::{chord_label, Layout, PAD_BUTTONS};
@@ -106,13 +107,11 @@ pub fn given(input: &Map<String, Value>) -> Option<Given> {
         Some(PathBuf::from(dir.as_str()?))
     })?;
     let reduced_motion = crate::optional(input.get("reduced_motion"), Value::as_bool)?;
-    let docs = input.get("docs").and_then(Value::as_object);
-    let inside = docs.into_iter().flatten();
     Some(Given {
         layout,
         saves_dir,
         reduced_motion: reduced_motion.unwrap_or(false),
-        inside: inside
+        inside: entries_in(input.get("docs"))
             .filter(|(_, shown)| shown.get("inside").is_some_and(Value::is_string))
             .map(|(doc, _)| doc.clone())
             .collect(),
@@ -186,6 +185,13 @@ pub(crate) fn profiles(dir: &Path, world: &mut World) -> Value {
     kept.collect()
 }
 
+fn written_by(devices: &[(i64, String, Device)], control: &str) -> Vec<(i64, Device)> {
+    let written = devices.iter().filter(|(_, c, _)| c == control);
+    written
+        .map(|(at, _, device)| (*at, device.clone()))
+        .collect()
+}
+
 impl Hub<'_> {
     fn track_length(&self, doc: &str) -> usize {
         self.tracks.get(doc).map_or(0, |track| track.len())
@@ -209,6 +215,10 @@ impl Hub<'_> {
             }
             self.rebake(doc, now);
         }
+    }
+
+    fn live(&mut self, panel: &str) -> Option<&mut Live> {
+        self.scopes.get_mut(panel)?.actions.live.as_mut()
     }
 
     pub(super) fn live_with(
@@ -328,9 +338,7 @@ impl Hub<'_> {
             false => Device::Keys,
         };
         let appended = self.action_entries(panel, &doc, wrote, Some(device));
-        Some(
-            json!({"serial": serial, "state": self.state(panel), "picks": 0, "commits": [], "appended": appended}),
-        )
+        Some(self.taken(panel, serial, appended))
     }
 
     pub(super) fn let_go_elsewhere(&mut self, reached: Option<&str>, g: &Gesture, serial: u64) {
@@ -367,10 +375,7 @@ impl Hub<'_> {
             return;
         };
         let now = self.now;
-        let live = self
-            .scopes
-            .get_mut(panel)
-            .and_then(|s| s.actions.live.as_mut());
+        let live = self.live(panel);
         let wrote = live.map_or_else(Vec::new, |live| live.returned(now, serial as u32));
         let back = self.action_entries(panel, &doc, wrote, None);
         if let Some(scope) = self.scopes.get_mut(panel) {
@@ -396,10 +401,7 @@ impl Hub<'_> {
             .map(|(panel, _)| panel.clone())
             .collect();
         for panel in panels {
-            let live = self
-                .scopes
-                .get_mut(&panel)
-                .and_then(|s| s.actions.live.as_mut());
+            let live = self.live(&panel);
             let due = live.map_or_else(Vec::new, |live| live.due(at));
             if let Some(doc) = self.panel_doc(&panel).filter(|_| !due.is_empty()) {
                 self.action_entries(&panel, &doc, due, None);
@@ -414,12 +416,7 @@ impl Hub<'_> {
 
     pub(crate) fn prompted(&self, doc: &str, form: &Value, t: i64) -> Option<Value> {
         let devices = self.devices_of(doc);
-        let of = |control: &str| -> Vec<(i64, Device)> {
-            let written = devices.iter().filter(|(_, c, _)| c == control);
-            written
-                .map(|(at, _, device)| (*at, device.clone()))
-                .collect()
-        };
+        let of = |control: &str| written_by(devices, control);
         actions::prompted(form, t, &self.scenario.keys.layout, &of)
     }
 
@@ -455,12 +452,7 @@ impl Hub<'_> {
         let kept = self.put_form(doc, baked.clone());
         let layout = self.scenario.keys.layout.clone();
         let devices = self.devices_of(doc).to_vec();
-        let of = |control: &str| -> Vec<(i64, Device)> {
-            let written = devices.iter().filter(|(_, c, _)| c == control);
-            written
-                .map(|(at, _, device)| (*at, device.clone()))
-                .collect()
-        };
+        let of = |control: &str| written_by(&devices, control);
         let mut drawn = |t: i64| self.prompt_texts_at(doc, track, t);
         let failures = actions::agree(&baked, prompts, steps, &layout, &of, &mut drawn);
         if let Some(kept) = kept {
@@ -478,15 +470,12 @@ impl Hub<'_> {
     pub(crate) fn action_chords(&self) -> Vec<Value> {
         let mut out = Vec::new();
         for (doc, form) in &self.forms {
-            let controls = form.get("controls").and_then(Value::as_object);
-            for (control, fields) in controls.into_iter().flatten() {
+            for (control, fields) in entries_in(form.get("controls")) {
                 if fields.get("kind").and_then(Value::as_str) != Some(actions::KIND) {
                     continue;
                 }
-                let declared = fields.get("actions").and_then(Value::as_object);
-                for (action, held) in declared.into_iter().flatten() {
-                    let keys = held.get("keys").and_then(Value::as_array);
-                    for chord in keys.into_iter().flatten().filter_map(Value::as_str) {
+                for (action, held) in entries_in(fields.get("actions")) {
+                    for chord in elements_in(held.get("keys")).filter_map(Value::as_str) {
                         let label = chord_label(chord, &self.scenario.keys.layout);
                         out.push(json!({"doc": doc, "control": control, "action": action, "chord": chord, "label": label}));
                     }
@@ -509,21 +498,8 @@ impl Hub<'_> {
         let Some(record) = deep_logic::profile::brought(&piece, dir) else {
             return;
         };
-        let entry = Entry {
-            t: 0,
-            seq: 0,
-            control: PROFILE.into(),
-            value: record,
-            samples: None,
-            writer: Writer::You,
-            serial: None,
-            player: None,
-            device: None,
-        };
-        self.tracks
-            .entry(doc.to_string())
-            .or_default()
-            .append(entry);
+        let entry = Entry::new(0, PROFILE, record, Writer::You, None);
+        self.append_entry(doc, entry);
         self.rebake(doc, t);
     }
 }

@@ -261,11 +261,7 @@ impl Bound {
                 (name.clone(), back)
             })
             .collect();
-        device.queue.submit(
-            [enc.finish()]
-                .into_iter()
-                .chain(deep_gpu::readback::to_host(&device.device)),
-        );
+        deep_gpu::readback::submit(&device.device, &device.queue, enc);
         if let Some(e) = pollster_block(scope.pop()) {
             return Err(e.to_string());
         }

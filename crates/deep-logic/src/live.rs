@@ -21,7 +21,7 @@ use serde_json::{json, Map, Value};
 
 use crate::budget::{cpu_ns, pipelined, FRAME_NS};
 use crate::piece::{self, h64, History, Piece};
-use crate::world::{self, track_of, Entry, Record, Shown, World};
+use crate::world::{self, Entry, Record, Shown, World};
 use crate::{track, Planted, F};
 
 /// The simulate phase stops before a step that could take it past this share of the worker CPU.
@@ -138,21 +138,13 @@ fn checked(line: &Value, planted: Planted) -> Result<Piece, Value> {
 /// The piece's world and the check's reply.
 fn build(line: &Value, planted: Planted) -> Result<(World, Value), Value> {
     let piece = Rc::new(checked(line, planted)?);
-    let entries = track(&piece, line, 0, &planted)
-        .ok_or_else(|| json!({"ok": false, "code": "bad_input", "what": "track"}))?;
+    let entries = track(&piece, line, 0, &planted).ok_or_else(|| crate::bad("track"))?;
     let items: Map<String, Value> = piece
         .items
         .iter()
         .map(|i| (i.id.clone(), i.checked()))
         .collect();
-    let world = World::new(
-        piece,
-        track_of(&entries),
-        true,
-        planted,
-        &mut Record::default(),
-        None,
-    )?;
+    let world = World::fresh(&piece, &entries, true, planted, &mut Record::default())?;
     Ok((world, json!({"ok": true, "items": items})))
 }
 
@@ -224,16 +216,7 @@ fn worker(line: Value, planted: Planted, inbox: Receiver<Latched>, outbox: Sende
         let mut stamped = Value::Null;
         if let Some((control, value)) = set {
             let k = ((t + len - 1) / len + 1).max(at);
-            let e = Entry {
-                t: k * len,
-                seq: 0,
-                control,
-                value: value.into(),
-                writer: "you".into(),
-                player: 1,
-                as_of: None,
-                arrived: 0,
-            };
+            let e = Entry::by("you", k * len, control, value);
             stamped = e.to_json();
             world.fork_track(k, &[e]);
             fork_at = Some(k * len);
@@ -343,16 +326,7 @@ fn logic(line: Value, planted: Planted, inbox: Receiver<Latched>, up: Sender<Up>
             let mut took = None;
             if let Some((control, value)) = set {
                 let k = ((t + len - 1) / len + 1).max(at);
-                let e = Entry {
-                    t: k * len,
-                    seq: 0,
-                    control,
-                    value: value.into(),
-                    writer: "you".into(),
-                    player: 1,
-                    as_of: None,
-                    arrived: 0,
-                };
+                let e = Entry::by("you", k * len, control, value);
                 took = Some((e.to_json(), k * len));
                 world.fork_track(k, &[e]);
                 let _ = up.send(Up::Reset(k));
@@ -430,7 +404,7 @@ fn front(
     {
         // A pipelined item has no preview, and its logic thread keeps no session bake.
         if baked {
-            let no = json!({"ok": false, "code": "bad_input", "what": "baked: a pipelined view keeps no session bake"});
+            let no = crate::bad("baked: a pipelined view keeps no session bake");
             if outbox.send(no).is_err() {
                 return;
             }

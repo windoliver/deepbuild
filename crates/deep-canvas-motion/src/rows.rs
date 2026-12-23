@@ -3,6 +3,7 @@
 //! chart gains a point as each one lands and a seek draws the same rows. A row is never taken
 //! from an occurrence after t, and a control column reads that control at the match's flick.
 
+use deep_canvas::columns::f64_column;
 use deep_canvas::expr::{Expr, Nothing};
 use serde_json::{json, Map, Value};
 
@@ -29,14 +30,6 @@ pub struct RowList {
     columns: Vec<(String, Source)>,
 }
 
-fn refused(code: &'static str, path: String) -> Refused {
-    Refused {
-        code,
-        path,
-        detail: None,
-    }
-}
-
 /// One column's source as written: a payload field's name, `{control}` or `{expr}`.
 fn source_of(
     written: &Value,
@@ -52,17 +45,17 @@ fn source_of(
         Value::Object(o) => {
             if let Some(id) = o.get("control").and_then(Value::as_str) {
                 let (entries, default) =
-                    control(id).ok_or_else(|| refused("ref_unresolved", path.to_string()))?;
+                    control(id).ok_or_else(|| Refused::new("ref_unresolved", path))?;
                 return Ok(Source::Control(entries, default));
             }
             let Some(text) = o.get("expr").and_then(Value::as_str) else {
-                return Err(refused("bad_doc", path.to_string()));
+                return Err(Refused::new("bad_doc", path));
             };
             let expr = Expr::compile(text, &Nothing, DRIVER_OPS)
-                .map_err(|_| refused("bad_doc", path.to_string()))?;
+                .map_err(|_| Refused::new("bad_doc", path))?;
             Ok(Source::Expression(expr))
         }
-        _ => Err(refused("bad_doc", path.to_string())),
+        _ => Err(Refused::new("bad_doc", path)),
     }
 }
 
@@ -79,7 +72,7 @@ impl RowList {
         let mut columns = Vec::new();
         if let Some(written) = rows.get("columns") {
             let Some(written) = written.as_object() else {
-                return Err(refused("bad_doc", path));
+                return Err(Refused::new("bad_doc", path));
             };
             for (name, c) in written {
                 columns.push((
@@ -117,15 +110,8 @@ impl RowList {
         };
         let mut columns = Map::new();
         for (name, source) in &self.columns {
-            let bytes: Vec<u8> = shown
-                .iter()
-                .flat_map(|o| source.at(o).to_le_bytes())
-                .collect();
-            columns.insert(
-                name.clone(),
-                json!({"dtype": "f64", "len": shown.len(),
-                       "data": deep_canvas::base64::encode(&bytes)}),
-            );
+            let values: Vec<f64> = shown.iter().map(|o| source.at(o)).collect();
+            columns.insert(name.clone(), f64_column(&values));
         }
         let keys: Vec<String> = (0..shown.len()).map(|i| i.to_string()).collect();
         columns.insert(

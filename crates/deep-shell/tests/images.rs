@@ -4,9 +4,9 @@ use std::sync::Arc;
 
 use deep_shell::ui::prelude::*;
 use deep_shell::ui::{
-    bounds, div, img, point, px, radians, rgb, size, svg, AnyElement, App, Context, DevicePixels,
+    bounds, div, img, point, px, rgb, size, svg, AnyElement, App, Context, DevicePixels,
     Dispatcher, ImageCache, ImageCacheError, ImageFrame, Offscreen, Paint, RenderImage, Resource,
-    Transformation, Window, WindowBounds, WindowOptions,
+    Window, WindowBounds, WindowOptions,
 };
 
 const SIDE: u32 = 40;
@@ -86,7 +86,7 @@ fn an_svg_painted_in_a_text_color_shows_that_color_inside_its_shape_and_nothing_
 fn a_quarter_turned_svg_moves_its_shape_from_the_left_half_to_the_top_half() {
     let image = rendered(|| {
         left_half_icon()
-            .with_transformation(Transformation::rotate(radians(std::f32::consts::FRAC_PI_2)))
+            .rotate(std::f32::consts::FRAC_PI_2)
             .into_any_element()
     });
 

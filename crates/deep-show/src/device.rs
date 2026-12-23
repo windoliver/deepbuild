@@ -233,7 +233,7 @@ pub fn soak_live(
     if (taken as f64) < (played - 1.0) * rate as f64 {
         return json!({"outcome": "refused", "code": "interrupted", "frames": taken, "played": played});
     }
-    let digest: String = hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
+    let digest = crate::export::hex(hash.finalize());
     json!({"outcome": "played", "seconds": seconds, "stats": {
         "underruns": ring.stretches.load(Ordering::Relaxed),
         "underrun_time": short as f64 / rate as f64,

@@ -1,19 +1,14 @@
-use deep_canvas::film_audit::{self as audit, Readable};
+use deep_canvas::film_audit::Readable;
 use deep_canvas_scene3d::reading::{self, Text, Viewer};
 use deep_canvas_scene3d::scene::Scene;
 use serde_json::{json, Value};
 
-use super::{time_of, Audited};
+use super::{issue, time_of, Audited};
 use crate::hub::Hub;
 
 pub(super) const SMALL: &str = "film.text_small";
 pub(super) const CARD: &str = "film.card_unreadable";
 pub(super) const UNREACHABLE: &str = "film.block_unreachable";
-
-fn error(code: &str, ids: &[&str], t: i64, what: String, fix: &str) -> Value {
-    json!({"check": audit::FILM_AUDIT, "code": code, "severity": "error", "ids": ids, "t": t,
-           "what": what, "fix": fix})
-}
 
 impl Hub<'_> {
     fn sampled(&self, drawn: &Value) -> Vec<(i64, Scene)> {
@@ -41,7 +36,7 @@ impl Hub<'_> {
                 "no key reaches `{id}`, a block of `{}`, so its card never opens without a pointer",
                 text.item
             );
-            return Some(error(
+            return Some(issue(
                 UNREACHABLE,
                 &ids,
                 t,
@@ -55,7 +50,7 @@ impl Hub<'_> {
         };
         let Some(open) = reading::open(drawn, scene, &viewer, self.smallest_text()) else {
             let what = format!("`{id}` lies off the frame, so its card never opens");
-            return Some(error(
+            return Some(issue(
                 CARD,
                 &ids,
                 t,
@@ -78,7 +73,7 @@ impl Hub<'_> {
         }
         let what = format!("the card of `{id}` sets its text at {} px, with contrast {contrast:.2}{}: the readable rule asks {} px and {} inside the safe area",
             open.size, if inside { "" } else { ", across the safe area's edge" }, limits.min_size, limits.min_contrast);
-        let mut issue = error(
+        let mut issue = issue(
             CARD,
             &ids,
             t,
@@ -131,7 +126,7 @@ impl Hub<'_> {
             if size < limits.min_size {
                 let what = format!("`{}` draws {size:.2} px tall on the frame, under the {} px the readable rule asks, and has no reading lens",
                     text.item, limits.min_size);
-                let mut issue = error(
+                let mut issue = issue(
                     SMALL,
                     &[&text.item],
                     at,

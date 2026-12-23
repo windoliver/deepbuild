@@ -1,4 +1,4 @@
-use std::any::{Any, TypeId};
+use std::any::Any;
 use std::fmt;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -19,17 +19,6 @@ impl Modifiers {
         Modifiers {
             platform: true,
             ..Modifiers::default()
-        }
-    }
-
-    pub fn secondary_key() -> Modifiers {
-        if cfg!(target_os = "macos") {
-            Modifiers::command()
-        } else {
-            Modifiers {
-                control: true,
-                ..Modifiers::default()
-            }
         }
     }
 
@@ -97,14 +86,7 @@ impl std::error::Error for InvalidKeystroke {}
 
 impl Keystroke {
     pub fn parse(source: &str) -> Result<Keystroke, InvalidKeystroke> {
-        let os = if cfg!(target_os = "macos") {
-            OperatingSystem::Mac
-        } else if cfg!(target_os = "windows") {
-            OperatingSystem::Windows
-        } else {
-            OperatingSystem::Linux
-        };
-        Keystroke::parse_with_os(source, os)
+        Keystroke::parse_with_os(source, OperatingSystem::host())
     }
 
     pub fn parse_with_os(source: &str, os: OperatingSystem) -> Result<Keystroke, InvalidKeystroke> {
@@ -199,15 +181,6 @@ pub trait Action: Any + 'static {
     fn boxed_clone(&self) -> Box<dyn Action>;
     fn partial_eq(&self, other: &dyn Action) -> bool;
     fn as_any(&self) -> &dyn Any;
-    fn debug_name() -> &'static str
-    where
-        Self: Sized;
-}
-
-impl dyn Action {
-    pub fn type_id_of(&self) -> TypeId {
-        self.as_any().type_id()
-    }
 }
 
 impl fmt::Debug for dyn Action {
@@ -231,9 +204,6 @@ macro_rules! impl_action {
             }
             fn as_any(&self) -> &dyn ::std::any::Any {
                 self
-            }
-            fn debug_name() -> &'static str {
-                concat!(stringify!($namespace), "::", stringify!($name))
             }
         }
     };
@@ -592,10 +562,6 @@ pub enum Matched {
 impl Keymap {
     pub fn add_bindings(&mut self, bindings: impl IntoIterator<Item = KeyBinding>) {
         self.bindings.extend(bindings);
-    }
-
-    pub fn clear(&mut self) {
-        self.bindings.clear();
     }
 
     pub fn bindings(&self) -> &[KeyBinding] {

@@ -391,15 +391,6 @@ pub fn surface_of(v: Option<&Value>) -> Result<Surface, String> {
     Ok(s)
 }
 
-/// The frame's internal size at `scale`.
-#[cfg(feature = "test-meter")]
-pub fn scaled(size: [u32; 2], scale: f64) -> [u32; 2] {
-    [
-        (f64::from(size[0]) * scale).round().max(1.0) as u32,
-        (f64::from(size[1]) * scale).round().max(1.0) as u32,
-    ]
-}
-
 /// What a frame draws a view with beyond its document: its rung, the view's turn, its
 /// effects' resolution, and whether this is a canonical render (no history, ever).
 #[derive(Clone, Copy, Debug)]

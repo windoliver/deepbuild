@@ -7,23 +7,6 @@ pub mod network;
 
 use deep_canvas::registry::{Behavior, Implementation, Interface, Manifest, Module, Range, Semver};
 
-/// The seams, in the order the issue's Fields list them.
-pub const SEAMS: [&str; 13] = [
-    "gpu",
-    "surface",
-    "display",
-    "fonts",
-    "accessibility",
-    "input",
-    "color",
-    "codecs",
-    "audio",
-    "capture",
-    "cpu",
-    "headless",
-    "network",
-];
-
 /// One backend of one seam, as every result names it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Backend {

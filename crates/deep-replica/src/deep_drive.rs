@@ -33,7 +33,7 @@ mod drive {
         let named: Option<String> = None;
         let plant = match named.filter(|p| !p.is_empty()) {
             None => None,
-            Some(name) => match Plant::parse(&name) {
+            Some(name) => match Plant::named(&name) {
                 Some(plant) => Some(plant),
                 None => {
                     println!(

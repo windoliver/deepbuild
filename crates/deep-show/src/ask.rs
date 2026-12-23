@@ -214,12 +214,7 @@ impl Hub<'_> {
             .map(Vec::as_slice)
             .unwrap_or_default();
         for asked in asks {
-            let handles: Vec<String> = asked.attachment["handles"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(|h| h.as_str().map(str::to_string))
-                .collect();
+            let handles = crate::strings_in(asked.attachment.get("handles"));
             let mut closed = false;
             let resolved: Vec<Value> = handles
                 .iter()

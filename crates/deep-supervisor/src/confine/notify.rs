@@ -6,7 +6,7 @@ use super::{
     NR_UTIME, NR_UTIMES, SECCOMP_GET_NOTIF_SIZES, SECCOMP_IOCTL_NOTIF_ID_VALID,
     SECCOMP_IOCTL_NOTIF_RECV, SECCOMP_IOCTL_NOTIF_SEND, SECCOMP_USER_NOTIF_FLAG_CONTINUE,
 };
-use std::ffi::CString;
+use std::ffi::{CStr, CString};
 use std::fs::File;
 use std::io::{self, BufRead, BufReader};
 use std::mem::{size_of, zeroed};
@@ -45,12 +45,17 @@ impl<'a> Server<'a> {
     }
     fn result(&mut self, rc: c_int) {
         if rc < 0 {
-            let e = io::Error::last_os_error()
-                .raw_os_error()
-                .unwrap_or(libc::EIO);
+            let e = errno_or(libc::EIO);
             self.answer(-1, e, false);
         } else {
             self.answer(rc as i64, 0, false);
+        }
+    }
+    fn take_waiting(&self, fd: c_int) -> c_int {
+        if self.still_waiting() {
+            take_fd(self.req().pid as libc::pid_t, fd)
+        } else {
+            -1
         }
     }
     fn still_waiting(&self) -> bool {
@@ -63,6 +68,10 @@ impl<'a> Server<'a> {
             ) == 0
         }
     }
+}
+
+fn errno_or(unset: c_int) -> c_int {
+    io::Error::last_os_error().raw_os_error().unwrap_or(unset)
 }
 
 fn log_denial(s: &Spec, operation: &str, target: &str) {
@@ -161,6 +170,15 @@ fn take_fd(tid: libc::pid_t, fd: c_int) -> c_int {
     mine
 }
 
+fn open_folder(path: &CStr) -> c_int {
+    unsafe {
+        libc::open(
+            path.as_ptr(),
+            libc::O_PATH | libc::O_DIRECTORY | libc::O_CLOEXEC,
+        )
+    }
+}
+
 fn base_of(tid: libc::pid_t, dirfd: c_int, path: &str) -> c_int {
     if path.starts_with('/') {
         return -2;
@@ -169,12 +187,7 @@ fn base_of(tid: libc::pid_t, dirfd: c_int, path: &str) -> c_int {
         let Ok(c) = CString::new(format!("/proc/{}/cwd", tid)) else {
             return -1;
         };
-        return unsafe {
-            libc::open(
-                c.as_ptr(),
-                libc::O_PATH | libc::O_DIRECTORY | libc::O_CLOEXEC,
-            )
-        };
+        return open_folder(&c);
     }
     take_fd(tid, dirfd)
 }
@@ -188,6 +201,18 @@ fn real_of_fd(fd: c_int) -> Option<String> {
     }
     buf.truncate(n as usize);
     Some(String::from_utf8_lossy(&buf).into_owned())
+}
+
+fn real_and_fd(fd: c_int) -> Result<(String, c_int), c_int> {
+    match if fd >= 0 { real_of_fd(fd) } else { None } {
+        Some(r) => Ok((r, fd)),
+        None => {
+            if fd >= 0 {
+                unsafe { libc::close(fd) };
+            }
+            Err(libc::EBADF)
+        }
+    }
 }
 
 fn locate(
@@ -211,9 +236,7 @@ fn locate(
 
     let base = base_of(tid, dirfd, path);
     if base == -1 {
-        let e = io::Error::last_os_error()
-            .raw_os_error()
-            .unwrap_or(libc::ENOENT);
+        let e = errno_or(libc::ENOENT);
         return Err(if e != 0 { e } else { libc::ENOENT });
     }
     let basefd = if base == -2 { libc::AT_FDCWD } else { base };
@@ -225,9 +248,7 @@ fn locate(
     };
     let flags = libc::O_PATH | libc::O_CLOEXEC | if nofollow { libc::O_NOFOLLOW } else { 0 };
     let fd = unsafe { libc::openat(basefd, cpath.as_ptr(), flags) };
-    let open_err = io::Error::last_os_error()
-        .raw_os_error()
-        .unwrap_or(libc::ENOENT);
+    let open_err = errno_or(libc::ENOENT);
     if fd < 0 && open_err == libc::ENOENT && parent_ok {
         let trimmed = if path.len() > 1 {
             path.trim_end_matches('/')
@@ -248,9 +269,7 @@ fn locate(
                     libc::O_PATH | libc::O_DIRECTORY | libc::O_CLOEXEC,
                 )
             };
-            let pe = io::Error::last_os_error()
-                .raw_os_error()
-                .unwrap_or(libc::ENOENT);
+            let pe = errno_or(libc::ENOENT);
             if parent >= 0 {
                 if let Some(mut real) = real_of_fd(parent) {
                     if real != "/" {
@@ -287,9 +306,7 @@ fn locate(
         });
     }
     let Some(real) = real_of_fd(fd) else {
-        let e = io::Error::last_os_error()
-            .raw_os_error()
-            .unwrap_or(libc::EACCES);
+        let e = errno_or(libc::EACCES);
         unsafe { libc::close(fd) };
         return Err(e);
     };
@@ -406,11 +423,7 @@ fn bind_unix(v: &mut Server<'_>, a: &libc::sockaddr_storage, len: libc::socklen_
     let off = sun_path_offset();
     let plen = (len as usize).saturating_sub(off);
     if plen == 0 || u.sun_path[0] == 0 {
-        let sock = if v.still_waiting() {
-            take_fd(tid, fd_arg)
-        } else {
-            -1
-        };
+        let sock = v.take_waiting(fd_arg);
         if sock < 0 {
             v.refuse(libc::EBADF);
             return;
@@ -453,9 +466,7 @@ fn bind_unix(v: &mut Server<'_>, a: &libc::sockaddr_storage, len: libc::socklen_
             libc::O_PATH | libc::O_DIRECTORY | libc::O_CLOEXEC,
         )
     };
-    let open_err = io::Error::last_os_error()
-        .raw_os_error()
-        .unwrap_or(libc::EACCES);
+    let open_err = errno_or(libc::EACCES);
     if base >= 0 {
         unsafe { libc::close(base) };
     }
@@ -476,17 +487,8 @@ fn bind_unix(v: &mut Server<'_>, a: &libc::sockaddr_storage, len: libc::socklen_
         v.refuse(libc::EACCES);
         return;
     }
-    let sock = if v.still_waiting() {
-        take_fd(tid, fd_arg)
-    } else {
-        -1
-    };
-    let here = unsafe {
-        libc::open(
-            c".".as_ptr(),
-            libc::O_PATH | libc::O_DIRECTORY | libc::O_CLOEXEC,
-        )
-    };
+    let sock = v.take_waiting(fd_arg);
+    let here = open_folder(c".");
     if sock < 0 || here < 0 || unsafe { libc::fchdir(dirfd) } != 0 {
         if sock >= 0 {
             unsafe { libc::close(sock) };
@@ -510,13 +512,11 @@ fn bind_unix(v: &mut Server<'_>, a: &libc::sockaddr_storage, len: libc::socklen_
     let was = unsafe { libc::umask(umask_of(tid)) };
     let bind_len = (off + name.len() + 1) as libc::socklen_t;
     let mut rc = unsafe { libc::bind(sock, &mine as *const _ as *const libc::sockaddr, bind_len) };
-    let mut err = io::Error::last_os_error().raw_os_error().unwrap_or(0);
+    let mut err = errno_or(0);
     unsafe { libc::umask(was) };
     if unsafe { libc::fchdir(here) } != 0 {
         rc = -1;
-        err = io::Error::last_os_error()
-            .raw_os_error()
-            .unwrap_or(libc::EIO);
+        err = errno_or(libc::EIO);
     }
     if rc < 0 {
         v.answer(-1, err, false);
@@ -542,9 +542,7 @@ fn handle_listen(v: &mut Server<'_>) {
     let mut a: libc::sockaddr_storage = unsafe { zeroed() };
     let mut len = size_of::<libc::sockaddr_storage>() as libc::socklen_t;
     if unsafe { libc::getsockname(sock, &mut a as *mut _ as *mut libc::sockaddr, &mut len) } != 0 {
-        let e = io::Error::last_os_error()
-            .raw_os_error()
-            .unwrap_or(libc::EIO);
+        let e = errno_or(libc::EIO);
         unsafe { libc::close(sock) };
         v.refuse(e);
         return;
@@ -641,11 +639,7 @@ fn handle_socket_call(v: &mut Server<'_>, is_bind: bool) {
             v.refuse(libc::EACCES);
             return;
         }
-        let sock = if v.still_waiting() {
-            take_fd(tid, args[0] as c_int)
-        } else {
-            -1
-        };
+        let sock = v.take_waiting(args[0] as c_int);
         if sock < 0 {
             unsafe { libc::close(pathfd) };
             v.refuse(libc::EBADF);
@@ -696,65 +690,33 @@ fn handle_socket_call(v: &mut Server<'_>, is_bind: bool) {
             v.refuse(libc::EACCES);
             return;
         }
-        let sock = if v.still_waiting() {
-            take_fd(tid, args[0] as c_int)
-        } else {
-            -1
-        };
-        if sock < 0 {
-            v.refuse(libc::EBADF);
-            return;
-        }
-        let rc = unsafe {
-            if is_bind {
-                libc::bind(
-                    sock,
-                    &a as *const _ as *const libc::sockaddr,
-                    len as libc::socklen_t,
-                )
-            } else {
-                libc::connect(
-                    sock,
-                    &a as *const _ as *const libc::sockaddr,
-                    len as libc::socklen_t,
-                )
-            }
-        };
-        v.result(rc);
-        unsafe { libc::close(sock) };
+    } else if family != libc::AF_NETLINK {
+        log_denial(v.spec, operation, "(other address family)");
+        v.refuse(libc::EACCES);
         return;
     }
-    if family == libc::AF_NETLINK {
-        let sock = if v.still_waiting() {
-            take_fd(tid, args[0] as c_int)
-        } else {
-            -1
-        };
-        if sock < 0 {
-            v.refuse(libc::EBADF);
-            return;
-        }
-        let rc = unsafe {
-            if is_bind {
-                libc::bind(
-                    sock,
-                    &a as *const _ as *const libc::sockaddr,
-                    len as libc::socklen_t,
-                )
-            } else {
-                libc::connect(
-                    sock,
-                    &a as *const _ as *const libc::sockaddr,
-                    len as libc::socklen_t,
-                )
-            }
-        };
-        v.result(rc);
-        unsafe { libc::close(sock) };
+    let sock = v.take_waiting(args[0] as c_int);
+    if sock < 0 {
+        v.refuse(libc::EBADF);
         return;
     }
-    log_denial(v.spec, operation, "(other address family)");
-    v.refuse(libc::EACCES);
+    let rc = unsafe {
+        if is_bind {
+            libc::bind(
+                sock,
+                &a as *const _ as *const libc::sockaddr,
+                len as libc::socklen_t,
+            )
+        } else {
+            libc::connect(
+                sock,
+                &a as *const _ as *const libc::sockaddr,
+                len as libc::socklen_t,
+            )
+        }
+    };
+    v.result(rc);
+    unsafe { libc::close(sock) };
 }
 
 fn handle_rename(
@@ -824,22 +786,10 @@ fn handle_rename(
         v.refuse(libc::EINVAL);
         return;
     };
-    let fdir = unsafe {
-        libc::open(
-            cfdir.as_ptr(),
-            libc::O_PATH | libc::O_DIRECTORY | libc::O_CLOEXEC,
-        )
-    };
-    let tdir = unsafe {
-        libc::open(
-            ctdir.as_ptr(),
-            libc::O_PATH | libc::O_DIRECTORY | libc::O_CLOEXEC,
-        )
-    };
+    let fdir = open_folder(&cfdir);
+    let tdir = open_folder(&ctdir);
     if fdir < 0 || tdir < 0 {
-        let e = io::Error::last_os_error()
-            .raw_os_error()
-            .unwrap_or(libc::ENOENT);
+        let e = errno_or(libc::ENOENT);
         if fdir >= 0 {
             unsafe { libc::close(fdir) };
         }
@@ -886,18 +836,8 @@ fn handle_meta(v: &mut Server<'_>, nr: c_long) {
         || nr == libc::SYS_fsetxattr
         || nr == libc::SYS_fremovexattr
         || ((nr == libc::SYS_utimensat || nr == NR_FUTIMESAT) && a[1] == 0);
-    let (real, fd) = if by_fd {
-        let fd = take_fd(tid, a[0] as c_int);
-        match if fd >= 0 { real_of_fd(fd) } else { None } {
-            Some(r) => (r, fd),
-            None => {
-                if fd >= 0 {
-                    unsafe { libc::close(fd) };
-                }
-                v.refuse(libc::EBADF);
-                return;
-            }
-        }
+    let found = if by_fd {
+        real_and_fd(take_fd(tid, a[0] as c_int))
     } else {
         let (dirfd, p) = if xat
             || nr == libc::SYS_fchmodat
@@ -928,25 +868,16 @@ fn handle_meta(v: &mut Server<'_>, nr: c_long) {
             return;
         };
         if xat && path.is_empty() && (flags & libc::AT_EMPTY_PATH) != 0 {
-            let fd = base_of(tid, dirfd, &path);
-            match if fd >= 0 { real_of_fd(fd) } else { None } {
-                Some(r) => (r, fd),
-                None => {
-                    if fd >= 0 {
-                        unsafe { libc::close(fd) };
-                    }
-                    v.refuse(libc::EBADF);
-                    return;
-                }
-            }
+            real_and_fd(base_of(tid, dirfd, &path))
         } else {
-            match locate(tid, dirfd, &path, nofollow, false, true) {
-                Ok(pair) => pair,
-                Err(e) => {
-                    v.refuse(e);
-                    return;
-                }
-            }
+            locate(tid, dirfd, &path, nofollow, false, true)
+        }
+    };
+    let (real, fd) = match found {
+        Ok(pair) => pair,
+        Err(e) => {
+            v.refuse(e);
+            return;
         }
     };
 

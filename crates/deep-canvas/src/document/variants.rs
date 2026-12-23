@@ -7,6 +7,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::document::{elements_in, entries_in};
 use serde_json::{json, Value};
 
 use super::{member, Issue};
@@ -77,12 +78,7 @@ pub fn applied(doc: &Value, picked: &BTreeMap<String, String>) -> Value {
             .into_iter()
             .flatten()
             .find(|o| name.is_some() && o["name"].as_str() == name);
-        for op in option
-            .map(|o| &o["patch"])
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-        {
+        for op in elements_in(option.map(|o| &o["patch"])) {
             apply_op(&mut out, op);
         }
     }
@@ -112,12 +108,7 @@ pub fn bind_toggle(doc: &mut Value, control: &Value, on: bool) {
 pub fn toggles_at(form: &Value, t: i64) -> BTreeMap<String, bool> {
     let entries = form.get("track").and_then(Value::as_array);
     let mut out = BTreeMap::new();
-    for (id, c) in form
-        .get("controls")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (id, c) in entries_in(form.get("controls")) {
         if c.get("kind").and_then(Value::as_str) != Some("toggle") || c.get("binds").is_none() {
             continue;
         }
@@ -139,12 +130,7 @@ pub fn toggles_at(form: &Value, t: i64) -> BTreeMap<String, bool> {
 pub fn picks_at(form: &Value, t: i64) -> BTreeMap<String, String> {
     let entries = form.get("track").and_then(Value::as_array);
     let mut out = BTreeMap::new();
-    for (id, c) in form
-        .get("controls")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (id, c) in entries_in(form.get("controls")) {
         let Some(set) = c.get("variant").and_then(Value::as_str) else {
             continue;
         };
@@ -167,9 +153,7 @@ pub fn picks_at(form: &Value, t: i64) -> BTreeMap<String, String> {
 /// `options`, or a stages control's stage IDs.
 pub fn option_names(doc: &Value, control: &Value) -> Vec<String> {
     let names = |list: Option<&Value>| -> Vec<String> {
-        list.and_then(Value::as_array)
-            .into_iter()
-            .flatten()
+        elements_in(list)
             .filter_map(|o| {
                 o.as_str()
                     .or_else(|| o["name"].as_str())
@@ -271,11 +255,7 @@ pub(crate) fn check(doc: &Value, issues: &mut Vec<Issue>) {
     }
     let items = member(doc, "items").and_then(Value::as_object);
     let collections = member(doc, "collections").and_then(Value::as_object);
-    for (id, c) in member(doc, "controls")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (id, c) in entries_in(member(doc, "controls")) {
         let mut bad = |code, field: &str, actual: Value, what: &str| {
             issues.push(Issue::error(
                 code,

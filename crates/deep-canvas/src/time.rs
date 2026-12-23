@@ -26,6 +26,16 @@ impl Rate {
     }
 }
 
+pub fn flicks(seconds: f64) -> i64 {
+    let x = seconds * FLICKS_PER_SECOND as f64;
+    let r = x as i64;
+    if x - r as f64 >= 0.5 {
+        r + 1
+    } else {
+        r
+    }
+}
+
 /// The whole-flick frame at `p/q` fps, or why there is none.
 pub fn frame_length(p: u32, q: u32) -> Result<i64, String> {
     if p == 0 || q == 0 {

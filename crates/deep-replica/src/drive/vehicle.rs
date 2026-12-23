@@ -1,18 +1,19 @@
 use std::collections::BTreeMap;
 
+use deep_canvas::document::{elements_in, entries_in};
 use deep_canvas_physics::backend::{Backend, Input, Targets};
 use deep_canvas_physics::caps::RAPIER3D;
-use deep_canvas_physics::doc::{number_fields, resolved, Character, World};
+use deep_canvas_physics::doc::{number_fields, resolved, Character, Vehicle, World};
 use deep_canvas_physics::reading::yaw;
+use deep_canvas_scene3d::curve::Sampled;
 use deep_logic::driver::{Course, Worlds};
 use deep_logic::pilot::Path;
 use deep_logic::walker::Rides;
 use deep_logic::world::Given;
 use deep_physics_rapier::Rapier;
 use serde_json::{json, Value};
-use sha2::{Digest, Sha256};
 
-use super::race::Judge;
+use super::{race::Judge, sha256};
 
 const FLICKS: f64 = 705_600_000.0;
 
@@ -33,17 +34,17 @@ pub struct Physics {
 }
 
 fn world_of<'a>(document: &'a Value, body: &str) -> Result<(&'a String, &'a Value), Value> {
-    document
-        .get("worlds")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
+    entries_in(document.get("worlds"))
         .find(|(_, w)| w.pointer(&format!("/bodies/{body}")).is_some())
         .ok_or_else(|| {
             refused(format!(
                 "the vehicle form's body {body} is in none of the document's worlds"
             ))
         })
+}
+
+fn vehicle_of<'a>(world: &'a World, body: &str) -> Option<&'a Vehicle> {
+    world.bodies.get(body)?.vehicle.as_ref()
 }
 
 pub fn course(
@@ -59,31 +60,25 @@ pub fn course(
     let sampled = line_of(document, "driver", driver)?;
     let (_, w) = world_of(document, body)?;
     let world = checked(w)?;
-    let vehicle = world
-        .bodies
-        .get(body)
-        .and_then(|b| b.vehicle.as_ref())
-        .ok_or_else(|| not_vehicle(form, w))?;
-    let grip = vehicle
-        .wheels
-        .values()
-        .map(|w| w.grip)
-        .fold(f64::INFINITY, f64::min);
-    let g = world.gravity.iter().map(|x| x * x).sum::<f64>().sqrt();
-    Ok(Some(Course {
-        line: sampled.points,
-        closed: sampled.closed,
-        wheelbase: vehicle.wheelbase(),
-        grip,
-        g,
-    }))
+    let vehicle = vehicle_of(&world, body).ok_or_else(|| not_vehicle(form, w))?;
+    Ok(Some(driven(&world, vehicle, sampled)))
 }
 
-fn line_of(
-    document: &Value,
-    kind_of_bot: &str,
-    params: &Value,
-) -> Result<deep_canvas_scene3d::curve::Sampled, Value> {
+fn driven(world: &World, vehicle: &Vehicle, line: Sampled) -> Course {
+    Course {
+        line: line.points,
+        closed: line.closed,
+        wheelbase: vehicle.wheelbase(),
+        grip: vehicle
+            .wheels
+            .values()
+            .map(|w| w.grip)
+            .fold(f64::INFINITY, f64::min),
+        g: world.gravity.iter().map(|x| x * x).sum::<f64>().sqrt(),
+    }
+}
+
+fn line_of(document: &Value, kind_of_bot: &str, params: &Value) -> Result<Sampled, Value> {
     let line = params
         .get("line")
         .and_then(Value::as_str)
@@ -152,11 +147,7 @@ fn ride_world<'a>(
     ride: &Value,
     seatless: bool,
 ) -> Result<(&'a String, &'a Value), Value> {
-    let vehicles: Vec<&str> = ride
-        .get("vehicles")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
+    let vehicles: Vec<&str> = elements_in(ride.get("vehicles"))
         .filter_map(Value::as_str)
         .collect();
     let first = vehicles.first().copied().unwrap_or_default();
@@ -191,13 +182,8 @@ pub fn rides(document: &Value, play: &Value, bot: Option<&Value>) -> Result<Ride
     let world = checked(w)?;
     let character = character_of(&world);
     let board = character.map(|c| c.board.clone()).unwrap_or_default();
-    let g = world.gravity.iter().map(|x| x * x).sum::<f64>().sqrt();
-    let legs = bot
-        .and_then(|b| b.pointer("/walker/to"))
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(|l| l.get("drive"));
+    let legs =
+        elements_in(bot.and_then(|b| b.pointer("/walker/to"))).filter_map(|l| l.get("drive"));
     let mut courses = Vec::new();
     for drive in legs {
         let body = drive
@@ -205,26 +191,12 @@ pub fn rides(document: &Value, play: &Value, bot: Option<&Value>) -> Result<Ride
             .and_then(Value::as_str)
             .unwrap_or_default();
         let sampled = line_of(document, "walker", drive)?;
-        let vehicle = world
-            .bodies
-            .get(body)
-            .and_then(|b| b.vehicle.as_ref())
-            .ok_or_else(|| {
-                refused(format!(
-                    "the walker bot drives {body}, which is no vehicle body of the ride's world"
-                ))
-            })?;
-        courses.push(Course {
-            line: sampled.points,
-            closed: sampled.closed,
-            wheelbase: vehicle.wheelbase(),
-            grip: vehicle
-                .wheels
-                .values()
-                .map(|w| w.grip)
-                .fold(f64::INFINITY, f64::min),
-            g,
-        });
+        let vehicle = vehicle_of(&world, body).ok_or_else(|| {
+            refused(format!(
+                "the walker bot drives {body}, which is no vehicle body of the ride's world"
+            ))
+        })?;
+        courses.push(driven(&world, vehicle, sampled));
     }
     Ok(Rides {
         courses,
@@ -272,12 +244,7 @@ impl Physics {
             (Some(form), _, _) => {
                 let body = form.get("body").and_then(Value::as_str).unwrap_or_default();
                 let (id, w) = world_of(document, body)?;
-                if checked(w)?
-                    .bodies
-                    .get(body)
-                    .and_then(|b| b.vehicle.as_ref())
-                    .is_none()
-                {
+                if vehicle_of(&checked(w)?, body).is_none() {
                     return Err(not_vehicle(form, w));
                 }
                 (id, w)
@@ -386,6 +353,6 @@ impl Worlds for Physics {
 
     fn hash(&self) -> String {
         let state = format!("{:?}{:?}", self.rapier.canonical(), self.rapier.vehicles());
-        format!("{:x}", Sha256::digest(state.as_bytes()))
+        sha256(state.as_bytes())
     }
 }

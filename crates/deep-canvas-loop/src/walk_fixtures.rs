@@ -4,6 +4,7 @@ use deep_canvas::registry::Registrar;
 use serde_json::{json, Value};
 
 use crate::animation::{AGREE, CONTACTS, LOOP};
+use crate::fixtures::named;
 use crate::limits::KIND as LIMITS;
 
 const HIPS: [f32; 3] = [0.0, 0.9, 0.0];
@@ -112,12 +113,7 @@ pub(crate) fn walker(title: &str, sha: &str, travels: bool) -> Value {
         "target": [0, 0.5, 0], "fov": 40, "near": 0.05, "far": 200}});
     let walker = json!({"kind": "mesh.asset@1", "params": {"sha256": sha, "node": {"scene": 0}},
         "at": {"pos": [0, 0, 0]}});
-    let mut items = json!({"cam": cam, "walker": walker});
-    for (k, (id, item)) in items.as_object_mut().into_iter().flatten().enumerate() {
-        item["id"] = json!(id);
-        item["name"] = json!(id);
-        item["order"] = json!(format!("a{k}"));
-    }
+    let items = named(json!({"cam": cam, "walker": walker}));
     let license = json!({"id": "CC0-1.0", "terms": "https://creativecommons.org/publicdomain/zero/1.0/legalcode",
         "shareable": true, "credit": "Made by the loop module's kit"});
     let mut doc = json!({

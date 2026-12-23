@@ -227,11 +227,7 @@ fn read(item_id: &str, item: &Value) -> Result<Circuit, String> {
             });
         }
     }
-    let declared: Vec<String> = circuit
-        .get("nodes")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
+    let declared: Vec<String> = deep_canvas::document::elements_in(circuit.get("nodes"))
         .filter_map(Value::as_str)
         .map(str::to_string)
         .collect();

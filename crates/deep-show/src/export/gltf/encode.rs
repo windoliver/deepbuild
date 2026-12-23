@@ -4,6 +4,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+use deep_canvas::document::elements_in;
 use deep_canvas_scene3d::gltf::decoded::{self, Decoded};
 use serde_json::{json, Value};
 
@@ -210,14 +211,7 @@ pub(super) fn draco_holds(
         }
     };
     let mut issues = Vec::new();
-    for (m, mesh) in source
-        .doc
-        .get("meshes")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .enumerate()
-    {
+    for (m, mesh) in elements_in(source.doc.get("meshes")).enumerate() {
         let n = mesh
             .get("primitives")
             .and_then(Value::as_array)
@@ -428,14 +422,7 @@ pub(super) fn ktx2_holds(file: &[u8], output: &str) -> Vec<Value> {
         }
     };
     let mut issues = Vec::new();
-    for (i, image) in f
-        .doc
-        .get("images")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .enumerate()
-    {
+    for (i, image) in elements_in(f.doc.get("images")).enumerate() {
         if image.get("mimeType").and_then(Value::as_str) != Some("image/ktx2") {
             continue;
         }

@@ -2,7 +2,7 @@ use serde_json::Value;
 
 use super::{bad, Fault};
 
-fn mode(prim: &Value) -> u64 {
+pub(super) fn mode(prim: &Value) -> u64 {
     prim.get("mode").and_then(Value::as_u64).unwrap_or(4)
 }
 

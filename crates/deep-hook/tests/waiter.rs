@@ -1,29 +1,12 @@
 use std::process::Command;
 
+mod common;
+use common::*;
+
 const SECOND: std::time::Duration = std::time::Duration::from_secs(1);
 
 fn short_home(name: &str) -> std::path::PathBuf {
-    let home = std::path::PathBuf::from(format!("/tmp/dh1851-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&home);
-    std::fs::create_dir_all(home.join(".deepbuild")).unwrap();
-    home
-}
-
-fn hook(home: &std::path::Path, event: &str) -> std::process::Child {
-    Command::new(env!("CARGO_BIN_EXE_deep-hook"))
-        .args(["claude-code", event])
-        .env_clear()
-        .env("HOME", home)
-        .stdin(std::process::Stdio::piped())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::piped())
-        .spawn()
-        .unwrap()
-}
-
-fn feed(child: &mut std::process::Child, payload: &[u8]) {
-    use std::io::Write;
-    child.stdin.take().unwrap().write_all(payload).unwrap();
+    fresh_home(format!("/tmp/dh1851-{name}-{}", std::process::id()).into())
 }
 
 fn exit_within(
@@ -47,12 +30,6 @@ fn exit_within(
     let status = child.wait().unwrap();
     let _ = exited.send(());
     (!watchdog.join().unwrap()).then_some(status)
-}
-
-fn stderr_of(child: &mut std::process::Child) -> String {
-    let mut stderr = String::new();
-    std::io::Read::read_to_string(&mut child.stderr.take().unwrap(), &mut stderr).unwrap();
-    stderr
 }
 
 #[test]

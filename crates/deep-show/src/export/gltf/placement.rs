@@ -1,5 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use deep_canvas::camera::{normalize, rotation, three};
+use deep_canvas::document::elements_in;
 use deep_canvas::ops::{acos, cos, rad, sin};
 use deep_canvas_scene3d::cut::inverse;
 use deep_canvas_scene3d::gltf::decoded::{self, File};
@@ -66,11 +68,6 @@ pub(super) struct Reading<'a> {
 pub(super) struct Placed {
     pivoted: BTreeSet<String>,
     sockets: Vec<(usize, usize, [f64; 3])>,
-}
-
-fn three(v: &Value) -> Option<[f64; 3]> {
-    let a = v.as_array().filter(|a| a.len() == 3)?;
-    Some([a[0].as_f64()?, a[1].as_f64()?, a[2].as_f64()?])
 }
 
 pub(super) fn asked(gltf: &Value) -> Result<Placement, String> {
@@ -324,7 +321,7 @@ fn turned(rot: [f64; 3]) -> [f64; 4] {
 }
 
 fn turn_between(a: &Rows, b: &Rows) -> f64 {
-    let axis = |m: &Rows, c: usize| trs::unit([m[0][c], m[1][c], m[2][c]]);
+    let axis = |m: &Rows, c: usize| normalize([m[0][c], m[1][c], m[2][c]]);
     let trace: f64 = (0..3)
         .map(|c| {
             let (x, y) = (axis(a, c), axis(b, c));
@@ -332,25 +329,6 @@ fn turn_between(a: &Rows, b: &Rows) -> f64 {
         })
         .sum();
     acos(((trace - 1.0) / 2.0).clamp(-1.0, 1.0)).to_degrees()
-}
-
-fn node_trs(node: &Value) -> ([f64; 3], [f64; 4], [f64; 3]) {
-    let read = |k: &str, d: &[f64]| -> Vec<f64> {
-        node.get(k)
-            .and_then(Value::as_array)
-            .map(|a| a.iter().map(|x| x.as_f64().unwrap_or(0.0)).collect())
-            .unwrap_or_else(|| d.to_vec())
-    };
-    let (t, r, s) = (
-        read("translation", &[0.0; 3]),
-        read("rotation", &[0.0, 0.0, 0.0, 1.0]),
-        read("scale", &[1.0; 3]),
-    );
-    (
-        [t[0], t[1], t[2]],
-        [r[0], r[1], r[2], r[3]],
-        [s[0], s[1], s[2]],
-    )
 }
 
 fn positions_of(meshes: &[Value], mesh: usize) -> Vec<u64> {
@@ -404,12 +382,7 @@ fn shift(g: &mut Gltf, n: usize, d: [f64; 3]) -> Result<(), String> {
         .filter(|&m| nodes[m].get("mesh").is_some())
         .chain(held.iter().copied())
         .collect();
-    let keyed: BTreeSet<usize> = g
-        .json
-        .get("animations")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
+    let keyed: BTreeSet<usize> = elements_in(g.json.get("animations"))
         .flat_map(|a| a["channels"].as_array().cloned().unwrap_or_default())
         .filter(|c| {
             c["target"]["path"]
@@ -476,11 +449,11 @@ fn shift(g: &mut Gltf, n: usize, d: [f64; 3]) -> Result<(), String> {
     for a in accessors {
         moved_positions(g, a as usize, d);
     }
-    let (t, r, s) = node_trs(&nodes[n]);
-    let k = trs::apply(&trs::rotation(r), [s[0] * d[0], s[1] * d[1], s[2] * d[2]]);
+    let (t, r, s) = trs::node_trs(&nodes[n]);
+    let k = trs::apply(&rotation(r), [s[0] * d[0], s[1] * d[1], s[2] * d[2]]);
     g.json["nodes"][n]["translation"] = json!([t[0] + k[0], t[1] + k[1], t[2] + k[2]]);
     for &c in &others {
-        let (t, _, _) = node_trs(&nodes[c]);
+        let (t, _, _) = trs::node_trs(&nodes[c]);
         g.json["nodes"][c]["translation"] = json!([t[0] - d[0], t[1] - d[1], t[2] - d[2]]);
     }
     Ok(())

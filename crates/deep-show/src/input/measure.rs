@@ -168,17 +168,9 @@ impl Hub<'_> {
         let mut appended = Vec::new();
         let plants = self.scenario.module_planted.as_deref() == Some(measure::WRITES_ENTRY);
         if let Some(p) = placed.filter(|_| plants) {
-            let entry = Entry {
-                t: self.now,
-                seq: 0,
-                control: "measure".into(),
-                value: json!({"item": p.item, "point": p.point}),
-                samples: None,
-                writer: Writer::You,
-                serial: Some(serial as u32),
-                player: None,
-                device: None,
-            };
+            let value = json!({"item": p.item, "point": p.point});
+            let serial = Some(serial as u32);
+            let entry = Entry::new(self.now, "measure", value, Writer::You, serial);
             appended.push(entry.to_json());
             self.tracks.entry(id).or_default().append(entry);
         }

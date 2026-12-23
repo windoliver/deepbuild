@@ -10,12 +10,14 @@
 
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
-use std::io::{ErrorKind, IoSlice, Read, Write};
+use std::io::{ErrorKind, IoSlice, Write};
 use std::net::{TcpListener, TcpStream};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use rustls::pki_types::pem::PemObject;
+use rustls::pki_types::{CertificateDer, PrivateKeyDer};
 use rustls::{ServerConfig, ServerConnection, StreamOwned};
 use serde_json::{json, Value};
 
@@ -212,34 +214,18 @@ struct Conn {
 }
 
 const UNJOINED: &str = "unjoined";
-const REQUEST_READ_BYTES: usize = 1024;
 
 impl Conn {
     fn shake(&mut self, state: &State) {
         let Some(request) = self.request.as_mut() else {
             return;
         };
-        let mut chunk = [0; REQUEST_READ_BYTES];
-        let end = loop {
-            if let Some(end) = ws::head_end(request) {
-                break end;
-            }
-            if request.len() > ws::HEAD_BYTES {
+        let end = match ws::read_head(&mut self.tls, request) {
+            Ok(Some(end)) => end,
+            Ok(None) => return,
+            Err(_) => {
                 self.gone = Some("left");
                 return;
-            }
-            match self.tls.read(&mut chunk) {
-                Ok(0) => {
-                    self.gone = Some("left");
-                    return;
-                }
-                Ok(n) => request.extend_from_slice(&chunk[..n]),
-                Err(e) if e.kind() == ErrorKind::Interrupted => {}
-                Err(e) if e.kind() == ErrorKind::WouldBlock => return,
-                Err(_) => {
-                    self.gone = Some("left");
-                    return;
-                }
             }
         };
         let asked = std::str::from_utf8(&request[..end]).ok();
@@ -547,6 +533,19 @@ impl Relay {
         #[cfg(unix)]
         crate::memory::give_back();
     }
+}
+
+pub fn tls(cert: &str, key: &str) -> Result<ServerConfig, String> {
+    let chain = CertificateDer::pem_file_iter(cert)
+        .and_then(|certs| certs.collect::<Result<Vec<_>, _>>())
+        .map_err(|e| format!("{cert}: {e}"))?;
+    let key = PrivateKeyDer::from_pem_file(key).map_err(|e| format!("{key}: {e}"))?;
+    ServerConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
+        .with_safe_default_protocol_versions()
+        .map_err(|e| e.to_string())?
+        .with_no_client_auth()
+        .with_single_cert(chain, key)
+        .map_err(|e| e.to_string())
 }
 
 /// Serves relay@1 on `listener` until the process is stopped.

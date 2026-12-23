@@ -1,8 +1,7 @@
 use super::*;
 
 fn resolve(def: &Value) -> Result<Look, Refusal> {
-    let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
-    super::resolve(def, &bundled)
+    super::resolve(def, &bundled())
 }
 
 #[test]
@@ -264,8 +263,7 @@ fn a_role_at_an_alpha_of_another_color_resolves_only_where_status_does_not_show(
     def["palette"]["cream_card"] = json!("#f1e6cf");
     def["roles"]["bar"] = json!("frost");
     def["roles"]["card"] = json!("cream_card");
-    let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
-    let alone = resolve_in(&def, &bundled, Distance::WhereStatusShows).unwrap();
+    let alone = resolve_in(&def, &bundled(), Distance::WhereStatusShows).unwrap();
     assert_eq!(
         alone.light_alpha.get("bar"),
         Some(&[0xf4, 0xf3, 0xee, 0xdd])
@@ -282,8 +280,7 @@ fn a_role_at_an_alpha_reaches_the_frame_s_tokens_over_the_ground() {
     let mut def = shipped("notebook_pencil").unwrap();
     def["palette"]["frost"] = json!("#00000080");
     def["roles"]["bar"] = json!("frost");
-    let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
-    let look = resolve_in(&def, &bundled, Distance::WhereStatusShows).unwrap();
+    let look = resolve_in(&def, &bundled(), Distance::WhereStatusShows).unwrap();
     let expected = over([0, 0, 0, 0x80], look.light["ground"]);
     assert_ne!(expected, look.light["ground"]);
     let tokens = crate::modules::look_tokens(&look, "light");

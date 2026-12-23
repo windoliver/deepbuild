@@ -1,5 +1,7 @@
 //! A world from a saved state (`module`), the worlds and instances a seek or save loads, and a fork.
 
+use deep_canvas::document::{elements_in, entries_in};
+
 use super::*;
 
 impl World {
@@ -18,8 +20,7 @@ impl World {
         saved: &Value,
         planted: Planted,
     ) -> Result<World, Failed> {
-        let bad =
-            || json!({"ok": false, "code": "bad_input", "what": "a saved state of another piece"});
+        let bad = || crate::bad("a saved state of another piece");
         let unhex = |v: &Value| -> Option<Vec<u8>> {
             let s = v.as_str()?.as_bytes();
             let digit = |c: u8| char::from(c).to_digit(16);
@@ -77,13 +78,8 @@ impl World {
                 }
                 live.mirrors = runs;
             }
-            for (k, q) in s["pending"].as_object().into_iter().flatten() {
-                let q: VecDeque<Entry> = q
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .filter_map(Entry::parse)
-                    .collect();
+            for (k, q) in entries_in(s.get("pending")) {
+                let q = elements_in(Some(q)).filter_map(Entry::parse).collect();
                 live.pending.insert(k.clone(), q);
             }
             lives.push(live);
@@ -91,23 +87,10 @@ impl World {
         if lives.len() != piece.items.len() {
             return Err(bad());
         }
-        let published = lives.iter().map(|l| l.arrays.clone()).collect();
+        let world = World::of(piece, track, lives, planted, 0);
         Ok(World {
-            piece,
-            track,
-            lives,
-            published,
             store: false,
-            cache: None,
-            planted,
-            saves_dir: None,
-            held: None,
-            saves_ns: 0,
-            saved: Vec::new(),
-            seen: 0,
-            adapter: String::new(),
-            branches: Branches::default(),
-            draw: Default::default(),
+            ..world
         })
     }
 
@@ -159,39 +142,11 @@ impl World {
         }
         let pages = (memory.len() as u64).div_ceil(PAGE) as u32;
         Ok(Live {
-            runner,
-            names,
-            failed: false,
-            next: 0,
-            ran: 0,
-            last: -1,
-            arrays: Vec::new(),
-            prev: Vec::new(),
-            cursor: BTreeMap::new(),
-            pending: BTreeMap::new(),
-            mirrors: Vec::new(),
-            late: false,
-            filled: None,
-            mirror_ns: 0,
-            read_ns: 0,
-            pages_ns: 0,
-            asked: None,
             // The restore wrote every page.
             dirty: (0..pages).collect(),
-            table: Vec::new(),
             kdirty: (0..pages).collect(),
             rdirty: (0..pages).collect(),
-            stored: Vec::new(),
-            checked: None,
-            spacing: item.every,
-            rerun: false,
-            spare: None,
-            forked: None,
-            previewed: None,
-            preview: preview_region(item),
-            paged: None,
-            stepping: Default::default(),
-            standing: Vec::new(),
+            ..Live::of(runner, names, item)
         })
     }
 
@@ -252,22 +207,13 @@ impl World {
                 .min(track.get(REWIND).map_or(0, Vec::len)),
             ..self.branches.clone()
         };
+        let piece = self.piece.clone();
         Ok(World {
-            piece: self.piece.clone(),
-            track,
-            lives,
             published: self.published.clone(),
-            store: self.piece.rewind.is_some(),
-            planted: self.planted,
-            saves_dir: None,
-            held: None,
-            saves_ns: 0,
-            saved: Vec::new(),
-            seen: self.seen,
             adapter: self.adapter.clone(),
-            cache: None,
             branches,
             draw: self.draw,
+            ..World::of(piece, track, lives, self.planted, self.seen)
         })
     }
 }

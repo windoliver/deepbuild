@@ -4,58 +4,18 @@
 //! deep-drive binary over the #338 fixture record.
 #![cfg(target_os = "macos")]
 
-use std::{
-    io::{BufRead, BufReader, Write},
-    process::{Child, ChildStdin, ChildStdout, Command, Stdio},
-};
+mod common;
 
+use common::Drive;
 use serde_json::{json, Value};
-
-struct Drive {
-    child: Child,
-    stdin: ChildStdin,
-    stdout: BufReader<ChildStdout>,
-    replica: Value,
-    out: std::path::PathBuf,
-}
 
 impl Drive {
     fn launch(name: &str, launch: Value) -> Drive {
-        let out = std::env::temp_dir().join(format!("deep-tree-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&out);
-        let mut child = Command::new(env!("CARGO_BIN_EXE_deep-drive"))
-            .arg("--out")
-            .arg(&out)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .spawn()
-            .expect("deep-drive starts");
-        let stdin = child.stdin.take().unwrap();
-        let stdout = BufReader::new(child.stdout.take().unwrap());
-        let mut drive = Drive {
-            child,
-            stdin,
-            stdout,
-            replica: Value::Null,
-            out,
-        };
-        assert_eq!(drive.read()["ready"], true);
+        let mut drive = Drive::start(name);
         let reply = drive.call(json!({"call": "launch", "launch": launch}));
         assert_eq!(reply["ok"], true, "launch: {reply}");
         drive.replica = reply["replica"].clone();
         drive
-    }
-
-    fn read(&mut self) -> Value {
-        let mut line = String::new();
-        self.stdout.read_line(&mut line).expect("a reply line");
-        serde_json::from_str(&line).expect("a JSON reply")
-    }
-
-    fn call(&mut self, mut call: Value) -> Value {
-        call["replica"] = self.replica.clone();
-        writeln!(self.stdin, "{call}").unwrap();
-        self.read()
     }
 
     fn see(&mut self) -> Value {
@@ -68,14 +28,6 @@ impl Drive {
         let reply =
             self.call(json!({"call": "act", "locator": {"id": id}, "act": {"kind": "click"}}));
         assert_eq!(reply["ok"], true, "click {id}: {reply}");
-    }
-}
-
-impl Drop for Drive {
-    fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
-        let _ = std::fs::remove_dir_all(&self.out);
     }
 }
 

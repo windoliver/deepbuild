@@ -1,5 +1,4 @@
 use std::any::Any;
-use std::path::PathBuf;
 
 use super::geometry::{px, Pixels, Point};
 use super::keys::{Keystroke, Modifiers};
@@ -117,12 +116,6 @@ pub struct MouseMoveEvent {
     pub modifiers: Modifiers,
 }
 
-impl MouseMoveEvent {
-    pub fn dragging(&self) -> bool {
-        self.pressed_button == Some(MouseButton::Left)
-    }
-}
-
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct MouseExitEvent {
     pub position: Point<Pixels>,
@@ -141,77 +134,8 @@ pub struct ScrollEvent {
 pub type ScrollWheelEvent = ScrollEvent;
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum FileDropEvent {
-    Entered {
-        position: Point<Pixels>,
-        paths: Vec<PathBuf>,
-    },
-    Pending {
-        position: Point<Pixels>,
-    },
-    Submit {
-        position: Point<Pixels>,
-    },
-    Exited,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum ClickEvent {
-    Mouse(MouseClickEvent),
-    Keyboard(KeyboardClickEvent),
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct MouseClickEvent {
-    pub down: MouseDownEvent,
-    pub up: MouseUpEvent,
-}
-
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct KeyboardClickEvent {
-    pub button: KeyboardButton,
-    pub bounds: super::geometry::Bounds<Pixels>,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub enum KeyboardButton {
-    #[default]
-    Enter,
-    Space,
-}
-
-impl ClickEvent {
-    pub fn modifiers(&self) -> Modifiers {
-        match self {
-            ClickEvent::Mouse(m) => m.up.modifiers,
-            ClickEvent::Keyboard(_) => Modifiers::default(),
-        }
-    }
-
-    pub fn position(&self) -> Point<Pixels> {
-        match self {
-            ClickEvent::Mouse(m) => m.up.position,
-            ClickEvent::Keyboard(k) => k.bounds.center(),
-        }
-    }
-
-    pub fn click_count(&self) -> usize {
-        match self {
-            ClickEvent::Mouse(m) => m.up.click_count,
-            ClickEvent::Keyboard(_) => 1,
-        }
-    }
-
-    pub fn is_keyboard(&self) -> bool {
-        matches!(self, ClickEvent::Keyboard(_))
-    }
-
-    pub fn standard_click(&self) -> bool {
-        match self {
-            ClickEvent::Mouse(m) => m.down.button == MouseButton::Left,
-            ClickEvent::Keyboard(_) => true,
-        }
-    }
+pub struct ClickEvent {
+    pub click_count: usize,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -224,7 +148,6 @@ pub enum PlatformInput {
     MouseMove(MouseMoveEvent),
     MouseExited(MouseExitEvent),
     ScrollWheel(ScrollEvent),
-    FileDrop(FileDropEvent),
 }
 
 impl PlatformInput {
@@ -269,6 +192,5 @@ into_input!(
     MouseUpEvent => MouseUp,
     MouseMoveEvent => MouseMove,
     MouseExitEvent => MouseExited,
-    ScrollEvent => ScrollWheel,
-    FileDropEvent => FileDrop
+    ScrollEvent => ScrollWheel
 );

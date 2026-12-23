@@ -1,6 +1,6 @@
 use serde_json::{json, Value};
 
-use super::{bytes_of, fl, layout_of, op};
+use super::{bytes_of, fl, layout_of, op, read, replay, stamp, stepped};
 use crate::device;
 use crate::session::{Planted, Session};
 
@@ -46,41 +46,11 @@ fn notes() -> Vec<Value> {
 }
 
 fn play(planted: Planted, fps: (u32, u32), fallback: bool, ops: &[Value]) -> Option<Session> {
-    let mut s = Session::new(&board(fallback), [640.0, 360.0], fps, false, planted, &[]).ok()?;
-    let frame = deep_canvas::grammar::FLICKS_PER_SECOND * i64::from(fps.1) / i64::from(fps.0);
-    let mut shown = 0;
-    for o in ops {
-        let t = o["t"].as_i64()?;
-        while shown + frame < t {
-            shown += frame;
-            s.op(&op(json!({"op": "advance", "t": shown}))).ok()?;
-        }
-        s.op(&op(o.clone())).ok()?;
-    }
-    Some(s)
-}
-
-fn read(s: &mut Session, control: &str, t: f64) -> Value {
-    let r = s.op(&op(json!({"op": "read", "control": control, "t": fl(t)})));
-    r.map_or(Value::Null, |r| r["value"].clone())
+    let s = Session::new(&board(fallback), [640.0, 360.0], fps, false, planted, &[]).ok()?;
+    stepped(s, fps, ops)
 }
 
 fn fixture(planted: Planted, fallback: bool) -> Value {
-    let hash = |fps: (u32, u32)| {
-        play(planted, fps, fallback, &notes()).map_or(Value::Null, |s| json!(s.track.hash()))
-    };
-    let hashes: Vec<Value> = [(30, 1), (60, 1), (120, 1)].into_iter().map(hash).collect();
-    let (recorded, replayed) = match play(planted, (60, 1), fallback, &notes()) {
-        Some(mut s) => {
-            let recorded = read(&mut s, "c", 2.0);
-            let _ = s.op(&op(
-                json!({"op": "drag", "at": [10, 10], "delta": [-120, 40], "t": fl(3.0)}),
-            ));
-            let _ = s.op(&op(json!({"op": "seek", "t": fl(2.0)})));
-            (recorded, read(&mut s, "c", 2.0))
-        }
-        None => (Value::Null, Value::Null),
-    };
     let through = fallback.then_some("f");
     let keys = ["ArrowRight", "ArrowRight"];
     let (before, after) = match play(planted, (60, 1), fallback, &[]) {
@@ -94,7 +64,6 @@ fn fixture(planted: Planted, fallback: bool) -> Value {
         }
         None => (Value::Null, Value::Null),
     };
-    let stamp = |e: &crate::track::Entry| json!({"writer": e.writer.name(), "serial": e.serial});
     let midi = device::named(CLASS)
         .and_then(|c| c.encode(&note(0)).ok())
         .unwrap_or_default();
@@ -125,7 +94,7 @@ fn fixture(planted: Planted, fallback: bool) -> Value {
         None => Value::Null,
     };
     json!({
-        "replay": {"hashes": hashes, "recorded": recorded, "replayed": replayed},
+        "replay": replay(|fps| play(planted, fps, fallback, &notes())),
         "keyboard": {"keys": keys, "through": through, "before": before, "after": after},
         "input": input,
     })

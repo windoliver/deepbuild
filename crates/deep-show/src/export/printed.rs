@@ -305,7 +305,28 @@ fn kept(frame: &Frame, keep: &dyn Fn(usize) -> bool) -> Frame {
     }
 }
 
-fn changed(
+pub(super) fn cut(painted: &Painted, keep: &dyn Fn(usize) -> bool) -> Painted {
+    let drawing = painted.drawing.as_ref().map(|d| {
+        Arc::new(Drawing {
+            frame: kept(&d.frame, keep),
+            runs: d.runs.clone(),
+            animated: d.animated.clone(),
+            built: 0,
+            damage: Vec::new(),
+            basis: None,
+        })
+    });
+    Painted {
+        drawing,
+        boxes: Vec::new(),
+        status: None,
+        size: painted.size,
+        camera: painted.camera,
+        evaluated: painted.evaluated.clone(),
+    }
+}
+
+pub(super) fn changed(
     end: &[u8],
     start: &[u8],
     size: [u32; 2],
@@ -474,24 +495,7 @@ impl Hub<'_> {
         px: [u16; 2],
     ) -> Result<Vec<u8>, Value> {
         let &Shot { t, painted, .. } = shot;
-        let kept_marks = |k: usize| keep.is_some_and(|most| k < most);
-        let cut = Painted {
-            drawing: painted.drawing.as_ref().map(|d| {
-                Arc::new(Drawing {
-                    frame: kept(&d.frame, &kept_marks),
-                    runs: d.runs.clone(),
-                    animated: d.animated.clone(),
-                    built: 0,
-                    damage: Vec::new(),
-                    basis: None,
-                })
-            }),
-            boxes: Vec::new(),
-            status: None,
-            size: painted.size,
-            camera: painted.camera,
-            evaluated: painted.evaluated.clone(),
-        };
+        let cut = cut(painted, &|k| keep.is_some_and(|most| k < most));
         let caption = self.renderer.caption.take();
         let drawn = if keep.is_none() {
             self.rgba3d(doc, t, &cut, Some(px)).map(|(rgba, _)| rgba)

@@ -67,11 +67,7 @@ pub fn run(device: &Device, twin: bool) -> Result<Ran, String> {
     d.blend = Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING);
     d.groups = vec![vec![(0, view.as_entire_binding())]];
     d.vertex_buffers = vec![(layout, &marks)];
-    let tex = gpu::draw(device, d)?;
-    Ok(Ran {
-        gpu: Out::from_bytes(SIZE, 4, &gpu::read_texture(device, &tex, 4)),
-        cpu: Out::from_unit(SIZE, 4, &cpu()),
-    })
+    gpu::ran(device, d, Out::from_unit(SIZE, 4, &cpu()))
 }
 
 fn coverage(m: &Mark, p: [f64; 2]) -> Option<f64> {

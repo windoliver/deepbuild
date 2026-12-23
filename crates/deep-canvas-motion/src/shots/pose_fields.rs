@@ -1,4 +1,5 @@
 use super::*;
+use deep_canvas::document::{elements_in, entries_in, fnv1a};
 
 /// The fields of a pose a channel may not write while an unkeyed shot holds its camera.
 pub(super) const POSE_FIELDS: [&str; 7] = [
@@ -37,12 +38,7 @@ impl Plan {
         let safe = doc.get("safe").and_then(Value::as_f64).unwrap_or(24.0);
         let frame = Frame { size, safe };
         let mut cameras = Vec::new();
-        for (id, item) in doc
-            .get("items")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-        {
+        for (id, item) in entries_in(doc.get("items")) {
             if item.get("kind").and_then(Value::as_str) != Some("camera@1") {
                 continue;
             }
@@ -53,13 +49,7 @@ impl Plan {
                 .unwrap_or_default();
             let path = format!("items/{id}/params");
             let mut kicks = Vec::new();
-            for (k, kick) in params
-                .get("kick")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-                .enumerate()
-            {
+            for (k, kick) in elements_in(params.get("kick")).enumerate() {
                 let kp = format!("{path}/kick/{k}");
                 let Some(kick) = kick.as_object() else {
                     return bad(kp);
@@ -67,19 +57,14 @@ impl Plan {
                 let by = num(kick.get("by"), &format!("{kp}/by"))?.unwrap_or(2.0);
                 let s = match kick.get("s") {
                     None => FLICKS_PER_SECOND * 18 / 100,
-                    v => time(v, &ctx, &format!("{kp}/s"))?,
+                    v => time_of(v, &ctx, &format!("{kp}/s"))?,
                 };
                 if s > FLICKS_PER_SECOND || s <= 0 {
-                    return refused("out_of_range", format!("{kp}/s"), Value::Null);
+                    return refuse("out_of_range", format!("{kp}/s"));
                 }
                 let hz = num(kick.get("hz"), &format!("{kp}/hz"))?.unwrap_or(30.0);
-                for at in kick
-                    .get("at")
-                    .and_then(Value::as_array)
-                    .into_iter()
-                    .flatten()
-                {
-                    let at = time(Some(at), &ctx, &format!("{kp}/at"))?;
+                for at in elements_in(kick.get("at")) {
+                    let at = time_of(Some(at), &ctx, &format!("{kp}/at"))?;
                     kicks.push(Kick {
                         at,
                         by,
@@ -95,15 +80,7 @@ impl Plan {
             };
             let mut readable = params.clone();
             readable.remove("kick");
-            let spec = Spec::read(
-                &deep_canvas::kinds::with_defaults("camera@1", &readable),
-                &path,
-            );
-            let own = spec.ok().and_then(|s| {
-                s.rig(&path)
-                    .ok()
-                    .map(|r| Pose::of_core(&s.pose(&r, &Offsets::default())))
-            });
+            let own = Pose::read(&readable, &path);
             cameras.push(Camera {
                 id: id.clone(),
                 flat: own.is_some_and(|p| p.flat),
@@ -134,8 +111,8 @@ impl Plan {
                     json!({"shot": id}),
                 );
             };
-            let start = time(s.get("start"), &ctx, &format!("{path}/start"))?;
-            let end = time(s.get("end"), &ctx, &format!("{path}/end"))?;
+            let start = time_of(s.get("start"), &ctx, &format!("{path}/start"))?;
+            let end = time_of(s.get("end"), &ctx, &format!("{path}/end"))?;
             if end <= start {
                 return refused("bad_time", format!("{path}/end"), json!({"shot": id}));
             }
@@ -150,12 +127,7 @@ impl Plan {
         raws.sort_by(|a, b| a.start.cmp(&b.start).then(a.id.cmp(&b.id)));
         // Transitions between shots.
         let mut trans_raw = Vec::new();
-        for (id, tr) in doc
-            .get("transitions")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-        {
+        for (id, tr) in entries_in(doc.get("transitions")) {
             let Some(tr) = tr.as_object() else { continue };
             let names = |f: &str| {
                 tr.get(f)
@@ -226,7 +198,7 @@ impl Plan {
             }
             let span = match tr.get("span") {
                 None => 0,
-                v => time(v, &ctx, &format!("{path}/span"))?,
+                v => time_of(v, &ctx, &format!("{path}/span"))?,
             };
             let kind_name = tr.get("kind").and_then(Value::as_str).unwrap_or("cut");
             let mut kind = kinds::kind_of(kind_name, tr.get(kind_name), &path, &ctx)?;
@@ -371,11 +343,7 @@ impl Plan {
                 .get("camera")
                 .and_then(Value::as_str)
                 .and_then(|c| cameras.iter().position(|x| x.id == c)),
-            groups: doc
-                .get("items")
-                .and_then(Value::as_object)
-                .into_iter()
-                .flatten()
+            groups: entries_in(doc.get("items"))
                 .filter_map(|(id, item)| parallax_of(id, item))
                 .collect(),
             cameras,
@@ -558,7 +526,7 @@ impl Plan {
             Some(Value::Object(j)) if j.contains_key("glide") => {
                 Some(match j["glide"].get("span") {
                     None => FLICKS_PER_SECOND * 4 / 5,
-                    v => time(v, &ctx, &format!("{path}/join/glide/span"))?,
+                    v => time_of(v, &ctx, &format!("{path}/join/glide/span"))?,
                 })
             }
             Some(_) => return bad(format!("{path}/join")),
@@ -718,27 +686,18 @@ impl Plan {
         }
         match self.shot_at(cam, t) {
             Some(i) if t < self.shots[i].end => self.shot_pose(i, t, at),
-            Some(i) => Shown {
-                pose: self.shot_pose(i, self.shots[i].end, at).pose,
-                shot: Some(i),
-                stage: None,
-                dissolve: None,
-                moving: false,
-            },
-            None => Shown {
-                pose: camera.own.unwrap_or(Pose {
+            Some(i) => Shown::still(self.shot_pose(i, self.shots[i].end, at).pose, Some(i)),
+            None => {
+                let origin = Pose {
                     position: [0.0; 3],
                     target: [0.0; 3],
                     fov: 0.0,
                     view_width: 1.0,
                     roll: 0.0,
                     flat: true,
-                }),
-                shot: None,
-                stage: None,
-                dissolve: None,
-                moving: false,
-            },
+                };
+                Shown::still(camera.own.unwrap_or(origin), None)
+            }
         }
     }
 
@@ -747,14 +706,7 @@ impl Plan {
     pub(super) fn shot_pose(&self, i: usize, t: i64, at: &At) -> Shown {
         let s = &self.shots[i];
         if s.keyed {
-            let pose = (at.keyed)(s.camera).unwrap_or(s.framed);
-            return Shown {
-                pose,
-                shot: Some(i),
-                stage: None,
-                dissolve: None,
-                moving: false,
-            };
+            return Shown::still((at.keyed)(s.camera).unwrap_or(s.framed), Some(i));
         }
         let reduced_cut = at.reduced && !self.slow && !s.essential;
         let span = (s.end - s.start).max(1);
@@ -763,19 +715,12 @@ impl Plan {
         let mut pose = if reduced_cut && s.moves.animates() {
             // Under reduced motion a move cuts to its final framing at its midpoint, with a 200 ms
             // dissolve (Transport).
-            let mid = s.start + span / 2;
             let a = s.moved(&s.at_u(0.0), s.start, at.planted);
             let b = s.moved(&s.at_u(1.0), s.end, at.planted);
-            if (t - mid).abs() < DISSOLVE / 2 {
-                let mix = (t - (mid - DISSOLVE / 2)) as f64 / DISSOLVE as f64;
-                dissolve = Some((mix, a, b));
-            }
             moving = false;
-            if t < mid {
-                a
-            } else {
-                b
-            }
+            let (shown, faded) = cut_at(s.start + span / 2, &a, &b, t);
+            dissolve = faded;
+            shown
         } else if at.reduced && matches!(s.moves, Move::Slam) {
             s.framed
         } else {
@@ -849,7 +794,7 @@ impl Plan {
     /// The pose turned by the shot's shake: lattice noise of (t × hz, the shot's ID) on yaw and
     /// pitch, and on roll, never past `by` (Shot).
     pub(super) fn shaken(&self, s: &Shot, pose: &Pose, k: Shake, t: i64, at: &At) -> Pose {
-        let seed = fnv(&s.id);
+        let seed = fnv1a(&s.id);
         let x = if at.planted == Planted::ShakeFreshPerFrame {
             self.frame_of(t) as f64 + 0.5
         } else {
@@ -891,7 +836,7 @@ impl Plan {
     /// `by`, in an indexed look rounded to whole target pixels.
     pub(super) fn kicked(&self, cam: usize, pose: &Pose, t: i64, at: &At) -> Pose {
         let camera = &self.cameras[cam];
-        let seed = fnv(&camera.id);
+        let seed = fnv1a(&camera.id);
         let (mut ox, mut oy, mut by) = (0.0, 0.0, 0.0f64);
         for k in camera.kicks.iter().filter(|k| k.at <= t && t < k.at + k.s) {
             let u = (t - k.at) as f64 / k.s as f64;
@@ -1018,13 +963,7 @@ impl Plan {
             }
         }
         let path = format!("items/{}/params", camera.id);
-        let spec = Spec::read(
-            &deep_canvas::kinds::with_defaults("camera@1", params.as_object()?),
-            &path,
-        )
-        .ok()?;
-        let rig = spec.rig(&path).ok()?;
-        Some(Pose::of_core(&spec.pose(&rig, &Offsets::default())))
+        Pose::read(params.as_object()?, &path)
     }
 
     /// The index of the camera named `id`.
@@ -1037,15 +976,11 @@ impl Plan {
     /// shot's entry); `main` on a tie or where no other camera's shot has.
     pub fn showing(&self, doc: &Value, main: usize, t: i64) -> usize {
         let viewed = |id: &str| {
-            doc.get("items")
-                .and_then(Value::as_object)
-                .into_iter()
-                .flatten()
-                .any(|(_, i)| {
-                    ["/params/camera", "/params/view/camera"]
-                        .iter()
-                        .any(|p| i.pointer(p).and_then(Value::as_str) == Some(id))
-                })
+            entries_in(doc.get("items")).any(|(_, i)| {
+                ["/params/camera", "/params/view/camera"]
+                    .iter()
+                    .any(|p| i.pointer(p).and_then(Value::as_str) == Some(id))
+            })
         };
         let came_in = |c: usize| {
             let timeline = self
@@ -1091,16 +1026,8 @@ pub fn posed_with(doc: &Value, program: &Program, t: i64, at: i64) -> Option<Val
 
 pub fn posed_at(doc: &Value, t: i64, program: &Program, state: &State) -> Option<Value> {
     let shots = doc.get("shots")?.as_object()?;
-    let staged = doc
-        .get("controls")
-        .and_then(Value::as_object)
-        .is_some_and(|c| {
-            c.values().any(|c| {
-                c.get("stages")
-                    .and_then(Value::as_object)
-                    .is_some_and(|s| s.values().any(|s| s.get("shot").is_some()))
-            })
-        });
+    let staged = entries_in(doc.get("controls"))
+        .any(|(_, c)| entries_in(c.get("stages")).any(|(_, s)| s.get("shot").is_some()));
     if !shots.values().any(|s| s.get("start").is_some()) && !staged {
         return None;
     }

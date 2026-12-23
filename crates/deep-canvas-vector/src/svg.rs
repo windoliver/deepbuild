@@ -2252,19 +2252,13 @@ fn arc(
 
 /// The tight bounds `[x, y, w, h]` of verbs, its curves flattened within 0.001.
 pub fn bounds(verbs: &[Verb]) -> Option<[f64; 4]> {
-    let mut lo = [f64::INFINITY; 2];
-    let mut hi = [f64::NEG_INFINITY; 2];
     let moves = verbs.iter().filter_map(|v| match v {
-        Verb::Move(p) => Some(*p),
+        Verb::Move(p) => Some(p),
         _ => None,
     });
     let flat = path::flatten(verbs, 0.001);
-    for p in moves.chain(flat.iter().flat_map(|l| l.points.iter().copied())) {
-        for i in 0..2 {
-            lo[i] = lo[i].min(p[i]);
-            hi[i] = hi[i].max(p[i]);
-        }
-    }
+    let [lo, hi] =
+        deep_canvas::geometry_shape::bounds(moves.chain(flat.iter().flat_map(|l| &l.points)));
     lo[0]
         .is_finite()
         .then(|| [lo[0], lo[1], hi[0] - lo[0], hi[1] - lo[1]])

@@ -967,7 +967,7 @@ enum Feed {
     Unknown,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Default)]
 struct Val {
     text: Option<String>,
     looked_up: bool,
@@ -1326,6 +1326,10 @@ impl Reader {
             );
             cur.i += 1;
         }
+        self.touched(ctx, writes, reads);
+    }
+
+    fn touched(&mut self, ctx: &Ctx, writes: Vec<PathBuf>, reads: Vec<PathBuf>) {
         if !writes.is_empty() || !reads.is_empty() {
             self.runs.push(Run {
                 cwd: ctx.cwd.clone(),
@@ -1440,15 +1444,7 @@ impl Reader {
             for (name, value) in assigned {
                 ctx.vars.insert(name, value);
             }
-            if !writes.is_empty() || !reads.is_empty() {
-                self.runs.push(Run {
-                    cwd: ctx.cwd.clone(),
-                    writes,
-                    reads,
-                    scripted: ctx.scripted,
-                    ..Run::default()
-                });
-            }
+            self.touched(ctx, writes, reads);
             return Feed::Unknown;
         }
         let mut env = ctx.exported.clone();
@@ -1483,24 +1479,18 @@ impl Reader {
                     let set = match name.as_str() {
                         "HOME" if !ctx.vars.contains_key("HOME") => Some(Val {
                             text: Some(ctx.home.to_string_lossy().into_owned()),
-                            looked_up: false,
-                            glob: false,
+                            ..Val::default()
                         }),
                         "PWD" => Some(Val {
                             text: ctx.cwd.as_ref().map(|c| c.to_string_lossy().into_owned()),
-                            looked_up: false,
-                            glob: false,
+                            ..Val::default()
                         }),
                         _ => ctx.vars.get(name).cloned(),
                     };
                     let value = match (set, default) {
                         (Some(v), _) => v,
                         (None, Some(d)) => self.value(d, ctx),
-                        (None, None) => Val {
-                            text: None,
-                            looked_up: false,
-                            glob: false,
-                        },
+                        (None, None) => Val::default(),
                     };
                     looked_up |= value.looked_up;
                     match value.text {
@@ -1557,14 +1547,11 @@ impl Reader {
         inner.stdin = stdin;
         inner.exported = env.to_vec();
         for (name, value) in env {
-            inner.vars.insert(
-                name.clone(),
-                Val {
-                    text: Some(value.clone()),
-                    looked_up: false,
-                    glob: false,
-                },
-            );
+            let value = Val {
+                text: Some(value.clone()),
+                ..Val::default()
+            };
+            inner.vars.insert(name.clone(), value);
         }
         self.script(text, &mut inner);
     }
@@ -2381,7 +2368,7 @@ fn program(word: &Val) -> (String, bool) {
 }
 
 /// `dir` taken from `cwd`; None when it can't be known.
-fn within(cwd: &Option<PathBuf>, dir: &str) -> Option<PathBuf> {
+pub(crate) fn within(cwd: &Option<PathBuf>, dir: &str) -> Option<PathBuf> {
     let path = Path::new(dir);
     if path.is_absolute() {
         Some(path.to_path_buf())

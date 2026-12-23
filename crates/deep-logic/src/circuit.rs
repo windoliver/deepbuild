@@ -1,7 +1,10 @@
+use std::collections::BTreeMap;
+
 use serde_json::{json, Map, Value};
 
 use crate::first_party;
-use crate::piece::Item;
+use crate::judge::{default_of, f64_at, i32_at, At, Rule};
+use crate::piece::{unknown, Item};
 use crate::track::{Entry, Given};
 
 /// The most nodes and parts a circuit holds (a library's state is sized for them).
@@ -9,8 +12,6 @@ pub const NODES: usize = 64;
 pub const PARTS: usize = 128;
 /// The most frequencies its AC sources may run at (DC is one more).
 const FREQUENCIES: usize = 7;
-/// The first fails a rule reports.
-const SHOWN: usize = 16;
 
 /// A part's kind, by its code in the table.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -121,18 +122,12 @@ fn refusal(what: String, part: Option<&str>) -> Value {
 
 /// One of circuit@`major`'s constants, as its first-party pack gives it.
 pub fn constant(major: u32, path: &str) -> Option<f64> {
-    first_party::packs()
-        .iter()
-        .find_map(|p| p.pointer(&format!("/interfaces/circuit@{major}/constants/{path}")))
-        .and_then(Value::as_f64)
+    first_party::number(&format!("/interfaces/circuit@{major}/constants/{path}"))
 }
 
 pub fn build(v: &Value, major: u32, look: &Lookup) -> Result<Circuit, Vec<Value>> {
     let whole = |what: &str| vec![refusal(what.into(), None)];
-    if let Some(k) = v
-        .as_object()
-        .and_then(|o| o.keys().find(|k| !["nodes", "parts"].contains(&k.as_str())))
-    {
+    if let Some(k) = unknown(v, &["nodes", "parts"]) {
         return Err(whole(&format!("circuit has no field {k}")));
     }
     let (Some(nodes_v), Some(parts_v)) = (
@@ -582,7 +577,12 @@ fn part_of(
     let positive = |x: f64| x > 0.0;
     let at_least_0 = |x: f64| x >= 0.0;
     let any = |_: f64| true;
-    let text = |k: &str| p.get(k).and_then(Value::as_str).map(str::to_string);
+    let chosen = |key: &str, other: &str, (before, after): (&str, &str), what: &str| {
+        let name = p.get(key).and_then(Value::as_str).unwrap_or(other);
+        constant(major, &format!("{before}{name}{after}"))
+            .filter(|_| p.get(key).is_none_or(Value::is_string))
+            .ok_or_else(|| bad(format!("has {key} {name:?}: {what}")))
+    };
     let input = |k: &str, optional: bool| -> Result<Option<Src>, Value> {
         match p.get(k) {
             None if optional => Ok(None),
@@ -641,26 +641,14 @@ fn part_of(
         Kind::Switch | Kind::Connector => input_src = input("closed_by", false)?,
         Kind::Fuse => {
             x[0] = number("rating", None, &positive, "amperes, more than 0")?;
-            let curve = text("curve").unwrap_or_else(|| "fast".into());
-            x[1] = constant(major, &format!("curves/{curve}/tau"))
-                .filter(|_| p.get("curve").is_none_or(Value::is_string))
-                .ok_or_else(|| {
-                    bad(format!(
-                        "has curve {curve:?}: a fuse's curve is fast or slow"
-                    ))
-                })?;
+            let what = "a fuse's curve is fast or slow";
+            x[1] = chosen("curve", "fast", ("curves/", "/tau"), what)?;
             reset = input("reset_by", true)?;
         }
         Kind::Breaker => {
             x[0] = number("rating", None, &positive, "amperes, more than 0")?;
-            let curve = text("curve").unwrap_or_else(|| "B".into());
-            x[1] = constant(major, &format!("breaker/curves/{curve}/multiple"))
-                .filter(|_| p.get("curve").is_none_or(Value::is_string))
-                .ok_or_else(|| {
-                    bad(format!(
-                        "has curve {curve:?}: a breaker's curve is B, C or D"
-                    ))
-                })?;
+            let what = "a breaker's curve is B, C or D";
+            x[1] = chosen("curve", "B", ("breaker/curves/", "/multiple"), what)?;
             x[2] = constant(major, "breaker/tau/value").unwrap_or(f64::NAN);
             x[3] = constant(major, "breaker/heat_open/value").unwrap_or(f64::NAN);
             reset = input("reset_by", true)?;
@@ -694,14 +682,8 @@ fn part_of(
             target = measured("part")?;
             x[0] = number("length", None, &positive, "metres, more than 0")?;
             x[1] = number("area", None, &positive, "mm², more than 0")?;
-            let material = text("material").unwrap_or_else(|| "copper".into());
-            x[2] = constant(major, &format!("carriers/{material}/value"))
-                .filter(|_| p.get("material").is_none_or(Value::is_string))
-                .ok_or_else(|| {
-                    bad(format!(
-                        "has material {material:?}: a wire is copper or aluminium"
-                    ))
-                })?;
+            let what = "a wire is copper or aluminium";
+            x[2] = chosen("material", "copper", ("carriers/", "/value"), what)?;
         }
     }
     Ok(Part {
@@ -722,25 +704,6 @@ fn part_of(
 
 // ---------------------------------------------------------------------------------------------
 // The judge.
-
-/// An array the rules read: its byte offset in the write region and its element count.
-#[derive(Clone, Copy)]
-struct At(usize, usize);
-
-/// A rule's reading: whether it failed, and its first fails.
-#[derive(Default)]
-struct Rule(bool, Vec<Value>);
-impl Rule {
-    fn fail(&mut self, v: Value) {
-        self.0 = true;
-        if self.1.len() < SHOWN {
-            self.1.push(v);
-        }
-    }
-    fn json(&self, steps: i64) -> Value {
-        json!({"verdict": if self.0 { "FAIL" } else { "PASS" }, "steps": steps, "fails": self.1})
-    }
-}
 
 /// A fuse or a breaker as the judge follows it: its heat by the pack's curve from the library's
 /// rms current, the step its elements give it open, whether the library has it open, the current
@@ -801,7 +764,7 @@ pub struct Judge<'a> {
     rcds: Vec<Count>,
     held: Vec<Held>,
     /// Each control a set field reads: its value at each step it changes, by step.
-    controls: Map<String, Value>,
+    controls: BTreeMap<String, Vec<(i64, f64)>>,
     /// Whether every source runs at one frequency and phase, so every current is in phase or
     /// against it and an RCD's residual is the signed sum of its poles' rms currents.
     in_phase: bool,
@@ -813,17 +776,9 @@ pub struct Judge<'a> {
     range: Rule,
 }
 
-fn f64_at(b: &[u8], o: usize) -> f64 {
-    f64::from_le_bytes(b[o..o + 8].try_into().unwrap())
-}
-fn i32_at(b: &[u8], o: usize) -> i32 {
-    i32::from_le_bytes(b[o..o + 4].try_into().unwrap())
-}
-
 /// The value a control holds at each step its entries change it, as a library reads its slot:
 /// the last of the step's first 16 entries; `[[step, value]]` in step order.
 fn control_values(entries: &[Entry], name: &str, step: i64) -> Vec<(i64, f64)> {
-    let mut taken: Vec<(i64, u32, f64)> = Vec::new();
     let mut list: Vec<&Entry> = entries.iter().filter(|e| e.control == name).collect();
     list.sort_by_key(|e| (e.t, e.seq));
     let mut per: Vec<(i64, Vec<f64>)> = Vec::new();
@@ -835,10 +790,9 @@ fn control_values(entries: &[Entry], name: &str, step: i64) -> Vec<(i64, f64)> {
             _ => per.push((k, vec![v])),
         }
     }
-    for (k, vs) in per {
-        taken.push((k.max(0), 0, vs[vs.len().min(16) - 1]));
-    }
-    taken.into_iter().map(|(k, _, v)| (k, v)).collect()
+    per.into_iter()
+        .map(|(k, vs)| (k.max(0), vs[vs.len().min(16) - 1]))
+        .collect()
 }
 
 impl<'a> Judge<'a> {
@@ -856,14 +810,7 @@ impl<'a> Judge<'a> {
             format!("an item with circuit writes i, i_rms, p and energy (f64) and on (i32), {p} of each")
         };
         let need = |name: &str, ty: &str, n: usize| {
-            item.write(name)
-                .filter(|e| e.ty == ty)
-                .map(|e| {
-                    At(
-                        e.offset as usize,
-                        e.size as usize / if ty == "f64" { 8 } else { 4 },
-                    )
-                })
+            At::of(item, name, ty)
                 .filter(|a| a.1 >= n)
                 .ok_or_else(|| lacks.clone())
         };
@@ -879,14 +826,7 @@ impl<'a> Judge<'a> {
             rules
                 .pointer(&format!("/{rule}/{k}"))
                 .and_then(Value::as_f64)
-                .or_else(|| {
-                    first_party::packs()
-                        .iter()
-                        .find_map(|pk| {
-                            pk.pointer(&format!("/interfaces/{interface}/rules/{rule}/{k}"))
-                        })
-                        .and_then(Value::as_f64)
-                })
+                .or_else(|| default_of(&interface, rule, k))
         };
         // The step's length as a library solving once a step at the item's rate takes it: 1 ÷ per.
         let dt = 1.0 / (deep_canvas::grammar::FLICKS_PER_SECOND as f64 / item.step as f64);
@@ -914,13 +854,13 @@ impl<'a> Judge<'a> {
                 .enumerate()
                 .filter(move |(_, x)| x.kind == k)
         };
-        let mut controls = Map::new();
+        let mut controls = BTreeMap::new();
         let mut held = Vec::new();
         for (j, x) in circuit.parts.iter().enumerate() {
             for (f, s) in x.sets.iter().enumerate() {
                 let Some(s) = s else { continue };
                 if let Src::Control(c) = &s.src {
-                    controls.insert(c.clone(), json!(control_values(entries, c, item.step)));
+                    controls.insert(c.clone(), control_values(entries, c, item.step));
                 }
                 held.push(Held {
                     part: j,
@@ -931,13 +871,13 @@ impl<'a> Judge<'a> {
             }
         }
         let ac: Vec<&Part> = of(Kind::SourceAc).map(|(_, x)| x).collect();
-        let in_phase = of(Kind::SourceDc).next().is_none()
-            && ac.iter().all(|x| {
-                x.sets[1].is_none()
-                    && x.x[1].to_bits() == ac[0].x[1].to_bits()
-                    && x.x[3].to_bits() == ac[0].x[3].to_bits()
-            });
-        let in_phase = in_phase || ac.is_empty();
+        let in_phase = ac.is_empty()
+            || of(Kind::SourceDc).next().is_none()
+                && ac.iter().all(|x| {
+                    x.sets[1].is_none()
+                        && x.x[1].to_bits() == ac[0].x[1].to_bits()
+                        && x.x[3].to_bits() == ac[0].x[3].to_bits()
+                });
         Ok(Judge {
             circuit,
             dt,
@@ -1151,13 +1091,10 @@ impl<'a> Judge<'a> {
             let Some(s) = &x.sets[h.j] else { continue };
             h.given = match &s.src {
                 Src::Array { offset, .. } => f64_at(b, *offset),
-                Src::Control(name) => self.controls[name]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .rev()
-                    .find(|e| e[0].as_i64().is_some_and(|at| at <= k))
-                    .and_then(|e| e[1].as_f64())
+                Src::Control(name) => (self.controls[name].iter().rev())
+                    .find(|(at, _)| *at <= k)
+                    .map(|(_, v)| *v)
+                    .filter(|v| v.is_finite())
                     .unwrap_or(h.given),
             };
             if !h.given.is_finite() {

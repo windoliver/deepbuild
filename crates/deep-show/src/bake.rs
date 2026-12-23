@@ -5,28 +5,15 @@
 
 use std::sync::Arc;
 
-use deep_canvas::document::Issue;
+use deep_canvas::document::{elements_in, entries_in, Issue};
 use deep_canvas_media::analysis::spectrum::{self, Scale};
 use deep_canvas_media::analysis::{envelope, loudness, model, onsets};
 use deep_canvas_media::FLICKS;
 use serde_json::{json, Map, Value};
-use sha2::{Digest, Sha256};
 
 use crate::evidence;
 use crate::hub::Hub;
-
-fn hex(d: impl AsRef<[u8]>) -> String {
-    d.as_ref().iter().map(|b| format!("{b:02x}")).collect()
-}
-
-/// A reading in the reply: a finite number, or null for −∞ (a silent window).
-pub(crate) fn reading(x: f64) -> Value {
-    if x.is_finite() {
-        json!(x)
-    } else {
-        Value::Null
-    }
-}
+use crate::mixdown::pcm_bytes;
 
 /// Each channel's BS.1770 weight: from `channels` (`{azimuth, elevation}` or `"lfe"`), or, with
 /// none given, by count (5: L R C Ls Rs; 6: L R C LFE Ls Rs; otherwise 1 each).
@@ -97,7 +84,7 @@ impl Hub<'_> {
         };
         let planted = self.scenario.module_planted.clone();
         let planted = |p: &str| planted.as_deref() == Some(p);
-        let pcm_sha = hex(Sha256::digest(pcm_bytes(&pcm)));
+        let pcm_sha = evidence::sha256_hex(&pcm_bytes(&pcm));
         let mut out = Map::new();
         match kind {
             "spectrum" => match spectrum_fields(b) {
@@ -122,17 +109,16 @@ impl Hub<'_> {
                 } else {
                     l.true_peak
                 };
-                let series = |v: &[f64]| Value::Array(v.iter().map(|x| reading(*x)).collect());
                 out.extend([
                     ("tp_oversample".into(), json!(oversample)),
-                    ("integrated".into(), reading(l.integrated)),
-                    ("range".into(), reading(l.range)),
-                    ("true_peak".into(), reading(true_peak)),
-                    ("sample_peak".into(), reading(l.sample_peak)),
-                    ("momentary_max".into(), reading(l.momentary_max)),
-                    ("short_term_max".into(), reading(l.short_term_max)),
-                    ("momentary".into(), series(&l.momentary)),
-                    ("short_term".into(), series(&l.short_term)),
+                    ("integrated".into(), json!(l.integrated)),
+                    ("range".into(), json!(l.range)),
+                    ("true_peak".into(), json!(true_peak)),
+                    ("sample_peak".into(), json!(l.sample_peak)),
+                    ("momentary_max".into(), json!(l.momentary_max)),
+                    ("short_term_max".into(), json!(l.short_term_max)),
+                    ("momentary".into(), json!(l.momentary)),
+                    ("short_term".into(), json!(l.short_term)),
                 ]);
             }
             "envelope" => {
@@ -219,7 +205,7 @@ impl Hub<'_> {
             Ok(p) => p,
             Err(e) => return e,
         };
-        let pcm_sha = hex(Sha256::digest(pcm_bytes(&pcm)));
+        let pcm_sha = evidence::sha256_hex(&pcm_bytes(&pcm));
         let Some(record) = b.get("record").and_then(Value::as_str) else {
             if evidence::put(&self.scenario.evidence, &pcm_bytes(&pcm)).is_err() {
                 return json!({"code": "store_failed", "what": "pcm"});
@@ -432,12 +418,7 @@ impl Hub<'_> {
         for (id, at, r) in &records {
             let phonemes = r.get("words").and_then(Value::as_array).and_then(|ws| {
                 ws.iter()
-                    .flat_map(|w| {
-                        w.get("phonemes")
-                            .and_then(Value::as_array)
-                            .into_iter()
-                            .flatten()
-                    })
+                    .flat_map(|w| elements_in(w.get("phonemes")))
                     .map(|p| {
                         Some((
                             p.get("p")?.as_str()?,
@@ -471,11 +452,6 @@ impl Hub<'_> {
     }
 }
 
-/// Interleaved f32 PCM as the little-endian bytes its hash is of, and a model job's `pcm` input.
-fn pcm_bytes(pcm: &[f32]) -> Vec<u8> {
-    pcm.iter().flat_map(|x| x.to_le_bytes()).collect()
-}
-
 /// A bake's reply: its readings, the readings' hash, and what they were read from.
 fn sealed(
     mut out: Map<String, Value>,
@@ -496,7 +472,7 @@ fn sealed(
         ("channels".into(), json!(channels)),
         (
             "sha256".into(),
-            json!(hex(Sha256::digest(readings.as_bytes()))),
+            json!(evidence::sha256_hex(readings.as_bytes())),
         ),
     ]);
     json!({"bake": out})
@@ -593,7 +569,7 @@ fn spectrum_bake(
     out.extend([
         (
             "key".into(),
-            json!(hex(Sha256::digest(key.to_string().as_bytes()))),
+            json!(evidence::sha256_hex(key.to_string().as_bytes())),
         ),
         ("rate".into(), json!(f.rate)),
         ("scale".into(), json!(scale_name)),
@@ -618,10 +594,7 @@ fn spectrum_bake(
 /// f64 element per band, a step every 1 ÷ rate s from step 0, each step the runs of bands its
 /// row changed.
 fn array_of(bake: &Value) -> Value {
-    let rows: Vec<&Vec<Value>> = bake["rows"]
-        .as_array()
-        .into_iter()
-        .flatten()
+    let rows: Vec<&Vec<Value>> = elements_in(bake.get("rows"))
         .filter_map(|r| r["levels"].as_array())
         .collect();
     let mut steps = Vec::new();
@@ -698,18 +671,14 @@ impl Hub<'_> {
     /// #503: each declared spectrum's bands, from the bakes [`Hub::bake_declared`] kept, as the
     /// form's array `spectrum.<bake ID>`, which the core's column view reads.
     pub(crate) fn inline_spectra(&self, form: &mut Value) {
-        let found: Vec<(String, Arc<Value>)> = (form
-            .get("bakes")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten())
-        .filter_map(|(id, b)| {
-            Some((
-                format!("spectrum.{id}"),
-                self.gate.spectra.get(&self.baked_as(b))?.clone(),
-            ))
-        })
-        .collect();
+        let found: Vec<(String, Arc<Value>)> = entries_in(form.get("bakes"))
+            .filter_map(|(id, b)| {
+                Some((
+                    format!("spectrum.{id}"),
+                    self.gate.spectra.get(&self.baked_as(b))?.clone(),
+                ))
+            })
+            .collect();
         if let (false, Some(doc)) = (found.is_empty(), form.as_object_mut()) {
             let arrays = doc.entry("arrays").or_insert_with(|| json!({}));
             for (name, array) in found {

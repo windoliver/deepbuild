@@ -5,9 +5,7 @@ use std::sync::Arc;
 use deep_text::Shaped;
 
 use super::app::App;
-use super::element::{
-    Element, ElementId, GlobalElementId, InspectorElementId, IntoElement, SharedString,
-};
+use super::element::{Element, GlobalElementId, InspectorElementId, IntoElement, SharedString};
 use super::geometry::{px, Bounds, Pixels, Size};
 use super::layout::{AvailableSpace, LayoutId};
 use super::style::{Style, TextStyle};
@@ -28,10 +26,6 @@ pub struct TextLayout {
 impl Element for Text {
     type RequestLayoutState = TextLayout;
     type PrepaintState = ();
-
-    fn id(&self) -> Option<ElementId> {
-        None
-    }
 
     fn request_layout(
         &mut self,

@@ -17,8 +17,8 @@ use super::rules::{State, Then, PLAYING, QUIT};
 use super::{level_words, Kind, Shell, PAUSE};
 use crate::piece::{check_in, History, Piece};
 use crate::play::{full, piece_of};
-use crate::track::{Entry, Given};
-use crate::world::{track_of, Record, World};
+use crate::track::Entry;
+use crate::world::{Failed, Record, World};
 use crate::Planted;
 
 /// What the replica gives the shell: each screen's evaluated boxes at a size, and frames drawn by the canvas.
@@ -357,23 +357,17 @@ impl<'a> Run<'a> {
     fn scroll(&mut self, s: usize, from: [f64; 2], to: [f64; 2]) {
         let items = self.items(s).unwrap_or_default();
         let depth = self.state.depth();
-        let lists: Vec<String> = self.shell.screens[s]
-            .controls
-            .iter()
-            .filter(|c| c.row.is_some())
-            .map(|c| c.item.clone())
-            .collect();
-        for item in lists {
-            let (Some(list), Some(at)) = (self.list(s, &item), items.get(&item)) else {
+        for item in self.shell.screens[s].lists() {
+            let (Some(list), Some(at)) = (self.list(s, item), items.get(item)) else {
                 continue;
             };
             if !inside(at, from) {
                 continue;
             }
             let (_, ky) = scale(list.frame, at);
-            let o = self.offset(depth, &item);
+            let o = self.offset(depth, item);
             let moved = list.clamp([o[0], o[1] - (to[1] - from[1]) / ky]);
-            self.offsets.insert((depth, item), moved);
+            self.offsets.insert((depth, item.to_string()), moved);
             return;
         }
     }
@@ -471,14 +465,7 @@ impl<'a> Run<'a> {
             .map(|c| items.get(&c.item).copied())
             .collect();
         let mut order = focus::order(screen, &boxes);
-        let mut lists: Vec<&str> = screen
-            .controls
-            .iter()
-            .filter(|c| c.row.is_some())
-            .map(|c| c.item.as_str())
-            .collect();
-        lists.dedup();
-        for list in lists {
+        for list in screen.lists() {
             let at: Vec<usize> = (0..order.len())
                 .filter(|k| {
                     let c = &screen.controls[order[*k]];
@@ -593,6 +580,12 @@ impl<'a> Run<'a> {
         Some((b, focus::step(&order, &enabled, None, true)?))
     }
 
+    fn hit(&mut self, s: usize, p: [f64; 2]) -> Option<(usize, Box4)> {
+        let boxes = self.control_boxes(s).into_iter().zip(self.enabled(s));
+        let mut last_first = boxes.enumerate().rev();
+        last_first.find_map(|(i, (at, on))| Some((i, at.filter(|b| on && inside(b, p))?)))
+    }
+
     /// One input, applied at this step.
     fn input(&mut self, input: &Input) -> Then {
         self.device = Some(input.device());
@@ -685,17 +678,13 @@ impl<'a> Run<'a> {
                 Then::Nothing
             }
             Input::Tap(p) => {
-                let boxes = self.control_boxes(s);
-                let enabled = self.enabled(s);
-                let hit = (0..boxes.len())
-                    .rev()
-                    .find(|i| enabled[*i] && boxes[*i].is_some_and(|b| inside(&b, *p)));
-                let Some(i) = hit else { return Then::Nothing };
-                let c = self.shell.screens[s].controls[i].clone();
-                let b = boxes[i].expect("a hit box");
+                let Some((i, b)) = self.hit(s, *p) else {
+                    return Then::Nothing;
+                };
+                let c = &self.shell.screens[s].controls[i];
                 match c.kind {
                     Kind::Press | Kind::Toggle => self.activate(s, i, None),
-                    Kind::Slider => self.activate(s, i, Some(along(&c, &b, p[0]))),
+                    Kind::Slider => self.activate(s, i, Some(along(c, &b, p[0]))),
                     Kind::Choice => {
                         let n = c.options.len().max(1);
                         let k = (((p[0] - b[0]) / b[2]).clamp(0.0, 0.999_999) * n as f64).floor();
@@ -708,16 +697,10 @@ impl<'a> Run<'a> {
                 let (Some(first), Some(last)) = (points.first(), points.last()) else {
                     return Then::Nothing;
                 };
-                let boxes = self.control_boxes(s);
-                let enabled = self.enabled(s);
-                let hit = (0..boxes.len())
-                    .rev()
-                    .find(|i| enabled[*i] && boxes[*i].is_some_and(|b| inside(&b, *first)));
-                if let Some(i) = hit {
-                    let c = self.shell.screens[s].controls[i].clone();
+                if let Some((i, b)) = self.hit(s, *first) {
+                    let c = &self.shell.screens[s].controls[i];
                     if matches!(c.kind, Kind::Slider | Kind::DragAlong) {
-                        let b = boxes[i].expect("a hit box");
-                        return self.activate(s, i, Some(along(&c, &b, last[0])));
+                        return self.activate(s, i, Some(along(c, &b, last[0])));
                     }
                 }
                 self.scroll(s, *first, *last);
@@ -829,18 +812,14 @@ impl<'a> Run<'a> {
             }
         }
         for (name, _, v) in &given {
-            entries.push(setting_entry(name, 0, 0, *v));
+            let read = crate::piece::setting_read(name);
+            entries.push(Entry::by("shell", 0, read, *v));
         }
         let mut rec = Record::default();
-        let world = World::new(
-            piece.clone(),
-            track_of(&entries),
-            false,
-            Planted::default(),
-            &mut rec,
-            None,
-        )
-        .map_err(|e| super::refused("refused", format!("{words}: {e:?}"), json!({"level": l})))?;
+        let world =
+            World::fresh(&piece, &entries, false, Planted::default(), &mut rec).map_err(|e| {
+                super::refused("refused", format!("{words}: {e:?}"), json!({"level": l}))
+            })?;
         let step = piece.items.first().map_or(STEP, |i| i.step);
         let ids = piece.items.iter().map(|i| i.id.clone()).collect();
         let actions = actions_of(doc);
@@ -871,36 +850,20 @@ impl<'a> Run<'a> {
         let Some(level) = self.level.as_mut() else {
             return Ok(());
         };
+        let refused = |e: Failed| json!({"ok": false, "code": "refused", "what": format!("{e:?}")});
         let k = level.steps;
         for (name, i, last) in &mut level.given {
             let now = self.state.custom[*i];
             if now != *last {
-                let key = crate::piece::setting_read(name);
-                let seq = level.world.track.get(&key).map_or(0, Vec::len) as u32;
-                level
-                    .world
-                    .append(setting_entry(name, k * level.step, seq, now))
-                    .map_err(
-                        |e| json!({"ok": false, "code": "refused", "what": format!("{e:?}")}),
-                    )?;
+                let read = crate::piece::setting_read(name);
+                let entry = Entry::by("shell", k * level.step, read, now);
+                level.world.push(entry).map_err(refused)?;
                 *last = now;
             }
         }
         for (control, value) in std::mem::take(&mut level.pending) {
-            let seq = level.world.track.get(&control).map_or(0, Vec::len) as u32;
-            level
-                .world
-                .append(Entry {
-                    t: k * level.step,
-                    seq,
-                    control,
-                    value: Given::Number(value),
-                    writer: "you".into(),
-                    player: 1,
-                    as_of: None,
-                    arrived: 0,
-                })
-                .map_err(|e| json!({"ok": false, "code": "refused", "what": format!("{e:?}")}))?;
+            let entry = Entry::by("you", k * level.step, control, value);
+            level.world.push(entry).map_err(refused)?;
         }
         level.world.run_through(k * level.step, &mut level.rec);
         level.rec.steps.clear();
@@ -1251,13 +1214,7 @@ impl<'a> Run<'a> {
         if let Some(f) = focused.filter(|f| controls[*f].row.is_none()) {
             drawing.extend(self.ring(s, f));
         }
-        let mut lists: Vec<&str> = controls
-            .iter()
-            .filter(|c| c.row.is_some())
-            .map(|c| c.item.as_str())
-            .collect();
-        lists.dedup();
-        for (n, item) in lists.into_iter().enumerate() {
+        for (n, item) in shell.screens[s].lists().into_iter().enumerate() {
             let Some(list) = self.list(s, item) else {
                 continue;
             };
@@ -1326,19 +1283,6 @@ impl Run<'_> {
                 )
             })
             .collect()
-    }
-}
-
-fn setting_entry(name: &str, t: i64, seq: u32, v: f64) -> Entry {
-    Entry {
-        t,
-        seq,
-        control: crate::piece::setting_read(name),
-        value: Given::Number(v),
-        writer: "shell".into(),
-        player: 1,
-        as_of: None,
-        arrived: 0,
     }
 }
 

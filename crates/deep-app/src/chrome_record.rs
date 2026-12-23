@@ -5,32 +5,13 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use block2::RcBlock;
-use objc2::encode::{Encode, Encoding, RefEncode};
+use objc2::encode::{Encoding, RefEncode};
 use objc2::rc::{autoreleasepool, Retained};
 use objc2::runtime::{AnyObject, Bool};
 use objc2::{class, msg_send};
 use objc2_foundation::{NSError, NSNumber, NSString, NSURL};
 
-#[repr(C)]
-#[derive(Clone, Copy)]
-struct CMTime {
-    value: i64,
-    timescale: i32,
-    flags: u32,
-    epoch: i64,
-}
-
-unsafe impl Encode for CMTime {
-    const ENCODING: Encoding = Encoding::Struct(
-        "?",
-        &[
-            Encoding::LongLong,
-            Encoding::Int,
-            Encoding::UInt,
-            Encoding::LongLong,
-        ],
-    );
-}
+use crate::devices::CMTime;
 
 #[repr(C)]
 struct CVBuffer {

@@ -152,25 +152,6 @@ pub(crate) fn grid(
     Some(outline.collect())
 }
 
-/// #1498: the selected cells, outlined over the grid in `color`, a row's run at a time.
-pub(crate) fn grid_outline(outline: &[[u16; 3]], color: Hsla) -> Vec<Div> {
-    outline
-        .iter()
-        .map(|&[from, y, to]| {
-            let at = crate::cells::grid(f32::from(from), f32::from(y));
-            let size = crate::cells::grid(f32::from(to - from + 1), 1.);
-            div()
-                .absolute()
-                .left(at.width)
-                .top(at.height)
-                .w(size.width)
-                .h(size.height)
-                .border(crate::chrome::sizes().hairline)
-                .border_color(color)
-        })
-        .collect()
-}
-
 pub(crate) fn grid_selection(outline: &[[u16; 3]], color: Hsla) -> Canvas<()> {
     let outline = outline.to_vec();
     let paint = move |grid: Bounds<Pixels>, (), window: &mut Window, _: &mut App| {
@@ -304,10 +285,6 @@ impl Element for Outlined {
 
     fn id(&self) -> Option<ElementId> {
         Some(self.id.clone())
-    }
-
-    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
-        None
     }
 
     fn request_layout(

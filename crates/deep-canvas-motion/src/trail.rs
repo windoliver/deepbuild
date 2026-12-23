@@ -18,6 +18,7 @@ use std::collections::BTreeMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::{Arc, Mutex};
 
+use deep_canvas::document::entries_in;
 use deep_canvas::grammar::FLICKS_PER_SECOND;
 use serde_json::{json, Map, Value};
 
@@ -105,11 +106,7 @@ impl PartialEq for Bakes {
 }
 
 fn bad<T>(path: &str) -> Result<T, Refused> {
-    Err(Refused {
-        code: "out_of_range",
-        path: path.to_string(),
-        detail: None,
-    })
+    Err(Refused::new("out_of_range", path))
 }
 
 /// The item's trail, or `None` when it has none; a field out of its range is refused, naming it.
@@ -214,11 +211,7 @@ fn transport(program: &Program) -> (i64, Option<i64>) {
 /// `{marker}`, a marker's start.
 fn from_of(program: &Program, from: &Value, path: &str) -> Result<i64, Refused> {
     let markers = &program.motion.markers;
-    let unresolved = || Refused {
-        code: "ref_unresolved",
-        path: path.to_string(),
-        detail: None,
-    };
+    let unresolved = || Refused::new("ref_unresolved", path);
     match from {
         Value::Null => Ok(transport(program).0),
         Value::Object(m) => m
@@ -455,13 +448,9 @@ fn dragged(doc: &Map<String, Value>, of: &str) -> Option<String> {
 /// span past the logic bake's oldest step, each refused naming the trail or the moved item.
 pub fn rule(doc: &Value, id: &str, item: &Value) -> Vec<deep_canvas::registry::Raised> {
     let path = format!("items/{id}/params");
-    let raised = |r: Refused| deep_canvas::registry::Raised {
-        actual: None,
-        code: r.code,
-        severity: "error",
-        what: format!("{id}'s trail: {}", r.path),
-        path: r.path,
-        fix_ops: None,
+    let raised = |r: Refused| {
+        let what = format!("{id}'s trail: {}", r.path);
+        deep_canvas::registry::Raised::error(r.code, r.path, what)
     };
     let trail = match read(&item["params"], &path) {
         Ok(Some(t)) => t,
@@ -472,11 +461,10 @@ pub fn rule(doc: &Value, id: &str, item: &Value) -> Vec<deep_canvas::registry::R
         return Vec::new();
     };
     if let Some(moved) = dragged(map, &trail.of) {
-        return vec![raised(Refused {
-            code: "out_of_range",
-            path: format!("items/{moved}"),
-            detail: None,
-        })];
+        return vec![raised(Refused::new(
+            "out_of_range",
+            format!("items/{moved}"),
+        ))];
     }
     // #265: read from the document, since a host checks before it bakes the logic arrays the
     // program's drivers read.
@@ -546,15 +534,9 @@ pub fn logic_moved(doc: &Map<String, Value>, of: &str) -> bool {
             .and_then(|o| items.get(o)?.get("kind")?.as_str())
             .is_some_and(|k| k.starts_with("logic"))
     };
-    let drivers = doc.get("drivers").and_then(Value::as_object);
-    drivers.into_iter().flatten().any(|(_, d)| {
+    entries_in(doc.get("drivers")).any(|(_, d)| {
         let target = d.get("target").and_then(Value::as_str).unwrap_or("");
-        let reads = (d
-            .get("vars")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten())
-        .any(|(_, v)| logic(v));
+        let reads = entries_in(d.get("vars")).any(|(_, v)| logic(v));
         reads
             && chain
                 .iter()

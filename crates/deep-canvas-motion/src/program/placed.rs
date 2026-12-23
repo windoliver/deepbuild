@@ -13,11 +13,10 @@ impl Program {
             self.fields.iter_mut().find(|f| f.slot == slot),
         ) {
             if f.shape.as_ref().is_some_and(|s| *s != p.structure) {
-                return Err(Refused {
-                    code: "bad_type",
-                    path: format!("clips/{clip}/channels/{}/keys", channel.id),
-                    detail: None,
-                });
+                return Err(Refused::new(
+                    "bad_type",
+                    format!("clips/{clip}/channels/{}/keys", channel.id),
+                ));
             }
             f.shape = Some(p.structure.clone());
         }

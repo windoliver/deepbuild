@@ -151,14 +151,8 @@ fn filters(
     inputs.insert("t".into(), Val::N(Sc::F32, vec![t]));
     inputs.insert("seed".into(), Val::N(Sc::U32, vec![f64::from(seed)]));
     let env = Env {
-        t,
-        seed,
-        clip: [0.0; 16],
-        inverse_clip: [0.0; 16],
-        eye: [0.0; 4],
-        inputs,
-        textures: images.clone(),
         normals: [[0.0, 0.0, 1.0]; 3],
+        ..Env::new(t, seed, inputs, images.clone())
     };
     interp::filters::filters(c, &env, samples)
 }

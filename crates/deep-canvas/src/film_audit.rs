@@ -6,6 +6,8 @@
 
 use serde_json::Value;
 
+use crate::document::NUMBER_WORDS;
+
 /// The film audit's check kind.
 pub const FILM_AUDIT: &str = "film.audit";
 /// The flicker check's kind.
@@ -277,41 +279,6 @@ pub fn quoted(source: &str, quote: &str) -> bool {
     let q = words(quote);
     !q.is_empty() && words(source).contains(&q)
 }
-
-/// Number words, as the document check reads them (Honest numbers), with their values.
-const NUMBER_WORDS: [(&str, f64); 31] = [
-    ("zero", 0.0),
-    ("one", 1.0),
-    ("two", 2.0),
-    ("three", 3.0),
-    ("four", 4.0),
-    ("five", 5.0),
-    ("six", 6.0),
-    ("seven", 7.0),
-    ("eight", 8.0),
-    ("nine", 9.0),
-    ("ten", 10.0),
-    ("eleven", 11.0),
-    ("twelve", 12.0),
-    ("thirteen", 13.0),
-    ("fourteen", 14.0),
-    ("fifteen", 15.0),
-    ("sixteen", 16.0),
-    ("seventeen", 17.0),
-    ("eighteen", 18.0),
-    ("nineteen", 19.0),
-    ("twenty", 20.0),
-    ("thirty", 30.0),
-    ("forty", 40.0),
-    ("fifty", 50.0),
-    ("sixty", 60.0),
-    ("seventy", 70.0),
-    ("eighty", 80.0),
-    ("ninety", 90.0),
-    ("hundred", 100.0),
-    ("thousand", 1000.0),
-    ("dozen", 12.0),
-];
 
 /// The numbers a text shows, as the document check reads them: each run of digits, with a
 /// decimal point or thousands commas inside it, and each number word, in order, as written.

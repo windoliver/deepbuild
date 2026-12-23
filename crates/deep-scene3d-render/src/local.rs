@@ -49,8 +49,6 @@ pub struct Planted {
     pub unsnapped: bool,
     /// A cascade's box isn't grown by the penumbra's reach.
     pub no_reach: bool,
-    /// The soft filter's disk rotation also hashes the frame number.
-    pub noise_from_frame: bool,
     /// The filter disk is sized in the cascade's own texels.
     pub filter_in_texels: bool,
     pub sun_acne: bool,

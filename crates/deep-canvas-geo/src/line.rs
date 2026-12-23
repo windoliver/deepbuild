@@ -1,3 +1,4 @@
+use deep_canvas::camera::{dot, length};
 use deep_canvas::ops;
 
 use crate::projection::{wrapped, Projection};
@@ -41,14 +42,6 @@ pub fn lon_lat([x, y, z]: [f64; 3]) -> [f64; 2] {
         ops::deg(ops::atan2(x, z)),
         ops::deg(ops::atan2(y, ops::hypot(x, z))),
     ]
-}
-
-fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-
-fn length(a: [f64; 3]) -> f64 {
-    ops::sqrt(dot(a, a))
 }
 
 fn across(a: [f64; 3], toward: [f64; 3]) -> Option<[f64; 3]> {

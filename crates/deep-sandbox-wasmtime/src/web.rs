@@ -81,13 +81,8 @@ pub enum Val {
 }
 
 /// The value types the program declares: each exported global's, by export name.
-#[derive(Clone, Default)]
-struct Types {
-    globals: HashMap<String, ValType>,
-}
-
-fn types(bytes: &[u8]) -> Types {
-    let mut out = Types::default();
+fn types(bytes: &[u8]) -> HashMap<String, ValType> {
+    let mut out = HashMap::new();
     // The global index space: imported globals first, then the module's own.
     let mut defined: Vec<ValType> = Vec::new();
     let mut exports: Vec<(String, u32)> = Vec::new();
@@ -117,7 +112,7 @@ fn types(bytes: &[u8]) -> Types {
     }
     for (name, index) in exports {
         if let Some(t) = defined.get(index as usize) {
-            out.globals.insert(name, *t);
+            out.insert(name, *t);
         }
     }
     out
@@ -153,7 +148,7 @@ fn message(e: &JsValue) -> String {
 /// A program instantiated once; calls run in turn on its memory and globals.
 pub struct Runner {
     exports: Object,
-    types: Types,
+    types: HashMap<String, ValType>,
     map: Vec<Entry>,
     shift: i64,
     written: bool,
@@ -260,12 +255,7 @@ impl Runner {
     pub fn global(&mut self, name: &str) -> Option<Val> {
         let g = self.export(name)?;
         let v = Reflect::get(&g, &"value".into()).ok()?;
-        let t = self
-            .types
-            .globals
-            .get(name)
-            .copied()
-            .unwrap_or(ValType::I32);
+        let t = self.types.get(name).copied().unwrap_or(ValType::I32);
         from_js(&v, t)
     }
 

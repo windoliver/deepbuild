@@ -7,18 +7,16 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use deep_canvas::document::frame_rate_of;
-use deep_canvas::schedule::{default_view, Scheduler, Session as DocSession};
+use deep_canvas::schedule::default_view;
 use deep_canvas::time as clock;
 use deep_canvas_media::captions::{self, Block, Caption, Limits, Timing};
 use deep_canvas_media::mix::{Gain, Strip};
 use deep_canvas_media::{direction, doc as media_doc, heard, marks, script, FLICKS};
 use serde_json::{json, Value};
-use sha2::{Digest, Sha256};
 
 use crate::evidence;
 use crate::hub::Hub;
-use crate::mixdown::sample_at;
+use crate::mixdown::{pcm_bytes, sample_at};
 
 #[path = "heard.rs"]
 pub(crate) mod heard_back;
@@ -27,10 +25,6 @@ mod profiles;
 
 /// The job kind whose record holds a recording's words.
 const WORDS: &str = "bake.words";
-
-fn hex(d: impl AsRef<[u8]>) -> String {
-    d.as_ref().iter().map(|b| format!("{b:02x}")).collect()
-}
 
 /// One line of a script, as compiled.
 pub(crate) struct Line {
@@ -149,10 +143,13 @@ impl Hub<'_> {
         if let Some(o) = read.as_object_mut() {
             o.remove("spoken");
         }
-        let key = hex(Sha256::digest(format!(
-            "{read}\n{}\n{late}",
-            doc.get("assets").unwrap_or(&Value::Null)
-        )));
+        let key = evidence::sha256_hex(
+            format!(
+                "{read}\n{}\n{late}",
+                doc.get("assets").unwrap_or(&Value::Null)
+            )
+            .as_bytes(),
+        );
         if let Some(found) = self.media.scripts.get(&key) {
             return Some(found.clone());
         }
@@ -200,14 +197,7 @@ impl Hub<'_> {
             let str_of = |k: &str| l.get(k).and_then(Value::as_str).map(str::to_string);
             let text = str_of("text").unwrap_or_default();
             let kind = l.get("kind").and_then(Value::as_str).unwrap_or("speech");
-            let names: Vec<String> = l
-                .get("names")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-                .filter_map(Value::as_str)
-                .map(str::to_string)
-                .collect();
+            let names = crate::strings_in(l.get("names"));
             let mut line = Line {
                 id: id.to_string(),
                 text,
@@ -442,8 +432,8 @@ impl Hub<'_> {
             .unwrap_or_default()
             .to_string();
         let (rate, channels, pcm) = self.pcm(&sha)?;
-        let bytes: Vec<u8> = pcm.iter().flat_map(|x| x.to_le_bytes()).collect();
-        let pcm_sha = hex(Sha256::digest(&bytes));
+        let bytes = pcm_bytes(&pcm);
+        let pcm_sha = evidence::sha256_hex(&bytes);
         let end =
             ((pcm.len() / channels.max(1)) as i128 * FLICKS as i128 / rate.max(1) as i128) as i64;
         let r#in = media_doc::time(doc, rec.get("in")).unwrap_or(0);
@@ -451,14 +441,7 @@ impl Hub<'_> {
             None => end,
             v => media_doc::time(doc, v).unwrap_or(end),
         };
-        let attached: Vec<String> = asset
-            .get("attached")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_str)
-            .map(str::to_string)
-            .collect();
+        let attached = crate::strings_in(asset.get("attached"));
         let records: Vec<(String, Value)> = attached
             .iter()
             .filter_map(|r| {
@@ -505,14 +488,11 @@ impl Hub<'_> {
                 let frames = (pcm.len() / ch) as i64;
                 let first = sample_at(r#in, rate).clamp(0, frames) as usize;
                 let last = (sample_at(out, rate).clamp(0, frames) as usize).max(first);
-                let own: Vec<u8> = pcm[first * ch..last * ch]
-                    .iter()
-                    .flat_map(|x| x.to_le_bytes())
-                    .collect();
+                let own = pcm_bytes(&pcm[first * ch..last * ch]);
                 marked = Some(Marked {
                     words: script::counted(&words, 0, r#in, out),
                     records: records.iter().map(|(_, r)| r.clone()).collect(),
-                    own_pcm: hex(Sha256::digest(&own)),
+                    own_pcm: evidence::sha256_hex(&own),
                 });
             }
         }
@@ -720,10 +700,7 @@ impl Hub<'_> {
         let frame = match &view {
             Some(v) => v.frame,
             None => {
-                let (p, q) = doc
-                    .get("transport")
-                    .and_then(frame_rate_of)
-                    .unwrap_or((60, 1));
+                let (p, q) = crate::time::rate_of(doc);
                 clock::frame_length(p, q).unwrap_or(FLICKS / 60)
             }
         };
@@ -774,9 +751,7 @@ impl Hub<'_> {
         if let Some(look) = doc.get("look") {
             layer["look"] = look.clone();
         }
-        let mut sched = Scheduler::new(&self.startup.sealed, self.options());
-        let mut session: DocSession = self.new_session(&layer);
-        session.load(&mut sched, &layer);
+        let (mut sched, mut session) = self.loaded(&layer);
         session.frame(&mut sched, 0, &default_view(&layer));
         let painted = crate::frames::drawing_of(&sched, &session)?;
         let drawn = Arc::new(
@@ -826,10 +801,13 @@ impl Hub<'_> {
             .map_or(0, |_| (t - caption.start).clamp(0, entrance));
         let plant = self.scenario.module_planted.as_deref()
             == Some(crate::caption_design::PLATE_IN_TEXT_ROLE);
-        let key = hex(Sha256::digest(format!(
-            "{text}\n{block}\n{rect:?}\n{w}x{h}\n{}\n{into}/{entrance}\n{plant}",
-            doc.get("look").unwrap_or(&Value::Null)
-        )));
+        let key = evidence::sha256_hex(
+            format!(
+                "{text}\n{block}\n{rect:?}\n{w}x{h}\n{}\n{into}/{entrance}\n{plant}",
+                doc.get("look").unwrap_or(&Value::Null)
+            )
+            .as_bytes(),
+        );
         let font = block.get("font").and_then(Value::as_str).unwrap_or("body");
         if let Some(d) = &design {
             let role = block.get("plate").and_then(Value::as_str);

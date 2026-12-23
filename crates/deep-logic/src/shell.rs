@@ -103,6 +103,15 @@ pub struct Screen {
     pub modal: bool,
 }
 
+impl Screen {
+    fn lists(&self) -> Vec<&str> {
+        let rows = self.controls.iter().filter(|c| c.row.is_some());
+        let mut lists: Vec<&str> = rows.map(|c| c.item.as_str()).collect();
+        lists.dedup();
+        lists
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Level {
     pub name: String,
@@ -178,10 +187,6 @@ pub fn level_words(levels: &[Level], i: usize) -> String {
 }
 
 impl Shell {
-    pub fn screen_index(&self, name: &str) -> Option<usize> {
-        self.screens.iter().position(|s| s.name == name)
-    }
-
     fn settable(&self, field: &str) -> bool {
         match field.split_once('.') {
             None => matches!(field, "text_size" | "reduced_motion"),
@@ -200,10 +205,7 @@ impl Shell {
     /// through `docs`, each control's item on its screen, every `go` to a screen the shell has, and no level that
     /// reads or mirrors an array its own document doesn't hold.
     pub fn of(doc: &Value, docs: &dyn Fn(&str) -> Option<Value>) -> Result<Shell, Value> {
-        let items = doc.get("items").and_then(Value::as_object);
-        let (id, item) = items
-            .into_iter()
-            .flatten()
+        let (id, item) = deep_canvas::document::entries_in(doc.get("items"))
             .find(|(_, i)| i.get("kind").and_then(Value::as_str) == Some("shell@1"))
             .ok_or_else(|| {
                 refused(
@@ -372,12 +374,7 @@ impl Shell {
                 }
             };
             let mut controls = Vec::new();
-            for (cid, c) in s
-                .get("controls")
-                .and_then(Value::as_object)
-                .into_iter()
-                .flatten()
-            {
+            for (cid, c) in deep_canvas::document::entries_in(s.get("controls")) {
                 let mut control = control_of(name, cid, c, &sdoc, &names, shell.levels.len())?;
                 if let Some(Does::Set(f)) = &control.does {
                     let own = f.strip_prefix("custom.").and_then(|n| shell.custom(n));
@@ -451,12 +448,7 @@ impl Shell {
                 ));
             }
             let mut prompts = Vec::new();
-            for (item, pr) in s
-                .get("prompts")
-                .and_then(Value::as_object)
-                .into_iter()
-                .flatten()
-            {
+            for (item, pr) in deep_canvas::document::entries_in(s.get("prompts")) {
                 if sdoc.pointer(&format!("/items/{item}")).is_none() {
                     return Err(refused(
                         "shell.control",
@@ -520,28 +512,14 @@ fn foreign_read(levels: &[Level], i: usize) -> Option<(String, Option<usize>)> {
     let own = |doc: &Value, id: &str| doc.pointer(&format!("/items/{id}")).is_some();
     let doc = &levels[i].doc;
     let controls = doc.get("controls").and_then(Value::as_object);
-    for item in doc
-        .get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-        .map(|(_, v)| v)
-    {
+    for item in deep_canvas::document::entries_in(doc.get("items")).map(|(_, v)| v) {
         if item.get("kind").and_then(Value::as_str) != Some("logic@1") {
             continue;
         }
         let params = item.get("params");
-        let reads = params
-            .and_then(|p| p.get("reads"))
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
+        let reads = deep_canvas::document::elements_in(params.and_then(|p| p.get("reads")))
             .filter_map(Value::as_str);
-        let mirrors = params
-            .and_then(|p| p.get("mirrors"))
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
+        let mirrors = deep_canvas::document::elements_in(params.and_then(|p| p.get("mirrors")))
             .filter_map(|m| m.get("array").and_then(Value::as_str));
         for path in reads.chain(mirrors) {
             let Some((id, _)) = path.split_once('.') else {

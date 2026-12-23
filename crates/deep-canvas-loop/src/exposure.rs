@@ -5,6 +5,7 @@
 
 use std::collections::BTreeMap;
 
+use deep_canvas::geometry_shape::bounds;
 use deep_canvas::ops::{log2, sqrt};
 use deep_canvas::registry::{Frame, LightQuery, LightSums, Raised, Report};
 use deep_canvas_scene3d::finish::exposure_scale;
@@ -169,14 +170,8 @@ fn centre(scene: &Scene, subject: &[String]) -> Option<[f64; 3]> {
         .filter(|s| subject.iter().any(|k| scene::is_of(&s.id, k)))
         .flat_map(|s| s.points())
         .collect();
-    let first = *pts.first()?;
-    let (lo, hi) = pts.iter().fold((first, first), |(lo, hi), p| {
-        (
-            [0, 1, 2].map(|k| lo[k].min(p[k])),
-            [0, 1, 2].map(|k| hi[k].max(p[k])),
-        )
-    });
-    Some([0, 1, 2].map(|k| (lo[k] + hi[k]) / 2.0))
+    let [lo, hi] = bounds(&pts);
+    (!pts.is_empty()).then(|| [0, 1, 2].map(|k| (lo[k] + hi[k]) / 2.0))
 }
 
 pub fn report(lowered: &Value, input: &Value, frames: &[Frame]) -> Report {
@@ -259,12 +254,8 @@ pub fn report(lowered: &Value, input: &Value, frames: &[Frame]) -> Report {
             .filter(|_| camera.is_some())
             .map(|(ev, _)| vec![json!({"op": "set", "id": id, "path": path, "value": ev})]);
         let raised = Raised {
-            actual: None,
-            code: CODE,
-            severity: "error",
-            path: path.clone(),
-            what,
             fix_ops,
+            ..Raised::error(CODE, path.clone(), what)
         };
         let actual = json!({"t": f.t, "subject": subject, "clipped": r.clipped,
                             "crushed": r.crushed, "key_ev": r.key_ev, "ev100": now,

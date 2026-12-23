@@ -6,7 +6,7 @@
 //! not finite takes the fallback, and the mesh's output `nonfinite` counts them; with no
 //! fallback the store is refused.
 
-use deep_canvas::document::Issue;
+use deep_canvas::document::{entries_in, Issue};
 use deep_canvas::expr::{Expr, Nothing, V};
 use serde_json::{json, Value};
 
@@ -250,9 +250,8 @@ pub(crate) fn fault(stop: Stop, k: usize) -> Fault {
 /// The warnings `doc`'s stores raise at check (Attribute and field): `nonfinite {id, attribute,
 /// elements}` for each store that gave elements its fallback, counted on the item's build.
 pub fn raised(doc: &Value) -> Vec<Issue> {
-    let items = doc.get("items").and_then(Value::as_object);
     let mut out = Vec::new();
-    for (id, item) in items.into_iter().flatten() {
+    for (id, item) in entries_in(doc.get("items")) {
         let kind = item.get("kind").and_then(Value::as_str).unwrap_or("");
         // Only a store with a fallback gives an element one; any other is refused where its
         // result is not finite, so only these are built here to count.

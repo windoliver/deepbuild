@@ -8,9 +8,10 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use deep_canvas::registry::Sealed;
+pub use deep_canvas::schedule::default_view as view;
 use deep_canvas::schedule::{
-    default_view, is_check_phase, NodeReport, OpIssue, Options, Planted, Run, Scheduler, Session,
-    Target, Tokens, Val,
+    is_check_phase, NodeReport, OpIssue, Options, Planted, Run, Scheduler, Session, Target, Tokens,
+    Val,
 };
 use serde_json::Value;
 
@@ -122,11 +123,6 @@ pub fn session(
     session.set_readings(readings.clone());
     session.load(s, doc);
     session
-}
-
-/// The document's own view, at `t`.
-pub fn view(doc: &Value) -> [Value; 6] {
-    default_view(doc)
 }
 
 /// A clean evaluation of `doc` at each of `times` on a new instance, perturbed as `perturb`

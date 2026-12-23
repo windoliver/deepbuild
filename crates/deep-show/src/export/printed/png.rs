@@ -138,15 +138,7 @@ pub(super) fn encode(rgba: &[u8], pixels: [u32; 2], dpi: u16) -> Result<Vec<u8>,
         .iter()
         .flat_map(|p| [p[0], p[1], p[2]])
         .collect();
-    let mut png = Vec::new();
-    image::ImageEncoder::write_image(
-        image::codecs::png::PngEncoder::new(&mut png),
-        &rgb,
-        pixels[0],
-        pixels[1],
-        image::ExtendedColorType::Rgb8,
-    )
-    .map_err(|e| e.to_string())?;
+    let png = crate::export::png(&rgb, pixels, image::ExtendedColorType::Rgb8)?;
     let per_m = (f64::from(dpi) * 1000.0 / MM_PER_INCH).round() as u32;
     let mut body = b"pHYs".to_vec();
     body.extend_from_slice(&per_m.to_be_bytes());
@@ -163,17 +155,4 @@ pub(super) fn encode(rgba: &[u8], pixels: [u32; 2], dpi: u16) -> Result<Vec<u8>,
     out.extend_from_slice(&chunk);
     out.extend_from_slice(&png[ihdr_end..]);
     Ok(out)
-}
-
-pub(super) fn transparent(rgba: &[u8], pixels: [u32; 2]) -> Result<Vec<u8>, String> {
-    let mut png = Vec::new();
-    image::ImageEncoder::write_image(
-        image::codecs::png::PngEncoder::new(&mut png),
-        rgba,
-        pixels[0],
-        pixels[1],
-        image::ExtendedColorType::Rgba8,
-    )
-    .map_err(|e| e.to_string())?;
-    Ok(png)
 }

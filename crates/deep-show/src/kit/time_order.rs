@@ -7,11 +7,8 @@
 use serde_json::{json, Value};
 
 use super::instance::{self, How};
-use super::{derive, failure, Case, Ctx, PartRun, Rng, Verdict, SEEDED_TIMES};
+use super::{derive, failure, stepping_ops, Case, Ctx, PartRun, Rng, Verdict, FRAME, SEEDED_TIMES};
 use crate::hub::{flicks, Hub};
-
-/// One frame at 60 fps, in flicks.
-const FRAME: i64 = 705_600_000 / 60;
 
 /// A fixture's times, played straight: its sidecar's `at_times` (a list, or `{from, to, every}`),
 /// else 0 to 1 s every frame.
@@ -58,23 +55,12 @@ pub fn run(hub: &mut Hub<'_>, ctx: &mut Ctx<'_>) -> Option<PartRun> {
     let sealed = &hub.startup.sealed;
     let look = deep_canvas_marks::modules::tokens(&hub.look.light);
     let module = ctx.module;
-    let fixtures: Vec<_> = ctx
-        .manifest
-        .of_module(module)
-        .into_iter()
-        .filter(|f| super::catalog::accepted(sealed, f))
-        .cloned()
-        .collect();
+    let fixtures = ctx.documents(sealed);
     if fixtures.is_empty() {
         return None;
     }
     // Carried state is declared: a stepping operator's arrays are left out.
-    let carried: Vec<String> = sealed
-        .ops
-        .iter()
-        .filter(|o| o.op.step.is_some())
-        .map(|o| o.key.clone())
-        .collect();
+    let carried = stepping_ops(sealed);
     let mut run = PartRun::new(fixtures.len() as u64);
     for f in fixtures {
         let doc = super::catalog::stamped(&f.document);
@@ -128,8 +114,7 @@ pub fn run(hub: &mut Hub<'_>, ctx: &mut Ctx<'_>) -> Option<PartRun> {
                     "time_order",
                     json!({"t": t, "during": during, "node": place, "fixture": f.name}),
                 );
-                case.fail(Verdict::Fail, fl.clone());
-                run.failures.push(fl);
+                case.fail_in(&mut run.failures, Verdict::Fail, fl);
                 break;
             }
         }
@@ -145,20 +130,7 @@ pub fn run(hub: &mut Hub<'_>, ctx: &mut Ctx<'_>) -> Option<PartRun> {
         let twin = instance::clean_at(sealed, &how, &twin_doc, &look, &readings, &[all[0]], None)
             .remove(0);
         let twin_failed = instance::first_difference(&warm[0], &twin, &skip).is_some();
-        case.set(
-            "twin",
-            json!({"verdict": if twin_failed { "FAIL" } else { "PASS" }}),
-        );
-        if !twin_failed {
-            let fl = failure(
-                "twin_passed",
-                module,
-                "time_order",
-                json!({"case": case.name()}),
-            );
-            case.fail(Verdict::Invalid, fl.clone());
-            run.failures.push(fl);
-        }
+        case.twin(twin_failed, module, "time_order", &mut run.failures);
         run.cases.push(case);
     }
     Some(run)

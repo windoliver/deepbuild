@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
-use image::{AnimationDecoder as _, RgbaImage};
+use deep_images::animated::{Player, FLICKS};
+use image::RgbaImage;
 
 use super::{animated_png, write_png};
 
@@ -17,21 +18,18 @@ fn a_recording_plays_its_frames_in_order_at_its_rate() {
         })
         .collect();
     let bytes = animated_png(&frames, 30).expect("the frames assemble");
-    let decoder = image::codecs::png::PngDecoder::new(std::io::Cursor::new(bytes))
-        .and_then(|d| d.apng())
-        .expect("an animated PNG");
-    let played: Vec<_> = decoder
-        .into_frames()
-        .collect_frames()
-        .expect("its frames decode");
     let _ = std::fs::remove_dir_all(&dir);
-    assert_eq!(played.len(), 2);
-    assert_eq!(played[0].buffer().get_pixel(0, 0).0, [255, 0, 0, 255]);
-    assert_eq!(played[1].buffer().get_pixel(2, 1).0, [0, 0, 255, 255]);
-    let (ms, per) = played[1].delay().numer_denom_ms();
+    let mut player = Player::open(bytes.into(), false)
+        .expect("the recording opens")
+        .expect("an animated PNG");
+    assert_eq!(player.animation.frames(), 2);
+    let first = player.frame(0).expect("its first frame decodes");
+    assert_eq!(first[..4], [255, 0, 0, 255]);
+    let second = player.frame(1).expect("its second frame decodes");
+    assert_eq!(second[20..24], [0, 0, 255, 255]);
     assert_eq!(
-        ms * 30,
-        per * 1000,
+        player.animation.delay(1),
+        FLICKS / 30,
         "each frame shows for a 30th of a second"
     );
 }

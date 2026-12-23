@@ -2,9 +2,9 @@
 //! record restarts from it, as #96's does"): a saved capture and the ask it opened come back from
 //! the record after a restart, and a new capture there takes the next id.
 //! Each drives `deep-show run` as the acceptance tests do.
-use std::io::Write;
+mod common;
+
 use std::path::Path;
-use std::process::{Command, Stdio};
 
 use serde_json::{json, Value};
 
@@ -17,7 +17,7 @@ fn run(dir: &Path, calls: Vec<Value>) -> Vec<Value> {
     let scenario = json!({
         "evidence": dir.join("evidence"),
         "state": dir.join("state"),
-        "sessions": {"sess-alpha": {"thread": "thread-alpha", "name": "Alpha", "process": {"pid": 4100, "start": 1000}}},
+        "sessions": common::alpha(),
         "processes": [{"pid": 1, "ppid": 0, "start": 0}, {"pid": 4100, "ppid": 1, "start": 1000}],
         "clock": {"lead": SEC / 500, "check": SEC / 2000},
         "displays": [
@@ -30,22 +30,14 @@ fn run(dir: &Path, calls: Vec<Value>) -> Vec<Value> {
         "panels": {},
         "calls": calls,
     });
-    let mut child = Command::new(env!("CARGO_BIN_EXE_deep-show"))
-        .arg("run")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .expect("deep-show starts");
-    writeln!(child.stdin.take().expect("stdin"), "{scenario}").expect("written");
-    let out = child.wait_with_output().expect("deep-show exits");
-    let answer: Value = serde_json::from_slice(&out.stdout).expect("one JSON line");
+    let answer = common::run(&scenario);
     assert_eq!(answer["ok"], json!(true), "{answer}");
     answer["replies"].as_array().expect("replies").clone()
 }
 
 #[test]
 fn a_saved_capture_and_its_ask_come_back_after_a_restart() {
-    let dir = std::env::temp_dir().join(format!("deep-show-capture-{}", std::process::id()));
+    let dir = common::temp("capture");
     let _ = std::fs::remove_dir_all(&dir);
     let first = run(
         &dir,

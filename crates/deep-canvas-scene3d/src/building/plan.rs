@@ -1,9 +1,10 @@
+use deep_canvas::document::elements_in;
 use deep_canvas::ops::{cos, hypot, rad, sin};
 use deep_canvas::registry::{Raised, Registrar, Report};
 use serde_json::{json, Value};
 
 use super::sheet::{self, Field};
-use super::{items, kind_of, mitre, num, openings, plan_of, v2, Plan, EPS};
+use super::{cutout, items, kind_of, num, openings, plan_of, trims, v2, Plan, EPS};
 use crate::geom::{Mesh, V2};
 
 pub const KIND: &str = "plan.overlay";
@@ -128,10 +129,6 @@ impl Sheet {
     }
 }
 
-fn pair(v: Option<&Value>) -> Option<V2> {
-    v2(v).filter(|p| p[0].is_finite() && p[1].is_finite())
-}
-
 pub fn calibrated(calibrate: &Value) -> Result<f64, String> {
     let length = calibrate
         .get("length")
@@ -140,13 +137,13 @@ pub fn calibrated(calibrate: &Value) -> Result<f64, String> {
         .ok_or("calibrate/length")?;
     let (a, b) = match calibrate.get("bar").and_then(Value::as_array) {
         Some(bar) if bar.len() == 2 => (
-            pair(bar.first()).ok_or("calibrate/bar")?,
-            pair(bar.get(1)).ok_or("calibrate/bar")?,
+            v2(bar.first()).ok_or("calibrate/bar")?,
+            v2(bar.get(1)).ok_or("calibrate/bar")?,
         ),
         Some(_) => return Err("calibrate/bar".into()),
         None => (
-            pair(calibrate.get("a")).ok_or("calibrate/a")?,
-            pair(calibrate.get("b")).ok_or("calibrate/b")?,
+            v2(calibrate.get("a")).ok_or("calibrate/a")?,
+            v2(calibrate.get("b")).ok_or("calibrate/b")?,
         ),
     };
     let px = hypot(b[0] - a[0], b[1] - a[1]);
@@ -180,7 +177,7 @@ pub fn open(params: &Value, bytes: &[u8], planted: Option<&str>) -> Result<Sheet
     };
     let origin = match params.get("origin") {
         None => [0.0, 0.0],
-        Some(o) => pair(Some(o)).ok_or("origin")?,
+        Some(o) => v2(Some(o)).ok_or("origin")?,
     };
     let below = match params.get("ink_below") {
         None => 0.5,
@@ -206,9 +203,22 @@ pub struct Sample {
     pub p: V2,
 }
 
+#[derive(Default)]
 pub struct Samples {
     pub ids: Vec<String>,
     pub at: Vec<Sample>,
+}
+
+fn shifted(p: V2, by: V2) -> V2 {
+    [p[0] + by[0], p[1] + by[1]]
+}
+
+fn all_shifted(samples: &[Sample], by: V2) -> Vec<Sample> {
+    let at = |s: &Sample| Sample {
+        p: shifted(s.p, by),
+        ..*s
+    };
+    samples.iter().map(at).collect()
 }
 
 impl Samples {
@@ -282,24 +292,6 @@ impl Wall {
     }
 }
 
-fn leaves(doc: &Value, id: &str, p: &Value, end: V2) -> Option<V2> {
-    let me = json!({"params": p});
-    super::neighbours(doc, id, &me)
-        .into_iter()
-        .find_map(|(_, w)| {
-            let (wa, wb) = (v2(w.pointer("/params/a"))?, v2(w.pointer("/params/b"))?);
-            let (from, to) = if super::near(wa, end) {
-                (wa, wb)
-            } else if super::near(wb, end) {
-                (wb, wa)
-            } else {
-                return None;
-            };
-            let l = hypot(to[0] - from[0], to[1] - from[1]);
-            (l > EPS).then(|| [(to[0] - from[0]) / l, (to[1] - from[1]) / l])
-        })
-}
-
 fn wall_of(doc: &Value, id: &str, item: &Value, cut: f64) -> Result<Wall, String> {
     let p = item.get("params").cloned().unwrap_or(json!({}));
     let plan = plan_of(&p)?;
@@ -309,26 +301,11 @@ fn wall_of(doc: &Value, id: &str, item: &Value, cut: f64) -> Result<Wall, String
         "right" => (-t, 0.0),
         _ => (-t / 2.0, t / 2.0),
     };
-    let b = [
-        plan.a[0] + plan.d[0] * plan.len,
-        plan.a[1] + plan.d[1] * plan.len,
-    ];
-    let limit = 10.0 * t;
-    let (at_a, at_b) = (leaves(doc, id, &p, plan.a), leaves(doc, id, &p, b));
-    let ua = |w: f64| at_a.map_or(0.0, |e| mitre(plan.d, e, plan.n, w).clamp(-limit, limit));
-    let ub = |w: f64| {
-        at_b.map_or(0.0, |e| {
-            mitre([-plan.d[0], -plan.d[1]], e, plan.n, w).clamp(-limit, limit)
-        })
-    };
-    let trims = [[ua(w0), ub(w0)], [ua(w1), ub(w1)]];
+    let trims = trims(doc, id, &p, &plan, t, [w0, w1]);
     let mut gaps = Vec::new();
     for (oid, o) in openings(doc, id) {
-        let q = o.get("params").cloned().unwrap_or(json!({}));
-        let (at, width) = (num(&q, "at_along", 0.0)?, num(&q, "width", 0.9)?);
-        let v0 = num(&q, "sill", 0.0)?;
-        let v1 = v0 + num(&q, "height", 2.1)?;
-        if (v0..v1).contains(&cut) {
+        let [at, width, sill, height] = cutout(o)?;
+        if (sill..sill + height).contains(&cut) {
             gaps.push(Gap {
                 id: oid.clone(),
                 u: [at - width / 2.0, at + width / 2.0],
@@ -378,10 +355,7 @@ fn walls(doc: &Value, named: &[String], cut: f64) -> Result<Vec<Wall>, (String, 
 }
 
 fn declared(walls: &[Wall]) -> Samples {
-    let mut s = Samples {
-        ids: Vec::new(),
-        at: Vec::new(),
-    };
+    let mut s = Samples::default();
     for wall in walls {
         let k = s.index(&wall.id);
         for (side, w) in wall.w.into_iter().enumerate() {
@@ -437,10 +411,7 @@ fn section(
     cut: f64,
     planted: Option<&str>,
 ) -> Result<Built, (String, String)> {
-    let mut s = Samples {
-        ids: Vec::new(),
-        at: Vec::new(),
-    };
+    let mut s = Samples::default();
     let mut cuts = Vec::new();
     for wall in walls {
         let item = doc
@@ -451,10 +422,7 @@ fn section(
         let k = s.index(&wall.id);
         let gaps: Vec<usize> = wall.gaps.iter().map(|g| s.index(&g.id)).collect();
         for [a, b] in slice(&m, cut) {
-            let (a, b) = (
-                [a[0] + wall.at[0], a[1] + wall.at[1]],
-                [b[0] + wall.at[0], b[1] + wall.at[1]],
-            );
+            let (a, b) = (shifted(a, wall.at), shifted(b, wall.at));
             let mid = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
             let len = hypot(b[0] - a[0], b[1] - a[1]);
             let lengthwise = len > EPS
@@ -493,11 +461,7 @@ pub struct Fit {
 fn cost(sheet: &Sheet, samples: &[Sample], shift: V2, cap: f64) -> f64 {
     let total: f64 = samples
         .iter()
-        .map(|s| {
-            sheet
-                .distance([s.p[0] + shift[0], s.p[1] + shift[1]])
-                .min(cap)
-        })
+        .map(|s| sheet.distance(shifted(s.p, shift)).min(cap))
         .sum();
     total / samples.len().max(1) as f64
 }
@@ -547,7 +511,7 @@ pub fn fit(sheet: &Sheet, samples: &[Sample], l: &Limits) -> Fit {
     }
     let dist: Vec<f64> = samples
         .iter()
-        .map(|s| sheet.distance([s.p[0] + shift[0], s.p[1] + shift[1]]))
+        .map(|s| sheet.distance(shifted(s.p, shift)))
         .collect();
     let on = dist.iter().filter(|d| **d <= l.tolerance).count();
     Fit {
@@ -572,17 +536,10 @@ pub fn controls(sheet: &Sheet, samples: &[Sample], l: &Limits) -> Vec<Control> {
         .map(|(k, toward)| {
             let a = rad(45.0 * k as f64);
             let shift = [l.control_shift * cos(a), l.control_shift * sin(a)];
-            let moved: Vec<Sample> = samples
-                .iter()
-                .map(|s| Sample {
-                    p: [s.p[0] + shift[0], s.p[1] + shift[1]],
-                    ..*s
-                })
-                .collect();
             Control {
                 toward,
                 shift,
-                share: fit(sheet, &moved, l).share,
+                share: fit(sheet, &all_shifted(samples, shift), l).share,
             }
         })
         .collect()
@@ -640,15 +597,7 @@ pub struct Pass {
 impl Pass {
     pub fn run(name: &'static str, sheet: &Sheet, samples: &Samples, l: &Limits) -> Pass {
         let fit = fit(sheet, &samples.at, l);
-        let fitted: Vec<Sample> = samples
-            .at
-            .iter()
-            .map(|s| Sample {
-                p: [s.p[0] + fit.shift[0], s.p[1] + fit.shift[1]],
-                ..*s
-            })
-            .collect();
-        let controls = controls(sheet, &fitted, l);
+        let controls = controls(sheet, &all_shifted(&samples.at, fit.shift), l);
         let items = by_item(samples, &fit, l);
         Pass {
             name,
@@ -812,7 +761,7 @@ fn overlay(sheet: &Sheet, samples: &Samples, pass: &Pass, l: &Limits) -> Vec<u8>
     let failing: Vec<&str> = pass.failing(l).iter().map(|i| i.id.as_str()).collect();
     let radius = (0.02 / sheet.m_per_px).clamp(1.5, 5.0);
     for (s, d) in samples.at.iter().zip(&pass.fit.dist) {
-        let p = sheet.px([s.p[0] + pass.fit.shift[0], s.p[1] + pass.fit.shift[1]]);
+        let p = sheet.px(shifted(s.p, pass.fit.shift));
         let color = if *d <= l.tolerance {
             [0, 150, 70]
         } else if failing.contains(&samples.ids[s.item].as_str()) {
@@ -829,10 +778,7 @@ fn cut(sheet: &Sheet, cuts: &[[V2; 2]], pass: &Pass) -> Vec<u8> {
     let mut rgb = faded(sheet);
     let radius = (0.012 / sheet.m_per_px).clamp(1.0, 3.0);
     for [a, b] in cuts {
-        let (a, b) = (
-            sheet.px([a[0] + pass.fit.shift[0], a[1] + pass.fit.shift[1]]),
-            sheet.px([b[0] + pass.fit.shift[0], b[1] + pass.fit.shift[1]]),
-        );
+        let [a, b] = [a, b].map(|p| sheet.px(shifted(*p, pass.fit.shift)));
         let n = (hypot(b[0] - a[0], b[1] - a[1]) * 2.0).ceil().max(1.0) as usize;
         for k in 0..=n {
             let t = k as f64 / n as f64;
@@ -982,11 +928,7 @@ pub fn report(lowered: &Value, input: &Value) -> Report {
             return out;
         }
     };
-    let named: Vec<String> = input
-        .get("items")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
+    let named: Vec<String> = elements_in(input.get("items"))
         .filter_map(Value::as_str)
         .map(str::to_string)
         .collect();

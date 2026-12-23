@@ -8,7 +8,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use deep_canvas::camera::add;
 use deep_canvas::ops;
+use deep_canvas_physics::built::fit;
 use deep_canvas_physics::inertia::principal;
 use deep_canvas_physics::{caps, check, roles, scale};
 use serde_json::{json, Map, Value};
@@ -33,9 +35,6 @@ fn mul(a: &M3, b: &M3) -> M3 {
 fn transpose(m: &M3) -> M3 {
     [0, 1, 2].map(|i| [0, 1, 2].map(|j| m[j][i]))
 }
-fn add(a: V3, b: V3) -> V3 {
-    [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
-}
 /// An orientation in the file's axes as one in ours: R·Q·Rᵀ.
 fn turned(q: &M3) -> M3 {
     mul(&R, &mul(q, &transpose(&R)))
@@ -53,45 +52,7 @@ fn rpy(r: V3) -> M3 {
 }
 /// A rotation as the quaternion `[x, y, z, w]` with w at or above 0.
 fn quat(m: &M3) -> [f64; 4] {
-    let trace = m[0][0] + m[1][1] + m[2][2];
-    let q = if trace > 0.0 {
-        let s = ops::sqrt(trace + 1.0) * 2.0;
-        [
-            (m[2][1] - m[1][2]) / s,
-            (m[0][2] - m[2][0]) / s,
-            (m[1][0] - m[0][1]) / s,
-            s / 4.0,
-        ]
-    } else if m[0][0] > m[1][1] && m[0][0] > m[2][2] {
-        let s = ops::sqrt(1.0 + m[0][0] - m[1][1] - m[2][2]) * 2.0;
-        [
-            s / 4.0,
-            (m[0][1] + m[1][0]) / s,
-            (m[0][2] + m[2][0]) / s,
-            (m[2][1] - m[1][2]) / s,
-        ]
-    } else if m[1][1] > m[2][2] {
-        let s = ops::sqrt(1.0 + m[1][1] - m[0][0] - m[2][2]) * 2.0;
-        [
-            (m[0][1] + m[1][0]) / s,
-            s / 4.0,
-            (m[1][2] + m[2][1]) / s,
-            (m[0][2] - m[2][0]) / s,
-        ]
-    } else {
-        let s = ops::sqrt(1.0 + m[2][2] - m[0][0] - m[1][1]) * 2.0;
-        [
-            (m[0][2] + m[2][0]) / s,
-            (m[1][2] + m[2][1]) / s,
-            s / 4.0,
-            (m[1][0] - m[0][1]) / s,
-        ]
-    };
-    if q[3] < 0.0 {
-        q.map(|x| -x)
-    } else {
-        q
-    }
+    fit::quat_of(transpose(m))
 }
 /// A rotation as an item writes one: degrees about X, then Y, then Z, in fixed axes (Rz·Ry·Rx).
 fn euler(m: &M3) -> V3 {
@@ -123,6 +84,13 @@ fn about(a: V3, angle: f64) -> M3 {
 }
 fn turns(m: &M3) -> bool {
     (0..3).any(|i| (0..3).any(|j| (m[i][j] - I3[i][j]).abs() > TINY))
+}
+
+fn row(element: &str, name: &str) -> Dropped {
+    Dropped {
+        element: element.into(),
+        name: name.into(),
+    }
 }
 
 /// A number as JSON, a negative zero as zero.
@@ -293,10 +261,7 @@ pub fn convert(robot: &Robot, look: &str) -> Result<(Value, Value), String> {
             let carried = parent.map(|(j, p)| {
                 let joint = &robot.joints[j];
                 if !matches!(joint.kind, Kind::Fixed | Kind::Unplaced) && unplaced.insert(j) {
-                    extra.push(Dropped {
-                        element: "joint".into(),
-                        name: joint.name.clone(),
-                    });
+                    extra.push(row("joint", &joint.name));
                 }
                 On {
                     holder: p.holder,
@@ -407,10 +372,7 @@ pub fn convert(robot: &Robot, look: &str) -> Result<(Value, Value), String> {
                 {
                     body.insert("inertia".into(), nums(&tensor));
                 } else {
-                    extra.push(Dropped {
-                        element: "inertia".into(),
-                        name: l.name.clone(),
-                    });
+                    extra.push(row("inertia", &l.name));
                 }
             }
             // The centre its shapes give a body with none is its origin, so one written there says nothing.
@@ -443,6 +405,10 @@ pub fn convert(robot: &Robot, look: &str) -> Result<(Value, Value), String> {
             continue;
         }
         let joint_id = id(&joint.name, "joint", &mut joint_ids);
+        let ours = |x: f64| match joint.kind {
+            Kind::Prismatic => x,
+            _ => ops::deg(x),
+        };
         let at = on(p);
         let rot = mul(&at.rot, &rpy(joint.origin.rpy));
         let mut a = Map::from_iter([(
@@ -470,12 +436,7 @@ pub fn convert(robot: &Robot, look: &str) -> Result<(Value, Value), String> {
             // joint@1's motor has a most it pushes and no most it runs at, so the file's speed
             // limit is kept in the report, in our units: deg/s on a hinge, m/s on a slider.
             if joint.speed > 0.0 {
-                let max = if joint.kind == Kind::Prismatic {
-                    joint.speed
-                } else {
-                    ops::deg(joint.speed)
-                };
-                speeds.push(json!({"joint": joint_id, "max": num(max)}));
+                speeds.push(json!({"joint": joint_id, "max": num(ours(joint.speed))}));
             }
             // The file's effort limit is the most its motor pushes; the motor holds the joint still.
             if joint.effort > 0.0 {
@@ -491,33 +452,21 @@ pub fn convert(robot: &Robot, look: &str) -> Result<(Value, Value), String> {
             }
         }
         match joint.kind {
-            Kind::Prismatic => {
-                out.insert(
-                    "limits".into(),
-                    json!({"min": num(joint.lower), "max": num(joint.upper)}),
-                );
-            }
             // A hinge's range is under 360°, so a wider one has no place.
-            Kind::Revolute if ops::deg(joint.upper - joint.lower) < 360.0 => {
+            Kind::Revolute if ops::deg(joint.upper - joint.lower) >= 360.0 => {
+                extra.push(row("limit", &joint.name));
+            }
+            Kind::Prismatic | Kind::Revolute => {
                 out.insert(
                     "limits".into(),
-                    json!({"min": num(ops::deg(joint.lower)), "max": num(ops::deg(joint.upper))}),
+                    json!({"min": num(ours(joint.lower)), "max": num(ours(joint.upper))}),
                 );
             }
-            Kind::Revolute => extra.push(Dropped {
-                element: "limit".into(),
-                name: joint.name.clone(),
-            }),
             _ => {}
         }
         let q = start(joint);
         if q != 0.0 {
-            let at = if joint.kind == Kind::Prismatic {
-                q
-            } else {
-                ops::deg(q)
-            };
-            placed.push(json!({"joint": joint_id, "at": num(at)}));
+            placed.push(json!({"joint": joint_id, "at": num(ours(q))}));
         }
         out.insert("frame_a".into(), Value::Object(a));
         out.insert("frame_b".into(), Value::Object(b));
@@ -549,10 +498,7 @@ pub fn convert(robot: &Robot, look: &str) -> Result<(Value, Value), String> {
         };
         if let Some(b) = physics["bodies"][&ids[i]].as_object_mut() {
             b.remove("centre_of_mass");
-            extra.push(Dropped {
-                element: "origin".into(),
-                name: links[i].name.clone(),
-            });
+            extra.push(row("origin", &links[i].name));
         }
     }
     dropped.extend(extra.iter());

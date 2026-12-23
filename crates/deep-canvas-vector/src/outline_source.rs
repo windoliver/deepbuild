@@ -4,19 +4,12 @@
 //! box is `size` tall and centered on the origin, y up. An element with a stroke and no fill is
 //! refused, naming it.
 
+use deep_canvas::document::elements_in;
 use deep_canvas::outline::{Contour, Outlines, Refusal, Request};
-use deep_canvas_marks::outline_sources::{boxed, flatten_verbs};
+use deep_canvas_marks::outline_sources::{boxed, flatten_verbs, refusal};
 use serde_json::{json, Value};
 
 use crate::svg::{self, Svg};
-
-fn refusal(code: &'static str, path: impl Into<String>, what: &str) -> Refusal {
-    Refusal {
-        code,
-        path: path.into(),
-        what: what.into(),
-    }
-}
 
 /// The SVG a vector item names: inlined by the store's holder (`params.outline.svg`, #1162), or
 /// read from the store by its sha256.
@@ -33,16 +26,10 @@ fn svg_of(id: &str, item: &Value, bytes: &dyn Fn(&str) -> Option<Vec<u8>>) -> Re
             "no stored SVG",
         )
     })?;
-    let classes: Vec<String> = params
-        .get("parts")
-        .and_then(Value::as_array)
-        .map(|c| {
-            c.iter()
-                .filter_map(Value::as_str)
-                .map(str::to_string)
-                .collect()
-        })
-        .unwrap_or_default();
+    let classes: Vec<String> = elements_in(params.get("parts"))
+        .filter_map(Value::as_str)
+        .map(str::to_string)
+        .collect();
     svg::import(&found, &classes, svg::Twin::Honest)
         .map_err(|r| refusal("asset_missing", format!("items/{id}/params/src"), r.what()))
 }

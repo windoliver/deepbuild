@@ -1,13 +1,13 @@
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
-use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
+use crate::pipe::within;
 use crate::{Caps, ENCODE_TOOL};
 
 pub const HELPER_LIMIT: Duration = Duration::from_secs(300);
@@ -120,25 +120,17 @@ impl Helper {
         else {
             return Err(format!("{named} found the process ended"));
         };
-        let line = std::thread::scope(|s| {
-            let (tx, rx) = mpsc::channel();
-            s.spawn(move || {
-                let mut line = String::new();
-                let ok = writeln!(stdin, "{job}").is_ok()
-                    && stdin.flush().is_ok()
-                    && stdout.read_line(&mut line).is_ok();
-                let _ = tx.send(ok.then_some(line));
-            });
-            let line = rx.recv_timeout(HELPER_LIMIT);
-            if line.is_err() {
-                let _ = child.kill();
-            }
-            line
+        let line = within(child, HELPER_LIMIT, || {
+            let mut line = String::new();
+            let ok = writeln!(stdin, "{job}").is_ok()
+                && stdin.flush().is_ok()
+                && stdout.read_line(&mut line).is_ok();
+            ok.then_some(line)
         });
         let mut line = match line {
-            Ok(Some(line)) => line,
-            Ok(None) => return Err(format!("{named} found the process ended")),
-            Err(_) => {
+            Some(Some(line)) => line,
+            Some(None) => return Err(format!("{named} found the process ended")),
+            None => {
                 drop(self.stdin.take());
                 drop(self.stdout.take());
                 let _ = self.child.wait();

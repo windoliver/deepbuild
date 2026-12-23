@@ -2,6 +2,7 @@
 //! and its columns, box and window as its params give them.
 
 use super::*;
+use crate::scene::four;
 
 impl Decimated {
     /// Every kept row, in draw order, each once.
@@ -28,10 +29,7 @@ pub(super) fn series_len(p: &Map<String, Value>, path: &str) -> Result<usize, Re
         .and_then(|t| t.get("len"))
         .and_then(Value::as_u64)
         .filter(|n| *n <= MAX_ROWS)
-        .ok_or(Refused {
-            code: "bad_column",
-            path: format!("{path}/t"),
-        })? as usize)
+        .ok_or(Refused::new("bad_column", format!("{path}/t")))? as usize)
 }
 
 pub(super) fn series_numbers(
@@ -56,10 +54,7 @@ pub(super) fn series_numbers(
 const MAX_BOX_WIDTH: f64 = 100_000.0;
 
 pub(super) fn series_box(p: &Map<String, Value>, path: &str) -> Result<[f64; 4], Refused> {
-    match p.get("box").and_then(Value::as_array).and_then(|b| {
-        let b: Option<Vec<f64>> = b.iter().map(Value::as_f64).collect();
-        <[f64; 4]>::try_from(b?.as_slice()).ok()
-    }) {
+    match four(p.get("box")) {
         Some(b) if (0.0..=MAX_BOX_WIDTH).contains(&b[2]) => Ok(b),
         _ => refuse("bad_doc", format!("{path}/box")),
     }

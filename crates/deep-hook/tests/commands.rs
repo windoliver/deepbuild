@@ -1,25 +1,7 @@
 use std::process::Command;
 
-const RULES: &str = r#"{"v":1,"entries":{"no-kill-by-name":{"match":"shell:pkill *","scope":"all_repos","mode":"block","reason":"r","next_step":"n","fail_closed":true}}}"#;
-const PKILL: &[u8] = br#"{"session_id":"s","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"pkill -f node"}}"#;
-const HELLO: &[u8] = b"{\"v\":1,\"hello\":\"hub\",\"features\":[]}\n";
-
-fn fresh_home(home: std::path::PathBuf) -> std::path::PathBuf {
-    let _ = std::fs::remove_dir_all(&home);
-    std::fs::create_dir_all(home.join(".deepbuild")).unwrap();
-    home
-}
-
-fn feed(child: &mut std::process::Child, payload: &[u8]) {
-    use std::io::Write;
-    child.stdin.take().unwrap().write_all(payload).unwrap();
-}
-
-fn short_home(name: &str) -> std::path::PathBuf {
-    let home = fresh_home(format!("/tmp/dh315-{name}-{}", std::process::id()).into());
-    std::fs::write(home.join(".deepbuild/rules.json"), RULES).unwrap();
-    home
-}
+mod common;
+use common::*;
 
 #[test]
 fn help_marks_the_skeleton() {

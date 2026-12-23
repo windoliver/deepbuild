@@ -324,7 +324,7 @@ impl CanvasPanel {
         if let Some(session) = &self.session {
             return Some((Some(session.clone()), self.page()?));
         }
-        let in_3d = |p: &&Presented| p.layers.iter().any(|l| self.view_of(p.rect, l).is_some());
+        let in_3d = |p: &&Presented| self.views_of(p).next().is_some();
         let mut shown = (self.waiting.iter().rev()).chain(self.shown.iter().rev());
         shown.find(in_3d).map(|p| (None, p))
     }
@@ -345,9 +345,7 @@ impl CanvasPanel {
         else {
             return;
         };
-        let frame = (self.target().into_iter())
-            .flat_map(|(_, p)| p.layers.iter().filter_map(|l| self.view_of(p.rect, l)))
-            .find_map(|v| v.view.borrow().shown_t());
+        let frame = (self.target_views()).find_map(|v| v.view.borrow().shown_t());
         let now = self.now();
         let panel = bounds(rect, area);
         let k = f64::from(f32::from(panel.size.width) / rect[2].max(1.));
@@ -416,9 +414,7 @@ impl CanvasPanel {
     }
 
     fn now(&self) -> Option<i64> {
-        let (_, p) = self.target()?;
-        let mut views = p.layers.iter().filter_map(|l| self.view_of(p.rect, l));
-        views.next().map(|v| v.view.borrow().now())
+        (self.target_views().next()).map(|v| v.view.borrow().now())
     }
 
     fn key(&mut self, key: &Keystroke, phase: &str, cx: &mut Context<Self>) {
@@ -446,9 +442,7 @@ impl CanvasPanel {
             return;
         };
         let panel = on.as_deref().unwrap_or(crate::views::SESSION_PAGE);
-        let mut views = (self.target().into_iter())
-            .flat_map(|(_, p)| p.layers.iter().filter_map(|l| self.view_of(p.rect, l)));
-        if !views.all(|v| v.view.borrow().caught_up) {
+        if !(self.target_views()).all(|v| v.view.borrow().caught_up) {
             return;
         }
         match self.viewer.next((session.as_deref(), panel), now) {
@@ -655,6 +649,19 @@ impl CanvasPanel {
         self.views.iter().find(held).filter(|_| l.scene.is_some())
     }
 
+    fn views_of<'a>(&'a self, p: &'a Presented) -> impl Iterator<Item = &'a View3> {
+        (p.layers.iter()).filter_map(move |l| self.view_of(p.rect, l))
+    }
+
+    fn target_views(&self) -> impl Iterator<Item = &View3> {
+        (self.target().into_iter()).flat_map(move |(_, p)| self.views_of(p))
+    }
+
+    fn drawn(&self) -> impl Iterator<Item = &Presented> {
+        let session = self.session.as_deref();
+        (self.shown.iter()).filter(move |p| session.is_none_or(|session| of(p, session)))
+    }
+
     pub fn refused(&self) -> Vec<Value> {
         let refused = (self.shown.iter())
             .flat_map(|p| p.layers.iter().map(move |l| (p, l)))
@@ -692,9 +699,7 @@ impl CanvasPanel {
         let Some(session) = crate::scene_view::Session::of(&reply["state"]) else {
             return;
         };
-        let drawn =
-            (self.shown.iter()).filter(|p| self.session.as_deref().is_none_or(|s| of(p, s)));
-        for view in drawn.flat_map(|p| p.layers.iter().filter_map(|l| self.view_of(p.rect, l))) {
+        for view in self.drawn().flat_map(|p| self.views_of(p)) {
             view.view.borrow_mut().steer(session);
         }
     }
@@ -703,10 +708,8 @@ impl CanvasPanel {
     /// holds and its view.
     #[cfg(all(feature = "canvas-fixture", target_os = "macos"))]
     pub(crate) fn slots(&self) -> Vec<(String, u64, Rc<RefCell<crate::scene_view::SceneView>>)> {
-        let drawn =
-            (self.shown.iter()).filter(|p| self.session.as_deref().is_none_or(|s| of(p, s)));
-        drawn
-            .flat_map(|p| p.layers.iter().filter_map(|l| self.view_of(p.rect, l)))
+        self.drawn()
+            .flat_map(|p| self.views_of(p))
             .filter_map(|v| Some((v.layer.clone(), v.view.borrow().latched?, v.view.clone())))
             .collect()
     }
@@ -812,6 +815,14 @@ fn bounds(r: [f32; 4], area: Bounds<Pixels>) -> Bounds<Pixels> {
     }
 }
 
+fn in_panel(rect: [f32; 4], panel: Bounds<Pixels>) -> impl Fn([f32; 4]) -> Bounds<Pixels> {
+    let k = f32::from(panel.size.width) / rect[2].max(1.);
+    move |r| Bounds {
+        origin: panel.origin + point(px((r[0] - rect[0]) * k), px((r[1] - rect[1]) * k)),
+        size: size(px(r[2] * k), px(r[3] * k)),
+    }
+}
+
 impl Render for CanvasPanel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         #[cfg(feature = "canvas-fixture")]
@@ -828,11 +839,7 @@ impl Render for CanvasPanel {
         let mut layers: Vec<Composed> = Vec::new();
         // #2494: each composed layer's view, and why it draws nothing when it can't.
         let mut views = Vec::new();
-        let drawn = self
-            .shown
-            .iter()
-            .filter(|p| self.session.as_deref().is_none_or(|session| of(p, session)));
-        for p in drawn {
+        for p in self.drawn() {
             for l in &p.layers {
                 let name = (l.band == "agent" && l.outline)
                     .then(|| l.name.clone())
@@ -850,26 +857,17 @@ impl Render for CanvasPanel {
         }
         #[cfg(feature = "canvas-fixture")]
         {
-            let drawn = self
-                .shown
-                .iter()
-                .filter(|p| self.session.as_deref().is_none_or(|session| of(p, session)));
-            self.painted = (drawn.flat_map(|p| &p.layers))
+            self.painted = (self.drawn().flat_map(|p| &p.layers))
                 .filter_map(|l| l.picture.clone())
                 .filter(|sha| self.image(sha).is_some())
                 .collect();
         }
         #[cfg(all(feature = "canvas-fixture", target_os = "macos"))]
         {
-            let drawn = self
-                .shown
-                .iter()
-                .filter(|p| self.session.as_deref().is_none_or(|session| of(p, session)));
-            self.reasons = drawn
-                .flat_map(|p| p.layers.iter().map(move |l| (p.rect, l)))
-                .filter_map(|(rect, l)| {
-                    let why = self.view_of(rect, l)?.view.borrow().reason()?;
-                    Some((l.layer.clone(), why.recorded))
+            self.reasons = (self.drawn().flat_map(|p| self.views_of(p)))
+                .filter_map(|v| {
+                    let why = v.view.borrow().reason()?;
+                    Some((v.layer.clone(), why.recorded))
                 })
                 .collect();
         }
@@ -941,14 +939,8 @@ impl Render for CanvasPanel {
                         let Some((rect, items, _)) = &listed else {
                             return Vec::new();
                         };
-                        let panel = bounds(*rect, area);
-                        let k = f32::from(panel.size.width) / rect[2].max(1.);
-                        let nodes = crate::sourced::nodes(items, |r| Bounds {
-                            origin: panel.origin
-                                + point(px((r[0] - rect[0]) * k), px((r[1] - rect[1]) * k)),
-                            size: size(px(r[2] * k), px(r[3] * k)),
-                        });
-                        crate::sourced::prepaint(nodes, window, cx)
+                        let at = in_panel(*rect, bounds(*rect, area));
+                        crate::sourced::prepaint(crate::sourced::nodes(items, at), window, cx)
                     },
                     move |at, mut sourced, window, cx| {
                         area.set(Some(at));
@@ -1022,12 +1014,7 @@ impl Render for CanvasPanel {
                         }
                         if let Some((rect, items, session)) = &page {
                             let panel = bounds(*rect, area);
-                            let k = f32::from(panel.size.width) / rect[2].max(1.);
-                            let at = |r: [f32; 4]| Bounds {
-                                origin: panel.origin
-                                    + point(px((r[0] - rect[0]) * k), px((r[1] - rect[1]) * k)),
-                                size: size(px(r[2] * k), px(r[3] * k)),
-                            };
+                            let at = in_panel(*rect, panel);
                             for item in items {
                                 crate::canvas::record(
                                     &item.id,

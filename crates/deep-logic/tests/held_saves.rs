@@ -9,7 +9,7 @@ use std::rc::Rc;
 
 use deep_logic::piece::{check, History, Piece};
 use deep_logic::saves::{open_held, Held};
-use deep_logic::world::{track_of, Record, World};
+use deep_logic::world::{Record, World};
 use deep_logic::Planted;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -27,16 +27,8 @@ fn piece() -> Rc<Piece> {
 /// The run that never stopped, to `STEPS`, and the saves its steps asked for.
 fn never_stopped(piece: &Rc<Piece>) -> (World, Vec<Held>) {
     let mut rec = Record::default();
-    let none = track_of(&[]);
-    let mut w = World::new(
-        piece.clone(),
-        none,
-        false,
-        Planted::default(),
-        &mut rec,
-        None,
-    )
-    .expect("the piece starts");
+    let mut w =
+        World::fresh(piece, &[], false, Planted::default(), &mut rec).expect("the piece starts");
     w.held = Some(Vec::new());
     w.run(STEPS, &mut rec, &mut |_, _| {});
     let held = w.held.take().expect("its saves are held");

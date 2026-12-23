@@ -59,11 +59,7 @@ pub struct Tempo {
 }
 
 fn bad(code: &'static str, path: String, detail: Value) -> Refused {
-    Refused {
-        code,
-        path,
-        detail: Some(Box::new(detail)),
-    }
+    Refused::with(code, path, detail)
 }
 
 impl Section {
@@ -206,27 +202,20 @@ impl Tempo {
                     (bar, explicit.map_or(chained, |t| i128::from(t) * SUB))
                 }
             };
-            // The section ends on the clock, so every beat in it does.
-            let end = Section {
+            let section = Section {
                 bar,
                 per_bar,
                 start,
                 bpm,
                 to_bpm,
                 span,
-            }
-            .offset(span, f32_seconds);
+            };
+            // The section ends on the clock, so every beat in it does.
+            let end = section.offset(span, f32_seconds);
             if end.and_then(|e| flick(start + e)).is_none() {
                 return Err(bad("out_of_range", format!("{path}/span"), json!({})));
             }
-            tempo.sections.push(Section {
-                bar,
-                per_bar,
-                start,
-                bpm,
-                to_bpm,
-                span,
-            });
+            tempo.sections.push(section);
         }
         Ok(Some(tempo))
     }

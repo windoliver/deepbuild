@@ -6,6 +6,8 @@
 //! draws the current revision and mints none; it draws offscreen, never on a live view. Nothing a
 //! mode returns feeds a check or counts as evidence: its snapshot is held as display only.
 
+use deep_canvas::camera::{add, cross, dot, normalize, scale as mul, sub};
+use deep_canvas::document::entries_in;
 use deep_canvas::schedule::core_ops::{Fields, Transform};
 use deep_canvas_scene3d::scene::{Affine3, Layer3, Line, Scene, Segment};
 use deep_effects_render::scene::Staged;
@@ -135,34 +137,6 @@ pub(crate) fn world_bounds(b: [f64; 4], t: &Transform) -> ([f64; 3], [f64; 3]) {
 
 type V3 = [f64; 3];
 
-fn sub(a: V3, b: V3) -> V3 {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-fn add(a: V3, b: V3) -> V3 {
-    [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
-}
-fn mul(a: V3, s: f64) -> V3 {
-    [a[0] * s, a[1] * s, a[2] * s]
-}
-fn dot(a: V3, b: V3) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-fn cross(a: V3, b: V3) -> V3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
-}
-fn unit(a: V3) -> V3 {
-    let l = dot(a, a).sqrt();
-    if l > 0.0 {
-        mul(a, 1.0 / l)
-    } else {
-        a
-    }
-}
-
 /// A point under an affine map (rows).
 fn apply(m: &Affine3, p: V3) -> V3 {
     [0, 1, 2].map(|r| m[r][0] * p[0] + m[r][1] * p[1] + m[r][2] * p[2] + m[r][3])
@@ -176,7 +150,7 @@ fn turn_normal(m: &Affine3, n: V3) -> V3 {
     let c = |i: usize| [m[0][i], m[1][i], m[2][i]];
     let (a, b, d) = (c(0), c(1), c(2));
     let (x, y, z) = (cross(b, d), cross(d, a), cross(a, b));
-    unit([
+    normalize([
         x[0] * n[0] + y[0] * n[1] + z[0] * n[2],
         x[1] * n[0] + y[1] * n[1] + z[1] * n[2],
         x[2] * n[0] + y[2] * n[1] + z[2] * n[2],
@@ -222,7 +196,7 @@ fn basis(d: V3) -> (V3, V3) {
     } else {
         [1.0, 0.0, 0.0]
     };
-    let u = unit(cross(d, up));
+    let u = normalize(cross(d, up));
     (u, cross(d, u))
 }
 
@@ -354,14 +328,7 @@ impl Hub<'_> {
         reply: &mut Value,
     ) -> Result<Vec<Value>, Value> {
         let mode = args.mode.as_str();
-        let refuse = |code: &str, extra: Value| {
-            let mut r = json!({"outcome": "refused", "code": code, "mode": mode,
-                               "snapshots": [], "drawn": []});
-            if let (Some(r), Some(e)) = (r.as_object_mut(), extra.as_object()) {
-                r.extend(e.clone());
-            }
-            r
-        };
+        let refuse = |code: &str, extra: Value| refused(mode, code, extra);
         let size = show.size.unwrap_or_else(|| {
             crate::snapshot::px([0, 1].map(|i| doc["size"][i].as_f64().unwrap_or(1.0)))
         });
@@ -568,14 +535,7 @@ impl Hub<'_> {
         ),
         Value,
     > {
-        let refuse = |code: &str, extra: Value| {
-            let mut r = json!({"outcome": "refused", "code": code, "mode": "deviation",
-                               "snapshots": [], "drawn": []});
-            if let (Some(r), Some(e)) = (r.as_object_mut(), extra.as_object()) {
-                r.extend(e.clone());
-            }
-            r
-        };
+        let refuse = |code: &str, extra: Value| refused("deviation", code, extra);
         let (Some(item), Some(reference)) = (&args.item, &args.reference) else {
             return Err(refuse("bad_input", json!({"path": "item"})));
         };
@@ -641,12 +601,9 @@ impl Hub<'_> {
             return Vec::new();
         };
         let session = self.evaluated(&revision.drawn, t);
-        let ids: Vec<String> = revision
-            .doc
-            .get("items")
-            .and_then(Value::as_object)
-            .map(|items| items.keys().cloned().collect())
-            .unwrap_or_default();
+        let ids: Vec<String> = entries_in(revision.doc.get("items"))
+            .map(|(id, _)| id.clone())
+            .collect();
         let mut out = Vec::new();
         for id in ids {
             let world = session
@@ -728,7 +685,7 @@ fn lights_cameras(scene: &Scene, doc: &Value, local: bool) -> Read {
             LightKind::Spot => "spot",
             LightKind::Area => "area",
         };
-        let dir = unit(l.dir);
+        let dir = normalize(l.dir);
         match l.kind {
             // A sun has no place: a ring at its own `at.pos` facing its direction, with its rays.
             LightKind::Sun => {
@@ -781,8 +738,10 @@ fn lights_cameras(scene: &Scene, doc: &Value, local: bool) -> Read {
                 }
             }
         }
-        out.rows.push(json!({"id": l.id, "what": "light", "kind": kind, "pos": pos, "dir": dir,
-                             "range": if l.range.is_finite() { json!(l.range) } else { Value::Null }}));
+        out.rows.push(
+            json!({"id": l.id, "what": "light", "kind": kind, "pos": pos, "dir": dir,
+                             "range": l.range}),
+        );
     }
     // The view's camera: its frustum from the near plane to 2 m past it.
     let cam = &scene.camera;
@@ -864,7 +823,7 @@ fn normals(scene: &Scene, from_faces: bool) -> Read {
         if from_faces {
             for t in m.indices.as_chunks::<3>().0 {
                 let [a, b, c] = t.map(|i| m.positions[i as usize]);
-                let n = unit(cross(sub(b, a), sub(c, a)));
+                let n = normalize(cross(sub(b, a), sub(c, a)));
                 for &v in t {
                     face_of[v as usize].get_or_insert(n);
                 }
@@ -927,7 +886,7 @@ fn tangents(scene: &Scene) -> Read {
                 Some(t) => ([t[0], t[1], t[2]], if t[3] < 0.0 { -1 } else { 1 }),
                 None => {
                     // Gram–Schmidt against the normal; the handedness from the bitangent.
-                    let t = unit(sub(tan[k], mul(normal, dot(normal, tan[k]))));
+                    let t = normalize(sub(tan[k], mul(normal, dot(normal, tan[k]))));
                     (
                         t,
                         if dot(cross(normal, t), bit[k]) < 0.0 {
@@ -938,7 +897,7 @@ fn tangents(scene: &Scene) -> Read {
                     )
                 }
             };
-            let world = unit(turn(&s.model, t));
+            let world = normalize(turn(&s.model, t));
             let from = apply(&s.model, m.positions[k]);
             let to = add(from, mul(world, NORMAL_M));
             out.lines.push((from, to));
@@ -963,6 +922,12 @@ fn frame_flicks(doc: &Value) -> i64 {
         d.trim().parse::<i64>().unwrap_or(1),
     );
     crate::shared::FLICKS * d / n.max(1)
+}
+
+fn refused(mode: &str, code: &str, more: Value) -> Value {
+    let reply = json!({"outcome": "refused", "code": code, "mode": mode,
+                       "snapshots": [], "drawn": []});
+    crate::with(reply, more)
 }
 
 /// Each selected item's evaluated positions over the span, one at every frame, with ticks at
@@ -1010,23 +975,14 @@ fn motion_paths(doc: &Value, args: &ModeArgs) -> Result<Read, Value> {
         }
         // The keys of every channel whose target is this item.
         let prefix = format!("items/{id}/");
-        let mut keys: Vec<i64> = doc
-            .get("channels")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flat_map(|c| c.values())
-            .filter(|c| {
+        let mut keys: Vec<i64> = entries_in(doc.get("channels"))
+            .filter(|(_, c)| {
                 c.get("target")
                     .and_then(Value::as_str)
                     .is_some_and(|t| t.starts_with(&prefix))
             })
-            .flat_map(|c| {
-                c.get("keys")
-                    .and_then(Value::as_object)
-                    .into_iter()
-                    .flat_map(|k| k.values())
-            })
-            .filter_map(|k| crate::hub::flicks(k.get("t")?.as_str()?))
+            .flat_map(|(_, c)| entries_in(c.get("keys")))
+            .filter_map(|(_, k)| crate::hub::flicks(k.get("t")?.as_str()?))
             .filter(|t| (t0..=t1).contains(t))
             .collect();
         keys.sort_unstable();
@@ -1195,7 +1151,7 @@ fn outline(
             l
         }
         Shape::Plane { normal } => {
-            let (u, v) = basis(unit(*normal));
+            let (u, v) = basis(normalize(*normal));
             let c = [add(u, v), sub(u, v), mul(add(u, v), -1.0), sub(v, u)];
             (0..4).map(|i| (c[i], c[(i + 1) % 4])).collect()
         }

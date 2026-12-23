@@ -6,11 +6,7 @@ use super::{Material, Reader};
 
 impl Reader {
     pub(super) fn defaults(&mut self, m: &Map<String, Value>) -> (Material, f64) {
-        let d = &self.obj(
-            m.get("defaults").unwrap_or(&Value::Null),
-            "defaults",
-            &["friction", "restitution", "damping"],
-        );
+        let (_, d) = &self.part(m, "defaults", "", &["friction", "restitution", "damping"]);
         let defaults = Material {
             friction: self.num(d, "friction", "defaults", 0.5, 0.0, f64::MAX),
             friction_static: None,

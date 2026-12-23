@@ -10,6 +10,7 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
+use deep_canvas::document::elements_in;
 use deep_canvas::document::expands::{Lowered, Reads, Refusal, Request, Sound};
 use serde_json::{json, Map, Value};
 
@@ -266,12 +267,7 @@ fn kept_set(keep: Option<&Value>, n: usize, id: &str) -> Result<BTreeSet<usize>,
     let mut out = BTreeSet::new();
     let path = |i: usize| format!("items/{id}/params/keep/{i}");
     let index = |v: &Value| v.as_u64().and_then(|k| usize::try_from(k).ok());
-    for (i, e) in keep
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .enumerate()
-    {
+    for (i, e) in elements_in(keep).enumerate() {
         let range = match e {
             Value::Array(r) if r.len() == 2 => index(&r[0]).zip(index(&r[1])),
             v => index(v).map(|k| (k, k)),
@@ -311,11 +307,7 @@ pub fn plan(
             format!("`recording` names `{name}`, which isn't an entry of assets with a sha256"),
         ));
     };
-    let attached: Vec<String> = asset
-        .and_then(|a| a.get("attached"))
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
+    let attached: Vec<String> = elements_in(asset.and_then(|a| a.get("attached")))
         .filter_map(Value::as_str)
         .map(str::to_string)
         .collect();
@@ -762,18 +754,8 @@ pub fn heard(plan: &Plan, said: &str) -> Heard {
 
 /// `cut.words@1`'s registration: the kind and its expansion at check.
 pub(crate) fn register(r: &mut deep_canvas::registry::Registrar) {
-    use deep_canvas::kinds::{Entry, Param, ParamType, Version};
-    let json = |(name, form, default): (&'static str, &'static str, Value)| Param {
-        name,
-        ty: ParamType::Json(form),
-        unit: "",
-        default,
-        min: None,
-        max: None,
-        minor: 0,
-        module: "",
-        operator: "",
-    };
+    use deep_canvas::kinds::{Entry, Param};
+    let json = |(name, form, default)| Param::json(name, form, default);
     let fields = [
         ("recording", "name", Value::Null),
         ("keep", "[index | [first: index, last: index]]", json!([])),
@@ -785,16 +767,7 @@ pub(crate) fn register(r: &mut deep_canvas::registry::Registrar) {
         ),
     ];
     r.kind(
-        Entry {
-            family: "cut",
-            name: "words",
-            versions: vec![Version {
-                major: 1,
-                minor: 0,
-                params: fields.into_iter().map(json).collect(),
-            }],
-            migrations: vec![],
-        },
+        Entry::first("cut", "words", fields.into_iter().map(json).collect()),
         &[],
         "",
     )

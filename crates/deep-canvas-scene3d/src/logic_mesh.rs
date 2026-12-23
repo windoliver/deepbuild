@@ -3,12 +3,13 @@ use std::sync::Arc;
 
 use deep_canvas::columns::baked::{Arrays, Baked, Steps};
 use deep_canvas::columns::{self, Read};
-use deep_canvas::document::Issue;
+use deep_canvas::document::{elements_in, entries_in, Issue};
+use deep_canvas::grammar::spread;
 use deep_canvas::registry::lists::SealedEntry;
 use serde_json::{json, Value};
 
-use crate::geom::{add, cross, dot, spread, sub, unit, Chunk, Mesh, V3};
-use crate::spec::{p, Spec as KindSpec};
+use crate::geom::{add, box_of, cross, dot, sub, unit, Chunk, Mesh, V3};
+use crate::spec::{from_default, Spec as KindSpec};
 
 pub const KIND: &str = "mesh.logic@1";
 pub const OUT_OF_RANGE: &str = "mesh.out_of_range";
@@ -100,7 +101,7 @@ impl Spec {
         let by_chunk = material.and_then(|m| m.get("by_chunk"));
         let materials: Vec<String> = match material {
             Some(Value::String(m)) => vec![m.clone()],
-            Some(m) => (m.get("of").and_then(Value::as_array).into_iter().flatten())
+            Some(m) => elements_in(m.get("of"))
                 .filter_map(|m| m.as_str().map(str::to_string))
                 .collect(),
             None => Vec::new(),
@@ -148,9 +149,7 @@ impl Spec {
 }
 
 pub fn forms(doc: &Value) -> BTreeSet<String> {
-    let items = doc.get("items").and_then(Value::as_object);
-    (items.into_iter().flatten())
-        .filter(|(_, i)| i.get("kind").and_then(Value::as_str) == Some(KIND))
+    meshes(doc)
         .filter_map(|(_, i)| Spec::read(i))
         .flat_map(|s| (0..ROLES.len()).filter_map(move |r| s.form(r)))
         .collect()
@@ -190,7 +189,7 @@ impl Bake {
         let pair = |r: &Value| Some([r.get(0)?.as_u64()? as usize, r.get(1)?.as_u64()? as usize]);
         let run = |run: &Value| {
             let mut flat = Vec::new();
-            for v in run.get(1).and_then(Value::as_array).into_iter().flatten() {
+            for v in elements_in(run.get(1)) {
                 let at = flat.len();
                 flat.resize(at + width, f64::NAN);
                 match v {
@@ -207,20 +206,8 @@ impl Bake {
         };
         let step = |s: &Value| Step {
             at: s.get("step").and_then(Value::as_i64).unwrap_or(0),
-            changed: (s
-                .get("changed")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten())
-            .filter_map(pair)
-            .collect(),
-            runs: (s
-                .get("values")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten())
-            .map(run)
-            .collect(),
+            changed: elements_in(s.get("changed")).filter_map(pair).collect(),
+            runs: elements_in(s.get("values")).map(run).collect(),
         };
         Some(Bake {
             ty: ty.to_string(),
@@ -515,13 +502,7 @@ fn built(spec: &Spec, data: &[Vec<f64>; 7], c: usize) -> Option<(Mesh, u64, [V3;
             .fold(mix(key, r as u64), |h, v| mix(h, v.to_bits()));
     }
     let positions: Vec<V3> = held.as_chunks::<3>().0.to_vec();
-    let mut bounds = [[f64::INFINITY; 3], [f64::NEG_INFINITY; 3]];
-    for p in &positions {
-        for k in 0..3 {
-            bounds[0][k] = bounds[0][k].min(p[k]);
-            bounds[1][k] = bounds[1][k].max(p[k]);
-        }
-    }
+    let bounds = box_of(positions.iter().copied());
     let normals: Vec<V3> = match rows(spec, data, c, NORMALS) {
         Some(given) => given.as_chunks::<3>().0.iter().map(|n| unit(*n)).collect(),
         None => {
@@ -584,8 +565,7 @@ pub fn excursions(spec: &Spec, bakes: &Bakes) -> Vec<(i64, Excursion)> {
 }
 
 fn meshes(doc: &Value) -> impl Iterator<Item = (&String, &Value)> {
-    let items = doc.get("items").and_then(Value::as_object);
-    (items.into_iter().flatten())
+    entries_in(doc.get("items"))
         .filter(|(_, i)| i.get("kind").and_then(Value::as_str) == Some(KIND))
 }
 
@@ -985,27 +965,10 @@ pub fn colliders(doc: &Value) -> Vec<(String, Value)> {
 }
 
 pub(crate) fn spec() -> KindSpec {
-    let name = |name: &'static str| {
-        p(
-            name,
-            "name",
-            "",
-            Value::Null,
-            "geometry",
-            Value::Null,
-            Value::Null,
-        )
-    };
+    let name =
+        |name: &'static str| from_default(name, "name", "", "geometry", Value::Null, Value::Null);
     let whole = |name: &'static str, ty: &'static str| {
-        p(
-            name,
-            ty,
-            "",
-            Value::Null,
-            "geometry",
-            Value::Null,
-            Value::Null,
-        )
+        from_default(name, ty, "", "geometry", Value::Null, Value::Null)
     };
     KindSpec {
         kind: KIND,

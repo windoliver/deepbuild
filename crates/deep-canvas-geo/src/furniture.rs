@@ -2,6 +2,7 @@ use deep_canvas::{ops, sphere};
 use serde_json::{json, Map, Value};
 
 use crate::line::{traced, Follows};
+use crate::map::numbers;
 use crate::projection::{wrapped, Domain, Projection};
 
 const RADIUS_KM: f64 = sphere::RADIUS_KM;
@@ -110,13 +111,6 @@ pub fn is_furniture(item: &Value) -> bool {
             .is_some_and(|m| MARKS.contains(&m))
 }
 
-fn pair(v: Option<&Value>) -> Option<[f64; 2]> {
-    let list = v?.as_array().filter(|l| l.len() == 2)?;
-    let x = list[0].as_f64().filter(|x| x.is_finite())?;
-    let y = list[1].as_f64().filter(|y| y.is_finite())?;
-    Some([x, y])
-}
-
 fn above_zero(p: &Map<String, Value>, field: &str, default: Option<f64>) -> Option<f64> {
     match p.get(field) {
         None => default,
@@ -125,8 +119,8 @@ fn above_zero(p: &Map<String, Value>, field: &str, default: Option<f64>) -> Opti
 }
 
 fn place(p: &Map<String, Value>) -> Result<[f64; 2], &'static str> {
-    pair(p.get("at"))
-        .filter(|[lon, lat]| lon.abs() <= 360.0 && lat.abs() <= 90.0)
+    numbers(p.get("at"))
+        .filter(|[lon, lat]: &[f64; 2]| lon.abs() <= 360.0 && lat.abs() <= 90.0)
         .ok_or("at")
 }
 
@@ -136,7 +130,7 @@ impl Piece {
         Ok(
             match p.get("mark").and_then(Value::as_str).unwrap_or_default() {
                 "scale_bar" => Piece::ScaleBar {
-                    at: pair(p.get("at")).ok_or("at")?,
+                    at: numbers(p.get("at")).ok_or("at")?,
                     max: above_zero(p, "max", Some(MAX_PX)).ok_or("max")?,
                     unit: match p.get("unit").and_then(Value::as_str) {
                         None if p.get("unit").is_none() => Unit::Km,
@@ -754,11 +748,7 @@ pub fn footprint(
         }
     }
     if wrong == Some(Wrong::LocatorAxisBox) {
-        let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
-        for p in &ground {
-            lo = [lo[0].min(p[0]), lo[1].min(p[1])];
-            hi = [hi[0].max(p[0]), hi[1].max(p[1])];
-        }
+        let [lo, hi] = deep_canvas::geometry_shape::bounds(&ground);
         ground = vec![
             [lo[0], lo[1]],
             [hi[0], lo[1]],

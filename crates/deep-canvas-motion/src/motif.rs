@@ -10,11 +10,12 @@
 //! `desync`, each item's cycle starts at an offset seeded from its ID (or, with `seed: document`,
 //! from the document's seed and its place in the slot). Under reduced motion nothing moves.
 
-use deep_canvas::grammar::FLICKS_PER_SECOND;
+use deep_canvas::document::{elements_in, fnv1a};
+use deep_canvas::grammar::{spread, FLICKS_PER_SECOND};
 use deep_canvas::ops;
 use serde_json::{json, Map, Value};
 
-use crate::doc::{Ctx, Refused};
+use crate::doc::{refuse, Ctx, Refused};
 use crate::program::Program;
 use crate::tempo::Tempo;
 
@@ -38,7 +39,7 @@ pub enum Motion {
 }
 
 impl Motion {
-    fn of(name: &str) -> Option<Motion> {
+    fn named(name: &str) -> Option<Motion> {
         Some(match name {
             "drift" => Motion::Drift,
             "swirl" => Motion::Swirl,
@@ -93,20 +94,12 @@ pub struct Motifs {
     first_tempo: bool,
 }
 
-fn refused<T>(code: &'static str, path: impl Into<String>) -> Result<T, Refused> {
-    Err(Refused {
-        code,
-        path: path.into(),
-        detail: None,
-    })
-}
-
 fn finite(v: Option<&Value>, path: &str) -> Result<Option<f64>, Refused> {
     match v {
         None | Some(Value::Null) => Ok(None),
         Some(v) => match v.as_f64().filter(|x| x.is_finite()) {
             Some(x) => Ok(Some(x)),
-            None => refused("out_of_range", path),
+            None => refuse("out_of_range", path),
         },
     }
 }
@@ -117,34 +110,38 @@ pub fn parse(look: &Value) -> Result<Vec<Motif>, Refused> {
         return Ok(Vec::new());
     };
     let Some(all) = all.as_object() else {
-        return refused("bad_doc", "motifs");
+        return refuse("bad_doc", "motifs");
     };
     let mut out = Vec::new();
     for (slot, m) in all {
         let path = format!("motifs/{slot}");
         let Some(m) = m.as_object() else {
-            return refused("bad_doc", path);
+            return refuse("bad_doc", path);
         };
-        let Some(motion) = m.get("motion").and_then(Value::as_str).and_then(Motion::of) else {
-            return refused("bad_doc", format!("{path}/motion"));
+        let Some(motion) = m
+            .get("motion")
+            .and_then(Value::as_str)
+            .and_then(Motion::named)
+        else {
+            return refuse("bad_doc", format!("{path}/motion"));
         };
         let amount = finite(m.get("amount"), &format!("{path}/amount"))?.unwrap_or(0.0);
         let rate = match (m.get("hz"), m.get("rate")) {
-            (Some(_), Some(_)) => return refused("bad_doc", format!("{path}/rate")),
+            (Some(_), Some(_)) => return refuse("bad_doc", format!("{path}/rate")),
             (_, Some(r)) => match finite(r.get("beats"), &format!("{path}/rate/beats"))? {
                 Some(b) if b > 0.0 => Rate::Beats(b),
-                _ => return refused("out_of_range", format!("{path}/rate/beats")),
+                _ => return refuse("out_of_range", format!("{path}/rate/beats")),
             },
             (hz, None) => match finite(hz, &format!("{path}/hz"))? {
                 Some(h) if h >= 0.0 => Rate::Hz(h),
                 None => Rate::Hz(1.0),
-                Some(_) => return refused("out_of_range", format!("{path}/hz")),
+                Some(_) => return refuse("out_of_range", format!("{path}/hz")),
             },
         };
         let alternate = match m.get("phase").and_then(Value::as_str) {
             None | Some("free") => false,
             Some("alternate") => true,
-            Some(_) => return refused("bad_doc", format!("{path}/phase")),
+            Some(_) => return refuse("bad_doc", format!("{path}/phase")),
         };
         let hold_on = match m.get("hold_on") {
             None | Some(Value::Null) => Vec::new(),
@@ -152,13 +149,13 @@ pub fn parse(look: &Value) -> Result<Vec<Motif>, Refused> {
                 .iter()
                 .map(|k| k.as_str().map(str::to_string))
                 .collect::<Option<Vec<_>>>()
-                .map_or_else(|| refused("bad_doc", format!("{path}/hold_on")), Ok)?,
-            Some(_) => return refused("bad_doc", format!("{path}/hold_on")),
+                .map_or_else(|| refuse("bad_doc", format!("{path}/hold_on")), Ok)?,
+            Some(_) => return refuse("bad_doc", format!("{path}/hold_on")),
         };
         let by_item = match m.get("seed").and_then(Value::as_str) {
             None | Some("item") => true,
             Some("document") => false,
-            Some(_) => return refused("bad_doc", format!("{path}/seed")),
+            Some(_) => return refuse("bad_doc", format!("{path}/seed")),
         };
         out.push(Motif {
             slot: slot.clone(),
@@ -174,19 +171,9 @@ pub fn parse(look: &Value) -> Result<Vec<Motif>, Refused> {
     Ok(out)
 }
 
-/// FNV-1a over `text`.
-fn fnv(text: &str) -> u64 {
-    text.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| {
-        (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
-    })
-}
-
 /// A fixed hash of `(a, b)` → [0, 1).
 fn unit(a: u64, b: u64) -> f64 {
-    let mut z = a ^ b.wrapping_mul(0x9e37_79b9_7f4a_7c15);
-    z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-    z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-    z ^= z >> 31;
+    let z = spread(a ^ b.wrapping_mul(0x9e37_79b9_7f4a_7c15));
     (z >> 11) as f64 / (1u64 << 53) as f64
 }
 
@@ -239,14 +226,14 @@ impl Motifs {
         if let Some(Value::Object(s)) = doc.get("motif_slots") {
             for (slot, c) in s {
                 let Some(c) = c.as_str() else {
-                    return refused("bad_doc", format!("motif_slots/{slot}"));
+                    return refuse("bad_doc", format!("motif_slots/{slot}"));
                 };
                 if doc.get("collections").and_then(|cs| cs.get(c)).is_none() {
-                    return refused("ref_unresolved", format!("motif_slots/{slot}: {c}"));
+                    return refuse("ref_unresolved", format!("motif_slots/{slot}: {c}"));
                 }
             }
         } else if doc.get("motif_slots").is_some_and(|s| !s.is_null()) {
-            return refused("bad_doc", "motif_slots");
+            return refuse("bad_doc", "motif_slots");
         }
         let markers = &program.motion.markers;
         let mut bound = Vec::new();
@@ -254,15 +241,13 @@ impl Motifs {
             let Some(c) = slots.and_then(|s| s.get(&m.slot)).and_then(Value::as_str) else {
                 continue;
             };
-            let members: Vec<String> = doc
-                .get("collections")
-                .and_then(|cs| cs.pointer(&format!("/{c}/members")))
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-                .filter_map(Value::as_str)
-                .map(str::to_string)
-                .collect();
+            let members: Vec<String> = elements_in(
+                doc.get("collections")
+                    .and_then(|cs| cs.pointer(&format!("/{c}/members"))),
+            )
+            .filter_map(Value::as_str)
+            .map(str::to_string)
+            .collect();
             let frozen = merged(
                 markers
                     .iter()
@@ -282,7 +267,7 @@ impl Motifs {
         let tempo = if bound.iter().any(|b| matches!(b.motif.rate, Rate::Beats(_))) {
             match Ctx::timeline(doc, program.motion.frame_rate)?.tempo {
                 Some(t) => Some(t),
-                None => return refused("tempo_map_missing", "motifs: a rate in beats"),
+                None => return refuse("tempo_map_missing", "motifs: a rate in beats"),
             }
         } else {
             None
@@ -350,9 +335,9 @@ impl Motifs {
                     Rate::Beats(b) => self.beats(tau) / b,
                 };
                 let seed = if m.by_item {
-                    fnv(id)
+                    fnv1a(id)
                 } else {
-                    self.doc_seed ^ fnv(&m.slot) ^ (i as u64).wrapping_mul(0x9e37_79b9)
+                    self.doc_seed ^ fnv1a(&m.slot) ^ (i as u64).wrapping_mul(0x9e37_79b9)
                 };
                 let mut phase = if m.desync { unit(seed, 1) } else { 0.0 };
                 if m.alternate && i % 2 == 1 {

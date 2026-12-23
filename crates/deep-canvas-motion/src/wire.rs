@@ -1,5 +1,6 @@
 use std::collections::BTreeSet;
 
+use deep_canvas::document::entries_in;
 use serde_json::{json, Map, Value};
 
 use crate::curve::Sample;
@@ -290,11 +291,7 @@ pub fn shown_values(doc: &Map<String, Value>, program: &Program, state: &State) 
         .filter(|e| e.t <= state.t)
         .collect();
     entries.sort_by_key(|e| e.key());
-    let controls: Map<String, Value> = doc
-        .get("controls")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
+    let controls: Map<String, Value> = entries_in(doc.get("controls"))
         .map(|(id, c)| {
             let last = entries
                 .iter()

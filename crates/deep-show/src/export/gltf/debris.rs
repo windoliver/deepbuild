@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 
 use deep_canvas::camera::FLICKS_PER_SECOND;
+use deep_canvas::document::entries_in;
 use deep_canvas_physics::caps::RAPIER3D;
 use deep_canvas_physics::check::check;
 use deep_canvas_physics::occurrence::step_flicks;
@@ -46,11 +47,7 @@ pub(super) fn baked(
         frame: 1,
         items: BTreeMap::new(),
     };
-    let worlds: Vec<(String, Value)> = doc
-        .get("worlds")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
+    let worlds: Vec<(String, Value)> = entries_in(doc.get("worlds"))
         .filter(|(_, w)| breaks(w) || (drawn && moves_items(w)))
         .map(|(id, w)| (id.clone(), w.clone()))
         .collect();

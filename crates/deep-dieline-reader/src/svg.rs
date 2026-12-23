@@ -6,7 +6,7 @@ fn numbers(text: &str) -> Vec<f64> {
         .collect()
 }
 
-fn attribute<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
+pub(crate) fn attribute<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
     let key = format!(" {name}=\"");
     let from = tag.find(&key)? + key.len();
     let to = tag[from..].find('"')?;

@@ -10,6 +10,7 @@
 
 use std::collections::BTreeMap;
 
+use deep_canvas::camera::three;
 use serde_json::Value;
 
 use crate::geom::{add, cross, sub, unit, Mesh, V3};
@@ -20,17 +21,10 @@ pub fn applied(mut mesh: Mesh, item: &Value) -> Result<Mesh, String> {
     let Some(skin) = item.get("skin") else {
         return Ok(mesh);
     };
-    let positions: Option<Vec<V3>> =
-        skin.get("positions")
-            .and_then(Value::as_array)
-            .and_then(|a| {
-                a.iter()
-                    .map(|p| {
-                        let p = p.as_array().filter(|p| p.len() == 3)?;
-                        Some([p[0].as_f64()?, p[1].as_f64()?, p[2].as_f64()?])
-                    })
-                    .collect()
-            });
+    let positions: Option<Vec<V3>> = skin
+        .get("positions")
+        .and_then(Value::as_array)
+        .and_then(|a| a.iter().map(three).collect());
     let welded = mesh.welded();
     let n = welded.iter().max().map_or(0, |m| *m as usize + 1);
     let Some(positions) = positions.filter(|p| p.len() == n) else {

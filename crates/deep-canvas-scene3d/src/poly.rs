@@ -8,8 +8,10 @@
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
+use deep_canvas::grammar::spread;
+
 use crate::attrs::{self, Attribute, Domain, Typed};
-use crate::geom::{basis, cross, dot, first_seen, newell, spread, triangulate, unit, Mesh, V2, V3};
+use crate::geom::{basis, cross, dot, first_seen, newell, order3, triangulate, unit, Mesh, V2, V3};
 
 /// A mesh as welded points and polygon faces.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -400,15 +402,7 @@ impl Poly {
 
     /// Each edge by its sorted ends, with the faces on it.
     pub fn edges(&self) -> BTreeMap<(u32, u32), Vec<usize>> {
-        let mut e: BTreeMap<(u32, u32), Vec<usize>> = BTreeMap::new();
-        for (f, c) in self.faces.iter().enumerate() {
-            for i in 0..c.len() {
-                e.entry(key(c[i], c[(i + 1) % c.len()]))
-                    .or_default()
-                    .push(f);
-            }
-        }
-        e
+        edges_of(&self.faces)
     }
 
     /// The sum of the faces' sizes.
@@ -443,12 +437,7 @@ impl Poly {
             &mut large
         };
         // Equal terms are equal bits, so an unstable sort orders them as a stable one would.
-        terms.sort_unstable_by(|a, b| {
-            (0..3)
-                .map(|k| a[k].total_cmp(&b[k]))
-                .find(|o| o.is_ne())
-                .unwrap_or(Ordering::Equal)
-        });
+        terms.sort_unstable_by(order3);
         terms
             .iter()
             .fold([0.0; 3], |s, t| [s[0] + t[0], s[1] + t[1], s[2] + t[2]])
@@ -647,6 +636,18 @@ fn mean(mut rows: Vec<&[f64]>) -> Vec<f64> {
     s.into_iter().map(|x| x / n).collect()
 }
 
+fn edges_of(faces: &[Vec<u32>]) -> BTreeMap<(u32, u32), Vec<usize>> {
+    let mut e: BTreeMap<(u32, u32), Vec<usize>> = BTreeMap::new();
+    for (f, c) in faces.iter().enumerate() {
+        for i in 0..c.len() {
+            e.entry(key(c[i], c[(i + 1) % c.len()]))
+                .or_default()
+                .push(f);
+        }
+    }
+    e
+}
+
 fn mix(a: &[f64], b: &[f64], t: f64) -> Vec<f64> {
     a.iter().zip(b).map(|(x, y)| x + (y - x) * t).collect()
 }
@@ -682,15 +683,7 @@ pub fn refine(
     boundary: Boundary,
     blocks: usize,
 ) -> (Topo, Rows) {
-    let mut edges: BTreeMap<(u32, u32), Vec<usize>> = BTreeMap::new();
-    for (f, c) in t.faces.iter().enumerate() {
-        for i in 0..c.len() {
-            edges
-                .entry(key(c[i], c[(i + 1) % c.len()]))
-                .or_default()
-                .push(f);
-        }
-    }
+    let edges = edges_of(&t.faces);
     let n = t.points;
     let index: BTreeMap<(u32, u32), u32> = edges
         .keys()
@@ -1099,26 +1092,13 @@ impl Poly {
             _ => Boundary::SharpCorners,
         };
         let (next, rows) = refine(&topo, &rows_of(&self.points), scheme, boundary, blocks);
-        let children = if scheme == Scheme::Loop { 4 } else { 0 };
-        let origin: Vec<u32> = self
-            .faces
-            .iter()
-            .zip(&self.origin)
-            .flat_map(|(c, o)| {
-                std::iter::repeat_n(*o, if children > 0 { children } else { c.len() })
-            })
+        let children = |c: &Vec<u32>| if scheme == Scheme::Loop { 4 } else { c.len() };
+        let origin: Vec<u32> = (self.faces.iter().zip(&self.origin))
+            .flat_map(|(c, o)| std::iter::repeat_n(*o, children(c)))
             .collect();
-        let weak: Vec<bool> = if self.weak.is_empty() {
-            Vec::new()
-        } else {
-            self.faces
-                .iter()
-                .zip(&self.weak)
-                .flat_map(|(c, w)| {
-                    std::iter::repeat_n(*w, if children > 0 { children } else { c.len() })
-                })
-                .collect()
-        };
+        let weak: Vec<bool> = (self.faces.iter().zip(&self.weak))
+            .flat_map(|(c, w)| std::iter::repeat_n(*w, children(c)))
+            .collect();
         let mut out = Poly {
             points: rows.iter().map(|r| v3(r)).collect(),
             faces: next.faces.clone(),

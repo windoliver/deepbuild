@@ -6,7 +6,7 @@ use serde_json::{json, Map, Value};
 use crate::inset::Picture;
 use crate::light::Texels;
 use crate::pointer;
-use crate::scene::{Affine3, Scene, Solid};
+use crate::scene::{apply, num, Affine3, Scene, Solid};
 
 pub const MEMBER: &str = "lens";
 pub const CALL: &str = "text_at";
@@ -59,10 +59,6 @@ pub struct Lens {
     pub card: [f64; 4],
     pub key: String,
     pub texels: Option<Arc<Texels>>,
-}
-
-fn num(v: Option<&Value>) -> Option<f64> {
-    v.and_then(Value::as_f64).filter(|x| x.is_finite())
 }
 
 pub fn block_id(item: &str, block: usize) -> String {
@@ -155,10 +151,8 @@ impl Text {
             (0.5 - texel[1] / self.texels[1]) * self.metres[1],
             WINDOW_PROUD,
         ];
-        let world = [0, 1, 2].map(|r| {
-            model[r][0] * local[0] + model[r][1] * local[1] + model[r][2] * local[2] + model[r][3]
-        });
-        scene.camera.project(world).map(|p| [p[0], p[1]])
+        let at = apply(model, local);
+        scene.camera.project(at).map(|p| [p[0], p[1]])
     }
 
     pub fn block_under(&self, scene: &Scene, px: [f64; 2]) -> Option<usize> {
@@ -332,10 +326,7 @@ impl Open {
         let mut hash = deep_canvas::schedule::Hasher::new("scene3d.reading");
         hash.text(&document.to_string());
         hash.text(&format!("{size:?}"));
-        let hex: String = hash.finish().0[..8]
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect();
+        let hex = deep_canvas::canon::hex(&hash.finish().0[..8]);
         Picture {
             id: MEMBER.to_string(),
             key: format!("{MEMBER}:{}:{hex}", self.item),

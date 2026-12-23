@@ -80,6 +80,7 @@ fn form(
         .expect("a window");
     let field = handle.entity(cx).expect("the form").read(cx).field.clone();
     let events = recorded(cx, &field);
+    cx.draw_window(handle.window_id());
     (handle, field, events)
 }
 
@@ -116,7 +117,6 @@ fn typing_into_a_focused_field_changes_its_value_and_emits_change() {
     let app = App::start(Dispatcher::test());
     let cx = &mut *app.borrow_mut();
     let (handle, field, events) = form(cx, "", "");
-    cx.draw_window(handle.window_id());
     focus(cx, handle, &field);
     press(cx, handle, "h i");
     assert_eq!(value(cx, &field), "hi");
@@ -133,7 +133,6 @@ fn enter_in_a_field_emits_press_enter_and_keeps_the_value() {
     let app = App::start(Dispatcher::test());
     let cx = &mut *app.borrow_mut();
     let (handle, field, events) = form(cx, "", "name");
-    cx.draw_window(handle.window_id());
     focus(cx, handle, &field);
     press(cx, handle, "enter");
     assert_eq!(value(cx, &field), "name");
@@ -148,7 +147,6 @@ fn backspace_deletes_the_selection_and_typing_replaces_it() {
     let app = App::start(Dispatcher::test());
     let cx = &mut *app.borrow_mut();
     let (handle, field, _) = form(cx, "", "hello");
-    cx.draw_window(handle.window_id());
     focus(cx, handle, &field);
     press(cx, handle, "shift-left shift-left backspace");
     assert_eq!(value(cx, &field), "hel");
@@ -161,7 +159,6 @@ fn cut_copy_and_paste_move_text_through_the_app_clipboard() {
     let app = App::start(Dispatcher::test());
     let cx = &mut *app.borrow_mut();
     let (handle, field, _) = form(cx, "", "word");
-    cx.draw_window(handle.window_id());
     focus(cx, handle, &field);
     press(cx, handle, "secondary-a secondary-c");
     assert_eq!(
@@ -182,7 +179,6 @@ fn the_placeholder_paints_only_while_the_field_is_empty() {
     let app = App::start(Dispatcher::test());
     let cx = &mut *app.borrow_mut();
     let (handle, field, _) = form(cx, "Search", "");
-    cx.draw_window(handle.window_id());
     assert_eq!(glyphs(cx, handle), 6);
     focus(cx, handle, &field);
     press(cx, handle, "a");
@@ -207,7 +203,6 @@ fn a_click_focuses_the_field_and_puts_the_caret_where_it_lands() {
     let app = App::start(Dispatcher::test());
     let cx = &mut *app.borrow_mut();
     let (handle, field, events) = form(cx, "", "hello");
-    cx.draw_window(handle.window_id());
     cx.update_window(handle.window_id(), |window, cx| {
         window.simulate_click(point(px(1.), px(5.)), Modifiers::none(), cx)
     });
@@ -222,7 +217,6 @@ fn moving_focus_away_emits_blur() {
     let app = App::start(Dispatcher::test());
     let cx = &mut *app.borrow_mut();
     let (handle, field, events) = form(cx, "", "");
-    cx.draw_window(handle.window_id());
     focus(cx, handle, &field);
     assert_eq!(*events.borrow(), vec![InputEvent::Focus]);
     cx.update_window(handle.window_id(), |window, cx| window.blur(cx));

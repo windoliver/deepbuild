@@ -251,47 +251,18 @@ impl World {
 
     fn index(&mut self) {
         let n = self.x.len();
-        let mut count = vec![0u32; n + 1];
-        for s in &self.springs {
-            count[s.a as usize + 1] += 1;
-            count[s.b as usize + 1] += 1;
-        }
-        for i in 0..n {
-            count[i + 1] += count[i];
-        }
-        let mut fill = count.clone();
-        let mut around = vec![0u32; count[n] as usize];
-        for (k, s) in self.springs.iter().enumerate() {
-            for p in [s.a, s.b] {
-                around[fill[p as usize] as usize] = k as u32;
-                fill[p as usize] += 1;
-            }
-        }
-        self.around_at = count;
-        self.around = around;
-        let mut count = vec![0u32; n + 1];
-        for b in &self.bodies {
-            for t in &b.triangles {
-                for p in t {
-                    count[*p as usize + 1] += 1;
-                }
-            }
-        }
-        for i in 0..n {
-            count[i + 1] += count[i];
-        }
-        let mut fill = count.clone();
-        let mut faces = vec![(0u32, 0u32); count[n] as usize];
+        let (at, ends) = by_particle(n, self.springs.iter().flat_map(|s| [s.a, s.b]));
+        self.around_at = at;
+        self.around = ends.into_iter().map(|end| end / 2).collect();
+        let mut corners: Vec<(u32, (u32, u32))> = Vec::new();
         for (bi, b) in self.bodies.iter().enumerate() {
             for (ti, t) in b.triangles.iter().enumerate() {
-                for p in t {
-                    faces[fill[*p as usize] as usize] = (bi as u32, ti as u32);
-                    fill[*p as usize] += 1;
-                }
+                corners.extend(t.map(|p| (p, (bi as u32, ti as u32))));
             }
         }
-        self.faces_at = count;
-        self.faces = faces;
+        let (at, list) = by_particle(n, corners.iter().map(|(p, _)| *p));
+        self.faces_at = at;
+        self.faces = list.iter().map(|c| corners[*c as usize].1).collect();
         self.order = self.colored();
     }
 
@@ -796,28 +767,29 @@ struct Held {
     contacts: Vec<u32>,
 }
 
+fn by_particle(n: usize, of: impl Iterator<Item = u32> + Clone) -> (Vec<u32>, Vec<u32>) {
+    let mut at = vec![0u32; n + 1];
+    for p in of.clone() {
+        if (p as usize) < n {
+            at[p as usize + 1] += 1;
+        }
+    }
+    for i in 0..n {
+        at[i + 1] += at[i];
+    }
+    let mut fill = at.clone();
+    let mut list = vec![0u32; at[n] as usize];
+    for (k, p) in of.enumerate() {
+        if (p as usize) < n {
+            list[fill[p as usize] as usize] = k as u32;
+            fill[p as usize] += 1;
+        }
+    }
+    (at, list)
+}
+
 impl Held {
     fn index(n: usize, anchors: &[Anchor], contacts: &[Contact]) -> Held {
-        fn by_particle(n: usize, of: impl Iterator<Item = u32> + Clone) -> (Vec<u32>, Vec<u32>) {
-            let mut at = vec![0u32; n + 1];
-            for p in of.clone() {
-                if (p as usize) < n {
-                    at[p as usize + 1] += 1;
-                }
-            }
-            for i in 0..n {
-                at[i + 1] += at[i];
-            }
-            let mut fill = at.clone();
-            let mut list = vec![0u32; at[n] as usize];
-            for (k, p) in of.enumerate() {
-                if (p as usize) < n {
-                    list[fill[p as usize] as usize] = k as u32;
-                    fill[p as usize] += 1;
-                }
-            }
-            (at, list)
-        }
         let (anchors_at, anchors) = by_particle(n, anchors.iter().map(|a| a.particle));
         let mut touched: Vec<(u32, u32)> = Vec::new();
         for (k, c) in contacts.iter().enumerate() {

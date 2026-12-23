@@ -38,24 +38,7 @@ pub(crate) fn matrix(rot: &Rot) -> M {
         Rot::Deg(d) => mul(&mul(&turn(0, d[0]), &turn(1, d[1])), &turn(2, d[2])),
         Rot::Quat(q) => {
             let n = ops::sqrt(q.iter().map(|c| c * c).sum());
-            let [x, y, z, w] = q.map(|c| c / n);
-            [
-                [
-                    1.0 - 2.0 * (y * y + z * z),
-                    2.0 * (x * y - z * w),
-                    2.0 * (x * z + y * w),
-                ],
-                [
-                    2.0 * (x * y + z * w),
-                    1.0 - 2.0 * (x * x + z * z),
-                    2.0 * (y * z - x * w),
-                ],
-                [
-                    2.0 * (x * z - y * w),
-                    2.0 * (y * z + x * w),
-                    1.0 - 2.0 * (x * x + y * y),
-                ],
-            ]
+            deep_canvas::camera::rotation(q.map(|c| c / n))
         }
     }
 }

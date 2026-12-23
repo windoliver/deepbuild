@@ -1,6 +1,6 @@
 use serde_json::Value;
 
-use super::{fixed, Fault};
+use super::{fixed, list, Fault};
 use crate::geom::V3;
 
 pub const APPLIED: [&str; 3] = ["POSITION", "NORMAL", "TANGENT"];
@@ -12,16 +12,10 @@ pub struct Delta {
     pub tangents: Vec<V3>,
 }
 
-fn targets(prim: &Value) -> &[Value] {
-    prim.get("targets")
-        .and_then(Value::as_array)
-        .map_or(&[][..], Vec::as_slice)
-}
-
 pub fn count(mesh: &Value) -> usize {
-    let prims = mesh.get("primitives").and_then(Value::as_array);
-    (prims.into_iter().flatten())
-        .map(|p| targets(p).len())
+    list(mesh, "primitives")
+        .iter()
+        .map(|p| list(p, "targets").len())
         .max()
         .unwrap_or(0)
 }
@@ -38,7 +32,7 @@ pub fn deltas(
             None => Ok(Vec::new()),
         }
     };
-    targets(prim)
+    list(prim, "targets")
         .iter()
         .map(|t| {
             Ok(Delta {
@@ -75,7 +69,7 @@ pub fn rest_weights(node: &Value, mesh: &Value, count: usize) -> Vec<f64> {
 
 pub fn dropped(prim: &Value) -> Vec<(usize, String)> {
     let mut out = Vec::new();
-    for (k, t) in targets(prim).iter().enumerate() {
+    for (k, t) in list(prim, "targets").iter().enumerate() {
         for name in t.as_object().into_iter().flatten().map(|(n, _)| n) {
             if !APPLIED.contains(&name.as_str()) {
                 out.push((k, name.clone()));
@@ -86,16 +80,14 @@ pub fn dropped(prim: &Value) -> Vec<(usize, String)> {
 }
 
 pub fn probed(doc: &Value) -> Vec<Value> {
-    let meshes = doc.get("meshes").and_then(Value::as_array);
     let mut out = Vec::new();
-    for (m, mesh) in meshes.into_iter().flatten().enumerate() {
+    for (m, mesh) in list(doc, "meshes").iter().enumerate() {
         let count = count(mesh);
         if count == 0 {
             continue;
         }
         let mut dropped: Vec<String> = Vec::new();
-        let prims = mesh.get("primitives").and_then(Value::as_array);
-        for (_, name) in prims.into_iter().flatten().flat_map(self::dropped) {
+        for (_, name) in list(mesh, "primitives").iter().flat_map(self::dropped) {
             if !dropped.contains(&name) {
                 dropped.push(name);
             }

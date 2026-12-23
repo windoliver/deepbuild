@@ -256,26 +256,15 @@ pub(crate) fn scripts(dir: &Path) -> Result<Vec<PathBuf>, String> {
         name if name.is_empty() => ".".to_owned(),
         name => name,
     };
+    fn read<T>(got: std::io::Result<T>, at: impl Fn() -> String) -> Result<T, String> {
+        got.map_err(|error| format!("{}: {error}, so the check can't read the panel", at()))
+    }
     while let Some(folder) = open.pop() {
         folders += 1;
-        let entries = std::fs::read_dir(&folder).map_err(|error| {
-            format!(
-                "{}: {error}, so the check can't read the panel",
-                name(&folder)
-            )
-        })?;
+        let entries = read(std::fs::read_dir(&folder), || name(&folder))?;
         let mut paths = Vec::new();
         for entry in entries {
-            paths.push(
-                entry
-                    .map_err(|error| {
-                        format!(
-                            "{}: {error}, so the check can't read the panel",
-                            name(&folder)
-                        )
-                    })?
-                    .path(),
-            );
+            paths.push(read(entry, || name(&folder))?.path());
         }
         paths.sort();
         for path in paths {
@@ -291,14 +280,7 @@ pub(crate) fn scripts(dir: &Path) -> Result<Vec<PathBuf>, String> {
                     name(&path)
                 ));
             }
-            let kind = std::fs::metadata(&path)
-                .map_err(|error| {
-                    format!(
-                        "{}: {error}, so the check can't read the panel",
-                        name(&path)
-                    )
-                })?
-                .file_type();
+            let kind = read(std::fs::metadata(&path), || name(&path))?.file_type();
             if kind.is_dir() {
                 open.push(path);
             } else if !kind.is_file() {

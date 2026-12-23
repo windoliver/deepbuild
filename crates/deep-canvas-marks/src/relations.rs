@@ -13,6 +13,7 @@ use deep_canvas::ops;
 use serde_json::{json, Map, Value};
 
 use crate::path::Verb;
+use crate::scene::{four, num};
 
 /// A box `[x, y, w, h]` in document u, y down.
 pub type Box4 = [f64; 4];
@@ -223,10 +224,6 @@ fn bad(path: String) -> Refusal {
         path,
         chain: Vec::new(),
     }
-}
-
-fn num(v: Option<&Value>) -> Option<f64> {
-    v.and_then(Value::as_f64).filter(|n| n.is_finite())
 }
 
 fn target(v: Option<&Value>, frame: bool, path: &str) -> Result<Target, Refusal> {
@@ -578,12 +575,6 @@ pub fn tight(verbs: &[Verb]) -> Option<Box4> {
         .then(|| [lo[0], lo[1], hi[0] - lo[0], hi[1] - lo[1]])
 }
 
-/// Four numbers, as a box is written.
-fn four(v: Option<&Value>) -> Option<Box4> {
-    let b: Option<Vec<f64>> = v?.as_array()?.iter().map(|v| num(Some(v))).collect();
-    <[f64; 4]>::try_from(b?.as_slice()).ok()
-}
-
 /// The geometry box of a 2D item of marks2d's in its own space, before `at`: a rect's or an
 /// image's or a frame's box, a circle's or a star's extent, a path's tight box. A text's is its
 /// shaped box, which the caller measures; a group has none of its own.
@@ -653,7 +644,7 @@ pub fn placed(b: Box4, (scale, offset): ([f64; 2], [f64; 2])) -> Box4 {
     ]
 }
 
-fn union(a: Option<Box4>, b: Box4) -> Box4 {
+pub(crate) fn union(a: Option<Box4>, b: Box4) -> Box4 {
     match a {
         None => b,
         Some([x, y, w, h]) => {

@@ -273,14 +273,7 @@ fn texels(
     channel: usize,
 ) -> Result<Vec<u8>, String> {
     if t.source_format() != basisu::SourceFormat::UastcLdr {
-        let each = (0..levels)
-            .map(|level| move || t.transcode(level, target, basisu::DecodeFlags::NONE))
-            .collect();
-        return Ok(in_parallel(each)
-            .into_iter()
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(unreadable)?
-            .concat());
+        return Ok(every_level(t, levels, target)?.concat());
     }
     let header = basisu::ktx2::Ktx2Header::parse(data).ok_or("a KTX2 the transcoder can't read")?;
     let sizes = (0..levels)
@@ -367,22 +360,22 @@ fn texels(
     }
 }
 
-fn etc1s_bc(t: &basisu::Transcoder, levels: u32, lanes: &[usize]) -> Result<Vec<u8>, String> {
+fn every_level(
+    t: &basisu::Transcoder,
+    levels: u32,
+    target: basisu::TargetFormat,
+) -> Result<Vec<Vec<u8>>, String> {
     let each = (0..levels)
-        .map(|level| {
-            move || {
-                t.transcode(
-                    level,
-                    basisu::TargetFormat::Etc1Rgb,
-                    basisu::DecodeFlags::NONE,
-                )
-            }
-        })
+        .map(|level| move || t.transcode(level, target, basisu::DecodeFlags::NONE))
         .collect();
-    let etc1 = in_parallel(each)
+    in_parallel(each)
         .into_iter()
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(unreadable)?;
+        .collect::<Result<_, _>>()
+        .map_err(unreadable)
+}
+
+fn etc1s_bc(t: &basisu::Transcoder, levels: u32, lanes: &[usize]) -> Result<Vec<u8>, String> {
+    let etc1 = every_level(t, levels, basisu::TargetFormat::Etc1Rgb)?;
     let total: u32 = (0..levels).map(|l| height_at(t, l).div_ceil(4)).sum();
     let per = total.div_ceil(cores()).max(1);
     let mut jobs = Vec::new();

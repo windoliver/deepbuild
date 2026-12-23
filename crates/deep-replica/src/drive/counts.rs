@@ -12,7 +12,7 @@ use deep_shell::ui::EntityId;
 use image::RgbaImage;
 use serde_json::{json, Value};
 
-use super::{arms, clocks, fail, Fail, Plant, Replica};
+use super::{arms, clocks, refused, Fail, Plant, Replica};
 
 /// A tile of the read-back, in device pixels.
 const TILE: (u32, u32) = (64, 32);
@@ -175,10 +175,7 @@ impl Replica {
         if self.counts().read_back == "off" {
             return (None, None);
         }
-        let glyphs = self.glyphs.clone();
-        let _ = self
-            .cx
-            .update_window(self.window, |_, window, _| glyphs.keep_scene(window));
+        self.keep_scene();
         let started = Instant::now();
         let read = match self.plant {
             Some(Plant::ReadBackFails) => None,
@@ -215,10 +212,7 @@ impl Replica {
     /// `accessibility`: the tree the platform holds after the last frame GPUI drew on request, in tree order.
     pub(super) fn accessibility(&mut self) -> Result<Value, Fail> {
         if self.counts.is_none() {
-            return Err(fail(
-                "refused",
-                "accessibility reads a replica launched with frames: \"dirty\"",
-            ));
+            return refused("accessibility reads a replica launched with frames: \"dirty\"");
         }
         let scale = self.scale();
         let counts = self.counts();

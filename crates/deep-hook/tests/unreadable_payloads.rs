@@ -1,29 +1,7 @@
 //! A hook payload deep-hook cannot read, and lone surrogate escapes, against the fail_closed entries (#2042).
-//! The helpers are copies of `cli.rs`'s, as each file under `tests/` is its own crate.
 
-use std::process::Command;
-
-const RULES: &str = r#"{"v":1,"entries":{"no-kill-by-name":{"match":"shell:pkill *","scope":"all_repos","mode":"block","reason":"r","next_step":"n","fail_closed":true}}}"#;
-
-/// `home` made afresh with an empty `.deepbuild` folder.
-fn fresh_home(home: std::path::PathBuf) -> std::path::PathBuf {
-    let _ = std::fs::remove_dir_all(&home);
-    std::fs::create_dir_all(home.join(".deepbuild")).unwrap();
-    home
-}
-
-/// deep-hook's `claude-code <event>` with only `home` in its environment, its stdin and stderr piped and stdout dropped.
-fn hook(home: &std::path::Path, event: &str) -> std::process::Child {
-    Command::new(env!("CARGO_BIN_EXE_deep-hook"))
-        .args(["claude-code", event])
-        .env_clear()
-        .env("HOME", home)
-        .stdin(std::process::Stdio::piped())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::piped())
-        .spawn()
-        .unwrap()
-}
+mod common;
+use common::*;
 
 /// A hub on `home`'s socket that writes its hello, reads one request, writes what `answer` makes of the request's
 /// id, then holds the connection until deep-hook hangs up. A deep-hook that never connects, or that hangs up before
@@ -73,20 +51,6 @@ fn fake_hub(
 /// never accepts it, and one that has ended refuses it.
 fn wake(home: &std::path::Path) {
     let _ = std::os::unix::net::UnixStream::connect(home.join(".deepbuild/hub.sock"));
-}
-
-/// A hub's acknowledgement of request `id` with no hold, and the empty reply.
-fn empty_reply(id: &str) -> String {
-    format!(
-        "{{\"v\":1,\"ack\":\"{id}\",\"hold_until_ms\":null}}\n{{\"v\":1,\"exit\":0,\"stdout\":\"\",\"stderr\":\"\"}}\n"
-    )
-}
-
-/// A short home (a Unix socket path must fit in 104 bytes) with the fail_closed entry for `pkill *`.
-fn short_home(name: &str) -> std::path::PathBuf {
-    let home = fresh_home(format!("/tmp/dh315-{name}-{}", std::process::id()).into());
-    std::fs::write(home.join(".deepbuild/rules.json"), RULES).unwrap();
-    home
 }
 
 /// A fail_closed entry for `git push *`, as the first-party push entries hold a push with the hub away (#2042).

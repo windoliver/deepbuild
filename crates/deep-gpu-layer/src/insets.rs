@@ -344,7 +344,7 @@ mod tests {
         ))
         .expect("the shipped look reads");
         def["fallback"] = serde_json::json!(["body"]);
-        let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
+        let bundled = deep_canvas_marks::look::bundled();
         let ty = deep_canvas_marks::look::light_type(&def, &bundled).expect("the look's type");
         let palette = deep_canvas_marks::look::light_roles(&def, &bundled).expect("its roles");
         let pictures = Pictures::new(&BTreeMap::new(), (palette, ty), false);

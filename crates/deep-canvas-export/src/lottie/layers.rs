@@ -255,19 +255,10 @@ pub(crate) fn base(name: &str, ty: u8, n: usize) -> Map<String, Value> {
 fn precomp(ctx: &mut Ctx, id: &str, item: &Value) -> Map<String, Value> {
     let mut l = base(&name_of(item, id), 0, ctx.frames.n);
     l.insert("refId".into(), json!(format!("group:{id}")));
-    let size = ctx.doc.get("size").and_then(Value::as_array);
-    let dim = |i: usize| {
-        size.and_then(|s| s.get(i))
-            .and_then(Value::as_f64)
-            .unwrap_or(0.0)
-    };
-    l.insert("w".into(), num(dim(0)));
-    l.insert("h".into(), num(dim(1)));
+    l.insert("w".into(), num(super::side(ctx.doc, 0)));
+    l.insert("h".into(), num(super::side(ctx.doc, 1)));
     let o = opacity(ctx, id, &["params", "opacity"]);
-    l.insert(
-        "ks".into(),
-        json!({"a": {"a": 0, "k": [0, 0]}, "p": {"a": 0, "k": [0, 0]}, "s": {"a": 0, "k": [100, 100]}, "r": {"a": 0, "k": 0}, "o": o.json(true)}),
-    );
+    l.insert("ks".into(), Value::Object(unmoved(o.json(true))));
     blend(&mut l, item);
     l
 }
@@ -332,13 +323,21 @@ pub(crate) fn placed_on(
         "shapes".into(),
         json!([{"ty": "gr", "nm": name, "np": np, "it": it}]),
     );
-    let mut identity = Map::new();
-    identity.insert("a".into(), json!({"a": 0, "k": [0, 0]}));
-    identity.insert("p".into(), json!({"a": 0, "k": [0, 0]}));
-    identity.insert("s".into(), json!({"a": 0, "k": [100, 100]}));
-    identity.insert("r".into(), json!({"a": 0, "k": 0}));
-    identity.insert("o".into(), json!({"a": 0, "k": 100}));
-    identity
+    unmoved(json!({"a": 0, "k": 100}))
+}
+
+fn unmoved(o: Value) -> Map<String, Value> {
+    let mut ks = Map::new();
+    for (key, value) in [
+        ("a", json!([0, 0])),
+        ("p", json!([0, 0])),
+        ("s", json!([100, 100])),
+        ("r", json!(0)),
+    ] {
+        ks.insert(key.into(), json!({"a": 0, "k": value}));
+    }
+    ks.insert("o".into(), o);
+    ks
 }
 
 /// The pivot in the item's own coordinates: its box point, else its origin.
@@ -437,7 +436,7 @@ pub fn prop(
     p
 }
 
-fn at_num(item: &Value, key: &str, i: usize, default: f64) -> f64 {
+pub(crate) fn at_num(item: &Value, key: &str, i: usize, default: f64) -> f64 {
     match item.get("at").and_then(|a| a.get(key)) {
         Some(Value::Array(a)) => a.get(i).and_then(Value::as_f64).unwrap_or(default),
         Some(Value::Number(n)) if key != "pos" => n.as_f64().unwrap_or(default),
@@ -477,59 +476,42 @@ pub(crate) fn transform(ctx: &mut Ctx, id: &str, item: &Value, baked: bool) -> M
     }
     if baked {
         // The paths sit where they draw, turn and all.
-        ks.insert("a".into(), json!({"a": 0, "k": [0, 0]}));
-        ks.insert("p".into(), json!({"a": 0, "k": [0, 0]}));
-        ks.insert("s".into(), json!({"a": 0, "k": [100, 100]}));
-        r = Prop::Static(vec![0.0]);
+        let o = opacity(ctx, id, &["params", "opacity"]);
+        return unmoved(o.json(true));
+    }
+    ks.insert("a".into(), json!({"a": 0, "k": [num(c[0]), num(c[1])]}));
+    let split = channel(ctx, id, &["at", "pos"]).is_none()
+        && (channel(ctx, id, &["at", "pos", "0"]).is_some()
+            || channel(ctx, id, &["at", "pos", "1"]).is_some());
+    if split {
+        let mut along = |axis: usize, part: &str| {
+            let read = move |i: &Value| Some(vec![at_num(i, "pos", axis, 0.0) + c[axis]]);
+            let map = move |v: &[f64]| vec![v[0] + c[axis]];
+            let field = format!("at/pos/{part}");
+            prop(ctx, id, &field, &read, &[(&["at", "pos", part], &map)]).json(true)
+        };
+        let (x, y) = (along(0, "0"), along(1, "1"));
+        ks.insert("p".into(), json!({"s": true, "x": x, "y": y}));
     } else {
-        ks.insert("a".into(), json!({"a": 0, "k": [num(c[0]), num(c[1])]}));
-        let split = channel(ctx, id, &["at", "pos"]).is_none()
-            && (channel(ctx, id, &["at", "pos", "0"]).is_some()
-                || channel(ctx, id, &["at", "pos", "1"]).is_some());
-        if split {
-            let x_read = move |i: &Value| Some(vec![at_num(i, "pos", 0, 0.0) + c[0]]);
-            let y_read = move |i: &Value| Some(vec![at_num(i, "pos", 1, 0.0) + c[1]]);
-            let x_map = move |v: &[f64]| vec![v[0] + c[0]];
-            let y_map = move |v: &[f64]| vec![v[0] + c[1]];
-            let x = prop(
-                ctx,
-                id,
-                "at/pos/0",
-                &x_read,
-                &[(&["at", "pos", "0"], &x_map)],
-            );
-            let y = prop(
-                ctx,
-                id,
-                "at/pos/1",
-                &y_read,
-                &[(&["at", "pos", "1"], &y_map)],
-            );
-            ks.insert(
-                "p".into(),
-                json!({"s": true, "x": x.json(true), "y": y.json(true)}),
-            );
-        } else {
-            let read = move |i: &Value| {
-                Some(vec![
-                    at_num(i, "pos", 0, 0.0) + c[0],
-                    at_num(i, "pos", 1, 0.0) + c[1],
-                ])
-            };
-            let map = move |v: &[f64]| vec![v[0] + c[0], v.get(1).copied().unwrap_or(0.0) + c[1]];
-            let p = prop(ctx, id, "at/pos", &read, &[(&["at", "pos"], &map)]);
-            ks.insert("p".into(), p.json(false));
-        }
-        let read = |i: &Value| {
+        let read = move |i: &Value| {
             Some(vec![
-                at_num(i, "scale", 0, 1.0) * 100.0,
-                at_num(i, "scale", 1, at_num(i, "scale", 0, 1.0)) * 100.0,
+                at_num(i, "pos", 0, 0.0) + c[0],
+                at_num(i, "pos", 1, 0.0) + c[1],
             ])
         };
-        let map = |v: &[f64]| vec![v[0] * 100.0, v.get(1).copied().unwrap_or(v[0]) * 100.0];
-        let s = prop(ctx, id, "at/scale", &read, &[(&["at", "scale"], &map)]);
-        ks.insert("s".into(), s.json(false));
+        let map = move |v: &[f64]| vec![v[0] + c[0], v.get(1).copied().unwrap_or(0.0) + c[1]];
+        let p = prop(ctx, id, "at/pos", &read, &[(&["at", "pos"], &map)]);
+        ks.insert("p".into(), p.json(false));
     }
+    let read = |i: &Value| {
+        Some(vec![
+            at_num(i, "scale", 0, 1.0) * 100.0,
+            at_num(i, "scale", 1, at_num(i, "scale", 0, 1.0)) * 100.0,
+        ])
+    };
+    let map = |v: &[f64]| vec![v[0] * 100.0, v.get(1).copied().unwrap_or(v[0]) * 100.0];
+    let s = prop(ctx, id, "at/scale", &read, &[(&["at", "scale"], &map)]);
+    ks.insert("s".into(), s.json(false));
     ks.insert("r".into(), r.json(true));
     let o = opacity(ctx, id, &["params", "opacity"]);
     ks.insert("o".into(), o.json(true));

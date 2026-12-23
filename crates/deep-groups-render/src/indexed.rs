@@ -111,7 +111,7 @@ pub fn class() -> &'static str {
 }
 
 /// The role an item's paint names, its fill's or else its stroke's.
-fn role_of(item: &Value) -> Option<&str> {
+pub fn role_of(item: &Value) -> Option<&str> {
     let paint = item.pointer("/params/paint")?;
     paint
         .pointer("/fill/role")
@@ -870,11 +870,7 @@ impl Reader {
         let view = self.target.counted_view(&Default::default());
         let format = wgpu::TextureFormat::Rgba8Unorm;
         self.indexer.record(d, &mut encoder, f, &view, format, &tap);
-        device.queue.submit(
-            [encoder.finish()]
-                .into_iter()
-                .chain(deep_gpu::readback::to_host(&device.device)),
-        );
+        deep_gpu::readback::submit(&device.device, &device.queue, encoder);
         let take = |slot: &Arc<Mutex<Option<Written<wgpu::Buffer>>>>| {
             slot.lock()
                 .unwrap_or_else(|e| e.into_inner())
@@ -913,11 +909,7 @@ impl Reader {
         let view = self.target.counted_view(&Default::default());
         let format = wgpu::TextureFormat::Rgba8Unorm;
         self.indexer.record(d, &mut encoder, f, &view, format, &tap);
-        device.queue.submit(
-            [encoder.finish()]
-                .into_iter()
-                .chain(deep_gpu::readback::to_host(&device.device)),
-        );
+        deep_gpu::readback::submit(&device.device, &device.queue, encoder);
         let taken = tap.buffer.lock().unwrap_or_else(|e| e.into_inner()).take();
         let (buffer, size) = taken.ok_or("the index target wasn't drawn")?;
         let words = read_indices(d, &buffer, size)?;

@@ -12,6 +12,7 @@
 use std::collections::BTreeMap;
 
 use deep_canvas::canon::sha256_hex;
+use deep_canvas::grammar::Seeded;
 use serde_json::{json, Value};
 
 /// The control of a commitment entry, `{step, hash}`.
@@ -25,14 +26,8 @@ pub type Source = Box<dyn FnMut() -> u64>;
 
 /// A seeded test source: splitmix64 from `seed`.
 pub fn seeded(seed: u64) -> Source {
-    let mut state = seed ^ 0x6472_6177_4035_3532;
-    Box::new(move || {
-        state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut z = state;
-        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        z ^ (z >> 31)
-    })
+    let mut rng = Seeded::new(seed ^ 0x6472_6177_4035_3532);
+    Box::new(move || rng.next_u64())
 }
 
 /// sha256 of the bits, the match ID, the player and the step, as lower-case hex.

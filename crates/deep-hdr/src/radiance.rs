@@ -1,6 +1,6 @@
 use serde_json::{json, Value};
 
-use crate::{over_cap, refused, Image, Kind, Limits};
+use crate::{fits, refused, Image, Kind, Limits};
 
 const FORMATS: [&str; 2] = ["32-bit_rle_rgbe", "32-bit_rle_xyze"];
 
@@ -141,13 +141,7 @@ pub fn rgbe(px: [u8; 4], srgb: bool) -> [f32; 3] {
 
 pub fn decode(bytes: &[u8], limits: &Limits) -> Result<Image, Value> {
     let h = header(bytes)?;
-    if let Some(r) = over_cap(
-        h.size,
-        crate::store::bytes_per_texel(&limits.planted) as f64,
-        limits,
-    ) {
-        return Err(r);
-    }
+    fits(h.size, limits)?;
     let [w, hh] = h.size;
     let srgb = limits.planted.is(crate::READS_SRGB_CURVE);
     let mut rgb = vec![[0f32; 3]; w as usize * hh as usize];

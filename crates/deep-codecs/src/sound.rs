@@ -1,7 +1,7 @@
 use serde_json::{json, Value};
 
 use crate::audio::{self, Codec};
-use crate::{flac, refused, wav, Caps};
+use crate::{flac, over_cap, refused, wav, Caps};
 
 pub struct Sound {
     pub codec: String,
@@ -109,10 +109,9 @@ pub fn held(data: &[u8]) -> Result<Sound, Value> {
 
 pub fn job(data: &[u8], caps: &Caps) -> Value {
     match held(data) {
-        Ok(s) if s.frames() > caps.max_duration.saturating_mul(u64::from(s.rate)) => refused(
-            "over_cap",
-            json!({"cap": "max_duration", "limit": caps.max_duration}),
-        ),
+        Ok(s) if s.frames() > caps.max_duration.saturating_mul(u64::from(s.rate)) => {
+            over_cap("max_duration", caps.max_duration)
+        }
         Ok(s) => json!({"sound": s.about()}),
         Err(r) => r,
     }

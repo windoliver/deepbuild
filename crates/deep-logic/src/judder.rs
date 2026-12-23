@@ -13,10 +13,7 @@ use crate::{Planted, F};
 /// any other piece's document frame rate, 60 Hz by default.
 fn frame_rate(raw: &Value) -> f64 {
     if raw.get("live").and_then(Value::as_bool) == Some(true) {
-        let displays = raw.pointer("/brief/displays").and_then(Value::as_array);
-        return displays
-            .into_iter()
-            .flatten()
+        return deep_canvas::document::elements_in(raw.pointer("/brief/displays"))
             .filter_map(Value::as_f64)
             .reduce(f64::max)
             .unwrap_or(120.0);
@@ -37,8 +34,10 @@ fn poses(reader: &Value, planted: &Planted) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     match reader.get("kind").and_then(Value::as_str) {
         Some("shot") => {
-            let logic = reader.pointer("/move/logic").and_then(Value::as_object);
-            out.extend(logic.into_iter().flatten().filter_map(|(_, v)| s(Some(v))));
+            out.extend(
+                deep_canvas::document::entries_in(reader.pointer("/move/logic"))
+                    .filter_map(|(_, v)| s(Some(v))),
+            );
         }
         _ if planted.judder_checks_shots_only => {}
         Some("instance@1") => {
@@ -55,20 +54,11 @@ fn poses(reader: &Value, planted: &Planted) -> Vec<String> {
 /// The piece's `logic.judder` issues, one per (array, reader), in reader order.
 pub fn issues(piece: &Piece, raw: &Value, planted: &Planted) -> Vec<Value> {
     let rate = frame_rate(raw);
-    let hold: Vec<&str> = raw
-        .pointer("/brief/hold")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
+    let hold: Vec<&str> = deep_canvas::document::elements_in(raw.pointer("/brief/hold"))
         .filter_map(Value::as_str)
         .collect();
     let mut out = Vec::new();
-    for (id, reader) in raw
-        .get("readers")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (id, reader) in deep_canvas::document::entries_in(raw.get("readers")) {
         for path in poses(reader, planted) {
             let Some((item_id, name)) = path.split_once('.') else {
                 continue;

@@ -302,6 +302,15 @@ pub fn area(polygon: &[P2]) -> f64 {
         / 2.0
 }
 
+pub(crate) fn turns(p: P2, polygon: &[P2]) -> Vec<f64> {
+    (0..polygon.len())
+        .map(|k| {
+            let (a, b) = (polygon[k], polygon[(k + 1) % polygon.len()]);
+            wedge(minus(b, a), minus(p, a))
+        })
+        .collect()
+}
+
 fn tidy(polygon: &[P2]) -> Vec<P2> {
     let mut out: Vec<P2> = Vec::new();
     for p in polygon {
@@ -372,7 +381,7 @@ fn upright(line: &[P2; 2]) -> bool {
     (line[0][0] - line[1][0]).abs() <= NEAR
 }
 
-fn middle(polygon: &[P2]) -> P2 {
+pub(crate) fn centre(polygon: &[P2]) -> P2 {
     let n = polygon.len().max(1) as f64;
     [
         polygon.iter().map(|p| p[0]).sum::<f64>() / n,
@@ -441,12 +450,12 @@ pub fn stand(card: &Flat, surfaces: &Surfaces) -> Result<Stand, String> {
         let Some(surface) = surfaces.get(&g.to) else {
             return Err(format!("it is glued to {}, which is no page of its spread and no card folded parallel to the gutter", g.to));
         };
-        let Some(strip) = strip_at(surface, middle(&g.area)[0]) else {
+        let Some(strip) = strip_at(surface, centre(&g.area)[0]) else {
             return Err(format!("its glue tab for {} doesn't lie on it", g.to));
         };
         based.push((g, strip));
     }
-    based.sort_by(|a, b| middle(&a.0.area)[0].total_cmp(&middle(&b.0.area)[0]));
+    based.sort_by(|a, b| centre(&a.0.area)[0].total_cmp(&centre(&b.0.area)[0]));
     let [(first, first_strip), (second, second_strip)] = [based[0], based[1]];
     if first_strip.runs == second_strip.runs {
         return Err(format!(

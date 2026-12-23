@@ -224,10 +224,7 @@ fn srgb(c: u8) -> f32 {
 }
 
 fn scale_of(m: &[[f64; 4]; 3]) -> f64 {
-    let det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1])
-        - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
-        + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
-    det.abs().cbrt().max(1e-9)
+    crate::det::det(m).abs().cbrt().max(1e-9)
 }
 
 pub fn mat_of(s: &Solid) -> Mat {

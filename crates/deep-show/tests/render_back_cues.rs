@@ -1,6 +1,4 @@
-use std::io::Write;
-use std::path::Path;
-use std::process::{Command, Stdio};
+mod common;
 
 use serde_json::{json, Value};
 
@@ -8,9 +6,7 @@ const DOC: &str = "01JB4867H0000000000000000F";
 
 #[test]
 fn render_back_draws_a_card_hidden_before_its_fade_in_cue_as_deep_show_does() {
-    let verbs = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs/verbs-1.0.0");
-    let root =
-        std::env::temp_dir().join(format!("deep-show-render-back-cues-{}", std::process::id()));
+    let root = common::temp("render-back-cues");
     let item = |kind: &str, id: &str, params: Value| json!({"id": id, "name": id, "kind": kind, "order": id, "params": params});
     let document = json!({
         "format": 1, "profile": "figure", "title": "Card", "description": "A card that fades in late.",
@@ -24,33 +20,15 @@ fn render_back_draws_a_card_hidden_before_its_fade_in_cue_as_deep_show_does() {
             ]})),
         },
     });
-    let scenario = json!({
-        "evidence": root,
-        "sessions": {"sess-alpha": {"thread": "thread-alpha", "name": "Alpha", "process": {"pid": 4100, "start": 1000}}},
-        "panels": {"main": {"rect": [0, 0, 800, 600]}},
-        "docs": {DOC: {"panel": "main"}},
-        "packs": [{"id": "deepbuild/verbs", "dir": verbs}],
-        "calls": [
-            {"call": "deep_show", "session": "sess-alpha", "doc": DOC, "document": document, "t": "0.5s", "include": ["issues", "pixels"]},
-            {"call": "render_back", "session": "sess-alpha", "doc": DOC, "t": "0.5s", "rev": 1},
-        ],
-    });
-    let mut child = Command::new(env!("CARGO_BIN_EXE_deep-show"))
-        .arg("run")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .expect("deep-show starts");
-    writeln!(child.stdin.take().expect("stdin"), "{scenario}").expect("written");
-    let out = child.wait_with_output().expect("deep-show exits");
-    let answer: Value = serde_json::from_slice(&out.stdout).expect("one JSON line");
-    let replies = &answer["replies"];
+    let calls = json!([
+        {"call": "deep_show", "session": "sess-alpha", "doc": DOC, "document": document, "t": "0.5s", "include": ["issues", "pixels"]},
+        {"call": "render_back", "session": "sess-alpha", "doc": DOC, "t": "0.5s", "rev": 1},
+    ]);
+    let mut scenario = common::scenario(&root, &[DOC], calls);
+    scenario["packs"] = common::packs("verbs");
+    let answer = common::run(&scenario);
     let pixel = |i: usize| {
-        let sha = replies[i]["snapshots"][0]["sha256"]
-            .as_str()
-            .unwrap_or_else(|| panic!("reply {i} draws a frame: {}", replies[i]));
-        let png = std::fs::read(root.join(&sha[..2]).join(&sha[2..])).expect("the snapshot");
-        let rgb = image::load_from_memory(&png).expect("a PNG").to_rgb8();
+        let rgb = common::picture(&root, common::frame_hash(&answer, i)).to_rgb8();
         let [w, h] = [rgb.width(), rgb.height()];
         rgb.get_pixel(w / 2, h / 2).0
     };

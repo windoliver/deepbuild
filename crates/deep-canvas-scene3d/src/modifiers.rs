@@ -6,6 +6,7 @@
 
 use std::collections::BTreeMap;
 
+use deep_canvas::camera::{add, scale, three};
 use deep_canvas::schedule::{canonical, Canonical, Hasher, Key, OpError, Val, View};
 use serde_json::{json, Value};
 
@@ -71,22 +72,10 @@ fn cube(size: Option<&Value>) -> Option<Mesh> {
     let s = match size {
         None => [1.0; 3],
         Some(Value::Number(n)) => [n.as_f64()?; 3],
-        Some(Value::Array(a)) if a.len() == 3 => {
-            let v: Vec<f64> = a.iter().map(Value::as_f64).collect::<Option<_>>()?;
-            [v[0], v[1], v[2]]
-        }
-        _ => return None,
+        Some(v) => three(v)?,
     };
     let h = s.map(|x| x / 2.0);
-    let vertices = (0..8)
-        .map(|i| {
-            [
-                if i & 1 == 0 { -h[0] } else { h[0] },
-                if i & 2 == 0 { -h[1] } else { h[1] },
-                if i & 4 == 0 { -h[2] } else { h[2] },
-            ]
-        })
-        .collect();
+    let vertices = crate::geom::box_corners([h.map(|x| -x), h]).to_vec();
     let faces = vec![
         vec![0, 2, 3, 1],
         vec![4, 5, 7, 6],
@@ -100,14 +89,6 @@ fn cube(size: Option<&Value>) -> Option<Mesh> {
         faces,
         parts: 1,
     })
-}
-
-fn add(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
-    [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
-}
-
-fn scale(a: [f64; 3], k: f64) -> [f64; 3] {
-    [a[0] * k, a[1] * k, a[2] * k]
 }
 
 /// One level of Catmull-Clark: a face of n sides becomes n quads (Modifier: subdivide).
@@ -237,17 +218,6 @@ fn mirror(m: &Mesh, axis: usize) -> Mesh {
     out
 }
 
-fn bounds(m: &Mesh) -> [[f64; 3]; 2] {
-    let mut b = [[f64::INFINITY; 3], [f64::NEG_INFINITY; 3]];
-    for v in &m.vertices {
-        for k in 0..3 {
-            b[0][k] = b[0][k].min(v[k]);
-            b[1][k] = b[1][k].max(v[k]);
-        }
-    }
-    b
-}
-
 /// One modifier applied, or why it can't be.
 fn apply(m: &Mesh, modifier: &Value, path: &str) -> Result<Mesh, OpError> {
     let kind = modifier.get("kind").and_then(Value::as_str).unwrap_or("");
@@ -266,15 +236,7 @@ fn apply(m: &Mesh, modifier: &Value, path: &str) -> Result<Mesh, OpError> {
                 .ok_or_else(|| bad("count"))?;
             let offset = match params.get("offset") {
                 None => [0.0; 3],
-                Some(Value::Array(a)) if a.len() == 3 => {
-                    let v: Vec<f64> = a
-                        .iter()
-                        .map(Value::as_f64)
-                        .collect::<Option<_>>()
-                        .ok_or_else(|| bad("offset"))?;
-                    [v[0], v[1], v[2]]
-                }
-                _ => return Err(bad("offset")),
+                Some(v) => three(v).ok_or_else(|| bad("offset"))?,
             };
             Ok(array(m, count, offset))
         }
@@ -318,7 +280,7 @@ pub fn stack(v: &mut View<'_>) -> Result<(), OpError> {
     for (k, modifier) in list.into_iter().flatten().enumerate() {
         mesh = apply(&mesh, &modifier, &format!("{path}/{k}"))?;
         hasher.bytes(&canonical(&modifier));
-        let b = bounds(&mesh);
+        let b = crate::geom::box_of(mesh.vertices.iter().copied());
         prefixes.push(Prefix {
             vertices: mesh.vertices.len() as u64,
             faces: mesh.faces.len() as u64,

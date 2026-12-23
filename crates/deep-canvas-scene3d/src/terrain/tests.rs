@@ -1,4 +1,5 @@
-use super::{decode16, paeth, SIGNATURE};
+use super::decode16;
+use crate::png::{paeth, SIGNATURE};
 
 fn chunk(kind: &[u8; 4], body: &[u8]) -> Vec<u8> {
     let mut out = (body.len() as u32).to_be_bytes().to_vec();

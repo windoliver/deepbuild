@@ -13,8 +13,10 @@ use std::ops::Index;
 use std::sync::Arc;
 
 use deep_canvas::camera::{Offsets, Rig, Spec, Vec3};
+use deep_canvas::document::elements_in;
 use deep_canvas::kinds::with_defaults;
 use deep_canvas::ops::{cos, rad, sin, sqrt, tan};
+pub(crate) use deep_canvas_motion::assembly::local_of;
 use deep_canvas_motion::eval;
 use deep_canvas_motion::program::{Program, State, TRANSFORM};
 use deep_text::Role;
@@ -35,11 +37,27 @@ pub struct Refused {
     pub path: String,
 }
 
-fn refused<T>(code: &'static str, path: impl Into<String>) -> Result<T, Refused> {
-    Err(Refused {
-        code,
-        path: path.into(),
-    })
+pub(crate) fn refused<T>(code: &'static str, path: impl Into<String>) -> Result<T, Refused> {
+    Err(bad(code, path.into()))
+}
+
+pub(crate) fn bad(code: &'static str, path: String) -> Refused {
+    Refused { code, path }
+}
+
+pub(crate) fn ranged(
+    v: Option<&Value>,
+    default: f64,
+    range: [f64; 2],
+    path: impl FnOnce() -> String,
+) -> Result<f64, Refused> {
+    match v {
+        None | Some(Value::Null) => Ok(default),
+        Some(v) => v
+            .as_f64()
+            .filter(|x| x.is_finite() && *x >= range[0] && *x <= range[1])
+            .ok_or_else(|| bad("out_of_range", path())),
+    }
 }
 
 /// The scene3d kinds this subset draws, `family.name@major`.
@@ -846,33 +864,6 @@ pub(crate) fn pivot_of(item: &Value) -> Option<Vec3> {
     vec3(item.get("at").and_then(|a| a.get("pivot")))
 }
 
-/// An item's own `at` from the numbers themselves: scale, then rotate about X, Y and Z in turn,
-/// then move to `pos` (Units and axes).
-pub(crate) fn local_of(pos: Vec3, rot: Vec3, sc: Vec3, extra_scale: Vec3) -> Affine3 {
-    let (cx, sx) = (cos(rad(rot[0])), sin(rad(rot[0])));
-    let (cy, sy) = (cos(rad(rot[1])), sin(rad(rot[1])));
-    let (cz, sz) = (cos(rad(rot[2])), sin(rad(rot[2])));
-    // Rz · Ry · Rx
-    let r = [
-        [cz * cy, cz * sy * sx - sz * cx, cz * sy * cx + sz * sx],
-        [sz * cy, sz * sy * sx + cz * cx, sz * sy * cx - cz * sx],
-        [-sy, cy * sx, cy * cx],
-    ];
-    let s = [
-        sc[0] * extra_scale[0],
-        sc[1] * extra_scale[1],
-        sc[2] * extra_scale[2],
-    ];
-    let mut m = [[0.0; 4]; 3];
-    for i in 0..3 {
-        for j in 0..3 {
-            m[i][j] = r[i][j] * s[j];
-        }
-        m[i][3] = pos[i];
-    }
-    m
-}
-
 /// An item's world transform, without its size: its parents' composed over its own, in 3D. The
 /// items carry their own transforms (`Program::evaluate_local`): motion's child-of parenting
 /// turns a child only about z, and composed here again it would add the parent twice.
@@ -1068,13 +1059,26 @@ fn surface(items: &Items<'_>, look: &Look3, id: &str, item: &Value) -> Result<Su
     Ok(out)
 }
 
-fn paint_or_muted(look: &Look3, params: &Value, path: &str) -> Result<[u8; 3], Refused> {
-    if params.pointer("/paint/fill/role").is_none() {
-        if let Some(c) = look.role("muted") {
-            return Ok(c);
-        }
+fn solid_color(
+    look: &Look3,
+    params: &Value,
+    path: &str,
+    own: Option<[u8; 3]>,
+    material: &Option<Material>,
+) -> Result<[u8; 3], Refused> {
+    if let Some(c) = own {
+        return Ok(c);
     }
-    paint(look, params, path)
+    // A material's default base color (#421), unless paint gives one.
+    if let (Some(m), None) = (material, params.pointer("/paint/fill")) {
+        return Ok([m.base[0], m.base[1], m.base[2]].map(encode8));
+    }
+    // #540: the box, cylinder and sphere marks wrap their builders (Marks
+    // in 3D), so an unpainted one draws as an unpainted built mesh does.
+    match look.role("muted") {
+        Some(c) if params.pointer("/paint/fill/role").is_none() => Ok(c),
+        _ => paint(look, params, path),
+    }
 }
 
 /// Whether `params` sets `field` to something.
@@ -1490,12 +1494,7 @@ fn evaluate_one(
     let mut protos_wanted: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();
     for (id, item) in items.iter() {
         if item.get("kind").and_then(Value::as_str) == Some("instance@1") && shown(&items, id) {
-            for p in item
-                .pointer("/params/of")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-            {
+            for p in elements_in(item.pointer("/params/of")) {
                 if let Some(p) = p.as_str() {
                     protos_wanted.insert(p);
                 }
@@ -1600,16 +1599,7 @@ fn evaluate_one(
                         id: id.clone(),
                         shape,
                         model,
-                        color: match (surface.color, &material) {
-                            (Some(c), _) => c,
-                            // A material's default base color (#421), unless paint gives one.
-                            (None, Some(m)) if params.pointer("/paint/fill").is_none() => {
-                                [m.base[0], m.base[1], m.base[2]].map(encode8)
-                            }
-                            // #540: the box, cylinder and sphere marks wrap their builders (Marks
-                            // in 3D), so an unpainted one draws as an unpainted built mesh does.
-                            (None, _) => paint_or_muted(look, params, &path)?,
-                        },
+                        color: solid_color(look, params, &path, surface.color, &material)?,
                         stroke: inked(
                             stroke(look, params, shape, &path)?,
                             &material,
@@ -1835,14 +1825,7 @@ fn evaluate_one(
                             id: id.clone(),
                             shape: Shape::Built(hash),
                             model,
-                            color: match (surface.color, &material) {
-                                (Some(c), _) => c,
-                                // A material's default base color (#421), unless paint gives one.
-                                (None, Some(m)) if params.pointer("/paint/fill").is_none() => {
-                                    [m.base[0], m.base[1], m.base[2]].map(encode8)
-                                }
-                                (None, _) => paint_or_muted(look, params, &path)?,
-                            },
+                            color: solid_color(look, params, &path, surface.color, &material)?,
                             stroke: inked(
                                 stroke(look, params, Shape::Built(hash), &path)?,
                                 &material,

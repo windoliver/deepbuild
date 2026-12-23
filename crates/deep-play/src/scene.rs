@@ -1,7 +1,6 @@
 //! A 3D document's frame as the app's and the web player's scene3d renderers draw it (#378, #172):
 //! the scene evaluated at a time and size, in the look the host gives it, as its camera exposes it.
 
-use deep_canvas_marks::scene::Palette;
 use deep_canvas_motion::program::Program;
 use deep_canvas_scene3d::contributed::Fills;
 use deep_canvas_scene3d::look::Look3;
@@ -32,20 +31,6 @@ pub fn exposed(doc: &Value, mut look: Look3) -> Look3 {
         look.exposure = deep_canvas_scene3d::finish::exposure_scale(ev);
     }
     look
-}
-
-/// [`evaluate_in`] the palette's roles, a drawing look at the unit exposure.
-pub fn evaluate(
-    doc: &Value,
-    t: i64,
-    palette: &Palette,
-    size: [u16; 2],
-    labels: &mut Labels,
-    assets: Assets<'_>,
-    fills: Fills<'_>,
-) -> Result<(Scene, Look3), Refused> {
-    let look = Look3::from_roles(palette.clone());
-    evaluate_in(doc, t, look, size, labels, assets, fills)
 }
 
 /// `doc` at `t` on a frame of `size`, its `mesh.asset@1` items read from `assets`: the evaluated
@@ -96,6 +81,8 @@ fn written_at(_: &Value, _: i64) -> Map<String, Value> {
 
 #[cfg(all(test, feature = "physics"))]
 mod tests {
+    use deep_canvas_marks::scene::Palette;
+
     use super::*;
     use serde_json::json;
 
@@ -116,17 +103,9 @@ mod tests {
                 "vy": {"id": "vy", "kind": "overlay.text@1", "layer": "main", "name": "vy", "order": "a1",
                     "params": {"anchor": "corner", "role": "readout", "template": "{value/1} m/s"}}}});
         let shown = |t: i64| {
-            let (palette, mut labels) = (Palette::new(), Labels::new());
+            let (look, mut labels) = (Look3::from_roles(Palette::new()), Labels::new());
             let none: Assets<'_> = &|_| None;
-            let scene = evaluate(
-                &doc,
-                t,
-                &palette,
-                [64, 64],
-                &mut labels,
-                none,
-                Fills::default(),
-            );
+            let scene = evaluate_in(&doc, t, look, [64, 64], &mut labels, none, Fills::default());
             let (scene, _) = scene.expect("the scene evaluates");
             scene.readouts[0].text.clone()
         };

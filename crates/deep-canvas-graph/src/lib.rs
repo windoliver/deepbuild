@@ -74,6 +74,13 @@ pub struct Graph {
     pub edges: Vec<Edge>,
 }
 
+impl Graph {
+    fn index(&self) -> BTreeMap<&str, usize> {
+        let nodes = self.nodes.iter().enumerate();
+        nodes.map(|(i, n)| (n.id.as_str(), i)).collect()
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Direction {
     Down,
@@ -104,6 +111,24 @@ pub struct Layout {
     pub edge: f64,
     /// A treemap's box `[x, y, w, h]` in u, which its leaves tile.
     pub bounds: Option<[f64; 4]>,
+}
+
+impl Layout {
+    /// A node's extent along the ranks (down: its height) and across them (down: its width).
+    fn along(&self, n: &Node) -> f64 {
+        self.oriented((n.w, n.h)).1
+    }
+
+    fn across(&self, n: &Node) -> f64 {
+        self.oriented((n.w, n.h)).0
+    }
+
+    fn oriented(&self, (cross, main): (f64, f64)) -> (f64, f64) {
+        match self.direction {
+            Direction::Down => (cross, main),
+            Direction::Right => (main, cross),
+        }
+    }
 }
 
 /// A node's entry in the layout memory: its rank from 0, its place in its rank from 0, and its
@@ -442,34 +467,20 @@ fn order(
 
 /// The basic layered layout of a graph, as a memory by node ID.
 pub fn layered(graph: &Graph, layout: &Layout) -> Result<Memory, Refused> {
-    let index: BTreeMap<&str, usize> = graph
-        .nodes
-        .iter()
-        .enumerate()
-        .map(|(i, n)| (n.id.as_str(), i))
-        .collect();
+    let index = graph.index();
     let rank = ranks(graph, &index)?;
     let (slots, rows) = order(graph, &index, &rank);
     let rows: Vec<Vec<Slot>> = rows
         .iter()
         .map(|row| row.iter().map(|&s| slots[s]).collect())
         .collect();
-    // A node's extent along the ranks (down: its height) and across them (down: its width).
-    let along = |n: &Node| match layout.direction {
-        Direction::Down => n.h,
-        Direction::Right => n.w,
-    };
-    let across = |n: &Node| match layout.direction {
-        Direction::Down => n.w,
-        Direction::Right => n.h,
-    };
     let mut start = Vec::with_capacity(rows.len());
     let mut at = 0.0;
     for row in &rows {
         let depth = row
             .iter()
             .filter_map(|&s| match s {
-                Slot::Node(i) => Some(along(&graph.nodes[i])),
+                Slot::Node(i) => Some(layout.along(&graph.nodes[i])),
                 Slot::Pass => None,
             })
             .fold(0.0, f64::max);
@@ -482,7 +493,7 @@ pub fn layered(graph: &Graph, layout: &Layout) -> Result<Memory, Refused> {
             let mut width = 0.0;
             for (i, &s) in row.iter().enumerate() {
                 width += match s {
-                    Slot::Node(n) => across(&graph.nodes[n]),
+                    Slot::Node(n) => layout.across(&graph.nodes[n]),
                     Slot::Pass => 0.0,
                 };
                 if i + 1 < row.len() {
@@ -501,11 +512,8 @@ pub fn layered(graph: &Graph, layout: &Layout) -> Result<Memory, Refused> {
         for (i, &s) in row.iter().enumerate() {
             if let Slot::Node(n) = s {
                 let node = &graph.nodes[n];
-                let main = top + (depth - along(node)) / 2.0;
-                let (x, y) = match layout.direction {
-                    Direction::Down => (cross, main),
-                    Direction::Right => (main, cross),
-                };
+                let main = top + (depth - layout.along(node)) / 2.0;
+                let (x, y) = layout.oriented((cross, main));
                 memory.insert(
                     node.id.clone(),
                     Place {
@@ -516,7 +524,7 @@ pub fn layered(graph: &Graph, layout: &Layout) -> Result<Memory, Refused> {
                     },
                 );
                 order += 1;
-                cross += across(node);
+                cross += layout.across(node);
             }
             if i + 1 < row.len() {
                 cross += gap(layout, s, row[i + 1]);
@@ -556,12 +564,7 @@ pub fn grouped(
     graph: &Graph,
     layout: &Layout,
 ) -> Result<(Memory, BTreeMap<String, GroupBox>), Refused> {
-    let index: BTreeMap<&str, usize> = graph
-        .nodes
-        .iter()
-        .enumerate()
-        .map(|(i, n)| (n.id.as_str(), i))
-        .collect();
+    let index = graph.index();
     let rank = ranks(graph, &index)?;
     let (slots, rows) = order(graph, &index, &rank);
     let rows: Vec<Vec<usize>> = rows
@@ -601,14 +604,8 @@ pub fn grouped(
             row
         })
         .collect();
-    let along = |i: usize| match layout.direction {
-        Direction::Down => graph.nodes[i].h,
-        Direction::Right => graph.nodes[i].w,
-    };
-    let across = |i: usize| match layout.direction {
-        Direction::Down => graph.nodes[i].w,
-        Direction::Right => graph.nodes[i].h,
-    };
+    let along = |i: usize| layout.along(&graph.nodes[i]);
+    let across = |i: usize| layout.across(&graph.nodes[i]);
     // Each column's widest rank inside it, then its width with the box's padding.
     let mut inner = vec![0.0f64; columns.len()];
     for row in &rows {
@@ -646,10 +643,7 @@ pub fn grouped(
             let mut cross = left[c] + if boxed(c) { pad } else { 0.0 } + (inner[c] - width) / 2.0;
             for &i in &members {
                 let main = top + (depth - along(i)) / 2.0;
-                let (x, y) = match layout.direction {
-                    Direction::Down => (cross, main),
-                    Direction::Right => (main, cross),
-                };
+                let (x, y) = layout.oriented((cross, main));
                 let order = row.iter().position(|&k| k == i).unwrap_or(0) as u32;
                 memory.insert(
                     graph.nodes[i].id.clone(),
@@ -675,10 +669,7 @@ pub fn grouped(
             .filter(|n| n.group.as_deref() == Some(*name))
         {
             let p = &memory[&n.id];
-            let (main, len) = match layout.direction {
-                Direction::Down => (p.y, n.h),
-                Direction::Right => (p.x, n.w),
-            };
+            let (main, len) = (layout.oriented((p.x, p.y)).1, layout.along(n));
             lo = lo.min(main);
             hi = hi.max(main + len);
         }
@@ -730,12 +721,7 @@ fn kept(
     memory: &Memory,
     afresh: fn(&Graph, &Layout) -> Result<Memory, Refused>,
 ) -> Result<Result<(Memory, Vec<u32>), Relayout>, Refused> {
-    let index: BTreeMap<&str, usize> = graph
-        .nodes
-        .iter()
-        .enumerate()
-        .map(|(i, n)| (n.id.as_str(), i))
-        .collect();
+    let index = graph.index();
     let n = graph.nodes.len();
     let mut ins: Vec<Vec<(usize, u32)>> = vec![Vec::new(); n];
     let mut outs: Vec<Vec<(usize, u32)>> = vec![Vec::new(); n];
@@ -819,18 +805,9 @@ fn kept(
             offered: afresh(graph, layout)?,
         }));
     }
-    let along = |i: usize| match layout.direction {
-        Direction::Down => graph.nodes[i].h,
-        Direction::Right => graph.nodes[i].w,
-    };
-    let across = |i: usize| match layout.direction {
-        Direction::Down => graph.nodes[i].w,
-        Direction::Right => graph.nodes[i].h,
-    };
-    let split = |p: &Place| match layout.direction {
-        Direction::Down => (p.x, p.y),
-        Direction::Right => (p.y, p.x),
-    };
+    let along = |i: usize| layout.along(&graph.nodes[i]);
+    let across = |i: usize| layout.across(&graph.nodes[i]);
+    let split = |p: &Place| layout.oriented((p.x, p.y));
     // Each rank's kept nodes in their kept order, and each rank's centre line along the ranks.
     let mut rows: BTreeMap<i64, Vec<usize>> = BTreeMap::new();
     let mut lines: BTreeMap<i64, f64> = BTreeMap::new();
@@ -906,10 +883,7 @@ fn kept(
     let mut out = Memory::new();
     for (&r, row) in &rows {
         for (order, &i) in row.iter().enumerate() {
-            let (x, y) = match layout.direction {
-                Direction::Down => (cross[i], main[i]),
-                Direction::Right => (main[i], cross[i]),
-            };
+            let (x, y) = layout.oriented((cross[i], main[i]));
             out.insert(
                 graph.nodes[i].id.clone(),
                 Place {
@@ -1038,12 +1012,7 @@ pub fn lay_tiled(
 /// node's own descendants, breaks the tree and is the one named.
 fn forest(graph: &Graph) -> Result<(Vec<usize>, Vec<Vec<usize>>), Refused> {
     let n = graph.nodes.len();
-    let index: BTreeMap<&str, usize> = graph
-        .nodes
-        .iter()
-        .enumerate()
-        .map(|(i, n)| (n.id.as_str(), i))
-        .collect();
+    let index = graph.index();
     // Each node's way up to its tree's root so far, halved as it is walked.
     let mut up: Vec<usize> = (0..n).collect();
     let mut child = vec![false; n];
@@ -1074,14 +1043,8 @@ fn forest(graph: &Graph) -> Result<(Vec<usize>, Vec<Vec<usize>>), Refused> {
 fn tree(graph: &Graph, layout: &Layout) -> Result<Memory, Refused> {
     let (roots, children) = forest(graph)?;
     let n = graph.nodes.len();
-    let along = |i: usize| match layout.direction {
-        Direction::Down => graph.nodes[i].h,
-        Direction::Right => graph.nodes[i].w,
-    };
-    let across = |i: usize| match layout.direction {
-        Direction::Down => graph.nodes[i].w,
-        Direction::Right => graph.nodes[i].h,
-    };
+    let along = |i: usize| layout.along(&graph.nodes[i]);
+    let across = |i: usize| layout.across(&graph.nodes[i]);
     // Parents before children, each depth from its first node across to its last.
     let mut order = roots.clone();
     let mut depth = vec![0usize; n];
@@ -1142,10 +1105,7 @@ fn tree(graph: &Graph, layout: &Layout) -> Result<Memory, Refused> {
         }
         let cross = centre[i] - across(i) / 2.0;
         let main = top[depth[i]] + (deep[depth[i]] - along(i)) / 2.0;
-        let (x, y) = match layout.direction {
-            Direction::Down => (cross, main),
-            Direction::Right => (main, cross),
-        };
+        let (x, y) = layout.oriented((cross, main));
         memory.insert(
             graph.nodes[i].id.clone(),
             Place {
@@ -1165,14 +1125,6 @@ fn tree(graph: &Graph, layout: &Layout) -> Result<Memory, Refused> {
 /// memory, kept nodes keep their cells, and their x and y unless a new node widens the cell,
 /// which changes every rank's width; new nodes take the free cells in order.
 fn grid(graph: &Graph, layout: &Layout, memory: Option<&Memory>) -> Memory {
-    let along = |n: &Node| match layout.direction {
-        Direction::Down => n.h,
-        Direction::Right => n.w,
-    };
-    let across = |n: &Node| match layout.direction {
-        Direction::Down => n.w,
-        Direction::Right => n.h,
-    };
     let held = |n: &Node| memory.and_then(|m| m.get(&n.id));
     // The largest node's size, over every node or over the kept ones alone.
     let cell = |kept: bool| {
@@ -1181,18 +1133,15 @@ fn grid(graph: &Graph, layout: &Layout, memory: Option<&Memory>) -> Memory {
             .iter()
             .filter(|n| !kept || held(n).is_some())
             .fold((0.0f64, 0.0f64), |(w, h), n| {
-                (w.max(across(n)), h.max(along(n)))
+                (w.max(layout.across(n)), h.max(layout.along(n)))
             })
     };
     let (wide, deep) = cell(false);
     let settled = cell(true) == (wide, deep);
     let at = |rank: u32, order: u32, n: &Node| {
-        let cross = f64::from(order) * (wide + layout.node) + (wide - across(n)) / 2.0;
-        let main = f64::from(rank) * (deep + layout.node) + (deep - along(n)) / 2.0;
-        let (x, y) = match layout.direction {
-            Direction::Down => (cross, main),
-            Direction::Right => (main, cross),
-        };
+        let cross = f64::from(order) * (wide + layout.node) + (wide - layout.across(n)) / 2.0;
+        let main = f64::from(rank) * (deep + layout.node) + (deep - layout.along(n)) / 2.0;
+        let (x, y) = layout.oriented((cross, main));
         Place { rank, order, x, y }
     };
     let taken: BTreeSet<(u32, u32)> = graph

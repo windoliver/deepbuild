@@ -79,16 +79,8 @@ impl Run {
             for (name, out) in c.op.storage.iter().filter(|(_, o)| o.clear != 0) {
                 storage.insert(name.clone(), vec![f64::from(out.clear); out.count as usize]);
             }
-            let env = Env {
-                t: f64::from(self.step) / self.rate,
-                seed: 0,
-                clip: [0.0; 16],
-                inverse_clip: [0.0; 16],
-                eye: [0.0; 4],
-                inputs,
-                textures: BTreeMap::new(),
-                normals: [[0.0; 3]; 3],
-            };
+            let t = f64::from(self.step) / self.rate;
+            let env = Env::new(t, 0, inputs, BTreeMap::new());
             for (name, words) in
                 interp::compute(c, &env, storage).unwrap_or_else(|e| panic!("{op} runs: {e}"))
             {

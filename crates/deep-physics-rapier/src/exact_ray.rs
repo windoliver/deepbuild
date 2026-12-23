@@ -1,3 +1,4 @@
+use deep_canvas::camera::dot;
 use rapier3d::math::Pose;
 use rapier3d::parry::shape::{FeatureId, Shape};
 use rapier3d::prelude::*;
@@ -38,7 +39,6 @@ pub(crate) fn exact_ray(
         return shape.cast_ray_and_get_normal(at, ray, max, true);
     };
     let f = |v: Vector| [v.x, v.y, v.z].map(f64::from);
-    let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
     let (o, d) = (
         f(at.inverse_transform_point(ray.origin)),
         f(at.inverse_transform_vector(ray.dir)),

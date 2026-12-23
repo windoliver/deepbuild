@@ -288,11 +288,7 @@ pub(super) fn empty_pass(device: &Device, label: &'static str, given: &Option<su
 
 fn params(camera: &Camera, s: &Solid, st: &Strands, count: u32) -> Params {
     let inv = deep_canvas_scene3d::cut::inverse(&s.model);
-    let m = &s.model;
-    let det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1])
-        - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
-        + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
-    let scale = det.abs().cbrt().max(1e-12);
+    let scale = crate::det::det(&s.model).abs().cbrt().max(1e-12);
     let at = |p: [f64; 3], w: f64| {
         [0, 1, 2].map(|r| inv[r][0] * p[0] + inv[r][1] * p[1] + inv[r][2] * p[2] + inv[r][3] * w)
     };

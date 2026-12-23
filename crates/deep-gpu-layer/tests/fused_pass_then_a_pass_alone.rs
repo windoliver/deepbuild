@@ -1,8 +1,8 @@
 #![cfg(target_os = "macos")]
 
-use std::io::Write;
+mod common;
+
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 
 use serde_json::{json, Map, Value};
 
@@ -137,20 +137,7 @@ fn first_frames(dir: &Path, docs: &[Value]) -> Vec<(image::RgbaImage, Vec<String
                    "capture": [0], "targets": ["final"], "timings": true})
         })
         .collect();
-    let line = json!({"out": dir, "calls": calls}).to_string();
-    let mut child = Command::new(env!("CARGO_BIN_EXE_deep-gpu"))
-        .arg("run")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .expect("deep-gpu runs");
-    writeln!(child.stdin.take().expect("stdin"), "{line}").expect("the scenario is written");
-    let out = child.wait_with_output().expect("deep-gpu exits");
-    let answer: Value = serde_json::from_slice(&out.stdout).expect("one JSON answer");
-    assert_eq!(answer["ok"], true, "the scenario ran: {answer}");
-    answer["replies"]
-        .as_array()
-        .expect("replies")
+    common::run(dir, &[], json!(calls))
         .iter()
         .map(|reply| {
             let frame = &reply["frames"][0];

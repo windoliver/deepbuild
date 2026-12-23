@@ -1,4 +1,4 @@
-use crate::act::{act, expect_one, failure};
+use crate::act::{act, count, expect_one, failure, probe};
 use crate::driver::{Driver, Fail};
 use deep_journey_cdp::png::{decode, differs};
 use deep_journey_cdp::route::{changed, describe, refusal, route_of, since, spanning, unbase64};
@@ -9,12 +9,8 @@ fn mask_boxes(d: &mut Driver) -> Value {
     let masks = d.job["masks"].as_array().cloned().unwrap_or_default();
     let mut out = Vec::new();
     for m in masks {
-        let p = d
-            .dj("probe", &m)
-            .ok()
-            .flatten()
-            .unwrap_or_else(|| json!({ "count": 0 }));
-        let count = p["count"].as_u64().unwrap_or_default();
+        let p = probe(d, &m).unwrap_or_default();
+        let count = count(&p);
         let b = if refusal(&m, count).is_some() {
             Value::Null
         } else {
@@ -36,7 +32,6 @@ fn settled(d: &mut Driver, name: &str, masks: &Value) -> (Value, bool, Value, Va
         .collect();
     let until =
         Instant::now() + Duration::from_millis(d.job["settleMs"].as_u64().unwrap_or(3000).max(300));
-    let file = format!("{name}.png");
     let (mut last, mut last_pix, mut unstable) = (None::<String>, None, Value::Null);
     let mut frames = Vec::new();
     while Instant::now() < until {
@@ -46,25 +41,16 @@ fn settled(d: &mut Driver, name: &str, masks: &Value) -> (Value, bool, Value, Va
         if let (Some(a), Some(b)) = (&last_pix, &pix) {
             unstable = differs(a, b, &boxes);
             if unstable.is_null() {
-                let kept = d
-                    .keep(name, &data)
-                    .map(|_| json!(file))
-                    .unwrap_or(Value::Null);
-                return (
-                    kept,
-                    true,
-                    Value::Null,
-                    spanning(&frames[frames.len() - 2..]),
-                );
+                let kept = json!(d.keep(name, &data));
+                let elements = spanning(&frames[frames.len() - 2..]);
+                return (kept, true, Value::Null, elements);
             }
         }
         last = Some(data);
         last_pix = pix;
         d.idle(120);
     }
-    let kept = last
-        .and_then(|data| d.keep(name, &data))
-        .map_or(Value::Null, |_| json!(file));
+    let kept = json!(last.and_then(|data| d.keep(name, &data)));
     (kept, false, unstable, spanning(&frames))
 }
 
@@ -127,28 +113,21 @@ pub fn run_step(d: &mut Driver, step: &Value, index: usize) -> bool {
     let overran = d.overran() || matches!(body, Err(Fail::Overran));
     d.deadline = None;
     let set = |d: &mut Driver, k: &str, v: Value| d.rep(|r| r["steps"][index][k] = v);
+    let failed = |line: &Value, m: &str| failure(step, line, false, m, json!({}));
     let outcome = match body {
         _ if overran => {
             let m = format!(
                 "step {} overran its deadline of {deadline_ms} ms",
                 step["id"].as_str().unwrap_or_default()
             );
-            set(
-                d,
-                "failure",
-                failure(step, &Value::Null, false, &m, json!({})),
-            );
+            set(d, "failure", failed(&Value::Null, &m));
             "overran"
         }
         Ok(()) => "passed",
         Err(Fail::Overran) => "overran",
         Err(Fail::Unreached { line, message }) => {
             set(d, "reached", json!(false));
-            set(
-                d,
-                "failure",
-                failure(step, &line, false, &message, json!({})),
-            );
+            set(d, "failure", failed(&line, &message));
             "failed"
         }
         Err(Fail::Failure(f)) => {
@@ -156,11 +135,7 @@ pub fn run_step(d: &mut Driver, step: &Value, index: usize) -> bool {
             "failed"
         }
         Err(Fail::Plain(m)) => {
-            set(
-                d,
-                "failure",
-                failure(step, &Value::Null, false, &m, json!({})),
-            );
+            set(d, "failure", failed(&Value::Null, &m));
             "failed"
         }
     };

@@ -1,22 +1,6 @@
-use std::io::Write;
-use std::process::{Command, Stdio};
+mod common;
 
 use serde_json::{json, Value};
-
-fn view3d_on_noop(dir: &std::path::Path, call: Value) -> Value {
-    let line = json!({"out": dir, "calls": [call]}).to_string();
-    let mut child = Command::new(env!("CARGO_BIN_EXE_deep-gpu"))
-        .args(["run", "--backend", "noop"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .expect("deep-gpu runs");
-    writeln!(child.stdin.take().expect("stdin"), "{line}").expect("the scenario is written");
-    let out = child.wait_with_output().expect("deep-gpu exits");
-    let answer: Value = serde_json::from_slice(&out.stdout).expect("one JSON answer");
-    assert_eq!(answer["ok"], true, "the scenario ran: {answer}");
-    answer["replies"][0].clone()
-}
 
 fn compiled_on_first_frame(doc: &Value, name: &str) -> (Vec<String>, Vec<String>) {
     let dir = std::env::temp_dir().join(format!("deep-854-{name}-{}", std::process::id()));
@@ -25,7 +9,7 @@ fn compiled_on_first_frame(doc: &Value, name: &str) -> (Vec<String>, Vec<String>
     std::fs::write(&path, doc.to_string()).expect("the document is written");
     let look = deep_canvas_effects::particles::neutral_look(doc);
     let call = json!({"call": "view3d", "doc": path, "look": look, "size": [1280, 800], "frames": 1, "fps": 60, "cold": true});
-    let reply = view3d_on_noop(&dir, call);
+    let reply = common::run(&dir, &["--backend", "noop"], json!([call])).remove(0);
     let pipelines = reply["cold"]["pipelines"]
         .as_array()
         .unwrap_or_else(|| panic!("the cold start lists its pipelines: {reply}"));

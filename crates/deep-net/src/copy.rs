@@ -203,13 +203,10 @@ impl End {
     }
 
     fn named(name: &str) -> End {
-        match name {
-            "timeout" => End::Timeout,
-            "desync" => End::Desync,
-            "faulted" => End::Faulted,
-            "finished" => End::Finished,
-            _ => End::Left,
-        }
+        [End::Timeout, End::Desync, End::Faulted, End::Finished]
+            .into_iter()
+            .find(|e| e.name() == name)
+            .unwrap_or(End::Left)
     }
 }
 

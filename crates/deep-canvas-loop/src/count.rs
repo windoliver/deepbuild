@@ -2,29 +2,11 @@
 //! defects; …: quad ratio; issue #453): its positions welded within `weld`, then each defect
 //! counted per face or edge, and its triangles paired back into quads, best first.
 
-use deep_canvas::ops::{acos, cos, deg, sqrt};
+use deep_canvas::camera::{add, cross, dot, length as len, sub};
+use deep_canvas::ops::{acos, cos, deg};
 
 pub type V3 = [f64; 3];
 
-fn sub(a: V3, b: V3) -> V3 {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-fn add(a: V3, b: V3) -> V3 {
-    [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
-}
-fn dot(a: V3, b: V3) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-fn cross(a: V3, b: V3) -> V3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
-}
-fn len(a: V3) -> f64 {
-    sqrt(dot(a, a))
-}
 /// The angle between `a` and `b`, whose lengths multiply to `l`, in degrees; 180 when either is
 /// zero.
 fn angle(a: V3, b: V3, l: f64) -> f64 {
@@ -111,17 +93,18 @@ impl Counts {
     }
 }
 
+pub(crate) fn root(p: &mut [usize], mut i: usize) -> usize {
+    while p[i] != i {
+        p[i] = p[p[i]];
+        i = p[i];
+    }
+    i
+}
+
 /// Each position's welded vertex: positions within `weld` of each other join one vertex,
 /// numbered in the order each first appears.
 pub fn weld(points: &[V3], weld: f64) -> (Vec<u32>, usize) {
     let mut parent: Vec<usize> = (0..points.len()).collect();
-    fn root(p: &mut [usize], mut i: usize) -> usize {
-        while p[i] != i {
-            p[i] = p[p[i]];
-            i = p[i];
-        }
-        i
-    }
     let cell = |p: V3| -> [i64; 3] {
         let s = if weld > 0.0 { weld } else { 1.0 };
         p.map(|c| (c / s).floor() as i64)
@@ -238,13 +221,7 @@ pub fn count(prims: &[&Prim], o: &Opts) -> Counts {
     let mut base = 0usize;
     for prim in prims {
         // The part's bounds diagonal, squared: a face under degenerate_area of it is degenerate.
-        let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
-        for p in &prim.positions {
-            for k in 0..3 {
-                lo[k] = lo[k].min(p[k]);
-                hi[k] = hi[k].max(p[k]);
-            }
-        }
+        let [lo, hi] = deep_canvas::geometry_shape::bounds(&prim.positions);
         let diag2 = if prim.positions.is_empty() {
             0.0
         } else {
@@ -336,13 +313,6 @@ pub fn count(prims: &[&Prim], o: &Opts) -> Counts {
 /// none. The smallest is the one of least area, ties to its lowest face.
 fn islands(corners: &[[u32; 3]], n: usize, c: &mut Counts) {
     let mut parent: Vec<usize> = (0..n).collect();
-    fn root(p: &mut [usize], mut i: usize) -> usize {
-        while p[i] != i {
-            p[i] = p[p[i]];
-            i = p[i];
-        }
-        i
-    }
     for v in corners {
         for k in 1..3 {
             let (a, b) = (
@@ -475,12 +445,6 @@ fn fans(corners: &[[u32; 3]], edges: &Edges, n: usize) -> Vec<u32> {
     }
     // Each face around a vertex starts a fan of its own, by its place in `around`.
     let mut group: Vec<usize> = (0..around.len()).collect();
-    fn root(g: &mut [usize], mut i: usize) -> usize {
-        while g[i] != i {
-            i = g[i];
-        }
-        i
-    }
     for (e, fs) in edges.iter() {
         if let [a, b] = fs[..] {
             for v in e.map(|v| v as usize) {

@@ -8,6 +8,7 @@
 use std::rc::Rc;
 use std::sync::Arc;
 
+use deep_canvas::document::entries_in;
 use deep_canvas::show::Band;
 use deep_canvas_marks::scene::Rgb;
 use deep_shell::ui::label::Label;
@@ -175,14 +176,7 @@ fn paint_entry(scene: &Scene, entry: &Entry, window: &mut Window) {
             };
             let card = bounds(*rect);
             // Opaque and on top: the shell draws it, and nothing covers it.
-            window.paint_quad(quad(
-                card,
-                px(8.),
-                hsla(scene.ground),
-                px(1.),
-                hsla(scene.ink),
-                BorderStyle::Solid,
-            ));
+            plate(scene, card, 8., scene.ink, window);
             let q = Label {
                 weight: 600,
                 width: Some(rect[2] as f32 - 32.),
@@ -202,14 +196,7 @@ fn paint_entry(scene: &Scene, entry: &Entry, window: &mut Window) {
                     origin: card.origin + point(px(x), px(rect[3] as f32 - 48.)),
                     size: size(px(w), px(32.)),
                 };
-                window.paint_quad(quad(
-                    button,
-                    px(6.),
-                    hsla(scene.ground),
-                    px(1.),
-                    hsla(scene.muted),
-                    BorderStyle::Solid,
-                ));
+                plate(scene, button, 6., scene.muted, window);
                 deep_shell::ui::label::paint_label(
                     button.origin + point(px(12.), px(8.)),
                     &label,
@@ -220,6 +207,17 @@ fn paint_entry(scene: &Scene, entry: &Entry, window: &mut Window) {
             }
         }
     }
+}
+
+fn plate(scene: &Scene, at: Bounds<Pixels>, radius: f32, line: Rgb, window: &mut Window) {
+    window.paint_quad(quad(
+        at,
+        px(radius),
+        hsla(scene.ground),
+        px(1.),
+        hsla(line),
+        BorderStyle::Solid,
+    ));
 }
 
 fn name_tab(panel: Bounds<Pixels>, label: &Label) -> Bounds<Pixels> {
@@ -270,14 +268,7 @@ fn prompt_card(scene: &Scene, text: &str, word: &str, b: [f64; 4], window: &mut 
     };
     let button = (!word.text.is_empty()).then_some((bounds(b), 6.));
     for (r, radius) in [(card, 8.)].into_iter().chain(button) {
-        window.paint_quad(quad(
-            r,
-            px(radius),
-            hsla(scene.ground),
-            px(1.),
-            hsla(scene.ink),
-            BorderStyle::Solid,
-        ));
+        plate(scene, r, radius, scene.ink, window);
     }
     deep_shell::ui::label::paint_label(
         card.origin + point(px(16.), px(16.)),
@@ -314,14 +305,7 @@ fn overlay_card(
         origin: panel.origin + point(panel.size.width - px(width + 12.), px(below + 12.)),
         size: size(px(width), px(OVERLAY_ROW * labels.len() as f32 + 16.)),
     };
-    window.paint_quad(quad(
-        card,
-        px(6.),
-        hsla(scene.ground),
-        px(1.),
-        hsla(scene.muted),
-        BorderStyle::Solid,
-    ));
+    plate(scene, card, 6., scene.muted, window);
     for (row, label) in labels.iter().enumerate() {
         let at = card.origin + point(px(12.), px(8. + OVERLAY_ROW * row as f32));
         deep_shell::ui::label::paint_label(at, label, hsla(scene.ink), window);
@@ -330,14 +314,7 @@ fn overlay_card(
 
 /// The full-screen button (#383): a ground square outlined in muted, four ink corner ticks.
 fn full_screen_button(scene: &Scene, b: Bounds<Pixels>, window: &mut Window) {
-    window.paint_quad(quad(
-        b,
-        px(6.),
-        hsla(scene.ground),
-        px(1.),
-        hsla(scene.muted),
-        BorderStyle::Solid,
-    ));
+    plate(scene, b, 6., scene.muted, window);
     let (w, h) = (f32::from(b.size.width), f32::from(b.size.height));
     for (sx, sy) in [(0., 0.), (1., 0.), (0., 1.), (1., 1.)] {
         let c = b.origin
@@ -442,6 +419,7 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
                 Err(_) => (panel, None),
             },
         };
+        let in_window = |b: [f64; 4]| [panel[0] + b[0], panel[1] + b[1], b[2], b[3]];
         let size = crate::snapshot::px([panel[2] * scale, panel[3] * scale]);
         // A document a session holds draws from it at `t` (its tables and vectors inlined, #1162);
         // one of several writers' layers draws as a shared document's does.
@@ -520,8 +498,7 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
                 Ok((frame, mut drawn)) => {
                     let scene = frame.staged.scene;
                     for (id, b) in scene.boxes().into_iter().chain(readout_boxes(&scene)) {
-                        let b = b.map(|v| v / device);
-                        let at = [panel[0] + b[0], panel[1] + b[1], b[2], b[3]];
+                        let at = in_window(b.map(|v| v / device));
                         items.push(json!({"id": id, "layer": row.layer, "box": at}));
                     }
                     if session_drawn.is_some() {
@@ -541,8 +518,7 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
                             crate::snapshot::over(&mut drawn, &over);
                             let to_points = d.scale(drawn_size) / device;
                             for (id, b) in d.boxes() {
-                                let b = b.map(|v| v * to_points);
-                                let at = [panel[0] + b[0], panel[1] + b[1], b[2], b[3]];
+                                let at = in_window(b.map(|v| v * to_points));
                                 items.push(json!({"id": id, "layer": row.layer, "box": at}));
                             }
                         }
@@ -580,12 +556,7 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
             };
             let scale = drawn.scale(size) / scale;
             for (id, b) in drawn.boxes() {
-                let at = [
-                    panel[0] + b[0] * scale,
-                    panel[1] + b[1] * scale,
-                    b[2] * scale,
-                    b[3] * scale,
-                ];
+                let at = in_window(b.map(|v| v * scale));
                 items.push(json!({"id": id, "layer": row.layer, "box": at}));
             }
             let mut rgba = hub.renderer.raster(&drawn, size, None);
@@ -599,18 +570,11 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
             return refused("no_picture");
         };
         // The order key the planted compositor sorts a layer by: its highest item order.
-        let key = stamped
-            .get("items")
-            .and_then(Value::as_object)
-            .map(|items| {
-                items
-                    .values()
-                    .filter_map(|i| i.get("order").and_then(Value::as_str))
-                    .max()
-                    .unwrap_or("")
-                    .to_string()
-            })
-            .unwrap_or_default();
+        let key = entries_in(stamped.get("items"))
+            .filter_map(|(_, i)| i.get("order").and_then(Value::as_str))
+            .max()
+            .unwrap_or("")
+            .to_string();
         let name = (row.band == Band::Agent && row.outline)
             .then(|| row.name.clone())
             .flatten();
@@ -623,10 +587,8 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
         }
         // The app's own prompt, its button in window points: #552's Join while no one has
         // clicked it, or #278's Start while the first player may press it.
-        let prompt = hub.window_prompt(&panel_id).map(|(text, word, b)| {
-            let at = [panel[0] + b[0], panel[1] + b[1], b[2], b[3]];
-            (text, word, at)
-        });
+        let prompt =
+            (hub.window_prompt(&panel_id)).map(|(text, word, b)| (text, word, in_window(b)));
         let mut overlay = hub.window_overlay(&panel_id);
         if let Some(u) = reason {
             placeholders

@@ -4,6 +4,7 @@
 
 use std::collections::HashMap;
 
+use deep_canvas::document::entries_in;
 use deep_canvas::registry::Sealed;
 use deep_canvas_marks::look::{self, Look};
 #[cfg(feature = "full")]
@@ -314,24 +315,12 @@ impl Player {
 
     /// The stage markers, `[{id, t}]` with `t` in seconds, in time order.
     pub fn stages(&self) -> String {
-        Value::Array(
-            self.stages
-                .iter()
-                .map(|(id, t)| json!({"id": id, "t": *t as f64 / FLICKS as f64}))
-                .collect(),
-        )
-        .to_string()
+        in_seconds(&self.stages)
     }
 
     /// Every marker, `[{id, t}]` with `t` in seconds, in time order.
     pub fn markers(&self) -> String {
-        Value::Array(
-            self.markers
-                .iter()
-                .map(|(id, t)| json!({"id": id, "t": *t as f64 / FLICKS as f64}))
-                .collect(),
-        )
-        .to_string()
+        in_seconds(&self.markers)
     }
 
     /// The canvas's GPU, which every frame draws on from now, and each texture map the document's
@@ -408,13 +397,8 @@ impl Player {
                 if self.measure.on {
                     self.measured = Some(scene);
                 } else if drew
-                    && p.document()["controls"]
-                        .as_object()
-                        .is_some_and(|controls| {
-                            controls
-                                .values()
-                                .any(|c| c["targets"].is_object() && c["class"] == "document")
-                        })
+                    && entries_in(p.document().get("controls"))
+                        .any(|(_, c)| c["targets"].is_object() && c["class"] == "document")
                 {
                     self.selectable = Some(scene);
                 }
@@ -443,8 +427,7 @@ impl Player {
     /// value JSON: the input track gains it, and the piece plays on from it as the app's does.
     pub fn input(&mut self, control: &str, value: &str) -> Result<(), JsValue> {
         let value: Value = serde_json::from_str(value).map_err(fail)?;
-        let files = &self.files;
-        let read = |sha: &str| files.get(sha).cloned();
+        let read = |sha: &str| self.files.get(sha).cloned();
         if let Some(p) = self.played.as_mut() {
             p.enter(self.sealed, control, value, &read).map_err(fail)?;
         }
@@ -465,16 +448,13 @@ impl Player {
             return Ok(());
         };
         let units = |px: f64| (px * deep_canvas_input::look::UNITS_PER_PX).round() as i32;
-        let files = &self.files;
-        let read = |sha: &str| files.get(sha).cloned();
-        if let Some(p) = self.played.as_mut() {
-            self.looks += 1;
-            let t = p.step_at() * p.step;
-            let entry = json!({"t": t, "control": control, "value": {"dx": units(dx), "dy": units(dy), "raw": raw},
-                "writer": "you", "serial": self.looks, "player": 1});
-            p.written(self.sealed, vec![entry], &read).map_err(fail)?;
-        }
-        Ok(())
+        self.looks += u32::from(self.played.is_some());
+        let serial = self.looks;
+        self.write(|_, _, t| {
+            vec![json!({"t": t, "control": control, "value": {"dx": units(dx), "dy": units(dy), "raw": raw},
+                "writer": "you", "serial": serial, "player": 1})]
+        })
+        .map(drop)
     }
 
     pub fn pad(&mut self, slot: u32, buttons: Vec<f64>, axes: Vec<f64>) -> Result<(), JsValue> {
@@ -483,14 +463,8 @@ impl Player {
             game.pad(slot, &buttons);
             return Ok(());
         }
-        let files = &self.files;
-        let read = |sha: &str| files.get(sha).cloned();
-        if let Some(p) = self.played.as_mut() {
-            let t = p.step_at() * p.step;
-            let wrote = self.pads.read(p.document(), slot, &buttons, &axes, t);
-            p.written(self.sealed, wrote, &read).map_err(fail)?;
-        }
-        Ok(())
+        self.write(|pads, doc, t| pads.read(doc, slot, &buttons, &axes, t))
+            .map(drop)
     }
 
     pub fn takes_keys(&self) -> bool {
@@ -501,9 +475,7 @@ impl Player {
         let Some(p) = self.played.as_ref() else {
             return false;
         };
-        let doc = p.document();
-        let controls = doc.get("controls").and_then(Value::as_object);
-        controls.is_some_and(|c| c.values().any(|c| c.get("kind") == Some(&json!("actions"))))
+        entries_in(p.document().get("controls")).any(|(_, c)| c["kind"] == "actions")
     }
 
     pub fn action_key(&mut self, code: &str, down: bool) -> Result<bool, JsValue> {
@@ -511,26 +483,11 @@ impl Player {
         if let Some(game) = self.game.as_mut() {
             return Ok(down && game.key(code));
         }
-        let files = &self.files;
-        let read = |sha: &str| files.get(sha).cloned();
-        let Some(p) = self.played.as_mut() else {
-            return Ok(false);
-        };
-        let t = p.step_at() * p.step;
-        let wrote = self.pads.key(p.document(), code, down, t);
-        let took = !wrote.is_empty();
-        p.written(self.sealed, wrote, &read).map_err(fail)?;
-        Ok(took)
+        self.write(|pads, doc, t| pads.key(doc, code, down, t))
     }
 
     pub fn pads_due(&mut self) -> Result<(), JsValue> {
-        let files = &self.files;
-        let read = |sha: &str| files.get(sha).cloned();
-        if let Some(p) = self.played.as_mut() {
-            let wrote = self.pads.due(p.step_at() * p.step);
-            p.written(self.sealed, wrote, &read).map_err(fail)?;
-        }
-        Ok(())
+        self.write(|pads, _, t| pads.due(t)).map(drop)
     }
 
     pub fn pad_gone(&mut self, slot: u32) -> Result<(), JsValue> {
@@ -539,14 +496,7 @@ impl Player {
             game.pad_gone(slot);
             return Ok(());
         }
-        let files = &self.files;
-        let read = |sha: &str| files.get(sha).cloned();
-        if let Some(p) = self.played.as_mut() {
-            let t = p.step_at() * p.step;
-            let wrote = self.pads.gone(p.document(), slot, t);
-            p.written(self.sealed, wrote, &read).map_err(fail)?;
-        }
-        Ok(())
+        self.write(|pads, doc, t| pads.gone(doc, slot, t)).map(drop)
     }
 
     /// #1042: the readings the export recorded, the bundle's file `sha256` (`{handle: {value,
@@ -566,8 +516,7 @@ impl Player {
     /// yet run, and the entry it became is answered as JSON.
     pub fn reading(&mut self, source: &str, value: &str, as_of: f64) -> Result<String, JsValue> {
         let value: Value = serde_json::from_str(value).map_err(fail)?;
-        let files = &self.files;
-        let read = |sha: &str| files.get(sha).cloned();
+        let read = |sha: &str| self.files.get(sha).cloned();
         let p = self.played.as_mut().ok_or_else(|| fail("no piece plays"))?;
         let entry = p.read(self.sealed, source, value, as_of as i64, &read);
         entry.map(|e| e.to_string()).map_err(fail)
@@ -598,13 +547,7 @@ impl Player {
         if let Some(game) = self.game.as_mut() {
             return Value::Array(game.profiles_due()).to_string();
         }
-        Value::Array(
-            self.played
-                .as_mut()
-                .map(Played::profiles_due)
-                .unwrap_or_default(),
-        )
-        .to_string()
+        rows(self.played.as_mut().map(Played::profiles_due))
     }
 
     /// The profile record at `at` of [`Self::profiles_due`]: the bytes the page stores whole under
@@ -629,12 +572,8 @@ impl Player {
             let opened = game.open_profile(name, &bytes);
             return opened.map(|v| v.to_string()).map_err(fail);
         }
-        let files = &self.files;
-        let read = |sha: &str| files.get(sha).cloned();
-        let p = self
-            .played
-            .as_mut()
-            .ok_or_else(|| fail("no piece is loaded"))?;
+        let read = |sha: &str| self.files.get(sha).cloned();
+        let p = loaded(&mut self.played)?;
         p.take_profile(self.sealed, name, &bytes, &read)
             .map(|v| v.to_string())
             .map_err(fail)
@@ -648,8 +587,7 @@ impl Player {
             game.start_fresh();
             return Ok(());
         }
-        let files = &self.files;
-        let read = |sha: &str| files.get(sha).cloned();
+        let read = |sha: &str| self.files.get(sha).cloned();
         match self.played.as_mut() {
             Some(p) => p.fresh(self.sealed, &read).map_err(fail),
             None => Ok(()),
@@ -663,13 +601,7 @@ impl Player {
         if let Some(game) = self.game.as_mut() {
             return Value::Array(game.records_due()).to_string();
         }
-        Value::Array(
-            self.played
-                .as_mut()
-                .map(Played::records_due)
-                .unwrap_or_default(),
-        )
-        .to_string()
+        rows(self.played.as_mut().map(Played::records_due))
     }
 
     /// The record at `at` of [`Self::records_due`]: the bytes the page stores whole under their
@@ -694,12 +626,8 @@ impl Player {
             let opened = game.open_record(name, &bytes);
             return opened.map(|v| v.to_string()).map_err(fail);
         }
-        let files = &self.files;
-        let read = |sha: &str| files.get(sha).cloned();
-        let p = self
-            .played
-            .as_mut()
-            .ok_or_else(|| fail("no piece is loaded"))?;
+        let read = |sha: &str| self.files.get(sha).cloned();
+        let p = loaded(&mut self.played)?;
         p.take_record(self.sealed, name, &bytes, &read)
             .map(|v| v.to_string())
             .map_err(fail)
@@ -708,7 +636,7 @@ impl Player {
     /// The saves asked for by the steps the shown time has reached since the last call, as JSON
     /// in step order: each `{at, item, slot, step, ended, deep_hash}`.
     pub fn saves_due(&mut self) -> String {
-        Value::Array(self.played.as_mut().map(Played::due).unwrap_or_default()).to_string()
+        rows(self.played.as_mut().map(Played::due))
     }
 
     /// The save at `at` of [`Self::saves_due`] as its slot's save number `seq`: the bytes the
@@ -723,12 +651,8 @@ impl Player {
     /// The viewer opens the save `name`, its bytes' SHA-256: `{hash, step, deep_hash}` as JSON
     /// once every logic item plays on from it, or its refusal as JSON, naming what differs.
     pub fn open_save(&mut self, name: &str, bytes: Vec<u8>) -> Result<String, JsValue> {
-        let files = &self.files;
-        let read = |sha: &str| files.get(sha).cloned();
-        let p = self
-            .played
-            .as_mut()
-            .ok_or_else(|| fail("no piece is loaded"))?;
+        let read = |sha: &str| self.files.get(sha).cloned();
+        let p = loaded(&mut self.played)?;
         p.open(name, &bytes, &read)
             .map(|v| v.to_string())
             .map_err(fail)
@@ -737,8 +661,7 @@ impl Player {
     /// #860: the viewer's back. On a piece that declares rewind it is a rewind to the stop before,
     /// at the shown time, which the piece plays on from as the app's does; whether it wrote one.
     pub fn back(&mut self) -> Result<bool, JsValue> {
-        let files = &self.files;
-        let read = |sha: &str| files.get(sha).cloned();
+        let read = |sha: &str| self.files.get(sha).cloned();
         match self.played.as_mut() {
             Some(p) => p.back(self.sealed, &read).map_err(fail),
             None => Ok(false),
@@ -748,18 +671,12 @@ impl Player {
     /// The document's accessibility tree (#1045), as JSON `[{id, role, name, …}]` in reading
     /// order: the one the app gives its accessibility seam, read through the core.
     pub fn tree(&self) -> String {
-        Value::Array(self.played.as_ref().map(Played::tree).unwrap_or_default()).to_string()
+        rows(self.played.as_ref().map(Played::tree))
     }
 
     /// A set's walk (#3236), as JSON `[{id, text}]` in the order its reading focus takes it.
     pub fn walk(&self, set: &str) -> String {
-        Value::Array(
-            self.played
-                .as_ref()
-                .map(|p| p.walk(set))
-                .unwrap_or_default(),
-        )
-        .to_string()
+        rows(self.played.as_ref().map(|p| p.walk(set)))
     }
 
     /// Each readout heard and what it says in the frame shown (#1045), as JSON `{id: text}`.
@@ -1121,11 +1038,8 @@ impl Player {
             return false;
         };
         let doc = p.document();
-        let controls = doc.get("controls").and_then(Value::as_object);
-        let settings = controls
-            .into_iter()
-            .flat_map(|c| c.values())
-            .find_map(Settings::of)
+        let settings = entries_in(doc.get("controls"))
+            .find_map(|(_, c)| Settings::of(c))
             .unwrap_or_default();
         let t = p.t();
         let Some(scene) = self.scene_shown() else {
@@ -1376,8 +1290,7 @@ impl Player {
         let track: Value = serde_json::from_slice(text(track)?).map_err(fail)?;
         let track = track["entries"].as_array().cloned().unwrap_or_default();
         let request: Value = serde_json::from_str(request).map_err(fail)?;
-        let files = &self.files;
-        let read = |sha: &str| files.get(sha).cloned();
+        let read = |sha: &str| self.files.get(sha).cloned();
         Ok(crate::net::budget(self.sealed, &doc, &track, &read, &request).to_string())
     }
 }
@@ -1393,7 +1306,35 @@ pub fn about() -> Result<String, JsValue> {
     .to_string())
 }
 
+fn in_seconds(rows: &[(String, i64)]) -> String {
+    let row = |(id, t): &(String, i64)| json!({"id": id, "t": *t as f64 / FLICKS as f64});
+    Value::Array(rows.iter().map(row).collect()).to_string()
+}
+
+fn rows(rows: Option<Vec<Value>>) -> String {
+    Value::Array(rows.unwrap_or_default()).to_string()
+}
+
+fn loaded(played: &mut Option<Played>) -> Result<&mut Played, JsValue> {
+    played.as_mut().ok_or_else(|| fail("no piece is loaded"))
+}
+
 impl Player {
+    fn write(
+        &mut self,
+        of: impl FnOnce(&mut crate::pads::Pads, &Value, i64) -> Vec<Value>,
+    ) -> Result<bool, JsValue> {
+        let read = |sha: &str| self.files.get(sha).cloned();
+        let Some(p) = self.played.as_mut() else {
+            return Ok(false);
+        };
+        let t = p.step_at() * p.step;
+        let wrote = of(&mut self.pads, p.document(), t);
+        let took = !wrote.is_empty();
+        p.written(self.sealed, wrote, &read).map_err(fail)?;
+        Ok(took)
+    }
+
     fn staged(&self, doc: &Value, track: &[Value]) -> Result<(Played, crate::draw::Draw), String> {
         let read = |sha: &str| self.files.get(sha).cloned();
         let played = Played::new(self.sealed, doc, track, &read, look_of(doc, &read))?;
@@ -1410,7 +1351,6 @@ impl Player {
 /// The look the document names by asset, read from the bundle, else the shipped clean look:
 /// resolved as the app resolves a document's look.
 fn look_of(doc: &Value, read: &dyn Fn(&str) -> Option<Vec<u8>>) -> Look {
-    let bundled = bundled();
     let own = || -> Option<Look> {
         let def: Value = serde_json::from_slice(&read(look_asset(doc)?)?).ok()?;
         let binds = doc
@@ -1422,16 +1362,9 @@ fn look_of(doc: &Value, read: &dyn Fn(&str) -> Option<Vec<u8>>) -> Look {
         } else {
             look::Distance::WhereStatusShows
         };
-        look::resolve_in(&def, &bundled, at).ok()
+        look::resolve_in(&def, &look::bundled(), at).ok()
     };
-    own().unwrap_or_else(|| {
-        let def = look::shipped("clean").expect("the clean look ships");
-        look::resolve(&def, &bundled).expect("the clean look resolves")
-    })
-}
-
-fn bundled() -> Vec<&'static str> {
-    deep_text::FACES.iter().map(|f| f.file).collect()
+    own().unwrap_or_else(deep_canvas_marks::modules::clean)
 }
 
 fn look_asset(doc: &Value) -> Option<&str> {
@@ -1455,7 +1388,7 @@ fn look3_of(
         .and_then(read)
         .ok_or_else(|| unfit("asset_missing"))?;
     let def = serde_json::from_slice(&bytes).map_err(|_| unfit("bad_look"))?;
-    deep_canvas_scene3d::dress::dress(doc, def, &bundled(), read)
+    deep_canvas_scene3d::dress::dress(doc, def, &look::bundled(), read)
         .map(|d| d.look)
         .map_err(unfit)
 }
@@ -1463,11 +1396,7 @@ fn look3_of(
 /// The document's markers (of `kind` when given) in time order, each time read as the document's
 /// times are.
 fn markers(doc: &Value, kind: Option<&str>) -> Vec<(String, i64)> {
-    let mut out: Vec<(String, i64)> = doc
-        .get("markers")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
+    let mut out: Vec<(String, i64)> = entries_in(doc.get("markers"))
         .filter(|(_, m)| kind.is_none_or(|k| m.get("kind").and_then(Value::as_str) == Some(k)))
         .filter_map(|(id, m)| Some((id.clone(), deep_canvas_media::doc::time(doc, m.get("t"))?)))
         .collect();

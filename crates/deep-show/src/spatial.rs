@@ -4,6 +4,7 @@
 //! its mark sets' rows as they draw at t, each `<set>#<key>` with its box, each set's bounds their
 //! union, so a row that doesn't draw is in neither.
 
+use deep_canvas::document::entries_in;
 use deep_canvas_marks::atlas::AtlasCell;
 use deep_canvas_marks::scene::Mark;
 use deep_canvas_scene3d::spatial::{Index, Plants, Query};
@@ -109,6 +110,18 @@ pub(crate) fn target(
 
 pub(crate) type RowBox = (String, [f64; 4], Option<Value>);
 
+pub(crate) fn drop_alive(doc: &mut Value) {
+    for item in doc["items"]
+        .as_object_mut()
+        .into_iter()
+        .flat_map(|i| i.values_mut())
+    {
+        if let Some(p) = item.get_mut("params").and_then(Value::as_object_mut) {
+            p.remove("alive");
+        }
+    }
+}
+
 impl Hub<'_> {
     /// #535: each mark set row `doc` draws at `t`, `<set>#<key>` with its box in page u, in draw
     /// order, from a fresh session's frame. The planted set keeps its dead rows: its boxes come
@@ -130,20 +143,9 @@ impl Hub<'_> {
         };
         let mut doc = doc.clone();
         if self.scenario.module_planted.as_deref() == Some("dead_rows_hidden_from_drawing_only") {
-            for item in doc["items"]
-                .as_object_mut()
-                .into_iter()
-                .flat_map(|i| i.values_mut())
-            {
-                if let Some(p) = item.get_mut("params").and_then(Value::as_object_mut) {
-                    p.remove("alive");
-                }
-            }
+            drop_alive(&mut doc);
         }
-        let sets: Vec<String> = doc["items"]
-            .as_object()
-            .into_iter()
-            .flatten()
+        let sets: Vec<String> = entries_in(doc.get("items"))
             .filter(|(_, i)| i["kind"] == "marks@1")
             .map(|(id, _)| id.clone())
             .collect();
@@ -249,7 +251,6 @@ impl Hub<'_> {
 #[cfg(test)]
 mod tests {
     use serde_json::{json, Value};
-    use sha2::{Digest, Sha256};
 
     /// #2386: a cell's box holds the cell's lowest and rightmost points, where the span from its
     /// near side, added back, falls short of them: 0.05 + (0.21 − 0.05) is under 0.21.
@@ -270,21 +271,14 @@ mod tests {
     /// `board#1` and (1, 1) `board#7`.
     #[test]
     fn a_click_on_a_hex_set_selects_the_cell_whose_hexagon_holds_it() {
-        let full = crate::BuildSet::Full;
-        let sealed = crate::assemble(full, crate::modules(full))
-            .seal()
-            .expect("the shipped set seals");
-        let startup = crate::tests::startup_of(sealed);
+        let startup = crate::tests::startup_of(crate::tests::shipped());
         let evidence =
             std::env::temp_dir().join(format!("deep-536-hex-hit-{}", std::process::id()));
         let mut png = Vec::new();
         image::RgbaImage::from_pixel(16, 16, image::Rgba([40, 120, 200, 255]))
             .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
             .expect("a png");
-        let sha: String = Sha256::digest(&png)
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect();
+        let sha = crate::evidence::sha256_hex(&png);
         std::fs::create_dir_all(evidence.join(&sha[..2])).expect("the store");
         std::fs::write(evidence.join(&sha[..2]).join(&sha[2..]), &png).expect("the atlas");
         let column = |v: Vec<i32>| {

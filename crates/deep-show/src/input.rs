@@ -9,6 +9,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use deep_canvas::document::entries_in;
 use deep_canvas::scope::{self, Event, Phase, Scope, Texts};
 use deep_canvas::show::{Writer, WriterKind};
 use deep_canvas_marks::select::{self, TextBox};
@@ -110,12 +111,7 @@ pub fn event(v: &Value) -> Option<Event> {
         "end" => Some(Phase::End),
         _ => None,
     };
-    let mods = || -> Option<Vec<&str>> {
-        match v.get("mods") {
-            None => Some(Vec::new()),
-            Some(m) => m.as_array()?.iter().map(Value::as_str).collect(),
-        }
-    };
+    let mods = || -> Option<Vec<&str>> { crate::listed(v.get("mods"), Value::as_str) };
     Some(match v.get("type")?.as_str()? {
         "down" => Event::Down {
             pos: pos()?,
@@ -563,8 +559,7 @@ impl Hub<'_> {
         // area; a press off the field commits it before the scope takes the press.
         let mut fielded = match self.field_input(panel, &doc, event, g, serial) {
             Ok((true, appended)) => {
-                return json!({"serial": serial, "state": self.state(panel), "picks": 0,
-                    "commits": [], "appended": appended});
+                return self.taken(panel, serial, appended);
             }
             Ok((false, appended)) => appended,
             Err(e) => return e,
@@ -634,11 +629,7 @@ impl Hub<'_> {
                 .get(panel)
                 .and_then(|s| s.scope.playhead())
                 .unwrap_or(now);
-            let bound: Vec<(String, Value)> = doc
-                .get("controls")
-                .and_then(Value::as_object)
-                .into_iter()
-                .flatten()
+            let bound: Vec<(String, Value)> = entries_in(doc.get("controls"))
                 .filter(|(_, c)| match c.get("kind").and_then(Value::as_str) {
                     Some("press") => true,
                     Some("choice") => !g.action.up,
@@ -664,8 +655,7 @@ impl Hub<'_> {
         // control's entries and never the scope's pan or turn.
         match self.point_pointer(panel, &doc, event, g, serial) {
             Ok(Some(appended)) => {
-                return json!({"serial": serial, "state": self.state(panel), "picks": 0,
-                    "commits": [], "appended": appended});
+                return self.taken(panel, serial, appended);
             }
             Ok(None) => {}
             Err(e) => return e,
@@ -841,6 +831,10 @@ impl Hub<'_> {
             (&f.0, f.1),
             select::Planted::default(),
         ))
+    }
+
+    fn taken(&self, panel: &str, serial: u64, appended: Vec<Value>) -> Value {
+        json!({"serial": serial, "state": self.state(panel), "picks": 0, "commits": [], "appended": appended})
     }
 
     /// The panel's scope over the revisions it shows and compares against.

@@ -7,8 +7,7 @@ use deep_canvas::schedule::{default_view, Scheduler, Session as DocSession};
 use deep_canvas::time as clock;
 use deep_canvas_export::sheet::{self as layout, Grid, Options, Pivot};
 use deep_canvas_marks::print::Indexed;
-use deep_groups_render::indexed::Reader;
-use serde_json::{json, Map, Value};
+use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
 use super::{hex, Guard, Job};
@@ -288,9 +287,7 @@ fn png_pixels(bytes: &[u8]) -> Result<(Vec<u8>, [u32; 2]), String> {
 
 impl Hub<'_> {
     fn sheet_frames(&mut self, doc: &Value, times: &[i64]) -> Result<Drawn, Value> {
-        let mut sched = Scheduler::new(&self.startup.sealed, self.options());
-        let mut session: DocSession = self.new_session(doc);
-        session.load(&mut sched, doc);
+        let (mut sched, mut session) = self.loaded(doc);
         let flat = !crate::geometry::popup::draws_3d(doc);
         let mut rgba = Vec::with_capacity(times.len());
         let mut bounds = Vec::with_capacity(times.len());
@@ -320,58 +317,17 @@ impl Hub<'_> {
         ix: &Indexed,
         o: &Options,
     ) -> Result<Drawn, Value> {
-        let gone =
-            || json!({"code": "gpu_unavailable", "why": "no GPU to draw the index target on"});
-        let device = self.gpu3().map(|g| g.device().clone()).ok_or_else(gone)?;
-        let own = self.look_of(doc);
-        let (look, def) = (self.look.clone(), self.look_def.clone());
-        if let Some(own) = own {
-            self.look = own;
-            self.look_def = self.look_def_of(doc);
-        }
-        let out = self.sheet_indexed_in(doc, times, ix, o, &device);
-        (self.look, self.look_def) = (look, def);
-        out
-    }
-
-    fn sheet_indexed_in(
-        &mut self,
-        doc: &Value,
-        times: &[i64],
-        ix: &Indexed,
-        o: &Options,
-        device: &std::sync::Arc<deep_gpu::device::Device>,
-    ) -> Result<Drawn, Value> {
-        let items: Map<String, Value> = doc
-            .get("items")
-            .and_then(Value::as_object)
-            .cloned()
-            .unwrap_or_default();
-        let mut sched = Scheduler::new(&self.startup.sealed, self.options());
-        let mut session: DocSession = self.new_session(doc);
-        session.load(&mut sched, doc);
-        let (mut rgba, mut light, mut bounds) = (Vec::new(), Vec::new(), Vec::new());
         let k = per_unit(doc, ix.size);
-        for &t in times {
-            crate::played::load_at(&mut sched, &mut session, doc, t);
-            session.frame(&mut sched, t, &default_view(doc));
-            let painted = crate::frames::drawing_of(&sched, &session)
-                .ok_or_else(|| json!({"code": "no_drawing", "t": t}))?;
-            let marks: Vec<_> = (painted.drawing.iter())
-                .flat_map(|d| d.frame.layers.iter().flat_map(|l| l.marks.iter().cloned()))
-                .collect();
-            let reader = self
-                .clips
-                .reader
-                .get_or_insert_with(|| Reader::new(&device.device));
-            let cells = reader
-                .cells(device, ix, &marks, &items, !o.separate)
-                .map_err(|why| json!({"code": "not_drawn", "t": t, "why": why}))?;
-            let (c, l) = rgba_of(&cells, ix, o.separate);
-            rgba.push(c);
-            light.push(l);
-            bounds.push(evaluated(&sched, &session, doc, k));
-        }
+        let read = self.index_walk(
+            doc,
+            times,
+            |reader, device, marks, items, (sched, session)| {
+                let cells = reader.cells(device, ix, marks, items, !o.separate)?;
+                let (rgba, light) = rgba_of(&cells, ix, o.separate);
+                Ok((rgba, (light, evaluated(sched, session, doc, k))))
+            },
+        )?;
+        let (rgba, (light, bounds)): (Vec<_>, (Vec<_>, Vec<_>)) = read.into_iter().unzip();
         Ok(Drawn {
             size: ix.size,
             bounds,
@@ -407,9 +363,7 @@ impl Hub<'_> {
         anchor: Option<&str>,
         t: i64,
     ) -> Option<[f64; 2]> {
-        let mut sched = Scheduler::new(&self.startup.sealed, self.options());
-        let mut session: DocSession = self.new_session(doc);
-        session.load(&mut sched, doc);
+        let (mut sched, mut session) = self.loaded(doc);
         session.frame(&mut sched, t, &default_view(doc));
         let world = session
             .read(&sched, "core.world", Some(item))

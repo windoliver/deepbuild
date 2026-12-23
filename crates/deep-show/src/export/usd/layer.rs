@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use deep_canvas::document::elements_in;
 use deep_canvas_scene3d::gltf::decoded::{Attribute, File};
 use serde_json::Value;
 
@@ -526,13 +527,7 @@ impl Writer<'_> {
             (Some(m), None) => self.meshes(m, &item, &mut inner)?,
             _ => {}
         }
-        for c in n
-            .get("children")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_u64)
-        {
+        for c in elements_in(n.get("children")).filter_map(Value::as_u64) {
             self.node(c as usize, &mut inner)?;
         }
         self.path.pop();

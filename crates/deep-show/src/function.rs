@@ -2,6 +2,7 @@
 //! expression's point form at points, its interval form over ranges, and the seeded search for
 //! counterexamples that pairs them (the #490 acceptance README: The surface under test).
 
+use deep_canvas::document::entries_in;
 use deep_canvas::expr::{Expr, Planted, Scope, B, V};
 use deep_canvas::interval::Iv;
 use serde_json::{json, Map, Value};
@@ -29,24 +30,16 @@ impl Mulberry {
     }
 }
 
-fn end(v: f64) -> Value {
-    if v.is_finite() {
-        json!(v)
-    } else {
-        Value::Null
-    }
-}
-
 fn bound_json(b: Iv) -> Value {
     if b.is_empty() {
         return json!({"lo": null, "hi": null});
     }
-    json!({"lo": end(b.lo), "hi": end(b.hi)})
+    json!({"lo": b.lo, "hi": b.hi})
 }
 
 fn value_json(v: V) -> Value {
     match v {
-        V::S(x) => end(x),
+        V::S(x) => json!(x),
         V::V(n, c) => {
             let c = &c[..n as usize];
             if c.iter().all(|x| x.is_finite()) {
@@ -59,13 +52,7 @@ fn value_json(v: V) -> Value {
 }
 
 fn refused(code: &str, extra: Value) -> Value {
-    let mut out = json!({"code": code});
-    if let Value::Object(m) = extra {
-        for (k, v) in m {
-            out[k] = v;
-        }
-    }
-    out
+    crate::with(json!({"code": code}), extra)
 }
 
 /// A control's value as the input track leaves it: its latest entry, else its default.
@@ -124,12 +111,7 @@ pub fn reply(c: &Map<String, Value>) -> Value {
         .cloned()
         .unwrap_or_default();
     let mut bound: Vec<(String, f64)> = Vec::new();
-    for (name, path) in c
-        .get("vars")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (name, path) in entries_in(c.get("vars")) {
         let id = path
             .as_str()
             .and_then(|p| p.strip_prefix("controls/"))

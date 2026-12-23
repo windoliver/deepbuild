@@ -1,5 +1,4 @@
-use std::io::Write;
-use std::process::{Command, Stdio};
+mod common;
 
 use serde_json::{json, Map, Value};
 
@@ -28,23 +27,7 @@ fn exposure_doubles_through_glass(dir: &std::path::Path) -> Value {
         "call": "relation", "relation": "exposure-doubles", "size": fixture["size"],
         "frame": fixture["frame"], "fps": fixture["fps"], "sides": sides,
     });
-    let line = json!({"out": dir, "calls": [call]}).to_string();
-    let mut child = Command::new(env!("CARGO_BIN_EXE_deep-gpu"))
-        .arg("run")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .expect("deep-gpu runs");
-    child
-        .stdin
-        .take()
-        .expect("deep-gpu takes input")
-        .write_all(format!("{line}\n").as_bytes())
-        .expect("the call writes");
-    let out = child.wait_with_output().expect("deep-gpu exits");
-    let first = out.stdout.split(|b| *b == b'\n').next().unwrap_or_default();
-    let reply: Value = serde_json::from_slice(first).expect("deep-gpu answers one line");
-    reply["replies"][0].clone()
+    common::run(dir, &[], json!([call])).remove(0)
 }
 
 #[test]

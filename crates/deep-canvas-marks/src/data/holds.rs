@@ -4,6 +4,7 @@
 //! its drawn rows. A row that doesn't draw is in neither.
 
 use super::*;
+use deep_canvas::document::elements_in;
 
 /// Past this many drawn rows a set is walked by buckets, so no key press walks a million rows.
 pub const WALK_ROWS: usize = 1_000;
@@ -268,11 +269,7 @@ fn mark_set_holds(
             .iter()
             .filter(|((_, c), reading)| c == column && reading.is_none())
             .filter_map(|((key, _), _)| rows.keys.iter().position(|k| k == key));
-        let mut missing: Vec<usize> = raw
-            .and_then(|r| r.get("hide"))
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
+        let mut missing: Vec<usize> = elements_in(raw.and_then(|r| r.get("hide")))
             .filter_map(Value::as_u64)
             .map(|r| r as usize)
             .chain((0..rows.keys.len()).filter(|i| c.number(*i).is_some_and(f64::is_nan)))
@@ -404,10 +401,8 @@ fn series_holds(id: &str, item: &Value, how: Walk) -> Result<(Holds, Vec<Stop>),
     let path = format!("items/{id}/params");
     let p = object_or_empty(item.get("params"));
     let n = series_len(p, &path)?;
-    let t = series_numbers(p, "t", n, &path)?.ok_or(Refused {
-        code: "bad_column",
-        path: format!("{path}/t"),
-    })?;
+    let t =
+        series_numbers(p, "t", n, &path)?.ok_or(Refused::new("bad_column", format!("{path}/t")))?;
     let Some(v) = series_numbers(p, "v", n, &path)? else {
         return refuse("bad_column", format!("{path}/v"));
     };
@@ -483,13 +478,16 @@ fn series_holds(id: &str, item: &Value, how: Walk) -> Result<(Holds, Vec<Stop>),
 
 #[cfg(test)]
 mod tests {
+    use deep_canvas::columns::f64_column;
+
     use super::*;
 
     /// A scatter of `n` rows, x = i and y = i mod 7, with every 10th row's y missing (NaN).
     fn scatter(n: usize) -> (Value, Map<String, Value>) {
         let col = |v: Vec<f64>, unit: &str| {
-            let bytes: Vec<u8> = v.iter().flat_map(|x| x.to_le_bytes()).collect();
-            json!({"dtype": "f64", "len": v.len(), "data": deep_canvas::base64::encode(&bytes), "unit": unit})
+            let mut column = f64_column(&v);
+            column["unit"] = json!(unit);
+            column
         };
         let x = (0..n).map(|i| i as f64).collect();
         let y = (0..n)
@@ -505,11 +503,6 @@ mod tests {
             "columns": {"x": col(x, "s"), "y": col(y, "m")},
             "encode": {"x": {"column": "x"}, "y": {"column": "y"}}}});
         (set, Map::new())
-    }
-
-    fn f64s(v: &[f64]) -> Value {
-        let bytes: Vec<u8> = v.iter().flat_map(|x| x.to_le_bytes()).collect();
-        json!({"dtype": "f64", "len": v.len(), "data": deep_canvas::base64::encode(&bytes)})
     }
 
     /// The centers of the circles a point set draws, by key.
@@ -530,12 +523,12 @@ mod tests {
     fn a_nan_is_missing_only_in_a_column_the_set_encodes() {
         let points = |extra: Value| {
             let set = json!({"kind": "marks@1", "params": {"mark": "point", "n": 3,
-                "columns": {"x": f64s(&[1.0, 2.0, 3.0]), "y": f64s(&[4.0, f64::NAN, 6.0]), "extra": extra},
+                "columns": {"x": f64_column(&[1.0, 2.0, 3.0]), "y": f64_column(&[4.0, f64::NAN, 6.0]), "extra": extra},
                 "encode": {"x": {"column": "x"}, "y": {"column": "y"}}}});
             Map::from_iter([("s".to_string(), set)])
         };
         // The row whose y is missing doesn't draw; the others do.
-        let items = points(f64s(&[1.0, 1.0, 1.0]));
+        let items = points(f64_column(&[1.0, 1.0, 1.0]));
         let keys: Vec<String> = drawn("s", &items, &BoundRows::new())
             .into_iter()
             .map(|(k, _)| k)
@@ -543,7 +536,7 @@ mod tests {
         assert_eq!(keys, ["s#0", "s#2"]);
         // Nothing encodes `extra`, so a NaN there is out of range, as it always was, and no row
         // is dropped for a value nobody reads.
-        let items = points(f64s(&[f64::NAN, 1.0, 1.0]));
+        let items = points(f64_column(&[f64::NAN, 1.0, 1.0]));
         let refused = rows("s", &items["s"], &items, &BoundRows::new()).unwrap_err();
         assert_eq!(
             (refused.code, refused.path.as_str()),
@@ -555,7 +548,7 @@ mod tests {
     fn a_missing_value_in_a_rows_of_set_hides_its_row_and_a_bound_cell_shows_its_reading() {
         let source = json!({"kind": "marks@1", "params": {"mark": "point", "n": 3, "key": "k",
             "columns": {"k": {"dtype": "str", "len": 3, "data": ["a", "b", "c"]},
-                "x": f64s(&[1.0, 2.0, 3.0]), "y": f64s(&[4.0, f64::NAN, 6.0])},
+                "x": f64_column(&[1.0, 2.0, 3.0]), "y": f64_column(&[4.0, f64::NAN, 6.0])},
             "encode": {"x": {"column": "x"}, "y": {"column": "y"}}}});
         // A cell written as a missing value and bound to a reading draws the reading.
         let mut items = Map::from_iter([("s".to_string(), source)]);
@@ -566,9 +559,9 @@ mod tests {
             .collect();
         assert_eq!(keys, ["s#a", "s#b", "s#c"]);
         // A set drawing another's rows with a missing value of its own hides that row.
-        items["s"]["params"]["columns"]["y"] = f64s(&[4.0, 5.0, 6.0]);
+        items["s"]["params"]["columns"]["y"] = f64_column(&[4.0, 5.0, 6.0]);
         let lab = json!({"kind": "marks@1", "params": {"mark": "point", "rows_of": "s",
-            "columns": {"z": f64s(&[1.0, f64::NAN, 3.0])},
+            "columns": {"z": f64_column(&[1.0, f64::NAN, 3.0])},
             "encode": {"x": {"column": "x"}, "y": {"column": "z"}}}});
         items.insert("lab".into(), lab);
         let drew = drawn("lab", &items, &BoundRows::new());
@@ -587,7 +580,7 @@ mod tests {
             .collect();
         let series = json!({"kind": "series@1", "params": {"box": [0, 0, 100, 50],
             "t": {"dtype": "i64", "len": 4, "data": deep_canvas::base64::encode(&t)},
-            "v": f64s(&[1.5, 2.0, 3.25, 4.0])}});
+            "v": f64_column(&[1.5, 2.0, 3.25, 4.0])}});
         let items = Map::new();
         let (held, stops) = holds("s", &series, &items, &BoundRows::new(), Walk::Reading)
             .unwrap()

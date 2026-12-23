@@ -24,7 +24,7 @@
   "crates/deep-canvas-physics/src/kit/centres.rs": 16,
   "crates/deep-canvas-physics/src/kit/chains.rs": 18,
   "crates/deep-canvas-physics/src/kit/fixtures.rs": 41,
-  "crates/deep-canvas-physics/src/kit/laws.rs": 26,
+  "crates/deep-canvas-physics/src/kit/laws.rs": 25,
   "crates/deep-canvas-physics/src/kit/scan.rs": 25,
   "crates/deep-canvas-physics/src/kit/sensors.rs": 10,
   "crates/deep-canvas-physics/src/kit/small.rs": 30,

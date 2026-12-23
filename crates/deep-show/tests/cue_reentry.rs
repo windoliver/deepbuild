@@ -1,6 +1,4 @@
-use std::io::Write;
-use std::path::Path;
-use std::process::{Command, Stdio};
+mod common;
 
 use serde_json::{json, Value};
 
@@ -8,8 +6,7 @@ const DOC: &str = "01JB4867H0000000000000000E";
 const F: i64 = 705_600_000;
 
 fn opacity_at(cues: Value, seconds: &[f64]) -> Vec<Value> {
-    let verbs = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs/verbs-1.0.0");
-    let root = std::env::temp_dir().join(format!("deep-show-cue-reentry-{}", std::process::id()));
+    let root = common::temp("cue-reentry");
     let item = |kind: &str, id: &str, params: Value| json!({"id": id, "name": id, "kind": kind, "order": id, "params": params});
     let document = json!({
         "format": 1, "profile": "figure", "title": "Card", "description": "A card that leaves and comes back.",
@@ -26,25 +23,10 @@ fn opacity_at(cues: Value, seconds: &[f64]) -> Vec<Value> {
     calls.extend(seconds.iter().map(|s| {
         json!({"call": "eval", "doc": DOC, "t": (*s * F as f64) as i64, "paths": ["items/card/adjust/opacity"]})
     }));
-    let scenario = json!({
-        "evidence": root,
-        "sessions": {"sess-alpha": {"thread": "thread-alpha", "name": "Alpha", "process": {"pid": 4100, "start": 1000}}},
-        "panels": {"main": {"rect": [0, 0, 800, 600]}},
-        "docs": {DOC: {"panel": "main"}},
-        "packs": [{"id": "deepbuild/verbs", "dir": verbs}],
-        "calls": calls,
-    });
-    let mut child = Command::new(env!("CARGO_BIN_EXE_deep-show"))
-        .arg("run")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .expect("deep-show starts");
-    writeln!(child.stdin.take().expect("stdin"), "{scenario}").expect("written");
-    let out = child.wait_with_output().expect("deep-show exits");
+    let mut scenario = common::scenario(&root, &[DOC], json!(calls));
+    scenario["packs"] = common::packs("verbs");
+    let replies = common::replies(&scenario);
     let _ = std::fs::remove_dir_all(&root);
-    let answer: Value = serde_json::from_slice(&out.stdout).expect("one JSON line");
-    let replies = answer["replies"].as_array().expect("replies").clone();
     assert_eq!(replies[0]["outcome"], "presented", "{}", replies[0]);
     replies[1..]
         .iter()

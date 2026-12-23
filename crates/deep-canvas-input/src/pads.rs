@@ -10,10 +10,7 @@ pub const SHAPES: [&str; 2] = ["axis", "radial"];
 pub const PRECISIONS: [&str; 2] = ["coarse", "fine"];
 const PRESSED_FROM: f64 = 0.5;
 
-pub const WEB_BUTTONS: [&str; 16] = [
-    "south", "east", "west", "north", "l1", "r1", "l2", "r2", "select", "start", "l3", "r3", "up",
-    "down", "left", "right",
-];
+pub const WEB_BUTTONS: [&str; 16] = PAD_BUTTONS;
 const WEB_TRIGGERS: [usize; 2] = [6, 7];
 
 pub const APP_BUTTONS: [(&str, &str); 12] = [
@@ -109,8 +106,8 @@ pub fn pulled(dead_zone: f64, raw: f64) -> i32 {
     }
 }
 
-fn pair(v: &Value) -> Option<[f64; 2]> {
-    let a = v.as_array()?;
+pub(crate) fn pair(v: Option<&Value>) -> Option<[f64; 2]> {
+    let a = v?.as_array()?;
     Some([a.first()?.as_f64()?, a.get(1)?.as_f64()?])
 }
 
@@ -168,14 +165,14 @@ impl Row {
         let mut out = Vec::new();
         for (element, value) in elements {
             if let Some(stick) = APP_STICKS.iter().position(|s| s == element) {
-                if let Some([x, y]) = pair(value) {
+                if let Some([x, y]) = pair(Some(value)) {
                     let raw = [x, y];
                     out.push(Reading::Stick { stick, raw });
                 }
                 continue;
             }
             if element == APP_DPAD {
-                let tilt = pair(value).unwrap_or([0.0; 2]);
+                let tilt = pair(Some(value)).unwrap_or([0.0; 2]);
                 for (button, axis, toward) in DPAD {
                     self.button(button, tilt[axis] * toward, &mut out);
                 }

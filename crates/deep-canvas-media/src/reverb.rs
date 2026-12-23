@@ -407,6 +407,17 @@ mod tests {
         }
     }
 
+    fn bits(v: &[f32]) -> Vec<u32> {
+        v.iter().map(|x| x.to_bits()).collect()
+    }
+
+    fn lines(s: &State) -> Vec<(usize, u32, Vec<u32>)> {
+        let filters = s.combs.iter().chain(&s.allpasses);
+        filters
+            .map(|l| (l.at, l.store.to_bits(), bits(&l.buf)))
+            .collect()
+    }
+
     fn clicks_and_noise(frames: usize, seed: u32) -> Vec<f32> {
         let mut x = seed;
         (0..2 * frames)
@@ -439,21 +450,9 @@ mod tests {
                 let (mut a, mut b) = (input.clone(), input);
                 runs.process(&mut a);
                 frame_by_frame(&mut frames, &mut b);
-                let bits = |v: &[f32]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
                 assert_eq!(bits(&a), bits(&b), "{rate} Hz, block {k} of {len} frames");
-                let lines = |r: &Reverb| {
-                    r.state
-                        .combs
-                        .iter()
-                        .chain(&r.state.allpasses)
-                        .map(|l| (l.at, l.store.to_bits(), bits(&l.buf)))
-                        .collect::<Vec<_>>()
-                };
-                assert_eq!(
-                    lines(&runs),
-                    lines(&frames),
-                    "{rate} Hz, state after block {k}"
-                );
+                let (by_run, by_frame) = (lines(&runs.state), lines(&frames.state));
+                assert_eq!(by_run, by_frame, "{rate} Hz, state after block {k}");
             }
         }
     }
@@ -470,19 +469,6 @@ mod tests {
         r.process(&mut clicks_and_noise(30_000, 7));
         let bytes = r.state.to_bytes();
         let back = State::from_bytes(&bytes).expect("its own bytes");
-        let lines = |s: &State| {
-            s.combs
-                .iter()
-                .chain(&s.allpasses)
-                .map(|l| {
-                    (
-                        l.at,
-                        l.store.to_bits(),
-                        l.buf.iter().map(|x| x.to_bits()).collect::<Vec<_>>(),
-                    )
-                })
-                .collect::<Vec<_>>()
-        };
         assert_eq!(lines(&back), lines(&r.state));
         assert_eq!(back.to_bytes(), bytes);
         assert!(
@@ -574,17 +560,8 @@ mod tests {
             runs.process(block);
         }
         frame_by_frame(&mut frames, &mut b);
-        let bits = |v: &[f32]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
         assert_eq!(bits(&a), bits(&b), "samples");
-        let lines = |r: &Reverb| {
-            r.state
-                .combs
-                .iter()
-                .chain(&r.state.allpasses)
-                .map(|l| (l.at, l.store.to_bits(), bits(&l.buf)))
-                .collect::<Vec<_>>()
-        };
-        assert_eq!(lines(&runs), lines(&frames), "state");
+        assert_eq!(lines(&runs.state), lines(&frames.state), "state");
         let flushed = frames
             .state
             .combs

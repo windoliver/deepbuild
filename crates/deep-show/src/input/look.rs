@@ -176,9 +176,7 @@ impl Hub<'_> {
             }
             _ => return None,
         };
-        Some(
-            json!({"serial": serial, "state": self.state(panel), "picks": 0, "commits": [], "appended": appended}),
-        )
+        Some(self.taken(panel, serial, appended))
     }
 
     fn camera_looks(&self, panel: &str) -> bool {

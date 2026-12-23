@@ -3,10 +3,8 @@
 
 use std::collections::BTreeMap;
 
-use deep_canvas::kinds::{Entry, Param, ParamType, Version};
-use deep_canvas::registry::{
-    Dependency, Implementation, Manifest, Module, Raised, Range, Registrar, Semver,
-};
+use deep_canvas::kinds::{Entry, Param, Version};
+use deep_canvas::registry::{Manifest, Module, Raised, Registrar};
 use deep_canvas::schedule::core_ops::Fields;
 use deep_canvas::schedule::{OpError, Val, View};
 use serde_json::{json, Value};
@@ -33,31 +31,7 @@ pub fn currentcolor_ink() -> Module {
 }
 
 fn manifest(implementation: &str) -> Manifest {
-    Manifest {
-        name: "vector".into(),
-        version: Semver {
-            major: 1,
-            minor: 0,
-            patch: 0,
-        },
-        core: Range::parse("*").expect("a range"),
-        depends_on: [(
-            "marks2d".to_string(),
-            Dependency {
-                range: Range::parse("^1").expect("a range"),
-                optional: false,
-            },
-        )]
-        .into_iter()
-        .collect(),
-        feature: "vector".into(),
-        license: "Apache-2.0".into(),
-        implements: "vector@1".into(),
-        implementation: Implementation::reference(
-            implementation,
-            Semver::parse("1.0.0").expect("a version"),
-        ),
-    }
+    Manifest::first("vector", &["marks2d"], &[]).implemented_by(implementation)
 }
 
 fn register(r: &mut Registrar, paint: fn(&mut View<'_>) -> Result<(), OpError>) {
@@ -70,17 +44,7 @@ fn register(r: &mut Registrar, paint: fn(&mut View<'_>) -> Result<(), OpError>) 
     );
     // The kind (Vector and formula `vector@1`), with its fields as the design lists them, drawn
     // in a frame as its imported outline (#1162), each with the forms its reader takes (#1973).
-    let field = |(name, form): (&'static str, &'static str)| Param {
-        name,
-        ty: ParamType::Json(form),
-        unit: "",
-        default: Value::Null,
-        min: None,
-        max: None,
-        minor: 0,
-        module: "",
-        operator: "",
-    };
+    let field = |(name, form)| Param::json(name, form, Value::Null);
     r.kind(
         Entry {
             family: "",
@@ -181,15 +145,14 @@ fn unevaluated_rule(_: &Value, id: &str, item: &Value) -> Vec<Raised> {
     UNEVALUATED
         .iter()
         .filter(|(name, _)| item["params"].get(name).is_some_and(|v| !v.is_null()))
-        .map(|(name, why)| Raised {
-            actual: None,
-            code: "module_missing",
-            severity: "error",
-            path: format!("items/{id}/params/{name}"),
-            what: format!(
-                "vector@1's `{name}` is not evaluated in this build: {why}; remove the field"
-            ),
-            fix_ops: None,
+        .map(|(name, why)| {
+            Raised::error(
+                "module_missing",
+                format!("items/{id}/params/{name}"),
+                format!(
+                    "vector@1's `{name}` is not evaluated in this build: {why}; remove the field"
+                ),
+            )
         })
         .collect()
 }

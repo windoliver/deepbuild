@@ -84,7 +84,7 @@ impl Hub<'_> {
     fn tooth_files(&self, from: Option<&str>) -> Map<String, Value> {
         let mut assets = Map::new();
         if let Some(sha) = from.filter(|sha| sha.len() == 64 && sha.is_ascii()) {
-            let file = self.scenario.evidence.join(&sha[..2]).join(&sha[2..]);
+            let file = crate::evidence::file_of(&self.scenario.evidence, sha);
             assets.insert(sha.to_string(), json!(file.to_string_lossy()));
         }
         assets

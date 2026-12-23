@@ -12,6 +12,7 @@ use serde_json::{json, Value};
 
 use crate::curve::{Curve, Frame};
 use crate::geom::{add, cross, dot, scale, sub, triangulate, unit, Mesh, V2, V3};
+use crate::params::{bad, pair};
 
 /// The longest a mitered ring may stretch across its corner.
 pub const MAX_MITER: f64 = 4.0;
@@ -155,10 +156,6 @@ pub struct Sweep {
     loops: Vec<Vec<V2>>,
 }
 
-fn bad(name: &str) -> String {
-    format!("params/{name}")
-}
-
 /// The curve item `id` names in `doc`, made.
 fn curve_of(doc: &Value, id: &str, plants: Plants) -> Result<Curve, String> {
     let item = doc
@@ -216,18 +213,11 @@ impl Sweep {
             .and_then(Value::as_str)
             .ok_or_else(|| bad("along/curve"))?;
         let curve = curve_of(doc, id, plants)?;
-        let (r0, r1) = match along.get("range") {
-            None => (0.0, 1.0),
-            Some(v) => {
-                let r: Option<Vec<f64>> = v
-                    .as_array()
-                    .filter(|a| a.len() == 2)
-                    .and_then(|a| a.iter().map(Value::as_f64).collect());
-                let r = r
-                    .filter(|r| 0.0 <= r[0] && r[0] < r[1] && r[1] <= 1.0)
-                    .ok_or_else(|| bad("along/range"))?;
-                (r[0], r[1])
-            }
+        let [r0, r1] = match along.get("range") {
+            None => [0.0, 1.0],
+            Some(v) => pair(v)
+                .filter(|r| 0.0 <= r[0] && r[0] < r[1] && r[1] <= 1.0)
+                .ok_or_else(|| bad("along/range"))?,
         };
         let rings = match along.get("rings") {
             None => 64,

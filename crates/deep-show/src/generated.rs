@@ -7,12 +7,12 @@
 
 use std::collections::btree_map::{BTreeMap, Entry};
 
-use deep_canvas::document::Issue;
+use deep_canvas::document::{elements_in, entries_in, Issue};
 use deep_canvas_media::analysis::{generated as measure, loudness};
 use deep_canvas_media::doc;
 use serde_json::{json, Map, Value};
 
-use crate::bake::{reading, weights};
+use crate::bake::weights;
 use crate::hub::Hub;
 
 /// The pinned beat tracker whose `bake.beats` record a bed's tempo is read from.
@@ -65,7 +65,7 @@ impl Run {
                 self.fail(
                     "audio.gen.level",
                     path.into(),
-                    json!({"integrated": reading(level), "target": t, "tolerance": LEVEL_LU}),
+                    json!({"integrated": level, "target": t, "tolerance": LEVEL_LU}),
                     format!(
                         "{path} reads {} LUFS, outside ±{LEVEL_LU} LU of its target {t} LUFS",
                         show(level)
@@ -77,7 +77,7 @@ impl Run {
             self.fail(
                 "audio.gen.peak",
                 path.into(),
-                json!({"true_peak": reading(l.true_peak), "ceiling": CEILING_DBTP}),
+                json!({"true_peak": l.true_peak, "ceiling": CEILING_DBTP}),
                 format!(
                     "{path} peaks at {} dBTP, over the {CEILING_DBTP} dBTP ceiling",
                     show(l.true_peak)
@@ -89,9 +89,9 @@ impl Run {
                 format!("{path} is silent for its first {:.1} ms (its first sample at −60 dBFS is {lead}), past the {} ms onset limit", lead_s * 1000.0, ONSET_LIMIT_S * 1000.0));
         }
         let mut out = Map::new();
-        out.insert("integrated".into(), reading(level));
+        out.insert("integrated".into(), json!(level));
         out.insert("target".into(), json!(target));
-        out.insert("true_peak".into(), reading(l.true_peak));
+        out.insert("true_peak".into(), json!(l.true_peak));
         out.insert("lead".into(), json!(lead_s));
         out.insert(
             "duration".into(),
@@ -117,27 +117,9 @@ fn bad(sound: &str, what: impl Into<String>) -> Value {
 /// The assets an entry of `sounds` declares: a bed and its stems, or every take.
 fn declared(s: &Value) -> Vec<&str> {
     let mut out: Vec<&str> = s.get("asset").and_then(Value::as_str).into_iter().collect();
-    out.extend(
-        s.get("stems")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-            .filter_map(|(_, a)| a.as_str()),
-    );
-    for level in s
-        .get("variants")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-    {
-        out.extend(
-            level
-                .get("takes")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-                .filter_map(Value::as_str),
-        );
+    out.extend(entries_in(s.get("stems")).filter_map(|(_, a)| a.as_str()));
+    for level in elements_in(s.get("variants")) {
+        out.extend(elements_in(level.get("takes")).filter_map(Value::as_str));
     }
     out
 }
@@ -324,7 +306,7 @@ impl Hub<'_> {
                         .map(|(_, x)| x.as_slice())
                         .collect::<Vec<_>>(),
                 );
-                run.readings.insert("residual".into(), reading(r.dbfs));
+                run.readings.insert("residual".into(), json!(r.dbfs));
                 if r.dbfs > RESIDUAL_DBFS {
                     let stem = r.nearest().map_or(String::new(), |k| decoded[k].0.clone());
                     run.fail("audio.gen.stems", format!("{base}/stems/{stem}"), json!({"stem": stem, "residual": r.dbfs, "limit": RESIDUAL_DBFS}),

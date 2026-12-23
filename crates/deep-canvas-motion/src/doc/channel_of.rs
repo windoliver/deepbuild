@@ -280,20 +280,7 @@ pub(crate) fn channel_of(
         (ValueType::Angle, Some(_)) => return refuse("bad_space", format!("{path}/space")),
         _ => false,
     };
-    let range = match c.get("range") {
-        None => None,
-        Some(Value::Array(r)) if r.len() == 2 => {
-            let (lo, hi) = (
-                number(r.first(), &format!("{path}/range/0"))?,
-                number(r.get(1), &format!("{path}/range/1"))?,
-            );
-            if lo > hi {
-                return refuse("out_of_range", format!("{path}/range"));
-            }
-            Some((lo, hi))
-        }
-        Some(_) => return refuse("bad_doc", format!("{path}/range")),
-    };
+    let range = range_of(c, path)?;
     let add = match c.get("blend").and_then(Value::as_str) {
         None | Some("add") => true,
         Some("replace") => false,
@@ -340,14 +327,14 @@ pub(crate) fn channel_of(
             Some(Value::Array(_)) => "array",
             Some(_) => "not an object",
         };
-        return Err(Refused {
-            code: "bad_doc",
-            path: format!("{path}/keys"),
-            detail: Some(Box::new(serde_json::json!({
+        return Err(Refused::with(
+            "bad_doc",
+            format!("{path}/keys"),
+            serde_json::json!({
                 "expected": {"<key id>": {"t": "<time>", "value": "<value>"}},
                 "given": given,
-            }))),
-        });
+            }),
+        ));
     };
     for (kid, key) in map {
         let kpath = format!("{path}/keys/{kid}");
@@ -440,14 +427,15 @@ pub(crate) fn channel_of(
         k.turns = (ty == ValueType::Quat).then_some(ctx.arc);
         // #494: a vec key's travel; a path key's takes its sub-paths once they're matched.
         if let Some(v) = key.get("travel") {
-            let travel = crate::travel::Travel::of(v).map_err(|f| Refused {
-                code: "bad_doc",
-                path: if f.is_empty() {
-                    format!("{kpath}/travel")
-                } else {
-                    format!("{kpath}/travel/{f}")
-                },
-                detail: None,
+            let travel = crate::travel::Travel::of(v).map_err(|f| {
+                Refused::new(
+                    "bad_doc",
+                    if f.is_empty() {
+                        format!("{kpath}/travel")
+                    } else {
+                        format!("{kpath}/travel/{f}")
+                    },
+                )
             })?;
             match (ty, travel) {
                 (_, None) => {}
@@ -601,13 +589,11 @@ pub fn match_path(
         .iter()
         .all(|s| crate::morph::structure(s) == crate::morph::structure(first));
     if !same && keyed.strict {
-        return Err(Refused {
-            code: "morph_strict",
-            path: format!("{path}/keys"),
-            detail: Some(Box::new(
-                serde_json::json!({"channel": id, "why": "its path keys differ in point or sub-path counts, and morph is strict"}),
-            )),
-        });
+        return Err(Refused::with(
+            "morph_strict",
+            format!("{path}/keys"),
+            serde_json::json!({"channel": id, "why": "its path keys differ in point or sub-path counts, and morph is strict"}),
+        ));
     }
     let matched = if same {
         shapes
@@ -948,10 +934,7 @@ pub fn read_with(
 }
 
 fn reads_bones(d: &Map<String, Value>) -> bool {
-    let vars = d.get("vars").and_then(Value::as_object);
-    vars.into_iter()
-        .flatten()
-        .any(|(_, v)| v.as_str().is_some_and(|v| v.contains('#')))
+    entries_in(d.get("vars")).any(|(_, v)| v.as_str().is_some_and(|v| v.contains('#')))
 }
 
 fn held_on_bones(doc: &Map<String, Value>) -> Vec<&str> {

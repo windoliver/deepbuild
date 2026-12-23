@@ -1,3 +1,4 @@
+use deep_canvas::document::elements_in;
 use deep_canvas::outline::FillRule;
 use deep_canvas_marks::path::Verb;
 use deep_math_layout::{MathFont, Options, OutlinePen, Placed, Syntax};
@@ -165,11 +166,7 @@ pub fn import(formula: &Value) -> Result<Svg, Refused> {
     };
     let parts = named(formula)?;
     let sources: Vec<&str> = parts.iter().filter_map(|p| p.source.as_deref()).collect();
-    let macros: Vec<String> = formula
-        .get("macros")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
+    let macros: Vec<String> = elements_in(formula.get("macros"))
         .filter_map(Value::as_str)
         .map(str::to_string)
         .collect();

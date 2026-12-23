@@ -91,7 +91,18 @@ impl Hub<'_> {
         let outcome = self.check_patch(call, checked, &mut reply);
         let apply_ms = started.elapsed().as_secs_f64() * 1000.0;
         let current_rev = self.shared.get(&call.doc).map_or(0, |s| s.current().rev);
-        let zero = json!({"created": {}, "updated": 0, "deleted": {}, "unchanged": true});
+        let nothing = |name, issues| {
+            let zero = json!({"created": {}, "updated": 0, "deleted": {}, "unchanged": true});
+            (
+                name,
+                current_rev,
+                zero,
+                Vec::new(),
+                issues,
+                Map::new(),
+                None,
+            )
+        };
         let (name, rev, achieved, undo, issues, ids, current) = match outcome {
             Outcome::Applied(a) => {
                 let Applied {
@@ -110,31 +121,14 @@ impl Hub<'_> {
                 }
                 ("applied", rev, achieved, undo, carried, ids, current_at)
             }
-            Outcome::Refused(issues) => (
-                "refused",
-                current_rev,
-                zero,
-                Vec::new(),
-                issues,
-                Map::new(),
-                None,
-            ),
+            Outcome::Refused(issues) => nothing("refused", issues),
             // #1415: nothing changed, so no revision: the code and the current revision's hash.
             Outcome::NoChange => {
                 let shared = &self.shared[&call.doc];
                 let hash = shared.hash(shared.revs.len() - 1, &self.startup.sealed);
                 reply.insert("code".into(), json!("no_change"));
                 reply.insert("hash".into(), json!(hash));
-                let none = Map::new();
-                (
-                    "no_change",
-                    current_rev,
-                    zero,
-                    Vec::new(),
-                    Vec::new(),
-                    none,
-                    None,
-                )
+                nothing("no_change", Vec::new())
             }
             Outcome::Conflict { ids, writers } => {
                 let writers: Vec<Value> = writers.iter().map(Writer::to_json).collect();
@@ -148,16 +142,7 @@ impl Hub<'_> {
                         "another writer changed what this patch touches since its base",
                     )
                 };
-                let none = Map::new();
-                (
-                    "conflict",
-                    current_rev,
-                    zero,
-                    Vec::new(),
-                    vec![issue],
-                    none,
-                    None,
-                )
+                nothing("conflict", vec![issue])
             }
         };
         reply.insert("outcome".into(), json!(name));

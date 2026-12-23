@@ -1,8 +1,8 @@
 #![cfg(target_os = "macos")]
 
-use std::io::Write;
+mod common;
+
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 
 use serde_json::{json, Value};
 
@@ -48,23 +48,7 @@ fn folder() -> PathBuf {
 
 fn first_frame(dir: &Path, look: &Value) -> image::RgbaImage {
     let call = json!({"call": "film2d", "doc": doc(), "look": look, "fps": 4, "frames": 1, "capture": [0]});
-    let line = json!({"out": dir, "calls": [call]}).to_string();
-    let mut child = Command::new(env!("CARGO_BIN_EXE_deep-gpu"))
-        .arg("run")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .expect("deep-gpu runs");
-    writeln!(child.stdin.take().expect("stdin"), "{line}").expect("the scenario is written");
-    let out = child.wait_with_output().expect("deep-gpu exits");
-    let text = String::from_utf8_lossy(&out.stdout);
-    let answer: Value = serde_json::from_str(text.lines().last().expect("an answer"))
-        .unwrap_or_else(|e| panic!("the answer is JSON ({e}): {text}"));
-    assert_eq!(
-        answer["ok"], true,
-        "deep-gpu accepted the scenario: {answer}"
-    );
-    let reply = &answer["replies"][0];
+    let reply = common::run(dir, &[], json!([call])).remove(0);
     let name = reply["frames"][0]["final"]
         .as_str()
         .unwrap_or_else(|| panic!("a captured frame: {reply}"));

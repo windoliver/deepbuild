@@ -8,11 +8,15 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+use deep_canvas::camera::{cross, dot, sub};
+use deep_canvas::document::entries_in;
 use deep_canvas::ops;
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 
-use crate::scene::{Layer3, Refused, Scene, Shape, Solid};
+use crate::geom::{box_corners, mirrors};
+use crate::params::given;
+use crate::scene::{apply, bad, ranged, Layer3, Refused, Scene, Shape, Solid};
 
 /// The most cells a field holds along each side.
 pub const MAX_SIDE: u64 = 2048;
@@ -101,16 +105,11 @@ impl Field {
     }
 }
 
-fn bad(code: &'static str, path: String) -> Refused {
-    Refused { code, path }
-}
-
 /// Reads `shore` at `items/<material>/params/water/shore`: `None` for none.
 pub fn parse(material: &str, spec: Option<&Value>) -> Result<Option<Shore>, Refused> {
     let at = |k: &str| format!("items/{material}/params/water/shore/{k}");
-    let spec = match spec {
-        None | Some(Value::Null) => return Ok(None),
-        Some(Value::String(s)) if s == "none" => return Ok(None),
+    let spec = match given(spec) {
+        None => return Ok(None),
         Some(s @ Value::Object(_)) => s,
         Some(_) => {
             return Err(bad(
@@ -119,14 +118,8 @@ pub fn parse(material: &str, spec: Option<&Value>) -> Result<Option<Shore>, Refu
             ))
         }
     };
-    let num = |v: Option<&Value>, k: &str, default: f64, range: [f64; 2]| -> Result<f64, Refused> {
-        match v {
-            None | Some(Value::Null) => Ok(default),
-            Some(v) => v
-                .as_f64()
-                .filter(|x| x.is_finite() && *x >= range[0] && *x <= range[1])
-                .ok_or_else(|| bad("out_of_range", at(k))),
-        }
+    let num = |v: Option<&Value>, k: &str, default: f64, range: [f64; 2]| {
+        ranged(v, default, range, || at(k))
     };
     let collection = spec
         .get("items")
@@ -275,12 +268,7 @@ pub fn moving_member<'a>(
     written.extend(section("drivers").iter().map(|(_, d)| target(d)));
     let mut slots: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     for (_, p) in section("placements") {
-        for (slot, bound) in p
-            .get("slots")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-        {
+        for (slot, bound) in entries_in(p.get("slots")) {
             let list: Vec<&str> = match bound {
                 Value::Array(l) => l.iter().filter_map(Value::as_str).collect(),
                 one => one.as_str().into_iter().collect(),
@@ -289,12 +277,7 @@ pub fn moving_member<'a>(
         }
     }
     for (_, clip) in section("clips") {
-        for (_, ch) in clip
-            .get("channels")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-        {
+        for (_, ch) in entries_in(clip.get("channels")) {
             let t = target(ch);
             match t.strip_prefix("slot:").and_then(|s| s.split_once('/')) {
                 Some((slot, param)) => {
@@ -362,13 +345,7 @@ fn primitive(shape: Shape) -> (Vec<[f64; 3]>, Vec<u32>) {
     let (mut p, mut i) = (Vec::new(), Vec::new());
     match shape {
         Shape::Box => {
-            for c in 0..8 {
-                p.push([
-                    if c & 1 == 0 { -0.5 } else { 0.5 },
-                    if c & 2 == 0 { -0.5 } else { 0.5 },
-                    if c & 4 == 0 { -0.5 } else { 0.5 },
-                ]);
-            }
+            p.extend(box_corners([[-0.5; 3], [0.5; 3]]));
             for f in [
                 [0, 2, 6, 4],
                 [1, 5, 7, 3],
@@ -428,11 +405,9 @@ pub fn triangles(s: &Solid) -> Vec<[[f64; 3]; 3]> {
         (Some(m), _) => (m.positions.clone(), m.indices.clone()),
         (None, shape) => primitive(shape),
     };
-    let m = &s.model;
-    let world = |q: [f64; 3]| -> [f64; 3] {
-        std::array::from_fn(|r| m[r][0] * q[0] + m[r][1] * q[1] + m[r][2] * q[2] + m[r][3])
-    };
-    let w: Vec<[f64; 3]> = positions.into_iter().map(world).collect();
+    let w: Vec<[f64; 3]> = (positions.into_iter())
+        .map(|q| apply(&s.model, q))
+        .collect();
     indices
         .as_chunks::<3>()
         .0
@@ -455,21 +430,7 @@ pub fn faces(s: &Solid) -> Vec<([[f64; 3]; 3], [f64; 3])> {
             (p.clone(), i, p)
         }
     };
-    let m = &s.model;
-    let world = |q: [f64; 3]| -> [f64; 3] {
-        std::array::from_fn(|r| m[r][0] * q[0] + m[r][1] * q[1] + m[r][2] * q[2] + m[r][3])
-    };
-    let sub = |a: [f64; 3], b: [f64; 3]| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-    let cross = |a: [f64; 3], b: [f64; 3]| {
-        [
-            a[1] * b[2] - a[2] * b[1],
-            a[2] * b[0] - a[0] * b[2],
-            a[0] * b[1] - a[1] * b[0],
-        ]
-    };
-    let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-    let column = |c: usize| [m[0][c], m[1][c], m[2][c]];
-    let mirrored = dot(column(0), cross(column(1), column(2))) < 0.0;
+    let mirrored = mirrors(&s.model);
     let hinted = outward.len() == positions.len();
     indices
         .as_chunks::<3>()
@@ -483,7 +444,7 @@ pub fn faces(s: &Solid) -> Vec<([[f64; 3]; 3], [f64; 3])> {
                 t.iter().map(|v| outward[*v as usize][axis]).sum::<f64>()
             });
             let inward = hinted && dot(wound, hint) < 0.0;
-            let tri = local.map(world);
+            let tri = local.map(|q| apply(&s.model, q));
             let n = cross(sub(tri[1], tri[0]), sub(tri[2], tri[0]));
             let turn = if inward != mirrored { -1.0 } else { 1.0 };
             Some((tri, n.map(|x| x * turn)))
@@ -679,11 +640,25 @@ fn key_of(grid: &Grid, level: f64, reach: f64, solids: &[&Solid], planted: Plant
             }
         }
     }
-    h.finalize().iter().map(|b| format!("{b:02x}")).collect()
+    deep_canvas::canon::hex(&h.finalize())
 }
 
 /// The fields a memo keeps baked, by key, so a frame never bakes again what an earlier one did.
 pub(crate) const KEPT: usize = 8;
+
+pub(crate) fn plates_box(plates: &[[f64; 4]]) -> ([f64; 2], [f64; 2]) {
+    let mut lo = [f64::INFINITY; 2];
+    let mut hi = [f64::NEG_INFINITY; 2];
+    for p in plates {
+        lo = [lo[0].min(p[0]), lo[1].min(p[1])];
+        hi = [hi[0].max(p[2]), hi[1].max(p[3])];
+    }
+    if lo[0] <= hi[0] && lo[1] <= hi[1] {
+        (lo, hi)
+    } else {
+        ([0.0; 2], [0.0; 2])
+    }
+}
 
 /// The field for `shore` over the plates `plates` ([min x, min z, max x, max z] at rest) at
 /// `level`, from the solids of `layers` the shore's collection holds: baked, or the one already
@@ -700,16 +675,7 @@ pub fn field(
     clock_ms: Option<ClockMs<'_>>,
 ) -> Result<Arc<Field>, Refused> {
     let set = members(doc, material, &shore.collection)?;
-    let mut lo = [f64::INFINITY; 2];
-    let mut hi = [f64::NEG_INFINITY; 2];
-    for p in plates {
-        lo = [lo[0].min(p[0]), lo[1].min(p[1])];
-        hi = [hi[0].max(p[2]), hi[1].max(p[3])];
-    }
-    if !(lo[0] <= hi[0] && lo[1] <= hi[1]) {
-        lo = [0.0; 2];
-        hi = [0.0; 2];
-    }
+    let (lo, hi) = plates_box(plates);
     let cell = shore.cell;
     // A whole number of cells to within float error isn't rounded up past it.
     let side = |a: f64, b: f64| ((((b - a) / cell) - 1e-9).ceil() as u64).max(1);

@@ -1,5 +1,4 @@
-use std::io::Write;
-use std::process::{Command, Stdio};
+mod common;
 
 use serde_json::{json, Value};
 
@@ -20,25 +19,17 @@ fn show(x: i64) -> Value {
 }
 
 fn replies(calls: Vec<Value>) -> Vec<Value> {
-    let evidence = std::env::temp_dir().join(format!("deep-show-5626-{}", std::process::id()));
+    let evidence = common::temp("5626");
     let scenario = json!({
         "evidence": evidence,
-        "sessions": {"sess-alpha": {"thread": "thread-alpha", "name": "Alpha", "process": {"pid": 4100, "start": 1000}}},
+        "sessions": common::alpha(),
         "processes": [{"pid": 1, "ppid": 0, "start": 0}, {"pid": 3000, "ppid": 1, "start": 100}, {"pid": 4100, "ppid": 3000, "start": 1000}],
         "panels": {"main": {"rect": [0, 0, 1200, 800]}},
         "docs": {DOC: {"panel": "main"}},
         "calls": calls,
     });
-    let mut child = Command::new(env!("CARGO_BIN_EXE_deep-show"))
-        .arg("run")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .expect("deep-show runs");
-    writeln!(child.stdin.take().expect("stdin"), "{scenario}").expect("written");
-    let out = child.wait_with_output().expect("deep-show answers");
+    let answer = common::run(&scenario);
     std::fs::remove_dir_all(&evidence).ok();
-    let answer: Value = serde_json::from_slice(&out.stdout).expect("one JSON answer");
     answer["replies"]
         .as_array()
         .unwrap_or_else(|| panic!("replies: {answer}"))

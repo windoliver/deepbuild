@@ -9,9 +9,8 @@ use std::collections::BTreeMap;
 use std::io::Cursor;
 use std::path::PathBuf;
 
-use deep_canvas::document::frame_rate_of;
-use deep_canvas::schedule::{Scheduler, Session as DocSession};
 use deep_canvas::time as clock;
+use deep_canvas_popup::dieline::pdf_text;
 use serde_json::{json, Value};
 
 use super::{temp_of, Guard, Job};
@@ -40,18 +39,14 @@ const MARGIN: f64 = 36.0;
 /// extracts it losslessly while the page prints at a handout's size.
 const PAGE: f64 = 720.0;
 
-/// `rgb` as the zlib stream of a PNG's IDAT chunks: rows with PNG filters, as PDF's Flate
+/// `data` as the zlib stream of a PNG's IDAT chunks: rows with PNG filters, as PDF's Flate
 /// filter with predictor 15 reads them.
-pub(super) fn idat(rgb: &[u8], [w, h]: [u32; 2]) -> Result<Vec<u8>, String> {
-    let mut png = Vec::new();
-    image::ImageEncoder::write_image(
-        image::codecs::png::PngEncoder::new(&mut png),
-        rgb,
-        w,
-        h,
-        image::ExtendedColorType::Rgb8,
-    )
-    .map_err(|e| e.to_string())?;
+pub(super) fn idat(
+    data: &[u8],
+    size: [u32; 2],
+    color: image::ExtendedColorType,
+) -> Result<Vec<u8>, String> {
+    let png = super::png(data, size, color)?;
     let mut out = Vec::new();
     let mut at = 8;
     while at + 8 <= png.len() {
@@ -62,23 +57,6 @@ pub(super) fn idat(rgb: &[u8], [w, h]: [u32; 2]) -> Result<Vec<u8>, String> {
         at += 12 + len;
     }
     Ok(out)
-}
-
-/// A PDF string: Latin-1 with its delimiters escaped, other characters as `?`.
-fn string(text: &str) -> String {
-    let mut out = String::from("(");
-    for c in text.chars() {
-        match c {
-            '(' | ')' | '\\' => {
-                out.push('\\');
-                out.push(c);
-            }
-            ' '..='~' => out.push(c),
-            _ => out.push('?'),
-        }
-    }
-    out.push(')');
-    out
 }
 
 /// `notes` broken into lines of at most `width` characters at spaces.
@@ -145,7 +123,7 @@ fn write_pages(pages: &[&Page]) -> Result<Vec<u8>, String> {
                 band - MARGIN - TEXT
             ));
             for line in &text {
-                content.push_str(&format!("{} Tj T*\n", string(line)));
+                content.push_str(&format!("{} Tj T*\n", pdf_text(line)));
             }
             content.push_str("ET\n");
         }
@@ -159,7 +137,7 @@ fn write_pages(pages: &[&Page]) -> Result<Vec<u8>, String> {
         c.extend_from_slice(content.as_bytes());
         c.extend_from_slice(b"\nendstream");
         objects.push(c);
-        let data = idat(&page.rgb, page.size)?;
+        let data = idat(&page.rgb, page.size, image::ExtendedColorType::Rgb8)?;
         let mut im = format!(
             "<< /Type /XObject /Subtype /Image /Width {w} /Height {h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /DecodeParms << /Predictor 15 /Colors 3 /BitsPerComponent 8 /Columns {w} >> /Length {} >>\nstream\n",
             data.len()
@@ -169,6 +147,10 @@ fn write_pages(pages: &[&Page]) -> Result<Vec<u8>, String> {
         im.extend_from_slice(b"\nendstream");
         objects.push(im);
     }
+    Ok(file(&objects))
+}
+
+pub(super) fn file(objects: &[Vec<u8>]) -> Vec<u8> {
     let mut out = b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n".to_vec();
     let mut offsets = Vec::with_capacity(objects.len());
     for (i, o) in objects.iter().enumerate() {
@@ -191,7 +173,7 @@ fn write_pages(pages: &[&Page]) -> Result<Vec<u8>, String> {
         )
         .as_bytes(),
     );
-    Ok(out)
+    out
 }
 
 /// The reader's view of one indirect object: its dictionary's text and its stream's bytes.
@@ -385,15 +367,8 @@ impl Hub<'_> {
                 json!({"code": "no_stages", "why": "a pdf handout has a page per stage marker, and this document has none"}),
             );
         }
-        let (p, q) = job
-            .frame_rate
-            .or_else(|| doc.get("transport").and_then(frame_rate_of))
-            .unwrap_or((60, 1));
-        let frame = clock::frame_length(p, q)
-            .map_err(|why| json!({"code": "bad_rate", "frame_rate": [p, q], "why": why}))?;
-        let mut sched = Scheduler::new(&self.startup.sealed, self.options());
-        let mut session: DocSession = self.new_session(doc);
-        session.load(&mut sched, doc);
+        let (_, frame) = super::grid_of(job.frame_rate, doc)?;
+        let (mut sched, mut session) = self.loaded(doc);
         let mut pages = Vec::with_capacity(stages.len());
         for s in &stages {
             let t = clock::index(clock::film_time(s.at, 0, frame), frame) * frame;

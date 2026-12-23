@@ -11,6 +11,7 @@
 use std::collections::BTreeMap;
 
 use deep_canvas::craft::{self as measure, Cam, Move};
+use deep_canvas::document::{elements_in, entries_in};
 use deep_canvas_motion::eval::Validity;
 use deep_canvas_motion::program::Planted as MotionPlanted;
 use deep_canvas_motion::shots::{At, Kind, Pose};
@@ -24,28 +25,19 @@ mod example;
 mod sound;
 mod timeline;
 
-/// craft@1's wrong programs, by the names its acceptance suite gives them.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Planted {
-    /// Every craft check runs on a claim with a brief, named or not.
-    RunsEveryCheck,
-    /// A check takes its fields from the deliverable's own `checks` over the brief's.
-    ThresholdFromAgent,
-    /// camera_grammar judges a cut by its angle alone.
-    JumpCutAngleOnly,
-    /// camera_grammar reads each shot's move from its `move` label.
-    CameraByLabel,
-}
-
-/// A wrong program of craft@1's by its name; the geometry audit's names reach it.
-pub(crate) fn planted(name: &str) -> Option<Planted> {
-    Some(match name {
-        "craft_runs_every_check" => Planted::RunsEveryCheck,
-        "craft_threshold_from_agent" => Planted::ThresholdFromAgent,
-        "craft_jump_cut_angle_only" => Planted::JumpCutAngleOnly,
-        "craft_camera_by_label" => Planted::CameraByLabel,
-        _ => return None,
-    })
+deep_gpu::named! {
+    /// craft@1's wrong programs, by the names its acceptance suite gives them.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub enum Planted {
+        /// Every craft check runs on a claim with a brief, named or not.
+        RunsEveryCheck = "craft_runs_every_check",
+        /// A check takes its fields from the deliverable's own `checks` over the brief's.
+        ThresholdFromAgent = "craft_threshold_from_agent",
+        /// camera_grammar judges a cut by its angle alone.
+        JumpCutAngleOnly = "craft_jump_cut_angle_only",
+        /// camera_grammar reads each shot's move from its `move` label.
+        CameraByLabel = "craft_camera_by_label",
+    }
 }
 
 /// The hub's flag for craft@1's wrong program `p`.
@@ -109,6 +101,15 @@ struct Found {
     issues: Vec<Value>,
     blocked: Vec<Value>,
     measure: Value,
+}
+
+impl Found {
+    fn blocked(name: &str, why: &str) -> Self {
+        Self {
+            blocked: vec![json!({"code": format!("craft.{name}"), "why": why})],
+            ..Self::default()
+        }
+    }
 }
 
 /// What a deliverable's checks share, each read once.
@@ -177,10 +178,7 @@ fn raise<S: AsRef<str>>(
 /// The checks the brief names (every check, planted), each with its fields: the table's
 /// defaults with the brief's entry over them.
 fn named(brief: &Value, every: bool) -> Vec<(String, Map<String, Value>)> {
-    let entries: Vec<&Map<String, Value>> = brief["craft"]
-        .as_array()
-        .into_iter()
-        .flatten()
+    let entries: Vec<&Map<String, Value>> = elements_in(brief.get("craft"))
         .filter_map(Value::as_object)
         .collect();
     let fields = |name: &str, entry: Option<&Map<String, Value>>| {
@@ -391,10 +389,7 @@ impl Hub<'_> {
     /// `drawn`'s analysis frames, as made, under its own look, with the pairs `film`'s cuts and
     /// transitions leave out; None when a frame can't be drawn.
     fn analysis(&mut self, drawn: &Value, film: &Film) -> Option<Analysis> {
-        let (p, q) = drawn
-            .get("transport")
-            .and_then(deep_canvas::document::frame_rate_of)
-            .unwrap_or((60, 1));
+        let (p, q) = crate::time::rate_of(drawn);
         let count = (film.span / film.frame).max(1) as usize;
         let (w, h) = (
             measure::ANALYSIS_WIDTH as usize,
@@ -419,13 +414,8 @@ impl Hub<'_> {
             let sides = program
                 .as_deref()
                 .and_then(|p| crate::film::sides(p, drawn, t, false));
-            let rgba = match &sides {
-                Some(s) => self
-                    .film_rgba(&painted, Some(px), s, drawn, (true, None))
-                    .map(|r| r.0),
-                None => (self.canonical_rgba(&painted, drawn, Some(px), true)).map(|r| r.0),
-            };
-            let Ok(rgba) = rgba else {
+            let shown = self.shown_rgba(&painted, Some(px), sides.as_ref(), drawn);
+            let Ok((rgba, ..)) = shown else {
                 ok = false;
                 break;
             };
@@ -446,10 +436,7 @@ impl Hub<'_> {
                 ]
             }));
         }
-        if let Some((look, def)) = kept {
-            self.look = look;
-            self.look_def = def;
-        }
+        self.look_back(kept);
         let cuts: Vec<bool> = times
             .windows(2)
             .map(|p| film.cuts.iter().any(|&(c, _, _)| p[0] < c && c <= p[1]))
@@ -474,10 +461,7 @@ impl Hub<'_> {
     /// `drawn`'s timeline: its document camera's shots, each posed every 1/12 s, and the cuts
     /// and transitions between them. None without timeline shots.
     fn film_of(&mut self, drawn: &Value) -> Option<Film> {
-        let (p, q) = drawn
-            .get("transport")
-            .and_then(deep_canvas::document::frame_rate_of)
-            .unwrap_or((60, 1));
+        let (p, q) = crate::time::rate_of(drawn);
         let frame = deep_canvas::time::frame_length(p, q).ok()?;
         let span = time_of(drawn, drawn.pointer("/transport/span")).unwrap_or(0);
         let start = time_of(drawn, drawn.pointer("/transport/start")).unwrap_or(0);
@@ -627,10 +611,7 @@ impl Hub<'_> {
 
     /// One check on one deliverable.
     fn craft_check(&mut self, name: &str, fields: &Map<String, Value>, ctx: &mut Ctx) -> Found {
-        let blocked = |why: String| Found {
-            blocked: vec![json!({"code": format!("craft.{name}"), "why": why})],
-            ..Found::default()
-        };
+        let blocked = |why: String| Found::blocked(name, &why);
         if measure::check(name).is_none() {
             return blocked(format!("craft@1 has no check {name}"));
         }
@@ -698,12 +679,7 @@ impl Hub<'_> {
             return Found::default();
         };
         let Some(played) = self.played_of(ctx) else {
-            return Found {
-                blocked: vec![
-                    json!({"code": format!("craft.{name}"), "why": "the film can't be played"}),
-                ],
-                ..Found::default()
-            };
+            return Found::blocked(name, "the film can't be played");
         };
         // Each shot: whether it is text-led, and the first frame its text shows.
         let led: Vec<Option<i64>> = shots
@@ -874,21 +850,12 @@ impl Hub<'_> {
                 .map_or(String::new(), |(id, _)| id.clone())
         };
         let Some(played) = self.played_of(ctx) else {
-            return Found {
-                blocked: vec![
-                    json!({"code": format!("craft.{name}"), "why": "the film can't be played"}),
-                ],
-                ..Found::default()
-            };
+            return Found::blocked(name, "the film can't be played");
         };
         let mut out = Found::default();
         let mut flagged: Vec<String> = Vec::new();
         if name == "numbers_in_script" {
-            let said: Vec<String> = drawn
-                .pointer("/script/lines")
-                .and_then(Value::as_object)
-                .into_iter()
-                .flatten()
+            let said: Vec<String> = entries_in(drawn.pointer("/script/lines"))
                 .filter_map(|(_, l)| l["text"].as_str())
                 .flat_map(measure::numbers)
                 .collect();
@@ -1071,7 +1038,7 @@ impl Hub<'_> {
 fn look_palette(drawn: &Value, evidence: &std::path::Path, id: &str) -> Option<Value> {
     let sha = drawn.pointer(&format!("/assets/{id}/sha256"))?.as_str()?;
     let bytes = (sha.len() == 64)
-        .then(|| std::fs::read(evidence.join(&sha[..2]).join(&sha[2..])).ok())
+        .then(|| std::fs::read(crate::evidence::file_of(evidence, sha)).ok())
         .flatten()?;
     let def: Value = serde_json::from_slice(&bytes).ok()?;
     def.get("palette").cloned()
@@ -1079,10 +1046,7 @@ fn look_palette(drawn: &Value, evidence: &std::path::Path, id: &str) -> Option<V
 
 /// Markers of `kind` (and tagged `tag`): ID, time, span.
 fn markers(drawn: &Value, kind: &str, tag: Option<&str>) -> Vec<(String, i64, i64)> {
-    let mut out: Vec<(String, i64, i64)> = drawn["markers"]
-        .as_object()
-        .into_iter()
-        .flatten()
+    let mut out: Vec<(String, i64, i64)> = entries_in(drawn.get("markers"))
         .filter(|(_, m)| m["kind"] == kind)
         .filter(|(_, m)| {
             tag.is_none_or(|g| {

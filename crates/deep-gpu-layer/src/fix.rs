@@ -22,12 +22,6 @@ use crate::{refused, App, Planted};
 /// A pixel count under this share of the view makes an item small (its draw distance a knob).
 const SMALL: f64 = 0.01;
 
-pub fn call(app: &mut App, out: &str, call: &Value) -> Value {
-    match run(app, out, call) {
-        Ok(v) | Err(v) => v,
-    }
-}
-
 /// A frame at t = 0 as `view3d` draws it: RGBA pixels, and for the document's own its object-ID
 /// target and the item each pick ID stands for.
 struct Frame {
@@ -48,7 +42,7 @@ struct Judged {
     reference: bool,
 }
 
-fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
+pub fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
     for key in ["stub_timer", "report"] {
         if call.get(key).is_some() {
             return Err(refused(

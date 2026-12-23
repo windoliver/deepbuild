@@ -1,3 +1,4 @@
+use deep_canvas::document::{elements_in, entries_in};
 use deep_canvas::expr::{Expr, Nothing};
 use serde_json::{json, Map, Value};
 
@@ -36,8 +37,7 @@ fn refused(code: &'static str, path: String, why: Option<String>) -> Refused {
 }
 
 pub fn reads_arrays(doc: &Value) -> bool {
-    let placements = doc.get("placements").and_then(Value::as_object);
-    (placements.into_iter().flatten()).any(|(_, p)| {
+    entries_in(doc.get("placements")).any(|(_, p)| {
         let influence = p.get("influence").and_then(Value::as_str);
         p.get("phase").is_some() || p.get("recipe").is_some() || influence.is_some_and(array_path)
     })
@@ -235,20 +235,15 @@ fn expand(
 ) -> Result<Expanded, Refused> {
     let path = format!("placements/{pid}");
     let at = format!("{path}/recipe/{RECIPE}");
-    let named = body.get("by").and_then(Value::as_array);
-    let by: Option<Vec<&str>> = named.map(|b| {
-        b.iter()
-            .filter_map(Value::as_str)
-            .filter(|s| array_path(s))
-            .collect()
-    });
-    let by = by
-        .filter(|b| b.len() == 2 && named.is_some_and(|l| l.len() == 2))
-        .ok_or_else(|| {
-            let why = "by names two logic arrays, `[<logic>.<x>, <logic>.<y>]`";
-            refused("bad_doc", format!("{at}/by"), Some(why.into()))
-        })?;
-    let (x, y) = (by[0].to_string(), by[1].to_string());
+    let path_of = |v: &Value| v.as_str().filter(|s| array_path(s)).map(str::to_string);
+    let by = match body.get("by").and_then(Value::as_array).map(Vec::as_slice) {
+        Some([x, y]) => path_of(x).zip(path_of(y)),
+        _ => None,
+    };
+    let (x, y) = by.ok_or_else(|| {
+        let why = "by names two logic arrays, `[<logic>.<x>, <logic>.<y>]`";
+        refused("bad_doc", format!("{at}/by"), Some(why.into()))
+    })?;
     if p.get("phase").is_none() {
         let why = "every clip of a blend2 reads one phase";
         return Err(refused(
@@ -265,13 +260,7 @@ fn expand(
         return Err(refused("bad_doc", format!("{path}/{k}"), Some(why)));
     }
     let mut clips: Vec<(String, [f64; 2])> = Vec::new();
-    for (k, c) in body
-        .get("clips")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .enumerate()
-    {
+    for (k, c) in elements_in(body.get("clips")).enumerate() {
         let point = |i: usize| c.get("at").and_then(|a| a.get(i)).and_then(Value::as_f64);
         let clip = c.get("clip").and_then(Value::as_str);
         let one = clip.zip(point(0).zip(point(1)));

@@ -40,34 +40,14 @@ fn gap_to(tris: &[[V3; 3]], p: V3) -> f64 {
         .fold(f64::INFINITY, f64::min)
 }
 
-struct Grid {
-    name: &'static str,
-    dir: V3,
-}
-
-fn grids() -> [Grid; 5] {
+fn grids() -> [(&'static str, V3); 5] {
     let (s, c) = (0.5, 0.75f64.sqrt());
     [
-        Grid {
-            name: "down",
-            dir: [0.0, -1.0, 0.0],
-        },
-        Grid {
-            name: "slant_x+",
-            dir: [s, -c, 0.0],
-        },
-        Grid {
-            name: "slant_x-",
-            dir: [-s, -c, 0.0],
-        },
-        Grid {
-            name: "slant_z+",
-            dir: [0.0, -c, s],
-        },
-        Grid {
-            name: "slant_z-",
-            dir: [0.0, -c, -s],
-        },
+        ("down", [0.0, -1.0, 0.0]),
+        ("slant_x+", [s, -c, 0.0]),
+        ("slant_x-", [-s, -c, 0.0]),
+        ("slant_z+", [0.0, -c, s]),
+        ("slant_z-", [0.0, -c, -s]),
     ]
 }
 
@@ -82,14 +62,10 @@ impl Run {
 
     fn built_shapes(&self, call: &Value) -> Option<Value> {
         let (scene, doc) = world_of(call)?;
-        let (world, _) = match self.subject(call)? {
-            Ok(x) => x,
-            Err(e) => return Some(e),
-        };
-        let resolved = match shapes::resolve(Some(scene), doc, shapes::planted_lod()) {
-            Ok(r) => r,
-            Err(e) => return Some(refused(&e)),
-        };
+        let (world, _) = or_answer!(self.subject(call)?);
+        let resolved = or_answer!(
+            shapes::resolve(Some(scene), doc, shapes::planted_lod()).map_err(|e| refused(&e))
+        );
         let listed: Map<String, Value> = resolved
             .iter()
             .map(|r| (r.id.clone(), shapes::reply(r)))
@@ -98,14 +74,8 @@ impl Run {
     }
 
     fn active_edges(&self, call: &Value) -> Option<Value> {
-        let (doc, _) = match self.subject(call)? {
-            Ok(x) => x,
-            Err(e) => return Some(e),
-        };
-        let w = match super::laws::check(&doc, self) {
-            Ok(w) => w,
-            Err(e) => return Some(refused(&e)),
-        };
+        let (doc, _) = or_answer!(self.subject(call)?);
+        let w = or_answer!(super::laws::check(&doc, self).map_err(|e| refused(&e)));
         let reported = w.edges.iter().filter_map(|(id, rule)| {
             let s = crate::shared(&w.shapes, &w.shapes[id])?;
             let field = matches!(
@@ -160,22 +130,12 @@ impl Run {
             .get("tolerance")
             .map_or(Some(0.001), Value::as_f64)
             .filter(|t| *t >= 0.0)?;
-        let (world, _) = match self.subject(call)? {
-            Ok(x) => x,
-            Err(e) => return Some(e),
-        };
-        let (w, b) = match self.build(&world) {
-            Ok(x) => x,
-            Err(e) => return Some(e),
-        };
-        let made = match shapes::resolve(Some(scene), doc, shapes::planted_lod()) {
-            Ok(r) => r,
-            Err(e) => return Some(refused(&e)),
-        };
-        let drawn = match shapes::resolve(Some(scene), doc, false) {
-            Ok(r) => r,
-            Err(e) => return Some(refused(&e)),
-        };
+        let (world, _) = or_answer!(self.subject(call)?);
+        let (w, b) = or_answer!(self.build(&world));
+        let made = or_answer!(
+            shapes::resolve(Some(scene), doc, shapes::planted_lod()).map_err(|e| refused(&e))
+        );
+        let drawn = or_answer!(shapes::resolve(Some(scene), doc, false).map_err(|e| refused(&e)));
         let mut failures = Vec::new();
         let mut rays = 0usize;
         let mut failing = 0usize;
@@ -253,24 +213,19 @@ impl Run {
                 }
                 z
             };
-            for g in grids() {
+            for (grid, dir) in grids() {
                 for k in 0..n * n {
                     let (i, j) = (k % n, k / n);
                     let x = lo[0] + (hi[0] - lo[0]) * (i as f64 + 0.5) / n as f64;
                     let z = lo[2] + (hi[2] - lo[2]) * (j as f64 + 0.5) / n as f64;
-                    let from = match g.name {
+                    let from = match grid {
                         "down" => [x, hi[1] + 1.0, z],
-                        _ => sub([x, 0.5 * (lo[1] + hi[1]), z], scaled(g.dir, reach)),
+                        _ => sub([x, 0.5 * (lo[1] + hi[1]), z], scaled(dir, reach)),
                     };
                     let max = 2.0 * reach + (hi[1] - lo[1]);
                     rays += 1;
-                    let drawn_hit = hit_of(&tris, from, g.dir);
-                    let shape_hit = ours(&Query::Ray {
-                        from,
-                        dir: g.dir,
-                        max,
-                    })
-                    .map(|h| h.distance);
+                    let drawn_hit = hit_of(&tris, from, dir);
+                    let shape_hit = ours(&Query::Ray { from, dir, max }).map(|h| h.distance);
                     let gap = match (drawn_hit, shape_hit) {
                         (None, None) => None,
                         (drawn, Some(s)) => {
@@ -278,19 +233,19 @@ impl Run {
                             let close = drawn.is_some_and(|t| (s - t).abs() <= tolerance);
                             let off = match close {
                                 true => 0.0,
-                                false => gap_to(&tris, add(from, scaled(g.dir, s))),
+                                false => gap_to(&tris, add(from, scaled(dir, s))),
                             };
                             match (off > if inside { late } else { early }, drawn) {
                                 (true, _) => Some((off, if inside { "inside" } else { "outside" })),
                                 (false, Some(t)) if s > t + tolerance => {
-                                    let p = add(from, scaled(g.dir, t));
+                                    let p = add(from, scaled(dir, t));
                                     (!within(p, far)).then(|| (shape_gap(p), "missing"))
                                 }
                                 _ => None,
                             }
                         }
                         (Some(t), None) => {
-                            let p = add(from, scaled(g.dir, t));
+                            let p = add(from, scaled(dir, t));
                             (!within(p, far)).then(|| (shape_gap(p), "missing"))
                         }
                     };
@@ -299,7 +254,7 @@ impl Run {
                     };
                     failing += 1;
                     if failures.len() < REPORTED * names_len(call) {
-                        failures.push(json!({"shape": name, "ray": {"grid": g.name, "index": k, "from": from, "dir": g.dir},
+                        failures.push(json!({"shape": name, "ray": {"grid": grid, "index": k, "from": from, "dir": dir},
                                              "gap": gap, "side": side, "drawn": drawn_hit, "collided": shape_hit}));
                     }
                 }

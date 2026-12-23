@@ -237,8 +237,8 @@ pub(crate) fn play(
     let mut receipt = None;
     let mut videos = crate::video::Session::new(map_paths.clone(), args.fps, args.export);
     // #506: the pictures insets draw, in the look's roles, their images from the assets.
-    let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
-    let look_type = deep_canvas_marks::look::light_type(&args.look_json, &bundled);
+    let look_type =
+        deep_canvas_marks::look::light_type(&args.look_json, &deep_canvas_marks::look::bundled());
     let mut pictures = crate::insets::Pictures::new(
         &args.assets,
         (args.look.roles.clone(), look_type.unwrap_or_default()),

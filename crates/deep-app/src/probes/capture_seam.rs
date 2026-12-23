@@ -71,14 +71,7 @@ async fn tick(cx: &mut AsyncApp, shared: &Shared) -> Result<Reported, String> {
         .map_err(|_| "a callback panicked".to_string())?;
     match &r.failed {
         Some(failed) => Err(failed.clone()),
-        None => Ok(Reported {
-            picked: r.picked.clone(),
-            cancelled: r.cancelled,
-            failed: None,
-            frames: r.frames,
-            first_frame: r.first_frame,
-            finished: r.finished,
-        }),
+        None => Ok(r.clone()),
     }
 }
 

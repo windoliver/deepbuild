@@ -21,13 +21,7 @@ const QUIET: i64 = FLICKS;
 
 /// What a presented frame's view hides.
 pub(crate) fn hidden_of(frame: &Value) -> Vec<String> {
-    frame["hidden"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_str)
-        .map(str::to_string)
-        .collect()
+    crate::strings_in(frame.get("hidden"))
 }
 
 impl Hub<'_> {

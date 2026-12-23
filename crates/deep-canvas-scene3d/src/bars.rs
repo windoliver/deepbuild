@@ -1,11 +1,12 @@
 use deep_canvas::columns::baked::Arrays;
+use deep_canvas::document::entries_in;
 use serde_json::{json, Map, Value};
 
 use crate::arrays::{self, Reader};
 use crate::icons::{Unit, Units};
 use crate::image::ImagePick;
 use crate::look::Look3;
-use crate::scene::{Camera, Facing, Image, Layer3, Refused, Scene};
+use crate::scene::{bad, Camera, Facing, Image, Layer3, Refused, Scene};
 use crate::spec::{p, Spec, G, S};
 
 pub const KIND: &str = "mark.bar@1";
@@ -93,10 +94,7 @@ pub(crate) fn read(
             .unwrap_or(&Value::Null);
         let params = &item["params"];
         let path = format!("items/{id}/params");
-        let bad = |code: &'static str, field: &str| Refused {
-            code,
-            path: format!("{path}/{field}"),
-        };
+        let bad = |code: &'static str, field: &str| bad(code, format!("{path}/{field}"));
         let anchor = params["anchor"]
             .as_str()
             .ok_or_else(|| bad("out_of_range", "anchor"))?;
@@ -253,11 +251,7 @@ pub fn reading(scene: &Scene, id: &str) -> Option<Value> {
 }
 
 pub fn plant_previous_step(doc: &Value, arrays: &mut Arrays) {
-    let items = doc
-        .get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten();
+    let items = entries_in(doc.get("items"));
     for (_, bar) in items.filter(|(_, i)| i["kind"] == KIND) {
         let form = bar.pointer("/params/fill/array").and_then(Value::as_str);
         for s in form

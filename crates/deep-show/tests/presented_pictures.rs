@@ -1,58 +1,29 @@
-use std::io::{BufRead, BufReader, Lines, Write};
-use std::path::PathBuf;
-use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+mod common;
 
+use common::{Side, Store};
 use serde_json::{json, Value};
-use sha2::{Digest, Sha256};
 
 const READING: &str = "reading:01JB4213R00000000000000001";
 const BOUND: &str = "01JB4213B00000000000000001";
 const OTHER: &str = "01JB4213C00000000000000001";
 
-struct Side {
-    evidence: PathBuf,
-    child: Child,
-    stdin: ChildStdin,
-    lines: Lines<BufReader<ChildStdout>>,
+fn world(evidence: &Store, reading: f64) -> Value {
+    json!({"evidence": evidence.0,
+        "record": {READING: {"session": null, "value": reading}},
+        "sessions": {"alpha": {"thread": "thread-alpha", "name": "alpha",
+            "process": {"pid": 0, "start": 0}}},
+        "panels": {"main": {"rect": [0, 0, 320, 200]}},
+        "docs": {BOUND: {"panel": "main"}, OTHER: {"panel": "main"}}})
+}
+
+fn keep_look(evidence: &Store, moss: &str) -> String {
+    let mut look = deep_canvas_marks::look::shipped("clean").expect("the clean look");
+    look["palette"]["moss"] = json!(moss);
+    look["roles"]["moss"] = json!("moss");
+    evidence.keep(&look)
 }
 
 impl Side {
-    fn open(name: &str) -> Side {
-        let folder = format!("deep-show-{name}-{}", std::process::id());
-        let evidence = std::env::temp_dir().join(folder);
-        std::fs::create_dir_all(&evidence).expect("a folder");
-        let mut child = Command::new(env!("CARGO_BIN_EXE_deep-show"))
-            .arg("canvas")
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .spawn()
-            .expect("deep-show starts");
-        let stdin = child.stdin.take().expect("stdin");
-        let lines = BufReader::new(child.stdout.take().expect("stdout")).lines();
-        Side {
-            evidence,
-            child,
-            stdin,
-            lines,
-        }
-    }
-
-    fn line(&mut self, line: Value) -> Value {
-        writeln!(self.stdin, "{line}").expect("written");
-        let answer = self.lines.next().expect("an answer").expect("a line");
-        serde_json::from_str(&answer).expect("JSON")
-    }
-
-    fn reads(&mut self, reading: f64) {
-        let world = json!({"world": {"evidence": self.evidence,
-            "record": {READING: {"session": null, "value": reading}},
-            "sessions": {"alpha": {"thread": "thread-alpha", "name": "alpha",
-                "process": {"pid": 0, "start": 0}}},
-            "panels": {"main": {"rect": [0, 0, 320, 200]}},
-            "docs": {BOUND: {"panel": "main"}, OTHER: {"panel": "main"}}}});
-        assert_eq!(self.line(world)["ok"], json!(true), "the world is taken");
-    }
-
     fn shows(&mut self, doc: &str, document: Value) -> Value {
         let call =
             json!({"call": "deep_show", "session": "alpha", "doc": doc, "document": document});
@@ -61,32 +32,11 @@ impl Side {
         answer
     }
 
-    fn keep_look(&self, moss: &str) -> String {
-        let mut look = deep_canvas_marks::look::shipped("clean").expect("the clean look");
-        look["palette"]["moss"] = json!(moss);
-        look["roles"]["moss"] = json!("moss");
-        let bytes = look.to_string();
-        let hash = Sha256::digest(&bytes);
-        let sha: String = hash.iter().map(|b| format!("{b:02x}")).collect();
-        let folder = self.evidence.join(&sha[..2]);
-        std::fs::create_dir_all(&folder).expect("the store's folder");
-        std::fs::write(folder.join(&sha[2..]), bytes).expect("the look is kept");
-        sha
-    }
-
     fn bound_picture_once_other_shows(&mut self, title: &str) -> Value {
         let mut answer = self.shows(OTHER, board(title, None));
         let layers = answer["presented"]["layers"].as_array_mut();
         let bound = layers.and_then(|l| l.iter_mut().find(|l| l["doc"] == BOUND));
         bound.expect("the bound document's layer")["picture"].take()
-    }
-}
-
-impl Drop for Side {
-    fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
-        let _ = std::fs::remove_dir_all(&self.evidence);
     }
 }
 
@@ -125,9 +75,9 @@ fn picture_sent<'a>(answer: &'a Value, doc: &str) -> Option<&'a str> {
 
 #[test]
 fn a_layer_keeps_its_own_documents_colors_once_another_document_is_shown_and_once_it_is_patched() {
-    let mut side = Side::open("5728");
-    side.reads(1.0);
-    let looks = ["#e0c060", "#60c0e0"].map(|moss| side.keep_look(moss));
+    let evidence = Store::new("5728");
+    let mut side = Side::open(world(&evidence, 1.0));
+    let looks = ["#e0c060", "#60c0e0"].map(|moss| keep_look(&evidence, moss));
     let [first, other] = [(BOUND, &looks[0]), (OTHER, &looks[1])].map(|(doc, look)| {
         let answer = side.shows(doc, block_of_moss(look));
         let sent = [BOUND, OTHER].map(|doc| picture_sent(&answer, doc).map(str::to_string));
@@ -158,11 +108,11 @@ fn a_layer_keeps_its_own_documents_colors_once_another_document_is_shown_and_onc
 
 #[test]
 fn a_layer_whose_bound_reading_changed_is_drawn_again_when_another_document_is_presented() {
-    let mut side = Side::open("4213");
-    side.reads(1.0);
+    let evidence = Store::new("4213");
+    let mut side = Side::open(world(&evidence, 1.0));
     side.shows(BOUND, board("Bound", Some(READING)));
     let before = side.bound_picture_once_other_shows("Other early");
-    side.reads(2.0);
+    side.takes(world(&evidence, 2.0));
     let after = side.bound_picture_once_other_shows("Other later");
     assert!(
         before.is_string(),

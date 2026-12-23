@@ -1,6 +1,8 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+use deep_canvas::canon::sha256_hex;
+use deep_canvas::document::{elements_in, entries_in};
 use serde_json::{json, Map, Value};
 use wasmparser::{Parser, Payload};
 
@@ -28,10 +30,6 @@ const SECTIONS: [&str; 14] = [
 
 fn deepbuild() -> Option<PathBuf> {
     Some(Path::new(&std::env::var_os("HOME")?).join(".deepbuild"))
-}
-
-fn sha256(bytes: &[u8]) -> String {
-    deep_canvas::canon::sha256_hex(bytes)
 }
 
 fn git(
@@ -84,7 +82,7 @@ fn tree(repo: &str, commit: &str, paths: &[&str]) -> Result<String, String> {
     let dir = std::env::temp_dir().join(format!(
         "deep-provenance-{}-{}",
         std::process::id(),
-        sha256(&listed)
+        sha256_hex(&listed)
     ));
     std::fs::create_dir_all(dir.join("objects")).map_err(|e| e.to_string())?;
     let (index, own) = (dir.join("index"), dir.join("objects"));
@@ -106,12 +104,7 @@ fn tree(repo: &str, commit: &str, paths: &[&str]) -> Result<String, String> {
 
 pub fn build_key(source: &Value, repo: &str, commit: &str) -> Result<String, String> {
     let build = &source["build"];
-    let paths: Vec<&str> = source["paths"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_str)
-        .collect();
+    let paths: Vec<&str> = listed(source, "paths").filter_map(Value::as_str).collect();
     let lockfile = build["lockfile"]
         .as_str()
         .ok_or("source.build.lockfile is a repo path")?;
@@ -128,9 +121,9 @@ pub fn build_key(source: &Value, repo: &str, commit: &str) -> Result<String, Str
         &[],
         None,
     )?;
-    let keyed = json!({"command": build["command"], "lockfile": sha256(&lock), "target": build["target"],
+    let keyed = json!({"command": build["command"], "lockfile": sha256_hex(&lock), "target": build["target"],
         "toolchain": build["toolchain"], "tree": tree(repo, commit, &paths)?});
-    Ok(sha256(keyed.to_string().as_bytes()))
+    Ok(sha256_hex(keyed.to_string().as_bytes()))
 }
 
 fn stored() -> Vec<(String, Value)> {
@@ -263,14 +256,11 @@ struct Program<'a> {
 }
 
 fn listed<'a>(v: &'a Value, key: &str) -> impl Iterator<Item = &'a Value> {
-    v[key].as_array().into_iter().flatten()
+    elements_in(v.get(key))
 }
 
 fn logic_items(piece: &Value) -> impl Iterator<Item = (&String, &Value)> {
-    piece["items"]
-        .as_object()
-        .into_iter()
-        .flatten()
+    entries_in(piece.get("items"))
         .filter(|(_, i)| i["kind"].as_str().is_some_and(|k| k.starts_with("logic@")))
 }
 
@@ -359,13 +349,10 @@ fn item(
         ));
     };
     refusals.extend(
-        read["old_keys"]
-            .as_array()
-            .into_iter()
-            .flatten()
+        listed(read, "old_keys")
             .map(|k| json!({"rule": "old_key", "item": id, "role": role, "build_key": k})),
     );
-    let under: Vec<&Value> = read["receipts"].as_array().into_iter().flatten().collect();
+    let under: Vec<&Value> = listed(read, "receipts").collect();
     let ask_rebuild = |what: String| {
         blocked(format!(
             "{what}: run node scripts/rebuild.mjs on {id}'s {role} program at {commit}"
@@ -471,14 +458,11 @@ fn judge_programs(
     readings: &Value,
     passes_sourceless: bool,
 ) -> Value {
-    let mut refusals: Vec<Value> = carried.as_array().into_iter().flatten()
+    let mut refusals: Vec<Value> = elements_in(Some(carried))
         .map(|r| json!({"rule": "carried_receipt", "build_key": r["build_key"], "what": "a receipt the claim carries is never evidence: only the runner job writes one"}))
         .collect();
     let commit = readings["commit"].as_str().unwrap_or_default();
-    let hosts: Vec<String> = readings["hosts"]
-        .as_array()
-        .into_iter()
-        .flatten()
+    let hosts: Vec<String> = listed(readings, "hosts")
         .filter_map(|h| h.as_str().map(str::to_string))
         .collect();
     let judged: Vec<Judged> = programs
@@ -529,7 +513,7 @@ pub fn judge(piece: &Value, carried: &Value, readings: &Value, passes_sourceless
 pub fn provenance(line: &Value, passes_sourceless: bool) -> Value {
     let claim = &line["claim"];
     let (Some(repo), Some(commit)) = (claim["repo"].as_str(), claim["commit"].as_str()) else {
-        return json!({"ok": false, "code": "bad_input", "what": "claim is {repo, commit, receipts?}"});
+        return crate::bad("claim is {repo, commit, receipts?}");
     };
     let programs = programs(&line["piece"], line);
     judge_programs(

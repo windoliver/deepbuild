@@ -54,6 +54,11 @@ fn table(events: &[Value]) -> Table {
     table
 }
 
+fn open_ids(events: &[Value]) -> Vec<&str> {
+    let open = open_asks(events, None).into_iter();
+    open.map(|ask| ask["id"].as_str().unwrap()).collect()
+}
+
 fn ask(id: &str) -> Value {
     json!({"v": 4, "id": id, "kind": "ask.created", "session": "s1", "data": {"question": "Push?"}})
 }
@@ -98,26 +103,15 @@ fn a_sessions_readings_show_beside_it_and_move_nothing() {
 fn every_hooks_attention_is_attention_as_the_whole_list_read_has_it() {
     // #1141's equivalence: the fold reads a session as the record's whole-list reading does, so a hook's finished
     // after the core read the session quiet is attention too, and the session works.
-    let events = vec![
-        json!({"kind": "session.attention", "writer": "core", "session": "s1", "log_pos": 1, "ts": 1,
-               "data": {"state": "unknown"}}),
-        json!({"kind": "session.attention", "writer": "hook", "session": "s1", "log_pos": 2, "ts": 2,
-               "data": {"state": "finished"}}),
-    ];
-    assert_eq!(table(&events).state("s1"), State::Working);
-}
-
-#[test]
-fn a_hooks_word_that_the_session_works_again_is_its_attention() {
-    // A hook's working after the core read the session quiet is the session at work again, as the record's
-    // whole-list reading has it (#1141).
-    let events = vec![
-        json!({"kind": "session.attention", "writer": "core", "session": "s1", "log_pos": 1, "ts": 1,
-               "data": {"state": "unknown"}}),
-        json!({"kind": "session.attention", "writer": "hook", "session": "s1", "log_pos": 2, "ts": 2,
-               "data": {"state": "working"}}),
-    ];
-    assert_eq!(table(&events).state("s1"), State::Working);
+    for word in ["finished", "working"] {
+        let events = vec![
+            json!({"kind": "session.attention", "writer": "core", "session": "s1", "log_pos": 1, "ts": 1,
+                   "data": {"state": "unknown"}}),
+            json!({"kind": "session.attention", "writer": "hook", "session": "s1", "log_pos": 2, "ts": 2,
+                   "data": {"state": word}}),
+        ];
+        assert_eq!(table(&events).state("s1"), State::Working, "{word}");
+    }
 }
 
 #[test]
@@ -154,11 +148,7 @@ fn a_decision_the_core_applied_closes_the_ask_it_names() {
         json!({"kind": "decision.applied", "writer": "core", "subject": "ask:a1",
                "data": {"decision": "d1", "ask": "ask:a2"}}),
     ];
-    let open: Vec<&str> = open_asks(&events, None)
-        .iter()
-        .map(|ask| ask["id"].as_str().unwrap())
-        .collect();
-    assert_eq!(open, ["a1"]);
+    assert_eq!(open_ids(&events), ["a1"]);
 }
 
 #[test]
@@ -181,11 +171,7 @@ fn the_cores_undo_of_a_default_opens_the_ask_again_with_its_new_deadline() {
         undo("a4", "core"),
         json!({"kind": "ask.answered", "writer": "core", "subject": "ask:a4", "data": {}}),
     ];
-    let open: Vec<&str> = open_asks(&events, None)
-        .iter()
-        .map(|ask| ask["id"].as_str().unwrap())
-        .collect();
-    assert_eq!(open, ["a1"]);
+    assert_eq!(open_ids(&events), ["a1"]);
     assert_eq!(deadline(&events, &events[0]), Some(9));
     let mut own = ask("a5");
     own["data"]["deadline"] = json!(5);
@@ -214,11 +200,7 @@ fn no_agent_closes_an_ask() {
         json!({"kind": "ask.cancelled", "writer": "mcp:agent", "subject": "ask:a2", "data": {}}),
         json!({"kind": "ask.cancelled", "writer": "core", "subject": "ask:a3", "data": {}}),
     ];
-    let open: Vec<&str> = open_asks(&events, None)
-        .iter()
-        .map(|ask| ask["id"].as_str().unwrap())
-        .collect();
-    assert_eq!(open, ["a1", "a2"]);
+    assert_eq!(open_ids(&events), ["a1", "a2"]);
 }
 
 /// A record of asks and the events that move them, drawn from `seed`: closes of every kind by every writer,

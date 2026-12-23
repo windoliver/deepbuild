@@ -1,7 +1,9 @@
+use deep_canvas::camera::three;
 use deep_canvas::ops::{asin, atan2, cos, exp, sin, sqrt};
 use serde_json::Value;
 
-use crate::scene::{num, Refused};
+use crate::params::given;
+use crate::scene::{bad, num, Refused};
 
 type Vec3 = [f64; 3];
 
@@ -75,25 +77,15 @@ fn length(v: &Value) -> Option<f64> {
 
 fn rgb(v: &Value) -> Option<Vec3> {
     match v {
-        Value::Array(a) if a.len() == 3 => {
-            let mut out = [0.0; 3];
-            for (o, x) in out.iter_mut().zip(a) {
-                *o = num(Some(x)).filter(|x| *x >= 0.0)?;
-            }
-            Some(out)
-        }
+        Value::Array(_) => three(v).filter(|c| c.iter().all(|x| *x >= 0.0)),
         _ => num(Some(v)).filter(|x| *x >= 0.0).map(|x| [x; 3]),
     }
 }
 
 pub fn parse(params: &Value, path: &str, planted: bool) -> Result<Option<Atmosphere>, Refused> {
-    let bad = |k: &str| Refused {
-        code: "out_of_range",
-        path: format!("{path}/{k}"),
-    };
-    let fields = match params.get("atmosphere") {
-        None | Some(Value::Null) => return Ok(None),
-        Some(Value::String(s)) if s == "none" => return Ok(None),
+    let bad = |k: &str| bad("out_of_range", format!("{path}/{k}"));
+    let fields = match given(params.get("atmosphere")) {
+        None => return Ok(None),
         Some(Value::String(s)) if s == "physical" => params,
         Some(v @ Value::Object(o)) if o.get("physical").is_some() => v
             .get("physical")

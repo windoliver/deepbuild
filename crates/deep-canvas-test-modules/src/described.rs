@@ -2,7 +2,7 @@ use deep_canvas::registry::lists::RegistryDef;
 use deep_canvas::registry::{Module, Registrar};
 use serde_json::{json, Value};
 
-use super::{box_param, kind, manifest, number};
+use super::{box_param, kind, number, test_module};
 
 const SINCE: &str = "R2";
 const OWN: &str = "A rectangle with rounded corners";
@@ -36,10 +36,7 @@ fn register_bare(r: &mut Registrar) {
 }
 
 pub fn bare() -> Module {
-    Module {
-        manifest: manifest("test.bare", &[]),
-        register: register_bare,
-    }
+    test_module("test.bare", &[], register_bare)
 }
 
 fn rounded_rect(r: &mut Registrar, text: &str) {
@@ -70,10 +67,7 @@ fn register_rounded_copied(r: &mut Registrar) {
 }
 
 fn rounded_module(register: fn(&mut Registrar)) -> Module {
-    Module {
-        manifest: manifest("test.rounded", &[]),
-        register,
-    }
+    test_module("test.rounded", &[], register)
 }
 
 pub fn rounded_restated() -> Module {
@@ -96,8 +90,5 @@ fn register_long(r: &mut Registrar) {
 }
 
 pub fn long() -> Module {
-    Module {
-        manifest: manifest("test.long", &[]),
-        register: register_long,
-    }
+    test_module("test.long", &[], register_long)
 }

@@ -460,19 +460,13 @@ impl Hub<'_> {
                 .get(&(panel.to_string(), id.clone()))
                 .cloned();
             let serial = planted(ROUTER_PLANT).then(|| self.next_serial());
+            let written = serial.map(|s| s as u32);
             let entry = Entry {
-                t,
-                seq: 0,
-                control: id.clone(),
-                value: value.clone(),
-                samples: None,
-                writer: Writer::You,
-                serial: serial.map(|s| s as u32),
-                player: None,
                 device: Some(Box::new(Device {
                     plugin: None,
                     bytes: bytes.clone(),
                 })),
+                ..Entry::new(t, id.clone(), value.clone(), Writer::You, written)
             };
             let track = self.tracks.entry(doc.to_string()).or_default();
             track.append(entry);

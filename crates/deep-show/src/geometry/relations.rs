@@ -5,8 +5,9 @@ use std::time::{Duration, Instant};
 use deep_canvas::schedule::core_ops::Transform;
 use deep_canvas_motion::arrange::At;
 use deep_canvas_motion::relations::{self, KIND};
-use serde_json::{json, Map, Value};
+use serde_json::{json, Value};
 
+use super::judged;
 use crate::hub::{Claim, Hub};
 
 impl Hub<'_> {
@@ -68,28 +69,14 @@ impl Hub<'_> {
                 }
                 ms += start.elapsed().saturating_sub(reading.get()).as_secs_f64() * 1e3;
             }
-            let result = if !refused.is_empty() {
-                "INVALID"
-            } else if !issues.is_empty() {
-                "FAIL"
-            } else if unknown {
-                "INCONCLUSIVE"
-            } else {
-                "PASS"
-            };
-            let mut row = Map::new();
-            row.insert("id".into(), json!(r.id));
-            row.insert("kind".into(), json!(KIND));
-            row.insert("machines".into(), json!("any"));
-            row.insert("determinism".into(), json!("exact"));
-            row.insert("issues".into(), Value::Array(issues));
-            row.insert("results".into(), Value::Array(results));
-            row.insert("timing".into(), json!({"check_ms": ms}));
-            row.insert("result".into(), json!(result));
-            if !refused.is_empty() {
-                row.insert("blocked".into(), Value::Array(refused));
-            }
-            out.insert(r.id.clone(), Value::Object(row));
+            let row = judged(
+                (&r.id, KIND),
+                (issues, results),
+                (refused, Vec::new()),
+                unknown,
+                Some(ms),
+            );
+            out.insert(r.id.clone(), row);
         }
         out
     }
@@ -127,11 +114,7 @@ mod tests {
     }
 
     fn rows_of(document: Value, checks: Vec<Value>) -> Vec<Value> {
-        let full = crate::BuildSet::Full;
-        let sealed = crate::assemble(full, crate::modules(full))
-            .seal()
-            .expect("the shipped set seals");
-        let startup = crate::tests::startup_of(sealed);
+        let startup = crate::tests::startup_of(crate::tests::shipped());
         let evidence = std::env::temp_dir().join(format!(
             "deep-3225-host-{}-{:?}",
             std::process::id(),

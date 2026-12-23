@@ -22,13 +22,9 @@ impl Run {
             Err(e) => return bare(e),
         };
         let plan = Plan {
-            steps: call.get("steps").and_then(Value::as_u64)?,
             scene: scene.as_ref(),
             every: call.get("every").map_or(Some(1), Value::as_u64)?.max(1),
-            guard: false,
-            ftz_at: None,
-            shift: None,
-            track: &track,
+            ..Plan::of(call.get("steps").and_then(Value::as_u64)?, &track)
         };
         let with_checkpoints = call
             .get("checkpoints")

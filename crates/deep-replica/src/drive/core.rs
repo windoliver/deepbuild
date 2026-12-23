@@ -23,10 +23,9 @@ use deep_canvas_marks::scene::Record;
 use deep_canvas_marks::select::{self, TextBox};
 use deep_marks_raster::Renderer;
 use serde_json::{json, Value};
-use sha2::{Digest, Sha256};
 use vello_cpu::kurbo::Affine;
 
-use super::Plant;
+use super::{sha256, Plant};
 
 mod sourced;
 
@@ -132,10 +131,6 @@ pub struct Core {
     ignores_attributes: bool,
 }
 
-fn sha256(bytes: &[u8]) -> String {
-    format!("{:x}", Sha256::digest(bytes))
-}
-
 fn refused(code: &str, remediation: impl Into<String>) -> Value {
     json!({"code": code, "remediation": remediation.into()})
 }
@@ -185,9 +180,7 @@ fn hex(c: [u8; 3]) -> String {
 
 impl Core {
     pub fn new(evidence: PathBuf, plant: Option<Plant>, clock: Arc<AtomicU64>) -> Core {
-        let def = look::shipped("clean").expect("the clean look ships");
-        let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
-        let mut look = look::resolve(&def, &bundled).expect("the clean look resolves");
+        let mut look = deep_canvas_marks::modules::clean();
         if plant == Some(Plant::NoArabicFallback) {
             for ty in [&mut look.light_type, &mut look.dark_type] {
                 ty.fallback.retain(|family| *family != "Noto Sans Arabic");
@@ -342,18 +335,10 @@ impl Core {
                 let kind = &document["items"][id]["kind"];
                 // A text's box holds every line it draws.
                 let (value, b) = match page.texts.iter().find(|t| &t.item == id) {
-                    Some(t) => {
-                        let r = t.rect;
-                        let (x0, y0) = (b[0].min(r[0]), b[1].min(r[1]));
-                        let (x1, y1) = (
-                            (b[0] + b[2]).max(r[0] + r[2]),
-                            (b[1] + b[3]).max(r[1] + r[3]),
-                        );
-                        (
-                            json!({"kind": kind, "text": t.source}),
-                            [x0, y0, x1 - x0, y1 - y0],
-                        )
-                    }
+                    Some(t) => (
+                        json!({"kind": kind, "text": t.source}),
+                        deep_play::shell::around(*b, t),
+                    ),
                     None => (json!({"kind": kind}), *b),
                 };
                 let placed = |(text, b): &sourced::Placed| json!({"text": text, "box": page.to_px(*b)});
@@ -407,18 +392,11 @@ impl Core {
             return refused("bad_input", format!("no event in {e}"));
         };
         let now = self.clock.load(Ordering::Relaxed) as i64;
-        let Some(page) = self.pages.get_mut(session) else {
+        let current = self.pages.get(session).and_then(|p| self.current(&p.doc));
+        let Some(doc) = current.map(|r| r.doc.clone()) else {
             return json!({"serial": serial});
         };
-        let Some(doc) = self
-            .shown
-            .iter()
-            .find(|s| s.doc == page.doc)
-            .and_then(|s| s.revisions.last())
-            .map(|r| r.doc.clone())
-        else {
-            return json!({"serial": serial});
-        };
+        let page = self.pages.get_mut(session).expect("looked up above");
         let before = page.scope.pose();
         let texts = PageTexts(&page.texts);
         let done = page

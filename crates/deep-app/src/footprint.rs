@@ -67,6 +67,16 @@ pub fn read(_window: &Window) -> Value {
     reading(footprint::SYSTEM)
 }
 
+#[cfg(target_os = "macos")]
+pub fn thread_cpu_ms() -> f64 {
+    let mut t = libc::timespec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
+    unsafe { libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &mut t) };
+    t.tv_sec as f64 * 1e3 + t.tv_nsec as f64 / 1e6
+}
+
 /// What `deep doctor` says on the app's socket to ask for its reading.
 pub const ASK: &str = "footprint";
 

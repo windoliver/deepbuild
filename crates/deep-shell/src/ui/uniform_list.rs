@@ -169,10 +169,7 @@ impl Element for UniformList {
             if next != scrolled.get() {
                 scrolled.set(next);
                 cx.stop_propagation();
-                match view {
-                    Some(view) => cx.notify(view),
-                    None => window.refresh(),
-                }
+                window.redraw(view, cx);
             }
         });
     }

@@ -8,6 +8,7 @@
 //! `constraint@1`, `column.source@1` (#397), `outline.source@1` (#443) and `ease@1` (#490). Each kit's
 //! rules are each isolated by a planted wrong entry that breaks that rule alone.
 
+use crate::document::{elements_in, entries_in};
 use serde_json::{json, Value};
 
 use super::lists::{EntryDef, KitResult, RegistryDef, RuleResult};
@@ -357,11 +358,9 @@ fn builder_params(v: &Value) -> Result<(), String> {
 }
 
 fn builder_count(v: &Value) -> Result<(), String> {
-    let params: Vec<&str> = v
-        .get("params")
-        .and_then(Value::as_array)
-        .map(|p| p.iter().filter_map(Value::as_str).collect())
-        .unwrap_or_default();
+    let params: Vec<&str> = elements_in(v.get("params"))
+        .filter_map(Value::as_str)
+        .collect();
     let mut read = Vec::new();
     names_in(v.get("count").unwrap_or(&Value::Null), &mut read);
     match read.iter().find(|n| !params.contains(&n.as_str())) {
@@ -578,8 +577,7 @@ fn class_field_type(t: &Value) -> bool {
 }
 
 fn class_fields(v: &Value) -> Result<(), String> {
-    let fields = v.get("fields").and_then(Value::as_object);
-    match fields.into_iter().flatten().find(|(_, t)| !class_field_type(t)) {
+    match entries_in(v.get("fields")).find(|(_, t)| !class_field_type(t)) {
         Some((k, t)) => Err(format!(
             "its field {k} is {t}, not one of u8, i8, u16, i16, u32 or i32, which a layout quantizes once at the gesture"
         )),
@@ -623,18 +621,13 @@ fn service_fixture(v: &Value) -> Result<(), String> {
 
 /// The index of the first fixture case whose answer isn't its check kind's: the request it names.
 fn service_request(v: &Value) -> Value {
-    let cases = v.get("fixture").and_then(Value::as_array);
-    let first = cases
-        .into_iter()
-        .flatten()
-        .position(|c| c.get("answer") != c.get("check"));
+    let first = elements_in(v.get("fixture")).position(|c| c.get("answer") != c.get("check"));
     first.map_or(Value::Null, |i| json!({"request": i}))
 }
 
 /// Every fixture case's answer is its check kind's on the state the case's step read.
 fn service_same_step(v: &Value) -> Result<(), String> {
-    let cases = v.get("fixture").and_then(Value::as_array);
-    match cases.into_iter().flatten().find(|c| c.get("answer") != c.get("check")) {
+    match elements_in(v.get("fixture")).find(|c| c.get("answer") != c.get("check")) {
         None => Ok(()),
         Some(c) => Err(format!(
             "its answer to {} after step {} is {}; its check kind's on the state that step read is {}",
@@ -688,10 +681,9 @@ pub const RELATION_CYCLE: &str = "relation_cycle";
 pub const CYCLE: &str = "cycle";
 
 fn strings<'a>(v: &'a Value, at: &str) -> Vec<&'a str> {
-    v.pointer(at)
-        .and_then(Value::as_array)
-        .map(|a| a.iter().filter_map(Value::as_str).collect())
-        .unwrap_or_default()
+    elements_in(v.pointer(at))
+        .filter_map(Value::as_str)
+        .collect()
 }
 
 /// A read of an earlier frame's value: `earlier(<term>)`.
@@ -730,11 +722,9 @@ fn constraint_after_reads(v: &Value) -> Result<(), String> {
 }
 
 fn constraint_fixed_ops(v: &Value) -> Result<(), String> {
-    let ops: Vec<u64> = v
-        .pointer("/fixture/ops")
-        .and_then(Value::as_array)
-        .map(|a| a.iter().filter_map(Value::as_u64).collect())
-        .unwrap_or_default();
+    let ops: Vec<u64> = elements_in(v.pointer("/fixture/ops"))
+        .filter_map(Value::as_u64)
+        .collect();
     match ops.as_slice() {
         [] => Err("its fixture counts no ops".into()),
         [first, rest @ ..] => match rest.iter().find(|n| *n != first) {
@@ -834,20 +824,12 @@ fn constraint() -> RegistryDef {
 
 /// A fixture's frames: each a clean evaluation's rows.
 fn frames(v: &Value) -> Vec<&Value> {
-    v.pointer("/fixture/frames")
-        .and_then(Value::as_array)
-        .map(|f| f.iter().collect())
-        .unwrap_or_default()
+    elements_in(v.pointer("/fixture/frames")).collect()
 }
 
 fn seek_equals_clean(v: &Value) -> Result<(), String> {
     let frames = frames(v);
-    for seek in v
-        .pointer("/fixture/seeks")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-    {
+    for seek in elements_in(v.pointer("/fixture/seeks")) {
         let to = seek["to"].as_u64().unwrap_or(0);
         if frames.get(to as usize).copied() != Some(&seek["rows"]) {
             return Err(format!(
@@ -865,10 +847,7 @@ fn clean_rebuild_equality(v: &Value) -> Result<(), String> {
         return Ok(());
     };
     for (k, frame) in frames.iter().enumerate().skip(1) {
-        let changed = v
-            .pointer(&format!("/fixture/changed/{k}"))
-            .and_then(Value::as_array);
-        for range in changed.into_iter().flatten() {
+        for range in elements_in(v.pointer(&format!("/fixture/changed/{k}"))) {
             let (a, b) = (
                 range[0].as_u64().unwrap_or(0) as usize,
                 range[1].as_u64().unwrap_or(0) as usize,
@@ -927,23 +906,13 @@ fn rings_at(v: &Value, at: &str) -> Result<Rings, String> {
         Some("evenodd") => crate::outline::FillRule::EvenOdd,
         _ => return Err(format!("`{at}` names no fill rule")),
     };
-    let rings = o
-        .get("contours")
-        .and_then(Value::as_array)
-        .map(|list| {
-            list.iter()
-                .map(|r| {
-                    r.as_array()
-                        .map(|pts| {
-                            pts.iter()
-                                .filter_map(|p| Some([p.get(0)?.as_f64()?, p.get(1)?.as_f64()?]))
-                                .collect()
-                        })
-                        .unwrap_or_default()
-                })
+    let rings = elements_in(o.get("contours"))
+        .map(|r| {
+            elements_in(Some(r))
+                .filter_map(|p| Some([p.get(0)?.as_f64()?, p.get(1)?.as_f64()?]))
                 .collect()
         })
-        .unwrap_or_default();
+        .collect();
     Ok((rings, rule))
 }
 
@@ -1001,13 +970,7 @@ fn outline_misses(v: &Value) -> Result<(usize, Option<String>), String> {
     if pts.is_empty() {
         return Err("its fixture's 2D fill covers nothing".into());
     }
-    let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
-    for p in &pts {
-        for i in 0..2 {
-            lo[i] = lo[i].min(p[i]);
-            hi[i] = hi[i].max(p[i]);
-        }
-    }
+    let [lo, hi] = crate::geometry_shape::bounds(&pts);
     let (mut misses, mut first) = (0, None);
     for k in 0..OUTLINE_SAMPLES {
         let p = [

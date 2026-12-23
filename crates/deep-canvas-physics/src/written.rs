@@ -8,6 +8,7 @@
 //! that is moved or turned holds each pose in its own frame, taken back through the inverse of
 //! its world transform at t = 0, which the bake answers as its `frames`.
 
+use deep_canvas::document::entries_in;
 use serde_json::{json, Map, Value};
 
 use crate::backend::{product, rotate};
@@ -282,17 +283,9 @@ fn ragdolls(form: &Value, t: i64) -> Vec<(String, String, Value)> {
 /// Each output of `form`'s worlds that writes an item's params: its world's ID, its own and the
 /// item's, a `<body>#*` output's instancer (`true`) or (#2248) the readout its `to` names.
 fn outputs(form: &Value) -> impl Iterator<Item = (&str, &str, &str, bool)> {
-    let worlds = form
-        .get("worlds")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten();
+    let worlds = entries_in(form.get("worlds"));
     worlds.flat_map(move |(id, w)| {
-        let outputs = w
-            .get("outputs")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten();
+        let outputs = entries_in(w.get("outputs"));
         outputs.filter_map(move |(oid, o)| {
             let to = o["to"].as_str()?;
             let each = o["from"].as_str().is_some_and(|f| f.ends_with("#*"));

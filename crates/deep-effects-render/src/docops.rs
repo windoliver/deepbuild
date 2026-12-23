@@ -899,15 +899,3 @@ impl Rec {
 
 /// The item's seed (Operator input: `seed`), as the effects crate's bake reads it (#2485).
 pub use deep_canvas_effects::particles::item::item_seed;
-
-fn block<F: std::future::Future>(f: F) -> F::Output {
-    let waker = std::task::Waker::noop();
-    let mut cx = std::task::Context::from_waker(waker);
-    let mut f = std::pin::pin!(f);
-    loop {
-        if let std::task::Poll::Ready(v) = f.as_mut().poll(&mut cx) {
-            return v;
-        }
-        std::thread::yield_now();
-    }
-}

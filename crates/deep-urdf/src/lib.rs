@@ -8,6 +8,7 @@ mod convert;
 mod read;
 
 use deep_canvas::canon::{canonical_bytes, sha256_hex, NoShape};
+use deep_canvas::document::entries_in;
 use serde_json::{json, Value};
 
 /// One import's outputs, each as the bytes the job keeps.
@@ -45,12 +46,7 @@ pub fn import(file: &[u8], params: &Value) -> Result<Imported, String> {
 pub fn worlds(doc: &Value) -> Vec<Value> {
     use deep_canvas_physics::{caps, check, roles};
     let mut out = Vec::new();
-    for (id, world) in doc
-        .get("worlds")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (id, world) in entries_in(doc.get("worlds")) {
         if let Err(refusals) = check::check(world, caps::asked(world), &roles::TABLE) {
             out.extend(refusals.into_iter().map(|r| json!({"code": r.code, "path": format!("worlds/{id}/{}", r.path), "what": r.what})));
         }

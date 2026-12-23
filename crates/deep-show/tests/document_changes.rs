@@ -1,5 +1,4 @@
-use std::io::Write;
-use std::process::{Command, Stdio};
+mod common;
 
 use serde_json::{json, Value};
 
@@ -9,29 +8,17 @@ const REQ: &str = "req:01JC3224Q00000000000000001";
 const PATCH: &str = "01JC3224P00000000000000001";
 
 fn run(name: &str, claims: Value, calls: Vec<Value>) -> Vec<Value> {
-    let store = std::env::temp_dir().join(format!("deep-show-3224-{name}-{}", std::process::id()));
-    std::fs::create_dir_all(&store).expect("the store");
+    let store = common::Store::new(&format!("3224-{name}"));
     let session = |n: &str, pid: u64| json!({"thread": format!("thread-{n}"), "name": n, "process": {"pid": pid, "start": 1000}});
-    let scenario = json!({
-        "evidence": store,
+    common::replies(&json!({
+        "evidence": store.0,
         "sessions": {"alpha": session("alpha", 4100), "beta": session("beta", 4200)},
         "processes": [{"pid": 1, "ppid": 0, "start": 0}, {"pid": 4100, "ppid": 1, "start": 1000}, {"pid": 4200, "ppid": 1, "start": 1000}],
         "panels": {"main": {"rect": [0, 0, 800, 600]}},
         "docs": {DOC: {"panel": "main"}},
         "claims": claims,
         "calls": calls,
-    });
-    let mut child = Command::new(env!("CARGO_BIN_EXE_deep-show"))
-        .arg("run")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .expect("deep-show runs");
-    writeln!(child.stdin.take().expect("stdin"), "{scenario}").expect("written");
-    let out = child.wait_with_output().expect("deep-show answers");
-    std::fs::remove_dir_all(&store).ok();
-    let answer: Value = serde_json::from_slice(&out.stdout).expect("one JSON answer");
-    answer["replies"].as_array().expect("replies").clone()
+    }))
 }
 
 fn scene(items: Value, markers: Value) -> Value {

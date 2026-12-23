@@ -118,17 +118,13 @@ fn paint_page(p: &mut Paint, bounds: Bounds<Pixels>, window: &mut Window) {
 }
 
 pub fn headless_context(gpu: Arc<deep_gpu::device::Gpu>) -> HeadlessAppContext {
-    let mut cx = HeadlessAppContext::with_platform(
-        deep_shell::ui::platform::current_platform(true).text_system(),
-        Arc::new(()),
-        {
-            let gpu = gpu.clone();
-            move || {
-                let device = gpu.recover()?;
-                Ok(Some(Offscreen::on(&device.device, &device.queue, [1, 1])))
-            }
-        },
-    );
+    let mut cx = headless_context_with({
+        let gpu = gpu.clone();
+        move || {
+            let device = gpu.recover()?;
+            Ok(Some(Offscreen::on(&device.device, &device.queue, [1, 1])))
+        }
+    });
     cx.rebuild_renderers_when(move || {
         let device = gpu.device();
         if device.is_lost() {

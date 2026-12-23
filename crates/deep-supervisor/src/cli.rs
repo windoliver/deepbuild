@@ -303,13 +303,8 @@ pub fn run() -> i32 {
         eprintln!("usage: helper serve | start <pid> | scan <marker>... | limit <bytes> <program> [<arg>...] | probe <file> <op> <arg>... | devices <file> | pty <dir> <cols> <rows> <protocol> <lock> <plants> <program> [<arg>...]");
         return 2;
     }
-    if args[1] == "devices" {
-        #[cfg(target_os = "macos")]
-        return crate::macos::devices_cmd(&args[2]);
-        #[cfg(target_os = "linux")]
-        return crate::linux::devices_cmd(&args[2]);
-    }
-    if args[1] != "probe" {
+    let devices = cfg!(any(target_os = "macos", target_os = "linux")) && args[1] == "devices";
+    if args[1] != "probe" && !devices {
         return 2;
     }
     let mut out = match OpenOptions::new().create(true).append(true).open(&args[2]) {
@@ -319,6 +314,14 @@ pub fn run() -> i32 {
             return 2;
         }
     };
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    if devices {
+        for (name, denied) in crate::os::devices() {
+            let sandbox = if denied { "deny" } else { "allow" };
+            let _ = writeln!(out, "{{\"device\":\"{name}\",\"sandbox\":\"{sandbox}\"}}");
+        }
+        return 0;
+    }
     let mut i = 3;
     while i + 1 < args.len() {
         let op = args[i].as_str();

@@ -1,12 +1,14 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use deep_canvas::camera::{leading_three, three};
 use deep_canvas::ops::sqrt;
 use serde_json::{json, Map, Value};
 
 use crate::look::Look3;
-use crate::scene::{num, Affine3, Assets, Refused};
-use crate::spec::{item, p, ranged, Spec, S};
+use crate::params::{given, is_sha, pair};
+use crate::scene::{bad, num, refused, Affine3, Assets, Refused};
+use crate::spec::{from_default, item, p, ranged, without_default, Spec, S};
 
 pub const KIND: &str = "volume@1";
 pub const MOST: usize = 16;
@@ -120,17 +122,6 @@ pub struct Volume {
     pub axes: [Vec3; 3],
 }
 
-impl Volume {
-    pub fn kind_name(&self) -> &'static str {
-        match self.kind {
-            Kind::Fog(_) => "fog",
-            Kind::Cloud(_) => "cloud",
-            Kind::Smoke(_) => "smoke",
-            Kind::Data(_) => "data",
-        }
-    }
-}
-
 #[derive(Clone, Debug, PartialEq)]
 pub struct Media {
     pub items: Vec<Volume>,
@@ -165,16 +156,10 @@ pub(crate) fn media<'a>(
         .into();
     if let Some(first) = items.first() {
         if refused_in(&class_doc) {
-            return Err(Refused {
-                code: "out_of_range",
-                path: format!("items/{}/kind", first.id),
-            });
+            return refused("out_of_range", format!("items/{}/kind", first.id));
         }
         if items.len() > cap(&class_doc) {
-            return Err(Refused {
-                code: "over_budget",
-                path: "budget/volumes".into(),
-            });
+            return refused("over_budget", "budget/volumes");
         }
     }
     let stand_ins = puffs
@@ -200,10 +185,6 @@ fn seed_of(id: &str) -> u32 {
     id.bytes().fold(0x811c_9dc5u32, |h, b| {
         (h ^ u32::from(b)).wrapping_mul(0x0100_0193)
     })
-}
-
-fn is_sha(s: &str) -> bool {
-    s.len() == 64 && s.chars().all(|c| c.is_ascii_hexdigit())
 }
 
 pub const WINDOW: &str = "volume.window";
@@ -263,13 +244,9 @@ pub fn grid_of(sha: &str, bytes: &[u8], dims: [u32; 3], dtype: Dtype) -> Option<
 }
 
 pub fn froxels(v: Option<&Value>, path: &str) -> Result<Option<Froxels>, Refused> {
-    let bad = |k: &str| Refused {
-        code: "out_of_range",
-        path: format!("{path}/froxels{k}"),
-    };
-    let v = match v {
-        None | Some(Value::Null) => return Ok(None),
-        Some(Value::String(s)) if s == "none" => return Ok(None),
+    let bad = |k: &str| bad("out_of_range", format!("{path}/froxels{k}"));
+    let v = match given(v) {
+        None => return Ok(None),
         Some(v) if v.is_object() => v,
         Some(_) => return Err(bad("")),
     };
@@ -337,10 +314,7 @@ pub fn parse(
     t_s: f64,
     (model, assets, planted): (Affine3, Option<Assets<'_>>, Option<&str>),
 ) -> Result<Volume, Refused> {
-    let bad = |k: &str| Refused {
-        code: "out_of_range",
-        path: format!("{path}/{k}"),
-    };
+    let bad = |k: &str| bad("out_of_range", format!("{path}/{k}"));
     let f = |v: &Value, k: &str, default: f64, ok: &dyn Fn(f64) -> bool| -> Result<f64, Refused> {
         match v.get(k) {
             None | Some(Value::Null) => Ok(default),
@@ -350,14 +324,9 @@ pub fn parse(
     let vec3 = |v: &Value, k: &str, default: Vec3| -> Result<Vec3, Refused> {
         match v.get(k) {
             None => Ok(default),
-            Some(Value::Array(a)) if a.len() == 3 => {
-                let mut out = [0.0; 3];
-                for (o, x) in out.iter_mut().zip(a) {
-                    *o = num(Some(x)).filter(|x| *x > 0.0).ok_or_else(|| bad(k))?;
-                }
-                Ok(out)
-            }
-            Some(_) => Err(bad(k)),
+            Some(v) => three(v)
+                .filter(|c| c.iter().all(|x| *x > 0.0))
+                .ok_or_else(|| bad(k)),
         }
     };
     let color = |k: &str, default: Vec3| -> Result<Vec3, Refused> {
@@ -368,13 +337,9 @@ pub fn parse(
                 .filter(|x| *x >= 0.0)
                 .map(|x| [x; 3])
                 .ok_or_else(|| bad(k)),
-            Some(Value::Array(a)) if a.len() == 3 || a.len() == 4 => {
-                let mut out = [0.0; 3];
-                for (o, x) in out.iter_mut().zip(a) {
-                    *o = num(Some(x)).filter(|x| *x >= 0.0).ok_or_else(|| bad(k))?;
-                }
-                Ok(out)
-            }
+            Some(v @ Value::Array(a)) if a.len() <= 4 => leading_three(v)
+                .filter(|c| c.iter().all(|x| *x >= 0.0))
+                .ok_or_else(|| bad(k)),
             Some(Value::String(s)) => look
                 .roles
                 .get(s.as_str())
@@ -438,9 +403,8 @@ pub fn parse(
             if top <= bottom {
                 return Err(bad("top"));
             }
-            let noise = match params.get("noise") {
-                None | Some(Value::Null) => None,
-                Some(Value::String(s)) if s == "none" => None,
+            let noise = match given(params.get("noise")) {
+                None => None,
                 Some(n) => Some(Noise {
                     scale: f(n, "scale", 2000.0, &|x| x > 0.0).map_err(|_| bad("noise/scale"))?,
                     amount: 1.0,
@@ -521,9 +485,7 @@ pub fn parse(
             };
             let window = params
                 .get("window")
-                .and_then(Value::as_array)
-                .filter(|a| a.len() == 2)
-                .and_then(|a| Some([num(a.first())?, num(a.get(1))?]))
+                .and_then(pair)
                 .ok_or_else(|| bad("window"))?;
             let ramp = params
                 .get("ramp")
@@ -551,11 +513,7 @@ pub fn parse(
                 None | Some(Value::Null) => Vec::new(),
                 Some(Value::Array(a)) if a.len() <= 3 => a
                     .iter()
-                    .map(|p| {
-                        let n = p.get("normal")?.as_array().filter(|a| a.len() == 3)?;
-                        let n = [num(n.first())?, num(n.get(1))?, num(n.get(2))?];
-                        Some((unit(n), num(p.get("offset"))?))
-                    })
+                    .map(|p| Some((unit(three(p.get("normal")?)?), num(p.get("offset"))?)))
                     .collect::<Option<Vec<_>>>()
                     .ok_or_else(|| bad("slice_planes"))?,
                 Some(_) => return Err(bad("slice_planes")),
@@ -576,13 +534,13 @@ pub fn parse(
                     if window[1] <= window[0]
                         || (misses && planted != Some(PLANTED_WINDOW_UNMEASURED))
                     {
-                        return Err(Refused {
-                            code: WINDOW,
-                            path: format!(
+                        return refused(
+                            WINDOW,
+                            format!(
                                 "{id}{WINDOW_SPLIT}[{}, {}]{RANGE_SPLIT}[{lo}, {hi}]",
                                 window[0], window[1]
                             ),
-                        });
+                        );
                     }
                     Some(Arc::new(g))
                 }
@@ -602,9 +560,8 @@ pub fn parse(
         }
         _ => return Err(bad("kind")),
     };
-    let fallback = match params.get("fallback") {
-        None | Some(Value::Null) => None,
-        Some(Value::String(s)) if s == "none" => None,
+    let fallback = match given(params.get("fallback")) {
+        None => None,
         Some(Value::String(s)) => Some(s.clone()),
         Some(_) => return Err(bad("fallback")),
     };
@@ -623,23 +580,14 @@ pub fn schema() -> Spec {
         kind: "volume@1",
         module: "scene3d",
         params: vec![
-            p(
-                "kind",
-                "fog | cloud | smoke | data",
-                "",
-                json!("fog"),
-                S,
-                json!("fog"),
-                json!("cloud"),
-            ),
-            p(
+            from_default("kind", "fog | cloud | smoke | data", "", S, "fog", "cloud"),
+            from_default(
                 "shape",
                 "box | ellipsoid | world",
                 "",
-                json!("box"),
                 S,
-                json!("box"),
-                json!("ellipsoid"),
+                "box",
+                "ellipsoid",
             ),
             p(
                 "size",
@@ -650,124 +598,73 @@ pub fn schema() -> Spec {
                 json!([2, 2, 2]),
                 json!([4, 2, 4]),
             ),
-            p(
-                "density",
-                "1/m",
-                "1/m",
-                json!(0.1),
-                S,
-                json!(0.1),
-                json!(0.2),
-            ),
-            p(
+            from_default("density", "1/m", "1/m", S, 0.1, 0.2),
+            from_default(
                 "albedo",
                 "linear RGB",
                 "",
-                json!([1, 1, 1]),
                 S,
                 json!([1, 1, 1]),
                 json!([0.8, 0.8, 0.8]),
             ),
-            p(
+            from_default(
                 "emission",
                 "linear RGB",
                 "",
-                json!([0, 0, 0]),
                 S,
                 json!([0, 0, 0]),
                 json!([0.1, 0.1, 0.1]),
             ),
-            p("edge", "m", "m", json!(0.5), S, json!(0.5), json!(0)),
-            p(
+            from_default("edge", "m", "m", S, 0.5, 0),
+            from_default(
                 "noise",
                 "{scale: m, amount, drift: m/s, seed}",
                 "",
-                Value::Null,
                 S,
                 Value::Null,
                 json!({"scale": 2, "amount": 0.5}),
             )
             .takes("{scale?: m, amount?: 0 to 1, drift?: m/s, seed?: u32} | none"),
-            p("bottom", "m", "m", json!(1500), S, json!(1500), json!(1000)),
-            p("top", "m", "m", json!(1800), S, json!(1800), json!(1400)),
-            ranged(
-                p("coverage", "f32", "", json!(0.5), S, json!(0.5), json!(1)),
-                0.0,
-                1.0,
-            ),
-            p("steps", "u8", "", Value::Null, S, json!(48), json!(32)),
-            p(
-                "grid",
-                "sha256",
-                "",
-                Value::Null,
-                S,
-                Value::Null,
-                json!("a".repeat(64)),
-            ),
-            p(
+            from_default("bottom", "m", "m", S, 1500, 1000),
+            from_default("top", "m", "m", S, 1800, 1400),
+            ranged(from_default("coverage", "f32", "", S, 0.5, 1), 0.0, 1.0),
+            without_default("steps", "u8", "", S, 48, 32),
+            from_default("grid", "sha256", "", S, Value::Null, json!("a".repeat(64))),
+            without_default(
                 "dims",
                 "[u16, u16, u16]",
                 "",
-                Value::Null,
                 S,
                 json!([4, 4, 4]),
                 json!([8, 8, 8]),
             ),
-            p(
-                "dtype",
-                "`u8` | `u16` | `f32`",
-                "",
-                Value::Null,
-                S,
-                json!("u8"),
-                json!("f32"),
-            ),
-            p(
+            without_default("dtype", "`u8` | `u16` | `f32`", "", S, "u8", "f32"),
+            without_default(
                 "window",
                 "[f32, f32]",
                 "",
-                Value::Null,
                 S,
                 json!([0, 1]),
                 json!([0.25, 0.75]),
             ),
-            p(
+            from_default(
                 "ramp",
                 "[{at, role, opacity}]",
                 "",
-                Value::Null,
                 S,
                 Value::Null,
                 json!([{"at": 0, "role": "muted", "opacity": 0}, {"at": 1, "role": "accent", "opacity": 1}]),
             ),
-            p(
+            without_default(
                 "slice_planes",
                 "[{normal: vec3, offset: m}]",
                 "",
-                Value::Null,
                 S,
                 json!([]),
                 json!([{"normal": [1, 0, 0], "offset": 0}]),
             ),
-            p(
-                "mode",
-                "composite | max",
-                "",
-                json!("composite"),
-                S,
-                json!("composite"),
-                json!("max"),
-            ),
-            p(
-                "fallback",
-                "ID | none",
-                "",
-                json!("none"),
-                S,
-                json!("none"),
-                json!("puffs"),
-            ),
+            from_default("mode", "composite | max", "", S, "composite", "max"),
+            from_default("fallback", "ID | none", "", S, "none", "puffs"),
         ],
         reads: None,
         fixture: json!({"it": item("volume@1", json!({"kind": "fog", "size": [2, 2, 2], "density": 0.1})),

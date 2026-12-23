@@ -7,7 +7,8 @@
 use deep_canvas::ops::{atan2, sqrt};
 use serde_json::Value;
 
-use crate::geom::{basis, cross, dot, length, newell, sub, unit, Mesh, V2, V3};
+use crate::geom::{basis, box_of, cross, dot, length, newell, root_of, sub, unit, Mesh, V2, V3};
+use crate::params::{bad, positive};
 
 /// A uv0 projection.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -30,14 +31,7 @@ fn axis(v: Option<&Value>) -> Option<usize> {
 
 /// `uv0` and `uv_scale` from a builder's params, or the param at fault.
 pub fn read(p: &Value) -> Result<(Projection, f64), String> {
-    let bad = |n: &str| format!("params/{n}");
-    let scale = match p.get("uv_scale") {
-        None => 1.0,
-        Some(v) => v
-            .as_f64()
-            .filter(|x| x.is_finite() && *x > 0.0)
-            .ok_or_else(|| bad("uv_scale"))?,
-    };
+    let scale = positive(p, "uv_scale", 1.0)?;
     let proj = match p.get("uv0") {
         None => Projection::Natural,
         Some(Value::String(s)) => match s.as_str() {
@@ -51,16 +45,7 @@ pub fn read(p: &Value) -> Result<(Projection, f64), String> {
         Some(Value::Object(o)) if o.len() == 1 => {
             let (name, args) = o.iter().next().expect("one entry");
             match name.as_str() {
-                "box" => {
-                    let size = match args.get("size") {
-                        None => 1.0,
-                        Some(v) => v
-                            .as_f64()
-                            .filter(|x| x.is_finite() && *x > 0.0)
-                            .ok_or_else(|| bad("uv0"))?,
-                    };
-                    Projection::Box(size)
-                }
+                "box" => Projection::Box(positive(args, "size", 1.0).map_err(|_| bad("uv0"))?),
                 "planar" => Projection::Planar(axis(args.get("axis")).ok_or_else(|| bad("uv0"))?),
                 "cylinder" => {
                     Projection::Cylinder(axis(args.get("axis")).ok_or_else(|| bad("uv0"))?)
@@ -224,23 +209,16 @@ pub fn uv1(m: &Mesh, natural: Option<&[V2]>) -> Vec<V2> {
     }
     // Pieces by shared vertices.
     let mut root: Vec<usize> = (0..n).collect();
-    fn find(root: &mut [usize], mut x: usize) -> usize {
-        while root[x] != x {
-            root[x] = root[root[x]];
-            x = root[x];
-        }
-        x
-    }
     for t in 0..m.triangles() {
         let [a, b, c] = [0, 1, 2].map(|j| m.indices[3 * t + j] as usize);
         for (x, y) in [(a, b), (b, c)] {
-            let (rx, ry) = (find(&mut root, x), find(&mut root, y));
+            let (rx, ry) = (root_of(&mut root, x), root_of(&mut root, y));
             if rx != ry {
                 root[rx.max(ry)] = rx.min(ry);
             }
         }
     }
-    let piece: Vec<usize> = (0..n).map(|v| find(&mut root, v)).collect();
+    let piece: Vec<usize> = (0..n).map(|v| root_of(&mut root, v)).collect();
     let mut tris_of: std::collections::BTreeMap<usize, Vec<usize>> =
         std::collections::BTreeMap::new();
     for t in 0..m.triangles() {
@@ -300,14 +278,7 @@ pub fn uv1(m: &Mesh, natural: Option<&[V2]>) -> Vec<V2> {
             }
             // The axis through the middle of the piece's bounds, so a seam's repeated points
             // don't pull it off a round piece's own axis.
-            let mut lo = [f64::INFINITY; 3];
-            let mut hi = [f64::NEG_INFINITY; 3];
-            for &v in &verts {
-                for k in 0..3 {
-                    lo[k] = lo[k].min(m.positions[v][k]);
-                    hi[k] = hi[k].max(m.positions[v][k]);
-                }
-            }
+            let [lo, hi] = box_of(verts.iter().map(|&v| m.positions[v]));
             let c = crate::geom::scale(crate::geom::add(lo, hi), 0.5);
             let a = angles(&sub_mesh, 1, c);
             let r = verts.iter().map(|&v| a[v].1).sum::<f64>() / verts.len() as f64;

@@ -62,12 +62,7 @@ fn mask_scope(
     if soft {
         return refuse("mask_r2", path);
     }
-    let b: Option<Vec<f64>> = p
-        .get("box")
-        .and_then(Value::as_array)
-        .map(|b| b.iter().map(|v| num(Some(v))).collect())
-        .unwrap_or(None);
-    let Some([x, y, w, h]) = b.as_deref().and_then(|b| <[f64; 4]>::try_from(b).ok()) else {
+    let Some([x, y, w, h]) = four(p.get("box")) else {
         return refuse("bad_doc", format!("{path}/box"));
     };
     let e = num(p.get("expand")).unwrap_or(0.0);
@@ -150,17 +145,12 @@ pub(super) fn ancestor_scope(
 }
 
 /// Whether `id` is `root` or has it among its ancestors.
-pub(super) fn is_under(items: &Map<String, Value>, id: &str, root: &str) -> bool {
+pub fn is_under(items: &Map<String, Value>, id: &str, root: &str) -> bool {
     let mut at = Some(id);
     for _ in 0..=items.len() {
         match at {
             Some(a) if a == root => return true,
-            Some(a) => {
-                at = items
-                    .get(a)
-                    .and_then(|i| i.get("parent"))
-                    .and_then(Value::as_str)
-            }
+            Some(a) => at = parent_of(items, a),
             None => return false,
         }
     }
@@ -181,10 +171,7 @@ pub(super) fn scopes_of(
     // composes the assembly's transform.
     let assembly = |id: &str| doc.get("assemblies").and_then(|a| a.get(id)).is_some();
     let parent = |id: &str| {
-        items
-            .get(id)
-            .and_then(|i| i.get("parent"))
-            .and_then(Value::as_str)
+        parent_of(items, id)
             .filter(|p| !assembly(p))
             .map(str::to_string)
     };

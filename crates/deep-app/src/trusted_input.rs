@@ -107,18 +107,10 @@ mod macos {
     /// Whether the key AppKit is delivering came from the keyboard, as the HID system says (#1462): a key another process
     /// posts, or one a screen reader or Switch Control sends, is not.
     pub fn key_from_hardware() -> bool {
-        let Some(event) = NSApplication::sharedApplication(main_thread()).currentEvent() else {
-            return false;
-        };
-        if event.r#type() != NSEventType::KeyDown {
-            return false;
-        }
-        let Some(cg) = event.CGEvent() else {
-            return false;
-        };
-        let field = |field| CGEvent::integer_value_field(Some(&cg), field);
-        field(CGEventField::EventSourceStateID) == CGEventSourceStateID::HIDSystemState.0 as i64
-            && field(CGEventField::EventSourceUnixProcessID) == 0
+        NSApplication::sharedApplication(main_thread())
+            .currentEvent()
+            .is_some_and(|event| event.r#type() == NSEventType::KeyDown)
+            && event_from_hardware()
     }
 
     /// #1498: whether the event AppKit is delivering, a key or a press, came from the HID system, as

@@ -158,10 +158,3 @@ pub fn pack_asset(manifest: &Value, id: &str) -> Option<String> {
         .collect();
     String::from_utf8(bytes?).ok()
 }
-
-pub fn canonical_hash(op: &Value) -> String {
-    canonical(op)["hash"]
-        .as_str()
-        .unwrap_or_default()
-        .to_string()
-}

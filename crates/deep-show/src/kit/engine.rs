@@ -11,8 +11,8 @@ use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
 use deep_canvas::document::{
-    apply_ops, canonical_in, check_in, recheck_with, writer_layer, Issue, Packs, Patched,
-    Referrers, Writing,
+    apply_ops, canonical_in, check_in, entries_in, recheck_with, writer_layer, Issue, Packs,
+    Patched, Referrers, Writing,
 };
 use deep_canvas::kinds::{lookup, Lookup, ParamType, Registry};
 use deep_canvas::registry::Sealed;
@@ -243,10 +243,7 @@ fn minted_orders(doc: &mut Value, reordered: &Value) {
             .unwrap_or("")
             .to_string();
         let parent = doc["items"][&id].get("parent").cloned();
-        let siblings: Vec<String> = doc["items"]
-            .as_object()
-            .into_iter()
-            .flatten()
+        let siblings: Vec<String> = entries_in(doc.get("items"))
             .filter(|(k, v)| **k != id && v.get("parent").cloned() == parent)
             .filter_map(|(_, v)| v["order"].as_str().map(str::to_string))
             .collect();
@@ -295,11 +292,6 @@ pub fn fuzz_doc(sealed: &Sealed, fixture: &Value) -> Value {
         doc["requires"]["modules"] = Value::Object(modules);
     }
     doc
-}
-
-/// The kinds the fuzzer draws: every kind the build draws.
-pub fn kinds(sealed: &Sealed) -> Vec<String> {
-    super::manifest::Manifest::kinds_of(sealed)
 }
 
 /// The ops the fuzzer draws.
@@ -369,14 +361,9 @@ pub fn draw_patch(
             }
             "unset" => {
                 let item = doc["items"].get(&target).unwrap_or(&Value::Null);
-                let fields: Vec<String> = item["params"]
-                    .as_object()
-                    .map(|p| {
-                        p.keys()
-                            .map(|k| format!("items/{target}/params/{k}"))
-                            .collect()
-                    })
-                    .unwrap_or_default();
+                let fields: Vec<String> = entries_in(item.get("params"))
+                    .map(|(k, _)| format!("items/{target}/params/{k}"))
+                    .collect();
                 let path = rng
                     .pick(&fields)
                     .cloned()

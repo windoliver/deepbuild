@@ -49,8 +49,6 @@ pub fn admit(sealed: &Sealed) -> Result<(), Box<SealError>> {
                 i.implementation.name, i.name
             ),
             modules: vec![i.module.clone()],
-            arrays: Vec::new(),
-            operators: Vec::new(),
             interface: Some(i.name.clone()),
             implementations: vec![i.implementation.name.clone()],
             ..SealError::default()
@@ -86,8 +84,6 @@ pub fn admit(sealed: &Sealed) -> Result<(), Box<SealError>> {
             failed.join(", ")
         ),
         modules: failed,
-        arrays: Vec::new(),
-        operators: Vec::new(),
         interface,
         implementations,
         ..SealError::default()

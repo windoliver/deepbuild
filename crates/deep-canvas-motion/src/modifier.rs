@@ -4,7 +4,7 @@
 //! span, its phase formed from exact flicks, so a looping document's waves and noise end where
 //! they start.
 
-use deep_canvas::grammar::FLICKS_PER_SECOND;
+use deep_canvas::grammar::{spread, FLICKS_PER_SECOND};
 use deep_canvas::ops;
 
 use deep_canvas::ease::Named;
@@ -228,10 +228,7 @@ fn shape_at(shape: Shape, ease: &Named, u: f64) -> f64 {
 
 /// One 1D gradient-noise cell's gradient in [−1, 1], from the seed and the cell's index.
 fn gradient(seed: u64, cell: i64) -> f64 {
-    let mut z = seed ^ (cell as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
-    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-    z ^= z >> 31;
+    let z = spread(seed ^ (cell as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15));
     (z >> 11) as f64 / (1u64 << 52) as f64 - 1.0
 }
 

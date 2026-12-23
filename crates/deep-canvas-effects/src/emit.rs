@@ -450,6 +450,13 @@ impl W<'_> {
         }
     }
 
+    fn guarded(&mut self, s: &Step, store: &str) {
+        match &s.when {
+            Some(w) => self.line(&format!("if {} {{ {store} }}", ident(w))),
+            None => self.line(store),
+        }
+    }
+
     fn step(&mut self, id: &str, s: &Step) {
         let name = s.op.split('@').next().unwrap_or("");
         if name == "repeat" {
@@ -474,10 +481,7 @@ impl W<'_> {
                 "atomic{f}(&out_{buf}[min({i}, {}u)], {v});",
                 out.count.max(1) - 1
             );
-            match &s.when {
-                Some(w) => self.line(&format!("if {} {{ {store} }}", ident(w))),
-                None => self.line(&store),
-            }
+            self.guarded(s, &store);
             return;
         }
         if name == "store" {
@@ -499,10 +503,7 @@ impl W<'_> {
             let store = format!(
                 "textureStore(out_{tex}, min({at}, textureDimensions(out_{tex}) - {vt}<u32>(1u)), {v});"
             );
-            match &s.when {
-                Some(w) => self.line(&format!("if {} {{ {store} }}", ident(w))),
-                None => self.line(&store),
-            }
+            self.guarded(s, &store);
             return;
         }
         if name == "write" {
@@ -523,10 +524,7 @@ impl W<'_> {
             } else {
                 format!("out_{buf}[min({i}, {last}u)] = {v};")
             };
-            match &s.when {
-                Some(w) => self.line(&format!("if {} {{ {store} }}", ident(w))),
-                None => self.line(&store),
-            }
+            self.guarded(s, &store);
             return;
         }
         if self.procedural(id, s, name) {
@@ -617,20 +615,8 @@ impl W<'_> {
                 format!("{ow}({})", parts.join(", "))
             }
             "split" => {
-                let pick: String = s
-                    .fields
-                    .get("pick")
-                    .and_then(Value::as_str)
-                    .unwrap_or("x")
-                    .chars()
-                    .map(|c| match c {
-                        'r' => 'x',
-                        'g' => 'y',
-                        'b' => 'z',
-                        'a' => 'w',
-                        c => c,
-                    })
-                    .collect();
+                let pick = s.fields.get("pick").and_then(Value::as_str);
+                let pick = crate::graph::pick_xyzw(pick.unwrap_or("x"));
                 let x = self.raw(s, "x");
                 let xt = self.arg_ty(s, "x");
                 if xt == Ty::Int {

@@ -1,11 +1,10 @@
 use std::sync::Arc;
 
-use deep_canvas::schedule::{Canonical, Hasher};
 use serde_json::Value;
 
 use crate::cut::inverse;
 use crate::geom::{cross, dot, sub, unit, Mesh, V2, V3};
-use crate::scene::{matmul, Affine3, Refused, Shape, Solid};
+use crate::scene::{apply, bad, matmul, Affine3, Refused, Shape, Solid};
 
 const FLAT: f64 = 1e-6;
 const PROUD_REACH: f64 = 2e-4;
@@ -23,10 +22,7 @@ impl Recess {
         let Some(given) = given.filter(|v| !v.is_null()) else {
             return Ok(None);
         };
-        let refused = |at: String| Refused {
-            code: "out_of_range",
-            path: at,
-        };
+        let refused = |at: String| bad("out_of_range", at);
         if !given.is_object() {
             return Err(refused(format!("{path}/recess")));
         }
@@ -53,10 +49,6 @@ pub(crate) fn floor(at: &Affine3, recess: Recess) -> Affine3 {
         row[3] -= recess.depth * row[2];
     }
     out
-}
-
-fn apply(m: &Affine3, p: V3) -> V3 {
-    std::array::from_fn(|r| m[r][0] * p[0] + m[r][1] * p[1] + m[r][2] * p[2] + m[r][3])
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -294,12 +286,7 @@ pub(crate) fn cut(owner: &mut Solid, at: &Affine3, size: V2, recess: Recess) -> 
     let to_face = matmul(&inverse(at), &owner.model);
     let mut dented = opened(&mesh, &to_face, half, recess);
     dented.append(&lining(&mesh, at, &owner.model, half, recess), "");
-    let mut key = Hasher::new("scene3d.mesh");
-    key.bytes(&dented.canonical_bytes());
-    let key = key.finish().0;
-    owner.shape = Shape::Built(u64::from_le_bytes([
-        key[0], key[1], key[2], key[3], key[4], key[5], key[6], key[7],
-    ]));
+    owner.shape = Shape::Built(dented.hash());
     owner.mesh = Some(Arc::new(dented));
     owner.lod = None;
     true

@@ -36,7 +36,7 @@ enum Cells {
 }
 
 /// A dtype's byte width; `bool` and `role` are one byte each.
-fn width(dtype: &str) -> Option<usize> {
+pub fn dtype_width(dtype: &str) -> Option<usize> {
     match dtype {
         "f64" | "i64" => Some(8),
         "f32" | "i32" | "u32" => Some(4),
@@ -96,7 +96,7 @@ fn decode(name: &str, c: &Value, n: usize) -> Result<Cells, Refusal> {
             ),
         };
     }
-    let Some(w) = width(dtype) else {
+    let Some(w) = dtype_width(dtype) else {
         return refuse("out_of_range", format!("{at}/dtype"), "not a column dtype");
     };
     let Some(text) = c.get("data").and_then(Value::as_str) else {
@@ -114,8 +114,15 @@ fn decode(name: &str, c: &Value, n: usize) -> Result<Cells, Refusal> {
             "not `n` values of its dtype in base64",
         );
     };
-    let values = bytes
-        .chunks_exact(w)
+    Ok(Cells::Numbers {
+        dtype: dtype.to_string(),
+        values: dtype_numbers(&bytes, dtype, w),
+    })
+}
+
+pub fn dtype_numbers(bytes: &[u8], dtype: &str, width: usize) -> Vec<f64> {
+    bytes
+        .chunks_exact(width)
         .map(|b| match dtype {
             "f64" => f64::from_le_bytes(b.try_into().unwrap_or([0; 8])),
             "i64" => i64::from_le_bytes(b.try_into().unwrap_or([0; 8])) as f64,
@@ -125,11 +132,7 @@ fn decode(name: &str, c: &Value, n: usize) -> Result<Cells, Refusal> {
             "u16" => f64::from(u16::from_le_bytes(b.try_into().unwrap_or([0; 2]))),
             _ => f64::from(b[0]),
         })
-        .collect();
-    Ok(Cells::Numbers {
-        dtype: dtype.to_string(),
-        values,
-    })
+        .collect()
 }
 
 /// Keeps the rows `keep` says to, by index, in order.

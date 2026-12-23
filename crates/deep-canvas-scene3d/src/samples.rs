@@ -5,6 +5,8 @@
 
 use serde_json::Value;
 
+use crate::params::given;
+
 /// The reconstruction filter each sub-sample is weighted by.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Filter {
@@ -239,9 +241,8 @@ pub fn read_samples(look: &Value) -> Result<Samples, String> {
 
 /// A look's `motion_blur`, or `None` with it off.
 pub fn read_blur(look: &Value) -> Result<Option<Blur>, String> {
-    let o = match look.get("motion_blur") {
-        None | Some(Value::Null) | Some(Value::Bool(false)) => return Ok(None),
-        Some(Value::String(s)) if s == "none" => return Ok(None),
+    let o = match given(look.get("motion_blur")) {
+        None | Some(Value::Bool(false)) => return Ok(None),
         Some(Value::Bool(true)) => return Ok(Some(Blur::default())),
         Some(Value::Object(o)) => o,
         Some(_) => return Err("motion_blur is none or an object".into()),

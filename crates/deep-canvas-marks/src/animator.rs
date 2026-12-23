@@ -15,7 +15,8 @@ use deep_canvas::{document::duration_in, ops};
 use deep_text::{Glyph, Shaped};
 use serde_json::{Map, Value};
 
-use crate::scene::Refused;
+use crate::pathops::{compose, Affine, IDENTITY};
+use crate::scene::{num, Refused};
 
 /// A range's shape (`shape: square | ramp | ramp_down | triangle | round | smooth`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -29,8 +30,8 @@ pub enum Shape {
 }
 
 impl Shape {
-    pub fn parse(s: &str) -> Option<Shape> {
-        Some(match s {
+    pub fn named(name: &str) -> Option<Shape> {
+        Some(match name {
             "square" => Shape::Square,
             "ramp" => Shape::Ramp,
             "ramp_down" => Shape::RampDown,
@@ -55,8 +56,8 @@ pub enum Mode {
 }
 
 impl Mode {
-    pub fn parse(s: &str) -> Option<Mode> {
-        Some(match s {
+    pub fn named(name: &str) -> Option<Mode> {
+        Some(match name {
             "add" => Mode::Add,
             "subtract" => Mode::Subtract,
             "multiply" => Mode::Multiply,
@@ -353,12 +354,7 @@ fn reveal_of(params: &Map<String, Value>, id: &str) -> Result<Option<Reveal>, Re
         match r.get(field).and_then(Value::as_str) {
             None => {}
             Some(v) if built.contains(&v) => {}
-            Some(_) => {
-                return Err(Refused {
-                    code: "unsupported",
-                    path: format!("{path}/{field}"),
-                })
-            }
+            Some(_) => return Err(Refused::new("unsupported", format!("{path}/{field}"))),
         }
     }
     // #466: `emits` compiles each unit's reveal time into `<item>.reveal` at check.
@@ -529,37 +525,14 @@ pub trait Host {
 }
 
 fn bad(path: String) -> Refused {
-    Refused {
-        code: "bad_doc",
-        path,
-    }
+    Refused::new("bad_doc", path)
 }
 
-fn num(v: Option<&Value>) -> Option<f64> {
-    v.and_then(Value::as_f64)
-}
-
-/// A 2×3 affine, (x, y) ↦ (a·x + c·y + e, b·x + d·y + f).
-type M = [f64; 6];
-
-const I: M = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
-
-fn mul(p: M, q: M) -> M {
-    [
-        p[0] * q[0] + p[2] * q[1],
-        p[1] * q[0] + p[3] * q[1],
-        p[0] * q[2] + p[2] * q[3],
-        p[1] * q[2] + p[3] * q[3],
-        p[0] * q[4] + p[2] * q[5] + p[4],
-        p[1] * q[4] + p[3] * q[5] + p[5],
-    ]
-}
-
-fn translate(x: f64, y: f64) -> M {
+fn translate(x: f64, y: f64) -> Affine {
     [1.0, 0.0, 0.0, 1.0, x, y]
 }
 
-fn rotate(rad: f64) -> M {
+fn rotate(rad: f64) -> Affine {
     let (s, c) = (ops::sin(rad), ops::cos(rad));
     [c, s, -s, c, 0.0, 0.0]
 }
@@ -715,7 +688,7 @@ fn range_of(
     let to = num(r("to")).unwrap_or(if index { n as f64 } else { 1.0 });
     let shape = match host.get("shape").and_then(Value::as_str) {
         None => Shape::Square,
-        Some(name) => Shape::parse(name).ok_or_else(|| bad(format!("{path}/shape")))?,
+        Some(name) => Shape::named(name).ok_or_else(|| bad(format!("{path}/shape")))?,
     };
     Ok(Selector::Range {
         shape,
@@ -826,7 +799,7 @@ fn selectors_of(
     let mode_of = |v: Option<&Value>, at: String| -> Result<Mode, Refused> {
         match v.and_then(Value::as_str) {
             None => Ok(Mode::Add),
-            Some(m) => Mode::parse(m).ok_or_else(|| bad(at)),
+            Some(m) => Mode::named(m).ok_or_else(|| bad(at)),
         }
     };
     let mut out = vec![(
@@ -839,10 +812,7 @@ fn selectors_of(
         Some(_) => return Err(bad(format!("{path}/selectors"))),
     };
     if extra.len() + 1 > 4 {
-        return Err(Refused {
-            code: "out_of_range",
-            path: format!("{path}/selectors"),
-        });
+        return Err(Refused::new("out_of_range", format!("{path}/selectors")));
     }
     for (k, sel) in extra.iter().enumerate() {
         let at = format!("{path}/selectors/{k}");
@@ -1263,9 +1233,11 @@ fn roll_at(
         .starts_with("data/")
         .then(|| held_keys(input.doc, source))
         .flatten()
-        .ok_or_else(|| Refused {
-            code: "roll_source",
-            path: format!("items/{}/params/text/counter/source ({source})", input.id),
+        .ok_or_else(|| {
+            Refused::new(
+                "roll_source",
+                format!("items/{}/params/text/counter/source ({source})", input.id),
+            )
         })?;
     let k = keys.partition_point(|(at, _)| *at <= input.t);
     if k < 2 {
@@ -1286,7 +1258,7 @@ fn roll_at(
 }
 
 /// `+ 0.0` turns a −0 into 0, so a transform reads the same bits however it was reached.
-fn tidy(m: M) -> M {
+fn tidy(m: Affine) -> Affine {
     m.map(|v| v + 0.0)
 }
 
@@ -1339,26 +1311,14 @@ pub fn lay_out(input: &Input<'_>, host: &mut dyn Host) -> Result<Laid, Refused> 
         let Value::Object(a) = a else {
             return Err(bad(path));
         };
-        let unit_kind = a.get("units").and_then(Value::as_str).unwrap_or("grapheme");
-        let (units, n) = units_of(unit_kind, run, &format!("{path}/units"))?;
-        let seed = a.get("seed").and_then(Value::as_u64).unwrap_or(0);
-        let order = order_of(
-            a.get("order").and_then(Value::as_str).unwrap_or("index"),
-            n,
-            seed,
-        )
-        .ok_or_else(|| bad(format!("{path}/order")))?;
-        let selectors = selectors_of(a, n, &path)?;
-        let clamp = a.get("clamp").and_then(Value::as_bool).unwrap_or(false);
-        let amounts: Vec<f64> = (0..n)
-            .map(|u| select(&selectors, order[u], n, t, clamp, input.plant))
-            .collect();
+        let (units, amounts) = unit_amounts(a, &path, run, t, input.plant)?;
+        let n = amounts.len();
         let props = props_of(a.get("props"), &path)?;
         if props.shift.is_some() && input.bound {
-            return Err(Refused {
-                code: "glyph_shift_number",
-                path: format!("{path}/props/glyph_shift (items/{id} shows a number)"),
-            });
+            return Err(Refused::new(
+                "glyph_shift_number",
+                format!("{path}/props/glyph_shift (items/{id} shows a number)"),
+            ));
         }
         let set = props.shift.as_ref().map(|(s, _)| Arc::new(s.clone()));
         // Tracking moves each unit by what the units before it added, less its anchor's share.
@@ -1463,10 +1423,8 @@ pub fn lay_out(input: &Input<'_>, host: &mut dyn Host) -> Result<Laid, Refused> 
                 .get("path")
                 .and_then(Value::as_str)
                 .ok_or_else(|| bad(format!("{at}/path")))?;
-            let curve = curve_for(input.items, path).ok_or_else(|| Refused {
-                code: "ref_unresolved",
-                path: format!("{at}/path"),
-            })?;
+            let curve = curve_for(input.items, path)
+                .ok_or_else(|| Refused::new("ref_unresolved", format!("{at}/path")))?;
             let orient = match c.get("orient").and_then(Value::as_str) {
                 None | Some("tangent") => true,
                 Some("none") => false,
@@ -1507,9 +1465,9 @@ pub fn lay_out(input: &Input<'_>, host: &mut dyn Host) -> Result<Laid, Refused> 
         out
     };
     // The glyph-frame part of a glyph's transform: its animators' move about its pivot.
-    let local = |g: &Glyph, a: &Acc| -> M {
+    let local = |g: &Glyph, a: &Acc| -> Affine {
         if !a.moves {
-            return I;
+            return IDENTITY;
         }
         let adv = f64::from(g.advance);
         // #1215: a turned glyph's pivot turns with it, about the middle of its advance down.
@@ -1533,27 +1491,27 @@ pub fn lay_out(input: &Input<'_>, host: &mut dyn Host) -> Result<Laid, Refused> 
                 0.0,
                 0.0,
             ];
-            lin = mul(lin, r);
+            lin = compose(lin, r);
         }
         if a.shear != 0.0 {
             let axis = a.shear_axis.to_radians();
             let k = ops::tan(a.shear.to_radians());
-            lin = mul(
+            lin = compose(
                 lin,
-                mul(
+                compose(
                     rotate(axis),
-                    mul([1.0, 0.0, -k, 1.0, 0.0, 0.0], rotate(-axis)),
+                    compose([1.0, 0.0, -k, 1.0, 0.0, 0.0], rotate(-axis)),
                 ),
             );
         }
-        lin = mul(lin, [a.scale, 0.0, 0.0, a.scale, 0.0, 0.0]);
-        mul(
+        lin = compose(lin, [a.scale, 0.0, 0.0, a.scale, 0.0, 0.0]);
+        compose(
             translate(p[0] + a.d[0], p[1] + a.d[1]),
-            mul(lin, translate(-p[0], -p[1])),
+            compose(lin, translate(-p[0], -p[1])),
         )
     };
     let mut glyphs = Vec::with_capacity(run.glyphs.len());
-    let place_plain = |g: &Glyph| -> M {
+    let place_plain = |g: &Glyph| -> Affine {
         translate(
             input.origin[0] + f64::from(g.x),
             input.origin[1] + f64::from(g.y),
@@ -1585,13 +1543,13 @@ pub fn lay_out(input: &Input<'_>, host: &mut dyn Host) -> Result<Laid, Refused> 
                     } else {
                         -adv / 2.0
                     };
-                    let place = mul(
+                    let place = compose(
                         translate(p[0], p[1]),
-                        mul(rotate(theta), translate(back, lift)),
+                        compose(rotate(theta), translate(back, lift)),
                     );
                     glyphs.push(Placed {
                         glyph: glyph_of(g, a, host),
-                        transform: tidy(mul(place, local(g, a))),
+                        transform: tidy(compose(place, local(g, a))),
                         clip: None,
                         opacity: a.opacity,
                         paint: a.paint.clone(),
@@ -1614,7 +1572,7 @@ pub fn lay_out(input: &Input<'_>, host: &mut dyn Host) -> Result<Laid, Refused> 
             let line_h = f64::from(run.height) / run.lines.max(1) as f64;
             for g in &run.glyphs {
                 let a = &acc[g.grapheme.min(acc.len().saturating_sub(1))];
-                let plain = mul(place_plain(g), local(g, a));
+                let plain = compose(place_plain(g), local(g, a));
                 let rolling = match (&roll, &old, &old_graphemes) {
                     (Some(r), Some(old), Some(og)) => {
                         let now = grapheme_text(&run.shown, g.grapheme);
@@ -1651,7 +1609,7 @@ pub fn lay_out(input: &Input<'_>, host: &mut dyn Host) -> Result<Laid, Refused> 
                     );
                     glyphs.push(Placed {
                         glyph: o.clone(),
-                        transform: tidy(mul(translate(0.0, sign * r.progress * line_h), rest)),
+                        transform: tidy(compose(translate(0.0, sign * r.progress * line_h), rest)),
                         clip: Some(cell),
                         opacity: a.opacity,
                         paint: a.paint.clone(),
@@ -1659,7 +1617,7 @@ pub fn lay_out(input: &Input<'_>, host: &mut dyn Host) -> Result<Laid, Refused> 
                 }
                 glyphs.push(Placed {
                     glyph: glyph_of(g, a, host),
-                    transform: tidy(mul(
+                    transform: tidy(compose(
                         translate(0.0, -sign * (1.0 - r.progress) * line_h),
                         plain,
                     )),
@@ -1688,6 +1646,20 @@ pub fn amounts(
     t: i64,
 ) -> Result<Vec<f64>, Refused> {
     let path = format!("items/{id}/params/animators/{k}");
+    let (units, per_unit) = unit_amounts(a, &path, run, t as f64 / 705_600_000.0, Plant::None)?;
+    Ok(units
+        .iter()
+        .map(|u| u.map_or(0.0, |u| per_unit[u]))
+        .collect())
+}
+
+fn unit_amounts(
+    a: &Map<String, Value>,
+    path: &str,
+    run: &Shaped,
+    t: f64,
+    plant: Plant,
+) -> Result<(Vec<Option<usize>>, Vec<f64>), Refused> {
     let unit_kind = a.get("units").and_then(Value::as_str).unwrap_or("grapheme");
     let (units, n) = units_of(unit_kind, run, &format!("{path}/units"))?;
     let seed = a.get("seed").and_then(Value::as_u64).unwrap_or(0);
@@ -1697,16 +1669,12 @@ pub fn amounts(
         seed,
     )
     .ok_or_else(|| bad(format!("{path}/order")))?;
-    let selectors = selectors_of(a, n, &path)?;
+    let selectors = selectors_of(a, n, path)?;
     let clamp = a.get("clamp").and_then(Value::as_bool).unwrap_or(false);
-    let ts = t as f64 / 705_600_000.0;
-    let per_unit: Vec<f64> = (0..n)
-        .map(|u| select(&selectors, order[u], n, ts, clamp, Plant::None))
+    let amounts = (0..n)
+        .map(|u| select(&selectors, order[u], n, t, clamp, plant))
         .collect();
-    Ok(units
-        .iter()
-        .map(|u| u.map_or(0.0, |u| per_unit[u]))
-        .collect())
+    Ok((units, amounts))
 }
 
 /// The selectors' combined amount for the unit at place `i`, top to bottom by their modes.

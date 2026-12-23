@@ -407,14 +407,9 @@ impl HubCopy {
             }
             "session.pause" => {
                 let session = params["session"].as_str().unwrap_or_default().to_owned();
-                // A session subject in letters and digits, as every session event names it.
-                let letters: String = session
-                    .chars()
-                    .filter(char::is_ascii_alphanumeric)
-                    .collect();
                 self.record(
                     &session,
-                    json!({"kind": "session.paused", "subject": format!("session:{letters}"), "data": {}}),
+                    json!({"kind": "session.paused", "subject": subject_of(&session), "data": {}}),
                 );
                 Ok(json!({"session": session, "paused": true}))
             }
@@ -431,24 +426,12 @@ impl HubCopy {
                         json!({"code": "type", "path": "/params/name", "remediation": "Give the session a name."}),
                     ));
                 }
-                let letters: String = session
-                    .chars()
-                    .filter(char::is_ascii_alphanumeric)
-                    .collect();
                 self.record(
                     &session,
-                    json!({"kind": "session.named", "subject": format!("session:{letters}"), "data": {"name": name, "by": "you"}}),
+                    json!({"kind": "session.named", "subject": subject_of(&session), "data": {"name": name, "by": "you"}}),
                 );
                 let id = format!("session:{session}");
-                let row = deep_app::record::with_view(|view| {
-                    let table = view.table();
-                    Some((table.row_of(&id)?.clone(), table.order_of(&id)?))
-                })
-                .flatten();
-                if let Some((mut row, order)) = row {
-                    row["title"] = json!(name);
-                    row["listed"] = json!(true);
-                    row["order"] = json!(order);
+                if let Some(row) = listed_with(&id, "title", json!(name)) {
                     self.record(&session, json!({"kind": "row.set", "data": row}));
                 }
                 Ok(json!({"session": session, "name": name}))
@@ -547,15 +530,7 @@ impl HubCopy {
             // A row read: the row as the record holds it, no longer unread (#1461).
             "row.read" => {
                 let id = params["id"].as_str().unwrap_or_default().to_owned();
-                let row = deep_app::record::with_view(|view| {
-                    let table = view.table();
-                    Some((table.row_of(&id)?.clone(), table.order_of(&id)?))
-                })
-                .flatten();
-                if let Some((mut row, order)) = row {
-                    row["unread"] = json!(false);
-                    row["listed"] = json!(true);
-                    row["order"] = json!(order);
+                if let Some(row) = listed_with(&id, "unread", json!(false)) {
                     let session = row["session"].as_str().unwrap_or_default().to_owned();
                     self.record(&session, json!({"kind": "row.set", "data": row}));
                 }
@@ -617,6 +592,27 @@ impl HubCopy {
         event["session"] = json!(session);
         lock(&self.pending).push(event);
     }
+}
+
+// A session subject in letters and digits, as every session event names it.
+fn subject_of(session: &str) -> String {
+    let letters: String = session
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .collect();
+    format!("session:{letters}")
+}
+
+fn listed_with(id: &str, key: &str, value: Value) -> Option<Value> {
+    let (mut row, order) = deep_app::record::with_view(|view| {
+        let table = view.table();
+        Some((table.row_of(id)?.clone(), table.order_of(id)?))
+    })
+    .flatten()?;
+    row[key] = value;
+    row["listed"] = json!(true);
+    row["order"] = json!(order);
+    Some(row)
 }
 
 fn cant_undo(undo: Option<&str>) -> bool {

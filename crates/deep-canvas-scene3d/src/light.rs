@@ -8,11 +8,12 @@ use std::f64::consts::PI;
 use serde_json::Value;
 
 use crate::look::Look3;
+use crate::params::is_sha;
 use deep_canvas::budget::Class;
 use deep_canvas::camera::Vec3;
 use deep_canvas::ops;
 
-use crate::scene::{num, Camera, Refused};
+use crate::scene::{bad, num, refused, Camera, Refused};
 
 mod chains;
 use chains::{cover_uses, map_use, operator_use};
@@ -166,19 +167,19 @@ pub enum AlphaMode {
 }
 
 impl AlphaMode {
-    /// Whether it draws after the opaque parts, in see-through order.
-    pub fn see_through(self) -> bool {
-        matches!(self, AlphaMode::Blend | AlphaMode::Add)
-    }
-
-    fn read(word: &str) -> Option<AlphaMode> {
-        Some(match word {
+    pub fn named(name: &str) -> Option<AlphaMode> {
+        Some(match name {
             "opaque" => AlphaMode::Opaque,
             "mask" => AlphaMode::Mask,
             "blend" => AlphaMode::Blend,
             "add" => AlphaMode::Add,
             _ => return None,
         })
+    }
+
+    /// Whether it draws after the opaque parts, in see-through order.
+    pub fn see_through(self) -> bool {
+        matches!(self, AlphaMode::Blend | AlphaMode::Add)
     }
 }
 
@@ -191,8 +192,8 @@ pub enum Wrap {
 }
 
 impl Wrap {
-    fn read(v: &Value) -> Option<Wrap> {
-        Some(match v.as_str()? {
+    pub fn named(name: &str) -> Option<Wrap> {
+        Some(match name {
             "repeat" => Wrap::Repeat,
             "clamp" => Wrap::Clamp,
             "mirror" => Wrap::Mirror,
@@ -401,9 +402,8 @@ pub(crate) fn map_slot(v: &Value, field: &str) -> Result<MapSlot, Refused> {
             format!("{field}/{k}")
         },
     };
-    let sha_ok = |s: &str| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit());
     if let Some(sha) = v.as_str() {
-        if !sha_ok(sha) {
+        if !is_sha(sha) {
             return Err(bad(""));
         }
         return Ok(MapSlot {
@@ -420,7 +420,7 @@ pub(crate) fn map_slot(v: &Value, field: &str) -> Result<MapSlot, Refused> {
     let sha = o
         .get("sha256")
         .and_then(Value::as_str)
-        .filter(|s| sha_ok(s))
+        .filter(|s| is_sha(s))
         .ok_or_else(|| bad("sha256"))?;
     let uv = match o.get("uv").and_then(Value::as_str) {
         None | Some("uv0") if o.get("uv").is_none_or(Value::is_string) => 0,
@@ -431,16 +431,7 @@ pub(crate) fn map_slot(v: &Value, field: &str) -> Result<MapSlot, Refused> {
     let pair = |k: &str, d: [f64; 2]| -> Result<[f64; 2], Refused> {
         match t.and_then(|t| t.get(k)) {
             None => Ok(d),
-            Some(p) => {
-                let a = p.as_array().filter(|a| a.len() == 2);
-                let x = a
-                    .and_then(|a| num(a.first()))
-                    .ok_or_else(|| bad(&format!("transform/{k}")))?;
-                let y = a
-                    .and_then(|a| num(a.get(1)))
-                    .ok_or_else(|| bad(&format!("transform/{k}")))?;
-                Ok([x, y])
-            }
+            Some(p) => crate::params::pair(p).ok_or_else(|| bad(&format!("transform/{k}"))),
         }
     };
     let offset = pair("offset", [0.0, 0.0])?;
@@ -451,13 +442,11 @@ pub(crate) fn map_slot(v: &Value, field: &str) -> Result<MapSlot, Refused> {
     };
     let rad = rotation.to_radians();
     let (sn, cs) = (ops::sin(rad), ops::cos(rad));
+    let way = |v: &Value| v.as_str().and_then(Wrap::named).ok_or_else(|| bad("wrap"));
     let wrap = match o.get("wrap") {
         None => [Wrap::Repeat; 2],
-        Some(Value::Array(a)) if a.len() == 2 => [
-            Wrap::read(&a[0]).ok_or_else(|| bad("wrap"))?,
-            Wrap::read(&a[1]).ok_or_else(|| bad("wrap"))?,
-        ],
-        Some(w) => [Wrap::read(w).ok_or_else(|| bad("wrap"))?; 2],
+        Some(Value::Array(a)) if a.len() == 2 => [way(&a[0])?, way(&a[1])?],
+        Some(w) => [way(w)?; 2],
     };
     let taps = match o.get("filter_taps").map(Value::as_u64) {
         None => None,
@@ -508,10 +497,7 @@ pub fn maps<'a>(
     };
     let m = p.get("maps");
     if m.is_some_and(|m| !m.is_object() && !m.is_null()) {
-        return Err(Refused {
-            code: "out_of_range",
-            path: field("maps"),
-        });
+        return refused("out_of_range", field("maps"));
     }
     let at = |k: &str| m.and_then(|m| m.get(k));
     let mut out = Maps {
@@ -686,17 +672,11 @@ pub fn material<'a>(
         .and_then(&named)
         .filter(|m| m.get("kind").and_then(Value::as_str) == Some("material@1"))
     else {
-        return Err(Refused {
-            code: "ref_unresolved",
-            path,
-        });
+        return refused("ref_unresolved", path);
     };
     let mat = name.as_str().unwrap_or("");
     let field = |k: &str| format!("items/{mat}/params/{k}");
-    let bad = |code: &'static str, k: &str| Refused {
-        code,
-        path: field(k),
-    };
+    let bad = |code: &'static str, k: &str| bad(code, field(k));
     let empty = serde_json::Map::new();
     let own = m.get("params").and_then(Value::as_object).unwrap_or(&empty);
     // `from` starts from the look's named material, and the fields given override it.
@@ -718,7 +698,7 @@ pub fn material<'a>(
     };
     let at = |k: &str, d: f64| num(p.get(k)).unwrap_or(d);
     let word = |k: &str, d: &'static str| p.get(k).map_or(Some(d), Value::as_str);
-    let Some(alpha_mode) = word("alpha_mode", "opaque").and_then(AlphaMode::read) else {
+    let Some(alpha_mode) = word("alpha_mode", "opaque").and_then(AlphaMode::named) else {
         return Err(bad("out_of_range", "alpha_mode"));
     };
     let see_through = alpha_mode.see_through() || at("transmission", 0.0) > 0.0;
@@ -945,10 +925,7 @@ pub fn material_op<'a>(
     });
     match found {
         Some(f) => Ok(Some(f)),
-        None => Err(Refused {
-            code: "ref_unresolved",
-            path: format!("items/{m}/params/op"),
-        }),
+        None => refused("ref_unresolved", format!("items/{m}/params/op")),
     }
 }
 

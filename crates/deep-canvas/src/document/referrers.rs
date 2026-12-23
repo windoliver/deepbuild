@@ -4,6 +4,7 @@ use serde_json::{Map, Value};
 
 use super::check::{costs::CostCache, strings_in};
 use super::{kind_text, member};
+use crate::document::entries_in;
 use crate::kinds::parse_kind;
 use crate::registry::Sealed;
 
@@ -22,11 +23,7 @@ impl Referrers {
 
     pub fn of(doc: &Value) -> Referrers {
         let mut out = Referrers::default();
-        for (id, item) in member(doc, "items")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-        {
+        for (id, item) in entries_in(member(doc, "items")) {
             out.update(id, None, Some(item));
         }
         out

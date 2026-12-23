@@ -8,6 +8,7 @@
 use std::sync::Arc;
 
 use deep_canvas::canon::{canonical_value, NoShape};
+use deep_canvas::document::entries_in;
 use deep_canvas::refs::{kind as names, Decl, Holds};
 use deep_canvas::registry::{Module, Registrar};
 use deep_canvas::schedule::core_ops::{Datum, Edit, Edits};
@@ -20,31 +21,7 @@ use crate::program::Program;
 /// The motion module: its manifest and its one register call.
 pub fn module() -> Module {
     Module {
-        manifest: deep_canvas::registry::Manifest {
-            name: "motion".into(),
-            version: deep_canvas::registry::Semver {
-                major: 1,
-                minor: 0,
-                patch: 0,
-            },
-            core: deep_canvas::registry::Range::parse("*").expect("a range"),
-            depends_on: [(
-                "marks2d".to_string(),
-                deep_canvas::registry::Dependency {
-                    range: deep_canvas::registry::Range::parse("^1").expect("a range"),
-                    optional: true,
-                },
-            )]
-            .into_iter()
-            .collect(),
-            feature: "motion".into(),
-            license: "Apache-2.0".into(),
-            implements: "motion@1".into(),
-            implementation: deep_canvas::registry::Implementation::reference(
-                "motion",
-                deep_canvas::registry::Semver::parse("1.0.0").expect("a version"),
-            ),
-        },
+        manifest: deep_canvas::registry::Manifest::first("motion", &[], &["marks2d"]),
         register,
     }
 }
@@ -399,15 +376,11 @@ fn is_target(doc: &Value, id: &str, item: &Value) -> bool {
     }
     let prefix = format!("items/{id}/");
     let targets = |section: &str| {
-        doc.get(section)
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-            .any(|(_, c)| {
-                c.get("target")
-                    .and_then(Value::as_str)
-                    .is_some_and(|t| t.starts_with(&prefix))
-            })
+        entries_in(doc.get(section)).any(|(_, c)| {
+            c.get("target")
+                .and_then(Value::as_str)
+                .is_some_and(|t| t.starts_with(&prefix))
+        })
     };
     let channel = targets("channels")
         || targets("drivers")
@@ -416,23 +389,10 @@ fn is_target(doc: &Value, id: &str, item: &Value) -> bool {
         || reads_moving(doc, item);
     // #162: every constraint's owner, not only a limit's, so an item a follow_path or a child_of
     // alone moves draws where the program puts it.
-    let held = doc
-        .get("constraints")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
+    let held = entries_in(doc.get("constraints"))
         .any(|(_, c)| c.get("owner").and_then(Value::as_str) == Some(id) && solves(c));
-    let bound = doc
-        .get("placements")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-        .flat_map(|(_, p)| {
-            p.get("slots")
-                .and_then(Value::as_object)
-                .into_iter()
-                .flatten()
-        })
+    let bound = entries_in(doc.get("placements"))
+        .flat_map(|(_, p)| entries_in(p.get("slots")))
         .any(|(_, items)| match items {
             Value::String(s) => s == id,
             Value::Array(list) => list.iter().any(|v| v.as_str() == Some(id)),
@@ -449,23 +409,10 @@ fn reads_moving(doc: &Value, item: &Value) -> bool {
         return false;
     };
     let written = |slot: &str| {
-        let drivers = doc
-            .get("drivers")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten();
-        let set = doc
-            .get("controls")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-            .flat_map(|(_, c)| {
-                c.get("stages")
-                    .and_then(Value::as_object)
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|(_, s)| s.get("set")?.as_object())
-            });
+        let drivers = entries_in(doc.get("drivers"));
+        let set = entries_in(doc.get("controls")).flat_map(|(_, c)| {
+            entries_in(c.get("stages")).filter_map(|(_, s)| s.get("set")?.as_object())
+        });
         drivers
             .into_iter()
             .any(|(_, d)| d.get("target").and_then(Value::as_str) == Some(slot))
@@ -756,11 +703,7 @@ fn channels(v: &mut View<'_>) -> Result<(), OpError> {
         .edit(|| at_edits(&transform), |old| at_into(old, &transform));
     let edits = fields
         .into_iter()
-        .map(|(path, value)| Edit {
-            add: false,
-            path,
-            value,
-        })
+        .map(|(path, value)| Edit::set(path, value))
         .collect();
     let fields = kept.fields.put(Edits(edits));
     v.retain(kept);
@@ -799,36 +742,21 @@ fn slide() -> Value {
 /// in a frame phase instead.
 fn register_arrange(r: &mut Registrar) {
     use crate::{arrange, relations};
-    use deep_canvas::kinds::{Entry, Param, ParamType, Version};
-    let json_param = |name: &'static str, form: &'static str| Param {
-        name,
-        ty: ParamType::Json(form),
-        unit: "",
-        default: json!([]),
-        min: None,
-        max: None,
-        minor: 0,
-        module: "",
-        operator: "",
-    };
+    use deep_canvas::kinds::{Entry, Param};
+    let json_param = |name, form| Param::json(name, form, json!([]));
     r.kind(
-        Entry {
-            family: "",
-            name: "arrange",
-            versions: vec![Version {
-                major: 1,
-                minor: 0,
-                params: vec![
-                    json_param("items", "[item ID]"),
-                    json_param(
-                        "relations",
-                        "[{a: ID, rel: on | inside | next_to | against | facing | near | apart, b: ID, d?: m}]",
-                    ),
-                    json_param("broken_out", "[item ID]"),
-                ],
-            }],
-            migrations: Vec::new(),
-        },
+        Entry::first(
+            "",
+            "arrange",
+            vec![
+                json_param("items", "[item ID]"),
+                json_param(
+                    "relations",
+                    "[{a: ID, rel: on | inside | next_to | against | facing | near | apart, b: ID, d?: m}]",
+                ),
+                json_param("broken_out", "[item ID]"),
+            ],
+        ),
         &[],
         "",
     )
@@ -935,12 +863,7 @@ fn arrange_op(v: &mut View<'_>) -> Result<(), OpError> {
 
 fn solve_all(doc: &Value, planted: Option<&str>) -> Result<crate::arrange::Arranged, OpError> {
     let mut all = crate::arrange::Arranged::default();
-    let items = doc.get("items").and_then(Value::as_object);
-    for (id, _) in items
-        .into_iter()
-        .flatten()
-        .filter(|(_, i)| crate::arrange::is_arrangement(i))
-    {
+    for (id, _) in entries_in(doc.get("items")).filter(|(_, i)| crate::arrange::is_arrangement(i)) {
         match crate::arrange::solve_doc(doc, id, planted) {
             Ok(a) => all.0.extend(a.0),
             Err((code, path, actual)) => return Err(OpError::new(code, path).with(actual)),
@@ -974,11 +897,7 @@ fn placed_op(v: &mut View<'_>) -> Result<(), OpError> {
     let Some((pos, rot)) = arranged.0.get(&id).copied() else {
         return Ok(());
     };
-    let set = |name: &str, x: [f64; 3]| Edit {
-        add: false,
-        path: vec![name.to_string()],
-        value: Datum::Nums(x.to_vec()),
-    };
+    let set = |name: &str, x: [f64; 3]| Edit::set(vec![name.to_string()], Datum::Nums(x.to_vec()));
     v.write(
         "motion.placed",
         Val::typed(Edits(vec![set("pos", pos), set("rot", rot)])),

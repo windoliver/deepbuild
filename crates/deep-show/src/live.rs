@@ -175,6 +175,24 @@ impl Render for View {
     }
 }
 
+pub(crate) fn boxes_on(
+    panel: [f64; 4],
+    drawn: &crate::snapshot::Drawn,
+    px_size: [u16; 2],
+) -> Vec<(String, [f64; 4])> {
+    let scale = drawn.scale(px_size);
+    let placed = |b: [f64; 4]| {
+        [
+            panel[0] + b[0] * scale,
+            panel[1] + b[1] * scale,
+            b[2] * scale,
+            b[3] * scale,
+        ]
+    };
+    let boxes = drawn.boxes().into_iter();
+    boxes.map(|(id, b)| (id, placed(b))).collect()
+}
+
 /// The nodes of one frame: the tree `see` reads, each item at its drawn box in the panel and
 /// the controls side by side in the strip under it, and the items heard but drawn in no box.
 pub(crate) fn nodes(
@@ -298,20 +316,7 @@ pub fn show(hub: &mut Hub<'_>) -> Value {
         ) else {
             return refused("not_drawn");
         };
-        let scale = drawn.scale(px_size);
-        let boxes: Vec<(String, [f64; 4])> = drawn
-            .boxes()
-            .into_iter()
-            .map(|(id, b)| {
-                let at = [
-                    panel[0] + b[0] * scale,
-                    panel[1] + b[1] * scale,
-                    b[2] * scale,
-                    b[3] * scale,
-                ];
-                (id, at)
-            })
-            .collect();
+        let boxes = boxes_on(panel, &drawn, px_size);
         let rgba = hub.renderer.raster(&drawn, px_size, Some(ground));
         let Some(picture) = crate::window::picture(rgba, px_size) else {
             return refused("no_picture");

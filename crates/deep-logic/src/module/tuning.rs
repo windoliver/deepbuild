@@ -11,7 +11,7 @@ use std::rc::Rc;
 use serde_json::{json, Map, Value};
 
 use crate::piece::{Item, Piece};
-use crate::world::{track_of, Entry, Record, World};
+use crate::world::{Entry, Record, World};
 
 /// One tuning row: its ID, its value, where its move takes it (none when neither 1.25 × nor
 /// 0.8 × fits its range) and its row in the packed table.
@@ -81,22 +81,8 @@ fn copies(item: &Item) -> std::ops::Range<usize> {
 /// steps ran, and at how many every item's full state but its data assets' copies was equal.
 fn compare(a: Rc<Piece>, b: Rc<Piece>, entries: &[Entry], steps: i64) -> Result<(i64, i64), Value> {
     let (mut ra, mut rb) = (Record::default(), Record::default());
-    let mut wa = World::new(
-        a.clone(),
-        track_of(entries),
-        false,
-        Default::default(),
-        &mut ra,
-        None,
-    )?;
-    let mut wb = World::new(
-        b.clone(),
-        track_of(entries),
-        false,
-        Default::default(),
-        &mut rb,
-        None,
-    )?;
+    let mut wa = World::fresh(&a, entries, false, Default::default(), &mut ra)?;
+    let mut wb = World::fresh(&b, entries, false, Default::default(), &mut rb)?;
     let len = a.items.iter().map(|i| i.step).min().unwrap_or(1).max(1);
     let mut equal = 0;
     for k in 0..steps {

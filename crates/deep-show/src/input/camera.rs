@@ -1,9 +1,11 @@
 use std::collections::BTreeMap;
 
 use deep_canvas::columns::{mapped, Read};
+use deep_canvas::document::entries_in;
 use deep_canvas::scope::Event;
 use serde_json::{json, Value};
 
+use super::point;
 use crate::hub::Hub;
 
 pub const VERB: &str = "camera.goto";
@@ -25,38 +27,27 @@ struct Jump {
     keys: Vec<String>,
 }
 
-fn pair(v: &Value) -> Option<[f64; 2]> {
-    let list = v.as_array().filter(|list| list.len() == 2)?;
-    Some([list[0].as_f64()?, list[1].as_f64()?])
-}
-
 fn jumps(form: &Value) -> Vec<Jump> {
-    let controls = form.get("controls").and_then(Value::as_object);
     let jump = |control: &Value| {
         let viewer = control.get("class").and_then(Value::as_str) == Some("viewer");
         let goto = control
             .get("goto")
             .filter(|_| viewer && control["verb"] == VERB)?;
         let map = goto.get("map").filter(|map| !map.is_null());
-        let keys = control.get("keys").and_then(Value::as_object);
         Some(Jump {
             to: goto.get("to")?.as_str()?.to_string(),
             map: match map {
-                Some(map) => Some((pair(map.get("origin")?)?, map.get("cell")?.as_f64()?)),
+                Some(map) => Some((point(map.get("origin")?)?, map.get("cell")?.as_f64()?)),
                 None => None,
             },
             ease: goto.get("ease").and_then(Value::as_f64).unwrap_or(EASE),
             fit: goto.get("fit") == Some(&Value::Bool(true)),
-            keys: keys
-                .into_iter()
-                .flatten()
+            keys: entries_in(control.get("keys"))
                 .map(|(key, _)| key.clone())
                 .collect(),
         })
     };
-    controls
-        .into_iter()
-        .flatten()
+    entries_in(form.get("controls"))
         .filter_map(|(_, control)| jump(control))
         .collect()
 }
@@ -76,7 +67,7 @@ impl Jump {
             false => [x, 0.0, y],
         };
         if let Some((origin, cell)) = self.map {
-            let at = pair(held.get("cell")?)?;
+            let at = point(held.get("cell")?)?;
             return Some(on_ground(
                 origin[0] + (at[0] + 0.5) * cell,
                 origin[1] + (at[1] + 0.5) * cell,
@@ -166,9 +157,7 @@ impl Hub<'_> {
         }
         scope.camera.settled = scope.camera.settled.max(now);
         self.camera_seen(panel, now);
-        Some(
-            json!({"serial": serial, "state": self.state(panel), "picks": 0, "commits": [], "appended": []}),
-        )
+        Some(self.taken(panel, serial, Vec::new()))
     }
 
     fn walk_solids(&mut self, panel: &str, t: i64) {
@@ -245,7 +234,7 @@ impl Hub<'_> {
         }
         let flat = self.flat(panel);
         let placed = geo
-            .zip(value.get("geo").and_then(pair))
+            .zip(value.get("geo").and_then(point))
             .and_then(|(map, at)| crate::spatial::regions::place(form, map, at, self.now, flat));
         let retargets = geo.is_none() || value["phase"] != "release";
         let named = jumps(form).into_iter();
@@ -321,9 +310,7 @@ impl Hub<'_> {
         for (point, ease) in to {
             self.jump(panel, point, ease, None);
         }
-        Some(
-            json!({"serial": serial, "state": self.state(panel), "picks": 0, "commits": [], "appended": []}),
-        )
+        Some(self.taken(panel, serial, Vec::new()))
     }
 
     pub(crate) fn camera_into(&self, panel: &str, form: &mut Value) {

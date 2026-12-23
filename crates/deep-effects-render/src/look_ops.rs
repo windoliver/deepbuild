@@ -280,11 +280,7 @@ pub fn run_on(
         },
         extent,
     );
-    d.queue.submit(
-        [enc.finish()]
-            .into_iter()
-            .chain(deep_gpu::readback::to_host(&d.device)),
-    );
+    deep_gpu::readback::submit(&d.device, &d.queue, enc);
     drop(built);
     let bytes = map_rows(
         device,

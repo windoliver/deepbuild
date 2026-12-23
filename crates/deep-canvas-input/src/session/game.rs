@@ -130,17 +130,8 @@ impl Session {
         let serial = self.next_serial();
         let (appended, mut dropped) = (values.len(), 0);
         for value in values {
-            dropped += self.track.append(Entry {
-                t,
-                seq: 0,
-                control: id.clone(),
-                value,
-                samples: None,
-                writer: Writer::You,
-                serial: Some(serial),
-                player: None,
-                device: None,
-            });
+            let entry = Entry::new(t, id.clone(), value, Writer::You, Some(serial));
+            dropped += self.track.append(entry);
         }
         wrote(appended, dropped, last)
     }
@@ -235,17 +226,8 @@ impl Session {
             true => (Writer::You, Some(self.next_serial())),
             false => (Writer::Agent, None),
         };
-        let dropped = self.track.append(Entry {
-            t,
-            seq: 0,
-            control: self.games.list[at].id.clone(),
-            value,
-            samples: None,
-            writer,
-            serial,
-            player: None,
-            device: None,
-        });
+        let id = self.games.list[at].id.clone();
+        let dropped = self.track.append(Entry::new(t, id, value, writer, serial));
         Ok(json!({"appended": 1, "dropped": dropped}))
     }
 

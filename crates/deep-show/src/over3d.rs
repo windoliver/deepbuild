@@ -28,9 +28,8 @@ pub(crate) fn inset_refusals(doc: &Value) -> Vec<deep_canvas::document::Issue> {
                 Some("nested_view") => "nested_view",
                 _ => "bad_input",
             };
-            let ids = r["ids"].as_array().into_iter().flatten();
             deep_canvas::document::Issue {
-                ids: ids.filter_map(Value::as_str).map(str::to_string).collect(),
+                ids: crate::strings_in(r.get("ids")),
                 ..deep_canvas::document::Issue::envelope(
                     code,
                     text(&r, "path"),

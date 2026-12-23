@@ -44,12 +44,7 @@ pub(super) fn draw(
         (len, moved)
     });
     let material = light::material(item, |m| items.get(m), look, id)?;
-    let color = match &material {
-        Some(m) if params.pointer("/paint/fill").is_none() => {
-            [m.base[0], m.base[1], m.base[2]].map(encode8)
-        }
-        _ => paint_or_muted(look, params, &path)?,
-    };
+    let color = solid_color(look, params, &path, None, &material)?;
     let base = color.map(|c| f64::from(c) / 255.0);
     let lit = look
         .role("accent")

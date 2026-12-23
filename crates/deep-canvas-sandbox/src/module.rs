@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use deep_canvas::registry::{
-    Equivalence, Implementation, Manifest, Module, Pin, Range, Registrar, Semver, StateClass,
+    Equivalence, Implementation, Manifest, Module, Pin, Registrar, Semver, StateClass,
 };
 
 /// The interface this module implements.
@@ -30,13 +30,6 @@ pub fn implementation(name: &str, wasmtime: &str) -> Module {
     );
     Module {
         manifest: Manifest {
-            name: "sandbox".into(),
-            version: Semver::parse("1.0.0").expect("a version"),
-            core: Range::parse("*").expect("a range"),
-            depends_on: BTreeMap::new(),
-            feature: "sandbox".into(),
-            license: "Apache-2.0".into(),
-            implements: INTERFACE.into(),
             implementation: Implementation {
                 name: name.into(),
                 version: Semver::parse("1.0.0").expect("a version"),
@@ -44,6 +37,7 @@ pub fn implementation(name: &str, wasmtime: &str) -> Module {
                 equivalence: Equivalence::Bit,
                 state: StateClass::Canonical,
             },
+            ..Manifest::first("sandbox", &[], &[])
         },
         register,
     }

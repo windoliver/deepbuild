@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
+use deep_canvas::document::elements_in;
 use deep_canvas::film_audit::{flashes, luminance, Count, Flicker};
 use deep_canvas_marks::look::{self, Look};
 use deep_logic::piece::{check_in, setting_read, History, Piece};
@@ -22,9 +23,7 @@ fn object(v: Option<&Value>) -> Map<String, Value> {
 }
 
 fn texts(v: Option<&Value>) -> Vec<String> {
-    v.and_then(Value::as_array)
-        .into_iter()
-        .flatten()
+    elements_in(v)
         .filter_map(|x| x.as_str().map(str::to_string))
         .collect()
 }
@@ -34,9 +33,8 @@ fn hex(c: [u8; 3]) -> String {
 }
 
 fn look_of(doc: &Value, stored: Stored) -> Look {
-    let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
-    let def = look::shipped("clean").expect("the clean look ships");
-    let mut out = look::resolve(&def, &bundled).expect("the clean look resolves");
+    let bundled = look::bundled();
+    let mut out = deep_canvas_marks::modules::clean();
     let own = doc
         .pointer("/look/asset")
         .and_then(Value::as_str)
@@ -247,9 +245,9 @@ fn fits(doc: &Value, look: &Look, hud: &[String]) -> Vec<Value> {
     out
 }
 
-fn world(piece: &Rc<Piece>, entries: &[Entry], steps: i64) -> Result<(World, Record), Value> {
+fn world(piece: &Rc<Piece>, entries: &[Entry]) -> Result<(World, Record), Value> {
     let mut rec = Record::default();
-    let mut world = World::new(
+    let world = World::new(
         piece.clone(),
         track_of(entries),
         false,
@@ -257,7 +255,6 @@ fn world(piece: &Rc<Piece>, entries: &[Entry], steps: i64) -> Result<(World, Rec
         &mut rec,
         None,
     )?;
-    world.run(steps, &mut rec, &mut |_, _| {});
     Ok((world, rec))
 }
 
@@ -374,15 +371,7 @@ fn flashes_under_reduced(
         arrived: 0,
     }];
     reduced.extend(entries.iter().filter(|e| e.writer != "shell").cloned());
-    let mut rec = Record::default();
-    let mut world = World::new(
-        piece.clone(),
-        track_of(&reduced),
-        false,
-        Planted::default(),
-        &mut rec,
-        None,
-    )?;
+    let (mut world, mut rec) = world(piece, &reduced)?;
     let step = piece.items.first().map_or(1, |i| i.step.max(1));
     let mut frames: Vec<Vec<f32>> = Vec::new();
     let mut picked: Vec<Vec<Option<String>>> = Vec::new();
@@ -582,16 +571,11 @@ fn frames(
     }
     if let (Some(c), Some(profile)) = (caption, doc.get("captions")) {
         let mut items = drawable(doc, &BTreeMap::new());
-        let b = vec3(profile.get("box")).to_vec();
-        let full = profile
-            .get("box")
-            .and_then(Value::as_array)
-            .cloned()
-            .unwrap_or_default();
+        let full = profile.get("box").and_then(Value::as_array);
         let at = |k: usize| {
-            full.get(k)
+            full.and_then(|b| b.get(k))
                 .and_then(Value::as_f64)
-                .unwrap_or(b.get(k).copied().unwrap_or(0.0))
+                .unwrap_or(0.0)
         };
         let size = profile.get("size").and_then(Value::as_f64).unwrap_or(32.0);
         let plate = profile
@@ -653,16 +637,8 @@ pub(super) fn report(
         .collect();
     let meaningful = texts(asked.get("meaningful"));
     let hud = texts(asked.get("hud"));
-    let sides: Vec<Value> = asked
-        .get("sides")
-        .and_then(Value::as_array)
-        .cloned()
-        .unwrap_or_default();
-    let listed: Vec<Value> = asked
-        .get("classes")
-        .and_then(Value::as_array)
-        .cloned()
-        .unwrap_or_default();
+    let sides: Vec<Value> = elements_in(asked.get("sides")).cloned().collect();
+    let listed: Vec<Value> = elements_in(asked.get("classes")).cloned().collect();
     let piece = Rc::new(
         check_in(piece, &Planted::default(), &mut History::new(), stored, &[]).map_err(|r| r.0)?,
     );
@@ -673,7 +649,8 @@ pub(super) fn report(
         .filter_map(Entry::parse)
         .collect();
     let steps = reply["steps"].as_i64().unwrap_or(0);
-    let (_, rec) = world(&piece, &entries, steps)?;
+    let (mut world, mut rec) = world(&piece, &entries)?;
+    world.run(steps, &mut rec, &mut |_, _| {});
     let shown = captions(doc, &piece, &rec, &meaningful);
     let flashed = flashes_under_reduced(doc, &look, &piece, &entries, steps)?;
     let step = piece.items.first().map_or(1, |i| i.step.max(1));

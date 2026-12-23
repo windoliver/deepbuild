@@ -422,6 +422,11 @@ const PACKS: &[(&str, Files)] = &[
     ),
 ];
 
+pub(crate) fn number(path: &str) -> Option<f64> {
+    let value = packs().iter().find_map(|p| p.pointer(path));
+    value.and_then(Value::as_f64)
+}
+
 /// The first-party packs as a piece's `packs` hold them: name, version, origin `first_party`, and
 /// the interfaces each declares.
 pub fn packs() -> &'static [Value] {

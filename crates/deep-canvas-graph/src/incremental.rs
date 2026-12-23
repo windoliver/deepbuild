@@ -75,10 +75,7 @@ impl Incremental {
             let (along, across) = held.extent(node);
             held.along.push(along);
             held.across.push(across);
-            let (cross, main) = match layout.direction {
-                Direction::Down => (place.x, place.y),
-                Direction::Right => (place.y, place.x),
-            };
+            let (cross, main) = layout.oriented((place.x, place.y));
             held.cross.push(cross);
             held.main.push(main);
             held.rank.push(place.rank);
@@ -105,10 +102,7 @@ impl Incremental {
     }
 
     fn extent(&self, node: &Node) -> (f64, f64) {
-        match self.layout.direction {
-            Direction::Down => (node.h, node.w),
-            Direction::Right => (node.w, node.h),
-        }
+        (self.layout.along(node), self.layout.across(node))
     }
 
     fn grow(&mut self, rank: u32) {
@@ -173,10 +167,7 @@ impl Incremental {
     }
 
     fn xy(&self, cross: f64, main: f64) -> Point {
-        match self.layout.direction {
-            Direction::Down => (cross, main),
-            Direction::Right => (main, cross),
-        }
+        self.layout.oriented((cross, main))
     }
 
     fn rect(&self, i: usize) -> [f64; 4] {

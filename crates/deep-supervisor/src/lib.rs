@@ -11,7 +11,16 @@ mod secret_service;
 #[cfg(windows)]
 pub mod windows;
 
+#[cfg(target_os = "linux")]
+use linux as os;
+#[cfg(target_os = "macos")]
+use macos as os;
 use std::io::{self, BufRead, BufWriter, Write};
+
+pub use os::{
+    available_mb, group_cpu, group_members, listening, memory_pressure, open_under, start_now,
+    table, token_of,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProcEntry {
@@ -48,13 +57,6 @@ impl MemoryPressure {
 pub enum TokenRead {
     Present(String),
     None,
-    Unknown,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Alive {
-    Alive,
-    Dead,
     Unknown,
 }
 
@@ -126,187 +128,58 @@ pub(crate) fn trim_dir(dir: &str) -> &str {
     }
 }
 
-#[cfg(unix)]
-pub fn process_alive(pid: i32) -> Alive {
-    let rc = unsafe { libc::kill(pid as libc::pid_t, 0) };
-    if rc == 0 {
-        return Alive::Alive;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+pub(crate) fn spellings(dir: &str) -> Vec<Vec<u8>> {
+    let trimmed = trim_dir(dir);
+    let mut dirs = vec![trimmed.as_bytes().to_vec()];
+    if let Ok(canon) = std::fs::canonicalize(trimmed) {
+        if let Some(s) = canon.to_str() {
+            let ct = trim_dir(s).as_bytes().to_vec();
+            if ct != dirs[0] {
+                dirs.push(ct);
+            }
+        }
     }
-    match io::Error::last_os_error().raw_os_error() {
-        Some(libc::EPERM) => Alive::Alive,
-        Some(libc::ESRCH) => Alive::Dead,
-        _ => Alive::Unknown,
-    }
+    dirs
 }
 
-#[cfg(not(unix))]
-pub fn process_alive(_pid: i32) -> Alive {
-    Alive::Unknown
+fn unsupported<T>() -> io::Result<T> {
+    Err(io::Error::new(
+        io::ErrorKind::Unsupported,
+        "unsupported platform",
+    ))
 }
 
-pub fn table(pids: Option<&[i32]>) -> io::Result<Vec<ProcEntry>> {
-    #[cfg(target_os = "macos")]
-    {
-        macos::table(pids)
-    }
-    #[cfg(target_os = "linux")]
-    {
-        linux::table(pids)
-    }
-    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
-    {
-        let _ = pids;
-        Err(io::Error::new(
-            io::ErrorKind::Unsupported,
-            "unsupported platform",
-        ))
-    }
-}
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+mod os {
+    use super::*;
 
-pub fn start_now(pid: i32) -> io::Result<Option<String>> {
-    #[cfg(target_os = "macos")]
-    {
-        macos::start_now(pid)
+    pub fn table(_: Option<&[i32]>) -> io::Result<Vec<ProcEntry>> {
+        unsupported()
     }
-    #[cfg(target_os = "linux")]
-    {
-        linux::start_now(pid)
+    pub fn start_now(_: i32) -> io::Result<Option<String>> {
+        unsupported()
     }
-    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
-    {
-        let _ = pid;
-        Err(io::Error::new(
-            io::ErrorKind::Unsupported,
-            "unsupported platform",
-        ))
+    pub fn group_members(_: i32) -> io::Result<Vec<i32>> {
+        unsupported()
     }
-}
-
-pub fn group_members(pgid: i32) -> io::Result<Vec<i32>> {
-    #[cfg(target_os = "macos")]
-    {
-        macos::group_members(pgid)
+    pub fn group_cpu(_: i32) -> io::Result<String> {
+        unsupported()
     }
-    #[cfg(target_os = "linux")]
-    {
-        linux::group_members(pgid)
-    }
-    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
-    {
-        let _ = pgid;
-        Err(io::Error::new(
-            io::ErrorKind::Unsupported,
-            "unsupported platform",
-        ))
-    }
-}
-
-pub fn group_cpu(pgid: i32) -> io::Result<String> {
-    #[cfg(target_os = "macos")]
-    {
-        macos::group_cpu(pgid)
-    }
-    #[cfg(target_os = "linux")]
-    {
-        linux::group_cpu(pgid)
-    }
-    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
-    {
-        let _ = pgid;
-        Err(io::Error::new(
-            io::ErrorKind::Unsupported,
-            "unsupported platform",
-        ))
-    }
-}
-
-pub fn token_of(pid: i32) -> TokenRead {
-    #[cfg(target_os = "macos")]
-    {
-        macos::token_of(pid)
-    }
-    #[cfg(target_os = "linux")]
-    {
-        linux::token_of(pid)
-    }
-    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
-    {
-        let _ = pid;
+    pub fn token_of(_: i32) -> TokenRead {
         TokenRead::Unknown
     }
-}
-
-pub fn open_under(dir: &str, exclude_pid: i32) -> io::Result<Vec<OpenProcess>> {
-    #[cfg(target_os = "macos")]
-    {
-        macos::open_under(dir, exclude_pid)
+    pub fn open_under(_: &str, _: i32) -> io::Result<Vec<OpenProcess>> {
+        unsupported()
     }
-    #[cfg(target_os = "linux")]
-    {
-        linux::open_under(dir, exclude_pid)
+    pub fn memory_pressure() -> io::Result<MemoryPressure> {
+        unsupported()
     }
-    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
-    {
-        let _ = (dir, exclude_pid);
-        Err(io::Error::new(
-            io::ErrorKind::Unsupported,
-            "unsupported platform",
-        ))
+    pub fn available_mb() -> io::Result<Option<u64>> {
+        unsupported()
     }
-}
-
-pub fn memory_pressure() -> io::Result<MemoryPressure> {
-    #[cfg(target_os = "macos")]
-    {
-        macos::memory_pressure()
-    }
-    #[cfg(target_os = "linux")]
-    {
-        linux::memory_pressure()
-    }
-    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
-    {
-        Err(io::Error::new(
-            io::ErrorKind::Unsupported,
-            "unsupported platform",
-        ))
-    }
-}
-
-pub fn available_mb() -> io::Result<Option<u64>> {
-    #[cfg(target_os = "macos")]
-    {
-        macos::available_mb()
-    }
-    #[cfg(target_os = "linux")]
-    {
-        linux::available_mb()
-    }
-    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
-    {
-        Err(io::Error::new(
-            io::ErrorKind::Unsupported,
-            "unsupported platform",
-        ))
-    }
-}
-
-pub fn listening(port: u16) -> io::Result<Vec<i32>> {
-    #[cfg(target_os = "macos")]
-    {
-        macos::listening(port)
-    }
-    #[cfg(target_os = "linux")]
-    {
-        linux::listening(port)
-    }
-    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
-    {
-        let _ = port;
-        Err(io::Error::new(
-            io::ErrorKind::Unsupported,
-            "unsupported platform",
-        ))
+    pub fn listening(_: u16) -> io::Result<Vec<i32>> {
+        unsupported()
     }
 }
 
@@ -320,14 +193,6 @@ pub fn mkfifo(path: &str, mode: u32) -> io::Result<()> {
     } else {
         Err(io::Error::last_os_error())
     }
-}
-
-#[cfg(not(unix))]
-pub fn mkfifo(_path: &str, _mode: u32) -> io::Result<()> {
-    Err(io::Error::new(
-        io::ErrorKind::Unsupported,
-        "unsupported platform",
-    ))
 }
 
 pub fn keychain_get(
@@ -387,10 +252,7 @@ pub fn secret_service_get(service: &str, account: &str) -> io::Result<Option<Vec
     #[cfg(not(target_os = "linux"))]
     {
         let _ = (service, account);
-        Err(io::Error::new(
-            io::ErrorKind::Unsupported,
-            "unsupported platform",
-        ))
+        unsupported()
     }
 }
 
@@ -407,10 +269,7 @@ pub fn secret_service_set(
     #[cfg(not(target_os = "linux"))]
     {
         let _ = (service, account, label, value);
-        Err(io::Error::new(
-            io::ErrorKind::Unsupported,
-            "unsupported platform",
-        ))
+        unsupported()
     }
 }
 
@@ -422,10 +281,7 @@ pub fn secret_service_delete(service: &str, account: &str) -> io::Result<()> {
     #[cfg(not(target_os = "linux"))]
     {
         let _ = (service, account);
-        Err(io::Error::new(
-            io::ErrorKind::Unsupported,
-            "unsupported platform",
-        ))
+        unsupported()
     }
 }
 
@@ -437,10 +293,7 @@ pub fn credential_get(service: &str, account: &str) -> io::Result<Option<Vec<u8>
     #[cfg(not(windows))]
     {
         let _ = (service, account);
-        Err(io::Error::new(
-            io::ErrorKind::Unsupported,
-            "unsupported platform",
-        ))
+        unsupported()
     }
 }
 
@@ -452,10 +305,7 @@ pub fn credential_set(service: &str, account: &str, value: &[u8]) -> io::Result<
     #[cfg(not(windows))]
     {
         let _ = (service, account, value);
-        Err(io::Error::new(
-            io::ErrorKind::Unsupported,
-            "unsupported platform",
-        ))
+        unsupported()
     }
 }
 
@@ -467,10 +317,7 @@ pub fn credential_delete(service: &str, account: &str) -> io::Result<()> {
     #[cfg(not(windows))]
     {
         let _ = (service, account);
-        Err(io::Error::new(
-            io::ErrorKind::Unsupported,
-            "unsupported platform",
-        ))
+        unsupported()
     }
 }
 
@@ -528,6 +375,147 @@ fn clean_single_line(text: &str) -> String {
         .collect()
 }
 
+type Answer = Result<(usize, String), String>;
+
+fn failed(e: io::Error) -> String {
+    clean_single_line(&e.to_string())
+}
+
+fn single(text: impl std::fmt::Display) -> Answer {
+    Ok((1, format!("{text}\n")))
+}
+
+fn spaced(pids: Vec<i32>) -> Answer {
+    let pids: Vec<String> = pids.iter().map(i32::to_string).collect();
+    single(pids.join(" "))
+}
+
+fn kept(value: Option<Vec<u8>>) -> Answer {
+    single(value.map_or("N".to_string(), |v| format!("V {}", encode_hex(&v))))
+}
+
+fn done(result: Result<(), String>) -> Answer {
+    result.map(|()| (0, String::new()))
+}
+
+fn number<T: std::str::FromStr>(token: Option<&str>, what: &str) -> Result<T, String> {
+    token
+        .and_then(|s| s.parse().ok())
+        .ok_or_else(|| format!("invalid {what}"))
+}
+
+fn answer(cmd: &str, mut parts: std::str::SplitWhitespace<'_>) -> Answer {
+    use std::fmt::Write as _;
+    let args = || format!("invalid {cmd} args");
+    let encoding = || format!("invalid {cmd} encoding");
+    let text_in = |hex: Option<&str>| hex.and_then(|h| decode_hex(h).ok()).ok_or_else(args);
+    let bytes_in = |hex: Option<&str>| hex.and_then(|h| decode_hex_bytes(h).ok()).ok_or_else(args);
+    match cmd {
+        "table" => {
+            let pids: Vec<i32> = parts
+                .map(|tok| number(Some(tok), "pid"))
+                .collect::<Result<_, _>>()?;
+            let rows = table((!pids.is_empty()).then_some(pids.as_slice())).map_err(failed)?;
+            let mut text = String::new();
+            for r in &rows {
+                let _ = writeln!(text, "{}\t{}\t{}\t{}", r.pid, r.ppid, r.pgid, r.start);
+            }
+            Ok((rows.len(), text))
+        }
+        "members" => spaced(group_members(number(parts.next(), "pgid")?).map_err(failed)?),
+        "cpu" => single(group_cpu(number(parts.next(), "pgid")?).map_err(failed)?),
+        "token" => single(match token_of(number(parts.next(), "pid")?) {
+            TokenRead::Present(hash) => format!("P {hash}"),
+            TokenRead::None => "N".to_string(),
+            TokenRead::Unknown => "U".to_string(),
+        }),
+        "open" => {
+            let exclude = parts.next().and_then(|s| s.parse::<i32>().ok());
+            let (Some(exclude), Some(dir)) = (exclude, parts.next()) else {
+                return Err(args());
+            };
+            let rows = open_under(&decode_hex(dir)?, exclude).map_err(failed)?;
+            let mut text = String::new();
+            for r in &rows {
+                let _ = writeln!(text, "{}\t{}", r.pid, clean_single_line(&r.command));
+            }
+            Ok((rows.len(), text))
+        }
+        "pressure" => single(memory_pressure().map_err(failed)?.as_str()),
+        "available" => match available_mb().map_err(failed)? {
+            Some(mb) => single(mb),
+            None => done(Ok(())),
+        },
+        "listening" => spaced(listening(number(parts.next(), "port")?).map_err(failed)?),
+        "kc-get" => {
+            let (Some(s), Some(a), Some(k)) = (parts.next(), parts.next(), parts.next()) else {
+                return Err(args());
+            };
+            let (Ok(svc), Ok(acct), Ok(kc)) = (decode_hex(s), decode_opt_hex(a), decode_opt_hex(k))
+            else {
+                return Err(encoding());
+            };
+            let read = keychain_get(&svc, acct.as_deref(), kc.as_deref());
+            kept(read.map_err(|code| code.to_string())?)
+        }
+        "kc-set" => {
+            let (Some(s), Some(a), Some(v), Some(k)) =
+                (parts.next(), parts.next(), parts.next(), parts.next())
+            else {
+                return Err(args());
+            };
+            let (Ok(svc), Ok(acct), Ok(val), Ok(kc)) = (
+                decode_hex(s),
+                decode_hex(a),
+                decode_hex_bytes(v),
+                decode_opt_hex(k),
+            ) else {
+                return Err(encoding());
+            };
+            done(keychain_set(&svc, &acct, &val, kc.as_deref()).map_err(|code| code.to_string()))
+        }
+        "kc-del" => {
+            let (Some(s), Some(a), Some(k)) = (parts.next(), parts.next(), parts.next()) else {
+                return Err(args());
+            };
+            let (Ok(svc), Ok(acct), Ok(kc)) = (decode_hex(s), decode_hex(a), decode_opt_hex(k))
+            else {
+                return Err(encoding());
+            };
+            done(keychain_delete(&svc, &acct, kc.as_deref()).map_err(|code| code.to_string()))
+        }
+        "ss-get" | "cm-get" => {
+            let (svc, acct) = (text_in(parts.next())?, text_in(parts.next())?);
+            let read = if cmd == "ss-get" {
+                secret_service_get(&svc, &acct)
+            } else {
+                credential_get(&svc, &acct)
+            };
+            kept(read.map_err(failed)?)
+        }
+        "ss-set" => {
+            let (svc, acct) = (text_in(parts.next())?, text_in(parts.next())?);
+            let (label, val) = (text_in(parts.next())?, bytes_in(parts.next())?);
+            done(secret_service_set(&svc, &acct, &label, &val).map_err(failed))
+        }
+        "cm-set" => {
+            let (svc, acct) = (text_in(parts.next())?, text_in(parts.next())?);
+            let val = bytes_in(parts.next())?;
+            done(credential_set(&svc, &acct, &val).map_err(failed))
+        }
+        "ss-del" | "cm-del" => {
+            let (svc, acct) = (text_in(parts.next())?, text_in(parts.next())?);
+            let deleted = if cmd == "ss-del" {
+                secret_service_delete(&svc, &acct)
+            } else {
+                credential_delete(&svc, &acct)
+            };
+            done(deleted.map_err(failed))
+        }
+        _ => Err("unknown command".to_string()),
+    }
+}
+
 pub fn serve_loop<R: BufRead, W: Write>(reader: R, writer: W) -> io::Result<()> {
     let mut out = BufWriter::with_capacity(64 * 1024, writer);
     for line in reader.lines() {
@@ -536,251 +524,13 @@ pub fn serve_loop<R: BufRead, W: Write>(reader: R, writer: W) -> io::Result<()> 
             Err(e) if e.kind() == io::ErrorKind::UnexpectedEof => break,
             Err(e) => return Err(e),
         };
-        let trimmed = line.trim();
-        if trimmed.is_empty() {
-            continue;
-        }
-        let mut parts = trimmed.split_whitespace();
+        let mut parts = line.split_whitespace();
         let Some(cmd) = parts.next() else {
             continue;
         };
-        match cmd {
-            "table" => {
-                let mut pids = Vec::new();
-                let mut bad = false;
-                for tok in parts {
-                    match tok.parse::<i32>() {
-                        Ok(p) => pids.push(p),
-                        Err(_) => {
-                            bad = true;
-                            break;
-                        }
-                    }
-                }
-                if bad {
-                    writeln!(out, "ERR invalid pid")?;
-                } else {
-                    let arg = if pids.is_empty() {
-                        None
-                    } else {
-                        Some(pids.as_slice())
-                    };
-                    match table(arg) {
-                        Ok(rows) => {
-                            writeln!(out, "OK {}", rows.len())?;
-                            for r in rows {
-                                writeln!(out, "{}\t{}\t{}\t{}", r.pid, r.ppid, r.pgid, r.start)?;
-                            }
-                        }
-                        Err(e) => writeln!(out, "ERR {}", clean_single_line(&e.to_string()))?,
-                    }
-                }
-            }
-            "start" => match parts.next().and_then(|s| s.parse::<i32>().ok()) {
-                Some(pid) => match start_now(pid) {
-                    Ok(Some(s)) => writeln!(out, "OK 1\n{}", s)?,
-                    Ok(None) => writeln!(out, "OK 0")?,
-                    Err(e) => writeln!(out, "ERR {}", clean_single_line(&e.to_string()))?,
-                },
-                None => writeln!(out, "ERR invalid pid")?,
-            },
-            "members" => match parts.next().and_then(|s| s.parse::<i32>().ok()) {
-                Some(pgid) => match group_members(pgid) {
-                    Ok(pids) => {
-                        writeln!(out, "OK 1")?;
-                        for (i, pid) in pids.iter().enumerate() {
-                            if i > 0 {
-                                write!(out, " ")?;
-                            }
-                            write!(out, "{}", pid)?;
-                        }
-                        writeln!(out)?;
-                    }
-                    Err(e) => writeln!(out, "ERR {}", clean_single_line(&e.to_string()))?,
-                },
-                None => writeln!(out, "ERR invalid pgid")?,
-            },
-            "cpu" => match parts.next().and_then(|s| s.parse::<i32>().ok()) {
-                Some(pgid) => match group_cpu(pgid) {
-                    Ok(s) => writeln!(out, "OK 1\n{}", s)?,
-                    Err(e) => writeln!(out, "ERR {}", clean_single_line(&e.to_string()))?,
-                },
-                None => writeln!(out, "ERR invalid pgid")?,
-            },
-            "token" => match parts.next().and_then(|s| s.parse::<i32>().ok()) {
-                Some(pid) => match token_of(pid) {
-                    TokenRead::Present(hash) => writeln!(out, "OK 1\nP {}", hash)?,
-                    TokenRead::None => writeln!(out, "OK 1\nN")?,
-                    TokenRead::Unknown => writeln!(out, "OK 1\nU")?,
-                },
-                None => writeln!(out, "ERR invalid pid")?,
-            },
-            "open" => {
-                let exclude = parts.next().and_then(|s| s.parse::<i32>().ok());
-                let dir_hex = parts.next();
-                match (exclude, dir_hex) {
-                    (Some(ex), Some(hex)) => match decode_hex(hex) {
-                        Ok(dir) => match open_under(&dir, ex) {
-                            Ok(rows) => {
-                                writeln!(out, "OK {}", rows.len())?;
-                                for r in rows {
-                                    writeln!(out, "{}\t{}", r.pid, clean_single_line(&r.command))?;
-                                }
-                            }
-                            Err(e) => writeln!(out, "ERR {}", clean_single_line(&e.to_string()))?,
-                        },
-                        Err(msg) => writeln!(out, "ERR {}", msg)?,
-                    },
-                    _ => writeln!(out, "ERR invalid open args")?,
-                }
-            }
-            "pressure" => match memory_pressure() {
-                Ok(level) => writeln!(out, "OK 1\n{}", level.as_str())?,
-                Err(e) => writeln!(out, "ERR {}", clean_single_line(&e.to_string()))?,
-            },
-            "available" => match available_mb() {
-                Ok(Some(mb)) => writeln!(out, "OK 1\n{}", mb)?,
-                Ok(None) => writeln!(out, "OK 0")?,
-                Err(e) => writeln!(out, "ERR {}", clean_single_line(&e.to_string()))?,
-            },
-            "listening" => match parts.next().and_then(|s| s.parse::<u16>().ok()) {
-                Some(port) => match listening(port) {
-                    Ok(pids) => {
-                        writeln!(out, "OK 1")?;
-                        for (i, pid) in pids.iter().enumerate() {
-                            if i > 0 {
-                                write!(out, " ")?;
-                            }
-                            write!(out, "{}", pid)?;
-                        }
-                        writeln!(out)?;
-                    }
-                    Err(e) => writeln!(out, "ERR {}", clean_single_line(&e.to_string()))?,
-                },
-                None => writeln!(out, "ERR invalid port")?,
-            },
-            "mkfifo" => {
-                let mode = parts.next().and_then(|s| u32::from_str_radix(s, 8).ok());
-                let path_hex = parts.next();
-                match (mode, path_hex) {
-                    (Some(m), Some(hex)) => match decode_hex(hex) {
-                        Ok(path) => match mkfifo(&path, m) {
-                            Ok(()) => writeln!(out, "OK 0")?,
-                            Err(e) => writeln!(out, "ERR {}", clean_single_line(&e.to_string()))?,
-                        },
-                        Err(msg) => writeln!(out, "ERR {}", msg)?,
-                    },
-                    _ => writeln!(out, "ERR invalid mkfifo args")?,
-                }
-            }
-            "kc-get" => match (parts.next(), parts.next(), parts.next()) {
-                (Some(s_hex), Some(a_tok), Some(k_tok)) => {
-                    match (
-                        decode_hex(s_hex),
-                        decode_opt_hex(a_tok),
-                        decode_opt_hex(k_tok),
-                    ) {
-                        (Ok(svc), Ok(acct), Ok(kc)) => {
-                            match keychain_get(&svc, acct.as_deref(), kc.as_deref()) {
-                                Ok(Some(bytes)) => writeln!(out, "OK 1\nV {}", encode_hex(&bytes))?,
-                                Ok(None) => writeln!(out, "OK 1\nN")?,
-                                Err(code) => writeln!(out, "ERR {}", code)?,
-                            }
-                        }
-                        _ => writeln!(out, "ERR invalid kc-get encoding")?,
-                    }
-                }
-                _ => writeln!(out, "ERR invalid kc-get args")?,
-            },
-            "kc-set" => match (parts.next(), parts.next(), parts.next(), parts.next()) {
-                (Some(s_hex), Some(a_hex), Some(v_hex), Some(k_tok)) => match (
-                    decode_hex(s_hex),
-                    decode_hex(a_hex),
-                    decode_hex_bytes(v_hex),
-                    decode_opt_hex(k_tok),
-                ) {
-                    (Ok(svc), Ok(acct), Ok(val), Ok(kc)) => {
-                        match keychain_set(&svc, &acct, &val, kc.as_deref()) {
-                            Ok(()) => writeln!(out, "OK 0")?,
-                            Err(code) => writeln!(out, "ERR {}", code)?,
-                        }
-                    }
-                    _ => writeln!(out, "ERR invalid kc-set encoding")?,
-                },
-                _ => writeln!(out, "ERR invalid kc-set args")?,
-            },
-            "kc-del" => match (parts.next(), parts.next(), parts.next()) {
-                (Some(s_hex), Some(a_hex), Some(k_tok)) => {
-                    match (decode_hex(s_hex), decode_hex(a_hex), decode_opt_hex(k_tok)) {
-                        (Ok(svc), Ok(acct), Ok(kc)) => {
-                            match keychain_delete(&svc, &acct, kc.as_deref()) {
-                                Ok(()) => writeln!(out, "OK 0")?,
-                                Err(code) => writeln!(out, "ERR {}", code)?,
-                            }
-                        }
-                        _ => writeln!(out, "ERR invalid kc-del encoding")?,
-                    }
-                }
-                _ => writeln!(out, "ERR invalid kc-del args")?,
-            },
-            "ss-get" => match (parts.next().map(decode_hex), parts.next().map(decode_hex)) {
-                (Some(Ok(svc)), Some(Ok(acct))) => match secret_service_get(&svc, &acct) {
-                    Ok(Some(bytes)) => writeln!(out, "OK 1\nV {}", encode_hex(&bytes))?,
-                    Ok(None) => writeln!(out, "OK 1\nN")?,
-                    Err(e) => writeln!(out, "ERR {}", clean_single_line(&e.to_string()))?,
-                },
-                _ => writeln!(out, "ERR invalid ss-get args")?,
-            },
-            "ss-set" => match (
-                parts.next().map(decode_hex),
-                parts.next().map(decode_hex),
-                parts.next().map(decode_hex),
-                parts.next().map(decode_hex_bytes),
-            ) {
-                (Some(Ok(svc)), Some(Ok(acct)), Some(Ok(label)), Some(Ok(val))) => {
-                    match secret_service_set(&svc, &acct, &label, &val) {
-                        Ok(()) => writeln!(out, "OK 0")?,
-                        Err(e) => writeln!(out, "ERR {}", clean_single_line(&e.to_string()))?,
-                    }
-                }
-                _ => writeln!(out, "ERR invalid ss-set args")?,
-            },
-            "ss-del" => match (parts.next().map(decode_hex), parts.next().map(decode_hex)) {
-                (Some(Ok(svc)), Some(Ok(acct))) => match secret_service_delete(&svc, &acct) {
-                    Ok(()) => writeln!(out, "OK 0")?,
-                    Err(e) => writeln!(out, "ERR {}", clean_single_line(&e.to_string()))?,
-                },
-                _ => writeln!(out, "ERR invalid ss-del args")?,
-            },
-            "cm-get" => match (parts.next().map(decode_hex), parts.next().map(decode_hex)) {
-                (Some(Ok(svc)), Some(Ok(acct))) => match credential_get(&svc, &acct) {
-                    Ok(Some(bytes)) => writeln!(out, "OK 1\nV {}", encode_hex(&bytes))?,
-                    Ok(None) => writeln!(out, "OK 1\nN")?,
-                    Err(e) => writeln!(out, "ERR {}", clean_single_line(&e.to_string()))?,
-                },
-                _ => writeln!(out, "ERR invalid cm-get args")?,
-            },
-            "cm-set" => match (
-                parts.next().map(decode_hex),
-                parts.next().map(decode_hex),
-                parts.next().map(decode_hex_bytes),
-            ) {
-                (Some(Ok(svc)), Some(Ok(acct)), Some(Ok(val))) => {
-                    match credential_set(&svc, &acct, &val) {
-                        Ok(()) => writeln!(out, "OK 0")?,
-                        Err(e) => writeln!(out, "ERR {}", clean_single_line(&e.to_string()))?,
-                    }
-                }
-                _ => writeln!(out, "ERR invalid cm-set args")?,
-            },
-            "cm-del" => match (parts.next().map(decode_hex), parts.next().map(decode_hex)) {
-                (Some(Ok(svc)), Some(Ok(acct))) => match credential_delete(&svc, &acct) {
-                    Ok(()) => writeln!(out, "OK 0")?,
-                    Err(e) => writeln!(out, "ERR {}", clean_single_line(&e.to_string()))?,
-                },
-                _ => writeln!(out, "ERR invalid cm-del args")?,
-            },
-            _ => writeln!(out, "ERR unknown command")?,
+        match answer(cmd, parts) {
+            Ok((lines, text)) => write!(out, "OK {lines}\n{text}")?,
+            Err(why) => writeln!(out, "ERR {why}")?,
         }
         out.flush()?;
     }
@@ -792,15 +542,6 @@ mod tests {
     use super::*;
     use std::net::TcpListener;
     use std::process::{Command, Stdio};
-
-    #[test]
-    fn liveness_distinguishes_eperm_and_esrch() {
-        assert_eq!(process_alive(1), Alive::Alive);
-        let mut child = Command::new("/usr/bin/true").spawn().unwrap();
-        let gone = child.id() as i32;
-        let _ = child.wait();
-        assert_eq!(process_alive(gone), Alive::Dead);
-    }
 
     #[test]
     fn table_and_start_include_self() {

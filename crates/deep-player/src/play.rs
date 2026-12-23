@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 #[cfg(feature = "game2d")]
 use std::rc::Rc;
 
+use deep_canvas::canon::sha256_hex;
 use deep_canvas::registry::Sealed;
 use deep_canvas::schedule::{Options, Scheduler, Session};
 use deep_canvas_motion::program::Program;
@@ -22,7 +23,7 @@ use deep_canvas_physics::occurrence::step_flicks;
 #[cfg(feature = "game2d")]
 use deep_logic::saves::{self, Held};
 #[cfg(feature = "game2d")]
-use deep_logic::world::{track_of, Entry, Record, World};
+use deep_logic::world::{Entry, Record, World};
 #[cfg(feature = "game2d")]
 use deep_physics_rapier::runner::Run;
 use serde_json::{json, Map, Value};
@@ -506,7 +507,7 @@ impl Played {
         let entries: Vec<&Value> = self.track.iter().filter(entered).collect();
         out.insert("entries".into(), json!(entries));
         let track = Value::Array(self.track.clone()).to_string();
-        let hash = deep_canvas::canon::sha256_hex(track.as_bytes());
+        let hash = sha256_hex(track.as_bytes());
         out.insert("track_hash".into(), json!(hash));
         out
     }
@@ -583,13 +584,7 @@ impl Played {
         ) {
             out.extend(read);
         }
-        for (id, c) in self
-            .doc
-            .get("controls")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-        {
+        for (id, c) in deep_canvas::document::entries_in(self.doc.get("controls")) {
             out.insert(format!("controls/{id}/value"), self.control_at(id, c, t));
         }
         out
@@ -604,18 +599,13 @@ impl Played {
     /// The logic items' arrays, `<logic ID>.<name>`.
     #[cfg(feature = "game2d")]
     fn arrays(&self) -> Vec<String> {
-        let items = self.doc.get("items").and_then(Value::as_object);
         let mut out = Vec::new();
-        for (id, item) in items.into_iter().flatten() {
+        for (id, item) in deep_canvas::document::entries_in(self.doc.get("items")) {
             if item.get("kind").and_then(Value::as_str) != Some(deep_logic::module::INTERFACE) {
                 continue;
             }
-            for name in item
-                .pointer("/params/writes")
-                .and_then(Value::as_object)
-                .into_iter()
-                .flatten()
-                .map(|(n, _)| n)
+            for name in
+                deep_canvas::document::entries_in(item.pointer("/params/writes")).map(|(n, _)| n)
             {
                 out.push(format!("{id}.{name}"));
             }
@@ -627,33 +617,13 @@ impl Played {
     /// position's and rotation's parts.
     fn paths(&self) -> Vec<String> {
         let mut out: Vec<String> = Vec::new();
-        for d in self
-            .doc
-            .get("drivers")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-            .map(|(_, d)| d)
-        {
+        for d in deep_canvas::document::entries_in(self.doc.get("drivers")).map(|(_, d)| d) {
             if let Some(t) = d.get("target").and_then(Value::as_str) {
                 out.push(t.to_string());
             }
         }
-        for w in self
-            .doc
-            .get("worlds")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-            .map(|(_, w)| w)
-        {
-            for o in w
-                .get("outputs")
-                .and_then(Value::as_object)
-                .into_iter()
-                .flatten()
-                .map(|(_, o)| o)
-            {
+        for w in deep_canvas::document::entries_in(self.doc.get("worlds")).map(|(_, w)| w) {
+            for o in deep_canvas::document::entries_in(w.get("outputs")).map(|(_, o)| o) {
                 if let Some(to) = o.get("to").and_then(Value::as_str) {
                     out.push(to.to_string());
                 }
@@ -666,11 +636,8 @@ impl Played {
                 None => vec![p],
             })
             .collect();
-        let declared = self.doc.get("data").and_then(Value::as_object);
         out.extend(
-            declared
-                .into_iter()
-                .flatten()
+            deep_canvas::document::entries_in(self.doc.get("data"))
                 .map(|(k, _)| format!("data/{k}")),
         );
         out.sort();
@@ -694,10 +661,7 @@ impl Played {
 impl Played {
     /// The most slots a logic item of the piece declares (Logic: saves); 0 for a piece with no saves.
     pub fn slots(&self) -> i64 {
-        let items = self.doc.get("items").and_then(Value::as_object);
-        items
-            .into_iter()
-            .flatten()
+        deep_canvas::document::entries_in(self.doc.get("items"))
             .filter_map(|(_, i)| i.pointer("/params/saves"))
             .map(|s| s.get("slots").and_then(Value::as_i64).unwrap_or(1))
             .max()
@@ -780,8 +744,7 @@ impl Played {
 /// Whether a logic item of `doc` declares `field` (`carry` or `carry_in`).
 #[cfg(feature = "game2d")]
 pub(crate) fn declares(doc: &Value, field: &str) -> bool {
-    let items = doc.get("items").and_then(Value::as_object);
-    items.into_iter().flatten().any(|(_, i)| {
+    deep_canvas::document::entries_in(doc.get("items")).any(|(_, i)| {
         i["kind"] == deep_logic::module::INTERFACE
             && i.pointer(&format!("/params/{field}")).is_some()
     })
@@ -1014,12 +977,7 @@ fn worlds(
         .cloned()
         .unwrap_or(json!([60, 1]));
     let run = Run::new(None).ok_or_else(|| refusal("the physics runner doesn't start"))?;
-    for (id, world) in form
-        .get("worlds")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (id, world) in deep_canvas::document::entries_in(form.get("worlds")) {
         let w = deep_physics_rapier::bound::expand(Some(form), world)
             .and_then(|d| check(&d, &RAPIER3D, &deep_canvas_physics::roles::TABLE))
             .map_err(|e| {
@@ -1105,15 +1063,8 @@ fn logic(
             (world, via["step"].as_i64().unwrap_or(0))
         }
         None => {
-            let mut world = World::new(
-                piece.clone(),
-                track_of(&entries),
-                false,
-                Default::default(),
-                &mut rec,
-                None,
-            )
-            .map_err(|e| refusal(format!("the logic items don't start: {e}")))?;
+            let mut world = World::fresh(&piece, &entries, false, Default::default(), &mut rec)
+                .map_err(|e| refusal(format!("the logic items don't start: {e}")))?;
             world.held = Some(Vec::new());
             (world, 0)
         }
@@ -1159,15 +1110,6 @@ fn logic(
     })
 }
 
-/// Lower-case hex SHA-256.
-pub fn sha256_hex(bytes: &[u8]) -> String {
-    use sha2::{Digest, Sha256};
-    Sha256::digest(bytes)
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
-}
-
 // The logic module's sets (#1490: game2d and full) run the logic item this test plays.
 #[cfg(all(test, feature = "game2d"))]
 mod tests {
@@ -1195,9 +1137,7 @@ mod tests {
             .collect();
         let sha = sha256_hex(&bytes);
         let read = |s: &str| (s == sha).then(|| bytes.clone());
-        let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
-        let clean = deep_canvas_marks::look::shipped("clean").expect("the clean look");
-        let look = deep_canvas_marks::look::resolve(&clean, &bundled).expect("it resolves");
+        let look = deep_canvas_marks::modules::clean();
         let doc = json!({"format": 1, "profile": "board", "seed": 860, "title": "Back",
             "description": "A counter whose presses a viewer can rewind.", "size": [64, 36],
             "transport": {"span": "2s", "frame_rate": [60, 1]},
@@ -1243,9 +1183,7 @@ mod tests {
     fn a_frame_leaves_out_the_light_policy_which_the_player_never_reads() {
         let sealed: &'static Sealed =
             Box::leak(Box::new(crate::seal::sealed().expect("the sealed set")));
-        let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
-        let clean = deep_canvas_marks::look::shipped("clean").expect("the clean look");
-        let look = deep_canvas_marks::look::resolve(&clean, &bundled).expect("it resolves");
+        let look = deep_canvas_marks::modules::clean();
         let doc = json!({"format": 1, "profile": "scene", "title": "Lamp", "size": [64, 36],
             "camera": "cam", "transport": {"span": "2s"},
             "layers": {"main": {"writer": "author", "title": "Main", "order": "a0"}},
@@ -1275,9 +1213,7 @@ mod tests {
         let bytes = include_bytes!("../../deep-show/gallery/physics_01_ferry.wasm").to_vec();
         let sha = sha256_hex(&bytes);
         let read = |s: &str| (s == sha).then(|| bytes.clone());
-        let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
-        let clean = deep_canvas_marks::look::shipped("clean").expect("the clean look");
-        let look = deep_canvas_marks::look::resolve(&clean, &bundled).expect("it resolves");
+        let look = deep_canvas_marks::modules::clean();
         let doc = json!({"format": 1, "profile": "board", "seed": 1075, "title": "Drop",
             "description": "A ball that falls onto a slab, and a logic item that reads their contact.",
             "size": [64, 36], "transport": {"span": "2s", "frame_rate": [60, 1]},
@@ -1331,9 +1267,7 @@ mod tests {
             .collect();
         let sha = sha256_hex(&bytes);
         let read = |s: &str| (s == sha).then(|| bytes.clone());
-        let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
-        let clean = deep_canvas_marks::look::shipped("clean").expect("the clean look");
-        let look = deep_canvas_marks::look::resolve(&clean, &bundled).expect("it resolves");
+        let look = deep_canvas_marks::modules::clean();
         let doc = json!({"format": 1, "profile": "board", "seed": 5969, "title": "Kept",
             "description": "A counter that keeps a profile and moves a box by its steps.", "size": [64, 36],
             "transport": {"span": "2s", "frame_rate": [60, 1]},

@@ -1,7 +1,5 @@
 use super::app::App;
-use super::element::{
-    AnyElement, Element, ElementId, GlobalElementId, InspectorElementId, IntoElement,
-};
+use super::element::{AnyElement, Element, GlobalElementId, InspectorElementId, IntoElement};
 use super::geometry::{Bounds, Pixels};
 use super::layout::LayoutId;
 use super::window::Window;
@@ -22,10 +20,6 @@ pub struct Banded {
 impl Element for Banded {
     type RequestLayoutState = ();
     type PrepaintState = ();
-
-    fn id(&self) -> Option<ElementId> {
-        None
-    }
 
     fn request_layout(
         &mut self,

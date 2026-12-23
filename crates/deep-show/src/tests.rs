@@ -1,5 +1,17 @@
 use super::*;
 
+pub(crate) fn sealed(build: BuildSet) -> deep_canvas::registry::Sealed {
+    let held = modules(build).into_iter();
+    let registry = held.fold(Registry::new(build), Registry::with);
+    registry.seal().expect("seals")
+}
+
+pub(crate) fn shipped() -> deep_canvas::registry::Sealed {
+    assemble(BuildSet::Full, modules(BuildSet::Full))
+        .seal()
+        .expect("the shipped set seals")
+}
+
 /// The core alone, sealed with no faults. `seal()` is not called: the seal-count test counts its runs.
 fn startup() -> Startup {
     startup_of(deep_canvas::registry::core())

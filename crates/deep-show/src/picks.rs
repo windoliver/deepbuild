@@ -195,10 +195,7 @@ pub struct LogicCall {
 }
 
 fn corpus_call(c: &Map<String, Value>) -> Option<LogicCall> {
-    let tree = match c.get("tree") {
-        None => None,
-        Some(tree) => Some(tree.as_str()?.to_string()),
-    };
+    let tree = crate::optional(c.get("tree"), |tree| Some(tree.as_str()?.to_string()))?;
     Some(LogicCall {
         doc: String::new(),
         steps: 1,
@@ -233,45 +230,28 @@ pub fn parse(c: &Map<String, Value>) -> Option<LogicCall> {
     if c.get("call").and_then(Value::as_str) == Some("corpus_run") {
         return corpus_call(c);
     }
-    let check = match c.get("check") {
-        None => None,
-        Some(v) => Some(
-            [
-                "logic.determinism",
-                "logic.budget",
-                "logic.tuning",
-                "prompt.agree",
-                "input.replay",
-            ]
-            .into_iter()
-            .find(|k| v.as_str() == Some(*k))?,
-        ),
-    };
+    let check = crate::optional(c.get("check"), |v| {
+        [
+            "logic.determinism",
+            "logic.budget",
+            "logic.tuning",
+            "prompt.agree",
+            "input.replay",
+        ]
+        .into_iter()
+        .find(|k| v.as_str() == Some(*k))
+    })?;
     let steps = c
         .get("steps")?
         .as_i64()
         .filter(|n| (1..=100_000).contains(n))?;
-    let seeks = match c.get("seeks") {
-        None => Vec::new(),
-        Some(v) => v
-            .as_array()?
-            .iter()
-            .map(|s| s.get("to")?.as_i64().filter(|k| (0..steps).contains(k)))
-            .collect::<Option<_>>()?,
-    };
-    let at_times = match c.get("at_times") {
-        None => None,
-        Some(v) => Some(
-            v.as_array()?
-                .iter()
-                .map(Value::as_f64)
-                .collect::<Option<_>>()?,
-        ),
-    };
-    let track = match c.get("track") {
-        None => None,
-        Some(t) => Some(t.as_array()?.clone()),
-    };
+    let seeks = crate::listed(c.get("seeks"), |s| {
+        s.get("to")?.as_i64().filter(|k| (0..steps).contains(k))
+    })?;
+    let at_times = crate::optional(c.get("at_times"), |v| {
+        v.as_array()?.iter().map(Value::as_f64).collect()
+    })?;
+    let track = crate::optional(c.get("track"), |t| Some(t.as_array()?.clone()))?;
     let web = match c.get("compare") {
         None => None,
         Some(v) if v.as_str() == Some("web") => Some(c.get("web").cloned()),
@@ -554,15 +534,7 @@ impl Hub<'_> {
             .and_then(|s| s.scope.time())
             .unwrap_or(self.now);
         if dead {
-            for item in doc["items"]
-                .as_object_mut()
-                .into_iter()
-                .flat_map(|i| i.values_mut())
-            {
-                if let Some(p) = item.get_mut("params").and_then(Value::as_object_mut) {
-                    p.remove("alive");
-                }
-            }
+            crate::spatial::drop_alive(&mut doc);
         }
         self.row_boxes(&doc, t)
     }

@@ -3,7 +3,9 @@
 //! children evaluated at t − k × lag through the same pure evaluation as the frame, so a seek
 //! draws exactly what a play does and nothing is kept between frames.
 
+use deep_canvas::document::entries_in;
 use deep_canvas::grammar::{Time, TimeContext};
+use deep_canvas_marks::scene::is_under;
 use serde_json::{json, Map, Value};
 
 use crate::doc::Refused;
@@ -19,34 +21,12 @@ fn time_of(v: Option<&Value>, ctx: &TimeContext) -> Option<i64> {
     Some(sign * Time::parse(unsigned).ok()?.resolve(ctx).ok()?)
 }
 
-fn is_under(items: &Map<String, Value>, id: &str, root: &str) -> bool {
-    let mut at = Some(id);
-    for _ in 0..=items.len() {
-        match at {
-            Some(a) if a == root => return true,
-            Some(a) => {
-                at = items
-                    .get(a)
-                    .and_then(|i| i.get("parent"))
-                    .and_then(Value::as_str)
-            }
-            None => return false,
-        }
-    }
-    false
-}
-
 /// #538: refuses a flip whose array isn't `<logic>.<name>[index]` or whose map isn't value →
 /// child ID. Whether the build fills the array and the document writes it is the host's column
 /// view's to say (`module_missing`, `ref_unresolved`), never this module's: it reads the array
 /// through the core's view and doesn't depend on the logic module.
 pub(crate) fn check(doc: &Map<String, Value>) -> Result<(), Refused> {
-    for (id, item) in doc
-        .get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (id, item) in entries_in(doc.get("items")) {
         let Some(flip) = item
             .pointer("/params/flip")
             .filter(|f| f.get("array").is_some())
@@ -58,19 +38,11 @@ pub(crate) fn check(doc: &Map<String, Value>) -> Result<(), Refused> {
             .as_str()
             .and_then(deep_canvas::columns::element_path);
         if path.is_none() {
-            return Err(Refused {
-                code: "ref_unresolved",
-                path: format!("{at}/array"),
-                detail: None,
-            });
+            return Err(Refused::new("ref_unresolved", format!("{at}/array")));
         }
         let map = flip.get("map").and_then(Value::as_object);
         if map.is_none_or(|m| m.values().any(|c| !c.is_string())) {
-            return Err(Refused {
-                code: "out_of_range",
-                path: format!("{at}/map"),
-                detail: None,
-            });
+            return Err(Refused::new("out_of_range", format!("{at}/map")));
         }
     }
     Ok(())
@@ -88,12 +60,7 @@ fn mapped_child(flip: &Value, value: f64) -> Option<&str> {
 /// `arrays`, so a seek raises what a play does.
 pub fn unmapped(doc: &Value, at: Option<i64>) -> Vec<deep_canvas::document::Issue> {
     let mut out = Vec::new();
-    for (id, item) in doc
-        .get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (id, item) in entries_in(doc.get("items")) {
         let Some(flip) = item
             .pointer("/params/flip")
             .filter(|f| f.get("array").is_some())
@@ -136,15 +103,11 @@ pub fn unmapped(doc: &Value, at: Option<i64>) -> Vec<deep_canvas::document::Issu
 fn draws_once(doc: &Map<String, Value>, id: &str, item: &Value) -> bool {
     let own = format!("items/{id}/");
     let targets = |key: &str| {
-        doc.get(key)
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-            .any(|(_, b)| {
-                b.get("target")
-                    .and_then(Value::as_str)
-                    .is_some_and(|t| t.starts_with(&own))
-            })
+        entries_in(doc.get(key)).any(|(_, b)| {
+            b.get("target")
+                .and_then(Value::as_str)
+                .is_some_and(|t| t.starts_with(&own))
+        })
     };
     targets("status_bindings")
         || targets("bound_values")
@@ -405,11 +368,7 @@ fn flip_op(v: &mut deep_canvas::schedule::View<'_>) -> Result<(), deep_canvas::s
         }
     }
     let hidden = child != Some(id);
-    let edits = hidden.then(|| Edit {
-        add: false,
-        path: vec!["visible".into()],
-        value: Datum::Bool(false),
-    });
+    let edits = hidden.then(|| Edit::set(vec!["visible".into()], Datum::Bool(false)));
     v.write(
         "motion.flip",
         Val::typed(Edits(edits.into_iter().collect())),

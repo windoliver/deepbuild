@@ -11,6 +11,13 @@ pub enum Orientation {
 }
 
 impl Orientation {
+    pub fn shown(self, [w, h]: [u32; 2]) -> [u32; 2] {
+        match self {
+            Self::Rotate90 | Self::Rotate270 | Self::Rotate90FlipH | Self::Rotate270FlipH => [h, w],
+            _ => [w, h],
+        }
+    }
+
     pub fn from_exif(exif_orientation: u8) -> Option<Self> {
         match exif_orientation {
             1 => Some(Self::NoTransforms),

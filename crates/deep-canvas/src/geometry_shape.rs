@@ -3,6 +3,7 @@
 //! after joining positions within 1e-6 of its bounds diagonal, never by how they were built. Every
 //! count comes from sorting, never hashing, so a reading is the same on every machine.
 
+use crate::camera::{cross, dot, sub};
 use crate::ops::{atan2, sqrt};
 
 pub type V3 = [f64; 3];
@@ -37,27 +38,11 @@ pub struct Planted {
     pub boxes: bool,
 }
 
-fn sub(a: V3, b: V3) -> V3 {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-
-fn dot(a: V3, b: V3) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-
-fn cross(a: V3, b: V3) -> V3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
-}
-
 /// The box around `points`, `[lo, hi]`.
-pub fn bounds(points: &[V3]) -> [V3; 2] {
-    let mut b = [[f64::INFINITY; 3], [f64::NEG_INFINITY; 3]];
+pub fn bounds<'a, const N: usize>(points: impl IntoIterator<Item = &'a [f64; N]>) -> [[f64; N]; 2] {
+    let mut b = [[f64::INFINITY; N], [f64::NEG_INFINITY; N]];
     for p in points {
-        for k in 0..3 {
+        for k in 0..N {
             b[0][k] = b[0][k].min(p[k]);
             b[1][k] = b[1][k].max(p[k]);
         }

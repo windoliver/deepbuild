@@ -1,24 +1,10 @@
-use std::io::Write;
-use std::path::Path;
-use std::process::{Command, Stdio};
+mod common;
 
 use serde_json::{json, Value};
-use sha2::{Digest, Sha256};
 
 const DOC: &str = "01JB4867H0000000000000000A";
 const SIZE: u32 = 128;
 const LOOK: &str = include_str!("../../deep-canvas-marks/looks/notebook_pencil.json");
-
-fn put(root: &Path, bytes: &[u8]) -> String {
-    let sha: String = Sha256::digest(bytes)
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect();
-    let dir = root.join(&sha[..2]);
-    std::fs::create_dir_all(&dir).expect("the store's folder");
-    std::fs::write(dir.join(&sha[2..]), bytes).expect("the file is kept");
-    sha
-}
 
 fn shown_under_the_pencil_look(
     kind: &str,
@@ -46,9 +32,8 @@ fn shown_under(
     at: Value,
     eye: f64,
 ) -> (Value, Option<image::RgbImage>) {
-    let root =
-        std::env::temp_dir().join(format!("deep-show-hatched-{name}-{}", std::process::id()));
-    let sha = put(&root, look.as_bytes());
+    let store = common::Store::new(&format!("hatched-{name}"));
+    let sha = common::put(&store.0, look.as_bytes());
     let item = |kind: &str, order: &str, params: Value| json!({"id": order, "name": order, "kind": kind, "order": order, "params": params});
     let mut jar = item(kind, "jar", params);
     jar["material"] = json!("m_p");
@@ -75,42 +60,30 @@ fn shown_under(
     if let Some(exposure) = lights.pointer("/sun/exposure") {
         document["items"]["cam"]["params"]["exposure"] = exposure.clone();
     }
-    let scenario = json!({
-        "evidence": root,
-        "sessions": {"sess-alpha": {"thread": "thread-alpha", "name": "Alpha", "process": {"pid": 4100, "start": 1000}}},
-        "panels": {"main": {"rect": [0, 0, 800, 600]}},
-        "docs": {DOC: {"panel": "main"}},
-        "calls": [{"call": "deep_show", "session": "sess-alpha", "doc": DOC, "document": document,
-                   "size": [SIZE, SIZE], "include": ["issues", "pixels"]}],
-    });
-    let mut child = Command::new(env!("CARGO_BIN_EXE_deep-show"))
-        .arg("run")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .expect("deep-show starts");
-    writeln!(child.stdin.take().expect("stdin"), "{scenario}").expect("written");
-    let out = child.wait_with_output().expect("deep-show exits");
-    let answer: Value = serde_json::from_slice(&out.stdout).expect("one JSON line");
-    let reply = answer["replies"][0].clone();
-    let frame = reply["snapshots"][0]["sha256"].as_str().map(|sha| {
-        let png = std::fs::read(root.join(&sha[..2]).join(&sha[2..])).expect("the snapshot");
-        if let Some(dir) = std::env::var_os("DEEP_SHOW_HATCH_OUT") {
-            let _ = std::fs::create_dir_all(&dir);
-            let _ = std::fs::write(Path::new(&dir).join(format!("{name}.png")), &png);
-        }
-        image::load_from_memory(&png).expect("a PNG").to_rgb8()
-    });
-    let _ = std::fs::remove_dir_all(&root);
+    let calls = json!([{"call": "deep_show", "session": "sess-alpha", "doc": DOC, "document": document,
+                        "size": [SIZE, SIZE], "include": ["issues", "pixels"]}]);
+    let reply = common::replies(&common::scenario(&store.0, &[DOC], calls)).remove(0);
+    let sha = reply["snapshots"][0]["sha256"].as_str();
+    let frame = sha.map(|sha| common::picture(&store.0, sha).to_rgb8());
     (reply, frame)
+}
+
+fn hatched_box() -> Value {
+    json!({"size": [0.08, 0.11, 0.08], "paint": {"fill": {"fill": "fill", "role": "ink"}}})
+}
+
+fn sun_and_sky() -> Value {
+    json!({
+        "sun": {"kind": "light.sun@1", "exposure": 3.1, "params": {"illuminance": 30, "temperature": 5400}},
+        "sky": {"kind": "sky@1", "params": {"top": "#f3f1ec", "low": "#e9e6df", "ambient_top": [0.62, 0.63, 0.66], "ambient_low": [0.42, 0.42, 0.42]}},
+    })
 }
 
 fn luma(p: &image::Rgb<u8>) -> f64 {
     0.2126 * f64::from(p.0[0]) + 0.7152 * f64::from(p.0[1]) + 0.0722 * f64::from(p.0[2])
 }
 
-fn jar_lumas(kind: &str, params: Value, name: &str, lights: Value) -> Vec<f64> {
-    let (reply, frame) = shown_under_the_pencil_look(kind, params, name, lights);
+fn jar_lumas((reply, frame): (Value, Option<image::RgbImage>)) -> Vec<f64> {
     assert_eq!(reply["outcome"], "presented", "{reply}");
     let frame = frame.unwrap_or_else(|| panic!("a frame is drawn: {reply}"));
     (44..84)
@@ -120,7 +93,7 @@ fn jar_lumas(kind: &str, params: Value, name: &str, lights: Value) -> Vec<f64> {
 }
 
 fn assert_light_with_hatching(kind: &str, params: Value, name: &str, lights: Value) {
-    let lumas = jar_lumas(kind, params, name, lights);
+    let lumas = jar_lumas(shown_under_the_pencil_look(kind, params, name, lights));
     let light = lumas.iter().filter(|l| **l > 150.0).count();
     let lines = lumas.iter().filter(|l| **l < 120.0).count();
     assert!(
@@ -147,25 +120,12 @@ fn a_lathe_with_a_hatch_fill_draws_its_material_hatched_not_black() {
 
 #[test]
 fn a_box_with_a_hatch_fill_draws_its_material_hatched_not_black() {
-    assert_light_with_hatching(
-        "mark.box@1",
-        json!({"size": [0.08, 0.11, 0.08], "paint": {"fill": {"fill": "fill", "role": "ink"}}}),
-        "box",
-        json!({}),
-    );
+    assert_light_with_hatching("mark.box@1", hatched_box(), "box", json!({}));
 }
 
 #[test]
 fn a_hatched_box_under_a_sun_and_the_cameras_exposure_stays_light_with_ink_lines() {
-    assert_light_with_hatching(
-        "mark.box@1",
-        json!({"size": [0.08, 0.11, 0.08], "paint": {"fill": {"fill": "fill", "role": "ink"}}}),
-        "box_lit",
-        json!({
-            "sun": {"kind": "light.sun@1", "exposure": 3.1, "params": {"illuminance": 30, "temperature": 5400}},
-            "sky": {"kind": "sky@1", "params": {"top": "#f3f1ec", "low": "#e9e6df", "ambient_top": [0.62, 0.63, 0.66], "ambient_low": [0.42, 0.42, 0.42]}},
-        }),
-    );
+    assert_light_with_hatching("mark.box@1", hatched_box(), "box_lit", sun_and_sky());
 }
 
 #[test]
@@ -193,24 +153,15 @@ fn a_hatch_by_tone_under_a_sun_and_the_cameras_exposure_draws_its_bands_on_a_tur
     let mut look: Value = serde_json::from_str(LOOK).expect("the shipped look");
     look["fills"]["fill"] =
         json!({"kind": "hatch", "seed": "item", "by_tone": [{"below": 0.95, "passes": 1}]});
-    let (reply, frame) = shown_under(
+    let lumas = jar_lumas(shown_under(
         &look.to_string(),
         "mark.box@1",
-        json!({"size": [0.08, 0.11, 0.08], "paint": {"fill": {"fill": "fill", "role": "ink"}}}),
+        hatched_box(),
         "box_by_tone",
-        json!({
-            "sun": {"kind": "light.sun@1", "exposure": 3.1, "params": {"illuminance": 30, "temperature": 5400}},
-            "sky": {"kind": "sky@1", "params": {"top": "#f3f1ec", "low": "#e9e6df", "ambient_top": [0.62, 0.63, 0.66], "ambient_low": [0.42, 0.42, 0.42]}},
-        }),
+        sun_and_sky(),
         json!({"pos": [0, 0.055, 0], "rot": [0, 35, 0]}),
         0.32,
-    );
-    assert_eq!(reply["outcome"], "presented", "{reply}");
-    let frame = frame.unwrap_or_else(|| panic!("a frame is drawn: {reply}"));
-    let lumas: Vec<f64> = (44..84)
-        .flat_map(|y| (54..74).map(move |x| (x, y)))
-        .map(|(x, y)| luma(frame.get_pixel(x, y)))
-        .collect();
+    ));
     let lines = lumas.iter().filter(|l| **l < 120.0).count();
     assert!(
         lines * 20 > lumas.len(),
@@ -223,7 +174,7 @@ fn stripe_period_px(eye: f64, name: &str) -> f64 {
     let (reply, frame) = shown_under(
         LOOK,
         "mark.box@1",
-        json!({"size": [0.08, 0.11, 0.08], "paint": {"fill": {"fill": "fill", "role": "ink"}}}),
+        hatched_box(),
         name,
         json!({}),
         json!({"pos": [0, 0.055, 0]}),

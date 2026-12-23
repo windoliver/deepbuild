@@ -262,16 +262,9 @@ fn render(
         }
     }
     let src = backdrop(size[0], size[1]);
-    let env = Env {
-        t: 0.0,
-        seed: 0,
-        clip: [0.0; 16],
-        inverse_clip: [0.0; 16],
-        eye: [0.0; 4],
-        inputs: interp::inputs(&op.checked, &named, &BTreeMap::new()),
-        textures: BTreeMap::from([("src".to_string(), &src)]),
-        normals: [[0.0; 3]; 3],
-    };
+    let inputs = interp::inputs(&op.checked, &named, &BTreeMap::new());
+    let textures = BTreeMap::from([("src".to_string(), &src)]);
+    let env = Env::new(0.0, 0, inputs, textures);
     let out = interp::pass(&op.checked, &env, size)?;
     Ok(out
         .px

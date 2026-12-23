@@ -216,7 +216,7 @@ impl Hub<'_> {
             };
         }
         let at = field.unwrap_or_else(|| "maps".into());
-        let path = root.join(&sha[..2]).join(&sha[2..]);
+        let path = crate::evidence::file_of(&root, sha);
         let out = std::env::temp_dir().join(format!(
             "{}-{sha}-{role}",
             crate::evidence::own("deep-show-map")

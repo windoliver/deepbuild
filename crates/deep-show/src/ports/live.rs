@@ -148,12 +148,7 @@ impl Hub<'_> {
         let mut piece = deep_play::logic::piece_json(form).ok_or_else(gone)?;
         deep_play::fires::expand(form, &mut piece).map_err(|i| i.to_json())?;
         let mut assets = self.assets_of(&piece, &[]);
-        for item in piece["items"]
-            .as_object()
-            .into_iter()
-            .flatten()
-            .map(|(_, i)| i)
-        {
+        for item in entries_in(piece.get("items")).map(|(_, i)| i) {
             for (_, t) in item["params"]["live"].as_object().into_iter().flatten() {
                 if let Some(sha) = t["fallback"].as_str() {
                     let bytes = crate::evidence::read(&self.scenario.evidence, sha)

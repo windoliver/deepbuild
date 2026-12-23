@@ -420,10 +420,9 @@ fn rows_of(spec: &TableSpec, source: &Source) -> Result<Rows, Value> {
         parents.push(parent);
         values.push(vals);
     }
-    let mut seen = std::collections::HashMap::new();
+    let mut index = std::collections::HashMap::new();
     for (i, id) in ids.iter().enumerate() {
-        if let Some(first) = seen.insert(id.as_str(), i) {
-            let _ = first;
+        if index.insert(id.as_str(), i).is_some() {
             return Err(refused(
                 "duplicate_id",
                 format!("table `{}` holds the ID `{id}` twice", spec.name),
@@ -433,11 +432,6 @@ fn rows_of(spec: &TableSpec, source: &Source) -> Result<Rows, Value> {
     }
     // Inheritance resolves first: a row takes its parent's value for every column it leaves
     // empty, its parent resolved before it; a cycle is refused, naming its rows.
-    let index: std::collections::HashMap<&str, usize> = ids
-        .iter()
-        .enumerate()
-        .map(|(i, s)| (s.as_str(), i))
-        .collect();
     let mut resolved: Vec<Option<Vec<Option<Val>>>> = vec![None; ids.len()];
     for start in 0..ids.len() {
         let mut chain = Vec::new();
@@ -514,12 +508,7 @@ fn collisions<'a>(
             if other != n {
                 let mut both = [other, n];
                 both.sort();
-                let field = match code_of {
-                    "tables" => "tables",
-                    "columns" => "columns",
-                    _ => "ids",
-                };
-                let mut extra = json!({field: both, "hash": h});
+                let mut extra = json!({code_of: both, "hash": h});
                 if let Some(t) = table {
                     extra["table"] = json!(t);
                 }

@@ -18,7 +18,9 @@ use serde_json::{json, Map, Value};
 
 use crate::arrays::{self, Reader};
 use crate::cut::{quat, rotated, MAX_ELEMENTS};
-use crate::scene::{local_of, matmul, Affine3, Assets, Layer3, Material, Refused, Shape, Solid};
+use crate::scene::{
+    bad, local_of, matmul, refused, Affine3, Assets, Layer3, Material, Refused, Shape, Solid,
+};
 use crate::spec::P;
 
 /// An instancer's columns that may read an array, besides its `attrs`. #552: `seen` holds bit i
@@ -358,10 +360,9 @@ fn rig_of(
         .unwrap_or(0);
     match crate::gltf::rig(&bytes, scene as usize) {
         Ok(rig) => Ok(Some(rig)),
-        Err(fault) if crate::gltf::code(&fault) == "node_two_parents" => Err(Refused {
-            code: "node_two_parents",
-            path: format!("items/{proto}/{fault}"),
-        }),
+        Err(fault) if crate::gltf::code(&fault) == "node_two_parents" => {
+            refused("node_two_parents", format!("items/{proto}/{fault}"))
+        }
         Err(_) => Ok(None),
     }
 }
@@ -435,10 +436,7 @@ fn each_unit<V: FnMut(Unit, bool)>(
     params: &Value,
     ready: impl FnOnce(usize) -> Result<V, Refused>,
 ) -> Result<usize, Refused> {
-    let missing = |c: &str| Refused {
-        code: "bad_column",
-        path: format!("items/{id}/params/{c}"),
-    };
+    let missing = |c: &str| bad("bad_column", format!("items/{id}/params/{c}"));
     let n = cols
         .get("live")
         .ok_or_else(|| missing("live"))?
@@ -520,8 +518,7 @@ pub fn seed(doc_seed: u64, slot: u32, gen: u32) -> u64 {
     h.bytes(&doc_seed.to_le_bytes());
     h.bytes(&slot.to_le_bytes());
     h.bytes(&gen.to_le_bytes());
-    let k = h.finish().0;
-    u64::from_le_bytes([k[0], k[1], k[2], k[3], k[4], k[5], k[6], k[7]])
+    crate::geom::first_word(h.finish().0)
 }
 
 /// Where a fed instancer's solids go: the scene's batches, its layer (its solids, and its batches
@@ -593,19 +590,15 @@ pub(crate) fn place<'a>(
             .iter()
             .find(|(node, ..)| !rigs.iter().flatten().any(|r| r.contains_key(node)))
         {
-            return Err(Refused {
-                code: "ref_unresolved",
-                path: format!("items/{id}/params/parts/{node}"),
-            });
+            return refused("ref_unresolved", format!("items/{id}/params/parts/{node}"));
         }
         let seed = deep_canvas::document::seed(map);
         let cycle = crate::cycle::Spec::read(id, params, seed)?;
         let mut batch_of: Vec<Vec<u32>> = Vec::with_capacity(of.len());
         for p in of {
-            let solids = protos.get(p).ok_or_else(|| Refused {
-                code: "ref_unresolved",
-                path: path.clone(),
-            })?;
+            let solids = protos
+                .get(p)
+                .ok_or_else(|| bad("ref_unresolved", path.clone()))?;
             let mut ids = Vec::with_capacity(solids.len());
             for s in solids {
                 batches_all.push((id, s.shape, s.material.as_deref().copied()));

@@ -61,7 +61,7 @@ pub enum Jump {
 }
 
 impl Jump {
-    pub fn parse(name: &str) -> Option<Jump> {
+    pub fn named(name: &str) -> Option<Jump> {
         Some(match name {
             "start" => Jump::Start,
             "end" => Jump::End,

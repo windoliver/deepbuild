@@ -15,14 +15,14 @@ pub enum Scope {
 }
 
 impl Scope {
-    pub fn named(word: &str) -> Option<Scope> {
-        match word {
-            "all" => Some(Scope::All),
-            "owner" => Some(Scope::Owner),
-            "team" => Some(Scope::Team),
-            "spatial" => Some(Scope::Spatial),
-            _ => None,
-        }
+    pub fn named(name: &str) -> Option<Scope> {
+        Some(match name {
+            "all" => Scope::All,
+            "owner" => Scope::Owner,
+            "team" => Scope::Team,
+            "spatial" => Scope::Spatial,
+            _ => return None,
+        })
     }
 }
 

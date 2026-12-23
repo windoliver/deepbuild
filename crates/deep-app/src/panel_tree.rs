@@ -1,3 +1,4 @@
+pub use deep_panel_runtime::rules::{color, number, text};
 pub use deep_panel_runtime::{Node, Value};
 use serde_json::json;
 
@@ -101,28 +102,6 @@ fn texts_at(node: &Node, found: &mut Vec<String>) {
     for child in &node.children {
         texts_at(child, found);
     }
-}
-
-pub fn text<'a>(node: &'a Node, name: &str) -> Option<&'a str> {
-    match node.op(name) {
-        Some(Value::Text(text)) => Some(text),
-        _ => None,
-    }
-}
-
-pub fn number(value: &Value) -> Option<f32> {
-    match value {
-        Value::Number(number) => Some(*number as f32).filter(|number| number.is_finite()),
-        _ => None,
-    }
-}
-
-pub fn color(value: &Value) -> Option<u32> {
-    let Value::Text(hex) = value else {
-        return None;
-    };
-    let digits = hex.strip_prefix('#').filter(|digits| digits.len() == 6)?;
-    u32::from_str_radix(digits, 16).ok()
 }
 
 pub fn refused_op(op: &serde_json::Value) -> String {

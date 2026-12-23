@@ -14,7 +14,7 @@ use std::sync::Arc;
 use serde_json::{json, Map, Value};
 
 use deep_canvas::color::{srgb_decode, srgb_encode};
-use deep_canvas::document::STATUS_ROLE;
+use deep_canvas::document::{elements_in, entries_in, STATUS_ROLE};
 use deep_canvas::ops;
 
 use crate::place::Place;
@@ -376,10 +376,7 @@ pub fn ranges(doc: &Map<String, Value>) -> Vec<Problem> {
                 out.push(problem(id, format!("{base}/ambient"), a));
             }
         }
-        let lights = item
-            .pointer("/params/light/lights")
-            .and_then(Value::as_array);
-        for (k, l) in lights.into_iter().flatten().enumerate() {
+        for (k, l) in elements_in(item.pointer("/params/light/lights")).enumerate() {
             if let Some(r) = l.get("range").filter(|r| outside("range", r)) {
                 out.push(problem(id, format!("{base}/lights/{k}/range"), r));
             }
@@ -434,7 +431,7 @@ pub(crate) fn read(
         return Ok(None);
     };
     let base = format!("items/{id}/params/light");
-    let bad = |code: &'static str, path: String| Err(Refused { code, path });
+    let bad = |code: &'static str, path: String| Err(Refused::new(code, path));
     let Some(light) = light.as_object() else {
         return bad("bad_doc", base);
     };
@@ -491,10 +488,7 @@ pub(crate) fn read(
         };
         let energy = match l.get("energy") {
             None | Some(Value::Null) => 1.0,
-            v => num(v).ok_or(Refused {
-                code: "out_of_range",
-                path: path("energy"),
-            })?,
+            v => num(v).ok_or(Refused::new("out_of_range", path("energy")))?,
         };
         let Some(Value::String(role)) = l.get("color") else {
             return bad("bad_paint", path("color"));
@@ -540,10 +534,7 @@ pub(crate) fn read(
 
 /// The items a status binding paints: never lit, whatever their fields say.
 pub(crate) fn status_bound(doc: &Map<String, Value>) -> BTreeSet<String> {
-    doc.get("status_bindings")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
+    entries_in(doc.get("status_bindings"))
         .filter_map(|(_, b)| b.get("target").and_then(Value::as_str))
         .filter_map(|t| t.strip_prefix("items/")?.split('/').next())
         .map(str::to_string)
@@ -638,11 +629,7 @@ pub fn group_of(scope_item: &str) -> Option<&str> {
 /// `path` surface reports of the group. `None` for a group with no `light`.
 pub fn evaluated(item: &Value) -> Option<Value> {
     let light = item.pointer("/params/light").filter(|l| !l.is_null())?;
-    let lights: Vec<Value> = light
-        .get("lights")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
+    let lights: Vec<Value> = elements_in(light.get("lights"))
         .map(|l| {
             let energy = l.get("energy").filter(|e| !e.is_null()).cloned();
             let energy = energy.unwrap_or(json!(1.0));

@@ -1,11 +1,8 @@
 use super::*;
+use deep_canvas::document::entries_in;
 
 pub(super) fn assemblies_read(doc: &Map<String, Value>) -> std::collections::BTreeSet<String> {
-    let items = doc
-        .get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten();
+    let items = entries_in(doc.get("items"));
     let templates = items.filter_map(|(_, item)| item.pointer("/params/template")?.as_str());
     let slots = templates.flat_map(|t| deep_canvas::template::parts(t).unwrap_or_default());
     slots

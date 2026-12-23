@@ -432,9 +432,9 @@ fn animations(
                             (path.filter(|_| target.is_some()), output)
                         {
                             let f = format_of(acc);
+                            let cubic = sampler.get("interpolation").and_then(Value::as_str)
+                                == Some("CUBICSPLINE");
                             if path == "rotation" && f.kind == "VEC4" {
-                                let cubic = sampler.get("interpolation").and_then(Value::as_str)
-                                    == Some("CUBICSPLINE");
                                 checks.push(Check {
                                     accessor: o,
                                     kind: Data::Quaternion { cubic },
@@ -448,8 +448,6 @@ fn animations(
                                 ));
                             }
                             let input = index(sampler, "input").and_then(|i| accessors.get(i));
-                            let cubic = sampler.get("interpolation").and_then(Value::as_str)
-                                == Some("CUBICSPLINE");
                             if let Some(input) = input {
                                 let mut want = index(input, "count").unwrap_or(0);
                                 if cubic {
@@ -579,25 +577,20 @@ fn data(
         let Ok(rows) = accessor_in(doc, bin, ext, check.accessor, width) else {
             continue;
         };
+        let mut fault = |e: usize, code: &'static str| {
+            found.push((check.accessor, e, (code, check.at.clone())));
+        };
         match check.kind {
             Data::Input => {
                 let mut last = 0.0;
                 for (e, r) in rows.iter().enumerate() {
                     let v = r[0];
                     if v < 0.0 {
-                        found.push((
-                            check.accessor,
-                            e,
-                            ("ACCESSOR_ANIMATION_INPUT_NEGATIVE", check.at.clone()),
-                        ));
+                        fault(e, "ACCESSOR_ANIMATION_INPUT_NEGATIVE");
                         continue;
                     }
                     if e != 0 && v <= last {
-                        found.push((
-                            check.accessor,
-                            e,
-                            ("ACCESSOR_ANIMATION_INPUT_NON_INCREASING", check.at.clone()),
-                        ));
+                        fault(e, "ACCESSOR_ANIMATION_INPUT_NON_INCREASING");
                     }
                     last = v;
                 }
@@ -609,14 +602,10 @@ fn data(
                     }
                     let len = deep_canvas::ops::sqrt(q.iter().map(|x| x * x).sum());
                     if (len - 1.0).abs() > QUATERNION_SLACK {
-                        found.push((
-                            check.accessor,
+                        fault(
                             e,
-                            (
-                                "ACCESSOR_ANIMATION_SAMPLER_OUTPUT_NON_NORMALIZED_QUATERNION",
-                                check.at.clone(),
-                            ),
-                        ));
+                            "ACCESSOR_ANIMATION_SAMPLER_OUTPUT_NON_NORMALIZED_QUATERNION",
+                        );
                     }
                 }
             }
@@ -624,11 +613,7 @@ fn data(
                 for (e, m) in rows.iter().enumerate() {
                     for (k, want) in [(3, 0.0), (7, 0.0), (11, 0.0), (15, 1.0)] {
                         if m[k] != want {
-                            found.push((
-                                check.accessor,
-                                e,
-                                ("ACCESSOR_INVALID_IBM", check.at.clone()),
-                            ));
+                            fault(e, "ACCESSOR_INVALID_IBM");
                         }
                     }
                 }

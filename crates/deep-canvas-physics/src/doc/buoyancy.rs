@@ -22,25 +22,20 @@ impl Reader {
             "flow",
         ];
         let m = &self.obj(fields, p, &keys);
-        let pp = join(p, "fluid_plane");
-        let plane = &self.obj(
-            m.get("fluid_plane").unwrap_or(&Value::Null),
-            &pp,
-            &["point", "normal"],
-        );
+        let (pp, plane) = &self.part(m, "fluid_plane", p, &["point", "normal"]);
         let up = [0.0, 1.0, 0.0];
-        let n = self.vec3(plane, "normal", &pp, up);
+        let n = self.vec3(plane, "normal", pp, up);
         let size = deep_canvas::ops::sqrt(n.iter().map(|x| x * x).sum());
         let normal = if size > 0.0 && size.is_finite() {
             n.map(|x| x / size)
         } else {
-            let at = join(&pp, "normal");
+            let at = join(pp, "normal");
             let what = format!("{at} is {n:?}; a fluid plane's normal is a direction, not zero");
             self.refuse("out_of_range", at, &json!(n), what);
             up
         };
         ForceKind::Buoyancy(Buoyancy {
-            point: self.vec3(plane, "point", &pp, [0.0; 3]),
+            point: self.vec3(plane, "point", pp, [0.0; 3]),
             normal,
             fluid_density: self.num(m, "fluid_density", p, 1000.0, 0.0, f64::MAX),
             linear_drag: self.num(m, "linear_drag", p, 0.0, 0.0, f64::MAX),

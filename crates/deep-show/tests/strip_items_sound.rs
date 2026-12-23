@@ -1,46 +1,9 @@
-use std::io::Write;
-use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+mod common;
 
 use serde_json::{json, Value};
-use sha2::{Digest, Sha256};
 
 const FLICKS: i64 = 705_600_000;
 const RATE: usize = 48_000;
-
-fn hex(d: impl AsRef<[u8]>) -> String {
-    d.as_ref().iter().map(|b| format!("{b:02x}")).collect()
-}
-
-fn put(evidence: &Path, bytes: &[u8]) -> String {
-    let sha = hex(Sha256::digest(bytes));
-    let dir = evidence.join(&sha[..2]);
-    std::fs::create_dir_all(&dir).expect("the evidence folder");
-    std::fs::write(dir.join(&sha[2..]), bytes).expect("the file");
-    sha
-}
-
-fn half_second_tone() -> Vec<u8> {
-    let pcm: Vec<u8> = (0..RATE / 2)
-        .map(|i| 0.5 * (2.0 * std::f32::consts::PI * 440.0 * i as f32 / RATE as f32).sin())
-        .flat_map(|x| x.to_le_bytes())
-        .collect();
-    let mut wav = Vec::new();
-    wav.extend_from_slice(b"RIFF");
-    wav.extend_from_slice(&(36 + pcm.len() as u32).to_le_bytes());
-    wav.extend_from_slice(b"WAVEfmt ");
-    wav.extend_from_slice(&16u32.to_le_bytes());
-    wav.extend_from_slice(&3u16.to_le_bytes());
-    wav.extend_from_slice(&1u16.to_le_bytes());
-    wav.extend_from_slice(&(RATE as u32).to_le_bytes());
-    wav.extend_from_slice(&(RATE as u32 * 4).to_le_bytes());
-    wav.extend_from_slice(&4u16.to_le_bytes());
-    wav.extend_from_slice(&32u16.to_le_bytes());
-    wav.extend_from_slice(b"data");
-    wav.extend_from_slice(&(pcm.len() as u32).to_le_bytes());
-    wav.extend_from_slice(&pcm);
-    wav
-}
 
 fn bell(asset: &str) -> Value {
     json!({"format": 1, "profile": "figure", "title": "A bell", "description": "A strip item that rings on each press.",
@@ -68,18 +31,11 @@ fn peak(wav: &[u8]) -> f32 {
         .fold(0.0, f32::max)
 }
 
-fn root() -> PathBuf {
-    let root = std::env::temp_dir().join(format!("deep-show-strip-items-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
-    std::fs::create_dir_all(root.join("evidence")).expect("the root");
-    root
-}
-
 #[test]
 fn a_strip_item_started_on_a_press_is_silent_before_it_and_sounds_from_it() {
-    let root = root();
+    let root = common::root("strip-items");
     let evidence = root.join("evidence");
-    let asset = put(&evidence, &half_second_tone());
+    let asset = common::put(&evidence, &common::tone(0.5).0);
     let press =
         json!({"t": FLICKS, "seq": 0, "control": "ring", "value": 1, "writer": "you", "player": 1});
     let scenario = json!({
@@ -88,22 +44,14 @@ fn a_strip_item_started_on_a_press_is_silent_before_it_and_sounds_from_it() {
         "calls": [{"call": "media_mix", "doc": bell(&asset), "track": [press],
             "segments": [{"from": 0, "to": FLICKS, "write": true}, {"from": FLICKS, "to": FLICKS + FLICKS / 2, "write": true}]}],
     });
-    let mut child = Command::new(env!("CARGO_BIN_EXE_deep-show"))
-        .arg("run")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .expect("deep-show starts");
-    writeln!(child.stdin.take().expect("stdin"), "{scenario}").expect("written");
-    let out = child.wait_with_output().expect("deep-show exits");
-    let answer: Value = serde_json::from_slice(&out.stdout).expect("one JSON line");
+    let answer = common::run(&scenario);
     let segments = answer["replies"][0]["mix"]["segments"].clone();
     let heard: Vec<f32> = (0..2)
         .map(|k| {
             let sha = segments[k]["wav"]
                 .as_str()
                 .unwrap_or_else(|| panic!("segment {k} is written: {answer}"));
-            peak(&std::fs::read(evidence.join(&sha[..2]).join(&sha[2..])).expect("the segment"))
+            peak(&common::kept(&evidence, sha))
         })
         .collect();
     let _ = std::fs::remove_dir_all(&root);

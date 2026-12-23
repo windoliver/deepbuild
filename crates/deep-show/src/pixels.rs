@@ -7,6 +7,7 @@
 
 use std::collections::BTreeMap;
 
+use deep_canvas::document::{elements_in, entries_in};
 use deep_canvas::registry::Frame;
 use serde_json::{json, Value};
 
@@ -25,10 +26,7 @@ pub(crate) enum Drawn {
 
 /// The times a check input's `at_times` names, in flicks, else the start.
 pub(crate) fn times(input: &Value) -> Vec<i64> {
-    let named: Vec<i64> = input["at_times"]
-        .as_array()
-        .into_iter()
-        .flatten()
+    let named: Vec<i64> = elements_in(input.get("at_times"))
         .filter_map(|t| {
             t.as_str()
                 .and_then(crate::hub::flicks)
@@ -254,10 +252,7 @@ impl Hub<'_> {
         // #466: a film draws in its own look, captions and all, as a show of it does.
         let kept = self.with_look_of(document);
         let drawn = self.frames_2d_in_look(document, at);
-        if let Some((look, def)) = kept {
-            self.look = look;
-            self.look_def = def;
-        }
+        self.look_back(kept);
         drawn
     }
 
@@ -270,10 +265,7 @@ impl Hub<'_> {
         let jobs = self.caption_frames(&base, at);
         let mut frames = Vec::new();
         for (t, shown) in jobs {
-            let texts: Vec<String> = shown["items"]
-                .as_object()
-                .into_iter()
-                .flatten()
+            let texts: Vec<String> = entries_in(shown.get("items"))
                 .filter(|(_, i)| i["kind"] == deep_canvas_loop::contrast::TEXT_2D)
                 .map(|(id, _)| id.clone())
                 .collect();
@@ -373,10 +365,7 @@ impl Hub<'_> {
     /// #1938: a verdict read as `against`, another run's verdict on the claim, reads it here: a
     /// pixel row holds where that verdict's row names this run's fingerprint, and is INCONCLUSIVE
     pub(crate) fn read_against(&self, rows: &mut [Value], against: &Value) {
-        let theirs: BTreeMap<&str, &Value> = against["requirements"]
-            .as_array()
-            .into_iter()
-            .flatten()
+        let theirs: BTreeMap<&str, &Value> = elements_in(against.get("requirements"))
             .filter_map(|r| Some((r["id"].as_str()?, r)))
             .collect();
         let anywhere = self.planted(Planted::PixelChecksHoldAnywhere);
@@ -396,10 +385,7 @@ impl Hub<'_> {
                 Some(list) => list.push(elsewhere),
                 None => row["inconclusive"] = json!([elsewhere]),
             }
-            let anywhere = row["issues"]
-                .as_array()
-                .into_iter()
-                .flatten()
+            let anywhere = elements_in(row.get("issues"))
                 .any(|i| i["severity"] == "error" && i["actual"]["machines"] == "any");
             if row["result"] == "FAIL" && anywhere {
                 continue;

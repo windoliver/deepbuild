@@ -382,12 +382,6 @@ pub fn write(
         texts,
     };
     let (layers, assets) = layers::all(&mut ctx, &items, images);
-    let size = doc.get("size").and_then(Value::as_array);
-    let dim = |i: usize| {
-        size.and_then(|s| s.get(i))
-            .and_then(Value::as_f64)
-            .unwrap_or(0.0)
-    };
     let (p, q) = frames.rate;
     let mut root = Map::new();
     root.insert("v".into(), json!("5.12.2"));
@@ -398,8 +392,8 @@ pub fn write(
     root.insert("fr".into(), num(f64::from(p) / f64::from(q)));
     root.insert("ip".into(), json!(0));
     root.insert("op".into(), json!(frames.n));
-    root.insert("w".into(), num(dim(0)));
-    root.insert("h".into(), num(dim(1)));
+    root.insert("w".into(), num(side(doc, 0)));
+    root.insert("h".into(), num(side(doc, 1)));
     root.insert("ddd".into(), json!(0));
     root.insert("assets".into(), Value::Array(assets));
     root.insert("layers".into(), Value::Array(layers));
@@ -487,6 +481,12 @@ pub(crate) fn union(a: [f64; 4], b: [f64; 4]) -> [f64; 4] {
     let x1 = (a[0] + a[2]).max(b[0] + b[2]);
     let y1 = (a[1] + a[3]).max(b[1] + b[3]);
     [x0, y0, x1 - x0, y1 - y0]
+}
+
+pub(crate) fn side(doc: &Map<String, Value>, i: usize) -> f64 {
+    let size = doc.get("size").and_then(Value::as_array);
+    let side = size.and_then(|s| s.get(i)).and_then(Value::as_f64);
+    side.unwrap_or(0.0)
 }
 
 /// A JSON pointer into a document held as a map.
@@ -611,14 +611,7 @@ fn turned_boxes(ctx: &Ctx) -> Vec<Vec<(String, [f64; 4])>> {
                         .and_then(|t| t.get(id))
                         .and_then(|g| text::bounds(g))?;
                     let r = deep_canvas::ops::rad(rot);
-                    let pos = [
-                        item.pointer("/at/pos/0")
-                            .and_then(Value::as_f64)
-                            .unwrap_or(0.0),
-                        item.pointer("/at/pos/1")
-                            .and_then(Value::as_f64)
-                            .unwrap_or(0.0),
-                    ];
+                    let pos = [0, 1].map(|i| layers::at_num(item, "pos", i, 0.0));
                     let (c, s) = (deep_canvas::ops::cos(r), deep_canvas::ops::sin(r));
                     let corners = [
                         [drawn[0], drawn[1]],
@@ -633,12 +626,7 @@ fn turned_boxes(ctx: &Ctx) -> Vec<Vec<(String, [f64; 4])>> {
                             [pos[0] + c * x - s * y, pos[1] + s * x + c * y]
                         })
                         .collect();
-                    let (x0, x1) = turned
-                        .iter()
-                        .fold((f64::MAX, f64::MIN), |(a, z), p| (a.min(p[0]), z.max(p[0])));
-                    let (y0, y1) = turned
-                        .iter()
-                        .fold((f64::MAX, f64::MIN), |(a, z), p| (a.min(p[1]), z.max(p[1])));
+                    let [[x0, y0], [x1, y1]] = deep_canvas::geometry_shape::bounds(&turned);
                     Some((id.clone(), union(drawn, [x0, y0, x1 - x0, y1 - y0])))
                 })
                 .collect()

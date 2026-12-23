@@ -9,14 +9,8 @@
 
 use serde_json::{json, Value};
 
+use crate::judge::{f64_at, i32_at, At, Rule};
 use crate::piece::Item;
-
-/// The first fails a rule reports.
-const SHOWN: usize = 16;
-
-/// An array the rules read: its byte offset in the write region and its element count.
-#[derive(Clone, Copy)]
-struct At(usize, usize);
 
 /// Each step's cumulative counts process.little reads: now, and per station then the system,
 /// area, departures and time there.
@@ -45,38 +39,17 @@ pub struct Judge {
     clock: At,
     steps: i64,
     last: i64,
-    conserve: (bool, Vec<Value>),
-    busy_rule: (bool, Vec<Value>),
+    conserve: Rule,
+    busy_rule: Rule,
     counts: Vec<Counts>,
     window: (f64, f64),
-}
-
-fn i32_at(b: &[u8], o: usize) -> i32 {
-    i32::from_le_bytes(b[o..o + 4].try_into().unwrap())
-}
-fn f64_at(b: &[u8], o: usize) -> f64 {
-    f64::from_le_bytes(b[o..o + 8].try_into().unwrap())
-}
-fn fail(rule: &mut (bool, Vec<Value>), v: Value) {
-    rule.0 = true;
-    if rule.1.len() < SHOWN {
-        rule.1.push(v);
-    }
 }
 
 impl Judge {
     /// The rules over `item`'s arrays, or what it lacks: every array they read, by name and type.
     pub fn new(item: &Item, kinds: &[String], tolerance: f64) -> Result<Judge, String> {
         let need = |name: &str, ty: &str| {
-            item.write(name)
-                .filter(|e| e.ty == ty)
-                .map(|e| {
-                    let size = if ty == "f64" { 8 } else { 4 };
-                    At(e.offset as usize, e.size as usize / size)
-                })
-                .ok_or_else(|| {
-                    "an item with process writes kind, at, batch, holds, made_n, out_n, busy, cap and left (i32), and area, dwell and clock (f64)".to_string()
-                })
+            At::of(item, name, ty).ok_or("an item with process writes kind, at, batch, holds, made_n, out_n, busy, cap and left (i32), and area, dwell and clock (f64)")
         };
         Ok(Judge {
             kinds: kinds.to_vec(),
@@ -95,8 +68,8 @@ impl Judge {
             clock: need("clock", "f64")?,
             steps: 0,
             last: 0,
-            conserve: (false, Vec::new()),
-            busy_rule: (false, Vec::new()),
+            conserve: Rule::default(),
+            busy_rule: Rule::default(),
             counts: Vec::new(),
             window: (3600.0, 0.0),
         })
@@ -136,23 +109,21 @@ impl Judge {
             }
         }
         for (i, held) in held.iter().enumerate() {
-            let made = i32_at(b, self.made_n.0 + 4 * i) as i64;
-            let out = i32_at(b, self.out_n.0 + 4 * i) as i64;
+            let made = row(self.made_n, i) as i64;
+            let out = row(self.out_n, i) as i64;
             let gap = made - held - out;
             if gap != 0 {
                 let kind = self.kinds.get(i).map_or(json!(i), |k| json!(k));
-                fail(
-                    &mut self.conserve,
+                self.conserve.fail(
                     json!({"step": k, "kind": kind, "gap": gap, "made": made, "held": held, "out": out}),
                 );
             }
         }
         for (j, holders) in holders.iter().enumerate() {
-            let busy = i32_at(b, self.busy.0 + 4 * j) as i64;
-            let cap = i32_at(b, self.cap.0 + 4 * j) as i64;
+            let busy = row(self.busy, j) as i64;
+            let cap = row(self.cap, j) as i64;
             if busy != *holders || busy > cap || *holders > cap {
-                fail(
-                    &mut self.busy_rule,
+                self.busy_rule.fail(
                     json!({"step": k, "resource": j, "busy": busy, "holders": holders, "capacity": cap}),
                 );
             }
@@ -165,9 +136,7 @@ impl Judge {
         self.counts.push(Counts {
             now,
             area: series(self.area),
-            left: (0..self.left.1)
-                .map(|i| i32_at(b, self.left.0 + 4 * i) as f64)
-                .collect(),
+            left: (0..self.left.1).map(|i| row(self.left, i) as f64).collect(),
             dwell: series(self.dwell),
         });
     }
@@ -175,10 +144,10 @@ impl Judge {
     /// process.little at the last step: each station's and the system's work in progress against
     /// its throughput times its time there, over the window from the last step at or before
     /// max(now − window, warm-up).
-    fn little(&self) -> (bool, Vec<Value>, Vec<Value>) {
-        let (mut failed, mut fails, mut values) = (false, Vec::new(), Vec::new());
+    fn little(&self) -> (Rule, Vec<Value>) {
+        let (mut rule, mut values) = (Rule::default(), Vec::new());
         let Some(end) = self.counts.last() else {
-            return (false, fails, values);
+            return (rule, values);
         };
         let bound = (end.now - self.window.0).max(self.window.1);
         let start = self.counts.iter().rev().find(|c| c.now <= bound);
@@ -196,24 +165,22 @@ impl Judge {
             let station = if s + 1 == n { json!("all") } else { json!(s) };
             let v = json!({"step": self.last, "station": station, "wip": wip, "throughput": rate * 3600.0, "time": time});
             if (wip - rate * time).abs() > self.tolerance * wip.abs().max((rate * time).abs()) {
-                failed = true;
-                if fails.len() < SHOWN {
-                    fails.push(v.clone());
-                }
+                rule.fail(v.clone());
             }
             values.push(v);
         }
-        (failed, fails, values)
+        (rule, values)
     }
 
     /// The rules' verdicts.
     pub fn result(self) -> Value {
-        let verdict = |failed: bool| if failed { "FAIL" } else { "PASS" };
-        let (failed, fails, values) = self.little();
+        let (rule, values) = self.little();
+        let mut little = rule.json(i64::from(self.steps > 0));
+        little["values"] = json!(values);
         json!({"rules": {
-            "process.conserve": {"verdict": verdict(self.conserve.0), "steps": self.steps, "fails": self.conserve.1},
-            "process.busy": {"verdict": verdict(self.busy_rule.0), "steps": self.steps, "fails": self.busy_rule.1},
-            "process.little": {"verdict": verdict(failed), "steps": i64::from(self.steps > 0), "fails": fails, "values": values},
+            "process.conserve": self.conserve.json(self.steps),
+            "process.busy": self.busy_rule.json(self.steps),
+            "process.little": little,
         }})
     }
 }

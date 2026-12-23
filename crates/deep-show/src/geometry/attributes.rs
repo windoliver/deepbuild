@@ -11,6 +11,7 @@ use deep_canvas_scene3d::attrs::{Attribute, Elements, Type, Typed};
 use deep_canvas_scene3d::{build, builders, building, stack};
 use serde_json::{json, Map, Value};
 
+use super::{judged, refusal};
 use crate::hub::{Claim, Hub};
 
 /// The check kind.
@@ -24,10 +25,6 @@ struct Input {
     after: Option<usize>,
     expect: Option<Map<String, Value>>,
     tolerance: f64,
-}
-
-fn refusal(path: &str, why: &str) -> Value {
-    json!({"code": "bad_input", "path": path, "why": why})
 }
 
 /// The check input, or the refusal naming its first field it can't read.
@@ -205,24 +202,13 @@ impl Hub<'_> {
                     }
                 }
             }
-            let result = if !refused.is_empty() {
-                blocked = refused;
-                "INVALID"
-            } else if !blocked.is_empty() {
-                "BLOCKED"
-            } else if !issues.is_empty() {
-                "FAIL"
-            } else if reading {
-                "INCONCLUSIVE"
-            } else {
-                "PASS"
-            };
-            let mut row = json!({"id": r.id, "kind": GEOMETRY_ATTRIBUTES, "machines": "any",
-                                 "determinism": "exact", "issues": issues, "results": results,
-                                 "result": result});
-            if !blocked.is_empty() {
-                row["blocked"] = Value::Array(blocked);
-            }
+            let row = judged(
+                (&r.id, GEOMETRY_ATTRIBUTES),
+                (issues, results),
+                (refused, blocked),
+                reading,
+                None,
+            );
             out.insert(r.id.clone(), row);
         }
         out
@@ -259,12 +245,7 @@ impl Hub<'_> {
             ));
         }
         let mesh = if builders::KINDS.contains(&kind) {
-            let run = stack::Run {
-                planted: self.scenario.module_planted.clone(),
-                outlines: self.startup.sealed.outlines.clone(),
-                fills: self.startup.sealed.fills.clone(),
-                ..Default::default()
-            };
+            let run = self.stack_run();
             let cut = stack::prefix(&item, input.after.map_or(steps, |k| k + 1));
             build::built(&rev.drawn, id, &cut, &run, 0.0)
                 .map_err(|p| unreadable(format!("out_of_range at items/{id}/{p}")))?

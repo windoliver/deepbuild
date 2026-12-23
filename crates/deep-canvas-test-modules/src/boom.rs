@@ -6,7 +6,7 @@ use deep_canvas::grammar::{Time, TimeContext};
 use deep_canvas::registry::{Module, Registrar};
 use deep_canvas::schedule::{OpError, Val, View};
 
-use super::{kind, manifest, str_param};
+use super::{kind, str_param, test_module};
 
 /// `at` in flicks, read at 60 fps; none when it isn't a time.
 fn at_of(at: Option<&str>) -> Option<i64> {
@@ -35,8 +35,5 @@ fn register_boom(r: &mut Registrar) {
 
 /// `test.boom`: an item whose frame at or after `at` panics.
 pub fn boom() -> Module {
-    Module {
-        manifest: manifest("test.boom", &[]),
-        register: register_boom,
-    }
+    test_module("test.boom", &[], register_boom)
 }

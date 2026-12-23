@@ -91,9 +91,8 @@ pub(crate) fn heard(update: &TreeUpdate) {
     LAST.with_borrow_mut(|last| *last = Some(update.clone()));
 }
 
-pub fn activate_accessibility() -> bool {
+pub fn activate_accessibility() {
     ACTIVATIONS.with(|count| count.set(count.get() + 1));
-    true
 }
 
 #[derive(Clone, Debug, PartialEq)]

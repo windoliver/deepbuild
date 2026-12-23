@@ -32,44 +32,9 @@ impl Run {
     /// A runner with this one's caps, build and planted fault, for a view's worker.
     fn twin(&self) -> Run {
         Run {
-            caps: self.caps,
-            restore_any_version: self.restore_any_version,
-            round_hashes: self.round_hashes,
-            key_without_rate: self.key_without_rate,
-            key_without_carried: self.key_without_carried,
-            table: self.table,
-            engine_order: self.engine_order,
-            finish_order: self.finish_order,
-            bypass: self.bypass,
-            machines_any: self.machines_any,
             build: self.build.clone(),
-            restore: self.restore,
-            ring_drops_oldest: self.ring_drops_oldest,
-            fork_on_scrub: self.fork_on_scrub,
-            keeps_replaced: self.keeps_replaced,
-            late_forks: self.late_forks,
-            all_steps: self.all_steps,
-            no_volume: self.no_volume,
-            vehicle: self.vehicle,
-            centre: self.centre,
-            declared_masses_only: self.declared_masses_only,
-            inertia_scale: self.inertia_scale,
-            twin: self.twin,
-            falls: self.falls,
-            test: self.test,
-            kit_planted: self.kit_planted,
-            rates_quiet: self.rates_quiet,
-            leave_ccd_off: self.leave_ccd_off,
-            lint: self.lint,
-            ccd_on_kinematic: self.ccd_on_kinematic,
-            set_applies_both: self.set_applies_both,
-            rebuild_uses: self.rebuild_uses,
-            reads_twice: self.reads_twice,
-            through: self.through,
-            module: self.module,
-            acceleration: self.acceleration,
-            drops_both_ways: self.drops_both_ways,
             views: std::sync::Mutex::default(),
+            ..*self
         }
     }
 
@@ -382,22 +347,11 @@ impl Session {
         let from = cp.as_ref().map_or(0, |c| c.step);
         let (w, mut b) = self.run.restored(&self.world, cp.as_ref())?;
         let mut t = prefix(&record, &w, from, self.run.ring_drops_oldest);
-        let plan = Plan {
-            steps: self.span - from,
-            scene: None,
-            every: 1,
-            guard: false,
-            ftz_at: None,
-            shift: None,
-            track: &self.track,
-        };
+        let plan = Plan::of(self.span - from, &self.track);
         if let Err(Stop::Refused(v)) = self.run.run(&mut b, &w, &plan, &mut t) {
             return Err(v);
         }
-        let whole = Plan {
-            steps: self.span,
-            ..plan.clone()
-        };
+        let whole = Plan::of(self.span, &self.track);
         let (key, rec) =
             self.run
                 .record(&self.world, &w, &whole, (&self.rate.0, self.rate.1), &mut t);

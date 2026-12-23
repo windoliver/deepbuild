@@ -576,26 +576,13 @@ pub fn dispatch(device: &deep_gpu::device::Device, c: &Compiled, inputs: &[Vec<u
     let mut enc = d.create_command_encoder(&Default::default());
     runner.dispatch(&mut enc, c.checked.op.elements, &(g0, g1), None);
     enc.copy_buffer_to_buffer(&out, 0, &back, 0, u64::from(n) * 4);
-    device.queue.submit(
-        [enc.finish()]
-            .into_iter()
-            .chain(deep_gpu::readback::to_host(&device.device)),
-    );
-    back.slice(..).map_async(wgpu::MapMode::Read, |_| {});
-    let _ = deep_gpu::wait::poll(d, "runner::dispatch");
-    let words = back
-        .slice(..)
-        .get_mapped_range()
-        .map(|v| {
-            v.as_chunks::<4>()
-                .0
-                .iter()
-                .map(|b| u32::from_le_bytes(*b))
-                .collect()
-        })
-        .unwrap_or_default();
-    back.unmap();
-    words
+    deep_gpu::readback::submit(&device.device, &device.queue, enc);
+    deep_gpu::readback::mapped(d, &back, "runner::dispatch")
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|b| u32::from_le_bytes(*b))
+        .collect()
 }
 
 pub(crate) fn stage_key(id: &str, windowed: bool) -> String {

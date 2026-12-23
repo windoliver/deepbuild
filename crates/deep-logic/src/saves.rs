@@ -15,8 +15,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use web_time::Instant;
 
-use sha2::Digest as _;
-
+use deep_canvas::canon::sha256_hex;
 use deep_canvas_sandbox::rewrite::{hash, START};
 use deep_sandbox_wasmtime::service::trap_json;
 use deep_sandbox_wasmtime::Val;
@@ -92,14 +91,6 @@ fn program(piece: &Piece) -> String {
                 .as_bytes(),
         ),
     }
-}
-
-/// A save file's sha256, which names it.
-fn file_hash(bytes: &[u8]) -> String {
-    sha2::Sha256::digest(bytes)
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
 }
 
 fn put(out: &mut Vec<u8>, b: &[u8]) {
@@ -203,37 +194,32 @@ type Decoded = (Vec<(String, State)>, Vec<(String, u64)>);
 /// The state's items by ID, or None when it doesn't decode or holds more logic items than
 /// `items`, whose world pages and mirrors say what each item's state holds.
 fn decode(mut b: &[u8], items: &[Item]) -> Option<Decoded> {
-    fn take<'a>(b: &mut &'a [u8], n: usize) -> Option<&'a [u8]> {
-        let (head, rest) = (b.get(..n)?, b.get(n..)?);
-        *b = rest;
-        Some(head)
-    }
     fn u32_of(b: &mut &[u8]) -> Option<usize> {
-        Some(u32::from_le_bytes(take(b, 4)?.try_into().ok()?) as usize)
+        Some(u32::from_le_bytes(b.split_off(..4)?.try_into().ok()?) as usize)
     }
     fn sized<'a>(b: &mut &'a [u8]) -> Option<&'a [u8]> {
         let n = u32_of(b)?;
-        take(b, n)
+        b.split_off(..n)
     }
     let mut out = Vec::new();
     let count = Some(u32_of(&mut b)?).filter(|n| *n <= items.len())?;
     for item in items.iter().take(count) {
         let id = String::from_utf8(sized(&mut b)?.to_vec()).ok()?;
-        let failed = match take(&mut b, 1)? {
+        let failed = match b.split_off(..1)? {
             [0] => false,
             [1] => true,
             _ => return None,
         };
-        let ran = i64::from_le_bytes(take(&mut b, 8)?.try_into().ok()?);
+        let ran = i64::from_le_bytes(b.split_off(..8)?.try_into().ok()?);
         let mut memory = vec![0; Some(u32_of(&mut b)?).filter(|n| *n as u64 <= MAX_MEMORY)?];
         for _ in 0..u32_of(&mut b)? {
             let at = u32_of(&mut b)? * PAGE as usize;
             memory
                 .get_mut(at..at + PAGE as usize)?
-                .copy_from_slice(take(&mut b, PAGE as usize)?);
+                .copy_from_slice(b.split_off(..PAGE as usize)?);
         }
         let globals = (0..u32_of(&mut b)?)
-            .map(|_| Some(u64::from_le_bytes(take(&mut b, 8)?.try_into().ok()?)))
+            .map(|_| Some(u64::from_le_bytes(b.split_off(..8)?.try_into().ok()?)))
             .collect::<Option<_>>()?;
         let arrays = sized(&mut b)?.to_vec();
         let prev = sized(&mut b)?.to_vec();
@@ -277,7 +263,7 @@ fn decode(mut b: &[u8], items: &[Item]) -> Option<Decoded> {
     let mut machine = Vec::new();
     while !b.is_empty() {
         let id = String::from_utf8(sized(&mut b)?.to_vec()).ok()?;
-        machine.push((id, u64::from_le_bytes(take(&mut b, 8)?.try_into().ok()?)));
+        machine.push((id, u64::from_le_bytes(b.split_off(..8)?.try_into().ok()?)));
     }
     Some((out, machine))
 }
@@ -294,33 +280,33 @@ impl Listed {
     fn whole(&self) -> Option<Vec<u8>> {
         fs::read(&self.path)
             .ok()
-            .filter(|b| file_hash(b) == self.hash)
+            .filter(|b| sha256_hex(b) == self.hash)
     }
+}
+
+pub(crate) fn filed(dir: &Path, suffix: &'static str) -> impl Iterator<Item = (PathBuf, String)> {
+    let files = fs::read_dir(dir).into_iter().flatten().flatten();
+    files.filter_map(move |e| {
+        let path = e.path();
+        let name = path
+            .file_name()?
+            .to_str()?
+            .strip_suffix(suffix)?
+            .to_string();
+        Some((path, name))
+    })
 }
 
 /// Slot `slot`'s saves in the folder whose header decodes, newest first.
 fn listed(dir: &Path, slot: i64) -> Vec<Listed> {
-    let mut out: Vec<Listed> = fs::read_dir(dir)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter_map(|e| {
-            let path = e.path();
-            let hash_of = path
-                .file_name()?
-                .to_str()?
-                .strip_suffix(".save")?
-                .to_string();
+    let mut out: Vec<Listed> = filed(dir, ".save")
+        .filter_map(|(path, hash)| {
             let mut line = String::new();
             BufReader::new(fs::File::open(&path).ok()?)
                 .read_line(&mut line)
                 .ok()?;
             let header: Value = serde_json::from_str(&line).ok()?;
-            (header["slot"] == json!(slot)).then_some(Listed {
-                hash: hash_of,
-                path,
-                header,
-            })
+            (header["slot"] == json!(slot)).then_some(Listed { hash, path, header })
         })
         .collect();
     out.sort_by_key(|s| std::cmp::Reverse(s.header["seq"].as_u64()));
@@ -330,23 +316,14 @@ fn listed(dir: &Path, slot: i64) -> Vec<Listed> {
 /// The saves in the folder whose header line doesn't decode: cut short or damaged before any
 /// slot can be read from them.
 fn headless(dir: &Path) -> Vec<Value> {
-    fs::read_dir(dir)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|e| e.path())
-        .filter_map(|path| {
-            let hash_of = path
-                .file_name()?
-                .to_str()?
-                .strip_suffix(".save")?
-                .to_string();
+    filed(dir, ".save")
+        .filter_map(|(path, hash)| {
             let mut line = String::new();
             let read = fs::File::open(&path)
                 .ok()
                 .and_then(|f| BufReader::new(f).read_line(&mut line).ok());
             let fine = read.is_some() && serde_json::from_str::<Value>(&line).is_ok();
-            (!fine).then(|| json!({"hash": hash_of, "file": path}))
+            (!fine).then(|| json!({"hash": hash, "file": path}))
         })
         .collect()
 }
@@ -517,13 +494,13 @@ fn store(
     let (sha, path, on_main) = std::thread::scope(|s| {
         s.spawn(|| {
             let on_main = std::thread::current().name() == Some("main");
-            let sha = file_hash(&bytes);
+            let sha = sha256_hex(&bytes);
             let tmp = dir.join(format!("{sha}.tmp"));
             let mut f = fs::File::create(&tmp).map_err(io)?;
             f.write_all(&bytes)
                 .and_then(|()| f.sync_all())
                 .map_err(io)?;
-            if fs::read(&tmp).map(|b| file_hash(&b)).map_err(io)? != sha {
+            if fs::read(&tmp).map(|b| sha256_hex(&b)).map_err(io)? != sha {
                 let _ = fs::remove_file(&tmp);
                 return Err(format!("the save of slot {slot} didn't read back whole"));
             }
@@ -802,7 +779,7 @@ pub fn open_held(
         .split(|b| *b == b'\n')
         .next()
         .and_then(|line| serde_json::from_slice::<Value>(line).ok())
-        .filter(|_| file_hash(bytes) == hash);
+        .filter(|_| sha256_hex(bytes) == hash);
     let Some(header) = header else {
         return Err(json!({"ok": false, "code": "save_damaged", "damaged": [{"hash": hash}]}));
     };

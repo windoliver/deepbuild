@@ -9,7 +9,7 @@
 
 use std::collections::BTreeMap;
 
-use deep_canvas::document::check_in;
+use deep_canvas::document::{check_in, elements_in, entries_in};
 use deep_canvas::registry::Sealed;
 use deep_canvas::schedule::{is_check_phase, sha256_hex, Planted as SchedulePlanted, Scheduler};
 use deep_canvas_marks::scene::Palette;
@@ -238,10 +238,7 @@ fn context(
     }
     for m in &sealed.modules {
         for f in &m.shapes.fixtures {
-            let ids = f.document["items"]
-                .as_object()
-                .into_iter()
-                .flatten()
+            let ids = entries_in(f.document.get("items"))
                 .filter(|(_, i)| i["kind"] == kind)
                 .map(|(id, _)| id);
             for id in ids {
@@ -301,16 +298,12 @@ pub fn run(sealed: &Sealed, planted: Option<Planted>) -> Value {
         .iter()
         .flat_map(|r| {
             let kind = r.entry["name"].as_str().unwrap_or_default().to_string();
-            r.entry["fields"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .map(move |f| {
-                    (
-                        format!("{kind}.{}", f["name"].as_str().unwrap_or_default()),
-                        f["default"].clone(),
-                    )
-                })
+            elements_in(r.entry.get("fields")).map(move |f| {
+                (
+                    format!("{kind}.{}", f["name"].as_str().unwrap_or_default()),
+                    f["default"].clone(),
+                )
+            })
         })
         .collect();
     let mut how = How::default();
@@ -325,10 +318,7 @@ pub fn run(sealed: &Sealed, planted: Option<Planted>) -> Value {
     let mut failures: Vec<Value> = Vec::new();
     let mut skipped: Vec<Value> = Vec::new();
     let (mut listed, mut count) = (0usize, 0usize);
-    let entries = dump["registries"]
-        .as_array()
-        .into_iter()
-        .flatten()
+    let entries = elements_in(dump.get("registries"))
         .flat_map(|r| r["entries"].as_array().into_iter().flatten());
     for e in entries {
         let kind = e["name"].as_str().unwrap_or_default();

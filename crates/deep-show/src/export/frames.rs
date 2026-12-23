@@ -11,7 +11,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
 
-use deep_canvas::schedule::{Scheduler, Session as DocSession};
 use deep_canvas::timecode;
 use deep_codecs::ENCODE_TOOL;
 use serde_json::{json, Value};
@@ -34,9 +33,7 @@ impl Hub<'_> {
         run: &mut Run,
         sink: &mut Sink,
     ) -> Result<(), Value> {
-        let mut sched = Scheduler::new(&self.startup.sealed, self.options());
-        let mut session: DocSession = self.new_session(doc);
-        session.load(&mut sched, doc);
+        let (mut sched, mut session) = self.loaded(doc);
         // #231: a look's exposure of several drawn frames is drawn whole, never held.
         let exposes = self.exposes(&sched, &session, doc);
         let mut held: Option<reuse::Shown> = None;

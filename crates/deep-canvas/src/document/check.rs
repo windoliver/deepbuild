@@ -859,7 +859,7 @@ fn recheck_by(
     for id in &affected {
         if let Some(params) = items.get(id).and_then(|i| member(i, "params")) {
             strings_in(params, &mut |s| {
-                if s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()) {
+                if crate::refs::is_sha256(s) {
                     assets.insert(s.to_string());
                 }
             });
@@ -2068,17 +2068,16 @@ pub(crate) fn resolve(
             _ => unreachable(),
         };
     }
+    let reaches = |from: Option<&Value>, rest: &[&str]| {
+        let held = rest.iter().fold(from, |at, field| match at {
+            Some(Value::Object(map)) => map.get(*field),
+            Some(Value::Array(list)) => field.parse::<usize>().ok().and_then(|i| list.get(i)),
+            _ => None,
+        });
+        held.map_or_else(unreachable, |_| Ok(()))
+    };
     if path.section() != Section::Items {
-        let mut cursor = target;
-        for field in &fields {
-            cursor = match cursor {
-                Value::Object(map) => map.get(*field),
-                Value::Array(list) => field.parse::<usize>().ok().and_then(|i| list.get(i)),
-                _ => None,
-            }
-            .ok_or_else(|| unreachable().unwrap_err())?;
-        }
-        return Ok(());
+        return reaches(Some(target), &fields);
     }
     match fields.as_slice() {
         [] | ["params"] | ["at"] => Ok(()),
@@ -2140,26 +2139,13 @@ pub(crate) fn resolve(
         }
         // A param of one of the item's modifiers (Modifier; #420): it must reach a value the
         // modifier holds, as a param's parts do.
-        ["modifiers", k, "params", rest @ ..] if !rest.is_empty() => {
-            let mut cursor = member(target, "modifiers")
+        ["modifiers", k, "params", rest @ ..] if !rest.is_empty() => reaches(
+            member(target, "modifiers")
                 .and_then(Value::as_array)
                 .and_then(|list| k.parse::<usize>().ok().and_then(|i| list.get(i)))
-                .and_then(|m| member(m, "params"));
-            for field in rest {
-                cursor = match cursor {
-                    Some(Value::Object(map)) => map.get(*field),
-                    Some(Value::Array(list)) => {
-                        field.parse::<usize>().ok().and_then(|i| list.get(i))
-                    }
-                    _ => None,
-                };
-            }
-            if cursor.is_some() {
-                Ok(())
-            } else {
-                unreachable()
-            }
-        }
+                .and_then(|m| member(m, "params")),
+            rest,
+        ),
         // #1969: an anchor is held, so a `type` cue keys its cursor onto the text's `#head`.
         ["at", name] if AT_VECTORS.contains(name) || ["shear", "anchor"].contains(name) => Ok(()),
         ["at", name, index] if AT_VECTORS.contains(name) && ["0", "1", "2"].contains(index) => {
@@ -2168,21 +2154,7 @@ pub(crate) fn resolve(
         // Every relation field is a channel target (Item and kind: relations), on a relation
         // the item holds.
         ["at", name, rest @ ..] if AT_RELATIONS.contains(name) && !rest.is_empty() => {
-            let mut cursor = member(target, "at").and_then(|a| member(a, name));
-            for field in rest {
-                cursor = match cursor {
-                    Some(Value::Object(map)) => map.get(*field),
-                    Some(Value::Array(list)) => {
-                        field.parse::<usize>().ok().and_then(|i| list.get(i))
-                    }
-                    _ => None,
-                };
-            }
-            if cursor.is_some() {
-                Ok(())
-            } else {
-                unreachable()
-            }
+            reaches(member(target, "at").and_then(|a| member(a, name)), rest)
         }
         [group, name] if super::item_channel(group, name) => Ok(()),
         [field] if ITEM_OWN_FIELDS.contains(field) => Ok(()),

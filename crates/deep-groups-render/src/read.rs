@@ -62,18 +62,8 @@ pub fn read_texture(device: &Device, tex: &wgpu::Texture, level: u32) -> ([u32; 
             depth_or_array_layers: depth,
         },
     );
-    device.queue.submit(
-        [enc.finish()]
-            .into_iter()
-            .chain(deep_gpu::readback::to_host(&device.device)),
-    );
-    back.slice(..).map_async(wgpu::MapMode::Read, |_| {});
-    let _ = deep_gpu::wait::poll(d, "read::read_texture");
-    let bytes = back
-        .slice(..)
-        .get_mapped_range()
-        .map(|v| v.to_vec())
-        .unwrap_or_default();
+    deep_gpu::readback::submit(&device.device, &device.queue, enc);
+    let bytes = deep_gpu::readback::mapped(d, &back, "read::read_texture");
     let mut out = Vec::with_capacity((w * h * depth * 4) as usize);
     for z in 0..depth {
         for y in 0..h {
@@ -106,7 +96,6 @@ pub fn read_texture(device: &Device, tex: &wgpu::Texture, level: u32) -> ([u32; 
             }
         }
     }
-    back.unmap();
     ([w, h, depth], out)
 }
 
@@ -143,19 +132,8 @@ pub fn read_bytes(device: &Device, tex: &wgpu::Texture) -> Vec<u8> {
             depth_or_array_layers: 1,
         },
     );
-    device.queue.submit(
-        [enc.finish()]
-            .into_iter()
-            .chain(deep_gpu::readback::to_host(&device.device)),
-    );
-    back.slice(..).map_async(wgpu::MapMode::Read, |_| {});
-    let _ = deep_gpu::wait::poll(d, "read::read_bytes");
-    let bytes = back
-        .slice(..)
-        .get_mapped_range()
-        .map(|v| v.to_vec())
-        .unwrap_or_default();
-    back.unmap();
+    deep_gpu::readback::submit(&device.device, &device.queue, enc);
+    let bytes = deep_gpu::readback::mapped(d, &back, "read::read_bytes");
     bytes
         .chunks(row as usize)
         .flat_map(|line| line[..(w * 4) as usize].iter().copied())

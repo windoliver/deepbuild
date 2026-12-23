@@ -1,8 +1,6 @@
-use std::io::Write;
-use std::process::{Command, Stdio};
+mod common;
 
 use serde_json::{json, Value};
-use sha2::{Digest, Sha256};
 
 const FLICKS: i64 = 705_600_000;
 const DOC_A: &str = "01JB388700000000000000000A";
@@ -23,21 +21,14 @@ fn board(id: &str, title: &str, sha: &str) -> Value {
 
 #[test]
 fn a_recording_shown_again_or_in_another_document_is_probed_and_converted_once() {
-    let root = std::env::temp_dir().join(format!("deep-show-3887-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
+    let root = common::root("3887");
     let rec = format!(
         "{}\n{}\n{}\n",
         json!({"cols": 20, "rows": 4}),
         json!({"at": FLICKS / 2, "text": "step 1\r\n"}),
         json!({"at": 3 * FLICKS / 2, "text": "step 2\r\n"}),
     );
-    let sha: String = Sha256::digest(rec.as_bytes())
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect();
-    let dir = root.join("evidence").join(&sha[..2]);
-    std::fs::create_dir_all(&dir).expect("the evidence folder");
-    std::fs::write(dir.join(&sha[2..]), &rec).expect("the recording");
+    let sha = common::put(&root.join("evidence"), rec.as_bytes());
 
     let peer = json!({"pid": 3002, "start": 3000});
     let show = |doc: &str, title: &str| json!({"call": "deep show", "peer": peer, "doc": doc, "document": board(doc, title, &sha), "include": ["issues"]});
@@ -48,16 +39,8 @@ fn a_recording_shown_again_or_in_another_document_is_probed_and_converted_once()
         "docs": {DOC_A: {"panel": "a"}, DOC_B: {"panel": "b"}},
         "calls": [show(DOC_A, "First"), show(DOC_A, "First, again"), show(DOC_B, "Second"), {"call": "workers"}],
     });
-    let mut child = Command::new(env!("CARGO_BIN_EXE_deep-show"))
-        .arg("run")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .expect("deep-show starts");
-    writeln!(child.stdin.take().expect("stdin"), "{scenario}").expect("written");
-    let out = child.wait_with_output().expect("deep-show exits");
+    let answer = common::run(&scenario);
     let _ = std::fs::remove_dir_all(&root);
-    let answer: Value = serde_json::from_slice(&out.stdout).expect("one JSON line");
     assert_eq!(answer["ok"], json!(true), "{answer}");
     let replies = answer["replies"].as_array().expect("replies");
 

@@ -5,6 +5,7 @@
 //! its fix the camera's distance or roll as one patch op, or a level camera and a lens shift, in
 //! closed form.
 
+use deep_canvas::camera::length;
 use deep_canvas::ops::{asin, atan2, cos, deg, rad, sin, sqrt, tan};
 use std::cell::Cell;
 
@@ -349,17 +350,9 @@ fn lean(scene: &Scene, keep: &[String]) -> Option<(String, f64)> {
             .filter(|s| scene::is_of(&s.id, id))
         {
             // The local box: the unit shape's, or the mesh's own extent.
-            let (lo, hi) = match &s.mesh {
-                Some(m) => m.positions.iter().fold(
-                    ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]),
-                    |(lo, hi), p| {
-                        (
-                            std::array::from_fn(|k| lo[k].min(p[k])),
-                            std::array::from_fn(|k| hi[k].max(p[k])),
-                        )
-                    },
-                ),
-                None => ([-0.5; 3], [0.5; 3]),
+            let [lo, hi] = match &s.mesh {
+                Some(m) => deep_canvas::geometry_shape::bounds(&m.positions),
+                None => [[-0.5; 3], [0.5; 3]],
             };
             if !lo[0].is_finite() {
                 continue;
@@ -501,10 +494,6 @@ fn ortho_scale(doc: &Value, scene: &Scene, keep: &[String], o: &Opts, middle: bo
         }
     }
     s.is_finite().then_some(s)
-}
-
-fn length(a: Vec3) -> f64 {
-    sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2])
 }
 
 /// The one patch op that moves the camera to frame the kept items, worked out on `scene`, for
@@ -818,14 +807,7 @@ fn record(out: &mut Report, found: paths::Found, sweep: Option<&(String, Value)>
             }
             _ => {}
         }
-        let raised = Raised {
-            actual: None,
-            code: CODE,
-            severity: "error",
-            path,
-            what,
-            fix_ops: None,
-        };
+        let raised = Raised::error(CODE, path, what);
         out.raised.push((r.item.clone(), raised, actual));
     }
 }
@@ -925,12 +907,8 @@ fn judged(
         let actual = json!({"t": r.t, "keep": keep, "cut": r.cut, "fill": r.fill,
                             "range": o.fill, "camera": cam_id});
         let raised = Raised {
-            actual: None,
-            code: CODE,
-            severity: "error",
-            path: format!("items/{cam_id}/params"),
-            what,
             fix_ops: fix.map(|(op, _)| vec![op]),
+            ..Raised::error(CODE, format!("items/{cam_id}/params"), what)
         };
         out.raised.push((id, raised, actual));
     }
@@ -1057,14 +1035,11 @@ fn judged(
     }
     // An overlay over the subject: no camera move clears it in closed form, so its fix is text.
     if let Some((r, _)) = readings.iter().find(|(r, _)| !r.under.is_empty()) {
-        let raised = Raised {
-            actual: None,
-            code: CODE,
-            severity: "error",
-            path: format!("items/{}", r.under[0]),
-            what: format!("the kept items lie under {}", r.under.join(", ")),
-            fix_ops: None,
-        };
+        let raised = Raised::error(
+            CODE,
+            format!("items/{}", r.under[0]),
+            format!("the kept items lie under {}", r.under.join(", ")),
+        );
         out.raised
             .push((first, raised, json!({"t": r.t, "under": r.under})));
     }

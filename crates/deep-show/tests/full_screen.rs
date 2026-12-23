@@ -4,8 +4,7 @@
 //! the acceptance tests do; macOS only, since the window draws through GPUI's Metal renderer.
 #![cfg(target_os = "macos")]
 
-use std::io::Write;
-use std::process::{Command, Stdio};
+mod common;
 
 use serde_json::{json, Value};
 
@@ -14,11 +13,6 @@ const DOC: &str = "01JB383F000000000000000001";
 /// The window `calls` leave, drawn on a 1600 × 900 display with the document in an 800 × 450
 /// panel: the RGBA pixels and the last reply.
 fn screen(name: &str, calls: Vec<Value>) -> (image::RgbaImage, Value) {
-    let dir = std::env::temp_dir().join(format!(
-        "deep-show-full-screen-{name}-{}",
-        std::process::id()
-    ));
-    let out = dir.join("screen.png");
     let document = json!({"format": 1, "profile": "board", "title": "Full screen",
         "description": "One rect filling the page.", "size": [800, 450],
         "items": {"page": {"id": "page", "kind": "rect@1", "name": "Page", "order": "a0",
@@ -29,30 +23,14 @@ fn screen(name: &str, calls: Vec<Value>) -> (image::RgbaImage, Value) {
     all.extend(calls);
     all.push(json!({"call": "scope", "at": 3_000_000_000_i64, "panel": "main"}));
     let scenario = json!({
-        "evidence": dir.join("evidence"),
-        "sessions": {"sess-alpha": {"thread": "thread-alpha", "name": "Alpha", "process": {"pid": 4100, "start": 1000}}},
-        "processes": [{"pid": 1, "ppid": 0, "start": 0}, {"pid": 4100, "ppid": 1, "start": 1000}],
         "clock": {"refresh_hz": 120, "lead": 1_411_200, "check": 352_800},
         "display": [1600, 900],
         "window": [1600, 900],
         "panels": {"main": {"rect": [0, 0, 800, 450]}},
         "docs": {DOC: {"panel": "main"}},
         "calls": all,
-        "out": out,
     });
-    let mut child = Command::new(env!("CARGO_BIN_EXE_deep-show"))
-        .arg("screen")
-        .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .expect("deep-show starts");
-    writeln!(child.stdin.take().expect("stdin"), "{scenario}").expect("written");
-    let answer = child.wait_with_output().expect("deep-show exits");
-    let answer: Value = serde_json::from_slice(&answer.stdout).expect("one JSON line");
-    assert_eq!(answer["ok"], json!(true), "{answer}");
-    let picture = image::open(&out).expect("the window's PNG").to_rgba8();
-    let _ = std::fs::remove_dir_all(&dir);
+    let (picture, answer) = common::window(&format!("full-screen-{name}"), scenario);
     let last = answer["replies"]
         .as_array()
         .and_then(|r| r.last())

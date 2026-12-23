@@ -88,7 +88,7 @@ pub fn page(
         })
         .collect();
     let mean = chain[count - 1].1[0];
-    let lum = 0.2126 * mean[0] + 0.7152 * mean[1] + 0.0722 * mean[2];
+    let lum = crate::hdr::luminance(mean);
     let scale = if lum > 0.0 { 1.0 / lum } else { 0.0 };
     if centre {
         let mid = base[(finest[1] / 2) * finest[0] + finest[0] / 2];

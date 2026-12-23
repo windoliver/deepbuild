@@ -235,10 +235,9 @@ impl Rapier {
         }
         let link_of = |j: &str| links.iter().position(|l: &Link| l.joint == j);
         let anchor = |e: &deep_canvas_physics::doc::End| {
-            let p = e.point;
             (
                 e.body.as_ref().and_then(|b| self.handle_of(b)),
-                DVec3::new(p[0], p[1], p[2]),
+                DVec3::from_array(e.point),
             )
         };
         for (id, j) in &w.joints {
@@ -262,8 +261,7 @@ impl Rapier {
                     else {
                         continue;
                     };
-                    let g = |v: [f64; 3]| DVec3::new(v[0], v[1], v[2]);
-                    let (ga, gb) = (g(p.ground_a), g(p.ground_b));
+                    let (ga, gb) = (p.ground_a.into(), p.ground_b.into());
                     let len = |h: RigidBodyHandle, at: DVec3, ground: DVec3| {
                         (P::of(self.world.bodies[h].position()).point(at) - ground).length()
                     };

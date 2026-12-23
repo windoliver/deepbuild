@@ -15,6 +15,7 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::time::Instant;
 
+use deep_canvas::document::{elements_in, entries_in};
 use deep_logic::world::{track_of, Entry, Record, World};
 use serde_json::{json, Map, Value};
 
@@ -117,24 +118,14 @@ pub(crate) struct Decl {
 }
 
 pub(crate) fn decls(doc: &Value) -> BTreeMap<String, Decl> {
-    let list = |v: Option<&Value>| -> Vec<String> {
-        v.and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .filter_map(|s| s.as_str().map(str::to_string))
-            .collect()
-    };
-    doc.get("ports")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
+    entries_in(doc.get("ports"))
         .filter_map(|(name, p)| {
             Some((
                 name.clone(),
                 Decl {
                     plugin: p.get("plugin")?.as_str()?.to_string(),
-                    out: list(p.get("out")),
-                    inn: list(p.get("in")),
+                    out: crate::strings_in(p.get("out")),
+                    inn: crate::strings_in(p.get("in")),
                     sound: p.get("sound").and_then(Value::as_bool).unwrap_or(false),
                 },
             ))
@@ -144,30 +135,17 @@ pub(crate) fn decls(doc: &Value) -> BTreeMap<String, Decl> {
 
 /// The plug-in ports a manifest registers, or `None` for one that doesn't read.
 pub fn manifest_ports(manifest: &Value) -> Option<Plugin> {
-    let strings = |v: Option<&Value>| -> Option<Vec<String>> {
-        match v {
-            None => Some(Vec::new()),
-            Some(v) => v
-                .as_array()?
-                .iter()
-                .map(|s| s.as_str().map(str::to_string))
-                .collect(),
-        }
-    };
-    let hosts = strings(manifest.get("grant").and_then(|g| g.get("hosts")))?;
+    let hosts = crate::strings(manifest.get("grant").and_then(|g| g.get("hosts")))?;
     let mut ports = BTreeMap::new();
     if let Some(p) = manifest.get("ports") {
         for (name, port) in p.as_object()? {
             ports.insert(
                 name.clone(),
                 PluginPort {
-                    entries: strings(port.get("entries"))?,
-                    rows: strings(port.get("rows"))?,
-                    sources: strings(port.get("sources"))?,
-                    sound: match port.get("sound") {
-                        None => false,
-                        Some(b) => b.as_bool()?,
-                    },
+                    entries: crate::strings(port.get("entries"))?,
+                    rows: crate::strings(port.get("rows"))?,
+                    sources: crate::strings(port.get("sources"))?,
+                    sound: port.get("sound").map_or(Some(false), Value::as_bool)?,
                 },
             );
         }
@@ -240,11 +218,7 @@ pub fn parse_call(name: &str, c: &Map<String, Value>) -> Option<PortCall> {
 }
 
 fn refusal(code: &str, port: &str, more: Value) -> Value {
-    let mut r = json!({"code": code, "port": port});
-    if let (Some(o), Some(m)) = (r.as_object_mut(), more.as_object()) {
-        o.extend(m.clone());
-    }
-    r
+    crate::with(json!({"code": code, "port": port}), more)
 }
 
 /// The item a list name `<item>.occurrences` belongs to.
@@ -513,20 +487,7 @@ impl Hub<'_> {
             Err(i) => return Some(json!({"code": i.code, "issues": [i.to_json()]})),
         };
         let step = piece.items.first().map_or(FLICKS, |i| i.step.max(1));
-        let grid = self
-            .placement
-            .pacing(panel)
-            .map(|(_, d)| d.grid())
-            .or_else(|| {
-                self.scenario
-                    .clock
-                    .and_then(|c| c.refresh_hz)
-                    .map(|hz| Grid {
-                        next_vsync: FLICKS / hz,
-                        period: FLICKS / hz,
-                    })
-            });
-        let Some(grid) = grid else {
+        let Some(grid) = self.display_grid(panel) else {
             return Some(json!({"code": "no_display"}));
         };
         let now = self.now;
@@ -679,10 +640,7 @@ impl Hub<'_> {
                     .iter()
                     .filter_map(|o| list_item(o))
                     .flat_map(|item| {
-                        occ.get(item)
-                            .and_then(Value::as_array)
-                            .into_iter()
-                            .flatten()
+                        elements_in(occ.get(item))
                             .filter(|r| r["step"].as_i64() == Some(k))
                             .cloned()
                     })

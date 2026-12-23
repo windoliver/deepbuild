@@ -269,11 +269,7 @@ pub fn resolve(
 ) -> Result<Vec<Resolved>, Vec<Refusal>> {
     let mut out = Vec::new();
     let mut refused = Vec::new();
-    let shapes = doc
-        .get("shapes")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten();
+    let shapes = deep_canvas::document::entries_in(doc.get("shapes"));
     for (id, s) in shapes.filter(|(_, s)| s.get("from").is_some()) {
         let from = &s["from"];
         let who = named(from);

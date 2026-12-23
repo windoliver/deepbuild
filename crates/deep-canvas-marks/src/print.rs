@@ -6,9 +6,10 @@
 
 use std::collections::BTreeMap;
 
+use deep_canvas::document::{elements_in, entries_in};
 use serde_json::{Map, Value};
 
-use crate::scene::{Palette, Rgb};
+use crate::scene::{num, pair, Palette, Rgb};
 
 /// Flicks per second, the document clock's unit.
 pub const FLICKS: i64 = 705_600_000;
@@ -21,12 +22,16 @@ pub struct Refused {
     pub extra: Map<String, Value>,
 }
 
-fn refuse<T>(code: &'static str, path: impl Into<String>) -> Result<T, Refused> {
-    Err(Refused {
+fn refused(code: &'static str, path: impl Into<String>) -> Refused {
+    Refused {
         code,
         path: path.into(),
         extra: Map::new(),
-    })
+    }
+}
+
+fn refuse<T>(code: &'static str, path: impl Into<String>) -> Result<T, Refused> {
+    Err(refused(code, path))
 }
 
 /// A number, or a literal `4%`, `1px` or `0.01fw`: its value and its unit.
@@ -79,11 +84,7 @@ fn length(
 fn number(o: &Map<String, Value>, key: &str, default: f64, path: &str) -> Result<f64, Refused> {
     match o.get(key) {
         None | Some(Value::Null) => Ok(default),
-        Some(v) => v.as_f64().filter(|x| x.is_finite()).ok_or_else(|| Refused {
-            code: "out_of_range",
-            path: format!("{path}/{key}"),
-            extra: Map::new(),
-        }),
+        Some(v) => num(Some(v)).ok_or_else(|| refused("out_of_range", format!("{path}/{key}"))),
     }
 }
 
@@ -294,13 +295,7 @@ pub fn read(look: &Value, roles: &Palette, width: f64) -> Result<Print, Refused>
         }
         print.separations.sort_by_key(|s| s.order);
     }
-    for (i, entry) in look
-        .get("finish")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .enumerate()
-    {
+    for (i, entry) in elements_in(look.get("finish")).enumerate() {
         let Some((name, fields)) = entry.as_object().and_then(|o| o.iter().next()) else {
             continue;
         };
@@ -362,13 +357,10 @@ fn separation(v: &Value, roles: &Palette, path: &str) -> Result<Separation, Refu
     };
     let offset = match o.get("offset") {
         None | Some(Value::Null) => Offset::Fixed([0.0, 0.0]),
-        Some(Value::Array(a)) if a.len() == 2 => {
-            let at = |i: usize| a[i].as_f64().filter(|x| x.is_finite());
-            match (at(0), at(1)) {
-                (Some(x), Some(y)) => Offset::Fixed([x, y]),
-                _ => return refuse("out_of_range", format!("{path}/offset")),
-            }
-        }
+        Some(Value::Array(a)) if a.len() == 2 => Offset::Fixed(
+            pair(o.get("offset"))
+                .ok_or_else(|| refused("out_of_range", format!("{path}/offset")))?,
+        ),
         Some(Value::Object(j)) => {
             let jp = format!("{path}/offset");
             Offset::Jitter {
@@ -481,13 +473,10 @@ fn tone_curve(
 ) -> Result<Option<ToneCurve>, Refused> {
     let black = match o.get("black") {
         None | Some(Value::Null) => [0.0; 3],
-        Some(Value::String(role)) if literal(&Value::String(role.clone())).is_none() => ink(
-            roles,
-            &Value::String(role.clone()),
-            &format!("{path}/black"),
-        )?
-        .1
-        .map(|c| f64::from(c) / 255.0),
+        Some(role @ Value::String(_)) if literal(role).is_none() => {
+            let (_, color) = ink(roles, role, &format!("{path}/black"))?;
+            color.map(|c| f64::from(c) / 255.0)
+        }
         Some(_) => [share(o, "black", 0.0, path)?; 3],
     };
     let t = ToneCurve {
@@ -621,13 +610,7 @@ fn screen(o: &Map<String, Value>, indexed: bool, path: &str) -> Result<Option<Sc
 /// `screen` finish of kind `crt`. The text animator draws it from each unit's reveal time, so it
 /// is no field of the finish pass; `None` without one.
 pub fn afterglow(look: &Value) -> Result<Option<i64>, Refused> {
-    for (i, entry) in look
-        .get("finish")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .enumerate()
-    {
+    for (i, entry) in elements_in(look.get("finish")).enumerate() {
         let Some(screen) = entry.get("screen").and_then(Value::as_object) else {
             continue;
         };
@@ -790,20 +773,16 @@ pub fn indexed(look: &Value, roles: &Palette) -> Result<Option<Indexed>, Refused
     let Some(o) = b.as_object() else {
         return refuse("bad_input", path);
     };
-    let pair = |key: &str, default: [u32; 2]| -> Result<[u32; 2], Refused> {
-        match o.get(key) {
-            None => Ok(default),
-            Some(Value::Array(a)) if a.len() == 2 => {
-                let n = |i: usize| a[i].as_u64().filter(|v| (1..=4096).contains(v));
-                match (n(0), n(1)) {
-                    (Some(w), Some(h)) => Ok([w as u32, h as u32]),
-                    _ => refuse("out_of_range", format!("{path}/{key}")),
-                }
-            }
-            Some(_) => refuse("out_of_range", format!("{path}/{key}")),
+    let side = |v: &Value| v.as_u64().filter(|v| (1..=4096).contains(v));
+    let size = match o.get("size") {
+        None => [320, 180],
+        Some(v) => match v.as_array().map(Vec::as_slice) {
+            Some([w, h]) => side(w).zip(side(h)),
+            _ => None,
         }
+        .map(|(w, h)| [w as u32, h as u32])
+        .ok_or_else(|| refused("out_of_range", format!("{path}/size")))?,
     };
-    let size = pair("size", [320, 180])?;
     let scale = o.get("scale").and_then(Value::as_u64).unwrap_or(1);
     if !(1..=255).contains(&scale) {
         return refuse("out_of_range", format!("{path}/scale"));
@@ -811,11 +790,7 @@ pub fn indexed(look: &Value, roles: &Palette) -> Result<Option<Indexed>, Refused
     let names = o
         .get("palette")
         .and_then(Value::as_array)
-        .ok_or_else(|| Refused {
-            code: "bad_input",
-            path: format!("{path}/palette"),
-            extra: Map::new(),
-        })?;
+        .ok_or_else(|| refused("bad_input", format!("{path}/palette")))?;
     if names.is_empty() || names.len() > 256 {
         return refuse("out_of_range", format!("{path}/palette"));
     }
@@ -832,13 +807,7 @@ pub fn indexed(look: &Value, roles: &Palette) -> Result<Option<Indexed>, Refused
         blend: false,
         light: None,
     };
-    for (i, r) in o
-        .get("protected")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .enumerate()
-    {
+    for (i, r) in elements_in(o.get("protected")).enumerate() {
         let at = format!("{path}/protected/{i}");
         let index = r.as_str().and_then(|r| ix.index_of(r));
         match index {
@@ -847,12 +816,7 @@ pub fn indexed(look: &Value, roles: &Palette) -> Result<Option<Indexed>, Refused
         }
     }
     let identity: Vec<u16> = (0..ix.palette.len() as u16).collect();
-    for (name, map) in o
-        .get("tables")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (name, map) in entries_in(o.get("tables")) {
         let at = format!("{path}/tables/{name}");
         if name == "none" {
             return refuse("bad_input", at);
@@ -888,30 +852,12 @@ pub fn indexed(look: &Value, roles: &Palette) -> Result<Option<Indexed>, Refused
             l.get("max")
                 .map_or(Some(255), Value::as_u64)
                 .filter(|m| *m <= 255)
-                .ok_or_else(|| Refused {
-                    code: "out_of_range",
-                    path: format!("{path}/light/max"),
-                    extra: Map::new(),
-                })? as u8,
+                .ok_or_else(|| refused("out_of_range", format!("{path}/light/max")))?
+                as u8,
         ),
         Some(_) => return refuse("bad_input", format!("{path}/light")),
     };
     Ok(Some(ix))
-}
-
-/// The 4 × 4 ordered (Bayer) threshold the see-through dither reads at `[y mod 4][x mod 4]` of a
-/// target pixel, and the dither fill's 8 × 8.
-pub const BAYER4: [[u8; 4]; 4] = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
-
-pub fn bayer8(x: u32, y: u32) -> u8 {
-    let (x, y) = (x % 8, y % 8);
-    4 * BAYER4[(y % 4) as usize][(x % 4) as usize]
-        + [[0, 2], [3, 1]][(y / 4) as usize][(x / 4) as usize]
-}
-
-/// The see-through blend of two resolved 8-bit colors at opacity `a` (0..255), in integers.
-pub fn blend8(a: u32, src: Rgb, dst: Rgb) -> Rgb {
-    [0, 1, 2].map(|c| ((a * u32::from(src[c]) + (255 - a) * u32::from(dst[c]) + 127) / 255) as u8)
 }
 
 #[cfg(test)]
@@ -1063,10 +1009,5 @@ mod tests {
             let f = frame(&p, 464, n * FLICKS / 24, false);
             assert!((0.95..=1.05).contains(&f.flicker));
         }
-    }
-
-    #[test]
-    fn blend_is_the_rounded_integer_mix() {
-        assert_eq!(blend8(128, [200, 180, 160], [44, 62, 123]), [122, 121, 142]);
     }
 }

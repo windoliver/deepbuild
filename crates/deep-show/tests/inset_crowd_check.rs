@@ -1,5 +1,4 @@
-use std::io::Write;
-use std::process::{Command, Stdio};
+mod common;
 
 use serde_json::{json, Value};
 
@@ -35,28 +34,11 @@ fn crowd(count: usize) -> Value {
 }
 
 fn shown(count: usize) -> Value {
-    let root = std::env::temp_dir().join(format!(
-        "deep-show-inset-crowd-{count}-{}",
-        std::process::id()
-    ));
-    let scenario = json!({
-        "evidence": root,
-        "sessions": {"sess-alpha": {"thread": "thread-alpha", "name": "Alpha", "process": {"pid": 4100, "start": 1000}}},
-        "panels": {"main": {"rect": [0, 0, 800, 600]}},
-        "docs": {DOC: {"panel": "main"}},
-        "calls": [{"call": "deep_show", "session": "sess-alpha", "doc": DOC, "document": crowd(count), "include": ["issues"]}],
-    });
-    let mut child = Command::new(env!("CARGO_BIN_EXE_deep-show"))
-        .arg("run")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .expect("deep-show starts");
-    writeln!(child.stdin.take().expect("stdin"), "{scenario}").expect("written");
-    let out = child.wait_with_output().expect("deep-show exits");
+    let root = common::temp(&format!("inset-crowd-{count}"));
+    let calls = json!([{"call": "deep_show", "session": "sess-alpha", "doc": DOC, "document": crowd(count), "include": ["issues"]}]);
+    let mut replies = common::replies(&common::scenario(&root, &[DOC], calls));
     let _ = std::fs::remove_dir_all(&root);
-    let answer: Value = serde_json::from_slice(&out.stdout).expect("one JSON line");
-    answer["replies"][0].clone()
+    replies.remove(0)
 }
 
 #[test]

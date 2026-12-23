@@ -86,8 +86,7 @@ pub(super) fn built_from(doc: &Value) -> (World, Rapier) {
 /// joint's `over_steps`.
 pub(super) fn state_of(b: &Rapier, rows: Vec<Value>) -> Value {
     let cp = b.checkpoint();
-    let hex: String = cp.state.iter().map(|x| format!("{x:02x}")).collect();
-    json!({"step": cp.step, "world": hex, "rows": rows})
+    json!({"step": cp.step, "world": crate::export::hex(&cp.state), "rows": rows})
 }
 
 fn bytes(hex: &str) -> Vec<u8> {
@@ -206,11 +205,8 @@ pub(super) fn register(r: &mut Registrar) {
 /// `behavior_kit` call the `deep-physics` binary answers: a case per fixture that ran, failing with
 /// the backend, the fixture, the measure, the answer and the tolerance; each fixture its caps
 /// exclude listed beside the cases, never passed; a refused candidate failing, naming its claims.
-pub(crate) fn behavior(module: &str) -> Option<super::super::kit::PartRun> {
+pub(crate) fn behavior() -> Option<super::super::kit::PartRun> {
     use super::super::kit::{failure, Case, PartRun, Verdict};
-    if module != "physics" {
-        return None;
-    }
     let reply =
         deep_physics_rapier::runner::Run::new(None)?.answer(&json!({"call": "behavior_kit"}))?;
     let results = reply["results"].as_array().cloned().unwrap_or_default();
@@ -219,7 +215,7 @@ pub(crate) fn behavior(module: &str) -> Option<super::super::kit::PartRun> {
         let mut case = Case::new("behavior:refused", Verdict::Pass);
         case.fail(
             Verdict::Fail,
-            failure("refused", module, "behavior", reply["refused"].clone()),
+            failure("refused", "physics", "behavior", reply["refused"].clone()),
         );
         part.cases.push(case);
         return Some(part);
@@ -238,7 +234,7 @@ pub(crate) fn behavior(module: &str) -> Option<super::super::kit::PartRun> {
         if r["result"] != "pass" {
             case.fail(
                 Verdict::Fail,
-                failure("outside_tolerance", module, "behavior", r),
+                failure("outside_tolerance", "physics", "behavior", r),
             );
         }
         part.cases.push(case);

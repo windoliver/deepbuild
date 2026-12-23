@@ -443,13 +443,8 @@ pub fn handle(ask: &Value) -> String {
 /// and no agent closes an ask.
 pub fn closes(event: &Value, handle: &str) -> bool {
     let writer = event["writer"].as_str().unwrap_or_default();
-    let ask = if event["kind"] == "decision.applied" {
-        &event["data"]["ask"]
-    } else {
-        &event["subject"]
-    };
     closing().iter().any(|kind| event["kind"] == kind.as_str())
-        && ask == handle
+        && ask_of(event) == handle
         && writer != "hook"
         && !writer.starts_with("mcp:")
 }
@@ -500,6 +495,9 @@ impl Reading {
 
     /// One event about this ask, in log order.
     fn read(&mut self, event: &Value, handle: &str) {
+        let core = |kind: &str| {
+            event["kind"] == kind && event["writer"] == "core" && event["subject"] == handle
+        };
         if self.closed.is_none() && crate::handed::away(event, handle) {
             self.closed = Some("ask.handed");
         } else if self.closed.is_none() && closes(event, handle) {
@@ -507,24 +505,12 @@ impl Reading {
                 .iter()
                 .find(|kind| event["kind"] == kind.as_str())
                 .map(String::as_str);
-        } else if self.closed.is_none()
-            && event["kind"] == "deadline.moved"
-            && event["writer"] == "core"
-            && event["subject"] == handle
-        {
+        } else if self.closed.is_none() && core("deadline.moved") {
             self.deadline = event["data"]["deadline"].as_u64().or(self.deadline);
-        } else if self.closed == Some("ask.answered")
-            && event["kind"] == "approval.withdrawn"
-            && event["writer"] == "core"
-            && event["subject"] == handle
-        {
+        } else if self.closed == Some("ask.answered") && core("approval.withdrawn") {
             // Your yes withdrawn inside the hub's hold, before its steps started (#1101): the ask is open again.
             self.closed = None;
-        } else if self.closed == Some("ask.defaulted")
-            && event["kind"] == "default.undone"
-            && event["writer"] == "core"
-            && event["subject"] == handle
-        {
+        } else if self.closed == Some("ask.defaulted") && core("default.undone") {
             if let Some(again) = event["data"]["deadline"].as_u64() {
                 self.closed = None;
                 self.deadline = Some(again);
@@ -556,12 +542,17 @@ fn readings(events: &[Value]) -> BTreeMap<&str, Reading> {
 
 /// The one ask an event can be about: a decision applied names its ask in its data, any other its subject.
 fn about(event: &Value) -> Option<&str> {
-    let about = if event["kind"] == "decision.applied" {
+    ask_of(event)
+        .as_str()
+        .filter(|handle| handle.starts_with("ask:"))
+}
+
+fn ask_of(event: &Value) -> &Value {
+    if event["kind"] == "decision.applied" {
         &event["data"]["ask"]
     } else {
         &event["subject"]
-    };
-    about.as_str().filter(|handle| handle.starts_with("ask:"))
+    }
 }
 
 /// The readings a session's row shows beside it, newest last.
@@ -1175,14 +1166,14 @@ impl Table {
             .map_or(&[], Vec::as_slice)
     }
 
+    fn start_of(&self, session: &str) -> Option<&Start> {
+        self.starts.get(self.started.get(session)?)
+    }
+
     /// The real names a session's page shows of a session a work run started (#1348): the session, and its start's
     /// issue, branch and repo. None for a session no start names.
     pub fn names(&self, session: &str) -> Vec<String> {
-        let Some(start) = self
-            .started
-            .get(session)
-            .and_then(|run| self.starts.get(run))
-        else {
+        let Some(start) = self.start_of(session) else {
             return Vec::new();
         };
         let mut names = vec![copy::fill("states.name_session", &[&session])];
@@ -1205,11 +1196,7 @@ impl Table {
     pub fn ended_runs(&self) -> Vec<(String, Vec<String>)> {
         let mut runs: Vec<(String, Vec<String>)> = Vec::new();
         for session in &self.order {
-            let Some(start) = self
-                .started
-                .get(session)
-                .and_then(|run| self.starts.get(run))
-            else {
+            let Some(start) = self.start_of(session) else {
                 continue;
             };
             match runs.iter_mut().find(|(ask, _)| *ask == start.ask) {

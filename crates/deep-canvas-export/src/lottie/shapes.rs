@@ -4,6 +4,7 @@
 //! attachment, a bend, a lagged or slid repeater) writes its output paths where they draw,
 //! keyed at each export frame where they change.
 
+use deep_canvas::document::elements_in;
 use deep_canvas::ops;
 use deep_canvas_marks::path::{parse, Verb};
 use deep_canvas_marks::pathops::Affine;
@@ -56,6 +57,13 @@ pub fn lottie_paths(verbs: &[Verb]) -> Vec<LPath> {
     let mut out: Vec<LPath> = Vec::new();
     let mut cur: Option<LPath> = None;
     let sub = |p: P, q: P| [p[0] - q[0], p[1] - q[1]];
+    let curve = |l: &mut LPath, c1: P, c2: P, p: P| {
+        let n = l.o.len() - 1;
+        l.o[n] = sub(c1, l.v[l.v.len() - 1]);
+        l.v.push(p);
+        l.i.push(sub(c2, p));
+        l.o.push([0.0, 0.0]);
+    };
     let finish = |cur: &mut Option<LPath>, out: &mut Vec<LPath>, closed: bool| {
         if let Some(mut l) = cur.take() {
             if closed && l.v.len() > 1 {
@@ -102,21 +110,12 @@ pub fn lottie_paths(verbs: &[Verb]) -> Vec<LPath> {
                         p[0] + 2.0 / 3.0 * (c[0] - p[0]),
                         p[1] + 2.0 / 3.0 * (c[1] - p[1]),
                     ];
-                    let n = l.o.len() - 1;
-                    l.o[n] = sub(c1, prev);
-                    l.v.push(p);
-                    l.i.push(sub(c2, p));
-                    l.o.push([0.0, 0.0]);
+                    curve(l, c1, c2, p);
                 }
             }
             Verb::Cubic(c1, c2, p) => {
                 if let Some(l) = cur.as_mut() {
-                    let prev = l.v[l.v.len() - 1];
-                    let n = l.o.len() - 1;
-                    l.o[n] = sub(c1, prev);
-                    l.v.push(p);
-                    l.i.push(sub(c2, p));
-                    l.o.push([0.0, 0.0]);
+                    curve(l, c1, c2, p);
                 }
             }
             Verb::Close => finish(&mut cur, &mut out, true),
@@ -367,34 +366,12 @@ pub(crate) fn copies_below(ctx: &mut Ctx, id: &str, item: &Value, list: &[Value]
             if fills || strokes.is_none() {
                 paints.push(json!({"ty": "fl", "nm": "drop", "c": {"a": 0, "k": rgba(c)}, "o": {"a": 0, "k": 100}, "r": 1}));
             }
-            let off = d
-                .get("offset")
-                .and_then(Value::as_array)
-                .map(|a| {
-                    [
-                        a.first().and_then(Value::as_f64).unwrap_or(6.0),
-                        a.get(1).and_then(Value::as_f64).unwrap_or(6.0),
-                    ]
-                })
-                .unwrap_or([6.0, 6.0]);
-            let o = d.get("opacity").and_then(Value::as_f64).unwrap_or(1.0) * 100.0;
-            let body = repainted(main, &paints);
-            let t = tr(
-                json!({"a": 0, "k": nums(&off)}),
-                json!({"a": 0, "k": 0}),
-                json!({"a": 0, "k": [100, 100]}),
-                json!({"a": 0, "k": num(o)}),
-            );
-            out.push(group(format!("{id}.drop"), vec![body], t));
+            out.push(moved_copy(format!("{id}.drop"), main, &paints, d, 6.0));
         }
     }
     // Halos draw on text only (Text: halo); a text's copies come from its own layer.
     let texts = item.get("kind").and_then(Value::as_str) == Some("text@1");
-    let mut halos: Vec<&Value> = item
-        .pointer("/params/halo")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
+    let mut halos: Vec<&Value> = elements_in(item.pointer("/params/halo"))
         .filter(|_| texts)
         .collect();
     // The widest halo draws lowest.
@@ -408,31 +385,28 @@ pub(crate) fn copies_below(ctx: &mut Ctx, id: &str, item: &Value, list: &[Value]
         }
         let Some(c) = color(h) else { continue };
         let w = h.get("width").and_then(Value::as_f64).unwrap_or(2.0);
-        let o = h.get("opacity").and_then(Value::as_f64).unwrap_or(1.0) * 100.0;
-        let off = h
-            .get("offset")
-            .and_then(Value::as_array)
-            .map(|a| {
-                [
-                    a.first().and_then(Value::as_f64).unwrap_or(0.0),
-                    a.get(1).and_then(Value::as_f64).unwrap_or(0.0),
-                ]
-            })
-            .unwrap_or([0.0, 0.0]);
         let paints = vec![
             json!({"ty": "st", "nm": "halo", "c": {"a": 0, "k": rgba(c)}, "o": {"a": 0, "k": 100}, "w": {"a": 0, "k": num(2.0 * w + strokes.unwrap_or(0.0))}, "lc": 2, "lj": 2, "ml": 4}),
             json!({"ty": "fl", "nm": "halo", "c": {"a": 0, "k": rgba(c)}, "o": {"a": 0, "k": 100}, "r": 1}),
         ];
-        let body = repainted(main, &paints);
-        let t = tr(
-            json!({"a": 0, "k": nums(&off)}),
-            json!({"a": 0, "k": 0}),
-            json!({"a": 0, "k": [100, 100]}),
-            json!({"a": 0, "k": num(o)}),
-        );
-        out.push(group(format!("{id}.halo.{k}"), vec![body], t));
+        out.push(moved_copy(format!("{id}.halo.{k}"), main, &paints, h, 0.0));
     }
     out
+}
+
+fn moved_copy(nm: String, main: &Value, paints: &[Value], by: &Value, unset: f64) -> Value {
+    let offset = |k: usize| {
+        let at = by.get("offset").and_then(|o| o.get(k));
+        at.and_then(Value::as_f64).unwrap_or(unset)
+    };
+    let opacity = by.get("opacity").and_then(Value::as_f64).unwrap_or(1.0) * 100.0;
+    let t = tr(
+        json!({"a": 0, "k": nums(&[offset(0), offset(1)])}),
+        json!({"a": 0, "k": 0}),
+        json!({"a": 0, "k": [100, 100]}),
+        json!({"a": 0, "k": num(opacity)}),
+    );
+    group(nm, vec![repainted(main, paints)], t)
 }
 
 fn tr(p: Value, r: Value, s: Value, o: Value) -> Value {
@@ -441,10 +415,6 @@ fn tr(p: Value, r: Value, s: Value, o: Value) -> Value {
 }
 
 pub(crate) fn identity() -> Value {
-    identity_tr()
-}
-
-fn identity_tr() -> Value {
     tr(
         json!({"a": 0, "k": [0, 0]}),
         json!({"a": 0, "k": 0}),
@@ -476,18 +446,14 @@ fn geometry(ctx: &mut Ctx, id: &str, item: &Value) -> Option<Vec<Value>> {
     };
     match kind {
         "rect@1" => {
-            let pread = |i: &Value| {
+            let bread = |i: &Value| -> Option<Vec<f64>> {
                 let b = get(i, "box")?;
-                let b: Vec<f64> = b.as_array()?.iter().filter_map(Value::as_f64).collect();
-                Some(vec![b[0] + b[2] / 2.0, b[1] + b[3] / 2.0])
+                Some(b.as_array()?.iter().filter_map(Value::as_f64).collect())
             };
             let pmap = |b: &[f64]| vec![b[0] + b[2] / 2.0, b[1] + b[3] / 2.0];
-            let sread = |i: &Value| {
-                let b = get(i, "box")?;
-                let b: Vec<f64> = b.as_array()?.iter().filter_map(Value::as_f64).collect();
-                Some(vec![b[2], b[3]])
-            };
+            let pread = |i: &Value| Some(pmap(&bread(i)?));
             let smap = |b: &[f64]| vec![b[2], b[3]];
+            let sread = |i: &Value| Some(smap(&bread(i)?));
             let rread = |i: &Value| {
                 Some(vec![get(i, "radius")
                     .and_then(|v| v.as_f64())
@@ -639,7 +605,7 @@ fn native_shapes(ctx: &mut Ctx, id: &str, item: &Value) -> Option<Vec<Value>> {
         == Some("repeater");
     if !repeats {
         it.extend(paints);
-        return Some(vec![group(id.to_string(), it, identity_tr())]);
+        return Some(vec![group(id.to_string(), it, identity())]);
     }
     // The repeater's copies, as the path report places them at each frame.
     let copies: Vec<Vec<(Affine, f64)>> = (0..ctx.evals.len())
@@ -702,7 +668,7 @@ fn native_shapes(ctx: &mut Ctx, id: &str, item: &Value) -> Option<Vec<Value>> {
         copy.extend(paints.iter().cloned());
         groups.push(group(format!("{id}.copy.{k}"), copy, t));
     }
-    Some(vec![group(id.to_string(), groups, identity_tr())])
+    Some(vec![group(id.to_string(), groups, identity())])
 }
 
 /// The output paths where they draw at each frame, each repeater copy a group with its opacity.
@@ -795,7 +761,7 @@ fn baked_shapes(ctx: &mut Ctx, id: &str, item: &Value) -> Option<Vec<Value>> {
             }
         }
         let at = reports[0].ends[h].at;
-        groups.insert(0, group(format!("{id}.end.{at}.{h}"), it, identity_tr()));
+        groups.insert(0, group(format!("{id}.end.{at}.{h}"), it, identity()));
     }
-    Some(vec![group(id.to_string(), groups, identity_tr())])
+    Some(vec![group(id.to_string(), groups, identity())])
 }

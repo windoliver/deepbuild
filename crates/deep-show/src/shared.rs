@@ -22,8 +22,9 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use deep_canvas::document::{
-    apply_ops, canonical_in, check_packed, check_sized, pack_kinds, recheck_with, rollback,
-    store_migrations, touched_in, Issue, Notice, Packs, Patched, Referrers, Writing, ID_MAPS,
+    apply_ops, canonical_in, check_packed, check_sized, entries_in, pack_kinds, recheck_with,
+    rollback, store_migrations, touched_in, Issue, Notice, Packs, Patched, Referrers, Writing,
+    ID_MAPS,
 };
 use deep_canvas::grammar::{Path as FieldPath, Section};
 use deep_canvas::kinds::{lookup, registry, Lookup};
@@ -237,10 +238,7 @@ impl Shared {
     /// Finds the layers that hold an item of a kind's older major.
     fn find_older(&mut self) {
         let registry = registry();
-        self.older = self.doc["items"]
-            .as_object()
-            .into_iter()
-            .flatten()
+        self.older = entries_in(self.doc.get("items"))
             .filter(|(_, item)| {
                 item["kind"]
                     .as_str()
@@ -299,23 +297,6 @@ struct Applied {
     notices: Vec<Value>,
 }
 
-/// A writer as a layer's `writer` holds it: `kind:id`.
-pub fn writer_of_text(text: &str) -> Option<Writer> {
-    let (kind, id) = text.split_once(':')?;
-    let kind = match kind {
-        "you" => WriterKind::You,
-        "shell" => WriterKind::Shell,
-        "record" => WriterKind::Record,
-        "agent" => WriterKind::Agent,
-        "plugin" => WriterKind::Plugin,
-        _ => return None,
-    };
-    Some(Writer {
-        kind,
-        id: id.to_string(),
-    })
-}
-
 /// Whether this build knows a kind, and the items that draw: deep-play's (#1045), which the web
 /// player's accessibility tree reads as the app's does.
 pub use deep_play::access::{draws, knows};
@@ -352,7 +333,7 @@ pub fn layer_file(doc_id: &str, doc: &Value, owners: &Owners, layer: &str) -> Ve
     let writer = meta
         .get("writer")
         .and_then(Value::as_str)
-        .and_then(writer_of_text)
+        .and_then(Writer::parse)
         .map_or(Value::Null, |w| w.to_json());
     let mut out = Map::new();
     out.insert("doc".into(), json!(doc_id));
@@ -582,12 +563,7 @@ fn take_envelope(doc: &mut Value, owners: &Owners, own: &Map<String, Value>) {
             continue;
         }
         if let Some(Value::Object(map)) = fields.get_mut(&k) {
-            for id in v["unowned"]
-                .as_object()
-                .into_iter()
-                .flatten()
-                .map(|(id, _)| id)
-            {
+            for id in entries_in(v.get("unowned")).map(|(id, _)| id) {
                 map.shift_remove(id);
             }
         }
@@ -613,7 +589,7 @@ fn take_envelope(doc: &mut Value, owners: &Owners, own: &Map<String, Value>) {
 /// The writer a layer file names.
 fn file_writer(file: &Value) -> Option<Writer> {
     let w = &file["writer"];
-    writer_of_text(&format!("{}:{}", w["kind"].as_str()?, w["id"].as_str()?))
+    Writer::parse(&format!("{}:{}", w["kind"].as_str()?, w["id"].as_str()?))
 }
 
 /// `doc` with layer `file["layer"]` as the file holds it.
@@ -784,15 +760,11 @@ pub(crate) fn put_back(
 fn referenced(doc: &Value) -> BTreeSet<String> {
     let mut out = BTreeSet::new();
     for map in ID_MAPS {
-        for entry in doc[*map].as_object().into_iter().flat_map(|m| m.values()) {
+        for (_, entry) in entries_in(doc.get(*map)) {
             if let Some(Ok(path)) = entry["target"].as_str().map(FieldPath::parse) {
                 out.insert(path.id().as_str().to_string());
             }
-            for slot in entry["slots"]
-                .as_object()
-                .into_iter()
-                .flat_map(|s| s.values())
-            {
+            for (_, slot) in entries_in(entry.get("slots")) {
                 if let Some(id) = slot.as_str() {
                     out.insert(id.to_string());
                 }
@@ -1004,7 +976,7 @@ pub fn fill_layer(
     }
     let agent = doc["layers"][layer]["writer"]
         .as_str()
-        .and_then(writer_of_text)
+        .and_then(Writer::parse)
         .is_some_and(|w| w.kind == WriterKind::Agent);
     let mut items = doc["items"].as_object().into_iter().flatten();
     let holds = items.any(|(_, i)| i["layer"].as_str() == Some(layer))

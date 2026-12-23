@@ -15,12 +15,15 @@
 //! The planted wrong programs the acceptance suite names are runtime variants on
 //! [`Planted`], never features: this crate has none.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{json, Map, Value};
 
 use super::pack_kinds::check_kinds;
 use super::{member, Issue};
+use crate::canon::number;
+use crate::document::{elements_in, entries_in};
 use crate::expr::MAX_NEST;
 use crate::ops;
 use crate::registry::{self, Range, Sealed, Semver};
@@ -384,19 +387,14 @@ fn run_check(
             return Err(issues);
         }
     };
-    if text("license").is_none() {
-        issues.push(bad(
-            "license",
-            fields.get("license").cloned().unwrap_or(Value::Null),
-            "not an SPDX string",
-        ));
-    }
-    if text("description").is_none() {
-        issues.push(bad(
-            "description",
-            fields.get("description").cloned().unwrap_or(Value::Null),
-            "not a string",
-        ));
+    for (key, what) in [
+        ("license", "not an SPDX string"),
+        ("description", "not a string"),
+    ] {
+        if text(key).is_none() {
+            let actual = fields.get(key).cloned().unwrap_or(Value::Null);
+            issues.push(bad(key, actual, what));
+        }
     }
     if captured::by_name(sealed, &id.name, fields) {
         issues.push(bad(
@@ -910,16 +908,10 @@ fn check_recipe(
                     continue;
                 }
                 let num = |k: &str| spec.get(k).and_then(Value::as_f64);
-                let options = spec
-                    .get("options")
-                    .and_then(Value::as_array)
-                    .map(|o| {
-                        o.iter()
-                            .filter_map(Value::as_str)
-                            .map(str::to_string)
-                            .collect()
-                    })
-                    .unwrap_or_default();
+                let options = elements_in(spec.get("options"))
+                    .filter_map(Value::as_str)
+                    .map(str::to_string)
+                    .collect();
                 let input = Input {
                     ty: ty.to_string(),
                     default: spec.get("default").cloned().unwrap_or(Value::Null),
@@ -1012,13 +1004,8 @@ fn check_recipe(
                 };
                 // What a count, spacing or condition may read: the recipe's inputs and lets,
                 // fixed at check, never `t`.
-                let unfixed = |v: &Value| {
-                    Template::of(v)
-                        .reads()
-                        .0
-                        .iter()
-                        .any(|n| !inputs.contains_key(n) && !lets.iter().any(|(l, _)| l == n))
-                };
+                let fixed = |n: &String| inputs.contains_key(n) || lets.iter().any(|(l, _)| l == n);
+                let unfixed = |v: &Value| Template::of(v).reads().0.iter().any(|n| !fixed(n));
                 let mut along = None;
                 let mut each = None;
                 let mut over = None;
@@ -1107,11 +1094,7 @@ fn check_recipe(
                         match (count, as_) {
                             // A count is fixed at check (Recipe: "repeats have counts fixed at
                             // check"): it reads only the recipe's inputs and lets, never `t`.
-                            (Some(c), Some(_))
-                                if Template::of(&c).reads().0.iter().any(|n| {
-                                    !inputs.contains_key(n) && !lets.iter().any(|(l, _)| l == n)
-                                }) =>
-                            {
+                            (Some(c), Some(_)) if unfixed(&c) => {
                                 issues.push(bad(
                                     &format!("{at}/repeat/count"),
                                     c.clone(),
@@ -1151,9 +1134,8 @@ fn check_recipe(
                     over.is_some() && repeat.as_ref().is_some_and(|(_, a)| a == n || n == "i")
                 };
                 let unfixed_when = |v: &Value| {
-                    Template::of(v).reads().0.iter().any(|n| {
-                        !inputs.contains_key(n) && !lets.iter().any(|(l, _)| l == n) && !element(n)
-                    })
+                    let (reads, _) = Template::of(v).reads();
+                    reads.iter().any(|n| !fixed(n) && !element(n))
                 };
                 let when = match s.get("when") {
                     None => None,
@@ -1321,12 +1303,7 @@ fn read_rules(
                 .iter()
                 .map(|(n, i)| (n.clone(), i.default.clone()))
                 .collect();
-            for (k, v) in twin
-                .get("params")
-                .and_then(Value::as_object)
-                .into_iter()
-                .flatten()
-            {
+            for (k, v) in entries_in(twin.get("params")) {
                 values.insert(k.clone(), v.clone());
             }
             if rule.holds(&values) {
@@ -1386,25 +1363,15 @@ pub fn manifest_of(
     id: &str,
     read: &dyn Fn(&str) -> Result<Vec<u8>, String>,
 ) -> Result<Value, Vec<Issue>> {
-    let json = |path: &str| -> Result<Value, Vec<Issue>> {
-        let bytes = read(path).map_err(|e| {
-            vec![Issue::envelope(
-                "ref_unresolved",
-                path.to_string(),
-                json!(path),
-                &format!("can't read the pack file: {e}"),
-            )]
-        })?;
-        serde_json::from_slice(&bytes).map_err(|e| {
-            vec![Issue::envelope(
-                "out_of_range",
-                path.to_string(),
-                json!(path),
-                &format!("not JSON: {e}"),
-            )]
-        })
+    let json = |file: &str, path: &str| -> Result<Value, Vec<Issue>> {
+        let refused =
+            |code, what: String| vec![Issue::envelope(code, path.to_string(), json!(file), &what)];
+        let bytes = read(file)
+            .map_err(|e| refused("ref_unresolved", format!("can't read the pack file: {e}")))?;
+        serde_json::from_slice(&bytes)
+            .map_err(|e| refused("out_of_range", format!("not JSON: {e}")))
     };
-    let mut manifest = json("pack.json")?;
+    let mut manifest = json("pack.json", "pack.json")?;
     let Some(fields) = manifest.as_object_mut() else {
         return Err(vec![Issue::envelope(
             "out_of_range",
@@ -1450,12 +1417,7 @@ pub fn manifest_of(
     if let Some(Value::Object(recipes)) = fields.get_mut("recipes") {
         for (kind, entry) in recipes.iter_mut() {
             if let Some(file) = entry.as_str() {
-                *entry = json(file).map_err(|mut issues| {
-                    for i in &mut issues {
-                        i.path = format!("recipes/{kind}");
-                    }
-                    issues
-                })?;
+                *entry = json(file, &format!("recipes/{kind}"))?;
             }
         }
     }
@@ -1465,13 +1427,7 @@ pub fn manifest_of(
         .and_then(Value::as_str)
         .map(str::to_string)
     {
-        let census = json(&file).map_err(|mut issues| {
-            for i in &mut issues {
-                i.path = "census".into();
-            }
-            issues
-        })?;
-        fields.insert("census".into(), census);
+        fields.insert("census".into(), json(&file, "census")?);
     }
     Ok(manifest)
 }
@@ -1883,7 +1839,7 @@ pub fn expand(
         let Some((pack, recipe)) = resolved.recipe(&kind) else {
             continue;
         };
-        let Some(expansion) = expand_counted(
+        out.extend(expand_counted(
             items,
             &id,
             (pack, recipe),
@@ -1892,10 +1848,7 @@ pub fn expand(
             &mut order,
             &mut spent,
             issues,
-        ) else {
-            continue;
-        };
-        out.push(expansion);
+        ));
     }
     spent.settle(issues);
     parts::resolve(items, &out);
@@ -2057,11 +2010,7 @@ const CAPPED: &str = "past the cap of";
 /// A cap's refusal of a repeat's `count`, `over` or `let` text, if one has it.
 fn capped_in(r: &Value) -> Option<String> {
     let o = r.as_object()?;
-    let lets = o
-        .get("let")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten();
+    let lets = entries_in(o.get("let"));
     o.get("count")
         .into_iter()
         .chain(o.get("over"))
@@ -2159,15 +2108,6 @@ impl Template {
     /// Its value in `scope`, counted against a cap of its own (Recipe: cost).
     pub fn eval(&self, scope: &[(String, Value)]) -> Result<Value, String> {
         self.eval_in(scope, &mut Spent::default())
-    }
-}
-
-/// A whole number as an integer, so `20 * 2` is `40`, never `40.0`.
-fn number(n: f64) -> Value {
-    if n.fract() == 0.0 && n.abs() < 9.0e15 {
-        json!(n as i64)
-    } else {
-        json!(n)
     }
 }
 
@@ -2366,6 +2306,20 @@ impl Expr {
         }
     }
 
+    fn read<'a>(&self, scope: &'a [(String, Value)]) -> Result<Cow<'a, Value>, String> {
+        match self.held(scope) {
+            Some(held) => Ok(Cow::Borrowed(held)),
+            None => self.value(scope).map(Cow::Owned),
+        }
+    }
+
+    fn word(&self, scope: &[(String, Value)]) -> Result<Value, String> {
+        match self {
+            Expr::Name(w) if self.held(scope).is_none() => Ok(json!(w)),
+            _ => self.value(scope),
+        }
+    }
+
     /// Its value: a number, or what a name, index or member reads.
     fn value(&self, scope: &[(String, Value)]) -> Result<Value, String> {
         let n = |x: f64| -> Result<Value, String> {
@@ -2377,27 +2331,17 @@ impl Expr {
         };
         match self {
             Expr::Num(x) => n(*x),
-            Expr::Name(name) => scope
-                .iter()
-                .rev()
-                .find(|(k, _)| k == name)
-                .map(|(_, v)| v.clone())
-                .ok_or_else(|| format!("`{name}` is not in scope")),
+            Expr::Name(name) => {
+                (self.held(scope).cloned()).ok_or_else(|| format!("`{name}` is not in scope"))
+            }
             Expr::Index(a, i) => {
-                let owned;
-                let list = match a.held(scope) {
-                    Some(held) => held,
-                    None => {
-                        owned = a.value(scope)?;
-                        &owned
-                    }
-                };
-                if let Value::Object(record) = list {
+                let list = a.read(scope)?;
+                if let Value::Object(record) = &*list {
                     return match i.value(scope)? {
                         Value::String(key) => record
                             .get(&key)
                             .cloned()
-                            .ok_or_else(|| format!("no `{key}` in `{}`", shown(list))),
+                            .ok_or_else(|| format!("no `{key}` in `{}`", shown(&list))),
                         other => Err(format!("`{}` names no field", shown(&other))),
                     };
                 }
@@ -2407,45 +2351,25 @@ impl Expr {
                     .filter(|_| k >= 0.0 && k.fract() == 0.0)
                     .and_then(|l| l.get(k as usize));
                 item.cloned()
-                    .ok_or_else(|| format!("no element {k} of `{}`", shown(list)))
+                    .ok_or_else(|| format!("no element {k} of `{}`", shown(&list)))
             }
             Expr::Member(a, name) => {
-                let owned;
-                let record = match a.held(scope) {
-                    Some(held) => held,
-                    None => {
-                        owned = a.value(scope)?;
-                        &owned
-                    }
-                };
-                record
-                    .get(name)
-                    .cloned()
-                    .ok_or_else(|| format!("no `{name}` in `{}`", shown(record)))
+                let record = a.read(scope)?;
+                (record.get(name).cloned())
+                    .ok_or_else(|| format!("no `{name}` in `{}`", shown(&record)))
             }
             Expr::Neg(e) => n(-e.eval(scope)?),
             Expr::Not(e) => n(f64::from(u8::from(e.eval(scope)? == 0.0))),
             Expr::Cond(c, a, b) => {
                 let picked = if c.eval(scope)? != 0.0 { a } else { b };
+                // A bare `null` is null, so a branch can leave a field unset (#142).
                 match &**picked {
-                    // A bare `null` is null, so a branch can leave a field unset (#142).
-                    Expr::Name(w) if w == "null" && !scope.iter().any(|(k, _)| k == w) => {
-                        Ok(Value::Null)
-                    }
-                    // A bare name nothing binds is its own text, such as a choice's word.
-                    Expr::Name(w) if !scope.iter().any(|(k, _)| k == w) => Ok(json!(w)),
-                    e => e.value(scope),
+                    Expr::Name(w) if w == "null" && picked.held(scope).is_none() => Ok(Value::Null),
+                    e => e.word(scope),
                 }
             }
             Expr::Logic(op @ ("==" | "!="), a, b) => {
-                // A bare name nothing binds is its own text, so a choice compares to a word.
-                let side = |e: &Expr| -> Result<Value, String> {
-                    match e {
-                        Expr::Name(w) if !scope.iter().any(|(k, _)| k == w) => Ok(json!(w)),
-                        _ => e.value(scope),
-                    }
-                };
-                let (a, b) = (side(a)?, side(b)?);
+                let (a, b) = (a.word(scope)?, b.word(scope)?);
                 let same = match (a.as_f64(), b.as_f64()) {
                     (Some(x), Some(y)) => x == y,
                     _ => a == b,
@@ -2490,20 +2414,14 @@ impl Expr {
             {
                 let mut parts = Vec::new();
                 for a in args {
-                    let part = match a {
-                        Expr::Name(w) if !scope.iter().any(|(k, _)| k == w) => w.clone(),
-                        e => match e.value(scope)? {
-                            Value::String(t) => t,
-                            Value::Number(x) if x.as_f64().is_some_and(|f| f.fract() == 0.0) => {
-                                format!("{}", x.as_f64().unwrap_or(0.0) as i64)
-                            }
-                            Value::Number(x) if name == "part" || name == "cat" => x.to_string(),
-                            other => {
-                                return Err(format!("`{}` is no part of an ID", shown(&other)))
-                            }
-                        },
-                    };
-                    parts.push(part);
+                    parts.push(match a.word(scope)? {
+                        Value::String(t) => t,
+                        Value::Number(x) if x.as_f64().is_some_and(|f| f.fract() == 0.0) => {
+                            format!("{}", x.as_f64().unwrap_or(0.0) as i64)
+                        }
+                        Value::Number(x) if name == "part" || name == "cat" => x.to_string(),
+                        other => return Err(format!("`{}` is no part of an ID", shown(&other))),
+                    });
                 }
                 Ok(json!(match name.as_str() {
                     "at" => format!("@{}", parts.join(".")),
@@ -2549,10 +2467,7 @@ impl Expr {
                     return Err("find(list, name, value) names a field".into());
                 };
                 let list = args[0].value(scope)?;
-                let want = match &args[2] {
-                    Expr::Name(w) if !scope.iter().any(|(k, _)| k == w) => json!(w),
-                    e => e.value(scope)?,
-                };
+                let want = args[2].word(scope)?;
                 list.as_array()
                     .and_then(|l| l.iter().position(|r| r.get(field) == Some(&want)))
                     .map(|i| number(i as f64))

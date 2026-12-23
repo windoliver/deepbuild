@@ -1,6 +1,5 @@
 use std::path::Path;
 
-use deep_canvas::document::frame_rate_of;
 use deep_canvas::time as clock;
 use deep_canvas_export::page::share::{self, Card, Plant, Written};
 use deep_canvas_marks::drawn::{self, View};
@@ -82,12 +81,7 @@ impl Hub<'_> {
         card: Card,
         scratch: &Path,
     ) -> Result<Shared, Value> {
-        let (p, q) = job
-            .frame_rate
-            .or_else(|| doc.get("transport").and_then(frame_rate_of))
-            .unwrap_or((60, 1));
-        let frame = clock::frame_length(p, q)
-            .map_err(|why| json!({"code": "bad_rate", "frame_rate": [p, q], "why": why}))?;
+        let (_, frame) = super::grid_of(job.frame_rate, doc)?;
         let (range, t) = self.share_at(job, doc, &card.still, frame)?;
         let track = match job.track.is_empty() {
             true => self.track_json(&job.doc),

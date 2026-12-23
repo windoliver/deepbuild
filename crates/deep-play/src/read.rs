@@ -5,6 +5,8 @@ use deep_canvas::schedule::core_ops::{Fields, Transform};
 use deep_canvas::schedule::{Key, Scheduler, Session};
 use serde_json::{json, Map, Value};
 
+use crate::drawing::program_of;
+
 /// `items/<id>/<field…>` split at the item.
 pub fn item_path(path: &str) -> Option<(&str, &str)> {
     path.strip_prefix("items/")?.split_once('/')
@@ -131,16 +133,13 @@ pub fn values(
             readout_text(doc, id, template.as_str()?).map(Value::String)
         };
         let rows = || {
-            let held = s.value(sched, "motion.program", None)?;
-            let program =
-                held.as_typed::<std::sync::Arc<deep_canvas_motion::program::Program>>()?;
+            let program = program_of(sched, s)?;
             let params = deep_canvas_motion::rows::shown_params(&program, id, s.t(), rows_shown)?;
             at_field(&params, field.strip_prefix("params/")?).cloned()
         };
         #[cfg(feature = "vector")]
         let formula_parts = || {
-            let (fields, _) = s.read(sched, "core.fields", Some(id))?;
-            let fields = fields.as_typed::<Fields>()?.to_json();
+            let fields = crate::drawing::fields_of(sched, s, id)?;
             let (boxes, _) = s.read(sched, "vector.glyphs", Some(id))?;
             let (at, _) = item_value(sched, s, id, "at/pos")?;
             let at = [at.get(0)?.as_f64()?, at.get(1)?.as_f64()?];
@@ -207,8 +206,7 @@ fn world_at_parent_time(doc: &Value, path: &str, t: i64) -> Option<Value> {
 /// #5604: assembly `id`'s value as the frame moves it, held to its range; None for no assembly.
 fn assembly_value(sched: &Scheduler<'_>, s: &Session, id: &str) -> Option<Value> {
     use deep_canvas_motion::eval::Validity;
-    let held = s.value(sched, "motion.program", None)?;
-    let program = held.as_typed::<std::sync::Arc<deep_canvas_motion::program::Program>>()?;
+    let program = program_of(sched, s)?;
     let a = program.assemblies.iter().find(|a| a.id == id)?;
     let mut state = program.state();
     program.evaluate(s.t(), Validity::Full, &mut state);
@@ -216,10 +214,7 @@ fn assembly_value(sched: &Scheduler<'_>, s: &Session, id: &str) -> Option<Value>
 }
 
 pub fn remap_children(sched: &Scheduler<'_>, s: &Session, t: i64) -> Map<String, Value> {
-    let held = s.value(sched, "motion.program", None);
-    let program =
-        held.and_then(|v| v.as_typed::<std::sync::Arc<deep_canvas_motion::program::Program>>());
-    let Some(program) = program else {
+    let Some(program) = program_of(sched, s) else {
         return Map::new();
     };
     let motion = &program.motion;
@@ -231,8 +226,7 @@ pub fn remap_children(sched: &Scheduler<'_>, s: &Session, t: i64) -> Map<String,
 
 fn driven_values(sched: &Scheduler<'_>, s: &Session, doc: &Value) -> Option<Value> {
     use deep_canvas_motion::eval::{shown_doc, Validity};
-    let held = s.value(sched, "motion.program", None)?;
-    let program = held.as_typed::<std::sync::Arc<deep_canvas_motion::program::Program>>()?;
+    let program = program_of(sched, s)?;
     let mut state = program.state();
     program.evaluate(s.t(), Validity::Full, &mut state);
     Some(shown_doc(doc.as_object()?, &program, &state))

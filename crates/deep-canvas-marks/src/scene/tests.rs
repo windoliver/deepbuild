@@ -92,15 +92,7 @@ fn a_frame_draws_only_the_strokes_its_build_has_reached() {
                 "d": "M 0 10 L 90 10 M 0 30 L 90 30 M 0 50 L 90 50 M 0 70 L 90 70",
                 "build": {"progress": progress}, "paint": {"stroke": {"role": "ink", "width": 2}}}}},
         });
-        let doc = doc.as_object().unwrap();
-        let f = frame(
-            doc,
-            doc["items"].as_object().unwrap(),
-            &palette(),
-            &Record::default(),
-            1.0,
-        )
-        .unwrap();
+        let f = draw(&doc).unwrap();
         f.layers
             .iter()
             .flat_map(|l| &l.marks)
@@ -127,15 +119,7 @@ fn a_path_draws_its_fill_and_its_stroke_each_in_its_own_role() {
             "d": "M 10 90 L 90 90 L 70 10 L 30 10 Z",
             "paint": {"fill": {"role": "ground"}, "stroke": {"role": "ink", "width": 4}}}}},
     });
-    let doc = doc.as_object().unwrap();
-    let f = frame(
-        doc,
-        doc["items"].as_object().unwrap(),
-        &palette(),
-        &Record::default(),
-        1.0,
-    )
-    .unwrap();
+    let f = draw(&doc).unwrap();
     let painted: Vec<(&str, Fill)> = f
         .layers
         .iter()
@@ -552,10 +536,7 @@ fn an_italic_text_is_slanted_and_a_normal_run_inside_it_stays_upright() {
     );
     assert_eq!(
         text_glyphs(json!({"text": "Ink", "style": "oblique"})).unwrap_err(),
-        Refused {
-            code: "bad_doc",
-            path: "items/t/params/style".into()
-        }
+        Refused::new("bad_doc", "items/t/params/style")
     );
 }
 

@@ -55,6 +55,7 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
 use crate::canon::{self, NoShape};
+use crate::grammar::Seeded;
 use crate::registry::{Per, Sealed, TableValue};
 
 pub use bytes::Canonical;
@@ -1571,6 +1572,10 @@ impl Session {
             self.outside_key = outside_key;
             self.reading_at = epoch;
         }
+        self.run_checks(s)
+    }
+
+    fn run_checks(&mut self, s: &mut Scheduler<'_>) -> Vec<OpIssue> {
         // A new revision is the way out of a panic: its operators run again.
         self.frozen = None;
         let mut report = Report::default();
@@ -1687,20 +1692,7 @@ impl Session {
             }
         }
         self.generation += 1;
-        self.frozen = None;
-        let mut report = Report::default();
-        self.frames += 1;
-        let frame = self.frames;
-        self.checked = frame;
-        let groups = self.loaded.as_ref().map_or(0, |l| l.groups.len());
-        for g in 0..groups {
-            let op = self.loaded.as_ref().expect("loaded").groups[g].op;
-            if is_check_phase(&s.sealed.ops[op].op.phase) {
-                self.visit_group(s, g, frame, &mut report);
-            }
-        }
-        let issues = report.issues.clone();
-        self.report = report;
+        let issues = self.run_checks(s);
         self.prune_logs();
         Some(issues)
     }
@@ -2850,19 +2842,6 @@ fn result_digest(v: HashVersion, out: &[Val], err: Option<&OpError>) -> String {
     }
 }
 
-/// A seeded shuffle (SplitMix64): the same seed, the same order, on every machine.
-struct Shuffle(u64);
-
-impl Shuffle {
-    fn next(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        z ^ (z >> 31)
-    }
-}
-
 /// The ID and depth of each item, its parent's index, its order key and its key from its
 /// canonical bytes (with −0 as +0 and every number normalized). An item `was`, the last
 /// revision, holds as it is keeps that revision's value and key, which its bytes would give again.
@@ -2978,7 +2957,7 @@ fn compile(s: &Scheduler<'_>, doc: &Value, was: Option<&Loaded>) -> Loaded {
         }
     }
     let sealed = s.sealed;
-    let mut shuffle = s.options.shuffle.map(|seed| Shuffle(u64::from(seed)));
+    let mut shuffle = s.options.shuffle.map(|seed| Seeded::new(u64::from(seed)));
 
     // The operators in visiting order: the seal's, or under a shuffle any legal order with ties
     // broken by the shuffle, each phase on its own.
@@ -3014,7 +2993,7 @@ fn compile(s: &Scheduler<'_>, doc: &Value, was: Option<&Loaded>) -> Loaded {
                     Some(sh) => {
                         let mut keyed: Vec<(u32, u64, usize)> = list
                             .iter()
-                            .map(|i| (items[*i].depth, sh.next(), *i))
+                            .map(|i| (items[*i].depth, sh.next_u64(), *i))
                             .collect();
                         keyed.sort();
                         list = keyed.into_iter().map(|(_, _, i)| i).collect();
@@ -3343,7 +3322,7 @@ impl Loaded {
 
 /// The operators in a legal order with every tie broken by the shuffle: inside each phase, an
 /// operator comes after the writers of what it reads and of what contributes to it.
-fn shuffled_ops(s: &Scheduler<'_>, sh: &mut Shuffle) -> Vec<usize> {
+fn shuffled_ops(s: &Scheduler<'_>, sh: &mut Seeded) -> Vec<usize> {
     let ops = &s.sealed.ops;
     let mut out = Vec::new();
     let mut start = 0;
@@ -3373,7 +3352,7 @@ fn shuffled_ops(s: &Scheduler<'_>, sh: &mut Shuffle) -> Vec<usize> {
             let pick = if ready.is_empty() {
                 left[0]
             } else {
-                ready[(sh.next() % ready.len() as u64) as usize]
+                ready[(sh.next_u64() % ready.len() as u64) as usize]
             };
             out.push(pick);
             left.retain(|x| *x != pick);

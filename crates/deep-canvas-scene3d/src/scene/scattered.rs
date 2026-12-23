@@ -1,4 +1,5 @@
 use super::*;
+use deep_canvas::document::{elements_in, entries_in};
 
 /// [`evaluate_with`] whose extrudes read their outlines through `outlines` (#443), and whose module
 /// deforms and kinds run and draw through its module fills (#226).
@@ -204,12 +205,7 @@ pub(super) fn bound_hidden(map: &Map<String, Value>) -> Option<Map<String, Value
         .values()
         .filter(|c| c.get("class").and_then(Value::as_str) == Some("view"))
         .filter(|c| c.get("default") == Some(&Value::Bool(false)))
-        .flat_map(|c| {
-            c.get("binds")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-        })
+        .flat_map(|c| elements_in(c.get("binds")))
         .filter_map(|b| b.as_str()?.strip_prefix("items/")?.strip_suffix("/visible"))
         .map(str::to_string)
         .collect();
@@ -459,74 +455,51 @@ pub fn elements_at(
     id: &str,
     planted: Option<&str>,
 ) -> Result<Option<Vec<crate::distribute::Row>>, Refused> {
-    let Some(map) = doc.as_object() else {
-        return refused("out_of_range", "");
-    };
-    let program = Program::compile(map).map_err(|r| Refused {
-        code: r.code,
-        path: r.path,
-    })?;
-    let mut state = program.state();
-    program.evaluate_local(t, eval::Validity::Full, &mut state);
-    let empty = Map::new();
-    let doc_items = map
-        .get("items")
-        .and_then(Value::as_object)
-        .unwrap_or(&empty);
-    let written = eval::written(map, &program, &state);
-    let mut items = Items::new(doc_items, &written, &state, &program);
-    let seconds = t as f64 / deep_canvas::camera::FLICKS_PER_SECOND as f64;
-    rest(
-        doc,
-        &program,
-        &mut items,
-        seconds,
-        Rests::All,
-        &mut Vec::new(),
-    );
-    let Some(item) = items
-        .get(id)
-        .filter(|i| i.get("kind").and_then(Value::as_str) == Some("instance@1"))
-    else {
-        return Ok(None);
-    };
-    let empty = Value::Object(Map::new());
-    let params = item.get("params").unwrap_or(&empty);
-    let mut rows = match params.get("from").filter(|f| !f.is_null()) {
-        Some(from) => scattered(
-            map,
-            doc,
-            &items,
-            id,
-            params,
-            from,
-            seconds,
-            Outlines::default(),
-            planted,
-        )?
-        .1
-        .to_vec(),
-        None => crate::cut::elements(params, &format!("items/{id}/params"))?
+    items_at(doc, t, |map, items| {
+        let Some(item) = items
+            .get(id)
+            .filter(|i| i.get("kind").and_then(Value::as_str) == Some("instance@1"))
+        else {
+            return Ok(None);
+        };
+        let empty = Value::Object(Map::new());
+        let params = item.get("params").unwrap_or(&empty);
+        let mut rows = match params.get("from").filter(|f| !f.is_null()) {
+            Some(from) => scattered(
+                map,
+                doc,
+                items,
+                id,
+                params,
+                from,
+                t as f64 / deep_canvas::camera::FLICKS_PER_SECOND as f64,
+                Outlines::default(),
+                planted,
+            )?
             .1
-            .into_iter()
-            .map(|e| {
-                let r = rotation_of(&e.at);
-                let scale = sqrt(
-                    e.at[0][0] * e.at[0][0] + e.at[1][0] * e.at[1][0] + e.at[2][0] * e.at[2][0],
-                );
-                crate::distribute::Row {
-                    id: e.id as u32,
-                    proto: e.proto,
-                    pos: origin(&e.at),
-                    yaw: deep_canvas::ops::deg(deep_canvas::ops::atan2(r[0][2], r[0][0])),
-                    turn: Some(r),
-                    scale,
-                }
-            })
-            .collect(),
-    };
-    rows.sort_by_key(|r| r.id);
-    Ok(Some(rows))
+            .to_vec(),
+            None => crate::cut::elements(params, &format!("items/{id}/params"))?
+                .1
+                .into_iter()
+                .map(|e| {
+                    let r = rotation_of(&e.at);
+                    let scale = sqrt(
+                        e.at[0][0] * e.at[0][0] + e.at[1][0] * e.at[1][0] + e.at[2][0] * e.at[2][0],
+                    );
+                    crate::distribute::Row {
+                        id: e.id as u32,
+                        proto: e.proto,
+                        pos: origin(&e.at),
+                        yaw: deep_canvas::ops::deg(deep_canvas::ops::atan2(r[0][2], r[0][0])),
+                        turn: Some(r),
+                        scale,
+                    }
+                })
+                .collect(),
+        };
+        rows.sort_by_key(|r| r.id);
+        Ok(Some(rows))
+    })?
 }
 
 /// Each item of `doc` at `t` as evaluated, in item order, with its world transform without its
@@ -1074,7 +1047,7 @@ pub(super) fn asset_scene(
             if let Some(chosen) = chosen_material(items, (id, item), node_id)? {
                 fields = chosen;
             }
-            for (field, value) in overrides.and_then(Value::as_object).into_iter().flatten() {
+            for (field, value) in entries_in(overrides) {
                 fields[field] = value.clone();
             }
             let mat_item = serde_json::json!({"kind": "material@1", "params": fields});
@@ -1178,7 +1151,7 @@ pub(super) fn asset_scene(
             fields = chosen;
         }
         let overrides = params.get("overrides").and_then(|o| o.get(&asked.from));
-        for (field, value) in overrides.and_then(Value::as_object).into_iter().flatten() {
+        for (field, value) in entries_in(overrides) {
             fields[field] = value.clone();
         }
         fields["double_sided"] = Value::Bool(true);
@@ -1269,12 +1242,7 @@ fn vertex_colored(
 /// of the closed list.
 pub(super) fn tones(map: &Map<String, Value>) -> Result<(), Refused> {
     let mut lit = false;
-    for (id, item) in map
-        .get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (id, item) in entries_in(map.get("items")) {
         let Some(tone) = item.get("tone") else {
             continue;
         };

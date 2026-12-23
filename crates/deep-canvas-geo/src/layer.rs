@@ -394,22 +394,7 @@ fn signed(line: &[[f64; 2]]) -> f64 {
 }
 
 pub fn bounds<'a>(points: impl Iterator<Item = &'a [f64; 2]>) -> [f64; 4] {
-    let [x0, y0, x1, y1] = points.fold(
-        [
-            f64::INFINITY,
-            f64::INFINITY,
-            f64::NEG_INFINITY,
-            f64::NEG_INFINITY,
-        ],
-        |b, p| {
-            [
-                b[0].min(p[0]),
-                b[1].min(p[1]),
-                b[2].max(p[0]),
-                b[3].max(p[1]),
-            ]
-        },
-    );
+    let [[x0, y0], [x1, y1]] = deep_canvas::geometry_shape::bounds(points);
     if x0 > x1 {
         return [0.0; 4];
     }

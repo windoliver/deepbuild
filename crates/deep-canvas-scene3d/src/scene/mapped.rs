@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
+use deep_canvas::camera::{cross, dot};
 use deep_canvas::heights::Heights;
 use deep_canvas::ops;
 use deep_canvas_geo::layer::inside;
@@ -627,18 +628,6 @@ fn spikes(
             .push(label(&spike.row, &written, path, &at, look, labels)?);
     }
     Ok(())
-}
-
-fn cross(a: Vec3, b: Vec3) -> Vec3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
-}
-
-fn dot(a: Vec3, b: Vec3) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
 fn filled(

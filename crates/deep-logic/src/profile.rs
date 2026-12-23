@@ -22,10 +22,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
+use deep_canvas::canon::sha256_hex;
 use serde_json::{json, Map, Value};
-use sha2::Digest as _;
 
-use crate::piece::{Item, Layout, Piece, Read, Region, Ty, Write};
+use crate::piece::{unknown, Item, Layout, Piece, Read, Region, Ty, Write};
+use crate::saves::filed;
 use crate::track::Track;
 use crate::world::{Entry, Given, World};
 use crate::Planted;
@@ -64,6 +65,37 @@ pub(crate) fn block(shape: &[(String, Ty, u32)]) -> u32 {
     4 + shape.iter().map(|(_, t, n)| t.size() * n).sum::<u32>()
 }
 
+pub(crate) fn values(arrays: &[(String, Ty, u32, u32)], bytes: &[u8]) -> Map<String, Value> {
+    arrays
+        .iter()
+        .map(|(n, ty, at, count)| {
+            let size = ty.size() as usize;
+            let values = (0..*count as usize)
+                .map(|j| ty.value(&bytes[*at as usize + j * size..][..size]))
+                .collect();
+            (n.clone(), Value::Array(values))
+        })
+        .collect()
+}
+
+pub(crate) fn put(shape: &[(String, Ty, u32)], arrays: &Value, out: &mut [u8]) {
+    out[..4].copy_from_slice(&1u32.to_le_bytes());
+    let mut at = 4;
+    for (name, ty, count) in shape {
+        for j in 0..*count as usize {
+            let x = &arrays[name][j];
+            let b = match ty {
+                Ty::F64 => x.as_f64().unwrap_or(0.0).to_le_bytes().to_vec(),
+                _ => (x.as_i64().unwrap_or(i64::from(x.as_bool() == Some(true))) as i32)
+                    .to_le_bytes()
+                    .to_vec(),
+            };
+            out[at..at + b.len()].copy_from_slice(&b);
+            at += b.len();
+        }
+    }
+}
+
 fn refusal(what: String) -> Value {
     crate::piece::refusal("field", what, json!({"field": "profile"}))
 }
@@ -71,12 +103,7 @@ fn refusal(what: String) -> Value {
 /// `profile`'s shape as declared, checked: arrays of bool, i32 or f64 with a count, at most
 /// [`CAP`] bytes of numbers in all, else refused, naming its size.
 pub(crate) fn shape_of(v: &Value) -> Result<Vec<(String, Ty, u32)>, Value> {
-    if let Some(k) = v
-        .as_object()
-        .into_iter()
-        .flat_map(Map::keys)
-        .find(|k| !["arrays", "request"].contains(&k.as_str()))
-    {
+    if let Some(k) = unknown(v, &["arrays", "request"]) {
         return Err(refusal(format!("profile has no field {k}")));
     }
     let arrays: Vec<(String, Ty, u64)> = v
@@ -124,12 +151,7 @@ pub(crate) fn profile_of(
     seats: u32,
 ) -> Result<Profile, Value> {
     let declared = shape_of(v)?;
-    let entry = |n: &str| {
-        layout
-            .entries
-            .iter()
-            .find(|e| e.region == "writes" && e.name == n)
-    };
+    let entry = |n: &str| layout.write(n);
     let request = v
         .get("request")
         .and_then(Value::as_str)
@@ -158,13 +180,6 @@ pub(crate) fn profile_of(
     })
 }
 
-fn sha(bytes: &[u8]) -> String {
-    sha2::Sha256::digest(bytes)
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
-}
-
 /// A record in the folder: its name's hash, its file, whether its bytes still have that hash, and
 /// the record they decode to.
 struct Listed {
@@ -178,21 +193,12 @@ struct Listed {
 /// The folder's records, newest first by when they were written (a record's file is renamed into
 /// place once written, so its time is its write's).
 fn listed(dir: &Path) -> Vec<Listed> {
-    let mut out: Vec<Listed> = fs::read_dir(dir)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter_map(|e| {
-            let path = e.path();
-            let hash = path
-                .file_name()?
-                .to_str()?
-                .strip_suffix(".profile")?
-                .to_string();
+    let mut out: Vec<Listed> = filed(dir, ".profile")
+        .filter_map(|(path, hash)| {
             let bytes = fs::read(&path).ok();
-            let whole = bytes.as_deref().is_some_and(|b| sha(b) == hash);
+            let whole = bytes.as_deref().is_some_and(|b| sha256_hex(b) == hash);
             let record = bytes.and_then(|b| serde_json::from_slice(&b).ok());
-            let at = e.metadata().and_then(|m| m.modified()).ok()?;
+            let at = path.symlink_metadata().and_then(|m| m.modified()).ok()?;
             Some(Listed {
                 hash,
                 path,
@@ -255,18 +261,11 @@ pub fn refused(hash: &str, d: &Value) -> Value {
 /// The record's entry on the input track: at step 0, by hash, with its arrays beside it, as
 /// player `player`'s.
 pub fn entry(hash: &str, record: &Value, player: u32) -> Entry {
+    let (hash, arrays) = (hash.into(), record["arrays"].clone());
+    let value = Given::Profile { hash, arrays };
     Entry {
-        t: 0,
-        seq: 0,
-        control: PROFILE.into(),
-        value: Given::Profile {
-            hash: hash.into(),
-            arrays: record["arrays"].clone(),
-        },
-        writer: "you".into(),
         player,
-        as_of: None,
-        arrived: 0,
+        ..Entry::by("you", 0, PROFILE, value)
     }
 }
 
@@ -353,7 +352,7 @@ pub fn resolve(dir: Option<&Path>, planted: &Planted, entries: &mut [Entry]) -> 
         }
         let bytes = dir.and_then(|d| fs::read(d.join(format!("{hash}.profile"))).ok());
         let record: Value = bytes
-            .filter(|b| sha(b) == *hash)
+            .filter(|b| sha256_hex(b) == *hash)
             .and_then(|b| serde_json::from_slice(&b).ok())
             .ok_or_else(|| json!({"ok": false, "code": "profile_damaged", "record": hash}))?;
         *arrays = record["arrays"].clone();
@@ -379,10 +378,10 @@ pub fn fixture(
                 .pointer(&format!("/piece/assets/{id}"))
                 .and_then(Value::as_str)
                 .and_then(|b| B64.decode(b).ok())
-                .filter(|b| sha(b) == id);
-            let record = bytes.and_then(|b| serde_json::from_slice::<Value>(&b).ok()).ok_or_else(|| {
-                json!({"ok": false, "code": "bad_input", "what": format!("the piece carries no profile record {id}")})
-            })?;
+                .filter(|b| sha256_hex(b) == id);
+            let record = bytes
+                .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+                .ok_or_else(|| crate::bad(format!("the piece carries no profile record {id}")))?;
             Some((id.to_string(), record))
         }
         // Planted (#276 AC5): a check that starts from the viewer's stored record.
@@ -408,17 +407,7 @@ pub(crate) fn due(w: &mut World, k: i64) {
         if l.last != k - 1 || asked != Some(&1i32.to_le_bytes()[..]) {
             continue;
         }
-        let arrays: Map<String, Value> = p
-            .arrays
-            .iter()
-            .map(|(n, ty, at, count)| {
-                let size = ty.size() as usize;
-                let values = (0..*count as usize)
-                    .map(|j| ty.value(&l.arrays[*at as usize + j * size..][..size]))
-                    .collect();
-                (n.clone(), Value::Array(values))
-            })
-            .collect();
+        let arrays = values(&p.arrays, &l.arrays);
         let mut record = json!({"shape": p.shape(), "arrays": arrays, "step": k - 1});
         if w.planted.profile_bound_to_content {
             record["content"] = json!(content(&piece));
@@ -446,13 +435,13 @@ pub fn write(dir: &Path, record: &Value) -> Result<(String, PathBuf), String> {
     let io = |e: std::io::Error| format!("{}: {e}", dir.display());
     let before = listed(dir);
     let bytes = record.to_string().into_bytes();
-    let hash = sha(&bytes);
+    let hash = sha256_hex(&bytes);
     let tmp = dir.join(format!("{hash}.profile.tmp"));
     let mut f = fs::File::create(&tmp).map_err(io)?;
     f.write_all(&bytes)
         .and_then(|()| f.sync_all())
         .map_err(io)?;
-    if fs::read(&tmp).map(|b| sha(&b)).map_err(io)? != hash {
+    if fs::read(&tmp).map(|b| sha256_hex(&b)).map_err(io)? != hash {
         let _ = fs::remove_file(&tmp);
         return Err(format!("the profile record {hash} didn't read back whole"));
     }
@@ -518,21 +507,6 @@ fn fill(item: &Item, track: Option<&Vec<Entry>>, k: i64, region: &mut [u8]) {
         else {
             continue;
         };
-        let out = &mut region[seat * size..(seat + 1) * size];
-        out[..4].copy_from_slice(&1u32.to_le_bytes());
-        let mut at = 4;
-        for (name, ty, _, count) in &p.arrays {
-            for j in 0..*count as usize {
-                let x = &arrays[name][j];
-                let b = match ty {
-                    Ty::F64 => x.as_f64().unwrap_or(0.0).to_le_bytes().to_vec(),
-                    _ => (x.as_i64().unwrap_or(i64::from(x.as_bool() == Some(true))) as i32)
-                        .to_le_bytes()
-                        .to_vec(),
-                };
-                out[at..at + b.len()].copy_from_slice(&b);
-                at += b.len();
-            }
-        }
+        put(&shape, arrays, &mut region[seat * size..(seat + 1) * size]);
     }
 }

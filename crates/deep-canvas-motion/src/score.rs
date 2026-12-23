@@ -7,6 +7,7 @@
 
 use std::collections::BTreeMap;
 
+use deep_canvas::document::entries_in;
 use deep_canvas::grammar::FLICKS_PER_SECOND;
 use deep_canvas::registry::Raised;
 use deep_canvas::schedule::Hasher;
@@ -246,12 +247,7 @@ pub fn read(doc: &Value, id: &str) -> Result<(Score, Vec<Problem>), Vec<Problem>
     let mut problems = Vec::new();
 
     let mut instruments = BTreeMap::new();
-    for (iid, inst) in params
-        .get("instruments")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (iid, inst) in entries_in(params.get("instruments")) {
         let path = format!("{base}/instruments/{iid}");
         let Some(source) = inst.get("source").and_then(source_of) else {
             problems.push(error("score.unknown_source", format!("{path}/source"), format!("the instrument {iid}'s source is sampled {{library, preset}}, pluck {{preset}} or synth {{preset}}")));
@@ -302,12 +298,7 @@ pub fn read(doc: &Value, id: &str) -> Result<(Score, Vec<Problem>), Vec<Problem>
 
     let tempo = ctx.tempo.as_ref();
     let mut notes = Vec::new();
-    for (eid, e) in params
-        .get("events")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (eid, e) in entries_in(params.get("events")) {
         let path = format!("{base}/events/{eid}");
         let named = |code: &'static str, what: String| {
             error(code, path.clone(), format!("the event {eid}: {what}"))
@@ -556,31 +547,17 @@ pub fn sound_lock(lowered: &Value, input: &Value) -> deep_canvas::registry::Repo
         return out;
     };
     let palette: Vec<&str> = palette.iter().filter_map(Value::as_str).collect();
-    for (id, item) in lowered
-        .get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (id, item) in entries_in(lowered.get("items")) {
         if item.get("kind").and_then(Value::as_str) != Some("score.music@1") {
             continue;
         }
-        for name in item
-            .pointer("/params/instruments")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-            .map(|(k, _)| k)
-        {
+        for name in entries_in(item.pointer("/params/instruments")).map(|(k, _)| k) {
             if !palette.contains(&name.as_str()) {
-                let raised = Raised {
-                    actual: None,
-                    code: "sound_lock.off_palette",
-                    severity: "error",
-                    path: format!("items/{id}/params/instruments/{name}"),
-                    what: format!("the score {id}'s instrument {name} isn't in the brief's sound palette ({})", palette.join(", ")),
-                    fix_ops: None,
-                };
+                let raised = Raised::error(
+                    "sound_lock.off_palette",
+                    format!("items/{id}/params/instruments/{name}"),
+                    format!("the score {id}'s instrument {name} isn't in the brief's sound palette ({})", palette.join(", ")),
+                );
                 out.raised.push((id.clone(), raised, json!(name)));
             }
         }
@@ -597,27 +574,20 @@ pub fn issues_of(lowered: &Value, report: deep_canvas::registry::Report) -> Vec<
         .into_iter()
         .map(|(id, r, _)| (id, r))
         .collect();
-    let scores = lowered
-        .get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
+    let scores = entries_in(lowered.get("items"))
         .filter(|(_, item)| item.get("kind").and_then(Value::as_str) == Some("score.music@1"));
     for (id, _) in scores {
         for b in &report.blocked {
             out.push((
                 id.clone(),
-                Raised {
-                    actual: None,
-                    code: "score.check_unread",
-                    severity: "error",
-                    path: format!("items/{id}"),
-                    what: format!(
+                Raised::error(
+                    "score.check_unread",
+                    format!("items/{id}"),
+                    format!(
                         "the check couldn't read what it measures: {}",
                         b["why"].as_str().unwrap_or_default()
                     ),
-                    fix_ops: None,
-                },
+                ),
             ));
         }
     }

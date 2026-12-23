@@ -465,9 +465,7 @@ mod lesson_tests {
     #[test]
     fn a_static_overlay_keeps_its_pixels_until_a_mark_moves_or_the_canvas_resizes() {
         let sealed = Box::leak(Box::new(crate::seal::sealed().expect("sealed set")));
-        let bundled: Vec<_> = deep_text::FACES.iter().map(|f| f.file).collect();
-        let clean = deep_canvas_marks::look::shipped("clean").expect("clean look");
-        let look = deep_canvas_marks::look::resolve(&clean, &bundled).expect("resolved look");
+        let look = deep_canvas_marks::modules::clean();
         let doc = json!({
             "format":1, "profile":"scene", "size":[160,120], "camera":"cam",
             "transport":{"span":"2s","frame_rate":[60,1]},
@@ -507,9 +505,7 @@ mod lesson_tests {
     #[test]
     fn a_driven_hinge_reports_its_angle_when_open_and_after_seeking_back() {
         let sealed = Box::leak(Box::new(crate::seal::sealed().expect("sealed set")));
-        let bundled: Vec<_> = deep_text::FACES.iter().map(|f| f.file).collect();
-        let clean = deep_canvas_marks::look::shipped("clean").expect("clean look");
-        let look = deep_canvas_marks::look::resolve(&clean, &bundled).expect("resolved look");
+        let look = deep_canvas_marks::modules::clean();
         let doc = json!({
             "format":1, "profile":"scene", "size":[160,120], "items":{},
             "transport":{"span":"2s","frame_rate":[60,1]},
@@ -535,9 +531,7 @@ mod lesson_tests {
     #[test]
     fn a_shot_frames_the_printed_face_of_a_card() {
         let sealed = Box::leak(Box::new(crate::seal::sealed().expect("sealed set")));
-        let bundled: Vec<_> = deep_text::FACES.iter().map(|f| f.file).collect();
-        let clean = deep_canvas_marks::look::shipped("clean").expect("clean look");
-        let look = deep_canvas_marks::look::resolve(&clean, &bundled).expect("resolved look");
+        let look = deep_canvas_marks::modules::clean();
         let doc = json!({
             "format":1, "profile":"scene", "size":[160,120], "camera":"cam",
             "transport":{"span":"2s","frame_rate":[60,1]},

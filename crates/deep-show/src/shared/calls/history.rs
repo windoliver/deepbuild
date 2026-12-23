@@ -1,8 +1,8 @@
+use deep_canvas::document::entries_in;
 use deep_canvas::show::Writer;
 use serde_json::{json, Value};
 
 use crate::hub::Hub;
-use crate::shared::writer_of_text;
 
 impl Hub<'_> {
     pub fn history(&self, doc: &str, item: &str) -> Value {
@@ -27,13 +27,10 @@ impl Hub<'_> {
         let (shown, _) = shared.at(k);
         let mut rows = Vec::new();
         for (layer, entry) in shown["layers"].as_object().into_iter().flatten() {
-            let Some(writer) = entry["writer"].as_str().and_then(writer_of_text) else {
+            let Some(writer) = entry["writer"].as_str().and_then(Writer::parse) else {
                 continue;
             };
-            let mut items: Vec<&String> = shown["items"]
-                .as_object()
-                .into_iter()
-                .flatten()
+            let mut items: Vec<&String> = entries_in(shown.get("items"))
                 .filter(|(_, i)| i["layer"].as_str() == Some(layer.as_str()))
                 .map(|(id, _)| id)
                 .collect();

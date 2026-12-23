@@ -6,9 +6,12 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use deep_canvas::document::entries_in;
+use deep_canvas::schedule::core_ops::Fields;
 use deep_canvas::schedule::{Scheduler, Session, Val};
 use deep_canvas_marks::drawn::{self, View};
-use deep_canvas_marks::modules::{Drawing, StatusDrawing};
+use deep_canvas_marks::modules::{Drawing, Run, StatusDrawing};
+use deep_canvas_marks::scene::Frame;
 use deep_canvas_motion::program::Program;
 use deep_canvas_motion::shots::Plan;
 use serde_json::{json, Map, Value};
@@ -23,6 +26,23 @@ pub fn program_of(sched: &Scheduler<'_>, session: &Session) -> Option<Arc<Progra
     v.as_typed::<Arc<Program>>().map(|p| Arc::clone(&*p))
 }
 
+pub(crate) fn fields_of(sched: &Scheduler<'_>, session: &Session, id: &str) -> Option<Value> {
+    let (fields, _) = session.read(sched, "core.fields", Some(id))?;
+    Some(fields.as_typed::<Fields>()?.to_json())
+}
+
+fn role_color(session: &Session, role: &str) -> Option<[u8; 3]> {
+    let c = session.look().get(role)?.as_array()?;
+    let channel = |i: usize| c.get(i)?.as_u64().and_then(|v| u8::try_from(v).ok());
+    Some([channel(0)?, channel(1)?, channel(2)?])
+}
+
+fn xor(into: &mut [u8], with: [u8; 8]) {
+    for (i, w) in into.iter_mut().zip(with) {
+        *i ^= w;
+    }
+}
+
 pub use deep_marks_raster::{CoreBox, Painted};
 
 /// In a build without marks2d, the core's own boxes, in item order: every item whose kind a
@@ -32,10 +52,7 @@ fn core_boxes(
     session: &Session,
     doc: &Value,
 ) -> Vec<CoreBox> {
-    let mut items: Vec<(&str, &str)> = doc["items"]
-        .as_object()
-        .into_iter()
-        .flatten()
+    let mut items: Vec<(&str, &str)> = entries_in(doc.get("items"))
         .filter(|(_, item)| {
             item["kind"]
                 .as_str()
@@ -62,8 +79,6 @@ fn core_boxes(
             let role = lowered["params"]["paint"]["fill"]["role"]
                 .as_str()
                 .unwrap_or("ink");
-            let c = session.look().get(role)?.as_array()?;
-            let channel = |i: usize| c.get(i)?.as_u64().and_then(|v| u8::try_from(v).ok());
             Some(CoreBox {
                 rect: [
                     x + num(b.first()?),
@@ -71,7 +86,7 @@ fn core_boxes(
                     num(b.get(2)?),
                     num(b.get(3)?),
                 ],
-                color: [channel(0)?, channel(1)?, channel(2)?],
+                color: role_color(session, role)?,
             })
         })
         .collect()
@@ -103,7 +118,7 @@ fn cell_grids(
     if grids.is_empty() {
         return (out, key.finish());
     }
-    for (id, _) in doc["items"].as_object().into_iter().flatten() {
+    for (id, _) in entries_in(doc.get("items")) {
         let Some(g) = grids.get(id.as_str()).and_then(|v| v.as_typed::<Grid>()) else {
             continue;
         };
@@ -179,7 +194,6 @@ fn morphed_vectors(
     doc: &Value,
     frame: &deep_canvas_marks::scene::Frame,
 ) -> Option<deep_canvas_marks::scene::Frame> {
-    use deep_canvas::schedule::core_ops::Fields;
     use deep_canvas_marks::path::Verb;
     use deep_canvas_marks::scene::{Drawn, Fill, Mark};
     use deep_canvas_motion::morph;
@@ -191,15 +205,7 @@ fn morphed_vectors(
     let fields = |id: &str| -> Option<Value> {
         let item = doc.pointer(&format!("/items/{id}"))?;
         (item["kind"].as_str() == Some("vector@1")).then_some(())?;
-        session
-            .read(sched, "core.fields", Some(id))
-            .and_then(|(v, _)| v.as_typed::<Fields>())
-            .map(|f| f.to_json())
-    };
-    let rgb = |role: &str| -> Option<[u8; 3]> {
-        let c = session.look().get(role)?.as_array()?;
-        let channel = |i: usize| c.get(i)?.as_u64().and_then(|v| u8::try_from(v).ok());
-        Some([channel(0)?, channel(1)?, channel(2)?])
+        fields_of(sched, session, id)
     };
     // Where marks2d placed each vector's outline: its path mark's offset, as a write-on reads it.
     let mut offsets: BTreeMap<&str, [f64; 2]> = BTreeMap::new();
@@ -255,11 +261,12 @@ fn morphed_vectors(
         let marks = pieces
             .iter()
             .filter_map(|piece| {
-                let color = rgb(if piece.from.is_some() {
+                let role = if piece.from.is_some() {
                     &role_a
                 } else {
                     &role_z
-                })?;
+                };
+                let color = role_color(session, role)?;
                 let mut verbs = Vec::new();
                 for s in &piece.shape {
                     for (i, q) in s.points.iter().enumerate() {
@@ -287,9 +294,7 @@ fn morphed_vectors(
             .collect();
         dropped.insert(b.from.clone(), Some(marks));
         dropped.insert(b.to.clone(), None);
-        for (m, x) in mix.iter_mut().zip(p.to_bits().to_le_bytes()) {
-            *m ^= x;
-        }
+        xor(&mut mix, p.to_bits().to_le_bytes());
     }
     if dropped.is_empty() {
         return None;
@@ -316,9 +321,7 @@ fn morphed_vectors(
             }
         }
         layer.marks = marks.into_iter().collect();
-        for (k, x) in layer.key.0.iter_mut().zip(mix) {
-            *k ^= x;
-        }
+        xor(&mut layer.key.0, mix);
     }
     Some(frame)
 }
@@ -436,14 +439,7 @@ fn diffed_code(
             }
             layer.marks = marks.into_iter().collect();
             // Before the window too the layer holds other marks than its items drew.
-            for (k, x) in layer
-                .key
-                .0
-                .iter_mut()
-                .zip((1.0 + p).to_bits().to_le_bytes())
-            {
-                *k ^= x;
-            }
+            xor(&mut layer.key.0, (1.0 + p).to_bits().to_le_bytes());
         }
     }
     Some((frame, runs))
@@ -518,16 +514,11 @@ fn written_vectors(
     session: &Session,
     frame: &deep_canvas_marks::scene::Frame,
 ) -> Option<deep_canvas_marks::scene::Frame> {
-    use deep_canvas::schedule::core_ops::Fields;
+    use deep_canvas::document::elements_in;
     use deep_canvas_marks::path::Verb;
     use deep_canvas_marks::scene::{Drawn, Fill, Line, Mark, Rgb};
     use deep_canvas_vector::{lower, svg};
     type Written = (Vec<Verb>, Option<(Rgb, f64)>, Option<(Rgb, f64, f64)>);
-    let rgb = |role: Option<&str>| -> Option<Rgb> {
-        let c = session.look().get(role?)?.as_array()?;
-        let channel = |i: usize| c.get(i)?.as_u64().and_then(|v| u8::try_from(v).ok());
-        Some([channel(0)?, channel(1)?, channel(2)?])
-    };
     let mut swap: BTreeMap<&str, Vec<Written>> = BTreeMap::new();
     let mut mix = [0u8; 8];
     for id in session
@@ -536,11 +527,7 @@ fn written_vectors(
         .filter_map(|(id, _)| id)
     {
         // With motion's edits folded in, as marks2d reads them.
-        let Some(fields) = session
-            .read(sched, "core.fields", Some(id))
-            .and_then(|(v, _)| v.as_typed::<Fields>())
-            .map(|f| f.to_json())
-        else {
+        let Some(fields) = fields_of(sched, session, id) else {
             continue;
         };
         let params = &fields["params"];
@@ -551,10 +538,7 @@ fn written_vectors(
         let Some(map) = params.as_object() else {
             continue;
         };
-        let classes: Vec<String> = params["parts"]
-            .as_array()
-            .into_iter()
-            .flatten()
+        let classes: Vec<String> = elements_in(params.get("parts"))
             .filter_map(Value::as_str)
             .map(str::to_string)
             .collect();
@@ -582,7 +566,7 @@ fn written_vectors(
             let paint = |k: &str| -> Option<(Rgb, f64)> {
                 let f = p.pointer(&format!("/paint/{k}"))?;
                 Some((
-                    rgb(f["role"].as_str())?,
+                    role_color(session, f["role"].as_str()?)?,
                     f["opacity"].as_f64().unwrap_or(1.0),
                 ))
             };
@@ -590,9 +574,7 @@ fn written_vectors(
             let stroke = paint("stroke").map(|(c, o)| (c, o, width.unwrap_or(1.0)));
             paths.push((verbs, paint("fill"), stroke));
         }
-        for (m, b) in mix.iter_mut().zip(progress.to_bits().to_le_bytes()) {
-            *m ^= b;
-        }
+        xor(&mut mix, progress.to_bits().to_le_bytes());
         swap.insert(id, paths);
     }
     if swap.is_empty() {
@@ -657,11 +639,20 @@ fn written_vectors(
                 .collect(),
             })
             .collect();
-        for (k, b) in layer.key.0.iter_mut().zip(mix) {
-            *k ^= b;
-        }
+        xor(&mut layer.key.0, mix);
     }
     Some(frame)
+}
+
+fn redrawn(d: &Drawing, frame: Frame, runs: Arc<BTreeMap<String, Arc<Run>>>) -> Arc<Drawing> {
+    Arc::new(Drawing {
+        frame,
+        runs,
+        animated: d.animated.clone(),
+        built: d.built,
+        damage: Vec::new(),
+        basis: None,
+    })
 }
 
 /// What the frame's operators left in a session to draw; `None` before it has a document.
@@ -687,48 +678,20 @@ pub fn drawing_of(
             marks: grids.into_iter().map(Arc::new).collect(),
             key,
         });
-        *d = Arc::new(Drawing {
-            frame,
-            runs: d.runs.clone(),
-            animated: d.animated.clone(),
-            built: d.built,
-            damage: Vec::new(),
-            basis: None,
-        });
+        *d = redrawn(d, frame, d.runs.clone());
     }
     if let Some(d) = &mut drawing {
         if let Some(frame) = morphed_vectors(sched, session, program_of, doc, &d.frame) {
-            *d = Arc::new(Drawing {
-                frame,
-                runs: d.runs.clone(),
-                animated: d.animated.clone(),
-                built: d.built,
-                damage: Vec::new(),
-                basis: None,
-            });
+            *d = redrawn(d, frame, d.runs.clone());
         }
         #[cfg(feature = "vector")]
         if let Some(frame) = written_vectors(sched, session, &d.frame) {
-            *d = Arc::new(Drawing {
-                frame,
-                runs: d.runs.clone(),
-                animated: d.animated.clone(),
-                built: d.built,
-                damage: Vec::new(),
-                basis: None,
-            });
+            *d = redrawn(d, frame, d.runs.clone());
         }
         if let Some((frame, units)) = diffed_code(sched, session, program_of, &d.frame) {
             let mut runs = (*d.runs).clone();
             runs.extend(units);
-            *d = Arc::new(Drawing {
-                frame,
-                runs: Arc::new(runs),
-                animated: d.animated.clone(),
-                built: d.built,
-                damage: Vec::new(),
-                basis: None,
-            });
+            *d = redrawn(d, frame, Arc::new(runs));
         }
     }
     let status = session
@@ -755,16 +718,13 @@ fn camera_at(
     program_of: ProgramOf<'_>,
     doc: &Value,
 ) -> Option<View> {
-    use deep_canvas::schedule::core_ops::Fields;
     let id = doc.get("camera")?.as_str()?;
     if program_of(sched, session).is_some_and(|p| plan_of(&p, doc).is_some()) {
         return None;
     }
-    let camera = session
-        .read(sched, "core.fields", Some(id))
-        .and_then(|(v, _)| v.as_typed::<Fields>())?;
+    let camera = fields_of(sched, session, id)?;
     let mut items = doc.get("items")?.as_object()?.clone();
-    items.insert(id.to_string(), camera.to_json());
+    items.insert(id.to_string(), camera);
     drawn::camera_of(doc.as_object()?, &items)
 }
 

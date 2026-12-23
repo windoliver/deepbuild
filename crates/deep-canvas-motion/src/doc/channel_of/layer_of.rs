@@ -1,4 +1,5 @@
 use super::*;
+use deep_canvas::document::entries_in;
 use serde_json::json;
 
 pub(in crate::doc) const KIND: &str = "anim.layer@1";
@@ -151,12 +152,7 @@ fn masked(id: &str, mask: &[&str], p: &mut Map<String, Value>, clips: &mut Vec<C
     };
     let mut slots = Map::new();
     let mut channels = Vec::new();
-    for (slot, bound) in p
-        .get("slots")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (slot, bound) in entries_in(p.get("slots")) {
         let list = match bound {
             Value::Array(list) => list.iter().filter_map(Value::as_str).collect(),
             one => one.as_str().into_iter().collect::<Vec<_>>(),

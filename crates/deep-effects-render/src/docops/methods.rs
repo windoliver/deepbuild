@@ -347,7 +347,7 @@ impl DocOps {
             let scope = deep_gpu::device::push_scope(d, wgpu::ErrorFilter::Validation);
             let members: Vec<String> = op.members.iter().map(|m| m.0.clone()).collect();
             let (key, runner) = pool.runner(d, built, op.format, &members);
-            match block(scope.pop()) {
+            match deep_gpu::device::block_on(scope.pop()) {
                 Some(e) => {
                     pool.forget(key);
                     op.failed = Some(e.to_string());

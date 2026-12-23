@@ -3,27 +3,13 @@ use crate::builders::{self, Ctx};
 
 fn box_mesh() -> Mesh {
     let doc = json!({"items": {}});
-    let ctx = Ctx {
-        id: "it",
-        doc: &doc,
-        plants: Default::default(),
-        outlines: &[],
-        planted: None,
-        pool: None,
-    };
+    let ctx = Ctx::bare(&doc, "it");
     builders::build("slab@1", &json!({"size": [1, 1, 1]}), &ctx).unwrap()
 }
 
 fn plate() -> Mesh {
     let doc = json!({"items": {}});
-    let ctx = Ctx {
-        id: "it",
-        doc: &doc,
-        plants: Default::default(),
-        outlines: &[],
-        planted: None,
-        pool: None,
-    };
+    let ctx = Ctx::bare(&doc, "it");
     builders::build("plate@1", &json!({"grid": [2, 2], "size": [1, 1]}), &ctx).unwrap()
 }
 
@@ -278,14 +264,7 @@ fn array_fits_lays_along_and_turns_around_with_exact_counts() {
 #[test]
 fn a_deform_on_a_part_moves_only_that_part() {
     let doc = json!({"items": {}});
-    let ctx = Ctx {
-        id: "it",
-        doc: &doc,
-        plants: Default::default(),
-        outlines: &[],
-        planted: None,
-        pool: None,
-    };
+    let ctx = Ctx::bare(&doc, "it");
     let d = builders::build("display@1", &json!({"size": [0.6, 0.4]}), &ctx).unwrap();
     let m = run(
         d.clone(),

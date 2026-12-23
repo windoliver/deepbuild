@@ -95,13 +95,6 @@ pub fn key_code(name: &str) -> Option<i32> {
         .map(|(_, code, _)| code)
 }
 
-pub fn pad_code(button: &str) -> Option<i32> {
-    PAD_BUTTONS
-        .iter()
-        .position(|b| *b == button)
-        .map(|i| FIRST_PAD_CODE + i as i32)
-}
-
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Bound {
     Key(String),
@@ -256,7 +249,6 @@ mod tests {
         assert!(codes.iter().all(|c| (1..FIRST_PAD_CODE).contains(c)));
         assert_eq!(key_code("KeyW"), Some(26));
         assert_eq!(bound_by(26), Some(Bound::Key("KeyW".into())));
-        assert_eq!(pad_code("south"), Some(1000));
         assert_eq!(bound_by(1015), Some(Bound::Pad("right".into())));
         assert_eq!(bound_by(0), None);
         assert_eq!(bound_by(1016), None);

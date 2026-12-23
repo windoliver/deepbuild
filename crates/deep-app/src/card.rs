@@ -38,37 +38,9 @@ mod pictures_drawn;
 mod sync_diff;
 use sync_diff::sync_diff;
 
-thread_local! {
-    /// Where the next card is presented, in window points.
-    static AT: RefCell<Option<Bounds<Pixels>>> = const { RefCell::new(None) };
-    /// The controller the next prompt draws from, and the view the builder made for it.
-    static NEXT: RefCell<Option<Controller>> = const { RefCell::new(None) };
-    static MADE: RefCell<Option<Entity<Card>>> = const { RefCell::new(None) };
-}
-
-/// The app's prompt builder: every prompt the window shows is a question card.
-pub fn init(cx: &mut App) {
-    MADE.with(|made| *made.borrow_mut() = None);
+pub fn init() {
     SHOWN.with(|shown| *shown.borrow_mut() = None);
     FOCUS.with(|focus| *focus.borrow_mut() = None);
-    cx.set_prompt_builder(|_, question, _, options, handle, window, cx| {
-        let bounds = AT.with(|at| at.borrow_mut().take()).unwrap_or_else(|| {
-            let size = window.viewport_size();
-            Bounds::centered_at(
-                point(size.width / 2., size.height / 2.),
-                deep_shell::ui::size(px(480.), px(240.)), // size-literal-exception: the slot of a prompt no ask placed (#327); review 2027-04-30
-            )
-        });
-        let options = options
-            .iter()
-            .map(|option| option.label().clone())
-            .collect();
-        let controller = NEXT.with(|next| next.borrow_mut().take());
-        let card =
-            cx.new(|cx| Card::new(question.to_owned().into(), options, bounds, controller, cx));
-        MADE.with(|made| *made.borrow_mut() = Some(card.clone()));
-        handle.with_view(card, window, cx)
-    });
 }
 
 /// Presents a question card at `bounds`. Sending its answer to the hub is the card's answer path, not this
@@ -80,8 +52,9 @@ pub fn present(
     window: &mut Window,
     cx: &mut App,
 ) {
-    AT.with(|at| *at.borrow_mut() = Some(bounds));
-    drop(window.prompt(PromptLevel::Info, question, None, options, cx));
+    let options = (options.iter().map(|option| option.to_string().into())).collect();
+    let card = cx.new(|cx| Card::new(question.to_owned().into(), options, bounds, None, cx));
+    window.show_prompt(card, cx);
 }
 
 /// Presents the card an ask's controller draws, in the slot the controller holds; answers the view, which the
@@ -92,13 +65,10 @@ pub fn present_question(controller: Controller, window: &mut Window, cx: &mut Ap
         origin: point(px(x as f32), px(y as f32)),
         size: deep_shell::ui::size(px(w as f32), px(h as f32)),
     };
-    let question = controller.model().question.clone();
-    AT.with(|at| *at.borrow_mut() = Some(bounds));
-    NEXT.with(|next| *next.borrow_mut() = Some(controller));
-    let none: &[&str] = &[];
-    drop(window.prompt(PromptLevel::Info, &question, None, none, cx));
-    MADE.with(|made| made.borrow_mut().take())
-        .expect("the prompt builder made the card")
+    let question = controller.model().question.clone().into();
+    let card = cx.new(|cx| Card::new(question, Vec::new(), bounds, Some(controller), cx));
+    window.show_prompt(card.clone(), cx);
+    card
 }
 
 thread_local! {
@@ -945,7 +915,7 @@ impl Card {
             (Row::Option { index, .. }, Some(controller)) => Some(controller.option_state(*index)),
             _ => None,
         };
-        if let Some(choice) = choice {
+        let (label, under) = if let Some(choice) = choice {
             let left = match row {
                 Row::Option { index, .. } => self
                     .controller
@@ -961,45 +931,34 @@ impl Card {
                 .chain(choice.cost.clone())
                 .chain(left)
                 .collect();
-            return control(id, kind, choice.label.clone(), chrome)
-                .when(alike, |control| control.bg(transparent_black()))
-                .when_some(state, |control, state| control.aria_value(state))
-                .border(chrome.ring)
-                .border_color(chrome.focus.opacity(if focused { 1. } else { 0. }))
-                .when(focused, |control| control.aria_active_descendant())
-                .children((!beside.is_empty()).then(|| {
-                    div()
-                        .typed(sizes().small)
-                        .text_color(chrome.ink_secondary)
-                        .child(beside.join(" · "))
-                }))
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(move |card, down, window, cx| {
-                        card.pressing(target, down, window, cx)
-                    }),
-                )
-                .on_click(cx.listener(move |card, _, _, cx| {
-                    card.pressed(target, cx);
-                }))
-                .into_any_element();
-        }
-        let key = matches!(row, Row::Undo).then(|| {
-            let key: SharedString = crate::actions::glyphs(UNDO_KEY).into();
-            crate::views::observed("card-undo-key")
-                .role(Role::Label)
-                .aria_label(key.clone())
-                .typed(sizes().small)
-                .text_color(chrome.ink_secondary)
-                .child(key)
-        });
+            let under = (!beside.is_empty()).then(|| {
+                div()
+                    .typed(sizes().small)
+                    .text_color(chrome.ink_secondary)
+                    .child(beside.join(" · "))
+                    .into_any_element()
+            });
+            (choice.label.clone().into(), under)
+        } else {
+            let key = matches!(row, Row::Undo).then(|| {
+                let key: SharedString = crate::actions::glyphs(UNDO_KEY).into();
+                crate::views::observed("card-undo-key")
+                    .role(Role::Label)
+                    .aria_label(key.clone())
+                    .typed(sizes().small)
+                    .text_color(chrome.ink_secondary)
+                    .child(key)
+                    .into_any_element()
+            });
+            (label, key)
+        };
         control(id, kind, label, chrome)
             .when(alike, |control| control.bg(transparent_black()))
             .when_some(state, |control, state| control.aria_value(state))
             .border(chrome.ring)
             .border_color(chrome.focus.opacity(if focused { 1. } else { 0. }))
             .when(focused, |control| control.aria_active_descendant())
-            .children(key)
+            .children(under)
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |card, down, window, cx| card.pressing(target, down, window, cx)),

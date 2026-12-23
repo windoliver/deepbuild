@@ -449,24 +449,16 @@ pub struct Window {
 
 impl Rows {
     pub fn of(node: &Node) -> Result<Option<Rows>, String> {
+        let named = |v: &Value| match v {
+            Value::Text(name) => Some(name.clone()),
+            _ => None,
+        };
         let columns: Vec<String> = match node.kind {
-            "List" => node
-                .op("rows")
-                .into_iter()
-                .filter_map(|v| match v {
-                    Value::Text(name) => Some(name.clone()),
-                    _ => None,
-                })
-                .collect(),
-            "DataTable" => node
-                .ops
-                .iter()
-                .filter(|(name, _)| *name == "column")
-                .filter_map(|(_, v)| match v {
-                    Value::Text(name) => Some(name.clone()),
-                    _ => None,
-                })
-                .collect(),
+            "List" => node.op("rows").and_then(named).into_iter().collect(),
+            "DataTable" => {
+                let columns = node.ops.iter().filter(|(name, _)| *name == "column");
+                columns.filter_map(|(_, v)| named(v)).collect()
+            }
             _ => return Ok(None),
         };
         let number = |name| match node.op(name) {

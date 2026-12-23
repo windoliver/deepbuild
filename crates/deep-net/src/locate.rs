@@ -10,6 +10,8 @@
 
 use serde_json::{json, Value};
 
+use crate::message::{hex, unhex};
+
 /// What one copy's run again found, from step `from` to the stop's hash step `at`. It travels in
 /// parts, each well under a message's size: chunks of step hashes, chunks of entry hashes, then
 /// its hashes at `at` and its counts.
@@ -25,14 +27,6 @@ pub struct Found {
     /// `(step, player, hash)` of every player's entries it held at each step from `from` to `at`,
     /// steps with none left out.
     pub entries: Vec<(i64, u8, u64)>,
-}
-
-fn hex(h: u64) -> String {
-    format!("{h:016x}")
-}
-
-fn unhex(v: &Value) -> Option<u64> {
-    u64::from_str_radix(v.as_str()?, 16).ok()
 }
 
 /// Step hashes and entry hashes a part holds at most.

@@ -13,6 +13,7 @@ use deep_canvas_effects::particles::eval::{self, Baked};
 use deep_canvas_effects::particles::item;
 use deep_canvas_effects::particles::pack::{self, Tables};
 use deep_canvas_effects::particles::{self as closed, bounds, rule, spec::Refusal, Planted};
+use deep_canvas_scene3d::geom::cross;
 use deep_canvas_scene3d::scene::{Other, Scene};
 use serde_json::{json, Map, Value};
 
@@ -344,14 +345,6 @@ fn corners_of([lo, hi]: [[f64; 3]; 2]) -> Vec<[f64; 3]> {
     (0..8usize)
         .map(|c| [0, 1, 2].map(|k| if c >> k & 1 == 1 { hi[k] } else { lo[k] }))
         .collect()
-}
-
-fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
 }
 
 fn unit(a: [f64; 3]) -> [f64; 3] {

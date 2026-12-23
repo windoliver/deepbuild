@@ -13,13 +13,15 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use deep_canvas::camera::Vec3;
+use deep_canvas::camera::{cross, dot, sub, unit, Vec3};
+use deep_canvas::document::entries_in;
 use deep_canvas::grammar::{Time, TimeContext};
 use deep_canvas::ops::{cos, powi, sin, sqrt};
 use serde_json::Value;
 
+use crate::geom::box_of;
 use crate::light::{Light, LightKind};
-use crate::scene::{Layer3, Refused, Shape};
+use crate::scene::{apply, refused, Layer3, Refused, Shape};
 
 /// A reflection capture's face size, texels.
 pub const FACE: usize = 8;
@@ -129,10 +131,7 @@ pub struct Wanted {
 }
 
 fn bad<T>(path: String) -> Result<T, Refused> {
-    Err(Refused {
-        code: "out_of_range",
-        path,
-    })
+    refused("out_of_range", path)
 }
 
 /// A `light.probe@1` item's fields at its world centre `pos`.
@@ -203,12 +202,7 @@ pub fn read(
 }
 
 fn time_at(v: &Value, ctx: &TimeContext, path: String) -> Result<i64, Refused> {
-    let unresolved = |path| {
-        Err(Refused {
-            code: "ref_unresolved",
-            path,
-        })
-    };
+    let unresolved = |path| refused("ref_unresolved", path);
     match v {
         Value::Number(n) => n.as_i64().map_or_else(|| bad(path), Ok),
         Value::String(text) => match Time::parse(text) {
@@ -443,11 +437,7 @@ pub fn cap(doc: &Value, kind: ProbeKind) -> usize {
 }
 
 pub fn refusals(doc: &Value) -> Vec<Value> {
-    let probes: Vec<(&String, ProbeKind)> = doc
-        .get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
+    let probes: Vec<(&String, ProbeKind)> = entries_in(doc.get("items"))
         .filter(|(_, i)| i.get("kind").and_then(Value::as_str) == Some("light.probe@1"))
         .map(|(id, i)| {
             let kind = match i.pointer("/params/type").and_then(Value::as_str) {
@@ -510,18 +500,10 @@ impl Surroundings {
             if points.is_empty() {
                 continue;
             }
-            let mut lo = [f64::INFINITY; 3];
-            let mut hi = [f64::NEG_INFINITY; 3];
-            for p in points {
-                for k in 0..3 {
-                    lo[k] = lo[k].min(p[k]);
-                    hi[k] = hi[k].max(p[k]);
-                }
-            }
             let color = s
                 .color
                 .map(|c| deep_canvas::color::srgb_decode(f64::from(c) / 255.0));
-            boxes.push(([lo, hi], color));
+            boxes.push((box_of(points), color));
         }
         Surroundings {
             ambient: ambient.unwrap_or(AMBIENT),
@@ -570,24 +552,6 @@ impl Surroundings {
     fn sky(&self, d: Vec3) -> Vec3 {
         let up = 0.5 * (d[1] + 1.0);
         [0, 1, 2].map(|k| self.ambient[1][k] + (self.ambient[0][k] - self.ambient[1][k]) * up)
-    }
-}
-
-fn apply(m: &crate::scene::Affine3, p: Vec3) -> Vec3 {
-    [0, 1, 2].map(|r| m[r][0] * p[0] + m[r][1] * p[1] + m[r][2] * p[2] + m[r][3])
-}
-fn dot(a: Vec3, b: Vec3) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-fn sub(a: Vec3, b: Vec3) -> Vec3 {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-fn unit(a: Vec3) -> Vec3 {
-    let l = sqrt(dot(a, a));
-    if l > 0.0 {
-        a.map(|v| v / l)
-    } else {
-        a
     }
 }
 
@@ -856,23 +820,11 @@ pub const FACES: [(Vec3, Vec3); 6] = [
 ];
 
 pub fn right_of(forward: Vec3, up: Vec3) -> Vec3 {
-    [
-        forward[1] * up[2] - forward[2] * up[1],
-        forward[2] * up[0] - forward[0] * up[2],
-        forward[0] * up[1] - forward[1] * up[0],
-    ]
+    cross(forward, up)
 }
 
 pub fn world_box(s: &crate::scene::Solid) -> [Vec3; 2] {
-    let mut lo = [f64::INFINITY; 3];
-    let mut hi = [f64::NEG_INFINITY; 3];
-    for p in s.points() {
-        for k in 0..3 {
-            lo[k] = lo[k].min(p[k]);
-            hi[k] = hi[k].max(p[k]);
-        }
-    }
-    [lo, hi]
+    box_of(s.points())
 }
 
 pub fn within(b: [Vec3; 2], centre: Vec3, reach: f64) -> bool {

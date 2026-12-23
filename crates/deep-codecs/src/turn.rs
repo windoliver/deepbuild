@@ -32,36 +32,19 @@ pub fn size(w: usize, h: usize, rotation: u16) -> (usize, usize) {
     }
 }
 
-/// 8-bit 4:2:0 planes (Y, Cb, Cr) of a `w` × `h` frame, turned; unturned, the same bytes.
-pub fn i420(planes: &[u8], w: usize, h: usize, rotation: u16) -> Cow<'_, [u8]> {
+/// 4:2:0 planes (Y, Cb, Cr) of a `w` × `h` frame, `size` bytes a sample, turned; unturned, the same bytes.
+pub fn i420(planes: &[u8], (w, h): (usize, usize), size: usize, rotation: u16) -> Cow<'_, [u8]> {
     let (cw, ch) = (w.div_ceil(2), h.div_ceil(2));
-    if rotation == 0 || planes.len() < w * h + 2 * cw * ch {
+    if rotation == 0 || planes.len() < size * (w * h + 2 * cw * ch) {
         return Cow::Borrowed(planes);
     }
-    let (y, rest) = planes.split_at(w * h);
-    let (u, v) = rest.split_at(cw * ch);
+    let (y, rest) = planes.split_at(size * w * h);
+    let (u, v) = rest.split_at(size * cw * ch);
     Cow::Owned(
         [
-            plane(y, (w, h), 1, rotation),
-            plane(u, (cw, ch), 1, rotation),
-            plane(&v[..cw * ch], (cw, ch), 1, rotation),
-        ]
-        .concat(),
-    )
-}
-
-pub fn i420_16(planes: &[u8], w: usize, h: usize, rotation: u16) -> Cow<'_, [u8]> {
-    let (cw, ch) = (w.div_ceil(2), h.div_ceil(2));
-    if rotation == 0 || planes.len() < 2 * (w * h + 2 * cw * ch) {
-        return Cow::Borrowed(planes);
-    }
-    let (y, rest) = planes.split_at(2 * w * h);
-    let (u, v) = rest.split_at(2 * cw * ch);
-    Cow::Owned(
-        [
-            plane(y, (w, h), 2, rotation),
-            plane(u, (cw, ch), 2, rotation),
-            plane(&v[..2 * cw * ch], (cw, ch), 2, rotation),
+            plane(y, (w, h), size, rotation),
+            plane(u, (cw, ch), size, rotation),
+            plane(&v[..size * cw * ch], (cw, ch), size, rotation),
         ]
         .concat(),
     )

@@ -37,33 +37,20 @@ pub fn named(mut reply: Value) -> Value {
     reply
 }
 
-/// A network backend's one fault.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum NetFault {
-    DeliversTwice,
-    DeliversOutOfOrder,
-    SendsBeforeJoin,
-    ConnectsUnlistedHost,
-    /// #309: the macOS backend handing one message on twice.
-    MacosDeliversTwice,
-    /// #309: the macOS backend without the hello check.
-    SkipsHelloCheck,
-    /// #309: the macOS backend writing each frame's `first` big-endian.
-    WritesStepBigEndian,
-}
-
-impl NetFault {
-    pub fn named(name: &str) -> Option<NetFault> {
-        Some(match name {
-            "net_delivers_twice" => NetFault::DeliversTwice,
-            "net_delivers_out_of_order" => NetFault::DeliversOutOfOrder,
-            "net_sends_before_join" => NetFault::SendsBeforeJoin,
-            "net_connects_unlisted_host" => NetFault::ConnectsUnlistedHost,
-            "net_macos_delivers_twice" => NetFault::MacosDeliversTwice,
-            "net_skips_hello_check" => NetFault::SkipsHelloCheck,
-            "net_writes_step_big_endian" => NetFault::WritesStepBigEndian,
-            _ => return None,
-        })
+deep_gpu::named! {
+    /// A network backend's one fault.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub enum NetFault {
+        DeliversTwice = "net_delivers_twice",
+        DeliversOutOfOrder = "net_delivers_out_of_order",
+        SendsBeforeJoin = "net_sends_before_join",
+        ConnectsUnlistedHost = "net_connects_unlisted_host",
+        /// #309: the macOS backend handing one message on twice.
+        MacosDeliversTwice = "net_macos_delivers_twice",
+        /// #309: the macOS backend without the hello check.
+        SkipsHelloCheck = "net_skips_hello_check",
+        /// #309: the macOS backend writing each frame's `first` big-endian.
+        WritesStepBigEndian = "net_writes_step_big_endian",
     }
 }
 
@@ -83,19 +70,12 @@ pub fn parse(c: &Map<String, Value>) -> Option<Call> {
         None => false,
         Some(b) => b.as_str()? == macos::BACKEND.name,
     };
-    let exercise = match c.get("exercise") {
-        None => Vec::new(),
-        Some(e) => e
-            .as_array()?
-            .iter()
-            .map(|f| {
-                Some((
-                    f.get("counter")?.as_str()?.to_string(),
-                    f.get("min")?.as_u64()?,
-                ))
-            })
-            .collect::<Option<_>>()?,
-    };
+    let exercise = crate::listed(c.get("exercise"), |f| {
+        Some((
+            f.get("counter")?.as_str()?.to_string(),
+            f.get("min")?.as_u64()?,
+        ))
+    })?;
     Some(Call::NetworkSuite(Box::new(Suite {
         macos,
         messages: c

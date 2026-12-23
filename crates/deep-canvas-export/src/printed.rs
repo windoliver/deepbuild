@@ -6,6 +6,7 @@ use deep_canvas::page::{mm_of, size_mm};
 use deep_canvas_marks::modules::Run;
 use deep_canvas_marks::path::Verb;
 use deep_canvas_marks::scene::{self, Drawn, Fill, Frame, Line, Mark, Rgb, Scope};
+use deep_canvas_marks::warp::pointwise;
 use deep_text::outlines::{outline_of, Cmd};
 use deep_text::Shaped;
 use serde_json::Value;
@@ -251,18 +252,8 @@ fn rounded(b: [f64; 4], r: f64) -> Vec<Verb> {
     ]
 }
 
-fn moved(verbs: &[Verb], d: [f64; 2]) -> Vec<Verb> {
-    let m = |p: [f64; 2]| [p[0] + d[0], p[1] + d[1]];
-    verbs
-        .iter()
-        .map(|v| match *v {
-            Verb::Move(p) => Verb::Move(m(p)),
-            Verb::Line(p) => Verb::Line(m(p)),
-            Verb::Quad(a, p) => Verb::Quad(m(a), m(p)),
-            Verb::Cubic(a, b, p) => Verb::Cubic(m(a), m(b), m(p)),
-            Verb::Close => Verb::Close,
-        })
-        .collect()
+pub(crate) fn moved(verbs: &[Verb], d: [f64; 2]) -> Vec<Verb> {
+    pointwise(verbs, |p| [p[0] + d[0], p[1] + d[1]])
 }
 
 fn verb_of(c: &Cmd, at: [f64; 2]) -> Verb {

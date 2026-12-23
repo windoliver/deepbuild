@@ -1,41 +1,11 @@
-use std::io::Write;
-use std::path::PathBuf;
-use std::process::{Command, Stdio};
+mod common;
 
+use common::Store;
 use serde_json::{json, Value};
-use sha2::{Digest, Sha256};
 
 const DOC: &str = "01JB5748D00000000000000001";
 const VERDICT: &str = "verdict:01JB5748V00000000000000001";
 const KEEPS_LAST_LOOK: &str = "keeps_last_look";
-
-struct Store(PathBuf);
-
-impl Store {
-    fn new(name: &str) -> Store {
-        let root = std::env::temp_dir().join(format!("deep-5748-{name}-{}", std::process::id()));
-        std::fs::create_dir_all(&root).expect("the evidence store");
-        Store(root)
-    }
-
-    fn keep(&self, look: &Value) -> String {
-        let bytes = look.to_string();
-        let sha: String = Sha256::digest(&bytes)
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect();
-        let dir = self.0.join(&sha[..2]);
-        std::fs::create_dir_all(&dir).expect("the store's folder");
-        std::fs::write(dir.join(&sha[2..]), bytes).expect("the look is kept");
-        sha
-    }
-}
-
-impl Drop for Store {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
 
 fn resolving_look() -> Value {
     let mut look = deep_canvas_marks::look::shipped("clean").expect("the clean look");
@@ -135,17 +105,7 @@ fn shown(store: &Store, document: Value, planted: Option<&str>) -> Value {
     if let Some(planted) = planted {
         scenario["planted"] = json!(planted);
     }
-    let mut child = Command::new(env!("CARGO_BIN_EXE_deep-show"))
-        .arg("run")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .expect("deep-show starts");
-    writeln!(child.stdin.take().expect("stdin"), "{scenario}").expect("the scenario is written");
-    let out = child.wait_with_output().expect("deep-show exits");
-    let text = String::from_utf8_lossy(&out.stdout);
-    let answer: Value = serde_json::from_str(text.lines().last().expect("an answer"))
-        .unwrap_or_else(|e| panic!("the answer is JSON ({e}): {text}"));
+    let answer = common::run(&scenario);
     let reply = answer["replies"].as_array().and_then(|r| r.first());
     reply
         .unwrap_or_else(|| panic!("the scenario is answered: {answer}"))
@@ -217,7 +177,11 @@ fn words_in(facts: &Value) -> Vec<String> {
 }
 
 fn faults_of_the_answer(refused: &Refused, planted: Option<&str>) -> (Vec<String>, Value) {
-    let store = Store::new(&format!("{}-{}", refused.name, planted.unwrap_or("base")));
+    let store = Store::new(&format!(
+        "5748-{}-{}",
+        refused.name,
+        planted.unwrap_or("base")
+    ));
     let reply = shown(
         &store,
         (refused.document)(&store.keep(&(refused.look)())),
@@ -262,7 +226,7 @@ fn assert_answered_for_its_look(refused: Refused) {
 #[test]
 fn a_scene_and_a_board_in_a_look_that_resolves_with_valid_drawn_fills_are_presented_with_no_issue()
 {
-    let store = Store::new("resolves");
+    let store = Store::new("5748-resolves");
     let sha = store.keep(&resolving_look());
     for document in [scene(&sha), board(&sha)] {
         let reply = shown(&store, document, None);

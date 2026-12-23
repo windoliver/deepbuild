@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use deep_canvas::document::elements_in;
 use deep_canvas_scene3d::gltf::decoded;
 use serde_json::Value;
 
@@ -120,12 +121,7 @@ pub(super) fn clip(plan: &Plan, doc: &Value, ask: &Ask) -> Result<Passed, String
         )
     })?;
     let file = decoded::open(bytes).map_err(|e| e.to_string())?;
-    let anim = file
-        .doc
-        .get("animations")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
+    let anim = elements_in(file.doc.get("animations"))
         .find(|a| a["name"] == ask.animation.as_str())
         .ok_or_else(|| {
             format!(

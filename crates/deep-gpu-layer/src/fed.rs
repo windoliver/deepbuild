@@ -6,6 +6,7 @@
 //! also reports a fed instancer's elements and its parts' nodes, the selection less the elements
 //! a slot no longer holds, and a logic line's segments and the array rows it wrote.
 
+use deep_canvas::document::elements_in;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
@@ -554,11 +555,8 @@ fn reads_earlier(doc: &Value) -> bool {
 /// The lines of `doc` whose points read a logic array, or (#468) name an item's anchor.
 fn logic_lines(doc: &Value) -> impl Iterator<Item = &String> {
     let anchored = |i: &Value| {
-        (i.pointer("/params/points")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten())
-        .any(|p| p.as_str().is_some_and(|h| h.contains('#')))
+        elements_in(i.pointer("/params/points"))
+            .any(|p| p.as_str().is_some_and(|h| h.contains('#')))
     };
     (doc["items"].as_object().into_iter().flatten())
         .filter(move |(_, i)| {

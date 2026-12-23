@@ -119,10 +119,7 @@ pub fn parse_lobby(c: &Map<String, Value>) -> Option<LobbyCall> {
             .get("joined")?
             .as_u64()
             .filter(|n| (1..=8).contains(n))? as usize,
-        link_to: match c.get("link_to") {
-            None => None,
-            Some(p) => Some(PathBuf::from(p.as_str()?)),
-        },
+        link_to: crate::optional(c.get("link_to"), |p| Some(PathBuf::from(p.as_str()?)))?,
     })
 }
 

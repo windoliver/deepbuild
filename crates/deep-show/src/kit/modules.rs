@@ -8,6 +8,7 @@
 
 use std::collections::BTreeMap;
 
+use deep_canvas::document::elements_in;
 use deep_canvas::kinds::{Entry, Migration, Param, ParamType, Version};
 use deep_canvas::registry::{
     Dependency, Manifest, Module, Raised, Range, Registrar, Semver, StepInput, Stepper,
@@ -46,16 +47,18 @@ fn param(
     min: Option<f64>,
     max: Option<f64>,
 ) -> Param {
+    let unit = if ty == ParamType::F32 { "u" } else { "" };
     Param {
-        name,
-        ty,
-        unit: if ty == ParamType::F32 { "u" } else { "" },
-        default,
         min,
         max,
-        minor: 0,
-        module: "",
-        operator: "",
+        ..Param::new(name, ty, unit, default)
+    }
+}
+
+fn module(name: &str, major: u32, register: fn(&mut Registrar)) -> Module {
+    Module {
+        manifest: manifest(name, major),
+        register,
     }
 }
 
@@ -78,16 +81,7 @@ fn flag(name: &'static str) -> Param {
 }
 
 fn kind(name: &'static str, params: Vec<Param>) -> Entry {
-    Entry {
-        family: "test.kit",
-        name,
-        versions: vec![Version {
-            major: 1,
-            minor: 0,
-            params,
-        }],
-        migrations: vec![],
-    }
+    Entry::first("test.kit", name, params)
 }
 
 /// A board of one module's items, requiring the module.
@@ -145,10 +139,7 @@ fn register_crash(r: &mut Registrar) {
 }
 
 pub fn crash() -> Module {
-    Module {
-        manifest: manifest("test.kit.crash", 1),
-        register: register_crash,
-    }
+    module("test.kit.crash", 1, register_crash)
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -171,29 +162,19 @@ fn blind_fixture(r: &mut Registrar, twin: Value) {
     );
 }
 
-fn register_blind(r: &mut Registrar) {
-    blind_fixture(r, json!({"path": "items/b1/params/shade", "value": 1}));
-}
-
-fn register_blind_fixed(r: &mut Registrar) {
-    blind_fixture(
-        r,
-        json!({"path": "items/b1/params/box", "value": [40, 40, 81, 50]}),
-    );
-}
-
 pub fn blind() -> Module {
-    Module {
-        manifest: manifest("test.kit.blind", 1),
-        register: register_blind,
-    }
+    module("test.kit.blind", 1, |r| {
+        blind_fixture(r, json!({"path": "items/b1/params/shade", "value": 1}))
+    })
 }
 
 pub fn blind_fixed() -> Module {
-    Module {
-        manifest: manifest("test.kit.blind", 1),
-        register: register_blind_fixed,
-    }
+    module("test.kit.blind", 1, |r| {
+        blind_fixture(
+            r,
+            json!({"path": "items/b1/params/box", "value": [40, 40, 81, 50]}),
+        )
+    })
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -285,26 +266,12 @@ fn noisy_with(r: &mut Registrar, weight: f64, hint: bool) {
     );
 }
 
-fn register_noisy(r: &mut Registrar) {
-    noisy_with(r, 1e6, true);
-}
-
-fn register_noisy_fixed(r: &mut Registrar) {
-    noisy_with(r, 0.0, false);
-}
-
 pub fn noisy() -> Module {
-    Module {
-        manifest: manifest("test.kit.noisy", 1),
-        register: register_noisy,
-    }
+    module("test.kit.noisy", 1, |r| noisy_with(r, 1e6, true))
 }
 
 pub fn noisy_fixed() -> Module {
-    Module {
-        manifest: manifest("test.kit.noisy", 1),
-        register: register_noisy_fixed,
-    }
+    module("test.kit.noisy", 1, |r| noisy_with(r, 0.0, false))
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -392,37 +359,18 @@ pub use pointer::pointer_declared;
 #[cfg(feature = "test-kit-sneak")]
 pub use sneak::sneak;
 
-fn register_fixer(r: &mut Registrar) {
-    fixer_with(r, fixer_rule, false);
-}
-
-fn register_fixer_dangles(r: &mut Registrar) {
-    fixer_with(r, fixer_rule_dangles, false);
-}
-
-fn register_fixer_unproved(r: &mut Registrar) {
-    fixer_with(r, fixer_rule, true);
-}
-
 pub fn fixer() -> Module {
-    Module {
-        manifest: manifest("test.kit.fixer", 1),
-        register: register_fixer,
-    }
+    module("test.kit.fixer", 1, |r| fixer_with(r, fixer_rule, false))
 }
 
 pub fn fixer_dangles() -> Module {
-    Module {
-        manifest: manifest("test.kit.fixer", 1),
-        register: register_fixer_dangles,
-    }
+    module("test.kit.fixer", 1, |r| {
+        fixer_with(r, fixer_rule_dangles, false)
+    })
 }
 
 pub fn fixer_unproved() -> Module {
-    Module {
-        manifest: manifest("test.kit.fixer", 1),
-        register: register_fixer_unproved,
-    }
+    module("test.kit.fixer", 1, |r| fixer_with(r, fixer_rule, true))
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -462,26 +410,12 @@ fn rogue_with(r: &mut Registrar, listed: bool) {
     );
 }
 
-fn register_rogue(r: &mut Registrar) {
-    rogue_with(r, false);
-}
-
-fn register_rogue_listed(r: &mut Registrar) {
-    rogue_with(r, true);
-}
-
 pub fn rogue() -> Module {
-    Module {
-        manifest: manifest("test.kit.rogue", 1),
-        register: register_rogue,
-    }
+    module("test.kit.rogue", 1, |r| rogue_with(r, false))
 }
 
 pub fn rogue_listed() -> Module {
-    Module {
-        manifest: manifest("test.kit.rogue", 1),
-        register: register_rogue_listed,
-    }
+    module("test.kit.rogue", 1, |r| rogue_with(r, true))
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -541,26 +475,12 @@ fn carry_with(r: &mut Registrar, checkpoint: fn(&Value) -> Value) {
     );
 }
 
-fn register_carry(r: &mut Registrar) {
-    carry_with(r, whole);
-}
-
-fn register_carry_drops_hits(r: &mut Registrar) {
-    carry_with(r, count_only);
-}
-
 pub fn carry() -> Module {
-    Module {
-        manifest: manifest("test.kit.carry", 1),
-        register: register_carry,
-    }
+    module("test.kit.carry", 1, |r| carry_with(r, whole))
 }
 
 pub fn carry_drops_hits() -> Module {
-    Module {
-        manifest: manifest("test.kit.carry", 1),
-        register: register_carry_drops_hits,
-    }
+    module("test.kit.carry", 1, |r| carry_with(r, count_only))
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -637,47 +557,29 @@ fn tally_with(
     );
 }
 
-fn register_tally(r: &mut Registrar) {
-    tally_with(r, tally_step, rollback_to);
-}
-
-fn register_tally_keeps(r: &mut Registrar) {
-    tally_with(r, tally_step, tally_keeps);
-}
-
-fn register_tally_skips(r: &mut Registrar) {
-    tally_with(r, tally_step_skips, rollback_to);
-}
-
 pub fn tally() -> Module {
-    Module {
-        manifest: manifest("test.kit.tally", 1),
-        register: register_tally,
-    }
+    module("test.kit.tally", 1, |r| {
+        tally_with(r, tally_step, rollback_to)
+    })
 }
 
 pub fn tally_keeps_occurrence() -> Module {
-    Module {
-        manifest: manifest("test.kit.tally", 1),
-        register: register_tally_keeps,
-    }
+    module("test.kit.tally", 1, |r| {
+        tally_with(r, tally_step, tally_keeps)
+    })
 }
 
 pub fn tally_skips_restored() -> Module {
-    Module {
-        manifest: manifest("test.kit.tally", 1),
-        register: register_tally_skips,
-    }
+    module("test.kit.tally", 1, |r| {
+        tally_with(r, tally_step_skips, rollback_to)
+    })
 }
 
 // ------------------------------------------------------------------------------------------------
 // test.kit.cover: drawn `w` wide; `ghost` read by nothing. Its case declares ghost (fixed: not).
 
 fn cover_draw(params: &Value) -> Value {
-    let b: Vec<f64> = params["box"]
-        .as_array()
-        .into_iter()
-        .flatten()
+    let b: Vec<f64> = elements_in(params.get("box"))
         .filter_map(Value::as_f64)
         .collect();
     let w = params["w"].as_f64().unwrap_or(10.0);
@@ -722,29 +624,19 @@ fn cover_with(r: &mut Registrar, fields: Value) {
     );
 }
 
-fn register_cover(r: &mut Registrar) {
-    cover_with(
-        r,
-        json!(["test.kit.cover@1/params/w", "test.kit.cover@1/params/ghost"]),
-    );
-}
-
-fn register_cover_fixed(r: &mut Registrar) {
-    cover_with(r, json!(["test.kit.cover@1/params/w"]));
-}
-
 pub fn cover() -> Module {
-    Module {
-        manifest: manifest("test.kit.cover", 1),
-        register: register_cover,
-    }
+    module("test.kit.cover", 1, |r| {
+        cover_with(
+            r,
+            json!(["test.kit.cover@1/params/w", "test.kit.cover@1/params/ghost"]),
+        )
+    })
 }
 
 pub fn cover_fixed() -> Module {
-    Module {
-        manifest: manifest("test.kit.cover", 1),
-        register: register_cover_fixed,
-    }
+    module("test.kit.cover", 1, |r| {
+        cover_with(r, json!(["test.kit.cover@1/params/w"]))
+    })
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -779,26 +671,12 @@ fn snap_with(r: &mut Registrar, draw: fn(&Value) -> Value) {
     );
 }
 
-fn register_snap(r: &mut Registrar) {
-    snap_with(r, ink_box);
-}
-
-fn register_snap_off(r: &mut Registrar) {
-    snap_with(r, muted_box);
-}
-
 pub fn snap() -> Module {
-    Module {
-        manifest: manifest("test.kit.snap", 1),
-        register: register_snap,
-    }
+    module("test.kit.snap", 1, |r| snap_with(r, ink_box))
 }
 
 pub fn snap_off() -> Module {
-    Module {
-        manifest: manifest("test.kit.snap", 1),
-        register: register_snap_off,
-    }
+    module("test.kit.snap", 1, |r| snap_with(r, muted_box))
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -808,13 +686,7 @@ pub fn snap_off() -> Module {
 fn glyph_boxes(v: &mut View<'_>) -> Result<(), OpError> {
     let item = v.item()?;
     let mut b = [0.0; 4];
-    for (k, x) in item["params"]["box"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .enumerate()
-        .take(4)
-    {
+    for (k, x) in elements_in(item["params"].get("box")).enumerate().take(4) {
         b[k] = x.as_f64().unwrap_or(0.0);
     }
     v.write("test.kit.glyphs.boxes", Val::typed(vec![b]))
@@ -856,26 +728,12 @@ fn glyphs_with(r: &mut Registrar, contributes: bool) {
     );
 }
 
-fn register_glyphs(r: &mut Registrar) {
-    glyphs_with(r, true);
-}
-
-fn register_glyphs_no_box(r: &mut Registrar) {
-    glyphs_with(r, false);
-}
-
 pub fn glyphs() -> Module {
-    Module {
-        manifest: manifest("test.kit.glyphs", 1),
-        register: register_glyphs,
-    }
+    module("test.kit.glyphs", 1, |r| glyphs_with(r, true))
 }
 
 pub fn glyphs_no_box() -> Module {
-    Module {
-        manifest: manifest("test.kit.glyphs", 1),
-        register: register_glyphs_no_box,
-    }
+    module("test.kit.glyphs", 1, |r| glyphs_with(r, false))
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -904,10 +762,7 @@ fn value_at(keys: &[(f64, f64)], t: f64, from: usize) -> (f64, usize) {
 }
 
 fn keys_of(item: &Value) -> Vec<(f64, f64)> {
-    item["params"]["keys"]
-        .as_array()
-        .into_iter()
-        .flatten()
+    elements_in(item["params"].get("keys"))
         .filter_map(|k| Some((k.get(0)?.as_f64()?, k.get(1)?.as_f64()?)))
         .collect()
 }
@@ -966,26 +821,12 @@ fn keys_with(r: &mut Registrar, run: deep_canvas::registry::Run) {
     );
 }
 
-fn register_keys(r: &mut Registrar) {
-    keys_with(r, keys_value);
-}
-
-fn register_keys_kept(r: &mut Registrar) {
-    keys_with(r, keys_value_kept);
-}
-
 pub fn keys() -> Module {
-    Module {
-        manifest: manifest("test.kit.keys", 1),
-        register: register_keys,
-    }
+    module("test.kit.keys", 1, |r| keys_with(r, keys_value))
 }
 
 pub fn keys_kept_index() -> Module {
-    Module {
-        manifest: manifest("test.kit.keys", 1),
-        register: register_keys_kept,
-    }
+    module("test.kit.keys", 1, |r| keys_with(r, keys_value_kept))
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -1023,10 +864,7 @@ fn register_formula(r: &mut Registrar) {
 }
 
 pub fn formula() -> Module {
-    Module {
-        manifest: manifest("test.kit.formula", 1),
-        register: register_formula,
-    }
+    module("test.kit.formula", 1, register_formula)
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -1051,10 +889,7 @@ struct Out { @builtin(position) pos: vec4<f32>, @location(0) color: vec4<f32> };
 ";
 
 fn narrower(params: &Value) -> Value {
-    let b: Vec<f64> = params["box"]
-        .as_array()
-        .into_iter()
-        .flatten()
+    let b: Vec<f64> = elements_in(params.get("box"))
         .filter_map(Value::as_f64)
         .collect();
     let mut out = ink_box(params);
@@ -1089,37 +924,18 @@ fn gpu_with(r: &mut Registrar, shader: &'static str, draw: fn(&Value) -> Value) 
     }
 }
 
-fn register_gpu(r: &mut Registrar) {
-    gpu_with(r, GPU_PASS, ink_box);
-}
-
-fn register_gpu_shifted(r: &mut Registrar) {
-    gpu_with(r, GPU_PASS_SHIFTED, ink_box);
-}
-
-fn register_gpu_cpu_ref_fails(r: &mut Registrar) {
-    gpu_with(r, GPU_PASS, narrower);
-}
-
 pub fn gpu() -> Module {
-    Module {
-        manifest: manifest("test.kit.gpu", 1),
-        register: register_gpu,
-    }
+    module("test.kit.gpu", 1, |r| gpu_with(r, GPU_PASS, ink_box))
 }
 
 pub fn gpu_shifted() -> Module {
-    Module {
-        manifest: manifest("test.kit.gpu", 1),
-        register: register_gpu_shifted,
-    }
+    module("test.kit.gpu", 1, |r| {
+        gpu_with(r, GPU_PASS_SHIFTED, ink_box)
+    })
 }
 
 pub fn gpu_cpu_ref_fails() -> Module {
-    Module {
-        manifest: manifest("test.kit.gpu", 1),
-        register: register_gpu_cpu_ref_fails,
-    }
+    module("test.kit.gpu", 1, |r| gpu_with(r, GPU_PASS, narrower))
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -1174,10 +990,7 @@ fn register_order(r: &mut Registrar) {
 }
 
 pub fn order() -> Module {
-    Module {
-        manifest: manifest("test.kit.order", 1),
-        register: register_order,
-    }
+    module("test.kit.order", 1, register_order)
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -1269,44 +1082,20 @@ fn mig_2_with(r: &mut Registrar, map: fn(&mut Map<String, Value>)) {
     );
 }
 
-fn register_mig_2(r: &mut Registrar) {
-    mig_2_with(r, twice);
-}
-
-fn register_mig_2_moves(r: &mut Registrar) {
-    mig_2_with(r, twice_plus_one);
-}
-
-fn register_mig_2_overflow(r: &mut Registrar) {
-    mig_2_with(r, thrice);
-}
-
 pub fn mig_1() -> Module {
-    Module {
-        manifest: manifest("test.kit.mig", 1),
-        register: register_mig_1,
-    }
+    module("test.kit.mig", 1, register_mig_1)
 }
 
 pub fn mig_2() -> Module {
-    Module {
-        manifest: manifest("test.kit.mig", 2),
-        register: register_mig_2,
-    }
+    module("test.kit.mig", 2, |r| mig_2_with(r, twice))
 }
 
 pub fn mig_2_moves() -> Module {
-    Module {
-        manifest: manifest("test.kit.mig", 2),
-        register: register_mig_2_moves,
-    }
+    module("test.kit.mig", 2, |r| mig_2_with(r, twice_plus_one))
 }
 
 pub fn mig_2_overflow() -> Module {
-    Module {
-        manifest: manifest("test.kit.mig", 2),
-        register: register_mig_2_overflow,
-    }
+    module("test.kit.mig", 2, |r| mig_2_with(r, thrice))
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -1343,10 +1132,7 @@ fn register_loose(r: &mut Registrar) {
 }
 
 pub fn loose() -> Module {
-    Module {
-        manifest: manifest("test.kit.loose", 1),
-        register: register_loose,
-    }
+    module("test.kit.loose", 1, register_loose)
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -1381,26 +1167,12 @@ fn selfish_with(r: &mut Registrar, analytic: bool) {
     }
 }
 
-fn register_selfish(r: &mut Registrar) {
-    selfish_with(r, false);
-}
-
-fn register_selfish_analytic(r: &mut Registrar) {
-    selfish_with(r, true);
-}
-
 pub fn selfish() -> Module {
-    Module {
-        manifest: manifest("test.kit.selfish", 1),
-        register: register_selfish,
-    }
+    module("test.kit.selfish", 1, |r| selfish_with(r, false))
 }
 
 pub fn selfish_analytic() -> Module {
-    Module {
-        manifest: manifest("test.kit.selfish", 1),
-        register: register_selfish_analytic,
-    }
+    module("test.kit.selfish", 1, |r| selfish_with(r, true))
 }
 
 pub fn priced(costs: deep_canvas::cost::Coefficients) -> deep_canvas::cost::Coefficients {

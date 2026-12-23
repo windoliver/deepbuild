@@ -12,17 +12,16 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use deep_canvas::document::frame_rate_of;
-use deep_canvas::schedule::{default_view, CarriedState, Scheduler};
-use deep_canvas::time as clock;
+use deep_canvas::document::entries_in;
+use deep_canvas::schedule::{default_view, CarriedState};
 use deep_canvas_export::page::list::{self, Edge, Listing, State};
 use deep_canvas_export::page::{share, write};
 use deep_canvas_motion::program::Program;
 use serde_json::{json, Value};
-use sha2::{Digest, Sha256};
 
 use super::{temp_of, Captions, Guard, Job, Span};
 use crate::access;
+use crate::evidence::sha256_hex;
 use crate::hub::{EvalTime, Hub, Planted};
 
 /// `page.sample.count` and `page.orbit.frames`: their defaults and most.
@@ -48,11 +47,10 @@ struct Ctx<'a> {
 }
 
 fn refused(code: &str, why: String, more: Value) -> Value {
-    let mut out = json!({"outcome": "refused", "code": code, "why": why});
-    if let (Some(o), Some(m)) = (out.as_object_mut(), more.as_object()) {
-        o.extend(m.clone());
-    }
-    out
+    crate::with(
+        json!({"outcome": "refused", "code": code, "why": why}),
+        more,
+    )
 }
 
 fn options(doc: &Value, page: &Value) -> Result<Options, Value> {
@@ -224,10 +222,6 @@ fn jpeg_of_png(png: &[u8]) -> Result<Vec<u8>, String> {
     Ok(out)
 }
 
-fn sha256_hex(bytes: &[u8]) -> String {
-    super::hex(Sha256::digest(bytes))
-}
-
 /// A playable page built in a folder: its listing, frame rate and manifest, and its media by path,
 /// each also written in the folder.
 pub(super) struct Built {
@@ -351,12 +345,7 @@ impl Hub<'_> {
                 json!({"outcome": "refused", "code": r.code, "path": r.path, "why": r.what, "issues": [r.json()]}),
             );
         }
-        let (p, q) = job
-            .frame_rate
-            .or_else(|| doc.get("transport").and_then(frame_rate_of))
-            .unwrap_or((60, 1));
-        let frame = clock::frame_length(p, q)
-            .map_err(|why| json!({"code": "bad_rate", "frame_rate": [p, q], "why": why}))?;
+        let ((p, q), frame) = super::grid_of(job.frame_rate, doc)?;
         // Planted (#1040 AC9): states keyed by the picture and the logic alone.
         let and_logic = self.planted(Planted::Export(Guard::PageKeysByPictureAndLogic));
         let by_picture = and_logic || self.planted(Planted::Export(Guard::PageKeysByPicture));
@@ -440,9 +429,7 @@ impl Hub<'_> {
             rows.extend(self.world_rows(form, t));
             return Ok(rows);
         }
-        let mut sched = Scheduler::new(&self.startup.sealed, self.options());
-        let mut session = self.new_session(form);
-        session.load(&mut sched, form);
+        let (mut sched, mut session) = self.loaded(form);
         let (rgba, size) = self
             .export_frame(&mut sched, &mut session, form, t, size, true)
             .map_err(|u| json!({"code": u.code, "path": u.path}))?;
@@ -476,9 +463,7 @@ impl Hub<'_> {
     /// The core's carried-state list as a play of `form` leaves it at `t`, read through the core
     /// in a fresh session: seeking equals playing, so this is what any play to `t` carries.
     pub(crate) fn carried_at(&self, form: &Value, t: i64) -> Vec<CarriedState> {
-        let mut sched = Scheduler::new(&self.startup.sealed, self.options());
-        let mut session = self.new_session(form);
-        session.load(&mut sched, form);
+        let (mut sched, mut session) = self.loaded(form);
         crate::played::load_at(&mut sched, &mut session, form, t);
         session.frame(&mut sched, t, &default_view(form));
         session.carried(&sched)
@@ -776,9 +761,7 @@ impl Hub<'_> {
             }
             return Ok((raster, names, scene.boxes(), size, Vec::new()));
         }
-        let mut sched = Scheduler::new(&self.startup.sealed, self.options());
-        let mut session = self.new_session(form);
-        session.load(&mut sched, form);
+        let (mut sched, mut session) = self.loaded(form);
         crate::played::load_at(&mut sched, &mut session, form, t);
         session.frame(&mut sched, t, &default_view(shown));
         let drawing = crate::frames::drawing_of(&sched, &session)
@@ -841,22 +824,19 @@ impl Hub<'_> {
             }
             _ => Default::default(),
         };
-        (doc.get("bound_values")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten())
-        .map(|(id, b)| {
-            let target = b["target"].as_str().unwrap_or("");
-            let item = target
-                .strip_prefix("items/")
-                .and_then(|t| t.split('/').next())
-                .unwrap_or(target);
-            let source = b["source"].as_str().unwrap_or("");
-            let text = shown.get(item).map(|s| s.text.clone());
-            json!({"id": id, "item": item, "source": source, "text": text,
+        entries_in(doc.get("bound_values"))
+            .map(|(id, b)| {
+                let target = b["target"].as_str().unwrap_or("");
+                let item = target
+                    .strip_prefix("items/")
+                    .and_then(|t| t.split('/').next())
+                    .unwrap_or(target);
+                let source = b["source"].as_str().unwrap_or("");
+                let text = shown.get(item).map(|s| s.text.clone());
+                json!({"id": id, "item": item, "source": source, "text": text,
                     "as_of": record.as_of.get(source)})
-        })
-        .collect()
+            })
+            .collect()
     }
 }
 

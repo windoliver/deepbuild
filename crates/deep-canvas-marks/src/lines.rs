@@ -393,18 +393,7 @@ pub fn gutter(
         out.reach = gap + width;
         out.over.push(Mark::Text {
             item: format!("{id}#numbers"),
-            spec: TextSpec {
-                text,
-                width: Some(width),
-                max_lines: None,
-                mask: false,
-                bound: false,
-                align: crate::scene::Align::End,
-                spans: Vec::new(),
-                gap: 0.0,
-                indent: 0.0,
-                ..spec.clone()
-            },
+            spec: in_margin(spec, text, width),
             origin: [ox - gap - width, oy],
             role: Some(name),
             color: c,
@@ -412,6 +401,21 @@ pub fn gutter(
         });
     }
     Ok(out)
+}
+
+fn in_margin(spec: &TextSpec, text: String, width: f64) -> TextSpec {
+    TextSpec {
+        text,
+        width: Some(width),
+        max_lines: None,
+        mask: false,
+        bound: false,
+        align: crate::scene::Align::End,
+        spans: Vec::new(),
+        gap: 0.0,
+        indent: 0.0,
+        ..spec.clone()
+    }
 }
 
 /// A text's `runs` with the graphemes of `dim` drawn at [`DIMMED`]: each run cut at their ends,
@@ -543,18 +547,7 @@ pub fn markers(
             };
             Some(Mark::Text {
                 item: format!("{id}#marker:{}", k + 1),
-                spec: TextSpec {
-                    text,
-                    width: Some(width),
-                    max_lines: None,
-                    mask: false,
-                    bound: false,
-                    align: crate::scene::Align::End,
-                    spans: Vec::new(),
-                    gap: 0.0,
-                    indent: 0.0,
-                    ..spec.clone()
-                },
+                spec: in_margin(spec, text, width),
                 origin: [origin[0], origin[1] + top(shaped, height, k, row)],
                 role: role.map(str::to_string),
                 color,

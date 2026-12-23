@@ -1,4 +1,5 @@
 use super::*;
+use deep_canvas::document::elements_in;
 
 pub(super) fn asset_tree(doc: &Value, scene: usize) -> Vec<(usize, Option<usize>, Rows)> {
     let nodes = doc.get("nodes").and_then(Value::as_array);
@@ -20,10 +21,7 @@ pub(super) fn asset_tree(doc: &Value, scene: usize) -> Vec<(usize, Option<usize>
         };
         out.push((i, parent, trs::node_local(node)));
         stack.extend(
-            node.get("children")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
+            elements_in(node.get("children"))
                 .rev()
                 .filter_map(Value::as_u64)
                 .map(|c| (c as usize, Some(i))),

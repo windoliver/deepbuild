@@ -251,50 +251,15 @@ impl Reader {
             }
         };
         let at = self.pose(b.get("at"), &join(p, "at"));
-        let material = b
-            .get("contact_material")
-            .and_then(Value::as_str)
-            .map(String::from);
-        if let Some(m) = &material {
-            if !materials.contains_key(m) {
-                let what = format!("{m:?} is not a contact material of this world");
-                self.refuse(
-                    "ref_unresolved",
-                    join(p, "contact_material"),
-                    &b["contact_material"],
-                    what,
-                );
-            }
-        }
+        let material = self.contact_material(b, p, materials);
         let group = self.group(b, p, groups);
         let strength = self.bond_strength(b, p, material.as_ref().and_then(|m| materials.get(m)));
-        let release = &self.obj(
-            b.get("release").unwrap_or(&Value::Null),
-            &join(p, "release"),
-            &["inherit", "spin"],
-        );
-        self.word(
-            release,
-            "inherit",
-            &join(p, "release"),
-            "velocity",
-            &["velocity"],
-        );
-        let spin = self.flag(release, "spin", &join(p, "release"), true);
+        let (rp, release) = &self.part(b, "release", p, &["inherit", "spin"]);
+        self.word(release, "inherit", rp, "velocity", &["velocity"]);
+        let spin = self.flag(release, "spin", rp, true);
         let max_active = self.num(b, "max_active", p, 512.0, 1.0, f64::from(u16::MAX)) as u32;
-        let stress = &self.obj(
-            b.get("stress").unwrap_or(&Value::Null),
-            &join(p, "stress"),
-            &["iterations", "gravity"],
-        );
-        let iterations = self.num(
-            stress,
-            "iterations",
-            &join(p, "stress"),
-            12.0,
-            1.0,
-            MOST_ITERATIONS,
-        );
+        let (sp, stress) = &self.part(b, "stress", p, &["iterations", "gravity"]);
+        let iterations = self.num(stress, "iterations", sp, 12.0, 1.0, MOST_ITERATIONS);
         if iterations.fract() != 0.0 {
             let what =
                 format!("{p}/stress/iterations must be a whole number from 1 to {MOST_ITERATIONS}");
@@ -305,7 +270,7 @@ impl Reader {
                 what,
             );
         }
-        let gravity = self.flag(stress, "gravity", &join(p, "stress"), true);
+        let gravity = self.flag(stress, "gravity", sp, true);
         let load = match self.word(b, "load", p, "contact", &["contact", "stress"]) {
             "stress" => Load::Stress {
                 iterations: iterations as u32,
@@ -348,12 +313,7 @@ impl Reader {
         p: &str,
         material: Option<&Material>,
     ) -> Strength {
-        let sp = join(p, "strength");
-        let s = &self.obj(
-            b.get("strength").unwrap_or(&Value::Null),
-            &sp,
-            &["per_level", "from"],
-        );
+        let (sp, s) = &self.part(b, "strength", p, &["per_level", "from"]);
         if let Some(levels) = s.get("per_level") {
             let ok: Option<Vec<f64>> = levels
                 .as_array()
@@ -363,19 +323,19 @@ impl Reader {
                 _ => {
                     let what =
                         format!("{sp}/per_level must be one or more strengths in N, each above 0");
-                    self.refuse("out_of_range", join(&sp, "per_level"), levels, what);
+                    self.refuse("out_of_range", join(sp, "per_level"), levels, what);
                     return Strength::PerLevel(vec![f64::INFINITY]);
                 }
             }
         }
-        self.word(s, "from", &sp, "contact_material", &["contact_material"]);
+        self.word(s, "from", sp, "contact_material", &["contact_material"]);
         if material.is_none_or(|m| m.strength.is_none()) {
             let what = format!(
                 "{p} takes its bonds' strength from its contact material, which sets no strength"
             );
             self.refuse(
                 "out_of_range",
-                sp,
+                sp.clone(),
                 b.get("strength").unwrap_or(&Value::Null),
                 what,
             );
@@ -406,21 +366,16 @@ impl Reader {
             Some(v) => {
                 let m = &self.obj(v, &ap, &["region", "m"]);
                 let margin = self.num(m, "m", &ap, 0.0, 0.0, f64::MAX);
-                let rp = join(&ap, "region");
-                let r = &self.obj(
-                    m.get("region").unwrap_or(&Value::Null),
-                    &rp,
-                    &["box", "plane"],
-                );
+                let (rp, r) = &self.part(m, "region", &ap, &["box", "plane"]);
                 let region = if let Some(bx) = r.get("box") {
-                    let bp = join(&rp, "box");
+                    let bp = join(rp, "box");
                     let o = &self.obj(bx, &bp, &["center", "half"]);
                     Region::Box {
                         center: self.vec3(o, "center", &bp, [0.0; 3]),
                         half: self.vec3(o, "half", &bp, [0.0; 3]),
                     }
                 } else if let Some(pl) = r.get("plane") {
-                    let pp = join(&rp, "plane");
+                    let pp = join(rp, "plane");
                     let o = &self.obj(pl, &pp, &["point", "normal"]);
                     Region::Plane {
                         point: self.vec3(o, "point", &pp, [0.0; 3]),
@@ -430,7 +385,7 @@ impl Reader {
                     let what = format!("{rp} must be a box or a plane");
                     self.refuse(
                         "out_of_range",
-                        rp,
+                        rp.clone(),
                         m.get("region").unwrap_or(&Value::Null),
                         what,
                     );

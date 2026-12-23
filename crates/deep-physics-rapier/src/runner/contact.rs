@@ -13,36 +13,8 @@
 //! #2317's (tests/acceptance/2317): a wrapper that leaves the backend's reuse of a pair's contact
 //! points as the backend has it, on for every pair; and one that turns it off for every world.
 
+pub use super::PLANTED;
 use super::*;
-
-/// The planted programs this file runs.
-pub const PLANTED: [&str; 25] = [
-    "contact_hz_quarter",
-    "static_contact_same_hz",
-    "contact_default_30",
-    "belt_hook_left_out",
-    "belt_speed_along_world_x",
-    "belt_speed_along_level_ground",
-    "wrapper_ignores_length_unit",
-    "wrapper_ignores_contact_hz",
-    "wrapper_scales_speed_cap",
-    "wrapper_scales_sleep_speed",
-    "lint_reads_first_shape",
-    "check_reads_range_only",
-    "wrapper_leaves_contact_reuse_on",
-    "wrapper_turns_contact_reuse_off",
-    "slip_read_from_end_state",
-    "wrapper_keeps_rotation_as_written",
-    "wrapper_sets_pose_outright",
-    "reader_normalizes_rotation",
-    "lint_reads_body_sizes_only",
-    "seam_separate_colliders",
-    "seam_compound_box_parts",
-    "seam_edges_untreated",
-    "seam_up_normal_everywhere",
-    "seam_contacts_name_first_part",
-    "seam_lint_one_body",
-];
 
 /// #2308's planted programs, and #2317's two, as `Twin::Small` holds them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -56,6 +28,23 @@ pub enum Small {
     ReuseKept,
     ReuseOff,
     SizesOnly,
+}
+
+impl Small {
+    pub fn named(name: &str) -> Option<Small> {
+        Some(match name {
+            "wrapper_ignores_length_unit" => Small::LengthIgnored,
+            "wrapper_ignores_contact_hz" => Small::ContactOwn,
+            "wrapper_scales_speed_cap" => Small::SpeedCapScaled,
+            "wrapper_scales_sleep_speed" => Small::SleepSpeedScaled,
+            "lint_reads_first_shape" => Small::FirstShape,
+            "check_reads_range_only" => Small::RangeOnly,
+            "wrapper_leaves_contact_reuse_on" => Small::ReuseKept,
+            "wrapper_turns_contact_reuse_off" => Small::ReuseOff,
+            "lint_reads_body_sizes_only" => Small::SizesOnly,
+            _ => return None,
+        })
+    }
 }
 
 /// #2308: what the wrapper hands Rapier of `w` under `twin`: its contact frequency, Hz; its
@@ -91,48 +80,6 @@ pub(super) fn warned(run: &Run, w: &World, mut issues: Vec<Value>) -> Vec<Value>
     issues.extend(small(w, planted));
     issues.extend(crate::seam::lint::issues(w));
     issues
-}
-
-/// Plants `name`, one of [`PLANTED`], in `run`; false for another name.
-pub fn planted(name: &str, run: &mut Run) -> bool {
-    use crate::seam::{plant, Seam};
-    let seam = match name {
-        "seam_separate_colliders" => Some(Seam::Apart),
-        "seam_compound_box_parts" => Some(Seam::BoxParts),
-        "seam_edges_untreated" => Some(Seam::Untreated),
-        "seam_up_normal_everywhere" => Some(Seam::FloorNormal),
-        "seam_contacts_name_first_part" => Some(Seam::FirstPart),
-        "seam_lint_one_body" => Some(Seam::OneBody),
-        "active_edges_unclamped" => Some(Seam::Untreated),
-        _ => None,
-    };
-    if let Some(seam) = seam {
-        plant(seam);
-        return true;
-    }
-    run.twin = match name {
-        "contact_hz_quarter" => Twin::ContactsAtAQuarter,
-        "static_contact_same_hz" => Twin::StaticContactSame,
-        "contact_default_30" => Twin::Contact30,
-        "belt_hook_left_out" => Twin::BeltWithoutHook,
-        "belt_speed_along_world_x" => Twin::BeltAlongWorldX,
-        "belt_speed_along_level_ground" => Twin::BeltAlongLevel,
-        "wrapper_ignores_length_unit" => Twin::Small(Small::LengthIgnored),
-        "wrapper_ignores_contact_hz" => Twin::Small(Small::ContactOwn),
-        "wrapper_scales_speed_cap" => Twin::Small(Small::SpeedCapScaled),
-        "wrapper_scales_sleep_speed" => Twin::Small(Small::SleepSpeedScaled),
-        "lint_reads_first_shape" => Twin::Small(Small::FirstShape),
-        "check_reads_range_only" => Twin::Small(Small::RangeOnly),
-        "wrapper_leaves_contact_reuse_on" => Twin::Small(Small::ReuseKept),
-        "wrapper_turns_contact_reuse_off" => Twin::Small(Small::ReuseOff),
-        "slip_read_from_end_state" => Twin::SlipFromEndState,
-        "wrapper_keeps_rotation_as_written" => Twin::FollowKeepsRotation,
-        "wrapper_sets_pose_outright" => Twin::FollowSetsOutright,
-        "reader_normalizes_rotation" => Twin::FollowNormalizes,
-        "lint_reads_body_sizes_only" => Twin::Small(Small::SizesOnly),
-        _ => return false,
-    };
-    true
 }
 
 /// The world check (vehicle.rs), under this file's planted check or default.

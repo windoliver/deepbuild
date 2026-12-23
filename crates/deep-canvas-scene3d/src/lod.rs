@@ -9,8 +9,8 @@ use std::sync::Arc;
 use deep_canvas::ops;
 use serde_json::Value;
 
-use crate::geom::{Mesh, V3};
-use crate::scene::{matmul, Affine3, Camera, Refused, Scene, Shape, Solid};
+use crate::geom::{box_corners, Mesh, V3};
+use crate::scene::{apply, bad, matmul, Affine3, Camera, Refused, Scene, Shape, Solid};
 
 /// The blend's buckets: inside a margin the less detailed band keeps `level` of every `OF`
 /// pixels, by a hash of the pixel and the item.
@@ -128,10 +128,7 @@ pub fn bands_of(item: &Value, path: &str) -> Result<Option<Bands>, Refused> {
     let Some(lod) = item.get("lod").filter(|v| !v.is_null()) else {
         return Ok(None);
     };
-    let bad = |p: &str| Refused {
-        code: "out_of_range",
-        path: format!("{path}/lod{p}"),
-    };
+    let bad = |p: &str| bad("out_of_range", format!("{path}/lod{p}"));
     let mut bands = Vec::new();
     let mut proxy = None;
     for (i, b) in lod
@@ -207,8 +204,7 @@ fn world_bounds(model: &Affine3, lod: &Lod) -> (V3, f64) {
     let [lo, hi] = lod.bounds;
     let c = [0, 1, 2].map(|k| (lo[k] + hi[k]) / 2.0);
     let d = [0, 1, 2].map(|k| hi[k] - lo[k]);
-    let centre = [0, 1, 2]
-        .map(|r| model[r][0] * c[0] + model[r][1] * c[1] + model[r][2] * c[2] + model[r][3]);
+    let centre = apply(model, c);
     let extent = (0..3)
         .map(|r| (0..3).map(|k| model[r][k].abs() * d[k]).sum::<f64>())
         .fold(0.0, f64::max);
@@ -265,12 +261,9 @@ pub fn nearest_px_per_m(camera: &Camera, model: &Affine3, bounds: [V3; 2]) -> f6
     if !camera.perspective {
         return camera.scale;
     }
-    let [lo, hi] = bounds;
-    let depth = (0..8)
-        .map(|c| {
-            let p = [0, 1, 2].map(|k| if c & (1 << k) == 0 { lo[k] } else { hi[k] });
-            camera.to_view(crate::scene::apply(model, p))[2]
-        })
+    let depth = box_corners(bounds)
+        .map(|p| camera.to_view(apply(model, p))[2])
+        .into_iter()
         .fold(f64::INFINITY, f64::min)
         .max(camera.near);
     let [w, h] = camera.size;

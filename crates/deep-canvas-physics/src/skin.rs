@@ -11,6 +11,7 @@
 //! own transform is left out, since the positions are world metres. Any other pairing is refused
 //! at check, naming both items.
 
+use deep_canvas::document::entries_in;
 use serde_json::{json, Map, Value};
 
 use crate::doc::{Output, Refusal, Soft, SoftShape, World};
@@ -255,13 +256,7 @@ pub fn write(form: &mut Value, t: i64) {
 
 pub fn drawn(form: &Value, t: i64) -> Map<String, Value> {
     let mut out = Map::new();
-    for a in form
-        .get("arrays")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-        .map(|(_, a)| a)
-    {
+    for a in entries_in(form.get("arrays")).map(|(_, a)| a) {
         let Some(skin) = a.get("skin") else { continue };
         let (Some(id), Some(positions)) = (skin["item"].as_str(), at(a, t)) else {
             continue;

@@ -10,7 +10,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use deep_canvas::document::{check_packed, Issue, Notice, CHECK};
+use deep_canvas::document::{check_packed, elements_in, entries_in, Issue, Notice, CHECK};
 use deep_canvas::registry::{Raised, CORE_CHECK_KINDS};
 use deep_canvas_media::profiles::MIX_LOUDNESS;
 use serde_json::{json, Map, Value};
@@ -480,12 +480,7 @@ impl<'a> Hub<'a> {
                 .filter(|r| r["result"] == "PASS" || r["result"] == "FAIL")
             {
                 for i in r["issues"].as_array().into_iter().flatten() {
-                    let mut ids: Vec<String> = i["ids"]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .filter_map(|x| x.as_str().map(str::to_string))
-                        .collect();
+                    let mut ids = crate::strings_in(i.get("ids"));
                     ids.sort();
                     let doc = i["doc"].as_str().unwrap_or(sole).to_string();
                     let code = i["code"].as_str().unwrap_or_default().to_string();
@@ -612,21 +607,17 @@ impl<'a> Hub<'a> {
     /// is not the one the key names, by revision and hash (Pinned to a commit). A key with no
     /// revision (the planted one) can't go stale; a key with no hash always has.
     fn with_stale(&self, mut verdict: Value) -> Value {
-        let stale = verdict["key"]["revisions"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .any(|r| {
-                let Some(rev) = r["rev"].as_u64() else {
-                    return false;
-                };
-                let hash = r["hash"].as_str().unwrap_or_default();
-                let doc = r["doc"].as_str().unwrap_or_default();
-                hash.is_empty()
-                    || self
-                        .current_of(doc)
-                        .is_none_or(|c| c.rev != rev || c.hash != hash)
-            });
+        let stale = elements_in(verdict["key"].get("revisions")).any(|r| {
+            let Some(rev) = r["rev"].as_u64() else {
+                return false;
+            };
+            let hash = r["hash"].as_str().unwrap_or_default();
+            let doc = r["doc"].as_str().unwrap_or_default();
+            hash.is_empty()
+                || self
+                    .current_of(doc)
+                    .is_none_or(|c| c.rev != rev || c.hash != hash)
+        });
         verdict["stale"] = json!(stale);
         verdict
     }
@@ -650,20 +641,16 @@ impl<'a> Hub<'a> {
                 continue;
             };
             let session = self.evaluated(&revision.drawn, 0);
-            let ids: Vec<String> = revision
-                .drawn
-                .get("items")
-                .and_then(Value::as_object)
-                .map(|i| i.keys().cloned().collect())
-                .unwrap_or_default();
+            let ids: Vec<String> = entries_in(revision.drawn.get("items"))
+                .map(|(id, _)| id.clone())
+                .collect();
             let mut by_array = Map::new();
             for array in &arrays {
                 let values: Map<String, Value> = ids
                     .iter()
                     .filter_map(|id| {
                         let (v, _) = session.read(&self.sched, array, Some(id))?;
-                        let hex: String = v.bytes().iter().map(|b| format!("{b:02x}")).collect();
-                        Some((id.clone(), json!(hex)))
+                        Some((id.clone(), json!(crate::export::hex(v.bytes()))))
                     })
                     .collect();
                 by_array.insert(array.clone(), Value::Object(values));
@@ -1391,13 +1378,7 @@ impl<'a> Hub<'a> {
     /// holds, in base64 by hash (#453).
     pub(crate) fn assets_of(&self, lowered: &Value, named: &[Option<&str>]) -> Value {
         let mut shas: Vec<&str> = Vec::new();
-        for item in lowered
-            .get("items")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-            .map(|(_, v)| v)
-        {
+        for item in entries_in(lowered.get("items")).map(|(_, v)| v) {
             // #548: a logic item's program and its debug sidecar, beside a media item's bytes.
             // #457: an image's or a video's own pixels, which camera.framing's raster reads.
             for at in [
@@ -1424,11 +1405,7 @@ impl<'a> Hub<'a> {
     /// #194: the record of each catalog among the data assets a lowered document's logic items
     /// name, by hash, as `catalog_import` kept it beside the bytes (`catalogs/<sha256>.json`).
     fn catalogs_of(&self, lowered: &Value) -> Value {
-        let items = lowered
-            .get("items")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten();
+        let items = entries_in(lowered.get("items"));
         let dir = self.scenario.evidence.join("catalogs");
         let records = items.flat_map(|(_, i)| data_assets(i)).filter_map(|sha| {
             let text = std::fs::read_to_string(dir.join(format!("{sha}.json"))).ok()?;

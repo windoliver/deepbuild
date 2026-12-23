@@ -13,7 +13,7 @@ use deep_canvas_scene3d::shore;
 use serde_json::{json, Value};
 
 use super::spec::Refusal;
-use super::{len, sub, V3};
+use super::{cross, len, sub, V3};
 use crate::interp::{hash, hash1};
 
 /// At most this many triangles a surface holds.
@@ -43,14 +43,6 @@ pub struct Surface {
 fn area(t: &[V3; 3]) -> f64 {
     let (a, b) = (sub(t[1], t[0]), sub(t[2], t[0]));
     0.5 * len(cross(a, b))
-}
-
-fn cross(a: V3, b: V3) -> V3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
 }
 
 /// The cumulative area table: entry i is ⌊(area of triangles 0 to i) ÷ total × 2³²⌋, the last
@@ -342,14 +334,7 @@ pub fn bake(
     let reach = [lo.map(|x| x - pad), hi.map(|x| x + pad)];
     let bind = if bind_box {
         let (v, _) = at(0.0, &bind_pose(doc, &members))?;
-        let mut b = [[f64::INFINITY; 3], [f64::NEG_INFINITY; 3]];
-        for p in &v {
-            for i in 0..3 {
-                b[0][i] = b[0][i].min(p[i]);
-                b[1][i] = b[1][i].max(p[i]);
-            }
-        }
-        Some(b)
+        Some(deep_canvas::geometry_shape::bounds(&v))
     } else {
         None
     };

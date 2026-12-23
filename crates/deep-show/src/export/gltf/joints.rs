@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 
 use deep_canvas::camera::FLICKS_PER_SECOND;
+use deep_canvas::document::{elements_in, entries_in};
 use deep_canvas_scene3d::cut::inverse;
 use deep_canvas_scene3d::gltf::decoded::{self, File};
 use serde_json::{json, Value};
@@ -26,11 +27,11 @@ const POSE_TWINS: [&str; 3] = [
 ];
 
 fn each<'a>(v: &'a Value, key: &str) -> impl Iterator<Item = &'a Value> {
-    v.get(key).and_then(Value::as_array).into_iter().flatten()
+    elements_in(v.get(key))
 }
 
 fn fields<'a>(v: &'a Value, key: &str) -> impl Iterator<Item = (&'a String, &'a Value)> {
-    v.get(key).and_then(Value::as_object).into_iter().flatten()
+    entries_in(v.get(key))
 }
 
 fn animation<'a>(doc: &'a Value, name: &str) -> Option<&'a Value> {

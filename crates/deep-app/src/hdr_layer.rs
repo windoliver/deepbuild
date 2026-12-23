@@ -61,20 +61,9 @@ impl HdrLayer {
     }
 
     pub fn configure_over(&self, device: &wgpu::Device, size: [u32; 2]) {
-        self.surface.configure(
-            device,
-            &wgpu::SurfaceConfiguration {
-                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_DST,
-                format: FORMAT,
-                color_space: wgpu::SurfaceColorSpace::ExtendedSrgbLinear,
-                width: size[0].max(1),
-                height: size[1].max(1),
-                present_mode: wgpu::PresentMode::Immediate,
-                desired_maximum_frame_latency: 2,
-                alpha_mode: wgpu::CompositeAlphaMode::PostMultiplied,
-                view_formats: Vec::new(),
-            },
-        );
+        let usage = wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_DST;
+        let alpha_mode = wgpu::CompositeAlphaMode::PostMultiplied;
+        self.configure_as(device, size, usage, alpha_mode);
     }
 
     /// A layer in `host`, beneath `below` or on top of its sublayers, with a surface.
@@ -113,6 +102,16 @@ impl HdrLayer {
         if read {
             usage |= wgpu::TextureUsages::COPY_SRC;
         }
+        self.configure_as(device, size, usage, wgpu::CompositeAlphaMode::Opaque);
+    }
+
+    fn configure_as(
+        &self,
+        device: &wgpu::Device,
+        size: [u32; 2],
+        usage: wgpu::TextureUsages,
+        alpha_mode: wgpu::CompositeAlphaMode,
+    ) {
         self.surface.configure(
             device,
             &wgpu::SurfaceConfiguration {
@@ -123,7 +122,7 @@ impl HdrLayer {
                 height: size[1].max(1),
                 present_mode: wgpu::PresentMode::Immediate,
                 desired_maximum_frame_latency: 2,
-                alpha_mode: wgpu::CompositeAlphaMode::Opaque,
+                alpha_mode,
                 view_formats: Vec::new(),
             },
         );
@@ -171,9 +170,11 @@ impl HdrLayer {
 /// The display's EDR headroom under `view`: its potential and its current, which reads 1 until
 /// something on screen asks for EDR. 1 with no screen.
 pub fn headroom(view: &NSView) -> (f32, f32) {
-    let Some(screen) = view.window().and_then(|w| w.screen()) else {
-        return (1.0, 1.0);
-    };
+    let screen = view.window().and_then(|w| w.screen());
+    screen.map_or((1.0, 1.0), |screen| screen_headroom(&screen))
+}
+
+fn screen_headroom(screen: &objc2_app_kit::NSScreen) -> (f32, f32) {
     (
         screen.maximumPotentialExtendedDynamicRangeColorComponentValue() as f32,
         screen.maximumExtendedDynamicRangeColorComponentValue() as f32,
@@ -192,10 +193,7 @@ pub fn display_headroom(display: u32) -> (f32, f32) {
             .and_then(|n| n.downcast::<objc2_foundation::NSNumber>().ok())
             .map(|n| n.unsignedIntValue());
         if id == Some(display) {
-            return (
-                screen.maximumPotentialExtendedDynamicRangeColorComponentValue() as f32,
-                screen.maximumExtendedDynamicRangeColorComponentValue() as f32,
-            );
+            return screen_headroom(&screen);
         }
     }
     (1.0, 1.0)
@@ -382,10 +380,6 @@ impl ScreenLayer {
     /// Read on the main thread after its events are dispatched, so the value is current.
     pub fn headroom(&self) -> (f32, f32) {
         pump(&self.app, 0.25);
-        (
-            self.screen
-                .maximumPotentialExtendedDynamicRangeColorComponentValue() as f32,
-            self.screen.maximumExtendedDynamicRangeColorComponentValue() as f32,
-        )
+        screen_headroom(&self.screen)
     }
 }

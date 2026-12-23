@@ -106,16 +106,9 @@ impl Hub<'_> {
                 orders.insert(id.clone(), o.to_string());
             }
         }
-        let backdrops = input["backdrops"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_str)
-            .map(str::to_string)
-            .collect();
         let checked = Input {
             limits: Limits::from_input(input),
-            backdrops,
+            backdrops: crate::strings_in(input.get("backdrops")),
             safe: drawn["safe"].as_f64().unwrap_or(24.0),
             orders,
         };
@@ -307,28 +300,14 @@ impl Hub<'_> {
                 } => {
                     let moved: Vec<Verb> =
                         geometry.verbs.iter().map(|v| shift(*v, *offset)).collect();
-                    let lines = flatten(&moved, TOLERANCE);
-                    let placed: Vec<Vec<[f64; 2]>> = lines
-                        .iter()
-                        .map(|l| l.points.iter().copied().map(place).collect())
-                        .collect();
-                    if geometry.stroke.is_some() {
-                        let open = lines.iter().any(|l| !l.closed);
-                        let traced = traced(&lines, &placed);
-                        frame
-                            .strokes
-                            .push(stroke(item, &kind_of(item), order, traced, open));
-                    }
-                    if geometry.fill {
-                        frame.fills.push(Fill {
-                            id: item.clone(),
-                            item: base_of(item),
-                            kind: kind_of(item),
-                            order,
-                            opacity: 1.0,
-                            contours: placed,
-                        });
-                    }
+                    let paint = (geometry.stroke.is_some(), geometry.fill.then_some(1.0));
+                    outline(
+                        &mut frame,
+                        (item, kind_of(item), order),
+                        &moved,
+                        place,
+                        paint,
+                    );
                 }
                 Mark::Shape {
                     item,
@@ -336,31 +315,17 @@ impl Hub<'_> {
                     fill,
                     stroke: line,
                 } => {
-                    let lines = flatten(verbs, TOLERANCE);
-                    let placed: Vec<Vec<[f64; 2]>> = lines
-                        .iter()
-                        .map(|l| l.points.iter().copied().map(place).collect())
-                        .collect();
-                    if line
+                    let stroked = line
                         .as_ref()
-                        .is_some_and(|l| l.opacity > 0.0 && l.width > 0.0)
-                    {
-                        let open = lines.iter().any(|l| !l.closed);
-                        let traced = traced(&lines, &placed);
-                        frame
-                            .strokes
-                            .push(stroke(item, &kind_of(item), order, traced, open));
-                    }
-                    if let Some((_, opacity)) = fill {
-                        frame.fills.push(Fill {
-                            id: item.clone(),
-                            item: base_of(item),
-                            kind: kind_of(item),
-                            order,
-                            opacity: *opacity,
-                            contours: placed,
-                        });
-                    }
+                        .is_some_and(|l| l.opacity > 0.0 && l.width > 0.0);
+                    let paint = (stroked, fill.as_ref().map(|(_, opacity)| *opacity));
+                    outline(
+                        &mut frame,
+                        (item, kind_of(item), order),
+                        verbs,
+                        place,
+                        paint,
+                    );
                 }
                 Mark::Image {
                     item,
@@ -525,6 +490,35 @@ fn morphs(drawn: &Value) -> BTreeMap<String, String> {
 /// A mark's item ID without its part.
 fn base_of(id: &str) -> String {
     id.split('#').next().unwrap_or(id).to_string()
+}
+
+fn outline(
+    frame: &mut Frame,
+    (item, kind, order): (&String, String, usize),
+    verbs: &[Verb],
+    place: impl Fn([f64; 2]) -> [f64; 2],
+    (stroked, fill): (bool, Option<f64>),
+) {
+    let lines = flatten(verbs, TOLERANCE);
+    let placed: Vec<Vec<[f64; 2]>> = lines
+        .iter()
+        .map(|l| l.points.iter().copied().map(&place).collect())
+        .collect();
+    if stroked {
+        let open = lines.iter().any(|l| !l.closed);
+        let traced = traced(&lines, &placed);
+        frame.strokes.push(stroke(item, &kind, order, traced, open));
+    }
+    if let Some(opacity) = fill {
+        frame.fills.push(Fill {
+            id: item.clone(),
+            item: base_of(item),
+            kind,
+            order,
+            opacity,
+            contours: placed,
+        });
+    }
 }
 
 fn stroke(item: &str, kind: &str, order: usize, lines: Vec<Vec<[f64; 2]>>, open: bool) -> Stroke {

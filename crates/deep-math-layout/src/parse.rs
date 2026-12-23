@@ -115,6 +115,17 @@ pub struct Macros(BTreeMap<String, Macro>);
 
 const MAX_EXPANSIONS: usize = 10_000;
 
+fn invalid<T>(why: impl Into<String>) -> Result<T, Error> {
+    Err(Error::Invalid(why.into()))
+}
+
+fn defines(command: &str) -> bool {
+    matches!(
+        command,
+        "newcommand" | "renewcommand" | "def" | "providecommand"
+    )
+}
+
 fn tokens(source: &str) -> Result<Vec<Token>, Error> {
     let mut out = Vec::new();
     let mut it = source.char_indices().peekable();
@@ -133,7 +144,7 @@ fn tokens(source: &str) -> Result<Vec<Token>, Error> {
                     Tok::Word(name)
                 }
                 Some((_, c)) => Tok::Sym(c),
-                None => return Err(Error::Invalid("a source ends in a lone backslash".into())),
+                None => return invalid("a source ends in a lone backslash"),
             },
             '{' => Tok::Open,
             '}' => Tok::Close,
@@ -167,20 +178,15 @@ impl Macros {
             p.skip_spaces();
             while p.i < p.toks.len() {
                 match p.peek().cloned() {
-                    Some(Tok::Word(w))
-                        if matches!(
-                            w.as_str(),
-                            "newcommand" | "renewcommand" | "def" | "providecommand"
-                        ) =>
-                    {
+                    Some(Tok::Word(w)) if defines(&w) => {
                         p.i += 1;
                         let (name, m) = p.definition(&w)?;
                         macros.0.insert(name, m);
                     }
                     _ => {
-                        return Err(Error::Invalid(format!(
+                        return invalid(format!(
                         "a macro is defined with \\newcommand, \\renewcommand or \\def, not {d:?}"
-                    )))
+                    ))
                     }
                 }
                 p.skip_spaces();
@@ -247,7 +253,7 @@ pub fn parse_text(
                     }
                 }
                 let Some(end) = end else {
-                    return Err(Error::Invalid("a $ opens math that no $ closes".into()));
+                    return invalid("a $ opens math that no $ closes");
                 };
                 if !text.is_empty() {
                     out.push(Node::Text(std::mem::take(&mut text)));
@@ -266,7 +272,7 @@ pub fn parse_text(
                     .collect();
                 if name.is_empty() {
                     let Some(e) = rest.chars().next() else {
-                        return Err(Error::Invalid("a source ends in a lone backslash".into()));
+                        return invalid("a source ends in a lone backslash");
                     };
                     chars.next();
                     text.push(e);
@@ -316,10 +322,14 @@ impl<'a> Parser<'a> {
             .map_or((0, 0), |t| t.at)
     }
 
+    fn eat(&mut self, tok: &Tok) -> bool {
+        let found = self.peek() == Some(tok);
+        self.i += usize::from(found);
+        found
+    }
+
     fn skip_spaces(&mut self) {
-        while self.peek() == Some(&Tok::Space) {
-            self.i += 1;
-        }
+        while self.eat(&Tok::Space) {}
     }
 
     fn next(&mut self) -> Option<Token> {
@@ -343,7 +353,7 @@ impl<'a> Parser<'a> {
                 let mut out = Vec::new();
                 loop {
                     let Some(t) = self.next() else {
-                        return Err(Error::Invalid("a { has no closing }".into()));
+                        return invalid("a { has no closing }");
                     };
                     match t.tok {
                         Tok::Open => depth += 1,
@@ -359,7 +369,7 @@ impl<'a> Parser<'a> {
                 }
             }
             Some(t) => Ok(vec![t.tok]),
-            None => Err(Error::Invalid("a command is missing its argument".into())),
+            None => invalid("a command is missing its argument"),
         }
     }
 
@@ -372,7 +382,7 @@ impl<'a> Parser<'a> {
                 Tok::Space => s.push(' '),
                 Tok::Word(w) => match symbols::symbol(&w) {
                     Some((c, _)) => s.push(c),
-                    None => return Err(Error::Invalid(format!("\\{w} can't stand in text"))),
+                    None => return invalid(format!("\\{w} can't stand in text")),
                 },
                 Tok::Sup => s.push('^'),
                 Tok::Sub => s.push('_'),
@@ -394,7 +404,7 @@ impl<'a> Parser<'a> {
             match t {
                 Tok::Char(c) => s.push(c),
                 Tok::Space => {}
-                _ => return Err(Error::Invalid("a name holds only letters".into())),
+                _ => return invalid("a name holds only letters"),
             }
         }
         Ok(s)
@@ -403,16 +413,15 @@ impl<'a> Parser<'a> {
     fn optional(&mut self) -> Result<Option<Vec<Tok>>, Error> {
         let save = self.i;
         self.skip_spaces();
-        if self.peek() != Some(&Tok::Char('[')) {
+        if !self.eat(&Tok::Char('[')) {
             self.i = save;
             return Ok(None);
         }
-        self.i += 1;
         let mut out = Vec::new();
         let mut depth = 0;
         loop {
             let Some(t) = self.next() else {
-                return Err(Error::Invalid("a [ has no closing ]".into()));
+                return invalid("a [ has no closing ]");
             };
             match t.tok {
                 Tok::Open => depth += 1,
@@ -432,17 +441,15 @@ impl<'a> Parser<'a> {
                 self.skip_spaces();
                 let n = match self.next().map(|t| t.tok) {
                     Some(Tok::Word(w)) => w,
-                    _ => return Err(Error::Invalid("a macro's name is a command".into())),
+                    _ => return invalid("a macro's name is a command"),
                 };
                 self.skip_spaces();
                 if self.next().map(|t| t.tok) != Some(Tok::Close) {
-                    return Err(Error::Invalid(
-                        "a macro's name is one command in braces".into(),
-                    ));
+                    return invalid("a macro's name is one command in braces");
                 }
                 n
             }
-            _ => return Err(Error::Invalid("a macro's name is a command".into())),
+            _ => return invalid("a macro's name is a command"),
         };
         let (args, default) = if how == "def" {
             let mut n = 0;
@@ -486,7 +493,7 @@ impl<'a> Parser<'a> {
     fn expand(&mut self, m: &Macro, at: (usize, usize)) -> Result<(), Error> {
         self.expansions += 1;
         if self.expansions > MAX_EXPANSIONS {
-            return Err(Error::Invalid("a macro expands without end".into()));
+            return invalid("a macro expands without end");
         }
         let mut args: Vec<Vec<Tok>> = Vec::new();
         for k in 0..m.args {
@@ -533,9 +540,9 @@ impl<'a> Parser<'a> {
             let Some(t) = self.toks.get(self.i).cloned() else {
                 return match stop {
                     Stop::End | Stop::Cell => Ok((out, Ended::Done)),
-                    Stop::Group => Err(Error::Invalid("a { has no closing }".into())),
-                    Stop::Bracket => Err(Error::Invalid("a [ has no closing ]".into())),
-                    Stop::Right => Err(Error::Invalid("a \\left has no \\right".into())),
+                    Stop::Group => invalid("a { has no closing }"),
+                    Stop::Bracket => invalid("a [ has no closing ]"),
+                    Stop::Right => invalid("a \\left has no \\right"),
                 };
             };
             match &t.tok {
@@ -547,7 +554,7 @@ impl<'a> Parser<'a> {
                     if stop == Stop::Group {
                         return Ok((out, Ended::Done));
                     }
-                    return Err(Error::Invalid("a } closes no {".into()));
+                    return invalid("a } closes no {");
                 }
                 Tok::Char(']') if stop == Stop::Bracket => {
                     self.i += 1;
@@ -558,7 +565,7 @@ impl<'a> Parser<'a> {
                     if stop == Stop::Cell {
                         return Ok((out, Ended::Amp));
                     }
-                    return Err(Error::Invalid("& stands only in an environment".into()));
+                    return invalid("& stands only in an environment");
                 }
                 Tok::Sym('\\') => {
                     self.i += 1;
@@ -566,7 +573,7 @@ impl<'a> Parser<'a> {
                         self.optional()?;
                         return Ok((out, Ended::Row));
                     }
-                    return Err(Error::Invalid("\\\\ stands only in an environment".into()));
+                    return invalid("\\\\ stands only in an environment");
                 }
                 Tok::Sup | Tok::Sub | Tok::Char('\'') => {
                     self.scripts(&mut out)?;
@@ -577,7 +584,7 @@ impl<'a> Parser<'a> {
                     if stop == Stop::Cell {
                         return Ok((out, Ended::End(name)));
                     }
-                    return Err(Error::Invalid(format!("\\end{{{name}}} closes no \\begin")));
+                    return invalid(format!("\\end{{{name}}} closes no \\begin"));
                 }
                 Tok::Word(w) if w == "right" => {
                     self.i += 1;
@@ -585,7 +592,7 @@ impl<'a> Parser<'a> {
                         let d = self.delimiter()?;
                         return Ok((out, Ended::Right(d)));
                     }
-                    return Err(Error::Invalid("a \\right has no \\left".into()));
+                    return invalid("a \\right has no \\left");
                 }
                 Tok::Word(w) if w == "limits" || w == "nolimits" => {
                     self.i += 1;
@@ -601,15 +608,10 @@ impl<'a> Parser<'a> {
                                 limits: Some(flag),
                             });
                         }
-                        None => return Err(Error::Invalid(format!("\\{w} follows no operator"))),
+                        None => return invalid(format!("\\{w} follows no operator")),
                     }
                 }
-                Tok::Word(w)
-                    if matches!(
-                        w.as_str(),
-                        "newcommand" | "renewcommand" | "def" | "providecommand"
-                    ) =>
-                {
+                Tok::Word(w) if defines(w) => {
                     let how = w.clone();
                     self.i += 1;
                     let (name, m) = self.definition(&how)?;
@@ -626,9 +628,8 @@ impl<'a> Parser<'a> {
 
     fn scripts(&mut self, out: &mut Vec<Node>) -> Result<(), Error> {
         let mut primes = 0;
-        while self.peek() == Some(&Tok::Char('\'')) {
+        while self.eat(&Tok::Char('\'')) {
             primes += 1;
-            self.i += 1;
         }
         let attachable =
             matches!(out.last(), Some(n) if !matches!(n, Node::Space(_) | Node::Style(_)));
@@ -645,7 +646,7 @@ impl<'a> Parser<'a> {
         };
         if primes > 0 {
             if sup.is_some() {
-                return Err(Error::Invalid("a base has two superscripts".into()));
+                return invalid("a base has two superscripts");
             }
             let c = match primes {
                 1 => '′',
@@ -662,8 +663,7 @@ impl<'a> Parser<'a> {
                     })
                     .collect(),
             );
-            if self.peek() == Some(&Tok::Sup) {
-                self.i += 1;
+            if self.eat(&Tok::Sup) {
                 let more = self.arg()?;
                 sup.as_mut().expect("primes").extend(more);
             }
@@ -673,13 +673,13 @@ impl<'a> Parser<'a> {
             match tok {
                 Some(Tok::Sup) => {
                     if sup.is_some() {
-                        return Err(Error::Invalid("a base has two superscripts".into()));
+                        return invalid("a base has two superscripts");
                     }
                     sup = Some(arg);
                 }
                 _ => {
                     if sub.is_some() {
-                        return Err(Error::Invalid("a base has two subscripts".into()));
+                        return invalid("a base has two subscripts");
                     }
                     sub = Some(arg);
                 }
@@ -712,9 +712,7 @@ impl<'a> Parser<'a> {
                     return Ok(self.atom()?.into_iter().collect());
                 }
                 None | Some(Tok::Close | Tok::Sup | Tok::Sub | Tok::Amp) => {
-                    return Err(Error::Invalid(
-                        "a command or script is missing its argument".into(),
-                    ))
+                    return invalid("a command or script is missing its argument")
                 }
                 Some(_) => return Ok(self.atom()?.into_iter().collect()),
             }
@@ -744,7 +742,7 @@ impl<'a> Parser<'a> {
         self.skip_spaces();
         let at = self.at();
         let Some(t) = self.next() else {
-            return Err(Error::Invalid("a delimiter is missing".into()));
+            return invalid("a delimiter is missing");
         };
         Ok(match t.tok {
             Tok::Char('.') => None,
@@ -758,11 +756,7 @@ impl<'a> Parser<'a> {
                 Some(d) => Some(d),
                 None => return Err(self.unknown(&w, at)),
             },
-            _ => {
-                return Err(Error::Invalid(
-                    "a delimiter is a character or a symbol".into(),
-                ))
-            }
+            _ => return invalid("a delimiter is a character or a symbol"),
         })
     }
 
@@ -798,14 +792,12 @@ impl<'a> Parser<'a> {
             Tok::Char('~') => Node::Space(1.0 / 3.0),
             Tok::Char(c) => self.sym(c, None),
             Tok::Open => Node::Group(self.list(Stop::Group)?.0),
-            Tok::Param(_) => return Err(Error::Invalid("a # stands only in a macro".into())),
+            Tok::Param(_) => return invalid("a # stands only in a macro"),
             Tok::Sym(c) => match symbols::space(&c.to_string()) {
                 Some(em) => Node::Space(em),
                 None => match c {
-                    '{' => self.sym('{', None),
-                    '}' => self.sym('}', None),
                     '|' => self.sym('‖', None),
-                    '%' | '$' | '#' | '&' | '_' => self.sym(c, None),
+                    '{' | '}' | '%' | '$' | '#' | '&' | '_' => self.sym(c, None),
                     c => return Err(self.unknown(&c.to_string(), t.at)),
                 },
             },
@@ -874,8 +866,7 @@ impl<'a> Parser<'a> {
             }
             "sqrt" => {
                 self.skip_spaces();
-                let index = if self.peek() == Some(&Tok::Char('[')) {
-                    self.i += 1;
+                let index = if self.eat(&Tok::Char('[')) {
                     Some(self.list(Stop::Bracket)?.0)
                 } else {
                     None
@@ -888,42 +879,30 @@ impl<'a> Parser<'a> {
                 above: w == "overline",
             },
             "overset" | "underset" | "stackrel" => {
-                let script = self.arg()?;
+                let script = Some(self.arg()?);
                 let base = self.arg()?;
-                let base = Box::new(Node::Class(Class::Relation, base));
                 let (sup, sub) = if w == "underset" {
-                    (None, Some(script))
+                    (None, script)
                 } else {
-                    (Some(script), None)
+                    (script, None)
                 };
                 let base = if w == "stackrel" {
-                    base
+                    Node::Class(Class::Relation, base)
                 } else {
-                    match *base {
-                        Node::Class(_, b) => Box::new(Node::Group(b)),
-                        b => Box::new(b),
-                    }
+                    Node::Group(base)
                 };
                 Node::Scripts {
-                    base,
+                    base: Box::new(base),
                     sup,
                     sub,
                     limits: Some(true),
                 }
             }
             "text" | "textrm" | "textnormal" | "textup" | "mbox" | "hbox" | "textit" | "textbf"
-            | "textsf" | "texttt" | "mathnormal" => {
-                let text = self.raw_text()?;
-                Node::Text(text)
-            }
+            | "textsf" | "texttt" | "mathnormal" => Node::Text(self.raw_text()?),
             "operatorname" => {
                 self.skip_spaces();
-                let limits = if self.peek() == Some(&Tok::Char('*')) {
-                    self.i += 1;
-                    true
-                } else {
-                    false
-                };
+                let limits = self.eat(&Tok::Char('*'));
                 let text = self.raw_text()?;
                 Node::Op {
                     text: text.split_whitespace().collect(),
@@ -934,7 +913,7 @@ impl<'a> Parser<'a> {
                 let open = self.delimiter()?;
                 let (body, ended) = self.list(Stop::Right)?;
                 let Ended::Right(close) = ended else {
-                    return Err(Error::Invalid("a \\left has no \\right".into()));
+                    return invalid("a \\left has no \\right");
                 };
                 Node::Fenced { open, close, body }
             }
@@ -950,7 +929,7 @@ impl<'a> Parser<'a> {
             "value" => {
                 let name = self.name_arg()?;
                 let Some(v) = (self.values)(&name) else {
-                    return Err(Error::Invalid(format!("\\value{{{name}}} names no value")));
+                    return invalid(format!("\\value{{{name}}} names no value"));
                 };
                 let text = format!("{:.2}", v.abs());
                 let number = Node::Value(text);
@@ -981,11 +960,9 @@ impl<'a> Parser<'a> {
                         "leq" | "le" => '≰',
                         "geq" | "ge" => '≱',
                         "exists" => '∄',
-                        _ => {
-                            return Err(Error::Invalid(format!("\\not\\{n} has no negated symbol")))
-                        }
+                        _ => return invalid(format!("\\not\\{n} has no negated symbol")),
                     },
-                    _ => return Err(Error::Invalid("\\not negates a relation".into())),
+                    _ => return invalid("\\not negates a relation"),
                 };
                 self.sym(c, None)
             }
@@ -1009,15 +986,9 @@ impl<'a> Parser<'a> {
                     return Ok(rows);
                 }
                 Ended::End(n) => {
-                    return Err(Error::Invalid(format!(
-                        "\\begin{{{name}}} is closed by \\end{{{n}}}"
-                    )))
+                    return invalid(format!("\\begin{{{name}}} is closed by \\end{{{n}}}"))
                 }
-                Ended::Done => {
-                    return Err(Error::Invalid(format!(
-                        "\\begin{{{name}}} has no \\end{{{name}}}"
-                    )))
-                }
+                Ended::Done => return invalid(format!("\\begin{{{name}}} has no \\end{{{name}}}")),
                 Ended::Right(_) => unreachable!(),
             }
         }

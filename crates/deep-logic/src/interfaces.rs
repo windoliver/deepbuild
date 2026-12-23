@@ -11,6 +11,8 @@ use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
 use serde_json::{json, Map, Value};
 use wasmparser::{Parser, Payload, TypeRef};
 
+use crate::bad;
+use crate::fixtures::{deep_hashes, expected, items_of};
 use crate::links::{Lib, Pack};
 
 /// One export an interface names: a function with its parameter and result types.
@@ -60,7 +62,7 @@ pub enum Origin {
     Agent,
 }
 
-fn strings(v: Option<&Value>) -> Option<Vec<String>> {
+pub(crate) fn strings(v: Option<&Value>) -> Option<Vec<String>> {
     v.map_or(Some(Vec::new()), |v| {
         v.as_array()?
             .iter()
@@ -268,10 +270,6 @@ impl<'a> UnderTest<'a> {
             needs: &lib.needs,
         }
     }
-}
-
-fn bad(what: &str) -> Value {
-    json!({"ok": false, "code": "bad_input", "what": what})
 }
 
 impl crate::Logic {
@@ -503,13 +501,8 @@ impl crate::Logic {
             .map(|(n, a)| format!("{n} {a}"))
             .collect();
         let key = json!(["interface", iface.digest, under.hash, needs]).to_string();
-        if let Some(done) = self.verified.get(&key) {
-            return done.clone().map(|mut r| {
-                for f in r.as_array_mut().into_iter().flatten() {
-                    f["ran"] = json!(false);
-                }
-                r
-            });
+        if let Some(done) = self.settled(&key) {
+            return done;
         }
         if iface.fixtures.is_empty() {
             return Err(vec![json!({"rule": "interface", "interface": iface.name,
@@ -586,12 +579,7 @@ impl crate::Logic {
         packs.extend(piece_v["packs"].as_array().cloned().unwrap_or_default());
         item["params"]["links"] = json!([{"name": under.label, "asset": under.hash}]);
         // The fixture's other items beside its own, such as a lane graph's floor paths (#981).
-        let mut items = fixture
-            .get("items")
-            .and_then(Value::as_object)
-            .cloned()
-            .unwrap_or_default();
-        items.insert("fixture".into(), item);
+        let items = items_of(&fixture, item);
         let mut piece = json!({"seed": 0, "packs": packs, "items": items, "assets": assets});
         if let Some(c) = fixture.get("controls") {
             piece["controls"] = c.clone();
@@ -650,12 +638,7 @@ impl crate::Logic {
             }
             Err(r) => return Err((vec![r], false)),
         }
-        let deep: Map<String, Value> = bake["checkpoints"]["fixture"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .map(|c| (c["step"].to_string(), c["deep_hash"].clone()))
-            .collect();
+        let deep: Map<String, Value> = deep_hashes(&bake);
         Ok(json!({"fixture": id, "verdict": "PASS", "ran": true, "ns": ns, "deep_hashes": deep}))
     }
 }
@@ -672,14 +655,7 @@ fn outside(
     bake: &Value,
 ) -> Option<Value> {
     let written = expect.get("tolerance").cloned().unwrap_or(json!("exact"));
-    let mut steps: Vec<(i64, &Map<String, Value>)> = expect
-        .get("arrays")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-        .filter_map(|(k, v)| Some((k.parse().ok()?, v.as_object()?)))
-        .collect();
-    steps.sort_by_key(|s| s.0);
+    let steps = expected(expect);
     let ran = bake["steps"].as_array().cloned().unwrap_or_default();
     if let Some(ceiling) = expect.get("fuel").and_then(Value::as_i64) {
         if let Some(s) = ran.iter().find(|s| {

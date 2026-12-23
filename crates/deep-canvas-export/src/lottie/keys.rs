@@ -2,6 +2,7 @@
 //! which a channel's own keys become when Lottie's evaluation of them gives the document's value
 //! at every export frame), or linear keys sampled at each export frame.
 
+pub use deep_canvas::canon::number as num;
 use deep_canvas_motion::curve::{Interp, Key};
 use serde_json::{json, Value};
 
@@ -97,16 +98,6 @@ impl Prop {
 
 fn handle(x: f64, y: f64, dims: usize) -> Value {
     json!({"x": vec![num(x); dims], "y": vec![num(y); dims]})
-}
-
-/// A number as written: an integral value as an integer, so the same value writes the same text.
-pub fn num(v: f64) -> Value {
-    let v = if v == 0.0 { 0.0 } else { v };
-    if v.fract() == 0.0 && v.abs() < 9.0e15 {
-        json!(v as i64)
-    } else {
-        json!(v)
-    }
 }
 
 pub fn nums(v: &[f64]) -> Value {

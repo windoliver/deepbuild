@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 use std::time::Instant;
 
+use deep_canvas::stored::is_name;
 use deep_canvas_input::track::Track;
 use deep_canvas_marks::scene::{self, Palette, Type};
 use deep_canvas_motion::eval;
@@ -23,7 +24,7 @@ const BOARD_PASS: &str = "marks2d.frame";
 
 pub fn request(c: &Map<String, Value>) -> Option<Value> {
     let of = match c.get("of")? {
-        Value::String(track) if is_sha256(track) => json!({"track": track}),
+        Value::String(track) if is_name(track) => json!({"track": track}),
         Value::String(t) => time(t)?,
         Value::Object(o) if o.len() == 1 => time(o.get("t")?.as_str()?)?,
         _ => return None,
@@ -41,10 +42,7 @@ pub fn request(c: &Map<String, Value>) -> Option<Value> {
         None => Value::Null,
         Some(r) => json!(r.as_u64()?),
     };
-    let trace = match c.get("trace") {
-        None => false,
-        Some(t) => t.as_bool()?,
-    };
+    let trace = c.get("trace").map_or(Some(false), Value::as_bool)?;
     Some(json!({"of": of, "at": at, "window": window, "against": against, "trace": trace}))
 }
 
@@ -52,20 +50,17 @@ const ITEMS_PER_PASS: usize = 3;
 const STEP: i64 = deep_canvas::camera::FLICKS_PER_SECOND / 60;
 const ESTIMATES: &str = "saves_ms, and an item row's share, are the cost model's estimates; every other time is measured";
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Twin {
-    AnyMachine,
-    RanksByEstimate,
-    OtherTrack,
+deep_gpu::named! {
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub enum Twin {
+        AnyMachine = "frame_cost_any_machine",
+        RanksByEstimate = "frame_cost_ranks_by_estimate",
+        OtherTrack = "frame_cost_other_track",
+    }
 }
 
 pub(crate) fn planted(name: &str) -> Option<Planted> {
-    match name {
-        "frame_cost_any_machine" => Some(Planted::FrameCost(Twin::AnyMachine)),
-        "frame_cost_ranks_by_estimate" => Some(Planted::FrameCost(Twin::RanksByEstimate)),
-        "frame_cost_other_track" => Some(Planted::FrameCost(Twin::OtherTrack)),
-        _ => None,
-    }
+    Twin::named(name).map(Planted::FrameCost)
 }
 
 #[derive(Default)]
@@ -603,10 +598,6 @@ fn frame_unit(a: &Value) -> Option<&'static str> {
         "flick" => Some("flick"),
         _ => None,
     }
-}
-
-fn is_sha256(s: &str) -> bool {
-    s.len() == 64 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 fn paged(out: &mut Value, cursor: usize) {

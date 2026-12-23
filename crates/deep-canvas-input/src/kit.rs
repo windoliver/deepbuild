@@ -12,10 +12,13 @@
 //!   `logic.edges` puts in, so a new kind joins that check without a change there.
 
 use deep_canvas::canon::sha256_hex;
+use deep_canvas::document::entries_in;
 use deep_canvas::registry::lists::RegistryDef;
+use deep_canvas::time::flicks as fl;
 use serde_json::{json, Map, Value};
 
 use crate::session::{Behavior, Planted, Session, KINDS};
+use crate::track::Entry;
 
 pub(crate) mod device;
 pub(crate) mod game;
@@ -24,18 +27,6 @@ pub const REGISTRY: &str = "control@1";
 pub const DEVICE: &str = device::KIND;
 /// The kit's parts, each a rule of the registry's kit.
 pub const PARTS: [&str; 5] = ["replay", "read_region", "keyboard", "input", "edges"];
-
-const F: f64 = deep_canvas::grammar::FLICKS_PER_SECOND as f64;
-
-fn fl(s: f64) -> i64 {
-    let x = s * F;
-    let r = x as i64;
-    if x - r as f64 >= 0.5 {
-        r + 1
-    } else {
-        r
-    }
-}
 
 fn rect(id: &str, x: f64, y: f64, w: f64, h: f64) -> Value {
     json!({"id": id, "kind": "test.rect@1", "layer": "main", "name": id, "order": "a1",
@@ -84,6 +75,10 @@ fn board(name: &str, b: Behavior) -> Value {
             c["smoothing"] = json!({"follow": {"transition": {"span": 0.3, "interp": {"ease": {"name": "out_cubic"}}}}});
         }
     }
+    document(json!([640, 360]), c, items)
+}
+
+fn document(size: Value, control: Value, items: impl IntoIterator<Item = Value>) -> Value {
     let mut map = Map::new();
     map.insert(
         "cam".into(),
@@ -93,9 +88,9 @@ fn board(name: &str, b: Behavior) -> Value {
     for i in items {
         map.insert(i["id"].as_str().unwrap_or("").to_string(), i);
     }
-    json!({"format": 1, "id": "doc-control-kit", "profile": "board", "size": [640, 360], "camera": "cam",
+    json!({"format": 1, "id": "doc-control-kit", "profile": "board", "size": size, "camera": "cam",
            "layers": {"main": {"writer": "agent-a", "title": "Main", "order": "a0"}},
-           "controls": {"c": c}, "items": Value::Object(map)})
+           "controls": {"c": control}, "items": Value::Object(map)})
 }
 
 fn role(b: Behavior) -> &'static str {
@@ -295,50 +290,68 @@ fn play(
     Some(s)
 }
 
-fn read(s: &mut Session, t: f64) -> Value {
-    s.op(&op(json!({"op": "read", "control": "c", "t": fl(t)})))
-        .map(|r| r["value"].clone())
-        .unwrap_or(Value::Null)
+fn stepped(mut s: Session, fps: (u32, u32), ops: &[Value]) -> Option<Session> {
+    let frame = deep_canvas::grammar::FLICKS_PER_SECOND * i64::from(fps.1) / i64::from(fps.0);
+    let mut shown = 0;
+    for o in ops {
+        let t = o["t"].as_i64()?;
+        while shown + frame < t {
+            shown += frame;
+            s.op(&op(json!({"op": "advance", "t": shown}))).ok()?;
+        }
+        match o["op"] == "lock" {
+            true => _ = s.lock_look("primary"),
+            false => _ = s.op(&op(o.clone())).ok()?,
+        }
+    }
+    Some(s)
+}
+
+fn read(s: &mut Session, control: &str, t: f64) -> Value {
+    let r = s.op(&op(json!({"op": "read", "control": control, "t": fl(t)})));
+    r.map_or(Value::Null, |r| r["value"].clone())
+}
+
+fn stamp(e: &Entry) -> Value {
+    json!({"writer": e.writer.name(), "serial": e.serial})
+}
+
+fn replay(play: impl Fn((u32, u32)) -> Option<Session>) -> Value {
+    let hash = |fps| play(fps).map_or(Value::Null, |s| json!(s.track.hash()));
+    let hashes = [(30, 1), (60, 1), (120, 1)].map(hash);
+    let (recorded, replayed) = match play((60, 1)) {
+        Some(mut s) => {
+            let recorded = read(&mut s, "c", 2.0);
+            let _ = s.op(&op(
+                json!({"op": "drag", "at": [10, 10], "delta": [-120, 40], "t": fl(3.0)}),
+            ));
+            let _ = s.op(&op(json!({"op": "seek", "t": fl(2.0)})));
+            (recorded, read(&mut s, "c", 2.0))
+        }
+        None => (Value::Null, Value::Null),
+    };
+    json!({"hashes": hashes, "recorded": recorded, "replayed": replayed})
 }
 
 /// Kind `name`'s fixture, from its behavior run for real with `planted`.
 pub fn fixture(name: &str, b: Behavior, planted: Planted) -> Value {
     let g = gesture(b);
-    let hashes: Vec<Value> = [(30, 1), (60, 1), (120, 1)]
-        .iter()
-        .map(|fps| play(name, b, planted, *fps, &g).map_or(Value::Null, |s| json!(s.track.hash())))
-        .collect();
-    let (recorded, replayed) = match play(name, b, planted, (60, 1), &g) {
-        Some(mut s) => {
-            let recorded = read(&mut s, 2.0);
-            let _ = s.op(&op(
-                json!({"op": "drag", "at": [10, 10], "delta": [-120, 40], "t": fl(3.0)}),
-            ));
-            let _ = s.op(&op(json!({"op": "seek", "t": fl(2.0)})));
-            (recorded, read(&mut s, 2.0))
-        }
-        None => (Value::Null, Value::Null),
-    };
     let (_, keys) = keyboard_path(b);
     let (before, after) = match play(name, b, planted, (60, 1), &[]) {
         Some(mut s) => {
-            let before = read(&mut s, 0.5);
+            let before = read(&mut s, "c", 0.5);
             for (i, k) in keys.iter().enumerate() {
                 let _ = s.op(&op(json!({"op": "key", "control": "c", "key": k, "t": fl(1.0 + i as f64 * 0.1), "mods": []})));
             }
             let count = s.track.len();
-            let after = read(&mut s, 2.0);
+            let after = read(&mut s, "c", 2.0);
             (json!([before, 0]), json!([after, count]))
         }
         None => (Value::Null, Value::Null),
     };
     let input = match play(name, b, planted, (60, 1), &g) {
         Some(mut s) => {
-            let mine = s
-                .track
-                .entries()
-                .first()
-                .map(|e| json!({"writer": e.writer.name(), "serial": e.serial}));
+            let mine = s.track.entries().first().map(stamp);
             let n = s.track.len();
             let tool_value = match b {
                 Behavior::Number | Behavior::Turn | Behavior::Path => json!(0.25),
@@ -348,16 +361,14 @@ pub fn fixture(name: &str, b: Behavior, planted: Planted) -> Value {
             let _ = s.op(&op(
                 json!({"op": "tool", "control": "c", "value": tool_value, "t": fl(3.0)}),
             ));
-            let tool = s.track.entries()[n..]
-                .first()
-                .map(|e| json!({"writer": e.writer.name(), "serial": e.serial}));
+            let tool = s.track.entries()[n..].first().map(stamp);
             let agent = s.agent_pointer("c", [330.0, 120.0], fl(4.0)).unwrap_or(0);
             json!({"gesture": mine, "tool": tool, "agent": agent})
         }
         None => Value::Null,
     };
     json!({
-        "replay": {"hashes": hashes, "recorded": recorded, "replayed": replayed},
+        "replay": replay(|fps| play(name, b, planted, fps, &g)),
         "keyboard": {"keys": keys, "before": before, "after": after},
         "input": input,
     })
@@ -489,12 +500,7 @@ fn rule_input(v: &Value) -> Result<(), String> {
             ));
         }
     }
-    for (name, h) in i
-        .get("classes")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (name, h) in entries_in(i.get("classes")) {
         let takes = crate::device::named(name).is_none_or(|c| c.takes_serial());
         if takes && (h["writer"] != "you" || !h["serial"].is_u64()) {
             return Err(format!(
@@ -524,11 +530,7 @@ fn input_cases(v: &Value) -> Value {
     let Some(i) = field(v, &["fixture", "input"]) else {
         return json!({});
     };
-    let mut cases: Vec<Value> = (i
-        .get("classes")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten())
+    let mut cases: Vec<Value> = entries_in(i.get("classes"))
     .map(|(name, h)| json!({"class": name, "source": "hardware", "serial": h["serial"].is_u64()}))
     .collect();
     if let Some(b) = i.get("bridge").filter(|b| !b.is_null()) {
@@ -651,62 +653,18 @@ mod tests {
                 p.name
             );
         }
-        let recompute = Planted {
-            recompute: true,
-            ..Planted::default()
+        let failed = |name: &str, behavior: Behavior, plant: fn(&mut Planted)| {
+            let mut planted = Planted::default();
+            plant(&mut planted);
+            def.run_kit(name, &entry(name, behavior, planted)).failed()
         };
-        assert_eq!(
-            def.run_kit(
-                "drag_along",
-                &entry("drag_along", Behavior::Path, recompute)
-            )
-            .failed(),
-            vec!["replay"]
-        );
-        let modifiers = Planted {
-            reads_modifiers: true,
-            ..Planted::default()
-        };
-        assert_eq!(
-            def.run_kit("slider", &entry("slider", Behavior::Number, modifiers))
-                .failed(),
-            vec!["replay"]
-        );
-        let tool = Planted {
-            tool_stamps_you: true,
-            ..Planted::default()
-        };
-        assert_eq!(
-            def.run_kit("slider", &entry("slider", Behavior::Number, tool))
-                .failed(),
-            vec!["input"]
-        );
-        let agent = Planted {
-            agent_input: true,
-            ..Planted::default()
-        };
-        assert_eq!(
-            def.run_kit("slider", &entry("slider", Behavior::Number, agent))
-                .failed(),
-            vec!["input"]
-        );
-        let edgeless = Planted {
-            no_edges: true,
-            ..Planted::default()
-        };
-        assert_eq!(
-            def.run_kit("slider", &entry("slider", Behavior::Number, edgeless))
-                .failed(),
-            vec!["edges"]
-        );
-        let keys = Planted {
-            no_keyboard: true,
-            ..Planted::default()
-        };
-        assert_eq!(
-            def.run_kit("slider", &entry("slider", Behavior::Number, keys))
-                .failed(),
-            vec!["keyboard"]
-        );
+        let slider = |plant: fn(&mut Planted)| failed("slider", Behavior::Number, plant);
+        let recomputed = failed("drag_along", Behavior::Path, |p| p.recompute = true);
+        assert_eq!(recomputed, ["replay"]);
+        assert_eq!(slider(|p| p.reads_modifiers = true), ["replay"]);
+        assert_eq!(slider(|p| p.tool_stamps_you = true), ["input"]);
+        assert_eq!(slider(|p| p.agent_input = true), ["input"]);
+        assert_eq!(slider(|p| p.no_edges = true), ["edges"]);
+        assert_eq!(slider(|p| p.no_keyboard = true), ["keyboard"]);
     }
 }

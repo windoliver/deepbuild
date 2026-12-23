@@ -1,6 +1,13 @@
+use deep_canvas::document::elements_in;
 use deep_canvas::ops;
+use serde_json::Value;
 
 use crate::scene::{refuse, Refused, MAX_DASHES};
+
+pub(super) fn dash_of(v: Option<&Value>) -> Option<Vec<f64>> {
+    let dash: Vec<f64> = elements_in(v).filter_map(Value::as_f64).collect();
+    (dash.iter().sum::<f64>() > 0.0 && dash.iter().all(|v| *v >= 0.0)).then_some(dash)
+}
 
 pub(super) fn dashed(line: &[[f64; 2]], dash: &[f64], path: &str) -> Result<String, Refused> {
     let length: f64 = line

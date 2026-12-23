@@ -54,24 +54,10 @@ fn pointer_with(r: &mut Registrar, declared: bool) {
     );
 }
 
-fn register_pointer(r: &mut Registrar) {
-    pointer_with(r, false);
-}
-
-fn register_pointer_declared(r: &mut Registrar) {
-    pointer_with(r, true);
-}
-
 pub fn pointer() -> Module {
-    Module {
-        manifest: manifest("test.kit.pointer", 1),
-        register: register_pointer,
-    }
+    module("test.kit.pointer", 1, |r| pointer_with(r, false))
 }
 
 pub fn pointer_declared() -> Module {
-    Module {
-        manifest: manifest("test.kit.pointer", 1),
-        register: register_pointer_declared,
-    }
+    module("test.kit.pointer", 1, |r| pointer_with(r, true))
 }

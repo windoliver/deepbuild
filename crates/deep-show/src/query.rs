@@ -10,7 +10,7 @@
 use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
 
-use deep_canvas::document::{check_packed, Expansion};
+use deep_canvas::document::{check_packed, entries_in, Expansion};
 use deep_canvas::schedule::core_ops::{Fields, Transform};
 use deep_canvas::schedule::{default_view, Hasher, Key, Session as DocSession};
 use deep_canvas::show::{Writer, WriterKind};
@@ -18,6 +18,7 @@ use deep_canvas_motion::program::{Program, Traced};
 use serde_json::{json, Map, Value};
 
 use crate::hub::{Hub, Planted, Via};
+use crate::refused;
 
 /// The rows an answer keeps when the call names no cap.
 pub const DEFAULT_CAP: usize = 200;
@@ -203,10 +204,6 @@ thread_local! {
 
 pub(crate) fn drop_held_read() {
     HELD.with(|held| held.borrow_mut().take());
-}
-
-fn refused(code: &str) -> Value {
-    json!({"code": code})
 }
 
 pub(crate) use deep_play::read::{at_field, item_path, item_value, values};
@@ -401,11 +398,7 @@ impl Hub<'_> {
             Some(Planted::RefsReadOneLayer) => {
                 // The caller's own layer's items alone, and nothing else the document holds.
                 let writer = self.writer(&q.via).map(|(w, _)| w.text());
-                let mine = doc
-                    .get("layers")
-                    .and_then(Value::as_object)
-                    .into_iter()
-                    .flatten()
+                let mine = entries_in(doc.get("layers"))
                     .find(|(_, l)| l.get("writer").and_then(Value::as_str) == writer.as_deref())
                     .map(|(id, _)| id.clone());
                 let in_mine = |row: &str| {
@@ -626,12 +619,7 @@ impl Hub<'_> {
     fn hidden_items(&self, doc: &Value, reader: &Writer) -> BTreeMap<String, String> {
         let mut out = BTreeMap::new();
         for map in ["status_bindings", "bound_values"] {
-            for (_, b) in doc
-                .get(map)
-                .and_then(Value::as_object)
-                .into_iter()
-                .flatten()
-            {
+            for (_, b) in entries_in(doc.get(map)) {
                 let (Some(target), Some(source)) = (
                     b.get("target").and_then(Value::as_str),
                     b.get("source").and_then(Value::as_str),
@@ -937,13 +925,7 @@ impl Hub<'_> {
     fn lowered_keys(&self, s: &DocSession) -> BTreeMap<String, Key> {
         let l = &self.sched;
         let mut out = BTreeMap::new();
-        for (id, _) in s
-            .document()
-            .and_then(|d| d.get("items"))
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-        {
+        for (id, _) in entries_in(s.document().and_then(|d| d.get("items"))) {
             if let Some((_, keys)) = s.read(l, "core.lowered", Some(id)) {
                 out.insert(id.clone(), one_key(&keys, s.hash()));
             }
@@ -1120,11 +1102,7 @@ impl Hub<'_> {
     /// relation solved against a stand-in for its target holding the box the previous
     /// evaluation left (the box at time 0 before any), the rest evaluated as shipped.
     fn solved_from_previous_boxes(&mut self, drawn: &Value, times: &[i64]) -> Vec<DocSession> {
-        let targets: Vec<String> = drawn
-            .get("items")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
+        let targets: Vec<String> = entries_in(drawn.get("items"))
             .filter_map(|(_, i)| i.pointer("/at/place")?.as_object())
             .flat_map(|p| {
                 ["beside", "onto"]
@@ -1390,13 +1368,7 @@ fn evaluated_items(
     doc: &Map<String, Value>,
 ) -> Map<String, Value> {
     let mut items = Map::new();
-    for id in doc
-        .get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-        .map(|(id, _)| id)
-    {
+    for id in entries_in(doc.get("items")).map(|(id, _)| id) {
         let Some((fields, _)) = s.read(l, "core.fields", Some(id)) else {
             continue;
         };

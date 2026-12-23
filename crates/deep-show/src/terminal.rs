@@ -130,14 +130,6 @@ impl Term {
     }
 }
 
-pub fn planted(name: &str) -> Option<Planted> {
-    match name {
-        "cells_one_cell_wide" => Some(Planted::CellsOneCellWide),
-        "cells_draws_mid_update" => Some(Planted::CellsDrawsMidUpdate),
-        _ => None,
-    }
-}
-
 fn color_json(c: Color) -> Value {
     match c {
         Color::Default => Value::Null,
@@ -261,14 +253,9 @@ pub fn parse_call(name: &str, c: &Map<String, Value>) -> Option<TermCall> {
             rows: u16_of(c.get("rows"))?,
             history: optional(c.get("history"), |h| usize::try_from(h.as_u64()?).ok())?
                 .unwrap_or(HISTORY),
-            feed: match c.get("feed") {
-                None => Vec::new(),
-                Some(f) => f
-                    .as_array()?
-                    .iter()
-                    .map(|x| Some((x.get("at")?.as_i64()?, x.get("text")?.as_str()?.to_string())))
-                    .collect::<Option<_>>()?,
-            },
+            feed: crate::listed(c.get("feed"), |x| {
+                Some((x.get("at")?.as_i64()?, x.get("text")?.as_str()?.to_string()))
+            })?,
         },
         "cells" => TermCall::Cells(target(c)?, appearance(c)?),
         "cell" => TermCall::Cell(
@@ -305,14 +292,9 @@ pub fn parse_call(name: &str, c: &Map<String, Value>) -> Option<TermCall> {
                     rate,
                     from: src.get("from")?.as_i64()?,
                     until: src.get("until")?.as_i64()?,
-                    pauses: match c.get("pauses") {
-                        None => Vec::new(),
-                        Some(p) => p
-                            .as_array()?
-                            .iter()
-                            .map(|x| Some((x.get("from")?.as_i64()?, x.get("until")?.as_i64()?)))
-                            .collect::<Option<_>>()?,
-                    },
+                    pauses: crate::listed(c.get("pauses"), |x| {
+                        Some((x.get("from")?.as_i64()?, x.get("until")?.as_i64()?))
+                    })?,
                 },
             )
         }
@@ -328,6 +310,14 @@ pub fn parse_call(name: &str, c: &Map<String, Value>) -> Option<TermCall> {
 /// A cell's colors as `#rrggbb`.
 fn hex(c: [u8; 3]) -> String {
     format!("#{:02x}{:02x}{:02x}", c[0], c[1], c[2])
+}
+
+fn attr_names(bits: u16) -> Vec<&'static str> {
+    let named = ATTRS.iter().enumerate();
+    named
+        .filter(|(i, _)| bits & (1 << i) != 0)
+        .map(|(_, n)| *n)
+        .collect()
 }
 
 /// A terminal's grid as the cell grid shows it (README: `cells`), without its presentation.
@@ -429,13 +419,7 @@ pub(crate) fn grid_blocks(
             .cells
             .iter()
             .map(|c| {
-                let attrs: Vec<&str> = ATTRS
-                    .iter()
-                    .enumerate()
-                    .filter(|(i, _)| c.attrs & (1 << i) != 0)
-                    .map(|(_, n)| *n)
-                    .collect();
-                json!({"g": c.g, "fg": hex(c.fg), "bg": hex(c.bg), "attrs": attrs,
+                json!({"g": c.g, "fg": hex(c.fg), "bg": hex(c.bg), "attrs": attr_names(c.attrs),
                        "link": (c.link != 0).then(|| c.link.to_string())})
             })
             .collect();
@@ -459,19 +443,13 @@ pub fn cell_json(cell: &Cell, colors: &Colors, status: Option<(&[[u8; 3]], f64)>
         fg = off_status(fg, colors, min);
         bg = off_status(bg, colors, min);
     }
-    let attrs: Vec<&str> = ATTRS
-        .iter()
-        .enumerate()
-        .filter(|(i, _)| cell.attrs & (1 << i) != 0)
-        .map(|(_, n)| *n)
-        .collect();
     json!({
         "g": cell.g.text(),
         "w": cell.w,
         "continuation": cell.w == 0,
         "fg": hex(fg),
         "bg": hex(bg),
-        "attrs": attrs,
+        "attrs": attr_names(cell.attrs),
         "link": (cell.link != 0).then(|| cell.link.to_string()),
     })
 }
@@ -534,6 +512,10 @@ impl<'a> Hub<'a> {
             .terms
             .get(&id)
             .ok_or_else(|| json!({"code": "unknown_terminal"}))
+    }
+
+    fn on_term(&self, target: &Target, reply: impl FnOnce(&Term) -> Value) -> Value {
+        self.term_of(target).map_or_else(|refusal| refusal, reply)
     }
 
     fn shown_in(&mut self, target: &Target, dark: Option<bool>) {
@@ -661,11 +643,7 @@ impl<'a> Hub<'a> {
         }
     }
 
-    fn cell_reply(&self, target: &Target, x: u16, y: u16) -> Value {
-        let t = match self.term_of(target) {
-            Ok(t) => t,
-            Err(e) => return e,
-        };
+    fn cell_reply(&self, t: &Term, x: u16, y: u16) -> Value {
         if x >= t.term.cols() || y >= t.term.rows() {
             return json!({"code": "out_of_range"});
         }
@@ -820,7 +798,7 @@ impl<'a> Hub<'a> {
     /// A sealed canvas module: its name, version, dependencies and the kinds it registers.
     fn module_reply(&self, name: &str) -> Value {
         let sealed = &self.startup.sealed;
-        let Some(m) = sealed.modules.iter().find(|m| m.name == name) else {
+        let Some(m) = sealed.module(name) else {
             return json!({"code": "module_missing", "module": name});
         };
         let deps = depends_on(name);
@@ -846,35 +824,23 @@ impl<'a> Hub<'a> {
             } => self.open(terminal, home, (*cols, *rows, *history), feed),
             TermCall::Cells(target, dark) => {
                 self.shown_in(target, *dark);
-                match self.term_of(target) {
-                    Ok(t) => self.cells_reply(t),
-                    Err(e) => e,
-                }
+                self.on_term(target, |t| self.cells_reply(t))
             }
             TermCall::Cell(target, x, y, dark) => {
                 self.shown_in(target, *dark);
-                self.cell_reply(target, *x, *y)
+                self.on_term(target, |t| self.cell_reply(t, *x, *y))
             }
-            TermCall::Updates(target, patches) => match self.term_of(target) {
-                Ok(t) => self.updates_reply(t, *patches),
-                Err(e) => e,
-            },
-            TermCall::Select(target, from, to) => match self.term_of(target) {
-                Ok(t) => json!({"copy": t.term.copy(*from, *to)}),
-                Err(e) => e,
-            },
-            TermCall::Find(target, text) => match self.term_of(target) {
-                Ok(t) => {
-                    let found: Vec<Value> = t
-                        .term
-                        .find(text)
-                        .into_iter()
-                        .map(|(x, y, cols)| json!({"x": x, "y": y, "cols": cols}))
-                        .collect();
-                    json!({"found": found})
-                }
-                Err(e) => e,
-            },
+            TermCall::Updates(target, patches) => {
+                self.on_term(target, |t| self.updates_reply(t, *patches))
+            }
+            TermCall::Select(target, from, to) => {
+                self.on_term(target, |t| json!({"copy": t.term.copy(*from, *to)}))
+            }
+            TermCall::Find(target, text) => self.on_term(target, |t| {
+                let found = t.term.find(text).into_iter();
+                let found = found.map(|(x, y, cols)| json!({"x": x, "y": y, "cols": cols}));
+                json!({"found": found.collect::<Vec<_>>()})
+            }),
             TermCall::StreamOpen(stream, media) => {
                 if !self.scenario.panels.contains_key(&media.panel) {
                     return json!({"code": "unknown_panel"});

@@ -8,7 +8,7 @@
 
 use std::collections::BTreeSet;
 
-use deep_canvas::schedule::Scheduler;
+use deep_canvas::document::elements_in;
 use deep_canvas::scope::Event;
 use deep_canvas_input::track::{Entry, Writer, REWIND};
 use deep_canvas_media::mix::{Gain, Strip};
@@ -316,11 +316,7 @@ impl Hub<'_> {
         if recorded.pieces.is_empty() {
             return Ok(None);
         }
-        let entries: Vec<Value> = doc
-            .get("track")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
+        let entries: Vec<Value> = elements_in(doc.get("track"))
             .filter(|e| e.get("present").is_none())
             .cloned()
             .collect();
@@ -576,24 +572,8 @@ impl Hub<'_> {
                 .unwrap_or_default(),
             self.now,
         );
-        let entry = Entry {
-            t: now,
-            seq: 0,
-            control: String::new(),
-            value,
-            samples: None,
-            writer: Writer::You,
-            serial: Some(serial as u32),
-            player: None,
-            device: None,
-        };
-        let track = self.tracks.entry(doc.clone()).or_default();
-        track.append(entry);
-        let written = track
-            .entries()
-            .last()
-            .map(Entry::to_json)
-            .unwrap_or(Value::Null);
+        let entry = Entry::new(now, "", value, Writer::You, Some(serial as u32));
+        let written = self.append_entry(&doc, entry);
         self.replay(&doc, now);
         written
     }
@@ -605,23 +585,9 @@ impl Hub<'_> {
         let doc = self.present.as_ref()?.doc.clone();
         self.forms.get(&doc)?.get("rewind")?;
         let now = self.now;
-        let track = self.tracks.entry(doc.clone()).or_default();
-        track.append(Entry {
-            t: now,
-            seq: 0,
-            control: REWIND.to_string(),
-            value: json!({"to": {"stop": 1}}),
-            samples: None,
-            writer: Writer::You,
-            serial: Some(serial as u32),
-            player: None,
-            device: None,
-        });
-        let written = track
-            .entries()
-            .last()
-            .map(Entry::to_json)
-            .unwrap_or(Value::Null);
+        let back = json!({"to": {"stop": 1}});
+        let entry = Entry::new(now, REWIND, back, Writer::You, Some(serial as u32));
+        let written = self.append_entry(&doc, entry);
         self.rebake(&doc, now);
         Some(written)
     }
@@ -803,9 +769,7 @@ impl Hub<'_> {
 
     /// `doc`'s frame at clock `t`, drawn at `size` as an export draws it, from a fresh session.
     fn frame_at(&mut self, doc: &Value, t: i64, size: [u16; 2]) -> Option<(Vec<u8>, [u16; 2])> {
-        let mut sched = Scheduler::new(&self.startup.sealed, self.options());
-        let mut session = self.new_session(doc);
-        session.load(&mut sched, doc);
+        let (mut sched, mut session) = self.loaded(doc);
         self.export_frame(&mut sched, &mut session, doc, t, Some(size), true)
             .ok()
     }

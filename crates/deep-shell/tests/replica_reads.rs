@@ -1,15 +1,14 @@
 use std::collections::HashSet;
 
 use deep_shell::actions;
-use deep_shell::ui::glyph_tiles::{take_glyph_tiles, tile_at, watch_glyph_tiles};
+use deep_shell::ui::glyph_tiles::{take_glyph_tiles, tile_at, watch_glyph_tiles, SeenGlyphs};
 use deep_shell::ui::label::Role as FontRole;
 use deep_shell::ui::prelude::*;
 use deep_shell::ui::snapshots::snapshots;
 use deep_shell::ui::{
     bounds, div, list, point, px, rgb, size, App, Context, Dispatcher, ElementId, EntityId,
-    ListAlignment, ListState, Menu, MenuItem, Modifiers, OwnedMenuItem, Paint, PlatformInput, Role,
-    ScrollDelta, ScrollEvent, TouchPhase, Window, WindowBounds, WindowHandle, WindowId,
-    WindowOptions,
+    ListAlignment, ListState, Menu, MenuItem, Modifiers, Paint, PlatformInput, Role, ScrollDelta,
+    ScrollEvent, TouchPhase, Window, WindowBounds, WindowHandle, WindowId, WindowOptions,
 };
 use deep_shell::ui::{note_paints, take_painted};
 
@@ -28,6 +27,34 @@ fn open<V: Render>(
     };
     cx.open_window(options, |_, cx| build(cx))
         .expect("a window")
+}
+
+fn watched<V: Render>(
+    cx: &mut App,
+    [w, h]: [f32; 2],
+    scale: f32,
+    view: V,
+) -> (WindowId, SeenGlyphs) {
+    watch_glyph_tiles(true);
+    let id = open(cx, w, h, |cx| cx.new(|_| view)).window_id();
+    cx.update_window(id, |window, _| window.set_scale_factor(scale))
+        .expect("the window is open");
+    cx.draw_window(id).expect("a frame");
+    let seen = take_glyph_tiles();
+    watch_glyph_tiles(false);
+    (id, seen)
+}
+
+fn spelled<'a>(seen: &'a SeenGlyphs, drawn: &[[u32; 3]]) -> Option<&'a str> {
+    let keys: Vec<_> = drawn
+        .iter()
+        .map(|tile| {
+            let known = seen.tiles.get(tile);
+            known.expect("each sprite's tile is known").glyph
+        })
+        .collect();
+    let line = seen.lines.iter().find(|(line, _)| *line == keys);
+    line.map(|(_, text)| text.as_str())
 }
 
 struct Panel;
@@ -80,11 +107,7 @@ impl Render for Words {
 fn glyph_tiles_spell_the_line_the_scene_drew_from_its_glyph_sprites() {
     let app = App::start(Dispatcher::test());
     let cx = &mut *app.borrow_mut();
-    watch_glyph_tiles(true);
-    let id = open(cx, 200., 60., |cx| cx.new(|_| Words)).window_id();
-    cx.draw_window(id).expect("a frame");
-    let seen = take_glyph_tiles();
-    watch_glyph_tiles(false);
+    let (id, seen) = watched(cx, [200., 60.], 1., Words);
     let drawn: Vec<[u32; 3]> = cx
         .update_window(id, |window, _| {
             window
@@ -98,27 +121,13 @@ fn glyph_tiles_spell_the_line_the_scene_drew_from_its_glyph_sprites() {
         })
         .expect("the window is open");
     assert_eq!(drawn.len(), 4, "a, b, c and d each drew a sprite");
-    let keys: Vec<_> = drawn
-        .iter()
-        .map(|tile| {
-            seen.tiles
-                .get(tile)
-                .expect("each sprite's tile is known")
-                .glyph
-        })
-        .collect();
-    let line = seen
-        .lines
-        .iter()
-        .find(|(line, _)| *line == keys)
-        .map(|(_, text)| text.as_str());
-    assert_eq!(line, Some("ab cd"));
+    assert_eq!(spelled(&seen, &drawn), Some("ab cd"));
     assert_eq!(seen.blank.len(), 1, "the space is a blank glyph");
     let tile = &seen.tiles[&drawn[0]];
     assert_eq!(tile.family, FontRole::Body.family());
     assert_eq!(tile.weight, 400.);
     assert_eq!(tile.size, 20.);
-    let distinct: HashSet<_> = keys.iter().collect();
+    let distinct: HashSet<_> = drawn.iter().map(|tile| seen.tiles[tile].glyph).collect();
     assert_eq!(distinct.len(), 4);
 }
 
@@ -191,7 +200,7 @@ fn a_bottom_aligned_list_opens_at_its_end() {
 actions!(reads, [Open]);
 
 #[test]
-fn get_menus_gives_an_owned_copy_of_the_menu_bar_the_app_set() {
+fn get_menus_gives_the_menu_bar_the_app_set() {
     let app = App::start(Dispatcher::test());
     let cx = &mut *app.borrow_mut();
     assert!(cx.get_menus().is_none());
@@ -204,13 +213,13 @@ fn get_menus_gives_an_owned_copy_of_the_menu_bar_the_app_set() {
     assert_eq!(menus.len(), 1);
     assert_eq!(menus[0].name.as_ref(), "File");
     match &menus[0].items[..] {
-        [OwnedMenuItem::Action {
+        [MenuItem::Action {
             name,
             action,
             disabled,
             ..
-        }, OwnedMenuItem::Separator, OwnedMenuItem::Submenu(recent)] => {
-            assert_eq!(name, "Open");
+        }, MenuItem::Separator, MenuItem::Submenu(recent)] => {
+            assert_eq!(name.as_ref(), "Open");
             assert!(*disabled);
             assert!(action.partial_eq(&Open));
             assert_eq!(recent.name.as_ref(), "Recent");
@@ -292,11 +301,7 @@ impl Render for Labelled {
 fn glyph_tiles_spell_a_painted_label_from_its_sprites() {
     let app = App::start(Dispatcher::test());
     let cx = &mut *app.borrow_mut();
-    watch_glyph_tiles(true);
-    let id = open(cx, 200., 60., |cx| cx.new(|_| Labelled)).window_id();
-    cx.draw_window(id).expect("a frame");
-    let seen = take_glyph_tiles();
-    watch_glyph_tiles(false);
+    let (id, seen) = watched(cx, [200., 60.], 1., Labelled);
     let drawn: Vec<[u32; 3]> = cx
         .update_window(id, |window, _| {
             let mut sprites: Vec<_> = window
@@ -312,21 +317,7 @@ fn glyph_tiles_spell_a_painted_label_from_its_sprites() {
         })
         .expect("the window is open");
     assert_eq!(drawn.len(), 4, "a, b, c and d each drew a sprite");
-    let keys: Vec<_> = drawn
-        .iter()
-        .map(|tile| {
-            seen.tiles
-                .get(tile)
-                .expect("each sprite's tile is known")
-                .glyph
-        })
-        .collect();
-    let line = seen
-        .lines
-        .iter()
-        .find(|(line, _)| *line == keys)
-        .map(|(_, text)| text.as_str());
-    assert_eq!(line, Some("ab cd"));
+    assert_eq!(spelled(&seen, &drawn), Some("ab cd"));
     let tile = &seen.tiles[&drawn[0]];
     assert_eq!(tile.family, FontRole::Body.family());
     assert_eq!(tile.weight, 500.);
@@ -352,13 +343,7 @@ impl Render for Icon {
 fn glyph_tiles_name_each_drawn_svg_by_its_binary_path_and_device_size() {
     let app = App::start(Dispatcher::test());
     let cx = &mut *app.borrow_mut();
-    watch_glyph_tiles(true);
-    let id = open(cx, 60., 60., |cx| cx.new(|_| Icon)).window_id();
-    cx.update_window(id, |window, _| window.set_scale_factor(2.))
-        .expect("the window is open");
-    cx.draw_window(id).expect("a frame");
-    let seen = take_glyph_tiles();
-    watch_glyph_tiles(false);
+    let (id, seen) = watched(cx, [60., 60.], 2., Icon);
     let images: Vec<u64> = cx
         .update_window(id, |window, _| {
             window
@@ -390,11 +375,7 @@ impl Render for Spaced {
 fn glyph_tiles_keep_a_lines_leading_and_trailing_spaces_in_its_text() {
     let app = App::start(Dispatcher::test());
     let cx = &mut *app.borrow_mut();
-    watch_glyph_tiles(true);
-    let id = open(cx, 300., 60., |cx| cx.new(|_| Spaced)).window_id();
-    cx.draw_window(id).expect("a frame");
-    let seen = take_glyph_tiles();
-    watch_glyph_tiles(false);
+    let (_, seen) = watched(cx, [300., 60.], 1., Spaced);
     let texts: Vec<&str> = seen.lines.iter().map(|(_, text)| text.as_str()).collect();
     assert_eq!(texts, vec!["  ab cd  "]);
 }

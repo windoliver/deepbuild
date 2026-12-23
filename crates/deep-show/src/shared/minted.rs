@@ -46,16 +46,13 @@ pub fn recorded(input: &Map<String, Value>) -> Option<BTreeMap<String, Vec<Recor
         let hash = r["hash"].as_str()?.to_string();
         Some(Recorded {
             rev: r["rev"].as_u64().filter(|n| *n > 0)?,
-            writer: writer_of_text(r["writer"].as_str()?)?,
+            writer: Writer::parse(r["writer"].as_str()?)?,
             patch: r["patch"].as_str().map(str::to_string),
             doc: evidence::read(evidence, &hash).and_then(|b| serde_json::from_slice(&b).ok()),
             hash,
         })
     };
-    let docs = crate::entries(input, "docs", |d| match d.get("recorded") {
-        None => Some(Vec::new()),
-        Some(list) => list.as_array()?.iter().map(read).collect(),
-    })?;
+    let docs = crate::entries(input, "docs", |d| crate::listed(d.get("recorded"), read))?;
     Some(docs.into_iter().filter(|(_, r)| !r.is_empty()).collect())
 }
 

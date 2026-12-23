@@ -7,15 +7,7 @@ use deep_canvas::grammar::FLICKS_PER_SECOND;
 use serde_json::{json, Map, Value};
 
 use crate::curve::{segment, Bezier, Interp};
-use crate::doc::{self, Refused, ValueType};
-
-fn refused<T>(code: &'static str, path: impl Into<String>) -> Result<T, Refused> {
-    Err(Refused {
-        code,
-        path: path.into(),
-        detail: None,
-    })
-}
+use crate::doc::{self, refuse, Refused, ValueType};
 
 /// A flick count as seconds with at most five fraction digits, the time grammar's form, or
 /// `None` when it has no such text.
@@ -43,19 +35,19 @@ fn bezier_json(b: &Bezier) -> Value {
 /// document and the new key's ID.
 pub fn insert(doc: &Value, channel: &str, t: i64) -> Result<(Value, String), Refused> {
     let Value::Object(map) = doc else {
-        return refused("bad_doc", "");
+        return refuse("bad_doc", "");
     };
     let motion = doc::read(map)?;
     let Some(ch) = motion.channels.iter().find(|c| c.id == channel) else {
-        return refused("ref_unresolved", format!("channels/{channel}"));
+        return refuse("ref_unresolved", format!("channels/{channel}"));
     };
     let keys = &ch.curve.keys;
     let Some(i) = keys.windows(2).position(|w| w[0].t < t && t < w[1].t) else {
-        return refused("not_inside", format!("channels/{channel}"));
+        return refuse("not_inside", format!("channels/{channel}"));
     };
     let (a, b) = (&keys[i], &keys[i + 1]);
     let Some(time) = seconds_text(t) else {
-        return refused("bad_time", format!("channels/{channel}"));
+        return refuse("bad_time", format!("channels/{channel}"));
     };
     let value = segment(a, b, t).value;
     let (left, right) = match a.interp {
@@ -75,7 +67,7 @@ pub fn insert(doc: &Value, channel: &str, t: i64) -> Result<(Value, String), Ref
         | Interp::Quantize { .. }
         | Interp::Auto { .. }
         | Interp::CatmullRom => {
-            return refused("bad_interp", format!("channels/{channel}/keys/{}", a.id))
+            return refuse("bad_interp", format!("channels/{channel}/keys/{}", a.id))
         }
     };
     let value = match ch.ty {
@@ -85,7 +77,7 @@ pub fn insert(doc: &Value, channel: &str, t: i64) -> Result<(Value, String), Ref
         ValueType::Enum => json!(motion.labels.get(value[0] as usize)),
         ValueType::Path => match &ch.path {
             Some(p) => crate::morph::value_of(&crate::morph::unflat(&value, &p.structure)),
-            None => return refused("bad_doc", format!("channels/{channel}")),
+            None => return refuse("bad_doc", format!("channels/{channel}")),
         },
     };
     let mut out = doc.clone();
@@ -94,7 +86,7 @@ pub fn insert(doc: &Value, channel: &str, t: i64) -> Result<(Value, String), Ref
         .and_then(|c| c.get_mut(channel))
         .and_then(|c| c.get_mut("keys"))
     else {
-        return refused("bad_doc", format!("channels/{channel}/keys"));
+        return refuse("bad_doc", format!("channels/{channel}/keys"));
     };
     let id = (keys_json.len()..)
         .map(|n| format!("k{n}"))

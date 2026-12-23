@@ -14,50 +14,30 @@ pub(crate) fn decode<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, String> {
     postcard::from_bytes(bytes).map_err(|e| e.to_string())
 }
 
+pub(crate) fn tagged(tag: &[u8], body: &[u8]) -> Vec<u8> {
+    [tag, &(body.len() as u64).to_le_bytes(), body].concat()
+}
+
+pub(crate) fn tagged_of<'a>(rest: &'a [u8], tag: &[u8]) -> Option<(&'a [u8], &'a [u8])> {
+    let after = rest.strip_prefix(tag)?;
+    let (len, after) = after.split_at(8.min(after.len()));
+    let len = u64::from_le_bytes(len.try_into().unwrap_or([0; 8])) as usize;
+    Some(after.split_at(len.min(after.len())))
+}
+
 pub(crate) fn world<T: Serialize>(value: &T, squeeze: bool) -> Vec<u8> {
-    let plain = encode(value);
-    let (how, body) = if squeeze {
-        (
-            DEFLATED,
-            miniz_oxide::deflate::compress_to_vec(&plain, LEVEL),
-        )
-    } else {
-        (RAW, plain)
-    };
-    let mut out = Vec::with_capacity(9 + body.len());
-    out.extend_from_slice(MAGIC);
-    out.push(how);
-    out.extend_from_slice(&(body.len() as u32).to_le_bytes());
-    out.extend(body);
-    out
+    [MAGIC.as_slice(), &section(encode(value), squeeze)].concat()
 }
 
 pub(crate) fn world_of<T: DeserializeOwned>(bytes: &[u8]) -> Result<(T, &[u8]), String> {
     let rest = bytes
         .strip_prefix(MAGIC)
         .ok_or_else(|| format!("it doesn't start with the frame mark {MAGIC:?}"))?;
-    let (&how, rest) = rest.split_first().ok_or("it ends before its encoding")?;
-    let (len, rest) = rest
-        .split_first_chunk::<4>()
-        .ok_or("it ends before its world's length")?;
-    let len = u32::from_le_bytes(*len) as usize;
-    if rest.len() < len {
-        return Err(format!(
-            "its world needs {len} bytes and {} remain",
-            rest.len()
-        ));
+    if rest.is_empty() {
+        return Err("it ends before its encoding".into());
     }
-    let (body, rest) = rest.split_at(len);
-    let value = match how {
-        RAW => decode(body)?,
-        DEFLATED => {
-            let plain = miniz_oxide::inflate::decompress_to_vec(body)
-                .map_err(|e| format!("its world doesn't inflate: {e:?}"))?;
-            decode(&plain)?
-        }
-        other => return Err(format!("its world's encoding {other} is unknown")),
-    };
-    Ok((value, rest))
+    let (section, rest) = section_of_head(rest, "its world")?;
+    Ok((decode(&section_body(section)?)?, rest))
 }
 
 const RIGID: &[u8; 4] = b"dpk2";
@@ -344,35 +324,39 @@ fn section(plain: Vec<u8>, squeeze: bool) -> Vec<u8> {
 }
 
 struct Section<'a> {
+    what: &'static str,
     how: u8,
     body: &'a [u8],
 }
 
-fn section_of_head(bytes: &[u8]) -> Result<(Section<'_>, &[u8]), String> {
-    let (&how, rest) = bytes
-        .split_first()
-        .ok_or("it ends before a part's encoding")?;
+fn section_of_head<'a>(
+    bytes: &'a [u8],
+    what: &'static str,
+) -> Result<(Section<'a>, &'a [u8]), String> {
+    let ends = |before: &str| format!("it ends before {what}'s {before}");
+    let (&how, rest) = bytes.split_first().ok_or_else(|| ends("encoding"))?;
     let (len, rest) = rest
         .split_first_chunk::<4>()
-        .ok_or("it ends before a part's length")?;
+        .ok_or_else(|| ends("length"))?;
     let len = u32::from_le_bytes(*len) as usize;
     if rest.len() < len {
         return Err(format!(
-            "a part needs {len} bytes and {} remain",
+            "{what} needs {len} bytes and {} remain",
             rest.len()
         ));
     }
     let (body, rest) = rest.split_at(len);
-    Ok((Section { how, body }, rest))
+    Ok((Section { what, how, body }, rest))
 }
 
-fn section_body(Section { how, body }: Section<'_>) -> Result<std::borrow::Cow<'_, [u8]>, String> {
+fn section_body(section: Section<'_>) -> Result<std::borrow::Cow<'_, [u8]>, String> {
+    let Section { what, how, body } = section;
     match how {
         RAW => Ok(std::borrow::Cow::Borrowed(body)),
         DEFLATED => miniz_oxide::inflate::decompress_to_vec(body)
             .map(std::borrow::Cow::Owned)
-            .map_err(|e| format!("a part doesn't inflate: {e:?}")),
-        other => Err(format!("a part's encoding {other} is unknown")),
+            .map_err(|e| format!("{what} doesn't inflate: {e:?}")),
+        other => Err(format!("{what}'s encoding {other} is unknown")),
     }
 }
 
@@ -424,9 +408,9 @@ pub(crate) fn rigid_of(bytes: &[u8]) -> Result<(rapier3d::prelude::PhysicsWorld,
     let rest = bytes
         .strip_prefix(RIGID)
         .ok_or_else(|| format!("it doesn't start with the frame mark {RIGID:?}"))?;
-    let (parts, rest) = section_of_head(rest)?;
-    let (high, rest) = section_of_head(rest)?;
-    let (low, rest) = section_of_head(rest)?;
+    let (parts, rest) = section_of_head(rest, "a part")?;
+    let (high, rest) = section_of_head(rest, "a part")?;
+    let (low, rest) = section_of_head(rest, "a part")?;
     let (owned, narrow_phase) = beside(
         || decode::<Owned>(&section_body(parts)?),
         || {

@@ -1058,22 +1058,27 @@ pub fn deg(radians: f64) -> f64 {
     radians * 180.0 / PI
 }
 
+#[inline]
 pub fn add(a: Vec3, b: Vec3) -> Vec3 {
     [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
 }
 
+#[inline]
 pub fn sub(a: Vec3, b: Vec3) -> Vec3 {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 }
 
+#[inline]
 pub fn scale(a: Vec3, s: f64) -> Vec3 {
     [a[0] * s, a[1] * s, a[2] * s]
 }
 
+#[inline]
 pub fn dot(a: Vec3, b: Vec3) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
+#[inline]
 pub fn cross(a: Vec3, b: Vec3) -> Vec3 {
     [
         a[1] * b[2] - a[2] * b[1],
@@ -1092,17 +1097,58 @@ pub fn screen_basis(forward: Vec3) -> (Vec3, Vec3) {
     (right, cross(right, forward))
 }
 
+pub fn three(value: &Value) -> Option<Vec3> {
+    let a = value.as_array().filter(|a| a.len() == 3)?;
+    Some([a[0].as_f64()?, a[1].as_f64()?, a[2].as_f64()?])
+}
+
+pub fn leading_three(value: &Value) -> Option<Vec3> {
+    let a = value.as_array().filter(|a| a.len() >= 3)?;
+    Some([a[0].as_f64()?, a[1].as_f64()?, a[2].as_f64()?])
+}
+
+#[inline]
 pub fn length(a: Vec3) -> f64 {
     sqrt(dot(a, a))
 }
 
-fn normalize(a: Vec3) -> Vec3 {
+pub fn normalize(a: Vec3) -> Vec3 {
     let n = length(a);
     if n > 0.0 {
         scale(a, 1.0 / n)
     } else {
         a
     }
+}
+
+pub fn unit(a: Vec3) -> Vec3 {
+    let n = length(a);
+    if n > 0.0 {
+        a.map(|x| x / n)
+    } else {
+        a
+    }
+}
+
+#[inline]
+pub fn rotation([x, y, z, w]: [f64; 4]) -> [Vec3; 3] {
+    [
+        [
+            1.0 - 2.0 * (y * y + z * z),
+            2.0 * (x * y - z * w),
+            2.0 * (x * z + y * w),
+        ],
+        [
+            2.0 * (x * y + z * w),
+            1.0 - 2.0 * (x * x + z * z),
+            2.0 * (y * z - x * w),
+        ],
+        [
+            2.0 * (x * z - y * w),
+            2.0 * (y * z + x * w),
+            1.0 - 2.0 * (x * x + y * y),
+        ],
+    ]
 }
 
 /// A point of the document on the frame: its pixel, its depth along the view axis (1 for a

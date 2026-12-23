@@ -60,6 +60,15 @@ struct Field {
     composition: Option<String>,
 }
 
+impl Field {
+    fn insert(&mut self, text: &str) {
+        let typed: Vec<char> = text.chars().collect();
+        let caret = self.caret;
+        self.value.splice(caret..caret, typed.iter().copied());
+        self.caret += typed.len();
+    }
+}
+
 #[derive(Clone)]
 struct Scroll {
     anchor: String,
@@ -123,6 +132,10 @@ impl Keys {
             .into_values()
             .find(|entry| entry.key.as_deref() == Some(key))
             .map(|entry| entry.identity)
+    }
+
+    fn offset(&self, list: &str) -> f64 {
+        self.scroll.get(list).map_or(0., |scroll| scroll.offset)
     }
 
     fn key_at(&self, identity: &str) -> Option<String> {
@@ -194,10 +207,7 @@ impl Keys {
         }
         if scrolls(node) {
             let identity = self.identity(path, key_of(node).as_ref());
-            let offset = self
-                .scroll
-                .get(&identity)
-                .map_or(0., |scroll| scroll.offset);
+            let offset = self.offset(&identity);
             drawn.ops.push(("relative", panel_tree::Value::Flag(true)));
             *at += 1;
             places.0 = mine;
@@ -282,7 +292,7 @@ impl Keys {
         if mine.as_ref() != Some(&list) {
             return Err(format!("{element} isn't the list"));
         }
-        let offset = self.scroll.get(&list).map_or(0., |scroll| scroll.offset) + dy;
+        let offset = self.offset(&list) + dy;
         let rows = self.rows();
         let first = rows.first().ok_or("an empty list")?.3[1];
         let row = rows
@@ -384,10 +394,7 @@ impl Keys {
     fn state(&self) -> Result<Value, String> {
         let rows = self.rows();
         let (list, identity, _) = self.list().ok_or("no list in the tree")?;
-        let offset = self
-            .scroll
-            .get(&identity)
-            .map_or(0., |scroll| scroll.offset);
+        let offset = self.offset(&identity);
         let height = self
             .bounds
             .get(self.list_at)
@@ -500,11 +507,7 @@ impl Keys {
                 self.settle(check)?;
             }
             "type" => {
-                let field = self.focused_field()?;
-                let typed: Vec<char> = text.chars().collect();
-                let caret = field.caret;
-                field.value.splice(caret..caret, typed.iter().copied());
-                field.caret += typed.len();
+                self.focused_field()?.insert(text);
                 self.settle(check)?;
             }
             "caret_left" => {
@@ -516,10 +519,7 @@ impl Keys {
             "commit" => {
                 let field = self.focused_field()?;
                 field.composition = None;
-                let typed: Vec<char> = text.chars().collect();
-                let caret = field.caret;
-                field.value.splice(caret..caret, typed.iter().copied());
-                field.caret += typed.len();
+                field.insert(text);
                 self.settle(check)?;
             }
             "rebuild" => {

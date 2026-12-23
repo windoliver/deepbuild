@@ -1,6 +1,4 @@
-use std::io::{BufRead, BufReader, Write};
-use std::path::Path;
-use std::process::{Command, Stdio};
+mod common;
 
 use deep_canvas_motion::eval::{items, Validity};
 use deep_canvas_motion::program::Program;
@@ -29,35 +27,12 @@ fn card_over_a_lamp() -> Value {
 }
 
 fn presented_scene() -> Value {
-    let verbs = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs/verbs-1.0.0");
-    let root = std::env::temp_dir().join(format!("deep-show-0687-cues-{}", std::process::id()));
-    std::fs::create_dir_all(&root).expect("the store");
-    let session = json!({"thread": "t", "name": "A", "process": {"pid": 0, "start": 0}});
-    let world = json!({"world": {"evidence": root, "record": {}, "sessions": {"s": session},
-        "panels": {"main": {"rect": [0, 0, 800, 600]}}, "docs": {DOC: {"panel": "main"}},
-        "packs": [{"id": "deepbuild/verbs", "dir": verbs}]}});
+    let store = common::Store::new("0687-cues");
+    let mut world = common::world(&store.0, DOC);
+    world["world"]["packs"] = common::packs("verbs");
     let show = json!({"call": {"call": "deep_show", "session": "s", "doc": DOC, "document": card_over_a_lamp()}});
-    let mut child = Command::new(env!("CARGO_BIN_EXE_deep-show"))
-        .arg("canvas")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .expect("deep-show starts");
-    let mut stdin = child.stdin.take().expect("stdin");
-    writeln!(stdin, "{world}\n{show}").expect("written");
-    drop(stdin);
-    let answers: Vec<Value> = BufReader::new(child.stdout.take().expect("stdout"))
-        .lines()
-        .map(|l| serde_json::from_str(&l.expect("a line")).expect("JSON"))
-        .collect();
-    child.wait().expect("deep-show ends");
-    let presented = &answers[1]["presented"];
-    let sha = (presented["layers"].as_array().into_iter().flatten())
-        .find_map(|l| l["scene"].as_str())
-        .unwrap_or_else(|| panic!("a 3D layer names its scene: {}", answers[1]));
-    let bytes = std::fs::read(root.join(&sha[..2]).join(&sha[2..])).expect("the scene");
-    std::fs::remove_dir_all(&root).ok();
-    serde_json::from_slice(&bytes).expect("a JSON scene")
+    let answer = common::canvas(&[world, show]).remove(1);
+    common::scene(&store.0, &answer["presented"])
 }
 
 fn opacity_at(doc: &Value, seconds: f64) -> f64 {

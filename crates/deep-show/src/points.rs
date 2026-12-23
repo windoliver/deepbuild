@@ -13,6 +13,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 use deep_canvas::camera::{Projector, FLICKS_PER_SECOND};
+use deep_canvas::document::elements_in;
 use deep_canvas::heights::Heights;
 use deep_canvas::scope::Event;
 use deep_canvas_input::point::{self as control, Drag, On, Point};
@@ -59,11 +60,7 @@ pub fn gesture_of(call: &Map<String, Value>) -> Option<Gesture> {
 }
 
 pub fn gesture(v: &Value) -> Gesture {
-    let mods: Vec<&str> = v
-        .get("mods")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
+    let mods: Vec<&str> = elements_in(v.get("mods"))
         .filter_map(Value::as_str)
         .collect();
     let has = |names: &[&str]| names.iter().any(|n| mods.contains(n));
@@ -755,24 +752,19 @@ impl Hub<'_> {
     /// `world`: world `world` of `doc`'s scene baked again from step 0 over its span, on the
     /// track as the hub holds it now: its step hashes, every body's state after each step, and
     /// its occurrences.
-    pub(crate) fn world_call(&mut self, doc: &str, world: &str) -> Value {
+    pub(crate) fn world_call(
+        &mut self,
+        doc: &str,
+        world: &str,
+        series: crate::physics::Series,
+    ) -> Value {
         let track = self.track_read(doc);
         let bake = crate::physics::Bake {
             doc: doc.into(),
             world: world.into(),
             track,
         };
-        self.physics_bake_read(&bake, crate::physics::Series::All)
-    }
-
-    pub(crate) fn play_bake_call(&mut self, doc: &str, world: &str) -> Value {
-        let track = self.track_read(doc);
-        let bake = crate::physics::Bake {
-            doc: doc.into(),
-            world: world.into(),
-            track,
-        };
-        self.physics_bake_read(&bake, crate::physics::Series::Play)
+        self.physics_bake_read(&bake, series)
     }
 }
 

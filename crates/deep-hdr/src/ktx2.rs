@@ -1,6 +1,6 @@
 use serde_json::{json, Value};
 
-use crate::{bc6h, over_cap, refused, store, Image, Kind, Limits};
+use crate::{bc6h, fits, refused, Image, Kind, Limits};
 
 pub const MAGIC: [u8; 12] = [
     0xAB, 0x4B, 0x54, 0x58, 0x20, 0x32, 0x30, 0xBB, 0x0D, 0x0A, 0x1A, 0x0A,
@@ -128,13 +128,7 @@ fn halves(format: u32, size: [u64; 2], data: &[u8]) -> Vec<[u16; 4]> {
 
 pub fn decode(bytes: &[u8], limits: &Limits) -> Result<Image, Value> {
     let head = header(bytes)?;
-    if let Some(r) = over_cap(
-        head.size,
-        store::bytes_per_texel(&limits.planted) as f64,
-        limits,
-    ) {
-        return Err(r);
-    }
+    fits(head.size, limits)?;
     let (offset, length) = head.levels[0];
     let rgb = halves(
         head.format,

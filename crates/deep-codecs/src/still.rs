@@ -73,7 +73,7 @@ pub fn probe_other(o: &Other, ignores: bool) -> (&'static str, Vec<Value>, Value
     let size = if ignores {
         o.size
     } else {
-        shown(o.size, o.orientation)
+        o.orientation.shown(o.size)
     };
     let mut s = json!({"index": 0, "type": "image", "codec": o.codec(), "time_base": [1, 1],
         "size": size});
@@ -145,23 +145,8 @@ impl Jpeg {
     pub fn size(&self, ignores: bool) -> [u32; 2] {
         match ignores {
             true => self.stored,
-            false => shown(self.stored, self.orientation),
+            false => self.orientation.shown(self.stored),
         }
-    }
-}
-
-/// Whether `o` turns the picture a quarter, so it shows at its stored size swapped.
-fn quarter_turn(o: Orientation) -> bool {
-    use Orientation::*;
-    matches!(o, Rotate90 | Rotate270 | Rotate90FlipH | Rotate270FlipH)
-}
-
-/// `[w, h]` as a picture stored at that size shows under `o`.
-pub fn shown(size: [u32; 2], o: Orientation) -> [u32; 2] {
-    if quarter_turn(o) {
-        [size[1], size[0]]
-    } else {
-        size
     }
 }
 
@@ -176,7 +161,7 @@ pub fn png_size(data: &[u8], stored: [u32; 2], ignores: bool) -> [u32; 2] {
     };
     match ignores {
         true => stored,
-        false => shown(stored, read().unwrap_or(Orientation::NoTransforms)),
+        false => read().unwrap_or(Orientation::NoTransforms).shown(stored),
     }
 }
 
@@ -267,12 +252,7 @@ pub fn is_other(data: &[u8]) -> bool {
 
 /// Reads `data`'s header with the platform's decoder, or refuses it as unreadable.
 pub fn other(data: &[u8]) -> Result<Other, Value> {
-    let unreadable = || {
-        crate::refused(
-            "unreadable",
-            json!({"why": "the platform's decoder reads no picture"}),
-        )
-    };
+    let unreadable = || crate::unreadable("the platform's decoder reads no picture");
     #[cfg(target_os = "macos")]
     {
         let still = crate::apple::still::open(data).ok_or_else(unreadable)?;

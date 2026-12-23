@@ -47,11 +47,11 @@ pub(crate) fn read_frame(bytes: &[u8]) -> Vec<Value> {
         .collect()
 }
 
-pub(crate) fn hex(h: u64) -> String {
+pub fn hex(h: u64) -> String {
     format!("{h:016x}")
 }
 
-fn unhex(v: &Value) -> Option<u64> {
+pub(crate) fn unhex(v: &Value) -> Option<u64> {
     u64::from_str_radix(v.as_str()?, 16).ok()
 }
 

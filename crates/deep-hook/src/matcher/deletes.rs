@@ -1,6 +1,6 @@
 use std::net::IpAddr;
 
-use super::http::method_of as api_method;
+use super::http::{host_of, method_of as api_method};
 use super::{fields, first_two, holds_word, past, plain, AWS_VALUED, PULUMI_VALUED};
 use crate::shell::Run;
 
@@ -301,16 +301,6 @@ fn local(run: &Run, flags: &[&str]) -> bool {
         );
     }
     !unknown && !hosts.is_empty() && hosts.iter().all(|h| loopback(h))
-}
-
-fn host_of(url: &str) -> &str {
-    let rest = url.split_once("://").map_or(url, |(_, r)| r);
-    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
-    let authority = authority.rsplit_once('@').map_or(authority, |(_, h)| h);
-    match authority.strip_prefix('[') {
-        Some(v6) => v6.split(']').next().unwrap_or(""),
-        None => authority.split(':').next().unwrap_or(""),
-    }
 }
 
 fn loopback(host: &str) -> bool {

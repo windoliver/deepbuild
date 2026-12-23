@@ -9,7 +9,7 @@ use serde_json::Value;
 use super::{absent, maps, Reason, ASSET};
 
 pub(super) fn session_look(def: &Value) -> Option<Look> {
-    let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
+    let bundled = look::bundled();
     look::resolve_in(def, &bundled, look::Distance::WhereStatusShows)
         .or_else(|_| look::unguarded(def, &bundled))
         .ok()
@@ -43,8 +43,7 @@ pub(super) fn dressed(
     let json: Value = serde_json::from_slice(&bytes).map_err(|_| unfit("bad_look"))?;
     #[cfg(feature = "canvas-fixture")]
     let json = crate::canvas_fixture::drawn_look(json);
-    let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
-    let dressed = dress(doc, json, &bundled, |sha| read(sha)).map_err(unfit)?;
+    let dressed = dress(doc, json, &look::bundled(), |sha| read(sha)).map_err(unfit)?;
     let json = &dressed.json;
     let finish = json["finish"].as_array().into_iter().flatten();
     let operator = finish

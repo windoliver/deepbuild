@@ -1,8 +1,10 @@
+use deep_canvas::camera::{length, sub};
+use deep_canvas::document::entries_in;
 use deep_canvas::grammar::{Time, TimeContext, FLICKS_PER_SECOND};
 use serde_json::{json, Map, Value};
 
 use crate::gltf::skinned::{angle_between, trs_matrix, Local, Play, Skeleton};
-use crate::scene::{Assets, Scene};
+use crate::scene::{origin, Assets, Scene};
 
 #[derive(Clone, Debug)]
 pub struct Rule {
@@ -55,12 +57,9 @@ impl Rule {
 }
 
 pub fn placements_of<'a>(doc: &'a Value, item: &str) -> Vec<(&'a String, &'a Value)> {
-    (doc.get("placements")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten())
-    .filter(|(_, p)| p.pointer("/slots/item").and_then(Value::as_str) == Some(item))
-    .collect()
+    entries_in(doc.get("placements"))
+        .filter(|(_, p)| p.pointer("/slots/item").and_then(Value::as_str) == Some(item))
+        .collect()
 }
 
 pub fn active(lowered: &Value, placement: &str) -> Vec<i64> {
@@ -127,10 +126,7 @@ pub fn points<E>(
 }
 
 fn speeds(p: &[[f64; 3]], step: f64) -> Vec<f64> {
-    let d = |a: usize, b: usize| {
-        let v = [0, 1, 2].map(|k| p[b][k] - p[a][k]);
-        deep_canvas::ops::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) / step
-    };
+    let d = |a: usize, b: usize| length(sub(p[b], p[a])) / step;
     (0..p.len())
         .map(|k| match k {
             _ if p.len() < 2 => 0.0,
@@ -299,8 +295,7 @@ pub fn loop_reading(sk: &Skeleton, clip: usize) -> LoopReading {
     }
     if let Some(root) = sk.root_joint(0) {
         let (a, z) = (matrix(&first[root]), matrix(&last[root]));
-        let d = [0, 1, 2].map(|k| z[k][3] - a[k][3]);
-        out.root_m = deep_canvas::ops::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+        out.root_m = length(sub(origin(&z), origin(&a)));
     }
     out
 }

@@ -18,7 +18,8 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use deep_canvas::registry::{Dependency, Manifest, Module, Range, Registrar, Semver, TableValue};
+use deep_canvas::document::entries_in;
+use deep_canvas::registry::{Manifest, Module, Registrar, TableValue};
 use deep_canvas::schedule::core_ops::{Datum, Edits, Fields, StatusBase, Transform};
 use deep_canvas::schedule::{canonical, Canonical, Hasher, Key, OpError, Outside, Val, View};
 use deep_text::{Role, Shaped, Shaper};
@@ -34,37 +35,6 @@ use crate::relations;
 use crate::scene::{
     self, object_or_empty, Frame, Mark, Palette, Record, Refused, Rgb, Shown, StatusMark, TextSpec,
 };
-
-fn manifest(name: &str, deps: &[&str]) -> Manifest {
-    Manifest {
-        name: name.into(),
-        version: Semver {
-            major: 1,
-            minor: 0,
-            patch: 0,
-        },
-        core: Range::parse("*").expect("a range"),
-        depends_on: deps
-            .iter()
-            .map(|d| {
-                (
-                    d.to_string(),
-                    Dependency {
-                        range: Range::parse("^1").expect("a range"),
-                        optional: false,
-                    },
-                )
-            })
-            .collect(),
-        feature: name.into(),
-        license: "Apache-2.0".into(),
-        implements: format!("{name}@1"),
-        implementation: deep_canvas::registry::Implementation::reference(
-            name,
-            Semver::parse("1.0.0").expect("a version"),
-        ),
-    }
-}
 
 fn refused(r: Refused) -> OpError {
     OpError::new(r.code, r.path)
@@ -113,7 +83,7 @@ fn worlds_of<'a>(v: &mut View<'a>) -> Result<BTreeMap<&'a str, Val>, OpError> {
 /// The text module.
 pub fn text() -> Module {
     Module {
-        manifest: manifest("text", &[]),
+        manifest: Manifest::first("text", &[], &[]),
         register: register_text,
     }
 }
@@ -288,11 +258,7 @@ fn is_bound_text(doc: &Value, id: &str, item: &Value) -> bool {
         return false;
     }
     let target = format!("items/{id}/params/text");
-    let bound = doc
-        .get("bound_values")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
+    let bound = entries_in(doc.get("bound_values"))
         .any(|(_, b)| b.get("target").and_then(Value::as_str) == Some(target.as_str()));
     let counter = item
         .get("params")
@@ -709,8 +675,7 @@ fn finish_off(v: &mut View<'_>) -> Result<(), OpError> {
 /// The clean look, resolved: its status map and roles, as the session's tokens start.
 pub fn clean() -> crate::look::Look {
     let def = crate::look::shipped("clean").expect("the clean look ships");
-    let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
-    crate::look::resolve(&def, &bundled).expect("the clean look resolves")
+    crate::look::resolve(&def, &crate::look::bundled()).expect("the clean look resolves")
 }
 
 /// The roles from the session's tokens, with the clean look's status map.
@@ -777,7 +742,7 @@ fn roles_board() -> Value {
 /// scale once, its domain made nice and its ticks labelled, for what reads it.
 pub fn data() -> Module {
     Module {
-        manifest: manifest("data", &["marks2d"]),
+        manifest: Manifest::first("data", &["marks2d"], &[]),
         register: |r| register_data(r, decimate),
     }
 }
@@ -786,13 +751,8 @@ pub fn data() -> Module {
 /// canonical, under its own name, whose m4 decimation drops each pixel column's last row, so the
 /// kit's bit part fails it and a release build refuses it.
 pub fn data_m4_drops_last() -> Module {
-    let mut m = manifest("data", &["marks2d"]);
-    m.implementation = deep_canvas::registry::Implementation::reference(
-        "data.m4_drops_last",
-        Semver::parse("1.0.0").expect("a version"),
-    );
     Module {
-        manifest: m,
+        manifest: Manifest::first("data", &["marks2d"], &[]).implemented_by("data.m4_drops_last"),
         register: |r| register_data(r, decimate_drops_last),
     }
 }
@@ -978,7 +938,7 @@ fn points_board() -> Value {
 /// The marks2d module.
 pub fn marks2d() -> Module {
     Module {
-        manifest: manifest("marks2d", &["text", "look"]),
+        manifest: Manifest::first("marks2d", &["text", "look"], &[]),
         register: register_marks2d,
     }
 }
@@ -1617,18 +1577,11 @@ fn check_font(drawn: &scene::Drawn) -> Result<(), OpError> {
 fn warp_time(v: &mut View<'_>) -> Result<(), OpError> {
     let item = v.item()?;
     let seconds = v.t()? as f64 / deep_canvas::grammar::FLICKS_PER_SECOND as f64;
-    let edits = item
-        .pointer("/params/warp/vars")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
+    let edits = entries_in(item.pointer("/params/warp/vars"))
         .filter(|(_, v)| v.as_str() == Some("time"))
-        .map(|(name, _)| deep_canvas::schedule::core_ops::Edit {
-            add: false,
-            path: ["params", "warp", "vars", name]
-                .map(str::to_string)
-                .to_vec(),
-            value: Datum::Num(seconds),
+        .map(|(name, _)| {
+            let path = ["params", "warp", "vars", name].map(str::to_string);
+            deep_canvas::schedule::core_ops::Edit::set(path.to_vec(), Datum::Num(seconds))
         })
         .collect();
     v.write("marks2d.warp", Val::typed(Edits(edits)))

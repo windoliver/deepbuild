@@ -4,7 +4,7 @@ use deep_journey_cdp::Error;
 use deep_journey_cdp::{stopped, Browser};
 use serde_json::{json, Value};
 use std::cell::RefCell;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -69,6 +69,13 @@ pub fn thrown(details: &Value) -> String {
         .to_owned()
 }
 
+pub fn write_report(out: &Path, report: &Value) {
+    let part = out.join("report.json.part");
+    if std::fs::write(&part, report.to_string()).is_ok() {
+        let _ = std::fs::rename(&part, out.join("report.json"));
+    }
+}
+
 impl Driver {
     pub fn rep<R>(&self, f: impl FnOnce(&mut Value) -> R) -> R {
         f(&mut self.seen.borrow_mut().report)
@@ -79,14 +86,10 @@ impl Driver {
     }
 
     pub fn flush(&self) {
-        let text = self.rep(|r| {
+        self.rep(|r| {
             r["playwright"]["own"] = json!(self.own);
-            r.to_string()
+            write_report(&self.out, r);
         });
-        let part = self.out.join("report.json.part");
-        if std::fs::write(&part, text).is_ok() {
-            let _ = std::fs::rename(&part, self.out.join("report.json"));
-        }
     }
 
     pub fn own<R>(&mut self, f: impl FnOnce(&mut Driver) -> R) -> R {
@@ -196,6 +199,14 @@ impl Driver {
         got.map_err(|e| self.failed(e))
     }
 
+    pub fn spent(&self, started: Instant, waited: u64) -> u64 {
+        if self.virtual_time {
+            waited
+        } else {
+            started.elapsed().as_millis() as u64
+        }
+    }
+
     pub fn poll<T>(
         &mut self,
         timeout: u64,
@@ -210,11 +221,7 @@ impl Driver {
             if self.overran() {
                 return Err(Fail::Overran);
             }
-            let spent = if self.virtual_time {
-                waited
-            } else {
-                started.elapsed().as_millis() as u64
-            };
+            let spent = self.spent(started, waited);
             if spent >= timeout {
                 return Ok(None);
             }

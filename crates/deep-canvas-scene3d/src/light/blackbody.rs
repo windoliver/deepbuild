@@ -23,6 +23,6 @@ pub fn temperature(kelvin: f64) -> Vec3 {
         (-0.969_266 * x + 1.876_010_8 * y + 0.041_556 * z).max(0.0),
         (0.055_643_4 * x - 0.204_025_9 * y + 1.057_225_2 * z).max(0.0),
     ];
-    let lum = 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+    let lum = crate::hdr::luminance(rgb);
     rgb.map(|c| c / lum)
 }

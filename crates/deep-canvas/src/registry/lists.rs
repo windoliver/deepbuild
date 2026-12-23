@@ -10,6 +10,7 @@
 
 use std::collections::BTreeMap;
 
+use crate::document::{elements_in, entries_in};
 use serde_json::{json, Map, Value};
 
 /// One rule of a kit: its ID, the message an entry that breaks it fails with, and the test,
@@ -252,10 +253,8 @@ impl KitResult {
                 }
                 out
                 };
-                if let Some(Value::Object(report)) = &r.report {
-                    for (k, v) in report {
-                        out[k.as_str()] = v.clone();
-                    }
+                for (k, v) in entries_in(r.report.as_ref()) {
+                    out[k.as_str()] = v.clone();
                 }
                 out
             }).collect::<Vec<_>>(),
@@ -466,13 +465,7 @@ pub fn schema_fault(schema: &Value, value: &Value, path: &str) -> Option<String>
     }
     if let Some(fields) = value.as_object() {
         let props = schema.get("properties").and_then(Value::as_object);
-        for name in schema
-            .get("required")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_str)
-        {
+        for name in elements_in(schema.get("required")).filter_map(Value::as_str) {
             if !fields.contains_key(name) {
                 return Some(format!("{at} lacks `{name}`"));
             }

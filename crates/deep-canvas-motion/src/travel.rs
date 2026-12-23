@@ -7,6 +7,7 @@
 //! puts a point at `start + u × R((u − 1) × angle)(end − start)`. An arc or a spiral under 0.57°
 //! (0.01 rad) is straight, bit for bit.
 
+use deep_canvas::camera::{cross, dot};
 use deep_canvas::ops::{cos, rad, sin, sqrt};
 
 /// Below this many radians a turn is straight (Channel and key: travel).
@@ -274,18 +275,6 @@ impl Plane {
             *o = q[0] * self.e1[k] + q[1] * self.e2[k] + s * self.axis[k];
         }
     }
-}
-
-fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-
-fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
 }
 
 #[cfg(test)]

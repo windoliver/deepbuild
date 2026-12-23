@@ -14,7 +14,7 @@ use serde_json::{json, Map, Value};
 use crate::key::{ContentKey, KeyBuilder};
 use crate::light::{lit_group, Point, Problem};
 use crate::path::{self, Verb};
-use crate::scene::Refused;
+use crate::scene::{is_under, item_outline, Refused};
 
 /// The most occluder segments one lit group holds, counted after curves flatten.
 pub const MAX_SEGMENTS: usize = 4096;
@@ -112,19 +112,10 @@ fn under(items: &Map<String, Value>, group: &str) -> (Vec<Vec<Verb>>, usize, Opt
         if !occludes(item) || item.get("visible") == Some(&Value::Bool(false)) {
             continue;
         }
-        let mut at = item.get("parent").and_then(Value::as_str);
-        for _ in 0..items.len() {
-            if at.is_none_or(|a| a == group) {
-                break;
-            }
-            at = at
-                .and_then(|a| items.get(a))
-                .and_then(|i| i.get("parent"))
-                .and_then(Value::as_str);
-        }
-        let Some(verbs) = at
-            .filter(|a| *a == group)
-            .and_then(|_| crate::scene::item_outline(items, id))
+        let parent = item.get("parent").and_then(Value::as_str);
+        let Some(verbs) = parent
+            .filter(|p| is_under(items, p, group))
+            .and_then(|_| item_outline(items, id))
         else {
             continue;
         };
@@ -197,7 +188,7 @@ pub(crate) fn occluders(items: &Map<String, Value>, group: &str) -> Result<Occlu
 pub fn problems(items: &Map<String, Value>) -> Vec<Problem> {
     let mut out = Vec::new();
     for (id, _) in items.iter().filter(|(_, i)| occludes(i)) {
-        let open = crate::scene::item_outline(items, id).is_some_and(|verbs| {
+        let open = item_outline(items, id).is_some_and(|verbs| {
             path::flatten(&verbs, path::tolerance(0))
                 .iter()
                 .any(|l| !l.closed)

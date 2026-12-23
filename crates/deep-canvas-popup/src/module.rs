@@ -1,6 +1,6 @@
-use deep_canvas::kinds::{Entry, Param, ParamType, Version};
+use deep_canvas::kinds::{Entry, Param, ParamType};
 use deep_canvas::registry::core_lists::RELATION_CYCLE;
-use deep_canvas::registry::{Implementation, Manifest, Module, Raised, Range, Registrar, Semver};
+use deep_canvas::registry::{Manifest, Module, Raised, Registrar};
 use serde_json::{json, Value};
 
 use crate::model::{book, GLUED};
@@ -10,73 +10,28 @@ pub const TARGET: &str = "dieline";
 pub const READER: &str = "dieline_reader";
 pub const NO_CLOSED_FORM: &str = "popup.no_closed_form";
 
-fn manifest() -> Manifest {
-    Manifest {
-        name: NAME.into(),
-        version: Semver {
-            major: 1,
-            minor: 0,
-            patch: 0,
-        },
-        core: Range::parse("*").expect("a range"),
-        depends_on: Default::default(),
-        feature: NAME.into(),
-        license: "Apache-2.0".into(),
-        implements: "popup@1".into(),
-        implementation: Implementation::reference(NAME, Semver::parse("1.0.0").expect("a version")),
-    }
-}
-
 pub fn module() -> Module {
     Module {
-        manifest: manifest(),
+        manifest: Manifest::first(NAME, &[], &[]),
         register,
     }
 }
 
 fn length(name: &'static str, unit: &'static str, default: f64, most: Option<f64>) -> Param {
     Param {
-        name,
-        ty: ParamType::F32,
-        unit,
-        default: json!(default),
         min: Some(0.0),
         max: most,
-        minor: 0,
-        module: "",
-        operator: "",
+        ..Param::new(name, ParamType::F32, unit, json!(default))
     }
 }
 
 fn shaped(name: &'static str, form: &'static str) -> Param {
-    Param {
-        name,
-        ty: ParamType::Json(form),
-        unit: "",
-        default: Value::Null,
-        min: None,
-        max: None,
-        minor: 0,
-        module: "",
-        operator: "",
-    }
-}
-
-fn kind(name: &'static str, params: Vec<Param>) -> Entry {
-    Entry {
-        family: "",
-        name,
-        versions: vec![Version {
-            major: 1,
-            minor: 0,
-            params,
-        }],
-        migrations: Vec::new(),
-    }
+    Param::json(name, form, Value::Null)
 }
 
 fn spread() -> Entry {
-    kind(
+    Entry::first(
+        "",
         "spread",
         vec![
             shaped("pages", "[left: ID, right: ID]"),
@@ -88,7 +43,8 @@ fn spread() -> Entry {
 }
 
 fn card() -> Entry {
-    kind(
+    Entry::first(
+        "",
         "card",
         vec![
             shaped("outline", "[[x, y]]"),
@@ -105,17 +61,16 @@ fn refusals(doc: &Value, id: &str, _: &Value) -> Vec<Raised> {
         .refused
         .into_iter()
         .filter(|r| r.card == id)
-        .map(|r| Raised {
-            actual: None,
-            code: if r.loops {
-                RELATION_CYCLE
-            } else {
-                NO_CLOSED_FORM
-            },
-            severity: "error",
-            path: format!("items/{id}/params"),
-            what: format!("{id}: {}", r.why),
-            fix_ops: None,
+        .map(|r| {
+            Raised::error(
+                if r.loops {
+                    RELATION_CYCLE
+                } else {
+                    NO_CLOSED_FORM
+                },
+                format!("items/{id}/params"),
+                format!("{id}: {}", r.why),
+            )
         })
         .collect()
 }

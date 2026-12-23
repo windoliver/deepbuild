@@ -13,10 +13,7 @@ pub(super) struct Held {
 impl Held {
     fn start(doc: &Value, t: i64) -> Option<Self> {
         let mut held = Self::new(&crate::played::at(doc, t))?;
-        held.until = doc["track"]
-            .as_array()
-            .into_iter()
-            .flatten()
+        held.until = elements_in(doc.get("track"))
             .filter_map(|e| e["t"].as_i64())
             .filter(|&u| u > t)
             .min();

@@ -1,9 +1,10 @@
 use serde_json::{json, Value};
 
 use super::super::fixtures::{fixture, material, world, G};
-use super::super::{reading, Fixture, Measure, Reading, Tolerance};
-use super::{body, entry, vehicle, RADIUS, REST};
+use super::super::{body_of, reading, Fixture, Measure, Reading, Tolerance};
+use super::{entry, vehicle, RADIUS, REST};
 use crate::backend::{rotate, BodyState, State, VehicleState};
+use deep_canvas::camera::{add, cross, dot};
 use deep_canvas::ops;
 
 const TORQUE: f64 = 100.0;
@@ -73,12 +74,11 @@ impl TyreMeasure {
 }
 
 fn car_at(states: &[State], k: usize) -> Option<&BodyState> {
-    body(states.get(k)?, "car")
+    body_of(states.get(k)?, "car")
 }
 
 fn along(b: &BodyState) -> f64 {
-    let heading = rotate(b.rot, [0.0, 0.0, 1.0]);
-    (0..3).map(|i| b.linear[i] * heading[i]).sum()
+    dot(b.linear, rotate(b.rot, [0.0, 0.0, 1.0]))
 }
 
 fn off_heading(b: &BodyState) -> Option<f64> {
@@ -93,26 +93,16 @@ fn off_heading(b: &BodyState) -> Option<f64> {
 }
 
 fn rear_slip(b: &BodyState) -> f64 {
-    let w = b.angular.map(ops::rad);
     let r = rotate(b.rot, [0.0, -0.5, -super::BASE / 2.0]);
-    let spun = [
-        w[1] * r[2] - w[2] * r[1],
-        w[2] * r[0] - w[0] * r[2],
-        w[0] * r[1] - w[1] * r[0],
-    ];
-    let v: Vec<f64> = (0..3).map(|i| b.linear[i] + spun[i]).collect();
-    let (heading, axle) = (
-        rotate(b.rot, [0.0, 0.0, 1.0]),
-        rotate(b.rot, [1.0, 0.0, 0.0]),
-    );
-    let on = |d: [f64; 3]| (0..3).map(|i| v[i] * d[i]).sum::<f64>();
-    ops::deg(ops::atan2(on(axle).abs(), on(heading).abs()))
+    let v = add(b.linear, cross(b.angular.map(ops::rad), r));
+    let on = |axis: [f64; 3]| dot(v, rotate(b.rot, axis)).abs();
+    ops::deg(ops::atan2(on([1.0, 0.0, 0.0]), on([0.0, 0.0, 1.0])))
 }
 
 fn crossing(states: &[State], level: f64, rate: f64) -> Option<f64> {
     let speeds: Vec<f64> = states
         .iter()
-        .map(|s| body(s, "car").map_or(0.0, along))
+        .map(|s| body_of(s, "car").map_or(0.0, along))
         .collect();
     let k = (1..speeds.len()).find(|&k| speeds[k - 1] < level && speeds[k] >= level)?;
     let share = (level - speeds[k - 1]) / (speeds[k] - speeds[k - 1]);
@@ -224,6 +214,15 @@ fn tyre(
     vehicle(fixture(name, w, steps, m, answer, within), track)
 }
 
+fn stop(name: &str, w: Value, steps: u64, answer: f64, track: Value) -> Fixture {
+    let m = Measure::Stop {
+        body: "car",
+        step: 0,
+    };
+    let answer = (answer, Tolerance::Relative(0.03));
+    tyre(name, w, steps, m, answer, track)
+}
+
 fn stopped(name: &str, friction: f64, speed: f64, brake: f64) -> Fixture {
     let w = tyred(friction, [0.0, 0.0, speed], None);
     let answer = if brake > MASS * SLIDE * friction * G {
@@ -231,29 +230,14 @@ fn stopped(name: &str, friction: f64, speed: f64, brake: f64) -> Fixture {
     } else {
         (MASS + WHEELS_AS_MASS) * speed * speed / (2.0 * brake)
     };
-    let m = Measure::Stop {
-        body: "car",
-        step: 0,
-    };
     let track = json!([entry(0, "brake", json!({"force": brake}))]);
-    tyre(name, w, 1800, m, (answer, Tolerance::Relative(0.03)), track)
+    stop(name, w, 1800, answer, track)
 }
 
 fn sideways() -> Fixture {
     let w = tyred(1.0, [10.0, 0.0, 0.0], None);
-    let m = Measure::Stop {
-        body: "car",
-        step: 0,
-    };
     let answer = 100.0 / (2.0 * SLIDE * G);
-    tyre(
-        "tyre_sideways_slide",
-        w,
-        240,
-        m,
-        (answer, Tolerance::Relative(0.03)),
-        json!([]),
-    )
+    stop("tyre_sideways_slide", w, 240, answer, json!([]))
 }
 
 fn circle() -> Fixture {
@@ -283,7 +267,7 @@ fn turned(name: &str, kind: &str, m: TyreMeasure, answer: (f64, Tolerance)) -> F
     tyre(name, w, 480, Measure::Tyres(m), answer, track)
 }
 
-fn engine(name: &str, gear: u32, steps: u64, m: Measure, answer: (f64, Tolerance)) -> Fixture {
+fn engine(name: &str, gear: usize, steps: u64, m: Measure, answer: (f64, Tolerance)) -> Fixture {
     let w = tyred(1.0, [0.0, 0.0, 4.0], Some("open"));
     let track = json!([
         entry(0, "shift", json!({"to": gear})),
@@ -292,8 +276,15 @@ fn engine(name: &str, gear: u32, steps: u64, m: Measure, answer: (f64, Tolerance
     tyre(name, w, steps, m, answer, track)
 }
 
-fn top(gear: usize) -> f64 {
-    REDLINE * std::f64::consts::PI / 30.0 * RADIUS / (RATIOS[gear - 1] * FINAL)
+fn redline(gear: usize, steps: usize) -> Fixture {
+    let m = Measure::Speed {
+        body: "car",
+        step: steps,
+    };
+    let top = REDLINE * std::f64::consts::PI / 30.0 * RADIUS / (RATIOS[gear - 1] * FINAL);
+    let name = format!("engine_redline_gear_{gear}");
+    let answer = (top, Tolerance::Relative(0.01));
+    engine(&name, gear, steps as u64, m, answer)
 }
 
 fn run() -> f64 {
@@ -327,7 +318,6 @@ fn differential(name: &str, d: &str, answer: f64) -> Fixture {
 
 pub fn all() -> Vec<Fixture> {
     let half = super::TRACK / 2.0;
-    let r = Tolerance::Relative(0.01);
     vec![
         stopped("tyre_lockup", 1.0, 20.0, 20000.0),
         stopped("tyre_brake_under_limit", 1.0, 20.0, 4000.0),
@@ -359,26 +349,8 @@ pub fn all() -> Vec<Fixture> {
             }),
             (run(), Tolerance::Relative(0.03)),
         ),
-        engine(
-            "engine_redline_gear_1",
-            1,
-            720,
-            Measure::Speed {
-                body: "car",
-                step: 720,
-            },
-            (top(1), r),
-        ),
-        engine(
-            "engine_redline_gear_2",
-            2,
-            1440,
-            Measure::Speed {
-                body: "car",
-                step: 1440,
-            },
-            (top(2), r),
-        ),
+        redline(1, 720),
+        redline(2, 1440),
         differential("differential_open", "open", (10.0 + half) / (10.0 - half)),
         differential("differential_locked", "locked", 1.0),
     ]

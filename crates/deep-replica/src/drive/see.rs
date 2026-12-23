@@ -16,8 +16,8 @@ impl Replica {
                 Value::Null => None,
                 ms => match ms.as_u64() {
                     Some(ms) if ms > 0 && self.clock.real.is_none() && self.motion.is_none() => Some(ms * FLICKS / 1000),
-                    Some(ms) if ms > 0 => return Err(fail("refused", "step_ms runs the virtual clock, and this replica's clock is real or recording motion")),
-                    _ => return Err(fail("refused", format!("step_ms is a whole number of ms above 0, not {ms}"))),
+                    Some(ms) if ms > 0 => return refused("step_ms runs the virtual clock, and this replica's clock is real or recording motion"),
+                    _ => return refused(format!("step_ms is a whole number of ms above 0, not {ms}")),
                 },
             };
             while self.clock.t < t {
@@ -62,10 +62,7 @@ impl Replica {
                     }
                 }
                 (other, None) => {
-                    return Err(fail(
-                        "refused",
-                        format!("wait_for takes a state (visible, hidden, enabled, text, value, settled), an event or a t, not {other:?}"),
-                    ))
+                    return refused(format!("wait_for takes a state (visible, hidden, enabled, text, value, settled), an event or a t, not {other:?}"))
                 }
             };
             if done {
@@ -95,9 +92,8 @@ impl Replica {
             "state" => expect["state"].clone(),
             "text" | "value" => expect["value"].clone(),
             other => {
-                return Err(fail(
-                    "refused",
-                    format!("expect asserts visible, text, value, count or state, not {other:?}"),
+                return refused(format!(
+                    "expect asserts visible, text, value, count or state, not {other:?}"
                 ))
             }
         };
@@ -179,13 +175,9 @@ impl Replica {
             .map(|p| json!({"bounds": p.bounds, "fill": p.fill, "border": p.border, "widths": p.widths, "blur": p.blur}))
             .collect();
         let scale = frame.scale;
-        let device = |v: deep_shell::ui::Pixels| (f32::from(v) * scale).round() as i64;
         json["views"] = deep_app::views::drawn_views()
             .into_iter()
-            .map(|(name, b)| {
-                let bounds = [b.origin.x, b.origin.y, b.size.width, b.size.height].map(device);
-                json!({"name": name, "bounds": bounds})
-            })
+            .map(|(name, b)| json!({"name": name, "bounds": device_bounds(b, scale)}))
             .collect();
         // #1592: each icon the frame drew, named as in the kit's set, with its bounds and the size it was laid out at in
         // points. The brand's artwork and the status marks are SVGs too, and no icons.
@@ -212,21 +204,21 @@ impl Replica {
     /// `menus` (#1462): the menu bar the app set, as it sets it on the real app, in order, separators left out, each
     /// item with its key as the macOS menu bar draws it, in the table's form.
     pub(super) fn menus(&mut self) -> Value {
-        fn items(list: &[OwnedMenuItem], cx: &App) -> Vec<Value> {
+        fn items(list: &[MenuItem], cx: &App) -> Vec<Value> {
             list.iter()
                 .filter_map(|item| match item {
-                    OwnedMenuItem::Separator => None,
-                    OwnedMenuItem::Submenu(menu) => Some(json!({
+                    MenuItem::Separator => None,
+                    MenuItem::Submenu(menu) => Some(json!({
                         "name": menu.name.to_string(), "key": null, "enabled": !menu.disabled,
                         "items": items(&menu.items, cx),
                     })),
-                    OwnedMenuItem::Action {
+                    MenuItem::Action {
                         name,
                         action,
                         disabled,
                         ..
                     } => Some(json!({
-                        "name": name, "key": deep_app::actions::menu_key(action.as_ref(), cx),
+                        "name": name.to_string(), "key": deep_app::actions::menu_key(action.as_ref(), cx),
                         "enabled": !disabled,
                     })),
                 })
@@ -253,10 +245,10 @@ impl Replica {
                         .items
                         .iter()
                         .filter_map(|item| match item {
-                            OwnedMenuItem::Action { name, disabled, .. } => {
-                                Some(json!({"title": name, "enabled": !disabled}))
+                            MenuItem::Action { name, disabled, .. } => {
+                                Some(json!({"title": name.to_string(), "enabled": !disabled}))
                             }
-                            OwnedMenuItem::Submenu(sub) => Some(
+                            MenuItem::Submenu(sub) => Some(
                                 json!({"title": sub.name.to_string(), "enabled": !sub.disabled}),
                             ),
                             _ => None,
@@ -284,24 +276,17 @@ impl Replica {
                 "role": "pane", "name": null, "value": null, "id": null,
                 "bounds": panel_bounds(frame.scale)?,
             })),
-            "locator" => match frame.one(&call["locator"]) {
-                Ok(t) => Some(json!({
+            "locator" => {
+                let locator = &call["locator"];
+                let t = frame.one(locator).map_err(|miss| missed(locator, miss))?;
+                Some(json!({
                     "role": t.role, "name": t.name, "value": t.value,
                     "id": crate::snapshot::author_id(&t.path), "bounds": t.bounds,
-                })),
-                Err(Miss::Bad(why)) => return Err(fail("refused", why)),
-                Err(Miss::None) => {
-                    return Err(fail(
-                        "locate.none",
-                        format!("nothing matches {}", call["locator"]),
-                    ))
-                }
-                Err(Miss::Ambiguous(all)) => return Err(ambiguous(&call["locator"], all)),
-            },
+                }))
+            }
             other => {
-                return Err(fail(
-                    "refused",
-                    format!("see.scope is window, panel or locator, not {other:?}"),
+                return refused(format!(
+                    "see.scope is window, panel or locator, not {other:?}"
                 ))
             }
         };

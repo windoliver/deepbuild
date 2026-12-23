@@ -1,4 +1,4 @@
-use deep_canvas::ops;
+use deep_canvas::camera::{dot, length};
 
 use crate::doc::{Load, Modes};
 
@@ -46,10 +46,6 @@ pub struct Graph {
     pub shifts: Vec<[f32; 3]>,
 }
 
-fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-
 fn inverse(m: &[[f64; 3]; 3]) -> [[f64; 3]; 3] {
     let cofactor = |r: usize, c: usize| {
         let (r0, r1, c0, c1) = ((r + 1) % 3, (r + 2) % 3, (c + 1) % 3, (c + 2) % 3);
@@ -60,10 +56,6 @@ fn inverse(m: &[[f64; 3]; 3]) -> [[f64; 3]; 3] {
         return [[0.0; 3]; 3];
     }
     [0, 1, 2].map(|r| [0, 1, 2].map(|c| cofactor(c, r) / det))
-}
-
-fn length(a: [f64; 3]) -> f64 {
-    ops::sqrt(dot(a, a))
 }
 
 impl Graph {

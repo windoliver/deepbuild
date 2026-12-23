@@ -1,9 +1,16 @@
-use deep_canvas::schedule::Session as DocSession;
+use deep_canvas::schedule::{Scheduler, Session as DocSession};
 use serde_json::Value;
 
 use super::{Hub, Planted};
 
-impl Hub<'_> {
+impl<'a> Hub<'a> {
+    pub(crate) fn loaded(&self, doc: &Value) -> (Scheduler<'a>, DocSession) {
+        let mut sched = Scheduler::new(&self.startup.sealed, self.options());
+        let mut session = self.new_session(doc);
+        session.load(&mut sched, doc);
+        (sched, session)
+    }
+
     pub(crate) fn new_session(&self, doc: &Value) -> DocSession {
         let theme = doc
             .as_object()
@@ -17,8 +24,4 @@ impl Hub<'_> {
         s.set_decoded(self.media.recordings.clone());
         s
     }
-}
-
-pub(crate) fn planted(name: &str) -> Option<Planted> {
-    (name == "status_colors_in_dark").then_some(Planted::StatusColorsInDark)
 }

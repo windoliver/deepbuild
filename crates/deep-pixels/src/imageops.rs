@@ -42,28 +42,16 @@ pub fn crop_imm<P: Pixel>(
     }
 }
 
-fn turned<P: Pixel>(image: &ImageBuffer<P>, o: Orientation) -> ImageBuffer<P> {
-    image.oriented(o)
-}
-
 pub fn rotate90<P: Pixel>(image: &ImageBuffer<P>) -> ImageBuffer<P> {
-    turned(image, Orientation::Rotate90)
-}
-
-pub fn rotate180<P: Pixel>(image: &ImageBuffer<P>) -> ImageBuffer<P> {
-    turned(image, Orientation::Rotate180)
-}
-
-pub fn rotate270<P: Pixel>(image: &ImageBuffer<P>) -> ImageBuffer<P> {
-    turned(image, Orientation::Rotate270)
+    image.oriented(Orientation::Rotate90)
 }
 
 pub fn flip_horizontal<P: Pixel>(image: &ImageBuffer<P>) -> ImageBuffer<P> {
-    turned(image, Orientation::FlipHorizontal)
+    image.oriented(Orientation::FlipHorizontal)
 }
 
 pub fn flip_vertical<P: Pixel>(image: &ImageBuffer<P>) -> ImageBuffer<P> {
-    turned(image, Orientation::FlipVertical)
+    image.oriented(Orientation::FlipVertical)
 }
 
 pub fn overlay<P: Pixel>(bottom: &mut ImageBuffer<P>, top: &ImageBuffer<P>, x: i64, y: i64) {

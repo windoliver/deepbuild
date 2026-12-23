@@ -10,6 +10,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use deep_canvas::camera::three;
+use deep_canvas::document::{elements_in, entries_in};
 use deep_canvas::ops;
 use serde_json::{json, Value};
 
@@ -52,8 +54,8 @@ pub enum Rel {
 }
 
 impl Rel {
-    pub fn parse(s: &str) -> Option<Rel> {
-        Some(match s {
+    pub fn named(name: &str) -> Option<Rel> {
+        Some(match name {
             "on" => Rel::On,
             "inside" => Rel::Inside,
             "next_to" => Rel::NextTo,
@@ -64,6 +66,7 @@ impl Rel {
             _ => return None,
         })
     }
+
     pub fn name(self) -> &'static str {
         match self {
             Rel::On => "on",
@@ -930,9 +933,7 @@ pub fn is_arrangement(item: &Value) -> bool {
 }
 
 pub(crate) fn ids(v: Option<&Value>) -> Vec<String> {
-    v.and_then(Value::as_array)
-        .into_iter()
-        .flatten()
+    elements_in(v)
         .filter_map(|x| x.as_str().map(str::to_string))
         .collect()
 }
@@ -958,11 +959,7 @@ pub(crate) fn dims_of(item: &Value) -> Option<V3> {
     if kind.starts_with("light.") {
         return None;
     }
-    let a = item.pointer("/params/size")?.as_array()?;
-    if a.len() != 3 {
-        return None;
-    }
-    Some([a[0].as_f64()?, a[1].as_f64()?, a[2].as_f64()?])
+    item.pointer("/params/size").and_then(three)
 }
 
 pub(crate) fn body(id: &str, size: V3, at: &At) -> Body {
@@ -982,10 +979,7 @@ pub(crate) fn body(id: &str, size: V3, at: &At) -> Body {
 
 /// Every solid in the document, in document order, with the transform `at_of` gives it.
 fn solids(doc: &Value, at_of: &dyn Fn(&str, &Value) -> At) -> Vec<Body> {
-    doc.get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
+    entries_in(doc.get("items"))
         .filter(|(_, item)| !is_arrangement(item))
         .filter_map(|(id, item)| Some(body(id, dims_of(item)?, &at_of(id, item))))
         .collect()
@@ -1051,10 +1045,9 @@ fn set_of(
     let placed = placed_ids(&item);
     let out = ids(item.pointer("/params/broken_out"));
     let mut relations = Vec::new();
-    let list = item.pointer("/params/relations").and_then(Value::as_array);
-    for (k, r) in list.into_iter().flatten().enumerate() {
+    for (k, r) in elements_in(item.pointer("/params/relations")).enumerate() {
         let path = format!("items/{id}/params/relations/{k}");
-        let rel = r.get("rel").and_then(Value::as_str).and_then(Rel::parse);
+        let rel = r.get("rel").and_then(Value::as_str).and_then(Rel::named);
         let (Some(a), Some(rel), Some(b)) = (
             r.get("a").and_then(Value::as_str),
             rel,
@@ -1275,13 +1268,7 @@ pub fn audit(doc: &Value, at_of: &dyn Fn(&str, &Value) -> At) -> Vec<Value> {
         }
         out.push(json!({"check": "support", "ids": [b.id], "fix": format!("rest {} on something, or declare it floating", b.id)}));
     }
-    for (id, _) in doc
-        .get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-        .filter(|(_, i)| is_arrangement(i))
-    {
+    for (id, _) in entries_in(doc.get("items")).filter(|(_, i)| is_arrangement(i)) {
         let Ok(set) = set_of(doc, id, at_of, true) else {
             continue;
         };

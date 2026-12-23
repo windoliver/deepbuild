@@ -6,6 +6,7 @@
 //! through the three scales, so scene3d names no chart kind and this module no scene3d kind.
 
 use deep_canvas::contributed::{Mark, Request};
+use deep_canvas::document::{elements_in, entries_in};
 use deep_canvas::outline::Refusal;
 use deep_canvas::registry::{Raised, Registrar};
 use serde_json::{json, Map, Value};
@@ -165,13 +166,7 @@ pub fn read<'d>(
         });
     }
     let mut planes = Vec::new();
-    for (k, v) in p
-        .get("planes")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .enumerate()
-    {
+    for (k, v) in elements_in(p.get("planes")).enumerate() {
         planes.push(match v.as_str() {
             Some("xy") => [0, 1],
             Some("yz") => [1, 2],
@@ -460,44 +455,25 @@ pub fn ticks_report(
 
 /// Whether `doc` holds 3D axes, which a host draws in 3D.
 pub fn holds(doc: &Value) -> bool {
-    doc.get("items")
-        .and_then(Value::as_object)
-        .is_some_and(|items| {
-            items
-                .values()
-                .any(|i| i.get("kind").and_then(Value::as_str) == Some(KIND))
-        })
+    entries_in(doc.get("items")).any(|(_, i)| i.get("kind").and_then(Value::as_str) == Some(KIND))
 }
 
 /// The check: the axes read, and every point an item maps through them that a log axis can't
 /// take, named.
 fn rule(doc: &Value, id: &str, item: &Value) -> Vec<Raised> {
-    let raised = |code: &'static str, path: String, what: String| Raised {
-        code,
-        severity: "error",
-        path,
-        what,
-        fix_ops: None,
-        actual: None,
-    };
     let items = doc.get("items").and_then(Value::as_object);
     let item_of = |k: &str| items.and_then(|m| m.get(k));
     let axes = match read(id, item, &item_of, doc.get("channels"), None) {
         Ok(a) => a,
-        Err(r) => return vec![raised(r.code, r.path, r.what)],
+        Err(r) => return vec![Raised::error(r.code, r.path, r.what)],
     };
     let mut out = Vec::new();
     for (cid, c) in items.into_iter().flatten() {
-        let carries = c
-            .get("modifiers")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .any(|m| {
-                m.get("kind").and_then(Value::as_str) == Some(DEFORM)
-                    && m.pointer("/params/axes").and_then(Value::as_str) == Some(id)
-                    && m.get("enabled") != Some(&Value::Bool(false))
-            });
+        let carries = elements_in(c.get("modifiers")).any(|m| {
+            m.get("kind").and_then(Value::as_str) == Some(DEFORM)
+                && m.pointer("/params/axes").and_then(Value::as_str) == Some(id)
+                && m.get("enabled") != Some(&Value::Bool(false))
+        });
         if !carries {
             continue;
         }
@@ -505,13 +481,7 @@ fn rule(doc: &Value, id: &str, item: &Value) -> Vec<Raised> {
         if let Some(pos) = c.pointer("/at/pos") {
             points.push((format!("items/{cid}/at/pos"), pos));
         }
-        for (i, p) in c
-            .pointer("/params/points")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .enumerate()
-        {
+        for (i, p) in elements_in(c.pointer("/params/points")).enumerate() {
             points.push((format!("items/{cid}/params/points/{i}"), p));
         }
         for (path, p) in points {
@@ -522,7 +492,7 @@ fn rule(doc: &Value, id: &str, item: &Value) -> Vec<Raised> {
             };
             if let Err(a) = axes.place([x, y, z]) {
                 let v = [x, y, z][a];
-                out.push(raised(
+                out.push(Raised::error(
                     "log_domain",
                     path,
                     format!("{} = {v} on a log scale", NAMES[a]),

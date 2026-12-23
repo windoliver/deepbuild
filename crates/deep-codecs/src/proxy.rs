@@ -164,8 +164,7 @@ impl ProxyOut {
         } else {
             std::fs::rename(part, path).map_err(io)?;
         }
-        let digest = self.sha.finalize();
-        let sha = digest.iter().map(|b| format!("{b:02x}")).collect();
+        let sha = deep_canvas::canon::hex(&self.sha.finalize());
         Ok((sha, self.runs))
     }
 }

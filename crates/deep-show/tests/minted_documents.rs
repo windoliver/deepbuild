@@ -1,10 +1,9 @@
 //! #1721: a document the hub minted, one its world stores no document for, is a shared document
 //! from its first revision on the hub's canvas side: what #96 defines for patches, whole revisions,
 //! undo, `read` and history holds on it, and the hub's record opens it again.
-use std::io::{BufRead, BufReader, Lines, Write};
-use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+mod common;
 
+use common::{Side, Store};
 use serde_json::{json, Value};
 
 const DOC: &str = "01JB1721000000000000000001";
@@ -15,39 +14,15 @@ const PATCHES: [&str; 3] = [
 ];
 
 /// One canvas side on an evidence folder, its world naming DOC with what the record holds of it.
-struct Side {
-    child: Child,
-    stdin: ChildStdin,
-    lines: Lines<BufReader<ChildStdout>>,
+fn open(evidence: &Store, recorded: Value) -> Side {
+    let session = |n: &str| json!({"thread": format!("thread-{n}"), "name": n, "process": {"pid": 0, "start": 0}});
+    Side::open(json!({"evidence": evidence.0, "record": {},
+        "sessions": {"alpha": session("alpha"), "beta": session("beta")},
+        "panels": {"main": {"rect": [0, 0, 800, 600]}},
+        "docs": {DOC: {"panel": "main", "recorded": recorded}}}))
 }
 
 impl Side {
-    fn open(evidence: &Path, recorded: Value) -> Side {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_deep-show"))
-            .arg("canvas")
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .spawn()
-            .expect("deep-show starts");
-        let stdin = child.stdin.take().expect("stdin");
-        let lines = BufReader::new(child.stdout.take().expect("stdout")).lines();
-        let mut side = Side {
-            child,
-            stdin,
-            lines,
-        };
-        let session = |n: &str| json!({"thread": format!("thread-{n}"), "name": n, "process": {"pid": 0, "start": 0}});
-        let world = json!({"world": {"evidence": evidence, "record": {},
-            "sessions": {"alpha": session("alpha"), "beta": session("beta")},
-            "panels": {"main": {"rect": [0, 0, 800, 600]}},
-            "docs": {DOC: {"panel": "main", "recorded": recorded}}}});
-        assert_eq!(side.line(world)["ok"], json!(true), "the world is taken");
-        side
-    }
-    fn line(&mut self, line: Value) -> Value {
-        writeln!(self.stdin, "{line}").expect("written");
-        serde_json::from_str(&self.lines.next().expect("an answer").expect("a line")).expect("JSON")
-    }
     /// The call's reply, and the revision it presented as the hub would record it.
     fn call(&mut self, call: Value) -> (Value, Value) {
         let mut answer = self.line(json!({"call": call}));
@@ -65,19 +40,6 @@ impl Side {
     fn read(&mut self) -> Value {
         self.call(json!({"call": "read", "doc": DOC})).0
     }
-}
-
-impl Drop for Side {
-    fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
-    }
-}
-
-fn folder(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("deep-show-1721-{name}-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).expect("a folder");
-    dir
 }
 
 fn board(items: Value) -> Value {
@@ -106,8 +68,8 @@ fn left(read: &Value, id: &str) -> Value {
 
 #[test]
 fn every_writers_layer_holds_and_the_record_opens_it_again() {
-    let evidence = folder("layers");
-    let mut side = Side::open(&evidence, json!([]));
+    let evidence = Store::new("1721-layers");
+    let mut side = open(&evidence, json!([]));
     let (first, r1) = side.show("alpha", json!({"one": rect("one", 0)}));
     assert_eq!(first["rev"], json!(1), "{first}");
 
@@ -156,7 +118,7 @@ fn every_writers_layer_holds_and_the_record_opens_it_again() {
     // A fresh canvas side opens it from the record, and undoes and patches it there.
     drop(side);
     let record = json!([recorded(&r1), recorded(&r3), recorded(&r4)]);
-    let mut side = Side::open(&evidence, record.clone());
+    let mut side = open(&evidence, record.clone());
     let undo = json!({"patch": PATCHES[1], "of": PATCHES[0]});
     let (undone, r5) =
         side.call(json!({"call": "deep_show", "session": "alpha", "doc": DOC, "undo": undo}));
@@ -184,10 +146,10 @@ fn every_writers_layer_holds_and_the_record_opens_it_again() {
     // With its newest bytes gone the document stays shut, saying which.
     drop(side);
     let hash = r5["hash"].as_str().expect("a hash").to_string();
-    std::fs::remove_file(evidence.join(&hash[..2]).join(&hash[2..])).expect("removed");
+    std::fs::remove_file(evidence.0.join(&hash[..2]).join(&hash[2..])).expect("removed");
     let mut all = record.as_array().cloned().unwrap_or_default();
     all.push(recorded(&r5));
-    let mut side = Side::open(&evidence, json!(all));
+    let mut side = open(&evidence, json!(all));
     for (reply, _) in [
         side.show("alpha", json!({"one": rect("one", 0)})),
         side.patch("alpha", PATCHES[2], 4, json!([])),
@@ -202,5 +164,4 @@ fn every_writers_layer_holds_and_the_record_opens_it_again() {
             "{reply}"
         );
     }
-    let _ = std::fs::remove_dir_all(&evidence);
 }

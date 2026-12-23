@@ -1,9 +1,7 @@
 #![cfg(target_os = "macos")]
-use std::{
-    io::{BufRead, BufReader, Write},
-    process::{Command, Stdio},
-};
+mod common;
 
+use common::Drive;
 use serde_json::{json, Map, Value};
 
 fn text(id: &str, words: &str, b: [f64; 4]) -> (String, Value) {
@@ -99,31 +97,11 @@ fn mean(png: &image::RgbaImage, xs: std::ops::Range<u32>, ys: std::ops::Range<u3
     sum.map(|s| s / n)
 }
 
-fn play(moves: Value, tag: &str) -> (Value, std::path::PathBuf) {
-    let out = std::env::temp_dir().join(format!("deep-drive-shell-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&out);
-    let mut child = Command::new(env!("CARGO_BIN_EXE_deep-drive"))
-        .arg("--out")
-        .arg(&out)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .expect("deep-drive starts");
-    let mut stdin = child.stdin.take().unwrap();
-    let mut stdout = BufReader::new(child.stdout.take().unwrap());
-    let mut read = || {
-        let mut line = String::new();
-        stdout.read_line(&mut line).unwrap();
-        serde_json::from_str::<Value>(&line).unwrap()
-    };
-    assert_eq!(read()["ready"], true);
-    let call = json!({"call": "play", "document": list_shell(), "assets": {},
-        "shell": {"journey": "moves", "device": "keys", "size": [1512, 982], "budget": 30, "moves": moves}});
-    writeln!(stdin, "{call}").unwrap();
-    let reply = read();
-    let _ = child.kill();
-    let _ = child.wait();
-    (reply, out)
+fn play(moves: Value, tag: &str) -> (Value, Drive) {
+    let mut drive = Drive::start(&format!("shell-{tag}"));
+    let reply = drive.call(json!({"call": "play", "document": list_shell(), "assets": {},
+        "shell": {"journey": "moves", "device": "keys", "size": [1512, 982], "budget": 30, "moves": moves}}));
+    (reply, drive)
 }
 
 fn last_row(reply: &Value) -> (Option<&str>, Option<&str>) {
@@ -166,7 +144,7 @@ fn darkest(png: &image::RgbaImage, b: [f64; 4]) -> f64 {
 
 #[test]
 fn a_shell_list_frame_draws_a_ring_on_the_focused_row_at_the_lists_offset() {
-    let (reply, out) = play(
+    let (reply, drive) = play(
         json!([{"activate": "bag"}, {"activate": "slot_37"}, {"back": true}]),
         "row",
     );
@@ -175,7 +153,7 @@ fn a_shell_list_frame_draws_a_ring_on_the_focused_row_at_the_lists_offset() {
         (Some("inventory"), Some("slot_37")),
         "{reply:.2000}"
     );
-    let png = frame_of(&reply, &out, "inventory");
+    let png = frame_of(&reply, &drive.out, "inventory");
     let inventory = &reply["shell"]["screens"]["inventory"];
     let edge = |slot: &str| {
         let b = box_of(&inventory["controls"][slot]["box"]);
@@ -190,19 +168,18 @@ fn a_shell_list_frame_draws_a_ring_on_the_focused_row_at_the_lists_offset() {
     let apart = (0..3)
         .map(|c| (focused[c] - other[c]).abs())
         .fold(0.0, f64::max);
-    let _ = std::fs::remove_dir_all(&out);
     assert!(apart > 24.0, "the top edge of focused slot_37 reads {focused:?} and of slot_35 {other:?}: no ring on the focused row");
 }
 
 #[test]
 fn a_shell_frame_draws_a_ring_around_the_focused_button() {
-    let (reply, out) = play(json!([{"activate": "bag"}, {"back": true}]), "button");
+    let (reply, drive) = play(json!([{"activate": "bag"}, {"back": true}]), "button");
     assert_eq!(
         last_row(&reply),
         (Some("title"), Some("bag")),
         "{reply:.2000}"
     );
-    let png = frame_of(&reply, &out, "title");
+    let png = frame_of(&reply, &drive.out, "title");
     let b = box_of(&reply["shell"]["screens"]["title"]["controls"]["bag"]["box"]);
     let xs = (b[0] + b[2] * 0.25) as u32..(b[0] + b[2] * 0.75) as u32;
     let y = b[1].round() as u32;
@@ -213,22 +190,20 @@ fn a_shell_frame_draws_a_ring_around_the_focused_button() {
     let apart = (0..3)
         .map(|c| (above[c] - clear[c]).abs())
         .fold(0.0, f64::max);
-    let _ = std::fs::remove_dir_all(&out);
     assert!(apart > 24.0, "just above focused bag the frame reads {above:?}, as the clear ground above it {clear:?}: no ring around the focused button");
 }
 
 #[test]
 fn a_modal_layers_frame_draws_the_screen_under_it_behind_a_veil() {
-    let (reply, out) = play(json!([{"activate": "bag"}]), "under");
+    let (reply, drive) = play(json!([{"activate": "bag"}]), "under");
     assert_eq!(last_row(&reply).0, Some("inventory"), "{reply:.2000}");
     let (over, alone) = (
-        frame_of(&reply, &out, "inventory"),
-        frame_of(&reply, &out, "title"),
+        frame_of(&reply, &drive.out, "inventory"),
+        frame_of(&reply, &drive.out, "title"),
     );
     let heading = box_of(&reply["shell"]["screens"]["title"]["items"]["heading"]);
     let ground = darkest(&over, [0.0, 0.0, 4.0, 4.0]);
     let (under, ink) = (darkest(&over, heading), darkest(&alone, heading));
-    let _ = std::fs::remove_dir_all(&out);
     assert!(under < ground - 20.0, "the title's heading under the inventory layer reads {under}, the ground {ground}: the screen under a modal layer isn't drawn");
     assert!(under > ink + 40.0, "the title's heading under the inventory layer reads {under} and alone {ink}: it isn't veiled");
 }

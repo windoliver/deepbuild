@@ -127,12 +127,7 @@ impl Hub<'_> {
         picture.sort_unstable();
         picture.dedup();
         let out = match self.sounds(ctx) {
-            Err(e) => Found {
-                blocked: vec![
-                    json!({"code": "craft.accents", "why": format!("the film's mix can't be read: {e}")}),
-                ],
-                ..Found::default()
-            },
+            Err(e) => unread("accents", e),
             Ok(sounds) => {
                 let onsets: Vec<i64> = sounds.iter().map(|s| s.start).collect();
                 let hits: Vec<i64> = sounds
@@ -176,12 +171,10 @@ impl Hub<'_> {
             .unwrap_or(-60.0);
         let refuse = fields.get("cues_inside").is_none_or(|v| v == "refuse");
         let out = match self.rendered(&drawn, None, film.start, film.start + film.span) {
-            Err(e) => Found {
-                blocked: vec![
-                    json!({"code": "craft.silences", "why": format!("the film's mix can't be rendered: {e}")}),
-                ],
-                ..Found::default()
-            },
+            Err(e) => Found::blocked(
+                "silences",
+                &format!("the film's mix can't be rendered: {e}"),
+            ),
             Ok((buf, rate)) => {
                 let block = (rate / 100.0).round().max(1.0) as usize;
                 let quiet: Vec<bool> = buf
@@ -251,21 +244,9 @@ impl Hub<'_> {
         };
         let within = fields.get("within").and_then(Value::as_f64).unwrap_or(1.0);
         let near = (within * film.frame as f64).round() as i64;
-        let beds: Vec<String> = fields
-            .get("beds")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_str)
-            .map(str::to_string)
-            .collect();
+        let beds = crate::strings_in(fields.get("beds"));
         let out = match self.sounds(ctx) {
-            Err(e) => Found {
-                blocked: vec![
-                    json!({"code": "craft.sound_coverage", "why": format!("the film's mix can't be read: {e}")}),
-                ],
-                ..Found::default()
-            },
+            Err(e) => unread("sound_coverage", e),
             Ok(sounds) => {
                 let mut out = Found::default();
                 for (id, t, _) in markers(&drawn, "moment", Some("action")) {
@@ -318,12 +299,7 @@ impl Hub<'_> {
         let count_min = fields.get("count_min").and_then(Value::as_u64).unwrap_or(2) as usize;
         let lead = flicks(seconds(fields.get("lead_or_tail")).unwrap_or(0.25));
         let out = match self.sounds(ctx) {
-            Err(e) => Found {
-                blocked: vec![
-                    json!({"code": "craft.sound_bridges", "why": format!("the film's mix can't be read: {e}")}),
-                ],
-                ..Found::default()
-            },
+            Err(e) => unread("sound_bridges", e),
             Ok(sounds) => {
                 let bridged: Vec<bool> = film
                     .cuts
@@ -438,6 +414,10 @@ impl Hub<'_> {
     }
 }
 
+fn unread(name: &str, why: impl std::fmt::Display) -> Found {
+    Found::blocked(name, &format!("the film's mix can't be read: {why}"))
+}
+
 /// sound_lock: every score instrument is in the brief's sound palette.
 pub(super) fn sound_lock(fields: &Map<String, Value>, ctx: &Ctx) -> Found {
     let drawn = &ctx.drawn;
@@ -445,12 +425,8 @@ pub(super) fn sound_lock(fields: &Map<String, Value>, ctx: &Ctx) -> Found {
         return Found::default();
     };
     let Some(palette) = fields.get("instruments").and_then(Value::as_array) else {
-        return Found {
-            blocked: vec![
-                json!({"code": "craft.sound_lock", "why": "the brief names no sound palette (instruments)"}),
-            ],
-            ..Found::default()
-        };
+        let why = "the brief names no sound palette (instruments)";
+        return Found::blocked("sound_lock", why);
     };
     let palette: Vec<&str> = palette.iter().filter_map(Value::as_str).collect();
     let mut out = Found::default();

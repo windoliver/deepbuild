@@ -18,17 +18,11 @@ struct Part {
     local: Vec<u64>,
 }
 
-pub fn call(out: &str, call: &Value, planted: Option<Planted>) -> Value {
-    match run(out, call, planted) {
-        Ok(v) | Err(v) => v,
-    }
-}
-
 pub fn content_key(item: &Value) -> String {
     hex(&serde_json::to_vec(item).unwrap_or_default())
 }
 
-fn run(out: &str, call: &Value, planted: Option<Planted>) -> Result<Value, Value> {
+pub fn run(out: &str, call: &Value, planted: Option<Planted>) -> Result<Value, Value> {
     let bad = |what: &str| refused("bad_input", what);
     let path = call["doc"].as_str().ok_or_else(|| bad("doc is a path"))?;
     let text = std::fs::read_to_string(path).map_err(|e| bad(&format!("doc: {e}")))?;

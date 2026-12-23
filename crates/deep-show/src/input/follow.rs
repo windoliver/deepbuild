@@ -1,3 +1,4 @@
+use deep_canvas::camera::three;
 use deep_canvas::scope::follow::{Distance, Settings};
 use deep_canvas::scope::Event;
 use deep_canvas_motion::eval::{written_with, Validity};
@@ -10,11 +11,6 @@ use crate::hub::{Call, Hub};
 use crate::placement::Grid;
 use crate::refused;
 use crate::shared::FLICKS;
-
-fn point(v: &Value) -> Option<[f64; 3]> {
-    let list = v.as_array().filter(|list| list.len() == 3)?;
-    Some([list[0].as_f64()?, list[1].as_f64()?, list[2].as_f64()?])
-}
 
 pub(crate) fn presented_call(name: &str, c: &Map<String, Value>) -> Option<Call> {
     let panel = c.get("panel")?.as_str()?.to_string();
@@ -103,17 +99,19 @@ impl Hub<'_> {
         self.camera_seen(panel, at);
     }
 
+    pub(crate) fn display_grid(&self, panel: &str) -> Option<Grid> {
+        if let Some((_, display)) = self.placement.pacing(panel) {
+            return Some(display.grid());
+        }
+        let hz = self.scenario.clock?.refresh_hz?;
+        Some(Grid {
+            next_vsync: FLICKS / hz,
+            period: FLICKS / hz,
+        })
+    }
+
     pub(super) fn latches(&self, panel: &str) -> Option<(Grid, i64)> {
-        let clock = self.scenario.clock?;
-        let grid = match (self.placement.pacing(panel), clock.refresh_hz) {
-            (Some((_, display)), _) => display.grid(),
-            (None, Some(hz)) => Grid {
-                next_vsync: FLICKS / hz,
-                period: FLICKS / hz,
-            },
-            (None, None) => return None,
-        };
-        Some((grid, clock.lead))
+        Some((self.display_grid(panel)?, self.scenario.clock?.lead))
     }
 
     pub(crate) fn follow_until(&mut self, panel: &str, at: i64) {
@@ -186,9 +184,7 @@ impl Hub<'_> {
             }
             self.follow_step(panel, now, now);
         }
-        Some(
-            json!({"serial": serial, "state": self.state(panel), "picks": 0, "commits": [], "appended": []}),
-        )
+        Some(self.taken(panel, serial, Vec::new()))
     }
 
     fn camera_paths(&mut self, panel: &str) -> Value {
@@ -198,7 +194,7 @@ impl Hub<'_> {
         };
         let mut paths = Vec::new();
         for f in &frames {
-            let (Some(t), Some(p)) = (f["t"].as_i64(), point(&f["camera"]["position"])) else {
+            let (Some(t), Some(p)) = (f["t"].as_i64(), three(&f["camera"]["position"])) else {
                 continue;
             };
             let bounds = self.mesh_bounds(panel, t);

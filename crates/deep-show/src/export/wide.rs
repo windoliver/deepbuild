@@ -6,7 +6,6 @@ use deep_codecs::hdr_video::{self, Color, Planes, PAPER_WHITE_NITS};
 use deep_codecs::{Caps, ENCODE_TOOL};
 use serde_json::{json, Value};
 
-use super::feed::Part;
 use super::fidelity::{failed, issue, next_frame, stream};
 use super::frames::{transfer, Run, Sink};
 use super::tools::{self, Tool};
@@ -293,33 +292,8 @@ impl Hub<'_> {
                 "quality": "master", "keyframe_interval": c.job.keyframe_interval}),
             c.job,
         );
-        let stale = self.media.encoder_stale.clone();
-        let mut part = Part::open(
-            self.encode_tool()?,
-            ask,
-            path.clone(),
-            0,
-            1,
-            false,
-            stale,
-            None,
-        )?;
-        part.push(self.encode_tool()?, 0, &planes.semi_planar(depth), true)?;
-        part.finish(self.encode_tool()?)?;
-        let mut worker = self.fresh_decoder(&Caps::default())?;
-        let head = stream(&mut worker, &path, "luma", None)?;
-        let mut buf = Vec::new();
-        next_frame(&mut worker, &mut buf).map_err(|e| {
-            failed(
-                "export.color",
-                vec![issue(
-                    "export.color",
-                    None,
-                    format!("the probe doesn't decode: {e}"),
-                )],
-            )
-        })?;
-        let _ = worker.hear();
+        let frame = planes.semi_planar(depth);
+        let (head, buf) = self.probed(ask, &path, false, &frame, "luma")?;
         if let Some(mismatch) = tag_mismatch(color, &head["video"]["colr"]) {
             return Err(mismatch);
         }

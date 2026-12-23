@@ -97,11 +97,6 @@ pub fn names() -> Vec<String> {
     entries().into_iter().map(|(n, _)| n).collect()
 }
 
-/// Whether `name` is a first-party ease's, which no pack's table may take.
-pub fn is_first_party(name: &str) -> bool {
-    entries().iter().any(|(n, _)| n == name)
-}
-
 /// Why an ease's params are refused: the param, and its range.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BadParam {
@@ -668,6 +663,10 @@ fn bounce_out(r: f64, n: u8, x: f64) -> f64 {
     if r == BOUNCE_RESTITUTION && n == BOUNCE_BOUNCES {
         return bounce_fixed(x);
     }
+    bounce_general(r, n, x)
+}
+
+fn bounce_general(r: f64, n: u8, x: f64) -> f64 {
     let d = bounce_total(r, n);
     let t = x * d;
     if t < 1.0 {
@@ -745,25 +744,6 @@ mod tests {
                 "{x}"
             );
         }
-    }
-
-    fn bounce_general(r: f64, n: u8, x: f64) -> f64 {
-        let d = bounce_total(r, n);
-        let t = x * d;
-        if t < 1.0 {
-            return t * t;
-        }
-        let (mut at, mut v) = (1.0, 1.0);
-        for _ in 0..n {
-            v *= r;
-            let end = at + 2.0 * v;
-            if t < end {
-                let u = t - (at + v);
-                return 1.0 - (v * v - u * u);
-            }
-            at = end;
-        }
-        1.0
     }
 
     #[test]

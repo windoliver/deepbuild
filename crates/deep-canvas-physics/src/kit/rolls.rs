@@ -1,8 +1,11 @@
 use serde_json::{json, Value};
 
 use super::fixtures::{dynamic, fixture, floor, material, world, G, HZ};
-use super::{body_of, dist, reading, Fixture, Measure, Reading, Tolerance, Trace};
+use super::{
+    at_step, body_of, dist, farthest, reading, Fixture, Measure, Reading, Tolerance, Trace,
+};
 use crate::backend::rotate;
+use deep_canvas::camera::cross;
 use deep_canvas::ops;
 
 const RADIUS: f64 = 0.25;
@@ -144,15 +147,7 @@ pub(super) fn spinning(t: &Trace, body: &str, answer: f64) -> Reading {
         Some((k, dist(w, [0.0; 3])))
     });
     let worst = farthest(rates, answer);
-    reading(
-        worst.map(|w| w.1),
-        json!({"body": body, "step": worst.map(|w| w.0)}),
-    )
-}
-
-fn farthest(values: impl Iterator<Item = (usize, f64)>, answer: f64) -> Option<(usize, f64)> {
-    let off = |x: &(usize, f64)| (x.1 - answer).abs();
-    values.reduce(|a, b| if off(&b) > off(&a) { b } else { a })
+    at_step(worst, "body", body)
 }
 
 fn momentum(rot: [f64; 4], angular: [f64; 3], inertia: [f64; 3]) -> [f64; 3] {
@@ -165,12 +160,7 @@ fn momentum(rot: [f64; 4], angular: [f64; 3], inertia: [f64; 3]) -> [f64; 3] {
 
 fn angle(a: [f64; 3], b: [f64; 3]) -> f64 {
     let dot: f64 = (0..3).map(|i| a[i] * b[i]).sum();
-    let cross = [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ];
-    ops::deg(ops::atan2(dist(cross, [0.0; 3]), dot))
+    ops::deg(ops::atan2(dist(cross(a, b), [0.0; 3]), dot))
 }
 
 pub(super) fn conserved(
@@ -199,10 +189,7 @@ pub(super) fn conserved(
         }
     };
     let worst = farthest(held.iter().map(read).enumerate().skip(1), answer);
-    reading(
-        worst.map(|w| w.1),
-        json!({"body": body, "step": worst.map(|w| w.0)}),
-    )
+    at_step(worst, "body", body)
 }
 
 pub(super) fn kept(t: &Trace, mover: &str, sensor: &str, asleep: usize) -> Reading {

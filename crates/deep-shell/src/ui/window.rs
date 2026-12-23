@@ -10,7 +10,7 @@ use crate::bands::Band;
 
 use super::app::{App, Entity, EntityId};
 use super::element::{AnyElement, AnyView, ElementId, GlobalElementId, IntoElement};
-use super::events::{Capslock, ClickEvent, DispatchPhase, MouseButton, MouseDownEvent};
+use super::events::{Capslock, DispatchPhase, MouseButton};
 use super::geometry::{px, size, Bounds, Pixels, Point, Size};
 use super::keys::{KeyContext, Keystroke, Modifiers};
 use super::layout::{AvailableSpace, LayoutEngine, LayoutId, Measure};
@@ -27,7 +27,6 @@ mod options;
 mod paint;
 mod reuse;
 
-pub(crate) use dispatch::ClickProbe;
 pub(crate) use focus::FocusCounts;
 pub use focus::{FocusHandle, FocusId, Focusable};
 pub use handle::{open_window, AnyWindowHandle, WindowError, WindowHandle, WindowId};
@@ -42,7 +41,6 @@ pub enum HitboxBehavior {
     #[default]
     Normal,
     BlockMouse,
-    BlockMouseExceptScroll,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -57,11 +55,11 @@ pub struct Hitbox {
 
 impl Hitbox {
     pub fn is_hovered(&self, window: &Window) -> bool {
-        window.hit_test.hovered.contains(&self.id)
+        window.hit_test.contains(&self.id)
     }
 
     pub fn should_handle_scroll(&self, window: &Window) -> bool {
-        window.hit_test.scrollable.contains(&self.id)
+        self.is_hovered(window)
     }
 }
 
@@ -84,7 +82,6 @@ pub struct AccessNode {
     pub value: Option<String>,
     pub placeholder: Option<String>,
     pub selected: Option<bool>,
-    pub expanded: Option<bool>,
     pub disabled: bool,
     pub live: Option<String>,
     pub position_in_set: Option<usize>,
@@ -193,18 +190,23 @@ impl Frame {
         self.debug.clear();
         self.tooltip = None;
     }
+
+    fn nested_in(&self, view: EntityId, ancestor: EntityId) -> bool {
+        let mut at = self.views.get(&view).and_then(|e| e.parent);
+        while let Some(v) = at {
+            if v == ancestor {
+                return true;
+            }
+            at = self.views.get(&v).and_then(|e| e.parent);
+        }
+        false
+    }
 }
 
 #[derive(Clone)]
 pub(crate) struct TooltipRequest {
     pub(crate) view: AnyView,
     pub(crate) mouse_position: Point<Pixels>,
-}
-
-#[derive(Default)]
-struct HitTest {
-    hovered: Vec<HitboxId>,
-    scrollable: Vec<HitboxId>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -240,16 +242,11 @@ pub struct Window {
     rem_size: Pixels,
     layout: LayoutEngine,
     spare_layout: Option<LayoutEngine>,
-    offsets: Vec<Point<Pixels>>,
-    deferred_draws: Vec<(usize, Point<Pixels>, AnyElement)>,
-    id_stack: Vec<ElementId>,
+    stacks: Stacks,
+    deferred_draws: Vec<(Point<Pixels>, AnyElement)>,
     global_ids: HashSet<Arc<[ElementId]>>,
     last_global_ids: HashSet<Arc<[ElementId]>>,
     access_ids: RefCell<AccessIds>,
-    masks: Vec<ContentMask>,
-    opacities: Vec<f32>,
-    bands: Vec<Band>,
-    text_styles: Vec<TextStyle>,
     view_stack: Vec<EntityId>,
     dispatch_stack: Vec<usize>,
     access_stack: Vec<usize>,
@@ -268,26 +265,23 @@ pub struct Window {
     drawing: bool,
     refreshing: bool,
     next_hitbox: u64,
-    hit_test: HitTest,
+    hit_test: Vec<HitboxId>,
     mouse_position: Point<Pixels>,
     modifiers: Modifiers,
     capslock: Capslock,
     pressed: Option<MouseButton>,
-    mouse_down: Option<MouseDownEvent>,
+    mouse_down: bool,
     pub(crate) focus: Option<FocusId>,
     focus_counts: Arc<FocusCounts>,
     pending_keys: Vec<Keystroke>,
     pub(super) next_frame: Vec<FrameCallback>,
-    animating: bool,
     active: bool,
     drawn_with_active: std::cell::Cell<bool>,
     visible: bool,
     counts: FrameCounts,
     rendered_this_frame: Vec<EntityId>,
     pub text: WindowTextSystem,
-    default_prevented: bool,
     pub(crate) pending_access: HashMap<EntityId, HashSet<EntityId>>,
-    pending_click: Option<ClickEvent>,
     access_press: Option<Option<GlobalElementId>>,
     pointer_inside: bool,
     pub(crate) unseen: super::unseen::Unseen,
@@ -337,16 +331,11 @@ impl Window {
             rem_size: px(16.),
             layout: LayoutEngine::default(),
             spare_layout: None,
-            offsets: Vec::new(),
+            stacks: Stacks::default(),
             deferred_draws: Vec::new(),
-            id_stack: Vec::new(),
             global_ids: HashSet::new(),
             last_global_ids: HashSet::new(),
             access_ids: RefCell::default(),
-            masks: Vec::new(),
-            opacities: Vec::new(),
-            bands: Vec::new(),
-            text_styles: Vec::new(),
             view_stack: Vec::new(),
             dispatch_stack: Vec::new(),
             access_stack: Vec::new(),
@@ -365,26 +354,23 @@ impl Window {
             drawing: false,
             refreshing: false,
             next_hitbox: 1,
-            hit_test: HitTest::default(),
+            hit_test: Vec::new(),
             mouse_position: Point::default(),
             modifiers: Modifiers::default(),
             capslock: Capslock::default(),
             pressed: None,
-            mouse_down: None,
+            mouse_down: false,
             focus: None,
             focus_counts: focus_counts.clone(),
             pending_keys: Vec::new(),
             next_frame: Vec::new(),
-            animating: false,
             active: options.focus,
             drawn_with_active: std::cell::Cell::new(false),
             visible: options.show,
             counts: FrameCounts::default(),
             rendered_this_frame: Vec::new(),
             text: WindowTextSystem::new(text_system),
-            default_prevented: false,
             pending_access: HashMap::new(),
-            pending_click: None,
             access_press: None,
             pointer_inside: false,
             unseen: Default::default(),
@@ -419,10 +405,6 @@ impl Window {
 
     pub fn title(&self) -> &str {
         &self.title
-    }
-
-    pub fn set_window_title(&mut self, title: &str) {
-        self.title = title.to_string();
     }
 
     pub fn scale_factor(&self) -> f32 {
@@ -463,10 +445,6 @@ impl Window {
 
     pub fn rem_size(&self) -> Pixels {
         self.rem_size
-    }
-
-    pub fn set_rem_size(&mut self, rem: impl Into<Pixels>) {
-        self.rem_size = rem.into();
     }
 
     pub fn line_height(&self) -> Pixels {
@@ -520,10 +498,6 @@ impl Window {
         }
     }
 
-    pub fn display_id(&self) -> Option<DisplayId> {
-        self.display
-    }
-
     pub(crate) fn set_display(&mut self, display: Option<DisplayId>, cx: &mut App) {
         if self.display != display {
             self.display = display;
@@ -542,6 +516,13 @@ impl Window {
         if !self.drawing {
             self.dirty = true;
             self.refreshing = true;
+        }
+    }
+
+    pub(crate) fn redraw(&mut self, view: Option<EntityId>, cx: &mut App) {
+        match view {
+            Some(view) => cx.notify(view),
+            None => self.refresh(),
         }
     }
 
@@ -565,7 +546,6 @@ impl Window {
 
     pub fn request_animation_frame(&mut self) {
         let view = self.view_stack.last().copied();
-        self.animating = true;
         self.on_next_frame(move |window, _| match view {
             Some(view) => {
                 super::test::frame_counts::note_notified(view);
@@ -600,10 +580,6 @@ impl Window {
 
     pub fn counts(&self) -> &FrameCounts {
         &self.counts
-    }
-
-    pub fn take_counts(&mut self) -> FrameCounts {
-        std::mem::take(&mut self.counts)
     }
 
     pub fn current_view(&self) -> Option<EntityId> {
@@ -645,10 +621,7 @@ impl Window {
         if !self.is_dirty() {
             return None;
         }
-        for callback in std::mem::take(&mut self.next_frame) {
-            callback(self, cx);
-        }
-        self.animating = false;
+        self.run_next_frame(cx);
         let root = self.root.clone()?;
         if let Some(targets) = self.placed_targets() {
             return self.draw_in_place(&targets, cx);
@@ -683,40 +656,39 @@ impl Window {
         super::text_selection::listen(self, cx);
         let mut element = root.into_any_element();
         let available = self.viewport.map(AvailableSpace::Definite);
-        self.bands.push(Band::Canvas);
+        self.stacks.bands.push(Band::Canvas);
         element.prepaint_as_root(Point::default(), available, self, cx);
         let mut deferred = std::mem::take(&mut self.deferred_draws);
-        deferred.sort_by_key(|(priority, _, _)| *priority);
-        for (_, origin, child) in &mut deferred {
+        for (origin, child) in &mut deferred {
             self.with_absolute_element_offset(*origin, |window| child.prepaint(window, cx));
         }
         element.paint(self, cx);
         let over_card = super::planted("panel-over-card-band");
         if !over_card {
-            for (_, _, child) in &mut deferred {
+            for (_, child) in &mut deferred {
                 child.paint(self, cx);
             }
         }
-        self.bands.pop();
+        self.stacks.bands.pop();
         if let Some(prompt) = self.prompt.clone() {
             let mut prompt = prompt.into_any_element();
-            self.bands.push(Band::Card);
+            self.stacks.bands.push(Band::Card);
             prompt.prepaint_as_root(Point::default(), available, self, cx);
             prompt.paint(self, cx);
-            self.bands.pop();
+            self.stacks.bands.pop();
         }
         if over_card {
-            self.bands.push(Band::Card);
-            for (_, _, child) in &mut deferred {
+            self.stacks.bands.push(Band::Card);
+            for (_, child) in &mut deferred {
                 child.paint(self, cx);
             }
-            self.bands.pop();
+            self.stacks.bands.pop();
         }
         let tooltip = self.next.tooltip.take().filter(|_| self.prompt.is_none());
         if let Some(request) = tooltip {
-            self.bands.push(Band::Overlay);
+            self.stacks.bands.push(Band::Overlay);
             self.paint_tooltip(request, cx);
-            self.bands.pop();
+            self.stacks.bands.pop();
         }
         self.finish_frame(cx)
     }
@@ -818,19 +790,16 @@ impl Window {
     }
 
     pub fn hits_at(&self, position: Point<Pixels>) -> Vec<HitboxId> {
-        hit_test(&self.rendered.hitboxes, position).0
+        let mut hits = Vec::new();
+        hit_test(&self.rendered.hitboxes, position, &mut hits);
+        hits
     }
 
     fn update_hit_test(&mut self) {
-        let HitTest {
-            hovered,
-            scrollable,
-        } = &mut self.hit_test;
-        hit_test_into(
+        hit_test(
             &self.rendered.hitboxes,
             self.mouse_position,
-            hovered,
-            scrollable,
+            &mut self.hit_test,
         );
         if let Some(Some(named)) = &self.access_press {
             let on_its_line = |id: &HitboxId| {
@@ -839,7 +808,7 @@ impl Window {
                     .and_then(|h| h.element.as_ref())
                     .is_none_or(|e| e.0.starts_with(&named.0) || named.0.starts_with(&e.0))
             };
-            hovered.retain(on_its_line);
+            self.hit_test.retain(on_its_line);
         }
     }
 
@@ -848,7 +817,7 @@ impl Window {
             .cursors
             .iter()
             .rev()
-            .find(|(id, _)| self.hit_test.hovered.contains(id))
+            .find(|(id, _)| self.hit_test.contains(id))
             .map(|(_, style)| *style)
             .unwrap_or_default()
     }
@@ -884,7 +853,7 @@ impl Window {
         let placed = view.map(|view| Placed {
             view,
             view_stack: self.view_stack.clone(),
-            prepaint: self.stacks(),
+            prepaint: self.stacks.clone(),
             paint: Stacks::default(),
             dispatch_parent: Cell::new(None),
             access_parent: Cell::new(None),
@@ -900,28 +869,6 @@ impl Window {
         );
     }
 
-    fn stacks(&self) -> Stacks {
-        Stacks {
-            offsets: self.offsets.clone(),
-            masks: self.masks.clone(),
-            opacities: self.opacities.clone(),
-            bands: self.bands.clone(),
-            text_styles: self.text_styles.clone(),
-            id_stack: self.id_stack.clone(),
-        }
-    }
-
-    fn swap_stacks(&mut self, stacks: Stacks) -> Stacks {
-        Stacks {
-            offsets: std::mem::replace(&mut self.offsets, stacks.offsets),
-            masks: std::mem::replace(&mut self.masks, stacks.masks),
-            opacities: std::mem::replace(&mut self.opacities, stacks.opacities),
-            bands: std::mem::replace(&mut self.bands, stacks.bands),
-            text_styles: std::mem::replace(&mut self.text_styles, stacks.text_styles),
-            id_stack: std::mem::replace(&mut self.id_stack, stacks.id_stack),
-        }
-    }
-
     pub(crate) fn end_view_prepaint(&mut self, id: EntityId) {
         let end = self.next.hitboxes.len();
         if let Some(open) = self.open_views.get_mut(&id) {
@@ -935,7 +882,7 @@ impl Window {
             .open_views
             .get(&id)
             .is_some_and(|open| open.placed.is_some())
-            .then(|| self.stacks());
+            .then(|| self.stacks.clone());
         let (dispatch, access) = (
             self.dispatch_stack.last().copied(),
             self.access_stack.last().copied(),
@@ -955,14 +902,9 @@ impl Window {
             return;
         };
         let start = open.paint.unwrap_or_else(|| self.mark());
-        let end = self.mark();
         let ranges = Ranges {
-            scene: start.scene.start..end.scene.end,
             hitboxes: open.hitboxes,
-            mouse: start.mouse.start..end.mouse.end,
-            dispatch: start.dispatch.start..end.dispatch.end,
-            cursors: start.cursors.start..end.cursors.end,
-            access: start.access.start..end.access.end,
+            ..in_place::span(&start, &self.mark())
         };
         let parent = self.view_stack.last().copied();
         let accessed = self.pending_access.remove(&id).unwrap_or_default();
@@ -978,17 +920,6 @@ impl Window {
                 states,
             },
         );
-    }
-
-    fn nested_in(&self, view: EntityId, ancestor: EntityId) -> bool {
-        let mut at = self.rendered.views.get(&view).and_then(|e| e.parent);
-        while let Some(v) = at {
-            if v == ancestor {
-                return true;
-            }
-            at = self.rendered.views.get(&v).and_then(|e| e.parent);
-        }
-        false
     }
 
     pub(crate) fn access_id(&self, id: &GlobalElementId) -> String {
@@ -1008,7 +939,7 @@ impl Window {
     }
 
     fn global_id(&mut self) -> GlobalElementId {
-        let path = self.id_stack.as_slice();
+        let path = self.stacks.id_stack.as_slice();
         if let Some(found) = self.global_ids.get(path) {
             return GlobalElementId(found.clone());
         }
@@ -1027,33 +958,29 @@ impl Window {
     ) -> R {
         match id {
             Some(id) => {
-                self.id_stack.push(id);
+                self.stacks.id_stack.push(id);
                 let global = self.global_id();
                 let out = f(Some(&global), self);
-                self.id_stack.pop();
+                self.stacks.id_stack.pop();
                 out
             }
             None => f(None, self),
         }
     }
 
-    pub fn with_id<R>(&mut self, id: impl Into<ElementId>, f: impl FnOnce(&mut Window) -> R) -> R {
-        self.with_global_id_opt(Some(id.into()), |_, w| f(w))
-    }
-
     pub fn element_offset(&self) -> Point<Pixels> {
-        self.offsets.last().copied().unwrap_or_default()
+        self.stacks.offsets.last().copied().unwrap_or_default()
     }
 
     pub(crate) fn with_band<R>(&mut self, band: Band, f: impl FnOnce(&mut Self) -> R) -> R {
-        self.bands.push(band);
+        self.stacks.bands.push(band);
         let out = f(self);
-        self.bands.pop();
+        self.stacks.bands.pop();
         out
     }
 
-    pub(crate) fn defer_draw(&mut self, child: AnyElement, origin: Point<Pixels>, priority: usize) {
-        self.deferred_draws.push((priority, origin, child));
+    pub(crate) fn defer_draw(&mut self, child: AnyElement, origin: Point<Pixels>) {
+        self.deferred_draws.push((origin, child));
     }
 
     pub fn with_absolute_element_offset<R>(
@@ -1061,9 +988,9 @@ impl Window {
         offset: Point<Pixels>,
         f: impl FnOnce(&mut Window) -> R,
     ) -> R {
-        self.offsets.push(offset);
+        self.stacks.offsets.push(offset);
         let out = f(self);
-        self.offsets.pop();
+        self.stacks.offsets.pop();
         out
     }
 
@@ -1072,11 +999,7 @@ impl Window {
         offset: Point<Pixels>,
         f: impl FnOnce(&mut Window) -> R,
     ) -> R {
-        let at = self.element_offset() + offset;
-        self.offsets.push(at);
-        let out = f(self);
-        self.offsets.pop();
-        out
+        self.with_absolute_element_offset(self.element_offset() + offset, f)
     }
 
     pub fn request_layout(
@@ -1122,7 +1045,7 @@ impl Window {
     }
 
     pub fn content_mask(&self) -> ContentMask {
-        self.masks.last().copied().unwrap_or(ContentMask {
+        self.stacks.masks.last().copied().unwrap_or(ContentMask {
             bounds: Bounds::new(Point::default(), self.viewport),
         })
     }
@@ -1137,9 +1060,9 @@ impl Window {
                 let mask = ContentMask {
                     bounds: mask.bounds.intersect(&self.content_mask().bounds),
                 };
-                self.masks.push(mask);
+                self.stacks.masks.push(mask);
                 let out = f(self);
-                self.masks.pop();
+                self.stacks.masks.pop();
                 out
             }
             None => f(self),
@@ -1147,16 +1070,16 @@ impl Window {
     }
 
     pub(crate) fn element_opacity(&self) -> f32 {
-        self.opacities.last().copied().unwrap_or(1.)
+        self.stacks.opacities.last().copied().unwrap_or(1.)
     }
 
     pub fn with_opacity<R>(&mut self, opacity: Option<f32>, f: impl FnOnce(&mut Window) -> R) -> R {
         match opacity {
             Some(o) => {
-                let o = o * self.opacities.last().copied().unwrap_or(1.);
-                self.opacities.push(o);
+                let o = o * self.stacks.opacities.last().copied().unwrap_or(1.);
+                self.stacks.opacities.push(o);
                 let out = f(self);
-                self.opacities.pop();
+                self.stacks.opacities.pop();
                 out
             }
             None => f(self),
@@ -1165,7 +1088,7 @@ impl Window {
 
     pub fn text_style(&self) -> TextStyle {
         let mut style = TextStyle::default();
-        for s in &self.text_styles {
+        for s in &self.stacks.text_styles {
             style.refine(s);
         }
         style
@@ -1178,9 +1101,9 @@ impl Window {
     ) -> R {
         match style {
             Some(style) => {
-                self.text_styles.push(style);
+                self.stacks.text_styles.push(style);
                 let out = f(self);
-                self.text_styles.pop();
+                self.stacks.text_styles.pop();
                 out
             }
             None => f(self),
@@ -1195,8 +1118,8 @@ impl Window {
             bounds,
             content_mask: self.content_mask(),
             behavior,
-            element: (!self.id_stack.is_empty()).then(|| self.global_id()),
-            band: self.bands.last().copied().unwrap_or_default(),
+            element: (!self.stacks.id_stack.is_empty()).then(|| self.global_id()),
+            band: self.stacks.bands.last().copied().unwrap_or_default(),
         };
         self.next.hitboxes.push(hitbox.clone());
         hitbox
@@ -1215,7 +1138,7 @@ impl Window {
         let index = self.next.access.len();
         self.next.access.push(AccessNode {
             parent: self.access_stack.last().copied(),
-            band: self.bands.last().copied().unwrap_or_default(),
+            band: self.stacks.bands.last().copied().unwrap_or_default(),
             ..node
         });
         self.access_stack.push(index);
@@ -1266,9 +1189,9 @@ impl Window {
         init: impl FnOnce(&mut Window, &mut App) -> S,
     ) -> Entity<S> {
         let key = key.into();
-        self.id_stack.push(key);
+        self.stacks.id_stack.push(key);
         let global = self.global_id();
-        self.id_stack.pop();
+        self.stacks.id_stack.pop();
         self.with_element_state::<Entity<S>, _>(&global, |state, window| {
             let entity = state.unwrap_or_else(|| {
                 let value = init(window, cx);
@@ -1288,38 +1211,15 @@ impl Window {
     }
 }
 
-fn hit_test(hitboxes: &[Hitbox], position: Point<Pixels>) -> (Vec<HitboxId>, Vec<HitboxId>) {
-    let mut hovered = Vec::new();
-    let mut scrollable = Vec::new();
-    hit_test_into(hitboxes, position, &mut hovered, &mut scrollable);
-    (hovered, scrollable)
-}
-
-fn hit_test_into(
-    hitboxes: &[Hitbox],
-    position: Point<Pixels>,
-    hovered: &mut Vec<HitboxId>,
-    scrollable: &mut Vec<HitboxId>,
-) {
-    hovered.clear();
-    scrollable.clear();
-    let mut blocked = false;
-    let top_first = [Band::Card, Band::Overlay, Band::Panel, Band::Canvas];
-    'bands: for band in top_first {
+fn hit_test(hitboxes: &[Hitbox], position: Point<Pixels>, hits: &mut Vec<HitboxId>) {
+    hits.clear();
+    for band in [Band::Card, Band::Overlay, Band::Panel, Band::Canvas] {
         for hitbox in hitboxes.iter().rev().filter(|hitbox| hitbox.band == band) {
-            let inside =
-                hitbox.content_mask.bounds.contains(&position) && hitbox.bounds.contains(&position);
-            if !inside {
-                continue;
-            }
-            if !blocked {
-                hovered.push(hitbox.id);
-            }
-            scrollable.push(hitbox.id);
-            match hitbox.behavior {
-                HitboxBehavior::Normal => {}
-                HitboxBehavior::BlockMouseExceptScroll => blocked = true,
-                HitboxBehavior::BlockMouse => break 'bands,
+            if hitbox.content_mask.bounds.contains(&position) && hitbox.bounds.contains(&position) {
+                hits.push(hitbox.id);
+                if hitbox.behavior == HitboxBehavior::BlockMouse {
+                    return;
+                }
             }
         }
     }

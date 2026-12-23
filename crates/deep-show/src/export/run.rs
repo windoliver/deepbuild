@@ -1,5 +1,6 @@
 use super::*;
 use crate::scene3d::look::EXPORT_IN_HELD;
+use deep_canvas::document::entries_in;
 
 impl Hub<'_> {
     /// `export` with an `out`: the job checked, the readiness gate passed before anything is
@@ -212,12 +213,7 @@ impl Hub<'_> {
             return Err(r);
         }
         // Rates, and what the check refuses before anything is drawn.
-        let (p, q) = job
-            .frame_rate
-            .or_else(|| doc.get("transport").and_then(frame_rate_of))
-            .unwrap_or((60, 1));
-        let frame = clock::frame_length(p, q)
-            .map_err(|why| json!({"code": "bad_rate", "frame_rate": [p, q], "why": why}))?;
+        let ((p, q), frame) = super::grid_of(job.frame_rate, &doc)?;
         let tc = timecode::of_rate(p, q, job.drop_frame).map_err(|why| {
             json!({"code": "drop_frame_rate", "frame_rate": format!("{p}/{q}"), "why": format!("drop_frame: {why}")})
         })?;
@@ -1002,11 +998,7 @@ impl Hub<'_> {
     /// The readiness gate: every strip's asset, and every asset an item probes, in the store;
     /// the first missing one named, with the strip's start.
     pub(super) fn ready(&mut self, doc: &mut Value) -> Result<(), Value> {
-        let strips: Vec<(String, String, Option<i64>)> = doc
-            .get("strips")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
+        let strips: Vec<(String, String, Option<i64>)> = entries_in(doc.get("strips"))
             .filter_map(|(id, s)| {
                 let sha = deep_canvas_media::doc::strip_asset(s)?.to_string();
                 Some((

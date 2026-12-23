@@ -1,6 +1,6 @@
 use serde_json::{json, Value};
 
-use super::fixtures::{articulated, dynamic, fixture, floor, material, world, HZ};
+use super::fixtures::{articulated, dynamic, fixture, floor, material, reads, with, world, HZ};
 use super::{Fixture, Measure, Tolerance};
 use deep_canvas::ops;
 
@@ -22,16 +22,13 @@ fn torque_couple_track(body: &str, centre: [f64; 3], steps: u64) -> Value {
 
 fn weightless_ball_world(centre: [f64; 3], parts: Value) -> Value {
     let moments = json!({"inertia": [INERTIA_KG_M2, INERTIA_KG_M2, INERTIA_KG_M2]});
-    let mut w = world(
+    let w = world(
         json!({"gravity": [0, 0, 0], "contact_materials": {"m": material(0.0, 0.0)},
                              "shapes": {"ball": {"kind": "sphere", "radius": 0.5}},
                              "bodies": {"ball": dynamic("ball", "m", centre, moments)},
                              "inputs": {"turn": {"kind": "poke", "targets": ["ball"]}}}),
     );
-    for (k, v) in parts.as_object().into_iter().flatten() {
-        w[k] = v.clone();
-    }
-    w
+    with(w, parts)
 }
 
 fn spin_up() -> Fixture {
@@ -39,17 +36,8 @@ fn spin_up() -> Fixture {
         [0.0; 3],
         json!({"outputs": {"spin": {"from": "ball", "read": "angular_velocity"}}}),
     );
-    let mut f = fixture(
-        "spin_up",
-        w,
-        120,
-        Measure::Read {
-            output: "spin",
-            step: 120,
-        },
-        ops::deg(TORQUE_NM / INERTIA_KG_M2),
-        Tolerance::Relative(0.01),
-    );
+    let answer = ops::deg(TORQUE_NM / INERTIA_KG_M2);
+    let mut f = reads("spin_up", w, 120, "spin", answer, 0.01);
     f.track = torque_couple_track("ball", [0.0; 3], 120);
     f
 }
@@ -66,61 +54,38 @@ fn rolling_without_slipping() -> Fixture {
     let w = world(json!({"contact_materials": {"m": material(0.5, 0.0)},
                          "shapes": {"ball": {"kind": "sphere", "radius": 0.5}, "floor": {"kind": "box", "half": [10, 0.1, 10]}},
                          "bodies": {"floor": floor("m"), "ball": ball}, "outputs": {"ratio": ratio}}));
-    fixture(
-        "rolling_without_slipping",
-        w,
-        120,
-        Measure::Read {
-            output: "ratio",
-            step: 120,
-        },
-        1.0,
-        Tolerance::Relative(0.02),
-    )
+    reads("rolling_without_slipping", w, 120, "ratio", 1.0, 0.02)
+}
+
+fn motor_speed(
+    name: &str,
+    (id, joint): (&str, Value),
+    (body, half): (&str, [f64; 3]),
+    at: [f64; 3],
+    answer: f64,
+) -> Fixture {
+    let w = world(
+        json!({"contact_materials": {"m": material(0.0, 0.0)}, "shapes": {body: {"kind": "box", "half": half}},
+                         "bodies": {body: dynamic(body, "m", at, json!({}))}, "joints": {id: joint},
+                         "outputs": {"speed": {"from": id, "read": "joint_velocity"}}}),
+    );
+    reads(name, w, 60, "speed", answer, 0.01)
 }
 
 fn hinge_motor_speed() -> Fixture {
     let motor = json!({"mode": "velocity", "target": 90, "max_torque": 1000, "hz": 10});
     let joint = json!({"kind": "hinge", "a": "world", "b": "bar", "motor": motor,
                        "frame_a": {"anchor": [0, 2, 0], "axis": [0, 1, 0]}, "frame_b": {"anchor": [-0.5, 0, 0], "axis": [0, 1, 0]}});
-    let w = world(
-        json!({"contact_materials": {"m": material(0.0, 0.0)}, "shapes": {"bar": {"kind": "box", "half": [0.5, 0.05, 0.05]}},
-                         "bodies": {"bar": dynamic("bar", "m", [0.5, 2.0, 0.0], json!({}))}, "joints": {"pin": joint},
-                         "outputs": {"speed": {"from": "pin", "read": "joint_velocity"}}}),
-    );
-    fixture(
-        "hinge_motor_speed",
-        w,
-        60,
-        Measure::Read {
-            output: "speed",
-            step: 60,
-        },
-        90.0,
-        Tolerance::Relative(0.01),
-    )
+    let (bar, at) = (("bar", [0.5, 0.05, 0.05]), [0.5, 2.0, 0.0]);
+    motor_speed("hinge_motor_speed", ("pin", joint), bar, at, 90.0)
 }
 
 fn slider_motor_speed() -> Fixture {
     let motor = json!({"mode": "velocity", "target": 1.5, "max_force": 1000, "hz": 10});
     let joint = json!({"kind": "slider", "a": "world", "b": "car", "motor": motor,
                        "frame_a": {"anchor": [0, 2, 0], "axis": [1, 0, 0]}, "frame_b": {"anchor": [0, 0, 0], "axis": [1, 0, 0]}});
-    let w = world(
-        json!({"contact_materials": {"m": material(0.0, 0.0)}, "shapes": {"car": {"kind": "box", "half": [0.1, 0.1, 0.1]}},
-                         "bodies": {"car": dynamic("car", "m", [0.0, 2.0, 0.0], json!({}))}, "joints": {"rail": joint},
-                         "outputs": {"speed": {"from": "rail", "read": "joint_velocity"}}}),
-    );
-    fixture(
-        "slider_motor_speed",
-        w,
-        60,
-        Measure::Read {
-            output: "speed",
-            step: 60,
-        },
-        1.5,
-        Tolerance::Relative(0.01),
-    )
+    let (car, at) = (("car", [0.1, 0.1, 0.1]), [0.0, 2.0, 0.0]);
+    motor_speed("slider_motor_speed", ("rail", joint), car, at, 1.5)
 }
 
 fn hinge_speed_crossing() -> Fixture {

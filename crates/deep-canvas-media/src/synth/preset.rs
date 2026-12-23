@@ -3,6 +3,7 @@
 //! stated cost per voice, compiled once into a flat program in evaluation order. A cycle may pass
 //! only through a wet delay of at least one block, which the program reads from its past.
 
+use deep_canvas::document::elements_in;
 use serde_json::{Map, Value};
 
 use crate::eq;
@@ -269,13 +270,7 @@ impl Preset {
         let mut ins = vec![Vec::new(); ids.len()];
         let mut mods = vec![Vec::new(); ids.len()];
         let mut edges = Vec::new();
-        for (index, e) in o
-            .get("edges")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .enumerate()
-        {
+        for (index, e) in elements_in(o.get("edges")).enumerate() {
             let here = format!("edges/{index}");
             let part = |i: usize| e.get(i).and_then(Value::as_str);
             let (Some(f), Some(t), Some(input)) = (part(0), part(1), part(2)) else {

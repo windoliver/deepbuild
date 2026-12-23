@@ -26,8 +26,9 @@ use std::sync::Arc;
 use serde_json::{json, Map, Value};
 
 use crate::area::{held, within, Area};
+use crate::camera::three;
 use crate::camera::{Offsets, Pivot, Pose, Projector, Refused, Rig, Spec};
-use crate::document::member;
+use crate::document::{elements_in, entries_in, member};
 use crate::kinds::with_defaults;
 
 mod axes;
@@ -401,19 +402,17 @@ fn distance(a: [f64; 2], b: [f64; 2]) -> f64 {
     crate::ops::hypot(a[0] - b[0], a[1] - b[1])
 }
 
-/// Three numbers of `value`, or `None`.
-fn three(value: Option<&Value>) -> Option<[f64; 3]> {
-    let a = value?.as_array().filter(|a| a.len() == 3)?;
-    Some([a[0].as_f64()?, a[1].as_f64()?, a[2].as_f64()?])
-}
-
 /// The items a press can hit, in the order they stack, bottom first: in a flat view those with
 /// a `params.box` offset by `at.pos`; in 3D a solid's box of its `params.size`, a line through
 /// its `params.points` and a point or a label at its position, each with its parents' positions
 /// added.
 fn targets(doc: &Value, flat: bool) -> Vec<Target> {
     let items = member(doc, "items").and_then(Value::as_object);
-    let pos = |item: &Value| three(member(item, "at").and_then(|a| member(a, "pos")));
+    let pos = |item: &Value| {
+        member(item, "at")
+            .and_then(|a| member(a, "pos"))
+            .and_then(three)
+    };
     let mut out: Vec<Target> = items
         .into_iter()
         .flatten()
@@ -451,13 +450,11 @@ fn targets(doc: &Value, flat: bool) -> Vec<Target> {
                     up = member(p, "parent").and_then(Value::as_str);
                 }
                 let size = params.and_then(|p| member(p, "size"));
-                let size = three(size).or_else(|| size?.as_f64().map(|s| [s; 3]));
-                let points: Vec<[f64; 3]> = params
-                    .and_then(|p| member(p, "points"))
-                    .and_then(Value::as_array)
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|q| three(Some(q)))
+                let size = size
+                    .and_then(three)
+                    .or_else(|| size?.as_f64().map(|s| [s; 3]));
+                let points: Vec<[f64; 3]> = elements_in(params.and_then(|p| member(p, "points")))
+                    .filter_map(three)
                     .map(|q| [0, 1, 2].map(|k| q[k] + centre[k]))
                     .collect();
                 match (points.len() >= 2, size) {
@@ -709,10 +706,7 @@ impl Scope {
         let changed = before.map(|b| diff(b, doc)).unwrap_or_default();
         let roles: Map<String, Value> = match self.view.lens {
             None => Map::new(),
-            Some(lens) => member(doc, "items")
-                .and_then(Value::as_object)
-                .into_iter()
-                .flatten()
+            Some(lens) => entries_in(member(doc, "items"))
                 .map(|(id, item)| {
                     let role = match lens {
                         Lens::Changed if changed.contains_key(id) => "accent",
@@ -746,10 +740,7 @@ impl Scope {
     /// a digest of a record state a selected item shows (`verdict.made`'s `key.state_digests`,
     /// by the handle a bound value reads), in ID order.
     pub fn stale_if_changed(&self, doc: &Value, verdicts: &Map<String, Value>) -> Vec<String> {
-        let handles: Vec<&str> = member(doc, "bound_values")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
+        let handles: Vec<&str> = entries_in(member(doc, "bound_values"))
             .filter(|(_, b)| {
                 let target = member(b, "target").and_then(Value::as_str).unwrap_or("");
                 self.selection
@@ -939,12 +930,7 @@ impl Scope {
             .into_iter()
             .map(|set| (set, Some(READING.to_string())))
             .collect();
-        for control in member(doc, "controls")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-            .map(|(k, _)| k)
-        {
+        for control in entries_in(member(doc, "controls")).map(|(k, _)| k) {
             out.push((control.clone(), None));
             out.extend(
                 targets
@@ -1411,10 +1397,7 @@ impl Scope {
         let changed = before.map(|b| diff(b, doc));
         let hidden = self.hidden(doc);
         let lens = self.view.lens.map(|lens| {
-            let items = member(doc, "items").and_then(Value::as_object);
-            let key: Map<String, Value> = items
-                .into_iter()
-                .flatten()
+            let key: Map<String, Value> = entries_in(member(doc, "items"))
                 .filter(|(id, item)| {
                     hidden.binary_search(id).is_err()
                         && member(item, "kind").and_then(Value::as_str) != Some("camera@1")

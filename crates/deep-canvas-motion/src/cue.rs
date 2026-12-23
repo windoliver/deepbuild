@@ -15,21 +15,19 @@ use crate::doc::{Marker, Refused};
 use crate::tempo::Tempo;
 
 fn blocked(id: &str, why: String) -> Refused {
-    Refused {
-        code: "cue_blocked",
-        path: format!("cue_align/{id}"),
-        detail: Some(Box::new(
-            json!({"cue": id, "verdict": "BLOCKED", "why": why}),
-        )),
-    }
+    Refused::with(
+        "cue_blocked",
+        format!("cue_align/{id}"),
+        json!({"cue": id, "verdict": "BLOCKED", "why": why}),
+    )
 }
 
 fn bad(id: &str, field: &str) -> Refused {
-    Refused {
-        code: "bad_doc",
-        path: format!("cue_align/{id}/{field}"),
-        detail: Some(Box::new(json!({"cue": id}))),
-    }
+    Refused::with(
+        "bad_doc",
+        format!("cue_align/{id}/{field}"),
+        json!({"cue": id}),
+    )
 }
 
 /// A flick span: a time literal (seconds or frames, signed) or a whole number of flicks.
@@ -70,11 +68,7 @@ pub fn align(
         return Ok((pins, moved));
     };
     let Value::Object(cues) = cues else {
-        return Err(Refused {
-            code: "bad_doc",
-            path: "cue_align".into(),
-            detail: None,
-        });
+        return Err(Refused::new("bad_doc", "cue_align"));
     };
     // Anchors are the markers as written, never another cue's marker, so no cue chases another.
     let cued: Vec<&str> = cues

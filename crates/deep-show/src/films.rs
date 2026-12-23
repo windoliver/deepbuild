@@ -37,6 +37,17 @@ struct Exposure {
     blur: Option<(i64, u32)>,
 }
 
+pub(crate) fn add_lists(form: &mut Value, lists: serde_json::Map<String, Value>) {
+    if let Some(doc) = form.as_object_mut() {
+        let occ = doc
+            .entry("occurrences")
+            .or_insert_with(|| Value::Object(serde_json::Map::new()));
+        if let Some(occ) = occ.as_object_mut() {
+            occ.extend(lists);
+        }
+    }
+}
+
 impl Hub<'_> {
     fn planted_named(&self, name: &str) -> bool {
         self.scenario.module_planted.as_deref() == Some(name)
@@ -101,14 +112,7 @@ impl Hub<'_> {
         if lists.is_empty() {
             return;
         }
-        if let Some(doc) = form.as_object_mut() {
-            let occ = doc
-                .entry("occurrences")
-                .or_insert_with(|| Value::Object(serde_json::Map::new()));
-            if let Some(occ) = occ.as_object_mut() {
-                occ.extend(lists);
-            }
-        }
+        add_lists(form, lists);
     }
 
     /// The look's boil for `doc`, when its look defines one.
@@ -187,13 +191,8 @@ impl Hub<'_> {
             let sides = program
                 .as_deref()
                 .and_then(|p| crate::film::sides(p, drawn, t, reduced));
-            let rgba = match &sides {
-                Some(s) => self
-                    .film_rgba(&painted, Some(px), s, drawn, (true, None))
-                    .map(|r| r.0),
-                None => (self.canonical_rgba(&painted, drawn, Some(px), true)).map(|r| r.0),
-            };
-            let Ok(rgba) = rgba else { continue };
+            let shown = self.shown_rgba(&painted, Some(px), sides.as_ref(), drawn);
+            let Ok((rgba, ..)) = shown else { continue };
             let lit: Vec<f32> = rgba
                 .as_chunks::<4>()
                 .0

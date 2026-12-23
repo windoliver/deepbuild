@@ -4,10 +4,10 @@
 //! (`test-debug-alt`) gives it another digest (`test-debug-digest`). Neither is in a shipped build.
 //! Its helpers build #387's `test.accent` and #857's `test.serial` and `test.racy` too.
 
-use deep_canvas::kinds::{Entry, Param, ParamType, Version};
+use deep_canvas::kinds::{Entry, Param};
 #[cfg(any(feature = "test-json", feature = "test-debug-digest"))]
 use deep_canvas::registry::Module;
-use deep_canvas::registry::{Manifest, Range, Registrar, Semver};
+use deep_canvas::registry::{Manifest, Registrar};
 use serde_json::Value;
 
 /// #421's planted implementation of scene3d@1, `scene3d.tie_by_order`: the shipped module
@@ -77,50 +77,15 @@ pub(crate) fn actions_reads_logic_array() -> deep_canvas::registry::Module {
 /// A test module's manifest: version 1.0.0, any core, under its feature.
 pub(crate) fn test_manifest(name: &str, feature: &str) -> Manifest {
     Manifest {
-        name: name.into(),
-        version: Semver {
-            major: 1,
-            minor: 0,
-            patch: 0,
-        },
-        core: Range::parse("*").expect("a range"),
-        depends_on: Default::default(),
         feature: feature.into(),
-        license: "Apache-2.0".into(),
-        implements: format!("{name}@1"),
-        implementation: deep_canvas::registry::Implementation::reference(
-            name,
-            Semver::parse("1.0.0").expect("a version"),
-        ),
+        ..Manifest::first(name, &[], &[])
     }
 }
 
 /// Registers a test kind `test.<name>@1` with a box, drawn as `rect@1`.
 pub(crate) fn boxed_kind(r: &mut Registrar, name: &'static str) {
-    r.kind(
-        Entry {
-            family: "test",
-            name,
-            versions: vec![Version {
-                major: 1,
-                minor: 0,
-                params: vec![Param {
-                    name: "box",
-                    ty: ParamType::Json("[x, y, w, h]"),
-                    unit: "",
-                    default: Value::Null,
-                    min: None,
-                    max: None,
-                    minor: 0,
-                    module: "",
-                    operator: "",
-                }],
-            }],
-            migrations: vec![],
-        },
-        &[],
-        "rect@1",
-    );
+    let boxed = Param::json("box", "[x, y, w, h]", Value::Null);
+    r.kind(Entry::first("test", name, vec![boxed]), &[], "rect@1");
 }
 
 pub(crate) fn of_kind(item: &Value, kind: &str) -> bool {

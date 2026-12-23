@@ -194,18 +194,14 @@ fn channel(
     match t.get(name).map(Value::as_f64) {
         Some(Some(v)) if v.is_finite() => Ok(v),
         Some(_) => refuse("bad_transform", format!("{path}/{name}")),
-        None => default.ok_or(Refused {
-            code: "bad_transform",
-            path: format!("{path}/{name}"),
-        }),
+        None => default.ok_or(Refused::new("bad_transform", format!("{path}/{name}"))),
     }
 }
 
 fn name_of<'a>(t: &'a Map<String, Value>, field: &str, path: &str) -> Result<&'a str, Refused> {
-    t.get(field).and_then(Value::as_str).ok_or(Refused {
-        code: "bad_transform",
-        path: format!("{path}/{field}"),
-    })
+    t.get(field)
+        .and_then(Value::as_str)
+        .ok_or(Refused::new("bad_transform", format!("{path}/{field}")))
 }
 
 /// A numeric column of `rows`, or a refusal naming it.
@@ -843,10 +839,7 @@ mod tests {
 
     #[test]
     fn an_anchor_slot_that_names_its_decimals_never_shows_minus_zero_or_inf() {
-        let column = |v: &[f64]| {
-            let bytes: Vec<u8> = v.iter().flat_map(|x| x.to_le_bytes()).collect();
-            json!({"dtype": "f64", "len": v.len(), "data": deep_canvas::base64::encode(&bytes)})
-        };
+        let column = deep_canvas::columns::f64_column;
         let shown = |by: f64, template: &str| {
             let doc = json!({"items": {
                 "race": {"kind": "marks@1", "params": {

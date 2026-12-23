@@ -4,6 +4,7 @@
 //! module reads it from the core, and adds the structural steps (#483), which it registers in
 //! `gpu.step@1` before the seal with their fixtures and twins ([`structural_entries`]).
 
+use deep_canvas::steps::kinds_of;
 pub use deep_canvas::steps::{Def, ALL, COMPUTE, MATERIAL, PASS, TABLE, VERSION};
 use serde_json::{json, Value};
 
@@ -106,14 +107,6 @@ pub fn multi_dispatch(name: &str) -> bool {
     matches!(name, "sort_by_key@1" | "scan@1" | "compact@1")
 }
 
-fn kinds(bits: u8) -> Vec<&'static str> {
-    [(MATERIAL, "material"), (PASS, "pass"), (COMPUTE, "compute")]
-        .into_iter()
-        .filter(|(b, _)| bits & b != 0)
-        .map(|(_, k)| k)
-        .collect()
-}
-
 /// Each structural step's exactness fixture and its planted twin, which the fixture refuses.
 fn fixture(name: &str) -> (Value, &'static str) {
     let ix = |n: u32| json!({"buf": (0..n).collect::<Vec<_>>()});
@@ -171,7 +164,7 @@ pub fn structural_entries() -> Vec<(&'static str, Value)> {
             (
                 d.name,
                 json!({
-                    "signature": {"ports": d.ports, "kinds": kinds(d.kinds)},
+                    "signature": {"ports": d.ports, "kinds": kinds_of(d.kinds)},
                     "weight": d.weight, "fetches": d.fetches, "exact": d.exact,
                     "impl": {"base": d.name},
                     "fixture": fixture,

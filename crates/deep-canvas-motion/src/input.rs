@@ -30,6 +30,12 @@ impl Entry {
     }
 }
 
+pub(crate) fn entries_of<'a>(track: &'a [Entry], control: &str) -> Vec<&'a Entry> {
+    let mut entries: Vec<&Entry> = track.iter().filter(|e| e.control == control).collect();
+    entries.sort_by_key(|e| e.key());
+    entries
+}
+
 /// One move toward a new target: from the value shown at `t` to `to`, over `span` by `ease`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Change {

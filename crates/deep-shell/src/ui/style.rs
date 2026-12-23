@@ -38,8 +38,6 @@ pub enum FlexDirection {
     #[default]
     Row,
     Column,
-    RowReverse,
-    ColumnReverse,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -54,8 +52,6 @@ pub enum Align {
     Start,
     End,
     Center,
-    Baseline,
-    Stretch,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -64,8 +60,6 @@ pub enum Justify {
     End,
     Center,
     Between,
-    Around,
-    Evenly,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -87,31 +81,18 @@ pub enum WhiteSpace {
 pub enum CursorStyle {
     #[default]
     Arrow,
-    PointingHand,
     IBeam,
-    ResizeLeftRight,
-    ResizeUpDown,
     ResizeColumn,
-    ResizeRow,
-    OperationNotAllowed,
-    Crosshair,
-    ClosedHand,
-    OpenHand,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, PartialOrd, Default)]
 pub struct FontWeight(pub f32);
 
 impl FontWeight {
-    pub const THIN: FontWeight = FontWeight::new(100);
-    pub const EXTRA_LIGHT: FontWeight = FontWeight::new(200);
-    pub const LIGHT: FontWeight = FontWeight::new(300);
     pub const NORMAL: FontWeight = FontWeight::new(400);
     pub const MEDIUM: FontWeight = FontWeight::new(500);
     pub const SEMIBOLD: FontWeight = FontWeight::new(600);
     pub const BOLD: FontWeight = FontWeight::new(700);
-    pub const EXTRA_BOLD: FontWeight = FontWeight::new(800);
-    pub const BLACK: FontWeight = FontWeight::new(900);
 
     pub const fn new(weight: u16) -> FontWeight {
         FontWeight(weight as f32)
@@ -212,7 +193,6 @@ pub struct Style {
     pub align_self: Option<Align>,
     pub align_content: Option<Align>,
     pub justify_content: Option<Justify>,
-    pub aspect_ratio: Option<f32>,
     pub background: Option<Fill>,
     pub border_color: Option<Hsla>,
     pub corner_radii: Corners<Option<AbsoluteLength>>,
@@ -264,7 +244,6 @@ impl Style {
         over(&mut self.align_self, &o.align_self);
         over(&mut self.align_content, &o.align_content);
         over(&mut self.justify_content, &o.justify_content);
-        over(&mut self.aspect_ratio, &o.aspect_ratio);
         over(&mut self.background, &o.background);
         over(&mut self.border_color, &o.border_color);
         over(&mut self.corner_radii.top_left, &o.corner_radii.top_left);
@@ -294,10 +273,6 @@ impl Style {
 
     pub fn scrolls_y(&self) -> bool {
         self.overflow.y == Some(Overflow::Scroll)
-    }
-
-    pub fn scrolls_x(&self) -> bool {
-        self.overflow.x == Some(Overflow::Scroll)
     }
 
     pub fn to_taffy(&self, rem: Pixels) -> taffy::Style {
@@ -335,15 +310,11 @@ impl Style {
             Align::Start => taffy::AlignItems::FLEX_START,
             Align::End => taffy::AlignItems::FLEX_END,
             Align::Center => taffy::AlignItems::CENTER,
-            Align::Baseline => taffy::AlignItems::BASELINE,
-            Align::Stretch => taffy::AlignItems::STRETCH,
         };
         let content = |a: Align| match a {
             Align::Start => taffy::AlignContent::FLEX_START,
             Align::End => taffy::AlignContent::FLEX_END,
             Align::Center => taffy::AlignContent::CENTER,
-            Align::Baseline => taffy::AlignContent::FLEX_START,
-            Align::Stretch => taffy::AlignContent::STRETCH,
         };
         let overflow = |o: Option<Overflow>| match o {
             None | Some(Overflow::Visible) => taffy::Overflow::Visible,
@@ -383,7 +354,6 @@ impl Style {
                 width: lpa(self.max_size.width),
                 height: lpa(self.max_size.height),
             },
-            aspect_ratio: self.aspect_ratio,
             margin: taffy::Rect {
                 left: zero_lpa(self.margin.left),
                 right: zero_lpa(self.margin.right),
@@ -409,8 +379,6 @@ impl Style {
             flex_direction: match self.flex_direction.unwrap_or_default() {
                 FlexDirection::Row => taffy::FlexDirection::Row,
                 FlexDirection::Column => taffy::FlexDirection::Column,
-                FlexDirection::RowReverse => taffy::FlexDirection::RowReverse,
-                FlexDirection::ColumnReverse => taffy::FlexDirection::ColumnReverse,
             },
             flex_wrap: match self.flex_wrap.unwrap_or_default() {
                 FlexWrap::NoWrap => taffy::FlexWrap::NoWrap,
@@ -427,8 +395,6 @@ impl Style {
                 Justify::End => taffy::JustifyContent::FLEX_END,
                 Justify::Center => taffy::JustifyContent::CENTER,
                 Justify::Between => taffy::JustifyContent::SPACE_BETWEEN,
-                Justify::Around => taffy::JustifyContent::SPACE_AROUND,
-                Justify::Evenly => taffy::JustifyContent::SPACE_EVENLY,
             }),
             ..taffy::Style::default()
         }
@@ -452,10 +418,6 @@ pub trait Styled: Sized {
     }
     fn hidden(mut self) -> Self {
         self.style().display = Some(Display::None);
-        self
-    }
-    fn visible(mut self) -> Self {
-        self.style().visibility = Some(Visibility::Visible);
         self
     }
     fn invisible(mut self) -> Self {
@@ -493,12 +455,6 @@ pub trait Styled: Sized {
         self.style().flex_basis = Some(Length::Definite(DefiniteLength::Fraction(0.)));
         self
     }
-    fn flex_auto(mut self) -> Self {
-        self.style().flex_grow = Some(1.);
-        self.style().flex_shrink = Some(1.);
-        self.style().flex_basis = Some(Length::Auto);
-        self
-    }
     fn flex_initial(mut self) -> Self {
         self.style().flex_grow = Some(0.);
         self.style().flex_shrink = Some(1.);
@@ -509,24 +465,8 @@ pub trait Styled: Sized {
         self.style().flex_grow = Some(grow);
         self
     }
-    fn flex_grow_0(mut self) -> Self {
-        self.style().flex_grow = Some(0.);
-        self
-    }
-    fn flex_grow_1(mut self) -> Self {
-        self.style().flex_grow = Some(1.);
-        self
-    }
-    fn flex_shrink(mut self) -> Self {
-        self.style().flex_shrink = Some(1.);
-        self
-    }
     fn flex_shrink_0(mut self) -> Self {
         self.style().flex_shrink = Some(0.);
-        self
-    }
-    fn flex_basis(mut self, basis: impl Into<Length>) -> Self {
-        self.style().flex_basis = Some(basis.into());
         self
     }
     fn items_start(mut self) -> Self {
@@ -541,28 +481,12 @@ pub trait Styled: Sized {
         self.style().align_items = Some(Align::Center);
         self
     }
-    fn items_baseline(mut self) -> Self {
-        self.style().align_items = Some(Align::Baseline);
-        self
-    }
     fn self_start(mut self) -> Self {
         self.style().align_self = Some(Align::Start);
         self
     }
-    fn self_end(mut self) -> Self {
-        self.style().align_self = Some(Align::End);
-        self
-    }
-    fn self_center(mut self) -> Self {
-        self.style().align_self = Some(Align::Center);
-        self
-    }
     fn content_start(mut self) -> Self {
         self.style().align_content = Some(Align::Start);
-        self
-    }
-    fn content_center(mut self) -> Self {
-        self.style().align_content = Some(Align::Center);
         self
     }
     fn justify_start(mut self) -> Self {
@@ -581,23 +505,11 @@ pub trait Styled: Sized {
         self.style().justify_content = Some(Justify::Between);
         self
     }
-    fn justify_around(mut self) -> Self {
-        self.style().justify_content = Some(Justify::Around);
-        self
-    }
     fn overflow_hidden(mut self) -> Self {
         self.style().overflow = Point {
             x: Some(Overflow::Hidden),
             y: Some(Overflow::Hidden),
         };
-        self
-    }
-    fn overflow_x_hidden(mut self) -> Self {
-        self.style().overflow.x = Some(Overflow::Hidden);
-        self
-    }
-    fn overflow_y_hidden(mut self) -> Self {
-        self.style().overflow.y = Some(Overflow::Hidden);
         self
     }
 
@@ -638,20 +550,11 @@ pub trait Styled: Sized {
     fn size_full(self) -> Self {
         self.w_full().h_full()
     }
-    fn w_auto(self) -> Self {
-        self.w(Length::Auto)
-    }
     fn h_auto(self) -> Self {
         self.h(Length::Auto)
     }
     fn size_0(self) -> Self {
         self.w(px(0.)).h(px(0.))
-    }
-    fn w_0(self) -> Self {
-        self.w(px(0.))
-    }
-    fn h_0(self) -> Self {
-        self.h(px(0.))
     }
     fn min_w_0(self) -> Self {
         self.min_w(px(0.))
@@ -659,17 +562,8 @@ pub trait Styled: Sized {
     fn min_h_0(self) -> Self {
         self.min_h(px(0.))
     }
-    fn min_w_full(self) -> Self {
-        self.min_w(full())
-    }
     fn min_h_full(self) -> Self {
         self.min_h(full())
-    }
-    fn max_w_full(self) -> Self {
-        self.max_w(full())
-    }
-    fn max_h_full(self) -> Self {
-        self.max_h(full())
     }
 
     fn inset(mut self, v: impl Into<Length>) -> Self {
@@ -781,17 +675,8 @@ pub trait Styled: Sized {
         self.style().padding.right = Some(v.into());
         self
     }
-    fn p_0(self) -> Self {
-        self.p(px(0.))
-    }
-    fn p_1(self) -> Self {
-        self.p(super::geometry::rems(0.25))
-    }
     fn p_2(self) -> Self {
         self.p(super::geometry::rems(0.5))
-    }
-    fn p_3(self) -> Self {
-        self.p(super::geometry::rems(0.75))
     }
     fn p_4(self) -> Self {
         self.p(super::geometry::rems(1.))
@@ -799,23 +684,8 @@ pub trait Styled: Sized {
     fn px_0(self) -> Self {
         self.px(px(0.))
     }
-    fn px_1(self) -> Self {
-        self.px(super::geometry::rems(0.25))
-    }
     fn px_2(self) -> Self {
         self.px(super::geometry::rems(0.5))
-    }
-    fn px_3(self) -> Self {
-        self.px(super::geometry::rems(0.75))
-    }
-    fn px_4(self) -> Self {
-        self.px(super::geometry::rems(1.))
-    }
-    fn py_1(self) -> Self {
-        self.py(super::geometry::rems(0.25))
-    }
-    fn py_2(self) -> Self {
-        self.py(super::geometry::rems(0.5))
     }
 
     fn gap(mut self, v: impl Into<DefiniteLength>) -> Self {
@@ -826,25 +696,8 @@ pub trait Styled: Sized {
         };
         self
     }
-    fn gap_x(mut self, v: impl Into<DefiniteLength>) -> Self {
-        self.style().gap.width = Some(v.into());
-        self
-    }
-    fn gap_y(mut self, v: impl Into<DefiniteLength>) -> Self {
-        self.style().gap.height = Some(v.into());
-        self
-    }
-    fn gap_1(self) -> Self {
-        self.gap(super::geometry::rems(0.25))
-    }
     fn gap_2(self) -> Self {
         self.gap(super::geometry::rems(0.5))
-    }
-    fn gap_3(self) -> Self {
-        self.gap(super::geometry::rems(0.75))
-    }
-    fn gap_4(self) -> Self {
-        self.gap(super::geometry::rems(1.))
     }
 
     fn bg(mut self, fill: impl Into<Fill>) -> Self {
@@ -867,30 +720,13 @@ pub trait Styled: Sized {
     fn border_0(self) -> Self {
         self.border(px(0.))
     }
-    fn border_t(mut self, v: impl Into<AbsoluteLength>) -> Self {
-        self.style().border_widths.top = Some(v.into());
-        self
-    }
     fn border_b(mut self, v: impl Into<AbsoluteLength>) -> Self {
         self.style().border_widths.bottom = Some(v.into());
-        self
-    }
-    fn border_l(mut self, v: impl Into<AbsoluteLength>) -> Self {
-        self.style().border_widths.left = Some(v.into());
         self
     }
     fn border_r(mut self, v: impl Into<AbsoluteLength>) -> Self {
         self.style().border_widths.right = Some(v.into());
         self
-    }
-    fn border_t_1(self) -> Self {
-        self.border_t(px(1.))
-    }
-    fn border_b_1(self) -> Self {
-        self.border_b(px(1.))
-    }
-    fn border_l_1(self) -> Self {
-        self.border_l(px(1.))
     }
     fn border_r_1(self) -> Self {
         self.border_r(px(1.))
@@ -909,14 +745,8 @@ pub trait Styled: Sized {
         };
         self
     }
-    fn rounded_sm(self) -> Self {
-        self.rounded(super::geometry::rems(0.125))
-    }
     fn rounded_md(self) -> Self {
         self.rounded(super::geometry::rems(0.375))
-    }
-    fn rounded_lg(self) -> Self {
-        self.rounded(super::geometry::rems(0.5))
     }
     fn rounded_full(self) -> Self {
         self.rounded(px(9999.))
@@ -924,28 +754,6 @@ pub trait Styled: Sized {
     fn shadow(mut self, shadows: Vec<BoxShadow>) -> Self {
         self.style().box_shadow = Some(shadows);
         self
-    }
-    fn shadow_sm(self) -> Self {
-        self.shadow(vec![BoxShadow {
-            color: super::color::hsla(0., 0., 0., 0.05),
-            offset: Point {
-                x: px(0.),
-                y: px(1.),
-            },
-            blur_radius: px(2.),
-            spread_radius: px(0.),
-        }])
-    }
-    fn shadow_md(self) -> Self {
-        self.shadow(vec![BoxShadow {
-            color: super::color::hsla(0., 0., 0., 0.1),
-            offset: Point {
-                x: px(0.),
-                y: px(4.),
-            },
-            blur_radius: px(6.),
-            spread_radius: px(-1.),
-        }])
     }
     fn shadow_lg(self) -> Self {
         self.shadow(vec![BoxShadow {
@@ -966,17 +774,11 @@ pub trait Styled: Sized {
         self.style().cursor = Some(c);
         self
     }
-    fn cursor_pointer(self) -> Self {
-        self.cursor(CursorStyle::PointingHand)
-    }
     fn cursor_text(self) -> Self {
         self.cursor(CursorStyle::IBeam)
     }
     fn cursor_col_resize(self) -> Self {
         self.cursor(CursorStyle::ResizeColumn)
-    }
-    fn cursor_row_resize(self) -> Self {
-        self.cursor(CursorStyle::ResizeRow)
     }
 
     fn text_color(mut self, c: impl Into<Hsla>) -> Self {
@@ -993,14 +795,8 @@ pub trait Styled: Sized {
     fn text_sm(self) -> Self {
         self.text_size(super::geometry::rems(0.875))
     }
-    fn text_base(self) -> Self {
-        self.text_size(super::geometry::rems(1.))
-    }
     fn text_lg(self) -> Self {
         self.text_size(super::geometry::rems(1.125))
-    }
-    fn text_xl(self) -> Self {
-        self.text_size(super::geometry::rems(1.25))
     }
     fn font_weight(mut self, w: FontWeight) -> Self {
         self.style().text.font_weight = Some(w);
@@ -1018,10 +814,6 @@ pub trait Styled: Sized {
         self.style().text.line_height = Some(h.into());
         self
     }
-    fn text_left(mut self) -> Self {
-        self.style().text.text_align = Some(TextAlign::Left);
-        self
-    }
     fn text_center(mut self) -> Self {
         self.style().text.text_align = Some(TextAlign::Center);
         self
@@ -1034,18 +826,10 @@ pub trait Styled: Sized {
         self.style().text.white_space = Some(WhiteSpace::Nowrap);
         self
     }
-    fn whitespace_normal(mut self) -> Self {
-        self.style().text.white_space = Some(WhiteSpace::Normal);
-        self
-    }
     fn truncate(mut self) -> Self {
         self.style().text.white_space = Some(WhiteSpace::Nowrap);
         self.style().text.truncate = Some(true);
         self.overflow_hidden()
-    }
-    fn line_clamp(mut self, lines: u16) -> Self {
-        self.style().text.line_clamp = Some(lines);
-        self
     }
     fn text_style(&mut self) -> &mut TextStyle {
         &mut self.style().text

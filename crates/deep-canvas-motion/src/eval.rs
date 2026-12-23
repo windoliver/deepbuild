@@ -133,6 +133,29 @@ impl Placement {
         self.at_offset(motion, self.clip_span(motion), p - start)
     }
 
+    pub(crate) fn each_run(
+        &self,
+        motion: &Motion,
+        p: i64,
+        delay: i64,
+        mut land: impl FnMut(i64, i64),
+    ) -> bool {
+        let mut landed = false;
+        for start in self.overlapping(motion, p, delay) {
+            land(self.local_in_run(motion, p, start).local, start);
+            landed = true;
+        }
+        if landed {
+            return true;
+        }
+        let Some(l) = self.local_after(motion, p, delay) else {
+            return false;
+        };
+        let start = self.run_start(p, delay).unwrap_or(self.start + delay);
+        land(l.local, start);
+        true
+    }
+
     /// Local time `d` flicks into the run: `in`, then the rate, floored, then a remap, then
     /// repeat, hold and quantize, in that order (Placement).
     fn at_offset(&self, motion: &Motion, clip_span: i64, d: i64) -> Local {

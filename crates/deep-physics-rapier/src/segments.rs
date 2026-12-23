@@ -542,48 +542,26 @@ impl<'a, 'b> ser::Serializer for &'a mut Walk<'b> {
     }
 }
 
-impl ser::SerializeSeq for Compound<'_, '_> {
-    type Ok = ();
-    type Error = postcard::Error;
-    fn serialize_element<T: Serialize + ?Sized>(&mut self, v: &T) -> Result<(), postcard::Error> {
-        self.element(v)
-    }
-    fn end(self) -> Result<(), postcard::Error> {
-        Compound::end(self)
-    }
+macro_rules! listed {
+    ($($list:ident $each:ident,)*) => {$(
+        impl ser::$list for Compound<'_, '_> {
+            type Ok = ();
+            type Error = postcard::Error;
+            fn $each<T: Serialize + ?Sized>(&mut self, v: &T) -> Result<(), postcard::Error> {
+                self.element(v)
+            }
+            fn end(self) -> Result<(), postcard::Error> {
+                Compound::end(self)
+            }
+        }
+    )*};
 }
 
-impl ser::SerializeTuple for Compound<'_, '_> {
-    type Ok = ();
-    type Error = postcard::Error;
-    fn serialize_element<T: Serialize + ?Sized>(&mut self, v: &T) -> Result<(), postcard::Error> {
-        self.element(v)
-    }
-    fn end(self) -> Result<(), postcard::Error> {
-        Compound::end(self)
-    }
-}
-
-impl ser::SerializeTupleStruct for Compound<'_, '_> {
-    type Ok = ();
-    type Error = postcard::Error;
-    fn serialize_field<T: Serialize + ?Sized>(&mut self, v: &T) -> Result<(), postcard::Error> {
-        self.element(v)
-    }
-    fn end(self) -> Result<(), postcard::Error> {
-        Compound::end(self)
-    }
-}
-
-impl ser::SerializeTupleVariant for Compound<'_, '_> {
-    type Ok = ();
-    type Error = postcard::Error;
-    fn serialize_field<T: Serialize + ?Sized>(&mut self, v: &T) -> Result<(), postcard::Error> {
-        self.element(v)
-    }
-    fn end(self) -> Result<(), postcard::Error> {
-        Compound::end(self)
-    }
+listed! {
+    SerializeSeq serialize_element,
+    SerializeTuple serialize_element,
+    SerializeTupleStruct serialize_field,
+    SerializeTupleVariant serialize_field,
 }
 
 impl ser::SerializeMap for Compound<'_, '_> {

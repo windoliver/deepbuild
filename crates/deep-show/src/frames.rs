@@ -10,7 +10,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use crate::shaper::Pending;
-use deep_canvas::document::Issue;
+use deep_canvas::document::{elements_in, entries_in, Issue};
 use deep_canvas::schedule::{
     default_view, HashVersion, OpIssue, Session as DocSession, Target, Val,
 };
@@ -32,11 +32,7 @@ pub fn op_issue(i: &OpIssue) -> Issue {
     let actual = i.actual.clone().unwrap_or(Value::Null);
     // #544: a read a logic item doesn't declare names its close declared names as the canvas
     // does an unknown kind's.
-    let close = actual
-        .get("close")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
+    let close = elements_in(actual.get("close"))
         .map(|n| json!({"name": n}))
         .collect();
     let issue = match &i.item {
@@ -790,6 +786,19 @@ impl<'a> Hub<'a> {
         Ok((rgba, status, size))
     }
 
+    pub(crate) fn shown_rgba(
+        &mut self,
+        drawing: &Painted,
+        size: Option<[u16; 2]>,
+        sides: Option<&crate::film::Sides>,
+        doc: &Value,
+    ) -> Result<(Vec<u8>, Drawn, [u16; 2]), Unfit> {
+        match sides {
+            Some(sides) => self.film_rgba(drawing, size, sides, doc, (true, None)),
+            None => self.canonical_rgba(drawing, doc, size, true),
+        }
+    }
+
     /// #466: an operator transition's pass over the two finished sides, or `None` for a mix of
     /// another kind.
     fn transition_pass(
@@ -1395,18 +1404,10 @@ impl Hub<'_> {
         let items = form["items"].as_object().into_iter().flatten();
         let named: Vec<&str> = items
             .filter(|(_, i)| i["kind"] == "logic@1")
-            .flat_map(|(_, i)| {
-                i.pointer("/params/assets")
-                    .and_then(Value::as_array)
-                    .into_iter()
-                    .flatten()
-            })
+            .flat_map(|(_, i)| elements_in(i.pointer("/params/assets")))
             .filter_map(Value::as_str)
             .collect();
-        let catalogs: Vec<(String, String)> = form["assets"]
-            .as_object()
-            .into_iter()
-            .flatten()
+        let catalogs: Vec<(String, String)> = entries_in(form.get("assets"))
             .filter(|(_, a)| a["kind"] == "catalog")
             .filter_map(|(_, a)| {
                 Some((

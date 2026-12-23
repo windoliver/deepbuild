@@ -146,17 +146,8 @@ impl Session {
         let serial = self.next_serial();
         let mut dropped = 0;
         for (stamp, p) in &written {
-            dropped += self.track.append(Entry {
-                t: *stamp,
-                seq: 0,
-                control: id.clone(),
-                value: json!(p),
-                samples: None,
-                writer: Writer::You,
-                serial: Some(serial),
-                player: None,
-                device: None,
-            });
+            let entry = Entry::new(*stamp, id.clone(), json!(p), Writer::You, Some(serial));
+            dropped += self.track.append(entry);
         }
         Ok(json!({"appended": written.len(), "dropped": dropped}))
     }

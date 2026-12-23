@@ -21,7 +21,7 @@ pub enum Ty {
 }
 
 impl Ty {
-    pub fn parse(name: &str) -> Option<Ty> {
+    pub fn named(name: &str) -> Option<Ty> {
         Some(match name {
             "u8" => Ty::U8,
             "i8" => Ty::I8,
@@ -267,7 +267,7 @@ pub fn declared(plugin: &str, name: &str, decl: &Value) -> Result<Class, Refusal
     let range = decl.get("range").and_then(Value::as_object);
     let mut fields = Vec::new();
     for (k, t) in types {
-        let ty = t.as_str().and_then(Ty::parse).ok_or_else(|| {
+        let ty = t.as_str().and_then(Ty::named).ok_or_else(|| {
             refuse(
                 Some(k),
                 format!("{name}'s field {k} is {t}, not one of u8, i8, u16, i16, u32 or i32"),
@@ -354,31 +354,34 @@ impl Class {
                         format!("{} of them, past the {most} the class holds", list.len()),
                     ));
                 }
+                self.put_rows(name, each, list, out)?;
                 let one: usize = each.iter().map(|(_, s)| s.size()).sum();
-                for x in list {
-                    for (k, s) in each {
-                        let field = format!("{name}.{k}");
-                        let at = x
-                            .get(k)
-                            .ok_or_else(|| self.refused(&field, "missing".into()))?;
-                        self.put(&field, s, at, out)?;
-                    }
-                }
                 out.resize(out.len() + one * (most - list.len()), 0);
             }
             Shape::Each(each, n) => {
                 let list = v.as_array().filter(|a| a.len() == *n);
                 let list =
                     list.ok_or_else(|| self.refused(name, format!("{v}, not {n} of them")))?;
-                for x in list {
-                    for (k, s) in each {
-                        let field = format!("{name}.{k}");
-                        let at = x
-                            .get(k)
-                            .ok_or_else(|| self.refused(&field, "missing".into()))?;
-                        self.put(&field, s, at, out)?;
-                    }
-                }
+                self.put_rows(name, each, list, out)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn put_rows(
+        &self,
+        name: &str,
+        each: &[(String, Shape)],
+        list: &[Value],
+        out: &mut Vec<u8>,
+    ) -> Result<(), Refusal> {
+        for x in list {
+            for (k, s) in each {
+                let field = format!("{name}.{k}");
+                let at = x
+                    .get(k)
+                    .ok_or_else(|| self.refused(&field, "missing".into()))?;
+                self.put(&field, s, at, out)?;
             }
         }
         Ok(())
@@ -416,48 +419,44 @@ impl Class {
                 }
                 Shape::List(each, most) => {
                     let count = out.get("count").and_then(Value::as_u64).unwrap_or(0) as usize;
-                    let one: usize = each.iter().map(|(_, s)| s.size()).sum();
-                    let mut list = Vec::new();
-                    for k in 0..count.min(*most) {
-                        let mut o = Map::new();
-                        let mut p = at + k * one;
-                        for (f, s) in each {
-                            if let Shape::Scalar(ty, ..) = s {
-                                o.insert(f.clone(), json!(ty.get(&bytes[p..])));
-                            }
-                            p += s.size();
-                        }
-                        list.push(Value::Object(o));
-                    }
-                    json!(list)
+                    self.rows(name, each, count.min(*most), &bytes[at..], false)?
                 }
-                Shape::Each(each, n) => {
-                    let mut list = Vec::new();
-                    let mut p = at;
-                    for _ in 0..*n {
-                        let mut o = Map::new();
-                        for (f, s) in each {
-                            if let Shape::Scalar(ty, lo, hi) = s {
-                                let v = ty.get(&bytes[p..]);
-                                if ranges && (v < *lo || v > *hi) {
-                                    return Err(self.refused(
-                                        &format!("{name}.{f}"),
-                                        format!("{v}, outside the range [{lo}, {hi}]"),
-                                    ));
-                                }
-                                o.insert(f.clone(), json!(v));
-                            }
-                            p += s.size();
-                        }
-                        list.push(Value::Object(o));
-                    }
-                    json!(list)
-                }
+                Shape::Each(each, n) => self.rows(name, each, *n, &bytes[at..], ranges)?,
             };
             out.insert(name.clone(), v);
             at += shape.size();
         }
         Ok(Value::Object(out))
+    }
+
+    fn rows(
+        &self,
+        name: &str,
+        each: &[(String, Shape)],
+        n: usize,
+        bytes: &[u8],
+        ranges: bool,
+    ) -> Result<Value, Refusal> {
+        let mut at = 0;
+        let mut list = Vec::new();
+        for _ in 0..n {
+            let mut o = Map::new();
+            for (f, s) in each {
+                if let Shape::Scalar(ty, lo, hi) = s {
+                    let v = ty.get(&bytes[at..]);
+                    if ranges && (v < *lo || v > *hi) {
+                        return Err(self.refused(
+                            &format!("{name}.{f}"),
+                            format!("{v}, outside the range [{lo}, {hi}]"),
+                        ));
+                    }
+                    o.insert(f.clone(), json!(v));
+                }
+                at += s.size();
+            }
+            list.push(Value::Object(o));
+        }
+        Ok(Value::Array(list))
     }
 
     fn refused(&self, field: &str, what: String) -> Refusal {
@@ -552,23 +551,18 @@ pub fn replay(class: &Class, recording: &[(i64, Vec<u8>)], fps: u32, r: Replica)
             *t
         };
         let value = class.decode(bytes, false).unwrap_or(Value::Null);
+        let writer = match class.plugin {
+            Some(_) => Writer::Plugin,
+            None => Writer::You,
+        };
+        let serial = class.takes_serial().then_some(k as u32 + 1);
+        let device = Device {
+            plugin: class.plugin.clone(),
+            bytes: bytes.clone(),
+        };
         track.append(Entry {
-            t,
-            seq: 0,
-            control: class.name.clone(),
-            value,
-            samples: None,
-            writer: if class.plugin.is_some() {
-                Writer::Plugin
-            } else {
-                Writer::You
-            },
-            serial: class.takes_serial().then_some(k as u32 + 1),
-            player: None,
-            device: Some(Box::new(Device {
-                plugin: class.plugin.clone(),
-                bytes: bytes.clone(),
-            })),
+            device: Some(Box::new(device)),
+            ..Entry::new(t, class.name.clone(), value, writer, serial)
         });
     }
     track

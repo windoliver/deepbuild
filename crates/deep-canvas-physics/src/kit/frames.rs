@@ -2,7 +2,7 @@ use std::f64::consts::FRAC_1_SQRT_2;
 
 use serde_json::{json, Value};
 
-use super::fixtures::{articulated, dynamic, fixture, material, world};
+use super::fixtures::{articulated, dynamic, fixture, material, with, world};
 use super::{Fixture, Measure, Tolerance};
 use deep_canvas::ops;
 
@@ -20,16 +20,13 @@ fn held(name: &str, w: Value, body: &'static str) -> Fixture {
 }
 
 fn bar(pos: [f64; 3], rot: [f64; 4], joint: Value) -> Value {
-    let mut pin = json!({"kind": "hinge", "a": "world", "b": "bar",
-                         "frame_a": {"anchor": [0, 2, 0], "axis": [0, 1, 0]},
-                         "frame_b": {"anchor": [-0.5, 0, 0], "axis": [0, 0, 1]}});
-    for (k, v) in joint.as_object().into_iter().flatten() {
-        pin[k] = v.clone();
-    }
+    let pin = json!({"kind": "hinge", "a": "world", "b": "bar",
+                     "frame_a": {"anchor": [0, 2, 0], "axis": [0, 1, 0]},
+                     "frame_b": {"anchor": [-0.5, 0, 0], "axis": [0, 0, 1]}});
     world(json!({"contact_materials": {"m": material(0.0, 0.0)},
         "shapes": {"bar": {"kind": "box", "half": [0.5, 0.05, 0.05]}},
         "bodies": {"bar": dynamic("bar", "m", pos, json!({"pose": {"pos": pos, "rot": rot}}))},
-        "joints": {"pin": pin}}))
+        "joints": {"pin": with(pin, joint)}}))
 }
 
 fn hinge() -> Fixture {

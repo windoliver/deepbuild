@@ -5,6 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 pub use deep_canvas::canon::sha256_hex;
+use serde_json::Value;
 
 pub(crate) fn file_of(root: &Path, sha: &str) -> PathBuf {
     root.join(&sha[..2]).join(&sha[2..])
@@ -59,6 +60,17 @@ pub fn keep_pictures(root: &Path, kind: &str, rows: &mut [serde_json::Value]) {
                 };
             }
         }
+    }
+}
+
+pub(crate) fn named<'a>(value: &'a Value, into: &mut impl Extend<&'a str>) {
+    match value {
+        Value::String(s) if s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()) => {
+            into.extend([s.as_str()])
+        }
+        Value::Array(list) => list.iter().for_each(|v| named(v, into)),
+        Value::Object(map) => map.values().for_each(|v| named(v, into)),
+        _ => {}
     }
 }
 

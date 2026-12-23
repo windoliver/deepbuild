@@ -60,8 +60,6 @@ pub fn parse(c: &Map<String, Value>) -> Option<Bake> {
     Some(Bake {
         doc: c.get("doc")?.as_str()?.into(),
         world: c.get("world")?.as_str()?.into(),
-        track: c
-            .get("track")
-            .map_or(Some(Vec::new()), |t| t.as_array().cloned())?,
+        track: crate::listed(c.get("track"), |t| Some(t.clone()))?,
     })
 }

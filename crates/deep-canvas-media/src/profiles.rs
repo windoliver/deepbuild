@@ -1,3 +1,4 @@
+use deep_canvas::document::elements_in;
 use deep_canvas::registry::lists::RegistryDef;
 use deep_canvas::registry::{Raised, Registrar, Report};
 use serde_json::{json, Map, Value};
@@ -182,10 +183,7 @@ pub fn caption_limits(row: &Value) -> Result<Limits, String> {
 }
 
 pub fn caption_locales(row: &Value) -> Vec<String> {
-    row.get("locales")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
+    elements_in(row.get("locales"))
         .filter_map(Value::as_str)
         .filter(|l| !l.trim().is_empty())
         .map(str::to_string)
@@ -219,12 +217,7 @@ fn calendar_date(text: &str) -> bool {
 }
 
 fn sourced(row: &Value, named: Vec<String>) -> Result<(), String> {
-    let sources: Vec<&Value> = row
-        .get("sources")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .collect();
+    let sources: Vec<&Value> = elements_in(row.get("sources")).collect();
     for name in named {
         let text = |s: &Value, key: &str| s.get(key).and_then(Value::as_str).map(str::to_string);
         let Some(source) = sources
@@ -422,14 +415,11 @@ pub fn mix_loudness(_doc: &Value, input: &Value) -> Report {
     let Some(targets) = row else {
         out.raised.push((
             String::new(),
-            Raised {
-                actual: None,
-                code: ROW_UNRESOLVED,
-                severity: "error",
-                path: "entry".into(),
-                what: format!("`{entry}` is no row of {LOUDNESS} the deliverable resolves: name a shipped row, or `<pack>.<name>` of a pack it pins"),
-                fix_ops: None,
-            },
+            Raised::error(
+                ROW_UNRESOLVED,
+                "entry",
+                format!("`{entry}` is no row of {LOUDNESS} the deliverable resolves: name a shipped row, or `<pack>.<name>` of a pack it pins"),
+            ),
             json!({"entry": entry}),
         ));
         return out;
@@ -443,17 +433,14 @@ pub fn mix_loudness(_doc: &Value, input: &Value) -> Report {
         let level = |x: f64| if x.is_finite() { json!(x) } else { Value::Null };
         out.raised.push((
             String::new(),
-            Raised {
-                actual: None,
-                code: MIX_LOUDNESS,
-                severity: "error",
-                path: "entry".into(),
-                what: format!(
+            Raised::error(
+                MIX_LOUDNESS,
+                "entry",
+                format!(
                     "{}: the mix reads {:.2}, and `{entry}` holds it to {:.2} within {:.2}",
                     miss.measure, miss.reading, miss.target, miss.tolerance
                 ),
-                fix_ops: None,
-            },
+            ),
             json!({"entry": entry, "measure": miss.measure, "reading": level(miss.reading), "target": miss.target, "tolerance": miss.tolerance}),
         ));
     }

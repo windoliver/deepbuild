@@ -1,5 +1,13 @@
 use super::*;
 
+pub(crate) fn built(doc: &Value) -> Rapier {
+    let w = deep_canvas_physics::check::check(doc, &RAPIER3D, &deep_canvas_physics::roles::TABLE)
+        .unwrap_or_else(|e| panic!("{e:?}"));
+    let mut b = Rapier::default();
+    b.build(&w).unwrap();
+    b
+}
+
 /// A static 2 × 2 m height field of 3 × 3 samples, raised only at its (column 2, row 0)
 /// corner, through the physics document and the backend interface.
 #[test]
@@ -14,10 +22,7 @@ fn a_ray_down_meets_a_heightfield_on_its_shipped_split() {
         "shapes": {"land": {"kind": "heightfield", "cols": 3, "rows": 3, "heights": heights, "scale": [2, 1, 2]}},
         "bodies": {"ground": {"kind": "static", "shapes": [{"shape": "land"}]}}
     });
-    let w = deep_canvas_physics::check::check(&doc, &RAPIER3D, &deep_canvas_physics::roles::TABLE)
-        .unwrap_or_else(|e| panic!("{e:?}"));
-    let mut b = Rapier::default();
-    b.build(&w).unwrap();
+    let b = built(&doc);
     let down = [0.0, -1.0, 0.0];
     // The raised cell's centre lies on the diagonal through its raised corner: 0.5 m.
     let k = b.ray([0.5, 2.0, -0.5], down, 10.0).unwrap();
@@ -47,10 +52,7 @@ fn a_written_centre_of_mass_keeps_the_mass_the_shapes_give() {
         "shapes": {"box": {"kind": "box", "half": [0.5, 1.0, 0.5]}},
         "bodies": {"bare": body(None), "low": body(Some([0.0, -0.75, 0.0]))}
     });
-    let w = deep_canvas_physics::check::check(&doc, &RAPIER3D, &deep_canvas_physics::roles::TABLE)
-        .unwrap_or_else(|e| panic!("{e:?}"));
-    let mut b = Rapier::default();
-    b.build(&w).unwrap();
+    let b = built(&doc);
     // 250 kg/m³ × 1 × 2 × 1 m, as f32 holds it.
     let bare = b.shapes_mass("bare").unwrap();
     assert!((bare - 500.0).abs() < 1e-3, "{bare}");
@@ -138,10 +140,7 @@ fn a_ball_on_a_static_plane_in_a_restitution_row_bounces_to_the_rows_height() {
                      "pose": {"pos": [0, 1.1, 0]}, "sleep": false}
         }
     });
-    let w = deep_canvas_physics::check::check(&doc, &RAPIER3D, &deep_canvas_physics::roles::TABLE)
-        .unwrap_or_else(|e| panic!("{e:?}"));
-    let mut b = Rapier::default();
-    b.build(&w).unwrap();
+    let mut b = built(&doc);
     let mut heights = Vec::new();
     for _ in 0..240 {
         b.step(&[], &Targets::default()).unwrap();
@@ -166,14 +165,7 @@ fn a_row_between_a_static_pad_and_the_floor_moves_no_cube_of_the_stack_on_that_f
             .find(|f| f.name == "small_stack_beside_contact_pairs")
             .unwrap();
         f.world["contact_pairs"] = json!([{"between": between, "friction": 1.2}]);
-        let w = deep_canvas_physics::check::check(
-            &f.world,
-            &RAPIER3D,
-            &deep_canvas_physics::roles::TABLE,
-        )
-        .unwrap_or_else(|e| panic!("{e:?}"));
-        let mut b = Rapier::default();
-        b.build(&w).unwrap();
+        let mut b = built(&f.world);
         (0..f.steps)
             .map(|_| {
                 b.step(&[], &Targets::default()).unwrap();
@@ -274,14 +266,7 @@ fn rollback_yard_inputs(b: &mut Rapier, s: i64, moved: &mut usize) {
 #[test]
 fn filtered_rollbacks_restore_the_whole_state_while_sleeping_bodies_move_and_a_strike_renumbers_contacts(
 ) {
-    let w = deep_canvas_physics::check::check(
-        &rollback_yard(),
-        &RAPIER3D,
-        &deep_canvas_physics::roles::TABLE,
-    )
-    .unwrap_or_else(|e| panic!("{e:?}"));
-    let mut b = Rapier::default();
-    b.build(&w).unwrap();
+    let mut b = built(&rollback_yard());
     let mut rec = Recorder::new(9, false, RingPlant::None);
     let mut history = BTreeMap::new();
     let (mut backs, mut moved) = (0, 0);
@@ -333,10 +318,7 @@ fn a_rollback_to_the_save_after_a_lifted_body_is_disabled_restores_the_whole_sta
             "resting": cube([5.0, 0.5, 0.0])
         }
     });
-    let w = deep_canvas_physics::check::check(&doc, &RAPIER3D, &deep_canvas_physics::roles::TABLE)
-        .unwrap_or_else(|e| panic!("{e:?}"));
-    let mut b = Rapier::default();
-    b.build(&w).unwrap();
+    let mut b = built(&doc);
     let lifted = b.handle_of("lifted").unwrap();
     let mut rec = Recorder::new(64, false, RingPlant::None);
     let mut history = BTreeMap::new();

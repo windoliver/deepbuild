@@ -1,10 +1,11 @@
 use std::sync::Arc;
 
+use deep_canvas::canon::sha256_hex;
 use deep_canvas::registry::Sealed;
 use serde_json::{json, Value};
 
 use super::{Draw, Frame, Maps};
-use crate::play::{sha256_hex, Played, FLICKS};
+use crate::play::{Played, FLICKS};
 
 const MAP: &[u8] = include_bytes!("../../../deep-canvas-scene3d/fixtures/pillow-16-bit-33x17.png");
 const OVERLAY_FRAME: &str =
@@ -57,9 +58,7 @@ fn a_bundle_with_a_heightmap_plate_plays_with_the_heights_its_store_holds() {
     let sha = sha256_hex(MAP);
     let held = store.clone();
     let read = move |s: &str| held.read(&deep_images::hash_of(s)?).ok();
-    let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
-    let clean = deep_canvas_marks::look::shipped("clean").expect("the clean look");
-    let look = deep_canvas_marks::look::resolve(&clean, &bundled).expect("it resolves");
+    let look = deep_canvas_marks::modules::clean();
     let doc = bundle(&sha);
     let played = Played::new(sealed, &doc, &[], &read, look).expect("the bundle plays");
     let mut draw = Draw::new(store);
@@ -107,9 +106,7 @@ fn played(doc: &Value, store: &Arc<deep_images::Store>) -> Played {
     let set = crate::seal::sealed().expect("the sealed set");
     // fixed: the sealed set a test plays, made once
     let sealed: &'static Sealed = Box::leak(Box::new(set));
-    let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
-    let clean = deep_canvas_marks::look::shipped("clean").expect("the clean look");
-    let look = deep_canvas_marks::look::resolve(&clean, &bundled).expect("it resolves");
+    let look = deep_canvas_marks::modules::clean();
     let held = store.clone();
     let read = move |s: &str| held.read(&deep_images::hash_of(s)?).ok();
     Played::new(sealed, doc, &[], &read, look).expect("the document plays")

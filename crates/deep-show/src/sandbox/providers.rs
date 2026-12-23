@@ -2,6 +2,7 @@
 //! Provider `gen@1`): the bytes it reads at `params_at` and `assets_at`, a mesh's byte layout,
 //! and the closed rule its mesh output meets.
 
+use deep_canvas::document::{elements_in, entries_in};
 use deep_canvas_loop::count::{count, Opts, Prim};
 use serde_json::{Map, Value};
 
@@ -58,10 +59,7 @@ fn triples(v: &Value) -> Vec<[f64; 3]> {
 pub fn shading(mesh: &Value) -> (Value, Option<Value>) {
     let positions = triples(&mesh["positions"]);
     let normals = triples(&mesh["normals"]);
-    let indices: Vec<u32> = mesh["indices"]
-        .as_array()
-        .into_iter()
-        .flatten()
+    let indices: Vec<u32> = elements_in(mesh.get("indices"))
         .filter_map(|i| i.as_u64().map(|i| i as u32))
         .collect();
     let prim = Prim {
@@ -224,11 +222,7 @@ pub fn bound(doc: &Value, path: &str, given: &Map<String, Value>) -> Vec<String>
         .filter(|(_, v)| !(v.is_number() || v.is_boolean()))
         .map(|(k, _)| k.clone())
         .collect();
-    let drivers = doc["drivers"]
-        .as_object()
-        .into_iter()
-        .flatten()
-        .map(|(_, d)| d);
+    let drivers = entries_in(doc.get("drivers")).map(|(_, d)| d);
     for d in drivers.chain(doc["drivers"].as_array().into_iter().flatten()) {
         let Some(name) = d["target"].as_str().and_then(|t| t.strip_prefix(&prefix)) else {
             continue;

@@ -496,7 +496,7 @@ impl Text {
     }
 }
 
-fn pen(at: f32) -> (i32, u8) {
+pub(super) fn pen(at: f32) -> (i32, u8) {
     let steps = (at * f32::from(PHASES)).round() as i32;
     let whole = steps.div_euclid(i32::from(PHASES));
     (whole, (steps - whole * i32::from(PHASES)) as u8)

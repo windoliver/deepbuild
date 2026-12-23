@@ -184,14 +184,11 @@ pub fn issues(lowered: &Value, input: &Value) -> Vec<(String, Raised)> {
                 .join(", "),
             None => b["reason"].as_str().unwrap_or("readings").to_string(),
         };
-        let raised = Raised {
-            actual: None,
-            code: UNREAD,
-            severity: "error",
-            path: format!("items/{id}"),
-            what: format!("effects.audit couldn't read {id}: {what}"),
-            fix_ops: None,
-        };
+        let raised = Raised::error(
+            UNREAD,
+            format!("items/{id}"),
+            format!("effects.audit couldn't read {id}: {what}"),
+        );
         (id, raised)
     });
     r.raised
@@ -366,12 +363,8 @@ fn raise(
         .unwrap_or_default()
         .to_string();
     let r = Raised {
-        actual: None,
-        code,
-        severity: "error",
-        path,
-        what,
         fix_ops: Some(fix),
+        ..Raised::error(code, path, what)
     };
     out.raised.push((id.to_string(), r, actual));
 }

@@ -9,7 +9,7 @@ use deep_text::unicode::grapheme_starts;
 use deep_text::Shaped;
 
 use super::app::App;
-use super::element::{Element, ElementId, GlobalElementId, InspectorElementId, SharedString};
+use super::element::{Element, GlobalElementId, InspectorElementId, SharedString};
 use super::geometry::{point, px, Bounds, Pixels, Point, Size};
 use super::layout::{AvailableSpace, LayoutId};
 use super::style::{Style, TextStyle};
@@ -170,10 +170,6 @@ impl TextLayout {
 impl Element for StyledText {
     type RequestLayoutState = ();
     type PrepaintState = ();
-
-    fn id(&self) -> Option<ElementId> {
-        None
-    }
 
     fn request_layout(
         &mut self,

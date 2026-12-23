@@ -8,6 +8,7 @@
 use std::sync::Arc;
 
 use deep_canvas::color::{oklab_to_srgb, srgb_to_oklab, Oklab, Srgb};
+use deep_canvas::document::elements_in;
 use deep_canvas::grammar::lower_frame_literals;
 use deep_canvas_drawn::geometry::{self, seeded, Outline};
 use deep_canvas_drawn::medium::{Dabs, Kind, Lamp, Medium};
@@ -21,6 +22,7 @@ use crate::scene::{
     bounds_of, object_or_empty, pair, Effect, Fill, GroupPass, Line, Mark, Palette, Refused, Rgb,
     Scope,
 };
+use crate::warp::pointwise;
 
 /// What the marks read of a document's 2D camera, evaluated at t (the camera in 2D: a world point
 /// lands at `(p − target) × k + center`).
@@ -168,10 +170,7 @@ pub fn read_look_in(
 }
 
 fn refused(r: spec::Refused) -> Refused {
-    Refused {
-        code: r.code,
-        path: r.path,
-    }
+    Refused::new(r.code, r.path)
 }
 
 /// The curve steps a flattened outline takes per cubic or quadratic.
@@ -246,29 +245,15 @@ fn polyline(o: &Outline) -> Vec<Verb> {
     verbs
 }
 
-fn moved(verbs: &[Verb], f: impl Fn([f64; 2]) -> [f64; 2]) -> Vec<Verb> {
-    verbs
-        .iter()
-        .map(|v| match *v {
-            Verb::Move(p) => Verb::Move(f(p)),
-            Verb::Line(p) => Verb::Line(f(p)),
-            Verb::Quad(a, b) => Verb::Quad(f(a), f(b)),
-            Verb::Cubic(a, b, c) => Verb::Cubic(f(a), f(b), f(c)),
-            Verb::Close => Verb::Close,
-        })
-        .collect()
-}
-
 /// The members of collection `name` in `doc`.
 pub fn members<'a>(doc: &'a Map<String, Value>, name: &str) -> Vec<&'a str> {
-    doc.get("collections")
-        .and_then(|c| c.get(name))
-        .and_then(|c| c.get("members"))
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_str)
-        .collect()
+    elements_in(
+        doc.get("collections")
+            .and_then(|c| c.get(name))
+            .and_then(|c| c.get("members")),
+    )
+    .filter_map(Value::as_str)
+    .collect()
 }
 
 /// The fnv hash of an ID, the item's seed.
@@ -317,10 +302,10 @@ pub struct Dress<'a> {
 }
 
 fn role_color(palette: &Palette, name: &str, path: &str) -> Result<Rgb, Refused> {
-    palette.get(name).copied().ok_or(Refused {
-        code: "role_unresolved",
-        path: format!("{path}: {name}"),
-    })
+    palette
+        .get(name)
+        .copied()
+        .ok_or(Refused::new("role_unresolved", format!("{path}: {name}")))
 }
 
 fn unit(c: Rgb) -> [f64; 3] {
@@ -521,10 +506,10 @@ fn fill_medium(
     let seed = seed_of(id, deep_canvas::document::seed(d.doc));
     let named = fill.and_then(|f| f.get("fill")).and_then(Value::as_str);
     let def = match named {
-        Some(name) => Some(d.look.fill(name).map_err(refused)?.ok_or(Refused {
-            code: "fill_unresolved",
-            path: format!("{path}/fill/fill: {name}"),
-        })?),
+        Some(name) => Some(d.look.fill(name).map_err(refused)?.ok_or(Refused::new(
+            "fill_unresolved",
+            format!("{path}/fill/fill: {name}"),
+        ))?),
         None => None,
     };
     let mut medium = Medium {
@@ -771,12 +756,12 @@ fn filled(
     if let Some(o) = def.as_ref().and_then(|f| f.offset.as_ref()) {
         over = over.max(o.oversize);
         let slide = 0.75 + 0.5 * seeded(o.seed, id, 1);
-        verbs = moved(&verbs, |p| [p[0] + o.dx * slide, p[1] + o.dy * slide]);
+        verbs = pointwise(&verbs, |p| [p[0] + o.dx * slide, p[1] + o.dy * slide]);
     }
     if over > 0.0 {
         let c = [bounds[0] + bounds[2] / 2.0, bounds[1] + bounds[3] / 2.0];
         let k = 1.0 + over;
-        verbs = moved(&verbs, |p| {
+        verbs = pointwise(&verbs, |p| {
             [c[0] + (p[0] - c[0]) * k, c[1] + (p[1] - c[1]) * k]
         });
     }
@@ -832,10 +817,10 @@ fn rims(
             Toward::Item(other) => match d.items.get(other) {
                 Some(o) => Some(center_of(o)),
                 None => {
-                    return Err(Refused {
-                        code: "ref_unresolved",
-                        path: format!("{path}/light/rim/{k}/toward: {other}"),
-                    })
+                    return Err(Refused::new(
+                        "ref_unresolved",
+                        format!("{path}/light/rim/{k}/toward: {other}"),
+                    ))
                 }
             },
             Toward::Light => None,
@@ -883,10 +868,10 @@ fn stroked(
 ) -> Result<Vec<Dressed>, Refused> {
     let name = stroke.and_then(|s| s.get("line")).and_then(Value::as_str);
     let def = match name {
-        Some(name) => Some(d.look.line(name).map_err(refused)?.ok_or(Refused {
-            code: "line_unresolved",
-            path: format!("{path}/stroke/line: {name}"),
-        })?),
+        Some(name) => Some(d.look.line(name).map_err(refused)?.ok_or(Refused::new(
+            "line_unresolved",
+            format!("{path}/stroke/line: {name}"),
+        ))?),
         None => None,
     };
     let width = match stroke

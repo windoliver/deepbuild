@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use deep_canvas::document::elements_in;
 use serde_json::{json, Map, Value};
 
 use crate::scene::{self, Palette};
@@ -65,7 +66,7 @@ pub(super) fn type_of(tokens: &BTreeMap<String, Value>) -> scene::Type {
         }
     }
     let fallback = tokens.get(TYPE_TOKEN).and_then(|t| t.get("fallback"));
-    let fallback = fallback.and_then(Value::as_array).into_iter().flatten();
+    let fallback = elements_in(fallback);
     ty.fallback = fallback
         .filter_map(|f| face(f).map(|face| face.family))
         .collect();

@@ -42,17 +42,7 @@ fn module(name: &str, deps: &[(&str, bool)], register: fn(&mut Registrar)) -> Mo
 
 /// A param `w` of `ty` with no unit, default, bounds or evaluator.
 fn param(ty: ParamType) -> Param {
-    Param {
-        name: "w",
-        ty,
-        unit: "",
-        default: Value::Null,
-        min: None,
-        max: None,
-        minor: 0,
-        module: "",
-        operator: "",
-    }
+    Param::new("w", ty, "", Value::Null)
 }
 
 fn seal_core<const N: usize>(modules: [Module; N]) -> Result<Sealed, Box<SealError>> {
@@ -68,19 +58,8 @@ fn register_a(r: &mut Registrar) {
 }
 
 fn thing() -> Entry {
-    Entry {
-        family: "b",
-        name: "thing",
-        versions: vec![crate::kinds::Version {
-            major: 1,
-            minor: 0,
-            params: vec![Param {
-                name: "box",
-                ..param(ParamType::Json("[x, y, w, h]"))
-            }],
-        }],
-        migrations: vec![],
-    }
+    let boxed = Param::json("box", "[x, y, w, h]", Value::Null);
+    Entry::first("b", "thing", vec![boxed])
 }
 
 fn register_b(r: &mut Registrar) {
@@ -280,36 +259,14 @@ fn a_kinds_shape_moves_the_digest() {
     fn one(r: &mut Registrar) {
         r.kind(thing(), &[], "rect@1");
     }
-    fn with_param(r: &mut Registrar) {
+    fn with_param(r: &mut Registrar, ty: ParamType, max: f64) {
         let mut entry = thing();
         entry.versions[0].params.push(Param {
             unit: "u",
             default: json!(1),
             min: Some(0.0),
-            max: Some(10.0),
-            ..param(ParamType::F32)
-        });
-        r.kind(entry, &[], "rect@1");
-    }
-    fn other_type(r: &mut Registrar) {
-        let mut entry = thing();
-        entry.versions[0].params.push(Param {
-            unit: "u",
-            default: json!(1),
-            min: Some(0.0),
-            max: Some(10.0),
-            ..param(ParamType::Json("number"))
-        });
-        r.kind(entry, &[], "rect@1");
-    }
-    fn other_max(r: &mut Registrar) {
-        let mut entry = thing();
-        entry.versions[0].params.push(Param {
-            unit: "u",
-            default: json!(1),
-            min: Some(0.0),
-            max: Some(11.0),
-            ..param(ParamType::F32)
+            max: Some(max),
+            ..param(ty)
         });
         r.kind(entry, &[], "rect@1");
     }
@@ -317,9 +274,9 @@ fn a_kinds_shape_moves_the_digest() {
         |register: fn(&mut Registrar)| seal_core([module("b", &[], register)]).unwrap().set_digest;
     let digests = [
         seal(one),
-        seal(with_param),
-        seal(other_type),
-        seal(other_max),
+        seal(|r| with_param(r, ParamType::F32, 10.0)),
+        seal(|r| with_param(r, ParamType::Json("number"), 10.0)),
+        seal(|r| with_param(r, ParamType::F32, 11.0)),
     ];
     for (i, a) in digests.iter().enumerate() {
         for b in &digests[i + 1..] {
@@ -856,7 +813,7 @@ fn only_the_cells_module_keeps_a_bare_kind_name_and_a_build_without_it_names_it_
 
 #[test]
 fn a_module_kinds_migrations_params_and_box_keep_the_registrys_contract() {
-    fn two_majors(migrations: Vec<crate::kinds::Migration>) -> Entry {
+    fn two_majors(r: &mut Registrar, migrations: Vec<crate::kinds::Migration>) {
         let mut entry = thing();
         let mut two = entry.versions[0].clone();
         two.major = 2;
@@ -871,7 +828,7 @@ fn a_module_kinds_migrations_params_and_box_keep_the_registrys_contract() {
         });
         entry.versions.push(two);
         entry.migrations = migrations;
-        entry
+        r.kind(entry, &[], "rect@1");
     }
     fn step(
         from: u32,
@@ -890,42 +847,22 @@ fn a_module_kinds_migrations_params_and_box_keep_the_registrys_contract() {
         }
     }
     fn no_path(r: &mut Registrar) {
-        r.kind(two_majors(vec![]), &[], "rect@1");
+        two_majors(r, vec![]);
     }
     fn rename_to_nothing(r: &mut Registrar) {
-        r.kind(
-            two_majors(vec![step(1, 2, &[("w", "nope")])]),
-            &[],
-            "rect@1",
-        );
+        two_majors(r, vec![step(1, 2, &[("w", "nope")])]);
     }
     fn rename_from_nothing(r: &mut Registrar) {
-        r.kind(
-            two_majors(vec![step(1, 2, &[("nope", "width")])]),
-            &[],
-            "rect@1",
-        );
+        two_majors(r, vec![step(1, 2, &[("nope", "width")])]);
     }
     fn twice(r: &mut Registrar) {
-        r.kind(
-            two_majors(vec![step(1, 2, &[]), step(1, 2, &[])]),
-            &[],
-            "rect@1",
-        );
+        two_majors(r, vec![step(1, 2, &[]), step(1, 2, &[])]);
     }
     fn backwards(r: &mut Registrar) {
-        r.kind(
-            two_majors(vec![step(1, 2, &[]), step(2, 1, &[])]),
-            &[],
-            "rect@1",
-        );
+        two_majors(r, vec![step(1, 2, &[]), step(2, 1, &[])]);
     }
     fn unknown_major(r: &mut Registrar) {
-        r.kind(
-            two_majors(vec![step(1, 2, &[]), step(2, 3, &[])]),
-            &[],
-            "rect@1",
-        );
+        two_majors(r, vec![step(1, 2, &[]), step(2, 3, &[])]);
     }
     fn param_twice(r: &mut Registrar) {
         let mut entry = thing();
@@ -939,11 +876,7 @@ fn a_module_kinds_migrations_params_and_box_keep_the_registrys_contract() {
         r.kind(entry, &[], "rect@1");
     }
     fn fine(r: &mut Registrar) {
-        r.kind(
-            two_majors(vec![step(1, 2, &[("w", "width")])]),
-            &[],
-            "rect@1",
-        );
+        two_majors(r, vec![step(1, 2, &[("w", "width")])]);
     }
     fn draws_nothing_without_box(r: &mut Registrar) {
         let mut entry = thing();

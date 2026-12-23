@@ -22,30 +22,20 @@ pub struct Requirement {
 impl Claim {
     pub(crate) fn parse(c: &Map<String, Value>) -> Option<Claim> {
         let session = c.get("session")?.as_str()?.to_string();
-        let requirements = match c.get("requirements") {
-            None => Vec::new(),
-            Some(list) => list
-                .as_array()?
-                .iter()
-                .map(|r| {
-                    let check = r.get("check")?;
-                    check.as_object()?.get("kind")?.as_str()?;
-                    Some(Requirement {
-                        id: r.get("id")?.as_str()?.to_string(),
-                        check: check.clone(),
-                    })
-                })
-                .collect::<Option<Vec<_>>>()?,
-        };
+        let requirements = crate::listed(c.get("requirements"), |r| {
+            let check = r.get("check")?;
+            check.as_object()?.get("kind")?.as_str()?;
+            Some(Requirement {
+                id: r.get("id")?.as_str()?.to_string(),
+                check: check.clone(),
+            })
+        })?;
         let text = |k: &str| optional(c.get(k), |v| v.as_str().map(str::to_string));
         Some(Claim {
             session,
             deliverables: strings(c.get("deliverables"))?,
             requirements,
-            brief: match c.get("brief") {
-                None => None,
-                Some(b) => Some(b.as_object().map(|_| b.clone())?),
-            },
+            brief: optional(c.get("brief"), |b| b.as_object().map(|_| b.clone()))?,
             repo: text("repo")?,
             commit: text("commit")?,
         })

@@ -1,3 +1,4 @@
+use crate::svg::attribute;
 use crate::{through, times, P2};
 
 const MM_PER_INCH: f64 = 25.4;
@@ -20,7 +21,7 @@ pub struct Printed {
     pub dpi: Option<f64>,
 }
 
-fn find(bytes: &[u8], word: &[u8], from: usize) -> Option<usize> {
+pub(crate) fn find(bytes: &[u8], word: &[u8], from: usize) -> Option<usize> {
     bytes
         .get(from..)?
         .windows(word.len())
@@ -355,13 +356,6 @@ pub fn page_of_pdf(bytes: &[u8]) -> Result<Printed, String> {
         held.clear();
     }
     Ok(printed)
-}
-
-fn attribute<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
-    let key = format!(" {name}=\"");
-    let from = tag.find(&key)? + key.len();
-    let to = tag[from..].find('"')?;
-    Some(&tag[from..from + to])
 }
 
 fn unescaped(s: &str) -> String {

@@ -3,7 +3,7 @@
 
 use serde_json::{Map, Value};
 
-use crate::scene::{num, Refused};
+use crate::scene::{is_under, num, pair_or, Refused};
 
 /// How far a looping parallax band may be from a whole number of repeats over the span, in u.
 pub const LOOP_TOLERANCE: f64 = 1e-3;
@@ -22,22 +22,8 @@ pub struct Parallax {
     pub origin: [f64; 2],
 }
 
-fn pair(v: Option<&Value>, default: [f64; 2], path: &str) -> Result<[f64; 2], Refused> {
-    match v {
-        None | Some(Value::Null) => Ok(default),
-        Some(Value::Array(l)) if l.len() == 2 => match (num(l.first()), num(l.get(1))) {
-            (Some(a), Some(b)) => Ok([a, b]),
-            _ => Err(bad(path)),
-        },
-        Some(_) => Err(bad(path)),
-    }
-}
-
 fn bad(path: &str) -> Refused {
-    Refused {
-        code: "bad_doc",
-        path: path.to_string(),
-    }
+    Refused::new("bad_doc", path)
 }
 
 impl Parallax {
@@ -50,16 +36,14 @@ impl Parallax {
             Some(_) => return Err(bad(&path)),
         };
         let at = |f: &str| format!("{path}/{f}");
+        let pair = |f: &str, default| pair_or(p.get(f), default).ok_or_else(|| bad(&at(f)));
         let repeat = match p.get("repeat") {
             None | Some(Value::Null) => [None, None],
             Some(Value::String(s)) if s == "none" => [None, None],
-            v => {
-                let r = pair(v, [0.0, 0.0], &at("repeat"))?;
+            _ => {
+                let r = pair("repeat", [0.0, 0.0])?;
                 if r.iter().any(|v| *v < 0.0) {
-                    return Err(Refused {
-                        code: "out_of_range",
-                        path: at("repeat"),
-                    });
+                    return Err(Refused::new("out_of_range", at("repeat")));
                 }
                 r.map(|v| (v > 0.0).then_some(v))
             }
@@ -69,17 +53,14 @@ impl Parallax {
             Some(v) => v.as_u64().ok_or_else(|| bad(&at("repeat_count")))?,
         };
         if repeat_count == 0 || repeat_count > MAX_REPEAT_COUNT {
-            return Err(Refused {
-                code: "out_of_range",
-                path: at("repeat_count"),
-            });
+            return Err(Refused::new("out_of_range", at("repeat_count")));
         }
         Ok(Some(Parallax {
-            rate: pair(p.get("rate"), [1.0, 1.0], &at("rate"))?,
+            rate: pair("rate", [1.0, 1.0])?,
             repeat,
             repeat_count,
-            drift: pair(p.get("drift"), [0.0, 0.0], &at("drift"))?,
-            origin: pair(p.get("origin"), [0.0, 0.0], &at("origin"))?,
+            drift: pair("drift", [0.0, 0.0])?,
+            origin: pair("origin", [0.0, 0.0])?,
         }))
     }
 
@@ -368,20 +349,8 @@ pub fn status_issues(doc: &Map<String, Value>) -> Vec<deep_canvas::document::Iss
 
 /// Whether `item` sits under the group `gid`.
 fn descends(items: &Map<String, Value>, item: &Value, gid: &str) -> bool {
-    let mut at = item.get("parent").and_then(Value::as_str);
-    for _ in 0..=items.len() {
-        match at {
-            Some(p) if p == gid => return true,
-            Some(p) => {
-                at = items
-                    .get(p)
-                    .and_then(|i| i.get("parent"))
-                    .and_then(Value::as_str)
-            }
-            None => return false,
-        }
-    }
-    false
+    let parent = item.get("parent").and_then(Value::as_str);
+    parent.is_some_and(|p| is_under(items, p, gid))
 }
 
 #[cfg(test)]

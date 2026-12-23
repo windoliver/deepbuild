@@ -1,6 +1,6 @@
-use serde_json::{json, Map, Value};
+use serde_json::{json, Value};
 
-use super::{bytes_of, fl, layout_of, op, rect};
+use super::{bytes_of, document, fl, layout_of, op, read, rect, replay, stamp, stepped};
 use crate::session::{Planted, Session};
 
 pub const KINDS: [&str; 4] = ["point", "actions", "text", "scroll"];
@@ -131,20 +131,12 @@ fn board(name: &str, kind: &Kind) -> Value {
     for (field, value) in kind.fields.as_object().into_iter().flatten() {
         control[field] = value.clone();
     }
-    let mut items = Map::new();
-    items.insert(
-        "cam".into(),
-        json!({"id": "cam", "kind": "camera@1", "layer": "main", "name": "Camera", "order": "a0",
-            "params": {"projection": "orthographic", "target": [320, 180, 0], "view_width": 640}}),
-    );
-    for item in
-        std::iter::once(rect("box", 300.0, 100.0, 60.0, 40.0)).chain(kind.items.iter().cloned())
-    {
-        items.insert(item["id"].as_str().unwrap_or("").to_string(), item);
-    }
-    json!({"format": 1, "id": "doc-control-kit", "profile": "board", "size": VIEW, "camera": "cam",
-        "layers": {"main": {"writer": "agent-a", "title": "Main", "order": "a0"}},
-        "controls": {"c": control}, "items": Value::Object(items)})
+    let items = std::iter::once(rect("box", 300.0, 100.0, 60.0, 40.0));
+    document(
+        json!(VIEW),
+        control,
+        items.chain(kind.items.iter().cloned()),
+    )
 }
 
 fn play(
@@ -154,58 +146,22 @@ fn play(
     fps: (u32, u32),
     ops: &[Value],
 ) -> Option<Session> {
-    let mut session = Session::new(&board(name, kind), VIEW, fps, false, planted, &[]).ok()?;
-    let frame = deep_canvas::grammar::FLICKS_PER_SECOND * i64::from(fps.1) / i64::from(fps.0);
-    let mut shown = 0;
-    for o in ops {
-        let t = o["t"].as_i64()?;
-        while shown + frame < t {
-            shown += frame;
-            session.op(&op(json!({"op": "advance", "t": shown}))).ok()?;
-        }
-        match o["op"] == "lock" {
-            true => _ = session.lock_look("primary"),
-            false => _ = session.op(&op(o.clone())).ok()?,
-        }
-    }
-    Some(session)
-}
-
-fn read(session: &mut Session, t: f64) -> Value {
-    let read = session.op(&op(json!({"op": "read", "control": "c", "t": fl(t)})));
-    read.map_or(Value::Null, |r| r["value"].clone())
+    let session = Session::new(&board(name, kind), VIEW, fps, false, planted, &[]).ok()?;
+    stepped(session, fps, ops)
 }
 
 fn fixture(name: &str, kind: &Kind, planted: Planted) -> Value {
-    let rates = [(30, 1), (60, 1), (120, 1)];
-    let hash = |fps: &(u32, u32)| {
-        let played = play(name, kind, planted, *fps, &kind.gesture);
-        played.map_or(Value::Null, |s| json!(s.track.hash()))
-    };
-    let hashes: Vec<Value> = rates.iter().map(hash).collect();
-    let (recorded, replayed) = match play(name, kind, planted, (60, 1), &kind.gesture) {
-        Some(mut s) => {
-            let recorded = read(&mut s, 2.0);
-            let _ = s.op(&op(
-                json!({"op": "drag", "at": [10, 10], "delta": [-120, 40], "t": fl(3.0)}),
-            ));
-            let _ = s.op(&op(json!({"op": "seek", "t": fl(2.0)})));
-            (recorded, read(&mut s, 2.0))
-        }
-        None => (Value::Null, Value::Null),
-    };
     let (before, after) = match play(name, kind, planted, (60, 1), &[]) {
         Some(mut s) => {
-            let before = read(&mut s, 0.5);
+            let before = read(&mut s, "c", 0.5);
             for (i, name) in kind.keys.iter().enumerate() {
                 let _ = s.op(&op(key(name, 1.0 + i as f64 * 0.1)));
             }
             let count = s.track.len();
-            (json!([before, 0]), json!([read(&mut s, 2.0), count]))
+            (json!([before, 0]), json!([read(&mut s, "c", 2.0), count]))
         }
         None => (Value::Null, Value::Null),
     };
-    let stamp = |e: &crate::track::Entry| json!({"writer": e.writer.name(), "serial": e.serial});
     let stamped = |e: &crate::track::Entry| json!({"writer": e.writer.name(), "serial": e.serial, "value": e.value});
     let input = match play(name, kind, planted, (60, 1), &kind.gesture) {
         Some(mut s) => {
@@ -223,7 +179,7 @@ fn fixture(name: &str, kind: &Kind, planted: Planted) -> Value {
         None => Value::Null,
     };
     json!({
-        "replay": {"hashes": hashes, "recorded": recorded, "replayed": replayed},
+        "replay": replay(|fps| play(name, kind, planted, fps, &kind.gesture)),
         "keyboard": {"keys": kind.keys, "before": before, "after": after},
         "input": input,
     })

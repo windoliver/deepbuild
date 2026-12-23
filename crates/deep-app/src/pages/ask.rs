@@ -1,7 +1,7 @@
 use deep_shell::ui::prelude::FluentBuilder as _;
 use deep_shell::ui::{
-    canvas, div, px, App, Context, Entity, EventEmitter, FocusHandle, Focusable,
-    InteractiveElement, IntoElement, ParentElement, Render, Styled, Window,
+    canvas, div, px, App, Context, Entity, FocusHandle, Focusable, InteractiveElement, IntoElement,
+    ParentElement, Render, Styled, Window,
 };
 
 use super::{look, shown, PAGE};
@@ -28,8 +28,6 @@ impl deep_shell::ui::dock::Panel for AskPage {
         ASK_PAGE
     }
 }
-
-impl EventEmitter<deep_shell::ui::dock::PanelEvent> for AskPage {}
 
 impl Focusable for AskPage {
     fn focus_handle(&self, _: &App) -> FocusHandle {

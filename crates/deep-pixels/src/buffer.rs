@@ -13,10 +13,6 @@ pub trait Pixel: Copy + PartialEq + fmt::Debug + bytemuck::Pod {
     const CHANNEL_COUNT: u8;
     const COLOR_TYPE: ColorType;
 
-    fn channels(&self) -> &[u8];
-
-    fn channels_mut(&mut self) -> &mut [u8];
-
     fn blend(&mut self, other: &Self);
 }
 
@@ -51,14 +47,6 @@ macro_rules! pixel {
         impl Pixel for $name<u8> {
             const CHANNEL_COUNT: u8 = $n;
             const COLOR_TYPE: ColorType = $color;
-
-            fn channels(&self) -> &[u8] {
-                &self.0
-            }
-
-            fn channels_mut(&mut self) -> &mut [u8] {
-                &mut self.0
-            }
 
             fn blend(&mut self, other: &Self) {
                 blend(&mut self.0, &other.0);
@@ -276,7 +264,7 @@ impl<P: Pixel> ImageBuffer<P> {
                 self.samples(),
                 self.width,
                 self.height,
-                P::COLOR_TYPE.into(),
+                P::COLOR_TYPE,
             ),
             ImageFormat::Jpeg => Err(ImageError::Unsupported(
                 "this build encodes no JPEG through a buffer".into(),

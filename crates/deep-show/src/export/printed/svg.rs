@@ -4,7 +4,8 @@ use std::fmt::Write as _;
 use deep_canvas_export::printed::MITER_LIMIT;
 use deep_canvas_marks::path::Verb;
 
-use super::{png, Laid, Page};
+use super::{Laid, Page};
+use crate::export::web::escape;
 
 const SEAM_MM: f64 = 0.1;
 
@@ -13,13 +14,6 @@ fn n(x: f64) -> String {
     let r = if r == 0.0 { 0.0 } else { r };
     let s = format!("{r:.5}");
     s.trim_end_matches('0').trim_end_matches('.').to_string()
-}
-
-fn esc(s: &str) -> String {
-    s.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
 }
 
 fn d(verbs: &[Verb]) -> String {
@@ -68,8 +62,8 @@ pub(super) fn write(page: &Page) -> Result<String, String> {
                 out.push_str("</g>\n");
             }
             let id = match named.insert(item) {
-                true => format!(" id=\"{}\"", esc(item)),
-                false => format!(" data-item=\"{}\"", esc(item)),
+                true => format!(" id=\"{}\"", escape(item)),
+                false => format!(" data-item=\"{}\"", escape(item)),
             };
             let _ = writeln!(out, "<g{id}>");
             held = Some(item);
@@ -117,7 +111,7 @@ pub(super) fn write(page: &Page) -> Result<String, String> {
                 let _ = writeln!(
                     out,
                     "<path data-item=\"{}\"{clipped} d=\"{}\" fill=\"{}\"{}{rule}{edge}/>",
-                    esc(item),
+                    escape(item),
                     d(verbs),
                     hex(*color),
                     opacity("fill-opacity", *alpha)
@@ -144,7 +138,7 @@ pub(super) fn write(page: &Page) -> Result<String, String> {
                 let _ = writeln!(
                     out,
                     "<path data-item=\"{}\"{clipped} d=\"{}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{}\" stroke-linecap=\"{cap}\" stroke-linejoin=\"{join}\" stroke-miterlimit=\"{}\"{}{dash}/>",
-                    esc(item),
+                    escape(item),
                     d(verbs),
                     hex(*color),
                     n(*width),
@@ -159,12 +153,13 @@ pub(super) fn write(page: &Page) -> Result<String, String> {
                 rect,
                 ..
             } => {
-                let data = deep_canvas::base64::encode(&png::transparent(rgba, *pixels)?);
+                let png = crate::export::png(rgba, *pixels, image::ExtendedColorType::Rgba8)?;
+                let data = deep_canvas::base64::encode(&png);
                 let [x, y, iw, ih] = *rect;
                 let _ = writeln!(
                     out,
                     "<image data-item=\"{}\"{clipped} x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" preserveAspectRatio=\"none\" href=\"data:image/png;base64,{data}\"/>",
-                    esc(item),
+                    escape(item),
                     n(x),
                     n(y),
                     n(iw),

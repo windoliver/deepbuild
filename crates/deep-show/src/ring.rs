@@ -546,10 +546,7 @@ fn op(v: &Value) -> Option<Op> {
 }
 
 fn ops(v: Option<&Value>) -> Option<Vec<Op>> {
-    match v {
-        None => Some(Vec::new()),
-        Some(list) => list.as_array()?.iter().map(op).collect(),
-    }
+    crate::listed(v, op)
 }
 
 /// Why an install is refused: a code, and the chord or path it names.

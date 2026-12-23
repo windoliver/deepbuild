@@ -43,6 +43,13 @@ impl KeyBuilder {
         self.bytes(&n.to_bits().to_le_bytes())
     }
 
+    pub fn numbers(&mut self, numbers: &[f64]) -> &mut Self {
+        for n in numbers {
+            self.number(*n);
+        }
+        self
+    }
+
     pub fn int(&mut self, n: i64) -> &mut Self {
         self.bytes(&n.to_le_bytes())
     }

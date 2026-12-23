@@ -267,6 +267,18 @@ fn refusal(code: &'static str, path: String, actual: Value, what: String) -> Ref
     }
 }
 
+fn unread(pin: &Caps, e: &str) -> Box<Refusal> {
+    Box::new(refusal(
+        CHECKPOINT_REFUSED,
+        "checkpoint/state".into(),
+        Value::Null,
+        format!(
+            "the checkpoint's state doesn't load as a {} {} world: {e}; nothing was loaded",
+            pin.backend, pin.version
+        ),
+    ))
+}
+
 /// Angular frequency and the acceleration-based spring's stiffness and damping for `hz` and `zeta`.
 fn spring(hz: f64, zeta: f64) -> (f32, f32) {
     let w = 2.0 * PI * hz as f32;
@@ -505,18 +517,6 @@ impl Rapier {
                 if let Some([lo, hi]) = j.limits.filter(|_| !unlimited) {
                     b = b.limits([deg(lo), deg(hi)]);
                 }
-                if let Some(m) = &j.motor {
-                    let (k, c) = spring(m.hz, m.damping_ratio);
-                    b = b.motor_model(MotorModel::AccelerationBased);
-                    b = if m.velocity {
-                        b.motor_velocity(deg(m.target), c)
-                    } else {
-                        b.motor_position(deg(m.target), k, c)
-                    };
-                    if let Some(max) = m.max {
-                        b = b.motor_max_force(max as f32);
-                    }
-                }
                 b.into()
             }
             JointKind::Slider => {
@@ -525,18 +525,6 @@ impl Rapier {
                     .local_anchor2(p2);
                 if let Some([lo, hi]) = j.limits.filter(|_| !unlimited) {
                     b = b.limits([lo as f32, hi as f32]);
-                }
-                if let Some(m) = &j.motor {
-                    let (k, c) = spring(m.hz, m.damping_ratio);
-                    b = b.motor_model(MotorModel::AccelerationBased);
-                    b = if m.velocity {
-                        b.motor_velocity(m.target as f32, c)
-                    } else {
-                        b.motor_position(m.target as f32, k, c)
-                    };
-                    if let Some(max) = m.max {
-                        b = b.motor_max_force(max as f32);
-                    }
                 }
                 b.into()
             }
@@ -578,6 +566,18 @@ impl Rapier {
                     .into()
             }
         };
+        let along = match j.kind {
+            JointKind::Hinge => Some(JointAxis::AngX),
+            JointKind::Slider => Some(JointAxis::LinX),
+            _ => None,
+        };
+        if let (Some(m), Some(along)) = (&j.motor, along) {
+            articulated::drive(&mut data, j.kind, m, m.target);
+            data.set_motor_model(along, MotorModel::AccelerationBased);
+            if let Some(max) = m.max {
+                data.set_motor_max_force(along, max as f32);
+            }
+        }
         let axis_b = v3(j.b.axis).normalize();
         if matches!(j.kind, JointKind::Hinge | JointKind::Slider)
             && axis_b != axis
@@ -1285,17 +1285,7 @@ impl Backend for Rapier {
             return restored;
         }
         let whole = self.breaks.whole(&cp.state).unwrap_or_default();
-        let unread = |e: String| {
-            Box::new(refusal(
-                CHECKPOINT_REFUSED,
-                "checkpoint/state".into(),
-                Value::Null,
-                format!(
-                    "the checkpoint's state doesn't load as a {} {} world: {e}; nothing was loaded",
-                    pin.backend, pin.version
-                ),
-            ))
-        };
+        let unread = |e: String| unread(pin, &e);
         if let Some(f) = &mut self.flat {
             (f.world, _) = frame::world_of(&whole).map_err(unread)?;
             (f.step, f.last) = (cp.step, Vec::new());

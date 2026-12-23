@@ -305,8 +305,7 @@ fn look(value: Option<&Value>, at: look::Distance) -> Option<Result<(Look, Value
         }
         _ => return None,
     };
-    let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
-    Some(look::resolve_in(&def, &bundled, at).map(|l| (l, def)))
+    Some(look::resolve_in(&def, &look::bundled(), at).map(|l| (l, def)))
 }
 
 /// The record a request pins: `readings` (a number, or `{value, as_of}` with its as-of time on the
@@ -833,7 +832,8 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
     // #536's twins: a hex grid's other parity shifted (`geometry`), and the terrain recipe reading
     // a square grid's sides (`check`).
     let parity = input.get("planted").and_then(Value::as_str) == Some("hex_shifts_other_parity");
-    let terrain_plant = Plant::named(input.get("planted").and_then(Value::as_str));
+    let terrain_plant = input.get("planted").and_then(Value::as_str);
+    let terrain_plant = terrain_plant.and_then(Plant::named);
     let wrong_map = maps::wrong(input);
     // #2031 AC6's and #2032 AC6's wrong checks, each of which lets one refusal through.
     let through =

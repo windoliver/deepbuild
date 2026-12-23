@@ -2,11 +2,14 @@
 //! law (Physics: behavior kit), and how the kit reads an orbit, a gyration and a pair from the
 //! body states a run left.
 
+use deep_canvas::camera::{cross, sub};
 use deep_canvas::ops;
 use serde_json::{json, Value};
 
-use super::fixtures::{dynamic, fixture, material, world, G};
-use super::{body_of, dist, path, reading, Fixture, Measure, Reading, Tolerance, Trace};
+use super::fixtures::{dynamic, fixture, material, with, world, G};
+use super::{
+    body_of, dist, farthest, joined, path, reading, Fixture, Measure, Reading, Tolerance, Trace,
+};
 
 const PI: f64 = std::f64::consts::PI;
 
@@ -114,15 +117,12 @@ const LIFT: f64 = 0.003;
 const SPUN: f64 = 2880.0;
 
 fn spun(m: f64, linear: [f64; 3], spin: [f64; 3], flight: Value) -> Value {
-    let mut extra = json!({"mass": m, "velocity": {"linear": linear, "angular": spin}});
-    for (k, v) in flight.as_object().into_iter().flatten() {
-        extra[k] = v.clone();
-    }
+    let extra = json!({"mass": m, "velocity": {"linear": linear, "angular": spin}});
     let lift = json!({"spin_lift": {"coefficient": LIFT}});
     world(json!({
         "contact_materials": {"m": material(0.0, 0.0)},
         "shapes": {"ball": {"kind": "sphere", "radius": 0.11}},
-        "bodies": {"ball": dynamic("ball", "m", [0.0; 3], extra)},
+        "bodies": {"ball": dynamic("ball", "m", [0.0; 3], with(extra, flight))},
         "forces": {"lift": {"kind": lift, "applies_to": ["ball"]}},
     }))
 }
@@ -169,17 +169,6 @@ fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
     (0..3).map(|i| a[i] * b[i]).sum()
 }
 
-/// Of `values` by step, the one farthest from `due`, the first of equals.
-fn farthest(values: impl Iterator<Item = (usize, f64)>, due: f64) -> Option<(usize, f64)> {
-    values.reduce(|far, x| {
-        if (x.1 - due).abs() > (far.1 - due).abs() {
-            x
-        } else {
-            far
-        }
-    })
-}
-
 /// An orbit's reading: `body`'s distance from `point` after each step, the one farthest from the
 /// `answer`, m, beside its `period`, the time it first comes back to the line from the point
 /// through its start, s. Broken at the first step whose distance is more than `room` from the
@@ -220,9 +209,7 @@ pub(super) fn orbit_of(
             "body {body} first comes back to its start line {came}, where {due:.4} s is due"
         ));
     }
-    if !broke.is_empty() {
-        out.broke = Some(broke.join("; "));
-    }
+    out.broke = joined(&broke);
     out
 }
 
@@ -256,9 +243,7 @@ pub(super) fn gyration_of(
         let side = if hi > between[1] + room { "+y" } else { "−y" };
         broke.push(format!("body {body}'s path lies between y = {lo:.4} m and {hi:.4} m, past the {side} side of y = {} m to {} m, where its turn keeps it", between[0], between[1]));
     }
-    if !broke.is_empty() {
-        out.broke = Some(broke.join("; "));
-    }
+    out.broke = joined(&broke);
     out
 }
 
@@ -285,15 +270,7 @@ fn toward(d: [f64; 3]) -> String {
 }
 
 fn circle_through(a: [f64; 3], b: [f64; 3], c: [f64; 3]) -> f64 {
-    let (ab, ac) = (
-        [0, 1, 2].map(|i| b[i] - a[i]),
-        [0, 1, 2].map(|i| c[i] - a[i]),
-    );
-    let n = [
-        ab[1] * ac[2] - ab[2] * ac[1],
-        ab[2] * ac[0] - ab[0] * ac[2],
-        ab[0] * ac[1] - ab[1] * ac[0],
-    ];
+    let n = cross(sub(b, a), sub(c, a));
     dist(b, a) * dist(c, a) * dist(c, b) / (2.0 * dist(n, [0.0; 3]))
 }
 
@@ -340,9 +317,7 @@ pub(super) fn curl_of(
         Some(x) if (x - due_at).abs() > share * offset => broke.push(format!("body {body} is {:.4} m to the {due} side {downrange} m downrange, where {offset:.3} m within {}% is due", x.abs(), share * 100.0)),
         Some(_) => {}
     }
-    if !broke.is_empty() {
-        out.broke = Some(broke.join("; "));
-    }
+    out.broke = joined(&broke);
     out
 }
 
@@ -369,8 +344,6 @@ pub(super) fn float_of(t: &Trace, body: &str, (along, share): (f64, f64), room: 
     if (went - along).abs() > share * along {
         broke.push(format!("body {body} is {went:.3} m along after step {last}, where {along:.3} m within {}% is due", share * 100.0));
     }
-    if !broke.is_empty() {
-        out.broke = Some(broke.join("; "));
-    }
+    out.broke = joined(&broke);
     out
 }

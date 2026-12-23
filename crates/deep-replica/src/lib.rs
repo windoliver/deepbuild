@@ -94,6 +94,10 @@ pub const CONNECT_AFTER: &str = "connect-after";
 /// also takes the `terminal-colors` view, `--selected-row <n>` and `--focused-row <n>`, the sidebar rows it opens
 /// selected and focused (#1003), `--click <button>` on the first screen (#1556), and `--window <w>x<h>` (#1454).
 pub fn view_args(bin: &str, out: &str, replica: bool) -> Result<ViewArgs, i32> {
+    let refuse = |why: String| {
+        eprintln!("{bin}: {why}");
+        Err(2)
+    };
     let (mut view, mut path, mut dark, mut bound, mut click, mut size) =
         (None, None, None, None, None, None);
     let mut scene3d = false;
@@ -104,8 +108,7 @@ pub fn view_args(bin: &str, out: &str, replica: bool) -> Result<ViewArgs, i32> {
         match arg.as_str() {
             row @ ("--selected-row" | "--focused-row") if replica => {
                 let Some(n) = args.next().and_then(|n| n.parse::<usize>().ok()) else {
-                    eprintln!("{bin}: {row} is a row's index from 0");
-                    return Err(2);
+                    return refuse(format!("{row} is a row's index from 0"));
                 };
                 *(if row == "--selected-row" {
                     &mut selected
@@ -128,8 +131,9 @@ pub fn view_args(bin: &str, out: &str, replica: bool) -> Result<ViewArgs, i32> {
                     .and_then(|s| s.split_once('x'))
                     .and_then(|(w, h)| Some((w.parse::<f32>().ok()?, h.parse::<f32>().ok()?)));
                 let Some(read) = read.filter(|(w, h)| *w > 0. && *h > 0.) else {
-                    eprintln!("{bin}: --window is <width>x<height> in points, not {given:?}");
-                    return Err(2);
+                    return refuse(format!(
+                        "--window is <width>x<height> in points, not {given:?}"
+                    ));
                 };
                 size = Some(read);
             }
@@ -138,8 +142,7 @@ pub fn view_args(bin: &str, out: &str, replica: bool) -> Result<ViewArgs, i32> {
             "--rows" if replica => match args.next().and_then(|n| n.parse::<usize>().ok()) {
                 Some(rows) => probe.rows = Some(rows),
                 None => {
-                    eprintln!("{bin}: --rows is how many rows the list holds");
-                    return Err(2);
+                    return refuse("--rows is how many rows the list holds".into());
                 }
             },
             "--hover" if replica => {
@@ -151,29 +154,27 @@ pub fn view_args(bin: &str, out: &str, replica: bool) -> Result<ViewArgs, i32> {
                 match read.filter(|(from, to)| from < to) {
                     Some(span) => probe.hover = Some(span),
                     None => {
-                        eprintln!("{bin}: --hover is <first row>..<last row>, not {given:?}");
-                        return Err(2);
+                        return refuse(format!(
+                            "--hover is <first row>..<last row>, not {given:?}"
+                        ));
                     }
                 }
             }
             "--cover" if replica => match args.next().as_deref() {
                 Some(cover @ ("panel" | "canvas")) => probe.cover = Some(cover.to_owned()),
                 other => {
-                    eprintln!("{bin}: --cover is panel or canvas, not {other:?}");
-                    return Err(2);
+                    return refuse(format!("--cover is panel or canvas, not {other:?}"));
                 }
             },
             "--appearance" if replica => match args.next().as_deref() {
                 Some("light") => dark = Some(false),
                 Some("dark") => dark = Some(true),
                 other => {
-                    eprintln!("{bin}: --appearance is light or dark, not {other:?}");
-                    return Err(2);
+                    return refuse(format!("--appearance is light or dark, not {other:?}"));
                 }
             },
             other => {
-                eprintln!("{bin}: unknown argument {other}");
-                return Err(2);
+                return refuse(format!("unknown argument {other}"));
             }
         }
     }
@@ -186,24 +187,21 @@ pub fn view_args(bin: &str, out: &str, replica: bool) -> Result<ViewArgs, i32> {
         || view == RULES_PAGE;
     if view != FIRST_SCREEN && !extra && !deep_app::views::SHIPPED_VIEWS.contains(&view.as_str()) {
         let shipped = deep_app::views::SHIPPED_VIEWS;
-        eprintln!("{bin}: {view} is not a shipped view; the views are {shipped:?}");
-        return Err(2);
+        return refuse(format!(
+            "{view} is not a shipped view; the views are {shipped:?}"
+        ));
     }
     if click.is_some() && view != FIRST_SCREEN {
-        eprintln!("{bin}: --click clicks a button on the --first-screen");
-        return Err(2);
+        return refuse("--click clicks a button on the --first-screen".into());
     }
     if scene3d && view != FIRST_SCREEN {
-        eprintln!("{bin}: --scene3d draws a 3D canvas on the --first-screen");
-        return Err(2);
+        return refuse("--scene3d draws a 3D canvas on the --first-screen".into());
     }
     if probe.hover.is_some() && view != "sidebar" {
-        eprintln!("{bin}: --hover moves the pointer down the sidebar's rows");
-        return Err(2);
+        return refuse("--hover moves the pointer down the sidebar's rows".into());
     }
     if probe.cover.is_some() && view != "needs-you" {
-        eprintln!("{bin}: --cover composes a layer over the needs-you page");
-        return Err(2);
+        return refuse("--cover composes a layer over the needs-you page".into());
     }
     if probe.hover.is_some() && size.is_none() {
         size = Some((WINDOW.0, HOVER_HEIGHT));

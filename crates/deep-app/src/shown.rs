@@ -151,22 +151,12 @@ pub fn seen(window: &Window) -> Seen {
         return seen;
     }
     use objc2::runtime::AnyObject;
-    use objc2_app_kit::{NSView, NSWindowOcclusionState};
+    use objc2_app_kit::NSWindowOcclusionState;
     use objc2_core_foundation::CFRetained;
     use objc2_core_graphics::{CGDisplayIsAsleep, CGSessionCopyCurrentDictionary};
     use objc2_foundation::{ns_string, NSDictionary, NSNumber, NSString};
-    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
-    let ns_window = HasWindowHandle::window_handle(window)
-        .ok()
-        .and_then(|handle| match handle.as_raw() {
-            // SAFETY: gpui's AppKit handle wraps its NSView, alive while the gpui window is.
-            RawWindowHandle::AppKit(handle) => {
-                unsafe { handle.ns_view.cast::<NSView>().as_ref() }.window()
-            }
-            _ => None,
-        });
-    let Some(ns_window) = ns_window else {
+    let Some(ns_window) = native_view(window).and_then(|view| view.window()) else {
         return Seen {
             visible: false,
             minimized: false,
@@ -197,6 +187,38 @@ pub fn seen(window: &Window) -> Seen {
         display_awake: display.is_some_and(|display| !CGDisplayIsAsleep(display)),
         session_locked,
     }
+}
+
+#[cfg(target_os = "macos")]
+pub fn native_view(window: &Window) -> Option<&objc2_app_kit::NSView> {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    match HasWindowHandle::window_handle(window).ok()?.as_raw() {
+        // SAFETY: gpui's AppKit handle wraps its NSView, alive while the gpui window is.
+        RawWindowHandle::AppKit(handle) => Some(unsafe { handle.ns_view.cast().as_ref() }),
+        _ => None,
+    }
+}
+
+#[cfg(target_os = "macos")]
+pub fn once_visible(window: &mut Window, then: impl FnOnce(&mut Window, &mut App) + 'static) {
+    fn wait(window: &mut Window, frames: u32, then: impl FnOnce(&mut Window, &mut App) + 'static) {
+        window.on_next_frame(move |window, cx| {
+            let visible = native_view(window)
+                .and_then(|view| view.window())
+                .is_some_and(|window| {
+                    window
+                        .occlusionState()
+                        .contains(objc2_app_kit::NSWindowOcclusionState::Visible)
+                });
+            if visible || frames > 240 {
+                then(window, cx);
+            } else {
+                window.refresh();
+                wait(window, frames + 1, then);
+            }
+        });
+    }
+    wait(window, 0, then);
 }
 
 #[cfg(not(target_os = "macos"))]

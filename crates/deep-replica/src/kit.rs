@@ -22,6 +22,20 @@ pub struct Verdict {
 }
 
 impl Verdict {
+    fn pass() -> Verdict {
+        Verdict {
+            pass: true,
+            names: None,
+        }
+    }
+
+    fn fail(names: impl Into<String>) -> Verdict {
+        Verdict {
+            pass: false,
+            names: Some(names.into()),
+        }
+    }
+
     pub fn to_json(&self) -> Value {
         let mut out = json!({ "result": if self.pass { "pass" } else { "fail" } });
         if let Some(names) = &self.names {
@@ -33,10 +47,7 @@ impl Verdict {
 
 pub fn needs_you(rows: &[String], expected: &[String]) -> Verdict {
     if rows == expected {
-        return Verdict {
-            pass: true,
-            names: None,
-        };
+        return Verdict::pass();
     }
     let first = (0..rows.len().max(expected.len()))
         .find(|&index| rows.get(index) != expected.get(index))
@@ -54,10 +65,7 @@ pub fn needs_you_view(dir: &std::path::Path) -> Verdict {
     deep_app::views::set_state(state);
     match view_tree(dir, NEEDS_YOU_PANEL) {
         Ok(tree) => needs_you(&crate::shell::rows_of(&tree), &expected),
-        Err(why) => Verdict {
-            pass: false,
-            names: Some(format!("needs-you@1 refused this view: {why}")),
-        },
+        Err(why) => Verdict::fail(format!("needs-you@1 refused this view: {why}")),
     }
 }
 
@@ -86,10 +94,7 @@ pub fn session_row_view(dir: &std::path::Path) -> Verdict {
             &crate::shell::counts_of(&tree),
             &expected,
         ),
-        Err(why) => Verdict {
-            pass: false,
-            names: Some(format!("session.row@1 refused this view: {why}")),
-        },
+        Err(why) => Verdict::fail(format!("session.row@1 refused this view: {why}")),
     }
 }
 
@@ -101,10 +106,6 @@ pub fn session_rows(
     counts: &[(String, String)],
     expected: &[(String, String, String, usize)],
 ) -> Verdict {
-    let fail = |names: String| Verdict {
-        pass: false,
-        names: Some(names),
-    };
     for index in 0..rows.len().max(expected.len()) {
         match (rows.get(index), expected.get(index)) {
             (Some((id, drawn)), Some((session, title, words, asks))) if id == session => {
@@ -112,25 +113,24 @@ pub fn session_rows(
                     .into_iter()
                     .find(|word| !drawn.contains(word.as_str()))
                 {
-                    return fail(format!("{session}: its row draws no {missing:?}"));
+                    return Verdict::fail(format!("{session}: its row draws no {missing:?}"));
                 }
                 if let Some((_, shown)) = counts.iter().find(|(row, _)| row == session) {
                     if shown.trim().parse::<usize>().ok() != Some(*asks) {
-                        return fail(format!(
+                        return Verdict::fail(format!(
                             "{session}: its row shows the count {shown:?}, and the hub's count of its open asks is {asks}"
                         ));
                     }
                 }
             }
-            (_, Some((session, ..))) => return fail(format!("{session}: no row in its place")),
-            (Some((id, _)), None) => return fail(format!("{id}: a row of no session")),
+            (_, Some((session, ..))) => {
+                return Verdict::fail(format!("{session}: no row in its place"))
+            }
+            (Some((id, _)), None) => return Verdict::fail(format!("{id}: a row of no session")),
             (None, None) => unreachable!("index is below one list's length"),
         }
     }
-    Verdict {
-        pass: true,
-        names: None,
-    }
+    Verdict::pass()
 }
 
 /// The description of the panel `panel` that the view in `dir` registers, mounted in the shell's center over the
@@ -176,17 +176,13 @@ fn view_tree(dir: &std::path::Path, panel: &str) -> Result<deep_app::panel_tree:
 /// rewording the app would break the journey; `{id}`, `{handle}`, `{item}` and `{role}` pass. Locators are read where
 /// a call takes one: its `locator`, an action's `to`, and a screenshot's or recording's `locator`, masks and highlights.
 pub fn journey_lint(file: &std::path::Path) -> Verdict {
-    let fail = |names: String| Verdict {
-        pass: false,
-        names: Some(names),
-    };
     let calls: Vec<Value> = match std::fs::read_to_string(file)
         .map_err(|error| error.to_string())
         .and_then(|text| serde_json::from_str(&text).map_err(|error| error.to_string()))
     {
         Ok(Value::Array(calls)) => calls,
-        Ok(_) => return fail(format!("{} is not a JSON array of calls", file.display())),
-        Err(error) => return fail(format!("{} doesn't read: {error}", file.display())),
+        Ok(_) => return Verdict::fail(format!("{} is not a JSON array of calls", file.display())),
+        Err(error) => return Verdict::fail(format!("{} doesn't read: {error}", file.display())),
     };
     for call in &calls {
         let mut locators = vec![&call["locator"], &call["act"]["to"]];
@@ -201,14 +197,11 @@ pub fn journey_lint(file: &std::path::Path) -> Verdict {
                 .iter()
                 .find_map(|key| locator[*key].as_str())
             {
-                return fail(word.to_owned());
+                return Verdict::fail(word.to_owned());
             }
         }
     }
-    Verdict {
-        pass: true,
-        names: None,
-    }
+    Verdict::pass()
 }
 
 /// The panel name a view replacing Needs you registers with `DockArea.register_panel`.
@@ -223,10 +216,6 @@ const SESSION_ROWS_PANEL: &str = "session-rows";
 /// its session. A failure names the ask.
 pub fn notifications(replica: &Replica) -> Verdict {
     let after = NOTIFY_AFTER.as_millis() as u64;
-    let fail = |ask: &str| Verdict {
-        pass: false,
-        names: Some(ask.to_owned()),
-    };
     let looking_at = |device: usize, at: u64| {
         replica
             .focus
@@ -241,7 +230,7 @@ pub fn notifications(replica: &Replica) -> Verdict {
         let Some((_, session, shown, closed)) =
             replica.asks.iter().find(|(handle, ..)| handle == ask)
         else {
-            return fail(ask);
+            return Verdict::fail(ask);
         };
         let twice = posted
             .iter()
@@ -253,7 +242,7 @@ pub fn notifications(replica: &Replica) -> Verdict {
             || looking_at(post.device, post.at).as_deref() == Some(session)
             || twice
         {
-            return fail(ask);
+            return Verdict::fail(ask);
         }
     }
     for (ask, session, shown, closed) in &replica.asks {
@@ -266,24 +255,18 @@ pub fn notifications(replica: &Replica) -> Verdict {
                 .iter()
                 .any(|post| post.device == device && post.ask.as_ref() == Some(ask));
             if missing && looking_at(device, due).as_deref() != Some(session) {
-                return fail(ask);
+                return Verdict::fail(ask);
             }
         }
     }
-    Verdict {
-        pass: true,
-        names: None,
-    }
+    Verdict::pass()
 }
 
 /// States people see, over a view's surfaces: each shows the row's word with its extra, no word that never names
 /// the row, and draws the row's status-map entry with the look's glyph. A failure names the surface and the row.
 pub fn states(row: &str, seen: &[Seen]) -> Verdict {
     let Some((word, entry, never)) = states::TABLE.iter().find(|(word, ..)| *word == row) else {
-        return Verdict {
-            pass: false,
-            names: Some(format!("no row {row:?} in States people see")),
-        };
+        return Verdict::fail(format!("no row {row:?} in States people see"));
     };
     for surface in seen {
         let text = &surface.text;
@@ -305,16 +288,10 @@ pub fn states(row: &str, seen: &[Seen]) -> Verdict {
             && surface.entry == *entry
             && surface.glyph == states::glyph(entry);
         if !shown {
-            return Verdict {
-                pass: false,
-                names: Some(format!("{} · {row}", surface.surface)),
-            };
+            return Verdict::fail(format!("{} · {row}", surface.surface));
         }
     }
-    Verdict {
-        pass: true,
-        names: None,
-    }
+    Verdict::pass()
 }
 
 /// Script calls that reach the network, and that run a program.
@@ -355,10 +332,7 @@ const SLOT: (f32, f32) = (260., 862.);
 /// the ink floor on its fill, read off the tree it builds. A panel its installer recorded against an earlier
 /// revision still passes, and what this revision would refuse in it is named beside the pass, for its listing.
 pub fn panel(dir: &std::path::Path) -> Verdict {
-    let refuse = |why: String| Verdict {
-        pass: false,
-        names: Some(format!("panel@1 refused this panel: {why}")),
-    };
+    let refuse = |why: String| Verdict::fail(format!("panel@1 refused this panel: {why}"));
     if let Some(dependency) = deep_app::fetched_dependency(dir) {
         return refuse(deep_app::fetch_refusal(&dependency));
     }
@@ -367,10 +341,7 @@ pub fn panel(dir: &std::path::Path) -> Verdict {
         return refuse(format!("it reaches the network ({call})"));
     }
     if deep_app::plain::planted("panel-kit-network-only") {
-        return Verdict {
-            pass: true,
-            names: None,
-        };
+        return Verdict::pass();
     }
     if let Some(call) = PROGRAM.iter().find(|call| source.contains(*call)) {
         return refuse(format!("it runs a program ({call})"));

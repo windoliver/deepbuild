@@ -28,6 +28,11 @@ fn report(mode: &str, scale: f32, rest: Value) {
     println!("{line}");
 }
 
+fn failed(flag: &str, why: impl std::fmt::Display) -> ! {
+    eprintln!("deep-app --chrome --{flag}: {why}");
+    std::process::exit(2)
+}
+
 fn renders() -> u64 {
     chrome_fixture::RENDERS.load(Ordering::Relaxed)
 }
@@ -112,10 +117,7 @@ pub fn sweep(window: &mut Window, cx: &mut App, fixture: &Fixture, n: u64) {
         n,
         size: fixture.window,
         scale: window.scale_factor(),
-        last: (
-            chrome_fixture::live::thread_cpu_ms(),
-            gpu_ledger::read().gpu_ns,
-        ),
+        last: (crate::footprint::thread_cpu_ms(), gpu_ledger::read().gpu_ns),
         rows: Vec::new(),
         ladder: Vec::new(),
         over: 0,
@@ -151,10 +153,7 @@ fn sweep_frame(window: &mut Window, cx: &mut App, at: u64, mut s: Sweep) {
         {
             std::thread::sleep(Duration::from_micros(100));
         }
-        let now = (
-            chrome_fixture::live::thread_cpu_ms(),
-            gpu_ledger::read().gpu_ns,
-        );
+        let now = (crate::footprint::thread_cpu_ms(), gpu_ledger::read().gpu_ns);
         let cpu = now.0 - s.last.0;
         let gpu = now.1.saturating_sub(s.last.1) as f64 / 1e6;
         s.last = now;
@@ -185,13 +184,8 @@ pub fn record(window: &mut Window, cx: &mut App, fixture: &Fixture, dir: PathBuf
     let scale = window.scale_factor();
     let size = [(w * scale).round() as u32, (h * scale).round() as u32];
     let recording = dir.join("lit-recording.mp4");
-    let recorder = match crate::chrome_record::Recorder::new(&recording, size[0], size[1], 60) {
-        Ok(r) => r,
-        Err(why) => {
-            eprintln!("deep-app --chrome --record: {why}");
-            std::process::exit(2);
-        }
-    };
+    let recorder = crate::chrome_record::Recorder::new(&recording, size[0], size[1], 60)
+        .unwrap_or_else(|why| failed("record", why));
     let frames = 240;
     record_frame(
         window,
@@ -224,26 +218,20 @@ fn record_frame(
     window.refresh();
     chrome_fixture::live::read_back(window, 0, move |frame, window, cx| {
         let Some(frame) = frame else {
-            eprintln!("deep-app --chrome --record: no frame was read back");
-            std::process::exit(2);
+            failed("record", "no frame was read back")
         };
         if let Err(why) = recorder.push(&frame) {
-            eprintln!("deep-app --chrome --record: {why}");
-            std::process::exit(2);
+            failed("record", why)
         }
         if [frames / 4, frames / 2, 3 * frames / 4].contains(&at) {
             let still = dir.join(format!("lit-still-{}.png", stills.len()));
             if let Err(why) = frame.save(&still) {
-                eprintln!("deep-app --chrome --record: {why}");
-                std::process::exit(2);
+                failed("record", why)
             }
             stills.push(still.display().to_string());
         }
         if at + 1 >= frames {
-            let written = recorder.finish().unwrap_or_else(|why| {
-                eprintln!("deep-app --chrome --record: {why}");
-                std::process::exit(2);
-            });
+            let written = (recorder.finish()).unwrap_or_else(|why| failed("record", why));
             move_to(window, cx, None);
             report(
                 "record",
@@ -321,7 +309,7 @@ fn present_over(
         .seam()
         .map(|c| c.instance.clone())
         .ok_or("no GPU seam")?;
-    let view = chrome_fixture::live::window_view(window);
+    let view = crate::shown::native_view(window).expect("an AppKit window");
     let layer = crate::hdr_layer::HdrLayer::over(view, &instance)?;
     let device = gpu.device();
     layer.configure_over(&device.device, size);
@@ -374,21 +362,19 @@ pub fn display_for(cx: &App, want: Display) -> Option<DisplayId> {
 
 pub fn color_check(window: &mut Window, _: &mut App, dir: PathBuf) {
     let scale = window.scale_factor();
-    let view = chrome_fixture::live::window_view(window);
+    let view = crate::shown::native_view(window).expect("an AppKit window");
     let (potential, _) = crate::hdr_layer::headroom(view);
     layer_colorspace::read_next_frame();
     window.refresh();
     chrome_fixture::live::read_back(window, 0, move |frame, window, cx| {
         let Some(sdr) = frame else {
-            eprintln!("deep-app --chrome --color-check: no frame was read back");
-            std::process::exit(2);
+            failed("color-check", "no frame was read back")
         };
         let (w, h) = sdr.dimensions();
         let write = |name: &str, image: &image::RgbaImage| -> String {
             let path = dir.join(name);
             if let Err(why) = image.save(&path) {
-                eprintln!("deep-app --chrome --color-check: {why}");
-                std::process::exit(2);
+                failed("color-check", why)
             }
             path.display().to_string()
         };
@@ -420,10 +406,10 @@ pub fn color_check(window: &mut Window, _: &mut App, dir: PathBuf) {
         };
         let file = dir.join(if hdr { "frame.f16" } else { "frame.bgra" });
         if let Err(why) = std::fs::write(&file, &frame) {
-            eprintln!("deep-app --chrome --color-check: {why}");
-            std::process::exit(2);
+            failed("color-check", why)
         }
-        let current = crate::hdr_layer::headroom(chrome_fixture::live::window_view(window)).1;
+        let view = crate::shown::native_view(window).expect("an AppKit window");
+        let current = crate::hdr_layer::headroom(view).1;
         report(
             "color_check",
             scale,
@@ -453,8 +439,7 @@ fn write_export(dir: &Path, sdr: &image::RgbaImage) -> String {
     .map_err(|e| e.to_string())
     .and_then(|()| std::fs::write(&path, &bytes).map_err(|e| e.to_string()))
     {
-        eprintln!("deep-app --chrome --color-check: {why}");
-        std::process::exit(2);
+        failed("color-check", why)
     }
     path.display().to_string()
 }
