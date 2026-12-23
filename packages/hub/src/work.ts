@@ -29,7 +29,7 @@ import { defaultRef, type Starts } from './starts.js';
 import type { WorkspaceService } from './workspaces-port.js';
 import { agentWords as agentName } from './socket-adapters.js';
 import { refusal, Refused } from './wire.js';
-import { authored, blockersIn, byMilestone, meets, ruleOf, whyOut, type Listed, type Rule } from './work-rule.js';
+import { authored, blockersOf, byMilestone, meets, ruleOf, whyOut, type Listed, type Rule } from './work-rule.js';
 import type { ForgeProvider } from './forge-port.js';
 import { Beat } from './beat.js';
 import { attemptTimes, CHECK_WAIT_MS, CheckQueue, minutes } from './check-queue.js';
@@ -459,7 +459,7 @@ export class Work {
       const r = await this.get(`/repos/${repo}/issues/${n}`);
       if (r.status !== 200 || !isObj(r.body)) { issues.set(n, { n, open: true, title: '', body: '', blockers: { unread: `#${n}, which the forge answered ${r.status} for` } }); continue; }
       const body = String(r.body.body ?? '');
-      const blockers = await this.blockersOf(repo, n, body);
+      const blockers = await blockersOf((path) => this.get(path), repo, n, body);
       issues.set(n, { n, open: r.body.state === 'open', title: String(r.body.title ?? ''), body, blockers });
       // A blocker outside the set is read too, to know whether it's done.
       if (Array.isArray(blockers)) for (const b of blockers) if (!want.includes(b)) want.push(b);
@@ -558,18 +558,12 @@ export class Work {
     this.lists.set(repo, { at: this.o.now(), open });
     return open;
   }
-  private async blockersOf(repo: string, n: number, body: string): Promise<Issue['blockers']> {
-    const links = await this.get(`/repos/${repo}/issues/${n}/dependencies/blocked_by?per_page=100`);
-    return links.status === 200 && Array.isArray(links.body)
-      ? blockersIn(links.body.filter(isObj), repo, body)
-      : { unread: `#${n}'s blocked-by links, which the forge answered ${links.status} for` };
-  }
   /** An issue's blocked-by links, the forge's and its Depends on list's, read again once the issue changed or after 5 minutes. */
   private async linksOf(repo: string, i: Listed & { updated: string }): Promise<number[] | { unread: string }> {
     const at = `${repo}#${i.n}`;
     const kept = this.links.get(at);
     if (kept && kept.updated === i.updated && this.o.now() - kept.at < LINKS_MS) return kept.blockers;
-    const blockers = await this.blockersOf(repo, i.n, i.body);
+    const blockers = await blockersOf((path) => this.get(path), repo, i.n, i.body);
     this.links.set(at, { updated: i.updated, at: this.o.now(), blockers });
     return blockers;
   }

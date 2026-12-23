@@ -179,20 +179,21 @@ export class Forge {
       const epic = epicOf(passed.body);
       if (epic === undefined) return null;
       const open = (await this.all(`${repo}/issues?state=open&per_page=100`)).filter(isObj).filter((i) => !('pull_request' in i)).map(issueOf);
-      const known = new Map(open.map((i) => [i.number, i]));
+      const known = new Map<number | string, Issue>(open.map((i) => [i.number, i]));
       // A dependency the forge doesn't show (deleted, moved) is not closed: it blocks, and the next sibling is tried.
-      const stateOf = async (n: number): Promise<string> => {
+      const stateOf = async (n: number | string): Promise<string> => {
         if (n === issue) return 'closed';
         const seen = known.get(n);
         if (seen) return seen.state;
-        const got = await this.get(`${repo}/issues/${n}`).catch((e: unknown) => { if (!/answered 404/.test(String(e))) throw e; return undefined; });
+        const got = await this.get(typeof n === 'string' ? n : `${repo}/issues/${n}`).catch((e: unknown) => { if (!/answered 404/.test(String(e))) throw e; return undefined; });
         const i = issueOf(isObj(got) ? got : { number: n, state: 'unknown' });
         known.set(n, i);
         return i.state;
       };
       const waits = async (i: Issue): Promise<boolean> => {
         if (unreadDependency(i.body) !== undefined) return true;
-        for (const d of dependsOn(i.body)) if (await stateOf(d) !== 'closed') return true;
+        const { here, elsewhere } = dependsOn(i.body, `${pr.owner}/${pr.repo}`);
+        for (const d of [...here, ...elsewhere]) if (await stateOf(d) !== 'closed') return true;
         const links = i.held ? await this.all(`${repo}/issues/${i.number}/dependencies/blocked_by?per_page=100`) : [];
         return links.filter(isObj).map(issueOf).some((b) => b.state !== 'closed' && b.url !== passed.url);
       };

@@ -4,7 +4,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { closesIssue, Forge, isPrCreate, parsePrUrl } from '../src/forge.js';
 import { prBody, prCommands } from '../src/pr-commands.js';
-import { blockersIn } from '../src/work-rule.js';
+import { blockersOf } from '../src/work-rule.js';
 
 type Route = (url: URL) => { body: unknown; next?: string } | undefined;
 const realFetch = globalThis.fetch;
@@ -146,14 +146,17 @@ describe('Forge.nextIssue', () => {
     });
     expect(await new Forge(api, undefined).nextIssue(pr, 83)).toEqual({ number: 28, url: 'https://github.com/acme/widgets/issues/28' });
   });
-  it("reads an issue's epic and a sibling's Depends on list as a work run does: a plain Epic line, a heading of any level and case, a checklist's items and each number on a line, a line with no issue by number as one that holds, and none of the next heading's", async () => {
+  it("reads an issue's epic and a sibling's Depends on list as a work run does: a plain Epic line, a heading of any level and case, a checklist's items, a line with no bullet and each issue on a line, another repository's until it closes, no issue the first one's title names, and none of the next heading's", async () => {
     const sibling = (n: number, body: string) => ({ ...epic(n), body: `Epic: #1\n\n${body}\n` });
     serve((u) => {
       if (u.pathname.endsWith('/issues/83')) return { body: { number: 83, state: 'closed', body: 'Epic: #1', html_url: '' } };
       if (u.pathname.endsWith('/issues')) {
-        const held = ['- [ ] #27', '+ #27', '- #83, #27', '- #83 and #27', '- https://github.com/acme/widgets/issues/27', '- [#27](https://github.com/acme/widgets/issues/27)', '1. #27'];
-        return { body: [...held.map((line, k) => sibling(10 + k, `### Depends on\n${line}`)), sibling(25, '## depends on\n- #27'), sibling(26, '### Depends on\n- none, it stands alone\n\n### Related\n- #27'), epic(27)] };
+        const held = ['- [ ] #27', '+ #27', '- #83, #27', '- #83 and #27', '- https://github.com/acme/widgets/issues/27', '- [#27](https://github.com/acme/widgets/issues/27)', '1. #27',
+          '#83, #27.', '- #83 (the form), #27 (the bot)', '- #83; #27', '- #83 the form, #27 the bot', '- **#83** and **#27**', '- #83, acme/gears#5', '- the form'];
+        return { body: [...held.map((line, k) => sibling(10 + k, `### Depends on\n${line}`)), sibling(25, '## depends on\n- #27'), sibling(26, "### Depends on\n- none, it stands alone\n- #83 #27's form\n- acme/gears#6\n\n### Related\n- #27"), epic(27)] };
       }
+      const elsewhere = /\/repos\/acme\/gears\/issues\/(\d+)$/.exec(u.pathname)?.[1];
+      if (elsewhere) return { body: { number: Number(elsewhere), state: elsewhere === '6' ? 'closed' : 'open', body: '', html_url: '' } };
       return undefined;
     });
     expect(await new Forge(api, undefined).nextIssue(pr, 83)).toEqual({ number: 26, url: 'https://github.com/acme/widgets/issues/26' });
@@ -183,11 +186,17 @@ describe('Forge.nextIssue', () => {
 
 describe('what a run waits for', () => {
   const link = (repo: string, number: number, state: string) => ({ number, state, repository_url: `${api}/repos/${repo}`, html_url: `https://github.com/${repo}/issues/${number}` });
-  it("is its own repository's issues by number, and another repository's by address until that issue closes", () => {
-    const body = '### Depends on\n- #40, #41\n';
-    const read = (...links: ReturnType<typeof link>[]) => blockersIn(links, 'acme/widgets', body);
-    expect(read(link('Acme/Widgets', 83, 'open'), link('acme/gears', 83, 'closed'))).toEqual([40, 41, 83]);
-    expect(read(link('acme/widgets', 83, 'open'), link('acme/gears', 12, 'open'))).toEqual({ unread: 'https://github.com/acme/gears/issues/12, which is open in another repository' });
+  const waitsFor = (dependsOn: string, answers: Record<string, unknown>) => blockersOf(async (path) => (path in answers ? { status: 200, body: answers[path] } : { status: 404, body: undefined }), 'acme/widgets', 30, `### Depends on\n${dependsOn}\n`);
+  const links = '/repos/acme/widgets/issues/30/dependencies/blocked_by?per_page=100';
+  it("is its own repository's issues by number, and another repository's by address until that issue closes", async () => {
+    expect(await waitsFor('- #40, #41', { [links]: [link('Acme/Widgets', 83, 'open'), link('acme/gears', 83, 'closed')] })).toEqual([40, 41, 83]);
+    expect(await waitsFor('- #40, #41', { [links]: [link('acme/widgets', 83, 'open'), link('acme/gears', 12, 'open')] })).toEqual({ unread: 'https://github.com/acme/gears/issues/12, which is open in another repository' });
+  });
+  it("is another repository's issue its Depends on list names too, and one the forge doesn't show", async () => {
+    const named = (state: string) => ({ [links]: [], '/repos/acme/gears/issues/5': link('acme/gears', 5, state) });
+    expect(await waitsFor('- #40, acme/gears#5', named('closed'))).toEqual([40]);
+    expect(await waitsFor('- #40, acme/gears#5', named('open'))).toEqual({ unread: 'https://github.com/acme/gears/issues/5, which is open in another repository' });
+    expect(await waitsFor('- https://github.com/acme/gears/issues/6', named('closed'))).toEqual({ unread: 'acme/gears#6, which the forge answered 404 for' });
   });
 });
 
