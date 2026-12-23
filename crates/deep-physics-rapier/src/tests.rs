@@ -339,4 +339,45 @@ fn a_rollback_to_the_save_after_a_lifted_body_is_disabled_restores_the_whole_sta
     );
 }
 
+#[test]
+fn a_poke_and_a_wind_move_the_eleventh_body_of_an_item_and_a_body_beside_a_breakable() {
+    let cube = |x: usize| json!({"kind": "dynamic", "shapes": [{"shape": "cube", "contact_material": "m"}], "pose": {"pos": [2 * x, 0, 0]}});
+    let row: Value = (0..11).map(|i| (format!("crate#{i}"), cube(i))).collect();
+    let pane = json!({
+        "pieces": "pane", "contact_material": "m", "strength": {"per_level": [1]}, "at": {"pos": [0, 5, 0]},
+        "fracture": {"pieces": [{"name": "a", "hull": [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]]}], "bonds": []}
+    });
+    let poke = |target: &str| Input {
+        kind: "poke".into(),
+        target: target.into(),
+        data: json!({"push": [0, 1, 0]}),
+    };
+    for (id, nobody, bodies, breakables) in [
+        ("crate#10", "crate#010", row, json!({})),
+        (
+            "shot",
+            "shot#",
+            json!({"shot": cube(0)}),
+            json!({"pane": pane}),
+        ),
+    ] {
+        let mut b = built(&json!({
+            "kind": "physics.world@1", "dimensions": 3, "step_rate": 120, "substeps": 1, "gravity": [0, 0, 0], "mode": "dynamic",
+            "capacity": {"bodies": 11, "shapes": 1, "joints": 0, "contacts": 0, "particles": 0},
+            "backend": {"name": "rapier3d", "version": "=0.36.1"},
+            "contact_materials": {"m": {"friction": 0.5, "restitution": 0, "density": 1000}},
+            "shapes": {"cube": {"kind": "box", "half": [0.5, 0.5, 0.5]}},
+            "bodies": bodies,
+            "breakables": breakables,
+            "forces": {"wind": {"kind": {"uniform": {"accel": [0, 0, 3]}}, "applies_to": [id]}}
+        }));
+        let still = Targets::default();
+        assert!(b.step(&[poke(nobody)], &still).is_err(), "{nobody}");
+        b.step(&[poke(id)], &still).unwrap();
+        let state = b.read().bodies.into_iter().find(|s| s.id == id).unwrap();
+        let [_, poked, blown] = state.linear;
+        assert!(poked > 0.0 && blown > 0.0, "{id}: {:?}", state.linear);
+    }
+}
+
 mod jolt_state;

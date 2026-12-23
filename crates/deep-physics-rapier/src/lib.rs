@@ -688,8 +688,8 @@ impl Rapier {
     }
 
     fn handle_of(&self, id: &str) -> Option<RigidBodyHandle> {
-        let at = self.bodies.binary_search_by(|(b, _)| b.as_str().cmp(id));
-        at.ok().map(|i| self.bodies[i].1)
+        let beside_slots = || self.bodies.iter().find(|(b, _)| b == id).map(|(_, h)| *h);
+        lanes::find(self, id).or_else(beside_slots)
     }
 
     /// #523: body `id`'s mass as its shapes give it, density × volume, kg.

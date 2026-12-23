@@ -44,10 +44,10 @@ type Ends = (Option<String>, Option<String>);
 type Stepped = (usize, Result<(), Box<Refusal>>, Vec<Island>);
 
 fn by_id(a: &str, b: &str) -> std::cmp::Ordering {
-    id_order(a).cmp(&id_order(b))
+    id_order(a).cmp(&id_order(b)).then_with(|| a.cmp(b))
 }
 
-fn find(r: &Rapier, id: &str) -> Option<RigidBodyHandle> {
+pub(crate) fn find(r: &Rapier, id: &str) -> Option<RigidBodyHandle> {
     let at = r.bodies.binary_search_by(|(b, _)| by_id(b, id));
     at.ok().map(|i| r.bodies[i].1)
 }
