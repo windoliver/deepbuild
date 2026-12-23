@@ -1,5 +1,11 @@
 [
   {
+    "name": "app-new-look-before-after.png",
+    "bytes": 225250,
+    "sha256": "f28645aa42eb9daa4544e165f9ee22523662bbc008d78208e35d25a00ef42894",
+    "commit": "617c0ea8b23e716d942fb2100a29a26ee20a4403"
+  },
+  {
     "name": "cubes-before-after.gif",
     "bytes": 1073044,
     "sha256": "bffcb605bef2586e413acd281b0aa152d32a9e08cd82a22fc080f499f7db537e",
@@ -46,5 +52,11 @@
     "bytes": 123234,
     "sha256": "af3f00b1ae653f9f31334466b5bd7a2cb25421cc4eb6099eb0522ba5c43d9c6a",
     "commit": "b9fb2f5bbbf56bfb6b798525c90e378b64fb9ef0"
+  },
+  {
+    "name": "web-page-before-after.png",
+    "bytes": 65040,
+    "sha256": "83deed90b6986f74aeec9e60a4269bb5e89732a48a5d34510b378959562acbf3",
+    "commit": "617c0ea8b23e716d942fb2100a29a26ee20a4403"
   }
 ]
