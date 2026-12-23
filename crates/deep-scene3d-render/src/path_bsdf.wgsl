@@ -182,8 +182,10 @@ fn regularize(b: ptr<function, Bsdf>) {
     if USES_ANISOTROPY {
         brush(b);
     }
-    for (var i = 0u; i < (*b).stack; i++) {
-        stack[i].rough = max(stack[i].rough, select(0.0, REGULAR_ROUGHNESS, slab_mirrors(stack[i])));
+    if USES_STACKS {
+        for (var i = 0u; i < (*b).stack; i++) {
+            stack[i].rough = max(stack[i].rough, select(0.0, REGULAR_ROUGHNESS, slab_mirrors(stack[i])));
+        }
     }
 }
 
@@ -690,7 +692,7 @@ fn coat_lost(b: Bsdf, wo: vec3<f32>, u: vec2<f32>) -> f32 {
 }
 
 fn lobe_is_delta(k: u32, b: Bsdf) -> bool {
-    if b.stack > 0u {
+    if USES_STACKS && b.stack > 0u {
         return slab_is_delta(stack[k]);
     }
     if k == L_METAL || k == L_SPEC {
@@ -740,7 +742,7 @@ fn lobe_scale(k: u32, b: Bsdf) -> f32 {
 }
 
 fn bsdf_weights(b: ptr<function, Bsdf>, wo: vec3<f32>) {
-    if (*b).stack > 0u {
+    if USES_STACKS && (*b).stack > 0u {
         stack_weights(b, wo);
         return;
     }
@@ -780,7 +782,7 @@ fn bsdf_eval(b: Bsdf, wo: vec3<f32>, wi: vec3<f32>) -> vec4<f32> {
     if b.phase {
         return vec4<f32>(vec3<f32>(INV_4PI), INV_4PI);
     }
-    if b.stack > 0u {
+    if USES_STACKS && b.stack > 0u {
         return stack_eval(b, wo, wi);
     }
     var f = vec3<f32>(0.0);
@@ -814,7 +816,7 @@ fn pick_lobe(b: Bsdf, u: f32) -> vec2<f32> {
 }
 
 fn bsdf_sample(b: Bsdf, wo: vec3<f32>, u_lobe: f32, u: vec4<f32>) -> Sampled {
-    if b.stack > 0u {
+    if USES_STACKS && b.stack > 0u {
         return stack_sample(b, wo, u_lobe, u);
     }
     let picked = pick_lobe(b, u.x);
