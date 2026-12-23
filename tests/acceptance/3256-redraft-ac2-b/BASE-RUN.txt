@@ -1,0 +1,17 @@
+The run on the base, 9f0724dc2c, in a shared test slot. <tmp> is the folder that holds the exported tree and its build folder.
+The two checksums are of the product files the planted programs edit (TWINS-RUN.txt).
+
+935e34a0b0ca174ebddfead350131f9b5f70d81c992a6cd8489f9929962050a4  crates/deep-scene3d-render/src/scene3d.wgsl
+1cd9425c8a447db4f40cecdccdff1434c979f08cb52b3b9097fe2a786255bf48  crates/deep-scene3d-render/src/lib.rs
+$ cargo test --locked -p deep-scene3d-render --test acceptance_3256_redraft_ac2_b
+   Compiling deep-scene3d-render v0.0.0 (<tmp>/tree/crates/deep-scene3d-render)
+    Finished `test` profile [unoptimized] target(s) in 2.64s
+     Running ../../tests/acceptance/3256-redraft-ac2-b/swapped_frame.rs (<tmp>/target/debug/deps/acceptance_3256_redraft_ac2_b-67b19231bb8a1731)
+
+running 2 tests
+test naga_reads_sky_top_and_sky_low_in_the_twin_at_each_others_offsets_in_frame_uniform ... ok
+test naga_validates_the_twin_and_its_frame_is_the_size_of_frame_uniform ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+exit 0

@@ -1015,7 +1015,8 @@ fn points_of(call: &Value, name: &str) -> Result<Option<Points>, Value> {
 }
 
 pub fn call(app: &mut App, out: &str, call: &Value) -> Value {
-    crate::answered(run(app, out, call))
+    let drawn = crate::finals::whole(app, out, call, |app, out| run(app, out, call));
+    crate::answered(drawn)
 }
 
 fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
