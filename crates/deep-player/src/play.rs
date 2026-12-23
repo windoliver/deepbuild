@@ -1222,6 +1222,7 @@ pub(crate) mod tests {
     #[test]
     fn a_frame_leaves_out_the_light_policy_which_the_player_never_reads() {
         let sealed: &'static Sealed =
+            // fixed: a test build's sealed module set for this test, made once
             Box::leak(Box::new(crate::seal::sealed().expect("the sealed set")));
         let look = deep_canvas_marks::modules::clean();
         let doc = json!({"format": 1, "profile": "scene", "title": "Lamp", "size": [64, 36],
@@ -1300,6 +1301,7 @@ pub(crate) mod tests {
     #[test]
     fn a_piece_that_opens_a_profile_record_moves_its_items_as_its_logic_steps() {
         let sealed: &'static Sealed =
+            // fixed: a test build's sealed module set for this test, made once
             Box::leak(Box::new(crate::seal::sealed().expect("the sealed set")));
         let bytes: Vec<u8> = (0..COUNTER.len())
             .step_by(2)
