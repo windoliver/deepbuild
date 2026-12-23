@@ -896,8 +896,13 @@ impl Render for CanvasPanel {
             )
         });
         let (outline, focus, area) = (self.outline.clone(), chrome.focus, self.area.clone());
-        let markers =
-            (self.target().map(|(_, p)| p.rect)).map(|rect| (rect, self.viewer.markers.clone()));
+        let markers = self.target().map(|(_, p)| {
+            let mut views = p.layers.iter().filter_map(|l| self.view_of(p.rect, l));
+            let camera = views.find_map(|v| v.view.borrow().camera());
+            let given = &self.viewer.markers;
+            let seen = camera.map(|camera| crate::axes::seen_by(given, &camera));
+            (p.rect, seen.unwrap_or_else(|| given.clone()))
+        });
         let found = self.found;
         let listed = page.clone();
         let keys = self.focus.get_or_insert_with(|| cx.focus_handle()).clone();

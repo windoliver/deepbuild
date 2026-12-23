@@ -62,11 +62,7 @@ impl Hub<'_> {
         let Some(scope) = self.scopes.get_mut(panel).map(|s| &mut s.scope) else {
             return Ok(());
         };
-        let shots = form.get("shots").and_then(Value::as_object);
-        let read = match shots.is_some_and(|shots| !shots.is_empty()) {
-            true => scope.shot_camera(params.as_ref()),
-            false => scope.moving_camera(params.as_ref()),
-        };
+        let read = scope.shot_camera(params.as_ref());
         read.map_err(|r| json!({"code": r.code, "path": r.path}))
     }
 
@@ -84,9 +80,9 @@ impl Hub<'_> {
     }
 
     pub(crate) fn turned_pose(&mut self, panel: &str, form: &Value, t: i64) -> Option<Pose> {
-        self.scopes.get(panel).filter(|s| s.scope.moved())?;
         let _ = self.camera_of(panel, form, t);
-        Some(self.scopes.get(panel)?.scope.pose())
+        let scope = self.scopes.get(panel).map(|s| &s.scope);
+        scope.filter(|scope| scope.moved()).map(|s| s.pose())
     }
 
     pub(crate) fn placed_where_drawn(&self, doc: &str, t: i64, into: &mut Value) {

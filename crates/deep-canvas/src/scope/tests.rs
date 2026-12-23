@@ -519,25 +519,34 @@ fn a_reset_eases_the_turn_and_the_zoom_out_over_ease_back_and_ends_on_the_author
 }
 
 #[test]
-fn the_axis_markers_follow_a_moving_camera_only_while_its_view_is_turned() {
+fn the_axis_markers_point_the_way_the_axes_are_drawn_as_the_camera_moves_and_rolls() {
     let mut doc = scene();
-    let user = json!({"move": "orbit"});
-    doc["items"]["cam"]["params"]["user"] = user;
-    let places = |s: &Scope| s.markers().iter().map(|m| m.pos).collect::<Vec<_>>();
+    doc["items"]["cam"]["params"]["user"] = json!({"move": "orbit"});
     let mut s = scope(&doc);
-    let untouched = places(&s);
-    assert_eq!(untouched.len(), 6);
-    let mut there = doc["items"]["cam"]["params"].clone();
-    there["position"] = json!([9, 1, 0]);
-    let moves = |s: &mut Scope| s.moving_camera(there.as_object()).expect("it reads");
-    moves(&mut s);
-    assert_eq!(places(&s), untouched);
-    s.offsets.azimuth = 1e-6;
-    let far = (places(&s).iter().zip(&untouched)).any(|(a, b)| super::distance(*a, *b) > 1.0);
-    assert!(far, "a turned view's markers stand at the camera it shows");
-    moves(&mut s);
-    s.reset(&doc, 0, true);
-    assert_eq!(places(&s), untouched);
+    for (position, roll) in [([9, 1, 0], 0), ([3, 4, -6], 35)] {
+        let mut there = doc["items"]["cam"]["params"].clone();
+        (there["position"], there["roll"]) = (json!(position), json!(roll));
+        s.shot_camera(there.as_object()).expect("it reads");
+        let seen = Projector::new(&s.pose(), [800.0, 600.0], [800.0, 600.0]);
+        assert_eq!(s.markers().len(), 6);
+        for m in s.markers() {
+            let axis = "xyz".find(&m.axis[1..]).expect("an axis");
+            let mut end = [0.0; 3];
+            end[axis] = if m.plus() { 1.0 } else { -1.0 };
+            let end = seen.project(end).expect("it is in view");
+            let (drawn, marked) = (
+                [end.x - 400.0, end.y - 300.0],
+                [m.pos[0] - 44.0, m.pos[1] - 556.0],
+            );
+            let across = drawn[0] * marked[1] - drawn[1] * marked[0];
+            let along = drawn[0] * marked[0] + drawn[1] * marked[1];
+            assert!(
+                across.abs() < 1e-6 && along > 1.0,
+                "from {position:?} rolled {roll} the axis {} is drawn towards {drawn:?} and marked at {marked:?}",
+                m.axis
+            );
+        }
+    }
 }
 
 #[test]

@@ -694,6 +694,13 @@ impl Hub<'_> {
         // #535: a press meets the mark set rows the panel's document draws now, each a target
         // `<set>#<key>` with its box, stacked over its set.
         let mut doc = doc;
+        let aims = matches!(event, Event::Down { .. } | Event::Key { .. });
+        if let Some(id) = doc_id.as_deref().filter(|_| aims) {
+            let shown = self.camera_time(panel, g.frame.unwrap_or(self.now));
+            if let Err(e) = self.shot_camera(panel, id, shown) {
+                return e;
+            }
+        }
         if matches!(event, Event::Down { .. }) {
             let drawn = self
                 .panel_doc(panel)
@@ -704,12 +711,6 @@ impl Hub<'_> {
                 .and_then(|s| s.scope.time())
                 .or(g.frame)
                 .unwrap_or(self.now);
-            if let Some(id) = doc_id.as_deref() {
-                let shown = self.camera_time(panel, g.frame.unwrap_or(self.now));
-                if let Err(e) = self.shot_camera(panel, id, shown) {
-                    return e;
-                }
-            }
             let quads =
                 self.scenario.module_planted.as_deref() == Some(crate::spatial::HIT_READS_QUADS);
             if let Some(id) = doc_id.as_deref() {

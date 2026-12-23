@@ -38,7 +38,7 @@ mod nav;
 mod picks;
 pub mod places;
 mod view;
-pub use axes::{Marker, DOT};
+pub use axes::{axis_places, Marker, DOT};
 use depth::{face_depth, path_depth};
 pub use glide::{reset_keys, resets};
 pub use picks::{pick_targets, reading_sets, PickTarget, READING};
@@ -371,7 +371,6 @@ struct Level {
 pub struct Scope {
     spec: Spec,
     rig: Rig,
-    resting: Option<Rig>,
     offsets: Offsets,
     profile: String,
     panel: [f64; 4],
@@ -534,7 +533,6 @@ impl Scope {
         Ok(Scope {
             spec,
             rig,
-            resting: None,
             offsets: Offsets::default(),
             profile: member(doc, "profile")
                 .and_then(Value::as_str)
@@ -853,7 +851,6 @@ impl Scope {
         let path = "camera/params";
         let spec = Spec::read(&with_defaults("camera@1", params), path)?;
         self.rig = spec.rig(path)?;
-        self.resting = None;
         self.spec = spec;
         Ok(())
     }
