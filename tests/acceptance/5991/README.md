@@ -179,5 +179,7 @@ crossing on a bend or a grade, and the refusals of the builder's fields.
 
 ## At the base
 
-`BASE-FAILURE.txt` says what ran and what didn't. The judges were tried once, outside the suite, on a hand-made mesh of
-each fixture for criteria 1 to 7, right and wrong: each right one passed and each planted one failed as its test asks.
+`BASE-FAILURE.txt` says what ran and what didn't. The judges of criteria 1 to 7 were tried outside the suite on hand-made
+stand-ins of each fixture, right and wrong. The right stand-in for criteria 1 and 2 failed at first, by up to 1.6 mm. It
+was then drawn finer, and the fixture's `bank`, which had eased in straight ramps, was given `smoothstep`. After that each
+right one passed and each planted one failed as its test asks. No judge's tolerance was changed.
