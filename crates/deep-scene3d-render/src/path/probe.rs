@@ -182,7 +182,7 @@ pub fn sampler_values(
     pixels: &[[u32; 2]],
     samples: u32,
     groups: u32,
-    planted: u32,
+    planted: u64,
 ) -> Vec<u32> {
     let n = pixels.len() as u32 * samples * groups;
     let dirs: Vec<[f32; 4]> = pixels
@@ -196,7 +196,7 @@ pub fn sampler_values(
     let bytes = probe_run(
         device,
         "sampler_cs",
-        (seed, frame, planted),
+        (seed, frame, planted as u32),
         args,
         Mat::default(),
         &dirs,
@@ -217,14 +217,14 @@ pub fn material_values(
     m: &Material,
     view: [f32; 4],
     toward: &[[f32; 4]],
-    planted: u32,
+    planted: u64,
 ) -> Vec<[f32; 4]> {
     let args = ProbeArgs {
-        count: [0, toward.len() as u32, 0, planted],
+        count: [0, toward.len() as u32, 0, planted as u32],
         view,
     };
     let row = material_row([255; 3], [0.0; 3], 1.0, Some(m));
-    let (n, seed) = (toward.len() as u32, (0, 0, planted));
+    let (n, seed) = (toward.len() as u32, (0, 0, planted as u32));
     let (entry, bytes) = ("bsdf_eval_cs", u64::from(n) * 16);
     unpacked(&probe_run(device, entry, seed, args, row, toward, bytes, n))
 }
@@ -235,16 +235,16 @@ pub fn lobe_draws(
     view: f64,
     count: u32,
     seed: u32,
-    planted: u32,
+    planted: u64,
 ) -> Vec<[f32; 5]> {
     let args = ProbeArgs {
-        count: [lobe.0, count, seed, planted],
+        count: [lobe.0, count, seed, planted as u32],
         view: view_of(view),
     };
     let bytes = probe_run(
         device,
         "lobe_cs",
-        (0, 0, planted),
+        (0, 0, planted as u32),
         args,
         lobe.1,
         &[[0.0; 4]],
@@ -269,18 +269,18 @@ pub fn lobe_values(
     lobe: (u32, Mat),
     view: f64,
     dirs: &[[f32; 3]],
-    planted: u32,
+    planted: u64,
 ) -> Vec<[f32; 2]> {
     let n = dirs.len() as u32;
     let args = ProbeArgs {
-        count: [lobe.0, n, 0, planted],
+        count: [lobe.0, n, 0, planted as u32],
         view: view_of(view),
     };
     let padded: Vec<[f32; 4]> = dirs.iter().map(|d| [d[0], d[1], d[2], 0.0]).collect();
     let bytes = probe_run(
         device,
         "lobe_eval_cs",
-        (0, 0, planted),
+        (0, 0, planted as u32),
         args,
         lobe.1,
         &padded,

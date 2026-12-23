@@ -131,7 +131,8 @@ pub struct Renderer {
     /// compiled the first time one draws; and whether this frame has one (#424).
     pub(super) cut_pipeline: [Option<wgpu::RenderPipeline>; 2],
     pub(super) cut_clear: bool,
-    pub(super) whole: [Option<wgpu::RenderPipeline>; 3],
+    pub(super) whole: [[[Option<lanes::Made>; 3]; 2]; 3],
+    pub(super) clear_air: bool,
     /// The GPU cull's kernels and the pipelines that read a row list, compiled the first time a
     /// batch needs them (#484); the groups those pipelines lay out; this frame's stale views.
     pub(super) rows: Option<Rows>,

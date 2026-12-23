@@ -98,6 +98,7 @@
     "crates/deep-scene3d-render/src/skins/strands.wgsl",
     "crates/deep-scene3d-render/src/slab_shade.wgsl",
     "crates/deep-scene3d-render/src/slabs.wgsl",
+    "crates/deep-scene3d-render/src/smoke_volume.wgsl",
     "crates/deep-scene3d-render/src/sun_plane.wgsl",
     "crates/deep-scene3d-render/src/sway.wgsl",
     "crates/deep-scene3d-render/src/thin_film.wgsl",

@@ -235,12 +235,12 @@ struct Env {
     air_light: vec4<f32>,
     froxel: vec4<f32>,
     froxel_at: vec4<f32>,
+    froxel_span: vec4<f32>,
 };
 
 @group(1) @binding(3) var env_cube: texture_cube_array<f32>;
 @group(1) @binding(4) var env_sampler: sampler;
 @group(1) @binding(5) var<uniform> env: Env;
-@group(1) @binding(19) var air: texture_2d_array<f32>;
 // The cascades' depth comparison: lit where the point lies no deeper than the map holds.
 @group(1) @binding(7) var shadow_cmp: sampler_comparison;
 

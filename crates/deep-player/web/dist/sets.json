@@ -14,15 +14,15 @@
       "module_set_digest": "5bd5b49dc37ce0abd60bd60cba6205547b0fe9deb27b5b67dd6276cf97bf11d8",
       "wasm": {
         "path": "crates/deep-player/web/dist/figure/player_bg.wasm",
-        "sha256": "7ab7783b03bd23d25d3041fe22cbcee1bf4b7d736cd439f98a2d74621f471e51",
-        "commit": "5c5dc6fce6d88217f8bbd3701a043304f95e5562"
+        "sha256": "563e6bb2c80e77cc8988002cf0cb8aeb87ce39cdc02a6a80daea805ec80a2e98",
+        "commit": "37a857f3c0b6924eb9757dbe2975e1e6f0353ca7"
       },
       "glue": {
         "path": "crates/deep-player/web/dist/figure/player.js",
         "sha256": "b142eee2a39eac4faffe2be0dedafbd283c8574453559ef0b4a22e10d97b4d06",
-        "commit": "5c5dc6fce6d88217f8bbd3701a043304f95e5562"
+        "commit": "37a857f3c0b6924eb9757dbe2975e1e6f0353ca7"
       },
-      "compressed": 2934499
+      "compressed": 2935122
     },
     "game2d": {
       "modules": [
@@ -40,15 +40,15 @@
       "module_set_digest": "85dcac98e455fe0524afb24f9d8163fe5ce00fafc89aa1b819d6e981f4936cd0",
       "wasm": {
         "path": "crates/deep-player/web/dist/game2d/player_bg.wasm",
-        "sha256": "55e01450532d45e7756c94af41e55972556c3856e34726015ad0815f74b9d9f2",
-        "commit": "b39a2b7a43b01cd9e8e674a153ab8fa8395bb6ac"
+        "sha256": "f3c23a2b849fe38873c23936e4086b86c1dcb41d82f52ad7121d3955c998a6b8",
+        "commit": "80f6dc4945266b53e2a36e953d09bc1d47fc5448"
       },
       "glue": {
         "path": "crates/deep-player/web/dist/game2d/player.js",
-        "sha256": "d6928f256cac1ff542504509c51ac434b49200e65d5035c2362caea97cc73ad3",
-        "commit": "b39a2b7a43b01cd9e8e674a153ab8fa8395bb6ac"
+        "sha256": "7d019cf0e6e7ddd7899c2709670e056cf7378f18aec9e8b73bf075b49520c103",
+        "commit": "80f6dc4945266b53e2a36e953d09bc1d47fc5448"
       },
-      "compressed": 5985851
+      "compressed": 5988758
     },
     "full": {
       "modules": [
@@ -75,18 +75,18 @@
         "text",
         "vector"
       ],
-      "module_set_digest": "cd42058ed323e7a4acb1a5c9fe0fc13517188fed6d48029b4b2c679b9b707733",
+      "module_set_digest": "8312b7e68fb339e4e68bd039c5a367f1300e3384dbcf8df18f14ad227110889a",
       "wasm": {
         "path": "crates/deep-player/web/dist/full/player_bg.wasm",
-        "sha256": "dcccfacb8e035215c9a4eeba74813fdc37a7e010bcad6f705e14873ef1fea83b",
-        "commit": "68a3dc4828d4db2c707bc731c6be9f83af7c11ba"
+        "sha256": "5dd719314f07be09de84c83763bba9519ea77bea91c68a2f95bd975577cc3476",
+        "commit": "b71449c56e3b274c4e419375416a48dc752dd805"
       },
       "glue": {
         "path": "crates/deep-player/web/dist/full/player.js",
-        "sha256": "7b04b09a9a01c9c281c8e4f9baf91ea8b20056597b6ae00ce3bfd095a3a6709a",
-        "commit": "68a3dc4828d4db2c707bc731c6be9f83af7c11ba"
+        "sha256": "ef3692a07764d64d72ff1f93696e130e30cebf573ad982bc6d3a763b3de6004f",
+        "commit": "b71449c56e3b274c4e419375416a48dc752dd805"
       },
-      "compressed": 9561276
+      "compressed": 9580514
     }
   }
 }

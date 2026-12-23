@@ -459,12 +459,14 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
                     "from",
                     "video {asset, frames, depth: luma | r, near, far, fov: [deg, deg], step}",
                 ),
+                json_param("vertices", "{of: ID (or ID#part)}"),
                 fog(true),
             ]),
         ),
         &[],
         "",
-    );
+    )
+    .refs(&[Decl::new("params/vertices/of", Holds::Item, names::TARGET)]);
     crate::descriptions::describe(r, "mark.point@1");
     r.kind(
         kind(

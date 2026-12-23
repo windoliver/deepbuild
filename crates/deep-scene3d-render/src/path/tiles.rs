@@ -1,6 +1,6 @@
 use deep_gpu::device::Device;
 
-use super::{read_back, Traced};
+use super::{read_back, Failure, Traced};
 use crate::aov::{Aov, Texel};
 
 pub const WHOLE_FRAME_PIXELS: u64 = 1_000_000;
@@ -120,6 +120,12 @@ fn split_light(whole: [f32; 4], split: [f32; 4], counts: [f32; 4]) -> [f32; 3] {
         };
         whole[c] + split[c] * share
     })
+}
+
+impl From<String> for Failure {
+    fn from(why: String) -> Self {
+        Failure::Submission(why)
+    }
 }
 
 impl Traced {

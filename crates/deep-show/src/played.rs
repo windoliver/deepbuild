@@ -63,9 +63,9 @@ pub(crate) fn at(form: &Value, t: i64) -> Cow<'_, Value> {
     }
     let mut out = variants::applied(form, &variants::picks_at(form, t));
     for (id, on) in toggled {
-        variants::bind_toggle(&mut out, &form["controls"][&id], on);
+        variants::bind_toggle(out.to_mut(), &form["controls"][&id], on);
     }
-    Cow::Owned(out)
+    out
 }
 
 /// Loads [`at`]`(form, t)` into `session` when it isn't what the session holds, so a pick
@@ -385,7 +385,7 @@ impl Hub<'_> {
                 let picked =
                     BTreeMap::from([(set, value.as_str().unwrap_or_default().to_string())]);
                 if let Some(row) = self.current(doc).map(|r| r.doc.clone()) {
-                    self.push_revision(doc, variants::applied(&row, &picked));
+                    self.push_revision(doc, variants::applied(&row, &picked).into_owned());
                 }
             }
             "view" => {

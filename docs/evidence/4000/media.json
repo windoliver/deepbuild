@@ -1,0 +1,26 @@
+[
+  {
+    "name": "blender-smoke.mp4",
+    "bytes": 2352025,
+    "sha256": "7375626ef514ac34baac7d6f59f204b6db83fe0612b2f353588aee3c0b99d385",
+    "commit": "f19d84df760f099eef0308cf1dc010634bbade46"
+  },
+  {
+    "name": "smoke-and-blocks.png",
+    "bytes": 414256,
+    "sha256": "851ba3c0b53e5e6d00c2a8f32e599cdf8033dca526efef2149ce8cccd6cc9316",
+    "commit": "f19d84df760f099eef0308cf1dc010634bbade46"
+  },
+  {
+    "name": "smoke-both-imports.png",
+    "bytes": 194060,
+    "sha256": "4744b76505505b28355766cf94208e4cfb13dcc137306739f802477455925c85",
+    "commit": "f19d84df760f099eef0308cf1dc010634bbade46"
+  },
+  {
+    "name": "smoke-refused-before.png",
+    "bytes": 355081,
+    "sha256": "65bc806dd6858d62e362dd48a519b2aac9c725129d284d4a8f200c7a9c530373",
+    "commit": "f19d84df760f099eef0308cf1dc010634bbade46"
+  }
+]
