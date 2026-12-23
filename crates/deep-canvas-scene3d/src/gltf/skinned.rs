@@ -544,6 +544,17 @@ fn morph_layouts(doc: &Value) -> Result<(), Refused> {
 
 type Influences = (Vec<[u32; 4]>, Vec<[f64; 4]>);
 
+pub fn merged(slots: &[(u32, f64)]) -> Vec<(u32, f64)> {
+    let mut out: Vec<(u32, f64)> = Vec::with_capacity(slots.len());
+    for &(joint, weight) in slots.iter().filter(|(_, w)| *w != 0.0) {
+        match out.iter_mut().find(|(held, _)| *held == joint) {
+            Some((_, sum)) => *sum += weight,
+            None => out.push((joint, weight)),
+        }
+    }
+    out
+}
+
 fn influences(
     doc: &Value,
     bin: &[u8],
@@ -582,6 +593,9 @@ fn influences(
                     held.push((j[c] as u32, w[c]));
                 }
             }
+        }
+        if held.len() > MAX_INFLUENCES {
+            held = merged(&held);
         }
         if held.len() > MAX_INFLUENCES {
             return Err((

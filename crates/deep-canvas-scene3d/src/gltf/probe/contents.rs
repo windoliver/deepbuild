@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use serde_json::{json, Value};
 
-use crate::gltf::{reads, Imported};
+use crate::gltf::{reads, Imported, Rows};
 
 const KEPT_ATTRIBUTES: [&str; 8] = [
     "POSITION",
@@ -42,9 +42,20 @@ struct Done<'a> {
     reached: BTreeSet<usize>,
     primitives: BTreeSet<(usize, usize)>,
     im: &'a Imported,
+    rows: &'a [Rows],
 }
 
 impl Done<'_> {
+    fn weighs(&self, prim: Option<&Value>, name: &str) -> bool {
+        let set = name.trim_start_matches(|c: char| !c.is_ascii_digit());
+        let read = |of: &str| {
+            let accessor = prim?.pointer(&format!("/attributes/{of}_{set}"))?;
+            self.rows.get(accessor.as_u64()? as usize)
+        };
+        read("JOINTS").is_some()
+            && read("WEIGHTS").is_some_and(|w| w.iter().flatten().any(|x| *x != 0.0))
+    }
+
     fn extension(
         &self,
         owner: &str,
@@ -131,7 +142,12 @@ fn walk(doc: &Value, visit: &mut dyn FnMut(String, &str)) {
         );
     }
 }
-pub(super) fn admitted(doc: &Value, scene: usize, roots: &Value, im: &Imported) -> Vec<Value> {
+pub(super) fn admitted(
+    doc: &Value,
+    scene: usize,
+    (roots, im): (&Value, &Imported),
+    rows: &[Rows],
+) -> Vec<Value> {
     let nodes = list(doc, "nodes");
     let mut reached = BTreeSet::new();
     let mut stack: Vec<usize> = roots
@@ -161,6 +177,7 @@ pub(super) fn admitted(doc: &Value, scene: usize, roots: &Value, im: &Imported) 
         reached,
         primitives,
         im,
+        rows,
     };
     let used: BTreeSet<&str> = im
         .materials
@@ -287,6 +304,11 @@ fn state_of(
                 n if KEPT_ATTRIBUTES.contains(&n) => kept(),
                 n if n.starts_with("TEXCOORD_") => ("dropped", format!("{n}: the import reads the first two texture coordinate sets, TEXCOORD_0 and TEXCOORD_1")),
                 n if n.starts_with("COLOR_") => ("dropped", format!("{n}: the import reads one color set, COLOR_0")),
+                n if (n.starts_with("JOINTS_") || n.starts_with("WEIGHTS_"))
+                    && done.weighs(doc.pointer(prim), n) =>
+                {
+                    kept()
+                }
                 n if n.starts_with("JOINTS_") || n.starts_with("WEIGHTS_") => ("dropped", format!("{n}: a second joint set whose weights are all 0; each vertex keeps the 4 influences of JOINTS_0 and WEIGHTS_0")),
                 n => ("dropped", format!("{n}: the import doesn't read this attribute")),
             }
