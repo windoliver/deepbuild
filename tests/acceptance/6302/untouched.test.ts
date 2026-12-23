@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { AC, FULL, TIMEOUT, done, exportPage, hashOf, none, openPage, picture, seek, useBrowsers, useFileTemp, useShow, windowPicture } from './helpers.ts';
-import { PAUSED_AT, movingYard } from './fixtures.ts';
+import { AC, FULL, TIMEOUT, done, exportPage, frameFailures, hashOf, markerFailures, none, openPage, picture, seek, useBrowsers, useFileTemp, useShow, windowPicture, withoutAxisMarkers, type Image } from './helpers.ts';
+import { PAUSED_AT, movingYard, stillYard } from './fixtures.ts';
 
 const shows = useShow([FULL]);
 const temp = useFileTemp();
@@ -21,7 +21,8 @@ async function pageFrames(aside: number): Promise<Frames> {
   await done(page);
   return frames;
 }
-const windowFrames = (aside: number): Frames => Object.fromEntries(TIMES.map((t) => [`${t} s`, hashOf(windowPicture(shows(FULL), temp(), movingYard(aside), t, 'none'))]));
+const untouchedWindow = (document: ReturnType<typeof movingYard>, t: number): Image => windowPicture(shows(FULL), temp(), document, t, 'none');
+const scenesOf = (frames: Image[]): Frames => Object.fromEntries(TIMES.map((t, k) => [`${t} s`, hashOf(withoutAxisMarkers(frames[k]!))]));
 const parted = (got: Frames, base: Frames): string[] => Object.keys(got).filter((t) => got[t] !== base[t]).map((t) => `at ${t} the frame is ${got[t]}, and ${base[t]} on the base`);
 
 describe('a view no one touches', () => {
@@ -30,8 +31,13 @@ describe('a view no one touches', () => {
     expect(parted(await pageFrames(A_LITTLE), BASE.page).length, `a camera ${A_LITTLE} m aside parts from the base at every t`).toBe(TIMES.length);
   }, TIMEOUT);
 
-  it(`${AC[4]} the window's frames at ${TIMES.join(', ')} s keep the base's bytes, and those of a camera ${A_LITTLE} m aside don't`, () => {
-    none(parted(windowFrames(0), BASE.window), "the window's frames against the base's");
-    expect(parted(windowFrames(A_LITTLE), BASE.window).length, `a camera ${A_LITTLE} m aside parts from the base at every t`).toBe(TIMES.length);
+  it(`${AC[4]} the window's frames at ${TIMES.join(', ')} s keep the base's bytes outside the axis markers, those of a camera ${A_LITTLE} m aside don't, and the markers, drawn and in the scope reply, are those of a still camera at the channels' pose at that t`, () => {
+    expect(parted(scenesOf(TIMES.map((t) => untouchedWindow(movingYard(A_LITTLE), t))), BASE.window).length, `a camera ${A_LITTLE} m aside parts from the base at every t`).toBe(TIMES.length);
+    const frames = TIMES.map((t) => untouchedWindow(movingYard(), t));
+    none([
+      ...parted(scenesOf(frames), BASE.window),
+      ...TIMES.flatMap((t, k) => frameFailures(frames[k]!, untouchedWindow(stillYard(t), t), `at ${t} s against the still camera's frame`)),
+      ...markerFailures(shows(FULL), temp(), movingYard(), stillYard(PAUSED_AT), PAUSED_AT),
+    ], "the window's untouched frames");
   }, TIMEOUT);
 });

@@ -1,17 +1,123 @@
-The whole suite on base commit 0f03ae920f, 23 December 2026: 4 of 7 tests fail, 3 pass.
+untouched.test.ts and window.test.ts on base commit 77230de7ec, 23 December 2026: 3 of 4 tests fail, 1 passes.
 
  RUN  v5.0.5 <checkout>/tests/acceptance/6302
+
+ ❯ untouched.test.ts (2 tests | 1 failed) 114957ms
+   ❯ a view no one touches (2)
+     × #6302.2d0175e4 the window's frames at 0.5, 2.3, 3.4 s keep the base's bytes outside the axis markers, those of a camera 0.05 m aside don't, and the markers, drawn and in the scope reply, are those of a still camera at the channels' pose at that t 17037ms
+ ❯ window.test.ts (2 tests | 2 failed) 22533ms
+   ❯ a viewer turns a view whose camera is moved by channels, in the app's window (2)
+     × #6302.11311326 a drag turns the frame at 2.3 s to the one the same drag gives from that pose written into the camera, and camera.reset brings back that frame byte for byte 12011ms
+     × #6302.11311326 turned at 0.5 s, the frames at 1 s and 3.4 s are those of the channels' pose at each t turned by the drag 6634ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  untouched.test.ts > a view no one touches > #6302.2d0175e4 the window's frames at 0.5, 2.3, 3.4 s keep the base's bytes outside the axis markers, those of a camera 0.05 m aside don't, and the markers, drawn and in the scope reply, are those of a still camera at the channels' pose at that t
+AssertionError: the window's untouched frames:
+  at 0.5 s against the still camera's frame: 0.36% of the frame's pixels part, and 10.78% of those in the axis markers' corner
+  at 2.3 s against the still camera's frame: 0.70% of the frame's pixels part, and 20.95% of those in the axis markers' corner
+  at 3.4 s against the still camera's frame: 0.60% of the frame's pixels part, and 17.85% of those in the axis markers' corner
+  the scope reply at 2.3 s has the -z marker at 60.80, 310.57, and the still camera's at 44.77, 307.42
+  the scope reply at 2.3 s has the -y marker at 44.00, 343.16, and the still camera's at 44.00, 342.65
+  the scope reply at 2.3 s has the -x marker at 21.60, 311.93, and the still camera's at 16.01, 315.76
+  the scope reply at 2.3 s has the +x marker at 66.40, 320.07, and the still camera's at 71.99, 316.24
+  the scope reply at 2.3 s has the +y marker at 44.00, 288.84, and the still camera's at 44.00, 289.35
+  the scope reply at 2.3 s has the +z marker at 27.20, 321.43, and the still camera's at 43.23, 324.58: expected [ …(9) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "at 0.5 s against the still camera's frame: 0.36% of the frame's pixels part, and 10.78% of those in the axis markers' corner",
++   "at 2.3 s against the still camera's frame: 0.70% of the frame's pixels part, and 20.95% of those in the axis markers' corner",
++   "at 3.4 s against the still camera's frame: 0.60% of the frame's pixels part, and 17.85% of those in the axis markers' corner",
++   "the scope reply at 2.3 s has the -z marker at 60.80, 310.57, and the still camera's at 44.77, 307.42",
++   "the scope reply at 2.3 s has the -y marker at 44.00, 343.16, and the still camera's at 44.00, 342.65",
++   "the scope reply at 2.3 s has the -x marker at 21.60, 311.93, and the still camera's at 16.01, 315.76",
++   "the scope reply at 2.3 s has the +x marker at 66.40, 320.07, and the still camera's at 71.99, 316.24",
++   "the scope reply at 2.3 s has the +y marker at 44.00, 288.84, and the still camera's at 44.00, 289.35",
++   "the scope reply at 2.3 s has the +z marker at 27.20, 321.43, and the still camera's at 43.23, 324.58",
++ ]
+
+ ❯ none helpers.ts:18:144
+     16| const tilde = (text: string): string => text.split(REPO).join('<checko…
+     17| const shown = (v: unknown, most = 1500): string => tilde((JSON.stringi…
+     18| export const none = (failures: readonly string[], what: string): void …
+       |                                                                                                                                                ^
+     19|
+     20| export const hashOf = (image: Image): string => createHash('sha256').u…
+ ❯ untouched.test.ts:37:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  window.test.ts > a viewer turns a view whose camera is moved by channels, in the app's window > #6302.11311326 a drag turns the frame at 2.3 s to the one the same drag gives from that pose written into the camera, and camera.reset brings back that frame byte for byte
+AssertionError: the window's view turned and reset:
+  at rest against the still camera's frame: 0.70% of the frame's pixels part, and 20.95% of those in the axis markers' corner
+  the drag leaves the scene as it was, byte for byte
+  turned against the turned still camera's frame: 40.97% of the frame's pixels part, and 72.33% of those in the axis markers' corner
+  after camera.reset 0.76% of the pixels part from the frame no one touched: expected [ …(4) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "at rest against the still camera's frame: 0.70% of the frame's pixels part, and 20.95% of those in the axis markers' corner",
++   "the drag leaves the scene as it was, byte for byte",
++   "turned against the turned still camera's frame: 40.97% of the frame's pixels part, and 72.33% of those in the axis markers' corner",
++   "after camera.reset 0.76% of the pixels part from the frame no one touched",
++ ]
+
+ ❯ none helpers.ts:18:144
+     16| const tilde = (text: string): string => text.split(REPO).join('<checko…
+     17| const shown = (v: unknown, most = 1500): string => tilde((JSON.stringi…
+     18| export const none = (failures: readonly string[], what: string): void …
+       |                                                                                                                                                ^
+     19|
+     20| export const hashOf = (image: Image): string => createHash('sha256').u…
+ ❯ window.test.ts:15:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  window.test.ts > a viewer turns a view whose camera is moved by channels, in the app's window > #6302.11311326 turned at 0.5 s, the frames at 1 s and 3.4 s are those of the channels' pose at each t turned by the drag
+AssertionError: the turned view as time runs:
+  at 1 s against the still camera's frame at that pose, turned by the same drag: 39.68% of the frame's pixels part, and 39.27% of those in the axis markers' corner
+  at 3.4 s against the still camera's frame at that pose, turned by the same drag: 46.25% of the frame's pixels part, and 61.08% of those in the axis markers' corner: expected [ …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "at 1 s against the still camera's frame at that pose, turned by the same drag: 39.68% of the frame's pixels part, and 39.27% of those in the axis markers' corner",
++   "at 3.4 s against the still camera's frame at that pose, turned by the same drag: 46.25% of the frame's pixels part, and 61.08% of those in the axis markers' corner",
++ ]
+
+ ❯ none helpers.ts:18:144
+     16| const tilde = (text: string): string => text.split(REPO).join('<checko…
+     17| const shown = (v: unknown, most = 1500): string => tilde((JSON.stringi…
+     18| export const none = (failures: readonly string[], what: string): void …
+       |                                                                                                                                                ^
+     19|
+     20| export const hashOf = (image: Image): string => createHash('sha256').u…
+ ❯ window.test.ts:25:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+
+ Test Files  2 failed (2)
+      Tests  3 failed | 1 passed (4)
+   Start at  11:12:20
+   Duration  138.48s (tests 100%)
+
+
+page.test.ts, unchanged since, on base commit 0f03ae920f, 23 December 2026: 2 of 3 tests fail, 1 passes. It hasn't run on 77230de7ec.
 
  ❯ page.test.ts (3 tests | 2 failed) 29521ms
    ❯ a viewer turns a view whose camera is moved by channels, in the web player (3)
      × #6302.71dc12f1 paused at 2.3 s, a drag turns the picture to the one the same drag gives from that pose written into the camera, and camera.reset brings back the paused frame byte for byte 14447ms
      × #6302.915156ff turned at 0.5 s and played, the view at each t is the channels' pose at that t turned by the drag, in the reported camera of every frame and in the picture at 3.4 s 13560ms
- ❯ window.test.ts (2 tests | 2 failed) 7454ms
-   ❯ a viewer turns a view whose camera is moved by channels, in the app's window (2)
-     × #6302.11311326 a drag turns the frame at 2.3 s to the one the same drag gives from that pose written into the camera, and camera.reset brings back that frame byte for byte 4577ms
-     × #6302.11311326 turned at 0.5 s, the frames at 1 s and 3.4 s are those of the channels' pose at each t turned by the drag 1708ms
-
-⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
 
  FAIL  page.test.ts > a viewer turns a view whose camera is moved by channels, in the web player > #6302.71dc12f1 paused at 2.3 s, a drag turns the picture to the one the same drag gives from that pose written into the camera, and camera.reset brings back the paused frame byte for byte
 AssertionError: the paused view turned and reset:
@@ -62,7 +168,6 @@ AssertionError: the paused view turned and reset:
      20| export const hashOf = (image: Image): string => createHash('sha256').u…
  ❯ page.test.ts:48:5
 
-⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯
 
  FAIL  page.test.ts > a viewer turns a view whose camera is moved by channels, in the web player > #6302.915156ff turned at 0.5 s and played, the view at each t is the channels' pose at that t turned by the drag, in the reported camera of every frame and in the picture at 3.4 s
 AssertionError: the turned view as the piece plays:
@@ -127,63 +232,3 @@ AssertionError: the turned view as the piece plays:
      19|
      20| export const hashOf = (image: Image): string => createHash('sha256').u…
  ❯ page.test.ts:69:5
-
-⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯
-
- FAIL  window.test.ts > a viewer turns a view whose camera is moved by channels, in the app's window > #6302.11311326 a drag turns the frame at 2.3 s to the one the same drag gives from that pose written into the camera, and camera.reset brings back that frame byte for byte
-AssertionError: the window's view turned and reset:
-  the drag leaves the scene as it was, byte for byte
-  38.54% of the turned frame's pixels part from the turned still camera's
-  after camera.reset 0.76% of the pixels part from the frame no one touched: expected [ …(3) ] to deeply equal []
-
-- Expected
-+ Received
-
-- []
-+ [
-+   "the drag leaves the scene as it was, byte for byte",
-+   "38.54% of the turned frame's pixels part from the turned still camera's",
-+   "after camera.reset 0.76% of the pixels part from the frame no one touched",
-+ ]
-
- ❯ none helpers.ts:18:144
-     16| const tilde = (text: string): string => text.split(REPO).join('<checko…
-     17| const shown = (v: unknown, most = 1500): string => tilde((JSON.stringi…
-     18| export const none = (failures: readonly string[], what: string): void …
-       |                                                                                                                                                ^
-     19|
-     20| export const hashOf = (image: Image): string => createHash('sha256').u…
- ❯ window.test.ts:17:5
-
-⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯
-
- FAIL  window.test.ts > a viewer turns a view whose camera is moved by channels, in the app's window > #6302.11311326 turned at 0.5 s, the frames at 1 s and 3.4 s are those of the channels' pose at each t turned by the drag
-AssertionError: the turned view as time runs:
-  at 1 s 38.36% of the frame's pixels part from the still camera's at that pose, turned by the same drag
-  at 3.4 s 44.20% of the frame's pixels part from the still camera's at that pose, turned by the same drag: expected [ …(2) ] to deeply equal []
-
-- Expected
-+ Received
-
-- []
-+ [
-+   "at 1 s 38.36% of the frame's pixels part from the still camera's at that pose, turned by the same drag",
-+   "at 3.4 s 44.20% of the frame's pixels part from the still camera's at that pose, turned by the same drag",
-+ ]
-
- ❯ none helpers.ts:18:144
-     16| const tilde = (text: string): string => text.split(REPO).join('<checko…
-     17| const shown = (v: unknown, most = 1500): string => tilde((JSON.stringi…
-     18| export const none = (failures: readonly string[], what: string): void …
-       |                                                                                                                                                ^
-     19|
-     20| export const hashOf = (image: Image): string => createHash('sha256').u…
- ❯ window.test.ts:25:5
-
-⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯
-
-
- Test Files  2 failed | 1 passed (3)
-      Tests  4 failed | 3 passed (7)
-   Start at  07:03:28
-   Duration  58.06s (tests 100%)

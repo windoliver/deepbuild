@@ -5,7 +5,7 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect } from 'vitest';
 import { REPO, TIMEOUT, bundleFailures, exportOnce, play, webReceiptOf, type JsonObject, type JsonValue, type Played, type Tab } from '../172/helpers.ts';
-import { Script, atSeconds, decodePng, scenario, type Image } from '../1638/helpers.ts';
+import { Script, arr, at, atSeconds, decodePng, num, runShow, scenario, stateOf, str, type Image, type V2 } from '../1638/helpers.ts';
 import { DRAG, SIZE, type Orbit, type V3 } from './fixtures.ts';
 
 export { FULL, TIMEOUT, done, useBrowsers, useFileTemp, useShow } from '../172/helpers.ts';
@@ -134,6 +134,14 @@ export function withoutAxisMarkers({ width, height, rgba }: Image): Image {
   for (let y = height - AXIS_MARKERS_CORNER; y < height; y++) scene.fill(0, y * width * 4, (y * width + AXIS_MARKERS_CORNER) * 4);
   return { width, height, rgba: scene };
 }
+function axisMarkersIn({ width, height, rgba }: Image): Image {
+  const rows = Array.from({ length: AXIS_MARKERS_CORNER }, (_, k) => (height - AXIS_MARKERS_CORNER + k) * width * 4);
+  return { width: AXIS_MARKERS_CORNER, height: AXIS_MARKERS_CORNER, rgba: Buffer.concat(rows.map((row) => rgba.subarray(row, row + AXIS_MARKERS_CORNER * 4))) };
+}
+export function frameFailures(got: Image, want: Image, what: string): string[] {
+  const [frame, corner] = [shareApart(got, want), shareApart(axisMarkersIn(got), axisMarkersIn(want))];
+  return Math.max(frame, corner) <= SAME_VIEW ? [] : [`${what}: ${percent(frame)} of the frame's pixels part, and ${percent(corner)} of those in the axis markers' corner`];
+}
 
 const DOWN_AT = 0.3;
 const UP_AT = 0.5;
@@ -160,4 +168,25 @@ export function windowPicture(bin: string, folder: string, document: JsonObject,
   expect(show?.['outcome'], `${what}: the document is presented: ${shown(show)}`).toBe('presented');
   expect(existsSync(out), `${what}: the window's PNG is written`).toBe(true);
   return decodePng(readFileSync(out), what);
+}
+
+const MARKERS_APART = 0.2;
+export function markerFailures(bin: string, folder: string, got: JsonObject, want: JsonObject, t: number): string[] {
+  const [seen, wanted] = [got, want].map((document) => {
+    const doc = String(document['id']);
+    const what = `the scope at ${t} s, ${document['title']}`;
+    const script = new Script();
+    script.present(doc, document);
+    const read = script.scope(atSeconds(t));
+    const replies = runShow(bin, { ...scenario(folder, doc, script.calls), panels: { p1: { rect: [0, 0, ...SIZE] } } }, what);
+    return new Map(arr(at(stateOf(replies[read], what), 'axes', 'markers'), `${what}: state.axes.markers`).map((marker) => {
+      const [x, y] = arr(at(marker, 'pos'), `${what}: a marker's pos`);
+      return [str(at(marker, 'axis'), `${what}: a marker's axis`), [num(x, `${what}: pos x`), num(y, `${what}: pos y`)] as V2];
+    }));
+  }) as [Map<string, V2>, Map<string, V2>];
+  expect([...wanted.keys()].sort(), 'the still camera has six axis markers').toEqual(['+x', '+y', '+z', '-x', '-y', '-z']);
+  return [...wanted].flatMap(([axis, [x, y]]) => {
+    const [gotX, gotY] = seen.get(axis) ?? [NaN, NaN];
+    return Math.hypot(gotX - x, gotY - y) <= MARKERS_APART ? [] : [`the scope reply at ${t} s has the ${axis} marker at ${gotX.toFixed(2)}, ${gotY.toFixed(2)}, and the still camera's at ${x.toFixed(2)}, ${y.toFixed(2)}`];
+  });
 }
