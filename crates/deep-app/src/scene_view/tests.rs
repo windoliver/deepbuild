@@ -366,17 +366,21 @@ fn a_quiet_view_gives_its_targets_memory_back_and_draws_the_same_frame_again() {
         "items": {"rubbed": item("rubbed", "gpu.pass@1", rubbed)}});
     let chalk = deep_canvas_marks::look::shipped("chalk").expect("the chalk look ships");
     let room = [2880, 2160];
-    for (case, more, next_change_s) in [
-        ("shadow", shadowed, 2),
-        ("operators", operated, 0),
-        ("look", inked, 0),
+    for (case, more, rate, next_change_s) in [
+        ("shadow", shadowed, 0.5, 4),
+        ("operators", operated, 1.0, 0),
+        ("look", inked, 1.0, 0),
     ] {
         let dir =
             std::env::temp_dir().join(format!("deep-app-quiet-{case}-{}", std::process::id()));
         let kept = dir.join(&ink[..2]);
         std::fs::create_dir_all(&kept).expect("a folder");
         std::fs::write(kept.join(&ink[2..]), chalk.to_string()).expect("the look is kept");
-        let view = lesson(&dir, more);
+        let mut view = lesson(&dir, more);
+        view.steer(super::Session {
+            rate: Some(rate),
+            ..Default::default()
+        });
         let drawn = |frame: u64, room: [u32; 2]| {
             let ask = super::Ask::Frame {
                 t: 0,

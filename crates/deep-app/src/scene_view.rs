@@ -127,6 +127,7 @@ pub(crate) fn readback_buffers() -> u64 {
 enum Ask {
     /// A revision's canonical document, by its hash in the evidence store.
     Scene(String, Option<String>),
+    Rate(f64),
     Frame {
         t: i64,
         room: [u32; 2],
@@ -236,6 +237,7 @@ impl SceneView {
             self.clock = (Instant::now(), self.now());
         }
         self.session = session;
+        let _ = self.asks.send(Ask::Rate(self.rate()));
         (self.fresh, self.caught_up) = (true, false);
         if self.room != [0, 0] && self.asked.get() == lock(&self.told).answered {
             self.ask(self.now(), self.room);
@@ -355,8 +357,7 @@ impl SceneView {
         if self.wake_at.as_ref().is_some_and(|(at, _)| *at == until) {
             return;
         }
-        let flicks = ((until - t).max(0) as f64 / self.rate()).ceil() as u128;
-        let wake = duration(flicks);
+        let wake = wall_time(until - t, self.rate());
         #[cfg(feature = "canvas-fixture")]
         let wake = match crate::canvas_fixture::view_plant() {
             Some("sleeps_past_valid_until") => wake + Duration::from_millis(250),
@@ -412,8 +413,9 @@ impl SceneView {
     }
 }
 
-fn duration(flicks: u128) -> Duration {
-    Duration::from_nanos((flicks * 1_000_000_000).div_ceil(FLICKS) as u64)
+fn wall_time(flicks: i64, rate: f64) -> Duration {
+    let nanos = flicks.max(0) as f64 * 1e9 / (FLICKS as f64 * rate);
+    Duration::from_nanos(nanos.ceil() as u64)
 }
 
 async fn until_instant(cx: &AsyncWindowContext, at: Instant) {
@@ -703,7 +705,7 @@ fn render(
     let mut frame = 0;
     #[cfg(feature = "canvas-fixture")]
     let mut slots: Vec<(u64, usize, [u32; 2])> = Vec::new();
-    let mut hold = Duration::ZERO;
+    let (mut hold, mut rate) = (Duration::ZERO, 1.0);
     while let Some(ask) = next(&asks, hold, || {
         free_targets(&shared, &mut view);
         views.free_targets();
@@ -730,6 +732,10 @@ fn render(
                 }
                 labels = Labels::new();
                 lock(&told).reason = scene.as_ref().err().cloned();
+                continue;
+            }
+            Ask::Rate(asked) => {
+                rate = asked;
                 continue;
             }
             Ask::Frame { t, room, offsets } => (t, room, offsets),
@@ -822,7 +828,7 @@ fn render(
             }
             Err(why) => (told.reason, told.valid_until) = (Some(why), None),
         }
-        hold = duration((told.valid_until.unwrap_or(t) - t).max(0) as u128);
+        hold = wall_time(told.valid_until.unwrap_or(t) - t, rate);
     }
     views.close();
     crate::gpu_view::unwatch(&ui);
