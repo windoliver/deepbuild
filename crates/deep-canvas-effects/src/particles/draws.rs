@@ -6,16 +6,18 @@
 //! exactly. A mesh draw places one of its prototypes at each live particle, turned by a tumble
 //! about a hashed axis, along its velocity, or not at all, and scaled by its channel over life.
 
+use std::collections::BTreeSet;
+
 use deep_canvas::grammar::FLICKS_PER_SECOND;
 use deep_canvas::ops::{self, TAU};
 use deep_canvas_scene3d::label::Labels;
 use deep_canvas_scene3d::look::Look3;
-use deep_canvas_scene3d::scene::evaluate;
 use deep_canvas_scene3d::shore;
 use serde_json::Value;
 
 use super::eval::{self, draw, Baked};
 use super::spec::Refusal;
+use super::surface::scenes;
 use super::{len, scale, V3};
 
 /// The most segments a ribbon takes, and the most prototypes a mesh draw names.
@@ -98,7 +100,10 @@ pub fn lengths(doc: &Value, id: &str, of: &[String]) -> Result<Vec<f64>, Refusal
         )
     };
     let look = Look3::read(&super::neutral_look(&placed)).map_err(|e| unread(e.to_string()))?;
-    let scene = evaluate(&placed, 0, &look, &mut Labels::new()).map_err(|r| unread(r.path))?;
+    let alone = Some(BTreeSet::from([probe.clone()]));
+    let scene = scenes(&placed, alone, &look, &mut Labels::new())
+        .and_then(|mut at| at(0, &|_: &str, _: &Value| None))
+        .map_err(|r| unread(r.path))?;
     Ok(rows
         .iter()
         .map(|k| {

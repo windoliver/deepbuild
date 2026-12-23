@@ -11,6 +11,6 @@
   "crates/deep-canvas-loop/src/pixels.rs": 13,
   "crates/deep-canvas-loop/src/review.rs": 45,
   "crates/deep-canvas-loop/src/scale.rs": 9,
-  "crates/deep-canvas-loop/src/scene.rs": 22,
+  "crates/deep-canvas-loop/src/scene.rs": 20,
   "crates/deep-canvas-loop/src/uv.rs": 63
 }

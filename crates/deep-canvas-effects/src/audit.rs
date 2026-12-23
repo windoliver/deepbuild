@@ -684,6 +684,19 @@ mod tests {
     }
 
     #[test]
+    fn particles_are_read_beside_a_surface_that_names_no_color() {
+        let mut d = doc("sparks", 500, 1.5, None);
+        d["items"]["floor"] = json!({"id": "floor", "kind": "plate@1",
+            "params": {"grid": [1, 1], "size": [4, 4]}});
+        let r = frames(&d, &input(json!({})), &drawn("sparks", 1.0, 0.1));
+        assert!(
+            r.raised.is_empty() && r.blocked.is_empty(),
+            "{:?}",
+            r.blocked
+        );
+    }
+
+    #[test]
     fn a_deliverable_with_no_particles_item_is_blocked_not_passed() {
         let mut d = doc("sparks", 64, 1.0, None);
         d["items"].as_object_mut().expect("items").remove("sparks");

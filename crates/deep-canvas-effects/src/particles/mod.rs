@@ -31,29 +31,25 @@ pub mod surface;
 pub mod turbulence;
 
 pub(crate) use deep_canvas::camera::{add, cross, dot, length as len, scale, sub};
-use serde_json::Value;
+use deep_canvas::document::entries_in;
+use deep_canvas_scene3d::shade::colorless;
+use serde_json::{json, Map, Value};
 
 /// A point or a vector in metres (or metres per second), +Y up.
 pub type V3 = [f64; 3];
 
-/// A look for evaluating a scene whose colours nothing reads: every role the document names, a
-/// neutral grey, so the scene evaluates; particles read places, never colours.
+/// A look for evaluating a scene whose colours nothing reads: every word its items say a neutral
+/// grey role, each material they start `from` a plain one; particles read places, never colours.
 pub fn neutral_look(doc: &Value) -> Value {
-    fn roles(v: &Value, out: &mut serde_json::Map<String, Value>) {
-        match v {
-            Value::Object(m) => {
-                if let Some(r) = m.get("role").and_then(Value::as_str) {
-                    out.insert(r.to_string(), Value::from("#808080"));
-                }
-                m.values().for_each(|x| roles(x, out));
-            }
-            Value::Array(a) => a.iter().for_each(|x| roles(x, out)),
-            _ => {}
-        }
-    }
-    let mut out = serde_json::Map::new();
-    roles(&doc["items"], &mut out);
-    serde_json::json!({"roles": out})
+    let grey = |word: String| (word, json!("#808080"));
+    let mut roles: Map<String, Value> = colorless(doc).roles.into_keys().map(grey).collect();
+    roles.insert("ground".into(), json!("#ffffff"));
+    let from = entries_in(doc.get("items")).map(|(_, item)| &item["params"]["from"]);
+    let plain = from
+        .filter_map(Value::as_str)
+        .map(|name| (name.to_string(), json!({})));
+    let materials: Map<String, Value> = plain.collect();
+    json!({"roles": roles, "materials": materials})
 }
 
 /// The wrong programs the particle path runs under, each reachable only through a test's

@@ -1,41 +1,14 @@
 //! What the loop's checks on evaluated data share (#1938): the document evaluated on the CPU at a
 //! checked time, the times a check input names, and the kept items it is about.
 
-use std::collections::BTreeMap;
-
 use deep_canvas::grammar::{Time, TimeContext};
-use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::scene::{self, Labels, Scene};
+use deep_canvas_scene3d::shade::colorless;
 use serde_json::{json, Value};
 
 /// A blocked row: what a check couldn't read, naming its kind, the IDs and the path.
 pub(crate) fn blocked(code: &str, kind: &str, ids: &[String], path: &str) -> Value {
     json!({"code": code, "kind": kind, "ids": ids, "path": path})
-}
-
-/// Every role a document's items name, each grey: the evaluation paints with them, and no check
-/// on evaluated data reads a color.
-fn look_of(doc: &Value) -> Look3 {
-    fn roles(v: &Value, out: &mut BTreeMap<String, [u8; 3]>) {
-        match v {
-            Value::Object(m) => {
-                for (k, v) in m {
-                    if let (true, Some(r)) = (k == "role", v.as_str()) {
-                        out.insert(r.to_string(), [128, 128, 128]);
-                    }
-                    roles(v, out);
-                }
-            }
-            Value::Array(a) => a.iter().for_each(|v| roles(v, out)),
-            _ => {}
-        }
-    }
-    let mut out: BTreeMap<String, [u8; 3]> = ["ground", "ink", "muted", "accent"]
-        .into_iter()
-        .map(|r| (r.to_string(), [128, 128, 128]))
-        .collect();
-    roles(doc.get("items").unwrap_or(&Value::Null), &mut out);
-    Look3::from_roles(out)
 }
 
 pub(crate) const PLANTED_LEAVES_OUT_BY_ANY_CAMERA: &str = "leaves_out_by_any_camera";
@@ -81,7 +54,7 @@ pub(crate) fn evaluate(doc: &Value, input: &Value, t: i64, kind: &str) -> Result
     if input["planted"] == PLANTED_LEAVES_OUT_BY_ANY_CAMERA {
         leave_out_what_any_camera_does(&mut doc);
     }
-    scene::evaluate_with(&doc, t, &look_of(&doc), &mut Labels::new(), &read)
+    scene::evaluate_with(&doc, t, &colorless(&doc), &mut Labels::new(), &read)
         .map_err(|r| blocked(r.code, kind, &[], &r.path))
 }
 
@@ -222,4 +195,31 @@ pub(crate) fn with_set(doc: &Value, path: &str, value: Value) -> Value {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    #[test]
+    fn a_hill_is_framed_wherever_its_colors_come_from() {
+        let wave = json!({"x": "u", "y": "0.3 * sin(2 * u)", "z": "v"});
+        let ramp = json!({"by": "y", "ramp": ["moss", "sand"], "domain": [-0.3, 0.3]});
+        let checker = json!({"roles": ["moss", "sand"], "cells": [4, 4]});
+        for (colored, by) in [("color", ramp), ("checker", checker)] {
+            let mut hill = json!({"fn": wave, "u": [-1, 1], "v": [-1, 1], "max": [16, 16]});
+            hill[colored] = by;
+            let view = json!({"projection": "perspective", "position": [0, 3, 6],
+                "target": [0, 0, 0], "fov": 40});
+            let doc = json!({"size": [320, 240], "camera": "cam",
+            "layers": {"main": {"writer": "a", "title": "Main", "order": "a0"}},
+            "items": {
+                "cam": {"id": "cam", "kind": "camera@1", "layer": "main", "order": "a0", "params": view},
+                "hill": {"id": "hill", "kind": "surface@1", "layer": "main", "order": "a1", "params": hill},
+            }});
+            let read = crate::framing::report(&doc, &json!({"keep": ["hill"]}));
+            assert!(read.blocked.is_empty(), "{:?}", read.blocked);
+            assert_eq!(read.results.len(), 1, "{colored}");
+        }
+    }
 }

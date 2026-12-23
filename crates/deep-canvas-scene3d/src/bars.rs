@@ -326,6 +326,18 @@ mod tests {
     }
 
     #[test]
+    fn a_bar_that_names_no_role_is_read_where_no_color_is() {
+        let mut doc = bar_over_two_units();
+        let items = doc["items"].as_object_mut().expect("the items");
+        let mut bar = items.remove("health").expect("the bar");
+        bar["id"] = json!("life");
+        items.insert("life".into(), bar);
+        let plain = crate::shade::colorless(&doc);
+        let read = crate::scene::evaluate(&doc, 0, &plain, &mut Labels::new());
+        assert_eq!(read.err().map(|r| r.path), None);
+    }
+
+    #[test]
     fn the_bars_schema_gives_its_defaults() {
         let spec = spec();
         let default = |name: &str| {

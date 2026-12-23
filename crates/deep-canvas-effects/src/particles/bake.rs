@@ -449,7 +449,7 @@ mod tests {
     use serde_json::{json, Value};
 
     use super::{bake, entries_in, Inputs};
-    use crate::particles::{item, neutral_look, Planted};
+    use crate::particles::{draws, item, neutral_look, Planted};
 
     const HALL_SIDE: f64 = 30.025;
     const SIX_MAPS_TWO_LAYERS_BYTES: u64 = 6 * 601 * 601 * 2 * 4;
@@ -1009,6 +1009,60 @@ mod tests {
             doc.pointer_mut(at).expect("its place")[field] = value;
             assert_eq!(surface_of(&doc).poses, place, "{path}");
         }
+    }
+
+    #[test]
+    fn sparks_leave_a_surface_wherever_its_color_comes_from() {
+        let roles = json!({"ink": "#202020", "muted": "#808080", "moss": "#4c8c4a"});
+        let look = json!({"roles": roles, "materials": {"steel": {"metallic": 1}}});
+        let look = Look3::read(&look).expect("look");
+        let plate = json!({"grid": [1, 1], "size": [1, 1]});
+        let wave = json!({"x": "u", "y": "0.3 * sin(2 * u)", "z": "v"});
+        let hill = |colored: &str, by: Value| {
+            let mut hill = json!({"fn": wave, "u": [-2, 2], "v": [-2, 2], "max": [16, 16]});
+            hill[colored] = by;
+            hill
+        };
+        let ramp = json!({"by": "y", "ramp": ["moss", "muted"], "domain": [-0.3, 0.3]});
+        let checker = json!({"roles": ["moss", "muted"], "cells": [4, 4]});
+        for (kind, params, from) in [
+            ("plate@1", plate.clone(), None),
+            ("surface@1", hill("color", ramp), None),
+            ("surface@1", hill("checker", checker), None),
+            (
+                "surface@1",
+                hill("grid_lines", json!({"u": 0.5, "v": 0.5})),
+                None,
+            ),
+            ("plate@1", plate, Some("steel")),
+        ] {
+            let mut doc = sparks_off("hall", a_burst_at_1_s());
+            doc["items"]["hall"]["kind"] = json!(kind);
+            doc["items"]["hall"]["params"] = params;
+            if let Some(from) = from {
+                doc["items"]["hall"]["material"] = json!("skin");
+                doc["items"]["skin"] = json!({"id": "skin", "name": "skin", "order": "s",
+                    "layer": "main", "kind": "material@1", "params": {"from": from}});
+            }
+            let scene = evaluate(&doc, 0, &look, &mut Labels::new()).expect("the scene draws");
+            assert!(!surface_in(&scene, &doc).tris.is_empty(), "{kind}");
+        }
+    }
+
+    #[test]
+    fn a_stretched_chip_is_as_long_as_its_shape_whatever_stands_beside_it() {
+        let mut doc = hall_with_two_droplet_items(Value::Null);
+        let lamp = json!({"distribution": "0".repeat(64)});
+        for (id, kind, params) in [
+            ("chip", "mark.box@1", json!({"size": [1, 1, 0.5]})),
+            ("floor", "plate@1", json!({"grid": [1, 1], "size": [4, 4]})),
+            ("lamp", "light.point@1", lamp),
+        ] {
+            doc["items"][id] = json!({"id": id, "name": id, "order": id, "layer": "main",
+                "kind": kind, "params": params});
+        }
+        let long = draws::lengths(&doc, "first", &["chip".to_string()]);
+        assert_eq!(long, Ok(vec![0.5]));
     }
 
     #[test]

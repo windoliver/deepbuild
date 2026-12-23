@@ -224,7 +224,7 @@ pub fn colorless(doc: &Value) -> Look3 {
             _ => {}
         }
     }
-    let mut out: BTreeMap<String, [u8; 3]> = ["ground", "ink", "muted", "accent"]
+    let mut out: BTreeMap<String, [u8; 3]> = ["ground", "ink", "muted", "accent", "health"]
         .map(|r| (r.to_string(), [128; 3]))
         .into();
     names(&doc["items"], &mut out);
