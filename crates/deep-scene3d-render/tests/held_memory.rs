@@ -544,6 +544,53 @@ fn a_renderer_at_rest_holds_no_image_of_any_pass_it_drew() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "macos"),
+    ignore = "INCONCLUSIVE (platform): needs Metal, whose device reports what it holds; off macOS deep_gpu::memory::allocated reads nothing"
+)]
+fn a_renderer_at_rest_holds_no_targets_of_the_view_that_draws_a_reflection_probe() {
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let gpu = Gpu::open(Backend::Gpu).expect("this test runs on the machine's GPU");
+    let device = gpu.device();
+    let side = 512_u32;
+    let room = |x: f64| {
+        let probe = json!({"kind": "light.probe@1", "params": {"type": "reflection", "size": [8, 4, 8], "reflection": {"resolution": side}}, "at": {"pos": [0, 1, 0]}});
+        let block = json!({"kind": "mark.box@1", "params": {"size": [1, 1, 1]}, "at": {"pos": [x, 0.5, 0]}, "material": "box_mat"});
+        lit_beside(false, vec![("probe", probe), ("block", block)])
+    };
+    let (scene, moved) = (room(-2.0), room(2.0));
+    let draw = |renderer: &mut Renderer, scene: &Scene| {
+        let drawn = draw_offscreen(&device, renderer, scene, &look(), None).expect("a frame");
+        (drawn, renderer.reflection_rows()[0].captured)
+    };
+    let mut renderer = Renderer::new(&device, Planted::default());
+    let (first, captured) = draw(&mut renderer, &scene);
+    assert!(captured, "the first frame draws what the probe sees");
+    let drawn = settled(&device);
+    renderer.free_targets(&device);
+    let freed = drawn.saturating_sub(settled(&device));
+    let px = f64::from(side * side);
+    let targets = (deep_scene3d_render::held::of(&scene).per_px * px) as u64;
+    assert!(
+        freed + 4 * MIB >= targets,
+        "at rest the renderer let go of {:.1} MiB; the targets of its probe's view are {:.1} MiB",
+        mib(freed),
+        mib(targets)
+    );
+    let (again, captured) = draw(&mut renderer, &scene);
+    assert!(again == first, "other pixels after a rest");
+    assert!(!captured, "a rest draws again what the probe sees");
+    renderer.free_targets(&device);
+    let (after, captured) = draw(&mut renderer, &moved);
+    let (fresh, _) = draw(&mut Renderer::new(&device, Planted::default()), &moved);
+    assert!(captured && fresh != first, "the block moved");
+    assert!(
+        after == fresh,
+        "a probe drawn after a rest reads what the one before it left"
+    );
+}
+
+#[test]
 fn a_frame_after_a_rest_is_the_one_a_renderer_starting_at_it_draws() {
     let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let gpu = Gpu::open(Backend::Gpu).expect("this test runs on the machine's GPU");

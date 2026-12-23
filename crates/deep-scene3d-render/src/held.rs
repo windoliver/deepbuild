@@ -75,6 +75,7 @@ impl Renderer {
         for view in self.views.values_mut() {
             view.free_targets(device);
         }
+        self.reflections.free_targets(device);
     }
 }
 
