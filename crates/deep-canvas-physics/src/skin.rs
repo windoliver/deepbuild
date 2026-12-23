@@ -12,6 +12,7 @@
 //! at check, naming both items.
 
 use deep_canvas::document::entries_in;
+use deep_canvas::schedule::Hasher;
 use serde_json::{json, Map, Value};
 
 use crate::doc::{Output, Refusal, Soft, SoftShape, World};
@@ -189,8 +190,13 @@ pub fn arrays(id: &str, w: &World, particles: &Value) -> Map<String, Value> {
         };
         let path = matches!(soft.shape, SoftShape::Rope);
         let (mut prev, mut kept) = (&Value::Null, Vec::new());
+        let mut run = Hasher::new("physics.skin");
         for (k, s) in steps.iter().enumerate() {
             if s != prev {
+                let rows = s.as_array().into_iter().flatten();
+                let numbers = rows.filter_map(Value::as_array).flatten();
+                let bytes = numbers.filter_map(Value::as_f64).flat_map(f64::to_le_bytes);
+                run.int(k as i64).bytes(&bytes.collect::<Vec<u8>>());
                 kept.push(json!({"step": k, "changed": [[0, first.len()]], "values": [[0, s]]}));
             }
             prev = s;
@@ -199,7 +205,8 @@ pub fn arrays(id: &str, w: &World, particles: &Value) -> Map<String, Value> {
             format!("{id}.{oid}.positions"),
             json!({"type": "vec3", "count": first.len(), "every": step_flicks(w), "linear": false,
                    "hold": o.hold, "steps": kept,
-                   "skin": {"item": item, "as": if path { "path" } else { "vertices" }, "auto": built}}),
+                   "skin": {"item": item, "as": if path { "path" } else { "vertices" }, "auto": built,
+                            "hash": run.finish().hex()}}),
         );
     }
     out

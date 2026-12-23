@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use deep_canvas::document::entries_in;
 use deep_canvas::schedule::Hasher;
 use deep_canvas_scene3d::scene::{Scene, Solid};
-use deep_canvas_scene3d::{contributed, shore};
+use deep_canvas_scene3d::{contributed, logic_mesh, shore};
 use serde_json::{json, Value};
 
 use super::bursts::{self, Event, Table};
@@ -131,7 +131,7 @@ pub fn bake_with(i: &Inputs<'_>, anchors: Option<eval::Anchors>) -> Result<Baked
     Ok(b)
 }
 
-fn members_of<'a>(doc: &'a Value, on: &str) -> Option<Vec<&'a str>> {
+pub(super) fn members_of<'a>(doc: &'a Value, on: &str) -> Option<Vec<&'a str>> {
     doc["collections"][on]["members"]
         .as_array()
         .map(|m| m.iter().filter_map(Value::as_str).collect())
@@ -153,12 +153,10 @@ fn receivers<'a>(i: &'a Inputs<'_>, land: &Land, path: &str) -> Result<Vec<&'a S
             ),
         )
     })?;
-    if let Some(doc) = i.doc.as_object() {
-        if let Some(m) = shore::moving_member(doc, members.iter().copied()) {
-            return Err(moving(i.id, m));
-        }
+    match surface::moving_member(i.doc, &members) {
+        Some(m) => Err(moving(i.id, m)),
+        None => Ok(solids_of(i.scene, &members)),
     }
-    Ok(solids_of(i.scene, &members))
 }
 
 fn other_lands_bytes(i: &Inputs<'_>) -> u64 {
@@ -364,17 +362,21 @@ fn named<'a>(doc: &'a Value, mut left: Vec<&'a str>) -> Vec<&'a str> {
         let own = name.strip_prefix("items/").unwrap_or(name);
         own.split(['#', '/']).next().unwrap_or(own)
     };
+    let skinned: Vec<(&String, String)> = logic_mesh::skinned(doc).collect();
     let mut seen = BTreeSet::new();
     let mut found = Vec::new();
     while let Some(id) = left.pop().map(item_of) {
         if !seen.insert(id) {
             continue;
         }
+        left.extend(id.split_once('.').map(|(writer, _)| writer));
         left.extend(contributed::names(&doc["collections"][id]["members"]));
         let own = doc["items"].get(id);
         if let Some(item) = own.filter(|item| !is_camera(item)) {
             found.push(id);
             left.extend(contributed::names(item));
+            let shaping = skinned.iter().filter(|(_, on)| on == id);
+            left.extend(shaping.map(|(mesh, _)| mesh.as_str()));
             for (section, moved) in [("constraints", "owner"), ("drivers", "target")] {
                 for (_, by) in entries_in(doc.get(section)) {
                     if by[moved].as_str().map(item_of) == Some(id) {
@@ -390,6 +392,11 @@ fn named<'a>(doc: &'a Value, mut left: Vec<&'a str>) -> Vec<&'a str> {
 fn stated(doc: &Value, read: Vec<&str>) -> String {
     let mut text = MOVERS.map(|name| format!("{}\n", doc[name])).concat();
     for id in named(doc, read) {
+        for (name, array) in surface::simulated(doc, id) {
+            for (field, value) in entries_in(Some(array)).filter(|(field, _)| *field != "steps") {
+                text.push_str(&format!("{name} {field} {value}\n"));
+            }
+        }
         let item = &doc["items"][id];
         let fields = entries_in(Some(item)).filter(|(field, _)| *field != "params");
         let live = LazyCell::new(|| written_live(doc, id));
@@ -424,10 +431,9 @@ fn fed(doc: &Value, stated: &str) -> String {
 const WRITTEN_LIVE: [&str; 4] = ["path", "pos", "rot", "skin"];
 
 fn written_live(doc: &Value, id: &str) -> bool {
-    let skinned = |skin: &Value| skin["item"] == id;
     let instanced = |to: &Value| to.as_str().and_then(|to| to.strip_prefix("items/")) == Some(id);
-    entries_in(doc.get("arrays")).any(|(_, array)| skinned(&array["skin"]))
-        || entries_in(doc.get("items")).any(|(_, item)| skinned(&item["params"]["skin"]))
+    surface::simulated(doc, id).next().is_some()
+        || logic_mesh::skinned(doc).any(|(_, on)| on == id)
         || entries_in(doc.get("worlds"))
             .flat_map(|(_, world)| entries_in(world.get("outputs")))
             .any(|(_, output)| instanced(&output["to"]))
@@ -524,6 +530,24 @@ mod tests {
         assert_eq!(refused.path, "items/first/params/land");
         assert_eq!(refused.actual["bytes"], json!(SIX_MAPS_TWO_LAYERS_BYTES));
         assert_eq!(refused.actual["cap"], json!(FIGURE_STORAGE_BYTES));
+    }
+
+    #[test]
+    fn a_land_on_what_a_world_or_logic_shapes_is_refused_naming_it() {
+        let flat_map = json!({"on": "halls", "cell": 1, "then": "rest"});
+        let still = hall_with_two_droplet_items(flat_map);
+        assert!(first_baked(&still).is_ok());
+        let (mut by_a_world, mut by_logic) = (still.clone(), still);
+        by_a_world["arrays"] = json!({"air.sheet.positions": {"skin": {"item": "hall"}}});
+        by_logic["items"]["drape"] = json!({"kind": "mesh.logic@1", "layer": "main",
+            "params": {"skin": {"logic": "weaver", "positions": "points", "item": "hall"}}});
+        for doc in [by_a_world, by_logic] {
+            let refused = first_baked(&doc).expect_err("a receiver that reshapes");
+            assert_eq!(
+                (refused.code, *refused.actual),
+                ("out_of_range", json!("hall"))
+            );
+        }
     }
 
     #[test]
@@ -758,7 +782,8 @@ mod tests {
         };
         let rope = json!({"rig.rope.positions": {"skin": {"item": "hall", "as": "path"}}});
         let chips = json!({"rig": {"outputs": {"chips": {"from": "chip#*", "to": "items/hall"}}}});
-        let chain = json!({"chain": {"params": {"skin": {"item": "hall", "as": "path"}}}});
+        let skin = json!({"logic": "weaver", "positions": "points", "item": "hall"});
+        let chain = json!({"chain": {"kind": "mesh.logic@1", "params": {"skin": skin}}});
         for (section, world, param) in [
             ("arrays", &rope, "path"),
             ("items", &chain, "path"),

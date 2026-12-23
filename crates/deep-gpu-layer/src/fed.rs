@@ -550,7 +550,8 @@ fn reads_earlier(doc: &Value) -> bool {
         let p = &i["params"];
         !p["trail"].is_null()
             || p.pointer("/water/wake/item").is_some()
-            || (i["kind"] == "particles@1" && p["space"] == "world")
+            || (i["kind"] == "particles@1"
+                && (p["space"] == "world" || p.pointer("/emit/shape/surface").is_some()))
     })
 }
 

@@ -283,7 +283,7 @@ pub fn frame(
         let now = held
             .as_ref()
             .and_then(|h| h.0.surface.as_ref().filter(|_| h.0.spec.follow))
-            .map(|sf| sf.now(scene));
+            .map(|sf| sf.now(scene, t));
         // #450: a ribbon's rows back along its length, one dispatch a segment end.
         let draws = drawn(&sp.item, &o.params, plants)?;
         let ribbon = draws.ribbon;
@@ -522,7 +522,7 @@ pub fn meshes(
             .surface
             .as_ref()
             .filter(|_| b.spec.follow)
-            .map(|sf| sf.now(scene));
+            .map(|sf| sf.now(scene, t));
         let rows: Vec<(u32, closed::draws::Instance)> = (0..b.spec.count)
             .filter_map(|e| Some((e, closed::draws::instance(b, &m, e, t, now.as_deref())?)))
             .collect();
@@ -833,6 +833,66 @@ mod tests {
             before_the_burst_and_after.map(lifted_from),
             [[0.0, 5.0], [0.0, 0.0]]
         );
+    }
+
+    #[test]
+    fn what_a_program_shapes_or_moves_sheds_its_particles_where_each_run_put_it() {
+        let after_a_press = |surface: &str, height: f64| {
+            let steps = |ty: &str, rows: Vec<Value>| {
+                let count = rows.len();
+                json!({"type": ty, "count": count, "every": FLICKS_PER_SECOND / 60, "linear": false,
+                    "steps": [{"step": 0, "changed": [[0, count]], "values": [[0, rows]]}]})
+            };
+            let corner = |[x, z]: [i32; 2]| json!([x, height, z]);
+            let corners = [[0, 0], [1, 0], [0, 1], [1, 1]].map(corner).to_vec();
+            let skin = json!({"logic": "weaver", "positions": "points", "item": "sheet"});
+            let items = json!({
+                "weaver": {"kind": "logic@1", "params": {"reads": ["press"]}},
+                "drape": {"kind": "mesh.logic@1", "params": {"skin": skin}},
+                "sheet": {"kind": "plate@1", "params": {"grid": [1, 1], "size": [1, 1],
+                    "paint": {"fill": {"role": "block"}}}},
+                "anvil": block(0.0, 0.8)});
+            let sections = json!({
+                "arrays": {"weaver.points": steps("vec3", corners), "weaver.lift": steps("f64", vec![json!(height)])},
+                "drivers": {"lift": {"target": "items/anvil/at/pos/1", "expr": "h", "vars": {"h": "weaver.lift[0]"}}},
+                "controls": {"press": {"kind": "slider", "class": "document", "range": [0, 20], "default": 1}},
+                "track": [{"t": 0, "control": "press", "value": height}]});
+            farthest(&filings_off(surface, items, sections))[1]
+        };
+        let heights = [1.0, 11.0];
+        let shed_at = |surface: &str| heights.map(|height| after_a_press(surface, height));
+        assert_eq!(["sheet", "anvil"].map(shed_at), [heights; 2]);
+    }
+
+    #[test]
+    fn what_leaves_or_rides_a_surface_while_it_is_hidden_is_where_the_surface_was_last_seen() {
+        let anvil_rising_until_hidden = |hidden: &str| {
+            let rise = json!({"target": "items/anvil/at/pos/1", "type": "f32", "keys": {
+                "k0": {"t": "0s", "value": 0, "interp": "linear"},
+                "k1": {"t": "1s", "value": 10, "interp": "linear"}}});
+            let shown = json!({"target": "items/anvil/visible", "type": "bool", "keys": {
+                "k0": {"t": "0s", "value": true, "interp": "hold"},
+                "k1": {"t": hidden, "value": false, "interp": "hold"}}});
+            let items = json!({"anvil": block(0.0, 0.8), "chip": block(0.0, 0.1)});
+            let channels = json!({"channels": {"rise": rise, "shown": shown}});
+            filings_off("anvil", items, channels)
+        };
+        let left_at = |hidden: &str| farthest(&anvil_rising_until_hidden(hidden))[1];
+        assert_eq!(["30f", "90f"].map(left_at), [5.0, 10.0]);
+        let rides_at = |hidden: &str| {
+            let mut doc = anvil_rising_until_hidden(hidden);
+            doc["items"]["filings"]["params"]["follow"] = json!(true);
+            doc["items"]["filings"]["params"]["draw"] = json!({"mesh": {"of": ["chip"]}});
+            let look = Look3::read(&closed::neutral_look(&doc)).expect("look");
+            let t = FLICKS_PER_SECOND * 5 / 4;
+            let scene = evaluate(&doc, t, &look, &mut Labels::new()).expect("scene");
+            let fed = meshes(&doc, &scene, 1.25, Planted::default()).expect("meshes");
+            let chips = &fed.expect("chips")["items"]["filings_mesh"]["params"]["pos"];
+            let heights = chips.as_array().expect("places").iter();
+            let highest = heights.fold(0.0_f64, |top, p| top.max(p[1].as_f64().unwrap_or(0.0)));
+            highest.round()
+        };
+        assert_eq!(["30f", "90f"].map(rides_at), [5.0, 10.0]);
     }
 
     #[test]

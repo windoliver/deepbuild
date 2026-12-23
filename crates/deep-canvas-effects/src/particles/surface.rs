@@ -6,9 +6,15 @@
 //! velocity is its change over the step about the birth, and with `follow` the particle keeps its
 //! triangle and its place on it and is placed on the surface as evaluated at t.
 
+use std::borrow::Cow;
+use std::collections::BTreeSet;
+
+use deep_canvas::document::entries_in;
+use deep_canvas_physics::skin;
 use deep_canvas_scene3d::label::Labels;
+use deep_canvas_scene3d::logic_mesh::{skinned, skins_drawn};
 use deep_canvas_scene3d::look::Look3;
-use deep_canvas_scene3d::scene::{evaluate, Scene};
+use deep_canvas_scene3d::scene::{evaluate_beside, program_any, Beside, Outlines, Refused, Scene};
 use deep_canvas_scene3d::shore;
 use serde_json::{json, Value};
 
@@ -96,18 +102,17 @@ impl Surface {
     /// The point of `w` on triangle `tri` at time `tau`: exact at a pose's time, linear between
     /// the poses about it, held past the first and the last.
     pub fn point_at(&self, tri: usize, w: [f64; 3], tau: f64) -> V3 {
+        let (a, b, f) = self.about(tau);
+        toward(self.point_in(tri, w, a), self.point_in(tri, w, b), f)
+    }
+
+    fn about(&self, tau: f64) -> (&[V3], &[V3], f64) {
         let i = self.poses.partition_point(|(t, _)| *t <= tau).max(1) - 1;
-        let a = self.point_in(tri, w, &self.poses[i].1);
-        let Some((t1, p1)) = self.poses.get(i + 1) else {
-            return a;
-        };
-        let t0 = self.poses[i].0;
-        let f = ((tau - t0) / (t1 - t0)).clamp(0.0, 1.0);
-        if f == 0.0 {
-            return a;
+        let (t0, a) = &self.poses[i];
+        match self.poses.get(i + 1) {
+            Some((t1, b)) => (a, b, ((tau - t0) / (t1 - t0)).clamp(0.0, 1.0)),
+            None => (a, a, 0.0),
         }
-        let b = self.point_in(tri, w, p1);
-        [0, 1, 2].map(|k| a[k] + (b[k] - a[k]) * f)
     }
 
     /// Triangle `tri`'s unit normal at `tau` (counterclockwise front).
@@ -123,52 +128,121 @@ impl Surface {
         }
     }
 
-    /// The vertices of the named items in `scene`, in the bake's order.
-    pub fn now(&self, scene: &Scene) -> Vec<V3> {
-        world(scene, self.members.iter().map(|(m, _)| m.as_str())).0
+    pub fn now(&self, scene: &Scene, t: f64) -> Vec<V3> {
+        let (a, b, f) = self.about(t);
+        let mut out: Vec<V3> = a.iter().zip(b).map(|(a, b)| toward(*a, *b, f)).collect();
+        let mut end = out.len();
+        for (member, start) in self.members.iter().rev() {
+            let held = &mut out[*start as usize..end];
+            if let Some(seen) = world(scene, member).0.get(..held.len()) {
+                held.copy_from_slice(seen);
+            }
+            end = *start as usize;
+        }
+        out
     }
 }
 
-/// The named items' world vertices and triangles in `scene`, members in order.
-fn world<'a>(scene: &Scene, members: impl Iterator<Item = &'a str>) -> (Vec<V3>, Vec<[u32; 3]>) {
+fn toward(a: V3, b: V3, f: f64) -> V3 {
+    if f == 0.0 {
+        return a;
+    }
+    [0, 1, 2].map(|k| a[k] + (b[k] - a[k]) * f)
+}
+
+pub fn scenes<'d>(
+    doc: &'d Value,
+    look: &'d Look3,
+    labels: &'d mut Labels,
+) -> Result<impl FnMut(i64) -> Result<Scene, Refused> + 'd, Refused> {
+    let motion = program_any(doc, None)?;
+    Ok(move |t| {
+        let mut items = skin::drawn(doc, t);
+        items.extend(skins_drawn(doc, None, t));
+        let beside = Beside { size: None, items };
+        let none = Outlines::default();
+        evaluate_beside(doc, &beside, Some(&motion), t, look, labels, None, none)
+    })
+}
+
+pub(super) fn simulated<'d>(
+    doc: &'d Value,
+    item: &'d str,
+) -> impl Iterator<Item = (&'d String, &'d Value)> {
+    entries_in(doc.get("arrays")).filter(move |(_, array)| array["skin"]["item"] == item)
+}
+
+fn shaped(doc: &Value) -> BTreeSet<String> {
+    let arrays = entries_in(doc.get("arrays")).map(|(_, array)| &array["skin"]["item"]);
+    let by_worlds = arrays.filter_map(Value::as_str).map(str::to_string);
+    by_worlds.chain(skinned(doc).map(|(_, on)| on)).collect()
+}
+
+pub(super) fn moving_member<'d>(doc: &'d Value, members: &[&'d str]) -> Option<&'d str> {
+    let shaped = shaped(doc);
+    doc.as_object()
+        .and_then(|d| shore::moving_member(d, members.iter().copied()))
+        .or_else(|| members.iter().copied().find(|m| shaped.contains(*m)))
+}
+
+type Part = (Vec<V3>, Vec<[u32; 3]>);
+
+/// The named item's world vertices and triangles in `scene`.
+fn world(scene: &Scene, member: &str) -> Part {
     let (mut verts, mut tris) = (Vec::new(), Vec::new());
-    for m in members {
-        for s in scene
-            .layers
-            .iter()
-            .flat_map(|l| &l.solids)
-            .filter(|s| s.id == m)
-        {
-            let base = verts.len() as u32;
-            // A mesh keeps its own indices, so corners stay shared; a unit primitive is placed
-            // triangle by triangle.
-            match &s.mesh {
-                Some(mesh) => {
-                    let mm = &s.model;
-                    verts.extend(mesh.positions.iter().map(|q| {
-                        std::array::from_fn(|r| {
-                            mm[r][0] * q[0] + mm[r][1] * q[1] + mm[r][2] * q[2] + mm[r][3]
-                        })
-                    }));
-                    tris.extend(
-                        mesh.indices
-                            .as_chunks::<3>()
-                            .0
-                            .iter()
-                            .map(|t| [base + t[0], base + t[1], base + t[2]]),
-                    );
-                }
-                None => {
-                    for (k, t) in shore::triangles(s).iter().enumerate() {
-                        verts.extend(t.iter().copied());
-                        let b = base + 3 * k as u32;
-                        tris.push([b, b + 1, b + 2]);
-                    }
+    let drawn = scene.layers.iter().flat_map(|l| &l.solids);
+    for s in drawn.filter(|s| s.id == member) {
+        let base = verts.len() as u32;
+        // A mesh keeps its own indices, so corners stay shared; a unit primitive is placed
+        // triangle by triangle.
+        match &s.mesh {
+            Some(mesh) => {
+                let mm = &s.model;
+                verts.extend(mesh.positions.iter().map(|q| {
+                    std::array::from_fn(|r| {
+                        mm[r][0] * q[0] + mm[r][1] * q[1] + mm[r][2] * q[2] + mm[r][3]
+                    })
+                }));
+                tris.extend(
+                    mesh.indices
+                        .as_chunks::<3>()
+                        .0
+                        .iter()
+                        .map(|t| [base + t[0], base + t[1], base + t[2]]),
+                );
+            }
+            None => {
+                for (k, t) in shore::triangles(s).iter().enumerate() {
+                    verts.extend(t.iter().copied());
+                    let b = base + 3 * k as u32;
+                    tris.push([b, b + 1, b + 2]);
                 }
             }
         }
     }
     (verts, tris)
+}
+
+#[derive(Default)]
+struct Piece {
+    tris: Vec<[u32; 3]>,
+    poses: Vec<Vec<V3>>,
+}
+
+impl Piece {
+    fn hold(&mut self, (mut verts, tris): Part) {
+        if self.tris.is_empty() {
+            self.tris = tris;
+            self.poses.fill(verts.clone());
+        }
+        if let Some(last) = self.poses.last() {
+            match verts.len() < last.len() {
+                true => verts.clone_from(last),
+                false => verts.truncate(last.len()),
+            }
+        }
+        self.poses.push(verts);
+    }
 }
 
 /// The members `of` names: a collection's, in order, or the item itself.
@@ -192,7 +266,7 @@ pub fn over_cap(doc: &Value, id: &str, of: &str, scene: Option<&Scene>) -> Optio
         let item = &doc["items"][&m];
         let n = match item["params"]["triangles"].as_array() {
             Some(t) if item["kind"] == "fixture.skin@1" => t.len(),
-            _ => scene.map_or(0, |s| world(s, std::iter::once(m.as_str())).1.len()),
+            _ => scene.map_or(0, |s| world(s, &m).1.len()),
         };
         total += n;
         if largest.as_ref().is_none_or(|(l, _)| n > *l) {
@@ -258,28 +332,20 @@ pub fn bake(
     bind_box: bool,
 ) -> Result<Surface, Refusal> {
     let members = members(doc, of);
-    let moving = doc
-        .as_object()
-        .and_then(|d| shore::moving_member(d, members.iter().map(String::as_str)))
-        .is_some();
+    let named: Vec<&str> = members.iter().map(String::as_str).collect();
+    let moving = moving_member(doc, &named).is_some();
     let posed = if bind {
-        bind_pose(doc, &members)
+        Cow::Owned(bind_pose(doc, &members))
     } else {
-        doc.clone()
+        Cow::Borrowed(doc)
     };
     let look = Look3::read(&super::neutral_look(doc))
         .map_err(|e| Refusal::new("bad_doc", format!("items/{id}"), e))?;
-    let mut labels = Labels::new();
-    let mut at = |t: f64, d: &Value| -> Result<(Vec<V3>, Vec<[u32; 3]>), Refusal> {
-        let scene = evaluate(d, (t * FLICKS).round() as i64, &look, &mut labels).map_err(|r| {
-            Refusal::new(
-                r.code,
-                r.path,
-                format!("{id}: its surface {of} doesn't evaluate"),
-            )
-        })?;
-        Ok(world(&scene, members.iter().map(String::as_str)))
+    let unseen = |r: Refused| {
+        let why = format!("{id}: its surface {of} doesn't evaluate");
+        Refusal::new(r.code, r.path, why)
     };
+    let mut labels = Labels::new();
     let mut wanted: Vec<f64> = times.at.iter().map(|t| t.max(0.0)).collect();
     wanted.push(0.0);
     if moving {
@@ -291,14 +357,23 @@ pub fn bake(
     if !moving {
         wanted.truncate(1);
     }
-    let mut poses = Vec::with_capacity(wanted.len());
-    let mut tris = Vec::new();
+    let mut pieces: Vec<Piece> = members.iter().map(|_| Piece::default()).collect();
+    let mut at = scenes(&posed, &look, &mut labels).map_err(unseen)?;
     for t in &wanted {
-        let (verts, tr) = at(*t, &posed)?;
-        if tris.is_empty() {
-            tris = tr;
+        let scene = at((t * FLICKS).round() as i64).map_err(unseen)?;
+        for (piece, member) in pieces.iter_mut().zip(&members) {
+            piece.hold(world(&scene, member));
         }
-        poses.push((*t, verts));
+    }
+    let (mut tris, mut starts) = (Vec::new(), Vec::new());
+    let mut poses: Vec<(f64, Vec<V3>)> = wanted.iter().map(|t| (*t, Vec::new())).collect();
+    for (member, piece) in members.iter().zip(pieces) {
+        let base = poses[0].1.len() as u32;
+        starts.push((member.clone(), base));
+        tris.extend(piece.tris.iter().map(|t| t.map(|i| base + i)));
+        for ((_, all), own) in poses.iter_mut().zip(piece.poses) {
+            all.extend(own);
+        }
     }
     if tris.is_empty() {
         return Err(Refusal::new(
@@ -333,20 +408,17 @@ pub fn bake(
     let pad = speed * times.step;
     let reach = [lo.map(|x| x - pad), hi.map(|x| x + pad)];
     let bind = if bind_box {
-        let (v, _) = at(0.0, &bind_pose(doc, &members))?;
-        Some(deep_canvas::geometry_shape::bounds(&v))
+        let resting = bind_pose(doc, &members);
+        let scene = scenes(&resting, &look, &mut Labels::new())
+            .and_then(|mut at| at(0))
+            .map_err(unseen)?;
+        let verts = members.iter().flat_map(|m| world(&scene, m).0);
+        Some(deep_canvas::geometry_shape::bounds(
+            &verts.collect::<Vec<_>>(),
+        ))
     } else {
         None
     };
-    let mut starts = Vec::new();
-    let mut base = 0u32;
-    let scene0 = evaluate(&posed, 0, &look, &mut labels).ok();
-    for m in &members {
-        starts.push((m.clone(), base));
-        base += scene0
-            .as_ref()
-            .map_or(0, |s| world(s, std::iter::once(m.as_str())).0.len() as u32);
-    }
     Ok(Surface {
         tris,
         cdf,
