@@ -133,6 +133,7 @@ const I_CLEAR: u32 = 8u;
 const I_COLORED: u32 = 16u;
 const I_TWO_SIDED: u32 = 32u;
 const I_COVERED: u32 = 64u;
+const I_SHEET: u32 = 128u;
 const NO_INST: u32 = 0xffffffffu;
 const TIE_SHIFT: u32 = 8u;
 
@@ -1091,12 +1092,17 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
                     before_split = l;
                     l = vec3<f32>(0.0);
                 }
+                b.sheet = USES_SHEET && (row.flags & I_SHEET) != 0u;
                 let ior = channel_ior(b.eta, m.sheen.w, channel);
-                b.eta = select(1.0 / ior, ior, entering);
+                b.eta = select(1.0 / ior, ior, entering || b.sheet);
                 if entering {
                     b.tint = b.base;
                 }
+                if b.sheet {
+                    b.tint = b.base * exp(-m.atten.rgb);
+                }
             }
+            let encloses = colors && !b.sheet;
             b.hero = channel;
             var frame = basis(ns);
             if b.fiber && dot(g.tangent, g.tangent) > 0.0 {
@@ -1128,7 +1134,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
             if !delta_only {
                 let ul = group_pair(pseed, sample, g0 + 2u);
                 let uc = group_pair(pseed, sample, g0 + 3u);
-                let look = Look(row.receivers, select(NO_INST, hit.inst, colors), select(-1.0, 1.0, entering), colors && looked, at_surface(arrived, t));
+                let look = Look(row.receivers, select(NO_INST, hit.inst, encloses), select(-1.0, 1.0, entering), colors && looked, at_surface(arrived, t));
                 l += beta * next_event(b, frame, wo, p, ng, look, ul, uc.x, depth, sample);
             }
             var ud = group_pair(pseed, sample, g0);
@@ -1162,7 +1168,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
             if !b.fiber && (s.wi.z > 0.0) != (dg > 0.0) {
                 wi_world = normalize(wi_world - ng * (2.0 * dg));
             }
-            if s.lobe == L_GLASS && s.wi.z < 0.0 {
+            if s.lobe == L_GLASS && s.wi.z < 0.0 && !b.sheet {
                 sigma = select(vec3<f32>(0.0), m.atten.rgb, entering);
                 eta_scale = eta_scale * b.eta * b.eta;
             }
@@ -1199,7 +1205,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
             } else {
                 looked = !s.delta;
                 tinted = false;
-                body = select(NO_INST, hit.inst, colors && inward);
+                body = select(NO_INST, hit.inst, encloses && inward);
             }
             arrived = bounced(arrived, next_p, ray.d, next_d, crosses, footprint(arrived, t), lobe_width(s.lobe, s.delta, b));
             if !s.delta {

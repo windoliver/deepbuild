@@ -66,6 +66,69 @@ fn declared_counts_equal_built_counts() {
     }
 }
 
+#[test]
+fn a_shape_with_an_inside_encloses_it_and_a_sheet_of_one_side_or_two_does_not() {
+    let square = json!([[0, 0], [2, 0], [2, 1], [0, 1]]);
+    let hole = json!([[0.5, 0.25], [1.5, 0.25], [1.5, 0.75], [0.5, 0.75]]);
+    let solids = [
+        ("slab@1", json!({"size": [1, 2, 3], "bevel": 0.05})),
+        (
+            "lathe@1",
+            json!({"outline": [[0.5, 0], [0, 1]], "segments": 16}),
+        ),
+        (
+            "lathe@1",
+            json!({"outline": [[0.5, 0], [0.5, 1]], "sweep": 180, "caps": "cut"}),
+        ),
+        ("ball@1", json!({"radius": 1, "segments": 32})),
+        (
+            "ball@1",
+            json!({"radius": 1, "tessellation": "geodesic", "detail": 2}),
+        ),
+        (
+            "extrude@1",
+            json!({"outline": square, "holes": [hole], "depth": 0.5}),
+        ),
+        (
+            "tube@1",
+            json!({"path": [[0, 0, 0], [0, 2, 0]], "radius": 0.5, "caps": "round"}),
+        ),
+        (
+            "coil@1",
+            json!({"radius": 0.5, "pitch": 0.2, "wire": 0.05, "turns": 3}),
+        ),
+        (
+            "hull@1",
+            json!({"points": [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]]}),
+        ),
+        (
+            "surface@1",
+            json!({"zero": "x*x + y*y + z*z - 0.25", "box": [[-0.6, 0.6], [-0.6, 0.6], [-0.6, 0.6]]}),
+        ),
+    ];
+    let wave = json!({"x": "u", "y": "0.1 * sin(3 * u) * v", "z": "v"});
+    let sheets = [
+        ("plate@1", json!({"grid": [4, 3], "size": [2, 1.5]})),
+        (
+            "plate@1",
+            json!({"grid": [4, 3], "size": [2, 1.5], "two_sided": true}),
+        ),
+        (
+            "surface@1",
+            json!({"fn": wave, "u": [0, 1], "v": [0, 1], "max": [16, 16]}),
+        ),
+    ];
+    let cases = (solids.map(|s| (s, true)).into_iter()).chain(sheets.map(|s| (s, false)));
+    for ((kind, p), inside) in cases {
+        let (m, _) = both(kind, p.clone());
+        assert_eq!(m.encloses(), inside, "{kind} {p}");
+    }
+    let (mut bricks, _) = both("slab@1", json!({"size": [1, 1, 1]}));
+    let beside = bricks.mapped(|q| [q[0] + 1.0, q[1], q[2]], |_, n| n);
+    bricks.append(&beside, "");
+    assert!(bricks.encloses(), "two bricks that share a face");
+}
+
 /// Welded on a 1e-6 m grid: each closed part's open edges and V − E + F.
 fn closed_parts(m: &Mesh) -> Vec<(String, usize, i64, u32)> {
     let key = |p: V3| p.map(|x| (x / 1e-6).round() as i64);

@@ -33,13 +33,16 @@ const I_CLEAR: u32 = 8;
 const I_COLORED: u32 = 16;
 const I_TWO_SIDED: u32 = 32;
 const I_COVERED: u32 = 64;
+const I_SHEET: u32 = 128;
 const TIE_SHIFT: u32 = 8;
 const FROM_NEIGHBOR: u32 = 0x8_0000;
 const EVERY_SUN_FROM_THE_FIRST: u32 = 0x80_0000;
-const SOURCES: [&str; 11] = [
+const SHEET_FOR_SOLID: u32 = 0x100_0000;
+const SOURCES: [&str; 12] = [
     include_str!("path_sobol.wgsl"),
     include_str!("path_bsdf.wgsl"),
     include_str!("path_brush.wgsl"),
+    include_str!("path_sheet.wgsl"),
     include_str!("path_pattern.wgsl"),
     include_str!("pattern.wgsl"),
     include_str!("path_fiber.wgsl"),
@@ -53,7 +56,7 @@ const PLAIN: &str = include_str!("path_plain.wgsl");
 const AT_HITS: &str = include_str!("path_hit.wgsl");
 const RESOLVE: &str = include_str!("path_resolve.wgsl");
 
-pub const PLANTED: [(&str, u32); 23] = [
+pub const PLANTED: [(&str, u32); 24] = [
     ("path_cut_short", 1),
     ("roulette_without_reweight", 2),
     ("final_camera_off_2deg", 4),
@@ -83,6 +86,7 @@ pub const PLANTED: [(&str, u32); 23] = [
         "final_lights_every_sun_from_the_first",
         EVERY_SUN_FROM_THE_FIRST,
     ),
+    ("final_takes_sheet_for_solid", SHEET_FOR_SOLID),
 ];
 
 pub fn planted_bits(name: &str) -> u32 {
@@ -627,7 +631,12 @@ impl Renderer {
             if mask == 0 || self.meshes.peek(&s.shape).is_none() {
                 continue;
             }
-            let mat = mat_of(s);
+            let mut mat = mat_of(s);
+            let sheet = asked.planted & SHEET_FOR_SOLID == 0 && uses::is_sheet(s, &mat);
+            if let Some(m) = s.material.as_ref().filter(|_| sheet) {
+                let through = (m.lobes.thickness * scale_of(&s.model)) as f32;
+                mat.atten[..3].iter_mut().for_each(|a| *a *= through);
+            }
             let op = self.op_at_hit(s);
             let covered = self.covered_at_hit(s, op);
             let rank = self.ties.ranks.get(&s.id).copied().unwrap_or(0);
@@ -638,6 +647,7 @@ impl Renderer {
                 (I_COLORED, crate::colored::colors(s)),
                 (I_TWO_SIDED, two_sided),
                 (I_COVERED, covered),
+                (I_SHEET, sheet),
             ]
             .into_iter()
             .filter(|(_, on)| *on)
@@ -681,7 +691,10 @@ impl Renderer {
             solids.push((s, op));
         }
         let hits = self.hit_rows(&solids, asked.planted);
-        let uses = Uses::of(solids.iter().map(|(s, _)| *s).zip(&mats), asked.planted);
+        let uses = Uses {
+            sheet: placed.iter().any(|p| p.inst.flags & I_SHEET != 0),
+            ..Uses::of(solids.iter().map(|(s, _)| *s).zip(&mats), asked.planted)
+        };
         let env = scene.sky.as_ref().and_then(|s| s.environment.as_ref());
         let cube = self.env.cube.as_ref().filter(|_| env.is_some());
         let sky = scene.sky.as_ref();

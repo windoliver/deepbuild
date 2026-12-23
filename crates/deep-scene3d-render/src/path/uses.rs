@@ -27,6 +27,7 @@ pub(crate) struct Uses {
     pub(super) pattern: bool,
     pub(super) anisotropy: bool,
     pub(super) coat_normal: bool,
+    pub(super) sheet: bool,
 }
 
 fn reads_a_color(s: &Solid) -> bool {
@@ -35,13 +36,21 @@ fn reads_a_color(s: &Solid) -> bool {
         || (s.mesh.as_ref()).is_some_and(|m| m.attributes.contains_key("color.r"))
 }
 
+fn transmits(s: &Solid, m: &Mat) -> bool {
+    m.coat[2] > 0.0 || op_writes(s, &["transmission"])
+}
+
+pub(super) fn is_sheet(s: &Solid, m: &Mat) -> bool {
+    transmits(s, m) && s.mesh.as_ref().is_some_and(|mesh| !mesh.encloses())
+}
+
 impl Uses {
     pub(super) fn of<'a>(parts: impl Iterator<Item = (&'a Solid, &'a Mat)>, planted: u32) -> Self {
         let mut uses = Self::default();
         for (s, m) in parts {
             let pattern = m.info[2] & 0xffff != 0;
             let white = m.base[..3] == [1.0; 3] && !pattern && !reads_a_color(s);
-            uses.glass_color |= (m.coat[2] > 0.0 || op_writes(s, &["transmission"])) && !white;
+            uses.glass_color |= transmits(s, m) && !white;
             uses.pattern |= pattern;
             uses.anisotropy |= m.film[3] != 0.0 || op_writes(s, &["anisotropy"]);
             uses.coat_normal |= op_writes(s, &["coat_normal"]);
@@ -60,11 +69,13 @@ impl Uses {
              const USES_PATTERN: bool = {};\n\
              const USES_ANISOTROPY: bool = {};\n\
              const USES_COAT_NORMAL: bool = {};\n\
+             const USES_SHEET: bool = {};\n\
              const PATTERN_MEANS = array<vec3<f32>, {}>({});\n",
             self.glass_color,
             self.pattern,
             self.anisotropy,
             self.coat_normal,
+            self.sheet,
             means.len(),
             means.join(", ")
         )

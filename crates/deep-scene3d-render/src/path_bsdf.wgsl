@@ -291,6 +291,7 @@ struct Bsdf {
     even: f32,
     coat_n: vec3<f32>,
     coat_lost: f32,
+    sheet: bool,
     layer: f32,
     ce: f32,
     es_o: vec3<f32>,
@@ -457,6 +458,9 @@ fn refract_local(wo: vec3<f32>, h: vec3<f32>, eta: f32) -> vec4<f32> {
 }
 
 fn glass_eval(b: Bsdf, wo: vec3<f32>, wi: vec3<f32>) -> vec4<f32> {
+    if USES_SHEET && b.sheet {
+        return sheet_eval(b, wo, wi);
+    }
     let a = b.ga;
     if a <= DELTA_ALPHA || wo.z <= 0.0 || wi.z == 0.0 {
         return vec4<f32>(0.0);
@@ -552,6 +556,12 @@ struct GlassSplit {
 fn glass_split(b: Bsdf, wo: vec3<f32>) -> GlassSplit {
     var out: GlassSplit;
     let scale = lobe_scale(L_GLASS, b) / b.w[L_GLASS];
+    if USES_SHEET && b.sheet {
+        out = sheet_split(b, wo);
+        out.reflected *= scale;
+        out.refracted *= scale;
+        return out;
+    }
     let r = film_reflectance(b, wo.z, b.eta);
     let t = refract_local(wo, vec3<f32>(0.0, 0.0, 1.0), b.eta);
     out.reflected = r * scale;
@@ -561,6 +571,9 @@ fn glass_split(b: Bsdf, wo: vec3<f32>) -> GlassSplit {
 }
 
 fn glass_sample(b: Bsdf, wo: vec3<f32>, u: vec3<f32>) -> Sampled {
+    if USES_SHEET && b.sheet {
+        return sheet_sample(b, wo, u);
+    }
     if b.ga > DELTA_ALPHA {
         return rough_glass_sample(b, wo, u);
     }

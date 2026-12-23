@@ -217,6 +217,46 @@ fn an_operators_coat_normal_and_glass_color_read_in_a_final_as_in_the_real_time_
     );
 }
 
+fn sheet(x: &str, y: &str) -> Value {
+    json!({"kind": "surface@1", "params": {"fn": {"x": x, "y": y, "z": "0"}, "u": [-2, 2], "v": [-2, 2], "max": [16, 16]},
+           "material": "glass"})
+}
+
+fn before_a_wall(glass: &Value, sky: u32, part: Value) -> Value {
+    let glow = |light: f64| json!({"kind": "material@1", "params": {"base_color": [light, light, light, 1], "unlit": true}});
+    let mut doc = seen_from(
+        1.0,
+        0.1,
+        &json!({
+            "sky": {"kind": "sky@1", "params": {"top": [sky, sky, sky, 1], "low": [sky, sky, sky, 1],
+                                                 "ambient_top": [sky, sky, sky], "ambient_low": [sky, sky, sky]}},
+            "glow": glow(0.3),
+            "glass": {"kind": "material@1", "params": glass},
+            "wall": {"kind": "mark.box@1", "params": {"size": [99, 99, 0.1]}, "at": {"pos": [0, 0, -4]}, "material": "glow"},
+            "part": part,
+        }),
+    );
+    let items = doc["items"].as_object_mut().expect("items");
+    items.remove("sun").expect("the sun");
+    doc
+}
+
+#[test]
+fn a_sheet_of_glass_lets_through_and_reflects_what_a_thin_closed_pane_does_from_either_side() {
+    let pane = json!({"kind": "mark.box@1", "params": {"size": [4, 4, 0.01]}, "material": "glass"});
+    for roughness in [0.0, 0.5] {
+        let glass = json!({"base_color": [0.5, 1, 1, 1], "transmission": 1, "roughness": roughness, "ior": 1.5});
+        let [pane, front, back] = [pane.clone(), sheet("u", "v"), sheet("v", "u")]
+            .map(|part| before_a_wall(&glass, 1, part));
+        let calls = [(&pane, true, 64), (&front, true, 64), (&back, true, 64)];
+        let [pane, front, back] = drawn("sheet", calls).map(|d| d.mean());
+        assert!(
+            (front / pane - 1.0).abs() < 0.03 && (back / pane - 1.0).abs() < 0.03,
+            "at roughness {roughness} a sheet of glass reads {front:.4} from its front and {back:.4} from its back, and a thin pane {pane:.4}"
+        );
+    }
+}
+
 #[test]
 fn a_bent_coat_loses_no_light_and_does_not_shine_where_it_faces_away() {
     let sky = json!({"kind": "sky@1", "params": {"top": [1, 1, 1, 1], "low": [1, 1, 1, 1],

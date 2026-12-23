@@ -4,8 +4,10 @@
 //! shading, which gives each triangle its own three vertices and normal; and the polygon
 //! triangulation the prisms, caps and plans share. Everything is f64 through the ops module.
 
+use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
+use deep_canvas::geometry_shape::{weld, weld_distance};
 use deep_canvas::ops::sqrt;
 use deep_canvas::schedule::{canonical, Canonical};
 use serde_json::{json, Value};
@@ -350,6 +352,19 @@ impl Mesh {
                 dot(a, cross(b, c)) / 6.0
             })
             .sum()
+    }
+
+    pub fn encloses(&self) -> bool {
+        let (at, _) = weld(&self.positions, weld_distance(&self.positions));
+        let corners = self.indices.as_chunks::<3>().0.iter();
+        let faces: Vec<[u32; 3]> = corners.map(|t| t.map(|i| at[i as usize])).collect();
+        let (mut net, mut gross) = (0.0, 0.0);
+        for t in 0..self.triangles() as u32 {
+            let v = self.volume(&[t]);
+            net += v;
+            gross += v.abs();
+        }
+        open_edges(&faces) == 0 && net.abs() > 1e-9 * gross
     }
 
     /// Flat shading: every triangle its own three vertices, each with the triangle's normal; the
@@ -772,6 +787,21 @@ impl Mesh {
             self.closed.insert(format!("solid.{k}"), (tris, genus));
         }
     }
+}
+
+pub fn open_edges(triangles: &[[u32; 3]]) -> usize {
+    let mut balance: BTreeMap<(u32, u32), i64> = BTreeMap::new();
+    for t in triangles {
+        for k in 0..3 {
+            let (a, b) = (t[k], t[(k + 1) % 3]);
+            match a.cmp(&b) {
+                Ordering::Less => *balance.entry((a, b)).or_default() += 1,
+                Ordering::Greater => *balance.entry((b, a)).or_default() -= 1,
+                Ordering::Equal => {}
+            }
+        }
+    }
+    balance.values().filter(|n| **n != 0).count()
 }
 
 /// Each of `n` keys' number among the distinct keys, in order of first appearance, found through

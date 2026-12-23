@@ -1,7 +1,7 @@
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
-use deep_canvas_scene3d::geom::{cross, dot, scale, sub, unit, V3};
+use deep_canvas_scene3d::geom::{cross, dot, open_edges, scale, sub, unit, V3};
 use deep_canvas_scene3d::gltf::{self as reader, decoded};
 use serde_json::Value;
 
@@ -494,20 +494,6 @@ pub(crate) fn ply(glb: &[u8], stem: &str) -> Result<Written, Refused> {
 struct Part {
     vertices: Vec<[f32; 3]>,
     triangles: Vec<[u32; 3]>,
-}
-
-fn open_edges(triangles: &[[u32; 3]]) -> usize {
-    let mut balance: BTreeMap<(u32, u32), i64> = BTreeMap::new();
-    for t in triangles {
-        for k in 0..3 {
-            let (a, b) = (t[k], t[(k + 1) % 3]);
-            match a < b {
-                true => *balance.entry((a, b)).or_default() += 1,
-                false => *balance.entry((b, a)).or_default() -= 1,
-            }
-        }
-    }
-    balance.values().filter(|n| **n != 0).count()
 }
 
 fn z_up_millimetres(p: V3) -> [f32; 3] {
