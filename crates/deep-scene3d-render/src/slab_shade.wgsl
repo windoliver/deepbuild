@@ -1,7 +1,7 @@
 const SLABS_UNATTENUATED: bool = false;
 const SLABS_CLEAR: bool = false;
 
-var<private> slab_seen: array<vec2<f32>, 4>;
+var<private> slab_seen: array<vec4<f32>, 4>;
 
 fn slabs_on(k: u32) -> bool {
     return k != 0u && !op_lobes_on && lobe(k, 7u).z < -1.5;
@@ -28,9 +28,9 @@ fn slab_facing(c: Slab, n: vec3<f32>, s: Surface) -> vec3<f32> {
     return select(n, s.flake, c.kind == SLAB_FLAKE);
 }
 
-fn slab_reflected(c: Slab, seen: vec2<f32>) -> f32 {
+fn slab_reflected(c: Slab, seen: vec4<f32>) -> f32 {
     if c.kind == SLAB_DIELECTRIC {
-        return dot(slab_fresnel(c), seen);
+        return dot(slab_fresnel(c), seen.xy);
     }
     return select(0.0, seen.x, c.kind == SLAB_SHEEN);
 }
@@ -47,9 +47,9 @@ fn with_slabs(in: MeshOut, n: vec3<f32>, s0: Surface) -> Surface {
         let mu = max(dot(slab_facing(c, n, s), v), 1e-4);
         if c.kind == SLAB_SHEEN {
             let whole = sheen_e(mu, max(c.rough, SHEEN_FLOOR), 1e9);
-            slab_seen[i] = vec2<f32>(min(whole, 1.0), max(whole, 1.0));
+            slab_seen[i] = vec4<f32>(min(whole, 1.0), max(whole, 1.0), 0.0, 0.0);
         } else if c.kind != SLAB_BASE && c.kind != SLAB_SUBSURFACE {
-            slab_seen[i] = dfg_at(mu, sqrt(sqrt(slab_a2(c, s)))).xy;
+            slab_seen[i] = dfg_at(mu, sqrt(sqrt(slab_a2(c, s))));
         }
     }
     return s;
@@ -87,7 +87,7 @@ fn slab_lobes(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, s: Surface, a2: f32, wid
                 let f = slab_fresnel(c);
                 out.spec += lit * mirrored * (f.x + (f.y - f.x) * pow(1.0 - vh, 5.0));
             } else {
-                out.spec += lit * mirrored * schlick3(c.color, vh) * compensation(c.color, vec4<f32>(seen, 0.0, 0.0), false);
+                out.spec += lit * mirrored * schlick3(c.color, vh) * metal_restored(c.color, seen.xy, seen.z + seen.w);
             }
         }
         if !SLABS_UNATTENUATED {
@@ -131,7 +131,7 @@ fn slab_ambient(in: MeshOut, n: vec3<f32>, v: vec3<f32>, s: Surface, from_env: b
         } else {
             var share = vec3<f32>(e);
             if c.kind != SLAB_DIELECTRIC {
-                share = (c.color * seen.x + seen.y) * compensation(c.color, vec4<f32>(seen, 0.0, 0.0), false);
+                share = metal_ambient(c.color, seen, false);
             }
             let light = slab_mirrored(in, c, n, v, s, from_env, scale);
             out.spec += mirrored * c.coverage * share * light;

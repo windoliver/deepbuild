@@ -276,6 +276,30 @@ fn a_slab_over_black_sends_back_the_same_light_in_both_renderers() {
 }
 
 #[test]
+fn a_conductor_slab_sends_back_what_a_plain_metal_of_its_color_does() {
+    let roughness = [0.2, 0.35, 0.5, 0.75, 1.0];
+    let slab = |r| vec![json!({"kind": "conductor", "roughness": r, "color": [0.8, 0.5, 0.2]})];
+    let slabs = furnace(&roughness.map(slab), CELLS_APART);
+    let mut plain = slabs.clone();
+    for (k, r) in roughness.iter().enumerate() {
+        let metal = &mut plain["items"][format!("stack{k}")];
+        metal["kind"] = json!("material@1");
+        metal["params"] = json!({"base_color": [0.8, 0.5, 0.2, 1], "metallic": 1, "roughness": r});
+    }
+    let frames = in_both("plain-metal", &[slabs, plain]);
+    for (renderer, frames) in ["raster", "final"].iter().zip(&frames) {
+        for (k, r) in roughness.iter().enumerate() {
+            let [slab, plain] = [0, 1].map(|doc| ring_means(&frames[doc], k * CELLS_APART));
+            let same = slab.iter().zip(&plain).all(|(s, p)| (s - p).abs() < WITHIN);
+            assert!(
+                same && plain[0] > WITHIN,
+                "{renderer} at roughness {r}, from the middle to the rim: a conductor slab {slab:.4?}, a plain metal {plain:.4?}"
+            );
+        }
+    }
+}
+
+#[test]
 fn no_smooth_slab_seen_near_edge_on_sends_back_more_than_it_receives() {
     let black = vec![json!({"kind": "base", "color": [0, 0, 0]})];
     let mut stacks: Vec<Vec<Value>> = (["conductor", "flake", "dielectric"].iter())
