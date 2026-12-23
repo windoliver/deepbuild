@@ -1,5 +1,5 @@
 use bytemuck::{Pod, Zeroable};
-use deep_canvas_scene3d::light;
+use deep_canvas_scene3d::{light, scene::Solid};
 
 pub(crate) const LOBE_ENTRIES: usize = 512;
 
@@ -43,12 +43,13 @@ pub(crate) fn lobe_entry(l: &light::Lobes, seed: u32, scale: f64, apart: bool) -
             [
                 f32::from_bits(seed),
                 l.amount as f32,
-                if l.hair.is_some() {
-                    -1.0
-                } else {
-                    l.subsurface as f32
+                match (&l.slabs, &l.hair) {
+                    (Some(_), _) => -2.0,
+                    (_, Some(_)) => -1.0,
+                    _ => l.subsurface as f32,
                 },
-                l.sheen_weight as f32,
+                l.slabs
+                    .map_or(l.sheen_weight as f32, |s| s.bottom_up().len() as f32),
             ],
         ],
     }
@@ -97,6 +98,9 @@ pub(crate) fn fallbacks_of(
 }
 
 pub(crate) fn subsurface_entry(l: &light::Lobes) -> Option<LobeEntry> {
+    if let Some(s) = &l.slabs {
+        return Some(slab_entry(s, 0.0));
+    }
     if let Some(h) = &l.hair {
         return Some(hair_entry(h));
     }
@@ -121,6 +125,35 @@ pub(crate) fn lobes_at(
     (0..table.len()).find(|&k| {
         same(&table[k], e) && sub.is_none_or(|s| table.get(k + 1).is_some_and(|t| same(t, s)))
     })
+}
+
+pub(crate) fn reads_sheen(s: &Solid) -> bool {
+    s.material().is_some_and(|m| {
+        m.lobes.sheen.iter().any(|c| *c > 0.0)
+            || (m.lobes.slabs).is_some_and(|s| s.holds(light::Layer::Sheen))
+    })
+}
+
+pub(crate) fn flake_spread(l: &light::Lobes) -> f64 {
+    let c = l.flake_cos_tilt;
+    2.0 * (1.0 - (1.0 + c + c * c) / 3.0)
+}
+
+pub(crate) fn slab_entry(s: &light::Slabs, flakes_spread: f64) -> LobeEntry {
+    let part = |x: f64| (x * 8191.0).round() as u32;
+    let mut v = [[0.0; 4]; 8];
+    for (row, c) in v.as_chunks_mut::<2>().0.iter_mut().zip(s.bottom_up()) {
+        let rough = match c.layer {
+            light::Layer::Flake => (c.roughness.powi(4) + flakes_spread).min(1.0).powf(0.25),
+            _ => c.roughness,
+        };
+        let bits = 1 << 29 | (c.layer as u32) << 26 | part(c.coverage) << 13 | part(rough);
+        let [r, g, b] = c.color.map(|x| x as f32);
+        let [dr, dg, db] = c.absorption.map(|a| (a * c.thickness) as f32);
+        row[0] = [r, g, b, c.ior as f32];
+        row[1] = [dr, dg, db, f32::from_bits(bits)];
+    }
+    LobeEntry { v }
 }
 
 pub(crate) fn hair_entry(h: &light::Hair) -> LobeEntry {
