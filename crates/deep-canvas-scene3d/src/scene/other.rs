@@ -1,4 +1,5 @@
 use super::*;
+use deep_canvas_motion::shots;
 
 const NAMED_AT: [&str; 3] = ["/emit/anchor", "/anchor", "/arc/to"];
 
@@ -50,6 +51,19 @@ pub(super) fn size(doc: &Map<String, Value>) -> Option<[u32; 2]> {
 }
 
 pub(crate) fn origin_at(doc: &Value, program: &Program, id: &str, t: i64) -> Vec3 {
+    if let Some(eye) = shown_from(doc, program, id, t) {
+        return eye;
+    }
     let size = doc.as_object().and_then(size).unwrap_or([1, 1]);
     items_at(doc, program, t, |items| stands(items, id, size)).unwrap_or_default()
+}
+
+fn shown_from(doc: &Value, program: &Program, id: &str, t: i64) -> Option<Vec3> {
+    if program.shots.is_none() || doc["items"][id]["kind"] != "camera@1" {
+        return None;
+    }
+    let mut state = program.state();
+    program.evaluate(t, eval::Validity::Full, &mut state);
+    let (shown, pose) = shots::shown_at(doc, t, program, &state)?;
+    (shown == id && !pose.flat).then_some(pose.position)
 }

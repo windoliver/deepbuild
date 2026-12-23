@@ -1028,29 +1028,9 @@ pub fn posed_with(doc: &Value, program: &Program, t: i64, at: i64) -> Option<Val
 }
 
 pub fn posed_at(doc: &Value, t: i64, program: &Program, state: &State) -> Option<Value> {
-    let shots = doc.get("shots")?.as_object()?;
-    let staged = entries_in(doc.get("controls"))
-        .any(|(_, c)| entries_in(c.get("stages")).any(|(_, s)| s.get("shot").is_some()));
-    if !shots.values().any(|s| s.get("start").is_some()) && !staged {
-        return None;
-    }
-    let plan = program.shots.as_deref()?;
-    let cam = plan.showing(doc, plan.camera(doc.get("camera")?.as_str()?)?, t);
-    let id = plan.cameras[cam].id.as_str();
-    let keyed = |c: usize| plan.keyed_pose(c, program, state);
-    let pose = plan
-        .sampled(
-            cam,
-            (t, state.t),
-            &At {
-                reduced: false,
-                planted: Planted::None,
-                indexed: None,
-                keyed: &keyed,
-            },
-        )
-        .pose;
+    let (id, pose) = shown_at(doc, t, program, state)?;
     let mut out = doc.clone();
+    out[UNPOSED] = json!({"camera": doc["camera"], "params": doc["items"][id]["params"]});
     out["camera"] = json!(id);
     let params = out
         .pointer_mut(&format!("/items/{id}/params"))?
@@ -1071,4 +1051,46 @@ pub fn posed_at(doc: &Value, t: i64, program: &Program, state: &State) -> Option
         params.insert("view_width".into(), json!(pose.view_width));
     }
     Some(out)
+}
+
+const UNPOSED: &str = "unposed";
+
+pub fn unposed(doc: &Value) -> Option<Value> {
+    let own = doc.get(UNPOSED)?;
+    let shown = format!("/items/{}/params", doc["camera"].as_str()?);
+    let mut out = doc.clone();
+    *out.pointer_mut(&shown)? = own["params"].clone();
+    out["camera"] = own["camera"].clone();
+    out.as_object_mut()?.remove(UNPOSED);
+    Some(out)
+}
+
+pub fn shown_at<'p>(
+    doc: &Value,
+    t: i64,
+    program: &'p Program,
+    state: &State,
+) -> Option<(&'p str, Pose)> {
+    let shots = doc.get("shots")?.as_object()?;
+    let staged = entries_in(doc.get("controls"))
+        .any(|(_, c)| entries_in(c.get("stages")).any(|(_, s)| s.get("shot").is_some()));
+    if !shots.values().any(|s| s.get("start").is_some()) && !staged {
+        return None;
+    }
+    let plan = program.shots.as_deref()?;
+    let cam = plan.showing(doc, plan.camera(doc.get("camera")?.as_str()?)?, t);
+    let keyed = |c: usize| plan.keyed_pose(c, program, state);
+    let pose = plan
+        .sampled(
+            cam,
+            (t, state.t),
+            &At {
+                reduced: false,
+                planted: Planted::None,
+                indexed: None,
+                keyed: &keyed,
+            },
+        )
+        .pose;
+    Some((plan.cameras[cam].id.as_str(), pose))
 }

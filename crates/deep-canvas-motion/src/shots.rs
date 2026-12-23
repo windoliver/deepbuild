@@ -1359,7 +1359,7 @@ pub fn spans(doc: &Value) -> Option<Vec<(i64, i64)>> {
     )
 }
 
-pub use pose_fields::{posed, posed_at, posed_in, posed_with};
+pub use pose_fields::{posed, posed_at, posed_in, posed_with, shown_at, unposed};
 
 #[cfg(test)]
 mod tests {

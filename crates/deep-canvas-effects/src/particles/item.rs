@@ -1,6 +1,6 @@
 use crate::interp::hash1;
 use deep_canvas_scene3d::scene::{Other, Scene};
-use deep_canvas_scene3d::shore;
+use deep_canvas_scene3d::{shore, trail};
 use serde_json::Value;
 
 use super::bake::{self, Inputs};
@@ -180,7 +180,8 @@ pub fn prepare<'a>(doc: &Value, scene: &'a Scene, id: &str) -> Result<Prepared<'
     };
     let mut h = deep_canvas::schedule::Hasher::new("particles.flows");
     if world.is_some() {
-        h.bytes(doc.to_string().as_bytes());
+        let own = trail::unposed(doc);
+        h.text(&own.as_ref().unwrap_or(doc).to_string());
     }
     for x in flows.iter().flat_map(|c| c.points.iter().flatten()) {
         h.bytes(&x.to_le_bytes());
@@ -253,7 +254,7 @@ pub fn anchors(doc: &Value, id: &str, anchor: &str, emits: f64) -> Result<eval::
     doc.as_object()
         .ok_or_else(|| bad(format!("{id}: the document isn't an object")))?;
     let times: Vec<i64> = (0..n as i64).map(|k| k * per).collect();
-    let at = deep_canvas_scene3d::trail::places(doc, anchor, &times).map_err(|r| {
+    let at = trail::places(doc, anchor, &times).map_err(|r| {
         bad(format!(
             "{id}: emit.anchor names {anchor}, which isn't placed ({}: {})",
             r.code, r.path

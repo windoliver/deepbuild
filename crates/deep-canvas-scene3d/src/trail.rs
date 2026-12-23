@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 use deep_canvas::camera::Vec3;
 use deep_canvas_motion::program::Program;
+pub use deep_canvas_motion::shots::{posed, unposed};
 pub use deep_canvas_motion::trail::{Held, Trace, Trail, Window};
 use serde_json::{Map, Value};
 
@@ -64,8 +65,11 @@ pub(crate) fn path_at(
         }
     }
     let id = item.split('#').next().unwrap_or(item);
-    if items.get(id).is_none() {
+    let Some(kind) = items.get(id).map(|i| &i["kind"]) else {
         return unresolved();
+    };
+    if let Some(own) = (kind == "camera@1").then(|| unposed(doc)).flatten() {
+        return places(&own, item, times);
     }
     let floor = oldest_step(doc, item);
     let mut memo = memo.borrow_mut();
@@ -155,6 +159,8 @@ impl Memo {
 /// for a host that holds no evaluated scene: a world-space emitter's anchor at its birth
 /// buckets. `<world>#<body>` reads the physics bake; an `#anchor` on an item reads its origin.
 pub fn places(doc: &Value, item: &str, times: &[i64]) -> Result<Vec<Vec3>, Refused> {
+    let own = unposed(doc);
+    let doc = own.as_ref().unwrap_or(doc);
     let id = item.split('#').next().unwrap_or(item);
     let unresolved = || bad("ref_unresolved", format!("items/{id}"));
     let empty = Map::new();

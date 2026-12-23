@@ -96,7 +96,9 @@ fn readings(lowered: &Value, items: &[(&String, &Value)]) -> Option<Vec<Read>> {
     let scene_at = |t: i64| {
         let look = look.as_ref()?;
         let mut labels = deep_canvas_scene3d::scene::Labels::new();
-        deep_canvas_scene3d::scene::evaluate(lowered, t, look, &mut labels).ok()
+        let posed = deep_canvas_scene3d::trail::posed(lowered, t);
+        let shown = posed.as_ref().unwrap_or(lowered);
+        deep_canvas_scene3d::scene::evaluate(shown, t, look, &mut labels).ok()
     };
     let moving = moves(lowered, items, &flicks);
     let first = scene_at(0);
@@ -577,11 +579,17 @@ mod tests {
         d["items"]["snow"]["params"]["emit"]["anchor"] = json!("cam");
         let still = frames(&d, &input, &drawn("snow", 1.0, 0.1));
         assert!(still.raised.is_empty(), "{:?}", codes(&still));
-        d["channels"] = json!({"dolly": {"target": "items/cam/params/position/0", "type": "f32",
+        let dolly = json!({"dolly": {"target": "items/cam/params/position/0", "type": "f32",
             "keys": {"k0": {"t": "0s", "value": 0, "interp": "linear"},
                 "k1": {"t": "1s", "value": 50, "interp": "linear"}}}});
-        let moving = frames(&d, &input, &drawn("snow", 1.0, 0.1));
-        assert_eq!(codes(&moving), [BOUNDS]);
+        let pull =
+            json!({"back": {"camera": "cam", "start": "0s", "end": "1s", "move": "pull", "by": 1}});
+        for (section, moves) in [("channels", dolly), ("shots", pull)] {
+            let mut d = d.clone();
+            d[section] = moves;
+            let moving = frames(&d, &input, &drawn("snow", 1.0, 0.1));
+            assert_eq!(codes(&moving), [BOUNDS], "{section}");
+        }
     }
 
     #[test]

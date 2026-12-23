@@ -412,6 +412,7 @@ mod tests {
     use deep_canvas_scene3d::label::Labels;
     use deep_canvas_scene3d::look::Look3;
     use deep_canvas_scene3d::scene::evaluate;
+    use deep_canvas_scene3d::trail;
     use serde_json::{json, Value};
 
     use super::{bake, entries_in, Inputs};
@@ -573,6 +574,39 @@ mod tests {
         assert_eq!(at_1_and_1_5_s("world", 2.0), [1.0, 1.0]);
         assert_eq!(at_1_and_1_5_s("world", 0.5), [1.0, 1.0]);
         assert_eq!(at_1_and_1_5_s("local", 2.0), [1.0, 1.5]);
+    }
+
+    #[test]
+    fn what_leaves_or_trails_a_camera_in_world_space_stays_where_the_film_showed_the_camera() {
+        let still = json!({"ballistic": {"velocity": [0, 0, 0], "gravity": [0, 0, 0], "drag": 0}});
+        let mut doc = hall_with_two_droplet_items(Value::Null);
+        doc["shots"] = json!({"round": {"camera": "cam", "start": "0s", "end": "2s",
+            "move": "orbit", "by": 90, "target": [0, 15, 0], "orbit": {"distance": 40}}});
+        doc["items"]["first"]["params"] = json!({"count": 4, "life": 1, "space": "world", "motion": still,
+            "emit": {"shape": "point", "anchor": "cam", "rate": 2, "span": 2}});
+        doc["items"]["wake"] = json!({"id": "wake", "name": "wake", "order": "a9", "kind": "mark.line@1",
+            "layer": "main", "params": {"paint": {"fill": {"role": "floor"}},
+                "trail": {"of": "cam", "span": 0.5, "segments": 1, "width": 1}}});
+        let flicks = |t: f64| (t * 705_600_000.0) as i64;
+        let frame = |t: f64| trail::posed(&doc, flicks(t)).expect("a frame of the film");
+        let shown = [0.0, 0.5, 1.0].map(|t| {
+            let eye = &frame(t)["items"]["cam"]["params"]["position"];
+            [0, 1, 2].map(|k| eye[k].as_f64().expect("a number"))
+        });
+        assert!((shown[0][0] - shown[2][0]).abs() > 1.0, "{shown:?}");
+        let look = Look3::read(&neutral_look(&doc)).expect("look");
+        for (t, read) in [(1.0, &doc), (0.25, &frame(0.25)), (1.0, &frame(1.0))] {
+            let scene = evaluate(&frame(t), flicks(t), &look, &mut Labels::new()).expect("scene");
+            let plain = Planted::default();
+            let b = item::baked(read, &scene, "first", 1, plain, &mut Vec::new()).expect("bake");
+            let births = super::eval::records(&b, 1.2);
+            let born: Vec<_> = births.iter().map(|birth| birth.from).collect();
+            assert_eq!(born, shown, "read at {t} s");
+        }
+        let scene = evaluate(&frame(1.0), flicks(1.0), &look, &mut Labels::new()).expect("scene");
+        let mut lines = scene.layers.iter().flat_map(|layer| &layer.lines);
+        let wake = lines.find_map(|line| line.trail.as_ref()).expect("a trail");
+        assert_eq!(wake.traces[0].points, shown[1..]);
     }
 
     #[test]
