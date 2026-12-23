@@ -579,34 +579,67 @@ mod tests {
     #[test]
     fn what_leaves_or_trails_a_camera_in_world_space_stays_where_the_film_showed_the_camera() {
         let still = json!({"ballistic": {"velocity": [0, 0, 0], "gravity": [0, 0, 0], "drag": 0}});
-        let mut doc = hall_with_two_droplet_items(Value::Null);
-        doc["shots"] = json!({"round": {"camera": "cam", "start": "0s", "end": "2s",
-            "move": "orbit", "by": 90, "target": [0, 15, 0], "orbit": {"distance": 40}}});
-        doc["items"]["first"]["params"] = json!({"count": 4, "life": 1, "space": "world", "motion": still,
+        let mut hall = hall_with_two_droplet_items(Value::Null);
+        hall["items"]["first"]["params"] = json!({"count": 4, "life": 1, "space": "world", "motion": still,
             "emit": {"shape": "point", "anchor": "cam", "rate": 2, "span": 2}});
-        doc["items"]["wake"] = json!({"id": "wake", "name": "wake", "order": "a9", "kind": "mark.line@1",
+        hall["items"]["wake"] = json!({"id": "wake", "name": "wake", "order": "a9", "kind": "mark.line@1",
             "layer": "main", "params": {"paint": {"fill": {"role": "floor"}},
                 "trail": {"of": "cam", "span": 0.5, "segments": 1, "width": 1}}});
-        let flicks = |t: f64| (t * 705_600_000.0) as i64;
-        let frame = |t: f64| trail::posed(&doc, flicks(t)).expect("a frame of the film");
-        let shown = [0.0, 0.5, 1.0].map(|t| {
-            let eye = &frame(t)["items"]["cam"]["params"]["position"];
-            [0, 1, 2].map(|k| eye[k].as_f64().expect("a number"))
-        });
-        assert!((shown[0][0] - shown[2][0]).abs() > 1.0, "{shown:?}");
-        let look = Look3::read(&neutral_look(&doc)).expect("look");
-        for (t, read) in [(1.0, &doc), (0.25, &frame(0.25)), (1.0, &frame(1.0))] {
-            let scene = evaluate(&frame(t), flicks(t), &look, &mut Labels::new()).expect("scene");
-            let plain = Planted::default();
-            let b = item::baked(read, &scene, "first", 1, plain, &mut Vec::new()).expect("bake");
-            let births = super::eval::records(&b, 1.2);
-            let born: Vec<_> = births.iter().map(|birth| birth.from).collect();
-            assert_eq!(born, shown, "read at {t} s");
+        hall["items"]["other"] = hall["items"]["cam"].clone();
+        for field in ["id", "name"] {
+            hall["items"]["other"][field] = json!("other");
         }
-        let scene = evaluate(&frame(1.0), flicks(1.0), &look, &mut Labels::new()).expect("scene");
-        let mut lines = scene.layers.iter().flat_map(|layer| &layer.lines);
-        let wake = lines.find_map(|line| line.trail.as_ref()).expect("a trail");
-        assert_eq!(wake.traces[0].points, shown[1..]);
+        let round = |camera: &str| {
+            json!({"round": {"camera": camera, "start": "0s", "end": "2s",
+                "move": "orbit", "by": 90, "target": [0, 15, 0], "orbit": {"distance": 40}}})
+        };
+        let ride = json!({"target": "items/cam/params/position/0", "type": "f32", "keys": {
+            "k0": {"t": "0s", "value": 0, "interp": "linear"},
+            "k1": {"t": "1s", "value": 50, "interp": "linear"}}});
+        let later = json!({"later": {"camera": "cam", "start": "1s", "end": "2s",
+            "move": "hold", "keyed": true}});
+        let films = [
+            (true, json!({"shots": round("cam")})),
+            (true, json!({"shots": later, "channels": {"ride": ride}})),
+            (false, json!({"shots": round("other")})),
+        ];
+        let look = Look3::read(&neutral_look(&hall)).expect("look");
+        let flicks = |t: f64| (t * 705_600_000.0) as i64;
+        for (shows_it, film) in films {
+            let mut doc = hall.clone();
+            for (section, value) in entries_in(Some(&film)) {
+                doc[section.as_str()] = value.clone();
+            }
+            let frame = |t: f64| trail::posed(&doc, flicks(t)).expect("a frame of the film");
+            let drawn =
+                |t: f64| evaluate(&frame(t), flicks(t), &look, &mut Labels::new()).expect("scene");
+            let stood = [0.0, 0.5, 1.0].map(|t| {
+                if shows_it {
+                    drawn(t).camera.eye
+                } else {
+                    [0.0, 20.0, 60.0]
+                }
+            });
+            let moved = (stood[0][0] - stood[2][0]).abs() > 1.0;
+            assert_eq!(moved, shows_it, "{film}: {stood:?}");
+            for (t, read) in [(1.0, &doc), (0.25, &frame(0.25)), (1.0, &frame(1.0))] {
+                let plain = Planted::default();
+                let b = item::baked(read, &drawn(t), "first", 1, plain, &mut Vec::new());
+                let births = super::eval::records(&b.expect("bake"), 1.2);
+                let born: Vec<_> = births.iter().map(|birth| birth.from).collect();
+                assert_eq!(born, stood, "{film}, read at {t} s");
+            }
+            let scene = drawn(1.0);
+            let mut lines = scene.layers.iter().flat_map(|layer| &layer.lines);
+            let wake = lines.find_map(|line| line.trail.as_ref());
+            if shows_it {
+                assert_eq!(
+                    wake.expect("a trail").traces[0].points,
+                    stood[1..],
+                    "{film}"
+                );
+            }
+        }
     }
 
     #[test]

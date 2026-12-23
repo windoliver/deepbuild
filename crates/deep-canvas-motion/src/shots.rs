@@ -1359,7 +1359,7 @@ pub fn spans(doc: &Value) -> Option<Vec<(i64, i64)>> {
     )
 }
 
-pub use pose_fields::{posed, posed_at, posed_in, posed_with, shown_at, unposed};
+pub use pose_fields::{pose_camera, posed, posed_at, posed_in, posed_with, shown_at, unposed};
 
 #[cfg(test)]
 mod tests {
@@ -1414,6 +1414,23 @@ mod tests {
             eye(&posed(&one, 3 * S).unwrap(), b(0.0)),
             ("cam".to_string(), true)
         );
+    }
+
+    #[test]
+    fn a_document_posed_for_one_camera_and_then_another_is_given_back_as_it_was() {
+        let doc = two_stages("side");
+        let pose = Pose {
+            position: [1.0, 2.0, 3.0],
+            target: [0.0; 3],
+            fov: 30.0,
+            view_width: 0.0,
+            roll: 0.0,
+            flat: false,
+        };
+        let mut both = posed(&doc, S).unwrap();
+        pose_camera(&mut both, "side", &pose).unwrap();
+        assert_eq!(eye(&both, Some(pose.position)), ("side".to_string(), true));
+        assert_eq!(unposed(&both), Some(doc));
     }
 
     #[test]

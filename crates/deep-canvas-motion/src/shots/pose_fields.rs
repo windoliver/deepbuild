@@ -1030,11 +1030,18 @@ pub fn posed_with(doc: &Value, program: &Program, t: i64, at: i64) -> Option<Val
 pub fn posed_at(doc: &Value, t: i64, program: &Program, state: &State) -> Option<Value> {
     let (id, pose) = shown_at(doc, t, program, state)?;
     let mut out = doc.clone();
-    out[UNPOSED] = json!({"camera": doc["camera"], "params": doc["items"][id]["params"]});
-    out["camera"] = json!(id);
-    let params = out
+    pose_camera(&mut out, id, &pose)?;
+    Some(out)
+}
+
+const UNPOSED: &str = "unposed";
+
+pub fn pose_camera(doc: &mut Value, id: &str, pose: &Pose) -> Option<()> {
+    let main = std::mem::replace(&mut doc["camera"], json!(id));
+    let params = doc
         .pointer_mut(&format!("/items/{id}/params"))?
         .as_object_mut()?;
+    let own = Value::Object(params.clone());
     for k in ["orbit", "view_width", "kick"] {
         params.remove(k);
     }
@@ -1043,23 +1050,23 @@ pub fn posed_at(doc: &Value, t: i64, program: &Program, state: &State) -> Option
     }
     params.insert("target".into(), json!(pose.target));
     params.insert("roll".into(), json!(pose.roll));
-    if pose.perspective() {
-        if !params.contains_key("lens") {
-            params.insert("fov".into(), json!(pose.fov));
-        }
-    } else {
+    if !pose.perspective() {
         params.insert("view_width".into(), json!(pose.view_width));
+    } else if !params.contains_key("lens") {
+        params.insert("fov".into(), json!(pose.fov));
     }
-    Some(out)
+    let kept = doc.as_object_mut()?.entry(UNPOSED);
+    let kept = kept.or_insert_with(|| json!({"camera": main, "params": {}}));
+    kept["params"].as_object_mut()?.entry(id).or_insert(own);
+    Some(())
 }
-
-const UNPOSED: &str = "unposed";
 
 pub fn unposed(doc: &Value) -> Option<Value> {
     let own = doc.get(UNPOSED)?;
-    let shown = format!("/items/{}/params", doc["camera"].as_str()?);
     let mut out = doc.clone();
-    *out.pointer_mut(&shown)? = own["params"].clone();
+    for (id, params) in entries_in(own.get("params")) {
+        *out.pointer_mut(&format!("/items/{id}/params"))? = params.clone();
+    }
     out["camera"] = own["camera"].clone();
     out.as_object_mut()?.remove(UNPOSED);
     Some(out)
