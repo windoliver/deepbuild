@@ -12,6 +12,7 @@ use serde_json::{json, Value};
 use crate::{refused, App, Planted};
 
 const DRAWS: u32 = 1 << 15;
+const SMOOTHEST_IN_RASTER: f64 = 0.045;
 
 fn half_vector_density(v: [f64; 3], l: [f64; 3], a: f64) -> f64 {
     let h = [v[0] + l[0], v[1] + l[1], v[2] + l[2]];
@@ -68,11 +69,17 @@ pub(crate) fn albedo(app: &mut App, call: &Value) -> Value {
         Some(Planted::Named(n)) => Some(n),
         _ => None,
     };
-    let mut alphas = vec![m.roughness];
+    let mut rough = vec![m.roughness];
     if m.coat > 0.0 {
-        alphas.push(m.coat_roughness);
+        rough.push(m.coat_roughness);
     }
-    let alphas: Vec<f64> = (alphas.iter()).map(|r| (r * r).max(1e-4)).collect();
+    if rough.iter().any(|r| *r < SMOOTHEST_IN_RASTER) {
+        return refused(
+            "bad_input",
+            "material_albedo sums over directions, and a final draws a lobe under roughness 0.045 as a mirror or nearly one",
+        );
+    }
+    let alphas: Vec<f64> = rough.iter().map(|r| r * r).collect();
     let eye = view.to_radians();
     let (to, weights) = toward([eye.sin(), 0.0, eye.cos()], &alphas);
     let v = path::view_of(view);

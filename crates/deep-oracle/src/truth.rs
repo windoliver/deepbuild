@@ -181,6 +181,16 @@ fn share_of(values: &[f64], held: impl Fn(f64) -> bool) -> f64 {
     values.iter().filter(|v| held(**v)).count() as f64 / values.len().max(1) as f64
 }
 
+fn not_finite(light: &Light, width: usize) -> Value {
+    let broken = |i: &usize| light[*i].iter().any(|c| !c.is_finite());
+    let mut at = (0..light.len()).filter(broken);
+    let first = at.next();
+    json!({
+        "pixels": usize::from(first.is_some()) + at.count(),
+        "first": first.map(|i| [i % width, i / width]),
+    })
+}
+
 fn linear_mean(light: &Light, mask: &[bool]) -> [f64; 3] {
     [0, 1, 2].map(|c| {
         let inside = light.iter().zip(mask).filter(|(_, m)| **m);
@@ -263,7 +273,14 @@ pub fn truth(request: &Value) -> Result<Value, String> {
             None => [0, 1, 2].map(|c| traced.rgb[i * 3 + c] / 3),
         }
     });
+    let mut broken = json!({
+        "raster": not_finite(&raster_light, width), "traced": not_finite(&traced_light, width),
+    });
+    for (name, path) in request["also"].as_object().into_iter().flatten() {
+        broken[name] = not_finite(&light(text(path, name)?)?, width);
+    }
     let mut answer = json!({
+        "not_finite": broken,
         "regions": regions, "masks": masks,
         "frame": {"ssim": mean(&alike), "delta_e": mean(&off)},
         "frames": {

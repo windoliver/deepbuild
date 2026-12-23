@@ -48,6 +48,7 @@ const lane = suite.lanes?.truth ?? {};
 const fixtures = new Map(suite.fixtures.map((f) => [f.name, f]));
 const kept = resolve(store, 'truth');
 const drawn = join(kept, 'drawn');
+let references = null;
 
 class Refused extends Error {
   constructor(verdict, reason) {
@@ -100,15 +101,20 @@ function view(doc, look, size, more = {}) {
   if (!existsSync(path)) writeFileSync(path, JSON.stringify(doc));
   return { call: 'view3d', doc: path, look, size, class: 'export', fps: 60, from: 0, frames: 1, capture: [0], targets: ['final', 'linear', 'ids'], ...more };
 }
-const traced = (doc, look, size, path, more = { store: kept }) => view(doc, look, size, { receipt: true, export: { frames: 'path_traced', path: { unbiased: true, bounces: BOUNCES, ...path } }, ...more });
+function referencesOfThisBuild() {
+  references ??= join(kept, 'references', createHash('sha256').update(readFileSync(built('deep-gpu'))).digest('hex'));
+  return { store: references };
+}
+const traced = (doc, look, size, path, more = referencesOfThisBuild()) => view(doc, look, size, { receipt: true, export: { frames: 'path_traced', path: { unbiased: true, bounces: BOUNCES, ...path } }, ...more });
 const files = ({ frames: [shot] }) => ({ frame: join(drawn, `${shot.final}.png`), linear: join(drawn, `${shot.linear}.f32`), ids: join(drawn, `${shot.ids}.png`), picks: shot.picks });
 
 function reference(fixture, doc, look, path, others) {
   const size = [fixture.size, fixture.size];
   const asked = [doc, { ...doc, seed: doc.seed + 1 }, ...others].map((d) => traced(d, look, size, { samples: fixture.samples, ...path }));
   const [here, ...finals] = gpu([{ call: 'adapter' }, ...asked]);
-  const { samples, bounces, denoise, stop, roulette, regularized, adapters: [on] } = finals[0].receipt.final;
-  if (on?.name !== here.adapter.name) throw new Refused('INCONCLUSIVE', `the kept reference was traced on ${on?.name} and this run draws on ${here.adapter.name}; a comparison holds on one machine`);
+  const { samples, bounces, denoise, stop, roulette, regularized } = finals[0].receipt.final;
+  const elsewhere = finals.flatMap(({ receipt }) => receipt.final.adapters).find(({ name }) => name !== here.adapter.name);
+  if (elsewhere) throw new Refused('INCONCLUSIVE', `the kept reference was traced on ${elsewhere.name} and this run draws on ${here.adapter.name}; a comparison holds on one machine`);
   const [first, second, ...rest] = finals.map(files);
   const max = fixture['render.noise'].flat_variance_max;
   const [{ items }] = gpu([{ call: 'seed_noise', draws: [first, second], ids: first.ids, picks: first.picks, flat_variance_max: max }]);
@@ -116,7 +122,7 @@ function reference(fixture, doc, look, path, others) {
   const worst = items.reduce((a, b) => (b.variance > a.variance ? b : a));
   const truth = { reference: { samples, bounces, denoise, stop, roulette, regularized }, noise: { variance: worst.variance, max } };
   if (worst.variance > max) throw Object.assign(new Refused('INVALID', `render.noise: at ${samples} samples two seeds of ${worst.item} vary by ${worst.variance.toExponential(2)}, past the fixture's ${max.toExponential(2)}, so the reference hasn't converged`), { truth });
-  return { truth, first, rest, here: here.adapter };
+  return { truth, first, again: second, rest, here: here.adapter };
 }
 
 function albedoCases(fixture, params) {
@@ -126,14 +132,16 @@ function albedoCases(fixture, params) {
 
 function albedoMisses(lobe, cases) {
   return cases.flatMap(({ roughness, view: degrees, expected, ...sides }) => ['shipped', 'traced'].flatMap((side) => sides[side].flatMap((value, k) => {
-    const what = `${LOBES[lobe].of} at roughness ${roughness} and ${degrees}°, ${CHANNELS[k]}, ${side === 'shipped' ? 'in raster' : 'traced'}: albedo ${value.toFixed(4)}`;
+    const what = `${LOBES[lobe].of} at roughness ${roughness} and ${degrees}°, ${CHANNELS[k]}, ${side === 'shipped' ? 'in raster' : 'traced'}: albedo ${value === null ? "isn't a number" : value.toFixed(4)}`;
+    if (value === null) return [what];
     if (value > 1) return [`${what} passes 1`];
     return Math.abs(value / expected[k] - 1) > ALBEDO_WITHIN ? [`${what} is ${apart(value, expected[k])} off the f64 reference's ${expected[k].toFixed(4)}`] : [];
   })));
 }
 
-function regionMisses({ regions, frame, ablation }, lobe) {
-  const misses = [];
+function regionMisses({ not_finite: broken, regions, frame, ablation }, lobe) {
+  const misses = Object.entries(broken).filter(([, { pixels }]) => pixels).map(([side, { pixels, first: [x, y] }]) => `${pixels} pixels ${{ raster: 'in raster', traced: 'of the reference' }[side] ?? side} hold light that isn't a number, the first at ${x}, ${y}`);
+  if (misses.length) return { verdict: 'FAIL', misses };
   const name = lobe ? 'sphere' : 'lit';
   const { fraction, delta_e: mean, linear } = regions[name];
   if (fraction < FRACTION_FLOOR) misses.push(`${lobe ? `${lobe} sphere` : 'lit'}: a fraction of ${percent(fraction)} of its pixels is under ΔE2000 ${DELTA_E}, under the floor of ${percent(FRACTION_FLOOR)}, where their mean is ${mean.toFixed(2)}`);
@@ -155,7 +163,7 @@ function compared(fixture, doc, plant, change) {
   const { lobe } = fixture;
   const [sphere, { material } = {}] = lobe ? Object.entries(doc.items).find(([, item]) => item.kind === 'ball@1') : [];
   const other = withSet(doc, lobe ? { [`/items/${material}/params${LOBES[lobe].weight}`]: 0 } : { '/items/sun/params/illuminance': 0 });
-  const { truth, first, rest: [second], here } = reference(fixture, doc, looks.traced, change.path, [other]);
+  const { truth, first, again, rest: [second], here } = reference(fixture, doc, looks.traced, change.path, [other]);
 
   const cases = lobe ? albedoCases(fixture, doc.items[material].params) : [];
   const raster = [change.drop ? other : withSet(doc, change.raster ?? {}), ...(lobe ? [other] : [])];
@@ -172,7 +180,13 @@ function compared(fixture, doc, plant, change) {
   if (lobe) truth.albedo = read;
 
   const pick = lobe ? Number(Object.entries(first.picks).find(([, id]) => id.split('#')[0] === sphere)[0]) : null;
+  const also = {
+    "of the reference's second seed": again.linear,
+    [`of the reference without its ${lobe ?? 'sun'}`]: second.linear,
+    ...(lobe ? { [`in raster without its ${lobe}`]: without.linear } : {}),
+  };
   const answer = ran('deep-oracle', ['truth'], {
+    also,
     ids: first.ids, sphere: pick, raster: ours, traced: first, dark: lobe ? null : second.linear, edit: change.edit ?? null,
     ablation: lobe ? { raster: without.frame, traced: second.frame } : null, delta_e: DELTA_E, ssim: SSIM_FLOOR, pictures: join(kept, 'pictures'),
   });
@@ -197,7 +211,8 @@ function slab(fixture, doc, plant) {
       for (const [side, ours] of Object.entries({ reflected, transmitted })) {
         beam[side] = { share: ours.share[k], error: ours.error[k], expected: expected[side][k] };
         const errors = Math.abs(ours.share[k] - expected[side][k]) / Math.hypot(ours.error[k], expected[`${side}_error`][k]);
-        if (!(errors <= SHARE_ERRORS)) misses.push(`${channel}: the ${side} share through ${thickness * 1000} mm is ${ours.share[k].toFixed(4)}, ${errors.toFixed(1)} standard errors off the f64 walk's ${expected[side][k].toFixed(4)}`);
+        if (ours.share[k] === null) misses.push(`${channel}: the ${side} share through ${thickness * 1000} mm isn't a number`);
+        else if (!(errors <= SHARE_ERRORS)) misses.push(`${channel}: the ${side} share through ${thickness * 1000} mm is ${ours.share[k].toFixed(4)}, ${errors.toFixed(1)} standard errors off the f64 walk's ${expected[side][k].toFixed(4)}`);
       }
       const sum = beam.reflected.share + beam.transmitted.share;
       if (!(Math.abs(sum - 1) <= SHARES_WITHIN)) misses.push(`${channel}: the shares through ${thickness * 1000} mm sum to ${sum.toFixed(4)}`);
