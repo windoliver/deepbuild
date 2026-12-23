@@ -1,7 +1,8 @@
-import { writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { NODE, allEvents, cleanup, deep, shown, waitFor, world, type Line, type World } from '../../../tests/acceptance/19/authority/helpers.ts';
+import { client, withHub } from './hub.ts';
 
 afterEach(cleanup, 60_000);
 
@@ -63,4 +64,19 @@ it('a process in an agent session\'s tree is refused land.round, land.judge, wor
   for (const [method, params] of calls) replies[method] = await fromAgent(w, 'own', method, params);
   expect(Object.entries(replies).filter(([, reply]) => !refusedWithRole(reply)), `served or refused for another reason, from agent session ${w.s.id}'s tree`).toEqual([]);
   expect((await allEvents(w.hub)).filter((e) => e.kind === 'landing.made')).toEqual([]);
+}, 600_000);
+
+it('a drain taken on a connection the hub greeted while it started is held by the process the OS reports', async () => {
+  await withHub(async (root, _home, hub) => {
+    const socket = join(root, 'hub.sock');
+    const token = readFileSync(join(root, 'control.token'), 'utf8').trim();
+    let drained: Promise<unknown> | undefined;
+    await hub.restart({}, () => {
+      drained = vi.waitFor(() => { if (!existsSync(socket)) throw Error("the hub's socket isn't there yet"); }, { timeout: 60_000, interval: 5 })
+        .then(async () => (await client(socket, token))('hub.drain', { on: true }));
+    });
+    await drained;
+    const health = await (await client(socket, token))('hub.health', {});
+    expect((health.drain as { holder: { pid: number } | null }).holder?.pid).toBe(process.pid);
+  });
 }, 600_000);
