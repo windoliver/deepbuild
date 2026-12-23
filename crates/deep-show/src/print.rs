@@ -180,8 +180,12 @@ impl Hub<'_> {
             Some(name) => self.look_named(doc, name),
             None => self.look_def_of(doc),
         }?;
-        let print = deep_canvas_marks::print::read(&def, &self.look.light, 1.0).ok()?;
-        (!print.is_identity()).then_some(def)
+        self.prints(&def).then_some(def)
+    }
+
+    fn prints(&self, def: &Value) -> bool {
+        let print = deep_canvas_marks::print::read(def, &self.look.light, 1.0);
+        print.is_ok_and(|print| !print.is_identity())
     }
 
     /// #157: an exported 2D frame's items through `def`'s print finish at `t`. A look that
@@ -219,9 +223,10 @@ impl Hub<'_> {
         size: [u16; 2],
         instanced: &BTreeMap<String, (String, String)>,
     ) -> Option<Value> {
-        let def = self.look_def.clone()?;
+        let def = self.look_def.clone().filter(|def| self.prints(def))?;
+        let document = self.sessions.get(&show.doc)?.document()?.clone();
         let rgba = self
-            .printed(&def, &show.document, drawn, size, show.t, instanced)
+            .printed(&def, &document, drawn, size, show.t, instanced)
             .ok()??;
         let sha = evidence::put(&self.scenario.evidence, &snapshot::png(rgba, size)).ok()?;
         self.display_only.insert(sha.clone());

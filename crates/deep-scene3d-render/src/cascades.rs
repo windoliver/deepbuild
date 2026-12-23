@@ -49,7 +49,8 @@ impl Renderer {
         let froxels = (scene.sky.as_ref().and_then(|s| s.froxels))
             .map(|g| air::size(Some(volumes::layout(g).0)));
         let side = froxels.map_or(size, |f| size.max(f[0]).max(f[1]));
-        if self.colored.ensure(device, colored_on, side) {
+        let layers = shadow::cascade_layers(scene);
+        if self.colored.ensure(device, colored_on, side, 1 + layers) {
             self.cascaded.keys = [None; 4];
             self.rebind_lights(device);
         }
@@ -68,6 +69,10 @@ impl Renderer {
             }
             return;
         };
+        let fits = |t: &Option<(_, Vec<_>)>| t.as_ref().is_some_and(|t| t.1.len() as u32 == layers);
+        if !fits(&c.texture) {
+            c.keys = [None; 4];
+        }
         if !scene.camera.perspective {
             c.list = shadow::light_clip(scene, sun.toward, 0.0)
                 .map(|clip| shadow::Cascade {
@@ -185,13 +190,13 @@ impl Renderer {
         if c.stale.is_empty() {
             return;
         }
-        if c.texture.is_none() {
+        if !fits(&c.texture) {
             let t = device.device.create_texture(&wgpu::TextureDescriptor {
                 label: Some(CASCADE_PASS),
                 size: wgpu::Extent3d {
                     width: size,
                     height: size,
-                    depth_or_array_layers: 4,
+                    depth_or_array_layers: layers,
                 },
                 mip_level_count: 1,
                 sample_count: 1,
@@ -206,7 +211,7 @@ impl Renderer {
                 dimension: Some(wgpu::TextureViewDimension::D2Array),
                 ..Default::default()
             });
-            let layers = (0..4)
+            let layers = (0..layers)
                 .map(|z| {
                     t.counted_view(&wgpu::TextureViewDescriptor {
                         dimension: Some(wgpu::TextureViewDimension::D2),

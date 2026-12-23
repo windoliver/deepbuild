@@ -194,6 +194,11 @@ impl Mirrorer {
         }
     }
 
+    pub(crate) fn free_targets(&mut self, device: &Device) {
+        self.view.free_targets(device);
+        self.bind = None;
+    }
+
     /// Prepares the mirrored view of `scene`, whose frame draws at `internal`, and this frame's
     /// parameters. `held`: `scene` is the one the frame before prepared, unchanged, so the view
     /// made then is drawn again if it is the size this frame wants (#3024).

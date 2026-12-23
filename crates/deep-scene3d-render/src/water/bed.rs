@@ -81,6 +81,10 @@ impl Bed {
         }
     }
 
+    pub(super) fn free_targets(&mut self) {
+        (self.targets, self.source) = (None, None);
+    }
+
     pub(super) fn targets(&mut self, d: &Wgpu, size: [u32; 2]) -> [wgpu::TextureView; 2] {
         if let Some((held, views)) = &self.targets {
             if *held == size {

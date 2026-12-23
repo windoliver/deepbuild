@@ -680,6 +680,11 @@ impl Waterer {
         }
     }
 
+    pub fn free_targets(&mut self) {
+        self.bed.free_targets();
+        (self.samples, self.faces, self.parts, self.draws) = Default::default();
+    }
+
     /// This frame's draws: each water part of `scene` with its waves at t, reading the resolved
     /// `ids` and `depth` the job resolves again, and the frame before it from `linear` and from
     /// each sample's targets.
