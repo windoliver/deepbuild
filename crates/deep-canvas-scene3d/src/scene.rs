@@ -8,7 +8,7 @@
 //! Box, cylinder and sphere are unit meshes, 1 m across and centred on the item's origin, scaled
 //! by `size`; a cylinder's axis is +Y.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Index;
 use std::sync::Arc;
 
@@ -436,6 +436,7 @@ pub struct Camera {
     pub near: f64,
     /// An orthographic view's far distance, from the bounds; perspective views have none.
     pub far: f64,
+    pub leaves_out: Option<Arc<BTreeSet<String>>>,
 }
 
 mod op_array;
@@ -1167,6 +1168,7 @@ pub(crate) fn posed(spec: &Spec, rig: &Rig, offsets: &Offsets, size: [f64; 2]) -
         roll: [cos(rad(pose.roll)), sin(rad(pose.roll))],
         near: 0.1,
         far: 1.0,
+        leaves_out: None,
     }
 }
 
@@ -1268,7 +1270,7 @@ mod chunked;
 mod holds_3d;
 pub mod mapped;
 mod probes;
-pub use holds_3d::has_3d;
+pub use holds_3d::{has_3d, holds_nothing_3d};
 mod puff;
 mod readout_doc;
 mod shown;
@@ -2381,12 +2383,7 @@ fn evaluate_one(
         .get("params")
         .and_then(Value::as_object)
         .unwrap_or(&empty);
-    let camera = camera(
-        cam_params,
-        [f64::from(size[0]), f64::from(size[1])],
-        (&bounds, &placed),
-        &cam_path,
-    )?;
+    let camera = crate::leaves_out::camera(map, cam_params, size, (&bounds, &placed), &cam_path)?;
     chunked::cull(&mut layers, &camera);
     units.bars = crate::bars::read((map, outlines.logic), &bar_items, t, look)?;
     crate::icons::draw(map, &mut layers, &mut units, &camera, look);

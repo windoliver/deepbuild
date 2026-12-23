@@ -704,6 +704,7 @@ fn camera(eye: [f64; 3]) -> deep_canvas_scene3d::scene::Camera {
         roll: [1.0, 0.0],
         near: 0.01,
         far: 0.0,
+        leaves_out: None,
     }
 }
 
@@ -1056,4 +1057,122 @@ fn a_refitted_outline_cover_only_reports_triangles_of_the_current_solid() {
         found.sort_unstable();
         assert_eq!(found, (0..count as u32).collect::<Vec<_>>());
     }
+}
+
+fn leaving_out(
+    names: &[&str],
+    items: &[(&str, serde_json::Value)],
+) -> (Renderer, Option<Renderer>) {
+    let gpu = Gpu::open(Backend::Noop).expect("the noop backend gives a device");
+    let device = gpu.device();
+    let look = Look3::read(&json!({"roles": {"accent": "#1aa3c8", "ground": "#000000"}})).unwrap();
+    let (mut cam, _) = orbiting_camera();
+    cam["params"]["leaves_out"] = json!(names);
+    let slide = json!({"slide": {"target": "items/slider/at/pos/0", "type": "f32", "keys": {"k0": {"t": "0s", "value": -2, "interp": "linear"}, "k1": {"t": "60s", "value": 2, "interp": "linear"}}}});
+    let doc = stamped(&[&[("cam", cam)], items].concat(), slide);
+    let mut labels = Labels::new();
+    let mut frames = Frames::new(&doc, &look, &mut labels).unwrap();
+    let moved = frames.moved().map(<[_]>::to_vec);
+    let mut at = |t: i64| {
+        let frame = frames.at(t, [128, 96], &Default::default(), &mut labels);
+        frame.unwrap().clone()
+    };
+    let (first, later) = (at(0), at(705_600_000));
+    let mut whole = Renderer::new(&device, Planted::default());
+    whole.prepare(&device, &later, &look);
+    let playing = moved.map(|moved| {
+        let mut playing = Renderer::new(&device, Planted::default());
+        playing.prepare(&device, &first, &look);
+        playing.prepare_moved(&device, &later, &look, &moved);
+        playing
+    });
+    (whole, playing)
+}
+
+fn slab(x: f64) -> serde_json::Value {
+    json!({"kind": "mark.box@1", "params": {"size": 1, "paint": {"fill": {"role": "accent"}}}, "at": {"pos": [x, 0.5, 0]}})
+}
+
+#[test]
+fn a_camera_draws_no_mark_it_leaves_out() {
+    const BRICKS: usize = deep_canvas_scene3d::cut::GPU_CULLED_ABOVE + 1;
+    let paint = json!({"fill": {"role": "accent"}});
+    let mut pane = slab(2.0);
+    pane["material"] = json!("glass");
+    let mut brick = slab(0.0);
+    brick["visible"] = json!(false);
+    let pos: Vec<[f64; 3]> = (0..BRICKS).map(|k| [k as f64 * 0.01, 1.0, -4.0]).collect();
+    let items = [
+        (
+            "glass",
+            json!({"kind": "material@1", "params": {"base_color": [1, 1, 1, 1], "transmission": 1, "ior": 1.5}}),
+        ),
+        (
+            "sky",
+            json!({"kind": "sky@1", "params": {"top": [0.5, 0.8, 1.5, 1], "low": [1.3, 1.2, 1.1, 1]}}),
+        ),
+        ("slider", slab(-2.0)),
+        ("stays", slab(0.0)),
+        ("pane", pane),
+        ("brick", brick),
+        (
+            "bricks",
+            json!({"kind": "instance@1", "params": {"of": ["brick"], "ids": (0..BRICKS).collect::<Vec<_>>(), "proto": vec![0; BRICKS], "pos": pos}}),
+        ),
+        (
+            "wire",
+            json!({"kind": "mark.line@1", "params": {"points": [[-2, 2, 0], [2, 2, 0]], "width": 2, "paint": paint}}),
+        ),
+        (
+            "dot",
+            json!({"kind": "mark.point@1", "params": {"size": 4, "paint": paint}, "at": {"pos": [0, 3, 0]}}),
+        ),
+        (
+            "word",
+            json!({"kind": "mark.text@1", "params": {"text": "a", "size": 0.3, "size_space": "world", "paint": paint}, "at": {"pos": [0, 2, 0]}}),
+        ),
+        (
+            "puff",
+            json!({"kind": "puff@1", "params": {"radius": 2, "aspect": 1.6, "density": 1, "bright": 1, "seed": 0}, "at": {"pos": [0, 5, 0]}}),
+        ),
+    ];
+    let drawn = |names: &[&str]| {
+        let (r, _) = leaving_out(names, &items);
+        let b = &r.batches["main"];
+        let held = |sets: &BTreeMap<SetKey, Set>| sets.values().map(|s| s.count).sum::<usize>();
+        let clear = b.clear_draws.iter().filter(|d| d.1 != left_out::KIND);
+        let culled = r
+            .counts
+            .indirect
+            .iter()
+            .filter(|(_, view, _)| view == "view");
+        [
+            held(&b.solids),
+            held(&b.casters),
+            clear.count(),
+            culled.count(),
+            b.lines.count,
+            b.points.count,
+            b.labels.count,
+            r.puffs.iter().count(),
+            r.sky_draw().iter().count(),
+        ]
+    };
+    assert_eq!(drawn(&[]), [2 + BRICKS, 0, 1, 1, 1, 1, 1, 1, 1]);
+    let names = [
+        "slider", "pane", "bricks", "wire", "dot", "word", "puff", "sky",
+    ];
+    assert_eq!(drawn(&names), [1, 1 + BRICKS, 0, 0, 0, 0, 0, 0, 0]);
+}
+
+#[test]
+fn a_solid_its_camera_leaves_out_casts_from_where_it_moved() {
+    let items = [("slider", slab(-2.0)), ("stays", slab(0.0))];
+    let (whole, playing) = leaving_out(&["slider"], &items);
+    let playing = playing.expect("a slide stays on the fast path");
+    let casters = |r: &Renderer| {
+        let sets = r.batches["main"].casters.values();
+        sets.map(|s| s.records.clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(casters(&playing), casters(&whole));
 }

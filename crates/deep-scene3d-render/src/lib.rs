@@ -65,6 +65,7 @@ mod inset_views;
 mod kept;
 mod kept_items;
 mod lanes;
+mod left_out;
 mod lend;
 mod lights_bind;
 pub mod local;
@@ -3298,7 +3299,7 @@ impl Renderer {
         self.prepare_cut(device, scene);
         // #537: the terrain overlays' changed rows, before the batches bind the lights' group.
         let keep = self.planted.overlay_keeps_grid_on_seek;
-        let remade = self.insets.ensure(device, &scene.projected, &scene.texels);
+        let remade = self.insets.ensure(device, scene);
         let remade = remade | self.covers.upload(device, scene) | self.grids.upload(device, scene);
         if self.tints.upload(device, &scene.tints, keep) | remade {
             self.rebind_lights(device);
@@ -3312,8 +3313,7 @@ impl Renderer {
         self.preskin(device, scene);
         self.counts.overlay_rows = self.tints.table(device, &scene.tints, &self.picks);
         self.covers.table(device, scene, &self.picks, self.planted);
-        self.insets
-            .write(device, &scene.projected, &scene.texels, &self.picks);
+        self.insets.write(device, scene, &self.picks);
         if self.insets.unlit && self.unlit.is_none() {
             self.unlit = Some(inset::Unlit::new(&device.device));
         }
@@ -3551,11 +3551,11 @@ impl Renderer {
             let skip = self.planted.instances_skip_normal;
             let winding = !self.planted.winding_ignores_determinant;
             let (mut records, mut draws) = (Vec::new(), Vec::new());
-            for s in scene.layers.iter().flat_map(|l| &l.solids) {
+            for s in scene.drawn_solids() {
                 let Some(mesh) = self.meshes.peek(&s.shape) else {
                     continue;
                 };
-                if s.cast_only || s.alpha < 1.0 || skip && s.id.contains('#') {
+                if s.alpha < 1.0 || skip && s.id.contains('#') {
                     continue;
                 }
                 let pick = self.picks.get(&s.id).copied().unwrap_or(0);
@@ -3854,7 +3854,7 @@ impl Renderer {
                 continue;
             };
             let tie = self.ties.ranks.get(&s.id).copied().unwrap_or(0);
-            if let Some(set) = batch.solids.get_mut(&set_key) {
+            if let Some(set) = batch.sets(scene.camera.draws(&s.id)).get_mut(&set_key) {
                 let mut record = solid_record(
                     s,
                     pick,
@@ -3875,7 +3875,7 @@ impl Renderer {
         for set in self
             .batches
             .values_mut()
-            .flat_map(|b| b.solids.values_mut())
+            .flat_map(|b| b.solids.values_mut().chain(b.casters.values_mut()))
         {
             set.flush(device);
         }
@@ -4035,7 +4035,8 @@ impl Renderer {
                 let item = set.owners.first().and_then(|o| o.split('#').next());
                 let item = item.unwrap_or_default().to_string();
                 // A caster set draws only into the shadow maps, so the camera never tests it.
-                let occluded = |k: usize| occluded(k) && !(caster && k == cull::CAMERA);
+                let unseen = |k: usize| caster && k == cull::CAMERA;
+                let occluded = |k: usize| occluded(k) && !unseen(k);
                 for (k, clip) in views.iter().enumerate() {
                     let Some(clip) = clip else { continue };
                     // The planted path: this frame draws the count the last one wrote.
@@ -4050,7 +4051,7 @@ impl Renderer {
                         }
                     }
                     // A cascade the frame doesn't redraw keeps its list and draws nothing.
-                    if k < cull::CASCADES || stale.contains(&(k - cull::CASCADES)) {
+                    if !unseen(k) && (k < cull::CASCADES || stale.contains(&(k - cull::CASCADES))) {
                         self.counts
                             .indirect
                             .push((item.clone(), view_name(k), batch_name(key)));
@@ -4458,7 +4459,7 @@ impl Renderer {
         let plan = self.plan_volumes(scene);
         self.prepare_env(device, scene, &camera);
         self.bind_lent(device);
-        self.sky = scene.sky.as_ref().is_some_and(|s| s.draws_background());
+        self.sky = left_out::shows_sky(scene);
         self.prepare_puffs(device, scene);
         if self.sky {
             self.compile_sky(device);
@@ -4597,7 +4598,7 @@ impl Renderer {
         let resolves = blurs || dofs || self.toning;
         self.ensure_resolved(device, resolves);
         // #3034: under water, a ray that meets nothing ends in deep water's color.
-        let [r, g, b] = water::far(scene, self.sky).unwrap_or(scene.ground.map(decode));
+        let [r, g, b] = water::far(scene).unwrap_or(scene.ground.map(decode));
         self.ground = [r, g, b, 1.0];
     }
 
@@ -4920,7 +4921,8 @@ impl Renderer {
         // made them ready, the white stand-in until then; made again only when one changes.
         let held = &self.batches[&layer.id].image_binds;
         let ready = |sha: &str| self.maps.texels.contains_key(sha);
-        let image_binds = images::stale(held, &layer.images, ready).then(|| {
+        let images: Vec<_> = (layer.images.iter()).filter(|i| cam.draws(&i.id)).collect();
+        let image_binds = images::stale(held, &images, ready).then(|| {
             let made = |i: &deep_canvas_scene3d::scene::Image| {
                 let ready = self.maps.texels.contains_key(&i.asset);
                 let view = self.maps.view_of(&device.device, &device.queue, &i.asset);
@@ -4932,7 +4934,7 @@ impl Renderer {
                 );
                 (bind, i.asset.clone(), ready)
             };
-            images::binds(&layer.images, made)
+            images::binds(&images, made)
         });
         let picks = &self.picks;
         let batch = self.batches.get_mut(&layer.id).expect("made above");
@@ -5012,8 +5014,10 @@ impl Renderer {
             }
             // #290: its item's hidden view draws it again, tinted, where something hides it.
             let view = layer.hidden.get(created::item_of(&s.id));
+            let drawn = cam.draws(&s.id);
+            record.flags |= left_out::flags(drawn, &self.planted);
             // A cast-only level draws no hidden view; the planted row no pass draws does.
-            if let Some(v) = view.filter(|_| !s.cast_only || !s.cast_shadow) {
+            if let Some(v) = view.filter(|_| drawn && (!s.cast_only || !s.cast_shadow)) {
                 let mut again = record;
                 again.op[3] = adjust_of(hidden::adjust(s, v)) | lobes_of(s);
                 batch.hidden.push(s, slot.0 .1, again, v);
@@ -5033,11 +5037,7 @@ impl Renderer {
                 slot.1 = u32::MAX;
                 continue;
             }
-            let sets = if s.cast_only {
-                &mut batch.casters
-            } else {
-                &mut batch.solids
-            };
+            let sets = batch.sets(drawn && !s.cast_only);
             let set = sets.entry(slot.0).or_default();
             set.lower |= s.mask.is_some_and(|m| m.lower);
             set.banded |= s.mask.is_some();
@@ -5076,7 +5076,8 @@ impl Renderer {
         batch.clear_colored.clear();
         for (_, s, record, key, op) in &see_through {
             batch.clear.push(&s.id, bytemuck::bytes_of(record));
-            batch.clear_draws.push((*key, kind_of(s)));
+            let kind = left_out::kind(cam.draws(&s.id), kind_of(s));
+            batch.clear_draws.push((*key, kind));
             batch.clear_ops.push(*op);
             batch.clear_colored.push(colored::colors(s));
         }
@@ -5176,7 +5177,7 @@ impl Renderer {
                 .extend(slots);
         }
         batch.lines.begin();
-        for l in &layer.lines {
+        for l in layer.lines.iter().filter(|l| cam.draws(&l.id)) {
             // #1782: a line with a hidden style draws each edge's spans, the hidden ones in that
             // style over what hides them.
             let style = l
@@ -5257,12 +5258,11 @@ impl Renderer {
         }
         batch.points.begin();
         // A set from a depth video draws its operator's records, never one of its own (#503).
-        let sets = layer
-            .points
-            .iter()
-            .filter_map(|p| self.clouds.get(&p.id).cloned());
-        batch.clouds = sets.collect();
-        for p in layer.points.iter().filter(|p| p.cloud.is_none()) {
+        let points = || layer.points.iter().filter(|p| cam.draws(&p.id));
+        batch.clouds = points()
+            .filter_map(|p| self.clouds.get(&p.id).cloned())
+            .collect();
+        for p in points().filter(|p| p.cloud.is_none()) {
             let shape = match p.shape {
                 PointShape::Dot => 0,
                 PointShape::Square => 1,
@@ -5279,7 +5279,7 @@ impl Renderer {
         }
         batch.points.finish(device, &mut next, &mut written);
         batch.labels.begin();
-        for l in &layer.labels {
+        for l in layer.labels.iter().filter(|l| cam.draws(&l.id)) {
             let facing = match l.facing {
                 Facing::Camera => 0,
                 Facing::Upright => 1,
@@ -5313,7 +5313,7 @@ impl Renderer {
         }
         batch.labels.finish(device, &mut next, &mut written);
         batch.images.begin();
-        for i in &layer.images {
+        for i in images {
             let record = images::record(i, picks);
             batch.images.push(&i.id, bytemuck::bytes_of(&record));
         }
@@ -5629,7 +5629,7 @@ impl Renderer {
                 // A per-pixel item adds its fragments after the resolve, at one sample, so one
                 // triangle adds each pixel's (#1173): at 4 samples a pixel runs for each
                 // triangle that covers any of its samples, twice along a shared edge.
-                if *kind == PER_PIXEL {
+                if *kind == PER_PIXEL || *kind == left_out::KIND {
                     continue;
                 }
                 let k = k as u32;
@@ -7148,7 +7148,7 @@ impl Renderer {
         let eye = scene.camera.eye;
         let mut all: Vec<&deep_canvas_scene3d::scene::Puff> = (scene.layers.iter())
             .flat_map(|l| &l.puffs)
-            .filter(|p| !self.hidden_puffs.contains(&p.id))
+            .filter(|p| scene.camera.draws(&p.id) && !self.hidden_puffs.contains(&p.id))
             .collect();
         if all.is_empty() || self.planted.drops_clouds {
             self.puffs = None;

@@ -10,9 +10,8 @@ use crate::shore::triangles;
 pub type Bounds = (String, [Vec3; 2]);
 
 pub fn meshes(scene: &Scene) -> Vec<Bounds> {
-    let solids = scene.layers.iter().flat_map(|l| &l.solids);
     let mut out = Vec::new();
-    for s in solids.filter(|s| !s.cast_only) {
+    for s in scene.drawn_solids() {
         let b = box_of(triangles(s).into_iter().flatten());
         if b[0][0].is_finite() {
             let owner = s.id.split('#').next().unwrap_or(&s.id);

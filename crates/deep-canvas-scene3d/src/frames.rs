@@ -253,15 +253,18 @@ impl Frames {
             }
         }
         self.scene.size = size;
-        let camera = turned(
-            &cam.spec,
-            &cam.path,
-            offsets,
-            size,
-            cam.near,
-            cam.far,
-            &self.bounds,
-        )?;
+        let camera = crate::scene::Camera {
+            leaves_out: self.scene.camera.leaves_out.clone(),
+            ..turned(
+                &cam.spec,
+                &cam.path,
+                offsets,
+                size,
+                cam.near,
+                cam.far,
+                &self.bounds,
+            )?
+        };
         self.changed = changed || self.scene.camera != camera;
         self.scene.camera = camera;
         Ok(&self.scene)
@@ -318,15 +321,18 @@ pub fn turned_camera(
             corners_into(&s.model, &mut bounds);
         }
     }
-    turned(
-        &spec,
-        &path,
-        offsets,
-        size,
-        num(params.get("near")),
-        num(params.get("far")),
-        &bounds,
-    )
+    Ok(crate::scene::Camera {
+        leaves_out: scene.camera.leaves_out.clone(),
+        ..turned(
+            &spec,
+            &path,
+            offsets,
+            size,
+            num(params.get("near")),
+            num(params.get("far")),
+            &bounds,
+        )?
+    })
 }
 
 fn camera_params(map: &Map<String, Value>) -> Option<&Map<String, Value>> {
