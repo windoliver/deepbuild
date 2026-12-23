@@ -187,7 +187,7 @@ fn items_after(view: &super::SceneView, answered: u64) -> Option<Vec<u8>> {
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
     let told = super::lock(&view.told);
-    (told.items.as_ref()).and_then(|i| i.as_bytes(0).map(<[u8]>::to_vec))
+    (told.items.as_ref()).and_then(|i| i.image.as_bytes(0).map(<[u8]>::to_vec))
 }
 
 #[cfg(all(feature = "canvas-fixture", target_os = "macos"))]
