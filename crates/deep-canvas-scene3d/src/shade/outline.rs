@@ -40,20 +40,43 @@ fn side(a: V2, b: V2, p: V2, eps: f64) -> i8 {
 
 struct Points {
     list: Vec<V2>,
+    cells: BTreeMap<[i64; 2], Vec<usize>>,
     eps: f64,
 }
 
 impl Points {
+    fn new(eps: f64) -> Points {
+        Points {
+            list: Vec::new(),
+            cells: BTreeMap::new(),
+            eps,
+        }
+    }
+
+    fn cell(&self, p: V2) -> [i64; 2] {
+        p.map(|x| (x / (2.0 * self.eps)).floor() as i64)
+    }
+
     fn near(&self, p: V2) -> Option<usize> {
-        self.list
-            .iter()
-            .position(|q| (q[0] - p[0]).abs() <= self.eps && (q[1] - p[1]).abs() <= self.eps)
+        let [x, y] = self.cell(p);
+        let around = (-1..=1).flat_map(|i| (-1..=1).map(move |j| [x + i, y + j]));
+        around
+            .filter_map(|cell| self.cells.get(&cell))
+            .flatten()
+            .copied()
+            .filter(|&k| {
+                let q = self.list[k];
+                (q[0] - p[0]).abs() <= self.eps && (q[1] - p[1]).abs() <= self.eps
+            })
+            .min()
     }
 
     fn at(&mut self, p: V2) -> usize {
         self.near(p).unwrap_or_else(|| {
+            let k = self.list.len();
+            self.cells.entry(self.cell(p)).or_default().push(k);
             self.list.push(p);
-            self.list.len() - 1
+            k
         })
     }
 }
@@ -69,6 +92,22 @@ fn boxed(a: V2, b: V2, eps: f64) -> [f64; 4] {
 
 fn meet(a: &[f64; 4], b: &[f64; 4]) -> bool {
     a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3]
+}
+
+fn meeting(boxes: &[[f64; 4]]) -> Vec<(usize, usize)> {
+    let mut order: Vec<usize> = (0..boxes.len()).collect();
+    order.sort_by(|a, b| boxes[*a][0].total_cmp(&boxes[*b][0]));
+    let mut out = Vec::new();
+    for (at, &i) in order.iter().enumerate() {
+        let reached = |j: &&usize| boxes[**j][0] <= boxes[i][2];
+        for &j in order[at + 1..].iter().take_while(reached) {
+            if meet(&boxes[i], &boxes[j]) {
+                out.push((i.min(j), i.max(j)));
+            }
+        }
+    }
+    out.sort_unstable();
+    out
 }
 
 fn inside(p: V2, a: V2, b: V2, eps: f64) -> bool {
@@ -91,35 +130,30 @@ fn split(points: &mut Points, segments: &[[usize; 2]]) -> Vec<Vec<usize>> {
     let boxes: Vec<[f64; 4]> = (segments.iter())
         .map(|s| boxed(points.list[s[0]], points.list[s[1]], eps))
         .collect();
-    for i in 0..segments.len() {
-        for j in i + 1..segments.len() {
-            if !meet(&boxes[i], &boxes[j]) {
-                continue;
+    for (i, j) in meeting(&boxes) {
+        let [a, b] = segments[i];
+        let [c, d] = segments[j];
+        let p = |k: usize| points.list[k];
+        for (end, of, to) in [
+            (c, i, (a, b)),
+            (d, i, (a, b)),
+            (a, j, (c, d)),
+            (b, j, (c, d)),
+        ] {
+            if end != to.0 && end != to.1 && inside(p(end), p(to.0), p(to.1), eps) {
+                on[of].push(end);
             }
-            let [a, b] = segments[i];
-            let [c, d] = segments[j];
-            let p = |k: usize| points.list[k];
-            for (end, of, to) in [
-                (c, i, (a, b)),
-                (d, i, (a, b)),
-                (a, j, (c, d)),
-                (b, j, (c, d)),
-            ] {
-                if end != to.0 && end != to.1 && inside(p(end), p(to.0), p(to.1), eps) {
-                    on[of].push(end);
-                }
-            }
-            if a == c || a == d || b == c || b == d {
-                continue;
-            }
-            let (s1, s2) = (side(p(a), p(b), p(c), eps), side(p(a), p(b), p(d), eps));
-            let (s3, s4) = (side(p(c), p(d), p(a), eps), side(p(c), p(d), p(b), eps));
-            if s1 * s2 == -1 && s3 * s4 == -1 {
-                let x = crossing(p(a), p(b), p(c), p(d));
-                let k = points.at(x);
-                on[i].push(k);
-                on[j].push(k);
-            }
+        }
+        if a == c || a == d || b == c || b == d {
+            continue;
+        }
+        let (s1, s2) = (side(p(a), p(b), p(c), eps), side(p(a), p(b), p(d), eps));
+        let (s3, s4) = (side(p(c), p(d), p(a), eps), side(p(c), p(d), p(b), eps));
+        if s1 * s2 == -1 && s3 * s4 == -1 {
+            let x = crossing(p(a), p(b), p(c), p(d));
+            let k = points.at(x);
+            on[i].push(k);
+            on[j].push(k);
         }
     }
     on
@@ -317,10 +351,7 @@ fn started(ring: Vec<V2>) -> Vec<V2> {
 }
 
 pub(crate) fn union(triangles: &[[V2; 3]], eps: f64) -> Vec<Vec<V2>> {
-    let mut points = Points {
-        list: Vec::new(),
-        eps,
-    };
+    let mut points = Points::new(eps);
     let mut corners: Vec<V2> = triangles.iter().flatten().copied().collect();
     corners.sort_by(lexical);
     for c in corners {
@@ -409,19 +440,52 @@ struct Shared {
 
 type Lines = BTreeMap<[usize; 2], Shared>;
 
+struct Rows {
+    low: f64,
+    step: f64,
+    lines: Vec<Vec<[usize; 2]>>,
+}
+
+impl Rows {
+    fn new(points: &Points, lines: &Lines, across: usize) -> Rows {
+        let ends = |line: &[usize; 2]| line.map(|k| points.list[k][across]);
+        let (low, high) = (lines.keys().flat_map(ends))
+            .fold((f64::MAX, f64::MIN), |(l, h), x| (l.min(x), h.max(x)));
+        let count = lines.len().isqrt().max(1);
+        let mut rows = Rows {
+            low,
+            step: (high - low) / count as f64,
+            lines: vec![Vec::new(); count + 1],
+        };
+        for line in lines.keys() {
+            let [a, b] = ends(line).map(|x| rows.row(x));
+            for row in a.min(b)..=a.max(b) {
+                rows.lines[row].push(*line);
+            }
+        }
+        rows
+    }
+
+    fn row(&self, x: f64) -> usize {
+        (((x - self.low) / self.step) as usize).min(self.lines.len() - 1)
+    }
+}
+
 fn filled_beside(
     points: &Points,
     lines: &Lines,
-    line: [usize; 2],
+    rows: &[Rows; 2],
+    [from, to]: [usize; 2],
     rules: &[FillRule],
 ) -> (bool, bool) {
+    let line = either_way([from, to]);
     let [a, b] = line.map(|k| points.list[k]);
     let d = sub(b, a);
     let m = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
     let upright = d[1].abs() > d[0].abs();
     let (ray, across) = if upright { (0, 1) } else { (1, 0) };
     let mut far: BTreeMap<usize, i64> = BTreeMap::new();
-    for (other, shared) in lines {
+    for other in &rows[across].lines[rows[across].row(m[across])] {
         let [p, q] = other.map(|k| points.list[k]);
         let below = p[across] <= m[across];
         if *other == line || below == (q[across] <= m[across]) {
@@ -430,7 +494,7 @@ fn filled_beside(
         let at = p[ray] + (m[across] - p[across]) / (q[across] - p[across]) * (q[ray] - p[ray]);
         if at > m[ray] {
             let way = if below == upright { 1 } else { -1 };
-            for (fill, turn) in &shared.turns {
+            for (fill, turn) in &lines[other].turns {
                 *far.entry(*fill).or_default() += way * turn;
             }
         }
@@ -442,7 +506,7 @@ fn filled_beside(
     }
     let filled = |turns: BTreeMap<usize, i64>| turns.iter().any(|(f, n)| rules[*f].filled(*n));
     let (far, near) = (filled(far), filled(near));
-    if far_is_right {
+    if far_is_right == (from < to) {
         (near, far)
     } else {
         (far, near)
@@ -450,10 +514,7 @@ fn filled_beside(
 }
 
 fn resolved(o: &Outlines, group: &[usize], eps: f64) -> Option<Vec<Contour>> {
-    let mut points = Points {
-        list: Vec::new(),
-        eps,
-    };
+    let mut points = Points::new(eps);
     let mut segments = Vec::new();
     let mut from = Vec::new();
     let mut corners = 0;
@@ -476,8 +537,11 @@ fn resolved(o: &Outlines, group: &[usize], eps: f64) -> Option<Vec<Contour>> {
         return None;
     }
     let mut lines = Lines::new();
-    for ((s, list), &c) in segments.iter().zip(on).zip(&from) {
-        for w in along(&points, s, list).windows(2) {
+    let walks: Vec<Vec<usize>> = (segments.iter().zip(on))
+        .map(|(s, list)| along(&points, s, list))
+        .collect();
+    for (walk, &c) in walks.iter().zip(&from) {
+        for w in walk.windows(2) {
             let line = lines.entry(either_way([w[0], w[1]])).or_insert(Shared {
                 first: c,
                 turns: Vec::new(),
@@ -486,16 +550,27 @@ fn resolved(o: &Outlines, group: &[usize], eps: f64) -> Option<Vec<Contour>> {
                 .push((o.contours[c].fill, if w[0] < w[1] { 1 } else { -1 }));
         }
     }
-    let edges: Vec<[usize; 2]> = lines
-        .keys()
-        .filter_map(
-            |&[a, b]| match filled_beside(&points, &lines, [a, b], &o.rules) {
-                (true, false) => Some([a, b]),
-                (false, true) => Some([b, a]),
-                _ => None,
-            },
-        )
-        .collect();
+    let mut meets = vec![0; points.list.len()];
+    for k in lines.keys().flatten() {
+        meets[*k] += 1;
+    }
+    let rows = [0, 1].map(|across| Rows::new(&points, &lines, across));
+    let mut edges = BTreeSet::new();
+    let mut before: Option<([usize; 2], (bool, bool))> = None;
+    for w in walks.iter().flat_map(|walk| walk.windows(2)) {
+        let [a, b] = [w[0], w[1]];
+        let sides = match before {
+            Some(([start, end], sides)) if end == a && start != b && meets[a] == 2 => sides,
+            _ => filled_beside(&points, &lines, &rows, [a, b], &o.rules),
+        };
+        before = Some(([a, b], sides));
+        match sides {
+            (true, false) => edges.insert([a, b]),
+            (false, true) => edges.insert([b, a]),
+            _ => false,
+        };
+    }
+    let edges: Vec<[usize; 2]> = edges.into_iter().collect();
     let contour = |ring: Vec<usize>| {
         let first = (0..ring.len())
             .filter_map(|k| lines.get(&either_way([ring[k], ring[(k + 1) % ring.len()]])))
@@ -531,18 +606,22 @@ fn neighbours(contours: &[Contour], eps: f64) -> Vec<Vec<usize>> {
             )
         })
         .collect();
-    let mut groups: Vec<Vec<usize>> = Vec::new();
-    for (k, b) in boxes.iter().enumerate() {
-        let (near, rest): (Vec<_>, Vec<_>) = groups
-            .into_iter()
-            .partition(|g| g.iter().any(|&j| meet(&boxes[j], b)));
-        groups = rest;
-        let mut joined: Vec<usize> = near.into_iter().flatten().chain([k]).collect();
-        joined.sort_unstable();
-        groups.push(joined);
+    let mut home: Vec<usize> = (0..boxes.len()).collect();
+    let root = |home: &[usize], mut k: usize| {
+        while home[k] != k {
+            k = home[k];
+        }
+        k
+    };
+    for (i, j) in meeting(&boxes) {
+        let (a, b) = (root(&home, i), root(&home, j));
+        home[a.max(b)] = a.min(b);
     }
-    groups.sort_unstable();
-    groups
+    let mut groups: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+    for k in 0..home.len() {
+        groups.entry(root(&home, k)).or_default().push(k);
+    }
+    groups.into_values().collect()
 }
 
 pub(crate) fn merged(o: Outlines) -> Outlines {
