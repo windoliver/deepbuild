@@ -296,7 +296,7 @@ mod tests {
         for k in 0..72 {
             let (size, turn) = ([1.0, 5.0, 25.0][k / 24], (k % 24) as f64 / 10.0);
             let by = [turn, 0.3, -0.2, 1.0];
-            let whole = by.iter().map(|c| c * c).sum::<f64>().sqrt();
+            let whole = deep_canvas::ops::sqrt(by.iter().map(|c| c * c).sum());
             let turned = |q: V3| {
                 rotate(by.map(|c| c / whole), q.map(|c| size * c)).map(|c| f64::from(c as f32))
             };
