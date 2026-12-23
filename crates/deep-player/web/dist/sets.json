@@ -78,15 +78,15 @@
       "module_set_digest": "cd42058ed323e7a4acb1a5c9fe0fc13517188fed6d48029b4b2c679b9b707733",
       "wasm": {
         "path": "crates/deep-player/web/dist/full/player_bg.wasm",
-        "sha256": "4819d5f067c269b5bfc6e9015d700fcfd43a89b69dcc8e4f98b46fc4f4640b39",
-        "commit": "0f97af7a17b88e6e385ff1aa16d98563d2f366ac"
+        "sha256": "f2bb298798ba4c58366dd53320b5d50095a994c35057997ec92390fceaba3d97",
+        "commit": "37e5b48d79785e10a380e3bcd99ed45c883022aa"
       },
       "glue": {
         "path": "crates/deep-player/web/dist/full/player.js",
         "sha256": "384c5f20180477b4a9538164b5abbfa0c51369bb47935e10b232f960f85a6e69",
-        "commit": "0f97af7a17b88e6e385ff1aa16d98563d2f366ac"
+        "commit": "37e5b48d79785e10a380e3bcd99ed45c883022aa"
       },
-      "compressed": 9563319
+      "compressed": 9565467
     }
   }
 }
