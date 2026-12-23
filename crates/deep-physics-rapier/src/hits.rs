@@ -5,6 +5,7 @@ use rapier3d::parry::query::{self as parry_query, ShapeCastOptions};
 use rapier3d::parry::shape::Shape as Solid;
 use rapier3d::prelude::*;
 
+use crate::exact_ray::{exact_ray, Hulls};
 use crate::{pose, shared, v3, Rapier};
 
 impl Rapier {
@@ -33,7 +34,7 @@ impl Rapier {
                 None => return Vec::new(),
             },
         };
-        let meet = |exact: bool,
+        let meet = |exact: Option<&Hulls>,
                     at: &Pose,
                     shape: &dyn Solid,
                     met: Option<RayIntersection>|
@@ -88,7 +89,7 @@ impl Rapier {
         let mut hits: Vec<Hit> = Vec::new();
         for (h, c, met) in candidates {
             let Some(u) = self.uses.get(&h) else { continue };
-            let exact = !self.exact.is_empty() && self.exact.contains(&h);
+            let exact = self.exact_hulls(h, c);
             let whole = || vec![(u.index as u32, exact, *c.position(), c.shape())];
             let (parts, met) = match self.parts_of(h, c) {
                 Some(parts) => (parts, None),
@@ -122,15 +123,15 @@ impl Rapier {
 pub(crate) fn ray_meet(
     ray: &Ray,
     max: f32,
-    exact: bool,
+    exact: Option<&Hulls>,
     at: &Pose,
     shape: &dyn Solid,
     met: Option<RayIntersection>,
 ) -> Option<(f32, Vector, Vector)> {
-    let i = match met {
-        _ if exact => crate::exact_ray::exact_ray(shape, at, ray, max)?,
-        Some(i) => i,
-        None => shape.cast_ray_and_get_normal(at, ray, max, true)?,
+    let i = match (exact, met) {
+        (Some(hulls), _) => exact_ray(hulls, shape, at, ray, max)?,
+        (None, Some(i)) => i,
+        (None, None) => shape.cast_ray_and_get_normal(at, ray, max, true)?,
     };
     let toi = if i.time_of_impact.is_sign_negative() && i.time_of_impact == 0.0 {
         shape.cast_ray(at, ray, max, true)?

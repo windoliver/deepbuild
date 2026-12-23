@@ -370,6 +370,7 @@ pub fn outer(points: &[V3]) -> Option<Vec<V3>> {
     .map(|e| (e, reach(e)))
     .to_vec();
     let mut best = corners(&kept, eps)?;
+    let apart = |corners: &[V3]| near(corners).map(|h| h.points);
     loop {
         let worst = all
             .iter()
@@ -385,12 +386,12 @@ pub fn outer(points: &[V3]) -> Option<Vec<V3>> {
             .filter(|(_, _, out)| *out > eps)
             .max_by(|a, b| a.2.total_cmp(&b.2));
         let Some((n, d, _)) = worst else {
-            return Some(best);
+            return apart(&best);
         };
         kept.push((n, d));
         match corners(&kept, eps) {
             Some(next) if next.len() <= MAX_POINTS => best = next,
-            _ => return Some(best),
+            _ => return apart(&best),
         }
     }
 }

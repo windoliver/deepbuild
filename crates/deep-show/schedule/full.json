@@ -3,7 +3,7 @@
   "core": "core@0.0.0",
   "build_set": "full",
   "set_digest": "836c9a49f290d7848cbd36728735450f912de314321208a16060faaf94f980c2",
-  "runtime_digest": "37432939615868bc0f2cefff2b508e4e063ac638c662c1cab1e59380c1eabd56",
+  "runtime_digest": "e3bc3ce496fd199a58e1ae4391452032553e037f1c1b1852b7438026c8677205",
   "interfaces": {
     "building@1": {
       "digest": "a1deb7a387994a975dea900156622ad71782f37ab38cfd2c18857892186658df",
@@ -574,7 +574,7 @@
             "features": []
           },
           "vendor/parry3d": {
-            "version": "58034f4cecfc9421",
+            "version": "e50df2559d3ba60e",
             "features": []
           },
           "vendor/rapier3d": {

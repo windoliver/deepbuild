@@ -130,7 +130,7 @@ pub struct Rapier {
     world_body: Option<RigidBodyHandle>,
     /// Each collider's shape use.
     uses: std::collections::HashMap<ColliderHandle, ShapeRef>,
-    exact: std::collections::HashSet<ColliderHandle>,
+    exact: std::collections::HashMap<ColliderHandle, std::sync::OnceLock<Vec<exact_ray::Facets>>>,
     edges: active_edges::Edges,
     parts: seam::Parts,
     step: u64,
