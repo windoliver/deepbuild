@@ -910,20 +910,6 @@ fn tangents(scene: &Scene) -> Read {
     out
 }
 
-/// The transport's frame length in flicks, from its `frame_rate` (60/1 by default).
-fn frame_flicks(doc: &Value) -> i64 {
-    let rate = doc
-        .pointer("/transport/frame_rate")
-        .and_then(Value::as_str)
-        .unwrap_or("60/1");
-    let (n, d) = rate.split_once('/').unwrap_or((rate, "1"));
-    let (n, d) = (
-        n.trim().parse::<i64>().unwrap_or(60),
-        d.trim().parse::<i64>().unwrap_or(1),
-    );
-    crate::shared::FLICKS * d / n.max(1)
-}
-
 fn refused(mode: &str, code: &str, more: Value) -> Value {
     let reply = json!({"outcome": "refused", "code": code, "mode": mode,
                        "snapshots": [], "drawn": []});
@@ -941,7 +927,9 @@ fn motion_paths(doc: &Value, args: &ModeArgs) -> Result<Read, Value> {
     if t1 < t0 {
         return Err(refuse("out_of_range", "span"));
     }
-    let frame = frame_flicks(doc);
+    let (p, q) = crate::time::rate_of(doc);
+    let frame = deep_canvas::time::frame_length(p, q)
+        .map_err(|_| refuse("bad_rate", "transport/frame_rate"))?;
     let at = |t: i64| -> Result<Vec<(String, V3)>, Value> {
         let placed =
             deep_canvas_scene3d::scene::placed_at(doc, t).map_err(|r| refuse(r.code, &r.path))?;
@@ -1292,6 +1280,24 @@ mod tests {
         assert!(
             near(spans[0], (-3.4, -2.6)) && near(spans[1], (-0.15, 0.65)),
             "drawn where the prism stands: {spans:?}"
+        );
+    }
+
+    #[test]
+    fn motion_paths_hold_one_place_a_frame_however_the_frame_rate_is_written() {
+        let prism = json!({"id": "prism", "name": "prism", "order": "a001", "kind": "extrude@1",
+            "params": {"outline": [[-0.4, -0.4], [0.4, -0.4], [0.4, 0.4], [-0.4, 0.4]], "depth": 0.5}, "at": {"pos": [-3, 0.25, 0]}});
+        let call = json!({"select": ["prism"], "span": ["0s", "1s"]});
+        let args = ModeArgs::read("motion_paths", call.as_object().expect("a call")).expect("args");
+        let places_in_a_second = |rate: Value| {
+            let doc = json!({"format": 1, "profile": "scene", "title": "Slab", "size": [320, 180],
+                "transport": {"span": "1s", "frame_rate": rate}, "items": {"prism": prism}});
+            let read = motion_paths(&doc, &args).expect("paths");
+            read.rows[0]["samples"].as_array().map(Vec::len)
+        };
+        assert_eq!(
+            [json!([30, 1]), json!("30/1"), json!(30)].map(places_in_a_second),
+            [Some(31); 3]
         );
     }
 }

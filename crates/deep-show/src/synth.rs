@@ -292,7 +292,10 @@ pub fn spec_of(
         .and_then(Value::as_u64)
         .map_or(BUDGET, |b| b as usize);
     let tail = (check::tail(&preset, plants.half_tail) * FLICKS as f64).ceil() as i64;
-    let frame = frame_flicks(d);
+    let frame_hold = plants
+        .frame_hold
+        .then(|| crate::time::rate_of(d))
+        .and_then(|(p, q)| deep_canvas::time::frame_length(p, q).ok());
     Ok(Spec {
         name: name.to_string(),
         preset,
@@ -302,7 +305,7 @@ pub fn spec_of(
         tail,
         budget,
         twists: plants.twists,
-        frame_hold: plants.frame_hold.then_some(frame),
+        frame_hold,
         inherits: None,
     })
 }
@@ -337,20 +340,6 @@ pub fn bake(player: &mut deep_canvas_media::mix::Player) {
     let to = (end as i128 * mix.rate as i128 / FLICKS as i128) as i64;
     player.bake(to);
     player.seek(0);
-}
-
-/// The document's frame in flicks: its transport's frame rate, 60 by default.
-fn frame_flicks(d: &Value) -> i64 {
-    let fr = d.pointer("/transport/frame_rate");
-    let (n, den) = match fr {
-        Some(Value::Array(a)) => (
-            a.first().and_then(Value::as_i64).unwrap_or(60),
-            a.get(1).and_then(Value::as_i64).unwrap_or(1),
-        ),
-        Some(v) => (v.as_i64().unwrap_or(60), 1),
-        None => (60, 1),
-    };
-    FLICKS * den.max(1) / n.max(1)
 }
 
 #[cfg(test)]
