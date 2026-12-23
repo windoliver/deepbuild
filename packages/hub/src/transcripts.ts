@@ -1,6 +1,7 @@
 import type { HubEvents, HubRuntime, HookSchedule } from './hub-capabilities.js';
 import type { SessionFlagsPort, SessionStatePort } from './hub-ports.js';
 
+import { existsSync, readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 
 import { scrubText } from '@deepbuild/evidence';
@@ -31,8 +32,17 @@ schedule: Pick<HookSchedule, "replayLate" | "replaying" | "queue">;
 export class Transcripts {
   constructor(private readonly options: TranscriptsOptions) {}
 
-  /** The cursors the last hub left for sessions this one hasn't met yet. */
+  /** The cursors the last hub left for sessions this one hasn't met yet, none when its file can't be read. One whose transcript is gone has nothing left to judge, but its agent may still run. */
   cursors = new Map<string, Cursor>();
+
+  readCursors(): void {
+    try {
+      for (const [id, cursor] of Object.entries(JSON.parse(readFileSync(this.options.services.root.transcripts, 'utf8')) as Record<string, Cursor>)) {
+        if (typeof cursor?.transcript === 'string' && existsSync(cursor.transcript)) this.cursors.set(id, cursor);
+        else if (cursor?.watch) this.cursors.set(id, { ...cursor, transcript: '' });
+      }
+    } catch { return; }
+  }
 
   /** The pending write of transcripts.json. */
   private saving: NodeJS.Timeout | undefined;

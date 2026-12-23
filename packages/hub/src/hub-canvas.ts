@@ -25,7 +25,7 @@ import { refuse, ulid } from './wire.js';
 
 import { overQuota, PatchRate } from './writer-quota.js';
 
-import type { Session, CallContext } from './session-types.js';
+import type { CallContext, KnownSession } from './session-types.js';
 type Obj = Record<string, unknown>;
 /** A handle's ID, as the record's tables keep it. */
 const bare = (handle: string): string => handle.replace(/^[a-z_]+:/, '');
@@ -37,7 +37,7 @@ interface HubCanvasOptions {
   record: () => RecordStore; store: () => EvidenceStore; libraries: () => Libraries | undefined;
   /** The plug-ins' host, whose check kinds deep_kinds lists as the hub slot check.kind@1's fills (#1415). */
   extensions: () => ExtensionHost | undefined;
-  sessions: () => ReadonlyMap<string, Session>;
+  sessions: () => ReadonlyMap<string, KnownSession>;
   evidence: { stored(put: PutResult, what: string): Promise<Evidence> };
   events: { append(connection: Connection, input: EventInput): Promise<void>; connection(writer: string, extra?: Partial<Connection>): Connection; agentConnection(session: string): Connection };
   agentAbove(peer: CallContext['peer']): Promise<string | undefined>;

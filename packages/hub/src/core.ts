@@ -115,7 +115,7 @@ import { waitsFromRecord } from './waits-state.js';
 import { claudeHomes, claudeOnPath, denyHolds, homeMods, homeOfTranscript, MODS_GONE, MODS_WATCH, overrideWords, pluginDirs, type HomeMods } from './mods.js';
 import { disk, testVfs, writeAtomic, type Durable } from './vfs.js';
 import { EXTENSION_HOOK_MS, derivedId, refuse, signature, ulid, type CoreOptions, type Draft, type ExtensionReply, type Gated, type HookMeta, type HookRef, type Scope, SCREEN_TOOLS } from './wire.js';
-import type { CallContext, Session, Live, Cursor, Counter, Routes } from './session-types.js';
+import type { CallContext, Session, Live, Counter, Routes } from './session-types.js';
 import { unseenTools, noWake, placesItself, adapterName, daemonWords, originJoined, stopTurnRead, HOUR, ARCHIVED_THREADS_MS, DRIFT_MS, DAY, sql, letters, ghToken, GITHUB_PASS_MS, HOOK_CHECK_MS, CALL_GRACE, sleptBetween, said, PROMPT_PLACE_MS, CORES, machineIdle, TEST_MEM_MB, machineLoad, signInCommands, type Obj, isObj, watching, waitingOn, READS, AUTOMATIC_QUEUED, effectEntries, callOf, MODS_MS, sendKey, holdsTurns, childPrompt, readsLogged, streamed, crashing, receipting, counted, wakeable, planOf, hubConfig, lazyServices, picturesListed } from "./hub-shared.js";
 import { leasesScreen, offScreen } from './screen-gate.js';
 
@@ -380,7 +380,7 @@ export class Core {
     this.flags = new SessionFlags({ ...shared, services: lazyServices({ record: () => this.record, now: () => this.now, asks: () => this.asks, agents: () => this.agents, root: () => this.root, siblings: () => this.siblings, transcriptReader: () => this.transcriptReader }), readCodexTrust: (cwd) => this.readCodexTrust(cwd), wake: (job) => this.beats.wake(job) });
     this.canvasSide = new HubCanvas({
       root: rootOf(options.root), now: () => this.now(), plant: options.plant, doneSpec: this.doneSpec,
-      record: () => this.record, store: () => this.store, libraries: () => this.libraries, sessions: () => this.state.sessions, extensions: () => this.extensions,
+      record: () => this.record, store: () => this.store, libraries: () => this.libraries, sessions: () => this.state.known(), extensions: () => this.extensions,
       evidence: { stored: (put, what) => this.control.stored(put, what) },
       events: { ...events, agentConnection: (session) => this.mcp.agentConnection(session) },
       agentAbove: (peer) => this.state.agentAbove(peer),
@@ -684,12 +684,7 @@ export class Core {
       return woken.length ? new Promise((done) => setImmediate(done)) : undefined;
     });
     // A start that finds the last run still marked running records that run's stop as a crash.
-    try {
-      // A cursor whose transcript is gone has no session left to judge.
-      this.transcripts.cursors = new Map(Object.entries(JSON.parse(readFileSync(this.root.transcripts, 'utf8')) as Record<string, Cursor>).filter(([, c]) => typeof c?.transcript === 'string' && existsSync(c.transcript)));
-    } catch {
-      // None yet, or unreadable: the sessions are read from where this hub meets them.
-    }
+    this.transcripts.readCursors();
     const crashed = existsSync(this.root.state) && readFileSync(this.root.state, 'utf8').trim() === 'running';
     this.writeState('running');
     if (crashed) await this.appendCore('hub.stopped', { reason: 'crashed' });

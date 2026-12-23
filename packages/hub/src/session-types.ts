@@ -23,6 +23,7 @@ export interface Session extends TranscriptReading {
   /** The thread its ID joins: IDs rotated by `/clear`, `/compact` or a fork are one thread. */
   thread: string;
 }
+export type KnownSession = Pick<Session, 'id' | 'thread' | 'agent' | 'pid' | 'start' | 'ended'>;
 
 /**
  * What the core follows of every session by its hooks, checked or not: its attention, its open calls, the commit

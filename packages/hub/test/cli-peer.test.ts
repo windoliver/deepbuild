@@ -1,8 +1,8 @@
 import { once } from 'node:events';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
-import { NODE, allEvents, cleanup, deep, gateProbe, shown, startHub, waitFor, world, type Line, type World } from '../../../tests/acceptance/19/authority/helpers.ts';
+import { CLI, NODE, allEvents, cleanup, deep, gateProbe, shown, startHub, waitFor, world, type Line, type World } from '../../../tests/acceptance/19/authority/helpers.ts';
 import { client, withHub } from './hub.ts';
 
 afterEach(cleanup, 60_000);
@@ -27,6 +27,11 @@ sock.setEncoding('utf8').on('data', (chunk) => {
 });
 sock.write(JSON.stringify({ v: 1, hello: 'cli', token: readFileSync(tokenFile, 'utf8').trim(), ...named }) + '\\n');
 `;
+
+const BOARD = {
+  format: 1, profile: 'board', title: 'Board', description: 'A board an agent draws.', size: [320, 200],
+  items: { bar: { id: 'bar', kind: 'rect@1', name: 'Bar', order: 'a0', params: { box: [16, 60, 80, 16], paint: { fill: { role: 'ink' } } } } },
+};
 
 async function fromAgent(w: World, peer: 'own' | 'none' | 'forged', method: string, params: Line = {}): Promise<Line> {
   const probe = join(w.h.tmp, 'probe.mjs');
@@ -67,7 +72,7 @@ it('a process in an agent session\'s tree is refused land.round, land.judge, wor
   expect((await allEvents(w.hub)).filter((e) => e.kind === 'landing.made')).toEqual([]);
 }, 600_000);
 
-it('a process in an agent session\'s tree is refused numbers.refresh with role by a hub that has just restarted, before that session\'s next hook', async () => {
+it.each([['its transcript kept', true], ['its transcript gone', false]])('before the next hook of an agent session, %s, a hub that has just restarted refuses its tree numbers.refresh with role and draws what it shows as its own', async (_, kept) => {
   const w = await world();
   await gateProbe(w);
   await gateProbe(w);
@@ -75,9 +80,15 @@ it('a process in an agent session\'s tree is refused numbers.refresh with role b
   const gone = once(w.hub.child, 'exit');
   process.kill(w.hub.pid, 'SIGTERM');
   await gone;
+  if (!kept) rmSync(w.s.transcript);
   w.hub = await startHub(w.h.home);
   const reply = await fromAgent(w, 'own', 'numbers.refresh');
   expect(refusedWithRole(reply), `numbers.refresh after the restart, from agent session ${w.s.id}'s tree: ${JSON.stringify(reply)}`).toBe(true);
+  const board = join(w.h.tmp, 'board.json');
+  writeFileSync(board, JSON.stringify(BOARD));
+  const drawn = await w.claude.exec(`'${NODE}' '${CLI}' show --doc 01JB6311D00000000000000001 --document '${board}' --json`, w.worktree);
+  expect(drawn.code, `deep show after the restart, from agent session ${w.s.id}'s tree: ${shown(drawn)}`).toBe(0);
+  expect((await allEvents(w.hub)).filter((e) => e.kind === 'doc.patched').map((e) => e.session)).toEqual([w.s.id]);
 }, 600_000);
 
 it('a drain taken on a connection the hub greeted while it started is held by the process the OS reports', async () => {
