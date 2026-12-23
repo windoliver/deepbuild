@@ -23,7 +23,7 @@ use serde_json::{json, Value};
 use crate::worker::{Scene3Session, Worker, SLOTS, WORKERS};
 use crate::{effects, refused, App, Planted};
 
-pub(crate) const PLANTED: [&str; 57] = [
+pub(crate) const PLANTED: [&str; 58] = [
     "shafts_ignore_shadow",
     "shafts_offset_from_frames_drawn",
     "probe_key_influence_only",
@@ -81,6 +81,7 @@ pub(crate) const PLANTED: [&str; 57] = [
     KEEPS_WINDOW_AT_REST,
     LEAVES_OUT_DROPS_SHADOW_CASTERS,
     LEAVES_OUT_REACHES_MIRRORS,
+    WATER_READS_RESOLVED_BED,
 ];
 
 pub(crate) const AUTO_BY_NAME: &str = "auto_by_name";
@@ -89,6 +90,7 @@ pub(crate) const SNAPSHOT_KEY_OMITS_LIGHT: &str = "snapshot_key_omits_light";
 pub(crate) const KEEPS_WINDOW_AT_REST: &str = "window_reuse_at_rest";
 const LEAVES_OUT_DROPS_SHADOW_CASTERS: &str = "leaves_out_drops_shadow_casters";
 const LEAVES_OUT_REACHES_MIRRORS: &str = "leaves_out_reaches_mirrors";
+const WATER_READS_RESOLVED_BED: &str = "water_reads_resolved_bed";
 
 pub use deep_scene3d_render::status::lock;
 
@@ -159,6 +161,7 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
             ),
             tint_by_depth: p == Some(Planted::WaterBelowTintByDepth),
             planar_mirror: p == Some(Planted::WaterPlanarMirror),
+            resolved_bed: p == Some(Planted::Named(WATER_READS_RESOLVED_BED)),
         },
         flare: deep_scene3d_render::flare::Planted {
             fixed_ghosts: p == Some(Planted::FlareFixedGhosts),

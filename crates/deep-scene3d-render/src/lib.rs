@@ -1468,6 +1468,7 @@ struct Families {
     image_group: wgpu::BindGroupLayout,
     forward_z: bool,
     samples: u32,
+    first_sample: bool,
     linear: wgpu::TextureFormat,
     line: Option<wgpu::RenderPipeline>,
     point: Option<wgpu::RenderPipeline>,
@@ -2128,6 +2129,7 @@ impl Renderer {
                 image_group,
                 forward_z: planted.forward_z,
                 samples,
+                first_sample,
                 linear,
                 line: None,
                 point: None,
@@ -6431,9 +6433,6 @@ impl Renderer {
         ) {
             let (drawn, clear, rect) = (t.drawn.clone(), self.clear_depth(), w.rect());
             let targets = water::Targets {
-                linear: (t.linear.clone(), t.linear_view.clone()),
-                ids_ms: t.drawn.ids_ms.clone(),
-                depth_ms: t.drawn.depth_ms.clone(),
                 reflection: self.reflection.as_ref().map(|r| r.1.clone()),
                 foam: self.foam.as_ref().map(|f| f.1.clone()),
                 normal: self.normal.as_ref().map(|n| n.1.clone()),

@@ -53,6 +53,7 @@ pub struct Mirrorer {
     /// The overlay without and with #166's `reflection` target.
     pipeline: [wgpu::RenderPipeline; 2],
     sampler: wgpu::Sampler,
+    nearest: wgpu::Sampler,
     /// This frame's uniform and part IDs, set by [`Mirrorer::prepare`], and the values they hold.
     frame: Option<(wgpu::Buffer, wgpu::Buffer)>,
     held: ([f32; 4], Vec<u32>),
@@ -108,6 +109,10 @@ impl Mirrorer {
                 entry(
                     4,
                     buffer(wgpu::BufferBindingType::Storage { read_only: true }),
+                ),
+                entry(
+                    5,
+                    wgpu::BindingType::Sampler(wgpu::SamplerBindingType::NonFiltering),
                 ),
             ],
         });
@@ -170,6 +175,10 @@ impl Mirrorer {
             address_mode_v: wgpu::AddressMode::ClampToEdge,
             ..Default::default()
         });
+        let nearest = d.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some(MIRROR_PASS),
+            ..Default::default()
+        });
         Mirrorer {
             planted: planted.mirror,
             view: Renderer::view_of(device, planted),
@@ -177,6 +186,7 @@ impl Mirrorer {
             layout,
             pipeline,
             sampler,
+            nearest,
             frame: None,
             held: ([0.0; 4], Vec::new()),
             bind: None,
@@ -323,6 +333,10 @@ impl Mirrorer {
                         wgpu::BindGroupEntry {
                             binding: 4,
                             resource: parts.as_entire_binding(),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 5,
+                            resource: wgpu::BindingResource::Sampler(&self.nearest),
                         },
                     ],
                 });

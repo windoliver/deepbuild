@@ -14,6 +14,7 @@ struct Params {
 @group(0) @binding(2) var filtered: sampler;
 @group(0) @binding(3) var ids: texture_2d<u32>;
 @group(0) @binding(4) var<storage, read> parts: array<u32>;
+@group(0) @binding(5) var nearest: sampler;
 
 @vertex
 fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
@@ -31,6 +32,44 @@ fn is_part(id: u32) -> bool {
     return false;
 }
 
+fn shows_an_item(at: vec2<f32>, own: u32, size: vec2<f32>) -> bool {
+    let seen = textureGather(0, ids, nearest, at / size);
+    if all(seen == vec4<u32>(own)) {
+        return false;
+    }
+    for (var k = 0; k < 4; k++) {
+        if seen[k] != 0u && !is_part(seen[k]) {
+            return true;
+        }
+    }
+    return false;
+}
+
+fn beside_items(uv: vec2<f32>, own: u32, size: vec2<f32>) -> vec4<f32> {
+    let texels = vec2<f32>(textureDimensions(picture));
+    let corner = floor(uv * texels - 0.5);
+    var covered = 0u;
+    for (var k = 0; k < 4; k++) {
+        let centre = (corner + vec2<f32>(f32(k & 1), f32(k >> 1)) + 0.5) / texels;
+        let under = vec2<f32>(params.flip.x - centre.x, centre.y) * size;
+        covered |= select(0u, 1u << u32(k), shows_an_item(under, own, size));
+    }
+    if covered == 0u {
+        return vec4<f32>(textureSampleLevel(picture, filtered, uv, 0.0).rgb, 1.0);
+    }
+    let f = uv * texels - 0.5 - corner;
+    var sum = vec4<f32>(0.0);
+    for (var k = 0; k < 4; k++) {
+        if ((covered >> u32(k)) & 1u) == 0u {
+            let step = vec2<f32>(f32(k & 1), f32(k >> 1));
+            let near = mix(1.0 - f, f, step);
+            let texel = clamp(vec2<i32>(corner + step), vec2<i32>(0), vec2<i32>(texels) - 1);
+            sum += vec4<f32>(textureLoad(picture, texel, 0).rgb, 1.0) * near.x * near.y;
+        }
+    }
+    return sum;
+}
+
 struct Laid {
     @location(0) color: vec4<f32>,
     // #166: the lookup alone, before its strength (view3d's `reflection` target).
@@ -40,7 +79,8 @@ struct Laid {
 @fragment
 fn fs(@builtin(position) at: vec4<f32>) -> Laid {
     let px = vec2<i32>(at.xy);
-    if !is_part(textureLoad(ids, px, 0).r) {
+    let own = textureLoad(ids, px, 0).r;
+    if !is_part(own) {
         discard;
     }
     let size = vec2<f32>(textureDimensions(ids));
@@ -49,6 +89,7 @@ fn fs(@builtin(position) at: vec4<f32>) -> Laid {
     let r = params.flip.z;
     var sum = vec3<f32>(0.0);
     var weight = 0.0;
+    var beside = r == 0.0;
     // A 3 × 3 grid of filtered taps over the blur's radius, a single tap with none.
     let taps = select(0, 1, r > 0.0);
     for (var j = -taps; j <= taps; j++) {
@@ -56,8 +97,22 @@ fn fs(@builtin(position) at: vec4<f32>) -> Laid {
             let o = vec2<f32>(f32(i), f32(j)) * r * texel;
             sum += textureSampleLevel(picture, filtered, uv + o, 0.0).rgb;
             weight += 1.0;
+            let tap = vec2<f32>(params.flip.x - uv.x - o.x, uv.y + o.y) * size + vec2<f32>(f32(-i), f32(j));
+            beside = beside || shows_an_item(tap, own, size);
         }
     }
     let s = params.flip.y;
-    return Laid(vec4<f32>(sum / weight * s, s), vec4<f32>(sum / weight, 1.0));
+    var laid = Laid(vec4<f32>(sum / weight * s, s), vec4<f32>(sum / weight, 1.0));
+    if beside {
+        var shown = vec4<f32>(0.0);
+        for (var j = -taps; j <= taps; j++) {
+            for (var i = -taps; i <= taps; i++) {
+                shown += beside_items(uv + vec2<f32>(f32(i), f32(j)) * r * texel, own, size);
+            }
+        }
+        if shown.a > 0.0 && shown.a < weight {
+            laid.color = vec4<f32>(shown.rgb / shown.a * s, s);
+        }
+    }
+    return laid;
 }
