@@ -1943,7 +1943,7 @@ fn evaluate_one(
                 // A curve draws nothing; what follows it (particles along it, #420) reads it
                 // sampled, in world metres.
                 "curve@1" => {
-                    if let Ok(c) = crate::curve::sample(params) {
+                    if let Some(c) = kept.curve(id, params) {
                         let m = world(&items, id);
                         let mut points: Vec<Vec3> =
                             c.points.iter().map(|p| apply(&m, *p)).collect();
