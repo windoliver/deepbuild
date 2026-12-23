@@ -272,9 +272,34 @@ fn glb(scene: &Scene, seen: &[Seen<'_>]) -> Vec<u8> {
     out
 }
 
-fn nearest(seen: &[Seen<'_>], o: Vec3, d: Vec3) -> Option<(f64, bool)> {
+type Face<'a> = (&'a [Vec3; 3], &'a Vec3);
+
+const MARGIN: f64 = 1e-6;
+
+fn beside_each_line<'a>(seen: &'a [Seen<'_>], grid: &Grid, axis: usize) -> Vec<Vec<Face<'a>>> {
+    let [a, b] = [(axis + 1) % 3, (axis + 2) % 3];
+    let mut lines = vec![Vec::new(); (grid.cells[a] * grid.cells[b]) as usize];
+    for face in seen.iter().flat_map(|s| s.triangles.iter().zip(&s.outward)) {
+        let [across, down] = [a, b].map(|k| {
+            let cells = f64::from(grid.cells[k]) / (grid.hi[k] - grid.lo[k]);
+            let line = |v: f64| (v - grid.lo[k]) * cells - 0.5;
+            let along = face.0.map(|q| q[k]);
+            let lo = along.into_iter().fold(f64::INFINITY, f64::min) - MARGIN;
+            let hi = along.into_iter().fold(f64::NEG_INFINITY, f64::max) + MARGIN;
+            line(lo).ceil() as u32..grid.cells[k].min((line(hi).floor() + 1.0) as u32)
+        });
+        for j in down {
+            for i in across.clone() {
+                lines[(j * grid.cells[a] + i) as usize].push(face);
+            }
+        }
+    }
+    lines
+}
+
+fn nearest(faces: &[Face<'_>], o: Vec3, d: Vec3) -> Option<(f64, bool)> {
     let mut best: Option<(f64, bool)> = None;
-    for (t, n) in seen.iter().flat_map(|s| s.triangles.iter().zip(&s.outward)) {
+    for (t, n) in faces {
         let e1 = sub(t[1], t[0]);
         let e2 = sub(t[2], t[0]);
         let h = cross(d, e2);
@@ -294,7 +319,7 @@ fn nearest(seen: &[Seen<'_>], o: Vec3, d: Vec3) -> Option<(f64, bool)> {
         }
         let dist = dot(e2, q) / det;
         if dist > 1e-9 && best.is_none_or(|(b, _)| dist < b) {
-            best = Some((dist, dot(*n, d) > 0.0));
+            best = Some((dist, dot(**n, d) > 0.0));
         }
     }
     best
@@ -312,6 +337,7 @@ pub fn visibility(scene: &Scene, p: &Probe, g: &Irradiance) -> Vec<[f32; VISIBIL
     let seen = seen(scene, p, g);
     let grid = grid(p, g);
     let [nx, ny, nz] = grid.cells;
+    let lines: [_; 3] = std::array::from_fn(|axis| beside_each_line(&seen, &grid, axis));
     let mut out = Vec::with_capacity((nx * ny * nz) as usize);
     for z in 0..nz {
         for y in 0..ny {
@@ -335,7 +361,10 @@ pub fn visibility(scene: &Scene, p: &Probe, g: &Irradiance) -> Vec<[f32; VISIBIL
                 .into_iter()
                 .enumerate()
                 {
-                    cell[slot] = match nearest(&seen, at, d) {
+                    let axis = slot / 2;
+                    let [a, b] = [(axis + 1) % 3, (axis + 2) % 3];
+                    let line = [x, y, z][b] * grid.cells[a] + [x, y, z][a];
+                    cell[slot] = match nearest(&lines[axis][line as usize], at, d) {
                         Some((dist, back)) => {
                             backs += usize::from(back);
                             (dist as f32).min(OPEN)

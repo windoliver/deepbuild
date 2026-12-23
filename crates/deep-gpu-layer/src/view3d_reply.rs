@@ -168,7 +168,11 @@ impl Row {
         bakes: &mut crate::probes::Bakes,
         scene: &mut Scene,
     ) -> Result<crate::probes::Shown, Value> {
-        bakes.shade(app, scene, &mut self.0)
+        let shown = bakes.shade(app, scene)?;
+        if shown.rows.iter().any(|r| r["ready"] == json!(false)) {
+            self.put("settling", true);
+        }
+        Ok(shown)
     }
 
     pub(crate) fn probes(

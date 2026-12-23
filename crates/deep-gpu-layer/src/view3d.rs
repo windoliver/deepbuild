@@ -875,6 +875,9 @@ pub(crate) fn play(
                     _ => false,
                 };
                 if moves {
+                    for sc in &mut timed {
+                        bakes.shade(app, sc)?;
+                    }
                     blur_n = n_all;
                     // #419 AC5's wrong program steps each world to each sample's time.
                     if app.planted == Some(Planted::SamplerStepsWorld) {
@@ -1098,10 +1101,11 @@ pub(crate) fn play(
                 (Some(h), Some((_, plan))) if windowed => {
                     // Each window frame is the evaluation at its own grid step, drawn as any
                     // frame at that step is, so a frame reached by a seek equals one played.
-                    let mut frame_at = |_: &mut App, tk: i64| -> Result<Arc<Scene>, Refusal> {
+                    let mut frame_at = |app: &mut App, tk: i64| -> Result<Arc<Scene>, Refusal> {
                         let mut sc = at_time((tk, tk), &mut labels)?;
                         view3d_args::turn(&composed, &mut sc, tk, azimuth)?;
                         let _ = selection.apply(&mut sc, drawn_scale, noop);
+                        bakes.shade(app, &mut sc)?;
                         let mut settings = effects::settings(
                             &sc,
                             &args.look_json,
@@ -1277,6 +1281,7 @@ pub(crate) fn play(
                     }
                     sc.set_cutaway(scene.cutaway.clone());
                     sc.crop = crop;
+                    bakes.shade(app, &mut sc)?;
                     if let Some(status) = status.as_ref().filter(|_| bound) {
                         status::strokes(&mut sc, (status, args.drawn_in), &bindings, &args.states)?;
                     }

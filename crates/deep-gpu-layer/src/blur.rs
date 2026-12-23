@@ -16,12 +16,11 @@ fn apply(m: &Affine3, p: V3) -> V3 {
 /// Whether two evaluations draw the same picture: their marks, camera and light. Readouts and
 /// atlas pages are left out: a readout draws over the frame, never in it.
 pub fn draws_same(a: &Scene, b: &Scene) -> bool {
-    a.layers == b.layers
-        && a.camera == b.camera
-        && a.sun == b.sun
-        && a.lights == b.lights
-        && a.sky == b.sky
-        && a.cutaway == b.cutaway
+    lit_same(a, b) && a.camera == b.camera && a.cutaway == b.cutaway
+}
+
+pub fn lit_same(a: &Scene, b: &Scene) -> bool {
+    a.layers == b.layers && a.sun == b.sun && a.lights == b.lights && a.sky == b.sky
 }
 
 /// The points a solid's travel is measured at, in its own space: its mesh's vertices, or its
