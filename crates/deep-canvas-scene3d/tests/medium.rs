@@ -3,7 +3,7 @@ use std::sync::Arc;
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::medium::{Field, Lattice, Medium, Overflow, Proof, Region};
 use deep_canvas_scene3d::volume;
-use serde_json::json;
+use serde_json::{json, Value};
 
 fn grid_of(values: Vec<f32>, extinction: f64) -> Medium {
     Medium {
@@ -40,13 +40,13 @@ fn a_hull_that_overflows_fails_the_build_and_names_the_first_cell_it_reaches() {
     assert!(grid_of(vec![1.0, 1.0, 1.0, 2e38], 1.0).proved().is_ok());
 }
 
-fn fog_of(albedo: f64) -> Result<Medium, String> {
+fn fog_of(mut params: Value) -> Result<Medium, String> {
     let still = [
         [1.0, 0.0, 0.0, 0.0],
         [0.0, 1.0, 0.0, 0.0],
         [0.0, 0.0, 1.0, 0.0],
     ];
-    let params = json!({"kind": "fog", "albedo": [1.0, 1.0, albedo]});
+    params["kind"] = json!("fog");
     let look = Look3::read(&json!({})).unwrap();
     volume::parse("mist", &params, "mist", &look, 0.0, (still, None, None))
         .map(|v| v.record().unwrap())
@@ -55,6 +55,33 @@ fn fog_of(albedo: f64) -> Result<Medium, String> {
 
 #[test]
 fn a_fog_that_scatters_more_than_it_stops_is_refused_so_no_absorption_is_negative() {
-    assert_eq!(fog_of(1.5), Err("out_of_range mist/albedo".into()));
-    assert_eq!(fog_of(1.0).unwrap().sigma_a, [0.0; 3]);
+    let bright = fog_of(json!({"albedo": [1.0, 1.0, 1.5]}));
+    assert_eq!(bright, Err("out_of_range mist/albedo".into()));
+    let white = fog_of(json!({"albedo": [1.0, 1.0, 1.0]}));
+    assert_eq!(white.unwrap().sigma_a, [0.0; 3]);
+}
+
+#[test]
+fn a_medium_its_reader_cannot_use_is_refused_so_a_fog_never_vanishes_in_silence() {
+    let thin = json!([0.1, 0.1, 0.1]);
+    for (medium, at) in [
+        (json!("none"), "sigma_a"),
+        (json!(2), "sigma_a"),
+        (json!({"density": 0.2}), "sigma_a"),
+        (json!({"sigma_a": thin}), "sigma_s"),
+        (json!({"sigma_a": thin, "sigma_s": 0.1}), "sigma_s"),
+        (
+            json!({"sigma_a": thin, "sigma_s": thin, "phase": 5}),
+            "phase",
+        ),
+    ] {
+        let read = fog_of(json!({"medium": medium.clone()}));
+        assert_eq!(
+            read,
+            Err(format!("out_of_range mist/medium/{at}")),
+            "{medium}"
+        );
+    }
+    let left_out = fog_of(json!({"medium": null}));
+    assert_eq!(left_out, fog_of(json!({})));
 }

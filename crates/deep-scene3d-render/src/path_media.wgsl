@@ -12,17 +12,25 @@ struct Flight {
     t: f32,
     end: f32,
     bound: f32,
+    seed: u32,
+    drawn: u32,
     cell: vec3<i32>,
     step: vec3<i32>,
     next: vec3<f32>,
     delta: vec3<f32>,
 };
 
+struct Tracked {
+    found: bool,
+    t: f32,
+    weight: vec3<f32>,
+};
+
 @group(0) @binding(15) var<storage, read> media_rows: array<vec4<f32>>;
 
 const INV_4PI: f32 = 0.0795774715;
 const MEDIUM_ROWS: u32 = 10u;
-const MOST_MEDIA: u32 = 16u;
+const STREAM_STEP: u32 = 0x9e3779b9u;
 const MOST_CANDIDATES: u32 = 65536u;
 const TRACK_ROULETTE: f32 = 0.1;
 const REGION_ELLIPSOID: f32 = 1.0;
@@ -189,8 +197,9 @@ fn medium_span(m: u32, o: vec3<f32>, d: vec3<f32>) -> vec2<f32> {
     return span;
 }
 
-fn flight_of(m: u32, o: vec3<f32>, d: vec3<f32>, tmax: f32) -> Flight {
+fn flight_of(m: u32, o: vec3<f32>, d: vec3<f32>, tmax: f32, seed: u32) -> Flight {
     var f: Flight;
+    f.seed = seed + m * STREAM_STEP;
     let span = medium_span(m, o, d);
     f.t = span.x;
     f.end = min(span.y, tmax);
@@ -217,10 +226,10 @@ fn flight_of(m: u32, o: vec3<f32>, d: vec3<f32>, tmax: f32) -> Flight {
     return f;
 }
 
-fn flight_on(m: u32, f: ptr<function, Flight>, seed: u32, drawn: ptr<function, u32>) -> bool {
+fn flight_on(m: u32, f: ptr<function, Flight>) -> bool {
     let grid = medium_row(m, 8u).x == FIELD_GRID;
-    loop {
-        if *drawn >= MOST_CANDIDATES {
+    while (*f).t < (*f).end {
+        if (*f).drawn >= MOST_CANDIDATES {
             tell_broken(BROKEN_UNFINISHED, m, (*f).cell);
             return false;
         }
@@ -232,8 +241,8 @@ fn flight_on(m: u32, f: ptr<function, Flight>, seed: u32, drawn: ptr<function, u
             exit = min(exit, n[axis]);
         }
         if (*f).bound > 0.0 {
-            let u = walk_unit(seed, *drawn).x;
-            *drawn += 1u;
+            let u = walk_unit((*f).seed, (*f).drawn).x;
+            (*f).drawn += 1u;
             let t = (*f).t - log(max(1.0 - u, 1e-12)) / (*f).bound;
             if t < exit {
                 (*f).t = t;
@@ -254,42 +263,14 @@ fn flight_on(m: u32, f: ptr<function, Flight>, seed: u32, drawn: ptr<function, u
     return false;
 }
 
-struct Flights {
-    ahead: array<Flight, 16>,
-    live: u32,
-    drawn: u32,
-};
-
-fn flights_of(o: vec3<f32>, d: vec3<f32>, tmax: f32, seed: u32) -> Flights {
-    var all: Flights;
-    for (var m = 0u; m < min(fog_count(), MOST_MEDIA); m++) {
-        var f = flight_of(m, o, d, tmax);
-        if f.end <= f.t {
-            continue;
-        }
-        if flight_on(m, &f, seed, &all.drawn) {
-            all.ahead[m] = f;
-            all.live |= 1u << m;
-        }
-    }
-    return all;
+fn flight_pick(f: ptr<function, Flight>) -> f32 {
+    let u = walk_unit((*f).seed, (*f).drawn).y;
+    (*f).drawn += 1u;
+    return u;
 }
 
-fn nearest_flight(all: ptr<function, Flights>) -> u32 {
-    var best = 0u;
-    var t = 3.0e38;
-    for (var left = (*all).live; left != 0u; left &= left - 1u) {
-        let m = firstTrailingBit(left);
-        if (*all).ahead[m].t < t {
-            t = (*all).ahead[m].t;
-            best = m;
-        }
-    }
-    return best;
-}
-
-fn sampled_extinction(m: u32, f: Flight, p: vec3<f32>, density: f32) -> vec3<f32> {
-    let sigma = (medium_row(m, 4u).rgb + medium_row(m, 5u).rgb) * density;
+fn sampled_extinction(m: u32, f: Flight, p: vec3<f32>) -> vec3<f32> {
+    let sigma = (medium_row(m, 4u).rgb + medium_row(m, 5u).rgb) * medium_density(m, p);
     if max(sigma.r, max(sigma.g, sigma.b)) > f.bound {
         tell_broken(BROKEN_EXCEEDED, m, f.cell);
     }
@@ -302,62 +283,63 @@ fn medium_albedo(m: u32) -> vec3<f32> {
     return select(vec3<f32>(0.0), s / max(whole, vec3<f32>(1e-30)), whole > vec3<f32>(0.0));
 }
 
+fn tracked(m: u32, o: vec3<f32>, d: vec3<f32>, tmax: f32, seed: u32) -> Tracked {
+    var weight = vec3<f32>(1.0);
+    var f = flight_of(m, o, d, tmax, seed);
+    while flight_on(m, &f) {
+        let sigma = sampled_extinction(m, f, o + d * f.t);
+        let mean = (sigma.r + sigma.g + sigma.b) / 3.0;
+        if flight_pick(&f) * f.bound < mean {
+            return Tracked(true, f.t, weight * (sigma / mean));
+        }
+        weight *= (vec3<f32>(f.bound) - sigma) / (f.bound - mean);
+    }
+    return Tracked(false, tmax, weight);
+}
+
 fn fog_collide(o: vec3<f32>, d: vec3<f32>, tmax: f32, seed: u32) -> FogHit {
     var out: FogHit;
+    out.t = tmax;
     out.weight = vec3<f32>(1.0);
-    var all = flights_of(o, d, tmax, seed);
-    while all.live != 0u {
-        let m = nearest_flight(&all);
-        var f = all.ahead[m];
-        let p = o + d * f.t;
-        let sigma = sampled_extinction(m, f, p, medium_density(m, p));
-        let mean = (sigma.r + sigma.g + sigma.b) / 3.0;
-        let u = walk_unit(seed, all.drawn).y;
-        all.drawn += 1u;
-        if u * f.bound < mean {
-            out.weight *= sigma / mean;
+    let count = fog_count();
+    var hit = 0u;
+    for (var k = 0u; k < count + hit; k++) {
+        let m = select(k, k - count, k >= count);
+        let one = tracked(m, o, d, out.t, seed);
+        if one.found {
+            hit = m;
             out.found = true;
-            out.t = f.t;
-            out.p = p;
-            out.albedo = medium_albedo(m);
-            out.emission = medium_row(m, 6u).rgb;
-            out.g = medium_row(m, 5u).w;
-            return out;
-        }
-        out.weight *= (vec3<f32>(f.bound) - sigma) / (f.bound - mean);
-        if flight_on(m, &f, seed, &all.drawn) {
-            all.ahead[m] = f;
+            out.t = one.t;
+            out.weight = one.weight;
         } else {
-            all.live &= ~(1u << m);
+            out.weight *= one.weight;
         }
+    }
+    if out.found {
+        out.p = o + d * out.t;
+        out.albedo = medium_albedo(hit);
+        out.emission = medium_row(hit, 6u).rgb;
+        out.g = medium_row(hit, 5u).w;
     }
     return out;
 }
 
 fn fog_transmittance(o: vec3<f32>, d: vec3<f32>, tmax: f32, seed: u32) -> vec3<f32> {
     var tr = vec3<f32>(1.0);
-    var all = flights_of(o, d, tmax, seed);
-    while all.live != 0u {
-        let m = nearest_flight(&all);
-        var f = all.ahead[m];
-        let p = o + d * f.t;
-        tr *= vec3<f32>(1.0) - sampled_extinction(m, f, p, medium_density(m, p)) / f.bound;
-        let most = max(tr.r, max(tr.g, tr.b));
-        if most <= 0.0 {
-            return vec3<f32>(0.0);
-        }
-        if most < TRACK_ROULETTE {
-            let u = walk_unit(seed, all.drawn).y;
-            all.drawn += 1u;
-            if u * TRACK_ROULETTE >= most {
+    for (var m = 0u; m < fog_count(); m++) {
+        var f = flight_of(m, o, d, tmax, seed);
+        while flight_on(m, &f) {
+            tr *= vec3<f32>(1.0) - sampled_extinction(m, f, o + d * f.t) / f.bound;
+            let most = max(tr.r, max(tr.g, tr.b));
+            if most <= 0.0 {
                 return vec3<f32>(0.0);
             }
-            tr *= TRACK_ROULETTE / most;
-        }
-        if flight_on(m, &f, seed, &all.drawn) {
-            all.ahead[m] = f;
-        } else {
-            all.live &= ~(1u << m);
+            if most < TRACK_ROULETTE {
+                if flight_pick(&f) * TRACK_ROULETTE >= most {
+                    return vec3<f32>(0.0);
+                }
+                tr *= TRACK_ROULETTE / most;
+            }
         }
     }
     return tr;

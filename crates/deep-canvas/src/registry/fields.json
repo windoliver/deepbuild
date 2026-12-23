@@ -274,6 +274,7 @@
 {"list":"volume@1.fallback","closed":"determinism","reopens_if":"never: none leaves a volume with no stand-in where volumes are off","instead":"an item ID"},
 {"list":"volume@1.kind","closed":"ring","reopens_if":"a medium needs a march none of fog, cloud, smoke or data draws","instead":"nothing"},
 {"list":"volume@1.majorant","closed":"determinism","reopens_if":"a density field needs a bound none of a constant, a closed form or a voxel hull proves","instead":"nothing: the field's own proof is taken"},
+{"list":"volume@1.medium.phase","closed":"draw_path","reopens_if":"a medium scatters in a way neither of the two gives","instead":"`hg` at the nearest `g`"},
 {"list":"volume@1.mode","closed":"draw_path","reopens_if":"a data volume needs a projection other than compositing or its brightest value","instead":"`slice_planes`"},
 {"list":"volume@1.noise","closed":"determinism","reopens_if":"never: none leaves the density unvaried","instead":"`{scale, amount, drift, seed}`"},
 {"list":"volume@1.shape","closed":"interval_forms","reopens_if":"a fog volume needs a shape whose span along a ray none of box, ellipsoid and world gives in closed form","instead":"several boxes or ellipsoids"}

@@ -431,23 +431,20 @@ pub fn parse(
     let optics = match params.get("medium") {
         None | Some(Value::Null) => None,
         Some(m) => {
-            let sigma = |k: &str| match m.get(k) {
-                None => Ok([0.0; 3]),
-                Some(v) => (v.as_f64().map(|x| [x; 3]))
-                    .or_else(|| {
-                        let a = v.as_array().filter(|a| a.len() == 3)?;
-                        Some([num(a.first())?, num(a.get(1))?, num(a.get(2))?])
-                    })
+            let sigma = |k: &str| {
+                (m.get(k).and_then(Value::as_array))
+                    .filter(|a| a.len() == 3)
+                    .and_then(|a| Some([num(a.first())?, num(a.get(1))?, num(a.get(2))?]))
                     .filter(|c| c.iter().all(|x| x.is_finite() && *x >= 0.0))
-                    .ok_or_else(|| bad(&format!("medium/{k}"))),
+                    .ok_or_else(|| bad(&format!("medium/{k}")))
             };
             let g = f(m, "g", 0.0, &|x| x.abs() < 1.0).map_err(|_| bad("medium/g"))?;
             Some(Optics {
                 sigma_a: sigma("sigma_a")?,
                 sigma_s: sigma("sigma_s")?,
-                g: match m.get("phase").and_then(Value::as_str) {
-                    Some("hg") => g,
-                    None | Some("isotropic") if g == 0.0 => 0.0,
+                g: match m.get("phase").filter(|p| !p.is_null()).map(Value::as_str) {
+                    Some(Some("hg")) => g,
+                    None | Some(Some("isotropic")) if g == 0.0 => 0.0,
                     _ => return Err(bad("medium/phase")),
                 },
             })
@@ -787,7 +784,7 @@ pub fn schema() -> Spec {
                 Value::Null,
                 json!({"sigma_a": [0.1, 0.1, 0.1], "sigma_s": [0.2, 0.2, 0.2], "density": 1, "phase": "hg", "g": 0.3}),
             )
-            .takes("{sigma_a?: linear RGB, sigma_s?: linear RGB, density?: at least 0, phase?: isotropic | hg, g?: -1 to 1} | none"),
+            .takes("{sigma_a: linear RGB, sigma_s: linear RGB, density?: f32, phase?: isotropic | hg, g?: -1 to 1}"),
             p(
                 "majorant",
                 "exact | procedural | trilinear",
