@@ -1,7 +1,7 @@
 use deep_canvas::ops::{cos, sin, sqrt, tan, TAU};
 
 use super::estimate::Tally;
-use super::track::{phase, scattered, turned, Broken, Rng, Tracker, ROULETTE_UNDER};
+use super::track::{phase, scattered, turned, Broken, Rng, Tracker, MOST_SCATTERS};
 use super::Medium;
 use crate::deviation::Bvh;
 use crate::geom::{add, dot, length, scale, sub, unit, V3};
@@ -12,6 +12,7 @@ use crate::sky::Sky;
 
 const PI: f64 = 0.5 * TAU;
 const ROULETTE_AFTER: u32 = 3;
+const ROULETTE_UNDER: f64 = 0.2;
 const CLEAR: f64 = 1e-6;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -267,10 +268,17 @@ impl Stage<'_> {
             {
                 continue;
             }
-            let through = tracker.transmittance(p, a.toward, a.distance, None, rng)?;
+            let through = tracker.transmittance(p, a.toward, a.distance, rng)?;
             sum = add(sum, scale(times(a.light, through), share));
         }
         Ok(sum)
+    }
+
+    fn past(&self, light: V3, weight: V3) -> (V3, f64) {
+        let least = weight[0].min(weight[1]).min(weight[2]);
+        let tint = weight.map(|w| w - least);
+        let ground = self.scene.ground.map(decoded);
+        (add(light, times(tint, ground)), 1.0 - least)
     }
 
     fn path(
@@ -288,7 +296,7 @@ impl Stage<'_> {
             let flight = tracker.collide(o, d, reach, rng)?;
             weight = times(weight, flight.weight);
             let spent = self.scatters.is_some_and(|most| scatters >= most);
-            if let Some(c) = flight.hit {
+            if let Some(c) = &flight.hit {
                 if spent {
                     break;
                 }
@@ -318,7 +326,7 @@ impl Stage<'_> {
             } else {
                 let Some(sky) = &self.scene.sky else {
                     if scatters == 0 {
-                        return Ok((light, 0.0));
+                        return Ok(self.past(light, weight));
                     }
                     break;
                 };
@@ -327,17 +335,23 @@ impl Stage<'_> {
                 } else if sky.draws_background() {
                     light = add(light, times(weight, backdrop(sky, d)));
                 } else {
-                    return Ok((light, 0.0));
+                    return Ok(self.past(light, weight));
                 }
                 break;
             }
             scatters += 1;
+            if scatters == MOST_SCATTERS {
+                let through = flight.hit.map(|c| self.media[c.medium].item.clone());
+                return Err(Broken::Unfinished {
+                    item: through.unwrap_or_default(),
+                });
+            }
             let left = weight[0].max(weight[1]).max(weight[2]);
             if left <= 0.0 {
                 break;
             }
             if scatters >= ROULETTE_AFTER {
-                let survives = (left / (2.0 * ROULETTE_UNDER)).min(1.0);
+                let survives = (left / ROULETTE_UNDER).min(1.0);
                 if rng.unit() >= survives {
                     break;
                 }

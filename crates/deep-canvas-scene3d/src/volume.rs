@@ -485,7 +485,26 @@ pub fn parse(
             false => Err(bad("albedo")),
         })
     };
-    let seed = seed_of(id);
+    let noise = |scale: f64, drift: f64, whole: bool| -> Result<Option<Noise>, Refused> {
+        let n = match params.get("noise") {
+            None | Some(Value::Null) => return Ok(None),
+            Some(Value::String(s)) if s == "none" => return Ok(None),
+            Some(n) => n,
+        };
+        Ok(Some(Noise {
+            scale: f(n, "scale", scale, &|x| x > 0.0).map_err(|_| bad("noise/scale"))?,
+            amount: match whole {
+                true => 1.0,
+                false => f(n, "amount", 0.5, &|x| (0.0..=1.0).contains(&x))
+                    .map_err(|_| bad("noise/amount"))?,
+            },
+            drift: f(n, "drift", drift, &|x| x.is_finite()).map_err(|_| bad("noise/drift"))? * t_s,
+            seed: match n.get("seed") {
+                None => seed_of(id),
+                Some(s) => s.as_u64().ok_or_else(|| bad("noise/seed"))? as u32,
+            },
+        }))
+    };
     let kind = match params.get("kind").and_then(Value::as_str) {
         None | Some("fog") => {
             let shape = match params.get("shape").and_then(Value::as_str) {
@@ -494,18 +513,6 @@ pub fn parse(
                 Some("world") => Shape::World,
                 Some(_) => return Err(bad("shape")),
             };
-            let noise = match params.get("noise") {
-                None | Some(Value::Null) => None,
-                Some(n) => Some(Noise {
-                    scale: f(n, "scale", 1.0, &|x| x > 0.0).map_err(|_| bad("noise/scale"))?,
-                    amount: f(n, "amount", 0.5, &|x| (0.0..=1.0).contains(&x))
-                        .map_err(|_| bad("noise/amount"))?,
-                    drift: f(n, "drift", 0.0, &|x| x.is_finite())
-                        .map_err(|_| bad("noise/drift"))?
-                        * t_s,
-                    seed,
-                }),
-            };
             Kind::Fog(Fog {
                 shape,
                 size: vec3(params, "size", [1.0; 3])?,
@@ -513,7 +520,7 @@ pub fn parse(
                 albedo: albedo()?,
                 emission: color("emission", [0.0; 3])?,
                 edge: f(params, "edge", 0.5, &|x| x >= 0.0)?,
-                noise,
+                noise: noise(1.0, 0.0, false)?,
             })
         }
         Some("cloud") => {
@@ -522,27 +529,12 @@ pub fn parse(
             if top <= bottom {
                 return Err(bad("top"));
             }
-            let noise = match params.get("noise") {
-                None | Some(Value::Null) => None,
-                Some(Value::String(s)) if s == "none" => None,
-                Some(n) => Some(Noise {
-                    scale: f(n, "scale", 2000.0, &|x| x > 0.0).map_err(|_| bad("noise/scale"))?,
-                    amount: 1.0,
-                    drift: f(n, "drift", 5.0, &|x| x.is_finite())
-                        .map_err(|_| bad("noise/drift"))?
-                        * t_s,
-                    seed: match n.get("seed") {
-                        None => seed,
-                        Some(s) => s.as_u64().ok_or_else(|| bad("noise/seed"))? as u32,
-                    },
-                }),
-            };
             Kind::Cloud(Cloud {
                 bottom,
                 top,
                 coverage: f(params, "coverage", 0.5, &|x| (0.0..=1.0).contains(&x))?,
                 density: density(0.02)?,
-                noise,
+                noise: noise(2000.0, 5.0, true)?,
                 steps: steps(48)?,
             })
         }

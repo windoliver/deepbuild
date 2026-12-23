@@ -1,6 +1,6 @@
 use deep_canvas::ops::sqrt;
 
-use super::track::{scattered, Broken, Rng, Tracker, PATH_SURVIVAL};
+use super::track::{scattered, Broken, Rng, Tracker, MOST_SCATTERS, PATH_SURVIVAL};
 use super::{Exceeded, Field, Medium, Region};
 use crate::geom::{add, scale, V3};
 
@@ -121,7 +121,7 @@ impl Tracker<'_> {
         rng: &mut Rng,
     ) -> Result<Walk, Broken> {
         let mut out = Walk::default();
-        let (mut p, mut d, mut weight, mut scatters) = (o, d, [1.0; 3], 0u64);
+        let (mut p, mut d, mut weight, mut scatters) = (o, d, [1.0; 3], 0);
         loop {
             let flight = self.collide(p, d, f64::INFINITY, rng)?;
             weight = times(weight, flight.weight);
@@ -138,6 +138,11 @@ impl Tracker<'_> {
             out.absorbed = add(out.absorbed, add(weight, scale(kept, -1.0)));
             weight = kept;
             scatters += 1;
+            if scatters == MOST_SCATTERS {
+                return Err(Broken::Unfinished {
+                    item: medium.item.clone(),
+                });
+            }
             let left = most(weight);
             if left <= 0.0 {
                 return Ok(out);

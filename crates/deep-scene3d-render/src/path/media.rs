@@ -61,7 +61,7 @@ fn header(m: &Medium, share: f64) -> [[f32; 4]; ROWS] {
         v4(m.emission, edge),
         noise,
         [field, coverage, bottom, top].map(|v| v as f32),
-        [0.0; 4],
+        [m.followed().min(1e30) as f32, 0.0, 0.0, 0.0],
     ]
 }
 

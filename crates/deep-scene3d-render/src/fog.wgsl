@@ -5,7 +5,7 @@
 // Fog on a lit surface or a mark at `world` (#422, #1992; Sky `sky@1` and its height fog): the
 // distance fog by its curve, over the distance from the eye whatever the curve, and the mist
 // below the height fog's top along the ray's length beneath it, mixed toward the fog's color or
-// what the background shows along the ray.
+// the background's along the ray, without the sky's sun, moon and stars.
 fn aerial(c: vec3<f32>, world: vec3<f32>) -> vec3<f32> {
     if env.air.z < 0.5 {
         return c;
@@ -57,7 +57,7 @@ fn fogged(lit: vec3<f32>, world: vec3<f32>) -> vec3<f32> {
     }
     var tint = env.fog_color.rgb;
     if env.fog_color.w > 0.5 {
-        tint = background(ray / max(dist, 1e-6));
+        tint = background(ray / max(dist, 1e-6), false);
     }
     return drowned(mix(tint, c, keep), world);
 }
@@ -82,7 +82,7 @@ fn drowned(c: vec3<f32>, world: vec3<f32>) -> vec3<f32> {
 // What the background shows along a ray `d` that meets nothing, seen the same way: the ray is in
 // the water up to the surface when it rises to it, and without end otherwise.
 fn drowned_far(d: vec3<f32>) -> vec3<f32> {
-    let c = background(d);
+    let c = background(d, true);
     if env.under.z < 0.5 {
         return c;
     }

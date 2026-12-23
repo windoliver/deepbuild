@@ -4,7 +4,8 @@ use super::{Exceeded, Field, Medium};
 use crate::geom::{add, dot, scale, V3};
 
 pub const MOST_CANDIDATES: u32 = 65_536;
-pub(crate) const ROULETTE_UNDER: f64 = 0.1;
+pub(crate) const MOST_SCATTERS: u32 = 262_144;
+const NOTHING: f64 = 1e-12;
 pub(crate) const PATH_SURVIVAL: f64 = 0.95;
 
 #[derive(Clone, Debug)]
@@ -55,7 +56,7 @@ struct Cursor<'a> {
 impl<'a> Cursor<'a> {
     fn new(medium: &'a Medium, o: V3, d: V3, reach: f64, share: f64) -> Option<Cursor<'a>> {
         let [start, end] = medium.span(o, d)?;
-        let end = end.min(reach);
+        let end = end.min(reach).min(start + medium.followed());
         if end <= start {
             return None;
         }
@@ -198,7 +199,7 @@ impl Tracker<'_> {
         &self,
         (o, d, reach): (V3, V3, f64),
         rng: &mut Rng,
-        mut candidate: impl FnMut(usize, &Cursor<'_>, V3, &mut Rng) -> bool,
+        mut candidate: impl FnMut(usize, &Cursor<'_>, V3, &mut Rng) -> Option<V3>,
     ) -> Result<(), Broken> {
         let mut cursors = self.cursors(o, d, reach, rng);
         for _ in 0..MOST_CANDIDATES {
@@ -209,10 +210,11 @@ impl Tracker<'_> {
             };
             let (k, c) = &mut cursors[at];
             let sigma = c.sampled(o, d)?;
-            if !candidate(*k, c, sigma, rng) {
+            let Some(left) = candidate(*k, c, sigma, rng) else {
                 return Ok(());
-            }
-            if !c.advance(rng) {
+            };
+            let mut takes = c.medium.extinction().into_iter().zip(left);
+            if !takes.any(|(s, w)| s > 0.0 && w > NOTHING) || !c.advance(rng) {
                 cursors.swap_remove(at);
             }
         }
@@ -230,7 +232,7 @@ impl Tracker<'_> {
             hit: None,
         };
         self.candidates((o, d, reach), rng, |k, c, sigma, rng| {
-            let mean = (sigma[0] + sigma[1] + sigma[2]) / 3.0;
+            let mean = dot(out.weight, sigma) / 3.0;
             let real = rng.unit() * c.bound < mean;
             for (w, s) in out.weight.iter_mut().zip(sigma) {
                 *w *= if real {
@@ -242,35 +244,18 @@ impl Tracker<'_> {
             if real {
                 out.hit = Some(Collision { t: c.t, medium: k });
             }
-            !real
+            (!real).then_some(out.weight)
         })?;
         Ok(out)
     }
 
-    pub fn transmittance(
-        &self,
-        o: V3,
-        d: V3,
-        reach: f64,
-        roulette: Option<&mut Rng>,
-        rng: &mut Rng,
-    ) -> Result<V3, Broken> {
+    pub fn transmittance(&self, o: V3, d: V3, reach: f64, rng: &mut Rng) -> Result<V3, Broken> {
         let mut through = [1.0; 3];
-        let mut roulette = roulette;
         self.candidates((o, d, reach), rng, |_, c, sigma, _| {
             for (t, s) in through.iter_mut().zip(sigma) {
                 *t *= 1.0 - s / c.bound;
             }
-            let most = through[0].max(through[1]).max(through[2]);
-            if let Some(r) = roulette.as_deref_mut().filter(|_| most < ROULETTE_UNDER) {
-                let keep = most / ROULETTE_UNDER;
-                if r.unit() >= keep {
-                    through = [0.0; 3];
-                    return false;
-                }
-                through = scale(through, 1.0 / keep);
-            }
-            most > 0.0
+            Some(through)
         })?;
         Ok(through)
     }

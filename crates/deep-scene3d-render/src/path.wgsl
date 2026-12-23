@@ -13,6 +13,7 @@ struct Params {
     sky_low: vec4<f32>,
     pick: vec4<f32>,
     media: vec4<f32>,
+    ground: vec4<f32>,
 };
 
 struct Inst {
@@ -516,6 +517,10 @@ fn concentric(u: vec2<f32>) -> vec2<f32> {
     return a.y * vec2<f32>(cos(phi), sin(phi));
 }
 
+fn cap_height(sin2: f32) -> f32 {
+    return sin2 / (1.0 + sqrt(max(1.0 - sin2, 0.0)));
+}
+
 fn light_sample(li: PLight, p: vec3<f32>, u: vec2<f32>) -> LightSample {
     var s: LightSample;
     let kind = li.pos.w;
@@ -580,17 +585,16 @@ fn light_sample(li: PLight, p: vec3<f32>, u: vec2<f32>) -> LightSample {
         s.delta = true;
         return s;
     }
-    let sin2 = r * r / d2;
-    let cos_max = sqrt(max(1.0 - sin2, 0.0));
-    let z = 1.0 - u.x * (1.0 - cos_max);
-    let rr = sqrt(max(1.0 - z * z, 0.0));
+    let height = cap_height(r * r / d2);
+    let down = u.x * height;
+    let rr = sqrt(down * (2.0 - down));
     let phi = 2.0 * PI * u.y;
     let f = basis(wc);
-    s.wi = normalize(f * vec3<f32>(rr * cos(phi), rr * sin(phi), z));
+    s.wi = normalize(f * vec3<f32>(rr * cos(phi), rr * sin(phi), 1.0 - down));
     let b = dot(to, s.wi);
     let c = d2 - r * r;
     s.dist = b - sqrt(max(b * b - c, 0.0));
-    let omega = 2.0 * PI * (1.0 - cos_max);
+    let omega = 2.0 * PI * height;
     s.l = li.color.rgb * falloff(li, d2) * cone(li, wc) / (PI * r * r);
     s.pdf = 1.0 / omega;
     return s;
@@ -671,8 +675,7 @@ fn light_hit(li: PLight, o: vec3<f32>, d: vec3<f32>) -> LightHit {
     }
     let d2 = dot(oc, oc);
     let wc = -oc / sqrt(d2);
-    let cos_max = sqrt(max(1.0 - r * r / d2, 0.0));
-    let omega = 2.0 * PI * (1.0 - cos_max);
+    let omega = 2.0 * PI * cap_height(r * r / d2);
     out.l = li.color.rgb * falloff(li, d2) * cone(li, wc) / (PI * r * r);
     out.pdf = 1.0 / omega;
     out.t = t;
@@ -812,6 +815,13 @@ fn camera_ray(px: vec2<u32>, jitter: vec2<f32>, lens: vec2<f32>) -> Ray {
         ray.o = params.eye.xyz + rel * c + cross(u, rel) * sn + u * dot(u, rel) * (1.0 - c);
     }
     return ray;
+}
+
+fn before_near(ray: Ray) -> f32 {
+    if params.eye.w < 0.5 || params.forward.w > 0.0 {
+        return 0.0;
+    }
+    return dot(ray.o - params.eye.xyz, ray.d);
 }
 
 fn msaa_at(n: u32, k: u32) -> vec2<f32> {
@@ -1062,9 +1072,10 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
             var t = select(1e30, hit.t, hit.found);
             var fog: FogHit;
             if fog_count() > 0u {
-                fog = fog_collide(ray.o, ray.d, t, mix32(mix32(mix32(pseed, sample), depth), 0x766f6cu));
+                let back = select(0.0, before_near(ray), depth == 0u);
+                fog = fog_collide(ray.o - ray.d * back, ray.d, t + back, mix32(mix32(mix32(pseed, sample), depth), 0x766f6cu));
                 if fog.found {
-                    t = fog.t;
+                    t = fog.t - back;
                 }
             }
             if depth > 0u {
@@ -1136,9 +1147,13 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
                 continue;
             }
             if !hit.found {
-                if depth == 0u && has_sky() {
+                if depth == 0u && !has_sky() {
+                    let least = min(beta.x, min(beta.y, beta.z));
+                    l += (beta - least) * params.ground.rgb;
+                    out.hit = 1.0 - least;
+                } else if depth == 0u {
                     let seen = sky_radiance(ray.d);
-                    l += seen;
+                    l += beta * seen;
                     out.hit = 1.0;
                     out.albedo = clamp(seen, vec3<f32>(0.0), vec3<f32>(1.0));
                     aux_done = true;
@@ -1390,7 +1405,7 @@ fn next_event(b: Bsdf, frame: mat3x3<f32>, wo: vec3<f32>, p: vec3<f32>, ng: vec3
     if (e.w <= 0.0 && !delta) || all(e.xyz <= vec3<f32>(0.0)) {
         return vec3<f32>(0.0);
     }
-    let o = spawn(p, ng, wi_world);
+    let o = select(spawn(p, ng, wi_world), p, b.phase);
     if occluded(o, wi_world, dist * 0.9999, mask, depth, sample) {
         return vec3<f32>(0.0);
     }

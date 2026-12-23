@@ -85,3 +85,19 @@ fn a_medium_its_reader_cannot_use_is_refused_so_a_fog_never_vanishes_in_silence(
     let left_out = fog_of(json!({"medium": null}));
     assert_eq!(left_out, fog_of(json!({})));
 }
+
+#[test]
+fn a_fogs_noise_is_left_out_by_the_word_none_and_grown_from_its_own_seed_as_a_clouds_is() {
+    let field = |noise: Value| fog_of(json!({"edge": 0, "noise": noise})).unwrap().field;
+    assert_eq!(field(json!("none")), Field::Even);
+    assert_eq!(
+        field(json!({"scale": 2, "seed": 7})),
+        field(json!({"scale": 2, "seed": 7}))
+    );
+    assert_ne!(
+        field(json!({"scale": 2, "seed": 7})),
+        field(json!({"scale": 2, "seed": 8}))
+    );
+    let refused = fog_of(json!({"noise": {"seed": -1}}));
+    assert_eq!(refused, Err("out_of_range mist/noise/seed".into()));
+}

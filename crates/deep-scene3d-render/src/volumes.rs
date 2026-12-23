@@ -116,7 +116,7 @@ fn sky_fog(scene: &Scene) -> bool {
     })
 }
 
-fn plan(scene: &Scene, off: bool, planted: Planted) -> Plan<'_> {
+fn plan(scene: &Scene, off: bool, traced: bool, planted: Planted) -> Plan<'_> {
     let froxels = scene.sky.as_ref().and_then(|s| s.froxels);
     let on = !off && scene.media.drawn && (froxels.is_some() || !scene.media.items.is_empty());
     let grid = froxels.filter(|_| on);
@@ -138,7 +138,8 @@ fn plan(scene: &Scene, off: bool, planted: Planted) -> Plan<'_> {
         });
     let smokes = on && !planted.removed;
     let drawn = |v: &Volume| {
-        fogs.iter().any(|f| f.id == v.id)
+        (traced && scene.media.drawn && v.record().is_some())
+            || fogs.iter().any(|f| f.id == v.id)
             || cloud.is_some_and(|(c, _)| c.id == v.id)
             || (smokes && smoked(v))
     };
@@ -229,13 +230,18 @@ fn fog_uniform(v: &Volume) -> Option<FogUniform> {
     });
     let m = v.record()?;
     let (albedo, mean) = lit_by(&m);
+    let whole = m.extinction();
+    let glow = std::array::from_fn(|k| match mean > 0.0 {
+        true => m.emission[k] * whole[k] / mean,
+        false => 0.0,
+    });
     Some(FogUniform {
         center: v4(v.center, shape),
         ax: v4(v.axes[0], f.size[0] / 2.0),
         ay: v4(v.axes[1], f.size[1] / 2.0),
         az: v4(v.axes[2], f.size[2] / 2.0),
         albedo: v4(albedo, mean),
-        emission: v4(f.emission, f.edge),
+        emission: v4(glow, f.edge),
         noise: [scale as f32, amount as f32, seed as f32, drift as f32],
         phase: [m.g as f32, 0.0, 0.0, 0.0],
     })
@@ -834,7 +840,8 @@ impl crate::Renderer {
     }
 
     pub(crate) fn plan_volumes<'s>(&mut self, scene: &'s Scene) -> Plan<'s> {
-        let plan = plan(scene, self.volumes_off, self.planted.volumes);
+        let traced = self.paths.asked.is_some();
+        let plan = plan(scene, self.volumes_off, traced, self.planted.volumes);
         self.froxel_region = plan.grid.map(layout);
         self.hidden_puffs.clone_from(&plan.hidden);
         plan

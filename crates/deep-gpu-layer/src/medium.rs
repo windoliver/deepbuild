@@ -41,7 +41,7 @@ fn broken(b: Broken) -> Refusal {
         Broken::Unfinished { item } => Refusal(json!({
             "code": "tracking_unfinished",
             "item": item,
-            "reason": format!("{item} took more candidates than a flight may"),
+            "reason": "a path took more steps than the tracker follows",
         })),
     }
 }
@@ -153,7 +153,7 @@ fn run(app: &App, out: &str, call: &Value) -> Result<Value, Refusal> {
                 let mut t = Tally::default();
                 for k in from..to {
                     let mut rng = Rng::new(seed, k);
-                    t.add(tracker.transmittance(o, d, f64::INFINITY, None, &mut rng)?);
+                    t.add(tracker.transmittance(o, d, f64::INFINITY, &mut rng)?);
                 }
                 Ok(t)
             })?);

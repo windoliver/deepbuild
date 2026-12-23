@@ -13,6 +13,7 @@ pub mod track;
 
 pub const CLOUD_PHASE: f64 = 0.3;
 const OUTWARD: f64 = 1.0 + 1.0 / 262_144.0;
+const FOLLOWED: f64 = 16_384.0;
 const OCTAVES: [(f64, f64); 3] = [(0.5714, 1.0), (0.2857, 2.03), (0.1429, 4.01)];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -272,6 +273,15 @@ impl Medium {
         }
     }
 
+    pub fn followed(&self) -> f64 {
+        match (&self.field, self.region) {
+            (Field::Even | Field::Grid(_), _) | (_, Region::Box | Region::Ellipsoid) => {
+                f64::INFINITY
+            }
+            _ => FOLLOWED / self.majorant,
+        }
+    }
+
     pub fn span(&self, o: V3, d: V3) -> Option<[f64; 2]> {
         let r = sub(o, self.center);
         let lo: V3 = std::array::from_fn(|k| dot(r, self.axes[k]) / self.half[k]);
@@ -458,7 +468,7 @@ impl Volume {
                     top: c.top,
                 };
                 m.proof = Proof::Procedural;
-                match c.noise {
+                match c.noise.filter(|_| c.coverage > 0.0) {
                     Some(noise) => {
                         m.field = Field::Cloud {
                             coverage: c.coverage,
@@ -486,7 +496,7 @@ impl Volume {
             m.g = o.g;
             let scaled = match &self.kind {
                 Kind::Fog(f) => f.density,
-                Kind::Cloud(c) if c.noise.is_none() => c.density * c.coverage,
+                Kind::Cloud(c) if m.field == Field::Even => c.density * c.coverage,
                 Kind::Cloud(c) => c.density,
                 Kind::Smoke(s) => s.density,
                 Kind::Data(_) => return None,

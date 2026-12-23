@@ -172,6 +172,7 @@ struct Params {
     sky_low: [f32; 4],
     pick: [f32; 4],
     media: [f32; 4],
+    ground: [f32; 4],
 }
 }
 
@@ -657,7 +658,7 @@ impl Renderer {
         let params = Params {
             inv: std::array::from_fn(|c| std::array::from_fn(|k| inv[c * 4 + k] as f32)),
             view: std::array::from_fn(|c| std::array::from_fn(|k| camera[c * 4 + k] as f32)),
-            eye: v4(cam.eye, 1.0),
+            eye: v4(cam.eye, f64::from(u8::from(cam.perspective))),
             forward: v4(cam.forward, 0.0),
             right: v4(cam.right, 0.0),
             up: v4(cam.up, 0.0),
@@ -698,6 +699,7 @@ impl Renderer {
                 self.origin[2] as f32,
                 media.count() as f32,
             ],
+            ground: self.ground.map(|v| v as f32),
         };
         self.paths.plan = Some(Plan {
             placed,
@@ -1063,10 +1065,9 @@ impl Renderer {
             device.queue.submit([encoder.finish()]);
             let _ = deep_gpu::wait::poll(d, PASS);
         }
-        let ids_read: Vec<u32> = read_back(device, &ids, 0, pixels * 4);
-        let broken: Vec<u32> = read_back(device, &ids, pixels * 4, 4);
+        let mut ids_read: Vec<u32> = read_back(device, &ids, 0, pixels * 4 + 4);
         drop(ids);
-        if let Some(e) = broken.first().and_then(|w| plan.media.broken(*w)) {
+        if let Some(e) = ids_read.pop().and_then(|w| plan.media.broken(w)) {
             self.paths.failed = Some(e);
             return;
         }
