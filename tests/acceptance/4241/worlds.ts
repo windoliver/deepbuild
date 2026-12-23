@@ -36,7 +36,7 @@ export function launchWorld(speed: number, idleMass = 2): JsonObject {
     shapes: { floor: box([60, 0.1, 60]), ball: sphere(RADIUS) },
     bodies: {
       floor: { kind: 'static', shapes: [{ shape: 'floor', contact_material: 'smooth' }], pose: { pos: [-0.1 * C45, -0.1 * C45, 0], rot: [0, 0, -45] } },
-      ball: dynamic('ball', 'smooth', [RADIUS * C45, RADIUS * C45, 0], { velocity: { linear: [speed, 0, 0] } }),
+      ball: dynamic('ball', 'smooth', [0, RADIUS / C45, 0], { velocity: { linear: [speed, 0, 0] } }),
       idle: dynamic('ball', 'smooth', [0, 0, 200], { mass: idleMass }),
     },
     outputs: { ball: { from: 'ball', read: 'position' } },

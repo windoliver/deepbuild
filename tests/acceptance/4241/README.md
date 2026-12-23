@@ -73,7 +73,7 @@ The host forwards two variables to the job's tool, as it forwards the other job 
 
 `path` names one number, and a body's velocity is written along the world's axes. So the launch world is written in a
 frame turned by 45°: the launch is along x, gravity is `[-g cos 45°, -g cos 45°, 0]`, the level ground is turned by -45°
-about z, and the speed is `bodies/ball/velocity/linear/0`. The x of the landing at launch height is the range × cos 45°,
+about z, and the speed is `bodies/ball/velocity/linear/0`. The ball starts at x = 0. The x of the landing at launch height is the range × cos 45°,
 so a range of 10 m within 1 cm is an x of 7.0711 m within 7.07 mm. At landing the ball moves square to x, so x hardly
 changes from step to step there and the target can be read at 120 Hz.
 
