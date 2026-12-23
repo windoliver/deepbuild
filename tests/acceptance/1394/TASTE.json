@@ -1,0 +1,20 @@
+{
+  "issue": 1394,
+  "criterion": "#1394.80b0b79a",
+  "verdict": "looks_right",
+  "who": "The implementing agent (model Claude Opus 5.6), on the owner's delegation under AGENTS.md (a taste criterion is delegated; the owner overrules by reopening); not the owner's own call",
+  "when": "2026-12-23T01:58:50Z",
+  "screenshots": {
+    "fog-live.png": "f424c234070c458b73f1f6fca40f2b1ba1318802b286ad3b0787dab7970acc4b",
+    "fog-reference.png": "b25de7b8cbb9a06c70575ded05550f37572747864f99762173a2073c3f68a691",
+    "smoke-live.png": "2cf9819bd9f5838f23d0787864db21cb6169f1a46e14e93725f2896c630e4334",
+    "smoke-reference.png": "ad59312f8eb1f24a6f534aac1e57fbc1e38d78c1cf38b21c091d22d6dbed80bf"
+  },
+  "note": "Checked each whole picture against its partner. Fog: the live frame and the reference show the same light shafts between the same dark slats, at the same places, widths and blue-gray tone, fading the same way at the top; the reference adds an even grain at 1,024 samples. Smoke: the same plume, with the same lean, soft edges, inner folds and position over the floor. One difference that doesn't make it wrong: the reference's smoke is brighter, about twice in linear light, because live frames take one scatter and the reference takes them all; a reference held to one scatter reads as the live frame does. In both, the floor is white from the fixture's own sun, and the plume's right edge shows small steps from its 24-voxel grid. Judged again on the corrected tracker: the fog's reference has other grain, and over 10-pixel blocks it is within 0.13 of 255 of the one judged first; the other three pictures are the same files.",
+  "maker": {
+    "agent": {
+      "model": "claude-opus-5-6",
+      "session": null
+    }
+  }
+}
