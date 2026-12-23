@@ -3,7 +3,10 @@
 //! static items, and the bursts from stated times, a baked occurrence list or another item's
 //! particles. A host keeps a bake by [`key`] and evaluates or packs it at any t.
 
+use std::collections::BTreeSet;
+
 use deep_canvas::document::entries_in;
+use deep_canvas::schedule::Hasher;
 use deep_canvas_scene3d::scene::{Scene, Solid};
 use deep_canvas_scene3d::{contributed, shore};
 use serde_json::{json, Value};
@@ -296,10 +299,10 @@ fn at_parent(id: &str, on: &Value, parent: &Baked) -> Result<Vec<Event>, Refusal
 }
 
 /// The content key a host keeps a bake by: the item's params, seed and origin, the curve, its
-/// rate's keys, the items it emits on, all they name (not what a world writes live), what moves
-/// them, and every field a table reads (the occurrence lists, the collections, their members).
+/// rate's keys, the items it emits on or measures, all they name (not what a world writes live nor
+/// a camera), what moves them, and every field a table reads (the occurrence lists, the collections).
 pub fn key(i: &Inputs<'_>, spec: &Spec) -> String {
-    let mut h = deep_canvas::schedule::Hasher::new("particles.bake");
+    let mut h = Hasher::new("particles.bake");
     h.bytes(i.id.as_bytes())
         .bytes(i.params.to_string().as_bytes())
         .bytes(&i.seed.to_le_bytes());
@@ -314,46 +317,82 @@ pub fn key(i: &Inputs<'_>, spec: &Spec) -> String {
             .bytes(i.doc["collections"].to_string().as_bytes())
             .bytes(i.doc["items"].to_string().as_bytes());
     }
+    h.text(&format!("{spec:?}"));
+    let mesh = &i.params["draw"]["mesh"];
+    let mut read = match mesh["stretch"] {
+        Value::Null => Vec::new(),
+        _ => contributed::names(&mesh["of"]),
+    };
     if let Shape::Surface(of) = &spec.shape {
-        for mover in [
-            "transport",
-            "channels",
-            "clips",
-            "placements",
-            "drivers",
-            "constraints",
-            "controls",
-            "data",
-        ] {
-            h.text(&i.doc[mover].to_string());
+        read.push(of);
+    }
+    if !read.is_empty() {
+        for section in MOVERS {
+            h.text(&i.doc[section].to_string());
         }
-        for id in named(i.doc, &surface::members(i.doc, of)) {
-            let item = &i.doc["items"][id];
-            for field in ["kind", "at", "modifiers"] {
-                h.text(&item[field].to_string());
-            }
-            for (param, value) in entries_in(item.get("params")) {
-                if !WRITTEN_LIVE.contains(&param.as_str()) || !written_live(i.doc, id) {
-                    h.text(param).text(&value.to_string());
-                }
-            }
+        for id in named(i.doc, read) {
+            stated(&mut h, i.doc, id);
         }
     }
     h.finish().hex()
 }
 
-fn named<'a>(doc: &'a Value, members: &'a [String]) -> Vec<&'a str> {
-    let (items, mut ids) = (&doc["items"], Vec::new());
-    let mut left: Vec<&str> = members.iter().map(String::as_str).collect();
-    while let Some(name) = left.pop() {
-        let own = name.trim_start_matches("items/");
-        let id = own.split(['#', '/']).next().unwrap_or(own);
-        if items.get(id).is_some() && !ids.contains(&id) {
-            ids.push(id);
-            left.extend(contributed::names(&items[id]));
+const MOVERS: [&str; 14] = [
+    "transport",
+    "tempo_map",
+    "markers",
+    "collections",
+    "channels",
+    "clips",
+    "placements",
+    "time_remaps",
+    "drivers",
+    "constraints",
+    "assemblies",
+    "controls",
+    "track",
+    "data",
+];
+
+fn named<'a>(doc: &'a Value, mut left: Vec<&'a str>) -> Vec<&'a str> {
+    let item_of = |name: &'a str| {
+        let own = name.strip_prefix("items/").unwrap_or(name);
+        own.split(['#', '/']).next().unwrap_or(own)
+    };
+    let mut seen = BTreeSet::new();
+    let mut found = Vec::new();
+    while let Some(id) = left.pop().map(item_of) {
+        if !seen.insert(id) {
+            continue;
+        }
+        left.extend(contributed::names(&doc["collections"][id]["members"]));
+        let own = doc["items"].get(id);
+        if let Some(item) = own.filter(|item| item["kind"] != "camera@1") {
+            found.push(id);
+            left.extend(contributed::names(item));
+            for (section, moved) in [("constraints", "owner"), ("drivers", "target")] {
+                for (_, by) in entries_in(doc.get(section)) {
+                    if by[moved].as_str().map(item_of) == Some(id) {
+                        left.extend(contributed::names(by));
+                    }
+                }
+            }
         }
     }
-    ids
+    found
+}
+
+fn stated(h: &mut Hasher, doc: &Value, id: &str) {
+    let (item, live) = (&doc["items"][id], written_live(doc, id));
+    h.text(id);
+    for (field, value) in entries_in(Some(item)).filter(|(field, _)| *field != "params") {
+        h.text(field).text(&value.to_string());
+    }
+    for (param, value) in entries_in(item.get("params")) {
+        if !live || !WRITTEN_LIVE.contains(&param.as_str()) {
+            h.text(param).text(&value.to_string());
+        }
+    }
 }
 
 const WRITTEN_LIVE: [&str; 3] = ["path", "pos", "rot"];
@@ -375,7 +414,7 @@ mod tests {
     use deep_canvas_scene3d::scene::evaluate;
     use serde_json::{json, Value};
 
-    use super::{bake, Inputs};
+    use super::{bake, entries_in, Inputs};
     use crate::particles::{item, neutral_look, Planted};
 
     const HALL_SIDE: f64 = 30.025;
@@ -614,7 +653,9 @@ mod tests {
         let p = item::prepare(&doc, &scene, "first").expect("first");
         let key_with = |section: &str, world: &Value, hall: Value| {
             let mut doc = doc.clone();
-            doc[section] = world.clone();
+            for (name, writer) in entries_in(Some(world)) {
+                doc[section][name.as_str()] = writer.clone();
+            }
             doc["items"]["hall"]["params"] = hall;
             super::key(
                 &p.inputs(&doc, &scene, 1, Planted::default(), None),
@@ -623,14 +664,21 @@ mod tests {
         };
         let rope = json!({"rig.rope.positions": {"skin": {"item": "hall", "as": "path"}}});
         let chips = json!({"rig": {"outputs": {"chips": {"from": "chip#*", "to": "items/hall"}}}});
-        for (section, world, param) in [("arrays", rope, "path"), ("worlds", chips, "pos")] {
+        let chain = json!({"chain": {"params": {"skin": {"item": "hall", "as": "path"}}}});
+        for (section, world, param) in [
+            ("arrays", &rope, "path"),
+            ("items", &chain, "path"),
+            ("worlds", &chips, "pos"),
+            ("worlds", &chips, "rot"),
+        ] {
             let hall =
                 |x: f64, radius: f64| json!({param: [[0, 0, 0], [x, 2, 0]], "radius": radius});
-            let live = |hall: Value| key_with(section, &world, hall);
+            let live = |hall: Value| key_with(section, world, hall);
             let stated = |hall: Value| key_with(section, &json!({}), hall);
-            assert_eq!(live(hall(1.0, 0.1)), live(hall(0.0, 0.1)), "{param}");
-            assert_ne!(live(hall(0.0, 0.2)), live(hall(0.0, 0.1)), "{param}");
-            assert_ne!(stated(hall(1.0, 0.1)), stated(hall(0.0, 0.1)), "{param}");
+            let written = format!("{section} {param}");
+            assert_eq!(live(hall(1.0, 0.1)), live(hall(0.0, 0.1)), "{written}");
+            assert_ne!(live(hall(0.0, 0.2)), live(hall(0.0, 0.1)), "{written}");
+            assert_ne!(stated(hall(1.0, 0.1)), stated(hall(0.0, 0.1)), "{written}");
         }
     }
 }

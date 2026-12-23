@@ -613,6 +613,7 @@ fn dot3(a: [f64; 3], b: [f64; 3]) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use deep_canvas::document::entries_in;
     use deep_canvas::grammar::FLICKS_PER_SECOND;
     use deep_canvas_scene3d::look::Look3;
     use deep_canvas_scene3d::scene::{evaluate, Labels};
@@ -667,33 +668,57 @@ mod tests {
         assert_eq!([first_burst(0), first_burst(FLICKS_PER_SECOND)], [0.0, 1.0]);
     }
 
+    fn filings_off(of: &str, items: Value, sections: Value) -> Value {
+        let mut doc = json!({
+            "format": 1, "profile": "scene", "size": [320, 240], "camera": "cam", "seed": 7,
+            "transport": {"span": "2s"},
+            "items": {
+                "cam": {"kind": "camera@1", "params": {"projection": "perspective",
+                    "position": [0, 0, 6], "target": [0, 0, 0], "fov": 40}},
+                "filings": {"kind": "particles@1", "at": {"pos": [0, 0, 0]},
+                    "params": {"count": 256, "life": 1,
+                        "motion": {"ballistic": {"velocity": [0, 0, 0], "gravity": [0, 0, 0], "drag": 0}},
+                        "emit": {"shape": {"surface": {"of": of}},
+                            "bursts": [{"t": "60f", "count": 256}]}}}}});
+        for (name, section) in entries_in(Some(&sections)) {
+            doc[name.as_str()] = section.clone();
+        }
+        for (id, item) in entries_in(Some(&items)) {
+            doc["items"][id.as_str()] = item.clone();
+        }
+        for (id, item) in doc["items"].as_object_mut().expect("items") {
+            item["id"] = json!(id);
+        }
+        doc
+    }
+
+    fn block(at: f64, tall: f64) -> Value {
+        json!({"kind": "mark.box@1", "at": {"pos": [at, 0, 0]},
+            "params": {"size": [0.8, tall, 0.8], "paint": {"fill": {"role": "block"}}}})
+    }
+
+    fn farthest(doc: &Value) -> [f64; 2] {
+        let held = drawn_with(doc, "filings", 0);
+        let born = (0..256).map(|k| eval::state(&held.0, k, 1.0).expect("live").pos);
+        let far = born.fold([0.0_f64; 2], |far, [x, y, _]| {
+            [far[0].max(x), far[1].max(y)]
+        });
+        far.map(f64::round)
+    }
+
     #[test]
     fn an_edit_to_where_a_surface_stands_or_is_carried_moves_where_its_particles_leave_it() {
-        let still = json!({"ballistic": {"velocity": [0, 0, 0], "gravity": [0, 0, 0], "drag": 0}});
         let leaves_at = |bench: f64, anvil: f64, bench_rises_to: f64| {
-            let block = |id: &str, x: f64| {
-                json!({"id": id, "kind": "mark.box@1", "at": {"pos": [x, 0, 0]},
-                    "params": {"size": [0.8, 0.8, 0.8], "paint": {"fill": {"role": "block"}}}})
-            };
-            let mut doc = json!({
-                "format": 1, "profile": "scene", "size": [320, 240], "camera": "cam", "seed": 7,
-                "transport": {"span": "2s"},
-                "channels": {"lift": {"target": "items/bench/at/pos/1", "type": "f32", "keys": {
-                    "k0": {"t": "0s", "value": 0, "interp": "linear"},
-                    "k1": {"t": "1s", "value": bench_rises_to, "interp": "linear"}}}},
-                "items": {
-                    "cam": {"id": "cam", "kind": "camera@1", "params": {"projection": "perspective",
-                        "position": [0, 0, 6], "target": [0, 0, 0], "fov": 40}},
-                    "bench": block("bench", bench),
-                    "anvil": block("anvil", anvil),
-                    "filings": {"id": "filings", "kind": "particles@1", "at": {"pos": [0, 0, 0]},
-                        "params": {"count": 4, "life": 1, "motion": still,
-                            "emit": {"shape": {"surface": {"of": "anvil"}},
-                                "bursts": [{"t": 1, "count": 4}]}}}}});
-            doc["items"]["anvil"]["parent"] = json!("bench");
-            let held = drawn_with(&doc, "filings", 0);
-            let [x, y, _] = eval::state(&held.0, 0, 1.0).expect("live").pos;
-            [x.round(), y.round()]
+            let mut items = json!({"bench": block(bench, 0.8), "anvil": block(anvil, 0.8)});
+            items["anvil"]["parent"] = json!("bench");
+            let lift = json!({"target": "items/bench/at/pos/1", "type": "f32", "keys": {
+                "k0": {"t": "0s", "value": 0, "interp": "linear"},
+                "k1": {"t": "1s", "value": bench_rises_to, "interp": "linear"}}});
+            farthest(&filings_off(
+                "anvil",
+                items,
+                json!({"channels": {"lift": lift}}),
+            ))
         };
         assert_eq!(
             [
@@ -708,27 +733,12 @@ mod tests {
 
     #[test]
     fn an_edit_to_what_a_surface_is_built_from_moves_where_its_particles_leave_it() {
-        let still = json!({"ballistic": {"velocity": [0, 0, 0], "gravity": [0, 0, 0], "drag": 0}});
-        let farthest = |wall: Value, reach: f64| {
-            let mut doc = json!({
-                "format": 1, "profile": "scene", "size": [320, 240], "camera": "cam", "seed": 7,
-                "transport": {"span": "2s"},
-                "controls": {"reach": {"default": reach}},
-                "items": {
-                    "cam": {"id": "cam", "kind": "camera@1", "params": {"projection": "perspective",
-                        "position": [0, 0, 6], "target": [0, 0, 0], "fov": 40}},
-                    "rail": {"id": "rail", "kind": "curve@1",
-                        "params": {"points": [[0, 0, 0], [reach, 0, 0]], "mode": "linear"}},
-                    "wall": wall,
-                    "filings": {"id": "filings", "kind": "particles@1", "at": {"pos": [0, 0, 0]},
-                        "params": {"count": 256, "life": 1, "motion": still,
-                            "emit": {"shape": {"surface": {"of": "wall"}},
-                                "bursts": [{"t": 1, "count": 256}]}}}}});
-            doc["items"]["wall"]["id"] = json!("wall");
-            doc["items"]["wall"]["params"]["paint"] = json!({"fill": {"role": "block"}});
-            let held = drawn_with(&doc, "filings", 0);
-            let born = (0..256).map(|k| eval::state(&held.0, k, 1.0).expect("live").pos[0]);
-            born.fold(0.0_f64, f64::max).round()
+        let reaches = |wall: Value, reach: f64| {
+            let rail = json!({"kind": "curve@1", "params": {"points": [[0, 0, 0], [reach, 0, 0]], "mode": "linear"}});
+            let mut items = json!({"rail": rail, "wall": wall});
+            items["wall"]["params"]["paint"] = json!({"fill": {"role": "block"}});
+            let controls = json!({"controls": {"reach": {"default": reach}}});
+            farthest(&filings_off("wall", items, controls))[0]
         };
         let walls = |reach: f64| {
             let tube =
@@ -738,12 +748,98 @@ mod tests {
                 tube(json!("rail")),
                 json!({"kind": "slab@1", "params": {"size": [0.2, 0.2, 0.2]}, "modifiers": [
                     {"kind": "mod.array@1", "params": {"count": 2, "along": "rail"}}]}),
-                json!({"kind": "surface@1", "params": {"u": [0, 1], "v": [0, 1], "max": [4, 4],
-                    "fn": {"x": "u * reach", "y": "v", "z": "0"},
-                    "vars": {"reach": "controls/reach/value"}}}),
+                formula_wall(),
             ]
         };
-        let reached = [1.0, 11.0].map(|reach| walls(reach).map(|wall| farthest(wall, reach)));
+        let reached = [1.0, 11.0].map(|reach| walls(reach).map(|wall| reaches(wall, reach)));
         assert_eq!(reached, [[1.0; 4], [11.0; 4]]);
+    }
+
+    fn formula_wall() -> Value {
+        json!({"kind": "surface@1", "params": {"u": [0, 1], "v": [0, 1], "max": [4, 4],
+            "fn": {"x": "u * reach", "y": "0.1 * v", "z": "0"},
+            "vars": {"reach": "controls/reach/value"},
+            "paint": {"fill": {"role": "block"}}}})
+    }
+
+    #[test]
+    fn an_edit_to_what_carries_props_drives_or_sets_a_surface_moves_where_its_particles_leave_it() {
+        let carried = |by: &str| {
+            let group = json!({"kind": "group@1", "params": {}, "at": {"pos": [0, 0, 0]}});
+            let mut items = json!({"low": group, "high": group, "anvil": block(0.0, 0.8)});
+            items["anvil"]["parent"] = json!(by);
+            let lift = json!({"target": "items/high/at/pos/1", "type": "f32", "keys": {
+                "k0": {"t": "0s", "value": 0, "interp": "linear"},
+                "k1": {"t": "1s", "value": 5, "interp": "linear"}}});
+            filings_off("anvil", items, json!({"channels": {"lift": lift}}))
+        };
+        let propped = |table: f64| {
+            let mut items = json!({"table": block(0.0, table), "anvil": block(0.0, 0.8)});
+            items["anvil"]["at"]["pos"][1] = json!(4);
+            let rest = json!({"owner": "anvil", "kind": "rest_on", "on": "table"});
+            filings_off("anvil", items, json!({"constraints": {"rest": rest}}))
+        };
+        let driven = |lead: f64| {
+            let items = json!({"lead": block(lead, 0.8), "anvil": block(0.0, 0.8)});
+            let after = json!({"target": "items/anvil/at/pos/0", "expr": "x",
+                "vars": {"x": "items/lead/at/pos/0"}});
+            filings_off("anvil", items, json!({"drivers": {"after": after}}))
+        };
+        let set = |picks: Value| {
+            let reach =
+                json!({"kind": "slider", "class": "document", "range": [0, 20], "default": 1});
+            let sections = json!({"controls": {"reach": reach}, "track": picks});
+            filings_off("wall", json!({"wall": formula_wall()}), sections)
+        };
+        let edits = [
+            [carried("low"), carried("high")],
+            [propped(1.2), propped(5.2)],
+            [driven(0.0), driven(10.0)],
+            [
+                set(json!([])),
+                set(json!([{"t": 0, "control": "reach", "value": 11}])),
+            ],
+        ];
+        assert_eq!(
+            edits.map(|edit| edit.map(|doc| farthest(&doc))),
+            [
+                [[0.0, 0.0], [0.0, 5.0]],
+                [[0.0, 1.0], [0.0, 3.0]],
+                [[0.0, 0.0], [10.0, 0.0]],
+                [[1.0, 0.0], [11.0, 0.0]]
+            ]
+        );
+    }
+
+    #[test]
+    fn an_edit_to_a_surfaces_items_a_frames_length_or_a_prototypes_size_is_drawn_with() {
+        let scrap = |id: &str| {
+            let sections = json!({"collections": {"scrap": {"members": [id]}}});
+            let doc = filings_off("scrap", json!({id: block(0.0, 0.8)}), sections);
+            let held = drawn_with(&doc, "filings", 0);
+            held.0.surface.as_ref().expect("a surface").members.clone()
+        };
+        assert_eq!(
+            [scrap("anvil"), scrap("twin")],
+            ["anvil", "twin"].map(|id| vec![(id.to_string(), 0)])
+        );
+        let goes_off = |frames_a_second: u32| {
+            let sections = json!({"transport": {"span": "2s", "frame_rate": frames_a_second}});
+            let mut doc = filings_off("", json!({}), sections);
+            doc["items"]["filings"]["params"]["emit"]["shape"] = json!("point");
+            let held = drawn_with(&doc, "filings", 0);
+            held.0.bursts.as_ref().expect("bursts").rows[0].t
+        };
+        assert_eq!([goes_off(60), goes_off(120)], [1.0, 0.5]);
+        let streaks = |long: f64| {
+            let mut chip = block(0.0, 0.1);
+            chip["params"]["size"][2] = json!(long);
+            let mut doc = filings_off("", json!({"chip": chip}), json!({}));
+            doc["items"]["filings"]["params"]["emit"]["shape"] = json!("point");
+            doc["items"]["filings"]["params"]["draw"] = json!({"mesh": {"of": ["chip"],
+                "orient": "velocity", "stretch": {"shutter": 0.1}}});
+            (drawn_with(&doc, "filings", 0).0.lengths[0] * 1e6).round() / 1e6
+        };
+        assert_eq!([streaks(0.5), streaks(0.75)], [0.5, 0.75]);
     }
 }
