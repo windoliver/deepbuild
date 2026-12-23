@@ -2,7 +2,7 @@
   "crates/deep-show/build.rs": 23,
   "crates/deep-show/src/access.rs": 21,
   "crates/deep-show/src/answer.rs": 7,
-  "crates/deep-show/src/ask.rs": 47,
+  "crates/deep-show/src/ask.rs": 46,
   "crates/deep-show/src/audio.rs": 75,
   "crates/deep-show/src/bake.rs": 30,
   "crates/deep-show/src/canvas_side.rs": 65,

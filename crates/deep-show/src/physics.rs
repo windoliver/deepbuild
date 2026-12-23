@@ -821,15 +821,27 @@ impl Hub<'_> {
     /// what a 3D frame or a 3D mode draws, so each item stands where the session's frame at the
     /// same time puts it, as `eval` reads it.
     pub(crate) fn with_outputs(&self, doc: &str, document: &Value) -> Value {
-        let mut out = document.clone();
-        let form = self.forms.get(doc);
-        for key in OUTPUTS {
-            if let (Some(held), Some(map)) = (form.and_then(|f| f.get(key)), out.as_object_mut()) {
-                map.insert(key.into(), held.clone());
-            }
-        }
-        out
+        with_outputs_of(self.forms.get(doc), document)
     }
+
+    pub(crate) fn with_own_outputs(&self, doc: &str, document: &Value) -> Value {
+        let mut form = self.drawn_of(document).0;
+        let track = self.track_json(doc);
+        if !track.is_empty() {
+            form["track"] = track.into();
+        }
+        with_outputs_of(self.baked_once(&form).as_ref(), document)
+    }
+}
+
+fn with_outputs_of(form: Option<&Value>, document: &Value) -> Value {
+    let mut out = document.clone();
+    for key in OUTPUTS {
+        if let (Some(held), Some(map)) = (form.and_then(|f| f.get(key)), out.as_object_mut()) {
+            map.insert(key.into(), held.clone());
+        }
+    }
+    out
 }
 
 #[cfg(test)]

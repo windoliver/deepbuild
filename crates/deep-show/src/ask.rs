@@ -485,11 +485,12 @@ impl Hub<'_> {
             document = deep_canvas_marks::scene::items_2d(&document, |_| true).into();
         } else if three {
             // A 3D revision is evaluated whole: its materials, cameras and meshes are items too.
-            // The current revision draws each item where its world's outputs put it at `t`, as
-            // deep_show draws it (#2293); an earlier one's worlds were baked into a form no longer
-            // held.
+            // Each item is drawn where its own worlds and programs put it at `t`, as deep_show
+            // draws it (#2293).
             let current = self.rev_at(doc, i64::MAX) == Some(rev);
-            if current && self.adds_outputs(doc) {
+            if !current {
+                document = self.with_own_outputs(doc, &document).into();
+            } else if self.adds_outputs(doc) {
                 document = self.with_outputs(doc, &document).into();
             }
             if current && self.planted(Planted::RenderBackDrawsUnplayed) {

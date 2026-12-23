@@ -13,6 +13,7 @@ struct Views {
     shown: Value,
     read_back: Value,
     bounds: Value,
+    read_back_later: Value,
     window: Value,
 }
 
@@ -28,6 +29,15 @@ fn views(name: &str, document: &Value, program: &[u8]) -> Views {
     };
     let mut shown = with("include", json!(["pixels"]));
     shown["document"] = document.clone();
+    let floor = json!({"id": "floor", "name": "floor", "order": "a1", "kind": "mark.box@1",
+        "params": {"size": [1, 1, 1], "paint": {"fill": {"role": "ink"}}}});
+    let cam = json!({"id": "cam", "name": "cam", "order": "a0", "kind": "camera@1",
+        "params": {"projection": "perspective", "position": [0, 1, 6], "target": [0, 0, 0], "fov": 40}});
+    let mut another = shown.clone();
+    another["document"] = json!({"format": 1, "profile": "scene", "title": "Another", "description": "No program moves it.",
+        "size": size, "seed": 7, "camera": "cam", "transport": {"span": "1s", "frame_rate": [60, 1]},
+        "requires": {"modules": {"scene3d": "^1"}}, "items": {"cam": cam, "floor": floor}});
+    let read_back = json!({"call": "render_back", "session": "sess-alpha", "doc": DOC, "t": HALF_A_SECOND, "rev": 1, "size": size});
     let scenario = json!({
         "evidence": store.0,
         "sessions": common::alpha(),
@@ -36,21 +46,19 @@ fn views(name: &str, document: &Value, program: &[u8]) -> Views {
         "window": size,
         "panels": {"main": {"rect": [0, 0, 320, 180]}},
         "docs": {DOC: {"panel": "main"}},
-        "calls": [
-            shown,
-            {"call": "render_back", "session": "sess-alpha", "doc": DOC, "t": HALF_A_SECOND, "rev": 1, "size": size},
-            with("mode", json!("bounds")),
-        ],
+        "calls": [shown, read_back, with("mode", json!("bounds")), another, read_back, shown],
         "out": store.0.join("window.png"),
         "t": HALF_A_SECOND,
     });
     let mut window = common::answer(&mut common::deep_show("screen"), &scenario);
     let mut reply = |i: usize| window["replies"][i].take();
-    let [shown, read_back, bounds] = [0, 1, 2].map(&mut reply);
+    let [shown, read_back, bounds, another, read_back_later] = [0, 1, 2, 3, 4].map(&mut reply);
+    assert_eq!(another["outcome"], "presented", "{another}");
     Views {
         shown,
         read_back,
         bounds,
+        read_back_later,
         window,
     }
 }
@@ -75,6 +83,12 @@ fn every_view_of_the_boiler_draws_what_its_program_drives() {
         frame(&seen.shown),
         "read back, the scene is the frame shown: {}",
         seen.read_back
+    );
+    assert_eq!(
+        frame(&seen.read_back_later),
+        frame(&seen.shown),
+        "read back once a second revision is shown: {}",
+        seen.read_back_later
     );
     assert_eq!(seen.bounds["outcome"], "presented", "{}", seen.bounds);
     let undrawn = &seen.window["placeholders"];
@@ -112,8 +126,11 @@ fn every_view_draws_a_sheet_where_its_program_put_it() {
         "31 steps of 5 cm below 2 m: {sheet}"
     );
     let shown = box_of(&seen.shown["visible"], "sheet");
-    let others = [&seen.read_back["visible"], &seen.window["items"]];
-    for (what, rows) in ["read back", "in the window"].into_iter().zip(others) {
+    for (what, rows) in [
+        ("read back", &seen.read_back["visible"]),
+        ("read back later", &seen.read_back_later["visible"]),
+        ("in the window", &seen.window["items"]),
+    ] {
         let drawn = box_of(rows, "sheet");
         let near = drawn.iter().zip(&shown).all(|(a, b)| (a - b).abs() <= 1.0);
         assert!(
