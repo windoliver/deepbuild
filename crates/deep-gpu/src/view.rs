@@ -496,6 +496,15 @@ impl View {
         Ok(())
     }
 
+    pub fn free_unseen_slots(&mut self) {
+        for (slot, state) in self.ui.states().into_iter().enumerate() {
+            if state == SlotState::Free {
+                self.storage[slot] = None;
+                lock(&self.ui.shown)[slot] = None;
+            }
+        }
+    }
+
     /// Begins `frame` in a free slot, encodes and submits it; `None` when no slot is free. Never
     /// waits on the GPU.
     pub fn render(&mut self, frame: u64) -> Result<Option<Drawn>, String> {
