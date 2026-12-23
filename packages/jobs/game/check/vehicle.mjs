@@ -8,6 +8,7 @@ const ON_AXLE = 0.001;
 const NEAR_HUB = 0.01;
 const MIRRORED = 0.004;
 const BESIDE = 0.05;
+const BESIDE_ORIGIN = 0.01;
 const ASTRAY = 0.05;
 const ACROSS = '0,0,90';
 const PER_M2 = 2500;
@@ -34,10 +35,13 @@ export function unfit(mesh, { wheels, height }) {
   const { name, parts } = partsOf(mesh.json);
   const held = parts.filter(isWheel).length;
   const twice = parts.find((n, i) => parts.indexOf(n) < i);
-  const missing = [...['body', 'glass'].filter((n) => !parts.includes(n)), ...(parts.some(isLight) ? [] : ['light_*']), ...(held === wheels ? [] : [`${wheels} parts wheel_*, where it has ${held}`]), ...(twice ? [`one part ${twice}, where it has ${parts.filter((n) => n === twice).length}`] : [])];
+  const unaddressed = parts.filter((n) => isWheel(n) && /[#/]/.test(n));
+  const missing = [...['body', 'glass'].filter((n) => !parts.includes(n)), ...(parts.some(isLight) ? [] : ['light_*']), ...(held === wheels ? [] : [`${wheels} parts wheel_*, where it has ${held}`]), ...(twice ? [`one part ${twice}, where it has ${parts.filter((n) => n === twice).length}`] : []), ...(unaddressed.length ? [`wheel names without # or /, where it has ${unaddressed.join(' and ')}`] : [])];
   if (missing.length) return ['vehicle.parts', `the asset ${name} has the parts ${parts.join(', ') || 'none'}, and its recipe needs ${missing.join(', and ')}`];
-  const [low, high] = span(mesh.json.scenes[mesh.json.scene ?? 0].nodes.flatMap((root) => evaluate(mesh, root)).flatMap((p) => p.positions), 1);
-  return Math.abs(high - low - height) > 0.02 * height && ['height', `the asset ${name} is ${round(high - low)} m tall, off the recipe's ${height} m by more than 2%`];
+  const [across, [low, high], along] = spans(mesh.json.scenes[mesh.json.scene ?? 0].nodes.flatMap((root) => evaluate(mesh, root)).flatMap((p) => p.positions));
+  if (Math.abs(high - low - height) > 0.02 * height) return ['height', `the asset ${name} is ${round(high - low)} m tall, off the recipe's ${height} m by more than 2%`];
+  const beside = Math.hypot(...[across, along].map(([lo, hi]) => Math.max(lo, -hi, 0)));
+  return beside > BESIDE_ORIGIN && ['pivot', `the asset ${name} stands ${round(beside)} m from its origin`];
 }
 
 function keptAt(level, name) {

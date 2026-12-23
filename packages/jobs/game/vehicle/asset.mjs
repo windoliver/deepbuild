@@ -21,9 +21,10 @@ const mean = (list) => sum(list) / list.length;
 const mm = (x) => Math.round(x * 1e6) / 1e6;
 const totalArea = (faces) => sum(faces.map(areaOf));
 
-const whole = (parts, wheels) => ['body', 'glass'].every((n) => parts.some((p) => p.name === n)) && parts.some((p) => p.name.startsWith('light_')) && parts.filter(isWheel).length === wheels && new Set(parts.map((p) => p.name)).size === parts.length;
+const whole = (parts, wheels) => parts.filter(isWheel).every((p) => !/[#/]/.test(p.name)) && ['body', 'glass'].every((n) => parts.some((p) => p.name === n)) && parts.some((p) => p.name.startsWith('light_')) && parts.filter(isWheel).length === wheels && new Set(parts.map((p) => p.name)).size === parts.length;
 const asTall = (parts, height) => { const [low, high] = span(parts.flatMap(positionsOf), 1); return Math.abs(high - low - height) <= 0.02 * height; };
-const fits = (parts, { wheels, height }) => whole(parts, wheels) && asTall(parts, height);
+const overOrigin = (parts) => [0, 2].every((k) => { const [low, high] = span(parts.flatMap(positionsOf), k); return low <= 0.01 && high >= -0.01; });
+const fits = (parts, { wheels, height }) => whole(parts, wheels) && asTall(parts, height) && overOrigin(parts);
 const keeps = (level) => ({ name }) => (level < 2 ? true : level === 2 ? name !== 'interior' : name !== 'interior' && name !== 'glass' && !name.startsWith('light_'));
 
 const meshesOf = (bytes, what) => { const glb = readGlb(bytes, what); return glb.json.scenes[0].nodes.map((n) => primitivesOf(glb, glb.json.nodes[n].mesh)); };

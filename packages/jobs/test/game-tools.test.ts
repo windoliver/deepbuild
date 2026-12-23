@@ -263,6 +263,15 @@ describe('asset.game makes a car over its triangle budget into a set that keeps 
     expect(judged(made(twice, within(TRIANGLES))).found.map((f) => f.slice(0, 200))).toEqual([expect.stringMatching(/^vehicle\.parts: .*needs one part wheel_0, where it has 2;/)]);
   });
 
+  it('names a car that stands beside its origin and a wheel whose name can\'t be an address, and runs no job on either', () => {
+    const asked = [({ nodes }: Json) => { nodes.find((n) => n.name === 'car')!.translation = [5, 0, 3]; }, ({ nodes }: Json) => { nodes.find((n) => n.name === 'wheel_1')!.name = 'wheel_1#r'; }].map((change) => made(changed(car(), change), within(TRIANGLES)));
+    expect(asked.map(({ chain }) => chain)).toEqual([[], []]);
+    expect(asked.map((one) => judged(one).found.map((f) => f.slice(0, 200)))).toEqual([
+      [expect.stringMatching(/^pivot: .*car stands 4\.272 m from its origin/)],
+      [expect.stringMatching(/^vehicle\.parts: .*needs wheel names without # or \/, where it has wheel_1#r;/)],
+    ]);
+  });
+
   it('names the simplify job when a budget too small for round wheels cuts them', () => {
     expect(judged(made(car(), within([1000, 800, 600, 500]))).found.find((f) => f.startsWith('wheel.pivot'))).toMatch(/comes from simplify on meshoptimizer@1\.3\.1 \(key [0-9a-f]+\), on the input mesh/);
   });
