@@ -5,8 +5,8 @@
   "medium": "3447d7fa33a11ed54151711872370f3d0865071d9cba3196c5008da7a7818eb3",
   "majorant": "procedural",
   "live_mean_log2": -1.055172830177562,
-  "final_mean_log2": 1.8511060747963641,
-  "ev": 2.9062789049739264,
+  "final_mean_log2": 1.8468725202241767,
+  "ev": 2.902045350401739,
   "match_limit_ev": 0.33,
-  "past_limit_ev": 2.5762789049739263
+  "past_limit_ev": 2.572045350401739
 }
