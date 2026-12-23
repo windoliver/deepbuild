@@ -201,15 +201,19 @@ impl Draw {
                 )
                 .map(|scene| (scene, look))
             }
-            _ => deep_play::scene::evaluate_in(
-                stood.as_ref().unwrap_or(doc),
-                p.t(),
-                look,
-                px,
-                &mut self.labels,
-                &read,
-                fills,
-            ),
+            _ => {
+                let doc = stood.as_ref().unwrap_or(doc);
+                deep_play::scene::evaluate_held(
+                    doc,
+                    p.t(),
+                    look,
+                    px,
+                    &mut self.labels,
+                    &read,
+                    fills,
+                    p.program_at(doc, px).as_deref(),
+                )
+            }
         }
         .ok();
         self.memo.get_mut().take_mapped();

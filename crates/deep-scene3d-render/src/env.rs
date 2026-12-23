@@ -9,6 +9,7 @@ use deep_canvas_scene3d::sky::AirSun;
 use deep_canvas_scene3d::sky::{Sky, Source};
 use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
+use deep_gpu::side::{later, Later};
 
 use crate::{bind_group, buffer_entry, pipeline, target};
 use deep_gpu::degradations::Pipelined as _;
@@ -190,7 +191,7 @@ pub struct Cube {
 /// The prefilter's pipeline and the cubes it made.
 pub struct Prefilter {
     layout: wgpu::BindGroupLayout,
-    pipeline: wgpu::RenderPipeline,
+    pipeline: Later<wgpu::RenderPipeline>,
     sampler: wgpu::Sampler,
     /// How many cubes it has prefiltered: one per key change, never one a frame.
     pub builds: u32,
@@ -271,15 +272,20 @@ impl Prefilter {
             bind_group_layouts: &[Some(&layout)],
             immediate_size: 0,
         });
-        let pipeline = pipeline(
-            d,
-            "scene3d env prefilter",
-            Some(&pl),
-            &module,
-            ("vs", &[]),
-            Some(("fs", &[target(FORMAT, None)])),
-            None,
-        );
+        let pipeline = later({
+            let d = d.clone();
+            move || {
+                pipeline(
+                    &d,
+                    "scene3d env prefilter",
+                    Some(&pl),
+                    &module,
+                    ("vs", &[]),
+                    Some(("fs", &[target(FORMAT, None)])),
+                    None,
+                )
+            }
+        });
         let sampler = d.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("scene3d env source"),
             address_mode_u: wgpu::AddressMode::Repeat,
@@ -517,6 +523,13 @@ impl Prefilter {
 
     pub fn layered(device: &Device, cubes: [(Option<&Cube>, u32); 4]) -> Option<wgpu::TextureView> {
         let first = cubes[0].0?;
+        let used = cubes.iter().rposition(|(c, _)| c.is_some())? as u32 + 1;
+        if used == 1 {
+            return Some(first.texture.counted_view(&wgpu::TextureViewDescriptor {
+                dimension: Some(wgpu::TextureViewDimension::CubeArray),
+                ..Default::default()
+            }));
+        }
         let size = first.texture.width();
         let mips = first.texture.mip_level_count();
         let pair = device.device.create_texture(&wgpu::TextureDescriptor {
@@ -524,7 +537,7 @@ impl Prefilter {
             size: wgpu::Extent3d {
                 width: size,
                 height: size,
-                depth_or_array_layers: 24,
+                depth_or_array_layers: 6 * used,
             },
             mip_level_count: mips,
             sample_count: 1,
