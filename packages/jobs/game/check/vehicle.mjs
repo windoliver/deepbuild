@@ -1,4 +1,4 @@
-import { faces, local, point, samplesOf, surface, worlds } from './evaluate.mjs';
+import { evaluate, faces, local, point, samplesOf, surface, worlds } from './evaluate.mjs';
 import { physics } from './wasm.mjs';
 
 const GRAVITY = 9.81;
@@ -20,16 +20,21 @@ const isWheel = (name) => /^wheel_/.test(name);
 const isLight = (name) => /^light_/.test(name);
 
 function partsOf({ nodes, scenes, scene = 0 }) {
+  const draws = (n) => nodes[n].mesh !== undefined || (nodes[n].children ?? []).some(draws);
+  const held = ({ children = [] }) => children.filter(draws);
   let top = { name: 'asset', children: scenes[scene].nodes };
-  while (top.children?.length === 1 && nodes[top.children[0]].children && nodes[top.children[0]].mesh === undefined) top = nodes[top.children[0]];
-  return { name: top.name, parts: (top.children ?? []).map((n) => nodes[n].name ?? `node ${n}`) };
+  while (held(top).length === 1 && nodes[held(top)[0]].mesh === undefined) top = nodes[held(top)[0]];
+  return { name: top.name, parts: held(top).map((n) => nodes[n].name ?? `node ${n}`) };
 }
 
-export function lacking(mesh, wheels) {
+export function unfit(mesh, { wheels, height }) {
   const { name, parts } = partsOf(mesh.json);
   const held = parts.filter(isWheel).length;
-  const missing = [...['body', 'glass'].filter((n) => !parts.includes(n)), ...(parts.some(isLight) ? [] : ['light_*']), ...(held === wheels ? [] : [`${wheels} parts wheel_*, where it has ${held}`])];
-  return missing.length ? `the asset ${name} has the parts ${parts.join(', ') || 'none'}, and its recipe needs ${missing.join(', and ')}` : null;
+  const twice = parts.find((n, i) => parts.indexOf(n) < i);
+  const missing = [...['body', 'glass'].filter((n) => !parts.includes(n)), ...(parts.some(isLight) ? [] : ['light_*']), ...(held === wheels ? [] : [`${wheels} parts wheel_*, where it has ${held}`]), ...(twice ? [`one part ${twice}, where it has ${parts.filter((n) => n === twice).length}`] : [])];
+  if (missing.length) return ['vehicle.parts', `the asset ${name} has the parts ${parts.join(', ') || 'none'}, and its recipe needs ${missing.join(', and ')}`];
+  const [low, high] = span(mesh.json.scenes[mesh.json.scene ?? 0].nodes.flatMap((root) => evaluate(mesh, root)).flatMap((p) => p.positions), 1);
+  return Math.abs(high - low - height) > 0.02 * height && ['height', `the asset ${name} is ${round(high - low)} m tall, off the recipe's ${height} m by more than 2%`];
 }
 
 function keptAt(level, name) {

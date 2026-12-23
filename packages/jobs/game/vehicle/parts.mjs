@@ -1,4 +1,4 @@
-import { primitivesOf, readGlb } from './glb.mjs';
+import { primitivesOf, readGlb, Refused } from './glb.mjs';
 
 const TURNS = { '+z': (v) => v, '-z': ([x, y, z]) => [-x, y, -z], '+x': ([x, y, z]) => [-z, y, x], '-x': ([x, y, z]) => [z, y, -x] };
 export const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -37,17 +37,23 @@ export function partsOf(bytes, forward) {
   const glb = readGlb(bytes, 'the mesh');
   const nodes = glb.json.nodes ?? [];
   const turn = TURNS[forward];
-  let top = { name: 'asset', children: glb.json.scenes?.[glb.json.scene ?? 0]?.nodes ?? [] };
+  const packed = glb.json.extensionsRequired?.find((name) => name.endsWith('_compression'));
+  if (packed) throw new Refused(`the mesh is packed with ${packed}; write it uncompressed first`);
+  const strips = nodes.find(({ mesh }) => glb.json.meshes?.[mesh]?.primitives.some(({ mode = 4 }) => mode !== 4));
+  if (strips) throw new Refused(`the node ${strips.name} draws a primitive that isn't a triangle list; write its faces as single triangles first`);
+  const draws = (n) => nodes[n].mesh !== undefined || (nodes[n].children ?? []).some(draws);
+  const held = ({ children = [] }) => children.filter(draws);
+  let top = { name: 'asset', children: glb.json.scenes?.[glb.json.scene ?? 0]?.nodes };
   let frame = frameOf({});
-  while (top.children?.length === 1 && nodes[top.children[0]].mesh === undefined) {
-    top = nodes[top.children[0]];
+  while (held(top).length === 1 && nodes[held(top)[0]].mesh === undefined) {
+    top = nodes[held(top)[0]];
     frame = under(frame, frameOf(top));
   }
   const drawn = (n, outer) => {
     const own = under(outer, frameOf(nodes[n]));
     return [...(nodes[n].mesh === undefined ? [] : primitivesOf(glb, nodes[n].mesh).map((p) => moved(p, own, turn))), ...(nodes[n].children ?? []).flatMap((c) => drawn(c, own))];
   };
-  const parts = (top.children ?? []).map((n) => ({ name: nodes[n].name ?? `node ${n}`, at: turn(under(frame, frameOf(nodes[n])).at), primitives: drawn(n, frame) }));
+  const parts = held(top).map((n) => ({ name: nodes[n].name ?? `node ${n}`, at: turn(under(frame, frameOf(nodes[n])).at), primitives: drawn(n, frame) }));
   const [ground] = span(parts.flatMap(positionsOf), 1);
   const stood = ([x, y, z]) => [x, y - ground, z];
   return {

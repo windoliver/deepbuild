@@ -2,6 +2,8 @@ import { primitivesOf, readGlb, serve, writeGlb } from './glb.mjs';
 import { cross, dot, span } from './parts.mjs';
 
 const BEND = Math.cos((38 * Math.PI) / 180);
+const STEEP = 0.1;
+const SMALL = 0.001;
 const HAIR = 1 / 64;
 const AXES = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
 const TURNS = Array.from({ length: 45 }, (_, k) => (k * Math.PI) / 90);
@@ -19,12 +21,37 @@ function patchesOf(faces) {
   const size = turned.map((n) => Math.hypot(...n));
   const facing = turned.map(unit);
   const free = new Set(faces.map((_, f) => f).sort((a, b) => size[b] - size[a]));
-  return Array.from(free, (seed) => {
+  const patches = Array.from(free, (seed) => {
     const own = [seed];
     free.delete(seed);
     for (const f of own) for (const edge of edges[f]) for (const g of beside.get(edge)) if (dot(facing[g], facing[seed]) >= BEND && free.delete(g)) own.push(g);
-    return flat(own.map((f) => faces[f]), facing[seed], sum(own.map((f) => size[f]))).map((face, k) => ({ f: own[k], face }));
+    return { seed, own };
   });
+  joinSmall(patches, { faces, edges, beside, facing, size });
+  return patches.filter(({ own }) => own.length).map(({ seed, own }) => {
+    own.sort((a, b) => a - b);
+    const laid = flat(own.map((f) => faces[f]), facing[seed], sum(own.map((f) => size[f])));
+    const points = laid.flat();
+    return { own, laid, across: doubled(laid) / Math.max(...boxOf(points)), ends: [0, 1].map((k) => span(points, k)) };
+  }).sort((a, b) => a.own[0] - b.own[0]);
+}
+
+function joinSmall(patches, { faces, edges, beside, facing, size }) {
+  const holder = new Map(patches.flatMap((patch) => patch.own.map((f) => [f, patch])));
+  const sizeOf = new Map(patches.map((patch) => [patch, sum(patch.own.map((f) => size[f]))]));
+  for (const patch of patches.toSorted((a, b) => sizeOf.get(a) - sizeOf.get(b))) {
+    const border = new Map();
+    for (const f of patch.own) edges[f].forEach((edge, k) => {
+      const both = beside.get(edge);
+      const other = both.length === 2 ? holder.get(both.find((g) => g !== f)) : patch;
+      if (other !== patch) border.set(other, (border.get(other) ?? 0) + Math.hypot(...faces[f][k].map((x, i) => x - faces[f][(k + 1) % 3][i])));
+    });
+    const takes = (other) => sizeOf.get(patch) <= SMALL * sizeOf.get(other) && patch.own.every((f) => dot(facing[f], facing[other.seed]) >= STEEP);
+    const [into] = [...border.keys()].filter(takes).sort((a, b) => border.get(b) - border.get(a));
+    if (!into) continue;
+    for (const f of patch.own) holder.set(f, into);
+    into.own.push(...patch.own.splice(0));
+  }
 }
 
 function flat(faces, out, size) {
@@ -37,9 +64,9 @@ function flat(faces, out, size) {
   return faces.map((_, k) => best.at.slice(3 * k, 3 * k + 3));
 }
 
-function extent(boxes, density, padding) {
+function extent(boxes, padding) {
   const gap = padding + HAIR;
-  const rows = boxes.map((box) => box.map((x) => x * density)).sort((a, b) => b[1] - a[1]);
+  const rows = boxes.sort((a, b) => b[1] - a[1]);
   const width = rows.reduce((m, [w]) => Math.max(m, w), Math.sqrt(sum(rows.map(([w, h]) => (w + gap) * (h + gap)))));
   let [x, y, tall, far] = [padding / 2, padding / 2, 0, 0];
   for (const [w, h] of rows) {
@@ -52,21 +79,31 @@ function extent(boxes, density, padding) {
 
 await serve(({ texel_density: density, resolution, padding }, { mesh }) => {
   const parts = primitivesOf(readGlb(mesh, 'the mesh'), 0).map(({ attributes: { POSITION: at }, order }) => patchesOf(Array.from({ length: order.length / 3 }, (_, f) => [0, 1, 2].map((k) => at[order[3 * f + k]]))));
-  const boxes = parts.flat().map((patch) => boxOf(patch.flatMap(({ face }) => face)));
+  const thin = ({ across }, by) => across * density * by < HAIR;
+  const boxIn = (by) => ({ laid: [first], ends }) => {
+    const written = (x) => Math.fround(x * by);
+    const area = Math.abs(doubled([first.map((p) => p.map(written))]));
+    const upright = [1, area * (1 / area)];
+    return ends.map((end, k) => {
+      const [lo, hi] = end.map((x) => (written(x) - written(first[0][k])) * upright[k] * density);
+      return hi - lo;
+    });
+  };
+  const boxes = (by) => parts.flat().filter((patch) => !thin(patch, by)).map(boxIn(by));
   let by = 1;
-  while (by > 1 / 16 && extent(boxes, density * by, padding) > 0.99 * resolution) by *= 0.98;
+  while (by > 1 / 16 && extent(boxes(by), padding) > resolution) by *= 0.98;
   let laid = 0;
   return { mesh: writeGlb([{ name: 'flat', primitives: parts.map((patches) => {
     const at = new Map();
     const order = [];
     for (const patch of patches) {
-      const thin = (doubled(patch.map(({ face }) => face)) / Math.max(...boxes[laid])) * density * by < HAIR;
+      const scale = thin(patch, by) ? 0 : by;
       laid += 1;
-      for (const { f, face } of patch) face.forEach((p, k) => {
+      patch.laid.forEach((face, i) => face.forEach((p, k) => {
         const key = `${laid} ${p}`;
-        if (!at.has(key)) at.set(key, { index: at.size, p: [...p.map((x) => (thin ? 0 : x * by)), laid] });
-        order[3 * f + k] = at.get(key).index;
-      });
+        if (!at.has(key)) at.set(key, { index: at.size, p: [...p.map((x) => x * scale), laid] });
+        order[3 * patch.own[i] + k] = at.get(key).index;
+      }));
     }
     return { attributes: { POSITION: [...at.values()].map(({ p }) => p) }, order };
   }) }]) };

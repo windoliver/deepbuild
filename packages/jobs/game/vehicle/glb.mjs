@@ -24,10 +24,12 @@ function values({ json, bin }, index) {
   }));
 }
 
-export const primitivesOf = (glb, mesh) => glb.json.meshes[mesh].primitives.filter((p) => (p.mode ?? 4) === 4).map((p) => {
+export const primitivesOf = (glb, mesh) => glb.json.meshes[mesh].primitives.map((p) => {
   const attributes = Object.fromEntries(Object.entries(p.attributes).filter(([name]) => READ.test(name)).map(([name, i]) => [name, values(glb, i)]));
   return { material: p.material, attributes, order: p.indices === undefined ? attributes.POSITION.map((_, i) => i) : values(glb, p.indices).map(([i]) => i) };
 });
+
+const extensionsIn = (value) => Object.entries(Object(value)).flatMap(([key, held]) => [...(key === 'extensions' ? Object.keys(held) : []), ...(typeof held === 'object' ? extensionsIn(held) : [])]);
 
 export function writeGlb(roots, source) {
   const json = { asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [] }], nodes: [], meshes: [], accessors: [], bufferViews: [], buffers: [] };
@@ -55,6 +57,9 @@ export function writeGlb(roots, source) {
   };
   json.scenes[0].nodes = roots.map(node);
   for (const kind of source ? ['materials', 'textures', 'samplers', 'images'] : []) if (source.json[kind]?.length) json[kind] = source.json[kind];
+  const used = [...new Set(extensionsIn([json.materials, json.textures, json.samplers, json.images]))];
+  const required = used.filter((name) => source.json.extensionsRequired?.includes(name));
+  Object.assign(json, used.length && { extensionsUsed: used }, required.length && { extensionsRequired: required });
   json.images = json.images?.map((image) => {
     if (image.bufferView === undefined) return image;
     const { byteOffset = 0, byteLength } = source.json.bufferViews[image.bufferView];

@@ -18,9 +18,12 @@ export function readGlb(bytes, what) {
   return { json, bin };
 }
 
+const extensionsIn = (value) => Object.entries(Object(value)).flatMap(([key, held]) => [...(key === 'extensions' ? Object.keys(held) : []), ...(typeof held === 'object' ? extensionsIn(held) : [])]);
+
 export function writeGlb(json, bin) {
   const pad = (buf, fill) => Buffer.concat([buf, Buffer.alloc((4 - (buf.length % 4)) % 4, fill)]);
-  const text = pad(Buffer.from(JSON.stringify(json), 'utf8'), 0x20);
+  const used = new Set([...(json.extensionsUsed ?? []), ...extensionsIn([json.materials, json.textures, json.samplers, json.images])]);
+  const text = pad(Buffer.from(JSON.stringify({ ...json, ...(used.size && { extensionsUsed: [...used] }) }), 'utf8'), 0x20);
   const data = pad(Buffer.from(bin), 0);
   const head = Buffer.alloc(12);
   head.writeUInt32LE(MAGIC, 0);

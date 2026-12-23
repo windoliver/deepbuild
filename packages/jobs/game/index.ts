@@ -46,7 +46,7 @@ const expected = (name: string) => readFileSync(new URL(`./fixtures/${name}`, im
 const { texel_density: density, resolution, padding } = SET.properties.unwrap.properties;
 const PART_JOBS = [
   {
-    kind: 'parts.join', entry: 'join.mjs', params: { type: 'object', properties: { forward: SET.properties.forward }, additionalProperties: false }, inputs: { mesh: GLB },
+    kind: 'parts.join', entry: 'join.mjs', params: { type: 'object', properties: { forward: SET.properties.forward, triangles: { type: 'integer', minimum: 1 } }, additionalProperties: false }, inputs: { mesh: GLB, lods: GLB },
     fixtures: [{ name: 'car', params: {}, inputs: { mesh: fixture('car.glb') }, expect: { mesh: fixture('car-joined.glb') } }],
   },
   {
