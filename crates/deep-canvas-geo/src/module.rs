@@ -167,7 +167,8 @@ fn log_spikes() -> Value {
         "cam": {"kind": "camera@1", "params": {"projection": "orthographic", "position": [0, 300, 1],
                 "target": [0, 0, 0], "view_width": 320, "near": 1, "far": 1000}},
         "map": {"kind": "projection@1", "at": {"pos": [0, 0, 0]}, "params": {
-                "kind": "equirectangular", "center": [0, 0], "scale": 1, "placement": "plane"}},
+                "kind": "equirectangular", "center": [0, 0], "scale": 1,
+                "placement": {"sphere": {"radius": 100}}}},
         "people": {"kind": "scale@1", "params": {"type": "log", "domain": [1, 1000], "range": [0, 50]}},
         "spikes": {"kind": "marks@1", "params": {"mark": "box", "n": 2, "key": "place",
                 "columns": {"place": {"dtype": "str", "len": 2, "data": ["hamlet", "town"]},
@@ -182,9 +183,9 @@ fn log_spikes() -> Value {
         item["name"] = json!(id);
         item["order"] = json!(format!("a{i}"));
     }
-    json!({"format": 1, "id": "geo-log-spikes", "profile": "scene", "title": "The geo module's fixture geo-log-spikes",
+    json!({"format": 1, "id": "geo-log-spikes", "profile": "figure", "title": "The geo module's fixture geo-log-spikes",
         "description": "Spikes of people per place on a height scale that isn't linear from zero.",
-        "size": [320, 200], "camera": "cam", "transport": {"span": "1s"},
+        "size": [320, 200], "camera": "cam",
         "requires": {"modules": {"scene3d": "^1", "marks2d": "^1", "geo": "^1"}},
         "items": items})
 }
