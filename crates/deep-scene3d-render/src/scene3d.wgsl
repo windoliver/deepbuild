@@ -474,7 +474,7 @@ struct MeshOut {
     // Invariant, so a fade's color pass meets its own depth pass exactly (#424).
     @builtin(position) @invariant pos: vec4<f32>,
     @location(0) normal: vec3<f32>,
-    @location(1) @interpolate(flat) color: u32,
+    @location(1) @interpolate(perspective, centroid) covered: vec3<f32>,
     @location(2) @interpolate(flat) pick: u32,
     @location(3) world: vec3<f32>,
     @location(4) @interpolate(flat) flags: u32,
@@ -489,11 +489,11 @@ struct MeshOut {
     @location(10) uv: vec4<f32>,
     @location(11) @interpolate(perspective, centroid) tangent: vec4<f32>,
     // Its band's mask inside a margin (#425); and the part's rotation as a unit quaternion's
-    // vector (its w ≥ 0, two 16-bit snorm pairs), which flakes read (#428).
+    // vector (its w ≥ 0, two 16-bit snorm pairs), which flakes read (#428); its packed color.
     @location(14) @interpolate(flat) mask: vec4<u32>,
     // Its normal in its mesh's own space; its material operator's time (f32 bits), seed and the
     // item's opacity (f32 bits), which a material operator reads (#429).
-    @location(12) object_n: vec3<f32>,
+    @location(12) object_n: vec4<f32>,
     @location(13) @interpolate(flat) op: vec4<u32>,
 };
 
@@ -609,7 +609,6 @@ fn mesh_out(p: vec3<f32>, n4: vec4<f32>, e: Element, uv: vec4<f32>, tangent: vec
     let specular = e.specular;
     let op = e.op;
     var out: MeshOut;
-    out.object_n = n;
     out.op = op;
     out.emission = emission;
     // A cast-only level (#425) is drawn inside its surface by its inset, along its normals.
@@ -649,7 +648,8 @@ fn mesh_out(p: vec3<f32>, n4: vec4<f32>, e: Element, uv: vec4<f32>, tangent: vec
         out.pos.z = out.pos.z * select(1.0 - k, 1.0 + k, frame.px.w > 0.5);
     }
     out.normal = cof;
-    out.color = color;
+    out.object_n = vec4<f32>(n, from_eye_along(cof, world));
+    out.covered = world;
     out.pick = pick;
     out.world = world;
     out.flags = flags;
@@ -665,7 +665,7 @@ fn mesh_out(p: vec3<f32>, n4: vec4<f32>, e: Element, uv: vec4<f32>, tangent: vec
     );
     out.uv = uv;
     let part = part_of(c0, c1, c2);
-    out.mask = vec4<u32>(out.mask.x, pack2x16snorm(part.xy), pack2x16snorm(vec2<f32>(part.z, 0.0)), 0u);
+    out.mask = vec4<u32>(out.mask.x, pack2x16snorm(part.xy), pack2x16snorm(vec2<f32>(part.z, 0.0)), color);
     // The tangent moves with the surface (the model matrix, not its inverse transpose); a mirror
     // turns the bitangent over with the winding.
     let tw = vec3<f32>(dot(r0.xyz, tangent.xyz), dot(r1.xyz, tangent.xyz), dot(r2.xyz, tangent.xyz));
@@ -1523,7 +1523,8 @@ fn castano(map: texture_depth_2d_array, uv: vec2<f32>, z: f32, layer: i32, size:
         for (var i = 0; i < 3; i++) {
             let wu = select(select(w2.x, w1.x, i == 1), w0.x, i == 0);
             let u = select(select(u2.x, u1.x, i == 1), u0.x, i == 0);
-            sum += wu * wv * textureSampleCompareLevel(map, shadow_cmp, o + vec2<f32>(u, v) / size, layer, z);
+            let at = o + vec2<f32>(u, v) / size;
+            sum += wu * wv * textureSampleCompareLevel(map, shadow_cmp, at, layer, z + dot(cast_slope, at - uv));
         }
     }
     return sum / 144.0;
@@ -1532,7 +1533,8 @@ fn castano(map: texture_depth_2d_array, uv: vec2<f32>, z: f32, layer: i32, size:
 // The key sun's visibility at `world` from cascade `i`: PCSS (a blocker search, then a disk the
 // penumbra sizes), Castaño's filter, or the share of a 3 × 3 texel neighbourhood that doesn't
 // block it, the point first biased by `curved` (1 outside the cascade).
-fn cascade_lit(i: u32, world: vec3<f32>, n: vec3<f32>, curved: bool, px: vec2<f32>) -> f32 {
+fn cascade_lit(i: u32, place: vec3<f32>, n: vec3<f32>, curved: bool, px: vec2<f32>) -> f32 {
+    let world = off_facet(place, frame.light.xyz, curved, lights.texels[i]);
     if planted(SUN_ACNE) {
         let t = cascade_tap(i, world);
         if !inside_map(t) {
@@ -1542,10 +1544,7 @@ fn cascade_lit(i: u32, world: vec3<f32>, n: vec3<f32>, curved: bool, px: vec2<f3
     }
     // A flat face is biased toward the sun by a texel, and every filter reads each texel against
     // the face's own plane there (#4808, #4858), so the point keeps its place in the map, and a cut
-    // face beside a kept edge isn't shadowed (#424). A smooth-shaded
-    // curved face is pushed along its normal by a texel and a half instead: its facets lie off
-    // the surface its normal describes, steeper to the light than the normal says, and a bias by
-    // the normal's slope draws hatched stripes across the ones that graze the sun (#1297).
+    // face beside a kept edge isn't shadowed (#424).
     let p = world + select(frame.light.xyz, n * 1.5, curved) * lights.texels[i];
     let t = cascade_tap(i, p);
     if !inside_map(t) {
@@ -1924,7 +1923,7 @@ fn direct(in: MeshOut, n: vec3<f32>, s: Surface, spread: f32, curved: bool) -> D
         }
         let li = lights.items[i];
         let only = bitcast<u32>(li.cone.w);
-        if only != 0u && (in.color & only) == 0u {
+        if only != 0u && (in.mask.w & only) == 0u {
             continue;
         }
         if HAS_LIGHT && !catches {
@@ -1997,7 +1996,7 @@ fn direct(in: MeshOut, n: vec3<f32>, s: Surface, spread: f32, curved: bool) -> D
             let f = FILL_LIGHTS + light_grid[at + 2u + k] * FILL_LIGHT_WORDS;
             let w = bitcast<f32>(light_grid[at + 2u + most + k]);
             let only = light_grid[f + 15u];
-            if w <= 0.0 || (only != 0u && (in.color & only) == 0u) || light_grid[f + 26u] != 0u {
+            if w <= 0.0 || (only != 0u && (in.mask.w & only) == 0u) || light_grid[f + 26u] != 0u {
                 continue;
             }
             // Most of a cell's lights end short of any one pixel of it.
@@ -2197,6 +2196,7 @@ fn shade(in0: MeshOut, front: bool, local_n: vec3<f32>, g: array<vec4<f32>, 2>, 
     // never a flat one or a cap (the cascades' bias, #1297).
     let dn = dpdx(in.normal) * dpdx(in.normal) + dpdy(in.normal) * dpdy(in.normal);
     let curved = dn.x + dn.y + dn.z > 1e-10;
+    read_facet(in0, select(n, -n, (in.flags & MATERIAL) != 0u && front == ((in.flags & MIRRORED) != 0u)));
     if (in.flags & MATERIAL) != 0u {
         // Its back faces are culled; a negative determinant turns its winding over.
         if !WHOLE && (front == ((in.flags & MIRRORED) != 0u)) && (in.flags & DOUBLE_SIDED) == 0u {
@@ -2313,7 +2313,7 @@ fn shade(in0: MeshOut, front: bool, local_n: vec3<f32>, g: array<vec4<f32>, 2>, 
         direct = direct * lit_share(in.world, n, curved, in.pos.xy) * contact_at(in.pos.xy);
         tint = sun_tint(in.world, n, curved);
     }
-    let albedo = overlaid_paint(select(paint(in.color), in.tangent.rgb, tinted_by_vertex(in)), in, local_n, n);
+    let albedo = overlaid_paint(select(paint(in.mask.w), in.tangent.rgb, tinted_by_vertex(in)), in, local_n, n);
     if AOV {
         aov_note(albedo, 1.0, select(-n, n, front != ((in.flags & MIRRORED) != 0u)), 0u);
         return targets(vec4<f32>(0.0), 0u);

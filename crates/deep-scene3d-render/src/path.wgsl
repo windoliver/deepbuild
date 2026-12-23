@@ -344,6 +344,7 @@ struct Geo {
     p: vec3<f32>,
     ng: vec3<f32>,
     ns: vec3<f32>,
+    rise: vec3<f32>,
     uv: vec2<f32>,
     tangent: vec3<f32>,
     tint: vec4<f32>,
@@ -359,6 +360,10 @@ fn crease_off(n: vec3<f32>, face: vec3<f32>) -> bool {
 
 fn transform_normal(w2o: mat4x3<f32>, n: vec3<f32>) -> vec3<f32> {
     return normalize(vec3<f32>(dot(w2o[0], n), dot(w2o[1], n), dot(w2o[2], n)));
+}
+
+fn up_to_plane(p: vec3<f32>, at: vec3<f32>, n: vec3<f32>, side: f32) -> vec3<f32> {
+    return n * (min(side * dot(p - at, n), 0.0) * -side / max(dot(n, n), 1e-12));
 }
 
 fn geometry(h: Hit, ray: Ray) -> Geo {
@@ -384,6 +389,11 @@ fn geometry(h: Hit, ray: Ray) -> Geo {
     g.ns = select(g.ng, transform_normal(h.w2o, n_o), dot(n_o, n_o) > 1e-12);
     if dot(g.ns, g.ng) < 0.0 {
         g.ns = -g.ns;
+    }
+    if any(na != nb) || any(nb != nc) {
+        let side = select(-1.0, 1.0, dot(g.ng, ray.d) <= 0.0) * select(-1.0, 1.0, dot(n_o, ng_o) >= 0.0);
+        let rise = up_to_plane(po, pa, na, side) * w.x + up_to_plane(po, pb, nb, side) * w.y + up_to_plane(po, pc, nc, side) * w.z;
+        g.rise = h.o2w * vec4<f32>(rise, 0.0);
     }
     g.uv = vec2<f32>(verts[a * FLOATS + 7u], verts[a * FLOATS + 8u]) * w.x
         + vec2<f32>(verts[b * FLOATS + 7u], verts[b * FLOATS + 8u]) * w.y
@@ -855,7 +865,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, global_sample: u32, next_c
                 let pframe = basis(ray.d);
                 let ul = group_pair(pseed, sample, g0 + 2u);
                 let uc = group_pair(pseed, sample, g0 + 3u);
-                let look = Look(0xffffffffu, eta_scale, false, at_surface(arrived, t));
+                let look = Look(0xffffffffu, eta_scale, false, at_surface(arrived, t), vec3<f32>(0.0));
                 l += beta * next_event(ph, pframe, to_local(pframe, -ray.d), fog.p, -ray.d, look, ul, uc.x, depth, global_sample);
                 let ud = group_pair(pseed, sample, g0);
                 let z = 1.0 - 2.0 * ud.x;
@@ -997,7 +1007,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, global_sample: u32, next_c
             if !delta_only {
                 let ul = group_pair(pseed, sample, g0 + 2u);
                 let uc = group_pair(pseed, sample, g0 + 3u);
-                let look = Look(row.receivers, eta_scale, passes && looked, at_surface(arrived, t));
+                let look = Look(row.receivers, eta_scale, passes && looked, at_surface(arrived, t), select(g.rise, vec3<f32>(0.0), b.fiber));
                 l += beta * next_event(b, frame, wo, p, ng, look, ul, uc.x, depth, global_sample);
             }
             var ud = group_pair(pseed, sample, g0);
@@ -1053,7 +1063,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, global_sample: u32, next_c
                 let out_frame = basis(walk.n);
                 let ul = walk_unit(seed, WALK_STEPS * 2u);
                 let uc = walk_unit(seed, WALK_STEPS * 2u + 1u);
-                let look = Look(row.receivers, eta_scale, false, at_surface(arrived, t));
+                let look = Look(row.receivers, eta_scale, false, at_surface(arrived, t), vec3<f32>(0.0));
                 l += beta * next_event(white_diffuse(), out_frame, vec3<f32>(0.0, 0.0, 1.0), walk.p, walk.n, look, ul, uc.x, depth, global_sample);
                 let c = cosine_sample(walk_unit(seed, WALK_STEPS * 2u + 2u));
                 next_d = out_frame * c;
@@ -1141,6 +1151,7 @@ struct Look {
     eta_scale: f32,
     reached: bool,
     arrived: Arrived,
+    rise: vec3<f32>,
 };
 
 fn at_surface(a: Arrived, t: f32) -> Arrived {
@@ -1214,16 +1225,25 @@ fn next_event(b: Bsdf, frame: mat3x3<f32>, wo: vec3<f32>, p: vec3<f32>, ng: vec3
     if (e.w <= 0.0 && !delta) || all(e.xyz <= vec3<f32>(0.0)) || (look.reached && wi.z < 0.0) {
         return vec3<f32>(0.0);
     }
-    let o = spawn(p, ng, wi_world);
+    var o = spawn(p, ng, wi_world);
+    var toward = wi_world;
+    if wi.z > 0.0 && dot(ng, wi_world) < 0.0 && any(look.rise != vec3<f32>(0.0)) {
+        o = spawn(p + look.rise, ng, ng);
+        if dist < 1e30 {
+            let to = p + wi_world * dist - o;
+            dist = length(to);
+            toward = to / dist;
+        }
+    }
     let into = b.trans > 0.0 && !b.sheet && wi.z < 0.0;
     let enclosed = look.eta_scale * select(1.0, b.eta * b.eta, into) > IN_GLASS;
-    let clear = lit(o, wi_world, dist * 0.9999, mask, depth, sample, look.arrived, TINTS, enclosed);
+    let clear = lit(o, toward, dist * 0.9999, mask, depth, sample, look.arrived, TINTS, enclosed);
     if all(clear.through <= vec3<f32>(0.0)) {
         return vec3<f32>(0.0);
     }
     var tr = 1.0;
     if fog_count() > 0u {
-        tr = fog_transmittance(o, wi_world, min(dist, 1e30), mix32(mix32(bitcast<u32>(u.x), bitcast<u32>(u.y)), depth));
+        tr = fog_transmittance(o, toward, min(dist, 1e30), mix32(mix32(bitcast<u32>(u.x), bitcast<u32>(u.y)), depth));
     }
     var mis = 1.0;
     if !delta && !clear.tinted {

@@ -22,7 +22,7 @@ fn op_geom(in: MeshOut, tangent: vec4<f32>) -> MatGeom {
     let world = normalize(in.normal);
     let toward = cross(frame.right.xyz, frame.up.xyz);
     let view = vec3<f32>(dot(world, frame.right.xyz), dot(world, frame.up.xyz), dot(world, toward));
-    return MatGeom(in.pos, normalize(in.object_n), world, view, in.uv.xy, in.world, tangent, 0.0, 0.5, in.local, normalize(in.object_n));
+    return MatGeom(in.pos, normalize(in.object_n.xyz), world, view, in.uv.xy, in.world, tangent, 0.0, 0.5, in.local, normalize(in.object_n.xyz));
 }
 
 fn run_op_with(in: MeshOut, tangent: vec4<f32>) -> MatOut {

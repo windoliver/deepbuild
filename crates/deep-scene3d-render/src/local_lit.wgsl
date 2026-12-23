@@ -1,12 +1,37 @@
-fn local_lit(l: Local, world: vec3<f32>, n: vec3<f32>, curved: bool, px: vec2<f32>) -> f32 {
-    if l.size.z > 0.5 {
-        return tile_lit(l, world, n, px);
+const LAMP_GRAZES: f32 = 0.02;
+
+fn beside_on_face(l: Local, layer: i32, p: vec3<f32>, step: vec3<f32>) -> Tap {
+    let ahead = local_tap(l, p + step);
+    if ahead.layer == layer {
+        return ahead;
     }
-    let to = world - l.pos.xyz;
+    return local_tap(l, p - step);
+}
+
+fn lamp_depth_slope(l: Local, t: Tap, p: vec3<f32>, n: vec3<f32>, ray: vec3<f32>, reach: f32) -> vec2<f32> {
+    let b = onb(ray);
+    let down = ray / min(dot(n, ray), -LAMP_GRAZES);
+    let q = beside_on_face(l, t.layer, p, (b[0] - down * dot(n, b[0])) * reach);
+    let r = beside_on_face(l, t.layer, p, (b[1] - down * dot(n, b[1])) * reach);
+    let u = q.uv - t.uv;
+    let v = r.uv - t.uv;
+    let det = u.x * v.y - v.x * u.y;
+    if q.layer != t.layer || r.layer != t.layer || abs(det) < 1e-12 {
+        return vec2<f32>(0.0);
+    }
+    return vec2<f32>((q.z - t.z) * v.y - (r.z - t.z) * u.y, u.x * (r.z - t.z) - v.x * (q.z - t.z)) / det;
+}
+
+fn local_lit(l: Local, place: vec3<f32>, n: vec3<f32>, curved: bool, px: vec2<f32>) -> f32 {
+    if l.size.z > 0.5 {
+        return tile_lit(l, place, n, curved, px);
+    }
+    let to = place - l.pos.xyz;
     let dist = max(length(to), 1e-4);
     let ray = to / dist;
     let size = lights.local_size.x;
     let texel = 2.0 * l.info.z * dist / size;
+    let world = off_facet(place, -ray, curved, texel);
     let p = world + select(-ray * (1.0 + 1.5 * min(tan(acos(clamp(dot(n, -ray), 0.05, 1.0))), 4.0)), n * 1.5 - ray, curved) * texel;
     let t = local_tap(l, p);
     if !inside_map(t) {
@@ -15,7 +40,9 @@ fn local_lit(l: Local, world: vec3<f32>, n: vec3<f32>, curved: bool, px: vec2<f3
     let bias = local_bias(l, texel);
     var lit = 1.0;
     if lights.soft.x > 0.5 && lights.soft.x < 1.5 {
+        cast_slope = lamp_depth_slope(l, t, p, n, ray, texel);
         lit = castano(local_maps, t.uv, t.z - bias, t.layer, size);
+        cast_slope = vec2<f32>(0.0);
     } else if lights.soft.x < 0.5 {
         let h = 0.5 / size;
         lit = 0.0;

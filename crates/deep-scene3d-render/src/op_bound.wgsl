@@ -21,6 +21,6 @@ fn mesh_vs(
     var out = mesh_out(p, n, Element(r0, r1, r2, color, pick, flags, tie, emission, base, surface, specular, op), uv, tangent);
     let b = vi * 6u;
     out.local = vec3<f32>(op_bound[b], op_bound[b + 1u], op_bound[b + 2u]);
-    out.object_n = vec3<f32>(op_bound[b + 3u], op_bound[b + 4u], op_bound[b + 5u]);
+    out.object_n = vec4<f32>(op_bound[b + 3u], op_bound[b + 4u], op_bound[b + 5u], out.object_n.w);
     return out;
 }

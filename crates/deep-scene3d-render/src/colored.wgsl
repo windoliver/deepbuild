@@ -118,16 +118,17 @@ fn tint_tap(i: u32, t: Tap) -> vec3<f32> {
     return sum;
 }
 
-fn sun_tint(world: vec3<f32>, n: vec3<f32>, curved: bool) -> vec3<f32> {
+fn sun_tint(place: vec3<f32>, n: vec3<f32>, curved: bool) -> vec3<f32> {
     if !colored_planted(COLORED) {
         return vec3<f32>(1.0);
     }
-    let d = dot(world - lights.view.xyz, lights.forward.xyz);
+    let d = dot(place - lights.view.xyz, lights.forward.xyz);
     for (var i = 0u; i < lights.count.w; i++) {
         if d <= lights.splits[i] {
             let c = clamp(dot(n, frame.light.xyz), 0.05, 1.0);
             let slope = min(sqrt(1.0 - c * c) / c, 4.0);
             let toward = frame.light.xyz * (1.0 + 1.5 * slope);
+            let world = off_facet(place, frame.light.xyz, curved, lights.texels[i]);
             let p = world + select(toward, n * 1.5, curved) * lights.texels[i];
             let t = cascade_tap(i, p);
             if !inside_map(t) {
