@@ -266,6 +266,13 @@ pub struct Reach {
     pub max_penumbra: f64,
 }
 
+pub(crate) fn cascade_layers(scene: &Scene) -> u32 {
+    match &scene.sun {
+        Some(sun) if scene.cascaded() && scene.camera.perspective => sun.cascades.count.clamp(1, 4),
+        _ => 1,
+    }
+}
+
 /// The cascades of a perspective view for a sun shining from `toward`, each fitted on each axis
 /// across the light to the shorter span of its slice's sphere and the casters, grown by a soft
 /// shadow's reach, its center snapped to whole texels of a `size` map in the light's frame, and
