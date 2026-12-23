@@ -180,7 +180,7 @@ fn baked_with_key(
     if let Some(h) = BAKED.lock().unwrap_or_else(|e| e.into_inner()).get(&key) {
         return Ok((key, h.clone()));
     }
-    let (span, moved) = (p.spec.span, &p.moved);
+    let (span, moved) = (p.emits(), &p.moved);
     let b = item::finish(&inputs, &p, &mut |anchor| {
         // #265: the anchors are the document's, whatever frame asks: kept by its hash, so a
         // moving anchor that rekeys the bake each frame never reads its buckets again.

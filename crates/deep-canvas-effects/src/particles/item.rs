@@ -69,6 +69,11 @@ pub struct Prepared<'a> {
 }
 
 impl Prepared<'_> {
+    pub fn emits(&self) -> f64 {
+        let bursts = self.spec.bursts.iter().map(|b| b.t);
+        bursts.fold(self.spec.span, f64::max)
+    }
+
     pub fn inputs<'b>(
         &'b self,
         doc: &'b Value,
@@ -188,11 +193,9 @@ pub fn finish(
     p: &Prepared<'_>,
     anchored: &mut dyn FnMut(&str) -> Result<eval::Anchors, Refusal>,
 ) -> Result<Baked, Refusal> {
-    let mut b = bake::bake(inputs)?;
+    let anchors = p.world.map(anchored).transpose()?;
+    let mut b = bake::bake_with(inputs, anchors)?;
     b.flows = p.flows.clone();
-    if let Some(anchor) = p.world {
-        b.anchors = Some(anchored(anchor)?);
-    }
     Ok(b)
 }
 
@@ -214,7 +217,7 @@ pub fn baked(
         .transpose()?;
     chain.pop();
     let inputs = p.inputs(doc, scene, seed, planted, parent.as_ref());
-    let span = p.spec.span;
+    let span = p.emits();
     finish(&inputs, &p, &mut |anchor| anchors(doc, id, anchor, span))
 }
 

@@ -35,8 +35,13 @@ pub struct Inputs<'a> {
 
 /// The item baked, or the first refusal, naming the item and the field.
 pub fn bake(i: &Inputs<'_>) -> Result<Baked, Refusal> {
+    bake_with(i, None)
+}
+
+pub fn bake_with(i: &Inputs<'_>, anchors: Option<eval::Anchors>) -> Result<Baked, Refusal> {
     let spec = spec::read(i.doc, i.id, i.params)?;
     let mut b = Baked::new(i.id, spec.clone(), i.seed, i.origin);
+    b.anchors = anchors;
     b.curve = i.curve.0.clone();
     b.curve_len = i.curve.1;
     b.planted = i.planted;
@@ -57,7 +62,7 @@ pub fn bake(i: &Inputs<'_>) -> Result<Baked, Refusal> {
     }
     b.births = super::births::Births::of(i.doc, i.id);
     let on = &i.params["emit"]["on"];
-    let mut events = bursts::stated(&spec, i.origin);
+    let mut events = bursts::stated(&spec, |t| b.emitter_at(t));
     let mut bursting = !spec.bursts.is_empty();
     if on.is_object() {
         bursting = true;
@@ -429,5 +434,30 @@ mod tests {
             when_and_where,
             [[0.0, 0.0], [0.25, 0.25], [0.5, 0.5], [0.75, 0.75]]
         );
+    }
+
+    #[test]
+    fn a_stated_burst_in_world_space_stays_where_its_anchor_was_when_it_went_off() {
+        let still = json!({"ballistic": {"velocity": [0, 0, 0], "gravity": [0, 0, 0], "drag": 0}});
+        let mut doc = hall_with_two_droplet_items(Value::Null);
+        doc["channels"] = json!({"slide": {"target": "items/hall/at/pos/0", "type": "f32", "keys": {
+            "k0": {"t": "0s", "value": 0, "interp": "linear"},
+            "k1": {"t": "2s", "value": 2, "interp": "linear"}}}});
+        let look = Look3::read(&neutral_look(&doc)).expect("look");
+        let mut at_1_and_1_5_s = |space: &str, span: f64| {
+            doc["items"]["first"]["params"] = json!({"count": 4, "life": 1, "space": space, "motion": still,
+                "emit": {"shape": "point", "anchor": "hall", "span": span, "bursts": [{"t": 1, "count": 4}]}});
+            [1.0, 1.5].map(|t: f64| {
+                let flicks = (t * 705_600_000.0) as i64;
+                let scene = evaluate(&doc, flicks, &look, &mut Labels::new()).expect("scene");
+                let plain = Planted::default();
+                let b =
+                    item::baked(&doc, &scene, "first", 1, plain, &mut Vec::new()).expect("bake");
+                super::eval::state(&b, 0, t).expect("live").pos[0]
+            })
+        };
+        assert_eq!(at_1_and_1_5_s("world", 2.0), [1.0, 1.0]);
+        assert_eq!(at_1_and_1_5_s("world", 0.5), [1.0, 1.0]);
+        assert_eq!(at_1_and_1_5_s("local", 2.0), [1.0, 1.5]);
     }
 }

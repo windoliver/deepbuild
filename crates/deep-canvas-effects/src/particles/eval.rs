@@ -78,6 +78,10 @@ impl Baked {
         }
     }
 
+    pub(crate) fn emitter_at(&self, born: f64) -> V3 {
+        self.anchors.as_ref().map_or(self.origin, |a| a.at(born))
+    }
+
     pub fn map_bytes(&self) -> u64 {
         let looking_down = self.map.as_ref().map_or(0, |m| m.heights.len() as u64);
         self.maps.as_ref().map_or(0, landmaps::Maps::bytes)
@@ -172,7 +176,7 @@ impl Birth {
             generation,
             born,
             h: hash(&[b.seed, slot, generation]),
-            at: b.anchors.as_ref().map_or(b.origin, |a| a.at(born)),
+            at: b.emitter_at(born),
             push: [0.0; 3],
             age,
         }
