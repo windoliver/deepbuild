@@ -590,7 +590,7 @@ class Hub {
     }
     const answersAnyone = value.method === 'hub.health' || value.method === 'health' || (value.method === 'hub.stop' && !this.installed());
     if (!answersAnyone) await conn.peered;
-    return this.stopping ? undefined : this.method(conn, value);
+    return this.stopping || conn.done ? undefined : this.method(conn, value);
   }
 
   /**

@@ -1,5 +1,6 @@
+import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import { CLI, NODE, allEvents, cleanup, deep, gateProbe, shown, startHub, waitFor, world, type Line, type World } from '../../../tests/acceptance/19/authority/helpers.ts';
@@ -26,6 +27,17 @@ sock.setEncoding('utf8').on('data', (chunk) => {
   }
 });
 sock.write(JSON.stringify({ v: 1, hello: 'cli', token: readFileSync(tokenFile, 'utf8').trim(), ...named }) + '\\n');
+`;
+
+const LEAVES = `import { existsSync, readFileSync } from 'node:fs';
+import net from 'node:net';
+const [socket, tokenFile, asked] = process.argv.slice(1);
+const call = () => {
+  const lines = [{ v: 1, hello: 'cli', token: readFileSync(tokenFile, 'utf8').trim() }, { v: 1, id: 1, method: 'hub.drain', params: { on: true } }];
+  net.connect(socket).on('error', () => setTimeout(call, 5)).write(lines.map((line) => JSON.stringify(line) + '\\n').join(''));
+};
+call();
+setInterval(() => { if (existsSync(asked) && readFileSync(asked, 'utf8').includes(String(process.pid))) process.exit(0); }, 5);
 `;
 
 const BOARD = {
@@ -89,6 +101,21 @@ it.each([['its transcript kept', true], ['its transcript gone', false]])('before
   const drawn = await w.claude.exec(`'${NODE}' '${CLI}' show --doc 01JB6311D00000000000000001 --document '${board}' --json`, w.worktree);
   expect(drawn.code, `deep show after the restart, from agent session ${w.s.id}'s tree: ${shown(drawn)}`).toBe(0);
   expect((await allEvents(w.hub)).filter((e) => e.kind === 'doc.patched').map((e) => e.session)).toEqual([w.s.id]);
+}, 600_000);
+
+it('a command sent to a hub that is starting runs for nobody once its process has ended while the hub asks the system who sent it', async () => {
+  await withHub(async (root, home, hub) => {
+    const [socket, token, slow, asked] = [join(root, 'hub.sock'), join(root, 'control.token'), join(home, 'slow'), join(home, 'asked')];
+    mkdirSync(slow);
+    writeFileSync(join(slow, 'ps'), `#!/bin/sh\necho "$@" >> '${asked}'\nsleep 1\nexec /bin/ps "$@"\n`, { mode: 0o755 });
+    let left: Promise<unknown[]> | undefined;
+    await hub.restart({ PATH: `${slow}:${process.env.PATH}` }, () => {
+      left = once(spawn(NODE, ['--input-type=module', '-e', LEAVES, socket, token, asked], { stdio: 'inherit' }), 'exit');
+    });
+    expect(await left).toEqual([0, null]);
+    const health = await (await client(socket, readFileSync(token, 'utf8').trim()))('hub.health', {});
+    expect(health.drain).toBeUndefined();
+  });
 }, 600_000);
 
 it('a drain taken on a connection the hub greeted while it started is held by the process the OS reports', async () => {
