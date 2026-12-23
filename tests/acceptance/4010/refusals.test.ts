@@ -15,7 +15,7 @@ const SOCKETS = { p: 'vec3<f32>' };
 const VALUE = { value: 'f32' };
 function wornBy(id: string, outermost: string, groups: Record<string, JsonObject>, nsPerPx: number): JsonObject {
   const finish = operator({
-    P: step('position@1'), pattern: call(outermost, { p: 'P' }), faint: step('mul@1', { a: 'pattern.value', b: 0.002 }), shade: step('clamp@1', { x: 'faint', lo: 0, hi: 1 }),
+    place: step('position@1', { space: 'world' }), pattern: call(outermost, { p: 'place' }), faint: step('mul@1', { a: 'pattern.value', b: 0.002 }), shade: step('clamp@1', { x: 'faint', lo: 0, hi: 1 }),
     color: step('compose@1', { x: 'shade', y: 'shade', z: 'shade' }),
   }, { base_color: 'color' }, nsPerPx);
   return sceneDoc(id, SIZE, 'figure', { ...LIT_FACE, ...groups, layered_wear: finish, painted_metal: paintedMetal('layered_wear'), face: faceFillingTheFrame('painted_metal') });
@@ -24,12 +24,13 @@ const sumOf = (terms: string[]): Record<string, JsonObject> => Object.fromEntrie
   const total = (n: number): string => (n === terms.length - 1 ? 'value' : `total_${n}`);
   return [total(k), step('add@1', { a: term, b: k === 0 ? 0 : total(k - 1) })];
 }));
+const callId = (level: number, n: number): string => `calls_${level}${'abc'[n]!}`;
 function nested(depth: number, callsEach: number, cellsInTheDeepest: number): Record<string, JsonObject> {
   return Object.fromEntries(Array.from({ length: depth }, (_, k) => {
     const level = k + 1;
     const parts: [string, JsonObject][] = level === depth
       ? Array.from({ length: cellsInTheDeepest }, (_, n) => [`cell_${n}`, step('voronoi_3d@1', { p: 'p', seed: n + 1, feature: 'f1' })])
-      : Array.from({ length: callsEach }, (_, n) => [`level_${level}_calls_${level + 1}_${n}`, call(`level_${level + 1}`, { p: 'p' })]);
+      : Array.from({ length: callsEach }, (_, n) => [callId(level + 1, n), call(`level_${level + 1}`, { p: 'p' })]);
     return [`level_${level}`, group(SOCKETS, VALUE, { ...Object.fromEntries(parts), ...sumOf(parts.map(([id]) => (level === depth ? id : `${id}.value`))) })];
   }));
 }
@@ -41,7 +42,7 @@ const heavy = (nsPerPx: number): JsonObject => wornBy(`heavy-groups-declaring-${
 function pastTheRules(): string[] {
   return [
     ...notRefused('G1 -> G2 -> G1', check(bin(), dir(), CYCLE), 'op.group_cycle', ['g1_calls_g2', 'g2_calls_g1']),
-    ...notRefused('a group at depth 5', check(bin(), dir(), chain(DEEPEST + 1)), 'op.group_depth', ['level_4_calls_5_0']),
+    ...notRefused('a group at depth 5', check(bin(), dir(), chain(DEEPEST + 1)), 'op.group_depth', [callId(DEEPEST + 1, 0)]),
     ...notAdmitted('a group at depth 4', check(bin(), dir(), chain(DEEPEST))),
   ];
 }

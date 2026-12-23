@@ -9,7 +9,10 @@ edits these files; a dispute goes to this job's blind redraft (AGENTS.md, Proof)
 Read for patterns: `tests/acceptance/4008/` (a raster frame and a final in one run, `live` on the noop backend, the form of
 these files), `4009/`, `178/`, `431/`, `485/` and `4744/` (operators as items, `use@1`). Read at the base for what its calls
 take and answer, never for an expected value: `crates/deep-gpu-layer/src/view3d_args.rs`, `view3d_reply.rs`,
-`crates/deep-canvas/src/steps.rs` and `crates/deep-canvas-effects/src/{check.rs, check/inner.rs, graph.rs, module.rs}`.
+`crates/deep-canvas/src/steps.rs` and `crates/deep-canvas-effects/src/{check.rs, check/inner.rs, graph.rs, module.rs}`; and
+for the redraft below also `check/procedural.rs`, `values.rs`, `emit.rs`, `graph/read.rs`, `crates/deep-canvas/src/{budget.rs,
+cost.rs, document/check.rs}`, `crates/deep-canvas-scene3d/src/{light/slabs.rs, module.rs, passes.rs, spec.rs}`,
+`crates/deep-gpu-layer/src/live.rs` and `tests/acceptance/4009-redraft-fixtures/README.md`.
 
 ## Criteria to tests
 
@@ -71,6 +74,26 @@ design folds and drops after flattening, in every operator: a graph written by h
 - **Where the texts differ.** The issue writes `steps: [step]` and the design `steps: {step ID → step}`: the tests follow the
   design. Criterion 2 gives no code for the budget: the codes are the design's. `op.group_socket_type` is in the issue's
   Fields and in no criterion, so nothing here tests it.
+
+## Redrafted before it landed: fixtures the base check accepts
+
+The first draft's operators would have been refused by rules of the base that have nothing to do with the issue, so no right
+program could have passed. Every step of every fixture was then read once against those rules. The criteria, thresholds,
+planted names and what each test judges are as they were; only `weathered.ts` and `refusals.test.ts` changed.
+
+| First draft | Now | The base's rule |
+|---|---|---|
+| a step named `P` | `place` | a step ID is lowercase letters, digits and `_` (`graph.rs`, `steps`) |
+| `position@1` with no argument | `space: "world"` | position takes `space: world` (`check.rs`) |
+| `weathered.ts`: position goes into the groups as it is | `near_the_face`, position clamped to ±100 m, goes in | position's proven range is all of f32, so `mul@1` by the cells per meter could overflow (`values.rs`, `operator.value`). The part is 6 m wide at the origin, so the clamp changes no pixel |
+| `weathered.ts`: a socket and a step named `scale` | `cells_per_m` | `scale` is one of the argument names read as a literal, so a name given to it isn't bound to a socket or a step (`graph.rs`, `LITERAL_FIELDS`) |
+| `refusals.test.ts`: calls named `level_1_calls_2_0` | `calls_2a` | a step ID has at most 64 characters (`graph.rs`, `ident`), and the design's flattened name of the deepest step, `<call>__<step>` at each level, had 74. It now has 47 |
+
+The depth test expects the refused call by its new name, `calls_5a`. It is the same call: the one in the fourth group that
+reaches the fifth. `refusals.test.ts` gives its groups the position unclamped, since only `voronoi_3d@1` reads it, whose
+range is bounded whatever the point.
+
+This was read, not run: no build has checked or drawn these documents yet.
 
 ## Run them
 
