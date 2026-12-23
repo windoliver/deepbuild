@@ -1,0 +1,267 @@
+#1392's blind acceptance suite at the base 658b8cd64158f2614387fa0854ac6945eecf2e83, run once.
+Machine: Mac17,10 (Apple M5 Max), macOS 27.2, node v26.14.0, under other sessions' load (load average 65 to 194 on 18 cores).
+
+$ node node_modules/typescript/bin/tsc -p tests/acceptance/1392/tsconfig.json
+(no output: the type check passes)
+
+$ PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+    node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/1392 \
+    --testTimeout=600000 --hookTimeout=7200000 --no-file-parallelism
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-1392-fea8df/agent-abdb852dc37d978d3/tests/acceptance/1392
+
+ ❯ ac2-tiles-one-hash.test.ts (2 tests | 2 failed) 2100321ms
+   ❯ AC2 #1392.89db04b9 tiles change nothing in a final (2)
+     × AC2 #1392.89db04b9 a 1080p final at 64 samples, tiled and untiled, gives one frame hash 2100082ms
+     × AC2 #1392.89db04b9 planted seed_from_tile_pixel gives two frame hashes and fails, naming the tiles 237ms
+ ❯ ac6-device-loss.test.ts (2 tests | 2 failed) 29852ms
+   ❯ AC6 #1392.bdafe733 a final that loses its device at frame 100 (2)
+     × AC6 #1392.bdafe733 it leaves no file, and a rerun traces only frames from 100 on 29817ms
+     × AC6 #1392.bdafe733 planted loss_leaves_files_and_drops_frames fails, naming the file left and each frame traced again 33ms
+ ❯ ac3-m1-still.test.ts (2 tests | 1 failed) 10ms
+   ❯ AC3 #1392.d0cdca26 no submission of a 4K still on the M1 nears what the system allows (2)
+     × AC3 #1392.d0cdca26 a 4K still on the M1 holds longest_submission_ms under the limit, as its receipt reports it 7ms
+ ❯ ac4-failing-adapter.test.ts (2 tests | 2 failed) 39973ms
+   ❯ AC4 #1392.1a212417 an adapter that fails any submission over the limit (2)
+     × AC4 #1392.1a212417 the tiled final completes on it, every submission under the limit 39940ms
+     × AC4 #1392.1a212417 planted final_untiled is killed on it, naming the frame 29ms
+ ❯ ac1-spike-limit.test.ts (2 tests | 1 failed) 9ms
+   ❯ AC1 #1392.ce9777d8 the submission limit comes from the spike's readings (2)
+     × AC1 #1392.ce9777d8 the spike's readings are recorded for the M1 and the M3 with a window on screen, and the limit in force is a quarter of the longest submission that survives on both 6ms
+ ❯ ac5-peak-memory.test.ts (2 tests | 2 failed) 13153ms
+   ❯ AC5 #1392.7940b8b0 a final's GPU memory follows its tile, not its frame (2)
+     × AC5 #1392.7940b8b0 the peak at 4K is within 10% of the peak at 1080p, both in tiles of 1,024² 13122ms
+     × AC5 #1392.7940b8b0 planted final_untiled, whose accumulators hold the whole frame, fails 28ms
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 10 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac1-spike-limit.test.ts > AC1 #1392.ce9777d8 the submission limit comes from the spike's readings > AC1 #1392.ce9777d8 the spike's readings are recorded for the M1 and the M3 with a window on screen, and the limit in force is a quarter of the longest submission that survives on both
+AssertionError: BLOCKED: no spike is recorded at docs/spikes/1392/record.json; this is not a pass
+ ❯ blocked helpers.ts:38:10
+     36| }
+     37| export function blocked(reason: string): never {
+     38|   expect.fail(`BLOCKED: ${reason}; this is not a pass`);
+       |          ^
+     39| }
+     40| export function inconclusive(reason: string): never {
+ ❯ settle judges.ts:8:36
+ ❯ ac1-spike-limit.test.ts:12:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/10]⎯
+
+ FAIL  ac2-tiles-one-hash.test.ts > AC2 #1392.89db04b9 tiles change nothing in a final > AC2 #1392.89db04b9 a 1080p final at 64 samples, tiled and untiled, gives one frame hash
+AssertionError: a 1080p final, over 1 MP, is traced in tiles of 1,024²: expected undefined to deeply equal [ 1024, 1024 ]
+
+- Expected:
+[
+  1024,
+  1024,
+]
+
++ Received:
+undefined
+
+ ❯ againstUntiled ac2-tiles-one-hash.test.ts:31:80
+     29| function againstUntiled(planted?: Planted): string[] {
+     30|   const tiled = lightOf(planted, planted ?? 'the tiled final');
+     31|   expect(tiled.tile, 'a 1080p final, over 1 MP, is traced in tiles of …
+       |                                                                                ^
+     32|   const untiled = lightOf('final_untiled', 'the untiled final');
+     33|   expect(untiled.tile, 'the untiled final is traced whole').toEqual(HD…
+ ❯ ac2-tiles-one-hash.test.ts:39:10
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/10]⎯
+
+ FAIL  ac2-tiles-one-hash.test.ts > AC2 #1392.89db04b9 tiles change nothing in a final > AC2 #1392.89db04b9 planted seed_from_tile_pixel gives two frame hashes and fails, naming the tiles
+AssertionError: deep-gpu run --ray-verdicts <tmp>/deep-1392-t1KwjF/run-i8zohG/in/verdicts.json --planted seed_from_tile_pixel exited 2; stdout: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ runGpu helpers.ts:106:26
+    104|   const said = `${name} exited ${r.status ?? r.signal ?? r.error?.mess…
+    105|   if (/"code":"(?:no_device|missing_feature)"/.test(r.stdout ?? '')) b…
+    106|   expect(r.status, said).toBe(0);
+       |                          ^
+    107|   const answer = obj(JSON.parse(r.stdout) as JsonValue, `${name}: the …
+    108|   expect(answer['ok'], `${name} answered: ${shown(answer)}`).toBe(true…
+ ❯ renderFinal helpers.ts:139:19
+ ❯ lightOf ac2-tiles-one-hash.test.ts:11:26
+ ❯ againstUntiled ac2-tiles-one-hash.test.ts:30:17
+ ❯ ac2-tiles-one-hash.test.ts:43:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/10]⎯
+
+ FAIL  ac3-m1-still.test.ts > AC3 #1392.d0cdca26 no submission of a 4K still on the M1 nears what the system allows > AC3 #1392.d0cdca26 a 4K still on the M1 holds longest_submission_ms under the limit, as its receipt reports it
+AssertionError: BLOCKED: the criterion reads a 4K still on an Apple M1, and this is an Apple M5 Max; this is not a pass
+ ❯ blocked helpers.ts:38:10
+     36| }
+     37| export function blocked(reason: string): never {
+     38|   expect.fail(`BLOCKED: ${reason}; this is not a pass`);
+       |          ^
+     39| }
+     40| export function inconclusive(reason: string): never {
+ ❯ settle judges.ts:8:36
+ ❯ ac3-m1-still.test.ts:19:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/10]⎯
+
+ FAIL  ac4-failing-adapter.test.ts > AC4 #1392.1a212417 an adapter that fails any submission over the limit > AC4 #1392.1a212417 the tiled final completes on it, every submission under the limit
+AssertionError: a 2,048² final is traced in tiles of 1,024²: expected undefined to deeply equal [ 1024, 1024 ]
+
+- Expected:
+[
+  1024,
+  1024,
+]
+
++ Received:
+undefined
+
+ ❯ ac4-failing-adapter.test.ts:22:74
+     20|     expect(framesOf(reply, 'the tiled final').map((f) => f['frame']), …
+     21|     const final = finalOf(reply, 'the tiled final');
+     22|     expect(final['tile'], 'a 2,048² final is traced in tiles of 1,024²…
+       |                                                                          ^
+     23|     settle(judgeSubmission(final['longest_submission_ms'], KILLS_OVER_…
+     24|   }, TIMEOUT);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/10]⎯
+
+ FAIL  ac4-failing-adapter.test.ts > AC4 #1392.1a212417 an adapter that fails any submission over the limit > AC4 #1392.1a212417 planted final_untiled is killed on it, naming the frame
+AssertionError: deep-gpu run --ray-verdicts <tmp>/deep-1392-AizI5K/run-jsYhsF/in/verdicts.json --adapters <tmp>/deep-1392-AizI5K/run-jsYhsF/in/adapters.json --planted final_untiled exited 2; stdout: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ runGpu helpers.ts:106:26
+    104|   const said = `${name} exited ${r.status ?? r.signal ?? r.error?.mess…
+    105|   if (/"code":"(?:no_device|missing_feature)"/.test(r.stdout ?? '')) b…
+    106|   expect(r.status, said).toBe(0);
+       |                          ^
+    107|   const answer = obj(JSON.parse(r.stdout) as JsonValue, `${name}: the …
+    108|   expect(answer['ok'], `${name} answered: ${shown(answer)}`).toBe(true…
+ ❯ renderFinal helpers.ts:139:19
+ ❯ finalOnIt ac4-failing-adapter.test.ts:14:10
+ ❯ ac4-failing-adapter.test.ts:27:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/10]⎯
+
+ FAIL  ac5-peak-memory.test.ts > AC5 #1392.7940b8b0 a final's GPU memory follows its tile, not its frame > AC5 #1392.7940b8b0 the peak at 4K is within 10% of the peak at 1080p, both in tiles of 1,024²
+AssertionError: the 1080p final reports the most GPU memory its trace held: undefined: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ peakOf ac5-peak-memory.test.ts:11:121
+      9|   const { reply } = renderFinal(dir(), { size, path: { samples: 2, bat…
+     10|   const bytes = framesOf(reply, what)[0]!['trace_peak_bytes'];
+     11|   expect(typeof bytes === 'number' && bytes > 0, `${what} reports the …
+       |                                                                                                                         ^
+     12|   return { bytes: bytes as number, tile: finalOf(reply, what)['tile'] …
+     13| }
+ ❯ growth ac5-peak-memory.test.ts:15:22
+ ❯ ac5-peak-memory.test.ts:22:12
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/10]⎯
+
+ FAIL  ac5-peak-memory.test.ts > AC5 #1392.7940b8b0 a final's GPU memory follows its tile, not its frame > AC5 #1392.7940b8b0 planted final_untiled, whose accumulators hold the whole frame, fails
+AssertionError: deep-gpu run --ray-verdicts <tmp>/deep-1392-fBvaqe/run-qRVhZ4/in/verdicts.json --planted final_untiled exited 2; stdout: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ runGpu helpers.ts:106:26
+    104|   const said = `${name} exited ${r.status ?? r.signal ?? r.error?.mess…
+    105|   if (/"code":"(?:no_device|missing_feature)"/.test(r.stdout ?? '')) b…
+    106|   expect(r.status, said).toBe(0);
+       |                          ^
+    107|   const answer = obj(JSON.parse(r.stdout) as JsonValue, `${name}: the …
+    108|   expect(answer['ok'], `${name} answered: ${shown(answer)}`).toBe(true…
+ ❯ renderFinal helpers.ts:139:19
+ ❯ peakOf ac5-peak-memory.test.ts:9:21
+ ❯ growth ac5-peak-memory.test.ts:15:22
+ ❯ ac5-peak-memory.test.ts:26:12
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/10]⎯
+
+ FAIL  ac6-device-loss.test.ts > AC6 #1392.bdafe733 a final that loses its device at frame 100 > AC6 #1392.bdafe733 it leaves no file, and a rerun traces only frames from 100 on
+AssertionError: a device lost at frame 100, and the rerun:
+  no device_lost issue names frame 100: {"frames":[{"frame":98,"settled":true,"samples":{"drawn":1,"settling":false},"history":{"mode":"none","shows":2304960000,"window":[],"rendered":[]},"resident":[],"selection":[],"hdr":{"state":"off","headroom":1},"frame_seq":98,"pixel_hash":"9c8f97074b6d948708934e3af66114fc91ebfbb885e7480fa7b7c0f8535f97f0","passes":["scene3d.ao","scene3d.geometry","scene3d.path","scene3d.output"],"final":"4f39f0f1a32d91ce7f20f39bac28beac6bacaf45fea4181702d1b5852535085b","operators":[]},{"frame":99,"settled":true,"samples":{"drawn":1,"settling":false},"history":{"mode":"none","shows":2328480000,"window":[],"rendered":[]},"resident":[],"selection":[],"hdr":{"state":"off","headroom":1},"frame_seq":99,"pixel_hash":"bf11fe83e7796e62522a365d058a9e237bd9d81aea93163dda0a84d7907cdaaa","passes":["scene3d.ao","scene3d.geometry","scene3d.path","scene3d.output"],"final":"b40a568b8d686287c2a594951ddd739194bdc89dac9e0c6
+  the lost export left 02089dd4e39943a0e563604adfa0cc01d54a2cf7d79ffbc775060c5fd90b47e0.png in its out folder
+  the lost export left 4f39f0f1a32d91ce7f20f39bac28beac6bacaf45fea4181702d1b5852535085b.png in its out folder
+  the lost export left 931c515ecf470d30a01d80202edc78dee6b973836d17d8ebacd4c5cd41e6ae4f.png in its out folder
+  the lost export left b40a568b8d686287c2a594951ddd739194bdc89dac9e0c6779f5ee4c36c3816a.png in its out folder
+  the rerun did not trace frame 100
+  the rerun did not trace frame 101: expected [ …(7) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "no device_lost issue names frame 100: {\"frames\":[{\"frame\":98,\"settled\":true,\"samples\":{\"drawn\":1,\"settling\":false},\"history\":{\"mode\":\"none\",\"shows\":2304960000,\"window\":[],\"rendered\":[]},\"resident\":[],\"selection\":[],\"hdr\":{\"state\":\"off\",\"headroom\":1},\"frame_seq\":98,\"pixel_hash\":\"9c8f97074b6d948708934e3af66114fc91ebfbb885e7480fa7b7c0f8535f97f0\",\"passes\":[\"scene3d.ao\",\"scene3d.geometry\",\"scene3d.path\",\"scene3d.output\"],\"final\":\"4f39f0f1a32d91ce7f20f39bac28beac6bacaf45fea4181702d1b5852535085b\",\"operators\":[]},{\"frame\":99,\"settled\":true,\"samples\":{\"drawn\":1,\"settling\":false},\"history\":{\"mode\":\"none\",\"shows\":2328480000,\"window\":[],\"rendered\":[]},\"resident\":[],\"selection\":[],\"hdr\":{\"state\":\"off\",\"headroom\":1},\"frame_seq\":99,\"pixel_hash\":\"bf11fe83e7796e62522a365d058a9e237bd9d81aea93163dda0a84d7907cdaaa\",\"passes\":[\"scene3d.ao\",\"scene3d.geometry\",\"scene3d.path\",\"scene3d.output\"],\"final\":\"b40a568b8d686287c2a594951ddd739194bdc89dac9e0c6",
++   "the lost export left 02089dd4e39943a0e563604adfa0cc01d54a2cf7d79ffbc775060c5fd90b47e0.png in its out folder",
++   "the lost export left 4f39f0f1a32d91ce7f20f39bac28beac6bacaf45fea4181702d1b5852535085b.png in its out folder",
++   "the lost export left 931c515ecf470d30a01d80202edc78dee6b973836d17d8ebacd4c5cd41e6ae4f.png in its out folder",
++   "the lost export left b40a568b8d686287c2a594951ddd739194bdc89dac9e0c6779f5ee4c36c3816a.png in its out folder",
++   "the rerun did not trace frame 100",
++   "the rerun did not trace frame 101",
++ ]
+
+ ❯ none helpers.ts:44:60
+     42| }
+     43| export function none(failures: readonly string[], what: string): void {
+     44|   expect(failures, `${what}:\n  ${failures.join('\n  ')}`).toEqual([]);
+       |                                                            ^
+     45| }
+     46| export function failsNaming(failures: readonly string[], names: readon…
+ ❯ ac6-device-loss.test.ts:28:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/10]⎯
+
+ FAIL  ac6-device-loss.test.ts > AC6 #1392.bdafe733 a final that loses its device at frame 100 > AC6 #1392.bdafe733 planted loss_leaves_files_and_drops_frames fails, naming the file left and each frame traced again
+AssertionError: deep-gpu run --ray-verdicts <tmp>/deep-1392-91JOeh/run-wUmi2b/in/verdicts.json --planted loss_leaves_files_and_drops_frames exited 2; stdout: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ runGpu helpers.ts:106:26
+    104|   const said = `${name} exited ${r.status ?? r.signal ?? r.error?.mess…
+    105|   if (/"code":"(?:no_device|missing_feature)"/.test(r.stdout ?? '')) b…
+    106|   expect(r.status, said).toBe(0);
+       |                          ^
+    107|   const answer = obj(JSON.parse(r.stdout) as JsonValue, `${name}: the …
+    108|   expect(answer['ok'], `${name} answered: ${shown(answer)}`).toBe(true…
+ ❯ renderFinal helpers.ts:139:19
+ ❯ lossAndRerun ac6-device-loss.test.ts:14:16
+ ❯ ac6-device-loss.test.ts:32:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/10]⎯
+
+
+ Test Files  6 failed (6)
+      Tests  10 failed | 2 passed (12)
+   Start at  00:47:30
+   Duration  2193.90s (tests 100%)
+
+exit 1
