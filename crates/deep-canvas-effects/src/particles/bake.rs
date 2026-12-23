@@ -299,10 +299,9 @@ fn at_parent(id: &str, on: &Value, parent: &Baked) -> Result<Vec<Event>, Refusal
     Ok(events)
 }
 
-/// The content key a host keeps a bake by: the item's params, seed and origin, the curve, its
-/// rate's keys, the items it emits on or measures, all they name (not what a world writes live nor
-/// a camera), what moves them (an input or a list only where one of them names it), and every field
-/// a table reads (the occurrence lists, the collections).
+/// The content key a host keeps a bake by: the item's params, seed and origin, the curve, its rate's
+/// keys, the items it emits on or measures and all they name, but cameras and what a world writes
+/// live, what moves them (inputs and lists only where named), and every field a table reads.
 pub fn key(i: &Inputs<'_>, spec: &Spec) -> String {
     let mut h = Hasher::new("particles.bake");
     h.bytes(i.id.as_bytes())
