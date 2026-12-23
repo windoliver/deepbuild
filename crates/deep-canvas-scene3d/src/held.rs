@@ -7,7 +7,9 @@ use deep_canvas::ops::{rad, tan};
 use serde_json::{json, Map, Value};
 
 use crate::lod;
-use crate::scene::{apply, holds_nothing_3d, matmul, turn, Affine3, Camera, Layer3, Refused};
+use crate::scene::{
+    apply, holds_nothing_3d, matmul, turn, Affine3, Camera, Layer3, Refused, Scene, Solid,
+};
 
 const FOV: f64 = 70.0;
 const DEPTH: [f64; 2] = [0.01, 2.0];
@@ -38,6 +40,36 @@ pub struct Lens {
 pub struct Held {
     pub lens: Lens,
     pub layer: Layer3,
+}
+
+impl Layer3 {
+    pub fn ids(&self) -> impl Iterator<Item = &String> {
+        let solids = self.solids.iter().map(|s| &s.id);
+        let lines = self.lines.iter().map(|l| &l.id);
+        let points = self.points.iter().map(|p| &p.id);
+        let labels = self.labels.iter().map(|l| &l.id);
+        let images = self.images.iter().map(|i| &i.id);
+        solids
+            .chain(lines)
+            .chain(points)
+            .chain(labels)
+            .chain(images)
+    }
+}
+
+impl Scene {
+    pub fn every_layer(&self) -> impl Iterator<Item = &Layer3> {
+        self.layers.iter().chain(self.held.iter().map(|h| &h.layer))
+    }
+
+    pub fn every_layer_mut(&mut self) -> impl Iterator<Item = &mut Layer3> {
+        let held = self.held.iter_mut().map(|h| &mut h.layer);
+        self.layers.iter_mut().chain(held)
+    }
+
+    pub fn every_solid(&self) -> impl Iterator<Item = &Solid> {
+        self.every_layer().flat_map(|l| &l.solids)
+    }
 }
 
 pub(crate) fn focal_px(size: [f64; 2], fov: f64) -> f64 {

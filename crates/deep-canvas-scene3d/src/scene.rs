@@ -736,35 +736,7 @@ pub struct Scene {
     pub posed: Vec<Arc<crate::skinning::Posed>>,
 }
 
-impl Layer3 {
-    pub fn ids(&self) -> impl Iterator<Item = &String> {
-        let solids = self.solids.iter().map(|s| &s.id);
-        let lines = self.lines.iter().map(|l| &l.id);
-        let points = self.points.iter().map(|p| &p.id);
-        let labels = self.labels.iter().map(|l| &l.id);
-        let images = self.images.iter().map(|i| &i.id);
-        solids
-            .chain(lines)
-            .chain(points)
-            .chain(labels)
-            .chain(images)
-    }
-}
-
 impl Scene {
-    pub fn every_layer(&self) -> impl Iterator<Item = &Layer3> {
-        self.layers.iter().chain(self.held.iter().map(|h| &h.layer))
-    }
-
-    pub fn every_layer_mut(&mut self) -> impl Iterator<Item = &mut Layer3> {
-        let held = self.held.iter_mut().map(|h| &mut h.layer);
-        self.layers.iter_mut().chain(held)
-    }
-
-    pub fn every_solid(&self) -> impl Iterator<Item = &Solid> {
-        self.every_layer().flat_map(|l| &l.solids)
-    }
-
     /// Cuts the scene by `cutaway` (#424): a view input in session state replaces the
     /// document's, and reaches the solids its `applies_to` names.
     pub fn set_cutaway(&mut self, cutaway: Option<crate::cut::Cutaway>) {
@@ -871,88 +843,11 @@ pub(crate) fn turn(m: &Affine3, d: Vec3) -> Vec3 {
     ]
 }
 
-/// An item's vector `at.pivot`, if it has one (a box-point pivot is the core's to resolve).
-pub(crate) fn pivot_of(item: &Value) -> Option<Vec3> {
-    vec3(item.get("at").and_then(|a| a.get("pivot")))
-}
-
-/// An item's own `at` from the numbers themselves: scale, then rotate about X, Y and Z in turn,
-/// then move to `pos` (Units and axes).
-pub(crate) fn local_of(pos: Vec3, rot: Vec3, sc: Vec3, extra_scale: Vec3) -> Affine3 {
-    let (cx, sx) = (cos(rad(rot[0])), sin(rad(rot[0])));
-    let (cy, sy) = (cos(rad(rot[1])), sin(rad(rot[1])));
-    let (cz, sz) = (cos(rad(rot[2])), sin(rad(rot[2])));
-    // Rz · Ry · Rx
-    let r = [
-        [cz * cy, cz * sy * sx - sz * cx, cz * sy * cx + sz * sx],
-        [sz * cy, sz * sy * sx + cz * cx, sz * sy * cx - cz * sx],
-        [-sy, cy * sx, cy * cx],
-    ];
-    let s = [
-        sc[0] * extra_scale[0],
-        sc[1] * extra_scale[1],
-        sc[2] * extra_scale[2],
-    ];
-    let mut m = [[0.0; 4]; 3];
-    for i in 0..3 {
-        for j in 0..3 {
-            m[i][j] = r[i][j] * s[j];
-        }
-        m[i][3] = pos[i];
-    }
-    m
-}
-
-/// An item's world transform, without its size: its parents' composed over its own, in 3D. The
-/// items carry their own transforms (`Program::evaluate_local`): motion's child-of parenting
-/// turns a child only about z, and composed here again it would add the parent twice.
-fn world(items: &Items<'_>, id: &str) -> Affine3 {
-    world_moved(items, id, None)
-}
-
-pub(crate) fn world_moved(items: &Items<'_>, id: &str, pos: Option<Vec3>) -> Affine3 {
-    if let Some(m) = items.held.get(id) {
-        return *m;
-    }
-    let Some((item, mut m)) = items.placed(id) else {
-        return [
-            [1.0, 0.0, 0.0, 0.0],
-            [0.0, 1.0, 0.0, 0.0],
-            [0.0, 0.0, 1.0, 0.0],
-        ];
-    };
-    if let (Some(p), Some((own, _, _))) = (pos, items.at_of(id)) {
-        (0..3).for_each(|r| m[r][3] += p[r] - own[r]);
-    }
-    if items.holds.ends_chain(id) {
-        return items.holds.in_world(m);
-    }
-    let mut seen: Vec<&str> = Vec::new();
-    let mut at = item.get("parent").and_then(Value::as_str);
-    while let Some(p) = at {
-        if p == id || seen.contains(&p) {
-            break;
-        }
-        let Some((parent, local)) = items.placed(p) else {
-            // #504: a chain that ends on an assembly rides its composed transform (Assembly: its
-            // transform composes before its members').
-            if let Some(a) = items.assemblies.get(p) {
-                m = matmul(a, &m);
-            }
-            break;
-        };
-        m = matmul(&local, &m);
-        if items.holds.ends_chain(p) {
-            return items.holds.in_world(m);
-        }
-        seen.push(p);
-        at = parent.get("parent").and_then(Value::as_str);
-    }
-    m
-}
-
 mod items;
 pub(crate) use items::Items;
+mod placement;
+use placement::world;
+pub(crate) use placement::{anchor_point, local_of, pivot_of, world_moved};
 
 /// Which of a document's `rest_on`s on true shapes a solve takes (#2013; Constraint: rest_on):
 /// all of them, those with both sides still, or those with a side motion moves.
@@ -1146,30 +1041,6 @@ pub(crate) fn lensed(
         code: r.code,
         path: r.path,
     })
-}
-
-/// A world point at t: `ID` the item's origin, `ID#anchor` its named anchor (#468).
-pub(crate) fn anchor_point(items: &Items<'_>, handle: &str) -> Option<Vec3> {
-    let (id, anchor) = match handle.split_once('#') {
-        Some((id, a)) => (id, Some(a)),
-        None => (handle, None),
-    };
-    if !items.contains_key(id) {
-        return None;
-    }
-    let m = world(items, id);
-    let shown = |p| items.holds.shown_at(id, p);
-    match anchor {
-        None => Some(shown(origin(&m))),
-        // The item's anchor `a` (`anchors: {a: {pos, rot}}` in its own space, #506's).
-        Some(a) => {
-            let local = items
-                .get(id)?
-                .pointer(&format!("/anchors/{a}/pos"))
-                .and_then(|v| vec3(Some(v)))?;
-            Some(shown(apply(&m, local)))
-        }
-    }
 }
 
 /// The camera `spec` and `rig` pose under `offsets` on a frame of `size` px, before its near
