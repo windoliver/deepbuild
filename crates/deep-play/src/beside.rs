@@ -1,7 +1,9 @@
+use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use deep_canvas::canon::sha256_hex;
-use deep_canvas_physics::occurrence::step_flicks;
+use deep_canvas_physics::backend::{BodyState, Checkpoint};
+use deep_canvas_physics::occurrence::{step_flicks, Raw};
 use deep_canvas_physics::track::read;
 use deep_logic::driver::Worlds;
 use deep_logic::piece::Piece;
@@ -11,7 +13,7 @@ use deep_physics_rapier::runner::{Live, Run};
 use serde_json::{json, Value};
 
 use crate::derive::{kept, track_of as inputs_of, Fired};
-use crate::worlds::{read_by_items, values_read, Host};
+use crate::worlds::{read_by_items, readings_declared, values_read, Host};
 
 struct One {
     id: String,
@@ -24,10 +26,14 @@ struct One {
     core: Vec<Value>,
     modules_first: bool,
     names: Vec<[String; 3]>,
+    before: Option<(Checkpoint, u64)>,
+    left: Vec<(Vec<Raw>, Vec<BodyState>)>,
 }
 
 pub struct Beside {
     worlds: Vec<One>,
+    outputs: BTreeSet<String>,
+    watched: Option<String>,
 }
 
 fn fired_into(doc: &Value, id: &str) -> bool {
@@ -46,6 +52,12 @@ pub(crate) fn read_by_logic(doc: &Value, list: &str) -> bool {
     })
 }
 
+fn played_with(doc: &Value, id: &str) -> bool {
+    fired_into(doc, id)
+        || read_by_logic(doc, &format!("{id}.occurrences"))
+        || !read_by_items(doc, id).is_empty()
+}
+
 impl Beside {
     pub fn of(doc: &Value, piece: &mut Value) -> Result<Option<Beside>, Value> {
         let ids: Vec<&String> = doc
@@ -53,18 +65,15 @@ impl Beside {
             .and_then(Value::as_object)
             .into_iter()
             .flatten()
-            .filter(|(id, w)| {
-                fired_into(doc, id)
-                    || crate::fires::starts(w).next().is_some()
-                    || read_by_logic(doc, &format!("{id}.occurrences"))
-            })
+            .filter(|(id, w)| crate::fires::starts(w).next().is_some() || played_with(doc, id))
             .map(|(id, _)| id)
             .collect();
         if ids.is_empty() {
             return Ok(None);
         }
         crate::fires::expand(doc, piece).map_err(|i| i.to_json())?;
-        Beside::built(doc, ids, Default::default()).map(Some)
+        let doc = deep_logic::play::with_outputs_unwritten(doc);
+        Beside::built(&doc, ids, Default::default()).map(Some)
     }
 
     fn built(
@@ -97,10 +106,31 @@ impl Beside {
                 fired: Vec::new(),
                 core: Vec::new(),
                 modules_first: false,
-                names: Vec::new(),
+                names: readings_declared(doc, id),
+                before: None,
+                left: Vec::new(),
             });
         }
-        Ok(Beside { worlds })
+        let outputs = worlds.iter().flat_map(|w| w.live.outputs_read()).collect();
+        Ok(Beside {
+            worlds,
+            outputs,
+            watched: None,
+        })
+    }
+
+    pub fn watching(self, world: &str) -> Option<Beside> {
+        let steps_it = self.worlds.iter().any(|w| w.id == world);
+        steps_it.then(|| Beside {
+            watched: Some(world.to_string()),
+            ..self
+        })
+    }
+
+    pub fn each_step_left(&self) -> &[(Vec<Raw>, Vec<BodyState>)] {
+        let mut worlds = self.worlds.iter();
+        let watched = worlds.find(|w| self.watched.as_ref() == Some(&w.id));
+        watched.map_or(&[], |w| &w.left)
     }
 }
 
@@ -115,11 +145,7 @@ pub fn fires(
     let step = piece.items.first()?.step;
     let ids: Vec<&String> = (form.get("worlds")?.as_object()?.iter())
         .map(|(id, _)| id)
-        .filter(|id| {
-            fired_into(form, id)
-                || read_by_logic(form, &format!("{id}.occurrences"))
-                || !read_by_items(form, id).is_empty()
-        })
+        .filter(|id| played_with(form, id))
         .collect();
     let alone = ids.iter().all(|id| read_by_items(form, id).is_empty());
     if alone || crate::slowed::any(form) || piece.items.iter().any(|i| i.step != step) {
@@ -135,7 +161,6 @@ pub fn fires(
         w.core = core.to_vec();
         w.modules_first = host.modules_first;
         w.fired = (host.fired)(form);
-        w.names = read_by_items(form, &w.id);
         w.feed().ok()?;
     }
     let none = &mut Record::default();
@@ -216,7 +241,10 @@ impl One {
 impl Worlds for Beside {
     fn step_to(&mut self, t: i64, fired: &[Value]) -> Result<Vec<(String, i64, Given)>, Value> {
         let mut out = Vec::new();
+        let steps_back = !self.outputs.is_empty();
         for w in &mut self.worlds {
+            w.before = steps_back.then(|| (w.live.checkpoint(), w.live.steps));
+            w.left.clear();
             w.take(fired)?;
             let list = format!("{}.occurrences", w.id);
             if w.live.steps == 0 && t == 0 {
@@ -224,6 +252,9 @@ impl Worlds for Beside {
             }
             while (w.live.steps as i64) * w.h < t {
                 let rows = w.live.step()?;
+                if self.watched.as_ref() == Some(&w.id) {
+                    w.left.push((w.live.raws(), w.live.bodies()));
+                }
                 out.extend(w.reads());
                 let bodies: Vec<&String> = w.bodies.iter().collect();
                 for row in rows.iter().filter(|_| w.read) {
@@ -242,5 +273,23 @@ impl Worlds for Beside {
             b.extend(format!("{}={}\n", w.id, w.live.deep_hash()).into_bytes());
         }
         sha256_hex(&b)
+    }
+
+    fn outputs_read(&self) -> BTreeSet<String> {
+        self.outputs.clone()
+    }
+
+    fn write_outputs(&mut self, t: i64, outputs: &[(String, Vec<Value>)]) -> Result<(), Value> {
+        let mut worlds = self.worlds.iter_mut();
+        worlds.try_for_each(|w| w.live.write_outputs(t, outputs))
+    }
+
+    fn step_back(&mut self) -> Result<(), Value> {
+        for w in &mut self.worlds {
+            if let Some((before, steps)) = w.before.take() {
+                w.live.restore(&before, steps)?;
+            }
+        }
+        Ok(())
     }
 }

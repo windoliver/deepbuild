@@ -119,17 +119,23 @@ fn named(form: &Value, id: &str) -> std::collections::BTreeSet<String> {
 }
 
 #[cfg(feature = "logic")]
-pub(crate) fn read_by_items(form: &Value, id: &str) -> Vec<[String; 3]> {
+pub(crate) fn readings_declared(form: &Value, id: &str) -> Vec<[String; 3]> {
     let named = deep_logic::play::world_reads(form)
         .into_iter()
         .filter_map(|n| {
             let (body, read) = n.strip_prefix(id)?.strip_prefix('.')?.rsplit_once('.')?;
-            let place = [n.clone(), body.to_string(), read.to_string()];
-            crate::beside::read_by_logic(form, &n).then_some(place)
+            Some([n.clone(), body.to_string(), read.to_string()])
         });
     let mut names: Vec<[String; 3]> = named.collect();
     names.sort();
     names.dedup();
+    names
+}
+
+#[cfg(feature = "logic")]
+pub(crate) fn read_by_items(form: &Value, id: &str) -> Vec<[String; 3]> {
+    let mut names = readings_declared(form, id);
+    names.retain(|[name, _, _]| crate::beside::read_by_logic(form, name));
     names
 }
 

@@ -7,7 +7,7 @@
 //! step natively, and `time_build`, `time_end` with the wasm32 exports `deep_physics_step` and `deep_physics_note` let a
 //! page time the same steps on its own clock (scripts/physics-budget.mjs). A planted name runs one criterion's wrong
 //! program.
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use crate::planted::Restore;

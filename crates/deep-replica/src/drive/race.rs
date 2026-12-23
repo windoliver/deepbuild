@@ -7,6 +7,7 @@ use super::Plant;
 
 const STILL: f64 = 1.0;
 
+#[derive(Clone)]
 struct Seen {
     s: f64,
     gone: f64,
@@ -16,6 +17,7 @@ struct Seen {
     ram: Value,
 }
 
+#[derive(Clone)]
 pub struct Judge {
     race: Race,
     cars: Vec<Seen>,

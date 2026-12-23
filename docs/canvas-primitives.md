@@ -8070,6 +8070,8 @@ The replica plays a document whose logic declares a race by stepping the race's 
 
 The canvas steps a race from its document too (#6296): `logic.step` takes the line and the cars' world from the document, as the check and the bake do, and each car's `pos`, `yaw` and `speed` from the bake, which keeps them in the form it hands the canvas and the web player.
 
+A playtest and a train copy run a document whose drivers move an item by a logic output (#6318), a race or not. A body that follows such an item stands at each step where the canvas's bake of the same inputs puts it; a document whose logic and world can't agree within a step is refused, naming the outputs.
+
 #### Logic: library interfaces: roads@1
 
 For: a picture of a real place whose streets carry traffic: cars that queue at lights, turn, overtake and leave, and streetcars that stop where the stops are, with the counts a survey gave
