@@ -4,6 +4,7 @@
 mod common;
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use serde_json::{json, Value};
 use sha2::Digest as _;
@@ -22,8 +23,13 @@ fn index() -> Value {
     serde_json::from_slice(&read("gallery.json")).expect("JSON")
 }
 
+static SHOWN: AtomicUsize = AtomicUsize::new(0);
+
 fn show(document: Value) -> Value {
-    let evidence = common::temp("gallery");
+    let evidence = common::temp(&format!(
+        "gallery-{}",
+        SHOWN.fetch_add(1, Ordering::Relaxed)
+    ));
     // #548: the programs the gallery's logic examples run, in the evidence store by their bytes' hash.
     for f in std::fs::read_dir(gallery()).expect("the gallery").flatten() {
         let name = f.file_name().to_string_lossy().into_owned();
