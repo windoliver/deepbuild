@@ -1,9 +1,9 @@
 [
   {
     "name": "castle-after.png",
-    "bytes": 257015,
-    "sha256": "866c24f52341c4568e56a08073aa7f9f81a03369ea64ff9d2df818f2ebc00385",
-    "commit": "fdeae6afd4eabf09cc3eec27dc0699b34c1d9af6"
+    "bytes": 257004,
+    "sha256": "74d1e1b1e8c4a0539caadaec8152cc5228f98a5b41c8c872c9325f4379643cf2",
+    "commit": "3dbd6782c2fa9ae0a7d113a74ac2a64031fe3744"
   },
   {
     "name": "castle-main.png",

@@ -2,14 +2,14 @@
   "issue": 2516,
   "criterion": "AC7",
   "verdict": "looks_right",
-  "who": "Claude, on the owner's delegation (AGENTS.md: a taste criterion is delegated; the owner overrules by reopening)",
-  "when": "2026-12-18T16:12:07Z",
+  "who": "Claude (Opus 5.6), on the owner's delegation (AGENTS.md: a taste criterion is delegated; the owner overrules by reopening)",
+  "when": "2026-12-23T12:31:33Z",
   "screenshots": {
     "room-main.png": "204d54bafd9587824f7e0487e2222520996592987bcf97ca465dcf1dbca4a25f",
     "room-after.png": "f8a313873ad0db2927e9bc10dedc0b5080ec127fb2b9a204559e3bad669ae6d5",
     "castle-main.png": "01faceed3304adffe44d3f0fa4c21232337c661fc19d507eda10ec3e2712cd22",
-    "castle-after.png": "866c24f52341c4568e56a08073aa7f9f81a03369ea64ff9d2df818f2ebc00385"
+    "castle-after.png": "74d1e1b1e8c4a0539caadaec8152cc5228f98a5b41c8c872c9325f4379643cf2"
   },
-  "note": "Judged with #5936's sun cascades, fitted to the casters on each axis across the light, against the pictures the owner called on 2026-12-17 (castle-after then 63317a5d). The room's two pictures and castle-main are byte for byte those. castle-after moved in 1.8% of its pixels, all on the sun's shadow edges: at 6x the ragged sawtooth shadow beside the lawn's left and right edges is gone and the edge runs straight, and the battlements' shadows are crisper. The corners where the walls and towers meet the lawn, ao's subject, read as before. Drawn on a Mac17,10.",
-  "maker": {"agent": {"model": "claude-opus-5-5", "session": "6ffdf91b-03a1-4332-b7b1-a7796cac5f89"}}
+  "note": "Judged with #6279's formula for lit plastic, against the picture read on 2026-12-18 (castle-after then 866c24f5). The room's two pictures and castle-main are byte for byte those. castle-after moved in 0.03% of its pixels, each by 1 code value of 255. Side by side the walls, towers, lawn, clouds and the ao in their corners look the same. The same session made the change and this reading. Drawn on a Mac17,10.",
+  "maker": {"agent": {"model": "claude-opus-5-6", "session": null}}
 }
