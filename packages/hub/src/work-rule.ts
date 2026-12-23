@@ -90,6 +90,10 @@ function section(body: string, name: string): string[] | undefined {
   return m ? m[1]!.split(/\r?\n/).map((l) => l.trim()).filter(Boolean) : undefined;
 }
 
+export function dependsOn(body: string): number[] {
+  return (section(body, 'depends on') ?? []).flatMap((line) => /^[-*]\s*#(\d+)\b/.exec(line)?.[1] ?? []).map(Number);
+}
+
 /** The links on an issue's `**Design:**` field, as written, up to the line's next bold field. */
 function designLinks(body: string): string[] | undefined {
   const line = /(?:^\s*|\*\*)Design:?(?:\*\*)?:?(.*)$/im.exec(body)?.[1];

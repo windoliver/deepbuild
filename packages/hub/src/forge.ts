@@ -3,6 +3,7 @@
 // with the token given; a forge that doesn't answer within the receipt's budget leaves the state unknown, never a guess.
 import { isRecord as isObj } from '@deepbuild/contracts/json';
 import { closingIssues, type Pr } from './pr-links.js';
+import { dependsOn } from './work-rule.js';
 
 export { closesIssue, isPrCreate, isPrEdit, parsePrUrl } from './pr-links.js';
 
@@ -17,11 +18,6 @@ type PrState = 'open' | 'checks running' | 'merged' | 'released';
 const closes = (body: string): number | undefined => closingIssues(body)[0];
 /** An issue's epic, `**Epic:** #n` in its body. */
 const epicOf = (body: string): number | undefined => { const m = /\*\*Epic:\*\*\s*#(\d+)/.exec(body); return m ? Number(m[1]) : undefined; };
-/** The issues an issue depends on: the `#n` items under its `### Depends on` heading. */
-function dependsOn(body: string): number[] {
-  const m = /### Depends on\s*\n([\s\S]*?)(?:\n### |\n## |$)/.exec(body);
-  return m ? [...m[1]!.matchAll(/^\s*[-*]\s*#(\d+)/gm)].map((x) => Number(x[1])) : [];
-}
 interface Issue { number: number; state: string; body: string; url: string }
 const issueOf = (i: Obj): Issue => ({ number: Number(i.number), state: String(i.state), body: typeof i.body === 'string' ? i.body : '', url: typeof i.html_url === 'string' ? i.html_url : '' });
 
