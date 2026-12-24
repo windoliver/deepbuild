@@ -573,6 +573,7 @@ mod tests {
                 .env("HOME", home)
                 .env_remove("DEEP_HUB_LAUNCHER")
                 .env_remove("DEEP_APP_TEST_LOGIN_SERVICE")
+                // blocking call: a test waits for itself, run again in that home
                 .output()
                 .expect("the test runs itself in that home");
             let said = String::from_utf8_lossy(&ran.stdout);
