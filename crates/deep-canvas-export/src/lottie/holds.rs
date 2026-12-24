@@ -18,8 +18,7 @@ pub fn blend_mode(name: &str) -> Option<u8> {
     lottie.position(|n| *n == name).map(|i| i as u8)
 }
 
-/// Every item and document part the writer can't hold, listed once per item and what; an item
-/// no frame shows is none.
+/// Every item a frame shows and every document part that the writer can't hold, once each.
 pub fn listed(
     doc: &Map<String, Value>,
     items: &Map<String, Value>,
