@@ -78,6 +78,18 @@
     "commit": "fecdfd3c02069e2223282d5dc7d76c2868dedb1e"
   },
   {
+    "name": "race-1616.gif",
+    "bytes": 7414550,
+    "sha256": "4466be31e66c359063f43e7cf896e263721d0d492be0a9916edafb4b926fe833",
+    "commit": "117a637819cfb0d216133a31ac81fe516142fd7a"
+  },
+  {
+    "name": "race-1616.mp4",
+    "bytes": 1594868,
+    "sha256": "2de7d60e09d2532f0ea384628c58277906f68fb5debccbeff007bf5c0ae78372",
+    "commit": "117a637819cfb0d216133a31ac81fe516142fd7a"
+  },
+  {
     "name": "typed-radius-1616.png",
     "bytes": 441264,
     "sha256": "0aba0c9be46c4d8df442153e6e74d60500cf6c44fb38fa75209c8380255cd1ff",

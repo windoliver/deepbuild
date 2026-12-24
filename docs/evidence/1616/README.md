@@ -13,6 +13,7 @@ Recorded on this Mac on Dec 24, 2026. The car is an open beach buggy that `buggy
 | `hub-1616.png` | the same document shown by a real hub at 2, 4 and 5.6 s, where the scene's own logic item works the pedals and the steering wheel |
 | `window-1616.mp4`, `window-1616.gif` | the same drive in the app's own window, its poses written as keys, then the four vehicles of `newcomers-1616`. That window draws `scene3d` and `motion` but no `physics` or `logic`, on main as here: it answers the drive's own document with "Can't draw logic here" |
 | `web-1616.mp4`, `web-1616.gif` | the same drive exported to a web page and opened in headless Chrome: main's web player refuses it and leaves the page black, and this change's plays it |
+| `race-1616.mp4`, `race-1616.gif` | the race car, the sedan, the buggy and the monster truck racing round an oval by the race logic of #5990, each colliding as the shape its own set carries. Main refuses the document, since a race read its world without the stored files |
 | `typed-radius-1616.png` | the same drive twice: with the radius measured from the drawn wheel (0.360 m), and with 0.25 m typed for the front left wheel, which then runs through the road |
 | `keyed-1616.png` | a shot keyed by hand, with no physics, at the right rate and at half of it. A white stripe lies on the road every wheel turn |
 | `levels-1616.png` | the four levels of detail side by side |
@@ -79,4 +80,5 @@ at 0.000 s the wheel wheel_fl turns 2.094 rad/s, which rolls its 0.360 m radius 
 - `deep-gpu` takes a world's inputs from the call, so the films pass the same input track the scene's logic item fires. The hub needs no such help: it runs the logic item itself.
 - The keys in the window's document are the poses the physics module bakes for the drive, 30 a second. At 0, 2, 4 and 5.6 s the renderer drew that document and the drive's own to the same pixels, checked once by hand.
 - `window-1616` shows the app's own window, drawn off screen and photographed at each moment of the drive, 10 a second, so a locked screen doesn't stop it. That was done once by hand, on the app built with this change. `record.test.ts` films the window on screen instead, and skips that as `BLOCKED` while the screen is locked.
+- `race-1616` was exported once by hand by `deep-show`, built with this change, as pictures, 30 a second, with the captions written outside them. The race logic, its drivers and the oval are #5990's, from its own suite. The cars, the painted track and the camera are not.
 - `shoot.mjs` lays the frames out and writes the captions outside the picture.
