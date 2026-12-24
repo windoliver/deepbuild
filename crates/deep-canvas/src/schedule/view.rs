@@ -553,6 +553,12 @@ impl<'a> View<'a> {
             .flatten()
     }
 
+    pub fn last_since_load(&self, own: &str) -> Option<Val> {
+        let ran = self.retained::<bool>();
+        self.retain(true);
+        self.last(own).filter(|_| ran)
+    }
+
     /// `parent`: on the item's parent, what this operator wrote there to `own`, one of its
     /// writes; `None` for an item without a parent.
     pub fn parent(&mut self, own: &str) -> Result<Option<Val>, OpError> {

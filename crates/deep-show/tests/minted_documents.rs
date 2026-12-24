@@ -716,3 +716,28 @@ fn a_kind_whose_schema_names_no_fields_answers_a_field_read_with_an_example() {
     let (reply, _) = side.call(json!({"call": "deep_kinds", "op": "field", "path": "rect@1"}));
     assert!(reply["example"]["box"].is_array(), "{reply}");
 }
+
+#[test]
+fn a_column_given_another_array_shows_that_arrays_rows_at_once() {
+    let evidence = Store::new("1721-column");
+    let page = |array: &str| {
+        let mut page = counts_presses(&evidence);
+        page["items"]["unit"] = json!({"id": "unit", "kind": "marks@1", "name": "Unit",
+            "order": "a5", "at": {"pos": [60, 60, 0]}, "params": {"mark": "point",
+                "grid": {"shape": "square", "cell": [40, 40], "size": [1, 1]},
+                "encode": {"x": 30, "y": 30, "size": 20},
+                "alive": {"array": array, "as": "bool"}}});
+        page
+    };
+    let mut at_once = open(&evidence, json!([]));
+    let sent = at_once.shown(page("game.steps"));
+    let mut side = open(&evidence, json!([]));
+    let before = side.shown(page("game.presses"));
+    assert_ne!(picture_of(&before, "unit"), picture_of(&sent, "unit"));
+    let steps = json!({"array": "game.steps", "as": "bool"});
+    let set =
+        json!([{"op": "set", "id": "unit", "path": "items/unit/params/alive", "value": steps}]);
+    let (_, patched) = side.patch("alpha", PATCHES[0], 1, set);
+    assert_eq!(picture_of(&patched, "unit"), picture_of(&sent, "unit"));
+    assert_eq!(side.view(), at_once.view());
+}

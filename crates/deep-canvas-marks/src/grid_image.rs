@@ -306,7 +306,7 @@ pub(crate) fn register(r: &mut Registrar) {
 fn op(v: &mut View<'_>) -> Result<(), OpError> {
     let t = v.t()?;
     let item = v.item()?;
-    let last = v.last("data.grid_mapped");
+    let last = v.last_since_load("data.grid_mapped");
     let last = last.as_ref().and_then(|l| l.as_typed::<Mapped>());
     let planted = v.planted();
     let doc = v.document()?;

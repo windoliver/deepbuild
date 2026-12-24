@@ -94,7 +94,7 @@ fn reads_array(_: &Value, _: &str, item: &Value) -> bool {
 fn columns(v: &mut View<'_>) -> Result<(), OpError> {
     let t = v.t()?;
     let item = v.item()?;
-    let last = v.last("data.mapped");
+    let last = v.last_since_load("data.mapped");
     let last = last
         .as_ref()
         .and_then(|l| l.as_typed::<BTreeMap<String, Mapped>>());
