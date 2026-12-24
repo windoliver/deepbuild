@@ -16,7 +16,7 @@ use super::eval::{self, Baked};
 use super::heightmap::{self, Map, MAX_SIDE};
 use super::landmaps::{Face, Facing, Grid, Maps, Sheet};
 use super::spec::{self, Axis, Land, Refusal, Shape, Spec};
-use super::surface::{self, is_camera, item_of, named, MOVERS};
+use super::surface::{self, is_camera, item_of, named, Named, MOVERS};
 use super::{rule, turbulence, Planted, V3};
 
 /// What a bake reads.
@@ -363,7 +363,10 @@ const SAID_WHOLE: [&str; 10] = [
 fn stated(doc: &Value, read: Vec<&str>) -> String {
     let mut text = SAID_WHOLE.map(|name| format!("{}\n", doc[name])).concat();
     text.push_str(&format!("{}\n", doc["lens"]["block"]));
-    let read = named(doc, read);
+    let Named {
+        ids: read,
+        writers_of_arrays,
+    } = named(doc, read);
     for (section, _) in MOVERS {
         for (name, by) in entries_in(doc.get(section)).filter(|by| read.contains(by.0.as_str())) {
             text.push_str(&format!("{name} {by}\n"));
@@ -387,7 +390,12 @@ fn stated(doc: &Value, read: Vec<&str>) -> String {
     for (name, array) in entries_in(doc.get("arrays")) {
         let on = array["skin"]["item"].as_str();
         let by = name.split('.').next();
-        if !on.into_iter().chain(by).any(|id| read.contains(id)) {
+        let own = Some(name.as_str());
+        if ![on, by, own]
+            .into_iter()
+            .flatten()
+            .any(|id| read.contains(id))
+        {
             continue;
         }
         for (field, value) in entries_in(Some(array)).filter(|(field, _)| *field != "steps") {
@@ -397,7 +405,7 @@ fn stated(doc: &Value, read: Vec<&str>) -> String {
         text.push_str(&format!("{name} {}\n", last.unwrap_or(&Value::Null)));
     }
     let live = written_live(doc);
-    for id in read {
+    for id in read.union(&writers_of_arrays).copied() {
         let Some(item) = doc["items"].get(id).filter(|item| !is_camera(item)) else {
             continue;
         };
@@ -416,11 +424,11 @@ fn stated(doc: &Value, read: Vec<&str>) -> String {
 }
 
 fn fed<'d>(doc: &'d Value, stated: &str) -> String {
-    let any_ends_a_replay = stated.contains("\"replay\":");
+    let replays = stated.contains("\"replay\":");
+    let ends_a_replay = |control: &str| replays && doc["controls"][control]["class"] != "view";
     let mut asked = BTreeMap::new();
     let mut asks = |control: &'d str| {
-        let stages = &doc["controls"][control]["stages"];
-        let read = || any_ends_a_replay || stated.contains(control) || stages.is_object();
+        let read = || stated.contains(control) || doc["controls"][control]["stages"].is_object();
         *asked.entry(control).or_insert_with(read)
     };
     let mut text = String::new();
@@ -435,7 +443,8 @@ fn fed<'d>(doc: &'d Value, stated: &str) -> String {
         }
     }
     for entry in doc["track"].as_array().into_iter().flatten() {
-        if asks(entry["control"].as_str().unwrap_or_default()) {
+        let control = entry["control"].as_str().unwrap_or_default();
+        if asks(control) || ends_a_replay(control) {
             text.push_str(&format!("{entry}\n"));
         }
     }
@@ -973,12 +982,18 @@ mod tests {
         let nowhere = [[None::<f64>; 3]; 4];
         let loss = json!({"step": 30, "changed": [[0, 4]], "values": [[0, nowhere]]});
         let a_flick = 1.0 / 705_600_000.0;
-        for (film, step) in [(60, 30), (30, 31), (24, 31)] {
+        let films = [
+            (60, 30, true),
+            (30, 31, true),
+            (24, 31, true),
+            (24, 31, false),
+        ];
+        for (film, step, blended) in films {
             for (change, after) in [(&jump, 3.0), (&loss, 0.0)] {
                 let mut doc = sparks_off_a_sheet(&[(0, up(1.0)), (30, FLAT)], json!({"rate": 1}));
                 doc["transport"] = json!({"frame_rate": [film, 1]});
                 let sheet = &mut doc["arrays"]["weaver.sheet"];
-                sheet["linear"] = json!(true);
+                sheet["linear"] = json!(blended);
                 sheet["steps"][1] = change.clone();
                 sheet["steps"][1]["step"] = json!(step);
                 let surface = surface_of(&doc);
@@ -1290,6 +1305,9 @@ mod tests {
             json!({"target": "items/second/at/pos/1", "follow": {"stagger": {"targets": ["arm"]}}});
         let swing = json!({"target": "assemblies/base/value", "expr": "x", "vars": {"x": "items/crank/at/pos/0"}});
         let sway = json!({"target": "items/second/at/pos/2", "expr": "x", "vars": {"x": "controls/volume/value"}});
+        let lean = json!({"target": "placements/hop/influence", "expr": "x", "vars": {"x": "game.lean[1]"}});
+        let reach = json!({"owner": "upper", "chain": ["upper", "arm", "hand"], "target": "crank", "bend": 1});
+        let one_step = json!({"steps": [{"step": 0}]});
         let slide = |of: &str| {
             json!({"target": format!("items/{of}/at/pos/0"), "type": "f32",
             "keys": {"k0": {"t": "0s", "value": 0, "interp": "hold"}}})
@@ -1302,13 +1320,16 @@ mod tests {
             "match.me": 1,
             "lens": {"block": "code#line:1", "at": [0, 0]},
             "assemblies": {"arm": {"parent": "base"}, "base": {}},
-            "drivers": {"lift": height, "blow": wind, "swing": swing, "sway": sway},
+            "drivers": {"lift": height, "blow": wind, "swing": swing, "sway": sway,
+                "lean": lean},
+            "constraints": {"reach": reach},
             "channels": {"own": slide("hall"), "carrier": slide("vane"), "crank": slide("crank"),
                 "other": slide("second"), "apart": apart},
             "placements": {"hop": hop},
             "time_remaps": {"slow": {"target": "hop", "map": {"logic": {"rate": "game.speed"}}}},
             "arrays": {"rig.cloth.positions": {"skin": {"item": "hall", "as": "vertices"}},
-                "game.speed": {"steps": [{"step": 0}]}},
+                "game.speed": one_step, "game.lean": one_step, "game.score": one_step,
+                "bell.count": one_step},
             "occurrences": {"bell.occurrences": [], "gong.occurrences": []},
             "track": [],
         });
@@ -1324,6 +1345,9 @@ mod tests {
             doc["items"]["hall"]["parent"] = json!("arm");
             doc["items"]["poster"] =
                 json!({"kind": "inset@1", "params": {"face": "hall#top", "recess": 0}});
+            doc["items"]["game"] = json!({"kind": "logic@1", "params": {"program": "0"}});
+            doc["items"]["nod"] =
+                json!({"kind": "anim.layer@1", "params": {"target": "hall", "influence": 0}});
             for (path, value) in changes {
                 *doc.pointer_mut(path).expect("a place in the document") = value.clone();
             }
@@ -1345,7 +1369,14 @@ mod tests {
             ("/match.me", json!(2), false),
             ("/lens/block", json!("code#line:2"), false),
             ("/lens/at", json!([1, 1]), true),
+            ("/drivers/lean/expr", json!("x * 2"), false),
+            ("/constraints/reach/bend", json!(-1), false),
+            ("/items/nod/params/influence", json!(1), false),
+            ("/items/game/params/program", json!("1"), false),
             ("/arrays/game.speed/steps/0/step", json!(1), false),
+            ("/arrays/game.lean/steps/0/step", json!(1), false),
+            ("/arrays/game.score/steps/0/step", json!(1), true),
+            ("/arrays/bell.count/steps/0/step", json!(1), true),
             ("/items/poster/params/recess", json!(1), false),
             ("/controls/volume/default", json!(1), true),
             ("/controls/height/default", json!(1), false),
@@ -1361,17 +1392,32 @@ mod tests {
             let after = key_after(&leaving, &[(path, value.clone())]);
             assert_eq!(before == after, kept, "{path} becomes {value}");
         }
-        let unread = ("/drivers", json!({}));
-        let rate = ("/drivers/lift/vars/w", json!("channels/other.rate"));
+        let unread = vec![("/drivers", json!({}))];
+        let rate = vec![("/drivers/lift/vars/w", json!("channels/other.rate"))];
         let replay = json!({"replay": {"on": "bell.occurrences"}});
-        let replay = ("/time_remaps/slow/map", replay);
+        let replay = vec![
+            ("/time_remaps/slow/map", replay),
+            ("/track", picked("volume")),
+        ];
+        let mut of_the_view = replay.clone();
+        of_the_view.push(("/controls/volume", json!({"default": 0, "class": "view"})));
+        let on_an_instance = vec![
+            ("/time_remaps/slow/target", json!("city.tower")),
+            ("/items/hall/parent", json!("city.tower.wall")),
+        ];
         for (given, path, kept) in [
             (unread, "/data/wind/value", true),
             (rate, "/channels/other/keys/k0/value", false),
-            (replay, "/controls/volume/default", false),
+            (replay.clone(), "/track/0/t", false),
+            (replay, "/controls/volume/default", true),
+            (of_the_view, "/track/0/t", true),
+            (on_an_instance, "/arrays/game.speed/steps/0/step", false),
         ] {
-            let [before, after] = [json!(0), json!(1)]
-                .map(|value| key_after(&leaving, &[given.clone(), (path, value)]));
+            let [before, after] = [0, 1].map(|value| {
+                let mut changes = given.clone();
+                changes.push((path, json!(value)));
+                key_after(&leaving, &changes)
+            });
             assert_eq!(before == after, kept, "{path} after {given:?}");
         }
         let landed = |x: f64| {

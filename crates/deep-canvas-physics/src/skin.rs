@@ -266,8 +266,9 @@ pub fn jumps(array: &Value) -> Vec<i64> {
         row.is_null() || elements_in(Some(row)).any(is_lost)
     }
     let (every, ..) = crate::written::placed(array, 0);
+    let blended = array["linear"] == true;
     let (mut at, mut lost) = (Vec::new(), BTreeSet::new());
-    for step in elements_in(array.get("steps")).filter(|_| array["linear"] == true) {
+    for step in elements_in(array.get("steps")).filter(|_| array["hold"].is_null()) {
         let was_hidden = !lost.is_empty();
         for run in elements_in(step.get("values")) {
             let first = run[0].as_u64().unwrap_or(0);
@@ -283,7 +284,7 @@ pub fn jumps(array: &Value) -> Vec<i64> {
         if turns || !step["cut"].is_null() {
             at.push(k * every);
         }
-        if turns && was_hidden {
+        if turns && was_hidden && blended {
             at.push((k + 1) * every);
         }
     }
