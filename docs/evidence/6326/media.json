@@ -24,6 +24,18 @@
     "commit": "af94a03fc36d556f07f9cc4bb2ea3ae07e170b42"
   },
   {
+    "name": "lamp-fog.png",
+    "bytes": 1087664,
+    "sha256": "3312feb93c6f2e6e885d95346053e83520d056afb064d9a9909b1a3728e7108e",
+    "commit": "cb575b85bec7762e6a197391418b8cc36f073c2f"
+  },
+  {
+    "name": "lamps.png",
+    "bytes": 1881049,
+    "sha256": "3b227fa5d970ea67d1d8b407537837d9872e50f6385c811eed5c094e430fd259",
+    "commit": "cb575b85bec7762e6a197391418b8cc36f073c2f"
+  },
+  {
     "name": "letters.png",
     "bytes": 464267,
     "sha256": "454d765b85825bb13c24c551a18470c833bb029ec1246a85d4c4bd50d7cab8d9",
