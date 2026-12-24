@@ -26,6 +26,7 @@ export interface StatePin { digests: string[]; files: Record<string, string>; pi
 export type DefinitionState = 'locked' | 'waiting' | 'pending' | 'none' | { blocked: string };
 
 export interface Standing { check: string; lane: 'fast' | 'slow'; result: Result; stale: boolean; holds: boolean; inherited: boolean; covers: string[]; why: string | null }
+export const toolMissing = (c: Pick<Standing, 'result' | 'why'>): string | undefined => (c.result === 'BLOCKED' ? /missing (\S+) isn't on the run's PATH/.exec(c.why ?? '')?.[1] : undefined);
 
 export interface Bare { run: string; mine: Added[]; dir: string }
 export interface Entry {
@@ -66,6 +67,7 @@ export interface StopRequest {
   task: string;
   cwd: string;
   base: string;
+  changedSince?: string;
   requirements: ClaimRequirement[];
   checks: ClaimCheck[];
   stopAt: number;

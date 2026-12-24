@@ -86,9 +86,11 @@ export function withEntries(text: string, hook: string): string {
 export function recordEntries(root: string, hook: string, server: Server): void {
   writeThrough(recordFile(root), `${JSON.stringify({ hooks: ourGroups(hook), home: home(), server }, null, 2)}\n`);
 }
-/** What setup kept for Codex, gone at undo. */
-export function forgetEntries(root: string): void {
+/** What setup kept for Codex, gone at undo; `serverStays` keeps the home and the server it wrote, for the next undo. */
+export function forgetEntries(root: string, serverStays: boolean): void {
+  const kept = serverStays ? readJson(recordFile(root)) : undefined;
   for (const file of [recordFile(root), intactFile(root), trustFile(root), fixedPath(root)]) rmSync(file, { force: true });
+  if (kept) writeThrough(recordFile(root), `${JSON.stringify({ ...kept, hooks: {} }, null, 2)}\n`);
 }
 /** Where a session's rollouts may sit: the default home, and the one setup wrote in. */
 export function sessionHomes(root: string): string[] {
@@ -266,6 +268,7 @@ const configTables = (file: string): Tables | undefined => {
     return 'tables' in read ? read.tables : undefined;
   } catch { return undefined; }
 };
+export const holdsServer = (file: string): boolean => configTables(file)?.has(`mcp_servers.${MCP_SERVER}`) === true;
 /** A config file's value at a key's parts (its tables, then its name), as written: a string unquoted, else the raw text. */
 export function tomlValue(file: string, parts: readonly string[]): string | undefined {
   const raw = configTables(file)?.get(parts.slice(0, -1).join('.'))?.get(parts.at(-1)!);

@@ -38,7 +38,7 @@ export class LateFailures {
   atPrompt(session: string): string | undefined {
     const failed = this.failed(session);
     for (const { claim } of failed) this.claims.delete(claim);
-    return failed.map((f) => f.sendBack).join('\n') || undefined;
+    return failed.flatMap((f) => f.sendBack ?? []).join('\n') || undefined;
   }
 
   async toWake(session: string): Promise<string[]> {
@@ -55,11 +55,12 @@ export class LateFailures {
     return told;
   }
 
-  private failed(session: string): { claim: string; sendBack: string }[] {
-    return [...this.claims].flatMap(([claim, followed]) => {
-      if (followed.session !== session) return [];
-      const sendBack = this.judging.sentBackFor(claim, (c) => !c.stale && followed.checks.includes(c.check));
-      return sendBack ? [{ claim, sendBack }] : [];
+  private failed(session: string): { claim: string; sendBack: string | undefined }[] {
+    const said = new Set<string>();
+    return [...this.claims].reverse().flatMap(([claim, followed]) => {
+      const late = (c: Standing): boolean => !c.stale && followed.checks.includes(c.check);
+      if (followed.session !== session || !this.judging.sentBackFor(claim, late)) return [];
+      return [{ claim, sendBack: this.judging.sentBackFor(claim, (c) => late(c) && !said.has(c.check) && Boolean(said.add(c.check))) }];
     });
   }
 

@@ -49,9 +49,14 @@ export async function onBranch(price: string, body: (agent: Agent) => Promise<vo
     const line = (event: string, extra: Obj = {}) => hookLine(ulid(Date.now()), event, { session_id: SESSION, transcript_path: transcript, cwd: work, hook_event_name: event, ...extra }, { ppid: process.pid });
     const hook = (event: string, extra: Obj = {}) => send(join(root, 'hub.sock'), line(event, extra));
     await hook('SessionStart', { source: 'startup' });
-    const words = 'Tidy the price code.';
-    writeFileSync(transcript, `${JSON.stringify({ type: 'user', promptId: 'p1', sessionId: SESSION, message: { role: 'user', content: words }, origin: { kind: 'human' }, promptSource: 'typed', turnOrigin: 'human' })}\n`, { flag: 'a' });
-    await hook('UserPromptSubmit', { prompt: words, prompt_id: 'p1' });
+    const opensTurn = (prompt_id: string, prompt: string) => {
+      const from = prompt.startsWith('<task-notification>')
+        ? { isMeta: true, promptSource: 'system', origin: { kind: 'task-notification', producer: 'session-task' }, turnOrigin: 'task_notification' }
+        : { promptSource: 'typed', origin: { kind: 'human' }, turnOrigin: 'human' };
+      writeFileSync(transcript, `${JSON.stringify({ type: 'user', promptId: prompt_id, sessionId: SESSION, message: { role: 'user', content: prompt }, ...from })}\n`, { flag: 'a' });
+      return line('UserPromptSubmit', { prompt, prompt_id });
+    };
+    await send(join(root, 'hub.sock'), opensTurn('p1', 'Tidy the price code.'));
     const own = mcp(home, work, false);
     await own.request('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '0' } });
     const record = new DatabaseSync(join(root, 'ledger.db'), { readOnly: true });
@@ -75,7 +80,7 @@ export async function onBranch(price: string, body: (agent: Agent) => Promise<vo
           return `${stopped.stdout}${stopped.stderr}`;
         },
         woken: async () => String((await waiter(root, SESSION, work)).text),
-        prompted: async (text) => (await reply(join(root, 'hub.sock'), line('UserPromptSubmit', { prompt: text, prompt_id: `p${++calls}` }))).stdout,
+        prompted: async (text) => (await reply(join(root, 'hub.sock'), opensTurn(`p${++calls}`, text))).stdout,
         about: (claim) => (record.prepare("SELECT kind, data FROM events WHERE kind IN ('run.finished', 'verdict.made') AND json_extract(data, '$.claim') = ? ORDER BY log_pos").all(claim) as { kind: string; data: string }[]).map((e) => ({ kind: e.kind, ...(JSON.parse(e.data) as Obj) })),
         newest: () => `claim:${(record.prepare("SELECT id FROM events WHERE kind = 'claim.made' ORDER BY log_pos DESC LIMIT 1").get() as { id: string }).id}`,
         asked: () => (record.prepare("SELECT json_extract(data, '$.question') AS question FROM events WHERE kind = 'ask.created' ORDER BY log_pos").all() as { question: string }[]).map((a) => a.question),

@@ -7,14 +7,17 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, w
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { afterEach, describe, expect, it } from 'vitest';
-import { writeThrough } from '../src/agent-files.js';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { keepOriginal, noteWritten, saveRecord, setupRecord, writeThrough } from '../src/agent-files.js';
+import { Box } from '../src/box.js';
 import { codexReadings, heartbeatsGone, rowReadings, standingReadings } from '../src/codex-loops.js';
-import { brokenIn, keepIntact, keptIntact, leftAs, readTrust, recordEntries, tomlTables, withEntries, withoutServer, withRecorded, withServer } from '../src/codex-settings.js';
+import { brokenIn, installedCodex, keepIntact, keptIntact, leftAs, readTrust, recordEntries, tomlTables, withEntries, withoutServer, withRecorded, withServer } from '../src/codex-settings.js';
+import { EntriesWatch } from '../src/entries-watch.js';
 import { openCheckouts, type Checkouts, type CheckoutsOptions, type RecordedRun } from '@deepbuild/gate';
 import { GateRunner } from '../src/gate-runner.js';
 import { answerWaitMs } from '../src/mcp.js';
 import { listText } from '../src/list.js';
+import { removeCodex } from '../src/setup.js';
 
 const dirs: string[] = [];
 afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
@@ -312,5 +315,62 @@ describe('our entries put back into Codex\'s hooks.json (#1867)', () => {
     // Setup records other entries (an update that moved deep-hook): the bytes kept before it are no longer ours to put back.
     writeFileSync(join(root, 'codex-hooks.json'), readFileSync(join(root, 'codex-hooks.json'), 'utf8').replaceAll('/opt/deep-hook', '/new/deep-hook'));
     expect(keptIntact(root, file, now)).toBeUndefined();
+  });
+});
+
+describe('DeepBuild taken out of Codex alone', () => {
+  const HOOK = '/opt/deep-hook', SERVER = { command: '/node', args: ['/cli.js', 'mcp'] };
+  const installed = () => {
+    const root = temp(), home = join(root, 'codex');
+    mkdirSync(home);
+    vi.stubEnv('CODEX_HOME', home);
+    const [hooks, config] = [join(home, 'hooks.json'), join(home, 'config.toml')] as const;
+    writeFileSync(hooks, '{}\n');
+    writeFileSync(config, 'model = "gpt-5"\n');
+    const record = setupRecord(root);
+    for (const [file, text] of [[hooks, withEntries('{}\n', HOOK)], [config, withServer('model = "gpt-5"\n', SERVER)]] as const) {
+      keepOriginal(root, record, file);
+      writeFileSync(file, text);
+      noteWritten(record, file);
+    }
+    recordEntries(root, HOOK, SERVER);
+    saveRecord(root, record);
+    const read = (file: string) => readFileSync(file, 'utf8');
+    const changeServer = () => writeFileSync(config, read(config).replace('command = "/node"', 'command = "/mine"'));
+    return { root, hooks, config, read, changeServer };
+  };
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  it('keeps its hooks out while an agent works, though a server you changed stays, and takes that out next time', async () => {
+    const { root, hooks, config, read, changeServer } = installed();
+    const set = read(config);
+    changeServer();
+    const watch = new EntriesWatch({ root, plant: undefined, raw: async () => [], queue: (work) => work(), running: () => [{ id: 's1', agent: 'claude-code', what: 'Bash call `npm test`' }], reading: async () => undefined }) as unknown as { codex: object; keys: Map<object, string>; look(kept: object, told: boolean): Promise<boolean>; close(): void };
+    watch.keys.set(watch.codex, 'as setup wrote it');
+    removeCodex(root);
+    await watch.look(watch.codex, true);
+    watch.close();
+    expect([read(hooks), installedCodex(root)]).toEqual(['{}\n', false]);
+    expect(read(config)).toContain('command = "/mine"');
+    writeFileSync(config, set);
+    removeCodex(root);
+    expect(read(config)).toBe('model = "gpt-5"\n');
+  });
+
+  it('is not drafted while a file of Codex would keep its part of DeepBuild, and says which and why', async () => {
+    const { root, hooks, read, changeServer } = installed();
+    const asked: string[] = [];
+    const box = new Box({
+      root, plant: undefined, now: () => Date.UTC(2026, 10, 18), raise: async (_source, ask) => { asked.push(String(ask.question)); return 'ask:1'; },
+      folders: async () => [], lessons: async () => [], forget: async () => undefined, learn: async () => undefined, approved: async () => undefined, commands: async () => [], run: async () => undefined,
+    });
+    const remove = async () => (await box.say('remove DeepBuild from Codex')).unread;
+    const set = read(hooks);
+    writeFileSync(hooks, set.slice(0, -3));
+    expect(await remove()).toMatch(/^Codex's hooks\.json isn't JSON: .*say this again; nothing was drafted\.$/);
+    writeFileSync(hooks, set);
+    changeServer();
+    expect(await remove()).toMatch(/^Codex's config\.toml holds \[mcp_servers\.deep\], changed since setup wrote it\. Fix that .*nothing was drafted\.$/);
+    expect(asked).toEqual([]);
   });
 });

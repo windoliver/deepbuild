@@ -117,7 +117,7 @@ export class HumanAnswers {
       const ids = JSON.stringify(batch.map((r) => r.ask.slice(4)));
       // The planted wrong program reads each ask on the page with a query of its own.
       if (this.options.settings.plant === 'query-per-row') for (const r of batch) await raw('SELECT id FROM asks WHERE id = ?', [r.ask.slice(4)]);
-      const texts = new Map(((await raw('SELECT id, question, options FROM asks WHERE id IN (SELECT value FROM json_each(?))', [ids])) as { id: string; question: string | null; options: string | null }[]).map((r) => [r.id, r]));
+      const texts = new Map(((await raw('SELECT id, question, options, answer FROM asks WHERE id IN (SELECT value FROM json_each(?))', [ids])) as { id: string; question: string | null; options: string | null; answer: string | null }[]).map((r) => [r.id, r]));
       // What each decision answered, for the asks it decided for you (#27).
       const decided = JSON.stringify(batch.flatMap((r) => (r.decision ? [r.decision.slice('decision:'.length)] : [])));
       const saved = new Map(((await raw('SELECT id, answer FROM decisions WHERE id IN (SELECT value FROM json_each(?))', [decided])) as { id: string; answer: string | null }[]).map((d) => [`decision:${d.id}`, d.answer === null ? null : JSON.parse(d.answer) as string]));
@@ -128,10 +128,13 @@ export class HumanAnswers {
         const text = texts.get(row.ask.slice(4));
         const url = this.options.settings.plant === 'link-from-agent-url' ? /https?:\/\/\S+/.exec(text?.question ?? '')?.[0] : undefined;
         const opens = row.kind === 'unblock' && text?.question ? opensOf(text.question, signInCommands()) : undefined;
+        const options = text?.options ? JSON.parse(text.options) as { id: string; label: string }[] : [];
+        const took = row.outcome === 'defaulted' && text?.answer ? JSON.parse(text.answer) as string : undefined;
         return {
           ask: {
-            ...row, ...(opens ? { opens } : {}), ...(url ? { link: url } : {}), question: text?.question ?? '', options: text?.options ? (JSON.parse(text.options) as { id: string }[]).map((o) => o.id) : [], plan: planOf.get(row.ask) ?? null,
+            ...row, ...(opens ? { opens } : {}), ...(url ? { link: url } : {}), question: text?.question ?? '', options: options.map((o) => o.id), plan: planOf.get(row.ask) ?? null,
             ...(row.outcome === 'decided_for_you' && row.decision ? { answer: saved.get(row.decision) ?? null } : {}),
+            ...(took === undefined ? {} : { answer: options.find((o) => o.id === took)?.label ?? took }),
           },
           rows: rowsOf.get(row.ask) ?? [],
         };
@@ -287,7 +290,7 @@ export class HumanAnswers {
         this.checking.add(handle);
         void this.didIt(handle, claimed, data, record).catch(unran).finally(() => this.checking.delete(handle));
       }
-      return { ask: handle, answer: 'done', scope: null };
+      return { ask: handle, answer: 'done', scope: null, proves: data.proves };
     }
     await record();
     if (claimed) void this.didIt(handle, claimed, data).catch(unran);

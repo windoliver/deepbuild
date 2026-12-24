@@ -1,11 +1,13 @@
 // The flags a row shows beside its word (#2019): one reading of a session's facts gives its word and at most one flag,
 // never a flag as its word; each flag reads only its own record facts.
+import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openRecord } from '@deepbuild/record';
 import { verdictLine } from '@deepbuild/verdicts';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
+import { Landing } from '../src/landing.js';
 import { SessionFlags } from '../src/session-flags.js';
 import { decide, repeatOf, sessionStates, type Call, type SessionFacts } from '../src/status.js';
 import { watchWords } from '../src/watch.js';
@@ -37,8 +39,16 @@ it('a usage limit and a process gone mid-turn read interrupted; a session nothin
   expect([limited.state, limited.flag?.code]).toEqual(['stuck', 'interrupted']);
   expect([limited.flag?.doing, limited.flag?.until]).toEqual(['pnpm build', NOW + 3_600_000]);
   expect(limited.flag?.text).toMatch(/^a usage limit stopped it while it ran `pnpm build`; it can pick up at \d{4}-\d\d-\d\d \d\d:\d\d$/);
+  expect(limited.flag?.fix, 'nothing to do for the person').toMatch(/^DeepBuild continues it at/);
+  const fix = (more: Partial<SessionFacts>) => decide(facts({ status: 'stuck', stopCause: 'rate_limited', stopped: at(9, 'agent.stop'), resets: NOW + 3_600_000, ...more }), NOW).flag?.fix;
+  expect(fix({ agent: 'codex' }), 'nothing can wake Codex').toMatch(/^Prompt it again at \d{4}-\d\d-\d\d \d\d:\d\d, when the limit resets\.$/);
+  for (const cause of ['off', 'version', 'hooks'] as const) expect(fix({ watch: { cause, version: '2.1.400', at: at(2, 'holds.watch') } }), cause).toMatch(/^Prompt it again at/);
+  expect(fix({ watch: { cause: 'checks', version: null, at: at(2, 'holds.watch') } }), 'its waiter still wakes it').toMatch(/^DeepBuild continues it at/);
   const gone = decide(facts({ gone: at(9, 'session.gone') }), NOW);
   expect([gone.state, gone.flag?.code, gone.flag?.text]).toEqual(['flagged', 'interrupted', 'its process exited mid-turn']);
+  expect(gone.flag?.fix).toBe('Run `claude --resume s1` in its folder to pick up where it stopped.');
+  expect(decide(facts({ agent: 'codex', gone: at(9, 'session.gone') }), NOW).flag?.fix).toContain('`codex resume s1`');
+  expect(decide(facts({ agent: 'someone-elses', gone: at(9, 'session.gone') }), NOW).flag?.fix, 'no command is known').toBe('Resume it to pick up where it stopped.');
   const unread = decide(facts({ status: 'unknown', last_seen: NOW - 2 * 86_400_000 }), NOW);
   expect([unread.state, unread.flag]).toEqual(['quiet', undefined]);
 });
@@ -87,6 +97,62 @@ it('retries read from the record show from the first, clear at the reply, and an
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+it('an agent closed after a usage limit stopped it is resumed by you; one still open is continued', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'deep-flags-'));
+  const record = await openRecord({ path: join(dir, 'ledger.db'), now: Date.now });
+  let ts = Date.now();
+  const append = (kind: string, data: Record<string, unknown>, v = 1) => record.append({ writer: 'hook', actor: 'you', scope: 'you', session: 's1', agent: 'claude-code' }, { v, id: ulid(++ts), kind, ts, seq: `${BigInt(ts) * 1_000_000n}`, data } as unknown as Parameters<typeof record.append>[1]);
+  const fix = async () => (await sessionStates((q) => record.raw(q), ts + 1)).find((r) => r.id === 's1')!.flag?.fix;
+  const start = { agent: 'claude-code', worktree: dir, branch: 'main', thread: 's1' };
+  try {
+    await append('session.start', start);
+    await append('agent.stop', { turn: 1, did_work: true, claim: false, cause: 'rate_limited', owner: 'service', plan_resets: ts + 3_600_000, usage: null, outcome: 'failed' }, 5);
+    expect(await fix()).toMatch(/^DeepBuild continues it at/);
+    await append('session.end', { reason: 'exit' });
+    expect(await fix()).toBe('Run `claude --resume s1` in its folder to pick up where it stopped.');
+    await append('session.start', start);
+    expect(await fix()).toMatch(/^DeepBuild continues it at/);
+  } finally {
+    await record.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+const pushes: Record<string, (o: { flags: SessionFlags; shop: string; git: (cwd: string, ...args: string[]) => string }) => Promise<unknown>> = {
+  'a landing round': async ({ flags, shop, git }) => { git(shop, 'push', '-q', 'origin', 'main'); flags.appended('landing.made', undefined); },
+  "DeepBuild's own push": async ({ flags, shop, git }) => {
+    const landing = new Landing({ repoOf: () => 'acme/shop', token: async () => undefined, sent: () => flags.unpushedAgain() } as unknown as ConstructorParameters<typeof Landing>[0]);
+    expect(await landing.pushAndOpen(shop, { run: 'run:01', issue: 7, title: 'Save the totals', branch: 'main', head: git(shop, 'rev-parse', 'HEAD'), open: true }, undefined)).toBeUndefined();
+  },
+};
+it.each(Object.entries(pushes))("%s takes the unpushed flag off a session whose commit it holds at once, not at the next minute's pass", async (_who, pushed) => {
+  const dir = mkdtempSync(join(tmpdir(), 'deep-flags-'));
+  const [origin, shop] = [join(dir, 'origin.git'), join(dir, 'shop')];
+  const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-C', cwd, '-c', 'user.name=T', '-c', 'user.email=t@example.test', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  const record = await openRecord({ path: join(dir, 'ledger.db'), now: Date.now });
+  let ts = Date.now() - 60_000;
+  const connection = (writer: string, more: object) => ({ writer, actor: 'you', scope: 'you', ...more });
+  const append = (writer: string, kind: string, data: Record<string, unknown>, v = 1) => record.append(connection(writer, { session: 's1', agent: 'claude-code' }), { v, id: ulid(++ts), kind, ts, ...(writer === 'hook' ? { seq: `${BigInt(ts) * 1_000_000n}` } : {}), subject: 'session:s1', data } as never);
+  try {
+    git(dir, 'init', '-q', '--bare', '-b', 'main', origin);
+    git(dir, 'init', '-q', '-b', 'main', shop);
+    git(shop, 'remote', 'add', 'origin', origin);
+    git(shop, 'commit', '-q', '--allow-empty', '-m', 'Save the totals');
+    await append('hook', 'session.start', { agent: 'claude-code', worktree: shop, branch: 'main', thread: 's1' });
+    await append('core', 'commit.made', { sha: git(shop, 'rev-parse', 'HEAD'), worktree: shop, branch: 'main' });
+    await append('hook', 'agent.stop', { turn: 1, did_work: true, claim: true, cause: 'unknown', usage: null, outcome: 'finished' }, 5);
+    const flags = new SessionFlags({ services: { record, now: Date.now }, state: () => ({}), mcp: () => ({}), events: { connection, append: (who: never, event: never) => record.append(who, event) }, schedule: {}, readCodexTrust: async () => undefined, wake: () => undefined } as never);
+    const flag = async () => (await sessionStates((sql) => record.raw(sql), Date.now()))[0]!.flag?.code;
+    await flags.unpushedAgain();
+    expect(await flag()).toBe('unpushed');
+    await pushed({ flags, shop, git });
+    await vi.waitFor(async () => expect(await flag()).toBeUndefined(), { timeout: 10_000 });
+  } finally {
+    await record.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+}, 60_000);
 
 it('the minute pass over a day of 4,000 ended sessions whose commits were pushed takes under 0.1 s of processor time, well inside the 2 s a prompt is held', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'deep-flags-'));

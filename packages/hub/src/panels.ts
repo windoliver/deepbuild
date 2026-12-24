@@ -17,11 +17,13 @@ interface PanelKit { verdict: 'PASS' | 'FAIL' | 'BLOCKED'; why: string; revision
 const RECORD = 'panel-kit.json';
 
 /** The replica's binary: the checkout's debug build, as deep_drive runs it. */
-const replica = (): string => join(fileURLToPath(new URL('../../../', import.meta.url)), 'target', 'debug', 'deep-replica');
+const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
+const replica = (): string => join(ROOT, 'target', 'debug', 'deep-replica');
 
 /** `installedAt` is the kit revision an installed panel passed before, which it stays held to; without it the panel is held to the current one. */
 export async function panelKit(panel: string, installedAt?: number): Promise<PanelKit> {
   const bin = replica();
+  if (!existsSync(join(ROOT, 'crates', 'deep-replica'))) return { verdict: 'BLOCKED', why: "this DeepBuild ships no replica of the app, so no panel can be checked here" };
   if (!existsSync(bin)) return { verdict: 'BLOCKED', why: `no replica is built at ${bin}; run cargo build -p deep-replica --bin deep-replica first` };
   const copy = mkdtempSync(join(tmpdir(), 'deep-panel-'));
   try {

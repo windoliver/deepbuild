@@ -15,11 +15,12 @@ import { refuse } from './wire.js';
 type Obj = Record<string, unknown>;
 const CLI = fileURLToPath(new URL('../../cli/dist/main.js', import.meta.url));
 const WEEK = 7 * 86_400_000;
+const HOUR = 3_600_000;
 const MINUTE = 60_000;
 const PREFIX = 'doctor ';
 
 interface Recipe { name: string; changes: (item: Item, root: string) => Promise<string> | string }
-const SETUP: Recipe = { name: 'setup', changes: () => "Runs Set up's own steps again: DeepBuild's entries go back into Claude Code's settings beside yours, and its login service and MCP entry run the Node installed now." };
+const SETUP: Recipe = { name: 'setup', changes: (i) => `Runs Set up's own steps again: DeepBuild's entries go ${i.code === 'not_set_up' ? 'into' : 'back into'} ${i.agent === 'codex' ? "Codex's" : "Claude Code's"} settings beside yours, and its login service and MCP entry run the Node installed now.` };
 const RECIPES: Readonly<Record<string, Recipe>> = {
   'claude.hooks': SETUP,
   'codex.hooks': SETUP,
@@ -38,6 +39,7 @@ const WORDS: Readonly<Record<string, string>> = {
   'hub.disk': 'The disk is nearly full: new work waits until DeepBuild has room to keep its record.',
   'app.notifications': "Asks wait for you unseen: macOS doesn't show DeepBuild's notifications.",
 };
+const questionOf = (i: Item): string | undefined => (i.code === 'not_set_up' ? "DeepBuild can't check Codex's work: Codex came after Set up, so its sessions run unwatched." : WORDS[i.item]);
 
 interface DoctorPort {
   root: string;
@@ -128,7 +130,7 @@ export class DoctorTasks {
     const open = await this.open();
     const asks = (await this.d.raw(`SELECT COUNT(*) AS n FROM asks WHERE status IN ('open', 'later')`)) as { n: number }[];
     const others = Number(asks[0]?.n ?? 0) - (open.has('app.notifications') ? 1 : 0);
-    return { open, others, readings: JSON.stringify([low(this.d.root), this.d.notifications(), others]) };
+    return { open, others, readings: JSON.stringify([low(this.d.root), this.d.notifications(), others, Math.floor(this.d.now() / HOUR)]) };
   }
 
   private async raiseFor(i: Item): Promise<void> {
@@ -137,7 +139,7 @@ export class DoctorTasks {
     const bundle = fix ? undefined : await this.bundle();
     const key = createHash('sha256').update(`doctor:${i.item}:${this.d.now()}`).digest('hex');
     await this.d.raise({
-      kind: 'unblock', may_answer: 'verified_channel', question: WORDS[i.item], options: [{ id: 'done', label: 'I did it', decision: 'none' }], recommended: 'done', default: 'wait',
+      kind: 'unblock', may_answer: 'verified_channel', question: questionOf(i), options: [{ id: 'done', label: 'I did it', decision: 'none' }], recommended: 'done', default: 'wait',
       deadline: this.d.now() + WEEK, fallback: 'you', provisional: false, owner: 'you', key, pinned_to: { kind: 'evidence', ref: key },
       steps: [fix ? `Press Fix: ${fix.changes}` : `DeepBuild has no fix of its own for this. ${i.fix}${bundle ? ` The debug bundle, redacted, is ready to send: ${bundle}` : ''}`],
       where: 'this Mac', why: i.evidence, unblocks: [`req:${key.slice(0, 16)}`], proves: `${PREFIX}${i.item}`,

@@ -1,4 +1,4 @@
-import { readFileSync, watch, type FSWatcher } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, watch, type FSWatcher } from 'node:fs';
 import { join } from 'node:path';
 import { it as plain, type TestContext } from 'vitest';
 import { makeHome as plainHome } from '../../../tests/acceptance/39/helpers.ts';
@@ -9,6 +9,10 @@ let late = new Set<string>();
 let homes = new Map<string, FSWatcher>();
 
 function read(tmp: string): void {
+  const logs = join(tmp, 'agents', 'log');
+  for (const file of existsSync(logs) ? readdirSync(logs) : []) {
+    for (const [, id] of readFileSync(join(logs, file), 'utf8').matchAll(/deep-hook: (?:spooled|could not spool) (\w+)/g)) late.add(id!);
+  }
   let text = '';
   try { text = readFileSync(join(tmp, 'h', '.deepbuild', 'spool', 'spool.jsonl'), 'utf8'); } catch { return; }
   for (const line of text.split('\n')) {
@@ -28,11 +32,12 @@ function lateHooks(): string[] {
   return seen;
 }
 
-export const makeHome: typeof plainHome = (o) => {
-  const home = plainHome(o);
+export const watched = <T extends { tmp: string }>(home: T): T => {
   homes.set(home.tmp, watch(home.tmp, { recursive: true }, () => read(home.tmp)));
   return home;
 };
+
+export const makeHome: typeof plainHome = (o) => watched(plainHome(o));
 
 type Body = (context: TestContext) => unknown;
 

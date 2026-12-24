@@ -51,7 +51,7 @@ type StartedBy = 'loop_paused' | 'cap' | 'claim' | 'words' | 'answer' | 'slot';
 /** A held place as the record has it (`check.held`), the scheduler's HeldRecord. */
 interface HeldRecord { session: string; claim: string; check: string; snapshot: string; held_at: number; reason: string; started_at: number | null; started_by: StartedBy | null; replaced_by: string | null }
 /** The longest background work holds a stop's slow checks, from that stop (#907). */
-const BACKGROUND_MS = 30 * 60_000;
+export const BACKGROUND_MS = 30 * 60_000;
 /** A prompt no fact foresees counts as coming within this long of the stop's reply (design: a proposal until the dogfood week). */
 const GRACE_MS = 60_000;
 /** The origins that make a session loop: a prompt nobody typed. */
@@ -76,7 +76,7 @@ const LOAD_WAIT_MS = 30 * 60_000;
 /** A slow check held in its place: what holds it (background work, a due wake-up or cron job, or a prompt within the grace window) and its record. */
 interface Held { entry: Entry; why: 'background' | 'due' | 'grace'; record: HeldRecord }
 /** A reply that ended the turn before its fast lane was ready to place slow checks (#2075). */
-interface TurnEnd { session: string; background: string[]; stopAt: number; repliedAt: number; reading: LoopReading | undefined }
+interface TurnEnd { session: string; background: string[]; stopAt: number; repliedAt: number; reading: LoopReading | undefined; placed?: Set<Entry> }
 const READ_FLOOR_MS = 5_000;
 /** Run outcomes a key keeps: a result. Missing, stopped and uncounted runs say nothing of the key, so they never carry. */
 const KEPT = new Set(['passed', 'failed', 'overran', 'ran_nothing']);
@@ -115,7 +115,7 @@ export class GateRunner {
   /** The sessions the core forgot (#1866) that still have a claim that can change: each claim goes once it can't. */
   private readonly forgotten = new Set<string>();
   /** The claims whose verdict as it stands is still to be written: none of them goes. */
-  private readonly unwritten = new Set<string>();
+  readonly unwritten = new Map<string, symbol>();
   /** The newest runs recorded, oldest first. */
   private readonly recent = new Set<string>();
   /** Every claim's results by key, across sessions (#1018); and each kept run's key. */
@@ -653,7 +653,7 @@ export class GateRunner {
     const repo = this.repoOf(r.cwd);
     let installs: Promise<string> | undefined;
     // Read beside the snapshot, from the same worktree: whose checks count turns on what the claim changed (#33).
-    const changes = changesOf(r.cwd, r.base, Math.max(READ_FLOOR_MS, (r.stopAt + this.o.hold_ms - this.o.now()) / 2));
+    const changes = changesOf(r.cwd, r.changedSince ?? r.base, Math.max(READ_FLOOR_MS, (r.stopAt + this.o.hold_ms - this.o.now()) / 2));
     let snapshot = r.base;
     // Compared by tree: a snapshot of a dirty folder is a new commit even when its files are the last one's.
     let tree: string | undefined;
@@ -1049,7 +1049,7 @@ export class GateRunner {
     const plant = this.o.plant;
     const { session, background, stopAt, repliedAt, reading } = end;
     const loop = { origin: reading?.origin, due: reading?.due ?? null, background, starter: reading?.starter ?? null };
-    const slow = c ? [...c.entries.values()].filter((e) => e.lane === 'slow' && !e.runs.length && !e.running && !e.waiting && !e.group && !e.stale) : [];
+    const slow = c ? [...c.entries.values()].filter((e) => e.lane === 'slow' && !e.runs.length && !e.running && !e.waiting && !e.group && !e.stale && !end.placed?.has(e)) : [];
     const looping = AUTOMATIC.has(loop.origin ?? '') && plant !== 'starts-on-every-green-stop';
     const starter = loop.starter === 'claim' && plant === 'holds-claim-stop-for-loop' ? null : loop.starter;
     const writes: Promise<void>[] = [];
@@ -1061,6 +1061,7 @@ export class GateRunner {
       this.release(session, () => true, by, writes);
     } else if (loop.background.length) {
       for (const e of slow) this.hold(session, e, 'background', `${loop.background.join(', ')} in the background`, writes);
+      if (slow.length) this.o.waits?.(session, slow.map((e) => e.check.check), loop.background);
       // A newer stop that takes the place gets 30 minutes of its own; the planted wrong programs keep the first stop's, or none.
       if (plant !== 'holds-background-without-limit' && !(plant === 'caps-from-first-stop' && this.caps.has(session))) this.caps.set(session, stopAt + BACKGROUND_MS);
     } else {
@@ -1068,7 +1069,7 @@ export class GateRunner {
       const unforeseen = !loop.due && UNFORESEEN.has(loop.origin ?? '');
       const next = loop.due ? loop.due.at : unforeseen ? repliedAt + GRACE_MS : Infinity;
       const free = await this.slotTimes(now);
-      const timed = await Promise.all(slow.map(async (e) => ({ e, ms: e.check.expected_ms ?? (await this.expectedMs(e.check.check)) ?? 0 })));
+      const timed = (await Promise.all(slow.map(async (e) => ({ e, ms: e.check.expected_ms ?? (await this.expectedMs(e.check.check)) ?? 0 })))).filter(({ e }) => !end.placed?.has(e));
       // Finish every queue-time read before placing any check: a prompt, newer reply or joining definition
       // can intervene, but placement and consuming the turn-end reading must be one synchronous step.
       if (claim && (this.turnEnds.get(claim) !== end || !c?.ready)) return;
@@ -1082,7 +1083,8 @@ export class GateRunner {
       }
       if (unforeseen && plant !== 'no-grace-window' && [...this.heldOf(session)].some((h) => h.why === 'grace')) this.graces.set(session, repliedAt + GRACE_MS);
     }
-    if (claim) this.turnEnds.delete(claim);
+    end.placed = new Set([...end.placed ?? [], ...slow]);
+    if (claim && !c?.entries.has(DEFINITION)) this.turnEnds.delete(claim);
     this.pump(writes);
     await Promise.all(writes);
     // A late fast lane does not restart the reply's grace window or the stop's background cap.
@@ -1092,6 +1094,9 @@ export class GateRunner {
   slowDeadlines(claim: string): { check: string; deadline_ms: number | null }[] {
     const c = this.claimOf(claim);
     return c ? [...c.entries.values()].filter((e) => e.lane === 'slow' && !e.stale).map((e) => ({ check: e.check.check, deadline_ms: e.check.deadline_ms ?? e.check.expected_ms ?? null })) : [];
+  }
+  declaredMs(claim: string): number {
+    return [...(this.claimOf(claim)?.entries.values() ?? [])].reduce((ms, e) => ms + (e.stale ? 0 : (e.check.deadline_ms ?? 0) * (e.check.runs ?? 1)), 0);
   }
   /** A claim's slow checks not started yet, for want of a CPU slot. */
   slowUnstarted(claim: string): string[] {
@@ -1386,13 +1391,19 @@ export class GateRunner {
    * with a held-out variant a call of the session may still reach (#3229).
    */
   private changing(c: Claim): boolean {
-    const placed = new Set([...this.queue.values(), ...[...this.holding.values()].map((h) => h.entry)]);
     const entries = [...c.entries.values()];
-    if (entries.some((e) => (e.running && e.check.check !== DEFINITION) || e.waiting || placed.has(e))) return true;
-    if (this.lockWaits.has(c.claim) || this.turnEnds.has(c.claim) || this.unwritten.has(c.claim)) return true;
+    if (this.atWork(c.claim) || this.lockWaits.has(c.claim) || this.unwritten.has(c.claim)) return true;
     const newest = [...this.claims.values()].flat().every((x) => x.task !== c.task || x.claim <= c.claim);
     if (newest && (c.state !== undefined || c.requirements.some((q) => q.oracle === 'person' && q.answer === undefined))) return true;
     return !this.forgotten.has(c.session) && (c.ready === false || entries.some((e) => (!e.stale && (e.running || e.outcome === null)) || (e.check.held_out?.length ?? 0) > this.spentOf(c, e).length));
+  }
+  atWork(claim: string): boolean {
+    const c = this.claimOf(claim);
+    const placed = new Set([...this.queue.values(), ...[...this.holding.values()].map((h) => h.entry)]);
+    return c !== undefined && ((this.turnEnds.has(claim) && !this.awaitsLock(claim)) || [...c.entries.values()].some((e) => (e.running && e.check.check !== DEFINITION) || e.waiting || placed.has(e)));
+  }
+  private awaitsLock(claim: string): boolean {
+    return this.turnEnds.get(claim)?.placed !== undefined && this.claimOf(claim)?.entries.has(DEFINITION) === true;
   }
   /** Whether this runner still holds a claim (#1866): the core keeps what it knows of one as long. */
   holds(claim: string): boolean {
@@ -1433,11 +1444,13 @@ export class GateRunner {
     }
   }
   /** A claim's verdict is being made; and, once it's written or isn't one yet, it goes if nothing can change it any more (#1866). */
-  writing(claim: string): void {
-    if (this.holds(claim)) this.unwritten.add(claim);
+  writing(claim: string): symbol {
+    const turn = Symbol();
+    if (this.holds(claim)) this.unwritten.set(claim, turn);
+    return turn;
   }
-  written(claim: string): void {
-    this.unwritten.delete(claim);
+  written(claim: string, turn = this.unwritten.get(claim)): void {
+    if (this.unwritten.get(claim) === turn) this.unwritten.delete(claim);
     const c = this.claimOf(claim);
     if (c) this.letGo(c.session);
   }
@@ -1446,7 +1459,7 @@ export class GateRunner {
     this.caps.delete(session);
     this.graces.delete(session);
     // A turn's end still waiting on a fast lane that has ended places nothing any more.
-    for (const [claim, end] of this.turnEnds) if (end.session === session && ![...this.claimOf(claim)?.entries.values() ?? []].some((e) => e.running || e.waiting)) this.turnEnds.delete(claim);
+    for (const [claim, end] of this.turnEnds) if (end.session === session && (this.awaitsLock(claim) || ![...this.claimOf(claim)?.entries.values() ?? []].some((e) => e.running || e.waiting))) this.turnEnds.delete(claim);
     if (!this.claims.has(session)) return;
     this.forgotten.add(session);
     this.letGo(session);

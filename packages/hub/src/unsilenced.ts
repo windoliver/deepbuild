@@ -6,13 +6,14 @@ import type { Bare, Claim, Entry } from './claim-types.js';
 import type { GateOptions } from './gate-options.js';
 import { missingRun } from './shared-runs.js';
 
-export interface BareJudged { directives: Silenced[]; counts: RecordedRun | null; reasons: string[] }
+interface BareJudged { directives: Silenced[]; counts: RecordedRun | null; reasons: string[] }
 type Raw = (query: string, params?: readonly (string | number | bigint | null)[]) => Promise<unknown[]>;
 
 const PROPOSED_TEXT = 4000;
 const TARGET = 'known-failure:';
 export const proposalQuestion = (target: string, change: string): string => `Apply this change an agent proposed to ${target}? ${change}`;
 export const PROPOSAL_OPTIONS = [{ id: 'apply', label: 'Apply it', decision: 'none' }, { id: 'keep', label: 'Keep it as it is', decision: 'none' }];
+export const YOURS_OPTIONS = [{ id: 'apply', label: 'I made the change', decision: 'none' }, { id: 'keep', label: 'Keep it as it is', decision: 'none' }];
 export const isKnownFailure = (target: string): boolean => target.startsWith(TARGET);
 
 function judgedBare(check: string, bare: Bare, record: RecordedRun, known: Waiver[], now: number): BareJudged {

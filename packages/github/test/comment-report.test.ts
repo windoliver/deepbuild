@@ -6,10 +6,10 @@ import { fixtures, type JsonValue } from '@deepbuild/contracts';
 import { openEvidenceStore, type EvidenceStore } from '@deepbuild/evidence';
 import { openRecord, ulid, type RecordStore } from '@deepbuild/record';
 import { chromium } from 'playwright';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CommentForge, GATE_LOGIN } from '../../../tests/acceptance/49/forge.ts';
 import { appFrame, encodePng } from '../../../tests/acceptance/49/png.ts';
-import { changeOf, heldIn, openGitHub, writeReport, type ReportChange } from '../src/index.ts';
+import { changeOf, heldIn, openGitHub, writeReport, type GitHub, type ReportChange } from '../src/index.ts';
 
 const REPO = 'acme/shop';
 const CLI = join(import.meta.dirname, '../../cli/dist/main.js');
@@ -24,8 +24,8 @@ afterEach(async () => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-interface World { home: string; dir: string; work: string; record: RecordStore; store: EvidenceStore; claim(o: { outcome: 'PASS' | 'FAIL'; commit: string }): Promise<string>; shot: string }
-async function world(): Promise<World> {
+interface World { home: string; dir: string; work: string; record: RecordStore; store: EvidenceStore; claim(o: { outcome: 'PASS' | 'FAIL'; commit: string }): Promise<string>; opens(): Promise<void>; shot: string }
+async function world(opened = true): Promise<World> {
   const home = realpathSync(mkdtempSync(join(tmpdir(), 'dh49-record-')));
   dirs.push(home);
   const dir = join(home, '.deepbuild');
@@ -43,13 +43,16 @@ async function world(): Promise<World> {
   const core = { writer: 'core', actor: 'you', scope: 'you', session: SESSION };
   await record.append({ ...core, writer: 'hook' }, { v: 4, id: ulid(++at), kind: 'session.start', ts: at, data: { ...data('session.start@4'), worktree: work } });
   await record.append(core, { v: 1, id: ulid(++at), kind: 'evidence.stored', ts: at, data: { ...data('evidence.stored@1'), sha256: shot, kind: 'journey.end-state', type: 'png', size: put.evidence.size, license: 'Apache-2.0' } });
-  await record.append(core, { v: 3, id: ulid(++at), kind: 'session.reading', ts: at, subject: `session:${SESSION.replace(/-/g, '')}`, data: { reading: `Opened pull request https://github.com/${REPO}/pull/7`, code: 'other' } });
+  const opens = async (): Promise<void> => {
+    await record.append(core, { v: 3, id: ulid(++at), kind: 'session.reading', ts: at, subject: `session:${SESSION.replace(/-/g, '')}`, data: { reading: `Opened pull request https://github.com/${REPO}/pull/7`, code: 'other' } });
+  };
+  if (opened) await opens();
   const task = String(data('claim.made@3').task_ref);
   const definition = data('definition.locked@10');
   await record.append(core, { v: 10, id: ulid(++at), kind: 'definition.locked', ts: at, data: { ...definition, task_ref: task, requirements: [{ ...(definition.requirements as Data[])[0]!, id: 'R1', text: 'The cart total applies the discount code', oracle: 'person' }] } });
   await record.append(core, { v: 4, id: ulid(++at), kind: 'open_item.opened', ts: at, data: { ...data('open_item.opened@4'), task_ref: task, text: 'add the retry test' } });
   return {
-    home, dir, work, record, store, shot,
+    home, dir, work, record, store, shot, opens,
     claim: async ({ outcome, commit }) => {
       const made = ulid(++at);
       await record.append(core, { v: 3, id: made, kind: 'claim.made', ts: at, data: { ...data('claim.made@3'), commit } });
@@ -98,6 +101,159 @@ describe('the hub posts each verdict\'s PR comment from the record (#49)', () =>
 });
 
 const existsState = (dir: string): boolean => { try { return JSON.parse(readFileSync(join(dir, 'github.json'), 'utf8')).after !== null; } catch { return false; } };
+
+describe('a verdict made before its pull request is known', () => {
+  type Route = (method: string, path: string, ...more: unknown[]) => unknown;
+  const PULLS = `/repos/${REPO}/pulls`;
+  const WAIT = { timeout: 15_000 };
+  const pull = (number: number, sha: string, ref = 'topic', from = REPO): object => ({ number, head: { ref, sha, repo: { full_name: from } } });
+  const comment = (number: number, outcome: string, commit: string): string => `#${number}: **${outcome}** on \`${commit.slice(0, 7)}\``;
+
+  async function delivery() {
+    const w = await world(false);
+    const forge = await CommentForge.start();
+    closing.push(() => forge.close());
+    forge.repo(REPO, { private: false });
+    const pulls: object[] = [];
+    const lists: Record<string, object[]> = { [PULLS]: pulls, [`/repos/${REPO}/activity`]: [] };
+    const served = forge as unknown as { route: Route };
+    const route = served.route.bind(forge);
+    served.route = (method, path, ...more) => (lists[path] ? { status: 200, body: lists[path] } : route(method, path, ...more));
+    let github!: GitHub;
+    const state = (): string => readFileSync(join(w.dir, 'github.json'), 'utf8');
+    const listed = (): number => forge.calls.filter((c) => c.path === PULLS).length;
+    const commit = (...args: string[]): string => {
+      git(w.work, 'commit', '-q', '--allow-empty', '-m', `work ${args.join(' ')}`, ...args);
+      return git(w.work, 'rev-parse', 'HEAD');
+    };
+    return {
+      pulls, state, commit, opens: w.opens,
+      start: async (...live: string[]): Promise<void> => {
+        github = openGitHub({
+          api: forge.url, state: join(w.dir, 'github.json'), snapshots: join(w.dir, 'none'), raw: (q, p) => w.record.raw(q, p), reads: async () => 'token', posts: async () => 'gate', comments: async () => 'gate',
+          evidence: { store: w.store, dir: join(w.dir, 'evidence') }, settings: () => ({ delivery: { [REPO]: 'on' }, yours: [] }), sessions: () => live.map((id) => ({ id, agent: 'claude-code', cwd: w.work })),
+          unguarded: async () => undefined, pushed: async () => undefined, hear: () => undefined,
+        });
+        await expect.poll(() => existsState(w.dir), WAIT).toBe(true);
+      },
+      branch: (name: string): string => git(w.work, 'checkout', '-q', '-b', name),
+      push: (...args: string[]): string => {
+        const pushed = commit(...args);
+        git(w.work, 'update-ref', `refs/remotes/origin/${git(w.work, 'branch', '--show-current')}`, pushed);
+        return pushed;
+      },
+      verdicts: async (...made: ['PASS' | 'FAIL', string][]): Promise<string[]> => {
+        const claims: string[] = [];
+        for (const [outcome, on] of made) claims.push(await w.claim({ outcome, commit: on }));
+        const [newest] = await w.record.raw('SELECT MAX(log_pos) AS at FROM events') as { at: number }[];
+        github.verdicts();
+        await expect.poll(() => JSON.parse(state()).after, WAIT).toBe(newest!.at);
+        return claims;
+      },
+      pass: (): Promise<boolean> => github.pass(),
+      listsInAPass: async (): Promise<number> => {
+        const before = listed();
+        await github.pass();
+        return listed() - before;
+      },
+      comments: (): string[] => forge.comments.map((c) => `#${c.issue}: ${/\*\*.+\*\* on `.+`/.exec(c.body)?.[0]}`),
+      writes: (): string[] => forge.writes().filter((c) => c.path.includes('/comments')).map((c) => c.method),
+    };
+  }
+
+  it('gets its one comment on a later pass once the session has opened the pull request, and nothing twice from a delivery built again from its state', async () => {
+    const d = await delivery();
+    await d.start();
+    d.branch('topic');
+    const first = d.push();
+    const [claim] = await d.verdicts(['FAIL', first]);
+    await d.opens();
+    d.pulls.push(pull(7, first));
+    await d.pass();
+    await expect.poll(d.comments, WAIT).toEqual([comment(7, 'FAIL', first)]);
+    await expect.poll(d.state, WAIT).not.toContain(claim);
+    await d.start();
+    await d.pass();
+    const second = d.push();
+    await d.verdicts(['PASS', second]);
+    await expect.poll(d.comments, WAIT).toEqual([comment(7, 'PASS', second)]);
+    expect(d.writes()).toEqual(['POST', 'PATCH']);
+  }, 60_000);
+
+  it('gets its one comment once a person has opened the pull request, after a restart too: the newest verdict\'s, which later ones edit', async () => {
+    const d = await delivery();
+    await d.start();
+    d.branch('topic');
+    await d.verdicts(['FAIL', d.push()]);
+    const amended = d.commit();
+    const newest = d.push('--amend');
+    await d.verdicts(['FAIL', amended], ['PASS', newest]);
+    await d.start();
+    d.pulls.push(pull(9, newest));
+    await d.pass();
+    await expect.poll(d.comments, WAIT).toEqual([comment(9, 'PASS', newest)]);
+    const later = d.push();
+    await d.verdicts(['FAIL', later]);
+    d.pulls.splice(0, 1, pull(9, later));
+    await d.pass();
+    await expect.poll(d.comments, WAIT).toEqual([comment(9, 'FAIL', later)]);
+    expect(d.writes()).toEqual(['POST', 'PATCH']);
+  }, 60_000);
+
+  it('is never put on a pull request of another branch, of a fork or at another commit, and holds back no other while it waits', async () => {
+    const d = await delivery();
+    await d.start();
+    d.branch('unopened');
+    const unopened = d.push();
+    await d.verdicts(['PASS', unopened]);
+    d.branch('topic');
+    const topic = d.push();
+    await d.verdicts(['PASS', topic]);
+    d.pulls.push(pull(8, topic, 'other'), pull(9, topic, 'topic', 'sam/shop'), pull(10, unopened));
+    await d.pass();
+    d.pulls.push(pull(7, topic));
+    await d.pass();
+    await expect.poll(d.comments, WAIT).toEqual([comment(7, 'PASS', topic)]);
+    d.pulls.push(pull(11, unopened, 'unopened'));
+    await d.pass();
+    await expect.poll(d.comments, WAIT).toEqual([comment(7, 'PASS', topic), comment(11, 'PASS', unopened)]);
+  }, 60_000);
+
+  it('costs one list of open pull requests a pass while it waits, shared with the look for conflicts, and none while nothing waits', async () => {
+    const d = await delivery();
+    await d.start(SESSION);
+    expect(await d.listsInAPass(), 'the first look for conflicts').toBe(1);
+    await d.verdicts(['PASS', d.push()]);
+    expect(await d.listsInAPass(), 'a verdict on the default branch').toBe(0);
+    d.branch('topic');
+    const topic = d.push();
+    await d.verdicts(['FAIL', topic]);
+    expect(await d.listsInAPass(), 'a verdict waits').toBe(1);
+    await d.start(SESSION);
+    expect(await d.listsInAPass(), 'a verdict waits at the first look for conflicts').toBe(1);
+    await d.opens();
+    await d.verdicts(['PASS', topic]);
+    expect(await d.listsInAPass(), 'a newer verdict was commented').toBe(0);
+  }, 60_000);
+
+  it('waits seven days for its pull request, no longer', async () => {
+    const d = await delivery();
+    await d.start();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    closing.push(() => vi.useRealTimers());
+    d.branch('old');
+    const old = d.push();
+    await d.verdicts(['PASS', old]);
+    vi.setSystemTime(Date.now() + 2 * 86_400_000);
+    d.branch('recent');
+    const recent = d.push();
+    await d.verdicts(['PASS', recent]);
+    vi.setSystemTime(Date.now() + 6 * 86_400_000);
+    d.pulls.push(pull(8, old, 'old'), pull(9, recent, 'recent'));
+    await d.pass();
+    await expect.poll(d.comments, WAIT).toEqual([comment(9, 'PASS', recent)]);
+  }, 60_000);
+});
 
 describe('deep report reads a change from the record (#49)', () => {
   it('changeOf builds the claim\'s change: its verdict, repo, sentence, open item, the end-state screenshot with its license, and the oracle', async () => {

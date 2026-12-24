@@ -462,8 +462,10 @@ fn session_row(id: String, s: &Session) -> Item {
 }
 
 fn quiet_address(project: Option<&str>, quiet: &[&Session]) -> Address {
-    match quiet {
-        [only] => Address::session(&only.id),
+    let unread = quiet.iter().filter(|s| s.unread).max_by_key(|s| s.since);
+    match (quiet, unread) {
+        ([only], _) => Address::session(&only.id),
+        (_, Some(newest)) => Address::session(&newest.id),
         _ => Address::new(Place::Project, &project_id(project)),
     }
 }
@@ -502,11 +504,11 @@ pub fn waiting(asks: &[Ask]) -> usize {
     asks.iter().filter(|ask| ask.status != "answered").count()
 }
 
-/// What the window opens on: the first open ask, else the project whose sessions changed last.
+/// What the window opens on: the first open ask you didn't put off, else the project whose sessions changed last.
 pub fn opens_on(asks: &[Ask], sessions: &[Session]) -> Option<Address> {
     if let Some(ask) = asks
         .iter()
-        .find(|ask| ask.status != "answered" && ask.status != "closed")
+        .find(|ask| !matches!(ask.status.as_str(), "answered" | "closed" | "later"))
     {
         return Some(Address::ask(&ask.handle));
     }
@@ -1144,6 +1146,26 @@ mod tests {
     }
 
     #[test]
+    fn a_bold_row_of_quiet_agents_opens_the_newest_one_you_have_not_read() {
+        let mut quiet = ["c", "d", "e", "f"].map(|id| session(id, Some("shop"), "quiet"));
+        let opens = |quiet: &[Session]| {
+            let items = build(&[], quiet);
+            let Some(Item::Row(folded)) = items.last() else {
+                panic!()
+            };
+            (folded.loud, folded.address.to_string())
+        };
+        assert_eq!(opens(&quiet), (false, "project/shop".to_owned()));
+        for (at, since) in [(0, 20), (1, 40), (3, 30)] {
+            quiet[at].since = Some(since);
+            quiet[at].unread = true;
+        }
+        assert_eq!(opens(&quiet), (true, "session/d".to_owned()));
+        quiet[1].unread = false;
+        assert_eq!(opens(&quiet), (true, "session/f".to_owned()));
+    }
+
+    #[test]
     fn an_ask_closed_while_its_list_row_stays_is_not_the_one_the_window_opens_on() {
         let mut view = crate::record::View::default();
         for n in [1, 2] {
@@ -1160,6 +1182,29 @@ mod tests {
             opens_on(&asks, &sessions).map(|a| a.to_string()).as_deref(),
             Some("ask/01ASK000000000000000000002")
         );
+    }
+
+    #[test]
+    fn an_ask_put_off_is_not_the_one_the_window_opens_on() {
+        let mut view = crate::record::View::default();
+        view.apply(serde_json::json!({"kind": "row.set", "writer": "core", "data":
+            {"id": "ask:01ASK000000000000000000001", "listed": true, "order": "1", "title": "Question 1?"}}));
+        view.apply(serde_json::json!({"kind": "row.set", "writer": "core", "data":
+            {"id": "session:a", "listed": true, "order": "a", "session": "a", "title": "Task a", "project": "shop", "word": "working", "entry": "running"}}));
+        for (status, opens) in [
+            ("open", "ask/01ASK000000000000000000001"),
+            ("later", "project/shop"),
+        ] {
+            view.inbox = vec![
+                serde_json::json!({"ask": "ask:01ASK000000000000000000001", "status": status}),
+            ];
+            let (asks, sessions) = read(&view, 0);
+            assert_eq!(
+                opens_on(&asks, &sessions).map(|a| a.to_string()).as_deref(),
+                Some(opens),
+                "{status}"
+            );
+        }
     }
 
     #[test]

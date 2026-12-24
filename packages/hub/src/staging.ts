@@ -85,7 +85,7 @@ export class Staging {
   async gate(meta: HookMeta, call: Gated, ask: boolean): Promise<{ held?: string; deny?: string }> {
     const command = call.command ?? call.label;
     const { folders, past, edits, stash } = call.stage ?? {};
-    const k = this.o.holds.keyOf({ source: 'command.unstageable', session: meta.session, command, folders: folders ?? null, ...(past !== undefined ? { past } : {}), ...(edits !== undefined ? { edits } : {}), ...(stash !== undefined ? { stash } : {}) });
+    const k = await this.o.holds.keyOf({ source: 'command.unstageable', command, folders: folders ?? null, ...(past !== undefined ? { past } : {}), ...(edits !== undefined ? { edits } : {}), ...(stash !== undefined ? { stash } : {}) }, meta.session);
     if (ask) {
       // Once you said yes, the same call runs unstaged; while the ask waits, or after a no, it is held by it.
       const prior = await this.o.holds.prior(k);

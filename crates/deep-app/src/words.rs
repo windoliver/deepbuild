@@ -311,8 +311,8 @@ impl WordsBox {
                 }
                 InputEvent::Change => {
                     this.hint = false;
-                    if input.read(cx).value().trim().is_empty() {
-                        this.beside = None;
+                    if this.beside.is_some() && input.read(cx).value().trim().is_empty() {
+                        this.clear(window, cx);
                     }
                     if let Some(card) = answering(cx) {
                         let words = input.read(cx).value().to_string();
@@ -393,8 +393,12 @@ impl WordsBox {
 
     fn clear(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.beside = None;
-        self.input
-            .update(cx, |input, cx| input.set_value("", window, cx));
+        let words = self.drafts.remove(&self.to).unwrap_or_default();
+        self.input.update(cx, |input, cx| {
+            input.set_value(words, window, cx);
+            input.move_to_start(cx);
+        });
+        self.reread(cx);
     }
 
     fn readdress(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -596,10 +600,15 @@ impl WordsBox {
                 .await;
             let _ = this.update_in(cx, |this, window, cx| {
                 match heard {
-                    Ok(_) => {
+                    Ok(taken) => {
                         this.taken(&to, &words, window, cx);
                         if this.to == to {
-                            this.said = Said::Unread(copy::text("words.steered").to_owned());
+                            let said = if taken["waits"] == "next_prompt" {
+                                "words.waits_for_prompt"
+                            } else {
+                                "words.steered"
+                            };
+                            this.said = Said::Unread(copy::text(said).to_owned());
                         }
                     }
                     Err(error) => {
@@ -721,7 +730,15 @@ pub fn draft(words: &str, now: &str, window: &mut Window, cx: &mut App) {
     let Some(entity) = BOX.with(|cell| cell.borrow().as_ref().and_then(WeakEntity::upgrade)) else {
         return;
     };
+    if answering(cx).is_some() {
+        crate::open::beside_asks(window, cx);
+    }
     entity.update(cx, |this, cx| {
+        this.readdress(window, cx);
+        let typed = this.input.read(cx).value().to_string();
+        if this.beside.is_none() && !typed.trim().is_empty() {
+            this.drafts.insert(this.to.clone(), typed);
+        }
         this.beside = Some(now.to_owned());
         this.said = Said::Nothing;
         this.input.update(cx, |input, cx| {

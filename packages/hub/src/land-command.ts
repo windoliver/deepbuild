@@ -35,6 +35,17 @@ async function send(method: string, params: Record<string, unknown>, print: (r: 
   }
 }
 
+interface Round { landed: { pr: number; issue: number; commit: string }[]; held: { pr: number; issue: number; reason: string }[]; sent_back: { pr: number; issue: number; files: string[] }[]; stopped: { commit: string } | null }
+const roundLines = (nothing: string) => (r: Record<string, unknown>): string => {
+  const { landed, held, sent_back, stopped } = r as unknown as Round;
+  return [
+    ...landed.map((l) => `PR #${l.pr} landed for issue #${l.issue}, as ${l.commit.slice(0, 12)}`),
+    ...sent_back.map((b) => `PR #${b.pr} for issue #${b.issue} is sent back: it conflicts with main in ${b.files.join(', ')}`),
+    ...held.map((h) => `PR #${h.pr} for issue #${h.issue} is held: ${h.reason.replace(/\s+/g, ' ')}`),
+    ...(stopped ? [`Nothing more lands until main is green again: it went red at ${stopped.commit.slice(0, 12)}`] : []),
+  ].join('\n') || nothing;
+};
+
 export async function landCommand(args: readonly string[]): Promise<number> {
   const judge = args[0] === 'judge';
   const rest = judge ? args.slice(1) : args;
@@ -43,7 +54,8 @@ export async function landCommand(args: readonly string[]): Promise<number> {
     process.stderr.write(`${LAND}\n`);
     return 2;
   }
-  return send(judge ? 'land.judge' : 'land.round', { repo: resolve(repo) });
+  const print = roundLines(judge ? 'Nothing is held: deep land lands each PASS.' : 'Nothing to land: deep land judge judges each open pull request that links an issue.');
+  return send(judge ? 'land.judge' : 'land.round', { repo: resolve(repo) }, rest.includes('--json') ? undefined : print);
 }
 
 export async function workCommand(args: readonly string[]): Promise<number> {

@@ -686,7 +686,7 @@ class LocalRunner implements Runner {
     if (!covered) {
       // A smoke test of a version its facts don't cover runs under the one standing approval you gave for that agent.
       const approval = await this.approval(job);
-      if (approval === 'deny') return { refused: `you declined smoke tests of ${facts.agent} versions its facts don't cover` };
+      if (approval === 'deny') return { refused: `nobody approved smoke tests of ${facts.agent} versions its facts don't cover` };
       if (approval !== 'allow') return this.blocked(job, 'standing approval', { ...(approval ? { ask: approval } : {}), why: `${facts.agent} ${binary.version} is outside what its facts cover; its smoke test waits for your standing approval` });
     }
     const window = AGENTS[job.spec.agent]!.windowless ? undefined : await this.window(job);
@@ -853,7 +853,7 @@ class LocalRunner implements Runner {
     // Your answer to the ledger's ask is final: declined, the job is refused; it is never asked again.
     const asked = job.budgetAsk;
     const answer = asked ? this.answers.get(asked) : undefined;
-    if (answer && answer.decision !== 'allow') return { refused: `you declined the budget it asked for (${asked})` };
+    if (answer && answer.decision !== 'allow') return { refused: `${asked}, the budget it asked for, closed without a yes` };
     // Asked again only every ten seconds: the ledger keeps the waiting request and its ask.
     if (job.budgetAt !== undefined && Date.now() - job.budgetAt < 10_000 && job.rec.blocked?.cause === 'budget') return { blocked: job.rec.blocked };
     job.budgetAt = Date.now();
@@ -1239,6 +1239,7 @@ class LocalRunner implements Runner {
     // A reading that names no window is no reading.
     if (!merged.size) return;
     this.accounts.set(reading.account, { windows: merged });
+    if (!known) await this.o.asks.stillFails(`window reading of ${reading.account}`, [], `window reading of ${reading.account}`);
     await this.pump();
   }
 

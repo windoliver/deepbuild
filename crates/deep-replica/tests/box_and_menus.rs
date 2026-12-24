@@ -14,6 +14,12 @@ const RECORD: &str = concat!(
 const CART: &str = "01MCBH59BR567E65G5ZMQVD50Y";
 const SEARCH: &str = "01MCBH57D812FQ88XJ33AV9KCE";
 const PUSH: &str = "01MCBW7YZCGYM6Y0BNSJM4QHVB";
+const HEADER: &str = "01MCBW7ZYMG3TCX2E2GEC5NJ2G";
+const TOTALS_RECORD: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/fixtures/plain-words.events.jsonl"
+);
+const TOTALS: &str = "ask/01PWASK0000000000000000042";
 const FLICKS_A_MS: u64 = 705_600;
 
 struct App {
@@ -26,6 +32,26 @@ struct App {
 
 impl App {
     fn open(name: &str, record: &str, size: [u32; 2]) -> App {
+        App::notified(name, record, size, "allowed")
+    }
+
+    fn after(name: &str, before: &str, events: &[Value], size: [u32; 2]) -> App {
+        let record = std::env::temp_dir().join(format!("deep-{name}-{}.jsonl", std::process::id()));
+        let mut lines = std::fs::read_to_string(before).unwrap();
+        lines.extend(events.iter().map(|event| format!("{event}\n")));
+        std::fs::write(&record, lines).unwrap();
+        let app = App::open(name, record.to_str().unwrap(), size);
+        let _ = std::fs::remove_file(&record);
+        app
+    }
+
+    fn notified(name: &str, record: &str, size: [u32; 2], notifications: &str) -> App {
+        let mut app = App::started(name);
+        app.launch(json!({"from": "fixture", "fixture": record, "size": size, "theme": "light", "notifications": notifications}));
+        app
+    }
+
+    fn started(name: &str) -> App {
         let folder = std::env::temp_dir().join(format!("deep-box-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         let home = folder.join("home");
@@ -34,6 +60,7 @@ impl App {
             .arg("--out")
             .arg(folder.join("out"))
             .env("HOME", &home)
+            .env("DEEP_HUB_LAUNCHER", "/usr/bin/false")
             .env_remove("DEEP_HUB_ROOT")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -49,10 +76,12 @@ impl App {
             t: 0,
         };
         assert_eq!(app.read()["ready"], true);
-        app.call(json!({"call": "launch", "launch":
-            {"from": "fixture", "fixture": record, "size": size, "theme": "light"}}));
-        app.wait(800);
         app
+    }
+
+    fn launch(&mut self, launch: Value) {
+        self.call(json!({"call": "launch", "launch": launch}));
+        self.wait(800);
     }
 
     fn read(&mut self) -> Value {
@@ -84,9 +113,35 @@ impl App {
         self.wait(500);
     }
 
+    fn press(&mut self, keys: &str) {
+        self.call(json!({"call": "act", "act": {"kind": "press", "keys": keys}}));
+        self.wait(500);
+    }
+
+    fn address(&mut self) -> String {
+        self.see()["address"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned()
+    }
+
     fn write(&mut self, words: &str) {
         self.act("box-draft", json!({"kind": "set", "value": words}));
         self.wait(1000);
+    }
+
+    fn written(&mut self) -> String {
+        let value = self.node("box-draft").unwrap()["value"].clone();
+        value.as_str().unwrap().to_owned()
+    }
+
+    fn pick_sounds(&mut self) {
+        self.press("cmd-,");
+        let sounds = json!({"role": "list_box_option", "name": "Sounds"});
+        self.call(json!({"call": "act", "locator": sounds, "act": {"kind": "click"}}));
+        self.wait(1500);
+        let written = self.written();
+        assert!(written.contains("sounds"), "{written}");
     }
 
     fn see(&mut self) -> Value {
@@ -104,6 +159,19 @@ impl App {
                 .find_map(|n| find(n, id))
         }
         find(&self.see()["snapshot"]["tree"], id)
+    }
+
+    fn whole_lines(&mut self) -> String {
+        let lane = self.node("lane").unwrap();
+        let side = |of: &Value, n: usize| of["bounds"][n].as_f64().unwrap();
+        let (left, right) = (side(&lane, 0), side(&lane, 0) + side(&lane, 2));
+        let see = self.see();
+        let runs = see["snapshot"]["runs"].as_array().unwrap().iter();
+        runs.filter(|run| run["cut"] == false)
+            .filter(|run| side(run, 0) >= left && side(run, 0) + side(run, 2) <= right)
+            .map(|run| run["text"].as_str().unwrap().trim())
+            .collect::<Vec<_>>()
+            .join(" ")
     }
 
     fn sent(&mut self, method: &str) -> Vec<Value> {
@@ -224,17 +292,49 @@ fn with_the_hub_stopped_no_count_stands_beside_needs_you() {
     app.call(json!({"call": "hub", "hub": {"state": "stopped"}}));
     app.wait(4000);
     let heading = app.node("heading:needs-you").unwrap()["bounds"].clone();
-    let (top, height) = (heading[1].as_f64().unwrap(), heading[3].as_f64().unwrap());
-    let beside: Vec<Value> = app.see()["snapshot"]["runs"]
+    let within = |run: &Value, start: usize| {
+        let (from, size) = (
+            heading[start].as_f64().unwrap(),
+            heading[start + 2].as_f64().unwrap(),
+        );
+        (from..from + size).contains(&run["bounds"][start].as_f64().unwrap())
+    };
+    let drawn: Vec<Value> = app.see()["snapshot"]["runs"]
         .as_array()
         .unwrap()
         .iter()
-        .filter(|run| (top..top + height).contains(&run["bounds"][1].as_f64().unwrap()))
+        .filter(|run| within(run, 0) && within(run, 1))
         .map(|run| run["text"].clone())
         .collect();
-    assert!(beside.contains(&json!("Needs you")), "{beside:?}");
-    let hub = |text: &Value| text.as_str().unwrap_or_default().starts_with("The hub");
-    assert!(!beside.iter().any(hub), "{beside:?}");
+    assert_eq!(drawn, [json!("Needs you")]);
+}
+
+#[test]
+fn a_restart_whose_setup_stops_says_why_and_sets_up_again_when_pressed_again() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let mut app = App::started("stops");
+    let [root, runtime] = ["home/.deepbuild", "runtime"].map(|name| app.folder.join(name));
+    let (runs, deep) = (root.join("runs"), runtime.join("bin/deep"));
+    for folder in [&root, &runtime.join("bin")] {
+        std::fs::create_dir_all(folder).unwrap();
+    }
+    std::fs::write(root.join("setup-finished.json"), "{}").unwrap();
+    let why = r#"{"reason": "settings.json is not JSON", "fix": "Put it right."}"#;
+    let setup = format!("#!/bin/sh\ncd ~/.deepbuild\necho again >> runs\nrm -f setup-finished.json\necho '{why}' > setup-stopped.json\nexit 1\n");
+    std::fs::write(&deep, setup).unwrap();
+    std::fs::set_permissions(&deep, PermissionsExt::from_mode(0o755)).unwrap();
+    app.launch(json!({"from": "fixture", "fixture": RECORD, "size": [1512, 982], "clock": "real", "hub": "stopped", "runtime": runtime}));
+    for run in 1..=2 {
+        app.act("hub-down-fix", json!({"kind": "click"}));
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        while app.node("hub-down-fix").is_none() && std::time::Instant::now() < until {
+            app.wait(200);
+        }
+        let ran = std::fs::read_to_string(&runs).unwrap_or_default();
+        assert_eq!(ran.lines().count(), run, "times setup ran");
+        let note = app.node("hub-down-note").expect("a note")["name"].to_string();
+        assert!(note.contains("settings.json is not JSON"), "{note}");
+    }
 }
 
 #[test]
@@ -260,4 +360,196 @@ fn a_brief_longer_than_the_window_scrolls_and_keeps_its_buttons_in_it() {
             "{option} ends at {bottom} of a window {window} high"
         );
     }
+}
+
+#[test]
+fn a_questions_notification_opens_that_question() {
+    let mut app = App::open("notified", TOTALS_RECORD, [1512, 982]);
+    app.wait(3000);
+    app.visit("page/rules");
+    app.call(json!({"call": "notification", "notification": {"click": 0}}));
+    app.wait(500);
+    assert_eq!(app.address(), TOTALS);
+}
+
+#[test]
+fn a_question_put_off_waits_under_needs_you_and_home_no_longer_opens_on_it() {
+    let mut app = App::open("later", TOTALS_RECORD, [1512, 982]);
+    assert_eq!(app.address(), TOTALS);
+    app.press("cmd-l");
+    app.wait(1000);
+    app.visit("page/home");
+    assert_ne!(app.address(), TOTALS);
+    app.visit("page/needs-you");
+    assert_eq!(app.address(), TOTALS);
+}
+
+#[test]
+fn a_setting_picked_while_a_question_is_open_is_sent_to_deepbuild_and_answers_nothing() {
+    let mut app = App::open("setting", RECORD, [1512, 982]);
+    app.visit(&format!("ask/{PUSH}"));
+    app.pick_sounds();
+    app.act("box-send", json!({"kind": "click"}));
+    app.wait(1000);
+    assert_eq!(app.sent("ask.answer"), Vec::<Value>::new());
+    assert_eq!(app.sent("box.say").len(), 1);
+}
+
+#[test]
+fn words_you_were_writing_come_back_once_a_setting_drafted_over_them_is_cleared_or_sent() {
+    let mut app = App::open("over", RECORD, [1512, 982]);
+    let words = "index the titles too";
+    app.visit(&session(SEARCH));
+    app.write(words);
+    app.pick_sounds();
+    app.act("box-draft", json!({"kind": "click"}));
+    app.press("cmd-a");
+    app.press("backspace");
+    assert_eq!(app.written(), words, "after it is cleared");
+    app.press("backspace");
+    assert_eq!(app.written(), words, "with the key still held");
+    app.pick_sounds();
+    app.act("box-send", json!({"kind": "click"}));
+    app.wait(1000);
+    assert_eq!(app.sent("box.say").len(), 1);
+    app.visit(&session(SEARCH));
+    assert_eq!(app.written(), words, "after it is sent");
+}
+
+#[test]
+fn needs_you_opens_the_next_question_and_not_the_one_you_just_answered() {
+    let said = |v: u64, kind: &str, data: Value, log_pos: u64| {
+        json!({"session_id": "01MCBH59BR567E65G5ZMQVD50Y", "event": {
+            "v": v, "id": format!("01MCBW80000000000000000{log_pos}"), "kind": kind, "subject": format!("ask:{PUSH}"),
+            "writer": "core", "actor": "you", "scope": "you", "project": "shop", "data": data,
+            "ts": 1_799_999_999_000_u64, "log_pos": log_pos}})
+    };
+    let yes = json!({"answer": "approve", "plan_hash": null, "decision": "allow"});
+    let held = json!({"until": 1_800_000_009_000_u64, "steps": ["git push origin cart-fix"]});
+    let events = [
+        said(1, "ask.answered", yes, 900),
+        said(1, "approval.held", held, 901),
+    ];
+    let mut app = App::after("next", RECORD, &events, [1512, 982]);
+    app.visit("page/rules");
+    let listed = app.node(&format!("ask:{PUSH}")).is_some();
+    assert!(listed, "the question just answered left the list");
+    app.visit("page/needs-you");
+    assert_eq!(app.address(), format!("ask/{HEADER}"));
+}
+
+#[test]
+fn needs_you_in_the_command_list_opens_a_question_while_its_list_has_its_own_window() {
+    let mut app = App::open("popped", TOTALS_RECORD, [1512, 982]);
+    app.visit("page/rules");
+    app.act("needs-you-pop-out", json!({"kind": "click"}));
+    app.press("cmd-k");
+    let needs_you = json!({"role": "list_box_option", "name": "Needs you"});
+    app.call(json!({"call": "act", "locator": needs_you, "act": {"kind": "click"}}));
+    app.wait(500);
+    assert_eq!(app.address(), TOTALS);
+}
+
+#[test]
+fn the_command_list_keeps_the_picked_row_in_sight() {
+    let mut app = App::open("palette", RECORD, [1512, 982]);
+    app.press("cmd-k");
+    for _ in 0..20 {
+        app.call(json!({"call": "act", "act": {"kind": "press", "keys": "down"}}));
+    }
+    app.wait(500);
+    let list = app.node("command-list").unwrap();
+    let span = |node: &Value| {
+        let top = node["bounds"][1].as_f64().unwrap();
+        (top, top + node["bounds"][3].as_f64().unwrap())
+    };
+    let (top, bottom) = span(&list);
+    let (from, to) = span(&list["children"][20]);
+    assert!(
+        top - 1.0 <= from && to <= bottom + 1.0,
+        "the 21st row spans {from} to {to}, the list {top} to {bottom}"
+    );
+}
+
+#[test]
+fn the_line_that_says_notifications_are_off_opens_their_settings() {
+    let mut app = App::notified("denied", RECORD, [1512, 982], "denied");
+    app.wait(1000);
+    app.act("sidebar-notice", json!({"kind": "click"}));
+    let opened = app.see()["opened"].to_string();
+    assert!(opened.contains("otifications"), "{opened}");
+}
+
+#[test]
+fn what_became_of_an_answered_question_reads_whole_and_in_line_with_its_page_in_a_narrow_window() {
+    let answered = json!({"session_id": "01PWCART000000000000000002", "event": {
+        "v": 1, "id": "01PW0000000000000034960005", "kind": "ask.answered", "writer": "core",
+        "actor": "you", "scope": "you", "subject": "ask:01PWASK0000000000000000042",
+        "data": {"answer": "stop", "option": "stop", "plan_hash": null, "decision": "none", "via": "inbox"},
+        "ts": 1_799_991_085_000_u64, "log_pos": 23}});
+    let mut app = App::after("answered", TOTALS_RECORD, &[answered], [800, 700]);
+    app.visit(TOTALS);
+    let notice = app.node("open-notice").unwrap()["name"].clone();
+    let notice = notice.as_str().unwrap();
+    assert!(notice.ends_with("Nothing is left to answer."), "{notice}");
+    let cut: Vec<Value> = app.see()["snapshot"]["runs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|run| run["cut"] == true)
+        .map(|run| run["text"].clone())
+        .filter(|text| text.as_str().is_some_and(|text| notice.contains(text)))
+        .collect();
+    assert_eq!(cut, [] as [Value; 0]);
+    let mut across = |id| {
+        let bounds = app.node(id).unwrap()["bounds"].clone();
+        [bounds[0].clone(), bounds[2].clone()]
+    };
+    assert_eq!(across("open-notice"), across("lane"));
+}
+
+#[test]
+fn the_long_lines_of_an_agents_page_read_whole_in_a_narrow_window() {
+    let cart = "01PWCART000000000000000002";
+    let failure = "TypeError: Cannot read properties of undefined (reading 'total') while adding up the cart of a shopper who came back to it the next day";
+    let event = |at: u64, kind: &str, data: Value| {
+        json!({"session_id": cart, "event": {
+            "v": 1, "id": format!("01PW000000000000003496{at:04}"), "kind": kind, "writer": "core",
+            "actor": "you", "scope": "you", "ts": 1_799_991_085_000_u64, "log_pos": at, "data": data}})
+    };
+    let flagged = event(
+        23,
+        "row.set",
+        json!({"id": format!("session:{cart}"), "listed": true, "order": "1", "session": cart,
+            "title": "Cart totals", "entry": "running", "word": "working", "why": "at work",
+            "flag": {"code": "watch-only",
+                "text": "this project's checks aren't approved, so when it says done, nothing holds or passes",
+                "fix": "Open the project once in Claude Code or Codex and say you trust it."}}),
+    );
+    let failed = event(
+        24,
+        "run.finished",
+        json!({"run": "run-43", "outcome": "failed", "tests_run": 1, "passed": 0, "runs": 1, "evidence": [],
+            "check": "cart totals test", "assertion": "the cart's total", "expected": null, "actual": failure,
+            "step": null, "points_to": null, "findings": [], "environment": "local"}),
+    );
+    let mut app = App::after("long-lines", TOTALS_RECORD, &[flagged, failed], [800, 700]);
+    app.visit(&session(cart));
+    let flag = app.node("session-flag").unwrap()["name"].clone();
+    let page = app.whole_lines();
+    let lines = [flag.as_str().unwrap(), failure];
+    let missing: Vec<&str> = lines
+        .into_iter()
+        .filter(|line| !page.contains(line))
+        .collect();
+    assert_eq!(missing, [] as [&str; 0], "{page}");
+}
+
+#[test]
+fn sessions_of_no_project_are_headed_on_their_page_as_they_are_in_the_list() {
+    let mut app = App::open("unnamed", TOTALS_RECORD, [900, 700]);
+    app.visit("project/none");
+    let listed = app.node("heading:none").unwrap()["name"].clone();
+    assert_eq!(listed, "No project");
+    assert_eq!(app.node("home-title").unwrap()["name"], listed);
 }

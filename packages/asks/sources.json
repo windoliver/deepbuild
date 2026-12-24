@@ -121,12 +121,12 @@
         "options": [
           {
             "id": "approve",
-            "label": "Merge it",
+            "label": "Commit it",
             "decision": "allow"
           },
           {
             "id": "decline",
-            "label": "Hold the merge",
+            "label": "Hold the commit",
             "decision": "deny"
           }
         ],
@@ -980,7 +980,7 @@
       "ask": {
         "kind": "authority",
         "may_answer": "trusted_path",
-        "question": "Buy four Lisboa Cards, for $240 at https://shop.example/buy, due 2026-11-20T10:00:00.000Z. It's due now for \"plan a five-day trip to Lisbon\", and your yes to its brief didn't cover it. DeepBuild never pays, books or sends it: you do.",
+        "question": "Buy four Lisboa Cards, for $240 at https://shop.example/buy, due 2026-11-20 10:00 UTC. It's due now for \"plan a five-day trip to Lisbon\", and your yes to its brief didn't cover it. DeepBuild never pays, books or sends it: you do.",
         "options": [
           {
             "id": "allow",

@@ -155,7 +155,7 @@ export async function doctorItems(env: NodeJS.ProcessEnv, options: { prompt: boo
       const refused = packs.filter((p) => p.state === 'refused');
       const unchecked = packs.filter((p) => p.state === 'not_checked');
       for (const p of refused) add('canvas.packs', 'deepbuild', 'pack_refused', 'fail', `the release's pack ${named(p)} failed the pack check, so it isn't installed: ${JSON.stringify(p.issues).slice(0, 600)}`, `Fix packs/${String(p.folder)} so it passes the pack check, or reinstall DeepBuild; then restart the hub.`);
-      if (!refused.length && unchecked.length) add('canvas.packs', 'deepbuild', 'not_checked', 'skip', `the canvas core hasn't checked ${unchecked.map(named).join(', ')} since the hub started`, 'Run deep_kinds once, or show a document that names a pack, then `deep doctor` again.');
+      if (!refused.length && unchecked.length) add('canvas.packs', 'deepbuild', 'not_checked', 'skip', `the canvas core hasn't checked ${unchecked.map(named).join(', ')} yet`, 'Nothing to run: the first drawing that uses a pack checks them.');
       if (!refused.length && !unchecked.length) add('canvas.packs', 'deepbuild', 'healthy', 'ok', `the release's ${packs.length} packs passed the pack check and are installed`, 'Nothing to do.');
       // What macOS says of the app's notifications (#994): only the app can read it, so with no reading it isn't checked.
       items.push(notificationsItem(reply.result.notifications));
@@ -329,9 +329,17 @@ function mcpItem(): Item {
   return add('mcp_unregistered', 'fail', 'DeepBuild\'s MCP server isn\'t registered in ~/.claude.json, so sessions can\'t ask you or claim done', 'Run `deep setup`.');
 }
 
+function unwatchedCodex(binary = onPath(facts('codex').process.binary)): string[] {
+  const sessions = join(dirname(codexHooks()), 'sessions');
+  if (!binary || !existsSync(sessions)) return [];
+  const since = lstatSync(binary).mtimeMs;
+  return readdirSync(sessions, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.jsonl') && statSync(join(sessions, f)).mtimeMs > since).map((f) => basename(f));
+}
+
 export async function stopItems(env: NodeJS.ProcessEnv, cwd: string, notifications: unknown): Promise<Item[]> {
   const claude = installed(installedRoot()) !== undefined;
-  return [...hookItems(env, cwd).filter((i) => claude || i.agent !== 'claude-code'), ...(claude ? [mcpItem()] : []), ...programItems(), await diskItem(installedRoot()), notificationsItem(notifications)];
+  const stops = (i: Item) => (i.code === 'not_set_up' ? claude && unwatchedCodex().length > 0 : claude || i.agent !== 'claude-code');
+  return [...hookItems(env, cwd).filter(stops), ...(claude ? [mcpItem()] : []), ...programItems(), await diskItem(installedRoot()), notificationsItem(notifications)];
 }
 
 export function stopInputs(env: NodeJS.ProcessEnv, cwd: string): { read: string[]; run: string[] } {
@@ -381,9 +389,7 @@ export function hookItems(env: NodeJS.ProcessEnv, cwd: string): Item[] {
   } else {
     const binary = onPath(facts(agent).process.binary);
     if (binary) {
-      const since = lstatSync(binary).mtimeMs;
-      const sessions = join(dirname(codexHooks()), 'sessions');
-      const unwatched = existsSync(sessions) ? readdirSync(sessions, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.jsonl') && statSync(join(sessions, f)).mtimeMs > since).map((f) => basename(f)) : [];
+      const unwatched = unwatchedCodex(binary);
       const ran = unwatched.length ? `; ${unwatched.length} Codex session${unwatched.length === 1 ? '' : 's'} ran unwatched since it appeared: ${unwatched.join(', ')}` : '';
       add('codex.hooks', agent, 'not_set_up', 'fail', `${binary} is on your PATH, but setup hasn't set Codex up: ${codexHooks()} holds none of DeepBuild's entries${ran}`, `Run \`deep setup\` once Codex has made ${dirname(codexHooks())} (start Codex once), which adds DeepBuild's hooks and MCP server to Codex and leaves every other agent's settings as they are.`);
     }
