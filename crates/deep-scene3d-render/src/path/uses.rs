@@ -7,7 +7,6 @@ use crate::op_writes;
 pub(super) const GLASS_IGNORES_BASE_COLOR: u32 = 0x200_0000;
 pub(super) const WITHOUT_PATTERN: u32 = 0x400_0000;
 pub(super) const ROUND_HIGHLIGHT: u32 = 0x40_0000;
-pub(super) const GLOW_OUTSIDE_COAT: u32 = 0x8000_0000;
 
 pub(super) const PATTERN_MEANS: [[f32; 3]; PATTERNS.len()] = [
     [0.9937, 0.1, 0.25],
@@ -61,7 +60,6 @@ impl Uses {
         uses.glass_color &= planted & GLASS_IGNORES_BASE_COLOR == 0;
         uses.pattern &= planted & WITHOUT_PATTERN == 0;
         uses.anisotropy &= planted & ROUND_HIGHLIGHT == 0;
-        uses.coat_glow &= planted & GLOW_OUTSIDE_COAT == 0;
         uses
     }
 

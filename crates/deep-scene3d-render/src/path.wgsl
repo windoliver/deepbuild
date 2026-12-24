@@ -15,6 +15,13 @@ struct Params {
     media: vec4<f32>,
     ground: vec4<f32>,
     tile: vec4<u32>,
+    shown_top: vec4<f32>,
+    shown_low: vec4<f32>,
+    shown_moon: vec4<f32>,
+    shown_sun: vec4<f32>,
+    shown_sun_color: vec4<f32>,
+    shown_from: vec4<f32>,
+    shown_on: vec4<f32>,
 };
 
 struct Inst {
@@ -126,6 +133,7 @@ struct PLight {
 @group(0) @binding(12) var<storage, read_write> sky_table: array<f32>;
 @group(0) @binding(13) var<uniform> batch: vec4<u32>;
 @group(0) @binding(14) var<storage, read_write> ids_out: array<u32>;
+@group(0) @binding(16) var video_frame: texture_2d<f32>;
 
 const FLOATS: u32 = 15u;
 const SKY_W: u32 = 64u;
@@ -428,11 +436,7 @@ fn env_dir(d: vec3<f32>) -> vec3<f32> {
 
 fn sky_radiance(d: vec3<f32>) -> vec3<f32> {
     if params.env.x > 0.5 {
-        let a = textureSampleLevel(env_cube, env_sampler, env_dir(d), 0, 0.0).rgb;
-        if params.env.w <= 0.0 {
-            return a * params.env.z;
-        }
-        return mix(a, textureSampleLevel(env_cube, env_sampler, env_dir(d), 1, 0.0).rgb, params.env.w) * params.env.z;
+        return environment(d, 0, 0.0);
     }
     if params.sky_top.w > 0.0 {
         return mix(params.sky_low.rgb, params.sky_top.rgb, d.y * 0.5 + 0.5);
@@ -958,6 +962,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
     var looked = false;
     var tinted = false;
     var enclosed = false;
+    var viewed = true;
     var beta = vec3<f32>(1.0);
     var l = vec3<f32>(0.0);
     var prev_pdf = 0.0;
@@ -1042,7 +1047,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
                     let pframe = basis(ray.d);
                     let ul = group_pair(pseed, sample, g0 + 2u);
                     let uc = group_pair(pseed, sample, g0 + 3u);
-                    let look = Look(0xffffffffu, eta_scale, false, at_surface(arrived, t));
+                    let look = Look(0xffffffffu, eta_scale, false, false, at_surface(arrived, t));
                     l += beta * next_event(ph, pframe, to_local(pframe, -ray.d), fog.p, -ray.d, look, ul, uc.x, depth, sample);
                     let ud = group_pair(pseed, sample, g0);
                     let z = medium_turn(fog.g, ud.x);
@@ -1064,6 +1069,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
                     arrived = bounced(arrived, fog.p, ray.d, fog_d, true, footprint(arrived, t), 1.0 - abs(fog.g));
                     looked = true;
                     tinted = false;
+                    viewed = false;
                     enclosed = eta_scale > IN_GLASS;
                     ray.o = fog.p;
                     ray.d = fog_d;
@@ -1076,19 +1082,19 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
                     l += (beta - least) * params.ground.rgb;
                     out.hit = 1.0 - least;
                 } else if depth == 0u {
-                    let seen = sky_radiance(ray.d);
+                    let seen = background(ray.d, true);
                     l += beta * seen;
                     out.hit = 1.0;
                     out.albedo = clamp(seen, vec3<f32>(0.0), vec3<f32>(1.0));
                     aux_done = true;
-                } else if has_sky() {
+                } else if viewed || has_sky() {
                     let sampled = sky_pdf(ray.d) * params.pick.x;
                     if sampled <= 0.0 || !(looked && (tinted || hit.veiled)) {
                         var mis = 1.0;
                         if !prev_delta {
                             mis = power_heuristic(prev_pdf, sampled);
                         }
-                        l += beta * sky_radiance(ray.d) * mis;
+                        l += beta * sky_seen(ray.d, viewed) * mis;
                     }
                 }
                 break;
@@ -1191,7 +1197,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
             if !delta_only {
                 let ul = group_pair(pseed, sample, g0 + 2u);
                 let uc = group_pair(pseed, sample, g0 + 3u);
-                let look = Look(row.receivers, eta_scale, passes && looked, at_surface(arrived, t));
+                let look = Look(row.receivers, eta_scale, passes && looked, viewed && b.trans > 0.0 && !b.fiber, at_surface(arrived, t));
                 l += beta * next_event(b, frame, wo, p, ng, look, ul, uc.x, depth, sample);
             }
             var ud = group_pair(pseed, sample, g0);
@@ -1248,7 +1254,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
                 let out_frame = basis(walk.n);
                 let ul = walk_unit(seed, WALK_STEPS * 2u);
                 let uc = walk_unit(seed, WALK_STEPS * 2u + 1u);
-                let look = Look(row.receivers, eta_scale, false, at_surface(arrived, t));
+                let look = Look(row.receivers, eta_scale, false, false, at_surface(arrived, t));
                 l += beta * next_event(white_diffuse(), out_frame, vec3<f32>(0.0, 0.0, 1.0), walk.p, walk.n, look, ul, uc.x, depth, sample);
                 let c = cosine_sample(walk_unit(seed, WALK_STEPS * 2u + 2u));
                 next_d = out_frame * c;
@@ -1258,6 +1264,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
             let crosses = dot(next_n, ray.d) * dot(next_n, next_d) > 0.0;
             let refracts = s.lobe == L_GLASS && s.wi.z < 0.0;
             let inward = dot(next_n, next_d) < 0.0;
+            viewed = viewed && refracts;
             if looked && passes && (refracts || (tinted && inward)) {
                 tinted = true;
             } else {
@@ -1304,6 +1311,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
         looked = false;
         tinted = false;
         enclosed = false;
+        viewed = false;
         beta = h.beta;
         sigma = h.sigma;
         eta_scale = h.eta_scale;
@@ -1338,6 +1346,7 @@ struct Look {
     receivers: u32,
     eta_scale: f32,
     reached: bool,
+    viewed: bool,
     arrived: Arrived,
 };
 
@@ -1382,7 +1391,7 @@ fn next_event(b: Bsdf, frame: mat3x3<f32>, wo: vec3<f32>, p: vec3<f32>, ng: vec3
         }
         wi_world = s.d;
         pdf = s.pdf * pick_sky;
-        radiance = sky_radiance(s.d);
+        radiance = sky_seen(s.d, look.viewed && to_local(frame, s.d).z < 0.0);
         dist = 1e30;
     } else {
         if params.path.z == 0u {

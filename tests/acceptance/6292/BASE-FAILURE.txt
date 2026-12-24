@@ -1,0 +1,20 @@
+INCONCLUSIVE: no test of this suite ran at the base. This file holds no failing test, because none was started.
+
+Base commit 0f880034dde5799cedc673ab1dfee9606e8ee294 ("Merge pull request #6325 ..."), Mac17,10, macOS 27.2, node
+v26.14.0, December 23, 2026.
+
+$ node node_modules/typescript/bin/tsc -p tests/acceptance/6292/tsconfig.json
+(no output, exit 0: the suite type-checks)
+
+$ DEEP_LEASE_WAIT=20 scripts/lease cargo build --locked -p deep-gpu-layer --bin deep-gpu --features test-seam
+scripts/lease: no deep on PATH and no built CLI at packages/cli/dist, so `cargo build --locked -p deep-gpu-layer --bin deep-gpu --features test-seam` runs under the throttle's grant with no lease
+INCONCLUSIVE no grant: no build grant came within 20 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+
+$ node scripts/throttle.mjs test --wait 18 -- npx vitest run --root tests/acceptance/6292 --testTimeout=600000 --hookTimeout=7200000 --no-file-parallelism
+INCONCLUSIVE no grant: no test grant came within 18 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+exit 3
+
+This job had 30 minutes, so neither was asked for again and nothing was run without a grant. README.md, "At the base",
+says what each test is expected to meet there, from the base's source.
