@@ -54,6 +54,7 @@ pub struct Param {
     /// out, for an optional dependency the build lacks, setting the field is `module_missing`
     /// naming that dependency (Registry and seal).
     pub operator: &'static str,
+    pub keeps_written_order: bool,
 }
 
 impl Param {
@@ -68,6 +69,7 @@ impl Param {
             minor: 0,
             module: "",
             operator: "",
+            keeps_written_order: false,
         }
     }
 
@@ -314,7 +316,7 @@ fn anim_layer() -> Entry {
         ("mask", "[text]"),
         (
             "placements",
-            "[{clip: ID, slots: {name → ID}, start: time}]",
+            "[{clip: ID, slots: {name → ID}, start: time | flick}]",
         ),
     ];
     let motion = |(name, form)| module_param(name, "motion", form, Value::Null);

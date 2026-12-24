@@ -219,7 +219,10 @@ pub fn implementation(version: Semver) -> Module {
 }
 
 fn kind(name: &'static str, params: &[(&'static str, &'static str)]) -> KindEntry {
-    let param = |&(name, form): &(_, _)| Param::json(name, form, Value::Null);
+    let param = |&(name, form): &(_, _)| Param {
+        keeps_written_order: true,
+        ..Param::json(name, form, Value::Null)
+    };
     KindEntry::first("", name, params.iter().map(param).collect())
 }
 
@@ -622,8 +625,8 @@ fn piece_of(
     }
     // A service answers on the document's worlds, so a piece that asks one is the document's.
     let key = match asks {
-        true => sha256_hex(&canonical(&json!([piece, doc]))),
-        false => sha256_hex(&canonical(&piece)),
+        true => sha256_hex(json!([piece, doc]).to_string().as_bytes()),
+        false => sha256_hex(piece.to_string().as_bytes()),
     };
     if let Some(p) = PIECES.with(|c| c.borrow().get(&key).cloned()) {
         return Ok(p);

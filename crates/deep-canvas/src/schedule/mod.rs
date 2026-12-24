@@ -43,7 +43,7 @@ mod steps;
 mod tree;
 mod view;
 
-use doc_key::{doc_key, item_leaf, tree_doc_key, tree_parts};
+use doc_key::{doc_key, item_key, item_leaf, tree_doc_key, tree_parts};
 
 pub use pool::{ordered, Pool};
 
@@ -1215,7 +1215,7 @@ impl Session {
             return moves;
         };
         for item in &mut l.items {
-            item.key = item_key(v, &item.value);
+            item.key = item_key(s, &item.value);
         }
         (l.envelope, l.items_tree, l.doc_key) = match v {
             // As a load keys it: a copy of the document, its ID taken out.
@@ -1668,7 +1668,7 @@ impl Session {
             for c in classes_changed(&item.value, &value) {
                 item.changed_at[c as usize] = epoch;
             }
-            item.key = item_key(v, &value);
+            item.key = item_key(s, &value);
             item.value = Arc::new(value.clone());
             if let Some(Value::Object(map)) = Arc::make_mut(&mut l.doc).get_mut("items") {
                 map.insert(item.id.clone(), value);
@@ -2846,7 +2846,7 @@ fn result_digest(v: HashVersion, out: &[Val], err: Option<&OpError>) -> String {
 /// canonical bytes (with −0 as +0 and every number normalized). An item `was`, the last
 /// revision, holds as it is keeps that revision's value and key, which its bytes would give again.
 fn items_of(
-    v: HashVersion,
+    s: &Scheduler<'_>,
     doc: &Value,
     was: Option<&Loaded>,
 ) -> (Vec<Item>, BTreeMap<String, usize>) {
@@ -2871,7 +2871,7 @@ fn items_of(
                 .filter(|o| written_alike(&o.value, value));
             let (shared, key) = match kept {
                 Some(o) => (Arc::clone(&o.value), o.key),
-                None => (Arc::new(value.clone()), item_key(v, value)),
+                None => (Arc::new(value.clone()), item_key(s, value)),
             };
             Item {
                 id: (*id).clone(),
@@ -2915,14 +2915,9 @@ fn semver_text<'b>(v: &crate::registry::Semver, buf: &'b mut [u8; 64]) -> &'b [u
     &buf[..n]
 }
 
-/// An item's key: the hash of its canonical bytes.
-fn item_key(v: HashVersion, item: &Value) -> Key {
-    Hasher::of(v, "self").bytes(&canonical(item)).finish()
-}
-
 /// Whether two values are equal and write their keys in the same order: `==` on a map ignores
 /// the order, which the kept value would carry into what reads it.
-fn written_alike(a: &Value, b: &Value) -> bool {
+pub fn written_alike(a: &Value, b: &Value) -> bool {
     match (a, b) {
         (Value::Object(x), Value::Object(y)) => {
             x.len() == y.len()
@@ -2942,7 +2937,7 @@ fn written_alike(a: &Value, b: &Value) -> bool {
 fn compile(s: &Scheduler<'_>, doc: &Value, was: Option<&Loaded>) -> Loaded {
     let mut doc = doc.clone();
     without_negative_zero(&mut doc);
-    let (items, index) = items_of(s.options.hash, &doc, was);
+    let (items, index) = items_of(s, &doc, was);
     let (envelope, items_tree, doc_key) = doc_key(s.options.hash, &mut doc, &items);
     let seed = doc.get("seed").cloned().unwrap_or(Value::Null);
     let mut assets = BTreeSet::new();

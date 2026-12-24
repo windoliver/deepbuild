@@ -1,4 +1,4 @@
-use deep_canvas::kinds::{Entry, Param, ParamType, Version};
+use deep_canvas::kinds::{Entry, Param};
 use deep_canvas::refs::{kind as names, Decl, Holds};
 use deep_canvas::registry::{Module, Raised, Registrar, Services};
 use deep_canvas_scene3d::gpu::{grouped, GROUP_KIND};
@@ -45,27 +45,10 @@ fn top_steps_rule(doc: &Value, id: &str, item: &Value, services: &Services) -> V
 }
 
 fn entry() -> Entry {
-    let params = FIELDS.iter().map(|&(name, form)| Param {
-        name,
-        ty: ParamType::Json(form),
-        unit: "",
-        default: Value::Null,
-        min: None,
-        max: None,
-        minor: 0,
-        module: "",
-        operator: "",
-    });
-    Entry {
-        family: "op",
-        name: "group",
-        versions: vec![Version {
-            major: 1,
-            minor: 0,
-            params: params.collect(),
-        }],
-        migrations: Vec::new(),
-    }
+    let params = FIELDS
+        .iter()
+        .map(|&(name, form)| Param::json(name, form, Value::Null));
+    Entry::first("op", "group", params.collect())
 }
 
 const CALLED: [Decl; 2] = [

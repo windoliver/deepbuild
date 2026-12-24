@@ -58,7 +58,9 @@ pub use requires::{derived_kinds, write_required_kinds};
 pub use rows::{dtype_numbers, dtype_width};
 pub(crate) use rules::NUMBER_WORDS;
 pub use rules::{shown_inside, story_issues, typed_numbers, STATUS_ROLE, STATUS_STATES};
-pub use shape::{canonical, canonical_in, extends_by_default, Canonical, DocShape};
+pub use shape::{
+    canonical, canonical_in, extends_by_default, keeps_written_order, Canonical, DocShape,
+};
 pub use touched::{touched, touched_in};
 
 /// The check kind every issue here is raised by.

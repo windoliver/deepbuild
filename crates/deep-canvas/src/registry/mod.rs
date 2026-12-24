@@ -1538,7 +1538,7 @@ impl Sealed {
     }
 
     /// [`Sealed::kinds`], lent: what each check and each patch's recheck reads.
-    pub(crate) fn kinds_ref(&self) -> &crate::kinds::Registry {
+    pub fn kinds_ref(&self) -> &crate::kinds::Registry {
         &self.kinds
     }
 
