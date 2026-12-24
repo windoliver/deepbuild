@@ -579,7 +579,18 @@ export class HubCanvas {
     if (context.role !== 'app') throw refuse('role', '/method', 'Only the app plays your input on the canvas.', 'canvas.user');
     const call = isObj(params.call) ? params.call : {};
     if (call.call === 'live_tick' || call.call === 'live_run') throw refuse('role', '/params/call', 'Only the hub delivers live pictures.', call.call);
-    return this.canvasCall(call);
+    const reply = await this.canvasCall({ scale: this.appScale, ...call });
+    this.redrawn(reply.presented);
+    return reply;
+  }
+
+  private redrawn(by: unknown): void {
+    const doc = isObj(by) ? String(by.doc) : '';
+    const held = this.presented.get(doc);
+    if (!isObj(by) || !held || held.revision.rev !== by.rev) return;
+    const revision = { ...held.revision, rect: by.rect, scale: by.scale, layers: by.layers };
+    this.presented.delete(doc);
+    this.presented.set(doc, { ...held, revision, atScale: new Map([[Number(by.scale), revision]]) });
   }
 
   async presentAgain(doc: string): Promise<void> {
