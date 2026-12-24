@@ -863,6 +863,7 @@ impl crate::Renderer {
     }
 
     pub(crate) fn prepare_volumes(&mut self, device: &Device, scene: &Scene, plan: &Plan) {
+        self.prepare_fog_behind(device);
         if plan.on && self.volumer.is_none() {
             self.volumer = Some(Box::new(Pass::new(
                 device,

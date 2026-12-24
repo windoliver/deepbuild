@@ -1241,6 +1241,87 @@
       }
     },
     {
+      "file": "logic_23_bell.json",
+      "hash": "5b69513d48d69fcca18bb37954d076afbf2a696f21992158b5e18b81c137465a",
+      "title": "Bell: a talk that asks, answers and ends",
+      "steps": 720,
+      "words": [
+        "story",
+        "talk",
+        "dialogue",
+        "choice",
+        "objective",
+        "game",
+        "ladder"
+      ],
+      "source": "logic_23_bell.wat",
+      "name": "logic_23_bell",
+      "golden": {
+        "step": 420,
+        "deep_hash": {
+          "game": "e0f0bb134aeb2390"
+        },
+        "frame": "65f873dfc469fc6bdb9106294008e2d1c6357f9c2280a8b206f8d15e9ecc6ffe",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "rung",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "talk": [
+              [
+                1,
+                1
+              ],
+              [
+                3.5,
+                1
+              ],
+              [
+                5.6,
+                1
+              ],
+              [
+                8,
+                1
+              ],
+              [
+                9.5,
+                1
+              ]
+            ],
+            "one": [
+              [
+                2.2,
+                1
+              ],
+              [
+                6.6,
+                1
+              ],
+              [
+                10.5,
+                1
+              ]
+            ],
+            "walk": [
+              [
+                4,
+                1
+              ],
+              [
+                8.4,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
       "file": "marks2d_01_paddle.json",
       "hash": "4849135c33761cf250330581ba8ecd1b37f2f5753c9520fe2654a946077839ba",
       "title": "Paddle: catch three falling stars",
