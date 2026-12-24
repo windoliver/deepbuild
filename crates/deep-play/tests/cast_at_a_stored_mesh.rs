@@ -71,7 +71,7 @@ fn hits_baked_ahead_and_stepped_live(wall: Value) -> [f64; 4] {
         .unwrap_or_else(|i| panic!("the document is refused: {}", i.to_json()));
     let baked = |name: &str| {
         let array = &form["arrays"][format!("gun.{name}")];
-        let read = deep_canvas::columns::map(array, HALF_A_SECOND, None, false);
+        let read = deep_canvas::columns::map(array, array, HALF_A_SECOND, None, false);
         read.expect("the array is baked").values[0]
     };
     let mut scheduler = Scheduler::new(&sealed, Options::default());
