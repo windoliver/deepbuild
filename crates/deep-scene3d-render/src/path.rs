@@ -50,7 +50,7 @@ const FROM_NEIGHBOR: u32 = 0x8_0000;
 const EVERY_SUN_FROM_THE_FIRST: u32 = 0x80_0000;
 const SHEET_FOR_SOLID: u32 = 0x100_0000;
 const SKY_SHOWS_AMBIENT: u32 = 0x8000_0000;
-const SOURCES: [&str; 19] = [
+const SOURCES: [&str; 20] = [
     include_str!("path_sobol.wgsl"),
     include_str!("path_bsdf.wgsl"),
     include_str!("brush.wgsl"),
@@ -64,6 +64,7 @@ const SOURCES: [&str; 19] = [
     include_str!("path_slabs.wgsl"),
     include_str!("thin_film.wgsl"),
     include_str!("sky.wgsl"),
+    include_str!("around.wgsl"),
     include_str!("path_background.wgsl"),
     include_str!("path.wgsl"),
     include_str!("path_ids.wgsl"),
@@ -1241,6 +1242,8 @@ impl Renderer {
             .collect();
         let built = self.paths.built.last().expect("built above");
         let env = self.env.pair.as_ref().unwrap_or(&self.env.pair_stub);
+        let video = (self.backdrop.frame())
+            .unwrap_or_else(|| crate::env::Prefilter::stub_of(d, wgpu::TextureViewDimension::D2));
         let group = |[first, count]: [u32; 2], [x, y]: [u32; 2]| {
             let batch = uniform(bytemuck::bytes_of(&[first, count, x, y]));
             let list: Vec<wgpu::BindGroupEntry> = vec![
@@ -1260,6 +1263,7 @@ impl Renderer {
                 (13, batch.as_entire_binding()),
                 (14, ids.as_entire_binding()),
                 (15, media.as_entire_binding()),
+                (16, wgpu::BindingResource::TextureView(&video)),
             ]
             .into_iter()
             .map(|(binding, resource)| wgpu::BindGroupEntry { binding, resource })
@@ -1449,6 +1453,16 @@ fn group_layout(d: &Wgpu) -> wgpu::BindGroupLayout {
             buffer(13, uniform),
             buffer(14, write),
             buffer(15, read),
+            wgpu::BindGroupLayoutEntry {
+                binding: 16,
+                visibility: stage,
+                ty: wgpu::BindingType::Texture {
+                    sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                    multisampled: false,
+                },
+                count: None,
+            },
         ],
     })
 }

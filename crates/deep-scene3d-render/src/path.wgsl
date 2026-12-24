@@ -133,6 +133,7 @@ struct PLight {
 @group(0) @binding(12) var<storage, read_write> sky_table: array<f32>;
 @group(0) @binding(13) var<uniform> batch: vec4<u32>;
 @group(0) @binding(14) var<storage, read_write> ids_out: array<u32>;
+@group(0) @binding(16) var video_frame: texture_2d<f32>;
 
 const FLOATS: u32 = 15u;
 const SKY_W: u32 = 64u;

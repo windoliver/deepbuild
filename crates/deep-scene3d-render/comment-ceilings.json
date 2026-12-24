@@ -5,7 +5,7 @@
   "crates/deep-scene3d-render/src/ao_main.wgsl": 6,
   "crates/deep-scene3d-render/src/ao_shade.wgsl": 9,
   "crates/deep-scene3d-render/src/backdrop.rs": 33,
-  "crates/deep-scene3d-render/src/backdrop.wgsl": 13,
+  "crates/deep-scene3d-render/src/backdrop.wgsl": 12,
   "crates/deep-scene3d-render/src/busy.wgsl": 3,
   "crates/deep-scene3d-render/src/caps.wgsl": 5,
   "crates/deep-scene3d-render/src/clouds.rs": 8,

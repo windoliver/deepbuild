@@ -1,7 +1,7 @@
 use bytemuck::Zeroable;
 use deep_canvas_scene3d::light::LightKind;
 use deep_canvas_scene3d::scene::Scene;
-use deep_canvas_scene3d::sky::{Background, Curve, Fog};
+use deep_canvas_scene3d::sky::{Curve, Fog};
 use deep_gpu::device::Device;
 
 use crate::{air, ao, backdrop, env, v4, water, EnvUniform, Renderer};
@@ -40,10 +40,22 @@ impl Shown {
         } else {
             [-1.0, 0.0, 0.0]
         };
-        let plays = (scene.sky.iter()).any(|s| matches!(s.background, Background::Video { .. }));
+        if let Some((sky, _)) = backdrop::video_frame(scene) {
+            let intensity = sky.environment.as_ref().map_or(1.0, |e| e.intensity);
+            return Self {
+                from: [0.0, 0.0, 0.0, 2.0],
+                on: [
+                    -1.0,
+                    0.0,
+                    0.0,
+                    (intensity * sky.background_intensity) as f32,
+                ],
+                ..Self::default()
+            };
+        }
         Self {
             fields: [u.top, u.low, u.moon, u.sun, u.sun_color],
-            from: [x, y, z, f32::from(u8::from(shows > 0.0 || plays))],
+            from: [x, y, z, f32::from(u8::from(shows > 0.0))],
             on: [mip, height, reach, u.range[2]],
         }
     }

@@ -158,6 +158,7 @@ pub(crate) fn lane() -> &'static Lane {
                     include_str!("probe_points.wgsl")
                 ),
             ),
+            Module::new(&["backdrop.wgsl", "around.wgsl"], crate::backdrop::SHADER),
             Module::new(
                 &["grid.wgsl", "grid_points.wgsl"],
                 concat!(include_str!("grid.wgsl"), include_str!("grid_points.wgsl")),
@@ -166,7 +167,6 @@ pub(crate) fn lane() -> &'static Lane {
         modules.extend(alone![
             "air.wgsl",
             "ao.wgsl",
-            "backdrop.wgsl",
             "cull.wgsl",
             "diag.wgsl",
             "dof.wgsl",
