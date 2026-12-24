@@ -834,8 +834,10 @@ impl Ragdolls {
                 self.place(b, rig, k, carried);
             }
         }
-        for rig in self.rigs.iter().filter(|rig| rig.started(b)) {
-            b.brace(&rig.bodies());
+        for rig in &self.rigs {
+            if rig.started(b) {
+                b.brace(&rig.bodies());
+            }
         }
     }
 
