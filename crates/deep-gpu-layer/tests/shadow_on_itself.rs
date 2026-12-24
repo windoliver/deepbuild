@@ -1017,6 +1017,36 @@ fn a_long_bar_throws_its_whole_shadow_in_a_flat_view() {
     expect_whole_shadows(dir, vec![("a bar before a wall", scenes)]);
 }
 
+#[test]
+fn a_floor_far_wider_than_a_flat_view_leaves_the_shadows_on_it_sharp() {
+    let dir = folder("wide-floor");
+    let wide = written(&dir, slab([400.0, 0.2, 400.0]));
+    let mut floor = mesh(&wide);
+    floor["at"]["pos"] = json!([0, -0.1, 0]);
+    let [near, middle, far] = [[-3.0, -2.0], [0.0, 0.0], [2.5, 1.5]]
+        .map(|[x, z]| block([0.1, 1.0, 0.1], [x, 0.5, z], 0.0));
+    let camera = camera([0.0; 3], 0.0);
+    let mut casting = flat_view(
+        scene(camera, sun(), &Value::Null, &[floor, near, middle, far]),
+        6.0,
+    );
+    casting.doc["items"]["cam"]["params"]["position"] = json!([14, 14, 14]);
+    casting.assets = json!({&wide: dir.join(format!("{wide}.gltf"))});
+    let mut alone = casting.clone();
+    alone.doc["items"]["solid0"]["cast_shadow"] = json!(false);
+    let frames = drawn(&dir, &[casting, alone]);
+    let _ = std::fs::remove_dir_all(&dir);
+    let [beside_a_wide_caster, alone] = [0, 1].map(|k: usize| frames[k].taken());
+    let of_the_posts = alone.iter().filter(|light| **light > 0.1).count();
+    let other = (beside_a_wide_caster.iter().zip(&alone))
+        .filter(|(beside, alone)| (*beside - *alone).abs() > 0.1)
+        .count();
+    assert!(
+        of_the_posts > 100 && other < of_the_posts / 10,
+        "{other} of the {of_the_posts} pixels in the posts' shadows differ once the floor casts one too"
+    );
+}
+
 fn beside_one_told_how_far(ends_by_itself: Scene) -> [Scene; 2] {
     let told_how_far = with_shadow_maps(ends_by_itself.clone(), &json!({"shadow_far": 60}));
     [ends_by_itself, told_how_far]

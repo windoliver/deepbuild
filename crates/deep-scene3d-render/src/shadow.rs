@@ -4,11 +4,8 @@
 //! shadow falls on the ground plane. Depth runs 0 nearest the light. The effects module's shadow
 //! filter reads it.
 
-use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Arc;
 
-use deep_canvas_scene3d::geom::Mesh;
 use deep_canvas_scene3d::light::{Light, LightKind};
 use deep_canvas_scene3d::scene::{Scene, Solid};
 use deep_gpu::counted::CountedView as _;
@@ -17,6 +14,9 @@ use deep_gpu::counted::CountedView as _;
 pub const SIZE: u32 = 2048;
 const CASTERS_MARGIN_TEXELS: u32 = 4;
 pub const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth16Unorm;
+
+mod in_view;
+use in_view::{with_the_casting_meshes_in_view, BoundsOfEachMesh};
 
 fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
@@ -54,23 +54,15 @@ pub fn light_clip(scene: &Scene, toward: [f64; 3], ground: f64) -> Option<[f64; 
             hi[i] = hi[i].max(q[i]);
         }
     };
-    let mut bounds = BoundsOfEachMesh::default();
     for s in scene.layers.iter().flat_map(|layer| &layer.solids) {
         let m = s.model;
         any = true;
-        let [least, most] = if s.cast_shadow {
-            bounds.of(s)
-        } else {
-            UNIT_CUBE
-        };
         for corner in 0..8 {
-            let c = [0, 1, 2].map(|k| {
-                if (corner >> k) & 1 == 0 {
-                    least[k].min(UNIT_CUBE[0][k])
-                } else {
-                    most[k].max(UNIT_CUBE[1][k])
-                }
-            });
+            let c = [
+                if corner & 1 == 0 { -0.5 } else { 0.5 },
+                if corner & 2 == 0 { -0.5 } else { 0.5 },
+                if corner & 4 == 0 { -0.5 } else { 0.5 },
+            ];
             let p = [
                 m[0][0] * c[0] + m[0][1] * c[1] + m[0][2] * c[2] + m[0][3],
                 m[1][0] * c[0] + m[1][1] * c[1] + m[1][2] * c[2] + m[1][3],
@@ -86,6 +78,7 @@ pub fn light_clip(scene: &Scene, toward: [f64; 3], ground: f64) -> Option<[f64; 
     if !any {
         return None;
     }
+    let [mut lo, mut hi] = with_the_casting_meshes_in_view([lo, hi], scene, [x, y, z]);
     // A margin for the filter's reach, and depth room in front of the nearest caster.
     let pad = 0.05 * (hi[0] - lo[0]).max(hi[1] - lo[1]).max(0.1);
     for i in 0..2 {
@@ -267,21 +260,6 @@ fn farthest_culled_element(scene: &Scene) -> f64 {
             })
         })
         .fold(f64::MIN, f64::max)
-}
-
-type Bounds = [[f64; 3]; 2];
-const UNIT_CUBE: Bounds = [[-0.5; 3], [0.5; 3]];
-
-#[derive(Default)]
-struct BoundsOfEachMesh(BTreeMap<*const Mesh, Bounds>);
-
-impl BoundsOfEachMesh {
-    fn of(&mut self, s: &Solid) -> Bounds {
-        s.mesh.as_ref().map_or(UNIT_CUBE, |mesh| {
-            *(self.0.entry(Arc::as_ptr(mesh)))
-                .or_insert_with(|| mesh.reach().map(|corner| corner.map(f64::from)))
-        })
-    }
 }
 
 /// The auto far end on a grid of an eighth of a stop, so a camera that moves a little keeps its
