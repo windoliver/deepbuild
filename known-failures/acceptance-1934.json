@@ -1,0 +1,12 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/1934/ac4-final-agrees.test.ts › AC4 #1934.3a096386 the glowing plate with coat 1 in a path-traced final, 512² at 4,096 samples › AC4 #1934.3a096386 a planted tracer that leaves emission outside the coat reads 1.69 × raster at 80° and fails, naming the path",
+      "note": "",
+      "reason": "retired by #1934: the first draft asks for the planted final's ratio as the text 1.69, and the rule's 1 ÷ 0.59009 is 1.6947, while the half-float target it reads raster from holds 0.58984 or 0.59033 there and nothing between, so a right program prints 1.70 or 1.69 by which of the two it lands on; tests/acceptance/1934-redraft-ac4-a/ and tests/acceptance/1934-redraft-ac4-b/ read the same plant as a number, within 2% and within 1% of 1.69. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (1934-redraft-ac4-a and 1934-redraft-ac4-b, 2026-12-24)",
+      "retired": true,
+      "redraft": "tests/acceptance/1934-redraft-ac4-a/ac4-final-agrees.test.ts"
+    }
+  ]
+}

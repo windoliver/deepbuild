@@ -211,6 +211,7 @@ pub(super) struct Plan {
     by_material: BTreeMap<String, usize>,
 }
 
+#[derive(Default)]
 pub(super) struct Plants {
     pub drops_unlisted_item: bool,
     pub teeth_without_targets: bool,
@@ -218,6 +219,7 @@ pub(super) struct Plants {
     pub drops_volume: bool,
     pub instances_as_meshes: bool,
     pub drops_shift: bool,
+    pub import_keeps_repeated_joint: bool,
 }
 
 pub(super) fn shown(x: f64) -> f64 {
@@ -919,6 +921,7 @@ fn asset_prims(
             Ok(m)
         };
         prim.attributes = read(p.get("attributes").unwrap_or(&Value::Null))?;
+        conform_influences(&mut prim.attributes, plants);
         for t in p
             .get("targets")
             .and_then(Value::as_array)
@@ -1494,4 +1497,4 @@ fn keep_extras(n: &mut NodeOut, node_json: &Value) {
 }
 
 mod asset_skins;
-use asset_skins::{asset_tree, pass_skins};
+use asset_skins::{asset_tree, conform_influences, pass_skins};
