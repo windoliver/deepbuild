@@ -39,7 +39,7 @@ pub const KIND: &str = "geometry.shading";
 /// The wrong programs #453's and #1935's criteria plant in geometry.shading, and #1938's in
 /// render.contrast, each reachable only through a proof surface's `planted`, which the hub puts in
 /// the check's input.
-pub const PLANTED: [&str; 20] = [
+pub const PLANTED: [&str; 21] = [
     "no_weld",
     "one_winding_sum",
     "degenerate_exact_zero",

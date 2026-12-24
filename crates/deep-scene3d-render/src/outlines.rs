@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use deep_canvas_scene3d::scene::{Camera, Scene, Shape, Solid};
+use deep_canvas_scene3d::scene::{Camera, Scene, Shape};
 use deep_gpu::degradations::Pipelined as _;
 use deep_gpu::device::Device;
 

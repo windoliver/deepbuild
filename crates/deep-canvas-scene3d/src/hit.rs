@@ -5,7 +5,7 @@
 
 use deep_canvas::ops::sqrt;
 
-use crate::scene::{Camera, Scene};
+use crate::scene::{Camera, Scene, Solid};
 
 type V3 = [f64; 3];
 
@@ -126,7 +126,7 @@ fn met(camera: &Camera, solids: &[Met], (at, drawn): ([f64; 2], bool)) -> (Vec<H
 
 /// Whether a solid draws see-through, so a ray goes on past it: below full coverage, in the
 /// per-pixel lists, blended, added or transmissive.
-fn see_through(s: &crate::scene::Solid) -> bool {
+fn see_through(s: &Solid) -> bool {
     s.alpha < 1.0
         || s.per_pixel
         || s.material

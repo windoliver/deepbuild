@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use deep_canvas_scene3d::scene::{Camera, Depth, Layer3, Scene};
+use deep_canvas_scene3d::scene::{Camera, Depth, Layer3, Scene, Solid};
 use deep_gpu::counted::{CountedView as _, Written};
 use deep_gpu::degradations::{Bundle, Pipelined as _, Replays as _};
 use deep_gpu::device::Device;
@@ -259,6 +259,10 @@ impl HeldItems {
         self.seen.iter().map(|s| &s.layer)
     }
 
+    pub(crate) fn solids(&self) -> impl Iterator<Item = &Solid> {
+        self.layers().flat_map(|l| &l.solids)
+    }
+
     pub(crate) fn keeps(&self, id: &str) -> bool {
         self.layers().any(|l| l.id == id)
     }
@@ -324,8 +328,10 @@ impl Renderer {
         if self.in_hand.kit.is_none() {
             let kit = Kit::new(self, device);
             let made = 1 + u32::from(kit.seed.is_some());
-            let items = self.in_hand.layers().flat_map(|l| &l.solids);
-            let items = items.map(|s| crate::created::item_of(&s.id).to_string());
+            let items = self
+                .in_hand
+                .solids()
+                .map(|s| crate::created::item_of(&s.id).to_string());
             let why = (items.collect(), "held".to_string(), "view".to_string());
             self.made_for.insert(HELD_PASS, why);
             self.compiled += made;
@@ -382,7 +388,7 @@ impl Renderer {
 
     fn held_glass(&mut self, device: &Device) {
         let size = self.internal();
-        let wanted = (self.in_hand.layers().flat_map(|l| &l.solids)).any(transmits);
+        let wanted = self.in_hand.solids().any(transmits);
         if !wanted {
             self.in_hand.glass = None;
             return;
@@ -478,9 +484,7 @@ impl Renderer {
                 group.generation += 1;
             }
             if !self.planted.ties_by_submission {
-                group
-                    .ties
-                    .rank_layers(std::slice::from_ref(&seen.layer), None);
+                group.ties.rank(std::slice::from_ref(&seen.layer), None);
             }
             std::mem::swap(&mut self.ties, &mut group.ties);
             let binds = held.kit.as_ref().zip(group.lights_bind.as_ref());

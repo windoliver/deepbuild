@@ -14,7 +14,7 @@ use std::sync::Arc;
 
 use deep_canvas::camera::{Offsets, Rig, Spec, Vec3};
 use deep_canvas::kinds::with_defaults;
-use deep_canvas::ops::{cos, rad, sin, sqrt, tan};
+use deep_canvas::ops::{cos, rad, sin, sqrt};
 use deep_canvas_motion::eval;
 use deep_canvas_motion::program::{Program, State, TRANSFORM};
 use deep_text::Role;
@@ -1048,7 +1048,6 @@ pub(crate) fn lensed(
 pub(crate) fn posed(spec: &Spec, rig: &Rig, offsets: &Offsets, size: [f64; 2]) -> Camera {
     let pose = spec.pose(rig, offsets);
     let perspective = !pose.flat && pose.fov > 0.0;
-    let wider = size[0].max(size[1]);
     let scale = if perspective {
         crate::held::focal_px(size, pose.fov)
     } else {

@@ -3261,10 +3261,10 @@ impl Renderer {
         if !same {
             self.order = scene.layers.iter().map(|l| l.id.clone()).collect();
         }
-        let (order, held) = (&self.order, &self.in_hand);
-        if self.batches.len() != order.len() + held.layers().count() {
+        let (order, in_hand) = (&self.order, &self.in_hand);
+        if self.batches.len() != order.len() + in_hand.layers().count() {
             self.batches
-                .retain(|id, _| order.contains(id) || held.layers().any(|l| l.id == *id));
+                .retain(|id, _| order.contains(id) || in_hand.keeps(id));
         }
         self.count_draws(scene);
         self.update_culls(device);
@@ -4125,9 +4125,9 @@ impl Renderer {
         self.size = scene.size;
         let internal = self.internal();
         self.ensure_targets(device, internal);
-        let layers = scene.layers.iter().chain(self.in_hand.layers());
-        let mut solids = layers.flat_map(|l| &l.solids);
-        if !self.sheen_written && solids.any(lobe_table::reads_sheen) {
+        let reads = lobe_table::reads_sheen;
+        let mut solids = scene.layers.iter().flat_map(|l| &l.solids);
+        if !self.sheen_written && (solids.any(reads) || self.in_hand.solids().any(reads)) {
             let table = sheen_table();
             deep_gpu::alloc::outside(|| {
                 device
