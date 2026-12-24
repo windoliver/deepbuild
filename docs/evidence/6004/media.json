@@ -1,0 +1,20 @@
+[
+  {
+    "name": "bell-talk-9.7s.png",
+    "bytes": 164976,
+    "sha256": "81d30a962fa1a2d5188eb65faa79a92c73d1a97bf53dd0ddf378dd16cb079228",
+    "commit": "98dd9a202cdd05fa5ede94697429457cf292b63b"
+  },
+  {
+    "name": "bell-talk.mp4",
+    "bytes": 341614,
+    "sha256": "37a936a4e14737979a36b566a3e310a61c01659b46f09f543629922921698002",
+    "commit": "98dd9a202cdd05fa5ede94697429457cf292b63b"
+  },
+  {
+    "name": "callout-timing.png",
+    "bytes": 176623,
+    "sha256": "e7e9cbb1ff94b402d0f00f3d3dbd70a5a10909049179418baf6f7e0e8d47fbe1",
+    "commit": "98dd9a202cdd05fa5ede94697429457cf292b63b"
+  }
+]
