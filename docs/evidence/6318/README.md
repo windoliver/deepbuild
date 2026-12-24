@@ -7,8 +7,8 @@ One document on both builds: a car a bot drives, and two gates its logic slides 
 
 | Build | Steps at which the playtest and the canvas differ | Where the played car ends | Where the canvas's car ends |
 |---|---|---|---|
-| the fix's source files reversed on `110ce27580` | 455 of 480, first at step 25 | 10.44 m, stopped at gate 1 | 25.23 m |
-| this change at `799f703866` | 0 of 480 | 25.23 m | 25.23 m |
+| this branch with the fix's source files taken back out | 455 of 480, first at step 25 | 10.44 m, stopped at gate 1 | 25.23 m |
+| this change at `71804118b9` | 0 of 480 | 25.23 m | 25.23 m |
 
 With gates that never open, the played car ends at 10.44 m on both builds. So before the fix, a playtest of a car showed the gates open in the logic's numbers while the solid gates stood still. It gave no notice.
 
