@@ -78,6 +78,22 @@ pub fn sourced<'a>(scene: &'a Value, read: Assets<'_>) -> Cow<'a, Value> {
             }
         }
     }
+    let dents = worlds
+        .into_iter()
+        .flatten()
+        .filter_map(|(_, w)| w.get("bodies")?.as_object())
+        .flatten()
+        .filter_map(|(_, b)| b.pointer("/dents/items")?.as_array())
+        .flatten();
+    for panel in dents.filter_map(Value::as_str) {
+        let item = scene.get("items").and_then(|i| i.get(panel));
+        let asset = item.filter(|i| i["kind"] == "mesh.asset@1");
+        if let Some(sha) = asset.and_then(|i| i.pointer("/params/sha256")?.as_str()) {
+            if let Some(bytes) = read(sha) {
+                kept.insert(sha.to_string(), json!(STANDARD.encode(bytes)));
+            }
+        }
+    }
     if kept.is_empty() {
         return Cow::Borrowed(scene);
     }

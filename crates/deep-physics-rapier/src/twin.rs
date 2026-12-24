@@ -98,6 +98,10 @@ pub enum Twin {
     SensorDropsSleeping,
     StallAsCap,
     SlopeByInertia,
+    DentWorldDown,
+    DentUncapped,
+    RepairOffTrack,
+    LatchDisablesJoint,
     Kit(planted::Kit),
     Breaks(breakable::Plant),
 }

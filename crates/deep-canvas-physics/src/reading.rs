@@ -145,6 +145,7 @@ fn raw(
         Read::JointVelocity => vec![joint()?.velocity.unwrap_or(0.0)],
         Read::JointForce => vec![joint()?.force, joint()?.torque],
         Read::MotorForce => vec![joint()?.motor],
+        Read::Dent => vec![s.panels.iter().find(|p| p.id == from)?.deepest],
         Read::Grounded => flag(walker()?.grounded),
         Read::Sliding => flag(walker()?.sliding),
         Read::Crouched => flag(walker()?.crouched),
@@ -426,6 +427,7 @@ mod tests {
             step: 0,
             bodies: vec![ball],
             soft: Vec::new(),
+            panels: Vec::new(),
         }
     }
 
@@ -547,6 +549,7 @@ mod tests {
             step: 1,
             bodies: Vec::new(),
             soft: vec![soft],
+            panels: Vec::new(),
         };
         let of = |id: &str| {
             value(

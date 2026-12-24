@@ -13,7 +13,7 @@ use serde_json::{json, Map, Value};
 use crate::doc::World;
 
 /// The physics kinds, each's `kind: u8` its index here (Occurrence list: Physics kinds).
-pub const KINDS: [&str; 16] = [
+pub const KINDS: [&str; 17] = [
     "contact_begin",
     "contact_end",
     "hit",
@@ -30,6 +30,7 @@ pub const KINDS: [&str; 16] = [
     "leave",
     "board_refused",
     "leave_refused",
+    "give",
 ];
 
 /// A kind's `u8`, or `None` for a name that isn't a physics kind.
@@ -57,6 +58,9 @@ pub enum Payload {
     /// `break {force: N, torque: N·m}`.
     Break {
         force: f32,
+        torque: f32,
+    },
+    Give {
         torque: f32,
     },
     Bond {
@@ -163,6 +167,7 @@ fn canonical(mut raw: Raw, rank: &BTreeMap<String, u32>) -> Raw {
         Payload::Contact { normal, .. } | Payload::Hit { normal, .. } => *normal = flip(*normal),
         Payload::None
         | Payload::Break { .. }
+        | Payload::Give { .. }
         | Payload::Bond { .. }
         | Payload::Tear { .. }
         | Payload::Fault { .. }
@@ -236,6 +241,7 @@ pub fn bytes(rows: &[Row], rank: &BTreeMap<String, u32>) -> Vec<u8> {
                 }
             }
             Payload::Break { force, torque } => f32s(&mut out, &[*force, *torque]),
+            Payload::Give { torque } => f32s(&mut out, &[*torque]),
             Payload::Bond { stress, strength } => f32s(&mut out, &[*stress, *strength]),
             Payload::Tear { edges } => {
                 out.extend_from_slice(&(edges.len() as u32).to_le_bytes());
@@ -318,6 +324,9 @@ pub fn json(row: &Row) -> Value {
             m.insert("force".into(), json!(f64::from(*force)));
             m.insert("torque".into(), json!(f64::from(*torque)));
         }
+        Payload::Give { torque } => {
+            m.insert("torque".into(), json!(f64::from(*torque)));
+        }
         Payload::Bond { stress, strength } => {
             m.insert("stress".into(), json!(f64::from(*stress)));
             m.insert("strength".into(), json!(f64::from(*strength)));
@@ -379,6 +388,10 @@ pub fn row(v: &Value) -> Option<Row> {
     } else if v.get("force").is_some() {
         Payload::Break {
             force: f("force")?,
+            torque: f("torque")?,
+        }
+    } else if v.get("torque").is_some() {
+        Payload::Give {
             torque: f("torque")?,
         }
     } else if v.get("stress").is_some() {

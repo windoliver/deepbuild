@@ -654,6 +654,7 @@ impl Rapier {
         let rest = self.characters_of(rest);
         let rest = self.strengths_of(rest);
         let rest = self.thrusts_of(rest);
+        let rest = self.bodywork.restore(rest);
         self.grabs = Rapier::grabs_of(rest);
         self.step = step;
         self.last.clear();

@@ -289,7 +289,12 @@ impl Physics {
             (None, None, Some(race)) => world_of(document, race.cars[0].body.as_str())?,
             (None, None, None) => return Ok(None),
         };
-        let world = checked(w)?;
+        let placed = deep_physics_rapier::bound::expand(Some(document), w).map_err(|r| {
+            refused(format!(
+                "the vehicle form's world {id} doesn't read in its scene: {r:?}"
+            ))
+        })?;
+        let world = checked(&placed)?;
         let mut rapier = Rapier::default();
         rapier.build(&world).map_err(|r| {
             refused(format!(
@@ -338,10 +343,16 @@ impl Physics {
     }
 
     fn reading(&self, t: i64) -> Vec<(String, i64, Given)> {
-        let bodies = self.rapier.read().bodies;
+        let state = self.rapier.read();
+        let bodies = state.bodies;
         let walkers = self.rapier.characters();
         let drives = self.rapier.drivetrains();
         let reads = self.reads.iter().filter_map(|(from, read)| {
+            if read == "dent" {
+                let panel = state.panels.iter().find(|p| &p.id == from)?;
+                let given = Given::Number(panel.deepest);
+                return Some((format!("{}.{from}.{read}", self.id), t, given));
+            }
             let b = bodies.iter().find(|b| &b.id == from)?;
             let walker = || walkers.iter().find(|c| &c.id == from);
             let flag = |on: bool| Given::Number(f64::from(u8::from(on)));

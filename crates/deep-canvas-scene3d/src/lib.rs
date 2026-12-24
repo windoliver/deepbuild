@@ -20,6 +20,7 @@ pub mod curve;
 pub mod cut;
 pub mod cycle;
 pub mod data_roles;
+pub mod dent;
 pub mod descriptions;
 pub mod deviation;
 pub mod disclosure;

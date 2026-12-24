@@ -78,6 +78,14 @@ pub struct State {
     pub bodies: Vec<BodyState>,
     /// Its soft bodies by ID (#524).
     pub soft: Vec<SoftState>,
+    pub panels: Vec<PanelState>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct PanelState {
+    pub id: String,
+    pub offsets: std::sync::Arc<[[f32; 3]]>,
+    pub deepest: f64,
 }
 
 /// #524: one soft body as a step left it: each particle of its lattice, in address order.
@@ -206,6 +214,7 @@ pub struct JointState {
     pub turns: i32,
     /// The steps it has spent past `breaks_at`.
     pub past: u32,
+    pub given: bool,
     /// `joint_coordinate`: a hinge's angle between its bodies plus 360° a turn, deg; a slider's
     /// travel, m; none for another kind.
     pub coordinate: Option<f64>,

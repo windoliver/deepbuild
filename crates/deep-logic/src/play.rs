@@ -224,8 +224,10 @@ pub fn world_reads(form: &Value) -> Vec<String> {
                     let kind = doc.pointer(&format!("/bodies/{from}/kind"));
                     let vehicle = kind == Some(&json!("vehicle"));
                     let character = kind == Some(&json!("character"));
-                    (matches!(read, "grounded" | "sliding" | "crouched" | "seated")
-                        || (vehicle && VEHICLE_READS.contains(&read))
+                    (matches!(
+                        read,
+                        "grounded" | "sliding" | "crouched" | "seated" | "dent"
+                    ) || (vehicle && VEHICLE_READS.contains(&read))
                         || (character && matches!(read, "pos" | "yaw")))
                     .then(|| format!("{w}.{from}.{read}"))
                 })

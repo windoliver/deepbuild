@@ -100,7 +100,9 @@ impl Live {
     pub fn states(&self, bodies: &[&str]) -> Value {
         let (walkers, drives) = (self.b.characters(), self.b.drivetrains());
         let asked = |id: &String| bodies.contains(&id.as_str());
-        let states = self.b.read().bodies.into_iter().filter(|s| asked(&s.id));
+        let read = self.b.read();
+        let panels = super::dents::left(&read.panels, |id| bodies.contains(&id));
+        let states = read.bodies.into_iter().filter(|s| asked(&s.id));
         let states = states.map(|s| {
             let state = walk::with_character(super::state(&s), &s.id, &walkers, &self.w);
             (s.id, json!([state]))
@@ -110,7 +112,8 @@ impl Live {
             let drive = drives.iter().find(|d| d.id == v.id);
             (v.id.clone(), json!([super::vehicle::state(&v, drive)]))
         });
-        json!({"bodies": states.collect::<Map<_, _>>(), "vehicles": vehicles.collect::<Map<_, _>>()})
+        json!({"bodies": states.collect::<Map<_, _>>(), "vehicles": vehicles.collect::<Map<_, _>>(),
+               "panels": panels})
     }
 }
 

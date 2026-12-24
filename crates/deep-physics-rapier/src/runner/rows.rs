@@ -23,6 +23,7 @@ pub(super) fn series(
     if named
         .iter()
         .flatten()
+        .filter(|id| !super::dents::is_panel(w, id))
         .any(|id| !all.iter().any(|a| a == id) && !w.soft.contains_key(*id))
     {
         return None;

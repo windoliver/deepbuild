@@ -3087,13 +3087,15 @@ impl Renderer {
     /// relative to that origin; `None` where it draws as it stands. The planted renderer uploads
     /// every position as the world has it.
     pub(crate) fn placed(&mut self, scene: &Scene) -> Option<Scene> {
+        let dented = deep_canvas_scene3d::dent::drawn(scene);
+        let scene = dented.as_ref().unwrap_or(scene);
         let moved = if self.planted.absolute_positions {
             None
         } else {
             origin::moved(scene)
         };
         self.origin = moved.as_ref().map_or([0.0; 3], |_| origin::of(scene));
-        moved
+        moved.or(dented)
     }
 
     /// [`Renderer::prepare`] for a scene already placed about its origin; `held` when it is a

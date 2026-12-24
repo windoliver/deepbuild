@@ -80,11 +80,12 @@ fn fits(w: &World, whole: &Rapier) -> bool {
             && b.vehicle.is_none()
             && b.character.is_none()
             && b.follow.is_none()
+            && b.dents.is_none()
     });
     let joints = w
         .joints
         .values()
-        .all(|j| !j.articulated && j.cone.is_none() && !j.kind.couples(false));
+        .all(|j| !j.articulated && j.cone.is_none() && j.latch.is_none() && !j.kind.couples(false));
     w.parallel_islands
         && w.dimensions == 3
         && w.mode == Mode::Dynamic
@@ -609,6 +610,7 @@ impl Lanes {
             step: states[0].step,
             bodies,
             soft: Vec::new(),
+            panels: Vec::new(),
         }
     }
 

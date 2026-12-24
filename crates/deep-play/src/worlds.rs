@@ -146,10 +146,11 @@ pub fn values_read(reply: &Value, body: &str, read: &str) -> Vec<deep_logic::wor
     let nums = |v: &Value| -> Vec<f64> { v.as_array().into_iter().flatten().map(num).collect() };
     let states = match read {
         "engine_speed" | "gear" => &reply["vehicles"][body],
+        "dent" => &reply["panels"][body],
         _ => &reply["bodies"][body],
     };
     let value = |s: &Value| match read {
-        "engine_speed" | "gear" => Given::Number(num(&s[read])),
+        "engine_speed" | "gear" | "dent" => Given::Number(num(&s[read])),
         "pos" => Given::Vector(nums(&s["pos"])),
         "speed" => Given::Number(deep_canvas::ops::sqrt(
             nums(&s["linear"]).iter().map(|x| x * x).sum(),
@@ -387,11 +388,7 @@ pub fn inline(
                 .map_err(refuse)?;
                 arrays.extend(readings(form, id, w, &reply["bodies"]).map_err(refuse)?);
                 arrays.extend(written::arrays(id, w, form, &reply, &poses));
-                arrays.extend(deep_canvas_physics::skin::arrays(
-                    id,
-                    w,
-                    &reply["particles"],
-                ));
+                arrays.extend(deep_canvas_physics::skin::arrays(id, w, &reply));
                 sampled.extend(deep_canvas_physics::plot::sampled(id, w, form, &reply));
             }
             Some(s) => {
