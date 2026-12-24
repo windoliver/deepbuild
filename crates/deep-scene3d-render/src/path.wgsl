@@ -174,6 +174,7 @@ const PLANT_SPEC_JACOBIAN: u32 = 1024u;
 const PLANT_FIBER_UNIFORM: u32 = 2048u;
 const PLANT_TILE_SEED: u32 = 0x8000000u;
 const PLANT_BRIGHT: u32 = 8192u;
+const PLANT_GLOW_OUTSIDE_COAT: u32 = 0x80000000u;
 
 fn planted_on(bit: u32) -> bool {
     return (params.seed.w & bit) != 0u;
@@ -352,6 +353,17 @@ struct Geo {
     creased: bool,
     coat_n: vec3<f32>,
 };
+
+fn coat_passes(m: Mat, g: Geo, wo: vec3<f32>) -> f32 {
+    if m.spec.w <= 0.0 || m.info.y > 0u || (m.info.x & (M_UNLIT | M_HAIR)) != 0u || planted_on(PLANT_GLOW_OUTSIDE_COAT) {
+        return 1.0;
+    }
+    var n = select(-g.ns, g.ns, dot(g.ng, wo) >= 0.0);
+    if USES_COAT_NORMAL && dot(g.coat_n, g.coat_n) > 0.0 {
+        n = g.coat_n;
+    }
+    return 1.0 - m.spec.w * schlick(vec3<f32>(0.04), 1.0, dot(n, wo)).x;
+}
 
 const CREASE_COS: f32 = 0.8660254;
 
@@ -1096,7 +1108,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
             hit_surface(row, hit, arrived, wo_world, &m, &g);
             let passes = (row.flags & I_LIT_THROUGH) != 0u;
             if any(m.emit.rgb > vec3<f32>(0.0)) {
-                l += beta * m.emit.rgb;
+                l += beta * m.emit.rgb * coat_passes(m, g, wo_world);
             }
             if (m.info.x & M_UNLIT) != 0u {
                 let unlit = select(m.base.rgb, g.tint.rgb, g.tint.w > 0.5);

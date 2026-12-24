@@ -72,7 +72,7 @@ const AT_HITS: &str = concat!(include_str!("op_slabs.wgsl"), include_str!("path_
 const RESOLVE: &str = include_str!("path_resolve.wgsl");
 
 const LEAVES_OUT_MASKS_EVERY_PATH: u32 = 4096;
-pub const PLANTED: [(&str, u32); 31] = [
+pub const PLANTED: [(&str, u32); 32] = [
     ("path_cut_short", 1),
     ("roulette_without_reweight", 2),
     ("final_camera_off_2deg", 4),
@@ -110,6 +110,7 @@ pub const PLANTED: [(&str, u32); 31] = [
     ),
     ("final_takes_sheet_for_solid", SHEET_FOR_SOLID),
     ("final_lowers_its_own_graph", hits::ITS_OWN_GRAPH),
+    ("final_emission_outside_coat", 0x8000_0000),
 ];
 
 pub fn planted_bits(name: &str) -> u32 {

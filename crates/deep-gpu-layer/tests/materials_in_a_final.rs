@@ -483,6 +483,36 @@ fn a_bent_coat_loses_no_light_and_does_not_shine_where_it_faces_away() {
 }
 
 #[test]
+fn a_glow_leaves_through_the_coat_an_operator_lays_and_bends_by_the_coats_own_normal() {
+    let (x, z) = 80f64.to_radians().sin_cos();
+    let mut doc = seen_from(
+        1.0,
+        1.0,
+        &json!({
+            "lacquer": {"kind": "gpu.material@1", "params": {
+                "kind": "material", "origin": "composed", "about": "A full coat that leans 80 degrees off the view.",
+                "steps": {"full": {"op": "const@1", "args": {"value": 1, "type": "f32"}},
+                          "leaning": {"op": "const@1", "args": {"value": [x, 0, z], "type": "vec3"}}},
+                "outputs": {"coat": "full", "coat_normal": "leaning"}, "cost": {"ns_per_px": 50},
+            }},
+            "glow": {"kind": "material@1", "params": {"base_color": [0, 0, 0, 1], "emission": [1, 1, 1], "op": "lacquer"}},
+            "plate": {"kind": "mark.box@1", "params": {"size": [4, 4, 0.01]}, "at": {"pos": [0, 0, 0]}, "material": "glow"},
+        }),
+    );
+    (doc["items"].as_object_mut().expect("items").remove("sun")).expect("the sun");
+    let [real, traced] = drawn("glow", [(&doc, false, 0), (&doc, true, 16)]);
+    for (way, light) in [
+        ("the real-time frame", real.mean()),
+        ("a final", traced.mean()),
+    ] {
+        assert!(
+            (light / 0.590 - 1.0).abs() < 0.01,
+            "a glow of 1 under a coat that leans 80 degrees leaves as {light:.3} in {way}, not 0.590"
+        );
+    }
+}
+
+#[test]
 fn a_pattern_far_smaller_than_a_pixel_draws_flat_at_its_average_in_a_final() {
     let wall = |view_width: f64| {
         let side = 1.2 * view_width;
