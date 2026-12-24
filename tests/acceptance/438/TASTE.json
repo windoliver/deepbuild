@@ -2,14 +2,19 @@
   "issue": 438,
   "criterion": "#438.465a11ad",
   "verdict": "looks_right",
-  "who": "Claude, on the owner's delegation (AGENTS.md, Delivery: a taste criterion is delegated; the owner overrules by reopening)",
-  "when": "2026-12-07T21:40:00Z",
+  "who": "Claude, on the owner's delegation (AGENTS.md: a taste criterion is delegated; the owner overrules by reopening)",
+  "when": "2026-12-24T21:06:18Z",
   "screenshots": {
-    "lod-proxy-sizes.png": "b9aed7d393735ffbb00d668aee0cc839310f99f3aa2967c8d4348f6d7f60bccb",
-    "collection-proxy-sizes.png": "d41d0dec3e99c75434abd37bc98b77f2351bdf80d5785de4dd351ee94d5f30f9",
-    "merge-proxy.png": "57f584f76cb8843469c437798ef57471bb0be5cb124809c535122b9a9dabcd2e",
-    "proxy-blend.apng": "2229ee47240b1cc70557af1f902849f786c855d4ed6fa2a829f4d02550a653b1"
+    "lod-proxy-sizes.png": "34280e10d9ccd746c50270cb238dc7c9afcb6039a83d1fde73582229828bdb4b",
+    "collection-proxy-sizes.png": "553de7a486c49ff10740c3e284dd2c2ce910d6cce33db5fc50706c8d170347f6",
+    "merge-proxy.png": "db455e5ab0f2633167ab7564020af34c4f43ac104e8ee77f355ed38aff99e29a",
+    "proxy-blend.apng": "865ba40606c7e98618bf54531503eb4a72a1451d963b9de0a1ecaa744577cbb8"
   },
-  "note": "The rock reads smooth at 3 and 6 m and as its faceted proxy (5% of its triangles) at 12 and 24 m, below its 120 px band, with no change of shape beyond the facets. The wall draws its three members at 8 and 16 m, the dithered pair at 22 m (inside the 10% margin) and its merge proxy at 30 m; a merge keeps every triangle, so the proxy draws as the members do and the change is invisible, as it should be. The four plates draw the same as members and as their merge proxy, each with its own vertex colors. In the recording the wall shrinks without a pop through the margin; a mid-blend frame (23.5 m) zoomed shows no holes or doubled pixels, so the members and proxy masks are complementary.",
-  "maker": {"agent": {"model": null, "session": null}}
+  "note": "Called again for PR #6299. Main's own changes since the call of December 7 had moved all four pictures. This PR moves three of them further: 92 pixels of the wall and 636 of the rock (91 and 99 by more than 4 of 255), and 78 of the recording's 97 frames, in up to 125 pixels each. In the wall and the recording that is a thin lit slit beside the middle block's shadow on the first block, which main leaves and which is gone. The plates are as main draws them, and look the same as the approved ones. An agent that saw no captions and no older picture described the rock at four distances with no dots or holes; its change from soft dents to hard creases between the second and the third is the proxy taking over below the 120 px band. In the wall it saw one oddity, a notch in the lit side of the first block, and took it for the middle block's shadow, which it is. In stills from the recording the spacing stays even and nothing jumps.",
+  "maker": {
+    "agent": {
+      "model": "claude-opus-5-6",
+      "session": "8299c2fc-36d5-4de1-9aaa-584fe2ea2edf"
+    }
+  }
 }

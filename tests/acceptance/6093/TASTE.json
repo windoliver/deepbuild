@@ -2,13 +2,16 @@
   "issue": 6093,
   "criterion": "#6093.ccbf29a8",
   "verdict": "looks_right",
-  "who": "The #6093 session, as the owner's delegate on a taste criterion (AGENTS.md: a taste criterion is delegated, and the owner overrules by reopening the issue)",
-  "when": "2026-12-19T07:11:35Z",
+  "who": "Claude, on the owner's delegation (AGENTS.md: a taste criterion is delegated; the owner overrules by reopening)",
+  "when": "2026-12-24T21:06:18Z",
   "maker": {
-    "agent": "the #6093 session"
+    "agent": {
+      "model": "claude-opus-5-6",
+      "session": "8299c2fc-36d5-4de1-9aaa-584fe2ea2edf"
+    }
   },
   "screenshots": {
-    "storybook-castle-middle.png": "0dd801c98061e7c632be4514d435f76ec0d3b294903cb138a637eb453bf888a5"
+    "storybook-castle-middle.png": "6614c35742b5aee427b0dfb5c35382de2929e9e305746ac2300107b7330f5f37"
   },
-  "note": "The middle frame, at 6 s, reads as a storybook castle at night and copies no castle: a tall gold central spire ringed in blue over a ribbed keep with a gold rose window, fourteen round lilac and blush towers under slender cobalt spires with gold rings, finials and gold pennants, crenellated walls, rows of warm arched windows and a glowing arched gate; a courtyard with a lit fountain, a flower ring and gold lamps; a gold-railed lantern bridge to the lower left; dark tiered pines framing both sides on a hill; a violet sky with soft clouds, small stars and a full moon to the upper right; and a spiral of white-gold sparkles winding up around the keep to the central spire. Two weaker spots, judged not wrong: the trail reads as separate bright arcs where the castle hides its back half, and the washes leave the tower feet pale."
+  "note": "Called again for PR #6299: 2,720 of the picture's 1,024,000 pixels changed, most of them on the dark hill at the bottom, 117 by more than 4 of 255 and none by more than 27. Main still draws the picture judged on December 19. An agent that saw no captions and no older picture read it as a fairy-tale castle at night, with a moon, stars, trees, lamps along a path, a fountain and a glowing trail that winds round the towers, and called it mostly clear. What it found odd is in the judged picture too: one pale blue tier on a pine at each side, lamps that hardly light the ground around them, and a trail that shows as separate dashes where the castle hides its back half."
 }
