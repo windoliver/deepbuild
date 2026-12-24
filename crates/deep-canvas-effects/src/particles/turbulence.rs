@@ -83,9 +83,11 @@ pub fn build(t: &Turbulence, item_seed: u32, zero: bool) -> Table {
     }
 }
 
-const MOST_BYTES: u64 = MAX_PATHS as u64 * MAX_STEPS as u64 * size_of::<V3>() as u64;
+const OFFSET_BYTES: u64 = 3 * 8;
+const MOST_BYTES: u64 = MAX_PATHS as u64 * MAX_STEPS as u64 * OFFSET_BYTES;
 
 pub fn kept(t: &Turbulence, item_seed: u32, zero: bool) -> Arc<Table> {
+    // cache: entries 16, bytes 3_145_728
     static GAUGE: Gauge = Gauge::new("PATHS", Place::Heap, 16, 16 * MOST_BYTES);
     // cache: entries 16, bytes 3_145_728
     static PATHS: Mutex<Option<Kept<String, Arc<Table>>>> = Mutex::new(None);
@@ -99,7 +101,7 @@ pub fn kept(t: &Turbulence, item_seed: u32, zero: bool) -> Arc<Table> {
         return table.clone();
     }
     let table = Arc::new(build(t, item_seed, zero));
-    let bytes = size_of_val(&table.offsets[..]) as u64;
+    let bytes = table.offsets.len() as u64 * OFFSET_BYTES;
     held.insert(key, table.clone(), bytes);
     held.evict();
     table
