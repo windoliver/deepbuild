@@ -1885,7 +1885,7 @@ fn evaluate_one(
                         }
                         Some(named) => {
                             for (holder, part, h) in
-                                by_material(&items, id, item, named, &mesh, unswayed)?
+                                by_material(&items, id, item, named, &mesh.mesh, unswayed)?
                             {
                                 let Some(s) = solid_of(&holder, part.into(), swayed(h))? else {
                                     continue;

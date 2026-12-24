@@ -1,17 +1,14 @@
 #![cfg(target_os = "macos")]
 
-use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 
 use serde_json::{json, Value};
 
 mod meshes;
+mod pictures;
 use meshes::*;
+use pictures::*;
 
-const SIZE: [usize; 2] = [240, 180];
-const LARGER: usize = 4;
-const SHARE_OF_FULL_LIGHT: f64 = 0.01;
 const SHARE_A_BALLS_FACETS_MAY_MOVE: f64 = 0.04;
 const FAR_CAMERAS: [f64; 5] = [11.0, 14.0, 18.0, 25.0, 34.0];
 const FLAT_VIEWS: [f64; 3] = [8.0, 12.0, 18.0];
@@ -19,216 +16,6 @@ const NEAR_CAMERA: f64 = 4.5;
 const FRAMES_OF_A_FILM: usize = 6;
 const FEW_PIXELS_ALONG_AN_EDGE: usize = 30;
 const SHADOW_MARCHED_ON_THE_ROCKS_FORMULA_FROM_THE_NEAR_CAMERA: f64 = 12.4;
-const A_THIRD_OF_THE_FLOORS_LIGHT: f64 = 0.05;
-
-#[derive(Clone)]
-struct Scene {
-    doc: Value,
-    size: [usize; 2],
-    assets: Value,
-}
-
-struct Lit {
-    shadowed: Vec<f64>,
-    bare: Vec<f64>,
-    level: u64,
-    light_level: u64,
-    bands: usize,
-}
-
-impl Lit {
-    fn full(&self) -> f64 {
-        self.bare.iter().copied().fold(0.0, f64::max)
-    }
-
-    fn largest_change(&self) -> f64 {
-        let changes = (self.shadowed.iter().zip(&self.bare)).map(|(a, b)| (a - b).abs());
-        changes.fold(0.0, f64::max) / self.full()
-    }
-
-    fn pixels_changed(&self) -> usize {
-        (self.shadowed.iter().zip(&self.bare))
-            .filter(|(a, b)| (*a - *b).abs() > SHARE_OF_FULL_LIGHT * self.full())
-            .count()
-    }
-
-    fn taken(&self) -> Vec<f64> {
-        (self.shadowed.iter().zip(&self.bare))
-            .map(|(a, b)| (b - a) / self.full())
-            .collect()
-    }
-
-    fn pixels_in_shadow(&self) -> usize {
-        (self.shadowed.iter().zip(&self.bare))
-            .filter(|(a, b)| **b > 0.05 * self.full() && **a < 0.5 * **b)
-            .count()
-    }
-
-    fn averaged_down(self) -> Lit {
-        let down = |large: Vec<f64>| {
-            let mut small = vec![0.0; SIZE[0] * SIZE[1]];
-            for (k, light) in large.into_iter().enumerate() {
-                let [x, y] = [k % (SIZE[0] * LARGER), k / (SIZE[0] * LARGER)];
-                small[y / LARGER * SIZE[0] + x / LARGER] += light / (LARGER * LARGER) as f64;
-            }
-            small
-        };
-        Lit {
-            shadowed: down(self.shadowed),
-            bare: down(self.bare),
-            ..self
-        }
-    }
-}
-
-fn folder(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("deep-1391-{name}-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).expect("the test's folder");
-    dir
-}
-
-fn camera(position: [f64; 3], fov: f64) -> Value {
-    json!({"kind": "camera@1", "params": {"projection": "perspective", "position": position, "target": [0, 0, 0], "fov": fov, "near": 0.05, "far": 200}})
-}
-
-fn sun() -> Value {
-    json!({"kind": "light.sun@1", "params": {"illuminance": 3}, "at": {"rot": [-60, 25, 0]}})
-}
-
-fn point(position: [f64; 3]) -> Value {
-    json!({"kind": "light.point@1", "params": {"power": 2400, "range": 50}, "at": {"pos": position}})
-}
-
-fn spot() -> Value {
-    json!({"kind": "light.spot@1", "params": {"power": 2400, "range": 50, "inner": 20, "outer": 40}, "at": {"pos": [1.2, 4.2, 2.2], "rot": [-60, 25, 0]}})
-}
-
-fn one_shadowed_lamp() -> Value {
-    json!({"shadowed": {"spots": 1, "points": 1}})
-}
-
-fn ball(segments: usize) -> Value {
-    json!({"kind": "ball@1", "params": {"radius": 1, "segments": segments}, "at": {"pos": [0, 0, 0]}, "material": "clay"})
-}
-
-fn block(size: [f64; 3], position: [f64; 3], turned: f64) -> Value {
-    json!({"kind": "mark.box@1", "params": {"size": size}, "at": {"pos": position, "rot": [0, turned, 0]}, "material": "clay"})
-}
-
-fn leveled(dir: &Path, mesh: &str) -> String {
-    let file = dir.join(format!("{mesh}.gltf"));
-    let call = json!({"call": "simplify", "asset": file, "node": 0, "levels": "auto"});
-    let answer = answers(dir, &[call]).remove(0);
-    (answer["sha256"].as_str())
-        .unwrap_or_else(|| panic!("a leveled mesh, not {answer}"))
-        .to_string()
-}
-
-fn mesh(name: &str) -> Value {
-    json!({"kind": "mesh.asset@1", "params": {"sha256": name, "node": 0}, "at": {"pos": [0, 0, 0]}, "material": "clay"})
-}
-
-fn mesh_scene(dir: &Path, name: &str, distance: f64, scale: usize) -> Scene {
-    let above = camera([0.0, 0.0, distance], 20.0);
-    Scene {
-        size: SIZE.map(|side| side * scale),
-        assets: json!({name: dir.join(format!("{name}.gltf"))}),
-        ..scene(above, sun(), &Value::Null, &[mesh(name)])
-    }
-}
-
-fn scene(camera: Value, light: Value, policy: &Value, solids: &[Value]) -> Scene {
-    let clay = json!({"kind": "material@1", "params": {"base_color": [0.7, 0.5, 0.35, 1], "roughness": 0.6}});
-    let mut items = json!({"cam": camera, "clay": clay, "light": light});
-    for (k, solid) in solids.iter().enumerate() {
-        items[format!("solid{k}")] = solid.clone();
-    }
-    for (k, (id, item)) in (items.as_object_mut().expect("items").iter_mut()).enumerate() {
-        item["id"] = json!(id);
-        item["name"] = json!(id);
-        item["layer"] = json!("main");
-        item["order"] = json!(format!("a{k:04}"));
-    }
-    let mut doc = json!({
-        "format": 1, "id": "shadow-on-itself", "profile": "scene", "title": "A solid and its own shadow",
-        "description": "A #1391 fixture.", "size": SIZE, "camera": "cam", "transport": {"span": "1s"},
-        "requires": {"modules": {"scene3d": "^1"}}, "budget": {"class": "work_product"},
-        "layers": {"main": {"writer": "agent:a", "title": "Main", "order": "a0"}}, "items": items,
-    });
-    if !policy.is_null() {
-        doc["light_policy"] = policy.clone();
-    }
-    Scene {
-        doc,
-        size: SIZE,
-        assets: json!({}),
-    }
-}
-
-fn answers(dir: &Path, calls: &[Value]) -> Vec<Value> {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_deep-gpu"))
-        .arg("run")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .expect("deep-gpu runs");
-    writeln!(
-        child.stdin.take().expect("stdin"),
-        "{}",
-        json!({"out": dir, "calls": calls})
-    )
-    .expect("the scenario is written");
-    let out = child.wait_with_output().expect("deep-gpu exits");
-    let text = String::from_utf8_lossy(&out.stdout);
-    let answer: Value = serde_json::from_str(text.lines().last().expect("an answer"))
-        .unwrap_or_else(|e| panic!("the answer is JSON ({e}): {text}"));
-    (answer["replies"].as_array().cloned()).unwrap_or_else(|| panic!("replies, not {answer}"))
-}
-
-fn lit(dir: &Path, pairs: &[[Scene; 2]], how: &Value) -> Vec<Lit> {
-    let calls: Vec<Value> = (pairs.iter().flatten().enumerate())
-        .map(|(k, scene)| {
-            let file = dir.join(format!("{k}.json"));
-            std::fs::write(&file, scene.doc.to_string()).expect("the document is written");
-            let mut call = json!({"call": "view3d", "doc": file, "look": deep_canvas_effects::particles::neutral_look(&scene.doc),
-                                  "size": scene.size, "fps": 30, "frames": 1, "capture": "every", "targets": ["linear"], "assets": scene.assets});
-            let how = how.as_object().expect("the rest of a call").clone();
-            call.as_object_mut().expect("a call").extend(how);
-            call
-        })
-        .collect();
-    let light = |reply: &Value| -> Vec<f64> {
-        let name = (reply["frames"][0]["linear"].as_str())
-            .unwrap_or_else(|| panic!("a linear file, not {reply}"));
-        let bytes = std::fs::read(dir.join(format!("{name}.f32"))).expect("the linear file");
-        (bytes.as_chunks::<16>().0.iter())
-            .map(|px| f64::from(f32::from_le_bytes([px[4], px[5], px[6], px[7]])))
-            .collect()
-    };
-    let drawn = |reply: &Value, what: &str| reply["frames"][0]["lod"][0][what].clone();
-    let level = |reply: &Value, which: &str| drawn(reply, which).as_u64().unwrap_or(0);
-    (answers(dir, &calls).as_chunks::<2>().0.iter())
-        .map(|[shadowed, bare]| Lit {
-            shadowed: light(shadowed),
-            bare: light(bare),
-            level: level(shadowed, "level"),
-            light_level: level(shadowed, "shadow_level"),
-            bands: drawn(shadowed, "bands").as_array().map_or(0, Vec::len),
-        })
-        .collect()
-}
-
-fn drawn(dir: &Path, scenes: &[Scene]) -> Vec<Lit> {
-    let with_and_without_shadow = |scene: &Scene| {
-        [true, false].map(|shadow| {
-            let mut scene = scene.clone();
-            scene.doc["items"]["light"]["params"]["shadow"] = json!(shadow);
-            scene
-        })
-    };
-    let pairs: Vec<[Scene; 2]> = scenes.iter().map(with_and_without_shadow).collect();
-    lit(dir, &pairs, &json!({"lod": true}))
-}
 
 #[test]
 fn a_rounded_solid_of_few_facets_throws_no_shadow_on_itself() {
@@ -349,12 +136,6 @@ fn taken_where_both_are_lit(level: &Lit, finest: &Lit) -> Vec<[f64; 2]> {
         .collect()
 }
 
-fn flat_view(mut scene: Scene, width: f64) -> Scene {
-    let above = json!({"projection": "orthographic", "position": [0, 0, 20], "target": [0, 0, 0], "view_width": width, "near": 0.05, "far": 200});
-    scene.doc["items"]["cam"]["params"] = above;
-    scene
-}
-
 #[test]
 fn a_leveled_rock_shows_no_speck_where_its_own_shadow_starts() {
     let dir = folder("rock");
@@ -458,26 +239,6 @@ fn a_coarser_level_whose_normals_have_no_length_casts_its_shadow() {
         whole > 500.0 && (kept / whole - 1.0).abs() < 0.05,
         "the coarser level shades {kept} pixels, the finest {whole}"
     );
-}
-
-fn with_shadow_maps(mut scene: Scene, maps: &Value) -> Scene {
-    let light = scene.doc["items"]["light"]["params"].as_object_mut();
-    let light = light.expect("the light's params");
-    light.insert("shadow".into(), json!(true));
-    light.extend(maps.as_object().expect("the maps' params").clone());
-    scene
-}
-
-fn add(scene: &mut Scene, id: &str, mut item: Value) {
-    let mut names = json!({"id": id, "name": id, "layer": "main", "order": "b0"});
-    (item.as_object_mut().expect("an item")).append(names.as_object_mut().expect("its names"));
-    scene.doc["items"][id] = item;
-}
-
-fn moving(mut scene: Scene, target: &str, [from, to]: [f64; 2]) -> Scene {
-    let key = |t: &str, value: f64| json!({"t": t, "value": value, "interp": "linear"});
-    scene.doc["channels"] = json!({"moves": {"target": target, "type": "f32", "keys": {"a": key("0s", from), "b": key("1s", to)}}});
-    scene
 }
 
 fn film_and_each_frame_alone(dir: &Path, scene: &Scene) -> [Vec<Value>; 2] {
@@ -1121,41 +882,37 @@ fn grooves_are_as_dark_in_a_small_picture_as_in_a_large_one() {
     );
 }
 
-fn turned_and_lit_from(mut scene: Scene, turned: [i32; 3], sun: [i32; 3]) -> Scene {
-    scene.doc["items"]["solid0"]["at"]["rot"] = json!(turned);
-    scene.doc["items"]["light"]["at"]["rot"] = json!(sun);
-    with_shadow_maps(scene, &json!({}))
-}
-
-fn traced_with(samples: u32) -> Value {
-    json!({"class": "export", "export": {"frames": "path_traced", "path": {"samples": samples}, "match": {"iou": 0, "exposure": 100}}})
-}
-
 #[test]
-fn a_box_whose_sides_share_their_corners_is_dark_on_the_sides_turned_from_the_sun() {
+fn a_flat_side_turned_from_the_sun_is_dark_however_its_corners_lean() {
     let dir = folder("shared-corners");
     let half = [0.6, 0.4, 0.5];
-    let of_quads = |across| written(&dir, box_sharing_corners(half, across));
-    let [one_a_side, four_a_side] = [1, 2].map(of_quads);
-    let flat = block(half.map(|side| 2.0 * side), [0.0; 3], 0.0);
+    let smooth_and_flat = |solid: Faces| {
+        let flat = written(&dir, every_face_apart(&solid));
+        [written(&dir, solid), flat]
+    };
+    let [one_a_side, four_a_side] =
+        [1, 2].map(|across| smooth_and_flat(box_sharing_corners(half, across)));
+    let column = smooth_and_flat(hexagonal_column(4));
+    let beveled = with_bevels_of_another_material(&dir, half, 0.02);
     let views = [
-        (&one_a_side, [-20, 40, 0], [-20, -100, 0]),
-        (&one_a_side, [30, 70, 0], [-60, 200, 0]),
-        (&one_a_side, [10, 25, 0], [-50, 30, 0]),
-        (&four_a_side, [62, -35, 0], [-8, 65, 0]),
+        (&one_a_side, [-20, 40, 0], [-20, -100, 0], 150),
+        (&one_a_side, [30, 70, 0], [-60, 200, 0], 150),
+        (&one_a_side, [10, 25, 0], [-50, 30, 0], 150),
+        (&four_a_side, [62, -35, 0], [-8, 65, 0], 500),
+        (&column, [0, -30, 0], [0, 94, 0], 500),
+        (&beveled, [0, 0, 0], [0, 94, 0], 500),
     ];
-    let pairs = views.map(|(shared, turned, sun)| {
-        let shared = mesh_scene(&dir, shared, 6.0, 1);
-        let mut with_a_normal_a_side = shared.clone();
-        for part in ["kind", "params"] {
-            with_a_normal_a_side.doc["items"]["solid0"][part] = flat[part].clone();
-        }
-        [shared, with_a_normal_a_side].map(|scene| turned_and_lit_from(scene, turned, sun))
+    let mut pairs = views.map(|(solid, turned, sun, _)| {
+        solid
+            .each_ref()
+            .map(|name| turned_and_lit_from(mesh_scene(&dir, name, 6.0, 1), turned, sun))
     });
+    let in_its_files_materials = pairs[5][0].doc["items"]["solid0"].as_object_mut();
+    (in_its_files_materials.expect("the solid")).remove("material");
     let lit_where_it_should_be_dark = |frame: &Lit| {
         (frame.shadowed.iter().zip(&frame.bare))
-            .filter(|(shared, flat)| {
-                **flat < SHARE_OF_FULL_LIGHT * frame.full() && **shared > 0.05 * frame.full()
+            .filter(|(smooth, flat)| {
+                **flat < SHARE_OF_FULL_LIGHT * frame.full() && **smooth > 0.05 * frame.full()
             })
             .count()
     };
@@ -1164,23 +921,17 @@ fn a_box_whose_sides_share_their_corners_is_dark_on_the_sides_turned_from_the_su
         (frames.iter().map(lit_where_it_should_be_dark)).collect::<Vec<usize>>()
     });
     let _ = std::fs::remove_dir_all(&dir);
-    let few_in_each = |views: &Vec<usize>| {
-        let [turned_well_away, five_degrees_away] = [150, 500];
-        views[..3].iter().all(|pixels| *pixels < turned_well_away) && views[3] < five_degrees_away
-    };
+    let few = |frames: &Vec<usize>| (frames.iter().zip(views)).all(|(px, (.., few))| *px < few);
     assert!(
-        lit.iter().all(few_in_each),
-        "pixels of a box's dark sides that are lit once the sides share their corners, live and in a final: {lit:?}"
+        lit.iter().all(few),
+        "pixels of the sides turned from the sun that are lit where the same solid with a normal a face is dark, live and in a final: {lit:?}"
     );
 }
 
 #[test]
 fn a_shadow_goes_on_past_the_farthest_caster_on_a_floor_that_casts_none() {
-    let from_above = || {
-        let mut camera = camera([0.0, 6.0, 8.0], 40.0);
-        camera["params"]["target"] = json!([0, 0, -2]);
-        camera
-    };
+    let mut from_above = camera([0.0, 6.0, 8.0], 40.0);
+    from_above["params"]["target"] = json!([0, 0, -2]);
     let mut low_sun = sun();
     low_sun["at"]["rot"] = json!([-18, 20, 0]);
     let mut floor = block([80.0, 0.1, 80.0], [0.0, -0.05, 0.0], 0.0);
@@ -1194,37 +945,96 @@ fn a_shadow_goes_on_past_the_farthest_caster_on_a_floor_that_casts_none() {
         ("a soft edge", json!({"soft": {"method": "pcss"}}), false),
         ("a tinted shadow", Value::Null, true),
     ];
-    let pairs = policies.clone().map(|(_, policy, tinted)| {
+    let shadows = policies.map(|(name, policy, tinted)| {
         let solids = [round.clone(), floor.clone()];
-        let mut whole = scene(from_above(), low_sun.clone(), &policy, &solids);
+        let mut ends_by_itself = scene(from_above.clone(), low_sun.clone(), &policy, &solids);
         if tinted {
-            add(&mut whole, "glass", glass.clone());
-            whole.doc["items"]["solid0"]["material"] = json!("glass");
+            add(&mut ends_by_itself, "glass", glass.clone());
+            ends_by_itself.doc["items"]["solid0"]["material"] = json!("glass");
         }
-        [
-            json!({"colored": tinted}),
-            json!({"colored": tinted, "shadow_far": 60}),
-        ]
-        .map(|end| with_shadow_maps(whole.clone(), &end))
+        let ends_by_itself = with_shadow_maps(ends_by_itself, &json!({"colored": tinted}));
+        (name, beside_one_told_how_far(ends_by_itself))
     });
-    let dir = folder("past-the-casters");
-    let frames = lit(&dir, &pairs, &json!({}));
+    expect_whole_shadows(folder("past-the-casters"), shadows.into());
+}
+
+#[test]
+fn a_shadow_on_the_farthest_wall_is_as_dark_as_one_nearer_the_camera() {
+    let mut inside = camera([0.0, 1.4, 5.0], 40.0);
+    inside["params"]["target"] = json!([0, 1.1, 0]);
+    let mut low_sun = sun();
+    low_sun["at"]["rot"] = json!([-22, -35, 0]);
+    let before_a_wall = [
+        block([0.8, 1.0, 0.4], [0.0, 1.0, 0.0], 0.0),
+        block([8.0, 4.5, 0.2], [0.0, 1.75, -1.1], 0.0),
+    ];
+    let room = scene(inside, low_sun, &Value::Null, &before_a_wall);
+    let shadow = ("a box before a wall", beside_one_told_how_far(room));
+    expect_whole_shadows(folder("on-the-farthest-wall"), vec![shadow]);
+}
+
+#[test]
+fn a_large_array_throws_its_shadows_where_nothing_else_casts() {
+    let mut camera = camera([0.0, 8.0, 14.0], 40.0);
+    camera["params"]["target"] = json!([0, 0, -6]);
+    let mut floor = block([80.0, 0.1, 80.0], [0.0, -0.05, 0.0], 0.0);
+    floor["cast_shadow"] = json!(false);
+    let mut post = block([0.5, 1.0, 0.5], [0.0; 3], 0.0);
+    post["visible"] = json!(false);
+    let (across, back) = (|k: i32| f64::from(k % 20), |k: i32| f64::from(k / 20));
+    let places: Vec<[f64; 3]> = (0..300)
+        .map(|k| [across(k) * 1.5 - 14.25, 0.5, 5.0 - back(k) * 1.5])
+        .collect();
+    let ids: Vec<usize> = (0..places.len()).collect();
+    let array =
+        json!({"of": ["solid1"], "ids": ids, "proto": vec![0; places.len()], "pos": places});
+    let mut posts = scene(camera, sun(), &Value::Null, &[floor, post]);
+    let array = json!({"kind": "instance@1", "params": array});
+    add(&mut posts, "posts", array);
+    let shadows = vec![("300 posts", beside_one_told_how_far(posts))];
+    expect_whole_shadows(folder("a-large-array"), shadows);
+}
+
+#[test]
+fn a_long_bar_throws_its_whole_shadow_in_a_flat_view() {
+    let dir = folder("flat-and-long");
+    let sizes = [[8.0, 0.4, 0.4], [20.0, 20.0, 0.2]];
+    let [bar, wall] = sizes.map(|size| written(&dir, slab(size)));
+    let files = [&bar, &wall].map(|name| (name.clone(), json!(dir.join(format!("{name}.gltf")))));
+    let as_a_box = block(sizes[1], [0.0, 0.0, -1.0], 0.0);
+    let mut as_a_mesh = mesh(&wall);
+    as_a_mesh["at"] = as_a_box["at"].clone();
+    let before = |wall: Value| Scene {
+        assets: files.clone().into_iter().collect(),
+        ..scene(
+            camera([0.0; 3], 0.0),
+            sun(),
+            &Value::Null,
+            &[mesh(&bar), wall],
+        )
+    };
+    let scenes = [as_a_mesh, as_a_box].map(|wall| flat_view(before(wall), 12.0));
+    expect_whole_shadows(dir, vec![("a bar before a wall", scenes)]);
+}
+
+fn beside_one_told_how_far(ends_by_itself: Scene) -> [Scene; 2] {
+    let told_how_far = with_shadow_maps(ends_by_itself.clone(), &json!({"shadow_far": 60}));
+    [ends_by_itself, told_how_far]
+}
+
+fn expect_whole_shadows(dir: PathBuf, shadows: Vec<(&str, [Scene; 2])>) {
+    let (names, scenes): (Vec<&str>, Vec<[Scene; 2]>) = shadows.into_iter().unzip();
+    let frames = drawn(&dir, &scenes.concat());
     let _ = std::fs::remove_dir_all(&dir);
-    let cut_short: Vec<String> = (policies.iter().zip(&frames))
-        .map(|((name, ..), frame)| {
-            let apart =
-                |(auto, whole): &(&f64, &f64)| (*auto - *whole).abs() > A_THIRD_OF_THE_FLOORS_LIGHT;
-            let pixels = (frame.shadowed.iter().zip(&frame.bare))
-                .filter(apart)
-                .count();
-            (name, pixels)
-        })
-        .filter(|(_, pixels)| *pixels > 60)
-        .map(|(name, pixels)| format!("{name}: {pixels}"))
+    let light_it_takes = |frame: &Lit| frame.taken().iter().sum::<f64>();
+    let cut_short: Vec<String> = (names.iter().zip(frames.as_chunks::<2>().0))
+        .map(|(name, pair)| (name, pair.each_ref().map(light_it_takes)))
+        .filter(|(_, [shadow, whole])| *whole < 50.0 || *shadow < 0.95 * whole)
+        .map(|(name, [shadow, whole])| format!("{name}: {shadow:.0} of {whole:.0}"))
         .collect();
     assert!(
         cut_short.is_empty(),
-        "pixels of a ball's shadow that end where the farthest caster does, by {}",
+        "pixels of light a shadow takes, of those the whole shadow takes, by {}",
         cut_short.join(", ")
     );
 }

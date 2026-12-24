@@ -53,7 +53,7 @@ const TIE_SHIFT: u32 = 9;
 const FROM_NEIGHBOR: u64 = 0x8_0000;
 const EVERY_SUN_FROM_THE_FIRST: u64 = 0x80_0000;
 const SHEET_FOR_SOLID: u64 = 0x100_0000;
-const SOURCES: [&str; 22] = [
+const SOURCES: [&str; 21] = [
     include_str!("path_sobol.wgsl"),
     include_str!("path_bsdf.wgsl"),
     include_str!("brush.wgsl"),

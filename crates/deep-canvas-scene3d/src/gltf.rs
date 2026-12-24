@@ -5,6 +5,7 @@
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use serde_json::{json, Value};
 
@@ -763,7 +764,7 @@ pub struct Node {
 
 pub struct Primitive {
     pub index: usize,
-    pub mesh: Mesh,
+    pub mesh: Arc<Mesh>,
     pub material: Option<usize>,
     pub variants: Vec<(usize, Vec<usize>)>,
 }

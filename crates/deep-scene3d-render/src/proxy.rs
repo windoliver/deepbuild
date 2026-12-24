@@ -10,7 +10,7 @@ use deep_canvas::gauge::{Gauge, Kept, Place};
 use deep_canvas_scene3d::folds::laid_flat;
 use deep_canvas_scene3d::geom::Mesh;
 use deep_canvas_scene3d::lod::{self, Choice, Level, Lod, Proxy};
-use deep_canvas_scene3d::rounding::Finest;
+use deep_canvas_scene3d::rounding::RoundedAs;
 use deep_canvas_scene3d::scene::Scene;
 
 /// #1431: the proxies made (`proxy_of`'s process-wide map), a failed one counted in entries:
@@ -26,7 +26,8 @@ fn level_bytes(level: &Option<Level>) -> u64 {
             + 4 * m.indices.len()) as u64
     };
     level.as_ref().map_or(0, |l| {
-        bytes(&l.mesh) + (l.mesh.finest.as_ref()).map_or(0, |(finest, _)| bytes(&finest.mesh))
+        let whole = (l.mesh.rounded_as.iter()).flat_map(RoundedAs::meshes);
+        bytes(&l.mesh) + whole.map(|m| bytes(&m)).sum::<u64>()
     })
 }
 
@@ -71,8 +72,8 @@ fn proxy_of(mesh: &Arc<Mesh>, hash: u64, extent: f64, p: Proxy) -> Option<Level>
                 ^ 0x5052_4f58_5900_0000
                 ^ p.ratio.to_bits().rotate_left(17)
                 ^ p.error.unwrap_or(-1.0).to_bits().rotate_left(41);
-            let finest = Finest::of(mesh);
-            let level = lod::coarser(&finest, &indices, f64::from(error), extent, level_hash);
+            let of = (&**mesh, &RoundedAs::of(mesh));
+            let level = lod::coarser(of, &indices, f64::from(error), extent, level_hash);
             Some(level)
         });
     if let Ok(mut m) = made.lock() {

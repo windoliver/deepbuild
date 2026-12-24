@@ -56,7 +56,7 @@ pub struct Mesh {
     pub lods: Vec<(Vec<u32>, f64)>,
     /// The extent the levels' errors are fractions of, in the mesh's own m.
     pub lod_extent: f64,
-    pub finest: Option<(std::sync::Arc<crate::rounding::Finest>, f64)>,
+    pub rounded_as: Option<crate::rounding::RoundedAs>,
     /// Named per-face values, one per triangle (a face's triangles share one).
     pub face_attributes: BTreeMap<String, Vec<f64>>,
     /// The typed attributes kept by element (#1781): every one but a float attribute on points

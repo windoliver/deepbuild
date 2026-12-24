@@ -1,4 +1,5 @@
 use super::*;
+use crate::rounding::RoundedAs;
 
 /// [`evaluate_with`] whose extrudes read their outlines through `outlines` (#443), and whose module
 /// deforms and kinds run and draw through its module fills (#226).
@@ -762,7 +763,7 @@ pub(super) fn by_material(
     id: &str,
     item: &Value,
     named: &Value,
-    mesh: &crate::geom::Mesh,
+    mesh: &Arc<crate::geom::Mesh>,
     hash: u64,
 ) -> Result<Vec<(Value, crate::geom::Mesh, u64)>, Refused> {
     let Some(named) = named.as_object() else {
@@ -797,8 +798,9 @@ pub(super) fn by_material(
     };
     if groups.len() == 1 {
         let m = groups.into_keys().next().flatten();
-        return Ok(vec![(holder(m), mesh.clone(), hash)]);
+        return Ok(vec![(holder(m), crate::geom::Mesh::clone(mesh), hash)]);
     }
+    let whole = RoundedAs::of(mesh);
     Ok(groups
         .into_iter()
         .map(|(m, tris)| {
@@ -824,6 +826,7 @@ pub(super) fn by_material(
                 attributes: mesh.attributes.clone(),
                 sway: mesh.sway.clone(),
                 terrain: mesh.terrain.clone(),
+                rounded_as: Some(whole.clone()),
                 ..Default::default()
             };
             let hash = u64::from_le_bytes([
@@ -1032,8 +1035,15 @@ pub(super) fn asset_scene(
             (None, Some(ps), None) if ps.moves => matmul(model, &ps.worlds[node.index]),
             (None, _, None) => matmul(model, &node.world),
         };
+        let together = (skinned.is_none() && node.primitives.len() > 1)
+            .then(|| node.primitives.iter().map(|p| p.mesh.clone()).collect())
+            .map(RoundedAs::one_whole);
+        let mut from = 0;
         for (p, prim) in node.primitives.iter().enumerate() {
-            let mut mesh = prim.mesh.clone();
+            let mut mesh = crate::geom::Mesh::clone(&prim.mesh);
+            let own = from..from + mesh.positions.len();
+            from = own.end;
+            mesh.rounded_as = together.as_ref().map(|whole| whole.within(own));
             let drawn = prim.material_under(variant);
             let chosen = chosen_op(items, (id, item), node_id, (around.doc, program, t))?;
             let op = chosen.or_else(|| drawn.and_then(|m| lobe_ops.get(m).cloned().flatten()));

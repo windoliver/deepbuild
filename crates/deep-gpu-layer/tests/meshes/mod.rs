@@ -6,7 +6,9 @@ use image::ImageEncoder;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
-pub fn bumpy_rock() -> (Vec<[f64; 3]>, Vec<[usize; 3]>) {
+pub type Faces = (Vec<[f64; 3]>, Vec<[usize; 3]>);
+
+pub fn bumpy_rock() -> Faces {
     let t = (1.0 + 5f64.sqrt()) / 2.0;
     let unit = |v: [f64; 3]| {
         let length = v.iter().map(|c| c * c).sum::<f64>().sqrt();
@@ -60,7 +62,7 @@ pub fn bumpy_rock() -> (Vec<[f64; 3]>, Vec<[usize; 3]>) {
     (points, faces)
 }
 
-pub fn pipe(sides: usize) -> (Vec<[f64; 3]>, Vec<[usize; 3]>) {
+pub fn pipe(sides: usize) -> Faces {
     let rings = 25;
     let corner = |ring: usize, side: usize| {
         let turned = std::f64::consts::TAU * side as f64 / sides as f64;
@@ -73,19 +75,40 @@ pub fn pipe(sides: usize) -> (Vec<[f64; 3]>, Vec<[usize; 3]>) {
     let points = (0..rings)
         .flat_map(|ring| (0..sides).map(move |side| corner(ring, side)))
         .collect();
-    let faces = (0..(rings - 1) * sides)
-        .flat_map(|a| {
-            let b = a - a % sides + (a + 1) % sides;
-            [[a, b, b + sides], [a, b + sides, a + sides]]
-        })
-        .collect();
+    joined_around(points, sides)
+}
+
+fn joined_around(points: Vec<[f64; 3]>, sides: usize) -> Faces {
+    let faces = (0..points.len() - sides).flat_map(|k| {
+        let next = k / sides * sides + (k + 1) % sides;
+        [[k, next, next + sides], [k, next + sides, k + sides]]
+    });
+    let faces = faces.collect();
     (points, faces)
 }
 
-pub fn over_a_wall(
-    rows: &[Vec<f64>],
-    height: impl Fn(f64, f64) -> f64,
-) -> (Vec<[f64; 3]>, Vec<[usize; 3]>) {
+pub fn hexagonal_column(cells: usize) -> Faces {
+    let corner = |k: usize| (PI / 3.0 * k as f64).sin_cos();
+    let sides = 6 * cells;
+    let points = (0..(cells + 1) * sides).map(|k| {
+        let (along, up) = (k % sides, k / sides);
+        let [from, to] = [0, 1].map(|next| corner(along / cells + next));
+        let part = (along % cells) as f64 / cells as f64;
+        let across = |from: f64, to: f64| 0.6 * (from + part * (to - from));
+        let up = 0.8 * up as f64 / cells as f64 - 0.4;
+        [across(from.0, to.0), up, across(from.1, to.1)]
+    });
+    joined_around(points.collect(), sides)
+}
+
+pub fn every_face_apart((points, faces): &Faces) -> Faces {
+    let points: Vec<[f64; 3]> = faces.iter().flatten().map(|k| points[*k]).collect();
+    let faces = (0..points.len()).step_by(3).map(|k| [k, k + 1, k + 2]);
+    let faces = faces.collect();
+    (points, faces)
+}
+
+pub fn over_a_wall(rows: &[Vec<f64>], height: impl Fn(f64, f64) -> f64) -> Faces {
     let across = 80;
     let (mut points, mut faces) = (Vec::new(), Vec::new());
     for row in rows {
@@ -109,7 +132,7 @@ pub fn uneven(x: f64, y: f64) -> f64 {
     wide + narrow
 }
 
-pub fn six_grooves() -> (Vec<[f64; 3]>, Vec<[usize; 3]>) {
+pub fn six_grooves() -> Faces {
     let rows = (0..19).map(|k| 0.45 * (k / 3) as f64 + [0.0, 0.05, 0.25][k % 3] - 1.35);
     over_a_wall(&[rows.collect()], |_, y| {
         let up = (y + 1.35).rem_euclid(0.45);
@@ -121,7 +144,7 @@ pub fn six_grooves() -> (Vec<[f64; 3]>, Vec<[usize; 3]>) {
     })
 }
 
-pub fn coin_with_a_bevel() -> (Vec<[f64; 3]>, Vec<[usize; 3]>) {
+pub fn coin_with_a_bevel() -> Faces {
     let [wide, half, bevel, sides] = [0.8, 0.06, 0.02, 48.0];
     let along_the_bevel = (0..=4).map(|k| (f64::from(k) * PI / 8.0).sin_cos());
     let lower: Vec<[f64; 2]> = [[0.001, half], [wide / 2.0, half]]
@@ -135,16 +158,10 @@ pub fn coin_with_a_bevel() -> (Vec<[f64; 3]>, Vec<[usize; 3]>) {
             [r * s, y, r * c]
         })
     };
-    let points: Vec<[f64; 3]> = rings.flat_map(around).collect();
-    let sides = sides as usize;
-    let faces = (0..points.len() - sides).flat_map(|k| {
-        let next = k / sides * sides + (k + 1) % sides;
-        [[k, next, next + sides], [k, next + sides, k + sides]]
-    });
-    (points, faces.collect())
+    joined_around(rings.flat_map(around).collect(), sides as usize)
 }
 
-pub fn box_sharing_corners(half: [f64; 3], across: usize) -> (Vec<[f64; 3]>, Vec<[usize; 3]>) {
+pub fn box_sharing_corners(half: [f64; 3], across: usize) -> Faces {
     let mut points: Vec<[f64; 3]> = Vec::new();
     let mut at = |place: [f64; 3]| {
         points.iter().position(|p| *p == place).unwrap_or_else(|| {
@@ -182,7 +199,7 @@ fn kept(dir: &Path, bytes: &[u8], kind: &str) -> String {
     name
 }
 
-pub fn written(dir: &Path, (points, faces): (Vec<[f64; 3]>, Vec<[usize; 3]>)) -> String {
+pub fn written(dir: &Path, (points, faces): Faces) -> String {
     let places: Vec<u8> = (points.iter().flatten())
         .flat_map(|c| (*c as f32).to_le_bytes())
         .collect();
@@ -253,6 +270,66 @@ pub fn with_normals_of_no_length(dir: &Path, mesh: &str) -> String {
     kept(dir, gltf.to_string().as_bytes(), "gltf")
 }
 
+pub fn with_bevels_of_another_material(dir: &Path, half: [f64; 3], bevel: f64) -> [String; 2] {
+    let way = |corner: usize, axis: usize| 2.0 * ((corner >> axis) & 1) as f64 - 1.0;
+    let points = (0..24).map(|k| {
+        let inset = |axis: usize| bevel * f64::from(u8::from(axis != k % 3));
+        [0, 1, 2].map(|axis| way(k / 3, axis) * (half[axis] - inset(axis)))
+    });
+    let points: Vec<[f64; 3]> = points.collect();
+    let outward = |quad: [usize; 4]| {
+        let [a, b, c, d] = quad;
+        let [p, q, r] = [a, b, c].map(|k| points[k]);
+        let [u, v] = [q, r].map(|end| [0, 1, 2].map(|k| end[k] - p[k]));
+        let out = (0..3)
+            .map(|k| p[k] * (u[(k + 1) % 3] * v[(k + 2) % 3] - u[(k + 2) % 3] * v[(k + 1) % 3]));
+        match out.sum::<f64>() > 0.0 {
+            true => [[a, b, c], [a, c, d]],
+            false => [[a, c, b], [a, d, c]],
+        }
+    };
+    let on = |axis: usize, bits: [usize; 3]| {
+        3 * (0..3).map(|k| bits[k] << ((axis + k) % 3)).sum::<usize>()
+    };
+    let around = [[0, 0], [1, 0], [1, 1], [0, 1]];
+    let sides = (0..6).flat_map(|k| outward(around.map(|[x, y]| on(k / 2, [k % 2, x, y]) + k / 2)));
+    let edges = (0..12).flat_map(|k| {
+        let (axis, [x, y]) = (k / 4, around[k % 4]);
+        let ends = [0, 1].map(|end| on(axis, [end, x, y]));
+        let [beside, above] = [1, 2].map(|next| (axis + next) % 3);
+        outward([
+            ends[0] + beside,
+            ends[1] + beside,
+            ends[1] + above,
+            ends[0] + above,
+        ])
+    });
+    let faces: Vec<[usize; 3]> = sides.chain(edges).collect();
+    let solid = (points.clone(), faces);
+    let flat = written(dir, every_face_apart(&solid));
+    let mut gltf = read(dir, &written(dir, solid));
+    with_attribute(&mut gltf, "NORMAL", [json!(5126), json!("VEC3")], &|k| {
+        let leaning = |axis: usize| if axis == k % 3 { 0.962 } else { 0.1924 };
+        let normal = [0, 1, 2].map(|axis| (way(k / 3, axis) * leaning(axis)) as f32);
+        normal.map(f32::to_le_bytes).concat()
+    });
+    let [of_the_sides, of_the_edges] = [36, 72];
+    let mut edges = gltf["accessors"][1].clone();
+    edges["byteOffset"] = json!(4 * of_the_sides);
+    edges["count"] = json!(of_the_edges);
+    gltf["accessors"][1]["count"] = json!(of_the_sides);
+    let mut trim = gltf["meshes"][0]["primitives"][0].clone();
+    trim["indices"] = json!(gltf["accessors"].as_array().map_or(0, Vec::len));
+    trim["material"] = json!(1);
+    gltf["meshes"][0]["primitives"][0]["material"] = json!(0);
+    let clay = json!({"pbrMetallicRoughness": {"baseColorFactor": [0.7, 0.5, 0.35, 1], "metallicFactor": 0, "roughnessFactor": 0.6}});
+    gltf["materials"] = json!([clay, clay]);
+    (gltf["accessors"].as_array_mut().expect("a list")).push(edges);
+    let primitives = gltf["meshes"][0]["primitives"].as_array_mut();
+    primitives.expect("a list").push(trim);
+    [kept(dir, gltf.to_string().as_bytes(), "gltf"), flat]
+}
+
 pub fn on_a_bone_to_the_right(dir: &Path, mesh: &str, right: f64) -> String {
     let mut gltf = read(dir, mesh);
     let whole = [1f32, 0.0, 0.0, 0.0].map(f32::to_le_bytes);
@@ -271,7 +348,7 @@ pub fn on_a_bone_to_the_right(dir: &Path, mesh: &str, right: f64) -> String {
     kept(dir, gltf.to_string().as_bytes(), "gltf")
 }
 
-pub fn slab(size: [f64; 3]) -> (Vec<[f64; 3]>, Vec<[usize; 3]>) {
+pub fn slab(size: [f64; 3]) -> Faces {
     let mut points = Vec::new();
     for (axis, side) in [0, 1, 2]
         .into_iter()

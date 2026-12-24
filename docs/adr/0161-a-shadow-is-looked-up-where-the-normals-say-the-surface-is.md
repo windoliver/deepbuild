@@ -39,9 +39,9 @@ And light on the sides turned from it, in pixels that a flat box or the finest c
 
 | | Box with eight shared corners, three views | The same in a final | A bevelled coin's first level |
 | --- | --- | --- | --- |
-| As before | 29, 64, 96 | 0, 0, 0 | 780 |
-| Every face lifted by the whole gap | 1,685, 3,048, 1,924 | 1,616, 2,959, 1,624 | 5,732 |
-| **Now** | **10, 49, 96** | **0, 0, 0** | **1,498** |
+| As before | 0, 10, 80 | 0, 0, 0 | 592 |
+| Every face lifted by the whole gap | 1,277, 2,576, 1,746 | 1,612, 2,954, 1,624 | 4,717 |
+| **Now** | **0, 10, 80** | **0, 0, 0** | **1,251** |
 
 ## A coarse level
 

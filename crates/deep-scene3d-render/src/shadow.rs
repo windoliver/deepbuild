@@ -4,8 +4,11 @@
 //! shadow falls on the ground plane. Depth runs 0 nearest the light. The effects module's shadow
 //! filter reads it.
 
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
 
+use deep_canvas_scene3d::geom::Mesh;
 use deep_canvas_scene3d::light::{Light, LightKind};
 use deep_canvas_scene3d::scene::{Scene, Solid};
 use deep_gpu::counted::CountedView as _;
@@ -51,15 +54,23 @@ pub fn light_clip(scene: &Scene, toward: [f64; 3], ground: f64) -> Option<[f64; 
             hi[i] = hi[i].max(q[i]);
         }
     };
+    let mut bounds = BoundsOfEachMesh::default();
     for s in scene.layers.iter().flat_map(|layer| &layer.solids) {
         let m = s.model;
         any = true;
+        let [least, most] = if s.cast_shadow {
+            bounds.of(s)
+        } else {
+            UNIT_CUBE
+        };
         for corner in 0..8 {
-            let c = [
-                if corner & 1 == 0 { -0.5 } else { 0.5 },
-                if corner & 2 == 0 { -0.5 } else { 0.5 },
-                if corner & 4 == 0 { -0.5 } else { 0.5 },
-            ];
+            let c = [0, 1, 2].map(|k| {
+                if (corner >> k) & 1 == 0 {
+                    least[k].min(UNIT_CUBE[0][k])
+                } else {
+                    most[k].max(UNIT_CUBE[1][k])
+                }
+            });
             let p = [
                 m[0][0] * c[0] + m[0][1] * c[1] + m[0][2] * c[2] + m[0][3],
                 m[1][0] * c[0] + m[1][1] * c[1] + m[1][2] * c[2] + m[1][3],
@@ -239,7 +250,38 @@ pub fn auto_far(scene: &Scene, casters: &[Caster]) -> f64 {
             far = far.max(d);
         }
     }
-    far
+    far.max(farthest_culled_element(scene))
+}
+
+fn farthest_culled_element(scene: &Scene) -> f64 {
+    let (eye, ahead) = (scene.camera.eye, scene.camera.forward);
+    let mut bounds = BoundsOfEachMesh::default();
+    (scene.layers.iter().flat_map(|l| &l.solids))
+        .filter(|s| s.batch != 0 && s.cast_shadow)
+        .map(|s| {
+            let [lo, hi] = bounds.of(s);
+            let middle = [0, 1, 2].map(|r| s.model[r][3] - eye[r]);
+            (0..3).fold(dot(middle, ahead), |far, k| {
+                let side = dot([0, 1, 2].map(|r| s.model[r][k]), ahead);
+                far + (side * lo[k]).max(side * hi[k])
+            })
+        })
+        .fold(f64::MIN, f64::max)
+}
+
+type Bounds = [[f64; 3]; 2];
+const UNIT_CUBE: Bounds = [[-0.5; 3], [0.5; 3]];
+
+#[derive(Default)]
+struct BoundsOfEachMesh(BTreeMap<*const Mesh, Bounds>);
+
+impl BoundsOfEachMesh {
+    fn of(&mut self, s: &Solid) -> Bounds {
+        s.mesh.as_ref().map_or(UNIT_CUBE, |mesh| {
+            *(self.0.entry(Arc::as_ptr(mesh)))
+                .or_insert_with(|| mesh.reach().map(|corner| corner.map(f64::from)))
+        })
+    }
 }
 
 /// The auto far end on a grid of an eighth of a stop, so a camera that moves a little keeps its

@@ -10,7 +10,7 @@ use deep_canvas::ops;
 use serde_json::Value;
 
 use crate::geom::{Mesh, V3};
-use crate::rounding::Finest;
+use crate::rounding::RoundedAs;
 use crate::scene::{matmul, Affine3, Camera, Motion, Refused, Scene, Shape, Solid};
 
 /// The blend's buckets: inside a margin the less detailed band keeps `level` of every `OF`
@@ -549,14 +549,21 @@ pub fn levels(mesh: &Arc<Mesh>, hash: u64) -> Vec<Level> {
         hash,
         error: 0.0,
     };
-    let shared = Finest::of(mesh);
-    let coarse = (mesh.lods.iter().zip(1u64..))
-        .map(|((i, off), k)| coarser(&shared, i, *off, mesh.lod_extent, hash ^ (k << 56) ^ k));
+    let whole = RoundedAs::of(mesh);
+    let coarse = (mesh.lods.iter().zip(1u64..)).map(|((i, off), k)| {
+        let hash = hash ^ (k << 56) ^ k;
+        coarser((mesh, &whole), i, *off, mesh.lod_extent, hash)
+    });
     std::iter::once(finest).chain(coarse).collect()
 }
 
-pub fn coarser(finest: &Arc<Finest>, indices: &[u32], error: f64, extent: f64, hash: u64) -> Level {
-    let mesh = &finest.mesh;
+pub fn coarser(
+    (mesh, whole): (&Mesh, &RoundedAs),
+    indices: &[u32],
+    error: f64,
+    extent: f64,
+    hash: u64,
+) -> Level {
     let mut m = Mesh {
         positions: mesh.positions.clone(),
         normals: mesh.normals.clone(),
@@ -564,7 +571,7 @@ pub fn coarser(finest: &Arc<Finest>, indices: &[u32], error: f64, extent: f64, h
         uv1: mesh.uv1.clone(),
         tangents: mesh.tangents.clone(),
         cycle: mesh.cycle.clone(),
-        finest: Some((finest.clone(), error * extent)),
+        rounded_as: Some(whole.off_by(error * extent)),
         ..Mesh::default()
     };
     for t in indices.as_chunks::<3>().0 {

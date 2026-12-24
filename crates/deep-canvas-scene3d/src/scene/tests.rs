@@ -959,3 +959,63 @@ fn documents_that_differ_anywhere_have_their_own_revision_key() {
         assert_eq!(same, None, "document {i} keys as an earlier one");
     }
 }
+
+fn a_lid_and_its_two_bevels() -> Vec<u8> {
+    let profile = [
+        ([-0.02, -0.02], -67.5_f32),
+        ([0.0, 0.0], -22.5),
+        ([1.0, 0.0], 22.5),
+        ([1.02, -0.02], 67.5),
+    ];
+    let positions = [0.0, 1.0].map(|deep| profile.map(|([x, y], _)| [x, y, deep]));
+    let normals = profile.map(|(_, lean)| [lean.to_radians().sin(), lean.to_radians().cos(), 0.0]);
+    let floats = [positions, [normals; 2]];
+    let floats = floats.as_flattened().as_flattened().as_flattened();
+    let faces = [1, 0, 2].map(|k: u16| [k, k + 4, k + 5, k, k + 5, k + 1]);
+    let bytes: Vec<u8> = (floats.iter().flat_map(|x| x.to_le_bytes()))
+        .chain(faces.as_flattened().iter().flat_map(|k| k.to_le_bytes()))
+        .collect();
+    let part = |faces: u32| json!({"attributes": {"POSITION": 0, "NORMAL": 1}, "indices": faces});
+    let read = |from: usize, component: u32, count: u32, kind: &str| json!({"bufferView": 0, "byteOffset": from, "componentType": component, "count": count, "type": kind});
+    let uri = format!(
+        "data:application/octet-stream;base64,{}",
+        deep_canvas::base64::encode(&bytes)
+    );
+    let file = json!({
+        "scenes": [{"nodes": [0]}], "nodes": [{"mesh": 0}],
+        "meshes": [{"primitives": [part(2), part(3)]}],
+        "accessors": [read(0, 5126, 8, "VEC3"), read(96, 5126, 8, "VEC3"), read(192, 5123, 6, "SCALAR"), read(204, 5123, 12, "SCALAR")],
+        "bufferViews": [{"buffer": 0, "byteLength": bytes.len()}],
+        "buffers": [{"byteLength": bytes.len(), "uri": uri}],
+    });
+    file.to_string().into_bytes()
+}
+
+#[test]
+fn a_flat_part_is_sharp_where_a_bevel_of_another_material_leans_its_corners() {
+    let look = crate::look::Look3::read(&json!({"roles": {"accent": "#1aa3c8"}})).unwrap();
+    let read = |_: &str| Some(a_lid_and_its_two_bevels());
+    let split_by_the_file = json!({"params": {"node": {"scene": 0}}});
+    let split_by_the_item =
+        json!({"params": {"node": 0}, "material": "clay", "materials": {"primitive.1": "trim"}});
+    for mut board in [split_by_the_file, split_by_the_item] {
+        board["kind"] = json!("mesh.asset@1");
+        board["params"]["sha256"] = json!("0".repeat(64));
+        let paint = json!({"kind": "material@1", "params": {}});
+        let doc = json!({"size": [400, 300], "camera": "cam", "items": {
+            "board": board, "clay": paint, "trim": paint,
+            "cam": {"kind": "camera@1", "params": {"projection": "perspective",
+                "position": [0, 2, 10], "target": [0, 0, 0], "fov": 40}}}});
+        let scene = evaluate_with(&doc, 0, &look, &mut Labels::new(), &read).expect("a scene");
+        let meshes: Vec<_> = (scene.layers.iter().flat_map(|l| &l.solids))
+            .filter_map(|s| s.mesh.as_ref())
+            .collect();
+        assert_eq!(meshes.len(), 2, "one solid a material");
+        for mesh in meshes {
+            let sharp = crate::rounding::sharp_corners(mesh);
+            for corners in sharp.chunks(4) {
+                assert_eq!(corners, [false, true, true, false]);
+            }
+        }
+    }
+}
