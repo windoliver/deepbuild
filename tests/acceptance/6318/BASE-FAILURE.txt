@@ -1,0 +1,26 @@
+INCONCLUSIVE: issue #6318's acceptance suite did not run at the base 37d8ba1a71, 2026-12-23.
+
+No grant came in the job's 30 minutes, so nothing was built and no test ran. This is not a failure at the base and not
+a pass; the run below is still owed, and its output replaces this file.
+
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 RUSTC_WRAPPER= \
+    node scripts/throttle.mjs test --wait 60 -- \
+    node node_modules/vitest/vitest.mjs run --root tests/acceptance/6318 --testTimeout=600000 --no-file-parallelism
+
+Asked for and not granted, both with --wait 60 (load averages 52 to 72 while waiting):
+- build, from 10:59 PST: cargo build of deep-drive (env-plants), deep-show and #544's assembler. At 11:16 four builds
+  held the class's slots and eleven requests stood before it.
+- test, from 11:07 PST: the command above. At 11:23 two runs held the class's slots and three requests stood before it.
+
+Checked without a grant:
+- the type check (tsc --noEmit -p tests/acceptance/6318/tsconfig.json): exit 0;
+- no finding in this folder from wait-ratchet, comment-ratchet, alone-lint or repo-rules;
+- the mover's program text, turned into a binary by a throwaway script: it validates in Node's WebAssembly, and on
+  made-up rows it starts at the landing, stops between pushes, turns once at the last gate and fires once.
+
+What the run is expected to show, read from the issue and the base's code, not seen: `play` answers `ok: false` with
+`physics_refused` for the world `stage`, `ref_unresolved` at `drivers/paces/vars/a`, so each test fails at "the playtest
+runs". The canvas's half of the second test comes after that and is not reached at the base.
+
+Never seen on any build: that this suite's own document draws no other refusal in `deep_show` or `play`, and that the
+tests pass on a program that carries such an item into a playtest.
