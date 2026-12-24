@@ -907,7 +907,7 @@ mod tests {
             let look = Look3::read(&closed::neutral_look(&doc)).expect("look");
             let t = FLICKS_PER_SECOND * 5 / 4;
             let scene = evaluate(&doc, t, &look, &mut Labels::new()).expect("scene");
-            let fed = meshes(&doc, &scene, 1.25, Planted::default()).expect("meshes");
+            let fed = meshes(&doc, &doc, &scene, 1.25, Planted::default()).expect("meshes");
             let chips = &fed.expect("chips")["items"]["filings_mesh"]["params"]["pos"];
             let heights = chips.as_array().expect("places").iter();
             let highest = heights.fold(0.0_f64, |top, p| top.max(p[1].as_f64().unwrap_or(0.0)));
