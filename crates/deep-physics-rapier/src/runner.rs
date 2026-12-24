@@ -64,6 +64,7 @@ pub mod net;
 mod pairs_call;
 mod posed;
 mod probe;
+mod readings;
 mod replay;
 mod rows;
 pub mod through;
@@ -407,6 +408,7 @@ struct Trace {
     change: deep_canvas_physics::reading::Change,
     ragdolls: Map<String, Value>,
     clock: Option<clock::Clock>,
+    until: Option<readings::Until>,
 }
 
 /// What a run's world reads of its scene over `steps` steps, as its bake key holds it: `[]` when
@@ -813,6 +815,10 @@ impl Run {
             }
             limp::start(b, plan, k);
             self.take(b, w, plan, t, k, start);
+            let rows = &t.occurrences;
+            if t.until.as_mut().is_some_and(|u| u.read(k, rows)) {
+                break;
+            }
         }
         clock::Clock::rest(&mut t.clock, b, w);
         Ok(())
@@ -1080,6 +1086,7 @@ impl Run {
             #[cfg(not(target_arch = "wasm32"))]
             "record" => self.recorded(call),
             "query" => self.query(call),
+            "readings" => self.readings(call),
             "reach" => self.reach(call),
             "built_shapes" | "agree" | "active_edges" => self.shaped(call),
             #[cfg(feature = "test-count-calls")]
@@ -1152,77 +1159,28 @@ impl Run {
                 json!({"ok": true, "verdict": "BLOCKED", "result": null, "key": key, "what": what}),
             );
         };
-        let refuse = |path: &str, what: String| {
-            Some(json!({"ok": false, "code": "bad_probe", "path": path, "what": what}))
-        };
-        let rows = bake["occurrences"].as_array().cloned().unwrap_or_default();
+        let refuse = |path: &str, what: String| Some(probe::refused(path, what));
+        let never = |what: String| json!({"ok": true, "verdict": "FAIL", "key": key, "result": null, "what": what});
         let h = occurrence::step_flicks(&w);
-        // The step an occurrence anchor `{list, filter, nth}` names, or the failure naming them.
-        let anchor = |a: &Value| -> Result<u64, Value> {
-            let kept = deep_canvas_physics::query::kept(&rows, &a["filter"]);
-            let row = deep_canvas_physics::query::nth(&kept, a.get("nth"));
-            row.and_then(|r| r["step"].as_u64()).ok_or_else(|| {
-                let what = format!(
-                    "no occurrence of {} matching {} ({}) comes within the bake's {steps} steps",
-                    a["list"],
-                    a["filter"],
-                    a.get("nth").unwrap_or(&json!("first"))
-                );
-                json!({"ok": true, "verdict": "FAIL", "key": key, "result": null, "what": what})
-            })
-        };
-        let at_time = |v: &Value| v.as_u64().map(|t| t / h as u64);
+        let columns = probe::Columns::of(&bake, h, steps);
         let (kind, p) = probe.as_object()?.iter().next()?;
         let reading = match kind.as_str() {
-            "output" => {
-                let path = p["path"].as_str()?;
-                let (id, i) = path.strip_prefix("outputs/")?.split_once('/')?;
-                let (series, i) = (
-                    &bake["positions"][id],
-                    i.parse::<usize>().ok().filter(|i| *i < 3)?,
-                );
-                if !series.is_array() {
-                    return refuse(
-                        "probe/output/path",
-                        format!("{path} reads no position output of this world"),
-                    );
-                }
-                let x = |k: u64| series[k as usize][i].as_f64().map(|v| f64::from(v as f32));
-                let (step, value) = match &p["at"] {
-                    a if a.is_object() => {
-                        let k = or_answer!(anchor(a));
-                        (k, x(k))
-                    }
-                    // At a time, the two steps around it mixed (Physics output).
-                    t => {
-                        let k = at_time(t)?;
-                        let alpha = (t.as_u64()? % h as u64) as f32 / h as f32;
-                        let next = x(k + 1).filter(|_| k < steps);
-                        let mix =
-                            |a: f64, b: f64| f64::from(a as f32 + alpha * (b as f32 - a as f32));
-                        (k, x(k).map(|a| next.map_or(a, |b| mix(a, b))))
-                    }
-                };
-                deep_canvas_physics::query::Reading {
-                    value,
-                    step,
-                    ..Default::default()
-                }
-            }
-            "occurrences" => {
-                let kept = deep_canvas_physics::query::kept(&rows, &p["filter"]);
-                deep_canvas_physics::query::measure(&kept, p.get("measure"), h)?
+            "output" | "occurrences" => {
+                or_answer!(columns.read(kind, p)?.map_err(|miss| match miss {
+                    probe::Miss::Never(what) => never(what),
+                    probe::Miss::Refused(reply) => reply,
+                }))
             }
             _ => {
                 let step = match call.get("state") {
                     None => 0,
                     Some(s) if s.get("occurrence").is_some() => {
-                        or_answer!(anchor(&s["occurrence"]))
+                        or_answer!(columns.anchor(&s["occurrence"]).map_err(never))
                     }
                     Some(s) => s
                         .get("step")
                         .and_then(Value::as_u64)
-                        .or_else(|| at_time(s.get("t")?))?,
+                        .or_else(|| s.get("t")?.as_u64().map(|t| t / h as u64))?,
                 };
                 if step > steps {
                     return refuse("state", format!("step {step} is past the bake's {steps} steps, which physics.query never steps past"));

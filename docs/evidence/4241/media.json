@@ -1,0 +1,14 @@
+[
+  {
+    "name": "4241-fits.mp4",
+    "bytes": 934040,
+    "sha256": "e2a1db35ef916342a45da04248f0c39c0c6a7f3aefee892fe0a74e7684606d79",
+    "commit": "c992d7ef378d1ef3e49704b130dbed239c3f3377"
+  },
+  {
+    "name": "4241-sheet.png",
+    "bytes": 521712,
+    "sha256": "6593ce33da8587aa46c674e6a224b5053b5d75776e53f200ad8440ad0038a73b",
+    "commit": "c992d7ef378d1ef3e49704b130dbed239c3f3377"
+  }
+]
