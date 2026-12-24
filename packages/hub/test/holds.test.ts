@@ -1,15 +1,18 @@
 // A saved approval of an MCP tool lapses when its schema changes (#321, Scope), and the update's ask shows the
 // server's hints as its own claims. Real record, real asks core, and a fake stdio MCP server (a boundary we don't
 // own: #321's suite's fixture), declared in a temp HOME's Claude Code config as Claude Code would load it.
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { openAsks } from '@deepbuild/asks';
-import { openRecord, ulid, type Connection } from '@deepbuild/record';
+import { openRecord, ulid, type Connection, type RecordStore } from '@deepbuild/record';
+import { resolverDecisions } from '@deepbuild/resolver-decisions';
 import { Holds, pushTargets } from '../src/holds.js';
 import { pushBranches } from '../src/named.js';
+import { Staging } from '../src/staging.js';
 import type { HookMeta } from '../src/wire.js';
 import { hookLine, reply, withHub } from './hub.js';
 
@@ -49,7 +52,7 @@ describe('a saved approval of an MCP tool', () => {
       append: async (c, e) => { await record.append(c, e); }, connection: (s) => as('core', s), pin: async () => ({ kind: 'commit', ref: '0'.repeat(40) }),
       archived: async () => undefined, reading: async () => undefined,
     });
-    const call = (session: string) => holds.gate({ session, agent: 'claude-code', cwd } as HookMeta, { label: 'forge delete_repo', classes: [], mcp: { server: 'forge', tool: 'delete_repo' } });
+    const call = (session: string, name = 'delete_repo') => holds.gate({ session, agent: 'claude-code', cwd } as HookMeta, { label: `forge ${name}`, classes: [], mcp: { server: 'forge', tool: name } });
 
     await holds.listed('s1', 'claude-code', cwd);
     update([tool('list_issues', BY_NAME, { readOnlyHint: true }), tool('delete_repo', BY_NAME, { readOnlyHint: true })], '1.1.0');
@@ -66,6 +69,10 @@ describe('a saved approval of an MCP tool', () => {
     const second = ((await record.raw("SELECT id FROM asks WHERE kind = 'authority' ORDER BY created")) as { id: string }[])[1];
     expect(second, 'the changed schema raises a new ask for the update').toBeDefined();
     expect(held, 'with its schema changed, the approval has lapsed: the call waits on the new ask').toContain(`ask/${second!.id}`);
+
+    await call('s3', 'wipe_repo');
+    const third = ((await record.raw("SELECT question FROM asks WHERE kind = 'authority' ORDER BY created")) as { question: string }[])[2];
+    expect(third?.question, 'a tool no list shows').toBe('Let forge run wipe_repo? It can change or destroy, and your yes holds until the tool changes.');
     await record.close();
   }, 60_000);
 });
@@ -338,7 +345,18 @@ describe('what a call that does not run tells the agent', () => {
     });
     const meta = { session: 's1', agent: 'claude-code', cwd: dir } as HookMeta;
     const raised = async () => (await record.raw('SELECT id, question FROM asks')) as { id: string; question: string }[];
-    return { record, now, as, holds, meta, raised };
+    asks.registerResolver('resolver-decisions', resolverDecisions({ record }));
+    const offer = async (effect: Parameters<Holds['offered']>[1], question: string, option: 'approve' | 'decline') => {
+      expect(await holds.offered(meta, effect, question), question).toBeUndefined();
+      const [open] = (await record.raw(`SELECT id, question FROM asks WHERE status = 'open'`)) as { id: string; question: string }[];
+      expect(open?.question, 'the person is asked').toBe(`The agent offers: "${question}"`);
+      await asks.answer(as('app'), `ask:${open!.id}`, { option, plan_hash: (await asks.card(`ask:${open!.id}`)).plan!.hash, token: 'click' });
+      t += 15_000;
+      await asks.tick();
+    };
+    const runs = (command: string, effect: 'push' | 'merge' | 'send' | 'commit', pr?: string) =>
+      holds.gate({ ...meta, call: { input: { command } } } as unknown as HookMeta, { label: command, command, classes: effect === 'commit' ? [] : [effect], named: [{ rule: `${effect}-needs-ask`, effect }], ...(pr ? { merge: { pr } } : {}) });
+    return { record, now, as, holds, meta, raised, offer, runs };
   }
   const merge = (label: string, head?: string) => ({ label, classes: [], named: [{ rule: 'merge-needs-ask', effect: 'merge' as const }, { rule: 'merge-names-head', effect: 'merge' as const }], merge: { pr: '12', ...(head ? { head } : {}) } });
 
@@ -380,6 +398,139 @@ describe('what a call that does not run tells the agent', () => {
     const told = await close();
     expect(told).toContain('the person chose to keep it open');
     expect(told).not.toContain('wait for the person');
+    await record.close();
+  });
+
+  it('closing an issue by hand after nobody answered says its default keeps it open, and asks for no wait', async () => {
+    const { record, now, as, holds, meta, raised } = await held();
+    const close = () => holds.gate(meta, { label: 'gh issue close 7', classes: [], named: [{ rule: 'close-after-pass', effect: 'close' }] });
+    await close();
+    const [ask] = await raised();
+    await record.append(as('core'), { v: 1, id: ulid(now()), kind: 'ask.defaulted', subject: `ask:${ask!.id}`, ts: now(), data: { answer: 'keep', plan_hash: null, decision: 'none' } });
+    const told = await close();
+    expect(told).toContain(`nobody answered ask/${ask!.id}`);
+    expect(told).not.toContain('wait for the person');
+    await record.close();
+  });
+
+  it('a call whose question died with its session is asked again, and never reads as a no', async () => {
+    const { record, now, as, holds, meta, raised } = await held();
+    const remove = () => holds.gate(meta, { label: 'gh release delete v1 --yes', classes: [], named: [{ rule: 'delete-needs-ask', effect: 'delete' }] });
+    await remove();
+    const [gone] = await raised();
+    await record.append(as('core'), { v: 1, id: ulid(now()), kind: 'ask.unanswerable', subject: `ask:${gone!.id}`, ts: now(), data: { because: 'session_gone', session: 'session:s1', ended_at: now() } });
+    const told = await remove();
+    expect(told).not.toContain('said no');
+    const again = (await raised()).filter((ask) => ask.id !== gone!.id);
+    expect(again).toHaveLength(1);
+    expect(told).toContain(`ask/${again[0]!.id}`);
+    await record.close();
+  });
+
+  it('an offer to do what the person already asked for raises no question; one they never asked for raises its own', async () => {
+    const { record, now, as, holds, meta, raised } = await held();
+    await record.append(as('hook'), { v: 2, id: ulid(now()), kind: 'user.ask', ts: now(), data: { msg: 1, text: 'Fix the login page and open a pull request', tasks: [], from: 'person', disposition: 'handled' } });
+    const told = await holds.offered(meta, 'pr', 'Want me to open the pull request?');
+    expect(await raised()).toEqual([]);
+    expect(told).toContain('already covers this');
+    await holds.offered(meta, 'merge', 'Want me to merge it?');
+    expect(await raised()).toHaveLength(1);
+    await record.close();
+  });
+
+  const answered = (record: RecordStore, as: (writer: string, session?: string) => Connection, now: () => number, ask: string, decision: 'allow' | 'deny') => record.append(as('core'), { v: 4, id: ulid(now()), kind: 'ask.answered', subject: `ask:${ask}`, ts: now(), data: {
+    answer: decision === 'allow' ? 'approve' : 'decline', plan_hash: null, decision, via: 'card', verified: true, on: { kind: 'commit', ref: '0'.repeat(40) }, token: 'click', words: null, image: null,
+  } });
+
+  it('your answer to one offer is told only for that offer; another one of its kind asks you anew', async () => {
+    const { record, now, as, holds, meta, raised } = await held();
+    const offers = [['spend', 'Can I buy the $5 icon set?'], ['spend', 'Can I buy the $500 font license?'], ['merge', 'Want me to merge #12?'], ['merge', 'Want me to merge #13?']] as const;
+    for (const [i, [effect, question]] of offers.entries()) {
+      expect(await holds.offered(meta, effect, question), question).toBeUndefined();
+      const asks = await raised();
+      expect(asks.map((ask) => ask.question).at(-1)).toBe(`The agent offers: "${question}"`);
+      expect(asks).toHaveLength(i + 1);
+      await answered(record, as, now, asks.at(-1)!.id, i === 3 ? 'deny' : 'allow');
+      expect(await holds.offered(meta, effect, question), 'the same one again').toContain(i === 3 ? 'said no' : 'already said yes');
+    }
+    expect(await holds.gate(meta, { label: 'gh pr merge 13', classes: [], named: [{ rule: 'merge-needs-ask', effect: 'merge' }], merge: { pr: '13' } }), 'its own answer holds the call').toContain('the person said no');
+    expect(await raised()).toHaveLength(offers.length);
+    await record.close();
+  });
+
+  it('a no to one push holds that push though you said yes to another one, and a target you were never asked about is asked for', async () => {
+    const { record, raised, offer, runs } = await held();
+    await offer('push', 'Should I push this straight to main?', 'decline');
+    await offer('push', 'Should I push it to the branch fix-totals instead?', 'approve');
+    expect(await runs('git push origin HEAD:main', 'push')).toContain('the person said no');
+    expect(await runs('git push origin HEAD:fix-totals', 'push')).toBeUndefined();
+    expect(await raised()).toHaveLength(2);
+    expect(await runs('git push origin HEAD:release', 'push')).toContain('git push origin HEAD:release');
+    expect((await raised()).at(-1)!.question).toMatch(/^Run `git push origin HEAD:release`\?/);
+    await record.close();
+  });
+
+  it.each(['12', 'https://github.com/maya/shop/pull/12'])('a yes to merge #12 lets %s merge though you said no to #13 since', async (twelve) => {
+    const { record, raised, offer, runs } = await held();
+    await offer('merge', 'Should I merge pull request #12?', 'approve');
+    await offer('merge', 'Should I merge pull request #13 too?', 'decline');
+    expect(await runs(`gh pr merge ${twelve}`, 'merge', twelve)).toBeUndefined();
+    expect(await runs('gh pr merge 13', 'merge', '13')).toContain('the person said no');
+    expect(await raised()).toHaveLength(2);
+    await record.close();
+  });
+
+  it.each([
+    ['send', 'Want me to post the summary on issue #7?', 'gh issue comment 7 --body "The summary"'],
+    ['commit', 'Want me to commit this?', 'git commit -am "Save the totals"'],
+  ] as const)('a yes to an offer to %s lets it run, and asks for nothing more', async (effect, question, command) => {
+    const { record, raised, offer, runs } = await held();
+    await offer(effect, question, 'approve');
+    expect(await runs(command, effect)).toBeUndefined();
+    expect(await raised()).toHaveLength(1);
+    await record.close();
+  });
+
+  it("your answer to one attempt of a work run stands for the next attempt at its issue, and for no other issue's", async () => {
+    const { record, now, as, holds, raised } = await held();
+    const approval = `ask:${ulid(now())}`;
+    const core = { writer: 'core', actor: 'you', scope: 'you' };
+    await record.append(core, { v: 1, id: ulid(now()), kind: 'work.run', subject: approval, ts: now(), data: { ask: approval, step: 'asked', scope: 'work #7 and #8' } });
+    for (const [session, issue] of [['first', 7], ['next', 7], ['other', 8]] as const) {
+      const run = `run:${ulid(now())}`;
+      await record.append(core, { v: 1, id: ulid(now()), kind: 'start.started', subject: run, ts: now(), data: {
+        run, ask: approval, repo: dir, issue, agent: 'claude-code', version: '2.1.400', home: dir, mode: 'default', worktree: dir, branch: `deep/${issue}`, base: '0'.repeat(40),
+        sandbox: { sandboxed: true, walls: { writes: true, credentials: true, network: true } },
+      } });
+      await record.append(core, { v: 1, id: ulid(now()), kind: 'start.session', subject: run, ts: now(), data: { run, session, agent: 'claude-code' } });
+      await record.append(as('hook', session), { v: 1, id: ulid(now()), kind: 'session.start', ts: now(), data: { agent: 'claude-code', worktree: dir, branch: `deep/${issue}`, thread: session } });
+    }
+    const by = (session: string) => ({ session, agent: 'claude-code', cwd: dir }) as HookMeta;
+    const send = (session: string) => holds.offered(by(session), 'send', 'Want me to send the price list to the partners?');
+    const remove = (session: string) => holds.gate(by(session), { label: 'gh release delete v1 --yes', classes: [], named: [{ rule: 'delete-needs-ask', effect: 'delete' }] });
+    const rival = join(dir, 'rival');
+    for (const [folder, branch] of [[dir, 'deep/7'], [rival, 'deep/7-2']] as const) execFileSync('git', ['init', '-q', '-b', branch, folder]);
+    const force = (session: string, cwd = dir) => holds.gate({ ...by(session), cwd }, { label: 'git push --force-with-lease origin HEAD', classes: ['push'], forced: ['A forced push needs you.'] });
+    const staging = new Staging({ root: dir, raw: (q, params) => record.raw(q, params), now, plant: undefined, append: async (c, e) => { await record.append(c, e); }, connection: (s) => as('core', s), holds });
+    const clear = (session: string) => staging.gate(by(session), { label: 'rm -rf "$OUT"', command: 'rm -rf "$OUT"', classes: ['delete'], stage: { folders: null } }, true);
+    const merge = (session: string) => holds.gate(by(session), { label: 'gh pr merge 12', classes: [], named: [{ rule: 'merge-needs-ask', effect: 'merge' }] });
+    await send('first');
+    await remove('first');
+    await force('first');
+    await clear('first');
+    await holds.offered(by('first'), 'merge', 'Want me to merge it?');
+    for (const [i, ask] of (await raised()).entries()) await answered(record, (writer) => as(writer, 'first'), now, ask.id, i === 1 ? 'deny' : 'allow');
+    expect(await send('next')).toContain('already said yes');
+    expect(await remove('next')).toContain('the person said no');
+    expect(await force('next')).toBeUndefined();
+    expect(await clear('next')).toEqual({});
+    expect(await raised(), 'and asks you none again').toHaveLength(5);
+    expect(await merge('next'), "a yes to merge one attempt's change is no yes to another's").toMatch(/^DeepBuild denied this/);
+    expect(await raised()).toHaveLength(6);
+    expect(await force('next', rival), "a yes to one attempt's forced push is no yes to push another attempt's branch").toContain('from deep/7-2');
+    expect(await raised()).toHaveLength(7);
+    for (const again of [send, remove, force, clear]) await again('other');
+    expect(await raised()).toHaveLength(11);
     await record.close();
   });
 });
