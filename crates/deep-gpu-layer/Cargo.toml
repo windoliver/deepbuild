@@ -53,6 +53,7 @@ deep-canvas-vector = { path = "../deep-canvas-vector" }
 # headless Vello CPU (deep-marks-render's `layer`), and name the seams' backends that fed a record.
 deep-marks-render = { path = "../deep-marks-render" }
 deep-canvas-seams = { path = "../deep-canvas-seams" }
+deep-threads = { path = "../deep-threads" }
 deep-canvas-scene3d = { path = "../deep-canvas-scene3d" }
 deep-canvas-test-modules = { path = "../deep-canvas-test-modules", optional = true }
 deep-scene3d-render = { path = "../deep-scene3d-render" }

@@ -19,32 +19,32 @@
   },
   {
     "name": "floor-lamp.png",
-    "bytes": 78331,
-    "sha256": "90596dc30f7c0ff6bd9ef548d3c7d7ac2573a62893fba19850a40a8f9f5ec0f6",
-    "commit": "b14f467a58809985239403635b595d198c0d7490"
+    "bytes": 82580,
+    "sha256": "d59e679f0f742e60f94289b4b5eb6ffefba607e67b538b334e89e5c4b63fc166",
+    "commit": "dbcff473b86a67b58acadf3d80a41f77eef05a18"
   },
   {
     "name": "lamp-move.apng",
-    "bytes": 7122897,
-    "sha256": "714f214daf5d7876988136dbe12af067ff504b030cc9d54e32b6124b24106a59",
-    "commit": "b14f467a58809985239403635b595d198c0d7490"
+    "bytes": 7178917,
+    "sha256": "63ef99bb12d16fda0cb9d966c04a5536406c723839e81c29661821cc76dd587e",
+    "commit": "dbcff473b86a67b58acadf3d80a41f77eef05a18"
   },
   {
     "name": "study-after.png",
-    "bytes": 330315,
-    "sha256": "c379fd12acb99943f4b0ba701001c4c8080ffc00d89b55ad8300b8590936c76a",
-    "commit": "b14f467a58809985239403635b595d198c0d7490"
+    "bytes": 330423,
+    "sha256": "7db16da2b9729b180692af5189e18e379ee71ca098f138474abb87620745a21c",
+    "commit": "dbcff473b86a67b58acadf3d80a41f77eef05a18"
   },
   {
     "name": "study-before.png",
-    "bytes": 330249,
-    "sha256": "f962663b09262350b117a55d73ea938d65389df127bb77bf8d17eecf16b9e5f3",
-    "commit": "b14f467a58809985239403635b595d198c0d7490"
+    "bytes": 329786,
+    "sha256": "bdfb87b603b7af433127b1dcfd65960bba2a4779cee9e7f2b866853d0fbd0a38",
+    "commit": "dbcff473b86a67b58acadf3d80a41f77eef05a18"
   },
   {
     "name": "tinted-floor.png",
-    "bytes": 117459,
-    "sha256": "8adffa95af6414a463e7afaaf188407f8775295d92a454339ab6c9f8e59f37c9",
-    "commit": "b14f467a58809985239403635b595d198c0d7490"
+    "bytes": 124932,
+    "sha256": "40000885b2fd705a8392c66d9725d99a1887e824f3c405b183f2ee081a3407f8",
+    "commit": "dbcff473b86a67b58acadf3d80a41f77eef05a18"
   }
 ]

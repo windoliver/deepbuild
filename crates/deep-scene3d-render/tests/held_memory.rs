@@ -7,7 +7,7 @@ use std::sync::Mutex;
 use deep_canvas_scene3d::frames::Frames;
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::scene::{Labels, Scene};
-use deep_canvas_scene3d::volume::{Data, Dtype, Grid, Kind, Stop, Volume};
+use deep_canvas_scene3d::volume::{Data, Dtype, Grid, Kind, Smoke, Stop, Volume};
 use deep_gpu::counted::CountedView;
 use deep_gpu::device::{Backend, Device, Gpu};
 use deep_gpu::encode::Job;
@@ -139,6 +139,30 @@ fn sliced_grid() -> Volume {
         fallback: None,
         center: [0.0, 1.0, 0.0],
         axes: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+        optics: None,
+        proof: None,
+    }
+}
+
+fn still_smoke() -> Volume {
+    let values = Grid {
+        sha: "smoke".into(),
+        values: [0.0, 0.2, 0.4, 0.6, 0.5, 0.7, 0.9, 1.0].into(),
+        range: [0.0, 1.0],
+    };
+    let smoke = Smoke {
+        grid: "smoke".into(),
+        dims: Some([2; 3]),
+        size: [2.0; 3],
+        density: 1.0,
+        emission: None,
+        steps: 8,
+        values: Some(values.into()),
+    };
+    Volume {
+        id: "smoke".into(),
+        kind: Kind::Smoke(smoke),
+        ..sliced_grid()
     }
 }
 
@@ -494,6 +518,7 @@ fn a_renderer_at_rest_holds_no_image_of_any_pass_it_drew() {
             vec![("water", water()), ("lake", lake(0.1))],
             json!({}),
         ),
+        ("still smoke", Vec::new(), json!({})),
         ("hidden view", vec![("buried", buried)], json!({})),
         (
             "view inset",
@@ -518,8 +543,10 @@ fn a_renderer_at_rest_holds_no_image_of_any_pass_it_drew() {
         look.as_object_mut().unwrap().extend(fields);
         let look = Look3::read(&look).unwrap();
         let mut scene = lit_beside(true, items);
-        if name == "sliced grid" {
-            scene.media.items.push(sliced_grid());
+        match name {
+            "sliced grid" => scene.media.items.push(sliced_grid()),
+            "still smoke" => scene.media.items.push(still_smoke()),
+            _ => {}
         }
         assert_eq!(scene.water.is_some(), name == "water");
         let [small, large] = [[128, 96], [1024, 768]].map(|px| {

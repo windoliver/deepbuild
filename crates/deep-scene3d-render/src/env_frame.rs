@@ -253,15 +253,18 @@ impl Renderer {
                 u.sun_color = v4(l.color.map(|c| c * l.intensity / omega), 0.0);
             }
         }
-        if let (Some((_, cols)), Some(g)) = (
-            self.froxel_region,
-            scene.sky.as_ref().and_then(|s| s.froxels),
-        ) {
+        if let (Some((_, cols)), Some(g)) = (self.froxel_region, scene.fog_grid()) {
             u.froxel = [
-                g.cells[0] as f32,
-                g.cells[1] as f32,
-                g.slices as f32,
-                g.range as f32,
+                g.froxels.cells[0] as f32,
+                g.froxels.cells[1] as f32,
+                g.froxels.slices as f32,
+                g.froxels.range as f32,
+            ];
+            u.froxel_span = [
+                g.from as f32,
+                g.even as f32,
+                g.growth as f32,
+                f32::from(u8::from(g.holds_sky)),
             ];
             u.froxel_at = [
                 cols as f32,
