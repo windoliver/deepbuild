@@ -2,7 +2,7 @@ use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
 use deep_canvas::ops;
-use deep_canvas::outline::{shells, Contour, FillRule, Outlines, Shell};
+use deep_canvas::outline::{shells, winding, Contour, FillRule, Outlines, Shell};
 
 use crate::geom::V2;
 
@@ -596,22 +596,22 @@ fn resolved(o: &Outlines, group: &[usize], eps: f64) -> Option<Vec<Contour>> {
     )
 }
 
+fn box_of(ring: &[V2], eps: f64) -> [f64; 4] {
+    ring.iter().fold(
+        [f64::MAX, f64::MAX, f64::MIN, f64::MIN],
+        |[x0, y0, x1, y1], p| {
+            [
+                x0.min(p[0] - eps),
+                y0.min(p[1] - eps),
+                x1.max(p[0] + eps),
+                y1.max(p[1] + eps),
+            ]
+        },
+    )
+}
+
 fn neighbours(contours: &[Contour], eps: f64) -> Vec<Vec<usize>> {
-    let boxes: Vec<[f64; 4]> = (contours.iter())
-        .map(|c| {
-            c.points.iter().fold(
-                [f64::MAX, f64::MAX, f64::MIN, f64::MIN],
-                |[x0, y0, x1, y1], p| {
-                    [
-                        x0.min(p[0] - eps),
-                        y0.min(p[1] - eps),
-                        x1.max(p[0] + eps),
-                        y1.max(p[1] + eps),
-                    ]
-                },
-            )
-        })
-        .collect();
+    let boxes: Vec<[f64; 4]> = contours.iter().map(|c| box_of(&c.points, eps)).collect();
     let mut home: Vec<usize> = (0..boxes.len()).collect();
     let root = |home: &[usize], mut k: usize| {
         while home[k] != k {
@@ -647,6 +647,17 @@ pub(crate) fn apart(rings: &[&[V2]]) -> bool {
             || inside(b, c, d, eps);
         let split = |a, b, c, d| side(a, b, c, eps) * side(a, b, d, eps) == -1;
         !touch && !(split(a, b, c, d) && split(c, d, a, b))
+    })
+}
+
+pub(crate) fn holds_its_holes(outer: &[V2], holes: &[Vec<V2>]) -> bool {
+    let boxes: Vec<[f64; 4]> = holes.iter().map(|r| box_of(r, 0.0)).collect();
+    let around = |ring: &[V2], p: V2| winding(ring, p) != 0;
+    (holes.iter().enumerate()).all(|(k, hole)| {
+        let p = hole[0];
+        let mut others =
+            (0..holes.len()).filter(|j| *j != k && meet(&boxes[*j], &boxed(p, p, 0.0)));
+        around(outer, p) && !others.any(|j| around(&holes[j], p))
     })
 }
 

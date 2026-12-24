@@ -2,6 +2,7 @@ use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
 use super::*;
+use crate::shade::outline::{apart, holds_its_holes};
 
 const A_LITTLE_WIDER: f64 = 1.004;
 
@@ -21,11 +22,7 @@ impl Corner {
         let ml = sqrt(m[0] * m[0] + m[1] * m[1]).max(1e-15);
         let m = [m[0] / ml, m[1] / ml];
         let notch = n1[0] * n2[1] < n1[1] * n2[0];
-        let sharpest = match (notch, self.since > 0.0) {
-            (true, _) => 0.707,
-            (false, true) => 0.25,
-            (false, false) => 1e-6,
-        };
+        let sharpest = if notch { 0.707 } else { 1e-6 };
         let reach = (d - self.since) / (m[0] * n1[0] + m[1] * n1[1]).max(sharpest);
         [self.at[0] + m[0] * reach, self.at[1] + m[1] * reach]
     }
@@ -95,6 +92,15 @@ fn inset(ring: &[V2], d: f64) -> Vec<V2> {
         .collect()
 }
 
+fn without_repeats(ring: &mut Vec<V2>) {
+    let extent = ring.iter().flatten().fold(0.0f64, |m, x| m.max(x.abs()));
+    let same = |p: V2, q: V2| (p[0] - q[0]).abs().max((p[1] - q[1]).abs()) <= 1e-12 * extent;
+    ring.dedup_by(|p, q| same(*p, *q));
+    while ring.len() > 1 && same(ring[0], ring[ring.len() - 1]) {
+        ring.pop();
+    }
+}
+
 pub(super) fn bevelled(
     o: Vec<V2>,
     h: Vec<Vec<V2>>,
@@ -110,16 +116,15 @@ pub(super) fn bevelled(
         return Ok((vec![(o.clone(), h.clone()), (o, h)], vec![y0, y1]));
     }
     for ring in std::iter::once(&mut o).chain(&mut h) {
-        ring.dedup();
-        while ring.len() > 1 && ring.first() == ring.last() {
-            ring.pop();
-        }
+        without_repeats(ring);
     }
     let far = |d: f64| -> Level { (inset(&o, d), h.iter().map(|r| inset(r, d)).collect()) };
     let holds = |d: f64| {
-        let (o, h) = far(d * A_LITTLE_WIDER);
-        let rings: Vec<&[V2]> = std::iter::once(&o).chain(&h).map(Vec::as_slice).collect();
-        rings.iter().map(|r| area2(r)).sum::<f64>() > 0.0 && crate::shade::outline::apart(&rings)
+        [d, d * A_LITTLE_WIDER].into_iter().all(|d| {
+            let (o, h) = far(d);
+            let rings: Vec<&[V2]> = std::iter::once(&o).chain(&h).map(Vec::as_slice).collect();
+            area2(&o) > 0.0 && holds_its_holes(&o, &h) && apart(&rings)
+        })
     };
     let mut width = bevel;
     if !holds(bevel) {
