@@ -1,6 +1,7 @@
-use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::{Arc, Mutex, OnceLock};
+
+use deep_canvas::ops::sqrt;
 
 use crate::geom::{cross, dot, sub, Mesh, V3};
 
@@ -163,12 +164,19 @@ fn points(m: &Mesh) -> impl Iterator<Item = Point<'_>> {
 }
 
 fn one_of_each(points: &[Point]) -> Vec<usize> {
-    let mut seen = HashMap::with_capacity(points.len());
     let place = |p: &V3| p.map(|x| (x + 0.0).to_bits());
     let leaning = |n: &V3| n.map(|x| (x * STEPS_BETWEEN_NORMALS).round() as i32);
-    (points.iter().enumerate())
-        .map(|(i, (p, n))| *seen.entry((place(p), leaning(n))).or_insert(i))
-        .collect()
+    let mut in_order: Vec<_> = (points.iter().enumerate())
+        .map(|(i, (p, n))| ((place(p), leaning(n)), i))
+        .collect();
+    in_order.sort_unstable();
+    let mut first = vec![0; points.len()];
+    for equal in in_order.chunk_by(|a, b| a.0 == b.0) {
+        for (_, i) in equal {
+            first[*i] = equal[0].1;
+        }
+    }
+    first
 }
 
 fn corners(indices: &[u32], count: usize) -> impl Iterator<Item = [usize; 3]> + '_ {
@@ -186,7 +194,7 @@ fn facing(points: &[Point], face: [usize; 3]) -> [f64; 3] {
     let across = cross(sub(b, a), sub(c, a));
     face.map(|i| {
         let n = *points[i].1;
-        let straight = (dot(across, across) * dot(n, n)).sqrt();
+        let straight = sqrt(dot(across, across) * dot(n, n));
         match straight > 0.0 {
             true => dot(across, n).abs() / straight,
             false => 1.0,
@@ -200,7 +208,7 @@ fn bend(points: &[Point], face: [usize; 3]) -> f64 {
         let (along, turned) = (sub(*to, *from), sub(*after, *before));
         dot(turned, turned) / dot(along, along).max(f64::MIN_POSITIVE)
     });
-    squared.into_iter().fold(0.0, f64::max).sqrt()
+    sqrt(squared.into_iter().fold(0.0, f64::max))
 }
 
 fn bulge((from, before): Point, (to, after): Point) -> f64 {
@@ -212,10 +220,11 @@ mod tests {
     use super::*;
     use crate::geom::unit;
     use crate::lod::coarser;
+    use deep_canvas::ops::{cos, rad, sin};
 
     fn column(sides: u32, rings: u32, tall: f64) -> Mesh {
         let around = |k: u32| std::f64::consts::TAU * f64::from(k) / f64::from(sides);
-        let out = |k: u32| [around(k).cos(), 0.0, -around(k).sin()];
+        let out = |k: u32| [cos(around(k)), 0.0, -sin(around(k))];
         let up = |r: u32| tall * f64::from(r) / f64::from(rings);
         let (positions, normals): (Vec<V3>, Vec<V3>) = (0..=rings)
             .flat_map(|r| (0..sides).map(move |k| ([out(k)[0], up(r), out(k)[2]], out(k))))
@@ -241,7 +250,7 @@ mod tests {
     }
 
     fn a_board(profile: &[([f64; 2], f64)]) -> Mesh {
-        let normal = |lean: f64| [lean.to_radians().sin(), lean.to_radians().cos(), 0.0];
+        let normal = |lean: f64| [sin(rad(lean)), cos(rad(lean)), 0.0];
         let (positions, normals) = ([0.0, 1.0].iter())
             .flat_map(|deep| {
                 (profile.iter()).map(|([x, y], lean)| ([*x, *y, *deep], normal(*lean)))

@@ -1,9 +1,10 @@
 #![cfg(target_os = "macos")]
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use serde_json::{json, Value};
 
+mod flat_views;
 mod meshes;
 mod pictures;
 use meshes::*;
@@ -13,7 +14,6 @@ const SHARE_A_BALLS_FACETS_MAY_MOVE: f64 = 0.04;
 const FAR_CAMERAS: [f64; 5] = [11.0, 14.0, 18.0, 25.0, 34.0];
 const FLAT_VIEWS: [f64; 3] = [8.0, 12.0, 18.0];
 const NEAR_CAMERA: f64 = 4.5;
-const FRAMES_OF_A_FILM: usize = 6;
 const FEW_PIXELS_ALONG_AN_EDGE: usize = 30;
 const SHADOW_MARCHED_ON_THE_ROCKS_FORMULA_FROM_THE_NEAR_CAMERA: f64 = 12.4;
 
@@ -239,34 +239,6 @@ fn a_coarser_level_whose_normals_have_no_length_casts_its_shadow() {
         whole > 500.0 && (kept / whole - 1.0).abs() < 0.05,
         "the coarser level shades {kept} pixels, the finest {whole}"
     );
-}
-
-fn film_and_each_frame_alone(dir: &Path, scene: &Scene) -> [Vec<Value>; 2] {
-    let file = dir.join("film.json");
-    std::fs::write(&file, scene.doc.to_string()).expect("the document is written");
-    let look = deep_canvas_effects::particles::neutral_look(&scene.doc);
-    let call = |from: usize, frames: usize| {
-        json!({"call": "view3d", "doc": file, "look": look, "size": scene.size, "fps": FRAMES_OF_A_FILM, "from": from, "frames": frames,
-               "capture": "every", "targets": ["final"], "lod": true, "assets": scene.assets})
-    };
-    let alone = (0..FRAMES_OF_A_FILM).map(|k| call(k, 1));
-    let calls: Vec<Value> = std::iter::once(call(0, FRAMES_OF_A_FILM))
-        .chain(alone)
-        .collect();
-    let mut films = answers(dir, &calls).into_iter().map(|reply| {
-        (reply["frames"].as_array().cloned()).unwrap_or_else(|| panic!("frames, not {reply}"))
-    });
-    [films.next().expect("the film"), films.flatten().collect()]
-}
-
-fn picture(frame: &Value) -> &str {
-    (frame["final"].as_str()).unwrap_or_else(|| panic!("a picture, not {frame}"))
-}
-
-fn frames_unlike_the_same_frame_alone([film, alone]: &[Vec<Value>; 2]) -> Vec<usize> {
-    (0..FRAMES_OF_A_FILM)
-        .filter(|k| picture(&film[*k]) != picture(&alone[*k]))
-        .collect()
 }
 
 fn cutout_over_a_floor(dir: &Path, light: Value) -> Scene {
@@ -932,8 +904,7 @@ fn a_flat_side_turned_from_the_sun_is_dark_however_its_corners_lean() {
 fn a_shadow_goes_on_past_the_farthest_caster_on_a_floor_that_casts_none() {
     let mut from_above = camera([0.0, 6.0, 8.0], 40.0);
     from_above["params"]["target"] = json!([0, 0, -2]);
-    let mut low_sun = sun();
-    low_sun["at"]["rot"] = json!([-18, 20, 0]);
+    let low_sun = sun_from([-18, 20, 0]);
     let mut floor = block([80.0, 0.1, 80.0], [0.0, -0.05, 0.0], 0.0);
     floor["cast_shadow"] = json!(false);
     let mut round = ball(48);
@@ -962,8 +933,7 @@ fn a_shadow_goes_on_past_the_farthest_caster_on_a_floor_that_casts_none() {
 fn a_shadow_on_the_farthest_wall_is_as_dark_as_one_nearer_the_camera() {
     let mut inside = camera([0.0, 1.4, 5.0], 40.0);
     inside["params"]["target"] = json!([0, 1.1, 0]);
-    let mut low_sun = sun();
-    low_sun["at"]["rot"] = json!([-22, -35, 0]);
+    let low_sun = sun_from([-22, -35, 0]);
     let before_a_wall = [
         block([0.8, 1.0, 0.4], [0.0, 1.0, 0.0], 0.0),
         block([8.0, 4.5, 0.2], [0.0, 1.75, -1.1], 0.0),
@@ -995,194 +965,67 @@ fn a_large_array_throws_its_shadows_where_nothing_else_casts() {
     expect_whole_shadows(folder("a-large-array"), shadows);
 }
 
-#[test]
-fn a_long_bar_throws_its_whole_shadow_in_a_flat_view() {
-    let dir = folder("flat-and-long");
-    let sizes = [[8.0, 0.4, 0.4], [20.0, 20.0, 0.2]];
-    let [bar, wall] = sizes.map(|size| written(&dir, slab(size)));
-    let files = [&bar, &wall].map(|name| (name.clone(), json!(dir.join(format!("{name}.gltf")))));
-    let as_a_box = block(sizes[1], [0.0, 0.0, -1.0], 0.0);
-    let mut as_a_mesh = mesh(&wall);
-    as_a_mesh["at"] = as_a_box["at"].clone();
-    let before = |wall: Value| Scene {
-        assets: files.clone().into_iter().collect(),
-        ..scene(
-            camera([0.0; 3], 0.0),
-            sun(),
-            &Value::Null,
-            &[mesh(&bar), wall],
-        )
-    };
-    let scenes = [as_a_mesh, as_a_box].map(|wall| flat_view(before(wall), 12.0));
-    expect_whole_shadows(dir, vec![("a bar before a wall", scenes)]);
+fn held_by_a_bone_and_standing_there(dir: &Path) -> [Scene; 2] {
+    let panel = written(dir, slab([1.5, 0.05, 1.5]));
+    let floor = written(dir, slab([30.0, 0.1, 30.0]));
+    let held = on_a_bone_to_the_right(dir, &panel, 6.0);
+    [(held, json!({"scene": 0}), 0), (panel, json!(0), 6)].map(|(name, node, across)| {
+        let [mut panel, mut ground] = [&name, &floor].map(|name| mesh(name));
+        panel["params"]["node"] = node;
+        panel["at"]["pos"] = json!([across, 1.5, 0]);
+        ground["cast_shadow"] = json!(false);
+        let mut from_above = camera([6.0, 6.0, 6.0], 40.0);
+        from_above["params"]["target"] = json!([6, 0, 0]);
+        Scene {
+            assets: files(dir, &[&name, &floor]),
+            ..scene(from_above, sun(), &one_shadowed_lamp(), &[panel, ground])
+        }
+    })
 }
 
 #[test]
-fn a_flat_view_shows_the_whole_shadow_on_a_floor_that_lies_below_the_ground() {
-    let dir = folder("below-the-ground");
-    let wide = written(&dir, slab([40.0, 0.2, 40.0]));
-    let mut low_sun = sun();
-    low_sun["at"]["rot"] = json!([-35, 40, 0]);
-    let standing_at = |height: f64| {
-        let mut floor = mesh(&wide);
-        floor["at"]["pos"] = json!([0, height - 0.1, 0]);
-        floor["cast_shadow"] = json!(false);
-        let block = block([1.0, 2.0, 1.0], [0.0, height + 1.0, 0.0], 0.0);
-        let camera = camera([0.0; 3], 0.0);
-        let mut seen = flat_view(
-            scene(camera, low_sun.clone(), &Value::Null, &[floor, block]),
-            12.0,
-        );
-        let camera = &mut seen.doc["items"]["cam"]["params"];
-        camera["position"] = json!([0, height + 12.0, 12]);
-        camera["target"] = json!([0, height, 0]);
-        seen.assets = json!({&wide: dir.join(format!("{wide}.gltf"))});
-        seen
-    };
-    let [on_it, below] = [0.0, -3.0].map(standing_at);
-    let told_how_far = with_shadow_maps(below.clone(), &json!({"shadow_far": 20}));
-    let shadows = vec![
-        ("a block 3 m below", [below, on_it.clone()]),
-        ("the same under a sun told how far", [told_how_far, on_it]),
-    ];
-    expect_whole_shadows(dir, shadows);
-}
-
-#[test]
-fn a_floor_far_wider_than_a_flat_view_leaves_the_shadows_on_it_sharp() {
-    let dir = folder("wide-floor");
-    let wide = written(&dir, slab([400.0, 0.2, 400.0]));
-    let mut floor = mesh(&wide);
-    floor["at"]["pos"] = json!([0, -0.1, 0]);
-    let [near, middle, far] = [[-3.0, -2.0], [0.0, 0.0], [2.5, 1.5]]
-        .map(|[x, z]| block([0.1, 1.0, 0.1], [x, 0.5, z], 0.0));
-    let camera = camera([0.0; 3], 0.0);
-    let mut casting = flat_view(
-        scene(camera, sun(), &Value::Null, &[floor, near, middle, far]),
-        6.0,
-    );
-    casting.doc["items"]["cam"]["params"]["position"] = json!([14, 14, 14]);
-    casting.assets = json!({&wide: dir.join(format!("{wide}.gltf"))});
-    let mut alone = casting.clone();
-    alone.doc["items"]["solid0"]["cast_shadow"] = json!(false);
-    let frames = drawn(&dir, &[casting, alone]);
-    let _ = std::fs::remove_dir_all(&dir);
-    let [beside_a_wide_caster, alone] = [0, 1].map(|k: usize| frames[k].taken());
-    let of_the_posts = alone.iter().filter(|light| **light > 0.1).count();
-    let other = (beside_a_wide_caster.iter().zip(&alone))
-        .filter(|(beside, alone)| (*beside - *alone).abs() > 0.1)
-        .count();
-    assert!(
-        of_the_posts > 100 && other < 5,
-        "{other} of the {of_the_posts} pixels in the posts' shadows differ once the floor casts one too"
-    );
-}
-
-fn tower_on_a_wide_floor(dir: &Path) -> Scene {
-    let sizes = [[400.0, 0.2, 400.0], [1.0, 6.0, 1.0]];
-    let names = sizes.map(|size| written(dir, slab(size)));
-    let [mut floor, mut tower] = names.each_ref().map(|name| mesh(name));
-    floor["at"]["pos"] = json!([0, -0.1, 0]);
-    tower["at"]["pos"] = json!([1, 3, -1]);
-    let solids = [floor, tower];
-    let camera = camera([0.0; 3], 0.0);
-    let mut seen = flat_view(scene(camera, sun(), &Value::Null, &solids), 12.0);
-    seen.doc["items"]["cam"]["params"]["position"] = json!([14, 14, 14]);
-    let files = names.map(|name| (name.clone(), json!(dir.join(format!("{name}.gltf")))));
-    seen.assets = files.into_iter().collect();
-    seen
-}
-
-#[test]
-fn a_towers_shadow_keeps_its_edges_while_a_flat_view_pans_over_a_wide_floor() {
-    let dir = folder("pan");
-    let still = tower_on_a_wide_floor(&dir);
-    let pans = [0, 20, 40, 60, 80];
-    let panned = pans.map(|pixels| {
-        let across = 12.0 * f64::from(pixels) / SIZE[0] as f64 * 0.5f64.sqrt();
-        let mut seen = still.clone();
-        let camera = &mut seen.doc["items"]["cam"]["params"];
-        camera["position"] = json!([14.0 + across, 14, 14.0 - across]);
-        camera["target"] = json!([across, 0, -across]);
-        seen
+fn a_solid_its_bone_carries_off_throws_its_shadow_where_it_is() {
+    let dir = folder("carried-off");
+    let scenes = held_by_a_bone_and_standing_there(&dir);
+    let [mut bulb, mut lamp] = [point([6.0, 4.0, 0.5]), spot()];
+    lamp["at"] = json!({"pos": [6, 4, 0], "rot": [-90, 0, 0]});
+    bulb["params"]["range"] = json!(5);
+    lamp["params"]["range"] = json!(5);
+    let lights = [("a sun", sun()), ("a bulb", bulb), ("a lamp", lamp)];
+    let shadows = lights.into_iter().flat_map(|(name, light)| {
+        let lit = scenes
+            .clone()
+            .map(|scene| with_item(scene, "light", &light));
+        let camera = flat_camera([6.0, 12.0, 12.0], [6.0, 0.0, 0.0], 8.0);
+        let flat = lit.clone().map(|scene| with_item(scene, "cam", &camera));
+        [(name, lit), (name, flat)]
     });
-    let taken: Vec<Vec<f64>> = drawn(&dir, &panned).iter().map(Lit::taken).collect();
-    let _ = std::fs::remove_dir_all(&dir);
-    let changed = [1, 2, 3, 4].map(|k| {
-        let behind = pans[k] as usize;
-        (0..taken[k].len())
-            .filter(|px| px % SIZE[0] + behind < SIZE[0])
-            .filter(|px| (taken[k][*px] - taken[0][px + behind]).abs() > 0.05)
-            .count()
-    });
-    let of_the_tower = taken[0].iter().filter(|light| **light > 0.5).count();
-    assert!(
-        of_the_tower > 500 && changed.iter().all(|px| *px < 10),
-        "of the {of_the_tower} pixels in the tower's shadow, those that change while the view pans: {changed:?}"
-    );
+    expect_whole_shadows(dir.clone(), shadows.collect());
 }
 
 #[test]
-fn a_backdrop_that_takes_no_shadow_leaves_a_towers_shadow_in_a_flat_view_sharp() {
-    let dir = folder("backdrop");
-    let alone = tower_on_a_wide_floor(&dir);
-    let mut before_a_backdrop = alone.clone();
-    let around_it_all = written(&dir, slab([1000.0; 3]));
-    let mut backdrop = mesh(&around_it_all);
-    backdrop["cast_shadow"] = json!(false);
-    backdrop["receive_shadow"] = json!(false);
-    add(&mut before_a_backdrop, "backdrop", backdrop);
-    before_a_backdrop.assets[&around_it_all] = json!(dir.join(format!("{around_it_all}.gltf")));
-    let frames = drawn(&dir, &[alone, before_a_backdrop]);
+fn a_solid_its_bone_carries_off_takes_its_shadow_along_in_a_film() {
+    let dir = folder("carried-along");
+    let [mut held, _] = held_by_a_bone_and_standing_there(&dir);
+    held.doc["items"]["solid1"]["cast_shadow"] = json!(true);
+    let held = with_shadow_maps(held, &json!({}));
+    let slides = moving(held, "items/solid0/at/pos/2", [0.0, 1.0]);
+    let frames = film_and_each_frame_alone(&dir, &slides);
     let _ = std::fs::remove_dir_all(&dir);
-    let [alone, before_a_backdrop] = [0, 1].map(|k: usize| frames[k].taken());
-    let of_the_tower = alone.iter().filter(|light| **light > 0.5).count();
-    let changed = (alone.iter().zip(&before_a_backdrop))
-        .filter(|(a, b)| (*a - *b).abs() > 0.05)
-        .count();
-    assert!(
-        of_the_tower > 500 && changed < 10,
-        "{changed} of the {of_the_tower} pixels in the tower's shadow change before a backdrop"
+    assert_ne!(
+        picture(&frames[1][0]),
+        picture(&frames[1][FRAMES_OF_A_FILM - 1])
     );
-}
-
-#[test]
-fn a_ball_in_a_flat_view_takes_no_stripes_from_a_map_that_is_long_one_way() {
-    let dir = folder("long-map");
-    let up_the_map = [-2.9, 4.0, -6.3];
-    let [above, below] =
-        [1.0, -1.0].map(|way| block([0.2; 3], up_the_map.map(|side| side * way), 0.0));
-    let solids = [ball(48), above, below];
-    let camera = camera([0.0; 3], 0.0);
-    let seen = flat_view(scene(camera, sun(), &Value::Null, &solids), 3.0);
-    let striped = drawn(&dir, &[seen])[0].pixels_changed();
-    let _ = std::fs::remove_dir_all(&dir);
-    assert!(
-        striped == 0,
-        "{striped} pixels of a ball are darkened by the ball itself"
+    assert_eq!(
+        frames_unlike_the_same_frame_alone(&frames),
+        Vec::<usize>::new(),
+        "the frames of the film that differ from the same frame drawn alone"
     );
 }
 
 fn beside_one_told_how_far(ends_by_itself: Scene) -> [Scene; 2] {
     let told_how_far = with_shadow_maps(ends_by_itself.clone(), &json!({"shadow_far": 60}));
     [ends_by_itself, told_how_far]
-}
-
-fn expect_whole_shadows(dir: PathBuf, shadows: Vec<(&str, [Scene; 2])>) {
-    let (names, scenes): (Vec<&str>, Vec<[Scene; 2]>) = shadows.into_iter().unzip();
-    let frames = drawn(&dir, &scenes.concat());
-    let _ = std::fs::remove_dir_all(&dir);
-    let light_it_takes = |frame: &Lit| frame.taken().iter().sum::<f64>();
-    let cut_short: Vec<String> = (names.iter().zip(frames.as_chunks::<2>().0))
-        .map(|(name, pair)| (name, pair.each_ref().map(light_it_takes)))
-        .filter(|(_, [shadow, whole])| *whole < 50.0 || *shadow < 0.95 * whole)
-        .map(|(name, [shadow, whole])| format!("{name}: {shadow:.0} of {whole:.0}"))
-        .collect();
-    assert!(
-        cut_short.is_empty(),
-        "pixels of light a shadow takes, of those the whole shadow takes, by {}",
-        cut_short.join(", ")
-    );
 }
 
 #[test]

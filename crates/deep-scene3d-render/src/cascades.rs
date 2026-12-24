@@ -52,7 +52,8 @@ impl Renderer {
         let colored_on = self.colored_on(device, scene);
         let froxels = (scene.fog_grid()).map(|g| air::size(Some(volumes::layout(g.froxels).0)));
         let side = froxels.map_or(size, |f| size.max(f[0]).max(f[1]));
-        let layers = shadow::cascade_layers(scene);
+        let mut bounds = shadow::flat_view::BoundsOfEachMesh::default();
+        let layers = shadow::cascade_layers(scene, &mut bounds);
         if self.colored.ensure(device, colored_on, side, 1 + layers) {
             self.cascaded.keys = [None; 4];
             self.rebind_lights(device);
@@ -77,7 +78,7 @@ impl Renderer {
             c.keys = [None; 4];
         }
         if !scene.camera.perspective {
-            c.list = shadow::flat_view::maps(scene, sun.toward);
+            c.list = shadow::flat_view::maps(scene, sun.toward, &mut bounds);
         } else {
             let angle = scene
                 .lights

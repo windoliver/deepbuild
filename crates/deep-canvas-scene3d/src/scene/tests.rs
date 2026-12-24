@@ -962,13 +962,13 @@ fn documents_that_differ_anywhere_have_their_own_revision_key() {
 
 fn a_lid_and_its_two_bevels() -> Vec<u8> {
     let profile = [
-        ([-0.02, -0.02], -67.5_f32),
+        ([-0.02, -0.02], -67.5),
         ([0.0, 0.0], -22.5),
         ([1.0, 0.0], 22.5),
         ([1.02, -0.02], 67.5),
     ];
     let positions = [0.0, 1.0].map(|deep| profile.map(|([x, y], _)| [x, y, deep]));
-    let normals = profile.map(|(_, lean)| [lean.to_radians().sin(), lean.to_radians().cos(), 0.0]);
+    let normals = profile.map(|(_, lean)| [sin(rad(lean)) as f32, cos(rad(lean)) as f32, 0.0]);
     let floats = [positions, [normals; 2]];
     let floats = floats.as_flattened().as_flattened().as_flattened();
     let faces = [1, 0, 2].map(|k: u16| [k, k + 4, k + 5, k, k + 5, k + 1]);

@@ -5,6 +5,7 @@ use std::time::Instant;
 use deep_canvas::camera::Offsets;
 use deep_canvas::document::{apply_ops, check_packed, writer_layer, Issue, Packs, Writing};
 use deep_canvas_marks::look::Status;
+use deep_canvas_motion::program::Program;
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::reading;
 use deep_canvas_scene3d::scene::Scene;
@@ -890,6 +891,10 @@ pub(crate) fn set_template(doc: &mut Value, item: &str, text: &Value) -> Result<
         }
         None => Err(refused("bad_input", format!("viewer: readout {item}"))),
     }
+}
+
+pub(crate) fn compiled(doc: &Value) -> Option<Program> {
+    doc.as_object().and_then(|doc| Program::compile(doc).ok())
 }
 
 pub(crate) fn worlds(

@@ -17,12 +17,10 @@ mod views;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use deep_canvas_motion::program::Program;
 use deep_canvas_scene3d::contributed::Fills;
 use deep_canvas_scene3d::scene::{Labels, Scene};
 use deep_gpu::device::Backend;
 use deep_scene3d_render::status::Mode;
-use serde_json::Value;
 
 use crate::lod::Selection;
 use crate::moments::{Evaluate, Moments};
@@ -261,8 +259,7 @@ pub(crate) fn play(
     let mut casts = false;
     // #419: the document's reading holds, its worlds' bakes (whose step hashes the reply reports),
     // the samples a live view holds while it settles at rest, and the viewer's session state.
-    let compiled = |doc: &Value| doc.as_object().and_then(|doc| Program::compile(doc).ok());
-    let mut program = compiled(&args.doc);
+    let mut program = view3d_args::compiled(&args.doc);
     let mut worlds = view3d_args::worlds(&args.doc)?;
     let mut settle: Vec<Part> = Vec::new();
     let mut settled_on: Option<(Scene, i64)> = None;
@@ -343,7 +340,7 @@ pub(crate) fn play(
             }
             if patched {
                 deep_canvas_effects::effect::lower(&mut args.doc);
-                program = compiled(&args.doc);
+                program = view3d_args::compiled(&args.doc);
             }
             // The patched document's bindings are the ones drawn (a slice op can't add or
             // remove one, only leave one dangling, which refuses), and its roles keep the
@@ -1283,7 +1280,7 @@ pub(crate) fn play(
                     }
                     let (mut sum, mut took) = (Sum::default(), None);
                     let mut plan = (0..shutter.plan.len()).rev();
-                    let summed = plan.try_for_each(|k| -> Result<(), Value> {
+                    let summed = plan.try_for_each(|k| -> Result<(), Refusal> {
                         let sc = Arc::new(shutter.scene(&sc, k).into_owned());
                         let d =
                             session3::draw(app, &opened, sc, look_k.clone(), n, 0, false, false)?;

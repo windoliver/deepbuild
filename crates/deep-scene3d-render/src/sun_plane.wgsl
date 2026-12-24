@@ -1,4 +1,5 @@
-const WELL_INSIDE: f32 = 0.48;
+const FEWEST_SPARED_TEXELS: f32 = 41.0;
+const MOST_SPARED_TEXELS: f32 = 90.0;
 
 fn cascade_holds(i: u32, d: f32, p: vec3<f32>) -> bool {
     if i + 1u == lights.count.w {
@@ -8,7 +9,13 @@ fn cascade_holds(i: u32, d: f32, p: vec3<f32>) -> bool {
 }
 
 fn well_inside(i: u32, p: vec3<f32>) -> bool {
-    return all(abs(cascade_tap(i, p).uv - 0.5) <= vec2<f32>(WELL_INSIDE));
+    let rows = transpose(lights.cascades[i]);
+    let share_per_m = vec3<f32>(0.5 * length(rows[0].xyz), 0.5 * length(rows[1].xyz), length(rows[2].xyz));
+    let texels = clamp(lights.soft.w + 2.0, FEWEST_SPARED_TEXELS, MOST_SPARED_TEXELS);
+    let spared = texels * lights.texels[i] * share_per_m;
+    let t = cascade_tap(i, p);
+    let at = vec3<f32>(t.uv, t.z);
+    return all(at >= spared) && all(at <= 1.0 - spared);
 }
 
 fn goes_on_past_its_end() -> bool {

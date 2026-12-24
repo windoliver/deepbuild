@@ -389,3 +389,8 @@ pub fn picture_whose_alpha_rises_across_it(dir: &Path) -> String {
         .expect("the picture");
     kept(dir, &bytes, "png")
 }
+
+pub fn files(dir: &Path, names: &[&String]) -> Value {
+    let file = |name: &&String| (name.to_string(), json!(dir.join(format!("{name}.gltf"))));
+    names.iter().map(file).collect()
+}

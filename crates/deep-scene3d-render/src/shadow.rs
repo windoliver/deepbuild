@@ -16,7 +16,7 @@ const CASTERS_MARGIN_TEXELS: u32 = 4;
 pub const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth16Unorm;
 
 pub(crate) mod flat_view;
-use flat_view::{Bounds, BoundsOfEachMesh};
+use flat_view::{own_bounds, Bounds, BoundsOfEachMesh};
 
 fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
@@ -164,9 +164,9 @@ fn light_frame(toward: [f64; 3]) -> [[f64; 3]; 3] {
     [x, y, z]
 }
 
-/// A caster by its place in the scene, layer and solid, and its world corners, from its mesh's
-/// bounds or the unit cube: a renderer keeps its list from frame to frame (#3016), so a frame
-/// allocates none.
+/// A caster by its place in the scene, layer and solid, and its world corners, from its pose's or
+/// mesh's bounds or the unit cube: a renderer keeps its list from frame to frame (#3016), so a
+/// frame allocates none.
 pub type Caster = ([u32; 2], [[f64; 3]; 8]);
 
 /// #2657: the built meshes [`caster_corners`] scanned, process-wide.
@@ -189,11 +189,10 @@ pub fn caster_corners(scene: &Scene, elements: bool, out: &mut Vec<Caster>) {
         if !s.cast_shadow || !elements && s.batch != 0 {
             continue;
         }
-        let [lo, hi] = s.mesh.as_ref().map_or([[-0.5; 3], [0.5; 3]], |m| {
+        let [lo, hi] = own_bounds(s);
+        if s.mesh.is_some() {
             CASTER_SCANS.fetch_add(1, Ordering::Relaxed);
-            let b = m.reach();
-            [b[0].map(f64::from), b[1].map(f64::from)]
-        });
+        }
         let m = s.model;
         let mut corners = [[0.0; 3]; 8];
         for (k, c) in corners.iter_mut().enumerate() {
@@ -293,10 +292,10 @@ pub struct Reach {
     pub max_penumbra: f64,
 }
 
-pub(crate) fn cascade_layers(scene: &Scene) -> u32 {
+pub(crate) fn cascade_layers(scene: &Scene, bounds: &mut BoundsOfEachMesh) -> u32 {
     match &scene.sun {
         Some(sun) if scene.cascaded() && scene.camera.perspective => sun.cascades.count.clamp(1, 4),
-        Some(_) if scene.cascaded() => flat_view::maps_at_most(scene),
+        Some(_) if scene.cascaded() => flat_view::maps_at_most(scene, bounds),
         _ => 1,
     }
 }

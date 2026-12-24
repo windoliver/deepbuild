@@ -7,6 +7,7 @@ use serde_json::{json, Value};
 pub const SIZE: [usize; 2] = [240, 180];
 pub const LARGER: usize = 4;
 pub const SHARE_OF_FULL_LIGHT: f64 = 0.01;
+pub const FRAMES_OF_A_FILM: usize = 6;
 
 #[derive(Clone)]
 pub struct Scene {
@@ -80,6 +81,12 @@ pub fn camera(position: [f64; 3], fov: f64) -> Value {
 
 pub fn sun() -> Value {
     json!({"kind": "light.sun@1", "params": {"illuminance": 3}, "at": {"rot": [-60, 25, 0]}})
+}
+
+pub fn sun_from(turned: [i32; 3]) -> Value {
+    let mut sun = sun();
+    sun["at"]["rot"] = json!(turned);
+    sun
 }
 
 pub fn point(position: [f64; 3]) -> Value {
@@ -217,9 +224,22 @@ pub fn drawn(dir: &Path, scenes: &[Scene]) -> Vec<Lit> {
     lit(dir, &pairs, &json!({"lod": true}))
 }
 
-pub fn flat_view(mut scene: Scene, width: f64) -> Scene {
-    let above = json!({"projection": "orthographic", "position": [0, 0, 20], "target": [0, 0, 0], "view_width": width, "near": 0.05, "far": 200});
-    scene.doc["items"]["cam"]["params"] = above;
+pub fn flat_camera(position: [f64; 3], target: [f64; 3], width: f64) -> Value {
+    json!({"kind": "camera@1", "params": {"projection": "orthographic", "position": position, "target": target, "view_width": width, "near": 0.05, "far": 200}})
+}
+
+pub fn flat_view(scene: Scene, width: f64) -> Scene {
+    with_item(
+        scene,
+        "cam",
+        &flat_camera([0.0, 0.0, 20.0], [0.0; 3], width),
+    )
+}
+
+pub fn with_item(mut scene: Scene, id: &str, item: &Value) -> Scene {
+    let old = scene.doc["items"][id].as_object_mut();
+    let new = item.as_object().expect("an item").clone();
+    old.expect("the item it takes the place of").extend(new);
     scene
 }
 
@@ -251,4 +271,55 @@ pub fn turned_and_lit_from(mut scene: Scene, turned: [i32; 3], sun: [i32; 3]) ->
 
 pub fn traced_with(samples: u32) -> Value {
     json!({"class": "export", "export": {"frames": "path_traced", "path": {"samples": samples}, "match": {"iou": 0, "exposure": 100}}})
+}
+
+pub fn film_and_each_frame_alone(dir: &Path, scene: &Scene) -> [Vec<Value>; 2] {
+    let file = dir.join("film.json");
+    std::fs::write(&file, scene.doc.to_string()).expect("the document is written");
+    let look = deep_canvas_effects::particles::neutral_look(&scene.doc);
+    let call = |from: usize, frames: usize| {
+        json!({"call": "view3d", "doc": file, "look": look, "size": scene.size, "fps": FRAMES_OF_A_FILM, "from": from, "frames": frames,
+               "capture": "every", "targets": ["final"], "lod": true, "assets": scene.assets})
+    };
+    let alone = (0..FRAMES_OF_A_FILM).map(|k| call(k, 1));
+    let calls: Vec<Value> = std::iter::once(call(0, FRAMES_OF_A_FILM))
+        .chain(alone)
+        .collect();
+    let mut films = answers(dir, &calls).into_iter().map(|reply| {
+        (reply["frames"].as_array().cloned()).unwrap_or_else(|| panic!("frames, not {reply}"))
+    });
+    [films.next().expect("the film"), films.flatten().collect()]
+}
+
+pub fn picture(frame: &Value) -> &str {
+    (frame["final"].as_str()).unwrap_or_else(|| panic!("a picture, not {frame}"))
+}
+
+pub fn frames_unlike_the_same_frame_alone([film, alone]: &[Vec<Value>; 2]) -> Vec<usize> {
+    (0..FRAMES_OF_A_FILM)
+        .filter(|k| picture(&film[*k]) != picture(&alone[*k]))
+        .collect()
+}
+
+pub fn pixels_apart(one: &[f64], other: &[f64], by: f64) -> usize {
+    (one.iter().zip(other))
+        .filter(|(a, b)| (*a - *b).abs() > by)
+        .count()
+}
+
+pub fn expect_whole_shadows(dir: PathBuf, shadows: Vec<(&str, [Scene; 2])>) {
+    let (names, scenes): (Vec<&str>, Vec<[Scene; 2]>) = shadows.into_iter().unzip();
+    let frames = drawn(&dir, &scenes.concat());
+    let _ = std::fs::remove_dir_all(&dir);
+    let light_it_takes = |frame: &Lit| frame.taken().iter().sum::<f64>();
+    let cut_short: Vec<String> = (names.iter().zip(frames.as_chunks::<2>().0))
+        .map(|(name, pair)| (name, pair.each_ref().map(light_it_takes)))
+        .filter(|(_, [shadow, whole])| *whole < 50.0 || *shadow < 0.95 * whole)
+        .map(|(name, [shadow, whole])| format!("{name}: {shadow:.0} of {whole:.0}"))
+        .collect();
+    assert!(
+        cut_short.is_empty(),
+        "pixels of light a shadow takes, of those the whole shadow takes, by {}",
+        cut_short.join(", ")
+    );
 }
