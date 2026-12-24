@@ -63,7 +63,7 @@ fn through<'d>(
 
 pub(crate) fn changed(
     form: Arc<Value>,
-    step: impl for<'f> Fn(&'f Value) -> Cow<'f, Value>,
+    step: impl for<'f> FnOnce(&'f Value) -> Cow<'f, Value>,
 ) -> Arc<Value> {
     let changed = match step(&form) {
         Cow::Owned(changed) => Some(changed),
@@ -349,7 +349,7 @@ impl Hub<'_> {
         let shown = through(played, |form| at(form, t));
         let alike = |held: &Arc<Value>| match lent {
             Some(_) => alike_but_arrays(held, &shown),
-            None => **held == *shown,
+            None => std::ptr::eq(&**held, &*shown) || **held == *shown,
         };
         let session = self.held_form(doc, rev).and(self.sessions.get(doc));
         let live = session.and_then(DocSession::document_held);
@@ -602,8 +602,8 @@ impl Hub<'_> {
         let form = self.prompted(doc, &form, t).map_or(form, Arc::new);
         let drawn = series_drawn(self.physics_planted(), &mut self.shown_before, doc);
         if let Some(session) = self.sessions.get_mut(doc) {
-            session.load_held(&mut self.sched, Arc::clone(&form));
-            load_columns(&mut self.sched, session, &form, None, t, t, drawn);
+            let shown = changed(form, |form| with_columns(at(form, t), t, t, drawn));
+            session.load_held(&mut self.sched, shown);
         }
     }
 }

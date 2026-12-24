@@ -2,6 +2,7 @@ use std::borrow::Cow;
 
 use deep_canvas::camera::{three, Pose};
 use deep_canvas::document::hidden;
+use deep_canvas::schedule::Session as DocSession;
 use deep_canvas::scope::follow::{Distance, Settings};
 use deep_canvas::scope::Event;
 use deep_canvas_motion::eval::{written_with, Validity};
@@ -94,20 +95,20 @@ impl Hub<'_> {
     }
 
     pub(crate) fn placed_where_drawn(&self, panel: &str, doc: &str, t: i64, into: &mut Value) {
-        let Some(rev) = self.sessions.get(doc).and_then(|s| s.document().cloned()) else {
+        let Some(rev) = (self.sessions.get(doc)).and_then(DocSession::document_held) else {
             return;
         };
         let Some(held) = into.get_mut("items").and_then(Value::as_object_mut) else {
             return;
         };
-        let shown = self.frame_3d(doc, Cow::Borrowed(&rev), t);
-        if !has_3d(&shown) {
+        let scene = has_3d(&rev).then(|| self.frame_3d(doc, Cow::Borrowed(&rev), t));
+        let Some(shown) = scene.filter(|shown| has_3d(shown)) else {
             let live = |s: &PanelScope| s.scope.time().is_none();
             if self.scopes.get(panel).is_some_and(live) {
                 self.placed_where_pictured(doc, held);
             }
             return;
-        }
+        };
         let Some(map) = shown.as_object() else {
             return;
         };

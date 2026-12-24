@@ -4,6 +4,8 @@
 //! its mark sets' rows as they draw at t, each `<set>#<key>` with its box, each set's bounds their
 //! union, so a row that doesn't draw is in neither.
 
+use std::sync::Arc;
+
 use deep_canvas::document::entries_in;
 use deep_canvas_marks::atlas::AtlasCell;
 use deep_canvas_marks::fields::own_marks;
@@ -142,18 +144,22 @@ impl Hub<'_> {
         let holds = |[x, y, w, h]: [f64; 4]| {
             at.is_none_or(|[u, v]| u >= x && v >= y && u <= x + w && v <= y + h)
         };
-        let mut doc = doc.clone();
-        if self.scenario.module_planted.as_deref() == Some("dead_rows_hidden_from_drawing_only") {
-            drop_alive(&mut doc);
-        }
         let sets: Vec<String> = entries_in(doc.get("items"))
             .filter(|(_, i)| i["kind"] == "marks@1")
             .map(|(id, _)| id.clone())
             .collect();
+        if sets.is_empty() {
+            return Vec::new();
+        }
+        let mut doc = doc.clone();
+        if self.scenario.module_planted.as_deref() == Some("dead_rows_hidden_from_drawing_only") {
+            drop_alive(&mut doc);
+        }
         if self.scenario.planted == Some(Planted::StartOnAtFirstFrame) {
             crate::logic::from_first_frame(&mut doc, t);
         }
-        let session = self.evaluated(&doc, t);
+        let doc = Arc::new(doc);
+        let session = self.evaluated_held(&doc, t);
         let Some(painted) = crate::frames::drawing_of(&self.sched, &session) else {
             return Vec::new();
         };

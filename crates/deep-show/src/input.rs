@@ -706,7 +706,7 @@ impl Hub<'_> {
         if matches!(event, Event::Down { .. }) {
             let drawn = self
                 .panel_doc(panel)
-                .and_then(|d| self.sessions.get(&d)?.document().cloned());
+                .and_then(|d| self.sessions.get(&d)?.document_held());
             let t = self
                 .scopes
                 .get(panel)

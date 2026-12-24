@@ -1165,13 +1165,14 @@ fn a_whole_trail_drawn_with_reduced_motion_first_is_whole_without_it() {
     let last_drawn = |reduced: &[bool]| {
         let mut pages = Pages::open("other_times_reduced");
         pages.shown(&carried);
-        let mut drawn = reduced.iter().map(|reduced| {
+        let drawn = reduced.iter().map(|reduced| {
             pages.pictured(
                 json!({"call": "eval", "doc": DOC, "t": 705_600_000, "pixels": true,
                 "size": [320, 200], "view": {"reduced_motion": reduced}}),
             )
         });
-        drawn.next_back().expect("a picture")
+        let mut drawn: Vec<_> = drawn.collect();
+        drawn.pop().expect("a picture")
     };
     assert_eq!(last_drawn(&[true, false]), last_drawn(&[false]));
     assert_ne!(last_drawn(&[true]), last_drawn(&[false]));
