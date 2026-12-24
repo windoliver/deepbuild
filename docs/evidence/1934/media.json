@@ -1,0 +1,14 @@
+[
+  {
+    "name": "shader-preview-globes.png",
+    "bytes": 220169,
+    "sha256": "31a328c1d07384d8ce3b6190d871fa4dc471be302462f56fa0529fa69239f021",
+    "commit": "0d663cde3d5702b85d6929695c9deb859839c738"
+  },
+  {
+    "name": "shader-preview-turning.mp4",
+    "bytes": 85212,
+    "sha256": "84b62ac353bf34bff4c9960b8ce23bbe978f4756bf2cfcdd034ac4550b306b54",
+    "commit": "0d663cde3d5702b85d6929695c9deb859839c738"
+  }
+]
