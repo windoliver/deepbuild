@@ -1,0 +1,11 @@
+Base 0f880034dd, 2026-12-23, 18 cores, through the shared line. The load read 264.79 143.31 91.17 just after the run.
+Vitest printed a count for passed tests, not their names. This file has two tests and both passed.
+
+Run 1, 21:53: permission.test.ts
+  Test Files  1 passed (1)
+       Tests  2 passed (2)
+    Duration  13.26s (tests 99%, transform 1%)
+  PASS  #39.3c135e58 a request your saved deny covers gets behavior: deny with its message and no other field, and one
+        no decision covers gets no decision
+  PASS  #39.3c135e58 a request your saved yes covers gets behavior: allow alone, with no edited input and no rule for
+        later

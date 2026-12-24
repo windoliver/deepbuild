@@ -31,7 +31,7 @@ const OWN: Record<string, { method: string; description: string; properties: Rec
   },
   deep_propose: {
     method: 'gateway.propose', annotations: { title: 'Propose a change to the owner', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
-    description: 'Propose a change you may not make yourself, such as to a wiki page, a rule, a check or a spec. It waits in the owner\'s inbox as one ask, and nothing changes until they apply it. A proposal is never applied by you or any agent, and never answers another ask or changes a locked definition of done.',
+    description: 'Propose a change you may not make yourself, such as to a wiki page, a rule, a check or a spec. It waits in the owner\'s inbox as one ask, for them to make, so go on with the rest meanwhile. A proposal is never applied by you or any agent, and never answers another ask or changes a locked definition of done.',
     properties: {
       repo: { type: ['string', 'null'], description: 'The repo checkout it is about, as an absolute path; null for every repo.' },
       target: text('What the change is to, such as wiki:<page>#<claim>, a rule, a check or a spec.'),

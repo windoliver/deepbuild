@@ -28,7 +28,7 @@ mod drawn2d;
 pub(crate) mod slowed;
 
 /// An operator's error as a revision's issue.
-pub fn op_issue(i: &OpIssue) -> Issue {
+pub fn op_issue(hub: &Hub<'_>, i: &OpIssue) -> Issue {
     let what = format!("{} can't evaluate this", i.operator);
     let actual = i.actual.clone().unwrap_or(Value::Null);
     // #544: a read a logic item doesn't declare names its close declared names as the canvas
@@ -44,20 +44,55 @@ pub fn op_issue(i: &OpIssue) -> Issue {
         Some(id) => Issue::error(i.code, id, i.path.clone(), actual, &what),
         None => Issue::envelope(i.code, i.path.clone(), actual, &what),
     };
-    Issue { close, ..issue }
+    let fix = crate::kit::catalog::fix_of(hub, &i.module, i.code);
+    Issue {
+        close,
+        fix,
+        ..issue
+    }
 }
 
 /// What the renderer can't draw, as a revision's issue.
 pub fn unfit_issue(code: &'static str, path: String) -> Issue {
-    let what = "the marks module can't draw this";
+    let unstored = code == "ref_unresolved" && path.ends_with("/params/asset");
+    let what = if unstored {
+        "no stored file has this sha256"
+    } else {
+        "the marks module can't draw this"
+    };
     let item = path
         .strip_prefix("items/")
         .and_then(|p| p.split('/').next())
         .map(str::to_string);
-    match item {
+    let mut issue = match item {
         Some(id) => Issue::error(code, &id, path.clone(), Value::Null, what),
         None => Issue::envelope(code, path, Value::Null, what),
+    };
+    if unstored {
+        issue.fix = "Store the file with deep_evidence, then name the sha256 it answers.".into();
     }
+    issue
+}
+
+const SHAPES: [&str; 5] = ["rect@1", "circle@1", "path@1", "star@1", "frame@1"];
+
+pub fn unpainted_issues(doc: &Value) -> Vec<Issue> {
+    let items = doc["items"].as_object().into_iter().flatten();
+    let stray = |(id, item): (&String, &Value)| {
+        let params = &item["params"];
+        let shape = item["kind"].as_str().is_some_and(|k| SHAPES.contains(&k));
+        let field = ["fill", "stroke"]
+            .into_iter()
+            .find(|f| shape && params["paint"].is_null() && !params[*f].is_null())?;
+        let what = format!("`{field}` stands beside `paint`, not inside it, so it paints nothing");
+        let path = format!("items/{id}/params/{field}");
+        Some(Issue {
+            severity: "warning",
+            fix: format!("Move `{field}` into `paint`: \"paint\": {{\"{field}\": …}}."),
+            ..Issue::error("bad_paint", id, path, params[field].clone(), &what)
+        })
+    };
+    items.filter_map(stray).collect()
 }
 
 /// Every number past f64's range in a document (read as an overflow marker), refused with

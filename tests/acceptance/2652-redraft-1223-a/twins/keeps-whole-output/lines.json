@@ -1,0 +1,21 @@
+{
+  "packages/hub/src/gate-runner.ts": [
+    {
+      "find": [
+        "    this.records.set(run, { ...record, output: { stdout: shownOf(record.output, this.o.plant), stderr: '', sha256: record.output.sha256 }, ...(record.reading ? { reading: { sha256: record.reading.sha256, quote: record.reading.quote } } : {}),"
+      ],
+      "wrong": [
+        "    this.records.set(run, { ...record, ...(record.reading ? { reading: { sha256: record.reading.sha256, quote: record.reading.quote } } : {}),"
+      ]
+    },
+    {
+      "find": [
+        "    return (run ? this.records.get(run)?.output.stdout : undefined) ?? '';"
+      ],
+      "wrong": [
+        "    const kept = run ? this.records.get(run)?.output : undefined;",
+        "    return kept ? shownOf(kept, this.o.plant) : '';"
+      ]
+    }
+  ]
+}
