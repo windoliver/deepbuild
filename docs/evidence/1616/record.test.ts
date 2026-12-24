@@ -8,6 +8,8 @@ import {
   appShowing, capturedFrames, cleanUpAfterTheFile, deepShow, hubShowing, input as control, playheadAt, presentationOf, renderBackOf, screenScale, stopHub, underTheGpuLease, useApp,
   type JsonObject as Json,
 } from '../../../tests/acceptance/3517/helpers.ts';
+import { done, exportOnce, play, webReceiptOf } from '../../../tests/acceptance/172/helpers.ts';
+import { wholePageScreenshot } from '../../../tests/acceptance/1270/helpers.ts';
 import { LOOK, gpu, type JsonObject as GpuCall } from '../../../tests/acceptance/524/helpers.ts';
 import { REPO, input, stored, withWorld, type World } from '../../../tests/acceptance/936-redraft-b/helpers.ts';
 import { claimId, docId, putEvidence, reqId, rowOf, run as runShow, scenarioOf, verdict, type JsonObject as Doc } from '../../../tests/acceptance/1938/helpers.ts';
@@ -145,6 +147,35 @@ it('films each document with the renderer', async (ctx) => {
       return [name, frames.map((f) => join(WORK, 'frames', `${f.final}.png`))];
     })));
   });
+}, HOUR);
+
+const PAGE_FPS = 15;
+const WORLD_STEPS = 120;
+it('plays the drive in a page exported to the web, in headless Chrome', async (ctx) => {
+  const { made: m, scenes } = needed(ctx);
+  const [store, folder, shots] = ['web-evidence', 'web', 'web-frames'].map((name) => join(WORK, name)) as [string, string, string];
+  mkdirSync(shots, { recursive: true });
+  for (const bytes of [m.asset, pilot()]) putEvidence(store, bytes);
+  const document = { ...scenes['drive']!.document, id: '01JB1616E00000000000000003' } as Doc;
+  webReceiptOf(exportOnce(join(REPO, 'target/debug/deep-show'), store, document, folder, 'the drive'), 'the drive');
+  const page = await play(folder);
+  try {
+    await page.tab.mustBeReady('the drive');
+    const frames: string[] = [];
+    for (let k = 0; k < DRIVE_SECONDS * PAGE_FPS; k += 1) {
+      await page.tab.evaluate(`(async () => {
+        const player = document.querySelector('deep-player');
+        player.currentTime = ${k / PAGE_FPS};
+        do await new Promise(requestAnimationFrame); while ((await player.probe()).step !== ${(k * WORLD_STEPS) / PAGE_FPS});
+        await new Promise(requestAnimationFrame);
+      })()`);
+      frames.push(join(shots, `${String(k).padStart(4, '0')}.png`));
+      writeFileSync(frames.at(-1)!, await wholePageScreenshot(page.tab));
+    }
+    save('web.json', frames);
+  } finally {
+    await done(page);
+  }
 }, HOUR);
 
 interface Shown { doc: string; panel: string; file: string }

@@ -101,6 +101,16 @@ if (existsSync(join(WORK, 'first-before.png'))) compose('first', 110 + tall(half
   text('Before: the wheels stand 6 cm low, in the road', GAP, 56, 19, BAD), text('Now: the wheels stand where the springs hold them', 2 * GAP + half, 56, 19, GOOD),
   { img: join(WORK, 'first-before.png'), x: GAP, y: 94, w: half, h: tall(half) }, { img: films.beside[0], x: 2 * GAP + half, y: 94, w: half, h: tall(half) },
 ] }]);
+const page = Math.round((half * 753) / 1280);
+if (existsSync(join(WORK, 'web-before.png'))) {
+  compose('web', 146 + page, read('web.json').map((img, k) => ({ out: join(OUT, 'frames', `p-${String(k).padStart(4, '0')}.png`), items: [
+    text(`The drive exported to a web page and opened in Chrome: ${(k / 15).toFixed(2)} s`, GAP, 14, 21, INK, true),
+    text("Before: main's web player refuses it, on a black page", GAP, 56, 19, BAD), text('Now: the page plays the drive', 2 * GAP + half, 56, 19, GOOD),
+    { img: join(WORK, 'web-before.png'), x: GAP, y: 94, w: half, h: page }, { img, x: 2 * GAP + half, y: 94, w: half, h: page },
+    text("Its notice: the world road is refused: shape body's asset … isn't held by the asset store this world is read with", GAP, 106 + page, 14, MUTED),
+  ] })));
+  film('web-1616', 'p-%04d.png', 15);
+}
 const third = (W - 4 * GAP) / 3;
 compose('hub', 110 + tall(third), [{ out: join(OUT, 'hub-1616.png'), items: [
   text('The same document shown by a real hub, where the scene\'s own logic item presses the pedals and turns the wheel', GAP, 14, 21, INK, true),
