@@ -1,5 +1,23 @@
 [
   {
+    "name": "app-open.png",
+    "bytes": 239974,
+    "sha256": "2b0e696b2144c3c0a45c4beb3fb829883dcd762e23a9f0b1828c760919c812c2",
+    "commit": "b2e56ef39135a62290410f9a71ae14ff5fdc6d0d"
+  },
+  {
+    "name": "app-scope.png",
+    "bytes": 312264,
+    "sha256": "baa2ca9d96db85d717965da9d993a466eb98011b42d076e2c68261f13f6aa7a8",
+    "commit": "b2e56ef39135a62290410f9a71ae14ff5fdc6d0d"
+  },
+  {
+    "name": "app-wall.png",
+    "bytes": 330533,
+    "sha256": "3b14db276a4468211af076863f17872536b3382f7ee9f79ad76953d4435b67b1",
+    "commit": "b2e56ef39135a62290410f9a71ae14ff5fdc6d0d"
+  },
+  {
     "name": "before-open.png",
     "bytes": 246835,
     "sha256": "5f52443310af917925e9dcf43fcdadef8df94506860434e3c2c2c7b4eeaace31",
