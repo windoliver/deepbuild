@@ -265,7 +265,7 @@ fn froxel_seen(k: u32, p: vec3<f32>, pa: vec3<f32>, pb: vec3<f32>) -> f32 {
         }
         let d = dot(p - lights.view.xyz, lights.forward.xyz);
         for (var i = 0u; i < lights.count.w; i++) {
-            if cascade_holds(i, d) {
+            if cascade_holds(i, d, p) {
                 let t = cascade_tap(i, p);
                 if !inside_cascade(t) {
                     return 1.0;

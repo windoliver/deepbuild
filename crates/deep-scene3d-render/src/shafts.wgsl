@@ -24,7 +24,7 @@ fn shaft_seen(k: u32, p: vec3<f32>) -> f32 {
     if li.pos.w < 0.5 {
         let d = dot(p - lights.view.xyz, lights.forward.xyz);
         for (var i = 0u; i < lights.count.w; i++) {
-            if cascade_holds(i, d) {
+            if cascade_holds(i, d, p) {
                 let t = cascade_tap(i, p);
                 if !inside_cascade(t) {
                     return 1.0;

@@ -15,8 +15,8 @@ pub const SIZE: u32 = 2048;
 const CASTERS_MARGIN_TEXELS: u32 = 4;
 pub const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth16Unorm;
 
-mod in_view;
-use in_view::{with_the_casting_meshes_in_view, BoundsOfEachMesh};
+pub(crate) mod flat_view;
+use flat_view::{Bounds, BoundsOfEachMesh};
 
 fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
@@ -43,6 +43,11 @@ fn normalize(a: [f64; 3]) -> [f64; 3] {
 /// direction to the light) over `scene`'s solids, their shadows landing on the plane
 /// y = `ground`; `None` when the scene has no solid.
 pub fn light_clip(scene: &Scene, toward: [f64; 3], ground: f64) -> Option<[f64; 16]> {
+    let held = with_a_margin(around_the_unit_cubes(scene, toward, ground)?);
+    Some(clip_over(light_frame(toward), held))
+}
+
+fn around_the_unit_cubes(scene: &Scene, toward: [f64; 3], ground: f64) -> Option<Bounds> {
     let l = normalize(toward);
     let [x, y, z] = light_frame(toward);
     let (mut lo, mut hi) = ([f64::MAX; 3], [f64::MIN; 3]);
@@ -75,20 +80,20 @@ pub fn light_clip(scene: &Scene, toward: [f64; 3], ground: f64) -> Option<[f64; 
             }
         }
     }
-    if !any {
-        return None;
-    }
-    if scene.cascaded() {
-        [lo, hi] = with_the_casting_meshes_in_view([lo, hi], scene, [x, y, z]);
-    }
-    // A margin for the filter's reach, and depth room in front of the nearest caster.
-    let pad = 0.05 * (hi[0] - lo[0]).max(hi[1] - lo[1]).max(0.1);
-    for i in 0..2 {
-        lo[i] -= pad;
-        hi[i] += pad;
-    }
-    lo[2] -= pad;
-    hi[2] += pad;
+    any.then_some([lo, hi])
+}
+
+// A margin for the filter's reach, and depth room in front of the nearest caster.
+fn margin([lo, hi]: Bounds) -> f64 {
+    0.05 * (hi[0] - lo[0]).max(hi[1] - lo[1]).max(0.1)
+}
+
+fn with_a_margin(held: Bounds) -> Bounds {
+    let ([lo, hi], pad) = (held, margin(held));
+    [lo.map(|v| v - pad), hi.map(|v| v + pad)]
+}
+
+fn clip_over([x, y, z]: [[f64; 3]; 3], [lo, hi]: Bounds) -> [f64; 16] {
     let sx = 2.0 / (hi[0] - lo[0]);
     let sy = 2.0 / (hi[1] - lo[1]);
     let sz = 1.0 / (hi[2] - lo[2]);
@@ -108,7 +113,7 @@ pub fn light_clip(scene: &Scene, toward: [f64; 3], ground: f64) -> Option<[f64; 
             m[c * 4 + r] = *v;
         }
     }
-    Some(m)
+    m
 }
 
 pub use deep_canvas_scene3d::scene::Cascades as CascadeSettings;
@@ -291,6 +296,7 @@ pub struct Reach {
 pub(crate) fn cascade_layers(scene: &Scene) -> u32 {
     match &scene.sun {
         Some(sun) if scene.cascaded() && scene.camera.perspective => sun.cascades.count.clamp(1, 4),
+        Some(_) if scene.cascaded() => flat_view::maps_at_most(scene),
         _ => 1,
     }
 }

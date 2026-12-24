@@ -1629,7 +1629,7 @@ fn ies_at(layer: u32, axis: vec3<f32>, right: vec3<f32>, up: vec3<f32>, w: vec3<
 fn sun_thickness(world: vec3<f32>) -> f32 {
     let d = dot(world - lights.view.xyz, lights.forward.xyz);
     for (var i = 0u; i < lights.count.w; i++) {
-        if cascade_holds(i, d) {
+        if cascade_holds(i, d, world) {
             let t = cascade_tap(i, world);
             if !inside_cascade(t) {
                 return -1.0;
@@ -1651,7 +1651,7 @@ fn lit_share(world: vec3<f32>, n: vec3<f32>, curved: bool, px: vec2<f32>) -> f32
     let d = dot(world - lights.view.xyz, lights.forward.xyz);
     for (var i = 0u; i < count; i++) {
         let far = lights.splits[i];
-        if cascade_holds(i, d) {
+        if cascade_holds(i, d, world) {
             let lit = cascade_lit(i, world, n, curved, px);
             let near = select(0.0, lights.splits[max(i, 1u) - 1u], i > 0u);
             let edge = far - 0.1 * (far - near);

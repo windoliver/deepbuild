@@ -21,7 +21,7 @@ pub(super) struct Cascaded {
 }
 
 pub(super) fn last_goes_on_past_its_end(scene: &Scene) -> bool {
-    (scene.sun.as_ref()).is_some_and(|sun| sun.cascades.far.is_none())
+    (scene.sun.as_ref()).is_some_and(|sun| !scene.camera.perspective || sun.cascades.far.is_none())
 }
 
 pub(super) fn cascade_stub(d: &deep_gpu::counted::Wgpu) -> wgpu::TextureView {
@@ -77,19 +77,7 @@ impl Renderer {
             c.keys = [None; 4];
         }
         if !scene.camera.perspective {
-            c.list = shadow::light_clip(scene, sun.toward, 0.0)
-                .map(|clip| shadow::Cascade {
-                    near: 0.0,
-                    far: f64::MAX,
-                    center: [0.0; 3],
-                    radius: 1.0
-                        / (clip[0] * clip[0] + clip[4] * clip[4] + clip[8] * clip[8]).sqrt(),
-                    clip,
-                    depth: 1.0
-                        / (clip[2] * clip[2] + clip[6] * clip[6] + clip[10] * clip[10]).sqrt(),
-                })
-                .into_iter()
-                .collect();
+            c.list = shadow::flat_view::maps(scene, sun.toward);
         } else {
             let angle = scene
                 .lights

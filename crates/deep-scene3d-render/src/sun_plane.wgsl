@@ -1,5 +1,14 @@
-fn cascade_holds(i: u32, d: f32) -> bool {
-    return d <= lights.splits[i] || (goes_on_past_its_end() && i + 1u == lights.count.w);
+const WELL_INSIDE: f32 = 0.48;
+
+fn cascade_holds(i: u32, d: f32, p: vec3<f32>) -> bool {
+    if i + 1u == lights.count.w {
+        return d <= lights.splits[i] || goes_on_past_its_end();
+    }
+    return d <= lights.splits[i] && (lights.splits[i] < lights.splits[i + 1u] || well_inside(i, p));
+}
+
+fn well_inside(i: u32, p: vec3<f32>) -> bool {
+    return all(abs(cascade_tap(i, p).uv - 0.5) <= vec2<f32>(WELL_INSIDE));
 }
 
 fn goes_on_past_its_end() -> bool {
