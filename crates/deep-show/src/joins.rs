@@ -13,7 +13,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 use std::time::Instant;
 
-use deep_canvas::document::entries_in;
+use deep_canvas::document::{entries_in, variants::class_of};
 use deep_canvas_physics::backend::Checkpoint;
 use deep_logic::piece::{Piece, Read};
 use deep_logic::saves::host;
@@ -381,7 +381,7 @@ impl Hub<'_> {
                 .and_then(|f| f["controls"].as_object())
                 .and_then(|c| {
                     c.iter()
-                        .find(|(_, c)| crate::played::class_of(c) == "document")
+                        .find(|(_, c)| class_of(c) == "document")
                         .map(|(id, _)| id.clone())
                 });
             let t = run.next * run.len;

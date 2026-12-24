@@ -9,7 +9,7 @@
 //! control, or, in present mode, when it is a stage. Paths only go forward: `then` and `goto`
 //! name later markers, so the fold ends, and back retraces the stages the path took.
 
-use deep_canvas::document::{elements_in, entries_in};
+use deep_canvas::document::{elements_in, entries_in, variants::class_of};
 use serde_json::{json, Map, Value};
 
 use crate::doc::{Motion, Refused};
@@ -105,16 +105,6 @@ fn act(e: &Entry) -> Act<'_> {
             .and_then(Value::as_str)
             .map_or(Act::Nothing, Act::Goto),
         _ => Act::Nothing,
-    }
-}
-
-/// A control's input class (Scope and input classes): its own `class`; a choice that names a
-/// variant set is `view`; any other `document`.
-pub fn class_of(control: &Value) -> &str {
-    match control.get("class").and_then(Value::as_str) {
-        Some(c) => c,
-        None if control.get("variant").is_some() => "view",
-        None => "document",
     }
 }
 

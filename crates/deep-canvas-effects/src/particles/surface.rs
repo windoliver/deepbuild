@@ -9,7 +9,7 @@
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
-use deep_canvas::document::entries_in;
+use deep_canvas::document::{elements_in, entries_in};
 use deep_canvas_physics::skin;
 use deep_canvas_scene3d::contributed::names;
 use deep_canvas_scene3d::label::Labels;
@@ -232,7 +232,11 @@ pub(super) fn item_of(name: &str) -> &str {
     let mut sections = ["items/", "assemblies/", "data/", "placements/"].into_iter();
     let own = sections.find_map(|section| name.strip_prefix(section));
     let own = own.unwrap_or(name);
-    own.split(['#', '/', '[']).next().unwrap_or(own)
+    let own = own.split(['#', '/', '[']).next().unwrap_or(own);
+    match own.rsplit_once('.') {
+        Some((layer, _)) if name.starts_with("placements/") => layer,
+        _ => own,
+    }
 }
 
 pub(super) const MOVERS: [(&str, &[&str]); 4] = [
@@ -247,9 +251,10 @@ fn moved_by(doc: &Value) -> BTreeMap<&str, Vec<&str>> {
         let entries = entries_in(doc.get(section));
         entries.flat_map(|(name, by)| moved.iter().map(move |field| (name, &by[field])))
     });
-    let items = entries_in(doc.get("items"));
-    let layers = items.filter(|(_, item)| item["kind"] == "anim.layer@1");
-    let layers = layers.map(|(name, layer)| (name, &layer["params"]["target"]));
+    let layers = shore::layers(doc.get("items")).flat_map(|(name, layer)| {
+        let placed = elements_in(layer.get("placements")).map(|placed| &placed["slots"]);
+        placed.chain([&layer["target"]]).map(move |on| (name, on))
+    });
     let mut by_moved: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     for (name, moved) in sections.chain(layers) {
         for on in names(moved) {
@@ -269,6 +274,7 @@ pub(super) fn named<'a>(doc: &'a Value, mut left: Vec<&'a str>) -> Named<'a> {
     let skinned: Vec<Skinned> = skinned(doc).collect();
     let moved_by = moved_by(doc);
     left.push("document");
+    left.extend(names(&doc["markers"]));
     let mut seen = Named::default();
     while let Some(id) = left.pop().map(item_of) {
         if !seen.ids.insert(id) {
@@ -463,7 +469,8 @@ fn posed_at(times: &Times, keyed: bool, arrays: &[&Value], vertices: u64) -> Vec
     if keyed || !arrays.is_empty() {
         let until = if keyed { f64::MAX } else { times.until };
         let until = until.min(times.span);
-        let at = arrays.iter().flat_map(|array| skin::jumps(array));
+        let a_frame = flicks(times.step);
+        let at = arrays.iter().flat_map(|array| skin::jumps(array, a_frame));
         let sides = at.flat_map(|t| [t - 1, t]).map(|t| t as f64 / FLICKS);
         jumps.extend(sides.filter(|t| (0.0..=until).contains(t)));
         let frames = (until / times.step).ceil().min(1e5) as usize;
@@ -492,11 +499,10 @@ fn posed_at(times: &Times, keyed: bool, arrays: &[&Value], vertices: u64) -> Vec
     if bursts.len() > room / 2 {
         bursts.clear();
     }
-    let left_for_jumps = room / 2 - bursts.len();
-    let kept: Vec<f64> = bursts
-        .into_iter()
-        .chain(jumps.into_iter().take(left_for_jumps))
-        .collect();
+    if bursts.len() + jumps.len() > room / 2 {
+        jumps.clear();
+    }
+    let kept = [bursts, jumps].concat();
     let apart = wanted.len().div_ceil(room - kept.len());
     let last = wanted.len() - 1;
     let stays = |(k, t): &(usize, f64)| k % apart == 0 || *k == last || kept.contains(t);
@@ -692,7 +698,7 @@ mod tests {
     }
 
     #[test]
-    fn a_sheet_with_more_jumps_than_poses_keeps_its_bursts_and_its_first_jumps() {
+    fn a_sheet_with_more_jumps_than_poses_keeps_its_bursts_and_is_posed_evenly() {
         let cuts: Vec<Value> = (1..60 * 90)
             .map(|k| json!({"step": k, "cut": [[0, 4]]}))
             .collect();
@@ -707,10 +713,8 @@ mod tests {
         let posed = posed_at(&times, false, &[&sheet], 10_000);
         assert!(posed.len() as u64 * 10_000 <= MOST_VERTICES_POSED + 10_000);
         assert!(bursts.iter().all(|t| posed.contains(t)));
-        let a_flick = 1.0 / 705_600_000.0;
-        assert!(posed
-            .windows(2)
-            .take(9)
-            .any(|two| two[1] - two[0] < 1.5 * a_flick));
+        let apart = posed.windows(2).map(|two| two[1] - two[0]);
+        let evenly = times.span / posed.len() as f64;
+        assert!(apart.fold(0.0, f64::max) < 1.5 * evenly);
     }
 }

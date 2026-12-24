@@ -150,7 +150,7 @@ pub fn picks_at(form: &Value, t: i64) -> BTreeMap<String, String> {
         let Some(set) = c.get("variant").and_then(Value::as_str) else {
             continue;
         };
-        let entry = (c.get("class").and_then(Value::as_str) == Some("document"))
+        let entry = (class_of(c) == "document")
             .then(|| {
                 entries?.iter().rfind(|e| {
                     e["control"] == id.as_str() && e["t"].as_i64().is_some_and(|et| et <= t)
@@ -163,6 +163,12 @@ pub fn picks_at(form: &Value, t: i64) -> BTreeMap<String, String> {
         }
     }
     out
+}
+
+pub fn class_of(control: &Value) -> &str {
+    let the_viewers_own = control.get("variant").is_some() || control["kind"] == "scroll";
+    let unsaid = if the_viewers_own { "view" } else { "document" };
+    control["class"].as_str().unwrap_or(unsaid)
 }
 
 /// The option names a control picks among: a variant choice's set's options, a choice's

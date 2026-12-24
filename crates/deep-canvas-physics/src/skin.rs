@@ -261,13 +261,13 @@ pub fn begins(array: &Value) -> i64 {
     (first + i64::from(blended)) * every
 }
 
-pub fn jumps(array: &Value) -> Vec<i64> {
+pub fn jumps(array: &Value, a_frame: i64) -> Vec<i64> {
     fn is_lost(row: &Value) -> bool {
         row.is_null() || elements_in(Some(row)).any(is_lost)
     }
     let (every, ..) = crate::written::placed(array, 0);
     let blended = array["linear"] == true;
-    let (mut at, mut lost) = (Vec::new(), BTreeSet::new());
+    let (mut at, mut lost, mut last) = (Vec::new(), BTreeSet::new(), None);
     for step in elements_in(array.get("steps")).filter(|_| array["hold"].is_null()) {
         let was_hidden = !lost.is_empty();
         for run in elements_in(step.get("values")) {
@@ -281,7 +281,10 @@ pub fn jumps(array: &Value) -> Vec<i64> {
         }
         let k = step["step"].as_i64().unwrap_or(0);
         let turns = was_hidden == lost.is_empty();
-        if turns || !step["cut"].is_null() {
+        let rested = last
+            .replace(k)
+            .is_some_and(|last: i64| (k - last) * every > a_frame);
+        if turns || !step["cut"].is_null() || rested && !blended {
             at.push(k * every);
         }
         if turns && was_hidden && blended {

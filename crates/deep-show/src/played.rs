@@ -11,24 +11,12 @@
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 
-use deep_canvas::document::variants;
+use deep_canvas::document::variants::{self, class_of};
 use deep_canvas::schedule::{Scheduler, Session as DocSession};
 use deep_canvas_input::track::{Entry, Writer};
 use serde_json::{json, Value};
 
 use crate::hub::Hub;
-
-/// A control's input class (Scope and input classes): its own `class`; a choice that names a
-/// variant set is `view` unless it says otherwise (Control: `variant`); any other `document`.
-pub(crate) fn class_of(control: &Value) -> &str {
-    match control.get("class").and_then(Value::as_str) {
-        Some(c) => c,
-        None if control.get("variant").is_some() => "view",
-        // #542: a scroll control is class view unless it says document (Control: scroll).
-        None if control.get("kind").and_then(Value::as_str) == Some("scroll") => "view",
-        None => "document",
-    }
-}
 
 /// Whether `form` reads `entry`: an entry on a control it no longer has, or naming an option it no
 /// longer offers, stays on the track and is left out of the form, so a revision that renames a

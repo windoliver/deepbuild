@@ -5,7 +5,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use deep_canvas::document::{elements_in, entries_in};
+use deep_canvas::document::{elements_in, entries_in, variants::class_of};
 use deep_canvas::schedule::Hasher;
 use deep_canvas_scene3d::scene::{revision_key, Scene, Solid};
 use deep_canvas_scene3d::{contributed, shore};
@@ -347,10 +347,12 @@ pub fn key(i: &Inputs<'_>, spec: &Spec) -> String {
     h.finish().hex()
 }
 
-const SAID_WHOLE: [&str; 10] = [
+const SAID_WHOLE: [&str; 12] = [
     "transport",
     "tempo_map",
     "markers",
+    "cue_align",
+    "function_tables",
     "present",
     "collections",
     "layers",
@@ -362,7 +364,8 @@ const SAID_WHOLE: [&str; 10] = [
 
 fn stated(doc: &Value, read: Vec<&str>) -> String {
     let mut text = SAID_WHOLE.map(|name| format!("{}\n", doc[name])).concat();
-    text.push_str(&format!("{}\n", doc["lens"]["block"]));
+    let (block, spoken) = (&doc["lens"]["block"], &doc["script"]["spoken"]);
+    text.push_str(&format!("{block}\n{spoken}\n"));
     let Named {
         ids: read,
         writers_of_arrays,
@@ -425,7 +428,10 @@ fn stated(doc: &Value, read: Vec<&str>) -> String {
 
 fn fed<'d>(doc: &'d Value, stated: &str) -> String {
     let replays = stated.contains("\"replay\":");
-    let ends_a_replay = |control: &str| replays && doc["controls"][control]["class"] != "view";
+    let ends_a_replay = |control: &str| {
+        let control = doc["controls"].get(control);
+        replays && control.is_some_and(|control| class_of(control) == "document")
+    };
     let mut asked = BTreeMap::new();
     let mut asks = |control: &'d str| {
         let read = || stated.contains(control) || doc["controls"][control]["stages"].is_object();
@@ -906,7 +912,7 @@ mod tests {
         let rate = json!({"rate": 1});
         let bursts = json!({"bursts": [{"t": 1, "count": 2}, {"t": 2, "count": 2}]});
         let still = vec![(0.0, 0.0)];
-        let one_step = vec![(0.0, 0.0), (29.0, 0.0), (30.0, 1.0)];
+        let one_step = vec![(0.0, 0.0), (30.0, 0.0), (30.0, 1.0)];
         let blended = vec![(0.0, 0.0), (29.0, 0.0), (30.0, 0.0), (31.0, 1.0)];
         let around_births = vec![
             (0.0, 0.0),
@@ -996,12 +1002,33 @@ mod tests {
                 sheet["linear"] = json!(blended);
                 sheet["steps"][1] = change.clone();
                 sheet["steps"][1]["step"] = json!(step);
+                if !blended {
+                    sheet["steps"][1]["cut"] = Value::Null;
+                }
                 let surface = surface_of(&doc);
                 let height = |t: f64| surface.point_at(0, [1.0, 0.0, 0.0], t)[1];
                 let jumps_at = f64::from(step) / 60.0;
                 let heights = [0.0, jumps_at - 2.0 * a_flick, jumps_at, 9.0].map(height);
                 assert_eq!(heights, [1.0, 1.0, after, after], "{change} at {film} fps");
             }
+        }
+    }
+
+    #[test]
+    fn sparks_leave_a_surface_that_only_a_layer_lifts_from_where_it_is() {
+        let key = |t: &str, y: f64| json!({"t": t, "value": y, "interp": "linear"});
+        let up = json!({"target": "slot:it/at/pos/1", "type": "f32",
+            "keys": {"k0": key("0s", 0.0), "k1": key("2s", 3.0)}});
+        let placed = json!([{"clip": "rise", "slots": {"it": "hall"}, "start": "0s"}]);
+        for (mute, height) in [(false, 1.5), (true, 0.0)] {
+            let mut doc = sparks_off("hall", a_burst_at_1_s());
+            doc["clips"] = json!({"rise": {"span": "2s", "channels": {"up": up}}});
+            doc["items"]["nod"] = json!({"id": "nod", "name": "nod", "order": "z", "layer": "main",
+                "kind": "anim.layer@1", "params": {"target": "hall", "order": "a", "mute": mute,
+                "placements": placed}});
+            let surface = surface_of(&doc);
+            let at = |t: f64| surface.point_at(0, [1.0, 0.0, 0.0], t)[1];
+            assert_eq!(at(1.0) - at(0.0), height, "muted: {mute}");
         }
     }
 
@@ -1036,7 +1063,7 @@ mod tests {
         doc["transport"] = json!({"frame_rate": [30, 1]});
         let sheet = &mut doc["arrays"]["weaver.sheet"];
         sheet["linear"] = json!(true);
-        sheet["steps"] = json!([cut(0, 1.0), cut(31, 2.0), cut(32, 3.0)]);
+        sheet["steps"] = json!([cut(0, 1.0), cut(1, 2.0), cut(2, 3.0)]);
         doc["items"]["first"]["params"]["count"] = json!(1024);
         doc["items"]["first"]["params"]["inherit"] = json!({"velocity": 1});
         let plain = Planted::default();
@@ -1049,7 +1076,7 @@ mod tests {
         let heights: Vec<f64> = live.map(|spark| spark.pos[1]).collect();
         let highest = heights.iter().copied().fold(0.0, f64::max);
         assert!(
-            (20.0..31.0).contains(&highest),
+            (50.0..62.0).contains(&highest),
             "both jumps as speed: {highest}"
         );
         let inside = |y: &f64| (low[1]..=high[1]).contains(y);
@@ -1306,6 +1333,7 @@ mod tests {
         let swing = json!({"target": "assemblies/base/value", "expr": "x", "vars": {"x": "items/crank/at/pos/0"}});
         let sway = json!({"target": "items/second/at/pos/2", "expr": "x", "vars": {"x": "controls/volume/value"}});
         let lean = json!({"target": "placements/hop/influence", "expr": "x", "vars": {"x": "game.lean[1]"}});
+        let nudge = json!({"target": "placements/nod.0/influence", "expr": "x", "vars": {"x": "game.lean[1]"}});
         let reach = json!({"owner": "upper", "chain": ["upper", "arm", "hand"], "target": "crank", "bend": 1});
         let one_step = json!({"steps": [{"step": 0}]});
         let slide = |of: &str| {
@@ -1319,12 +1347,16 @@ mod tests {
             "data": {"wind": {"value": 0}},
             "match.me": 1,
             "lens": {"block": "code#line:1", "at": [0, 0]},
+            "script": {"spoken": {"hello": [0, 10]}, "voice": "low"},
+            "cue_align": {"beat": {"cue": "hit"}},
+            "function_tables": {"curve": {"y": [0, 1]}},
+            "markers": {"high": {"t": {"first": {"vars": {"y": "items/kite/at/pos/1"}}}}},
             "assemblies": {"arm": {"parent": "base"}, "base": {}},
             "drivers": {"lift": height, "blow": wind, "swing": swing, "sway": sway,
-                "lean": lean},
+                "lean": lean, "nudge": nudge},
             "constraints": {"reach": reach},
             "channels": {"own": slide("hall"), "carrier": slide("vane"), "crank": slide("crank"),
-                "other": slide("second"), "apart": apart},
+                "climb": slide("kite"), "other": slide("second"), "apart": apart},
             "placements": {"hop": hop},
             "time_remaps": {"slow": {"target": "hop", "map": {"logic": {"rate": "game.speed"}}}},
             "arrays": {"rig.cloth.positions": {"skin": {"item": "hall", "as": "vertices"}},
@@ -1346,8 +1378,11 @@ mod tests {
             doc["items"]["poster"] =
                 json!({"kind": "inset@1", "params": {"face": "hall#top", "recess": 0}});
             doc["items"]["game"] = json!({"kind": "logic@1", "params": {"program": "0"}});
-            doc["items"]["nod"] =
-                json!({"kind": "anim.layer@1", "params": {"target": "hall", "influence": 0}});
+            let placed = json!([{"clip": "rise", "slots": {"it": "hall"}}]);
+            doc["items"]["nod"] = json!({"kind": "anim.layer@1",
+                "params": {"target": "cam", "influence": 0, "placements": placed}});
+            doc["items"]["doze"] = json!({"kind": "anim.layer@1",
+                "params": {"target": "hall", "influence": 0, "mute": true}});
             for (path, value) in changes {
                 *doc.pointer_mut(path).expect("a place in the document") = value.clone();
             }
@@ -1369,9 +1404,17 @@ mod tests {
             ("/match.me", json!(2), false),
             ("/lens/block", json!("code#line:2"), false),
             ("/lens/at", json!([1, 1]), true),
+            ("/script/spoken/hello/1", json!(20), false),
+            ("/script/voice", json!("high"), true),
+            ("/cue_align/beat/cue", json!("miss"), false),
+            ("/function_tables/curve/y/1", json!(2), false),
+            ("/channels/climb/keys/k0/value", json!(1), false),
             ("/drivers/lean/expr", json!("x * 2"), false),
             ("/constraints/reach/bend", json!(-1), false),
+            ("/drivers/nudge/expr", json!("x * 2"), false),
             ("/items/nod/params/influence", json!(1), false),
+            ("/items/doze/params/influence", json!(1), true),
+            ("/items/doze/params/mute", json!(false), false),
             ("/items/game/params/program", json!("1"), false),
             ("/arrays/game.speed/steps/0/step", json!(1), false),
             ("/arrays/game.lean/steps/0/step", json!(1), false),
@@ -1399,23 +1442,34 @@ mod tests {
             ("/time_remaps/slow/map", replay),
             ("/track", picked("volume")),
         ];
+        let mut scrolls = replay.clone();
+        scrolls.push(("/controls/volume", json!({"kind": "scroll"})));
         let mut of_the_view = replay.clone();
         of_the_view.push(("/controls/volume", json!({"default": 0, "class": "view"})));
         let on_an_instance = vec![
             ("/time_remaps/slow/target", json!("city.tower")),
             ("/items/hall/parent", json!("city.tower.wall")),
         ];
-        for (given, path, kept) in [
-            (unread, "/data/wind/value", true),
-            (rate, "/channels/other/keys/k0/value", false),
-            (replay.clone(), "/track/0/t", false),
-            (replay, "/controls/volume/default", true),
-            (of_the_view, "/track/0/t", true),
-            (on_an_instance, "/arrays/game.speed/steps/0/step", false),
+        let numbers = [json!(0), json!(1)];
+        let kinds = [json!("scroll"), json!("slider")];
+        for (given, path, values, kept) in [
+            (unread, "/data/wind/value", &numbers, true),
+            (rate, "/channels/other/keys/k0/value", &numbers, false),
+            (replay.clone(), "/track/0/t", &numbers, false),
+            (replay, "/controls/volume/default", &numbers, true),
+            (scrolls.clone(), "/track/0/t", &numbers, true),
+            (scrolls, "/controls/volume/kind", &kinds, false),
+            (of_the_view, "/track/0/t", &numbers, true),
+            (
+                on_an_instance,
+                "/arrays/game.speed/steps/0/step",
+                &numbers,
+                false,
+            ),
         ] {
-            let [before, after] = [0, 1].map(|value| {
+            let [before, after] = values.clone().map(|value| {
                 let mut changes = given.clone();
-                changes.push((path, json!(value)));
+                changes.push((path, value));
                 key_after(&leaving, &changes)
             });
             assert_eq!(before == after, kept, "{path} after {given:?}");

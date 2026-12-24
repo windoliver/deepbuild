@@ -168,7 +168,7 @@ pub fn axes(doc: &Value) -> (Vec<Axis>, Vec<Value>) {
             id: id.clone(),
             kind: kind.into(),
             names,
-            view: crate::page::class_of(c) == "view",
+            view: variants::class_of(c) == "view",
             waited: waited.contains(id.as_str()),
             default: None,
             pressed,

@@ -17,6 +17,7 @@
 
 use std::collections::BTreeMap;
 
+use deep_canvas::document::variants::class_of;
 use deep_canvas::scope::{Event, Phase};
 use deep_canvas_input::scroll::{self, Gesture as Steps, Route, Router, Spec as ScrollSpec};
 use deep_canvas_input::text::{Did, Field, Spec as TextSpec};
@@ -24,7 +25,6 @@ use serde_json::{json, Value};
 use unicode_normalization::UnicodeNormalization;
 
 use crate::hub::Hub;
-use crate::played::class_of;
 use crate::points::Gesture;
 
 pub(crate) mod pad;

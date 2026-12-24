@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use deep_canvas::camera::{cross, dot, sub};
-use deep_canvas::document::entries_in;
+use deep_canvas::document::{elements_in, entries_in};
 use deep_canvas::ops;
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
@@ -267,7 +267,10 @@ pub fn moving_member<'a>(
     let mut written: Vec<String> = section("channels").iter().map(|(_, c)| target(c)).collect();
     written.extend(section("drivers").iter().map(|(_, d)| target(d)));
     let mut slots: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
-    for (_, p) in section("placements") {
+    let placed = entries_in(doc.get("placements")).map(|(_, placed)| placed);
+    let in_layers = layers(doc.get("items"));
+    let in_layers = in_layers.flat_map(|(_, layer)| elements_in(layer.get("placements")));
+    for p in placed.chain(in_layers) {
         for (slot, bound) in entries_in(p.get("slots")) {
             let list: Vec<&str> = match bound {
                 Value::Array(l) => l.iter().filter_map(Value::as_str).collect(),
@@ -321,6 +324,12 @@ pub fn moving_member<'a>(
         });
         moved || member.contains('#') && simulated(member.split('#').next().unwrap_or(""))
     })
+}
+
+pub fn layers(items: Option<&Value>) -> impl Iterator<Item = (&String, &Value)> {
+    let layers = entries_in(items).filter(|(_, item)| item["kind"] == "anim.layer@1");
+    let params = layers.map(|(id, layer)| (id, &layer["params"]));
+    params.filter(|(_, layer)| layer["mute"] != true)
 }
 
 /// Whether `v` holds an `{array: "<item>.<name>"}` whose item `is_logic` says is a logic item.

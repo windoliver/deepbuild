@@ -5,5 +5,3 @@
 pub mod list;
 pub mod share;
 pub mod write;
-
-pub use deep_canvas_motion::present::class_of;

@@ -9,7 +9,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use deep_canvas::document::entries_in;
+use deep_canvas::document::{entries_in, variants::class_of};
 use deep_canvas::scope::{self, Event, Phase, Scope, Texts};
 use deep_canvas::show::{Writer, WriterKind};
 use deep_canvas_marks::select::{self, TextBox};
@@ -451,7 +451,7 @@ impl Hub<'_> {
                 .find(|e| e.control == c)
                 .map(|e| e.value.clone())
         });
-        let held = match crate::played::class_of(spec) {
+        let held = match class_of(spec) {
             "view" => self
                 .session_state
                 .get(id)
