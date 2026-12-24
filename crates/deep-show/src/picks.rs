@@ -1092,7 +1092,7 @@ impl Hub<'_> {
         let replay = self.against_record(&l.doc, &held, &hashes, &piece, len);
         let mut checkpoints = rec.checkpoints.clone();
         checkpoints.extend(crate::physics::saves::world_checkpoints(&baked, l.steps));
-        let mut handles = deep_physics_rapier::cast::handles(&form);
+        let mut handles = deep_physics_rapier::cast::handles(&self.sourced(&form));
         if let (Some(h), Value::Object(more)) = (
             handles.as_object_mut(),
             deep_canvas_scene3d::shade::Handles::of(&form).to_json(),

@@ -3,6 +3,7 @@
 //! the service the host binds for a document's logic items, answering on the document's worlds
 //! through the backend's caster.
 
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, RwLock};
@@ -11,7 +12,22 @@ use deep_canvas::contributed;
 use deep_canvas::registry::{Registrar, Sealed, SealedOutline};
 use deep_logic::services::{Frozen, Service};
 use deep_physics_rapier::cast::{self, Caster};
+use deep_physics_rapier::source::{sourced, Assets};
 use serde_json::Value;
+
+const ASKED: [&str; 2] = [cast::NAME, cast::SYNC_NAME];
+
+pub(crate) fn with_meshes<'a>(form: &'a Value, read: Assets<'_>) -> Cow<'a, Value> {
+    let items = form.get("items").and_then(Value::as_object);
+    let casts = items.into_iter().flatten().any(|(_, i)| {
+        let services = i.pointer("/params/services");
+        services.is_some_and(|s| ASKED.iter().any(|name| s.get(name).is_some()))
+    });
+    match casts {
+        true => sourced(form, read),
+        false => Cow::Borrowed(form),
+    }
+}
 
 /// `physics.cast@1` answering on `form`'s worlds and the core input track `track`; `late`, the
 /// planted service that answers from each world after its next step.
@@ -111,11 +127,12 @@ pub fn services(
             .is_some_and(|r| r.entries.iter().any(|e| e.name == name))
     };
     let mut out = Vec::new();
+    let scene = with_meshes(form, read);
     if held(cast::NAME) {
-        out.push(service(form, track, late));
+        out.push(service(&scene, track, late));
     }
     if held(cast::SYNC_NAME) {
-        out.push(sync_service(form, track, live));
+        out.push(sync_service(&scene, track, live));
     }
     #[cfg(feature = "scene3d")]
     if held(deep_canvas_scene3d::shade::NAME) {
@@ -125,7 +142,7 @@ pub fn services(
         ));
     }
     #[cfg(not(feature = "scene3d"))]
-    let _ = (read, shade);
+    let _ = shade;
     out
 }
 

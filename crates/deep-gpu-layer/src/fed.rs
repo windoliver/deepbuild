@@ -196,7 +196,8 @@ pub(crate) fn bake(
     });
     let read = |sha: &str| std::fs::read(assets.get(sha)?).ok();
     // #213: physics.cast@1 answers the logic items' requests on the document's worlds.
-    let caster = std::cell::RefCell::new(Caster::new(doc, &[], false));
+    let scene = deep_physics_rapier::source::sourced(doc, &read);
+    let caster = std::cell::RefCell::new(Caster::new(&scene, &[], false));
     let cast = Service {
         name: cast::NAME.into(),
         request: cast::REQUEST as u32,

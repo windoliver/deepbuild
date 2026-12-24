@@ -818,7 +818,7 @@ impl Hub<'_> {
                     if self.gltf_planted("omi_radius_bottom_top_only") {
                         rule.radius = false;
                     }
-                    let mut p = physics::read(&whole, world, rule);
+                    let mut p = physics::read(&whole, world, rule, &read);
                     if let Some(body) = body {
                         p.bodies.retain(|b| &b.id == body);
                         if p.bodies.is_empty() {
