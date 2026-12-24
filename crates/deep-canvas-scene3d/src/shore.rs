@@ -9,11 +9,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use deep_canvas::camera::{cross, dot, sub};
-use deep_canvas::document::{elements_in, entries_in};
+use deep_canvas::document::entries_in;
 use deep_canvas::ops;
+use deep_canvas_motion::doc::{layers_playing, Layer};
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 
+use crate::contributed::names;
 use crate::geom::{box_corners, mirrors};
 use crate::params::given;
 use crate::scene::{apply, bad, ranged, Layer3, Refused, Scene, Shape, Solid};
@@ -266,26 +268,30 @@ pub fn moving_member<'a>(
     // through the items its placements bind to it.
     let mut written: Vec<String> = section("channels").iter().map(|(_, c)| target(c)).collect();
     written.extend(section("drivers").iter().map(|(_, d)| target(d)));
-    let mut slots: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
-    let placed = entries_in(doc.get("placements")).map(|(_, placed)| placed);
-    let in_layers = layers(doc.get("items"));
-    let in_layers = in_layers.flat_map(|(_, layer)| elements_in(layer.get("placements")));
-    for p in placed.chain(in_layers) {
-        for (slot, bound) in entries_in(p.get("slots")) {
-            let list: Vec<&str> = match bound {
-                Value::Array(l) => l.iter().filter_map(Value::as_str).collect(),
-                one => one.as_str().into_iter().collect(),
-            };
-            slots.entry(slot.as_str()).or_default().extend(list);
+    let mut bound: BTreeMap<&str, Vec<(&Value, Option<&Layer>)>> = BTreeMap::new();
+    let placed = entries_in(doc.get("placements")).map(|(_, placed)| (placed, None));
+    let layers = layers(items);
+    let in_layers = layers.iter().flat_map(|layer| {
+        let placed = layer.placements.iter();
+        placed.map(move |placed| (placed, Some(layer)))
+    });
+    for (placed, layer) in placed.chain(in_layers) {
+        let clips = ["clip", "recipe"].map(|by| names(&placed[by]));
+        for clip in clips.concat() {
+            let bound = bound.entry(clip).or_default();
+            bound.push((&placed["slots"], layer));
         }
     }
-    for (_, clip) in section("clips") {
+    for (name, clip) in section("clips") {
         for (_, ch) in entries_in(clip.get("channels")) {
             let t = target(ch);
             match t.strip_prefix("slot:").and_then(|s| s.split_once('/')) {
                 Some((slot, param)) => {
-                    for item in slots.get(slot).into_iter().flatten() {
-                        written.push(format!("items/{item}/{param}"));
+                    for (slots, layer) in bound.get(name.as_str()).into_iter().flatten() {
+                        let on = names(&slots[slot]).into_iter();
+                        let on = on.map(|item| format!("items/{item}/{param}"));
+                        written
+                            .extend(on.filter(|path| layer.is_none_or(|l| l.lets_through(path))));
                     }
                 }
                 None => written.push(t),
@@ -326,10 +332,8 @@ pub fn moving_member<'a>(
     })
 }
 
-pub fn layers(items: Option<&Value>) -> impl Iterator<Item = (&String, &Value)> {
-    let layers = entries_in(items).filter(|(_, item)| item["kind"] == "anim.layer@1");
-    let params = layers.map(|(id, layer)| (id, &layer["params"]));
-    params.filter(|(_, layer)| layer["mute"] != true)
+pub fn layers(items: &Map<String, Value>) -> Vec<Layer<'_>> {
+    layers_playing(items).unwrap_or_default()
 }
 
 /// Whether `v` holds an `{array: "<item>.<name>"}` whose item `is_logic` says is a logic item.
@@ -813,5 +817,44 @@ fn bake(
         reach,
         cells,
         bake_ms: clock_ms.zip(start).map(|(now, start)| now() - start),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    #[test]
+    fn an_item_is_moved_by_what_plays_and_only_by_the_clips_it_names() {
+        let clip = |field: &str| {
+            let writes = json!({"target": format!("slot:it/{field}")});
+            json!({"span": "1s", "channels": {"c": writes}})
+        };
+        let placed = |clip: &str, on: &str| json!({"clip": clip, "slots": {"it": on}});
+        let layer = |clip: &str| {
+            let params =
+                json!({"target": "hall", "order": "a", "placements": [placed(clip, "hall")]});
+            json!({"kind": "anim.layer@1", "params": params})
+        };
+        let mut doc = json!({
+            "clips": {"tint": clip("params/paint/opacity"), "bob": clip("at/pos/1")},
+            "placements": {"elsewhere": placed("bob", "boat")},
+            "items": {"hall": {}, "boat": {}, "tints": layer("tint"), "bobs": layer("bob")},
+        });
+        let mut blended = placed("", "hall");
+        blended["recipe"] = json!({"blend2": {"clips": [{"clip": "bob"}]}});
+        let (bobs, tints) = ("/items/bobs/params", "/items/tints/params");
+        for (at, field, value, moves) in [
+            (bobs, "mute", json!(true), false),
+            (bobs, "mute", json!(false), true),
+            (bobs, "mask", json!(["items/hall/params"]), false),
+            (bobs, "mask", json!(["items/hall/at"]), true),
+            (tints, "solo", json!(true), false),
+            ("/placements", "sways", blended, true),
+        ] {
+            doc.pointer_mut(at).unwrap()[field] = value;
+            let moving = super::moving_member(doc.as_object().unwrap(), ["hall"]);
+            assert_eq!(moving.is_some(), moves, "from {at}/{field} on");
+        }
     }
 }

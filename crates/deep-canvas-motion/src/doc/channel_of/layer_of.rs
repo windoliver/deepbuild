@@ -4,16 +4,24 @@ use serde_json::json;
 
 pub(in crate::doc) const KIND: &str = "anim.layer@1";
 
-struct Layer<'a> {
-    id: &'a str,
-    target: &'a str,
+pub struct Layer<'a> {
+    pub id: &'a str,
+    pub target: &'a str,
     order: &'a str,
     blend: &'a str,
     influence: Option<&'a Value>,
     mute: bool,
     solo: bool,
     mask: Option<Vec<&'a str>>,
-    placements: &'a [Value],
+    pub placements: &'a [Value],
+}
+
+impl Layer<'_> {
+    pub fn lets_through(&self, full: &str) -> bool {
+        let Some(mask) = &self.mask else { return true };
+        mask.iter()
+            .any(|m| full == *m || full.starts_with(&format!("{m}/")))
+    }
 }
 
 pub(in crate::doc) fn layers_of(
@@ -24,6 +32,16 @@ pub(in crate::doc) fn layers_of(
     let Some(Value::Object(items)) = doc.get("items") else {
         return Ok(Vec::new());
     };
+    let mut raw = Vec::new();
+    for layer in &layers_playing(items)? {
+        for (i, p) in layer.placements.iter().enumerate() {
+            raw.push(placed(layer, i, p, clips, ctx)?);
+        }
+    }
+    Ok(raw)
+}
+
+pub fn layers_playing(items: &Map<String, Value>) -> Result<Vec<Layer<'_>>, Refused> {
     let mut layers = Vec::new();
     for (id, item) in items {
         if item.get("kind").and_then(Value::as_str) == Some(KIND) {
@@ -35,16 +53,14 @@ pub(in crate::doc) fn layers_of(
         .filter(|l| l.solo && !l.mute)
         .map(|l| l.target)
         .collect();
-    let mut raw = Vec::new();
-    for layer in &layers {
+    let mut playing = Vec::new();
+    for layer in layers {
         if layer.mute || (!layer.solo && solo.contains(&layer.target)) {
             continue;
         }
-        for (i, p) in layer.placements.iter().enumerate() {
-            raw.push(placed(layer, i, p, clips, ctx)?);
-        }
+        playing.push(layer);
     }
-    Ok(raw)
+    Ok(playing)
 }
 
 fn layer_of<'a>(
@@ -129,15 +145,15 @@ fn placed(
         _ => return refuse("bad_doc", format!("items/{}/params/influence", layer.id)),
     }
     let id = format!("{}.{i}", layer.id);
-    if let Some(mask) = &layer.mask {
-        masked(&id, mask, &mut p, clips);
+    if layer.mask.is_some() {
+        masked(&id, layer, &mut p, clips);
     }
     let mut raw = placement_of(&id, &p, clips, ctx, None)?;
     raw.placement.rank.0 = layer.order.to_string();
     Ok(raw)
 }
 
-fn masked(id: &str, mask: &[&str], p: &mut Map<String, Value>, clips: &mut Vec<Clip>) {
+fn masked(id: &str, layer: &Layer<'_>, p: &mut Map<String, Value>, clips: &mut Vec<Clip>) {
     let Some(clip) = p
         .get("clip")
         .and_then(Value::as_str)
@@ -146,9 +162,7 @@ fn masked(id: &str, mask: &[&str], p: &mut Map<String, Value>, clips: &mut Vec<C
         return;
     };
     let kept = |item: &str, field: &[String]| {
-        let full = format!("items/{item}/{}", field.join("/"));
-        mask.iter()
-            .any(|m| full == *m || full.starts_with(&format!("{m}/")))
+        layer.lets_through(&format!("items/{item}/{}", field.join("/")))
     };
     let mut slots = Map::new();
     let mut channels = Vec::new();

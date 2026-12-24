@@ -9,7 +9,7 @@
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
-use deep_canvas::document::{elements_in, entries_in};
+use deep_canvas::document::entries_in;
 use deep_canvas_physics::skin;
 use deep_canvas_scene3d::contributed::names;
 use deep_canvas_scene3d::label::Labels;
@@ -248,18 +248,20 @@ pub(super) const MOVERS: [(&str, &[&str]); 4] = [
 
 fn moved_by(doc: &Value) -> BTreeMap<&str, Vec<&str>> {
     let sections = MOVERS.iter().flat_map(|(section, moved)| {
-        let entries = entries_in(doc.get(section));
-        entries.flat_map(|(name, by)| moved.iter().map(move |field| (name, &by[field])))
+        entries_in(doc.get(section)).flat_map(|(name, by)| {
+            let moved = moved.iter().flat_map(|field| names(&by[field]));
+            moved.map(|on| (name.as_str(), on))
+        })
     });
-    let layers = shore::layers(doc.get("items")).flat_map(|(name, layer)| {
-        let placed = elements_in(layer.get("placements")).map(|placed| &placed["slots"]);
-        placed.chain([&layer["target"]]).map(move |on| (name, on))
+    let layers = doc["items"].as_object().map(shore::layers);
+    let layers = layers.into_iter().flatten().flat_map(|layer| {
+        let placed = layer.placements.iter();
+        let placed = placed.flat_map(|placed| names(&placed["slots"]));
+        placed.chain([layer.target]).map(move |on| (layer.id, on))
     });
     let mut by_moved: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
-    for (name, moved) in sections.chain(layers) {
-        for on in names(moved) {
-            by_moved.entry(item_of(on)).or_default().push(name);
-        }
+    for (name, on) in sections.chain(layers) {
+        by_moved.entry(item_of(on)).or_default().push(name);
     }
     by_moved
 }
@@ -274,7 +276,8 @@ pub(super) fn named<'a>(doc: &'a Value, mut left: Vec<&'a str>) -> Named<'a> {
     let skinned: Vec<Skinned> = skinned(doc).collect();
     let moved_by = moved_by(doc);
     left.push("document");
-    left.extend(names(&doc["markers"]));
+    let marked_at = entries_in(doc.get("markers")).map(|(_, marker)| &marker["t"]);
+    left.extend(marked_at.flat_map(names));
     let mut seen = Named::default();
     while let Some(id) = left.pop().map(item_of) {
         if !seen.ids.insert(id) {
@@ -463,26 +466,26 @@ fn shown(t: f64, array: &Value) -> i64 {
 }
 
 fn posed_at(times: &Times, keyed: bool, arrays: &[&Value], vertices: u64) -> Vec<f64> {
-    let mut wanted = vec![0.0];
+    let until = if keyed { f64::MAX } else { times.until };
+    let until = until.min(times.span);
     let mut bursts: Vec<f64> = times.at.iter().map(|t| t.max(0.0)).collect();
-    let mut jumps = Vec::new();
-    if keyed || !arrays.is_empty() {
-        let until = if keyed { f64::MAX } else { times.until };
-        let until = until.min(times.span);
-        let a_frame = flicks(times.step);
-        let at = arrays.iter().flat_map(|array| skin::jumps(array, a_frame));
+    let jumps_after = |a_rest: i64| -> Vec<f64> {
+        let at = arrays.iter().flat_map(|array| skin::jumps(array, a_rest));
         let sides = at.flat_map(|t| [t - 1, t]).map(|t| t as f64 / FLICKS);
-        jumps.extend(sides.filter(|t| (0.0..=until).contains(t)));
-        let frames = (until / times.step).ceil().min(1e5) as usize;
-        wanted.extend((0..=frames).map(|k| k as f64 * times.step));
-        wanted.extend(bursts.iter().chain(&jumps));
-    }
-    wanted.sort_by(f64::total_cmp);
-    wanted.dedup();
-    if arrays.is_empty() {
-        return wanted;
-    }
-    if !keyed {
+        sides.filter(|t| (0.0..=until).contains(t)).collect()
+    };
+    let wanted = |jumps: &[f64]| -> Vec<f64> {
+        let mut wanted = vec![0.0];
+        if keyed || !arrays.is_empty() {
+            let frames = (until / times.step).ceil().min(1e5) as usize;
+            wanted.extend((0..=frames).map(|k| k as f64 * times.step));
+            wanted.extend(bursts.iter().chain(jumps));
+        }
+        wanted.sort_by(f64::total_cmp);
+        wanted.dedup();
+        if keyed || arrays.is_empty() {
+            return wanted;
+        }
         let shape = |t: &f64| -> Vec<(usize, i64)> {
             let state = |a: &&Value| skin::state(a, shown(*t, a));
             arrays.iter().map(state).collect()
@@ -493,9 +496,15 @@ fn posed_at(times: &Times, keyed: bool, arrays: &[&Value], vertices: u64) -> Vec
             *k == 0 || shapes[k - 1] != shapes[*k] || *next != shapes[*k]
         };
         let turning = (0..wanted.len()).filter(turns);
-        wanted = turning.map(|k| wanted[k]).collect();
-    }
+        turning.map(|k| wanted[k]).collect()
+    };
+    let every = wanted(&jumps_after(flicks(times.step)));
     let room = (MOST_VERTICES_POSED / vertices.max(FEWEST_COUNTED_A_POSE)).max(1) as usize;
+    if arrays.is_empty() || every.len() <= room {
+        return every;
+    }
+    let mut jumps = jumps_after(i64::MAX);
+    let wanted = wanted(&jumps);
     if bursts.len() > room / 2 {
         bursts.clear();
     }
@@ -666,7 +675,7 @@ pub fn bake(
 mod tests {
     use serde_json::{json, Value};
 
-    use super::{posed_at, Times, FEWEST_COUNTED_A_POSE, MOST_VERTICES_POSED};
+    use super::{posed_at, Times, FEWEST_COUNTED_A_POSE, FLICKS, MOST_VERTICES_POSED};
 
     #[test]
     fn a_sheet_that_never_stops_changing_is_posed_at_each_frame_until_its_poses_fill_their_room() {
@@ -697,24 +706,59 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_sheet_with_more_jumps_than_poses_keeps_its_bursts_and_is_posed_evenly() {
-        let cuts: Vec<Value> = (1..60 * 90)
-            .map(|k| json!({"step": k, "cut": [[0, 4]]}))
-            .collect();
-        let sheet = json!({"every": 11_760_000, "linear": true, "steps": cuts});
-        let (bursts, step) = ([10.0, 45.005], 1.0 / 60.0);
+    const A_STEP: i64 = 11_760_000;
+    const BURSTS: [f64; 2] = [10.0, 45.005];
+
+    fn posed(sheet: &Value, keyed: bool, seconds: f64, vertices: u64) -> Vec<f64> {
         let times = Times {
-            at: bursts.to_vec(),
-            span: 90.0,
-            until: 90.0,
-            step,
+            at: BURSTS.to_vec(),
+            span: seconds,
+            until: seconds,
+            step: 1.0 / 60.0,
         };
-        let posed = posed_at(&times, false, &[&sheet], 10_000);
-        assert!(posed.len() as u64 * 10_000 <= MOST_VERTICES_POSED + 10_000);
-        assert!(bursts.iter().all(|t| posed.contains(t)));
-        let apart = posed.windows(2).map(|two| two[1] - two[0]);
-        let evenly = times.span / posed.len() as f64;
-        assert!(apart.fold(0.0, f64::max) < 1.5 * evenly);
+        let posed = posed_at(&times, keyed, &[sheet], vertices);
+        assert!(posed.len() as u64 * vertices <= MOST_VERTICES_POSED + vertices);
+        posed
+    }
+
+    fn sides(jumps: std::ops::Range<i64>) -> impl Iterator<Item = f64> {
+        let sides = jumps.flat_map(|k| [k * A_STEP - 1, k * A_STEP]);
+        sides.map(|t| t as f64 / FLICKS)
+    }
+
+    #[test]
+    fn a_long_sheet_keeps_both_sides_of_a_few_jumps_and_is_posed_evenly_where_all_of_it_jumps() {
+        let posed = |jumps: std::ops::Range<i64>| {
+            let step = |k: i64| match jumps.contains(&k) {
+                true => json!({"step": k, "cut": [[0, 4]]}),
+                false => json!({"step": k}),
+            };
+            let steps: Vec<Value> = (1..60 * 90).map(step).collect();
+            let sheet = json!({"every": A_STEP, "linear": true, "steps": steps});
+            let posed = posed(&sheet, false, 90.0, 10_000);
+            assert!(BURSTS.iter().all(|t| posed.contains(t)));
+            posed
+        };
+        let few = posed(1_000..1_020);
+        assert!(sides(1_000..1_020).all(|t| few.contains(&t)));
+        let many = posed(1..60 * 90);
+        let apart = many.windows(2).map(|two| two[1] - two[0]);
+        assert!(apart.fold(0.0, f64::max) < 1.5 * 90.0 / many.len() as f64);
+    }
+
+    #[test]
+    fn what_a_held_sheet_is_rewritten_with_pushes_out_no_real_jump_and_no_film_frame() {
+        let rewritten = |every: usize, seconds: i64| {
+            let steps = (0..60 * seconds).step_by(every);
+            let steps: Vec<Value> = steps.map(|k| json!({"step": k})).collect();
+            json!({"every": A_STEP, "steps": steps})
+        };
+        let mut jumps_once = rewritten(3, 90);
+        jumps_once["steps"][400]["cut"] = json!([[0, 4]]);
+        let on_its_own = posed(&jumps_once, false, 90.0, 10_000);
+        assert!(sides(1_200..1_201).all(|t| on_its_own.contains(&t)));
+        let beside_keys = posed(&rewritten(6, 60), true, 60.0, 1);
+        let mut film_frames = (0..=3_600).map(|k| f64::from(k) * (1.0 / 60.0));
+        assert!(film_frames.all(|t| beside_keys.contains(&t)));
     }
 }

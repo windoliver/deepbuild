@@ -1350,7 +1350,7 @@ mod tests {
             "script": {"spoken": {"hello": [0, 10]}, "voice": "low"},
             "cue_align": {"beat": {"cue": "hit"}},
             "function_tables": {"curve": {"y": [0, 1]}},
-            "markers": {"high": {"t": {"first": {"vars": {"y": "items/kite/at/pos/1"}}}}},
+            "markers": {"high": {"kind": "stage", "t": {"first": {"vars": {"y": "items/kite/at/pos/1"}}}}},
             "assemblies": {"arm": {"parent": "base"}, "base": {}},
             "drivers": {"lift": height, "blow": wind, "swing": swing, "sway": sway,
                 "lean": lean, "nudge": nudge},
@@ -1378,11 +1378,13 @@ mod tests {
             doc["items"]["poster"] =
                 json!({"kind": "inset@1", "params": {"face": "hall#top", "recess": 0}});
             doc["items"]["game"] = json!({"kind": "logic@1", "params": {"program": "0"}});
+            doc["items"]["stage"] =
+                json!({"kind": "mark.box@1", "params": {"size": {"array": "game.score"}}});
             let placed = json!([{"clip": "rise", "slots": {"it": "hall"}}]);
             doc["items"]["nod"] = json!({"kind": "anim.layer@1",
-                "params": {"target": "cam", "influence": 0, "placements": placed}});
+                "params": {"target": "cam", "order": "a", "influence": 0, "placements": placed}});
             doc["items"]["doze"] = json!({"kind": "anim.layer@1",
-                "params": {"target": "hall", "influence": 0, "mute": true}});
+                "params": {"target": "hall", "order": "b", "influence": 0, "mute": true, "placements": []}});
             for (path, value) in changes {
                 *doc.pointer_mut(path).expect("a place in the document") = value.clone();
             }
