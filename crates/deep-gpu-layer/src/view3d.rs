@@ -262,7 +262,7 @@ pub(crate) fn play(
     // the samples a live view holds while it settles at rest, and the viewer's session state.
     let mut holds = deep_canvas_scene3d::samples::holds(&args.doc);
     let mut worlds = view3d_args::worlds(&args.doc)?;
-    let mut settle: Vec<(f64, Part)> = Vec::new();
+    let mut settle: Vec<Part> = Vec::new();
     let mut settled_on: Option<Scene> = None;
     // #173: frame history while the live view moves, your hand's turn, and each frame's
     // 128-bit pixel hash where the determinism check reads it.
@@ -1022,7 +1022,7 @@ pub(crate) fn play(
             let mut subs = pixels::Sum::default();
             let mut skinned = view3d_reply::Skinned::of(&scene, &timed, drawn_over.as_ref());
             if !settling_now && !windowed {
-                for (k, step) in plan[..n_all as usize].iter().enumerate().skip(first_sub) {
+                for k in first_sub..n_all as usize {
                     let d = session3::draw(
                         app,
                         &opened,
@@ -1034,7 +1034,7 @@ pub(crate) fn play(
                         false,
                     )?;
                     skinned.add(&d.counts);
-                    subs.add(step.weight, &Part::of(&d));
+                    subs.add(&Part::of(&d));
                     // Shown and passed over, so its slot frees for the next.
                     let _ = ui.latch();
                 }
@@ -1151,14 +1151,13 @@ pub(crate) fn play(
             let plain0 = drawn.bytes.clone();
             if settling_now {
                 if settle.len() < n_all as usize {
-                    settle.push((plan[new_k].weight, Part::of(&drawn)));
+                    settle.push(Part::of(&drawn));
                     settled_on = Some((*scene).clone());
                 }
-                let parts: Vec<(f64, &Part)> = settle.iter().map(|(w, d)| (*w, d)).collect();
-                mean(&mut drawn, &parts);
+                mean(&mut drawn, &settle);
             } else if !subs.is_empty() {
                 if first_sub == 1 {
-                    subs.add(plan[0].weight, &Part::of(&drawn));
+                    subs.add(&Part::of(&drawn));
                 }
                 subs.mean_into(&mut drawn);
             }
