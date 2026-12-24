@@ -528,6 +528,44 @@ fn flakes_lie_where_they_lie_in_the_final_however_the_part_is_turned() {
 }
 
 #[test]
+fn flakes_fade_over_a_pillar_of_12_sides_as_over_one_of_96() {
+    let pixel = 1.1 / LARGE as f64;
+    let paint = material(
+        json!({"base_color": [0, 0, 0, 1], "specular_level": 0, "coat_roughness": 0.4,
+        "flakes": {"weight": 1, "size": pixel, "tilt": 30, "color": [0.9, 0.9, 0.9]}}),
+    );
+    let docs = [12, 96].map(|segments| {
+        scene_across(LARGE, json!({"paint": paint,
+            "sun": {"kind": "light.sun@1", "params": {"illuminance": PI, "angle": 0, "shadow": false}, "at": {"rot": [0, 40, 0]}},
+            "pillar": {"kind": "lathe@1", "params": {"outline": [[0.5, -0.5], [0.5, 0.5]], "segments": segments}, "material": "paint"}}))
+    });
+    let mut wrong = Vec::new();
+    for (how, traced) in [("raster", None), ("a final", Some(0.0))] {
+        let [sides, round] = [0, 1].map(|k| {
+            let green = greens(&frames("pillar", &docs[k..=k], traced)[0]);
+            [0.2, 0.26, 0.3, 0.35, 0.4].map(|x| {
+                let from = ((0.5 + x / 1.1) * LARGE as f64) as usize;
+                let pixels = (100..400).flat_map(|y| (from..from + 12).map(move |x| y * LARGE + x));
+                let (apart, light) = pixels.fold((0.0, 0.0), |(apart, light), at| {
+                    (
+                        apart + (green[at] - green[at + LARGE]).abs(),
+                        light + green[at],
+                    )
+                });
+                apart / light
+            })
+        });
+        println!("{how}: {sides:.3?} on 12 sides, {round:.3?} on 96");
+        if sides.iter().zip(round).any(|(a, b)| (a - b).abs() > 0.1) {
+            wrong.push(format!(
+                "{how}: the flakes' contrast is {sides:.3?} over 12 sides and {round:.3?} over 96"
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
 fn flakes_over_a_whole_part_hide_what_is_under_them() {
     let under = [
         ("a plastic", json!({})),

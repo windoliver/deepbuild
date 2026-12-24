@@ -48,6 +48,11 @@ fn turn_of(part: vec3<f32>) -> vec4<f32> {
     return vec4<f32>(part, sqrt(max(1.0 - dot(part, part), 0.0)));
 }
 
+fn laid_on(n: vec3<f32>, v: vec3<f32>, across: vec3<f32>) -> f32 {
+    let c = dot(n, v);
+    return length(across - v * dot(n, across) * select(-1.0, 1.0, c >= 0.0) / max(abs(c), 1e-3));
+}
+
 fn flake_at(at: vec3<f32>, turn: vec4<f32>, n: vec3<f32>, v: vec3<f32>, foot: f32, size: f32, cos_tilt: f32, rough: f32, seed: u32) -> Flake {
     let own = normalize(rotate_q(vec4<f32>(-turn.xyz, turn.w), n));
     let cell = vec3<i32>(floor(at / size - own * INSIDE_ITS_CELL));

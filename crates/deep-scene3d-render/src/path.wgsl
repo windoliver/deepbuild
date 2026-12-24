@@ -1097,6 +1097,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
             let wo_world = -ray.d;
             var g = geometry(hit, ray);
             var m = mats[row.mat];
+            let unbent = g.ns;
             hit_surface(row, hit, arrived, wo_world, &m, &g);
             let passes = (row.flags & I_LIT_THROUGH) != 0u;
             if any(m.emit.rgb > vec3<f32>(0.0)) {
@@ -1131,7 +1132,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
                 ns = ng;
             }
             if (USES_FLAKES || USES_RETRO) && !b.fiber && (entering || b.trans <= 0.0 || (row.flags & I_SHEET) != 0u) {
-                lay_flakes(&b, m, hit, g, ns, ng, ray.d, footprint(arrived, t), depth, group_pair(pseed, sample, g0 + 4u).y);
+                lay_flakes(&b, m, hit, g, ns, unbent, ray.d, footprint(arrived, t), depth, group_pair(pseed, sample, g0 + 4u).y);
             }
             if b.trans > 0.0 {
                 let splits = (m.sheen.w > 0.0 && !planted_on(PLANT_ONE_IOR)) || m.atten.w > 0.0;

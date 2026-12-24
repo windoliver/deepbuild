@@ -12,8 +12,10 @@ fn flaked(in: MeshOut, n: vec3<f32>, s0: Surface) -> Surface {
         at = vec3<f32>(in.pos.xy / 8.0, 0.5) * size;
     }
     let turn = vec4<f32>(unpack2x16snorm(in.mask.y), unpack2x16snorm(in.mask.z));
-    let foot = max(length(dpdx(in.local)), length(dpdy(in.local)));
-    let eye = view_at(in.world) * select(1.0, 0.0, FLAKES_AS_PUBLISHED);
+    let smooth_n = normalize(in.normal);
+    let v = view_at(in.world);
+    let foot = max(laid_on(smooth_n, v, dpdx(in.world)), laid_on(smooth_n, v, dpdy(in.world)));
+    let eye = v * select(1.0, 0.0, FLAKES_AS_PUBLISHED);
     let flake = flake_at(at, turn, n, eye, foot, size, lobe(s.k, 6u).w, s.coat_rough, bitcast<u32>(lobe(s.k, 7u).x));
     s.flake = flake.n;
     s.flake_a2 = flake.a2;
