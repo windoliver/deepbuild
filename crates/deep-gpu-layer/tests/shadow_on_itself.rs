@@ -965,6 +965,61 @@ fn a_large_array_throws_its_shadows_where_nothing_else_casts() {
     expect_whole_shadows(folder("a-large-array"), shadows);
 }
 
+fn three_hundred_birds_high_above(ground: &Scene, in_an_array: usize) -> Scene {
+    let mut seen = ground.clone();
+    let mut bird = block([0.25, 0.1, 0.25], [0.0; 3], 0.0);
+    bird["visible"] = json!(false);
+    add(&mut seen, "bird", bird);
+    let places: Vec<[f64; 3]> = (0..300)
+        .map(|k| {
+            [
+                f64::from(k % 20) * 0.4 - 3.8,
+                80.0,
+                f64::from(k / 20) * 0.4 + 11.3,
+            ]
+        })
+        .collect();
+    for (k, places) in places.chunks(in_an_array).enumerate() {
+        let ids: Vec<usize> = (0..places.len()).collect();
+        let array =
+            json!({"of": ["bird"], "ids": ids, "proto": vec![0; places.len()], "pos": places});
+        let array = json!({"kind": "instance@1", "params": array});
+        add(&mut seen, &format!("birds{k}"), array);
+    }
+    seen
+}
+
+#[test]
+fn birds_high_above_the_ground_throw_their_shadows_however_many_are_in_one_array() {
+    let dir = folder("birds");
+    let name = written(&dir, slab([60.0, 0.2, 60.0]));
+    let from_above = [0.0, 14.0, 10.0];
+    let views = [
+        camera(from_above, 40.0),
+        flat_camera(from_above, [0.0; 3], 12.0),
+    ];
+    let scenes = views.map(|camera| {
+        let ground = Scene {
+            assets: files(&dir, &[&name]),
+            ..scene(camera, sun_from([-80, 0, 0]), &Value::Null, &[mesh(&name)])
+        };
+        [300, 150].map(|in_an_array| three_hundred_birds_high_above(&ground, in_an_array))
+    });
+    let frames = drawn(&dir, scenes.as_flattened());
+    let _ = std::fs::remove_dir_all(&dir);
+    let taken: Vec<Vec<f64>> = frames.iter().map(Lit::taken).collect();
+    let views = ["with perspective", "without"];
+    for (view, taken) in views.iter().zip(taken.as_chunks::<2>().0) {
+        let [in_one, in_two] = taken;
+        let shaded = in_two.iter().filter(|taken| **taken > 0.1).count();
+        let lost = pixels_apart(in_one, in_two, 0.1);
+        assert!(
+            shaded > 5_000 && lost < 20,
+            "{view}, one array of 300 birds loses {lost} of the {shaded} pixels two of 150 shade"
+        );
+    }
+}
+
 fn held_by_a_bone_and_standing_there(dir: &Path) -> [Scene; 2] {
     let panel = written(dir, slab([1.5, 0.05, 1.5]));
     let floor = written(dir, slab([30.0, 0.1, 30.0]));
@@ -983,10 +1038,7 @@ fn held_by_a_bone_and_standing_there(dir: &Path) -> [Scene; 2] {
     })
 }
 
-#[test]
-fn a_solid_its_bone_carries_off_throws_its_shadow_where_it_is() {
-    let dir = folder("carried-off");
-    let scenes = held_by_a_bone_and_standing_there(&dir);
+fn under_each_light_in_each_view(scenes: &[Scene; 2]) -> Vec<(&'static str, [Scene; 2])> {
     let [mut bulb, mut lamp] = [point([6.0, 4.0, 0.5]), spot()];
     lamp["at"] = json!({"pos": [6, 4, 0], "rot": [-90, 0, 0]});
     bulb["params"]["range"] = json!(5);
@@ -1000,7 +1052,30 @@ fn a_solid_its_bone_carries_off_throws_its_shadow_where_it_is() {
         let flat = lit.clone().map(|scene| with_item(scene, "cam", &camera));
         [(name, lit), (name, flat)]
     });
-    expect_whole_shadows(dir.clone(), shadows.collect());
+    shadows.collect()
+}
+
+#[test]
+fn a_solid_its_bone_carries_off_throws_its_shadow_where_it_is() {
+    let dir = folder("carried-off");
+    let scenes = held_by_a_bone_and_standing_there(&dir);
+    expect_whole_shadows(dir, under_each_light_in_each_view(&scenes));
+}
+
+#[test]
+fn a_solid_an_effect_carries_off_throws_its_shadow_where_it_is() {
+    let dir = folder("moved-off");
+    let [_, mut there] = held_by_a_bone_and_standing_there(&dir);
+    there.doc["items"]["solid0"]["material"] = json!("leaf");
+    add(
+        &mut there,
+        "leaf",
+        json!({"kind": "material@1", "params": {"roughness": 1}}),
+    );
+    let mut away = there.clone();
+    away.doc["items"]["solid0"]["at"]["pos"][0] = json!(0);
+    let scenes = [moved_by_an_effect(away, 6.0), there];
+    expect_whole_shadows(dir, under_each_light_in_each_view(&scenes));
 }
 
 #[test]

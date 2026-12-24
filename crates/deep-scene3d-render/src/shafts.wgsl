@@ -103,7 +103,7 @@ fn shaft_ends(px: vec2<f32>, z: f32) -> array<vec3<f32>, 2> {
     }
     var reach = 0.0;
     if lights.count.w > 0u {
-        reach = lights.splits[lights.count.w - 1u];
+        reach = min(lights.splits[lights.count.w - 1u], bitcast<f32>(shaft_opts.z));
     }
     let toward = shaft_point(px, mix(1.0 - frame.px.w, frame.px.w, 0.5)) - o;
     return array<vec3<f32>, 2>(o, o + normalize(toward) * reach);

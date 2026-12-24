@@ -1968,7 +1968,6 @@ impl Renderer {
             lights_generation: 0,
             colored: colored::Colored::new(d, &lobe_buffer),
             cascaded: Cascaded {
-                texture: None,
                 frames: (0..4)
                     .map(|_| {
                         let b =
@@ -1982,12 +1981,9 @@ impl Renderer {
                         (b, g)
                     })
                     .collect(),
-                keys: [None; 4],
-                list: Vec::new(),
-                stale: Vec::new(),
                 fade: true,
-                casters: None,
                 size: shadow::SIZE,
+                ..Default::default()
             },
             locals: local::Locals::default(),
             shadow_mark,
@@ -4026,7 +4022,7 @@ impl Renderer {
                             .push((item.clone(), view_name(k), batch_name(key)));
                     }
                     if self.cpu_cull {
-                        let planes = cull::planes(clip);
+                        let planes = cull::planes_of(k, clip);
                         let kept: Vec<u32> = (0..set.models.len() as u32)
                             .filter(|i| {
                                 cull::reaches(&planes, &set.models[*i as usize], &set.bounds)
@@ -4457,10 +4453,7 @@ impl Renderer {
             self.names.extend(shafts::NAMES);
         }
         if let (true, Some(s)) = (self.shafting, self.shafter.as_mut()) {
-            let full = (scene.sky.as_ref())
-                .and_then(|k| k.shafts.as_ref())
-                .is_some_and(|k| k.full);
-            s.prepare(device, full, self.planted.shafts);
+            s.prepare(device, scene, &self.casters, self.planted.shafts);
         }
         self.prepare_volumes(device, scene, &plan);
         if let Some(m) = self.shadow.clip {

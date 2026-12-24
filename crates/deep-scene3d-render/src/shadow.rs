@@ -16,7 +16,9 @@ const CASTERS_MARGIN_TEXELS: u32 = 4;
 pub const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth16Unorm;
 
 pub(crate) mod flat_view;
-use flat_view::{own_bounds, Bounds, BoundsOfEachMesh};
+mod surfaces;
+pub(crate) use surfaces::Surfaces;
+use surfaces::{own_bounds, Bounds};
 
 fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
@@ -254,11 +256,11 @@ pub fn auto_far(scene: &Scene, casters: &[Caster]) -> f64 {
 
 fn farthest_culled_element(scene: &Scene) -> f64 {
     let (eye, ahead) = (scene.camera.eye, scene.camera.forward);
-    let mut bounds = BoundsOfEachMesh::default();
+    let mut surfaces = Surfaces::default();
     (scene.layers.iter().flat_map(|l| &l.solids))
         .filter(|s| s.batch != 0 && s.cast_shadow)
         .map(|s| {
-            let [lo, hi] = bounds.of(s);
+            let [lo, hi] = surfaces.bounds(s);
             let middle = [0, 1, 2].map(|r| s.model[r][3] - eye[r]);
             (0..3).fold(dot(middle, ahead), |far, k| {
                 let side = dot([0, 1, 2].map(|r| s.model[r][k]), ahead);
@@ -292,10 +294,10 @@ pub struct Reach {
     pub max_penumbra: f64,
 }
 
-pub(crate) fn cascade_layers(scene: &Scene, bounds: &mut BoundsOfEachMesh) -> u32 {
+pub(crate) fn cascade_layers(scene: &Scene, surfaces: &mut Surfaces) -> u32 {
     match &scene.sun {
         Some(sun) if scene.cascaded() && scene.camera.perspective => sun.cascades.count.clamp(1, 4),
-        Some(_) if scene.cascaded() => flat_view::maps_at_most(scene, bounds),
+        Some(_) if scene.cascaded() => flat_view::maps_at_most(scene, surfaces),
         _ => 1,
     }
 }

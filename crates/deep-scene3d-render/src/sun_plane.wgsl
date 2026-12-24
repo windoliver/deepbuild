@@ -5,7 +5,13 @@ fn cascade_holds(i: u32, d: f32, p: vec3<f32>) -> bool {
     if i + 1u == lights.count.w {
         return d <= lights.splits[i] || goes_on_past_its_end();
     }
-    return d <= lights.splits[i] && (lights.splits[i] < lights.splits[i + 1u] || well_inside(i, p));
+    let nearer = lights.splits[i] < lights.splits[i + 1u];
+    return d <= lights.splits[i] && (nearer || well_inside(i, p) || !cascade_reaches(i + 1u, p));
+}
+
+fn cascade_reaches(i: u32, p: vec3<f32>) -> bool {
+    let t = cascade_tap(i, p);
+    return inside_cascade(t) && t.z >= 0.0;
 }
 
 fn well_inside(i: u32, p: vec3<f32>) -> bool {

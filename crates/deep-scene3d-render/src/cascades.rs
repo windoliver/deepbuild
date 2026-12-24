@@ -9,6 +9,7 @@ use crate::{
     CASCADE_PASS,
 };
 
+#[derive(Default)]
 pub(super) struct Cascaded {
     pub(super) texture: Option<(wgpu::TextureView, Vec<wgpu::TextureView>)>,
     pub(super) frames: Vec<(wgpu::Buffer, wgpu::BindGroup)>,
@@ -18,6 +19,7 @@ pub(super) struct Cascaded {
     pub(super) fade: bool,
     pub(super) casters: Option<BTreeSet<String>>,
     pub(super) size: u32,
+    pub(super) surfaces: shadow::Surfaces,
 }
 
 pub(super) fn last_goes_on_past_its_end(scene: &Scene) -> bool {
@@ -52,8 +54,8 @@ impl Renderer {
         let colored_on = self.colored_on(device, scene);
         let froxels = (scene.fog_grid()).map(|g| air::size(Some(volumes::layout(g.froxels).0)));
         let side = froxels.map_or(size, |f| size.max(f[0]).max(f[1]));
-        let mut bounds = shadow::flat_view::BoundsOfEachMesh::default();
-        let layers = shadow::cascade_layers(scene, &mut bounds);
+        self.cascaded.surfaces.drop_those_gone();
+        let layers = shadow::cascade_layers(scene, &mut self.cascaded.surfaces);
         if self.colored.ensure(device, colored_on, side, 1 + layers) {
             self.cascaded.keys = [None; 4];
             self.rebind_lights(device);
@@ -78,7 +80,7 @@ impl Renderer {
             c.keys = [None; 4];
         }
         if !scene.camera.perspective {
-            c.list = shadow::flat_view::maps(scene, sun.toward, &mut bounds);
+            c.list = shadow::flat_view::maps(scene, sun.toward, size, &mut c.surfaces);
         } else {
             let angle = scene
                 .lights
