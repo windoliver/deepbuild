@@ -5,7 +5,7 @@
 //! queries all read these samples split that one way ([`deep_canvas::heights`]), so they agree
 //! everywhere on a cell. The size cap counts samples: size ÷ spacing is at most 4,096 a side.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, RwLock};
 
 use deep_canvas::expr::{Expr, Nothing, V};
@@ -37,6 +37,8 @@ pub struct Terrain {
 }
 
 pub const MEETS: &str = "meets";
+pub const HEM: &str = "hem";
+const HEM_DROP: f64 = 0.05;
 
 pub type Reader = Box<dyn Fn(&str) -> Option<Vec<u8>> + Send + Sync>;
 // fixed: the host's store reader, set once as it starts
@@ -326,15 +328,21 @@ pub fn of_item(
 }
 
 pub fn samples<'a>(m: &'a Mesh, cols: usize, rows: usize) -> Option<&'a [V3]> {
-    let beside = (m.outputs.get(MEETS)).and_then(|v| v.get("points")?.as_u64());
     let n = cols * rows;
-    (m.positions.len() == n + beside.unwrap_or(0) as usize).then(|| &m.positions[..n])
+    let [points, hem] = beside(m).unwrap_or_default();
+    (m.positions.len() == n + points + hem).then(|| &m.positions[..n])
+}
+
+fn beside(m: &Mesh) -> Option<[usize; 2]> {
+    let read = m.outputs.get(MEETS)?;
+    let count = |of: &str| Some(read.get(of)?.as_u64()? as usize);
+    Some([count("points")?, count(HEM)?])
 }
 
 pub fn apart(m: &Mesh) -> Option<(Mesh, Value)> {
     let read = m.outputs.get(MEETS)?;
-    let beside = read.get("points")?.as_u64()? as usize;
-    let n = m.positions.len().checked_sub(beside)?;
+    let [points, hem] = beside(m)?;
+    let n = m.positions.len().checked_sub(points + hem)?;
     let mut own = m.clone();
     own.outputs.remove(MEETS);
     own.positions.truncate(n);
@@ -344,7 +352,8 @@ pub fn apart(m: &Mesh) -> Option<(Mesh, Value)> {
     own.attributes.values_mut().for_each(|v| v.truncate(n));
     let (mut kept, mut edge): (Vec<u32>, Vec<u32>) = Default::default();
     let mut faces = Vec::new();
-    for (t, corners) in m.indices.chunks_exact(3).enumerate() {
+    let top = m.triangles() - m.parts.get(HEM).map_or(0, Vec::len);
+    for (t, corners) in m.indices.chunks_exact(3).take(top).enumerate() {
         match corners.iter().all(|i| (*i as usize) < n) {
             true => {
                 kept.extend(corners);
@@ -355,7 +364,9 @@ pub fn apart(m: &Mesh) -> Option<(Mesh, Value)> {
     }
     own.indices = kept;
     own.faces = faces;
-    let edge = json!({"positions": m.positions[n..], "indices": edge});
+    own.parts.clear();
+    own.part("top", 0);
+    let edge = json!({"positions": m.positions[n..n + points], "indices": edge});
     Some((own, json!({"key": read["key"], "edge": edge})))
 }
 
@@ -379,7 +390,8 @@ pub fn built(
     let mut m = t.mesh(planted == Some(OTHER_DIAGONAL));
     if let Some(met) = &met {
         let points = t.cut.as_ref().map_or(0, |c| c.points.len());
-        let read = json!({"key": met.key.hex(), "points": points});
+        let hem = m.positions.len() - t.cols * t.rows - points;
+        let read = json!({"key": met.key.hex(), "points": points, HEM: hem});
         m.outputs.insert(MEETS.into(), read);
     }
     // #1381: its horizon table, when it asks for one, baked with it once per content key.
@@ -443,14 +455,10 @@ impl Terrain {
             for c in 0..self.cols - 1 {
                 let face = (r * (self.cols - 1) + c) as u32;
                 if let Some(cut) = cut {
-                    let whole = [
-                        [at(c, r), at(c, r + 1), at(c + 1, r)],
-                        [at(c, r + 1), at(c + 1, r + 1), at(c + 1, r)],
-                    ];
-                    for (k, own) in whole.iter().enumerate() {
-                        let kept = cut.halves.get(&(2 * face + k as u32));
-                        let own = std::slice::from_ref(own);
-                        for [a, b, c] in kept.map_or(own, Vec::as_slice) {
+                    for half in [2 * face, 2 * face + 1] {
+                        let own = [self.half(half)];
+                        let kept = cut.halves.get(&half);
+                        for [a, b, c] in kept.map_or(&own[..], Vec::as_slice) {
                             m.tri(*a, *b, *c, face);
                         }
                     }
@@ -468,8 +476,93 @@ impl Terrain {
         }
         let tris = m.triangles();
         smooth(&mut m, tris);
+        if let Some(cut) = cut {
+            self.lean_under(&mut m, cut);
+        }
         m.part("top", 0);
+        if let Some(cut) = cut {
+            self.hem(&mut m, cut);
+            m.part(HEM, tris);
+        }
         m
+    }
+
+    fn hem(&self, m: &mut Mesh, cut: &Cut) {
+        type Sides = BTreeMap<[u32; 2], (u32, [u32; 2], u32)>;
+        let count = |sides: &mut Sides, [a, b, c]: [u32; 3], face: u32| {
+            for [a, b] in [[a, b], [b, c], [c, a]] {
+                let side = sides.entry([a.min(b), a.max(b)]);
+                side.or_insert((0, [a, b], face)).0 += 1;
+            }
+        };
+        let (mut drawn, mut whole) = (Sides::new(), Sides::new());
+        for (half, kept) in &cut.halves {
+            let face = half / 2;
+            count(&mut whole, self.half(*half), face);
+            for t in kept {
+                count(&mut drawn, *t, face);
+            }
+        }
+        let grid = (self.cols * self.rows) as u32;
+        let rim = |v: u32| {
+            let (c, r) = (v as usize % self.cols, v as usize / self.cols);
+            [c == 0, c + 1 == self.cols, r == 0, r + 1 == self.rows]
+        };
+        let on_rim = |[a, b]: [u32; 2]| rim(a).iter().zip(rim(b)).any(|(a, b)| *a && b);
+        let cut_off = drawn.iter().filter(|(side, (n, ..))| {
+            *n == 1 && (side[1] >= grid || whole.get(*side).is_some_and(|w| w.0 == 2))
+        });
+        let left = whole
+            .iter()
+            .filter(|(side, (n, ..))| *n == 1 && !drawn.contains_key(*side) && !on_rim(**side));
+        let along = cut_off.map(|(_, (_, ends, face))| (*ends, *face));
+        let left = left.map(|(_, (_, [a, b], face))| ([*b, *a], *face));
+        let mut low: BTreeMap<u32, u32> = BTreeMap::new();
+        for ([a, b], face) in along.chain(left) {
+            let [la, lb] = [a, b].map(|v| {
+                *low.entry(v).or_insert_with(|| {
+                    let ([x, y, z], n) = (m.positions[v as usize], m.normals[v as usize]);
+                    m.vertex([x, y - HEM_DROP, z], n)
+                })
+            });
+            m.quad(a, la, lb, b, face);
+        }
+    }
+
+    fn half(&self, half: u32) -> [u32; 3] {
+        let (face, across) = (half as usize / 2, self.cols - 1);
+        let (c, r) = (face % across, face / across);
+        let at = |c: usize, r: usize| (r * self.cols + c) as u32;
+        match half % 2 {
+            0 => [at(c, r), at(c, r + 1), at(c + 1, r)],
+            _ => [at(c, r + 1), at(c + 1, r + 1), at(c + 1, r)],
+        }
+    }
+
+    fn lean_under(&self, m: &mut Mesh, cut: &Cut) {
+        let mut drawn = vec![false; m.positions.len()];
+        for i in &m.indices {
+            drawn[*i as usize] = true;
+        }
+        let across = self.cols - 1;
+        let cells: BTreeSet<usize> = cut.halves.keys().map(|half| *half as usize / 2).collect();
+        let corners = cells.iter().flat_map(|cell| {
+            let (c, r) = (cell % across, cell / across);
+            [(c, r), (c + 1, r), (c, r + 1), (c + 1, r + 1)]
+        });
+        let under: BTreeSet<(usize, usize)> =
+            corners.filter(|(c, r)| !drawn[r * self.cols + c]).collect();
+        for (c, r) in under {
+            let near = (r.saturating_sub(1)..(r + 2).min(self.rows)).flat_map(|r| {
+                (c.saturating_sub(1)..(c + 2).min(self.cols)).map(move |c| r * self.cols + c)
+            });
+            let sum = near
+                .filter(|i| drawn[*i])
+                .fold([0.0; 3], |sum, i| add(sum, m.normals[i]));
+            if sum != [0.0; 3] {
+                m.normals[r * self.cols + c] = unit(sum);
+            }
+        }
     }
 }
 
@@ -591,7 +684,8 @@ fn recut(full: &Mesh, cols: usize, rows: usize) -> BTreeMap<usize, Vec<[u32; 3]>
     let corners = |t: usize| [0, 1, 2].map(|k| full.indices[3 * t + k]);
     for (t, face) in full.faces.iter().enumerate() {
         let grid = corners(t).iter().all(|i| (*i as usize) < samples);
-        cells[*face as usize] += if grid { 1 } else { 3 };
+        let count = &mut cells[*face as usize];
+        *count = count.saturating_add(if grid { 1 } else { 3 });
     }
     let whole = |face: usize| cells[face] == 2;
     let mut cut: BTreeMap<usize, Vec<[u32; 3]>> = (0..cells.len())
@@ -785,7 +879,10 @@ impl Plate<'_> {
             let face = (r0 + j) * (self.cols - 1) + c0 + i;
             s == 1 && self.cut.contains_key(&face)
         };
+        let [points, _] = self::beside(full).unwrap_or_default();
+        let ground = self.cols * self.rows + points;
         let mut beside: BTreeMap<u32, u32> = BTreeMap::new();
+        let mut drawn: BTreeSet<[u32; 2]> = BTreeSet::new();
         for (c, r, kept) in self.cut_in([c0, c1, r0, r1]) {
             let face = ((r - r0) * (nc - 1) + c - c0) as u32;
             for t in kept {
@@ -800,6 +897,10 @@ impl Plate<'_> {
                     })
                 });
                 m.tri(own[0], own[1], own[2], face);
+                if t.iter().all(|v| (*v as usize) < ground) {
+                    let ends = [[own[0], own[1]], [own[1], own[2]], [own[2], own[0]]];
+                    drawn.extend(ends.map(|[a, b]| [a.min(b), a.max(b)]));
+                }
             }
         }
         for j in 0..nr - 1 {
@@ -833,9 +934,10 @@ impl Plate<'_> {
                 let (a, b) = (at(w[0].0, w[0].1), at(w[1].0, w[1].1));
                 let (la, lb) = (low[k], low[k + 1]);
                 let p = |v: u32| m.positions[v as usize];
-                if dot(cross(sub(p(b), p(a)), sub(p(lb), p(a))), out) >= 0.0 {
+                let paved = cut(w[0].0.min(nc - 2), w[0].1.min(nr - 2)) && !drawn.contains(&[a, b]);
+                if !paved && dot(cross(sub(p(b), p(a)), sub(p(lb), p(a))), out) >= 0.0 {
                     m.quad(a, b, lb, la, face);
-                } else {
+                } else if !paved {
                     m.quad(a, la, lb, b, face);
                 }
                 face += 1;

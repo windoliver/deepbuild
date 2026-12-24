@@ -2,7 +2,8 @@ use serde_json::{json, Value};
 
 use super::pieces::tops;
 use super::{built, items_of, Road, IGNORES_MEETS, RUNS_TO_LINE_END};
-use crate::geom::V3;
+use crate::geom::{cross, dot, sub, unit, V3};
+use crate::memo::Memo;
 use crate::terrain;
 
 const NETWORKS: u64 = 60;
@@ -82,7 +83,7 @@ fn network(seed: u64) -> Value {
     items.insert(
         "land".into(),
         json!({"kind": "plate@1", "params": {"meets": {"roads": ["roads"]}, "terrain": {"size": [260, 260],
-               "spacing": 2, "height": "4 * sin(position.x * 0.05) * cos(position.z * 0.04)"}}}),
+               "spacing": 2, "tile": 64, "lod_levels": 3, "height": "4 * sin(position.x * 0.05) * cos(position.z * 0.04)"}}}),
     );
     json!({ "items": items })
 }
@@ -145,6 +146,41 @@ fn a_network_whose_roads_run_to_their_lines_ends_paves_its_junctions_twice() {
     assert!(paved_twice(&road).is_some());
 }
 
+fn shallow_paving(road: &Road) -> Option<(V3, f64)> {
+    let mesh = &road.mesh;
+    let below: Vec<[V3; 3]> = mesh
+        .indices
+        .chunks_exact(3)
+        .map(|t| [t[0], t[2], t[1]].map(|v| mesh.positions[v as usize]))
+        .filter(|t| facing_up(t))
+        .collect();
+    let all = tops(mesh, 0..mesh.triangles());
+    let near = |t: &[V3; 3], k: usize| {
+        [0, 1, 2].map(|i| 0.9 * t[k][i] + 0.05 * (t[(k + 1) % 3][i] + t[(k + 2) % 3][i]))
+    };
+    let spots = all
+        .iter()
+        .flat_map(|(_, t)| [middle(t), near(t, 0), near(t, 1), near(t, 2)]);
+    let mut depths = spots.flat_map(|p| {
+        let under = below.iter().filter_map(move |t| over(t, p[0], p[2]));
+        under.map(move |y| (p, p[1] - y))
+    });
+    depths.find(|(_, depth)| *depth < 0.25)
+}
+
+fn facing_up([a, b, c]: &[V3; 3]) -> bool {
+    let (u, v) = (sub(*b, *a), sub(*c, *a));
+    unit(cross(u, v))[1] > 1e-3
+}
+
+#[test]
+fn a_random_network_is_as_deep_at_its_junctions_as_along_its_roads() {
+    for seed in 0..NETWORKS {
+        let road = paved(&network(seed), None);
+        assert_eq!(shallow_paving(&road), None, "network {seed}");
+    }
+}
+
 fn ground_over_road(doc: &Value, planted: Option<&str>) -> Option<(V3, f64)> {
     let road = paved(doc, None);
     let params = &doc["items"]["land"]["params"];
@@ -195,4 +231,102 @@ fn ground_that_meets_a_random_network_reaches_its_edge_everywhere() {
 #[test]
 fn ground_that_ignores_the_roads_it_meets_rises_over_them() {
     assert!(ground_over_road(&network(1), Some(IGNORES_MEETS)).is_some());
+}
+
+fn skirt_across_road(doc: &Value) -> Option<[f64; 2]> {
+    let params = &doc["items"]["land"]["params"];
+    let get = items_of(doc);
+    let land = terrain::of_item(&get, "land", params, None).expect("the ground is cut");
+    let heights = land.heights([0.0; 3]);
+    let mesh = terrain::built(&get, "land", params, None).expect("the ground is built");
+    let tiles = terrain::tiles(params, &mesh, 0, &Memo::default()).expect("the ground tiles");
+    let hung = tiles.iter().flat_map(|t| &t.levels).flat_map(|level| {
+        level.mesh.parts["skirt"].iter().map(|t| {
+            let at = [0, 1, 2].map(|k| level.mesh.indices[3 * *t as usize + k] as usize);
+            let middle = middle(&at.map(|v| level.mesh.positions[v]));
+            [middle[0], middle[2]]
+        })
+    });
+    let hung: Vec<[f64; 2]> = hung.collect();
+    assert!(!hung.is_empty(), "the ground's tiles hang skirts");
+    let across = |at: &[f64; 2]| heights.height(at[0], at[1]).is_none();
+    hung.into_iter().find(across)
+}
+
+#[test]
+fn a_tile_of_ground_hangs_no_skirt_across_a_road() {
+    for seed in 0..NETWORKS {
+        assert_eq!(skirt_across_road(&network(seed)), None, "network {seed}");
+    }
+}
+
+fn leans_alone(doc: &Value) -> Option<V3> {
+    let params = &doc["items"]["land"]["params"];
+    let land = terrain::of_item(&items_of(doc), "land", params, None).expect("the ground is cut");
+    let mesh = land.mesh(false);
+    let side = 131;
+    let mut drawn = vec![false; mesh.positions.len()];
+    for v in &mesh.indices {
+        drawn[*v as usize] = true;
+    }
+    let inner = (1..side - 1).flat_map(|r| (1..side - 1).map(move |c| r * side + c));
+    inner.filter(|v| !drawn[*v]).find_map(|v| {
+        let near = [v - side, v, v + side]
+            .into_iter()
+            .flat_map(|v| v - 1..v + 2);
+        let near: Vec<V3> = near
+            .filter(|n| drawn[*n])
+            .map(|n| mesh.normals[n])
+            .collect();
+        let apart = near.iter().flat_map(|a| near.iter().map(|b| dot(*a, *b)));
+        let widest = apart.fold(1.0, f64::min);
+        let closest = near
+            .iter()
+            .map(|n| dot(*n, mesh.normals[v]))
+            .fold(-1.0, f64::max);
+        (!near.is_empty() && closest < widest - 1e-9).then(|| mesh.positions[v])
+    })
+}
+
+#[test]
+fn the_ground_at_a_roads_edge_is_shaded_as_the_ground_beside_it() {
+    for seed in 0..NETWORKS {
+        assert_eq!(leans_alone(&network(seed)), None, "network {seed}");
+    }
+}
+
+fn edge_without_hem(doc: &Value) -> Option<[V3; 2]> {
+    let params = &doc["items"]["land"]["params"];
+    let mesh = terrain::built(&items_of(doc), "land", params, None).expect("the ground is built");
+    let sides = |part: &str| {
+        let own = mesh.parts.get(part).into_iter().flatten();
+        let mut sides = std::collections::BTreeMap::new();
+        for t in own {
+            let t = [0, 1, 2].map(|k| mesh.indices[3 * *t as usize + k]);
+            for (a, b) in [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])] {
+                *sides.entry([a.min(b), a.max(b)]).or_insert(0) += 1;
+            }
+        }
+        sides
+    };
+    let hung = sides("hem");
+    let ends = |side: &[u32; 2]| side.map(|v| mesh.positions[v as usize]);
+    let on_rim = |[a, b]: [V3; 2]| {
+        [0, 2]
+            .iter()
+            .any(|k| a[*k] == b[*k] && a[*k].abs() == 130.0)
+    };
+    let open = sides("top").into_iter().filter(|(_, n)| *n == 1);
+    let mut open = open
+        .map(|(side, _)| side)
+        .filter(|side| !on_rim(ends(side)));
+    let bare = open.find(|side| !hung.contains_key(side));
+    bare.map(|side| ends(&side))
+}
+
+#[test]
+fn a_hem_hangs_from_the_ground_everywhere_along_a_road() {
+    for seed in 0..NETWORKS {
+        assert_eq!(edge_without_hem(&network(seed)), None, "network {seed}");
+    }
 }

@@ -209,12 +209,7 @@ fn lay(maker: &mut Maker, name: &str, laid: &Laid) {
         beside(maker, name, &sides, right, outermost(&sides));
     }
     let own = part("carriageway");
-    maker.sheet(
-        Sheet::Under,
-        rings,
-        |p| vec![p.sides[1].foot, p.sides[0].foot],
-        |_| own.clone(),
-    );
+    bottom(maker, &own, laid);
     for (k, end) in laid.ends.iter().enumerate() {
         if *end {
             let at = if k == 0 {
@@ -223,6 +218,46 @@ fn lay(maker: &mut Maker, name: &str, laid: &Laid) {
                 &rings[rings.len() - 1]
             };
             maker.cap(&own, at, k == 0);
+        }
+    }
+}
+
+fn deep(p: V3) -> V3 {
+    [p[0], p[1] - DEPTH, p[2]]
+}
+
+fn beneath(s: &Side) -> [V3; 3] {
+    let kerb = s.top[1] - s.edge[1];
+    let back = [s.back[0], s.back[1] - kerb, s.back[2]];
+    [deep(s.edge), deep(back), s.foot]
+}
+
+fn bottom(maker: &mut Maker, part: &str, laid: &Laid) {
+    let last = laid.rings.len() - 1;
+    let rows: Vec<Vec<u32>> = (laid.rings.iter().enumerate())
+        .map(|(k, p)| {
+            let [l, r] = p.sides;
+            let joins = (k == 0 && !laid.ends[0]) || (k == last && !laid.ends[1]);
+            let (left, right) = (beneath(&l), beneath(&r));
+            let row = match joins {
+                true => (right.into_iter().rev())
+                    .chain([deep(p.centre)])
+                    .chain(left)
+                    .collect(),
+                false => vec![r.foot, l.foot],
+            };
+            maker.row(Sheet::Under, row)
+        })
+        .collect();
+    for w in rows.windows(2) {
+        let (a, b) = (&w[0], &w[1]);
+        let face = maker.mesh.next_face();
+        let (from, to) = (a[0], b[b.len() - 1]);
+        for pair in b.windows(2) {
+            maker.tri(part, [from, pair[1], pair[0]], face);
+        }
+        for pair in a.windows(2) {
+            maker.tri(part, [to, pair[0], pair[1]], face);
         }
     }
 }
@@ -392,7 +427,7 @@ fn face(
 fn node(maker: &mut Maker, name: &str, node: &Node) -> Option<()> {
     let n = node.arms.len();
     let mut top: Vec<V3> = Vec::new();
-    let mut foot: Vec<V3> = Vec::new();
+    let part = format!("{name}.junction");
     for (k, corner) in node.corners.iter().enumerate() {
         beside(
             maker,
@@ -406,12 +441,20 @@ fn node(maker: &mut Maker, name: &str, node: &Node) -> Option<()> {
         );
         top.extend(corner.iter().map(|s| s.edge));
         top.push(node.arms[(k + 1) % n].cut_ring().profile.centre);
-        foot.extend(corner.iter().map(|s| s.foot));
+        let rows: Vec<Vec<u32>> = (corner.iter())
+            .map(|s| maker.row(Sheet::Under, beneath(s)))
+            .collect();
+        for w in rows.windows(2) {
+            for j in 0..2 {
+                let face = maker.mesh.next_face();
+                maker.tri(&part, [w[0][j + 1], w[1][j], w[0][j]], face);
+                maker.tri(&part, [w[0][j + 1], w[1][j + 1], w[1][j]], face);
+            }
+        }
     }
-    let part = format!("{name}.junction");
     let centre = face(maker, Sheet::Road, &part, &top, node.at, true)?;
-    let below = [centre[0], centre[1] - DEPTH, centre[2]];
-    face(maker, Sheet::Under, &part, &foot, below, false).map(|_| ())
+    let below: Vec<V3> = top.into_iter().map(deep).collect();
+    face(maker, Sheet::Under, &part, &below, deep(centre), false).map(|_| ())
 }
 
 impl Plan {
