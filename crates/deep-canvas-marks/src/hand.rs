@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use deep_canvas::show::JSON_EXACT_INTEGER;
 use deep_canvas_drawn::hand::{drifted, ruling, Drift, Hand, Ruling, EXACT};
 pub use deep_canvas_drawn::spec::Look;
 use serde_json::{Map, Value};
@@ -128,12 +129,12 @@ impl Pen<'_> {
 
     fn drifts(&self, hand: &Hand, key: &str) -> Vec<Drift> {
         let wobble = Drift {
-            seed: self.seed,
+            seed: self.seed & JSON_EXACT_INTEGER,
             key: key.to_string(),
             reach: hand.wobble * self.zoom,
         };
         let boil = self.boil.as_ref().map(|(boil, k)| Drift {
-            seed: boil.seed,
+            seed: boil.seed & JSON_EXACT_INTEGER,
             key: format!("{key}/{k}"),
             reach: boil.amount_px * self.zoom,
         });
@@ -315,6 +316,8 @@ pub fn live(
 mod tests {
     use serde_json::json;
 
+    use deep_canvas::show::{stamp, Writer, WriterKind};
+
     use super::*;
     use crate::drawn::{read_look, through};
     use crate::scene::{self, Record, Type};
@@ -406,6 +409,35 @@ mod tests {
         });
         let exact = rect([350.0, 60.0, 120.0, 80.0], 0.0);
         assert_eq!(fills.collect::<Vec<_>>(), [exact]);
+    }
+
+    #[test]
+    fn a_page_keeps_its_hand_when_it_is_presented() {
+        let look = look(pencil(), Value::Null);
+        let mut payload = page();
+        payload.remove("layers");
+        for item in payload["items"]
+            .as_object_mut()
+            .expect("items")
+            .values_mut()
+        {
+            item.as_object_mut().expect("an item").remove("layer");
+        }
+        let writer = Writer {
+            kind: WriterKind::Agent,
+            id: "t1".into(),
+        };
+        let doc = "01jb501e0000000000000000001";
+        let stored = stamp(Value::Object(payload), doc, &writer, "Agent").expect("a document");
+        let house = |doc: &Map<String, Value>| {
+            let mut frame = undressed(&look, None);
+            draw_at(&mut frame, &look, doc, 0);
+            strokes(&frame, "house")
+        };
+        assert_eq!(
+            house(&page()),
+            house(stored.as_object().expect("an object"))
+        );
     }
 
     #[test]
