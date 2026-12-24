@@ -265,6 +265,16 @@ pub(crate) fn agree(item: &Item, b: &Behave, rec: &Record, steps: i64) -> Result
     Ok(json!({"verdict": if fails.is_empty() { "PASS" } else { "FAIL" }, "fails": fails}))
 }
 
+pub(crate) fn put(out: &mut Map<String, Value>, id: &str, rule: &str, v: Value) {
+    let e = out
+        .entry(id.to_string())
+        .or_insert_with(|| json!({"rules": {}}));
+    if !e.get("rules").is_some_and(Value::is_object) {
+        e["rules"] = json!({});
+    }
+    e["rules"][rule] = v;
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn judge(
     piece: &Rc<Piece>,
@@ -286,15 +296,7 @@ pub(crate) fn judge(
                 .map(|b| b.map(|b| (i, b)))
         })
         .collect::<Result<_, _>>()?;
-    let mut put = |id: &str, rule: &str, v: Value| {
-        let e = out
-            .entry(id.to_string())
-            .or_insert_with(|| json!({"rules": {}}));
-        if !e.get("rules").is_some_and(Value::is_object) {
-            e["rules"] = json!({});
-        }
-        e["rules"][rule] = v;
-    };
+    let mut put = |id: &str, rule: &str, v: Value| put(out, id, rule, v);
     if let Some(params) = rules.get("behave.reach") {
         let judged: Vec<(usize, &Behave)> = declared.iter().map(|(i, b)| (*i, b)).collect();
         for ((i, _), v) in judged
