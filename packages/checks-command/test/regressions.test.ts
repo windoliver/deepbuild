@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import fc from 'fast-check';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { openAsks } from '../../asks/src/index.js';
 import type { CheckSpec } from '../../conformance/src/index.js';
 import { openRecord, type RecordStore } from '../../record/src/index.js';
@@ -103,11 +103,12 @@ test('leaves a child', () => {
     const output = await printed();
     const inspector = new Session();
     inspector.connect();
-    await vi.waitFor(() => {
+    for (let collected = 0; collected < 20 && output.deref(); collected++) {
+      await new Promise(setImmediate);
       inspector.post('HeapProfiler.collectGarbage');
-      expect(output.deref() === undefined, 'the output is let go').toBe(true);
-    }, 10_000);
+    }
     inspector.disconnect();
+    expect(output.deref() === undefined, 'the output is let go').toBe(true);
   }, 60_000);
 
   it('a test named by the credential alone, no longer than the value, is scrubbed from the attempts and failures', async () => {

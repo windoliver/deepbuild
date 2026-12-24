@@ -229,8 +229,6 @@ async function listedIn(checkout: string, files: { file: string; tool: Listing['
   return listed;
 }
 
-const intoChunks = (chunks: { stdout: Buffer[]; stderr: Buffer[] }) => ({ stdout: (c: Buffer) => chunks.stdout.push(c), stderr: (c: Buffer) => chunks.stderr.push(c) });
-
 /** Runs one command check. */
 export async function runCommandCheck(check: CommandCheck): Promise<CommandRun> {
   return (await runOnce(check, 0)).run;
@@ -364,7 +362,7 @@ async function runOnce(check: CommandCheck, clock: number): Promise<{ run: Comma
       run, argv: ['/bin/sh', '-c', spec.runner], cwd: checkout, env, inherit: false, awake: true, ...(check.outside ? { own_sandbox: true } : {}),
       // Its checkout and its temp folder are its own; it reads the Node it runs on, the programs it names and the runner's loaders.
       grant: { read: [NODE_INSTALL, ...tools().map(([, real]) => installOf(real)), CHECK_RUNTIME, RUNTIME, ...roots], write: [checkout, temp], ...(check.hosts?.length ? { hosts: check.hosts } : {}) },
-      output: intoChunks(chunks),
+      output: { stdout: (c) => chunks.stdout.push(c), stderr: (c) => chunks.stderr.push(c) },
     });
     // The deadline, or the hub going down, stops the run's process group through host@1, once its tool has had a
     // moment to report the tests that ended.
@@ -429,10 +427,8 @@ async function runOnce(check: CommandCheck, clock: number): Promise<{ run: Comma
       failures: r.failures.map((f) => ({ ...f, test: scrub(f.test), message: scrub(f.message), stack: f.stack === null ? null : scrub(f.stack) })),
     });
     const done = (outcome: RunOutcome, rest: Partial<CommandRun>, ran: Ran[]): { run: CommandRun; ran: Ran[] } => ({ run: scrubbed(result(outcome, rest)), ran });
-    // Taken out of `chunks`, which the host's record of the run holds while it keeps the run answerable: the output
-    // stays with this run's record alone (#2652).
-    const stdout = scrub(Buffer.concat(chunks.stdout.splice(0)).toString('utf8'));
-    const stderr = scrub(Buffer.concat(chunks.stderr.splice(0)).toString('utf8'));
+    const stdout = scrub(Buffer.concat(chunks.stdout).toString('utf8'));
+    const stderr = scrub(Buffer.concat(chunks.stderr).toString('utf8'));
     const output = { stdout, stderr, sha256: { stdout: sha256(stdout), stderr: sha256(stderr) } };
     const limited = exit?.limit ? [`stopped at its ${exit.limit.limit} of ${exit.limit.max} MiB${exit.limit.reading === undefined ? '' : `, reading ${exit.limit.reading.toFixed(1)} MiB`}`] : [];
     await stopping;

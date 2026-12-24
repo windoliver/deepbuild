@@ -15,13 +15,13 @@
 import { expectedMs } from './expected-ms.js';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
-import { baseProof, claimVerdict, ownChanges, ownRead, OverBudget, setAsideUnderLoad, type DeclaredSurface, type JudgeFault, type RecordedRun, type Silenced, type TempCheckout } from '@deepbuild/gate';
+import { baseProof, claimVerdict, errorIn, ownChanges, ownRead, OverBudget, setAsideUnderLoad, type DeclaredSurface, type JudgeFault, type RecordedRun, type Silenced, type TempCheckout } from '@deepbuild/gate';
 import { sha256Hex } from '@deepbuild/contracts';
 import { ulid } from '@deepbuild/record';
 import { moreRuns, type BaseResult, type RunOutcome, type Verdict } from '@deepbuild/verdicts';
 import { SLOT_WAIT } from '@deepbuild/readings';
 import { plantedKeeps } from './plant.js';
-import { shownOf } from './shown-output.js';
+import { ownCopy, shownOf } from './shown-output.js';
 import { changesOf, type Changes } from './claim-changes.js';
 import type { Claim, ClaimCheck, DefinitionState, Entry, Standing, StatePin, StopRequest } from './claim-types.js';
 import { contents, EMPTY, installsOf, keptRecord, keyId, keyPaths, keyRows, missingRun, namesOf, plain, repoOf, sawOnlyOwnFiles, SharedRuns, stemOf, withheld, type Group, type KeptRow, type KeyFacts, type Source } from './shared-runs.js';
@@ -35,7 +35,7 @@ import { admitOn, CLASS_MB, cleanPeak, CLEAN_RUNS, KeyHistory, type Admission } 
 import { digestsOf, type Spent, type Variant } from './variants.js';
 import { afterSleep, sleptReason, type GateOptions, type RunKey } from './gate-options.js';
 import { SlowQueue } from './slow-queue.js';
-import { bareOf, knownFailures, listed, unsilence } from './unsilenced.js';
+import { bareOf, foundIn, knownFailures, listed, unsilence } from './unsilenced.js';
 
 export type { ClaimCheck, DefinitionState, StatePin } from './claim-types.js';
 export type { GateOptions, RunKey, Surface } from './gate-options.js';
@@ -171,9 +171,11 @@ export class GateRunner {
       const base = [...this.claims.values()].some((list) => list.some((c) => [...c.entries.values()].some((e) => e.base === run)));
       record = { ...record, mask: null, ...(base ? { outcome: record.failures.length ? 'failed' : 'passed' } : { outcome: 'passed', failures: [] }) };
     }
+    for (const { bare } of [...this.claims.values()].flat().flatMap((c) => [...c.entries.values()])) if (bare?.run === run) bare.found = foundIn(bare, record);
     // The verdict engine reads the output's digests, and a send-back the tail outputOf shows: the rest is the store's.
     this.records.set(run, { ...record, output: { stdout: shownOf(record.output, this.o.plant), stderr: '', sha256: record.output.sha256 }, ...(record.reading ? { reading: { sha256: record.reading.sha256, quote: record.reading.quote } } : {}),
       ...(record.cause ? { cause: record.cause.cause === 'signal' ? { cause: 'signal' as const, key: record.cause.key } : { cause: record.cause.cause } } : {}) });
+    this.records.get(run)!.failures = ownCopy(record.failures.map((f) => ({ ...f, stack: errorIn(f.stack) })));
     this.recent.add(run);
     for (const oldest of this.recent) { if (this.recent.size <= RECORDS_KEPT) break; this.recent.delete(oldest); this.unkeep(oldest); }
     return record;
