@@ -210,3 +210,16 @@ its 50 ms.
     Tests 2 passed (2)
     Start at 22:46:45
     Duration 10.18s (tests 99%)
+
+Run again and again on December 23 and 24, main and the pushed code side by side, to see how often each judges on a busy Mac.
+From 23:50 three sessions of this Mac were compiling. A test that judged passed: none failed, on main or here.
+  39-redraft-1223, at a load of 123 to 454: main judged in 21 of 24, here judged in 22 of 24
+  84-redraft-1223-a, at a load of 123 to 454: main judged in 4 of 8, here judged in 6 of 8
+  84-redraft-1223-b, at a load of 123 to 454: main judged in 8 of 8, here judged in 8 of 8
+  2120-redraft-1223-a, at a load of 65 to 105: main judged in 20 of 20, here judged in 20 of 20
+  2120-redraft-1223-b, at a load of 65 to 105: main judged in 2 of 2, here judged in 4 of 4
+  2120-redraft-1223-b, at a load of 123 to 454: main judged in 11 of 18, here judged in 9 of 16
+The other 25 say INCONCLUSIVE: 20 because the hook had not written the call to disk within its 50 ms, and 5 of 39's because
+the hub's answer came after the hook had stopped waiting. In both the call is let through, so there is nothing to judge.
+Just before these, all seven suites ran once here on the pushed code: 17 of their 18 tests passed, and one of
+2120-redraft-1223-a was INCONCLUSIVE for the first reason, at a load of 65. The lanes run these suites alone.

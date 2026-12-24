@@ -10,10 +10,10 @@ loop, guess or pay tokens for nothing.
 ## Outcome
 
 - **Every fix has now been compiled and run on the code merged with main.** The last 17 had not when the pull request
-  opened. All 68 TypeScript test files this change adds or edits ran on the final code. Of their 679 tests 662 pass, 15
+  opened. All 70 TypeScript test files this change adds or edits ran on the final code. Of their 710 tests 693 pass, 15
   need pytest, pnpm or Go, which this Mac doesn't have, and two fail on main too. The app's own tests pass, but for two
   that fail on main. What could not be judged is named under
-  [the last part of Verification](#the-proof-on-the-code-merged-with-main).
+  [the last parts of Verification](#the-proof-on-the-code-merged-with-main).
 - **Fewer questions reach a person, and a late yes counts.** Nobody is asked about a key a tool printed, a step
   their own request covers, or a second approval where the merge is one. A yes that comes after the deadline now works
   for plug-in permissions, model calls, typed requests and paused runs too. And when you settle what done means after
@@ -47,8 +47,13 @@ loop, guess or pay tokens for nothing.
   come, a name every session of a run shared, and five more. Two readers who then saw only the change found 14 more, and
   17 when they tried to break those fixes. Two new readers found 17 in those, and running them found three. All are
   fixed, and the four stories were filmed again on the final build.
-- **The hub lets go of what a check printed.** Main keeps the whole output of the last 64 runs in memory. The old suite
-  that would have told had stopped working, and nobody had noticed. Put right in a copy, it found this.
+- **The hub lets go of what a check printed.** Main keeps the whole output of its 64 newest runs in memory, and twice
+  where the check failed. After 24 checks of 8 MB it holds 257 MB, and this change 64. The old suite that would have
+  told had stopped working, and nobody had noticed.
+- **Four blind suites that judged nothing on main do again.** Seven jobs that never saw this change wrote them afresh.
+  Each new test passes here, and each catches its wrong program. They also found two faults this change had brought in.
+  An agent that offered to deploy, publish or delete something was told to go ahead, on the word that the call would be
+  held, which it often isn't. And my first memory fix covered only checks that pass. Both are fixed.
 - **Last round's two unproven fixes have run, and hold.** The one failure was in a stand-in agent, not in them.
 - **The largest gap is still open.** On this Mac DeepBuild would only watch, because it doesn't know the installed agent
   versions (#3538). See the first line under "What is still open".
@@ -65,7 +70,8 @@ loop, guess or pay tokens for nothing.
 | Words on the 81 question cards | 3,500 | 3,416 |
 | Lines on them | 561 | 518 |
 | Cards that say "public: no" | 43 | 0 |
-| What the hub's memory grows by at a check that prints 8 MB | 7.9 MB | 70 KB |
+| What the hub's memory grows by at a check that prints 8 MB and passes | 8.0 MB | 4 KB at most |
+| The same when the check fails | 16.0 MB | 4 KB at most |
 | Words on 113 pages and states | 1,824 | 1,814 |
 | The two tool lists an agent loads, characters | 46,951 | 47,009 |
 
@@ -276,10 +282,19 @@ each has a test that fails without its fix. A star marks the same as above.
 | \* Of two claims made in one millisecond the wrong one could count as the newer, and a question then no longer held the agent. | The record's own order decides. | `hub/gate-record.ts` |
 
 An old suite found one more, and it is main's. 2652 has read BLOCKED since the hub began to relaunch itself. Put right
-in a copy, it showed that the hub kept the whole output of its 64 newest runs in memory: 7.9 MB more after each check
-that prints 8 MB. Now only the last 2,000 characters stay, as #2652 meant. The same reading is 70 KB here, 6 KB over
-that suite's limit, and it isn't the output: a check that prints 100 bytes leaves 50 to 70 KB as well. The fix is in
-`checks-command/index.ts`.
+in a copy, it showed that the hub kept the whole output of its 64 newest runs in memory. I first fixed that in
+`checks-command/index.ts`, and it covered only checks that pass. The
+[redrafts of that suite](#the-blind-suites-written-again) showed the rest. Main holds the text in three places, and this
+change lets go of each:
+
+- The host's record of a run held the run's process, and with it whatever read its output (`supervisor.ts`). It holds
+  neither now.
+- A timer that closes a run's pipes held the same for a second after each run. It ends with the run.
+- A failed check's output was kept again as its failure's stack (`gate-runner.ts`). Only the kind of error stays, which
+  is all the hub reads later. What a silencing directive hid is read before the cut (`unsilenced.ts`).
+
+A check that prints 8 MB now leaves 1 to 4 KB, as one that prints nothing does. After 24 of them in a row main's hub
+holds 257 MB, up from 63, and this one 63.6 MB, up from 63.0.
 
 ## Rules this changes
 
@@ -331,6 +346,12 @@ refuse.
 6. A failure main already had still starts no fix, `wiki.question` still offers no "no", Pause still does nothing
    (#2023), and Numbers, Index and Document are still empty pages (#2000, #1096, #1034). Each has its own issue or needs
    its own design.
+7. May the new blind test of 39's permission requests replace the old one? The old one was BLOCKED in 12 of 40 runs on
+   main. The design lets two new drafts that pass settle that without you, but this criterion had been written again
+   once before, so it gets one and no second. Until you say, the lanes run both.
+8. 48 more blind test files judge little or nothing on main, 46 of them because they approve no checks. They are listed
+   under [Other blind suites stuck for the same reasons](#other-blind-suites-stuck-for-the-same-reasons). Writing them
+   again is a task of its own.
 
 **Left as they are, each pinned by the design, an older test or an ADR**
 
@@ -356,6 +377,8 @@ refuse.
   drafts nothing until you have taken it out yourself.
 - A click on a notification was played through the app's own handler, not by macOS. macOS drops a notification once you
   click it, so a click that starts the app opens its session's newest open question, and that can be a newer one.
+- After a yes to an offer to dispatch a workflow, or to delete something in a cloud, a cluster or a database, the call
+  itself asks you once more, with the exact command. Main does the same.
 - Once a setting picked in ⌘K is sent, the words you were writing are back in the box, and a second Return sends them.
 
 ## How it was measured
@@ -408,7 +431,8 @@ copy to see whose failure it was, or because load had cut it short, which is sai
 
 - 323 AC3, AC7, AC10, AC12 and AC13, 325 AC3, AC4, AC6 and AC9's wrong program, 1716's two, and 2402's `43eeba91`. Since
   Dec 10 main holds a stop only where a person approved the checks, and these suites are older and approve none. On
-  copies that approve them first, 1716 and 325 AC3, AC4 and AC6 pass on both trees. The rest fail on both.
+  copies that approve them first, 1716 and 325 AC3, AC4 and AC6 pass on both trees. What stops the rest is under
+  [Other blind suites stuck for the same reasons](#other-blind-suites-stuck-for-the-same-reasons).
 - 39 `lanes`, all six. 39 `session` AC2 fails here, and stands on main's own nightly list.
 - `hub`: `loop-starters` (two of three), `dead-ends-race` (both), `rules-hot-path` (one of two), `waits-hub` (one of
   two) and `wiki` (one of seven).
@@ -665,10 +689,9 @@ to 20:57, at a load of 12 to 663, on a copy of this branch with main at `f84b4ab
   secret scrubber ([ADR 0116](../docs/adr/0116-a-scrubber-that-gives-no-answer-is-given-up-on.md)), and the tests run
   the scrubber's slow debug build, so the prompt misses the hook's 20 ms and is let through. With the optimized build an
   install has, the second hook was answered in four starts of four. The two suites also approve no checks, and since Dec
-  10 main holds a stop only where a person did. Copies that wait a moment and approve the checks first pass, here and on
-  main. 2652 `ac1` and `ac3` ask the inspector of a process that is gone, since the hub now relaunches itself, and `ac2`
-  approves no checks. Put right in a copy, `ac2` and `ac3` pass here and on main, and `ac1` found the hub keeping what
-  checks print, told under the last table.
+  10 main holds a stop only where a person did. 2652 `ac1` and `ac3` ask the inspector of a process that is gone, since
+  the hub now relaunches itself, and `ac2` approves no checks. All of these are
+  [written again](#the-blind-suites-written-again).
 - **The listing past 512 MB passes,** twice beside main's, in 24 to 25 of its 30 seconds.
 - **INCONCLUSIVE:** the planted half of 5167 `budget`, whose real half passes. It counts only at a load under 18.
 - **The film again.** The four stories were played on the final build, and every picture in the pull request is from it.
@@ -677,13 +700,118 @@ to 20:57, at a load of 12 to 663, on a copy of this branch with main at `f84b4ab
   that build nothing, 40 pass and eight name only files this change doesn't touch. `repo-rules` finds no secret and no
   private path. It names one V8 flag in main's `startup-memory.test.ts`, which main has since put right.
 
+### The blind suites, written again
+
+Asked for at 21:06 on December 23. Four blind suites of closed issues no longer judged anything on main. A blind suite is
+never edited here, so each criterion went to fresh jobs. A job saw the issue, the design sections it links, the base
+commit and why the old test can't judge. It saw nothing of this change or of what the code does now. The design lets two
+new drafts that pass decide against an old test, so each criterion but one got two. What the jobs were told is in
+[redraft-1223-brief.md](../docs/evidence/6334/redraft-1223-brief.md), and every run is in
+[redraft-1223-runs.txt](../docs/evidence/6334/redraft-1223-runs.txt).
+
+| Criterion | Why the old test couldn't judge | The new tests on main | Here | Their wrong programs |
+|---|---|---|---|---|
+| 2652 AC1: under 64 KB stays after a check that prints 8 MB | It asks a process that is gone | Both fail, as they should: 8.0 MB stays, and 16.0 MB if the check fails | Both pass | Caught |
+| 2652 AC2: `outputOf` gives the last 2,000 characters | It approves no checks | Both pass | Both pass | Caught |
+| 2652 AC3: 3,000 kept runs take under 20 MB | It asks a process that is gone | Both pass | Both pass | Caught |
+| 84 AC8: an offer that needs you is never answered "proceed" | It approves no checks, and its prompt comes too early | Both pass | Both pass | Caught |
+| 2120 AC3: an offer to commit waits where a rule file reserves commits | The same | Both pass | Both pass | Caught |
+| 39 AC13: a Codex permission request and your saved decisions | It asks too early: BLOCKED in 12 of 40 runs | Passes | Passes | Caught |
+
+- **The limit of 2652 AC1 needs no loosening.** The old suite read 50 to 70 KB after any check at all. That is a run's
+  own records on a hub that has run only a few, not the output. The second draft runs 70 checks first, so that a new
+  run's records take an old one's place. Then a check that prints 8 MB leaves 1 to 4 KB. The first draft reads a hub's
+  first runs, with one-line checks in between. Those leave 42 to 106 KB on main and 3 to 62 KB here, so of the two it
+  has the narrower margin.
+- **Both drafts for 84 failed here at first, and were right.** This change had stopped asking you about an offer to
+  dispatch or delete. It told the agent to run the call, since the call would be held there. The hook does hold
+  `gh workflow run`, and a delete in a cloud, a cluster or a database. But the same rule sorts an offer to deploy or
+  publish, and nothing holds an `npm publish` or an `rm` of files. That was in this pull request from its first commit.
+  Now each of them asks you, as on main.
+- **On a very busy Mac 39's, 84's and 2120's can't always judge, and say so.** I ran them again and again, on main and
+  here side by side. At a load of 65 to 105 all 46 tests judged. At 123 to 454, with three sessions compiling, 89 of 114
+  did, 44 of 58 on main and 45 of 56 here. The other 25 came out INCONCLUSIVE, because the hub or the disk was too late
+  for the hook, which then lets the call through. No test failed. One was INCONCLUSIVE at a load of 65 just before.
+- **Retired:** 2652 `ac1`, `ac2` and `ac3`, 84 `sort` on offers to commit, and 2120 `commit-offer`. The files stay. The
+  lanes run the new drafts in their place (`scripts/lanes-lists.mjs`), and merging this approves that.
+- **39's old test stays until you say.** Its criterion had been written again once before, and a test may be written
+  again twice at most. So it gets one new draft and not the two that would decide it.
+- **All the test files ran again on the final code,** 69 of them side by side from 23:16 to 23:24, at a load of 51 to
+  184. Of 708 tests 690 passed. Fifteen need pytest, pnpm or Go, and two are main's, as before. The last was this
+  change's own: a test that takes 10 seconds, with a limit of 5. I had only ever run it with a longer limit. The wait
+  behind it is fixed, as the last row below says. The five test files that fix can reach ran again, and their 115 tests
+  pass, as do 2855 `ac5` and `ac6` and `plugin` of 3458's redraft, the blind tests that list a server's tools.
+- **The app's inner tests ran again with the last fix, the list's,** and 264 of 265 pass, its own among them. The one
+  that fails is the height map test that loses a race with its neighbours now and then, as it does on main. Alone it
+  passes on the same build.
+- **Filmed before and after.** Three agents each end on an offer: to publish the package, to land the change on main, and
+  to commit against a rule file. As this change stood that evening, each was told to go ahead and nothing showed under
+  "Needs you". Now each waits there for "Go ahead" or "Hold it". Then 24 checks print 8 MB each: main's hub grows from
+  63 to 257 MB, and this one stays at 64. The hub, the checks, git and the app's code are real, and the agents are
+  played. The offers were filmed again on the final code, once the first pictures had shown a stray quote in the list.
+  The Mac was too busy for the hook's 50 ms in seven tries, so that take ran with a hook that waits up to 5 seconds. The
+  memory figures are from the build before the last three edits, which don't touch them.
+
+What came to light here, each with a test that failed first. The drafts found the first four, running every test file
+again the sixth, and the pictures of the fix the other two. A star marks a fault this change had brought in.
+
+| Before the fix | Now | Where |
+|---|---|---|
+| \* An offer to deploy, publish, dispatch or delete was answered "run the call itself, it is held there". | It asks you, as on main. | `hub/holds.ts` |
+| An offer that named its step in other words was answered "proceed": "land it on main", "put this up for review", "put this on GitHub", "kick off the nightly job", "check this in", "save this as a new revision". | It asks you. The rule still reads words, so another wording can slip by. | `hub/questions.ts` |
+| An offer to commit was answered "proceed" where the rule against it stood in `.claude/rules`, `.cursor/rules` or one of Copilot's files. The rules page read those, and this didn't. | It asks you. | `hub/questions.ts`, `rules.ts` |
+| \* The memory fix let go of what a check printed only if the check passed, and then a second late. | It is let go at once, whatever the result. | `supervisor.ts`, `hub/gate-runner.ts` |
+| The question about an offer to publish or deploy answered with "Dispatch it", as on main, and every offer's question had the line "diff: what the offered step touches". | The answers are "Go ahead" and "Hold it", and the line is gone. | `hub/holds.ts` |
+| A tool server that ends right away held up its session's tool lists for 10 seconds, and the question about it said "no tool list within 10 s". \* The test this change added for a plug-in's server took as long, and failed at the usual limit of 5 seconds. | It counts as unread at once, "it ended with exit 1 before it listed its tools". | `hub/mcp-servers.ts` |
+| With two offers open, their short names in the list kept the closing mark of a quote whose start was cut: `commit this?"`. Main does this too. | The mark goes with its other half. | `deep-app/list.rs` |
+
+### Other blind suites stuck for the same reasons
+
+Listed as asked, and none of them is written again here. I looked in two places: in the 140 test files a search found
+where a hub starts, a turn ends and nobody approves a check, and among the tests this Mac's watch of main lists as red
+for want of a hold. The 76 files that expect a stop to be held or sent back ran on main's head. What failed there or
+didn't end ran again on a copy of main in which every repo's checks count as approved. Every run is in
+[stuck-suites.txt](../docs/evidence/6334/stuck-suites.txt).
+
+**Stuck because nobody approved the checks**
+
+- **61 tests in 32 files fail on main and pass once the checks are approved:** 33 `bootstrap` and `seeded`; 39 `lanes`;
+  67 `outside`, and `loop` of its redraft 1812; 82 `answers`, `completion`, `honest`, `judged` and `nowork`; 83 `line`,
+  and `goldens` of its redraft 669; 84 `reach/replay`, `reach/switch`, `reach/tasks`, `sort/budgets`, `sort/proceed`,
+  `sort/ride` and `sort/stillopen`; 323 `final-message`; 324 `figure`; 325 `rerun`, `stalled`, `switch` and `waiting`;
+  345 `pulls`; `fast` of 567's redraft 1715; 965 `cron`; 1537 `review`; 2065 `restart`; 2402 `set-aside`; and 3562
+  `reply`.
+- **7 tests get further once approved, and then stop at something else:** 324 `size` and `unreached`, where the second
+  stop raises no question of taste; 325 `release`, whose release check doesn't run, and the wrong program of `waiting`;
+  84 `sort/sendback`, since main holds a pull request 10 seconds after your yes, and `reach/switch`; and 33 `budget`,
+  which then skipped itself for the load.
+- **9 files wait for a hold that never comes,** and I saw none of them end on main: 965 `background`, `grace`, `loops`
+  and `starts`, and `starts` of its redraft, each stopped after 8 minutes, and the four of 1522 `hub`, which wait 15
+  minutes at every stop. Once approved they end and pass, but for two tests of the older `starts`: main now asks you
+  before a pull request that no request names.
+- 82 `status`, and `status` of its redraft 2615b, were stuck the same way. Main's own list retired them already.
+
+**Stuck because they ask the first `ws://` address, whose process is gone:** 2655 `history` and `start`, through
+`inspectorUrl` in its `lib.mjs`. 3439 and `benchmarks/hub-churn.mjs` take the last address and are fine.
+
+**Not stuck**
+
+- 11 files pass on main as they are: 82 `pr`, 84 `reach/codex`, 85 `hub/held`, 120 `overrun` and `start`, 323
+  `definition`, `review` of its redraft 2171, 345 `replies`, `harness` of 567's redraft, 1527 `spend` and 1862 `rounds`.
+- 2064 `gate`, `passed` and `record` pass on main too, slowly: each test first waits 150 seconds for a hold that never
+  comes. Once approved, each takes a few seconds.
+- 20 tests in 11 files are red on main for a reason of their own, approved or not. The evidence file names each.
+- Five files told me nothing: 1460 `cli` is BLOCKED in its own set-up, 1716 `floor` doesn't end within 8 minutes either
+  way, and 67 `loop`, 84 `guard/head-commit` and `sort/queued` skip every test.
+
 ## For whoever merges this
 
 - Suite 2403 compares every English page with the merge base byte for byte. It fails on any change to the app's words,
   and passes again once merged.
-- It is over the 400 lines this repo sets for one change. Next to main, without this report and its list of pictures, it
-  is 223 files, 7,978 lines added and 1,185 removed. 5,309 of the added lines are tests. It has 33 new files: 24 test
-  files and a helper for them, two source files and six decision records. It can be split along the tables above. The
+- It is over the 400 lines this repo sets for one change. Next to main, without this report, its evidence and the seven
+  redrafts, it is 232 files, 8,137 lines added and 1,228 removed. 5,413 of the added lines are tests. It has 33 new
+  files: 24 test files and a helper for them, two source files and six decision records. The redrafts are 65 more, with
+  2,008 lines, all in `tests/acceptance`. It can be split along the tables above. The
   gate rules are one part to look at alone: `gate/src/{floor,open}.ts`,
   `hub/src/{open-items,stop-judging,gate-record}.ts` and their tests. The work run that lands its work is another:
   `work.ts`, `landing.ts`, `starts.ts`, `forge-port.ts`, `intake.ts` and `goesOn` in `session-state.ts`, all in
@@ -698,9 +826,11 @@ to 20:57, at a load of 12 to 663, on a copy of this branch with main at `f84b4ab
   `landing-send-back`, `work-settles` and `github/test/trusted`.
 - The token after a restart is `open` and `over` in `starts.ts`, with `starts-kept`. The late definition is `placed` and
   `awaitsLock` in `gate-runner.ts`, with three tests in `late-fast-lane`.
-- 82 of the planted programs in `scripts/whole-file-twins.json`, from 35 blind suites, are whole copies of a file this
-  change edits. All of them had already drifted from main's file. The 270 lines that one-line plants look for in those
-  files are all still there.
+- Merging takes five old acceptance files out of the lanes, for the redrafts named above
+  (`scripts/lanes-lists.mjs`). None of the five judges anything on main.
+- 116 of the planted programs in `scripts/whole-file-twins.json`, from 39 blind suites, are whole copies of a file this
+  change edits. All of them had already drifted from main's file, each by 30 lines or more but one. Of the 307 one-line
+  plants for those files, this change breaks none, and 32 no longer fit main's file either.
 - The six decisions are 0123, 0124, 0135, 0136, 0141 and 0142. Main has 0121, 0122, 0125, 0127 to 0129,
   0131 to 0133 and 0140, and open pull requests and other checkouts here use some of the rest. Look again before you
   merge.
