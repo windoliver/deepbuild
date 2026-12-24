@@ -55,6 +55,7 @@ const MOST_SPLITS: u32 = 128u;
 const LEAST_FACING: f32 = 0.1;
 const LARGEST_BELOW_ONE: f32 = 0.99999994;
 const PUSH_STEP: f32 = 2.384e-7;
+const PAST_ROUNDING: f32 = 1.002;
 
 @group(0) @binding(0) var depth_t: texture_depth_2d;
 @group(0) @binding(1) var normal_t: texture_2d<f32>;
@@ -87,7 +88,7 @@ fn world_at(p: vec2<i32>, d: f32) -> vec3<f32> {
 }
 
 fn stood(p: vec2<i32>, d: f32, told: vec3<f32>) -> vec3<f32> {
-    return world_at(p, d + d * (dot(told, told) - 1.0) * PUSH_STEP);
+    return world_at(p, d + d * (dot(told, told) * PAST_ROUNDING - 1.0) * PUSH_STEP);
 }
 
 fn leaving(p: vec3<f32>, n: vec3<f32>) -> vec3<f32> {

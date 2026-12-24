@@ -815,36 +815,39 @@ fn a_lone_floor_takes_no_traced_shadow_from_itself_however_wide_the_view() {
     let gpu = tracing_gpu();
     let device = gpu.device();
     let mut wrong = Vec::new();
-    for (width, far) in [(4.0, 100.0), (1000.0, 5000.0), (4000.0, 50_000.0)] {
-        for specks in [0, 40] {
-            let away = far / 8f64.sqrt();
-            let mut items = json!({
-                "cam": {"kind": "camera@1", "params": {"projection": "orthographic", "position": [0, away, away], "target": [0, 0, 0],
-                    "view_width": width, "near": 0.05, "far": far}},
-                "grey": of(&json!({"base_color": [0.5, 0.5, 0.5, 1], "roughness": 0.5}), &json!({})),
-                "the-floor": {"kind": "mark.box@1", "params": {"size": [4.0 * width, 0.1 * width, 4.0 * width]}, "at": {"pos": [0, -0.05 * width, 0]}, "material": "grey"},
-            });
-            for k in 0..specks {
-                items[format!("speck{k:02}")] = json!({"kind": "mark.box@1", "params": {"size": [0.001 * width, 0.001 * width, 0.001 * width]},
-                    "at": {"pos": [1.9 * width, 0.0005 * width, -1.9 * width]}, "material": "grey"});
-            }
-            let [plain, traced] = ["off", "auto"].map(|rays| {
-                let sun = json!({"sun": {"kind": "light.sun@1", "params": {"illuminance": PI, "shadow": rays == "auto"}, "at": {"rot": [-15, 25, 0]}}});
-                let doc = scene([320, 160], width, &[&in_a_white_room(), &sun, &items]);
-                frame(&device, &with_rays(doc, &["shadows", "ao", "reflections"], rays), None)
-            });
-            let greens = || plain.iter().zip(&traced).skip(1).step_by(4);
-            let off = greens()
-                .filter(|(lit, drawn)| lit.abs_diff(**drawn) > 1)
-                .count();
-            let darkest = greens().map(|(_, drawn)| drawn).min();
-            if off > 0 || plain[1] < 100 {
-                wrong.push(format!(
-                    "in a view {width} m wide, with {specks} parts pushing the floor back, {off} of 51200 pixels are off, and the darkest reads {} where {} is right",
-                    darkest.expect("a pixel"),
-                    plain[1]
-                ));
-            }
+    for (width, far, up, specks) in [
+        (4.0, 100.0, 45f64, 1000),
+        (250.0, 2500.0, 4.0, 0),
+        (1000.0, 5000.0, 45.0, 0),
+        (4000.0, 50_000.0, 45.0, 40),
+    ] {
+        let (rise, away) = up.to_radians().sin_cos();
+        let mut items = json!({
+            "cam": {"kind": "camera@1", "params": {"projection": "orthographic", "position": [0, 0.5 * far * rise, 0.5 * far * away], "target": [0, 0, 0],
+                "view_width": width, "near": 0.05, "far": far}},
+            "grey": of(&json!({"base_color": [0.5, 0.5, 0.5, 1], "roughness": 0.5}), &json!({})),
+            "the-floor": {"kind": "mark.box@1", "params": {"size": [4.0 * width, 0.1 * width, 4.0 * width]}, "at": {"pos": [0, -0.05 * width, 0]}, "material": "grey"},
+        });
+        for k in 0..specks {
+            items[format!("speck{k:03}")] = json!({"kind": "mark.box@1", "params": {"size": [0.001 * width, 0.001 * width, 0.001 * width]},
+                "at": {"pos": [1.9 * width, 0.0005 * width, -1.9 * width]}, "material": "grey"});
+        }
+        let [plain, traced] = ["off", "auto"].map(|rays| {
+            let sun = json!({"sun": {"kind": "light.sun@1", "params": {"illuminance": PI, "shadow": rays == "auto"}, "at": {"rot": [-15, 25, 0]}}});
+            let doc = scene([320, 160], width, &[&in_a_white_room(), &sun, &items]);
+            frame(&device, &with_rays(doc, &["shadows", "ao", "reflections"], rays), None)
+        });
+        let greens = || plain.iter().zip(&traced).skip(1).step_by(4);
+        let off = greens()
+            .filter(|(lit, drawn)| lit.abs_diff(**drawn) > 1)
+            .count();
+        let darkest = greens().map(|(_, drawn)| drawn).min();
+        if off > 0 || plain[1] < 100 {
+            wrong.push(format!(
+                "in a view {width} m wide from {up} degrees up, with {specks} parts pushing the floor back, {off} of 51200 pixels are off, and the darkest reads {} where {} is right",
+                darkest.expect("a pixel"),
+                plain[1]
+            ));
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));

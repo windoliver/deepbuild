@@ -978,8 +978,9 @@ impl Renderer {
         let eye = if cam.perspective {
             v4(cam.eye, 1.0)
         } else {
-            let reach = 1.2e-3 * (cam.far - cam.near);
-            v4(cam.forward.map(|f| -f * reach), 0.0)
+            let pixel = 1.0 / self.pixels_a_meter(scene);
+            let lift = 2.4e-7 * (cam.far - cam.near) + pixel / 128.0;
+            v4(cam.forward.map(|f| -f * lift / 2e-4), 0.0)
         };
         let (ao_rays, length, strength) = self.rays.ao.unwrap_or((0, 0.0, 0.0));
         let seed = if self.planted.rays.seed_from_frames {
