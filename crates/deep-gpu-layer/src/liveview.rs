@@ -464,7 +464,7 @@ pub struct View {
     pub history: Option<Live>,
     slot_bytes: Option<u64>,
     planted: Planted3,
-    scene_bytes: Option<([u32; 2], Option<u64>)>,
+    scene_bytes: Option<(([u32; 2], u32), Option<u64>)>,
     /// How the last frame drawn on its own drew, its rung and internal scale: a still scene drawn
     /// so records nothing more (#421; frame history drops at rest, #173).
     still: Option<(Rung, f64)>,
@@ -771,11 +771,12 @@ impl View {
     /// and emission targets, made after it opened and only while read, as the meter counts them.
     pub fn own_bytes(&mut self, device: &Device, look: &Look3) -> Option<u64> {
         let internal = self.renderer.internal_size(self.size);
+        let drawn = (internal, self.renderer.shadow_scale);
         let scene = match self.scene_bytes {
-            Some((size, bytes)) if size == internal => bytes,
+            Some((at, bytes)) if at == drawn => bytes,
             _ => self.measure_scene(device, look),
         };
-        self.scene_bytes = Some((internal, scene));
+        self.scene_bytes = Some((drawn, scene));
         let low = Some(self.renderer.low_bytes());
         let core: u64 = self.renderer.core.held().iter().map(|(_, _, b)| b).sum();
         let history = Some(self.history.as_ref().map_or(0, Live::bytes));
@@ -794,6 +795,7 @@ impl View {
             copy.surface = self.renderer.surface;
             copy.upscale = self.renderer.upscale.clone();
             copy.history = self.renderer.history;
+            copy.shadow_scale = self.renderer.shadow_scale;
             copy.log.warming = true;
             if let Content::Scene(frames) = &self.frames {
                 copy.prepare(device, frames.scene(), look);
