@@ -16,5 +16,11 @@
     "bytes": 1485190,
     "sha256": "469bc0bb3963de59fc9654c3031150ae56b00023d7d1a9b22f76efa5743e1016",
     "commit": "428d7d522c70786f3feab11ab2c61aea42a855ff"
+  },
+  {
+    "name": "judged-pictures.png",
+    "bytes": 2064308,
+    "sha256": "b642bcac147b6ab8b9cca3485be899cd357d09e3ce6e972d350c2a3edb3eea00",
+    "commit": "5e4203e47fc9d2771de3ebd8af91d64d67eae2f8"
   }
 ]
