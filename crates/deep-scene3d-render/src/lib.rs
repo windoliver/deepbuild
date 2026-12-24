@@ -6348,12 +6348,13 @@ impl Renderer {
         // #465: the mirror's view and its picture over the mirror's parts, before the effects.
         let mirrored = (rastered && self.mirroring && self.targets.is_some())
             .then(|| self.mirrorer.take())
-            .flatten();
-        if let (Some(mut m), Some(t)) = (mirrored, self.targets.as_ref()) {
+            .flatten()
+            .zip(self.targets.as_ref().map(|t| t.drawn.clone()));
+        if let Some((mut m, drawn)) = mirrored {
             let reflection = self.reflection.as_ref().map(|r| r.1.clone());
             let (keep, profiler) = (self.planted.keeps_mirror, self.profiler.clone());
             self.lend(&mut m.view);
-            jobs.extend(m.jobs(device, slot, &t.drawn, reflection, &profiler, keep));
+            jobs.extend(m.jobs(device, slot, &drawn, reflection, &profiler, keep));
             self.lend(&mut m.view);
             self.mirrorer = Some(m);
         }
