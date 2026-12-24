@@ -2,13 +2,13 @@
   "issue": 248,
   "criterion": "#248.ba353073",
   "verdict": "looks_right",
-  "who": "Claude (Opus 5.5), on the owner's delegation of taste criteria (AGENTS.md: Delivery, \"A taste criterion is delegated\"); the owner overrules by reopening #248",
-  "when": "2026-12-20T20:06:30Z",
+  "who": "Claude (claude-opus-5-6), the owner's delegated taste call (AGENTS.md, Delivery: a taste criterion is delegated; the owner overrules by reopening #248)",
+  "when": "2026-12-24T00:39:08Z",
   "screenshots": {
     "street-canonical.png": "f9b633ce117e01aa3aef9032833d20b5b79aa506bda21b87d60cffb66da5d073",
-    "street-reference.png": "4039d7a2d9b21de97d0010641f5710f7c7dd0bb044bd522936e3242ded1df7f5"
+    "street-reference.png": "5781484973646a148d45e141662173ac37f1e7b3bb84745be12986415d69ac67"
   },
-  "note": "Drawn by the blind suite's run on the #248 branch (base a98f272d5d), 960x540, Metal. The street of 512 lamps at range 4 through the taste camera: six pools of lamp light across the road and two cut by the frame's edges, foreshortened into ellipses that tilt toward the frame's edges, each bright at its centre (up to 236 of 255) and falling off smoothly to black before the next, so no pool bleeds into its neighbour. The canonical frame at one sample per pixel reads as the 4,096-sample reference does: read back as 8-bit RGB the two differ by at most 2 levels, at 49 of 518,400 pixels, and by 1 at 2,297 more; there is no speckle, no missing pool and no pool lit at the wrong strength. Every pixel is grey, as the white lamps on the grey road should give. Weak point: the fixture lights only the road, so the lamps themselves, their poles and anything off the road are not in the picture to judge.",
+  "note": "Drawn on the reference Mac by the suite run of 2026-12-24T00:26Z, 960x540, with the samples of ADR 0138, and judged beside the pictures judged on 2026-12-20: the canonical frame is the same file, and 61 of the reference's 518,400 pixels moved, by one level each. The street of 512 lamps at range 4 through the taste camera: six pools of lamp light across the road and two cut by the frame's edges, foreshortened into ellipses that tilt toward the frame's edges, each bright at its centre (up to 236 of 255) and falling off smoothly to black before the next, so no pool bleeds into its neighbour. The canonical frame at one sample per pixel reads as the 4,096-sample reference does: read back as 8-bit RGB the two differ by at most 2 levels, at 49 of 518,400 pixels, and by 1 at 2,284 more; there is no speckle, no missing pool and no pool lit at the wrong strength. Every pixel is grey, as the white lamps on the grey road should give. Weak point: the fixture lights only the road, so the lamps themselves, their poles and anything off the road are not in the picture to judge.",
   "maker": {
     "agent": {
       "model": "Opus 5.5",

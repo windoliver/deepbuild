@@ -3,9 +3,10 @@
 // Results come from the runner's report, never from its output. The copies are a bay pair's (#1118)
 // when the proof gets one, else temporary.
 import { spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
-import { dirname, isAbsolute, join, posix, relative, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, posix, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { claimPair, isBay } from './bays.mjs';
 import { crates, knownFailures, listed } from './lanes.mjs';
@@ -77,6 +78,7 @@ export function removeTemporaries() {
 export function childEnv(extra = {}) {
   const inherited = { ...process.env };
   delete inherited.DEEP_BIN_DIR;
+  delete inherited.DEEP_PROOF_REPORTS;
   const environment = { ...inherited, ...extra };
   delete environment.NODE_TEST_CONTEXT;
   // A test under a mutant that runs the lanes itself mustn't hand that mutant to their own runs.
@@ -393,10 +395,31 @@ const keep = (results, key, result) => {
   else Object.assign(old, counts);
 };
 
-function runNode(directory, files, env) {
+const keeping = { count: 0, unkept: null };
+export const unkeptReports = () => keeping.unkept;
+function keepReports(side, reports) {
+  const folder = process.env.DEEP_PROOF_REPORTS;
+  if (!folder || keeping.unkept) return;
+  const run = `${String(++keeping.count).padStart(3, '0')}-${side.replace(/[^\w.-]+/g, '-')}`;
+  for (const report of reports.filter((path) => existsSync(path))) {
+    const file = `${run}/${basename(report)}`;
+    try {
+      mkdirSync(join(folder, run), { recursive: true });
+      copyFileSync(report, join(folder, file));
+      const bytes = readFileSync(join(folder, file));
+      console.log(`REPORT ${JSON.stringify({ side, file, sha256: createHash('sha256').update(bytes).digest('hex'), bytes: bytes.length })}`);
+    } catch (error) {
+      keeping.unkept = `the run's report files could not be kept in ${folder} (${error?.code ?? error?.message ?? error})`;
+      return;
+    }
+  }
+}
+
+function runNode(directory, files, env, side) {
   const report = join(temporary('deep-proof-report-'), 'report.jsonl');
   const result = spawnIn(directory, process.execPath, ['--test', `--test-reporter=${REPORTER}`, `--test-reporter-destination=${report}`, ...files],
     { cwd: directory, env: childEnv(env), encoding: 'utf8', maxBuffer: 1 << 28, timeout: TIMEOUT });
+  keepReports(side, [report]);
   const results = new Map(), fileErrors = new Map(), stacks = new Map(), stderr = new Map(), suites = new Map();
   if (timedOut(result)) return { results, fileErrors, unrunnable: stopped(files) };
   if (!existsSync(report)) return { results, fileErrors, unrunnable: new Map(files.map((file) => [file, `node --test did not run: ${firstLine(result.stderr ?? result.error?.message)}`])) };
@@ -420,7 +443,7 @@ function runNode(directory, files, env) {
   return { results, fileErrors, unrunnable: new Map() };
 }
 
-function runVitest(directory, files, env, testTimeout) {
+function runVitest(directory, files, env, testTimeout, side) {
   const results = new Map(), fileErrors = new Map();
   const vitest = join(directory, 'node_modules/vitest/vitest.mjs');
   if (!existsSync(vitest)) return { results, fileErrors, unrunnable: new Map(files.map((file) => [file, 'vitest is not installed in the checkout'])) };
@@ -428,6 +451,7 @@ function runVitest(directory, files, env, testTimeout) {
   // vitest's JSON report for what ran, and ours for how each failure failed. Files run one at a time: an acceptance
   // file starts its own hub, and hubs side by side lease the same ports, so one file's stack answers for another's.
   const result = spawnIn(directory, process.execPath, [vitest, 'run', '--no-file-parallelism', ...(testTimeout ? [`--testTimeout=${testTimeout}`] : []), '--reporter=json', `--outputFile.json=${report}`, `--reporter=${VITEST_REPORTER}`, ...files], { cwd: directory, env: { ...childEnv(env), DEEP_PROOF_VITEST_REPORT: errors }, encoding: 'utf8', maxBuffer: 1 << 28, timeout: TIMEOUT });
+  keepReports(side, [report, errors]);
   if (timedOut(result)) return { results, fileErrors, unrunnable: stopped(files) };
   if (!existsSync(report)) return { results, fileErrors, unrunnable: new Map(files.map((file) => [file, `vitest wrote no report: ${firstLine(result.stderr)}`])) };
   const failures = new Map();
@@ -512,7 +536,7 @@ function runCargo(directory, file, env) {
  * Runs test files in `directory`: .mjs and .js with node --test, .ts with the checkout's vitest.
  * fileErrors holds files that failed outside every test, unrunnable those whose runner couldn't run.
  */
-function runTests(directory, files, { env = {}, timed = [], alone = [] } = {}) {
+function runTests(directory, files, { env = {}, timed = [], alone = [], side } = {}) {
   let bin, target, hub;
   try {
     // A bay can be replaced by a twin later in this proof: every use snapshots its own build outside the bay. A test
@@ -535,7 +559,7 @@ function runTests(directory, files, { env = {}, timed = [], alone = [] } = {}) {
     } catch (error) {
       return [{ results: new Map(), fileErrors: new Map(), unrunnable: new Map(own.map((file) => [file, `BLOCKED test binaries: ${error.message}`])) }];
     }
-    return own.map((file) => (isRustTestFile(file) ? runCargo(directory, file, env) : file.endsWith('.ts') ? runVitest(directory, [file], env, listed(alone, file) ? ALONE_TEST_TIMEOUT : undefined) : runNode(directory, [file], env)));
+    return own.map((file) => (isRustTestFile(file) ? runCargo(directory, file, env) : file.endsWith('.ts') ? runVitest(directory, [file], env, listed(alone, file) ? ALONE_TEST_TIMEOUT : undefined, side) : runNode(directory, [file], env, side)));
   });
   const parts = run(files.filter((file) => !timed.includes(file)));
   // The timed set spawns only once it holds timed, so a wait for the grant never eats into its runner's TIMEOUT.
@@ -700,7 +724,7 @@ export function prepareRuns({ root, change, issue }, { coverage = false } = {}) 
   if (blocked) runs.base.blocked = blocked;
   else {
     lay(base, overlay);
-    runs.base = runTests(base, files, { timed, alone });
+    runs.base = runTests(base, files, { timed, alone, side: 'base' });
   }
 
   // The change runs in a copy prepared as the merge base's checkout is, so a test can't pass on the
@@ -709,7 +733,7 @@ export function prepareRuns({ root, change, issue }, { coverage = false } = {}) 
   runs.directory = head.directory;
   runs.modules = head.modules;
   runs.bay = Boolean(pair);
-  runs.head = head.blocked ? { ...empty(), unrunnable: new Map(files.map((file) => [file, head.blocked])) } : runTests(runs.directory, files, { env: runs.coverage ? { NODE_V8_COVERAGE: runs.coverage } : {}, timed, alone });
+  runs.head = head.blocked ? { ...empty(), unrunnable: new Map(files.map((file) => [file, head.blocked])) } : runTests(runs.directory, files, { side: 'change', env: runs.coverage ? { NODE_V8_COVERAGE: runs.coverage } : {}, timed, alone });
   // A test the change adds or edits: its file is new, or a line the change adds or removes is in it.
   const edited = new Map(change.whole.map((file) => [file.path, file.status === 'A' ? true : [...addedLines(file), ...file.hunks.filter(({ added }) => !added.length).map(({ newStart }) => newStart)]]));
   const testsIn = (path, text) => (isRustTestFile(path) ? rustTests(text) : spans(text));
@@ -824,7 +848,7 @@ export function prepareRuns({ root, change, issue }, { coverage = false } = {}) 
       runs.twins.set(folder, { refused, ...empty() });
       continue;
     }
-    const ran = failed ? { ...empty(), unrunnable: new Map(twinFiles.map((file) => [file, failed])) } : runTests(directory, twinFiles, { timed, alone });
+    const ran = failed ? { ...empty(), unrunnable: new Map(twinFiles.map((file) => [file, failed])) } : runTests(directory, twinFiles, { timed, alone, side: `twin:${basename(folder)}` });
     for (const result of ran.results.values()) if (result.failure?.through.some((path) => planted.has(fold(path)))) result.failure.atAssertion = false;
     runs.twins.set(folder, ran);
   }
