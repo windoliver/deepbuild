@@ -21,6 +21,7 @@ struct Street {
     knock: Value,
     skin_on_body: bool,
     bone_mode: &'static str,
+    tip: Option<Value>,
     car_z: f64,
     car_speed: f64,
     leaves_at: Option<u64>,
@@ -34,6 +35,7 @@ impl Default for Street {
             knock: json!({"ragdoll": "doll"}),
             skin_on_body: false,
             bone_mode: "free",
+            tip: None,
             car_z: 0.0,
             car_speed: CAR_SPEED,
             leaves_at: None,
@@ -49,6 +51,7 @@ impl Street {
                    "suspension": {"rest": 0.3, "travel": 0.2, "hz": 2}, "drives": z < 0.0, "steers": z > 0.0})
         };
         let bone = |mass: f64| json!({"radius": 0.1, "mass": mass, "swing": [40, 40], "twist": [-20, 20], "mode": self.bone_mode});
+        let tip = self.tip.clone().unwrap_or_else(|| bone(20.0));
         let shape =
             |s: &str, m: &str, at: Value| json!([{"shape": s, "contact_material": m, "offset": {"pos": at}}]);
         let mut outputs = json!({"wheel": {"from": "car#rr", "read": "pose"}});
@@ -84,7 +87,7 @@ impl Street {
                     "person": {"kind": "character", "shapes": shape("capsule", "m", json!([0, 0, 0])),
                                "pose": {"pos": figure}, "character": {"knock": self.knock}}
                 },
-                "ragdolls": {"doll": {"skin": "skin", "map": {"root": bone(60.0), "tip": bone(20.0)}}},
+                "ragdolls": {"doll": {"skin": "skin", "map": {"root": bone(60.0), "tip": tip}}},
                 "inputs": {"walk": {"kind": "move", "targets": ["person"]}, "off": {"kind": "deactivate", "targets": ["person"]}},
                 "outputs": outputs
             }}
@@ -100,7 +103,7 @@ impl Street {
             .chain(self.leaves_at.map(leaves))
             .collect();
         let call = json!({"call": call, "scene": self.scene(), "world": "street", "steps": STEPS,
-                          "track": track, "read": ["car", "person", "doll#root"]});
+                          "track": track, "read": ["car", "person", "doll#root", "doll#tip"]});
         Run::new(None).unwrap().answer(&call).unwrap()
     }
 
@@ -132,6 +135,49 @@ fn apart(a: [f64; 3], b: [f64; 3]) -> f64 {
         .map(|(x, y)| (x - y) * (x - y))
         .sum::<f64>()
         .sqrt()
+}
+
+fn bends(reply: &Value, axis: [f64; 3]) -> Vec<[f64; 2]> {
+    let start = reply["ragdolls"]["doll"]["start"].as_u64().unwrap() as usize;
+    let turn = |bone: &str, k: usize| {
+        [0, 1, 2, 3].map(|i| reply["bodies"][bone][k]["rot"][i].as_f64().unwrap())
+    };
+    let bend = |k: usize| {
+        let ([a, b, c, d], [x, y, z, w]) = (turn("doll#root", k), turn("doll#tip", k));
+        let v = [
+            d * x - a * w - b * z + c * y,
+            d * y + a * z - b * w - c * x,
+            d * z - a * y + b * x - c * w,
+        ];
+        let s = d * w + a * x + b * y + c * z;
+        let along: f64 = (0..3).map(|i| v[i] * axis[i]).sum();
+        let aside = apart(v, axis.map(|x| x * along));
+        [2.0 * (along / s).atan(), 2.0 * aside.asin()].map(f64::to_degrees)
+    };
+    (start..=STEPS as usize).map(bend).collect()
+}
+
+#[test]
+fn a_hinged_bone_folds_only_the_way_it_names_and_no_further_when_a_car_hits_it() {
+    let folds = |toward: f64, mode: Value| {
+        let tip = json!({"radius": 0.1, "length": 1, "mass": 20, "mode": mode,
+                         "hinge": {"toward": [0, 0, toward], "min": 0, "max": 60}});
+        let street = Street {
+            tip: Some(tip),
+            ..Street::default()
+        };
+        let bends = bends(&street.run(), [toward, 0.0, 0.0]);
+        for (k, [fold, aside]) in bends.iter().enumerate() {
+            assert!(*aside < 1.0, "it bends {aside}° aside {k} steps in");
+            assert!((-3.0..63.0).contains(fold), "it folds {fold}° {k} steps in");
+        }
+        bends.iter().map(|[fold, _]| *fold).fold(0.0, f64::max)
+    };
+    let (over_the_car, away) = (folds(-1.0, json!("free")), folds(1.0, json!("free")));
+    assert!(over_the_car > 20.0, "it folds {over_the_car}° over the car");
+    assert!(away < over_the_car / 2.0, "it folds {away}° away from it");
+    let held = folds(-1.0, json!({"driven": {"hz": 8}}));
+    assert!(held < over_the_car - 5.0, "driven, it folds {held}°");
 }
 
 #[test]

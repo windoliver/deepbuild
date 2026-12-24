@@ -507,7 +507,7 @@ impl Rapier {
                 if let Some([lo, hi]) = j.limits.filter(|_| !unlimited) {
                     b = b.limits([deg(lo), deg(hi)]);
                 }
-                if let Some(m) = &j.motor {
+                if let Some(m) = j.motor.as_ref().filter(|m| m.pose.is_none()) {
                     let (k, c) = spring(m.hz, m.damping_ratio);
                     b = b.motor_model(MotorModel::AccelerationBased);
                     b = if m.velocity {

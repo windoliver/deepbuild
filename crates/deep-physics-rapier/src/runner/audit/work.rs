@@ -26,7 +26,10 @@ impl Work {
         };
         for j in joints
             .iter()
-            .filter(|j| w.joints.get(&j.id).is_some_and(|d| d.motor.is_some()))
+            .filter(|j| {
+                let motor = w.joints.get(&j.id).and_then(|d| d.motor.as_ref());
+                motor.is_some_and(|m| m.pose.is_none())
+            })
         {
             if let Some(c) = j.coordinate {
                 work.last.insert(j.id.clone(), c);

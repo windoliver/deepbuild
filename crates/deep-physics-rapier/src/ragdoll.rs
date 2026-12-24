@@ -253,12 +253,58 @@ struct Bone {
     length: f64,
     radius: f64,
     mass: f64,
-    swing: [f64; 2],
-    twist: [f64; 2],
+    limit: Limit,
     mode: Mode,
 }
 
+#[derive(Clone, Copy)]
+enum Limit {
+    Cone { swing: [f64; 2], twist: [f64; 2] },
+    Hinge { axis: V3, range: [f64; 2] },
+}
+
+impl Limit {
+    fn hinge(h: &Value, bp: &str, dir: V3, skin: &R3) -> Result<Limit, Refusal> {
+        let p = format!("{bp}/hinge");
+        let num = |k: &str| h.get(k).and_then(Value::as_f64);
+        let toward: Option<Vec<f64>> = (h.get("toward").and_then(Value::as_array))
+            .and_then(|a| a.iter().map(Value::as_f64).collect());
+        let (Some([x, y, z]), Some(min), Some(max)) = (toward.as_deref(), num("min"), num("max"))
+        else {
+            let what = format!("{p} needs toward, the way the bone folds as [x, y, z] in its skin's space, and its min and max in degrees; a ragdoll's joint is never given a default");
+            return Err(refusal("physics.missing_field", p, h, what));
+        };
+        let across = cross(dir, turn(skin, [*x, *y, *z]));
+        if length(across) <= 1e-6 * length([*x, *y, *z]) {
+            let what = format!(
+                "{p}/toward runs along the bone or has no length, so it names no way to fold"
+            );
+            return Err(refusal(
+                "out_of_range",
+                format!("{p}/toward"),
+                &h["toward"],
+                what,
+            ));
+        }
+        if min > max {
+            let what = format!("{p} has min {min} above max {max}, so no fold is inside them");
+            return Err(refusal("out_of_range", p, h, what));
+        }
+        Ok(Limit::Hinge {
+            axis: unit(across),
+            range: [min, max],
+        })
+    }
+}
+
 impl Bone {
+    fn axis(&self) -> V3 {
+        match self.limit {
+            Limit::Cone { .. } => self.dir,
+            Limit::Hinge { axis, .. } => axis,
+        }
+    }
+
     fn inertia_at_joint(&self) -> f64 {
         let (l, r) = (self.length, self.radius);
         let caps = self.mass * 4.0 * r / (3.0 * l + 4.0 * r);
@@ -534,6 +580,11 @@ impl Rig {
             let filled = profile.and_then(|s| profile_limits(ctx, s, skeleton.bones[n].node));
             let mut swing = pair(e.get("swing"));
             let mut twist = pair(e.get("twist"));
+            let hinge = e.get("hinge").filter(|h| !h.is_null());
+            if let Some(h) = hinge.filter(|_| swing.is_some() || twist.is_some()) {
+                let what = format!("ragdoll {id}'s bone {name} writes a hinge beside a swing or a twist; it folds one way or turns in a cone");
+                out.push(refusal("out_of_range", format!("{bp}/hinge"), h, what));
+            }
             if let Some(l) = filled.as_ref() {
                 if swing.is_none() {
                     swing = match pair(l.get("swing")) {
@@ -552,7 +603,7 @@ impl Rig {
                 swing = swing.or(Some([45.0, 45.0]));
                 twist = twist.or(Some([-45.0, 45.0]));
             }
-            if swing.is_none() || twist.is_none() {
+            if hinge.is_none() && (swing.is_none() || twist.is_none()) {
                 let lacks = match (swing, twist) {
                     (None, None) => "swing and twist",
                     (None, _) => "swing",
@@ -562,7 +613,7 @@ impl Rig {
                 out.push(refusal("physics.missing_field", bp.clone(), e, what));
             }
             let (swing, twist) = (swing.unwrap_or_default(), twist.unwrap_or_default());
-            if swing[0] != swing[1] {
+            if hinge.is_none() && swing[0] != swing[1] {
                 let what = format!("ragdoll {id}'s bone {name} swings to {} and {}; this backend holds a swing cone with one angle only", swing[0], swing[1]);
                 out.push(refusal(
                     "physics.backend_cap",
@@ -571,6 +622,14 @@ impl Rig {
                     what,
                 ));
             }
+            let limit = match hinge.map(|h| Limit::hinge(h, &bp, dir, &rotation_of(&model))) {
+                Some(Ok(hinge)) => hinge,
+                Some(Err(refused)) => {
+                    out.push(refused);
+                    Limit::Cone { swing, twist }
+                }
+                None => Limit::Cone { swing, twist },
+            };
             let mode = match e.get("mode") {
                 None | Some(Value::Null) => Mode::Free,
                 Some(m) if m == "free" => Mode::Free,
@@ -601,8 +660,7 @@ impl Rig {
                 length: len,
                 radius,
                 mass,
-                swing,
-                twist,
+                limit,
                 mode,
             });
         }
@@ -669,10 +727,21 @@ impl Rig {
                 continue;
             };
             let h = head(&self.bind[b.n]);
-            let mut joint = json!({"kind": "ball", "a": self.body(p), "b": id,
-                "frame_a": {"anchor": sub(h, self.centre(p)), "axis": b.dir},
-                "frame_b": {"anchor": sub(h, self.centre(b)), "axis": b.dir},
-                "swing": b.swing, "twist": b.twist, "collide_connected": collide});
+            let mut joint = json!({"a": self.body(p), "b": id,
+                "frame_a": {"anchor": sub(h, self.centre(p)), "axis": b.axis()},
+                "frame_b": {"anchor": sub(h, self.centre(b)), "axis": b.axis()},
+                "collide_connected": collide});
+            match b.limit {
+                Limit::Cone { swing, twist } => {
+                    joint["kind"] = json!("ball");
+                    joint["swing"] = json!(swing);
+                    joint["twist"] = json!(twist);
+                }
+                Limit::Hinge { range, .. } => {
+                    joint["kind"] = json!("hinge");
+                    joint["limits"] = json!({"min": range[0], "max": range[1]});
+                }
+            }
             if let Some(j) = joint
                 .as_object_mut()
                 .filter(|_| b.name == "neck" && planted("ragdoll_neck_untwisted"))
@@ -832,7 +901,7 @@ impl Ragdolls {
                             &transposed(&rig.turned(&worlds, p)),
                             &rig.turned(&worlds, b),
                         );
-                        let f = arc([1.0, 0.0, 0.0], b.dir);
+                        let f = arc([1.0, 0.0, 0.0], b.axis());
                         let q = qmul(qmul(conj(f), quat_of(&rel)), f);
                         t.pose_motors.insert(rig.body(b), q);
                     }
