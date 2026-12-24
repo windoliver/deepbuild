@@ -300,32 +300,40 @@ mod tests {
 
     fn page() -> Map<String, Value> {
         let stroke = json!({"role": "ink", "width": 4});
-        let doc = json!({"format": 1, "id": "page", "size": [640, 360], "items": {
-            "house": {"id": "house", "kind": "path@1", "order": "a1",
+        let doc = json!({"format": 1, "id": "page", "size": [640, 360],
+                         "layers": {"main": {"order": "a0"}}, "items": {
+            "house": {"id": "house", "kind": "path@1", "layer": "main", "order": "a1",
                       "params": {"d": "M 100 100 L 300 120 L 280 240", "paint": {"stroke": stroke}}},
-            "card": {"id": "card", "kind": "rect@1", "order": "a2",
+            "card": {"id": "card", "kind": "rect@1", "layer": "main", "order": "a2",
                      "params": {"box": [350, 60, 120, 80],
                                 "paint": {"fill": {"role": "margin"}, "stroke": stroke}}}
         }});
         doc.as_object().expect("an object").clone()
     }
 
-    fn drawn(look: &Arc<Look>, view: Option<View>, t: i64) -> Frame {
-        let (doc, palette) = (page(), palette());
-        let mut items = doc["items"].as_object().expect("items").clone();
-        if let Some(view) = &view {
+    fn seen(view: Option<&View>) -> Map<String, Value> {
+        let mut items = page()["items"].as_object().expect("items").clone();
+        if let Some(view) = view {
             through(view, &mut items);
         }
+        items
+    }
+
+    fn undressed(look: &Arc<Look>, view: Option<&View>) -> Frame {
         let ty = Type {
             drawn: Some(look.clone()),
             ..Type::default()
         };
-        let none = scene::Planted::None;
-        let on = (&palette, &ty);
-        let mut frame =
-            scene::frame_planted(&doc, &items, on, &Record::default(), 1.0, none).expect("a frame");
-        let on = (Some(&**look), &palette);
-        live(&mut frame, on, (&doc, &items), view.as_ref(), (t, false)).expect("drawn");
+        let (none, record) = (scene::Planted::None, Record::default());
+        let on = (&palette(), &ty);
+        scene::frame_planted(&page(), &seen(view), on, &record, 1.0, none).expect("a frame")
+    }
+
+    fn drawn(look: &Arc<Look>, view: Option<View>, t: i64) -> Frame {
+        let view = view.as_ref();
+        let mut frame = undressed(look, view);
+        let on = (Some(&**look), &palette());
+        live(&mut frame, on, (&page(), &seen(view)), view, (t, false)).expect("drawn");
         frame
     }
 
@@ -417,8 +425,9 @@ mod tests {
             .expect("reads")
             .expect("a look");
         let frame = drawn(&plain, None, SECOND);
+        let before = undressed(&plain, None);
         assert_eq!(frame.layers.len(), 1);
         assert_eq!(strokes(&frame, "card").len(), 1);
-        assert!(strokes(&frame, "house").len() <= 1);
+        assert_eq!(frame.layers[0].marks, before.layers[0].marks);
     }
 }
