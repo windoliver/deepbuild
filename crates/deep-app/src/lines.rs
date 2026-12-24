@@ -48,7 +48,7 @@ fn content(
     }
     let drawn = Outlined::new("text", text, color);
     let mark = marked.map(|range| crate::find::mark(range, drawn.layout(), color));
-    line.child(drawn).children(mark)
+    line.child(div().min_w_0().child(drawn)).children(mark)
 }
 
 fn line(lines: &[String], n: usize, marked: &Marked, color: Hsla) -> AnyElement {

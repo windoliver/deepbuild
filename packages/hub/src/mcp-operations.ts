@@ -1,4 +1,4 @@
-import { isKnownFailure, PROPOSAL_OPTIONS, proposalQuestion } from './unsilenced.js';
+import { isKnownFailure, PROPOSAL_OPTIONS, proposalQuestion, YOURS_OPTIONS } from './unsilenced.js';
 import type { HubEvents, HubRuntime, HookSchedule } from './hub-capabilities.js';
 import type { AnswerDeliveryPort, StopJudgingPort, SessionStatePort, HubControlPort, SessionMemoryPort } from './hub-ports.js';
 import { execFile } from 'node:child_process';
@@ -6,6 +6,7 @@ import { constants, existsSync, realpathSync } from 'node:fs';
 import { open, realpath } from 'node:fs/promises';
 
 import type { NumbersReads } from './numbers-port.js';
+import type { AskTasks } from './ask-tasks.js';
 
 import { isAbsolute, resolve } from 'node:path';
 
@@ -109,6 +110,7 @@ interface McpOperationsOptions {
     readonly runs: Runs;
     readonly stacks: Stacks;
     readonly checkouts: Checkouts;
+    readonly tasks: Pick<AskTasks, 'stillOpen'>;
   };
   control: () => Pick<HubControlPort, "attach" | "job">;
   memory: () => Pick<SessionMemoryPort, "replayAddition">;
@@ -155,12 +157,12 @@ export class McpOperations {
     const change = held(params.change, 4000);
     const revived = await revives(this.options.services.raw, change, project, '');
     if (revived) throw refuse('rejected', '/params/arguments/change', `You can't propose \`${revived.direction}\`: the person rejected it (${revived.decision}).`, revived.decision);
-    const question = `Apply this change an outside agent proposed through the MCP gateway to ${target}? ${change}`;
+    const question = `This change to ${target}, which an outside agent proposed through the MCP gateway, is yours to make: ${change}. Did you make it?`;
     const scope = project ? `repo:${letters(project)}` : 'all';
     try {
       const staged = await this.quotes.hold('', id, (params.evidence as { at: string; quote: string }[] | null | undefined) ?? []);
       const ask = await this.options.services.asks.raise(connection, 'deep_propose.choice', {
-        kind: 'choice', may_answer: 'trusted_path', question, options: [{ id: 'apply', label: 'Apply it', decision: 'none' }, { id: 'keep', label: 'Keep it as it is', decision: 'none' }],
+        kind: 'choice', may_answer: 'trusted_path', question, options: YOURS_OPTIONS,
         recommended: 'keep', deadline: ts + 7 * 86_400_000, default: 'keep', fallback: 'you', provisional: false, owner: 'you', key: sha256Hex(canonicalize({ kind: 'propose', target, change, scope } as JsonValue)), pinned_to: cwd ? await this.pinOf(cwd, question) : { kind: 'evidence', ref: sha256Hex(new TextEncoder().encode(question)) },
       });
       await this.options.events.append(connection, { v: 1, id, kind: 'learn.proposed', ts, data: { layer: 'learned', target, diff: `+ ${change}`, evidence: [...staged.evidence, { at: ask, quote: change }], scope, replay: null, applied_by: null, supersedes: null } });
@@ -245,8 +247,8 @@ export class McpOperations {
           const given = typeof args.file === 'string' ? { ...args, document: await this.documentInFile(session, args) } : args;
           const call = showCall(minted ? { ...given, doc: minted } : given);
           // Asked once: a draw or patch asked again would make a second revision, and even a read records the one it shows.
-          const shown = asAnswered(await this.fit(limit, false, (room) => canvas.show(session ? { session } : { session: null }, room === undefined ? call : { ...call, room })));
-          return minted ? { doc: minted, ...shown } : shown;
+          const shown = await this.fit(limit, false, (room) => canvas.show(session ? { session } : { session: null }, room === undefined ? call : { ...call, room }));
+          return asAnswered(minted ? { doc: minted, ...shown, ...(shown.outcome === 'refused' ? { note: 'A refused first draft is not kept, so there is nothing to patch: fix the document and send it whole again with this doc.' } : {}) } : shown);
         }
         case 'deep_query': return asAnswered(await this.fit(limit, true, (room) => canvas.query(session ?? null, room === undefined ? args : { ...args, room })));
         case 'deep_kinds': return asAnswered(args.op === 'assets' ? await canvas.kinds(args) : await this.fit(limit, true, (room) => canvas.kinds(room === undefined ? args : { ...args, room })));
@@ -419,9 +421,9 @@ export class McpOperations {
         text = await handle.readFile('utf8');
       } finally { await handle.close(); }
     } catch (error) { throw error instanceof Refused ? error : missing(); }
-    const notObject = () => refuse('type', '/params/arguments/file', `${sent} holds no JSON object; name a file that holds one JSON object's text.`, sent);
+    const notObject = (why = '') => refuse('type', '/params/arguments/file', `${sent} holds no JSON object${why}; name a file that holds one JSON object's text.`, sent);
     let document: unknown;
-    try { document = JSON.parse(text); } catch { throw notObject(); }
+    try { document = JSON.parse(text); } catch (error) { throw notObject(`: ${(error as Error).message}`); }
     if (!isObj(document)) throw notObject();
     return document;
   }
@@ -503,7 +505,7 @@ export class McpOperations {
         if (this.actionAsks.get(key) === approval) this.actionAsks.delete(key);
         return this.callPluginAction(session, args);
       }
-      if (stands === 'deny') return { status: 'declined', ask };
+      if (stands === 'deny') return { status: 'declined', ask, reason: `${ask} closed without a yes, so ${name} didn't run: go on without it.` };
       if (stands !== 'allow') return { status: 'held', ask: stands, reason: `DeepBuild is holding ${name}: call it again with the same request ID once the person says yes at ${address(stands)}.` };
     }
     const result = await this.options.services.extensions!.callAction({
@@ -556,7 +558,8 @@ export class McpOperations {
     const held_out = ((await this.options.services.record.raw(`SELECT d.task_ref, d.requirements FROM definitions d JOIN tasks t ON t.task_ref = d.task_ref
       WHERE d.state IN ('locked', 'revised') AND instr(d.requirements, '"held_out"') > 0 AND t.thread = (SELECT thread_id FROM sessions WHERE id = ?) ORDER BY t.created`, [session])) as { task_ref: string; requirements: string }[])
       .flatMap((d) => (JSON.parse(d.requirements) as { check: string | null; held_out?: unknown[] }[]).flatMap((r) => (r.check && r.held_out?.length ? [{ task_ref: d.task_ref, check: r.check, variants: r.held_out.length }] : [])));
-    const reply = { session, gates, claims, checks: this.checkNames(this.options.state().sessions.get(session)!.cwd), ...(held_out.length ? { held_out } : {}), asks, open_items };
+    const tasks = (await this.options.services.tasks.stillOpen(session)).map((t) => ({ task_ref: t.task_ref, left: t.left.map((r) => ({ id: r.id, text: r.text.replace(/\s+/g, ' ').slice(0, ASKED_SHOWN), check: r.check })) }));
+    const reply = { session, gates, claims, ...(tasks.length ? { tasks } : {}), checks: this.checkNames(this.options.state().sessions.get(session)!.cwd), ...(held_out.length ? { held_out } : {}), asks, open_items };
     // An agent's deep_status is its own session's (#1463): the planted wrong program leaks every session's asks into it.
     if (this.options.settings.plant === 'status-row-leak') return { ...reply, rows: [...this.options.state().rows.values()].filter((p) => p.row.id.startsWith('ask:')).map((p) => p.row) as unknown as Obj[] };
     return reply;
@@ -778,12 +781,13 @@ export class McpOperations {
           // Your answer, in the call's reply: delivered into the turn, so its green turn end starts a loop's held checks (#965).
           const live = this.options.state().live.get(session);
           if (row.status === 'answered' && live && this.options.settings.plant !== 'words-only-at-turn-start') live.words ??= 'answer';
-          return { ask: handle, status: row.status, answer: row.answer === null ? null : JSON.parse(row.answer) };
+          const [said] = row.status === 'answered' ? (await this.options.services.record.raw(`SELECT json_extract(data, '$.words') AS words FROM events WHERE kind = 'ask.answered' AND subject = ? ORDER BY log_pos DESC LIMIT 1`, [handle])) as { words: string | null }[] : [];
+          return { ask: handle, status: row.status, answer: row.answer === null ? null : JSON.parse(row.answer), ...(said?.words ? { words: said.words } : {}) };
         }
         if (this.options.kernel.stopping && this.options.settings.plant !== 'stop-answers-waiting') throw refuse('unavailable', '', 'The hub is stopping, and nothing was answered; wait on the ask again once it is back.', handle, true);
         if (this.options.kernel.stopping || Date.now() >= until) {
           if (places) this.options.delivery().askWaits.delete(handle.slice(4));
-          return { ask: handle, status: 'waiting', ...(noWake(this.options.state().sessions.get(session)?.agent) ? { note: 'Still waiting for the person\'s answer; wait again with deep_wait.' } : { note: 'Still waiting for the person\'s answer. Go on with other work, or end your turn: the answer comes to this session by itself.' }), answer: null, deadline: row.deadline, default: row.default_option === null ? null : JSON.parse(row.default_option) };
+          return { ask: handle, status: 'waiting', ...(noWake(this.options.state().sessions.get(session)?.agent) ? { note: 'Still waiting for the person\'s answer. Go on with what doesn\'t need it. When nothing else is left, end your turn and say what waits: the answer comes with the person\'s next message here.' } : { note: 'Still waiting for the person\'s answer. Go on with other work, or end your turn: the answer comes to this session by itself.' }), answer: null, deadline: row.deadline, default: row.default_option === null ? null : JSON.parse(row.default_option) };
         }
         await wait.woken;
       } finally {
@@ -861,12 +865,12 @@ export class McpOperations {
   async proposeRuleRemoval(session: string, repo: string, target: string, change: string): Promise<Obj> {
     if (this.options.settings.plant === 'hold-raise-fails') throw Error('the planted program hold-raise-fails: the planted raise failed');
     const scrub = (text: string, max: number) => scrubText(text, { held: this.options.settings.held }).slice(0, max);
-    return this.raiseProposal(session, repo, scrub(target, 1000), scrub(change, 4000), []);
+    return this.raiseProposal(session, repo, scrub(target, 1000), scrub(change, 4000), [], true);
   }
 
-  private async raiseProposal(session: string, cwd: string, target: string, change: string, cited: { at: string; quote: string }[]): Promise<Obj> {
-    const question = proposalQuestion(target, change);
-    const options = PROPOSAL_OPTIONS;
+  private async raiseProposal(session: string, cwd: string, target: string, change: string, cited: { at: string; quote: string }[], applies = isKnownFailure(target)): Promise<Obj> {
+    const question = applies ? proposalQuestion(target, change) : `An agent proposes this change to ${target}, for you to make: ${change}. Did you make it?`;
+    const options = applies ? PROPOSAL_OPTIONS : YOURS_OPTIONS;
     const raised = async () => ({ kind: 'choice', may_answer: 'trusted_path', question, options, recommended: 'keep', fallback: 'you', provisional: false, owner: 'you', key: sha256Hex(canonicalize({ kind: 'propose', target, change, session } as JsonValue)), pinned_to: await this.pinOf(cwd, question) });
     const ts = this.options.services.now();
     const id = ulid(ts);
@@ -964,7 +968,7 @@ export class McpOperations {
     const [claim] = (await this.options.services.record.raw(`SELECT id, data FROM events WHERE session_id = ? AND kind = 'claim.made' ${which} ORDER BY log_pos DESC LIMIT 1`, [session])) as { id: string; data: string }[];
     if (!claim) throw refuse('not_found', '/params/arguments/claim', 'Run a check for a claim this session made: claim first with deep_claim.', args.claim, false, { tool: 'deep_claim', example_args: {} });
     if (!await this.options.judging().projectTrusted(cwd)) {
-      throw refuse('unconfirmed', '/params/arguments/check', `${cwd} isn't a project the person trusts, so ${asked} didn't run: its spec checks run only once they trust it, in the app or by Claude Code's or Codex's own trust of it.`, args.check);
+      throw refuse('unconfirmed', '/params/arguments/check', `${cwd} isn't a project the person trusts, so ${asked} didn't run: its spec checks run only once they open the repo in Claude Code or Codex and say they trust it.`, args.check);
     }
     const settled = await Promise.allSettled(wanted.map((name) => this.runOne(session, cwd, name, claim)));
     if (!settled.some((s) => s.status === 'fulfilled')) throw (settled[0] as PromiseRejectedResult).reason;

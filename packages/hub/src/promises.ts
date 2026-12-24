@@ -3,6 +3,7 @@
 // from, its due time, how many times it has been set and an end. A wake-up never sets itself again: only the agent
 // promising again sets it, and a promise set again more than three times, or past its end, is BLOCKED with a named
 // owner (the service or you) and at most one ask. Pure: the text and the clock come in, the promise comes out.
+import { clockTime } from '@deepbuild/contracts';
 
 /** The most times one promise may be set before it is BLOCKED: the fourth set blocks. */
 export const MAX_SETS = 3;
@@ -103,7 +104,7 @@ export interface PromiseState { id: string; quote: string; due: number; set: num
  */
 export function setPromise(current: PromiseState | undefined, next: Promised, id: string): PromiseState {
   if (!current) return { id, quote: next.quote, due: next.due, set: 1, end: next.due + PROMISE_END_MS, status: 'set' };
-  // BLOCKED stands: a promise made after it sets no wake-up, so none fires until you clear it (the session's end does).
+  // BLOCKED stands: a promise made after it sets no wake-up, so none fires until you answer its ask or the session ends.
   if (current.status === 'blocked') return current;
   const set = current.set + 1;
   const blocked = set > MAX_SETS || next.due > current.end;
@@ -112,12 +113,6 @@ export function setPromise(current: PromiseState | undefined, next: Promised, id
 /** Why a promise is BLOCKED: set a fourth time, or due past its end. */
 export function blockedCause(state: PromiseState): 'set_again' | 'past_end' { return state.set > MAX_SETS ? 'set_again' : 'past_end'; }
 
-/** A time as a line names it: the local date and clock time, `2026-10-29 21:40`. */
-export function clockTime(ms: number): string {
-  const d = new Date(ms);
-  const two = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`;
-}
 /** How long a span is, in the largest whole unit that is at least 1: 2d, 3h, 5m, 30s. */
 export function elapsed(ms: number): string {
   for (const [unit, size] of [['d', 86_400_000], ['h', 3_600_000], ['m', 60_000]] as const) if (ms >= size) return `${Math.floor(ms / size)}${unit}`;

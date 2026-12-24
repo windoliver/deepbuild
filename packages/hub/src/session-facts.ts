@@ -145,6 +145,16 @@ export async function commitsBetween(cwd: string, from: string, to: string): Pro
   const list = r.error ? [] : r.stdout.split('\n').filter((l) => /^[0-9a-f]{40}$/.test(l));
   return list.length ? list : [to];
 }
+const MADE = /^(?:commit|revert|am)\b|^(?!.*: fast-forward$)(?:cherry-pick: |(?:merge|pull)\b.*: (?:Merge made by|In-index merge)|(?:rebase|pull)\b.* \((?:pick|reword|edit|squash|fixup|merge|continue)\): )/i;
+export const madeBy = (headLog: string, shas: readonly string[]): string[] => {
+  const made = new Set(headLog.split('\n').filter((l) => MADE.test(l.slice(41))).map((l) => l.slice(0, 40)));
+  return shas.filter((s) => made.has(s));
+};
+export async function madeIn(cwd: string, shas: readonly string[]): Promise<string[]> {
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_')));
+  const r = await run('git', ['-C', cwd, 'log', '-g', '--no-show-signature', '--max-count=1000', '--format=%H %gs', 'HEAD'], { env, timeout: 10_000 });
+  return r.error ? [] : madeBy(r.stdout, shas);
+}
 /**
  * Of `shas`, those no remote-tracking branch of `cwd`'s repo holds (#2019), in one walk from them that stops at every
  * remote ref; a commit the repo no longer has counts as none. Undefined when git can't read the repo.

@@ -673,3 +673,46 @@ fn a_recipe_whose_cue_list_moves_another_writers_card_is_refused() {
     let (applied, _) = side.patch("beta", PATCHES[1], 1, own);
     assert_eq!(applied["outcome"], json!("applied"), "{applied}");
 }
+
+#[test]
+fn an_issue_says_what_to_write_at_the_field_it_names() {
+    let evidence = Store::new("1721-fixes");
+    let mut side = open(&evidence, json!([]));
+    let mut fix = |kind: &str, params: Value| {
+        let item =
+            json!({"id": "one", "kind": kind, "name": "one", "order": "a0", "params": params});
+        let (reply, _) = side.show("alpha", json!({"one": item}));
+        let issues = reply["issues"].as_array().cloned().unwrap_or_default();
+        let said: Vec<String> = issues
+            .iter()
+            .map(|i| format!("{} {}: {}", i["severity"], i["code"], i["fix"]))
+            .collect();
+        said.join("; ")
+    };
+    let boxless = fix("rect@1", json!({"paint": {"fill": {"role": "ink"}}}));
+    assert!(
+        boxless.contains("`box` is [x, y, width, height]"),
+        "{boxless}"
+    );
+    let unstored = fix(
+        "image@1",
+        json!({"box": [0, 0, 40, 40], "asset": "a".repeat(64), "alt": "A cart"}),
+    );
+    assert!(unstored.contains("deep_evidence"), "{unstored}");
+    let stray = fix(
+        "rect@1",
+        json!({"box": [0, 0, 40, 40], "fill": {"role": "ink"}}),
+    );
+    assert!(
+        stray.contains("warning") && stray.contains("Move `fill` into `paint`"),
+        "{stray}"
+    );
+}
+
+#[test]
+fn a_kind_whose_schema_names_no_fields_answers_a_field_read_with_an_example() {
+    let evidence = Store::new("1721-fields");
+    let mut side = open(&evidence, json!([]));
+    let (reply, _) = side.call(json!({"call": "deep_kinds", "op": "field", "path": "rect@1"}));
+    assert!(reply["example"]["box"].is_array(), "{reply}");
+}

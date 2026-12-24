@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use serde_json::Value;
 
 use crate::bad;
@@ -33,6 +35,15 @@ pub struct Course {
 pub trait Worlds {
     fn step_to(&mut self, t: i64, fired: &[Value]) -> Result<Vec<(String, i64, Given)>, Value>;
     fn hash(&self) -> String;
+    fn outputs_read(&self) -> BTreeSet<String> {
+        BTreeSet::new()
+    }
+    fn write_outputs(&mut self, _t: i64, _outputs: &[(String, Vec<Value>)]) -> Result<(), Value> {
+        Ok(())
+    }
+    fn step_back(&mut self) -> Result<(), Value> {
+        Ok(())
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

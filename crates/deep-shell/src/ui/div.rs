@@ -57,6 +57,7 @@ struct ScrollState {
     bounds: Bounds<Pixels>,
     content: Size<Pixels>,
     to_bottom: bool,
+    to_item: Option<usize>,
 }
 
 impl ScrollHandle {
@@ -87,6 +88,10 @@ impl ScrollHandle {
 
     pub fn scroll_to_bottom(&self) {
         self.0.borrow_mut().to_bottom = true;
+    }
+
+    pub fn scroll_to_item(&self, index: usize) {
+        self.0.borrow_mut().to_item = Some(index);
     }
 
     pub fn scroll_by(&self, delta: Point<Pixels>) {
@@ -356,6 +361,16 @@ impl Element for Div {
             };
             if std::mem::take(&mut s.to_bottom) {
                 s.offset.y = -max.y;
+            }
+            let wanted = s.to_item.take().and_then(|i| layout.children.get(i));
+            if let Some(child) = wanted.map(|c| window.layout_bounds(*c)) {
+                let top = child.top() - bounds.top();
+                let bottom = child.bottom() - bounds.top();
+                if top + s.offset.y < px(0.) {
+                    s.offset.y = -top;
+                } else if bottom + s.offset.y > bounds.size.height {
+                    s.offset.y = bounds.size.height - bottom;
+                }
             }
             s.offset = clamp_offset(s.offset, max);
             let scale = window.scale_factor();

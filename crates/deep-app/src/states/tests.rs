@@ -173,6 +173,20 @@ fn the_sidebar_row_keeps_its_stops_claim_past_the_turns_end_and_the_idle_prompt(
 }
 
 #[test]
+fn a_landed_change_is_told_on_the_session_that_made_its_commit_and_not_on_the_one_that_judged_it() {
+    let table = table(&[
+        json!({"id": "01A", "log_pos": 1, "kind": "commit.made", "writer": "core", "session": "agent", "ts": 1, "data": {"sha": "aaaa"}}),
+        json!({"id": "01B", "log_pos": 2, "kind": "claim.made", "writer": "core", "session": "judging", "ts": 2, "data": {}}),
+        json!({"id": "01C", "log_pos": 3, "kind": "landing.made", "writer": "core", "ts": 3,
+            "data": {"step": "landed", "head": "aaaa", "claim": "claim:01B"}}),
+    ]);
+    assert_eq!(
+        (table.landed("agent"), table.landed("judging")),
+        (Some(3), None)
+    );
+}
+
+#[test]
 fn a_decision_the_core_applied_closes_the_ask_it_names() {
     let events = vec![
         ask("a1"),

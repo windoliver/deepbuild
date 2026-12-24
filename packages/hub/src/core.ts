@@ -383,14 +383,14 @@ export class Core {
       record: () => this.record, store: () => this.store, libraries: () => this.libraries, sessions: () => this.state.known(), extensions: () => this.extensions,
       evidence: { stored: (put, what) => this.control.stored(put, what) },
       events: { ...events, agentConnection: (session) => this.mcp.agentConnection(session) },
-      agentAbove: (peer) => this.state.agentAbove(peer),
+      agentAbove: (peer) => this.state.agentAbove(peer), hear: (session, text) => { const cwd = this.state.sessions.get(session)?.cwd; if (cwd !== undefined) { this.delivery.later(session, cwd, text); this.delivery.offer(session); } },
     });
     this.delivery = new AnswerDelivery({ ...shared, services: lazyServices({ now: () => this.now, asks: () => this.asks, record: () => this.record, libraries: () => this.libraries, jobKinds: () => this.jobKinds, hosts: () => this.hosts, tasks: () => this.tasks, acceptance: () => this.acceptance, root: () => this.root, transcriptReader: () => this.transcriptReader, holds: () => this.holds, forge: () => this.providers.forge.reads }) });
-    this.judging = new StopJudging({ ...shared, services: lazyServices({ forge: () => this.providers.forge, tasks: () => this.tasks, openItems: () => this.openItems, now: () => this.now, asks: () => this.asks, agents: () => this.agents, box: () => this.box, ledger: () => this.ledger, record: () => this.record, gate: () => this.gate, raw: () => this.raw, leases: () => this.leases, extensions: () => this.extensions, sizing: () => this.sizing, root: () => this.root, holds: () => this.holds, questions: () => this.questions, runner: () => this.runner, checkKinds: () => this.checkKinds, reviewRounds: () => this.reviewRounds, store: () => this.store, trust: () => this.trust, heavy: () => this.heavy, host: () => this.host, runs: () => this.runs, hosts: () => this.hosts, stacks: () => this.stacks, canvasSide: () => this.canvasSide }) });
+    this.judging = new StopJudging({ ...shared, services: lazyServices({ forge: () => this.providers.forge, github: () => this.github, tasks: () => this.tasks, openItems: () => this.openItems, now: () => this.now, asks: () => this.asks, agents: () => this.agents, box: () => this.box, ledger: () => this.ledger, record: () => this.record, gate: () => this.gate, raw: () => this.raw, leases: () => this.leases, extensions: () => this.extensions, sizing: () => this.sizing, root: () => this.root, holds: () => this.holds, questions: () => this.questions, runner: () => this.runner, checkKinds: () => this.checkKinds, reviewRounds: () => this.reviewRounds, store: () => this.store, trust: () => this.trust, heavy: () => this.heavy, host: () => this.host, runs: () => this.runs, hosts: () => this.hosts, stacks: () => this.stacks, canvasSide: () => this.canvasSide }) });
     this.memory = new SessionMemory({ ...shared, decisions: this.providers.decisions, cwdOf: this.providers.knowledge.cwdOf, removal: this.providers.knowledge.removal, addition: this.providers.knowledge.addition, services: lazyServices({ record: () => this.record, now: () => this.now, asks: () => this.asks, raw: () => this.raw, root: () => this.root, store: () => this.store, wikiBuild: () => this.wikiBuild, confirmer: () => this.confirmer, runner: () => this.runner, durable: () => this.durable, rulesRead: () => this.providers.checks.rulesRead }) });
     this.transcripts = new Transcripts({ ...shared, services: lazyServices({ root: () => this.root, now: () => this.now }) });
     this.state = new SessionState({ ...shared, forgot: (session) => this.forget(session), services: lazyServices({ hosts: () => this.hosts, gate: () => this.gate, asks: () => this.asks, now: () => this.now, record: () => this.record, raw: () => this.raw, transcriptReader: () => this.transcriptReader, stacks: () => this.stacks, replicas: () => this.replicas, archivedSessions: () => this.archivedSessions, archiveSession: () => this.archiveSession, runner: () => this.runner, root: () => this.root, siblings: () => this.siblings, sessionStarts: () => this.sessionStarts, people: () => this.people }) });
-    this.mcp = new McpOperations({ ...shared, doneSpec: this.doneSpec, services: lazyServices({ sessionStarts: () => this.sessionStarts, hosts: () => this.hosts, canvasSide: () => this.canvasSide, replicas: () => this.replicas, extensions: () => this.extensions, holds: () => this.holds, record: () => this.record, numbers: () => this.numbers, root: () => this.root, asks: () => this.asks, now: () => this.now, raw: () => this.raw, runs: () => this.runs, stacks: () => this.stacks, checkouts: () => this.checkouts }) });
+    this.mcp = new McpOperations({ ...shared, doneSpec: this.doneSpec, services: lazyServices({ sessionStarts: () => this.sessionStarts, hosts: () => this.hosts, canvasSide: () => this.canvasSide, replicas: () => this.replicas, extensions: () => this.extensions, holds: () => this.holds, record: () => this.record, numbers: () => this.numbers, root: () => this.root, asks: () => this.asks, now: () => this.now, raw: () => this.raw, runs: () => this.runs, stacks: () => this.stacks, checkouts: () => this.checkouts, tasks: () => this.tasks }) });
     this.control = new HubControl({ ...shared, telemetry: () => this.receiver.asked(), push: (sub, json) => this.emit(sub, json, 'push'), services: lazyServices({ wikiWritten: () => this.providers.knowledge.writtenOf, log: () => this.log, people: () => this.people, numbers: () => this.numbers, telemetryDoctor: () => this.providers.telemetryDoctor, forge: () => this.providers.forge.reads, staging: () => this.staging, agents: () => this.agents, box: () => this.box, extensions: () => this.extensions, supervisor: () => this.supervisor, trust: () => this.trust, runs: () => this.runs, hosts: () => this.hosts, sessionStarts: () => this.sessionStarts, heavy: () => this.heavy, wikiBuild: () => this.wikiBuild, raw: () => this.raw, root: () => this.root, record: () => this.record, now: () => this.now, acceptance: () => this.acceptance, landing: () => this.landing, work: () => this.work, runner: () => this.runner, checkKinds: () => this.checkKinds, canvasSide: () => this.canvasSide, spaces: () => this.spaces, asks: () => this.asks, tasks: () => this.tasks, entries: () => this.entries, store: () => this.store, devices: () => this.devices, confirmer: () => this.confirmer, teardowns: () => this.teardowns, openItems: () => this.openItems, checkouts: () => this.checkouts, channels: () => this.channels, libraries: () => this.libraries, jobKinds: () => this.jobKinds, durable: () => this.durable, stacks: () => this.stacks, intakeOf: () => this.providers.workspaces.intake }) });
     this.root = rootOf(options.root);
     this.people = new People(this.root.dir);
@@ -410,7 +410,7 @@ export class Core {
     this.spoolAt = (dir, host) => new Spool({ dir, held: options.held, plant: options.plant, durable: this.durable, stopping: () => this.stopping, raw: this.raw, appendCore: (kind, data) => this.appendCore(kind, data), tryNetwork: (drafts, meta, tries) => this.tryNetwork(drafts, meta, tries), replay: (drafts, meta) => this.replayed(drafts, host ? { ...meta, host } : meta, true), sync: () => this.record.sync() });
     this.spool = this.spoolAt(this.root.spool);
     this.holds = new Holds({
-      raw: this.raw, asks: () => this.asks, now: this.now, plant: options.plant, sorter: options.sorter, unproven: (session, issue) => this.tasks.unproven(session, issue),
+      raw: this.raw, asks: () => this.asks, now: this.now, plant: options.plant, sorter: options.sorter, unproven: (session, issue) => this.judging.unproven(session, issue),
       append: (connection, input) => this.append(connection, input), connection: (session, agent) => this.connection('core', { session, agent }),
       pin: (cwd, question) => this.mcp.pinOf(cwd, question), heard: (ask) => this.delivery.heardBy(ask),
       archived: async (session, transcript) => { await this.archiveSession?.(session, transcript); },
@@ -420,7 +420,7 @@ export class Core {
       raw: this.raw, asks: () => this.asks, holds: this.holds, plant: options.plant,
       connection: (session, agent) => this.connection('core', { session, agent }),
       pin: (cwd, question) => this.mcp.pinOf(cwd, question), reading: (session, agent, reading) => this.appendReading(session, agent, reading),
-      reach: (session) => this.judging.reachOfSession(session), checks: (cwd) => [...this.mcp.checksOf(cwd).keys()],
+      reach: (session) => this.judging.reachOfSession(session),
       denied: (command) => blocksCall(this.root.dir, deepHook(), command), signIns: () => signInCommands(), rules: (cwd) => this.memory.rulesAt(cwd), entries: () => installedEntries(this.root.dir),
     });
   }
@@ -511,7 +511,7 @@ export class Core {
       stoodIn: (r) => this.tasks.stoodIn(this.connection('core'), r),
       kept: async (evidence) => (await Promise.all(evidence.map((sha) => this.store.get(sha)))).every(Boolean),
       slots: () => { const pool = Math.max(1, Math.floor(CORES / 2)); return { free: Math.max(0, pool - this.runs.size), slow: slowSlots(pool) }; },
-      capped: (session, checks) => void this.judging.backgroundCapped(session, checks).catch(() => undefined), plant: options.plant, load: machineLoad, idle: machineIdle, audit: auditIn(this.root.dir), slept: (from, to) => sleptBetween(this, from, to), busy: () => this.runs.working,
+      capped: (session, checks) => void this.judging.backgroundCapped(session, checks).catch(() => undefined), waits: (session, checks, background) => void this.judging.backgroundWaits(session, checks, background).catch(() => undefined), plant: options.plant, load: machineLoad, idle: machineIdle, audit: auditIn(this.root.dir), slept: (from, to) => sleptBetween(this, from, to), busy: () => this.runs.working,
       // The design's 10 s fast-lane budget and 60 s hold, proposals until the dogfood week measures them (#43).
       budget_ms: 10_000, hold_ms: STOP_HOLD_MS,
     });
@@ -895,10 +895,10 @@ export class Core {
       token: async () => process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN ?? await ghToken(),
       gateToken: (repo) => this.gateTokens.status(repo), gateApp: () => forgeAppIn(this.root.dir, 'gate'),
       landingToken: (repo) => this.gateTokens.landing(repo),
-      judge: (r) => this.judging.landing.judgeLanding(r), verdict: (claim) => this.judging.landing.recorded(claim),
+      judge: (r) => this.judging.landing.judgeLanding(r), trusts: (l) => this.judging.landing.trusts(l), untrustedHead: (l, lost) => this.judging.landing.untrustedHead(l, lost), headMoved: (l, itself) => this.judging.landing.headMoved(l, itself), verdict: (claim) => this.judging.landing.recorded(claim),
       sendBack: (r) => this.delivery.landingSendBack(r),
       appendCore: (kind, data, extra) => this.appendCore(kind, data, extra), sync: () => this.record.sync(), raw: (sql, params) => this.record.raw(sql, params),
-      held: async (r) => this.work?.raceHeld(r),
+      held: async (r) => this.work?.raceHeld(r), sent: () => this.flags.unpushedAgain(),
     });
     // #1922's planted hosts build a tool's digest wrongly, #2650's keep what they finished, #2402's never clears a
     // handler's failures, #2648's reads notices once and #1853's publishes a method it has no case for:
@@ -929,7 +929,7 @@ export class Core {
       keepFile: async (file, sha256, kind, source, license) => (await this.control.stored(await this.store.connect({ role: 'deepbuild', via: 'job' }).file({ file, sha256, kind, source, redaction: 'complete', license }), `${kind} from ${source}`)).sha256,
       has: (sha) => this.store.verify(sha),
       raise: (source, ask, plan) => this.asks.raise(this.connection('core'), source, ask, plan),
-    });
+    }); this.delivery.jobsReady();
     for (const pkg of await extensions.installed()) {
       // One installed by a hub that ran no conformance at install has no kept result: it runs now, once, so the
       // package loads from its result at this start and each later one, as one installed since #785 does. A check
@@ -1031,7 +1031,7 @@ export class Core {
     await this.delivery.restore();
     await this.acceptance.open();
     // The work runs (#1332), once the starts are reconciled with what still runs: a pass every 2 s from the record and the forge.
-    (this.work = new Work({ api: this.options.forge ?? 'https://api.github.com', request: this.providers.forge.request, token: async () => process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN ?? await ghToken(), repoOf: (remote) => this.providers.forge.repoOf(remote), raw: (q, p) => this.record.raw(q, p), appendCore: (kind, data, extra) => this.appendCore(kind, data, extra), starts: () => this.sessionStarts, landing: () => this.landing, asks: () => this.asks, now: this.now, plant: this.options.plant, spaces: () => this.spaces, judgeTask: (r) => this.judging.landing.judgeTask(r), score: (claim) => this.judging.landing.score(claim), answered: (claim, req, ask, answer) => this.judging.answered(claim, req, ask, answer), due: () => this.control.briefsDue(), mustRun: (claim, check) => this.gate.mustRun(claim, check), deadEnds: this.deadEnds(), compare: { folder: join(this.root.dir, 'checkouts'), runner: () => this.runner, checkouts: () => this.checkouts, keep: (bytes, source) => this.control.keep(bytes, source), fetch: (sha256) => this.store.read(sha256), run: (r) => this.judging.runApproved(r), ended: (run) => this.judging.runEnded(run), output: async (run) => Buffer.from(String((await this.runs.output({ run })).text), 'base64').toString('utf8') } })).open();
+    (this.work = new Work({ api: this.options.forge ?? 'https://api.github.com', request: this.providers.forge.request, token: async () => process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN ?? await ghToken(), repoOf: (remote) => this.providers.forge.repoOf(remote), raw: (q, p) => this.record.raw(q, p), appendCore: (kind, data, extra) => this.appendCore(kind, data, extra), starts: () => this.sessionStarts, landing: () => this.landing, asks: () => this.asks, sized: (session) => this.sizing.keysIn(session), goesOn: (session, stop) => this.replying.has(stop.id) || this.state.goesOn(session, stop), yours: () => this.config().yours, now: this.now, plant: this.options.plant, spaces: () => this.spaces, judgeTask: (r) => this.judging.landing.judgeTask(r), score: (claim) => this.judging.landing.score(claim), answered: (claim, req, ask, answer) => this.judging.answered(claim, req, ask, answer), due: () => this.control.briefsDue(), mustRun: (claim, check) => this.gate.mustRun(claim, check), deadEnds: this.deadEnds(), compare: { folder: join(this.root.dir, 'checkouts'), runner: () => this.runner, checkouts: () => this.checkouts, keep: (bytes, source) => this.control.keep(bytes, source), fetch: (sha256) => this.store.read(sha256), run: (r) => this.judging.runApproved(r), ended: (run) => this.judging.runEnded(run), output: async (run) => Buffer.from(String((await this.runs.output({ run })).text), 'base64').toString('utf8') } })).open();
     // The session map and what its notices delivered, and the loop rule's count, read back (#352).
     await this.siblings.restore().catch(() => undefined);
     for (const timer of this.timers) timer.unref();
@@ -1044,20 +1044,20 @@ export class Core {
       api: this.options.forge, state: join(this.root.dir, 'github.json'), snapshots: join(this.root.dir, 'objects'), raw: this.raw,
       reads: async () => process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN ?? await ghToken(),
       // The gate's own identity once your settings name it; until then your login, which no ruleset counts (#1325).
-      posts: async (repo) => (forgeAppIn(this.root.dir, 'gate') ? this.gateTokens.status(repo) : process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN),
-      comments: async (repo) => (forgeAppIn(this.root.dir, 'gate') ? this.gateTokens.landing(repo) : process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN),
+      posts: async (repo) => (forgeAppIn(this.root.dir, 'gate') ? this.gateTokens.status(repo) : process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN ?? await ghToken()),
+      comments: async (repo) => (forgeAppIn(this.root.dir, 'gate') ? this.gateTokens.landing(repo) : process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN ?? await ghToken()),
       evidence: { store: { get: (sha) => this.store.get(sha) }, dir: this.root.evidence },
       settings: () => {
-        let github: { delivery?: unknown; screenshots?: unknown; yours?: unknown } | undefined;
+        let github: { delivery?: unknown; screenshots?: unknown } | undefined;
         try { github = (JSON.parse(readFileSync(join(this.root.dir, 'config.json'), 'utf8')) as { github?: typeof github }).github; } catch { /* none yet: nothing is on */ }
-        return { delivery: isObj(github?.delivery) ? github.delivery : {}, screenshots: isObj(github?.screenshots) ? github.screenshots : {}, yours: Array.isArray(github?.yours) ? github.yours.map(String) : [] };
+        return { delivery: isObj(github?.delivery) ? github.delivery : {}, screenshots: isObj(github?.screenshots) ? github.screenshots : {}, yours: this.config().yours };
       },
       sessions: () => [...this.state.live].map(([id, l]) => ({ id, agent: l.agent, cwd: l.cwd })),
-      unguarded: (session, data) => {
+      unguarded: async (session, data) => {
         const ts = this.now();
-        return this.append(this.connection('core', session ? { session: session.id, agent: session.agent } : {}), { v: 1, id: ulid(ts), kind: 'ref.unguarded', ts, ...(session ? { subject: `session:${letters(session.id)}` } : {}), data });
+        if (!this.landing.pushed.has(`${data.ref} ${data.commit}`)) await this.append(this.connection('core', session ? { session: session.id, agent: session.agent } : {}), { v: 1, id: ulid(ts), kind: 'ref.unguarded', ts, ...(session ? { subject: `session:${letters(session.id)}` } : {}), data });
       },
-      pushed: (_repo, change) => this.sessionStarts.pushed(change),
+      pushed: (_repo, change) => this.sessionStarts.pushed(change, this.landing.pushed.get(`${change.ref} ${change.commit}`)),
       hear: (session, text) => { this.delivery.later(session.id, session.cwd, text); this.delivery.offer(session.id); },
       ...(plant ? { plant } : {}),
     });

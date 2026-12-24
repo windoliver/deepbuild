@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { appendFileSync } from 'node:fs';
 import { afterAll, describe, expect, it } from 'vitest';
 import { allEvents, appendClaude, claudeTranscript, dataOf, HOUR, mulberry32, openArchiveOn, openWorld, removeTemps, word, type World } from '../../../tests/acceptance/20/helpers.ts';
 
@@ -34,6 +35,21 @@ describe('keys pasted by field name', () => {
       [[`here is the config {"token": "${a}", "user": "bob"} and also api_key=${b} ok`], 1, 'the message asks to rotate its keys'],
       [[`again: {"token": "${a}"} and api_key=${b}`], 1, 'the same two keys pasted again ask nothing new'],
     );
+  }, 60_000);
+
+  it('asks once about one key wherever it is pasted, and never about one a tool printed', async () => {
+    const [pasted, printed] = [fakeKey(), fakeKey()];
+    const w = await openWorld();
+    try {
+      claudeTranscript(w.env, [{ uuid: 'm1', role: 'user', text: `use api_key=${pasted}` }]);
+      claudeTranscript(w.env, [{ uuid: 'n1', role: 'user', text: `here too: api_key=${pasted}` }]);
+      const tool = claudeTranscript(w.env, [{ uuid: 'o1', role: 'user', text: 'print the settings' }]);
+      appendFileSync(tool.path, `${JSON.stringify({ type: 'user', uuid: 'o2', sessionId: tool.id, timestamp: new Date(w.clock.now()).toISOString(), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_01', content: `api_key=${printed}` }] } })}\n`);
+      await (await openArchiveOn(w)).pass();
+      expect((await rotateAsks(w)).length).toBe(1);
+    } finally {
+      await w.close();
+    }
   }, 60_000);
 
   // Pasted JSON that was already escaped is escaped twice in the transcript line.

@@ -119,6 +119,33 @@ describe('an ask whose attempt was replaced', () => {
       expect(await outcome(handle)).toBe(replaced ? 'moot' : 'unanswered');
     });
   }
+
+  it("stays open when a landing judges that attempt's change, whose claim no session made", async () => {
+    const claim = (session: string, attempt: number) => append(hook(session), 'claim.made', { task_ref: 'task:7', attempt, commit: '0c5e145756bbdaef4d9b8bdaca2d0bd0f900ed46', scope: 'task' });
+    await start('S1', 'T1');
+    await claim('S1', 1);
+    const handle = await asks.raise(agent('S1'), 'deep_ask.taste', taste('header'));
+    await claim('landacmeshopx7x1', 2);
+    await asks.tick();
+    expect(await outcome(handle)).toBe('unanswered');
+    await start('S2', 'T2');
+    await claim('S2', 3);
+    await asks.tick();
+    expect(await outcome(handle), 'the next attempt does replace it').toBe('moot');
+  });
+
+  it.each([['another repo', 'docs5b1c2d3e', 'unanswered'], ['another worktree of its repo', 'shop1a2b3c4d', 'moot']])('by one at a task of the same name in %s (%s) is %s', async (_, project, left) => {
+    const at = (session: string, of: string): Connection => ({ ...hook(session), project: of });
+    const begin = (session: string, of: string) => append(at(session, of), 'session.start', { agent: 'claude-code', worktree: join(dir, session), branch: 'main', thread: `T${session}` });
+    const claim = (session: string, of: string, attempt: number) => append(at(session, of), 'claim.made', { task_ref: 'task:12', attempt, commit: '0c5e145756bbdaef4d9b8bdaca2d0bd0f900ed46', scope: 'task' });
+    await begin('S1', 'shop1a2b3c4d');
+    await begin('S2', project);
+    await claim('S1', 'shop1a2b3c4d', 1);
+    const handle = await asks.raise(agent('S1'), 'deep_ask.taste', taste('header'));
+    await claim('S2', project, 2);
+    await asks.tick();
+    expect(await outcome(handle)).toBe(left);
+  });
 });
 
 describe('a repeated question', () => {
@@ -439,7 +466,25 @@ describe('the resolver gate reads every decision the record holds, however it wa
     await asks.tick();
     expect(await outcome(gone)).toBe('unanswerable');
     expect(await outcome(own), 'a SessionEnd alone leaves its own ask as it was').toBe('unanswered');
-    await expect(asks.answer(card, gone, { option: 'green' })).rejects.toThrow(/session SGONE ended/);
+    await expect(asks.answer(card, gone, { option: 'green' })).rejects.toThrow(/session SGONE ended at \d{4}-\d\d-\d\d \d\d:\d\d, so/);
+  });
+
+  it("keeps a work run's question open when its attempt is stopped to wait for the answer", async () => {
+    const [run, approval] = [`run:${id(now)}`, `ask:${id(now)}`];
+    await append(core, 'work.run', { ask: approval, step: 'asked', scope: 'work #41 with Codex' }, approval);
+    await append(core, 'start.started', {
+      run, ask: approval, repo: dir, issue: 41, agent: 'codex', version: '0.170.0', home: dir, mode: 'default', worktree: dir, branch: 'deep/41', base: '0'.repeat(40),
+      sandbox: { sandboxed: true, walls: { writes: true, credentials: true, network: true } },
+    }, run);
+    for (const session of ['SWORK', 'SALONE']) await start(session, `T${session}`);
+    await append(core, 'start.session', { run, session: 'SWORK', agent: 'codex' }, run);
+    const [inRun, alone] = [await asks.raise(agent('SWORK'), 'deep_ask.taste', taste('button')), await asks.raise(agent('SALONE'), 'deep_ask.taste', taste('banner'))];
+    for (const session of ['SWORK', 'SALONE']) await append({ ...core, session }, 'session.gone', { pid: 4242, start: 'Mon Nov  2 23:00:00 2026' }, `session:${letters(session)}`);
+    await asks.tick();
+    expect(await outcome(alone), 'nobody is left to take it').toBe('unanswerable');
+    expect(await outcome(inRun)).toBe('unanswered');
+    await asks.answer(card, inRun, { option: 'green' });
+    expect(await outcome(inRun)).toBe('answered');
   });
 
   it('opened on a record, reads no step of a session that ended with nothing open past the 64 newest, and holds the same asks (#3545)', async () => {

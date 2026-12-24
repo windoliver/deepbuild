@@ -155,6 +155,27 @@ impl Scene {
         self.reads.is_empty() && self.ragdolls.is_none()
     }
 
+    pub fn outputs_read(&self) -> BTreeSet<String> {
+        match self.reads_nothing() {
+            true => BTreeSet::new(),
+            false => self.program.outputs_read(),
+        }
+    }
+
+    pub fn write_outputs(
+        &mut self,
+        t: i64,
+        outputs: &[(String, Vec<Value>)],
+    ) -> Result<(), String> {
+        for (form, values) in outputs {
+            self.program.write_output(form, t, values);
+        }
+        match &mut self.ragdolls {
+            Some(r) => r.write_outputs(t, outputs),
+            None => Ok(()),
+        }
+    }
+
     /// Each read's values after step `k`, at its time k × the step.
     fn values(&self, k: u64) -> Vec<Vec<f64>> {
         let mut state = self.program.state();

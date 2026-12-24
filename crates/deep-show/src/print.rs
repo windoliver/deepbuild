@@ -17,7 +17,7 @@ pub(crate) const PRINTS_HIDDEN_COVERAGE: &str = "prints_hidden_coverage";
 fn coverage(
     renderer: &mut Renderer,
     drawn: &Drawn,
-    inks: &dyn Fn(&str) -> bool,
+    set: &BTreeSet<String>,
     knocks: &dyn Fn(&str) -> bool,
     size: [u16; 2],
     instanced: &BTreeMap<String, (String, String)>,
@@ -26,7 +26,7 @@ fn coverage(
     let classes: Vec<Option<bool>> = marks
         .map(|m| {
             let item = m.mark.item();
-            (inks(item) || knocks(item)).then(|| inks(item))
+            (set.contains(item) || knocks(item)).then(|| set.contains(item))
         })
         .collect();
     let mut runs: Vec<(bool, Vec<usize>)> = Vec::new();
@@ -39,7 +39,7 @@ fn coverage(
     }
     let ink_from = runs.iter().position(|r| r.0);
     let Some(from) = ink_from.filter(|f| runs[*f..].iter().any(|r| !r.0)) else {
-        let only = drawn.only(inks);
+        let only = drawn.only(|i| set.contains(i));
         return renderer.raster_batched(&only, size, None, instanced).0;
     };
     let mut alpha = vec![0f32; usize::from(size[0]) * usize::from(size[1])];
@@ -121,18 +121,20 @@ impl Hub<'_> {
                 .and_then(Value::as_str)
                 .map(str::to_string)
         };
+        let marks = drawn.frame.layers.iter().flat_map(|l| &l.marks);
+        let ids = (items.keys().map(String::as_str)).chain(marks.map(|m| m.mark.item()));
         let inks: Vec<BTreeSet<String>> = print
             .separations
             .iter()
             .map(|s| {
-                items
-                    .iter()
-                    .filter(|(_, i)| role(i).as_deref() == Some(s.role.as_str()))
-                    .map(|(id, _)| id.clone())
+                let role = |id: &str| items.get(original(id)).and_then(role);
+                ids.clone()
+                    .filter(|id| role(id).as_deref() == Some(s.role.as_str()))
+                    .map(str::to_owned)
                     .collect()
             })
             .collect();
-        let inked = |i: &str| inks.iter().any(|set| set.contains(original(i)));
+        let inked: BTreeSet<&String> = inks.iter().flatten().collect();
         let ground = self.look.light.get("ground").copied().unwrap_or([255; 3]);
         let hidden = self.planted_as(PRINTS_HIDDEN_COVERAGE);
         let drawn_inks = (self
@@ -140,7 +142,7 @@ impl Hub<'_> {
             .transpose())
         .map_err(|_| ())?;
         let cpu = drawn_inks.is_none();
-        let base = drawn.only(|i| cpu && !inked(i));
+        let base = drawn.only(|i| cpu && !inked.iter().any(|k| k.as_str() == i));
         let (base, _) = self
             .renderer
             .raster_batched(&base, size, Some(ground), instanced);
@@ -149,9 +151,8 @@ impl Hub<'_> {
             .filter(|_| cpu)
             .map(|set| {
                 let renderer = &mut self.renderer;
-                let knocks = |i: &str| !hidden && !inked(i);
-                let inks = |i: &str| set.contains(original(i));
-                coverage(renderer, drawn, &inks, &knocks, size, instanced)
+                let knocks = |i: &str| !hidden && !inked.iter().any(|k| k.as_str() == i);
+                coverage(renderer, drawn, set, &knocks, size, instanced)
             })
             .collect();
         let (base, covs) = drawn_inks.unwrap_or((base, covs));

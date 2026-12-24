@@ -71,6 +71,26 @@ describe('a signed approval a run needs', () => {
     expect(await askForApproval({ worktree: shop, asks, connection, now })).toBe(handle);
   });
 
+  it('is asked of nobody where a merge is the approval', async () => {
+    const shop = join(dir, 'shop');
+    mkdirSync(join(shop, '.deepbuild'), { recursive: true });
+    const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...args], { cwd: shop, encoding: 'utf8' }).trim();
+    git('init', '-q', '-b', 'main');
+    writeFileSync(join(shop, '.deepbuild', 'approvers'), 'merge\n');
+    writeFileSync(join(shop, 'cart.ts'), 'one\n');
+    git('add', '-A');
+    git('commit', '-q', '-m', 'base');
+    git('branch', 'base');
+    git('branch', '--set-upstream-to=base');
+    writeFileSync(join(shop, 'cart.ts'), 'two\n');
+    git('commit', '-q', '-am', 'change');
+    const now = Date.UTC(2026, 10, 28, 12, 0, 0);
+    record = await openRecord({ path: join(dir, 'record.db'), now: () => now });
+    const asks = await openAsks({ record, now: () => now, deliver: () => undefined });
+    await askForApproval({ worktree: shop, asks, connection: { writer: 'core', actor: 'you', scope: 'you' }, now });
+    expect(await record.read({ after: 0, kinds: ['ask.created'] })).toEqual([]);
+  });
+
   it('gives a command that signs when pasted as it stands, with a line for each file it approves', async () => {
     const shop = join(dir, 'shop');
     const files = ['tests/acceptance/7/lane.json', "tests/acceptance/7/it's.test.ts"];
@@ -87,7 +107,8 @@ describe('a signed approval a run needs', () => {
     record = await openRecord({ path: join(dir, 'record.db'), now: () => now });
     const asks = await openAsks({ record, now: () => now, deliver: () => undefined });
     await askForApproval({ worktree: shop, asks, connection: { writer: 'core', actor: 'you', scope: 'you' }, now });
-    const question = String(((await record.read({ after: 0, limit: 100 })).find((e) => e.kind === 'ask.created')?.data as { question?: string } | undefined)?.question);
+    const raised = (await record.read({ after: 0, limit: 100 })).find((e) => e.kind === 'ask.created');
+    const question = String((raised?.data as { question?: string } | undefined)?.question);
     const [, pasted, pushed] = /(git -c gpg\.format=ssh .*) && git push origin refs\/tags\/(\S+)$/s.exec(question) ?? [];
     mkdirSync(join(dir, '.ssh'));
     execFileSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-f', join(dir, '.ssh', 'deepbuild_approver')]);

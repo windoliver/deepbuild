@@ -504,30 +504,9 @@ impl Hub<'_> {
 }
 
 fn bakes_on_track(form: &Value) -> bool {
-    crate::physics::derives_inputs(form) || drivers_read_logic(form) || deep_play::slowed::any(form)
-}
-
-pub(crate) fn drivers_read_logic(form: &Value) -> bool {
-    let items = form.get("items").and_then(Value::as_object);
-    let logic: Vec<&String> = items
-        .into_iter()
-        .flatten()
-        .filter(|(_, i)| i.get("kind").and_then(Value::as_str) == Some("logic@1"))
-        .map(|(id, _)| id)
-        .collect();
-    let drivers = form.get("drivers").and_then(Value::as_object);
-    drivers
-        .into_iter()
-        .flatten()
-        .filter_map(|(_, d)| d.get("vars").and_then(Value::as_object))
-        .flatten()
-        .filter_map(|(_, v)| v.as_str())
-        .any(|v| {
-            logic.iter().any(|l| {
-                v.strip_prefix(l.as_str())
-                    .is_some_and(|r| r.starts_with('.'))
-            })
-        })
+    crate::physics::derives_inputs(form)
+        || deep_play::fires::drivers_read_logic(form)
+        || deep_play::slowed::any(form)
 }
 
 #[cfg(test)]

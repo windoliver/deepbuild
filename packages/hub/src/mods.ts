@@ -95,12 +95,20 @@ const listed = (out: string, prefix: string): string[] => out.split('\n').flatMa
 });
 
 interface Plugin { plugin: string; folder: string }
+const shipsInside = (p: Obj): boolean => String(p.id).endsWith('@builtin') && p.readFromFolder === undefined && p.installPath === undefined;
 /**
  * The plugins a home loads, as `claude plugin list --json` reports them (installed, skills-dir and project ones, each
  * with the folder its code is read from); where that can't be read, the registry and the skills folder, each turned off
  * only by `enabledPlugins` saying false. A registry that isn't JSON is unread, whatever the list says.
  */
-export async function plugins(home: string, claude: string, env: NodeJS.ProcessEnv, cwd?: string): Promise<Plugin[] | string> {
+export function plugins(home: string, claude: string, env: NodeJS.ProcessEnv, cwd?: string): Promise<Plugin[] | string> {
+  const of = JSON.stringify([home, claude, cwd]);
+  const read = listing.get(of) ?? readPlugins(home, claude, env, cwd).finally(() => listing.delete(of));
+  listing.set(of, read);
+  return read;
+}
+const listing = new Map<string, Promise<Plugin[] | string>>();
+async function readPlugins(home: string, claude: string, env: NodeJS.ProcessEnv, cwd?: string): Promise<Plugin[] | string> {
   // Claude Code lists nothing from a registry it can't parse, so what it would load from there can't be known.
   const registry = join(home, 'plugins', 'installed_plugins.json');
   let installed: Obj = {};
@@ -116,7 +124,7 @@ export async function plugins(home: string, claude: string, env: NodeJS.ProcessE
   try {
     const list = JSON.parse(ran?.code === 0 ? ran.out : '') as unknown;
     if (Array.isArray(list)) {
-      const on = list.filter((p): p is Obj => isObj(p) && p.enabled !== false);
+      const on = list.filter((p): p is Obj => isObj(p) && p.enabled !== false && !shipsInside(p));
       const placed = on.map((p) => ({ plugin: String(p.id), folder: typeof p.readFromFolder === 'string' ? p.readFromFolder : p.installPath }));
       const lost = placed.find((p) => typeof p.folder !== 'string');
       return lost ? `claude plugin list names no folder for ${lost.plugin}` : placed as Plugin[];

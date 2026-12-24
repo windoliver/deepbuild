@@ -1575,7 +1575,7 @@ class Host implements ExtensionHost {
     const yes = await this.yours('extension.remove', `Remove ${id}? ${said}`,
       { remove: id, users: held } as unknown as JsonValue, `Remove ${id}`, 'Keep it',
       held.map((u) => ({ does: u.to ? `Remove ${id}, rewiring ${u.user}'s use of ${u.uses} to ${u.to}` : `Remove ${id}, leaving ${u.user}'s required use of ${u.uses} with no provider`, changes: [`${u.user} uses ${u.uses}`], undo: `Load ${id} again` })));
-    if (!yes) throw Error(`${id} isn't removed: you kept it, so ${held.map((u) => `${u.user} uses ${u.uses}`).join('; ')} keep${held.length > 1 ? '' : 's'} their provider`);
+    if (!yes) throw Error(`${id} isn't removed: its question closed without a yes, so ${held.map((u) => `${u.user} uses ${u.uses}`).join('; ')} keep${held.length > 1 ? '' : 's'} their provider`);
   }
   /**
    * One authority ask of yours, raised once, waiting for your answer: true on your yes on record, false on anything

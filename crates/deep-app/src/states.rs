@@ -594,6 +594,7 @@ pub struct Table {
     agents: Vec<(String, Value)>,
     /// The asks each ask showed beside in its newest showing of several, the core's, in batch order (#1345).
     batches: HashMap<String, Vec<String>>,
+    commits: HashMap<String, String>,
     landed: HashMap<String, u64>,
 }
 
@@ -715,6 +716,7 @@ impl Table {
             }
         }
         let kind = event["kind"].as_str().unwrap_or_default();
+        let told = |key: &str| event["data"][key].as_str().unwrap_or_default();
         if kind == "ask.created" {
             self.rows.touch(&handle(event));
         }
@@ -722,11 +724,10 @@ impl Table {
             self.asks.push(event.clone());
         }
         // A taste call answered where none of the pictures it judges was drawn reads so beside it (#3234).
-        if kind == "ask.created" && event["data"]["kind"] == "taste" {
+        if kind == "ask.created" && told("kind") == "taste" {
             if let Some(session) = event["session"].as_str() {
-                let question = event["data"]["question"].as_str().unwrap_or_default();
-                self.tastes
-                    .insert(handle(event), (session.to_owned(), question.to_owned()));
+                let asked = (session.to_owned(), told("question").to_owned());
+                self.tastes.insert(handle(event), asked);
             }
         }
         if kind == "ask.answered" && event["writer"] == "core" {
@@ -769,17 +770,17 @@ impl Table {
                 }
             }
         }
-        if kind == "landing.made" && event["writer"] == "core" && event["data"]["step"] == "landed"
-        {
-            let claim = event["data"]["claim"].as_str().unwrap_or_default();
-            let made = self.sessions.iter().find(|(_, own)| {
-                own.claim
-                    .as_ref()
-                    .is_some_and(|(newest, _)| newest == claim)
-                    || own.verdicts.contains_key(claim)
+        if let ("commit.made", Some(session)) = (kind, event["session"].as_str()) {
+            self.commits.insert(told("sha").into(), session.into());
+        }
+        if kind == "landing.made" && event["writer"] == "core" && told("step") == "landed" {
+            let claim = told("claim");
+            let judged = self.sessions.iter().find(|(_, own)| {
+                own.claim.as_ref().is_some_and(|c| c.0 == claim) || own.verdicts.contains_key(claim)
             });
-            if let (Some((session, _)), Some(at)) = (made, event["ts"].as_u64()) {
-                self.landed.insert(session.clone(), at);
+            let made = self.commits.get(told("head")).or(judged.map(|(id, _)| id));
+            if let (Some(session), Some(at)) = (made.cloned(), event["ts"].as_u64()) {
+                self.landed.insert(session, at);
             }
         }
         if kind == "start.started" {

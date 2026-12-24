@@ -6,7 +6,7 @@
 // agent's name: a new agent fills its entry. A load the agent reports itself (session.loaded) outranks all of it.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, dirname, join, relative } from 'node:path';
+import { basename, dirname, join, relative, resolve } from 'node:path';
 import { ADAPTERS, FOREIGN } from '@deepbuild/adapters';
 import { isRecord as isObj } from '@deepbuild/contracts';
 import { tomlValue } from './codex-settings.js';
@@ -137,9 +137,12 @@ function namesOf(entry: LoadEntry, set: FileSet): string[] {
   return [...set.files, ...(Array.isArray(more) ? more.map(String).filter((m) => m && !m.includes('/')) : [])];
 }
 
+export const importedIn = (file: string, text: string): string[] =>
+  [...text.matchAll(/^@(\S+)[ \t]*$/gm)].map((m) => (m[1]!.startsWith('~/') ? join(homedir(), m[1]!.slice(2)) : resolve(dirname(file), m[1]!)));
+
 interface Seen { path: string; set: string }
 /** What a session started in `folder` loads of the walked folders' files, and each file a winner shadows, by its winner. */
-function launch(entry: LoadEntry, mode: Mode, folder: string): { loaded: Seen[]; shadowed: Map<string, string> } {
+function launch({ agent, entry }: Loader, mode: Mode, folder: string): { loaded: Seen[]; shadowed: Map<string, string> } {
   const loaded: Seen[] = [];
   const shadowed = new Map<string, string>();
   for (const dir of walkOf(entry, folder)) {
@@ -156,7 +159,15 @@ function launch(entry: LoadEntry, mode: Mode, folder: string): { loaded: Seen[];
     if (!winner) continue;
     for (const s of loaded.filter((x) => x.set === lower)) shadowed.set(s.path, winner.path);
   }
-  return { loaded: loaded.filter((s) => !shadowed.has(s.path)), shadowed };
+  const seen = loaded.filter((s) => !shadowed.has(s.path));
+  for (const s of agent === 'claude-code' ? seen : []) {
+    for (const path of importedIn(s.path, read(s.path) ?? '')) {
+      if (!isFile(path) || seen.some((x) => x.path === path)) continue;
+      shadowed.delete(path);
+      seen.push({ path, set: s.set });
+    }
+  }
+  return { loaded: seen, shadowed };
 }
 
 /** The first line (from 1) not loaded whole, newline included, under a line limit and a byte limit; undefined when all are. */
@@ -206,7 +217,7 @@ export function lostIn(repo: string, folders: readonly string[], plants: Plants 
     };
     const said = `as ${l.name}'s facts for ${l.version} say`;
     for (const folder of new Set(folders)) {
-      const { loaded, shadowed } = launch(entry, mode, folder);
+      const { loaded, shadowed } = launch(l, mode, folder);
       // Only the files read from this folder itself, or a dot folder in it: one above it is judged where a session starts beside it.
       const here = (p: string): boolean => { const r = relative(folder, p); return !r.startsWith('..') && (!r.includes('/') || r.startsWith('.')); };
       const stop = stopped(entry, folder);
@@ -272,7 +283,7 @@ export function loadedAtStart(agent: string, cwd: string): string[] | undefined 
   const { mode } = modeOf(l.entry);
   if (stopped(l.entry, cwd)) return [];
   const user = mode.user ? l.entry.user.files.flatMap((f) => filesIn(dirname(expand(f, l.entry)), [f.slice(f.lastIndexOf('/') + 1)])) : [];
-  return [...(l.entry.user.pick === 'first' ? user.slice(0, 1) : user), ...launch(l.entry, mode, cwd).loaded.map((s) => s.path)];
+  return [...(l.entry.user.pick === 'first' ? user.slice(0, 1) : user), ...launch(l, mode, cwd).loaded.map((s) => s.path)];
 }
 
 /** Each line's marks on the rules page: the agents that won't load it and why, or the sessions whose record shows it loaded. */

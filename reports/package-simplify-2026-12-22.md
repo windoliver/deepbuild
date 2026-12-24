@@ -442,7 +442,7 @@ closed. Each has a test that asks for the right behavior.
 | An issue blocked by an issue of another repository started once your own repository's issue of that number had landed | It waits, and names the other issue by its address, until that one closes | `a5ba219354` |
 | Under Depends on, a work run read a number only where it stood right after a dash. Of `- #12, #14` only #12 held the issue back, and `1. #12`, `- **#12**`, `- [#12](…)` and `- acme/gears#5` held nothing | Each issue that a line names holds it back, and another repository's until it closes there. A number inside a title, as in `- #12 #9's form`, is no issue of its own | `a5ba219354`, `9097fbe354` |
 | `deep setup --undo` in a second or temporary home stopped your real home's hub | On macOS and Linux it leaves a service that another home loaded running. A second home on Windows is as before ("Found and not fixed") | `5de89431f8` |
-| When the hub had restarted while a session it started was still running, nobody noticed the session's end: its GitHub credential went on working for up to an hour, and it kept its place among the sessions its run may have at a time. Stopping the session yourself left the credential too | Both go within ten seconds of its end, and at once when you stop it | `2c6e1a7e2c`, `1d0434278a` |
+| When the hub had restarted while a session it started was still running, nobody noticed the session's end: its GitHub credential went on working for up to an hour, and it kept its place among the sessions its run may have at a time. Stopping the session yourself left the credential too | Both go within a second of its end, which #6334 fixed too and whose way is kept, and at once when you stop it | `2c6e1a7e2c`, `1d0434278a` |
 | A stop sent the moment a run had started was lost: a tool's job cancelled just then ran on for up to two minutes, and a check package that starts a program and stops it at once stopped nothing. Asked for its processes in that moment, the run named none | A run's first process shows whose it is some 30 ms after its start, once its sandbox holds it. A stop, a reading and the question whether it lives now wait for that | `3cc022fe42` |
 | On a busy Mac `deep hub status` and `deep hub stop` said that no hub answers, while it ran and had greeted them: since #3915 the hub first asks `ps` who calls, and they gave its answer two seconds | They wait up to 25 seconds for each answer of a hub that has greeted them, as they did for its health, and `stop` as long for a hub that listens no more to end | `e69a6c95fd`, `07fecf4682` |
 | While the hub rebuilt its tables, as it does after an update that changes one, `deep hub start` printed nothing and gave up after two minutes, `deep hub status` and `deep hub stop` said that no hub answers, and `deep` and `deep doctor` hung. Since #3915 its answer to their greeting waited for its core, which was busy | It greets them at once, and they say how far the rebuild is. A call that depends on who makes it waits until the core has asked the system | `37f633ccb4` |
@@ -611,13 +611,14 @@ Met on the way, read and not run, and left as they are:
 
 ## Merging
 
-**Main moved by sixteen pull requests** after this change's base: #6295 (road traffic), #6270 (a bot that plays from
+**Main moved by eighteen pull requests** after this change's base: #6295 (road traffic), #6270 (a bot that plays from
 the picture), #6282 (instant replay), #6288 (stacks of slabs), #6275 (the differences a reference shows), #6289 (a
 camera leaves items out of its own picture), #6287 (finals go to the GPU a tile at a time), #6324 with #6285 inside it
 (groups of steps in a material, and a final's glass, patterns and brushed metal), #6315 (a sparse volume), #6312 (a
 quiet view holds no targets), #6328 (tests alone), #6294 (one record of a medium for every path), #6310 (proof runs
-keep their reports), #6325 (ray-traced light without grain) and #6331 (a physics world fitted to a reading). They are
-merged in, the later ones in merges of their own:
+keep their reports), #6325 (ray-traced light without grain), #6331 (a physics world fitted to a reading), #6317 (a race
+judged on the canvas) and #6334 (the audit of the interface and of how agents use DeepBuild). They are merged in, the
+later ones in merges of their own:
 
 | Merge | Main's files | Conflicts |
 |---|---:|---|
@@ -631,31 +632,32 @@ merged in, the later ones in merges of their own:
 | #6294, #6310 | 107 | 4 in 4 |
 | #6325 | 33 | 4 in 4 |
 | #6331 | 38 | 2 in 2 |
+| #6334, #6317 | 372 | 61 in 41 |
 
 Most were both sides adding to one list or one struct. Four calls no longer fitted, which git can't see: three in
 main's new code, to a function this change had renamed or removed, and one in a file only this change has, to a
 function main had changed. So main's new lines were searched for every import, changed argument list, changed type and
-removed name; those four were all it found. The compiler has the last word.
+removed name; those four were all it found. The compiler has the last word. After #6334 and #6317 it named nine more:
+eight in the packages and one in a crate.
 
 #6331 brought a tool that carries a built copy of the physics crate, made before this change's fix for a body beside a
 breakable and for an item's eleventh body. In that copy the wind missed both, so a fit and the check that judges it
 would have disagreed. The copy is built again from this code, and a test holds it.
 
-**Two other audits of the same night** touch the same files. The one of the canvas's drawing is merged: #6312. The one
-of the interface and of how agents use DeepBuild is windoliver/deepbuild#6334, still open. A trial merge at its
-`2ba7b8bb44`: both change 88 files, 61 merge clean, and 27 conflict in 37 places. The way through each:
+**Two other audits of the same night** touched the same files, and both are merged in: #6312, the one of the canvas's
+drawing, and #6334, the one of the interface and of how agents use DeepBuild. What was taken where #6334 and this
+change, or #6317 and this change, had both been:
 
-| Where | What to take |
+| Where | What was taken |
 |---|---|
 | Ceiling lists of `deep-app`, `deep-canvas`, `deep-canvas-marks` and the hub's comments | The lower number, then both ratchets again |
-| Imports: `delivery.ts` of `packages/github`; in the hub `host-sessions.ts`, `rule-load.ts`, `setup.ts`, `siblings.ts`, `status.ts`, `work.ts` and four test files | Both sides' names. `tsc` tells which of them nothing uses |
-| `core.ts` of the hub | This change passes the parts to each other in one place, so what #6334 adds to its `wire…` methods goes there: `github`, `tasks`, `hear`, `waits`, `jobsReady`, `sized`, `goesOn`, `yours`, and the landing's `trusts`, `untrustedHead`, `headMoved` and `sent` |
-| `work.ts` of the hub | #6334's `unblockOf`, its narrower `OpenAsk`, `pullChange` and its two row texts; this change's one `askedUnder` query where both ask for the same columns |
-| `hosts.ts`, `starts.ts`, `hub-ports.ts`, `stop-judging.ts` of the hub | `authorityAsk` with #6334's `keepAsk`; #6334's `over`, with this change's `adoptedWatch` line; both new lines; this change's `...options` |
-| `packages/asks/src/index.ts`, `crates/deep-app/copy/en.json` | #6334's `clockTime`, and this change's `write` under it; both lines, `hub_down.update` in #6334's words |
-| Tests: `on-branch.ts`, `holds.test.ts`, `lookup.test.ts`, `reach-scope.test.ts`, `promises-hub.test.ts`, `box_and_menus.rs` | #6334's `opensTurn`, with this change's `started`; this change's `opened`, with #6334's `name` argument; this change's `reading`, with #6334's two new lines; for the other three #6334's |
-
-Whichever lands second takes these on.
+| Imports, in thirteen files | Both sides' names, without those nothing uses |
+| `core.ts` of the hub | This change passes the parts to each other in one place, so what #6334 adds to its `wire…` methods is passed there. Every service that main's hub gives to a part was looked for in this one, and none is missing |
+| `work.ts` of the hub | #6334's `unblockOf`, `pullChange` and its two row texts, on this change's one query for asks |
+| `starts.ts` of the hub | #6334's watch over a run that a restarted hub took over, which looks every second. This change had one of its own for the same bug, which looked every ten; it is gone |
+| `hosts.ts`, `hub-ports.ts`, `stop-judging.ts` of the hub, `packages/asks/src/index.ts` | This change's shared helper, with what #6334 adds to it |
+| `play.rs`, `track.rs` of `deep-logic`; `fires.rs`, `beside.rs`, `logic.rs` of `deep-play`; `logic.rs`, `physics.rs` of `deep-show` | #6317's order of settling a race and its gates, on this change's shared readers |
+| Tests | #6334's cases, on this change's shared helpers |
 
 **The web player.** This change carries the three sets built from it. Nine of the pull requests open now carry rebuilt
 ones too: #6131, #6278, #6281, #6299, #6319, #6320, #6321, #6322 and #6336. Every two of them conflict in the five
@@ -667,7 +669,7 @@ with main already. Of the other 34, 15 merge clean and 19 conflict, in 100 place
 the web player's files. The most are in #6334 (27), #6333 (14) and #6330 (11), then one to eight each.
 
 So merging this one first costs those nineteen a merge of main. Letting them go first costs this one a merge, a new web
-player and a test run as they land. That has been ten merges so far, for sixteen pull requests.
+player and a test run as they land. That has been eleven merges so far, for eighteen pull requests.
 
 The retired test files are a commit of their own, the first, because merging it is what approves their removal (#3850).
 

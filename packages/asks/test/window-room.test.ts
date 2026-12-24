@@ -69,6 +69,14 @@ it('a reading newer than the task that shows room closes it before its reset, at
   expect(moot?.data).toEqual({ because: 'window_reset', at: arrives });
 });
 
+it('names the reset in the person\'s own time, never as a machine\'s timestamp', async () => {
+  const task = await spentWindowTaskOpens();
+  const raised = (await record.read({ after: 0, limit: 1000 })).find((event) => `ask:${event.id}` === task);
+  const question = (raised?.data as { question?: string } | undefined)?.question;
+  expect(question).toMatch(/reset \w+, Nov \d+, .*\d:\d\d/);
+  expect(question).not.toMatch(/\dT\d/);
+});
+
 it('a newer reading has room only under the share the task is held to: 92% used waits under a 90% share and closes the task under 95%', async () => {
   const task = await spentWindowTaskOpens();
   shareHeld = 90;

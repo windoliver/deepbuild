@@ -56,6 +56,7 @@ export const sql = (text: string): string => text.replace(/'/g, "''");
 
 /** A session ID as a handle holds it: letters and digits only. */
 export const letters = (session: string): string => session.replace(/[^0-9A-Za-z]/g, '');
+export const KEEP_BOTH = 'keep-both';
 
 export const threadSql = (session: string): string => `COALESCE((SELECT json_extract(data, '$.thread') FROM events WHERE session_id = '${sql(session)}' AND kind = 'session.start' ORDER BY log_pos DESC LIMIT 1), '${sql(session)}')`;
 
@@ -97,8 +98,9 @@ export const HOOK_CHECK_MS = 10 * 60_000;
 /** A call that ended this recently still counts as running when our settings entries change. */
 export const CALL_GRACE = 2_000;
 
-/** A shell command that makes commits of its own: git commit, merge, cherry-pick, am, revert or rebase (#29). */
-export const COMMITS = /(?:^|[\s;&|(])git(?:\s+-[Cc]\s+\S+|\s+--?[\w-]+(?:=\S+)?)*\s+(?:commit|merge|cherry-pick|am|revert|rebase)\b/;
+const WORD = String.raw`(?:[^\s"']|"[^"]*"|'[^']*')+`;
+/** A shell command that makes commits of its own: git commit, merge, pull, cherry-pick, am, revert or rebase (#29). */
+export const COMMITS = new RegExp(String.raw`(?:^|[\s;&|("'/\x60])git(?:\s+-[Cc]\s+${WORD}|\s+(?!-[Cc]\s)--?[\w-]+(?:=${WORD})?)*\s+(?:commit|merge|pull|cherry-pick|am|revert|rebase)(?![\w-])`);
 
 /** How long a handed answer has to show in a turn before its delivery reads stalled and goes by the next route. */
 export const WAKE_GRACE = 10_000;
@@ -231,6 +233,10 @@ export function writeApproved(cwd: string, path: string, bytes: Uint8Array, mode
 
 /** Background work as a session's row names it: each command in backticks, cut at 80 characters (#907). */
 export const backgrounded = (what: string[]): string => what.map((w) => `\`${w.length > 80 ? `${w.slice(0, 80)}…` : w}\``).join(', ');
+export const waitsFor = (checks: string[], background: string[]): string => {
+  const [waits, starts] = checks.length === 1 ? ['waits', 'starts'] : ['wait', 'start'];
+  return `${checks.join(', ')} ${waits} for ${backgrounded(background)} in the background, and ${starts} once it ends or 30 minutes from this stop.`;
+};
 
 /** The tool kinds that only read: a turn of them alone, begun by your question, is an answer. */
 export const READS = new Set(['read', 'search', 'fetch']);
@@ -471,7 +477,7 @@ function utilityModelOf(u: unknown): UtilityModel | undefined {
   };
 }
 /** What setup wrote to <root>/config.json for the runner: the login shell's PATH and the plan's reserve. */
-export function hubConfig(dir: string): { loginPath: string; reservePct: number; rules: { margin: number; windowMs: number }; acceptance: { slots: number; gateKey: string | null }; reading: { after: number; everyMs: number }; utilityModel?: UtilityModel } {
+export function hubConfig(dir: string): { loginPath: string; reservePct: number; rules: { margin: number; windowMs: number }; acceptance: { slots: number; gateKey: string | null }; reading: { after: number; everyMs: number }; yours: string[]; utilityModel?: UtilityModel } {
   let c: Obj = {};
   try { c = JSON.parse(readFileSync(join(dir, 'config.json'), 'utf8')) as Obj; } catch { /* none yet: no binary resolves, so every job is refused saying so */ }
   const runner = isObj(c.runner) ? c.runner : {};
@@ -486,6 +492,7 @@ export function hubConfig(dir: string): { loginPath: string; reservePct: number;
     // The issues that run at once, and the gate identity's key (#1325): with none, a swap goes to you.
     acceptance: { slots: isObj(c.acceptance) && typeof c.acceptance.slots === 'number' ? c.acceptance.slots : 1, gateKey: isObj(c.gate) && typeof c.gate.key === 'string' ? c.gate.key : null },
     reading: { after: isObj(c.reading) && typeof c.reading.after_sessions === 'number' ? c.reading.after_sessions : 10, everyMs: (isObj(c.reading) && typeof c.reading.every_hours === 'number' ? c.reading.every_hours : 6) * HOUR },
+    yours: isObj(c.github) && Array.isArray(c.github.yours) ? c.github.yours.map(String) : [],
     ...(utilityModel ? { utilityModel } : {}),
   };
 }

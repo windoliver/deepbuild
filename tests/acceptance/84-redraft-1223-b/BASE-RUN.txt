@@ -1,0 +1,11 @@
+Base: an export of main 0f880034dd, 2026-12-23, 18 cores. Each run took its turn in the shared line, under
+`node scripts/throttle.mjs test --wait 30 --`.
+
+Run 2, 22:27, one-minute load 52 as it ended: authority-offers.test.ts
+  Test Files  1 passed (1)
+       Tests  1 passed (1)
+    Duration  12.93s
+  PASS authority-offers.test.ts     #84.995fe88a (1 test)
+
+Run 1, 22:18, ended INCONCLUSIVE at a load of 42.7, before any session started: the world read the approved spec's list
+without the spaces the box writes it with. The reader was corrected; no assertion changed.

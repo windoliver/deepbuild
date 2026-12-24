@@ -11,6 +11,7 @@ import { dirname, isAbsolute, join, normalize } from 'node:path';
 import { namedByConfig, OWN_BY_NAME, runnerConfig } from '@deepbuild/gate';
 import { scriptsOf, type Changes } from './claim-changes.js';
 import { claudeCommand, longestDeadline, ourGroups, withHooks } from './claude-settings.js';
+import { madeBy } from './session-facts.js';
 import { fields, shellQuote as q } from './shell.js';
 import { syncPath, writeAtomic } from './vfs.js';
 import { refusal, Refused, ulid } from './wire.js';
@@ -61,6 +62,7 @@ const TOP = String.raw`PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/s
 cd -- "$1" && git -c core.hooksPath=/dev/null rev-parse --show-toplevel`;
 /** A folder's HEAD on the host, and the branch it is on when it is on one. */
 const HEAD = String.raw`git -C "$1" rev-parse -q --verify HEAD 2>/dev/null; git -C "$1" symbolic-ref -q --short HEAD 2>/dev/null; true`;
+const MADE_IN = String.raw`git -C "$1" rev-list --reverse --max-count=100 "$2..$3" 2>/dev/null; git -C "$1" log -g --no-show-signature --max-count=1000 --format='%H %gs' HEAD 2>/dev/null; true`;
 /** The repo's spec as a commit holds it there: its blob's id and its bytes, or `none`. Nothing of the repo's that runs a program is run. */
 const SPEC_AT = String.raw`o=$(GIT_NO_REPLACE_OBJECTS=1 git -C "$1" -c core.hooksPath=/dev/null rev-parse -q --verify "$2:.deepbuild/done.yaml" 2>/dev/null) || { echo none; exit 0; }
 printf 'oid\t%s\ntext\t%s\n' "$o" "$(GIT_NO_REPLACE_OBJECTS=1 git -C "$1" -c core.hooksPath=/dev/null cat-file blob "$o" | base64 -w0)"`;
@@ -293,6 +295,11 @@ export class HostSessions {
   async headOf(host: string, cwd: string): Promise<{ sha: string; branch: string | null } | undefined> {
     const [sha, branch] = (await this.o.hosts.exec(host, [cwd], HEAD)).stdout.split('\n');
     return sha && /^[0-9a-f]{40}$/.test(sha) ? { sha, branch: branch || null } : undefined;
+  }
+  async madeIn(host: string, cwd: string, from: string, to: string): Promise<string[]> {
+    const { stdout } = await this.o.hosts.exec(host, [cwd, from, to], MADE_IN);
+    const between = stdout.split('\n').filter((l) => /^[0-9a-f]{40}$/.test(l));
+    return madeBy(stdout, between.length ? between : [to]);
   }
   async topOf(host: string, cwd: string): Promise<string | undefined> {
     const r = await this.o.hosts.read(host, [cwd], TOP).catch(() => undefined);

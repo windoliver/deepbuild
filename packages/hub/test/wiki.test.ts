@@ -215,6 +215,40 @@ describe('the one-time choices', () => {
 });
 
 describe('an unclear merge', () => {
+  it('two folders of one name that are both gone ask nothing', async () => {
+    await withHub(async (root, home) => {
+      new Claude(home, join(home, 'old', 'shop'), uuid(60)).user('remember: shop starts with `docker compose up`.').write();
+      new Claude(home, join(home, 'older', 'shop'), uuid(61)).user('remember: shop lints with `npm run lint`.').write();
+      await build(root);
+      expect(new Set(claims(root).filter((c) => /shop/.test(c.text)).map((c) => c.page)).size, 'two pages, apart').toBe(2);
+      expect(rows<{ question: string }>(root, "SELECT question FROM asks WHERE question LIKE '%shop%'")).toEqual([]);
+    });
+  }, 120_000);
+
+  it('several gone folders of one name are one question, and one gone since then is asked about alone', async () => {
+    await withHub(async (root, home) => {
+      const shops = (): { question: string }[] => rows(root, "SELECT question FROM asks WHERE question LIKE '%shop%' ORDER BY created");
+      const live = repo(join(home, 'new', 'shop'));
+      new Claude(home, live, uuid(70)).user('remember: shop lints with `npm run lint`.').write();
+      const gone = ['a1', 'b2', 'c3'].map((id) => join(home, 'worktrees', id, 'shop'));
+      new Claude(home, gone[0]!, uuid(71)).user('remember: shop starts with `docker compose up`.').write();
+      new Claude(home, gone[1]!, uuid(72)).user('remember: shop deploys with `npm run deploy`.').write();
+      await build(root);
+      expect(shops()).toHaveLength(1);
+      for (const folder of [live, gone[0]!, gone[1]!]) expect(shops()[0]!.question).toContain(folder);
+      writeFileSync(confirmFile, 'confirmed');
+      const [ask] = rows<{ id: string }>(root, "SELECT id FROM asks WHERE question LIKE '%shop%'");
+      const answered = await call(socket(root), token(root), 'ask.answer', { ask: `ask:${ask!.id}`, option: 'same' });
+      expect('error' in answered ? JSON.stringify(answered.error) : '').toBe('');
+      new Claude(home, gone[2]!, uuid(73)).user('remember: shop tests with `npm test`.').write();
+      await build(root);
+      expect(new Set(claims(root).filter((c) => /shop/.test(c.text) && !/npm test/.test(c.text)).map((c) => c.page)).size, 'the two you named together').toBe(1);
+      expect(shops()).toHaveLength(2);
+      expect(shops()[1]!.question).toContain(gone[2]);
+      expect(shops()[1]!.question).not.toContain(gone[0]);
+    }, { DEEP_HUB_TEST_CONFIRM: confirmFile });
+  }, 180_000);
+
   it('"Same repo" moves the gone folder\'s claims to the live repo\'s page by supersession, and later builds keep them there', async () => {
     await withHub(async (root, home) => {
       const live = repo(join(home, 'new', 'shop'));

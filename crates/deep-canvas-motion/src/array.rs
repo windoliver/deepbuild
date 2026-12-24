@@ -14,6 +14,8 @@ use serde_json::Value;
 /// it with the value written, in step order.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Read {
+    form: String,
+    row: usize,
     every: i64,
     linear: bool,
     steps: Vec<(i64, f64)>,
@@ -33,7 +35,11 @@ impl Read {
     /// f64 output, held from each step that wrote it; `None` where neither is baked.
     pub fn of_var(arrays: &Value, var: &str) -> Option<Read> {
         let Some((name, index)) = var.strip_suffix(']').and_then(|v| v.split_once('[')) else {
-            return Read::of(arrays.get(var)?);
+            let read = Read::of(arrays.get(var)?)?;
+            return Some(Read {
+                form: var.to_string(),
+                ..read
+            });
         };
         let column = arrays.get(name)?;
         let row: usize = index.parse().ok()?;
@@ -42,7 +48,10 @@ impl Read {
         if !(ty == "i32" || ty == "f64") || row as u64 >= count {
             return None;
         }
-        Read::row(column, row)
+        Some(Read {
+            form: name.to_string(),
+            ..Read::row(column, row)?
+        })
     }
 
     /// Element `row` of `column`, from each step's runs that cover it.
@@ -59,6 +68,8 @@ impl Read {
         }
         steps.sort_by_key(|s| s.0);
         Some(Read {
+            form: String::new(),
+            row,
             every: column.get("every")?.as_i64()?.max(1),
             linear: column.get("linear").and_then(Value::as_bool) == Some(true),
             steps,
@@ -78,6 +89,17 @@ impl Read {
         }
         let before = i.checked_sub(2).map_or(0.0, |j| self.steps[j].1);
         before + (t - k * self.every) as f64 / self.every as f64 * (v - before)
+    }
+
+    pub(crate) fn form(&self) -> &str {
+        &self.form
+    }
+
+    pub(crate) fn write(&mut self, t: i64, values: &[Value]) {
+        let k = t.div_euclid(self.every);
+        self.steps.truncate(self.steps.partition_point(|s| s.0 < k));
+        let v = values.get(self.row).and_then(Value::as_f64);
+        self.steps.push((k, v.unwrap_or(f64::NAN)));
     }
 
     pub fn integral(&self, from: i64, to: i64) -> f64 {

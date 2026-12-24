@@ -32,7 +32,6 @@ fn bad(path: &str) -> Refused {
 }
 
 impl Parallax {
-    /// [`Parallax::read`] of an item, `None` for one that is no group.
     pub fn of(id: &str, item: &Value) -> Result<Option<Parallax>, Refused> {
         let group = item.get("kind").and_then(Value::as_str) == Some("group@1");
         let params = item.get("params").and_then(Value::as_object);

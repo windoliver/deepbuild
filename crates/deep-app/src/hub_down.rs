@@ -275,7 +275,28 @@ fn answers() -> bool {
     std::os::unix::net::UnixStream::connect(home().join(".deepbuild").join("hub.sock")).is_ok()
 }
 
+fn service_gone() -> bool {
+    !plist().exists() || programs().iter().any(|p| !Path::new(p).exists())
+}
+
+fn sets_up_again(root: &Path, service_gone: bool) -> bool {
+    let setup = |how: &str| root.join(format!("setup-{how}.json")).exists();
+    setup("stopped") || (service_gone && setup("finished"))
+}
+
+fn set_up_stopped() -> Option<String> {
+    let stopped = crate::setup::set_up().err()?;
+    Some(
+        stopped
+            .line
+            .or_else(crate::setup::reason)
+            .unwrap_or_default(),
+    )
+}
+
 fn restart() {
+    let again = sets_up_again(&crate::hub::root(), service_gone());
+    let stopped = again.then(set_up_stopped).flatten();
     let file = plist();
     let file = file.to_string_lossy();
     let started = match std::env::var("DEEP_HUB_LAUNCHER") {
@@ -309,7 +330,9 @@ fn restart() {
     if answers() {
         return;
     }
-    let why = first_failing().map(|f| f.words());
+    let why = stopped
+        .filter(|why| !why.is_empty())
+        .or_else(|| first_failing().map(|f| f.words()));
     if let Ok(mut state) = STATE.lock() {
         state.note = Some(match why {
             Some(why) => copy::fill("hub_down.not_back", &[&why]),
@@ -320,15 +343,7 @@ fn restart() {
 }
 
 fn update() {
-    let stopped = crate::setup::set_up().err().map(|stopped| {
-        copy::fill(
-            "hub_down.update_stopped",
-            &[&stopped
-                .line
-                .or_else(crate::setup::reason)
-                .unwrap_or_default()],
-        )
-    });
+    let stopped = set_up_stopped().map(|why| copy::fill("hub_down.update_stopped", &[&why]));
     let installed = stopped.is_none();
     if let Ok(mut state) = STATE.lock() {
         state.updated = stopped;
@@ -370,11 +385,17 @@ fn drawn_again_after(work: fn(), cx: &mut App) {
     cx.refresh_windows();
 }
 
+pub fn busy() -> bool {
+    STATE
+        .lock()
+        .is_ok_and(|state| state.updating || state.restarting)
+}
+
 fn press_update(cx: &mut App) {
-    let Ok(mut state) = STATE.lock() else { return };
-    if state.updating || state.restarting {
+    if crate::setup::busy() {
         return;
     }
+    let Ok(mut state) = STATE.lock() else { return };
     state.updating = true;
     state.updated = Some(copy::text("hub_down.updating").to_owned());
     drop(state);
@@ -387,10 +408,10 @@ pub fn press(cx: &mut App) {
         opened::settings(cx, "login_items");
         return;
     }
-    let Ok(mut state) = STATE.lock() else { return };
-    if state.updating || state.restarting {
+    if crate::setup::busy() {
         return;
     }
+    let Ok(mut state) = STATE.lock() else { return };
     state.restarting = true;
     state.note = None;
     drop(state);
@@ -420,18 +441,14 @@ fn section(chrome: &chrome::Chrome) -> AnyElement {
             })
         })
         .or_else(|| planted("stopped-hub-says-update").then_some(Older::Hub));
-    let (first, note, updated, busy) = STATE
+    let busy = crate::setup::busy();
+    let (first, note, updated) = STATE
         .lock()
         .map(|mut s| {
             if older != Some(Older::Hub) && !s.updating {
                 s.updated = None;
             }
-            (
-                s.first.clone(),
-                s.note.clone(),
-                s.updated.clone(),
-                s.updating || s.restarting,
-            )
+            (s.first.clone(), s.note.clone(), s.updated.clone())
         })
         .unwrap_or_default();
     let first = first.filter(|_| !planted("hub-down-restart-only"));
@@ -474,7 +491,7 @@ fn section(chrome: &chrome::Chrome) -> AnyElement {
             )
             .on_click(|_, _, cx| press_update(cx))
         }))
-        .children((older != Some(Older::App) && !busy).then(|| {
+        .children((older.is_none() && !busy).then(|| {
             control("hub-down-fix", Control::Main, label, chrome).on_click(|_, _, cx| press(cx))
         }))
         .into_any_element()
@@ -488,7 +505,7 @@ mod tests {
 
     use deep_shell::ui::{div, Context, IntoElement, Render, TestAppContext, Window};
 
-    use super::{drawn_again_after, STATE};
+    use super::{drawn_again_after, sets_up_again, STATE};
 
     static LET_GO: AtomicBool = AtomicBool::new(false);
     static BREAK_NOW: AtomicBool = AtomicBool::new(false);
@@ -658,6 +675,25 @@ mod tests {
         assert!(
             started > shown && ended > started && !restarting,
             "after the restart broke: {shown} draws before it, {started} when it started, {ended} after it broke; still restarting: {restarting}"
+        );
+    }
+
+    #[test]
+    fn a_restart_sets_the_hub_up_again_only_where_setup_had_finished_or_stopped() {
+        let home = std::env::temp_dir().join(format!("deep-restart-{}", std::process::id()));
+        std::fs::create_dir_all(&home).unwrap();
+        std::fs::write(home.join("claude-hooks.json"), "{}").unwrap();
+        let taken_out = sets_up_again(&home, true);
+        std::fs::write(home.join("setup-finished.json"), "{}").unwrap();
+        let [service_gone, service_there] = [true, false].map(|gone| sets_up_again(&home, gone));
+        let [finished, stopped] =
+            ["finished", "stopped"].map(|how| home.join(format!("setup-{how}.json")));
+        std::fs::rename(finished, stopped).unwrap();
+        let stopped = [true, false].map(|gone| sets_up_again(&home, gone));
+        let _ = std::fs::remove_dir_all(&home);
+        assert_eq!(
+            ([taken_out, service_gone, service_there], stopped),
+            ([false, true, false], [true, true])
         );
     }
 }

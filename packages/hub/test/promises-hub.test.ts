@@ -1,13 +1,16 @@
 // Promised checks through the real hub (#120): a stop whose last message promises a check for later sets a wake-up,
 // recorded with its quote, due time, count and end; at its time a session with a waiter is woken through it; one
 // with none hears it at its next prompt, its row saying so meanwhile; and a fourth set is BLOCKED with its owner.
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ulid } from '../src/wire.js';
-import { hookLine, reply, rows, session, waiter, withHub } from './hub.js';
+import { client, hookLine, reply, rows, session, waiter, withHub } from './hub.js';
 import { idleAgent } from './stand-in.js';
 
+const confirmFile = join(mkdtempSync(join(tmpdir(), 'deep-promises-')), 'confirm');
+writeFileSync(confirmFile, 'confirmed\n');
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 const out = (r: { stdout: string }) => (r.stdout ? JSON.parse(r.stdout) as Record<string, unknown> : {});
 
@@ -171,6 +174,11 @@ describe('promised checks through the hub', () => {
       expect(events(root, 'promise.set')).toHaveLength(3);
       expect(events(root, 'promise.due')).toHaveLength(3);
       expect(readings(root, id).some((x) => x.startsWith('BLOCKED (cause: promise set 4 times, owner: service)'))).toBe(true);
-    });
+      const cli = await client(join(root, 'hub.sock'), readFileSync(join(root, 'control.token'), 'utf8').trim());
+      await cli('ask.answer', { ask: blocked[0]!.ask, option: 'drop' });
+      await turn(5, 'Now deploying the docs. I will look at the docs in 2 seconds.');
+      const after = await until(() => events(root, 'promise.set'), (e) => e.length > 3);
+      expect(after[3], 'your answer ends it, so a new promise sets a wake-up').toMatchObject({ times_set: 1, quote: 'I will look at the docs in 2 seconds.' });
+    }, { DEEP_HUB_TEST_CONFIRM: confirmFile });
   }, 90_000);
 });

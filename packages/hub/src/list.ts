@@ -129,7 +129,7 @@ export function listText(rows: readonly Row[], o: { detail?: Record<string, Deta
  * matched, each record fact that row read (event kind, time and log_pos), and each row above it with the fact it lacked.
  */
 function whyText(w: Why, now = Date.now()): string {
-  const out = [`${w.title}${w.project ? ` · ${w.project}` : ''}`, `${w.word}: ${w.why}`, `The state table's row that matched: ${w.rule}, which reads ${w.word}.`, w.facts.length ? 'Each record fact it read:' : 'It read no record fact.'];
+  const out = [`${w.title}${w.project ? ` · ${w.project}` : ''}`, `${w.word}: ${w.why}`, ...(w.verdict ? [w.verdict] : []), `The state table's row that matched: ${w.rule}, which reads ${w.word}.`, w.facts.length ? 'Each record fact it read:' : 'It read no record fact.'];
   for (const f of w.facts) out.push(`  ${f.kind}  ${when(f.ts, now)}  log_pos ${f.log_pos}`);
   if (w.lacked.length) out.push('Each row above it, and the fact it lacked:');
   for (const l of w.lacked) out.push(`  ${l.row}: ${l.fact}`);
@@ -249,8 +249,8 @@ export async function listCommand(args: readonly string[], detail: boolean, setU
       const down = read.down !== undefined ? `${notAnsweringSince(read.down)} This is read from its database.\n` : '';
       // The planted wrong program builds its why from a reading of its own, which says quiet for a row at work.
       const said = activePlant() === 'why-second-reading' && why.word === 'working' ? { ...why, word: 'quiet', why: 'no hook since' } : why;
-      const { id, word, why: sentence, rule, facts, lacked, flag } = said;
-      process.stdout.write(json ? `${JSON.stringify({ log_pos: read.log_pos, id, word, why: sentence, rule, facts, lacked, ...(flag ? { flag } : {}) })}\n` : `${down}${whyText(said)}`);
+      const { id, word, why: sentence, verdict, rule, facts, lacked, flag } = said;
+      process.stdout.write(json ? `${JSON.stringify({ log_pos: read.log_pos, id, word, why: sentence, ...(verdict ? { verdict } : {}), rule, facts, lacked, ...(flag ? { flag } : {}) })}\n` : `${down}${whyText(said)}`);
       return;
     }
     const rows = planted(read.rows);

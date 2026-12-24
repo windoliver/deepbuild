@@ -1239,25 +1239,15 @@ pub(crate) fn page_region(page: Option<crate::open::Page>, drawn: impl IntoEleme
     let Some(page) = page else {
         return drawn.into_any_element();
     };
-    let notice = page.notice.map(|notice| {
-        label("open-notice", notice)
-            .h_auto()
-            .py(sizes().space(0))
-            .px(sizes().space(1))
-    });
-    let claim = page.claim.map(|claim| {
-        label(
-            ElementId::Name(format!("claim:{claim}").into()),
-            copy::fill("views.claim", &[&claim]),
-        )
-        .px(sizes().space(1))
-    });
     let inner = div()
         .size_full()
         .flex()
         .flex_col()
-        .children(notice)
-        .children(crate::open::at_labels(claim, page.message))
+        .child(crate::open::at_labels(
+            page.notice,
+            page.claim,
+            page.message,
+        ))
         .child(div().flex_1().min_h_0().w_full().child(drawn));
     match page.address {
         Some(address) => observed(ElementId::Name(address.into()))
@@ -1582,6 +1572,15 @@ pub(crate) fn label(
         .flex()
         .items_center()
         .child(text)
+}
+
+pub(crate) fn whole(id: impl Into<ElementId>, text: String) -> ObservedElement<Stateful<Div>> {
+    observed(id)
+        .role(Role::Label)
+        .aria_label(text.clone())
+        .typed(sizes().body)
+        .flex()
+        .child(div().flex_1().min_w_0().child(text))
 }
 
 /// A page's title: the title role, so a page has one voice (#1458). A title longer than its row wraps, whole, and the
@@ -2042,16 +2041,15 @@ impl Render for Shipped {
                     }
                 }
                 // Notifications off is its own line at the list's foot, never part of the count (#1455).
-                let notice = (unfinished.is_none() && !reach.hub_down)
-                    .then(|| reach.notice())
-                    .flatten()
-                    .map(|notice| {
-                        label("sidebar-notice", notice)
-                            .block()
-                            .h_auto()
-                            .py(s.space(0))
-                            .px(s.space(1))
-                    });
+                let notified = unfinished.is_none() && !reach.hub_down;
+                let notice = reach.notice().filter(|_| notified).map(|notice| {
+                    control("sidebar-notice", Control::Plain, notice, chrome)
+                        .block()
+                        .h_auto()
+                        .py(s.space(0))
+                        .px(s.space(1))
+                        .on_click(|_, _, cx| crate::opened::settings(cx, "notifications"))
+                });
                 // The list's edge is the one line the window has at rest (#1461): drawn on the list's frame, outside the
                 // list, so the list is as wide as its rows and its inset.
                 page.bg(chrome.ground)

@@ -13,7 +13,7 @@ const VALUED = new Set(['--doc', '--document', '--removes', '--t', '--size', '--
 const SETTLE_MS = 50;
 const FIELD_PATHS_SHOWN = 3;
 
-type Shown = { outcome?: string; result?: string; reason?: string; code?: string; issues?: { severity?: string; path?: string }[] };
+type Shown = { outcome?: string; result?: string; reason?: string; code?: string; issues?: { severity?: string; path?: string; what?: string; fix?: string }[] };
 
 /** Exit 0 for presented or PASS, 1 for refused or FAIL, 3 for anything not decided, 2 for a usage error. */
 export async function showCommand(args: readonly string[]): Promise<number> {
@@ -67,11 +67,14 @@ export async function showCommand(args: readonly string[]): Promise<number> {
     }
     const r = reply.result as Shown;
     const decided = r.result ?? (r.outcome === 'presented' ? 'PASS' : r.outcome === 'refused' ? 'FAIL' : 'BLOCKED');
-    process.stdout.write(json ? `${JSON.stringify(r)}\n` : watching ? `${statusLine(r, decided, performance.now() - started)}\n` : `${r.result ?? r.outcome}${r.reason ? ` (${r.reason})` : ''}${r.code ? ` (${r.code})` : ''}\n`);
+    process.stdout.write(json ? `${JSON.stringify(r)}\n` : watching ? `${statusLine(r, decided, performance.now() - started)}\n` : `${r.result ?? r.outcome}${r.reason ? ` (${r.reason})` : ''}${r.code ? ` (${r.code})` : ''}\n${errorsOf(r)}`);
     return decided === 'PASS' ? 0 : decided === 'FAIL' ? 1 : 3;
   };
   return watching ? watchDocument(file, show) : show();
 }
+
+const errorsOf = (r: Shown): string => (r.issues ?? []).filter((i) => i.severity === 'error')
+  .map((i) => `  ${[i.path, i.what].filter(Boolean).join(': ')}${i.fix ? `. ${i.fix}` : ''}\n`).join('');
 
 function statusLine(r: Shown, decided: string, ms: number): string {
   const paths = (r.issues ?? []).filter((i) => i.severity === 'error' && i.path).map((i) => i.path!).slice(0, FIELD_PATHS_SHOWN);

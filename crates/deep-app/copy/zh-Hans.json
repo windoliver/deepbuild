@@ -535,6 +535,10 @@
     "text": "在它再次运行之前，先看看这个错误。",
     "source": "f0d1bf188d4e338396137aca58ef5ae79737ba635d1b1c9c43660306c797d024"
   },
+  "hub.claim_landed": {
+    "text": "它说已完成，它的检查也认可，并已作为 #{0} 加入项目",
+    "source": "e17f4df82bd00aba7fe1c67176c3f03d9956c4707a044ca10520181438893243"
+  },
   "hub.claim_passed": {
     "text": "它说已完成，它的检查也认可",
     "source": "da36f42aa7f5f4765aae87c041f0ae6ed824e5f12a5e1bb8611b0c1e98ca979a"
@@ -600,8 +604,12 @@
     "source": "cb52c4119207f0ae3397cf536b91da2dc2903a458cd0703d8d729f3482ab672a"
   },
   "hub.limit_resets_fix": {
-    "text": "在 {0} 限制重置后，再给它发一次提示。",
-    "source": "761a19a3bdce01cc8dbf922527ef7cdf17619637df2c6f0498666cf8e76654a3"
+    "text": "DeepBuild 会在 {0} 让它继续。如果之后不久它仍没有动静，再给它发提示。",
+    "source": "9d3cbd8f8edb50d22be1caa1d28cca0c10499deb23d3935a84b1a5d8890336f8"
+  },
+  "hub.limit_resets_prompt": {
+    "source": "761a19a3bdce01cc8dbf922527ef7cdf17619637df2c6f0498666cf8e76654a3",
+    "text": "在 {0} 限制重置后，再给它发一次提示。"
   },
   "hub.limit_stopped": {
     "text": "用量限制让它停了下来；该限制没有说明何时重置",
@@ -659,6 +667,10 @@
     "text": "恢复它，从停下的地方继续。",
     "source": "bbb5b43d1de7a44acf35c04db3cd6b6d1291336d85e59c8a18628f36902e9e90"
   },
+  "hub.process_exited_resume": {
+    "text": "在它的文件夹里运行 {0}，从停下的地方继续。",
+    "source": "bff9938599c2decb699b74c117dc05007442fb9b5091fbb8a4a1437ba0c3fdee"
+  },
   "hub.process_gone": {
     "text": "它的进程在一轮中途消失了",
     "source": "db44d096ca9dc75d9cb36cab1946cdde37a78acdf0c9d9e1af3adb568b5122e2"
@@ -672,8 +684,12 @@
     "source": "fa270cb9d43f154ad1e3c76cc59b24a69197d6788e18daa122e046a276a98bab"
   },
   "hub.says_done_no_task": {
-    "text": "它说 {0} 已完成，但没有任务叫这个名字，所以它的检查在等一份永远不会来的定义",
-    "source": "7bc79ff64e067af27bd1b8fb19b900afa734de8b7c9d8a2c4f161f2b9ab0e5f3"
+    "text": "它说 {0} 已完成，但这里没有任务叫这个名字，所以没有检查会验证它",
+    "source": "0a55322826844bf6142b48873a00de496f0d86a7f68e9f192da4c7f9d5eb136f"
+  },
+  "hub.says_done_unasked": {
+    "text": "它说已完成，还没有任何检查验证过",
+    "source": "423027be60bb4d2f4d589edc86299db02315b873ce60d6bc65e6048c4f72fa6e"
   },
   "hub.sent_back_round": {
     "text": "它的检查把它退回给了它的智能体，第 {0} 轮，共 {1} 轮",
@@ -764,8 +780,8 @@
     "source": "026f35d94a7ef492d209521a547f023e7846d8b45eac192540afd14d0540fc15"
   },
   "hub.watch_checks_fix": {
-    "text": "在“待你处理”中信任这个项目，或在 Claude Code 或 Codex 中信任它。",
-    "source": "813091f1e50292442b1f2709427b8f3fba9e6eab88b5a8c565a3f2a27a685ca5"
+    "text": "在 Claude Code 或 Codex 中打开一次这个项目，并确认信任它。",
+    "source": "ec59dad628f10119ec2b9353870b0a2905e08f7fb89aa3104fd498f04b452189"
   },
   "hub.watch_hooks": {
     "text": "它的钩子连不上 DeepBuild",
@@ -872,8 +888,8 @@
     "source": "d4f1a3507ddbf3b020f895f2bec889e7a8f0d5ac32a880279fd4eafdbf8f3707"
   },
   "hub_down.update": {
-    "text": "更新中心",
-    "source": "f4cbd2f6f0e3391808fc2c8a73aca22335ab115dc49bc050dea8e3a8ceaaea36"
+    "text": "更新并重启中心",
+    "source": "6577a3f682b43841638057625de6ef3f285e91a5ceacdcd19f3550595e476dca"
   },
   "hub_down.update_stopped": {
     "text": "更新已停止：{0}",
@@ -1363,6 +1379,10 @@
     "text": "无法读取中枢的回答。再试一次，如果再次发生，请重启中枢。",
     "source": "eb010ced57a7e4fd6107ce6db205ad92aeae6f5ebccc20a0e57fb37d3f80f92d"
   },
+  "plain.stopped_there": {
+    "text": "智能体停在了那里，等你处理。",
+    "source": "45c8e643346920cfbb95e38c2d819f6890c29d634df514288650a47b4fd589ff"
+  },
   "plain.waits_for_answer": {
     "text": "它在等你的回答。",
     "source": "788f1b51d1bdd05ae0ca155940517f674147f2498a6d553ea6b883cac2772e3d"
@@ -1372,8 +1392,8 @@
     "source": "14c4f3ba52cc20b1b332dddd03647b1b52d91d35711b8dc3622322e3315cb3a5"
   },
   "question.agent_stopped": {
-    "text": "智能体已于 {0} 停止，回答无法送达。请在它的行上恢复它。",
-    "source": "351a60fbc1efcaae52aa2fcc40494114ad9e1331201594c21be03a64d3c2f97f"
+    "text": "智能体已于 {0} 停止，回答无法送达。请恢复它的会话，它就可以再次提问。",
+    "source": "36f0a08e799ce27a8f0093368093bccda7c54c0d143a6f1bf0dca72e04b03d40"
   },
   "question.also_answered": {
     "text": "一并回答：{0}",
@@ -1964,6 +1984,10 @@
     "text": "已决定",
     "source": "30ba702eee51c2a58e8237ce27c7d2caa308ce1341c50226149c40b1ea79d5df"
   },
+  "views.decided_as": {
+    "text": "{0}：{1}",
+    "source": "fb62fe2ae6b2ae6cd472717ded838cce62600f4789e31aa5873e7e69407848bc"
+  },
   "views.decided_empty": {
     "text": "还没有已决定的请求",
     "source": "e82c84f44b8c73b290d107b10357908b192abdcc491b32b05664b07e9eb9e8f1"
@@ -2331,6 +2355,10 @@
   "words.steered": {
     "text": "已发送到会话。",
     "source": "7e050208e06097ac2ad95d3780015ad2a78ed32ac18cd2a02d496c03c7adf10c"
+  },
+  "words.waits_for_prompt": {
+    "text": "已保存。这个智能体会在你下次在那里发提示时读到。",
+    "source": "3b671f4ef9fc036abc9638a6d5a50e4b7273d5ff348896a53aa87d8cdc937060"
   },
   "words.working_on_it": {
     "text": "正在处理：{0}。准备好后，它的卡片会出现在“待你处理”中。",

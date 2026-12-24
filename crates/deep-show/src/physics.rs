@@ -15,6 +15,7 @@ use deep_canvas_physics::caps::RAPIER3D;
 use deep_canvas_physics::check::check;
 use deep_canvas_physics::doc::{Refusal, World};
 use deep_canvas_physics::occurrence::step_flicks;
+use deep_logic::world::Entry;
 use deep_physics_rapier::channels::pose_at;
 use deep_physics_rapier::runner::Run;
 use serde_json::{json, Value};
@@ -140,58 +141,6 @@ deep_gpu::named! {
 
 pub(crate) fn planted(name: &str) -> Option<crate::hub::Planted> {
     Planted::named(name).map(crate::hub::Planted::Physics)
-}
-
-/// Each character reading of `reads` (`(name, body, read)`) as logic track entries from a bake's or
-/// a restore's body states, the first at step `from`: its value at the first state and after every
-/// step that changes it, at that step's time.
-fn character_reads(
-    reply: &Value,
-    reads: &[(&str, &str, &str)],
-    step: i64,
-    from: i64,
-    out: &mut Vec<Value>,
-) {
-    let mut put = |k: usize, name: &str, value: Value| {
-        out.push(json!({"t": (from + k as i64) * step, "seq": 0, "control": name, "value": value, "writer": "physics", "player": 0}));
-    };
-    for (name, body, read) in reads {
-        if matches!(*read, "engine_speed" | "gear") {
-            for (k, s) in elements_in(reply["vehicles"].get(body)).enumerate() {
-                put(k, name, json!(s[*read].as_f64().unwrap_or(0.0)));
-            }
-            continue;
-        }
-        let states = elements_in(reply["bodies"].get(body)).enumerate();
-        if matches!(*read, "speed" | "yaw") {
-            for (k, s) in states {
-                let num = |v: &Value| v.as_f64().unwrap_or(0.0);
-                let value = match *read {
-                    "speed" => {
-                        let v = s["linear"]
-                            .as_array()
-                            .map_or(0.0, |l| l.iter().map(|x| num(x) * num(x)).sum::<f64>());
-                        deep_canvas::ops::sqrt(v)
-                    }
-                    _ => {
-                        let r = s["rot"].as_array();
-                        let q = |i: usize| r.and_then(|r| r.get(i)).map_or(0.0, num);
-                        deep_canvas_physics::reading::yaw([q(0), q(1), q(2), q(3)])
-                    }
-                };
-                put(k, name, json!(value));
-            }
-            continue;
-        }
-        let mut last = None;
-        for (k, s) in states {
-            let on = s["character"][read] == json!(true);
-            if last != Some(on) {
-                put(k, name, json!(u8::from(on)));
-                last = Some(on);
-            }
-        }
-    }
 }
 
 #[cfg(test)]
@@ -376,12 +325,12 @@ impl Hub<'_> {
     }
 
     /// Each world `form` lists under `worlds`, baked over the transport's span in its scene, as
-    /// [`deep_play::worlds::inline`] bakes it, with this build's fired entries and plants.
-    pub(crate) fn inline_worlds(
+    /// [`deep_play::fires::settle`] bakes it, with this build's fired entries and plants.
+    pub(crate) fn settle_fires(
         &self,
         form: &mut Value,
         track: &[Value],
-    ) -> Result<(), Box<Issue>> {
+    ) -> Result<Vec<Value>, Box<Issue>> {
         let root = &self.scenario.evidence;
         let host = deep_play::worlds::Host {
             fired: &derive::fired,
@@ -394,7 +343,9 @@ impl Hub<'_> {
                 (p, threads.unwrap_or_else(|| p.performance_cores()))
             }),
         };
-        deep_play::worlds::inline(&self.startup.sealed, form, track, &host)
+        let piece = |f: &Value| self.logic_piece(f, track);
+        let planted = self.scenario.logic_planted.unwrap_or_default();
+        deep_play::fires::settle(&self.startup.sealed, form, track, &host, &piece, planted)
     }
 
     pub(crate) fn with_logic_arrays(&self, mut form: Value, track: &[Value]) -> Value {
@@ -459,28 +410,15 @@ impl Hub<'_> {
         out
     }
 
-    /// #182: the values a logic item's reads of a world's character readings take,
-    /// `<world ID>.<body ID>.<read>` of `names`, as logic track entries: each world baked over the
-    /// transport's span on the core input track `core`, and each reading's value (1 or 0) after
-    /// every step that changes it, at the step's time, from the state the bake left before any step.
-    /// A logic step reads the last value recorded before its own time.
-    pub(crate) fn logic_readings(
-        &self,
-        form: &Value,
-        core: &[Value],
-        names: &[String],
-    ) -> Result<Vec<Value>, Box<Issue>> {
-        Ok(self.world_runs(form, core, names)?.0)
-    }
-
-    /// [`Hub::logic_readings`], with each world's bake as a save keeps it (#189): its checkpoints,
-    /// their states included, and its step's length.
+    /// The values `names` (`<world ID>.<body ID>.<read>`) take of `form`'s worlds baked on the core
+    /// input track `core`, as logic track entries, with each world's bake as a save keeps it (#189):
+    /// its checkpoints, their states included, and its step's length.
     pub(crate) fn world_runs(
         &self,
         form: &Value,
         core: &[Value],
         names: &[String],
-    ) -> Result<(Vec<Value>, Vec<saves::Baked>), Box<Issue>> {
+    ) -> Result<(Vec<Entry>, Vec<saves::Baked>), Box<Issue>> {
         let mut baked = Vec::new();
         let sourced = self.sourced(form);
         let form = &*sourced;
@@ -518,7 +456,10 @@ impl Hub<'_> {
                 return Err(Box::new(refused(id, reply)));
             }
             let reply = slowed.map_or(reply.clone(), |s| s.by_document(&reply));
-            character_reads(&reply, &reads, step, 0, &mut out);
+            for (name, body, read) in reads {
+                let values = deep_play::worlds::values_read(&reply, body, read);
+                out.extend(deep_logic::track::readings(name, step, 0, values));
+            }
             baked.push(saves::Baked {
                 id: id.to_string(),
                 step,
@@ -564,7 +505,7 @@ impl Hub<'_> {
         let bakes = deep_play::fires::any(&doc) || deep_play::slowed::any(&doc);
         if !b.track.is_empty() && bakes {
             let mut fired = doc.clone();
-            if let Err(i) = self.bake_until_rows_settle(&mut fired, &b.track) {
+            if let Err(i) = self.settle_fires(&mut fired, &b.track) {
                 return json!({"ok": false, "issues": [i.to_json()]});
             }
             deep_play::slowed::copy_rates(&fired, &mut doc);

@@ -36,7 +36,7 @@ import { probeSignIn } from './sign-in.js';
 import { lostIn } from './rule-load.js';
 import { readRuleFiles } from './rules.js';
 import { isRecord as isObj } from '@deepbuild/contracts';
-import { codexHooks, hooksDisabled, installedCodex, modified, readTrust, recordedHome, trustProblems } from './codex-settings.js';
+import { codexHooks, hooksDisabled, installedCodex, modified, readTrust, recordedHome, takenOut, trustProblems } from './codex-settings.js';
 import type { Item } from './doctor-item.js';
 
 export type { Item } from './doctor-item.js';
@@ -146,7 +146,7 @@ export async function doctorItems(env: NodeJS.ProcessEnv, options: { prompt: boo
       const refused = packs.filter((p) => p.state === 'refused');
       const unchecked = packs.filter((p) => p.state === 'not_checked');
       for (const p of refused) add('canvas.packs', 'deepbuild', 'pack_refused', 'fail', `the release's pack ${named(p)} failed the pack check, so it isn't installed: ${JSON.stringify(p.issues).slice(0, 600)}`, `Fix packs/${String(p.folder)} so it passes the pack check, or reinstall DeepBuild; then restart the hub.`);
-      if (!refused.length && unchecked.length) add('canvas.packs', 'deepbuild', 'not_checked', 'skip', `the canvas core hasn't checked ${unchecked.map(named).join(', ')} since the hub started`, 'Run deep_kinds once, or show a document that names a pack, then `deep doctor` again.');
+      if (!refused.length && unchecked.length) add('canvas.packs', 'deepbuild', 'not_checked', 'skip', `the canvas core hasn't checked ${unchecked.map(named).join(', ')} yet`, 'Nothing to run: the first drawing that uses a pack checks them.');
       if (!refused.length && !unchecked.length) add('canvas.packs', 'deepbuild', 'healthy', 'ok', `the release's ${packs.length} packs passed the pack check and are installed`, 'Nothing to do.');
       // What macOS says of the app's notifications (#994): only the app can read it, so with no reading it isn't checked.
       items.push(notificationsItem(reply.result.notifications));
@@ -370,7 +370,7 @@ export function hookItems(env: NodeJS.ProcessEnv, cwd: string): Item[] {
     for (const u of changed.length ? [] : gone) add('codex.hooks', agent, 'hook_program_missing', 'fail', `${describe(u)}, so those hooks can't run`, 'Run `deep setup`, which builds deep-hook and points the entries at it.');
     if (!changed.length && !gone.length) add('codex.hooks', agent, 'healthy', 'ok', `DeepBuild's entries are in ${join(recordedHome(root), 'hooks.json')} as setup wrote them`, 'Nothing to do.');
   } else {
-    const binary = onPath(facts(agent).process.binary);
+    const binary = takenOut(root) ? undefined : onPath(facts(agent).process.binary);
     if (binary) {
       const since = lstatSync(binary).mtimeMs;
       const sessions = join(dirname(codexHooks()), 'sessions');

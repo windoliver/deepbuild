@@ -1414,15 +1414,14 @@ fn check_item(
         // (channels, markers) needs no declaration, so neither does it.
         let expanded = super::expands::expanded(ctx.sealed, text);
         if !ctx.declared.contains(module) && !by_pack && !expanded {
-            issues.push(Issue::error(
-                "out_of_range",
-                key,
-                at("kind"),
-                json!(text),
-                &format!(
-                    "kind `{text}` is the `{module}` module's, and `requires.modules` does not name it"
-                ),
-            ));
+            let fix = format!("Add `\"{module}\": \"^1\"` to `requires.modules`.");
+            let what = format!(
+                "kind `{text}` is the `{module}` module's, and `requires.modules` does not name it"
+            );
+            issues.push(Issue {
+                fix,
+                ..Issue::error("out_of_range", key, at("kind"), json!(text), &what)
+            });
             return false;
         }
     }
