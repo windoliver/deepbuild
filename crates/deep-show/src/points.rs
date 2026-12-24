@@ -542,6 +542,7 @@ impl Hub<'_> {
         };
         let shown = self.shown_at(doc, &self.with_outputs(doc, &rev), t);
         let mut form = self.arranged(doc, &shown);
+        self.camera_of(panel, &form, t)?;
         if let Some(pose) = self.scopes.get(panel).map(|s| s.scope.pose()) {
             posed(&mut form, &pose);
         }
