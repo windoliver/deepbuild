@@ -966,12 +966,18 @@ fn meets(m: V2, p: V2, a: V2, b: V2) -> bool {
     between(a, m, p) || (apart(ends[0], ends[1]) && apart(sides[0], sides[1]))
 }
 
+pub(crate) fn corners(ring: &[V2], first: u32) -> Vec<u32> {
+    let next = ring.iter().cycle().skip(1);
+    let apart = (first..).zip(ring.iter().zip(next));
+    apart.filter(|(_, (p, q))| p != q).map(|(k, _)| k).collect()
+}
+
 /// Ear clipping of `outer` with `holes` bridged in, each triangle counter-clockwise, its
 /// corners indexing `outer` then each hole in turn: a polygon of n corners and h holes makes
 /// n + 2h − 2 triangles, fewer where corners lie in a line.
 pub fn triangulate(outer: &[V2], holes: &[Vec<V2>]) -> Vec<[u32; 3]> {
     let mut points: Vec<V2> = outer.to_vec();
-    let mut ring: Vec<u32> = (0..outer.len() as u32).collect();
+    let mut ring = corners(outer, 0);
     if area2(outer) < 0.0 {
         ring.reverse();
     }
@@ -1003,10 +1009,10 @@ pub fn triangulate(outer: &[V2], holes: &[Vec<V2>]) -> Vec<[u32; 3]> {
     order.sort_by(|a, b| right(*b).total_cmp(&right(*a)));
     for h in order {
         let hole = &holes[h];
-        if hole.len() < 3 {
+        let mut hring = corners(hole, starts[h]);
+        if hring.len() < 3 {
             continue;
         }
-        let mut hring: Vec<u32> = (0..hole.len() as u32).map(|k| starts[h] + k).collect();
         if area2(hole) > 0.0 {
             hring.reverse();
         }

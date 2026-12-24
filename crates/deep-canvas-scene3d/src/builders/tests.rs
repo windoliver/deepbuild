@@ -429,8 +429,6 @@ fn a_uv_ball_of_32_has_561_vertices_and_a_geodesic_icosahedron_at_detail_2_has_5
     );
 }
 
-const BEVEL: f64 = 0.018;
-
 fn text_outlines() -> deep_canvas::registry::SealedOutline {
     deep_canvas::registry::SealedOutline {
         entry: "text".into(),
@@ -471,12 +469,13 @@ fn every_character_in_depth_is_closed_and_fills_what_its_outline_fills() {
     };
     let text: String = (33u8..127).map(char::from).collect();
     let mut wrong = Vec::new();
-    for weight in [400, 700] {
-        let mut p = json!({"outline": {"text": text, "size": 1, "weight": weight}, "flatten": 0.01, "depth": 0.1});
+    for (weight, bevel) in [400, 700]
+        .into_iter()
+        .flat_map(|weight| [0.0, 0.018, 0.025, 0.06].map(|bevel| (weight, bevel)))
+    {
+        let p = json!({"outline": {"text": text, "size": 1, "weight": weight}, "flatten": 0.01, "depth": 0.1, "bevel": bevel});
         let o = outlines_of(&p, &ctx).unwrap();
         let m = build("extrude@1", &p, &ctx).unwrap();
-        p["bevel"] = json!(BEVEL);
-        let bevelled = build("extrude@1", &p, &ctx).unwrap();
         let mut glyphs = std::collections::BTreeMap::<String, Vec<_>>::new();
         for c in &o.contours {
             glyphs.entry(c.of.clone()).or_default().push(c.clone());
@@ -484,12 +483,12 @@ fn every_character_in_depth_is_closed_and_fills_what_its_outline_fills() {
         assert!(glyphs.len() > 80, "{}", glyphs.len());
         for (part, open, ..) in closed_parts(&m) {
             if open > 0 {
-                wrong.push(format!("{part} at {weight}: {open} open edges"));
+                wrong.push(format!("{part} at {weight}, {bevel}: {open} open edges"));
             }
         }
         for (of, contours) in glyphs {
             let part = of.split(' ').next().unwrap();
-            let (back, face) = (cap(&m, part, 0.0), cap(&bevelled, part, 0.1));
+            let (back, face) = (cap(&m, part, 0.0), cap(&m, part, 0.1));
             let across = |k: usize| {
                 let of = contours.iter().flat_map(|c| &c.points).map(|p| p[k]);
                 of.fold((f64::MAX, f64::MIN), |(lo, hi), x| (lo.min(x), hi.max(x)))
@@ -502,7 +501,7 @@ fn every_character_in_depth_is_closed_and_fills_what_its_outline_fills() {
             let deep = |[x, y]: V2| {
                 (0..48).map(|k| f64::from(k) * 7.5).all(|turn| {
                     let (up, across) = turn.to_radians().sin_cos();
-                    glyph.covers([x + 2.0 * BEVEL * across, y + 2.0 * BEVEL * up])
+                    glyph.covers([x + 2.0 * bevel * across, y + 2.0 * bevel * up])
                 })
             };
             let missed = (0..576)
@@ -514,11 +513,65 @@ fn every_character_in_depth_is_closed_and_fills_what_its_outline_fills() {
                 })
                 .count();
             if missed > 0 {
-                wrong.push(format!("{of} at {weight}: {missed} of 576"));
+                wrong.push(format!("{of} at {weight}, {bevel}: {missed} of 576"));
             }
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+fn far_corners(outline: Value) -> (f64, std::collections::BTreeSet<[i64; 2]>) {
+    let p = json!({"outline": outline, "depth": 0.1, "bevel": 0.05});
+    let declared = layered_count(&extrude_shape(&p).unwrap().0);
+    let (m, _) = both("extrude@1", p);
+    assert_eq!(declared, (m.positions.len() as u64, m.triangles() as u64));
+    let (_, open, ..) = closed_parts(&m)[0];
+    assert_eq!(open, 0, "{outline}");
+    let walls = m.positions.iter().map(|p| p[2]).filter(|z| *z < 0.1);
+    let far = m.positions.iter().filter(|p| p[2] == 0.1);
+    (
+        0.1 - walls.fold(0.0, f64::max),
+        far.map(|p| [p[0], p[1]].map(|x| (x * 1e9).round() as i64))
+            .collect(),
+    )
+}
+
+#[test]
+fn a_side_the_bevel_eats_leaves_its_neighbours_meeting_in_one_corner() {
+    let whole = far_corners(json!([[0, 0], [1, 0], [1, 1], [0, 1]]));
+    let cut = far_corners(json!([[0, 0], [1, 0], [1, 0.99], [0.99, 1], [0, 1]]));
+    assert_eq!(cut, whole);
+}
+
+#[test]
+fn a_box_beveled_as_wide_as_its_corners_are_round_keeps_its_face() {
+    let p = json!({"size": [1, 1, 1], "radius": 0.1, "bevel": 0.1});
+    let (_, open, ..) = closed_parts(&both("slab@1", p).0)[0];
+    assert_eq!(open, 0);
+}
+
+#[test]
+fn a_part_too_thin_for_its_bevel_takes_the_widest_it_holds() {
+    let arm = json!([
+        [0, 0],
+        [0.4, 0],
+        [0.4, 0.18],
+        [1, 0.18],
+        [1, 0.22],
+        [0.4, 0.22],
+        [0.4, 0.4],
+        [0, 0.4]
+    ]);
+    for (outline, holds) in [
+        (arm, 0.02),
+        (json!([[0, 0], [1, 0], [1, 0.06], [0, 0.06]]), 0.03),
+    ] {
+        let (width, _) = far_corners(outline);
+        assert!(
+            (0.98 * holds..=holds).contains(&width),
+            "{width} of {holds}"
+        );
+    }
 }
 
 #[test]

@@ -390,6 +390,8 @@ fn over_cap(p: &Value, n: u64, ctx: &Ctx<'_>) -> Result<(), Fault> {
     Err(coded("out_of_range", &format!("{at}{CODED}{found}")))
 }
 
+mod bevelled;
+use bevelled::bevelled;
 mod slab;
 use slab::slab_parts;
 
@@ -581,61 +583,17 @@ pub fn layered(levels: &[Level], lift: impl Fn(V2, usize) -> V3) -> Mesh {
 fn layered_count(levels: &[Level]) -> (u64, u64) {
     let n = (levels[0].0.len() + levels[0].1.iter().map(Vec::len).sum::<usize>()) as u64;
     let bands = levels.len() as u64 - 1;
-    let tris: u64 = [&levels[0], &levels[levels.len() - 1]]
+    let far = &levels[levels.len() - 1];
+    let tris: u64 = [&levels[0], far]
         .iter()
         .map(|l| triangulate(&l.0, &l.1).len() as u64)
         .sum();
-    (2 * n + 4 * n * bands, tris + 2 * n * bands)
-}
-
-/// A ring moved `d` into the solid on its left, a notch's corner no farther than a right angle's.
-fn inset(ring: &[V2], d: f64) -> Vec<V2> {
-    let n = ring.len();
-    let left = |u: V2, v: V2| -> V2 {
-        let (dx, dy) = (v[0] - u[0], v[1] - u[1]);
-        let l = sqrt(dx * dx + dy * dy).max(1e-15);
-        [-dy / l, dx / l]
-    };
-    (0..n)
-        .map(|k| {
-            let (a, p, b) = (ring[(k + n - 1) % n], ring[k], ring[(k + 1) % n]);
-            let (n1, n2) = (left(a, p), left(p, b));
-            let m = [n1[0] + n2[0], n1[1] + n2[1]];
-            let ml = sqrt(m[0] * m[0] + m[1] * m[1]).max(1e-15);
-            let m = [m[0] / ml, m[1] / ml];
-            let notch = n1[0] * n2[1] < n1[1] * n2[0];
-            let reach = d / (m[0] * n1[0] + m[1] * n1[1]).max(if notch { 0.707 } else { 1e-6 });
-            [p[0] + m[0] * reach, p[1] + m[1] * reach]
-        })
-        .collect()
-}
-
-/// Levels for a plan from `y0` to `y1`, its far edge bevelled by `bevel` (none when 0).
-fn bevelled(
-    o: Vec<V2>,
-    h: Vec<Vec<V2>>,
-    y0: f64,
-    y1: f64,
-    bevel: f64,
-) -> Result<(Vec<Level>, Vec<f64>), Fault> {
-    if bevel < 0.0 || bevel >= y1 - y0 {
-        return Err(bad("bevel"));
-    }
-    let (o, h) = oriented(&o, &h);
-    if bevel == 0.0 {
-        return Ok((vec![(o.clone(), h.clone()), (o, h)], vec![y0, y1]));
-    }
-    let top: Level = (
-        inset(&o, bevel),
-        h.iter().map(|r| inset(r, bevel)).collect(),
-    );
-    if area2(&top.0) <= 0.0 {
-        return Err(bad("bevel"));
-    }
-    Ok((
-        vec![(o.clone(), h.clone()), (o, h), top],
-        vec![y0, y1 - bevel, y1],
-    ))
+    let rings = std::iter::once(&far.0).chain(&far.1);
+    let left: usize = rings.map(|r| crate::geom::corners(r, 0).len()).sum();
+    (
+        2 * n + 4 * n * bands,
+        tris + 2 * n * bands - (n - left as u64),
+    )
 }
 
 /// A polygon with each corner turned through a quarter-circle-ish arc of `radius`, `steps`

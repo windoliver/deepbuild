@@ -94,17 +94,18 @@ fn meet(a: &[f64; 4], b: &[f64; 4]) -> bool {
     a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3]
 }
 
-fn meeting(boxes: &[[f64; 4]], mut each: impl FnMut(usize, usize)) {
+fn meeting(boxes: &[[f64; 4]]) -> impl Iterator<Item = (usize, usize)> + '_ {
     let mut order: Vec<usize> = (0..boxes.len()).collect();
     order.sort_by(|a, b| boxes[*a][0].total_cmp(&boxes[*b][0]));
-    for (at, &i) in order.iter().enumerate() {
-        let reached = |j: &&usize| boxes[**j][0] <= boxes[i][2];
-        for &j in order[at + 1..].iter().take_while(reached) {
-            if meet(&boxes[i], &boxes[j]) {
-                each(i.min(j), i.max(j));
-            }
-        }
-    }
+    (0..order.len()).flat_map(move |at| {
+        let i = order[at];
+        let reached = |j: &usize| boxes[*j][0] <= boxes[i][2];
+        let after: Vec<usize> = (order[at + 1..].iter().copied())
+            .take_while(reached)
+            .filter(|&j| meet(&boxes[i], &boxes[j]))
+            .collect();
+        after.into_iter().map(move |j| (i.min(j), i.max(j)))
+    })
 }
 
 fn inside(p: V2, a: V2, b: V2, eps: f64) -> bool {
@@ -132,7 +133,7 @@ fn split(points: &mut Points, segments: &[[usize; 2]]) -> Vec<Vec<usize>> {
         .map(|s| boxed(points.list[s[0]], points.list[s[1]], eps))
         .collect();
     let mut crossed = Vec::new();
-    meeting(&boxes, |i, j| {
+    for (i, j) in meeting(&boxes) {
         let [a, b] = segments[i];
         let [c, d] = segments[j];
         let p = |k: usize| points.list[k];
@@ -147,14 +148,14 @@ fn split(points: &mut Points, segments: &[[usize; 2]]) -> Vec<Vec<usize>> {
             }
         }
         if a == c || a == d || b == c || b == d {
-            return;
+            continue;
         }
         let (s1, s2) = (side(p(a), p(b), p(c), eps), side(p(a), p(b), p(d), eps));
         let (s3, s4) = (side(p(c), p(d), p(a), eps), side(p(c), p(d), p(b), eps));
         if s1 * s2 == -1 && s3 * s4 == -1 {
             crossed.push((i, j, crossing(p(a), p(b), p(c), p(d))));
         }
-    });
+    }
     crossed.sort_unstable_by_key(|&(i, j, _)| (i, j));
     for (i, j, x) in crossed {
         let k = points.at(x);
@@ -618,15 +619,35 @@ fn neighbours(contours: &[Contour], eps: f64) -> Vec<Vec<usize>> {
         }
         k
     };
-    meeting(&boxes, |i, j| {
+    for (i, j) in meeting(&boxes) {
         let (a, b) = (root(&home, i), root(&home, j));
         home[a.max(b)] = a.min(b);
-    });
+    }
     let mut groups: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
     for k in 0..home.len() {
         groups.entry(root(&home, k)).or_default().push(k);
     }
     groups.into_values().collect()
+}
+
+pub(crate) fn apart(rings: &[&[V2]]) -> bool {
+    let extent =
+        (rings.iter().flat_map(|r| r.iter().flatten())).fold(0.0f64, |m, x| m.max(x.abs()));
+    let eps = 1e-12 * extent;
+    let sides: Vec<[V2; 2]> = (rings.iter())
+        .flat_map(|r| (0..r.len()).map(|k| [r[k], r[(k + 1) % r.len()]]))
+        .filter(|[a, b]| a != b)
+        .collect();
+    let boxes: Vec<[f64; 4]> = (sides.iter()).map(|[a, b]| boxed(*a, *b, eps)).collect();
+    let mut pairs = meeting(&boxes).map(|(i, j)| (sides[i], sides[j]));
+    pairs.all(|([a, b], [c, d])| {
+        let touch = inside(c, a, b, eps)
+            || inside(d, a, b, eps)
+            || inside(a, c, d, eps)
+            || inside(b, c, d, eps);
+        let split = |a, b, c, d| side(a, b, c, eps) * side(a, b, d, eps) == -1;
+        !touch && !(split(a, b, c, d) && split(c, d, a, b))
+    })
 }
 
 pub(crate) fn shells_by_name(o: &Outlines, ignore_rule: bool) -> Vec<Shell> {
