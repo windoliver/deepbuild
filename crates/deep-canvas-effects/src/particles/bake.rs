@@ -955,6 +955,28 @@ mod tests {
     }
 
     #[test]
+    fn sparks_leave_a_ribbon_with_no_width_at_the_start_from_where_it_first_appears() {
+        let mut doc = sparks_off("hall", a_burst_at_1_s());
+        for (id, x) in [("left", -1), ("right", 1)] {
+            let post = json!({"size": [0.1, 0.1, 0.1], "paint": {"fill": {"role": "floor"}}});
+            doc["items"][id] = json!({"id": id, "name": id, "order": id, "layer": "main",
+                "kind": "mark.box@1", "at": {"pos": [x, 1, 0]}, "params": post});
+        }
+        doc["items"]["brass"] = json!({"id": "brass", "name": "brass", "order": "m", "layer": "main",
+            "kind": "material@1", "params": {"base_color": [0.8, 0.6, 0.2]}});
+        doc["items"]["hall"]["kind"] = json!("mesh.ribbon@1");
+        doc["items"]["hall"]["material"] = json!("brass");
+        doc["items"]["hall"]["params"] =
+            json!({"from": "left", "to": "right", "value": 0, "scale": 0.1});
+        doc["channels"] = json!({"flow": {"target": "items/hall/params/value", "type": "f32", "keys": {
+            "k0": {"t": "0s", "value": 0, "interp": "hold"},
+            "k1": {"t": "0.5s", "value": 1, "interp": "hold"}}}});
+        let poses = surface_of(&doc).poses;
+        assert!(!poses[0].1.is_empty());
+        assert!(poses.iter().all(|(_, at)| *at == poses[0].1));
+    }
+
+    #[test]
     fn a_sheet_rolled_up_when_the_film_starts_sheds_from_all_of_it() {
         for wide in [1.0, 4.0] {
             let flat = FLAT.map(|[x, y, z]| [wide * x, y, z]);
