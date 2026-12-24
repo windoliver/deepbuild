@@ -270,7 +270,6 @@ const ADD: u32 = 3u;
 const ALPHA_CUTOFF: f32 = 0.5;
 // Its material samples texture maps (#423): group 3 holds them.
 const MAPS: u32 = 8192u;
-// A cast-only level drawn inside its surface by its inset, in its surface's w (#425).
 const INSET: u32 = 32768u;
 
 // Issue #425: a band's mask in its item's margin, in the record's `tie` above its rank: bit 9 a
@@ -611,16 +610,17 @@ fn mesh_out(p: vec3<f32>, n4: vec4<f32>, e: Element, uv: vec4<f32>, tangent: vec
     var out: MeshOut;
     out.op = op;
     out.emission = emission;
-    // A cast-only level (#425) is drawn inside its surface by its inset, along its normals.
     var q = p;
     if (flags & INSET) != 0u {
-        q = p - normalize(n) * surface.w;
+        q = p - normalize(n) * max(surface.w, 0.0);
     }
     let world = vec3<f32>(dot(r0.xyz, q) + r0.w, dot(r1.xyz, q) + r1.w, dot(r2.xyz, q) + r2.w);
     out.pos = frame.clip * vec4<f32>(world, 1.0);
     // The shadow pass (light.w < 0) leaves out a solid with `cast_shadow: false` (#420).
     if frame.light.w < 0.0 && (flags & 1u) != 0u {
         out.pos = OFF;
+    } else if (flags & INSET) != 0u {
+        out.pos += frame.clip * vec4<f32>(away_from_the_light(out.pos) * max(-surface.w, 0.0), 0.0);
     }
     // Where the device has no unclipped depth, what lies before the near plane lands on it.
     if frame.light.w < -1.5 {

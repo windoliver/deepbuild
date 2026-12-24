@@ -428,6 +428,15 @@ fn a_thin_roof_keeps_the_sun_off_a_pipe_under_it() {
     );
 }
 
+fn taken_where_both_are_lit(level: &Lit, finest: &Lit) -> Vec<[f64; 2]> {
+    let both_lit = (level.bare.iter().zip(&finest.bare))
+        .map(|(a, b)| *a > 0.02 * level.full() && *b > 0.02 * finest.full());
+    (level.taken().into_iter().zip(finest.taken()))
+        .zip(both_lit)
+        .filter_map(|((taken, truly), lit)| lit.then_some([taken, truly]))
+        .collect()
+}
+
 #[test]
 fn a_leveled_rock_shows_no_speck_where_its_own_shadow_starts() {
     let dir = folder("rock");
@@ -451,11 +460,8 @@ fn a_leveled_rock_shows_no_speck_where_its_own_shadow_starts() {
             "at {z} m the rock draws its level {}",
             level.level
         );
-        let both_lit = (level.bare.iter().zip(&finest.bare))
-            .map(|(a, b)| *a > 0.02 * level.full() && *b > 0.02 * finest.full());
-        let specks = (level.taken().iter().zip(finest.taken()))
-            .zip(both_lit)
-            .filter(|((taken, truly), lit)| *lit && *taken - truly > 0.05)
+        let specks = (taken_where_both_are_lit(&level, &finest).iter())
+            .filter(|[taken, truly]| taken - truly > 0.05)
             .count();
         if specks > 0 {
             specked.push(format!("{specks} at {z} m"));
@@ -569,6 +575,29 @@ fn a_rocks_hollows_keep_the_shadow_they_throw() {
     assert!(
         (0.6 * truly..1.2 * truly).contains(&taken),
         "the rock's own shadow takes {taken:.1} pixels of full light, and its formula says {truly}"
+    );
+}
+
+#[test]
+fn a_leveled_rock_keeps_the_shadow_in_its_hollows() {
+    let dir = folder("leveled-hollows");
+    let rock = written(&dir, bumpy_rock());
+    let leveled = leveled(&dir, &rock);
+    let level = mesh_scene(&dir, &leveled, NEAR_CAMERA, 1);
+    let finest = mesh_scene(&dir, &rock, NEAR_CAMERA, LARGER);
+    let mut frames = drawn(&dir, &[level, finest]).into_iter();
+    let level = frames.next().expect("the level's frame");
+    let finest = frames.next().expect("the finest frame").averaged_down();
+    assert!(level.level > 0, "the rock draws its finest mesh");
+    let taken = taken_where_both_are_lit(&level, &finest);
+    let truly: f64 = taken.iter().map(|[_, truly]| truly.max(0.0)).sum();
+    let kept: f64 = (taken.iter())
+        .map(|[taken, truly]| taken.min(*truly).max(0.0))
+        .sum();
+    assert!(
+        kept > 0.5 * truly,
+        "the rock's level {} keeps {kept:.1} of the {truly:.1} pixels of light its finest mesh's hollows lose",
+        level.level
     );
 }
 

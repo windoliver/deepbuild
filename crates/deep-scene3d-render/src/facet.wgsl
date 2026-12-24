@@ -12,6 +12,12 @@ fn from_eye_along(n: vec3<f32>, world: vec3<f32>) -> f32 {
     return dot(world - frame.eye.xyz, n);
 }
 
+fn away_from_the_light(at: vec4<f32>) -> vec3<f32> {
+    let clip = transpose(frame.clip);
+    let ray = cross(clip[0].xyz * at.w - clip[3].xyz * at.x, clip[1].xyz * at.w - clip[3].xyz * at.y);
+    return ray * sign(dot(ray, clip[2].xyz)) / max(length(ray), 1e-20);
+}
+
 fn read_facet(in: MeshOut, n: vec3<f32>) {
     let across = dpdx(in.world);
     let down = dpdy(in.world);

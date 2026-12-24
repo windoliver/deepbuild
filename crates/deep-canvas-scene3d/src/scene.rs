@@ -105,7 +105,7 @@ pub struct Solid {
     pub caster_sets: u32,
     /// It draws only in the shadow passes: a level the light's projection chose (#425).
     pub cast_only: bool,
-    /// How far a cast-only level is drawn inside its surface, along its normals, in its own m.
+    /// How far a cast-only level is drawn inside its surface, in its own m; under 0, past it from its light, in m.
     pub inset: f64,
     /// The material operator its material names (#429), which shades it per pixel.
     pub op: Option<SolidOp>,

@@ -283,12 +283,15 @@ pub fn nearest_px_per_m(camera: &Camera, model: &Affine3, bounds: [V3; 2]) -> f6
     camera.px_per_m(depth) * ops::sqrt(1.0 + corner * corner)
 }
 
+fn largest_scale(model: &Affine3) -> f64 {
+    (0..3)
+        .map(|c| ops::sqrt((0..3).map(|r| model[r][c] * model[r][c]).sum::<f64>()))
+        .fold(0.0, f64::max)
+}
+
 /// Each level's error at `px_per_m` px per m, device px.
 fn errors_at(model: &Affine3, lod: &Lod, px_per_m: f64) -> Vec<f64> {
-    let scale = (0..3)
-        .map(|c| ops::sqrt((0..3).map(|r| model[r][c] * model[r][c]).sum::<f64>()))
-        .fold(0.0, f64::max);
-    let k = lod.extent * scale * px_per_m;
+    let k = lod.extent * largest_scale(model) * px_per_m;
     lod.levels.iter().map(|l| l.error * k).collect()
 }
 
@@ -428,7 +431,12 @@ pub fn resolve(scene: &mut Scene, choices: &[Choice]) {
                         d.cast_shadow = false;
                         sh.mask = mask;
                         sh.cast_only = true;
-                        sh.inset = level.error * lod.extent;
+                        let error = level.error * lod.extent;
+                        sh.inset = if sh.shape == d.shape {
+                            -error * largest_scale(&s.model)
+                        } else {
+                            error
+                        };
                         layer.solids.push(sh);
                         from.push(nth);
                     }
@@ -683,10 +691,14 @@ mod tests {
     }
 
     #[test]
-    fn a_coarse_level_casts_from_inside_itself_and_the_finest_as_it_is() {
+    fn a_coarse_level_casts_from_past_itself_by_its_error_and_the_finest_as_it_is() {
         let casts = |level: usize| {
             let mut s = scene(json!({"bands": []}), json!({"class": "work_product"}));
             leveled(&mut s);
+            let ball = s.layers[0].solids.iter_mut().find(|x| x.id == "ball");
+            for row in &mut ball.expect("the ball").model {
+                row[1] *= 4.0;
+            }
             let mut choices = select(&s);
             choices[0].level = Some(level);
             choices[0].shadow_level = Some(level);
@@ -696,7 +708,7 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         assert_eq!(casts(0), [(false, true, 0.0)]);
-        assert_eq!(casts(1), [(true, true, 0.2), (false, false, 0.0)]);
+        assert_eq!(casts(1), [(true, true, -0.8), (false, false, 0.0)]);
     }
 
     #[test]
