@@ -40,5 +40,17 @@
     "bytes": 293997,
     "sha256": "799c707c4774b9878225d2ab57223978d634a6cfbdb3c19c570658fd159492ea",
     "commit": "af94a03fc36d556f07f9cc4bb2ea3ae07e170b42"
+  },
+  {
+    "name": "window.mp4",
+    "bytes": 1370914,
+    "sha256": "8eb00dbf27848880d5ecf9f0125bae396463200b685f002eead6c64380ad7958",
+    "commit": "c65fde3812c730d193eeb07dbc21cc8b8f3a9a6c"
+  },
+  {
+    "name": "window.png",
+    "bytes": 878489,
+    "sha256": "325c39419420caa2e2a4d5e8182056aa71805fcccf14528daceb3614c22ca4b3",
+    "commit": "c65fde3812c730d193eeb07dbc21cc8b8f3a9a6c"
   }
 ]
