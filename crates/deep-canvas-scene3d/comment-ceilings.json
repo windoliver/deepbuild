@@ -56,7 +56,7 @@
   "crates/deep-canvas-scene3d/src/probe.rs": 45,
   "crates/deep-canvas-scene3d/src/refresh.rs": 13,
   "crates/deep-canvas-scene3d/src/rest.rs": 51,
-  "crates/deep-canvas-scene3d/src/samples.rs": 27,
+  "crates/deep-canvas-scene3d/src/samples.rs": 25,
   "crates/deep-canvas-scene3d/src/scene.rs": 335,
   "crates/deep-canvas-scene3d/src/scene/clamp.rs": 33,
   "crates/deep-canvas-scene3d/src/scene/rest.rs": 59,
