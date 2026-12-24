@@ -45,10 +45,11 @@ pub enum Read {
     SlipAngle,
     EngineSpeed,
     Gear,
+    Lean,
 }
 
 /// Each read's name, and whether it reads a joint rather than a body.
-pub const READS: [(&str, Read, bool); 28] = [
+pub const READS: [(&str, Read, bool); 29] = [
     ("pose", Read::Pose, false),
     ("position", Read::Position, false),
     ("angle", Read::Angle, false),
@@ -77,6 +78,7 @@ pub const READS: [(&str, Read, bool); 28] = [
     ("slip_angle", Read::SlipAngle, false),
     ("engine_speed", Read::EngineSpeed, false),
     ("gear", Read::Gear, false),
+    ("lean", Read::Lean, false),
 ];
 
 impl Read {
@@ -202,6 +204,7 @@ impl Output {
                     | Read::Speed
                     | Read::Mass
                     | Read::Yaw
+                    | Read::Lean
                     | Read::Angle
                     | Read::Energy
                     | Read::ContactForce
@@ -296,6 +299,9 @@ fn subject(
     } else if read.of_engine() {
         let vehicle = bodies.get(id).and_then(|b| b.vehicle.as_ref());
         vehicle.is_some_and(|v| v.engine.is_some())
+    } else if read == Read::Lean {
+        let vehicle = bodies.get(id).and_then(|b| b.vehicle.as_ref());
+        vehicle.is_some_and(|v| v.balance.is_some())
     } else {
         !read.of_tyre() && bodies.contains_key(id)
     }
@@ -329,6 +335,8 @@ fn subject_name(read: Read) -> &'static str {
         "character body"
     } else if read.of_engine() {
         "vehicle body with an engine"
+    } else if read == Read::Lean {
+        "vehicle body with balance"
     } else if read.of_tyre() {
         "vehicle body's wheel"
     } else {

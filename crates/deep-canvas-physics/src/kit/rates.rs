@@ -105,6 +105,7 @@ fn at(f: &Fixture, rate: f64) -> Result<Fixture, String> {
         Measure::Angle { from, .. } | Measure::Held { from, .. } => *from = down(*from),
         Measure::Kept { asleep, .. } => *asleep = k(*asleep),
         Measure::Tyres(m) => m.rescale(&k),
+        Measure::Bikes(m) => m.rescale(&k),
         Measure::Cell { enter, exit, .. } => {
             let first = |n: f64| ((n - 1.0) * s).floor() + 1.0;
             let at = |n: f64| {

@@ -845,7 +845,7 @@ pub(super) fn sources_of(piece: &Value) -> Result<Sources, Refused> {
     {
         let read = match name.rsplit('.').next() {
             Some("pos") => Read::Centre,
-            Some("yaw" | "speed") => Read::Number,
+            Some("yaw" | "speed" | "lean") => Read::Number,
             _ => Read::World,
         };
         sources.insert(name.to_string(), read);

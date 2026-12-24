@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use deep_canvas_physics::backend::{Backend, Input, Targets};
 use deep_canvas_physics::caps::RAPIER3D;
 use deep_canvas_physics::doc::{number_fields, resolved, Character, World};
-use deep_canvas_physics::reading::yaw;
+use deep_canvas_physics::reading::{lean, yaw};
 use deep_logic::driver::{Course, Worlds};
 use deep_logic::pilot::Path;
 use deep_logic::walker::Rides;
@@ -349,6 +349,7 @@ impl Physics {
             let given = match read.as_str() {
                 "pos" => Given::Vector(b.pos.to_vec()),
                 "yaw" => Given::Number(yaw(b.rot)),
+                "lean" => Given::Number(lean(b.rot)),
                 "engine_speed" => Given::Number(d()?.engine_speed?),
                 "gear" => Given::Number(f64::from(d()?.gear)),
                 "grounded" => flag(walker()?.grounded),

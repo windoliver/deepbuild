@@ -12,7 +12,7 @@ use deep_canvas_physics::cut;
 use deep_canvas_physics::kit::Planted;
 
 /// #251's, #2306's, #2307's and #2035's planted wrong programs, by name.
-pub const PLANTED: [&str; 31] = [
+pub const PLANTED: [&str; 36] = [
     "place_blends",
     "place_blends_rotation",
     "place_blends_wheels",
@@ -44,6 +44,11 @@ pub const PLANTED: [&str; 31] = [
     "open_differential_held_equal",
     "checkpoint_drops_spin_rate",
     "checkpoint_drops_engine_speed",
+    "balance_locks_roll",
+    "balance_holds_asked_steer",
+    "balance_stands_without_stand",
+    "balance_holds_pitch",
+    "checkpoint_drops_balance",
 ];
 
 /// Plants `name`, one of [`PLANTED`], in `run`; false for another name.
@@ -86,6 +91,11 @@ pub fn planted(name: &str, run: &mut Run) -> bool {
         "open_differential_held_equal" => VehiclePlant::OpenHoldsEqual,
         "checkpoint_drops_spin_rate" => VehiclePlant::DropSpinRate,
         "checkpoint_drops_engine_speed" => VehiclePlant::DropEngineSpeed,
+        "balance_locks_roll" => VehiclePlant::HoldsRoll,
+        "balance_holds_asked_steer" => VehiclePlant::NoBalance,
+        "balance_stands_without_stand" => VehiclePlant::AlwaysStands,
+        "balance_holds_pitch" => VehiclePlant::HoldsPitch,
+        "checkpoint_drops_balance" => VehiclePlant::DropBalance,
         "kit_counts_excluded_passed" => {
             run.kit_planted = Planted::CountsExcludedPassed;
             return true;
@@ -139,6 +149,13 @@ pub(super) fn state(v: &VehicleState, d: Option<&DriveState>) -> Value {
         .map(|w| json!({"name": w.name, "spin": w.spin, "spin_rate": w.spin_rate, "touching": w.touching}))
         .collect();
     let mut out = json!({"wheels": wheels, "drive": v.drive, "steer": v.steer, "brake": v.brake});
+    if let Some(b) = v.balance {
+        out["lean"] = json!(b.lean);
+        out["roll_rate"] = json!(b.roll_rate);
+        for (w, s) in (out["wheels"].as_array_mut().into_iter().flatten()).zip(&v.wheels) {
+            w["steer"] = json!(s.steer);
+        }
+    }
     let Some(d) = d else { return out };
     out["handbrake"] = json!(d.handbrake);
     if let Some(rpm) = d.engine_speed {

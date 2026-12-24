@@ -154,10 +154,14 @@ pub fn values_read(reply: &Value, body: &str, read: &str) -> Vec<deep_logic::wor
         "speed" => Given::Number(deep_canvas::ops::sqrt(
             nums(&s["linear"]).iter().map(|x| x * x).sum(),
         )),
-        "yaw" => {
+        "yaw" | "lean" => {
             let q = nums(&s["rot"]);
             let at = |i: usize| q.get(i).copied().unwrap_or(0.0);
-            Given::Number(deep_canvas_physics::reading::yaw([0, 1, 2, 3].map(at)))
+            let angle = match read {
+                "lean" => deep_canvas_physics::reading::lean,
+                _ => deep_canvas_physics::reading::yaw,
+            };
+            Given::Number(angle([0, 1, 2, 3].map(at)))
         }
         _ => {
             let off = matches!(s["character"][read], Value::Null | Value::Bool(false));

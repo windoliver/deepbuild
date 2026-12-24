@@ -206,7 +206,7 @@ pub fn piece_of(form: &Value) -> Option<Value> {
 /// #182: each character reading a document's worlds declare as outputs, `<world ID>.<body
 /// ID>.<read>` (grounded, sliding or crouched), which a logic item may read; the host steps the
 /// worlds and records each one's values on the track.
-pub const VEHICLE_READS: [&str; 5] = ["pos", "yaw", "speed", "engine_speed", "gear"];
+pub const VEHICLE_READS: [&str; 6] = ["pos", "yaw", "speed", "lean", "engine_speed", "gear"];
 
 pub fn world_reads(form: &Value) -> Vec<String> {
     form.get("worlds")
@@ -223,9 +223,12 @@ pub fn world_reads(form: &Value) -> Vec<String> {
                     let from = o.get("from")?.as_str()?;
                     let kind = doc.pointer(&format!("/bodies/{from}/kind"));
                     let vehicle = kind == Some(&json!("vehicle"));
+                    let balance = doc.pointer(&format!("/bodies/{from}/vehicle/balance"));
                     let character = kind == Some(&json!("character"));
                     (matches!(read, "grounded" | "sliding" | "crouched" | "seated")
-                        || (vehicle && VEHICLE_READS.contains(&read))
+                        || (vehicle
+                            && VEHICLE_READS.contains(&read)
+                            && (read != "lean" || balance.is_some()))
                         || (character && matches!(read, "pos" | "yaw")))
                     .then(|| format!("{w}.{from}.{read}"))
                 })

@@ -268,8 +268,8 @@ pub use reads::{Formula, Reduce, Sampled};
 pub use soft::{sides, Pin, Soft, SoftShape, Stiffness, Tear, OPEN_MESH};
 pub use solver::{most_contact_hz, Sleep, Solver};
 pub use vehicle::{
-    flat, Differential, Engine, Gearbox, Taken, Tyre, Vehicle, Wheel, FIELDS as VEHICLE_FIELDS,
-    MOST_WHEELS,
+    flat, BikeBalance, Differential, Engine, Gearbox, Taken, Tyre, Vehicle, Wheel,
+    FIELDS as VEHICLE_FIELDS, MOST_WHEELS,
 };
 pub use wind::{Gust, Velocity, Wind};
 

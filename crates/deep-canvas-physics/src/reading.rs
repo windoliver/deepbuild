@@ -90,6 +90,13 @@ pub fn yaw([x, y, z, w]: [f64; 4]) -> f64 {
     ))
 }
 
+pub fn lean([x, y, z, w]: [f64; 4]) -> f64 {
+    ops::deg(ops::atan2(
+        -2.0 * (x * y + w * z),
+        1.0 - 2.0 * (x * x + z * z),
+    ))
+}
+
 fn length(v: &[f64]) -> f64 {
     ops::sqrt(v.iter().map(|x| x * x).sum())
 }
@@ -135,6 +142,7 @@ fn raw(
         Read::AccelerationSize => vec![length(change.get(from)?)],
         Read::Mass => vec![body()?.mass],
         Read::Yaw => vec![yaw(body()?.rot)],
+        Read::Lean => vec![lean(body()?.rot)],
         Read::Energy => vec![body()?.energy],
         Read::ContactCount => vec![f64::from(body()?.contacts)],
         Read::ContactForce | Read::ContactFriction => {
