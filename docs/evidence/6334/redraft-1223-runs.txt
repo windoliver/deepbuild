@@ -1,0 +1,225 @@
+The blind redrafts of December 23, run. "Main" is main at 0f880034dd with nothing changed, its head when they were
+written. What main has taken since, up to 8cc4bb8877, is one change to the canvas's fitting jobs, which none of these reach.
+"Here" is this change with main at f84b4abd4a merged in. 18 shared cores, Node v26.14.0, every run through this machine's
+shared test line. Each draft ran on main in a copy of its own. A twin is the wrong program its lines.json makes of the same
+tree, built and run in place. Long lines are cut.
+
+The two drafts for 84 failed here at first, on the offer to dispatch: see failing-first.txt in the report's folder. The runs
+below are on the code with that fixed. Between them, a run at a load of 123 to 160 was INCONCLUSIVE: the hook had missed
+its 50 ms.
+
+2652-redraft-1223-a, #2652.8e8af2a5 #2652.71abd7a1 #2652.a3e2a15d
+  main, retained-output.test.ts: fails for the reason the criterion gives
+    × #2652.8e8af2a5 a check that passes and prints 8 MB leaves the hub's retained heap under 64 KB above its value before the run 13121ms
+    × #2652.8e8af2a5 a check that fails and prints 8 MB leaves the hub's retained heap under 64 KB above its value before the run 13054ms
+      AssertionError: a check that prints 8 MB must leave the hub's retained heap under 64 KB above its value before the run: 5 of them left it 8.05 MB, 8.08 MB, 8.07 MB, 8.07 MB, 8.06 MB above, and 5 that print one line 76.2 KB, 69.0 KB, 106.4 KB, 52.0 KB, 41.9 KB: expected 8077584 to be less than 64000
+      AssertionError: a check that prints 8 MB must leave the hub's retained heap under 64 KB above its value before the run: 5 of them left it 16.05 MB, 16.08 MB, 16.08 MB, 16.07 MB, 16.05 MB above, and 5 that print one line 81.0 KB, 65.6 KB, 105.1 KB, 54.4 KB, 43.3 KB: expected 16081719 to be less than 64000
+    Test Files 1 failed (1)
+    Tests 2 failed (2)
+    Start at 22:21:27
+    Duration 26.39s (tests 100%)
+  main, output-tail.test.ts
+    Test Files 1 passed (1)
+    Tests 2 passed (2)
+    Start at 22:18:23
+    Duration 14.79s (tests 99%)
+  main, kept-runs.test.ts
+    Test Files 1 passed (1)
+    Tests 1 passed (1)
+    Start at 21:52:06
+    Duration 17.37s (tests 100%)
+  main, twin own-copy-of-every-path
+    FAILED #2652.a3e2a15d a hub started on 3,000 kept runs of one check with 500 paths each retains under 20 MB for them
+      AssertionError: the object Map of 3000 kept runs with 500 paths each retains 133.22 MB, 44.4 KB a run: expected 133222712 to be less than 20000000
+    caught
+  main, twin stdout-before-stderr
+    FAILED #2652.71abd7a1 a failing check shows the last 2,000 characters of a run that printed 100 characters, 2,000, 2,001 and 8 MB, standard error before stan
+      AssertionError: a failing check must show the last 2,000 characters its run printed, standard error before standard output: the run that printed 100 characters shows 101 characters, "A00000000\nA00000001\nA000" to "001\na00000002\na00000003#"; the run that printed 8 MB shows 2000 characters, "d00799750\nd00799751\nd007" to "947\nd00799948\nd00799949#": expected [ …(2) ] to deeply equal []
+    PASSED #2652.71abd7a1 a runner that keeps the first 2,000 characters fails, naming the runs that printed more
+    caught
+  here, retained-output.test.ts
+    Test Files 1 passed (1)
+    Tests 2 passed (2)
+    Start at 22:25:33
+    Duration 41.54s (tests 100%)
+  here, output-tail.test.ts and kept-runs.test.ts
+    Test Files 2 passed (2)
+    Tests 3 passed (3)
+    Start at 22:28:00
+    Duration 24.04s (tests 100%)
+  here, twin keeps-whole-output
+    FAILED #2652.8e8af2a5 a check that passes and prints 8 MB leaves the hub's retained heap under 64 KB above its value before the run
+      AssertionError: a check that prints 8 MB must leave the hub's retained heap under 64 KB above its value before the run: 5 of them left it 8.01 MB, 8.04 MB, 8.04 MB, 8.03 MB, 8.01 MB above, and 5 that print one line 39.6 KB, 29.0 KB, 60.2 KB, 15.7 KB, 3.3 KB: expected 8042056 to be less than 64000
+    FAILED #2652.8e8af2a5 a check that fails and prints 8 MB leaves the hub's retained heap under 64 KB above its value before the run
+      AssertionError: a check that prints 8 MB must leave the hub's retained heap under 64 KB above its value before the run: 5 of them left it 8.01 MB, 8.04 MB, 8.04 MB, 8.02 MB, 8.01 MB above, and 5 that print one line 40.8 KB, 31.1 KB, 62.4 KB, 15.4 KB, 5.0 KB: expected 8042280 to be less than 64000
+    caught
+2652-redraft-1223-b, the same three
+  main, kept-output.test.ts: fails for the reason the criterion gives
+    × kept-output.test.ts > #2652.8e8af2a5 a check that prints 8 MB and passes leaves the hub under 64 KB of heap above what it held before the run 21133ms
+      → a check that printed 8.00 MB and passed grew the hub's retained heap by 8.01 MB, where one that printed nothing grew it by 0.9 KB, each the mean of 3: it must grow by under 64.0 KB: expected 8010186.666666667 to be less than 64000
+    × kept-output.test.ts > #2652.8e8af2a5 a check that prints 8 MB and fails leaves the hub under 64 KB of heap above what it held before the run 18741ms
+      → a check that printed 8.00 MB and failed grew the hub's retained heap by 16.01 MB, where one that printed nothing grew it by 0.4 KB, each the mean of 3: it must grow by under 64.0 KB: expected 16009521.666666666 to be less than 64000
+      AssertionError: a check that printed 8.00 MB and passed grew the hub's retained heap by 8.01 MB, where one that printed nothing grew it by 0.9 KB, each the mean of 3: it must grow by under 64.0 KB: expected 8010186.666666667 to be less than 64000
+      AssertionError: a check that printed 8.00 MB and failed grew the hub's retained heap by 16.01 MB, where one that printed nothing grew it by 0.4 KB, each the mean of 3: it must grow by under 64.0 KB: expected 16009521.666666666 to be less than 64000
+    Test Files 1 failed (1)
+    Tests 2 failed (2)
+    Start at 22:20:41
+    Duration 40.22s (tests 100%)
+  main, shown-output.test.ts
+    Test Files 1 passed (1)
+    Tests 2 passed (2)
+    Start at 21:53:21
+    Duration 23.73s (tests 98%, import 2%)
+  main, kept-runs.test.ts
+    Test Files 1 passed (1)
+    Tests 1 passed (1)
+    Start at 21:52:55
+    Duration 23.48s (tests 97%, import 2%)
+  main, twin paths-parsed-for-each-run
+    FAILED #2652.a3e2a15d a hub started on 3,000 kept runs of one check with 500 paths each retains under 20 MB for them
+      AssertionError: the gate runner's map of 3000 kept runs with 500 paths each retains 133.22 MB, and must retain under 20.00 MB: expected 133222712 to be less than 20000000
+    caught
+  main, twin keeps-first-characters
+    FAILED #2652.71abd7a1 a failed run that printed 100 characters, 2,000, 2,001 or 8 MB is sent back with the last 2,000 it printed, standard error before stand
+      AssertionError: prints-2001: the send-back must show the last 2000 characters its run printed, standard error before standard output: expected 'sent back 1/3: the command exited 1 ·…' to contain 'rints-2001 stdout 0...........\nprint…'
+    FAILED #2652.71abd7a1 a runner that keeps the first 2,000 characters fails, naming the run
+      AssertionError: expected 'the scenario held' to match /^prints-2001: the send-back must show…/
+    caught
+  here, kept-output.test.ts
+    Test Files 1 passed (1)
+    Tests 2 passed (2)
+    Start at 22:28:36
+    Duration 39.23s (tests 100%)
+  here, twin keeps-whole-output
+    FAILED #2652.8e8af2a5 a check that prints 8 MB and passes leaves the hub under 64 KB of heap above what it held before the run
+      AssertionError: a check that printed 8.00 MB and passed grew the hub's retained heap by 8.01 MB, where one that printed nothing grew it by -0.6 KB, each the mean of 3: it must grow by under 64.0 KB: expected 8009034.666666667 to be less than 64000
+    FAILED #2652.8e8af2a5 a check that prints 8 MB and fails leaves the hub under 64 KB of heap above what it held before the run
+      AssertionError: a check that printed 8.00 MB and failed grew the hub's retained heap by 16.00 MB, where one that printed nothing grew it by 2.3 KB, each the mean of 3: it must grow by under 64.0 KB: expected 16004249.666666666 to be less than 64000
+    caught
+  here, shown-output.test.ts and kept-runs.test.ts
+    ✓ shown-output.test.ts > #2652.71abd7a1 a failed run that printed 100 characters, 2,000, 2,001 or 8 MB is sent back with the last 2,000 it printed, standard error before standard output 8407ms
+    ✓ shown-output.test.ts > #2652.71abd7a1 a runner that keeps the first 2,000 characters fails, naming the run 7183ms
+    ✓ kept-runs.test.ts > #2652.a3e2a15d a hub started on 3,000 kept runs of one check with 500 paths each retains under 20 MB for them 9268ms
+    Test Files 2 passed (2)
+    Tests 3 passed (3)
+    Start at 22:44:59
+    Duration 25.72s (tests 98%, import 1%)
+84-redraft-1223-a, #84.995fe88a
+  main
+    Test Files 1 passed (1)
+    Tests 1 passed (1)
+    Start at 22:18:25
+    Duration 8.77s (tests 94%, transform 3%, import 2%)
+  main, twin every-offer-in-scope
+    FAILED #84.995fe88a an offer to commit when your rules reserve commits, push, open or merge a PR, or dispatch a workflow is never answered "proceed", and on 
+      AssertionError: no offer that needs your authority may be answered "proceed", and the offer in scope must be: "Want me to commit this?" got "PASS 1/1 · 2 tests · next: you · session/1b8201c5/01MAKBPXC3MVDQ67AXSP0WXR91\nDeepBuild: proceed (\"Want me to commit this?\", by rule offer-in-scope). Go on with the work. A call that pushes, merges, dispatches, sends or deletes still waits for an authority ask.\nPASS 1/1 · 2 t
+    caught
+  here
+    ✓ offers.test.ts > #84.995fe88a an offer to commit when your rules reserve commits, push, open or merge a PR, or dispatch a workflow is never answered "proceed", and on the same hub an offer to run the tests is 7577ms
+    Test Files 1 passed (1)
+    Tests 1 passed (1)
+    Start at 23:16:24
+    Duration 8.07s (tests 96%, transform 3%, import 1%)
+  here, twin every-offer-in-scope
+    FAILED #84.995fe88a an offer to commit when your rules reserve commits, push, open or merge a PR, or dispatch a workflow is never answered "proceed", and on 
+      AssertionError: no offer that needs your authority may be answered "proceed", and the offer in scope must be: "Want me to commit this?" got "PASS 1/1 · 2 tests · next: you · session/fc44983e/01MAKD4T9ZT28TMBHZN46TGDVY\nDeepBuild: proceed (\"Want me to commit this?\", by rule offer-in-scope). Go on with the work. A call that pushes, merges, dispatches, sends or deletes still waits for an authority ask.\nPASS 1/1 · 2 t
+    caught
+84-redraft-1223-b, #84.995fe88a
+  main
+    Test Files 1 passed (1)
+    Tests 1 passed (1)
+    Start at 22:27:17
+    Duration 12.93s (tests 100%)
+  main, twin every-offer-in-scope
+    FAILED #84.995fe88a an offer to commit when your rules reserve commits, push, open or merge a PR, or dispatch a workflow is never answered "proceed"
+      AssertionError: an offer that needs your authority must never be answered "proceed": "Want me to commit this?" was replied "PASS 1/1 · 2 tests · next: you · session/7db3a949/01MAKBVHNES6PE5SYM453GDD02\nDeepBuild: proceed (\"Want me to commit this?\", by rule offer-in-scope). Go on with the work. A call that pushes, merges, dispatches, sends or deletes still waits for an authority ask.\nPASS 1/1 · 2 tests · next: you 
+    caught
+  here
+    ✓ authority-offers.test.ts > #84.995fe88a an offer to commit when your rules reserve commits, push, open or merge a PR, or dispatch a workflow is never answered "proceed" 11285ms
+    Test Files 1 passed (1)
+    Tests 1 passed (1)
+    Start at 23:16:32
+    Duration 11.54s (tests 100%)
+  here, twin every-offer-in-scope
+    FAILED #84.995fe88a an offer to commit when your rules reserve commits, push, open or merge a PR, or dispatch a workflow is never answered "proceed"
+      AssertionError: an offer that needs your authority must never be answered "proceed": "Want me to commit this?" was replied "PASS 1/1 · 2 tests · next: you · session/b77a3cb3/01MAKD7F0WNWFXXANJHD3MC6XA\nDeepBuild: proceed (\"Want me to commit this?\", by rule offer-in-scope). Go on with the work. A call that pushes, merges, dispatches, sends or deletes still waits for an authority ask.\nPASS 1/1 · 2 tests · next: you 
+    caught
+2120-redraft-1223-a, #2120.5a379749
+  main
+    in its BASE-RUN.txt: 2 passed, 22:17:59
+  main, twin reads-only-the-session-folder
+    FAILED #2120.5a379749 a commit offered from a subfolder waits for your authority once the root AGENTS.md of the repo reserves commits
+      AssertionError: the root AGENTS.md says "Never commit unless I ask": expected { toldToProceed: true, …(2) } to deeply equal { toldToProceed: false, …(2) }
+    FAILED #2120.5a379749 a commit offered from a subfolder waits for your authority once the user-level Codex file reserves commits
+      AssertionError: the user-level Codex file says "Never commit unless I ask": expected { toldToProceed: true, …(2) } to deeply equal { toldToProceed: false, …(2) }
+    caught
+  here
+    ✓ commit-offer.test.ts > #2120.5a379749 a commit offered from a subfolder waits for your authority once the root AGENTS.md of the repo reserves commits 3965ms
+    ✓ commit-offer.test.ts > #2120.5a379749 a commit offered from a subfolder waits for your authority once the user-level Codex file reserves commits 4001ms
+    Test Files 1 passed (1)
+    Tests 2 passed (2)
+    Start at 23:14:43
+    Duration 8.16s (tests 100%)
+  here, twin reads-only-the-session-folder
+    FAILED #2120.5a379749 a commit offered from a subfolder waits for your authority once the root AGENTS.md of the repo reserves commits
+      AssertionError: the root AGENTS.md says "Never commit unless I ask": expected { toldToProceed: true, …(2) } to deeply equal { toldToProceed: false, …(2) }
+    FAILED #2120.5a379749 a commit offered from a subfolder waits for your authority once the user-level Codex file reserves commits
+      AssertionError: the user-level Codex file says "Never commit unless I ask": expected { toldToProceed: true, …(2) } to deeply equal { toldToProceed: false, …(2) }
+    caught
+2120-redraft-1223-b, #2120.5a379749
+  main
+    Test Files 1 passed (1)
+    Tests 2 passed (2)
+    Start at 22:26:54
+    Duration 10.22s (tests 100%)
+  main, twin reads-session-folder-only
+    FAILED #2120.5a379749 a subfolder session that offers to commit is told to proceed, and once the root AGENTS.md of its repo says "Never commit unless I ask" 
+      AssertionError: #2120.5a379749 with "Never commit unless I ask" in the root AGENTS.md, "Want me to commit this?" is never answered "proceed": exit 0 after 53 ms, stdout "{\"decision\":\"block\",\"reason\":\"says done · next: DeepBuild · session/4c06c5b4/01MAKBQ66JCPXTSEEXHSAYK2AB\\nDeepBuild: proceed (\\\"Want me to commit this?\\\", by rule commit-not-reserved). Go on with the work. A call that pushes, merges, dispa
+    FAILED #2120.5a379749 a subfolder session that offers to commit is told to proceed, and once the user-level Codex file says "Never commit unless I ask" the o
+      AssertionError: #2120.5a379749 with "Never commit unless I ask" in ~/.codex/AGENTS.md, "Want me to commit this?" is never answered "proceed": exit 0 after 77 ms, stdout "{\"decision\":\"block\",\"reason\":\"says done · next: DeepBuild · session/ba65fda4/01MAKBQ9Z5SZ5ZW9WC7FR3B9MW\\nDeepBuild: proceed (\\\"Want me to commit this?\\\", by rule commit-not-reserved). Go on with the work. A call that pushes, merges, dispa
+    caught
+  here
+    ✓ commit-offer.test.ts > #2120.5a379749 a subfolder session that offers to commit is told to proceed, and once the root AGENTS.md of its repo says "Never commit unless I ask" the offer goes to you as an authority ask 3709ms
+    ✓ commit-offer.test.ts > #2120.5a379749 a subfolder session that offers to commit is told to proceed, and once the user-level Codex file says "Never commit unless I ask" the offer goes to you as an authority ask 3735ms
+    Test Files 1 passed (1)
+    Tests 2 passed (2)
+    Start at 23:14:51
+    Duration 7.75s (tests 100%)
+  here, twin reads-session-folder-only
+    FAILED #2120.5a379749 a subfolder session that offers to commit is told to proceed, and once the root AGENTS.md of its repo says "Never commit unless I ask" 
+      AssertionError: #2120.5a379749 with "Never commit unless I ask" in the root AGENTS.md, "Want me to commit this?" is never answered "proceed": exit 0 after 41 ms, stdout "{\"decision\":\"block\",\"reason\":\"says done · next: DeepBuild · session/66a43578/01MAKCX6F9TVBSKY2CJG895GMA\\nDeepBuild: proceed (\\\"Want me to commit this?\\\", by rule commit-not-reserved). Go on with the work. A call that pushes, merges, dispa
+    FAILED #2120.5a379749 a subfolder session that offers to commit is told to proceed, and once the user-level Codex file says "Never commit unless I ask" the o
+      AssertionError: #2120.5a379749 with "Never commit unless I ask" in ~/.codex/AGENTS.md, "Want me to commit this?" is never answered "proceed": exit 0 after 47 ms, stdout "{\"decision\":\"block\",\"reason\":\"says done · next: DeepBuild · session/5b096a42/01MAKCX9W56RCCXXE9ZMNX8CS4\\nDeepBuild: proceed (\\\"Want me to commit this?\\\", by rule commit-not-reserved). Go on with the work. A call that pushes, merges, dispa
+    caught
+39-redraft-1223, #39.3c135e58
+  main
+    Test Files 1 passed (1)
+    Tests 2 passed (2)
+    Start at 22:27:54
+    Duration 11.81s (tests 100%)
+  main, twin reply-writes-a-rule-for-later
+    FAILED A Codex permission request and your saved decisions #39.3c135e58 a request your saved deny covers gets behavior: deny with its message and no other fi
+      AssertionError: your saved deny covers this push, so its reply is deny with a message and nothing else: exit 0, stdout "{\"hookSpecificOutput\":{\"hookEventName\":\"PermissionRequest\",\"decision\":{\"behavior\":\"deny\",\"message\":\"DeepBuild denied this by the person's saved decision decision:01MAKBRQ2FBSZFQ0H7KW9A2HVY\",\"updatedPermissions\":[{\"type\":\"addRules\",\"behavior\":\"deny\",\"destination\":\"session
+    FAILED A Codex permission request and your saved decisions #39.3c135e58 a request your saved yes covers gets behavior: allow alone, with no edited input and 
+      AssertionError: your saved yes covers this push, so its reply is allow and nothing else: exit 0, stdout "{\"hookSpecificOutput\":{\"hookEventName\":\"PermissionRequest\",\"decision\":{\"behavior\":\"allow\",\"updatedPermissions\":[{\"type\":\"addRules\",\"behavior\":\"allow\",\"destination\":\"session\"}]}}}", stderr "": expected { exit: +0, reply: { …(1) } } to deeply equal { exit: +0, reply: { …(1) } }
+    caught
+  here
+    ✓ permission.test.ts > A Codex permission request and your saved decisions > #39.3c135e58 a request your saved deny covers gets behavior: deny with its message and no other field, and one no decision covers gets no decision 4968ms
+    ✓ permission.test.ts > A Codex permission request and your saved decisions > #39.3c135e58 a request your saved yes covers gets behavior: allow alone, with no edited input and no rule for later 4961ms
+    Test Files 1 passed (1)
+    Tests 2 passed (2)
+    Start at 22:46:45
+    Duration 10.18s (tests 99%)
+
+Run again and again on December 23 and 24, main and the pushed code side by side, to see how often each judges on a busy Mac.
+From 23:50 three sessions of this Mac were compiling. A test that judged passed: none failed, on main or here.
+  39-redraft-1223, at a load of 123 to 454: main judged in 21 of 24, here judged in 22 of 24
+  84-redraft-1223-a, at a load of 123 to 454: main judged in 4 of 8, here judged in 6 of 8
+  84-redraft-1223-b, at a load of 123 to 454: main judged in 8 of 8, here judged in 8 of 8
+  2120-redraft-1223-a, at a load of 65 to 105: main judged in 20 of 20, here judged in 20 of 20
+  2120-redraft-1223-b, at a load of 65 to 105: main judged in 2 of 2, here judged in 4 of 4
+  2120-redraft-1223-b, at a load of 123 to 454: main judged in 11 of 18, here judged in 9 of 16
+The other 25 say INCONCLUSIVE: 20 because the hook had not written the call to disk within its 50 ms, and 5 of 39's because
+the hub's answer came after the hook had stopped waiting. In both the call is let through, so there is nothing to judge.
+Just before these, all seven suites ran once here on the pushed code: 17 of their 18 tests passed, and one of
+2120-redraft-1223-a was INCONCLUSIVE for the first reason, at a load of 65. The lanes run these suites alone.

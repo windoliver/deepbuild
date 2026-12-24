@@ -39,7 +39,8 @@ pub(crate) struct Welcome {
 /// The Set up click. A second press while it runs starts nothing.
 fn start(this: &mut Shipped, cx: &mut Context<Shipped>) {
     // #1100's planted app starts setup again on a second press.
-    if this.welcome.running.is_some() && !planted("set-up-starts-twice") {
+    let running = this.welcome.running.is_some() || setup::busy();
+    if running && !planted("set-up-starts-twice") {
         return;
     }
     // #1100's planted app asks for notifications only when the first one posts.
@@ -72,11 +73,11 @@ fn start(this: &mut Shipped, cx: &mut Context<Shipped>) {
                 Ok(line) => notice::show(line, cx),
                 Err(stopped) => this.welcome.stopped = Some(stopped),
             }
-            cx.notify();
+            cx.refresh_windows();
         });
         return;
     }));
-    cx.notify();
+    cx.refresh_windows();
 }
 
 /// A line of the page: one label named by its words, centred, wrapping inside the reading lane it sits in.
@@ -97,7 +98,7 @@ pub(crate) fn page(
 ) -> impl IntoElement {
     let s = sizes();
     let welcome = &this.welcome;
-    let running = welcome.running.is_some();
+    let running = welcome.running.is_some() || (setup::needed() && setup::busy());
     let offered = running || setup::needed();
     // #1100's planted app hides the button while setup runs and says so in a line, as the merge base drew it.
     let hidden = running && planted("set-up-hides-button");

@@ -6,7 +6,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { RecordedRun } from '@deepbuild/gate';
+import type { Added, RecordedRun } from '@deepbuild/gate';
 import type { Connection, EventInput } from '@deepbuild/record';
 import { GateRunner, type GateOptions, type RunKey } from '../src/gate-runner.js';
 
@@ -85,6 +85,25 @@ describe('a slow run outdated by a newer claim', () => {
     expect(appended.filter((e) => e.kind === 'run.stale'), 'the run is still the newest tree\'s').toEqual([]);
   }, 30_000);
 });
+
+it('a check that fails with two silencing directives taken out names what each hid, though the run names the second file past what is shown', async () => {
+  const dir = repo();
+  const ends = new Map<string, (outcome: string) => void>();
+  const directive = (file: string): Added => ({ file, line: 1, end: 1, directive: '// eslint-disable', tools: ['eslint'], from: 0, to: 0, base: null });
+  const gate = runner(dir, [], ends, { raw: async (sql) => (sql.includes('learned_layer') ? [] : [{ ms: 60_000 }]), silencers: { added: async () => () => [directive('src/a.js'), directive('src/b.js')], bare: async () => undefined } });
+  await gate.stop({ session: 'S', claim: 'claim:A', task: 'task:1', cwd: dir, base: 'b', requirements: [], checks: [{ ...check, check: 'lint', approved: null, covers: [], source: 'spec' as const }], stopAt: Date.now() });
+  gate.turnEnded('claim:A');
+  const printed = `${dir}/src/a.js: ${'1:1 error no-undef '.repeat(300)}\n${dir}/src/b.js: 1:1 error no-undef`;
+  const ran = (run: string, outcome: string, failures: unknown[]) => ({ run, outcome, testsRun: 1, failures, evidence: [], read: [], mask: null, exit: null, output: { stdout: printed, stderr: '', sha256: { stdout: '', stderr: '' } }, attempts: [], seeded: [], contract: null }) as unknown as RecordedRun;
+  for (const [run, outcome, failures] of [['run1', 'passed', []], ['run2', 'failed', [{ test: '(run)', file: '.', line: 1, stack: printed, assertion: false, message: 'the command exited 1' }]]] as const) {
+    await until(() => ends.has(run));
+    gate.recorded(run, ran(run, outcome, [...failures]));
+    ends.get(run)!(outcome);
+  }
+  await until(() => gate.verdictOf('claim:A')?.outcome !== 'pending');
+  const shown = printed.replaceAll(`${dir}/`, '').slice(0, 4000);
+  expect(gate.verdictOf('claim:A')?.directives).toEqual(['src/a.js', 'src/b.js'].map((file) => ({ file, line: 1, directive: '// eslint-disable', hid: [shown] })));
+}, 30_000);
 
 it('a check of what no file holds runs again on the same tree, and one of the tree carries its result', async () => {
   const dir = repo();

@@ -219,26 +219,21 @@ impl Shipped {
         .when(session.is_empty(), |heading| heading.invisible())
         .children(crate::icons::planted_18(chrome.ink_secondary));
         let content = content
-            .children(doing.map(|doing| label("session-doing", doing.line(now)).h_auto()))
+            .children(doing.map(|doing| whole("session-doing", doing.line(now))))
             .children(why.map(|line| {
-                label("session-why", crate::question::visible(&line))
-                    .h_auto()
+                whole("session-why", crate::question::visible(&line))
                     .text_color(chrome.ink_secondary)
             }))
             .children(flagged.map(|line| {
-                label("session-flag", crate::question::visible(&line))
-                    .h_auto()
+                whole("session-flag", crate::question::visible(&line))
                     .text_color(chrome.ink_secondary)
             }))
             .children(problem.into_iter().enumerate().map(|(n, line)| {
-                label(("session-problem", n), line)
-                    .h_auto()
-                    .text_color(chrome.ink_secondary)
+                whole(("session-problem", n), line).text_color(chrome.ink_secondary)
             }))
             .children(readings.into_iter().enumerate().map(|(n, reading)| {
-                label(("session-reading", n), reading)
+                whole(("session-reading", n), reading)
                     .typed(sizes().small)
-                    .h(sizes().small.line)
                     .text_color(chrome.ink_secondary)
             }))
             .children(details)
