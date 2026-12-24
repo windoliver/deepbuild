@@ -2,6 +2,8 @@
 // what it failed on out of the record even when its check's run read nothing but the check's own files, so no key
 // holds it; and a journey run on a warm stack (#580) lands on no key, so another session runs its own.
 import { randomBytes } from 'node:crypto';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
 import { allEvents, cleanup } from '../../../tests/acceptance/29/h-d.ts';
 import { draft, makeTrees, open, removeTemp, requirement, SAMPLE, settled, startHub, stop, stopHub, writes } from '../../../tests/acceptance/1018/helpers.ts';
@@ -53,6 +55,7 @@ const CART = '// the shop\nexport interface Cart { items: number[]; discount: nu
 
 it("a journey run on a warm stack lands on no key: another session's claim on the same files runs its own", async () => {
   const w = makeTrees(STACKED, [draft(SHOP_PROMPT, [requirement('R1', 'The shop takes the discount off', SHOP, { depth: 'journey' })])], 2);
+  writeFileSync(join(w.home, '.claude.json'), JSON.stringify({ projects: { [w.repo]: { hasTrustDialogAccepted: true } } }));
   const hub = await startHub(w);
   try {
     const a = await open(hub, w, w.trees[0]!, SHOP_PROMPT);

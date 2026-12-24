@@ -16,7 +16,7 @@ import { GateRunner, type GateOptions } from '../src/gate-runner.js';
 
 const CORE: Connection = { writer: 'core', actor: 'you', scope: 'you' };
 const CLAIM = 'claim:late', SESSION = 'late';
-const FAST = 'fast.test.mjs', SLOW = 'slow.test.mjs';
+const FAST = 'fast.test.mjs', SLOW = 'slow.test.mjs', DRAFTED = 'drafted.test.mjs';
 const cleanups: (() => Promise<void>)[] = [];
 afterEach(async () => { for (const close of cleanups.splice(0).reverse()) await close(); });
 const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
@@ -36,6 +36,7 @@ async function world(invalid = false, pendingDefinition = false, beforeSnapshot 
   const assertion = "assert.equal(readFileSync('value.txt', 'utf8'), '1')";
   writeFileSync(join(cwd, FAST), `${imports}for (const end = Date.now() + 20000; !existsSync('release') && Date.now() < end;) await new Promise(r => setTimeout(r, 20));\ntest('fast', { skip: ${invalid} }, () => { assert.ok(existsSync('release')); ${assertion}; });\n`);
   writeFileSync(join(cwd, SLOW), `${imports}test('slow', () => { ${assertion}; });\n`);
+  writeFileSync(join(cwd, DRAFTED), `${imports}test('drafted', () => { ${assertion}; });\n`);
   git('add', '.'); git('commit', '-qm', 'checks and input');
   const record = await openRecord({ path: join(dir, 'ledger.db'), now: Date.now });
   const asks = await openAsks({ record, now: Date.now, deliver: () => undefined });
@@ -89,6 +90,12 @@ async function world(invalid = false, pendingDefinition = false, beforeSnapshot 
     end: (background: string[] = [], origin = 'continuation') => gate.turnEnded(CLAIM, background, 0, { session: SESSION, origin, due: null, starter: null }),
     held: async () => record.raw("SELECT data FROM events WHERE kind = 'check.held'"),
     slow: () => starts.filter((r) => r.check === SLOW),
+    lock: () => gate.stop({
+      session: SESSION, claim: CLAIM, task: 'task:late', cwd, base: git('rev-parse', 'HEAD'), stopAt: now, definition: 'locked', joins: true,
+      requirements: [{ req: DRAFTED, oracle: 'code', depth: 'unit', on_base: 'passes' }],
+      checks: [{ check: DRAFTED, approved: null, command: `node --test ${DRAFTED}`, covers: [DRAFTED], depth: 'unit', on_base: 'passes', source: 'definition', asserts: [], expected_ms: 300_000 }],
+    }),
+    drafted: () => starts.filter((r) => r.check === DRAFTED),
     fastDone: () => until(() => gate.standing(CLAIM).find((r) => r.check === FAST)?.result !== 'pending', 'the fast check ended'),
     passed: async () => {
       await until(() => gate.verdictOf(CLAIM)?.outcome === 'PASS', 'both real checks pass');
@@ -153,6 +160,41 @@ describe('#2075 late fast-lane handoff', () => {
     await until(() => w.gate.standing(CLAIM).find((r) => r.check === SLOW)?.result === 'PASS', 'the slow spec check finishes while the definition waits');
     expect(w.gate.verdictOf(CLAIM)?.outcome, 'nothing passes before the definition locks').toBe('pending');
   }, 30_000);
+
+  it('starts a definition\'s own slow check when it locks after the turn has ended, and is not at work until then', async () => {
+    const w = await world(false, true);
+    await w.end([], 'person');
+    w.release(); await w.fastDone();
+    await until(() => w.gate.standing(CLAIM).find((r) => r.check === SLOW)?.result === 'PASS', 'the spec\'s own checks end while the definition waits');
+    await until(() => !w.gate.atWork(CLAIM), 'a claim that waits only for its definition is not at work');
+    await w.lock();
+    await until(() => w.gate.verdictOf(CLAIM)?.outcome === 'PASS', 'the definition\'s slow check runs, and its verdict follows');
+    expect(w.drafted()).toHaveLength(1);
+  }, 45_000);
+
+  it('leaves a definition\'s slow check to the next stop when a prompt came before it locked', async () => {
+    const w = await world(false, true);
+    await w.end([], 'person');
+    w.release(); await w.fastDone();
+    await until(() => w.gate.standing(CLAIM).find((r) => r.check === SLOW)?.result === 'PASS' && !w.gate.atWork(CLAIM), 'the spec\'s own checks end first');
+    w.gate.prompted(SESSION);
+    await w.lock();
+    expect(w.gate.atWork(CLAIM), 'the agent goes on, so the check stays where it is').toBe(false);
+    await w.end([], 'person');
+    await until(() => w.gate.verdictOf(CLAIM)?.outcome === 'PASS', 'the next stop starts it');
+  }, 45_000);
+
+  it('holds a late definition\'s slow check for the same background work, beside the spec\'s own, which keeps its place', async () => {
+    const w = await world(false, true);
+    w.release(); await w.fastDone();
+    await w.end(['build'], 'person');
+    const held = await w.held();
+    await w.lock();
+    await until(async () => (await w.held()).length > held.length, 'the definition\'s check is held too');
+    expect((await w.held()).map((r) => JSON.parse((r as { data: string }).data).check), 'the spec\'s place is not taken again').toEqual([SLOW, DRAFTED]);
+    w.gate.idle(SESSION, { background: 0, crons: 0 });
+    await until(() => w.gate.verdictOf(CLAIM)?.outcome === 'PASS', 'both run once the work has ended');
+  }, 45_000);
 
   it('cancels placement when a prompt arrives while the loop queue wait is being read', async () => {
     const w = await world();

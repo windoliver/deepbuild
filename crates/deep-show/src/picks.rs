@@ -1038,9 +1038,9 @@ impl Hub<'_> {
             Ok(x) => x,
             Err(i) => return json!({"code": i.code, "issues": [i.to_json()]}),
         };
-        entries.extend(readings.iter().filter_map(Entry::parse));
-        let rows = deep_logic::track::rows_read_by_logic(&form);
-        entries.extend(rows.iter().filter_map(Entry::parse));
+        let given = deep_logic::track::entries_read_by_logic(&form);
+        let given = given.iter().filter_map(deep_logic::track::entries);
+        entries.extend(given.flatten());
         let planted = deep_logic::Planted {
             services_after_checkpoint: self.planted(crate::hub::Planted::Physics(
                 crate::physics::Planted::ResultsAfterCheckpoint,

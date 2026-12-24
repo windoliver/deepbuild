@@ -33,13 +33,18 @@ pub(super) fn check_at(key: &str, at_value: &Value, issues: &mut Vec<Issue>) {
             check_fit(key, value, issues);
         } else if AT_VECTORS.contains(&name.as_str()) {
             if !is_vector(value, 3) {
-                issues.push(Issue::error(
-                    "out_of_range",
-                    key,
-                    path,
-                    value.clone(),
-                    "not three numbers finite at f32",
-                ));
+                let what = format!("at.{name} takes three plain numbers, each finite at f32");
+                let fix = match name.as_str() {
+                    "scale" => "Write at.scale as [x, y, z], such as [1, 1, 1].".to_string(),
+                    "rot" => "Write at.rot as [x, y, z] in degrees, with no unit.".to_string(),
+                    _ => format!(
+                        "Write at.{name} as [x, y, z] with no units: px in 2D, metres in 3D."
+                    ),
+                };
+                issues.push(Issue {
+                    fix,
+                    ..Issue::error("out_of_range", key, path, value.clone(), &what)
+                });
             }
         } else if name == "shear" {
             if !fits_f32(value) {

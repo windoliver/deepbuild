@@ -19,6 +19,8 @@ export async function askForApproval(o: ApprovalNeed): Promise<string | null> {
   let base = '';
   for (const ref of ['@{upstream}', 'origin/HEAD']) if (!base) base = await said('merge-base', 'HEAD', ref).catch(() => '');
   if (!base || base === commit) return null;
+  const approvers = await said('show', `${base}:.deepbuild/approvers`).catch(() => '');
+  if (approvers.split('\n').filter((line) => line.trim() && !line.startsWith('#')).join() === 'merge') return null;
   const files = (await said('diff', '--name-only', base, commit)).split('\n').filter(Boolean);
   const stat = await said('diff', '--stat', base, commit);
   const patch = await said('diff', base, commit);

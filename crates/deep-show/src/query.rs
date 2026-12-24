@@ -734,7 +734,7 @@ impl Hub<'_> {
         let mut values = Map::new();
         let mut keys = Map::new();
         // #504: the reads replay the input track the query names.
-        let baked = (!q.track.is_empty() && crate::played::drivers_read_logic(&revision.drawn))
+        let baked = (!q.track.is_empty() && deep_play::fires::drivers_read_logic(&revision.drawn))
             .then(|| self.baked_held(revision, &q.track))
             .flatten();
         let drawn =
