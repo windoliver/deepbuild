@@ -1,0 +1,96 @@
+INCONCLUSIVE: the suite's own run, on a deep-gpu built from the base through scripts/lease, was not run. No grant was asked for
+inside this job's 30 minutes, and nothing was built.
+
+Base commit d1986341d0a0fc8546912bf4448987991062a46a ("Merge pull request #6320 ..."), December 24, 2026.
+
+$ node node_modules/typescript/bin/tsc -p tests/acceptance/2774/tsconfig.json
+(no output, exit 0: the suite type-checks)
+
+What follows ran without a grant on a ready-built test-seam deep-gpu of a commit already on main just before the base, with no
+work on #2774 in it. A vitest config outside the repo put that program in the place of the leased build and changed nothing
+else. It checks the documents and shows why each test fails; it is not the suite's run. The first lines of each failure:
+
+$ npx vitest run --config <scratchpad>/probe.config.mjs --root tests/acceptance/2774 --no-file-parallelism
+FAIL  ac1-one-light.test.ts > AC1 #2774.74005527 at 1,024 samples the catcher is black with alpha 1 inside the shadow and 0 outside it, the ball's alpha is 1 and an empty pixel's 0
+AssertionError: the final of the ball on a catcher:
+  catcher: color 0.006811831190134399 for black in the block at 160, 96
+  catcher: color 0.004189931961263937 for black in the block at 176, 96
+  catcher: color 0.006485074541160429 for black in the block at 160, 112
+  catcher: color 0.004301367346670304 for black in the block at 176, 112
+
+ FAIL  ac1-one-light.test.ts > AC1 #2774.74005527 planted final_catcher_draws_lit_ground fails on the catcher's color, naming the catcher
+AssertionError: deep-gpu run --ray-verdicts <tmp>/deep-2774-iIrCn9/verdicts-3.json --planted final_catcher_draws_lit_ground exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+
+ FAIL  ac2-uniform-environment.test.ts > AC2 #2774.58cb8b4a with shadow_and_ao the alpha at 16 points out from the ball's contact is the share of the environment the ball hides, within 2%
+AssertionError: the final with shadow_and_ao is drawn, not refused: {"code":"out_of_range","reason":"items/ground/params/catch"}
+
+ FAIL  ac2-uniform-environment.test.ts > AC2 #2774.58cb8b4a with shadow the alpha is 0 on every pixel of the catcher
+AssertionError: the final with shadow:
+  catcher: 34099 of 34099 pixels have an alpha other than 0, the highest 1
+
+ FAIL  ac2-uniform-environment.test.ts > AC2 #2774.58cb8b4a planted final_shadow_catch_counts_environment darkens the catcher under shadow and fails, naming the catcher
+AssertionError: deep-gpu run --ray-verdicts <tmp>/deep-2774-j5h7au/verdicts-5.json --planted final_shadow_catch_counts_environment exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+
+ FAIL  ac3-white-page.test.ts > AC3 #2774.f97d8513 the page under the exported shadow is as light as a real white ground under the same two lights, within 2% on block means
+AssertionError: the exported final over a white page:
+  catcher: the page reads 0.2502518896424749 for the real ground's 0.49992555216886103 in the block at 160, 96
+  catcher: the page reads 0.2504234986487624 for the real ground's 0.5001281815348193 in the block at 176, 96
+  catcher: the page reads 0.2503142929174886 for the real ground's 0.4999992228113115 in the block at 160, 112
+  catcher: the page reads 0.250407897830009 for the real ground's 0.5001097610220313 in the block at 176, 112
+
+ FAIL  ac3-white-page.test.ts > AC3 #2774.f97d8513 planted final_catch_alpha_on_display_values is off by the transfer curve and fails, naming the catcher
+AssertionError: deep-gpu run --ray-verdicts <tmp>/deep-2774-eHxmzV/verdicts-5.json --planted final_catch_alpha_on_display_values exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+
+ FAIL  ac4-ball-untouched.test.ts > AC4 #2774.a673a83b under a light and a uniform environment the ball's pixels are the same bytes with the catcher and without it
+AssertionError: the ball on a catcher:
+  ball: 5248 of its 5721 pixels differ, its underside reads 0.6732604360603796 for 0.7538438272989929, darker
+
+ FAIL  ac4-ball-untouched.test.ts > AC4 #2774.a673a83b planted final_catcher_blocks_paths darkens the ball's underside and fails, naming the ball
+AssertionError: deep-gpu run --ray-verdicts <tmp>/deep-2774-EhhoJh/verdicts-5.json --planted final_catcher_blocks_paths exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+
+ FAIL  ac5-real-time.test.ts > AC5 #2774.bda44655 at strengths of 1 and 0.5 the two agree within 0.1 on 95% of the catcher's pixels
+AssertionError: the final beside the real-time frame:
+  catcher: at a strength of 1, 30961 of its 34099 pixels are over 0.1 off the real-time frame's alpha
+  catcher: at a strength of 0.5, 34099 of its 34099 pixels are over 0.1 off the real-time frame's alpha
+
+ FAIL  ac5-real-time.test.ts > AC5 #2774.bda44655 planted final_ignores_catch_strength fails at a strength of 0.5, naming the catcher
+AssertionError: deep-gpu run --ray-verdicts <tmp>/deep-2774-jojEWe/verdicts-10.json --planted final_ignores_catch_strength exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+
+ FAIL  ac6-denoised.test.ts > AC6 #2774.9118e2ab at 64 samples with oidn the alpha on 99% of the shadow's pixels is within 0.02 of the 1,024-sample frame's
+AssertionError: frame 15, 0 is drawn, not refused: {"code":"out_of_range","reason":"items/ground/params/catch"}
+
+ FAIL  ac6-denoised.test.ts > AC6 #2774.9118e2ab frame 15 denoised alone is the same bytes as frame 15 of the sequence
+AssertionError: frame 15 alone is drawn, not refused: {"code":"out_of_range","reason":"items/ground/params/catch"}
+
+ FAIL  ac6-denoised.test.ts > AC6 #2774.9118e2ab planted denoiser_reads_previous_frame gives frame 15 alone other bytes and fails, naming the frame
+AssertionError: frame 15 alone is drawn, not refused: {"code":"out_of_range","reason":"items/ground/params/catch"}
+
+ FAIL  ac7-taste.test.ts > AC7 #2774.ba8cc04f the run writes the traced and the real-time ball on a white page and on a ruled page, and the recorded call on exactly those says they look right
+AssertionError: INCONCLUSIVE: no taste call is recorded: judge
+  docs/evidence/2774/white-page-traced.png  de323cf270dd0ce0b3807a9e39da7da4bbe1f486d7347c2b8cfd7a0277521be6
+  docs/evidence/2774/white-page-real-time.png  56e1317f2e11f05cbcfa7f82158696cecf5ce1dff295539f1dd21b95f4068bb5
+  docs/evidence/2774/ruled-page-traced.png  de323cf270dd0ce0b3807a9e39da7da4bbe1f486d7347c2b8cfd7a0277521be6
+  docs/evidence/2774/ruled-page-real-time.png  c6225e1396b524a5e11270c7ee088c7236de4e321cad9b6e16b0fb4723b29743
+
+ Test Files  7 failed (7)
+      Tests  15 failed (15)
+   Duration  74.16s (tests 100%)
+
+The judges on a stand-in. A second config outside the repo traced each catcher as a real white ground under a black ball and
+handed the tests 1 - its light as the alpha, with each new planted program imitated on that alpha or color. The program's own
+denoiser_reads_previous_frame ran as it is. AC4 and AC7 have no such stand-in and were left out.
+
+$ npx vitest run --config <scratchpad>/standin.config.mjs --root tests/acceptance/2774 ac1 ac2 ac3 ac5 ac6
+ ✓ ac6-denoised.test.ts > AC6 #2774.9118e2ab at 64 samples with oidn the alpha on 99% of the shadow's pixels is within 0.02 of the 1,024-sample frame's 12031ms
+ ✓ ac2-uniform-environment.test.ts > AC2 #2774.58cb8b4a with shadow_and_ao the alpha at 16 points out from the ball's contact is the share of the environment the ball hides, within 2% 18888ms
+ ✓ ac2-uniform-environment.test.ts > AC2 #2774.58cb8b4a with shadow the alpha is 0 on every pixel of the catcher 11525ms
+ ✓ ac2-uniform-environment.test.ts > AC2 #2774.58cb8b4a planted final_shadow_catch_counts_environment darkens the catcher under shadow and fails, naming the catcher 2624ms
+ ✓ ac6-denoised.test.ts > AC6 #2774.9118e2ab frame 15 denoised alone is the same bytes as frame 15 of the sequence 11630ms
+ ✓ ac6-denoised.test.ts > AC6 #2774.9118e2ab planted denoiser_reads_previous_frame gives frame 15 alone other bytes and fails, naming the frame 12624ms
+ ✓ ac5-real-time.test.ts > AC5 #2774.bda44655 at strengths of 1 and 0.5 the two agree within 0.1 on 95% of the catcher's pixels 38934ms
+ ✓ ac5-real-time.test.ts > AC5 #2774.bda44655 planted final_ignores_catch_strength fails at a strength of 0.5, naming the catcher 3335ms
+ ✓ ac3-white-page.test.ts > AC3 #2774.f97d8513 the page under the exported shadow is as light as a real white ground under the same two lights, within 2% on block means 41935ms
+ ✓ ac3-white-page.test.ts > AC3 #2774.f97d8513 planted final_catch_alpha_on_display_values is off by the transfer curve and fails, naming the catcher 1846ms
+ ✓ ac1-one-light.test.ts > AC1 #2774.74005527 at 1,024 samples the catcher is black with alpha 1 inside the shadow and 0 outside it, the ball's alpha is 1 and an empty pixel's 0 50208ms
+ ✓ ac1-one-light.test.ts > AC1 #2774.74005527 planted final_catcher_draws_lit_ground fails on the catcher's color, naming the catcher 3869ms
+      Tests  12 passed (12)
