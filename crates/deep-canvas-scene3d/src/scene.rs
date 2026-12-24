@@ -1255,7 +1255,7 @@ mod leader;
 mod reach;
 mod solid;
 mod texts;
-pub(crate) use reach::{camera, Placed, Reach};
+pub(crate) use reach::{before, camera, Placed, Reach};
 mod scattered;
 pub use scattered::*;
 mod adjust;
@@ -2400,7 +2400,8 @@ fn evaluate_one(
         .get("params")
         .and_then(Value::as_object)
         .unwrap_or(&empty);
-    let camera = crate::leaves_out::camera(map, cam_params, size, (&bounds, &placed), &cam_path)?;
+    let bounded: Reach<'_> = (&bounds, &placed, &volume_items);
+    let camera = crate::leaves_out::camera(map, cam_params, size, bounded, &cam_path)?;
     chunked::cull(&mut layers, &camera);
     units.bars = crate::bars::read((map, outlines.logic), &bar_items, t, look)?;
     crate::icons::draw(map, &mut layers, &mut units, &camera, look);
@@ -2433,7 +2434,7 @@ fn evaluate_one(
             doc: map,
             get: &get,
             world: &world_of,
-            bounds: (&bounds, &placed),
+            bounds: bounded,
             camera: &camera,
             planted: outlines.planted,
             data: &data,
@@ -2504,9 +2505,7 @@ fn evaluate_one(
             outlines.planted,
         )?);
     }
-    let puff_ids = layers
-        .iter()
-        .flat_map(|l| l.puffs.iter().map(|p| p.id.as_str()));
+    let puff_ids = (layers.iter().flat_map(|l| &l.puffs)).map(|p| p.id.as_str());
     let media = crate::volume::media(map, volume_items, puff_ids)?;
     // Puffs past the document's cap are refused, never dropped (#422).
     let cap = map

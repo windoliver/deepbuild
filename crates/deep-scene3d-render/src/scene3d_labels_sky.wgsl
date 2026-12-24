@@ -213,8 +213,11 @@ fn star(d: vec3<f32>, density: f32) -> f32 {
 
 // The sky's own fields along `d`: the gradient, the moon and the stars (env.rs's
 // `sky_radiance`).
-fn sky_fields(d: vec3<f32>) -> vec3<f32> {
+fn sky_fields(d: vec3<f32>, bodies: bool) -> vec3<f32> {
     var c = mix(env.low.rgb, env.top.rgb, sqrt(max(d.y, 0.0)));
+    if !bodies {
+        return c;
+    }
     if env.moon.w <= 1.0 && dot(d, env.moon.xyz) >= env.moon.w {
         let k = max(1.0, 4.0 * max(env.top.r, max(env.top.g, env.top.b)));
         c = vec3<f32>(k * 0.95, k * 0.97, k);
@@ -231,6 +234,7 @@ fn sky_fields(d: vec3<f32>) -> vec3<f32> {
 // What the background shows along `d` from the eye: the environment (on its ground when it has
 // one, at its blur) or the sky's own fields, at the background's own intensity, which scales
 // nothing the environment lights (#1992).
+@group(1) @binding(19) var air: texture_2d_array<f32>;
 const AIR_SKY: vec2<f32> = vec2<f32>(192.0, 104.0);
 const AIR_SLICE: vec2<f32> = vec2<f32>(32.0, 32.0);
 const AIR_SLICES: f32 = 16.0;
@@ -277,11 +281,11 @@ fn air_volume(uv: vec2<f32>, w: f32) -> vec4<f32> {
     return mix(air_slice(k, uv), air_slice(next, uv), z - floor(z));
 }
 
-fn background(d: vec3<f32>) -> vec3<f32> {
+fn background(d: vec3<f32>, bodies: bool) -> vec3<f32> {
     if env.bg.x < 0.5 {
-        return sky_fields(d) * env.range.z;
+        return sky_fields(d, bodies) * env.range.z;
     }
-    if env.bg.x > 1.5 && env.sun.w <= 1.0 && dot(d, env.sun.xyz) >= env.sun.w {
+    if bodies && env.bg.x > 1.5 && env.sun.w <= 1.0 && dot(d, env.sun.xyz) >= env.sun.w {
         return env.sun_color.rgb * env.range.z;
     }
     if env.bg.x > 1.5 && env.air.z > 0.5 {
