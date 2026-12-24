@@ -347,7 +347,7 @@ pub fn key(i: &Inputs<'_>, spec: &Spec) -> String {
     h.finish().hex()
 }
 
-const MOVERS: [&str; 13] = [
+const MOVERS: [&str; 15] = [
     "transport",
     "tempo_map",
     "markers",
@@ -361,6 +361,8 @@ const MOVERS: [&str; 13] = [
     "drivers",
     "constraints",
     "assemblies",
+    "match.me",
+    "lens",
 ];
 
 fn stated(doc: &Value, read: Vec<&str>) -> String {
@@ -1226,6 +1228,8 @@ mod tests {
             "controls": {"height": {"default": 0}, "volume": {"default": 0},
                 "act": {"stages": {"one": {}, "two": {}}}},
             "data": {"wind": {"value": 0}},
+            "match.me": 1,
+            "lens": {"block": "code#line:1"},
             "assemblies": {"arm": {"parent": "base"}, "base": {}},
             "drivers": {"lift": height, "blow": wind, "swing": swing},
             "channels": {"own": slide("hall"), "carrier": slide("vane"), "crank": slide("crank"),
@@ -1265,6 +1269,8 @@ mod tests {
             ("/channels/crank/keys/k0/value", json!(1), false),
             ("/channels/apart/follow/stagger/targets", json!([]), false),
             ("/data/wind/value", json!(1), false),
+            ("/match.me", json!(2), false),
+            ("/lens/block", json!("code#line:2"), false),
             ("/items/poster/params/recess", json!(1), false),
             ("/controls/volume/default", json!(1), true),
             ("/controls/height/default", json!(1), false),
