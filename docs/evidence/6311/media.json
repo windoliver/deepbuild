@@ -3,48 +3,66 @@
     "name": "app-tour.png",
     "bytes": 175219,
     "sha256": "7ec5379ff8bc2a1a19e19a4bf6bb5094bac8198cdff0431a7d82843f7a0b13c9",
-    "commit": "9b965e5cde0998b43a172554fa5f5ff6101cc245"
+    "commit": "d9f749d4540d20402e35d8f08492fe8d22c07f04"
   },
   {
     "name": "before-after.mp4",
-    "bytes": 3237851,
-    "sha256": "f50d9f69bb5e4201c7b97672f5160b91788cfeaa816a59dfa179ce9a6bee48d0",
-    "commit": "9b965e5cde0998b43a172554fa5f5ff6101cc245"
+    "bytes": 3988318,
+    "sha256": "62ad5df95109b52bb32dc756b157b07881913fac2f6fe0eadae776ecf58e4f60",
+    "commit": "446c6da34ef6f30fd9447a1ce4a239f84f4885a1"
+  },
+  {
+    "name": "boiler-again.png",
+    "bytes": 255820,
+    "sha256": "3f92e983725c6f6ad5234de6f163e76c0baf921b377b0a3765cc063d72879ec7",
+    "commit": "d9f749d4540d20402e35d8f08492fe8d22c07f04"
+  },
+  {
+    "name": "flag-sparks.png",
+    "bytes": 162193,
+    "sha256": "d5e274ea09383c4fc89e65627c0eff2e29ad31c19012bc11fce917b98f27e9ca",
+    "commit": "d9f749d4540d20402e35d8f08492fe8d22c07f04"
   },
   {
     "name": "late-stop.png",
-    "bytes": 271324,
-    "sha256": "748753b72c9bbff16f4c6235bc3dd8774dcef80c63b70ec6b84d365ea414bd89",
-    "commit": "9b965e5cde0998b43a172554fa5f5ff6101cc245"
+    "bytes": 271064,
+    "sha256": "e5ee13b195411e7336d25a8b633a16b7625f5b37b47dfdd59c198a492685539d",
+    "commit": "d9f749d4540d20402e35d8f08492fe8d22c07f04"
   },
   {
     "name": "lost-start.png",
-    "bytes": 169507,
-    "sha256": "5d47717f2c9050f547e503fbe365fa9c83aef880abeeae2de424b734fbc1adda",
-    "commit": "9b965e5cde0998b43a172554fa5f5ff6101cc245"
+    "bytes": 169872,
+    "sha256": "9847018995b9eb9ed7d1b08e5d8a7fef04066d470a6fbbcfd044b9c4a09e4d21",
+    "commit": "d9f749d4540d20402e35d8f08492fe8d22c07f04"
   },
   {
     "name": "pop-up-book.png",
     "bytes": 286223,
     "sha256": "f795e5593ed5047f30e7fed39670e4224946c46959f84173e0ae65598a29d247",
-    "commit": "9b965e5cde0998b43a172554fa5f5ff6101cc245"
+    "commit": "d9f749d4540d20402e35d8f08492fe8d22c07f04"
   },
   {
     "name": "rocket-flame.png",
-    "bytes": 150416,
-    "sha256": "0e4972c3f5b3ba119452d4cc4ed0454c7d50bd43121f2ce853df2af180865521",
-    "commit": "9b965e5cde0998b43a172554fa5f5ff6101cc245"
+    "bytes": 150161,
+    "sha256": "6893beb1ab493205ff0fb2d24ef457df51d3891cef672b898ee8a992903ddfd7",
+    "commit": "d9f749d4540d20402e35d8f08492fe8d22c07f04"
   },
   {
     "name": "rocket-smoke.png",
-    "bytes": 155408,
-    "sha256": "ec00bcc20780f08ab438621b1112c584dfa260ffda6443eee2e26c43d2ad044b",
-    "commit": "9b965e5cde0998b43a172554fa5f5ff6101cc245"
+    "bytes": 155142,
+    "sha256": "659d5babc41080efa3bdec2299ed9f8bd8fe94c9294eaed61c31fb3bd91165bf",
+    "commit": "d9f749d4540d20402e35d8f08492fe8d22c07f04"
+  },
+  {
+    "name": "sparks-off-anything.png",
+    "bytes": 256202,
+    "sha256": "3c1a010f0a41c6ecf127ab418ada4e80ba5e685cf6a24b57edb0136ba3c25443",
+    "commit": "446c6da34ef6f30fd9447a1ce4a239f84f4885a1"
   },
   {
     "name": "train-puffs.png",
-    "bytes": 197662,
-    "sha256": "639802c10f96fa02ad672f644dae7a3c68584538506a549b460971e3b077693b",
-    "commit": "9b965e5cde0998b43a172554fa5f5ff6101cc245"
+    "bytes": 197345,
+    "sha256": "ca046376156122e6bd2b98f0c1ff2ce3aae39410522a83587be30913ee285436",
+    "commit": "d9f749d4540d20402e35d8f08492fe8d22c07f04"
   }
 ]

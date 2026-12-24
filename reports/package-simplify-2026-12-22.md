@@ -1,19 +1,19 @@
 # KISS and modularity audit, 2026-12-22
 
-Base: main at `658b8cd641`, with main at `0f03ae920f` merged in after the work. Asked for: audit package by package,
+Base: main at `658b8cd641`, with main at `8cc4bb8877` merged in after the work. Asked for: audit package by package,
 apply KISS, hill-climb modularity and extensibility, reduce lines, remove unnecessary tests, no regression. Then, on
 December 22: close the gaps, and show it.
 
-**The change stands at 43,743 lines of code fewer across 2,148 files**, this report left out. Main's programs and these
+**The change stands at 41,877 lines of code fewer across 2,173 files**, this report left out. Main's programs and these
 gave the same answers wherever both were asked, app walks, exports and the Linux sandbox included, but for the three
 edges under "What behaves differently". Every package, crate and test program builds. Of 1,065 test files and programs
 that touch the change, 966 pass, 73 fail in tests main's own record lists by name, 22 more fail on main too, and 4 need
 something this run lacks. None fails only here.
 
-**36 of main's bugs are fixed**, each named with its commit under "Fixed on the way".
+**48 of main's bugs are fixed**, each named with its commit under "Fixed on the way".
 
-The comparisons and tests above were made before main's seven newest pull requests came in. What was asked again since
-is under "Not read, not run".
+The comparisons and tests above were made before main's sixteen newest pull requests came in. What was asked again
+since is under "Not read, not run".
 
 A first session did most of this on December 21 and was cut off before it could report. Its work was moved onto today's
 main, read again in full against main's text, corrected, and carried further with a second pass over every area.
@@ -34,14 +34,15 @@ main, read again in full against main's text, corrected, and carried further wit
 | KISS: one builder for scripts | 19 pack scripts and 14 WebAssembly build scripts each carried a copy of one builder; the benchmarks carried copies of their timer, judge, socket call and folders. | −1,900 |
 | KISS: a block written twice in one crate | The second pass: 681 folds, in every area, of lines one file or crate held more than once. | −8,500 |
 
-The rest is smaller folds of the same kinds. The counts are of handwritten and generated lines together:
+The rest is smaller folds of the same kinds. The counts are of handwritten and generated lines together, on main at
+`0f880034dd` and on this change with it merged in:
 
 | Measure | Main | Now |
 |---|---|---|
-| Rust lines in a block of eight or more that another place repeats | 9,516 | 6,226 |
-| The same in TypeScript and scripts; 6,349 are generated types, about 1,700 the job copies left on purpose | 9,309 | 8,403 |
-| Public Rust items nothing else names; 36 of those left are called from the web page | 79 | 37 |
-| Tests the ledger skips as retired or failing | 553 | 454 |
+| Rust lines in a block of eight or more that another place repeats | 9,714 | 6,331 |
+| The same in TypeScript and scripts; 6,349 are generated types, about 1,700 the job copies left on purpose | 9,468 | 8,522 |
+| Public Rust items nothing else names; 36 of those left are called from the web page | 78 | 37 |
+| Tests the ledger skips as retired or failing | 555 | 456 |
 
 ## What behaves differently
 
@@ -85,7 +86,8 @@ Lines are source and tests together. The acceptance suites are counted apart.
 
 Read or scanned, and left as they are:
 `packages/{briefs,buying,channels,otlp,resolver-decisions,routing-replay,sources,wiki,workspaces}` and 21 crates.
-`packages/jobs` changed only in its formula module.
+`packages/jobs` changed only in two built modules, the formula one and the physics of the fit tool, and by one new
+test.
 
 Two scans over the live package and crate tests found nothing more to remove. Of 6,190 tests, 23 pairs have bodies four
 fifths alike, and each differs in the one input it is about. Of 6,211 tests, none lacks an assertion.
@@ -121,7 +123,7 @@ The first session ran these on its own version of the tree, and what they cover 
 
 | What was compared | Result |
 |---|---|
-| 13 rewritten lints, old text and new | same output; today's 49 quick lints fail exactly where main's do |
+| 13 rewritten lints, old text and new | same output |
 | The changed benchmarks, old text and new: 16 modes of `canvas.mjs` and 5 more given the same recorded program; 488 readings through the 14 judges, broken ones among them | same documents, calls and printed results but for the clock; every reading judged alike |
 | A kind's parameter table (342 rows), the gallery list (226 names), names to variants (2,980 pairs) | same rows; none changed its meaning |
 
@@ -136,9 +138,10 @@ The first session ran these on its own version of the tree, and what they cover 
 | Each of the 83 crates checked alone, as a release builds it; `deep-show` with every test feature | no finding |
 | 22 crates of their own under `tests/acceptance` and `spikes` | 17 compile; five don't against main's text either: `1997/{shadow,table}`, `1997-redraft-ac3/table`, `2700/probe`, `4759/probe` |
 | Every build feature on | one error, main's (`scene_view/tests.rs:190`, with `canvas-fixture`) |
+| The lint lane on the last code, 54 of its 57 commands. The two for clippy run now, and `vendor-rebase` reads `vendor/`, where nothing changed | 45 pass; the other nine fail with main's findings ("Red on main") |
 | Size, comment and wait ceilings | pass, and lowered where a file shrank; none raised |
 | Tests other suites or scripts name | none gone |
-| Planted programs that edit a source line | 1,921 of 2,069 still apply, the same ones as on main |
+| Planted programs that edit a source line | 1,921 of 2,069 still apply, the same ones as on main; with all of main merged in 1,915 of 2,070, again the same ones |
 | `deep-supervisor` on Linux 6.8, in a local VM: one program tried under six grants with everything it could read, write, reach and be refused, and the helper's line protocol | equal but for the removed `start <pid>` line |
 | `quiet-check`: 164 pages of the app, at two window sizes, light and dark | 0 findings |
 | Package and script tests | 487 files, every changed one among them: 441 pass, 2 need another machine. 34 fail in tests that main's own record lists by name, and 10 more fail on main too ("Red on main"). None fails only here |
@@ -168,6 +171,53 @@ and not fixed"). And one this change had brought in itself: since it greets a ca
 starting ran a command whose caller had already gone, as if you had given it. It drops such a command now, as main does
 (`b7ca14c064`).
 
+Fresh readers then took the fixes for cloths, sheets and bare surfaces, each round the corrections of the round before:
+
+- **The fixes themselves**: six faults, one of them brought in by this change. Before the first picture, a surface that
+  a program shapes was posed at every step of the whole film. For a field of 101 by 101 points and ten seconds that
+  took 27 s where main took 0.9 s. It takes 1.1 s now, because the surface is posed only where its particles need it.
+  All are corrected (`662e399344`, `697ed5068c`).
+- **The corrections, three times over**: nine, six and three more things. Sixteen are corrected, and two are limits,
+  named under "What these fixes change beyond the bug itself". A world of many bodies wrote all their paths out again
+  at each frame, only to recognise a kept result. A sheet that changes at every step was blended into shapes it never
+  had, and in a long film it was posed without a limit. A networked match kept the sparks of a wrong guess, the sheets
+  of a set shared one start, and the seventeenth kept result threw all the others away. A sheet that its program makes
+  larger than it was written could shed from one half only, and a change to what moves the assembly that a surface
+  hangs from went unnoticed.
+- **All of it once more**: seven things, all corrected. A sheet that jumps or is lost pulled its sparks along before it
+  did, a portal in the wall that sparks leave could refuse the picture, each move of a slider that a surface doesn't
+  read had its sparks worked out again, and each pose of a sheet folded the inputs of materials it doesn't need. That
+  last saving shows only in time, so no test holds it. A health bar that states its default color was refused where one
+  that leaves it out was drawn, a ribbon that starts see-through refused its sparks, and in the tests' drawing program
+  chips off a cloth stood elsewhere for each frame that a film began with. Checking that showed two more: beside a part
+  from a pack the same program drew a sheet flat as soon as sparks left it, and two players of a match whose surface
+  stands by who is looking shared one kept result.
+- **The newest corrections alone**: ten narrow things, and no picture that main draws right and this gets wrong. A
+  driver on how much a clip counts, or the clock of an instance inside another, went unnoticed, a score a program
+  counts or a slider of the view alone had sparks worked out again, and in a sheet that jumps all the time a burst lost
+  its own pose. They are corrected (`c83f137199`), but for the ones named as limits.
+- **`c83f137199`**: eight. A sheet written once after a rest was blended across a frame instead of jumping, and a
+  scroll control could end a replay in one place and not in another, because the rule was written three times. One was
+  a guess about programs inside an instance, and nothing shows it. Another was that a surface which only an animation
+  layer moves stood still for its sparks; main refuses such a document as a whole, and so does this. The rest are
+  corrected (`8b1a54ab40`). It also turned out that one test of this change could not fail. It is repaired, and its
+  planted mistake is caught now.
+- **`8b1a54ab40`**: four. An item that one clip only paints counted as moving where another clip moves a slot of the
+  same name, so a landing on it was refused. In a long film the many writes of a sheet that isn't blended pushed out
+  its one real jump. A marker's kind was taken for an item's name, and the repaired test had lost half of what it
+  asked. All four are corrected (`fd2da83d60`).
+- **`fd2da83d60`**: that commit also let a frame pass over an animation layer, which main refuses by name, and the
+  picture was wrong: what the layer moves stood still. Seven more places read only the document's own placements, so
+  the refusal is back and the code for layers is out again ("Found and not fixed", item 8). A sheet that a program
+  holds and rewrites once was blended across that write where its poses don't all fit; it is sharp now. In a sheet with
+  so many jumps that they would take more than half of its poses, none stays sharp: that is a limit, and the poses stay
+  even. All of it is in `72e4c394f7`. A last look at that commit found no fault. It found that no test held the
+  refusal, and one does now (`c88ed35e40`).
+- **The lint lane, on the last code**: it named two things of this change. The store that keeps a turbulence's paths
+  asked the compiler for the size of a value, which the canvas crates don't allow, and its counter didn't state its
+  limit. Both are written out now, with the same numbers, so no answer changes (`bf47e296ab`). And a test that starts
+  itself didn't say why it may wait (`6c7032ce3c`). The other checks fail only where main's do ("Red on main").
+
 ## Red on main, not from this change
 
 Each failed the same way on main's own text, built and asked beside this change.
@@ -175,41 +225,46 @@ Each failed the same way on main's own text, built and asked beside this change.
 **Fixed here**, each in a commit of its own (the list is under "Fixed on the way"): `deep-app` on Windows; its tests
 with the `canvas-fixture` feature; twelve hub test files; the five script tests no lane ran; three more test files
 whose own set-up failed; the three waits of `wait-ratchet`; the V8 flag `repo-rules` names; two of `cache-lint`'s five
-findings; and the three type errors that stopped `tsc` over the whole repository.
+findings; the three type errors that stopped `tsc` over the whole repository; and what `canvas-closures drift` found, a
+closure for the word `key` of `sky@1.shafts.lights`. That field's form writes the word where the form language reads a
+type, so no program offers it, and the line was never read (`7181455103`).
 
 **Repaired on main since**: `deep-gpu`'s `host` call, which refused every document since #1369, by #6287 (this change
 had a repair of its own, and main's stands); the shader list `shader_layout::closed` asks for, by #6288; the design's
-line for `deep.canvas.replicas`, which `acceptance_3016_noop` missed; and `acceptance_3256_twin_shaders`, which #6287
-lists as known and holds by two new tests.
+line for `deep.canvas.replicas`, which `acceptance_3016_noop` missed; `acceptance_3256_twin_shaders`, which #6287 lists
+as known and holds by two new tests; and the snapshot that `the_published_schedule_matches_its_committed_snapshot`
+compares, printed again last by #6294.
 
 **Fixed in pull requests that are open**, so left to them:
 
-1. **A release `deep-show` refuses four modules at start.** `crates/deep-show/kit-ledger.json` holds older digests of
-   effects, export, geo and physics than the tree has, and a release build admits only what the ledger passed
-   (`crates/deep-show/src/kit/ledger.rs`). It was six before #6288. This change makes no module's digest older or
-   newer. windoliver/deepbuild#6221 holds passing rows at the very digests of effects, export and physics, and
-   windoliver/deepbuild#6265 renews geo's.
-2. **`scripts/canvas-lint.mjs`**, 6 findings: windoliver/deepbuild#6294 fixes the four in `tyres.rs` and `shade.rs`,
-   windoliver/deepbuild#6299 the two sRGB curves in `finals.rs` and `path.rs`.
+1. **A release `deep-show` refuses one module at start, geo.** A release build admits only the modules whose row in
+   `crates/deep-show/kit-ledger.json` passed at the tree's own digest. It was six modules before #6288, and four when
+   this change was first pushed; #6324 and #6294 have renewed the others since. Asked on the last code, 22 of the 23
+   rows fit. geo's own kit fails on main because no planted fixture raises three of its codes;
+   windoliver/deepbuild#6265 adds them.
+2. **`scripts/canvas-lint.mjs`**, 2 findings, the sRGB curves in `finals.rs` and `path.rs`: windoliver/deepbuild#6299
+   fixes both.
 3. **`wide-target-lint`**, 3, and the other three of `cache-lint`: windoliver/deepbuild#6299.
-4. **Three tests of forms and the schedule**: `every_structured_field_prints_forms_that_take_its_own_values`,
-   `projection_placement_closure_898` and `the_published_schedule_matches_its_committed_snapshot`. The forms of
-   `mesh.asset@1.visemes` and `projection@1.placement` aren't written in the form language, and `schedule/r2.json`
-   holds an older digest. windoliver/deepbuild#6221 rewrites both forms and prints the schedule again.
+4. **Two tests of forms**: `every_structured_field_prints_forms_that_take_its_own_values` and
+   `projection_placement_closure_898`. The forms of `mesh.asset@1.visemes` and `projection@1.placement` aren't written
+   in the form language. windoliver/deepbuild#6221 rewrites both.
 
 **Still red, and nobody's yet:**
 
 5. `loads-lint` names `tests/acceptance/284/helpers.ts:186`, `alone-lint` the folders `5877-redraft-f` and `-g`, and
    `twins-lint` 728 planted twins that hold whole files where only the wrong lines belong. These folders are written by
    a job that doesn't see the code, and only that job changes them.
-6. `known-failures-check`: the #2706 entry names #5256, which is closed. Pointing it at another issue takes your signed
-   approval. It lapses by itself on December 24. The taste lane names 15 records whose maker is prose.
+6. `known-failures-check`: main's entry for a test of #2706 lapsed on December 24. The check asks to fix the test, or
+   to take the entry out and let the test fail. A change to that list takes your signed approval. The taste lane names
+   16 records whose maker is prose. The `field lists` lane finds one row too many, for `projection@1.placement`
+   (#6221), and entries of six registries without a description or with one that is too long. `catalogue-drift` names
+   33 words in the design and the open issues that the catalogue doesn't hold.
 
 **Tests**
 
 7. **39 Rust test programs** fail in the tests main's own recorded runs list. Twelve more failed in the same tests on
    both trees, run at the same moment. Seven of them are named above: two are fixed here (`heightmap_plate`, whose call
-   main has repaired since, and `box_and_menus`), two on main, three in #6221. Of the other five:
+   main has repaired since, and `box_and_menus`), three on main, two in #6221. Of the other five:
    - `acceptance_2662_redraft_5409_goldens` is retired, and the ledger says why.
    - The `chains` programs of #5335, #5365, #5367 and #5408 in `deep-logic` hold an instruction's time on this Mac
      against a limit recorded on another model. windoliver/deepbuild#6242 gives loads a price of their own.
@@ -254,6 +309,11 @@ lists as known and holds by two new tests.
     that still answers, or never does, pass. One timing has no verdict on a busy Mac, and two expect older words.
 17. **The first test of `tests/acceptance/806/unbound.test.ts`** wants a refused `deep_show` to come back without the
     error flag. Since #1415 every refusal sets it, and `806-redraft-ac3` holds the corrected test, which passes here.
+18. **Three first drafts that later ones replace.** Since #2892 a web page's bundle holds the player packed.
+    `tests/acceptance/1490/picks.test.ts` still looks for the unpacked one, and so does the second test of
+    `172/hashes.test.ts`. `172/images.test.ts` holds a time to a limit on Macs that don't include this one, which #4688
+    changed. The corrected suites are `1490-redraft-2892`, `172-redraft-2892` and `172-redraft-4688`; they run here
+    now.
 
 ## Fixed on the way
 
@@ -340,7 +400,7 @@ closed. Each has a test that asks for the right behavior.
 
 | What went wrong on main | Now | Commit |
 |---|---|---|
-| In a world with eleven bodies of one item, or a breakable, a force, a held grab or an input missed some of them | Every body is found by its ID | `1d8e415b41` |
+| In a world with eleven bodies of one item, or a breakable, a force, a held grab or an input missed some of them | Every body is found by its ID, also in the copy of the physics that the new fit tool carries | `1d8e415b41` |
 | "Restart the hub", pressed in an app opened on a temporary or second home, restarted or replaced your real home's login service | It stops a hub only when launchctl says that this home loaded it, and else the page says why, by the rule `deep hub start` has | `6905c8f5ce`, `1e7c4c7d37`, `6386d0950e` |
 | A KTX2 header that claims 2³¹ by 2³¹ pixels passed the size cap with no pixels in the file | It is refused as unreadable | `8274ab75aa` |
 | A live picture's hash with a letter outside ASCII stopped the whole piece | The answer is refused | `d79126dfa7` |
@@ -350,7 +410,18 @@ closed. Each has a test that asks for the right behavior.
 | A flame or a spark anchored to a group, a lamp or the camera stayed where it was written while its anchor moved on; an arc that ended on a group wasn't drawn. The effects audit called the first a still one, so it passed particles a camera had carried out of their declared box | Each follows the item it is anchored to, a camera at its eye, whether a channel or a shot moves that camera, and the audit follows it too | `281c57becb`, `4d1efb3330`, `e73754fd9e`, `ee213123b4`, `9273b657ed` |
 | Smoke set off once in world space moved with whatever had set it off, so a puff trailed a moving car | It stays where it went off | `7395a1de3b` |
 | Particles born along a rail in world space drifted off the rail when something else in the scene moved, and those left by a moving rail vanished with it | They stay where the rail was | `5faef59024` |
-| After an edit to where a surface stands, what carries it, what sets it off, what it rests on or what it is built from, or after a viewer moved a slider it reads, the particles still left it at the old place | They leave it where it is | `b361ee941d`, `7efc90491e`, `d8c29413df`, `8d2d6f0699`, `990634fe08` |
+| After an edit to where a surface stands, what carries it, what sets it off, what it rests on or what it is built from, or after a viewer moved a slider it reads, the particles still left it at the old place. So did those of a second player in a match, where a rule places the surface by who is looking | They leave it where it is | `b361ee941d`, `7efc90491e`, `d8c29413df`, `8d2d6f0699`, `990634fe08`, `5d9e7f54f7`, `0904ba3f0a`, `c83f137199`, `8b1a54ab40` |
+| **Sparks or smoke that leave or ride a cloth, a rope or a sheet which a physics world or a program moves came out where that surface had stood before anything moved it**: under a flag, out of the ground | They leave it where it is at that moment, also after a press that changes what the program does | `b3a0b22bb6`, `0904ba3f0a`, `c83f137199`, `8b1a54ab40`, `fd2da83d60`, `72e4c394f7`, `662e399344` |
+| Particles that leave a surface which is hidden or see-through, at the start of the film or while they are born, stopped the whole picture with an error | They leave it where it is, seen or not | `b3a0b22bb6`, `0904ba3f0a`, `c83f137199`, `8b1a54ab40`, `fd2da83d60`, `72e4c394f7`, `662e399344`, `5ae33cdd8e` |
+| Particles that leave a surface with no paint of its own stopped the whole picture with `ref_unresolved`: a plain wall, slab, box or ball, and one colored by a ramp, a checker, ruled lines or a material of the look. Mesh particles stretched along their path did the same beside one. Beside a lamp with a light profile both were refused, whatever they left. The effects audit read nothing. The checks of a framing and of a scale were blocked beside a surface with a ramp or a checker in roles of its own | They leave it, whatever colors it, and the checks read it. A material that starts from one of the look's still blocks those two checks, which never see a look | `033ec58e47` |
+| Particles that leave a ribbon with no width when the film starts stopped the program itself: `index out of bounds` | Until it appears it counts as where it first appears | `b3a0b22bb6` |
+| A health bar over a 3D unit that names no color, or its default one, was refused in each of the four shipped looks, `out_of_range`: the default is the role `health`, which none of them has | It takes the look's accent there. Any other role that a look lacks is refused as before | `7b80035afd`, `77e217d04b` |
+| In `deep-gpu`, which draws the tests' pictures, chips drawn as small meshes off a cloth or a sheet stood at another place for each frame that a film began with | They stand where they are, whichever frame is drawn first, as dots always did | `83f3535679` |
+| Particles could be told to land on a cloth, or on a sheet that a program shapes. All of them landed at height 0, and a film opened in its middle showed them elsewhere than one played from its start | The check refuses it and names the cloth, as it does for a block that falls | `b3a0b22bb6`, `0904ba3f0a`, `c83f137199`, `8b1a54ab40`, `fd2da83d60`, `72e4c394f7` |
+| An exported film drew a sheet that a program shapes flat, at the place where it was written | It draws the sheet where the program put it | `95c2133bbb` |
+| The web player drew such a sheet flat too | It draws the sheet where the program put it | `95c2133bbb`, `e78cc365ce` |
+| A 3D scene whose motion follows a program's number, the shipped boiler among them, was shown once and then refused as `ref_unresolved`: when an agent read it back, in the diagnostic views and in the picture of the window. An earlier revision with a program or a world that was read back drew their things where they were written | Each of them draws what the scene's own frame draws, and an earlier revision what its own programs and worlds do | `17f3def076`, `697ed5068c` |
+| A 3D picture was refused whole, `out_of_range`, when particles land on a thing or water laps at it, one clip only paints that thing, another clip moves something else, and both clips call their slot by the same name. A physics body built from such a thing was refused too, `physics.source_moves` | A slot counts for its own clip | `fd2da83d60`, `72e4c394f7` |
 | Motion paths of a document at `[30, 1]` frames a second were sampled at 60, and their ticks counted a key's frames at 60 | At the document's rate, however it is written | `206d47154b`, `e89b77d82b` |
 | A lag in frames, `lag(x, "3f")`, was refused in a document that writes its rate as `"30/1"` or 30, or states none | It is read at the document's rate, 60 where none is stated | `e89b77d82b` |
 | In a document that writes its rate as `"30"`, a sound cue that lands on a frame was blocked, and a spawn on a tempo map's beats counted its start at 60 | Both read the rate as the document's check does | `e89b77d82b` |
@@ -372,6 +443,7 @@ closed. Each has a test that asks for the right behavior.
 | The gear pack's modules held the home folder they were built in | Rebuilt without it; the pack's digests change | `e0873766d5` |
 | A session that waits gave its reason twice on its page, once in the state line and once under it | Once | `564ffeee6a`, `328ee0d75b` |
 | Its page went on saying that it waits on its monitor after the watch had ended and its stop had been judged | The line goes at its next stop, its end or the watch's end, the rule the hub's own status has | `60d23e0c8c` |
+| On this Mac the Linux half of a release stopped for arm64: `deep-evidence` hashes with an assembly file whose build names the processor in a way `zig`, the compiler used here, doesn't know | The wrapper hands `zig` its own name for that processor, and the program builds | `ac84fea820` |
 | `deep-app` didn't compile for Windows, nor its tests with the `canvas-fixture` feature | Both do | `932e2b640b`, `b8357f1fb9` |
 
 Tests that failed on main through their own set-up, each asserting what it did before:
@@ -386,16 +458,22 @@ Tests that failed on main through their own set-up, each asserting what it did b
 - **Scripts**: five test files in `scripts/`, where no lane looks, run in the unit lane now (`7bccb00a1b`), and a test
   fails while one lies there (`be5c31acbc`). `bays` reads a file past 1 MiB, and finds the built library where cargo
   1.100 puts it (`90b6da7447`).
-- **Rust**: `gallery` of `deep-show` gives each call a folder of its own (`c3a42f87f3`), and `box_and_menus` looks for
-  the hub's line beside the heading and not on the page at the right (`725cd0c558`).
+- **Rust**: `gallery` of `deep-show` gives each call a folder of its own (`c3a42f87f3`), `box_and_menus` looks for the
+  hub's line beside the heading and not on the page at the right (`725cd0c558`), and the closure of a word list that no
+  program offers is gone, which the drift lint asked for (`7181455103`).
 
-**Each fix's test fails on main and passes here.** The 33 new tests in the Rust crates were asked of both trees: on
-main's code all 33 fail, each with the fault its row names, and here all 33 pass. So do these in the packages: one of
+**Each fix's test fails on main and passes here.** The 44 new tests in the Rust crates were asked of both trees: on
+main's code all 44 fail, each with the fault its row names, and here all 44 pass. So do these in the packages: one of
 `service-launch`, four of `forge`, two of `cli-peer`, and one each of `confirm-order`, `push-before-first-hook`,
-`status-slow-health` and the supervisor's own tests, all new; and four files that main has and fails, `gate-identity`,
+`status-slow-health` and the supervisor's own tests, all new; the one of `fit-trial`, which fails on the module main
+built; the one of `tests/linux-musl.test.mjs`, also new; and four files that main has and fails, `gate-identity`,
 `status-slow-health`, `loop-transcript` and `tests/acceptance/3544/rebuild`, which holds the hub to saying how far a
 rebuild is. Two more new tests of `cli-peer` pass on both trees. They guard the way the hub's greeting takes now, and
 each fails on a hub with its one line taken out.
+
+**32 more came with the fixes for cloths, sheets, ribbons, bare surfaces and the health bar**, 76 in all. Three of them
+fail on main. The other twenty-nine can't, most of them because main lacks the code they are about: each fails on an
+older state of this change or with its fix taken out, 47 planted mistakes in all, and passes on the last code.
 
 The rebuilt gear pack was asked for the same shapes as main's: five programs, two of them planted, 150 sets of numbers
 each. All 750 answers are the same, 246 MB of them, and none of the five programs names a home folder. Two of #902's
@@ -417,11 +495,46 @@ What these fixes change beyond the bug itself:
   build, where the rest of the frame took 176; they are worked out once now (`d1b2defe30`), and a moving anchor takes 2
   million more a frame than a still one, inside the measurement's own spread. The maps of what its particles land on
   still take 1,323 million a frame, for a moving solid as on main.
-- Particles that leave a surface are baked anew when that surface's item, any item it names, the frame rate, a marker,
-  a layer, or any channel, clip, driver, constraint, control or data value is edited, and when a viewer moves a control
-  or a bell rings that the surface reads. The paths, places and shapes a world or a program writes at each step are
-  left out, and so is the camera.
+- Particles that leave a surface are baked anew when something that moves, shapes or hides the surface is edited: its
+  item, an item it names, what carries, drives, holds, places or times it, a screen set into it, or a data value it
+  names. The frame rate, a marker, a layer of the canvas, a clip, a transition and an assembly always count. So do a
+  control that a viewer moves, a bell that rings and a number a program writes, but only where the surface follows
+  them, and while a replay runs each press that can end it. The motion of other items doesn't count, nor what a world
+  or a program writes at each step, nor the camera. Of the numbers that shape the surface, the last step and the way
+  the steps are read count.
+- What a clip moves is read from the placements that name it, a blend's clips too. So a slot counts for its own clip
+  alone: for sparks that leave a thing, and for a shore, a landing, a curve and a physics source that must stand still.
+- Whose press a control's is, the document's or the viewer's own, is one rule: a scroll control and a choice of
+  variants are the viewer's own unless they say `document`, as the design has it. It was written three times, and
+  present mode's copy left out the scroll, so a marker could wait for a control whose presses never reach the film.
+  That is refused now.
 - The maps of what particles land on are no longer worked out anew while only a camera moves.
+- Most particles that leave a surface cost what they cost on main at `0f880034dd`, in billions of instructions, with
+  main's pictures: eight shows of the banner 214.0 against 215.2, of the rope bridge 91.0 against 94.3, of the boiler
+  9.7 against 9.8, and a film of thirty seconds in which twenty bodies fall beside a plate that sheds sparks, twelve
+  pictures of it, 63.0 against 64.7. Off one body that a world moves they cost a quarter, 10.8 against 43.9 for thirty
+  pictures of a film of twenty seconds, because each pose works out the surface alone and not the whole scene.
+- Following a sheet costs more than main's leaving the sparks at its written place. A sheet of 31 by 31 points that a
+  program changes at every step, over ten seconds and with the picture of the window: 115.5 against 79.8, and 1.53 GB
+  of memory at the peak against 1.44. The same sheet without sparks: 78.2 against 75.4. All of this is in a debug
+  build.
+- A sheet has at most some 4,000 poses, a minute at 60 a second, and all its poses together at most some two million
+  points. Past that they stand further apart and the sheet is blended between them. A burst keeps its own pose.
+- An earlier revision that is read back is drawn with its own programs' numbers, so reading it takes as long as showing
+  it did. The picture of the window takes one more pass over a program's numbers.
+- Which triangle a particle leaves comes from the surface as it is written, as on main, or for a rope from its first
+  pose where that is longer. A sheet that jumps, or that its program loses, keeps its sparks until that instant. A
+  spark born within one film step of a jump still counts the jump as speed, as keys do on main. A sheet whose program
+  writes it anew at every step without blending is followed to the film's frame, and one with more jumps than there is
+  room for is blended through them.
+- As on main: a screen set into a surface can't shed while it is hidden, `deep-gpu` refuses particles off a program's
+  mesh that comes in chunks, the copies an instancer makes stay where they are written, a networked match knows a
+  surface only at its present step, a motif of the look that moves an item isn't followed, particles with a clock of
+  their own leave the place the surface had at their own time, and a mesh inside a skinned model sheds from its rest
+  pose. While the app is open, one rare edit moves a surface and leaves its sparks: another sound under a bar that
+  follows its bands, where both sounds end alike.
+- A document that lands particles on a cloth, a rope or a sheet that a program shapes is refused now, where main took
+  it. None of the 105 documents in the repository with a skin, a landing or a surface to leave does that.
 - A document posed for one frame of a film carries the view it was posed over, as `unposed`, so that what a filmed
   camera leaves behind is placed where the film had the camera then. A view the viewer turns by hand has no history in
   the document: what the camera left stays where the film had it.
@@ -433,7 +546,7 @@ What these fixes change beyond the bug itself:
 
 Met on the way, read and not run, and left as they are:
 
-1. **Proofs whose planted wrong program no longer fits main's text**: 143 of 2,083 planted lines, and whole-file copies
+1. **Proofs whose planted wrong program no longer fits main's text**: 155 of 2,070 planted lines, and whole-file copies
    of #490, #491, #881, #2086, #2694, #2700, #2740 and #3282. Each such criterion reads `BLOCKED` when its proof is
    run. They lie in acceptance folders, which only the job that wrote them changes.
 2. The first test of `tests/acceptance/2706/unedited-446.test.ts` expects what #5585 changed, and
@@ -443,13 +556,21 @@ Met on the way, read and not run, and left as they are:
    rebuild. A rebuild now would change the tools and the digests jobs are pinned by.
 4. `crates/deep-text-render/src/main.rs`: a refused request leaves the windows it had opened. Only tests start this
    program, and it ends with them.
-5. **Particles that leave a surface which physics or a program bends live**, a rope or a cloth, leave the shape that
-   surface had at first. They are worked out from the document alone, which holds no simulated shape.
-6. The receipt after a pull request counts an issue closed as not planned as done, which `tests/acceptance/83` asks
+5. The receipt after a pull request counts an issue closed as not planned as done, which `tests/acceptance/83` asks
    for. A work run goes on waiting for it.
-7. **On Windows, `deep setup --undo` in a second home still removes the logon task your first home made**, as on main.
+6. **On Windows, `deep setup --undo` in a second home still removes the logon task your first home made**, as on main.
    Every home gives that task the same name. Telling whose it is means reading its definition back, which no machine
    here can try, and a wrong reading would leave the task behind after an undo of your own home.
+7. `deep_kinds` hands an agent an example of every kind: one item with the kind's defaults. 44 of the 100 are refused
+   as they stand, on main alike, because a field the kind needs has no default, such as the two ends of a wall. What to
+   put there is a choice about each kind.
+8. **No picture draws an animation layer** (`anim.layer@1`), a kind that `deep_kinds` offers to agents. The timeline
+   works it out, and everything that draws refuses a document that holds one by name, `module_missing`, as on main.
+   Letting a frame pass over it takes one word, and was tried here: what the layer moves then stood still, because the
+   frame, a skinned figure's own settings, a sprite sheet, a cue, the bones of a glTF file and the steps that leave out
+   hidden or flat items all read the document's own placements alone. A refusal is better than a wrong picture, so it
+   is back. Drawing layers belongs to #3943, which is open. Its builder also meets that a layer's mask doesn't hold
+   back a clip that comes from an asset.
 
 ## Yours to decide
 
@@ -474,73 +595,150 @@ Met on the way, read and not run, and left as they are:
 - **What still repeats in Rust**: trait signatures, the ported jpeg code, constant tables with other numbers, two
   interpreters on a hot path, and the self-contained job tools.
 - **36 exports of `crates/deep-player/src/page.rs` no Rust names.** The web page calls them.
-- **Committed WebAssembly.** The web player and the jobs keep the modules main built. The formula typesetter is the
-  exception: its source changed, and #4458's suite compares the module with a rebuild. It is rebuilt, 4.6 kB smaller,
-  and its package digest is stamped again. On 23,740 formulas, wrong ones among them, it answers as main's does.
+- **Committed WebAssembly of the jobs.** They keep the modules main built. The web player is built from this tree
+  (`e78cc365ce`) and was compared with main's ("Not read, not run"). Two are exceptions. The formula typesetter's
+  source changed, and #4458's suite compares the module with a rebuild. It is rebuilt, 4.6 kB smaller, and its package
+  digest is stamped again. On 23,740 formulas, wrong ones among them, it answers as main's does. The fit tool of #6331
+  carries a copy of the physics crate that lacked this change's fix for an item's eleventh body ("Merging"). It is
+  rebuilt, 100 kB smaller, and stamped again; on the 185 worlds of the physics fixtures it answers as main's copy does.
 
 ## Merging
 
-**Main moved by seven pull requests** after this change's base: #6295 (road traffic), #6270 (a bot that plays from the
-picture), #6282 (instant replay), #6288 (stacks of slabs), #6275 (the differences a reference shows), #6289 (a camera
-leaves items out of its own picture) and #6287 (finals go to the GPU a tile at a time). They are merged in, the last
-two each in a merge of its own: 31 conflicts in 23 of the first five's 309 files, 6 in 6 of the sixth's 88 and 2 in 2
-of the seventh's 52. Most were both sides adding to one list or one struct. Two calls in main's new code used a
-function this change had renamed or removed, which git can't see. So main's new lines were searched for every import,
-changed argument list, changed type and removed file; those two were all it found. The compiler has the last word.
+**Main moved by sixteen pull requests** after this change's base: #6295 (road traffic), #6270 (a bot that plays from
+the picture), #6282 (instant replay), #6288 (stacks of slabs), #6275 (the differences a reference shows), #6289 (a
+camera leaves items out of its own picture), #6287 (finals go to the GPU a tile at a time), #6324 with #6285 inside it
+(groups of steps in a material, and a final's glass, patterns and brushed metal), #6315 (a sparse volume), #6312 (a
+quiet view holds no targets), #6328 (tests alone), #6294 (one record of a medium for every path), #6310 (proof runs
+keep their reports), #6325 (ray-traced light without grain) and #6331 (a physics world fitted to a reading). They are
+merged in, the later ones in merges of their own:
 
-**Two other audits of the same night** touch the same files. A trial merge on copies, before main's six came in:
+| Merge | Main's files | Conflicts |
+|---|---:|---|
+| the first five | 309 | 31 in 23 files |
+| #6289 | 88 | 6 in 6 |
+| #6287 | 52 | 2 in 2 |
+| #6324, #6285 | 211 | 13 in 11 |
+| #6315 | 28 | none |
+| #6312 | 56 | 4 in 4 |
+| #6328 | 12 | none |
+| #6294, #6310 | 107 | 4 in 4 |
+| #6325 | 33 | 4 in 4 |
+| #6331 | 38 | 2 in 2 |
 
-| Worktree | Files both changed | Merge clean | What conflicts, and the way through |
-|---|---|---|---|
-| `canvas-rendering-audit-2ded70` | 17 | 13 | `deep-canvas/src/document/variants.rs`: its `already_set` test goes inside this change's `elements_in` loop. `deep-play/src/scene.rs`: the import list. Two ceiling lists of `deep-scene3d-render`: the lower number, then the ratchet again. |
-| `uiux-simplify-agentic-dd7f9f` | 44 | 34 | Four ceiling lists. In the hub `core.ts` (its `hear` line goes into this change's `events` wiring), `work.ts` (this change's one `askedUnder` query against its narrower `OpenAsk`), the imports of `rule-load.ts`, `siblings.ts` and `run-answers.test.ts`, and `holds.test.ts` (this change's `opened` helper takes its `name` argument). |
+Most were both sides adding to one list or one struct. Four calls no longer fitted, which git can't see: three in
+main's new code, to a function this change had renamed or removed, and one in a file only this change has, to a
+function main had changed. So main's new lines were searched for every import, changed argument list, changed type and
+removed name; those four were all it found. The compiler has the last word.
+
+#6331 brought a tool that carries a built copy of the physics crate, made before this change's fix for a body beside a
+breakable and for an item's eleventh body. In that copy the wind missed both, so a fit and the check that judges it
+would have disagreed. The copy is built again from this code, and a test holds it.
+
+**Two other audits of the same night** touch the same files. The one of the canvas's drawing is merged: #6312. The one
+of the interface and of how agents use DeepBuild is windoliver/deepbuild#6334, still open. A trial merge at its
+`2ba7b8bb44`: both change 88 files, 61 merge clean, and 27 conflict in 37 places. The way through each:
+
+| Where | What to take |
+|---|---|
+| Ceiling lists of `deep-app`, `deep-canvas`, `deep-canvas-marks` and the hub's comments | The lower number, then both ratchets again |
+| Imports: `delivery.ts` of `packages/github`; in the hub `host-sessions.ts`, `rule-load.ts`, `setup.ts`, `siblings.ts`, `status.ts`, `work.ts` and four test files | Both sides' names. `tsc` tells which of them nothing uses |
+| `core.ts` of the hub | This change passes the parts to each other in one place, so what #6334 adds to its `wire…` methods goes there: `github`, `tasks`, `hear`, `waits`, `jobsReady`, `sized`, `goesOn`, `yours`, and the landing's `trusts`, `untrustedHead`, `headMoved` and `sent` |
+| `work.ts` of the hub | #6334's `unblockOf`, its narrower `OpenAsk`, `pullChange` and its two row texts; this change's one `askedUnder` query where both ask for the same columns |
+| `hosts.ts`, `starts.ts`, `hub-ports.ts`, `stop-judging.ts` of the hub | `authorityAsk` with #6334's `keepAsk`; #6334's `over`, with this change's `adoptedWatch` line; both new lines; this change's `...options` |
+| `packages/asks/src/index.ts`, `crates/deep-app/copy/en.json` | #6334's `clockTime`, and this change's `write` under it; both lines, `hub_down.update` in #6334's words |
+| Tests: `on-branch.ts`, `holds.test.ts`, `lookup.test.ts`, `reach-scope.test.ts`, `promises-hub.test.ts`, `box_and_menus.rs` | #6334's `opensTurn`, with this change's `started`; this change's `opened`, with #6334's `name` argument; this change's `reading`, with #6334's two new lines; for the other three #6334's |
 
 Whichever lands second takes these on.
 
-**The 37 pull requests open at 08:30**, each tried against this change. Seven conflict with main already. Of the other
-30, nine merge clean and 21 conflict, in one to six files each: 52 conflicts over 40 files, 15 of them ceiling lists
-and ledger rows. The most are in #6289 and #6282 (six each; both are merged in since), #6242 and #6285 (five each).
+**The web player.** This change carries the three sets built from it. Nine of the pull requests open now carry rebuilt
+ones too: #6131, #6278, #6281, #6299, #6319, #6320, #6321, #6322 and #6336. Every two of them conflict in the five
+files that build writes. Whichever lands second runs `node scripts/player-merge.mjs`, which merges main in and settles
+those files, and then builds the player again.
 
-So the cheap order is: the pull requests that are ready first, then one more merge of main into this change.
+**The 47 other pull requests open on December 24 at 07:06 UTC**, each tried against this change in memory. 13 conflict
+with main already. Of the other 34, 15 merge clean and 19 conflict, in 100 places: 13 are in ceiling lists and nine in
+the web player's files. The most are in #6334 (27), #6333 (14) and #6330 (11), then one to eight each.
+
+So merging this one first costs those nineteen a merge of main. Letting them go first costs this one a merge, a new web
+player and a test run as they land. That has been ten merges so far, for sixteen pull requests.
 
 The retired test files are a commit of their own, the first, because merging it is what approves their removal (#3850).
 
 ## Not read, not run
 
-**On the tree with main merged in**, all seven pull requests of `0f03ae920f`
+**On the tree with main merged in**, all sixteen pull requests up to `8cc4bb8877`
 
-- **It compiles**, asked on the branch's last code: every program and test program, `cargo clippy` over every crate and
-  target, `deep-app`'s tests with `canvas-fixture`, and `deep-app` for Windows. The one finding is main's own warning
-  (`crates/deep-app/src/scene_view/tests.rs:926`). `tsc` over the whole repository finds nothing: main's three type
-  errors are repaired (`fc860bea75`).
-- **It answers as main does.** Programs built from main's `0f03ae920f` and from this branch were asked the same, and
-  every answer is equal but for clocks, process numbers, lease times and a program's reading of its own memory:
-  `deep-show` on 1,853 inputs (2,891 answers) and the exports of 124 documents; `deep-gpu` on 1,791 inputs, with the
-  875 files they wrote; 244 physics worlds (3,274 answers); 7,832 tool calls through `deep-hook`; the smaller programs
-  (24,204 answers); the app's views of 23 recorded sessions; and 150 random walks through the app, 8,200 actions and
-  956 pictures. Two of the walks differed once, over a note that comes after ten real seconds and a list still being
-  searched, and were equal when asked again. Of 31 browser journeys two draw another picture each time, on main as
-  well.
+- **It compiles.** At `41d4027e2d`, before main's nine newest pull requests, that was every program and test program,
+  `cargo clippy` over every crate and target, and `deep-app` for Windows, where main's doesn't. The one finding was
+  main's own warning (`crates/deep-app/src/scene_view/tests.rs:926`). Every commit since was compiled with the tests it
+  reaches. Clippy and the check for Windows run on the last code now. `tsc` over the whole repository finds nothing:
+  main's three type errors are repaired (`fc860bea75`).
+- **It answers as main does.** Programs built from main's `0f880034dd`, which lacks only #6331, and from this branch at
+  `696254b773` were asked the same, and every answer is equal but for clocks, process numbers, lease times, a program's
+  reading of its own memory and, once each in a busy moment, the order of two GPU events and a count of the window's
+  ticks. Those two were equal when asked again: `deep-show` on 1,853 documents and the exports of 124 documents, whose
+  four web pages hold the rebuilt player where main's hold main's; `deep-gpu` on 1,676 drawings of the documents and
+  115 checks of its own; and 244 physics worlds (3,274 answers). Three small commits came after that. One writes a size
+  out as a number (`bf47e296ab`) and one takes a line out that no program reads (`7181455103`). Their programs were
+  asked every document again, and those that hold particles or an effect were drawn (39 drawings) and exported (21
+  answers and files) once more: all equal to main's but for the clock. One of `deep-gpu`'s checks holds the hand-off of
+  a frame to the window to a time, 1 ms for 95 frames in 100. Neither program keeps to it every time on a Mac this
+  busy, and neither is slower. In 66 short runs each, 600 frames at a time and in turn, main keeps to it in 40 and this
+  change in 36. In the last 30 of them a second copy of main ran beside both as a control: main 26, its copy 28, this
+  change 27, and the median run needs 0.44, 0.31 and 0.44 ms. So main differs from its own copy as much as from this
+  change. The check's other four parts pass on both. Asked one merge earlier, at `0f03ae920f`: 7,832 tool calls through
+  `deep-hook`; the smaller programs (24,204 answers); the app's views of 23 recorded sessions; and 150 random walks
+  through the app, 8,200 actions and 956 pictures. Two of the walks differed once, over a note that comes after ten
+  real seconds and a list still being searched, and were equal when asked again. Of 31 browser journeys two draw
+  another picture each time, on main as well.
+- **The web player is built from this code**, all three sets, by `scripts/player-wasm.mjs`. Main's and these ran in
+  Chrome on one bare page: 523 documents with each set. One document differs, the sheet that a program shapes. It
+  stands where the app's own frame has it at each of six moments. They were built before #6331 came in, which adds a
+  call that no player makes, and before the three small commits above, which change no value. Neither player draws
+  particles in a 3D scene, which is windoliver/deepbuild#6229.
 - **It looks as main does, but for the fixes.** The app went through thirteen steps in light and dark on both programs,
   751 frames, and six gallery documents were exported as pictures, 481 of them. Every file is equal, byte for byte. The
-  pull request's film shows them side by side, and then five of the fixed faults.
-- **Its tests pass, but for those that fail on main too.** They ran in sixteen test turns, every later correction with
-  the files it reaches. Of 356 Rust programs 322 pass, and of 148 test files of the packages, the scripts and the
-  acceptance suites 136, with 668 tests. 34 programs and eight files fail in tests that fail on main ("Red on main").
-  Of the other four files two are for Linux, one reads windows (below), and one, `mcp-tool-digests`, let a first call
-  of a new tool through on a busy Mac: the hub has 20 ms for its answer. Asked 200 times on each tree by hand, both let
-  one through.
-- Passed: `cargo fmt`, the lock file and the quick lints. The lints that fail give the findings under "Red on main" and
-  no other.
+  pull request's film shows them side by side, and then seven of the fixed faults.
+- **Its tests pass, but for those that fail on main too.** They ran in twenty-four test turns, every later correction
+  with the files it reaches, and at the end outside the slots, which the owner asked for on December 23 (from 02:16 to
+  07:06 UTC on the 24th, one build at a time). Of 356 Rust programs 322 pass, and of 148 test files of the packages,
+  the scripts and the acceptance suites 136, with 668 tests. 34 programs and eight files fail in tests that fail on
+  main ("Red on main"). Of the other four files two are for Linux, one reads windows (below), and one,
+  `mcp-tool-digests`, let a first call of a new tool through on a busy Mac: the hub has 20 ms for its answer. Asked 200
+  times on each tree by hand, both let one through. The turns for the cloths and sheets above also ran 47 files of ten
+  acceptance suites with 120 tests. Three fail, one in `537/ac4-tanks` and two in `3036/ac3-physics`, on main with the
+  same numbers.
+- **On the last code, with main at `8cc4bb8877` in it**: 953 tests of the crates that the last fixes touch pass and
+  none fails: 828 of their libraries, 25 for sparks and sheets, 38 of `deep-gpu`, 13 for drawing and 49 for
+  `deep-show`. So does the one that holds the refusal of an animation layer. After the three small commits at the end,
+  the 126 beside the first passed again, and the 54 of the registry that the last one edits pass too. #6331 came in
+  after the 953: of its physics crate 98 tests pass, and two timing tests refuse a debug build, as on main, and the fit
+  tool's four package tests pass on the rebuilt module. Seven acceptance suites pass with 60 tests: #427, which opens a
+  window, #1394, #1919, #2773, #4010, #4241 and #6284. #1394, #2773, #4010 and #6284 build their program through a slot
+  of their own, so they ran from exact copies of their folders with that program built beforehand. Left out there:
+  #2773's frame time and #6284's comparison with its own base commit, which 1,676 drawings compared with main stand in
+  for. Of #1490 three of four tests pass and of #172 five of seven. The other three are first drafts that later ones
+  replace ("Red on main"). #449, #450, #1722, #2293 and #3965 passed on earlier commits of this branch. They run once
+  more now.
+- The lint lane has 57 commands. On the last code 45 pass, and nine give the findings under "Red on main" and no other.
+  The two for clippy run now. `vendor-rebase check` was not run to its end: it reads `vendor/`, where this change
+  touches nothing. The lock file is up to date.
 
 **Past the repository's limits**
 
 - Testing a change may take an hour here. The two test turns took 75 minutes, the repeats after them fifteen more, and
-  the waits for grants hours. With main merged in, sixteen more turns took a little over three hours: three for the
+  the waits for grants hours. With main merged in, twenty-four more turns took a little over six hours: three for the
   tests and the comparison, and short ones for the files each later correction reaches. The change is too wide for one
-  hour, and stopping there would have left suites without an answer and five of the bugs above unseen.
+  hour, and stopping there would have left suites without an answer and seventeen of the bugs above unseen.
 - The first session had paused its `clippy` run for a grant and may have held up other sessions' cargo for about 80
   seconds.
+- **Outside the repository's slots.** Builds and tests wait for a slot here. On December 23 the owner let this pull
+  request's skip the queue. They ran on December 24, one build at a time, tests beside it, all at low priority, at
+  these times (UTC): 02:16:37 to 02:40:00, 02:41:01 to 03:12:12, 03:21:42 to 03:39:00, 03:43:00 to 04:32:56, 04:35:04
+  to 05:10:30, 05:16:29 to 06:15:50, 06:18:53 to 07:06:58. That is 4 hours and 24 minutes. The last ones started at
+  07:06:59 and run now. Twice, for under a minute, a second one ran beside the first by mistake. A third such start was
+  stopped after two minutes in which it only waited for the first. Two suites that were asked on main's text turned out
+  to build their own program. They were stopped after four minutes beside the build that ran.
 
 **Not run**
 
@@ -562,12 +760,15 @@ The retired test files are a commit of their own, the first, because merging it 
   `hub-soak` and `hub-churn` fail their own limits on both: the hub's memory grows by 14% from 60 events to 300 here
   and by 15% on main. Main's own `deep-list`, `inbox`, `package-processes` and the 60 Hz half of `hosted-terminals`
   don't finish on this Mac either.
-- **The committed WebAssembly was not rebuilt**, but for the formula module. No check compares the other modules with a
-  rebuild.
-- **Four tests have no verdict on this Mac.** `tests/acceptance/427/paths-picks-redraft` shows a real window, and the
-  screen has been locked. Its two parts that need none were asked by hand: they pass here and on main, with the same
-  fourteen pictures. `denied-ceiling` and `bubblewrap` of the supervisor and the second half of `4289/ac2-spin` run on
-  Linux only.
+- **The committed WebAssembly was not rebuilt**, but for the formula module, the fit tool's physics and the web player.
+  No check compares the other modules with a rebuild.
+- **No test is left without a verdict.** `tests/acceptance/427/paths-picks-redraft` shows a real window. It ran once
+  the screen was unlocked, and passes. `denied-ceiling` and `bubblewrap` of the supervisor and the second half of
+  `4289/ac2-spin` run on Linux only. They ran on this Mac's Linux machine (Ubuntu 26.04, Linux 7.0), in a folder of
+  their own and with a helper built from this code: all three pass, `denied-ceiling` 1 of 1, `bubblewrap` 17 of 17 and
+  the half of `4289/ac2-spin` 1 of 1. One test of `bubblewrap`, the folder one of #6021, passes there only with GNU's
+  `mkdir` first on the path. Ubuntu 26.04's own `mkdir` asks whether the folder is there and never asks the kernel for
+  it, so the sandbox has nothing to refuse and the test waits for a refusal in vain. The sandbox's code is main's.
 
 **Not read in search of folds**
 
