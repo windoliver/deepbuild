@@ -811,11 +811,12 @@ impl Renderer {
                 return;
             }
         };
-        let uses = Uses {
+        let mut uses = Uses {
             sheet: placed.iter().any(|p| p.inst.flags & I_SHEET != 0),
             media: media.count() > 0,
             ..Uses::of(solids.iter().map(|(s, _)| *s).zip(&mats), asked.planted)
         };
+        uses.coat_glow &= !self.planted.final_emission_outside_coat;
         let env = scene.sky.as_ref().and_then(|s| s.environment.as_ref());
         let cube = self.env.cube.as_ref().filter(|_| env.is_some());
         let sky = scene.sky.as_ref();

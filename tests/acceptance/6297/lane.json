@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file builds deep-show with cargo into this checkout's target/ and runs it; ac1 and ac2 read the CPU time and the peak memory of its exports", "slow": ["ac1-frame-cost.test.ts"] }
