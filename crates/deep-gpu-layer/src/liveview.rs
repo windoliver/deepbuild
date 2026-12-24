@@ -786,7 +786,8 @@ impl View {
         let test = self.test.bytes();
         #[cfg(not(feature = "test-meter"))]
         let test = Some(0);
-        Some(self.slot_bytes? + scene? + low? + history? + test? + core)
+        let ops = self.ops.bytes(device);
+        Some(self.slot_bytes? + scene? + low? + history? + test? + core + ops?)
     }
 
     fn measure_scene(&self, device: &Device, look: &Look3) -> Option<u64> {
