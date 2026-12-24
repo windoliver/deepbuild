@@ -1161,6 +1161,7 @@ fn a_whole_trail_drawn_with_reduced_motion_first_is_whole_without_it() {
     let carried = under("band", dot("dot", [20.0, 100.0]));
     let carried = vec![band(json!({"drift": [120, 0]})), trail, carried];
     let carried = page("Carried", carried);
+    let carried = sliding(carried, "items/dot/at/pos/1", [100.0, 160.0]);
     let last_drawn = |reduced: &[bool]| {
         let mut pages = Pages::open("other_times_reduced");
         pages.shown(&carried);
