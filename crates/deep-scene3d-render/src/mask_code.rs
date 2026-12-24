@@ -12,6 +12,7 @@ const PATTERNS: u32 = 1 << (LEVEL_SHIFT - PATTERN_SHIFT);
 const RANKS: u32 = 1 << 20;
 
 const ALPHA_CUTS_NOTHING: u32 = 1 << 9;
+const BESIDE_ANOTHER_LEVEL: u32 = 1 << 20;
 pub(crate) const LOBES_SHIFT: u32 = 10;
 const OFF_THE_FINEST_SHIFT: u32 = 21;
 const HALF_BITS_DROPPED: u32 = 4;
@@ -36,7 +37,7 @@ pub(crate) fn over_rank(rank: u32, s: &Solid) -> u32 {
 }
 
 pub(crate) fn off_the_finest(s: &Solid) -> f64 {
-    s.inset * largest_scale(&s.model)
+    s.inset.m * largest_scale(&s.model)
 }
 
 pub(crate) fn beside_the_tables(s: &Solid) -> u32 {
@@ -46,5 +47,10 @@ pub(crate) fn beside_the_tables(s: &Solid) -> u32 {
     });
     let off = half_bits(OFF_UNITS_PER_M * off_the_finest(s)) >> HALF_BITS_DROPPED;
     let cuts = if see_through { ALPHA_CUTS_NOTHING } else { 0 };
-    off << OFF_THE_FINEST_SHIFT | cuts
+    let beside = if s.inset.beside_another_level {
+        BESIDE_ANOTHER_LEVEL
+    } else {
+        0
+    };
+    off << OFF_THE_FINEST_SHIFT | beside | cuts
 }

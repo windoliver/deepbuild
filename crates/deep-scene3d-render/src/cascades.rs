@@ -20,6 +20,12 @@ pub(super) struct Cascaded {
     pub(super) size: u32,
 }
 
+pub(super) fn last_goes_on_past_its_end(scene: &Scene) -> bool {
+    let ends_by_itself = (scene.sun.as_ref()).is_some_and(|sun| sun.cascades.far.is_none());
+    let mut solids = scene.layers.iter().flat_map(|l| &l.solids);
+    ends_by_itself && solids.any(|s| s.receive_shadow && !s.cast_shadow)
+}
+
 pub(super) fn cascade_stub(d: &deep_gpu::counted::Wgpu) -> wgpu::TextureView {
     texture2d(
         d,

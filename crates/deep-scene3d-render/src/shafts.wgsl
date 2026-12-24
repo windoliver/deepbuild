@@ -24,12 +24,12 @@ fn shaft_seen(k: u32, p: vec3<f32>) -> f32 {
     if li.pos.w < 0.5 {
         let d = dot(p - lights.view.xyz, lights.forward.xyz);
         for (var i = 0u; i < lights.count.w; i++) {
-            if d <= lights.splits[i] {
+            if cascade_holds(i, d) {
                 let t = cascade_tap(i, p);
-                if !inside_map(t) {
+                if !inside_cascade(t) {
                     return 1.0;
                 }
-                return textureSampleCompareLevel(shadow_map, shadow_cmp, t.uv, i32(i), t.z - SUN_BIAS_STEPS * SHADOW_STEP);
+                return textureSampleCompareLevel(shadow_map, shadow_cmp, t.uv, i32(i), min(t.z, 1.0) - SUN_BIAS_STEPS * SHADOW_STEP);
             }
         }
         return 1.0;

@@ -1,3 +1,15 @@
+fn cascade_holds(i: u32, d: f32) -> bool {
+    return d <= lights.splits[i] || (goes_on_past_its_end() && i + 1u == lights.count.w);
+}
+
+fn goes_on_past_its_end() -> bool {
+    return lights.fill_view.w > 0.5;
+}
+
+fn inside_cascade(t: Tap) -> bool {
+    return inside_map(Tap(t.uv, select(t.z, 0.0, goes_on_past_its_end()), t.layer));
+}
+
 fn receiver_depth_per_texel(i: u32, n: vec3<f32>, size: f32) -> vec2<f32> {
     let m = lights.cascades[i];
     let t1 = normalize(cross(n, select(vec3<f32>(1.0, 0.0, 0.0), vec3<f32>(0.0, 1.0, 0.0), abs(n.x) > 0.7)));
@@ -31,7 +43,7 @@ fn castano_weight(k: i32, f: f32) -> f32 {
 fn plane_lit(i: u32, t: Tap, g: vec2<f32>, k: vec2<i32>, size: f32) -> f32 {
     let held = textureLoad(shadow_map, clamp(k, vec2<i32>(0), vec2<i32>(i32(size) - 1)), i32(i), 0);
     let z = t.z - SUN_BIAS_STEPS * SHADOW_STEP + dot(g, vec2<f32>(k) + 0.5 - t.uv * size);
-    return select(0.0, 1.0, z <= held);
+    return select(0.0, 1.0, min(z, 1.0) <= held);
 }
 
 fn plane_bilinear(i: u32, t: Tap, g: vec2<f32>, uv: vec2<f32>, size: f32) -> f32 {

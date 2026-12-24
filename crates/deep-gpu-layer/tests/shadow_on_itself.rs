@@ -19,6 +19,7 @@ const NEAR_CAMERA: f64 = 4.5;
 const FRAMES_OF_A_FILM: usize = 6;
 const FEW_PIXELS_ALONG_AN_EDGE: usize = 30;
 const SHADOW_MARCHED_ON_THE_ROCKS_FORMULA_FROM_THE_NEAR_CAMERA: f64 = 12.4;
+const A_THIRD_OF_THE_FLOORS_LIGHT: f64 = 0.05;
 
 #[derive(Clone)]
 struct Scene {
@@ -1134,15 +1135,17 @@ fn traced_with(samples: u32) -> Value {
 fn a_box_whose_sides_share_their_corners_is_dark_on_the_sides_turned_from_the_sun() {
     let dir = folder("shared-corners");
     let half = [0.6, 0.4, 0.5];
-    let shared = written(&dir, box_of_eight_corners(half));
+    let of_quads = |across| written(&dir, box_sharing_corners(half, across));
+    let [one_a_side, four_a_side] = [1, 2].map(of_quads);
     let flat = block(half.map(|side| 2.0 * side), [0.0; 3], 0.0);
     let views = [
-        ([-20, 40, 0], [-20, -100, 0]),
-        ([30, 70, 0], [-60, 200, 0]),
-        ([10, 25, 0], [-50, 30, 0]),
+        (&one_a_side, [-20, 40, 0], [-20, -100, 0]),
+        (&one_a_side, [30, 70, 0], [-60, 200, 0]),
+        (&one_a_side, [10, 25, 0], [-50, 30, 0]),
+        (&four_a_side, [62, -35, 0], [-8, 65, 0]),
     ];
-    let pairs = views.map(|(turned, sun)| {
-        let shared = mesh_scene(&dir, &shared, 6.0, 1);
+    let pairs = views.map(|(shared, turned, sun)| {
+        let shared = mesh_scene(&dir, shared, 6.0, 1);
         let mut with_a_normal_a_side = shared.clone();
         for part in ["kind", "params"] {
             with_a_normal_a_side.doc["items"]["solid0"][part] = flat[part].clone();
@@ -1161,9 +1164,68 @@ fn a_box_whose_sides_share_their_corners_is_dark_on_the_sides_turned_from_the_su
         (frames.iter().map(lit_where_it_should_be_dark)).collect::<Vec<usize>>()
     });
     let _ = std::fs::remove_dir_all(&dir);
+    let few_in_each = |views: &Vec<usize>| {
+        let [turned_well_away, five_degrees_away] = [150, 500];
+        views[..3].iter().all(|pixels| *pixels < turned_well_away) && views[3] < five_degrees_away
+    };
     assert!(
-        lit.iter().flatten().all(|pixels| *pixels < 150),
+        lit.iter().all(few_in_each),
         "pixels of a box's dark sides that are lit once the sides share their corners, live and in a final: {lit:?}"
+    );
+}
+
+#[test]
+fn a_shadow_goes_on_past_the_farthest_caster_on_a_floor_that_casts_none() {
+    let from_above = || {
+        let mut camera = camera([0.0, 6.0, 8.0], 40.0);
+        camera["params"]["target"] = json!([0, 0, -2]);
+        camera
+    };
+    let mut low_sun = sun();
+    low_sun["at"]["rot"] = json!([-18, 20, 0]);
+    let mut floor = block([80.0, 0.1, 80.0], [0.0, -0.05, 0.0], 0.0);
+    floor["cast_shadow"] = json!(false);
+    let mut round = ball(48);
+    round["at"]["pos"] = json!([0, 1.2, 1]);
+    let glass = json!({"kind": "material@1", "params": {"base_color": [0.9, 0.3, 0.2, 1], "roughness": 0.1, "transmission": 1, "shadow": "colored"}});
+    let policies = [
+        ("an even filter", Value::Null, false),
+        ("a wide filter", json!({"soft": {"method": "pcf"}}), false),
+        ("a soft edge", json!({"soft": {"method": "pcss"}}), false),
+        ("a tinted shadow", Value::Null, true),
+    ];
+    let pairs = policies.clone().map(|(_, policy, tinted)| {
+        let solids = [round.clone(), floor.clone()];
+        let mut whole = scene(from_above(), low_sun.clone(), &policy, &solids);
+        if tinted {
+            add(&mut whole, "glass", glass.clone());
+            whole.doc["items"]["solid0"]["material"] = json!("glass");
+        }
+        [
+            json!({"colored": tinted}),
+            json!({"colored": tinted, "shadow_far": 60}),
+        ]
+        .map(|end| with_shadow_maps(whole.clone(), &end))
+    });
+    let dir = folder("past-the-casters");
+    let frames = lit(&dir, &pairs, &json!({}));
+    let _ = std::fs::remove_dir_all(&dir);
+    let cut_short: Vec<String> = (policies.iter().zip(&frames))
+        .map(|((name, ..), frame)| {
+            let apart =
+                |(auto, whole): &(&f64, &f64)| (*auto - *whole).abs() > A_THIRD_OF_THE_FLOORS_LIGHT;
+            let pixels = (frame.shadowed.iter().zip(&frame.bare))
+                .filter(apart)
+                .count();
+            (name, pixels)
+        })
+        .filter(|(_, pixels)| *pixels > 60)
+        .map(|(name, pixels)| format!("{name}: {pixels}"))
+        .collect();
+    assert!(
+        cut_short.is_empty(),
+        "pixels of a ball's shadow that end where the farthest caster does, by {}",
+        cut_short.join(", ")
     );
 }
 

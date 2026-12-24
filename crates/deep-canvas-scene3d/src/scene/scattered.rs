@@ -1139,7 +1139,7 @@ pub(super) fn asset_scene(
                 cast_only: false,
                 receiver_sets: 0,
                 caster_sets: 0,
-                inset: 0.0,
+                inset: Default::default(),
                 cast_shadow: true,
                 receive_shadow: true,
                 emission: material.as_ref().map_or([0.0; 3], |m| m.emission),

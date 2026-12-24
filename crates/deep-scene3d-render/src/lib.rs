@@ -587,7 +587,7 @@ fn solid_record(
     // A cast-only level never shades: its surface's w carries its inset (#425).
     if s.cast_only {
         flags |= INSET;
-        surface[3] = s.inset as f32;
+        surface[3] = s.inset.m as f32;
     }
     let mut op = op::words(s);
     // Its adjust's entry in the frame's adjust table, 0 for none (#424; Object: adjust).
@@ -2842,13 +2842,10 @@ impl Renderer {
         let (lit, remade) =
             (self.fill).prepare(device, scene, &order, &records, &mut self.cluster_buffer);
         [u.fill, u.fill_view] = lit;
-        let colored = if self.colored.view().is_some() {
-            COLORED
-        } else {
-            0
-        };
+        let colored = self.colored.view().map_or(0, |_| COLORED);
         u.fill_view[1] = f32::from_bits(self.planted.colored.shader_bits() | colored);
         u.fill_view[2] = f32::from(u8::from(!self.rays.tree_nodes.is_empty()));
+        u.fill_view[3] = f32::from(u8::from(cascades::last_goes_on_past_its_end(scene)));
         self.counts.scoring_ms += ordering.elapsed().as_secs_f64() * 1e3;
         self.counts.lists_bytes = self.fill.bytes(&self.cluster_buffer);
         let [w, h] = self.internal();

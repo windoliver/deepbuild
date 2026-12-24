@@ -10,6 +10,7 @@ use deep_canvas::gauge::{Gauge, Kept, Place};
 use deep_canvas_scene3d::folds::laid_flat;
 use deep_canvas_scene3d::geom::Mesh;
 use deep_canvas_scene3d::lod::{self, Choice, Level, Lod, Proxy};
+use deep_canvas_scene3d::rounding::Finest;
 use deep_canvas_scene3d::scene::Scene;
 
 /// #1431: the proxies made (`proxy_of`'s process-wide map), a failed one counted in entries:
@@ -18,18 +19,20 @@ static PROXY_GAUGE: Gauge = Gauge::new("PROXIES", Place::Heap, 64, 64_000_000);
 
 /// The heap bytes a proxy level's mesh holds: its vertices' arrays and its indices.
 fn level_bytes(level: &Option<Level>) -> u64 {
-    level.as_ref().map_or(0, |l| {
-        let m = &l.mesh;
+    let bytes = |m: &Mesh| {
         (24 * (m.positions.len() + m.normals.len())
             + 16 * (m.uv0.len() + m.uv1.len())
             + 32 * m.tangents.len()
             + 4 * m.indices.len()) as u64
+    };
+    level.as_ref().map_or(0, |l| {
+        bytes(&l.mesh) + (l.mesh.finest.as_ref()).map_or(0, |(finest, _)| bytes(&finest.mesh))
     })
 }
 
 /// The proxy of `mesh` (keyed by `hash`) that keeps `p.ratio` of its triangles within `p.error`,
 /// made once per content key by meshoptimizer and stored by hash, never per frame.
-fn proxy_of(mesh: &Mesh, hash: u64, p: Proxy) -> Option<Level> {
+fn proxy_of(mesh: &Arc<Mesh>, hash: u64, extent: f64, p: Proxy) -> Option<Level> {
     type Key = (u64, u64, u64);
     // cache: entries 64, bytes 64_000_000
     static PROXIES: OnceLock<Mutex<Kept<Key, Option<Level>>>> = OnceLock::new();
@@ -64,15 +67,13 @@ fn proxy_of(mesh: &Mesh, hash: u64, p: Proxy) -> Option<Level> {
                 return None;
             }
             let indices = laid_flat(&mesh.positions, &mesh.normals, &mesh.indices, indices);
-            let leveled = Mesh {
-                lods: vec![(indices, f64::from(error))],
-                ..mesh.clone()
-            };
             let level_hash = hash
                 ^ 0x5052_4f58_5900_0000
                 ^ p.ratio.to_bits().rotate_left(17)
                 ^ p.error.unwrap_or(-1.0).to_bits().rotate_left(41);
-            lod::levels(&Arc::new(leveled), level_hash).pop()
+            let finest = Finest::of(mesh);
+            let level = lod::coarser(&finest, &indices, f64::from(error), extent, level_hash);
+            Some(level)
         });
     if let Ok(mut m) = made.lock() {
         m.insert(key, level.clone(), level_bytes(&level));
@@ -101,7 +102,7 @@ pub fn made(scene: &mut Scene) {
         };
         let (_, with) = made.entry(Arc::as_ptr(of)).or_insert_with(|| {
             let with = Lod {
-                proxy_mesh: proxy_of(mesh, *hash, p),
+                proxy_mesh: proxy_of(mesh, *hash, of.extent, p),
                 ..(**of).clone()
             };
             (of.clone(), Arc::new(with))

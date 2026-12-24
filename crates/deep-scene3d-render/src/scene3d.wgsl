@@ -568,10 +568,10 @@ fn mesh_vs(
 
 // A vertex's packed sRGB color (#224) in linear RGB, w 1; zero where it has none.
 fn tint_of(w: f32) -> vec4<f32> {
-    if w < 0.0 {
+    if abs(w) < 1.0 {
         return vec4<f32>(0.0);
     }
-    let c = u32(w);
+    let c = u32(abs(w)) - 1u;
     let srgb = vec3<f32>(f32((c >> 16u) & 255u), f32((c >> 8u) & 255u), f32(c & 255u)) / 255.0;
     return vec4<f32>(srgb_decode(srgb), 1.0);
 }
@@ -642,7 +642,7 @@ fn mesh_out(p: vec3<f32>, n4: vec4<f32>, e: Element, uv: vec4<f32>, tangent: vec
         out.pos.z = out.pos.z * select(1.0 - k, 1.0 + k, frame.px.w > 0.5);
     }
     out.normal = cof;
-    out.object_n = vec4<f32>(n, from_eye_along(cof, world));
+    out.object_n = vec4<f32>(n, plane_offset(cof, world, n4.w < 0.0));
     out.pick = pick;
     out.world = world;
     out.flags = flags;
@@ -1540,7 +1540,7 @@ fn cascade_lit(i: u32, place: vec3<f32>, n: vec3<f32>, curved: bool, px: vec2<f3
     // face beside a kept edge isn't shadowed (#424).
     let p = world + select(frame.light.xyz, n * 1.5, curved) * lights.texels[i];
     let t = cascade_tap(i, p);
-    if !inside_map(t) {
+    if !inside_cascade(t) {
         return 1.0;
     }
     let size = f32(textureDimensions(shadow_map).x);
@@ -1550,7 +1550,7 @@ fn cascade_lit(i: u32, place: vec3<f32>, n: vec3<f32>, curved: bool, px: vec2<f3
     if !curved {
         return receiver_plane_filter(i, t, n, size, !CLEAR_CUT && lights.soft.x > 0.5);
     }
-    let z = t.z - SUN_BIAS_STEPS * SHADOW_STEP;
+    let z = min(t.z, 1.0) - SUN_BIAS_STEPS * SHADOW_STEP;
     if !CLEAR_CUT && lights.soft.x > 0.5 {
         return castano(shadow_map, t.uv, z, i32(i), size);
     }
@@ -1585,7 +1585,7 @@ fn cascade_pcss(i: u32, p: vec3<f32>, n: vec3<f32>, t: Tap, size: f32, px: vec2<
         let at = clamp(vec2<i32>(q.uv * size), vec2<i32>(0), vec2<i32>(i32(size) - 1));
         let d = textureLoad(shadow_map, at, i, 0);
         let z = select(t.z + dot(g, vec2<f32>(at) + 0.5 - t.uv * size), q.z, curved);
-        if d < z - SUN_BIAS_STEPS * SHADOW_STEP {
+        if d < min(z, 1.0) - SUN_BIAS_STEPS * SHADOW_STEP {
             sum += z - d;
             found += 1.0;
         }
@@ -1602,12 +1602,12 @@ fn cascade_pcss(i: u32, p: vec3<f32>, n: vec3<f32>, t: Tap, size: f32, px: vec2<
     for (var j = 0u; j < count; j++) {
         let v = vogel(j, count, turn) * radius;
         let q = cascade_tap(i, on_plane(p, b[0] * v.x + b[1] * v.y, n, ray));
-        if !inside_map(q) {
+        if !inside_cascade(q) {
             lit += 1.0;
             continue;
         }
         if curved {
-            lit += textureSampleCompareLevel(shadow_map, shadow_cmp, q.uv, q.layer, q.z - SUN_BIAS_STEPS * SHADOW_STEP);
+            lit += textureSampleCompareLevel(shadow_map, shadow_cmp, q.uv, q.layer, min(q.z, 1.0) - SUN_BIAS_STEPS * SHADOW_STEP);
         } else {
             lit += plane_bilinear(i, t, g, q.uv, size);
         }
@@ -1623,21 +1623,21 @@ fn ies_at(layer: u32, axis: vec3<f32>, right: vec3<f32>, up: vec3<f32>, w: vec3<
 }
 
 // The key sun's visibility at `world` (#422): the cascade its view depth falls in, blended with
-// the next across the last tenth of its range when fade is on; 1 past the last cascade.
+// the next across the last tenth of its range when fade is on; past the last, by `cascade_holds`.
 // The thickness the key sun's cascades measure at `world` (#481): its distance along the light
 // past the first surface the cascade holding it keeps; −1 outside every cascade.
 fn sun_thickness(world: vec3<f32>) -> f32 {
     let d = dot(world - lights.view.xyz, lights.forward.xyz);
     for (var i = 0u; i < lights.count.w; i++) {
-        if d <= lights.splits[i] {
+        if cascade_holds(i, d) {
             let t = cascade_tap(i, world);
-            if !inside_map(t) {
+            if !inside_cascade(t) {
                 return -1.0;
             }
             let size = textureDimensions(shadow_map);
             let at = min(vec2<u32>(t.uv * vec2<f32>(size)), size - vec2<u32>(1u));
             let first = textureLoad(shadow_map, at, i32(i), 0);
-            return max(t.z - first, 0.0) * lights.depths[i];
+            return max(min(t.z, 1.0) - first, 0.0) * lights.depths[i];
         }
     }
     return -1.0;
@@ -1651,18 +1651,18 @@ fn lit_share(world: vec3<f32>, n: vec3<f32>, curved: bool, px: vec2<f32>) -> f32
     let d = dot(world - lights.view.xyz, lights.forward.xyz);
     for (var i = 0u; i < count; i++) {
         let far = lights.splits[i];
-        if d <= far {
+        if cascade_holds(i, d) {
             let lit = cascade_lit(i, world, n, curved, px);
             let near = select(0.0, lights.splits[max(i, 1u) - 1u], i > 0u);
             let edge = far - 0.1 * (far - near);
             // A terrain plate's horizon fades in over the last cascade's far tenth (#1381).
             let last = i + 1u == count;
             if (lights.forward.w > 0.5 || (far_on && last)) && d > edge {
-                var next = far_sun;
+                var next = far_sun * select(1.0, lit, goes_on_past_its_end());
                 if !last {
                     next = cascade_lit(i + 1u, world, n, curved, px);
                 }
-                return mix(lit, next, (d - edge) / max(far - edge, 1e-6));
+                return mix(lit, next, saturate((d - edge) / max(far - edge, 1e-6)));
             }
             return lit;
         }

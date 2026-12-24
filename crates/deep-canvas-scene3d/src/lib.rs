@@ -81,6 +81,7 @@ pub mod reading;
 mod recess;
 mod refresh;
 pub mod rest;
+pub mod rounding;
 pub mod samples;
 pub mod scene;
 pub mod sets;

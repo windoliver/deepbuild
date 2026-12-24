@@ -144,20 +144,34 @@ pub fn coin_with_a_bevel() -> (Vec<[f64; 3]>, Vec<[usize; 3]>) {
     (points, faces.collect())
 }
 
-pub fn box_of_eight_corners(half: [f64; 3]) -> (Vec<[f64; 3]>, Vec<[usize; 3]>) {
-    let corner = |k: usize| [0, 1, 2].map(|axis| half[axis] * [-1.0, 1.0][k >> axis & 1]);
-    let sides = [
-        [0, 2, 3, 1],
-        [4, 5, 7, 6],
-        [0, 1, 5, 4],
-        [2, 6, 7, 3],
-        [0, 4, 6, 2],
-        [1, 3, 7, 5],
-    ];
-    let faces = sides
-        .iter()
-        .flat_map(|[a, b, c, d]| [[*a, *b, *c], [*a, *c, *d]]);
-    ((0..8).map(corner).collect(), faces.collect())
+pub fn box_sharing_corners(half: [f64; 3], across: usize) -> (Vec<[f64; 3]>, Vec<[usize; 3]>) {
+    let mut points: Vec<[f64; 3]> = Vec::new();
+    let mut at = |place: [f64; 3]| {
+        points.iter().position(|p| *p == place).unwrap_or_else(|| {
+            points.push(place);
+            points.len() - 1
+        })
+    };
+    let mut faces = Vec::new();
+    for side in 0..6 {
+        let axes = [0, 1, 2].map(|k| (side / 2 + k) % 3);
+        for cell in 0..across * across {
+            let mut quad = [[0, 0], [1, 0], [1, 1], [0, 1]].map(|[x, y]| {
+                let steps = [side % 2 * across, cell % across + x, cell / across + y];
+                let mut place = [0.0; 3];
+                for (axis, step) in axes.into_iter().zip(steps) {
+                    place[axis] = half[axis] * (2.0 * step as f64 / across as f64 - 1.0);
+                }
+                at(place)
+            });
+            if side % 2 == 0 {
+                quad.reverse();
+            }
+            let [a, b, c, d] = quad;
+            faces.extend([[a, b, c], [a, c, d]]);
+        }
+    }
+    (points, faces)
 }
 
 fn kept(dir: &Path, bytes: &[u8], kind: &str) -> String {

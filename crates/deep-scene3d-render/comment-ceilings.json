@@ -47,7 +47,7 @@
   "crates/deep-scene3d-render/src/local_tone.wgsl": 40,
   "crates/deep-scene3d-render/src/maps.rs": 60,
   "crates/deep-scene3d-render/src/mask_dump.wgsl": 2,
-  "crates/deep-scene3d-render/src/mesh.rs": 26,
+  "crates/deep-scene3d-render/src/mesh.rs": 25,
   "crates/deep-scene3d-render/src/mirror.rs": 34,
   "crates/deep-scene3d-render/src/mirror.wgsl": 8,
   "crates/deep-scene3d-render/src/module.rs": 102,

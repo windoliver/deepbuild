@@ -213,14 +213,14 @@ fn v3(v: u32, at: u32) -> vec3<f32> {
 }
 
 fn srgb_word(w: f32) -> vec3<f32> {
-    let u = u32(w);
+    let u = u32(abs(w)) - 1u;
     let c = vec3<f32>(f32((u >> 16u) & 255u), f32((u >> 8u) & 255u), f32(u & 255u)) / 255.0;
     return select(pow((c + 0.055) / 1.055, vec3<f32>(2.4)), c / 12.92, c <= vec3<f32>(0.04045));
 }
 
 fn vertex_tint(row: Inst, corners: vec3<u32>, w: vec3<f32>) -> vec4<f32> {
     let a = verts[corners.x * FLOATS + 6u];
-    if a < 0.0 || (hit_mapped(row) && verts[corners.x * FLOATS + 14u] != 0.0) {
+    if abs(a) < 1.0 || (hit_mapped(row) && verts[corners.x * FLOATS + 14u] != 0.0) {
         return vec4<f32>(0.0);
     }
     return vec4<f32>(srgb_word(a) * w.x + srgb_word(verts[corners.y * FLOATS + 6u]) * w.y + srgb_word(verts[corners.z * FLOATS + 6u]) * w.z, 1.0);
@@ -367,11 +367,6 @@ fn up_to_plane(p: vec3<f32>, at: vec3<f32>, n: vec3<f32>, side: f32) -> vec3<f32
     return n * (min(side * dot(p - at, n), 0.0) * -side / max(dot(n, n), 1e-12));
 }
 
-fn leaning(n: vec3<f32>, face: vec3<f32>) -> f32 {
-    let along = dot(n, face);
-    return 1.0 - along * along / max(dot(n, n), 1e-12);
-}
-
 fn geometry(h: Hit, ray: Ray) -> Geo {
     let row = insts[h.inst];
     let a = vertex_at(row, h.prim, 0u);
@@ -396,11 +391,11 @@ fn geometry(h: Hit, ray: Ray) -> Geo {
     if dot(g.ns, g.ng) < 0.0 {
         g.ns = -g.ns;
     }
-    if any(na != nb) || any(nb != nc) {
+    let sharp = min(verts[a * FLOATS + 6u], min(verts[b * FLOATS + 6u], verts[c * FLOATS + 6u])) < 0.0;
+    if !sharp && (any(na != nb) || any(nb != nc)) {
         let side = select(-1.0, 1.0, dot(g.ng, ray.d) <= 0.0) * select(-1.0, 1.0, dot(n_o, ng_o) >= 0.0);
         let rise = up_to_plane(po, pa, na, side) * w.x + up_to_plane(po, pb, nb, side) * w.y + up_to_plane(po, pc, nc, side) * w.z;
-        let leans = vec3<f32>(leaning(na, face), leaning(nb, face), leaning(nc, face));
-        g.rise = h.o2w * vec4<f32>(rise * as_round_as_its_normals_say(dot(w, leans)), 0.0);
+        g.rise = h.o2w * vec4<f32>(rise, 0.0);
         let off_the_finest = mats[row.mat].sss_r.w;
         if off_the_finest > 0.0 {
             g.rise *= min(off_the_finest / max(length(g.rise), 1e-9), 1.0);

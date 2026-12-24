@@ -106,7 +106,7 @@ pub struct Solid {
     /// It draws only in the shadow passes: a level the light's projection chose (#425).
     pub cast_only: bool,
     /// How far its level is off the finest, in its own m; a cast-only one is drawn that far inside.
-    pub inset: f64,
+    pub inset: crate::lod::Inset,
     /// The material operator its material names (#429), which shades it per pixel.
     pub op: Option<SolidOp>,
     /// Whether the scene's cutaway reaches it (#424).
@@ -1624,7 +1624,7 @@ fn evaluate_one(
                         cast_only: false,
                         receiver_sets: 0,
                         caster_sets: 0,
-                        inset: 0.0,
+                        inset: Default::default(),
                         cast_shadow: casts(item, &material),
                         receive_shadow: shadows(item, "receive_shadow"),
                         material: material.map(Arc::new),
@@ -1740,7 +1740,7 @@ fn evaluate_one(
                             cast_only: false,
                             receiver_sets: 0,
                             caster_sets: 0,
-                            inset: 0.0,
+                            inset: Default::default(),
                             cast_shadow: casts(item, &material),
                             receive_shadow: shadows(item, "receive_shadow"),
                             material: material.map(Arc::new),
@@ -1857,7 +1857,7 @@ fn evaluate_one(
                             cast_only: false,
                             receiver_sets: 0,
                             caster_sets: 0,
-                            inset: 0.0,
+                            inset: Default::default(),
                             cast_shadow: casts(holder, &material),
                             receive_shadow: shadows(item, "receive_shadow"),
                             material: material.map(Arc::new),

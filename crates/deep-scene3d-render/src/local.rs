@@ -153,7 +153,7 @@ pub fn hash_caster(s: &Solid, h: &mut impl Hasher) {
         v.to_bits().hash(h);
     }
     s.mask.map(|m| (m.level, m.lower, m.pair)).hash(h);
-    (s.cast_only, s.inset.to_bits(), s.cut).hash(h);
+    (s.cast_only, s.inset.m.to_bits(), s.cut).hash(h);
     if let Some(m) = &s.material {
         (m.alpha_mode as u8, m.lobes.transmission > 0.0, m.casts).hash(h);
         if m.alpha_mode == AlphaMode::Mask {

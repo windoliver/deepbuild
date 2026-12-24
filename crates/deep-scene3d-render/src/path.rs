@@ -67,7 +67,6 @@ const SOURCES: [&str; 22] = [
     include_str!("path_slabs.wgsl"),
     include_str!("thin_film.wgsl"),
     include_str!("path.wgsl"),
-    include_str!("round.wgsl"),
     include_str!("path_ids.wgsl"),
     include_str!("path_aov.wgsl"),
     include_str!("path_media.wgsl"),

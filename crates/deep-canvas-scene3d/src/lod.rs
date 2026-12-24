@@ -10,6 +10,7 @@ use deep_canvas::ops;
 use serde_json::Value;
 
 use crate::geom::{Mesh, V3};
+use crate::rounding::Finest;
 use crate::scene::{matmul, Affine3, Camera, Motion, Refused, Scene, Shape, Solid};
 
 /// The blend's buckets: inside a margin the less detailed band keeps `level` of every `OF`
@@ -121,6 +122,12 @@ pub struct Mask {
     pub level: u32,
     pub lower: bool,
     pub pair: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Inset {
+    pub m: f64,
+    pub beside_another_level: bool,
 }
 
 /// An item's `lod` field (`{bands: [{below_px, show, params}], margin = 0.1}`), or none.
@@ -417,14 +424,16 @@ pub fn resolve(scene: &mut Scene, choices: &[Choice]) {
             let halves: Vec<Option<Solid>> = (c.bands.iter())
                 .map(|show| drawn(&camera, &s, &lod, *show, c.level))
                 .collect();
-            let farthest_off = match (&c.bands[..], &halves[..]) {
-                ([_], [Some(whole)]) => whole.inset,
+            let beside_another_level = match (&c.bands[..], &halves[..]) {
                 ([Show::Full | Show::Proxy, Show::Full | Show::Proxy], [Some(a), Some(b)])
                     if a.shape != b.shape =>
                 {
-                    a.inset.max(b.inset)
+                    Some(Inset {
+                        m: a.inset.m.max(b.inset.m),
+                        beside_another_level: true,
+                    })
                 }
-                _ => 0.0,
+                _ => None,
             };
             for (k, (show, half)) in c.bands.iter().zip(halves).enumerate() {
                 let mask = c.blend.filter(|_| two).map(|level| Mask {
@@ -434,7 +443,7 @@ pub fn resolve(scene: &mut Scene, choices: &[Choice]) {
                 });
                 if let Some(mut d) = half {
                     d.mask = mask;
-                    d.inset = farthest_off;
+                    d.inset = beside_another_level.unwrap_or(d.inset);
                     // The shadow passes draw the level the light's projection chose (#425).
                     let shadow = c
                         .shadow_level
@@ -472,7 +481,7 @@ fn drawn(camera: &Camera, s: &Solid, lod: &Lod, show: Show, level: Option<usize>
                 d.mesh = Some(l.mesh.clone());
                 d.shape = Shape::Built(l.hash);
                 if lod.tile.is_none() {
-                    d.inset = l.error * lod.extent;
+                    d.inset.m = l.error * lod.extent;
                 }
             }
         }
@@ -535,31 +544,37 @@ fn proxy_level(lod: &Lod, level: Option<usize>) -> Option<&Level> {
 /// A mesh's levels as the simplify job stored them (`Mesh::lods`), each a mesh over the full
 /// one's vertices keyed by `hash`'s level, the full mesh first at error 0.
 pub fn levels(mesh: &Arc<Mesh>, hash: u64) -> Vec<Level> {
-    let mut out = vec![Level {
+    let finest = Level {
         mesh: mesh.clone(),
         hash,
         error: 0.0,
-    }];
-    for (i, (indices, error)) in mesh.lods.iter().enumerate() {
-        let mut m = Mesh {
-            positions: mesh.positions.clone(),
-            normals: mesh.normals.clone(),
-            uv0: mesh.uv0.clone(),
-            uv1: mesh.uv1.clone(),
-            tangents: mesh.tangents.clone(),
-            cycle: mesh.cycle.clone(),
-            ..Mesh::default()
-        };
-        for t in indices.as_chunks::<3>().0 {
-            m.tri(t[0], t[1], t[2], 0);
-        }
-        out.push(Level {
-            mesh: Arc::new(m),
-            hash: hash ^ ((i as u64 + 1) << 56) ^ (i as u64 + 1),
-            error: *error,
-        });
+    };
+    let shared = Finest::of(mesh);
+    let coarse = (mesh.lods.iter().zip(1u64..))
+        .map(|((i, off), k)| coarser(&shared, i, *off, mesh.lod_extent, hash ^ (k << 56) ^ k));
+    std::iter::once(finest).chain(coarse).collect()
+}
+
+pub fn coarser(finest: &Arc<Finest>, indices: &[u32], error: f64, extent: f64, hash: u64) -> Level {
+    let mesh = &finest.mesh;
+    let mut m = Mesh {
+        positions: mesh.positions.clone(),
+        normals: mesh.normals.clone(),
+        uv0: mesh.uv0.clone(),
+        uv1: mesh.uv1.clone(),
+        tangents: mesh.tangents.clone(),
+        cycle: mesh.cycle.clone(),
+        finest: Some((finest.clone(), error * extent)),
+        ..Mesh::default()
+    };
+    for t in indices.as_chunks::<3>().0 {
+        m.tri(t[0], t[1], t[2], 0);
     }
-    out
+    Level {
+        mesh: Arc::new(m),
+        hash,
+        error,
+    }
 }
 
 #[cfg(test)]
@@ -704,7 +719,7 @@ mod tests {
         change(Arc::make_mut(lod.expect("the ball's levels")));
     }
 
-    fn what_casts_and_how_far_off(level: usize, of: impl Fn(&mut Lod)) -> Vec<(bool, bool, f64)> {
+    fn what_casts_and_how_far_off(level: usize, of: impl Fn(&mut Lod)) -> Vec<(bool, f64, bool)> {
         let mut s = scene(json!({"bands": []}), json!({"class": "work_product"}));
         leveled(&mut s);
         change(&mut s, of);
@@ -713,7 +728,13 @@ mod tests {
         shadow_levels(&s, &mut choices, |_| Some(1000.0));
         resolve(&mut s, &choices);
         (s.layers[0].solids.iter().filter(|x| x.id == "ball"))
-            .map(|x| (x.cast_only, x.cast_shadow, x.inset))
+            .map(|x| {
+                let Inset {
+                    m,
+                    beside_another_level,
+                } = x.inset;
+                (x.cast_shadow && !x.cast_only, m, beside_another_level)
+            })
             .collect()
     }
 
@@ -721,9 +742,9 @@ mod tests {
     fn a_drawn_level_casts_as_it_is_drawn_and_tells_how_far_off_the_finest_it_is() {
         let as_it_is = |_: &mut Lod| {};
         let finest = what_casts_and_how_far_off(0, as_it_is);
-        assert_eq!(finest, [(false, true, 0.0)]);
+        assert_eq!(finest, [(true, 0.0, false)]);
         let coarse = what_casts_and_how_far_off(1, as_it_is);
-        assert_eq!(coarse, [(false, true, 0.2)]);
+        assert_eq!(coarse, [(true, 0.2, false)]);
         let proxy = what_casts_and_how_far_off(0, |lod| {
             lod.bands = vec![(4000.0, Show::Proxy)];
             lod.proxy = Some(Proxy {
@@ -731,7 +752,7 @@ mod tests {
                 error: None,
             });
         });
-        assert_eq!(proxy, [(false, true, 0.2)]);
+        assert_eq!(proxy, [(true, 0.2, false)]);
         let blended_with = |level: usize, other: Show| {
             what_casts_and_how_far_off(level, |lod| {
                 lod.bands = vec![(66.0, other)];
@@ -742,11 +763,12 @@ mod tests {
                 });
             })
         };
-        assert_eq!(blended_with(0, Show::Proxy), [(false, true, 0.2); 2]);
-        assert_eq!(blended_with(1, Show::Proxy), [(false, true, 0.0); 2]);
-        assert_eq!(blended_with(1, Show::Box), [(false, true, 0.0); 2]);
+        assert_eq!(blended_with(0, Show::Proxy), [(true, 0.2, true); 2]);
+        assert_eq!(blended_with(1, Show::Proxy), [(true, 0.2, false); 2]);
+        let (level, boxed) = ((true, 0.2, false), (true, 0.0, false));
+        assert_eq!(blended_with(1, Show::Box), [level, boxed]);
         let tile_of_a_terrain = what_casts_and_how_far_off(1, |lod| lod.tile = Some([0, 0]));
-        assert_eq!(tile_of_a_terrain, [(false, true, 0.0)]);
+        assert_eq!(tile_of_a_terrain, [(true, 0.0, false)]);
     }
 
     #[test]
@@ -808,9 +830,9 @@ mod tests {
             Some(mesh.triangles() / 2)
         );
         assert!(
-            (caster.inset - 0.2).abs() < 1e-12,
+            (caster.inset.m - 0.2).abs() < 1e-12,
             "inset by its error, {}",
-            caster.inset
+            caster.inset.m
         );
         assert_eq!(
             seen.mesh.as_ref().map(|m| m.triangles()),
