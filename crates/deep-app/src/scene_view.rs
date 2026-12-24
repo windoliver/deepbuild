@@ -23,7 +23,7 @@ use deep_canvas_motion::program::{Program, State};
 use deep_canvas_scene3d::contributed::Fills;
 use deep_canvas_scene3d::dress::Dressed;
 use deep_canvas_scene3d::light::Texels;
-use deep_canvas_scene3d::scene::{Assets, Labels, Scene};
+use deep_canvas_scene3d::scene::{Assets, Camera, Labels, Scene};
 use deep_effects_render::drawn::{frame3, Frame3, Post3};
 use deep_effects_render::frame::{Effects, Shared as Post};
 use deep_effects_render::scene::{staged, Staged};
@@ -154,6 +154,7 @@ struct Told {
     took: Duration,
     /// Why the view draws nothing.
     reason: Option<Reason>,
+    camera: Option<Camera>,
     items: Option<painter::Overlay>,
     views: Vec<hosted::Laid>,
     #[cfg(feature = "canvas-fixture")]
@@ -174,6 +175,7 @@ pub struct SceneView {
     asked: Rc<Cell<u64>>,
     room: [u32; 2],
     fresh: bool,
+    steered: u64,
     pub(crate) caught_up: bool,
     items: Vec<Arc<RenderImage>>,
     wake_at: Option<(i64, Task<()>)>,
@@ -203,6 +205,7 @@ impl SceneView {
             asked: Rc::default(),
             room: [0, 0],
             fresh: false,
+            steered: 0,
             caught_up: true,
             items: Vec::new(),
             wake_at: None,
@@ -246,8 +249,11 @@ impl SceneView {
     }
 
     fn ask(&mut self, t: i64, room: [u32; 2]) {
-        (self.fresh, self.room) = (false, room);
         self.asked.set(self.asked.get() + 1);
+        if self.fresh {
+            self.steered = self.asked.get();
+        }
+        (self.fresh, self.room) = (false, room);
         let offsets = self.session.offsets;
         let _ = self.asks.send(Ask::Frame { t, room, offsets });
     }
@@ -275,6 +281,10 @@ impl SceneView {
 
     pub fn shown_t(&self) -> Option<i64> {
         lock(&self.told).t
+    }
+
+    pub fn camera(&self) -> Option<Camera> {
+        lock(&self.told).camera.clone()
     }
 
     pub fn draws_items(&self) -> bool {
@@ -334,7 +344,8 @@ impl SceneView {
             false => told.asked_t != Some(t),
         };
         let due = self.fresh || room != self.room || stale;
-        self.caught_up |= !due && !under_way && shown == Some(told.drawn);
+        let steered = !self.fresh && told.answered >= self.steered;
+        self.caught_up |= steered && shown >= Some(told.drawn);
         if due && !under_way {
             self.ask(t, room);
         }
@@ -819,15 +830,17 @@ fn render(
                 state.valid_until
             };
             let until = until.filter(|v| within_the_transport(&held.program, *v) == *v);
-            Ok((drawn.map(|d| (d.frame, d.size, t)), until, (items, laid)))
+            let seen = next.0.camera.clone();
+            let drawn = drawn.map(|d| (d.frame, d.size, t, seen));
+            Ok((drawn, until, (items, laid)))
         });
         let mut told = lock(&told);
         told.answered += 1;
         told.took = started.elapsed();
         match drawn {
             Ok((drawn, valid_until, (items, laid))) => {
-                if let Some((frame, size, drawn_t)) = drawn {
-                    (told.drawn, told.size) = (frame, size);
+                if let Some((frame, size, drawn_t, seen)) = drawn {
+                    (told.drawn, told.size, told.camera) = (frame, size, Some(seen));
                     (told.t, told.asked_t) = (Some(drawn_t), Some(t));
                     (told.items, told.views) = (items, laid);
                 }

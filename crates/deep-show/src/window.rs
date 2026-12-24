@@ -490,8 +490,7 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
                 false => Value::Object(stamped.clone()),
             };
             hub.settle_camera(&panel_id, t);
-            let viewed = hub.scopes.get(&panel_id).filter(|s| s.scope.moved());
-            if let Some(pose) = viewed.map(|s| s.scope.pose()) {
+            if let Some(pose) = hub.turned_pose(&panel_id, &live, t) {
                 deep_canvas_scene3d::follow::posed(&mut live, &pose);
             }
             hub.lens_into(&panel_id, &mut live, t);
