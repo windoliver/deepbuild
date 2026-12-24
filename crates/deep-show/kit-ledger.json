@@ -375,7 +375,7 @@
   },
   "text": {
     "version": "1.0.0",
-    "digest": "99d7fa9d2b19eb54c6aa6e5386c05bed652703ec2b08008dbad34248a1acf51e",
+    "digest": "1502d7ab23bc96adf289759c6f4b4440c1b42227fbc091f570a24dac6a9ec910",
     "verdict": "PASS",
     "parts": {
       "fixtures": "PASS",

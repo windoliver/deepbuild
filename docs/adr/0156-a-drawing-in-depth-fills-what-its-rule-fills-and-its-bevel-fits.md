@@ -1,4 +1,4 @@
-# 0153: A drawing in depth fills what its rule fills, and its bevel fits
+# 0156: A drawing in depth fills what its rule fills, and its bevel fits
 
 Status: accepted (#6326, found while drawing a road sign).
 
