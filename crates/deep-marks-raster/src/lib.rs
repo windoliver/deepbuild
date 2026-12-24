@@ -245,6 +245,12 @@ impl Drawn {
         let [dw, dh] = self.frame.size;
         (f64::from(size[0]) / dw).min(f64::from(size[1]) / dh)
     }
+
+    pub fn over(&self, under: scene::Layer) -> Drawn {
+        let mut drawn = self.part(self.view, true, true);
+        drawn.frame.layers.insert(0, under);
+        drawn
+    }
 }
 
 /// A snapshot's table of visible items: each item whose box, scaled into the snapshot's pixels,

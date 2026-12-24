@@ -6,7 +6,7 @@
   "crates/deep-canvas-marks/src/arrays.rs": 23,
   "crates/deep-canvas-marks/src/atlas.rs": 158,
   "crates/deep-canvas-marks/src/axes3d.rs": 48,
-  "crates/deep-canvas-marks/src/boil.rs": 22,
+  "crates/deep-canvas-marks/src/boil.rs": 13,
   "crates/deep-canvas-marks/src/build.rs": 14,
   "crates/deep-canvas-marks/src/check.rs": 61,
   "crates/deep-canvas-marks/src/code.rs": 53,
