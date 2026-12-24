@@ -229,14 +229,30 @@ pub(super) fn is_camera(item: &Value) -> bool {
 }
 
 pub(super) fn item_of(name: &str) -> &str {
-    let mut sections = ["items/", "assemblies/"].into_iter();
+    let mut sections = ["items/", "assemblies/", "data/"].into_iter();
     let own = sections.find_map(|section| name.strip_prefix(section));
     let own = own.unwrap_or(name);
     own.split(['#', '/']).next().unwrap_or(own)
 }
 
+pub(super) const MOVERS: [(&str, &str); 4] = [
+    ("constraints", "owner"),
+    ("drivers", "target"),
+    ("placements", "slots"),
+    ("time_remaps", "target"),
+];
+
 pub(super) fn named<'a>(doc: &'a Value, mut left: Vec<&'a str>) -> BTreeSet<&'a str> {
     let skinned: Vec<Skinned> = skinned(doc).collect();
+    let mut moved_by: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    for (section, moved) in MOVERS {
+        for (name, by) in entries_in(doc.get(section)) {
+            for on in names(&by[moved]) {
+                moved_by.entry(item_of(on)).or_default().push(name);
+            }
+        }
+    }
+    left.push("document");
     let mut seen = BTreeSet::new();
     while let Some(id) = left.pop().map(item_of) {
         if !seen.insert(id) {
@@ -244,18 +260,17 @@ pub(super) fn named<'a>(doc: &'a Value, mut left: Vec<&'a str>) -> BTreeSet<&'a 
         }
         left.extend(id.split_once('.').map(|(writer, _)| writer));
         left.extend(names(&doc["collections"][id]["members"]));
-        left.extend(names(&doc["assemblies"][id]));
+        for section in ["assemblies", "clips"]
+            .into_iter()
+            .chain(MOVERS.map(|m| m.0))
+        {
+            left.extend(names(&doc[section][id]));
+        }
         let own = doc["items"].get(id).filter(|item| !is_camera(item));
         left.extend(own.into_iter().flat_map(names));
         let shaping = skinned.iter().filter(|skin| skin.on == id);
         left.extend(shaping.map(|skin| skin.by));
-        for (section, moved) in [("constraints", "owner"), ("drivers", "target")] {
-            for (_, by) in entries_in(doc.get(section)) {
-                if by[moved].as_str().map(item_of) == Some(id) {
-                    left.extend(names(by));
-                }
-            }
-        }
+        left.extend(moved_by.get(id).into_iter().flatten());
     }
     seen
 }
@@ -263,15 +278,22 @@ pub(super) fn named<'a>(doc: &'a Value, mut left: Vec<&'a str>) -> BTreeSet<&'a 
 pub(super) fn drawn_for(doc: &Value, of: &str) -> BTreeSet<String> {
     let owner = |part: &str| part.split('#').next().unwrap_or(part).to_string();
     let mut drawn: BTreeSet<String> = members(doc, of).iter().map(|m| owner(m)).collect();
-    for (id, item) in entries_in(doc.get("items")).filter(|(_, i)| i["kind"] == "inset@1") {
-        let face = item["params"]["face"].as_str().map(owner);
-        if drawn.contains(id) || face.as_ref().is_some_and(|on| drawn.contains(on)) {
-            drawn.insert(id.clone());
-            drawn.extend(face);
-            drawn.extend(item["params"]["view"]["through"].as_str().map(owner));
+    let items = entries_in(doc.get("items"));
+    let insets: Vec<_> = items.filter(|(_, i)| i["kind"] == "inset@1").collect();
+    loop {
+        let known = drawn.len();
+        for (id, item) in &insets {
+            let face = item["params"]["face"].as_str().map(owner);
+            if drawn.contains(*id) || face.as_ref().is_some_and(|on| drawn.contains(on)) {
+                drawn.insert(id.to_string());
+                drawn.extend(face);
+                drawn.extend(item["params"]["view"]["through"].as_str().map(owner));
+            }
+        }
+        if drawn.len() == known {
+            return drawn;
         }
     }
-    drawn
 }
 
 type Part = (Vec<V3>, Vec<[u32; 3]>);
@@ -412,11 +434,16 @@ fn shown(t: f64, array: &Value) -> i64 {
 
 fn posed_at(times: &Times, keyed: bool, arrays: &[&Value], vertices: u64) -> Vec<f64> {
     let mut wanted = vec![0.0];
+    let mut exact: Vec<f64> = times.at.iter().map(|t| t.max(0.0)).collect();
     if keyed || !arrays.is_empty() {
         let until = if keyed { f64::MAX } else { times.until };
-        let frames = (until.min(times.span) / times.step).ceil().min(1e5) as usize;
+        let until = until.min(times.span);
+        let jumps = arrays.iter().flat_map(|array| skin::jumps(array));
+        let sides = jumps.flat_map(|t| [t - 1, t]).map(|t| t as f64 / FLICKS);
+        exact.extend(sides.filter(|t| (0.0..=until).contains(t)));
+        let frames = (until / times.step).ceil().min(1e5) as usize;
         wanted.extend((0..=frames).map(|k| k as f64 * times.step));
-        wanted.extend(times.at.iter().map(|t| t.max(0.0)));
+        wanted.extend(&exact);
     }
     wanted.sort_by(f64::total_cmp);
     wanted.dedup();
@@ -437,8 +464,8 @@ fn posed_at(times: &Times, keyed: bool, arrays: &[&Value], vertices: u64) -> Vec
         wanted = turning.map(|k| wanted[k]).collect();
     }
     let room = (MOST_VERTICES_POSED / vertices.max(FEWEST_COUNTED_A_POSE)).max(1) as usize;
-    let kept = match times.at.len() <= room / 2 {
-        true => &times.at[..],
+    let kept = match exact.len() <= room / 2 {
+        true => &exact[..],
         false => &[],
     };
     let apart = wanted.len().div_ceil(room - kept.len());
@@ -474,8 +501,7 @@ pub fn bake(
     } else {
         Cow::Borrowed(doc)
     };
-    let look = Look3::read(&super::neutral_look(doc))
-        .map_err(|e| Refusal::new("bad_doc", format!("items/{id}"), e))?;
+    let look = super::look_for_places(doc);
     let unseen = |r: Refused| {
         let why = format!("{id}: its surface {of} doesn't evaluate");
         Refusal::new(r.code, r.path, why)
@@ -551,7 +577,7 @@ pub fn bake(
     // The reach over the span, padded by the farthest a vertex moves between two poses.
     let mut lo = [f64::INFINITY; 3];
     let mut hi = [f64::NEG_INFINITY; 3];
-    let mut speed: f64 = 0.0;
+    let (mut speed, mut leaps) = (0.0_f64, Vec::new());
     for (k, (t, p)) in poses.iter().enumerate() {
         for v in p {
             for i in 0..3 {
@@ -560,14 +586,21 @@ pub fn bake(
             }
         }
         if let Some((t0, p0)) = k.checked_sub(1).map(|j| &poses[j]) {
-            let dt = t - t0;
-            if dt > 0.0 {
-                for (a, b) in p0.iter().zip(p) {
-                    speed = speed.max(len(sub(*b, *a)) / dt);
-                }
+            let moved = p0.iter().zip(p).map(|(a, b)| len(sub(*b, *a)));
+            let farthest = moved.fold(0.0, f64::max);
+            match flicks(*t) - flicks(*t0) {
+                1 => leaps.push((*t, farthest)),
+                _ => speed = speed.max(farthest / (t - t0)),
             }
         }
     }
+    let within_a_step = |(from, _): &(f64, f64)| -> f64 {
+        let near = leaps
+            .iter()
+            .filter(|(t, _)| (0.0..=times.step).contains(&(t - from)));
+        near.map(|(_, far)| far).sum()
+    };
+    let leap = leaps.iter().map(within_a_step).fold(0.0, f64::max);
     let pad = speed * times.step;
     let reach = [lo.map(|x| x - pad), hi.map(|x| x + pad)];
     let bind = if bind_box {
@@ -588,7 +621,7 @@ pub fn bake(
         poses,
         half_step: 0.5 * times.step,
         reach,
-        speed,
+        speed: speed + leap / times.step,
         bind,
         members: starts,
     })

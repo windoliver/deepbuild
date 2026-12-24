@@ -91,14 +91,12 @@ pub fn peak_times(lowered: &Value) -> Vec<i64> {
 fn readings(lowered: &Value, items: &[(&String, &Value)]) -> Option<Vec<Read>> {
     let times = times(lowered, items)?;
     let flicks: Vec<i64> = times.iter().map(|t| (t * FLICKS).round() as i64).collect();
-    let look =
-        deep_canvas_scene3d::look::Look3::read(&crate::particles::neutral_look(lowered)).ok();
+    let look = crate::particles::look_for_places(lowered);
     let scene_at = |t: i64| {
-        let look = look.as_ref()?;
         let mut labels = deep_canvas_scene3d::scene::Labels::new();
         let posed = deep_canvas_scene3d::trail::posed(lowered, t);
         let shown = posed.as_ref().unwrap_or(lowered);
-        deep_canvas_scene3d::scene::evaluate(shown, t, look, &mut labels).ok()
+        deep_canvas_scene3d::scene::evaluate(shown, t, &look, &mut labels).ok()
     };
     let moving = moves(lowered, items, &flicks);
     let first = scene_at(0);

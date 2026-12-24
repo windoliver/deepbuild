@@ -190,7 +190,7 @@ fn answer(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
     if !early.is_empty() {
         return Ok(json!({"outcome": "refused", "issues": issues_json(&early)}));
     }
-    let look = Look3::read(&closed::neutral_look(&doc)).map_err(|e| bad(&format!("look: {e}")))?;
+    let look = closed::look_for_places(&doc);
     let mut labels = Labels::sharing(app.memo.clone());
     let mut at = scenes(&doc, None, &look, &mut labels).map_err(|r| refused(r.code, r.path))?;
     let mut scene = at(0, &|_: &str, _: &Value| Some(0)).map_err(|r| refused(r.code, r.path))?;

@@ -11,7 +11,9 @@
 //! own transform is left out, since the positions are world metres. Any other pairing is refused
 //! at check, naming both items.
 
-use deep_canvas::document::entries_in;
+use std::collections::BTreeSet;
+
+use deep_canvas::document::{elements_in, entries_in};
 use deep_canvas::schedule::Hasher;
 use serde_json::{json, Map, Value};
 
@@ -257,6 +259,35 @@ pub fn begins(array: &Value) -> i64 {
     let first = array["steps"][0]["step"].as_i64().unwrap_or(0);
     let blended = first > 0 && array["linear"] == true;
     (first + i64::from(blended)) * every
+}
+
+pub fn jumps(array: &Value) -> Vec<i64> {
+    fn is_lost(row: &Value) -> bool {
+        row.is_null() || elements_in(Some(row)).any(is_lost)
+    }
+    let (every, ..) = crate::written::placed(array, 0);
+    let (mut at, mut lost) = (Vec::new(), BTreeSet::new());
+    for step in elements_in(array.get("steps")).filter(|_| array["linear"] == true) {
+        let was_hidden = !lost.is_empty();
+        for run in elements_in(step.get("values")) {
+            let first = run[0].as_u64().unwrap_or(0);
+            for (row, value) in (first..).zip(elements_in(run.get(1))) {
+                match is_lost(value) {
+                    true => lost.insert(row),
+                    false => lost.remove(&row),
+                };
+            }
+        }
+        let k = step["step"].as_i64().unwrap_or(0);
+        let turns = was_hidden == lost.is_empty();
+        if turns || !step["cut"].is_null() {
+            at.push(k * every);
+        }
+        if turns && was_hidden {
+            at.push((k + 1) * every);
+        }
+    }
+    at
 }
 
 pub fn state(array: &Value, t: i64) -> (usize, i64) {

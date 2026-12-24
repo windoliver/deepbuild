@@ -8,7 +8,6 @@ use std::collections::BTreeMap;
 use std::sync::Mutex;
 
 use deep_canvas_scene3d::label::Labels;
-use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::scene::{evaluate, Line, Scene};
 use deep_canvas_scene3d::trail::{self, Window};
 use serde_json::{json, Map, Value};
@@ -46,10 +45,7 @@ pub(crate) fn call(_app: &mut App, _out: &str, call: &Value) -> Value {
             "path": path, "actual": Value::Null, "what": format!("{id}'s trail can't be drawn"),
             "fix": "Name an item the trail can read, and keep its fields in their ranges."}]})
     };
-    let look = match Look3::read(&deep_canvas_effects::particles::neutral_look(&doc)) {
-        Ok(l) => l,
-        Err(e) => return bad(format!("look: {e}")),
-    };
+    let look = deep_canvas_effects::particles::look_for_places(&doc);
     // A trail's own fields first, so a refusal names the line it is on.
     for (id, item) in doc["items"].as_object().into_iter().flatten() {
         if item["kind"] == "mark.line@1" {

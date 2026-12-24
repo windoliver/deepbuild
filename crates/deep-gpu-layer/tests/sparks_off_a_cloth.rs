@@ -97,7 +97,9 @@ fn chips_off_a_hanging_cloth_are_where_they_are_whichever_frame_is_drawn_first()
     chips["draw"] = json!({"mesh": {"of": ["chip"]}});
     chips["count"] = json!(256);
     chips["emit"]["bursts"] = json!([{"t": "30f", "count": 256}]);
-    let last_picture_from = |from: u64| {
+    let mut before_any = doc.clone();
+    before_any["items"]["sparks"]["params"]["emit"]["bursts"][0]["t"] = json!("50f");
+    let last_picture_from = |from: u64, doc: &Value| {
         let name = format!("deep-chips-{from}-{}", std::process::id());
         let dir = std::env::temp_dir().join(name);
         std::fs::create_dir_all(&dir).expect("the test's folder");
@@ -112,7 +114,13 @@ fn chips_off_a_hanging_cloth_are_where_they_are_whichever_frame_is_drawn_first()
         let picture = frames.and_then(|f| f.last()?["final"].as_str().map(str::to_string));
         picture.unwrap_or_else(|| panic!("a picture: {reply}"))
     };
-    assert_eq!(last_picture_from(0), last_picture_from(LAST));
+    let chips = last_picture_from(LAST, &doc);
+    assert_eq!(last_picture_from(0, &doc), chips);
+    assert_ne!(
+        last_picture_from(LAST, &before_any),
+        chips,
+        "the chips show"
+    );
 }
 
 #[test]

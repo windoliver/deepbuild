@@ -624,7 +624,6 @@ mod tests {
     use super::*;
     use deep_canvas::document::entries_in;
     use deep_canvas::grammar::FLICKS_PER_SECOND;
-    use deep_canvas_scene3d::look::Look3;
     use deep_canvas_scene3d::scene::{evaluate, Labels};
 
     #[test]
@@ -664,7 +663,7 @@ mod tests {
     }
 
     fn drawn_with(doc: &Value, id: &str, t: i64) -> Held {
-        let look = Look3::read(&closed::neutral_look(doc)).expect("look");
+        let look = closed::look_for_places(doc);
         let scene = evaluate(doc, t, &look, &mut Labels::new()).expect("scene");
         let seed = item_seed(deep_canvas::document::seed(doc), id);
         baked(doc, &scene, id, seed, Planted::default(), &mut Vec::new()).expect("bake")
@@ -904,7 +903,7 @@ mod tests {
             let mut doc = anvil_rising_until_hidden(hidden);
             doc["items"]["filings"]["params"]["follow"] = json!(true);
             doc["items"]["filings"]["params"]["draw"] = json!({"mesh": {"of": ["chip"]}});
-            let look = Look3::read(&closed::neutral_look(&doc)).expect("look");
+            let look = closed::look_for_places(&doc);
             let t = FLICKS_PER_SECOND * 5 / 4;
             let scene = evaluate(&doc, t, &look, &mut Labels::new()).expect("scene");
             let fed = meshes(&doc, &doc, &scene, 1.25, Planted::default()).expect("meshes");

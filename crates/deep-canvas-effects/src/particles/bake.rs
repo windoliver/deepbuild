@@ -16,7 +16,7 @@ use super::eval::{self, Baked};
 use super::heightmap::{self, Map, MAX_SIDE};
 use super::landmaps::{Face, Facing, Grid, Maps, Sheet};
 use super::spec::{self, Axis, Land, Refusal, Shape, Spec};
-use super::surface::{self, is_camera, item_of, named};
+use super::surface::{self, is_camera, item_of, named, MOVERS};
 use super::{rule, turbulence, Planted, V3};
 
 /// What a bake reads.
@@ -347,7 +347,7 @@ pub fn key(i: &Inputs<'_>, spec: &Spec) -> String {
     h.finish().hex()
 }
 
-const MOVERS: [&str; 15] = [
+const SAID_WHOLE: [&str; 10] = [
     "transport",
     "tempo_map",
     "markers",
@@ -355,19 +355,20 @@ const MOVERS: [&str; 15] = [
     "collections",
     "layers",
     "clips",
-    "placements",
     "transitions",
-    "time_remaps",
-    "drivers",
-    "constraints",
     "assemblies",
     "match.me",
-    "lens",
 ];
 
 fn stated(doc: &Value, read: Vec<&str>) -> String {
-    let mut text = MOVERS.map(|name| format!("{}\n", doc[name])).concat();
+    let mut text = SAID_WHOLE.map(|name| format!("{}\n", doc[name])).concat();
+    text.push_str(&format!("{}\n", doc["lens"]["block"]));
     let read = named(doc, read);
+    for (section, _) in MOVERS {
+        for (name, by) in entries_in(doc.get(section)).filter(|by| read.contains(by.0.as_str())) {
+            text.push_str(&format!("{name} {by}\n"));
+        }
+    }
     for (name, channel) in entries_in(doc.get("channels")) {
         let target = channel["target"].as_str().unwrap_or_default();
         let keys_an_item = channel["follow"].is_null() && target.starts_with("items/");
@@ -415,9 +416,11 @@ fn stated(doc: &Value, read: Vec<&str>) -> String {
 }
 
 fn fed<'d>(doc: &'d Value, stated: &str) -> String {
+    let any_ends_a_replay = stated.contains("\"replay\":");
     let mut asked = BTreeMap::new();
     let mut asks = |control: &'d str| {
-        let read = || stated.contains(control) || doc["controls"][control]["stages"].is_object();
+        let stages = &doc["controls"][control]["stages"];
+        let read = || any_ends_a_replay || stated.contains(control) || stages.is_object();
         *asked.entry(control).or_insert_with(read)
     };
     let mut text = String::new();
@@ -458,7 +461,7 @@ mod tests {
     use serde_json::{json, Value};
 
     use super::{bake, entries_in, Inputs};
-    use crate::particles::{draws, item, neutral_look, Planted};
+    use crate::particles::{draws, item, look_for_places, neutral_look, Planted};
 
     const HALL_SIDE: f64 = 30.025;
     const SIX_MAPS_TWO_LAYERS_BYTES: u64 = 6 * 601 * 601 * 2 * 4;
@@ -576,7 +579,7 @@ mod tests {
             "emit": {"shape": "point", "anchor": "hall", "rate": 4, "span": 2}});
         doc["items"]["second"]["params"] = json!({"count": 16, "life": 1, "motion": still,
             "emit": {"shape": "point", "on": {"particles": "first", "at": "birth", "count": 3}}});
-        let look = Look3::read(&neutral_look(&doc)).expect("look");
+        let look = look_for_places(&doc);
         let scene = evaluate(&doc, 0, &look, &mut Labels::new()).expect("scene");
         let plain = Planted::default();
         let child = item::baked(&doc, &scene, "second", 1, plain, &mut Vec::new()).expect("child");
@@ -597,7 +600,7 @@ mod tests {
             "layer": "main", "parent": "carriage", "params": {"power": 800}, "at": {"pos": [0, 2, 0]}});
         let mut emits_at = |anchor: &str| {
             doc["items"]["first"]["params"]["emit"]["anchor"] = json!(anchor);
-            let look = Look3::read(&neutral_look(&doc)).expect("look");
+            let look = look_for_places(&doc);
             let scene = evaluate(&doc, 0, &look, &mut Labels::new()).expect("scene");
             let local = item::prepare(&doc, &scene, "first").expect("first").origin;
             let world = item::anchors(&doc, "first", anchor, 0.0)
@@ -618,7 +621,7 @@ mod tests {
         doc["channels"] = json!({"slide": {"target": "items/hall/at/pos/0", "type": "f32", "keys": {
             "k0": {"t": "0s", "value": 0, "interp": "linear"},
             "k1": {"t": "2s", "value": 2, "interp": "linear"}}}});
-        let look = Look3::read(&neutral_look(&doc)).expect("look");
+        let look = look_for_places(&doc);
         let mut at_1_and_1_5_s = |space: &str, span: f64| {
             doc["items"]["first"]["params"] = json!({"count": 4, "life": 1, "space": space, "motion": still,
                 "emit": {"shape": "point", "anchor": "hall", "span": span, "bursts": [{"t": 1, "count": 4}]}});
@@ -663,7 +666,7 @@ mod tests {
             (true, json!({"shots": later, "channels": {"ride": ride}})),
             (false, json!({"shots": round("other")})),
         ];
-        let look = Look3::read(&neutral_look(&hall)).expect("look");
+        let look = look_for_places(&hall);
         let flicks = |t: f64| (t * 705_600_000.0) as i64;
         for (shows_it, film) in films {
             let mut doc = hall.clone();
@@ -727,7 +730,7 @@ mod tests {
                 emit["span"] = json!(2);
                 doc["items"]["first"]["params"] =
                     json!({"count": 4, "life": 1, "space": "world", "motion": still, "emit": emit});
-                let look = Look3::read(&neutral_look(&doc)).expect("look");
+                let look = look_for_places(&doc);
                 let [born, later] = [1.0, 1.5].map(|t: f64| {
                     let flicks = (t * 705_600_000.0) as i64;
                     let scene = evaluate(&doc, flicks, &look, &mut Labels::new()).expect("scene");
@@ -757,7 +760,7 @@ mod tests {
         doc["items"]["first"]["params"] = json!({"count": 4, "life": 1, "motion": still,
             "turbulence": {"strength": 1, "paths": 2, "steps": 4},
             "emit": {"shape": "point", "anchor": "hall", "bursts": [{"t": 0, "count": 4}]}});
-        let look = Look3::read(&neutral_look(&doc)).expect("look");
+        let look = look_for_places(&doc);
         let [first, later] = [0.0, 1.0].map(|x| {
             doc["items"]["hall"]["at"]["pos"][0] = json!(x);
             doc["items"]["first"]["params"]["turbulence"]["strength"] = json!(1.0 + x);
@@ -776,7 +779,7 @@ mod tests {
         let mut doc = hall_with_two_droplet_items(Value::Null);
         doc["items"]["first"]["params"] = json!({"count": 4, "life": 1, "motion": still,
             "emit": {"shape": {"surface": {"of": "hall"}}, "bursts": [{"t": 0, "count": 4}]}});
-        let look = Look3::read(&neutral_look(&doc)).expect("look");
+        let look = look_for_places(&doc);
         let scene = evaluate(&doc, 0, &look, &mut Labels::new()).expect("scene");
         let p = item::prepare(&doc, &scene, "first").expect("first");
         let key_with = |section: &str, world: &Value, hall: Value| {
@@ -861,7 +864,7 @@ mod tests {
     }
 
     fn drawn(doc: &Value) -> Scene {
-        let look = Look3::read(&neutral_look(doc)).expect("look");
+        let look = look_for_places(doc);
         evaluate(doc, 0, &look, &mut Labels::new()).expect("scene")
     }
 
@@ -969,13 +972,76 @@ mod tests {
             json!({"step": 30, "changed": [[0, 4]], "values": [[0, up(3.0)]], "cut": [[0, 4]]});
         let nowhere = [[None::<f64>; 3]; 4];
         let loss = json!({"step": 30, "changed": [[0, 4]], "values": [[0, nowhere]]});
-        for (change, after) in [(jump, 3.0), (loss, 0.0)] {
-            let mut doc = sparks_off_a_sheet(&[(0, up(1.0)), (30, FLAT)], json!({"rate": 1}));
-            doc["arrays"]["weaver.sheet"]["linear"] = json!(true);
-            doc["arrays"]["weaver.sheet"]["steps"][1] = change;
-            let posed = [(0.0, 1.0), (29.0, 1.0), (30.0, after), (31.0, after)];
-            assert_eq!(frames_and_heights(&doc), posed);
+        let a_flick = 1.0 / 705_600_000.0;
+        for (film, step) in [(60, 30), (30, 31), (24, 31)] {
+            for (change, after) in [(&jump, 3.0), (&loss, 0.0)] {
+                let mut doc = sparks_off_a_sheet(&[(0, up(1.0)), (30, FLAT)], json!({"rate": 1}));
+                doc["transport"] = json!({"frame_rate": [film, 1]});
+                let sheet = &mut doc["arrays"]["weaver.sheet"];
+                sheet["linear"] = json!(true);
+                sheet["steps"][1] = change.clone();
+                sheet["steps"][1]["step"] = json!(step);
+                let surface = surface_of(&doc);
+                let height = |t: f64| surface.point_at(0, [1.0, 0.0, 0.0], t)[1];
+                let jumps_at = f64::from(step) / 60.0;
+                let heights = [0.0, jumps_at - 2.0 * a_flick, jumps_at, 9.0].map(height);
+                assert_eq!(heights, [1.0, 1.0, after, after], "{change} at {film} fps");
+            }
         }
+    }
+
+    #[test]
+    fn a_sheet_that_loses_a_row_at_a_time_counts_as_written_until_all_are_back() {
+        let writes = |k: i64, row: usize, places: Value| {
+            let past = row + places.as_array().map_or(0, Vec::len);
+            json!({"step": k, "changed": [[row, past]], "values": [[row, places]]})
+        };
+        let nowhere = json!([[null, null, null]]);
+        let mut doc = sparks_off_a_sheet(&[(0, up(1.0))], json!({"rate": 1}));
+        doc["transport"] = json!({"frame_rate": [24, 1]});
+        let sheet = &mut doc["arrays"]["weaver.sheet"];
+        sheet["linear"] = json!(true);
+        sheet["steps"] = json!([
+            writes(0, 0, json!(up(1.0))),
+            writes(31, 0, nowhere.clone()),
+            writes(41, 1, nowhere),
+            writes(51, 1, json!([[1, 1, 0]])),
+            writes(61, 0, json!(up(4.0)))
+        ]);
+        let surface = surface_of(&doc);
+        let height = |step: f64| surface.point_at(0, [1.0, 0.0, 0.0], step / 60.0)[1];
+        let heights = [30.99, 31.0, 61.99, 62.0].map(height);
+        assert_eq!(heights, [1.0, 0.0, 0.0, 4.0]);
+    }
+
+    #[test]
+    fn what_leaves_a_sheet_as_it_jumps_stays_inside_bounds_that_hold_the_sheet_and_no_more() {
+        let cut = |k: i64, by: f64| json!({"step": k, "changed": [[0, 4]], "values": [[0, up(by)]], "cut": [[0, 4]]});
+        let mut doc = sparks_off_a_sheet(&[(0, up(1.0))], json!({"rate": 600}));
+        doc["transport"] = json!({"frame_rate": [30, 1]});
+        let sheet = &mut doc["arrays"]["weaver.sheet"];
+        sheet["linear"] = json!(true);
+        sheet["steps"] = json!([cut(0, 1.0), cut(31, 2.0), cut(32, 3.0)]);
+        doc["items"]["first"]["params"]["count"] = json!(1024);
+        doc["items"]["first"]["params"]["inherit"] = json!({"velocity": 1});
+        let plain = Planted::default();
+        let bake = item::baked(&doc, &drawn(&doc), "first", 1, plain, &mut Vec::new());
+        let bake = bake.expect("bake");
+        let surface = bake.surface.as_ref().expect("a surface");
+        assert_eq!(surface.reach.map(|corner| corner[1]), [1.0, 3.0]);
+        let [low, high] = crate::particles::bounds::bounds(&bake, 1.0).expect("bounds");
+        let live = (0..1024).filter_map(|i| super::eval::state(&bake, i, 1.0));
+        let heights: Vec<f64> = live.map(|spark| spark.pos[1]).collect();
+        let highest = heights.iter().copied().fold(0.0, f64::max);
+        assert!(
+            (20.0..31.0).contains(&highest),
+            "both jumps as speed: {highest}"
+        );
+        let inside = |y: &f64| (low[1]..=high[1]).contains(y);
+        assert!(
+            heights.iter().all(inside),
+            "{highest} in {low:?} to {high:?}"
+        );
     }
 
     fn sparks_off_a_ribbon() -> Value {
@@ -1150,15 +1216,19 @@ mod tests {
         let mut doc = sparks_off("hall", a_burst_at_1_s());
         let alone = surface_of(&doc);
         doc["items"]["exit"] = doc["items"]["hall"].clone();
-        let view = json!({"map": "eye", "through": "exit#front"});
+        doc["items"]["another"] = json!({"layer": "main", "kind": "inset@1",
+            "params": {"face": "exit#front", "size": [1, 1], "content": {}}});
         doc["items"]["portal"] = json!({"layer": "main", "kind": "inset@1",
-            "params": {"face": "hall#front", "size": [1, 1], "view": view}});
-        for id in ["exit", "portal"] {
+            "params": {"face": "hall#front", "size": [1, 1], "view": {"map": "eye"}}});
+        for id in ["another", "exit", "portal"] {
             doc["items"][id]["id"] = json!(id);
             doc["items"][id]["name"] = json!(id);
             doc["items"][id]["order"] = json!(id);
         }
-        assert_eq!(surface_of(&doc).poses, alone.poses);
+        for through in ["exit#front", "another#window"] {
+            doc["items"]["portal"]["params"]["view"]["through"] = json!(through);
+            assert_eq!(surface_of(&doc).poses, alone.poses, "through {through}");
+        }
     }
 
     #[test]
@@ -1219,6 +1289,7 @@ mod tests {
         let apart =
             json!({"target": "items/second/at/pos/1", "follow": {"stagger": {"targets": ["arm"]}}});
         let swing = json!({"target": "assemblies/base/value", "expr": "x", "vars": {"x": "items/crank/at/pos/0"}});
+        let sway = json!({"target": "items/second/at/pos/2", "expr": "x", "vars": {"x": "controls/volume/value"}});
         let slide = |of: &str| {
             json!({"target": format!("items/{of}/at/pos/0"), "type": "f32",
             "keys": {"k0": {"t": "0s", "value": 0, "interp": "hold"}}})
@@ -1229,17 +1300,19 @@ mod tests {
                 "act": {"stages": {"one": {}, "two": {}}}},
             "data": {"wind": {"value": 0}},
             "match.me": 1,
-            "lens": {"block": "code#line:1"},
+            "lens": {"block": "code#line:1", "at": [0, 0]},
             "assemblies": {"arm": {"parent": "base"}, "base": {}},
-            "drivers": {"lift": height, "blow": wind, "swing": swing},
+            "drivers": {"lift": height, "blow": wind, "swing": swing, "sway": sway},
             "channels": {"own": slide("hall"), "carrier": slide("vane"), "crank": slide("crank"),
                 "other": slide("second"), "apart": apart},
             "placements": {"hop": hop},
-            "arrays": {"rig.cloth.positions": {"skin": {"item": "hall", "as": "vertices"}}},
+            "time_remaps": {"slow": {"target": "hop", "map": {"logic": {"rate": "game.speed"}}}},
+            "arrays": {"rig.cloth.positions": {"skin": {"item": "hall", "as": "vertices"}},
+                "game.speed": {"steps": [{"step": 0}]}},
             "occurrences": {"bell.occurrences": [], "gong.occurrences": []},
             "track": [],
         });
-        let look = Look3::read(&neutral_look(&landing)).expect("look");
+        let look = look_for_places(&landing);
         let key_after = |plain: &Value, changes: &[(&str, Value)]| {
             let scene = evaluate(plain, 0, &look, &mut Labels::new()).expect("scene");
             let p = item::prepare(plain, &scene, "first").expect("first");
@@ -1271,6 +1344,8 @@ mod tests {
             ("/data/wind/value", json!(1), false),
             ("/match.me", json!(2), false),
             ("/lens/block", json!("code#line:2"), false),
+            ("/lens/at", json!([1, 1]), true),
+            ("/arrays/game.speed/steps/0/step", json!(1), false),
             ("/items/poster/params/recess", json!(1), false),
             ("/controls/volume/default", json!(1), true),
             ("/controls/height/default", json!(1), false),
@@ -1288,9 +1363,12 @@ mod tests {
         }
         let unread = ("/drivers", json!({}));
         let rate = ("/drivers/lift/vars/w", json!("channels/other.rate"));
+        let replay = json!({"replay": {"on": "bell.occurrences"}});
+        let replay = ("/time_remaps/slow/map", replay);
         for (given, path, kept) in [
             (unread, "/data/wind/value", true),
             (rate, "/channels/other/keys/k0/value", false),
+            (replay, "/controls/volume/default", false),
         ] {
             let [before, after] = [json!(0), json!(1)]
                 .map(|value| key_after(&leaving, &[given.clone(), (path, value)]));
