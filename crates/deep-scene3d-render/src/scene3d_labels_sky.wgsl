@@ -282,6 +282,11 @@ fn sky_fs(@builtin(position) pos: vec4<f32>) -> Targets {
     return targets(vec4<f32>(c, 1.0), 0u);
 }
 
+@fragment
+fn fog_behind_fs(@builtin(position) pos: vec4<f32>) -> Targets {
+    return targets(froxel_far(pos.xy), 0u);
+}
+
 // ---- puffs (#422; Puff `puff@1`): soft cloud sprites, back to front after the solids
 
 struct PuffOut {
