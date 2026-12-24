@@ -300,6 +300,7 @@ pub struct Source {
 pub struct Road {
     pub mesh: Mesh,
     pub sources: Vec<Source>,
+    pub upper: Vec<bool>,
     pub documented: Vec<(String, bool)>,
 }
 

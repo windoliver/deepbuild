@@ -3,12 +3,13 @@ use core::f64::consts::PI;
 use deep_canvas::ops::{acos, atan2, cos, hypot, rad, sin, tan};
 
 use super::lay::{apart, plan, Ring, Section, Side, Spot};
-use super::{bad, Plan, Wide, DEPTH};
+use super::{bad, Plan, Wide};
 use crate::builders::Fault;
 use crate::geom::{add, length, scale, sub, V2, V3};
 
 const STRAIGHT: f64 = 10.0;
 const ARC_OFF: f64 = 0.001;
+const EASE: f64 = 4.0;
 const LEAST_CUT: f64 = 0.25;
 const LEAST_BLOCK: f64 = 0.1;
 const CLOSE: f64 = 1e-9;
@@ -30,14 +31,19 @@ pub(crate) struct Node {
     pub corners: Vec<Vec<Side>>,
 }
 
-type Mitre = Option<([f64; 2], V3)>;
+#[derive(Clone, Copy)]
+struct Mitre {
+    at: [f64; 2],
+    own: [V3; 2],
+    feet: [f64; 2],
+    out: bool,
+}
 
 enum Corner {
     Round {
         at: [f64; 2],
         outward: f64,
-        out: Mitre,
-        back: Mitre,
+        mitres: [Option<Mitre>; 2],
     },
     Through,
 }
@@ -166,7 +172,7 @@ impl Plan {
                 false => Err(bad(&format!("lines/{}", a.line.max(b.line)))),
             };
         };
-        let mitre = |ka: f64, kb: f64, out: bool| {
+        let mitre = |ka: f64, kb: f64, out: bool| -> Result<Option<Mitre>, Fault> {
             if outward < 0.0 || ka.max(kb) <= self.corner {
                 return Ok(None);
             }
@@ -174,25 +180,31 @@ impl Plan {
             let met = self
                 .meet(a, wa.half + ka, b, -(wb.half + kb))
                 .ok_or_else(refused)?;
-            let of = |s: Side| if out { s.out } else { s.back };
             let ends = [
-                of(self.outward(a, met[0]).side(true, wa)),
-                of(self.outward(b, met[1]).side(false, wb)),
+                self.outward(a, met[0]).side(true, wa),
+                self.outward(b, met[1]).side(false, wb),
             ];
-            Ok(Some((met, mean(&ends))))
+            Ok(Some(Mitre {
+                at: met,
+                own: ends.map(|s| if out { s.out } else { s.back }),
+                feet: ends.map(|s| s.foot[1]),
+                out,
+            }))
         };
         Ok(Corner::Round {
             at,
             outward,
-            out: mitre(wa.beside(), wb.beside(), true)?,
-            back: mitre(wa.kerb, wb.kerb, false)?,
+            mitres: [
+                mitre(wa.beside(), wb.beside(), true)?,
+                mitre(wa.kerb, wb.kerb, false)?,
+            ],
         })
     }
 
     fn needs(&self, a: &Arm, b: &Arm, corner: &Corner) -> [f64; 2] {
         match corner {
-            Corner::Round { at, out, back, .. } => [0, 1].map(|k| {
-                let mitred = [out, back].into_iter().flatten().map(|m| m.0[k]);
+            Corner::Round { at, mitres, .. } => [0, 1].map(|k| {
+                let mitred = mitres.iter().flatten().map(|m| m.at[k] + m.eased());
                 mitred.fold(at[k], f64::max)
             }),
             Corner::Through => {
@@ -206,14 +218,16 @@ impl Plan {
         }
     }
 
-    fn between(&self, arm: &Arm, far: f64, near: f64) -> Result<Vec<Ring>, Fault> {
+    fn between(&self, arm: &Arm, near: f64, stops: &[f64]) -> Result<Vec<Ring>, Fault> {
         let line = arm.line;
         let first = *arm.cut_ring();
-        if far - near < 1e-6 {
+        if arm.cut - near < 1e-6 {
             return Ok(vec![first]);
         }
         let last = self.spot(line, self.along(arm, near));
-        let laid = |from: Spot, to: Spot| self.rings(line, from, to, &[]);
+        let on = stops.iter().filter(|d| **d > near && **d < arm.cut);
+        let stops: Vec<Spot> = on.map(|d| self.spot(line, self.along(arm, *d))).collect();
+        let laid = |from: Spot, to: Spot| self.rings(line, from, to, &stops);
         let (from, to) = match arm.sign > 0.0 {
             true => (last, first.spot),
             false => (first.spot, last),
@@ -251,9 +265,8 @@ impl Plan {
             Corner::Round {
                 at,
                 outward,
-                out,
-                back,
-            } => self.rounded(a, b, *at, *outward, [out, back]),
+                mitres,
+            } => self.rounded(a, b, *at, *outward, mitres),
             Corner::Through => self.through(a, b),
         }
     }
@@ -264,30 +277,14 @@ impl Plan {
         b: &Arm,
         at: [f64; 2],
         outward: f64,
-        mitres: [&Mitre; 2],
+        mitres: &[Option<Mitre>; 2],
     ) -> Result<Vec<Side>, Fault> {
-        let leg = |arm: &Arm, k: usize| -> Result<Vec<(f64, Side)>, Fault> {
-            let right = k == 0;
-            let mut legs: Vec<(f64, Side)> = self
-                .between(arm, arm.cut, at[k].max(0.0))?
-                .iter()
-                .map(|r| (self.out_by(arm, r), arm.side(r, right)))
-                .collect();
-            if at[k] < 0.0 {
-                let side = self.outward(arm, at[k]).side(right, self.wide(arm));
-                legs.push((at[k], side));
-            }
-            for (d, side) in &mut legs {
-                let past = |m: &Mitre| m.filter(|(met, _)| *d < met[k] - CLOSE).map(|m| m.1);
-                *side = mitred(*side, mitres.map(past));
-            }
-            Ok(legs)
-        };
-        let (from, mut to) = (leg(a, 0)?, leg(b, 1)?);
-        to.reverse();
-        let ends = [from[from.len() - 1].1, to[0].1];
         let (wa, wb) = (self.wide(a), self.wide(b));
         let shift = outward * self.corner;
+        let ends = [
+            self.outward(a, at[0]).side(true, wa),
+            self.outward(b, at[1]).side(false, wb),
+        ];
         let centre = plan(self.outward(a, at[0]).point(wa.half + shift));
         let start = ends[0].away;
         let mut sweep = bearing(ends[1].away) - bearing(start);
@@ -297,6 +294,33 @@ impl Plan {
         while sweep * outward <= -2.0 * PI {
             sweep += outward * 2.0 * PI;
         }
+        let run_out = match outward > 0.0 {
+            true => self.run_out([wa.beside(), wb.beside()], sweep.abs()),
+            false => None,
+        };
+        let mitres = if run_out.is_some() {
+            &[None, None]
+        } else {
+            mitres
+        };
+        let leg = |arm: &Arm, k: usize| -> Result<Vec<Side>, Fault> {
+            let right = k == 0;
+            let stops: Vec<f64> = mitres.iter().flatten().map(|m| m.at[k]).collect();
+            let mut legs: Vec<(f64, Side)> = self
+                .between(arm, at[k].max(0.0), &stops)?
+                .iter()
+                .map(|r| (self.out_by(arm, r), arm.side(r, right)))
+                .collect();
+            if at[k] < 0.0 {
+                legs.push((at[k], ends[k]));
+            }
+            for (d, side) in legs.iter_mut().skip(1) {
+                for m in mitres.iter().flatten() {
+                    m.lay(side, k, m.share(k, arm.cut, *d));
+                }
+            }
+            Ok(legs.into_iter().map(|l| l.1).collect())
+        };
         let widest = match outward > 0.0 {
             true => self.corner,
             false => self.corner + wa.beside().max(wb.beside()),
@@ -310,32 +334,68 @@ impl Plan {
         } else {
             f64::INFINITY
         };
-        let arc = (1..steps.max(1)).map(|k| {
-            let f = k as f64 / steps as f64;
+        let paved = run_out.unwrap_or([0.0, 1.0]);
+        let on_arc = |f: f64| {
             let away = turn(start, sweep * f);
-            let w = wa.lerp(wb, f);
-            let y = |of: fn(&Side) -> f64| of(&ends[0]) + (of(&ends[1]) - of(&ends[0])) * f;
+            let g = ((f - paved[0]) / (paved[1] - paved[0])).clamp(0.0, 1.0);
+            let w = wa.lerp(wb, g);
+            let mix = |f: f64, of: &dyn Fn(&Side) -> f64| {
+                of(&ends[0]) + (of(&ends[1]) - of(&ends[0])) * f
+            };
+            let level = mix(f, &|s| s.edge[1]);
+            let y = |of: fn(&Side) -> V3| level + mix(g, &|s| of(s)[1] - s.edge[1]);
             let on = |x: f64, y: f64| {
                 let r = x.min(cap) - shift;
                 [centre[0] + away[0] * r, y, centre[1] + away[1] * r]
             };
-            let edge = on(0.0, y(|s| s.edge[1]));
-            let out = on(w.beside(), y(|s| s.out[1]));
-            let side = Side {
+            let edge = on(0.0, level);
+            let out = on(w.beside(), y(|s| s.out));
+            let mut side = Side {
                 edge,
-                top: [edge[0], y(|s| s.top[1]), edge[2]],
-                back: on(w.kerb, y(|s| s.back[1])),
+                top: [edge[0], y(|s| s.top), edge[2]],
+                back: on(w.kerb, y(|s| s.back)),
                 out,
-                foot: [out[0], y(|s| s.foot[1]), out[2]],
+                foot: [out[0], y(|s| s.foot), out[2]],
                 away,
-                ahead: [-away[1], 0.0, away[0]],
             };
-            mitred(side, mitres.map(|m| m.map(|m| m.1)))
-        });
-        let mut line: Vec<Side> = from.iter().map(|s| s.1).collect();
-        line.extend(arc);
-        line.extend(to.iter().map(|s| s.1));
+            for m in mitres.iter().flatten() {
+                m.lay(&mut side, 0, 1.0);
+            }
+            side
+        };
+        let mut shares: Vec<f64> = (1..steps.max(1)).map(|k| k as f64 / steps as f64).collect();
+        let last = run_out.map(|[from, to]| if from > 0.0 { from } else { to });
+        if let Some(f) = last {
+            shares.retain(|x| (x - f).abs() > CLOSE);
+            shares.push(f);
+            shares.sort_by(f64::total_cmp);
+        }
+        let end = last.map(&on_arc);
+        let mut line = leg(a, 0)?;
+        line.extend(shares.into_iter().map(|f| {
+            let mut side = on_arc(f);
+            if let Some(end) = end.filter(|_| f > paved[0] && f < paved[1]) {
+                (side.out, side.foot) = (end.out, end.foot);
+            }
+            side
+        }));
+        let mut rest = leg(b, 1)?;
+        rest.reverse();
+        line.extend(rest);
         Ok(line)
+    }
+
+    fn run_out(&self, beside: [f64; 2], sweep: f64) -> Option<[f64; 2]> {
+        let share = |b: f64| {
+            let tight = b > self.corner && b < 2.0 * self.corner;
+            let share = tight.then(|| acos(1.0 - b / self.corner) / sweep)?;
+            (share < 1.0).then_some(share)
+        };
+        match beside {
+            [b, 0.0] => share(b).map(|f| [0.0, f]),
+            [0.0, b] => share(b).map(|f| [1.0 - f, 1.0]),
+            _ => None,
+        }
     }
 
     fn through(&self, a: &Arm, b: &Arm) -> Result<Vec<Side>, Fault> {
@@ -345,7 +405,7 @@ impl Plan {
         let bend = (between.rem_euclid(2.0 * PI) - PI).abs() / 2.0;
         let clear = wa.reach().max(wb.reach()) * tan(bend) * 1.02;
         let leg = |arm: &Arm, right: bool| -> Result<Vec<Side>, Fault> {
-            let rings = self.between(arm, arm.cut, 0.0)?;
+            let rings = self.between(arm, 0.0, &[])?;
             let kept = rings.iter().enumerate().filter_map(|(k, r)| {
                 let d = self.out_by(arm, r);
                 if k == 0 {
@@ -608,16 +668,33 @@ pub(crate) struct Run {
     pub ends: [bool; 2],
 }
 
-fn mitred(mut side: Side, [out, back]: [Option<V3>; 2]) -> Side {
-    if let Some(m) = back {
-        side.back = m;
+impl Mitre {
+    fn eased(&self) -> f64 {
+        EASE * (self.own[0][1] - self.own[1][1]).abs()
     }
-    if let Some(m) = out {
-        let deep = side.edge[1] - side.foot[1];
-        side.out = m;
-        side.foot = [m[0], m[1] - deep.max(DEPTH), m[2]];
+
+    fn share(&self, arm: usize, cut: f64, d: f64) -> f64 {
+        match d > self.at[arm] {
+            true => (cut - d) / (cut - self.at[arm]),
+            false => 1.0,
+        }
     }
-    side
+
+    fn lay(&self, side: &mut Side, arm: usize, share: f64) {
+        let point = mean(&self.own);
+        let foot = (self.feet[0] + self.feet[1]) / 2.0;
+        let on = |held: V3, own: f64, to: f64| match share < 1.0 {
+            true => [held[0], held[1] + share * (to - own), held[2]],
+            false => [point[0], to, point[2]],
+        };
+        match self.out {
+            true => {
+                side.out = on(side.out, self.own[arm][1], point[1]);
+                side.foot = on(side.foot, self.feet[arm], foot);
+            }
+            false => side.back = on(side.back, self.own[arm][1], point[1]),
+        }
+    }
 }
 
 pub(super) fn starred(centre: V3, ring: &[V3]) -> bool {

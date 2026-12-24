@@ -2135,7 +2135,7 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
 }
 
 /// scene3d's kinds, in the order the `kinds` call lists them.
-pub const SCENE3D: [&str; 30] = [
+pub const SCENE3D: [&str; 31] = [
     "mark.box@1",
     "mark.cylinder@1",
     "mark.sphere@1",

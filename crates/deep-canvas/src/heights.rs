@@ -11,6 +11,8 @@ use std::sync::Arc;
 use crate::geometry_audit::{Shape, V3};
 use crate::ops::sqrt;
 
+const ON_EDGE: f64 = 1e-9;
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Cut {
     pub points: Vec<V3>,
@@ -108,7 +110,7 @@ fn over(t: &[V3; 3], x: f64, z: f64) -> (f64, bool) {
     let u = ((x - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (z - a[2])) / det;
     let v = ((b[0] - a[0]) * (z - a[2]) - (x - a[0]) * (b[2] - a[2])) / det;
     let y = a[1] + u * (b[1] - a[1]) + v * (c[1] - a[1]);
-    (y, u >= 0.0 && v >= 0.0 && u + v <= 1.0)
+    (y, u >= -ON_EDGE && v >= -ON_EDGE && u + v <= 1.0 + ON_EDGE)
 }
 
 /// The signed distance from `p` to the solid under triangle `t` (its prism down to −∞): negative
@@ -345,17 +347,16 @@ impl Heights {
     }
 
     /// The surface's height at (x, z) in the world, on the cell's triangle that holds it; `None`
-    /// outside the plate.
+    /// outside the plate and where its ground is cut away.
     pub fn height(&self, x: f64, z: f64) -> Option<f64> {
         let (c, r) = self.cell_at(x, z)?;
         let (u, v) = self.grid(x, z);
         let far = (u - c as f64) + (v - r as f64) > 1.0;
-        let kept = (self.cut.as_ref()).and_then(|_| {
-            let mut found = self.half(c, r, far).into_iter().map(|t| over(&t, x, z));
-            found.find(|(_, inside)| *inside).map(|(y, _)| y)
-        });
-        let whole = || over(&self.cell(c, r, false)[usize::from(far)], x, z).0;
-        Some(kept.unwrap_or_else(whole))
+        if self.cut.is_none() {
+            return Some(over(&self.cell(c, r, false)[usize::from(far)], x, z).0);
+        }
+        let mut found = self.half(c, r, far).into_iter().map(|t| over(&t, x, z));
+        found.find(|(_, inside)| *inside).map(|(y, _)| y)
     }
 
     /// Its world bounds: the plate's rectangle from its lowest sample to its highest.

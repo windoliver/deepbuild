@@ -6,10 +6,10 @@ use deep_canvas::ops::{hypot, rad, tan};
 use deep_canvas::schedule::{canonical, Hasher, Key};
 use serde_json::{json, Value};
 
-use super::pieces::{ears, tops};
+use super::pieces::ears;
 use super::{within, Get, Road, IGNORES_MEETS, KIND};
 use crate::builders::Fault;
-use crate::geom::{area2, triangulate, V2, V3};
+use crate::geom::{area2, cross, dot, length, sub, triangulate, V2, V3};
 use crate::scene::{apply, local_of, matmul, size3, vec3, Affine3};
 use crate::terrain::{of_params, Terrain, CAP_IN_METRES, MEETS};
 
@@ -17,6 +17,7 @@ const KEYS: [&str; 3] = ["roads", "skin", "slope"];
 const NUDGE: V2 = [1.37e-7, 2.11e-7];
 const CHANGED: f64 = 1e-9;
 const TOUCH: f64 = 1e-6;
+const LEVEL: f64 = 1e-3;
 
 pub struct Met {
     pub terrain: Terrain,
@@ -412,40 +413,77 @@ pub fn counts(t: &Terrain) -> (u64, u64) {
     ((t.cols * t.rows + points) as u64, triangles as u64)
 }
 
+fn bits(p: V3) -> [u64; 2] {
+    [p[0] + 0.0, p[2] + 0.0].map(f64::to_bits)
+}
+
 impl Footprint {
+    fn low(&self) -> HashMap<[u64; 2], f64> {
+        let mut low = HashMap::new();
+        for p in self.edges.iter().flat_map(|e| e.ends) {
+            let y = low.entry(bits(p)).or_insert(p[1]);
+            *y = p[1].min(*y);
+        }
+        low
+    }
+
     fn add(&mut self, road: &Road, m: &Affine3, near: impl Fn(usize) -> bool) {
-        let bits = |p: V3| [p[0] + 0.0, p[2] + 0.0].map(f64::to_bits);
-        let mut edges: BTreeMap<[[u64; 2]; 2], (usize, [V3; 2], Option<usize>)> = BTreeMap::new();
+        let mut edges: BTreeMap<[[u64; 2]; 2], Shared> = BTreeMap::new();
+        let corner = |i: u32| apply(m, road.mesh.positions[i as usize]);
+        let [o, x, y, z] =
+            [[0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]].map(|p| apply(m, p));
+        let mirrored = dot(sub(x, o), cross(sub(y, o), sub(z, o))) < 0.0;
         for (k, s) in road.sources.iter().enumerate() {
-            let source = self.keys.len();
+            let source = near(k).then_some(self.keys.len());
             if near(k) {
                 self.keys.push(s.key);
             }
-            for (_, corners) in tops(&road.mesh, s.triangles.clone()) {
-                let [a, b, c] = corners.map(|p| apply(m, p));
-                let faces_right = area2(&[flat(a), flat(b), flat(c)]) < 0.0;
-                let t = if faces_right { [a, c, b] } else { [a, b, c] };
-                if near(k) {
+            for t in s.triangles.clone().filter(|t| road.upper[*t]) {
+                let [a, b, c] = [0, 1, 2].map(|k| corner(road.mesh.indices[3 * t + k]));
+                let t = if mirrored { [a, b, c] } else { [a, c, b] };
+                let level = lies(&t);
+                if let Some(source) = source.filter(|_| level) {
                     self.tops.push((t, source));
                 }
                 for k in 0..3 {
                     let (p, q) = (t[k], t[(k + 1) % 3]);
-                    let key = [bits(p).min(bits(q)), bits(p).max(bits(q))];
-                    let e = edges
-                        .entry(key)
-                        .or_insert((0, [p, q], near(k).then_some(source)));
-                    e.0 += 1;
+                    let (from, to) = (bits(p), bits(q));
+                    if from == to {
+                        continue;
+                    }
+                    let e = edges.entry([from.min(to), from.max(to)]).or_default();
+                    e.turns += if from < to { 1 } else { -1 };
+                    if level || e.drawn.is_none() {
+                        e.drawn = Some(([p, q], source));
+                    }
                 }
             }
         }
-        let once = edges.into_values().filter(|(n, ..)| *n == 1);
-        self.edges.extend(once.filter_map(|(_, ends, source)| {
+        self.edges.extend(edges.into_values().filter_map(|e| {
+            let ([p, q], source) = e.drawn?;
+            let along = bits(p) < bits(q);
+            let ends = match (e.turns, along) {
+                (0, _) => return None,
+                (1.., true) | (..0, false) => [p, q],
+                _ => [q, p],
+            };
             Some(Edge {
                 ends,
                 source: source?,
             })
         }));
     }
+}
+
+#[derive(Default)]
+struct Shared {
+    turns: i32,
+    drawn: Option<([V3; 2], Option<usize>)>,
+}
+
+fn lies(t: &[V3; 3]) -> bool {
+    let up = cross(sub(t[2], t[0]), sub(t[1], t[0]));
+    up[1] > LEVEL * length(up)
 }
 
 struct Grid {
@@ -547,6 +585,7 @@ impl Grid {
             grid: self,
             foot,
             under,
+            low: foot.low(),
             points: Vec::new(),
             named: HashMap::new(),
         };
@@ -608,7 +647,6 @@ fn touches(t: [V2; 3], e: [V2; 2]) -> bool {
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Debug)]
 enum Name {
-    Sample(u32),
     Corner([u64; 2]),
     Crossing([u32; 2], usize),
 }
@@ -617,15 +655,13 @@ struct Seam<'a> {
     grid: &'a Grid,
     foot: &'a Footprint,
     under: &'a Under,
+    low: HashMap<[u64; 2], f64>,
     points: Vec<V3>,
     named: HashMap<Name, u32>,
 }
 
 impl Seam<'_> {
     fn id(&mut self, name: Name, at: impl FnOnce() -> V3) -> u32 {
-        if let Name::Sample(i) = name {
-            return i;
-        }
         let first = (self.grid.cols * self.grid.rows) as u32;
         *self.named.entry(name).or_insert_with(|| {
             self.points.push(at());
@@ -634,8 +670,9 @@ impl Seam<'_> {
     }
 
     fn corner(&mut self, p: V3) -> u32 {
-        let name = Name::Corner([p[0] + 0.0, p[2] + 0.0].map(f64::to_bits));
-        self.id(name, || p)
+        let at = bits(p);
+        let y = self.low[&at];
+        self.id(Name::Corner(at), || [p[0], y, p[2]])
     }
 
     fn crossing(&mut self, a: u32, b: u32, edge: usize) -> (u32, f64) {

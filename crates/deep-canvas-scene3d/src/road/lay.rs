@@ -36,7 +36,6 @@ pub(crate) struct Side {
     pub out: V3,
     pub foot: V3,
     pub away: V2,
-    pub ahead: V3,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -116,7 +115,6 @@ impl Section {
             out,
             foot: [out[0], edge[1] + tilt - DEPTH, out[2]],
             away: self.across.map(|x| x * sign),
-            ahead: self.ahead,
         }
     }
 

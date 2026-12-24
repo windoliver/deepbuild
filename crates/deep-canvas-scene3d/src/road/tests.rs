@@ -6,6 +6,7 @@ use crate::geom::V3;
 use crate::terrain;
 
 const NETWORKS: u64 = 60;
+const BESIDE: f64 = 0.002;
 
 struct Dice(u64);
 
@@ -162,6 +163,32 @@ fn ground_that_meets_a_random_network_never_rises_over_its_paving() {
     for seed in 0..NETWORKS {
         let over = ground_over_road(&network(seed), None);
         assert_eq!(over, None, "network {seed}");
+    }
+}
+
+fn hole_beside_road(doc: &Value) -> Option<[f64; 2]> {
+    let road = paved(doc, None);
+    let params = &doc["items"]["land"]["params"];
+    let land = terrain::of_item(&items_of(doc), "land", params, None).expect("the ground is cut");
+    let heights = land.heights([0.0; 3]);
+    let all = tops(&road.mesh, 0..road.mesh.triangles());
+    let beside = all.iter().flat_map(|(_, t)| {
+        (0..3).flat_map(move |k| {
+            let (p, q) = (t[k], t[(k + 1) % 3]);
+            let d = [q[0] - p[0], q[2] - p[2]];
+            let by = BESIDE / (d[0] * d[0] + d[1] * d[1]).sqrt();
+            [0.21, 0.5, 0.83].map(|f| [p[0] + d[0] * f - d[1] * by, p[2] + d[1] * f + d[0] * by])
+        })
+    });
+    beside
+        .filter(|at| heights.height(at[0], at[1]).is_none())
+        .find(|at| !all.iter().any(|(_, t)| over(t, at[0], at[1]).is_some()))
+}
+
+#[test]
+fn ground_that_meets_a_random_network_reaches_its_edge_everywhere() {
+    for seed in 0..NETWORKS {
+        assert_eq!(hole_beside_road(&network(seed)), None, "network {seed}");
     }
 }
 

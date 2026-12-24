@@ -11,6 +11,8 @@ use super::{bad, listed, Plan, Road, Source, DEPTH, LINKS_MID_BLOCK, ONE_KEY};
 use crate::builders::{Fault, MAX_VERTICES};
 use crate::geom::{add, area2, cross, scale, sub, unit, Mesh, V2, V3};
 
+const SAME_POINT: f64 = 1e-6;
+
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum Sheet {
     Road,
@@ -22,20 +24,57 @@ enum Sheet {
     Cap,
 }
 
+struct Snap<const N: usize>(HashMap<[i64; N], [f64; N]>);
+
+impl<const N: usize> Default for Snap<N> {
+    fn default() -> Self {
+        Snap(HashMap::new())
+    }
+}
+
+impl<const N: usize> Snap<N> {
+    fn near(&mut self, p: [f64; N]) -> [f64; N] {
+        let cell = |by: [f64; N]| {
+            std::array::from_fn(|k| {
+                ((p[k] + by[k] * SAME_POINT) / (4.0 * SAME_POINT)).floor() as i64
+            })
+        };
+        for corner in 0..1 << N {
+            let by = std::array::from_fn(|k| if corner >> k & 1 == 0 { -1.0 } else { 1.0 });
+            let held = self.0.get(&cell(by));
+            if let Some(q) = held.filter(|q| (0..N).all(|k| (q[k] - p[k]).abs() <= SAME_POINT)) {
+                return *q;
+            }
+        }
+        self.0.insert(cell([0.0; N]), p);
+        p
+    }
+}
+
 #[derive(Default)]
 struct Maker {
     mesh: Mesh,
     sheets: Vec<Sheet>,
     under: BTreeMap<String, Vec<u32>>,
+    plan: Snap<2>,
+    heights: HashMap<[u64; 2], Snap<1>>,
 }
 
 impl Maker {
+    fn snapped(&mut self, p: V3) -> V3 {
+        let [x, z] = self.plan.near(flat(p));
+        let own = [x, z].map(f64::to_bits);
+        let [y] = self.heights.entry(own).or_default().near([p[1]]);
+        [x, y, z]
+    }
+
     fn row(&mut self, sheet: Sheet, points: impl IntoIterator<Item = V3>) -> Vec<u32> {
         points
             .into_iter()
             .map(|p| {
                 self.sheets.push(sheet);
-                self.mesh.vertex(p.map(|x| x + 0.0), [0.0; 3])
+                let p = self.snapped(p.map(|x| x + 0.0));
+                self.mesh.vertex(p, [0.0; 3])
             })
             .collect()
     }
@@ -99,8 +138,8 @@ impl Maker {
         let face = self.mesh.next_face();
         for [a, b, c] in ears(&plane).unwrap_or_default() {
             let t = match start {
-                true => [a, b, c],
-                false => [a, c, b],
+                true => [a, c, b],
+                false => [a, b, c],
             };
             self.tri(part, t.map(|k| ids[k]), face);
         }
@@ -329,7 +368,7 @@ fn face(
     };
     let around = maker.row(sheet, ring.iter().copied());
     let id = maker.mesh.next_face();
-    let mut put = |maker: &mut Maker, [a, b, c]: [u32; 3]| {
+    let put = |maker: &mut Maker, [a, b, c]: [u32; 3]| {
         let t = if up { [a, c, b] } else { [a, b, c] };
         maker.tri(part, t, id);
     };
@@ -536,6 +575,10 @@ pub(super) fn road(mut plan: Plan, planted: Option<&str>) -> Result<Road, Fault>
     }
     maker.shade();
     let mut mesh = maker.mesh;
+    let mut upper = vec![true; mesh.triangles()];
+    for t in maker.under.values().flatten() {
+        upper[*t as usize] = false;
+    }
     for (part, triangles) in maker.under {
         mesh.parts.entry(part).or_default().extend(triangles);
     }
@@ -558,6 +601,7 @@ pub(super) fn road(mut plan: Plan, planted: Option<&str>) -> Result<Road, Fault>
     Ok(Road {
         mesh,
         sources,
+        upper,
         documented,
     })
 }
