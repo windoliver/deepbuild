@@ -21,6 +21,10 @@ The issue says "a flat pane" and not how it is built. A final knows two kinds of
 
 A reading is a glow's second moments about its centroid, over every pixel, in the luminance of the `linear` target. The long axis is the major axis of those moments.
 
+Every final here passes `match: {iou: 0, exposure: 100}`, the Export's own field, through #2773's `finalCall`. `final.match` holds a final's mean log luminance to the real-time frame's, within 0.33 EV by default. A small glow on black, which the two paths blur differently, can't be held to that, and the spreads alone judge it here. #1392's and #1394's suites open the same limits.
+
+The finals of `tests/acceptance/2215/` pass no `match`, so the default applies to them. The job that coordinates this issue reported that programs built from main refuse this fixture at strength 0 under the default, with `final.match` at 1.45 EV. Those tests read that refusal as BLOCKED. This was not measured here.
+
 ## What each file proves
 
 The numbers come from an f64 model of the fixture: paths walked through the design's lobe, a GGX lobe with alpha 0.09 across and 0.09 + 0.91 × 0.5² = 0.3175 along, with Smith's height-correlated masking and Fresnel's equations. The thin wall narrows both widths by (ior - 1) ÷ √2, ADR 0132's rule. Two samplers, one of visible normals and one of all normals, agree to 0.002 in the slab's ratio.
