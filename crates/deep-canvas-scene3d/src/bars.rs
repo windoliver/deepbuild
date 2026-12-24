@@ -113,8 +113,11 @@ pub(crate) fn read(
                 .filter(|v| v.is_finite())
                 .ok_or_else(|| bad("out_of_range", field)),
         };
-        let role = params["role"].as_str().unwrap_or("health");
-        let color = look.role(role).ok_or_else(|| bad("out_of_range", "role"))?;
+        let color = match params["role"].as_str() {
+            Some(role) => look.role(role),
+            None => look.role("health").or_else(|| look.role("accent")),
+        }
+        .ok_or_else(|| bad("out_of_range", "role"))?;
         let reader = readers(id, item)
             .pop()
             .ok_or_else(|| bad("bad_column", "fill"))?;
@@ -326,15 +329,11 @@ mod tests {
     }
 
     #[test]
-    fn a_bar_that_names_no_role_is_read_where_no_color_is() {
-        let mut doc = bar_over_two_units();
-        let items = doc["items"].as_object_mut().expect("the items");
-        let mut bar = items.remove("health").expect("the bar");
-        bar["id"] = json!("life");
-        items.insert("life".into(), bar);
-        let plain = crate::shade::colorless(&doc);
-        let read = crate::scene::evaluate(&doc, 0, &plain, &mut Labels::new());
-        assert_eq!(read.err().map(|r| r.path), None);
+    fn a_bar_that_names_no_role_takes_the_accent_of_a_look_with_no_health_color() {
+        let look = Look3::read(&json!({"roles": {"ink": "#202020", "accent": "#ff8000"}})).unwrap();
+        let read = crate::scene::evaluate(&bar_over_two_units(), 0, &look, &mut Labels::new());
+        let color = read.map(|s| s.units.bars[0].color).map_err(|r| r.path);
+        assert_eq!(color, Ok([255, 128, 0]));
     }
 
     #[test]
