@@ -572,6 +572,14 @@ fn a_template_of_words_wraps_at_its_box_and_one_showing_a_number_stays_on_one_li
 }
 
 #[test]
+fn a_frame_refuses_an_animation_layer_by_name_as_it_cannot_play_one() {
+    let doc = board(json!({"swell": {"kind": "anim.layer@1", "layer": "main", "params": {}}}));
+    let refused = draw(&doc).err().map(|refused| (refused.code, refused.path));
+    let named = "items/swell/kind: anim.layer@1".to_string();
+    assert_eq!(refused, Some(("module_missing", named)));
+}
+
+#[test]
 fn a_groups_blend_modes_are_the_cores_in_its_order() {
     let names: Vec<&str> = Blend::ALL.iter().map(|(n, _)| *n).collect();
     assert_eq!(names, deep_canvas::blend::MODES, "Blend::ALL's names");
