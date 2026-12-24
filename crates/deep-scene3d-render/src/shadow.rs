@@ -78,7 +78,9 @@ pub fn light_clip(scene: &Scene, toward: [f64; 3], ground: f64) -> Option<[f64; 
     if !any {
         return None;
     }
-    let [mut lo, mut hi] = with_the_casting_meshes_in_view([lo, hi], scene, [x, y, z]);
+    if scene.cascaded() {
+        [lo, hi] = with_the_casting_meshes_in_view([lo, hi], scene, [x, y, z]);
+    }
     // A margin for the filter's reach, and depth room in front of the nearest caster.
     let pad = 0.05 * (hi[0] - lo[0]).max(hi[1] - lo[1]).max(0.1);
     for i in 0..2 {

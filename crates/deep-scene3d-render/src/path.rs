@@ -580,7 +580,6 @@ impl Renderer {
                 continue;
             }
             let mut mat = mat_of(s);
-            mat.sss_r[3] = crate::mask_code::off_the_finest(s) as f32;
             let glass = uses::transmits(s, &mat);
             let shadowless = glass && !s.cast_shadow;
             let sheet = asked.planted & SHEET_FOR_SOLID == 0

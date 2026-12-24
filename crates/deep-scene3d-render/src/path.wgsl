@@ -396,10 +396,6 @@ fn geometry(h: Hit, ray: Ray) -> Geo {
         let side = select(-1.0, 1.0, dot(g.ng, ray.d) <= 0.0) * select(-1.0, 1.0, dot(n_o, ng_o) >= 0.0);
         let rise = up_to_plane(po, pa, na, side) * w.x + up_to_plane(po, pb, nb, side) * w.y + up_to_plane(po, pc, nc, side) * w.z;
         g.rise = h.o2w * vec4<f32>(rise, 0.0);
-        let off_the_finest = mats[row.mat].sss_r.w;
-        if off_the_finest > 0.0 {
-            g.rise *= min(off_the_finest / max(length(g.rise), 1e-9), 1.0);
-        }
     }
     g.uv = vec2<f32>(verts[a * FLOATS + 7u], verts[a * FLOATS + 8u]) * w.x
         + vec2<f32>(verts[b * FLOATS + 7u], verts[b * FLOATS + 8u]) * w.y

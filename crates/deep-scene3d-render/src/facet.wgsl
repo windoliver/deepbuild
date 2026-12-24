@@ -3,8 +3,7 @@ override ONE_SAMPLE: bool = false;
 const FACET_GRAZES: f32 = 0.2;
 const FARTHER_THAN_ANY_FACE: f32 = 1e10;
 const NEIGHBOUR_TURNS: f32 = 2.0;
-const OFF_UNITS_PER_M: f32 = 512.0;
-const BESIDE_ANOTHER_LEVEL: u32 = 1048576u;
+const UNITS_PER_M_APART: f32 = 512.0;
 const OTHER_HALF_COUNTS: f32 = 4.0;
 const SHARE_OF_A_PIXEL: f32 = 0.5;
 const SAMPLES_ACROSS: vec4<f32> = vec4<f32>(-0.125, 0.375, -0.375, 0.125);
@@ -15,7 +14,6 @@ var<private> facet_place: vec3<f32>;
 var<private> facet_start: vec3<f32>;
 var<private> facet_plane: vec3<f32>;
 var<private> facet_gap: f32;
-var<private> facet_off_the_finest: f32;
 var<private> facet_crease: f32;
 var<private> facet_under_its_other_half: f32;
 var<private> cast_slope: vec2<f32>;
@@ -56,13 +54,11 @@ fn read_facet(in: MeshOut, n: vec3<f32>) {
     let above = select(-sag, sag, dot(in.normal, n) >= 0.0) / (1.0 + length(normal));
     facet_gap = select(max(above, 0.0), 0.0, sharp);
     facet_crease = select(length(cross(facet_plane, normalize(normal))), 0.0, sharp);
-    facet_off_the_finest = unpack2x16float((in.op.w >> 17u) & 0x7ff0u).x / OFF_UNITS_PER_M;
+    let levels_apart = unpack2x16float((in.op.w >> 17u) & 0x7ff0u).x / UNITS_PER_M_APART;
     let less_detailed = f32((in.mask.x >> 23u) & 127u) / 64.0;
     let other_half = select(less_detailed, 1.0 - less_detailed, (in.mask.x & LESS_DETAILED) != 0u);
     let pixel = frame.px.x / px_per_m(frame.clip * vec4<f32>(in.world, 1.0));
-    facet_under_its_other_half = select(0.0,
-        saturate(OTHER_HALF_COUNTS * other_half) * min(facet_off_the_finest, SHARE_OF_A_PIXEL * pixel),
-        (in.op.w & BESIDE_ANOTHER_LEVEL) != 0u);
+    facet_under_its_other_half = saturate(OTHER_HALF_COUNTS * other_half) * min(levels_apart, SHARE_OF_A_PIXEL * pixel);
 }
 
 fn off_facet(place: vec3<f32>, toward: vec3<f32>, curved: bool, texel: f32) -> vec3<f32> {
@@ -70,9 +66,7 @@ fn off_facet(place: vec3<f32>, toward: vec3<f32>, curved: bool, texel: f32) -> v
         return place;
     }
     let turned_away = saturate(1.0 - dot(facet_plane, toward) / FACET_GRAZES);
-    let farthest = max(facet_off_the_finest, texel);
-    let gap = select(facet_gap, min(facet_gap, farthest), facet_off_the_finest > 0.0);
-    let lift = max(gap * turned_away, min(gap, texel));
+    let lift = max(facet_gap * turned_away, min(facet_gap, texel));
     return facet_start + facet_plane * (lift + NEIGHBOUR_TURNS * facet_crease * texel)
         + toward * facet_under_its_other_half;
 }
