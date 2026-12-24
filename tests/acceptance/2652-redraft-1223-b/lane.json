@@ -1,0 +1,1 @@
+{"alone": true, "why": "binary: each test starts real hubs, with deep-hook, deep-show, deep-evidence and deep-js-list from target/debug, and reads their heap or their replies to a held stop", "slow": ["kept-output.test.ts", "kept-runs.test.ts", "shown-output.test.ts"]}
