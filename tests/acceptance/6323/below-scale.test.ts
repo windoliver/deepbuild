@@ -14,9 +14,10 @@ const OPENED_FRAMES = 12;
 const HOLD_FRAMES = 20;
 const LARGER: [number, number] = [3456, 2234];
 const SMALLER: [number, number] = [2560, 1664];
-const OPENS_AT_FULL_SCALE: [number, number] = [1280, 720];
+const IN_PLAY: [number, number] = [1280, 720];
 const HOLDS: Rung[] = [
-  'base', 'internal_scale_down', 'base', 'internal_scale_down', 'base',
+  'base', 'scale_1_moving', 'base', 'scale_1_moving', 'base',
+  'samples_4_moving', 'full_res_effects', 'shadows_2x',
   'effects_off', 'lod_down', 'internal_scale_down', '30hz', 'freeze', 'placeholder',
 ];
 const FIRST_HOLD_WITH_BOTH_SCALES_MADE = 2;
@@ -78,19 +79,19 @@ describe(`${ID} a view drawn below full scale counts what it holds at that scale
       .toBeLessThanOrEqual(MIB + PIPELINE_PACKING_BETWEEN_TWO_STARTS);
   }, 1_800_000);
 
-  it(`${ID} when a rung lowers the showpiece's scale in play and another raises it, the count moves by what the device's allocated size moves by, within 1 MiB, read from the second time each scale is drawn, since the first time made its pipelines; and at every rung from the base down the count never passes the device's growth`, () => {
+  it(`${ID} when a rung raises the showpiece from half to full scale in play and another lowers it back, the count moves by what the device's allocated size moves by, within 1 MiB, read from the second time each scale is drawn, since the first time made its pipelines; and at every rung of the ladder the count never passes the device's growth`, () => {
     requireMetal();
-    const holds = readingsOfHolds(OPENS_AT_FULL_SCALE, HOLDS, HOLD_FRAMES);
-    const [full, below, fullAgain] = holds.slice(FIRST_HOLD_WITH_BOTH_SCALES_MADE).map((hold) => hold.at(-1)!) as [Reading, Reading, Reading];
+    const holds = readingsOfHolds(IN_PLAY, HOLDS, HOLD_FRAMES);
+    const [below, full, belowAgain] = holds.slice(FIRST_HOLD_WITH_BOTH_SCALES_MADE).map((hold) => hold.at(-1)!) as [Reading, Reading, Reading];
     console.log(holds.map((hold, i) => `${HOLDS[i]}: ${shown(hold.at(-1)!)}`).join('\n'));
-    expect([full.scale, fullAgain.scale], 'the base rung draws at full scale before and after').toEqual([1, 1]);
-    expect(below.scale, 'internal_scale_down draws below full scale').toBeLessThan(1);
+    expect(full.scale, 'scale_1_moving draws at full scale').toBe(1);
+    for (const r of [below, belowAgain]) expect(r.scale, `the base rung draws below full scale at frame ${r.frame}`).toBeLessThan(1);
     const past = holds.flatMap((hold, i) => countsPastTheDevice(`hold ${i + 1}, ${HOLDS[i]}`, hold));
     expect.soft(past, past.join('; ')).toEqual([]);
-    for (const r of [full, below, fullAgain]) {
-      expect.soft(r.count, `${shown(r)}; it holds at least two slots of 4 bytes a pixel and its history's half-float color`).toBeGreaterThanOrEqual(twoSlotsAndTheHistoryColor(OPENS_AT_FULL_SCALE, r));
+    for (const r of [below, full, belowAgain]) {
+      expect.soft(r.count, `${shown(r)}; it holds at least two slots of 4 bytes a pixel and its history's half-float color`).toBeGreaterThanOrEqual(twoSlotsAndTheHistoryColor(IN_PLAY, r));
     }
-    for (const [way, from, to] of [['down', full, below], ['back up', below, fullAgain]] as const) {
+    for (const [way, from, to] of [['up', below, full], ['back down', full, belowAgain]] as const) {
       const counted = to.count - from.count;
       const moved = to.growth - from.growth;
       expect.soft(Math.abs(counted - moved), `the scale goes ${way}: the count moves by ${bytes(counted)} and the device's allocated size by ${bytes(moved)}`).toBeLessThanOrEqual(MIB);
