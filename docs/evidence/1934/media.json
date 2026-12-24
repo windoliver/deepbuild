@@ -1,5 +1,23 @@
 [
   {
+    "name": "coat-turning-compiled.mp4",
+    "bytes": 88932,
+    "sha256": "e358ce26f9d5e770bcc1609b8f606e4b08160858f905a467c66cc8d2428b0295",
+    "commit": "833f0519a4f2b442934fc431479b21a2e8fd25ef"
+  },
+  {
+    "name": "globes-compiled.png",
+    "bytes": 838956,
+    "sha256": "177714b8d9699005d3cafec347259381507a591d426cc23074e4f886a5d103f5",
+    "commit": "833f0519a4f2b442934fc431479b21a2e8fd25ef"
+  },
+  {
+    "name": "plates-compiled.png",
+    "bytes": 40294,
+    "sha256": "88fa5a0692af41bae89cf8456d9ff4a42840bf90c319c39b68f7672870a402fb",
+    "commit": "833f0519a4f2b442934fc431479b21a2e8fd25ef"
+  },
+  {
     "name": "shader-preview-globes.png",
     "bytes": 220169,
     "sha256": "31a328c1d07384d8ce3b6190d871fa4dc471be302462f56fa0529fa69239f021",
