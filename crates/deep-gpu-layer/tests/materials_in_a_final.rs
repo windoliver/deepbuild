@@ -2,6 +2,7 @@
 
 use std::f64::consts::PI;
 use std::io::Write;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use serde_json::{json, Value};
@@ -49,9 +50,38 @@ fn seen_from(distance: f64, view_width: f64, things: &Value) -> Value {
     })
 }
 
-fn drawn<const N: usize>(test: &str, calls: [(&Value, bool, u32); N]) -> [Drawn; N] {
+fn folder(test: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("deep-6284-{test}-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("the test's folder");
+    dir
+}
+
+fn answered(dir: &Path, calls: &[Value]) -> Value {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_deep-gpu"))
+        .arg("run")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("deep-gpu runs");
+    let line = json!({"out": dir, "calls": calls});
+    writeln!(child.stdin.take().expect("stdin"), "{line}").expect("the scenario is written");
+    let out = child.wait_with_output().expect("deep-gpu exits");
+    let text = String::from_utf8_lossy(&out.stdout);
+    serde_json::from_str(text.lines().last().expect("an answer"))
+        .unwrap_or_else(|e| panic!("the answer is JSON ({e}): {text}"))
+}
+
+fn floats<const N: usize>(dir: &Path, name: &Value) -> Vec<[f64; N]> {
+    let name = (name.as_str()).unwrap_or_else(|| panic!("a file's name, not {name}"));
+    let bytes = std::fs::read(dir.join(format!("{name}.f32"))).expect("the numbers");
+    let all: Vec<f64> = (bytes.as_chunks::<4>().0.iter())
+        .map(|b| f64::from(f32::from_le_bytes(*b)))
+        .collect();
+    all.as_chunks::<N>().0.to_vec()
+}
+
+fn drawn<const N: usize>(test: &str, calls: [(&Value, bool, u32); N]) -> [Drawn; N] {
+    let dir = folder(test);
     let mut asked = Vec::new();
     for (k, (doc, traced, samples)) in calls.into_iter().enumerate() {
         let path = dir.join(format!("doc-{k}.json"));
@@ -65,29 +95,13 @@ fn drawn<const N: usize>(test: &str, calls: [(&Value, bool, u32); N]) -> [Drawn;
         }
         asked.push(call);
     }
-    let mut child = Command::new(env!("CARGO_BIN_EXE_deep-gpu"))
-        .arg("run")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .expect("deep-gpu runs");
-    let line = json!({"out": dir, "calls": asked});
-    writeln!(child.stdin.take().expect("stdin"), "{line}").expect("the scenario is written");
-    let out = child.wait_with_output().expect("deep-gpu exits");
-    let text = String::from_utf8_lossy(&out.stdout);
-    let answer: Value = serde_json::from_str(text.lines().last().expect("an answer"))
-        .unwrap_or_else(|e| panic!("the answer is JSON ({e}): {text}"));
+    let answer = answered(&dir, &asked);
     let frames = std::array::from_fn(|k| {
         let reply = &answer["replies"][k];
-        let name = reply["frames"][0]["linear"]
-            .as_str()
-            .unwrap_or_else(|| panic!("the linear frame of call {k}: {answer}"));
-        let bytes = std::fs::read(dir.join(format!("{name}.f32"))).expect("the linear frame");
-        let red = (bytes.as_chunks::<16>().0.iter())
-            .map(|px| f64::from(f32::from_le_bytes([px[0], px[1], px[2], px[3]])))
-            .collect();
+        let linear = &reply["frames"][0]["linear"];
+        assert!(linear.is_string(), "the linear frame of call {k}: {answer}");
         Drawn {
-            red,
+            red: floats::<4>(&dir, linear).iter().map(|px| px[0]).collect(),
             receipt: reply["receipt"].clone(),
         }
     });
@@ -594,17 +608,154 @@ fn a_glossy_slab_mirrors_a_pattern_as_sharply_over_rough_metal_as_over_black() {
 }
 
 #[test]
-fn a_final_lists_the_glass_it_draws_without_its_stretched_highlight() {
-    let stretched = |transmission: u32| {
-        let skin = json!({"base_color": [0.5, 0.5, 0.5, 1], "transmission": transmission, "roughness": 0.3,
-                          "anisotropy": {"strength": 0.8, "rotation": 0}});
-        seen_from(4.0, 2.2, &ball(&skin))
-    };
-    let [glass, solid] = drawn(
-        "listed",
-        [(&stretched(1), true, 1), (&stretched(0), true, 1)],
+fn only_the_real_time_frame_lists_the_brushed_glass_it_refracts_through_a_round_lobe() {
+    let skin = json!({"base_color": [0.5, 0.5, 0.5, 1], "transmission": 1, "roughness": 0.3,
+                      "anisotropy": {"strength": 0.8, "rotation": 0}});
+    let doc = seen_from(4.0, 2.2, &ball(&skin));
+    let [live, traced] = drawn("listed", [(&doc, false, 1), (&doc, true, 1)]);
+    assert_eq!(
+        live.receipt["warnings"],
+        json!([{"item": "ball", "what": "anisotropic_transmission"}])
     );
-    let listed = |d: &Drawn| d.receipt["final"]["drawn_without"].clone();
-    assert_eq!(listed(&glass), json!({"anisotropy": ["ball"]}));
-    assert_eq!(listed(&solid), Value::Null);
+    assert_eq!(traced.receipt["warnings"], Value::Null);
+    assert_eq!(traced.receipt["final"]["drawn_without"], Value::Null);
+}
+
+fn long_axis(red: &[f64]) -> (f64, f64) {
+    let at = |k: usize| [(k % SIDE) as f64, -((k / SIDE) as f64)];
+    let total: f64 = red.iter().sum();
+    let mean = |f: &dyn Fn([f64; 2]) -> f64| {
+        (red.iter().enumerate())
+            .map(|(k, v)| v * f(at(k)))
+            .sum::<f64>()
+            / total
+    };
+    let (cx, cy) = (mean(&|p| p[0]), mean(&|p| p[1]));
+    let xx = mean(&|p| (p[0] - cx).powi(2));
+    let yy = mean(&|p| (p[1] - cy).powi(2));
+    let xy = mean(&|p| (p[0] - cx) * (p[1] - cy));
+    let (middle, half) = ((xx + yy) / 2.0, ((xx - yy) / 2.0).hypot(xy));
+    let angle = 0.5 * (2.0 * xy).atan2(xx - yy).to_degrees();
+    (angle, ((middle + half) / (middle - half)).sqrt())
+}
+
+#[test]
+fn a_glow_seen_through_glass_brushed_at_a_slant_spreads_along_the_brushing() {
+    let planar = json!({"planar": {"axis": "z"}});
+    let slab = json!({"kind": "slab@1", "params": {"size": [1, 1, 0.002], "uv0": planar}, "at": {"pos": [0, -0.5, 0]}, "material": "glass"});
+    let turned = json!({"kind": "slab@1", "params": {"size": [1, 1, 0.002], "uv0": planar}, "at": {"pos": [0, -0.5, 0], "rot": [0, 180, 0]}, "material": "glass"});
+    let seen_through = |part: &Value| {
+        let glass = json!({"base_color": [1, 1, 1, 1], "transmission": 1, "roughness": 0.3, "ior": 1.5,
+                           "anisotropy": {"strength": 0.5, "rotation": 45}});
+        let mut doc = seen_from(
+            2.0,
+            1.0,
+            &json!({
+                "glass": {"kind": "material@1", "params": glass},
+                "glow": {"kind": "material@1", "params": {"base_color": [0, 0, 0, 1], "specular_level": 0, "emission": [1, 1, 1]}},
+                "disk": {"kind": "mark.cylinder@1", "params": {"size": [0.1, 0.002, 0.1]}, "at": {"pos": [0, 0, -2], "rot": [90, 0, 0]}, "material": "glow"},
+                "pane": part,
+            }),
+        );
+        doc["items"].as_object_mut().expect("items").remove("sun");
+        doc
+    };
+    let [slab, turned, front, back] = [
+        slab,
+        turned,
+        sheet("u / 4", "v / 4"),
+        sheet("-u / 4", "v / 4"),
+    ]
+    .map(|p| seen_through(&p));
+    let calls = [&slab, &turned, &front, &back].map(|doc| (doc, true, 1024));
+    let read = drawn("slant", calls).map(|d| long_axis(&d.red));
+    let slants = [-45.0, 45.0, -45.0, 45.0];
+    for ((pane, slant), (angle, ratio)) in ([
+        "a slab",
+        "a slab from behind",
+        "a sheet",
+        "a sheet from behind",
+    ]
+    .iter())
+    .zip(slants)
+    .zip(read)
+    {
+        assert!(
+            (angle - slant).abs() < 3.0 && ratio > 1.6,
+            "through {pane} brushed along {slant} degrees the glow is {ratio:.2} times as long as wide, at {angle:.1} degrees"
+        );
+    }
+}
+
+#[test]
+fn brushed_glass_sends_light_where_its_density_says() {
+    const RINGS: usize = 512;
+    const SECTORS: usize = 512;
+    let dir = folder("density");
+    let sphere: Vec<[f64; 3]> = (0..RINGS * SECTORS)
+        .map(|k| {
+            let down = PI * ((k / SECTORS) as f64 + 0.5) / RINGS as f64;
+            let turn = 2.0 * PI * ((k % SECTORS) as f64 + 0.5) / SECTORS as f64;
+            [down.sin() * turn.cos(), down.sin() * turn.sin(), down.cos()]
+        })
+        .collect();
+    let bytes: Vec<u8> = (sphere.iter().flatten())
+        .flat_map(|x| (*x as f32).to_le_bytes())
+        .collect();
+    let directions = dir.join("directions.f32");
+    std::fs::write(&directions, bytes).expect("the directions are written");
+    let views = [0.0, 45.0, 70.0];
+    let calls: Vec<Value> = (views.iter())
+        .flat_map(|view| {
+            let lobe = json!({"call": "final_lobe", "lobe": "transmission", "roughness": 0.3, "view": view,
+                              "anisotropy": {"strength": 0.8, "rotation": 30}});
+            let mut draw = lobe.clone();
+            draw["mode"] = json!("draw");
+            draw["count"] = json!(1 << 18);
+            let mut eval = lobe;
+            eval["mode"] = json!("eval");
+            eval["directions"] = json!(directions);
+            [draw, eval]
+        })
+        .collect();
+    let answer = answered(&dir, &calls);
+    let (sin, cos) = 30f64.to_radians().sin_cos();
+    let spread = |d: &[f64]| [d[0] * cos + d[1] * sin, d[1] * cos - d[0] * sin].map(|x| x * x);
+    for (k, view) in views.iter().enumerate() {
+        let draws = floats::<5>(&dir, &answer["replies"][2 * k]["samples"]);
+        let values = floats::<2>(&dir, &answer["replies"][2 * k + 1]["values"]);
+        let mut drawn = [0.0; 2];
+        for d in &draws {
+            let s = spread(d);
+            drawn = [0, 1].map(|i| drawn[i] + s[i] / draws.len() as f64);
+        }
+        let mut whole = 0.0;
+        let mut stated = [0.0; 2];
+        for (d, v) in sphere.iter().zip(&values) {
+            let s = spread(d);
+            let share = v[0] * d[0].hypot(d[1]) * 2.0 * PI * PI / sphere.len() as f64;
+            whole += share;
+            stated = [0, 1].map(|i| stated[i] + s[i] * share);
+        }
+        assert!(
+            (whole - 1.0).abs() < 0.02,
+            "seen at {view} degrees the density adds up to {whole:.4}"
+        );
+        for (way, d, s) in [
+            ("along", drawn[0], stated[0]),
+            ("across", drawn[1], stated[1]),
+        ] {
+            assert!(
+                (d / s - 1.0).abs() < 0.03,
+                "seen at {view} degrees the light spreads {d:.4} {way} the brushing and its density says {s:.4}"
+            );
+        }
+        assert!(
+            *view > 0.0 || drawn[0] > 3.0 * drawn[1],
+            "seen straight on the light spreads {:.4} along the brushing and {:.4} across it",
+            drawn[0],
+            drawn[1]
+        );
+    }
+    std::fs::remove_dir_all(&dir).expect("the test's folder is removed");
 }

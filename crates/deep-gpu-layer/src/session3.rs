@@ -134,6 +134,12 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
             == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[9])),
         final_emission_outside_coat: p
             == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[10])),
+        final_ignores_rotation: p
+            == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[11])),
+        final_reflects_round: p == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[12])),
+        final_refracts_round: [13, 14]
+            .map(|i| Some(Planted::Named(deep_scene3d_render::targets::PLANTED[i])))
+            .contains(&p),
         instanced_skips_velocity: p == Some(Planted::InstancedSkipsVelocity),
         motion: match p {
             Some(Planted::VelocityTargetFourF32) => deep_scene3d_render::motion::Planted::FourF32,

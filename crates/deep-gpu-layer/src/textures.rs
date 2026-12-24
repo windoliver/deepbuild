@@ -205,30 +205,23 @@ fn layers_match(scene: &Scene, texels: &BTreeMap<String, Arc<Texels>>) -> Result
 /// #2215: the frame's receipt, with a `warnings` entry for each part that is see-through and
 /// anisotropic at once. Raster refracts through the round lobe, which a final stretches as its
 /// reflection does, so the frame says so instead of differing silently.
-pub fn listed(
-    mut receipt: Value,
-    scene: &Scene,
-    imports: &[Value],
-    planted: Option<Planted>,
-) -> Value {
+pub fn listed(mut receipt: Value, scene: &Scene, imports: &[Value], refracts_round: bool) -> Value {
     let parts: BTreeSet<&str> = scene
         .layers
         .iter()
         .flat_map(|l| &l.solids)
         .filter(|s| {
-            s.material
-                .as_ref()
-                .is_some_and(|m| m.lobes.transmission > 0.0 && m.lobes.anisotropy != 0.0)
+            refracts_round
+                && s.material
+                    .as_ref()
+                    .is_some_and(|m| m.lobes.transmission > 0.0 && m.lobes.anisotropy != 0.0)
         })
         .map(|s| s.id.as_str())
         .collect();
-    let mut warnings: Vec<Value> = match planted {
-        Some(Planted::RasterListsNothing) => Vec::new(),
-        _ => parts
-            .iter()
-            .map(|p| json!({"item": p, "what": "anisotropic_transmission"}))
-            .collect(),
-    };
+    let mut warnings: Vec<Value> = parts
+        .iter()
+        .map(|p| json!({"item": p, "what": "anisotropic_transmission"}))
+        .collect();
     for import in imports {
         for left_out in import["dropped"].as_array().into_iter().flatten() {
             if let Some(primitive) = left_out.get("primitive") {
