@@ -61,10 +61,10 @@ struct Params {
     // The grid `touch_cells` lays over them: its origin (x, z) and its cells per m along each.
     touch_grid: vec4<f32>,
     // #3034: x: 1 in a frame under water, its eye below the surface at rest; y: the water's index
-    // of refraction; z: 1 for the planted tint by the depth below the surface.
+    // of refraction; z: 1 for the planted tint by the depth below the surface; w: the height the
+    // mirror's picture is cut at.
     under: vec4<f32>,
-    // rgb: what a ray shows above the water where nothing stands and no sky's pass draws, linear;
-    // w: 1 when so.
+    // rgb: what a ray shows above the water with nothing there and no sky's pass, w 1 when so.
     above: vec4<f32>,
     ground: array<vec4<f32>, 2>,
     ground_dims: vec4<u32>,
@@ -743,8 +743,7 @@ fn pixel(at: vec4<f32>, keep: bool) -> Pixel {
         var lo = 1e30;
         var hi = -1e30;
         for (var s = 0; s < SAMPLES; s++) {
-            let id = textureLoad(ids_ms, px, s).xy;
-            wet[s] = is_part(id.x | (id.y << 16u));
+            wet[s] = wet_at(px, s);
             z[s] = textureLoad(depth_ms, px, s);
             if wet[s] {
                 lo = min(lo, z[s]);
@@ -803,6 +802,11 @@ struct Layer {
     z: f32,
 };
 
+fn wet_at(px: vec2<i32>, s: i32) -> bool {
+    let id = textureLoad(ids_ms, px, s).xy;
+    return is_part(id.x | (id.y << 16u));
+}
+
 fn sample_lights(px: vec2<i32>) -> array<vec3<f32>, 4> {
     var lights: array<vec3<f32>, 4>;
     var sum = vec3<f32>(0.0);
@@ -810,9 +814,12 @@ fn sample_lights(px: vec2<i32>) -> array<vec3<f32>, 4> {
         lights[s] = textureLoad(color_ms, px, s).rgb;
         sum += lights[s];
     }
-    let later = textureLoad(bed_color, px, 0).rgb - select(sum / f32(SAMPLES), lights[0], FIRST_SAMPLE);
+    let mean = select(sum / f32(SAMPLES), lights[0], FIRST_SAMPLE);
+    let now = textureLoad(bed_color, px, 0).rgb;
+    let kept = min(now / max(mean, vec3<f32>(1e-6)), vec3<f32>(1.0));
+    let added = max(now - mean, vec3<f32>(0.0));
     for (var s = 0; s < SAMPLES; s++) {
-        lights[s] = max(lights[s] + later, vec3<f32>(0.0));
+        lights[s] = lights[s] * kept + added;
     }
     return lights;
 }
@@ -831,13 +838,17 @@ fn bed_layers(px: vec2<i32>, which: i32) -> array<Layer, 2> {
     var sums = array<vec3<f32>, 2>(vec3<f32>(0.0), vec3<f32>(0.0));
     var counts = vec2<f32>(0.0);
     for (var s = 0; s < SAMPLES; s++) {
+        if !wet_at(px, s) {
+            continue;
+        }
         let k = (others >> u32(s)) & 1u;
         sums[k] += lights[s];
         counts[k] += 1.0;
     }
+    let covered = max(counts.x + counts.y, 1.0);
     return array<Layer, 2>(
-        Layer(sums[0] / max(counts.x, 1.0), counts.x / f32(SAMPLES), z.x),
-        Layer(sums[1] / max(counts.y, 1.0), counts.y / f32(SAMPLES), z.y),
+        Layer(sums[0] / max(counts.x, 1.0), counts.x / covered, z.x),
+        Layer(sums[1] / max(counts.y, 1.0), counts.y / covered, z.y),
     );
 }
 
@@ -854,34 +865,38 @@ fn open_beyond(z: f32) -> bool {
 }
 
 struct Foot {
-    level: f32,
-    up: f32,
+    outward: vec2<f32>,
+    upright: f32,
     lift: f32,
     straight: vec2<f32>,
 };
 
-fn foot_at(p: vec3<f32>, down: vec3<f32>) -> Foot {
-    let level = params.model[1].w;
-    let up = 1.0 - 2.0 * params.under.x;
-    let lift = max((p.y - level) * up * abs(down.y) / dot(down, down), 0.0);
-    return Foot(level, up, lift, vec2<f32>(0.0, 2.0 * lift * up));
+fn height_out(p: vec3<f32>) -> f32 {
+    return (p.y - params.under.w) * (1.0 - 2.0 * params.under.x);
 }
 
-fn rise_of(at: vec2<f32>, z: f32, size: vec2<f32>, level: f32) -> f32 {
+fn foot_at(p: vec3<f32>, below: vec3<f32>) -> Foot {
+    let out = vec2<f32>(normalize(params.unclip[0].xyz).y, -normalize(params.unclip[1].xyz).y) * (1.0 - 2.0 * params.under.x);
+    let upright = length(out);
+    let outward = out / max(upright, 1e-9);
+    let lift = max(height_out(p) * upright / distance(p, below), 0.0);
+    return Foot(outward, upright, lift, -2.0 * lift * outward);
+}
+
+fn rise_of(at: vec2<f32>, z: f32, size: vec2<f32>, foot: Foot) -> f32 {
     let item = world_at(at, z, size);
-    let up = world_at(at - vec2<f32>(0.0, 1.0), z, size) - item;
-    return (item.y - level) * (1.0 - 2.0 * params.under.x) * abs(up.y) / dot(up, up);
+    return height_out(item) * foot.upright / distance(item, world_at(at + vec2<f32>(0.0, 1.0), z, size));
 }
 
 fn within_foot(xy: vec2<f32>, shift: vec2<f32>, foot: Foot, size: vec2<f32>) -> vec2<f32> {
     let far = length(shift);
     let reach = far + foot.lift;
-    let at = clamp(xy - vec2<f32>(0.0, reach * foot.up), vec2<f32>(0.5), size - 0.5);
+    let at = clamp(xy + reach * foot.outward, vec2<f32>(0.5), size - 0.5);
     let id = textureLoad(ids, vec2<i32>(at), 0).r;
     if id == 0u || is_part(id) {
         return shift;
     }
-    let rise = rise_of(at, textureLoad(depth, vec2<i32>(at), 0), size, foot.level);
+    let rise = rise_of(at, textureLoad(depth, vec2<i32>(at), 0), size, foot);
     let below = reach - rise;
     if rise <= 0.0 || below >= far || below < -foot.lift - 1.0 {
         return shift;
@@ -890,9 +905,9 @@ fn within_foot(xy: vec2<f32>, shift: vec2<f32>, foot: Foot, size: vec2<f32>) -> 
 }
 
 fn rises_from_the_water(under: vec2<f32>, foot: Foot, size: vec2<f32>, reach: f32) -> bool {
-    let at = under - vec2<f32>(0.0, foot.lift * foot.up);
+    let at = under + foot.lift * foot.outward;
     let seen = textureGather(0, ids, nearest, at / size);
-    if all(seen == vec4<u32>(params.pick.x)) {
+    if all(seen == vec4<u32>(seen.x)) && (seen.x == 0u || is_part(seen.x)) {
         return false;
     }
     let z = textureGather(depth, nearest, at / size);
@@ -901,7 +916,7 @@ fn rises_from_the_water(under: vec2<f32>, foot: Foot, size: vec2<f32>, reach: f3
         if seen[k] == 0u || is_part(seen[k]) {
             continue;
         }
-        let rise = rise_of(at + corners[k], z[k], size, foot.level);
+        let rise = rise_of(at + corners[k], z[k], size, foot);
         if rise > foot.lift && rise <= foot.lift + reach {
             return true;
         }
@@ -1043,10 +1058,13 @@ fn shade(xy: vec2<f32>, z: f32, size: vec2<f32>, keep: bool, which: i32) -> Lit 
     let share = exp(-d / params.absorption.w);
     let transmitted = below * share + params.absorption.rgb * params.ambient.rgb * (1.0 - share);
 
-    let base = foot_at(p, world_at(xy + vec2<f32>(0.0, 1.0), z, size) - p);
-    var reflected = mirrored_at(xy, within_foot(xy, shift, base, size), base, size);
-    if reflected.share == 0.0 {
-        reflected = mirrored_at(xy, base.straight, base, size);
+    var reflected = Mirrored(vec3<f32>(0.0), 1.0);
+    if params.look.w > 0.0 && (under || !sloped()) {
+        let base = foot_at(p, world_at(xy + vec2<f32>(0.0, 1.0), z, size));
+        reflected = mirrored_at(xy, within_foot(xy, shift, base, size), base, size);
+        if reflected.share == 0.0 {
+            reflected = mirrored_at(xy, base.straight, base, size);
+        }
     }
     let lookup = xy + shift;
     let uv = vec2<f32>(params.look.z - lookup.x / size.x, lookup.y / size.y);
@@ -1207,7 +1225,7 @@ fn bed_fs(@builtin(position) at: vec4<f32>) -> Bed {
                 first = s;
             }
         }
-        for (var s = 0; s < SAMPLES; s++) {
+        for (var s = 0; s < SAMPLES && z == depths[first]; s++) {
             if any(seen[s] != seen[first]) || (depths[s] != depths[first] && apart(at.xy, depths[first], depths[s], size)) {
                 let further = select(depths[s] > rest, depths[s] < rest, params.pick.y == 1u);
                 rest = select(rest, depths[s], others == 0u || further);

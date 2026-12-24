@@ -1,7 +1,7 @@
 use deep_gpu::counted::{CountedView as _, Wgpu};
 use deep_gpu::degradations::Pipelined as _;
-use deep_gpu::encode::Job;
 
+use super::Resolve;
 use crate::{LINEAR, WATER_PASS};
 
 const DEPTHS: wgpu::TextureFormat = wgpu::TextureFormat::Rg32Float;
@@ -132,12 +132,16 @@ impl Bed {
         self.source.as_ref().map(|(views, ..)| views[1].clone())
     }
 
-    pub(super) fn job(&self, samples: &wgpu::BindGroup, within: Option<[u32; 4]>) -> Option<Job> {
+    pub(super) fn job(
+        &self,
+        samples: &wgpu::BindGroup,
+        within: Option<[u32; 4]>,
+    ) -> Option<Resolve> {
         let (size, views) = self.targets.clone()?;
         let [x, y, w, h] = within.unwrap_or([0, 0, size[0], size[1]]);
         let source = self.source.as_ref()?.2.clone();
         let (pipeline, samples) = (self.pipeline.clone(), samples.clone());
-        Some(Box::new(move |encoder| {
+        Some(Box::new(move |encoder, timestamps| {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some(WATER_PASS),
                 color_attachments: &views.each_ref().map(|view| {
@@ -151,6 +155,7 @@ impl Bed {
                         },
                     })
                 }),
+                timestamp_writes: timestamps,
                 ..Default::default()
             });
             pass.set_scissor_rect(x, y, w, h);

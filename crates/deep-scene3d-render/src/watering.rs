@@ -20,7 +20,8 @@ impl Renderer {
         }
         let mirror = match (&scene.mirror, &self.mirrorer) {
             (Some(m), Some(r)) if self.mirroring && m.material == w.material => {
-                r.picture().map(|p| (p, m.strength))
+                let (normal, offset) = m.plane_in(scene);
+                r.picture().map(|p| (p, m.strength, offset / normal[1]))
             }
             _ => None,
         };
@@ -36,7 +37,7 @@ impl Renderer {
             camera: &self.camera.0,
             reversed,
             size: self.internal(),
-            mirror: mirror.as_ref().map(|(p, s)| (p, *s)),
+            mirror: mirror.as_ref().map(|(p, s, level)| (p, *s, *level)),
             picks: &self.picks,
             lighting,
             planted: self.planted.water,

@@ -116,8 +116,8 @@ struct Params {
     // grid over them: its origin and its cells per m.
     touch: [f32; 4],
     touch_grid: [f32; 4],
-    // #3034: whether the frame is under water, the index of refraction and the planted tint; and
-    // what a ray shows above the water where nothing stands and no sky's pass draws, w 1 when so.
+    // #3034: whether the frame is under water, the index of refraction, the planted tint and the
+    // mirror's height; and what a ray shows above the water with nothing there, w 1 when so.
     under: [f32; 4],
     above: [f32; 4],
     ground: [[f32; 4]; 2],
@@ -199,8 +199,8 @@ pub struct Frame<'a> {
     pub reversed: bool,
     /// The targets' size.
     pub size: [u32; 2],
-    /// The mirror's picture and strength, when the water reflects through one.
-    pub mirror: Option<(&'a wgpu::TextureView, f64)>,
+    /// The mirror's picture, strength and plane's height, when the water reflects through one.
+    pub mirror: Option<(&'a wgpu::TextureView, f64, f64)>,
     pub picks: &'a BTreeMap<String, u32>,
     pub lighting: Lighting,
     pub planted: Planted,
@@ -1071,7 +1071,7 @@ impl Waterer {
                     (water.distort * f64::from(size[0]) / f64::from(scene.size[0])) as f32,
                     water.foam as f32,
                     flip as f32,
-                    frame.mirror.map_or(0.0, |(_, s)| s) as f32,
+                    frame.mirror.map_or(0.0, |(_, s, _)| s) as f32,
                 ],
                 sun: [
                     l.toward[0] as f32,
@@ -1116,7 +1116,7 @@ impl Waterer {
                         water.ior as f32
                     },
                     f32::from(u8::from(frame.planted.tint_by_depth)),
-                    0.0,
+                    frame.mirror.map_or(0.0, |(.., level)| level) as f32,
                 ],
                 above: (frame.above)
                     .map_or([0.0; 4], |c| [c[0] as f32, c[1] as f32, c[2] as f32, 1.0]),
@@ -1153,7 +1153,7 @@ impl Waterer {
                     bytemuck::bytes_of(&params),
                 )
             });
-            let picture = frame.mirror.map_or(&self.stub, |(p, _)| p);
+            let picture = frame.mirror.map_or(&self.stub, |(p, ..)| p);
             let views = [
                 bed_color,
                 bed_depth,
@@ -1279,7 +1279,7 @@ impl Waterer {
                     ops: load(),
                 })
             };
-            bed(encoder);
+            crate::timed(&profiler, WATER_PASS, encoder, bed);
             crate::timed(&profiler, WATER_PASS, encoder, |encoder, timestamps| {
                 let mut colors = vec![attach(&ids_ms)];
                 if let Some(view) = &faces {
