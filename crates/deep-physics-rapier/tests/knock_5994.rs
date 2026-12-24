@@ -9,6 +9,8 @@ const FLICKS_PER_STEP: i64 = 705_600_000 / STEP_RATE as i64;
 const CENTRE_OVER_FEET: f64 = 0.91;
 const PERSON_Z: f64 = 7.0;
 const CAR_SPEED: f64 = 10.0;
+const FRONT: f64 = 1.5;
+const REACH: f64 = 0.3;
 const STEPS: u64 = 90;
 
 struct Street {
@@ -17,6 +19,9 @@ struct Street {
     knock: Value,
     skin_on_body: bool,
     bone_mode: &'static str,
+    car_z: f64,
+    car_speed: f64,
+    leaves_at: Option<u64>,
 }
 
 impl Default for Street {
@@ -27,6 +32,9 @@ impl Default for Street {
             knock: json!({"ragdoll": "doll"}),
             skin_on_body: false,
             bone_mode: "free",
+            car_z: 0.0,
+            car_speed: CAR_SPEED,
+            leaves_at: None,
         }
     }
 }
@@ -68,14 +76,14 @@ impl Street {
                 "bodies": {
                     "ground": {"kind": "static", "shapes": shape("ground", "m", json!([0, 0, 0])), "pose": {"pos": [0, -0.5, 0]}},
                     "car": {"kind": "vehicle", "shapes": shape("hull", "m", json!([0, 0.3, 0])), "mass": 1000,
-                            "pose": {"pos": [0, 0.69, 0]}, "velocity": {"linear": [0, 0, CAR_SPEED]},
+                            "pose": {"pos": [0, 0.69, self.car_z]}, "velocity": {"linear": [0, 0, self.car_speed]},
                             "vehicle": {"wheels": {"fl": wheel(0.8, 1.25), "fr": wheel(-0.8, 1.25),
                                                    "rl": wheel(0.8, -1.25), "rr": wheel(-0.8, -1.25)}}},
                     "person": {"kind": "character", "shapes": shape("capsule", "m", json!([0, 0, 0])),
                                "pose": {"pos": figure}, "character": {"knock": self.knock}}
                 },
                 "ragdolls": {"doll": {"skin": "skin", "map": {"root": bone(60.0), "tip": bone(20.0)}}},
-                "inputs": {"walk": {"kind": "move", "targets": ["person"]}},
+                "inputs": {"walk": {"kind": "move", "targets": ["person"]}, "off": {"kind": "deactivate", "targets": ["person"]}},
                 "outputs": outputs
             }}
         });
@@ -85,8 +93,12 @@ impl Street {
 
     fn call(&self, call: &str) -> Value {
         let walk = json!({"step": 0, "kind": "move", "target": "person", "data": {"velocity": [self.walks, 0, 0]}});
+        let leaves = |step| json!({"step": step, "kind": "deactivate", "target": "person"});
+        let track: Vec<Value> = std::iter::once(walk)
+            .chain(self.leaves_at.map(leaves))
+            .collect();
         let call = json!({"call": call, "scene": self.scene(), "world": "street", "steps": STEPS,
-                          "track": [walk], "read": ["car", "person", "doll#root"]});
+                          "track": track, "read": ["car", "person", "doll#root"]});
         Run::new(None).unwrap().answer(&call).unwrap()
     }
 
@@ -208,4 +220,39 @@ fn a_knock_names_a_ragdoll_of_its_world_whose_bones_can_be_pushed() {
     ];
     let codes = ["ref_unresolved", "physics.missing_field", "out_of_range"];
     assert_eq!(refusals, codes.map(|c| (c.to_string(), path.clone())));
+}
+
+#[test]
+fn a_car_too_slow_to_knock_a_person_stops_at_them_and_never_moves_them() {
+    let reply = Street {
+        car_z: PERSON_Z - REACH - FRONT - 0.5,
+        car_speed: 2.0,
+        ..Street::default()
+    }
+    .run();
+    assert_eq!(knocks(&reply).len(), 0);
+    let bodies = &reply["bodies"];
+    let stood = vector(&bodies["person"][0]["pos"]);
+    for k in 0..=STEPS as usize {
+        let now = vector(&bodies["person"][k]["pos"]);
+        assert!(apart(now, stood) < 2e-3, "moved to {now:?} at step {k}");
+    }
+    let car = &bodies["car"][STEPS as usize];
+    let front = vector(&car["pos"])[2] + FRONT;
+    let gap = PERSON_Z - REACH - front;
+    assert!(gap.abs() < 0.05, "the car stands {gap} m from the person");
+    assert!(vector(&car["linear"])[2].abs() < 0.05, "{car}");
+}
+
+#[test]
+fn a_person_switched_off_leaves_the_road_to_the_car() {
+    let reply = Street {
+        knock: Value::Null,
+        leaves_at: Some(5),
+        ..Street::default()
+    }
+    .run();
+    let car = &reply["bodies"]["car"][STEPS as usize];
+    let speed = vector(&car["linear"])[2];
+    assert!(speed > 0.95 * CAR_SPEED, "the car slowed to {speed} m/s");
 }
