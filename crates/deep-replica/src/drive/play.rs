@@ -281,10 +281,14 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail
     if let (Some(p), Some(d)) = (&physics, document) {
         p.fields(d, &mut piece);
     }
-    let mut beside = match (document, &physics) {
-        (Some(d), None) => deep_play::beside::Beside::of(d, &mut piece).map_err(refusal)?,
-        _ => None,
+    let alone = physics.as_ref().is_some_and(|p| !p.reads_scene());
+    let mut beside = match document.filter(|_| !alone) {
+        Some(d) => deep_play::beside::Beside::of(d, &mut piece).map_err(refusal)?,
+        None => None,
     };
+    if let Some(p) = &mut physics {
+        p.step_in_scene(beside.take());
+    }
     let bound = Bound {
         course: match (document, vehicle) {
             (Some(d), Some(_)) => {

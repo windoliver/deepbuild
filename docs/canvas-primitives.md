@@ -8106,6 +8106,10 @@ For: a racing game whose rivals take the line, brake for the bends, pass a slowe
 
 The replica plays a document whose logic declares a race by stepping the race's world beside it, with or without the vehicle form, and reads each step's body states and hit list itself: a car's distance from the line against half the width less half its chassis's, a hit on a car ahead of it along the line that was under 1 m/s before the step, and the step at which it has gone each line's length from its start. The play's reply carries them as `race`; the playtest turns the first of each car into `race.on_course` and `race.ram`, naming the car, the distance or the other car, and the step, and reads `race.field` from the steps the cars came home at. Ten fixtures check the interface from values worked in the pack's script, and each of the six planted libraries (`race_ignores_curvature`, `race_never_passes`, `race_ignores_cars_ahead`, `race_ignores_skill`, `race_ignores_catch_up`, `race_reports_on_line`) fails at least one; `DEEP_DRIVE_PLANT` with a planted library's name links it in `race.line`'s place in a replica built with `env-plants`.
 
+The canvas steps a race from its document too (#6296): `logic.step` takes the line and the cars' world from the document, as the check and the bake do, and each car's `pos`, `yaw` and `speed` from the bake, which keeps them in the form it hands the canvas and the web player.
+
+A playtest and a train copy run a document whose drivers move an item by a logic output (#6318), a race or not. A body that follows such an item stands at each step where the canvas's bake of the same inputs puts it; a document whose logic and world can't agree within a step is refused, naming the outputs.
+
 #### Logic: library interfaces: roads@1
 
 For: a picture of a real place whose streets carry traffic: cars that queue at lights, turn, overtake and leave, and streetcars that stop where the stops are, with the counts a survey gave

@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use deep_canvas_physics::backend::{Backend, Input, Targets};
 use deep_canvas_physics::caps::RAPIER3D;
@@ -9,6 +9,7 @@ use deep_logic::pilot::Path;
 use deep_logic::walker::Rides;
 use deep_logic::world::Given;
 use deep_physics_rapier::Rapier;
+use deep_play::beside::Beside;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
@@ -30,6 +31,8 @@ pub struct Physics {
     pending: BTreeMap<i64, Vec<Input>>,
     fired: Vec<Value>,
     judges: Vec<Judge>,
+    judges_before: Vec<Judge>,
+    in_scene: Option<Beside>,
 }
 
 fn world_of<'a>(document: &'a Value, body: &str) -> Result<(&'a String, &'a Value), Value> {
@@ -310,7 +313,21 @@ impl Physics {
             pending: BTreeMap::new(),
             fired: Vec::new(),
             judges,
+            judges_before: Vec::new(),
+            in_scene: None,
         }))
+    }
+
+    pub fn reads_scene(&self) -> bool {
+        let w = &self.world;
+        let mut motors = w.joints.values().filter_map(|j| j.motor.as_ref());
+        w.bodies.values().any(|b| b.follow.is_some())
+            || motors.any(|m| m.channel.is_some())
+            || w.forces.values().any(|f| f.channel.is_some())
+    }
+
+    pub fn step_in_scene(&mut self, worlds: Option<Beside>) {
+        self.in_scene = worlds.and_then(|w| w.watching(&self.id));
     }
 
     pub fn tracks(&self) -> Value {
@@ -368,6 +385,16 @@ impl Worlds for Physics {
                 });
             }
         }
+        if let Some(worlds) = &mut self.in_scene {
+            self.judges_before = self.judges.clone();
+            let given = worlds.step_to(t, fired)?;
+            for (raws, bodies) in worlds.each_step_left() {
+                for judge in &mut self.judges {
+                    judge.step(t, raws, bodies);
+                }
+            }
+            return Ok(given);
+        }
         let mut last = (self.next == 0 && t == 0).then_some(-1);
         while self.next * self.h < t {
             let inputs = self.pending.remove(&self.next).unwrap_or_default();
@@ -386,7 +413,26 @@ impl Worlds for Physics {
         Ok(last.map(|t| self.reading(t)).unwrap_or_default())
     }
 
+    fn outputs_read(&self) -> BTreeSet<String> {
+        let worlds = self.in_scene.as_ref();
+        worlds.map_or_else(BTreeSet::new, Worlds::outputs_read)
+    }
+
+    fn write_outputs(&mut self, t: i64, outputs: &[(String, Vec<Value>)]) -> Result<(), Value> {
+        let mut worlds = self.in_scene.iter_mut();
+        worlds.try_for_each(|w| w.write_outputs(t, outputs))
+    }
+
+    fn step_back(&mut self) -> Result<(), Value> {
+        self.judges = std::mem::take(&mut self.judges_before);
+        let mut worlds = self.in_scene.iter_mut();
+        worlds.try_for_each(Worlds::step_back)
+    }
+
     fn hash(&self) -> String {
+        if let Some(worlds) = &self.in_scene {
+            return worlds.hash();
+        }
         let state = format!("{:?}{:?}", self.rapier.canonical(), self.rapier.vehicles());
         format!("{:x}", Sha256::digest(state.as_bytes()))
     }

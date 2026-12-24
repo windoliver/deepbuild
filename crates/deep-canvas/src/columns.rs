@@ -532,6 +532,19 @@ pub fn element_read(array: &Value, index: usize, t: i64) -> Option<(Option<f64>,
     Some(((!m.hidden[index]).then_some(value), m.step))
 }
 
+pub fn write_step(array: &mut Value, t: i64, values: &[Value]) {
+    let k = t.div_euclid(array["every"].as_i64().unwrap_or(1).max(1));
+    let Some(steps) = array["steps"].as_array_mut() else {
+        return;
+    };
+    let before = steps.partition_point(|s| s["step"].as_i64() < Some(k));
+    steps.truncate(before);
+    let held = steps.last().map(|s| &s["values"][0][1]);
+    if held.and_then(Value::as_array).map(Vec::as_slice) != Some(values) {
+        steps.push(json!({"step": k, "changed": [[0, values.len()]], "values": [[0, values]]}));
+    }
+}
+
 /// #538: element `index` of the scalar `array` (baked) at step 0, whether or not step 0 wrote it,
 /// then at each later step that wrote it: `(step, value)`, by the baked steps alone.
 pub fn element_steps(array: &Value, index: usize) -> Vec<(i64, f64)> {
