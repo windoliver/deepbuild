@@ -4,7 +4,7 @@ Base: main at `658b8cd641`, with main at `8cc4bb8877` merged in after the work. 
 apply KISS, hill-climb modularity and extensibility, reduce lines, remove unnecessary tests, no regression. Then, on
 December 22: close the gaps, and show it.
 
-**The change stands at 41,877 lines of code fewer across 2,173 files**, this report left out. Main's programs and these
+**The change stands at 41,878 lines of code fewer across 2,173 files**, this report left out. Main's programs and these
 gave the same answers wherever both were asked, app walks, exports and the Linux sandbox included, but for the three
 edges under "What behaves differently". Every package, crate and test program builds. Of 1,065 test files and programs
 that touch the change, 966 pass, 73 fail in tests main's own record lists by name, 22 more fail on main too, and 4 need
@@ -138,7 +138,7 @@ The first session ran these on its own version of the tree, and what they cover 
 | Each of the 83 crates checked alone, as a release builds it; `deep-show` with every test feature | no finding |
 | 22 crates of their own under `tests/acceptance` and `spikes` | 17 compile; five don't against main's text either: `1997/{shadow,table}`, `1997-redraft-ac3/table`, `2700/probe`, `4759/probe` |
 | Every build feature on | one error, main's (`scene_view/tests.rs:190`, with `canvas-fixture`) |
-| The lint lane on the last code, 54 of its 57 commands. The two for clippy run now, and `vendor-rebase` reads `vendor/`, where nothing changed | 45 pass; the other nine fail with main's findings ("Red on main") |
+| The lint lane on the last code, 56 of its 57 commands; `vendor-rebase` reads `vendor/`, where nothing changed | 47 pass; the other nine fail with main's findings ("Red on main") |
 | Size, comment and wait ceilings | pass, and lowered where a file shrank; none raised |
 | Tests other suites or scripts name | none gone |
 | Planted programs that edit a source line | 1,921 of 2,069 still apply, the same ones as on main; with all of main merged in 1,915 of 2,070, again the same ones |
@@ -213,10 +213,11 @@ Fresh readers then took the fixes for cloths, sheets and bare surfaces, each rou
   so many jumps that they would take more than half of its poses, none stays sharp: that is a limit, and the poses stay
   even. All of it is in `72e4c394f7`. A last look at that commit found no fault. It found that no test held the
   refusal, and one does now (`c88ed35e40`).
-- **The lint lane, on the last code**: it named two things of this change. The store that keeps a turbulence's paths
+- **The lint lane, on the last code**: it named three things of this change. The store that keeps a turbulence's paths
   asked the compiler for the size of a value, which the canvas crates don't allow, and its counter didn't state its
-  limit. Both are written out now, with the same numbers, so no answer changes (`bf47e296ab`). And a test that starts
-  itself didn't say why it may wait (`6c7032ce3c`). The other checks fail only where main's do ("Red on main").
+  limit. Both are written out now, with the same numbers, so no answer changes (`bf47e296ab`). A test that starts
+  itself didn't say why it may wait (`6c7032ce3c`). And clippy found a plain choice hidden in a chain of calls; the
+  helper takes the choice itself now (`ce2c1257df`). The other checks fail only where main's do ("Red on main").
 
 ## Red on main, not from this change
 
@@ -312,8 +313,14 @@ compares, printed again last by #6294.
 18. **Three first drafts that later ones replace.** Since #2892 a web page's bundle holds the player packed.
     `tests/acceptance/1490/picks.test.ts` still looks for the unpacked one, and so does the second test of
     `172/hashes.test.ts`. `172/images.test.ts` holds a time to a limit on Macs that don't include this one, which #4688
-    changed. The corrected suites are `1490-redraft-2892`, `172-redraft-2892` and `172-redraft-4688`; they run here
-    now.
+    changed. The corrected suites are `1490-redraft-2892`, `172-redraft-2892` and `172-redraft-4688`. The first two
+    pass here. The third holds times to limits, and this Mac is too warm and busy for a verdict. Its first frames come
+    after 0.4 to 0.6 and 0.8 to 0.9 seconds, against a limit of three. A frame of its lab takes 20.8 to 24.2 ms in a
+    pass over it, against a limit of 16.7, and main's web player, timed in turn with this one, takes 22.7 to 24.1.
+19. **The three tests of `tests/acceptance/1722`** stop at the check of their own drawing: a box in the look's accent
+    color and a badge in its ink have to differ by more than 24 steps in 255. Since #1593 the accent of the look they
+    use is graphite, six steps from the ink, on main as here. In a scratch copy whose box has another color all three
+    pass, with main's program and with this one.
 
 ## Fixed on the way
 
@@ -668,40 +675,42 @@ The retired test files are a commit of their own, the first, because merging it 
 
 **On the tree with main merged in**, all sixteen pull requests up to `8cc4bb8877`
 
-- **It compiles.** At `41d4027e2d`, before main's nine newest pull requests, that was every program and test program,
-  `cargo clippy` over every crate and target, and `deep-app` for Windows, where main's doesn't. The one finding was
-  main's own warning (`crates/deep-app/src/scene_view/tests.rs:926`). Every commit since was compiled with the tests it
-  reaches. Clippy and the check for Windows run on the last code now. `tsc` over the whole repository finds nothing:
-  main's three type errors are repaired (`fc860bea75`).
+- **It compiles**, asked on the branch's last code: every program and test program. `cargo clippy` over every crate and
+  target finds nothing, and neither does `tsc` over the whole repository: main's three type errors are repaired
+  (`fc860bea75`), and #6312 took the one line out that clippy had named on main. `deep-app` also compiles for Windows,
+  where main's doesn't. The programs a release holds for Linux build too, unoptimised, five for each of the two
+  processors.
 - **It answers as main does.** Programs built from main's `0f880034dd`, which lacks only #6331, and from this branch at
   `696254b773` were asked the same, and every answer is equal but for clocks, process numbers, lease times, a program's
   reading of its own memory and, once each in a busy moment, the order of two GPU events and a count of the window's
   ticks. Those two were equal when asked again: `deep-show` on 1,853 documents and the exports of 124 documents, whose
   four web pages hold the rebuilt player where main's hold main's; `deep-gpu` on 1,676 drawings of the documents and
-  115 checks of its own; and 244 physics worlds (3,274 answers). Three small commits came after that. One writes a size
-  out as a number (`bf47e296ab`) and one takes a line out that no program reads (`7181455103`). Their programs were
-  asked every document again, and those that hold particles or an effect were drawn (39 drawings) and exported (21
-  answers and files) once more: all equal to main's but for the clock. One of `deep-gpu`'s checks holds the hand-off of
-  a frame to the window to a time, 1 ms for 95 frames in 100. Neither program keeps to it every time on a Mac this
-  busy, and neither is slower. In 66 short runs each, 600 frames at a time and in turn, main keeps to it in 40 and this
-  change in 36. In the last 30 of them a second copy of main ran beside both as a control: main 26, its copy 28, this
-  change 27, and the median run needs 0.44, 0.31 and 0.44 ms. So main differs from its own copy as much as from this
-  change. The check's other four parts pass on both. Asked one merge earlier, at `0f03ae920f`: 7,832 tool calls through
-  `deep-hook`; the smaller programs (24,204 answers); the app's views of 23 recorded sessions; and 150 random walks
-  through the app, 8,200 actions and 956 pictures. Two of the walks differed once, over a note that comes after ten
-  real seconds and a list still being searched, and were equal when asked again. Of 31 browser journeys two draw
-  another picture each time, on main as well.
+  115 checks of its own; and 244 physics worlds (3,274 answers). Four small commits came after that. One writes a size
+  out as a number (`bf47e296ab`), one gives a test's wait its reason (`6c7032ce3c`), one takes out a line that no
+  program reads (`7181455103`), and one hands a helper the choice that a chain of calls had made for it (`ce2c1257df`).
+  Their programs were asked every document again. Those that hold particles or an effect were drawn (39 drawings) and
+  exported (21 answers and files) once more, and those the helper reads were drawn (33 drawings): all equal to main's
+  but for the clock. One of `deep-gpu`'s checks holds the hand-off of a frame to the window to a time, 1 ms for 95
+  frames in 100. Neither program keeps to it every time on a Mac this busy, and neither is slower. In 66 short runs
+  each, 600 frames at a time and in turn, main keeps to it in 40 and this change in 36. In the last 30 of them a second
+  copy of main ran beside both as a control: main 26, its copy 28, this change 27, and the median run needs 0.44, 0.31
+  and 0.44 ms. So main differs from its own copy as much as from this change. The check's other four parts pass on
+  both. Asked one merge earlier, at `0f03ae920f`: 7,832 tool calls through `deep-hook`; the smaller programs (24,204
+  answers); the app's views of 23 recorded sessions; and 150 random walks through the app, 8,200 actions and 956
+  pictures. Two of the walks differed once, over a note that comes after ten real seconds and a list still being
+  searched, and were equal when asked again. Of 31 browser journeys two draw another picture each time, on main as
+  well.
 - **The web player is built from this code**, all three sets, by `scripts/player-wasm.mjs`. Main's and these ran in
   Chrome on one bare page: 523 documents with each set. One document differs, the sheet that a program shapes. It
   stands where the app's own frame has it at each of six moments. They were built before #6331 came in, which adds a
-  call that no player makes, and before the three small commits above, which change no value. Neither player draws
+  call that no player makes, and before the four small commits above, which change no value. Neither player draws
   particles in a 3D scene, which is windoliver/deepbuild#6229.
 - **It looks as main does, but for the fixes.** The app went through thirteen steps in light and dark on both programs,
   751 frames, and six gallery documents were exported as pictures, 481 of them. Every file is equal, byte for byte. The
   pull request's film shows them side by side, and then seven of the fixed faults.
 - **Its tests pass, but for those that fail on main too.** They ran in twenty-four test turns, every later correction
   with the files it reaches, and at the end outside the slots, which the owner asked for on December 23 (from 02:16 to
-  07:06 UTC on the 24th, one build at a time). Of 356 Rust programs 322 pass, and of 148 test files of the packages,
+  07:58 UTC on the 24th, one build at a time). Of 356 Rust programs 322 pass, and of 148 test files of the packages,
   the scripts and the acceptance suites 136, with 668 tests. 34 programs and eight files fail in tests that fail on
   main ("Red on main"). Of the other four files two are for Linux, one reads windows (below), and one,
   `mcp-tool-digests`, let a first call of a new tool through on a busy Mac: the hub has 20 ms for its answer. Asked 200
@@ -710,19 +719,21 @@ The retired test files are a commit of their own, the first, because merging it 
   same numbers.
 - **On the last code, with main at `8cc4bb8877` in it**: 953 tests of the crates that the last fixes touch pass and
   none fails: 828 of their libraries, 25 for sparks and sheets, 38 of `deep-gpu`, 13 for drawing and 49 for
-  `deep-show`. So does the one that holds the refusal of an animation layer. After the three small commits at the end,
-  the 126 beside the first passed again, and the 54 of the registry that the last one edits pass too. #6331 came in
-  after the 953: of its physics crate 98 tests pass, and two timing tests refuse a debug build, as on main, and the fit
-  tool's four package tests pass on the rebuilt module. Seven acceptance suites pass with 60 tests: #427, which opens a
-  window, #1394, #1919, #2773, #4010, #4241 and #6284. #1394, #2773, #4010 and #6284 build their program through a slot
-  of their own, so they ran from exact copies of their folders with that program built beforehand. Left out there:
-  #2773's frame time and #6284's comparison with its own base commit, which 1,676 drawings compared with main stand in
-  for. Of #1490 three of four tests pass and of #172 five of seven. The other three are first drafts that later ones
-  replace ("Red on main"). #449, #450, #1722, #2293 and #3965 passed on earlier commits of this branch. They run once
-  more now.
-- The lint lane has 57 commands. On the last code 45 pass, and nine give the findings under "Red on main" and no other.
-  The two for clippy run now. `vendor-rebase check` was not run to its end: it reads `vendor/`, where this change
-  touches nothing. The lock file is up to date.
+  `deep-show`. So does the one that holds the refusal of an animation layer. After each of the four small commits at
+  the end the tests beside it passed: 126 of the particles, the app's own 271, 54 of the registry, and 302 of the 3D
+  scenes with six that draw arrays, height maps and sparks. #6331 came in after the 953: of its physics crate 98 tests
+  pass, and two timing tests refuse a debug build, as on main, and the fit tool's four package tests pass on the
+  rebuilt module. Eleven acceptance suites pass with 108 tests: #427, which opens a window, #449, #450, #1394, #1919,
+  #2293, #2773, #3965, #4010, #4241 and #6284. #1394, #2773, #4010 and #6284 build their program through a slot of
+  their own, so they ran from exact copies of their folders with that program built beforehand. Left out there: #2773's
+  frame time and #6284's comparison with its own base commit, which 1,676 drawings compared with main stand in for. Of
+  #1490 three of four tests pass and of #172 five of seven; later drafts replace the other three, and of the tests in
+  those drafts the three without a time limit pass. #1722 stops at the check of its own drawing, on main too ("Red on
+  main", 18 and 19). The suites ran before the last of those four commits, some before all four. None of the four
+  changes an answer. The replay that #6280 names passes on the very last code, with the Mac at load 420.
+- The lint lane has 57 commands. On the last code 47 pass, and nine give the findings under "Red on main" and no other.
+  The last, `vendor-rebase check`, was not run to its end: it reads `vendor/`, where this change touches nothing. The
+  lock file is up to date.
 
 **Past the repository's limits**
 
@@ -735,10 +746,10 @@ The retired test files are a commit of their own, the first, because merging it 
 - **Outside the repository's slots.** Builds and tests wait for a slot here. On December 23 the owner let this pull
   request's skip the queue. They ran on December 24, one build at a time, tests beside it, all at low priority, at
   these times (UTC): 02:16:37 to 02:40:00, 02:41:01 to 03:12:12, 03:21:42 to 03:39:00, 03:43:00 to 04:32:56, 04:35:04
-  to 05:10:30, 05:16:29 to 06:15:50, 06:18:53 to 07:06:58. That is 4 hours and 24 minutes. The last ones started at
-  07:06:59 and run now. Twice, for under a minute, a second one ran beside the first by mistake. A third such start was
-  stopped after two minutes in which it only waited for the first. Two suites that were asked on main's text turned out
-  to build their own program. They were stopped after four minutes beside the build that ran.
+  to 05:10:30, 05:16:29 to 06:15:50, 06:18:53 to 07:31:12, 07:33:56 to 07:58:08. That is 5 hours and 13 minutes. Three
+  times, for under a minute, a second one ran beside the first by mistake. A fourth such start was stopped after two
+  minutes in which it only waited for the first. Two suites that were asked on main's text turned out to build their
+  own program. They were stopped after four minutes beside the build that ran.
 
 **Not run**
 
@@ -762,13 +773,15 @@ The retired test files are a commit of their own, the first, because merging it 
   don't finish on this Mac either.
 - **The committed WebAssembly was not rebuilt**, but for the formula module, the fit tool's physics and the web player.
   No check compares the other modules with a rebuild.
-- **No test is left without a verdict.** `tests/acceptance/427/paths-picks-redraft` shows a real window. It ran once
-  the screen was unlocked, and passes. `denied-ceiling` and `bubblewrap` of the supervisor and the second half of
-  `4289/ac2-spin` run on Linux only. They ran on this Mac's Linux machine (Ubuntu 26.04, Linux 7.0), in a folder of
-  their own and with a helper built from this code: all three pass, `denied-ceiling` 1 of 1, `bubblewrap` 17 of 17 and
-  the half of `4289/ac2-spin` 1 of 1. One test of `bubblewrap`, the folder one of #6021, passes there only with GNU's
-  `mkdir` first on the path. Ubuntu 26.04's own `mkdir` asks whether the folder is there and never asks the kernel for
-  it, so the sandbox has nothing to refuse and the test waits for a refusal in vain. The sandbox's code is main's.
+- **The four test files that lacked something have run since.** `tests/acceptance/427/paths-picks-redraft` shows a real
+  window. It ran once the screen was unlocked, and passes. `denied-ceiling` and `bubblewrap` of the supervisor and the
+  second half of `4289/ac2-spin` run on Linux only. They ran on this Mac's Linux machine (Ubuntu 26.04, Linux 7.0), in
+  a folder of their own and with a helper built from this code: all three pass, `denied-ceiling` 1 of 1, `bubblewrap`
+  17 of 17 and the half of `4289/ac2-spin` 1 of 1. One test of `bubblewrap`, the folder one of #6021, passes there only
+  with GNU's `mkdir` first on the path. Ubuntu 26.04's own `mkdir` asks whether the folder is there and never asks the
+  kernel for it, so the sandbox has nothing to refuse and the test waits for a refusal in vain. The sandbox's code is
+  main's. What still has no verdict is a few timed tests: this Mac is too warm and busy for them, and each is named
+  where it comes up.
 
 **Not read in search of folds**
 
