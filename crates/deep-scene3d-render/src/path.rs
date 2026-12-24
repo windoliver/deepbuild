@@ -110,7 +110,7 @@ pub const PLANTED: [(&str, u32); 32] = [
     ),
     ("final_takes_sheet_for_solid", SHEET_FOR_SOLID),
     ("final_lowers_its_own_graph", hits::ITS_OWN_GRAPH),
-    ("final_emission_outside_coat", 0x8000_0000),
+    ("final_emission_outside_coat", uses::GLOW_OUTSIDE_COAT),
 ];
 
 pub fn planted_bits(name: &str) -> u32 {
