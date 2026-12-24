@@ -60,6 +60,24 @@
     "commit": "8dcf2a6f4e561ad8ee80ec77206fba6095f1a454"
   },
   {
+    "name": "newcomer-hulls-1616.png",
+    "bytes": 364356,
+    "sha256": "d5848d2e57ab97946bf290e5a4909842f92dff927341c2a2eab875011989a42c",
+    "commit": "fecdfd3c02069e2223282d5dc7d76c2868dedb1e"
+  },
+  {
+    "name": "newcomers-1616.gif",
+    "bytes": 7756688,
+    "sha256": "94ddde7d984c3f4050ca58e11334a41cc38e47cb5cb4b9dc0a4c78ad97019f84",
+    "commit": "fecdfd3c02069e2223282d5dc7d76c2868dedb1e"
+  },
+  {
+    "name": "newcomers-1616.mp4",
+    "bytes": 6852457,
+    "sha256": "f280da0ee9bf10a3c4def7b343c37be9c7343969d9be680545269fb78fcd4c63",
+    "commit": "fecdfd3c02069e2223282d5dc7d76c2868dedb1e"
+  },
+  {
     "name": "typed-radius-1616.png",
     "bytes": 441264,
     "sha256": "0aba0c9be46c4d8df442153e6e74d60500cf6c44fb38fa75209c8380255cd1ff",

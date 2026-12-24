@@ -1,12 +1,14 @@
 # #1616 evidence: a game-ready car from `asset.game`
 
-Recorded on this Mac on Dec 23, 2026. The car is an open beach buggy that `buggy.mjs` draws from formulas, and `fleet.mjs` draws six more vehicles the same way, so nothing here is a third party's model. Each went through `asset.game`'s vehicle class on a real hub, as one job by hash, and every picture draws the set that job returned.
+Recorded on this Mac on Dec 23, 2026. The car is an open beach buggy that `buggy.mjs` draws from formulas, and `fleet.mjs` draws six more vehicles the same way, so nothing here is a third party's model. Each went through `asset.game`'s vehicle class on a real hub, as one job by hash, and every picture draws the set that job returned. The four in `newcomers-1616` are the exception, described below.
 
 | File | What it shows |
 |---|---|
 | `vehicle-1616.mp4`, `vehicle-1616.gif` | the three clips below, one after the other. The GIF is 1,000 px wide and plays on the PR |
 | `fleet-1616.mp4`, `fleet-1616.gif` | a motorbike, a trike, a sedan, a flatbed truck with three crates, an eight-wheeled carrier and a tractor, driven over the same bumps, each on the vehicle body its set carries. The motorbike's roll is locked in this shot, since nothing in the scene balances it |
 | `fleet-levels-1616.png` | the four levels of detail of those six |
+| `newcomers-1616.mp4`, `newcomers-1616.gif` | a fire engine, a school bus, a race car and a monster truck. First what two of them collide with, on main's physics module and on this change's, then all four driven over the bumps |
+| `newcomer-hulls-1616.png` | one frame of that first part |
 | `driving-1616.png` | the buggy driven over three bumps and through two bends on the vehicle body the set carries. Each wheel is a node of its own, placed by that body's `pose` output |
 | `hub-1616.png` | the same document shown by a real hub at 2, 4 and 5.6 s, where the scene's own logic item works the pedals and the steering wheel |
 | `window-1616.mp4`, `window-1616.gif` | the same drive in the app's own window, its poses written as keys. That window draws `scene3d` and `motion` but no `physics` or `logic`, on main as here: it answers the drive's own document with "Can't draw logic here" |
@@ -46,6 +48,19 @@ They were drawn after the tool was written, to find what a passing suite had mis
 | Flatbed truck | 6 | 8,472, 4,226, 2,528, 544 | 0 | 0 |
 | Eight-wheeled carrier | 8 | 11,072, 5,518, 3,246, 676 | 100 | 0 |
 | Tractor | 4 | 6,056, 2,990, 1,988, 438 | 12,772 | 0 |
+
+## Four more, after main's last merges
+
+Drawn on the evening of December 23 and made with main merged in at `8cc4bb8877`. The tool found nothing wrong with any of them. Over 8 s of driving, every tyre stays within 5 mm of the road on the flat and rises 63 to 66 mm over the 60 mm bumps.
+
+| Vehicle | Wheels | Triangles by level | Rays over 1 mm off, on main | Now |
+|---|---|---|---|---|
+| Fire engine | 6 | 9,340, 4,656, 2,834, 958 | 0 | 0 |
+| School bus | 4 | 6,154, 2,994, 1,828, 416 | 0 | 0 |
+| Race car | 4 | 6,720, 3,350, 2,080, 752 | 10,930 | 0 |
+| Monster truck | 4 | 6,510, 3,222, 2,382, 770 | 17,087 | 0 |
+
+They went through the vehicle tool and its checks directly, not through a hub. They were drawn and filmed once by hand, and `record.test.ts` makes neither.
 
 ## What `wheel.roll` said of the keyed shot
 
