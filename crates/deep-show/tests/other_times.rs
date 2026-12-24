@@ -496,12 +496,15 @@ fn a_look_that_prints_draws_an_echos_copies_in_its_ink() {
         printed
     };
     let echo = json!({"echo": {"copies": 3, "lag": "0.2s", "decay": 0.5}, "isolate": true});
-    let echoing = page(
-        "Its ink",
-        vec![group("g", echo), under("g", dot("dot", [20.0, 100.0]))],
-    );
+    let mut floor = card("floor", [0.0, 140.0]);
+    floor["at"]["scale"] = json!([8, 2, 1]);
+    let over_it = |items: Vec<Value>| page("Its ink", [vec![floor.clone()], items].concat());
+    let echoing = over_it(vec![
+        group("g", echo),
+        under("g", dot("dot", [20.0, 100.0])),
+    ]);
     let echoing = printed(sliding(echoing, "items/dot/at/pos/0", [20.0, 260.0]));
-    let by_hand = printed(page("Its ink", faded([68.0, 92.0, 116.0, 140.0])));
+    let by_hand = printed(over_it(faded([68.0, 92.0, 116.0, 140.0])));
     assert!(echoing == by_hand, "the copies print as dots do");
     let _ = std::fs::remove_dir_all(&root);
 }
