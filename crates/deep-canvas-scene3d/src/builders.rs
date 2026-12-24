@@ -1858,50 +1858,6 @@ fn plate(p: &Value) -> Result<Mesh, Fault> {
     Ok(m)
 }
 
-fn display_size(p: &Value) -> Result<(V2, f64), Fault> {
-    let size = p
-        .get("size")
-        .and_then(v2s_one)
-        .filter(|s| s[0] > 0.0 && s[1] > 0.0)
-        .ok_or_else(|| bad("size"))?;
-    let bezel = num(p, "bezel", 0.01)?;
-    if bezel < 0.0 || 2.0 * bezel >= size[0].min(size[1]) {
-        return Err(bad("bezel"));
-    }
-    Ok((size, bezel))
-}
-
-/// The display's depth, metres.
-const DISPLAY_DEPTH: f64 = 0.04;
-
-fn display(p: &Value) -> Result<Mesh, Fault> {
-    let (size, bezel) = display_size(p)?;
-    let (x, y) = (size[0] / 2.0, size[1] / 2.0);
-    let rect = [[-x, -y], [x, -y], [x, y], [-x, y]];
-    let mut m = prism(&rect, &[], |q, cap| {
-        [
-            q[0],
-            q[1],
-            if cap == 0 {
-                -DISPLAY_DEPTH / 2.0
-            } else {
-                DISPLAY_DEPTH / 2.0
-            },
-        ]
-    });
-    m.parts
-        .insert("body".into(), (0..m.triangles() as u32).collect());
-    let from = m.triangles();
-    let z = DISPLAY_DEPTH / 2.0 + 1e-4;
-    let (sx, sy) = (x - bezel, y - bezel);
-    m.polygon(
-        &[[-sx, -sy, z], [sx, -sy, z], [sx, sy, z], [-sx, sy, z]],
-        &[],
-    );
-    m.part("screen", from);
-    Ok(m)
-}
-
 /// A plate's `height` field at (x, z), metres: a number, `{wave: {amplitude, wavelength,
 /// direction}}` or `{noise: {amplitude, scale, seed}}` (value noise on a lattice `scale` apart).
 pub(crate) fn height_at(field: &Value, x: f64, z: f64) -> Option<f64> {
@@ -2111,6 +2067,8 @@ fn true_shape(kind: &str, p: &Value, lo: V3, hi: V3) -> Result<Vec<Value>, Fault
 
 mod ball;
 use ball::{ball, ball_count};
+mod display;
+use display::{display, display_size};
 
 #[cfg(test)]
 mod tests;

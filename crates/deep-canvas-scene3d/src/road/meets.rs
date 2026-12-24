@@ -406,7 +406,12 @@ pub fn counts(t: &Terrain) -> (u64, u64) {
     let (points, triangles) = match &t.cut {
         Some(cut) => {
             let kept: usize = cut.halves.values().map(Vec::len).sum();
-            (cut.points.len(), whole - cut.halves.len() + kept)
+            let hung = t.hung(cut);
+            let low: BTreeSet<u32> = hung.iter().flat_map(|(ends, _)| *ends).collect();
+            (
+                cut.points.len() + low.len(),
+                whole - cut.halves.len() + kept + 2 * hung.len(),
+            )
         }
         None => (0, whole),
     };

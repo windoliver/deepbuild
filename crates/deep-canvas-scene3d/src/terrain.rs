@@ -487,7 +487,7 @@ impl Terrain {
         m
     }
 
-    fn hem(&self, m: &mut Mesh, cut: &Cut) {
+    pub fn hung(&self, cut: &Cut) -> Vec<([u32; 2], u32)> {
         type Sides = BTreeMap<[u32; 2], (u32, [u32; 2], u32)>;
         let count = |sides: &mut Sides, [a, b, c]: [u32; 3], face: u32| {
             for [a, b] in [[a, b], [b, c], [c, a]] {
@@ -517,8 +517,12 @@ impl Terrain {
             .filter(|(side, (n, ..))| *n == 1 && !drawn.contains_key(*side) && !on_rim(**side));
         let along = cut_off.map(|(_, (_, ends, face))| (*ends, *face));
         let left = left.map(|(_, (_, [a, b], face))| ([*b, *a], *face));
+        along.chain(left).collect()
+    }
+
+    fn hem(&self, m: &mut Mesh, cut: &Cut) {
         let mut low: BTreeMap<u32, u32> = BTreeMap::new();
-        for ([a, b], face) in along.chain(left) {
+        for ([a, b], face) in self.hung(cut) {
             let [la, lb] = [a, b].map(|v| {
                 *low.entry(v).or_insert_with(|| {
                     let ([x, y, z], n) = (m.positions[v as usize], m.normals[v as usize]);

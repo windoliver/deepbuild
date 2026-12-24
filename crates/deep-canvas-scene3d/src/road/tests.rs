@@ -330,3 +330,16 @@ fn a_hem_hangs_from_the_ground_everywhere_along_a_road() {
         assert_eq!(edge_without_hem(&network(seed)), None, "network {seed}");
     }
 }
+
+#[test]
+fn ground_that_meets_a_random_network_is_counted_as_it_is_built() {
+    for seed in 0..NETWORKS {
+        let doc = network(seed);
+        let get = items_of(&doc);
+        let params = &doc["items"]["land"]["params"];
+        let mesh = terrain::built(&get, "land", params, None).expect("the ground is built");
+        let own = (mesh.positions.len() as u64, mesh.triangles() as u64);
+        let counted = terrain::counted(&get, "land", params, None);
+        assert_eq!(counted, Ok(own), "network {seed}");
+    }
+}
