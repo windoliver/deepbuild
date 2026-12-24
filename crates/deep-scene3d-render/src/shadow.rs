@@ -178,25 +178,29 @@ pub fn caster_corners(scene: &Scene, elements: bool, out: &mut Vec<Caster>) {
         if !s.cast_shadow || !elements && s.batch != 0 {
             continue;
         }
-        let [lo, hi] = s.mesh.as_ref().map_or([[-0.5; 3], [0.5; 3]], |m| {
-            CASTER_SCANS.fetch_add(1, Ordering::Relaxed);
-            let b = m.reach();
-            [b[0].map(f64::from), b[1].map(f64::from)]
-        });
-        let m = s.model;
-        let mut corners = [[0.0; 3]; 8];
-        for (k, c) in corners.iter_mut().enumerate() {
-            let p = [
-                if k & 1 == 0 { lo[0] } else { hi[0] },
-                if k & 2 == 0 { lo[1] } else { hi[1] },
-                if k & 4 == 0 { lo[2] } else { hi[2] },
-            ];
-            for r in 0..3 {
-                c[r] = m[r][0] * p[0] + m[r][1] * p[1] + m[r][2] * p[2] + m[r][3];
-            }
-        }
-        out.push(([l as u32, i as u32], corners));
+        out.push(([l as u32, i as u32], corners_of(s)));
     }
+}
+
+fn corners_of(s: &Solid) -> [[f64; 3]; 8] {
+    let [lo, hi] = s.mesh.as_ref().map_or([[-0.5; 3], [0.5; 3]], |m| {
+        CASTER_SCANS.fetch_add(1, Ordering::Relaxed);
+        let b = m.reach();
+        [b[0].map(f64::from), b[1].map(f64::from)]
+    });
+    let m = s.model;
+    let mut corners = [[0.0; 3]; 8];
+    for (k, c) in corners.iter_mut().enumerate() {
+        let p = [
+            if k & 1 == 0 { lo[0] } else { hi[0] },
+            if k & 2 == 0 { lo[1] } else { hi[1] },
+            if k & 4 == 0 { lo[2] } else { hi[2] },
+        ];
+        for r in 0..3 {
+            c[r] = m[r][0] * p[0] + m[r][1] * p[1] + m[r][2] * p[2] + m[r][3];
+        }
+    }
+    corners
 }
 
 /// Each of `casters` with its solid in `scene`, the scene they were found in.
@@ -225,12 +229,16 @@ fn spread(camera: &deep_canvas_scene3d::scene::Camera) -> f64 {
     tx * tx + ty * ty
 }
 
-/// The auto far end: the farthest any caster's corner lies ahead of the eye, at least a meter
-/// past the near plane.
+/// The auto far end: the farthest any caster's or catcher's corner lies ahead of the eye, at
+/// least a meter past the near plane.
 pub fn auto_far(scene: &Scene, casters: &[Caster]) -> f64 {
     let c = &scene.camera;
     let mut far = c.near + 1.0;
-    for (_, corners) in sun_casters(scene, casters) {
+    let catchers = (scene.layers.iter().flat_map(|l| &l.solids))
+        .filter(|s| s.receive_shadow && s.material().is_some_and(|m| m.catch.is_some()))
+        .map(corners_of);
+    let casters = sun_casters(scene, casters).map(|(_, corners)| *corners);
+    for corners in casters.chain(catchers) {
         for p in corners {
             let d = dot(
                 [p[0] - c.eye[0], p[1] - c.eye[1], p[2] - c.eye[2]],
