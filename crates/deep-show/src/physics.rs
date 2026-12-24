@@ -852,12 +852,10 @@ mod tests {
         let column = json!({"array": "lab.ball.position", "as": "f64", "part": "y"});
         let form = json!({"worlds": {"lab": world}, "items": {"set": {"params": {"columns": {"y": column}}}}});
         let baked = readings(&form, "lab", &w, &bodies).expect("the reading bakes");
-        let mut read = column.clone();
-        for (k, v) in baked["lab.ball.position"].as_object().into_iter().flatten() {
-            read[k] = v.clone();
-        }
+        let array = &baked["lab.ball.position"];
         let step = step_flicks(&w);
-        let at = |t: i64| deep_canvas::columns::map(&read, t, None, false).map(|m| m.values);
+        let at =
+            |t: i64| deep_canvas::columns::map(&column, array, t, None, false).map(|m| m.values);
         for (k, y) in [(0, 1.0), (1, 0.9), (2, 0.9), (3, 0.7)] {
             assert_eq!(at(k * step), Some(vec![y]), "step {k}");
         }
