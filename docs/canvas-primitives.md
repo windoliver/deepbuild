@@ -1621,6 +1621,7 @@ Every field list of the sealed listing, generated from it with its closure (Regi
 | Field list | Words | Closure | Reopens if | Instead |
 |---|---|---|---|---|
 | `light.area@1.casters` | `all` | closed: record | never: all names every collection | a collection, or a list of collections |
+| `light.area@1.emission` | `none` | closed: record | never: none lights with the lamp's own color | an image by its sha256, or an inset |
 | `light.area@1.normalize` | `flux`, `none` | closed: determinism | a light function needs scaling by some measure other than its flux or none, which the lumens check could hold to | none, and a filter that keeps its own mean |
 | `light.area@1.power` | `from_file` | closed: determinism | a light's power needs reading from somewhere other than its distribution file | a power in lumens |
 | `light.area@1.range` | `auto` | closed: determinism | a light's range needs deriving by another rule than auto's, from its power and the threshold | a distance in m |
@@ -5185,9 +5186,9 @@ For: a stage spot through a gobo, window light through blinds, a lamp's patterne
 - Inputs, from the core: `dir: vec3` (from the light to the shaded point, in the light's space); `uv: vec2` (dir on the spot's cone or the area light's rectangle, 0..1); `t`; the light's `seed`; and the operator's own inputs
 - `normalize: flux | none = flux`
 - At check: `mean: vec3` (the filter's mean over the light's directions on a 64 × 64 grid, in f64, at t = 0 and at each key of a channel it reads)
-- Issue: `light_function.unstable {light, spread}`
+- Issues: `light_function.unstable {light, spread}`; `light_function.invalid {light}` (the ID names no such graph, or its steps don't fit)
 
-**Semantics:** The light's radiance toward a point is multiplied by the filter the function returns for that direction, before shadow and receivers apply, in raster light, in rays, in probe captures and in path-traced finals, which all run the same graph. With `normalize: flux` the core divides the filter by its mean luminance at check, so the light still emits its declared lumens, as an IES distribution does. A function that reads t is normalized at every sampled time and refused with `light_function.unstable` when its mean luminance varies by more than 1% across them, since a light's brightness over time belongs in its `flicker` channel. A function that samples an image casts it, as a gobo does. Its class is same machine at best, and status colors draw unlit after lighting, so a filter never reaches one.
+**Semantics:** The light's radiance toward a point is multiplied by the filter the function returns for that direction, before shadow and receivers apply, in raster light, in rays, in probe captures and in path-traced finals, which all run the same graph. With `normalize: flux` the core divides the filter by its mean luminance at check, so the light still emits its declared lumens, as an IES distribution does. A function that reads t is normalized at every sampled time and refused with `light_function.unstable` when its mean luminance varies by more than 1% across them, since a light's brightness over time belongs in its `flicker` channel. A document's check reads at most 128 of those times, spread over its span, and holds no function that moves an image to this, since it opens no file. A function that samples an image casts it, as a gobo does. Its class is same machine at best, and status colors draw unlit after lighting, so a filter never reaches one.
 
 **Cost:** The function's steps per shaded pixel per light that has one (a gobo is one filtered fetch, an estimate); normalization O(64 × 64 × steps) per sampled time, once per content key at check. Budget class: work product, showpiece, export.
 

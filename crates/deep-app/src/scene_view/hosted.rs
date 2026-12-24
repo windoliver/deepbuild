@@ -12,7 +12,7 @@ use deep_shell::ui::{point, px, size, Bounds, Pixels};
 use serde_json::{json, Value};
 
 use super::painter::{Overlay, Painter};
-use super::{evaluated, load, lock, maps, open, Held, Look, Opened, Reason};
+use super::{evaluated, lit, load, lock, maps, open, Held, Look, Opened, Reason};
 
 pub(super) fn arranged(mut doc: Value) -> Result<Value, Reason> {
     let items = doc["items"].as_object().into_iter().flatten();
@@ -169,6 +169,7 @@ impl Views {
                 &[],
                 &self.evidence,
             )?;
+            lit(held, t, &mut staged.scene, read)?;
             let (view, shared, fx, drawn) = &mut sub.opened;
             view.resize(size);
             lock(fx).stage(&staged);

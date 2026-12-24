@@ -8,10 +8,10 @@ use deep_canvas_scene3d::light::LightKind;
 use deep_canvas_scene3d::scene::{Assets, Scene};
 use serde_json::Value;
 
-use crate::refused;
+use crate::lamps::refused;
 
-pub(crate) const CENTRE_TEXEL: &str = "area_emission_center_texel";
-pub(crate) const PLANTED: [&str; 1] = [CENTRE_TEXEL];
+pub const CENTRE_TEXEL: &str = "area_emission_center_texel";
+pub const PLANTED: [&str; 1] = [CENTRE_TEXEL];
 
 const PAGE_BYTES: u64 = (WIDTH * HEIGHT * 12) as u64;
 
@@ -163,7 +163,7 @@ fn attach_from(
     Ok(())
 }
 
-pub(crate) fn attach(
+pub fn attach(
     scene: &mut Scene,
     doc: &Value,
     assets: Assets<'_>,
@@ -172,53 +172,6 @@ pub(crate) fn attach(
     attach_from(scene, doc, assets, planted, false)
 }
 
-pub(crate) fn attach_insets(
-    scene: &mut Scene,
-    doc: &Value,
-    planted: Option<&str>,
-) -> Result<(), Value> {
+pub fn attach_insets(scene: &mut Scene, doc: &Value, planted: Option<&str>) -> Result<(), Value> {
     attach_from(scene, doc, &|_| None, planted, true)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use deep_canvas_scene3d::label::Labels;
-    use deep_canvas_scene3d::look::Look3;
-    use serde_json::json;
-
-    #[test]
-    fn an_inset_page_is_made_again_only_when_the_insets_content_key_changes() {
-        let look = Look3::read(
-            &json!({"roles": {"ink": "#202020", "accent": "#1aa3c8", "ground": "#000000"}}),
-        )
-        .expect("a look");
-        let mut pictures = crate::insets::Pictures::new(
-            &Default::default(),
-            (look.roles.clone(), Default::default()),
-            false,
-        );
-        let mut pages = Kept::new(&GAUGE);
-        let mut page_of = |doc: &Value| {
-            let mut scene = deep_canvas_scene3d::scene::evaluate(doc, 0, &look, &mut Labels::new())
-                .expect("the screen evaluates");
-            pictures.paint(&mut scene).expect("the screen paints");
-            inset_page(&mut pages, &scene, "screen", (64, false), "p").expect("a page")
-        };
-        let mut doc = deep_canvas_scene3d::module::recessed_screen();
-        let first = page_of(&doc);
-        let again = page_of(&doc);
-        assert!(
-            Arc::ptr_eq(&first, &again),
-            "the same content key made its page again"
-        );
-        doc["items"]["screen"]["params"]["content"]["ground"]["params"]["paint"]["fill"]["role"] =
-            json!("ink");
-        let changed = page_of(&doc);
-        assert!(
-            !Arc::ptr_eq(&first, &changed),
-            "a changed content key kept the old page"
-        );
-        assert_ne!(first.rgb, changed.rgb, "the new page holds the old content");
-    }
 }

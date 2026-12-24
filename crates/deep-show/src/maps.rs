@@ -163,6 +163,8 @@ impl Hub<'_> {
         let lens = open.map(|open| open.staged(doc, &mut staged.scene));
         // #2450: and its pictures, so every frame drawn from it shows them.
         self.paint_pictures(&mut staged.scene)?;
+        deep_effects_render::lamps::shape(&mut staged.scene, doc, t, &read)
+            .map_err(|r| unfit(r.code, r.path))?;
         staged.look.lens = lens.map(|lens| reading::painted(lens, &staged.scene));
         if dressed.dirt.is_some() {
             staged.settings.dirt = dressed.dirt;

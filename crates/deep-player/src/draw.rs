@@ -401,6 +401,8 @@ impl Draw {
             None => self.evaluated(p, &shown, px)?,
         };
         self.paint_pictures(p, &mut scene)?;
+        let read = |sha: &str| self.store.read(&deep_images::hash_of(sha)?).ok();
+        deep_effects_render::lamps::shape(&mut scene, &shown, p.t(), &read).ok()?;
         self.ready_images(&scene);
         for (map, of) in map_uses(&scene) {
             // A mode the document's own material doesn't name draws the image's own chain.

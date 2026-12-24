@@ -636,6 +636,11 @@ fn evaluated(
     Ok((frame, over, posed.is_some(), state))
 }
 
+fn lit(held: &Held, t: i64, scene: &mut Scene, read: Assets<'_>) -> Result<(), Reason> {
+    deep_effects_render::lamps::shape(scene, &held.doc, t, read)
+        .map_err(|r| format!("{}: {}", r.code, r.path).into())
+}
+
 pub fn undrawn(doc: Value, read: Assets<'_>) -> Option<Reason> {
     let held = match load(doc, None, read) {
         Ok(held) => held,
@@ -765,6 +770,7 @@ fn render(
                 size,
             );
             let items = painter.paint(held, &mut frame_at.scene, &state, at, &placed, &evidence)?;
+            lit(held, t, &mut frame_at.scene, &read)?;
             let moves = posed || frame_at.moves();
             lock(&fx).stage(&frame_at);
             *lock(&over) = drawn;

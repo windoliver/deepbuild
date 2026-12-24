@@ -47,6 +47,13 @@ const MATERIAL_REFS: &[Decl] = &[
     Decl::new("params/normal_map", Holds::Asset, names::MATERIAL),
 ];
 
+const FUNCTION_REFS: &[Decl] = &[Decl::new("params/function", Holds::Item, names::TARGET)];
+
+const EMISSION_REFS: &[Decl] = &[
+    Decl::new("params/emission", Holds::Item, names::TARGET),
+    Decl::new("params/emission", Holds::Asset, names::ASSET),
+];
+
 /// The pass that draws every 3D writer layer's batches into the linear, object-ID and depth
 /// targets.
 pub const GEOMETRY_PASS: &str = "scene3d.geometry";
@@ -606,6 +613,12 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
                 crate::descriptions::describe(r, kind);
                 if kind == "material@1" {
                     r.refs(MATERIAL_REFS);
+                }
+                if ["point", "spot", "area"].contains(&name) {
+                    r.refs(FUNCTION_REFS);
+                }
+                if name == "area" {
+                    r.refs(EMISSION_REFS);
                 }
             }
         }

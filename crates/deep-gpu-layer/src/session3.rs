@@ -30,7 +30,7 @@ pub(crate) const PLANTED: [&str; 57] = [
     "probe_key_omits_lights",
     "probe_capture_ignores_far",
     "probe_parallax_none",
-    crate::particles::light_fn::BY_MAX,
+    deep_effects_render::light_fn::BY_MAX,
     "cull_ignores_offset_max",
     "ids_without_offset",
     "texture_per_frame",

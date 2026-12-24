@@ -222,7 +222,8 @@ pub(crate) fn play(
         };
         std::fs::read(assets.get(sha)?).ok()
     };
-    let fn_rows = crate::particles::light_fn::rows(&args.doc, &args.call, &read, app.planted)?;
+    let plant = crate::axes::plant_name(app.planted);
+    let fn_rows = deep_effects_render::light_fn::rows(&args.doc, &args.call, &read, plant)?;
     // Each import's report; every image's path by hash for the decode worker and paper (#1871).
     let mut map_paths = args.assets.clone();
     // #428's planted import: dispersion dropped from each report and drawn as 0.
@@ -378,7 +379,6 @@ pub(crate) fn play(
             if app.planted == Some(Planted::AxesModMapsEveryFrame) {
                 *memo.borrow_mut() = Default::default();
             }
-            let plant = crate::axes::plant_name(app.planted);
             // #298: the view values its drivers read, bound on the frame's document.
             let composed = view3d_args::edged(composed, t, app.planted, &mut edges)?;
             let (composed, cuts) = crate::cuts::Cuts::pose(composed, t, app.planted, &args);
@@ -461,11 +461,7 @@ pub(crate) fn play(
             let floor = text_floor[&look_key];
             args.look.lens =
                 view3d_args::lensed(&mut pictures, pointer, floor, &composed, &mut scene)?;
-            crate::emission::attach_insets(
-                &mut scene,
-                &composed,
-                crate::axes::plant_name(app.planted),
-            )?;
+            deep_effects_render::emission::attach_insets(&mut scene, &composed, plant)?;
             videos.clouds(app, &fx, &scene)?;
             // Over a window's flat page the view shows the page where nothing draws, so what it
             // lays over the page (a shadow catcher's alpha) composites in linear light (#424).

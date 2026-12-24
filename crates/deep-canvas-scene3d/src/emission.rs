@@ -1,9 +1,31 @@
 use deep_canvas::ops;
+use serde_json::json;
 
 use crate::ies::{Distribution, HEIGHT, WIDTH};
+use crate::spec::{p, ranged, P, S};
 
 pub const MOST_SIDE: u32 = 64;
 const SIDES_AT: [usize; 2] = [128, 64];
+
+pub(crate) fn params() -> [P; 2] {
+    let (none, side) = (|| json!("none"), || json!(MOST_SIDE));
+    [
+        p(
+            "emission",
+            "inset ID | sha256 | none",
+            "",
+            none(),
+            S,
+            none(),
+            none(),
+        ),
+        ranged(
+            p("emission_size", "px", "px", side(), S, side(), json!(16)),
+            1.0,
+            f64::from(MOST_SIDE),
+        ),
+    ]
+}
 
 pub fn key(sha: &str, side: u32, centre: bool) -> String {
     format!("emission:{sha}:{side}:{}", u8::from(centre))

@@ -1,12 +1,16 @@
 use std::collections::BTreeMap;
 use std::f64::consts::{PI, TAU};
+use std::sync::Mutex;
 
+use deep_canvas::camera::FLICKS_PER_SECOND;
+use deep_canvas::gauge::{Gauge, Kept, Place};
 use deep_canvas::ops;
-use deep_canvas_scene3d::light::{Light, LightKind};
+use deep_canvas::registry::{Raised, Registrar};
+use deep_canvas_scene3d::light::{self, Light, LightKind, KINDS};
 use serde_json::{json, Value};
 
 use crate::check::{self, Checked};
-use crate::graph::{self, From, Input, Sc, Ty};
+use crate::graph::{self, From, Input, Operator, Sc, Ty};
 use crate::interp::{self, Env, Image, Val};
 use crate::module;
 
@@ -15,7 +19,18 @@ type Sample = ([f64; 3], [f64; 2]);
 pub const GRID: usize = 64;
 pub const STABLE: f64 = 0.01;
 
+pub const INVALID: &str = "light_function.invalid";
+pub const UNSTABLE: &str = "light_function.unstable";
+
 const LONGEST_SECONDS: f64 = 86_400.0;
+const SAMPLES_PER_SECOND: f64 = 30.0;
+const MOST_SAMPLES: usize = 128;
+const MOST_THREADS: usize = 16;
+const GOLDEN: f64 = 0.618_033_988_749_894_9;
+
+static GAUGE: Gauge = Gauge::new("SPREADS", Place::Heap, 64, 1_048_576);
+// cache: entries 64, bytes 1_048_576
+static SPREADS: Mutex<Option<Kept<String, f64>>> = Mutex::new(None);
 
 const PORTS: [(&str, Ty, Option<[f64; 2]>); 4] = [
     ("dir", Ty::V(Sc::F32, 3), Some([-1.0, 1.0])),
@@ -98,26 +113,186 @@ pub fn luminance(c: [f64; 3]) -> f64 {
     0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
 }
 
+fn filters_light(o: &Operator) -> bool {
+    o.kind == graph::Kind::Material && o.outputs.keys().eq(["filter"])
+}
+
+pub fn given(mut o: Operator) -> Operator {
+    if filters_light(&o) {
+        for (name, ty, range) in PORTS {
+            if check::hit::reads_input(&o, name) {
+                o.inputs.entry(name.into()).or_insert(Input {
+                    ty,
+                    from: From::Port,
+                    range,
+                    default: None,
+                });
+            }
+        }
+    }
+    o
+}
+
+pub fn moves(o: &Operator) -> bool {
+    filters_light(o) && check::hit::reads_input(o, "t")
+}
+
+pub fn path(light: &str) -> String {
+    format!("items/{light}/params/function")
+}
+
 pub fn operator(doc: &Value, light: &str, id: &str) -> Result<Checked, Value> {
-    let refused = |what: String| json!({"code": "light_function.invalid", "light": light, "path": format!("items/{light}/params/function"), "what": what});
+    let refused =
+        |what: String| json!({"code": INVALID, "light": light, "path": path(light), "what": what});
     let item = &doc["items"][id];
     let v = module::group::operator_in(doc, id, item)
         .ok_or_else(|| refused(format!("{id} is not a gpu.material@1 item")))?;
-    let mut o = graph::read(&v).map_err(|e| refused(first(&e)))?;
-    if o.kind != graph::Kind::Material || o.outputs.keys().ne(["filter"]) {
+    let o = given(graph::read(&v).map_err(|e| refused(first(&e)))?);
+    if !filters_light(&o) {
         return Err(refused(format!(
-            "{id} is a material-kind graph whose one output is filter"
+            "{id} isn't a material-kind graph whose one output is filter"
         )));
     }
-    for (name, ty, range) in PORTS {
-        o.inputs.entry(name.into()).or_insert(Input {
-            ty,
-            from: From::Port,
-            range,
-            default: None,
-        });
-    }
     check::check(&o).map_err(|e| refused(first(&e)))
+}
+
+pub fn at_rest(id: &str, item: &Value) -> Option<Light> {
+    let kind = item["kind"].as_str().filter(|k| KINDS.contains(k))?;
+    let axes = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]];
+    let ahead = [0.0, 0.0, -1.0];
+    light::light(id, kind, &item["params"], [0.0; 3], ahead, axes, 1.0)
+}
+
+pub fn sampled(doc: &Value, c: &Checked, most: usize) -> Vec<f64> {
+    if !reads_time(c) {
+        return vec![0.0];
+    }
+    let span = deep_canvas::document::duration(doc, &doc["transport"]["span"])
+        .map_or(1.0, |f| f as f64 / FLICKS_PER_SECOND as f64);
+    let n = (span * SAMPLES_PER_SECOND).round().max(1.0) as usize;
+    let apart = |k: usize| ((k as f64 * GOLDEN).fract() * n as f64) as usize;
+    let frames: Vec<usize> = match n < most {
+        true => (0..=n).collect(),
+        false => (0..most).map(apart).collect(),
+    };
+    frames
+        .iter()
+        .map(|k| *k as f64 / SAMPLES_PER_SECOND)
+        .collect()
+}
+
+pub fn steady(light: &str, spread: f64) -> Result<(), Value> {
+    if spread > STABLE {
+        return Err(
+            json!({"code": UNSTABLE, "light": light, "spread": spread, "path": path(light)}),
+        );
+    }
+    Ok(())
+}
+
+fn spread_over(times: &[f64], c: &Checked, light: &str, shape: Shape) -> Result<f64, String> {
+    let key = format!("{light}:{shape:?}:{times:?}:{:?}", c.op);
+    let mut held = SPREADS.lock().unwrap_or_else(|e| e.into_inner());
+    let spreads = held.get_or_insert_with(|| Kept::new(&GAUGE));
+    spreads.turn();
+    if let Some(spread) = spreads.get(&key) {
+        return Ok(*spread);
+    }
+    let read = |t: &f64| reading(c, light, shape, (1.0, true, false), *t, &BTreeMap::new());
+    let spread = spread(&times.iter().map(read).collect::<Result<Vec<_>, _>>()?);
+    let bytes = key.len() as u64;
+    spreads.insert(key, spread, bytes);
+    spreads.evict();
+    Ok(spread)
+}
+
+fn refusal(doc: &Value, id: &str, item: &Value) -> Result<(), Value> {
+    let (Some(l), Some(op)) = (at_rest(id, item), item["params"]["function"].as_str()) else {
+        return Ok(());
+    };
+    let c = operator(doc, id, op)?;
+    if !reads_time(&c) || !c.textures.is_empty() {
+        return Ok(());
+    }
+    let spread = spread_over(&sampled(doc, &c, MOST_SAMPLES), &c, id, Shape::of(&l))
+        .map_err(|e| json!({"code": INVALID, "light": id, "path": path(id), "what": e}))?;
+    steady(id, spread)
+}
+
+fn rule(doc: &Value, id: &str, item: &Value) -> Vec<Raised> {
+    let Err(r) = refusal(doc, id, item) else {
+        return Vec::new();
+    };
+    let unstable = r["code"] == UNSTABLE;
+    let spread = 100.0 * r["spread"].as_f64().unwrap_or_default();
+    vec![Raised {
+        actual: Some(r["spread"].clone()).filter(|_| unstable),
+        code: if unstable { UNSTABLE } else { INVALID },
+        severity: "error",
+        path: path(id),
+        what: match unstable {
+            true => format!("the light {id}'s function changes its mean by {spread:.0}% over time"),
+            false => format!("{id}: {}", r["what"].as_str().unwrap_or_default()),
+        },
+        fix_ops: None,
+    }]
+}
+
+pub(crate) fn register(r: &mut Registrar) {
+    for lamp in ["light.point", "light.spot", "light.area"] {
+        r.rule(lamp, rule);
+    }
+    r.code(
+        INVALID,
+        "A light's function names no gpu.material@1 item whose one output is filter, or one whose steps don't fit.",
+        "Name a material-kind graph in this document that returns filter: vec3.",
+        false,
+    )
+    .code(
+        UNSTABLE,
+        "A light's function changes its mean over time by more than 1%, which would change the light's brightness.",
+        "Keep the filter's mean steady, and put a change of brightness in the light's flicker.",
+        false,
+    );
+    for (name, code, doc) in planted() {
+        r.fixture(name, doc, None)
+            .planted()
+            .sidecar(json!({"codes": [code], "covers": {"kinds": ["light.spot@1"]}}));
+    }
+}
+
+fn planted() -> [(&'static str, &'static str, Value); 2] {
+    let lit = |title: &str, function: &str| {
+        module::box_figure(
+            title,
+            "figure",
+            json!({
+                "pulse": {"id": "pulse", "kind": "gpu.material@1", "name": "Pulse", "order": "b0", "params": {
+                    "about": "Fades a lamp in and out.", "origin": "composed", "inputs": {},
+                    "steps": {
+                        "s": {"op": "sin@1", "args": {"x": "t"}},
+                        "v": {"op": "abs@1", "args": {"x": "s"}},
+                        "out": {"op": "compose@1", "args": {"x": "v", "y": "v", "z": "v"}}
+                    },
+                    "outputs": {"filter": "out"}, "cost": {"ns_per_px": 50}
+                }},
+                "lamp": {"id": "lamp", "kind": "light.spot@1", "name": "Lamp", "order": "b1",
+                    "params": {"power": 800, "function": function}, "at": {"pos": [0, 1, 4]}}
+            }),
+        )
+    };
+    [
+        (
+            "lamp-through-nothing",
+            INVALID,
+            lit("A lamp whose function names no item", "nobody"),
+        ),
+        (
+            "lamp-through-a-pulse",
+            UNSTABLE,
+            lit("A lamp whose function fades it in and out", "pulse"),
+        ),
+    ]
 }
 
 fn first(issues: &[graph::Issue]) -> String {
@@ -161,6 +336,31 @@ fn filters(
         normals: [[0.0, 0.0, 1.0]; 3],
     };
     interp::filters::filters(c, &env, samples)
+}
+
+fn filters_over_cores(
+    c: &Checked,
+    light: &str,
+    t: f64,
+    images: &BTreeMap<String, &Image>,
+    samples: &[Sample],
+) -> Result<Vec<[f64; 3]>, String> {
+    let threads = std::thread::available_parallelism()
+        .map_or(1, |n| n.get())
+        .min(MOST_THREADS);
+    let mut bands = samples.chunks(samples.len().div_ceil(threads).max(1));
+    let first = bands.next().unwrap_or_default();
+    std::thread::scope(|s| {
+        let rest: Vec<_> = bands
+            .map(|band| s.spawn(move || filters(c, light, t, images, band)))
+            .collect();
+        let mut all = filters(c, light, t, images, first)?;
+        for band in rest {
+            let band = band.join();
+            all.extend(band.unwrap_or_else(|_| Err("a thread of the pattern panicked".into()))?);
+        }
+        Ok(all)
+    })
 }
 
 fn mean(values: &[[f64; 3]], weights: &[f64]) -> [f64; 3] {
@@ -236,7 +436,7 @@ pub fn table(
     [width, height]: [usize; 2],
 ) -> Result<Vec<[f32; 3]>, String> {
     let (samples, weights) = shape.grid(height, width);
-    let values = filters(c, light, t, images, &samples)?;
+    let values = filters_over_cores(c, light, t, images, &samples)?;
     let d = divisor(&values, &weights, flux, by_max);
     Ok(values
         .iter()

@@ -1510,7 +1510,7 @@ mod first_iterate;
 use first_iterate::first_iterate;
 mod flattening;
 pub use flattening::{Flattening, FLATTENING_PLANTED};
-mod hit;
+pub(crate) mod hit;
 pub use hit::{
     covering, derives, discard_reads_view, discards, drawing, reads_time, reads_view, AtHit, VIEW,
 };

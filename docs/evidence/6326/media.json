@@ -1,5 +1,17 @@
 [
   {
+    "name": "app-lamps.mp4",
+    "bytes": 700144,
+    "sha256": "7813a80411db1e82728b2128b8078381eb16bd35be3f89a9db01fffec335f09a",
+    "commit": "e5b576c7d42e9a491a19b814f71ab1ba32ea19b1"
+  },
+  {
+    "name": "app-lamps.png",
+    "bytes": 586571,
+    "sha256": "daa7ebc9ea63263380ac917f05270691e84c1059ec6effa8f503b1fc249149d9",
+    "commit": "e5b576c7d42e9a491a19b814f71ab1ba32ea19b1"
+  },
+  {
     "name": "bevels.png",
     "bytes": 177908,
     "sha256": "76fbc72e605686ce9e969cbf8ab162b6d041db443c43dd9b9da10d4fc498a766",

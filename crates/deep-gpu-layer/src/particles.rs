@@ -17,6 +17,7 @@ use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::scene::{evaluate, Other, Scene};
 use deep_effects_render::frame::Settings;
 use deep_effects_render::particles::{self as shared, baked, flat, follow_effects, Held, Host};
+use deep_effects_render::{emission, light_fn};
 use deep_gpu::device::Backend;
 use serde_json::{json, Map, Value};
 
@@ -24,7 +25,6 @@ use crate::effects::{item_pos, item_seed, Seeding};
 use crate::view3d_reply::write_named;
 use crate::{refused, App, Planted};
 
-pub(crate) mod light_fn;
 pub(crate) mod stepped;
 pub(crate) use stepped::PLANTED;
 
@@ -61,7 +61,7 @@ pub(crate) fn evaluate_sourced(
         crate::trails::kept_tracks().clone_from(&memo.borrow().tracks);
     }
     follow_effects(&mut scene, doc)?;
-    crate::emission::attach(&mut scene, doc, assets, outlines.planted)?;
+    emission::attach(&mut scene, doc, assets, outlines.planted)?;
     light_fn::attach(&mut scene, doc, t, assets, outlines.planted)?;
     if doc["planted"] == shared::NORMALS_BY_SCALE {
         shared::normals_by_scale(&mut scene, doc);

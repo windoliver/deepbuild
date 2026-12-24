@@ -36,7 +36,6 @@ mod counting;
 mod cuts;
 mod decision;
 mod effects;
-mod emission;
 mod env_plant;
 mod envelope;
 #[cfg(feature = "test-faults")]
@@ -1189,7 +1188,7 @@ impl Planted {
                         .chain(effects::PLANTED)
                         .chain(deep_canvas_effects::check::FLATTENING_PLANTED)
                         .chain(deep_canvas_scene3d::bake::PLANTED)
-                        .chain(emission::PLANTED)
+                        .chain(deep_effects_render::emission::PLANTED)
                         .chain(session3::PLANTED)
                         .chain(deep_canvas_scene3d::gltf::PLANTED)
                         .chain(deep_canvas_scene3d::gltf::groom::PLANTED)

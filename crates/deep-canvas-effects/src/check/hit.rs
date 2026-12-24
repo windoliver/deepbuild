@@ -124,6 +124,17 @@ pub fn derives(op: &Operator) -> bool {
     any(op, implicit_derivative)
 }
 
+pub(crate) fn reads_input(op: &Operator, input: &str) -> bool {
+    any(op, |s| {
+        let body = s.body.iter().flat_map(|b| {
+            let firsts = b.accumulate.iter().map(|(_, _, first)| first);
+            names(firsts.chain(&b.stop_if))
+        });
+        let mut read = names(s.args.values()).into_iter().chain(body);
+        s.when.as_deref() == Some(input) || read.any(|name| name == input)
+    })
+}
+
 pub fn reads_time(op: &Operator) -> bool {
     any(op, |s| s.op == "t@1") || op.inputs.values().any(|i| matches!(i.from, From::Time))
 }

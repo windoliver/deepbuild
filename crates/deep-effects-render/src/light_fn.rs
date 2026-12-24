@@ -7,16 +7,16 @@ use deep_canvas::gauge::{Gauge, Kept, Place};
 use deep_canvas_effects::check::Checked;
 use deep_canvas_effects::graph::From;
 use deep_canvas_effects::interp::Image;
-use deep_canvas_effects::light_function::{self as lf, Shape, STABLE};
+use deep_canvas_effects::light_function::{self as lf, path, Shape};
+use deep_canvas_effects::module::group::operator_in;
 use deep_canvas_scene3d::ies::{Distribution, HEIGHT, MOST, WIDTH};
-use deep_canvas_scene3d::light::{self, Light, LightKind, KINDS};
+use deep_canvas_scene3d::light::{Light, LightKind};
 use deep_canvas_scene3d::scene::{Assets, Scene};
 use serde_json::{json, Value};
 
-use crate::refused;
+use crate::lamps::refused;
 
-pub(crate) const BY_MAX: &str = "normalize_by_max";
-const SAMPLES_PER_SECOND: f64 = 30.0;
+pub const BY_MAX: &str = "normalize_by_max";
 const TABLE_BYTES: u64 = (WIDTH * HEIGHT * 8) as u64;
 
 static GAUGE: Gauge = Gauge::new(
@@ -31,17 +31,12 @@ static TABLES: Mutex<Option<Kept<String, Arc<Distribution>>>> = Mutex::new(None)
 struct Function {
     checked: Checked,
     images: BTreeMap<String, Image>,
-    key: String,
 }
 
 impl Function {
     fn images(&self) -> BTreeMap<String, &Image> {
         self.images.iter().map(|(k, v)| (k.clone(), v)).collect()
     }
-}
-
-fn path(light: &str) -> String {
-    format!("items/{light}/params/function")
 }
 
 fn decoded(bytes: &[u8], at: &str) -> Result<Image, Value> {
@@ -69,52 +64,30 @@ fn function(doc: &Value, light: &str, op: &str, assets: Assets<'_>) -> Result<Fu
             images.insert(name.clone(), decoded(&bytes, &at)?);
         }
     }
-    let key = format!("{op}:{}", doc["items"][op]);
-    Ok(Function {
-        checked,
-        images,
-        key,
-    })
+    Ok(Function { checked, images })
 }
 
-fn sampled(doc: &Value, c: &Checked) -> Vec<f64> {
-    if !lf::reads_time(c) {
-        return vec![0.0];
-    }
-    let span = deep_canvas::document::duration(doc, &doc["transport"]["span"])
-        .map_or(1.0, |f| f as f64 / FLICKS_PER_SECOND as f64);
-    let n = (span * SAMPLES_PER_SECOND).round().max(1.0) as usize;
-    (0..=n).map(|k| k as f64 / SAMPLES_PER_SECOND).collect()
-}
-
-fn at_rest(id: &str, kind: &str, params: &Value) -> Option<Light> {
-    let axes = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]];
-    light::light(id, kind, params, [0.0; 3], [0.0, 0.0, -1.0], axes, 1.0)
-}
-
-pub(crate) fn rows(
+pub fn rows(
     doc: &Value,
     call: &Value,
     assets: Assets<'_>,
-    planted: Option<crate::Planted>,
+    planted: Option<&str>,
 ) -> Result<Option<Value>, Value> {
-    let rows = check(doc, assets, crate::axes::plant_name(planted))?;
+    let rows = check(doc, assets, planted)?;
     Ok((call["light_functions"] == true).then_some(Value::Array(rows)))
 }
 
 fn check(doc: &Value, assets: Assets<'_>, planted: Option<&str>) -> Result<Vec<Value>, Value> {
     let mut rows = Vec::new();
     for (id, item) in doc["items"].as_object().into_iter().flatten() {
-        let kind = item["kind"].as_str().unwrap_or("");
         let params = &item["params"];
         let Some(op) = params.get("function").filter(|f| !f.is_null()) else {
             continue;
         };
-        if !KINDS.contains(&kind) {
+        let Some(l) = lf::at_rest(id, item) else {
             continue;
-        }
-        let l = at_rest(id, kind, params).filter(|l| l.kind != LightKind::Sun);
-        let (Some(l), Some(op)) = (l, op.as_str()) else {
+        };
+        let Some(op) = op.as_str().filter(|_| l.kind != LightKind::Sun) else {
             return Err(json!({"code": "out_of_range", "light": id, "path": path(id)}));
         };
         let flux = params["normalize"].as_str() != Some("none");
@@ -125,7 +98,7 @@ fn check(doc: &Value, assets: Assets<'_>, planted: Option<&str>) -> Result<Vec<V
             flux,
             planted == Some(BY_MAX),
         );
-        let readings = sampled(doc, &f.checked)
+        let readings = lf::sampled(doc, &f.checked, usize::MAX)
             .into_iter()
             .map(|t| {
                 let started = std::time::Instant::now();
@@ -133,13 +106,9 @@ fn check(doc: &Value, assets: Assets<'_>, planted: Option<&str>) -> Result<Vec<V
                     .map(|r| (r, started.elapsed().as_secs_f64() * 1e3))
             })
             .collect::<Result<Vec<_>, _>>()
-            .map_err(|e| json!({"code": "light_function.invalid", "light": id, "path": path(id), "what": e}))?;
-        let spread = lf::spread(&readings.iter().map(|(r, _)| r.clone()).collect::<Vec<_>>());
-        if spread > STABLE {
-            return Err(
-                json!({"code": "light_function.unstable", "light": id, "spread": spread, "path": path(id)}),
-            );
-        }
+            .map_err(|e| json!({"code": lf::INVALID, "light": id, "path": path(id), "what": e}))?;
+        let read: Vec<_> = readings.iter().map(|(r, _)| r.clone()).collect();
+        lf::steady(id, lf::spread(&read))?;
         let samples: Vec<Value> = readings
             .iter()
             .map(|(r, ms)| json!({"t": r.t, "mean": r.mean, "ms": ms}))
@@ -165,7 +134,7 @@ fn table(f: &Function, l: &Light, flux: bool, by_max: bool, t: f64) -> Result<Di
         &f.images(),
         [WIDTH, HEIGHT],
     )
-    .map_err(|e| json!({"code": "light_function.invalid", "light": l.id, "path": path(&l.id), "what": e}))?;
+    .map_err(|e| json!({"code": lf::INVALID, "light": l.id, "path": path(&l.id), "what": e}))?;
     Ok(Distribution {
         sha: String::new(),
         lumens: 0.0,
@@ -177,7 +146,7 @@ fn table(f: &Function, l: &Light, flux: bool, by_max: bool, t: f64) -> Result<Di
     })
 }
 
-pub(crate) fn attach(
+pub fn attach(
     scene: &mut Scene,
     doc: &Value,
     t: i64,
@@ -197,24 +166,28 @@ pub(crate) fn attach(
             continue;
         };
         let l = &scene.lights[i];
-        let f = function(doc, &l.id, &lfn.op, assets)?;
-        let at = if lf::reads_time(&f.checked) {
-            seconds
-        } else {
-            0.0
+        let graph = operator_in(doc, &lfn.op, &doc["items"][&lfn.op]).unwrap_or_default();
+        let named = |at: Option<f64>| {
+            let (id, kind, cone, flux) = (&l.id, l.kind, l.cone, lfn.flux);
+            format!("filter:{id}:{kind:?}:{cone:?}:{flux}:{by_max}:{at:?}:{graph}")
         };
-        let name = format!(
-            "filter:{}:{:?}:{:?}:{}:{}:{}:{}",
-            l.id, l.kind, l.cone, lfn.flux, by_max, at, f.key
-        );
-        let made = match tables.get(&name) {
-            Some(d) => d.clone(),
+        let still = tables.get(&named(None)).cloned();
+        let made = match still {
+            Some(d) => d,
             None => {
-                let mut d = table(&f, l, lfn.flux, by_max, at)?;
-                d.sha = name.clone();
-                let d = Arc::new(d);
-                tables.insert(name, d.clone(), TABLE_BYTES);
-                d
+                let f = function(doc, &l.id, &lfn.op, assets)?;
+                let at = lf::reads_time(&f.checked).then_some(seconds);
+                let name = named(at);
+                match tables.get(&name) {
+                    Some(d) => d.clone(),
+                    None => {
+                        let mut d = table(&f, l, lfn.flux, by_max, at.unwrap_or(0.0))?;
+                        d.sha = name.clone();
+                        let d = Arc::new(d);
+                        tables.insert(name, d.clone(), TABLE_BYTES);
+                        d
+                    }
+                }
             }
         };
         let layer = match scene.distributions.iter().position(|d| d.sha == made.sha) {
