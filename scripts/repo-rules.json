@@ -2304,10 +2304,6 @@
           "spec": "* path=../deep-canvas",
           "why": "Issue #380: the registry the effects module registers its passes and fixture through, and the core's ops for its constants."
         },
-        "deep-canvas-physics": {
-          "spec": "* path=../deep-canvas-physics",
-          "why": "Issue #449: a particle leaves a surface where it is when the particle is born, so a surface a world simulates is read through the one reader every host draws a soft body's item with (skin::drawn). Already in the workspace tree."
-        },
         "deep-canvas-scene3d": {
           "spec": "* path=../deep-canvas-scene3d",
           "why": "Issue #486: scene3d's entries of gpu.output@1 and gpu.function@1 (the lobe outputs, occlusion, normal, core.bump@1) and which lobe each output needs, which the operator check types, inlines and refuses by; effects already depends on scene3d as a canvas module."
