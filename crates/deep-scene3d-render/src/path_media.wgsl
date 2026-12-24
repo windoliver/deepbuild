@@ -388,6 +388,10 @@ fn medium_turn(g: f32, u: f32) -> f32 {
     return clamp((1.0 + g * g - s * s) / (2.0 * g), -1.0, 1.0);
 }
 
+fn mean_extinction(m: u32) -> f32 {
+    return dot(medium_extinction(m), vec3<f32>(1.0 / 3.0));
+}
+
 fn is_cloud(m: u32) -> bool {
     return medium_row(m, 0u).w == REGION_SLAB;
 }
@@ -404,20 +408,30 @@ fn lamp_left_as_live(fog: FogHit, d: vec3<f32>, tmax: f32, seed: u32) -> vec3<f3
     for (var m = 0u; m < u32(params.media.w); m++) {
         if is_fog(m) && medium_row(m, 0u).w != REGION_WORLD {
             let span = medium_span(m, fog.p, d);
-            tau += dot(medium_extinction(m), vec3<f32>(1.0 / 3.0)) * max(min(span.y, tmax) - span.x, 0.0);
+            tau += mean_extinction(m) * max(min(span.y, tmax) - span.x, 0.0);
         }
     }
     return vec3<f32>(exp(-tau));
 }
 
-fn sky_as_live(fog: FogHit, side: f32, u: vec2<f32>, us: vec2<f32>, seed: u32) -> vec3<f32> {
-    let up = vec3<f32>(0.0, side, 0.0);
-    var left = vec3<f32>(1.0);
-    if !is_fog(fog.medium) {
-        left = left_by(fog.medium, left, fog.p, up, 1e30, seed);
+fn sky_left_as_live(fog: FogHit, side: f32, seed: u32) -> vec3<f32> {
+    let m = fog.medium;
+    if is_fog(m) {
+        return vec3<f32>(1.0);
     }
+    if !is_cloud(m) {
+        return left_by(m, vec3<f32>(1.0), fog.p, vec3<f32>(0.0, side, 0.0), 1e30, seed);
+    }
+    let field = medium_row(m, 8u);
+    let thick = mean_extinction(m) * select(1.0, field.y, field.x == FIELD_CLOUD);
+    let above = select(fog.p.y - field.z, field.w - fog.p.y, side > 0.0);
+    return vec3<f32>(exp(-thick * max(above, 0.0)));
+}
+
+fn sky_as_live(fog: FogHit, side: f32, u: vec2<f32>, us: vec2<f32>, seed: u32) -> vec3<f32> {
+    let left = sky_left_as_live(fog, side, seed);
     if params.env.x <= 0.5 {
-        return left * sky_radiance(up);
+        return left * sky_radiance(vec3<f32>(0.0, side, 0.0));
     }
     let r = sqrt(u.x);
     let away = vec3<f32>(r * cos(2.0 * PI * u.y), side * sqrt(1.0 - u.x), r * sin(2.0 * PI * u.y));

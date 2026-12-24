@@ -993,6 +993,22 @@ fn a_final_of_a_medium_is_matched_by_light_counted_as_the_live_frame_counts_it()
     let (ground, aloft) = ([0.0, 3.0, 14.0], [2.5, 6.3, 12.8]);
     let around = || cloud([4.2, 9.0], 0.08, 0.45, 0.05);
     let overcast = cloud([20.0, 40.0], 0.002, 0.198, 0.6);
+    let mut clumps = cloud([0.0, 74.0], 2e-4, 0.0498, 0.6);
+    clumps.1["params"]["noise"] = json!({"scale": 90, "amount": 1, "seed": 7});
+    clumps.1["params"]["coverage"] = json!(0.75);
+    let broken = vec![
+        perspective(
+            [-165.0, 205.0, 400.0],
+            [22.0, 62.0, -40.0],
+            45.0,
+            [0.05, 9_000.0],
+        ),
+        sky(SKY),
+        sun(),
+        gray(),
+        block("tower", [24.0, 130.0, 24.0], [0.0, 65.0, 0.0]),
+        clumps,
+    ];
     let cases = [
         ("a thick cloud from above", above),
         (
@@ -1011,6 +1027,7 @@ fn a_final_of_a_medium_is_matched_by_light_counted_as_the_live_frame_counts_it()
             "from inside a cloud under a black sky",
             with(yard(aloft, [0.0; 3]), vec![around()]),
         ),
+        ("a broken cloud under a sky", broken),
         ("no medium", yard(ground, SKY)),
     ];
     let (names, scenes): (Vec<_>, Vec<_>) = cases
