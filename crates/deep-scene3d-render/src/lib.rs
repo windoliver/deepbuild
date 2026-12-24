@@ -515,9 +515,8 @@ const MATERIAL: u32 = 4;
 const MIRRORED: u32 = 8;
 const UNLIT: u32 = 16;
 const DOUBLE_SIDED: u32 = 32;
-/// A shadow catcher; its alpha mode from bit 7; its pattern from bit 9 and its seed from bit 16
-/// (scene3d.wgsl).
 const CATCH: u32 = 64;
+const CATCH_AROUND: u32 = 1 << 16;
 /// Its material samples texture maps (#423), its group 3.
 const MAPS: u32 = 8192;
 /// The cutaway reaches it (#424).
@@ -572,15 +571,16 @@ fn solid_record(
             | if winding && det < 0.0 { MIRRORED } else { 0 }
             | if mat.unlit { UNLIT } else { 0 }
             | if mat.double_sided { DOUBLE_SIDED } else { 0 }
-            | if mat.catch.is_some() { CATCH } else { 0 }
+            | match mat.catch {
+                Some(c) => CATCH | if c.around { CATCH_AROUND } else { 0 },
+                None => mat.pattern << 9 | (mat.pattern_seed & 0xffff) << 16,
+            }
             | if maps { MAPS } else { 0 }
-            | mode << 7
-            | mat.pattern << 9
-            | (mat.pattern_seed & 0xffff) << 16;
+            | mode << 7;
         // Its coverage is the record's emission.w (#418); its base's w carries the pattern's
         // scale, or a catcher's strength.
         let b = [mat.base[0], mat.base[1], mat.base[2]];
-        base = f(b, mat.catch.unwrap_or(mat.pattern_scale));
+        base = f(b, mat.catch.map_or(mat.pattern_scale, |c| c.strength));
         surface = f([mat.metallic, mat.roughness, mat.specular_level], mat.coat);
         specular = f(mat.specular_color, mat.coat_roughness);
     }

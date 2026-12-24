@@ -40,6 +40,7 @@ pub(crate) struct Accumulators<'a> {
     pub light: &'a wgpu::Buffer,
     pub aux: &'a wgpu::Buffer,
     pub ids: &'a wgpu::Buffer,
+    pub caught: Option<&'a wgpu::Buffer>,
     pub tile: [u32; 2],
     pub splits: bool,
 }
@@ -105,6 +106,16 @@ impl Accumulators<'_> {
                     traced.keep(pixel, light[at], seen[k], split[k], ids[at]);
                 }
             }
+        }
+        if let (Some(from), Some(caught)) = (self.caught, traced.caught.as_mut()) {
+            caught.read(
+                device,
+                from,
+                cell,
+                self.tile,
+                traced.size[0],
+                (traced.samples, &mut traced.color),
+            )?;
         }
         Ok(())
     }

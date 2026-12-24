@@ -7,7 +7,7 @@ use deep_canvas_effects::{check, graph, module};
 use deep_canvas_scene3d::scene::{Scene, Solid};
 use deep_canvas_scene3d::{gpu, light};
 use deep_gpu::seam::Clock;
-use deep_scene3d_render::path::{self, tiles, Failure, Final, Finish, Traced};
+use deep_scene3d_render::path::{self, tiles, Caught, Failure, Final, Finish, Traced};
 use serde_json::{json, Value};
 
 use crate::frames::hex;
@@ -61,6 +61,7 @@ pub(crate) struct Asked {
     roulette_after: u32,
     denoise: bool,
     batch: u32,
+    alpha: bool,
     iou: f64,
     exposure: f64,
     oracle: Option<(PathBuf, u64)>,
@@ -100,6 +101,11 @@ pub(crate) fn asked(
         Some("oidn") => true,
         Some(_) => return Err(bad("export.path.denoise is none or oidn")),
     };
+    let alpha = match export["video"]["alpha"].as_str() {
+        None => false,
+        Some("straight") => true,
+        Some(_) => return Err(bad("export.video.alpha is straight: a PNG holds no other")),
+    };
     let unit = |k: &str, d: f64| -> Result<f64, Refusal> {
         match &export["match"][k] {
             Value::Null => Ok(d),
@@ -125,6 +131,7 @@ pub(crate) fn asked(
         roulette_after: whole("roulette_after", 3, 0, 255)?,
         denoise,
         batch: whole("batch", 0, 1, 65_536)?,
+        alpha,
         iou: unit("iou", 0.99)?,
         exposure: unit("exposure", 0.33)?,
         oracle,
@@ -337,6 +344,13 @@ fn denoised(
     Ok(output)
 }
 
+fn clean_shadow(o: &Oidn, size: [u32; 2], caught: &Caught) -> Result<Vec<f32>, String> {
+    let shadow: Vec<[f32; 4]> = caught.share.iter().map(|s| [*s, *s, *s, 1.0]).collect();
+    let seen: Vec<[f32; 3]> = caught.seen.iter().map(|s| [*s; 3]).collect();
+    let clean = denoised(o, size, &shadow, &seen, &vec![[0.0; 3]; seen.len()])?;
+    Ok(clean.iter().map(|c| c[1].clamp(0.0, 1.0)).collect())
+}
+
 fn finisher(denoise: bool, app: Option<Planted>) -> Finish {
     let previous: Mutex<Option<Vec<[f32; 4]>>> = Mutex::new(None);
     let reads_previous = planted(app, "denoiser_reads_previous_frame");
@@ -345,7 +359,11 @@ fn finisher(denoise: bool, app: Option<Planted>) -> Finish {
     Arc::new(move |asked: &Final, t: &Traced| {
         let mut light = t.color.clone();
         if denoise {
-            let mut input = t.color.clone();
+            if let Some(caught) = &t.caught {
+                let clean = clean_shadow(oidn()?, t.size, caught)?;
+                caught.shade(&mut light, &caught.share, &clean);
+            }
+            let mut input = light.clone();
             if reads_previous {
                 let mut kept = previous
                     .lock()
@@ -783,6 +801,7 @@ impl Run {
             tile: self.tile,
             clock: self.clock,
             aov: args.targets.contains("aov"),
+            straight: self.asked.alpha,
         };
         session3::ask_final(
             app,
@@ -880,6 +899,14 @@ impl Run {
             .filter(|(l, _)| l.len() == bytes.len())
         {
             linear.copy_from_slice(bytes);
+        }
+        if let (true, Some(pixels)) = (self.asked.alpha, drawn.bytes.as_mut()) {
+            for (p, c) in pixels.as_chunks_mut::<4>().0.iter_mut().zip(&light) {
+                *p = match (c[3].clamp(0.0, 1.0) * 255.0).round() as u8 {
+                    0 => [0; 4],
+                    a => [p[0], p[1], p[2], a],
+                };
+            }
         }
         self.matched.extend(matched.iter().cloned());
         self.keys.push(p.key.clone());

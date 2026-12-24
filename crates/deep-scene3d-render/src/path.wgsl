@@ -1473,6 +1473,7 @@ fn path_cs(@builtin(global_invocation_id) id: vec3<u32>) {
             split += vec4<f32>(r.split.xyz, 0.0);
             counts[u32(r.split.w)] += 1.0;
         }
+        catch_shadow(px, pseed, batch.x + k, pixel, r);
     }
     accum[pixel] = sum + partial;
     aux[pixel * 2u] = albedo;

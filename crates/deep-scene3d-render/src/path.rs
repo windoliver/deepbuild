@@ -15,10 +15,15 @@ use crate::env_frame::Shown;
 use crate::hits::{self, Hits, Store};
 use crate::Renderer;
 
+mod catch;
+mod layout;
 mod media;
 mod probe;
 pub mod tiles;
 mod uses;
+use catch::{catch_strength, catcher_row, in_the_way};
+pub use catch::{Caught, Planted as CatchPlanted, PLANTED as CATCH_PLANTED};
+use layout::{group_layout, OWN_BUFFERS};
 #[cfg(test)]
 pub(crate) use probe::probe_shader;
 pub use probe::{lobe_draws, lobe_values, probe_material, sampler_values, LOBE_NAMES};
@@ -138,6 +143,7 @@ pub struct Final {
     pub tile: [u32; 2],
     pub clock: Option<Clock>,
     pub aov: bool,
+    pub straight: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -166,6 +172,7 @@ pub struct Traced {
     pub ids: Vec<u32>,
     pub aov: Option<Aov>,
     pub ground: [f32; 3],
+    pub caught: Option<Caught>,
 }
 
 pub fn shown_sky(scene: &Scene) -> Option<&str> {
@@ -284,6 +291,7 @@ impl Placed {
 
 struct Plan {
     placed: Vec<Placed>,
+    catchers: Vec<Placed>,
     mats: Vec<Mat>,
     lights: Vec<PLight>,
     media: media::Media,
@@ -508,7 +516,10 @@ fn seed_of(id: &str) -> u32 {
 }
 
 fn bounds(scene: &Scene) -> f64 {
-    let solids = || scene.layers.iter().flat_map(|l| &l.solids);
+    let solids = || {
+        let all = scene.layers.iter().flat_map(|l| &l.solids);
+        all.filter(|s| catch_strength(s).is_none())
+    };
     let n = solids().count().max(1) as f64;
     let mut c = [0.0; 3];
     for s in solids() {
@@ -623,7 +634,11 @@ fn shader(uses: Uses) -> String {
 }
 
 pub fn shader_for(scene: &Scene) -> String {
-    let uses = Uses::default();
+    let mut solids = scene.layers.iter().flat_map(|l| &l.solids);
+    let uses = Uses {
+        catchers: solids.any(|s| catch_strength(s).is_some()),
+        ..Uses::default()
+    };
     hits::text_for(scene).map_or_else(|| shader(uses), |t| shader_at_hits(&t, uses))
 }
 
@@ -651,6 +666,13 @@ fn split_light(whole: [f32; 4], split: [f32; 4], counts: [f32; 4]) -> [f32; 3] {
         };
         whole[c] + split[c] * share
     })
+}
+
+fn unmultiplied([r, g, b, a]: &[f32; 4]) -> [f32; 4] {
+    match *a > 0.0 {
+        true => [r / a, g / a, b / a, 1.0],
+        false => [0.0; 4],
+    }
 }
 
 fn rows<T: Pod + Zeroable>(v: &[T]) -> Vec<u8> {
@@ -720,7 +742,7 @@ impl Renderer {
         let Some(asked) = self.paths.asked else {
             return;
         };
-        let mut placed = Vec::new();
+        let (mut placed, mut catchers) = (Vec::new(), Vec::new());
         let mut mats = Vec::new();
         let mut solids = Vec::new();
         let all = || scene.layers.iter().flat_map(|l| &l.solids);
@@ -731,12 +753,15 @@ impl Renderer {
         for s in all() {
             let mask = solid_mask(s);
             let left_out = !scene.camera.draws(&s.id);
-            let nowhere = left_out && asked.planted & LEAVES_OUT_MASKS_EVERY_PATH != 0;
+            let strength = catch_strength(s);
+            let caught = strength.is_some();
+            let nowhere = left_out && (caught || asked.planted & LEAVES_OUT_MASKS_EVERY_PATH != 0);
             if mask == 0 || nowhere || self.meshes.peek(&s.shape).is_none() {
                 continue;
             }
-            let mut mat = mat_of(s);
-            let glass = uses::transmits(s, &mat);
+            let mut mat =
+                strength.map_or_else(|| mat_of(s), |c| catcher_row(s, c, self.planted.catch));
+            let glass = !caught && uses::transmits(s, &mat);
             let shadowless = glass && !s.cast_shadow;
             let sheet = asked.planted & SHEET_FOR_SOLID == 0
                 && glass
@@ -784,8 +809,9 @@ impl Renderer {
             } else {
                 vec![(0, s.model)]
             };
+            let kind = if caught { &mut catchers } else { &mut placed };
             for (slot, m) in copies {
-                placed.push(Placed {
+                kind.push(Placed {
                     shape: s.shape,
                     transform: std::array::from_fn(|i| m[i / 4][i % 4] as f32),
                     mask: (mask | if shadowless { EVERY_LIGHT } else { 0 }) as u8,
@@ -803,6 +829,9 @@ impl Renderer {
             mats.push(mat);
             solids.push((s, op));
         }
+        if self.planted.catch == CatchPlanted::BlocksPaths {
+            placed.extend(catchers.iter().map(in_the_way));
+        }
         let hits = self.hit_rows(&solids, asked.planted);
         let media = match media::Media::of(scene, asked.planted) {
             Ok(media) => media,
@@ -814,7 +843,12 @@ impl Renderer {
         let mut uses = Uses {
             sheet: placed.iter().any(|p| p.inst.flags & I_SHEET != 0),
             media: media.count() > 0,
-            ..Uses::of(solids.iter().map(|(s, _)| *s).zip(&mats), asked.planted)
+            catchers: !catchers.is_empty(),
+            ..Uses::of(
+                (solids.iter().map(|(s, _)| *s).zip(&mats))
+                    .filter(|(s, _)| catch_strength(s).is_none()),
+                asked.planted,
+            )
         };
         uses.coat_glow &= !self.planted.final_emission_outside_coat;
         let env = scene.sky.as_ref().and_then(|s| s.environment.as_ref());
@@ -891,6 +925,7 @@ impl Renderer {
         };
         self.paths.plan = Some(Plan {
             placed,
+            catchers,
             mats,
             lights,
             media,
@@ -922,7 +957,7 @@ impl Renderer {
             label: Some(PASS),
             source: wgpu::ShaderSource::Wgsl(source.into()),
         });
-        let layout = group_layout(d);
+        let layout = group_layout(d, uses.catchers);
         let groups: Vec<Option<&wgpu::BindGroupLayout>> = std::iter::once(&layout)
             .chain(at_hits.map(|p| &p.layout))
             .map(Some)
@@ -993,7 +1028,8 @@ impl Renderer {
         let mut store = std::mem::take(&mut self.paths.hits);
         let at_hits = (plan.hits.take())
             .map(|h| {
-                let p = self.hit_program(device, &mut store, &h, OWN_BUFFERS)?;
+                let own = OWN_BUFFERS + usize::from(plan.uses.catchers);
+                let p = self.hit_program(device, &mut store, &h, own)?;
                 Ok((self.hit_group(device, &mut store, &h, &p), p))
             })
             .transpose();
@@ -1042,7 +1078,7 @@ impl Renderer {
         let d = &device.device;
         let mut at: BTreeMap<Shape, (u32, u32)> = BTreeMap::new();
         let (mut v, mut x) = (0u64, 0u64);
-        for p in &plan.placed {
+        for p in plan.placed.iter().chain(&plan.catchers) {
             if at.contains_key(&p.shape) {
                 continue;
             }
@@ -1053,7 +1089,7 @@ impl Renderer {
             v += mesh.vertices.size() / (FLOATS * 4);
             x += u64::from(mesh.count);
         }
-        for p in &mut plan.placed {
+        for p in plan.placed.iter_mut().chain(&mut plan.catchers) {
             if let Some(&(fv, fx)) = at.get(&p.shape) {
                 p.inst.first_vertex = fv;
                 p.inst.first_index = fx;
@@ -1093,7 +1129,7 @@ impl Renderer {
                 u64::from(mesh.count) * 4,
             );
         }
-        let wanted: BTreeSet<(Shape, bool)> = (plan.placed.iter())
+        let wanted: BTreeSet<(Shape, bool)> = (plan.placed.iter().chain(&plan.catchers))
             .map(Placed::structure)
             .filter(|(shape, _)| at.contains_key(shape))
             .collect();
@@ -1129,19 +1165,24 @@ impl Renderer {
                 (blas, size, false)
             });
         }
-        let count = plan.placed.len().max(1) as u32;
-        let mut tlas = deep_gpu::alloc::outside(|| {
-            d.create_tlas(&wgpu::CreateTlasDescriptor {
-                label: Some("scene3d path tlas"),
-                max_instances: count,
-                flags: wgpu::AccelerationStructureFlags::PREFER_FAST_TRACE,
-                update_mode: wgpu::AccelerationStructureUpdateMode::Build,
-            })
-        });
-        for (k, p) in plan.placed.iter().enumerate() {
-            let (blas, ..) = &self.paths.blas[&p.structure()];
-            tlas[k] = Some(wgpu::TlasInstance::new(blas, p.transform, k as u32, p.mask));
-        }
+        let structure = |placed: &[Placed], first: usize| {
+            let mut tlas = deep_gpu::alloc::outside(|| {
+                d.create_tlas(&wgpu::CreateTlasDescriptor {
+                    label: Some("scene3d path tlas"),
+                    max_instances: placed.len().max(1) as u32,
+                    flags: wgpu::AccelerationStructureFlags::PREFER_FAST_TRACE,
+                    update_mode: wgpu::AccelerationStructureUpdateMode::Build,
+                })
+            });
+            for (k, p) in placed.iter().enumerate() {
+                let (blas, ..) = &self.paths.blas[&p.structure()];
+                let row = (first + k) as u32;
+                tlas[k] = Some(wgpu::TlasInstance::new(blas, p.transform, row, p.mask));
+            }
+            tlas
+        };
+        let tlas = structure(&plan.placed, 0);
+        let catchers = (plan.uses.catchers).then(|| structure(&plan.catchers, plan.placed.len()));
         let fresh: Vec<(Shape, bool)> = (self.paths.blas.iter())
             .filter(|(s, b)| !b.2 && wanted.contains(*s))
             .map(|(s, _)| *s)
@@ -1168,7 +1209,8 @@ impl Renderer {
                     })
                 })
                 .collect();
-            encoder.build_acceleration_structures(&entries, [&tlas]);
+            let all = std::iter::once(&tlas).chain(&catchers);
+            encoder.build_acceleration_structures(&entries, all);
         }
         for s in &fresh {
             if let Some(b) = self.paths.blas.get_mut(s) {
@@ -1177,7 +1219,9 @@ impl Renderer {
         }
         let tile = plan.asked.tile;
         let tile_pixels = area(tile);
-        let insts: Vec<Inst> = plan.placed.iter().map(|p| p.inst).collect();
+        let insts: Vec<Inst> = (plan.placed.iter().chain(&plan.catchers))
+            .map(|p| p.inst)
+            .collect();
         let insts = storage(d, "scene3d path instances", &rows(&insts), copy);
         let mats = storage(d, "scene3d path materials", &rows(&plan.mats), copy);
         let lights = storage(d, "scene3d path lights", &rows(&plan.lights), copy);
@@ -1215,6 +1259,14 @@ impl Renderer {
             tile_pixels * 4 + 4,
             wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
         );
+        let caught = catchers.as_ref().map(|_| {
+            blank(
+                d,
+                "scene3d path caught shadow",
+                tile_pixels * catch::BYTES,
+                wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC | copy,
+            )
+        });
         plan.params.size = [
             size[0],
             size[1],
@@ -1267,6 +1319,8 @@ impl Renderer {
                 (16, wgpu::BindingResource::TextureView(&video)),
             ]
             .into_iter()
+            .chain(catchers.as_ref().map(|c| (17, c.as_binding())))
+            .chain(caught.as_ref().map(|c| (18, c.as_entire_binding())))
             .map(|(binding, resource)| wgpu::BindGroupEntry { binding, resource })
             .collect();
             d.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -1305,10 +1359,13 @@ impl Renderer {
         traced.batches = batches.len() as u32;
         traced.ground = std::array::from_fn(|c| plan.params.ground[c]);
         traced.aov = (plan.asked.aov).then(|| Aov::blank(area(size) as usize));
+        traced.caught =
+            (caught.as_ref()).map(|_| Caught::blank(area(size) as usize, self.planted.catch));
         let accumulators = Accumulators {
             light: &accum,
             aux: &aux,
             ids: &ids,
+            caught: caught.as_ref(),
             tile,
             splits,
         };
@@ -1317,6 +1374,9 @@ impl Renderer {
                 d.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some(PASS) });
             encoder.clear_buffer(&accum, 0, None);
             encoder.clear_buffer(&aux, 0, None);
+            if let Some(caught) = &caught {
+                encoder.clear_buffer(caught, 0, None);
+            }
             over(&mut encoder, &built.ids, [0, 0], cell);
             submissions.complete(encoder, PASS, 0)?;
             for &batch in &batches {
@@ -1336,6 +1396,7 @@ impl Renderer {
                 accumulators.read_aov(device, cell, size[0], aov)?;
             }
         }
+        traced.shade_catchers();
         traced.longest_submission_ms = submissions.longest_ms;
         traced.peak_bytes = submissions.peak_bytes;
         traced.ms = started.elapsed().as_secs_f64() * 1e3;
@@ -1347,8 +1408,15 @@ impl Renderer {
         device: &Device,
         linear: &wgpu::TextureView,
     ) -> Option<deep_gpu::encode::Job> {
-        self.paths.asked?;
-        let colors = self.paths.light.as_ref()?;
+        let asked = self.paths.asked?;
+        let light = self.paths.light.as_ref()?;
+        let straight;
+        let colors = if asked.straight {
+            straight = light.iter().map(unmultiplied).collect::<Vec<_>>();
+            &straight
+        } else {
+            light
+        };
         let built = self.paths.built.last()?;
         let size = self.paths.size;
         if colors.len() as u64 != u64::from(size[0]) * u64::from(size[1]) {
@@ -1404,68 +1472,6 @@ impl Renderer {
             pass.draw(0..3, 0..1);
         }))
     }
-}
-
-const OWN_BUFFERS: usize = 14;
-
-fn group_layout(d: &Wgpu) -> wgpu::BindGroupLayout {
-    let stage = wgpu::ShaderStages::COMPUTE;
-    let buffer = |binding, ty| crate::buffer_entry(binding, stage, ty);
-    let read = wgpu::BufferBindingType::Storage { read_only: true };
-    let write = wgpu::BufferBindingType::Storage { read_only: false };
-    let uniform = wgpu::BufferBindingType::Uniform;
-    d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-        label: Some(PASS),
-        entries: &[
-            buffer(0, uniform),
-            wgpu::BindGroupLayoutEntry {
-                binding: 1,
-                visibility: stage,
-                ty: wgpu::BindingType::AccelerationStructure {
-                    vertex_return: false,
-                },
-                count: None,
-            },
-            buffer(2, read),
-            buffer(3, read),
-            buffer(4, read),
-            buffer(5, read),
-            buffer(6, read),
-            buffer(7, read),
-            buffer(8, write),
-            buffer(9, write),
-            wgpu::BindGroupLayoutEntry {
-                binding: 10,
-                visibility: stage,
-                ty: wgpu::BindingType::Texture {
-                    sample_type: wgpu::TextureSampleType::Float { filterable: true },
-                    view_dimension: wgpu::TextureViewDimension::CubeArray,
-                    multisampled: false,
-                },
-                count: None,
-            },
-            wgpu::BindGroupLayoutEntry {
-                binding: 11,
-                visibility: stage,
-                ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
-                count: None,
-            },
-            buffer(12, write),
-            buffer(13, uniform),
-            buffer(14, write),
-            buffer(15, read),
-            wgpu::BindGroupLayoutEntry {
-                binding: 16,
-                visibility: stage,
-                ty: wgpu::BindingType::Texture {
-                    sample_type: wgpu::TextureSampleType::Float { filterable: false },
-                    view_dimension: wgpu::TextureViewDimension::D2,
-                    multisampled: false,
-                },
-                count: None,
-            },
-        ],
-    })
 }
 
 static TABLES: OnceLock<Vec<f32>> = OnceLock::new();

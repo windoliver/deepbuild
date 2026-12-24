@@ -1,0 +1,126 @@
+#![cfg(target_os = "macos")]
+
+use std::io::Write;
+use std::process::{Command, Stdio};
+
+use serde_json::{json, Value};
+
+const SIDE: usize = 64;
+
+type Picture = Vec<[f32; 4]>;
+
+fn film(catches: &str, sky_shown: bool, ball: bool) -> Value {
+    let mut sky = json!({"ambient_top": [0.4, 0.4, 0.4], "ambient_low": [0.4, 0.4, 0.4]});
+    if sky_shown {
+        sky["top"] = json!([0.2, 0.4, 0.8, 1]);
+        sky["low"] = json!([0.2, 0.4, 0.8, 1]);
+    }
+    let mut items = json!({
+        "cam": {"kind": "camera@1", "params": {"projection": "perspective", "position": [0, 3, 4], "target": [0, 0.2, 0],
+                                               "fov": 45, "near": 0.05, "far": 100}},
+        "sky": {"kind": "sky@1", "params": sky},
+        "sun": {"kind": "light.sun@1", "params": {"illuminance": 3, "shadow": true}, "at": {"rot": [-45, 40, 0]}},
+        "red": {"kind": "material@1", "params": {"base_color": [0.7, 0.1, 0.1, 1], "metallic": 0, "roughness": 1}},
+    });
+    if ball {
+        items["ball"] = json!({"kind": "ball@1", "params": {"radius": 0.5}, "at": {"pos": [0, 0.5, 0]}, "material": "red"});
+    }
+    if catches != "none" {
+        items["paper"] = json!({"kind": "material@1", "params": {"base_color": [0.8, 0.8, 0.8, 1], "metallic": 0, "roughness": 1,
+                                                                  "catch": catches}});
+        items["ground"] = json!({"kind": "mark.box@1", "params": {"size": [40, 0.1, 40]}, "at": {"pos": [0, -0.05, 0]}, "material": "paper"});
+    }
+    for (k, (id, item)) in items.as_object_mut().expect("items").iter_mut().enumerate() {
+        item["id"] = json!(id);
+        item["name"] = json!(id);
+        item["layer"] = json!("main");
+        item["order"] = json!(format!("a{k:04}"));
+    }
+    json!({
+        "format": 1, "id": "catcher-in-a-final", "profile": "scene", "title": "A shadow catcher in a final",
+        "description": "A #2774 fixture: a ball on a catcher, with and without a sky behind it.",
+        "size": [SIDE, SIDE], "camera": "cam", "seed": 2774, "transport": {"span": "1s"},
+        "requires": {"modules": {"scene3d": "^1"}},
+        "layers": {"main": {"writer": "agent:a", "title": "Main", "order": "a0"}},
+        "items": items,
+    })
+}
+
+fn finals(test: &str, films: &[Value]) -> Vec<Picture> {
+    let dir = std::env::temp_dir().join(format!("deep-2774-{test}-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("the test's folder");
+    let calls: Vec<Value> = (films.iter().enumerate())
+        .map(|(k, film)| {
+            let path = dir.join(format!("doc-{k}.json"));
+            std::fs::write(&path, film.to_string()).expect("the document is written");
+            json!({"call": "view3d", "class": "export", "doc": path, "size": [SIDE, SIDE], "fps": 30, "from": 0, "frames": 1,
+                   "look": {"roles": {"ground": "#d9dde3"}}, "capture": "every", "targets": ["linear"], "receipt": true,
+                   "export": {"frames": "path_traced", "path": {"samples": 64, "denoise": "none"}, "match": {"iou": 0, "exposure": 100}}})
+        })
+        .collect();
+    let mut child = Command::new(env!("CARGO_BIN_EXE_deep-gpu"))
+        .arg("run")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("deep-gpu runs");
+    let line = json!({"out": dir, "calls": calls});
+    writeln!(child.stdin.take().expect("stdin"), "{line}").expect("the scenario is written");
+    let out = child.wait_with_output().expect("deep-gpu exits");
+    let text = String::from_utf8_lossy(&out.stdout);
+    let answer: Value = serde_json::from_str(text.lines().last().expect("an answer"))
+        .unwrap_or_else(|e| panic!("the answer is JSON ({e}): {text}"));
+    let pictures = (0..films.len())
+        .map(|k| {
+            let name = answer["replies"][k]["frames"][0]["linear"]
+                .as_str()
+                .unwrap_or_else(|| panic!("the linear frame of call {k}: {answer}"));
+            let bytes = std::fs::read(dir.join(format!("{name}.f32"))).expect("the linear frame");
+            bytemuck::pod_collect_to_vec(&bytes)
+        })
+        .collect();
+    std::fs::remove_dir_all(&dir).expect("the test's folder is removed");
+    pictures
+}
+
+#[test]
+fn a_catcher_dims_the_sky_seen_through_it_by_the_share_its_shadow_takes() {
+    let [bare, sky, both] = finals(
+        "sky",
+        &[
+            film("shadow_and_ao", false, true),
+            film("none", true, true),
+            film("shadow_and_ao", true, true),
+        ],
+    )
+    .try_into()
+    .expect("three finals");
+    let mut shaded = 0;
+    for ((bare, sky), both) in bare.iter().zip(&sky).zip(&both) {
+        assert!(
+            (both[3] - 1.0).abs() < 1e-3,
+            "a shown sky covers its pixel: {both:?}"
+        );
+        if bare[..3] != [0.0; 3] {
+            continue;
+        }
+        shaded += usize::from(bare[3] > 0.5);
+        for c in 0..3 {
+            let want = sky[c] * (1.0 - bare[3]);
+            assert!(
+                (both[c] - want).abs() < 2e-3,
+                "{both:?} over {sky:?} at a share of {}",
+                bare[3]
+            );
+        }
+    }
+    assert!(shaded > 50, "only {shaded} pixels in the shadow");
+}
+
+#[test]
+fn a_catcher_with_nothing_on_it_leaves_a_final_empty() {
+    let [bare] = finals("bare", &[film("shadow_and_ao", false, false)])
+        .try_into()
+        .expect("a final");
+    assert!(bare.iter().all(|p| *p == [0.0; 4]), "an open catcher drew");
+}

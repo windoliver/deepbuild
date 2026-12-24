@@ -134,6 +134,10 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
             == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[9])),
         final_emission_outside_coat: p
             == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[10])),
+        catch: match p {
+            Some(Planted::Named(n)) => deep_scene3d_render::path::CatchPlanted::of(n),
+            _ => Default::default(),
+        },
         instanced_skips_velocity: p == Some(Planted::InstancedSkipsVelocity),
         motion: match p {
             Some(Planted::VelocityTargetFourF32) => deep_scene3d_render::motion::Planted::FourF32,
