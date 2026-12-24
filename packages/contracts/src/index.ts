@@ -10,6 +10,7 @@ export { HANDLE_SCHEMES, parseHandle, printHandle } from './handles.js';
 export { contextBoundFor, joinHookReplies, negotiateFeatures, type HookContribution, type JoinedHookReply } from './hook.js';
 export { checkManifest } from './manifest.js';
 export { extensionApi, hubSlots, type ApiEntry, type HubSlot } from './slots.js';
+export { clockTime } from './clock.js';
 export { codeWords } from './words.js';
 export { modelFamily } from './makers.js';
 export { LIFECYCLE_OBJECTS, lifecycleGaps, machineProblems, machines, type Machine, type MachineMove } from './lifecycle.js';
