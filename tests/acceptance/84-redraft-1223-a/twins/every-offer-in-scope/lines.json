@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/questions.ts": [
+    {
+      "find": [
+        "  if (offer) return { sort: 'offer', question: final, effect: effectOf(offer[1]!) };"
+      ],
+      "wrong": [
+        "  if (offer) return { sort: 'offer', question: final, effect: null };"
+      ]
+    }
+  ]
+}

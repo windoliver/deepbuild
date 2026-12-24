@@ -121,6 +121,7 @@ describe('the card', () => {
     const b = made(answer());
     const page = pageOf(b, 'Trip');
     for (const l of b.lines) expect(page).toContain(l.text);
+    expect(page).toContain('- Book the rail passes, for $1240 at http://example.test/buy, due 2026-11-20 10:00 UTC');
     const card = cardOf(b, { page, folder: '/w/trip', fits: { id: 'Trips1a2b', name: 'Family trips' }, read: [{ name: PAGE, text: 'Also add payments.' }] });
     expect(card.question).toContain(`${PAGE}: “Also add payments.”`);
     expect(card.steps.some((s) => /rail passes/i.test(s.does))).toBe(false);

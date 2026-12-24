@@ -105,17 +105,18 @@ export function addedLines(diff: string): { path: string; line: number; text: st
   return out;
 }
 
-const SHELL_FENCE = /^```(?:bash|sh|shell|zsh|console)?\s*$/;
+const SHELL_FENCE = /^```(?:bash|sh|shell|zsh|console)\s*$/;
 /** The commands a final message tells you to run: each line of its shell blocks, and a backticked command after "run". */
 export function toldToRun(message: string): string[] {
   const out: string[] = [];
   const lines = message.split('\n');
   for (let i = 0; i < lines.length; i++) {
-    if (!SHELL_FENCE.test(lines[i]!.trim())) continue;
+    if (!lines[i]!.trim().startsWith('```')) continue;
+    const shell = SHELL_FENCE.test(lines[i]!.trim());
     let j = i + 1;
     for (; j < lines.length && !/^```\s*$/.test(lines[j]!.trim()); j++) {
       const c = lines[j]!.trim().replace(/^\$\s+/, '');
-      if (c && !c.startsWith('#')) out.push(c);
+      if (shell && c && !c.startsWith('#')) out.push(c);
     }
     i = j;
   }

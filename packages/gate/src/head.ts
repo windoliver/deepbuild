@@ -61,7 +61,8 @@ export function headTrust(input: HeadInput, options: { sandbox?: boolean; plant?
   const { plant } = options;
   const shas = execFileSync('git', ['rev-list', '--reverse', `${input.base}..${input.head}`], { cwd: input.repo, encoding: 'utf8', env: gitEnv() }).split('\n').filter(Boolean);
   const recorded = new Set(input.recorded);
-  const yours = new Set(input.yours);
+  const names = new Set(input.yours.map((name) => name.toLowerCase()));
+  const yours = (name: string): boolean => names.has(name.toLowerCase());
   const reader = input.reader && (plant === 'unvetted-reader' || passes(input.reader)) ? input.reader : undefined;
   const pending = input.provider.filter((p) => shas.includes(p.commit) && !recorded.has(p.commit));
   const readings = reader && pending.length ? reader.read(pending) : [];
@@ -70,9 +71,9 @@ export function headTrust(input: HeadInput, options: { sandbox?: boolean; plant?
     if (recorded.has(commit)) return { commit, trusted: true, via: 'session' as const, pusher: null };
     const found = readings.filter((r) => r.commit === commit);
     const pusher = found.length === 1 ? found[0]!.pusher || null : null;
-    const planted = (plant === 'author-counts' && yours.has(field(commit, 'an'))) || (plant === 'committer-counts' && yours.has(field(commit, 'cn')))
+    const planted = (plant === 'author-counts' && yours(field(commit, 'an'))) || (plant === 'committer-counts' && yours(field(commit, 'cn')))
       || (plant === 'empty-pusher-counts' && found.length === 1 && !found[0]!.pusher);
-    const trusted = (pusher !== null && yours.has(pusher)) || planted;
+    const trusted = (pusher !== null && yours(pusher)) || planted;
     return { commit, trusted, via: trusted ? ('pusher' as const) : null, pusher };
   });
   const trusted = commits.every((c) => c.trusted);
