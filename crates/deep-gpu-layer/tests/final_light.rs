@@ -312,7 +312,7 @@ fn a_sun_eight_times_as_bright_adds_eight_times_the_light() {
 
 #[test]
 fn a_final_over_a_megapixel_stops_at_the_same_samples_whole_and_in_traced_tiles() {
-    const NOISE: f32 = 0.1;
+    const NOISE: f32 = 0.06;
     let shots = |dir: &Path| {
         let map = sunny(dir, toward(0.6, 50f64.to_radians()), 3e4);
         let stop = json!({"noise": NOISE, "min": 16, "every": 16});

@@ -605,11 +605,10 @@ fn what_a_look_leaves_out_of_its_blur_is_drawn_where_the_frame_has_it() {
 fn a_fade_between_two_looks_blurs_what_moves_in_both() {
     let dir = folder("faded");
     let mut room = room_where_a_card_flies_past();
-    let card = room["items"]["card"].as_object_mut().expect("the card");
-    card.remove("material");
-    card["params"]["paint"] = json!({"fill": {"role": "accent"}});
+    let brighter = |look: &Value| with(with(look.clone(), &night()), &json!({"exposure": 2}));
     let shown = |room: &Value, look: &Value| -> Vec<f64> {
-        let frame = drawn(&dir, room, &json!({}), "export", look.clone(), [2, 1]).remove(0);
+        let second = json!({"looks": {"night": brighter(look)}});
+        let frame = drawn(&dir, room, &second, "export", look.clone(), [2, 1]).remove(0);
         let name = frame["final"].as_str().expect("a final picture");
         let picture = image::open(dir.join(format!("{name}.png"))).expect("a PNG");
         let codes = picture.to_rgb8().into_raw();
@@ -634,7 +633,7 @@ fn a_fade_between_two_looks_blurs_what_moves_in_both() {
             .map(|more| with(json!({"exposure": 4, "samples": {"export": 4}}), &more));
         fade(&mut room, "");
         let sharp_day = shown(&room, &sharp);
-        let halves = [&day, &with(day.clone(), &night())].map(|look| shown(&room, look));
+        let halves = [&day, &brighter(&day)].map(|look| shown(&room, look));
         assert!(
             off(&sharp_day, &halves[0]) > 10.0,
             "the card is blurred: {blur}"

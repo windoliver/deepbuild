@@ -297,15 +297,23 @@ mod tests {
         assert!(signature_transitions(own.as_object().unwrap(), &def).is_none());
     }
 
-    #[test]
-    fn a_view_wears_the_look_its_shot_names_and_changes_at_the_cut() {
-        let doc = json!({
+    fn filmed(transport: Value) -> Value {
+        json!({
+            "transport": transport,
+            "camera": "cam",
+            "items": {"cam": {"kind": "camera@1", "params": {"projection": "orthographic", "position": [0, 0, 5], "view_width": 4}}},
             "shots": {
                 "one": {"start": "0s", "end": "2s"},
                 "two": {"start": "2s", "end": "4s", "look": "night"},
             },
-            "transitions": {"t": {"from": "one", "to": "two", "kind": "cross_fade", "span": "1s"}},
-        });
+        })
+    }
+
+    #[test]
+    fn a_view_wears_the_look_its_shot_names_and_changes_at_the_cut() {
+        let mut doc = filmed(json!({"span": "4s"}));
+        doc["transitions"] =
+            json!({"t": {"from": "one", "to": "two", "kind": "cross_fade", "span": "1s"}});
         let read = |name: &str| Ok((json!({}), name.to_uppercase()));
         let worn = Worn::of(&doc, read).expect("the looks read");
         let worn = worn.expect("a shot names a look");
@@ -326,12 +334,8 @@ mod tests {
     fn a_look_is_worn_by_the_timelines_position_and_not_by_the_clock() {
         let second = 705_600_000;
         let worn = |transport: Value, seconds: [i64; 2]| {
-            let doc = json!({"transport": transport, "shots": {
-                "one": {"start": "0s", "end": "2s"},
-                "two": {"start": "2s", "end": "4s", "look": "night"},
-            }});
             let read = |name: &str| Ok((json!({}), name.to_uppercase()));
-            let worn = Worn::of(&doc, read).expect("the looks read");
+            let worn = Worn::of(&filmed(transport), read).expect("the looks read");
             let worn = worn.expect("a shot names a look");
             seconds.map(|s| worn.at(s * second).cloned())
         };

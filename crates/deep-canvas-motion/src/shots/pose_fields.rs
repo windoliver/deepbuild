@@ -1186,7 +1186,8 @@ mod tests {
         let mut state = program.state();
         program.evaluate(t, Validity::Full, &mut state);
         let items = crate::eval::written(map, &program, &state);
-        let params = items["cam"]["params"].as_object().unwrap();
+        let cam = items.get("cam").unwrap_or(&map["items"]["cam"]);
+        let params = cam["params"].as_object().unwrap();
         let params = deep_canvas::kinds::with_defaults("camera@1", params);
         let spec = Spec::read(&params, "cam").expect("the camera a shot posed can be read");
         Pose::of_core(&spec.pose(&spec.rig("cam").unwrap(), &Offsets::default()))
