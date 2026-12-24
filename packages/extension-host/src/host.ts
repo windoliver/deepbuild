@@ -45,7 +45,9 @@ import { API, extensionSide } from '../runtime/deep.mjs';
 import { cycleIn, dependents, graph, refusal, resolve, servedAt, type Piece, type UseRow } from './compose.js';
 import { refuseUnapproved } from './approval.js';
 import { packageDigest } from './digest.js';
-import { BAND_LAST_LOOK, banded, botOf, canonical, feelProbe, holdToInput, inTurn, mislisted, playInput, Plays, replicaOf, replicaPool, replicasFor, runningOf, runSeed, startedAt, unplayed } from './plays.js';
+import { putEvidence } from './evidence-put.js';
+import { shownFrame, withoutPictures } from './seen-frames.js';
+import { BAND_LAST_LOOK, banded, botOf, canonical, draws, feelProbe, holdToInput, inTurn, mislisted, playInput, Plays, replicaOf, replicaPool, replicasFor, runningOf, runSeed, startedAt, unplayed } from './plays.js';
 import type { HeldJobs, JobBytes, JobCall, JobCounter, Weight } from './job-kinds.js';
 import { Jobs, JobTools, type Answer, type JobListing, type JobToolsOptions } from './jobs.js';
 import { Models, type ModelReach } from './models.js';
@@ -1766,7 +1768,7 @@ class Host implements ExtensionHost {
         if (r.off !== undefined && !(off && input.off && off.catalog === input.off.catalog && off.table === input.off.table && Number.isInteger(off.row) && (off.row as number) >= 0 && (off.row as number) < input.off.rows)) {
           throw Error(`deep.canvas.play: the off isn't a row of the catalog and table ${id}'s check input gives`);
         }
-        const reply = await inTurn(this.options.leases, `ext:${id}#${String(given)}`, r.frames, this.options.plant === 'lease-grants-one-session-every-replica', () => this.plays.of(given, ext) === running, (lease) => replicaOf(this.options.replica)({ ...r, call: 'play', piece: target, lease }));
+        const reply = await inTurn(this.options.leases, `ext:${id}#${String(given)}`, draws(r), this.options.plant === 'lease-grants-one-session-every-replica', () => this.plays.of(given, ext) === running, (lease) => replicaOf(this.options.replica)({ ...r, call: 'play', piece: target, lease }));
         if (reply.ok !== true) {
           const e = (isPlain(reply.error) ? reply.error : {}) as Record<string, unknown>;
           throw Error(`deep.canvas.play: ${String(e.code ?? 'refused')}: ${String(e.message ?? '')}${e.control !== undefined ? ` (control ${String(e.control)})` : ''}`);
@@ -1778,7 +1780,7 @@ class Host implements ExtensionHost {
         // #1048: a probe's track for each copy that trapped or broke a range, the run's recorded entries and what it
         // put, which the check plays again in a fresh replica.
         if (Array.isArray(reply.tests)) for (const t of reply.tests as { track?: unknown }[]) if (Array.isArray(t?.track)) running.tracks.add(canonical(t.track));
-        return reply;
+        return withoutPictures(running.drawn, reply);
       }
       case 'deep.registerCheck': {
         const [type] = args;
@@ -1873,7 +1875,7 @@ class Host implements ExtensionHost {
       // #1048: a plug-in's model source asked through the hub, as a model bot asks it between steps.
       case 'deep.source.ask':
         quiet();
-        return this.sourceHost.ask(ext, args[0], args[1]);
+        return this.sourceHost.ask(ext, args[0], args[1], (frame) => shownFrame(this.plays.of(given, ext)?.drawn, frame, this.options, connection));
       case 'deep.channel.fetch': {
         // Only a send or read of its own under way: the hub's call, with the channel's settings and token.
         const [call, request] = args;
@@ -1969,17 +1971,7 @@ class Host implements ExtensionHost {
           real = undefined;
         }
         if (real === undefined || !real.startsWith(`${root}/`) || !statSync(real).isFile()) throw Error(`${method}: ${file} is no file inside ${id}'s files grant, its own folder`);
-        const put = await store.connect({ role: 'agent', session: connection.session ?? 'unknown' })
-          .put({ bytes: readFileSync(real), kind: 'file', source: `${connection.writer}:${relative(root, real)}`, redaction: 'unknown', license: { name: 'unknown', allows: [] } });
-        if (put.status !== 'stored') throw Error(`${method}: the evidence store refused ${file}: ${put.reason}`);
-        const ev = put.evidence;
-        // On the record as the hub's own puts are, so search and the record's evidence know of it.
-        const now = this.options.now();
-        await this.options.record.append(CORE, {
-          v: 1, id: ulid(now), kind: 'evidence.stored', ts: now,
-          data: { sha256: ev.sha256, kind: ev.kind, type: ev.type, size: ev.size, origin: ev.origin, redaction: ev.redaction, license: ev.license.name, derived_from: [...ev.derivedFrom], step_times: [] },
-        });
-        return ev.sha256;
+        return putEvidence({ ...this.options, evidence: store }, connection, { bytes: readFileSync(real), kind: 'file', named: relative(root, real) });
       }
       case 'deep.registerAction': {
         const [name, declared] = args as [unknown, { declares?: unknown; input?: unknown; output?: unknown; changes?: unknown; reads?: unknown } | undefined];

@@ -18,9 +18,8 @@ fn grow(b: &mut [Vec3; 2], p: Vec3) {
 }
 
 pub fn meshes(scene: &Scene) -> Vec<Bounds> {
-    let solids = scene.layers.iter().flat_map(|l| &l.solids);
     let mut out = Vec::new();
-    for s in solids.filter(|s| !s.cast_only) {
+    for s in scene.drawn_solids() {
         let mut b = EMPTY;
         triangles(s).iter().flatten().for_each(|p| grow(&mut b, *p));
         if b[0][0].is_finite() {

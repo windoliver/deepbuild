@@ -329,17 +329,9 @@ function mcpItem(): Item {
   return add('mcp_unregistered', 'fail', 'DeepBuild\'s MCP server isn\'t registered in ~/.claude.json, so sessions can\'t ask you or claim done', 'Run `deep setup`.');
 }
 
-function unwatchedCodex(binary = onPath(facts('codex').process.binary)): string[] {
-  const sessions = join(dirname(codexHooks()), 'sessions');
-  if (!binary || !existsSync(sessions)) return [];
-  const since = lstatSync(binary).mtimeMs;
-  return readdirSync(sessions, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.jsonl') && statSync(join(sessions, f)).mtimeMs > since).map((f) => basename(f));
-}
-
 export async function stopItems(env: NodeJS.ProcessEnv, cwd: string, notifications: unknown): Promise<Item[]> {
-  const claude = installed(installedRoot()) !== undefined;
-  const stops = (i: Item) => (i.code === 'not_set_up' ? claude && unwatchedCodex().length > 0 : claude || i.agent !== 'claude-code');
-  return [...hookItems(env, cwd).filter(stops), ...(claude ? [mcpItem()] : []), ...programItems(), await diskItem(installedRoot()), notificationsItem(notifications)];
+  const setUp = installed(installedRoot()) !== undefined;
+  return [...(setUp ? [...hookItems(env, cwd), mcpItem()] : []), ...programItems(), await diskItem(installedRoot()), notificationsItem(notifications)];
 }
 
 export function stopInputs(env: NodeJS.ProcessEnv, cwd: string): { read: string[]; run: string[] } {
@@ -389,7 +381,9 @@ export function hookItems(env: NodeJS.ProcessEnv, cwd: string): Item[] {
   } else {
     const binary = onPath(facts(agent).process.binary);
     if (binary) {
-      const unwatched = unwatchedCodex(binary);
+      const since = lstatSync(binary).mtimeMs;
+      const sessions = join(dirname(codexHooks()), 'sessions');
+      const unwatched = existsSync(sessions) ? readdirSync(sessions, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.jsonl') && statSync(join(sessions, f)).mtimeMs > since).map((f) => basename(f)) : [];
       const ran = unwatched.length ? `; ${unwatched.length} Codex session${unwatched.length === 1 ? '' : 's'} ran unwatched since it appeared: ${unwatched.join(', ')}` : '';
       add('codex.hooks', agent, 'not_set_up', 'fail', `${binary} is on your PATH, but setup hasn't set Codex up: ${codexHooks()} holds none of DeepBuild's entries${ran}`, `Run \`deep setup\` once Codex has made ${dirname(codexHooks())} (start Codex once), which adds DeepBuild's hooks and MCP server to Codex and leaves every other agent's settings as they are.`);
     }

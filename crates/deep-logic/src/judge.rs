@@ -1,15 +1,16 @@
 //! `judge` (#981, #980, #1255, #1181): a piece's run read by an interface's kind rules, for each
 //! logic item with `lanes` (lanes@1's), with `process` (process@1's), with `separation`
-//! (separation@1's) or with `circuit` (circuit@1's).
+//! (separation@1's), with `circuit` (circuit@1's) or with `roads` (roads@1's).
 
 use std::rc::Rc;
 
 use serde_json::{json, Map, Value};
 
-use crate::piece::Item;
+use crate::piece::{Item, Piece};
 use crate::world::{track_of, Record, World};
 use crate::{
-    bad, bake, behave, circuit, first_party, lanes, process, separation, tiles, track, world, Logic,
+    bad, bake, behave, circuit, first_party, lanes, process, roads, separation, tiles, track,
+    world, Logic,
 };
 
 /// A first-party interface's default for a rule's param, as its pack gives it.
@@ -69,6 +70,26 @@ fn separated(
     )
 }
 
+fn driven(piece: &Piece, world: &mut World, rec: &mut Record, steps: i64) -> Map<String, Value> {
+    let mut judges: Vec<(usize, roads::Judge)> = (piece.items.iter().enumerate())
+        .filter_map(|(i, item)| Some((i, roads::Judge::new(item.roads.as_deref()?))))
+        .collect();
+    let mut due: Vec<(i64, usize, i64)> = (judges.iter().enumerate())
+        .flat_map(|(j, (i, _))| (0..steps).map(move |k| (k * piece.items[*i].step, j, k)))
+        .collect();
+    due.sort_unstable();
+    for (t, j, k) in due {
+        world.run_through(t, rec);
+        let (i, judge) = &mut judges[j];
+        if !rec.traps.iter().any(|t| t["item"] == piece.items[*i].id) {
+            judge.step(k, world.write_region(*i));
+        }
+    }
+    (judges.into_iter())
+        .map(|(i, judge)| (piece.items[i].id.clone(), judge.result(steps)))
+        .collect()
+}
+
 impl Logic {
     /// `judge` (#981, #980): the piece's run, steps 0 to n − 1 as a bake runs them, read by
     /// lanes@1's kind rules for each logic item with `lanes` (lanes.clear, and lanes.stuck at its
@@ -84,18 +105,22 @@ impl Logic {
             .filter(|n| *n >= 0)
             .ok_or_else(|| bad("steps"))?;
         let entries = track(&piece, line, steps, &self.planted).ok_or_else(|| bad("track"))?;
-        let mut rec = Record::default();
-        World::new(
+        let mut rec = if piece.items.iter().all(|i| i.roads.is_some()) {
+            Record::none()
+        } else {
+            Record::default()
+        };
+        let mut world = World::new(
             piece.clone(),
             track_of(&entries),
             true,
             self.planted,
             &mut rec,
             None,
-        )?
-        .run(steps, &mut rec, &mut |_, _| {});
+        )?;
+        let mut out = driven(&piece, &mut world, &mut rec, steps);
+        world.run(steps, &mut rec, &mut |_, _| {});
         let rules = line.get("rules").unwrap_or(&Value::Null);
-        let mut out = Map::new();
         if let Some(piece_v) = line.get("piece") {
             behave::judge(
                 &piece,

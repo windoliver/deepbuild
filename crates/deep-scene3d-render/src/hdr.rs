@@ -32,7 +32,7 @@ pub struct HdrPass {
     params: wgpu::Buffer,
     written: Option<Params>,
     /// One bind group per slot, linear target and covered mask, so a warm frame makes none.
-    binds: Vec<([wgpu::TextureView; 3], wgpu::BindGroup)>,
+    pub(crate) binds: Vec<([wgpu::TextureView; 3], wgpu::BindGroup)>,
 }
 
 impl HdrPass {

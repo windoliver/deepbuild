@@ -8,7 +8,7 @@
 //! Box, cylinder and sphere are unit meshes, 1 m across and centred on the item's origin, scaled
 //! by `size`; a cylinder's axis is +Y.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Index;
 use std::sync::Arc;
 
@@ -418,6 +418,7 @@ pub struct Camera {
     pub near: f64,
     /// An orthographic view's far distance, from the bounds; perspective views have none.
     pub far: f64,
+    pub leaves_out: Option<Arc<BTreeSet<String>>>,
 }
 
 mod op_array;
@@ -1013,7 +1014,7 @@ fn surface(items: &Items<'_>, look: &Look3, id: &str, item: &Value) -> Result<Su
     let mid = material.as_str().ok_or_else(unresolved)?;
     let m = items
         .get(mid)
-        .filter(|m| m.get("kind").and_then(Value::as_str) == Some("material@1"))
+        .filter(|m| light::is_material(m.get("kind").and_then(Value::as_str)))
         .ok_or_else(unresolved)?;
     let empty = Value::Object(Map::new());
     let params = m.get("params").unwrap_or(&empty);
@@ -1163,6 +1164,7 @@ pub(crate) fn posed(spec: &Spec, rig: &Rig, offsets: &Offsets, size: [f64; 2]) -
         roll: [cos(rad(pose.roll)), sin(rad(pose.roll))],
         near: 0.1,
         far: 1.0,
+        leaves_out: None,
     }
 }
 
@@ -1253,7 +1255,7 @@ mod leader;
 mod reach;
 mod solid;
 mod texts;
-pub(crate) use reach::{camera, Placed, Reach};
+pub(crate) use reach::{before, camera, Placed, Reach};
 mod scattered;
 pub use scattered::*;
 mod adjust;
@@ -1264,7 +1266,7 @@ mod chunked;
 mod holds_3d;
 pub mod mapped;
 mod probes;
-pub use holds_3d::has_3d;
+pub use holds_3d::{has_3d, holds_nothing_3d};
 mod puff;
 mod readout_doc;
 mod shown;
@@ -1941,7 +1943,7 @@ fn evaluate_one(
                 // A curve draws nothing; what follows it (particles along it, #420) reads it
                 // sampled, in world metres.
                 "curve@1" => {
-                    if let Ok(c) = crate::curve::sample(params) {
+                    if let Some(c) = kept.curve(id, params) {
                         let m = world(&items, id);
                         let mut points: Vec<Vec3> =
                             c.points.iter().map(|p| apply(&m, *p)).collect();
@@ -2098,7 +2100,7 @@ fn evaluate_one(
                         (assets, &kept),
                     )?;
                 }
-                "camera@1" | "sky@1" | "material@1" | "group@1" => {}
+                "camera@1" | "sky@1" | "material@1" | light::slabs::KIND | "group@1" => {}
                 "instance@1" => instancers.push((layers.len(), id.clone())),
                 crate::bars::KIND => bar_items.push(id.clone()),
                 // #465, #468: the first flare and the first dof are the view's; scene3d draws no
@@ -2398,12 +2400,8 @@ fn evaluate_one(
         .get("params")
         .and_then(Value::as_object)
         .unwrap_or(&empty);
-    let camera = camera(
-        cam_params,
-        [f64::from(size[0]), f64::from(size[1])],
-        (&bounds, &placed),
-        &cam_path,
-    )?;
+    let bounded: Reach<'_> = (&bounds, &placed, &volume_items);
+    let camera = crate::leaves_out::camera(map, cam_params, size, bounded, &cam_path)?;
     chunked::cull(&mut layers, &camera);
     units.bars = crate::bars::read((map, outlines.logic), &bar_items, t, look)?;
     crate::icons::draw(map, &mut layers, &mut units, &camera, look);
@@ -2436,7 +2434,7 @@ fn evaluate_one(
             doc: map,
             get: &get,
             world: &world_of,
-            bounds: (&bounds, &placed),
+            bounds: bounded,
             camera: &camera,
             planted: outlines.planted,
             data: &data,
@@ -2507,9 +2505,7 @@ fn evaluate_one(
             outlines.planted,
         )?);
     }
-    let puff_ids = layers
-        .iter()
-        .flat_map(|l| l.puffs.iter().map(|p| p.id.as_str()));
+    let puff_ids = (layers.iter().flat_map(|l| &l.puffs)).map(|p| p.id.as_str());
     let media = crate::volume::media(map, volume_items, puff_ids)?;
     // Puffs past the document's cap are refused, never dropped (#422).
     let cap = map

@@ -24,6 +24,8 @@ use sha2::{Digest, Sha256};
 
 use super::{fail, Fail, Plant};
 
+mod seen;
+
 /// A frame's size in pixels.
 const SIZE: (u32, u32) = (640, 360);
 /// Each byte of the state is a square this many pixels wide, `ROW` to a band.
@@ -238,8 +240,11 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail
         .filter_map(Value::as_i64)
         .collect();
     let dir = out.join("frames");
+    let seeing = seen::Seeing::of(call, &stored, dir.clone())?;
+    let mut seen = Vec::new();
     let mut error = None;
     let mut frame = |k: i64, world: &World| -> Option<Value> {
+        seen.extend(seeing.as_ref().and_then(|s| s.at(k, world)));
         let keep = asked.contains(&k);
         if !keep && !cfg!(feature = "test-renders-unkept-frames") {
             return None;
@@ -322,6 +327,9 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail
     }
     if call.get("recording").and_then(Value::as_bool) == Some(true) {
         reply["recording"] = json!(recording(&reply, &dir)?);
+    }
+    if !seen.is_empty() {
+        reply["seen"] = Value::Array(seen.into_iter().collect::<Result<_, Fail>>()?);
     }
     Ok(reply)
 }

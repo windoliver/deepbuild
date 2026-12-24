@@ -162,7 +162,7 @@ export class Replicas {
     const table = this.o.leases();
     const oneHolder = this.o.plant === 'lease-grants-one-session-every-replica' || this.o.plant === 'replica-lease-grants-one-session-every-replica';
     const holder = typeof rest.session === 'string' ? `mcp:${rest.session}` : 'core';
-    const gpu = typeof taken !== 'string' && Array.isArray(play.frames) && play.frames.length > 0 && (await table.kinds()).some((k) => k.name === 'gpu')
+    const gpu = typeof taken !== 'string' && [play.frames, play.sees].some((steps) => Array.isArray(steps) && steps.length > 0) && (await table.kinds()).some((k) => k.name === 'gpu')
       ? await leaseInTurn(table, { holder }, { host: 'local', kind: 'gpu', key: 'gpu' }, 'shared') : undefined;
     let lease: string | undefined;
     try {

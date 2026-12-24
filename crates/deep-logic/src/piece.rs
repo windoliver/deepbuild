@@ -573,6 +573,7 @@ pub struct Item {
     /// (#1181).
     pub circuit: Option<std::sync::Arc<crate::circuit::Circuit>>,
     pub tiles: Option<std::sync::Arc<crate::tiles::Table>>,
+    pub roads: Option<std::sync::Arc<crate::roads::Roads>>,
     /// What the item's bake key covers of it: its rewritten program, its fields as given and
     /// its assets' hashes (Logic: checkpoints and bake).
     pub content: String,
@@ -746,6 +747,9 @@ impl Item {
                 .iter()
                 .map(|m| json!({"array": m.array, "at": m.at, "size": m.size()}))
                 .collect();
+        }
+        if let Some(roads) = &self.roads {
+            out["roads"] = roads.checked();
         }
         out
     }

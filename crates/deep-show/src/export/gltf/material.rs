@@ -137,6 +137,7 @@ pub(super) fn write(
         ("flakes", l.flake_weight > 0.0),
         ("subsurface", l.subsurface > 0.0),
         ("hair", l.hair.is_some()),
+        ("slabs", l.slabs.is_some()),
         ("pattern", m.pattern != 0),
         ("ink", m.ink.is_some()),
         ("catch", m.catch.is_some()),

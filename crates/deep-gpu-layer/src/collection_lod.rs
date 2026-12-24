@@ -97,8 +97,9 @@ impl Collections {
             Some(_) if self.ignores_edits => false,
             Some(p) => p.keys != c.keys,
         };
+        let drawn = c.members.iter().all(|m| scene.camera.draws(m));
         let (bands, blend) = match (&c.proxy, bounds(scene, &c.members)) {
-            (Some(p), Some([lo, hi])) if !stale => {
+            (Some(p), Some([lo, hi])) if !stale && drawn => {
                 let centre = [0, 1, 2].map(|k| (lo[k] + hi[k]) / 2.0);
                 let side = (0..3).map(|k| hi[k] - lo[k]).fold(0.0, f64::max);
                 let camera = &scene.camera;

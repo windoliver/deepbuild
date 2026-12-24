@@ -215,6 +215,13 @@ export class Landing {
     }
   }
 
+  async headOf(checkout: string): Promise<string> {
+    return this.inTurn(await this.repoOf(checkout), async () => {
+      await this.fetch(checkout, []);
+      return must(checkout, ['rev-parse', 'refs/remotes/origin/main']);
+    });
+  }
+
   /**
    * `deep land judge`: each open pull request that links an issue, judged on its merge with the default branch's
    * head, in pull request order. Nothing lands.

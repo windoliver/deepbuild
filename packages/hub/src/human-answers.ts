@@ -14,6 +14,7 @@ import type { HubCanvas } from './hub-canvas.js';
 
 import { dropKept, syncRejected } from './memory.js';
 import { AskTasks } from './ask-tasks.js';
+import { proposalsScope } from './differences.js';
 import { opensOf } from './questions.js';
 import { typed } from './visible.js';
 import { type Reach } from './could-do.js';
@@ -258,9 +259,12 @@ export class HumanAnswers {
       const named = (id: string): string => (context.role === 'cli' && !channel ? typed(id) : id);
       throw new Refused(refusal('enum', '/params/option', `${handle} has no option ${String(input.option)}; its options are ${ask.options.map((o) => named(o.id)).join(', ')}.`, input.option));
     }
+    const proposals = input.rows !== undefined || ask.options.some((o) => o.id === 'keep') ? await proposalsScope(this.options.services.raw, handle) : undefined;
+    if (input.rows !== undefined && (!proposals || channel)) throw new Refused(refusal('type', '/params/rows', `${handle} takes one answer for all of it: only a work run's proposals are answered by row, from deep inbox or the app.`, input.rows));
+    const rows = Array.isArray(input.rows) ? `row${input.rows.length === 1 ? '' : 's'} ${input.rows.join(', ')} of ` : '';
     // A channel's answer was checked by the channels (#65): a paired device's signature over the card it showed, or an account link.
     if (!channel) {
-      await this.options.control().trusted('ask.answer', params, context, `answer “${ask.question.slice(0, 120)}” with ${chosen ? `“${chosen.label.slice(0, 80)}”` : 'your words'}`, handle, await this.revisionOf(handle, ask));
+      await this.options.control().trusted('ask.answer', params, context, `answer ${rows}“${ask.question.slice(0, 120)}” with ${chosen ? `“${chosen.label.slice(0, 80)}”` : 'your words'}`, handle, await this.revisionOf(handle, ask));
       await this.onRevision(handle, revision, params.signature);
     }
     // A paired phone's yes binds the plan its signature names, which the channels checked against the ask's (#1580),
@@ -304,7 +308,7 @@ export class HumanAnswers {
     // A yes to a step that can't be undone waits out the hub's hold first, with Undo (#1101).
     const held = chosen?.decision === 'allow' && await this.options.services.asks.holding(handle);
     const [hold] = held ? (await this.options.services.record.raw(`SELECT ts, json_extract(data, '$.until') AS until FROM events WHERE kind = 'approval.held' AND writer = 'core' AND subject = ? ORDER BY log_pos DESC LIMIT 1`, [handle])) as { ts: number; until: number }[] : [];
-    return { ask: handle, answer, scope: saved ? String((JSON.parse(saved.data) as Obj).scope) : null, ...(held ? { held: true, hold_s: hold ? Math.round((hold.until - hold.ts) / 1000) : null } : {}) };
+    return { ask: handle, answer, scope: saved ? String((JSON.parse(saved.data) as Obj).scope) : chosen?.id === 'keep' && proposals ? proposals : null, ...(held ? { held: true, hold_s: hold ? Math.round((hold.until - hold.ts) / 1000) : null } : {}) };
   }
 
   private toolsFound(reach: Reach): string {

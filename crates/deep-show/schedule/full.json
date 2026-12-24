@@ -2,8 +2,8 @@
   "uri": "deep://schedule/core@0.0.0",
   "core": "core@0.0.0",
   "build_set": "full",
-  "set_digest": "3c79c539cd96fc1c36098a984c5c798c0cd3e88b04722e62b2183af912e314d3",
-  "runtime_digest": "55a08e379813e20db62f16d37c4933a12fc05ae142e7a3aca651b80c8cc023bc",
+  "set_digest": "06ac72e5d1b827754455651e524ec511bed406e07691fe92af49861ac760e371",
+  "runtime_digest": "e3bc3ce496fd199a58e1ae4391452032553e037f1c1b1852b7438026c8677205",
   "interfaces": {
     "building@1": {
       "digest": "a1deb7a387994a975dea900156622ad71782f37ab38cfd2c18857892186658df",
@@ -96,7 +96,7 @@
       }
     },
     "effects@1": {
-      "digest": "65f4d440f3a4a58d15b6ba029dd6b8425e142aae86342a722353d9d401d28397",
+      "digest": "03be9e6f55c7fcd4ea3fa59ee1a278924009bfe789dface864b9d4e099bd53ac",
       "reference": "effects",
       "kit": [
         "fixtures",
@@ -246,7 +246,7 @@
       }
     },
     "logic@1": {
-      "digest": "b2c07dc8f73053bab0b09bb8d4d6ffdec6eb1946e8d4d797aa536a49b6d6aa20",
+      "digest": "cb25d819b6f9a609c73d1891599d21ee7bff92758ce05e98058c306090bb2381",
       "reference": "logic",
       "kit": [
         "fixtures",
@@ -466,7 +466,7 @@
       }
     },
     "physics@1": {
-      "digest": "3adfd46cb6b498ede273493dc5f2a10ce8896d1e16c5d3015ab74a145f4f41f9",
+      "digest": "c87969d5008401c67c9c672d63297a456718052049e760374f14e76b7cf6d849",
       "reference": "deep-physics-rapier",
       "kit": [
         "fixtures",
@@ -578,7 +578,7 @@
             "features": []
           },
           "vendor/rapier3d": {
-            "version": "0a852158edb78895",
+            "version": "7eef581485f1a7c7",
             "features": []
           },
           "wide": {
@@ -694,7 +694,7 @@
       }
     },
     "scene3d@1": {
-      "digest": "3097d892649536656c20a75cfcd114550ba89b89f34acd1cc7c3ca6adb146b04",
+      "digest": "aa8020310569ad443b77bb3c41067d48dd92b078e65f0eac370607dd84fafc3b",
       "reference": "scene3d",
       "kit": [
         "fixtures",

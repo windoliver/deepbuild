@@ -55,7 +55,7 @@ import { askSource, doneYamlAsks, holdMsFor, over, readJson } from './settings.j
 export { askSources, draftAskSettings, yourHoldMs } from './settings.js';
 import { blockText, chatThread, CONTINUE_WINDOW, isTheirs, MOOT_V2, newer, sessionsInSight, shippedErrorTurnHook, SIGN_IN, signInProbe, signInSignature, signInText, TRANSIENT, unpin, windowHasRoomSince, type Continued, type Stop } from './stops.js';
 export { signInAgentOf, signInSignature } from './stops.js';
-import { ANSWER_FIELDS, channelMayAnswer, docOf, picturesOf, PROVISIONAL_KINDS, SHA256, TYPED_KINDS, withTaskAnswers } from './answers.js';
+import { ANSWER_FIELDS, channelMayAnswer, docOf, picturesOf, PROVISIONAL_KINDS, rowsOf, SHA256, TYPED_KINDS, withTaskAnswers } from './answers.js';
 export { channelMayAnswer } from './answers.js';
 import { markStep, sameStep } from './steps.js';
 import { changedSince, type GitSaid } from './changes.js';
@@ -363,7 +363,7 @@ class AsksCore implements Asks {
       // The record refuses longer text or half a surrogate pair, and a refused answer must save no decision (they share one commit).
       for (const [field, text] of [['words', words], ['token', token]] as const) if (typeof text === 'string' && (text.length > 16384 || /\p{Surrogate}/u.test(text) || [...text].length > 8192)) throw new AskRefused(`${field} are well-formed text of at most 8192 characters`, { field });
       if (steps !== undefined && (!Array.isArray(steps) || !steps.every((i) => Number.isInteger(i) && (i as number) >= 0))) throw new AskRefused('steps are the indices of the batch to run', { field: 'steps' });
-      const pictures = picturesOf(ask, via, input.pictures, this.pictured(ask));
+      const [pictures, rows] = [picturesOf(ask, via, input.pictures, this.pictured(ask)), rowsOf(ask, option, input.rows)];
       const now = this.options.now();
       if (!ask.closed && ask.pending.unanswerable) {
         await this.options.record.append({ ...CORE, ...ask.who, session: ask.session }, { v: 1, id: ulid(now), subject: ask.handle, ts: now, kind: 'ask.unanswerable', data: ask.pending.unanswerable });
@@ -465,11 +465,11 @@ class AsksCore implements Asks {
       // A card with a target only the agent read (#1098), or for a plug-in's send, saves your answer for this ask only.
       const scope = chosen && via !== 'channel' && !ask.fold && ask.data.kind !== 'unblock' && this.keys.alone(ask) === null ? this.keys.scopeOf(ask) : null;
       await allThrough([this.options.record.append(asCore(connection), {
-        v: pictures ? 7 : v, id: ulid(now), kind: 'ask.answered', subject: ask.handle, ts: now,
+        v: rows ? 8 : pictures ? 7 : v, id: ulid(now), kind: 'ask.answered', subject: ask.handle, ts: now,
         data: {
           answer: option ?? (words as string | undefined) ?? (image as string), option: chosen?.id ?? null, plan_hash: decision === 'allow' ? ask.plan?.hash ?? null : null, decision,
           via, verified: true, on: this.pinNow(ask)!, token: token ?? null, words: (words as string | undefined) ?? null, image: (image as string | undefined) ?? null,
-          ...(pictures ? { pictures } : {}),
+          ...(pictures ? { pictures } : {}), ...(rows ? { steps: rows } : {}),
         },
       }), scope === null || holds.has(ask) ? undefined : this.saveAt(connection, ask, scope, chosen!.id)]); // one turn, so one durable commit holds both (#22)
       await this.sync();

@@ -121,6 +121,12 @@ fn array_view(t: &wgpu::Texture) -> wgpu::TextureView {
 }
 
 impl Reflections {
+    pub(crate) fn free_targets(&mut self, device: &Device) {
+        if let Some(capturer) = &mut self.capturer {
+            capturer.view.free_targets(device);
+        }
+    }
+
     pub fn new(d: &deep_gpu::counted::Wgpu) -> Reflections {
         Reflections {
             view: array_view(&cube_array(d, 1, 1, 6)),

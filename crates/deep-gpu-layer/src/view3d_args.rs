@@ -400,6 +400,7 @@ pub(crate) fn parse(call: &Value, planted: Option<Planted>) -> Result<Args, Valu
                 | "ao"
                 | "normal"
                 | "reflection_hit"
+                | "aov"
                 | "coc"
                 | "checks"
                 | "surface"
@@ -410,7 +411,7 @@ pub(crate) fn parse(call: &Value, planted: Option<Planted>) -> Result<Args, Valu
         )
     }) {
         return Err(bad(
-            "targets are final, linear, ids, pre_tone, pre_curve, dirt, scene, backdrop, depth, reflection, foam, ao, normal, reflection_hit, coc, surface, window_linear, velocity, shadow, shafts and checks",
+            "targets are final, linear, ids, pre_tone, pre_curve, dirt, scene, backdrop, depth, reflection, foam, ao, normal, reflection_hit, aov, coc, surface, window_linear, velocity, shadow, shafts and checks",
         ));
     }
     let export = match call["class"].as_str() {
@@ -1022,7 +1023,7 @@ fn points_of(call: &Value, name: &str) -> Result<Option<Points>, Value> {
 }
 
 pub fn call(app: &mut App, out: &str, call: &Value) -> Value {
-    match run(app, out, call) {
+    match crate::finals::whole(app, out, call, |app, out| run(app, out, call)) {
         Ok(v) | Err(v) => v,
     }
 }

@@ -1,0 +1,32 @@
+[
+  {
+    "name": "brushed-metal-app-window.mp4",
+    "bytes": 1895969,
+    "sha256": "d5affe914da592a3ce2b071af631c973821a763c7f71c3eb8942223672939b39",
+    "commit": "b4cfe3539df7b5582f4faae22cee118e5a84b1ab"
+  },
+  {
+    "name": "brushed-metal-live-view.mp4",
+    "bytes": 2083650,
+    "sha256": "b31432958531dc3c061cd5b4b233717bf4c31351f8a247742ab2c2eba9361c8f",
+    "commit": "b4cfe3539df7b5582f4faae22cee118e5a84b1ab"
+  },
+  {
+    "name": "brushed-metal-live-view.png",
+    "bytes": 505133,
+    "sha256": "ab98102ca0e56d6f583ad9de15b88173d0c8922f7a121b0d3c4fde114b450e66",
+    "commit": "b4cfe3539df7b5582f4faae22cee118e5a84b1ab"
+  },
+  {
+    "name": "brushed-metal-web-page.png",
+    "bytes": 155957,
+    "sha256": "2a7f4c25626462148282946790aaeeb8e975a2e727d4cfdfd234fd64a82c3013",
+    "commit": "b9f88acd096205f0cb126fcdad0a51d007570b88"
+  },
+  {
+    "name": "shelf-realtime.png",
+    "bytes": 949633,
+    "sha256": "0ff3dd535b8d95ebe9b78fdc564feddc969c792c738ca60e5f57db6dfdd9356e",
+    "commit": "b4cfe3539df7b5582f4faae22cee118e5a84b1ab"
+  }
+]

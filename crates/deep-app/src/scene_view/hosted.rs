@@ -100,6 +100,12 @@ impl Views {
         }
     }
 
+    pub(super) fn free_targets(&mut self) {
+        for sub in self.open.values_mut() {
+            super::free_targets(&sub.opened.1, &mut sub.opened.0);
+        }
+    }
+
     pub(super) fn hold(&mut self, held: &Held) {
         self.doc = held.doc.clone();
         let fresh = self.session != held.session;

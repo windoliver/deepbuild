@@ -181,13 +181,19 @@ fn ask(view: &super::SceneView, t: i64) {
 }
 
 #[cfg(all(feature = "canvas-fixture", target_os = "macos"))]
-fn items_after(view: &super::SceneView, answered: u64) -> Option<Vec<u8>> {
+fn soon(done: impl Fn() -> bool) -> bool {
     let until = std::time::Instant::now() + std::time::Duration::from_secs(60);
-    while super::lock(&view.told).answered < answered && std::time::Instant::now() < until {
+    while !done() && std::time::Instant::now() < until {
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
+    done()
+}
+
+#[cfg(all(feature = "canvas-fixture", target_os = "macos"))]
+fn items_after(view: &super::SceneView, answered: u64) -> Option<Vec<u8>> {
+    soon(|| super::lock(&view.told).answered >= answered);
     let told = super::lock(&view.told);
-    (told.items.as_ref()).and_then(|i| i.as_bytes(0).map(<[u8]>::to_vec))
+    (told.items.as_ref()).and_then(|i| i.image.as_bytes(0).map(<[u8]>::to_vec))
 }
 
 #[cfg(all(feature = "canvas-fixture", target_os = "macos"))]
@@ -329,6 +335,97 @@ fn past_the_transports_end_the_view_holds_its_last_flicks_frame_and_is_due_no_mo
         assert!(past == last, "{case}: the card leaves its last place");
         let told = super::lock(&view.told).clone();
         assert_eq!((told.t, told.valid_until), (Some(end - 1), None), "{case}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(all(feature = "canvas-fixture", target_os = "macos"))]
+#[test]
+fn a_quiet_view_gives_its_targets_memory_back_and_draws_the_same_frame_again() {
+    let item = |id: &str, kind: &str, params: Value| json!({"id": id, "kind": kind, "layer": "main", "name": id, "order": "a0", "params": params});
+    let shadowed = json!({"items": {
+        "sun": item("sun", "light.sun@1", json!({"illuminance": 3, "shadow": true})),
+        "above": item("above", "camera@1", json!({"position": [0.01, 12, 0], "target": [0, 0, 0], "fov": 40})),
+        "from-above": item("from-above", "overlay.view@1", json!({"camera": "above", "size": [0.25, 0.25]})),
+    }, "transport": {"span": "9s"},
+        "channels": {"narrow": {"type": "f32", "target": "items/card/params/size/0", "keys": {
+            "a": {"t": "0s", "value": 2, "interp": "hold"}, "b": {"t": "2s", "value": 1, "interp": "hold"}}}}});
+    let effects = json!({"modules": {"scene3d": "^1", "effects": "^1"}});
+    let mut operated = json!({"items": {}, "requires": effects});
+    with_operators(&mut operated);
+    let ink = "c".repeat(64);
+    let pressed = json!({"target": {"collection": "card", "output": "pressure", "resolution": "full", "mips": false}});
+    let rubbed = json!({"origin": "composed", "about": "The card's pressure.",
+        "inputs": {"press": {"type": "texture", "from": {"texture": pressed}}},
+        "steps": {"uv": {"op": "screen_uv@1"},
+            "out": {"op": "sample@1", "args": {"tex": "press", "uv": "uv", "lod": 0}}},
+        "outputs": {"color": "out", "blend": "replace"}, "chain": "effects", "order": "a0",
+        "resolution": "full", "cost": {"ns_per_px": 1}, "fallback": "look"});
+    let inked = json!({"look": {"asset": "ink"}, "assets": {"ink": {"sha256": ink}}, "requires": effects,
+        "collections": {"card": {"members": ["card"]}},
+        "items": {"rubbed": item("rubbed", "gpu.pass@1", rubbed)}});
+    let chalk = deep_canvas_marks::look::shipped("chalk").expect("the chalk look ships");
+    let room = [2880, 2160];
+    for (case, more, rate, next_change_s) in [
+        ("shadow", shadowed, 0.5, 4),
+        ("operators", operated, 1.0, 0),
+        ("look", inked, 1.0, 0),
+    ] {
+        let dir =
+            std::env::temp_dir().join(format!("deep-app-quiet-{case}-{}", std::process::id()));
+        let kept = dir.join(&ink[..2]);
+        std::fs::create_dir_all(&kept).expect("a folder");
+        std::fs::write(kept.join(&ink[2..]), chalk.to_string()).expect("the look is kept");
+        let mut view = lesson(&dir, more);
+        view.steer(super::Session {
+            rate: Some(rate),
+            ..Default::default()
+        });
+        let drawn = |frame: u64, room: [u32; 2]| {
+            let ask = super::Ask::Frame {
+                t: 0,
+                room,
+                offsets: Default::default(),
+            };
+            view.asks.send(ask).expect("the render thread runs");
+            let bytes = view.read(frame).map(|(bytes, _)| bytes);
+            bytes.unwrap_or_else(|| panic!("{case}: no frame {frame}: {:?}", view.reason()))
+        };
+        drawn(1, [160, 120]);
+        drawn(2, room);
+        drawn(3, room);
+        let asked = std::time::Instant::now();
+        let resized = drawn(4, room);
+        let ui = super::lock(&view.told)
+            .ui
+            .clone()
+            .expect("the view's slots");
+        let shown = ui.latch().map(|(_, frame)| frame);
+        assert_eq!(shown, Some(4), "{case}: the last frame is on screen");
+        let gpu = super::GPU
+            .get()
+            .cloned()
+            .expect("a view opened it")
+            .expect("a GPU");
+        let held =
+            || deep_gpu::memory::allocated(&gpu.device()).expect("Metal reports what it holds");
+        let screen = u64::from(room[0] * room[1]) * 4;
+        let screen_and_atlases = screen + (28 << 20);
+        assert!(
+            soon(|| held() < screen_and_atlases),
+            "{case}: a quiet view keeps {} bytes",
+            held()
+        );
+        let rested = asked.elapsed();
+        let change = std::time::Duration::from_secs(next_change_s);
+        assert!(
+            rested >= change + super::QUIET,
+            "{case}: at rest after {rested:?}, with a change due at {change:?}"
+        );
+        assert!(
+            drawn(5, room) == resized,
+            "{case}: other pixels after a rest"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
@@ -594,6 +691,46 @@ fn a_document_with_a_staged_shot_loads_and_draws_its_2d_items() {
         drawn.as_ref().is_ok_and(Option::is_some),
         "the 2D items beside a staged shot don't draw: {:?}",
         drawn.err()
+    );
+}
+
+#[test]
+fn views_on_one_thread_compile_each_document_once() {
+    let item = |id: &str, kind: &str, params: Value| json!({"id": id, "name": id, "kind": kind, "layer": "main", "order": "a0", "params": params});
+    let [left, right] = ["Left", "Right"].map(|title| {
+        let doc = json!({"title": title, "size": [320, 240], "camera": "cam",
+        "requires": {"modules": {"scene3d": "^1"}},
+        "items": {
+            "cam": item("cam", "camera@1", json!({"position": [0, 2, 9], "target": [0, 0, 0], "fov": 40})),
+            "box": item("box", "mark.box@1", json!({"size": [1, 1, 1], "paint": {"fill": {"role": "accent"}}})),
+        }});
+        super::load(doc, None, &|_| None).unwrap_or_else(|why| panic!("{why:?}"))
+    });
+    let draw = |view: &super::Held| {
+        let (none, mut labels) = (super::Offsets::default(), super::Labels::new());
+        let mut maps = super::maps::Stored(&|_| None);
+        super::evaluated(
+            view,
+            0,
+            [320, 240],
+            &none,
+            &mut labels,
+            &|_| None,
+            &mut maps,
+        )
+        .unwrap_or_else(|why| panic!("{why:?}"));
+    };
+    let program = || {
+        let size = Some([320, 240]);
+        deep_canvas_scene3d::scene::program_any(&right.doc, size).expect("the document compiles")
+    };
+    draw(&left);
+    draw(&right);
+    let last = program();
+    draw(&left);
+    assert!(
+        Arc::ptr_eq(&last, &program()),
+        "the left view compiled its document again over the right one's program"
     );
 }
 
@@ -923,7 +1060,9 @@ fn the_3d_layer_reads_each_frame_of_the_every_pass_scene_on_the_noop_lane() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-struct Painted(Rc<dyn Fn(Bounds<Pixels>, &mut Window, &mut App)>);
+type Painting = dyn Fn(Bounds<Pixels>, &mut Window, &mut App);
+
+struct Painted(Rc<Painting>);
 
 impl Render for Painted {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {

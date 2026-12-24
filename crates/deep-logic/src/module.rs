@@ -46,7 +46,7 @@ pub const INTERFACE: &str = "logic@1";
 pub const STATE: &str = "logic.state";
 /// A step at 60 Hz, in flicks: the rate of a document whose items name none.
 const STEP: i64 = 11_760_000;
-const SHELL_PARAMS: [(&str, &str); 6] = [
+const SHELL_PARAMS: [(&str, &str); 7] = [
     (
         "screens",
         "{screen ID → {doc, controls?: {control ID → {kind: press | toggle | slider | choice | drag_along, item: item ID, text?: item ID, row?: u32, does?: resume | back | quit | {go: screen ID} | {start: index | selected} | {select: index} | {set: name}, enabled?: bool | expr, range?: [min, max], increment?: number, options?: [number]}}, focus?: [control ID], prompts?: {item ID → {action: confirm | back | pause | adjust}}, back?: screen ID, modal?: bool, ends?: integer}}",
@@ -65,12 +65,16 @@ const SHELL_PARAMS: [(&str, &str); 6] = [
         "pause",
         "{keys?: [key], pad?: [name], button?: {corner?: top_left | top_right, size?: px}}",
     ),
+    (
+        "replays",
+        "[{on: {kind: <logic ID>.<kind>, where?: expr}, before?: s, after?: s, rate?: number | text (p/q) | [p, q], camera: item ID, move?: hold | pan | orbit | {follow: [[m, m, m]]}, keep?: [item ID], screen: screen ID}] ≤ 8",
+    ),
 ];
 /// The params a logic item takes here: every field the logic check reads (`piece::declared`) and
 /// `fires`, each with the form its reader takes (#1973); `wasm` is the program's bytes, which
 /// whoever holds the evidence store inlines by the program's hash before a frame, as a vector's
 /// outline is.
-const PARAMS: [(&str, &str); 37] = [
+const PARAMS: [(&str, &str); 38] = [
     ("program", "asset ID"),
     ("debug", "asset ID"),
     ("step_rate", "Hz"),
@@ -164,6 +168,10 @@ const PARAMS: [(&str, &str); 37] = [
         "{line: item ID, width: m, cars: [{body: body ID, skill: number, drive_max: N, brake_max: N, line_error?: m}]}",
     ),
     (
+        "roads",
+        "{roads: asset ID, projection?: item ID, junctions?: [{id: ID, at: [lon, lat], signals?: bool}], restrictions?: [{from: ID, via: ID, to: ID}], plans?: [{junction: ID, phases: [{movements: [[from: ID, to: ID]], green: s, amber: s, all_red: s}]}], counts?: [{edge: ID, from: s, count: number, class?: ID}], shares?: [{junction: ID, from: ID, to: ID, share: 0..1}], transit?: {tracks: asset ID, stops: [{id: ID, track: ID, at: [lon, lat], dwell: s}], headway?: s, timetable?: [{track: ID, time: s}]}, classes: {name → {length: m, v0_scale: number, T?: s, a?: number (m/s²), b?: number (m/s²), s0?: m}}, seed: seed, stuck_s?: s, max_vehicles?: u32}",
+    ),
+    (
         "source",
         "{paths: [path], build: {toolchain: text, lockfile: path, target: text, command: [text]}} (paths and the lockfile are repo paths; toolchain is name@version; target is wasm32-unknown-unknown)",
     ),
@@ -228,6 +236,13 @@ pub fn implementation(version: Semver) -> Module {
                 ),
                 (
                     "scene3d".to_string(),
+                    Dependency {
+                        range: Range::parse("^1").expect("a range"),
+                        optional: true,
+                    },
+                ),
+                (
+                    "geo".to_string(),
                     Dependency {
                         range: Range::parse("^1").expect("a range"),
                         optional: true,
@@ -655,6 +670,7 @@ fn piece_of(
     let mut piece = json!({"seed": seed, "controls": controls, "items": items, "assets": assets});
     crate::play::budget_class(doc, &mut piece);
     crate::play::image_slots(&mut piece);
+    crate::roads::parts(doc, &mut piece);
     if let Some(libraries) = doc.get("libraries") {
         piece["packs"] = libraries.clone();
     }
