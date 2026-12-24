@@ -376,6 +376,8 @@ impl Player {
 
     /// Draws the frame the session last evaluated onto the canvas; whether it drew.
     pub fn draw(&mut self) -> bool {
+        let moved = self.view.as_ref().is_some_and(|view| view.moved());
+        let viewed = moved.then(|| Some(self.viewing()?.1.pose())).flatten();
         let (Some(gpu), Some(p)) = (self.gpu.as_ref(), self.played.as_ref()) else {
             return false;
         };
@@ -386,7 +388,6 @@ impl Player {
         let Some(gpu) = self.gpu.as_mut() else {
             return false;
         };
-        let viewed = self.view.as_ref().filter(|v| v.moved()).map(|v| v.pose());
         #[cfg(feature = "full")]
         {
             self.selectable = None;
@@ -504,6 +505,7 @@ impl Player {
         let doc = p.document();
         let controls = doc.get("controls").and_then(Value::as_object);
         controls.is_some_and(|c| c.values().any(|c| c.get("kind") == Some(&json!("actions"))))
+            || deep_canvas::scope::reset_keys(doc).next().is_some()
     }
 
     pub fn action_key(&mut self, code: &str, down: bool) -> Result<bool, JsValue> {
@@ -778,7 +780,8 @@ impl Player {
     }
 
     /// What the player holds at its shown time, as JSON; it writes nothing and changes no state.
-    pub fn probe(&self) -> String {
+    pub fn probe(&mut self) -> String {
+        self.viewing();
         let mut out = self.played.as_ref().map(Played::probe).unwrap_or_default();
         out.insert("set_digest".into(), json!(self.sealed.set_digest));
         #[cfg(feature = "game2d")]
@@ -830,11 +833,19 @@ impl Player {
     }
 }
 
+impl Player {
+    fn viewing(&mut self) -> Option<(&Played, &mut deep_canvas::scope::Scope)> {
+        let (p, view) = (self.played.as_ref()?, self.view.as_mut()?);
+        view.shot_camera(p.camera().as_ref()).ok()?;
+        Some((p, view))
+    }
+}
+
 #[wasm_bindgen]
 impl Player {
     pub fn view_input(&mut self, kind: &str, x: f64, y: f64, delta: f64, now_ms: f64) -> bool {
         use deep_canvas::scope::{Event, Phase};
-        let (Some(p), Some(view)) = (self.played.as_ref(), self.view.as_mut()) else {
+        let Some((p, view)) = self.viewing() else {
             return false;
         };
         let pos = [x, y];
@@ -860,22 +871,34 @@ impl Player {
     }
 
     pub fn view_tick(&mut self, now_ms: f64) -> bool {
-        let (Some(p), Some(view)) = (self.played.as_ref(), self.view.as_mut()) else {
+        let Some((p, view)) = self.viewing() else {
             return false;
         };
         view.settle(p.document(), clock(now_ms));
         view.gliding()
     }
 
+    pub fn view_key(&mut self, key: &str, now_ms: f64, cut: bool) -> bool {
+        let Some((p, view)) = self.viewing() else {
+            return false;
+        };
+        let bound = deep_canvas::scope::reset_keys(p.document()).any(|bound| bound == key);
+        if bound {
+            view.reset(p.document(), clock(now_ms), cut);
+        }
+        bound
+    }
+
     pub fn view_text(&self) -> String {
         self.view
             .as_ref()
+            .filter(|v| v.moved())
             .map(|v| v.view_text())
             .unwrap_or_default()
     }
 
     pub fn view_read(&mut self, text: &str) -> String {
-        let (Some(p), Some(view)) = (self.played.as_ref(), self.view.as_mut()) else {
+        let Some((p, view)) = self.viewing() else {
             return "null".into();
         };
         match view.read_view(p.document(), text) {
@@ -885,7 +908,7 @@ impl Player {
     }
 
     pub fn view_snap(&mut self) {
-        if let Some(view) = self.view.as_mut() {
+        if let Some((_, view)) = self.viewing() {
             view.snap_view();
         }
     }
@@ -910,7 +933,7 @@ impl Player {
     }
 
     pub fn place_go(&mut self, index: usize, now_ms: f64, cut: bool) -> bool {
-        let (Some(p), Some(view)) = (self.played.as_ref(), self.view.as_mut()) else {
+        let Some((p, view)) = self.viewing() else {
             return false;
         };
         let doc = p.document();
@@ -1135,7 +1158,7 @@ impl Player {
         let Some(seen) = deep_canvas_scene3d::follow::sighted(&bounds, entity) else {
             return false;
         };
-        let Some(view) = self.view.as_mut() else {
+        let Some((_, view)) = self.viewing() else {
             return false;
         };
         let on = view.follow(entity, settings.at(distance), t, reduced_motion, seen);
@@ -1172,7 +1195,7 @@ impl Player {
         }
         let t = self.played.as_ref().map_or(0, Played::t);
         let scene = self.scene_shown();
-        if let Some(view) = self.view.as_mut() {
+        if let Some((_, view)) = self.viewing() {
             match scene {
                 Some(scene) => deep_canvas_scene3d::follow::step(view, &scene, t),
                 None => view.follow_seen(t, None, &[]),
