@@ -77,7 +77,7 @@ AC4 names no planted final. Its test uses `final_round_highlight`, which the bas
 
 ## What never ran
 
-No test in this folder ever ran, at the base or anywhere else, and no fixture document was ever given to the renderer. The merge base was not built.
+No test in this folder ever ran, at the base or anywhere else. One run of AC1 to AC3 was asked for at the base under the throttle, and no test grant came within 14 minutes. No fixture document was ever given to the renderer. The merge base was not built.
 
 Checked without the test runner: `tsc -p tests/acceptance/3143/tsconfig.json` is clean, and `alone-lint`, `repo-rules`, `public-text` and `wait-ratchet` name no file of this suite. The readings of the model above are the model's own, not the renderer's.
 
