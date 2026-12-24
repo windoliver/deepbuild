@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, expect, test } from 'vitest';
 import { transcriptReaders } from '@deepbuild/adapters';
 import { fixtures, type JsonValue } from '@deepbuild/contracts';
-import { openEvidenceStore } from '@deepbuild/evidence';
+import { openEvidenceStore, type EvidenceStore } from '@deepbuild/evidence';
 import { openRecord, openRecordReader, ulid, type Connection, type RecordReader, type RecordStore } from '@deepbuild/record';
 import { lookup, referenceAddress } from '../src/lookup.ts';
 
@@ -30,7 +30,7 @@ const NEWER = '0199f7e6-d5c4-7b3a-9281-706f5e4d3c2b';
 const lettersOf = (id: string): string => id.replace(/-/g, '');
 const you = { actor: 'you', scope: 'you' } as const;
 
-async function recordIn(dir: string): Promise<{ record: RecordStore; put: (conn: Partial<Connection> & { writer: string }, kind: string, data: Record<string, JsonValue>, more?: { v?: number; subject?: string }) => Promise<string> }> {
+async function recordIn(dir: string): Promise<{ record: RecordStore; evidence: EvidenceStore; put: (conn: Partial<Connection> & { writer: string }, kind: string, data: Record<string, JsonValue>, more?: { v?: number; subject?: string }) => Promise<string> }> {
   const evidence = await openEvidenceStore({ root: join(dir, 'evidence'), now: () => t });
   const record = await openRecord({ path: join(dir, 'ledger.db'), now: () => t, evidence, readers: transcriptReaders });
   records.push(record);
@@ -39,7 +39,7 @@ async function recordIn(dir: string): Promise<{ record: RecordStore; put: (conn:
     await record.append({ ...you, ...conn } as Connection, { v: more.v ?? 1, id, kind, ts: t, ...(more.subject ? { subject: more.subject } : {}), data });
     return id;
   };
-  return { record, put };
+  return { record, evidence, put };
 }
 const started = (put: Awaited<ReturnType<typeof recordIn>>['put'], dir: string, session: string, agent: string, branch: string): Promise<string> =>
   put({ writer: 'hook', session, project: 'shop', agent }, 'session.start', { agent, worktree: dir, branch, thread: `thread-${session.slice(0, 8)}` });
@@ -129,8 +129,7 @@ test('words find your prompt, the agent\'s message, a call\'s command, a path it
 test('lookup stops reading transcripts at 50 eligible messages in newest session order, with or without the index', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'lookup-limit-'));
   dirs.push(dir);
-  const { record, put } = await recordIn(dir);
-  const evidence = await openEvidenceStore({ root: join(dir, 'evidence'), now: () => t });
+  const { record, evidence, put } = await recordIn(dir);
   const capture = evidence.connect({ role: 'deepbuild', via: 'capture' });
   for (const session of ['a1', 'b2', 'c3']) {
     await started(put, dir, session, 'claude-code', 'main');
