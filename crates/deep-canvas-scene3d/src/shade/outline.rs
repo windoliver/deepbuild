@@ -818,16 +818,16 @@ mod tests {
     }
 
     fn turned(at: V2, turn: f64, ring: &[V2]) -> Vec<V2> {
-        let (s, c) = turn.sin_cos();
+        let (s, c) = (ops::sin(turn), ops::cos(turn));
         (ring.iter())
             .map(|p| [at[0] + p[0] * c - p[1] * s, at[1] + p[0] * s + p[1] * c])
             .collect()
     }
 
     fn disc(r: f64) -> Vec<V2> {
-        let turn = |k: u32| (f64::from(k) * 5.625).to_radians();
+        let turn = |k: u32| ops::rad(f64::from(k) * 5.625);
         (0..64)
-            .map(|k| [r * turn(k).cos(), r * turn(k).sin()])
+            .map(|k| [r * ops::cos(turn(k)), r * ops::sin(turn(k))])
             .collect()
     }
 

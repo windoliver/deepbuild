@@ -1,5 +1,6 @@
 use super::*;
 use crate::geom::encloses;
+use deep_canvas::ops::{cos, rad, sin};
 use serde_json::json;
 
 fn both(kind: &str, p: Value) -> (Mesh, u64) {
@@ -514,9 +515,8 @@ fn every_character_in_depth_is_closed_and_fills_what_its_outline_fills() {
                 rules: o.rules.clone(),
             };
             let deep = |[x, y]: V2| {
-                (0..48).map(|k| f64::from(k) * 7.5).all(|turn| {
-                    let (up, across) = turn.to_radians().sin_cos();
-                    glyph.covers([x + 2.0 * bevel * across, y + 2.0 * bevel * up])
+                (0..48).map(|k| rad(f64::from(k) * 7.5)).all(|turn| {
+                    glyph.covers([x + 2.0 * bevel * cos(turn), y + 2.0 * bevel * sin(turn)])
                 })
             };
             let missed = (0..576)
@@ -592,8 +592,8 @@ fn a_blade_with_a_hair_wide_end_is_bevelled_like_one_with_a_point() {
 #[test]
 fn a_hole_near_a_tip_stays_inside_the_far_face() {
     let dot: Vec<V2> = (0..24)
-        .map(|k| (f64::from(k) * 15.0).to_radians().sin_cos())
-        .map(|(up, across)| [0.12 + 0.016 * across, 0.016 * up])
+        .map(|k| rad(f64::from(k) * 15.0))
+        .map(|turn| [0.12 + 0.016 * cos(turn), 0.016 * sin(turn)])
         .collect();
     let tip = json!([[0, 0], [1, -0.268], [1, 0.268]]);
     let plate = json!([[-1, -1], [2, -1], [2, 1], [-1, 1]]);
