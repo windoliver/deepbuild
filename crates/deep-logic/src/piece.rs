@@ -1271,6 +1271,30 @@ mod tests {
     }
 
     #[test]
+    fn a_worlds_measured_readings_reach_logic_as_numbers_and_its_flags_as_flags() {
+        let bytes = wat::parse_str(EMPTY).expect("a program");
+        let sha = hash(&bytes);
+        let reads = [
+            "lab.kart.speed",
+            "lab.kart.engine_speed",
+            "lab.kart.gear",
+            "lab.kart#bonnet.dent",
+            "lab.walker.grounded",
+        ];
+        let params = json!({"program": sha, "reads": reads, "writes": {"a": {"type": "f64"}}});
+        let piece = json!({"seed": 0, "assets": {&sha: B64.encode(&bytes)}, "world_reads": reads,
+            "items": {"e": {"kind": "logic@1", "params": params}}});
+        let checked = check(&piece, &Planted::default(), &mut History::new());
+        let Ok(checked) = checked else {
+            panic!("the piece is admitted")
+        };
+        let entries = checked.items[0].layout.entries.iter();
+        let read = entries.filter(|e| reads.contains(&e.name.as_str()));
+        let types: Vec<&str> = read.map(|e| e.ty.as_str()).collect();
+        assert_eq!(types, ["f64", "f64", "f64", "f64", "i32"]);
+    }
+
+    #[test]
     fn writes_past_the_largest_memory_are_refused() {
         for (ty, count) in [("quat", 134_217_728u64), ("f64", 536_870_913)] {
             let items = json!({"e": {"writes": {"a": {"type": ty, "count": count}}}});
