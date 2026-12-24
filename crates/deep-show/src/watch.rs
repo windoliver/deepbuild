@@ -265,7 +265,8 @@ impl State {
     fn show(hub: &Hub<'static>, doc: &str, panel: [f64; 4]) -> Option<Shown> {
         let rev = hub.current(doc)?.rev;
         let revision = hub.revision(doc, rev)?;
-        let drawable = crate::shared::drawable(&revision).as_object()?.clone();
+        let drawable = crate::shared::drawable(&hub.expanded(&revision));
+        let drawable = drawable.as_object()?.clone();
         let program = Program::compile(&drawable).ok();
         Some(
             Shown {

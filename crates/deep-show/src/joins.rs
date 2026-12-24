@@ -512,8 +512,7 @@ impl Hub<'_> {
         let view = crate::frames::session_view(session, &Map::new());
         session.frame(&mut self.sched, t, &view);
         let planted = self.scenario.module_planted.as_deref();
-        let shown = &mut self.shown_before.entry(doc.to_string()).or_default().rows;
-        crate::query::values(&self.sched, session, paths, planted, shown)
+        crate::query::values(&self.sched, session, paths, planted)
     }
 }
 

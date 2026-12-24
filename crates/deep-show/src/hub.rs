@@ -26,6 +26,7 @@ use deep_canvas::show::{
 };
 use deep_canvas_marks::look::Look;
 use deep_canvas_marks::scene::Record;
+use deep_canvas_motion::arrange::Arranged;
 use serde_json::{json, Map, Value};
 
 use crate::evidence;
@@ -801,7 +802,7 @@ pub struct Hub<'a> {
     /// #538's planted lookup: each copy table's key order in its document's first revision.
     pub first_orders: BTreeMap<String, Vec<String>>,
     pub(crate) compares: std::cell::RefCell<BTreeMap<String, Vec<Value>>>,
-    pub(crate) layer_pictures: std::cell::RefCell<presented::LayerPictures>,
+    pub(crate) pictures: presented::Pictures<'a>,
     // cache: entries 4 sizes of the last revision drawn in 3D, bytes their motion programs
     pub(crate) programs: std::cell::RefCell<crate::maps::Programs>,
     /// The displays, the windows on them and the card's placement (#400).
@@ -908,7 +909,7 @@ impl<'a> Hub<'a> {
             carried_rows: BTreeMap::new(),
             first_orders: BTreeMap::new(),
             compares: Default::default(),
-            layer_pictures: Default::default(),
+            pictures: Default::default(),
             programs: Default::default(),
             placement: Placement::open(
                 scenario.displays.clone(),
@@ -1667,7 +1668,7 @@ impl<'a> Hub<'a> {
                     crate::packs::timings(&doc, &result, &self.startup.sealed, &self.packs)
                 });
                 let built = crate::packs::drawn(&doc, &result.expansions);
-                fresh = Some((result.expansions, (check_ms, rules_ms)));
+                let (expansions, _) = &*fresh.insert((result.expansions, (check_ms, rules_ms)));
                 (notices, skipped) = self.drawn_notices(&doc, &show.doc, &result.notices);
                 blocked = self.blocked_in_claim(show, &result.notices);
                 let mut issues = crate::mixdown::score_plan::library_issues(&doc, result.issues);
@@ -1754,7 +1755,7 @@ impl<'a> Hub<'a> {
                     planted,
                 );
                 if let (Some(b), Some(current)) = (&beside, current) {
-                    b.carry(&mut issues, current, &doc, planted);
+                    self.carry(b, &show.doc, &mut issues, [current, &doc], expansions);
                     skipped.extend(shared::hidden(&doc, &issues));
                 }
                 (Some(doc), issues, diff)
@@ -1875,8 +1876,7 @@ impl<'a> Hub<'a> {
             None
         };
         if three {
-            let shown = self.shown_at(&show.doc, &self.with_outputs(&show.doc, &doc), show.t);
-            let placed = self.arranged(&show.doc, shown);
+            let placed = self.frame_3d(&show.doc, self.expanded(&doc), show.t);
             crate::over3d::unpin(drawn.as_mut(), &placed);
             self.pending3d = Some(self.draw3d(&placed, show.t, show.size));
             self.pending_light = self.light3d(&placed, show.t, show.size);
@@ -1886,17 +1886,15 @@ impl<'a> Hub<'a> {
 
     /// #1732: `document` as a 3D frame draws it, each arranged item at the place its session's
     /// check solved (the derived value), never solved again here.
-    pub(crate) fn arranged(&self, doc: &str, mut document: Value) -> Value {
-        if let Some((v, _)) = self
-            .sessions
-            .get(doc)
-            .and_then(|s| s.read(&self.sched, "motion.arranged", None))
-        {
-            if let Some(a) = v.as_typed::<deep_canvas_motion::arrange::Arranged>() {
-                a.apply(&mut document);
-            }
+    pub(crate) fn arranged<'d>(&self, doc: &str, document: &'d Value) -> Cow<'d, Value> {
+        let mut placed = Cow::Borrowed(document);
+        let session = self.sessions.get(doc);
+        let solve = session.and_then(|s| s.read(&self.sched, "motion.arranged", None));
+        let solve = solve.as_ref().and_then(|(v, _)| v.as_typed::<Arranged>());
+        if let Some(solve) = solve.filter(|s| !s.0.is_empty()) {
+            solve.apply(placed.to_mut());
         }
-        document
+        placed
     }
 
     /// The geometry audit of a document's current revision on its session's frame at `t`
@@ -1926,7 +1924,8 @@ impl<'a> Hub<'a> {
                 .unwrap_or_else(|| deep_canvas_motion::arrange::At::of(item.get("at")))
         };
         let failures = deep_canvas_motion::arrange::audit(document, &at_of);
-        let placed = self.arranged(doc, self.with_outputs(doc, document));
+        let fed = self.with_outputs(doc, document);
+        let placed = self.arranged(doc, &fed);
         json!({"failures": failures, "support": crate::geometry_audit::resting(&placed, t)})
     }
 

@@ -413,12 +413,7 @@ pub(crate) fn block(
     let parallax: Map<String, Value> = plan
         .groups
         .iter()
-        .filter_map(|g| {
-            Some((
-                g.id.clone(),
-                json!(plan.parallax(program, &g.id, t, reduced)?),
-            ))
-        })
+        .map(|(id, band)| (id.clone(), json!(program.drift(band, &state, reduced))))
         .collect();
     json!({"cameras": cameras, "dissolve": dissolve, "parallax": parallax, "glyphs": glyphs, "paths": paths, "morphs": morphs})
 }

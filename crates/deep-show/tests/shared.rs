@@ -506,3 +506,100 @@ fn an_agent_layer_a_whole_revision_leaves_empty_is_dropped_and_restarts_whole() 
     assert!(layers.get("alpha-main").is_none(), "{after}");
     assert!(layers.get("you-main").is_some(), "{after}");
 }
+
+fn counter(evidence: &common::Store, writes: Value) -> Value {
+    let program = common::put(&evidence.0, &common::unhex(common::COUNTER));
+    let params = json!({"program": program, "step_rate": 60, "writes": writes});
+    json!({"id": "alpha.game", "kind": "logic@1", "name": "Game", "order": "a9", "params": params})
+}
+
+fn board_beside_alphas(items: Value) -> Value {
+    json!({"format": 1, "profile": "board", "title": "Board", "description": "Shared.",
+        "size": [640, 360], "transport": {"span": "4s", "frame_rate": [60, 1]}, "items": items})
+}
+
+fn whole(document: &Value) -> Value {
+    json!({"call": "deep_show", "session": "sess-alpha", "doc": DOC, "document": document,
+        "t": "1s", "include": ["issues", "pixels"]})
+}
+
+#[test]
+fn a_game_whose_arrays_were_put_in_another_order_restarts_whole() {
+    let evidence = common::Store::new("shared-order-evidence");
+    let state = common::Store::new("shared-order");
+    let extra = json!({"evidence": evidence.0, "state": state.0});
+    let int = json!({"type": "i32"});
+    let shown = [
+        json!({"presses": int, "steps": int}),
+        json!({"steps": int, "presses": int}),
+    ]
+    .map(|writes| {
+        whole(&board_beside_alphas(
+            json!({"alpha.game": counter(&evidence, writes)}),
+        ))
+    });
+    let before = run([shown.to_vec(), vec![read()]].concat(), extra.clone());
+    assert_eq!(before[2]["rev"], json!(2), "{}", before[2]);
+    let _ = std::fs::create_dir_all(&evidence.0);
+    let after = run(vec![read()], extra).remove(0);
+    assert_eq!(after["rev"], json!(2), "{after}");
+    assert_eq!(after["hash"], before[2]["hash"], "{after}");
+    let writes = &after["document"]["items"]["alpha.game"]["params"]["writes"];
+    let names: Vec<&String> = writes.as_object().expect("its arrays").keys().collect();
+    assert_eq!(names, ["steps", "presses"], "{after}");
+}
+
+#[test]
+fn a_stored_document_shows_what_a_game_or_an_animation_layer_moves_as_it_is_drawn_back() {
+    let evidence = common::Store::new("shared-moved");
+    let mut card = board()["items"]["you.n1"].take();
+    card["id"] = json!("alpha.card");
+    card.as_object_mut().expect("an item").shift_remove("layer");
+    let int = json!({"type": "i32"});
+    let game = counter(&evidence, json!({"steps": int, "presses": int}));
+    let mut counted = board_beside_alphas(json!({"alpha.card": card, "alpha.game": game}));
+    counted["drivers"] = json!({"alpha.steps": {"target": "items/alpha.card/at/pos/0",
+        "expr": "n", "vars": {"n": "alpha.game.steps[0]"}}});
+    let slide = json!({"clip": "alpha.slide", "slots": {"who": "alpha.card"}, "start": "0s", "extend": {"after": "hold"}});
+    let layer = json!({"id": "alpha.lift", "kind": "anim.layer@1", "name": "Lift", "order": "a8",
+        "params": {"target": "alpha.card", "order": "a", "placements": [slide]}});
+    let mut layered = board_beside_alphas(json!({"alpha.card": card}));
+    layered["clips"] = json!({"alpha.slide": {"slots": {"who": {"type": "item", "required": true}},
+        "span": "1s", "channels": {"x": {"target": "slot:who/at/pos/0", "type": "f32", "keys": {
+            "a": {"t": "0s", "value": 0}, "b": {"t": "1s", "value": 60}}}}}});
+    let still = layered.clone();
+    layered["items"]["alpha.lift"] = layer.clone();
+    let back = |rev: u32| json!({"call": "render_back", "session": "sess-alpha", "doc": DOC, "t": "1s", "rev": rev});
+    let added = alpha(2, 1, json!([{"op": "create", "item": layer}]));
+    let picture = |reply: &Value| reply["snapshots"][0]["sha256"].clone();
+    let play = |calls: Vec<Value>| {
+        let _ = std::fs::create_dir_all(&evidence.0);
+        counter(&evidence, json!({}));
+        run(calls, json!({"evidence": evidence.0}))
+    };
+    for (what, document) in [("a game", &counted), ("an animation layer", &layered)] {
+        let r = play(vec![whole(document), back(1)]);
+        assert_eq!(r[0]["outcome"], json!("presented"), "{what}: {}", r[0]);
+        assert!(picture(&r[0]).is_string(), "{what}: {}", r[0]);
+        assert_eq!(picture(&r[0]), picture(&r[1]), "{what}");
+    }
+    let r = play(vec![whole(&still), added, back(1), back(2)]);
+    assert_eq!(r[1]["outcome"], json!("applied"), "{}", r[1]);
+    assert_ne!(picture(&r[2]), picture(&r[3]), "the layer moves the card");
+}
+
+#[test]
+fn a_patch_that_points_a_cue_list_at_another_writers_card_is_refused() {
+    let own = json!({"id": "alpha.card", "kind": "rect@1", "name": "Card", "order": "a2",
+        "params": {"box": [0, 0, 40, 40], "paint": {"fill": {"role": "ink"}}}, "at": {"pos": [0, 0, 0]}});
+    let go =
+        json!({"id": "go", "targets": ["alpha.card"], "span": "1s", "set": {"at/pos": [60, 0, 0]}});
+    let story = json!({"id": "alpha.story", "kind": "cues@1", "name": "Story", "order": "a3",
+        "params": {"cues": [go]}});
+    let made = json!([{"op": "create", "item": own}, {"op": "create", "item": story}]);
+    let turned = json!([{"op": "set", "id": "alpha.story",
+        "path": "items/alpha.story/params/cues/0/targets", "value": ["you.n1"]}]);
+    let r = run(vec![alpha(1, 0, made), alpha(2, 1, turned)], json!({}));
+    assert_eq!(r[0]["outcome"], json!("applied"), "{}", r[0]);
+    assert_eq!(codes(&r[1]), ["not_your_layer"], "{}", r[1]);
+}

@@ -9,6 +9,7 @@
 //! `world` bakes a scene's world on the track as the hub holds it, and `match` runs every copy
 //! of a lockstep match on it.
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
@@ -536,10 +537,9 @@ impl Hub<'_> {
         let Some(rev) = self.sessions.get(doc).and_then(|s| s.document().cloned()) else {
             return Ok(None);
         };
-        let shown = self.shown_at(doc, &self.with_outputs(doc, &rev), t);
-        let mut form = self.arranged(doc, shown);
+        let mut form = self.frame_3d(doc, Cow::Borrowed(&rev), t);
         if let Some(pose) = self.scopes.get(panel).map(|s| s.scope.pose()) {
-            posed(&mut form, &pose);
+            posed(form.to_mut(), &pose);
         }
         let look = Look3::from_roles(self.look.light.clone());
         let evidence = self.scenario.evidence.clone();

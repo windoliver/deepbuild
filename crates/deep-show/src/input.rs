@@ -71,9 +71,9 @@ pub struct PanelScope {
     pub(crate) fields: crate::fields::Viewer,
     /// #549: its Join prompt and the connections its match opened.
     pub(crate) join: crate::net::Join,
-    /// #1498: the text its document draws, shaped as drawn, for its text selection: by the document and revision
-    /// it was shaped from.
-    pub(crate) texts: Option<((String, u64), Vec<TextBox>)>,
+    /// #1498: the text its document draws, shaped as drawn, for its text selection: by the document, the revision
+    /// and the plays it was shaped from.
+    pub(crate) texts: Option<ShapedTexts>,
     /// #1217: its measure tool, session state.
     pub(crate) measure: measure::Viewer,
     pub(crate) actions: actions::Viewer,
@@ -83,6 +83,8 @@ pub struct PanelScope {
     pub(crate) devices: device::Viewer,
     pub(crate) ui: ui::Viewer,
 }
+
+type ShapedTexts = ((String, u64, [Value; 3]), Vec<TextBox>);
 
 /// #1498: a panel's text, as its scope reads it.
 pub(crate) struct PanelTexts<'a>(pub(crate) &'a [TextBox]);
@@ -693,7 +695,7 @@ impl Hub<'_> {
             let quads =
                 self.scenario.module_planted.as_deref() == Some(crate::spatial::HIT_READS_QUADS);
             if let Some(id) = doc_id.as_deref() {
-                self.placed_where_drawn(id, t, &mut doc);
+                self.placed_where_drawn(panel, id, t, &mut doc);
             }
             let placed = self.scenario.module_planted.as_deref()
                 != Some(crate::spatial::ROWS_WITHOUT_DRAW_PLACE);
@@ -718,7 +720,7 @@ impl Hub<'_> {
                 }
             }
         }
-        self.shape_texts(panel);
+        self.shape_texts(panel, event);
         let done = match self.scopes.get_mut(panel) {
             Some(s) => {
                 if matches!(event, Event::Down { .. }) {
@@ -785,37 +787,40 @@ impl Hub<'_> {
         })
     }
 
-    /// #1498: the text the panel's document draws, shaped once a revision as render-back draws it.
-    fn shape_texts(&mut self, panel: &str) {
+    /// #1498: the text the panel's document draws, shaped as its picture has it when you press.
+    fn shape_texts(&mut self, panel: &str, event: &Event) {
         let (Some(doc), Some((shown, _))) = (self.panel_doc(panel), self.panel_document(panel))
         else {
             return;
         };
-        let t = self
-            .scopes
-            .get(panel)
-            .and_then(|s| s.scope.time())
-            .unwrap_or(self.now);
-        let key = (doc.clone(), self.rev_at(&doc, t).unwrap_or(0));
-        if self
-            .scopes
-            .get(panel)
-            .and_then(|s| s.texts.as_ref())
-            .is_some_and(|(k, _)| *k == key)
-        {
+        let scrubbed = self.scopes.get(panel).and_then(|s| s.scope.time());
+        let rev = self.rev_at(&doc, scrubbed.unwrap_or(self.now)).unwrap_or(0);
+        let pressed = matches!(event, Event::Down { .. } | Event::Up { .. });
+        let kept = self.scopes.get(panel).and_then(|s| s.texts.as_ref());
+        let holds = |((of, at, plays), _): &ShapedTexts| {
+            *of == doc && *at == rev && !(pressed && *plays != self.plays(&doc))
+        };
+        if kept.is_some_and(holds) {
             return;
         }
-        // A renderer of its own, so the frames' renderer keeps only what they decoded.
-        let record = self.record();
-        let texts = match shown.as_object() {
-            Some(d) => crate::snapshot::Renderer::new()
-                .prepare(d, 0, &self.look, &record, &self.scenario.evidence)
-                .map(|drawn| select::texts(&drawn.frame, &mut deep_text::Shaper::new()))
-                .unwrap_or_default(),
-            None => Vec::new(),
+        let plays = self.plays(&doc);
+        let texts = match self.draws_3d(&shown) {
+            true => Vec::new(),
+            false => {
+                let named = self.look_of(&shown);
+                let look = named.as_ref().unwrap_or(&self.look);
+                let form = self.played_revision(&doc, rev, &shown);
+                let t = scrubbed.map_or_else(|| self.still_time(&doc, &form), |_| 0);
+                let shown = crate::played::at(&form, t);
+                let drawn = self.drawn_in(&shown, look, t, Default::default());
+                drawn.map_or_else(
+                    |_| Vec::new(),
+                    |d| select::texts(&d.frame, &mut deep_text::Shaper::new()),
+                )
+            }
         };
         if let Some(s) = self.scopes.get_mut(panel) {
-            s.texts = Some((key, texts));
+            s.texts = Some(((doc, rev, plays), texts));
         }
     }
 
@@ -877,13 +882,15 @@ impl Hub<'_> {
         let live = s.scope.time().is_none();
         // #504: the revision played, so a view-class pick shows; never saved.
         let id = self.panel_doc(panel);
+        let held = live && id.as_ref().is_some_and(|id| self.forms.contains_key(id));
         let mut played = match &id {
             // #539: the current revision as its session draws it, its logic baked, unless the
             // view is scrubbed back to an older one.
-            Some(id) if live && self.forms.contains_key(id) => {
-                self.shown_at(id, &self.forms[id], t)
+            Some(id) if held => {
+                let shown = self.shown_at(id, &self.forms[id], t);
+                self.arranged(id, &shown).into_owned()
             }
-            Some(id) => self.shown_at(id, &doc, t),
+            Some(id) => self.shown_at(id, &doc, t).into_owned(),
             None => doc,
         };
         if let Some(id) = &id {
@@ -894,8 +901,8 @@ impl Hub<'_> {
         self.ui_into(panel, &mut played);
         let lens = self.lens_into(panel, &mut played, 0);
         // #548: and its logic items' previews of that state.
-        if let Some(id) = id.filter(|_| live) {
-            self.preview_into(&id, panel, 0, &mut played);
+        if let Some(id) = id.as_ref().filter(|_| live) {
+            self.preview_into(id, panel, 0, &mut played);
         }
         let Some(s) = self.scopes.get(panel) else {
             return refused("not_presented");
@@ -909,10 +916,15 @@ impl Hub<'_> {
                 items.retain(|_, item| item["kind"] != "instance@1");
             }
         }
-        let shown = crate::shared::drawable(&viewed);
         // #506: a 3D panel draws its frame, its 2D items and its overlays on top, its materials
         // and lights read as the 3D frame reads them.
-        if deep_canvas_scene3d::scene::has_3d(&viewed) {
+        let three = deep_canvas_scene3d::scene::has_3d(&viewed);
+        let viewed = match id.filter(|_| !held) {
+            Some(id) if three => self.with_own_outputs(&id, &viewed),
+            Some(id) => self.own_form(&id, &viewed),
+            None => viewed,
+        };
+        if three {
             match self.view3d(&viewed, 0) {
                 Ok(Some((mut rgba, size))) => {
                     self.axes_onto(panel, &mut rgba, size);
@@ -929,7 +941,7 @@ impl Hub<'_> {
                 Err(e) => return e,
             }
         }
-        match self.snapshot(&shown, t, None) {
+        match self.snapshot(&viewed, t, None) {
             Ok(snap) => json!({"snapshot": snap}),
             Err(e) => e,
         }
@@ -943,18 +955,11 @@ impl Hub<'_> {
         t: i64,
         size: Option<[u16; 2]>,
     ) -> Result<Value, Value> {
-        self.renderer.videos = self.videos_at(doc, t, true).1;
+        let videos = self.videos_at(doc, t, true).1;
         let own = self.own_look(doc, BACK_IN_HELD);
         let look = own.as_ref().map_or(&self.look, |(look, _)| look);
         let drawn = self
-            .renderer
-            .prepare(
-                doc.as_object().expect("a document is an object"),
-                t,
-                look,
-                &self.record(),
-                &self.scenario.evidence,
-            )
+            .drawn_in(doc, look, t, videos)
             .map_err(|u| json!({"code": u.code, "path": u.path}))?;
         let size = size.unwrap_or_else(|| crate::snapshot::px(drawn.frame.size));
         let ground = look.light.get("ground").copied().unwrap_or([255; 3]);

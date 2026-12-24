@@ -7,6 +7,8 @@
 //! and revision that removed it, and the ask-task stays open. Render-back draws any revision a
 //! document has had at any time, so the agent can see the frame you pointed at.
 
+use std::borrow::Cow;
+
 use deep_canvas::scope::{region_about, Pointed, Precision};
 use deep_canvas::show::Writer;
 use serde_json::{json, Map, Value};
@@ -86,7 +88,13 @@ impl Hub<'_> {
             let scope = &self.scopes[panel].scope;
             let t = scope.playhead().unwrap_or(self.now);
             let mut pointed = match pointer {
-                Some(p) => scope.point(&shown.0, p),
+                Some(p) => {
+                    let mut placed = shown.0.clone();
+                    if scope.time().is_none() {
+                        self.placed_where_drawn(panel, &doc, t, &mut placed);
+                    }
+                    scope.point(&placed, p)
+                }
                 None if scope.selection().is_empty() => return refused("nothing_selected"),
                 None => Pointed {
                     id: None,
@@ -326,10 +334,7 @@ impl Hub<'_> {
         let page = [0, 1].map(|i| doc["size"][i].as_f64().unwrap_or(size[i]));
         let u = [0, 1].map(|i| at[i] * page[i] / size[i].max(1.0));
         // The form the frame draws: the agent's tables and the vectors inlined (#1162).
-        let mut form = doc.clone();
-        let _ = self.inline_tables(&mut form);
-        let _ = self.inline_vectors(&mut form);
-        self.inline_programs(&mut form);
+        let form = self.opened_form(doc).1;
         let session = self.evaluated(&form, t);
         let mut hits: Vec<(String, String)> = Vec::new();
         let mut quote = None;
@@ -338,7 +343,8 @@ impl Hub<'_> {
                 .renderer
                 .prepare_drawing(&drawing, &self.scenario.evidence)
             {
-                for (id, _) in drawn.boxes().into_iter().filter(|(_, b)| within(*b, u)) {
+                let over = |(id, b): &(String, _)| items.contains_key(id) && within(*b, u);
+                for (id, _) in drawn.boxes().into_iter().filter(over) {
                     let text = items.get(&id).and_then(|i| i.get("kind")) == Some(&json!("text@1"));
                     if text && quote.is_none() {
                         quote = text_of(&id);
@@ -387,7 +393,7 @@ impl Hub<'_> {
         }
         // A label in depth under the pointer, at the box it draws in.
         if quote.is_none() {
-            let mut sized = doc.clone();
+            let mut sized = form;
             sized["size"] = json!(size);
             let look = deep_canvas_scene3d::look::Look3::from_roles(self.look.light.clone());
             let mut labels = deep_canvas_scene3d::label::Labels::new();
@@ -487,22 +493,21 @@ impl Hub<'_> {
             // A 3D revision is evaluated whole: its materials, cameras and meshes are items too.
             // Each item is drawn where its own worlds and programs put it at `t`, as deep_show
             // draws it (#2293).
-            let current = self.rev_at(doc, i64::MAX) == Some(rev);
-            if !current {
-                document = self.with_own_outputs(doc, &document).into();
-            } else if self.adds_outputs(doc) {
-                document = self.with_outputs(doc, &document).into();
-            }
-            if current && self.planted(Planted::RenderBackDrawsUnplayed) {
-                if let Some(map) = std::sync::Arc::make_mut(&mut document).as_object_mut() {
+            let held = self.held_form(doc, rev).is_some();
+            let mut shown = match held {
+                true => self.frame_3d(doc, self.expanded(&document), t),
+                false => Cow::Owned(self.frame_anew(doc, &document, three, t)),
+            };
+            if held && self.planted(Planted::RenderBackDrawsUnplayed) {
+                if let Some(map) = shown.to_mut().as_object_mut() {
                     map.remove("occurrences");
                 }
             }
-            if let Some(expanded) = self.expanded3d(&document) {
-                document = expanded.into();
+            if let Cow::Owned(shown) = shown {
+                document = shown.into();
             }
         } else {
-            document = self.drawing_form(&document).0.into();
+            document = self.played_revision(doc, rev, &document).into();
         }
         Ok(Back {
             session: session.to_string(),
@@ -529,7 +534,7 @@ impl Hub<'_> {
         if back.three {
             return self.render_back_3d(session, rev, document, t, size, probes);
         }
-        let shown = crate::shared::drawable(document);
+        let shown = crate::played::at(document, t);
         // A camera and probes ask about a 3D frame; a 2D one has neither.
         for (asked, path) in [
             (probes.camera.is_some(), "camera"),

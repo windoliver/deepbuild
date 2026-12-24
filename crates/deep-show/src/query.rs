@@ -558,15 +558,20 @@ impl Hub<'_> {
     /// doesn't know left out, and its tables, vectors and logic programs inlined; with its
     /// expansions.
     pub(crate) fn drawn_of(&self, document: &Value) -> (Value, Vec<Expansion>) {
+        let (opened, mut drawn, expansions) = self.opened_form(document);
+        self.keep_instances(&opened, &expansions, &mut drawn);
+        (drawn, expansions)
+    }
+
+    pub(crate) fn opened_form(&self, document: &Value) -> (Value, Value, Vec<Expansion>) {
         // #1960: as its load opened it, each migrated item and each path a rename carried.
         let sealed = &self.startup.sealed;
         let opened = deep_canvas::document::pack_kinds::loaded(document, sealed, &self.packs);
-        let (mut drawn, expansions) = self.drawing_form(&opened);
-        self.keep_instances(&opened, &expansions, &mut drawn);
-        let _ = self.inline_tables(&mut drawn);
-        let _ = self.inline_vectors(&mut drawn);
-        self.inline_programs(&mut drawn);
-        (drawn, expansions)
+        let (mut form, expansions) = self.drawing_form(&opened);
+        let _ = self.inline_tables(&mut form);
+        let _ = self.inline_vectors(&mut form);
+        self.inline_programs(&mut form);
+        (opened, form, expansions)
     }
 
     /// The form a document's frames draw from, as the hub's own session loads it: each recipe

@@ -85,6 +85,7 @@ pub struct Text {
     /// width and height, for a cut's scale fix.
     pub size: Option<f64>,
     pub box_wh: [Option<f64>; 2],
+    pub drifts: bool,
 }
 
 impl Text {
@@ -454,13 +455,13 @@ fn frame_issues<'a>(f: &'a Frame, input: &Input, seen: &mut Seen<'a>) {
             );
             continue;
         }
-        if f.camera_moved && !lone {
+        if (f.camera_moved || x.drifts) && !lone {
             notice(
                 seen,
                 "layout.camera_framed",
                 &x.id,
                 t,
-                "is cut while the camera has moved",
+                "is cut while the camera or its band moves",
             );
             continue;
         }
@@ -781,6 +782,7 @@ mod tests {
             scale: [1.0, 1.0, 1.0],
             size: Some(40.0),
             box_wh: [None, None],
+            drifts: false,
         }
     }
 

@@ -246,7 +246,7 @@ impl Hub<'_> {
         if let Some((_, world, _)) = &mut logic {
             world.run_through(t - 1, &mut Record::default());
         }
-        let doc = self.expanded3d(doc).unwrap_or_else(|| doc.clone());
+        let doc = self.expanded(doc).into_owned();
         let board = match deep_canvas_scene3d::scene::has_3d(&doc) {
             true => None,
             false => Some(self.board(&doc)?),

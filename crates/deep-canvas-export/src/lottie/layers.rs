@@ -13,11 +13,8 @@ use super::{shapes, text, Ctx, Plant, Warning};
 
 /// Every top-level layer, topmost first, and the precomp assets the groups need.
 pub fn all(ctx: &mut Ctx, items: &Map<String, Value>, images: bool) -> (Vec<Value>, Vec<Value>) {
-    let shown: Vec<&String> = items
-        .iter()
-        .filter(|(_, i)| i.get("visible") != Some(&Value::Bool(false)))
-        .map(|(id, _)| id)
-        .collect();
+    let shows = |id: &String| ctx.evals.iter().any(|f| f.get(id).is_some_and(visible));
+    let shown: Vec<&String> = items.keys().filter(|id| shows(id)).collect();
     let containers: Vec<&String> = shown
         .iter()
         .copied()
@@ -36,6 +33,10 @@ pub fn all(ctx: &mut Ctx, items: &Map<String, Value>, images: bool) -> (Vec<Valu
         images,
     );
     (layers, assets)
+}
+
+fn visible(item: &Value) -> bool {
+    item.get("visible") != Some(&Value::Bool(false))
 }
 
 fn is_container(item: &Value) -> bool {
@@ -114,7 +115,7 @@ fn container_of<'a>(
 }
 
 /// Draw order among siblings: the writer layer's order, then the item's, then its ID.
-fn order_key(doc: &Map<String, Value>, item: &Value, id: &str) -> (String, String, String) {
+fn order_key(doc: &Map<String, Value>, item: &Value, id: &str) -> (String, String, (String, i8)) {
     let layer = item.get("layer").and_then(Value::as_str).unwrap_or("");
     let layer_order = super::pointer(doc, &format!("/layers/{layer}/order"))
         .and_then(Value::as_str)
@@ -125,7 +126,7 @@ fn order_key(doc: &Map<String, Value>, item: &Value, id: &str) -> (String, Strin
         .and_then(Value::as_str)
         .unwrap_or("")
         .to_string();
-    (layer_order, order, id.to_string())
+    (layer_order, order, deep_canvas_marks::fields::stack_key(id))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -447,9 +448,8 @@ pub(crate) fn at_num(item: &Value, key: &str, i: usize, default: f64) -> f64 {
 fn opacity(ctx: &mut Ctx, id: &str, field: &[&str]) -> Prop {
     let ptr = format!("/{}", field.join("/"));
     let read = move |i: &Value| {
-        Some(vec![
-            i.pointer(&ptr).and_then(Value::as_f64).unwrap_or(1.0) * 100.0,
-        ])
+        let own = i.pointer(&ptr).and_then(Value::as_f64).unwrap_or(1.0);
+        Some(vec![if visible(i) { own * 100.0 } else { 0.0 }])
     };
     let map = |v: &[f64]| vec![v.first().copied().unwrap_or(1.0) * 100.0];
     prop(ctx, id, &field.join("/"), &read, &[(field, &map)])

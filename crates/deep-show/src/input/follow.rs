@@ -1,3 +1,5 @@
+use std::borrow::Cow;
+
 use deep_canvas::camera::three;
 use deep_canvas::scope::follow::{Distance, Settings};
 use deep_canvas::scope::Event;
@@ -8,6 +10,7 @@ use deep_canvas_scene3d::scene::has_3d;
 use serde_json::{json, Map, Value};
 
 use crate::hub::{Call, Hub};
+use crate::input::PanelScope;
 use crate::placement::Grid;
 use crate::refused;
 use crate::shared::FLICKS;
@@ -57,12 +60,18 @@ impl Hub<'_> {
         }
     }
 
-    pub(crate) fn placed_where_drawn(&self, doc: &str, t: i64, into: &mut Value) {
+    pub(crate) fn placed_where_drawn(&self, panel: &str, doc: &str, t: i64, into: &mut Value) {
         let Some(rev) = self.sessions.get(doc).and_then(|s| s.document().cloned()) else {
             return;
         };
-        let shown = self.arranged(doc, self.shown_at(doc, &self.with_outputs(doc, &rev), t));
-        let Some(map) = shown.as_object().filter(|_| has_3d(&shown)) else {
+        let shown = self.frame_3d(doc, Cow::Borrowed(&rev), t);
+        let live = |s: &PanelScope| s.scope.time().is_none();
+        let t = match has_3d(&shown) {
+            true => t,
+            false if self.scopes.get(panel).is_some_and(live) => self.still_time(doc, &shown),
+            false => return,
+        };
+        let Some(map) = shown.as_object() else {
             return;
         };
         let Ok(program) = Program::compile(map) else {
@@ -71,9 +80,14 @@ impl Hub<'_> {
         let mut state = program.state();
         program.evaluate_local(t, Validity::Full, &mut state);
         for (id, item) in written_with(map, &program, &state, |_| true) {
-            let at = into.pointer_mut(&format!("/items/{id}/at"));
-            if let (Some(pos), Some(at)) = (item.pointer("/at/pos"), at) {
-                at["pos"] = pos.clone();
+            let held = into.pointer_mut(&format!("/items/{id}"));
+            let (Some(pos), Some(held)) = (item.pointer("/at/pos"), held) else {
+                continue;
+            };
+            let unplaced = held.get("at").is_none().then_some([0.0; 3]);
+            let written = held.pointer("/at/pos").and_then(three).or(unplaced);
+            if written != three(pos) {
+                held["at"]["pos"] = pos.clone();
             }
         }
     }

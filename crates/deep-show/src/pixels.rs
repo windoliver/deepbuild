@@ -168,10 +168,11 @@ impl Hub<'_> {
             .iter()
             .flat_map(|&t| (0..i64::from(draws.max(1))).map(move |k| t + k * frame))
             .collect();
-        if crate::probe::draws_3d(document) {
-            self.frames_3d(document, &at, passes)
+        let document = self.expanded(document);
+        if crate::probe::draws_3d(&document) {
+            self.frames_3d(&document, &at, passes)
         } else {
-            self.frames_2d(document, &at)
+            self.frames_2d(&document, &at)
         }
     }
 
@@ -193,8 +194,6 @@ impl Hub<'_> {
         }
         let mut frames = Vec::new();
         let cost = self.light_cost.clone();
-        let expanded = self.expanded3d(document);
-        let document = expanded.as_ref().unwrap_or(document);
         for &t in at {
             // #493: a shot writes the camera's pose the frame is drawn through.
             let doc = crate::film::posed(document, t).unwrap_or_else(|| document.clone());

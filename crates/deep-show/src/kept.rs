@@ -58,7 +58,8 @@ impl Hub<'_> {
         let Some(row) = self.current(doc) else {
             return refused("no_revision");
         };
-        let (document, hash) = (row.doc.clone(), row.hash.clone());
+        let (written, hash) = (row.doc.clone(), row.hash.clone());
+        let document = self.expanded(&written);
         let backend = if deep_canvas_scene3d::scene::has_3d(&document) {
             "gpu"
         } else {

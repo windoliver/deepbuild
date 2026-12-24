@@ -515,7 +515,10 @@ impl Hub<'_> {
     /// operator steps, a change (Frame clock and scheduler: never unasked). With `presented`
     /// (#501), each vsync's display time, the time it evaluates and the hash of the frame shown.
     pub fn play(&mut self, doc: &str, display_hz: u32, to: i64, presented: bool) -> Value {
-        let document = match self.current_doc(doc).map(|d| self.played(doc, &d)) {
+        let document = match self
+            .current_doc(doc)
+            .map(|d| self.played(doc, &d).into_owned())
+        {
             Ok(doc) => doc,
             Err(reply) => return reply,
         };
@@ -587,7 +590,7 @@ impl Hub<'_> {
         let current = self.current_doc_on(&d.doc, d.track.as_deref().unwrap_or_default());
         let document = match current.map(|doc| match &d.track {
             Some(track) => crate::present::with_track_only(&doc, track),
-            None if d.session => self.played(&d.doc, &doc),
+            None if d.session => self.played(&d.doc, &doc).into_owned(),
             // #903: with no one's input, the document's tour plays.
             None => {
                 let mut doc = doc;

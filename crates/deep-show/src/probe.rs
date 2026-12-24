@@ -152,9 +152,7 @@ impl Hub<'_> {
             return self.view_sheet(rev, shown, t, size, &probes.views);
         }
         // Its recipe instances as their derived items, which its probes' hits name (#306).
-        let mut doc = self
-            .expanded3d(shown)
-            .map_or(std::borrow::Cow::Borrowed(shown), std::borrow::Cow::Owned);
+        let mut doc = self.expanded(shown);
         if let Some(cam) = &probes.camera {
             let kind = doc
                 .get("items")
@@ -200,17 +198,21 @@ impl Hub<'_> {
             Some(Ok(f)) => Some(f),
             None => None,
         };
+        let look = self.look_of(&doc).unwrap_or_else(|| self.look.clone());
+        self.renderer.videos = self.videos_at(&doc, t, true).1;
         match self.items2d(&doc, t) {
             Ok(Some(mut d)) => {
                 crate::over3d::unpin(Some(&mut d), &doc);
-                let over = self.renderer.raster(&d, size, None);
-                crate::snapshot::over(&mut rgba, &over);
+                d.view = None;
+                if !crate::over3d::clear(&d) {
+                    let over = self.renderer.raster(&d, size, None);
+                    crate::snapshot::over(&mut rgba, &over);
+                }
                 shown.over(d.boxes(), d.scale(size), size);
             }
             Ok(None) => {}
             Err(u) => return json!({"code": u.code, "path": u.path}),
         }
-        let look = self.look_of(&doc).unwrap_or_else(|| self.look.clone());
         if let Err(u) = self.overlaid3d(&doc, t, size, &scene, &mut rgba, &look) {
             return json!({"code": u.code, "path": u.path});
         }
@@ -303,8 +305,7 @@ impl Hub<'_> {
         if self.gpu3().is_none() {
             return refused("unsupported_platform");
         }
-        let expanded = self.expanded3d(shown);
-        let shown = expanded.as_ref().unwrap_or(shown);
+        let shown = &*self.expanded(shown);
         // The scene's world bounds, from what it draws through its own camera.
         let scene = match self.evaluate3d(shown, t, size) {
             Ok(f) => f.staged.scene,

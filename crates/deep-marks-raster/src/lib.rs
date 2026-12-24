@@ -453,6 +453,7 @@ pub struct Painted {
     pub size: [f64; 2],
     pub camera: Option<deep_canvas_marks::drawn::View>,
     pub evaluated: Option<(Arc<deep_canvas_motion::program::Program>, i64)>,
+    pub noise: BTreeMap<String, Arc<NoiseFill>>,
 }
 
 /// An item of a canvas module's kind that the core draws as `rect@1` (Kind: `draws_as`): its
@@ -773,7 +774,7 @@ impl Renderer {
             runs: drawing.runs.clone(),
             animated: drawing.animated.clone(),
             view: painted.camera.as_ref().map(affine_of),
-            noise: BTreeMap::new(),
+            noise: painted.noise.clone(),
         })
     }
 

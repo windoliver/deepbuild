@@ -5,6 +5,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use deep_canvas_marks::fields::original;
 use serde_json::{json, Value};
 
 use crate::evidence;
@@ -16,7 +17,7 @@ pub(crate) const PRINTS_HIDDEN_COVERAGE: &str = "prints_hidden_coverage";
 fn coverage(
     renderer: &mut Renderer,
     drawn: &Drawn,
-    set: &BTreeSet<String>,
+    inks: &dyn Fn(&str) -> bool,
     knocks: &dyn Fn(&str) -> bool,
     size: [u16; 2],
     instanced: &BTreeMap<String, (String, String)>,
@@ -25,7 +26,7 @@ fn coverage(
     let classes: Vec<Option<bool>> = marks
         .map(|m| {
             let item = m.mark.item();
-            (set.contains(item) || knocks(item)).then(|| set.contains(item))
+            (inks(item) || knocks(item)).then(|| inks(item))
         })
         .collect();
     let mut runs: Vec<(bool, Vec<usize>)> = Vec::new();
@@ -38,7 +39,7 @@ fn coverage(
     }
     let ink_from = runs.iter().position(|r| r.0);
     let Some(from) = ink_from.filter(|f| runs[*f..].iter().any(|r| !r.0)) else {
-        let only = drawn.only(|i| set.contains(i));
+        let only = drawn.only(inks);
         return renderer.raster_batched(&only, size, None, instanced).0;
     };
     let mut alpha = vec![0f32; usize::from(size[0]) * usize::from(size[1])];
@@ -131,7 +132,7 @@ impl Hub<'_> {
                     .collect()
             })
             .collect();
-        let inked: BTreeSet<&String> = inks.iter().flatten().collect();
+        let inked = |i: &str| inks.iter().any(|set| set.contains(original(i)));
         let ground = self.look.light.get("ground").copied().unwrap_or([255; 3]);
         let hidden = self.planted_as(PRINTS_HIDDEN_COVERAGE);
         let drawn_inks = (self
@@ -139,7 +140,7 @@ impl Hub<'_> {
             .transpose())
         .map_err(|_| ())?;
         let cpu = drawn_inks.is_none();
-        let base = drawn.only(|i| cpu && !inked.iter().any(|k| k.as_str() == i));
+        let base = drawn.only(|i| cpu && !inked(i));
         let (base, _) = self
             .renderer
             .raster_batched(&base, size, Some(ground), instanced);
@@ -148,8 +149,9 @@ impl Hub<'_> {
             .filter(|_| cpu)
             .map(|set| {
                 let renderer = &mut self.renderer;
-                let knocks = |i: &str| !hidden && !inked.iter().any(|k| k.as_str() == i);
-                coverage(renderer, drawn, set, &knocks, size, instanced)
+                let knocks = |i: &str| !hidden && !inked(i);
+                let inks = |i: &str| set.contains(original(i));
+                coverage(renderer, drawn, &inks, &knocks, size, instanced)
             })
             .collect();
         let (base, covs) = drawn_inks.unwrap_or((base, covs));

@@ -7,7 +7,6 @@
 
 use super::*;
 use crate::hub::Row;
-use deep_canvas::document::packs::Expansion;
 
 /// A document's revision as the record holds it.
 #[derive(Clone, Debug)]
@@ -80,23 +79,6 @@ impl Beside {
         let now = |map: &str, id: &str, entry: &Value| held(&self.owners, map, id, entry);
         whole_diff_by(current, next, &was, &now, removes)
     }
-
-    /// Marks carried each error of `issues` the revision isn't refused for, and adds what its layer
-    /// writes of another's.
-    pub(crate) fn carry(
-        &self,
-        issues: &mut Vec<Issue>,
-        current: &Value,
-        next: &Value,
-        planted: Option<Planted>,
-    ) {
-        let changed = changed_between(current, next);
-        for i in issues.iter_mut().filter(|i| i.severity == "error") {
-            let one = std::slice::from_ref(&*i);
-            i.carried = blocking(one, &self.last, next, &self.layer, &changed, planted).is_empty();
-        }
-        issues.extend(foreign_writes(next, &self.owners, &self.layer));
-    }
 }
 
 /// The items of `doc` that hide: those an error of `issues` names, which the revision wasn't
@@ -165,11 +147,11 @@ impl Shared {
 
     /// Takes a row made without a patch here: a whole revision, or one the record holds. Each entry
     /// it changed is in its writer's layer.
-    fn take(&mut self, row: &Row, doc: &Value, issues: Vec<Issue>) {
+    fn take(&mut self, row: &Row, doc: &Value, issues: Vec<Issue>, sealed: &Sealed) {
         let layer = row.writer.layer_id();
         let envelope_before = Some(self.envelope());
         let prev = std::mem::replace(&mut self.doc, doc.clone());
-        let changed = changed_between(&prev, &self.doc);
+        let changed = changed_between(&prev, &self.doc, sealed);
         for (map, id) in ID_MAPS
             .iter()
             .flat_map(|m| changed.iter().map(move |id| (*m, id)))
@@ -206,6 +188,27 @@ impl Shared {
 }
 
 impl Hub<'_> {
+    /// Marks carried each error of `issues` the revision isn't refused for, and adds what its layer
+    /// writes of another's.
+    pub(crate) fn carry(
+        &self,
+        beside: &Beside,
+        id: &str,
+        issues: &mut Vec<Issue>,
+        [current, next]: [&Value; 2],
+        expansions: &[Expansion],
+    ) {
+        let (layer, planted) = (&beside.layer, self.scenario.planted);
+        let changed = changed_between(current, next, &self.startup.sealed);
+        for i in issues.iter_mut().filter(|i| i.severity == "error") {
+            let one = std::slice::from_ref(&*i);
+            i.carried = blocking(one, &beside.last, next, layer, &changed, planted).is_empty();
+        }
+        issues.extend(foreign_writes(next, &beside.owners, layer));
+        let last = self.expansions.get(id);
+        issues.extend(foreign_expansions(next, last, expansions, layer));
+    }
+
     /// Opens each document the record holds at its newest revision, the earlier ones superseded,
     /// from the first one after any whose bytes are gone. One whose newest bytes are gone stays
     /// shut, and every call on it says so.
@@ -279,8 +282,16 @@ impl Hub<'_> {
             return;
         }
         let named = crate::states::session_call(call).map(|(doc, _)| doc);
-        let asleep = self.asleep.iter();
-        let ids = asleep.filter(|id| named.is_none_or(|n| n == id.as_str()));
+        self.wake_those(|id| named.is_none_or(|n| n == id));
+    }
+
+    pub(crate) fn wake_panel(&mut self, doc: &str) {
+        let docs = &self.scenario.docs;
+        self.wake_those(|id| docs.get(id) == docs.get(doc));
+    }
+
+    fn wake_those(&mut self, wakes: impl Fn(&str) -> bool) {
+        let ids = self.asleep.iter().filter(|id| wakes(id));
         for id in ids.cloned().collect::<Vec<_>>() {
             let Some(doc) = self.current(&id).map(|r| r.doc.clone()) else {
                 continue;
@@ -352,11 +363,13 @@ impl Hub<'_> {
         for (k, row) in rows.iter().enumerate().filter(|(_, r)| new(r)) {
             let doc =
                 crate::hub::whole_of(rows, row).expect("a kept row's chain ends at a whole one");
-            let issues = match k == newest {
-                true => check_packed(&doc, &self.startup.sealed, &self.packs).issues,
-                false => Vec::new(),
-            };
-            shared.take(row, &doc, issues);
+            let mut issues = Vec::new();
+            if k == newest {
+                let checked = check_packed(&doc, &self.startup.sealed, &self.packs);
+                issues = checked.issues;
+                self.expansions.insert(id.to_string(), checked.expansions);
+            }
+            shared.take(row, &doc, issues, &self.startup.sealed);
             shared.find_older();
         }
         self.minted.insert(id.to_string(), shared);

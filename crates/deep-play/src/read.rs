@@ -79,7 +79,6 @@ pub fn values(
     s: &Session,
     paths: &[String],
     planted: Option<&str>,
-    rows_shown: &mut deep_canvas_motion::rows::Shown,
 ) -> Value {
     #[cfg(not(feature = "physics"))]
     let _ = planted;
@@ -89,7 +88,7 @@ pub fn values(
             .get_or_init(|| driven_values(sched, s, s.document()?))
             .as_ref()
     };
-    let mut read = |p: &String| {
+    let read = |p: &String| {
         #[cfg(feature = "physics")]
         if planted == Some("replay_reads_world_at_parent_time") {
             if let Some(v) = s.document().and_then(|d| world_at_parent_time(d, p, s.t())) {
@@ -132,11 +131,6 @@ pub fn values(
             let doc = shown().unwrap_or(doc);
             readout_text(doc, id, template.as_str()?).map(Value::String)
         };
-        let rows = || {
-            let program = program_of(sched, s)?;
-            let params = deep_canvas_motion::rows::shown_params(&program, id, s.t(), rows_shown)?;
-            at_field(&params, field.strip_prefix("params/")?).cloned()
-        };
         #[cfg(feature = "vector")]
         let formula_parts = || {
             let fields = crate::drawing::fields_of(sched, s, id)?;
@@ -152,7 +146,6 @@ pub fn values(
             .map(|(v, _)| v)
             .or_else(|| (field == "parts").then(formula_parts).flatten())
             .or_else(drawn)
-            .or_else(rows)
             .or_else(|| (field == "path").then(outline).flatten())
             .or_else(|| (field == "params/text").then(readout).flatten())
     };

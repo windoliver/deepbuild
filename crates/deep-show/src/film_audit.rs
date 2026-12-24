@@ -999,7 +999,7 @@ fn frame_of(
     // Solid fills drawn so far, topmost last, in the frame's pixels.
     let mut fills: Vec<([f64; 4], [u8; 3])> = Vec::new();
     let mut out = FrameAt::default();
-    for drawn in d.frame.layers.iter().flat_map(|l| (&l.marks).into_iter()) {
+    for drawn in deep_canvas_marks::fields::own_marks(&d.frame) {
         let alpha: f64 = drawn
             .scopes
             .iter()

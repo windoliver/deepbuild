@@ -167,3 +167,26 @@ fn caption_band_sees_a_recipe_rect_in_the_band() {
     );
     assert_eq!(above["result"], json!("PASS"), "{above}");
 }
+
+#[test]
+fn the_app_is_sent_the_picture_a_recipes_rect_draws_as_the_written_one_does() {
+    let root = root_with_pack("recipe-picture");
+    let board = |item: Value| {
+        json!({"format": 1, "profile": "board", "title": "A recipe's rect", "description": "One rect.",
+            "size": [320, 180], "requires": {"modules": {"marks2d": "^1"}}, "packs": ["acme/reel@1.0.0"],
+            "items": {"r1": item}})
+    };
+    let mut written = instance(50.0).1;
+    written["kind"] = json!("rect@1");
+    written["params"] = json!({"box": [0, 0, 60, 60], "paint": {"fill": {"role": "accent"}}});
+    let picture = |document: Value| {
+        let mut world = common::world(&root.join("evidence"), DOCS[0]);
+        world["world"]["packs"] = json!([{"id": "acme/reel", "dir": root.join("reel-1.0.0")}]);
+        let show = json!({"call": {"call": "deep_show", "session": "s", "doc": DOCS[0], "document": document}});
+        common::canvas(&[world, show]).remove(1)["presented"]["layers"][0]["picture"].take()
+    };
+    let (recipe, written) = (picture(board(instance(50.0).1)), picture(board(written)));
+    let _ = std::fs::remove_dir_all(&root);
+    assert!(written.is_string(), "the written rect has a picture");
+    assert_eq!(recipe, written);
+}

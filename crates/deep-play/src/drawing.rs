@@ -10,7 +10,8 @@ use deep_canvas::document::entries_in;
 use deep_canvas::schedule::core_ops::Fields;
 use deep_canvas::schedule::{Scheduler, Session, Val};
 use deep_canvas_marks::drawn::{self, View};
-use deep_canvas_marks::modules::{Drawing, Run, StatusDrawing};
+use deep_canvas_marks::modules::{Drawing, LookValue, Run, StatusDrawing};
+use deep_canvas_marks::noise_fill::{self, NoiseFill};
 use deep_canvas_marks::scene::Frame;
 use deep_canvas_motion::program::Program;
 use deep_canvas_motion::shots::Plan;
@@ -515,21 +516,27 @@ fn written_vectors(
     frame: &deep_canvas_marks::scene::Frame,
 ) -> Option<deep_canvas_marks::scene::Frame> {
     use deep_canvas::document::elements_in;
+    use deep_canvas_marks::fields::copied;
     use deep_canvas_marks::path::Verb;
     use deep_canvas_marks::scene::{Drawn, Fill, Line, Mark, Rgb};
     use deep_canvas_vector::{lower, svg};
     type Written = (Vec<Verb>, Option<(Rgb, f64)>, Option<(Rgb, f64, f64)>);
-    let mut swap: BTreeMap<&str, Vec<Written>> = BTreeMap::new();
+    let mut swap: BTreeMap<String, Vec<Written>> = BTreeMap::new();
     let mut mix = [0u8; 8];
-    for id in session
-        .values(sched, "vector.paint")
-        .into_iter()
-        .filter_map(|(id, _)| id)
-    {
-        // With motion's edits folded in, as marks2d reads them.
-        let Some(fields) = fields_of(sched, session, id) else {
-            continue;
-        };
+    // With motion's edits folded in, as marks2d reads them.
+    let fields = |id: &str| fields_of(sched, session, id);
+    let painted = session.values(sched, "vector.paint").into_iter();
+    let painted = painted.filter_map(|(id, _)| Some((id?.to_string(), fields(id?)?)));
+    let echoing = entries_in(session.document().and_then(|doc| doc.get("items")))
+        .filter(|(_, item)| item.pointer("/params/echo").is_some());
+    let echoes = echoing.filter_map(|(id, _)| {
+        let copies = fields(id)?.pointer_mut("/params/echoes")?.take();
+        serde_json::from_value::<Map<String, Value>>(copies).ok()
+    });
+    let echoed = echoes
+        .flatten()
+        .filter(|(_, copy)| copy["kind"] == "vector@1");
+    for (id, fields) in painted.chain(echoed) {
         let params = &fields["params"];
         let progress = params
             .pointer("/write_on/progress")
@@ -549,7 +556,7 @@ fn written_vectors(
                 .and_then(Value::as_str)
                 .and_then(|src| svg::import(src.as_bytes(), &classes, svg::Twin::Honest).ok()),
         };
-        let (Some(svg), Ok(colors)) = (svg, lower::colors(id, map)) else {
+        let (Some(svg), Ok(colors)) = (svg, lower::colors(&id, map)) else {
             continue;
         };
         // In the item's own units: marks2d placed its outline at the mark's offset.
@@ -558,7 +565,7 @@ fn written_vectors(
             m.remove("at");
         }
         let mut paths = Vec::new();
-        for (_, part) in lower::lower(id, &local, &svg, &colors, lower::Write::Honest) {
+        for (_, part) in lower::lower(&id, &local, &svg, &colors, lower::Write::Honest) {
             let p = &part["params"];
             let Some(verbs) = p["d"].as_str().and_then(deep_canvas_marks::path::parse) else {
                 continue;
@@ -594,11 +601,12 @@ fn written_vectors(
     for layer in &mut frame.layers {
         fn swapped<'m, 's>(
             m: &'m Drawn,
-            swap: &'s BTreeMap<&str, Vec<Written>>,
+            swap: &'s BTreeMap<String, Vec<Written>>,
         ) -> Option<(&'m String, [f64; 2], &'s Vec<Written>)> {
             match &m.mark {
                 Mark::Path { item, offset, .. } => {
-                    swap.get(item.as_str()).map(|p| (item, *offset, p))
+                    let mut of = std::iter::successors(Some(item.as_str()), |id| copied(id));
+                    of.find_map(|id| swap.get(id)).map(|p| (item, *offset, p))
                 }
                 _ => None,
             }
@@ -709,7 +717,26 @@ pub fn drawing_of(
         size: [side(0), side(1)],
         camera: camera_at(sched, session, program_of, doc),
         evaluated: program_of(sched, session).map(|p| (p, session.t())),
+        noise: noise_fills(sched, session, doc),
     })
+}
+
+fn noise_fills(
+    sched: &Scheduler<'_>,
+    session: &Session,
+    doc: &Value,
+) -> BTreeMap<String, Arc<NoiseFill>> {
+    let look = session.value(sched, "look.palette", None);
+    let look = look.and_then(|v| v.as_typed::<LookValue>());
+    let fill = |id: &str| {
+        let item = fields_of(sched, session, id)?;
+        let path = format!("items/{id}/params");
+        noise_fill::of(&item["params"], &look.as_ref()?.palette, &path)
+    };
+    entries_in(doc.get("items"))
+        .filter(|(_, item)| !item["params"]["paint"]["fill"]["noise"].is_null())
+        .filter_map(|(id, _)| Some((id.clone(), Arc::new(fill(id)?))))
+        .collect()
 }
 
 fn camera_at(

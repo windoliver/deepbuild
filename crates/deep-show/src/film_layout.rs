@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 use deep_canvas::film_layout::{self as layout, Fill, Frame, Input, Limits, Stroke, Text};
 use deep_canvas::schedule::core_ops::Transform;
 use deep_canvas::schedule::Session as DocSession;
+use deep_canvas_marks::fields::{drifting, own_marks};
 use deep_canvas_marks::path::{flatten, Polyline, Verb};
 use deep_canvas_marks::scene::Mark;
 use serde_json::{json, Value};
@@ -155,7 +156,7 @@ impl Hub<'_> {
         };
         let empty = serde_json::Map::new();
         let items = drawn["items"].as_object().unwrap_or(&empty);
-        let morph = morphs(drawn);
+        let (morph, drifting) = (morphs(drawn), drifting(items));
         let planted = self.planted(Planted::LayoutTextByKind);
         let kind_of = |id: &str| -> String {
             let base = id.split('#').next().unwrap_or(id);
@@ -170,6 +171,7 @@ impl Hub<'_> {
             let item = items.get(&base);
             let at = Transform::of(item.and_then(|i| i.get("at")));
             Text {
+                drifts: drifting.contains(&base),
                 id: id.to_string(),
                 item: base.clone(),
                 boxes,
@@ -213,11 +215,7 @@ impl Hub<'_> {
         let mut shaper: Option<deep_text::Shaper> = None;
         let mut order = 0usize;
         let mut first_order: BTreeMap<String, usize> = BTreeMap::new();
-        let marks = drawing
-            .iter()
-            .flat_map(|d| d.frame.layers.iter())
-            .flat_map(|l| (&l.marks).into_iter().cloned().collect::<Vec<_>>());
-        for drawn_mark in marks {
+        for drawn_mark in drawing.iter().flat_map(|d| own_marks(&d.frame)) {
             order += 1;
             let mark = &drawn_mark.mark;
             first_order.entry(base_of(mark.item())).or_insert(order);

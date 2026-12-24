@@ -26,13 +26,18 @@ fn card_over_a_lamp() -> Value {
     }})
 }
 
-fn presented_scene() -> Value {
-    let store = common::Store::new("0687-cues");
+fn presented(store: &common::Store, document: Value) -> Value {
     let mut world = common::world(&store.0, DOC);
     world["world"]["packs"] = common::packs("verbs");
-    let show = json!({"call": {"call": "deep_show", "session": "s", "doc": DOC, "document": card_over_a_lamp()}});
-    let answer = common::canvas(&[world, show]).remove(1);
-    common::scene(&store.0, &answer["presented"])
+    let show =
+        json!({"call": {"call": "deep_show", "session": "s", "doc": DOC, "document": document}});
+    common::canvas(&[world, show]).remove(1)["presented"].take()
+}
+
+fn presented_scene() -> Value {
+    let store = common::Store::new("0687-cues");
+    let presented = presented(&store, card_over_a_lamp());
+    common::scene(&store.0, &presented)
 }
 
 fn opacity_at(doc: &Value, seconds: f64) -> f64 {
@@ -52,5 +57,30 @@ fn the_scene_the_app_draws_hides_a_card_before_its_fade_in_cue_and_shows_it_afte
         [opacity_at(&scene, 0.5), opacity_at(&scene, 4.0)],
         [0.0, 1.0],
         "the card's opacity at 0.5 s and 4 s in the scene the app draws"
+    );
+}
+
+#[test]
+fn the_picture_the_app_is_sent_of_a_flat_document_leaves_out_a_card_before_its_fade_in_cue() {
+    let store = common::Store::new("0687-flat-cues");
+    let mut faded = card_over_a_lamp();
+    faded["camera"].take();
+    faded["requires"] = json!({"modules": {"motion": "^1", "marks2d": "^1"}});
+    let items = faded["items"].as_object_mut().expect("the items");
+    items.retain(|id, _| ["card", "story"].contains(&id.as_str()));
+    faded
+        .as_object_mut()
+        .expect("an object")
+        .retain(|_, v| !v.is_null());
+    let mut bare = faded.clone();
+    bare["items"] = json!({});
+    let [faded, bare] = [faded, bare].map(|document| {
+        let presented = presented(&store, document);
+        presented["layers"][0]["picture"].clone()
+    });
+    assert!(bare.is_string(), "a document without items has a picture");
+    assert_eq!(
+        faded, bare,
+        "at 0 s the card isn't in the picture the app draws"
     );
 }

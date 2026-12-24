@@ -12,8 +12,12 @@ impl Hub<'_> {
             None => return json!({"outcome": "refused", "code": "no_revision"}),
         };
         // #409: what the hub's own frames draw, each recipe instance's derived items in its place.
-        let (form, _) = self.drawing_form(&doc);
+        let form = self.export_form(&doc);
         self.export_doc(job, form)
+    }
+
+    pub(crate) fn export_form(&self, doc: &Value) -> Value {
+        self.arranged_anew(self.drawing_form(doc).0)
     }
 
     /// [`Hub::export_run`] of a given document, under `job.doc` as its ID.

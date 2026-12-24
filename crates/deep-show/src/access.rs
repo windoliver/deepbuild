@@ -52,7 +52,7 @@ impl Hub<'_> {
                 .entry(rev)
                 .or_insert_with(|| {
                     // #504: the revision played, so a readout shows what the input track moved.
-                    let d = self.played(&doc, &self.revision(&doc, rev)?);
+                    let d = (self.played(&doc, &self.revision(&doc, rev)?)).into_owned();
                     let p = d.as_object().and_then(|m| Program::compile(m).ok());
                     Some((d, p))
                 })

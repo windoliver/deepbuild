@@ -6,6 +6,8 @@
 //! output with a `to` path becomes a channel on that path, keyed at every frame from the bake, so
 //! the scene's item moves as the body does and seeking equals playing.
 
+use std::borrow::Cow;
+
 use deep_canvas::document::{elements_in, entries_in, Issue};
 use deep_canvas::registry::Module;
 use deep_canvas::schedule::CarriedState;
@@ -812,33 +814,26 @@ impl Hub<'_> {
         out
     }
 
-    pub(crate) fn adds_outputs(&self, doc: &str) -> bool {
-        let held = |f: &Value| OUTPUTS.iter().any(|key| f.get(key).is_some());
-        self.forms.get(doc).is_some_and(held)
-    }
-
     /// #2293: `document` with what its worlds and programs put in the form `doc`'s session loads:
     /// what a 3D frame or a 3D mode draws, so each item stands where the session's frame at the
     /// same time puts it, as `eval` reads it.
-    pub(crate) fn with_outputs(&self, doc: &str, document: &Value) -> Value {
+    pub(crate) fn with_outputs<'d>(&self, doc: &str, document: &'d Value) -> Cow<'d, Value> {
         with_outputs_of(self.forms.get(doc), document)
     }
 
     pub(crate) fn with_own_outputs(&self, doc: &str, document: &Value) -> Value {
-        let mut form = self.drawn_of(document).0;
-        let track = self.track_json(doc);
-        if !track.is_empty() {
-            form["track"] = track.into();
-        }
-        with_outputs_of(self.baked_once(&form).as_ref(), document)
+        let own = self.own_form(doc, document);
+        let expanded = self.expanded(document);
+        self.arranged_anew(with_outputs_of(Some(&own), &expanded).into_owned())
     }
 }
 
-fn with_outputs_of(form: Option<&Value>, document: &Value) -> Value {
-    let mut out = document.clone();
+fn with_outputs_of<'d>(form: Option<&Value>, document: &'d Value) -> Cow<'d, Value> {
+    let mut out = Cow::Borrowed(document);
     for key in OUTPUTS {
-        if let (Some(held), Some(map)) = (form.and_then(|f| f.get(key)), out.as_object_mut()) {
-            map.insert(key.into(), held.clone());
+        let held = form.and_then(|f| f.get(key));
+        if let Some(held) = held.filter(|held| document.get(key) != Some(*held)) {
+            out.to_mut()[key] = held.clone();
         }
     }
     out

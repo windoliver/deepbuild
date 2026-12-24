@@ -3750,12 +3750,12 @@ fn text_head(id: &str, item: &Value, ty: &Type) -> Result<Option<[f64; 2]>, Refu
 }
 
 /// An item's place in its layer's draw order (#160): by z, then by the tree, each level as its
-/// draw-order band (back 0, body 1, front 2), its order key and its ID. A prefix sorts first, so a
-/// group's own marks draw under its children's.
+/// draw-order band (back 0, body 1, front 2), its order key, its ID and an echo's copy by its
+/// number. A prefix sorts first, so a group's own marks draw under its children's.
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Rank {
     pub z: f64,
-    pub chain: Vec<(u8, String, String)>,
+    pub chain: Vec<(u8, String, String, i8)>,
 }
 
 impl Eq for Rank {}
@@ -3778,7 +3778,7 @@ impl Rank {
     /// The rank just past every child of this one.
     fn after_children(&self) -> Rank {
         let mut chain = self.chain.clone();
-        chain.push((3, String::new(), String::new()));
+        chain.push((3, String::new(), String::new(), 0));
         Rank { z: self.z, chain }
     }
 }
@@ -3865,22 +3865,22 @@ fn rank_of(items: &Map<String, Value>, id: &str, item: &Value) -> Rank {
     let node = |i: &str, it: &Value| {
         let order = it.get("order").and_then(Value::as_str).unwrap_or("");
         // #467: a `sort: y` group's child orders first by its sort anchor's y at t.
-        let order = match foot_key(items, i, it) {
-            Some(key) => format!("{key}\u{1}{order}"),
-            None => order.to_string(),
-        };
-        (band_of(it), order, i.to_string())
+        let foot = foot_key(items, i, it);
+        let order = foot.map_or(order.to_string(), |y| format!("{y}\u{1}{order}"));
+        let (of, nth) = crate::fields::stack_key(i);
+        (band_of(it), order, of, nth)
     };
-    let mut z = z_of(item);
+    let mut unit = None;
     let mut chain = Vec::new();
     for a in ancestors(items, id) {
         let Some(it) = items.get(&a) else { continue };
-        if isolated(it) && chain.iter().all(|(_, _, i)| !isolated(&items[i])) {
-            z = z_of(it);
+        if isolated(it) {
+            unit.get_or_insert_with(|| z_of(it));
         }
         chain.push(node(&a, it));
     }
     chain.push(node(id, item));
+    let z = unit.unwrap_or_else(|| z_of(item));
     Rank { z, chain }
 }
 

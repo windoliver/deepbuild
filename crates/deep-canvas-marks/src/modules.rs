@@ -103,8 +103,8 @@ mod item;
 mod look_tokens;
 mod runs;
 use decimation::{decimate, decimate_drops_last, decimated_board, is_line_series};
-pub(crate) use item::item_as_written;
 pub use item::item_json;
+pub(crate) use item::{item_as_written, of_items};
 
 /// The text module's shapers: a fixed count, never one taken from the machine, so texts shaping
 /// on several of the scheduler's threads don't wait on one (#857). Each holds only the bundled
@@ -1646,24 +1646,14 @@ pub(crate) fn frame(v: &mut View<'_>) -> Result<(), OpError> {
             placed.push((id, p));
         }
     }
-    let mut bound = BTreeMap::new();
-    for (id, s) in v.every("text.counter")? {
-        if let Some(shown) = s.as_typed::<Option<Shown>>().and_then(|s| (*s).clone()) {
-            bound.insert(id.to_string(), shown);
-        }
-    }
-    let mut runs = BTreeMap::new();
-    for (id, r) in v.every("text.run")? {
-        if let Some(run) = r.as_typed::<Run>() {
-            runs.insert(id.to_string(), run);
-        }
-    }
-    let mut animated = BTreeMap::new();
-    for (id, a) in v.every("text.animated")? {
-        if let Some(units) = a.as_typed::<Vec<crate::animated::Unit>>() {
-            animated.insert(id.to_string(), (*units).clone());
-        }
-    }
+    crate::fields::spread(&mut items).map_err(refused)?;
+    let mut bound = of_items(v, "text.counter", &items, |s| {
+        (*s.as_typed::<Option<Shown>>()?).clone()
+    })?;
+    let runs = of_items(v, "text.run", &items, |r| r.as_typed::<Run>())?;
+    let animated = of_items(v, "text.animated", &items, |a| {
+        Some((*a.as_typed::<Vec<crate::animated::Unit>>()?).clone())
+    })?;
     let look = v
         .typed::<LookValue>("look.palette")?
         .ok_or_else(|| OpError::new("input_missing", "look"))?;
@@ -1705,10 +1695,9 @@ pub(crate) fn frame(v: &mut View<'_>) -> Result<(), OpError> {
         ),
         // A paint spanning boxes reads every item's: the frame builds them all.
         None => {
-            let all: Map<String, Value> = fields
-                .iter()
-                .map(|(id, f)| (id.to_string(), built(id, f)))
-                .collect();
+            let built = fields.iter().map(|(id, f)| (id.to_string(), built(id, f)));
+            let mut all: Map<String, Value> = built.collect();
+            crate::fields::spread(&mut all).map_err(refused)?;
             let frame = scene::frame_with(
                 doc,
                 &all,

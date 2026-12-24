@@ -22,14 +22,15 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use deep_canvas::document::{
-    apply_ops, canonical_in, check_packed, check_sized, entries_in, pack_kinds, recheck_with,
-    rollback, store_migrations, touched_in, Issue, Notice, Packs, Patched, Referrers, Writing,
-    ID_MAPS,
+    apply_ops, canonical_in, check_packed, check_sized, entries_in, expands, keeps_written_order,
+    pack_kinds, recheck_with, rollback, store_migrations, touched_in, Expansion, Issue, Notice,
+    Packs, Patched, Referrers, Writing, ID_MAPS,
 };
 use deep_canvas::grammar::{Path as FieldPath, Section};
 use deep_canvas::kinds::{lookup, registry, Lookup};
 use deep_canvas::refs::Name;
 use deep_canvas::registry::Sealed;
+use deep_canvas::schedule::written_alike;
 use deep_canvas::show::{
     inline_count, order_issues, truncated, unreadable_handles, whole_diff_by, Writer, WriterKind,
 };
@@ -460,53 +461,82 @@ pub fn carried(issues: &[Issue], last: &[Issue], planted: Option<Planted>) -> Ve
 /// slot (Writer layer: no other writer's channel, placement, driver, control or bound value
 /// writes your item).
 pub fn foreign_writes(doc: &Value, owners: &Owners, layer: &str) -> Vec<Issue> {
-    let layer_of = |id: &str| {
-        doc.get("items")
-            .and_then(|i| i.get(id))
-            .and_then(|i| i.get("layer"))
-            .and_then(Value::as_str)
-            .map(str::to_string)
-    };
     let mut out = Vec::new();
-    for ((map, id), owner) in owners {
-        if owner != layer {
-            continue;
-        }
-        let Some(entry) = doc.get(map.as_str()).and_then(|m| m.get(id)) else {
+    for ((map, id), _) in owners.iter().filter(|(_, owner)| *owner == layer) {
+        let Some(entry) = doc.get(map).and_then(|m| m.get(id)) else {
             continue;
         };
-        let mut targets: Vec<(String, String)> = Vec::new();
-        if let Some(text) = entry.get("target").and_then(Value::as_str) {
-            if let Ok(path) = FieldPath::parse(text) {
-                if path.section() == Section::Items {
-                    targets.push((path.id().as_str().to_string(), format!("{map}/{id}/target")));
-                }
-            }
-        }
-        if let Some(Value::Object(slots)) = entry.get("slots").filter(|_| map == "placements") {
-            for (slot, item) in slots {
-                if let Some(item) = item.as_str() {
-                    targets.push((item.to_string(), format!("{map}/{id}/slots/{slot}")));
-                }
-            }
-        }
-        for (item, path) in targets {
-            if layer_of(&item).is_some_and(|l| l != layer) {
-                out.push(Issue::error(
-                    "not_your_layer",
-                    id,
-                    path,
-                    json!(item),
-                    "this entry writes a path of an item in another writer's layer",
-                ));
-            }
-        }
+        let written = written_by(map, id, entry).into_iter();
+        let foreign = written.filter(|(item, _)| layer_at(doc, item).is_some_and(|l| l != layer));
+        out.extend(foreign.map(|write| not_yours(id, write)));
     }
     out
 }
 
+pub fn foreign_expansions(
+    doc: &Value,
+    last: Option<&Vec<Expansion>>,
+    now: &[Expansion],
+    layer: &str,
+) -> Vec<Issue> {
+    let of = |e: &Expansion| {
+        let mine = instance_of(doc, &e.instance).filter(|id| layer_at(doc, id) == Some(layer));
+        let sections = e.sections.iter().filter(|_| mine.is_some());
+        let entries = sections.flat_map(|(map, entries)| {
+            entries_in(Some(entries)).flat_map(|(id, entry)| written_by(map, id, entry))
+        });
+        let theirs = |item: &str| layer_at(doc, instance_of(doc, item)?).filter(|l| *l != layer);
+        let foreign = entries.filter(|(item, _)| theirs(item).is_some());
+        let issues = foreign.map(|write| not_yours(mine.unwrap_or_default(), write));
+        issues.collect::<Vec<_>>()
+    };
+    let mut found: Vec<Issue> = now.iter().flat_map(of).collect();
+    if !found.is_empty() {
+        let had: Vec<Issue> = last.into_iter().flatten().flat_map(of).collect();
+        found.retain(|issue| !had.contains(issue));
+    }
+    found
+}
+
+fn layer_at<'d>(doc: &'d Value, id: &str) -> Option<&'d str> {
+    doc.get("items")?.get(id)?.get("layer")?.as_str()
+}
+
+fn instance_of<'i>(doc: &Value, id: &'i str) -> Option<&'i str> {
+    let mut within = std::iter::successors(Some(id), |id| Some(id.rsplit_once('.')?.0));
+    within.find(|id| doc["items"].get(id).is_some())
+}
+
+fn written_by(map: &str, id: &str, entry: &Value) -> Vec<(String, String)> {
+    let mut written = Vec::new();
+    if let Some(text) = entry.get("target").and_then(Value::as_str) {
+        if let Ok(path) = FieldPath::parse(text) {
+            if path.section() == Section::Items {
+                written.push((path.id().as_str().to_string(), format!("{map}/{id}/target")));
+            }
+        }
+    }
+    if let Some(Value::Object(slots)) = entry.get("slots").filter(|_| map == "placements") {
+        for (slot, item) in slots {
+            if let Some(item) = item.as_str() {
+                written.push((item.to_string(), format!("{map}/{id}/slots/{slot}")));
+            }
+        }
+    }
+    written
+}
+
+fn not_yours(id: &str, (item, path): (String, String)) -> Issue {
+    let what = "this entry writes a path of an item in another writer's layer";
+    Issue::error("not_your_layer", id, path, json!(item), what)
+}
+
+pub(crate) fn rewritten(was: &Value, now: &Value, sealed: &Sealed) -> bool {
+    keeps_written_order(sealed.kinds_ref(), now) && !written_alike(was, now)
+}
+
 /// The IDs whose items or entries differ between two documents.
-pub fn changed_between(a: &Value, b: &Value) -> BTreeSet<String> {
+pub fn changed_between(a: &Value, b: &Value, sealed: &Sealed) -> BTreeSet<String> {
     let mut out = BTreeSet::new();
     for map in std::iter::once("items").chain(ID_MAPS.iter().copied()) {
         let (ma, mb) = (a[map].as_object(), b[map].as_object());
@@ -516,7 +546,9 @@ pub fn changed_between(a: &Value, b: &Value) -> BTreeSet<String> {
             .chain(mb.into_iter().flat_map(|m| m.keys()))
             .collect();
         for id in ids {
-            if ma.and_then(|m| m.get(id)) != mb.and_then(|m| m.get(id)) {
+            let (was, now) = (ma.and_then(|m| m.get(id)), mb.and_then(|m| m.get(id)));
+            let reordered = |(was, now)| map == "items" && rewritten(was, now, sealed);
+            if was != now || was.zip(now).is_some_and(reordered) {
                 out.insert(id.clone());
             }
         }
@@ -846,7 +878,7 @@ fn marks_check(
     let flat = minted || three;
     let draws_kind = |item: &Value| {
         let kind = item["kind"].as_str().unwrap_or_default();
-        knows(kind) && (!flat || scene::KINDS.contains(&kind))
+        knows(kind) && !expands::expanded(sealed, kind) && (!flat || scene::KINDS.contains(&kind))
     };
     let mut context = referenced(doc);
     let named = |item: &Value, out: &mut BTreeSet<String>| {
@@ -1009,6 +1041,7 @@ fn drop_owned(doc: &mut Value, owners: &mut Owners, layer: &str) {
 /// instead.
 fn restore(
     shared: &mut Shared,
+    expansions: &mut Vec<Expansion>,
     state: &Path,
     sealed: &Sealed,
     packs: &Packs,
@@ -1063,7 +1096,7 @@ fn restore(
             );
             return shared.stop(issue);
         }
-        let changed = changed_between(&prev, &shared.doc);
+        let changed = changed_between(&prev, &shared.doc, sealed);
         let before: BTreeMap<String, Option<Value>> = changed
             .iter()
             .filter(|id| prev["items"].get(*id).is_some() || shared.doc["items"].get(*id).is_some())
@@ -1071,6 +1104,7 @@ fn restore(
             .collect();
         let paths = paths_of(&before, &shared.doc);
         let checked = check_packed(&shared.doc, sealed, packs);
+        *expansions = checked.expansions;
         shared.revs.push(Rev {
             rev: next_rev,
             base_rev: rev,

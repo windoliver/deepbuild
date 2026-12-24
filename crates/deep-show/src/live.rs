@@ -306,7 +306,7 @@ pub fn show(hub: &mut Hub<'_>) -> Value {
         if let Some(t) = revision["title"].as_str() {
             title = t.to_string();
         }
-        let drawable = crate::shared::drawable(&revision);
+        let drawable = crate::shared::drawable(&hub.expanded(&revision));
         let Ok(drawn) = hub.renderer.prepare(
             drawable.as_object().expect("a document is an object"),
             0,

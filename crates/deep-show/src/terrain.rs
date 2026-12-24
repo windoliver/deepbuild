@@ -9,6 +9,7 @@
 //! answers `drawn` from the solids a frame at `t` draws of it, lowered about the paths its items
 //! took; `physics` and `pick` read its samples as built, whatever its tracks.
 
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use deep_canvas::camera::three;
@@ -87,8 +88,7 @@ impl Hub<'_> {
     /// frame then, its worlds' outputs and its logic's arrays among it, under the scenario's
     /// planted program; or the frame's refusal.
     fn drawn_at(&self, doc: &str, rev: &Value, item: &str, t: i64) -> Result<Drawn, Value> {
-        let shown = self.shown_at(doc, &self.with_outputs(doc, rev), t);
-        let form = self.arranged(doc, shown);
+        let form = self.frame_3d(doc, Cow::Borrowed(rev), t);
         let planted = self.scenario.module_planted.as_deref();
         let sealed = &self.startup.sealed;
         let scene = crate::scene3d::scene_at(&form, t, &self.look.light, sealed, planted)

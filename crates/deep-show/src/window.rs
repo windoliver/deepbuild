@@ -385,24 +385,32 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
             keyed.push((CARD_ORDER.into(), Entry::Card));
             continue;
         };
+        let alone = |r: &crate::hub::Row| r.doc["layers"].as_object().is_none_or(|l| l.len() < 2);
         // A shared document draws one band row per writer layer: that layer's items that draw.
-        let stamped = match hub.shown(doc) {
-            Some(k) => {
-                let mut shown = crate::shared::drawable(&hub.shared[doc].at(k).0);
-                if let Some(Value::Object(items)) = shown.get_mut("items") {
-                    items.retain(|_, i| i["layer"].as_str() == Some(row.layer.as_str()));
-                }
-                shown.as_object().expect("a document is an object").clone()
+        let of_layer = |document: &Value| {
+            let mut own = crate::shared::drawable(document);
+            if let Some(Value::Object(items)) = own.get_mut("items") {
+                items.retain(|_, i| i["layer"].as_str() == Some(row.layer.as_str()));
             }
+            own
+        };
+        let stamped = match hub.shown(doc) {
+            Some(k) => of_layer(&hub.expanded(&hub.shared[doc].at(k).0)),
             None => {
                 let current = hub
                     .current(doc)
                     .expect("a layer on screen has a current revision");
-                let placed = hub.arranged(doc, current.doc.as_ref().clone());
-                let mut own = crate::hub::presented::only_layer(&placed, &row.layer).into_owned();
-                crate::packs::lengths_as_drawn(&mut own);
-                own.as_object().expect("a revision is an object").clone()
+                let expanded = hub.expanded(&current.doc);
+                let mut placed = hub.arranged(doc, &expanded).into_owned();
+                match alone(current) {
+                    true => crate::packs::lengths_as_drawn(&mut placed),
+                    false => placed = of_layer(&placed),
+                }
+                placed
             }
+        };
+        let Value::Object(stamped) = stamped else {
+            unreachable!("a document is an object")
         };
         let panel_id = hub.scenario.docs[doc].clone();
         let panel = hub
@@ -421,7 +429,6 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
         let size = crate::snapshot::px([panel[2] * scale, panel[3] * scale]);
         // A document a session holds draws from it at `t` (its tables and vectors inlined, #1162);
         // one of several writers' layers draws as a shared document's does.
-        let alone = |r: &crate::hub::Row| r.doc["layers"].as_object().is_none_or(|l| l.len() < 2);
         let session_drawn = if hub.shown(doc).is_none() && hub.current(doc).is_some_and(alone) {
             hub.window_drawn(doc, &panel_id, t)
         } else {
@@ -459,10 +466,10 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
                 return refused("unsupported_platform");
             }
             // #1729: its assets and maps from the evidence store, as render-back reads them.
-            let mut live = match current {
-                true => hub.with_outputs(doc, &Value::Object(stamped.clone())),
-                false => Value::Object(stamped.clone()),
-            };
+            let mut live = Value::Object(stamped.clone());
+            if current {
+                live = hub.with_outputs(doc, &live).into_owned();
+            }
             hub.settle_camera(&panel_id, t);
             let viewed = hub.scopes.get(&panel_id).filter(|s| s.scope.moved());
             if let Some(pose) = viewed.map(|s| s.scope.pose()) {
@@ -505,7 +512,7 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
                         let form = (!as_session)
                             .then(|| hub.window_form(doc, &panel_id, t))
                             .flatten()
-                            .map(|(form, _)| hub.with_outputs(doc, &form));
+                            .map(|(form, _)| hub.with_outputs(doc, &form).into_owned());
                         let own = form.and_then(|f| hub.items2d(&f, t).ok().flatten());
                         let over = match as_session {
                             true => session_drawn.as_ref(),

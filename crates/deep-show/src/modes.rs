@@ -6,6 +6,8 @@
 //! draws the current revision and mints none; it draws offscreen, never on a live view. Nothing a
 //! mode returns feeds a check or counts as evidence: its snapshot is held as display only.
 
+use std::borrow::Cow;
+
 use deep_canvas::camera::{add, cross, dot, normalize, scale as mul, sub};
 use deep_canvas::document::entries_in;
 use deep_canvas::schedule::core_ops::{Fields, Transform};
@@ -279,7 +281,7 @@ impl Hub<'_> {
                 Err(refusal) => return refusal,
             }
         } else if three {
-            let placed = self.arranged(&show.doc, self.with_outputs(&show.doc, &revision.drawn));
+            let placed = self.frame_3d(&show.doc, Cow::Borrowed(&revision.drawn), show.t);
             match self.mode_3d(show, args, &placed, &mut reply) {
                 Ok(rows) => rows,
                 Err(refusal) => return refusal,

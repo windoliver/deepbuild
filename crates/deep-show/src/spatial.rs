@@ -6,6 +6,7 @@
 
 use deep_canvas::document::entries_in;
 use deep_canvas_marks::atlas::AtlasCell;
+use deep_canvas_marks::fields::own_marks;
 use deep_canvas_marks::scene::Mark;
 use deep_canvas_scene3d::spatial::{Index, Plants, Query};
 use serde_json::{json, Map, Value};
@@ -156,16 +157,13 @@ impl Hub<'_> {
         let Some(painted) = crate::frames::drawing_of(&self.sched, &session) else {
             return Vec::new();
         };
-        let marks = painted
-            .drawing
-            .iter()
-            .flat_map(|d| d.frame.layers.iter().flat_map(|l| &l.marks));
+        let frames = painted.drawing.iter().map(|d| &d.frame);
+        let marks: Vec<_> = frames.flat_map(own_marks).collect();
         let rowed = |item: &str| {
             item.split_once('#')
                 .is_some_and(|(set, _)| sets.iter().any(|s| s == set))
         };
-        let mut rows: Vec<(usize, RowBox)> = marks
-            .clone()
+        let mut rows: Vec<(usize, RowBox)> = (marks.iter())
             .filter(|d| rowed(d.mark.item()))
             .enumerate()
             .filter_map(|(place, d)| {
@@ -196,7 +194,7 @@ impl Hub<'_> {
             })
             .collect();
         for (set, regions) in self.region_rows(&doc, &session, t, at) {
-            let under = marks.clone().take_while(|d| d.mark.item() != set);
+            let under = marks.iter().take_while(|d| d.mark.item() != set);
             let place = under.filter(|d| rowed(d.mark.item())).count();
             let from = rows.partition_point(|(k, _)| *k < place);
             rows.splice(from..from, regions.into_iter().map(|row| (place, row)));

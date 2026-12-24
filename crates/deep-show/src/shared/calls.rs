@@ -25,10 +25,12 @@ impl Hub<'_> {
             if let Some(found) = self.admission_issues(id, &doc) {
                 issues.extend(found);
             }
+            let mut expansions = checked.expansions;
             let mut shared = Shared::open(id, doc, issues, checked.notices);
             if let Some(state) = &self.scenario.state {
                 restore(
                     &mut shared,
+                    &mut expansions,
                     state,
                     &self.startup.sealed,
                     &self.packs,
@@ -36,6 +38,7 @@ impl Hub<'_> {
                 );
             }
             shared.find_older();
+            self.expansions.insert(id.clone(), expansions);
             self.shared.insert(id.clone(), shared);
         }
         self.open_recorded();
@@ -487,7 +490,8 @@ impl Hub<'_> {
         let envelope =
             added.is_some() || removed_entries.is_some() || patched.packs_before.is_some();
         let commits = self.scenario.planted == Some(Planted::NoOpCommits);
-        if undoing.is_none() && !envelope && !commits && keys_unchanged(&patched, &shared.doc) {
+        let same = keys_unchanged(&patched, &shared.doc, &self.startup.sealed);
+        if undoing.is_none() && !envelope && !commits && same {
             take_back(shared, &patched);
             return Outcome::NoChange;
         }
@@ -568,6 +572,9 @@ impl Hub<'_> {
             None => issues,
         };
         issues.extend(transfers);
+        let (had, now) = (self.expansions.get(&call.doc), expansions.as_deref());
+        let now = now.unwrap_or_default();
+        issues.extend(foreign_expansions(&shared.doc, had, now, &layer));
         // An undo may put back an issue the revision it undoes was made on already held.
         let mut allowed = (*last).clone();
         if let Some(t) = undoing.filter(|t| *t > 0) {
@@ -1074,7 +1081,7 @@ impl Hub<'_> {
                 None
             }
         };
-        let changed = changed_between(was_doc, &doc);
+        let changed = changed_between(was_doc, &doc, &self.startup.sealed);
         let started = Instant::now();
         let result = check_packed(&doc, &self.startup.sealed, &self.packs);
         let check_ms = started.elapsed().as_secs_f64() * 1000.0;
@@ -1104,6 +1111,8 @@ impl Hub<'_> {
             .collect();
         name_referrers(&mut issues, &doc, &removed, &self.startup.sealed, planted);
         issues.extend(foreign_writes(&doc, &owners, &layer));
+        let had = self.expansions.get(&show.doc);
+        issues.extend(foreign_expansions(&doc, had, &result.expansions, &layer));
         let mine = |id: &String| {
             ["bound_values", "status_bindings"]
                 .iter()
@@ -1117,27 +1126,21 @@ impl Hub<'_> {
         // with its 2D items over its 3D frame (#1722).
         let three = deep_canvas_scene3d::scene::has_3d(&doc);
         let fit = !issues.iter().any(|i| i.severity == "error" && !i.carried);
-        if three && fit {
-            match self.items2d(&doc, show.t) {
+        let shown = fit.then(|| self.frame_anew(&show.doc, &doc, three, show.t));
+        if let Some(shown) = &shown {
+            // #499: a video image item draws its frame at the revision's time.
+            self.renderer.videos = self.videos_at(shown, show.t, false).1;
+            let videos = self.renderer.videos.clone();
+            let flat = match three {
+                true => self.items2d(shown, show.t),
+                false => (self.drawn_in(shown, &self.look, show.t, videos)).map(Some),
+            };
+            match flat {
                 Ok(d) => drawn = d,
                 Err(Unfit { code, path }) => issues.push(unfit_issue(code, path)),
             }
-            crate::over3d::unpin(drawn.as_mut(), &doc);
-        } else if fit {
-            // Each recipe instance's derived items draw in its place (#306).
-            let shown = drawable(&crate::packs::drawn(&doc, &result.expansions));
-            // #499: a video image item draws its frame at the revision's time.
-            let (_, pictures) = self.videos_at(&shown, show.t, false);
-            self.renderer.videos = pictures;
-            match self.renderer.prepare(
-                shown.as_object().expect("a document is an object"),
-                show.t,
-                &self.look,
-                &self.record(),
-                &self.scenario.evidence,
-            ) {
-                Ok(d) => drawn = Some(d),
-                Err(Unfit { code, path }) => issues.push(unfit_issue(code, path)),
+            if three {
+                crate::over3d::unpin(drawn.as_mut(), shown);
             }
         }
         reply.insert("rev".into(), json!(cur));
@@ -1217,8 +1220,8 @@ impl Hub<'_> {
             diff_reply(diff, &mut reply);
         }
         let visible = panel.visible;
-        if three && visible && show.include.iter().any(|i| matches!(i, Include::Pixels)) {
-            let shown = self.shared[&show.doc].doc.clone();
+        let pixels = show.include.iter().any(|i| matches!(i, Include::Pixels));
+        if let Some(shown) = shown.filter(|_| three && visible && pixels) {
             self.pending3d = Some(self.draw3d(&shown, show.t, show.size));
             self.pending_light = self.light3d(&shown, show.t, show.size);
         }

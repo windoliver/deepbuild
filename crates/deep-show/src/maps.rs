@@ -6,10 +6,12 @@
 //! read from that file; a material's map whose image isn't in the store is answered
 //! `asset_missing` at its field.
 
-use std::collections::BTreeMap;
+use std::borrow::Cow;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use deep_canvas::document::packs::resolve;
+use deep_canvas::document::{entries_in, expands};
 use deep_canvas_effects::particles::spec::Refusal;
 use deep_canvas_motion::program::Program;
 use deep_canvas_scene3d::light::{map_field, map_uses, MapUse, Texels, DECODED_CAP};
@@ -50,23 +52,23 @@ fn drawn_refusal(r: Value) -> Unfit {
 }
 
 impl Hub<'_> {
-    /// #1719: `doc` with each recipe instance's derived items in its place (#306), as its 2D frames
-    /// and `deep-gpu`'s view draw it; `None` for one with no instance left to expand.
-    pub(crate) fn expanded3d(&self, doc: &Value) -> Option<Value> {
+    /// #1719: `doc` as its frames and `deep-gpu`'s view draw it, what each recipe instance, cue
+    /// list and animation layer expands to in its place (#306); itself with none left to expand.
+    pub(crate) fn expanded<'d>(&self, doc: &'d Value) -> Cow<'d, Value> {
+        let items = || entries_in(doc.get("items")).map(|(_, item)| item);
+        let kinds: BTreeSet<&str> = items().filter_map(|i| i["kind"].as_str()).collect();
         let resolved = resolve(doc, &self.packs, None, &mut Vec::new());
-        let items = doc.get("items")?.as_object()?;
-        let mut kinds = items.values().filter_map(|i| i["kind"].as_str());
-        let derives = kinds.any(|k| resolved.recipe(k).is_some());
-        let printed = items.values().any(deep_canvas::page::is_page);
-        (derives || printed).then(|| self.drawing_form(doc).0)
+        let sealed = &self.startup.sealed;
+        let expands = |k: &&str| resolved.recipe(k).is_some() || expands::expanded(sealed, k);
+        match kinds.iter().any(expands) || items().any(deep_canvas::page::is_page) {
+            true => Cow::Owned(self.drawing_form(doc).0),
+            false => Cow::Borrowed(doc),
+        }
     }
 
     pub(crate) fn draws_3d(&self, doc: &Value) -> bool {
         let in_3d = crate::geometry::popup::draws_3d;
-        in_3d(doc)
-            || self
-                .expanded3d(doc)
-                .is_some_and(|expanded| in_3d(&expanded))
+        in_3d(doc) || in_3d(&self.expanded(doc))
     }
 
     /// `doc` at `t` on a frame of `size`, evaluated with its assets, its maps' texels and its
@@ -131,8 +133,9 @@ impl Hub<'_> {
         let skips = self.scenario.planted == Some(crate::hub::Planted::SkipsMissingMeshAsset);
         let skipped = skips.then(|| skip_missing_meshes(doc, &evidence));
         let doc = skipped.as_ref().unwrap_or(doc);
-        let expanded = self.expanded3d(doc);
-        let doc = expanded.as_ref().unwrap_or(doc);
+        let expanded = self.expanded(doc);
+        let whole = matches!(expanded, Cow::Borrowed(_));
+        let doc = &*expanded;
         let unread = deep_canvas_marks::data::geo::unread;
         let mut shaped = (doc.as_object().is_some_and(unread)).then(|| doc.clone());
         if let Some(form) = &mut shaped {
@@ -141,8 +144,8 @@ impl Hub<'_> {
         let doc = shaped.as_ref().unwrap_or(doc);
         let stood = crate::geometry::popup::lowered(doc, t);
         let doc = stood.as_ref().unwrap_or(doc);
-        let unchanged = [&kept, &skipped, &expanded, &shaped, &stood];
-        let unchanged = unchanged.iter().all(|form| form.is_none());
+        let unchanged = [&kept, &skipped, &shaped, &stood];
+        let unchanged = whole && unchanged.iter().all(|form| form.is_none());
         let held = held.filter(|_| unchanged);
         let read = move |sha: &str| crate::evidence::read(&evidence, sha);
         let dressed = self.look3(doc)?;

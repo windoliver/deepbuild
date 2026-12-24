@@ -758,6 +758,7 @@ impl CanvasSide {
         let scale = display_scale(&mut call);
         if call.get("call").and_then(Value::as_str) == Some("presented") {
             let doc = call.get("doc").and_then(Value::as_str);
+            doc.into_iter().for_each(|doc| hub.wake_panel(doc));
             let presented = doc.and_then(|doc| hub.presented_revision(doc, scale));
             let presented = presented.map(|p| self.answered_layers.only_changed(p));
             let held = self.calls.count();
@@ -994,7 +995,7 @@ impl hub::Hub<'_> {
             forms: self.forms,
             loads: BTreeMap::new(),
             compares: self.compares,
-            layer_pictures: self.layer_pictures,
+            pictures: self.pictures.on(&startup.sealed),
             programs: self.programs,
             sessions: self.sessions,
             clips: self.clips,

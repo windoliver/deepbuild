@@ -1273,7 +1273,7 @@ pub mod mapped;
 mod other;
 pub(crate) use other::origin_at;
 mod probes;
-pub use holds_3d::{has_3d, holds_nothing_3d};
+pub use holds_3d::{has_3d, holds_nothing_3d, holds_only_3d};
 mod puff;
 mod readout_doc;
 mod shown;

@@ -357,6 +357,7 @@ impl Draw {
                     center: origin.map(|v| v / scale),
                 }),
                 evaluated: painting.evaluated.clone(),
+                noise: painting.noise.clone(),
             };
             let mut part = self
                 .renderer

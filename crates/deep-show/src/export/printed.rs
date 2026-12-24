@@ -323,6 +323,7 @@ pub(super) fn cut(painted: &Painted, keep: &dyn Fn(usize) -> bool) -> Painted {
         size: painted.size,
         camera: painted.camera,
         evaluated: painted.evaluated.clone(),
+        noise: painted.noise.clone(),
     }
 }
 

@@ -1,12 +1,34 @@
 //! Issues #806 and #2494: a presented revision as the hub hands it to the app.
 
+use std::cell::RefCell;
+
+use deep_canvas::document::entries_in;
 use deep_canvas_marks::look::Look;
 
 use super::*;
 
 #[derive(Default)]
-pub(crate) struct LayerPictures {
+struct LayerPictures {
     kept: BTreeMap<(String, String), KeptPicture>,
+    views: BTreeMap<String, Value>,
+}
+
+#[derive(Default)]
+pub(crate) struct Pictures<'s> {
+    layers: RefCell<LayerPictures>,
+    pub(super) opened: RefCell<Option<(Scheduler<'s>, DocSession)>>,
+    pub(super) renderer: RefCell<Option<Renderer>>,
+}
+
+impl Pictures<'_> {
+    pub(crate) fn on<'t>(self, sealed: &'t Sealed) -> Pictures<'t> {
+        let opened = self.opened.into_inner();
+        Pictures {
+            layers: self.layers,
+            opened: RefCell::new(opened.map(|(sched, session)| (sched.on(sealed), session))),
+            renderer: self.renderer,
+        }
+    }
 }
 
 struct KeptPicture {
@@ -15,7 +37,7 @@ struct KeptPicture {
     look: Look,
     size: [u16; 2],
     bound: Vec<BoundObject>,
-    taps: Vec<Value>,
+    plays: [Value; 3],
     slots: Option<Value>,
     picture: String,
 }
@@ -93,18 +115,6 @@ fn bound_objects(doc: &Value, record: &Record) -> Vec<BoundObject> {
         .collect()
 }
 
-/// `doc` with `layer`'s items alone, where other writers hold layers of it too (#1721).
-pub(crate) fn only_layer<'d>(doc: &'d Value, layer: &str) -> Cow<'d, Value> {
-    if doc["layers"].as_object().is_none_or(|l| l.len() < 2) {
-        return Cow::Borrowed(doc);
-    }
-    let mut own = shared::drawable(doc);
-    if let Some(Value::Object(items)) = own.get_mut("items") {
-        items.retain(|_, i| i["layer"].as_str() == Some(layer));
-    }
-    Cow::Owned(own)
-}
-
 fn with_slots<'d>(doc: &'d Value, slots: Option<&Value>) -> Cow<'d, Value> {
     let Some(slots) = slots.and_then(Value::as_object) else {
         return Cow::Borrowed(doc);
@@ -118,6 +128,22 @@ fn with_slots<'d>(doc: &'d Value, slots: Option<&Value>) -> Cow<'d, Value> {
         }
     }
     Cow::Owned(doc)
+}
+
+fn of_layer(frame: &Drawn, form: &Value, layer: &str) -> Drawn {
+    let mut own = frame.part(frame.view, true, true);
+    let holds = |item: &str| form["items"][item]["layer"] == layer;
+    for l in own.frame.layers.iter_mut().filter(|l| l.id != layer) {
+        let marks =
+            (l.marks.iter()).filter(|m| holds(m.mark.item().split('#').next().unwrap_or_default()));
+        l.marks = marks.cloned().collect();
+    }
+    let status = std::sync::Arc::make_mut(&mut own.status);
+    status.marks.retain(|m| holds(&m.mark.item));
+    if status.marks.is_empty() {
+        status.legend.clear();
+    }
+    own
 }
 
 fn log_rasterized(doc: Option<&str>, rev: Option<u64>, layer: &str, scale: f64) {
@@ -150,9 +176,11 @@ impl Hub<'_> {
         let points = snapshot::px([rect[2], rect[3]]);
         let size = snapshot::px([rect[2] * scale, rect[3] * scale]);
         let record = self.record();
-        let mut pictures = self.layer_pictures.borrow_mut();
+        let mut pictures = self.pictures.layers.borrow_mut();
         let mut looks = BTreeMap::new();
+        let mut forms = BTreeMap::new();
         let mut framed = BTreeSet::new();
+        let mut frames = BTreeMap::new();
         let mut renderer: Option<Renderer> = None;
         let layers: Vec<Value> = self
             .bands()
@@ -165,41 +193,32 @@ impl Hub<'_> {
             .map(|b| {
                 let mut out = b.to_json();
                 let current = b.doc.as_deref().and_then(|d| self.current(d));
-                // What this writer's layer holds of its document (#1721).
-                let own = current.map(|r| only_layer(&r.doc, &b.layer));
-                // The presented document's items this layer draws; another document's layer on the
-                // panel draws none of them.
-                let drawn: Vec<String> = own
-                    .as_ref()
-                    .filter(|_| b.doc.as_deref() == Some(doc))
-                    .and_then(|d| d["items"].as_object())
-                    .map(|m| m.keys().cloned().collect())
-                    .unwrap_or_default();
+                // The presented document's items this layer holds; another document's layer on the
+                // panel holds none of them.
+                let own = current.filter(|_| b.doc.as_deref() == Some(doc));
+                let held = own.map(|r| entries_in(r.doc.get("items")));
+                let drawn: Vec<&String> = (held.into_iter().flatten())
+                    .filter(|(_, i)| i["layer"].as_str().is_none_or(|layer| layer == b.layer))
+                    .map(|(id, _)| id)
+                    .collect();
+                let form = forms
+                    .entry(b.doc.clone())
+                    .or_insert_with(|| Some(self.expanded(&current?.doc)))
+                    .as_ref();
                 // A 3D document is one frame, its writers' layers together: the first one names it.
-                let three = current.filter(|r| self.draws_3d(&r.doc));
+                let three = form.filter(|f| crate::geometry::popup::draws_3d(f));
                 let first = three.is_some() && framed.insert(b.doc.clone());
-                let scene = three.filter(|_| first).and_then(|r| {
-                    let form = &self.drawing_form(&r.doc).0;
-                    let track: Vec<Value> = (self.track_json(doc).into_iter())
-                        .filter(|e| crate::played::reads(form, e))
-                        .collect();
-                    let form = &crate::played::with_track(form, &track);
+                let scene = three.filter(|_| first).and_then(|form| {
+                    let form = match form {
+                        Cow::Borrowed(written) => &self.drawing_form(written).0,
+                        Cow::Owned(form) => form,
+                    };
+                    let form = &*self.chosen(b.doc.as_deref()?, form);
                     let bytes = match canonical_in(form, &kinds) {
                         Ok(c) => c.bytes.into_bytes(),
                         Err(_) => serde_json::to_vec(form).ok()?,
                     };
                     evidence::put(&self.scenario.evidence, &bytes).ok()
-                });
-                let over = (three.filter(|_| first)).map(|r| {
-                    deep_canvas_marks::scene::items_2d(&shared::drawable(&r.doc), |_| true)
-                });
-                let flat = match (&over, three) {
-                    (Some(flat), _) => Some(flat),
-                    (None, Some(_)) => None,
-                    (None, None) => own.as_deref(),
-                };
-                let pictured = flat.filter(|d| {
-                    three.is_none() || d["items"].as_object().is_some_and(|i| !i.is_empty())
                 });
                 let named = looks
                     .entry(b.doc.clone())
@@ -207,24 +226,19 @@ impl Hub<'_> {
                 let look = named.as_ref().unwrap_or(&self.look);
                 // The layer's picture in its panel, with no ground, as the compositor rasterizes it:
                 // kept in the evidence store for the app to draw, by its hash.
-                let entered = (three.is_none() && b.doc.as_deref() == Some(doc))
-                    .then(|| self.track_json(doc))
-                    .filter(|t| !t.is_empty());
-                let picture = pictured.and_then(|d| {
-                    let tapped = entered.as_ref().map(|t| crate::played::with_track(d, t));
-                    let at = (entered.iter().flatten())
-                        .filter_map(|e| e["t"].as_i64())
-                        .max()
-                        .unwrap_or(0);
-                    let size = match three {
-                        Some(_) => points.map(|side| side.saturating_mul(2)),
-                        None => size,
-                    };
-                    let bound = bound_objects(d, &record);
+                let pictured = form.filter(|_| three.is_none() || first);
+                let picture = pictured.and_then(|form| {
+                    let doc = b.doc.as_deref()?;
                     let revision = current?;
-                    let slots = self.live_slots(b.doc.as_deref()?, revision.rev);
-                    let key = (b.doc.clone()?, b.layer.clone());
-                    let taps = entered.clone().unwrap_or_default();
+                    let (plays, size) = match three {
+                        Some(_) => (Default::default(), points.map(|p| p.saturating_mul(2))),
+                        None => (self.plays(doc), size),
+                    };
+                    let view = self.view_state(doc);
+                    pictures.views.insert(doc.to_string(), view);
+                    let bound = bound_objects(form, &record);
+                    let slots = self.live_slots(doc, revision.rev);
+                    let key = (doc.to_string(), b.layer.clone());
                     let unchanged = |k: &&KeptPicture| {
                         !k.hash.is_empty()
                             && k.rev == revision.rev
@@ -233,18 +247,23 @@ impl Hub<'_> {
                             && k.bound == bound
                             && k.slots.as_ref() == slots
                             && k.look == *look
-                            && k.taps == taps
+                            && k.plays == plays
                     };
                     if let Some(kept) = pictures.kept.get(&key).filter(unchanged) {
                         return Some(kept.picture.clone());
                     }
                     let renderer = renderer.get_or_insert_with(Renderer::new);
-                    let d = with_slots(tapped.as_ref().unwrap_or(d), slots);
-                    let prepared = renderer
-                        .prepare(d.as_object()?, at, look, &record, &self.scenario.evidence)
-                        .ok()?;
-                    let png = snapshot::png(renderer.raster(&prepared, size, None), size);
-                    log_rasterized(b.doc.as_deref(), Some(revision.rev), &b.layer, scale);
+                    let frame = frames
+                        .entry(doc.to_string())
+                        .or_insert_with(|| match three {
+                            Some(form) => self.marks_over(form, slots, look, renderer),
+                            None => self.flat_frame(doc, revision, slots, look),
+                        })
+                        .as_ref()?;
+                    let own = three.is_none().then(|| of_layer(frame, form, &b.layer));
+                    let shown = own.as_ref().unwrap_or(frame);
+                    let png = snapshot::png(renderer.raster(shown, size, None), size);
+                    log_rasterized(Some(doc), Some(revision.rev), &b.layer, scale);
                     let picture = evidence::put(&self.scenario.evidence, &png).ok()?;
                     let kept = KeptPicture {
                         rev: revision.rev,
@@ -252,7 +271,7 @@ impl Hub<'_> {
                         look: look.clone(),
                         size,
                         bound,
-                        taps,
+                        plays,
                         slots: slots.cloned(),
                         picture: picture.clone(),
                     };
@@ -288,6 +307,40 @@ impl Hub<'_> {
         Some(presented)
     }
 
+    fn flat_frame(
+        &self,
+        doc: &str,
+        revision: &Row,
+        slots: Option<&Value>,
+        look: &Look,
+    ) -> Option<Drawn> {
+        let form = self.played_revision(doc, revision.rev, &revision.doc);
+        let form = with_slots(&form, slots);
+        let at = self.still_time(doc, &form);
+        let shown = crate::played::at(&form, at);
+        self.drawn_in(&shown, look, at, Default::default()).ok()
+    }
+
+    fn marks_over(
+        &self,
+        form: &Value,
+        slots: Option<&Value>,
+        look: &Look,
+        renderer: &mut Renderer,
+    ) -> Option<Drawn> {
+        let marks = deep_canvas_marks::scene::items_2d(&shared::drawable(form), |_| true);
+        let marks = with_slots(&marks, slots);
+        marks["items"].as_object().filter(|i| !i.is_empty())?;
+        let (doc, record) = (marks.as_object()?, self.record());
+        (renderer.prepare(doc, 0, look, &record, &self.scenario.evidence)).ok()
+    }
+
+    fn view_moved(&self, doc: &str) -> bool {
+        let pictures = self.pictures.layers.borrow();
+        let pictured = pictures.views.get(doc);
+        pictured.is_some_and(|view| *view != self.view_state(doc))
+    }
+
     pub(crate) fn present_entries(
         &self,
         panel: &str,
@@ -295,12 +348,10 @@ impl Hub<'_> {
         session: Option<&str>,
         scale: f64,
     ) {
-        if reply["appended"].as_array().is_none_or(Vec::is_empty) {
-            return;
-        }
-        let Some(mut presented) =
-            (self.panel_doc(panel)).and_then(|d| self.presented_revision(&d, scale))
-        else {
+        let appended = reply["appended"].as_array().is_some_and(|a| !a.is_empty());
+        let shown = self.panel_doc(panel);
+        let moved = shown.filter(|doc| appended || self.view_moved(doc));
+        let Some(mut presented) = moved.and_then(|doc| self.presented_revision(&doc, scale)) else {
             return;
         };
         presented["session"] = json!(session);

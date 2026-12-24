@@ -361,8 +361,10 @@ impl Hub<'_> {
             return Vec::new();
         };
         let kept = drawn.get("items").and_then(Value::as_object);
+        let expansions = self.expansions.get(&job.doc).map_or(&[][..], Vec::as_slice);
+        let expanded = |id: &str| expansions.iter().any(|e| e.instance == id);
         entries_in(revision.get("items"))
-            .filter(|(id, i)| kept.is_none_or(|k| !k.contains_key(*id)) && i.get("visible") != Some(&Value::Bool(false)))
+            .filter(|(id, i)| kept.is_none_or(|k| !k.contains_key(*id)) && !expanded(id) && i.get("visible") != Some(&Value::Bool(false)))
             .map(|(id, i)| {
                 let kind = i.get("kind").and_then(Value::as_str).unwrap_or("");
                 let what = if kind.starts_with("inset") { format!("an inset ({kind}): Lottie holds no inset") } else { format!("a {kind} item this build doesn't draw: Lottie holds 2D shapes, groups and glyph outlines only") };

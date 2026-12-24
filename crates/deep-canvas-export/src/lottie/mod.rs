@@ -219,6 +219,7 @@ impl Ctx<'_> {
 
     /// A sampled value's warning, naming what sets it.
     pub fn sampled(&mut self, id: &str, field: &str) {
+        let id = deep_canvas_marks::fields::original(id);
         let source = self.source(id, field);
         let what = format!(
             "items/{id}/{field} sampled as linear keys at each export frame: {}",
@@ -347,10 +348,11 @@ pub fn write(
                     put(item, &path, value);
                 }
             }
-            items
+            let spread = deep_canvas_marks::fields::apply(doc, &items, frames.t(j));
+            spread.ok().flatten().unwrap_or(items)
         })
         .collect();
-    let items = doc
+    let mut items = doc
         .get("items")
         .and_then(Value::as_object)
         .cloned()
@@ -370,6 +372,11 @@ pub fn write(
         }
     }
     warnings.extend(orders_that_change(&items, &evals));
+    for (id, drawn) in evals.iter().flatten() {
+        if !items.contains_key(id) {
+            items.insert(id.clone(), drawn.clone());
+        }
+    }
     let mut ctx = Ctx {
         doc,
         program: &program,

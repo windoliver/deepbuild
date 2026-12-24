@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use deep_canvas::camera::Offsets;
-use deep_canvas_motion::arrange::{is_arrangement, solve_doc, Arranged};
+use deep_canvas_motion::arrange::Arranged;
 use deep_canvas_scene3d::scene::{Assets, Labels};
 use deep_canvas_scene3d::views::{self, Placed};
 use deep_gpu::device::Gpu;
@@ -15,17 +15,8 @@ use super::painter::{Overlay, Painter};
 use super::{evaluated, load, lock, maps, open, Held, Look, Opened, Reason};
 
 pub(super) fn arranged(mut doc: Value) -> Result<Value, Reason> {
-    let items = doc["items"].as_object().into_iter().flatten();
-    let sets: Vec<String> = (items.filter(|(_, item)| is_arrangement(item)))
-        .map(|(id, _)| id.clone())
-        .collect();
-    let mut all = Arranged::default();
-    for id in &sets {
-        let solved =
-            solve_doc(&doc, id, None).map_err(|(code, path, _)| format!("{code}: {path}"))?;
-        all.0.extend(solved.0);
-    }
-    all.apply(&mut doc);
+    let solved = Arranged::of(&doc, None).map_err(|(code, path, _)| format!("{code}: {path}"))?;
+    solved.apply(&mut doc);
     Ok(doc)
 }
 

@@ -188,6 +188,7 @@ impl Hub<'_> {
             size: frame,
             camera: None,
             evaluated: None,
+            noise: Default::default(),
         };
         let evidence = &self.scenario.evidence;
         if let Ok(drawn) = self.renderer.prepare_drawing(&painted, evidence) {

@@ -480,9 +480,7 @@ impl<'a> Hub<'a> {
         }
         if !e.paths.is_empty() {
             let planted = self.scenario.module_planted.as_deref();
-            let shown = &mut self.shown_before.entry(e.doc.clone()).or_default().rows;
-            reply["values"] =
-                crate::query::values(&self.sched, evaluated, &e.paths, planted, shown);
+            reply["values"] = crate::query::values(&self.sched, evaluated, &e.paths, planted);
         }
         if e.data_hash {
             reply["data_hash"] = json!(crate::data_hash::of(&self.sched, evaluated));
@@ -949,8 +947,7 @@ impl<'a> Hub<'a> {
             if reported {
                 ui = thread_cpu_ns().saturating_sub(cpu).saturating_sub(mapping);
             }
-            let shown = &mut self.shown_before.entry(f.doc.clone()).or_default().rows;
-            let appeared = row_updates(&self.sched, &self.sessions[&f.doc], t, t - f.step, shown);
+            let appeared = row_updates(&self.sched, &self.sessions[&f.doc], t, t - f.step);
             if let Some(all) = frame["remaps"].as_array_mut() {
                 all.extend(appeared);
             }
@@ -1323,7 +1320,6 @@ fn row_updates(
     session: &deep_canvas::schedule::Session,
     t: i64,
     since: i64,
-    shown: &mut deep_canvas_motion::rows::Shown,
 ) -> Vec<Value> {
     use deep_canvas_motion::rows::{sets, shown_params};
     let held = session.value(sched, "motion.program", None);
@@ -1333,8 +1329,8 @@ fn row_updates(
     let Some(program) = program else {
         return Vec::new();
     };
-    let mut count = |at: i64, set: &str| {
-        shown_params(&program, set, at, shown).map_or(0, |p| p["n"].as_u64().unwrap_or(0))
+    let count = |at: i64, set: &str| {
+        shown_params(&program, set, at).map_or(0, |p| p["n"].as_u64().unwrap_or(0))
     };
     let update = |set: &&str| {
         let before = count(since, set);

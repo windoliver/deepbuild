@@ -107,6 +107,34 @@ fn a_layer_keeps_its_own_documents_colors_once_another_document_is_shown_and_onc
 }
 
 #[test]
+fn a_cards_grain_is_in_the_picture_sent_in_deep_shows_own_and_in_a_frame_drawn_back() {
+    let evidence = Store::new("grain");
+    let mut side = Side::open(world(&evidence, 1.0));
+    let stops = json!([{"at": 0, "role": "muted"}, {"at": 1, "role": "ink"}]);
+    let grain = json!({"noise": {"kind": "fractal", "scale": 40, "seed": 7, "stops": stops}});
+    let mut document = board("Grain", None);
+    document["items"] = json!({"card": {"id": "card", "kind": "rect@1", "name": "Card",
+        "order": "a0", "params": {"box": [20, 20, 280, 160], "paint": {"fill": grain}}}});
+    let show = json!({"call": "deep_show", "session": "alpha", "doc": OTHER,
+        "document": document, "t": "0s", "include": ["pixels"]});
+    let back =
+        json!({"call": "render_back", "session": "alpha", "doc": OTHER, "t": "0s", "rev": 1});
+    let [shown, back] = [show, back].map(|call| side.line(json!({ "call": call })));
+    let own = |answer: &'_ Value| answer["reply"]["snapshots"][0]["sha256"].clone();
+    let sent = json!(picture_sent(&shown, OTHER));
+    for (what, picture) in [
+        ("sent", sent),
+        ("shown", own(&shown)),
+        ("drawn back", own(&back)),
+    ] {
+        let sha = picture.as_str().expect("a picture");
+        let picture = common::picture(&evidence.0, sha).to_rgb8();
+        let shades: std::collections::BTreeSet<_> = picture.pixels().map(|p| p.0).collect();
+        assert!(shades.len() > 50, "{what}: {} shades", shades.len());
+    }
+}
+
+#[test]
 fn a_layer_whose_bound_reading_changed_is_drawn_again_when_another_document_is_presented() {
     let evidence = Store::new("4213");
     let mut side = Side::open(world(&evidence, 1.0));
