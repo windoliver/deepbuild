@@ -43,7 +43,9 @@ pub(crate) fn reads_other_times(item: &Value) -> bool {
     }
 }
 
-const WORDS: [&str; 4] = ["kind", "name", "role", "text"];
+const WORDS: [&str; 8] = [
+    "column", "font", "kind", "layout", "mark", "name", "role", "text",
+];
 
 fn each_name<'a>(value: &'a Value, named: &mut dyn FnMut(&'a str)) {
     match value {

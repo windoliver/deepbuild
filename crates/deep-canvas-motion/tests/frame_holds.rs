@@ -127,10 +127,13 @@ fn a_page_with_nothing_left_to_change_is_drawn_no_more() {
     let turns = item("group@1", None, json!({"flip": {"keys": keys}}));
     let in_shut = json!({"g": shut, "band": band(Some("g")), "one": card("band")});
     let away = json!({"g": turns, "band": band(Some("g")), "one": card("band"), "two": card("g")});
-    let label = json!({"text": "hill", "role": "title", "paint": {"fill": {"role": "ink"}}});
+    let ink = json!({"fill": {"role": "ink"}});
+    let label = json!({"text": "hill", "role": "title", "font": "body", "paint": ink});
+    let dots = json!({"mark": "point", "encode": {"x": {"column": "x"}}});
     let mut words = json!({"g": in_shut["g"], "band": in_shut["band"],
-        "label": item("text@1", None, label)});
-    for word in ["hill", "title", "ink"] {
+        "label": item("text@1", None, label), "dots": item("marks@1", None, dots),
+        "frame": item("frame@1", None, json!({"layout": "row"}))});
+    for word in ["hill", "title", "body", "ink", "point", "x", "row"] {
         words[word] = card("band");
     }
     let still = json!({});
