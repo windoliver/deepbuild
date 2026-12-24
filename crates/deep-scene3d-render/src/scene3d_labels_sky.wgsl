@@ -198,39 +198,6 @@ fn view_ray(px: vec2<f32>) -> vec3<f32> {
     return normalize(p.xyz / p.w - env.eye.xyz);
 }
 
-fn star(d: vec3<f32>, density: f32) -> f32 {
-    let cell = vec3<i32>(floor(d * 160.0));
-    var h = 0x9e3779b9u;
-    for (var k = 0u; k < 3u; k++) {
-        h = h ^ bitcast<u32>(cell[k]);
-        h = h * 0x85ebca6bu;
-        h = h ^ (h >> 13u);
-    }
-    let r = f32(h % 10000u) / 10000.0;
-    let cut = density * 0.02;
-    return select(0.0, 0.5 + 2.0 * r / max(cut, 1e-9), r < cut);
-}
-
-// The sky's own fields along `d`: the gradient, the moon and the stars (env.rs's
-// `sky_radiance`).
-fn sky_fields(d: vec3<f32>, bodies: bool) -> vec3<f32> {
-    var c = mix(env.low.rgb, env.top.rgb, sqrt(max(d.y, 0.0)));
-    if !bodies {
-        return c;
-    }
-    if env.moon.w <= 1.0 && dot(d, env.moon.xyz) >= env.moon.w {
-        let k = max(1.0, 4.0 * max(env.top.r, max(env.top.g, env.top.b)));
-        c = vec3<f32>(k * 0.95, k * 0.97, k);
-    }
-    if env.top.w > 0.0 && d.y > 0.0 {
-        c += vec3<f32>(star(d, env.top.w));
-    }
-    if env.sun.w <= 1.0 && dot(d, env.sun.xyz) >= env.sun.w {
-        c = env.sun_color.rgb;
-    }
-    return c;
-}
-
 // What the background shows along `d` from the eye: the environment (on its ground when it has
 // one, at its blur) or the sky's own fields, at the background's own intensity, which scales
 // nothing the environment lights (#1992).
@@ -283,7 +250,7 @@ fn air_volume(uv: vec2<f32>, w: f32) -> vec4<f32> {
 
 fn background(d: vec3<f32>, bodies: bool) -> vec3<f32> {
     if env.bg.x < 0.5 {
-        return sky_fields(d, bodies) * env.range.z;
+        return sky_fields(SkyFields(env.top, env.low, env.moon, env.sun, env.sun_color), d, bodies) * env.range.z;
     }
     if bodies && env.bg.x > 1.5 && env.sun.w <= 1.0 && dot(d, env.sun.xyz) >= env.sun.w {
         return env.sun_color.rgb * env.range.z;
@@ -293,15 +260,7 @@ fn background(d: vec3<f32>, bodies: bool) -> vec3<f32> {
     }
     var dir = d;
     if env.bg.w > 0.0 {
-        let c = vec3<f32>(0.0, env.bg.z, 0.0);
-        let o = env.eye.xyz - c;
-        let b = dot(o, d);
-        let t = -b + sqrt(max(b * b - (dot(o, o) - env.bg.w * env.bg.w), 0.0));
-        var p = env.eye.xyz + d * t;
-        if p.y < 0.0 && d.y < 0.0 {
-            p = env.eye.xyz + d * (-env.eye.y / d.y);
-        }
-        dir = normalize(p - c);
+        dir = on_the_ground(d, env.eye.xyz, env.bg.z, env.bg.w);
     }
     if env.bg.y > 0.0 {
         let e = env_dir(dir);

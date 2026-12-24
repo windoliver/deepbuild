@@ -19,6 +19,56 @@ pub(crate) struct EnvState {
     pub(crate) air: air::Air,
 }
 
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Shown {
+    pub(crate) fields: [[f32; 4]; 5],
+    pub(crate) from: [f32; 4],
+    pub(crate) on: [f32; 4],
+}
+
+impl Shown {
+    fn of(u: &EnvUniform, scene: &Scene) -> Self {
+        let [x, y, z, _] = u.eye;
+        let [shows, blur, height, reach] = u.bg;
+        let mip = if blur > 0.0 {
+            (blur * u.k[1]).floor()
+        } else {
+            -1.0
+        };
+        let [mip, height, reach] = if shows == 1.0 {
+            [mip, height, reach]
+        } else {
+            [-1.0, 0.0, 0.0]
+        };
+        if let Some((sky, _)) = backdrop::video_frame(scene) {
+            let intensity = sky.environment.as_ref().map_or(1.0, |e| e.intensity);
+            return Self {
+                from: [0.0, 0.0, 0.0, 2.0],
+                on: [
+                    -1.0,
+                    0.0,
+                    0.0,
+                    (intensity * sky.background_intensity) as f32,
+                ],
+                ..Self::default()
+            };
+        }
+        Self {
+            fields: [u.top, u.low, u.moon, u.sun, u.sun_color],
+            from: [x, y, z, f32::from(u8::from(shows > 0.0))],
+            on: [mip, height, reach, u.range[2]],
+        }
+    }
+
+    pub(crate) fn lit() -> Self {
+        Self {
+            from: [0.0, 0.0, 0.0, 1.0],
+            on: [-1.0, 0.0, 0.0, 1.0],
+            ..Self::default()
+        }
+    }
+}
+
 impl Renderer {
     pub(crate) fn prepare_env(&mut self, device: &Device, scene: &Scene, camera: &[f64; 16]) {
         let mut u = EnvUniform::zeroed();
@@ -269,6 +319,7 @@ impl Renderer {
                 1.0,
             ];
         }
+        self.paths.shown = Shown::of(&u, scene);
         if let Some(under) = water::under(scene, self.planted.water) {
             [u.eye, u.under, u.under_color] = under;
         }

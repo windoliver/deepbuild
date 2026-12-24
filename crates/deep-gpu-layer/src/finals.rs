@@ -60,6 +60,7 @@ pub const PLANTED: [&str; 9] = [
 const LEAVES_LOSS: &str = "loss_leaves_files_and_drops_frames";
 
 const LOG_FLOOR: f64 = 1e-3;
+const SAME: f32 = 1e-3;
 
 fn planted(app: Option<Planted>, name: &str) -> bool {
     matches!(app, Some(Planted::Named(n)) if n == name)
@@ -488,7 +489,7 @@ impl Drop for Part {
 struct Reference {
     ids: Vec<u32>,
     picks: Vec<(String, u32)>,
-    log: f64,
+    light: Vec<[f32; 3]>,
 }
 
 impl Reference {
@@ -498,10 +499,9 @@ impl Reference {
         Some(Reference {
             ids: path::unpacked(&ids),
             picks: drawn.picks,
-            log: mean_log(pixels.map(|p| {
-                let c: [f32; 4] = bytemuck::pod_read_unaligned(p);
-                luminance([c[0], c[1], c[2]])
-            })),
+            light: pixels
+                .map(|p| bytemuck::pod_read_unaligned(&p[..12]))
+                .collect(),
         })
     }
 }
@@ -543,6 +543,7 @@ struct Pending {
     key: String,
     cached: Option<Stored>,
     reference: Option<Reference>,
+    sky: Option<String>,
     match_s: f64,
 }
 
@@ -814,9 +815,11 @@ impl Run {
     ) -> Result<(), Refusal> {
         let position = self.position;
         self.position += 1;
-        if let (Value::Object(all), Value::Object(own)) =
-            (&mut self.media, crate::medium::media(&scene))
-        {
+        let own = crate::medium::media(&scene);
+        let sky = path::shown_sky(&scene)
+            .filter(|_| own == json!({}))
+            .map(str::to_string);
+        if let (Value::Object(all), Value::Object(own)) = (&mut self.media, own) {
             all.extend(own);
         }
         if self.raster {
@@ -863,6 +866,7 @@ impl Run {
             key,
             cached,
             reference,
+            sky,
             match_s,
         });
         Ok(())
@@ -909,7 +913,7 @@ impl Run {
                 self.longest_submission_ms = self.longest_submission_ms.max(ms);
                 let started = std::time::Instant::now();
                 let matched = match (p.reference.as_ref(), traced.as_ref()) {
-                    (Some(r), Some(t)) => matched(n, r, t),
+                    (Some(r), Some(t)) => matched(n, r, t, p.sky.as_deref()),
                     _ => Vec::new(),
                 };
                 let maps = (traced.as_ref())
@@ -931,7 +935,11 @@ impl Run {
         for m in &matched {
             let iou = m["iou"].as_f64().unwrap_or(0.0);
             let ev = m["ev"].as_f64().unwrap_or(0.0);
-            if iou < self.asked.iou || ev.abs() > self.asked.exposure || !ev.is_finite() {
+            let outlined = m["item"].as_str() != p.sky.as_deref();
+            if (outlined && iou < self.asked.iou)
+                || ev.abs() > self.asked.exposure
+                || !ev.is_finite()
+            {
                 self.issues.push(json!({"check": "final.match", "frame": n, "item": m["item"], "iou": iou, "ev": ev}));
             }
         }
@@ -1074,7 +1082,7 @@ fn spread<'a>(maps: impl Iterator<Item = &'a Maps>) -> Value {
     json!({"min": tiles.first(), "median": median, "max": tiles.last()})
 }
 
-fn matched(n: u64, reference: &Reference, traced: &Traced) -> Vec<Value> {
+fn matched(n: u64, reference: &Reference, traced: &Traced, sky: Option<&str>) -> Vec<Value> {
     if reference.ids.len() != traced.ids.len() {
         return Vec::new();
     }
@@ -1093,7 +1101,8 @@ fn matched(n: u64, reference: &Reference, traced: &Traced) -> Vec<Value> {
         .collect();
     let mut counts: BTreeMap<&str, [u64; 3]> = BTreeMap::new();
     for ((a, b), pixels) in pairs {
-        let (raster, path) = (items.get(&a).copied(), items.get(&b).copied());
+        let named = |id: &u32| items.get(id).copied().or(sky);
+        let (raster, path) = (named(&a), named(&b));
         if let Some(i) = raster {
             counts.entry(i).or_default()[0] += pixels;
         }
@@ -1104,16 +1113,46 @@ fn matched(n: u64, reference: &Reference, traced: &Traced) -> Vec<Value> {
             counts.entry(i).or_default()[2] += pixels;
         }
     }
-    let light = traced.color.iter().map(|c| luminance([c[0], c[1], c[2]]));
-    let ev = mean_log(light) - reference.log;
+    let pictures = || reference.light.iter().zip(&traced.color);
+    let over = |light: &[f32; 4]| -> [f32; 3] {
+        std::array::from_fn(|k| light[k] + (1.0 - light[3]) * traced.ground[k])
+    };
+    let drawn = || pictures().filter(move |(live, c)| c[3] > 0.0 || !same(live, &traced.ground));
+    let ev = mean_log(drawn().map(|(_, light)| luminance(over(light))))
+        - mean_log(drawn().map(|(live, _)| luminance(*live)));
+    let empty = |id: &u32| !items.contains_key(id);
+    let behind = (reference.ids.iter().zip(&traced.ids).zip(pictures()))
+        .filter(|((a, b), _)| sky.is_some() && empty(a) && empty(b))
+        .map(|(_, (live, light))| farthest(live, &over(light)));
+    let sky_ev = median(behind.collect());
     counts
         .into_iter()
         .filter(|(_, c)| c[0] + c[1] > 0)
         .map(|(item, c)| {
             let iou = c[2] as f64 / (c[0] + c[1] - c[2]) as f64;
+            let ev = if Some(item) == sky { sky_ev } else { ev };
             json!({"frame": n, "item": item, "iou": iou, "ev": ev})
         })
         .collect()
+}
+
+fn same(a: &[f32; 3], b: &[f32; 3]) -> bool {
+    (a.iter().zip(b)).all(|(a, b)| (a - b).abs() <= SAME * b.abs())
+}
+
+fn farthest(live: &[f32; 3], light: &[f32; 3]) -> f64 {
+    let log = |v: &f32| (f64::from(*v).max(0.0) + LOG_FLOOR).log2();
+    (live.iter().zip(light).map(|(a, b)| log(b) - log(a)))
+        .max_by(|a, b| a.abs().total_cmp(&b.abs()))
+        .unwrap_or(0.0)
+}
+
+fn median(mut values: Vec<f64>) -> f64 {
+    let middle = values.len() / 2;
+    match values.is_empty() {
+        true => 0.0,
+        false => *values.select_nth_unstable_by(middle, f64::total_cmp).1,
+    }
 }
 
 pub(crate) fn report_memory(finals: Option<&Run>, row: &mut Row) {
@@ -1269,5 +1308,90 @@ pub(crate) fn lobe(app: &mut App, out: &str, call: &Value) -> Value {
             }
         }
         _ => crate::refusal::refused("bad_input", "mode is draw or eval"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const GROUND: [f32; 3] = [0.7, 0.8, 0.9];
+    const SKY: [f32; 3] = [0.2, 0.4, 0.8];
+    const BALL: u32 = 7;
+
+    fn pictures(
+        live: impl Fn(usize) -> (u32, [f32; 3]),
+        light: impl Fn(usize) -> (u32, [f32; 4]),
+    ) -> (Reference, Traced) {
+        let (ids, shown) = (0..100).map(live).unzip();
+        let (found, color) = (0..100).map(light).unzip();
+        let reference = Reference {
+            ids,
+            picks: vec![("ball".into(), BALL)],
+            light: shown,
+        };
+        let traced = Traced {
+            ids: found,
+            color,
+            ground: GROUND,
+            ..Traced::default()
+        };
+        (reference, traced)
+    }
+
+    fn on_the_ground(bright: f32) -> Vec<Value> {
+        let (reference, traced) = pictures(
+            |k| match k < 5 {
+                true => (BALL, [0.2; 3]),
+                false => (0, GROUND),
+            },
+            |k| match k < 5 {
+                true => (BALL, [0.2 * bright, 0.2 * bright, 0.2 * bright, 1.0]),
+                false => (0, [0.0; 4]),
+            },
+        );
+        matched(0, &reference, &traced, None)
+    }
+
+    fn before_the_sky(shown: impl Fn(usize) -> [f32; 3]) -> Vec<Value> {
+        let (reference, traced) = pictures(
+            |k| match k < 30 {
+                true => (BALL, [0.2; 3]),
+                false => (0, SKY),
+            },
+            |k| match k < 30 {
+                true => (BALL, [0.2, 0.2, 0.2, 1.0]),
+                false => {
+                    let [r, g, b] = shown(k);
+                    (0, [r, g, b, 1.0])
+                }
+            },
+        );
+        matched(0, &reference, &traced, Some("sky"))
+    }
+
+    fn ev(rows: &[Value], item: &str) -> f64 {
+        let row = rows.iter().find(|r| r["item"] == item);
+        row.and_then(|r| r["ev"].as_f64()).expect("a row")
+    }
+
+    #[test]
+    fn a_small_item_on_the_plain_ground_is_judged_by_its_own_light() {
+        assert!(ev(&on_the_ground(1.0), "ball").abs() < 1e-6);
+        assert!((ev(&on_the_ground(2.0), "ball") - 1.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn a_sky_as_bright_in_other_colors_is_named() {
+        let grey = luminance(SKY) as f32;
+        let rows = before_the_sky(|_| [grey; 3]);
+        assert!(ev(&rows, "ball").abs() < 0.01, "{rows:?}");
+        assert!(ev(&rows, "sky").abs() > 0.33, "{rows:?}");
+    }
+
+    #[test]
+    fn a_sky_partly_behind_puffs_is_judged_by_the_rest() {
+        let rows = before_the_sky(|k| if k < 60 { [0.9; 3] } else { SKY });
+        assert!(ev(&rows, "sky").abs() < 1e-6, "{rows:?}");
     }
 }
