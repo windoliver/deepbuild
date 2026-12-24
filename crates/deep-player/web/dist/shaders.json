@@ -75,6 +75,7 @@
     "crates/deep-scene3d-render/src/path_flake.wgsl",
     "crates/deep-scene3d-render/src/path_hit.wgsl",
     "crates/deep-scene3d-render/src/path_ids.wgsl",
+    "crates/deep-scene3d-render/src/path_lamp.wgsl",
     "crates/deep-scene3d-render/src/path_media.wgsl",
     "crates/deep-scene3d-render/src/path_pattern.wgsl",
     "crates/deep-scene3d-render/src/path_plain.wgsl",
