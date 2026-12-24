@@ -100,3 +100,22 @@ The tests, each once on `ceba5a35c9`, 2026-12-24:
 The older tests on the limit started again on `ceba5a35c9` but never ran: their builds waited past their own time limits. Their 7 of 7 above stands, since the importer, the glTF export and those tests are the same files on `881b816c08` and `ceba5a35c9`.
 
 The window's part of the film is 111 frames out of 689 captured over 22 laps of the walk, each within 17 ms of its moment, since a loaded Mac doesn't capture every frame of one lap.
+
+## Again, with main `12c2ce857f` merged in
+
+Main brought its own web player and changes to the final's sky, motion, logic and physics, and none to the importer or the glTF export. The player's `game2d` and `full` sets are rebuilt from the merged code. Each check ran once on `bb450eac40`, 2026-12-24, in one granted turn, load 230 to 510.
+
+| Check | Result |
+| --- | --- |
+| AC1 `957a48e8` | 2 of 2 |
+| AC2 `991226fe`, its frames against `12c2ce857f`'s renderer | 1 of 1 |
+| AC3 `7497f1aa` | 1 of 1 |
+| `deep-canvas-scene3d`, `gltf::` and `skinning::` | 28 of 28 |
+| `deep-show`, `export::gltf` | 19 of 19 |
+| The person's 57 frames, `final` and `linear`, against main's build | the same 114 hashes |
+| Its glTF export | the same bytes as on `ceba5a35c9` |
+| That export, drawn | 57 of 57 `final` the same as the original's; the same 2 of 57 `linear` differ |
+| The five-slot person as a web page, in Chrome 159 | plays with no notice; the same bytes as the normal person's page at 15 of 15 moments |
+| That page with main's player put in its place | blank at 15 of 15 moments |
+
+`conformance-lint`, `slots-check`, `crate-copies`, `doc-links`, `public-text`, `player-sets` and `player-shaders` pass. The film wasn't recorded again.
