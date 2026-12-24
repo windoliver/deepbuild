@@ -36,6 +36,17 @@ A first version kept the pixel's centre and moved it by a pixel and a half times
 - **The copy that casts is never drawn as a see-through solid.** A half-transparent mesh was drawn twice, and so too dense, wherever its light picked another level.
 - **A kept shadow map asks only for the solids it holds.** Each map's key also listed every such copy in the scene, so a mesh that moved far off had the nearest map drawn again.
 
+What each choice does on #425's rock, and on five bumpy rocks under three suns at eight distances. A dot is a pixel that only the coarse level darkens, by more than 5% of the full light:
+
+| A coarse level casts | #425's rock at 14, 18 and 25 m: dots | Five rocks, 120 views: dots | Five rocks: own shadow lost, of 489 pixels of full light | #425's rock at 4.5 m: its hollows' shadow kept |
+| --- | --- | --- | --- | --- |
+| as it is drawn | 3, 3, 2 | 73 | 61 | 63% |
+| inside its surface, by its error | 0, 0, 0 | 0 | 197 | 0% |
+| inside its surface, by a quarter of its error | 0, 0, 0 | 2 | 96 | 32% |
+| **past itself along the light, by its error** | **0, 0, 0** | **70** | **61** | **63%** |
+
+The dots the last choice leaves on the five rocks lie in the dim edge of the shadow and weigh 5 pixels of full light together. With the old lookup there were 1,939, and they weighed 234.
+
 ## A lamp's wide filter
 
 - **Each sample is compared with the depth the face has there** (`lamp_depth_slope`). `soft: {method: pcf}` reads up to six texels across. A lamp's texels are wide, and a face it grazes changes depth by more than the bias between two of them, so a flat floor was hatched and a ball had rings. The sun keeps one depth for the whole filter: its texels are small, and its lookup is moved along the light for a flat face. The slope reaches the filter through `cast_slope`, which only a lamp sets, so the sun's filter is as it was.
