@@ -190,6 +190,23 @@ pub(super) fn shaping(doc: &Value) -> BTreeMap<String, Vec<&Value>> {
     by_item
 }
 
+pub fn as_written<'d>(doc: &'d Value, written: &Value) -> Cow<'d, Value> {
+    let mut own = Cow::Borrowed(doc);
+    for id in shaping(doc).into_keys() {
+        let item = written["items"].get(&id);
+        if item == doc["items"].get(&id) {
+            continue;
+        }
+        if let Some(items) = own.to_mut()["items"].as_object_mut() {
+            match item {
+                Some(item) => items.insert(id, item.clone()),
+                None => items.remove(&id),
+            };
+        }
+    }
+    own
+}
+
 fn written<'d>(doc: &'d Value, members: &[&'d str]) -> Option<&'d str> {
     shore::moving_member(doc.as_object()?, members.iter().copied())
 }

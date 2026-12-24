@@ -522,11 +522,13 @@ pub(crate) fn effects(
 /// #450: the document with its mesh particles as instancers (deep_effects_render::particles::meshes).
 pub(crate) fn meshes(
     doc: &Value,
+    written: &Value,
     scene: &Scene,
     t: f64,
     planted: Option<Planted>,
 ) -> Result<Option<Value>, Value> {
-    let mut fed = shared::meshes(doc, scene, t, plants(planted).0).map_err(|r| refusal(&r))?;
+    let mut fed =
+        shared::meshes(doc, written, scene, t, plants(planted).0).map_err(|r| refusal(&r))?;
     if let (Some(Planted::StretchNormalsByScale), Some(fed)) = (planted, fed.as_mut()) {
         fed["planted"] = json!(shared::NORMALS_BY_SCALE);
     }

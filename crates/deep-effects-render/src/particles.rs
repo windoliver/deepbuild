@@ -505,19 +505,21 @@ pub fn effects(
 /// when no item draws meshes, so the scene drawn first stands.
 pub fn meshes(
     doc: &Value,
+    written: &Value,
     scene: &Scene,
     t: f64,
     plants: Planted,
 ) -> Result<Option<Value>, Refusal> {
     let doc_seed = deep_canvas::document::seed(doc);
     let mut out: Option<Value> = None;
+    let mut own = None;
     for (id, item) in rule::items(doc) {
         let Some(m) = drawn(id, &item["params"], plants)?.mesh else {
             continue;
         };
         let t = slowed(doc, id, t).unwrap_or(t);
         let held = baked(
-            doc,
+            own.get_or_insert_with(|| closed::surface::as_written(doc, written)),
             scene,
             id,
             item_seed(doc_seed, id),

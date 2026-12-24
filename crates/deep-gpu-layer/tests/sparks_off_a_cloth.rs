@@ -79,6 +79,42 @@ fn sparks_leave_a_falling_cloth_where_it_has_fallen_to_when_each_is_born() {
     assert_eq!(born, [[HUNG_AT, 0.8], [HUNG_AT, 1.4]]);
 }
 
+#[cfg(target_os = "macos")]
+#[test]
+fn chips_off_a_hanging_cloth_are_where_they_are_whichever_frame_is_drawn_first() {
+    const LAST: u64 = 45;
+    let mut doc = sparks_off_a_cloth_falling_at(9.81, false);
+    let cloth = &mut doc["worlds"]["air"]["soft"]["cloth"];
+    cloth["pins"] = json!(["r0c0", "r0c3"]);
+    for spring in ["stretch", "shear", "bend"] {
+        cloth[spring]["hz"] = json!(4);
+    }
+    doc["items"]["chip"] = doc["items"]["sheet"].clone();
+    doc["items"]["chip"]["id"] = json!("chip");
+    doc["items"]["chip"]["visible"] = json!(false);
+    doc["items"]["chip"]["params"]["size"] = json!([0.05, 0.05]);
+    let chips = &mut doc["items"]["sparks"]["params"];
+    chips["draw"] = json!({"mesh": {"of": ["chip"]}});
+    chips["count"] = json!(256);
+    chips["emit"]["bursts"] = json!([{"t": "30f", "count": 256}]);
+    let last_picture_from = |from: u64| {
+        let name = format!("deep-chips-{from}-{}", std::process::id());
+        let dir = std::env::temp_dir().join(name);
+        std::fs::create_dir_all(&dir).expect("the test's folder");
+        let path = dir.join("doc.json");
+        std::fs::write(&path, doc.to_string()).expect("the document is written");
+        let film = json!([{"call": "view3d", "doc": path, "fps": 60, "size": [320, 240],
+            "look": {"roles": {"ink": "#ffffff", "ground": "#000000"}},
+            "from": from, "frames": LAST - from + 1, "capture": [LAST], "targets": ["final"]}]);
+        let reply = common::run(&dir, &[], film).remove(0);
+        std::fs::remove_dir_all(&dir).ok();
+        let frames = reply["frames"].as_array();
+        let picture = frames.and_then(|f| f.last()?["final"].as_str().map(str::to_string));
+        picture.unwrap_or_else(|| panic!("a picture: {reply}"))
+    };
+    assert_eq!(last_picture_from(0), last_picture_from(LAST));
+}
+
 #[test]
 fn sparks_that_follow_a_falling_cloth_fall_with_it() {
     let docs = [false, true].map(|follow| sparks_off_a_cloth_falling_at(9.81, follow));

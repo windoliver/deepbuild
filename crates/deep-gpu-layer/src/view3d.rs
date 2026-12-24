@@ -84,19 +84,16 @@ pub(crate) fn play(
     let reached = history::order(args.from, args.frames, &args.seeks, &args.history, args.fps);
     let order: Vec<u64> = reached.iter().map(|(n, _)| *n).collect();
     let packed = view3d_args::packed(&args.doc);
-    let mut lowered_doc = if packed {
-        Some(view3d_args::lowered(&args.doc, &packs)?)
-    } else {
-        if crate::paint::painted(&args.doc) {
-            view3d_args::paint_checked(&args.doc, &packs)?;
-        }
-        None
-    };
+    if !packed && crate::paint::painted(&args.doc) {
+        view3d_args::paint_checked(&args.doc, &packs)?;
+    }
     let mut paint = match app.backend {
         Backend::Noop => None,
         _ => crate::paint::Paint::open(&args.doc, &args.paint, app.planted)?,
     };
     let mut logic = crate::fed::bake(&mut args.doc, &args.assets, (&order, args.fps), app.planted)?;
+    let lowered = packed.then(|| view3d_args::lowered(&args.doc, &packs));
+    let mut lowered_doc = lowered.transpose()?;
     let mut op_feed = crate::op_arrays::Feed::of(&args.doc, &logic)?;
     if let Some(p) = &paint {
         p.release(&mut args.doc);
@@ -389,8 +386,10 @@ pub(crate) fn play(
             let mut scene =
                 evaluate_sourced(&composed, t, &args.look, &mut labels, &read, outlines)?;
             // #450: mesh particles draw through an instancer's columns, read off the scene.
+            let written = lowered_doc.as_ref().unwrap_or(&args.doc);
+            let at = t as f64 / FLICKS_PER_SECOND as f64;
             if let Some(fed) =
-                crate::particles::meshes(&composed, &scene, t as f64 / 705_600_000.0, app.planted)?
+                crate::particles::meshes(&composed, written, &scene, at, app.planted)?
             {
                 scene = evaluate_sourced(&fed, t, &args.look, &mut labels, &read, outlines)?;
             }

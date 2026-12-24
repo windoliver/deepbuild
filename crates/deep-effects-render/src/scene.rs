@@ -72,7 +72,7 @@ pub fn staged(
     let seconds = t as f64 / FLICKS;
     let (mut scene, look) = at(doc, t)?;
     let plants = Default::default();
-    if let Some(fed) = particles::meshes(doc, &scene, seconds, plants)? {
+    if let Some(fed) = particles::meshes(doc, doc, &scene, seconds, plants)? {
         scene = at(&fed, t)?.0;
     }
     let operators = module::OPERATOR_KINDS.iter().any(|(_, k)| has(k));
