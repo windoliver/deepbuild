@@ -604,6 +604,13 @@ pub struct ToolEntry {
     pub entry: String,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct FurtherView {
+    pub id: String,
+    pub px: f64,
+    pub keep: Option<BTreeSet<String>>,
+}
+
 /// What one module registers, in the order its register call gave them; the seal sorts.
 #[derive(Clone, Debug, Default)]
 pub struct Registrar {
@@ -651,6 +658,7 @@ pub struct Registrar {
     /// The lists of words a document sets outside its kinds' params that it reads (#2777).
     pub word_lists: Vec<fields::Declared>,
     pub budget_caps: Vec<String>,
+    pub further_views: Option<fn(&Value) -> Vec<FurtherView>>,
     /// The paths data it gives by kind, and the answers the seal admitted from it, by kind
     /// (`family.name@major`), for every kind it draws in 3D (#2776).
     pub paths_data: Vec<(String, Result<paths::KindPaths, String>)>,

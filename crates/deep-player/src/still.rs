@@ -124,5 +124,16 @@ pub fn still(
         .ok_or("the GPU gives no frame back")?;
     deep_gpu::surface::swap_red_blue(&mut rgba);
     straight_over(&mut rgba, &over);
+    for view in draw.laid {
+        let mut renderer = Renderer::new(&device, Default::default());
+        let casts = view.light.shadow.is_some();
+        let mut effects = Effects::new(view.light, Default::default());
+        let post = casts.then_some(&mut effects as &mut dyn Post);
+        let mut picture = draw_offscreen(&device, &mut renderer, &view.scene, &view.look, post)
+            .ok_or("the GPU gives no frame back")?;
+        deep_gpu::surface::swap_red_blue(&mut picture);
+        let [r, g, b] = view.at.border;
+        deep_canvas_scene3d::views::lay(&view.at, &picture, &mut rgba, size, [r, g, b, 255]);
+    }
     Ok(Still { rgba, on_gpu: true })
 }

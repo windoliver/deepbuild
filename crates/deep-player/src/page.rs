@@ -405,7 +405,7 @@ impl Player {
             crate::draw::Frame::Pixels(rgba) => gpu.show(&rgba, size),
             #[cfg(feature = "full")]
             crate::draw::Frame::Scene(scene, look, light, over) => {
-                let drew = gpu.show3d(&scene, &look, &light, &over, size);
+                let drew = gpu.show3d(&scene, &look, &light, &over, &draw.laid, size);
                 if self.measure.on {
                     self.measured = Some(scene);
                 } else if drew
@@ -447,7 +447,15 @@ impl Player {
         let files = &self.files;
         let read = |sha: &str| files.get(sha).cloned();
         if let Some(p) = self.played.as_mut() {
-            p.enter(self.sealed, control, value, &read).map_err(fail)?;
+            if p.document().get(deep_canvas_input::local::FIELD).is_none() {
+                return p.enter(self.sealed, control, value, &read).map_err(fail);
+            }
+            let t = p.step_at() * p.step;
+            let Some(player) = self.pads.pointer(p.document(), t) else {
+                return Ok(());
+            };
+            let entry = json!({"t": t, "control": control, "value": value, "writer": "you", "player": player});
+            p.written(self.sealed, vec![entry], &read).map_err(fail)?;
         }
         Ok(())
     }
@@ -469,10 +477,13 @@ impl Player {
         let files = &self.files;
         let read = |sha: &str| files.get(sha).cloned();
         if let Some(p) = self.played.as_mut() {
-            self.looks += 1;
             let t = p.step_at() * p.step;
+            let Some(player) = self.pads.pointer(p.document(), t) else {
+                return Ok(());
+            };
+            self.looks += 1;
             let entry = json!({"t": t, "control": control, "value": {"dx": units(dx), "dy": units(dy), "raw": raw},
-                "writer": "you", "serial": self.looks, "player": 1});
+                "writer": "you", "serial": self.looks, "player": player});
             p.written(self.sealed, vec![entry], &read).map_err(fail)?;
         }
         Ok(())

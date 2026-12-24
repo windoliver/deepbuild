@@ -133,7 +133,10 @@ impl Planted {
             "tour_pointer_frame_clock" => p.pointer_frame_clock = true,
             "tour_pointer_glide_before_key" => p.pointer_glide_before_key = true,
             "tour_pointer_takes_hits" => p.pointer_takes_hits = true,
-            _ => p.actions = Some(*crate::actions::PLANTED.iter().find(|a| **a == name)?),
+            _ => {
+                let mut pads = crate::actions::PLANTED.iter().chain(&crate::local::PLANTED);
+                p.actions = Some(*pads.find(|a| **a == name)?);
+            }
         }
         Some(p)
     }
@@ -615,6 +618,9 @@ impl Session {
         samples: Option<Vec<Sample>>,
         serial: u32,
     ) -> usize {
+        let Some((t, player)) = self.seated(t) else {
+            return 0;
+        };
         let id = self.controls[control].id.clone();
         self.append(Entry {
             t,
@@ -624,7 +630,7 @@ impl Session {
             samples,
             writer: Writer::You,
             serial: Some(serial),
-            player: None,
+            player,
             device: None,
         })
     }
