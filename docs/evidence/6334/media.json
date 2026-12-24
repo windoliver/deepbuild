@@ -1,0 +1,32 @@
+[
+  {
+    "name": "1-work-run.png",
+    "bytes": 338042,
+    "sha256": "f194ebadba600485bc3297dfc925db90196cefbffd9e3b14b705c6aa15f27447",
+    "commit": "15c8c8dd2e59f3f207c25ff9079fabb6d977e3d1"
+  },
+  {
+    "name": "2-someone-elses-pr.png",
+    "bytes": 338435,
+    "sha256": "8b083d6e344488df6893623636b96904989725aa79871706fb6aa158f683c854",
+    "commit": "15c8c8dd2e59f3f207c25ff9079fabb6d977e3d1"
+  },
+  {
+    "name": "3-worktree.png",
+    "bytes": 263573,
+    "sha256": "22d2a860e52c54387d138d54046da3fa8c04a89e39d914003f7ed70925db5c08",
+    "commit": "15c8c8dd2e59f3f207c25ff9079fabb6d977e3d1"
+  },
+  {
+    "name": "4-an-agents-page.png",
+    "bytes": 424115,
+    "sha256": "d4aca0b4c22db085fb12b4cd2db82f48f236a7eddb4f027386954b9a36902a76",
+    "commit": "15c8c8dd2e59f3f207c25ff9079fabb6d977e3d1"
+  },
+  {
+    "name": "before-after.mp4",
+    "bytes": 4822455,
+    "sha256": "804dd5fc2ac8946e400a417011de36a8b2a4eccf2e10fb0c940ecf23fd9cc279",
+    "commit": "15c8c8dd2e59f3f207c25ff9079fabb6d977e3d1"
+  }
+]
