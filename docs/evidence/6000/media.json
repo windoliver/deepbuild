@@ -1,0 +1,56 @@
+[
+  {
+    "name": "before-open.png",
+    "bytes": 246835,
+    "sha256": "5f52443310af917925e9dcf43fcdadef8df94506860434e3c2c2c7b4eeaace31",
+    "commit": "1d4f1a3b7fe1d181723e220b6d01536f31882caf"
+  },
+  {
+    "name": "before-roof.png",
+    "bytes": 756586,
+    "sha256": "058f332c899430f7807559a9309389c310e2ec001ba9a1fb1c58c1dbc2f0c3f1",
+    "commit": "1d4f1a3b7fe1d181723e220b6d01536f31882caf"
+  },
+  {
+    "name": "before-scope.png",
+    "bytes": 328892,
+    "sha256": "531c9f75c94aed580a4e272a74b1600c28096ad7cdc73b2b5395fec1b962cc44",
+    "commit": "1d4f1a3b7fe1d181723e220b6d01536f31882caf"
+  },
+  {
+    "name": "before-wall.png",
+    "bytes": 440368,
+    "sha256": "68bc8cc5995bd91e9e527a4d1fc14b5c646d922e4abcc210d3a7629204df6b7f",
+    "commit": "1d4f1a3b7fe1d181723e220b6d01536f31882caf"
+  },
+  {
+    "name": "held-open.png",
+    "bytes": 255147,
+    "sha256": "2e0a7f44136669a3fd6d7e34289d8e1a518bafb5755f371799c865b87a60e774",
+    "commit": "1d4f1a3b7fe1d181723e220b6d01536f31882caf"
+  },
+  {
+    "name": "held-roof.png",
+    "bytes": 724685,
+    "sha256": "53ce916070e588bb97a5bde046d82671dc0f8eff9eb556d999db7d9a576ad00d",
+    "commit": "1d4f1a3b7fe1d181723e220b6d01536f31882caf"
+  },
+  {
+    "name": "held-scope.png",
+    "bytes": 373176,
+    "sha256": "01351bfafd33cd5508f7052032924f1dd13adecfd76cf363a491aaa58fd2561a",
+    "commit": "1d4f1a3b7fe1d181723e220b6d01536f31882caf"
+  },
+  {
+    "name": "held-walk.mp4",
+    "bytes": 7301627,
+    "sha256": "3f23ff91d46d3205e7aa302e31839d3c864a78a59ae7fa43f23bb338896c208c",
+    "commit": "1d4f1a3b7fe1d181723e220b6d01536f31882caf"
+  },
+  {
+    "name": "held-wall.png",
+    "bytes": 366960,
+    "sha256": "4b54888d2e1c6a71c2495fb0f7c028911a8f0ab3d7cc9a8c79a42ea9c448ade4",
+    "commit": "1d4f1a3b7fe1d181723e220b6d01536f31882caf"
+  }
+]
