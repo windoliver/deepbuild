@@ -15,12 +15,12 @@
       "wasm": {
         "path": "crates/deep-player/web/dist/figure/player_bg.wasm",
         "sha256": "2bb49b4c11eb53f84c607d940dd6d285907c51ed619be24e88905a629dfa4391",
-        "commit": "aadf9845773bbfa6a599128f27e6c5c1fcb38b62"
+        "commit": "9cadc768f6c11a48a93af09b9e01c477a866a665"
       },
       "glue": {
         "path": "crates/deep-player/web/dist/figure/player.js",
         "sha256": "5c843e9e1cbf1996d521356b66f3e83c18a7d3fde24015f3b20f6f1ee54b4720",
-        "commit": "aadf9845773bbfa6a599128f27e6c5c1fcb38b62"
+        "commit": "9cadc768f6c11a48a93af09b9e01c477a866a665"
       },
       "compressed": 2936461
     },
@@ -41,12 +41,12 @@
       "wasm": {
         "path": "crates/deep-player/web/dist/game2d/player_bg.wasm",
         "sha256": "133f1e116a7e41d009b8877aaaef247b28f18fefe7b3a61b633f38fd83e53c16",
-        "commit": "fed51852cfb7e8b2b46e6729cdf79b669b619567"
+        "commit": "185bebb0cbf105b352ff4aee429e6e014854b20b"
       },
       "glue": {
         "path": "crates/deep-player/web/dist/game2d/player.js",
         "sha256": "8ef7658461f276c09ad973c0bebc6a1e91a648e50426c8da1586a695e80c3fb7",
-        "commit": "fed51852cfb7e8b2b46e6729cdf79b669b619567"
+        "commit": "185bebb0cbf105b352ff4aee429e6e014854b20b"
       },
       "compressed": 6009886
     },
@@ -78,15 +78,15 @@
       "module_set_digest": "8312b7e68fb339e4e68bd039c5a367f1300e3384dbcf8df18f14ad227110889a",
       "wasm": {
         "path": "crates/deep-player/web/dist/full/player_bg.wasm",
-        "sha256": "e5b5352c0902eaaf992908f44dd54694af2dda9b9e56a7d61c9c65fdb4bf7614",
-        "commit": "a6332d3f0f5ac20bc4ee08baec5a6a6d9c30e50b"
+        "sha256": "549d3cf5ff321a891dc763c6440f3b71e082fbf7211b9359dc70666d686dbeb5",
+        "commit": "3300d24ddbc520d9125fd825a51dd0dce85449a3"
       },
       "glue": {
         "path": "crates/deep-player/web/dist/full/player.js",
         "sha256": "59bd094cd75a215605f771999ea11306b0f5e858d55f60c8671eee18315cca3f",
-        "commit": "a6332d3f0f5ac20bc4ee08baec5a6a6d9c30e50b"
+        "commit": "3300d24ddbc520d9125fd825a51dd0dce85449a3"
       },
-      "compressed": 9606188
+      "compressed": 9605057
     }
   }
 }
