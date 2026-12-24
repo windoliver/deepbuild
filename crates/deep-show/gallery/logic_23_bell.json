@@ -12,18 +12,23 @@
   "items": {
     "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0", "params": {"projection": "orthographic", "target": [160, 90, 0], "view_width": 320}},
     "stage": {"id": "stage", "kind": "rect@1", "name": "Stage", "order": "a01", "params": {"box": [0, 0, 320, 180], "paint": {"fill": {"role": "muted"}}}, "adjust": {"opacity": 0.3}},
-    "keeper": {"id": "keeper", "kind": "path@1", "name": "Keeper", "order": "a1", "at": {"pos": [60, 92, 0]}, "params": {"d": "M -6 -20.4 C -6 -28.8 6 -28.8 6 -20.4 C 6 -12 -6 -12 -6 -20.4 Z M -10.8 12 C -10.8 -15.6 10.8 -15.6 10.8 12 Z", "paint": {"fill": {"role": "accent"}}}},
-    "smith": {"id": "smith", "kind": "path@1", "name": "Smith", "order": "a2", "at": {"pos": [260, 92, 0]}, "params": {"d": "M -6 -20.4 C -6 -28.8 6 -28.8 6 -20.4 C 6 -12 -6 -12 -6 -20.4 Z M -10.8 12 C -10.8 -15.6 10.8 -15.6 10.8 12 Z", "paint": {"fill": {"role": "accent"}}}},
-    "hero": {"id": "hero", "kind": "path@1", "name": "You", "order": "a3", "at": {"pos": [100, 92, 0]}, "params": {"d": "M -5 -17 C -5 -24 5 -24 5 -17 C 5 -10 -5 -10 -5 -17 Z M -9 10 C -9 -13 9 -13 9 10 Z", "paint": {"fill": {"role": "ink"}}}},
+    "keeper": {"id": "keeper", "kind": "path@1", "name": "Keeper", "order": "a1", "at": {"pos": [60, 92, 0]}, "params": {"d": "M -6 -20.4 C -6 -28.8 6 -28.8 6 -20.4 C 6 -12 -6 -12 -6 -20.4 Z M -10.8 12 C -10.8 -21 10.8 -21 10.8 12 Z", "paint": {"fill": {"role": "accent"}}}},
+    "smith": {"id": "smith", "kind": "path@1", "name": "Smith", "order": "a2", "at": {"pos": [260, 92, 0]}, "params": {"d": "M -6 -20.4 C -6 -28.8 6 -28.8 6 -20.4 C 6 -12 -6 -12 -6 -20.4 Z M -10.8 12 C -10.8 -21 10.8 -21 10.8 12 Z", "paint": {"fill": {"role": "accent"}}}},
+    "hero": {"id": "hero", "kind": "path@1", "name": "You", "order": "a3", "at": {"pos": [100, 94, 0]}, "params": {"d": "M -5 -17 C -5 -24 5 -24 5 -17 C 5 -10 -5 -10 -5 -17 Z M -9 10 C -9 -17.5 9 -17.5 9 10 Z", "paint": {"fill": {"role": "focus"}}}},
+    "floor": {"id": "floor", "kind": "rect@1", "name": "Ground", "order": "a02", "params": {"box": [12, 104, 296, 1], "paint": {"fill": {"role": "muted"}}}},
+    "keeper_name": {"id": "keeper_name", "kind": "text@1", "name": "Keeper name", "order": "a31", "at": {"pos": [30, 106, 0]}, "params": {"font": "body", "size": 12, "box": {"w": 60, "h": 18}, "text": "Keeper", "align": "center"}},
+    "smith_name": {"id": "smith_name", "kind": "text@1", "name": "Smith name", "order": "a32", "at": {"pos": [230, 106, 0]}, "params": {"font": "body", "size": 12, "box": {"w": 60, "h": 18}, "text": "Smith", "align": "center"}},
+    "hero_name": {"id": "hero_name", "kind": "text@1", "name": "Your name", "order": "a33", "at": {"pos": [70, 106, 0]}, "params": {"font": "body", "size": 12, "box": {"w": 60, "h": 18}, "text": "You", "align": "center"}},
     "line": {"id": "line", "kind": "text@1", "name": "What is said", "order": "a4", "at": {"pos": [12, 42, 0]}, "params": {"font": "body", "size": 14, "box": {"w": 296, "h": 21}, "text": {"copy": "lines[game.line]"}}},
-    "first": {"id": "first", "kind": "text@1", "name": "First answer", "order": "a5", "at": {"pos": [24, 116, 0]}, "params": {"font": "body", "size": 12, "box": {"w": 280, "h": 18}, "text": {"copy": "lines[game.first]"}}},
-    "second": {"id": "second", "kind": "text@1", "name": "Second answer", "order": "a6", "at": {"pos": [24, 134, 0]}, "params": {"font": "body", "size": 12, "box": {"w": 280, "h": 18}, "text": {"copy": "lines[game.second]"}}},
+    "first": {"id": "first", "kind": "text@1", "name": "First answer", "order": "a5", "at": {"pos": [24, 125, 0]}, "params": {"font": "body", "size": 12, "box": {"w": 280, "h": 18}, "text": {"copy": "lines[game.first]"}}},
+    "second": {"id": "second", "kind": "text@1", "name": "Second answer", "order": "a6", "at": {"pos": [24, 141, 0]}, "params": {"font": "body", "size": 12, "box": {"w": 280, "h": 18}, "text": {"copy": "lines[game.second]"}}},
     "hint": {"id": "hint", "kind": "text@1", "name": "What to do", "order": "a7", "at": {"pos": [12, 12, 0]}, "params": {"font": "body", "size": 12, "box": {"w": 296, "h": 18}, "text": {"copy": "lines[game.hint]"}}},
-    "caption": {"id": "caption", "kind": "text@1", "name": "Caption", "order": "z1", "at": {"pos": [12, 156, 0]}, "params": {"font": "body", "size": 12, "box": {"w": 296, "h": 18}, "text": "Help the village get its bell back."}},
-    "game": {"id": "game", "kind": "logic@1", "name": "Game", "order": "a9", "params": {"program": "6a56efd60f2b642cf1940189e036a4a46671e007847882c056330a4bc60eb8da", "budget": {"fuel": 10000000}, "links": [{"name": "story.ref@1.0.0", "asset": "c17db33e207d5d8021db32e18456e692b3572e8d5433543eb2c068d9d1235c9d"}], "assets": ["55477f1f74dd6a5902460cdc8c44731c9962df1a616c5480eeb516f2e8a8b43d"], "reads": ["talk", "one", "two", "walk"], "writes": {"line": {"type": "i32"}, "who": {"type": "i32"}, "first": {"type": "i32"}, "second": {"type": "i32"}, "hint": {"type": "i32"}, "won": {"type": "i32"}, "x": {"type": "f64"}}, "story": {"graphs": [{"asset": 0, "state": 131072}], "copy": "lines"}}}
+    "caption": {"id": "caption", "kind": "text@1", "name": "Caption", "order": "z1", "at": {"pos": [12, 159, 0]}, "params": {"font": "body", "size": 12, "box": {"w": 296, "h": 18}, "text": "Help the village get its bell back."}},
+    "game": {"id": "game", "kind": "logic@1", "name": "Game", "order": "a9", "params": {"program": "2bff279d557e9d5064e92dd79467ac91919498dcba6fc2c44ab1f2e32f11ce2d", "budget": {"fuel": 10000000}, "links": [{"name": "story.ref@1.0.0", "asset": "c17db33e207d5d8021db32e18456e692b3572e8d5433543eb2c068d9d1235c9d"}], "assets": ["55477f1f74dd6a5902460cdc8c44731c9962df1a616c5480eeb516f2e8a8b43d"], "reads": ["talk", "one", "two", "walk"], "writes": {"line": {"type": "i32"}, "who": {"type": "f64"}, "first": {"type": "i32"}, "second": {"type": "i32"}, "hint": {"type": "i32"}, "won": {"type": "i32"}, "x": {"type": "f64"}}, "story": {"graphs": [{"asset": 0, "state": 131072}], "copy": "lines"}}}
   },
   "drivers": {
     "hero_x": {"target": "items/hero/at/pos/0", "expr": "100 + 120 * x", "vars": {"x": "game.x"}},
+    "hero_name_x": {"target": "items/hero_name/at/pos/0", "expr": "70 + 120 * x", "vars": {"x": "game.x"}},
     "keeper_lit": {"target": "items/keeper/adjust/opacity", "expr": "1 - 0.6 * min(1, abs(w - 0))", "vars": {"w": "game.who"}},
     "smith_lit": {"target": "items/smith/adjust/opacity", "expr": "1 - 0.6 * min(1, abs(w - 1))", "vars": {"w": "game.who"}}
   },
@@ -43,13 +48,13 @@
     "24": "1  It is. Listen!",
     "25": "1  Not yet, but the smith is at work.",
     "26": "1  Not yet.",
-    "40": "Ask the smith to mend the bell.",
-    "41": "Tell the keeper it is mended.",
-    "60": "The bell rings over the village.",
+    "40": "To do: ask the smith to mend the bell.",
+    "41": "To do: tell the keeper it is mended.",
+    "60": "The end: the bell rings over the village.",
     "-1": ""
   }}}},
   "assets": {
-    "game_program": {"sha256": "6a56efd60f2b642cf1940189e036a4a46671e007847882c056330a4bc60eb8da", "license": {"id": "CC0-1.0", "terms": "Public domain dedication.", "shareable": true, "credit": "The example ladder."}},
+    "game_program": {"sha256": "2bff279d557e9d5064e92dd79467ac91919498dcba6fc2c44ab1f2e32f11ce2d", "license": {"id": "CC0-1.0", "terms": "Public domain dedication.", "shareable": true, "credit": "The example ladder."}},
     "story": {"sha256": "55477f1f74dd6a5902460cdc8c44731c9962df1a616c5480eeb516f2e8a8b43d", "license": {"id": "CC0-1.0", "terms": "Public domain dedication.", "shareable": true, "credit": "The example ladder."}}
   }
 }

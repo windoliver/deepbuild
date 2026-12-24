@@ -39,10 +39,10 @@
     (if (i32.lt_s (call $state (i32.const 20)) (i32.const 0))
       (then
         (i32.store (i32.const 65536) (call $state (i32.const 84)))
-        (i32.store (i32.const 65544) (select (i32.const -1) (i32.const 1) (i32.lt_s (call $state (i32.const 84)) (i32.const 0)))))
+        (f64.store (i32.const 65544) (select (f64.const -1) (f64.const 1) (i32.lt_s (call $state (i32.const 84)) (i32.const 0)))))
       (else
         (i32.store (i32.const 65536) (call $state (i32.const 28)))
-        (i32.store (i32.const 65544) (call $state (i32.const 24)))))
+        (f64.store (i32.const 65544) (f64.convert_i32_s (call $state (i32.const 24))))))
     (i32.store (i32.const 65552) (call $state (i32.const 36)))
     (i32.store (i32.const 65560) (call $state (i32.const 40)))
     (i32.store (i32.const 65576) (i32.ge_s (call $state (i32.const 68)) (i32.const 0)))
