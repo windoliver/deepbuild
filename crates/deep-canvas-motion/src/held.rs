@@ -7,6 +7,7 @@ use deep_canvas::document::entries_in;
 use serde_json::{json, Map, Value};
 
 use crate::doc::{time_of, Ctx, Refused};
+use crate::other_times::FURTHEST;
 
 /// Most copies an echo draws.
 const COPIES: u64 = 16;
@@ -107,10 +108,15 @@ pub(crate) fn draws_once(doc: &Map<String, Value>, id: &str, item: &Value) -> bo
         || item.pointer("/params/template").is_some()
 }
 
+fn of_group<'a>(item: &'a Value, name: &str) -> Option<&'a Value> {
+    let held = item.get("params")?.get(name);
+    held.filter(|held| !held.is_null() && item["kind"] == "group@1")
+}
+
 pub(crate) type Turns = Vec<(i64, Option<String>)>;
 
 pub(crate) fn turns(doc: &Map<String, Value>, group: &Value, ctx: &Ctx) -> Option<Turns> {
-    let flip = group.pointer("/params/flip")?;
+    let flip = of_group(group, "flip")?;
     let named = |v: Option<&Value>| {
         let child = v.and_then(Value::as_str).filter(|child| *child != "none");
         child.map(str::to_string)
@@ -139,7 +145,7 @@ pub(crate) fn shown(turns: &Turns, t: i64) -> Option<&str> {
 }
 
 pub(crate) fn turns_by_time(group: &Value) -> bool {
-    let flip = group.pointer("/params/flip");
+    let flip = of_group(group, "flip");
     flip.is_some_and(|f| f.get("keys").is_some() || f.get("from").is_some())
 }
 
@@ -161,7 +167,7 @@ pub(crate) fn turned_by_array(
 }
 
 pub(crate) fn echoes(group: &Value) -> bool {
-    group.pointer("/params/echo").is_some_and(|e| !e.is_null())
+    of_group(group, "echo").is_some()
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -176,13 +182,14 @@ pub(crate) struct Echo {
 
 impl Echo {
     pub(crate) fn of(group: &Value, around: usize, ctx: &Ctx) -> Option<Echo> {
-        let echo = group.pointer("/params/echo").filter(|e| !e.is_null())?;
+        let echo = of_group(group, "echo")?;
         let copies = echo.get("copies").and_then(Value::as_u64).unwrap_or(0);
         let copies = if around < DEEPEST { copies } else { 0 };
         let lag = echo.get("lag").cloned().unwrap_or(json!("1f"));
         let ahead = lag.as_str().and_then(|lag| lag.strip_prefix('-'));
         let span = ahead.map_or_else(|| lag.clone(), Value::from);
         let span = time_of(Some(&span), ctx, "").unwrap_or(0);
+        let span = span.min(FURTHEST / COPIES as i64);
         let decay = echo.get("decay").and_then(Value::as_f64).unwrap_or(0.5);
         Some(Echo {
             copies: copies.min(COPIES) as i64,

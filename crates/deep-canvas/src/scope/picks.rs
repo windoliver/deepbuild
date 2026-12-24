@@ -1,7 +1,7 @@
 //! Issue #504: the items a control picks in the scene, with the labels their buttons are named by.
 
 use super::*;
-use crate::document::entries_in;
+use crate::document::{entries_in, hidden};
 
 /// One item a control picks in the scene (Control: `targets`): the control, the option or stage
 /// it picks, the item, and the label a screen reader names its button by.
@@ -13,11 +13,11 @@ pub struct PickTarget {
     pub label: String,
 }
 
-/// Every control's targets on items that draw (an item with `visible: false` or that `hidden`
-/// names is never picked or announced), controls in document order and each control's targets
-/// in reading order: the item's `order`, then its ID (Control: targets join the Tab order after
-/// the control's own UI, in reading order).
-pub fn pick_targets(doc: &Value, hidden: &[String]) -> Vec<PickTarget> {
+/// Every control's targets on items that draw (one that is hidden or that `out_of_view` names is
+/// never picked or announced), controls in document order and each control's targets in reading
+/// order: the item's `order`, then its ID (Control: targets join the Tab order after the
+/// control's own UI, in reading order).
+pub fn pick_targets(doc: &Value, out_of_view: &[String]) -> Vec<PickTarget> {
     let items = member(doc, "items").and_then(Value::as_object);
     let mut out = Vec::new();
     for (control, c) in entries_in(member(doc, "controls")) {
@@ -29,9 +29,7 @@ pub fn pick_targets(doc: &Value, hidden: &[String]) -> Vec<PickTarget> {
             .filter_map(|(option, item)| {
                 let item = item.as_str()?;
                 let drawn = items?.get(item)?;
-                if member(drawn, "visible") == Some(&Value::Bool(false))
-                    || hidden.iter().any(|h| h == item)
-                {
+                if hidden(items?, drawn) || out_of_view.iter().any(|h| h == item) {
                     return None;
                 }
                 let order = member(drawn, "order")
@@ -88,7 +86,8 @@ pub const READING: &str = "#rows";
 /// its drawn rows walked by key): each mark set or series heard (not decoration, drawn and not
 /// hidden) that no pick control names in its `rows`, in reading order: its layer's `order`, then
 /// its own, then its ID.
-pub fn reading_sets(doc: &Value, hidden: &[String]) -> Vec<String> {
+pub fn reading_sets(doc: &Value, out_of_view: &[String]) -> Vec<String> {
+    let items = member(doc, "items").and_then(Value::as_object);
     let picked: Vec<&str> = entries_in(member(doc, "controls"))
         .filter_map(|(_, c)| member(c, "rows")?.as_array())
         .flatten()
@@ -96,11 +95,11 @@ pub fn reading_sets(doc: &Value, hidden: &[String]) -> Vec<String> {
         .collect();
     let text = |v: Option<&Value>| v.and_then(Value::as_str).unwrap_or("").to_string();
     let mut out: Vec<(String, String, String)> = entries_in(member(doc, "items"))
+        .filter(|(_, item)| !items.is_some_and(|items| hidden(items, item)))
         .filter(|(id, item)| {
             matches!(text(member(item, "kind")).as_str(), "marks@1" | "series@1")
                 && !matches!(text(member(item, "role")).as_str(), "" | "decoration")
-                && member(item, "visible") != Some(&Value::Bool(false))
-                && !hidden.iter().any(|h| h == *id)
+                && !out_of_view.iter().any(|h| h == *id)
                 && !picked.contains(&id.as_str())
         })
         .map(|(id, item)| {

@@ -2,7 +2,8 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use deep_canvas::camera::FLICKS_PER_SECOND;
-use deep_canvas::schedule::core_ops::{Fields, Transform};
+use deep_canvas::document::hidden;
+use deep_canvas::schedule::core_ops::Transform;
 use deep_canvas::schedule::{default_view, Scheduler, Session as DocSession};
 use deep_canvas::time as clock;
 use deep_canvas_export::sheet::{self as layout, Grid, Options, Pivot};
@@ -12,6 +13,7 @@ use sha2::{Digest, Sha256};
 
 use super::{hex, Guard, Job};
 use crate::hub::Hub;
+use crate::query::evaluated_items;
 
 struct Drawn {
     size: [u32; 2],
@@ -156,22 +158,16 @@ fn evaluated(
     k: [f64; 2],
 ) -> Option<Rect> {
     let camera = doc.get("camera").and_then(Value::as_str);
-    let items = doc.get("items")?.as_object()?;
+    let items = evaluated_items(sched, session, doc.as_object()?);
     let mut out = None;
-    for (id, item) in items {
-        if Some(id.as_str()) == camera || item.get("visible") == Some(&Value::Bool(false)) {
+    for (id, item) in &items {
+        if Some(id.as_str()) == camera || hidden(&items, item) {
             continue;
         }
         let world = session
             .read(sched, "core.world", Some(id))
             .and_then(|(v, _)| v.as_typed::<Transform>());
-        let fields = session
-            .read(sched, "core.fields", Some(id))
-            .and_then(|(v, _)| v.as_typed::<Fields>());
-        let (Some(world), Some(fields)) = (world, fields) else {
-            continue;
-        };
-        let Some(b) = crate::modes::local_box(&fields.to_json()) else {
+        let (Some(world), Some(b)) = (world, crate::modes::local_box(item)) else {
             continue;
         };
         let (min, max) = crate::modes::world_bounds(b, &world);

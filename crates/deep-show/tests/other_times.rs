@@ -31,7 +31,8 @@ impl Pages {
 
     fn shown(&mut self, document: &Value) -> Value {
         let before = std::mem::replace(&mut self.before, document.clone());
-        let held = ["items", "channels", "markers"].map(|section| before[section].as_object());
+        let held = ["items", "channels", "markers", "collections"]
+            .map(|section| before[section].as_object());
         let held = held
             .into_iter()
             .flatten()
@@ -88,6 +89,17 @@ impl Pages {
         };
         pressed("down");
         pressed("up")["reply"]["state"]["selection"].take()
+    }
+
+    fn asked(&mut self, at: [u32; 2]) -> Vec<String> {
+        self.call(json!({"call": "ask", "panel": "main", "session": "a",
+            "words": "What is this?", "pointer": at}));
+        let asked = self.call(json!({"call": "messages", "session": "a"}));
+        let newest = asked["reply"]["messages"].as_array().and_then(|m| m.last());
+        let handles = newest.expect("a question")["attachment"]["handles"].as_array();
+        let handles = handles.into_iter().flatten().filter_map(Value::as_str);
+        let named = handles.filter_map(|handle| Some(handle.split_once('#')?.1.to_string()));
+        named.collect()
     }
 
     fn draws(&mut self, document: &Value, at_the_start: &Value, at_a_second: &Value) {
@@ -854,4 +866,287 @@ fn a_look_that_prints_draws_an_echos_copies_in_its_ink() {
     let by_hand = printed(over_it(faded([68.0, 92.0, 116.0, 140.0])));
     assert!(echoing == by_hand, "the copies print as dots do");
     let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn a_press_or_a_question_reaches_the_card_drawn_there() {
+    let mut pages = Pages::open("other_times_cards");
+    let inside = |kind: &str, at: Value, params: Value, apart: f64| {
+        let holder = json!({"id": "holder", "kind": kind, "at": at, "params": params});
+        let cards = ["one", "two", "three"].into_iter().enumerate();
+        let cards = cards.map(|(k, id)| under("holder", card(id, [apart * k as f64, 0.0])));
+        page("Cards", std::iter::once(holder).chain(cards).collect())
+    };
+    let laid_out = |layout: &str, [w, h]: [u32; 2]| {
+        let params = json!({"layout": layout, "gap": 10, "box": [0, 0, w, h]});
+        inside("frame@1", json!({"pos": [20, 20, 0]}), params, 0.0)
+    };
+    let twice = json!({"pos": [20, 20, 0], "scale": [2, 2, 1]});
+    let turned = json!({"pos": [100, 60, 0], "rot": [0, 0, 45]});
+    let mut beside = card("two", [0.0, 0.0]);
+    beside["at"] = json!({"place": {"beside": "one", "side": "e", "gap": 10}});
+    let beside = page("Beside", vec![card("one", [40.0, 40.0]), beside]);
+    let pages_and_presses = [
+        (
+            laid_out("row", [180, 60]),
+            [([30, 40], "one"), ([80, 40], "two"), ([130, 40], "three")],
+        ),
+        (
+            laid_out("column", [60, 160]),
+            [([30, 30], "one"), ([30, 75], "two"), ([30, 115], "three")],
+        ),
+        (
+            inside("group@1", twice, json!({}), 50.0),
+            [([90, 70], "one"), ([130, 30], "two"), ([105, 50], "")],
+        ),
+        (
+            inside("group@1", turned, json!({}), 90.0),
+            [([104, 85], "one"), ([168, 149], "two"), ([125, 65], "")],
+        ),
+        (
+            beside,
+            [([60, 50], "one"), ([110, 50], "two"), ([10, 10], "")],
+        ),
+    ];
+    for (document, presses) in pages_and_presses {
+        for (at, id) in presses {
+            let reached: Vec<&str> = [id].into_iter().filter(|id| !id.is_empty()).collect();
+            let picked = pages.picks(&document, at.map(f64::from), None);
+            assert_eq!(picked, json!(reached), "a press at {at:?}");
+            assert_eq!(pages.asked(at), reached, "a question at {at:?}");
+        }
+    }
+}
+
+#[test]
+fn a_question_over_a_scene_names_no_drawing_that_is_hidden() {
+    let mut pages = Pages::open("other_times_hidden_drawing");
+    let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><path id="square" fill="#cc0000" d="M0 0H40V40H0Z"/></svg>"##;
+    let src = common::put(&pages.store.0, svg.as_bytes());
+    let mut asked_over = |shown: bool| {
+        let mut holder = group("holder", json!({}));
+        holder["visible"] = json!(shown);
+        let drawing = json!({"id": "drawing", "kind": "vector@1", "at": {"pos": [40, 40, 0]},
+            "params": {"src": src, "size": [40, 40], "alt": "A square", "colors": {"#cc0000": "accent"}}});
+        let over = page("Over a scene", vec![holder, under("holder", drawing)]);
+        let mut scene = common::lamp([320, 200]);
+        scene["requires"]["modules"]["vector"] = json!("^1");
+        let items = scene["items"].as_object_mut().unwrap();
+        items.extend(over["items"].as_object().unwrap().clone());
+        pages.shown(&scene);
+        pages.asked([60, 60])
+    };
+    assert_eq!(asked_over(true), ["drawing#square"]);
+    assert_eq!(asked_over(false), ["lamp"], "what lies behind it");
+}
+
+fn strip(id: &str, [from, width]: [f64; 2]) -> Value {
+    let mut strip = card(id, [20.0, 40.0]);
+    strip["params"]["box"] = json!([from, 0, width, 60]);
+    strip
+}
+
+#[test]
+fn a_mask_covers_every_copy_of_what_it_covers() {
+    let mut pages = Pages::open("other_times_masks");
+    let strips = |places: &[f64]| {
+        let strips = places.iter().enumerate();
+        let strips = strips.map(|(k, x)| strip(&format!("strip{k}"), [*x, 40.0]));
+        page("Strips", strips.collect())
+    };
+    let covered = |holder: Value| {
+        let id = holder["id"].as_str().unwrap().to_string();
+        let window = json!({"id": "window", "kind": "mask@1",
+            "params": {"box": [20, 40, 40, 60], "applies_to": "shown"}});
+        let held = [window, strip("wide", [0.0, 280.0])].map(|item| under(&id, item));
+        let mut covered = page("Covered", std::iter::once(holder).chain(held).collect());
+        covered["collections"] = json!({"shown": {"members": ["wide"]}});
+        covered
+    };
+    let echo = json!({"echo": {"copies": 1, "lag": "0.5s", "decay": 1}});
+    let echoed = covered(group("holder", echo));
+    let echoed = sliding(echoed, "items/window/at/pos/0", [0.0, 200.0]);
+    pages.draws(&echoed, &strips(&[0.0]), &strips(&[50.0, 100.0]));
+    let repeated = covered(band(json!({"repeat": [100, 0], "repeat_count": 3})));
+    let repeats = strips(&[0.0, 100.0]);
+    pages.draws(&repeated, &repeats, &repeats);
+}
+
+#[test]
+fn a_trail_reaches_its_dot_when_a_band_carries_either() {
+    let mut pages = Pages::open("other_times_carried");
+    let trail = json!({"id": "trail", "kind": "path@1", "params": {"d": "M 0 0",
+        "trail": {"of": "dot", "span": 0.3, "segments": 8, "width": 5, "taper": 0, "fade": 0},
+        "paint": {"stroke": {"role": "ink", "width": 5}}}});
+    let ball = || dot("dot", [20.0, 100.0]);
+    let slides = |items: Vec<Value>, from: f64| {
+        let slides = page("Carried", items);
+        sliding(slides, "items/dot/at/pos/0", [from, from + 240.0])
+    };
+    let aside = || band(json!({"origin": [80, 0]}));
+    let plain = |from: f64| slides(vec![trail.clone(), ball()], from);
+    let dot_aside = slides(vec![aside(), trail.clone(), under("band", ball())], 20.0);
+    let trail_aside = vec![aside(), under("band", trail.clone()), ball()];
+    for (carried, from) in [(dot_aside, 100.0), (slides(trail_aside, 20.0), 20.0)] {
+        pages.draws(&carried, &plain(from), &plain(from));
+    }
+    let drifts = |more: Value, from: f64, others: &[f64]| {
+        let mut drift = json!({"drift": [120, 0]});
+        let drift_by = drift.as_object_mut().unwrap();
+        drift_by.extend(more.as_object().unwrap().clone());
+        let drifting = vec![band(drift), trail.clone(), under("band", ball())];
+        let others = others.iter().enumerate();
+        let others = others.map(|(k, x)| dot(&format!("other{k}"), [*x, 100.0]));
+        let still = [vec![trail.clone(), ball()], others.collect()].concat();
+        (page("Drifting", drifting), slides(still, from))
+    };
+    let repeats = json!({"repeat": [100, 0], "repeat_count": 3});
+    for (drifting, still) in [
+        drifts(json!({}), 20.0, &[]),
+        drifts(repeats, -80.0, &[140.0]),
+    ] {
+        assert_eq!(pages.at_a_second(&drifting), pages.at_a_second(&still));
+    }
+}
+
+#[test]
+fn a_trail_in_its_groups_own_space_is_the_same_whichever_frame_is_drawn_first() {
+    let mut pages = Pages::open("other_times_seeks");
+    let trail = json!({"of": "dot", "space": "local", "span": 2, "segments": 8, "width": 5,
+        "window": {"whole": {"from": "0s"}}});
+    let trail = json!({"id": "trail", "kind": "path@1", "params": {"d": "M 0 0", "trail": trail,
+        "paint": {"stroke": {"role": "ink", "width": 5}}}});
+    let items = vec![
+        group("g", json!({})),
+        trail,
+        under("g", dot("dot", [20.0, 60.0])),
+    ];
+    let mut document = sliding(page("Seeks", items), "items/g/at/pos/0", [0.0, 200.0]);
+    let keys = json!({"a": {"t": "0s", "value": 60}, "b": {"t": "2s", "value": 160}});
+    document["channels"]["falls"] =
+        json!({"target": "items/dot/at/pos/1", "type": "f32", "keys": keys});
+    let rev = pages.shown(&document)["rev"].take();
+    let mut back = |t: &str| {
+        pages.pictured(
+            json!({"call": "render_back", "session": "a", "doc": DOC, "t": t,
+            "rev": rev, "size": [320, 200]}),
+        )
+    };
+    let _ = back("2s");
+    let after_the_end = back("1s");
+    assert_eq!(
+        [after_the_end.clone(), after_the_end],
+        pages.at_a_second(&document)
+    );
+}
+
+#[test]
+fn a_lag_or_a_span_of_centuries_reaches_back_to_the_start() {
+    let mut pages = Pages::open("other_times_centuries");
+    let moving = |lag: &str, span: f64| {
+        let trail = json!({"id": "trail", "kind": "path@1", "params": {"d": "M 0 0",
+            "trail": {"of": "dot", "span": span, "segments": 8, "width": 5},
+            "paint": {"stroke": {"role": "ink", "width": 5}}}});
+        let echo = json!({"echo": {"copies": 2, "lag": lag, "decay": 0.5}});
+        let items = vec![
+            group("g", echo),
+            trail,
+            under("g", dot("dot", [20.0, 100.0])),
+        ];
+        sliding(page("Long", items), "items/dot/at/pos/0", [20.0, 260.0])
+    };
+    let years = pages.at_a_second(&moving("100000000s", 1e8));
+    let centuries = pages.at_a_second(&moving("10000000000s", 1e10));
+    assert_eq!(centuries, years);
+}
+
+#[test]
+fn a_flip_or_an_echo_written_on_a_frame_changes_nothing() {
+    let mut pages = Pages::open("other_times_on_a_frame");
+    let framed = |more: Value| {
+        let mut params = json!({"box": [0, 0, 300, 180]});
+        params
+            .as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        let frame = json!({"id": "frame", "kind": "frame@1", "params": params});
+        let cards = [card("one", [20.0, 40.0]), card("two", [200.0, 40.0])];
+        let cards = cards.map(|card| under("frame", card));
+        page("Framed", [vec![frame], cards.to_vec()].concat())
+    };
+    let plain = framed(json!({}));
+    let keys = json!([{"t": "0s", "show": "one"}, {"t": "0.5s", "show": "two"}]);
+    let echo = json!({"copies": 1, "lag": "0.5s", "decay": 0.5});
+    for more in [json!({"flip": {"keys": keys}}), json!({"echo": echo})] {
+        pages.draws(&framed(more), &plain, &plain);
+    }
+}
+
+fn exported(name: &str, document: Value, export: Value) -> Value {
+    let root = common::root(name);
+    let mut export = export;
+    export["call"] = json!("export");
+    export["doc"] = json!(DOC);
+    export["out"] = json!(root.join("file"));
+    let calls = json!([{"call": "deep_show", "session": "sess-alpha", "doc": DOC, "document": document},
+        export]);
+    let scenario = common::scenario(&root.join("evidence"), &[DOC], calls);
+    let answer = common::answer(common::deep_show("run").env("HOME", &root), &scenario);
+    let _ = std::fs::remove_dir_all(&root);
+    let exported = answer["replies"][1].clone();
+    assert_eq!(exported["outcome"], "exported", "{answer}");
+    exported
+}
+
+#[test]
+fn a_lottie_file_names_what_it_cant_hold_in_a_group_that_shows_later() {
+    let lists = |shown: bool| {
+        let mut later = group("later", json!({}));
+        later["visible"] = json!(false);
+        let vivid = under("later", group("vivid", json!({"blend": "vivid_light"})));
+        let items = vec![later, vivid, under("vivid", card("one", [40.0, 40.0]))];
+        let mut document = page("Later", items);
+        let keys = json!({"a": {"t": "0s", "value": false, "interp": "hold"},
+            "b": {"t": "0.5s", "value": shown, "interp": "hold"}});
+        document["channels"] =
+            json!({"shows": {"target": "items/later/visible", "type": "bool", "keys": keys}});
+        let lottie =
+            json!({"video": {"codec": "lottie"}, "range": ["0s", "1s"], "frame_rate": [10, 1]});
+        let file = exported("other-times-later", document, lottie);
+        file.to_string().contains("past Lottie's sixteen")
+    };
+    assert_eq!([true, false].map(lists), [true, false]);
+}
+
+#[test]
+fn a_sprite_sheets_cell_holds_only_what_its_pictures_show() {
+    let cell = |extra: Vec<Value>| {
+        let hero = group("hero", json!({}));
+        let held = [vec![card("one", [40.0, 40.0])], extra].concat();
+        let held = held.into_iter().map(|item| match item["parent"].is_null() {
+            true => under("hero", item),
+            false => item,
+        });
+        let document = page("Sprites", std::iter::once(hero).chain(held).collect());
+        let sheet = json!({"video": {"codec": "sheet"}, "target": "sheet", "sheet": {"item": "hero"},
+            "range": ["0s", "0.4s"], "frame_rate": [10, 1]});
+        exported("other-times-sheet", document, sheet)["receipt"]["sheet"].take()
+    };
+    let far = || under("unseen", card("far", [240.0, 140.0]));
+    let mut shut = group("unseen", json!({}));
+    shut["visible"] = json!(false);
+    let turned = group(
+        "turns",
+        json!({"flip": {"keys": [{"t": "0s", "show": "near"}]}}),
+    );
+    let poses = vec![
+        turned,
+        under("turns", card("near", [40.0, 40.0])),
+        under("turns", group("unseen", json!({}))),
+        far(),
+    ];
+    let alone = cell(vec![]);
+    assert!(alone.is_object(), "{alone}");
+    assert_eq!(cell(vec![shut, far()]), alone, "a hidden group");
+    assert_eq!(cell(poses), alone, "a pose never turned to");
 }

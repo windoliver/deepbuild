@@ -96,7 +96,7 @@ impl Labels {
             runs: BTreeMap::new(),
             fixed_em: false,
             placed: true,
-            trails: BTreeMap::new(),
+            trails: Default::default(),
             places: Default::default(),
             memo,
         }

@@ -2,7 +2,6 @@
 //! warnings as `lottie.cant_hold`, naming the item and what, never dropped silently.
 
 use deep_canvas::document::elements_in;
-use deep_canvas_marks::scene::hidden;
 use serde_json::{Map, Value};
 
 use super::Warning;
@@ -19,8 +18,13 @@ pub fn blend_mode(name: &str) -> Option<u8> {
     lottie.position(|n| *n == name).map(|i| i as u8)
 }
 
-/// Every item and document part the writer can't hold, listed once per item and what.
-pub fn listed(doc: &Map<String, Value>, items: &Map<String, Value>) -> Vec<Warning> {
+/// Every item and document part the writer can't hold, listed once per item and what; an item
+/// no frame shows is none.
+pub fn listed(
+    doc: &Map<String, Value>,
+    items: &Map<String, Value>,
+    unseen: impl Fn(&str) -> bool,
+) -> Vec<Warning> {
     let mut out = Vec::new();
     // Sound: strips, emitters, sounds, buses and their processors.
     for key in ["strips", "emitters", "sounds", "buses", "spawns"] {
@@ -43,7 +47,7 @@ pub fn listed(doc: &Map<String, Value>, items: &Map<String, Value>) -> Vec<Warni
         ));
     }
     for (id, item) in items {
-        if hidden(items, item) {
+        if unseen(id) {
             continue;
         }
         let kind = item.get("kind").and_then(Value::as_str).unwrap_or("");

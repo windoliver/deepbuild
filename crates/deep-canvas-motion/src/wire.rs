@@ -116,7 +116,7 @@ fn items_noting(
         _ => Map::new(),
     };
     let items = evaluated_noting(items, program, state, unwritten);
-    shown((doc, program, state), items)
+    shown(doc, (program, state), items)
 }
 
 pub fn items_where(
@@ -134,7 +134,7 @@ pub fn items_where(
         _ => Map::new(),
     };
     let items = evaluated(items, program, state);
-    shown((doc, program, state), items)
+    shown(doc, (program, state), items)
 }
 
 pub fn written(doc: &Map<String, Value>, program: &Program, state: &State) -> Map<String, Value> {
@@ -154,7 +154,7 @@ pub fn written_with(
         .map(String::as_str)
         .chain(program.rows.iter().map(|r| r.item.as_str()))
         .collect();
-    let away = |child: (&str, &Value)| turned_away((doc, program, state), child);
+    let away = |child: (&str, &Value)| turned_away(doc, (program, state.doc_t), child);
     let written = entries_in(doc.get("items")).filter(|(id, item)| {
         named.contains(id.as_str()) || reads_data(item) || also(id) || away((id, item))
     });

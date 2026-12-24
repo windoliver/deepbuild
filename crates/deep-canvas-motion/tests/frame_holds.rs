@@ -22,6 +22,11 @@ fn turning(parent: &str) -> Value {
 }
 
 fn stays_right(what: &str, items: Value, more: Value) {
+    let drawn = frames_drawn(what, items, more);
+    assert!((2..40).contains(&drawn), "{what}: {drawn} frames drawn");
+}
+
+fn frames_drawn(what: &str, items: Value, more: Value) -> usize {
     let mut page = json!({"format": 1, "id": "d", "profile": "film", "size": [100, 100],
         "layers": {"main": {"writer": "a", "order": "a0"}},
         "transport": {"span": "4s", "frame_rate": [10, 1]}, "items": items});
@@ -42,7 +47,7 @@ fn stays_right(what: &str, items: Value, more: Value) {
         let shown = &held.as_ref().unwrap().0;
         assert_eq!(*shown, frame.items, "{what}, at {tenth} tenths");
     }
-    assert!((2..40).contains(&drawn), "{what}: {drawn} frames drawn");
+    drawn
 }
 
 #[test]
@@ -84,5 +89,37 @@ fn a_frame_holds_only_once_the_trail_in_it_has_run_out() {
         let trail = item("path@1", None, json!({"d": "M 0 0", "trail": trail}));
         let page = json!({"dot": dot, "trail": trail});
         stays_right(&format!("a trail over {window}"), page, moves.clone());
+    }
+}
+
+#[test]
+fn a_page_with_nothing_left_to_change_is_drawn_no_more() {
+    let dot = item("circle@1", None, json!({"center": [0, 0], "r": 4}));
+    let trail = json!({"of": "dot", "window": {"since": {"on": {"list": "markers.cue"}}}});
+    let trail = item("path@1", None, json!({"d": "M 0 0", "trail": trail}));
+    let followed = json!({"dot": dot, "trail": trail});
+    let cue = json!({"markers": {"m": {"t": "0.5s", "kind": "cue", "payload": {}}}});
+    let drifts = json!({"parallax": {"rate": [1, 1], "drift": [20, 0]}});
+    let band = |parent: Option<&str>| item("group@1", parent, drifts.clone());
+    let mut shut = item("group@1", None, json!({}));
+    shut["visible"] = json!(false);
+    let keys = json!([{"t": "0s", "show": "two"}]);
+    let turns = item("group@1", None, json!({"flip": {"keys": keys}}));
+    let in_shut = json!({"g": shut, "band": band(Some("g")), "one": card("band")});
+    let away = json!({"g": turns, "band": band(Some("g")), "one": card("band"), "two": card("g")});
+    let still = json!({});
+    for (what, items, more) in [
+        ("a trail on a dot that stands still", followed.clone(), cue),
+        ("a trail whose cue never comes", followed, still.clone()),
+        ("a band in a hidden group", in_shut, still.clone()),
+        ("a band turned away", away, still.clone()),
+        (
+            "a band that holds nothing",
+            json!({"band": band(None), "dot": dot}),
+            still,
+        ),
+    ] {
+        let drawn = frames_drawn(what, items, more);
+        assert!(drawn <= 3, "{what}: {drawn} frames drawn");
     }
 }

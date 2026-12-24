@@ -203,6 +203,40 @@ fn a_rect_mask_clips_its_children_and_a_collection_to_its_box() {
 }
 
 #[test]
+fn a_matte_a_band_repeats_covers_each_copy_with_its_own_source() {
+    let rect = |at: [f64; 4]| {
+        json!({"kind": "rect@1", "layer": "main", "parent": "band",
+            "params": {"box": at, "paint": {"fill": {"role": "ink"}}}})
+    };
+    let mut spot = rect([20.0, 0.0, 10.0, 10.0]);
+    spot["visible"] = json!(false);
+    let mut doc = board(json!({
+        "band": {"kind": "group@1", "layer": "main",
+            "params": {"parallax": {"repeat": [100, 0], "repeat_count": 3}}},
+        "spot": spot, "wide": rect([0.0, 0.0, 90.0, 10.0]),
+        "matte": {"kind": "matte@1", "layer": "main", "parent": "band",
+            "params": {"mode": "alpha", "source": "spot", "applies_to": "wide"}},
+    }));
+    let spread = crate::fields::spread(doc["items"].as_object_mut().unwrap());
+    spread.unwrap();
+    let left = |drawn: &Drawn| drawn.mark.bounds().unwrap()[0];
+    let source = |scope: &Scope| match scope {
+        Scope::Matte { source, .. } => Some(left(&source[0])),
+        _ => None,
+    };
+    let frame = draw(&doc).unwrap();
+    let marks = frame.layers.iter().flat_map(|layer| &layer.marks);
+    let covered = marks.map(|drawn| {
+        let sources = drawn.scopes.iter().filter_map(source);
+        (left(drawn), sources.collect::<Vec<_>>())
+    });
+    let mut covered: Vec<(f64, Vec<f64>)> = covered.collect();
+    covered.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let each = [-100.0, 0.0, 100.0].map(|at| (at, vec![at + 20.0]));
+    assert_eq!(covered, each);
+}
+
+#[test]
 fn a_mask_never_clips_another_writer_s_items_and_nests_at_most_four_deep() {
     let doc = board(json!({
         "m": {"kind": "mask@1", "layer": "main", "params": {"box": [0, 0, 10, 10]}},

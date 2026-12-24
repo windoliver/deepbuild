@@ -8,6 +8,7 @@
 
 use std::fmt;
 
+use deep_canvas::document::hidden;
 use deep_canvas::ops;
 use serde_json::{json, Map, Value};
 
@@ -109,7 +110,7 @@ fn past_cap(group: &str, segments: usize) -> Problem {
 fn under(items: &Map<String, Value>, group: &str) -> (Vec<Vec<Verb>>, usize, Option<Problem>) {
     let (mut outlines, mut segments, mut open) = (Vec::new(), 0, None);
     for (id, item) in items {
-        if !occludes(item) || crate::scene::hidden(items, item) {
+        if !occludes(item) || hidden(items, item) {
             continue;
         }
         let parent = item.get("parent").and_then(Value::as_str);

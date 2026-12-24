@@ -609,7 +609,7 @@ fn channels(v: &mut View<'_>) -> Result<(), OpError> {
         let rows = program.rows.iter().filter(|rows| rows.item == id);
         let rows = rows.flat_map(|rows| rows.shown(rows_at));
         let rows = rows.map(|(name, value)| param(name, value));
-        let edits = rows.chain(edits_of(&program, state, own, reduced));
+        let edits = rows.chain(edits_of(&evaluation, own, reduced));
         fields.extend(edits.map(|(path, value)| match value {
             Value::Bool(on) => (path, Datum::Bool(on)),
             value => (path, Datum::Typed(Val::json(value))),

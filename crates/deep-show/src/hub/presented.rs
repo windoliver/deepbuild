@@ -2,7 +2,7 @@
 
 use std::cell::RefCell;
 
-use deep_canvas::document::entries_in;
+use deep_canvas::document::{entries_in, hidden};
 use deep_canvas_marks::look::Look;
 
 use super::*;
@@ -314,11 +314,43 @@ impl Hub<'_> {
         slots: Option<&Value>,
         look: &Look,
     ) -> Option<Drawn> {
+        let (shown, at) = self.still(doc, revision, slots);
+        self.drawn_in(&shown, look, at, Default::default()).ok()
+    }
+
+    fn still(&self, doc: &str, revision: &Row, slots: Option<&Value>) -> (Value, i64) {
         let form = self.played_revision(doc, revision.rev, &revision.doc);
         let form = with_slots(&form, slots);
         let at = self.still_time(doc, &form);
-        let shown = crate::played::at(&form, at);
-        self.drawn_in(&shown, look, at, Default::default()).ok()
+        (crate::played::at(&form, at).into_owned(), at)
+    }
+
+    pub(crate) fn placed_where_pictured(&self, doc: &str, held: &mut Map<String, Value>) {
+        let Some(revision) = self.current(doc) else {
+            return;
+        };
+        let (shown, at) = self.still(doc, revision, self.live_slots(doc, revision.rev));
+        let own = self.look_of(&revision.doc);
+        let look = own.as_ref().unwrap_or(&self.look);
+        let Some((items, areas)) = self.pictured(&shown, look, at) else {
+            return;
+        };
+        held.retain(|id, _| items.get(id).is_none_or(|item| !hidden(&items, item)));
+        for (id, corners) in &areas {
+            let held = held.get_mut(id);
+            let Some(held) = held.filter(|item| item.pointer("/params/box").is_some()) else {
+                continue;
+            };
+            let [[x, w], [y, h]] = [0, 1].map(|k| {
+                let side = corners.map(|corner| corner[k]);
+                let least = side.into_iter().fold(f64::INFINITY, f64::min);
+                let most = side.into_iter().fold(f64::NEG_INFINITY, f64::max);
+                [least, most - least]
+            });
+            held["at"] = json!({"pos": [0, 0, 0]});
+            held["params"]["box"] = json!([x, y, w, h]);
+            held["params"]["hull"] = json!({"points": corners, "owns": [true, true, true, true]});
+        }
     }
 
     fn marks_over(

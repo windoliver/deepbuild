@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use serde_json::{Map, Value};
 
-use super::{as_written, laid_out, object_or_empty, Refused};
+use super::{anchored, as_written, four, laid_out, num, object_or_empty, Place, Refused, Type};
 
 pub fn item_boxes(
     doc: &Map<String, Value>,
@@ -45,6 +45,25 @@ pub fn item_corners(
             let local = crate::relations::own_box(kind, object_or_empty(item.get("params")))?;
             Some((id.clone(), picture_corners(kind, item, local)?))
         })
+        .collect())
+}
+
+pub fn item_areas(
+    doc: &Map<String, Value>,
+    items: &Map<String, Value>,
+    ty: &Type,
+) -> Result<BTreeMap<String, [[f64; 2]; 4]>, Refused> {
+    let items = anchored(laid_out(doc, items)?, ty)?;
+    let area = |item: &Value| {
+        let own = item.pointer("/params/box")?;
+        let sized = || Some([0.0, 0.0, num(own.get("w"))?, num(own.get("h"))?]);
+        let [x, y, w, h] = four(Some(own)).or_else(sized)?;
+        let place = Place::of(item);
+        Some([[x, y], [x + w, y], [x + w, y + h], [x, y + h]].map(|p| place.at(p)))
+    };
+    let areas = items.iter();
+    Ok(areas
+        .filter_map(|(id, item)| Some((id.clone(), area(item)?)))
         .collect())
 }
 

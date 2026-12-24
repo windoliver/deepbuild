@@ -1367,7 +1367,7 @@ pub(crate) fn item_boxes(
     deep_canvas_marks::scene::item_boxes(doc, &items).unwrap_or_default()
 }
 
-fn evaluated_items(
+pub(crate) fn evaluated_items(
     l: &deep_canvas::schedule::Scheduler<'_>,
     s: &DocSession,
     doc: &Map<String, Value>,

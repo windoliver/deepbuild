@@ -349,6 +349,7 @@ pub(crate) fn grid(t: i64, (num, den): (u32, u32)) -> i64 {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Validity {
     Full,
+    Unasked,
     IgnorePlacements,
     ReadsUnreadSpan,
 }

@@ -231,6 +231,24 @@ fn a_filter_hides_by_kind_or_writer_and_what_it_hides_cant_be_picked() {
 }
 
 #[test]
+fn what_a_filtered_or_a_hidden_frame_holds_is_hidden_with_it() {
+    let mut doc = board();
+    let mut s = board_scope(&doc);
+    set(&mut s, &doc, "filter", json!({"kinds": ["frame@1"]}));
+    assert_eq!(s.hidden(&doc), ["box", "region"]);
+    set(&mut s, &doc, "filter", Value::Null);
+    doc["items"]["region"]["visible"] = json!(false);
+    doc["controls"] = json!({"pick": {"kind": "select", "targets": {"a": "box", "b": "line"}}});
+    let mut stops = [None, None, None];
+    for stop in &mut stops {
+        s.tab(&doc);
+        *stop = s.focus.clone().and_then(|(_, target)| target);
+    }
+    let b = Some("b".to_string());
+    assert_eq!(stops, [None, b, None], "Tab passes the box by");
+}
+
+#[test]
 fn isolation_keeps_an_item_with_its_parents_and_children_and_esc_ends_it_first() {
     let doc = board();
     let mut s = board_scope(&doc);

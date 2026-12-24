@@ -9,11 +9,13 @@
 
 use std::borrow::Cow;
 
+use deep_canvas::document::hidden;
 use deep_canvas::scope::{region_about, Pointed, Precision};
 use deep_canvas::show::Writer;
 use serde_json::{json, Map, Value};
 
 use crate::hub::{Hub, Planted};
+use crate::query::evaluated_items;
 use crate::refused;
 
 /// One message an ask sent to a session, as sent.
@@ -358,8 +360,12 @@ impl Hub<'_> {
         let whole = doc.as_object().cloned().unwrap_or_default();
         let (_, imported) =
             deep_canvas_vector::check(&whole, bytes, deep_canvas_vector::svg::Twin::Honest);
+        let drawn = form.as_object();
+        let drawn = drawn.map(|form| evaluated_items(&self.sched, &session, form));
+        let drawn = drawn.unwrap_or_default();
+        let shown = |id: &str| drawn.get(id).is_some_and(|item| !hidden(&drawn, item));
         for (id, found) in &imported {
-            let Some(mut item) = items.get(id).cloned() else {
+            let Some(mut item) = items.get(id).filter(|_| shown(id)).cloned() else {
                 continue;
             };
             let world = ["marks2d.at", "core.world"].iter().find_map(|a| {

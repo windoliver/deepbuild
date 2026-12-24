@@ -84,7 +84,10 @@ impl Parallax {
 
     /// The group's offset at t: [`Parallax::unwrapped`] wrapped by repeat with a floored modulo.
     pub fn offset(&self, camera: [f64; 2], t_seconds: f64) -> [f64; 2] {
-        let o = self.unwrapped(camera, t_seconds);
+        self.wrapped(self.unwrapped(camera, t_seconds))
+    }
+
+    pub fn wrapped(&self, o: [f64; 2]) -> [f64; 2] {
         [0, 1].map(|i| match self.repeat[i] {
             Some(r) => o[i] - r * (o[i] / r).floor(),
             None => o[i],
@@ -215,20 +218,13 @@ impl Band {
         nth: &str,
         by: [f64; 2],
     ) {
-        let named = |id: &str| format!("{id}#~{}.{nth}", self.id);
+        let named = |id: &str| format!("{id}#~{}.{nth}", original(&self.id));
         for id in under {
-            let applies = items[id].pointer("/params/applies_to");
-            let elsewhere = |to: &str| to != "children" && !under.contains(to);
-            if applies.and_then(Value::as_str).is_some_and(elsewhere) {
-                continue;
-            }
             let mut copy = items[id].clone();
             shift(&mut copy, self.on_page(by));
-            for field in ["/parent", "/params/source", "/params/applies_to"] {
-                if let Some(at) = copy.pointer_mut(field) {
-                    let of = at.as_str().filter(|of| under.contains(*of)).map(named);
-                    *at = of.map_or(at.take(), Value::from);
-                }
+            let parent = copy["parent"].as_str().filter(|of| under.contains(*of));
+            if let Some(parent) = parent.map(named) {
+                copy["parent"] = parent.into();
             }
             items.insert(named(id), copy);
         }
@@ -245,6 +241,18 @@ pub fn copied(id: &str) -> Option<&str> {
 pub fn original(id: &str) -> &str {
     let copies = successors(Some(id), |id| copied(id));
     copies.last().unwrap_or(id)
+}
+
+pub(crate) fn beside(items: &Map<String, Value>, of: &str, copy: &str) -> String {
+    let nths = copy[original(copy).len()..].split('#').skip(1);
+    nths.fold(of.to_string(), |at, nth| {
+        let next = format!("{at}#{nth}");
+        if items.contains_key(&next) {
+            next
+        } else {
+            at
+        }
+    })
 }
 
 pub fn own_marks(frame: &Frame) -> impl Iterator<Item = &Arc<Drawn>> {

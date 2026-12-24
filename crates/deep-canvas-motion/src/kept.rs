@@ -4,6 +4,7 @@ use deep_canvas::schedule::core_ops::{Datum, Edit, Edits};
 use deep_canvas::schedule::{Canonical, Reused};
 
 use crate::eval::Validity;
+use crate::other_times::Moments;
 use crate::program::{Planted, Program, State, TRANSFORM};
 
 impl Program {
@@ -26,20 +27,24 @@ impl Program {
 }
 
 #[derive(Debug)]
-pub(crate) struct Evaluation(Arc<Program>, State);
+pub(crate) struct Evaluation(
+    pub(crate) Arc<Program>,
+    pub(crate) State,
+    pub(crate) Moments,
+);
 
 impl Evaluation {
     pub(crate) fn of(program: &Arc<Program>, t: i64) -> Evaluation {
         let mut state = program.state();
         program.evaluate_local(t, Validity::Full, &mut state);
-        Evaluation(program.clone(), state)
+        Evaluation(program.clone(), state, Moments::default())
     }
 
     pub(crate) fn again(&mut self, program: &Arc<Program>, t: i64) {
         if Arc::ptr_eq(&self.0, program) {
             program.reset(&mut self.1);
         } else {
-            *self = Evaluation(program.clone(), program.state());
+            *self = Evaluation(program.clone(), program.state(), Moments::default());
         }
         program.evaluate_local(t, Validity::Full, &mut self.1);
     }

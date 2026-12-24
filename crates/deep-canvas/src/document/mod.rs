@@ -649,6 +649,17 @@ pub fn elements_in(array: Option<&Value>) -> impl DoubleEndedIterator<Item = &Va
     array.and_then(Value::as_array).into_iter().flatten()
 }
 
+pub fn hidden(items: &Map<String, Value>, item: &Value) -> bool {
+    let off = |item: &Value| item.get("visible") == Some(&Value::Bool(false));
+    hidden_by(items, item, off)
+}
+
+pub fn hidden_by(items: &Map<String, Value>, item: &Value, off: impl Fn(&Value) -> bool) -> bool {
+    let parent = |item: &Value| items.get(item.get("parent")?.as_str()?);
+    let mut above = std::iter::successors(parent(item), |at| parent(at)).take(items.len());
+    off(item) || above.any(|at| off(at) && at["kind"] != "mask@1")
+}
+
 pub trait Envelope {
     fn get_member(&self, key: &str) -> Option<&Value>;
 }

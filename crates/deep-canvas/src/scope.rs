@@ -28,7 +28,7 @@ use serde_json::{json, Map, Value};
 use crate::area::{held, within, Area};
 use crate::camera::three;
 use crate::camera::{Offsets, Pivot, Pose, Projector, Refused, Rig, Spec};
-use crate::document::{elements_in, entries_in, member};
+use crate::document::{elements_in, entries_in, hidden_by, member};
 use crate::kinds::with_defaults;
 
 mod axes;
@@ -643,8 +643,9 @@ impl Scope {
         }
     }
 
-    /// The items the view hides: those the filter names by kind or writer, and outside an
-    /// isolated item, its parents and its children, by ID. The document keeps them all.
+    /// The items the view hides: those the filter names by kind or writer with what they hold,
+    /// and outside an isolated item, its parents and its children, by ID. The document keeps
+    /// them all.
     pub fn hidden(&self, doc: &Value) -> Vec<String> {
         // With no filter and no isolation, the usual state, nothing is hidden: no walk.
         let v = &self.view;
@@ -654,41 +655,24 @@ impl Scope {
         let Some(items) = member(doc, "items").and_then(Value::as_object) else {
             return Vec::new();
         };
-        let parent = |id: &str| {
-            items
-                .get(id)
-                .and_then(|i| member(i, "parent"))
-                .and_then(Value::as_str)
-        };
+        let parent = |id: &str| items.get(id).and_then(|i| member(i, "parent")?.as_str());
         // Whether `id` is `of` or nested under it.
         let under = |id: &str, of: &str| {
-            let mut at = Some(id);
-            let mut steps = 0;
-            while let Some(a) = at.filter(|_| steps <= items.len()) {
-                if a == of {
-                    return true;
-                }
-                at = parent(a);
-                steps += 1;
-            }
-            false
+            let around = std::iter::successors(Some(id), |at| parent(at));
+            around.take(items.len() + 1).any(|at| at == of)
+        };
+        let named = |item: &Value| {
+            let kind = member(item, "kind").and_then(Value::as_str).unwrap_or("");
+            let writer = writer_of(doc, item);
+            v.kinds.iter().any(|k| k == kind)
+                || writer.is_some_and(|writer| v.writers.iter().any(|w| w == writer))
         };
         items
             .iter()
             .filter(|(id, item)| {
-                if member(item, "kind").and_then(Value::as_str) == Some("camera@1") {
-                    return false;
-                }
-                let kind = member(item, "kind").and_then(Value::as_str).unwrap_or("");
-                let filtered = self.view.kinds.iter().any(|k| k == kind)
-                    || writer_of(doc, item)
-                        .is_some_and(|w| self.view.writers.iter().any(|x| x == w));
-                let outside = self
-                    .view
-                    .isolate
-                    .as_deref()
-                    .is_some_and(|keep| !under(id, keep) && !under(keep, id));
-                filtered || outside
+                let outside = |keep: &String| !under(id, keep) && !under(keep, id);
+                member(item, "kind").and_then(Value::as_str) != Some("camera@1")
+                    && (hidden_by(items, item, named) || v.isolate.as_ref().is_some_and(outside))
             })
             .map(|(id, _)| id.clone())
             .collect::<std::collections::BTreeSet<_>>()

@@ -1,10 +1,9 @@
 use std::borrow::Cow;
 
 use deep_canvas::camera::three;
+use deep_canvas::document::hidden;
 use deep_canvas::scope::follow::{Distance, Settings};
 use deep_canvas::scope::Event;
-use deep_canvas_marks::fields::ridden;
-use deep_canvas_marks::scene::hidden;
 use deep_canvas_motion::eval::{written_with, Validity};
 use deep_canvas_motion::program::Program;
 use deep_canvas_scene3d::follow::{meshes, nearest, sighted, step, Bounds};
@@ -66,31 +65,26 @@ impl Hub<'_> {
         let Some(rev) = self.sessions.get(doc).and_then(|s| s.document().cloned()) else {
             return;
         };
-        let shown = self.frame_3d(doc, Cow::Borrowed(&rev), t);
-        let live = |s: &PanelScope| s.scope.time().is_none();
-        let t = match has_3d(&shown) {
-            true => t,
-            false if self.scopes.get(panel).is_some_and(live) => self.still_time(doc, &shown),
-            false => return,
+        let Some(held) = into.get_mut("items").and_then(Value::as_object_mut) else {
+            return;
         };
+        let shown = self.frame_3d(doc, Cow::Borrowed(&rev), t);
+        if !has_3d(&shown) {
+            let live = |s: &PanelScope| s.scope.time().is_none();
+            if self.scopes.get(panel).is_some_and(live) {
+                self.placed_where_pictured(doc, held);
+            }
+            return;
+        }
         let Some(map) = shown.as_object() else {
             return;
         };
         let Ok(program) = Program::compile(map) else {
             return;
         };
-        let (mut state, flat) = (program.state(), !has_3d(&shown));
-        match flat {
-            true => program.evaluate(t, Validity::Full, &mut state),
-            false => program.evaluate_local(t, Validity::Full, &mut state),
-        }
-        let mut items = written_with(map, &program, &state, |_| true);
-        if flat {
-            let _ = ridden(&mut items, |band| program.drift(band, &state, false));
-        }
-        let Some(held) = into.get_mut("items").and_then(Value::as_object_mut) else {
-            return;
-        };
+        let mut state = program.state();
+        program.evaluate_local(t, Validity::Full, &mut state);
+        let items = written_with(map, &program, &state, |_| true);
         for (id, item) in &items {
             if hidden(&items, item) {
                 held.remove(id);

@@ -3,6 +3,7 @@
 //! hold it.
 
 use super::*;
+use crate::fields::{beside, original};
 
 impl Drawn {
     pub fn unseen(&self) -> bool {
@@ -41,6 +42,7 @@ fn mask_scope(
             if !plain {
                 return refuse("mask_r2", path);
             }
+            let shape = &*beside(items, shape, id);
             let is_path = items.get(shape).and_then(|i| i.get("kind")) == Some(&json!("path@1"));
             let Some(verbs) = item_outline(items, shape).filter(|_| is_path) else {
                 return refuse("mask_r2", format!("{path}/shape"));
@@ -157,11 +159,13 @@ pub fn is_under(items: &Map<String, Value>, id: &str, root: &str) -> bool {
     false
 }
 
-pub fn hidden(items: &Map<String, Value>, item: &Value) -> bool {
-    let off = |item: &Value| item.get("visible") == Some(&Value::Bool(false));
-    let parent = |item: &Value| items.get(item.get("parent")?.as_str()?);
-    let mut above = std::iter::successors(parent(item), |at| parent(at)).take(items.len());
-    off(item) || above.any(|at| off(at) && at["kind"] != "mask@1")
+pub(super) fn seen_under(items: &Map<String, Value>, id: &str, root: &str) -> bool {
+    let above = |at: &&str| parent_of(items, at).filter(|_| *at != root);
+    let chain = std::iter::successors(Some(id), above).take(items.len());
+    let chain: Vec<&str> = chain.collect();
+    let hides = |at: &Value| at["visible"] == false && at["kind"] != "mask@1";
+    let off = |at: &&str| *at != root && items.get(*at).is_some_and(hides);
+    chain.last() == Some(&root) && !chain.iter().any(off)
 }
 
 /// Each item's scopes, outermost first: its ancestors' (a mask's children are the items whose
@@ -306,15 +310,17 @@ pub(super) fn scopes_of(
         let mut light = None;
         // (ancestor, true) for a parent's scope; (mask, false) for a collection's mask.
         let ancestors = chain.iter().rev().map(|a| (a.as_str(), true));
+        let own = original(id);
+        let beside = |of: &str| beside(items, original(of), id) == of;
         let collected = collection_masks
             .iter()
-            .filter(|(_, members)| members.contains(id))
+            .filter(|(mask, members)| members.contains(own) && beside(mask))
             .map(|(m, _)| (m.as_str(), false));
         for (a, by_parent) in ancestors.chain(collected) {
             let Some(ancestor) = items.get(a) else {
                 return refuse("ref_unresolved", format!("items/{id}/parent"));
             };
-            if !shown(a) && ancestor.get("kind").and_then(Value::as_str) == Some("mask@1") {
+            if ancestor.get("kind").and_then(Value::as_str) == Some("mask@1") && !shown(a) {
                 continue;
             }
             let scope = if by_parent {
@@ -350,12 +356,12 @@ pub(super) fn scopes_of(
             }
             scopes.push(scope);
         }
-        for (_, scope, members, target) in &matte_of {
+        for (matte, scope, members, target) in &matte_of {
             let under = match members {
-                Some(m) => m.contains(id),
-                None => id == target || chain.iter().any(|a| a == target),
+                Some(m) => m.contains(own),
+                None => own == *target || chain.iter().any(|a| original(a) == *target),
             };
-            if under {
+            if under && beside(matte) {
                 scopes.push(scope.clone());
             }
         }

@@ -40,7 +40,7 @@ use crate::place::Place;
 use crate::relations::union;
 use crate::story;
 use crate::warp::pointwise;
-use deep_canvas::document::{elements_in, entries_in};
+use deep_canvas::document::{elements_in, entries_in, hidden};
 use deep_canvas::grammar::FLICKS_PER_SECOND;
 use deep_canvas::schedule::{Key, KeyTree};
 use deep_canvas::template;
@@ -2329,9 +2329,7 @@ fn children_in_order(ctx: &ItemCtx<'_>, id: &str) -> Vec<(String, Rank)> {
     let mut out: Vec<(String, Rank)> = ctx
         .items
         .iter()
-        .filter(|(cid, c)| {
-            !hidden(ctx.items, c) && ancestors(ctx.items, cid).iter().any(|a| a == id)
-        })
+        .filter(|(cid, _)| *cid != id && scopes::seen_under(ctx.items, cid, id))
         .map(|(cid, c)| (cid.clone(), rank_of(ctx.items, cid, c)))
         .collect();
     out.sort_by(|a, b| a.1.cmp(&b.1).then_with(|| a.0.cmp(&b.0)));
@@ -4244,7 +4242,7 @@ pub(crate) fn shaped_text(spec: &TextSpec) -> Option<Arc<deep_text::Shaped>> {
 mod anchors;
 mod boxes;
 use anchors::{anchor_lengths, graph_row};
-pub use boxes::{item_boxes, item_corners};
+pub use boxes::{item_areas, item_boxes, item_corners};
 mod format;
 pub use format::{number_marks, Format, Marks, Notation};
 mod laid_out;
@@ -4256,8 +4254,8 @@ mod scopes;
 mod text_reads;
 pub use kinds::{items_2d, module_of, DATA_KINDS, KINDS};
 use placed::*;
+pub use scopes::is_under;
 use scopes::{ancestor_scope, clip_of, scopes_of};
-pub use scopes::{hidden, is_under};
 use text_reads::flow_of;
 pub(crate) use text_reads::{counter_of, template_of};
 
@@ -4651,19 +4649,16 @@ fn build(
         if item.get("kind").and_then(Value::as_str) != Some("matte@1") {
             continue;
         }
-        let Some(source) = item
-            .get("params")
-            .and_then(|p| p.get("source"))
-            .and_then(Value::as_str)
-        else {
+        let Some(source) = item.pointer("/params/source").and_then(Value::as_str) else {
             return refuse("bad_doc", format!("items/{id}/params/source"));
         };
+        let source = &*crate::fields::beside(items, source, id);
         if !items.contains_key(source) {
             return refuse("ref_unresolved", format!("items/{id}/params/source"));
         }
         let mut marks: Vec<(Rank, usize, &String, Arc<Drawn>)> = Vec::new();
         for (k, member) in items {
-            if !is_under(items, k, source) {
+            if !scopes::seen_under(items, k, source) {
                 continue;
             }
             let mut shown = member.clone();
