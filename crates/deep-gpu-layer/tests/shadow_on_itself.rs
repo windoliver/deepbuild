@@ -15,6 +15,7 @@ const FAR_CAMERAS: [f64; 5] = [11.0, 14.0, 18.0, 25.0, 34.0];
 const FLAT_VIEWS: [f64; 3] = [8.0, 12.0, 18.0];
 const NEAR_CAMERA: f64 = 4.5;
 const FEW_PIXELS_ALONG_AN_EDGE: usize = 30;
+const TWO_STEPS_OF_255: f64 = 0.02;
 const SHADOW_MARCHED_ON_THE_ROCKS_FORMULA_FROM_THE_NEAR_CAMERA: f64 = 12.4;
 
 #[test]
@@ -42,7 +43,8 @@ fn a_rounded_solid_of_few_facets_throws_no_shadow_on_itself() {
             ("a spot", spot(), json!({"shadowed": {"spots": 1}})),
         ]
     };
-    let balls = [(8, [2.0, 6.0, 3.0]), (12, [1.2, 4.2, 2.2])];
+    let beside = [1.2, 4.2, 2.2];
+    let balls = [(8, [2.0, 6.0, 3.0]), (9, beside), (12, beside)];
     let (names, scenes): (Vec<String>, Vec<Scene>) = (balls.into_iter())
         .flat_map(|(segments, above)| {
             lights(above).map(|(name, light, policy)| {
@@ -55,7 +57,7 @@ fn a_rounded_solid_of_few_facets_throws_no_shadow_on_itself() {
     let frames = drawn(&folder("ball"), &scenes);
     let stained: Vec<String> = (names.iter().zip(&frames))
         .map(|(name, lit)| (name, lit.largest_change()))
-        .filter(|(_, change)| *change > SHARE_OF_FULL_LIGHT)
+        .filter(|(_, change)| *change > TWO_STEPS_OF_255)
         .map(|(name, change)| format!("{name}: {:.1}%", 100.0 * change))
         .collect();
     assert!(
@@ -107,6 +109,39 @@ fn another_solids_shadow_lands_on_few_facets_as_it_does_on_many() {
     assert!(
         many > 1000 && few.abs_diff(many) * 10 < many,
         "a cube darkens {few} pixels of a ball of 12 segments, and {many} of one of 256"
+    );
+}
+
+#[test]
+fn strips_of_few_pieces_throw_the_thin_shadows_on_each_other_that_smooth_ones_throw() {
+    let dir = folder("strips");
+    let strips = [4, 64].map(|pieces| strips_bent_over_a_ball(&dir, pieces));
+    let filters = [
+        ("the plain filter", Value::Null),
+        ("a soft sun", json!({"soft": {"method": "pcss"}})),
+    ];
+    let scenes = filters.each_ref().map(|(_, policy)| {
+        strips.each_ref().map(|name| {
+            let solids = [ball(128), mesh(name)];
+            let low_sun = sun_from([-20, 80, 0]);
+            let mut scene = scene(camera([0.0, 3.0, 4.0], 26.0), low_sun, policy, &solids);
+            scene.assets = files(&dir, &[name]);
+            scene
+        })
+    });
+    let frames = drawn(&dir, scenes.as_flattened());
+    let _ = std::fs::remove_dir_all(&dir);
+    let taken: Vec<f64> = (frames.iter())
+        .map(|frame| frame.taken().iter().sum())
+        .collect();
+    let lost: Vec<String> = (filters.iter().zip(taken.as_chunks::<2>().0))
+        .filter(|(_, [few, many])| *many < 300.0 || few / many < 0.95)
+        .map(|((name, _), [few, many])| format!("under {name}: {few:.0} of {many:.0}"))
+        .collect();
+    assert!(
+        lost.is_empty(),
+        "the light that strips of 4 pieces take from each other, of what strips of 64 take, in pixels of full light: {}",
+        lost.join(", ")
     );
 }
 

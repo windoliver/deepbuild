@@ -274,6 +274,30 @@ pub fn with_normals_of_no_length(dir: &Path, mesh: &str) -> String {
     kept(dir, gltf.to_string().as_bytes(), "gltf")
 }
 
+pub fn strips_bent_over_a_ball(dir: &Path, pieces: usize) -> String {
+    let (strips, rungs) = (30, pieces + 1);
+    let rung = |k: usize| {
+        let around = 2.0 * PI * (k / rungs) as f64 / strips as f64;
+        let above = (65.0 - 45.0 * (k % rungs) as f64 / pieces as f64).to_radians();
+        let ((right, front), (up, out)) = (around.sin_cos(), above.sin_cos());
+        ([out * right, up, out * front], [front, 0.0, -right])
+    };
+    let points = (0..2 * strips * rungs).map(|k| {
+        let (normal, across) = rung(k / 2);
+        let side = [-0.125, 0.125][k % 2];
+        [0, 1, 2].map(|c| 1.03 * normal[c] + side * across[c])
+    });
+    let faces = (0..strips * rungs)
+        .filter(|k| k % rungs < pieces)
+        .flat_map(|k| [[0, 2, 3], [0, 3, 1]].map(|face| face.map(|corner| 2 * k + corner)));
+    let mut gltf = read(dir, &written(dir, (points.collect(), faces.collect())));
+    with_attribute(&mut gltf, "NORMAL", [json!(5126), json!("VEC3")], &|k| {
+        let (normal, _) = rung(k / 2);
+        normal.map(|c| (c as f32).to_le_bytes()).concat()
+    });
+    kept(dir, gltf.to_string().as_bytes(), "gltf")
+}
+
 pub fn with_bevels_of_another_material(dir: &Path, half: [f64; 3], bevel: f64) -> [String; 2] {
     let way = |corner: usize, axis: usize| 2.0 * ((corner >> axis) & 1) as f64 - 1.0;
     let points = (0..24).map(|k| {

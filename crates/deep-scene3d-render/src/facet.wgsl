@@ -66,7 +66,9 @@ fn off_facet(place: vec3<f32>, toward: vec3<f32>, curved: bool, texel: f32) -> v
         return place;
     }
     let turned_away = saturate(1.0 - dot(facet_plane, toward) / FACET_GRAZES);
-    let lift = max(facet_gap * turned_away, min(facet_gap, texel));
-    return facet_start + facet_plane * (lift + NEIGHBOUR_TURNS * facet_crease * texel)
-        + toward * facet_under_its_other_half;
+    let reads_past_its_neighbours = lights.soft.x > 0.5;
+    let reads_at_one_depth = reads_past_its_neighbours && lights.soft.x < 1.5;
+    let lift = max(facet_gap * turned_away, select(0.0, min(facet_gap, texel), reads_at_one_depth));
+    let past_the_crease = select(0.0, NEIGHBOUR_TURNS * facet_crease * texel, reads_past_its_neighbours);
+    return facet_start + facet_plane * (lift + past_the_crease) + toward * facet_under_its_other_half;
 }
