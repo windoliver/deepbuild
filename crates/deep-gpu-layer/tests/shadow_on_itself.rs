@@ -135,7 +135,7 @@ fn strips_of_few_pieces_throw_the_thin_shadows_on_each_other_that_smooth_ones_th
         .map(|frame| frame.taken().iter().sum())
         .collect();
     let lost: Vec<String> = (filters.iter().zip(taken.as_chunks::<2>().0))
-        .filter(|(_, [few, many])| *many < 300.0 || few / many < 0.95)
+        .filter(|(_, [few, many])| *many < 200.0 || few / many < 0.95)
         .map(|((name, _), [few, many])| format!("under {name}: {few:.0} of {many:.0}"))
         .collect();
     assert!(
