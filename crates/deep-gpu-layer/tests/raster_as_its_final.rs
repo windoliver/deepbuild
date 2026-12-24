@@ -714,30 +714,50 @@ fn under_a_picture(
 }
 
 #[test]
-fn a_white_picture_on_a_low_lamp_lights_a_brushed_table_as_the_bare_lamp_does() {
+fn a_white_picture_lights_a_part_as_the_bare_lamp_does() {
+    let parts = [
+        (
+            "a brushed table under a low lamp",
+            json!({"size": [1, 0.6], "power": 100}),
+            json!({"pos": [0, 0.023, -0.737], "rot": [-160, 0, 0]}),
+            json!({"roughness": 0.3, "anisotropy": {"strength": 1}}),
+            json!({"kind": "mark.box@1", "params": {"size": [1, 1, 0.02]}, "at": {"rot": [-70, 0, 0]}, "material": "surface"}),
+        ),
+        (
+            "the edge of a ball in front of its lamp",
+            json!({"size": [0.05, 0.3], "power": 100000}),
+            json!({"pos": [0.25, 0, -1.5], "rot": [0, 180, 0]}),
+            json!({"roughness": 0}),
+            json!({"kind": "ball@1", "params": {"radius": 0.4}, "material": "surface"}),
+        ),
+    ];
     let white = image::RgbaImage::from_pixel(64, 64, image::Rgba([255; 4]));
     let drawn = under_a_picture("white", &white, |sha| {
-        let shown = [json!({}), json!({"emission": sha})];
-        let docs = shown.map(|shown| {
-            scene(json!({
-                "lamp": {"kind": "light.area@1", "params": both(&json!({"shape": "rect", "size": [1, 0.6], "power": 100, "range": 1000}), &shown),
-                    "at": {"pos": [0, 0.023, -0.737], "rot": [-160, 0, 0]}},
-                "surface": material(json!({"base_color": [0.9, 0.9, 0.9, 1], "metallic": 1, "roughness": 0.3, "anisotropy": {"strength": 1}})),
-                "table": {"kind": "mark.box@1", "params": {"size": [1, 1, 0.02]}, "at": {"rot": [-70, 0, 0]}, "material": "surface"},
-            }))
-        });
-        docs.to_vec()
+        let mut docs = Vec::new();
+        for (_, lamp, at, surface, part) in &parts {
+            for shown in [json!({}), json!({"emission": sha})] {
+                docs.push(scene(json!({
+                    "lamp": {"kind": "light.area@1", "params": both(&both(&json!({"shape": "rect", "range": 1000}), lamp), &shown), "at": at},
+                    "surface": material(both(&json!({"base_color": [0.9, 0.9, 0.9, 1], "metallic": 1}), surface)),
+                    "part": part,
+                })));
+            }
+        }
+        docs
     });
-    let [bare, pictured] = drawn.as_slice() else {
-        panic!("two frames, not {}", drawn.len());
-    };
-    let light: f64 = bare.iter().sum();
-    let apart: f64 = pictured.iter().zip(bare).map(|(a, b)| (a - b).abs()).sum();
-    println!("{apart:.3} of {light:.2} apart");
-    assert!(
-        light > 1.0 && apart < 0.01 * light,
-        "the bare lamp sends {light:.2} off the table, and a white picture changes {apart:.2} of it"
-    );
+    let mut wrong = Vec::new();
+    for ((what, ..), pair) in parts.iter().zip(drawn.as_chunks::<2>().0) {
+        let [bare, pictured] = pair;
+        let light: f64 = bare.iter().sum();
+        let changed = apart(pictured, bare);
+        println!("{what}: a white picture changes {changed:.4} of its light, of {light:.2}");
+        if light < 1.0 || changed > 0.01 {
+            wrong.push(format!(
+                "{what}: a white picture changes {changed:.3} of the bare lamp's light, of {light:.2}"
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
 #[test]
@@ -789,6 +809,11 @@ fn a_lamp_that_its_picture_lights_on_one_half_lights_a_part_as_a_lamp_of_that_ha
             ),
             0,
         ),
+        (
+            "a card of the roughest hair, turned almost edge on",
+            material(json!({"hair": {"roughness": 1, "azimuthal_roughness": 1}})),
+            80,
+        ),
     ];
     let half_lit = image::RgbaImage::from_fn(64, 64, |x, _| {
         image::Rgba(if x < 32 { [255; 4] } else { [0, 0, 0, 255] })
@@ -838,8 +863,8 @@ TILT=NONE
 100 400 900 300 100 0
 ";
 
-fn stripes(colors: &[[u8; 3]]) -> Vec<u8> {
-    png(&image::RgbaImage::from_fn(64, 64, |x, _| {
+fn stripes(tall: u32, colors: &[[u8; 3]]) -> Vec<u8> {
+    png(&image::RgbaImage::from_fn(64, tall, |x, _| {
         let [r, g, b] = colors[x as usize * colors.len() / 64];
         image::Rgba([r, g, b, 255])
     }))
@@ -935,8 +960,8 @@ fn a_lamp_lights_a_wall_in_its_final_as_in_raster_whatever_shapes_its_light() {
 
 #[test]
 fn a_lamp_with_a_picture_lights_a_wall_live_as_in_its_final() {
-    let picture = stripes(&[[255, 0, 0], [0, 255, 0], [0, 0, 255]]);
-    let lamp = json!({"power": 2, "size": [0.6, 0.4], "emission": sha_of(&picture)});
+    let bars = [[255, 0, 0], [0, 255, 0], [0, 0, 255]];
+    let [picture, strip] = [stripes(64, &bars), stripes(4, &bars.repeat(5))];
     let walls = [
         ("matte", json!({"roughness": 1, "specular_level": 0})),
         ("plastic", json!({"roughness": 0.5})),
@@ -947,18 +972,26 @@ fn a_lamp_with_a_picture_lights_a_wall_live_as_in_its_final() {
             json!({"roughness": 0.35, "metallic": 1, "anisotropy": {"strength": 0.8, "rotation": 40}}),
         ),
     ];
-    let shots = walls.map(|(what, wall)| {
+    let under = |what: &str, wall: &Value, by: &str, lamp: Value| {
         let at = json!({"pos": [0.1, -0.05, 0.4], "rot": [10, 20, 0]});
-        let mut items = wall_under("light.area@1", &lamp, at);
-        items["surface"] = material(both(&json!({"base_color": [0.8, 0.8, 0.8, 1]}), &wall));
-        (format!("a wall of {what} under a picture"), items)
-    });
-    as_in_their_finals("pictured", &[&picture], &shots, 0.08);
+        let mut items = wall_under("light.area@1", &both(&json!({"power": 2}), &lamp), at);
+        items["surface"] = material(both(&json!({"base_color": [0.8, 0.8, 0.8, 1]}), wall));
+        (format!("a wall of {what} under {by}"), items)
+    };
+    let mut shots = Vec::new();
+    for (what, wall) in &walls {
+        let lamp = json!({"size": [0.6, 0.4], "emission": sha_of(&picture)});
+        shots.push(under(what, wall, "a picture", lamp));
+    }
+    let (what, wall) = &walls[0];
+    let lamp = json!({"size": [0.6, 0.04], "emission": sha_of(&strip)});
+    shots.push(under(what, wall, "a strip of lights", lamp));
+    as_in_their_finals("pictured", &[&picture, &strip], &shots, 0.08);
 }
 
 #[test]
 fn a_lamp_lights_a_fog_live_as_in_its_final() {
-    let picture = stripes(&[[255, 0, 0], [0, 0, 255]]);
+    let picture = stripes(64, &[[255, 0, 0], [0, 0, 255]]);
     let lamps = [
         ("a square lamp", json!({"size": [0.3, 0.3]})),
         (
@@ -984,7 +1017,7 @@ fn a_lamp_lights_a_fog_live_as_in_its_final() {
 
 #[test]
 fn a_part_that_shades_itself_takes_a_lamps_light_and_picture_as_the_core_does() {
-    let picture = stripes(&[[255, 0, 0], [0, 0, 255]]);
+    let picture = stripes(64, &[[255, 0, 0], [0, 0, 255]]);
     let own = json!({"kind": "gpu.material@1", "params": {
         "kind": "material", "origin": "composed", "about": "A matte surface by its own light response.", "inputs": {},
         "steps": {"color": {"op": "const@1", "args": {"value": [0.8, 0.8, 0.8], "type": "vec3"}}}, "outputs": {"base_color": "color"},

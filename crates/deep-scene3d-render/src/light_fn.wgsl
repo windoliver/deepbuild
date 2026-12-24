@@ -25,8 +25,8 @@ fn lamp_shape(li: Light, table: u32, w: vec3<f32>) -> vec3<f32> {
 }
 
 fn emission_level(layer: i32, uv: vec2<f32>, k: u32, size: vec2<f32>) -> vec3<f32> {
-    let w = max(floor(size / exp2(f32(k))), vec2<f32>(1.0));
-    let px = clamp(uv * w, vec2<f32>(0.5), w - 0.5) + vec2<f32>(128.0 - 128.0 / exp2(f32(k)), 0.0);
+    let w = vec2<f32>(max(vec2<u32>(size) >> vec2<u32>(k), vec2<u32>(1u)));
+    let px = clamp(uv * w, vec2<f32>(0.5), w - 0.5) + vec2<f32>(f32(128u - (128u >> k)), 0.0);
     let page = vec2<f32>(256.0, 128.0);
     return textureSampleLevel(ies_tables, ies_sampler, px / page, layer, 0.0).rgb;
 }
