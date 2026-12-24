@@ -924,3 +924,134 @@ fn a_fog_volume_leaves_the_mist_and_the_shafts_of_a_sky_that_names_no_grid() {
         alike(&format!("a sky with fog {mist}"), seen[1], seen[0], 1e-6);
     }
 }
+
+fn matched_at_the_default_exposure(scenes: &[Value], planted: Option<&str>) -> Vec<Value> {
+    let run = Run {
+        planted,
+        ..Run::of("matched")
+    };
+    let kept = planted.unwrap_or("nothing");
+    let dir = std::env::temp_dir().join(format!("deep-6293-{kept}-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("the test's folder");
+    let calls: Vec<Value> = scenes
+        .iter()
+        .enumerate()
+        .map(|(k, doc)| {
+            let path = dir.join(format!("{k}.json"));
+            std::fs::write(&path, doc.to_string()).expect("the document is written");
+            let mut call = run.call(&Shot::Final(64), &path, doc);
+            call["export"]["match"] = json!({"iou": 0});
+            call["volumes"] = json!(true);
+            call["receipt"] = json!(true);
+            call
+        })
+        .collect();
+    let replies = answers(&dir, &calls, planted);
+    let _ = std::fs::remove_dir_all(&dir);
+    replies
+}
+
+fn cloud(reach: [f64; 2], sigma_a: f64, sigma_s: f64, g: f64) -> (&'static str, Value) {
+    let medium = json!({"sigma_a": [sigma_a, sigma_a, sigma_a], "sigma_s": [sigma_s, sigma_s, sigma_s], "phase": "hg", "g": g});
+    (
+        "layer",
+        json!({"kind": "volume@1", "params": {"kind": "cloud", "bottom": reach[0], "top": reach[1],
+            "coverage": 1, "noise": null, "density": 1, "medium": medium}}),
+    )
+}
+
+#[test]
+fn a_final_of_a_medium_is_matched_by_light_counted_as_the_live_frame_counts_it() {
+    let above = vec![
+        perspective(
+            [0.0, 2400.0, 0.0],
+            [0.0, 1800.0, 1500.0],
+            50.0,
+            [0.05, 10_000.0],
+        ),
+        sky([0.0; 3]),
+        sun(),
+        gray(),
+        block("mast", [4.0, 10.0, 4.0], [0.0, 2385.0, 37.0]),
+        cloud([1500.0, 1800.0], 6e-4, 0.0594, 0.6),
+    ];
+    let yard = |from: [f64; 3], air: [f64; 3]| {
+        vec![
+            perspective(from, [0.0, 1.0, 0.0], 45.0, [0.05, 400.0]),
+            sky(air),
+            sun(),
+            gray(),
+            block("floor", [60.0, 1.0, 60.0], [0.0, -0.5, 0.0]),
+            block("post", [1.0, 3.0, 1.0], [1.0, 1.5, 5.0]),
+        ]
+    };
+    let mist = fog("mist", 6.0, [0.015; 3], [1.485; 3]);
+    let with = |mut items: Vec<_>, media: Vec<_>| {
+        items.extend(media);
+        items
+    };
+    let (ground, aloft) = ([0.0, 3.0, 14.0], [2.5, 6.3, 12.8]);
+    let around = || cloud([4.2, 9.0], 0.08, 0.45, 0.05);
+    let overcast = cloud([20.0, 40.0], 0.002, 0.198, 0.6);
+    let cases = [
+        ("a thick cloud from above", above),
+        (
+            "a dense fog under a sky",
+            with(yard(ground, SKY), vec![mist.clone()]),
+        ),
+        (
+            "that fog under an overcast sky",
+            with(yard(ground, SKY), vec![mist, overcast]),
+        ),
+        (
+            "from inside a cloud under a sky",
+            with(yard(aloft, SKY), vec![around()]),
+        ),
+        (
+            "from inside a cloud under a black sky",
+            with(yard(aloft, [0.0; 3]), vec![around()]),
+        ),
+        ("no medium", yard(ground, SKY)),
+    ];
+    let (names, scenes): (Vec<_>, Vec<_>) = cases
+        .into_iter()
+        .map(|(name, items)| (name, document(items)))
+        .unzip();
+    let right = matched_at_the_default_exposure(&scenes, None);
+    let bright = matched_at_the_default_exposure(&scenes, Some("final_light_1ev_bright"));
+    for ((name, right), bright) in names.iter().zip(&right).zip(&bright) {
+        let darker = *name == "that fog under an overcast sky";
+        let passed = match darker {
+            true => &right["issues"][0],
+            false => &right["receipt"]["final"]["match"][0],
+        };
+        let refused = &bright["issues"][0];
+        assert!(passed.is_object(), "{name}: {right}");
+        if darker {
+            assert!(passed["ev"].as_f64() < Some(-0.33), "{name}: {passed}");
+            continue;
+        }
+        assert_eq!(
+            refused["check"], "final.match",
+            "{name}, too bright: {bright}"
+        );
+        let clear = *name == "no medium";
+        assert_eq!(passed["ev_as_live"].is_null(), clear, "{name}: {passed}");
+        let judged = if clear { "ev" } else { "ev_as_live" };
+        let gaps = [passed, refused].map(|row| row[judged].as_f64().expect("a gap"));
+        assert!(
+            gaps[0].abs() < 0.15,
+            "{name} is judged {:.3} EV off live",
+            gaps[0]
+        );
+        assert!(
+            (gaps[1] - gaps[0] - 1.0).abs() < 0.1,
+            "{name}: {gaps:.3?}, where the light is 1 EV too bright"
+        );
+    }
+    let whole = right[0]["receipt"]["final"]["match"][0]["ev"].as_f64();
+    assert!(
+        whole > Some(1.0),
+        "the cloud keeps its scattered light: {whole:?}"
+    );
+}

@@ -1,0 +1,31 @@
+# 0153: A final of a medium is matched by live's own count
+
+Status: accepted (#6293).
+
+`final.match` compares a final's mean log luminance with the live frame's, within 0.33 EV. Live counts one scatter in a medium and a final counts them all, so a right final of #1394's thick cloud read 2.9 EV over and was refused. Decisions in `crates/deep-scene3d-render/src/path_media.wgsl` (`lit_as_live`), `crates/deep-scene3d-render/src/path.rs` and `crates/deep-gpu-layer/src/finals.rs`.
+
+- **The match counts light as live does; live doesn't learn to count like a final.** A live term that stands for the later scatters would be a fit, tuned on some clouds and wrong for the next one. It would change every live picture with a medium and cost each of its frames time. The match needs neither: the same frame is traced a second time, counting what live counts, and the two are then one quantity.
+- **A final within the limit passes, as it always has. One brighter than that passes only where the count as live's is within it.** So nothing that passed is refused, and a cloud 1 EV too bright still is: the plant brightens both traces.
+- **A final too dark is still refused.** Later scatters only add light, so they never explain a dark final. One comes out darker where live draws no shadow of a cloud on the ground or on the fog beneath it (#1388), and a fog with no end lets no sun in at all: its final is black, 11 EV under live.
+- **One scatter alone isn't live's count.** Live lights a surface as though the air were clear, and lets the sky reach a scatter in a fog undimmed, which stands for the sky's later scatters. A trace that stopped at one scatter and kept the rest of a final's rules put a camera inside a fog under a sky 2.1 EV under live.
+- **So the second trace keeps live's rules as its shaders write them** (`volumes.wgsl`, `smoke_volume.wgsl`). The sky's light comes half from straight above and half from straight below; a cloud or a smoke dims it along that vertical, and a fog doesn't. For a fog, a lamp's light is dimmed by every fog but one with no end, each at its full density whatever its edge and noise. A cloud or a smoke dims a lamp's light by itself alone. Lamps other than the sun don't light a cloud. Past a surface there is no medium. Gathering the sky from every side looked right in the first eleven scenes and read 0.9 EV under live from inside a cloud.
+- **`ev` stays the whole final's gap, and `ev_as_live` stands beside it**, in the receipt and in a refusal. A person who asks why a cloud's final is brighter than the canvas reads it in `ev`.
+- **A scene with no medium has one trace and one number.** Its match, its frame hashes and its receipt are what they were.
+- **32 samples, compared over blocks of 8 × 8 pixels.** The mean of a noisy pixel's log lies under the log of its mean. Deep in a cloud under a black sky, 32 samples a pixel read 0.65 EV under live and 1,024 read 0.07. Both frames' light is therefore averaged over a block before its log is taken, and 32 samples then read within 0.02 EV of 1,024. A final that asks for fewer is compared at its own count. `ev` stays a mean over pixels, as it was.
+- **What this gives up.** An error only in the scatters after the first no longer fails the match, since live has nothing to hold them to. The CPU reference holds them in the tests (#1394), and `ev` still shows them.
+
+Of 192 random scenes of one to three media, each a right final, the match passed 137 and now passes 168. Of the 24 it still refuses, 22 are too dark and 2 hold two cloud layers, of which live draws one. Some readings at 32 samples, a final less its live frame in EV:
+
+| Scene | whole final | as live counts |
+| --- | --- | --- |
+| #1394's thick cloud, from above | 2.85 | 0.09 |
+| a broken cloud under a blue sky | 2.10 | 0.01 |
+| a dense fog in a box in the sun, black sky | 1.95 | 0.04 |
+| a fog with noise and a soft edge | 0.77 | -0.01 |
+| a dense fog in a box under a sky | -0.13 | -0.01 |
+| a camera inside a fog under a sky | 0.25 | 0.00 |
+| a camera inside a cloud under a sky | -0.18 | 0.00 |
+| a dense smoke under a sky | 0.17 | -0.09 |
+| the gallery's Lighthouse, at night | -0.30 | -0.09 |
+| a fog on the ground under an overcast sky, refused | -0.98 | 0.01 |
+| a fog with no end, refused | -11.25 | 0.00 |

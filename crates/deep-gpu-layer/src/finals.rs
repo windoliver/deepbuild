@@ -49,6 +49,8 @@ pub const PLANTED: [&str; 9] = [
 const LEAVES_LOSS: &str = "loss_leaves_files_and_drops_frames";
 
 const LOG_FLOOR: f64 = 1e-3;
+const AS_LIVE: &str = "ev_as_live";
+const BLOCK: usize = 8;
 
 fn planted(app: Option<Planted>, name: &str) -> bool {
     matches!(app, Some(Planted::Named(n)) if n == name)
@@ -448,7 +450,7 @@ impl Drop for Part {
 struct Reference {
     ids: Vec<u32>,
     picks: Vec<(String, u32)>,
-    log: f64,
+    light: Vec<f64>,
 }
 
 impl Reference {
@@ -458,10 +460,12 @@ impl Reference {
         Some(Reference {
             ids: path::unpacked(&ids),
             picks: drawn.picks,
-            log: mean_log(pixels.map(|p| {
-                let c: [f32; 4] = bytemuck::pod_read_unaligned(p);
-                luminance([c[0], c[1], c[2]])
-            })),
+            light: pixels
+                .map(|p| {
+                    let c: [f32; 4] = bytemuck::pod_read_unaligned(p);
+                    luminance([c[0], c[1], c[2]])
+                })
+                .collect(),
         })
     }
 }
@@ -839,8 +843,10 @@ impl Run {
                     (Some(r), Some(t)) => matched(n, r, t),
                     _ => Vec::new(),
                 };
+                let as_live = traced.as_ref().and_then(|t| t.as_live.as_ref());
+                let traced_s = as_live.map_or(0.0, |l| l.ms / 1e3);
                 self.match_s
-                    .push(p.match_s + started.elapsed().as_secs_f64());
+                    .push(p.match_s + traced_s + started.elapsed().as_secs_f64());
                 let part = (self.store.as_ref())
                     .map(|store| Part::write(store, &p.key, bytes))
                     .transpose()
@@ -851,8 +857,12 @@ impl Run {
         for m in &matched {
             let iou = m["iou"].as_f64().unwrap_or(0.0);
             let ev = m["ev"].as_f64().unwrap_or(0.0);
-            if iou < self.asked.iou || ev.abs() > self.asked.exposure || !ev.is_finite() {
-                self.issues.push(json!({"check": "final.match", "frame": n, "item": m["item"], "iou": iou, "ev": ev}));
+            let most = self.asked.exposure;
+            let scattered = ev > most && m[AS_LIVE].as_f64().is_some_and(|ev| ev.abs() <= most);
+            if iou < self.asked.iou || (ev.abs() > most && !scattered) || !ev.is_finite() {
+                let mut issue = m.clone();
+                issue["check"] = json!("final.match");
+                self.issues.push(issue);
             }
         }
         if let Some((still, frame)) = &self.asked.oracle {
@@ -992,14 +1002,28 @@ fn matched(n: u64, reference: &Reference, traced: &Traced) -> Vec<Value> {
             counts.entry(i).or_default()[2] += pixels;
         }
     }
-    let light = traced.color.iter().map(|c| luminance([c[0], c[1], c[2]]));
-    let ev = mean_log(light) - reference.log;
+    let light = |color: &[[f32; 4]]| -> Vec<f64> {
+        (color.iter().map(|c| luminance([c[0], c[1], c[2]]))).collect()
+    };
+    let gap = |light: &[f64], live: &[f64]| {
+        mean_log(light.iter().copied()) - mean_log(live.iter().copied())
+    };
+    let ev = gap(&light(&traced.color), &reference.light);
+    let as_live = traced.as_live.as_ref().map(|l| {
+        let width = traced.size[0] as usize;
+        let of = |light: &[f64]| in_blocks(light, width);
+        gap(&of(&light(&l.color)), &of(&reference.light))
+    });
     counts
         .into_iter()
         .filter(|(_, c)| c[0] + c[1] > 0)
         .map(|(item, c)| {
             let iou = c[2] as f64 / (c[0] + c[1] - c[2]) as f64;
-            json!({"frame": n, "item": item, "iou": iou, "ev": ev})
+            let mut row = json!({"frame": n, "item": item, "iou": iou, "ev": ev});
+            if let Some(ev) = as_live {
+                row[AS_LIVE] = json!(ev);
+            }
+            row
         })
         .collect()
 }
@@ -1012,6 +1036,17 @@ pub(crate) fn report_memory(finals: Option<&Run>, row: &mut Row) {
 
 fn luminance(c: [f32; 3]) -> f64 {
     0.2126 * f64::from(c[0]) + 0.7152 * f64::from(c[1]) + 0.0722 * f64::from(c[2])
+}
+
+fn in_blocks(light: &[f64], width: usize) -> Vec<f64> {
+    let mean = |rows: &[f64], x: usize| {
+        let block = (rows.chunks(width)).flat_map(|row| &row[x..width.min(x + BLOCK)]);
+        let (sum, count) = block.fold((0.0, 0.0), |(sum, count), v| (sum + v, count + 1.0));
+        sum / count
+    };
+    (light.chunks(width * BLOCK))
+        .flat_map(|rows| (0..width).step_by(BLOCK).map(move |x| mean(rows, x)))
+        .collect()
 }
 
 fn mean_log(values: impl Iterator<Item = f64>) -> f64 {
