@@ -502,7 +502,7 @@ export function showCall(args: Obj): Obj {
   const parse = (key: string): unknown => {
     const v = args[key];
     if (typeof v !== 'string') return v;
-    try { return JSON.parse(v) as unknown; } catch { throw refuse('type', `/params/arguments/${key}`, `Give ${key} as one JSON object's text.`, v.slice(0, 200)); }
+    try { return JSON.parse(v) as unknown; } catch (error) { throw refuse('type', `/params/arguments/${key}`, `Give ${key} as one JSON object's text: ${(error as Error).message}.`, v.slice(0, 200)); }
   };
   const out: Obj = { doc: args.doc };
   for (const key of ['removes', 't', 'size', 'include', 'check', 'claim', ...MODE_FIELDS] as const) if (args[key] !== null && args[key] !== undefined) out[key] = args[key];

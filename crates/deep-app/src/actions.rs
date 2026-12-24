@@ -465,7 +465,7 @@ pub enum Selected {
     Nothing,
 }
 
-fn ask_session(ask: &str) -> String {
+pub(crate) fn ask_session(ask: &str) -> String {
     crate::record::with_view(|view| {
         view.inbox
             .iter()
