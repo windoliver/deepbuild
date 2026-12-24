@@ -192,7 +192,7 @@ mod tests {
             let c = column(linear);
             let read = Read::of(&c).expect("one scalar f64");
             for t in (0..800).step_by(7) {
-                let mapped = deep_canvas::columns::map(&c, t, None, false).expect("a column");
+                let mapped = deep_canvas::columns::map(&c, &c, t, None, false).expect("a column");
                 assert_eq!(read.at(t), mapped.values[0], "linear {linear} at {t}");
             }
         }

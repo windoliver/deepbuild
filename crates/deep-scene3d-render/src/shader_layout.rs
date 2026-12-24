@@ -73,6 +73,7 @@ const SCENE: &[&str] = &[
     "sun_plane.wgsl",
     "cycle.wgsl",
     "area.wgsl",
+    "sky.wgsl",
     "scene3d_labels_sky.wgsl",
     "tiles.wgsl",
     "fog.wgsl",
@@ -157,6 +158,7 @@ pub(crate) fn lane() -> &'static Lane {
                     include_str!("probe_points.wgsl")
                 ),
             ),
+            Module::new(&["backdrop.wgsl", "around.wgsl"], crate::backdrop::SHADER),
             Module::new(
                 &["grid.wgsl", "grid_points.wgsl"],
                 concat!(include_str!("grid.wgsl"), include_str!("grid_points.wgsl")),
@@ -165,7 +167,6 @@ pub(crate) fn lane() -> &'static Lane {
         modules.extend(alone![
             "air.wgsl",
             "ao.wgsl",
-            "backdrop.wgsl",
             "cull.wgsl",
             "diag.wgsl",
             "dof.wgsl",

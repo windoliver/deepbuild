@@ -1,17 +1,17 @@
 use serde_json::{json, Value};
 
 use super::{distance, Scope};
-use crate::camera::{deg, dot, Move, Pivot, Vec3};
-use crate::ops::{asin, atan2};
+use crate::camera::{deg, dot, rad, Move, Pivot, Vec3};
+use crate::ops::{asin, atan2, cos, sin};
 
 pub const AXES: &str = "canvas.axes";
-const MARKERS: [(&str, &str, Vec3); 6] = [
-    ("+x", "+X", [1.0, 0.0, 0.0]),
-    ("-x", "-X", [-1.0, 0.0, 0.0]),
-    ("+y", "+Y", [0.0, 1.0, 0.0]),
-    ("-y", "-Y", [0.0, -1.0, 0.0]),
-    ("+z", "+Z", [0.0, 0.0, 1.0]),
-    ("-z", "-Z", [0.0, 0.0, -1.0]),
+const MARKERS: [(&str, Vec3); 6] = [
+    ("+x", [1.0, 0.0, 0.0]),
+    ("-x", [-1.0, 0.0, 0.0]),
+    ("+y", [0.0, 1.0, 0.0]),
+    ("-y", [0.0, -1.0, 0.0]),
+    ("+z", [0.0, 0.0, 1.0]),
+    ("-z", [0.0, 0.0, -1.0]),
 ];
 const CORNER: f64 = 44.0;
 const REACH: f64 = 28.0;
@@ -23,7 +23,6 @@ pub struct Marker {
     pub axis: &'static str,
     pub name: String,
     pub pos: [f64; 2],
-    pub front: f64,
     pub focused: bool,
 }
 
@@ -37,7 +36,22 @@ impl Marker {
     }
 }
 
-fn wrapped(degrees: f64) -> f64 {
+pub fn axis_places(
+    (right, up, forward): (Vec3, Vec3, Vec3),
+    [cos, sin]: [f64; 2],
+    centre: [f64; 2],
+) -> Vec<(&'static str, [f64; 2])> {
+    let mut axes = MARKERS;
+    axes.sort_by(|(_, a), (_, b)| dot(*b, forward).total_cmp(&dot(*a, forward)));
+    let place = |(axis, a): (&'static str, Vec3)| {
+        let (x, y) = (REACH * dot(a, right), -REACH * dot(a, up));
+        let turned = [x * cos - y * sin, x * sin + y * cos];
+        (axis, [centre[0] + turned[0], centre[1] + turned[1]])
+    };
+    axes.into_iter().map(place).collect()
+}
+
+pub(super) fn wrapped(degrees: f64) -> f64 {
     (degrees + 180.0).rem_euclid(360.0) - 180.0
 }
 
@@ -57,29 +71,24 @@ impl Scope {
         if !self.axes_shown() {
             return Vec::new();
         }
-        let (right, up, forward) = self.pose().basis();
         let r = self.drawn();
+        let pose = self.pose();
+        let roll = [cos(rad(pose.roll)), sin(rad(pose.roll))];
         let centre = [r[0] + CORNER, r[1] + r[3] - CORNER];
         let focus = self.focus.as_ref().map(|(id, _)| id.as_str());
-        let mut markers: Vec<Marker> = MARKERS
-            .iter()
-            .map(|(axis, label, a)| {
+        axis_places(pose.basis(), roll, centre)
+            .into_iter()
+            .map(|(axis, pos)| {
                 let id = format!("{AXES}/{axis}");
                 Marker {
                     focused: focus == Some(id.as_str()),
                     id,
                     axis,
-                    name: format!("View from {label}"),
-                    pos: [
-                        centre[0] + REACH * dot(*a, right),
-                        centre[1] - REACH * dot(*a, up),
-                    ],
-                    front: -dot(*a, forward),
+                    name: format!("View from {}", axis.to_uppercase()),
+                    pos,
                 }
             })
-            .collect();
-        markers.sort_by(|a, b| a.front.total_cmp(&b.front));
-        markers
+            .collect()
     }
 
     pub(super) fn marker_at(&self, p: [f64; 2]) -> Option<&'static str> {
