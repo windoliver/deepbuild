@@ -88,16 +88,17 @@ fn played(car_x: f64, gate: &Gate) -> Value {
     reply
 }
 
-fn end_of(reply: &Value) -> f64 {
-    let at = &reply["values"]["rivals.along"][STEPS - 1][0];
-    at.as_f64().unwrap_or_else(|| panic!("{reply}"))
+fn places_read(reply: &Value) -> Vec<f64> {
+    let steps = reply["values"]["rivals.along"].as_array().unwrap();
+    assert_eq!(steps.len(), STEPS);
+    steps.iter().map(|v| v[0].as_f64().unwrap()).collect()
 }
 
 #[test]
 fn a_played_car_is_held_back_by_the_gate_its_own_place_moves() {
     let [held, free] = [true, false].map(|follows| {
         let ahead = 1.8;
-        end_of(&played(0.0, &Gate { ahead, follows }))
+        places_read(&played(0.0, &Gate { ahead, follows }))[STEPS - 1]
     });
     assert!(
         free > 21.0,
@@ -120,7 +121,17 @@ fn a_race_beside_a_gate_it_never_meets_is_played_and_judged_as_without_one() {
         "the car starts off the line's width: {}",
         alone["race"]
     );
-    for told in ["values", "race", "tracks"] {
+    for told in ["race", "tracks"] {
         assert_eq!(beside[told], alone[told], "{told}");
+    }
+    let [beside, alone] = [&beside, &alone].map(places_read);
+    for k in 1..STEPS {
+        assert!(
+            alone[k - 1] <= beside[k] && beside[k] <= alone[k],
+            "step {k} reads the car within the step before it: {} m, between {} and {}",
+            beside[k],
+            alone[k - 1],
+            alone[k]
+        );
     }
 }
