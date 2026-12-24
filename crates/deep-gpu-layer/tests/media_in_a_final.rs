@@ -1038,14 +1038,16 @@ fn a_final_of_a_medium_is_matched_by_light_counted_as_the_live_frame_counts_it()
     let bright = matched_at_the_default_exposure(&scenes, Some("final_light_1ev_bright"));
     for ((name, right), bright) in names.iter().zip(&right).zip(&bright) {
         let darker = *name == "that fog under an overcast sky";
-        let passed = match darker {
-            true => &right["issues"][0],
-            false => &right["receipt"]["final"]["match"][0],
+        let passed = if darker {
+            &right["issues"][0]
+        } else {
+            &right["receipt"]["final"]["match"][0]
         };
         let refused = &bright["issues"][0];
         assert!(passed.is_object(), "{name}: {right}");
         if darker {
-            assert!(passed["ev"].as_f64() < Some(-0.33), "{name}: {passed}");
+            let ev = passed["ev"].as_f64().expect("a gap");
+            assert!(ev < -0.33, "{name}: {passed}");
             continue;
         }
         assert_eq!(
