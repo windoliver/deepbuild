@@ -47,6 +47,11 @@ fn names(v: Option<&Value>, path: &str) -> Result<Vec<String>, Refused> {
     Ok(out)
 }
 
+pub fn most(budget: Option<&Value>) -> usize {
+    let cap = budget.and_then(|b| b["distributions"].as_u64());
+    cap.map_or(ies::MOST, |cap| ies::MOST.min(cap as usize))
+}
+
 /// A light's `receivers`, `casters`, `distribution`, `distribution_rotation` and `power:
 /// from_file`, read into `light`; `tables` gathers the document's distributions, one per hash.
 pub fn read_light(
@@ -108,12 +113,7 @@ pub(crate) fn read_light_in(
             };
             let table =
                 parsed(sha, &bytes, memo).or(refused("out_of_range", field("distribution")))?;
-            let cap = doc
-                .get("budget")
-                .and_then(|b| b.get("distributions"))
-                .and_then(Value::as_u64)
-                .unwrap_or(ies::MOST as u64);
-            if tables.len() as u64 >= cap.min(ies::MOST as u64) {
+            if tables.len() >= most(doc.get("budget")) {
                 return refused("out_of_range", "budget/distributions".to_string());
             }
             tables.push(table);

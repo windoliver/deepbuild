@@ -399,6 +399,7 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
     .word_list("modifier.gpu", "modifier", "kind", &gpu);
     r.rule("light.sun", crate::unaimed::unaimed);
     r.rule("light.spot", crate::unaimed::unaimed);
+    r.rule("light.area", crate::emission::rule);
     r.rule("camera", crate::leaves_out::refusals);
     r.entry(
         "logic.service@1",

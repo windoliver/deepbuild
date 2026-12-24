@@ -440,10 +440,11 @@ pub(crate) fn content_doc(
     doc
 }
 
-/// A picture's key: the inset's ID and a hash of what it draws.
-pub(crate) fn picture_key(id: &str, doc: &Value) -> String {
+/// A picture's key: the inset's ID and a hash of what it draws and of the look's colors.
+pub(crate) fn picture_key(id: &str, doc: &Value, look: &crate::look::Look3) -> String {
     let mut h = deep_canvas::schedule::Hasher::new("scene3d.inset");
     h.text(&doc.to_string());
+    h.text(&format!("{:?}", look.roles));
     let k = h.finish().0;
     let hex: String = k[..8].iter().map(|b| format!("{b:02x}")).collect();
     format!("inset:{id}:{hex}")
@@ -610,7 +611,7 @@ pub(crate) fn evaluate(
                 );
                 let document =
                     content_doc(id, texels, mapped.as_ref().unwrap_or(content), ctx.data);
-                let key = picture_key(id, &document);
+                let key = picture_key(id, &document, look);
                 out.pictures.push(Picture {
                     id: id.clone(),
                     key: key.clone(),

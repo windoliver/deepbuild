@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use super::{as_l, prog_src, Env, Prog, L, V};
 use crate::check::Checked;
-use crate::graph::Sc;
+use crate::graph::{From, Sc};
 
 pub fn filters(
     c: &Checked,
@@ -16,10 +16,11 @@ pub fn filters(
             .ok_or("a light function writes filter")?;
     let out = prog_src(&mut prog, filter);
     let steps = std::mem::take(&mut prog.steps);
-    let (dir, uv) = (
-        prog.slots.get("dir").copied(),
-        prog.slots.get("uv").copied(),
-    );
+    let port = |name: &str| {
+        let handed = c.op.inputs.get(name).filter(|i| i.from == From::Port);
+        handed.and_then(|_| prog.slots.get(name).copied())
+    };
+    let (dir, uv) = (port("dir"), port("uv"));
     let mut regs = prog.base.clone();
     let mut res = Vec::with_capacity(samples.len());
     for (d, u) in samples {

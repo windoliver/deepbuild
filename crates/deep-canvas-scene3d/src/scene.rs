@@ -2442,9 +2442,8 @@ fn evaluate_one(
         look,
         &mut layers,
     )?;
-    insets
-        .pictures
-        .extend(crate::contributed::pictures(pictured, &camera, &mut layers));
+    let pictured = crate::contributed::pictures(pictured, (&camera, look), &mut layers);
+    insets.pictures.extend(pictured);
 
     // A readout sits in the view's top-left corner, its text the template's (#419), filled from
     // the values that move the parts at t; a figure's card stacks its lines below (#504).

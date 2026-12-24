@@ -1,14 +1,63 @@
+use std::sync::{Arc, Mutex};
+
+use deep_canvas::gauge::{Gauge, Kept};
 use deep_canvas_effects::light_function::INVALID;
 use deep_canvas_effects::particles::spec::Refusal;
+use deep_canvas_scene3d::ies::Distribution;
 use deep_canvas_scene3d::scene::{Assets, Scene};
+use deep_canvas_scene3d::sets::most;
 use serde_json::{json, Value};
 
 use crate::{emission, light_fn};
 
 const CODES: [&str; 4] = [INVALID, "asset_missing", "out_of_range", "ref_unresolved"];
 
+pub(crate) struct Shared<T: 'static> {
+    gauge: &'static Gauge,
+    // cache: entries its gauge's bound, bytes its gauge's bound
+    held: Mutex<Option<Kept<String, Arc<T>>>>,
+}
+
+impl<T> Shared<T> {
+    pub(crate) const fn new(gauge: &'static Gauge) -> Shared<T> {
+        let held = Mutex::new(None);
+        Shared { gauge, held }
+    }
+
+    pub(crate) fn with<R>(&self, run: impl FnOnce(&mut Kept<String, Arc<T>>) -> R) -> R {
+        let mut held = self.held.lock().unwrap_or_else(|e| e.into_inner());
+        run(held.get_or_insert_with(|| Kept::new(self.gauge)))
+    }
+
+    pub(crate) fn get(
+        &self,
+        name: String,
+        make: impl FnOnce() -> Result<(T, u64), Value>,
+    ) -> Result<Arc<T>, Value> {
+        if let Some(held) = self.with(|kept| kept.get(&name).cloned()) {
+            return Ok(held);
+        }
+        let (made, bytes) = make()?;
+        let made = Arc::new(made);
+        self.with(|kept| kept.insert(name, made.clone(), bytes));
+        Ok(made)
+    }
+}
+
 pub(crate) fn refused(code: &str, reason: impl Into<String>) -> Value {
     json!({"code": code, "reason": reason.into()})
+}
+
+pub(crate) fn layer(scene: &mut Scene, doc: &Value, page: Arc<Distribution>) -> Result<u32, Value> {
+    let pages = &mut scene.distributions;
+    let held = pages.iter().position(|p| p.sha == page.sha);
+    if held.is_none() {
+        if pages.len() >= most(doc.get("budget")) {
+            return Err(refused("out_of_range", "budget/distributions"));
+        }
+        pages.push(page);
+    }
+    Ok(held.unwrap_or(pages.len() - 1) as u32)
 }
 
 fn coded(reply: Value) -> Refusal {

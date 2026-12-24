@@ -135,8 +135,20 @@ pub(crate) fn reads_input(op: &Operator, input: &str) -> bool {
     })
 }
 
+pub(crate) fn defines(op: &Operator, name: &str) -> bool {
+    let within = |b: &Body| {
+        let accumulated = b.accumulate.iter().any(|(own, ..)| own == name);
+        accumulated || b.index == name || b.steps.contains_key(name)
+    };
+    op.steps.contains_key(name) || any(op, |s| s.body.as_deref().is_some_and(within))
+}
+
 pub fn reads_time(op: &Operator) -> bool {
     any(op, |s| s.op == "t@1") || op.inputs.values().any(|i| matches!(i.from, From::Time))
+}
+
+pub(crate) fn reads_seed(op: &Operator) -> bool {
+    any(op, |s| s.op == "seed@1") || op.inputs.values().any(|i| matches!(i.from, From::Seed))
 }
 
 fn discarding(s: &Step) -> bool {

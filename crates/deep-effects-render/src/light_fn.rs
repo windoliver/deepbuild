@@ -1,5 +1,5 @@
 use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use deep_canvas::camera::FLICKS_PER_SECOND;
 use deep_canvas::color::srgb_decode;
@@ -14,7 +14,7 @@ use deep_canvas_scene3d::light::{Light, LightKind};
 use deep_canvas_scene3d::scene::{Assets, Scene};
 use serde_json::{json, Value};
 
-use crate::lamps::refused;
+use crate::lamps::{layer, refused, Shared};
 
 pub const BY_MAX: &str = "normalize_by_max";
 const TABLE_BYTES: u64 = (WIDTH * HEIGHT * 8) as u64;
@@ -26,7 +26,11 @@ static GAUGE: Gauge = Gauge::new(
     MOST as u64 * TABLE_BYTES,
 );
 // cache: entries 16, bytes 4_194_304
-static TABLES: Mutex<Option<Kept<String, Arc<Distribution>>>> = Mutex::new(None);
+static TABLES: Shared<Distribution> = Shared::new(&GAUGE);
+
+static READ: Gauge = Gauge::new("FUNCTIONS", Place::Heap, MOST as u64, 67_108_864);
+// cache: entries 16, bytes 67_108_864
+static FUNCTIONS: Shared<Function> = Shared::new(&READ);
 
 struct Function {
     checked: Checked,
@@ -37,6 +41,11 @@ impl Function {
     fn images(&self) -> BTreeMap<String, &Image> {
         self.images.iter().map(|(k, v)| (k.clone(), v)).collect()
     }
+
+    fn bytes(&self) -> u64 {
+        let texels: usize = self.images.values().map(|i| i.px.len()).sum();
+        (texels * std::mem::size_of::<[f64; 4]>()) as u64
+    }
 }
 
 fn decoded(bytes: &[u8], at: &str) -> Result<Image, Value> {
@@ -44,12 +53,12 @@ fn decoded(bytes: &[u8], at: &str) -> Result<Image, Value> {
         .map_err(|_| refused("out_of_range", at))?
         .to_rgba8();
     let (w, h) = picture.dimensions();
+    let share = |v: u8| f64::from(v) / 255.0;
+    let light: Vec<f64> = (0..=u8::MAX).map(|v| srgb_decode(share(v))).collect();
+    let c = |v: u8| light[usize::from(v)];
     let px = picture
         .pixels()
-        .map(|p| {
-            let c = |v: u8| srgb_decode(f64::from(v) / 255.0);
-            [c(p[0]), c(p[1]), c(p[2]), f64::from(p[3]) / 255.0]
-        })
+        .map(|p| [c(p[0]), c(p[1]), c(p[2]), share(p[3])])
         .collect();
     Ok(Image { w, h, px })
 }
@@ -158,52 +167,34 @@ pub fn attach(
     }
     let by_max = planted == Some(BY_MAX);
     let seconds = t as f64 / FLICKS_PER_SECOND as f64;
-    let mut held = TABLES.lock().unwrap_or_else(|e| e.into_inner());
-    let tables = held.get_or_insert_with(|| Kept::new(&GAUGE));
-    tables.turn();
+    FUNCTIONS.with(Kept::turn);
+    TABLES.with(Kept::turn);
     for i in 0..scene.lights.len() {
-        let Some(lfn) = scene.lights[i].function.clone() else {
+        let l = &scene.lights[i];
+        let Some(lfn) = &l.function else {
             continue;
         };
-        let l = &scene.lights[i];
+        let (kind, cone, flux) = (l.kind, l.cone, lfn.flux);
         let graph = operator_in(doc, &lfn.op, &doc["items"][&lfn.op]).unwrap_or_default();
-        let named = |at: Option<f64>| {
-            let (id, kind, cone, flux) = (&l.id, l.kind, l.cone, lfn.flux);
-            format!("filter:{id}:{kind:?}:{cone:?}:{flux}:{by_max}:{at:?}:{graph}")
-        };
-        let still = tables.get(&named(None)).cloned();
-        let made = match still {
-            Some(d) => d,
-            None => {
-                let f = function(doc, &l.id, &lfn.op, assets)?;
-                let at = lf::reads_time(&f.checked).then_some(seconds);
-                let name = named(at);
-                match tables.get(&name) {
-                    Some(d) => d.clone(),
-                    None => {
-                        let mut d = table(&f, l, lfn.flux, by_max, at.unwrap_or(0.0))?;
-                        d.sha = name.clone();
-                        let d = Arc::new(d);
-                        tables.insert(name, d.clone(), TABLE_BYTES);
-                        d
-                    }
-                }
-            }
-        };
-        let layer = match scene.distributions.iter().position(|d| d.sha == made.sha) {
-            Some(k) => k,
-            None if scene.distributions.len() >= MOST => {
-                return Err(refused("out_of_range", "budget/distributions"));
-            }
-            None => {
-                scene.distributions.push(made);
-                scene.distributions.len() - 1
-            }
-        };
+        let f = FUNCTIONS.get(format!("{kind:?}:{graph}"), || {
+            let f = function(doc, &l.id, &lfn.op, assets)?;
+            let bytes = f.bytes();
+            Ok((f, bytes))
+        })?;
+        let at = lf::reads_time(&f.checked).then_some(seconds);
+        let drawn_by = lf::seeded(&f.checked, &l.id);
+        let name = format!("filter:{drawn_by}:{kind:?}:{cone:?}:{flux}:{by_max}:{at:?}:{graph}");
+        let made = TABLES.get(name.clone(), || {
+            let mut made = table(&f, l, flux, by_max, at.unwrap_or(0.0))?;
+            made.sha = name;
+            Ok((made, TABLE_BYTES))
+        })?;
+        let layer = layer(scene, doc, made)?;
         if let Some(f) = scene.lights[i].function.as_mut() {
-            f.layer = Some(layer as u32);
+            f.layer = Some(layer);
         }
     }
-    tables.evict();
+    TABLES.with(|kept| drop(kept.evict()));
+    FUNCTIONS.with(|kept| drop(kept.evict()));
     Ok(())
 }
