@@ -64,3 +64,39 @@ Main brought new material and light shading and its own web player, so the playe
 | `deep-show`, `export::gltf` | 19 of 19 |
 
 The older tests on the limit and the walking person weren't run again: main changed none of the importer's or the glTF export's files.
+
+## The app, a browser and Blender, with main `0f880034dd` merged in
+
+Built from `ceba5a35c9`, which carries the web player built from the same code, against main `0f880034dd` built the same way. 2026-12-23, load 85 to 230. The person is #526's; the five-slot person is a copy whose 619 vertices fill five slots with four joints.
+
+| Check | Main | Change |
+| --- | --- | --- |
+| The five-slot person in the app | a placeholder that says `out_of_range at items/walker/params/sha256`, drawn off screen | walks in the app's own window, no reason given in any frame |
+| The five-slot person as a web page | refused, `out_of_range` | exported; plays in Chrome 159 with no notice, 1.5 s of playing moves it 1.5 s on |
+| That page's pictures against the normal person's page | - | the same bytes at 15 of 15 moments |
+| glTF export of the five-slot person | refused at the import | exported, 0 errors and 0 warnings from the validator |
+| glTF export of the person | refused, 1,054 errors: 527 `ACCESSOR_JOINTS_INDEX_DUPLICATE` and 527 `ACCESSOR_WEIGHTS_NON_NORMALIZED` | exported, 0 errors, the same bytes as before the merge |
+
+Each file opened in Blender 5.3, at 12 moments of the walk, against the positions its own joints and weights give:
+
+| File | Vertices that repeat a joint | Furthest point from its place | Most points over 1 mm out |
+| --- | --- | --- | --- |
+| The original | 527 | 20.5 mm | 127 |
+| Its export | 0 | 0.0017 mm | 0 |
+| The five-slot person's export | 0 | 0.0017 mm | 0 |
+
+The tests, each once on `ceba5a35c9`, 2026-12-24:
+
+| Tests | Result |
+| --- | --- |
+| AC1 `957a48e8` | 2 of 2 |
+| AC2 `991226fe`, its frames against `0f880034dd`'s renderer | 1 of 1 |
+| AC3 `7497f1aa` | 1 of 1 |
+| `deep-canvas-scene3d`, `gltf::` and `skinning::` | 28 of 28 |
+| `deep-show`, `export::gltf` | 19 of 19 |
+| The person's 57 frames, `final` and `linear`, against main's build | the same 114 hashes |
+| Its export, drawn | 57 of 57 `final` the same as the original's; 2 of 57 `linear` differ, as before the merge |
+
+The older tests on the limit started again on `ceba5a35c9` but never ran: their builds waited past their own time limits. Their 7 of 7 above stands, since the importer, the glTF export and those tests are the same files on `881b816c08` and `ceba5a35c9`.
+
+The window's part of the film is 111 frames out of 689 captured over 22 laps of the walk, each within 17 ms of its moment, since a loaded Mac doesn't capture every frame of one lap.
