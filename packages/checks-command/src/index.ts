@@ -89,7 +89,7 @@ export interface CommandRun extends CheckResult {
   reading?: { text: string; sha256: string; quote: string | null; ms: number };
   cause?: RunCause;
 }
-export type RunCause =
+type RunCause =
   | { cause: 'signal'; signal: string; pid: number; report: { text: string; sha256: string } | null; frames: CrashFrame[]; key: string | null }
   | { cause: 'memory'; pid: number; peak_mb: number; limit_mb: number | null; pressure: string | null }
   | { cause: 'deadline'; sample: { text: string; sha256: string }; busy: { thread: string; frames: string[] } };
@@ -229,6 +229,8 @@ async function listedIn(checkout: string, files: { file: string; tool: Listing['
   return listed;
 }
 
+const intoChunks = (chunks: { stdout: Buffer[]; stderr: Buffer[] }) => ({ stdout: (c: Buffer) => chunks.stdout.push(c), stderr: (c: Buffer) => chunks.stderr.push(c) });
+
 /** Runs one command check. */
 export async function runCommandCheck(check: CommandCheck): Promise<CommandRun> {
   return (await runOnce(check, 0)).run;
@@ -362,7 +364,7 @@ async function runOnce(check: CommandCheck, clock: number): Promise<{ run: Comma
       run, argv: ['/bin/sh', '-c', spec.runner], cwd: checkout, env, inherit: false, awake: true, ...(check.outside ? { own_sandbox: true } : {}),
       // Its checkout and its temp folder are its own; it reads the Node it runs on, the programs it names and the runner's loaders.
       grant: { read: [NODE_INSTALL, ...tools().map(([, real]) => installOf(real)), CHECK_RUNTIME, RUNTIME, ...roots], write: [checkout, temp], ...(check.hosts?.length ? { hosts: check.hosts } : {}) },
-      output: { stdout: (c) => chunks.stdout.push(c), stderr: (c) => chunks.stderr.push(c) },
+      output: intoChunks(chunks),
     });
     // The deadline, or the hub going down, stops the run's process group through host@1, once its tool has had a
     // moment to report the tests that ended.
