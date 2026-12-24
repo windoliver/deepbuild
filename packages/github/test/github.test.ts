@@ -98,6 +98,7 @@ describe('a claim on a stranger\'s commit', () => {
     const status = await w.status(theirs);
     expect(status.state).toBe('pending');
     expect(status.description).toContain('untrusted head');
+    expect(status.description).toContain(`${theirs.slice(0, 7)} pushed by ${STRANGER}`);
     await sleep(QUIET_MS);
     expect(w.forge.statusesOf(theirs).map((x) => x.state)).not.toContain('success');
   }, 300_000);

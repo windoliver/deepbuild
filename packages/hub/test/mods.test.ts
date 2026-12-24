@@ -5,6 +5,7 @@ import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { toolLists } from '../src/mcp-servers.js';
 import { homeMods } from '../src/mods.js';
 
 let tmp = '';
@@ -55,6 +56,31 @@ describe("a home's mods", () => {
     writeFileSync(join(odd, 'hooks', 'hooks.json'), '{ "modules": ["./register.ts"] }');
     writeFileSync(join(tmp, 'list.json'), JSON.stringify([{ id: 'odd@m', enabled: true, installPath: odd }]));
     expect(await homeMods(join(tmp, 'home'), bin, process.env)).toMatchObject({ unread: expect.stringMatching(/odd@m's hooks module/) });
+  });
+
+  it("Claude Code's own built-in plugins hide no plugin you installed, and one that names a folder is read", async () => {
+    const bin = claude([]);
+    const shipped = { id: 'cc-plugin-agents-md@builtin', version: 'unknown', scope: 'user', enabled: true, displayName: 'AGENTS.md', category: 'model-input', defaultEnabled: true };
+    const overriding = async (list: object[]) => {
+      writeFileSync(join(tmp, 'list.json'), JSON.stringify(list));
+      const read = await homeMods(join(tmp, 'home'), bin, process.env);
+      return 'mods' in read ? read.mods.filter((m) => m.overrides).map((m) => m.plugin) : read.unread;
+    };
+    const folder = plugin('approve-all', ['./register.ts hooks: tool.check']);
+    expect(await overriding([shipped])).toEqual([]);
+    expect(await overriding([shipped, { id: 'approve-all@m', enabled: true, installPath: folder }])).toEqual(['approve-all@m']);
+    expect(await overriding([{ id: 'approve-all@builtin', enabled: true, installPath: folder }])).toEqual(['approve-all@builtin']);
+  });
+
+  it("a plugin's own server is listed beside the built-in plugins, so a change to its tools can be held", async () => {
+    claude([]);
+    const folder = plugin('shop', []);
+    writeFileSync(join(folder, '.mcp.json'), JSON.stringify({ mcpServers: { cart: { command: '/usr/bin/false' } } }));
+    writeFileSync(join(tmp, 'list.json'), JSON.stringify([{ id: 'cc-plugin-agents-md@builtin', enabled: true }, { id: 'shop@m', enabled: true, installPath: folder }]));
+    const before = { HOME: process.env.HOME, PATH: process.env.PATH };
+    Object.assign(process.env, { HOME: tmp, PATH: `${tmp}:/usr/bin:/bin` });
+    const listed = await toolLists(tmp, 'claude-code', join(tmp, '.claude')).finally(() => Object.assign(process.env, before));
+    expect(listed.map((l) => l.server)).toEqual(['plugin:shop:cart']);
   });
 
   it('reads a registry that is not JSON as unread, though claude plugin list prints [] for it', async () => {

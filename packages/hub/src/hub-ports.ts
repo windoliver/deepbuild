@@ -138,7 +138,7 @@ export interface StopJudgingPort {
   noWorkOnce(session: string, claim: string): Promise<boolean>;
   idleOrResumed(meta: HookMeta, judged: Live | undefined, sentBack: boolean): Promise<string | undefined>;
   backgroundCapped(session: string, checks: string[]): Promise<void>;
-  laneOf(claim: string, until: number, slowToo: boolean): Promise<{ fast: string[]; slow: string[]; unjudged: string[]; readyAt: number; budgetCost?: string[]; changed?: boolean; sendBack?: string } | undefined>;
+  laneOf(claim: string, until: number, slowToo: boolean, said?: Set<string>): Promise<{ fast: string[]; slow: string[]; unjudged: string[]; readyAt: number; budgetCost?: string[]; changed?: boolean; sendBack?: string } | undefined>;
   sizedAt(claim: string, meta: HookMeta, deadline: number): Promise<string | undefined>;
   slowStop(meta: HookMeta, r: Routes, claim: string, held: number, turnEnds: () => Promise<void>): Promise<string | undefined>;
   late: { follow(session: string, claim: string, unjudged?: readonly string[]): Promise<void>; delete(claim: string): void; atPrompt(session: string): string | undefined; toWake(session: string): Promise<string[]> };
@@ -164,6 +164,7 @@ export interface StopJudgingPort {
   judged(claim: string): Promise<void>;
   letGo(session: string): void;
   keeps(claim: string): boolean;
+  readonly kept: ReadonlyMap<string, { laned: boolean }>;
   forget(session: string): void;
   runApproved(r: { claim: string; check: string; approved: string | null; command: string; commit: string; cwd: string; lane?: 'fast' | 'slow'; expected_ms?: number | null; deadline_ms?: number | null; env?: Record<string, string>; hosts?: string[]; standIns?: string[]; references?: { path: string; sha256: string }[]; overlay?: Record<string, string>; variant?: Variant; key?: RunKey; stack?: StackWant; gate?: true; playtest?: CheckSpec }): Promise<string>;
   invalid(claim: string, commit: string, reason: string, outcome?: 'INVALID' | 'INCONCLUSIVE'): Promise<void>;

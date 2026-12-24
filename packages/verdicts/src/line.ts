@@ -56,7 +56,7 @@ const columns = (s: string): number => [...s].length;
 
 /** The next step's owner for a verdict. */
 function ownerOf(outcome: Outcome | null): Owner {
-  return outcome === 'FAIL' || outcome === 'INVALID' ? 'agent' : outcome === 'PASS' || outcome === 'BLOCKED' ? 'you' : 'DeepBuild';
+  return outcome === 'FAIL' ? 'agent' : outcome === 'PASS' || outcome === 'BLOCKED' || outcome === 'INVALID' ? 'you' : 'DeepBuild';
 }
 /** "about 4 min", or "about 30 s" under a minute. */
 function about(seconds: number): string {
