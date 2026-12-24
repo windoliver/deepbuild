@@ -203,3 +203,20 @@ fn a_block_in_waving_water_has_no_light_foot_from_a_camera_on_its_side() {
         90.0,
     ));
 }
+
+fn box_on_a_polished_floor(sky: f64, item: f64, floor: f64) -> Value {
+    json!({
+        "cam": camera([0.0, 2.0, 3.9], 0.0),
+        "sky": even_sky(sky, 0.5),
+        "ink": paint(item),
+        "gloss": {"kind": "material@1", "params": {"base_color": [floor, floor, floor, 1], "roughness": 0, "unlit": true,
+            "mirror": {"strength": 1, "blur": 0, "plane": "floor"}}},
+        "floor": sheet([12.0, 12.0], 0.0, 4, "gloss"),
+        "post": block([0.8, 0.8, 0.8], [0.0, 0.4, 0.0], [0.0, 28.0, 0.0], "ink"),
+    })
+}
+
+#[test]
+fn a_dark_box_on_a_pale_polished_floor_has_no_light_outline_under_a_dark_sky() {
+    shows_no_light_line(box_on_a_polished_floor(0.0, 0.02, 0.8));
+}

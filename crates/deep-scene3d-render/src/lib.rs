@@ -3352,10 +3352,9 @@ impl Renderer {
         {
             Some(m) => {
                 let (planted, internal) = (self.planted, self.internal());
-                let mut mirrorer = self
-                    .mirrorer
-                    .take()
-                    .unwrap_or_else(|| Box::new(mirror::Mirrorer::new(device, planted)));
+                let mut mirrorer = self.mirrorer.take().unwrap_or_else(|| {
+                    Box::new(mirror::Mirrorer::new(device, planted, &self.families))
+                });
                 // A water's own mirror lays its picture in the water's pass, not over its parts.
                 let overlay = scene
                     .water
@@ -6351,11 +6350,10 @@ impl Renderer {
             .then(|| self.mirrorer.take())
             .flatten();
         if let (Some(mut m), Some(t)) = (mirrored, self.targets.as_ref()) {
-            let (linear, ids) = (t.linear_view.clone(), t.ids_view.clone());
             let reflection = self.reflection.as_ref().map(|r| r.1.clone());
             let (keep, profiler) = (self.planted.keeps_mirror, self.profiler.clone());
             self.lend(&mut m.view);
-            jobs.extend(m.jobs(device, slot, &linear, &ids, reflection, &profiler, keep));
+            jobs.extend(m.jobs(device, slot, &t.drawn, reflection, &profiler, keep));
             self.lend(&mut m.view);
             self.mirrorer = Some(m);
         }

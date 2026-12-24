@@ -15,6 +15,10 @@ struct Params {
 @group(0) @binding(3) var ids: texture_2d<u32>;
 @group(0) @binding(4) var<storage, read> parts: array<u32>;
 @group(0) @binding(5) var nearest: sampler;
+@group(0) @binding(6) var ids_ms: texture_multisampled_2d<u32>;
+@group(0) @binding(7) var color_ms: texture_multisampled_2d<f32>;
+const SAMPLES: i32 = 4;
+const FIRST_SAMPLE: bool = false;
 
 @vertex
 fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
@@ -30,6 +34,39 @@ fn is_part(id: u32) -> bool {
         }
     }
     return false;
+}
+
+struct Own {
+    id: u32,
+    share: f32,
+    light: vec3<f32>,
+};
+
+fn id_at(px: vec2<i32>, s: i32) -> u32 {
+    let id = textureLoad(ids_ms, px, s).xy;
+    return id.x | (id.y << 16u);
+}
+
+fn own_at(px: vec2<i32>) -> Own {
+    let resolved = textureLoad(ids, px, 0).r;
+    let first = id_at(px, 0);
+    var same = true;
+    for (var s = 1; s < SAMPLES; s++) {
+        same = same && id_at(px, s) == first;
+    }
+    if same || FIRST_SAMPLE {
+        return Own(resolved, 1.0, vec3<f32>(0.0));
+    }
+    var own = Own(resolved, 0.0, vec3<f32>(0.0));
+    for (var s = 0; s < SAMPLES; s++) {
+        let id = id_at(px, s);
+        if is_part(id) {
+            own.id = id;
+            own.share += 1.0 / f32(SAMPLES);
+            own.light += textureLoad(color_ms, px, s).rgb / f32(SAMPLES);
+        }
+    }
+    return own;
 }
 
 fn shows_an_item(at: vec2<f32>, own: u32, size: vec2<f32>) -> bool {
@@ -79,7 +116,8 @@ struct Laid {
 @fragment
 fn fs(@builtin(position) at: vec4<f32>) -> Laid {
     let px = vec2<i32>(at.xy);
-    let own = textureLoad(ids, px, 0).r;
+    let mine = own_at(px);
+    let own = mine.id;
     if !is_part(own) {
         discard;
     }
@@ -112,6 +150,12 @@ fn fs(@builtin(position) at: vec4<f32>) -> Laid {
         }
         if shown.a > 0.0 && shown.a < weight {
             laid.color = vec4<f32>(shown.rgb / shown.a * s, s);
+        }
+    }
+    if mine.share < 1.0 {
+        laid.color = vec4<f32>(laid.color.rgb * mine.share - mine.light * s, 0.0);
+        if !is_part(textureLoad(ids, px, 0).r) {
+            laid.reflection = vec4<f32>(0.0);
         }
     }
     return laid;
