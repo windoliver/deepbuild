@@ -4,6 +4,7 @@ use std::rc::Rc;
 
 use deep_canvas::canon::sha256_hex;
 use deep_canvas::registry::{BuildSet, Registry};
+use deep_canvas_physics::track;
 use deep_logic::driver::Worlds;
 use deep_logic::piece::{check_in, History};
 use deep_logic::play::{piece_of, worlds_to};
@@ -11,6 +12,7 @@ use deep_logic::world::{track_of, Record, World};
 use deep_logic::Planted;
 use deep_physics_rapier::runner::Run;
 use deep_play::beside::Beside;
+use deep_play::derive::{kept, track_of as inputs_of};
 use serde_json::{json, Value};
 
 const A_RISE_FOR_EACH_ROW: &str = r#"(module
@@ -186,6 +188,11 @@ fn hashes_on_the_canvas(form: &Value, id: &str, world_steps_each: i64) -> Vec<St
     let mut live = run
         .live(&json!({"scene": form, "world": id}))
         .expect("the canvas's own scene opens");
+    let fired = kept(form, id, live.world(), &[], &[], false, Default::default())
+        .expect("the scene's own inputs");
+    let entries =
+        track::read(live.world(), &inputs_of(&fired), false).expect("the scene's own inputs");
+    live.inputs(entries);
     (0..STEPS)
         .map(|k| {
             while (live.steps as i64) < k * world_steps_each {
