@@ -34,5 +34,11 @@
     "bytes": 481822,
     "sha256": "5c0258c1456a4df0a1728bbe8d0aa0f4dd675a233b969d30d581a549910ca8b4",
     "commit": "14f1c1cd18d0dc0d3f7e7b75ac2288bfce2dc1c9"
+  },
+  {
+    "name": "web-page-rebuilt.png",
+    "bytes": 150651,
+    "sha256": "2ab54e4cfb2c69b4902cc218d79bddfdc683f2321b52fbf169df818c0aa965ab",
+    "commit": "17d554591518f0479c6d523dbbcd06dd67745c19"
   }
 ]

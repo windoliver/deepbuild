@@ -6,6 +6,7 @@ The pictures and films are `deep-show`'s own exports of two documents, each with
 - `one-car.png`, `one-car.mp4`: the lone car at 2 s, and its 4 s.
 - `race.mp4`: the seven cars' first 12 s at real speed. They pull apart by skill, 0.8 in front and 0.5 last.
 - `web-page-race.mp4`, `web-page-race-6s.png`: the same seven cars as an exported web page in headless Chrome, with main's web player at `0f880034dd` on the left and this change's, built at `37d8ba1a71`, on the right. With main's player `along` stays 0, no car steers, all seven leave the track, and the page shows no notice.
+- `web-page-rebuilt.png`: the pages exported by the app built with the web player at `110ce27580`, rebuilt after main at `8cc4bb8877` was merged: the lone car at 2 s, and the seven at 2, 6 and 12 s. At 2 s the seven cars' `along` is 43.97, 43.97, 35.90, 35.90, 27.83, 27.83 and 19.77 m, and the lone car's is 3.97 m, the app's own numbers.
 
 ## The same documents on both builds
 
