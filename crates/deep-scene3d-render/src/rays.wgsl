@@ -49,7 +49,6 @@ const DISK: u32 = 4u;
 const AO_MASK: u32 = 0x80u;
 const FLOATS: u32 = 15u;
 const LEAF: u32 = 0xffffffffu;
-const PICK_STREAM: u32 = 6u;
 const TREE_STREAM: u32 = 5u;
 const STACK: u32 = 16u;
 const MOST_SPLITS: u32 = 128u;
@@ -113,13 +112,15 @@ fn hilbert(p: vec2<u32>) -> u32 {
     return d;
 }
 
-const R2_STEP: vec2<u32> = vec2<u32>(3242174889u, 2447445414u);
+const RAY_STEP: vec2<u32> = vec2<u32>(1310061691u, 3483341428u);
+const PICK_STEP: u32 = 2700274806u;
+const PICK_SHIFT: u32 = 1013904242u;
 const PIXEL_SHIFT: vec2<u32> = vec2<u32>(1779033704u, 3144134278u);
 const STREAM_SHIFT: vec2<u32> = vec2<u32>(2654435769u, 1013904223u);
 const FRAME_SHIFT: vec2<u32> = vec2<u32>(2246822519u, 3266489917u);
 
 fn pattern(h: u32, k: u32, stream: u32) -> vec2<f32> {
-    let u = k * R2_STEP + h * PIXEL_SHIFT + stream * STREAM_SHIFT + rays.tree.z * FRAME_SHIFT + vec2<u32>(0x80000000u);
+    let u = k * RAY_STEP + h * PIXEL_SHIFT + stream * STREAM_SHIFT + rays.tree.z * FRAME_SHIFT + vec2<u32>(0x80000000u);
     return vec2<f32>(u >> vec2<u32>(8u)) / 16777216.0;
 }
 
@@ -465,7 +466,8 @@ fn rays_fs(@builtin(position) pos: vec4<f32>) -> Out {
         shadows[s] = light_seen(rays.lights[s], origin, n, h, s);
     }
     if rays.tree.y > 0u {
-        let chosen = picked(p, n, pattern(h, rays.counts.x, PICK_STREAM).x);
+        let pick = rays.counts.x * PICK_STEP + h * PICK_SHIFT + rays.tree.z * FRAME_SHIFT.x + 0x80000000u;
+        let chosen = picked(p, n, f32(pick >> 8u) / 16777216.0);
         shadows.z = -1.0;
         shadows.w = 0.0;
         if chosen.x >= 0.0 {
