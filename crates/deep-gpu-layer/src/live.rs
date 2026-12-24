@@ -1140,8 +1140,6 @@ impl Live {
             .frames
             .take()
             .expect("a pending revision holds its frames");
-        // The view's own targets and pipelines are a build too: one out-of-memory scope round
-        // them, popped once they're made.
         let scope =
             deep_gpu::device::push_scope(&self.device.device, wgpu::ErrorFilter::OutOfMemory);
         match ses.view.as_mut() {
@@ -1158,6 +1156,7 @@ impl Live {
                     &mut self.labels,
                     crate::session3::msaa_planted(self.plants.planted),
                     self.plants.planted != Some(Planted::WarmsViewOnly),
+                    self.args.reports.memory,
                 ) {
                     Ok(mut v) => {
                         v.plant(self.plants.upscale);

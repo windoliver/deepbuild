@@ -567,6 +567,35 @@ impl Times for LiveTimes<'_> {
     }
 }
 
+fn first_scene(
+    device: &Device,
+    size: [u32; 2],
+    frames: &mut Content,
+    look: &Look3,
+    labels: &mut Labels,
+    planted: Planted3,
+    warm_shadows: bool,
+) -> (Renderer, bool) {
+    let mut renderer = Renderer::new(device, planted);
+    renderer.recorded = Renderer::RECORDED_WITH_GEOMETRY;
+    renderer.warm_shadows = warm_shadows;
+    // The view opens at check: what its first scene compiles is the warm-up's (#432).
+    renderer.log.warming = true;
+    let prepared = match frames {
+        Content::Scene(frames) => match frames.at(0, size, &Offsets::default(), labels) {
+            Ok(scene) => {
+                renderer.prepare(device, scene, look);
+                true
+            }
+            Err(_) => false,
+        },
+        Content::Flat(_) => false,
+    };
+    renderer.log.warming = false;
+    settle();
+    (renderer, prepared)
+}
+
 impl View {
     /// A view of `size` with `slots` slots, drawing `frames`, its fit's scale and window.
     #[allow(clippy::too_many_arguments)]
@@ -575,36 +604,40 @@ impl View {
         path: Path,
         size: [u32; 2],
         slots: u32,
-        frames: Content,
+        mut frames: Content,
         scale: f64,
         window: u32,
         look: &Look3,
         labels: &mut Labels,
         planted: Planted3,
         warm_shadows: bool,
+        counted: bool,
     ) -> Result<View, String> {
-        let ((slots, mut renderer, frames, prepared), base_bytes) = memory::across(device, || {
+        if counted {
+            drop(first_scene(
+                device,
+                size,
+                &mut frames,
+                look,
+                labels,
+                planted,
+                warm_shadows,
+            ));
+            memory::drain(device);
+        }
+        let ((slots, (mut renderer, prepared)), base_bytes) = memory::across(device, || {
             let slots: Result<Vec<_>, String> =
                 (0..slots).map(|_| allocate(device, path, size)).collect();
-            let mut renderer = Renderer::new(device, planted);
-            renderer.recorded = Renderer::RECORDED_WITH_GEOMETRY;
-            renderer.warm_shadows = warm_shadows;
-            // The view opens at check: what its first scene compiles is the warm-up's (#432).
-            renderer.log.warming = true;
-            let mut frames = frames;
-            let prepared = match &mut frames {
-                Content::Scene(frames) => match frames.at(0, size, &Offsets::default(), labels) {
-                    Ok(scene) => {
-                        renderer.prepare(device, scene, look);
-                        true
-                    }
-                    Err(_) => false,
-                },
-                Content::Flat(_) => false,
-            };
-            renderer.log.warming = false;
-            settle();
-            (slots, renderer, frames, prepared)
+            let first = first_scene(
+                device,
+                size,
+                &mut frames,
+                look,
+                labels,
+                planted,
+                warm_shadows,
+            );
+            (slots, first)
         });
         renderer.compile_whole(device);
         settle();

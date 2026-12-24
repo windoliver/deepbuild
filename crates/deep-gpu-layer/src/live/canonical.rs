@@ -122,6 +122,7 @@ pub(super) fn render_canonical(
         labels,
         planted3,
         true,
+        false,
     ) {
         Ok(v) => v,
         Err(e) => return refused("no_view", e),
