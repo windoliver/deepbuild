@@ -1075,6 +1075,72 @@ impl Plan {
     }
 }
 
+fn camera_writers(doc: &Value, camera: &str) -> Vec<(String, String)> {
+    let own = |section: &str| (format!("/{section}"), format!("items/{camera}"));
+    let mut writers = vec![own("channels"), own("drivers")];
+    let placements = doc.get("placements").and_then(Value::as_object);
+    for placement in placements.into_iter().flat_map(Map::values) {
+        let clip = placement["clip"].as_str().unwrap_or_default();
+        let slots = placement.get("slots").and_then(Value::as_object);
+        for (slot, bound) in slots.into_iter().flatten() {
+            let list = bound.as_array().map(Vec::as_slice);
+            if list
+                .unwrap_or(std::slice::from_ref(bound))
+                .iter()
+                .any(|id| id == camera)
+            {
+                writers.push((format!("/clips/{clip}/channels"), format!("slot:{slot}")));
+            }
+        }
+    }
+    writers
+}
+
+fn pose_field<'a>(writer: &'a Value, owner: &str) -> Option<&'a str> {
+    let field = writer["target"].as_str()?.strip_prefix(owner)?;
+    let field = field.strip_prefix("/params/")?;
+    let named = field.split('/').next()?;
+    POSE_FIELDS.contains(&named).then_some(field)
+}
+
+pub fn moves_camera(doc: &Value) -> bool {
+    let Some(camera) = doc.get("camera").and_then(Value::as_str) else {
+        return false;
+    };
+    let shots = doc.get("shots").and_then(Value::as_object);
+    shots.is_some_and(|shots| !shots.is_empty())
+        || camera_writers(doc, camera).iter().any(|(section, owner)| {
+            let writers = doc.pointer(section).and_then(Value::as_object);
+            let mut writers = writers.into_iter().flat_map(Map::values);
+            writers.any(|w| pose_field(w, owner).is_some())
+        })
+}
+
+pub fn camera_at(doc: &Value, t: i64, program: &Program) -> Option<Map<String, Value>> {
+    if !moves_camera(doc) {
+        return None;
+    }
+    let mut state = program.state();
+    program.evaluate(t, Validity::Full, &mut state);
+    let posed = posed_at(doc, t, program, &state);
+    let doc = posed.as_ref().unwrap_or(doc);
+    let id = doc["camera"].as_str()?;
+    let mut items =
+        crate::wire::items_where(doc.as_object()?, program, &state, |other| other == id);
+    items.remove(id)?["params"].as_object().cloned()
+}
+
+pub fn release_camera(doc: &mut Value, camera: &str) {
+    for (section, owner) in camera_writers(doc, camera) {
+        let writers = doc.pointer_mut(&section).and_then(Value::as_object_mut);
+        for writer in writers.into_iter().flat_map(Map::values_mut) {
+            if let Some(field) = pose_field(writer, &owner) {
+                writer["target"] = json!(format!("{owner}/params/authored/{field}"));
+            }
+        }
+    }
+}
+
 pub fn posed(doc: &Value, t: i64) -> Option<Value> {
     posed_in(doc, t, t)
 }
@@ -1187,10 +1253,23 @@ mod tests {
         program.evaluate(t, Validity::Full, &mut state);
         let items = crate::eval::written(map, &program, &state);
         let cam = items.get("cam").unwrap_or(&map["items"]["cam"]);
-        let params = cam["params"].as_object().unwrap();
+        pose_of(cam["params"].as_object().unwrap())
+    }
+
+    fn pose_of(params: &Map<String, Value>) -> Pose {
         let params = deep_canvas::kinds::with_defaults("camera@1", params);
         let spec = Spec::read(&params, "cam").expect("the camera a shot posed can be read");
         Pose::of_core(&spec.pose(&spec.rig("cam").unwrap(), &Offsets::default()))
+    }
+
+    fn whipped() -> Value {
+        let mut doc = turning(json!({
+            "one": {"start": "0s", "end": "1s", "camera": "cam", "keyed": true},
+            "two": {"start": "1s", "end": "2s", "camera": "cam", "keyed": true},
+        }));
+        doc["transitions"] = json!({"w": {"from": "one", "to": "two", "kind": "whip", "span": "1s",
+            "whip": {"angle": 0, "sweep": 20}}});
+        doc
     }
 
     #[test]
@@ -1239,12 +1318,7 @@ mod tests {
 
     #[test]
     fn a_keyed_shot_draws_what_its_channels_and_a_whip_make_of_its_camera() {
-        let mut doc = turning(json!({
-            "one": {"start": "0s", "end": "1s", "camera": "cam", "keyed": true},
-            "two": {"start": "1s", "end": "2s", "camera": "cam", "keyed": true},
-        }));
-        doc["transitions"] = json!({"w": {"from": "one", "to": "two", "kind": "whip", "span": "1s",
-            "whip": {"angle": 0, "sweep": 20}}});
+        let doc = whipped();
         for (t, turned) in [(S / 4, 0.0), (3 * S / 4, 5.0), (7 * S / 4, 0.0)] {
             let s = t as f64 / S as f64;
             let away = orbit_direction(45.0 * s, 0.0);
@@ -1255,6 +1329,22 @@ mod tests {
             assert!(
                 off < 1e-6,
                 "at {s} s the camera is {pose:?}, not {turned}° aside of {eye:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_viewer_takes_over_the_camera_where_a_shot_draws_it() {
+        let doc = whipped();
+        let program = Program::compile(doc.as_object().unwrap()).unwrap();
+        for t in [S / 4, 3 * S / 4, 7 * S / 4] {
+            let taken = pose_of(&camera_at(&doc, t, &program).expect("the camera moves"));
+            let shown = drawn(&doc, t);
+            let off = length(sub(taken.position, shown.position))
+                + length(sub(taken.target, shown.target));
+            assert!(
+                off < 1e-6,
+                "at {t} the viewer starts from {taken:?}, not from {shown:?}"
             );
         }
     }

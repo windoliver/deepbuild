@@ -2257,7 +2257,7 @@ fn shade(in0: MeshOut, front: bool, local_n: vec3<f32>, g: array<vec4<f32>, 2>, 
         }
         if (keyed || frame.up.w > 0.5) && lights.count.x == 0u && lights.fill.x < 0.5 && frame.sky_top.w <= 0.0 && env.k.x <= 0.0 && !HAS_LIGHT && !HAS_AMBIENT {
             let key = 0.45 * occlusion(in.pos.xy, in.world, normalize(in.normal), s.base) + 0.55 * max(dot(facing, frame.light.xyz), 0.0);
-            let unlit = fogged(adjusted(s.base * key + in.emission.rgb, in.op.w), in.world);
+            let unlit = fogged(adjusted(less_coat(s.base * key + in.emission.rgb, in, facing, s, in.emission.rgb), in.op.w), in.world);
             return targets(see_through(unlit, alpha, mode), in.pick);
         }
         var ambient: vec3<f32>;
@@ -2278,13 +2278,13 @@ fn shade(in0: MeshOut, front: bool, local_n: vec3<f32>, g: array<vec4<f32>, 2>, 
         // A map's occlusion scales the ambient term alone (#423).
         var through = vec3<f32>(0.0);
         if s.k != 0u && lobe(s.k, 3u).x > 0.0 {
-            let v = view_at(in.world);
-            through = transmitted(in, facing, v, s);
+            through = transmitted(in, facing, view_at(in.world), s);
         }
         var raw = d.color + ambient * occ + m.emission + through;
         if planted(P_OCC_DIRECT) {
             raw = (d.color + m.emission) * op_occlusion + ambient * occ + through;
         }
+        raw = less_coat(raw, in, facing, s, m.emission);
         let lit = fogged(adjusted(raw, in.op.w), in.world);
         if sss_pass && sw > 0.0 {
             sss_lobe(in, facing, s, m, curved, raw, lit);

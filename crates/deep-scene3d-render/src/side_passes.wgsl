@@ -102,7 +102,7 @@ fn shows(in: MeshOut) -> bool {
 }
 
 @fragment
-fn emission_fs(in: MeshOut) -> @location(0) vec4<f32> {
+fn emission_fs(in: MeshOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
     let g = array<vec4<f32>, 2>(dpdx(in.uv), dpdy(in.uv));
     if in.emission.w < 1.0 || ((in.flags & CUT) != 0u && cut_hides(in.world))
         || !band_keeps(vec2<u32>(in.pos.xy), in.mask.x)
@@ -113,7 +113,7 @@ fn emission_fs(in: MeshOut) -> @location(0) vec4<f32> {
     if (in.flags & MAPS) != 0u && has_map(4u) {
         e = e * fetch(4u, map_emission, sampler_emission, in.uv, g).rgb;
     }
-    return vec4<f32>(e, 1.0);
+    return vec4<f32>(target_glow(in, front, g, e), 1.0);
 }
 
 fn solid_normal(in: MeshOut) -> vec4<f32> {

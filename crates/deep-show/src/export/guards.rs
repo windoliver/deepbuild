@@ -6,6 +6,7 @@
 
 use std::collections::BTreeSet;
 use std::path::Path;
+use std::sync::Arc;
 
 use deep_canvas_media::export_checks::{self as rules, FrameRead};
 use deep_canvas_media::mix::Mix;
@@ -227,14 +228,14 @@ impl Hub<'_> {
 
     /// #157: the film's cuts, in flicks: where one placement cuts to the next, and each shot
     /// transition of kind cut.
-    pub(super) fn cuts_of(&mut self, doc: &Value) -> Vec<i64> {
+    pub(super) fn cuts_of(&mut self, doc: &Arc<Value>) -> Vec<i64> {
         let motion = doc
             .as_object()
             .and_then(|m| deep_canvas_motion::doc::read(m).ok());
         let mut out: Vec<i64> = motion
             .map(|m| m.cuts.iter().map(|c| c.at).collect())
             .unwrap_or_default();
-        let session = self.evaluated(doc, 0);
+        let session = self.evaluated_held(doc, 0);
         if let Some(plan) =
             crate::film::program_of(&self.sched, &session).and_then(|p| p.shots.clone())
         {
