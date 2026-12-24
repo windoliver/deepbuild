@@ -153,8 +153,9 @@ pub(crate) fn lane() -> &'static Lane {
                 &[
                     "path.wgsl",
                     "path_media.wgsl",
-                    "path_stop.wgsl",
                     "tree_node.wgsl",
+                    "path_lamps.wgsl",
+                    "path_stop.wgsl",
                     "path_probe.wgsl",
                 ],
                 crate::path::probe_shader(Default::default()),
@@ -163,8 +164,9 @@ pub(crate) fn lane() -> &'static Lane {
                 &[
                     "path.wgsl",
                     "path_media.wgsl",
-                    "path_stop.wgsl",
                     "tree_node.wgsl",
+                    "path_lamps.wgsl",
+                    "path_stop.wgsl",
                     "hit.wgsl",
                     "hits.rs",
                 ],

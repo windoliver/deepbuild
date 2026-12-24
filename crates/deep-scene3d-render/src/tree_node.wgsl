@@ -13,7 +13,7 @@ fn reaches(nd: Node, p: vec3<f32>) -> bool {
     return dot(out, out) < nd.lo.w * nd.lo.w;
 }
 
-fn turned(n: vec3<f32>, d: vec3<f32>, d2: f32) -> f32 {
+fn lamp_facing(n: vec3<f32>, d: vec3<f32>, d2: f32) -> f32 {
     return max(dot(n, d) * inverseSqrt(max(d2, 1e-12)), LEAST_FACING);
 }
 
@@ -24,5 +24,5 @@ fn cluster_weight(nd: Node, p: vec3<f32>, n: vec3<f32>) -> f32 {
     let mid = 0.5 * (nd.lo.xyz + nd.hi.xyz) - p;
     let half = 0.5 * (nd.hi.xyz - nd.lo.xyz);
     let d2 = dot(mid, mid);
-    return nd.hi.w * turned(n, mid, d2) / max(d2, max(dot(half, half), 1e-4));
+    return nd.hi.w * lamp_facing(n, mid, d2) / max(d2, max(dot(half, half), 1e-4));
 }

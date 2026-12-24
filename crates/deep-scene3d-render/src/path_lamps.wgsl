@@ -36,7 +36,7 @@ fn lamp_normal(b: Bsdf, frame: mat3x3<f32>) -> vec3<f32> {
 fn lamp_weight(li: PLight, p: vec3<f32>, n: vec3<f32>) -> f32 {
     let d = li.pos.xyz - p;
     let d2 = dot(d, d);
-    let power = luminance(li.color.rgb) * turned(n, d, d2);
+    let power = luminance(li.color.rgb) * lamp_facing(n, d, d2);
     if li.pos.w >= K_RECT {
         if dot(d, li.dir.xyz) >= 0.0 {
             return 0.0;

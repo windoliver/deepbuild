@@ -290,7 +290,7 @@ fn light_weight(row: u32, p: vec3<f32>, n: vec3<f32>) -> f32 {
     let dir = row_of(row, 1u);
     let d = pos.xyz - p;
     let d2 = dot(d, d);
-    let power = luma(row_of(row, 2u).rgb) * turned(n, d, d2);
+    let power = luma(row_of(row, 2u).rgb) * lamp_facing(n, d, d2);
     if pos.w > 2.5 {
         if dot(p - pos.xyz, dir.xyz) <= 0.0 {
             return 0.0;
