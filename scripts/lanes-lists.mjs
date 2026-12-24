@@ -931,7 +931,7 @@ byHand.push('tests/acceptance/269/ac6-budgets.test.ts');
 alone.push('tests/acceptance/3236/');
 alone.push('tests/acceptance/3236-redraft-ac8/', 'tests/live-window-hidden.test.ts');
 byHand.push('tests/acceptance/3236/ac8-appkit.test.ts');
-alone.push('tests/web-reading-walk.test.ts');
+alone.push('tests/web-reading-walk.test.ts', 'tests/play-keeps-time.test.ts');
 byHand.push('tests/acceptance/2848/', 'tests/jobserver-blind.test.mjs');
 
 timed.push('tests/acceptance/3234/budgets.test.ts');

@@ -1442,8 +1442,9 @@ class DeepPlayer extends HTMLElement {
 
   #tick(now) {
     if (this.#paused) return;
-    const dt = Math.min((now - this.#last) / 1000, this.#game ? GAME_FRAME_MAX : Infinity);
-    this.#last = now;
+    const at = Math.max(now, this.#last);
+    const dt = Math.min((at - this.#last) / 1000, this.#game ? GAME_FRAME_MAX : Infinity);
+    this.#last = at;
     const heard = this.#heard && this.#sound.ctx.state === 'running' && this.#heard;
     const t = heard ? heard.t + Math.max(0, this.#sound.ctx.currentTime - heard.at) : this.#t + dt;
     this.#t = Math.min(t, this.#duration);
