@@ -4,9 +4,12 @@
 import net from 'node:net';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { expect, it } from 'vitest';
+import { fixtures, type JsonValue } from '@deepbuild/contracts';
+import { openRecord } from '@deepbuild/record';
+import { expect, it, vi } from 'vitest';
+import { listRows } from '../src/rows.js';
 import { ulid } from '../src/wire.js';
-import { hookLine, send, session, withHub } from './hub.js';
+import { deep, hookLine, send, session, withHub } from './hub.js';
 
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
@@ -34,5 +37,23 @@ it("a reader scoped to the list gets the list's rows and no other event", async 
     const kinds = lines.filter((l) => l.id === 'list' && l.event).map((l) => l.event.kind as string);
     expect(kinds.filter((k) => k !== 'row.set'), 'a reader of the list gets no other kind').toEqual([]);
     sock.destroy();
+  });
+}, 120_000);
+
+it("a row an older hub gave a landing's own session leaves the list once the hub starts again", async () => {
+  await withHub(async (root, home, hub) => {
+    const judged = 'landacmeshopx7x1';
+    const id = `session:${judged}`;
+    const data = (kind: string) => (fixtures(kind)[0] as { data: Record<string, JsonValue> }).data;
+    await hub.restart({}, async () => {
+      const record = await openRecord({ path: join(root, 'ledger.db'), now: Date.now });
+      const put = (v: number, kind: string, more: Record<string, JsonValue>) =>
+        record.append({ writer: 'core', actor: 'you', scope: 'you', session: judged }, { v, id: ulid(Date.now()), kind, ts: Date.now(), data: { ...data(`${kind}@${v}`), ...more } });
+      await put(3, 'claim.made', { task_ref: 'task:acmeshop7' });
+      await put(5, 'row.set', { id, listed: true, address: `session/${judged}`, session: judged });
+      expect((await listRows((sql, values) => record.raw(sql, values))).map((r) => r.row.id)).toContain(id);
+      await record.close();
+    });
+    await vi.waitFor(async () => expect((JSON.parse((await deep(home, home, ['status', '--json'])).stdout) as { rows: { id: string }[] }).rows.map((r) => r.id)).not.toContain(id), { timeout: 15_000, interval: 500 });
   });
 }, 120_000);
