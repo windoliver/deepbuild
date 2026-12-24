@@ -12,18 +12,18 @@ fn scene() -> Value {
         "transport": {"span": "1s", "frame_rate": [60, 1]},
         "items": {
             "cam": {"id": "cam", "name": "cam", "order": "a0", "kind": "camera@1", "params": {"projection": "perspective", "position": [4, 2, 4], "target": [0, 0, 0], "fov": 45, "near": 0.1, "far": 100}},
-            "bonnet": {"id": "bonnet", "name": "bonnet", "order": "a1", "kind": "mark.box@1", "params": {"size": [1, 0.1, 1]}},
+            "bonnet": {"id": "bonnet", "name": "bonnet", "order": "a1", "kind": "plate@1", "params": {"grid": [4, 4], "size": [1, 1]}},
         },
         "worlds": {"lab": {
             "backend": {"name": "rapier3d"},
             "capacity": {"bodies": 4, "shapes": 4, "joints": 2, "contacts": 8, "particles": 0},
             "shapes": {"box": {"kind": "box", "half": [0.5, 0.05, 0.5]}},
             "bodies": {
-                "car": {"kind": "dynamic", "shapes": [{"shape": "box"}], "dents": {"items": ["bonnet"]}},
-                "door": {"kind": "dynamic", "shapes": [{"shape": "box"}], "pose": {"pos": [2, 0, 0]}},
+                "car": {"kind": "dynamic", "mass": 900, "shapes": [{"shape": "box"}], "dents": {"items": ["bonnet"]}},
+                "door": {"kind": "dynamic", "mass": 25, "shapes": [{"shape": "box"}], "pose": {"pos": [2, 0, 0]}},
             },
             "joints": {"hinge": {
-                "kind": "hinge", "a": {"body": "car"}, "b": {"body": "door"}, "limits": {"min": 0, "max": 0},
+                "kind": "hinge", "a": "car", "b": "door", "limits": {"min": 0, "max": 0},
                 "latch": {"torque": 100, "opens": {"min": 0, "max": 70}},
             }},
             "inputs": {"mend": {"kind": "repair", "targets": ["car"]}},
@@ -56,8 +56,8 @@ fn a_dent_a_repair_or_a_latch_that_could_do_nothing_is_refused_where_it_is_writt
         "a panel with no vertices"
     );
     assert_eq!(
-        refused(|w| w["inputs"]["mend"]["targets"] = json!(["door"])),
-        ["inputs/mend/targets/0"],
+        refused(|w| w["inputs"]["mend"]["targets"] = json!(["car", "door"])),
+        ["inputs/mend/targets/1"],
         "a repair of a body with no dents"
     );
     let hinge = |w: &mut Value, key: &str| {
