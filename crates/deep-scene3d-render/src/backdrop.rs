@@ -256,10 +256,8 @@ fn srgb8(frame: &Texels) -> Vec<u8> {
 }
 
 fn halves(frame: &Texels) -> Vec<u8> {
-    (frame.data.chunks_exact(4))
-        .flat_map(|v| {
-            crate::env::f32_to_f16(f32::from_le_bytes([v[0], v[1], v[2], v[3]])).to_le_bytes()
-        })
+    (frame.data.as_chunks::<4>().0.iter())
+        .flat_map(|v| crate::env::f32_to_f16(f32::from_le_bytes(*v)).to_le_bytes())
         .collect()
 }
 
