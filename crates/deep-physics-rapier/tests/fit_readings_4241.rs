@@ -8,6 +8,7 @@ fn bouncing() -> Value {
     json!({
         "kind": "physics.world@1", "dimensions": 3, "step_rate": 120, "substeps": 4, "span": 2 * SECOND,
         "gravity": [0, -9.81, 0], "mode": "dynamic",
+        "capacity": {"bodies": 4, "shapes": 4, "joints": 0, "contacts": 16, "particles": 0},
         "backend": {"name": "rapier3d", "version": "=0.36.1"},
         "contact_materials": {"m": {"friction": 0, "restitution": 0.8, "density": 1000}},
         "shapes": {"ball": {"kind": "sphere", "radius": 0.1}, "floor": {"kind": "box", "half": [20, 0.1, 20]}},
