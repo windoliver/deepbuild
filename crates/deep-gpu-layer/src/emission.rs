@@ -13,10 +13,10 @@ use crate::refused;
 pub(crate) const CENTRE_TEXEL: &str = "area_emission_center_texel";
 pub(crate) const PLANTED: [&str; 1] = [CENTRE_TEXEL];
 
-const PAGE_BYTES: u64 = (WIDTH * HEIGHT * 4) as u64;
+const PAGE_BYTES: u64 = (WIDTH * HEIGHT * 12) as u64;
 
 static GAUGE: Gauge = Gauge::new("PAGES", Place::Heap, MOST as u64, MOST as u64 * PAGE_BYTES);
-// cache: entries 16, bytes 2_097_152
+// cache: entries 16, bytes 6_291_456
 static PAGES: Mutex<Option<Kept<String, Arc<Distribution>>>> = Mutex::new(None);
 
 enum Source {
@@ -219,9 +219,6 @@ mod tests {
             !Arc::ptr_eq(&first, &changed),
             "a changed content key kept the old page"
         );
-        assert_ne!(
-            first.table, changed.table,
-            "the new page holds the old content"
-        );
+        assert_ne!(first.rgb, changed.rgb, "the new page holds the old content");
     }
 }

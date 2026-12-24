@@ -50,7 +50,7 @@ const TIE_SHIFT: u32 = 9;
 const FROM_NEIGHBOR: u64 = 0x8_0000;
 const EVERY_SUN_FROM_THE_FIRST: u64 = 0x80_0000;
 const SHEET_FOR_SOLID: u64 = 0x100_0000;
-const SOURCES: [&str; 20] = [
+const SOURCES: [&str; 22] = [
     include_str!("path_sobol.wgsl"),
     include_str!("path_bsdf.wgsl"),
     include_str!("brush.wgsl"),
@@ -71,6 +71,8 @@ const SOURCES: [&str; 20] = [
     include_str!("path_aov.wgsl"),
     include_str!("path_media.wgsl"),
     include_str!("path_walk.wgsl"),
+    include_str!("path_lamp.wgsl"),
+    include_str!("light_fn.wgsl"),
 ];
 const PLAIN: &str = include_str!("path_plain.wgsl");
 const AT_HITS: &str = concat!(include_str!("op_slabs.wgsl"), include_str!("path_hit.wgsl"));
@@ -529,9 +531,15 @@ fn light_rows(scene: &Scene, sky_power: f64, planted: u64) -> (Vec<PLight>, f32)
     let mut rows = Vec::new();
     let mut power = Vec::new();
     for l in &scene.lights {
-        let e = l.color.map(|c| c * l.intensity);
+        let scale = l.distribution.map_or(1.0, |t| t.scale);
+        let e = l.color.map(|c| c * l.intensity * scale);
         let range = if l.range.is_finite() { l.range } else { 0.0 };
-        let info = [l.receiver_bit, caster_mask(l.caster_bit), 0, 0];
+        let info = [
+            l.receiver_bit,
+            caster_mask(l.caster_bit),
+            crate::local::table_layers(l) as u32,
+            l.emission.map_or(0, |page| page + 1),
+        ];
         let (row, p) = match l.kind {
             LightKind::Sun => {
                 let first =
@@ -574,8 +582,8 @@ fn light_rows(scene: &Scene, sky_power: f64, planted: u64) -> (Vec<PLight>, f32)
                         pos: v4(l.pos, if spot { 2.0 } else { 1.0 }),
                         dir: v4(l.dir, range),
                         color: v4(e, l.radius),
-                        right: [0.0, 0.0, 0.0, l.cone[0] as f32],
-                        up: [0.0, 0.0, 0.0, l.cone[1] as f32],
+                        right: v4(l.axes[0], l.cone[0]),
+                        up: v4(l.axes[1], l.cone[1]),
                         info,
                         pick: [0.0; 4],
                     },
@@ -801,11 +809,6 @@ impl Renderer {
                 return;
             }
         };
-        let uses = Uses {
-            sheet: placed.iter().any(|p| p.inst.flags & I_SHEET != 0),
-            media: media.count() > 0,
-            ..Uses::of(solids.iter().map(|(s, _)| *s).zip(&mats), asked.planted)
-        };
         let env = scene.sky.as_ref().and_then(|s| s.environment.as_ref());
         let cube = self.env.cube.as_ref().filter(|_| env.is_some());
         let sky = scene.sky.as_ref();
@@ -817,6 +820,12 @@ impl Renderer {
             _ => sky.map_or(0.0, |s| (lum(s.ambient[0]) + lum(s.ambient[1])) * 0.5),
         };
         let (lights, sky_share) = light_rows(scene, sky_power, asked.planted);
+        let uses = Uses {
+            sheet: placed.iter().any(|p| p.inst.flags & I_SHEET != 0),
+            media: media.count() > 0,
+            shaped_lamps: lights.iter().any(|l| l.info[2..] != [0; 2]),
+            ..Uses::of(solids.iter().map(|(s, _)| *s).zip(&mats), asked.planted)
+        };
         let inv = crate::ao::invert(camera);
         let cam = &scene.camera;
         let params = Params {
@@ -1247,6 +1256,8 @@ impl Renderer {
                 (13, batch.as_entire_binding()),
                 (14, ids.as_entire_binding()),
                 (15, media.as_entire_binding()),
+                (16, wgpu::BindingResource::TextureView(&self.ies.view)),
+                (17, wgpu::BindingResource::Sampler(&self.ies.sampler)),
             ]
             .into_iter()
             .map(|(binding, resource)| wgpu::BindGroupEntry { binding, resource })
@@ -1395,6 +1406,22 @@ fn group_layout(d: &Wgpu) -> wgpu::BindGroupLayout {
     let read = wgpu::BufferBindingType::Storage { read_only: true };
     let write = wgpu::BufferBindingType::Storage { read_only: false };
     let uniform = wgpu::BufferBindingType::Uniform;
+    let texture = |binding, view_dimension| wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility: stage,
+        ty: wgpu::BindingType::Texture {
+            sample_type: wgpu::TextureSampleType::Float { filterable: true },
+            view_dimension,
+            multisampled: false,
+        },
+        count: None,
+    };
+    let sampler = |binding| wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility: stage,
+        ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+        count: None,
+    };
     d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some(PASS),
         entries: &[
@@ -1415,26 +1442,14 @@ fn group_layout(d: &Wgpu) -> wgpu::BindGroupLayout {
             buffer(7, read),
             buffer(8, write),
             buffer(9, write),
-            wgpu::BindGroupLayoutEntry {
-                binding: 10,
-                visibility: stage,
-                ty: wgpu::BindingType::Texture {
-                    sample_type: wgpu::TextureSampleType::Float { filterable: true },
-                    view_dimension: wgpu::TextureViewDimension::CubeArray,
-                    multisampled: false,
-                },
-                count: None,
-            },
-            wgpu::BindGroupLayoutEntry {
-                binding: 11,
-                visibility: stage,
-                ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
-                count: None,
-            },
+            texture(10, wgpu::TextureViewDimension::CubeArray),
+            sampler(11),
             buffer(12, write),
             buffer(13, uniform),
             buffer(14, write),
             buffer(15, read),
+            texture(16, wgpu::TextureViewDimension::D2Array),
+            sampler(17),
         ],
     })
 }

@@ -5163,11 +5163,11 @@ For: the house's downlights and wall washers, the city's street lamps, interiors
 **Fields**
 
 - `distribution: sha256` (an IES LM-63-2002 file with its license; on point, spot and area lights)
-- `distribution_rotation: deg = 0` (about the light's axis)
+- `distribution_rotation: deg = 0` (turns the file about the light's axis, and nothing else of the light)
 - `power: lm | from_file` (from_file takes the lumens the file states)
 - `budget.distributions: u8 ≤ 16`
 
-**Semantics:** At check the file is parsed into an angular table normalized to integrate to one over the sphere, or over the cone for a spot, so power stays the lamp's flux and the distribution only shapes where it goes. Tables pack into one atlas, and shading looks up the light's direction to the pixel in its table. A spot clips the table to its outer cone, and the check reports the share of flux clipped.
+**Semantics:** At check the file is parsed into an angular table normalized to integrate to one over the sphere, or over the cone for a spot, so power stays the lamp's flux and the distribution only shapes where it goes. Tables pack into one atlas, and shading looks up the light's direction to the pixel in its table. A final reads the same table, by the direction from the lamp's center to the point a path lights. A spot clips the table to its outer cone, and the check reports the share of flux clipped.
 
 **Cost:** One 2D fetch per light with a distribution per pixel; 256 × 128 half floats per distribution (64 KB); parsing O(file) once per hash. Budget class: any 3D class.
 
@@ -5187,7 +5187,7 @@ For: a stage spot through a gobo, window light through blinds, a lamp's patterne
 - At check: `mean: vec3` (the filter's mean over the light's directions on a 64 × 64 grid, in f64, at t = 0 and at each key of a channel it reads)
 - Issue: `light_function.unstable {light, spread}`
 
-**Semantics:** The light's radiance toward a point is multiplied by the filter the function returns for that direction, before shadow and receivers apply, in raster light, in rays and in probe captures, which all run the same graph. With `normalize: flux` the core divides the filter by its mean luminance at check, so the light still emits its declared lumens, as an IES distribution does. A function that reads t is normalized at every sampled time and refused with `light_function.unstable` when its mean luminance varies by more than 1% across them, since a light's brightness over time belongs in its `flicker` channel. A function that samples an image casts it, as a gobo does. Its class is same machine at best, and status colors draw unlit after lighting, so a filter never reaches one.
+**Semantics:** The light's radiance toward a point is multiplied by the filter the function returns for that direction, before shadow and receivers apply, in raster light, in rays, in probe captures and in path-traced finals, which all run the same graph. With `normalize: flux` the core divides the filter by its mean luminance at check, so the light still emits its declared lumens, as an IES distribution does. A function that reads t is normalized at every sampled time and refused with `light_function.unstable` when its mean luminance varies by more than 1% across them, since a light's brightness over time belongs in its `flicker` channel. A function that samples an image casts it, as a gobo does. Its class is same machine at best, and status colors draw unlit after lighting, so a filter never reaches one.
 
 **Cost:** The function's steps per shaded pixel per light that has one (a gobo is one filtered fetch, an estimate); normalization O(64 × 64 × steps) per sampled time, once per content key at check. Budget class: work product, showpiece, export.
 
@@ -5203,9 +5203,9 @@ For: a television or monitor lighting the house at night; a screen lighting a pr
 
 - `emission: inset ID | sha256 | none = none; emission_size: px = 64` (on `light.area@1` with shape rect; an atlas page with mips)
 
-**Semantics:** The light shades each lobe by the share of it that its rectangle covers, summed over the outline (a sheen and a rough diffuse in sectors of the light, hair with its lobes widened by the light's spread), and takes color from the emission source: each highlight where it looks, at the mip its own width chooses (one stretched past a quarter of the light from 16 points of the source, weighted by the lobe), and the diffuse, a sheen and hair from one wide read, so a screen's picture tints the room. Power stays the light's lumens, distributed by the source's luminance. An inset source re-renders its atlas page only when its content key changes.
+**Semantics:** The light shades each lobe by the share of it that its rectangle covers, summed over the outline (a sheen and a rough diffuse in sectors of the light, hair with its lobes widened by the light's spread), and takes color from the emission source: 16 points of it a lobe, spaced as the lobe's light falls off across the source, each weighted by the light it sends and read at the mip of its own cell. The diffuse (or hair), a sheen and each highlight have a read of their own, so a screen's picture tints the room. A final reads the source at the place on the rectangle a path lands on, at its sharpest mip. Fog, smoke, shafts and a material's own light response take an area light as one direction, to its center, with the light of its whole face, colored by 16 such points: by the surface's angle to each for a light response, and alike in every direction for the others. Power stays the light's lumens, distributed by the source's luminance. An inset source re-renders its atlas page only when its content key changes.
 
-**Cost:** 2 to 4 filtered fetches per pixel per textured area light in the cluster loop, and up to 2 more for each of a coat, a retroreflective lobe, flakes and a slab, which read the page at their own place and footprint; a stretched highlight takes 16 in place of 2; one 64 px page with mips per source. Budget class: work product, showpiece, export.
+**Cost:** 32 filtered fetches a read, per pixel per textured area light in the cluster loop: one read for the diffuse or hair, none on a pure metal, one for a sheen, and one for each highlight (a base's, a coat's, a retroreflective lobe's, flakes' and a slab's); one 64 px page with mips per source. Budget class: work product, showpiece, export.
 
 **It can never:** Change the light's flux; read a writer layer other than its own; act as a status color source.
 

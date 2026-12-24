@@ -612,7 +612,6 @@ pub struct Light {
     /// [`crate::sets::compile`] fills.
     pub receiver_bit: u32,
     pub caster_bit: u32,
-    /// Its IES distribution (Light: IES distribution).
     pub distribution: Option<LampTable>,
     /// A fill light (#1634): a point or a spot with a finite range that casts no shadow, shaded
     /// beside the key lights up to its class's `fill_shaded`.
@@ -631,6 +630,7 @@ pub struct LampTable {
     pub layer: u32,
     pub scale: f64,
     pub clipped: f64,
+    pub turn: f64,
 }
 
 /// The light policy's budget per view (Light and the light policy).

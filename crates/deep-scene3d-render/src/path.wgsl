@@ -589,6 +589,9 @@ fn cone(li: PLight, toward_light: vec3<f32>) -> f32 {
         return 1.0;
     }
     let c = dot(-toward_light, li.dir.xyz);
+    if USES_SHAPED_LAMPS && (li.info.z & 31u) != 0u {
+        return select(0.0, 1.0, c >= li.right.w);
+    }
     let t = clamp((c - li.right.w) / max(li.up.w - li.right.w, 1e-4), 0.0, 1.0);
     return t * t;
 }
@@ -997,13 +1000,16 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
                     if !(planted_on(PLANT_RECEIVERS_NEE) || receives(li, prev_receivers)) {
                         continue;
                     }
-                    let lh = light_hit(li, ray.o, ray.d);
+                    var lh = light_hit(li, ray.o, ray.d);
                     if lh.pdf <= 0.0 || lit(ray.o, ray.d, lh.t * 0.9999, li.info.y, depth, sample, arrived, select(AS_SURFACE, BLOCKS, looked), enclosed).through.x <= 0.0 {
                         continue;
                     }
                     var mis = 1.0;
                     if !prev_delta {
                         mis = power_heuristic(prev_pdf, lh.pdf * li.pick.x);
+                    }
+                    if USES_SHAPED_LAMPS {
+                        lh.l *= shaped(li, ray.o + ray.d * lh.t, ray.o);
                     }
                     var through = vec3<f32>(1.0);
                     if USES_MEDIA {
@@ -1396,6 +1402,9 @@ fn next_event(b: Bsdf, frame: mat3x3<f32>, wo: vec3<f32>, p: vec3<f32>, ng: vec3
         pdf = s.pdf * li.pick.x;
         radiance = s.l;
         dist = s.dist;
+        if USES_SHAPED_LAMPS {
+            radiance *= shaped(li, p + wi_world * dist, p);
+        }
         delta = s.delta;
         mask = li.info.y;
     }

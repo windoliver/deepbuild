@@ -143,17 +143,8 @@ pub(crate) fn read_light_in(
         } else {
             0.0
         },
+        turn: (num(params.get("distribution_rotation")).unwrap_or(0.0) / 360.0).rem_euclid(1.0),
     });
-    // Its rotation turns the frame the table is read in, about the light's axis.
-    let turn = num(params.get("distribution_rotation"))
-        .unwrap_or(0.0)
-        .to_radians();
-    let (c, s) = (ops::cos(turn), ops::sin(turn));
-    let [x, y] = l.axes;
-    l.axes = [
-        std::array::from_fn(|k| c * x[k] + s * y[k]),
-        std::array::from_fn(|k| c * y[k] - s * x[k]),
-    ];
     Ok(())
 }
 

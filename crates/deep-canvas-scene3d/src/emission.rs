@@ -1,9 +1,8 @@
 use deep_canvas::ops;
 
-use crate::ies::{Distribution, WIDTH};
+use crate::ies::{Distribution, HEIGHT, WIDTH};
 
 pub const MOST_SIDE: u32 = 64;
-const ORIGINS: [[usize; 2]; 3] = [[0, 0], [128, 0], [0, 64]];
 const SIDES_AT: [usize; 2] = [128, 64];
 
 pub fn key(sha: &str, side: u32, centre: bool) -> String {
@@ -96,26 +95,23 @@ pub fn page(
             texels.iter_mut().for_each(|t| *t = mid);
         }
     }
-    let mut table = vec![0.0f32; WIDTH * crate::ies::HEIGHT];
-    for (c, [ox, oy]) in ORIGINS.iter().enumerate() {
-        let mut x0 = *ox;
-        for ([w, h], texels) in &chain {
-            for y in 0..*h {
-                for x in 0..*w {
-                    table[(oy + y) * WIDTH + x0 + x] = (texels[y * w + x][c] * scale) as f32;
-                }
+    let mut rgb = vec![[0.0f32; 3]; WIDTH * HEIGHT];
+    let across = 2 * MOST_SIDE as usize;
+    for (k, ([w, h], texels)) in chain.iter().enumerate() {
+        let x0 = across - (across >> k);
+        for y in 0..*h {
+            for x in 0..*w {
+                rgb[y * WIDTH + x0 + x] = texels[y * w + x].map(|c| (c * scale) as f32);
             }
-            x0 += w;
         }
     }
     let [sx, sy] = SIDES_AT;
-    table[sy * WIDTH + sx] = finest[0] as f32;
-    table[sy * WIDTH + sx + 1] = finest[1] as f32;
+    rgb[sy * WIDTH + sx] = [finest[0] as f32, finest[1] as f32, 0.0];
     Distribution {
         sha: key(sha, side, centre),
         lumens: 0.0,
-        table,
-        rgb: Vec::new(),
+        table: Vec::new(),
+        rgb,
     }
 }
 
@@ -133,8 +129,7 @@ mod tests {
     }
 
     fn at(p: &Distribution, c: usize, x: usize) -> f64 {
-        let [ox, oy] = ORIGINS[c];
-        f64::from(p.table[oy * WIDTH + ox + x])
+        f64::from(p.rgb[x][c])
     }
 
     #[test]

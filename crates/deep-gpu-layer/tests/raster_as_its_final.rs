@@ -52,7 +52,17 @@ fn linear(dir: &Path, reply: &Value) -> Frame {
     values.map(|b| f64::from(f32::from_le_bytes(*b))).collect()
 }
 
+fn sha_of(file: &[u8]) -> String {
+    (Sha256::digest(file).iter())
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
 fn frames(name: &str, docs: &[Value], traced: Option<f64>) -> Vec<Frame> {
+    frames_from(name, &[], docs, traced)
+}
+
+fn frames_from(name: &str, files: &[&[u8]], docs: &[Value], traced: Option<f64>) -> Vec<Frame> {
     let shoot = |dir: &Path, k: usize, doc: &Value| {
         let path = dir.join(format!("doc{k}.json"));
         std::fs::write(&path, doc.to_string()).expect("the document is written");
@@ -61,7 +71,13 @@ fn frames(name: &str, docs: &[Value], traced: Option<f64>) -> Vec<Frame> {
             look["samples"] = json!({"export": 1});
         }
         let mut call = json!({"call": "view3d", "class": "export", "doc": path, "look": look,
-            "size": doc["size"], "fps": 30, "from": 0, "frames": 1, "capture": "every", "targets": ["linear"]});
+            "size": doc["size"], "fps": 30, "from": 0, "frames": 1, "capture": "every", "targets": ["linear"], "volumes": traced.is_none()});
+        for file in files {
+            let sha = sha_of(file);
+            let kept = dir.join(&sha);
+            std::fs::write(&kept, file).expect("the file is written");
+            call["assets"][sha] = json!(kept);
+        }
         if let Some(iou) = traced {
             call["export"] = json!({"frames": "path_traced", "path": {"samples": 512}, "match": {"iou": iou, "exposure": 100}});
         }
@@ -461,6 +477,11 @@ fn a_film_that_reflects_all_at_a_grazing_view_loses_no_light_in_a_final() {
     );
 }
 
+fn colors(frame: &Frame) -> Vec<f64> {
+    let pixels = frame.as_chunks::<4>().0.iter();
+    pixels.flat_map(|p| [p[0], p[1], p[2]]).collect()
+}
+
 fn greens(frame: &Frame) -> Vec<f64> {
     frame.iter().skip(1).step_by(4).copied().collect()
 }
@@ -676,31 +697,20 @@ fn flakes_over_a_whole_part_hide_what_is_under_them() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
+fn png(picture: &image::RgbaImage) -> Vec<u8> {
+    let mut file = Vec::new();
+    (picture.write_to(&mut file, image::ImageFormat::Png)).expect("the picture is written");
+    file
+}
+
 fn under_a_picture(
     name: &str,
     picture: &image::RgbaImage,
     docs: impl Fn(&str) -> Vec<Value>,
 ) -> Vec<Vec<f64>> {
-    answers(
-        name,
-        |dir| {
-            let file = dir.join("picture.png");
-            picture.save(&file).expect("the picture is written");
-            let bytes = std::fs::read(&file).expect("the picture");
-            let sha: String = (Sha256::digest(bytes).iter())
-                .map(|b| format!("{b:02x}"))
-                .collect();
-            (docs(&sha).iter().enumerate())
-                .map(|(k, doc)| {
-                    let path = dir.join(format!("doc{k}.json"));
-                    std::fs::write(&path, doc.to_string()).expect("the document is written");
-                    json!({"call": "view3d", "class": "export", "doc": path, "look": deep_canvas_effects::particles::neutral_look(doc),
-                        "size": doc["size"], "fps": 30, "from": 0, "frames": 1, "capture": "every", "targets": ["linear"], "assets": {&sha: file}})
-                })
-                .collect()
-        },
-        |dir, reply| greens(&linear(dir, reply)),
-    )
+    let file = png(picture);
+    let drawn = frames_from(name, &[&file], &docs(&sha_of(&file)), None);
+    drawn.iter().map(greens).collect()
 }
 
 #[test]
@@ -810,6 +820,322 @@ fn a_lamp_that_its_picture_lights_on_one_half_lights_a_part_as_a_lamp_of_that_ha
         if light < 1.0 || misplaced > 0.08 {
             wrong.push(format!(
                 "{what} shows {misplaced:.3} of its light elsewhere than under a lamp of that half"
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+const LAMP_FILE: &str = "IESNA:LM-63-2002
+TILT=NONE
+1 800 1 6 5 1 2 0 0 0 1 1 30
+0 15 30 45 60 90
+0 90 180 270 360
+100 400 900 300 100 0
+100 100 200 800 300 0
+100 50 50 100 600 0
+100 700 100 50 50 0
+100 400 900 300 100 0
+";
+
+fn stripes(colors: &[[u8; 3]]) -> Vec<u8> {
+    png(&image::RgbaImage::from_fn(64, 64, |x, _| {
+        let [r, g, b] = colors[x as usize * colors.len() / 64];
+        image::Rgba([r, g, b, 255])
+    }))
+}
+
+fn three_colors() -> Value {
+    json!({"kind": "gpu.material@1", "params": {
+        "kind": "material", "origin": "composed", "about": "Three colors across a lamp's light.", "inputs": {},
+        "steps": {
+            "x": {"op": "split@1", "args": {"x": "uv", "pick": "x"}},
+            "y": {"op": "split@1", "args": {"x": "uv", "pick": "y"}},
+            "past": {"op": "gt@1", "args": {"a": "x", "b": 0.5}},
+            "z": {"op": "select@1", "args": {"cond": "past", "t": 1.0, "f": 0.0}},
+            "color": {"op": "compose@1", "args": {"x": "x", "y": "y", "z": "z"}},
+        },
+        "outputs": {"filter": "color"}, "cost": {"ns_per_px": 50}}})
+}
+
+fn wall_under(kind: &str, params: &Value, at: Value) -> Value {
+    json!({
+        "filter": three_colors(),
+        "surface": material(json!({"base_color": [0.8, 0.8, 0.8, 1], "roughness": 1, "specular_level": 0})),
+        "wall": {"kind": "mark.box@1", "params": {"size": [2, 2, 0.02]}, "at": {"pos": [0, 0, -0.01]}, "material": "surface"},
+        "lamp": {"kind": kind, "params": both(params, &json!({"range": 1000})), "at": at},
+    })
+}
+
+fn apart(drawn: &[f64], truth: &[f64]) -> f64 {
+    let light: f64 = truth.iter().sum();
+    let apart: f64 = drawn.iter().zip(truth).map(|(d, t)| (d - t).abs()).sum();
+    apart / light
+}
+
+fn as_in_their_finals(name: &str, files: &[&[u8]], shots: &[(String, Value)], within: f64) {
+    let drawn = |name: &str, across: usize, traced: Option<f64>| {
+        let docs: Vec<Value> = (shots.iter())
+            .map(|(_, items)| scene_across(across, items.clone()))
+            .collect();
+        frames_from(name, files, &docs, traced)
+    };
+    let raster = drawn(name, LARGE, None);
+    let traced = drawn(&format!("{name}-final"), SIZE, Some(0.0));
+    let mut wrong = Vec::new();
+    for ((what, _), (raster, traced)) in shots.iter().zip(raster.iter().zip(&traced)) {
+        let [raster, traced] = [block_means(raster, LARGE), block_means(traced, SIZE)];
+        let light = traced.iter().sum::<f64>() / traced.len() as f64;
+        let apart = apart(&raster, &traced);
+        println!("{what}: {apart:.4} of its light is elsewhere live, of {light:.4}");
+        if light < 0.01 || apart > within {
+            wrong.push(format!(
+                "{what}: {apart:.3} of its light is elsewhere live than in its final, of {light:.4}"
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn a_lamp_lights_a_wall_in_its_final_as_in_raster_whatever_shapes_its_light() {
+    let filed = json!({"distribution": sha_of(LAMP_FILE.as_bytes()), "distribution_rotation": 30});
+    let filtered = json!({"function": "filter"});
+    let shapes = [
+        ("a file", filed.clone()),
+        ("a filter", filtered.clone()),
+        ("a file and a filter", both(&filed, &filtered)),
+    ];
+    let long = json!({"power": 2, "size": [0.6, 0.1]});
+    let polished = json!({"base_color": [0.8, 0.8, 0.8, 1], "roughness": 0.15, "metallic": 1});
+    let lamps = [
+        ("a point", "light.point@1", json!({"power": 6}), None),
+        ("a spot", "light.spot@1", json!({"power": 6}), None),
+        ("a long lamp", "light.area@1", long.clone(), None),
+        (
+            "a long lamp over a polished metal",
+            "light.area@1",
+            long,
+            Some(polished),
+        ),
+    ];
+    let mut shots = Vec::new();
+    for (lamp, kind, params, surface) in &lamps {
+        for (by, shape) in &shapes {
+            let at = json!({"pos": [0.1, -0.05, 0.4], "rot": [10, 20, 0]});
+            let mut items = wall_under(kind, &both(params, shape), at);
+            if let Some(surface) = surface {
+                items["surface"] = material(surface.clone());
+            }
+            shots.push((format!("{lamp} shaped by {by}"), items));
+        }
+    }
+    as_in_their_finals("shaped", &[LAMP_FILE.as_bytes()], &shots, 0.03);
+}
+
+#[test]
+fn a_lamp_with_a_picture_lights_a_wall_live_as_in_its_final() {
+    let picture = stripes(&[[255, 0, 0], [0, 255, 0], [0, 0, 255]]);
+    let lamp = json!({"power": 2, "size": [0.6, 0.4], "emission": sha_of(&picture)});
+    let walls = [
+        ("matte", json!({"roughness": 1, "specular_level": 0})),
+        ("plastic", json!({"roughness": 0.5})),
+        ("rough metal", json!({"roughness": 0.5, "metallic": 1})),
+        ("polished metal", json!({"roughness": 0.15, "metallic": 1})),
+        (
+            "brushed metal",
+            json!({"roughness": 0.35, "metallic": 1, "anisotropy": {"strength": 0.8, "rotation": 40}}),
+        ),
+    ];
+    let shots = walls.map(|(what, wall)| {
+        let at = json!({"pos": [0.1, -0.05, 0.4], "rot": [10, 20, 0]});
+        let mut items = wall_under("light.area@1", &lamp, at);
+        items["surface"] = material(both(&json!({"base_color": [0.8, 0.8, 0.8, 1]}), &wall));
+        (format!("a wall of {what} under a picture"), items)
+    });
+    as_in_their_finals("pictured", &[&picture], &shots, 0.08);
+}
+
+#[test]
+fn a_lamp_lights_a_fog_live_as_in_its_final() {
+    let picture = stripes(&[[255, 0, 0], [0, 0, 255]]);
+    let lamps = [
+        ("a square lamp", json!({"size": [0.3, 0.3]})),
+        (
+            "a long lamp with a file",
+            json!({"size": [0.6, 0.1], "distribution": sha_of(LAMP_FILE.as_bytes())}),
+        ),
+        (
+            "a lamp with a picture",
+            json!({"size": [0.6, 0.4], "emission": sha_of(&picture)}),
+        ),
+    ];
+    let shots = lamps.map(|(what, params)| {
+        let items = json!({
+            "fog": {"kind": "volume@1", "params": {"kind": "fog", "shape": "box", "size": [2, 2, 2], "edge": 0, "density": 1,
+                "medium": {"sigma_a": [0, 0, 0], "sigma_s": [0.05, 0.05, 0.05]}}},
+            "lamp": {"kind": "light.area@1", "params": both(&params, &json!({"power": 6, "range": 1000})),
+                "at": {"pos": [0.1, -0.05, 0.5], "rot": [10, 20, 0]}},
+        });
+        (format!("fog under {what}"), items)
+    });
+    as_in_their_finals("fog", &[LAMP_FILE.as_bytes(), &picture], &shots, 0.12);
+}
+
+#[test]
+fn a_part_that_shades_itself_takes_a_lamps_light_and_picture_as_the_core_does() {
+    let picture = stripes(&[[255, 0, 0], [0, 0, 255]]);
+    let own = json!({"kind": "gpu.material@1", "params": {
+        "kind": "material", "origin": "composed", "about": "A matte surface by its own light response.", "inputs": {},
+        "steps": {"color": {"op": "const@1", "args": {"value": [0.8, 0.8, 0.8], "type": "vec3"}}}, "outputs": {"base_color": "color"},
+        "light": {"steps": {
+            "cosine": {"op": "dot@1", "args": {"a": "n", "b": "l"}},
+            "facing": {"op": "max@1", "args": {"a": "cosine", "b": 0}},
+            "share": {"op": "mul@1", "args": {"a": "facing", "b": 1.0 / PI}},
+            "lit": {"op": "mul@1", "args": {"a": "base_color", "b": "radiance"}},
+            "back": {"op": "mul@1", "args": {"a": "lit", "b": "share"}},
+        }, "outputs": {"radiance": "back"}},
+        "ambient": {"steps": {"none": {"op": "const@1", "args": {"value": [0, 0, 0], "type": "vec3"}}}, "outputs": {"radiance": "none"}},
+        "cost": {"ns_per_px": 50}}});
+    let lamps = [
+        json!({"size": [0.6, 0.4]}),
+        json!({"size": [0.6, 0.4], "emission": sha_of(&picture)}),
+        json!({"size": [0.5, 0.5], "shape": "disk"}),
+    ];
+    let docs: Vec<Value> = (lamps.iter())
+        .flat_map(|params| {
+            let at = json!({"pos": [0.1, -0.05, 0.8], "rot": [10, 20, 0]});
+            let core = wall_under("light.area@1", &both(params, &json!({"power": 6})), at);
+            let mut itself = core.clone();
+            itself["own"] = own.clone();
+            itself["surface"]["params"]["op"] = json!("own");
+            [scene(itself), scene(core)]
+        })
+        .collect();
+    let drawn = frames_from("itself", &[&picture], &docs, None);
+    for (lamp, pair) in lamps.iter().zip(drawn.as_chunks::<2>().0) {
+        let [itself, core] = pair.each_ref().map(colors);
+        let apart = apart(&itself, &core);
+        println!("{lamp}: {apart:.4} of its light is elsewhere on a part that shades itself");
+        assert!(
+            apart < 0.03,
+            "{lamp}: {apart:.3} of its light is elsewhere on a part that shades itself"
+        );
+    }
+}
+
+#[test]
+fn a_lamps_file_turns_about_its_axis_and_leaves_the_lamps_filter_where_it_is() {
+    let file = json!({"distribution": sha_of(LAMP_FILE.as_bytes())});
+    let turned = both(&file, &json!({"distribution_rotation": 90}));
+    let filter = json!({"function": "filter"});
+    let shots = [
+        (&file, 90),
+        (&turned, 0),
+        (&json!({}), 0),
+        (&filter, 0),
+        (&both(&turned, &filter), 0),
+    ];
+    let lamps = [
+        ("a point", "light.point@1", json!({"power": 6})),
+        ("a spot", "light.spot@1", json!({"power": 6})),
+        (
+            "a square lamp",
+            "light.area@1",
+            json!({"power": 2, "size": [0.3, 0.3]}),
+        ),
+    ];
+    let docs: Vec<Value> = (lamps.iter())
+        .flat_map(|(_, kind, params)| {
+            shots.map(|(shape, rolled)| {
+                let at = json!({"pos": [0, 0, 0.4], "rot": [0, 0, rolled]});
+                scene(wall_under(kind, &both(params, shape), at))
+            })
+        })
+        .collect();
+    let drawn = frames_from("turned", &[LAMP_FILE.as_bytes()], &docs, None);
+    let mut wrong = Vec::new();
+    for ((lamp, _, _), frames) in lamps.iter().zip(drawn.as_chunks::<5>().0) {
+        let [rolled, turned, bare, filtered, all] = frames.each_ref().map(colors);
+        let product =
+            |a: &[f64], b: &[f64]| -> Vec<f64> { a.iter().zip(b).map(|(a, b)| a * b).collect() };
+        let checks = [
+            (
+                "with its file turned a quarter lights a wall as the lamp turned a quarter does",
+                apart(&turned, &rolled),
+            ),
+            (
+                "keeps its filter where it is when its file turns",
+                apart(&product(&all, &bare), &product(&turned, &filtered)),
+            ),
+        ];
+        for (what, apart) in checks {
+            println!("{lamp} {what}, but for {apart:.4} of its light");
+            if apart.is_nan() || apart > 0.01 {
+                wrong.push(format!("{lamp} {what}, but for {apart:.3} of its light"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn a_lamp_with_a_picture_lights_a_part_in_its_final_as_lamps_of_its_colors_do() {
+    let quarters = [
+        ([1u8, 0, 0], [0.25, 0.15]),
+        ([0, 1, 0], [-0.25, 0.15]),
+        ([0, 0, 1], [0.25, -0.15]),
+    ];
+    let picture = image::RgbaImage::from_fn(64, 64, |x, y| {
+        let at = usize::from(x >= 32) + 2 * usize::from(y >= 32);
+        let [r, g, b] = quarters.get(at).map_or([0; 3], |(color, _)| *color);
+        image::Rgba([255 * r, 255 * g, 255 * b, 255])
+    });
+    let file = png(&picture);
+    let lamp = |size: [f64; 2], [x, y]: [f64; 2], more: Value| {
+        json!({"kind": "light.area@1", "params": both(&json!({"size": size, "power": 1, "range": 1000}), &more),
+            "at": {"pos": [x, y, 2]}})
+    };
+    let whole = json!({"lamp": lamp([1.0, 0.6], [0.0; 2], json!({"emission": sha_of(&file)}))});
+    let split: Map<String, Value> = (quarters.iter().enumerate())
+        .map(|(k, (color, at))| {
+            (
+                format!("lamp{k}"),
+                lamp([0.5, 0.3], *at, json!({"color": color})),
+            )
+        })
+        .collect();
+    let parts = [
+        (
+            "a matte wall",
+            json!({"base_color": [0.8, 0.8, 0.8, 1], "roughness": 1, "specular_level": 0}),
+        ),
+        (
+            "a polished metal",
+            json!({"base_color": [0.9, 0.9, 0.9, 1], "roughness": 0.1, "metallic": 1}),
+        ),
+        (
+            "a mirror",
+            json!({"base_color": [0.9, 0.9, 0.9, 1], "roughness": 0, "metallic": 1}),
+        ),
+    ];
+    let docs: Vec<Value> = (parts.iter())
+        .flat_map(|(_, surface)| {
+            let plate = json!({"surface": material(surface.clone()),
+                "plate": {"kind": "mark.box@1", "params": {"size": [4, 4, 0.02]}, "material": "surface"}});
+            [both(&plate, &whole), both(&plate, &json!(split))].map(scene)
+        })
+        .collect();
+    let drawn = frames_from("colored-final", &[&file], &docs, Some(0.0));
+    let mut wrong = Vec::new();
+    for ((what, _), pair) in parts.iter().zip(drawn.as_chunks::<2>().0) {
+        let [pictured, colored] = pair.each_ref().map(|frame| block_means(frame, SIZE));
+        let light = colored.iter().sum::<f64>() / colored.len() as f64;
+        let apart = apart(&pictured, &colored);
+        println!("{what}: {apart:.4} of its light is elsewhere under the picture, of {light:.4}");
+        if light < 0.005 || apart > 0.04 {
+            wrong.push(format!(
+                "{what}: {apart:.3} of its light is elsewhere than under lamps of the picture's colors, of {light:.4}"
             ));
         }
     }

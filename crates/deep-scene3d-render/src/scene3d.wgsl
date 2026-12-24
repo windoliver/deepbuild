@@ -117,7 +117,7 @@ struct Light {
     // set's bit (f32 bits), 0 for every part (#446).
     cone: vec4<f32>,
     // An area's half axes across its face, a point's or a spot's own unit axes; right.w: 1 for a
-    // disk; up.w: 1 + its IES table's layer, 0 for none (#446).
+    // disk (#446).
     right: vec4<f32>,
     up: vec4<f32>,
 };
@@ -1503,13 +1503,6 @@ fn cascade_pcss(i: u32, p: vec3<f32>, n: vec3<f32>, t: Tap, size: f32, px: vec2<
     return lit / f32(count);
 }
 
-// An IES table's value toward `w` from a light, unit along its axis and across it (#446).
-fn ies_at(layer: u32, axis: vec3<f32>, right: vec3<f32>, up: vec3<f32>, w: vec3<f32>) -> f32 {
-    let v = acos(clamp(dot(w, axis), -1.0, 1.0)) / PI;
-    let u = fract(atan2(dot(w, up), dot(w, right)) / TAU + 1.0);
-    return textureSampleLevel(ies_tables, ies_sampler, vec2<f32>(u, v), i32(layer), 0.0).r;
-}
-
 // The key sun's visibility at `world` (#422): the cascade its view depth falls in, blended with
 // the next across the last tenth of its range when fade is on; 1 past the last cascade.
 // The thickness the key sun's cascades measure at `world` (#481): its distance along the light
@@ -1629,7 +1622,6 @@ fn arriving(li: Light, p: vec3<f32>, table: u32) -> Arriving {
         let fade = clamp(1.0 - select(pow(q, 2.0), q, planted(P_WINDOW_SQUARED)), 0.0, 1.0);
         e = e * fade * fade / max(d2, li.color.w * li.color.w);
         if (table & 31u) > 0u {
-            e = e * ies_at((table & 31u) - 1u, li.dir.xyz, li.right.xyz, li.up.xyz, -l);
             if li.pos.w > 1.5 && dot(-l, li.dir.xyz) < li.cone.x {
                 e = vec3<f32>(0.0);
             }
@@ -1637,7 +1629,7 @@ fn arriving(li: Light, p: vec3<f32>, table: u32) -> Arriving {
             let t = clamp((dot(-l, li.dir.xyz) - li.cone.x) / max(li.cone.y - li.cone.x, 1e-4), 0.0, 1.0);
             e = e * t * t;
         }
-        e = e * filter_at(li, table, -l);
+        e = e * lamp_shape(li, table, -l);
     }
     return Arriving(l, e);
 }
@@ -1695,21 +1687,7 @@ fn to_view(d: vec3<f32>) -> vec3<f32> {
 // response returns, times that weight.
 fn answer_light(in: MeshOut, n: vec3<f32>, v: vec3<f32>, s: Surface, i: u32, curved: bool) -> vec3<f32> {
     let li = lights.items[i];
-    let table = u32(li.up.w) & 31u;
-    var a: Arriving;
-    if li.pos.w > 2.5 {
-        // An area light as a lamp at its face's centre: Φ ÷ π along its normal (`color` holds
-        // Φ ÷ 4π), by the cosine and the inverse square, on its face's side alone.
-        let d = li.pos.xyz - in.world;
-        let d2 = max(dot(d, d), 1e-8);
-        a.l = d * inverseSqrt(d2);
-        a.e = li.color.rgb * 4.0 * max(dot(-a.l, li.dir.xyz), 0.0) / d2 * filter_at(li, u32(li.up.w), -a.l);
-        if table > 0u {
-            a.e = a.e * ies_at(table - 1u, li.dir.xyz, normalize(li.right.xyz), normalize(li.up.xyz), -a.l);
-        }
-    } else {
-        a = arriving(li, in.world, u32(li.up.w));
-    }
+    let a = arriving_from(li, in.world, n);
     let receives = (in.flags & NO_RECEIVE) == 0u;
     var shadow = 1.0;
     var tint = vec3<f32>(1.0);
@@ -1815,13 +1793,8 @@ fn direct(in: MeshOut, n: vec3<f32>, s0: Surface, spread: f32, curved: bool) -> 
             continue;
         }
         var add = vec3<f32>(0.0);
-        let table = u32(li.up.w) & 31u;
         if !CLEAR_CUT && li.pos.w > 2.5 {
-            add = area_light(li, in.world, n, v, s, a2, dfg_v) * filter_at(li, u32(li.up.w), normalize(in.world - li.pos.xyz));
-            if table > 0u {
-                let w = normalize(in.world - li.pos.xyz);
-                add = add * ies_at(table - 1u, li.dir.xyz, normalize(li.right.xyz), normalize(li.up.xyz), w);
-            }
+            add = area_light(li, in.world, n, v, s, a2, dfg_v) * lamp_shape(li, u32(li.up.w), normalize(in.world - li.pos.xyz));
         } else {
             let arrived = arriving(li, in.world, u32(li.up.w));
             let l = arrived.l;

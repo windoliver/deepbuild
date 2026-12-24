@@ -309,7 +309,7 @@ fn volume_lit(p: vec3<f32>, pa: vec3<f32>, pb: vec3<f32>, dir: vec3<f32>, g: f32
     var sum = vec3<f32>(0.0);
     for (var k = 0u; k < lights.count.x; k++) {
         let li = lights.items[k];
-        let a = arriving(li, p, u32(li.up.w + 0.5));
+        let a = arriving_from(li, p, vec3<f32>(0.0));
         if all(a.e <= vec3<f32>(0.0)) {
             continue;
         }
