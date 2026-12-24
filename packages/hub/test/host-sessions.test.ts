@@ -1,6 +1,7 @@
 // Sessions on a host (#999), with the host link as the boundary: a stand-in host that keeps the files written to it
 // and answers the scripts as a Linux host does. What `deep host add` writes and records, what it leaves alone, and
 // what the link's going down and coming back do.
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -64,6 +65,22 @@ function world() {
 let made: string[] = [];
 const fresh = () => { const w = world(); made.push(w.root); return w; };
 afterEach(() => { for (const dir of made) rmSync(dir, { recursive: true, force: true }); made = []; });
+
+it('the commits a session made on its host are every one git made there since its last hook, and none it only took in', async () => {
+  const shop = mkdtempSync(join(tmpdir(), 'deep-host-shop-'));
+  made.push(shop);
+  const git = (...args: string[]): string => execFileSync('git', ['-C', shop, '-c', 'user.name=T', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  const commit = (message: string): string => { git('commit', '-q', '--allow-empty', '-m', message); return git('rev-parse', 'HEAD'); };
+  git('init', '-q', '-b', 'main');
+  const base = commit('Base');
+  const theirs = git('commit-tree', 'HEAD^{tree}', '-p', base, '-m', 'Theirs');
+  git('merge', '-q', '--ff-only', theirs);
+  const own = [commit('One'), commit('Two')];
+  const exec = async (_host: string, args: string[], script: string) => ({ code: 0, stdout: execFileSync('/bin/sh', ['-c', script, 'sh', ...args], { encoding: 'utf8' }), stderr: '' });
+  const sessionsOn = new HostSessions({ hosts: { exec } } as unknown as ConstructorParameters<typeof HostSessions>[0]);
+  expect(await sessionsOn.madeIn('gpu-box', shop, base, own[1]!)).toEqual(own);
+  expect(await sessionsOn.madeIn('gpu-box', shop, own[1]!, own[1]!)).toEqual([own[1]]);
+});
 
 it('deep host add installs deep-hook, the guard entries, the forwarded setting and the hook entries, each a host change with its undo', async () => {
   const w = fresh();

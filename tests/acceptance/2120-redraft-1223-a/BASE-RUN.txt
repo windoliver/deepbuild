@@ -1,0 +1,15 @@
+Base: main 0f880034dd, an export with no git history. Node 26.14.0, vitest 5.0.5, macOS on 18 cores.
+Run through the shared line on December 23, 2026 at 22:17:59. 1-minute load 68.1, read 11 s after the start.
+
+$ node node_modules/vitest/vitest.mjs run --root tests/acceptance/2120-redraft-1223-a --no-file-parallelism --testTimeout=600000 --hookTimeout=600000 commit-offer.test.ts
+
+ RUN  v5.0.5 <tmp>/tests/acceptance/2120-redraft-1223-a
+
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+   Start at  22:17:59
+   Duration  10.49s (tests 98%, transform 1%, import 1%)
+
+The two tests of commit-offer.test.ts, both passed:
+#2120.5a379749 a commit offered from a subfolder waits for your authority once the root AGENTS.md of the repo reserves commits
+#2120.5a379749 a commit offered from a subfolder waits for your authority once the user-level Codex file reserves commits
