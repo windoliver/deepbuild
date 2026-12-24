@@ -2,13 +2,15 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use deep_canvas_physics::backend::{Backend, Input, Targets};
 use deep_canvas_physics::caps::RAPIER3D;
+use deep_canvas_physics::check::check;
 use deep_canvas_physics::doc::{number_fields, resolved, Character, World};
 use deep_canvas_physics::reading::yaw;
+use deep_canvas_physics::roles::TABLE;
 use deep_logic::driver::{Course, Worlds};
 use deep_logic::pilot::Path;
 use deep_logic::walker::Rides;
 use deep_logic::world::Given;
-use deep_physics_rapier::Rapier;
+use deep_physics_rapier::{bound, Rapier};
 use deep_play::beside::Beside;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -61,7 +63,7 @@ pub fn course(
     let body = form.get("body").and_then(Value::as_str).unwrap_or_default();
     let sampled = line_of(document, "driver", driver)?;
     let (_, w) = world_of(document, body)?;
-    let world = checked(w)?;
+    let world = checked(document, w)?;
     let vehicle = world
         .bodies
         .get(body)
@@ -125,8 +127,9 @@ fn not_vehicle(form: &Value, w: &Value) -> Value {
     ))
 }
 
-fn checked(w: &Value) -> Result<World, Value> {
-    deep_canvas_physics::check::check(w, &RAPIER3D, &deep_canvas_physics::roles::TABLE)
+fn checked(document: &Value, w: &Value) -> Result<World, Value> {
+    bound::expand(Some(document), w)
+        .and_then(|w| check(&w, &RAPIER3D, &TABLE))
         .map_err(|r| refused(format!("the vehicle form's world is refused: {r:?}")))
 }
 
@@ -169,7 +172,7 @@ fn ride_world<'a>(
             "it is a body of none of the document's worlds".into(),
         )
     })?;
-    let world = checked(w)?;
+    let world = checked(document, w)?;
     let board = character_of(&world).map(|c| c.board.clone());
     let seat = board.unwrap_or_default().seat;
     for v in vehicles {
@@ -191,7 +194,7 @@ pub fn rides(document: &Value, play: &Value, bot: Option<&Value>) -> Result<Ride
         return Ok(Rides::default());
     };
     let (_, w) = ride_world(document, ride, true)?;
-    let world = checked(w)?;
+    let world = checked(document, w)?;
     let character = character_of(&world);
     let board = character.map(|c| c.board.clone()).unwrap_or_default();
     let g = world.gravity.iter().map(|x| x * x).sum::<f64>().sqrt();
@@ -275,7 +278,7 @@ impl Physics {
             (Some(form), _, _) => {
                 let body = form.get("body").and_then(Value::as_str).unwrap_or_default();
                 let (id, w) = world_of(document, body)?;
-                if checked(w)?
+                if checked(document, w)?
                     .bodies
                     .get(body)
                     .and_then(|b| b.vehicle.as_ref())
@@ -289,7 +292,7 @@ impl Physics {
             (None, None, Some(race)) => world_of(document, race.cars[0].body.as_str())?,
             (None, None, None) => return Ok(None),
         };
-        let world = checked(w)?;
+        let world = checked(document, w)?;
         let mut rapier = Rapier::default();
         rapier.build(&world).map_err(|r| {
             refused(format!(
@@ -299,7 +302,7 @@ impl Physics {
         let bodies = rapier.read().bodies;
         let judges = (races.into_iter())
             .filter(|race| race.world == *id)
-            .map(|race| Judge::of(race, &bodies))
+            .map(|race| Judge::of(race, &bodies, &world))
             .collect();
         Ok(Some(Physics {
             id: id.clone(),

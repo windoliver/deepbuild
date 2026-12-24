@@ -12,6 +12,7 @@ use deep_canvas_effects::particles::pack;
 use deep_canvas_effects::particles::{
     self as closed, bounds, rule, spec::Refusal, Planted as Plants,
 };
+use deep_canvas_physics::doc::World;
 use deep_canvas_scene3d::label::Labels;
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::scene::{evaluate, Other, Scene};
@@ -539,6 +540,7 @@ pub(crate) fn refuse(
     call: &Value,
     doc: &mut Value,
     assets: &BTreeMap<String, std::path::PathBuf>,
+    worlds: &BTreeMap<String, World>,
 ) -> Result<(Value, BTreeMap<String, Image>), Value> {
     let hz = call["fps"]
         .as_u64()
@@ -553,7 +555,7 @@ pub(crate) fn refuse(
     if !errors.is_empty() {
         return Err(json!({"code": "refused", "issues": issues_json(&errors)}));
     }
-    let operators = stepped::operators(doc, app.planted)?;
+    let operators = stepped::operators(doc, app.planted, worlds)?;
     let images = crate::effects::operator_images(&operators, assets)?;
     stepped::bake(app, call, doc, &operators, &images)?;
     stepped::publish(app, doc, &operators, &images);

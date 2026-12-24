@@ -1087,9 +1087,10 @@ fn run_view(app: &mut App, out: &str, call: &Value, sub: &mut Option<Sub>) -> Re
     }
     deep_canvas_effects::effect::lower(&mut args.doc);
     let evidence = call["evidence"].as_str().map(std::path::Path::new);
-    let breakables =
+    let (breakables, worlds) =
         crate::physics::bake(&mut args.doc, &call["tracks"], &mut args.assets, evidence)?;
-    let (operators, images) = crate::particles::refuse(app, call, &mut args.doc, &args.assets)?;
+    let (operators, images) =
+        crate::particles::refuse(app, call, &mut args.doc, &args.assets, &worlds)?;
     crate::trails::refuse(&args.doc)?;
     let bakes = crate::probes::Bakes::of(app, out, call, &args.assets)?;
     let determinism = args.history.determinism.clone();
