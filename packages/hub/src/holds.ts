@@ -160,6 +160,13 @@ const ANSWERS: Record<string, [string, string]> = {
 /** A reply to a pull request's review comment, which posts in your name on a reviewer's thread (#323). */
 const THREAD_REPLY = /\/pulls\/\d+\/comments\/\d+\/replies\b/;
 
+interface Asked { id: string; key: string; status: string; decision: string | null; question: string }
+
+const names = (question: string, target: string): boolean => {
+  const word = target.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(?:\\b(?:to|into|onto|on|origin|branch|push|merge|requests?|pr|mr)\\s+|[#\`'"/])${word}(?![\\w/-])|\\b${word}\\s+branch\\b`, 'i').test(question);
+};
+
 export class Holds {
   constructor(private readonly o: HoldOptions) {}
 
@@ -192,20 +199,19 @@ export class Holds {
   }
   /** Keys of the asks offers raised: each waits on its card, and no stop is held for it. */
   readonly offers = new Set<string>();
-  private offerKey(effect: string, thread: string, question?: string): string {
-    return key({ offer: effect, thread, ...(question === undefined ? {} : { question }) });
+  private offerKey(effect: string, sessions: string[], work: string | undefined, asks: string): string {
+    const holdsItsCall = effect === 'push' || effect === 'pr' || effect === 'merge';
+    return key({ offer: effect, thread: holdsItsCall ? sessions[0]! : work ?? sessions[0]!, asks });
   }
-  /** An offer that needs your authority: one ask per question; the newest to push, open a PR or merge holds that call when it comes. */
+  /** An offer that needs your authority: one ask per question, and your answers hold its call when it comes. */
   async offered(meta: Pick<HookMeta, 'session' | 'agent' | 'cwd'>, effect: Effect, question: string): Promise<string | undefined> {
     const sessions = await this.thread(meta.session), work = await this.workOf(sessions);
     if (effect !== 'commit' && (await this.named(sessions, work) as Set<string>).has(effect)) return `DeepBuild: the person's request already covers this, so run it: "${question}"`;
     if (effect === 'delete' || effect === 'dispatch') return `DeepBuild: run the call itself for "${question}": it is held there until the person says yes to it.`;
-    const holdsItsCall = effect === 'push' || effect === 'pr' || effect === 'merge';
-    const k = holdsItsCall ? this.offerKey(effect, sessions[0]!) : this.offerKey(effect, work ?? sessions[0]!, question);
-    const asks = `The agent offers: "${question}"`;
+    const asks = `The agent offers: "${question}"`, k = this.offerKey(effect, sessions, work, asks);
     this.offers.add(k);
     const earlier = await this.askOf(k);
-    if (earlier?.question === asks) {
+    if (earlier) {
       const at = address(`ask:${earlier.id}`);
       if (earlier.decision === 'allow') return `DeepBuild: the person already said yes to this at ${at}, so run it.`;
       if (earlier.status === 'defaulted') return `DeepBuild: nobody answered ${at} in time, so leave this step and go on with the rest; the person can still allow it.`;
@@ -234,12 +240,23 @@ export class Holds {
     return { id: last.id, question: d.question, rule: d.rule };
   }
 
-  /** The ask with this key, newest first: its handle, status and decision. */
-  private async askOf(k: string): Promise<{ id: string; status: string; decision: string | null; question: string } | undefined> {
-    const [row] = (await this.o.raw(`SELECT id, status, decision, question FROM asks WHERE key = ? AND status NOT IN ${UNHEARD} ORDER BY created DESC LIMIT 1`, [k])) as { id: string; status: string; decision: string | null; question: string }[];
+  /** The asks a condition picks, newest first: each one's handle, status and decision. */
+  private async asksWhere(picks: string, value: string, of: (ask: Asked) => boolean = () => true): Promise<Asked[]> {
+    const rows = (await this.o.raw(`SELECT id, key, status, decision, question FROM asks WHERE ${picks} AND status NOT IN ${UNHEARD} ORDER BY created DESC`, [value])) as Asked[];
     // Your yes to a step that can't be undone lets it run only once the hub's hold is over (#1101): until then it waits.
-    if (row?.decision === 'allow' && await this.o.asks().stepHeld(`ask:${row.id}`)) return { ...row, status: 'held', decision: null };
-    return row;
+    return Promise.all(rows.filter(of).map(async (row) => row.decision === 'allow' && await this.o.asks().stepHeld(`ask:${row.id}`) ? { ...row, status: 'held', decision: null } : row));
+  }
+  private async askOf(k: string): Promise<Asked | undefined> {
+    return (await this.asksWhere('key = ?', k))[0];
+  }
+  private async offerFor(effect: string, meta: HookMeta, call: Gated, sessions: string[], work: string | undefined): Promise<Asked | undefined> {
+    const offers = await this.asksWhere('question LIKE ?', 'The agent offers: %', (ask) => ask.key === this.offerKey(effect, sessions, work, ask.question));
+    const [newest] = offers;
+    if (!newest || offers.every((offer) => offer.decision === newest.decision)) return newest;
+    const pr = call.merge?.pr?.replace(/^.*\/pull\/(\d+)\/?$/, '$1');
+    const actsOn = effect === 'push' ? await this.pushedTo(meta) : effect === 'merge' && pr ? [pr] : [];
+    const named = offers.find(({ question }) => actsOn.length > 0 && actsOn.every((target) => target !== '' && names(question, target)));
+    return named ?? (newest.decision === null ? newest : undefined);
   }
   /** Raises one authority ask from `source` (a choice that approves, for the hold-as-choice plant); its handle. */
   private async raise(session: string, agent: string, cwd: string, source: string, k: string, question: string, [yes, no]: [string, string], plan: PlanInput): Promise<string> {
@@ -274,13 +291,12 @@ export class Holds {
   }
   /** Why a call held by `handle` doesn't run: still waiting, on the ask's question, or the person said no; each ends with the ask's address. */
   async waiting(handle: string, label: string): Promise<string> {
-    const [asked] = await this.o.raw(`SELECT key, question FROM asks WHERE id = ?`, [handle.slice(4)]) as { key: string; question: string | null }[];
-    const row = await this.askOf(asked?.key ?? '');
+    const [row] = await this.asksWhere('id = ?', handle.slice(4));
     if (row?.status === 'held') return `DeepBuild is holding this: the person said yes to \`${label}\`, and since it can't be undone it starts only once its 10 s hold is over, with Undo on its card until then. Run the same call again after that. ${address(handle)}`;
     if (row?.status === 'defaulted') return `DeepBuild held this: nobody answered in time, so \`${label}\` doesn't run. Go on with the rest; the person can still allow it. ${address(handle)}`;
     return row && row.status !== 'open' && row.status !== 'later'
       ? `DeepBuild held this: the person said no to \`${label}\` (${row.status}); it doesn't run. ${address(handle)}`
-      : holding(asked?.question ?? `\`${label}\` needs the person's yes.`, handle);
+      : holding(row?.question ?? `\`${label}\` needs the person's yes.`, handle);
   }
 
   /** The sessions of `session`'s thread, as a SQL list's values. */
@@ -340,6 +356,10 @@ export class Holds {
   private branch(cwd: string): Promise<string> {
     return new Promise((done) => execFile('git', ['-C', cwd, 'branch', '--show-current'], { timeout: 2000 }, (_, out) => done(String(out ?? '').trim())));
   }
+  private async pushedTo(meta: HookMeta): Promise<string[]> {
+    const input = meta.call?.input ?? {};
+    return typeof input.branch === 'string' ? [input.branch] : pushBranches(String(input.command ?? ''), await this.branch(meta.cwd));
+  }
   /**
    * The push, PR and merge defaults (#84; design: Requests that name an action, Your written rules, enforced): a call
    * goes through only when a prompt you typed in the thread names it or you said yes to its authority ask. A merge
@@ -357,7 +377,7 @@ export class Holds {
     const open: { rule: string; effect: Exclude<Named, 'split'> }[] = [];
     for (const { rule, effect } of call.named!.filter((n): n is { rule: string; effect: Exclude<Named, 'split'> } => n.effect !== 'close' && n.effect !== 'split')) {
       if (rule === 'merge-names-head' || rule === ONE_PR || rule === CLOSE_AFTER_PASS || every || named.has(effect)) continue;
-      const offer = effect === 'delete' ? undefined : await this.askOf(this.offerKey(effect, sessions[0]!));
+      const offer = effect === 'delete' ? undefined : await this.offerFor(effect, meta, call, sessions, work);
       if (offer?.decision === 'allow') continue;
       if (offer) return `DeepBuild denied this (guard ${rule}): ${unled(await this.waiting(`ask:${offer.id}`, call.label))}`;
       open.push({ rule, effect });
@@ -392,9 +412,7 @@ export class Holds {
     if (call.named!.some((n) => n.effect === 'push') && !unpinned) {
       const armed = await this.armed(sessions);
       if (armed.size) {
-        const current = await this.branch(meta.cwd);
-        const input = meta.call?.input ?? {};
-        const targets = typeof input.branch === 'string' ? [input.branch] : pushBranches(String(input.command ?? ''), current);
+        const targets = await this.pushedTo(meta);
         for (const [number, branch] of armed) if (targets.includes(branch) || targets.includes('*')) return `DeepBuild denied this (guard merge-names-head): a merge of ${number ? `pull request ${number}` : `${branch}'s pull request`} armed with --auto is pending, so \`${call.label}\` to ${branch} would change what it merges. Run gh pr merge --disable-auto${number ? ` ${number}` : ''} first; the new head needs its own verdict.`;
       }
     }
@@ -469,11 +487,11 @@ export class Holds {
     return targets;
   }
   private async forcedPush(meta: HookMeta, call: Gated, rules: string[]): Promise<string | undefined> {
-    const source = 'effect.force_push';
-    const k = await this.keyOf({ source, call: call.label }, meta.session);
+    const source = 'effect.force_push', from = await this.branch(meta.cwd);
+    const k = await this.keyOf({ source, call: call.label, from }, meta.session);
     const asked = await this.askOf(k);
     if (asked) return asked.decision === 'allow' ? undefined : `ask:${asked.id}`;
-    const question = `Run \`${call.label}\`? It is a forced push, which rewrites the remote branch's history, and only you can allow it: ${rules.join(' ')}`;
+    const question = `Run \`${call.label}\`? It is a forced push${from && ` from ${from}`}, which rewrites the remote branch's history, and only you can allow it: ${rules.join(' ')}`;
     const targets = await this.placed(meta, pushTargets(call.label));
     return this.raise(meta.session, meta.agent, meta.cwd, source, k, question, ['Force-push it', 'Hold the push'], planFor(source, `Run \`${call.label}\`, which force-pushes`, [call.label], targets));
   }

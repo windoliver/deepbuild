@@ -148,7 +148,7 @@ const ANSWER = lastClose("json_extract(y.data, '$.answer')", ANSWERS);
 export class Work {
   private readonly beat = new Beat(PASS_MS, () => this.pass());
   private passing: Promise<boolean> | undefined;
-  private readonly forge = new Map<string, { at: number; seen: number; issues: Map<number, Issue>; pulls: Pull[]; reverts: Revert[] }>();
+  private readonly forge = new Map<string, { at: number; tried: number; seen: number; issues: Map<number, Issue>; pulls: Pull[]; reverts: Revert[] }>();
   /** A standing run's open issues as the forge lists them, and each one's blocked-by links, read again once it changed (#1335). */
   private readonly lists = new Map<string, { at: number; open: Map<number, Listed & { updated: string }> }>();
   private readonly links = new Map<string, { updated: string; at: number; blockers: number[] | { unread: string } }>();
@@ -535,8 +535,8 @@ export class Work {
    * and every PR that links an issue; read at most every 30 s unless the run changed something.
    */
   private async read(repo: string, set: number[], fresh: boolean, known?: ReadonlyMap<number, Issue>): Promise<{ issues: Map<number, Issue>; pulls: Pull[]; reverts: Revert[] }> {
-    const kept = this.forge.get(repo);
-    if (kept && !fresh && this.o.now() - kept.at < FORGE_MS && set.every((n) => kept.issues.has(n))) return kept;
+    const kept = this.forge.get(repo), tried = this.o.now();
+    if (kept && !fresh && tried - kept.tried < FORGE_MS && set.every((n) => kept.issues.has(n))) return kept;
     const [{ seen }] = (await this.o.raw('SELECT coalesce(max(log_pos), 0) AS seen FROM events')) as [{ seen: number }];
     const issues = new Map<number, Issue>();
     const want = [...set];
@@ -561,23 +561,21 @@ export class Work {
       // A blocker outside the set is read too, to know whether it's done.
       if (Array.isArray(blockers)) for (const b of blockers) if (!want.includes(b)) want.push(b);
     }
-    const pulls: Pull[] = [];
-    const reverts: Revert[] = [];
+    let read = { at: tried, tried, seen, issues, pulls: [] as Pull[], reverts: [] as Revert[] }, refused = 0;
     for (let page = 1; ; page++) {
       const r = await this.get(`/repos/${repo}/pulls?state=all&per_page=100&page=${page}`);
-      if (r.status !== 200 || !Array.isArray(r.body) || !r.body.length) break;
+      if (r.status !== 200 || !Array.isArray(r.body)) { read = { ...(kept ?? { ...read, at: 0, pulls: [], reverts: [] }), tried, issues }; refused = r.status; break; }
       for (const p of r.body.filter(isObj)) {
         const head = isObj(p.head) ? p.head : {};
         // Main watch's revert of a landing (#1333), merged: a standing run's breaker counts these.
         const reverted = /^main-watch\/revert-([0-9a-f]{7,40})$/.exec(String(head.ref ?? ''));
-        if (reverted && typeof p.merged_at === 'string') reverts.push({ pr: Number(p.number), landing: reverted[1]!, at: Date.parse(p.merged_at) });
+        if (reverted && typeof p.merged_at === 'string') read.reverts.push({ pr: Number(p.number), landing: reverted[1]!, at: Date.parse(p.merged_at) });
         const link = LINKS.exec(typeof p.body === 'string' ? p.body : '');
-        if (!link) continue;
-        pulls.push({ pr: Number(p.number), issue: Number(link[2]), login: isObj(p.user) ? String(p.user.login) : '', open: p.state === 'open', merged: typeof p.merged_at === 'string' ? Date.parse(p.merged_at) : null, branch: ownBranch(p), head: String(head.sha ?? '') });
+        if (link) read.pulls.push({ pr: Number(p.number), issue: Number(link[2]), login: isObj(p.user) ? String(p.user.login) : '', open: p.state === 'open', merged: typeof p.merged_at === 'string' ? Date.parse(p.merged_at) : null, branch: ownBranch(p), head: String(head.sha ?? '') });
       }
       if (r.body.length < 100) break;
     }
-    const read = { at: this.o.now(), seen, issues, pulls, reverts };
+    if (!read.at) for (const i of issues.values()) i.blockers = { unread: `${repo}'s pull requests, which the forge answered ${refused} for` };
     this.forge.set(repo, read);
     return read;
   }
@@ -871,7 +869,8 @@ export class Work {
       }
       return false;
     };
-    if (!space && this.o.now() - (this.forge.get(repo)?.at ?? 0) >= PR_MS && (await opened())) ({ issues, pulls } = read = await readAll(true));
+    const { at = 0, tried = 0 } = this.forge.get(repo) ?? {};
+    if (!space && this.o.now() - tried >= (at === tried ? PR_MS : FORGE_MS) && (await opened())) ({ issues, pulls } = read = await readAll(true));
     let asks = await this.openAsks(attempts);
     // Each live attempt first: landed, waiting on you, replaced or ended, each with its cause.
     let changed = false;
@@ -897,7 +896,7 @@ export class Work {
     const landed = space ? await this.finishedIn(space) : await this.landed(repo);
     const baseline = space ? new Set<number>() : await this.baseline(approval.repo);
     const login = space ? undefined : await this.login();
-    const closedWith = (n: number) => { const [newest] = pulls.filter((p) => p.issue === n && (p.open || p.merged)).sort((a, b) => b.pr - a.pr); return newest?.open ? { unmerged: newest } : { byHand: newest }; };
+    const closedWith = (n: number) => { const its = pulls.filter((p) => p.issue === n).sort((a, b) => b.pr - a.pr), byHand = its.find((p) => p.merged); return { byHand, unmerged: its.find((p) => p.open && p.pr > (byHand?.pr ?? 0)) }; };
     /** Whether a blocker is done for its dependents, else what they wait for. */
     const done = (n: number): string | undefined => {
       const l = landed.get(n);
@@ -999,7 +998,7 @@ export class Work {
       if (asked) { row('needs you', 'you', `its attempt waits on your answer to ${asked.handle}, so it gave up its slot`); continue; }
       if (breaker.raised === 'open') { row('needs you', 'you', `${replaced} attempts were replaced: ${breaker.handle} asks you`); continue; }
       if (breaker.raised === 'left') { row('queued', 'you', `${replaced} attempts were replaced, and it was left waiting (${breaker.handle})`); continue; }
-      if (!Array.isArray(i.blockers)) { row('queued', i.blockers.unread, "a blocked-by link the forge can't read"); continue; }
+      if (!Array.isArray(i.blockers)) { row('queued', i.blockers.unread, "what this issue depends on couldn't be read"); continue; }
       const waiting = i.blockers.flatMap((b) => { const why = done(b); return why ? [why] : []; });
       if (waiting.length) { row('queued', waiting.join(', '), `blocked by ${i.blockers.map((b) => `#${b}`).join(', ')}`); continue; }
       const others = pulls.filter((p) => p.issue === n && p.open && !list.some((a) => a.branch === p.branch)).sort((a, b) => Number(b.login === login) - Number(a.login === login));
@@ -1333,9 +1332,10 @@ export class Work {
   }
   private async push(repo: string, issue: number, a: Attempt, own: Pull[], stop: Stop, title: string | undefined): Promise<{ changed: boolean } | { stalled: string } | undefined> {
     const head = await git(repo, 'rev-parse', '--verify', '--quiet', `refs/heads/${a.branch}`).catch(() => '');
-    const contained = await Promise.all(own.map((p) => p.head === head || git(repo, 'merge-base', '--is-ancestor', head, p.head).then(() => true, () => false)));
-    const inPull = contained.includes(true), mergedBefore = inPull && own.some((p) => p.merged) && !own.some((p) => p.open || (p.merged ?? 0) > a.began);
-    if (!head || (inPull && !mergedBefore)) { this.sent.delete(a.run); return own.length && own.every((p) => !p.open && !p.merged) ? { stalled: `its pull request #${own.at(-1)!.pr} was closed without merging` } : undefined; }
+    const holdsHead = (p: Pull): Promise<boolean> => git(repo, 'merge-base', '--is-ancestor', head, p.head).then(() => true, async () => head !== '' && p.merged !== null && !(await git(repo, 'cat-file', '-e', `${p.head}^{commit}`).then(() => true, () => false)) && Number(await git(repo, 'show', '-s', '--format=%ct', head)) * 1000 <= p.merged);
+    const held = await Promise.all(own.map((p) => p.head === head || holdsHead(p))), holding = own.filter((_, k) => held[k]), going = own.some((p) => p.open || (p.merged ?? 0) > a.began);
+    const mergedBefore = !going && holding.some((p) => p.merged), closed = going ? undefined : (head ? holding : own).find((p) => !p.merged);
+    if (!head || (holding.length && !mergedBefore)) { this.sent.delete(a.run); return closed && { stalled: `its pull request #${closed.pr} was closed without merging` }; }
     const { base } = await this.o.starts().treeOf(a.run), commits = mergedBefore ? '' : await git(repo, 'log', '--ignore-missing', '--format=%h %s', head, '--not', base, 'refs/remotes/origin/main', '--');
     if (!commits && (await this.state(a.worktree).catch(() => '')) === (this.snapshots.get(a.run) ?? `${base}\n`)) return undefined;
     if (stop.blocked || (stop.failed && this.o.now() - stop.ts < CONTINUE_MS)) return { changed: false };

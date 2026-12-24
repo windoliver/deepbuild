@@ -35,7 +35,7 @@ import { probeSignIn } from './sign-in.js';
 import { lostIn } from './rule-load.js';
 import { readRuleFiles } from './rules.js';
 import { isRecord as isObj } from '@deepbuild/contracts';
-import { codexHooks, hooksDisabled, installedCodex, modified, readTrust, recordedHome, trustProblems } from './codex-settings.js';
+import { codexHooks, hooksDisabled, installedCodex, modified, readTrust, recordedHome, takenOut, trustProblems } from './codex-settings.js';
 import type { Item } from './doctor-item.js';
 
 export type { Item } from './doctor-item.js';
@@ -379,7 +379,7 @@ export function hookItems(env: NodeJS.ProcessEnv, cwd: string): Item[] {
     for (const u of changed.length ? [] : gone) add('codex.hooks', agent, 'hook_program_missing', 'fail', `${describe(u)}, so those hooks can't run`, 'Run `deep setup`, which builds deep-hook and points the entries at it.');
     if (!changed.length && !gone.length) add('codex.hooks', agent, 'healthy', 'ok', `DeepBuild's entries are in ${join(recordedHome(root), 'hooks.json')} as setup wrote them`, 'Nothing to do.');
   } else {
-    const binary = onPath(facts(agent).process.binary);
+    const binary = takenOut(root) ? undefined : onPath(facts(agent).process.binary);
     if (binary) {
       const since = lstatSync(binary).mtimeMs;
       const sessions = join(dirname(codexHooks()), 'sessions');

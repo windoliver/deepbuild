@@ -6,6 +6,7 @@ import { expect, it, vi } from 'vitest';
 import { AnswerDelivery } from '../src/answer-delivery.js';
 import { AskTasks } from '../src/ask-tasks.js';
 import type { Standing } from '../src/claim-types.js';
+import { wakeable } from '../src/hub-shared.js';
 import { McpOperations } from '../src/mcp-operations.js';
 import { SizeScope } from '../src/scope.js';
 import { SessionState } from '../src/session-state.js';
@@ -31,10 +32,10 @@ async function opened() {
   const kinds = new Promise<never>((_, fails) => { setupFails = fails; });
   const queue = <T>(work: () => Promise<T>): Promise<T> => { const run = last.then(work); last = run.catch(() => undefined); return run; };
   const shared = {
-    settings: { held: [] }, state: () => ({ live: new Map([['S1', session]]), sessions: new Map(), sessionHosts: new Map() }), control: () => ({ briefAnswered: () => false }), memory: () => ({ permissionsAnswered: () => false }), schedule: { queue, abandoned: new Set(), askingSoon: () => undefined }, kernel: { stopping: false }, mcp: () => new McpOperations({} as ConstructorParameters<typeof McpOperations>[0]),
+    settings: { held: [] }, state: () => ({ live: new Map([['S1', session]]), sessions: new Map(), sessionHosts: new Map() }), control: () => ({ briefAnswered: () => false }), memory: () => ({ permissionsAnswered: () => false }), schedule: { queue, wakeable, abandoned: new Set(), askingSoon: () => undefined }, kernel: { stopping: false }, mcp: () => new McpOperations({} as ConstructorParameters<typeof McpOperations>[0]),
     services: {
       record, now, asks, root: { dir }, hosts: { answered: () => false }, agents: { delivered: () => false }, box: { delivered: () => false }, tasks: new AskTasks({ raw } as ConstructorParameters<typeof AskTasks>[0]), sizing: new SizeScope({ raw } as ConstructorParameters<typeof SizeScope>[0]),
-      checkKinds: () => kinds, openItems: { stillNeeded: async () => undefined }, holds: { planted: () => undefined }, questions: { atStop: async () => undefined, ruledBack: async () => [] },
+      checkKinds: () => kinds, openItems: { stillNeeded: async () => undefined }, holds: { planted: () => undefined, offers: new Set() }, questions: { atStop: async () => undefined, ruledBack: async () => [] },
       gate: { turnEnded: async () => undefined, held: async () => undefined, standing: (claim: string) => stands.get(claim) ?? [], outputOf: () => '2 at 9 make 11, not 18', verdictOf: () => undefined, writing: () => undefined, written: () => undefined },
     },
     events: { append: async (c: typeof core, e: EventInput) => { await record.append(c, e); }, connection: (_writer: string, extra = {}) => ({ ...core, ...extra }), appendReading: async () => undefined },
@@ -47,7 +48,7 @@ async function opened() {
   const lands = async (claim: string, ...checks: Standing[]) => { stands.set(claim, checks); await judging.judged(claim); await settled(); };
   return {
     dir, core, record, asks, judging, delivery, session, stands, woken, settled, lands, setupFails: () => setupFails(Error('no checkout')),
-    waits: () => void delivery.waitAnswer({ session: 'S1', cwd: dir, since: 1 }, { role: 'cli' } as CallContext).then((reply) => { if (reply.text) woken.push(String(reply.text)); }),
+    waits: () => void delivery.waitAnswer({ session: 'S1', cwd: dir, since: Date.now() }, { role: 'cli' } as CallContext).then((reply) => { if (reply.text) woken.push(String(reply.text)); }),
     async stopped(checks: Standing[] = [PENDING], quickEnded = true, task = 'task:item42') {
       const id = ulid(now());
       await record.append(core, { v: 2, id, kind: 'claim.made', ts: now(), data: { task_ref: task, attempt: 1, commit: 'a'.repeat(40), scope: 'session', predictions: [] } });
@@ -193,21 +194,47 @@ it('a slow check two requests share wakes the session once when it fails after t
   expect(counted).toEqual(['task:second']);
 }));
 
-it('a failing check two requests share is told for the older one once nothing more is sent back for the newer one', () => idle(async (w) => {
-  const parses = { ...FAILED, check: 'parses', lane: 'fast' as const };
+const PARSES: Standing = { ...PENDING, check: 'parses', lane: 'fast', result: 'FAIL', why: '(run): exit 1' };
+const TOTALS: Standing = { ...PARSES, check: 'totals' };
+
+async function stops(w: Awaited<ReturnType<typeof opened>>, ...requests: Standing[][]): Promise<{ claims: string[]; sentBack: string[] }> {
   Object.assign(w.session, { calls: new Map(), background: new Map(), wakeups: [], crons: new Map() });
-  const stop = async () => {
-    const claims = [await w.stopped([parses], true, 'task:first'), await w.stopped([parses], true, 'task:second')];
-    Object.assign(w.session, { judged: true, claiming: Promise.resolve(claims) });
-    const meta = { id: ulid(Date.UTC(2026, 10, 1)), session: 'S1', agent: 'claude-code', cwd: w.dir, fields: { last_assistant_message: 'Done.' } };
-    return (await w.judging.stopReply(meta as unknown as HookMeta, Date.now() + 5_000, w.delivery.routesOf('S1', w.dir), () => 0)).block ?? '';
-  };
-  expect((await stop()).split('parses FAIL')).toHaveLength(2);
-  await stop();
+  const claims: string[] = [];
+  for (const [i, checks] of requests.entries()) claims.push(await w.stopped(checks, true, `task:${i}`));
+  Object.assign(w.session, { judged: true, claiming: Promise.resolve(claims) });
+  const meta = { id: ulid(Date.UTC(2026, 10, 1)), session: 'S1', agent: 'claude-code', cwd: w.dir, fields: { last_assistant_message: 'Done.' } };
+  const { block } = await w.judging.stopReply(meta as unknown as HookMeta, Date.now() + 60_000, w.delivery.routesOf('S1', w.dir), () => 0);
+  return { claims, sentBack: [...(block ?? '').matchAll(/check (\w+) FAIL/g)].map((m) => m[1]!) };
+}
+async function stallsAndYouKeepItOpen(w: Awaited<ReturnType<typeof opened>>, ...requests: Standing[][]): Promise<void> {
+  await stops(w, ...requests);
+  const held = stops(w, ...requests);
+  await vi.waitFor(() => expect(w.delivery.waiting.get('S1')?.size, 'the stop waits for your answer').toBeGreaterThan(0), 30_000);
   const [stalled] = (await w.record.raw(`SELECT id FROM asks WHERE status = 'open'`)) as { id: string }[];
-  await w.asks.answer({ ...w.core, writer: 'app' }, `ask:${stalled!.id}`, { option: 'accept', token: 'click' });
+  await w.asks.answer({ ...w.core, writer: 'app' }, `ask:${stalled!.id}`, { option: 'keep', token: 'click' });
   await w.record.append(w.core, { v: 1, id: ulid(Date.UTC(2026, 10, 1)), kind: 'delivery.outcome', ts: Date.UTC(2026, 10, 1), data: { delivery: `ask:${stalled!.id}`, via: 'next_prompt', outcome: 'delivered' } });
-  expect((await stop()).split('parses FAIL'), 'the older one still fails it').toHaveLength(2);
+  for (const wake of w.delivery.waiting.get('S1') ?? []) wake();
+  await held;
+}
+
+it('a failing check two requests share is told for the older one once nothing more is sent back for the newer one', () => idle(async (w) => {
+  await stallsAndYouKeepItOpen(w, [PARSES], [PARSES]);
+  expect((await stops(w, [PARSES], [PARSES])).sentBack, 'the older one still fails it').toEqual(['parses']);
+}));
+
+it('a check that starts to fail two requests is told, though nothing more is sent back for the newer of them', () => idle(async (w) => {
+  await stallsAndYouKeepItOpen(w, [], [TOTALS]);
+  expect((await stops(w, [PARSES], [TOTALS, PARSES])).sentBack).toEqual(['parses']);
+}));
+
+it('a slow check that fails two requests after the stop wakes the session, though nothing more is sent back for the newer of them', () => idle(async (w) => {
+  await stallsAndYouKeepItOpen(w, [], [TOTALS]);
+  const { claims: [older, newer], sentBack } = await stops(w, [PENDING], [TOTALS, PENDING]);
+  expect(sentBack).toEqual([]);
+  w.waits();
+  w.stands.set(older!, [FAILED]);
+  await w.lands(newer!, TOTALS, FAILED);
+  expect(w.woken).toEqual([expect.stringMatching(TOLD)]);
 }));
 
 it('a claim that turns green between two alike failures starts the count again', () => idle(async (w) => {

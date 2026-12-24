@@ -1,6 +1,7 @@
 // A saved approval of an MCP tool lapses when its schema changes (#321, Scope), and the update's ask shows the
 // server's hints as its own claims. Real record, real asks core, and a fake stdio MCP server (a boundary we don't
 // own: #321's suite's fixture), declared in a temp HOME's Claude Code config as Claude Code would load it.
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -8,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { openAsks } from '@deepbuild/asks';
 import { openRecord, ulid, type Connection, type RecordStore } from '@deepbuild/record';
+import { resolverDecisions } from '@deepbuild/resolver-decisions';
 import { Holds, pushTargets } from '../src/holds.js';
 import { pushBranches } from '../src/named.js';
 import { Staging } from '../src/staging.js';
@@ -343,7 +345,18 @@ describe('what a call that does not run tells the agent', () => {
     });
     const meta = { session: 's1', agent: 'claude-code', cwd: dir } as HookMeta;
     const raised = async () => (await record.raw('SELECT id, question FROM asks')) as { id: string; question: string }[];
-    return { record, now, as, holds, meta, raised };
+    asks.registerResolver('resolver-decisions', resolverDecisions({ record }));
+    const offer = async (effect: Parameters<Holds['offered']>[1], question: string, option: 'approve' | 'decline') => {
+      expect(await holds.offered(meta, effect, question), question).toBeUndefined();
+      const [open] = (await record.raw(`SELECT id, question FROM asks WHERE status = 'open'`)) as { id: string; question: string }[];
+      expect(open?.question, 'the person is asked').toBe(`The agent offers: "${question}"`);
+      await asks.answer(as('app'), `ask:${open!.id}`, { option, plan_hash: (await asks.card(`ask:${open!.id}`)).plan!.hash, token: 'click' });
+      t += 15_000;
+      await asks.tick();
+    };
+    const runs = (command: string, effect: 'push' | 'merge' | 'send' | 'commit', pr?: string) =>
+      holds.gate({ ...meta, call: { input: { command } } } as unknown as HookMeta, { label: command, command, classes: effect === 'commit' ? [] : [effect], named: [{ rule: `${effect}-needs-ask`, effect }], ...(pr ? { merge: { pr } } : {}) });
+    return { record, now, as, holds, meta, raised, offer, runs };
   }
   const merge = (label: string, head?: string) => ({ label, classes: [], named: [{ rule: 'merge-needs-ask', effect: 'merge' as const }, { rule: 'merge-names-head', effect: 'merge' as const }], merge: { pr: '12', ...(head ? { head } : {}) } });
 
@@ -440,8 +453,41 @@ describe('what a call that does not run tells the agent', () => {
       await answered(record, as, now, asks.at(-1)!.id, i === 3 ? 'deny' : 'allow');
       expect(await holds.offered(meta, effect, question), 'the same one again').toContain(i === 3 ? 'said no' : 'already said yes');
     }
-    expect(await holds.gate(meta, { label: 'gh pr merge 13', classes: [], named: [{ rule: 'merge-needs-ask', effect: 'merge' }] }), 'the newest answer holds the call').toContain('the person said no');
+    expect(await holds.gate(meta, { label: 'gh pr merge 13', classes: [], named: [{ rule: 'merge-needs-ask', effect: 'merge' }], merge: { pr: '13' } }), 'its own answer holds the call').toContain('the person said no');
     expect(await raised()).toHaveLength(offers.length);
+    await record.close();
+  });
+
+  it('a no to one push holds that push though you said yes to another one, and a target you were never asked about is asked for', async () => {
+    const { record, raised, offer, runs } = await held();
+    await offer('push', 'Should I push this straight to main?', 'decline');
+    await offer('push', 'Should I push it to the branch fix-totals instead?', 'approve');
+    expect(await runs('git push origin HEAD:main', 'push')).toContain('the person said no');
+    expect(await runs('git push origin HEAD:fix-totals', 'push')).toBeUndefined();
+    expect(await raised()).toHaveLength(2);
+    expect(await runs('git push origin HEAD:release', 'push')).toContain('git push origin HEAD:release');
+    expect((await raised()).at(-1)!.question).toMatch(/^Run `git push origin HEAD:release`\?/);
+    await record.close();
+  });
+
+  it.each(['12', 'https://github.com/maya/shop/pull/12'])('a yes to merge #12 lets %s merge though you said no to #13 since', async (twelve) => {
+    const { record, raised, offer, runs } = await held();
+    await offer('merge', 'Should I merge pull request #12?', 'approve');
+    await offer('merge', 'Should I merge pull request #13 too?', 'decline');
+    expect(await runs(`gh pr merge ${twelve}`, 'merge', twelve)).toBeUndefined();
+    expect(await runs('gh pr merge 13', 'merge', '13')).toContain('the person said no');
+    expect(await raised()).toHaveLength(2);
+    await record.close();
+  });
+
+  it.each([
+    ['send', 'Want me to post the summary on issue #7?', 'gh issue comment 7 --body "The summary"'],
+    ['commit', 'Want me to commit this?', 'git commit -am "Save the totals"'],
+  ] as const)('a yes to an offer to %s lets it run, and asks for nothing more', async (effect, question, command) => {
+    const { record, raised, offer, runs } = await held();
+    await offer(effect, question, 'approve');
+    expect(await runs(command, effect)).toBeUndefined();
+    expect(await raised()).toHaveLength(1);
     await record.close();
   });
 
@@ -462,7 +508,9 @@ describe('what a call that does not run tells the agent', () => {
     const by = (session: string) => ({ session, agent: 'claude-code', cwd: dir }) as HookMeta;
     const send = (session: string) => holds.offered(by(session), 'send', 'Want me to send the price list to the partners?');
     const remove = (session: string) => holds.gate(by(session), { label: 'gh release delete v1 --yes', classes: [], named: [{ rule: 'delete-needs-ask', effect: 'delete' }] });
-    const force = (session: string) => holds.gate(by(session), { label: 'git push --force-with-lease origin HEAD:deep/7', classes: ['push'], forced: ['A forced push needs you.'] });
+    const rival = join(dir, 'rival');
+    for (const [folder, branch] of [[dir, 'deep/7'], [rival, 'deep/7-2']] as const) execFileSync('git', ['init', '-q', '-b', branch, folder]);
+    const force = (session: string, cwd = dir) => holds.gate({ ...by(session), cwd }, { label: 'git push --force-with-lease origin HEAD', classes: ['push'], forced: ['A forced push needs you.'] });
     const staging = new Staging({ root: dir, raw: (q, params) => record.raw(q, params), now, plant: undefined, append: async (c, e) => { await record.append(c, e); }, connection: (s) => as('core', s), holds });
     const clear = (session: string) => staging.gate(by(session), { label: 'rm -rf "$OUT"', command: 'rm -rf "$OUT"', classes: ['delete'], stage: { folders: null } }, true);
     const merge = (session: string) => holds.gate(by(session), { label: 'gh pr merge 12', classes: [], named: [{ rule: 'merge-needs-ask', effect: 'merge' }] });
@@ -479,8 +527,10 @@ describe('what a call that does not run tells the agent', () => {
     expect(await raised(), 'and asks you none again').toHaveLength(5);
     expect(await merge('next'), "a yes to merge one attempt's change is no yes to another's").toMatch(/^DeepBuild denied this/);
     expect(await raised()).toHaveLength(6);
+    expect(await force('next', rival), "a yes to one attempt's forced push is no yes to push another attempt's branch").toContain('from deep/7-2');
+    expect(await raised()).toHaveLength(7);
     for (const again of [send, remove, force, clear]) await again('other');
-    expect(await raised()).toHaveLength(10);
+    expect(await raised()).toHaveLength(11);
     await record.close();
   });
 });

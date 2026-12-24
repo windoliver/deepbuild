@@ -245,16 +245,18 @@ const FLAGS: readonly { code: FlagCode; match(f: SessionFacts, state: State): Om
   { code: 'interrupted', match: (f) => {
     const doing = f.doing ? { doing: what(f.doing.call) } : {};
     const during = f.doing && ran(f.doing.call);
-    const resume = f.agent ? resumeCommand(f.agent, f.id) : undefined;
-    const resumed = resume ? say('process_exited_resume', `\`${resume}\``) : say('process_exited_fix');
+    const resumed = (): string => {
+      const resume = f.agent ? resumeCommand(f.agent, f.id) : undefined;
+      return resume ? say('process_exited_resume', `\`${resume}\``) : say('process_exited_fix');
+    };
     // A usage limit is its newest stop's cause, whatever the stop's outcome, until it works again.
     if (f.stopped && LIMITS.has(f.stopCause ?? '') && !AT_WORK.has(f.status)) {
       return f.resets
-        ? { text: during ? say('limit_resets_during', during, clockTime(f.resets)) : say('limit_resets', clockTime(f.resets)), since: f.stopped.ts, fix: f.closed ? resumed : wakesIdle(f.agent ?? undefined) && (!f.watch || f.watch.cause === 'checks') ? say('limit_resets_fix', clockTime(f.resets)) : say('limit_resets_prompt', clockTime(f.resets)), ...doing, until: f.resets, facts: [f.stopped, f.doing?.at, f.closed] }
-        : { text: during ? say('limit_stopped_during', during) : say('limit_stopped'), since: f.stopped.ts, fix: f.closed ? resumed : say('limit_stopped_fix'), ...doing, facts: [f.stopped, f.doing?.at, f.closed] };
+        ? { text: during ? say('limit_resets_during', during, clockTime(f.resets)) : say('limit_resets', clockTime(f.resets)), since: f.stopped.ts, fix: f.closed ? resumed() : wakesIdle(f.agent ?? undefined) && (!f.watch || f.watch.cause === 'checks') ? say('limit_resets_fix', clockTime(f.resets)) : say('limit_resets_prompt', clockTime(f.resets)), ...doing, until: f.resets, facts: [f.stopped, f.doing?.at, f.closed] }
+        : { text: during ? say('limit_stopped_during', during) : say('limit_stopped'), since: f.stopped.ts, fix: f.closed ? resumed() : say('limit_stopped_fix'), ...doing, facts: [f.stopped, f.doing?.at, f.closed] };
     }
     if (!goneMidTurn(f)) return undefined;
-    return { text: during ? say('process_exited_during', during) : say('process_exited'), since: f.gone!.ts, fix: resumed, ...doing, facts: [f.gone, f.doing?.at] };
+    return { text: during ? say('process_exited_during', during) : say('process_exited'), since: f.gone!.ts, fix: resumed(), ...doing, facts: [f.gone, f.doing?.at] };
   } },
   // The planted wrong program never reads a retry, so the row reads working through them.
   { code: 'retrying', match: (f) => {

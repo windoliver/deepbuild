@@ -1,5 +1,8 @@
 use deep_app::{hub, open, record, views};
-use deep_shell::ui::{px, size, App, AppContext as _, HeadlessAppContext, WindowOptions};
+use deep_shell::ui::test::TestWindowExt as _;
+use deep_shell::ui::{
+    point, px, size, App, Bounds, ElementId, HeadlessAppContext, WindowBounds, WindowOptions,
+};
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Write};
 use std::sync::mpsc::{channel, Sender};
@@ -47,21 +50,47 @@ fn app() -> HeadlessAppContext {
     cx
 }
 
-fn open_window(cx: &mut App) {
-    cx.open_window(WindowOptions::default(), |window, cx| {
-        let regions = cx.new(|cx| views::Regions::new(&views::Layout::app(false), window, cx));
-        open::set_shell(&regions, window.window_handle(), cx);
-        window.resize(size(px(1512.), px(982.)));
-        regions
+fn open_window_of(width: f32, cx: &mut App) {
+    let bounds = Bounds::new(point(px(0.), px(0.)), size(px(width), px(982.)));
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(bounds)),
+        ..Default::default()
+    };
+    cx.open_window(options, |window, cx| {
+        cx.new(|cx| views::Shell::new(&views::Layout::app(false), window, cx))
     })
     .unwrap();
+}
+
+fn open_window(cx: &mut App) {
+    open_window_of(1512., cx);
 }
 
 fn shown(cx: &mut HeadlessAppContext) -> Option<String> {
     cx.update(|cx| open::current(cx).map(|address| address.to_string()))
 }
 
-fn connect_to_a_hub_that_gives_its_history_when_told(name: &str) -> Sender<()> {
+fn page_in_sight(cx: &mut HeadlessAppContext) -> Option<String> {
+    let page = shown(cx)?;
+    let window = cx.update(|cx| open::window(cx))?;
+    let id = ElementId::Name(page.clone().into());
+    let drawn = cx
+        .update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            window.try_find(id).is_some()
+        })
+        .unwrap();
+    drawn.then_some(page)
+}
+
+fn questions() -> Vec<Value> {
+    vec![asked(OLDER, "another", 1), asked(ASK, "S", 2)]
+}
+
+fn connect_to_a_hub_that_gives_its_history_when_told(
+    name: &str,
+    history: Vec<Value>,
+) -> Sender<()> {
     let folder = std::env::temp_dir().join(format!("dn-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(folder.join("app")).unwrap();
@@ -76,7 +105,12 @@ fn connect_to_a_hub_that_gives_its_history_when_told(name: &str) -> Sender<()> {
         let mut writer = stream.try_clone().unwrap();
         let hello = json!({"v": 1, "hello": "deep-hub", "start": "s1", "contract": hub::CONTRACT, "features": hub::NEEDS});
         writeln!(writer, "{hello}").unwrap();
-        let waiting = [(OLDER, "another"), (ASK, "S")];
+        let waiting: Vec<(String, String)> = history
+            .iter()
+            .filter(|event| event["kind"] == "ask.created")
+            .map(|event| ["id", "session"].map(|key| event[key].as_str().unwrap().to_owned()))
+            .map(|[id, session]| (id, session))
+            .collect();
         for line in BufReader::new(stream).lines() {
             let said: Value = serde_json::from_str(&line.unwrap()).unwrap();
             let result = match said["method"].as_str() {
@@ -86,14 +120,14 @@ fn connect_to_a_hub_that_gives_its_history_when_told(name: &str) -> Sender<()> {
                     continue;
                 }
                 Some("inbox.read") => json!({"log_pos": 2, "next": null,
-                    "asks": waiting.map(|(id, session)| json!({"ask": format!("ask:{id}"), "session": session,
-                        "kind": "choice", "question": "Keep it?", "status": "shown", "outcome": "unanswered"})),
-                    "rows": waiting.map(|(id, session)| json!({"id": format!("ask:{id}"), "session": session, "listed": true,
+                    "asks": waiting.iter().map(|(id, session)| json!({"ask": format!("ask:{id}"), "session": session,
+                        "kind": "choice", "question": "Keep it?", "status": "shown", "outcome": "unanswered"})).collect::<Value>(),
+                    "rows": waiting.iter().map(|(id, session)| json!({"id": format!("ask:{id}"), "session": session, "listed": true,
                         "address": format!("ask/{id}"), "title": "Keep it?", "entry": "needs_you", "word": "needs you",
-                        "since": NOW - 60_000}))}),
+                        "since": NOW - 60_000})).collect::<Value>()}),
                 Some("events.read") => {
                     let _ = told.recv();
-                    json!({"start": "s1", "log_pos": 2, "events": [asked(OLDER, "another", 1), asked(ASK, "S", 2)]})
+                    json!({"start": "s1", "log_pos": 2, "events": history})
                 }
                 Some(_) => json!({}),
             };
@@ -121,14 +155,31 @@ fn opened_by_both(
     what_starts_the_app: impl FnOnce(&mut App),
     before_its_history_is_read: impl FnOnce(&mut App),
 ) -> Option<String> {
+    let (mut cx, tell) = started(name, questions(), what_starts_the_app);
+    read_the_history(&mut cx, tell, before_its_history_is_read);
+    shown(&mut cx)
+}
+
+fn started(
+    name: &str,
+    history: Vec<Value>,
+    what_starts_the_app: impl FnOnce(&mut App),
+) -> (HeadlessAppContext, Sender<()>) {
     let mut cx = app();
-    let tell = connect_to_a_hub_that_gives_its_history_when_told(name);
+    let tell = connect_to_a_hub_that_gives_its_history_when_told(name, history);
     cx.update(|cx| {
         open_window(cx);
-        open::set_opens(true, cx);
         what_starts_the_app(cx);
         open::tick(NOW, cx);
     });
+    (cx, tell)
+}
+
+fn read_the_history(
+    cx: &mut HeadlessAppContext,
+    tell: Sender<()>,
+    before_its_history_is_read: impl FnOnce(&mut App),
+) {
     wait_until(|| !record::folded());
     cx.update(|cx| {
         open::tick(NOW, cx);
@@ -138,7 +189,6 @@ fn opened_by_both(
     tell.send(()).unwrap();
     wait_until(record::folded);
     cx.update(|cx| open::tick(NOW, cx));
-    shown(&mut cx)
 }
 
 #[test]
@@ -216,4 +266,82 @@ fn a_link_to_a_page_opens_it_with_nothing_read_yet() {
         let _ = open::link("deepbuild://page/rules", cx);
     });
     assert_eq!(shown(&mut cx).as_deref(), Some("page/rules"));
+}
+
+fn listed(log_pos: u64) -> Value {
+    json!({"kind": "row.set", "writer": "core", "session": "S", "project": "shop", "log_pos": log_pos, "ts": NOW - 60_000, "data": {
+        "listed": true, "id": "session:S", "session": "S", "project": "shop", "address": "session/S", "title": "Cart totals",
+        "order": "0", "entry": "running", "word": "working", "since": NOW - 60_000}})
+}
+
+fn pick(address: &str, cx: &mut App) {
+    let _ = open::arrive(address, cx);
+}
+
+#[test]
+fn what_you_open_before_the_hub_has_answered_opens_once_the_record_is_read() {
+    let [older, ask] = [OLDER, ASK].map(|ask| format!("ask/{ask}"));
+    let early = [
+        ("page/needs-you", older.as_str()),
+        ("session/S", "session/S"),
+        (&ask, &ask),
+    ];
+    let opened = early.map(|(asked_for, _)| {
+        let name = format!("early-{}", &asked_for[..4]);
+        opened_by(&name, |cx| pick(asked_for, cx)).unwrap_or_default()
+    });
+    assert_eq!(opened, early.map(|(_, opens)| opens));
+}
+
+#[test]
+fn with_no_question_waiting_the_window_opens_on_the_latest_project_however_long_its_history_takes()
+{
+    let begun = json!({"kind": "session.start", "writer": "core", "session": "S", "project": "shop", "log_pos": 1, "ts": NOW - 90_000,
+        "data": {"agent": "claude-code", "worktree": "~/src/shop", "branch": "main", "thread": "S"}});
+    let (mut cx, tell) = started("quiet", vec![begun, listed(2)], |_| {});
+    read_the_history(&mut cx, tell, |_| {});
+    assert_eq!(shown(&mut cx).as_deref(), Some("project/shop"));
+}
+
+#[test]
+fn a_question_you_picked_is_let_go_once_you_go_back_or_open_a_new_window() {
+    let [older, ask] = [OLDER, ASK].map(|ask| format!("ask/{ask}"));
+    let new_window = |cx: &mut App| {
+        pick(&ask, cx);
+        open_window(cx);
+    };
+    let went_back = |cx: &mut App| {
+        for page in ["page/rules", "page/decided", &ask] {
+            pick(page, cx);
+        }
+        let window = open::window(cx).unwrap();
+        let _ = window.update(cx, |_, window, cx| open::walk(true, window, cx));
+    };
+    let opened = [
+        opened_by_both("new-window", |_| {}, new_window),
+        opened_by_both("went-back", |_| {}, went_back),
+    ];
+    assert_eq!(opened, [Some(older), Some("page/rules".to_owned())]);
+}
+
+#[test]
+fn a_question_you_ask_for_takes_the_place_of_the_list_in_a_narrow_window() {
+    let narrow_on_its_list = |cx: &mut App| {
+        open_window_of(700., cx);
+        views::show_page_region(false, cx);
+    };
+    let (mut cx, tell) = started("narrow", questions(), |_| {});
+    read_the_history(&mut cx, tell, |cx| {
+        narrow_on_its_list(cx);
+        pick(&format!("ask/{ASK}"), cx);
+    });
+    let picked = page_in_sight(&mut cx);
+    record::install_local(waiting());
+    cx.update(|cx| {
+        narrow_on_its_list(cx);
+        open::through(open::Door::Count, &|_| {}, cx);
+    });
+    let counted = page_in_sight(&mut cx);
+    let expected = [ASK, OLDER].map(|ask| Some(format!("ask/{ask}")));
+    assert_eq!([picked, counted], expected);
 }

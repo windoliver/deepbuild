@@ -85,15 +85,13 @@ export class Staging {
   async gate(meta: HookMeta, call: Gated, ask: boolean): Promise<{ held?: string; deny?: string }> {
     const command = call.command ?? call.label;
     const { folders, past, edits, stash } = call.stage ?? {};
-    const k = await this.o.holds.keyOf({ source: 'command.unstageable', command, folders: folders ?? null, ...(past !== undefined ? { past } : {}), ...(edits !== undefined ? { edits } : {}), ...(stash !== undefined ? { stash } : {}) }, meta.session);
-    if (ask) {
-      // Once you said yes, the same call runs unstaged; while the ask waits, or after a no, it is held by it.
-      const prior = await this.o.holds.prior(k);
-      if (prior === 'allow') return {};
-      if (prior) return { held: await this.o.holds.waiting(prior, command) };
-    }
+    const drops = stash && await git(stash[0]!, ['rev-parse', '--verify', '--quiet', stash[1] ?? 'refs/stash']);
+    const k = await this.o.holds.keyOf({ source: 'command.unstageable', command, folders: folders ?? null, ...(past !== undefined ? { past } : {}), ...(edits !== undefined ? { edits } : {}), ...(stash !== undefined ? { stash, drops: drops ?? null } : {}) }, meta.session);
+    // Once you said yes, the same call runs unstaged where it still can't be staged; while the ask waits, or after a no, it is held by it.
+    const prior = ask ? await this.o.holds.prior(k) : undefined;
+    if (prior && prior !== 'allow') return { held: await this.o.holds.waiting(prior, command) };
     const why = await this.reach(meta, command, call.stage ?? {});
-    if (why === undefined) return {};
+    if (why === undefined || prior === 'allow') return {};
     if (!ask) return { deny: `DeepBuild blocked this: what \`${command}\` deletes can't be staged first (${why}), and this session can't be asked.` };
     // A known reach is said as it is (#1507); an unknown one is said to be unknown (#347).
     const known = folders === undefined && edits === undefined && stash === undefined && past;

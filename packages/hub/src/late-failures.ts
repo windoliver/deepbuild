@@ -36,9 +36,9 @@ export class LateFailures {
   }
 
   atPrompt(session: string): string | undefined {
-    const failed = this.failed(session);
+    const failed = this.failed(session), said = new Set<string>();
     for (const { claim } of failed) this.claims.delete(claim);
-    return failed.flatMap((f) => f.sendBack ?? []).join('\n') || undefined;
+    return failed.flatMap((f) => f.sendBack(said) ?? []).join('\n') || undefined;
   }
 
   async toWake(session: string): Promise<string[]> {
@@ -47,20 +47,23 @@ export class LateFailures {
     if (!live || !failed.length || gatesOff(this.options.services.root.dir)) return [];
     if (await this.judging.questionHolds(session) || await this.judging.prDelivery(live) === null) return [];
     const told: string[] = [];
+    let said = new Set<string>();
     for (const { claim, sendBack } of failed) {
       this.claims.delete(claim);
-      const text = await this.counted(session, live, claim, sendBack).catch(() => sendBack);
-      if (text) told.push(text);
+      const withThis = new Set(said), unsaid = sendBack(withThis);
+      const text = await this.counted(session, live, claim, unsaid).catch(() => unsaid);
+      if (!text) continue;
+      told.push(text);
+      said = withThis;
     }
     return told;
   }
 
-  private failed(session: string): { claim: string; sendBack: string | undefined }[] {
-    const said = new Set<string>();
+  private failed(session: string): { claim: string; sendBack: (said: Set<string>) => string | undefined }[] {
     return [...this.claims].reverse().flatMap(([claim, followed]) => {
       const late = (c: Standing): boolean => !c.stale && followed.checks.includes(c.check);
       if (followed.session !== session || !this.judging.sentBackFor(claim, late)) return [];
-      return [{ claim, sendBack: this.judging.sentBackFor(claim, (c) => late(c) && !said.has(c.check) && Boolean(said.add(c.check))) }];
+      return [{ claim, sendBack: (said) => this.judging.sentBackFor(claim, (c) => late(c) && !said.has(c.check) && Boolean(said.add(c.check))) }];
     });
   }
 

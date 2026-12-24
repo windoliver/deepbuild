@@ -3,7 +3,7 @@
 // a stale slow check beside a failed one.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -12,6 +12,7 @@ import { keepOriginal, noteWritten, saveRecord, setupRecord, writeThrough } from
 import { Box } from '../src/box.js';
 import { codexReadings, heartbeatsGone, rowReadings, standingReadings } from '../src/codex-loops.js';
 import { brokenIn, installedCodex, keepIntact, keptIntact, leftAs, readTrust, recordEntries, tomlTables, withEntries, withoutServer, withRecorded, withServer } from '../src/codex-settings.js';
+import { hookItems } from '../src/doctor.js';
 import { EntriesWatch } from '../src/entries-watch.js';
 import { openCheckouts, type Checkouts, type CheckoutsOptions, type RecordedRun } from '@deepbuild/gate';
 import { GateRunner } from '../src/gate-runner.js';
@@ -339,7 +340,32 @@ describe('DeepBuild taken out of Codex alone', () => {
     const changeServer = () => writeFileSync(config, read(config).replace('command = "/node"', 'command = "/mine"'));
     return { root, hooks, config, read, changeServer };
   };
+  const boxIn = (root: string, asked: string[] = []) => new Box({
+    root, plant: undefined, now: () => Date.UTC(2026, 10, 18), raise: async (_source, ask) => { asked.push(String(ask.question)); return 'ask:1'; },
+    folders: async () => [], lessons: async () => [], forget: async () => undefined, learn: async () => undefined, approved: async () => undefined, commands: async () => [], run: async () => undefined,
+  });
   afterEach(() => { vi.unstubAllEnvs(); });
+
+  it('raises nothing that asks to put it back once you approved taking it out', async () => {
+    const [home, bin] = [temp(), temp()];
+    writeFileSync(join(bin, 'codex'), '#!/bin/sh\n', { mode: 0o755 });
+    vi.stubEnv('HOME', home);
+    vi.stubEnv('PATH', bin);
+    const missing = (root: string) => {
+      rmSync(join(home, '.deepbuild'), { force: true });
+      symlinkSync(root, join(home, '.deepbuild'));
+      return hookItems(process.env, home).filter((i) => i.code === 'not_set_up').map((i) => i.item);
+    };
+    const gone = installed().root;
+    removeCodex(gone);
+    expect(missing(gone), 'gone with no word from you').toEqual(['codex.hooks']);
+    const { root } = installed();
+    const box = boxIn(root);
+    await box.say('remove DeepBuild from Codex');
+    box.delivered('ask:1', 'apply');
+    await vi.waitFor(() => expect(installedCodex(root)).toBe(false));
+    expect(missing(root)).toEqual([]);
+  });
 
   it('keeps its hooks out while an agent works, though a server you changed stays, and takes that out next time', async () => {
     const { root, hooks, config, read, changeServer } = installed();
@@ -360,10 +386,7 @@ describe('DeepBuild taken out of Codex alone', () => {
   it('is not drafted while a file of Codex would keep its part of DeepBuild, and says which and why', async () => {
     const { root, hooks, read, changeServer } = installed();
     const asked: string[] = [];
-    const box = new Box({
-      root, plant: undefined, now: () => Date.UTC(2026, 10, 18), raise: async (_source, ask) => { asked.push(String(ask.question)); return 'ask:1'; },
-      folders: async () => [], lessons: async () => [], forget: async () => undefined, learn: async () => undefined, approved: async () => undefined, commands: async () => [], run: async () => undefined,
-    });
+    const box = boxIn(root, asked);
     const remove = async () => (await box.say('remove DeepBuild from Codex')).unread;
     const set = read(hooks);
     writeFileSync(hooks, set.slice(0, -3));

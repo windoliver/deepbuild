@@ -102,12 +102,12 @@ it('an agent closed after a usage limit stopped it is resumed by you; one still 
   const dir = mkdtempSync(join(tmpdir(), 'deep-flags-'));
   const record = await openRecord({ path: join(dir, 'ledger.db'), now: Date.now });
   let ts = Date.now();
-  const append = (kind: string, data: Record<string, unknown>, v = 1) => record.append({ writer: 'hook', actor: 'you', scope: 'you', session: 's1', agent: 'claude-code' }, { v, id: ulid(++ts), kind, ts, seq: `${BigInt(ts) * 1_000_000n}`, data } as unknown as Parameters<typeof record.append>[1]);
+  const append = (kind: string, data: Record<string, unknown>, v = 1) => record.append({ writer: 'hook', actor: 'you', scope: 'you', session: 's1', agent: 'claude-code' }, { v, id: ulid(++ts), kind, ts, seq: `${BigInt(ts) * 1_000_000n}`, subject: 'session:s1', data } as unknown as Parameters<typeof record.append>[1]);
   const fix = async () => (await sessionStates((q) => record.raw(q), ts + 1)).find((r) => r.id === 's1')!.flag?.fix;
   const start = { agent: 'claude-code', worktree: dir, branch: 'main', thread: 's1' };
   try {
     await append('session.start', start);
-    await append('agent.stop', { turn: 1, did_work: true, claim: false, cause: 'rate_limited', owner: 'service', plan_resets: ts + 3_600_000, usage: null, outcome: 'failed' }, 5);
+    await append('agent.stop', { turn: 1, did_work: true, claim: false, cause: 'plan_window_spent', plan_resets: ts + 3_600_000, usage: null, outcome: 'failed' }, 5);
     expect(await fix()).toMatch(/^DeepBuild continues it at/);
     await append('session.end', { reason: 'exit' });
     expect(await fix()).toBe('Run `claude --resume s1` in its folder to pick up where it stopped.');

@@ -28,7 +28,9 @@ let work: Work;
 let sessions: SessionState;
 let now: number;
 let approval: Obj & { issues: number[] };
-let pulls: { number: number; of: Attempt; merged?: number; closed?: boolean; login?: string; fork?: string }[];
+let pulls: { number: number; of: Attempt; merged?: number; closed?: boolean; login?: string; fork?: string; head?: string }[];
+let refused: number | undefined;
+let whileRead: (() => void) | undefined;
 let shut: Set<number>;
 let rounds: (() => Promise<Round>)[];
 let refusal: string | undefined;
@@ -96,7 +98,10 @@ const untrusted = (a: Attempt): Obj => ({ ...prOf(a), reason: `BLOCKED; ${UNTRUS
 const request = async (_api: string, path: string): Promise<Response> => {
   reads.push(path);
   if (path.startsWith(`/repos/${REPO}/pulls?`)) {
-    return Response.json(pulls.toReversed().map((p) => ({ number: p.number, body: `Closes #${p.of.issue}`, state: p.merged || p.closed ? 'closed' : 'open', merged_at: p.merged ? new Date(p.merged).toISOString() : null, user: { login: p.login ?? 'maya' }, base: { ref: 'main', repo: { full_name: REPO } }, head: { ref: p.of.branch, sha: git(shop, 'rev-parse', p.of.branch), repo: { full_name: p.fork ?? REPO } } })));
+    if (refused) return Response.json({ message: 'You have exceeded a secondary rate limit.' }, { status: refused });
+    const listed = Response.json(pulls.toReversed().map((p) => ({ number: p.number, body: `Closes #${p.of.issue}`, state: p.merged || p.closed ? 'closed' : 'open', merged_at: p.merged ? new Date(p.merged).toISOString() : null, user: { login: p.login ?? 'maya' }, base: { ref: 'main', repo: { full_name: REPO } }, head: { ref: p.of.branch, sha: p.head ?? git(shop, 'rev-parse', p.of.branch), repo: { full_name: p.fork ?? REPO } } })));
+    whileRead?.();
+    return listed;
   }
   if (path.endsWith('/blocked_by')) return Response.json([]);
   const issue = /\/issues\/(\d+)$/.exec(path)?.[1];
@@ -107,7 +112,7 @@ beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), 'deep-work-settles-'));
   shop = join(dir, 'shop');
   now = Date.now();
-  [pulls, rounds, pushed, stopped, reads, asked, scores, refusal, checking, named, shut, prompts] = [[], [], [], [], [], [], {}, undefined, new Set(), [], new Set(), []];
+  [pulls, rounds, pushed, stopped, reads, asked, scores, refusal, checking, named, shut, prompts, refused, whileRead] = [[], [], [], [], [], [], {}, undefined, new Set(), [], new Set(), [], undefined, undefined];
   git(dir, 'init', '-q', '--bare', '-b', 'main', 'origin.git');
   git(dir, 'init', '-q', '-b', 'main', 'shop');
   git(shop, 'remote', 'add', 'origin', join(dir, 'origin.git'));
@@ -516,7 +521,7 @@ it("a closed issue's row names the newest of its pull requests", async () => {
   expect(await row(7)).toMatchObject({ word: 'closed', waits_on: null, why: 'PR #101 was merged by hand, so no PASS covers it' });
   opens(first);
   await pass(MIN);
-  expect(await row(7)).toMatchObject({ word: 'closed', waits_on: 'PR #102 to land' });
+  expect(await row(7)).toMatchObject({ word: 'closed', waits_on: 'PR #102 to land', why: 'PR #101 was merged by hand, so no PASS covers it' });
 });
 
 it('an attempt you merge by hand and close at once gave up its slot, and is no crash', async () => {
@@ -531,6 +536,105 @@ it('an attempt you merge by hand and close at once gave up its slot, and is no c
   expect(await ends(), 'its own landing may not be on the record yet').toEqual([]);
   await pass(MIN);
   expect(await ends()).toMatchObject([{ issue: 7, cause: 'gave up its slot', verdict: 'its pull request #100 was merged by hand' }]);
+});
+
+it.each([403, 502])('a merge by hand is no crash though the forge answers %i for the pull requests at first', async (status) => {
+  const seven = await attempt(7);
+  opens(seven);
+  await turnEnds(seven);
+  await pass();
+  pulls[0]!.merged = now;
+  stopped.push(seven.run);
+  refused = status;
+  for (let i = 0; i < 4; i++) await pass(10 * SECOND);
+  expect(await ends()).toEqual([]);
+  refused = undefined;
+  await pass(MIN);
+  await pass(MIN);
+  expect(await ends()).toMatchObject([{ issue: 7, cause: 'gave up its slot', verdict: 'its pull request #100 was merged by hand' }]);
+});
+
+it('an attempt that opens its pull request and closes while the pull requests are being read is no crash', async () => {
+  const seven = await attempt(7);
+  await pass();
+  whileRead = () => {
+    whileRead = undefined;
+    now += 5 * SECOND;
+    opens(seven);
+    stopped.push(seven.run);
+  };
+  await pass(MIN);
+  expect(await ends()).toEqual([]);
+  rounds = [() => lands(seven)];
+  await pass(MIN);
+  expect(await ends()).toMatchObject([{ issue: 7, cause: 'PASS' }]);
+});
+
+it("a hub that has just started works on nothing until the forge shows it the project's pull requests, and says why", async () => {
+  refused = 502;
+  await pass();
+  await pass(MIN);
+  expect(await row(7)).toMatchObject({ word: 'queued', waits_on: `${REPO}'s pull requests, which the forge answered 502 for` });
+  expect(prompts).toEqual([]);
+  refused = undefined;
+  await pass(MIN);
+  expect(prompts).toHaveLength(1);
+});
+
+it('an attempt whose own pull request you close ends saying so, though an earlier one of its branch was merged by hand', async () => {
+  const seven = await attempt(7);
+  opens(seven);
+  await turnEnds(seven);
+  await pass();
+  Object.assign(pulls[0]!, { merged: now, head: git(shop, 'rev-parse', seven.branch) });
+  await pass(2 * MIN);
+  const next = await attempt(7, seven);
+  git(next.worktree, 'commit', '-q', '--allow-empty', '-m', 'Do the rest of #7');
+  opens(next);
+  await turnEnds(next);
+  await pass(MIN);
+  expect(await ends()).toHaveLength(1);
+  pulls[1]!.closed = true;
+  await pass(MIN);
+  await pass();
+  expect(await ends()).toMatchObject([{ attempt: 1 }, { attempt: 2, cause: 'stalled', verdict: 'its pull request #101 was closed without merging' }]);
+  expect(pushed).toEqual([]);
+});
+
+it('a branch brought up to date on the forge and merged by hand is not pushed again by the next attempt', async () => {
+  const seven = await attempt(7);
+  opens(seven);
+  await turnEnds(seven);
+  await pass();
+  now += MIN;
+  Object.assign(pulls[0]!, { merged: now, head: 'f'.repeat(40) });
+  await pass(2 * MIN);
+  const next = await attempt(7, seven);
+  writeFileSync(join(next.worktree, 'rest.txt'), 'the other half\n');
+  await turnEnds(next);
+  await pass(MIN);
+  expect(pushed).toEqual([]);
+  expect(await ends()).toMatchObject([{ attempt: 1 }, { attempt: 2, cause: 'stalled', verdict: 'its turn ended with nothing committed on deep/7' }]);
+});
+
+it('an attempt that deleted its branch after a merge of it on the forge holds up no other issue of its run', async () => {
+  approval.issues = [7, 8];
+  const seven = await attempt(7);
+  opens(seven);
+  await turnEnds(seven);
+  await pass();
+  now += MIN;
+  Object.assign(pulls[0]!, { merged: now, head: 'f'.repeat(40) });
+  await pass(2 * MIN);
+  const [next, eight] = [await attempt(7, seven), await attempt(8)];
+  git(next.worktree, 'checkout', '-q', '-b', 'mine');
+  git(next.worktree, 'branch', '-q', '-D', next.branch);
+  await turnEnds(next);
+  opens(eight);
+  rounds = [() => lands(eight)];
+  await pass(MIN);
+  expect(pushed).toEqual([]);
+  expect(await ends()).toMatchObject([{ issue: 7, attempt: 1 }, { issue: 8, attempt: 1, cause: 'PASS' }]);
 });
 
 it('an attempt that commits nothing of its edits on a branch you merged before ends, and says so', async () => {

@@ -5,7 +5,7 @@
 // in <root>/codex-hooks.json, and reads trust from Codex's own hook list. Identity is always the payload's, never this
 // process's environment: the shared daemon keeps the environment of the terminal that started it.
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { strictObject, target, writeThrough } from './agent-files.js';
@@ -92,6 +92,9 @@ export function forgetEntries(root: string, serverStays: boolean): void {
   for (const file of [recordFile(root), intactFile(root), trustFile(root), fixedPath(root)]) rmSync(file, { force: true });
   if (kept) writeThrough(recordFile(root), `${JSON.stringify({ ...kept, hooks: {} }, null, 2)}\n`);
 }
+const takenOutFile = (root: string): string => join(root, 'codex-taken-out');
+export const takenOut = (root: string): boolean => existsSync(takenOutFile(root));
+export const setTakenOut = (root: string, out: boolean): void => (out ? writeFileSync(takenOutFile(root), '') : rmSync(takenOutFile(root), { force: true }));
 /** Where a session's rollouts may sit: the default home, and the one setup wrote in. */
 export function sessionHomes(root: string): string[] {
   const set = readJson(recordFile(root))?.home;

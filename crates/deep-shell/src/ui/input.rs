@@ -206,10 +206,6 @@ impl<const MULTI_LINE: bool> FieldState<MULTI_LINE> {
         self.select_everything(cx);
     }
 
-    pub fn move_to_start(&mut self, cx: &mut Context<Self>) {
-        self.move_to(0, false, cx);
-    }
-
     pub fn focus(&self, window: &mut Window, cx: &mut Context<Self>) {
         window.focus(&self.focus, cx);
     }

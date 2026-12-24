@@ -246,7 +246,7 @@ fn service_gone() -> bool {
 
 fn sets_up_again(root: &Path, service_gone: bool) -> bool {
     let setup = |how: &str| root.join(format!("setup-{how}.json")).exists();
-    service_gone && (setup("finished") || setup("stopped"))
+    setup("stopped") || (service_gone && setup("finished"))
 }
 
 fn set_up_stopped() -> Option<String> {
@@ -336,11 +336,17 @@ fn drawn_again_after(work: fn(), cx: &mut App) {
     cx.refresh_windows();
 }
 
+pub fn busy() -> bool {
+    STATE
+        .lock()
+        .is_ok_and(|state| state.updating || state.restarting)
+}
+
 fn press_update(cx: &mut App) {
-    let Ok(mut state) = STATE.lock() else { return };
-    if state.updating || state.restarting {
+    if crate::setup::busy() {
         return;
     }
+    let Ok(mut state) = STATE.lock() else { return };
     state.updating = true;
     state.updated = Some(copy::text("hub_down.updating").to_owned());
     drop(state);
@@ -353,10 +359,10 @@ pub fn press(cx: &mut App) {
         opened::settings(cx, "login_items");
         return;
     }
-    let Ok(mut state) = STATE.lock() else { return };
-    if state.updating || state.restarting {
+    if crate::setup::busy() {
         return;
     }
+    let Ok(mut state) = STATE.lock() else { return };
     state.restarting = true;
     state.note = None;
     drop(state);
@@ -393,18 +399,14 @@ fn section(chrome: &chrome::Chrome) -> AnyElement {
             })
         })
         .or_else(|| planted("stopped-hub-says-update").then_some(Older::Hub));
-    let (first, note, updated, busy) = STATE
+    let busy = crate::setup::busy();
+    let (first, note, updated) = STATE
         .lock()
         .map(|mut s| {
             if older != Some(Older::Hub) && !s.updating {
                 s.updated = None;
             }
-            (
-                s.first.clone(),
-                s.note.clone(),
-                s.updated.clone(),
-                s.updating || s.restarting,
-            )
+            (s.first.clone(), s.note.clone(), s.updated.clone())
         })
         .unwrap_or_default();
     let first = first.filter(|_| !planted("hub-down-restart-only"));
@@ -563,11 +565,11 @@ mod tests {
         let [finished, stopped] =
             ["finished", "stopped"].map(|how| home.join(format!("setup-{how}.json")));
         std::fs::rename(finished, stopped).unwrap();
-        let stopped = sets_up_again(&home, true);
+        let stopped = [true, false].map(|gone| sets_up_again(&home, gone));
         let _ = std::fs::remove_dir_all(&home);
         assert_eq!(
-            [taken_out, service_gone, service_there, stopped],
-            [false, true, false, true]
+            ([taken_out, service_gone, service_there], stopped),
+            ([false, true, false], [true, true])
         );
     }
 }

@@ -8,14 +8,14 @@ const MARK = ',"late":true}';
 let late = new Set<string>();
 let homes = new Map<string, FSWatcher>();
 
+const textOf = (file: string): string => { try { return readFileSync(file, 'utf8'); } catch { return ''; } };
+
 function read(tmp: string): void {
   const logs = join(tmp, 'agents', 'log');
   for (const file of existsSync(logs) ? readdirSync(logs) : []) {
-    for (const [, id] of readFileSync(join(logs, file), 'utf8').matchAll(/deep-hook: (?:spooled|could not spool) (\w+)/g)) late.add(id!);
+    for (const [, id] of textOf(join(logs, file)).matchAll(/deep-hook: (?:spooled|could not spool) (\w+)/g)) late.add(id!);
   }
-  let text = '';
-  try { text = readFileSync(join(tmp, 'h', '.deepbuild', 'spool', 'spool.jsonl'), 'utf8'); } catch { return; }
-  for (const line of text.split('\n')) {
+  for (const line of textOf(join(tmp, 'h', '.deepbuild', 'spool', 'spool.jsonl')).split('\n')) {
     if (!line.endsWith(MARK)) continue;
     try {
       const request = JSON.parse(line) as { event?: unknown; id?: unknown };

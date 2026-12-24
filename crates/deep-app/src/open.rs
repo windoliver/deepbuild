@@ -34,8 +34,7 @@ pub struct Selection {
     opens: bool,
     /// When the address shown was opened, by the views' clock.
     opened_at: u64,
-    held: Option<Address>,
-    clicked: Option<String>,
+    waits: Option<String>,
     found_lines: std::collections::HashMap<String, String>,
 }
 
@@ -108,6 +107,7 @@ pub fn set_shell(regions: &Entity<Regions>, window: AnyWindowHandle, cx: &mut Ap
     selection.window = Some(window);
     selection.shown = Shown::default();
     selection.shows += 1;
+    selection.waits = None;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -145,9 +145,11 @@ pub fn through(door: Door, reopen: &dyn Fn(&mut App), cx: &mut App) {
         reopen(cx);
     }
     if door == Door::Count && !crate::setup::needed() {
-        let first = asked_first();
-        if current(cx) != first {
-            open_first_of(first, cx);
+        views::show_page_region(true, cx);
+        let needs_you = Address::page("needs-you");
+        let first = first_of(&needs_you).unwrap_or(needs_you);
+        if current(cx).as_ref() != Some(&first) {
+            let _ = arrive(&first.to_string(), cx);
         }
     }
 }
@@ -337,10 +339,12 @@ fn opens_first(address: &Address) -> bool {
 }
 
 pub(crate) fn first_of(address: &Address) -> Option<Address> {
-    match address.id.as_str() {
-        "needs-you" if opens_first(address) => asked_first(),
-        "home" if opens_first(address) => opening(),
-        _ => None,
+    if !record_is_read() || !opens_first(address) {
+        None
+    } else if address.id == "home" {
+        opening()
+    } else {
+        asked_first()
     }
 }
 
@@ -673,12 +677,10 @@ fn push(address: Address, cx: &mut App) {
 /// Opens `address`: shows its page, and it becomes the last address you opened. What the window shows: the address in
 /// full, or what became of the one asked for.
 pub fn open(address: &Address, window: &mut Window, cx: &mut App) -> Result<String, String> {
-    let first = first_of(address);
-    let ask = first.as_ref().unwrap_or(address).place == Place::Ask;
-    let held = ask && !record::folded();
-    selection(cx).clicked = None;
-    selection(cx).held = held.then(|| address.clone());
-    if held {
+    let recorded = matches!(address.place, Place::Ask | Place::Session) || opens_first(address);
+    let waits = recorded && !record_is_read();
+    selection(cx).waits = waits.then(|| address.to_string());
+    if waits {
         return Ok(address.to_string());
     }
     // Something was opened: the window no longer opens on its own (#1461). What you open shows in a narrow window,
@@ -715,13 +717,6 @@ pub fn link(url: &str, cx: &mut App) -> Result<String, String> {
     if !url.starts_with(crate::address::SCHEME) {
         return Err(no_match(url));
     }
-    let recorded = |address: Address| {
-        matches!(address.place, Place::Ask | Place::Session) || opens_first(&address)
-    };
-    if !record_is_read() && url.trim().parse().is_ok_and(recorded) {
-        click(url, cx);
-        return Ok(url.to_owned());
-    }
     arrive(url, cx)
 }
 
@@ -732,30 +727,28 @@ pub fn clicked_link(url: &str, reopen: &dyn Fn(&mut App), cx: &mut App) {
 
 pub fn notification(tag: &str, reopen: &dyn Fn(&mut App), cx: &mut App) {
     through(Door::Launch, reopen, cx);
-    click(tag, cx);
-    open_clicked(cx);
-}
-
-fn click(what: &str, cx: &mut App) {
-    selection(cx).held = None;
-    selection(cx).clicked = Some(what.to_owned());
+    selection(cx).waits = Some(tag.to_owned());
+    open_waiting(cx);
 }
 
 fn record_is_read() -> bool {
     record::read_yet() && record::folded()
 }
 
-fn open_clicked(cx: &mut App) {
+fn open_waiting(cx: &mut App) {
     if !record_is_read() {
         return;
     }
-    let Some(tag) = selection(cx).clicked.take() else {
+    let selection = selection(cx);
+    let (Some(waits), Some(window)) = (selection.waits.take(), selection.window) else {
         return;
     };
-    if tag.starts_with(crate::address::SCHEME) {
-        let _ = arrive(&tag, cx);
-        return;
-    }
+    selection.opens = false;
+    let address = waits.parse().unwrap_or_else(|()| notified(&waits));
+    let _ = window.update(cx, |_, window, cx| open(&address, window, cx));
+}
+
+fn notified(tag: &str) -> Address {
     let of_it = |ask: &str| crate::actions::ask_session(ask) == tag;
     let mut delivered = crate::notify::reach().delivered.into_iter();
     let asked = delivered.find(|ask| of_it(ask)).or_else(|| {
@@ -763,12 +756,11 @@ fn open_clicked(cx: &mut App) {
         asks.max_by_key(|ask| (ask.status != "later", ask.handle.clone()))
             .map(|ask| ask.handle)
     });
-    let address = match asked {
+    match asked {
         Some(ask) => Address::ask(&ask),
         None if tag.starts_with("ask:") => Address::page("home"),
-        None => Address::session(&tag),
-    };
-    let _ = arrive(&address.to_string(), cx);
+        None => Address::session(tag),
+    }
 }
 
 /// The planted row click (#1460): its session's page shown by setting the selection, without `open`.
@@ -819,6 +811,7 @@ fn resolves(address: &Address) -> bool {
 /// ⌘[ and ⌘]: the address opened before or after this one, among those that still resolve; the rest leave.
 pub fn walk(back: bool, window: &mut Window, cx: &mut App) {
     let selection = selection(cx);
+    selection.waits = None;
     let (mut kept, mut before, mut here) = (Vec::new(), 0, false);
     for (index, address) in selection.opened.iter().enumerate() {
         if !resolves(address) {
@@ -895,8 +888,7 @@ pub fn open_first(window: &mut Window, cx: &mut App) {
     if crate::setup::needed() || crate::plain::planted("stays-on-first-launch") {
         return show_page(Kind::Welcome, "welcome", window, cx);
     }
-    let waits = selection(cx).clicked.is_some() || selection(cx).held.is_some();
-    if !record::read_yet() || waits {
+    if !record_is_read() {
         return show_page(Kind::Home, "home", window, cx);
     }
     match opening() {
@@ -929,14 +921,10 @@ fn show_page(kind: Kind, name: &str, window: &mut Window, cx: &mut App) {
 
 /// The ask shown closed (#1461): the next open ask opens, else what the window opens on, and no row moves.
 pub fn next(cx: &mut App) {
-    open_first_of(opening(), cx);
-}
-
-fn open_first_of(first: Option<Address>, cx: &mut App) {
     let Some(window) = selection(cx).window else {
         return;
     };
-    let _ = window.update(cx, |_, window, cx| open_or_home(first, window, cx));
+    let _ = window.update(cx, |_, window, cx| open_or_home(opening(), window, cx));
 }
 
 pub fn focus_list(cx: &mut App) {
@@ -957,14 +945,11 @@ thread_local! {
 /// Time passed (#1461): the window opens where it opens once the record is read, or once Set up finished; and the row
 /// whose page has been open a second while you're present reads as read.
 pub fn tick(now: u64, cx: &mut App) {
-    open_clicked(cx);
+    open_waiting(cx);
     let Some(window) = selection(cx).window else {
         return;
     };
     let _ = window.update(cx, |_, window, cx| {
-        if let Some(held) = selection(cx).held.take() {
-            let _ = open(&held, window, cx);
-        }
         open_first(window, cx);
         let opened_at = selection(cx).opened_at;
         let unread = |row: &str| {

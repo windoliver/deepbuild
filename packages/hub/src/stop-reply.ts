@@ -208,10 +208,13 @@ export class StopReply {
     const judging = this.options.judging();
     const failures: string[] = [];
     for (const claim of claims) {
-      const lane = await judging.laneOf(claim, until, !noWake(meta.agent), told);
+      const said = new Set(told);
+      const lane = await judging.laneOf(claim, until, !noWake(meta.agent), said);
       const back = await judging.stallGate(meta, claim, lane?.sendBack).catch(() => lane?.sendBack);
-      if (back) failures.push(back);
-      else await judging.late.follow(meta.session, claim, lane?.unjudged);
+      if (back) {
+        failures.push(back);
+        for (const check of said) told.add(check);
+      } else await judging.late.follow(meta.session, claim, lane?.unjudged);
     }
     return failures.join('\n\n') || undefined;
   }

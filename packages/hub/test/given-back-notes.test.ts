@@ -8,7 +8,7 @@ import type { Draft } from '../src/wire.js';
 
 type AnswerDeliveryOptions = ConstructorParameters<typeof AnswerDelivery>[0];
 
-function delivery(raw: (query: string) => Promise<unknown[]> = async () => [], live = new Map([['s1', {}]])) {
+function delivery(raw: (query: string, values?: readonly string[]) => Promise<unknown[]> = async () => [], live = new Map([['s1', {}]])) {
   const options = {
     settings: { held: [] },
     services: { now: () => Date.UTC(2026, 10, 23, 12), record: { raw } },
@@ -43,7 +43,7 @@ it('words to an agent DeepBuild only watches wait for its next prompt, also for 
   const record = await openRecord({ path: join(dir, 'ledger.db'), now: Date.now });
   try {
     const watched = (on: boolean) => record.append({ writer: 'core', actor: 'you', scope: 'you', session: 's1', agent: 'claude-code' }, { v: 1, id: ulid(Date.now()), kind: 'holds.watch', subject: 'session:s1', ts: Date.now(), data: { cause: 'version', on, version: '9.9.9' } });
-    const waits = async (request: string) => (await delivery((query) => record.raw(query), new Map([['s1', { agent: 'claude-code', state: 'working' }]])).note({ session: 's1', text: 'Round to cents.', request })).waits;
+    const waits = async (request: string) => (await delivery((query, values) => record.raw(query, values), new Map([['s1', { agent: 'claude-code', state: 'working' }]])).note({ session: 's1', text: 'Round to cents.', request })).waits;
     await watched(true);
     expect(await waits('r1')).toBe('next_prompt');
     await watched(false);

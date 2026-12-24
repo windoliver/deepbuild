@@ -13,7 +13,7 @@ import { ulid } from '@deepbuild/record';
 import { HOLD_MAX_MS, HOLD_MS, yourHoldMs } from '@deepbuild/asks';
 import type { Plant } from './plant.js';
 import { installedCodex, recordedHome } from './codex-settings.js';
-import { codexKeeps, editConfig, removeCodex } from './setup.js';
+import { codexKeeps, editConfig, takeOutOfCodex } from './setup.js';
 
 type Obj = Record<string, unknown>;
 const sha = (bytes: Buffer | string): string => createHash('sha256').update(bytes).digest('hex');
@@ -285,7 +285,7 @@ export class Box {
     this.write('moved.json', moved);
   }
   private async carry(c: Change, ask: string): Promise<void> {
-    if (c.kind === 'agent') removeCodex(this.o.root);
+    if (c.kind === 'agent') takeOutOfCodex(this.o.root);
     // The change is made to the revision you approved before the file is written (#3466): the approval counts, and the file is yours to commit.
     else if (c.kind === 'spec') { const text = this.specWithout(c); if (text !== undefined) { await this.o.approved(c.root, (approved) => without(approved, c.check), ask); writeFileSync(join(c.root, SPEC), text); } }
     else if (c.kind === 'sounds') editConfig(this.o.root, (config) => { config.sounds = c.on; });

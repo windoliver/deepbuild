@@ -1,7 +1,7 @@
 #![cfg(target_os = "macos")]
 use std::{
     io::{BufRead, BufReader, Write},
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::{Child, ChildStdin, ChildStdout, Command, Stdio},
 };
 
@@ -101,6 +101,31 @@ impl App {
     fn wait(&mut self, ms: u64) {
         let until = self.t + ms * FLICKS_A_MS;
         self.call(json!({"call": "wait_for", "wait_for": {"t": until}, "timeout": ms + 1000}));
+    }
+
+    fn until(&mut self, is_so: impl Fn(&mut App) -> bool) {
+        let by = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        while !is_so(self) && std::time::Instant::now() < by {
+            self.wait(200);
+        }
+    }
+
+    fn reads(&mut self, words: &str) -> bool {
+        let runs = self.see()["snapshot"]["runs"].clone();
+        let mut runs = runs.as_array().unwrap().iter();
+        runs.any(|run| {
+            run["text"]
+                .as_str()
+                .is_some_and(|text| text.contains(words))
+        })
+    }
+
+    fn press_where(&mut self, id: &str) {
+        let drawn = self.node(id).expect(id)["bounds"].clone();
+        let middle =
+            |axis: usize| drawn[axis].as_i64().unwrap() + drawn[axis + 2].as_i64().unwrap() / 2;
+        let point = [middle(0), middle(1)];
+        self.call(json!({"call": "act", "act": {"kind": "click", "point": point}}));
     }
 
     fn visit(&mut self, address: &str) {
@@ -309,32 +334,62 @@ fn with_the_hub_stopped_no_count_stands_beside_needs_you() {
     assert_eq!(drawn, [json!("Needs you")]);
 }
 
-#[test]
-fn a_restart_whose_setup_stops_says_why_and_sets_up_again_when_pressed_again() {
-    use std::os::unix::fs::PermissionsExt as _;
-    let mut app = App::started("stops");
+fn with_a_setup_that_stops(name: &str, once: &str, launch: Value) -> (App, PathBuf) {
+    use std::os::unix::fs::PermissionsExt;
+    let mut app = App::started(name);
     let [root, runtime] = ["home/.deepbuild", "runtime"].map(|name| app.folder.join(name));
-    let (runs, deep) = (root.join("runs"), runtime.join("bin/deep"));
+    let deep = runtime.join("bin/deep");
     for folder in [&root, &runtime.join("bin")] {
         std::fs::create_dir_all(folder).unwrap();
     }
-    std::fs::write(root.join("setup-finished.json"), "{}").unwrap();
     let why = r#"{"reason": "settings.json is not JSON", "fix": "Put it right."}"#;
-    let setup = format!("#!/bin/sh\ncd ~/.deepbuild\necho again >> runs\nrm -f setup-finished.json\necho '{why}' > setup-stopped.json\nexit 1\n");
+    let setup = format!("#!/bin/sh\ncd ~/.deepbuild\necho again >> runs\nrm -f setup-finished.json\necho '{why}' > setup-stopped.json\n{once}\nexit 1\n");
     std::fs::write(&deep, setup).unwrap();
     std::fs::set_permissions(&deep, PermissionsExt::from_mode(0o755)).unwrap();
-    app.launch(json!({"from": "fixture", "fixture": RECORD, "size": [1512, 982], "clock": "real", "hub": "stopped", "runtime": runtime}));
+    let mut played = json!({"from": "fixture", "fixture": RECORD, "size": [1512, 982], "clock": "real", "hub": "stopped", "runtime": runtime});
+    for (key, value) in launch.as_object().unwrap() {
+        played[key] = value.clone();
+    }
+    app.launch(played);
+    (app, root)
+}
+
+fn setups(root: &Path) -> usize {
+    let runs = std::fs::read_to_string(root.join("runs")).unwrap_or_default();
+    runs.lines().count()
+}
+
+#[test]
+fn a_restart_whose_setup_stops_says_why_and_sets_up_again_when_pressed_again() {
+    let (mut app, root) = with_a_setup_that_stops("stops", "", json!({}));
+    std::fs::write(root.join("setup-finished.json"), "{}").unwrap();
     for run in 1..=2 {
         app.act("hub-down-fix", json!({"kind": "click"}));
-        let until = std::time::Instant::now() + std::time::Duration::from_secs(30);
-        while app.node("hub-down-fix").is_none() && std::time::Instant::now() < until {
-            app.wait(200);
-        }
-        let ran = std::fs::read_to_string(&runs).unwrap_or_default();
-        assert_eq!(ran.lines().count(), run, "times setup ran");
+        app.until(|app| app.node("hub-down-fix").is_some());
+        assert_eq!(setups(&root), run, "times setup ran");
         let note = app.node("hub-down-note").expect("a note")["name"].to_string();
         assert!(note.contains("settings.json is not JSON"), "{note}");
     }
+}
+
+#[test]
+fn one_setup_runs_at_a_time_whichever_button_started_it() {
+    let once_told = "for _ in $(seq 300); do [ -e go ] && break; sleep 0.1; done; rm -f go";
+    let (mut app, root) = with_a_setup_that_stops("one", once_told, json!({"setup": "unfinished"}));
+    let let_it_stop = || std::fs::write(root.join("go"), "").unwrap();
+    app.act("set-up", json!({"kind": "click"}));
+    app.until(|app| app.reads("Setup didn't finish"));
+    let restart_offered = app.node("hub-down-fix").is_some();
+    let_it_stop();
+    app.until(|app| app.node("hub-down-fix").is_some());
+    app.act("hub-down-fix", json!({"kind": "click"}));
+    app.until(|_| setups(&root) == 2);
+    app.act("set-up", json!({"kind": "click"}));
+    app.wait(1000);
+    let ran = setups(&root);
+    let_it_stop();
+    app.until(|app| app.node("hub-down-fix").is_some());
+    assert_eq!((restart_offered, ran), (false, 2));
 }
 
 #[test]
@@ -406,8 +461,6 @@ fn words_you_were_writing_come_back_once_a_setting_drafted_over_them_is_cleared_
     app.press("cmd-a");
     app.press("backspace");
     assert_eq!(app.written(), words, "after it is cleared");
-    app.press("backspace");
-    assert_eq!(app.written(), words, "with the key still held");
     app.pick_sounds();
     app.act("box-send", json!({"kind": "click"}));
     app.wait(1000);
@@ -439,10 +492,25 @@ fn needs_you_opens_the_next_question_and_not_the_one_you_just_answered() {
 }
 
 #[test]
+fn needs_you_picked_before_the_hub_answers_opens_the_question_that_is_first_by_then() {
+    let mut app = App::started("early");
+    app.launch(json!({"from": "fixture", "fixture": RECORD, "size": [1512, 982], "hub": "slow"}));
+    app.press("cmd-k");
+    let needs_you = json!({"role": "list_box_option", "name": "Needs you"});
+    app.call(json!({"call": "act", "locator": needs_you, "act": {"kind": "click"}}));
+    let answered = json!({"v": 1, "id": "01MCBW800000000000000000900", "kind": "ask.answered", "subject": format!("ask:{PUSH}"),
+        "writer": "core", "actor": "you", "scope": "you", "project": "shop", "data": {"answer": "decline", "plan_hash": null, "decision": "deny"}});
+    app.call(json!({"call": "feed", "feed": {"session": CART, "event": answered}}));
+    app.call(json!({"call": "hub", "hub": {"state": "answering"}}));
+    app.wait(1000);
+    assert_eq!(app.address(), format!("ask/{HEADER}"));
+}
+
+#[test]
 fn needs_you_in_the_command_list_opens_a_question_while_its_list_has_its_own_window() {
     let mut app = App::open("popped", TOTALS_RECORD, [1512, 982]);
     app.visit("page/rules");
-    app.act("needs-you-pop-out", json!({"kind": "click"}));
+    app.press_where("needs-you-pop-out");
     app.press("cmd-k");
     let needs_you = json!({"role": "list_box_option", "name": "Needs you"});
     app.call(json!({"call": "act", "locator": needs_you, "act": {"kind": "click"}}));

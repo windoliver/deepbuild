@@ -14,7 +14,7 @@ type GateAction = { kind: 'budget.issue'; scope: { kind: 'issue'; ref: string };
   | { kind: 'switch.off'; repo: string; name: string; deployed: string; task: string; issue: number };
 export const ownReading = (e: string): string => `(${e}.writer = 'core' AND (json_extract(${e}.data, '$.default') IN ('${KEEP_BOTH}', 'stand', 'drop') OR json_extract(${e}.data, '$.options[0].id') = 'checked' OR json_extract(${e}.data, '$.action.kind') = 'switch.off') AND json_extract(${e}.data, '$.subject.point') IS NULL) IS TRUE`;
 export const BESIDE_THE_WORK = `EXISTS (SELECT 1 FROM events e WHERE e.id = asks.id AND e.writer = 'core' AND (${ownReading('e')}
-  OR (json_extract(e.data, '$.action.kind') = 'claim.stalled' AND json_extract(e.data, '$.action.task') IS NOT (SELECT c.subject_ref FROM claims c WHERE c.session_id = asks.session_id ORDER BY c.created DESC LIMIT 1))))`;
+  OR (json_extract(e.data, '$.action.kind') = 'claim.stalled' AND json_extract(e.data, '$.action.task') IS NOT (SELECT c.subject_ref FROM claims c JOIN events m ON m.id = c.id WHERE c.session_id = asks.session_id ORDER BY m.log_pos DESC LIMIT 1))))`;
 export const UNHEARD = "('unanswerable', 'moot')";
 const VERDICT_WAIT_MS = 5_000;
 export interface GateAsk { ask: string; action: GateAction; session: string; agent: string; status: string; answer: string | null }

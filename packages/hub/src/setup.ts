@@ -21,7 +21,7 @@ import { keepOriginal, noteWritten, putBack, saveRecord, setupRecord, strictObje
 import { stopAsYou } from './authority.js';
 import { Confirmer } from './confirm.js';
 import { claudeCommand, claudeJson, claudeSettings, installedRecord, longestDeadline, ourGroups, relations, withHooks, withoutOurs, writeJson } from './claude-settings.js';
-import { codexConfig, codexHooks, codexRelations, fixedHook, forgetEntries, holdsServer, recordedHome, recordedServer, recordEntries, withEntries, withoutEntries, withoutServer, withServer } from './codex-settings.js';
+import { codexConfig, codexHooks, codexRelations, fixedHook, forgetEntries, holdsServer, recordedHome, recordedServer, recordEntries, setTakenOut, takenOut, withEntries, withoutEntries, withoutServer, withServer } from './codex-settings.js';
 import { call, withPrompt } from './client.js';
 import { installShipped } from './installer.js';
 import { takeLock } from './lock.js';
@@ -94,6 +94,8 @@ async function install(cli: string, quiet = false): Promise<Said> {
   const root = installedRoot();
   mkdirSync(root, { recursive: true, mode: 0o700 });
   rmSync(finishedFile(root), { force: true });
+  const codexStaysOut = takenOut(root) && !process.stdin.isTTY;
+  setTakenOut(root, codexStaysOut);
   const done: Row[] = [];
   const later: string[] = [];
   const tell = (text: string) => { if (quiet) later.push(text); else process.stderr.write(text); };
@@ -116,7 +118,8 @@ async function install(cli: string, quiet = false): Promise<Said> {
     }
   }
   // Only the press installs an agent (#1349): the first `deep` command never runs the install row.
-  const rows = plannedRows().filter((r) => !(quiet && r.step === 'install'));
+  const rows = plannedRows().filter((r) => !(quiet && r.step === 'install') && !(codexStaysOut && key(r) === 'hooks:codex'));
+  if (codexStaysOut) tell('Codex was left out of setup: you took DeepBuild out of it. Run deep setup in a terminal to add it again.\n');
   const record = setupRecord(root);
   try {
     // Set up from the app's runtime folder (#1349), that folder becomes a version first, so every entry below names
@@ -485,6 +488,7 @@ function takeAllOut(root: string): number {
   if (!left[settingsFile]) rmSync(installedRecord(root), { force: true });
   rmSync(finishedFile(root), { force: true });
   rmSync(stoppedFile(root), { force: true });
+  setTakenOut(root, false);
   for (const note of notes) console.log(note);
   const from = undone.length ? `DeepBuild is removed from ${new Intl.ListFormat('en-GB').format(undone)}, and the` : 'The';
   const asTheyWere = undone.length && !notes.length && !edits.length && !again.length ? '; your settings are as they were' : '';
@@ -512,6 +516,10 @@ export function removeCodex(root: string, record = setupRecord(root), undone: st
   if (!left[hooks]) forgetEntries(root, Boolean(left[config]));
   if (wrote.length && !wrote.some((file) => left[file])) undone.push('Codex');
   return notes;
+}
+export function takeOutOfCodex(root: string): void {
+  removeCodex(root);
+  setTakenOut(root, true);
 }
 export function codexKeeps(root: string): string | undefined {
   const [hooks, config] = ['hooks.json', 'config.toml'].map((name) => join(recordedHome(root), name)) as [string, string];
