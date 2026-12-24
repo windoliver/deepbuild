@@ -111,8 +111,9 @@ pub(crate) fn onto(
 
 pub fn drawn(scene: &Scene) -> Option<Scene> {
     let dented = |s: &Solid| s.dent.is_some();
-    let layers = scene.layers.iter().chain(scene.sources.iter().flatten());
-    if !layers.flat_map(|l| &l.solids).any(dented) {
+    let sources = scene.sources.iter().flat_map(|s| s.iter());
+    let mut layers = scene.layers.iter().chain(sources);
+    if !layers.any(|l| l.solids.iter().any(dented)) {
         return None;
     }
     let mut out = scene.clone();
