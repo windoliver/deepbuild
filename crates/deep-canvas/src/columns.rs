@@ -348,17 +348,30 @@ impl Canonical for Mapped {
     }
 }
 
-/// `column`, an array column [`view`] baked, as a frame at `t` maps it, or `None` where it isn't
-/// one. From `last`, the same column at an earlier step of this session, only the rows the
-/// steps since handed over (and a linear array's rows in the last two steps' ranges) map again;
-/// without it, or from a later step (a seek back), every row does. `wraps`: the planted
-/// narrowing.
-pub fn map(column: &Value, t: i64, last: Option<&Mapped>, wraps: bool) -> Option<Mapped> {
-    let mut read = Read::of(column, column["type"].as_str()?)?;
+/// `column`, reading `array`, as a frame at `t` maps it, or `None` where it can't. From `last`,
+/// the same column at an earlier step of this session, only the rows the steps since handed over
+/// (and a linear array's rows in the last two steps' ranges) map again; without it, or from a
+/// later step (a seek back), every row does. `wraps`: the planted narrowing.
+pub fn map(
+    column: &Value,
+    array: &Value,
+    t: i64,
+    last: Option<&Mapped>,
+    wraps: bool,
+) -> Option<Mapped> {
+    let mut read = Read::of(column, array["type"].as_str()?)?;
     if wraps {
         read = read.wrapping();
     }
-    mapped(&read, column, t, last)
+    mapped(&read, array, t, last)
+}
+
+pub fn array_of<'a>(arrays: Option<&'a Value>, column: &'a Value) -> Option<&'a Value> {
+    column.get("every")?;
+    match column.get("steps") {
+        Some(_) => Some(column),
+        None => arrays?.get(column.get("array")?.as_str()?),
+    }
 }
 
 /// #537: [`map`] for a reader that holds its baked `array` apart from how it reads it (`read`),
@@ -413,7 +426,22 @@ fn fold<S: Steps + ?Sized>(
     let per = if read.whole { w } else { 1 };
     let every = every.max(1);
     let k = t.div_euclid(every);
-    let at = |step: i64| (0..array.steps()).find(|i| array.step(*i) == Some(step));
+    let through = |step: i64| {
+        let (mut low, mut high) = (0, array.steps());
+        while low < high {
+            let middle = (low + high) / 2;
+            if array.step(middle).is_some_and(|s| s <= step) {
+                low = middle + 1;
+            } else {
+                high = middle;
+            }
+        }
+        low
+    };
+    let at = |step: i64| {
+        let i = through(step).checked_sub(1)?;
+        (array.step(i) == Some(step)).then_some(i)
+    };
     let room = if linear { n * w } else { 0 };
     let from =
         (kept && m.step <= k && m.raw.len() == n * w && m.before.len() == room).then_some(m.step);
@@ -445,11 +473,8 @@ fn fold<S: Steps + ?Sized>(
             m.marks.fill(REMAP);
         }
     }
-    for i in 0..array.steps() {
-        let Some(step) = array
-            .step(i)
-            .filter(|s| *s <= k && from.is_none_or(|f| *s > f))
-        else {
+    for i in from.map_or(0, through)..through(k) {
+        let Some(step) = array.step(i) else {
             continue;
         };
         let mut handed = 0;
@@ -615,9 +640,9 @@ pub fn data_of(m: &Mapped) -> String {
 
 /// Every step at which a row of `column` (baked) begins to hide, by the rule alone, with its
 /// value: `(step, row, value)`.
-fn excursions_of(column: &Value) -> Vec<(i64, usize, f64)> {
-    match Read::of(column, column["type"].as_str().unwrap_or_default()) {
-        Some(read) => excursions(&read, column),
+fn excursions_of(column: &Value, array: &Value) -> Vec<(i64, usize, f64)> {
+    match Read::of(column, array["type"].as_str().unwrap_or_default()) {
+        Some(read) => excursions(&read, array),
         None => Vec::new(),
     }
 }
@@ -644,17 +669,13 @@ pub fn excursions_by(
     let mut raw = vec![0.0; n * w];
     let mut hidden = vec![false; n];
     let mut out = Vec::new();
-    let steps = array["steps"].as_array().cloned().unwrap_or_default();
+    let steps = array["steps"].as_array().map_or(&[][..], Vec::as_slice);
     // Every row is read at step 0, whether or not step 0 wrote it; after it, the rows a step wrote.
     let mut checks = Vec::new();
     if steps.first().and_then(|s| s["step"].as_i64()) != Some(0) {
-        checks.push((0, Value::Null));
+        checks.push((0, &Value::Null));
     }
-    checks.extend(
-        steps
-            .into_iter()
-            .map(|s| (s["step"].as_i64().unwrap_or(0), s)),
-    );
+    checks.extend(steps.iter().map(|s| (s["step"].as_i64().unwrap_or(0), s)));
     for (step, s) in checks {
         let mut touched = BTreeSet::new();
         for run in s["values"].as_array().into_iter().flatten() {
@@ -683,16 +704,68 @@ pub fn excursions_by(
     out
 }
 
+pub fn begun_at(
+    array: &Value,
+    t: i64,
+    hiding: impl Fn(&[f64]) -> Option<f64>,
+) -> Vec<(i64, usize, f64)> {
+    let (Some(n), Some(w)) = (
+        array["count"].as_u64(),
+        array["type"].as_str().and_then(width),
+    ) else {
+        return Vec::new();
+    };
+    let n = n as usize;
+    let k = t.div_euclid(array["every"].as_i64().unwrap_or(1).max(1));
+    let steps = array["steps"].as_array().map_or(&[][..], Vec::as_slice);
+    let step = |s: &Value| s["step"].as_i64().unwrap_or(0);
+    let (before, rest) = steps.split_at(steps.partition_point(|s| step(s) < k));
+    let own = &rest[..rest.partition_point(|s| step(s) == k)];
+    let hides = |steps: &[Value], row: usize| {
+        let mut element = vec![0.0; w];
+        let runs = steps.iter().rev().filter_map(|s| s["values"].as_array());
+        let written = runs.flat_map(|r| r.iter().rev()).find_map(|run| {
+            let start = run[0].as_u64().unwrap_or(0) as usize;
+            run[1].get(row.checked_sub(start)?)
+        });
+        if let Some(v) = written {
+            numbers(v, &mut element);
+        }
+        hiding(&element)
+    };
+    let mut rows = BTreeSet::new();
+    if k == 0 {
+        rows.extend(0..n);
+    }
+    for run in own.iter().filter_map(|s| s["values"].as_array()).flatten() {
+        let start = run[0].as_u64().unwrap_or(0) as usize;
+        let count = run[1].as_array().map_or(0, Vec::len);
+        rows.extend(start.min(n)..(start + count).min(n));
+    }
+    rows.into_iter()
+        .filter_map(|row| Some((k, row, hides(own, row)?)))
+        .filter(|(_, row, _)| k == 0 || hides(before, *row).is_none())
+        .collect()
+}
+
 /// Every mark set column of `doc` that reads a column source, resolved through `entries` (the
 /// build's `column.source@1`) and narrowed at the frame's time `t`: written in place as the
 /// narrowed values with the rows it hides (`hide`), and the issues the view raised. A column that
-/// reads an array also keeps what [`map`] folds at each frame, and its set takes the array's
-/// count as `n`.
+/// reads an array takes its type and step length too, and its set the array's count as `n`.
 pub fn view(doc: &mut Value, entries: &[SealedEntry], t: i64) -> Vec<Issue> {
     let mut issues = placements_raised(doc, entries, None);
+    let arrays = doc.get_mut("arrays").map_or(Value::Null, Value::take);
+    issues.extend(columns_read(doc, &arrays, entries, t));
+    if let Some(lent) = doc.get_mut("arrays") {
+        *lent = arrays;
+    }
+    issues
+}
+
+fn columns_read(doc: &mut Value, arrays: &Value, entries: &[SealedEntry], t: i64) -> Vec<Issue> {
+    let mut issues = Vec::new();
     // A source column's step is a 60 fps frame: 11,760,000 flicks.
     let step = t.max(0) as u64 / 11_760_000;
-    let arrays = doc.get("arrays").cloned().unwrap_or(Value::Null);
     let worlds = doc.get("worlds").cloned().unwrap_or(Value::Null);
     let me = doc.get("match.me").cloned().unwrap_or(Value::Null);
     let Some(Value::Object(items)) = doc.get_mut("items") else {
@@ -709,7 +782,7 @@ pub fn view(doc: &mut Value, entries: &[SealedEntry], t: i64) -> Vec<Issue> {
             seen["me"] = me.clone();
         }
         if let Some(Value::Object(params)) = item.get_mut("params") {
-            issues.extend(arrays_of(id, params, entries, (&arrays, &worlds), t, marks));
+            issues.extend(arrays_of(id, params, entries, (arrays, &worlds), t, marks));
         }
         let Some(Value::Object(columns)) = item.pointer_mut("/params/columns") else {
             continue;
@@ -803,10 +876,12 @@ pub fn raised_at(doc: &Value, t: i64) -> Vec<Issue> {
         let readers = columns
             .map(|(n, c)| (n.as_str(), c, format!("items/{id}/params/columns/{n}")))
             .chain(alive)
-            .filter(|(_, c, _)| c.get("steps").is_some());
-        for (name, column, path) in readers {
-            let k = t.div_euclid(column["every"].as_i64().unwrap_or(1).max(1));
-            for (step, row, value) in excursions_of(column).into_iter().filter(|e| e.0 == k) {
+            .filter_map(|(n, c, path)| Some((n, c, array_of(doc.get("arrays"), c)?, path)));
+        for (name, column, array, path) in readers {
+            let Some(read) = Read::of(column, array["type"].as_str().unwrap_or_default()) else {
+                continue;
+            };
+            for (step, row, value) in begun_at(array, t, |e| read.hiding(e)) {
                 out.push(out_of_range(id, name, &path, row, value, step));
             }
         }
@@ -906,10 +981,13 @@ fn placements_raised(doc: &Value, entries: &[SealedEntry], at: Option<i64>) -> V
         let Some(baked) = baked else {
             continue;
         };
-        let k = at.map(|t| t.div_euclid(baked["every"].as_i64().unwrap_or(1).max(1)));
-        let excursions = excursions_by(baked, |e| e.iter().copied().find(|v| !v.is_finite()));
+        let unfit = |e: &[f64]| e.iter().copied().find(|v| !v.is_finite());
+        let excursions = match at {
+            Some(t) => begun_at(baked, t, unfit),
+            None => excursions_by(baked, unfit),
+        };
         for (step, row, value) in excursions {
-            if row != index || k.is_some_and(|k| k != step) {
+            if row != index {
                 continue;
             }
             let mut issue = out_of_range(&r.item, &r.field, &r.path, row, value, step);
@@ -1050,15 +1128,15 @@ fn arrays_of(
             continue;
         }
         if let Some(c) = column.as_object_mut() {
-            for k in ["type", "count", "every", "linear", "steps"] {
+            for k in ["type", "count", "every", "linear"] {
                 c.insert(k.into(), baked[k].clone());
             }
         }
         let alive = name == "alive";
-        for (step, row, value) in excursions_of(column) {
+        for (step, row, value) in excursions_of(column, baked) {
             issues.push(out_of_range(id, &name, &path, row, value, step));
         }
-        if let (Some(m), Some(c)) = (map(column, t, None, false), column.as_object_mut()) {
+        if let (Some(m), Some(c)) = (map(column, baked, t, None, false), column.as_object_mut()) {
             c.insert("dtype".into(), json!("f64"));
             c.insert("len".into(), json!(m.values.len()));
             c.insert("data".into(), json!(data_of(&m)));
@@ -1102,7 +1180,7 @@ mod tests {
     fn a_seen_column_hides_the_rows_this_copys_player_does_not_see() {
         let seen = json!({"type": "i32", "count": 4, "every": 10, "linear": false, "as": "i32",
                           "steps": [{"step": 0, "changed": [[0, 4]], "values": [[0, [3, 2, 1, 0]]]}]});
-        let m = map(&seen, 0, None, false).expect("a map");
+        let m = map(&seen, &seen, 0, None, false).expect("a map");
         let hidden = |me: Value| unseen_rows(&m, match_me(&me));
         assert_eq!(hidden(json!(1)), vec![1, 3]);
         assert_eq!(hidden(json!(2)), vec![2, 3]);
@@ -1156,9 +1234,10 @@ mod tests {
                    "steps": [{"step": 0, "changed": [[0, 200]], "values": [[0, vec![1; 200]]]},
                              {"step": 1, "changed": changed, "values": runs}]})
         };
-        let full = map(&column(changed.clone()), 10, None, false).expect("a map");
-        let before = map(&column(changed.clone()), 0, None, false).expect("a map");
-        let forward = map(&column(changed.clone()), 10, Some(&before), false).expect("a map");
+        let whole = column(changed.clone());
+        let full = map(&whole, &whole, 10, None, false).expect("a map");
+        let before = map(&whole, &whole, 0, None, false).expect("a map");
+        let forward = map(&whole, &whole, 10, Some(&before), false).expect("a map");
         assert_eq!(
             forward,
             Mapped {
@@ -1171,7 +1250,8 @@ mod tests {
             (vec![(1, 200)], vec![(1, 63 + 73)])
         );
         changed.pop();
-        let dropped = map(&column(changed), 10, Some(&before), false).expect("a map");
+        let short = column(changed);
+        let dropped = map(&short, &short, 10, Some(&before), false).expect("a map");
         assert_eq!((dropped.values[198], full.values[198]), (1.0, 7.0));
     }
 
@@ -1182,10 +1262,10 @@ mod tests {
     fn a_linear_row_blends_one_step_late() {
         let column = json!({"type": "f64", "count": 1, "every": 10, "linear": true, "as": "f64",
             "steps": [{"step": 1, "changed": [[0, 1]], "values": [[0, [8.0]]]}]});
-        let at = |t: i64| map(&column, t, None, false).expect("a map").values[0];
+        let at = |t: i64| map(&column, &column, t, None, false).expect("a map").values[0];
         assert_eq!((at(10), at(15), at(20)), (0.0, 4.0, 8.0));
-        let mid = map(&column, 15, None, false).expect("a map");
-        let played = map(&column, 20, Some(&mid), false).expect("a map");
+        let mid = map(&column, &column, 15, None, false).expect("a map");
+        let played = map(&column, &column, 20, Some(&mid), false).expect("a map");
         assert_eq!(played.values[0], 8.0);
     }
 
@@ -1196,11 +1276,82 @@ mod tests {
         let column = json!({"type": "f64", "count": 2, "every": 10, "linear": true, "as": "f64",
             "steps": [{"step": 0, "changed": [[0, 2]], "values": [[0, [19.9, 4.0]]]},
                       {"step": 1, "changed": [[0, 2]], "values": [[0, [0.0, 8.0]]], "cut": [[0, 1]]}]});
-        let seeked = map(&column, 15, None, false).expect("a map");
+        let seeked = map(&column, &column, 15, None, false).expect("a map");
         assert_eq!(seeked.values, vec![0.0, 6.0]);
-        let before = map(&column, 9, None, false).expect("a map");
-        let played = map(&column, 15, Some(&before), false).expect("a map");
+        let before = map(&column, &column, 9, None, false).expect("a map");
+        let played = map(&column, &column, 15, Some(&before), false).expect("a map");
         assert_eq!(played.values, vec![0.0, 6.0]);
+    }
+
+    #[test]
+    fn a_column_grows_by_no_byte_with_the_steps_of_its_array() {
+        let entries = [SealedEntry {
+            name: "logic.array".into(),
+            registry: "column.source@1".into(),
+            origin: "first_party",
+            module: "logic".into(),
+            pack: String::new(),
+            value: json!({"form": "<logic>.<name>"}),
+            since: String::new(),
+            digest: String::new(),
+            kit: Default::default(),
+            twin: None,
+            description: None,
+        }];
+        let read = |steps: i64| {
+            let steps: Vec<Value> = (0..steps)
+                .map(|k| json!({"step": k, "changed": [[0, 1]], "values": [[0, [5.0]]]}))
+                .collect();
+            let array =
+                json!({"type": "f64", "count": 2, "every": 10, "linear": false, "steps": steps});
+            let column = json!({"array": "road.speed", "as": "f32"});
+            let mut doc = json!({"arrays": {"road.speed": array},
+                "items": {"cars": {"kind": "marks@1", "params": {"columns": {"y": column}}}}});
+            let written = doc["arrays"].clone();
+            assert_eq!(view(&mut doc, &entries, 0), []);
+            assert_eq!(doc["arrays"], written);
+            let column = doc["items"]["cars"]["params"]["columns"]["y"].take();
+            let shown = map(&column, array_of(Some(&written), &column)?, 0, None, false)?;
+            Some((column, shown.values))
+        };
+        let (short, values) = read(2).expect("the column reads its array");
+        assert_eq!(values, [5.0, 0.0]);
+        assert_eq!(read(500), Some((short, values)));
+    }
+
+    #[test]
+    fn what_begins_at_a_step_is_what_the_whole_pass_finds_there() {
+        let step = |k: i64, runs: Value| json!({"step": k, "values": runs});
+        let arrays = [
+            json!([
+                step(1, json!([[1, [9.0, null]], [2, [4.0]]])),
+                step(2, json!([[0, [null, 2.0]]])),
+                step(4, json!([[0, [null, null, null]]])),
+                step(5, json!([[1, [3.0]]])),
+                step(7, json!([[1, [null]]])),
+            ]),
+            json!([
+                step(0, json!([[0, [null, 1.0, null]]])),
+                step(3, json!([[2, [null]]]))
+            ]),
+            json!([step(HELD_ALWAYS, json!([[0, [null, 1.0, 2.0]]]))]),
+            json!([]),
+        ];
+        for steps in arrays {
+            let array = json!({"type": "f64", "count": 3, "every": 10, "steps": steps});
+            for refused in [0.0, 9.0] {
+                let hiding = |e: &[f64]| {
+                    let refuses = !e[0].is_finite() || e[0] == refused;
+                    refuses.then(|| if e[0].is_finite() { e[0] } else { -1.0 })
+                };
+                let all = excursions_by(&array, hiding);
+                for t in 0..90 {
+                    let there = all.iter().filter(|e| e.0 == t / 10).copied();
+                    let there: Vec<_> = there.collect();
+                    assert_eq!(begun_at(&array, t, hiding), there, "{array} at {t}");
+                }
+            }
+        }
     }
 
     /// #537: a vec3 array read whole as f32 narrows every part; a row whose y is NaN hides, its
