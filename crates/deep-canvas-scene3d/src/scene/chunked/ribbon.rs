@@ -4,7 +4,7 @@ use crate::flow3d::{self, Params, Section};
 
 pub(super) fn draw(
     items: &Items<'_>,
-    (map, program, look, _, t): At<'_>,
+    (map, program, look, _, t, whole): At<'_>,
     id: &str,
     item: &Value,
     bounds: &mut Vec<Vec3>,
@@ -79,7 +79,7 @@ pub(super) fn draw(
         .and_then(Value::as_object)
         .unwrap_or(&empty);
     let surface = surface(items, look, id, item)?;
-    if surface.alpha <= 0.0 {
+    if surface.alpha <= 0.0 && whole {
         return Ok(());
     }
     let solid = Solid {

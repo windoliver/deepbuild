@@ -1640,7 +1640,7 @@ fn evaluate_one(
                     mapped::draw(map, &items, (id, item), size, look, labels, into)?
                 }
                 "mesh.logic@1" | crate::flow3d::KIND => {
-                    let at = (map, program, look, outlines, t);
+                    let at = (map, program, look, outlines, t, whole);
                     chunked::draw(&items, at, id, item, &mut bounds, &mut layer)?
                 }
                 "mesh.asset@1" if assets.is_none() => {}
@@ -2519,7 +2519,9 @@ fn evaluate_one(
         readouts,
         readout_lines,
         texels: BTreeMap::new(),
-        op_arrays: crate::arrays::operator_inputs(map, outlines.logic, t),
+        op_arrays: whole
+            .then(|| crate::arrays::operator_inputs(map, outlines.logic, t))
+            .unwrap_or_default(),
         jitter: [0.0; 2],
         cutaway: None,
         crop: None,

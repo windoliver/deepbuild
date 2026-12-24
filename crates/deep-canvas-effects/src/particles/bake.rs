@@ -412,18 +412,25 @@ fn stated(doc: &Value, read: Vec<&str>) -> String {
     text
 }
 
-fn fed(doc: &Value, stated: &str) -> String {
-    let mut text = format!("{}\n", doc["controls"]);
+fn fed<'d>(doc: &'d Value, stated: &str) -> String {
+    let mut asked = BTreeMap::new();
+    let mut asks = |control: &'d str| {
+        let read = || stated.contains(control) || doc["controls"][control]["stages"].is_object();
+        *asked.entry(control).or_insert_with(read)
+    };
+    let mut text = String::new();
+    for (control, said) in entries_in(doc.get("controls")) {
+        if asks(control) {
+            text.push_str(&format!("{control} {said}\n"));
+        }
+    }
     for (list, rows) in entries_in(doc.get("occurrences")) {
         if stated.contains(list) {
             text.push_str(&format!("{list} {rows}\n"));
         }
     }
-    let mut asked = BTreeMap::new();
     for entry in doc["track"].as_array().into_iter().flatten() {
-        let control = entry["control"].as_str().unwrap_or_default();
-        let read = || stated.contains(control) || doc["controls"][control]["stages"].is_object();
-        if *asked.entry(control).or_insert_with(read) {
+        if asks(entry["control"].as_str().unwrap_or_default()) {
             text.push_str(&format!("{entry}\n"));
         }
     }
@@ -969,8 +976,7 @@ mod tests {
         }
     }
 
-    #[test]
-    fn sparks_leave_a_ribbon_with_no_width_at_the_start_from_where_it_first_appears() {
+    fn sparks_off_a_ribbon() -> Value {
         let mut doc = sparks_off("hall", a_burst_at_1_s());
         for (id, x) in [("left", -1), ("right", 1)] {
             let post = json!({"size": [0.1, 0.1, 0.1], "paint": {"fill": {"role": "floor"}}});
@@ -982,7 +988,14 @@ mod tests {
         doc["items"]["hall"]["kind"] = json!("mesh.ribbon@1");
         doc["items"]["hall"]["material"] = json!("brass");
         doc["items"]["hall"]["params"] =
-            json!({"from": "left", "to": "right", "value": 0, "scale": 0.1});
+            json!({"from": "left", "to": "right", "value": 1, "scale": 0.1});
+        doc
+    }
+
+    #[test]
+    fn sparks_leave_a_ribbon_with_no_width_at_the_start_from_where_it_first_appears() {
+        let mut doc = sparks_off_a_ribbon();
+        doc["items"]["hall"]["params"]["value"] = json!(0);
         doc["channels"] = json!({"flow": {"target": "items/hall/params/value", "type": "f32", "keys": {
             "k0": {"t": "0s", "value": 0, "interp": "hold"},
             "k1": {"t": "0.5s", "value": 1, "interp": "hold"}}}});
@@ -1027,8 +1040,7 @@ mod tests {
 
     #[test]
     fn sparks_leave_a_surface_that_is_hidden_or_see_through_when_the_film_starts() {
-        let mut seen = sparks_off("hall", a_burst_at_1_s());
-        seen["items"]["curtain"] = json!({"id": "curtain", "name": "curtain", "order": "a7",
+        let curtain = json!({"id": "curtain", "name": "curtain", "order": "a7",
             "kind": "group@1", "layer": "main", "visible": false, "params": {}});
         let later = json!({"target": "items/hall/visible", "type": "bool", "keys": {
             "k0": {"t": "0s", "value": false, "interp": "hold"},
@@ -1039,12 +1051,16 @@ mod tests {
             ("/items/hall/adjust", json!({"opacity": 0})),
             ("/channels", json!({"later": later})),
         ];
-        let place = surface_of(&seen).poses;
-        for (path, value) in unseen {
-            let mut doc = seen.clone();
-            let (at, field) = path.rsplit_once('/').expect("a field");
-            doc.pointer_mut(at).expect("its place")[field] = value;
-            assert_eq!(surface_of(&doc).poses, place, "{path}");
+        for mut seen in [sparks_off("hall", a_burst_at_1_s()), sparks_off_a_ribbon()] {
+            seen["items"]["curtain"] = curtain.clone();
+            let place = surface_of(&seen).poses;
+            for (path, value) in &unseen {
+                let mut doc = seen.clone();
+                let (at, field) = path.rsplit_once('/').expect("a field");
+                doc.pointer_mut(at).expect("its place")[field] = value.clone();
+                let what = &seen["items"]["hall"]["kind"];
+                assert_eq!(surface_of(&doc).poses, place, "{what} {path}");
+            }
         }
     }
 
@@ -1250,6 +1266,9 @@ mod tests {
             ("/channels/apart/follow/stagger/targets", json!([]), false),
             ("/data/wind/value", json!(1), false),
             ("/items/poster/params/recess", json!(1), false),
+            ("/controls/volume/default", json!(1), true),
+            ("/controls/height/default", json!(1), false),
+            ("/controls/act/stages/one", json!({"set": {}}), false),
             ("/occurrences/gong.occurrences", rung.clone(), true),
             ("/track", picked("volume"), true),
             ("/occurrences/bell.occurrences", rung, false),

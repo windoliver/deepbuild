@@ -9,6 +9,7 @@ pub(super) type At<'a> = (
     &'a Look3,
     Outlines<'a>,
     i64,
+    bool,
 );
 
 pub(super) fn encode8(v: f64) -> u8 {
@@ -17,16 +18,16 @@ pub(super) fn encode8(v: f64) -> u8 {
 
 pub(super) fn draw(
     items: &Items<'_>,
-    (map, program, look, outlines, t): At<'_>,
+    at: At<'_>,
     id: &str,
     item: &Value,
     bounds: &mut Vec<Vec3>,
     layer: &mut Layer3,
 ) -> Result<(), Refused> {
     if item.get("kind").and_then(Value::as_str) == Some(crate::flow3d::KIND) {
-        let at = (map, program, look, outlines, t);
         return ribbon::draw(items, at, id, item, bounds, layer);
     }
+    let (map, program, look, outlines, t, _) = at;
     let path = format!("items/{id}/params");
     if logic_mesh::Skin::read(id, item).is_some() {
         return Ok(());
