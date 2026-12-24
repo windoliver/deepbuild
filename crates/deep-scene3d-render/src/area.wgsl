@@ -416,12 +416,12 @@ fn area_light(li: Light, p: vec3<f32>, n: vec3<f32>, v: vec3<f32>, s: Surface, a
         if lamp_solid <= 0.0 {
             continue;
         }
-        let b = lobes_along(n, v, arrives / lamp_solid, below, a2, dfg_v);
-        var sent = b.spec;
-        if any(b.diffuse > vec3<f32>(0.0)) {
-            sent += b.diffuse * lamp_solid * picture_wide(li, p, select(n, -n, side == 1u));
+        var seen = vec3<f32>(1.0);
+        if s.metallic < 1.0 || s.k != 0u {
+            seen = picture_wide(li, p, select(n, -n, side == 1u));
         }
-        out += sent;
+        let b = lobes_along(n, v, arrives / lamp_solid, below, a2, dfg_v);
+        out += b.diffuse * lamp_solid * seen + b.spec;
     }
     if coated(s) {
         let coat = coat_lobe(n, v, n, s);

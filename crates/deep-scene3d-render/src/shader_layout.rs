@@ -73,6 +73,7 @@ const SCENE: &[&str] = &[
     "sun_plane.wgsl",
     "cycle.wgsl",
     "area.wgsl",
+    "sky.wgsl",
     "scene3d_labels_sky.wgsl",
     "tiles.wgsl",
     "fog.wgsl",
@@ -154,6 +155,7 @@ pub(crate) fn lane() -> &'static Lane {
                     include_str!("probe_points.wgsl")
                 ),
             ),
+            Module::new(&["backdrop.wgsl", "around.wgsl"], crate::backdrop::SHADER),
             Module::new(
                 after_the_scene(&["colored/shade_probe.wgsl"]),
                 crate::colored::shade_probe::shader(),
@@ -166,7 +168,6 @@ pub(crate) fn lane() -> &'static Lane {
         modules.extend(alone![
             "air.wgsl",
             "ao.wgsl",
-            "backdrop.wgsl",
             "cull.wgsl",
             "diag.wgsl",
             "dof.wgsl",

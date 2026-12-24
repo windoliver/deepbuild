@@ -11,6 +11,7 @@ use deep_gpu::seam::Clock;
 use deep_gpu::submission::Submissions;
 
 use crate::aov::Aov;
+use crate::env_frame::Shown;
 use crate::hits::{self, Hits, Store};
 use crate::Renderer;
 
@@ -50,7 +51,8 @@ const TIE_SHIFT: u32 = 9;
 const FROM_NEIGHBOR: u64 = 0x8_0000;
 const EVERY_SUN_FROM_THE_FIRST: u64 = 0x80_0000;
 const SHEET_FOR_SOLID: u64 = 0x100_0000;
-const SOURCES: [&str; 22] = [
+const SKY_SHOWS_AMBIENT: u64 = 0x8000_0000;
+const SOURCES: [&str; 25] = [
     include_str!("path_sobol.wgsl"),
     include_str!("path_bsdf.wgsl"),
     include_str!("brush.wgsl"),
@@ -66,6 +68,9 @@ const SOURCES: [&str; 22] = [
     include_str!("path_slabs.wgsl"),
     include_str!("thin_film.wgsl"),
     include_str!("bare.wgsl"),
+    include_str!("sky.wgsl"),
+    include_str!("around.wgsl"),
+    include_str!("path_background.wgsl"),
     include_str!("path.wgsl"),
     include_str!("path_ids.wgsl"),
     include_str!("path_aov.wgsl"),
@@ -79,7 +84,7 @@ const AT_HITS: &str = concat!(include_str!("op_slabs.wgsl"), include_str!("path_
 const RESOLVE: &str = include_str!("path_resolve.wgsl");
 
 const LEAVES_OUT_MASKS_EVERY_PATH: u64 = 4096;
-pub const PLANTED: [(&str, u64); 34] = [
+pub const PLANTED: [(&str, u64); 35] = [
     ("path_cut_short", 1),
     ("roulette_without_reweight", 2),
     ("final_camera_off_2deg", 4),
@@ -123,6 +128,7 @@ pub const PLANTED: [(&str, u64); 34] = [
         "final_without_flakes_or_retroreflection",
         uses::WITHOUT_FLAKES_OR_RETROREFLECTION,
     ),
+    ("final_sky_shows_ambient", SKY_SHOWS_AMBIENT),
 ];
 
 pub fn planted_bits(name: &str) -> u64 {
@@ -174,6 +180,12 @@ pub struct Traced {
     pub hits: Vec<f32>,
     pub ids: Vec<u32>,
     pub aov: Option<Aov>,
+    pub ground: [f32; 3],
+}
+
+pub fn shown_sky(scene: &Scene) -> Option<&str> {
+    let sky = scene.sky.as_ref().filter(|s| s.atmosphere.is_none())?;
+    crate::left_out::shows_sky(scene).then_some(sky.id.as_str())
 }
 
 pub type Shutter = Vec<BTreeMap<String, [[f64; 4]; 3]>>;
@@ -259,6 +271,13 @@ struct Params {
     media: [f32; 4],
     ground: [f32; 4],
     tile: [u32; 4],
+    shown_top: [f32; 4],
+    shown_low: [f32; 4],
+    shown_moon: [f32; 4],
+    shown_sun: [f32; 4],
+    shown_sun_color: [f32; 4],
+    shown_from: [f32; 4],
+    shown_on: [f32; 4],
 }
 }
 
@@ -340,6 +359,7 @@ pub struct Paths {
     hits: Store,
     plan: Option<Plan>,
     pub(crate) size: [u32; 2],
+    pub(crate) shown: Shown,
 }
 
 impl Paths {
@@ -828,6 +848,12 @@ impl Renderer {
         };
         let inv = crate::ao::invert(camera);
         let cam = &scene.camera;
+        let shows = crate::left_out::shows_sky(scene);
+        let shown = if asked.planted & SKY_SHOWS_AMBIENT == 0 {
+            self.paths.shown
+        } else {
+            Shown::lit()
+        };
         let params = Params {
             inv: std::array::from_fn(|c| std::array::from_fn(|k| inv[c * 4 + k] as f32)),
             view: std::array::from_fn(|c| std::array::from_fn(|k| camera[c * 4 + k] as f32)),
@@ -858,9 +884,7 @@ impl Renderer {
                 _ => [0.0; 4],
             },
             sky_top: sky.map_or([0.0; 4], |s| v4(s.ambient[0], 1.0)),
-            sky_low: sky.map_or([0.0; 4], |s| {
-                v4(s.ambient[1], f64::from(u8::from(cam.draws(&s.id))))
-            }),
+            sky_low: sky.map_or([0.0; 4], |s| v4(s.ambient[1], f64::from(u8::from(shows)))),
             pick: [
                 sky_share,
                 0.0,
@@ -875,6 +899,13 @@ impl Renderer {
             ],
             ground: self.ground.map(|v| v as f32),
             tile: [asked.tile[0], asked.tile[1], 0, 0],
+            shown_top: shown.fields[0],
+            shown_low: shown.fields[1],
+            shown_moon: shown.fields[2],
+            shown_sun: shown.fields[3],
+            shown_sun_color: shown.fields[4],
+            shown_from: shown.from,
+            shown_on: shown.on,
         };
         self.paths.plan = Some(Plan {
             placed,
@@ -1237,6 +1268,8 @@ impl Renderer {
             .collect();
         let built = self.paths.built.last().expect("built above");
         let env = self.env.pair.as_ref().unwrap_or(&self.env.pair_stub);
+        let video = (self.backdrop.frame())
+            .unwrap_or_else(|| crate::env::Prefilter::stub_of(d, wgpu::TextureViewDimension::D2));
         let group = |[first, count]: [u32; 2], [x, y]: [u32; 2]| {
             let batch = uniform(bytemuck::bytes_of(&[first, count, x, y]));
             let list: Vec<wgpu::BindGroupEntry> = vec![
@@ -1258,6 +1291,7 @@ impl Renderer {
                 (15, media.as_entire_binding()),
                 (16, wgpu::BindingResource::TextureView(&self.ies.view)),
                 (17, wgpu::BindingResource::Sampler(&self.ies.sampler)),
+                (18, wgpu::BindingResource::TextureView(&video)),
             ]
             .into_iter()
             .map(|(binding, resource)| wgpu::BindGroupEntry { binding, resource })
@@ -1296,6 +1330,7 @@ impl Renderer {
         };
         let mut traced = Traced::blank(samples, size);
         traced.batches = batches.len() as u32;
+        traced.ground = std::array::from_fn(|c| plan.params.ground[c]);
         traced.aov = (plan.asked.aov).then(|| Aov::blank(area(size) as usize));
         let accumulators = Accumulators {
             light: &accum,
@@ -1450,6 +1485,7 @@ fn group_layout(d: &Wgpu) -> wgpu::BindGroupLayout {
             buffer(15, read),
             texture(16, wgpu::TextureViewDimension::D2Array),
             sampler(17),
+            texture(18, wgpu::TextureViewDimension::D2),
         ],
     })
 }

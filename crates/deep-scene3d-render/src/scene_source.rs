@@ -23,6 +23,7 @@ const SHADER: &str = concat!(
     include_str!("cycle.wgsl"),
     include_str!("area.wgsl"),
     include_str!("light_fn.wgsl"),
+    include_str!("sky.wgsl"),
     include_str!("scene3d_labels_sky.wgsl"),
     include_str!("tiles.wgsl"),
     include_str!("fog.wgsl"),
