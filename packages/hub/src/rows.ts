@@ -10,7 +10,7 @@ import { activePlant } from './plant.js';
 import { ulid } from './wire.js';
 import { SECTION } from './sections.js';
 import { ISSUE_UNREAD } from './issue-source.js';
-import { listed, repoOf, sessionStates, WORDS, type Fact, type Flag, type Query, type Reading } from './status.js';
+import { listed, repoOf, sessionStates, statusRows, WORDS, type Fact, type Flag, type Query, type Reading } from './status.js';
 
 /** A row as every reader shows it (row.set's data, less `listed` and `order`): @1 for a session or an ask, @2 for a running job (#1925). */
 export interface Row {
@@ -227,7 +227,7 @@ export async function buildRows(query: Query, readings: readonly Reading[], open
  * record fact that row read (event kind, time and log_pos) and, for each word above its own in the table's order, the
  * fact that word's rows lacked.
  */
-export interface Why { id: string; title: string; project: string | null; word: string; why: string; rule: string; facts: Fact[]; lacked: { row: string; fact: string }[]; flag?: Flag }
+export interface Why { id: string; title: string; project: string | null; word: string; why: string; verdict?: string; rule: string; facts: Fact[]; lacked: { row: string; fact: string }[]; flag?: Flag }
 
 /**
  * Why the session `session` names reads as it does, among the list's `rows`: by its ID as any command prints it, or
@@ -245,10 +245,11 @@ export async function whyOf(query: Query, now: number, session: string, rows: re
   const row = found[0]!;
   const [reading] = await sessionStates(query, now, new Set([row.session]));
   if (!reading) return { refused: 'The record holds no event of that session.' };
+  const [detail] = await statusRows(query, now, new Set([row.session]));
   // Each word above its own, once, with what every row of that word lacked.
   const above = WORDS.slice(0, WORDS.indexOf(reading.state));
   const lacked = above.map((word) => ({ row: word as string, fact: reading.lacked.filter((l) => l.state === word).map((l) => l.fact).join('; ') }));
-  return { id: row.id, title: row.title, project: row.project, word: reading.state, why: reading.plain, rule: reading.rule, facts: reading.facts, lacked, ...(reading.flag ? { flag: reading.flag } : {}) };
+  return { id: row.id, title: row.title, project: row.project, word: reading.state, why: reading.plain, ...(detail?.verdict ? { verdict: detail.verdict } : {}), rule: reading.rule, facts: reading.facts, lacked, ...(reading.flag ? { flag: reading.flag } : {}) };
 }
 
 /**

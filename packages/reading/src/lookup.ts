@@ -82,7 +82,7 @@ async function references(r: LookupRecord, query: string): Promise<LookupHit[]> 
   const number = NUMBER.exec(q)?.[1];
   const pr = PR.exec(q) ?? (number ? [q, undefined, number] : null);
   const issue = ISSUE.exec(q) ?? (number ? [q, undefined, number] : null);
-  const landed = (field: 'pr' | 'issue', repo: string | undefined): string => `s.id IN (SELECT c.session_id FROM events e JOIN claims c ON 'claim:' || c.id = json_extract(e.data, '$.claim')
+  const landed = (field: 'pr' | 'issue', repo: string | undefined): string => `s.id IN (SELECT coalesce(m.session_id, c.session_id) FROM events e LEFT JOIN commits m ON m.sha = json_extract(e.data, '$.head') LEFT JOIN claims c ON 'claim:' || c.id = json_extract(e.data, '$.claim')
     WHERE e.kind = 'landing.made' AND json_extract(e.data, '$.${field}') = ?${repo ? " AND json_extract(e.data, '$.repo') = ?" : ''})`;
   const found: LookupHit[] = [];
   if (pr) {

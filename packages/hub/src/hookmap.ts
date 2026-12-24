@@ -10,7 +10,7 @@ import { helperBuilt, scrubText, UNSCRUBBED } from '@deepbuild/evidence';
 import { adapterName, adapterOf, coveredBy, registry } from './adapter-facts.js';
 import { prCommands } from './pr-commands.js';
 export { adapterOf, registry } from './adapter-facts.js';
-import { isObject as isObj, canonicalize, getSchema, sha256Hex, validate, type JsonValue } from '@deepbuild/contracts/runtime';
+import { isObject as isObj, canonicalize, clockTime, getSchema, sha256Hex, validate, type JsonValue } from '@deepbuild/contracts/runtime';
 import { isPrCreate, prUrlIn } from './pr-links.js';
 import { countMcp } from './mcp-servers.js';
 import { derivedId, refusal, signature, type Draft, type HookMeta, type Hunk, type ModeRead, type Parsed, type Plant } from './wire.js';
@@ -667,6 +667,6 @@ export function claudeLimitStop(data: Record<string, unknown>, meta: HookMeta, r
   const resets = plant === 'resumes-at-five-hour-reset' && fiveHourResets ? fiveHourResets : window.resets!;
   data.cause = 'plan_window_spent';
   data.plan_resets = resets;
-  says(`The ${WINDOW_WORDS[name] ?? name} plan window stopped this session at ${window.used}% used; it waits for the reset at ${new Date(resets).toISOString()}.`);
+  says(`The ${WINDOW_WORDS[name] ?? name} plan window stopped this session at ${window.used}% used; it waits for the reset at ${clockTime(resets)}.`);
   return planWindowSignature(account);
 }
