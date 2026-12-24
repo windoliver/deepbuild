@@ -93,7 +93,7 @@ impl Street {
 
     fn call(&self, call: &str) -> Value {
         let walk = json!({"step": 0, "kind": "move", "target": "person", "data": {"velocity": [self.walks, 0, 0]}});
-        let leaves = |step| json!({"step": step, "kind": "deactivate", "target": "person"});
+        let leaves = |step: u64| json!({"step": step, "kind": "deactivate", "target": "person"});
         let track: Vec<Value> = std::iter::once(walk)
             .chain(self.leaves_at.map(leaves))
             .collect();
