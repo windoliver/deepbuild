@@ -157,7 +157,7 @@ const PARAMS: [(&str, &str); 39] = [
     ),
     (
         "story",
-        "{graphs: [{asset: index, state: u32}], copy?: table, voices?: [{engine: name, voice: name}], takes?: [asset name], items?: [item ID]}",
+        "{graphs: [{asset: index, state: u32}], copy?: table, voices?: [{engine: name, voice: name}], takes?: [name], items?: [item ID]}",
     ),
     (
         "lanes",
