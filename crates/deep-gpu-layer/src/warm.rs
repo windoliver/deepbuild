@@ -84,7 +84,7 @@ pub fn applied(payload: &Value, choices: &Choices) -> Value {
             _ => {}
         }
     }
-    deep_canvas::document::variants::applied(&doc, &picked)
+    deep_canvas::document::variants::applied(&doc, &picked).into_owned()
 }
 
 /// Every combination of the controls' values a viewer can reach: each toggle and press off and
