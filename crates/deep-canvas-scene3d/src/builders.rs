@@ -583,17 +583,16 @@ pub fn layered(levels: &[Level], lift: impl Fn(V2, usize) -> V3) -> Mesh {
 fn layered_count(levels: &[Level]) -> (u64, u64) {
     let n = (levels[0].0.len() + levels[0].1.iter().map(Vec::len).sum::<usize>()) as u64;
     let bands = levels.len() as u64 - 1;
-    let far = &levels[levels.len() - 1];
-    let tris: u64 = [&levels[0], far]
+    let tris: u64 = [&levels[0], &levels[levels.len() - 1]]
         .iter()
         .map(|l| triangulate(&l.0, &l.1).len() as u64)
         .sum();
-    let rings = std::iter::once(&far.0).chain(&far.1);
-    let left: usize = rings.map(|r| crate::geom::corners(r, 0).len()).sum();
-    (
-        2 * n + 4 * n * bands,
-        tris + 2 * n * bands - (n - left as u64),
-    )
+    let sides = |l: &Level| -> u64 {
+        let rings = std::iter::once(&l.0).chain(&l.1);
+        rings.map(|r| crate::geom::corners(r, 0).len() as u64).sum()
+    };
+    let walls: u64 = levels.windows(2).map(|w| sides(&w[0]) + sides(&w[1])).sum();
+    (2 * n + 4 * n * bands, tris + walls)
 }
 
 /// A polygon with each corner turned through a quarter-circle-ish arc of `radius`, `steps`

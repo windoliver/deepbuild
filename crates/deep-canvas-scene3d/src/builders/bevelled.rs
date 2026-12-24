@@ -105,9 +105,15 @@ pub(super) fn bevelled(
     if bevel < 0.0 || bevel >= y1 - y0 {
         return Err(bad("bevel"));
     }
-    let (o, h) = oriented(&o, &h);
+    let (mut o, mut h) = oriented(&o, &h);
     if bevel == 0.0 {
         return Ok((vec![(o.clone(), h.clone()), (o, h)], vec![y0, y1]));
+    }
+    for ring in std::iter::once(&mut o).chain(&mut h) {
+        ring.dedup();
+        while ring.len() > 1 && ring.first() == ring.last() {
+            ring.pop();
+        }
     }
     let far = |d: f64| -> Level { (inset(&o, d), h.iter().map(|r| inset(r, d)).collect()) };
     let holds = |d: f64| {

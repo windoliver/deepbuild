@@ -544,6 +544,13 @@ fn a_side_the_bevel_eats_leaves_its_neighbours_meeting_in_one_corner() {
 }
 
 #[test]
+fn an_outline_that_ends_where_it_starts_keeps_its_bevel() {
+    let open = far_corners(json!([[0, 0], [1, 0], [1, 1], [0, 1]]));
+    let closed = far_corners(json!([[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]]));
+    assert_eq!(closed, open);
+}
+
+#[test]
 fn a_box_beveled_as_wide_as_its_corners_are_round_keeps_its_face() {
     let p = json!({"size": [1, 1, 1], "radius": 0.1, "bevel": 0.1});
     let (_, open, ..) = closed_parts(&both("slab@1", p).0)[0];
