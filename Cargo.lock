@@ -1175,7 +1175,6 @@ name = "deep-canvas-effects"
 version = "0.0.0"
 dependencies = [
  "deep-canvas",
- "deep-canvas-physics",
  "deep-canvas-scene3d",
  "deep-fonts",
  "serde_json",

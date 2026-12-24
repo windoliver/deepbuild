@@ -21,6 +21,7 @@ use std::collections::BTreeSet;
 use serde_json::{json, Map, Value};
 
 pub mod baked;
+pub mod skins;
 
 use baked::Steps;
 

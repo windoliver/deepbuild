@@ -8,6 +8,7 @@
 //! that is moved or turned holds each pose in its own frame, taken back through the inverse of
 //! its world transform at t = 0, which the bake answers as its `frames`.
 
+use deep_canvas::columns::skins::placed;
 use deep_canvas::document::entries_in;
 use serde_json::{json, Map, Value};
 
@@ -189,17 +190,6 @@ pub fn arrays(
         }
     }
     out
-}
-
-pub(crate) fn placed(array: &Value, t: i64) -> (i64, i64, i64) {
-    let spans = array["clock"].as_array().into_iter().flatten();
-    let span = spans.take_while(|s| s[0].as_i64().is_some_and(|from| from <= t));
-    let t = span.last().map_or(t, |s| {
-        let (child, rate) = (s[1].as_f64().unwrap_or(0.0), s[2].as_f64().unwrap_or(0.0));
-        (child + rate * (t - s[0].as_i64().unwrap_or(0)) as f64).floor() as i64
-    });
-    let every = array["every"].as_i64().unwrap_or(1).max(1);
-    (every, t.div_euclid(every), t.rem_euclid(every))
 }
 
 /// Each row of `array` after step `k`: every step at or before it applied in turn.

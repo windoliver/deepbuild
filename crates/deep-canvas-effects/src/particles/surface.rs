@@ -9,8 +9,8 @@
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
+use deep_canvas::columns::skins;
 use deep_canvas::document::entries_in;
-use deep_canvas_physics::skin;
 use deep_canvas_scene3d::contributed::names;
 use deep_canvas_scene3d::label::Labels;
 use deep_canvas_scene3d::logic_mesh::{skinned, skins_drawn, Folded, Skinned};
@@ -168,7 +168,7 @@ pub fn scenes<'d>(
         ..Beside::default()
     };
     Ok(move |t: i64, when: When<'_>| {
-        beside.items = skin::drawn(doc, when);
+        beside.items = skins::drawn(doc, when);
         let by_programs = skins_drawn(doc, None, when, &mut folded);
         beside.items.extend(by_programs);
         let none = Outlines::default();
@@ -450,7 +450,7 @@ fn flicks(t: f64) -> i64 {
 }
 
 fn shown(t: f64, array: &Value) -> i64 {
-    flicks(t).max(skin::begins(array))
+    flicks(t).max(skins::begins(array))
 }
 
 fn posed_at(times: &Times, keyed: bool, arrays: &[&Value], vertices: u64) -> Vec<f64> {
@@ -458,7 +458,7 @@ fn posed_at(times: &Times, keyed: bool, arrays: &[&Value], vertices: u64) -> Vec
     let until = until.min(times.span);
     let bursts: Vec<f64> = times.at.iter().map(|t| t.max(0.0)).collect();
     let jumps_after = |a_rest: i64| -> Vec<f64> {
-        let at = arrays.iter().flat_map(|array| skin::jumps(array, a_rest));
+        let at = arrays.iter().flat_map(|array| skins::jumps(array, a_rest));
         let sides = at.flat_map(|t| [t - 1, t]).map(|t| t as f64 / FLICKS);
         sides.filter(|t| (0.0..=until).contains(t)).collect()
     };
@@ -475,7 +475,7 @@ fn posed_at(times: &Times, keyed: bool, arrays: &[&Value], vertices: u64) -> Vec
             return wanted;
         }
         let shape = |t: &f64| -> Vec<(usize, i64)> {
-            let state = |a: &&Value| skin::state(a, shown(*t, a));
+            let state = |a: &&Value| skins::state(a, shown(*t, a));
             arrays.iter().map(state).collect()
         };
         let shapes: Vec<_> = wanted.iter().map(shape).collect();
