@@ -25,33 +25,33 @@
   },
   {
     "name": "person-heel-strike.png",
-    "bytes": 147397,
-    "sha256": "425ef1215cbdee5c0ef978730e819c6cba6f09b87b71267d6c6a59d3ab28352e",
-    "commit": "5062a702495d6f7f079ef6a74a4fd0749307c10e"
+    "bytes": 147422,
+    "sha256": "66f1822965dcfe3e19a7a05c83f023a62c028931c01869b1719ebffcf0ad2e71",
+    "commit": "9b3eec12cc3760c640abb854e0e562b919ec8bba"
   },
   {
     "name": "person-mid-stance.png",
-    "bytes": 131620,
-    "sha256": "9141b596719c7130fa7624b644aded226393a2e4fcf70f8ecf61ee8cd74d5d21",
-    "commit": "5062a702495d6f7f079ef6a74a4fd0749307c10e"
+    "bytes": 131684,
+    "sha256": "15a36a45602c06a3f40e2c38c34a3553c04e7a00286c0a897129d23aa20ce892",
+    "commit": "9b3eec12cc3760c640abb854e0e562b919ec8bba"
   },
   {
     "name": "person-mid-swing.png",
-    "bytes": 139542,
-    "sha256": "74067234d012cff6460139c5e09f97fa8f3cb85f9af4bd7c076dbbc274f3d4b0",
-    "commit": "5062a702495d6f7f079ef6a74a4fd0749307c10e"
+    "bytes": 139568,
+    "sha256": "b86042371c6c07bc961de308c68450eb57835f7655f4425808aa0139c8b22590",
+    "commit": "9b3eec12cc3760c640abb854e0e562b919ec8bba"
   },
   {
     "name": "person-toe-off.png",
-    "bytes": 137512,
-    "sha256": "0f20cdbffd47b6e7c7e14bd55038fdd5be97df801ebe4536bec9ffa709b5c01b",
-    "commit": "5062a702495d6f7f079ef6a74a4fd0749307c10e"
+    "bytes": 137517,
+    "sha256": "9e509deef4d8e929f910be6b783677685aa961911e3ba3d1d1c84aa09f043ef0",
+    "commit": "9b3eec12cc3760c640abb854e0e562b919ec8bba"
   },
   {
     "name": "person-walk.apng",
-    "bytes": 9774375,
-    "sha256": "be69623f7137729352082d9f74f75570c910ccde320e09f3f3236794e475a824",
-    "commit": "5062a702495d6f7f079ef6a74a4fd0749307c10e"
+    "bytes": 9783711,
+    "sha256": "8735e6166279532fb0acc5151c0872a773e4380a5c43c95f2e07f0dff93706ed",
+    "commit": "9b3eec12cc3760c640abb854e0e562b919ec8bba"
   },
   {
     "name": "walk-0.00s.png",

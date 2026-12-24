@@ -37,15 +37,15 @@
   },
   {
     "name": "face-blink-smile-viseme.apng",
-    "bytes": 4178652,
-    "sha256": "fa2c0a4055ec42ac3e0b64829e9c4226ce9d984c7ce20d34e45246b744b48b38",
-    "commit": "12c206a0f20f89425d3f0e61ba66a3ac2adda10c"
+    "bytes": 4169514,
+    "sha256": "7936bd332bbf9ef68f0087d8b9b093b2818ace46efc783b86133e2b664bd1a24",
+    "commit": "feb38fdf3670c04794a3df9e2284d052653fb84a"
   },
   {
     "name": "face-blink-smile-viseme.png",
-    "bytes": 133719,
-    "sha256": "2ddeb0e3d620888f1b3163d1aff7c09871db45f142f8c512811356ee6dc3f6d7",
-    "commit": "12c206a0f20f89425d3f0e61ba66a3ac2adda10c"
+    "bytes": 131679,
+    "sha256": "aaf69041b7d6e673bd3720bfd85b419e86a169b0b699dddb0ce84d837a95e0a6",
+    "commit": "feb38fdf3670c04794a3df9e2284d052653fb84a"
   },
   {
     "name": "jaw-before-after.png",
@@ -55,27 +55,27 @@
   },
   {
     "name": "jaw-weight-0.png",
-    "bytes": 134520,
-    "sha256": "27f8f7ed0b117717c7d485308923467533b8084b74c25ccee1cfdee4a619ffde",
-    "commit": "12c206a0f20f89425d3f0e61ba66a3ac2adda10c"
+    "bytes": 134322,
+    "sha256": "69715c9f9116e4a22b5b8e13dfa57b6915e2168eacd0b10f859c6d6441c55915",
+    "commit": "feb38fdf3670c04794a3df9e2284d052653fb84a"
   },
   {
     "name": "jaw-weight-1.5.png",
-    "bytes": 162952,
-    "sha256": "3fe056e61f754d200e83f8df064635e77a1b209352feabcf8c7b102cffe23145",
-    "commit": "12c206a0f20f89425d3f0e61ba66a3ac2adda10c"
+    "bytes": 162676,
+    "sha256": "c0d11db80f8095a32d5a140e430620bc6cf0f77451998b392d8e3664d1c3c3de",
+    "commit": "feb38fdf3670c04794a3df9e2284d052653fb84a"
   },
   {
     "name": "jaw-weight-1.png",
-    "bytes": 155136,
-    "sha256": "05685a5dfd649341520d3fbba62dd31f677ebc5a629b95757cda1deed4b75d90",
-    "commit": "12c206a0f20f89425d3f0e61ba66a3ac2adda10c"
+    "bytes": 154814,
+    "sha256": "2a2fde29b1fb8dc5c5573979aed39ce3806f978b4901eb2af2a2790e1ca12d6c",
+    "commit": "feb38fdf3670c04794a3df9e2284d052653fb84a"
   },
   {
     "name": "jaw-weight-minus-0.5.png",
-    "bytes": 122979,
-    "sha256": "b91f51ef8188efb37d99eec014dbaf84476e1ebf515c37b6b34b434fc11201ab",
-    "commit": "12c206a0f20f89425d3f0e61ba66a3ac2adda10c"
+    "bytes": 122927,
+    "sha256": "15d989d9923b480d2f46eb5a3d2577f0b4386df686a1d1663484e63b048f7e03",
+    "commit": "feb38fdf3670c04794a3df9e2284d052653fb84a"
   },
   {
     "name": "stacked-before-after.png",
