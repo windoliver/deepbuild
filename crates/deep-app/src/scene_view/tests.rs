@@ -772,6 +772,49 @@ fn a_title_draws_beside_a_globe_whose_cities_the_3d_frame_draws() {
 }
 
 #[test]
+fn a_label_over_a_scene_shows_while_the_timeline_shows_it() {
+    let written = |shown: [bool; 2], turns: Option<(&str, bool)>| {
+        let keys = |on: bool| {
+            json!({"a": {"t": "0s", "value": !on, "interp": "hold"},
+                "b": {"t": "1s", "value": on, "interp": "hold"}})
+        };
+        let turns = turns.map(|(id, on)| {
+            json!({"turns": {"target": format!("items/{id}/visible"), "type": "bool", "keys": keys(on)}})
+        });
+        json!({"size": [160, 120], "profile": "scene", "camera": "cam",
+            "transport": {"span": "4s", "frame_rate": [60, 1]},
+            "layers": {"main": {"writer": "agent-a", "title": "Main", "order": "a0"}},
+            "requires": {"modules": {"scene3d": "^1", "motion": "^1"}},
+            "channels": turns.unwrap_or(json!({})),
+            "items": {
+                "cam": {"id": "cam", "kind": "camera@1", "layer": "main", "name": "Camera", "order": "a0",
+                    "params": {"position": [0, 0, 4], "target": [0, 0, 0], "fov": 40}},
+                "held": {"id": "held", "kind": "group@1", "layer": "main", "name": "Held", "order": "a1",
+                    "visible": shown[0], "params": {}},
+                "label": {"id": "label", "kind": "rect@1", "layer": "main", "name": "Label", "order": "a2",
+                    "parent": "held", "visible": shown[1],
+                    "params": {"box": [20, 20, 60, 40], "paint": {"fill": {"role": "ink"}}}}}})
+    };
+    let shows = |shown: [bool; 2], turns: Option<(&str, bool)>| {
+        let held = super::load(written(shown, turns), None, &|_| None);
+        let held = held.unwrap_or_else(|why| panic!("{why:?}"));
+        let mut painter = super::Painter::default();
+        [0, 2 * 705_600_000].map(|t| {
+            let drawn = painter.items(&held, t, [160, 120], &std::env::temp_dir());
+            let drawn = drawn.unwrap_or_else(|why| panic!("the label is refused: {why:?}"));
+            let bytes = drawn.as_ref().and_then(|drawn| drawn.as_bytes(0));
+            let pixels = bytes.unwrap_or_default().as_chunks::<4>().0;
+            pixels.iter().any(|pixel| pixel[3] > 0)
+        })
+    };
+    let from_a_second = [false, true];
+    assert_eq!(shows([false, true], Some(("held", true))), from_a_second);
+    assert_eq!(shows([true, false], Some(("label", true))), from_a_second);
+    assert_eq!(shows([true, true], Some(("held", false))), [true, false]);
+    assert_eq!(shows([false, true], None), [false, false]);
+}
+
+#[test]
 fn a_fill_the_look_does_not_name_is_refused_at_the_items_fill() {
     let look = include_bytes!("../../../deep-canvas-marks/looks/notebook_pencil.json");
     let sha = "c".repeat(64);

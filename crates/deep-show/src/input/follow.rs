@@ -24,6 +24,16 @@ pub(crate) fn presented_call(name: &str, c: &Map<String, Value>) -> Option<Call>
     })
 }
 
+pub(crate) fn left_in_view(held: &mut Map<String, Value>, items: &Map<String, Value>) {
+    held.retain(|id, held| {
+        let shown = items.get(id).map(|item| !hidden(items, item));
+        if let (Some(true), Some(held)) = (shown, held.as_object_mut()) {
+            held.remove("visible");
+        }
+        shown != Some(false)
+    });
+}
+
 impl Hub<'_> {
     pub(crate) fn presented_reply(&mut self, call: &Call) -> Value {
         match call {
@@ -85,11 +95,8 @@ impl Hub<'_> {
         let mut state = program.state();
         program.evaluate_local(t, Validity::Full, &mut state);
         let items = written_with(map, &program, &state, |_| true);
+        left_in_view(held, &items);
         for (id, item) in &items {
-            if hidden(&items, item) {
-                held.remove(id);
-                continue;
-            }
             let (Some(pos), Some(held)) = (item.pointer("/at/pos"), held.get_mut(id)) else {
                 continue;
             };

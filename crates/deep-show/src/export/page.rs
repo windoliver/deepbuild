@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use deep_canvas::document::entries_in;
+use deep_canvas::document::{entries_in, hidden};
 use deep_canvas::schedule::{default_view, CarriedState};
 use deep_canvas_export::page::list::{self, Edge, Listing, State};
 use deep_canvas_export::page::{share, write};
@@ -162,6 +162,20 @@ fn turned(form: &Value, by: f64) -> Result<Value, Value> {
     let az = orbit["azimuth"].as_f64().unwrap_or(0.0);
     orbit["azimuth"] = json!(az + by);
     Ok(out)
+}
+
+fn with_what_shows(mut doc: Value, program: Option<&Program>, t: i64) -> Value {
+    use deep_canvas_motion::eval::{self, Validity};
+    let (Some(program), Some(map)) = (program, doc.as_object()) else {
+        return doc;
+    };
+    let mut state = program.state();
+    program.evaluate(t, Validity::Full, &mut state);
+    let items = eval::items(map, program, &state);
+    for (id, item) in &items {
+        doc["items"][id]["visible"] = json!(!hidden(&items, item));
+    }
+    doc
 }
 
 /// The page's redaction: the least complete of its assets' (each asset's own `redaction`,
@@ -518,8 +532,9 @@ impl Hub<'_> {
             orbit.push(r);
         }
         let shown = crate::played::at(&form, t).into_owned();
-        let (targets, size, hidden) = self.page_targets(&form, &shown, t, cx.job.size)?;
         let program = shown.as_object().and_then(|m| Program::compile(m).ok());
+        let shown = with_what_shows(shown, program.as_ref(), t);
+        let (targets, size, hidden) = self.page_targets(&form, &shown, t, cx.job.size)?;
         let data = access::data_at(&shown, program.as_ref(), t);
         Ok(json!({
             "id": format!("s{k}"),

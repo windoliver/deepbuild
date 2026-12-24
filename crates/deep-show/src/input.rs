@@ -41,6 +41,15 @@ pub(crate) mod ui;
 
 pub(crate) const VIEW_SKIPS_INSTANCES: &str = "view_skips_instances";
 
+fn leave_out(doc: &mut Value, hidden: &[String]) {
+    let timeline = doc.as_object().filter(|_| !hidden.is_empty());
+    let timeline = timeline.and_then(|doc| Program::compile(doc).ok());
+    let shown = timeline.is_some_and(|timeline| hidden.iter().any(|id| timeline.shows(id)));
+    if let Some(items) = doc.get_mut("items").and_then(Value::as_object_mut) {
+        items.retain(|id, _| !shown || hidden.binary_search(id).is_err());
+    }
+}
+
 /// What a frame draws besides the revision: the camera, and the view controls that choose the
 /// revision and what it hides.
 #[derive(Clone, PartialEq)]
@@ -908,6 +917,7 @@ impl Hub<'_> {
             return refused("not_presented");
         };
         let mut viewed = s.scope.view_document(&played, before.as_ref());
+        leave_out(&mut viewed, &s.scope.hidden(&played));
         if s.scope.moved() && deep_canvas_scene3d::scene::has_3d(&viewed) {
             deep_canvas_scene3d::follow::posed(&mut viewed, &s.scope.pose());
         }

@@ -93,6 +93,26 @@ fn a_frame_holds_only_once_the_trail_in_it_has_run_out() {
 }
 
 #[test]
+fn a_page_goes_on_while_something_on_it_reads_a_hidden_band_that_drifts() {
+    let mut band = item(
+        "group@1",
+        None,
+        json!({"parallax": {"rate": [1, 1], "drift": [20, 0]}}),
+    );
+    band["visible"] = json!(false);
+    let shape = item("path@1", Some("band"), json!({"d": "M 0 0 L 9 0 L 9 9 Z"}));
+    let mask = json!({"shape": "shape", "applies_to": "children"});
+    let masked = json!({"band": band, "shape": shape, "mask": item("mask@1", None, mask),
+        "one": card("mask")});
+    let mut beside = item("rect@1", None, json!({"box": [0, 0, 4, 4]}));
+    beside["at"] = json!({"place": {"beside": "one", "side": "e"}});
+    let beside = json!({"band": band, "one": card("band"), "two": beside});
+    for (what, items) in [("a mask's shape", masked), ("a card's place", beside)] {
+        assert_eq!(frames_drawn(what, items, json!({})), 40, "{what}");
+    }
+}
+
+#[test]
 fn a_page_with_nothing_left_to_change_is_drawn_no_more() {
     let dot = item("circle@1", None, json!({"center": [0, 0], "r": 4}));
     let trail = json!({"of": "dot", "window": {"since": {"on": {"list": "markers.cue"}}}});
@@ -103,7 +123,7 @@ fn a_page_with_nothing_left_to_change_is_drawn_no_more() {
     let band = |parent: Option<&str>| item("group@1", parent, drifts.clone());
     let mut shut = item("group@1", None, json!({}));
     shut["visible"] = json!(false);
-    let keys = json!([{"t": "0s", "show": "two"}]);
+    let keys = json!([{"t": "0s", "show": "band"}, {"t": "0.1s", "show": "two"}]);
     let turns = item("group@1", None, json!({"flip": {"keys": keys}}));
     let in_shut = json!({"g": shut, "band": band(Some("g")), "one": card("band")});
     let away = json!({"g": turns, "band": band(Some("g")), "one": card("band"), "two": card("g")});

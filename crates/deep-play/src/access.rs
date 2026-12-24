@@ -10,6 +10,7 @@
 
 use std::collections::BTreeMap;
 
+use deep_canvas::document::entries_in;
 use deep_canvas::kinds::{lookup, registry, Lookup};
 use deep_canvas::template;
 use deep_canvas_marks::data::holds::{holds, Walk};
@@ -56,6 +57,19 @@ pub fn knows(kind: &str) -> bool {
 /// The items that draw: of a kind this build knows, visible, and every parent they name there.
 /// An item whose parent is gone hides, and only it and what hangs from it.
 pub fn draws(doc: &Value) -> Vec<String> {
+    placed(doc, |id, at| id == at)
+}
+
+pub fn may_draw(doc: &Value) -> Vec<String> {
+    let any_off = entries_in(doc.get("items")).any(|(_, item)| item["visible"] == false);
+    let timeline = doc.as_object().filter(|_| any_off);
+    let timeline = timeline.and_then(|doc| Program::compile(doc).ok());
+    let shown_later = |at: &str| timeline.as_ref().is_some_and(|program| program.shows(at));
+    let masks = |at: &str| doc["items"][at]["kind"] == "mask@1";
+    placed(doc, |id, at| (id == at || !masks(at)) && !shown_later(at))
+}
+
+fn placed(doc: &Value, stays_hidden: impl Fn(&str, &str) -> bool) -> Vec<String> {
     let empty = Map::new();
     let items = doc
         .get("items")
@@ -63,13 +77,13 @@ pub fn draws(doc: &Value) -> Vec<String> {
         .unwrap_or(&empty);
     let mut out: Vec<String> = items
         .iter()
-        .filter(|(_, item)| {
-            item.get("kind").and_then(Value::as_str).is_some_and(knows)
-                && !deep_canvas::document::hidden(items, item)
-        })
+        .filter(|(_, item)| item.get("kind").and_then(Value::as_str).is_some_and(knows))
         .filter(|(id, _)| {
             let mut at = id.as_str();
             for _ in 0..=items.len() {
+                if items[at]["visible"] == false && stays_hidden(id, at) {
+                    return false;
+                }
                 match items[at].get("parent").and_then(Value::as_str) {
                     None => return true,
                     Some(p) if items.contains_key(p) => at = p,

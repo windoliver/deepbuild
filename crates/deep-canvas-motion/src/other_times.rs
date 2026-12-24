@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::iter::successors;
 use std::sync::{Arc, Mutex};
 
@@ -43,6 +43,18 @@ pub(crate) fn reads_other_times(item: &Value) -> bool {
     }
 }
 
+fn each_name<'a>(value: &'a Value, named: &mut dyn FnMut(&'a str)) {
+    match value {
+        Value::String(name) => named(name.split('#').next().unwrap_or(name)),
+        Value::Array(list) => list.iter().for_each(|value| each_name(value, named)),
+        Value::Object(fields) => {
+            let read = fields.iter().filter(|(field, _)| *field != "flip");
+            read.for_each(|(_, value)| each_name(value, named));
+        }
+        _ => {}
+    }
+}
+
 impl OtherTimes {
     pub(crate) fn of(
         doc: &Map<String, Value>,
@@ -69,14 +81,23 @@ impl OtherTimes {
         let echoes = items.iter().filter_map(echo).collect();
         let bands = items.iter().filter_map(band).collect();
         (read.flips, read.echoes, read.bands) = (flips, echoes, bands);
-        let sources = items.values().filter_map(trail::source_of);
-        let sources: Vec<String> = sources.collect();
-        let drifting = |(id, band): (&String, &Parallax)| {
-            let holds = items.values().any(|item| item["parent"] == **id);
-            let trailed = sources.iter().any(|of| read.around(of).any(|at| at == id));
-            (band.drift != [0.0; 2] && holds).then(|| (id.clone(), trailed))
+        let drifts = |(id, band): &(&String, &Parallax)| {
+            band.drift != [0.0; 2] && items.values().any(|item| item["parent"] == **id)
         };
-        let drifting = read.bands.iter().filter_map(drifting).collect();
+        let drifting = read.bands.iter().filter(drifts).map(|(id, _)| id);
+        let drifting: Vec<&String> = drifting.collect();
+        let mut named = BTreeSet::new();
+        for (reader, item) in items.iter().filter(|_| !drifting.is_empty()) {
+            let from_outside = |band: &&str| {
+                read.bands.contains_key(*band) && read.around(reader).all(|at| at != *band)
+            };
+            each_name(item, &mut |name| {
+                named.extend(read.around(name).filter(from_outside))
+            });
+        }
+        let drifting = drifting.into_iter();
+        let drifting = drifting.map(|id| (id.clone(), named.contains(id.as_str())));
+        let drifting = drifting.collect();
         let growing = items.iter().filter(|(_, item)| trail::grows(item));
         let growing = growing.map(|(id, _)| id.clone()).collect();
         let reach = |id: &str| match read.echoes.get(id) {
@@ -135,7 +156,7 @@ impl OtherTimes {
         };
         let mut drifting = self.drifting.iter();
         let mut growing = self.growing.iter().filter(|id| seen(id));
-        drifting.any(|(id, trailed)| *trailed || seen(id))
+        drifting.any(|(id, named)| *named || seen(id))
             || growing.any(|id| self.openings(program, id).into_iter().any(open))
     }
 
@@ -173,7 +194,7 @@ pub(crate) struct At<'a> {
     pub(crate) program: &'a Program,
     pub(crate) state: &'a State,
     moments: &'a Moments,
-    reduced: bool,
+    pub(crate) reduced: bool,
 }
 
 pub(crate) fn turned_away(
@@ -381,7 +402,7 @@ impl Program {
         band.unwrapped(eye.unwrap_or([0.0; 2]), t as f64 / FLICKS_PER_SECOND as f64)
     }
 
-    fn shows(&self, id: &str) -> bool {
+    pub fn shows(&self, id: &str) -> bool {
         let of = |i: usize| self.items.get(i).is_some_and(|item| item == id);
         let mut written = self.fields.iter().filter(|field| field.written);
         written.any(|field| field.path == ["visible"] && field.item.is_some_and(of))

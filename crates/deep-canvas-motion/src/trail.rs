@@ -103,7 +103,7 @@ pub struct Held {
 /// A compiled program's whole-window bakes for its 2D trails, kept with it: it compares equal
 /// to any other and a copy shares it, so it never tells two programs apart.
 #[derive(Clone, Debug, Default)]
-pub struct Bakes(Arc<Mutex<Held>>);
+pub struct Bakes(Arc<Mutex<[Held; 2]>>);
 
 impl PartialEq for Bakes {
     fn eq(&self, _: &Bakes) -> bool {
@@ -602,14 +602,9 @@ pub(crate) fn drawn(at: At<'_>, id: &str, params: &Value) -> Vec<(&'static str, 
             .0
             .lock()
             .unwrap_or_else(|e| e.into_inner());
+        let held = &mut held[usize::from(at.reduced)];
         held.document.get_or_insert_with(|| document_key(at.doc));
-        let traced = traced(
-            &trail,
-            (at.doc, at.program, t),
-            (id, &path),
-            &places,
-            &mut held,
-        );
+        let traced = traced(&trail, (at.doc, at.program, t), (id, &path), &places, held);
         let holder = holder.map(|holder| at.place(&now, holder));
         Some((traced.ok()?, holder, at.laps(&now, source), trail))
     };
@@ -676,11 +671,6 @@ fn outside(of: &Placed, p: [f64; 2]) -> [f64; 2] {
 
 fn flat_of(item: &Value) -> Option<Trail> {
     is_flat(item).then(|| read(&item["params"], "").ok()?)?
-}
-
-pub(crate) fn source_of(item: &Value) -> Option<String> {
-    let of = flat_of(item)?.of;
-    Some(of.split('#').next()?.to_string())
 }
 
 pub(crate) fn reach_of(item: &Value) -> Option<i64> {

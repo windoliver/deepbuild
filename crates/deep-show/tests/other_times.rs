@@ -78,17 +78,26 @@ impl Pages {
         picture
     }
 
-    fn picks(&mut self, document: &Value, at: [f64; 2], frame: Option<i64>) -> Value {
-        self.shown(document);
+    fn input(&mut self, event: Value) -> Value {
+        self.call(json!({"call": "input", "panel": "main", "event": event, "hid": true}))["reply"]
+            .take()
+    }
+
+    fn clicked(&mut self, at: [f64; 2], frame: Option<i64>) -> Value {
         let mut pressed = |kind: &str| {
             let mut event = json!({"type": kind, "pos": at, "mods": []});
             if let Some(t) = frame {
                 event["t"] = json!(t);
             }
-            self.call(json!({"call": "input", "panel": "main", "event": event, "hid": true}))
+            self.input(event)
         };
         pressed("down");
-        pressed("up")["reply"]["state"]["selection"].take()
+        pressed("up")
+    }
+
+    fn picks(&mut self, document: &Value, at: [f64; 2], frame: Option<i64>) -> Value {
+        self.shown(document);
+        self.clicked(at, frame)["state"]["selection"].take()
     }
 
     fn asked(&mut self, at: [u32; 2]) -> Vec<String> {
@@ -135,6 +144,38 @@ fn card(id: &str, at: [f64; 2]) -> Value {
 fn dot(id: &str, at: [f64; 2]) -> Value {
     json!({"id": id, "kind": "circle@1", "at": {"pos": [at[0], at[1], 0]},
         "params": {"center": [0, 0], "r": 8, "paint": {"fill": {"role": "accent"}}}})
+}
+
+fn solid(id: &str, x: f64) -> Value {
+    json!({"id": id, "kind": "mark.box@1", "at": {"pos": [x, 0, 0]}, "params": {"size": [1, 1, 1]}})
+}
+
+fn scene(items: Vec<Value>) -> Value {
+    let camera = json!({"id": "cam", "kind": "camera@1", "params": {"projection": "orthographic",
+        "target": [0, 0, 0], "orbit": {"azimuth": 0, "elevation": 0, "distance": 10}, "view_width": 8}});
+    let mut scene = page("Solids", [vec![camera], items].concat());
+    scene["camera"] = json!("cam");
+    scene["requires"] = json!({"modules": {"scene3d": "^1", "motion": "^1"}});
+    scene
+}
+
+fn with_a_switch(mut document: Value, shows: &str) -> Value {
+    let options = ["none", "a", "b"].map(|id| json!({"id": id, "label": id}));
+    document["items"][shows]["visible"] = json!(false);
+    document["controls"] = json!({
+        "more": {"kind": "toggle", "class": "document", "role": "switch", "label": "More",
+            "binds": [format!("items/{shows}/visible")], "default": false},
+        "pick": {"kind": "select", "class": "document", "role": "radiogroup", "label": "Pick",
+            "options": options, "default": "none", "targets": {"a": "one", "b": "two"}}});
+    document
+}
+
+fn two_buttons() -> Value {
+    let held = under("g", card("one", [40.0, 40.0]));
+    page(
+        "Buttons",
+        vec![group("g", json!({})), held, card("two", [200.0, 40.0])],
+    )
 }
 
 fn under(parent: &str, mut item: Value) -> Value {
@@ -615,15 +656,6 @@ fn a_games_grid_moves_and_turns_away_with_its_group() {
 #[cfg(target_os = "macos")]
 fn a_scene_draws_the_solid_its_group_turns_to_and_takes_an_echo_that_holds_one() {
     let mut pages = Pages::open("other_times_solids");
-    let camera = json!({"id": "cam", "kind": "camera@1", "params": {"projection": "orthographic",
-        "target": [0, 0, 0], "orbit": {"azimuth": 0, "elevation": 0, "distance": 10}, "view_width": 8}});
-    let solid = |id: &str, x: f64| json!({"id": id, "kind": "mark.box@1", "at": {"pos": [x, 0, 0]}, "params": {"size": [1, 1, 1]}});
-    let scene = |items: Vec<Value>| {
-        let mut scene = page("Solids", [vec![camera.clone()], items].concat());
-        scene["camera"] = json!("cam");
-        scene["requires"] = json!({"modules": {"scene3d": "^1", "motion": "^1"}});
-        scene
-    };
     let keys = json!([{"t": "0s", "show": "left"}, {"t": "0.5s", "show": "holder"}]);
     let turning = scene(vec![
         group("turning", json!({"flip": {"keys": keys}})),
@@ -690,6 +722,87 @@ fn a_press_reaches_what_the_page_draws_under_it() {
     for at in [[220.0, 55.0], [20.0, 15.0], [70.0, 135.0]] {
         assert_eq!(pages.picks(&page, at, None), json!([]), "nothing at {at:?}");
     }
+}
+
+#[test]
+fn a_button_picks_only_while_a_switch_shows_it() {
+    let held = under("g", solid("one", -2.0));
+    let solids = scene(vec![group("g", json!({})), held, solid("two", 2.0)]);
+    let documents = [
+        (two_buttons(), [[60.0, 55.0], [220.0, 55.0]], None),
+        (
+            solids,
+            [[80.0, 100.0], [240.0, 100.0]],
+            Some(3600 * 705_600_000),
+        ),
+    ];
+    for (document, places, frame) in documents {
+        let mut pages = Pages::open("other_times_buttons");
+        for shows in ["g", "one"] {
+            pages.shown(&with_a_switch(document.clone(), shows));
+            for (on, one) in [(false, None), (true, Some("a")), (false, None)] {
+                pages.input(json!({"type": "control", "control": "more", "value": on}));
+                let picked = places.map(|at| {
+                    let answer = pages.clicked(at, frame);
+                    answer.pointer("/appended/0/value").cloned()
+                });
+                let title = &document["title"];
+                let want = [one, Some("b")].map(|id| id.map(|id| json!(id)));
+                assert_eq!(picked, want, "{title}: {shows} shows: {on}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_view_of_one_item_leaves_out_what_the_timeline_shows_beside_it() {
+    let mut pages = Pages::open("other_times_isolated");
+    let one = card("one", [40.0, 40.0]);
+    let flat = page("Cards", vec![one, card("two", [200.0, 40.0])]);
+    let solids = scene(vec![solid("one", -2.0), solid("two", 2.0)]);
+    for document in [flat, solids] {
+        let mut played = document.clone();
+        played["channels"] = json!({"two": {"target": "items/two/visible", "type": "bool",
+            "keys": {"a": {"t": "0s", "value": true, "interp": "hold"}}}});
+        let mut viewed = |document: &Value| {
+            pages.shown(document);
+            pages.input(json!({"type": "control", "control": "isolate", "value": "one"}));
+            let answer = pages.call(json!({"call": "view", "panel": "main"}));
+            answer["reply"]["snapshot"]["sha256"].clone()
+        };
+        let [still, played] = [&document, &played].map(&mut viewed);
+        assert!(still.is_string(), "{}: {still}", document["title"]);
+        assert_eq!(played, still, "{}", document["title"]);
+    }
+}
+
+#[test]
+fn a_page_to_play_names_a_button_only_where_it_shows() {
+    let root = common::root("other-times-states");
+    let mut run = common::deep_show("run");
+    let to_play = json!({"video": {"codec": "page"}});
+    let mut document = with_a_switch(two_buttons(), "g");
+    document["items"]["two"]["visible"] = json!(false);
+    document["channels"] = json!({"two": {"target": "items/two/visible", "type": "bool", "keys": {
+        "a": {"t": "0s", "value": false, "interp": "hold"},
+        "b": {"t": "1s", "value": true, "interp": "hold"}}}});
+    common::exported_frames(run.env("HOME", &root), &root, DOC, document, to_play);
+    let manifest = std::fs::read(root.join("frames/manifest.json")).expect("the page's manifest");
+    let _ = std::fs::remove_dir_all(&root);
+    let manifest: Value = serde_json::from_slice(&manifest).expect("JSON");
+    let states = manifest["states"].as_array().expect("the page's states");
+    let named = states.iter().map(|state| {
+        let named = ["targets", "tree"].map(|section| {
+            let entries = state[section].as_array().into_iter().flatten();
+            let named = entries.filter_map(|entry| entry.get("item").cloned());
+            json!(named.collect::<Vec<Value>>())
+        });
+        (state["controls"]["more"].clone(), named)
+    });
+    let named: Vec<(Value, [Value; 2])> = named.collect();
+    let shown = [(false, json!(["two"])), (true, json!(["one", "two"]))];
+    let shown = shown.map(|(more, items)| (json!(more), [items.clone(), items]));
+    assert_eq!(named, shown);
 }
 
 #[test]
@@ -1041,6 +1154,29 @@ fn a_trail_in_its_groups_own_space_is_the_same_whichever_frame_is_drawn_first() 
 }
 
 #[test]
+fn a_whole_trail_drawn_with_reduced_motion_first_is_whole_without_it() {
+    let trail = json!({"id": "trail", "kind": "path@1", "params": {"d": "M 0 0",
+        "trail": {"of": "dot", "window": {"whole": {"from": "0s"}}},
+        "paint": {"stroke": {"role": "ink", "width": 5}}}});
+    let carried = under("band", dot("dot", [20.0, 100.0]));
+    let carried = vec![band(json!({"drift": [120, 0]})), trail, carried];
+    let carried = page("Carried", carried);
+    let last_drawn = |reduced: &[bool]| {
+        let mut pages = Pages::open("other_times_reduced");
+        pages.shown(&carried);
+        let mut drawn = reduced.iter().map(|reduced| {
+            pages.pictured(
+                json!({"call": "eval", "doc": DOC, "t": 705_600_000, "pixels": true,
+                "size": [320, 200], "view": {"reduced_motion": reduced}}),
+            )
+        });
+        drawn.next_back().expect("a picture")
+    };
+    assert_eq!(last_drawn(&[true, false]), last_drawn(&[false]));
+    assert_ne!(last_drawn(&[true]), last_drawn(&[false]));
+}
+
+#[test]
 fn a_lag_or_a_span_of_centuries_reaches_back_to_the_start() {
     let mut pages = Pages::open("other_times_centuries");
     let moving = |lag: &str, span: f64| {
@@ -1149,4 +1285,33 @@ fn a_sprite_sheets_cell_holds_only_what_its_pictures_show() {
     assert!(alone.is_object(), "{alone}");
     assert_eq!(cell(vec![shut, far()]), alone, "a hidden group");
     assert_eq!(cell(poses), alone, "a pose never turned to");
+}
+
+#[test]
+fn a_sprite_sheet_draws_the_item_it_names_whatever_hides_it_on_the_page() {
+    let sheet = |document: Value| {
+        let sheet = json!({"video": {"codec": "sheet"}, "target": "sheet", "sheet": {"item": "hero"},
+            "range": ["0s", "0.4s"], "frame_rate": [10, 1]});
+        exported("other-times-named", document, sheet)["receipt"]["sheet"].take()
+    };
+    let hero = under("stage", group("hero", json!({})));
+    let held = under("hero", card("one", [40.0, 40.0]));
+    let document = page("Sprites", vec![group("stage", json!({})), hero, held]);
+    let shown = sheet(document.clone());
+    assert!(shown.is_object(), "{shown}");
+    for hidden in ["stage", "hero"] {
+        let mut written = document.clone();
+        written["items"][hidden]["visible"] = json!(false);
+        assert_eq!(sheet(written), shown, "{hidden} is written hidden");
+        let mut switched = document.clone();
+        switched["controls"] = json!({"more": {"kind": "toggle", "class": "document",
+            "role": "switch", "label": "More", "binds": [format!("items/{hidden}/visible")],
+            "default": false}});
+        assert_eq!(sheet(switched), shown, "a switch hides {hidden}");
+    }
+    let keys = json!({"a": {"t": "0s", "value": false, "interp": "hold"}});
+    let mut timed = document;
+    timed["channels"] =
+        json!({"off": {"target": "items/stage/visible", "type": "bool", "keys": keys}});
+    assert_eq!(sheet(timed), shown, "the timeline hides stage");
 }

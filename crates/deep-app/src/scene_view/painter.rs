@@ -19,7 +19,7 @@ pub(super) fn assemblies_read(doc: &Map<String, Value>) -> std::collections::BTr
 
 fn only(doc: &Value, keep: impl Fn(&str) -> bool) -> Option<Map<String, Value>> {
     let drawn: std::collections::BTreeSet<String> =
-        deep_play::access::draws(doc).into_iter().collect();
+        deep_play::access::may_draw(doc).into_iter().collect();
     let Value::Object(out) =
         deep_canvas_marks::scene::items_2d(doc, |id| drawn.contains(id) && keep(id))
     else {

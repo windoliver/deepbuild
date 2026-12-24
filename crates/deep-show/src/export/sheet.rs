@@ -8,7 +8,7 @@ use deep_canvas::schedule::{default_view, Scheduler, Session as DocSession};
 use deep_canvas::time as clock;
 use deep_canvas_export::sheet::{self as layout, Grid, Options, Pivot};
 use deep_canvas_marks::print::Indexed;
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
 use super::{hex, Guard, Job};
@@ -82,39 +82,11 @@ fn paste(page: &mut [u8], width: u32, at: [u32; 2], cell: &[u8], size: [u32; 2])
     }
 }
 
-fn subtree(doc: &Value, root: &str) -> BTreeSet<String> {
+fn above<'a>(doc: &'a Value, item: &str) -> Vec<&'a str> {
     let items = doc.get("items").and_then(Value::as_object);
-    let parent = |id: &str| {
-        items
-            .and_then(|i| i.get(id))
-            .and_then(|i| i.get("parent"))
-            .and_then(Value::as_str)
-            .map(str::to_string)
-    };
-    let mut keep = BTreeSet::new();
-    for id in items.into_iter().flat_map(|i| i.keys()) {
-        let mut at = Some(id.clone());
-        let mut seen = 0;
-        while let Some(a) = at {
-            if a == root {
-                keep.insert(id.clone());
-                break;
-            }
-            seen += 1;
-            if seen > 64 {
-                break;
-            }
-            at = parent(&a);
-        }
-    }
-    let mut up = parent(root);
-    while let Some(a) = up {
-        if !keep.insert(a.clone()) {
-            break;
-        }
-        up = parent(&a);
-    }
-    keep
+    let parent = |id: &str| items?.get(id)?.get("parent")?.as_str();
+    let chain = std::iter::successors(parent(item), |at| parent(at));
+    chain.take(items.map_or(0, Map::len)).collect()
 }
 
 fn alone(doc: &Value, item: Option<&str>) -> Result<Value, Value> {
@@ -124,20 +96,32 @@ fn alone(doc: &Value, item: Option<&str>) -> Result<Value, Value> {
     if doc.pointer(&format!("/items/{item}")).is_none() {
         return Err(json!({"code": "unknown_item", "path": "sheet/item", "item": item}));
     }
-    let mut keep = subtree(doc, item);
-    if let Some(cam) = doc.get("camera").and_then(Value::as_str) {
-        keep.insert(cam.to_string());
-    }
+    let above_it = above(doc, item);
+    let shown = |id: &str| id == item || above_it.contains(&id);
+    let camera = doc.get("camera").and_then(Value::as_str);
+    let keep = |id: &str| shown(id) || above(doc, id).contains(&item) || camera == Some(id);
+    let writes = |target: Option<&Value>, shown: &dyn Fn(&str) -> bool| {
+        let target = target.and_then(Value::as_str).unwrap_or("");
+        let path = target.trim_start_matches('/').strip_prefix("items/");
+        let path = path.and_then(|path| path.split_once('/'));
+        path.is_none_or(|(id, field)| keep(id) && !(field == "visible" && shown(id)))
+    };
     let mut out = doc.clone();
     if let Some(items) = out.get_mut("items").and_then(Value::as_object_mut) {
-        items.retain(|id, _| keep.contains(id));
+        items.retain(|id, _| keep(id));
+        let shown = items.iter_mut().filter(|(id, _)| shown(id));
+        for item in shown.filter_map(|(_, item)| item.as_object_mut()) {
+            item.remove("visible");
+        }
     }
     if let Some(channels) = out.get_mut("channels").and_then(Value::as_object_mut) {
-        channels.retain(|_, c| {
-            let target = c.get("target").and_then(Value::as_str).unwrap_or("");
-            let item = target.trim_start_matches('/').strip_prefix("items/");
-            item.is_none_or(|rest| keep.contains(rest.split('/').next().unwrap_or("")))
-        });
+        channels.retain(|_, c| writes(c.get("target"), &|id| above_it.contains(&id)));
+    }
+    if let Some(controls) = out.get_mut("controls").and_then(Value::as_object_mut) {
+        let bound = controls.values_mut().filter_map(|c| c.get_mut("binds"));
+        for binds in bound.filter_map(Value::as_array_mut) {
+            binds.retain(|path| writes(Some(path), &shown));
+        }
     }
     Ok(out)
 }

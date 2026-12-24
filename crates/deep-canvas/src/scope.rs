@@ -350,6 +350,7 @@ pub enum Hit {
 struct Press {
     at: [f64; 2],
     hit: Hit,
+    target: Option<PickTarget>,
     /// The content point under the press and the offsets then: a drag keeps it under the pointer.
     grabbed: [f64; 2],
     from: Offsets,
@@ -1238,6 +1239,7 @@ impl Scope {
                         [0.0, 0.0]
                     },
                     from: self.offsets,
+                    target: self.target_hit(doc, &hit),
                     hit,
                     dragging: false,
                     double: double && !text,
@@ -1279,9 +1281,12 @@ impl Scope {
                     self.drag(*p);
                 }
                 if let Some(press) = self.press.take() {
+                    let named = |pick: &PickTarget| {
+                        doc["controls"][&pick.control]["targets"][&pick.option] == *pick.item
+                    };
                     if press.dragging || press.text {
                         self.last_click = None;
-                    } else if let Some(pick) = self.target_hit(doc, &press.hit) {
+                    } else if let Some(pick) = press.target.filter(named) {
                         // A click on a target picks its option or stage and never selects the
                         // item or opens its panel (Control: targets).
                         if self.planted.pick_selects {

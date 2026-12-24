@@ -2,10 +2,11 @@
 
 use std::cell::RefCell;
 
-use deep_canvas::document::{entries_in, hidden};
+use deep_canvas::document::entries_in;
 use deep_canvas_marks::look::Look;
 
 use super::*;
+use crate::input::follow::left_in_view;
 
 #[derive(Default)]
 struct LayerPictures {
@@ -335,7 +336,7 @@ impl Hub<'_> {
         let Some((items, areas)) = self.pictured(&shown, look, at) else {
             return;
         };
-        held.retain(|id, _| items.get(id).is_none_or(|item| !hidden(&items, item)));
+        left_in_view(held, &items);
         for (id, corners) in &areas {
             let held = held.get_mut(id);
             let Some(held) = held.filter(|item| item.pointer("/params/box").is_some()) else {
@@ -360,7 +361,9 @@ impl Hub<'_> {
         look: &Look,
         renderer: &mut Renderer,
     ) -> Option<Drawn> {
-        let marks = deep_canvas_marks::scene::items_2d(&shared::drawable(form), |_| true);
+        let drawn: BTreeSet<String> = shared::draws(form).into_iter().collect();
+        let drawable = shared::drawable(form);
+        let marks = deep_canvas_marks::scene::items_2d(&drawable, |id| drawn.contains(id));
         let marks = with_slots(&marks, slots);
         marks["items"].as_object().filter(|i| !i.is_empty())?;
         let (doc, record) = (marks.as_object()?, self.record());

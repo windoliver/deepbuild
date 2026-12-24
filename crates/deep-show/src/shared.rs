@@ -300,7 +300,7 @@ struct Applied {
 
 /// Whether this build knows a kind, and the items that draw: deep-play's (#1045), which the web
 /// player's accessibility tree reads as the app's does.
-pub use deep_play::access::{draws, knows};
+pub use deep_play::access::{draws, knows, may_draw};
 
 /// The layer whose `writer` is this writer's text, if the document has one.
 pub fn layer_of(doc: &Value, writer: &Writer) -> Option<String> {
@@ -312,9 +312,9 @@ pub fn layer_of(doc: &Value, writer: &Writer) -> Option<String> {
         .map(|(id, _)| id.clone())
 }
 
-/// The document as the marks module draws it: only the items that draw.
+/// The document as the marks module draws it: only the items that may draw.
 pub fn drawable(doc: &Value) -> Value {
-    let keep: BTreeSet<String> = draws(doc).into_iter().collect();
+    let keep: BTreeSet<String> = may_draw(doc).into_iter().collect();
     let mut out = doc.clone();
     if let Some(Value::Object(items)) = out.get_mut("items") {
         items.retain(|id, _| keep.contains(id));
