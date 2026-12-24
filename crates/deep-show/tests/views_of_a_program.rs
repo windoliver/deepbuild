@@ -37,6 +37,9 @@ fn views(name: &str, document: &Value, program: &[u8]) -> Views {
     another["document"] = json!({"format": 1, "profile": "scene", "title": "Another", "description": "No program moves it.",
         "size": size, "seed": 7, "camera": "cam", "transport": {"span": "1s", "frame_rate": [60, 1]},
         "requires": {"modules": {"scene3d": "^1"}}, "items": {"cam": cam, "floor": floor}});
+    let maps = ["items", "controls", "drivers", "assets"];
+    let rows = maps.iter().filter_map(|map| document[map].as_object());
+    another["removes"] = rows.flat_map(|rows| rows.keys().cloned()).collect();
     let read_back = json!({"call": "render_back", "session": "sess-alpha", "doc": DOC, "t": HALF_A_SECOND, "rev": 1, "size": size});
     let scenario = json!({
         "evidence": store.0,
