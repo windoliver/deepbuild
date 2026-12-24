@@ -41,7 +41,13 @@ fn stands(items: &Items<'_>, id: &str, size: [u32; 2]) -> Option<Vec3> {
 }
 
 fn eye(params: &Value, id: &str, size: [u32; 2]) -> Option<Vec3> {
-    let seen = camera(params.as_object()?, size.map(f64::from), (&[], &[]), id).ok()?;
+    let seen = camera(
+        params.as_object()?,
+        size.map(f64::from),
+        (&[], &[], &[]),
+        id,
+    )
+    .ok()?;
     Some(seen.eye)
 }
 

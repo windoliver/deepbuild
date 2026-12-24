@@ -1,4 +1,5 @@
 use deep_canvas::ops;
+use deep_canvas::steps::hash1;
 
 use crate::geom::{add, cross, dot, length, scale, sub, unit, BOX_FACES, V2, V3};
 use crate::light::{Light, LightKind};
@@ -209,7 +210,7 @@ pub fn casters(scene: &Scene, light: &Light) -> Vec<Caster> {
     out
 }
 
-fn meets(from: V3, dir: V3, t: &[V3; 3]) -> Option<f64> {
+pub(crate) fn meets(from: V3, dir: V3, t: &[V3; 3]) -> Option<f64> {
     let (e1, e2) = (sub(t[1], t[0]), sub(t[2], t[0]));
     let p = cross(dir, e2);
     let det = dot(e1, p);
@@ -399,9 +400,9 @@ pub fn footprint(
     let area = rings.iter().map(|r| outline::area(r)).sum::<f64>() * stretch;
     if planted.hash_order {
         for r in &mut rings {
-            let held: std::collections::HashMap<[u64; 2], V2> =
-                r.iter().map(|q| (q.map(f64::to_bits), *q)).collect();
-            *r = held.into_values().collect();
+            r.sort_by_cached_key(|q| {
+                q.map(|v| hash1(v.to_bits() as u32 ^ (v.to_bits() >> 32) as u32))
+            });
         }
     }
     let outlines = rings

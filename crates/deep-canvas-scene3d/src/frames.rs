@@ -16,9 +16,10 @@ use serde_json::{Map, Value};
 
 use crate::look::Look3;
 use crate::scene::{
-    bad, corners8, corners_into, evaluate_any, evaluate_compiled, local_of, matmul, near_far, num,
-    posed, Affine3, Assets, Beside, Labels, Refused, Scene,
+    bad, before, corners8, corners_into, evaluate_any, evaluate_compiled, local_of, matmul,
+    near_far, num, posed, Affine3, Assets, Beside, Labels, Refused, Scene,
 };
+use crate::volume::Volume;
 
 /// An asset store a document's frames read their `mesh.asset@1` files and HDRs through, by hash
 /// (#1729).
@@ -262,7 +263,7 @@ impl Frames {
                 size,
                 cam.near,
                 cam.far,
-                &self.bounds,
+                (&self.bounds, &self.scene.media.items),
             )?
         };
         self.changed = changed || self.scene.camera != camera;
@@ -330,7 +331,7 @@ pub fn turned_camera(
             size,
             num(params.get("near")),
             num(params.get("far")),
-            &bounds,
+            (&bounds, &scene.media.items),
         )?
     })
 }
@@ -348,7 +349,7 @@ fn turned(
     size: [u32; 2],
     near: Option<f64>,
     far: Option<f64>,
-    bounds: &[Vec3],
+    (bounds, volumes): (&[Vec3], &[Volume]),
 ) -> Result<crate::scene::Camera, Refused> {
     let rig: Rig = spec.rig(path).map_err(|r| bad(r.code, r.path))?;
     let mut cam = posed(
@@ -358,6 +359,7 @@ fn turned(
         [f64::from(size[0]), f64::from(size[1])],
     );
     near_far(&mut cam, near, far, bounds.iter().copied());
+    before(&mut cam, near, volumes);
     Ok(cam)
 }
 

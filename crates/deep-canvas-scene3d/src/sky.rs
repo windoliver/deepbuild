@@ -454,7 +454,8 @@ pub fn parse(
         background_blur,
         background_ground,
         painted: atmosphere.is_some()
-            || ["top", "low", "stars", "moon"]
+            || stars > 0.0
+            || ["top", "low", "moon"]
                 .iter()
                 .any(|k| params.get(*k).is_some_and(|v| !v.is_null())),
         atmosphere,
@@ -540,5 +541,84 @@ mod tests {
             (bare.code, bare.path.as_str()),
             ("unsupported", "items/sky/params/background")
         );
+    }
+
+    fn read(params: &Value) -> Sky {
+        let look = Look3::from_roles([("ink".to_string(), [0; 3])].into());
+        parse("sky", params, &look, None, None).unwrap()
+    }
+
+    fn declared() -> Vec<crate::spec::P> {
+        crate::spec::of("sky@1").unwrap().params
+    }
+
+    #[test]
+    fn a_sky_declares_every_field_its_air_and_shafts_are_read_from() {
+        let mut wrong = Vec::new();
+        for (field, value) in [
+            ("atmosphere", json!("physical")),
+            (
+                "planet",
+                json!({"ground_radius": "3390 km", "ground_albedo": [0.2, 0.1, 0.1]}),
+            ),
+            ("top", json!(80_000)),
+            (
+                "rayleigh",
+                json!({"scattering": [1e-6, 2e-6, 4e-6], "scale_height": 4_000}),
+            ),
+            (
+                "mie",
+                json!({"scattering": 2e-6, "absorption": 0, "g": 0.5, "scale_height": 900}),
+            ),
+            (
+                "ozone",
+                json!({"absorption": [0, 1e-6, 0], "center": 20_000, "width": "20 km"}),
+            ),
+            ("multi_scattering", json!(0)),
+            ("aerial_perspective", json!({"scale": 2, "start": 100})),
+            ("sun_disk", json!(false)),
+            (
+                "shafts",
+                json!({"lights": ["sun"], "steps": 12, "resolution": "full", "phase": 0.6}),
+            ),
+        ] {
+            let plain = match field {
+                "atmosphere" => json!({}),
+                _ => json!({"atmosphere": "physical"}),
+            };
+            let mut set = plain.clone();
+            set[field] = value.clone();
+            if read(&set) == read(&plain) {
+                wrong.push(format!("{field}: its reader ignores {value}"));
+            }
+            match declared().iter().find(|p| p.name == field) {
+                None => wrong.push(format!("{field}: not declared")),
+                Some(p) => {
+                    let form = deep_canvas::form::parse(p.declared()).unwrap();
+                    if let Some(got) = form.miss(&value) {
+                        wrong.push(format!("{field}: {} doesn't take {got}", p.declared()));
+                    }
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    }
+
+    #[test]
+    fn a_sky_reads_the_same_with_a_field_at_its_declared_default_or_left_out() {
+        let mut differ = Vec::new();
+        for plain in [json!({}), json!({"atmosphere": "physical"})] {
+            for param in declared() {
+                if param.default.is_null() || plain.get(param.name).is_some() {
+                    continue;
+                }
+                let mut written = plain.clone();
+                written[param.name] = param.default.clone();
+                if read(&written) != read(&plain) {
+                    differ.push(format!("{} {} on {plain}", param.name, param.default));
+                }
+            }
+        }
+        assert!(differ.is_empty(), "{}", differ.join("\n"));
     }
 }

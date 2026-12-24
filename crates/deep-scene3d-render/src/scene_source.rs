@@ -25,6 +25,7 @@ const SHADER: &str = concat!(
     include_str!("shafts.wgsl"),
     include_str!("volumes.wgsl"),
     include_str!("data_volume.wgsl"),
+    include_str!("smoke_volume.wgsl"),
     include_str!("oklab.wgsl"),
     include_str!("reflect_probes.wgsl"),
     include_str!("ao_shade.wgsl"),

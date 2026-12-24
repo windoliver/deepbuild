@@ -44,6 +44,8 @@ impl App {
             Some("view3d") => view3d_args::call(self, out, call),
             Some("final_sampler") => crate::finals::sampler(self, out, call),
             Some("final_lobe") => crate::finals::lobe(self, out, call),
+            Some("medium") => crate::medium::call(self, out, call),
+            Some("medium_reference") => crate::medium::reference(self, out, call),
             Some("light_inputs") => crate::probes::light_inputs(self, out, call),
             Some("relation") => relation::call(self, out, call),
             Some("shade_agree") => answered(crate::shade_agree::run(self, out, call)),

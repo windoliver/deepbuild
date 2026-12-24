@@ -147,6 +147,66 @@ fn a_bevel_or_a_shade_on_a_3d_item_is_refused() {
 }
 
 #[test]
+fn a_point_on_a_plain_shape_s_vertices_stands_on_every_corner_the_shape_draws() {
+    let look =
+        Look3::read(&json!({"roles": {"ink": "#102030", "block": "#808080", "ground": "#ffffff"}}))
+            .expect("the look reads");
+    let shape = |id: &str, kind: &str, size: [f64; 3], at: Value| {
+        json!({"id": id, "kind": kind, "layer": "main", "name": id, "order": "a1",
+            "params": {"size": size, "paint": {"fill": {"role": "block"}}}, "at": at})
+    };
+    let dots = |id: &str, of: &str| {
+        json!({"id": id, "kind": "mark.point@1", "layer": "main", "name": id, "order": "b0",
+            "params": {"size": 4, "vertices": {"of": of}, "paint": {"fill": {"role": "ink"}}}})
+    };
+    let doc = json!({
+        "format": 1, "profile": "scene", "title": "T", "description": "D", "size": [64, 64],
+        "camera": "cam", "layers": {"main": {"writer": "agent-a", "title": "Main", "order": "a0"}},
+        "items": {
+            "cam": {"id": "cam", "kind": "camera@1", "layer": "main", "name": "C", "order": "a0",
+                "params": {"projection": "perspective", "target": [0, 0, 0], "position": [0, 0, 40], "fov": 40}},
+            "crate": shape("crate", "mark.box@1", [2.0, 4.0, 6.0], json!({"pos": [10, 0, 0], "rot": [0, 90, 0]})),
+            "drum": shape("drum", "mark.cylinder@1", [2.0, 6.0, 2.0], json!({"pos": [0, 5, 0]})),
+            "ball": shape("ball", "mark.sphere@1", [2.0, 2.0, 2.0], json!({"pos": [-8, 0, 0]})),
+            "on_crate": dots("on_crate", "crate"),
+            "on_drum": dots("on_drum", "drum"),
+            "on_ball": dots("on_ball", "ball"),
+        }
+    });
+    let scene = evaluate(&doc, 0, &look, &mut Labels::new()).expect("the scene evaluates");
+    let points = |id: &str| -> Vec<Vec3> {
+        let read = vertices::reading(&scene, id, "points");
+        serde_json::from_value(read.unwrap_or_else(|| panic!("{id} draws no point")))
+            .expect("points are positions")
+    };
+    let mut corners: Vec<[i64; 3]> = (points("on_crate").iter())
+        .map(|p| p.map(|x| (x * 1e6).round() as i64))
+        .collect();
+    corners.sort_unstable();
+    let mut want = Vec::new();
+    for x in [7, 13] {
+        for y in [-2, 2] {
+            for z in [-1, 1] {
+                want.push([x, y, z].map(|v| v * 1_000_000));
+            }
+        }
+    }
+    assert_eq!(corners, want);
+    let rim = points("on_drum");
+    assert!(rim.len() > 24, "{} points on the drum", rim.len());
+    for [x, y, z] in rim {
+        let out = sqrt(x * x + z * z);
+        assert!(((y - 5.0).abs() - 3.0).abs() < 1e-9 && (out < 1e-9 || (out - 1.0).abs() < 1e-9));
+    }
+    let round = points("on_ball");
+    assert!(round.len() > 24, "{} points on the ball", round.len());
+    for [x, y, z] in round {
+        let out = sqrt((x + 8.0) * (x + 8.0) + y * y + z * z);
+        assert!((out - 1.0).abs() < 1e-9, "{:?}", [x, y, z]);
+    }
+}
+
+#[test]
 fn a_child_box_rides_its_parent_once() {
     let look = Look3::read(&json!({"roles": {"block": "#808080", "ground": "#ffffff"}}))
         .expect("the look reads");

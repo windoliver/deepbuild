@@ -515,6 +515,28 @@ fn a_pattern_far_smaller_than_a_pixel_draws_flat_at_its_average_in_a_final() {
 }
 
 #[test]
+fn a_pattern_keeps_its_detail_behind_a_haze_that_scatters_light_straight_on() {
+    let stones = json!({
+        "stones": {"kind": "material@1", "params": {"base_color": [1, 1, 1, 1], "unlit": true, "pattern": "stone_courses"}},
+        "wall": {"kind": "mark.box@1", "params": {"size": [99, 99, 0.1]}, "at": {"pos": [0, 0, -0.05]}, "material": "stones"},
+    });
+    let haze = json!({"kind": "volume@1", "at": {"pos": [0, 0, 2.25]}, "params": {
+        "kind": "fog", "shape": "box", "size": [9, 9, 0.5], "edge": 0, "density": 1,
+        "medium": {"sigma_a": [0, 0, 0], "sigma_s": [4, 4, 4], "phase": "hg", "g": 0.999}}});
+    let bare = seen_from(4.0, 2.0, &stones);
+    let hazy = seen_from(4.0, 2.0, &with(stones, "haze", haze));
+    let [bare, hazy] = drawn("haze", [(&bare, true, 256), (&hazy, true, 256)]).map(|d| {
+        let mean = d.mean();
+        let squares = d.red.iter().map(|r| (r / mean - 1.0).powi(2)).sum::<f64>();
+        (squares / d.red.len() as f64).sqrt()
+    });
+    assert!(
+        hazy > bare * 0.8,
+        "the stones vary by {hazy:.4} of their mean behind a haze and by {bare:.4} without it"
+    );
+}
+
+#[test]
 fn a_glossy_slab_mirrors_a_pattern_as_sharply_over_rough_metal_as_over_black() {
     let mirrored = |under: Value| {
         let slabs = json!([under, {"kind": "dielectric", "ior": 4, "roughness": 0.05}]);

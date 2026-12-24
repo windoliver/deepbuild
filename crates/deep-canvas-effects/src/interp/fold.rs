@@ -30,7 +30,7 @@ pub fn folded(mut c: Checked, in_half: bool) -> Checked {
 }
 
 fn half(x: f64) -> f64 {
-    let step = 2f64.powi((x.abs().log2().floor() as i32).max(-14) - 10);
+    let step = ops::powi(2.0, (ops::log2(x.abs()).floor() as i32).max(-14) - 10);
     (x / step).round_ties_even() * step
 }
 

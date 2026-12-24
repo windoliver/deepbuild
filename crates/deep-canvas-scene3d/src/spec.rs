@@ -663,17 +663,17 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
                     "top",
                     "color",
                     "",
-                    json!([0, 0, 0, 1]),
+                    Value::Null,
                     S,
                     json!([0.2, 0.4, 0.8, 1]),
                     json!([0.1, 0.2, 0.5, 1]),
                 )
-                .takes(SKY_COLOR),
+                .takes("linear RGB | [r, g, b, a] | role (or #rrggbb) | m (the atmosphere's height)"),
                 p(
                     "low",
                     "color",
                     "",
-                    json!([0, 0, 0, 1]),
+                    Value::Null,
                     S,
                     json!([0.8, 0.8, 0.7, 1]),
                     json!([0.9, 0.6, 0.3, 1]),
@@ -736,8 +736,8 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
                 .takes("{height: m, radius: m} | none"),
             ],
             reads: None,
-            fixture: json!({"it": item("sky@1", json!({"top": [0.2, 0.4, 0.8, 1], "low": [0.8, 0.8, 0.7, 1], "environment": {"from": "studio"}, "background": "environment"})),
-                            "key": item("light.sun@1", json!({"illuminance": 10_000}))}),
+            fixture: json!({"it": item("sky@1", json!({"top": [0.2, 0.4, 0.8, 1], "low": [0.8, 0.8, 0.7, 1], "environment": {"from": "studio"}, "background": "environment", "fog_density": 0.02})),
+                            "key": item("light.sun@1", json!({"illuminance": 10_000, "shadow": true}))}),
         },
         // #465, #468: an Effect item; scene3d draws `kind: flare` (Effect: flare) and `kind: dof`
         // (Effect: dof). #508: the film kinds, which the effects module ranges and draws; each

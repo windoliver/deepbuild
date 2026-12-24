@@ -14,6 +14,7 @@ use crate::aov::Aov;
 use crate::hits::{self, Hits, Store};
 use crate::Renderer;
 
+mod media;
 mod probe;
 pub mod tiles;
 mod uses;
@@ -71,7 +72,7 @@ const AT_HITS: &str = concat!(include_str!("op_slabs.wgsl"), include_str!("path_
 const RESOLVE: &str = include_str!("path_resolve.wgsl");
 
 const LEAVES_OUT_MASKS_EVERY_PATH: u32 = 4096;
-pub const PLANTED: [(&str, u32); 29] = [
+pub const PLANTED: [(&str, u32); 31] = [
     ("path_cut_short", 1),
     ("roulette_without_reweight", 2),
     ("final_camera_off_2deg", 4),
@@ -87,6 +88,8 @@ pub const PLANTED: [(&str, u32); 29] = [
     ("leaves_out_masks_every_path", LEAVES_OUT_MASKS_EVERY_PATH),
     ("seed_from_tile_pixel", 0x800_0000),
     ("final_light_1ev_bright", 8192),
+    ("majorant_half_height", media::HALF_HEIGHT),
+    ("medium_removed", media::REMOVED),
     (crate::targets::PLANTED[3], 0x10_0000),
     (crate::targets::PLANTED[4], 0x20_0000),
     ("final_reads_level_0", 0x4000),
@@ -135,6 +138,11 @@ pub struct Final {
 pub enum Failure {
     Blocked(String),
     Submission(String),
+    Medium {
+        code: &'static str,
+        item: String,
+        cell: [u32; 3],
+    },
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -234,6 +242,7 @@ struct Params {
     sky_low: [f32; 4],
     pick: [f32; 4],
     media: [f32; 4],
+    ground: [f32; 4],
     tile: [u32; 4],
 }
 }
@@ -258,7 +267,7 @@ struct Plan {
     placed: Vec<Placed>,
     mats: Vec<Mat>,
     lights: Vec<PLight>,
-    fogs: Vec<crate::volumes::FogUniform>,
+    media: media::Media,
     params: Params,
     asked: Final,
     hits: Option<Hits>,
@@ -684,8 +693,8 @@ pub fn read_back<T: Pod>(device: &Device, buffer: &wgpu::Buffer, offset: u64, si
 
 impl Renderer {
     pub(crate) fn plan_paths(&mut self, scene: &Scene, camera: &[f64; 16]) {
+        self.paths.plan = None;
         let Some(asked) = self.paths.asked else {
-            self.paths.plan = None;
             return;
         };
         let mut placed = Vec::new();
@@ -772,8 +781,16 @@ impl Renderer {
             solids.push((s, op));
         }
         let hits = self.hit_rows(&solids, asked.planted);
+        let media = match media::Media::of(scene, asked.planted) {
+            Ok(media) => media,
+            Err(e) => {
+                self.paths.failed = Some(e);
+                return;
+            }
+        };
         let uses = Uses {
             sheet: placed.iter().any(|p| p.inst.flags & I_SHEET != 0),
+            media: media.count() > 0,
             ..Uses::of(solids.iter().map(|(s, _)| *s).zip(&mats), asked.planted)
         };
         let env = scene.sky.as_ref().and_then(|s| s.environment.as_ref());
@@ -787,15 +804,6 @@ impl Renderer {
             _ => sky.map_or(0.0, |s| (lum(s.ambient[0]) + lum(s.ambient[1])) * 0.5),
         };
         let (lights, sky_share) = light_rows(scene, sky_power, asked.planted);
-        let (seen, unseen): (Vec<_>, Vec<_>) = (scene.media.items.iter())
-            .filter(|v| scene.media.drawn && crate::volumes::fog_uniform(v).is_some())
-            .partition(|v| scene.camera.draws(&v.id));
-        let fogs: Vec<crate::volumes::FogUniform> = (seen.iter().chain(&unseen))
-            .filter_map(|v| crate::volumes::fog_uniform(v))
-            .collect();
-        let reach = (scene.sky.as_ref())
-            .and_then(|s| s.froxels)
-            .map_or(1e30, |f| f.range as f32);
         let inv = crate::ao::invert(camera);
         let cam = &scene.camera;
         let params = Params {
@@ -833,23 +841,24 @@ impl Renderer {
             }),
             pick: [
                 sky_share,
-                reach,
+                0.0,
                 self.pixels_a_meter(scene) as f32,
-                seen.len() as f32,
+                media.seen as f32,
             ],
             media: [
                 self.origin[0] as f32,
                 self.origin[1] as f32,
                 self.origin[2] as f32,
-                fogs.len() as f32,
+                media.count() as f32,
             ],
+            ground: self.ground.map(|v| v as f32),
             tile: [asked.tile[0], asked.tile[1], 0, 0],
         };
         self.paths.plan = Some(Plan {
             placed,
             mats,
             lights,
-            fogs,
+            media,
             params,
             asked,
             hits,
@@ -969,7 +978,7 @@ impl Renderer {
         let traced = match self.traced(device, size, plan, films, hit_group) {
             Ok(traced) => traced,
             Err(why) => {
-                self.paths.failed = Some(Failure::Submission(why));
+                self.paths.failed = Some(why);
                 return;
             }
         };
@@ -992,7 +1001,7 @@ impl Renderer {
         mut plan: Plan,
         films: bool,
         hit_group: Option<wgpu::BindGroup>,
-    ) -> Result<Traced, String> {
+    ) -> Result<Traced, Failure> {
         let started = std::time::Instant::now();
         let mut submissions = Submissions::begin(device, plan.asked.clock);
         let d = &device.device;
@@ -1137,7 +1146,7 @@ impl Renderer {
         let insts = storage(d, "scene3d path instances", &rows(&insts), copy);
         let mats = storage(d, "scene3d path materials", &rows(&plan.mats), copy);
         let lights = storage(d, "scene3d path lights", &rows(&plan.lights), copy);
-        let fogs = storage(d, "scene3d path fogs", &rows(&plan.fogs), copy);
+        let media = storage(d, "scene3d path media", &rows(&plan.media.rows), copy);
         let tables = storage(
             d,
             "scene3d path tables",
@@ -1168,7 +1177,7 @@ impl Renderer {
         let ids = blank(
             d,
             "scene3d path ids",
-            tile_pixels * 4,
+            tile_pixels * 4 + 4,
             wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
         );
         plan.params.size = [
@@ -1217,7 +1226,7 @@ impl Renderer {
                 (12, sky.as_entire_binding()),
                 (13, batch.as_entire_binding()),
                 (14, ids.as_entire_binding()),
-                (15, fogs.as_entire_binding()),
+                (15, media.as_entire_binding()),
             ]
             .into_iter()
             .map(|(binding, resource)| wgpu::BindGroupEntry { binding, resource })
@@ -1278,6 +1287,7 @@ impl Renderer {
                 let paths = area(cell.size) * u64::from(batch[1]);
                 submissions.complete(encoder, PASS, paths)?;
             }
+            plan.media.unbroken(device, &ids, tile_pixels * 4)?;
             accumulators.read_into(device, cell, &mut traced)?;
             if let Some(aov) = &mut traced.aov {
                 let mut encoder =

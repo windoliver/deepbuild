@@ -306,6 +306,45 @@ impl Bvh {
         false
     }
 
+    pub(crate) fn first(
+        &self,
+        o: V3,
+        d: V3,
+        reach: f64,
+        keeps: impl Fn(usize) -> bool,
+    ) -> Option<(f64, usize)> {
+        let inv = d.map(|x| 1.0 / x);
+        let mut best: Option<(f64, usize)> = None;
+        let mut stack = [0u32; 64];
+        let mut top = usize::from(!self.nodes.is_empty());
+        while top > 0 {
+            top -= 1;
+            let node = &self.nodes[stack[top] as usize];
+            if !slab(node, o, inv) {
+                continue;
+            }
+            if !node.leaf {
+                stack[top] = node.start;
+                stack[top + 1] = node.end;
+                top += 2;
+                continue;
+            }
+            for &t in &self.order[node.start as usize..node.end as usize] {
+                let met = crate::shade::meets(o, d, &self.tris[t]);
+                let near = best.map_or(reach, |(b, _)| b);
+                if let Some(m) = met.filter(|m| *m > 1e-9 && *m < near && keeps(t)) {
+                    best = Some((m, t));
+                }
+            }
+        }
+        best
+    }
+
+    pub(crate) fn normal(&self, triangle: usize) -> V3 {
+        let [a, b, c] = self.tris[triangle];
+        crate::geom::unit(crate::geom::cross(sub(b, a), sub(c, a)))
+    }
+
     /// Whether each of up to [`PACKET`] rays `(o, d, near)` meets a triangle past its `near`, as
     /// `blocks` finds for it alone: the rays go down the tree together, each tested against a
     /// box only while it is inside every box above.

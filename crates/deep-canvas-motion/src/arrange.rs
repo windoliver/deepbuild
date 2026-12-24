@@ -932,6 +932,14 @@ pub fn is_arrangement(item: &Value) -> bool {
     item.get("kind").and_then(Value::as_str) == Some(KIND)
 }
 
+fn is_volume(item: &Value) -> bool {
+    item.get("kind").and_then(Value::as_str) == Some("volume@1")
+}
+
+fn is_medium(item: &Value) -> bool {
+    is_volume(item) && item.pointer("/params/kind").and_then(Value::as_str) != Some("data")
+}
+
 pub(crate) fn ids(v: Option<&Value>) -> Vec<String> {
     elements_in(v)
         .filter_map(|x| x.as_str().map(str::to_string))
@@ -959,7 +967,10 @@ pub(crate) fn dims_of(item: &Value) -> Option<V3> {
     if kind.starts_with("light.") {
         return None;
     }
-    item.pointer("/params/size").and_then(three)
+    match item.pointer("/params/size") {
+        Some(size) => three(size),
+        None => is_volume(item).then_some([1.0; 3]),
+    }
 }
 
 pub(crate) fn body(id: &str, size: V3, at: &At) -> Body {
@@ -981,7 +992,11 @@ pub(crate) fn body(id: &str, size: V3, at: &At) -> Body {
 fn solids(doc: &Value, at_of: &dyn Fn(&str, &Value) -> At) -> Vec<Body> {
     entries_in(doc.get("items"))
         .filter(|(_, item)| !is_arrangement(item))
-        .filter_map(|(id, item)| Some(body(id, dims_of(item)?, &at_of(id, item))))
+        .filter_map(|(id, item)| {
+            let hollow = is_medium(item);
+            let body = body(id, dims_of(item)?, &at_of(id, item));
+            Some(Body { hollow, ..body })
+        })
         .collect()
 }
 
@@ -1263,7 +1278,7 @@ pub fn audit(doc: &Value, at_of: &dyn Fn(&str, &Value) -> At) -> Vec<Value> {
         out.push(json!({"check": "overlap", "ids": [a, b], "depth": o.depth, "fix": fix}));
     }
     for (i, b) in bodies.iter().enumerate() {
-        if floating.contains(&b.id) || support(&bodies, i, support_tol).is_some() {
+        if b.hollow || floating.contains(&b.id) || support(&bodies, i, support_tol).is_some() {
             continue;
         }
         out.push(json!({"check": "support", "ids": [b.id], "fix": format!("rest {} on something, or declare it floating", b.id)}));
@@ -1340,6 +1355,57 @@ mod tests {
         assert!(
             g >= 0.999,
             "the stool stands at least 1 m from the table: {g}"
+        );
+    }
+
+    #[test]
+    fn a_fog_is_passed_through_and_needs_nothing_to_stand_on() {
+        let near = json!({"a": "stool", "rel": "near", "b": "table", "d": 0.5});
+        let clear = room([3.0, 0.25, 0.0], near);
+        let mut foggy = clear.clone();
+        foggy["items"]["mist"] = json!({"kind": "volume@1", "at": {"pos": [0.0, 1.6, 0.0]},
+            "params": {"kind": "fog", "size": [10.0, 3.0, 10.0]}});
+        assert_eq!(
+            solve_doc(&foggy, "set", None),
+            solve_doc(&clear, "set", None),
+            "the stool goes where it goes without the fog"
+        );
+        let named: Vec<Value> = audit(&foggy, &|_, item| At::of(item.get("at")))
+            .into_iter()
+            .filter(|f| f["ids"].to_string().contains("mist"))
+            .collect();
+        assert_eq!(
+            named,
+            Vec::<Value>::new(),
+            "the audit asks nothing of the fog"
+        );
+    }
+
+    #[test]
+    fn a_data_grid_takes_up_room_as_a_box_does() {
+        let hall = |item: Value| {
+            let mut doc = room(
+                [3.0, 0.25, 0.0],
+                json!({"a": "stool", "rel": "near", "b": "table", "d": 0.5}),
+            );
+            doc["items"]["scan"] = item;
+            let found = audit(&doc, &|_, item| At::of(item.get("at")));
+            (solve_doc(&doc, "set", None), found)
+        };
+        let at = json!({"pos": [1.2, 0.6, 0.0]});
+        let size = json!([0.4, 1.0, 0.4]);
+        assert_eq!(
+            hall(json!({"kind": "volume@1", "at": at, "params": {"kind": "data", "size": size}})),
+            hall(json!({"kind": "mark.box@1", "at": at, "params": {"size": size}}))
+        );
+    }
+
+    #[test]
+    fn a_volume_with_no_size_is_the_box_its_default_makes_it() {
+        let volume = |params: Value| json!({"kind": "volume@1", "params": params});
+        assert_eq!(
+            dims_of(&volume(json!({}))),
+            dims_of(&volume(json!({"size": [1.0, 1.0, 1.0]})))
         );
     }
 
