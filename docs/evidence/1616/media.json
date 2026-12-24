@@ -96,15 +96,27 @@
     "commit": "8dcf2a6f4e561ad8ee80ec77206fba6095f1a454"
   },
   {
+    "name": "web-1616.gif",
+    "bytes": 4035346,
+    "sha256": "689741ad2fb621b1cf09c5208c71415a57f6aaaf8cd8afd9aafedb9338d46143",
+    "commit": "d63740186fb0b5cec424aa4a3c4b7d35bc82db75"
+  },
+  {
+    "name": "web-1616.mp4",
+    "bytes": 822332,
+    "sha256": "826167622ee5393ed57b3e0d9a4289defd65d8d342b87e79e6bda3712091713b",
+    "commit": "d63740186fb0b5cec424aa4a3c4b7d35bc82db75"
+  },
+  {
     "name": "window-1616.gif",
-    "bytes": 7959136,
-    "sha256": "93635ecd28d4b8163ac05135d87bc505640b6d9e5788e970e04b825a951a03a9",
-    "commit": "fb544c579dbc51b83673c6bc35d8a11eb7f2e800"
+    "bytes": 8452422,
+    "sha256": "68a565d3a3c7291338346d3259dd5424340a35d4bbb7d28218700e31e7926f14",
+    "commit": "d63740186fb0b5cec424aa4a3c4b7d35bc82db75"
   },
   {
     "name": "window-1616.mp4",
-    "bytes": 1734168,
-    "sha256": "f161fed454fc57be602cdd7f182583dc3ac3bc4b2238704b8d766e1007c3bb46",
-    "commit": "fb544c579dbc51b83673c6bc35d8a11eb7f2e800"
+    "bytes": 2432247,
+    "sha256": "b4e3ef98173423695a669629c6529a9adb33ca224129f17ca8013f988eb1b2f4",
+    "commit": "d63740186fb0b5cec424aa4a3c4b7d35bc82db75"
   }
 ]
