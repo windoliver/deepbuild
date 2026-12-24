@@ -178,6 +178,14 @@ const ENVELOPE_FIELDS: &[Decl] = &[Decl::new("camera", Item, kind::TARGET)];
 /// that name something: the core declares them, as a module declares its own kinds'.
 const CORE_KINDS: &[(&str, &[Decl])] = &[
     (
+        "anim.layer@1",
+        &[
+            Decl::new("params/target", Item, kind::TARGET),
+            Decl::new("params/mask", Path, kind::TARGET),
+            Decl::new("params/placements/*/slots/*", Item, kind::CLIP),
+        ],
+    ),
+    (
         "camera@1",
         &[Decl::new("params/leaves_out", Item, kind::TARGET)],
     ),

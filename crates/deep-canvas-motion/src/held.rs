@@ -122,15 +122,9 @@ fn shown(
     t: i64,
     ctx: &TimeContext,
 ) -> Option<Option<String>> {
-    let named = |v: Option<&Value>| {
-        v.and_then(Value::as_str)
-            .filter(|s| *s != "none")
-            .map(str::to_string)
-    };
-    if let Some(keys) = flip.get("keys").and_then(Value::as_array) {
-        let last = keys
-            .iter()
-            .filter_map(|k| Some((time_of(k.get("t"), ctx)?, named(k.get("show")))))
+    if let Some(turns) = turns(doc, flip, ctx) {
+        let last = turns
+            .into_iter()
             .filter(|(at, _)| *at <= t)
             .max_by_key(|(at, _)| *at);
         return Some(last.and_then(|(_, show)| show));
@@ -138,16 +132,31 @@ fn shown(
     // #538: the child the array's value at t names, through the core's column view; a value
     // the map lacks shows none, never the last one shown.
     // An array the document hasn't baked shows none, never every child at once.
-    if let Some(path) = flip.get("array").and_then(Value::as_str) {
-        let value = deep_canvas::columns::element_path(path).and_then(|(form, index)| {
-            let array = doc.get("arrays")?.get(form)?;
-            deep_canvas::columns::element_at(array, index, t).map(|(v, _)| v)
-        });
-        return Some(
-            value
-                .and_then(|v| mapped_child(flip, v))
-                .map(str::to_string),
-        );
+    let path = flip.get("array").and_then(Value::as_str)?;
+    let value = deep_canvas::columns::element_path(path).and_then(|(form, index)| {
+        let array = doc.get("arrays")?.get(form)?;
+        deep_canvas::columns::element_at(array, index, t).map(|(v, _)| v)
+    });
+    Some(
+        value
+            .and_then(|v| mapped_child(flip, v))
+            .map(str::to_string),
+    )
+}
+
+fn turns(
+    doc: &Map<String, Value>,
+    flip: &Value,
+    ctx: &TimeContext,
+) -> Option<Vec<(i64, Option<String>)>> {
+    let named = |v: Option<&Value>| {
+        v.and_then(Value::as_str)
+            .filter(|s| *s != "none")
+            .map(str::to_string)
+    };
+    if let Some(keys) = flip.get("keys").and_then(Value::as_array) {
+        let turn = |k: &Value| Some((time_of(k.get("t"), ctx)?, named(k.get("show"))));
+        return Some(keys.iter().filter_map(turn).collect());
     }
     let list = flip
         .get("from")?
@@ -155,20 +164,13 @@ fn shown(
         .as_str()?
         .strip_prefix("markers.")?;
     let map = flip.get("map")?.as_object()?;
-    let last = doc
-        .get("markers")?
-        .as_object()?
-        .values()
-        .filter(|m| m.get("kind").and_then(Value::as_str) == Some(list))
-        .filter_map(|m| {
-            Some((
-                time_of(m.get("t"), ctx)?,
-                m.get("payload")?.get("value")?.as_str()?.to_string(),
-            ))
-        })
-        .filter(|(at, _)| *at <= t)
-        .max_by_key(|(at, _)| *at);
-    Some(last.and_then(|(_, value)| named(map.get(&value))))
+    let turn = |m: &Value| {
+        let value = m.get("payload")?.get("value")?.as_str()?;
+        Some((time_of(m.get("t"), ctx)?, named(map.get(value))))
+    };
+    let markers = doc.get("markers")?.as_object()?.values();
+    let listed = markers.filter(|m| m.get("kind").and_then(Value::as_str) == Some(list));
+    Some(listed.filter_map(turn).collect())
 }
 
 /// Hides every child of a flip group but the one it shows at `t`.
@@ -205,68 +207,128 @@ pub(crate) fn apply(
                 .is_some_and(|p| p.get(key).is_some_and(|v| !v.is_null()))
         })
     };
-    let (flips, echoes) = (has("flip"), has("echo"));
-    if !flips && !echoes {
+    if !has("flip") && !has("echo") {
         return;
     }
+    let ctx = context_of(doc);
+    // Copies read the items as they stand before this frame's flips, at their own times.
+    let copies: Vec<Map<String, Value>> = items
+        .iter()
+        .filter_map(|(id, item)| Some((id, echo_of(item, &ctx)?)))
+        .map(|(id, echo)| echo.copies_of(id, doc, program, state))
+        .collect();
+    flip(doc, items, state.doc_t, &ctx);
+    copies.into_iter().for_each(|c| items.extend(c));
+}
+
+fn context_of(doc: &Map<String, Value>) -> TimeContext {
     let frame_rate = doc
         .get("transport")
         .and_then(deep_canvas::document::frame_rate_of)
         .unwrap_or((60, 1));
-    let ctx = TimeContext {
+    TimeContext {
         frame_rate,
         ..TimeContext::default()
-    };
-    let authored = doc
-        .get("items")
-        .and_then(Value::as_object)
-        .cloned()
-        .unwrap_or_default();
-    // Copies read the items as they stand before this frame's flips, at their own times.
-    let echoing: Vec<(String, Value)> = items
-        .iter()
-        .filter(|(_, i)| i.get("visible") != Some(&json!(false)))
-        .filter_map(|(id, i)| {
-            Some((
-                id.clone(),
-                i.get("params")?
-                    .get("echo")
-                    .filter(|e| !e.is_null())?
-                    .clone(),
-            ))
-        })
-        .collect();
-    flip(doc, items, state.doc_t, &ctx);
-    for (group, echo) in echoing {
-        let copies = echo
-            .get("copies")
-            .and_then(Value::as_u64)
-            .unwrap_or(0)
-            .min(COPIES);
-        let lag = match echo.get("lag") {
-            None => time_of(Some(&json!("1f")), &ctx),
-            l => time_of(l, &ctx),
-        }
-        .unwrap_or(0);
-        let decay = echo
-            .get("decay")
-            .and_then(Value::as_f64)
-            .unwrap_or(0.5)
-            .clamp(0.0, 1.0);
-        let blend = match echo.get("mode").and_then(Value::as_str) {
+    }
+}
+
+pub(crate) fn turns_by_time(group: &Value) -> bool {
+    let flip = group.pointer("/params/flip");
+    flip.is_some_and(|f| f.get("keys").is_some() || f.get("from").is_some())
+}
+
+pub(crate) fn turn_times(doc: &Map<String, Value>, item: &Value) -> Vec<i64> {
+    let flip = item.pointer("/params/flip");
+    let turns = flip.and_then(|f| turns(doc, f, &context_of(doc)));
+    turns.into_iter().flatten().map(|(t, _)| t).collect()
+}
+
+fn turning_group<'a>(doc: &'a Map<String, Value>, item: &Value) -> Option<&'a Value> {
+    let parent = item.get("parent")?.as_str()?;
+    let group = doc.get("items")?.get(parent)?;
+    turns_by_time(group).then_some(group)
+}
+
+pub(crate) fn turned(doc: &Map<String, Value>, item: &Value) -> bool {
+    turning_group(doc, item).is_some()
+}
+
+pub(crate) fn hidden(doc: &Map<String, Value>, id: &str, item: &Value, t: i64) -> bool {
+    let flip = turning_group(doc, item).map(|group| &group["params"]["flip"]);
+    let shown = flip.and_then(|flip| shown(doc, flip, t, &context_of(doc)));
+    shown.is_some_and(|child| child.as_deref() != Some(id))
+}
+
+pub(crate) fn reach_of(doc: &Map<String, Value>, item: &Value) -> Option<i64> {
+    echo_of(item, &context_of(doc)).map(|echo| echo.copies * echo.lag)
+}
+
+pub(crate) fn echoed(
+    doc: &Map<String, Value>,
+    program: &Program,
+    state: &State,
+    id: &str,
+    item: &Value,
+) -> Map<String, Value> {
+    let echo = echo_of(item, &context_of(doc));
+    echo.map_or_else(Map::new, |e| e.copies_of(id, doc, program, state))
+}
+
+struct Echo {
+    copies: i64,
+    lag: i64,
+    decay: f64,
+    blend: Option<&'static str>,
+    top: bool,
+}
+
+fn echo_of(item: &Value, ctx: &TimeContext) -> Option<Echo> {
+    let echo = item.pointer("/params/echo").filter(|e| !e.is_null())?;
+    if item.get("visible") == Some(&json!(false)) {
+        return None;
+    }
+    let copies = echo.get("copies").and_then(Value::as_u64).unwrap_or(0);
+    let lag = echo.get("lag").cloned().unwrap_or(json!("1f"));
+    let decay = echo.get("decay").and_then(Value::as_f64).unwrap_or(0.5);
+    Some(Echo {
+        copies: copies.min(COPIES) as i64,
+        lag: time_of(Some(&lag), ctx).unwrap_or(0),
+        decay: decay.clamp(0.0, 1.0),
+        blend: match echo.get("mode").and_then(Value::as_str) {
             Some("add") => Some("add"),
             Some("max") => Some("lighten"),
             Some("screen") => Some("screen"),
             Some("difference") => Some("difference"),
             _ => None,
-        };
-        let top = echo.get("newest").and_then(Value::as_str) != Some("bottom");
-        for k in 1..=copies {
+        },
+        top: echo.get("newest").and_then(Value::as_str) != Some("bottom"),
+    })
+}
+
+impl Echo {
+    fn copies_of(
+        &self,
+        group: &str,
+        doc: &Map<String, Value>,
+        program: &Program,
+        state: &State,
+    ) -> Map<String, Value> {
+        let ctx = context_of(doc);
+        let empty = Map::new();
+        let all = doc.get("items").and_then(Value::as_object);
+        let all = all.unwrap_or(&empty);
+        let authored: Map<String, Value> = all
+            .iter()
+            .filter(|(id, _)| is_under(all, id, group))
+            .map(|(id, item)| (id.clone(), item.clone()))
+            .collect();
+        let mut out = Map::new();
+        for k in 1..=self.copies {
             let mut then = program.state();
-            program.evaluate(state.t - k as i64 * lag, Validity::Full, &mut then);
+            program.evaluate(state.t - k * self.lag, Validity::Full, &mut then);
             let mut earlier = evaluated(authored.clone(), program, &then);
             flip(doc, &mut earlier, then.doc_t, &ctx);
-            let Some(base) = earlier.get(&group) else {
+            let Some(base) = earlier.get(group) else {
                 continue;
             };
             let mut copy = base.clone();
@@ -282,24 +344,19 @@ pub(crate) fn apply(
             params.remove("flip");
             params.insert(
                 "opacity".into(),
-                json!(own * deep_canvas::ops::powi(decay, k as i32)),
+                json!(own * deep_canvas::ops::powi(self.decay, k as i32)),
             );
             params.insert("isolate".into(), json!(true));
-            params.insert(
-                "draw_order".into(),
-                json!(if top { "back" } else { "front" }),
-            );
-            match blend {
+            match self.blend {
                 Some(b) => params.insert("blend".into(), json!(b)),
                 None => params.remove("blend"),
             };
             // Older copies draw first when the newest is on top, last when it is below.
-            let suffix = format!("#echo{:02}", if top { 99 - k } else { k });
+            let suffix = format!("#echo{:02}", if self.top { 99 - k } else { k });
             let id = format!("{group}{suffix}");
-            items.insert(id.clone(), copy);
+            out.insert(id.clone(), copy);
             for (cid, child) in &earlier {
-                if cid == &group || !is_under(&earlier, cid, &group) || draws_once(doc, cid, child)
-                {
+                if cid == group || draws_once(doc, cid, child) {
                     continue;
                 }
                 let mut child = child.clone();
@@ -313,9 +370,10 @@ pub(crate) fn apply(
                 } else {
                     format!("{parent}{suffix}")
                 });
-                items.insert(format!("{cid}{suffix}"), child);
+                out.insert(format!("{cid}{suffix}"), child);
             }
         }
+        out
     }
 }
 

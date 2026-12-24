@@ -17,6 +17,7 @@ use deep_canvas::grammar::{spread, FLICKS_PER_SECOND};
 use deep_canvas::interval::{down, up, Iv};
 use deep_canvas::ops::{asin, atan, atan2, cos, exp, log, sin, sqrt, tan, PI};
 use deep_canvas::schedule::core_ops::Datum;
+use deep_canvas_marks::fields::Parallax;
 use serde_json::{json, Map, Value};
 
 use crate::curve::Ease;
@@ -506,7 +507,7 @@ pub struct Plan {
     pub slow: bool,
     /// The envelope's camera, an index in `cameras`.
     pub doc_camera: Option<usize>,
-    pub groups: Vec<Parallax>,
+    pub groups: Vec<(String, Parallax)>,
     /// #504: the shots stages name, in `Motion::shots` order, each with its framed pose (an
     /// explicit pose, or a fit of its kept items); `None` for one with a start of its own, a
     /// timeline's, or on a camera whose params aren't a pose.
@@ -1273,71 +1274,20 @@ impl Shot {
     }
 }
 
-/// A parallax group (Frame and group: parallax), read at check.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Parallax {
-    pub id: String,
-    pub rate: [f64; 2],
-    pub drift: [f64; 2],
-    pub origin: [f64; 2],
-    pub repeat: [Option<f64>; 2],
-}
-
-fn parallax_of(id: &str, item: &Value) -> Option<Parallax> {
-    if item.get("kind").and_then(Value::as_str) != Some("group@1") {
-        return None;
-    }
-    let p = item.get("params")?.get("parallax")?.as_object()?;
-    let pair = |name: &str, default: f64| -> [f64; 2] {
-        match p.get(name).and_then(Value::as_array).map(Vec::as_slice) {
-            Some([a, b]) => [a.as_f64().unwrap_or(default), b.as_f64().unwrap_or(default)],
-            _ => [default; 2],
-        }
-    };
-    let repeat = match p.get("repeat").and_then(Value::as_array).map(Vec::as_slice) {
-        Some([a, b]) => [
-            a.as_f64().filter(|w| *w > 0.0),
-            b.as_f64().filter(|w| *w > 0.0),
-        ],
-        _ => [None, None],
-    };
-    Some(Parallax {
-        id: id.to_string(),
-        rate: pair("rate", 1.0),
-        drift: pair("drift", 0.0),
-        origin: pair("origin", 0.0),
-        repeat,
-    })
-}
-
 impl Plan {
-    /// A parallax group's offset at t: its origin plus the document camera's position times
-    /// (1 − rate) plus drift times t, wrapped by `repeat` with a floored modulo; reduced motion
-    /// holds the drift at the transport's start. `None` for any other item.
-    pub fn parallax(&self, program: &Program, id: &str, t: i64, reduced: bool) -> Option<[f64; 2]> {
-        let g = self.groups.iter().find(|g| g.id == id)?;
+    pub(crate) fn eye(&self, program: &Program, state: &State, reduced: bool) -> Option<[f64; 2]> {
         let cam = self.doc_camera?;
-        let keyed = |_: usize| None;
+        let keyed = |c: usize| self.keyed_pose(c, program, state);
         let at = At {
             reduced,
             planted: Planted::None,
             indexed: None,
             keyed: &keyed,
         };
-        let eye = self.shown(cam, t, &at).pose.position;
-        let secs = if reduced {
-            program.motion.transport.start
-        } else {
-            t
-        } as f64
-            / F;
-        let mut out = [0, 1].map(|k| g.origin[k] + eye[k] * (1.0 - g.rate[k]) + g.drift[k] * secs);
-        for (o, w) in out.iter_mut().zip(g.repeat) {
-            if let Some(w) = w {
-                *o -= w * (*o / w).floor();
-            }
-        }
-        Some(out)
+        let shown = self.shown(cam, state.t, &at);
+        let unshot = shown.shot.is_none() && shown.stage.is_none();
+        let pose = unshot.then(|| keyed(cam)).flatten().unwrap_or(shown.pose);
+        Some([pose.position[0], pose.position[1]])
     }
 }
 

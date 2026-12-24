@@ -1107,6 +1107,17 @@ impl deep_canvas::schedule::Canonical for Arranged {
 }
 
 impl Arranged {
+    pub fn of(
+        doc: &Value,
+        planted: Option<&str>,
+    ) -> Result<Arranged, (&'static str, String, Value)> {
+        let mut all = Arranged::default();
+        for (id, _) in entries_in(doc.get("items")).filter(|(_, i)| is_arrangement(i)) {
+            all.0.extend(solve_doc(doc, id, planted)?.0);
+        }
+        Ok(all)
+    }
+
     /// `doc` as a frame draws it: each arranged item's `at` at its solved place. A draw path that
     /// reads the document rather than `core.transform` takes the solve this way, never solving.
     pub fn apply(&self, doc: &mut Value) {

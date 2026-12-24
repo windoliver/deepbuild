@@ -17,7 +17,7 @@ use crate::registry::{Registrar, Sealed};
 use crate::schedule::{canonical, Hasher};
 
 /// The sections an expansion may write besides items: `strips` for a media kind's (#1518).
-pub const SECTIONS: [&str; 4] = ["channels", "markers", "constraints", "strips"];
+pub const SECTIONS: [&str; 5] = ["channels", "markers", "constraints", "strips", "placements"];
 
 /// What a module's expansion reads.
 pub struct Request<'a> {
@@ -160,7 +160,7 @@ impl Registrar {
 }
 
 /// Whether a sealed module expands items of the kind `text` (`family.name@major`) at check.
-pub(super) fn expanded(sealed: &Sealed, text: &str) -> bool {
+pub fn expanded(sealed: &Sealed, text: &str) -> bool {
     let Some((full, _)) = crate::kinds::parse_kind(text) else {
         return false;
     };

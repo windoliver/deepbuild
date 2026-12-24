@@ -4,7 +4,7 @@ use deep_canvas::schedule::core_ops::{Datum, Edit, Edits};
 use deep_canvas::schedule::{Canonical, Reused};
 
 use crate::eval::Validity;
-use crate::program::{Program, State, TRANSFORM};
+use crate::program::{Planted, Program, State, TRANSFORM};
 
 impl Program {
     pub fn reset(&self, state: &mut State) {
@@ -66,6 +66,17 @@ pub(crate) struct Clocked {
 pub(crate) struct Channeled {
     pub(crate) at: Reused<Edits>,
     pub(crate) fields: Reused<Edits>,
+    latest: Option<i64>,
+}
+
+impl Channeled {
+    pub(crate) fn rows_at(&mut self, planted: Planted, t: i64) -> i64 {
+        self.latest = self.latest.max(Some(t));
+        match planted {
+            Planted::ChartKeepsRowsOnSeek => self.latest.unwrap_or(t),
+            _ => t,
+        }
+    }
 }
 
 const AT: [(&str, usize); 3] = [("pos", 0), ("rot", 3), ("scale", 6)];

@@ -344,7 +344,7 @@ impl Plan {
                 .and_then(Value::as_str)
                 .and_then(|c| cameras.iter().position(|x| x.id == c)),
             groups: entries_in(doc.get("items"))
-                .filter_map(|(id, item)| parallax_of(id, item))
+                .filter_map(|(id, item)| Some((id.clone(), Parallax::of(id, item).ok()??)))
                 .collect(),
             cameras,
         }))

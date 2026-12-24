@@ -2502,11 +2502,11 @@ pub(crate) fn ramps(doc: &Map<String, Value>) -> Vec<Ramp> {
     entries.filter_map(ramp).collect()
 }
 
-/// A placement's writer layer's order key, empty with none.
+/// The order key of a placement's layer, its writer's or an animation layer's, empty with none.
 fn layer_key(layers: Option<&Map<String, Value>>, layer: Option<&Value>) -> String {
-    layer
+    let own = layer.and_then(|l| l.get("order"));
+    own.or_else(|| layers?.get(layer?.as_str()?)?.get("order"))
         .and_then(Value::as_str)
-        .and_then(|l| layers?.get(l)?.get("order")?.as_str())
         .unwrap_or_default()
         .to_string()
 }

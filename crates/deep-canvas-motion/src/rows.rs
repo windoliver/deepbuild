@@ -104,10 +104,13 @@ impl RowList {
 
     /// Writes the matches at or before `t` into the mark set's `n`, `key` and columns.
     pub fn write(&self, item: &mut Value, t: i64) {
-        let shown = &self.list[..self.list.partition_point(|o| o.t <= t)];
-        let Some(params) = item.get_mut("params").and_then(Value::as_object_mut) else {
-            return;
-        };
+        if let Some(params) = item.get_mut("params").and_then(Value::as_object_mut) {
+            params.extend(self.shown(t).map(|(name, value)| (name.to_string(), value)));
+        }
+    }
+
+    pub(crate) fn shown(&self, t: i64) -> [(&'static str, Value); 3] {
+        let shown = &self.list[..self.landed(t)];
         let mut columns = Map::new();
         for (name, source) in &self.columns {
             let values: Vec<f64> = shown.iter().map(|o| source.at(o)).collect();
@@ -118,33 +121,26 @@ impl RowList {
             "key".to_string(),
             json!({"dtype": "str", "len": shown.len(), "data": keys}),
         );
-        params.insert("n".to_string(), json!(shown.len()));
-        params.insert("key".to_string(), json!("key"));
-        params.insert("columns".to_string(), Value::Object(columns));
+        [
+            ("n", json!(shown.len())),
+            ("key", json!("key")),
+            ("columns", Value::Object(columns)),
+        ]
+    }
+
+    fn landed(&self, t: i64) -> usize {
+        self.list.partition_point(|o| o.t <= t)
+    }
+
+    pub(crate) fn next(&self, t: i64) -> Option<i64> {
+        self.list.get(self.landed(t)).map(|o| o.t)
     }
 }
 
-#[derive(Default)]
-pub struct Shown(std::collections::BTreeMap<String, i64>);
-
-impl Shown {
-    fn latest(&mut self, item: &str, t: i64) -> i64 {
-        let latest = self.0.entry(item.to_string()).or_insert(t);
-        *latest = (*latest).max(t);
-        *latest
-    }
-}
-
-pub fn shown_params(
-    program: &crate::program::Program,
-    item: &str,
-    t: i64,
-    shown: &mut Shown,
-) -> Option<Value> {
+pub fn shown_params(program: &crate::program::Program, item: &str, t: i64) -> Option<Value> {
     let rows = program.rows.iter().find(|r| r.item == item)?;
-    let keeps = program.options.planted == crate::program::Planted::ChartKeepsRowsOnSeek;
     let mut drawn = json!({"params": {}});
-    rows.write(&mut drawn, if keeps { shown.latest(item, t) } else { t });
+    rows.write(&mut drawn, t);
     Some(drawn["params"].take())
 }
 

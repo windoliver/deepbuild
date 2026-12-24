@@ -27,7 +27,7 @@
   "crates/deep-canvas-motion/src/lib.rs": 8,
   "crates/deep-canvas-motion/src/me.rs": 10,
   "crates/deep-canvas-motion/src/modifier.rs": 28,
-  "crates/deep-canvas-motion/src/module.rs": 96,
+  "crates/deep-canvas-motion/src/module.rs": 95,
   "crates/deep-canvas-motion/src/morph.rs": 64,
   "crates/deep-canvas-motion/src/motif.rs": 39,
   "crates/deep-canvas-motion/src/occurrence.rs": 42,

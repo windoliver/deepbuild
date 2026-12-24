@@ -13,9 +13,11 @@ use deep_canvas::refs::{kind as names, Decl, Holds};
 use deep_canvas::registry::{Module, Registrar};
 use deep_canvas::schedule::core_ops::{Datum, Edit, Edits};
 use deep_canvas::schedule::{OpError, Reused, Val, View};
+use deep_canvas_marks::fields::Parallax;
 use serde_json::{json, Value};
 
 use crate::kept::{at_edits, at_into, Channeled, Clocked, Evaluation};
+use crate::other_times::reads_other_times;
 use crate::program::Program;
 
 /// The motion module: its manifest and its one register call.
@@ -226,6 +228,7 @@ fn register_compiling(
     register_score(r);
     // #222: cue lists, expanded at check through the verbs of `cue.kind@1`.
     crate::cues::register(r);
+    r.expands("anim.layer", crate::doc::expand_layer);
     // #538: a flip by array in the frame the hub draws.
     crate::held::register(r);
     r.code(
@@ -326,13 +329,13 @@ const SECTIONS: [&str; 8] = [
     "transitions",
 ];
 
-/// A document with any channel, clip, placement, marker, driver or constraint.
+/// A document with any channel, clip, placement, marker, driver, constraint or animation layer,
+/// or an item that reads other times than the frame's.
 fn has_motion(doc: &Value, _: &str, _: &Value) -> bool {
-    SECTIONS.iter().any(|s| {
-        doc.get(*s)
-            .and_then(Value::as_object)
-            .is_some_and(|m| !m.is_empty())
-    })
+    let held = |s: &&str| entries_in(doc.get(*s)).next().is_some();
+    let of_items =
+        |(_, item): (&String, &Value)| crate::doc::is_layer(item) || reads_other_times(item);
+    SECTIONS.iter().any(held) || entries_in(doc.get("items")).any(of_items)
 }
 
 /// A `rest_on` that names `on` (#2013): it rests its owner on true shapes at check.
@@ -359,18 +362,16 @@ fn has_clock(doc: &Value, _: &str, _: &Value) -> bool {
         doc.get(*s)
             .and_then(Value::as_object)
             .is_some_and(|m| m.values().any(|entry| *s != "constraints" || solves(entry)))
-    })
+    }) || entries_in(doc.get("items")).any(|(_, item)| reads_other_times(item))
 }
 
 /// An item a document channel or driver targets, a constraint moves (but a rest solved at check)
 /// or a placement binds.
 fn is_target(doc: &Value, id: &str, item: &Value) -> bool {
-    // #493: a parallax group moves with the camera's pose and its drift.
-    if item.get("kind").and_then(Value::as_str) == Some("group@1")
-        && item
-            .pointer("/params/parallax")
-            .is_some_and(Value::is_object)
-        && doc.get("camera").is_some()
+    if reads_other_times(item)
+        || doc
+            .as_object()
+            .is_some_and(|d| crate::held::turned(d, item))
     {
         return true;
     }
@@ -596,11 +597,18 @@ fn channels(v: &mut View<'_>) -> Result<(), OpError> {
         crate::assembly::placed(&program.assembly_world(&state.slots, a), &mut transform);
     }
     // #493: a parallax group's offset (Frame and group: parallax).
-    if let Some(plan) = program.shots.as_deref() {
-        if let Some(o) = plan.parallax(&program, id, t, v.reduced_motion()?) {
-            transform[0] += o[0];
-            transform[1] += o[1];
+    if program.other_times.is_some() {
+        let own = (id, v.item()?);
+        let reduced = v.reduced_motion()?;
+        if let Ok(Some(band)) = Parallax::of(id, own.1) {
+            let [x, y] = program.drift(&band, state, reduced);
+            transform[0] += x;
+            transform[1] += y;
         }
+        let rows_at = kept.rows_at(program.options.planted, t);
+        fields.extend(crate::other_times::edits(
+            &program, state, own, reduced, rows_at,
+        ));
     }
     // A text whose template reads a keyed data value shows it at t: the value rides on the
     // evaluated item as `params/data/<name>`, which the template reads before the document's.
@@ -854,22 +862,10 @@ fn is_arranged(_: &Value, _: &str, item: &Value) -> bool {
     crate::arrange::is_solid(item)
 }
 
-/// Every arrangement of the document solved from where it stands its items, in document order.
 fn arrange_op(v: &mut View<'_>) -> Result<(), OpError> {
-    let doc = v.document()?;
-    let planted = v.planted();
-    v.write("motion.arranged", Val::typed(solve_all(doc, planted)?))
-}
-
-fn solve_all(doc: &Value, planted: Option<&str>) -> Result<crate::arrange::Arranged, OpError> {
-    let mut all = crate::arrange::Arranged::default();
-    for (id, _) in entries_in(doc.get("items")).filter(|(_, i)| crate::arrange::is_arrangement(i)) {
-        match crate::arrange::solve_doc(doc, id, planted) {
-            Ok(a) => all.0.extend(a.0),
-            Err((code, path, actual)) => return Err(OpError::new(code, path).with(actual)),
-        }
-    }
-    Ok(all)
+    let arranged = crate::arrange::Arranged::of(v.document()?, v.planted());
+    let refused = |(code, path, actual)| OpError::new(code, path).with(actual);
+    v.write("motion.arranged", Val::typed(arranged.map_err(refused)?))
 }
 
 /// The planted per-frame solve: the arrangement solved again in every frame. As shipped it

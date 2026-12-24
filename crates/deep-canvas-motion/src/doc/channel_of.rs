@@ -1,6 +1,8 @@
 use super::*;
 
 mod layer_of;
+pub use layer_of::layers_expanded;
+pub(crate) use layer_of::{expand_layer, is_layer};
 
 /// A follow channel's `follow` on held keys or a control's value (#489): its source, its model
 /// and its outputs. A `follow` naming `source.control` and its option `values` is #417's.
@@ -676,6 +678,8 @@ pub fn read_with(
     f32_beats: bool,
     arc: quat::Arc,
 ) -> Result<Motion, Refused> {
+    let layered = layers_expanded(doc)?;
+    let doc = layered.as_ref().unwrap_or(doc);
     let expanded = crate::blend2::expanded(doc)?;
     let doc = expanded.as_ref().unwrap_or(doc);
     let transport_map = match doc.get("transport") {
@@ -840,15 +844,15 @@ pub fn read_with(
     }
     let mut raw = Vec::new();
     for (id, p) in section(doc, "placements")? {
+        let masked = layer_of::masked(id, p, &mut clips);
         raw.push(placement_of(
             id,
-            p,
+            masked.as_ref().unwrap_or(p),
             &clips,
             &ctx,
             doc.get("layers").and_then(Value::as_object),
         )?);
     }
-    raw.extend(layer_of::layers_of(doc, &mut clips, &ctx)?);
     let mut placements = resolve_series(raw, &clips, seed)?;
     let cuts = cuts_of(doc, &mut placements, &clips)?;
     let parents = parents_of(doc)?;

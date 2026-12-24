@@ -1,8 +1,6 @@
 use super::*;
-use deep_canvas::document::entries_in;
+use deep_canvas::document::expands::{Lowered, Refusal, Request};
 use serde_json::json;
-
-pub(in crate::doc) const KIND: &str = "anim.layer@1";
 
 struct Layer<'a> {
     id: &'a str,
@@ -16,50 +14,79 @@ struct Layer<'a> {
     placements: &'a [Value],
 }
 
-pub(in crate::doc) fn layers_of(
-    doc: &Map<String, Value>,
-    clips: &mut Vec<Clip>,
-    ctx: &Ctx,
-) -> Result<Vec<Raw>, Refused> {
+pub(crate) fn is_layer(item: &Value) -> bool {
+    item.get("kind").and_then(Value::as_str) == Some("anim.layer@1")
+}
+
+pub fn layers_expanded(doc: &Map<String, Value>) -> Result<Option<Map<String, Value>>, Refused> {
     let Some(Value::Object(items)) = doc.get("items") else {
-        return Ok(Vec::new());
+        return Ok(None);
     };
     let mut layers = Vec::new();
-    for (id, item) in items {
-        if item.get("kind").and_then(Value::as_str) == Some(KIND) {
-            layers.push(layer_of(id, item.get("params"), items)?);
+    for (id, item) in items.iter().filter(|(_, item)| is_layer(item)) {
+        let layer = layer_of(id, item.get("params"))?;
+        if !items.contains_key(layer.target) {
+            return refuse("ref_unresolved", format!("items/{id}/params/target"));
         }
+        layers.push(layer);
     }
+    if layers.is_empty() {
+        return Ok(None);
+    }
+    let mut doc = doc.clone();
+    let held = doc.entry("placements").or_insert_with(|| json!({}));
+    let Some(held) = held.as_object_mut() else {
+        return refuse("bad_doc", "placements");
+    };
+    for (id, p) in played(&layers, |_| true)? {
+        held.entry(id).or_insert(p);
+    }
+    Ok(Some(doc))
+}
+
+pub(crate) fn expand_layer(req: &Request<'_>) -> Result<Lowered, Vec<Refusal>> {
+    let layers: Vec<Layer<'_>> = (req.items.iter())
+        .filter(|(_, item)| is_layer(item))
+        .filter_map(|(id, item)| layer_of(id, item.get("params")).ok())
+        .collect();
+    let mut out = Lowered::default();
+    let placements = played(&layers, |l| l.id == req.id).unwrap_or_default();
+    if !placements.is_empty() {
+        let placements = Value::Object(placements);
+        out.sections.insert("placements".into(), placements);
+    }
+    Ok(out)
+}
+
+fn played(
+    layers: &[Layer<'_>],
+    wanted: impl Fn(&Layer<'_>) -> bool,
+) -> Result<Map<String, Value>, Refused> {
     let solo: Vec<&str> = layers
         .iter()
         .filter(|l| l.solo && !l.mute)
         .map(|l| l.target)
         .collect();
-    let mut raw = Vec::new();
-    for layer in &layers {
+    let mut out = Map::new();
+    for layer in layers.iter().filter(|l| wanted(l)) {
         if layer.mute || (!layer.solo && solo.contains(&layer.target)) {
             continue;
         }
         for (i, p) in layer.placements.iter().enumerate() {
-            raw.push(placed(layer, i, p, clips, ctx)?);
+            let (id, p) = placed(layer, i, p)?;
+            out.insert(id, p);
         }
     }
-    Ok(raw)
+    Ok(out)
 }
 
-fn layer_of<'a>(
-    id: &'a str,
-    params: Option<&'a Value>,
-    items: &Map<String, Value>,
-) -> Result<Layer<'a>, Refused> {
+fn layer_of<'a>(id: &'a str, params: Option<&'a Value>) -> Result<Layer<'a>, Refused> {
     let path = format!("items/{id}/params");
     let Some(Value::Object(p)) = params else {
         return refuse("bad_doc", path);
     };
-    let target = match p.get("target").and_then(Value::as_str) {
-        Some(t) if items.contains_key(t) => t,
-        Some(_) => return refuse("ref_unresolved", format!("{path}/target")),
-        None => return refuse("bad_doc", format!("{path}/target")),
+    let Some(target) = p.get("target").and_then(Value::as_str) else {
+        return refuse("bad_doc", format!("{path}/target"));
     };
     let Some(order) = p.get("order").and_then(Value::as_str) else {
         return refuse("bad_doc", format!("{path}/order"));
@@ -100,13 +127,7 @@ fn layer_of<'a>(
     })
 }
 
-fn placed(
-    layer: &Layer<'_>,
-    i: usize,
-    p: &Value,
-    clips: &mut Vec<Clip>,
-    ctx: &Ctx,
-) -> Result<Raw, Refused> {
+fn placed(layer: &Layer<'_>, i: usize, p: &Value) -> Result<(String, Value), Refused> {
     let path = format!("items/{}/params/placements/{i}", layer.id);
     let Value::Object(p) = p else {
         return refuse("bad_doc", path);
@@ -128,23 +149,26 @@ fn placed(
         }
         _ => return refuse("bad_doc", format!("items/{}/params/influence", layer.id)),
     }
-    let id = format!("{}.{i}", layer.id);
+    let mut own = json!({"order": layer.order});
     if let Some(mask) = &layer.mask {
-        masked(&id, mask, &mut p, clips);
+        own["mask"] = json!(mask);
     }
-    let mut raw = placement_of(&id, &p, clips, ctx, None)?;
-    raw.placement.rank.0 = layer.order.to_string();
-    Ok(raw)
+    p.insert("layer".into(), own);
+    let id = format!("{}.{i}", layer.id);
+    Ok((id, Value::Object(p)))
 }
 
-fn masked(id: &str, mask: &[&str], p: &mut Map<String, Value>, clips: &mut Vec<Clip>) {
-    let Some(clip) = p
-        .get("clip")
-        .and_then(Value::as_str)
-        .and_then(|c| clips.iter().find(|k| k.id == c))
-    else {
-        return;
-    };
+pub(super) fn masked(
+    id: &str,
+    p: &Map<String, Value>,
+    clips: &mut Vec<Clip>,
+) -> Option<Map<String, Value>> {
+    let mask = p.get("layer")?.get("mask")?.as_array()?;
+    let mask: Vec<&str> = mask.iter().filter_map(Value::as_str).collect();
+    let clip = p.get("clip")?.as_str()?;
+    let clip = clips
+        .iter()
+        .find(|c| c.id == clip && !c.channels.is_empty())?;
     let kept = |item: &str, field: &[String]| {
         let full = format!("items/{item}/{}", field.join("/"));
         mask.iter()
@@ -176,7 +200,9 @@ fn masked(id: &str, mask: &[&str], p: &mut Map<String, Value>, clips: &mut Vec<C
         asset: clip.asset.clone(),
         sha: clip.sha.clone(),
     };
+    let mut p = p.clone();
     p.insert("clip".into(), json!(derived.id));
     p.insert("slots".into(), Value::Object(slots));
     clips.push(derived);
+    Some(p)
 }

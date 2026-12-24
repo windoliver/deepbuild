@@ -8,7 +8,7 @@ use serde_json::{json, Map, Value};
 use super::chunks::{copy_of, in_chunks, in_threads, SPLIT_FROM};
 use super::pack_kinds::kind_rules;
 use super::packs::{self, Expansion, Packs, Resolved};
-use super::referrers::{together, Referrers};
+use super::referrers::{expanding, together, Referrers};
 use super::{
     kind_text, member, sort_issues, sort_notices, Issue, Notice, ADJUST_FIELDS, AT_RELATIONS,
     AT_VECTORS, BOX_POINTS, ENVELOPE_KEYS, ID_MAPS, ITEM_KEYS, ITEM_OWN_FIELDS, MAX_DESCRIPTION,
@@ -767,10 +767,7 @@ fn recheck_by(
     });
     // The budget estimate and the frame's warning sum the whole document, so a build whose modules
     // cost needs it whole, as does a document holding an item an operator declares a cost on
-    // (#1417); a document that names packs expands at check, so a patch to it re-expands whole.
-    let packed = member(doc, "packs")
-        .and_then(Value::as_array)
-        .is_some_and(|p| !p.is_empty());
+    // (#1417); one that names packs or holds what a module expands re-expands whole at a patch.
     let index = match reach {
         Reach::Index(refs) => Some(refs),
         Reach::Scan => None,
@@ -778,7 +775,7 @@ fn recheck_by(
     let costless = index.is_some_and(|refs| refs.costless);
     let whole =
         index.is_none() && (!maps_empty || sealed.has_costs() || costs::costly(doc, sealed));
-    if whole || packed || member(doc, "budget").is_some() {
+    if whole || expanding(doc, changed, index, sealed) || member(doc, "budget").is_some() {
         return None;
     }
     let items = member(doc, "items")?.as_object()?;

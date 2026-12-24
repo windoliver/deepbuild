@@ -284,6 +284,7 @@ pub struct Program {
     pub(crate) staggered: Vec<Staggered>,
     /// #450: its 2D trails' whole-window bakes, taken once and kept with it.
     pub trails: crate::trail::Bakes,
+    pub(crate) other_times: Option<crate::other_times::OtherTimes>,
     /// #507: the timeline's position on the clock, through the stops' holds and jumps.
     pub path: crate::present::Path,
     /// #903: the tour's linear keys on the inline track, whose controls' values move.
@@ -546,6 +547,9 @@ impl Program {
                 run.fill(*fill);
                 if let Some(at) = at {
                     authored(at, &[name], 3, run);
+                    if *name == "rot" && at["rot"].is_number() {
+                        run.rotate_left(1);
+                    }
                 }
             }
         }
@@ -606,6 +610,7 @@ impl Program {
             members,
             staggered: Vec::new(),
             trails: Default::default(),
+            other_times: crate::other_times::OtherTimes::of(doc),
             path: Default::default(),
             ramps: doc::ramps(doc),
         };
@@ -1986,14 +1991,9 @@ impl Program {
         state.valid_until = self.next_change(t, doc_t, validity, Default::default());
     }
 
-    pub(crate) fn valid_until_at(&self, t: i64) -> Option<i64> {
-        let (doc_t, _) = self.position(t);
-        self.next_change(t, doc_t, Validity::Full, Default::default())
-    }
-
     /// The earliest `t` after a frame at `t` (timeline position `doc_t`) at which what `counts`
     /// keeps, or the input track, changes next.
-    pub(crate) fn next_change(
+    pub(crate) fn next_written(
         &self,
         t: i64,
         doc_t: i64,

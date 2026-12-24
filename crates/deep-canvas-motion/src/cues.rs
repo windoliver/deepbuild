@@ -524,6 +524,7 @@ struct Track {
 pub(crate) struct Writer<'a> {
     doc: &'a Map<String, Value>,
     items: &'a Map<String, Value>,
+    placed: bool,
     list: &'a str,
     tracks: BTreeMap<String, Track>,
     /// The document compiled without the list, once, when a from-value needs it.
@@ -539,9 +540,11 @@ impl<'a> Writer<'a> {
         items: &'a Map<String, Value>,
         list: &'a str,
     ) -> Self {
+        let held = |section: &str| entries_in(doc.get(section)).next().is_some();
         Writer {
             doc,
             items,
+            placed: held("placements") || held("constraints") || items.values().any(doc::is_layer),
             list,
             tracks: BTreeMap::new(),
             base: None,
@@ -748,17 +751,7 @@ impl<'a> Writer<'a> {
                     .is_some_and(|t| t.starts_with(full) || full.starts_with(t))
             })
         };
-        writes("channels")
-            || writes("drivers")
-            || writes("bound_values")
-            || self
-                .doc
-                .get("placements")
-                .is_some_and(|p| p.as_object().is_some_and(|m| !m.is_empty()))
-            || self
-                .doc
-                .get("constraints")
-                .is_some_and(|p| p.as_object().is_some_and(|m| !m.is_empty()))
+        writes("channels") || writes("drivers") || writes("bound_values") || self.placed
     }
 
     /// `owner`'s `field` in the document without the list, evaluated at `t`.
