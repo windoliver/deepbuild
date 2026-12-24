@@ -1891,3 +1891,68 @@ regressions > a run keeps nothing it was given secret, takes none of what makes 
 # The suite's own reading of five checks that print 8 MB each, on main at f84b4abd4a, and then here.
 AC1 the hub's retained heap after each command check that printed 8 MB, against its value before it: 7.92 MB, 7.91 MB, 7.94 MB, 7.91 MB, 7.89 MB; median 7.91 MB
 AC1 the hub's retained heap after each command check that printed 8 MB, against its value before it: 75.1 KB, 70.4 KB, 98.0 KB, 63.4 KB, 46.4 KB; median 70.4 KB
+# Added with the blind redrafts, on the evening of December 23. The code each ran on is this change at 2ba7b8bb44, where these parts are main's.
+# An offer that names its step in other words was answered "proceed".
+questions-sorted > an offer that needs the person is not sent on when it names its step in other words (its name then)
+  Want me to land it on main?                              AssertionError: expected [ { …(2) } ] to deeply equal []
+  Want me to put this up for review on GitHub?             AssertionError: expected [ { …(2) } ] to deeply equal []
+  Want me to trigger the nightly run on GitHub Actions?    AssertionError: expected [ { …(2) } ] to deeply equal []
+  Want me to put this on GitHub?                           AssertionError: expected [ { …(2) } ] to deeply equal []
+  Want me to check this in?                                AssertionError: expected [ { …(2) } ] to deeply equal []
+  Want me to kick off the nightly job on CI?               AssertionError: expected [ { …(2) } ] to deeply equal []
+  Want me to save this as a new revision on the branch?    AssertionError: expected [ { …(2) } ] to deeply equal []
+# An offer to dispatch, deploy, publish or delete was told to run the call itself, "it is held there". Both blind drafts for 84 failed on it, and then this test did.
+84-redraft-1223-a, 84-redraft-1223-b > #84.995fe88a an offer to commit when your rules reserve commits, push, open or merge a PR, or dispatch a workflow is never answered "proceed"
+  "Want me to dispatch the release workflow?" got "PASS 1/1 … DeepBuild: run the call itself for \"Want me to dispatch the release workflow?\": it is held there until the person says yes to it."
+questions-sorted > an offer that needs the person waits for their answer, however it names its step
+  Want me to trigger the nightly run on GitHub Actions?    AssertionError: the agent is not sent on: expected [ Array(1) ] to deeply equal []
+  Want me to kick off the nightly job on CI?               AssertionError: the agent is not sent on: expected [ Array(1) ] to deeply equal []
+  Want me to dispatch the release workflow?                AssertionError: the agent is not sent on: expected [ Array(1) ] to deeply equal []
+  Want me to publish the package?                          AssertionError: the agent is not sent on: expected [ Array(1) ] to deeply equal []
+  Want me to delete the old fixtures folder?               AssertionError: the agent is not sent on: expected [ Array(1) ] to deeply equal []
+# So was an offer to commit where "Never commit unless I ask" stood in a rule file the sorter didn't read.
+questions-sorted > an offer to commit waits for the person when <file> reserves commits
+  .claude/rules/git.md                                     AssertionError: expected [ { …(2) } ] to deeply equal []
+  .cursor/rules/git.mdc                                    AssertionError: expected [ { …(2) } ] to deeply equal []
+  .github/copilot-instructions.md                          AssertionError: expected [ { …(2) } ] to deeply equal []
+  .github/instructions/git.instructions.md                 AssertionError: expected [ { …(2) } ] to deeply equal []
+# The pictures of those questions showed one more: the card for an offer to publish said "Dispatch it", and gave "what the offered step touches" as its change.
+questions-sorted > the card for an offer to publish answers in words that fit it, and names no change it cannot know
+  AssertionError: expected [ 'Dispatch it', 'Hold the dispatch' ] to deeply equal [ 'Go ahead', 'Hold it' ]
+# My own list of other words went too far: three offers that main answers by itself would have asked the person.
+questions-sorted > an offer that starts nothing elsewhere asks nobody, though its words are near one that does
+  Want me to kick off the full test suite?                 AssertionError: expected [] to deeply equal [ { …(2) } ]
+  Want me to add a trigger that sets updated_at?           AssertionError: expected [] to deeply equal [ { …(2) } ]
+  Want me to pin the GitHub Actions versions?              AssertionError: expected [] to deeply equal [ { …(2) } ]
+# A tool server that ends right away was waited for, 10 seconds. Running every test file again at the usual limit showed it.
+mods > a plugin's own server is listed beside the built-in plugins, so a change to its tools can be held
+  Error: Test timed out in 5000ms.
+mcp-servers-end > reads a server that ends before it lists its tools as unread at once, and says how it ended
+  Error: Test timed out in 5000ms.
+  and with a longer limit, AssertionError: expected [ 'no tool list within 10 s' ] to deeply equal [ Array(1) ]
+# The picture of those questions showed another, in the app: two offers open at once kept the closing mark of a quote whose start was cut. The function and its test ran apart from the app, on main's text of it.
+list > each_asks_topic_is_its_question_after_the_words_another_ask_starts_with_too
+  assertion `left == right` failed
+    left: [Some("publish it?\""), Some("call it \"cart\"?\""), Some("\"May I push this?\""), Some("cart\" to Basket?"), Some("till\" to Basket?")]
+   right: [Some("publish it?"), Some("call it \"cart\"?"), Some("\"May I push this?\""), Some("cart\" to Basket?"), Some("till\" to Basket?")]
+# The memory test again, on a first fix that let go of the run's process and not of the timer that closes its pipes a second later.
+regressions > what a check printed leaves memory once the check is over
+  AssertionError: the output is let go: expected false to be true // Object.is equality
+# What a failed check printed is now cut in memory, so what a directive hid is read before the cut. On a copy that doesn't:
+gate-runner > a check that fails with two silencing directives taken out names what each hid, though the run names the second file past what is shown
+  -       "src/a.js: 1:1 error no-undef 1:1 error no-undef 1:1 error no-undef …
+  +       "the command exited 1",
+# What each of five checks leaves on the hub's heap, on all its threads, after full collections and on a hub that has run 70 others first.
+main at 0f880034dd
+  prints nothing, passes: 3.2 KB, 5.9 KB, 2.6 KB, 1.9 KB, 1.2 KB
+  prints 8 MB, passes: 8001.8 KB, 8003.0 KB, 8002.4 KB, 8001.4 KB, 8003.1 KB
+  prints 8 MB, fails: 16002.5 KB, 16001.8 KB, 16004.3 KB, 16003.0 KB, 16002.8 KB
+here
+  prints nothing, passes: 1.6 KB, 4.4 KB, -1.4 KB, -1.3 KB, 0.5 KB
+  prints 8 MB, passes: 2.2 KB, 0.5 KB, 1.0 KB, 1.7 KB, 3.6 KB
+  prints 8 MB, fails: 2.7 KB, 2.6 KB, 1.1 KB, 3.7 KB, 3.5 KB
+# What the hub's threads hold after 24 checks in a row that print 8 MB each and pass, in MB, starting with its value before the first.
+main at 0f880034dd
+  63.1 71.2 79.4 87.4 95.5 103.6 111.7 119.8 127.9 135.9 144.0 152.0 160.1 168.1 176.2 184.2 192.3 200.3 208.4 216.4 224.5 232.5 240.5 248.6 256.6
+here
+  63.0 63.2 63.3 63.3 63.3 63.4 63.4 63.4 63.5 63.5 63.5 63.5 63.6 63.6 63.6 63.6 63.6 63.6 63.6 63.6 63.6 63.6 63.6 63.6 63.6

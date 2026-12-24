@@ -316,11 +316,15 @@ fn needs_you(asks: &[Ask], kept: &HashMap<&str, (Option<&Ask>, &Item)>) -> Vec<I
 fn topics(asks: &[Ask]) -> Vec<Option<String>> {
     let questions: Vec<(&str, Vec<&str>)> = asks
         .iter()
-        .map(|ask| (ask.handle.as_str(), ask.question.split(' ').collect()))
+        .map(|ask| {
+            let unclosed = ask.question.strip_suffix('"').unwrap_or(&ask.question);
+            (ask.handle.as_str(), unclosed.split(' ').collect())
+        })
         .collect();
     questions
         .iter()
-        .map(|(handle, words)| {
+        .zip(asks)
+        .map(|((handle, words), ask)| {
             let others = || questions.iter().filter(|(other, _)| other != handle);
             let shared = others()
                 .map(|(_, theirs)| {
@@ -338,7 +342,10 @@ fn topics(asks: &[Ask]) -> Vec<Option<String>> {
             let from = (1..=shared)
                 .rev()
                 .find(|&from| !others().any(|(_, theirs)| theirs.ends_with(&words[from..])))?;
-            let topic = words[from..].join(" ").trim_start().to_owned();
+            let mut topic = words[from..].join(" ").trim_start().to_owned();
+            if ask.question.ends_with('"') && topic.matches('"').count() % 2 == 1 {
+                topic.push('"');
+            }
             (!topic.is_empty()).then_some(topic)
         })
         .collect()
@@ -1282,6 +1289,36 @@ mod tests {
                 Some("Postgres for users?".to_owned()),
                 Some("SQLite for orders?".to_owned()),
                 Some("SQLite for users?".to_owned()),
+            ]
+        );
+        assert_eq!(
+            asked(&[
+                r#"The agent offers: "Want me to publish it?""#,
+                r#"The agent offers: "Want me to call it "cart"?""#,
+                r#"The agent offers: "May I push this?""#,
+                r#"Rename "Shop cart" to Basket?"#,
+                r#"Rename "Shop till" to Basket?"#,
+            ]),
+            [
+                Some("publish it?".to_owned()),
+                Some(r#"call it "cart"?"#.to_owned()),
+                Some(r#""May I push this?""#.to_owned()),
+                Some(r#"cart" to Basket?"#.to_owned()),
+                Some(r#"till" to Basket?"#.to_owned()),
+            ]
+        );
+        assert_eq!(
+            asked(&[
+                r#"It offers: "Shall I push this?""#,
+                r#"It offers: "Shall I pull this?""#,
+                "May we push this?",
+                "May we pull this?",
+            ]),
+            [
+                Some("I push this?".to_owned()),
+                Some("I pull this?".to_owned()),
+                Some("we push this?".to_owned()),
+                Some("we pull this?".to_owned()),
             ]
         );
         assert_eq!(
