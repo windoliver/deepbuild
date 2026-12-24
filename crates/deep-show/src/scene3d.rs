@@ -427,9 +427,9 @@ impl Gpu3 {
         let read = layers || frame.staged.want.velocity;
         let own_last = read && !shutter.timed.is_empty();
         let mut sum = Sum::default();
-        for (k, step) in (shutter.plan.iter().enumerate()).skip(usize::from(!own_last)) {
+        for k in usize::from(!own_last)..shutter.plan.len() {
             let part = self.sample(&shutter.scene(scene, k), look, layers)?;
-            sum.add(step.weight, &part);
+            sum.add(&part);
         }
         let last = match own_last {
             true => shutter.own(scene),
@@ -453,7 +453,7 @@ impl Gpu3 {
             plain
         } else {
             if !own_last {
-                sum.add(shutter.plan[0].weight, &plain);
+                sum.add(&plain);
             }
             sum.mean()
         };

@@ -2808,9 +2808,7 @@ impl Renderer {
             let local = local_of.get(&i).copied().unwrap_or(0);
             *slot = self.light_rows(scene, &scene.lights[i], weight, local);
         }
-        let key = u.count[1];
-        let shadowed = |k: usize| key == k as u32 + 1 || local_of.contains_key(&policy.shaded[k].0);
-        for (k, w) in self.plan_lights(scene, &policy.shaded, shadowed) {
+        for (k, w) in self.plan_lights(scene, &policy.shaded, u.count[1]) {
             if let Some(a) = u.answers.get_mut(k) {
                 a[3] = w;
             }

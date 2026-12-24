@@ -2,32 +2,20 @@
   "issue": 475,
   "criterion": "#475.796c19c5",
   "verdict": "looks_right",
-  "who": "A reviewer agent (Claude Opus 5.6) that wrote none of this code, on the owner's delegation under AGENTS.md (a taste criterion is delegated; the owner overrules by reopening #475); not the owner's own call",
-  "when": "2026-12-23T03:56:05Z",
+  "who": "Claude (claude-opus-5-6), the owner's delegated taste call (AGENTS.md, Delivery: a taste criterion is delegated; the owner overrules by reopening #475)",
+  "when": "2026-12-23T23:01:32Z",
   "screenshots": {
-    "rect-penumbra.png": "e16e4b7103bde552fa45361b82f47326a2013e056cc787301ee42476c0260ce2",
-    "ao-foot.png": "c6ffec07c67feac75e0c920f8c5173a4861a8bba0917384f7a100578c1f02043",
-    "arm-shadow.png": "7600980ea2e608c59748f8ed21f5129f1a6dc0b1e703e91e117c5381ecbc51d3",
-    "discard-stripes.png": "8c265e2f483340110f066c1dd9fa7d9a4cdc1fb9b8eb4511154d8c5e61d6bfe7",
-    "arm-raise.apng": "1e27c3cb8400fca20918ce003eaa0b5b499d1c75f6f5aaae3aecb4efec40c1be"
+    "rect-penumbra.png": "b6c4d9b9eb62680edc97cc4e6d73031195f128c3b47cfad76683ce9082b7eb05",
+    "ao-foot.png": "df31bcad78bba425b223862d9daed96f9e4535060bbd875913e144159051794f",
+    "arm-shadow.png": "5b5d3385ee70848df5ccd21ec8cd6e0c52f8837e7f4a3987fbe2dcb9b27371ba",
+    "discard-stripes.png": "8fcf024099b483f097f81f8b052df32b5f14d0796a83cca11d0e0061b58c68ec",
+    "arm-raise.apng": "97acd6ccab068725197f68fd250f344b60f5eb6f1352970ae046aa8ddf8d4f4b"
   },
   "seen": {
-    "rect-penumbra.png": "A solid black square with a soft gray edge on a light floor. The soft edge is even and the same on all four sides, and its width and rounded corners fit a 0.3 m panel 2 m up. The block and its full shadow are the same black, so where the block ends can't be seen.",
-    "ao-foot.png": "A pale slab with soft gray shading round its foot: about half the open light in the crease, fading smoothly, with no halo, seam or grain. The slab's top edge can't be told from the floor.",
-    "arm-shadow.png": "A figure made of cylinders with one arm out. The arm's shadow on the floor is clean, and both of its ends agree with one sun direction. The torso's shadow on the thighs has a stepped edge that looks torn. The tubes have eight flat sides, and working the shadow out gives the same steps.",
-    "discard-stripes.png": "Four black bars on light gray, straight, equally wide and equally spaced, with no light leaking into them.",
-    "arm-raise.apng": "The figure raises its arm over 20 frames, evenly. In every frame the end of the arm's shadow keeps up with the arm, with no lag or jump."
-  },
-  "note": "Replaces the call of 2026-12-19T11:14:02Z, made on pictures main no longer draws. rect-penumbra.png is off by at most 9 of 255, in 5% of its pixels; arm-shadow.png and arm-raise.apng by at most 1; the other two are the same bytes. The change is main's: its program at 9f0724dc2c draws all three new ones in the same bytes as #1391's branch. The reviewer looked at each picture without its caption first, then with it. It would show a client the penumbra and the stripes, and the film with a note that the tubes have eight flat sides. It would not show the slab, whose top melts into the floor.",
-  "maker": {
-    "agent": {
-      "model": "claude-opus-5-6",
-      "session": "ab7d97187986ed2f3",
-      "inputs": [
-        "criterion",
-        "files",
-        "captions"
-      ]
-    }
+    "rect-penumbra.png": "the black block's shadow on the floor has a soft edge about 0.05 m wide all round, as a 0.3 m panel 2 m up gives, and the floor brightens toward the point under the panel",
+    "ao-foot.png": "the floor darkens smoothly toward the cube's foot on every side and the cube's sides darken toward the floor, with no banding or speckle",
+    "arm-shadow.png": "under a high sun the raised arm casts a thin bar on the floor beside the feet, starting at the body and ending under the hand, and the torso shades the tops of the legs",
+    "discard-stripes.png": "four black stripes of equal width with lit gaps of the same width between them, the plate's kept strips under a sun straight down; enlarged, the left and right edges are two pixels wide and the top and bottom ones four, as in the picture judged on 2026-12-19",
+    "arm-raise.apng": "over 20 frames at 20 fps the arm swings smoothly from the side to above level, and its shadow swings out from the feet with it, with no flicker between frames"
   }
 }

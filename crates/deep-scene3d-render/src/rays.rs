@@ -537,7 +537,7 @@ impl Rays {
         self.slots = 0;
         self.lights = [RayLight::default(); SLOTS];
         self.receipt.kept.clear();
-        if !self.on {
+        if !self.on || !scene.shadowing.rays.shadows {
             return chosen;
         }
         for (k, &(i, _)) in shaded.iter().enumerate() {
@@ -1008,7 +1008,7 @@ impl Renderer {
                     0
                 },
                 ao_rays,
-                if r.shadows { self.rays.slots } else { 0 },
+                self.rays.slots,
             ],
             planted: [
                 u32::from(self.planted.rays.ignores_discard),

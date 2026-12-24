@@ -108,7 +108,6 @@ pub struct Part {
 #[derive(Default)]
 pub struct Sum {
     parts: usize,
-    total: f64,
     bytes: Vec<f64>,
     linear: Vec<f64>,
     ao: Vec<f64>,
@@ -119,13 +118,13 @@ impl Sum {
         self.parts == 0
     }
 
-    pub fn add(&mut self, weight: f64, part: &Part) {
+    pub fn add(&mut self, part: &Part) {
         for (sum, floats) in [(&mut self.linear, &part.linear), (&mut self.ao, &part.ao)] {
             let words = floats.iter().flat_map(|f| f.as_chunks::<4>().0);
             let len = floats.as_ref().map_or(0, |f| f.len() / 4);
             sum.resize(sum.len().max(len), 0.0);
             for (sum, word) in sum.iter_mut().zip(words) {
-                *sum += weight * f64::from(f32::from_le_bytes(*word));
+                *sum += f64::from(f32::from_le_bytes(*word));
             }
         }
         let bytes = part.bytes.as_deref().unwrap_or_default();
@@ -133,22 +132,22 @@ impl Sum {
         let sums = self.bytes.as_chunks_mut::<4>().0.iter_mut();
         for (sum, px) in sums.zip(bytes.as_chunks::<4>().0) {
             for c in 0..3 {
-                sum[c] += weight * DECODED[usize::from(px[c])];
+                sum[c] += DECODED[usize::from(px[c])];
             }
-            sum[3] += weight * f64::from(px[3]);
+            sum[3] += f64::from(px[3]);
         }
         self.parts += 1;
-        self.total += weight;
     }
 
     pub fn mean(&self) -> Part {
+        let count = self.parts as f64;
         let floats = |sum: &[f64]| -> Option<Vec<u8>> {
-            let mean = sum.iter().map(|v| (v / self.total) as f32);
+            let mean = sum.iter().map(|v| (v / count) as f32);
             (!sum.is_empty()).then(|| mean.flat_map(f32::to_le_bytes).collect())
         };
         let picture = |sum: &[f64]| -> Vec<u8> {
             let mean = |px: &[f64; 4]| {
-                let [b, g, r, a] = px.map(|v| v / self.total);
+                let [b, g, r, a] = px.map(|v| v / count);
                 let covers = a.round().clamp(0.0, 255.0) as u8;
                 [encoded(b), encoded(g), encoded(r), covers]
             };
@@ -167,15 +166,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_mean_is_taken_in_linear_light_by_weight() {
+    fn a_mean_is_taken_in_linear_light_and_counts_every_picture_the_same() {
         let part = |c: u8, light: f32| Part {
             bytes: Some(vec![c, c, c, 255]),
             linear: Some(light.to_le_bytes().to_vec()),
             ao: None,
         };
         let mut sum = Sum::default();
-        sum.add(1.0, &part(0, 0.0));
-        sum.add(3.0, &part(255, 8.0));
+        for (c, light) in [(0, 0.0), (255, 8.0), (255, 8.0), (255, 8.0)] {
+            sum.add(&part(c, light));
+        }
         let mean = sum.mean();
         assert_eq!(mean.bytes, Some(vec![225, 225, 225, 255]));
         assert_eq!(mean.linear, Some(6f32.to_le_bytes().to_vec()));
@@ -186,15 +186,11 @@ mod tests {
     fn the_mean_of_equal_pictures_is_that_picture() {
         let bytes: Vec<u8> = (0..=255).flat_map(|c| [c, 255 - c, c / 2, 255]).collect();
         let mut sum = Sum::default();
-        for weight in [0.11, 0.7, 0.32] {
-            let bytes = Some(bytes.clone());
-            sum.add(
-                weight,
-                &Part {
-                    bytes,
-                    ..Part::default()
-                },
-            );
+        for _ in 0..3 {
+            sum.add(&Part {
+                bytes: Some(bytes.clone()),
+                ..Part::default()
+            });
         }
         assert_eq!(sum.mean().bytes, Some(bytes));
     }

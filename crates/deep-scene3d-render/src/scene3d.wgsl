@@ -1829,17 +1829,17 @@ fn answer_light(in: MeshOut, n: vec3<f32>, v: vec3<f32>, s: Surface, i: u32, cur
     } else {
         a = arriving(li, in.world, u32(li.up.w));
     }
+    let receives = (in.flags & NO_RECEIVE) == 0u;
     var shadow = 1.0;
-    if (in.flags & NO_RECEIVE) == 0u {
-        if lights.count.y == i + 1u {
-            shadow = dropped_at_grazing(n, lit_share(in.world, n, curved, in.pos.xy) * contact_at(in.pos.xy));
-            a.e = a.e * sun_tint(in.world, n, curved);
-        }
-        let local = u32(li.cone.z);
-        if local > 0u {
-            shadow = local_lit(lights.locals[local - 1u], in.world, n, curved, in.pos.xy);
-        }
+    var tint = vec3<f32>(1.0);
+    if receives && lights.count.y == i + 1u {
+        shadow = dropped_at_grazing(n, lit_share(in.world, n, curved, in.pos.xy) * contact_at(in.pos.xy));
+        tint = sun_tint(in.world, n, curved);
     }
+    if receives && li.cone.z > 0.0 {
+        shadow = local_lit(lights.locals[u32(li.cone.z) - 1u], in.world, n, curved, in.pos.xy);
+    }
+    ray_lit(&shadow, &tint, in.pos, u32(max(lights.answers[i].w, 0.0)), receives);
     if planted(P_SHADOW_ONE) {
         shadow = 1.0;
     }
@@ -1847,7 +1847,7 @@ fn answer_light(in: MeshOut, n: vec3<f32>, v: vec3<f32>, s: Surface, i: u32, cur
         shadow = 2.0 - shadow;
     }
     let w = lights.answers[i].x;
-    let radiance = select(vec3<f32>(0.0), a.e / w, w > 0.0);
+    let radiance = select(vec3<f32>(0.0), a.e * tint / w, w > 0.0);
     let hash = bitcast<u32>(lights.answers[i].y);
     let eye = select(v, -v, planted(P_VIEW_AWAY));
     return response_light(LightIn(to_view(n), to_view(eye), to_view(a.l), radiance, shadow, hash,

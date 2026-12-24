@@ -132,13 +132,13 @@ pub(super) fn part_of(d: &Drawn) -> Part {
     }
 }
 
-pub(super) fn mean_of(parts: &[(f64, Part)]) -> Part {
-    if let [(_, only)] = parts {
+pub(super) fn mean_of(parts: &[Part]) -> Part {
+    if let [only] = parts {
         return only.clone();
     }
     let mut sum = Sum::default();
-    for (weight, part) in parts {
-        sum.add(*weight, part);
+    for part in parts {
+        sum.add(part);
     }
     sum.mean()
 }

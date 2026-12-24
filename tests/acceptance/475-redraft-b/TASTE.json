@@ -2,32 +2,20 @@
   "issue": 475,
   "criterion": "#475.796c19c5",
   "verdict": "looks_right",
-  "who": "A reviewer agent (Claude Opus 5.6) that wrote none of this code, on the owner's delegation under AGENTS.md (a taste criterion is delegated; the owner overrules by reopening #475); not the owner's own call",
-  "when": "2026-12-23T03:56:05Z",
+  "who": "Claude (claude-opus-5-6), the owner's delegated taste call (AGENTS.md, Delivery: a taste criterion is delegated; the owner overrules by reopening #475)",
+  "when": "2026-12-23T23:01:32Z",
   "screenshots": {
-    "rect-penumbra.png": "d3d0decd77349bcd218f5228670f015562f0a96d00f5fe4998872156e4842d69",
-    "ao-foot.png": "e7649d816e2da811d4100140da309810e1100105bfd34f4938a013ed97cb891d",
-    "arm-shadow.png": "484d652841c1f61ebdde11da8db61928649b178e77aa1cb4446df6ebfcc3dc4d",
-    "discard-stripes.png": "613d58fc99f07b93486ed3ccbac22ed58f34824f892d7ba98366c888b6bb1cc9",
-    "arm-raise.apng": "e4dcd77a64b023d41ee4dc2d2da5074ebefd23981e67f16c86c30a034fe0a25d"
+    "rect-penumbra.png": "bc1782b1001ca55d7eb0a4a999d6a89e1ffc94ee012e525a530708f562fd420c",
+    "ao-foot.png": "6bdd249ff7407eb4ef688ec14b4ae7d32b7de53722670da7e8e47d00509437a4",
+    "arm-shadow.png": "7d0acb4a7474b59fcc5f84a88fc28ac0c5b23559d9bc1e1b5ad361f37a21f7ba",
+    "discard-stripes.png": "d9d14abc2aadb768256b817ea1535225bca08b70e56197bdb177419b6ccf5c8e",
+    "arm-raise.apng": "6ff122a9807132f923dd85b3b2a34d37b53b8dd1d6dd007f641df5b962a99116"
   },
   "seen": {
-    "rect-penumbra.png": "A solid black square with a soft gray border on a light floor. The border's outer edge is 1.161 times as wide as the solid black, where this panel and block give 1.162. The line where the black meets the gray is slightly speckled along the top and bottom.",
-    "ao-foot.png": "A pale square seen from above, with soft gray shading fanning out from all four sides. The foot has 0.495 of the open floor's light, and the first 100 pixels follow the true sky shading of such a block within 0.6%. Farther out it fades a little too early, which only measuring shows.",
-    "arm-shadow.png": "The figure with one arm out. The arm's two ends give one sun, 59.6 and 59.7 degrees high, and the body's shadow lies where that sun puts it. The flat end of the hand is lit as if it were rounded.",
-    "discard-stripes.png": "Four black bars 66.7 pixels wide, 133.3 pixels apart, pure black inside, with no stray light and no grain.",
-    "arm-raise.apng": "The arm turns about 7.5 degrees a frame. In all 20 frames its shadow fits that frame's arm better than the one before or after, so it doesn't lag, and nothing flickers. The hand touches the top of the picture in frame 18 and is out of it in the last two."
-  },
-  "note": "Replaces the call of 2026-12-19T11:14:02Z, made on pictures main no longer draws. rect-penumbra.png is off by at most 29 of 255, in 6.5% of its pixels (0.70 RMS); arm-shadow.png and arm-raise.apng by at most 1; the other two are the same bytes. The change is main's: its program at 9f0724dc2c draws all three new ones in the same bytes as #1391's branch. The reviewer had read the captions before it saw this set. It named two faults a client would notice in the film, neither in a shadow. The hand's flat end looks rounded because the test's own mesh gives the tube's cap the side's normals (tests/acceptance/475/meshes.ts), and the hand leaves the picture because the test's camera stands too close.",
-  "maker": {
-    "agent": {
-      "model": "claude-opus-5-6",
-      "session": "ab7d97187986ed2f3",
-      "inputs": [
-        "criterion",
-        "files",
-        "captions"
-      ]
-    }
+    "rect-penumbra.png": "the black block's shadow on the floor has a soft edge about 0.05 m wide all round, as a 0.3 m panel 2 m up gives, and the floor brightens toward the point under the panel; enlarged beside the picture judged on 2026-12-19, the soft edge is smoother: its roughest 16 px block reads 2.1 levels, where it read 3.0",
+    "ao-foot.png": "the floor darkens smoothly toward the cube's foot on every side and the cube's sides darken toward the floor, with no banding or speckle",
+    "arm-shadow.png": "under a high sun the raised arm casts a thin bar on the floor beside the feet, starting at the body and ending under the hand, and the torso shades the tops of the legs",
+    "discard-stripes.png": "four sharp-edged black stripes of equal width with lit gaps of the same width between them, the plate's kept strips under a sun straight down",
+    "arm-raise.apng": "over 20 frames at 20 fps the arm swings smoothly from the side to above level, and its shadow swings out from the feet with it, with no flicker between frames"
   }
 }

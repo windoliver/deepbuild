@@ -1,32 +1,32 @@
 [
   {
     "name": "ao-foot.png",
-    "bytes": 221008,
-    "sha256": "c6ffec07c67feac75e0c920f8c5173a4861a8bba0917384f7a100578c1f02043",
-    "commit": "d2358aa65fd21f6ec683ba68963941b5f0496e2b"
+    "bytes": 259893,
+    "sha256": "df31bcad78bba425b223862d9daed96f9e4535060bbd875913e144159051794f",
+    "commit": "d1ac9389a3568602b06b7687b198ff7a177bdf82"
   },
   {
     "name": "arm-raise.apng",
-    "bytes": 289961,
-    "sha256": "1e27c3cb8400fca20918ce003eaa0b5b499d1c75f6f5aaae3aecb4efec40c1be",
-    "commit": "a5e9c2d68f09c60636fbe25ad96baa71b719c9fd"
+    "bytes": 292158,
+    "sha256": "97acd6ccab068725197f68fd250f344b60f5eb6f1352970ae046aa8ddf8d4f4b",
+    "commit": "d1ac9389a3568602b06b7687b198ff7a177bdf82"
   },
   {
     "name": "arm-shadow.png",
-    "bytes": 71810,
-    "sha256": "7600980ea2e608c59748f8ed21f5129f1a6dc0b1e703e91e117c5381ecbc51d3",
-    "commit": "a5e9c2d68f09c60636fbe25ad96baa71b719c9fd"
+    "bytes": 72183,
+    "sha256": "5b5d3385ee70848df5ccd21ec8cd6e0c52f8837e7f4a3987fbe2dcb9b27371ba",
+    "commit": "d1ac9389a3568602b06b7687b198ff7a177bdf82"
   },
   {
     "name": "discard-stripes.png",
-    "bytes": 57080,
-    "sha256": "8c265e2f483340110f066c1dd9fa7d9a4cdc1fb9b8eb4511154d8c5e61d6bfe7",
-    "commit": "d2358aa65fd21f6ec683ba68963941b5f0496e2b"
+    "bytes": 58832,
+    "sha256": "8fcf024099b483f097f81f8b052df32b5f14d0796a83cca11d0e0061b58c68ec",
+    "commit": "d1ac9389a3568602b06b7687b198ff7a177bdf82"
   },
   {
     "name": "rect-penumbra.png",
-    "bytes": 206310,
-    "sha256": "e16e4b7103bde552fa45361b82f47326a2013e056cc787301ee42476c0260ce2",
-    "commit": "a5e9c2d68f09c60636fbe25ad96baa71b719c9fd"
+    "bytes": 203750,
+    "sha256": "b6c4d9b9eb62680edc97cc4e6d73031195f128c3b47cfad76683ce9082b7eb05",
+    "commit": "d1ac9389a3568602b06b7687b198ff7a177bdf82"
   }
 ]

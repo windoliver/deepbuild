@@ -264,7 +264,7 @@ pub(crate) fn play(
     let compiled = |doc: &Value| doc.as_object().and_then(|doc| Program::compile(doc).ok());
     let mut program = compiled(&args.doc);
     let mut worlds = view3d_args::worlds(&args.doc)?;
-    let mut settle: Vec<(f64, Part)> = Vec::new();
+    let mut settle: Vec<Part> = Vec::new();
     let mut settled_on: Option<(Scene, i64)> = None;
     // #173: frame history while the live view moves, your hand's turn, and each frame's
     // 128-bit pixel hash where the determinism check reads it.
@@ -993,7 +993,7 @@ pub(crate) fn play(
             let mut subs = Sum::default();
             let mut skinned = view3d_reply::Skinned::of(&scene, &timed, drawn_over.as_ref());
             if !settling_now && !windowed {
-                for (k, step) in plan[..n_all as usize].iter().enumerate().skip(first_sub) {
+                for k in first_sub..n_all as usize {
                     let d = session3::draw(
                         app,
                         &opened,
@@ -1005,7 +1005,7 @@ pub(crate) fn play(
                         false,
                     )?;
                     skinned.add(&d.counts);
-                    subs.add(step.weight, &part_of(&d));
+                    subs.add(&part_of(&d));
                     // Shown and passed over, so its slot frees for the next.
                     let _ = ui.latch();
                 }
@@ -1119,13 +1119,13 @@ pub(crate) fn play(
             let plain0 = drawn.bytes.clone();
             if settling_now {
                 if settle.len() < n_all as usize {
-                    settle.push((plan[new_k].weight, part_of(&drawn)));
+                    settle.push(part_of(&drawn));
                     settled_on = Some(((*scene).clone(), t));
                 }
                 put(mean_of(&settle), &mut drawn);
             } else if !subs.is_empty() {
                 if first_sub == 1 {
-                    subs.add(plan[0].weight, &part_of(&drawn));
+                    subs.add(&part_of(&drawn));
                 }
                 put(subs.mean(), &mut drawn);
             }
@@ -1282,13 +1282,13 @@ pub(crate) fn play(
                         kept_layer = Some(lock(stage).layer.replace(layer));
                     }
                     let (mut sum, mut took) = (Sum::default(), None);
-                    let mut plan = shutter.plan.iter().enumerate().rev();
-                    let summed = plan.try_for_each(|(k, step)| -> Result<(), Value> {
+                    let mut plan = (0..shutter.plan.len()).rev();
+                    let summed = plan.try_for_each(|k| -> Result<(), Value> {
                         let sc = Arc::new(shutter.scene(&sc, k).into_owned());
                         let d =
                             session3::draw(app, &opened, sc, look_k.clone(), n, 0, false, false)?;
                         let _ = ui.latch();
-                        sum.add(step.weight, &part_of(&d));
+                        sum.add(&part_of(&d));
                         took = d.timing;
                         Ok(())
                     });

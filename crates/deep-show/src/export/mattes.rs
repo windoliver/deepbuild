@@ -302,7 +302,6 @@ impl Hub<'_> {
             .map(|g| g.iter().collect())
             .collect();
         let mut sums = vec![vec![0f64; n]; mattes.len()];
-        let mut weights = 0f64;
         for (k, sub) in subs.iter().enumerate() {
             let mut jittered = timed.get(k).unwrap_or(own).clone();
             jittered.jitter = sub.offset;
@@ -327,19 +326,18 @@ impl Hub<'_> {
                 for (c, _) in group.iter().enumerate() {
                     let sum = &mut sums[first + c];
                     for (i, s) in sum.iter_mut().enumerate() {
-                        *s += sub.weight * f64::from(rgba[i * 4 + c]);
+                        *s += f64::from(rgba[i * 4 + c]);
                     }
                 }
                 first += group.len();
             }
-            weights += sub.weight;
         }
         Ok(sums
             .into_iter()
             .map(|sum| {
                 sum.into_iter()
                     .map(|s| {
-                        let v = (s / weights) as f32;
+                        let v = (s / subs.len() as f64) as f32;
                         match wrong.srgb {
                             true => srgb(v),
                             false => v,

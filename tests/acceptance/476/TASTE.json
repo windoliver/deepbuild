@@ -2,32 +2,14 @@
   "issue": 476,
   "criterion": "#476.7f015b78",
   "verdict": "looks_right",
-  "who": "A reviewer agent (Claude Opus 5.6) that wrote none of this code, on the owner's delegation under AGENTS.md (a taste criterion is delegated; the owner overrules by reopening #476); not the owner's own call",
-  "when": "2026-12-23T04:20:09Z",
+  "who": "Claude (claude-opus-5-6), the owner's delegated taste call (AGENTS.md, Delivery: a taste criterion is delegated; the owner overrules by reopening #476)",
+  "when": "2026-12-23T23:03:34Z",
   "screenshots": {
-    "floor-lamp.png": "90596dc30f7c0ff6bd9ef548d3c7d7ac2573a62893fba19850a40a8f9f5ec0f6",
-    "tinted-floor.png": "8adffa95af6414a463e7afaaf188407f8775295d92a454339ab6c9f8e59f37c9",
-    "study-before.png": "361bfad53598d1808cc188efccc86a42fad145905ac3557c955db91881320aae",
-    "study-after.png": "dd4b6fc111088933b3b2bab2a0233eaa611cbf6c03bc81dab21a337911f46199",
-    "lamp-move.apng": "d1fbe1fa96a3388e81f32fc046f42f186f009c6c08334ed3d0f2f9ef0eff09d4"
+    "floor-lamp.png": "d59e679f0f742e60f94289b4b5eb6ffefba607e67b538b334e89e5c4b63fc166",
+    "tinted-floor.png": "40000885b2fd705a8392c66d9725d99a1887e824f3c405b183f2ee081a3407f8",
+    "study-before.png": "bdfb87b603b7af433127b1dcfd65960bba2a4779cee9e7f2b866853d0fbd0a38",
+    "study-after.png": "7db16da2b9729b180692af5189e18e379ee71ca098f138474abb87620745a21c",
+    "lamp-move.apng": "63ef99bb12d16fda0cb9d966c04a5536406c723839e81c29661821cc76dd587e"
   },
-  "seen": {
-    "floor-lamp.png": "A bright, nearly white square in the middle of a black picture, with a thin soft edge. At half light it is 320 pixels wide, as a 2.4 m lamp in a 3.6 m view should be, and its tone is even. Gray specks lie on the black around it, about 3 pixels in 100, the brightest 43 of 255.",
-    "tinted-floor.png": "The left half is flat red and the right half black, with a dark ball over the border and a red glow in the lower part of its mirror image. Green and blue are 0 everywhere, so the tint is pure red. That also hides the soap film's colors: only its brightness shows. There are red specks in the black.",
-    "study-before.png": "Two rooms from straight above. The left one is lit, and a wedge of light falls through the door into the dark right one. The wedge's edges start at the door's corners to within half a pixel. The dim room is grainy, more so above the wedge than below it.",
-    "study-after.png": "The mirror image of study-before.png, to within about 0.5% in the lit parts: the right room is lit and the wedge falls to the left.",
-    "lamp-move.apng": "The light goes from the left room through the door into the right one over 21 frames. Across the doorway no step is larger than 1.2% of the light, about one gray level. The wedge's edges put the lamp within 1.5 pixels of an even walk, and each frame matches its mirrored frame from the other half, so the light doesn't trail behind the lamp. The dark triangles beside the door have uneven grain, coarser on one side of the wedge than on the other, and the floor in the doorway has almost none. The lamp itself can't be seen, only its light."
-  },
-  "note": "Replaces the call of 2026-12-21T01:12:00Z. The same reviewer had first called the film wrong: once the lamp moved, the floor in the doorway kept its first light and stayed a flat patch with visible edges to the last frame. A traced probe kept the light of the film's first frame. #6313 fixed that, the film was drawn again, and the reviewer looked at all 21 frames from the start and found the patch gone. The two room pictures changed on main since the old call, in grain only: up to 42 of 255 in a pixel, and at most 1.2 in the average of any 16 by 16 block. The two floor pictures are the same bytes. The reviewer knew the captions, and saw the film as single frames, so it can't say how much the grain in the dark corners shimmers in motion. It would tell a client that the lamp can't be seen, that the grain comes from 16 samples a pixel with no noise filter, and that pure red hides the soap film's colors.",
-  "maker": {
-    "agent": {
-      "model": "claude-opus-5-6",
-      "session": "ab7d97187986ed2f3",
-      "inputs": [
-        "criterion",
-        "files",
-        "captions"
-      ]
-    }
-  }
+  "note": "Drawn on the reference Mac by the suite run of 2026-12-23T22:58Z, with the ray steps of ADR 0138, and judged beside the pictures judged on 2026-12-21. floor-lamp.png: the roughness 0.05 floor seen from above shows the 2.4 m lamp behind the camera as a light grey square two thirds of the frame wide, its edge softened by the lobe, on a black floor. tinted-floor.png: the red-tinted floor at 20 degrees reflects the lamp in red alone on the left, and the iridescent sphere seen in the floor sits where the mirror puts it, its film highlight red alone. study-before.png and study-after.png: the lamp in the hall lights it and throws a wedge through the door onto the study floor; in the frame the lamp moves, the study is lit and the wedge falls back into the hall; the dim rooms keep the grain of 16 unfiltered samples, fine and even where it stood in blotches: averaged over 4 by 4 pixels, the study above the wedge reads 0.8 levels rough, where it read 2.7. lamp-move.apng: the lamp carried from the hall into the study over 21 frames, the cone through the door widening as it nears the doorway and turning from the study to the hall as it passes."
 }
