@@ -14,6 +14,8 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
+static ONE_PANEL: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 fn scene(more: Value) -> Value {
     let mut doc = json!({"requires": {"modules": {"scene3d": "^1", "motion": "^1"}},
                          "items": {"box": {"kind": "mark.box@1"}}});
@@ -822,6 +824,7 @@ fn a_heightmap_plate_layer_reads_its_heightmap_from_the_panels_evidence_store() 
         "requires": {"modules": {"scene3d": "^1"}}});
     let sha = "e".repeat(64);
     keep(&sha, doc.to_string().as_bytes());
+    let _alone = super::lock(&ONE_PANEL);
     let _panel = crate::show::CanvasPanel::new(dir.clone());
     let gpu = Gpu::open(Backend::Noop).expect("the noop lane opens a device");
     let mut view = super::SceneView::on(dir.clone(), Some(gpu));
@@ -917,6 +920,7 @@ fn the_view_declares_a_documents_operators_first_and_after_a_revision() {
         "requires": {"modules": {"scene3d": "^1", "effects": "^1"}}});
     let mut operated = plain.clone();
     with_operators(&mut operated);
+    let _alone = super::lock(&ONE_PANEL);
     let _panel = crate::show::CanvasPanel::new(dir.clone());
     let gpu = Gpu::open(Backend::Noop).expect("the noop lane opens a device");
     let mut first = super::SceneView::on(dir.clone(), Some(gpu.clone()));
@@ -1237,6 +1241,7 @@ fn an_overlay_painted_in_strips_reads_as_the_whole_picture() {
 #[test]
 fn the_panels_axis_markers_stand_by_the_camera_of_the_frame_it_draws() {
     const S: i64 = 705_600_000;
+    let _alone = super::lock(&ONE_PANEL);
     let room = [320, 240];
     let seen_from = |x: f64, channels: Value| {
         json!({"size": room, "camera": "cam", "channels": channels,
