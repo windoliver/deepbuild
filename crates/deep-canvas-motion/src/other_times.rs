@@ -43,12 +43,18 @@ pub(crate) fn reads_other_times(item: &Value) -> bool {
     }
 }
 
+const WORDS: [&str; 4] = ["kind", "name", "role", "text"];
+
 fn each_name<'a>(value: &'a Value, named: &mut dyn FnMut(&'a str)) {
     match value {
         Value::String(name) => named(name.split('#').next().unwrap_or(name)),
         Value::Array(list) => list.iter().for_each(|value| each_name(value, named)),
         Value::Object(fields) => {
-            let read = fields.iter().filter(|(field, _)| *field != "flip");
+            let word = |(field, value): &(&String, &Value)| {
+                value.is_string() && WORDS.contains(&field.as_str())
+            };
+            let read = fields.iter().filter(|entry| !word(entry));
+            let read = read.filter(|(field, _)| *field != "flip");
             read.for_each(|(_, value)| each_name(value, named));
         }
         _ => {}

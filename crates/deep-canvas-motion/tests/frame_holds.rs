@@ -127,11 +127,22 @@ fn a_page_with_nothing_left_to_change_is_drawn_no_more() {
     let turns = item("group@1", None, json!({"flip": {"keys": keys}}));
     let in_shut = json!({"g": shut, "band": band(Some("g")), "one": card("band")});
     let away = json!({"g": turns, "band": band(Some("g")), "one": card("band"), "two": card("g")});
+    let label = json!({"text": "hill", "role": "title", "paint": {"fill": {"role": "ink"}}});
+    let mut words = json!({"g": in_shut["g"], "band": in_shut["band"],
+        "label": item("text@1", None, label)});
+    for word in ["hill", "title", "ink"] {
+        words[word] = card("band");
+    }
     let still = json!({});
     for (what, items, more) in [
         ("a trail on a dot that stands still", followed.clone(), cue),
         ("a trail whose cue never comes", followed, still.clone()),
         ("a band in a hidden group", in_shut, still.clone()),
+        (
+            "a band whose cards are named like words",
+            words,
+            still.clone(),
+        ),
         ("a band turned away", away, still.clone()),
         (
             "a band that holds nothing",
