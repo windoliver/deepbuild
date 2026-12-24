@@ -174,7 +174,6 @@ const PLANT_SPEC_JACOBIAN: u32 = 1024u;
 const PLANT_FIBER_UNIFORM: u32 = 2048u;
 const PLANT_TILE_SEED: u32 = 0x8000000u;
 const PLANT_BRIGHT: u32 = 8192u;
-const PLANT_GLOW_OUTSIDE_COAT: u32 = 0x80000000u;
 
 fn planted_on(bit: u32) -> bool {
     return (params.seed.w & bit) != 0u;
@@ -355,7 +354,7 @@ struct Geo {
 };
 
 fn coat_keeps(m: Mat, g: Geo, wo: vec3<f32>) -> f32 {
-    if m.spec.w <= 0.0 || m.info.y > 0u || (m.info.x & (M_UNLIT | M_HAIR)) != 0u || planted_on(PLANT_GLOW_OUTSIDE_COAT) {
+    if m.spec.w <= 0.0 || m.info.y > 0u || (m.info.x & (M_UNLIT | M_HAIR)) != 0u {
         return 0.0;
     }
     var n = select(-g.ns, g.ns, dot(g.ng, wo) >= 0.0);
@@ -1109,9 +1108,8 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
             let passes = (row.flags & I_LIT_THROUGH) != 0u;
             if any(m.emit.rgb > vec3<f32>(0.0)) {
                 l += beta * m.emit.rgb;
-                let kept = coat_keeps(m, g, wo_world);
-                if kept > 0.0 {
-                    l -= beta * m.emit.rgb * kept;
+                if USES_COAT_GLOW {
+                    l -= beta * m.emit.rgb * coat_keeps(m, g, wo_world);
                 }
             }
             if (m.info.x & M_UNLIT) != 0u {

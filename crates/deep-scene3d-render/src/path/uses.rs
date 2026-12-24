@@ -7,6 +7,7 @@ use crate::op_writes;
 pub(super) const GLASS_IGNORES_BASE_COLOR: u32 = 0x200_0000;
 pub(super) const WITHOUT_PATTERN: u32 = 0x400_0000;
 pub(super) const ROUND_HIGHLIGHT: u32 = 0x40_0000;
+pub(super) const GLOW_OUTSIDE_COAT: u32 = 0x8000_0000;
 
 pub(super) const PATTERN_MEANS: [[f32; 3]; PATTERNS.len()] = [
     [0.9937, 0.1, 0.25],
@@ -27,6 +28,7 @@ pub(crate) struct Uses {
     pub(super) pattern: bool,
     pub(super) anisotropy: bool,
     pub(super) coat_normal: bool,
+    pub(super) coat_glow: bool,
     pub(super) sheet: bool,
     pub(super) stacks: bool,
     pub(super) media: bool,
@@ -52,11 +54,14 @@ impl Uses {
             uses.pattern |= pattern;
             uses.anisotropy |= m.film[3] != 0.0 || op_writes(s, &["anisotropy"]);
             uses.coat_normal |= op_writes(s, &["coat_normal"]);
+            uses.coat_glow |= (m.spec[3] > 0.0 || op_writes(s, &["coat"]))
+                && (m.emit[..3] != [0.0; 3] || op_writes(s, &["emission"]));
             uses.stacks |= m.info[1] > 0;
         }
         uses.glass_color &= planted & GLASS_IGNORES_BASE_COLOR == 0;
         uses.pattern &= planted & WITHOUT_PATTERN == 0;
         uses.anisotropy &= planted & ROUND_HIGHLIGHT == 0;
+        uses.coat_glow &= planted & GLOW_OUTSIDE_COAT == 0;
         uses
     }
 
@@ -68,6 +73,7 @@ impl Uses {
              const USES_PATTERN: bool = {};\n\
              const USES_ANISOTROPY: bool = {};\n\
              const USES_COAT_NORMAL: bool = {};\n\
+             const USES_COAT_GLOW: bool = {};\n\
              const USES_SHEET: bool = {};\n\
              const USES_STACKS: bool = {};\n\
              const USES_MEDIA: bool = {};\n\
@@ -76,6 +82,7 @@ impl Uses {
             self.pattern,
             self.anisotropy,
             self.coat_normal,
+            self.coat_glow,
             self.sheet,
             self.stacks,
             self.media,
