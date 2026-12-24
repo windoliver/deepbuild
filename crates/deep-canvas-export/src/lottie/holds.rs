@@ -2,6 +2,7 @@
 //! warnings as `lottie.cant_hold`, naming the item and what, never dropped silently.
 
 use deep_canvas::document::elements_in;
+use deep_canvas_marks::scene::hidden;
 use serde_json::{Map, Value};
 
 use super::Warning;
@@ -42,7 +43,7 @@ pub fn listed(doc: &Map<String, Value>, items: &Map<String, Value>) -> Vec<Warni
         ));
     }
     for (id, item) in items {
-        if item.get("visible") == Some(&Value::Bool(false)) {
+        if hidden(items, item) {
             continue;
         }
         let kind = item.get("kind").and_then(Value::as_str).unwrap_or("");

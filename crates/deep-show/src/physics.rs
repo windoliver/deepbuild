@@ -8,7 +8,7 @@
 
 use std::borrow::Cow;
 
-use deep_canvas::document::{elements_in, entries_in, Issue};
+use deep_canvas::document::{entries_in, Issue};
 use deep_canvas::registry::Module;
 use deep_canvas::schedule::CarriedState;
 use deep_canvas_physics::caps::RAPIER3D;

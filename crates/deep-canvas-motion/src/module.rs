@@ -17,7 +17,7 @@ use deep_canvas_marks::fields::Parallax;
 use serde_json::{json, Value};
 
 use crate::kept::{at_edits, at_into, Channeled, Clocked, Evaluation};
-use crate::other_times::reads_other_times;
+use crate::other_times::{edits_of, param, reads_other_times};
 use crate::program::Program;
 
 /// The motion module: its manifest and its one register call.
@@ -606,9 +606,14 @@ fn channels(v: &mut View<'_>) -> Result<(), OpError> {
             transform[1] += y;
         }
         let rows_at = kept.rows_at(program.options.planted, t);
-        fields.extend(crate::other_times::edits(
-            &program, state, own, reduced, rows_at,
-        ));
+        let rows = program.rows.iter().filter(|rows| rows.item == id);
+        let rows = rows.flat_map(|rows| rows.shown(rows_at));
+        let rows = rows.map(|(name, value)| param(name, value));
+        let edits = rows.chain(edits_of(&program, state, own, reduced));
+        fields.extend(edits.map(|(path, value)| match value {
+            Value::Bool(on) => (path, Datum::Bool(on)),
+            value => (path, Datum::Typed(Val::json(value))),
+        }));
     }
     // A text whose template reads a keyed data value shows it at t: the value rides on the
     // evaluated item as `params/data/<name>`, which the template reads before the document's.

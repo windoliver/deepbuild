@@ -1,22 +1,30 @@
-use deep_canvas::document::entries_in;
-use deep_canvas::grammar::FLICKS_PER_SECOND;
-use deep_canvas::schedule::core_ops::Datum;
-use deep_canvas::schedule::Val;
-use deep_canvas_marks::fields::Parallax;
-use serde_json::{Map, Value};
+use std::collections::BTreeMap;
+use std::iter::successors;
 
+use deep_canvas::grammar::FLICKS_PER_SECOND;
+use deep_canvas_marks::fields::{echoed, original, ridden, Parallax};
+use deep_canvas_marks::scene::is_under;
+use serde_json::{json, Map, Value};
+
+use crate::doc::{Ctx, Refused};
 use crate::eval::{evaluated, Counts, Validity};
+use crate::held::{self, Echo, Turns};
 use crate::program::{Program, State};
-use crate::{held, trail};
+use crate::{trail, wire};
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct OtherTimes {
     pub(crate) document: Map<String, Value>,
-    turns: Vec<i64>,
+    flips: BTreeMap<String, Turns>,
+    echoes: BTreeMap<String, Echo>,
     behind: i64,
     ahead: i64,
     flows: bool,
 }
+
+type At<'a> = (&'a Map<String, Value>, &'a Program, &'a State);
+
+type Edited = (Vec<String>, Value);
 
 pub(crate) fn reads_other_times(item: &Value) -> bool {
     let holds = |name: &str| item["params"].get(name).is_some_and(|v| !v.is_null());
@@ -29,76 +37,172 @@ pub(crate) fn reads_other_times(item: &Value) -> bool {
 }
 
 impl OtherTimes {
-    pub(crate) fn of(doc: &Map<String, Value>) -> Option<OtherTimes> {
-        let items = || entries_in(doc.get("items")).map(|(_, item)| item);
+    pub(crate) fn of(
+        doc: &Map<String, Value>,
+        frame_rate: (u32, u32),
+    ) -> Result<Option<OtherTimes>, Refused> {
+        let items = doc.get("items").and_then(Value::as_object);
+        let Some(items) = items.filter(|items| items.values().any(reads_other_times)) else {
+            return Ok(None);
+        };
+        let ctx = Ctx::timeline(doc, frame_rate)?;
+        let parent = |id: &str| items.get(id)?.get("parent")?.as_str();
+        let above = |id: &str| successors(parent(id), |at| parent(at)).take(items.len());
+        let turns = |(id, item): (&String, _)| Some((id.clone(), held::turns(doc, item, &ctx)?));
+        let echo = |(id, item): (&String, _)| {
+            let around = above(id).filter(|at| items.get(*at).is_some_and(held::echoes));
+            Some((id.clone(), Echo::of(item, around.count(), &ctx)?))
+        };
+        let echoes: BTreeMap<String, Echo> = items.iter().filter_map(echo).collect();
+        let reach = |id: &str| match echoes.get(id) {
+            Some(echo) => echo.reach(),
+            None => items.get(id).and_then(trail::reach_of).unwrap_or(0),
+        };
+        let furthest = |sign: i64| {
+            let of = |id: &str| (sign * reach(id)).max(0);
+            let along = |id: &String| of(id) + above(id).map(of).sum::<i64>();
+            items.keys().map(along).max().unwrap_or(0)
+        };
         let drifts = |item: &Value| {
             let drift = item.pointer("/params/parallax/drift");
             let mut axes = drift.and_then(Value::as_array).into_iter().flatten();
             axes.any(|u| u.as_f64().is_some_and(|u| u != 0.0))
         };
-        let reaches = || items().flat_map(|i| [held::reach_of(doc, i), trail::reach_of(i)]);
-        items().any(reads_other_times).then(|| OtherTimes {
+        Ok(Some(OtherTimes {
             document: doc.clone(),
-            turns: items().flat_map(|i| held::turn_times(doc, i)).collect(),
-            behind: reaches().flatten().fold(0, i64::max),
-            ahead: reaches().flatten().map(|r| -r).fold(0, i64::max),
-            flows: items().any(|i| drifts(i) || trail::grows(i)),
-        })
+            flips: items.iter().filter_map(turns).collect(),
+            behind: furthest(1),
+            ahead: furthest(-1),
+            flows: items.values().any(|i| drifts(i) || trail::grows(i)),
+            echoes,
+        }))
+    }
+
+    fn turns_away(&self, (id, item): (&str, &Value), doc_t: i64) -> bool {
+        let group = item.get("parent").and_then(Value::as_str);
+        let turns = group.and_then(|group| self.flips.get(group));
+        turns.is_some_and(|turns| held::shown(turns, doc_t) != Some(id))
     }
 }
 
-type Edited = (Vec<String>, Datum);
-
-fn param(name: &str, value: Value) -> Edited {
-    let path = vec!["params".to_string(), name.to_string()];
-    (path, Datum::Typed(Val::json(value)))
+pub(crate) fn turned_away((doc, program, state): At<'_>, child: (&str, &Value)) -> bool {
+    let by_time = program.other_times.as_ref();
+    by_time.is_some_and(|read| read.turns_away(child, state.doc_t))
+        || held::turned_by_array(doc, child, state.doc_t)
 }
 
-pub(crate) fn edits(
+pub(crate) fn hide() -> Edited {
+    (vec!["visible".to_string()], Value::Bool(false))
+}
+
+pub(crate) fn param(name: &str, value: Value) -> Edited {
+    (vec!["params".to_string(), name.to_string()], value)
+}
+
+pub(crate) fn edits_of(
     program: &Program,
     state: &State,
     (id, item): (&str, &Value),
     reduced: bool,
-    rows_at: i64,
 ) -> Vec<Edited> {
-    let mut out = Vec::new();
     let Some(read) = &program.other_times else {
-        return out;
+        return Vec::new();
     };
-    let doc = &read.document;
-    if held::hidden(doc, id, item, state.doc_t) {
-        out.push((vec!["visible".into()], Datum::Bool(false)));
+    if read.turns_away((id, item), state.doc_t) {
+        return vec![hide()];
     }
     if !reads_other_times(item) {
-        return out;
+        return Vec::new();
     }
-    let rows = program.rows.iter().filter(|r| r.item == id);
-    out.extend(
-        rows.flat_map(|r| r.shown(rows_at))
-            .map(|(n, v)| param(n, v)),
-    );
     let own = Map::from_iter([(id.to_string(), item.clone())]);
-    let own = &evaluated(own, program, state)[id];
+    let own = evaluated(own, program, state);
+    edits((&read.document, program, state), (id, &own[id]), reduced)
+}
+
+fn edits(at: At<'_>, (id, own): (&str, &Value), reduced: bool) -> Vec<Edited> {
+    let mut out = Vec::new();
     if trail::is_flat(own) {
-        let drawn = trail::drawn((doc, program, state.t), id, &own["params"]);
-        out.extend(drawn.into_iter().map(|(n, v)| param(n, v)));
+        let drawn = trail::drawn(at, id, &own["params"]);
+        out.extend(drawn.into_iter().map(|(name, value)| param(name, value)));
     }
-    if !reduced {
-        let from = trail::place(program, id, state.t);
-        let mut copies = held::echoed(doc, program, state, id, own);
-        for at in copies.values_mut().map(|copy| &mut copy["at"]["pos"]) {
-            for axis in 0..2 {
-                at[axis] = Value::from(at[axis].as_f64().unwrap_or(0.0) - from[axis]);
-            }
+    let repeats = !reduced && held::echoes(own) && own.get("visible") != Some(&json!(false));
+    let read = at.1.other_times.as_ref().filter(|_| repeats);
+    let copies = read.and_then(|read| Some(copies(at, id, read.echoes.get(id)?)));
+    let copies = copies.filter(|copies| !copies.is_empty());
+    out.extend(copies.map(|copies| param("echoes", Value::Object(copies))));
+    out
+}
+
+pub(crate) fn shown(at: At<'_>, mut items: Map<String, Value>) -> Map<String, Value> {
+    let edited = items.iter().filter_map(|(id, item)| {
+        let edits = match turned_away(at, (id, item)) {
+            true => vec![hide()],
+            false => edits(at, (id, item), false),
+        };
+        (!edits.is_empty()).then(|| (id.clone(), edits))
+    });
+    let edited: Vec<(String, Vec<Edited>)> = edited.collect();
+    for (id, edits) in edited {
+        for (path, value) in edits {
+            let _ = wire::write(&mut items[&id], &path, value);
         }
-        if !copies.is_empty() {
-            out.push(param("echoes", Value::Object(copies)));
+    }
+    echoed(&mut items);
+    items
+}
+
+fn copies((doc, program, state): At<'_>, group: &str, echo: &Echo) -> Map<String, Value> {
+    let empty = Map::new();
+    let all = doc.get("items").and_then(Value::as_object);
+    let all = all.unwrap_or(&empty);
+    let holds = |id: &str| is_under(all, group, id);
+    let around = all.iter().filter_map(|(id, item)| {
+        let mut item = (holds(id) || is_under(all, id, group)).then(|| item.clone())?;
+        let params = item.get_mut("params").and_then(Value::as_object_mut);
+        if let Some(params) = params.filter(|_| holds(id)) {
+            params.remove("echo");
+        }
+        Some((id.clone(), item))
+    });
+    let around: Map<String, Value> = around.collect();
+    let at = |t: i64, whole: bool| {
+        let then = program.at(t);
+        let mut items = evaluated(around.clone(), program, &then);
+        if whole {
+            items = shown((doc, program, &then), items);
+        }
+        ridden(&mut items, |band| program.drift(band, &then, false)).map(|()| items)
+    };
+    let mut out = Map::new();
+    let Ok(now) = at(state.t, false) else {
+        return out;
+    };
+    for k in 1..=echo.copies {
+        let earlier = at(state.t - k * echo.lag, true).unwrap_or_default();
+        for (id, mut copy) in earlier {
+            let of = original(&id);
+            if !is_under(all, of, group) || held::draws_once(doc, of, &copy) {
+                continue;
+            }
+            copy["from"] = now[of]["at"]["pos"].clone();
+            if id == group {
+                echo.fade(&mut copy, k);
+            } else if let Some(parent) = copy["parent"].as_str() {
+                copy["parent"] = json!(echo.named(parent, k));
+            }
+            out.insert(echo.named(&id, k), copy);
         }
     }
     out
 }
 
 impl Program {
+    pub(crate) fn at(&self, t: i64) -> State {
+        let mut state = self.state();
+        self.evaluate(t, Validity::Full, &mut state);
+        state
+    }
+
     pub fn drift(&self, band: &Parallax, state: &State, reduced: bool) -> [f64; 2] {
         let plan = self.shots.as_deref();
         let eye = plan.and_then(|plan| plan.eye(self, state, reduced));
@@ -119,27 +223,42 @@ impl Program {
         validity: Validity,
         counts: Counts<'_>,
     ) -> Option<i64> {
+        match &self.other_times {
+            Some(read) if read.flows => Some(t + 1),
+            _ => self.next_started(t, doc_t, validity, counts),
+        }
+    }
+
+    pub fn rests(&self, state: &State) -> bool {
+        let (t, doc_t) = (state.t, state.doc_t);
+        let next = self.next_started(t, doc_t, Validity::Full, Default::default());
+        next.is_none()
+    }
+
+    fn next_started(
+        &self,
+        t: i64,
+        doc_t: i64,
+        validity: Validity,
+        counts: Counts<'_>,
+    ) -> Option<i64> {
         let Some(read) = &self.other_times else {
             return self.next_written(t, doc_t, validity, counts);
         };
         let then = t - read.behind;
         let (doc_then, _) = self.position(then);
         let written = self.next_written(then, doc_then, validity, counts);
-        let written = written.map(|at| (at - read.ahead).max(t + 1));
         let tr = &self.motion.transport;
         let wraps = tr.span.filter(|_| tr.wrap).map(|span| tr.start + span);
-        let turns = read.turns.iter().copied().chain(wraps);
-        let turned = turns.filter(|at| *at > doc_t).min();
-        let turned = match read.turns.is_empty() {
+        let turns = read.flips.values().flatten().map(|(at, _)| *at);
+        let turned = turns.chain(wraps).filter(|at| *at > doc_then).min();
+        let turned = match read.flips.is_empty() {
             true => None,
-            false if tr.ping_pong => Some(t + 1),
-            false => turned.map(|at| at + t - doc_t),
+            false if tr.ping_pong => Some(then + 1),
+            false => turned.map(|at| at + then - doc_then),
         };
-        let landed = self.rows.iter().filter_map(|rows| rows.next(t)).min();
-        let flowed = read.flows.then_some(t + 1);
-        [written, turned, landed, flowed]
-            .into_iter()
-            .flatten()
-            .min()
+        let landed = self.rows.iter().filter_map(|rows| rows.next(then)).min();
+        let next = [written, turned, landed].into_iter().flatten().min();
+        next.map(|at| (at - read.ahead).max(t + 1))
     }
 }

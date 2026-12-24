@@ -65,7 +65,7 @@ pub fn draws(doc: &Value) -> Vec<String> {
         .iter()
         .filter(|(_, item)| {
             item.get("kind").and_then(Value::as_str).is_some_and(knows)
-                && item.get("visible") != Some(&Value::Bool(false))
+                && !deep_canvas_marks::scene::hidden(items, item)
         })
         .filter(|(id, _)| {
             let mut at = id.as_str();

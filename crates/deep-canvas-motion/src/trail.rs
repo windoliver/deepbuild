@@ -544,59 +544,54 @@ pub fn logic_moved(doc: &Map<String, Value>, of: &str) -> bool {
     })
 }
 
-/// #450: each 2D `path@1` in `items` with a `trail` (Marks in 3D: trail, on `path@1` in a 2D
-/// writer layer) drawn as its trail: its path data the traces in its own space, one subpath a
-/// trace, with a per-point `width` (its trail width times its taper share, u) and `opacity`
-/// column (its fade share). The source's place at each earlier time comes from the document
-/// evaluated afresh at that time, its parents included; a trail that can't be read draws
-/// nothing, as the check refuses it.
-pub(crate) fn flat(
-    doc: &Map<String, Value>,
-    program: &Program,
-    state: &State,
-    items: &mut Map<String, Value>,
-) {
-    for (id, item) in items.iter_mut().filter(|(_, i)| is_flat(i)) {
-        for (name, value) in drawn((doc, program, state.t), id, &item["params"]) {
-            item["params"][name] = value;
-        }
-    }
-}
-
 pub(crate) fn is_flat(item: &Value) -> bool {
     item["kind"] == "path@1" && !item["params"]["trail"].is_null()
 }
 
+/// #450: a 2D `path@1` with a `trail` (Marks in 3D: trail, on `path@1` in a 2D writer layer) drawn
+/// as its trail: its path data the traces in its own space, one subpath a trace, with a per-point
+/// `width` (its trail width times its taper share, u) and `opacity` column (its fade share). The
+/// source's place at each earlier time comes from the document evaluated afresh at that time, its
+/// parents included; a trail that can't be read draws nothing, as the check refuses it.
 pub(crate) fn drawn(
-    (doc, program, t): (&Map<String, Value>, &Program, i64),
+    (doc, program, state): (&Map<String, Value>, &Program, &State),
     id: &str,
     params: &Value,
 ) -> Vec<(&'static str, Value)> {
-    let path = format!("items/{id}/params");
+    let (t, path) = (state.t, format!("items/{id}/params"));
     let traced = || {
         let trail = read(params, &path).ok()??;
         let source = trail.of.split('#').next().unwrap_or("");
+        let parent = || doc.get("items")?.get(source)?.get("parent")?.as_str();
+        let holder = parent().filter(|_| trail.local);
+        let holder = holder.map(|holder| (holder, place(program, &program.at(t), holder)));
         let at = |times: &[i64]| {
-            let places = times.iter().map(|&t| place(program, source, t));
-            Ok(places.map(|at| [at[0], at[1], 0.0]).collect())
+            let places = times.iter().map(|&then| {
+                let then = program.at(then);
+                let [x, y, ..] = place(program, &then, source);
+                let Some((holder, now)) = &holder else {
+                    return [x, y, 0.0];
+                };
+                let [x, y] = outside(now, inside(&place(program, &then, holder), [x, y]));
+                [x, y, 0.0]
+            });
+            Ok(places.collect())
         };
         let mut held = program.trails.0.lock().unwrap_or_else(|e| e.into_inner());
         let traced = traced(&trail, (doc, program, t), (id, &path), &at, &mut held);
         Some((traced.ok()?, trail))
     };
-    let begun = traced().filter(|(traced, _)| !traced.traces.is_empty());
+    let own = place(program, &program.at(t), id);
+    let unseen = own[6] == 0.0 || own[7] == 0.0;
+    let begun = traced().filter(|(traced, _)| !unseen && !traced.traces.is_empty());
     let Some((traced, trail)) = begun else {
         return vec![("d", Value::from("M 0 0"))];
     };
-    let own = place(program, id, t);
-    let turn = deep_canvas::ops::rad(own[5]);
-    let (sin, cos) = (deep_canvas::ops::sin(turn), deep_canvas::ops::cos(turn));
     let (mut d, mut width, mut opacity) = (String::new(), Vec::new(), Vec::new());
     for tr in &traced.traces {
         for (k, (p, (w, a))) in tr.points.iter().zip(shares(&trail, tr)).enumerate() {
             let verb = if k == 0 { 'M' } else { 'L' };
-            let (x, y) = (p[0] - own[0], p[1] - own[1]);
-            let (x, y) = ((x * cos + y * sin) / own[6], (y * cos - x * sin) / own[7]);
+            let [x, y] = inside(&own, [p[0], p[1]]);
             d.push_str(&format!("{verb}{x} {y} "));
             width.push(trail.width * w);
             opacity.push(a);
@@ -609,12 +604,31 @@ pub(crate) fn drawn(
     ]
 }
 
-pub(crate) fn place(program: &Program, id: &str, t: i64) -> [f64; TRANSFORM] {
-    let mut state = program.state();
-    program.evaluate(t, crate::eval::Validity::Full, &mut state);
+type Placed = [f64; TRANSFORM];
+
+fn place(program: &Program, state: &State, id: &str) -> Placed {
     let at = program.items.iter().position(|item| item == id);
     let slots = at.and_then(|i| state.slots[i * TRANSFORM..].first_chunk());
     *slots.unwrap_or(&[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0])
+}
+
+fn turn(of: &Placed) -> [f64; 2] {
+    let turn = deep_canvas::ops::rad(of[5]);
+    [deep_canvas::ops::sin(turn), deep_canvas::ops::cos(turn)]
+}
+
+fn inside(of: &Placed, p: [f64; 2]) -> [f64; 2] {
+    let ([sin, cos], [x, y]) = (turn(of), [p[0] - of[0], p[1] - of[1]]);
+    let shrunk = |u: f64, scale: f64| if scale == 0.0 { 0.0 } else { u / scale };
+    [
+        shrunk(x * cos + y * sin, of[6]),
+        shrunk(y * cos - x * sin, of[7]),
+    ]
+}
+
+fn outside(of: &Placed, p: [f64; 2]) -> [f64; 2] {
+    let ([sin, cos], [x, y]) = (turn(of), [p[0] * of[6], p[1] * of[7]]);
+    [of[0] + x * cos - y * sin, of[1] + x * sin + y * cos]
 }
 
 fn flat_of(item: &Value) -> Option<Trail> {
@@ -622,7 +636,8 @@ fn flat_of(item: &Value) -> Option<Trail> {
 }
 
 pub(crate) fn reach_of(item: &Value) -> Option<i64> {
-    flat_of(item).map(|trail| (trail.span * F).round() as i64)
+    let trail = flat_of(item).filter(|_| !grows(item));
+    trail.map(|trail| (trail.span * F).round() as i64)
 }
 
 pub(crate) fn grows(item: &Value) -> bool {

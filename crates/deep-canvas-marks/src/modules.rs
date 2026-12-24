@@ -1267,7 +1267,7 @@ fn has_relations(doc: &Value, _: &str, _: &Value) -> bool {
 /// Whether a relation moves `item`: its own, or an ancestor's, which carries it.
 fn is_placed(doc: &Value, _: &str, item: &Value) -> bool {
     let items = doc.get("items").and_then(Value::as_object);
-    let mut at = Some(item);
+    let mut at = scene::followed(item).map_or(Some(item), |of| items?.get(of));
     for _ in 0..=items.map_or(0, Map::len) {
         let Some(i) = at else { break };
         if relations::holds_relation(i) {
@@ -1390,10 +1390,9 @@ fn relations_op(v: &mut View<'_>) -> Result<(), OpError> {
         .map(|(id, _)| id.to_string())
         .collect();
     let fonts = v.table::<Shapers>("text.fonts")?;
-    let before: BTreeMap<String, Value> = items
-        .iter()
-        .map(|(id, i)| (id.clone(), i["at"]["pos"].clone()))
-        .collect();
+    let at = |item: &Value| [0, 1, 2].map(|i| item["at"]["pos"][i].as_f64().unwrap_or(0.0));
+    let before: BTreeMap<String, [f64; 3]> =
+        items.iter().map(|(id, i)| (id.clone(), at(i))).collect();
     let mut runs = Runs { runs, bound, fonts };
     relations::place(
         &mut items,
@@ -1403,14 +1402,15 @@ fn relations_op(v: &mut View<'_>) -> Result<(), OpError> {
         &mut relations::Ops::default(),
     )
     .map_err(|r| OpError::new(r.code, r.path))?;
-    let mut places = BTreeMap::new();
-    for (id, item) in &items {
-        let pos = &item["at"]["pos"];
-        if before.get(id) != Some(pos) {
-            let n = |i: usize| pos[i].as_f64().unwrap_or(0.0);
-            places.insert(id.clone(), [n(0), n(1), n(2)]);
-        }
-    }
+    let place = |(id, item): (&String, &Value)| {
+        let was = before[id];
+        let source = scene::followed(item).and_then(|of| Some((at(items.get(of)?), before[of])));
+        let along =
+            |(now, then): ([f64; 3], [f64; 3])| [0, 1, 2].map(|i| was[i] + now[i] - then[i]);
+        let place = source.map_or_else(|| at(item), along);
+        (was != place).then(|| (id.clone(), place))
+    };
+    let places = items.iter().filter_map(place).collect();
     v.write("marks2d.places", Val::typed(Places(places)))
 }
 

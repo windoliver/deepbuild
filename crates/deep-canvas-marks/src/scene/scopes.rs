@@ -157,6 +157,13 @@ pub fn is_under(items: &Map<String, Value>, id: &str, root: &str) -> bool {
     false
 }
 
+pub fn hidden(items: &Map<String, Value>, item: &Value) -> bool {
+    let off = |item: &Value| item.get("visible") == Some(&Value::Bool(false));
+    let parent = |item: &Value| items.get(item.get("parent")?.as_str()?);
+    let mut above = std::iter::successors(parent(item), |at| parent(at)).take(items.len());
+    off(item) || above.any(|at| off(at) && at["kind"] != "mask@1")
+}
+
 /// Each item's scopes, outermost first: its ancestors' (a mask's children are the items whose
 /// `parent` it is, at any depth), then the masks whose collection holds it. A mask never reaches
 /// another writer's items, and a fifth mask over one item is refused, naming that mask.
@@ -175,8 +182,7 @@ pub(super) fn scopes_of(
             .filter(|p| !assembly(p))
             .map(str::to_string)
     };
-    let shown =
-        |id: &str| items.get(id).and_then(|i| i.get("visible")) != Some(&Value::Bool(false));
+    let shown = |id: &str| items.get(id).is_none_or(|item| !hidden(items, item));
     let mut collection_masks: Vec<(String, BTreeSet<String>)> = Vec::new();
     for (id, item) in items {
         if item.get("kind").and_then(Value::as_str) != Some("mask@1") || !shown(id) {

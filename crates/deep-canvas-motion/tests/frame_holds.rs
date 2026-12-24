@@ -1,0 +1,88 @@
+use deep_canvas_motion::eval::{frame_with, Validity};
+use deep_canvas_motion::program::Program;
+use serde_json::{json, Map, Value};
+
+const SECOND: i64 = 705_600_000;
+
+fn item(kind: &str, parent: Option<&str>, params: Value) -> Value {
+    json!({"kind": kind, "layer": "main", "order": "a0", "parent": parent, "params": params})
+}
+
+fn card(parent: &str) -> Value {
+    item("rect@1", Some(parent), json!({"box": [0, 0, 4, 4]}))
+}
+
+fn echo(lag: &str) -> Value {
+    json!({"echo": {"copies": 1, "lag": lag, "decay": 0.5}})
+}
+
+fn turning(parent: &str) -> Value {
+    let keys = json!([{"t": "0s", "show": "one"}, {"t": "0.5s", "show": "two"}]);
+    item("group@1", Some(parent), json!({"flip": {"keys": keys}}))
+}
+
+fn stays_right(what: &str, items: Value, more: Value) {
+    let mut page = json!({"format": 1, "id": "d", "profile": "film", "size": [100, 100],
+        "layers": {"main": {"writer": "a", "order": "a0"}},
+        "transport": {"span": "4s", "frame_rate": [10, 1]}, "items": items});
+    let page = page.as_object_mut().unwrap();
+    page.extend(more.as_object().unwrap().clone());
+    let program = Program::compile(page).ok().unwrap();
+    let mut state = program.state();
+    let mut held: Option<(Map<String, Value>, i64)> = None;
+    let mut drawn = 0;
+    for tenth in 0..40 {
+        let t = tenth * SECOND / 10;
+        let frame = frame_with(page, &program, t, Validity::Full, &mut state);
+        if held.as_ref().is_none_or(|(_, until)| t >= *until) {
+            held = Some((frame.items, frame.valid_until.unwrap_or(i64::MAX)));
+            drawn += 1;
+            continue;
+        }
+        let shown = &held.as_ref().unwrap().0;
+        assert_eq!(*shown, frame.items, "{what}, at {tenth} tenths");
+    }
+    assert!((2..40).contains(&drawn), "{what}: {drawn} frames drawn");
+}
+
+#[test]
+fn a_frame_holds_only_while_nothing_an_echo_repeats_has_changed() {
+    let turned = |lag: &str| {
+        json!({"g": item("group@1", None, echo(lag)), "f": turning("g"),
+            "one": card("f"), "two": card("f")})
+    };
+    stays_right("a turn", turned("1s"), json!({}));
+    stays_right("a turn ahead", turned("-0.3s"), json!({}));
+    let mut twice = turned("0.3s");
+    twice["g"]["parent"] = json!("over");
+    twice["over"] = item("group@1", None, echo("1s"));
+    stays_right("a turn in an echo in an echo", twice, json!({}));
+    let mut unseen = item("group@1", None, echo("1s"));
+    unseen["visible"] = json!(false);
+    let keys = json!({"a": {"t": "0.5s", "value": true}});
+    let shows = json!({"target": "items/g/visible", "type": "bool", "keys": keys});
+    let shows = json!({"channels": {"shows": shows}});
+    let unseen = json!({"g": unseen, "one": card("g")});
+    stays_right("an echo that a channel shows", unseen, shows);
+    let rows = json!({"from": {"list": "markers.cue"}, "columns": {"x": "flick"}});
+    let chart = json!({"mark": "point", "rows": rows});
+    let chart =
+        json!({"g": item("group@1", None, echo("1s")), "c": item("marks@1", Some("g"), chart)});
+    let cue = |t: &str| json!({"t": t, "kind": "cue", "payload": {}});
+    let cues = json!({"markers": {"a": cue("0s"), "b": cue("0.3s")}});
+    stays_right("a landing", chart, cues);
+}
+
+#[test]
+fn a_frame_holds_only_once_the_trail_in_it_has_run_out() {
+    let keys = json!({"a": {"t": "0s", "value": 0}, "b": {"t": "0.5s", "value": 40}});
+    let moves = json!({"target": "items/dot/at/pos/0", "type": "f32", "keys": keys});
+    let moves = json!({"channels": {"moves": moves}});
+    let dot = item("circle@1", None, json!({"center": [0, 0], "r": 4}));
+    for window in [json!("span"), json!({"whole": {"from": "0s"}})] {
+        let trail = json!({"of": "dot", "span": 0.4, "window": window});
+        let trail = item("path@1", None, json!({"d": "M 0 0", "trail": trail}));
+        let page = json!({"dot": dot, "trail": trail});
+        stays_right(&format!("a trail over {window}"), page, moves.clone());
+    }
+}

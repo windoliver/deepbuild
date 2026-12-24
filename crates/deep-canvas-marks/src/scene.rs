@@ -2330,8 +2330,7 @@ fn children_in_order(ctx: &ItemCtx<'_>, id: &str) -> Vec<(String, Rank)> {
         .items
         .iter()
         .filter(|(cid, c)| {
-            c.get("visible") != Some(&Value::Bool(false))
-                && ancestors(ctx.items, cid).iter().any(|a| a == id)
+            !hidden(ctx.items, c) && ancestors(ctx.items, cid).iter().any(|a| a == id)
         })
         .map(|(cid, c)| (cid.clone(), rank_of(ctx.items, cid, c)))
         .collect();
@@ -3253,7 +3252,7 @@ pub fn status_marks(
         let Some(item) = items.get(id) else {
             return refuse("ref_unresolved", format!("{path}/target"));
         };
-        if item.get("visible") == Some(&Value::Bool(false)) {
+        if hidden(items, item) {
             continue;
         }
         let kind = item.get("kind").and_then(Value::as_str).unwrap_or("");
@@ -4249,16 +4248,16 @@ pub use boxes::{item_boxes, item_corners};
 mod format;
 pub use format::{number_marks, Format, Marks, Notation};
 mod laid_out;
-pub(crate) use laid_out::laid_out;
 use laid_out::laid_out_by;
+pub(crate) use laid_out::{followed, laid_out};
 mod kinds;
 mod placed;
 mod scopes;
 mod text_reads;
 pub use kinds::{items_2d, module_of, DATA_KINDS, KINDS};
 use placed::*;
-pub use scopes::is_under;
 use scopes::{ancestor_scope, clip_of, scopes_of};
+pub use scopes::{hidden, is_under};
 use text_reads::flow_of;
 pub(crate) use text_reads::{counter_of, template_of};
 
@@ -4470,6 +4469,7 @@ pub fn item_placed(
         || reads_anchor(item)
         // #1969: a revealed text publishes `#head`, which the frame's anchor pass reads from it.
         || has_param(item, "reveal")
+        || has_param(item, "trail")
     {
         return None;
     }
@@ -4713,7 +4713,7 @@ fn build(
     };
     // Each item's marks, then each one prebuilt from the item alone (#857), each in its layer.
     let mut built: Vec<(&str, Placed)> = Vec::new();
-    for (id, item) in items {
+    for (id, item) in items.iter().filter(|(_, item)| !hidden(items, item)) {
         let Some(placed) = placed(&ctx, id, item)? else {
             continue;
         };

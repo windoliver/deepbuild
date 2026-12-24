@@ -254,7 +254,7 @@ pub fn rest(form: &Value, from: i64, frame: i64) -> Result<Rest, Value> {
                 program.evaluate(t + len, Validity::Full, &mut later);
                 bits(&state) == bits(&later)
             }
-            _ => state.valid_until.is_none(),
+            _ => program.rests(&state),
         };
         if rests {
             break;

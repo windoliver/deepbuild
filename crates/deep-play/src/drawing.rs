@@ -104,6 +104,7 @@ fn cell_grids(
     Vec<deep_canvas_marks::scene::Drawn>,
     deep_canvas_marks::key::ContentKey,
 ) {
+    use deep_canvas::schedule::core_ops::Transform;
     use deep_canvas::schedule::Canonical;
     use deep_canvas_cells::module::Grid;
     use deep_canvas_marks::scene::{self, Fill, Mark};
@@ -119,10 +120,26 @@ fn cell_grids(
     if grids.is_empty() {
         return (out, key.finish());
     }
+    let parent = |id: &str| doc["items"].get(id)?.get("parent")?.as_str();
+    let hides = |id: &str| {
+        let of = fields_of(sched, session, id).filter(|_| doc["items"][id]["kind"] != "mask@1");
+        of.is_some_and(|f| f["visible"] == false)
+    };
     for (id, _) in entries_in(doc.get("items")) {
         let Some(g) = grids.get(id.as_str()).and_then(|v| v.as_typed::<Grid>()) else {
             continue;
         };
+        if std::iter::successors(Some(id.as_str()), |id| parent(id)).any(hides) {
+            continue;
+        }
+        let world = session.value(sched, "core.world", Some(id));
+        let world = world.and_then(|w| w.as_typed::<Transform>());
+        let origin = world.map_or(g.origin, |w| [w.pos[0], w.pos[1]]);
+        let moved = (origin != g.origin).then(|| Grid {
+            origin,
+            ..(*g).clone()
+        });
+        let g = moved.as_ref().unwrap_or(&g);
         let mut bytes = Vec::new();
         g.encode(&mut bytes);
         key.text(id).bytes(&bytes);

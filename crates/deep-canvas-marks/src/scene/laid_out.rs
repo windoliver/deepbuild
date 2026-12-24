@@ -7,6 +7,12 @@ pub(crate) fn laid_out<'a>(
     laid_out_by(doc, items, None)
 }
 
+pub(crate) fn followed(item: &Value) -> Option<&str> {
+    let trail = item.pointer("/params/trail/of").and_then(Value::as_str);
+    let follows = item["kind"] == "path@1" && !crate::relations::holds_relation(item);
+    trail.filter(|_| follows)?.split('#').next()
+}
+
 pub(super) fn laid_out_by<'a>(
     doc: &Map<String, Value>,
     items: &'a Map<String, Value>,
@@ -62,7 +68,7 @@ pub(super) fn laid_out_by<'a>(
         if moved.contains_key(id) {
             continue;
         }
-        let mut up = parent_of(items, id);
+        let mut up = followed(item).or_else(|| parent_of(items, id));
         let by = loop {
             match up {
                 None => break None,

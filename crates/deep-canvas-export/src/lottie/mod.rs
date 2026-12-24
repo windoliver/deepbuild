@@ -15,7 +15,7 @@ pub mod text;
 use std::collections::BTreeMap;
 
 use deep_canvas::schedule::core_ops::Datum;
-use deep_canvas_marks::scene::{Palette, Type};
+use deep_canvas_marks::scene::{hidden, Palette, Type};
 use deep_canvas_motion::eval::{self, Validity};
 use deep_canvas_motion::program::Program;
 use serde_json::{json, Map, Value};
@@ -349,7 +349,12 @@ pub fn write(
                 }
             }
             let spread = deep_canvas_marks::fields::apply(doc, &items, frames.t(j));
-            spread.ok().flatten().unwrap_or(items)
+            let mut items = spread.ok().flatten().unwrap_or(items);
+            let unseen = items.iter().filter(|(_, item)| hidden(&items, item));
+            for id in unseen.map(|(id, _)| id.clone()).collect::<Vec<_>>() {
+                items[&id]["visible"] = json!(false);
+            }
+            items
         })
         .collect();
     let mut items = doc
@@ -360,8 +365,7 @@ pub fn write(
     let mut warnings = holds::listed(doc, &items);
     if !images {
         for (id, item) in &items {
-            if item.get("kind").and_then(Value::as_str) == Some("image@1")
-                && item.get("visible") != Some(&Value::Bool(false))
+            if item.get("kind").and_then(Value::as_str) == Some("image@1") && !hidden(&items, item)
             {
                 warnings.push(Warning::cant_hold(
                     id,

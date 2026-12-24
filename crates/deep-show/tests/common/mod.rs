@@ -327,7 +327,9 @@ pub fn exported_frames(
     export["call"] = json!("export");
     export["doc"] = json!(doc);
     export["out"] = json!(out);
-    export["video"] = json!({"codec": "png_seq"});
+    if export["video"].is_null() {
+        export["video"] = json!({"codec": "png_seq"});
+    }
     let scenario = json!({
         "evidence": root.join("evidence"),
         "sessions": alpha(),

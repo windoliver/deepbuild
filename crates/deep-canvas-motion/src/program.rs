@@ -610,7 +610,7 @@ impl Program {
             members,
             staggered: Vec::new(),
             trails: Default::default(),
-            other_times: crate::other_times::OtherTimes::of(doc),
+            other_times: crate::other_times::OtherTimes::of(doc, motion.frame_rate)?,
             path: Default::default(),
             ramps: doc::ramps(doc),
         };

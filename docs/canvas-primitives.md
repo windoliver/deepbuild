@@ -10915,7 +10915,7 @@ For: 2D films and figures where an agent places text, formulas and shapes by han
 
 **Cost:** O(times × (texts² + texts × stroke segments)), about 60 cue ends × 40 texts × 200 strokes in under 50 ms (estimate); off the UI thread.
 
-**It can never:** Read pixels; check a 3D item (camera.framing does); count a morph's two copies of one glyph run, or an echo's, as an overlap; take a threshold from the working agent (a brief may only tighten them).
+**It can never:** Read pixels; check a 3D item (camera.framing does); count a morph's two copies of one glyph run, an echo's, or a text's own shadow, glow or halo as an overlap; take a threshold from the working agent (a brief may only tighten them).
 
 **Lands:** R6
 

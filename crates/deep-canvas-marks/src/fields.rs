@@ -8,7 +8,7 @@ use std::sync::Arc;
 use serde_json::{Map, Value};
 
 use crate::place::Place;
-use crate::scene::{is_under, num, pair_or, Drawn, Frame, Refused};
+use crate::scene::{is_under, item_pos, num, pair, pair_or, Drawn, Frame, Mark, Refused, Scope};
 
 /// How far a looping parallax band may be from a whole number of repeats over the span, in u.
 pub const LOOP_TOLERANCE: f64 = 1e-3;
@@ -183,6 +183,14 @@ impl Band {
         held.map(|(id, _)| id.clone()).collect()
     }
 
+    fn ride(&self, items: &mut Map<String, Value>, offset: [f64; 2]) -> [f64; 2] {
+        let by = self.on_page(offset);
+        for id in self.under(items) {
+            shift(&mut items[&id], by);
+        }
+        by
+    }
+
     fn repeat(&self, items: &mut Map<String, Value>) {
         let p = &self.parallax;
         let before = if p.repeat_count > 1 { 1.0 } else { 0.0 };
@@ -242,17 +250,32 @@ pub fn original(id: &str) -> &str {
 pub fn own_marks(frame: &Frame) -> impl Iterator<Item = &Arc<Drawn>> {
     let parts = |mark| successors(Some(mark), |id: &&str| Some(id.rsplit_once('#')?.0));
     let marks = frame.layers.iter().flat_map(|layer| &layer.marks);
+    let marks = marks.filter(|drawn| !is_text_effect(drawn));
     marks.filter(move |drawn| parts(drawn.mark.item()).all(|id| copied(id).is_none()))
 }
 
+fn is_text_effect(drawn: &Drawn) -> bool {
+    let built = |scope: &Scope| match scope {
+        Scope::Opacity { effect, .. } => effect.as_ref().is_some_and(|e| e.paint.is_some()),
+        _ => false,
+    };
+    let text = matches!(drawn.mark, Mark::Text { .. });
+    text && (drawn.mark.item().ends_with("#drop") || drawn.scopes.iter().any(built))
+}
+
 pub fn stack_key(id: &str) -> (String, i8) {
-    let copy = id.split_once("#echo").and_then(|(group, nth)| {
-        let (nth, rest) = nth.split_at_checked(2)?;
-        let nth: i8 = nth.parse().ok()?;
-        let behind = if nth > 50 { nth - 100 } else { nth };
-        Some((format!("{group}{rest}"), behind))
-    });
-    copy.unwrap_or_else(|| (id.to_string(), 0))
+    let (mut of, mut behind) = (id.to_string(), 0);
+    while let Some((group, nth, rest)) = echo_in(&of) {
+        behind += if nth > 50 { nth - 100 } else { nth };
+        of = format!("{group}{rest}");
+    }
+    (of, behind)
+}
+
+fn echo_in(id: &str) -> Option<(&str, i8, &str)> {
+    let (group, nth) = id.split_once("#echo")?;
+    let (nth, rest) = nth.split_at_checked(2)?;
+    Some((group, nth.parse().ok()?, rest))
 }
 
 fn shift(item: &mut Value, by: [f64; 2]) {
@@ -288,7 +311,7 @@ pub fn apply(
         let offset = band.parallax.offset(camera, t as f64 / FLICKS);
         // #2031: a lit band's lights travel with its children (the first copy's place: a repeat's
         // copies share the one list).
-        let (place, by) = (Place::of(&items[&band.id]), band.on_page(offset));
+        let (place, by) = (Place::of(&items[&band.id]), band.ride(&mut out, offset));
         let lights = out
             .get_mut(&band.id)
             .and_then(|g| g.pointer_mut("/params/light/lights"))
@@ -299,29 +322,51 @@ pub fn apply(
                 l["at"] = Value::from(a.to_vec());
             }
         }
-        for id in band.under(items) {
-            shift(&mut out[&id], by);
-        }
     }
     bands.iter().for_each(|band| band.repeat(&mut out));
     Ok(Some(out))
 }
 
-pub(crate) fn spread(items: &mut Map<String, Value>) -> Result<(), Refused> {
+pub fn ridden(
+    items: &mut Map<String, Value>,
+    offset: impl Fn(&Parallax) -> [f64; 2],
+) -> Result<(), Refused> {
+    for band in bands(items)? {
+        band.ride(items, offset(&band.parallax));
+    }
+    Ok(())
+}
+
+pub fn echoed(items: &mut Map<String, Value>) {
     let mut echoes = Map::new();
     for group in items.values_mut() {
-        let at = crate::scene::item_pos(group);
         let params = group.get_mut("params").and_then(Value::as_object_mut);
-        let copies = params.and_then(|p| p.remove("echoes"));
-        let Some(Value::Object(copies)) = copies else {
-            continue;
-        };
-        for (id, mut copy) in copies {
-            shift(&mut copy, at);
-            echoes.insert(id, copy);
+        if let Some(Value::Object(copies)) = params.and_then(|p| p.remove("echoes")) {
+            echoes.extend(copies);
         }
     }
-    items.extend(echoes);
+    for (id, mut copy) in echoes {
+        let from = copy.as_object_mut().and_then(|copy| copy.remove("from"));
+        let (Some(now), Some(from)) = (items.get(original(&id)), pair(from.as_ref())) else {
+            continue;
+        };
+        let at = item_pos(now);
+        if copy["kind"] != now["kind"] {
+            let mut drawn = now.clone();
+            for field in ["at", "parent", "visible"] {
+                drawn[field] = copy[field].take();
+            }
+            copy = drawn;
+        }
+        if at != from {
+            shift(&mut copy, [at[0] - from[0], at[1] - from[1]]);
+        }
+        items.insert(id, copy);
+    }
+}
+
+pub(crate) fn spread(items: &mut Map<String, Value>) -> Result<(), Refused> {
+    echoed(items);
     for band in bands(items)? {
         band.repeat(items);
     }
