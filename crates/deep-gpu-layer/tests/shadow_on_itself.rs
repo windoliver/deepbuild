@@ -19,40 +19,48 @@ const SHADOW_MARCHED_ON_THE_ROCKS_FORMULA_FROM_THE_NEAR_CAMERA: f64 = 12.4;
 
 #[test]
 fn a_rounded_solid_of_few_facets_throws_no_shadow_on_itself() {
-    let above = [1.2, 4.2, 2.2];
     let wide = json!({"method": "pcf"});
-    let lights = [
-        ("a sun", sun(), Value::Null),
-        ("a sun's wide filter", sun(), json!({"soft": wide})),
-        (
-            "a lamp with its own map",
-            point(above),
-            json!({"shadowed": {"points": 1}}),
-        ),
-        (
-            "a lamp in the shared map",
-            point(above),
-            json!({"shadowed": {"local": "auto"}}),
-        ),
-        (
-            "a lamp's wide filter",
-            point(above),
-            json!({"shadowed": {"local": "auto"}, "soft": wide}),
-        ),
-        ("a spot", spot(), json!({"shadowed": {"spots": 1}})),
-    ];
-    let scenes = lights.clone().map(|(_, light, policy)| {
-        scene(camera([0.0, 0.0, 5.0], 26.0), light, &policy, &[ball(12)])
-    });
+    let lights = |above: [f64; 3]| {
+        [
+            ("a sun", sun(), Value::Null),
+            ("a sun's wide filter", sun(), json!({"soft": wide})),
+            (
+                "a lamp with its own map",
+                point(above),
+                json!({"shadowed": {"points": 1}}),
+            ),
+            (
+                "a lamp in the shared map",
+                point(above),
+                json!({"shadowed": {"local": "auto"}}),
+            ),
+            (
+                "a lamp's wide filter",
+                point(above),
+                json!({"shadowed": {"local": "auto"}, "soft": wide}),
+            ),
+            ("a spot", spot(), json!({"shadowed": {"spots": 1}})),
+        ]
+    };
+    let balls = [(8, [2.0, 6.0, 3.0]), (12, [1.2, 4.2, 2.2])];
+    let (names, scenes): (Vec<String>, Vec<Scene>) = (balls.into_iter())
+        .flat_map(|(segments, above)| {
+            lights(above).map(|(name, light, policy)| {
+                let before = camera([0.0, 0.0, 5.0], 26.0);
+                let seen = scene(before, light, &policy, &[ball(segments)]);
+                (format!("one of {segments} segments under {name}"), seen)
+            })
+        })
+        .unzip();
     let frames = drawn(&folder("ball"), &scenes);
-    let stained: Vec<String> = (lights.iter().zip(&frames))
-        .map(|((name, ..), lit)| (name, lit.largest_change()))
+    let stained: Vec<String> = (names.iter().zip(&frames))
+        .map(|(name, lit)| (name, lit.largest_change()))
         .filter(|(_, change)| *change > SHARE_OF_FULL_LIGHT)
         .map(|(name, change)| format!("{name}: {:.1}%", 100.0 * change))
         .collect();
     assert!(
         stained.is_empty(),
-        "a ball of 12 segments darkens itself, by this share of the full light, under {}",
+        "balls darken themselves, by this share of the full light: {}",
         stained.join(", ")
     );
 }
@@ -140,38 +148,41 @@ fn taken_where_both_are_lit(level: &Lit, finest: &Lit) -> Vec<[f64; 2]> {
 fn a_leveled_rock_shows_no_speck_where_its_own_shadow_starts() {
     let dir = folder("rock");
     let rock = written(&dir, bumpy_rock());
-    let leveled = leveled(&dir, &rock);
-    let level_and_finest = |seen: &dyn Fn(Scene) -> Scene, distance: f64| {
-        [(&leveled, 1), (&rock, LARGER)]
+    let counted_otherwise = written(&dir, bumpy_rock_counted_from(1.0));
+    let [one, other] = [&rock, &counted_otherwise].map(|rock| leveled(&dir, rock));
+    let levels_and_finest = |seen: &dyn Fn(Scene) -> Scene, distance: f64| {
+        [(&one, 1), (&other, 1), (&rock, LARGER)]
             .map(|(name, scale)| seen(mesh_scene(&dir, name, distance, scale)))
     };
     let from_a_distance = FAR_CAMERAS.map(|z| {
         let what = format!("at {z} m");
-        (what, level_and_finest(&|scene| scene, z))
+        (what, levels_and_finest(&|scene| scene, z))
     });
     let in_a_flat_view = FLAT_VIEWS.map(|width| {
         let what = format!("in a flat view {width} m wide");
         let seen = |scene| flat_view(scene, width);
-        (what, level_and_finest(&seen, NEAR_CAMERA))
+        (what, levels_and_finest(&seen, NEAR_CAMERA))
     });
-    let (places, scenes): (Vec<String>, Vec<[Scene; 2]>) =
+    let (places, scenes): (Vec<String>, Vec<[Scene; 3]>) =
         from_a_distance.into_iter().chain(in_a_flat_view).unzip();
     let mut frames = drawn(&dir, &scenes.concat()).into_iter();
     let _ = std::fs::remove_dir_all(&dir);
     let mut specked = Vec::new();
     for place in places {
-        let level = frames.next().expect("the level's frame");
+        let levels = [(); 2].map(|()| frames.next().expect("a level's frame"));
         let finest = frames.next().expect("the finest frame").averaged_down();
-        assert!(
-            level.level > 1,
-            "{place} the rock draws its level {}",
-            level.level
-        );
-        let specks = (taken_where_both_are_lit(&level, &finest).iter())
-            .filter(|[taken, truly]| taken - truly > 0.05)
-            .count();
-        if specks > 0 {
-            specked.push(format!("{specks} {place}"));
+        for level in levels {
+            assert!(
+                level.level > 1,
+                "{place} the rock draws its level {}",
+                level.level
+            );
+            let specks = (taken_where_both_are_lit(&level, &finest).iter())
+                .filter(|[taken, truly]| taken - truly > 0.05)
+                .count();
+            if specks > 0 {
+                specked.push(format!("{specks} {place}"));
+            }
         }
     }
     assert!(

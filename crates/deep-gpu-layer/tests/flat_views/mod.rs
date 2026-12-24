@@ -399,6 +399,41 @@ fn an_awning_throws_its_whole_shade_into_the_fog_of_a_flat_view_that_shows_it_or
 }
 
 #[test]
+fn shade_from_above_the_picture_falls_through_the_air_far_behind_all_it_shows() {
+    let dir = folder("far-air");
+    let size = [16.0, 0.3, 5.0];
+    let name = written(&dir, slab(size));
+    let as_a_box = block(size, [4.0, -95.0, 0.0], 0.0);
+    let mut as_a_mesh = mesh(&name);
+    as_a_mesh["at"] = as_a_box["at"].clone();
+    let far =
+        json!({"froxels": {"cells": [160, 90], "slices": 64, "range": 160}, "fog_density": 0.01});
+    let pairs = [as_a_mesh, as_a_box].map(|awning| {
+        [true, false].map(|casts| {
+            let mut above_the_picture = block([12.0, 3.0, 12.0], [0.0, -45.0, 0.0], 0.0);
+            above_the_picture["cast_shadow"] = json!(casts);
+            let camera = flat_camera([0.0, -100.0, 40.0], [0.0, -100.0, 0.0], 48.0);
+            let from_behind = sun_from([-45, 0, 0]);
+            let solids = [above_the_picture, awning.clone()];
+            let seen = Scene {
+                assets: files(&dir, &[&name]),
+                ..scene(camera, from_behind, &Value::Null, &solids)
+            };
+            with_shadow_maps(in_misty_air(seen, &far), &json!({}))
+        })
+    });
+    let frames = lit(&dir, &pairs, &json!({}));
+    let _ = std::fs::remove_dir_all(&dir);
+    let [beside_a_mesh, beside_a_box] = [&frames[0], &frames[1]].map(Lit::taken);
+    let shade = beside_a_box.iter().filter(|light| **light > 0.01).count();
+    let changed = pixels_apart(&beside_a_mesh, &beside_a_box, 0.01);
+    assert!(
+        shade > 6_000 && changed < 100,
+        "{changed} of the {shade} pixels in the shade of what stands above differ once the awning in view is a mesh"
+    );
+}
+
+#[test]
 fn light_shafts_fill_the_open_air_of_a_flat_view_and_leave_an_awnings_whole_shade() {
     let [of_a_mesh, of_a_box] = shade_in_misty_air("open-air", &light_shafts(), -11.0);
     let without_light = (of_a_mesh.shadowed.iter().chain(&of_a_box.shadowed))

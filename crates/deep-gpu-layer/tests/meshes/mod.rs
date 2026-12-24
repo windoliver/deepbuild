@@ -9,12 +9,16 @@ use sha2::{Digest, Sha256};
 pub type Faces = (Vec<[f64; 3]>, Vec<[usize; 3]>);
 
 pub fn bumpy_rock() -> Faces {
+    bumpy_rock_counted_from(-1.0)
+}
+
+pub fn bumpy_rock_counted_from(first: f64) -> Faces {
     let t = (1.0 + 5f64.sqrt()) / 2.0;
     let unit = |v: [f64; 3]| {
         let length = v.iter().map(|c| c * c).sum::<f64>().sqrt();
         v.map(|c| c / length)
     };
-    let mut points: Vec<[f64; 3]> = [[-1.0, t], [1.0, t], [-1.0, -t], [1.0, -t]]
+    let mut points: Vec<[f64; 3]> = [[first, t], [-first, t], [first, -t], [-first, -t]]
         .into_iter()
         .flat_map(|[a, b]| [[a, b, 0.0], [0.0, a, b], [b, 0.0, a]])
         .map(unit)
