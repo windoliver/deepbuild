@@ -27,7 +27,7 @@ const piece = (program: Program): JsonObject => ({
   items: {
     cam: { id: 'cam', kind: 'camera@1', name: 'Camera', order: 'a0', params: { projection: 'orthographic', target: [160, 90, 0], view_width: 320 } },
     back: { id: 'back', kind: 'rect@1', name: 'Back', role: 'decoration', order: 'a1', params: { box: [0, 0, 320, 180], paint: { fill: { role: 'ground' } } }, at: { pos: [0, 0, 0] } },
-    dot: { id: 'dot', kind: 'rect@1', name: 'Dot', order: 'a2', params: { box: [0, 0, 60, 60], paint: { fill: { role: 'ink' } } }, at: { pos: [10, 60, 0] } },
+    dot: { id: 'dot', kind: 'rect@1', name: 'Dot', role: 'part', order: 'a2', params: { box: [0, 0, 60, 60], paint: { fill: { role: 'accent' } } }, at: { pos: [10, 60, 0] } },
     [ITEM]: {
       id: ITEM, kind: 'logic@1', name: 'Gears', order: 'a3',
       params: { program: program.sha, step_rate: RATE, reads: ['gust'], writes: Object.fromEntries(WRITES.map((name) => [name, { type: 'i32' }])), budget: { fuel: 10_000_000, memory: 16 }, checkpoint: { every: 6000 } },

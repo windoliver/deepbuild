@@ -20,9 +20,10 @@ server and the browser are #172's helpers, imported read-only.
 ## The piece
 
 One logic item, 10 steps a second over 200 s, exported twice; only the memory its program declares differs, 256 pages
-against 10. `program.ts` writes the program's bytes. It is no road traffic: it is small enough to assemble here, and
-its step costs about what the issue's step costs with 640 KiB. As the traffic does, it sets `checkpoint.every` past its
-last step, since a full-state hash reads the whole memory whatever a step does.
+against 10. `program.ts` writes the program's bytes. It is no road traffic: it is small enough to assemble here. Its
+step is cheaper than the issue's: at the base a seek took about 0.3 ms a step with 640 KiB, against the issue's 2 ms, so
+any cost that follows the declared memory weighs more in this ratio than in the issue's. As the traffic does, it sets
+`checkpoint.every` past its last step, since a full-state hash reads the whole memory whatever a step does.
 
 Each step mixes a chain through cells in one 64 KiB page, picked by the step, while it reads cells of a page written
 three steps before; eight such pages lie below 640 KiB. The chain and the count of steps are globals. The slider `gust`
@@ -31,7 +32,8 @@ program counts them. So a page, a global or a host's write that is lost changes 
 hash.
 
 A step hash covers the globals and the arrays. `probe()` gives the hash the page took as it loaded, and the arrays as
-the seek left them, so both are compared.
+the seek left them, so both are compared: a seek that goes wrong shows in the arrays, not in the hash. At
+`currentTime` k / 10 the hash is that of the app's step k - 1, and the arrays are those step k left.
 
 ## The readings
 
@@ -51,7 +53,11 @@ its element script from the base commit; the twin's index page names them by the
 npm ci
 PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
   node scripts/throttle.mjs test --wait 900 -- \
-  node node_modules/vitest/vitest.mjs run --root tests/acceptance/6298 --testTimeout=600000 --no-file-parallelism
+  node node_modules/vitest/vitest.mjs run --root tests/acceptance/6298 --testTimeout=600000 --no-file-parallelism \
+  --reporter=default
 ```
+
+`--reporter=default` prints the readings of `ac1-seek` when it passes too: under an agent, vitest picks a reporter that
+hides what a passing test prints.
 
 `BASE-FAILURE.txt` is the run at the base.
