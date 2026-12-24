@@ -9,7 +9,7 @@
 //! 3D placement, `see`, the audit, render-back and export) replays the same entries.
 
 use std::borrow::Cow;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use deep_canvas::document::variants::{self, class_of};
@@ -17,6 +17,7 @@ use deep_canvas::schedule::{with_whole_zeros, Scheduler, Session as DocSession};
 use deep_canvas_input::actions::write_prompts;
 use deep_canvas_input::track::{Entry, Writer};
 use deep_canvas_motion::arrange::Arranged;
+use deep_canvas_motion::program::Program;
 use serde_json::{json, Value};
 
 use crate::hub::{presented::with_slots, Hub};
@@ -70,6 +71,37 @@ pub(crate) fn changed(
         Cow::Borrowed(_) => None,
     };
     changed.map_or(form, Arc::new)
+}
+
+pub(crate) fn hold_visible(doc: &mut Value, items: &[&str], visible: bool) {
+    if items.is_empty() {
+        return;
+    }
+    let flag = |id: &str| format!("items/{id}/visible");
+    let flags: BTreeSet<String> = items.iter().map(|id| flag(id)).collect();
+    if let Some(drivers) = doc.get_mut("drivers").and_then(Value::as_object_mut) {
+        let target = |driver: &Value| driver["target"].as_str().unwrap_or("").to_string();
+        drivers.retain(|_, driver| !flags.contains(target(driver).trim_start_matches('/')));
+    }
+    let played = doc.as_object().and_then(|doc| Program::compile(doc).ok());
+    let timed = |id: &str| played.as_ref().is_some_and(|played| played.shows(id));
+    let switches = format!("{}{}", doc["controls"], doc["variants"]);
+    let switched = |id: &str| {
+        let item = format!("items/{id}");
+        switches.contains(&format!("{item}\"")) || switches.contains(&format!("{item}/visible\""))
+    };
+    for id in items {
+        let target = flag(id);
+        if timed(id) {
+            let expr = if visible { "1" } else { "0" };
+            doc["drivers"][&target] = json!({"target": target, "expr": expr});
+        } else if switched(id) {
+            let keys = json!({"a": {"t": 0, "value": visible, "interp": "hold"}});
+            doc["channels"][&target] = json!({"target": target, "type": "bool", "keys": keys});
+        } else if let Some(item) = doc["items"].get_mut(*id) {
+            item["visible"] = json!(visible);
+        }
+    }
 }
 
 /// What a frame at `t` draws of the played form: each variant set's pick and each toggle's value

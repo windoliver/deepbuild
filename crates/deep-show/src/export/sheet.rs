@@ -8,11 +8,13 @@ use deep_canvas::schedule::{default_view, Scheduler, Session as DocSession};
 use deep_canvas::time as clock;
 use deep_canvas_export::sheet::{self as layout, Grid, Options, Pivot};
 use deep_canvas_marks::print::Indexed;
+use deep_canvas_motion::program::Program;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
 use super::{hex, Guard, Job};
 use crate::hub::Hub;
+use crate::played::{at, hold_visible};
 use crate::query::evaluated_items;
 
 struct Drawn {
@@ -84,45 +86,77 @@ fn paste(page: &mut [u8], width: u32, at: [u32; 2], cell: &[u8], size: [u32; 2])
 
 fn above<'a>(doc: &'a Value, item: &str) -> Vec<&'a str> {
     let items = doc.get("items").and_then(Value::as_object);
-    let parent = |id: &str| items?.get(id)?.get("parent")?.as_str();
+    let parent = |id: &str| {
+        let parent = items?.get(id)?.get("parent")?.as_str()?;
+        items?.contains_key(parent).then_some(parent)
+    };
     let chain = std::iter::successors(parent(item), |at| parent(at));
     chain.take(items.map_or(0, Map::len)).collect()
 }
 
-fn alone(doc: &Value, item: Option<&str>) -> Result<Value, Value> {
-    let Some(item) = item else {
-        return Ok(doc.clone());
-    };
-    if doc.pointer(&format!("/items/{item}")).is_none() {
-        return Err(json!({"code": "unknown_item", "path": "sheet/item", "item": item}));
-    }
-    let above_it = above(doc, item);
-    let shown = |id: &str| id == item || above_it.contains(&id);
-    let camera = doc.get("camera").and_then(Value::as_str);
-    let keep = |id: &str| shown(id) || above(doc, id).contains(&item) || camera == Some(id);
-    let writes = |target: Option<&Value>, shown: &dyn Fn(&str) -> bool| {
-        let target = target.and_then(Value::as_str).unwrap_or("");
-        let path = target.trim_start_matches('/').strip_prefix("items/");
-        let path = path.and_then(|path| path.split_once('/'));
-        path.is_none_or(|(id, field)| keep(id) && !(field == "visible" && shown(id)))
-    };
+fn alone(doc: &Value, item: Option<&str>, start: i64) -> Result<Value, Value> {
     let mut out = doc.clone();
-    if let Some(items) = out.get_mut("items").and_then(Value::as_object_mut) {
+    let Some(item) = item else {
+        return Ok(out);
+    };
+    let items = doc.get("items").and_then(Value::as_object);
+    let Some(items) = items.filter(|items| items.contains_key(item)) else {
+        return Err(json!({"code": "unknown_item", "path": "sheet/item", "item": item}));
+    };
+    let parents = above(doc, item);
+    let camera = doc.get("camera").and_then(Value::as_str);
+    let own = |id: &str| id == item || camera == Some(id) || above(doc, id).contains(&item);
+    let drawn = |id: &str| own(id) || parents.contains(&id);
+    let masks = |id: &str| items[id]["kind"] == "mask@1";
+    let ids = || items.keys().map(String::as_str);
+    let shapes = ids().filter(|id| drawn(id) && masks(id));
+    let shapes = shapes.filter_map(|id| items[id]["params"]["shape"].as_str());
+    let shapes = shapes.filter(|shape| items.contains_key(*shape));
+    let scales = ids().filter(|id| items[*id]["kind"] == "scale@1");
+    let read = shapes.chain(scales);
+    let read = read.flat_map(|id| std::iter::once(id).chain(above(doc, id)));
+    let read: BTreeSet<&str> = read.filter(|id| !drawn(id)).collect();
+    let keep = |id: &str| drawn(id) || read.contains(id);
+    let aims = |entry: &Value, field: &str| {
+        let path = entry[field].as_str().unwrap_or("").trim_start_matches('/');
+        let id = path.strip_prefix("items/").unwrap_or(path);
+        let id = id.split(['/', '#']).next().unwrap_or("");
+        !items.contains_key(id) || keep(id)
+    };
+    if let Some(items) = out["items"].as_object_mut() {
         items.retain(|id, _| keep(id));
-        let shown = items.iter_mut().filter(|(id, _)| shown(id));
-        for item in shown.filter_map(|(_, item)| item.as_object_mut()) {
-            item.remove("visible");
+    }
+    let fields = [
+        ("channels", "target"),
+        ("drivers", "target"),
+        ("constraints", "owner"),
+    ];
+    for (section, field) in fields {
+        if let Some(entries) = out.get_mut(section).and_then(Value::as_object_mut) {
+            entries.retain(|_, entry| aims(entry, field));
         }
     }
-    if let Some(channels) = out.get_mut("channels").and_then(Value::as_object_mut) {
-        channels.retain(|_, c| writes(c.get("target"), &|id| above_it.contains(&id)));
-    }
-    if let Some(controls) = out.get_mut("controls").and_then(Value::as_object_mut) {
-        let bound = controls.values_mut().filter_map(|c| c.get_mut("binds"));
-        for binds in bound.filter_map(Value::as_array_mut) {
-            binds.retain(|path| writes(Some(path), &shown));
+    let played = doc.as_object().and_then(|doc| Program::compile(doc).ok());
+    let timed = |id: &str| played.as_ref().is_some_and(|played| played.shows(id));
+    let begun = at(doc, start);
+    for id in parents.iter().filter(|id| !masks(id)) {
+        let parent = &mut out["items"][id];
+        let mut dropped = vec!["echo", "flip", "parallax"];
+        if timed(id) || begun["items"][id]["visible"] == false {
+            if !["frame@1", "group@1"].contains(&parent["kind"].as_str().unwrap_or("")) {
+                (parent["kind"], parent["params"]) = (json!("group@1"), json!({}));
+            }
+            dropped.extend(["outline", "paint", "rules"]);
+        }
+        if let Some(params) = parent["params"].as_object_mut() {
+            params.retain(|name, _| !dropped.contains(&name.as_str()));
         }
     }
+    hold_visible(&mut out, &read.into_iter().collect::<Vec<_>>(), false);
+    let shown = parents.iter().copied();
+    let shown = shown.chain((!timed(item)).then_some(item));
+    let shown = shown.filter(|id| !masks(id));
+    hold_visible(&mut out, &shown.collect::<Vec<_>>(), true);
     Ok(out)
 }
 
@@ -465,7 +499,7 @@ impl Hub<'_> {
             return Err(json!({"code": "empty_range"}));
         }
         let times: Vec<i64> = frames.clone().map(|k| k * frame).collect();
-        let shown = alone(doc, o.item.as_deref())?;
+        let shown = alone(doc, o.item.as_deref(), frames.start * frame)?;
         let drawn = match self.indexed_of(doc) {
             Some(ix) => self.sheet_indexed(&shown, &times, &ix, &o)?,
             None => {

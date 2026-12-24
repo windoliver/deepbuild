@@ -170,6 +170,11 @@ fn with_a_switch(mut document: Value, shows: &str) -> Value {
     document
 }
 
+fn flagged(id: &str, value: bool) -> Value {
+    json!({"target": format!("items/{id}/visible"), "type": "bool",
+        "keys": {"a": {"t": "0s", "value": value, "interp": "hold"}}})
+}
+
 fn two_buttons() -> Value {
     let held = under("g", card("one", [40.0, 40.0]));
     page(
@@ -757,22 +762,33 @@ fn a_button_picks_only_while_a_switch_shows_it() {
 #[test]
 fn a_view_of_one_item_leaves_out_what_the_timeline_shows_beside_it() {
     let mut pages = Pages::open("other_times_isolated");
-    let one = card("one", [40.0, 40.0]);
-    let flat = page("Cards", vec![one, card("two", [200.0, 40.0])]);
-    let solids = scene(vec![solid("one", -2.0), solid("two", 2.0)]);
-    for document in [flat, solids] {
-        let mut played = document.clone();
-        played["channels"] = json!({"two": {"target": "items/two/visible", "type": "bool",
-            "keys": {"a": {"t": "0s", "value": true, "interp": "hold"}}}});
-        let mut viewed = |document: &Value| {
+    let [held, two] = [("held", 40.0), ("two", 200.0)].map(|(id, x)| card(id, [x, 40.0]));
+    let mut beside = card("one", [0.0, 0.0]);
+    beside["at"] = json!({"place": {"beside": "held", "side": "e", "gap": 10}});
+    let clay =
+        json!({"id": "clay", "kind": "material@1", "params": {"base_color": [0.9, 0.1, 0.1, 1]}});
+    let mut clad = solid("one", -2.0);
+    clad["material"] = json!("clay");
+    let mut clad = scene(vec![clay, clad, solid("two", 2.0)]);
+    clad["title"] = json!("A solid of a material");
+    for document in [
+        page("Cards", vec![card("one", [40.0, 40.0]), two.clone()]),
+        page("A card beside another", vec![held, beside, two]),
+        scene(vec![solid("one", -2.0), solid("two", 2.0)]),
+        clad,
+    ] {
+        let mut viewed = |document: &Value, id: &str| {
             pages.shown(document);
-            pages.input(json!({"type": "control", "control": "isolate", "value": "one"}));
+            pages.input(json!({"type": "control", "control": "isolate", "value": id}));
             let answer = pages.call(json!({"call": "view", "panel": "main"}));
             answer["reply"]["snapshot"]["sha256"].clone()
         };
-        let [still, played] = [&document, &played].map(&mut viewed);
-        assert!(still.is_string(), "{}: {still}", document["title"]);
-        assert_eq!(played, still, "{}", document["title"]);
+        let title = &document["title"];
+        let [one, two] = ["one", "two"].map(|id| viewed(&document, id));
+        assert!(one.is_string() && one != two, "{title}: {one}");
+        let mut played = document.clone();
+        played["channels"] = json!({"two": flagged("two", true)});
+        assert_eq!(viewed(&played, "one"), one, "{title}");
     }
 }
 
@@ -1222,6 +1238,8 @@ fn a_flip_or_an_echo_written_on_a_frame_changes_nothing() {
 
 fn exported(name: &str, document: Value, export: Value) -> Value {
     let root = common::root(name);
+    let program = include_bytes!("../gallery/logic_01_counter.wasm");
+    common::put(&root.join("evidence"), program);
     let mut export = export;
     export["call"] = json!("export");
     export["doc"] = json!(DOC);
@@ -1296,24 +1314,110 @@ fn a_sprite_sheet_draws_the_item_it_names_whatever_hides_it_on_the_page() {
             "range": ["0s", "0.4s"], "frame_rate": [10, 1]});
         exported("other-times-named", document, sheet)["receipt"]["sheet"].take()
     };
-    let hero = under("stage", group("hero", json!({})));
-    let held = under("hero", card("one", [40.0, 40.0]));
-    let document = page("Sprites", vec![group("stage", json!({})), hero, held]);
-    let shown = sheet(document.clone());
+    let within = |stage: Value| {
+        let hero = under("stage", group("hero", json!({})));
+        let held = under("hero", card("one", [40.0, 40.0]));
+        page("Sprites", vec![stage, hero, held])
+    };
+    let plain = within(group("stage", json!({})));
+    let shown = sheet(plain.clone());
     assert!(shown.is_object(), "{shown}");
+    let filled = within(card("stage", [0.0, 0.0]));
+    let mut masked = within(json!({"id": "stage", "kind": "mask@1", "params": {"shape": "hole"}}));
+    masked["items"]["hole"] = json!({"id": "hole", "kind": "path@1", "name": "hole", "order": "a90",
+        "visible": false, "params": {"d": "M 50 50 L 60 50 L 60 60 L 50 60 Z"}});
+    let binds = |id: &str| {
+        json!({"more": {"kind": "toggle", "class": "document", "role": "switch", "label": "More",
+            "binds": [format!("items/{id}/visible")], "default": false}})
+    };
+    let clip = json!({"slots": {"who": {"type": "item", "required": true}}, "span": "1s",
+        "channels": {"off": {"target": "slot:who/visible", "type": "bool",
+            "keys": flagged("stage", false)["keys"]}}});
+    let plays = json!({"clip": "off", "slots": {"who": "stage"}, "start": "0s",
+        "extend": {"after": "hold"}});
+    let set = json!([{"op": "set", "path": "items/stage/visible", "value": false}]);
+    let options = json!([{"name": "off", "label": "Off", "patch": set}, {"name": "on", "label": "On", "patch": []}]);
+    let picks =
+        json!({"v": {"kind": "choice", "variant": "v", "role": "radiogroup", "label": "V"}});
+    for (what, more) in [
+        ("a switch", json!({"controls": binds("stage")})),
+        (
+            "a channel",
+            json!({"channels": {"off": flagged("stage", false)}}),
+        ),
+        (
+            "a clip",
+            json!({"clips": {"off": clip}, "placements": {"off": plays}}),
+        ),
+        (
+            "a variant",
+            json!({"variants": {"v": {"default": "off", "options": options}}, "controls": picks}),
+        ),
+    ] {
+        for document in [&plain, &filled, &masked] {
+            let mut document = document.clone();
+            let more = more.as_object().unwrap().clone();
+            document.as_object_mut().unwrap().extend(more);
+            let stage = document["items"]["stage"]["kind"].clone();
+            assert_eq!(sheet(document), shown, "{what} hides the {stage}");
+        }
+    }
     for hidden in ["stage", "hero"] {
-        let mut written = document.clone();
+        let mut written = plain.clone();
         written["items"][hidden]["visible"] = json!(false);
         assert_eq!(sheet(written), shown, "{hidden} is written hidden");
-        let mut switched = document.clone();
-        switched["controls"] = json!({"more": {"kind": "toggle", "class": "document",
-            "role": "switch", "label": "More", "binds": [format!("items/{hidden}/visible")],
-            "default": false}});
-        assert_eq!(sheet(switched), shown, "a switch hides {hidden}");
     }
-    let keys = json!({"a": {"t": "0s", "value": false, "interp": "hold"}});
-    let mut timed = document;
-    timed["channels"] =
-        json!({"off": {"target": "items/stage/visible", "type": "bool", "keys": keys}});
-    assert_eq!(sheet(timed), shown, "the timeline hides stage");
+    let mut switched = plain;
+    switched["controls"] = binds("hero");
+    assert_eq!(sheet(switched), shown, "a switch hides hero");
+    let counter = include_bytes!("../gallery/logic_01_counter.json");
+    let mut game: Value = serde_json::from_slice(counter).unwrap();
+    let mut floor = game["items"]
+        .as_object_mut()
+        .unwrap()
+        .remove("stage")
+        .unwrap();
+    floor["id"] = json!("hero");
+    game["items"]["hero"] = floor;
+    let mut still = game.clone();
+    let fields = still.as_object_mut().unwrap();
+    fields.retain(|name, _| !["controls", "drivers", "requires"].contains(&name.as_str()));
+    still["items"] = json!({"cam": game["items"]["cam"], "hero": game["items"]["hero"]});
+    let floor = sheet(still);
+    assert_eq!(floor["cell"], json!([322, 182]));
+    assert_eq!(sheet(game.clone()), floor, "a game moves another item");
+    game["controls"]["more"] = binds("hero")["more"].take();
+    assert_eq!(sheet(game), floor, "and a switch hides hero");
+}
+
+#[test]
+fn a_sprite_sheet_keeps_what_its_item_leans_on() {
+    let sheet = |document: Value| {
+        let sheet = json!({"video": {"codec": "sheet"}, "target": "sheet", "sheet": {"item": "hero"},
+            "range": ["0s", "0.2s"], "frame_rate": [10, 1]});
+        exported("other-times-leans", document, sheet)["receipt"]["sheet"].take()
+    };
+    let hero = || group("hero", json!({}));
+    let hole = json!({"id": "hole", "kind": "path@1", "visible": false,
+        "params": {"d": "M 50 50 L 60 50 L 60 60 L 50 60 Z"}});
+    let window = json!({"id": "window", "kind": "mask@1", "params": {"shape": "hole"}});
+    let held = under("window", card("one", [40.0, 40.0]));
+    let masked = page(
+        "A masked card",
+        vec![hole, hero(), under("hero", window), held],
+    );
+    let scale =
+        json!({"id": "xs", "kind": "scale@1", "params": {"domain": [0, 10], "range": [20, 300]}});
+    let columns = json!({"v": {"dtype": "f64", "len": 2, "data": "AAAAAAAAAEAAAAAAAAAUQA=="},
+        "k": {"dtype": "str", "len": 2, "data": ["a", "b"]}});
+    let dots = json!({"id": "dots", "kind": "marks@1", "params": {"mark": "point", "n": 2, "key": "k",
+        "columns": columns, "encode": {"x": {"column": "v", "scale": "xs"}, "y": 80, "size": 8}}});
+    let chart = page("A chart", vec![scale, hero(), under("hero", dots)]);
+    for (document, named) in [(masked, "hole"), (chart, "xs")] {
+        let mut inside = document.clone();
+        inside["items"][named]["parent"] = json!("hero");
+        let shown = sheet(inside);
+        assert!(shown.is_object(), "{shown}");
+        assert_eq!(sheet(document), shown, "what names {named}");
+    }
 }

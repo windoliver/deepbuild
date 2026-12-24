@@ -21,6 +21,7 @@ use serde_json::{json, Value};
 
 use crate::hub::{Hub, Planted};
 use crate::placement::Grid;
+use crate::played::hold_visible;
 use crate::refused;
 use crate::scene3d::look::BACK_IN_HELD;
 use crate::shared::FLICKS;
@@ -41,15 +42,6 @@ pub(crate) mod measure;
 pub(crate) mod ui;
 
 pub(crate) const VIEW_SKIPS_INSTANCES: &str = "view_skips_instances";
-
-fn leave_out(doc: &mut Value, hidden: &[String]) {
-    let timeline = doc.as_object().filter(|_| !hidden.is_empty());
-    let timeline = timeline.and_then(|doc| Program::compile(doc).ok());
-    let shown = timeline.is_some_and(|timeline| hidden.iter().any(|id| timeline.shows(id)));
-    if let Some(items) = doc.get_mut("items").and_then(Value::as_object_mut) {
-        items.retain(|id, _| !shown || hidden.binary_search(id).is_err());
-    }
-}
 
 /// What a frame draws besides the revision: the camera, and the view controls that choose the
 /// revision and what it hides.
@@ -927,7 +919,7 @@ impl Hub<'_> {
             return refused("not_presented");
         };
         let mut viewed = s.scope.view_document(&played, before.as_ref());
-        leave_out(&mut viewed, &s.scope.hidden(&played));
+        let hidden = s.scope.hidden(&played);
         if self.scenario.module_planted.as_deref() == Some(VIEW_SKIPS_INSTANCES) {
             if let Some(items) = viewed.get_mut("items").and_then(Value::as_object_mut) {
                 items.retain(|_, item| item["kind"] != "instance@1");
@@ -941,6 +933,8 @@ impl Hub<'_> {
             Some(id) => self.own_form(&id, &viewed),
             None => viewed,
         };
+        let hidden: Vec<&str> = hidden.iter().map(String::as_str).collect();
+        hold_visible(&mut viewed, &hidden, false);
         if three {
             if let Some(pose) = self.turned_pose(panel, &viewed, 0) {
                 deep_canvas_scene3d::follow::posed(&mut viewed, &pose);
