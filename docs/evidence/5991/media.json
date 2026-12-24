@@ -40,5 +40,11 @@
     "bytes": 382963,
     "sha256": "bd63ceaa8876c833c078b2bdc575eadba1501d41d2cc656660d4445fa49766e0",
     "commit": "dbe26f8ef8f8200ad51f5ddd8e475eca3cb83ec8"
+  },
+  {
+    "name": "web-page-before-after.png",
+    "bytes": 291158,
+    "sha256": "8f8db749e946257b52b6dcdac42ac9a9f7921882a13147012de9c532bb66f2fc",
+    "commit": "23cd21de4b542e420335ad3b1730eda112a073cc"
   }
 ]
