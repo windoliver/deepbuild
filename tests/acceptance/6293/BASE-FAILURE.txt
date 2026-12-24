@@ -1,0 +1,20 @@
+#6293 acceptance suite at the base 0f880034dd, on the reference Mac (macOS 27.2).
+
+$ node node_modules/typescript/bin/tsc -p tests/acceptance/6293/tsconfig.json
+(no output: the type check passes)
+
+$ PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 600 -- npx vitest run --root tests/acceptance/6293 --testTimeout=600000 --hookTimeout=7200000 --no-file-parallelism
+(queued at 18:04 on 2026-12-23, no grant yet when this job's time ended, at a load average of 480)
+
+INCONCLUSIVE: no test has run at the base. The run is recorded here when it lands. No fixture has been drawn by deep-gpu yet.
+
+Expected there, from reading the base:
+
+- AC1, the thick cloud's final: FAILS. crates/deep-gpu-layer/src/finals.rs compares the whole final with a live frame of
+  one scatter, and docs/evidence/1394/thick-cloud.json reads 2.90 EV against the 0.33 limit, so the reply is
+  {code: "failed", issues: [{check: "final.match", frame: 0, item: "mast", iou, ev: 2.9}]} where the test wants an answer.
+  If that issue's iou is under 0.99, the mast's silhouette fails too: #1394 ran at wide limits and recorded no iou.
+- AC1, planted path_cut_short: passes. It shows that the test's reading of the picture tells a short final from a whole one.
+- AC2, planted final_light_1ev_bright on both clouds: passes. The base refuses every bright final; the test holds that
+  through the change.
+- AC3, both tests: pass. They hold what the base does with no medium.
