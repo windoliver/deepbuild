@@ -22,5 +22,17 @@
     "bytes": 407452,
     "sha256": "71ccf7403773f4caf33747c73b3d5221aa7e7c3625ddf55abe885d1c2d10fd42",
     "commit": "dcbe44d3a52ecf7cfb2d0b78aad4d18e299b5124"
+  },
+  {
+    "name": "web-page-race-6s.png",
+    "bytes": 287967,
+    "sha256": "cf9b5dec09f01d46494892bee3466e7fbcd5363e783562d9ae915406b91a816f",
+    "commit": "14f1c1cd18d0dc0d3f7e7b75ac2288bfce2dc1c9"
+  },
+  {
+    "name": "web-page-race.mp4",
+    "bytes": 481822,
+    "sha256": "5c0258c1456a4df0a1728bbe8d0aa0f4dd675a233b969d30d581a549910ca8b4",
+    "commit": "14f1c1cd18d0dc0d3f7e7b75ac2288bfce2dc1c9"
   }
 ]

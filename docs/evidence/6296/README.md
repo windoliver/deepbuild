@@ -5,6 +5,7 @@ The pictures and films are `deep-show`'s own exports of two documents, each with
 - `before-after.png`: main at `0f03ae920f` beside this change. Main draws neither document, so its side holds the app's reply in words. The captions stand outside the app's frames.
 - `one-car.png`, `one-car.mp4`: the lone car at 2 s, and its 4 s.
 - `race.mp4`: the seven cars' first 12 s at real speed. They pull apart by skill, 0.8 in front and 0.5 last.
+- `web-page-race.mp4`, `web-page-race-6s.png`: the same seven cars as an exported web page in headless Chrome, with main's web player at `0f880034dd` on the left and this change's, built at `37d8ba1a71`, on the right. With main's player `along` stays 0, no car steers, all seven leave the track, and the page shows no notice.
 
 ## The same documents on both builds
 
