@@ -429,7 +429,7 @@ fn a_questions_notification_opens_that_question() {
 
 #[test]
 fn a_question_put_off_waits_under_needs_you_and_home_no_longer_opens_on_it() {
-    let mut app = App::open("later", TOTALS_RECORD, [1512, 982]);
+    let mut app = App::open("put-off", TOTALS_RECORD, [1512, 982]);
     assert_eq!(app.address(), TOTALS);
     app.press("cmd-l");
     app.wait(1000);
