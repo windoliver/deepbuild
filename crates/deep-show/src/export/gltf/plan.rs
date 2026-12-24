@@ -211,6 +211,7 @@ pub(super) struct Plan {
     by_material: BTreeMap<String, usize>,
 }
 
+#[derive(Default)]
 pub(super) struct Plants {
     pub drops_unlisted_item: bool,
     pub teeth_without_targets: bool,
@@ -218,6 +219,7 @@ pub(super) struct Plants {
     pub drops_volume: bool,
     pub instances_as_meshes: bool,
     pub drops_shift: bool,
+    pub import_keeps_repeated_joint: bool,
 }
 
 pub(super) fn shown(x: f64) -> f64 {
@@ -919,6 +921,7 @@ fn asset_prims(
             Ok(m)
         };
         prim.attributes = read(p.get("attributes").unwrap_or(&Value::Null))?;
+        conform_influences(&mut prim.attributes, plants);
         for t in p
             .get("targets")
             .and_then(Value::as_array)
@@ -950,17 +953,7 @@ pub(super) fn build(inp: &Inputs) -> Result<Plan, String> {
     let cam_id = view_camera(doc);
     if let Some(id) = cam_id {
         let (gltf, world) = camera_json(&scene.camera, id, &mut plan.warnings);
-        let [x, y] = frame_shift(&scene.camera);
-        if [x, y] != [0.0, 0.0] && !inp.plants.drops_shift {
-            plan.warn(id, format!(
-                "lens shift [{x}, {y}] (fractions of the frame) dropped: glTF cameras carry no shift, so the file's camera looks along the unshifted axis"));
-        }
-        if let Some(left) = &scene.camera.leaves_out {
-            let left = Vec::from_iter(left.iter().map(String::as_str)).join(", ");
-            plan.warn(id, format!(
-                "leaves_out dropped: glTF cameras carry no such list, so the file's camera shows {left}"));
-        }
-        held::warn(&mut plan, scene, id);
+        dropped::warn(&mut plan, inp, id);
         plan.cameras.push(gltf);
         let n = plan.node(id, id, "camera@1", world);
         n.camera = Some(0);
@@ -1495,5 +1488,5 @@ fn keep_extras(n: &mut NodeOut, node_json: &Value) {
 }
 
 mod asset_skins;
-use asset_skins::{asset_tree, pass_skins};
-mod held;
+use asset_skins::{asset_tree, conform_influences, pass_skins};
+mod dropped;
