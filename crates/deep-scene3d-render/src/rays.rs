@@ -978,8 +978,7 @@ impl Renderer {
         let eye = if cam.perspective {
             v4(cam.eye, 1.0)
         } else {
-            let pixel = f64::from(scene.size[0]) / (cam.scale * f64::from(size[0].max(1)));
-            let reach = 625.0 * pixel + 1.2e-3 * (cam.far - cam.near);
+            let reach = 1.2e-3 * (cam.far - cam.near);
             v4(cam.forward.map(|f| -f * reach), 0.0)
         };
         let (ao_rays, length, strength) = self.rays.ao.unwrap_or((0, 0.0, 0.0));
