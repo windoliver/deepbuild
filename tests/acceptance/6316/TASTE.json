@@ -12,5 +12,11 @@
     "lamp-right-realtime.png": "854a04bea70624683f02844727e20970de7b437d723b3b6f8cbacd3932b78b4b",
     "lamp-right-final.png": "012fa919e0ebff44bc9ae5c3a975e49db2c2809080fb6978fe7c7a6254f3de09"
   },
-  "note": "At all three lamp places the live view and the final agree: the steel's highlight, the coat's square mirror image of the lamp, the thin film's tinted highlight and the cloth's bright rim have the same place, size and brightness. The finals also show the balls mirrored in each other, which the live view does not trace; that is not part of this criterion."
+  "note": "At all three lamp places the live view and the final agree: the steel's highlight, the coat's square mirror image of the lamp, the thin film's tinted highlight and the cloth's bright rim have the same place, size and brightness. The finals also show the balls mirrored in each other, which the live view does not trace; that is not part of this criterion.",
+  "maker": {
+    "agent": {
+      "model": "claude-opus-5-6",
+      "session": null
+    }
+  }
 }
