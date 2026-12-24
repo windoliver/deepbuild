@@ -16,5 +16,17 @@
     "bytes": 235298,
     "sha256": "0d9410526d56f5b1ab7a62674f87b62fe3924e3cceeabc8d7e04286885e970ab",
     "commit": "b70fde0587437d0eafb00901ce70c81a84f7038f"
+  },
+  {
+    "name": "window-markers-6302.mp4",
+    "bytes": 247751,
+    "sha256": "f39b817f828fcb533a26b8fe5306a5f65ff78ba5ada7463bb25618f117dafc97",
+    "commit": "ce35a424232291f6942402ada34093430ee809fe"
+  },
+  {
+    "name": "window-markers-6302.png",
+    "bytes": 230352,
+    "sha256": "3e3d92e7851ac9a71cf8f9898d45d0ed5c59bf25290c19d4a21a22ebe97beed3",
+    "commit": "ce35a424232291f6942402ada34093430ee809fe"
   }
 ]
