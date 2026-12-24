@@ -1,6 +1,6 @@
 ---
 name: deepbuild-canvas
-description: Teaches writing DeepBuild canvas documents (figures, films, boards and pieces) as JSON, and where to read the craft rules their checks hold them to. Use it to draw in DeepBuild. Generated from DeepBuild 0.0.0's kinds' schemas, module set 6d1dd5342882b10facc41d1c2be1076ab5bfffc247fa9fc0419e1502cce2429c; never edit by hand.
+description: Teaches writing DeepBuild canvas documents (figures, films, boards and pieces) as JSON, and where to read the craft rules their checks hold them to. Use it to draw in DeepBuild. Generated from DeepBuild 0.0.0's kinds' schemas, module set 06ac72e5d1b827754455651e524ec511bed406e07691fe92af49861ac760e371; never edit by hand.
 version: 0.0.0
 ---
 
@@ -102,7 +102,7 @@ A film's brief names the craft checks it wants, which hold it to the brief's thr
 }
 ```
 
-## Kinds (module set 6d1dd5342882b10facc41d1c2be1076ab5bfffc247fa9fc0419e1502cce2429c)
+## Kinds (module set 06ac72e5d1b827754455651e524ec511bed406e07691fe92af49861ac760e371)
 
 Each kind as name@major and its line, grouped by the module that draws it. `deep_kinds` gives a kind's fields, each with its type, unit, range and default: op field, path <name@major>.
 
@@ -139,6 +139,7 @@ deep_kinds with op list also gives every other registry's entries, such as the e
 - gpu.material@1: A GPU operator as data whose outputs feed the core's own shading of the part it draws: steps from the closed list, checked, costed and classed before it runs.
 - gpu.pass@1: A GPU operator as data whose color blends into the frame at its place in the chain: steps from the closed list, checked, costed and classed before it runs.
 - gpu.compute@1: A GPU operator as data whose outputs feed later operators or an instancer in the same frame: steps from the closed list, checked, costed and classed before it runs.
+- op.group@1: Steps a material's operators call by name, through typed inputs and outputs: flattened into each caller, up to 4 deep, before it is checked, costed and drawn.
 - paint.layer@1: A texture over named faces that folds the stamps a piece's logic emits, newest past its edge on top, and folds them again on a seek.
 
 ### geo

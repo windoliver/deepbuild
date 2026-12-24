@@ -114,10 +114,12 @@ impl Staged {
 }
 
 fn moves(s: &Settings, doc: Option<&Value>) -> bool {
-    let items = doc.and_then(|d| d["items"].as_object()).into_iter();
-    let mut operators = items
-        .flatten()
-        .filter_map(|(id, item)| graph::read(&module::operator_of(id, item)?).ok());
+    let items = doc.and_then(|d| Some((d, d["items"].as_object()?)));
+    let mut operators = items.into_iter().flat_map(|(d, items)| {
+        items.iter().filter_map(move |(id, item)| {
+            graph::read(&module::group::operator_in(d, id, item)?).ok()
+        })
+    });
     !s.sparks.is_empty()
         || !s.emits.is_empty()
         || operators.any(|o| {

@@ -53,6 +53,11 @@ const GPU_ONLY: &[(&str, &str, &str)] = &[
         "a material operator's frame, which the effects core's emitter declares and writes, outside this crate",
     ),
     (
+        "hits.rs",
+        "HitInputs",
+        "the inputs of the operators a ray can hit, which `written` declares from each operator's own list, with no host struct",
+    ),
+    (
         "skins/bind.rs",
         "OpFrame",
         "a bind-space operator's frame in the pre-skin, which the effects core's emitter declares and the pre-skin's vertex steps write, outside this crate",
@@ -75,6 +80,7 @@ const SCENE: &[&str] = &[
     "shafts.wgsl",
     "volumes.wgsl",
     "data_volume.wgsl",
+    "smoke_volume.wgsl",
     "oklab.wgsl",
     "reflect_probes.wgsl",
     "ao_shade.wgsl",
@@ -118,18 +124,31 @@ pub(crate) fn lane() -> &'static Lane {
                 concat!(include_str!("inset_unlit.wgsl"), include_str!("inset.wgsl")),
             ),
             Module::new(&["sss.rs"], crate::sss::SHADER),
-            Module::new(
-                &["path.wgsl", "path_media.wgsl", "path_probe.wgsl"],
-                crate::path::probe_shader(),
-            ),
             Module::new(&["rays.wgsl"], crate::rays::shader(&[], false)),
             Module::new(
                 Box::leak(
-                    [SCENE, &["rays.wgsl", "rays/light.wgsl"]]
-                        .concat()
-                        .into_boxed_slice(),
+                    [
+                        SCENE,
+                        &["rays.wgsl", "rays/light.wgsl", "hit.wgsl", "hits.rs"],
+                    ]
+                    .concat()
+                    .into_boxed_slice(),
                 ),
-                crate::rays::light::source(&scene),
+                crate::rays::light::source(
+                    &scene,
+                    Some(&crate::hits::written(&[], 1, Default::default())),
+                ),
+            ),
+            Module::new(
+                &["path.wgsl", "path_media.wgsl", "path_probe.wgsl"],
+                crate::path::probe_shader(Default::default()),
+            ),
+            Module::new(
+                &["path.wgsl", "path_media.wgsl", "hit.wgsl", "hits.rs"],
+                crate::path::shader_at_hits(
+                    &crate::hits::written(&[], 1, Default::default()),
+                    Default::default(),
+                ),
             ),
             Module::new(
                 &["reflect_probes.wgsl", "probe_points.wgsl"],

@@ -1,11 +1,12 @@
 use deep_canvas::camera::Vec3;
+use deep_canvas::ops;
 use deep_canvas::registry::{Raised, Registrar};
 use serde_json::{json, Map, Value};
 
 use super::{color3, AlphaMode, Material, Rays};
 use crate::hdr::luminance;
 use crate::scene::{num, Refused};
-use crate::spec::{item, p, Spec, S};
+use crate::spec::{item, p, Spec, P, S};
 
 pub const KIND: &str = "material.slabs@1";
 pub const MOST: usize = 4;
@@ -54,12 +55,12 @@ impl Slab {
             Layer::Sheen => [1.0; 3],
             _ => return None,
         };
-        Some([0, 1, 2].map(|k| color[k] * (-2.0 * self.thickness * self.absorption[k]).exp()))
+        Some([0, 1, 2].map(|k| color[k] * ops::exp(-2.0 * self.thickness * self.absorption[k])))
     }
 
     fn mirrors_straight(&self) -> Vec3 {
         match self.layer {
-            Layer::Dielectric => [((self.ior - 1.0) / (self.ior + 1.0)).powi(2); 3],
+            Layer::Dielectric => [ops::powi((self.ior - 1.0) / (self.ior + 1.0), 2); 3],
             Layer::Conductor => self.color,
             _ => [0.0; 3],
         }
@@ -192,13 +193,17 @@ pub(super) fn material(id: &str, item: &Value) -> Result<Material, Refused> {
     })
 }
 
+fn op() -> P {
+    p("op", "ID", "", Value::Null, S, Value::Null, json!("shader"))
+}
+
 pub(crate) fn spec() -> Spec {
     let wood = json!({"kind": "base", "color": [0.4, 0.2, 0.1], "roughness": 0.8});
     let varnish = json!({"kind": "dielectric", "roughness": 0.1, "thickness": 0.001, "absorption": [20, 60, 200]});
     Spec {
         kind: KIND,
         module: "scene3d",
-        params: vec![p(
+        params: vec![op(), p(
             "slabs",
             "[{kind, ior, roughness, color, thickness: m, absorption, coverage}]",
             "m",
@@ -285,7 +290,7 @@ mod tests {
         let item =
             json!({"params": {"slabs": [{"kind": "base", "color": [0.8, 0.8, 0.8]}, varnish]}});
         let stack = material("board", &item).unwrap();
-        let there_and_back = [0.0, 0.2, 2.0_f64].map(|depth| 0.8 * (-depth).exp());
+        let there_and_back = [0.0, 0.2, 2.0].map(|depth| 0.8 * ops::exp(-depth));
         for (got, want) in stack.base.iter().zip(there_and_back) {
             assert!(
                 (got - want).abs() < 1e-12,

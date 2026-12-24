@@ -44,6 +44,8 @@ pub(crate) const PATH: Path = Path::ZeroCopy;
 
 const ASSET: &str = "/look/asset";
 
+const QUIET: Duration = Duration::from_secs(2);
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Reason {
     pub recorded: String,
@@ -125,6 +127,7 @@ pub(crate) fn readback_buffers() -> u64 {
 enum Ask {
     /// A revision's canonical document, by its hash in the evidence store.
     Scene(String, Option<String>),
+    Rate(f64),
     Frame {
         t: i64,
         room: [u32; 2],
@@ -234,6 +237,7 @@ impl SceneView {
             self.clock = (Instant::now(), self.now());
         }
         self.session = session;
+        let _ = self.asks.send(Ask::Rate(self.rate()));
         (self.fresh, self.caught_up) = (true, false);
         if self.room != [0, 0] && self.asked.get() == lock(&self.told).answered {
             self.ask(self.now(), self.room);
@@ -353,8 +357,7 @@ impl SceneView {
         if self.wake_at.as_ref().is_some_and(|(at, _)| *at == until) {
             return;
         }
-        let flicks = ((until - t).max(0) as f64 / self.rate()).ceil() as u128;
-        let wake = Duration::from_nanos((flicks * 1_000_000_000).div_ceil(FLICKS) as u64);
+        let wake = wall_time(until - t, self.rate());
         #[cfg(feature = "canvas-fixture")]
         let wake = match crate::canvas_fixture::view_plant() {
             Some("sleeps_past_valid_until") => wake + Duration::from_millis(250),
@@ -408,6 +411,11 @@ impl SceneView {
         self.asks.send(Ask::Read(frame, to)).ok()?;
         from.recv().ok()?
     }
+}
+
+fn wall_time(flicks: i64, rate: f64) -> Duration {
+    let nanos = flicks.max(0) as f64 * 1e9 / (FLICKS as f64 * rate);
+    Duration::from_nanos(nanos.ceil() as u64)
 }
 
 async fn until_instant(cx: &AsyncWindowContext, at: Instant) {
@@ -495,6 +503,7 @@ fn fitted(doc: &Value, room: [u32; 2]) -> [u32; 2] {
 struct Held {
     doc: Value,
     program: Program,
+    sized: deep_play::scene::SizedProgram,
     look: Dressed,
     dirt: Dirt,
     items: Option<Map<String, Value>>,
@@ -545,6 +554,7 @@ fn load(doc: Value, session: Option<&Look>, read: Assets<'_>) -> Result<Held, Re
     Ok(Held {
         doc,
         program,
+        sized: Default::default(),
         look,
         dirt,
         items,
@@ -590,7 +600,10 @@ fn evaluated(
     let doc = posed.as_ref().unwrap_or(&held.doc);
     let look = held.drawn_in(PAINT_ROLES_IN_CLEAN);
     let mut frame = staged(doc, t, &look.json, &mut |doc, t| {
-        deep_play::scene::evaluate_in(doc, t, look.look.clone(), px, &mut *labels, read, fills)
+        let own = std::ptr::eq(doc, &held.doc).then(|| held.sized.of(doc, px));
+        let (look, program) = (look.look.clone(), own.flatten());
+        let program = program.as_deref();
+        deep_play::scene::evaluate_held(doc, t, look, px, &mut *labels, read, fills, program)
             .map_err(|r| Refusal::new(r.code, r.path, ""))
     })
     .map_err(|r| format!("{}: {}", r.code, r.path))?;
@@ -645,6 +658,25 @@ use deep_canvas_marks::look::Look;
 use dressed::{dressed, session_look, Dirt};
 use painter::{assemblies_read, flat, Painter};
 
+fn next(asks: &mpsc::Receiver<Ask>, hold: Duration, quiet: impl FnOnce()) -> Option<Ask> {
+    match asks.recv_timeout(hold + QUIET) {
+        Err(mpsc::RecvTimeoutError::Timeout) => {
+            quiet();
+            asks.recv().ok()
+        }
+        ask => ask.ok(),
+    }
+}
+
+fn free_targets(shared: &Mutex<Shared>, view: &mut View) {
+    view.free_unseen_slots();
+    let mut shared = lock(shared);
+    if let Some(renderer) = shared.renderer.as_mut() {
+        renderer.free_targets(view.device());
+    }
+    shared.post.iter_mut().for_each(|post| post.rest());
+}
+
 /// The render thread: the view, its renderer and each frame's evaluation, off the UI thread, until the panel lets
 /// the view go.
 fn render(
@@ -673,7 +705,11 @@ fn render(
     let mut frame = 0;
     #[cfg(feature = "canvas-fixture")]
     let mut slots: Vec<(u64, usize, [u32; 2])> = Vec::new();
-    for ask in asks {
+    let (mut hold, mut rate) = (Duration::ZERO, 1.0);
+    while let Some(ask) = next(&asks, hold, || {
+        free_targets(&shared, &mut view);
+        views.free_targets();
+    }) {
         let (t, room, offsets) = match ask {
             Ask::Scene(sha, look) => {
                 let doc = read(&sha).and_then(|b| serde_json::from_slice(&b).ok());
@@ -696,6 +732,10 @@ fn render(
                 }
                 labels = Labels::new();
                 lock(&told).reason = scene.as_ref().err().cloned();
+                continue;
+            }
+            Ask::Rate(asked) => {
+                rate = asked;
                 continue;
             }
             Ask::Frame { t, room, offsets } => (t, room, offsets),
@@ -788,6 +828,7 @@ fn render(
             }
             Err(why) => (told.reason, told.valid_until) = (Some(why), None),
         }
+        hold = wall_time(told.valid_until.unwrap_or(t) - t, rate);
     }
     views.close();
     crate::gpu_view::unwatch(&ui);

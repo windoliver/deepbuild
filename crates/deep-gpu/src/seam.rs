@@ -487,6 +487,9 @@ fn new_instance(backends: wgpu::Backends) -> (wgpu::Instance, wgpu::InstanceFlag
     (unsafe { wgpu::Instance::from_core(made) }, flags)
 }
 
+pub const TEXTURES_AT_HITS: wgpu::Features = wgpu::Features::TEXTURE_BINDING_ARRAY
+    .union(wgpu::Features::SAMPLED_TEXTURE_AND_STORAGE_BUFFER_ARRAY_NON_UNIFORM_INDEXING);
+
 /// Picks the adapter that grants the most of the tier's features, ties to the highest reported
 /// memory, then to enumeration order.
 pub fn pick(startup: &Startup) -> Result<Choice, Refusal> {
@@ -558,6 +561,9 @@ pub fn pick(startup: &Startup) -> Result<Choice, Refusal> {
             request |= raw.features()
                 & (wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS
                     | wgpu::Features::TIMESTAMP_QUERY_INSIDE_PASSES);
+        }
+        if request.contains(wgpu::Features::EXPERIMENTAL_RAY_QUERY) {
+            request |= raw.features() & TEXTURES_AT_HITS;
         }
         request |= raw.features()
             & (wgpu::Features::FLOAT32_BLENDABLE

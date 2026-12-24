@@ -33,6 +33,39 @@ fn everywhere(l: &Light) -> bool {
     !l.range.is_finite() || matches!(l.kind, LightKind::Sun | LightKind::Area)
 }
 
+/// The tile's box at this slice, around the light's nearest point in it.
+fn cell_box(
+    cam: &Camera,
+    tile: [f64; 2],
+    [x, y]: [usize; 2],
+    [z0, z1]: [f64; 2],
+) -> ([f64; 2], [f64; 2]) {
+    let corner = |px: [f64; 2], z: f64| -> Vec3 { cam.to_view(cam.unproject(px[0], px[1], z)) };
+    let (lo_px, hi_px) = (
+        [x as f64 * tile[0], y as f64 * tile[1]],
+        [(x + 1) as f64 * tile[0], (y + 1) as f64 * tile[1]],
+    );
+    let mut lo = [f64::MAX; 2];
+    let mut hi = [f64::MIN; 2];
+    for (px, z) in [
+        (lo_px, z0),
+        (lo_px, z1),
+        (hi_px, z0),
+        (hi_px, z1),
+        ([lo_px[0], hi_px[1]], z0),
+        ([lo_px[0], hi_px[1]], z1),
+        ([hi_px[0], lo_px[1]], z0),
+        ([hi_px[0], lo_px[1]], z1),
+    ] {
+        let c = corner(px, z);
+        for a in 0..2 {
+            lo[a] = lo[a].min(c[a]);
+            hi[a] = hi[a].max(c[a]);
+        }
+    }
+    (lo, hi)
+}
+
 /// The grid at a perspective view, `None` at eight lights or fewer or in an orthographic view.
 pub fn grid(lights: &[Light], policy: &Policy, cam: &Camera, size: [u32; 2]) -> Option<Grid> {
     if policy.shaded.len() <= FLAT || !cam.perspective {
@@ -53,6 +86,8 @@ pub fn grid(lights: &[Light], policy: &Policy, cam: &Camera, size: [u32; 2]) -> 
         f64::from(size[0]) / TILES[0] as f64,
         f64::from(size[1]) / TILES[1] as f64,
     ];
+    let nears: [f64; SLICES + 1] = std::array::from_fn(|s| slice_near(s, near, far));
+    let mut boxes = vec![None; CELLS];
     for (bit, &(i, _)) in policy.shaded.iter().enumerate() {
         let l = &lights[i];
         let mark = 1u32 << bit;
@@ -62,43 +97,20 @@ pub fn grid(lights: &[Light], policy: &Policy, cam: &Camera, size: [u32; 2]) -> 
         }
         let v = cam.to_view(l.pos);
         for s in 0..SLICES {
-            let (z0, z1) = (slice_near(s, near, far), slice_near(s + 1, near, far));
+            let (z0, z1) = (nears[s], nears[s + 1]);
             let dz = (z0 - v[2]).max(v[2] - z1).max(0.0);
             if dz > l.range && s + 1 < SLICES {
                 continue;
             }
             for y in 0..TILES[1] {
                 for x in 0..TILES[0] {
-                    // The tile's box at this slice, around the light's nearest point in it.
-                    let corner = |px: [f64; 2], z: f64| -> Vec3 {
-                        cam.to_view(cam.unproject(px[0], px[1], z))
-                    };
-                    let (lo_px, hi_px) = (
-                        [x as f64 * tile[0], y as f64 * tile[1]],
-                        [(x + 1) as f64 * tile[0], (y + 1) as f64 * tile[1]],
-                    );
-                    let mut lo = [f64::MAX; 2];
-                    let mut hi = [f64::MIN; 2];
-                    for (px, z) in [
-                        (lo_px, z0),
-                        (lo_px, z1),
-                        (hi_px, z0),
-                        (hi_px, z1),
-                        ([lo_px[0], hi_px[1]], z0),
-                        ([lo_px[0], hi_px[1]], z1),
-                        ([hi_px[0], lo_px[1]], z0),
-                        ([hi_px[0], lo_px[1]], z1),
-                    ] {
-                        let c = corner(px, z);
-                        for a in 0..2 {
-                            lo[a] = lo[a].min(c[a]);
-                            hi[a] = hi[a].max(c[a]);
-                        }
-                    }
+                    let at = (s * TILES[1] + y) * TILES[0] + x;
+                    let (lo, hi) =
+                        *boxes[at].get_or_insert_with(|| cell_box(cam, tile, [x, y], [z0, z1]));
                     let dx = (lo[0] - v[0]).max(v[0] - hi[0]).max(0.0);
                     let dy = (lo[1] - v[1]).max(v[1] - hi[1]).max(0.0);
                     if dx * dx + dy * dy + dz * dz <= l.range * l.range {
-                        cells[(s * TILES[1] + y) * TILES[0] + x] |= mark;
+                        cells[at] |= mark;
                     }
                 }
             }

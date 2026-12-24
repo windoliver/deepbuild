@@ -7,11 +7,15 @@ use deep_gpu::device::Device;
 
 use super::denoise::{Denoise, Jobs, Keeps};
 use super::probes;
+use crate::hits::{arrived, Hits, Store};
+use crate::op::OVERLAY;
 use crate::{pipeline, target, texture2d, Renderer};
 
 pub(crate) const PASS: &str = "scene3d.ray_light";
 pub(crate) const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 const SHADER: &str = include_str!("light.wgsl");
+const PLAIN: &str = include_str!("light_plain.wgsl");
+const AT_HITS: &str = include_str!("light_hit.wgsl");
 const STUB: &str = "fn traced_seen(slot: u32) -> f32 {\n    return -1.0;\n}";
 const TRACED: &str = "fn traced_seen(slot: u32) -> f32 {
     let lift = 1e-4 + 2e-4 * length(rays.eye.xyz - hit_at) * rays.eye.w;
@@ -69,6 +73,7 @@ fn traced(r: &Policy, planted: &super::Planted) -> Option<Traced> {
 }
 
 struct Built {
+    program: u64,
     pipeline: wgpu::RenderPipeline,
     probe: wgpu::RenderPipeline,
     layout: wgpu::BindGroupLayout,
@@ -78,7 +83,9 @@ struct Built {
 pub(crate) struct Lit {
     traced: Option<Traced>,
     pub(crate) records: Vec<crate::SolidRecord>,
-    built: Option<Built>,
+    built: Vec<Built>,
+    hits: Store,
+    hit_group: Option<wgpu::BindGroup>,
     uniform: Option<wgpu::Buffer>,
     materials: Option<(u64, wgpu::Buffer)>,
     pub(crate) key: u64,
@@ -121,6 +128,7 @@ fn key(scene: &Scene) -> u64 {
 pub(crate) struct Frame {
     pipeline: wgpu::RenderPipeline,
     group: wgpu::BindGroup,
+    hits: Option<wgpu::BindGroup>,
     targets: [wgpu::TextureView; 2],
     trace: Option<probes::Trace>,
     jobs: Jobs,
@@ -170,6 +178,9 @@ impl Frame {
         pass.set_bind_group(0, frame, &[]);
         pass.set_bind_group(1, lights, &[]);
         pass.set_bind_group(2, &self.group, &[]);
+        if let Some(hits) = &self.hits {
+            pass.set_bind_group(3, hits, &[]);
+        }
         pass.draw(0..3, 0..1);
     }
 }
@@ -186,7 +197,7 @@ pub(crate) fn targets(d: &deep_gpu::counted::Wgpu, size: [u32; 2]) -> [wgpu::Tex
     .map(|label| texture2d(d, label, size, FORMAT, usage).counted_view(&Default::default()))
 }
 
-pub(crate) fn source(main: &str) -> String {
+pub(crate) fn source(main: &str, at_hits: Option<&str>) -> String {
     let rays = emit::rename(&super::shader(&[], false), &RENAMED);
     let rays = (0..9).fold(rays, |text, b| {
         text.replace(
@@ -195,11 +206,19 @@ pub(crate) fn source(main: &str) -> String {
         )
     });
     let rays = rays.replacen("enable wgpu_ray_query;", "", 1);
-    format!(
-        "enable wgpu_ray_query;\n{}\n{rays}\n{SHADER}",
-        main.replace(STUB, TRACED)
-    )
+    let main = main.replace(STUB, TRACED);
+    match at_hits {
+        None => format!(
+            "enable wgpu_ray_query;\n{main}\n{rays}\n{}{SHADER}{PLAIN}",
+            arrived(false)
+        ),
+        Some(written) => format!(
+            "enable wgpu_ray_query;\nenable wgpu_binding_array;\n{main}\n{rays}\nconst HIT_GROUP: u32 = 3u;\n{written}{OVERLAY}{SHADER}{AT_HITS}"
+        ),
+    }
 }
+
+const OWN_BUFFERS: usize = 24;
 
 fn layout(d: &deep_gpu::counted::Wgpu) -> wgpu::BindGroupLayout {
     let fragment = wgpu::ShaderStages::FRAGMENT;
@@ -259,6 +278,9 @@ impl Renderer {
         let window = (self.frame_history.frame.as_ref())
             .map(|f| (f.layer, f.layers, f.step, f.resolve.is_some()));
         let mut traced = self.rays.on.then(|| traced(r, planted)).flatten();
+        if let Some(t) = traced.as_mut() {
+            t.params[1] = (1.0 / self.pixels_a_meter(scene)) as f32;
+        }
         if let (Some(t), Some(w)) = (traced.as_mut(), window) {
             t.counts[3] = w.2.rem_euclid(1 << 32) as u32;
         }
@@ -297,26 +319,42 @@ impl Renderer {
         }
     }
 
-    pub(crate) fn prepare_lit(&mut self, device: &Device) {
+    pub(crate) fn prepare_lit(&mut self, device: &Device, hits: Option<Hits>) {
         let Some(traced) = self.rays.lit.traced else {
             return;
         };
         let d = &device.device;
-        if self.rays.lit.built.is_none() {
+        let mut store = std::mem::take(&mut self.rays.lit.hits);
+        let at_hits = hits.and_then(|h| {
+            let p = self.hit_program(device, &mut store, &h, OWN_BUFFERS).ok()?;
+            Some((self.hit_group(device, &mut store, &h, &p), p))
+        });
+        self.rays.lit.hits = store;
+        let program = at_hits.as_ref().map_or(0, |(_, p)| p.key);
+        let built = &mut self.rays.lit.built;
+        if let Some(k) = built.iter().position(|b| b.program == program) {
+            built[k..].rotate_left(1);
+        } else {
             let layout = layout(d);
+            let read = at_hits.as_ref().map(|(_, p)| &**p);
             let pipeline_layout = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some(PASS),
                 bind_group_layouts: &[
                     Some(&self.frame_layout),
                     Some(&self.lights_layout),
                     Some(&layout),
+                    read.map(|p| &p.layout),
                 ],
                 immediate_size: 0,
             });
             let module = d.create_shader_module(wgpu::ShaderModuleDescriptor {
                 label: Some(PASS),
                 source: wgpu::ShaderSource::Wgsl(
-                    source(&crate::shader(&self.planted, true)).into(),
+                    source(
+                        &crate::shader(&self.planted, true),
+                        read.map(|p| p.text.as_str()),
+                    )
+                    .into(),
                 ),
             });
             let pipeline = pipeline(
@@ -342,13 +380,15 @@ impl Renderer {
             );
             self.compiled += 2;
             self.names.extend([PASS, probes::PASS]);
-            self.rays.lit.built = Some(Built {
+            self.rays.lit.built.push(Built {
+                program,
                 pipeline,
                 probe,
                 layout,
             });
         }
         let lit = &mut self.rays.lit;
+        lit.hit_group = at_hits.map(|(g, _)| g);
         let uniform = lit.uniform.get_or_insert_with(|| {
             deep_gpu::alloc::outside(|| {
                 d.create_buffer(&wgpu::BufferDescriptor {
@@ -414,7 +454,7 @@ impl Renderer {
     ) -> Option<Frame> {
         let lit = &self.rays.lit;
         let (Some(built), Some(uniform), Some((_, materials))) =
-            (&lit.built, &lit.uniform, &lit.materials)
+            (lit.built.last(), &lit.uniform, &lit.materials)
         else {
             return None;
         };
@@ -447,12 +487,14 @@ impl Renderer {
                 groups: (steps.iter())
                     .map(|p| group(&probes::uniform(d, p)))
                     .collect(),
+                hits: lit.hit_group.clone(),
                 scratch: scratch.clone(),
                 cells: self.grids.cells().clone(),
             });
         Some(Frame {
             pipeline: built.pipeline.clone(),
             group: group(lit.probing.as_ref()?),
+            hits: lit.hit_group.clone(),
             targets: [reflect.clone(), indirect.clone()],
             trace,
             jobs: self.denoise_jobs(device),

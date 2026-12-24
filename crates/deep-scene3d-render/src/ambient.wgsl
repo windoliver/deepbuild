@@ -111,10 +111,10 @@ fn ambient_lobes(in: MeshOut, n: vec3<f32>, v: vec3<f32>, s: Surface, from_env: 
     }
     let rough = clamp(s.rough, 0.045, 1.0);
     let nv = max(dot(n, v), 1e-4);
-    let dfg_v = dfg_at(nv, rough);
-    let off = from_env && (lights.count.z & NO_COMP) != 0u;
     let L = entry_of(k);
     let x1 = L[1];
+    let dfg_v = select(dfg_at(nv, rough), s.brush_ev, x1.x != 0.0);
+    let off = from_env && (lights.count.z & NO_COMP) != 0u;
     let tr = L[2];
     let film = L[5];
     let irid = L[4].w;
