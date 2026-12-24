@@ -1,0 +1,14 @@
+{
+  "issue": 5993,
+  "criterion": "#5993.0ef2ae41",
+  "verdict": "looks_right",
+  "who": "the implementing agent, on the owner's delegation of taste criteria (AGENTS.md, Delivery); the owner overrules by reopening #5993",
+  "when": "2026-12-24T15:28:13-08:00",
+  "screenshots": {
+    "before.png": "6a7127aa1091715c5023ac95332b7c82897ac0a01acb7f65005b50f0f49ac6a6",
+    "dented.png": "3101e7d5a19e4356d1572990e961df2003bf27efdbd21fcd84f3a592150ee974",
+    "repaired.png": "6a7127aa1091715c5023ac95332b7c82897ac0a01acb7f65005b50f0f49ac6a6",
+    "door.png": "b2695829f41f8123a785f19b47938fe2d49ea06eb9aa717513cf25f654775f5d"
+  },
+  "note": "before.png: the car, undamaged. dented.png: after three hits at 10 m/s the middle of the nose is pushed in, the bonnet's front edge bends with it, and no gap opens between the two panels. repaired.png: the same bytes as before.png. door.png: the front door hangs open on its hinge with no gap at the hinge. An outsider shown dented.png and door.png with no context read them as a dent pushed in by something round and a door swung open on its front edge. They also said the dent looks soft, like pressed clay and not crumpled metal, and that the bumper below it stays straight. Both follow from the issue: its rule is a smooth fall-off around one point, and only the panels a body names dent. The stray pale slivers in the car's shadow are in before.png too."
+}
