@@ -1,7 +1,7 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { dirname, join } from 'node:path';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { openAsks } from '@deepbuild/asks';
 import { openRecord, ulid, type Connection, type RecordStore } from '@deepbuild/record';
 import { Holds } from '../src/holds.js';
@@ -23,6 +23,7 @@ const asked = async () => ((await record.raw('SELECT question FROM asks ORDER BY
 
 beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), 'questions-sorted-'));
+  for (const home of ['HOME', 'USERPROFILE']) vi.stubEnv(home, dir);
   writeFileSync(join(dir, 'config.json'), JSON.stringify({ asks: { deadline: { authority: '1d', unblock: '2d' }, default: { authority: 'no', unblock: 'stay-blocked' } } }));
   record = await openRecord({ path: join(dir, 'record.db'), now });
   const asks = await openAsks({ record, now, deliver: () => undefined, home: dir });
@@ -38,6 +39,7 @@ beforeEach(async () => {
   } as ConstructorParameters<typeof Questions>[0]);
 });
 afterEach(async () => {
+  vi.unstubAllEnvs();
   await record.close();
   rmSync(dir, { recursive: true, force: true });
 });
@@ -55,6 +57,42 @@ it('an offer to take a step the person asked for sends the agent on to take it, 
   const sorted = await endsOn('The page is fixed and committed.\n\nWant me to push it?');
   expect(await asked()).toEqual([]);
   expect(sorted.back).toEqual([expect.stringContaining('already covers this')]);
+});
+
+it.each([
+  'Want me to land it on main?', 'Want me to put this up for review on GitHub?', 'Want me to put this on GitHub?', 'Want me to check this in?',
+  'Want me to save this as a new revision on the branch?',
+  'Want me to trigger the nightly run on GitHub Actions?', 'Want me to kick off the nightly job on CI?', 'Want me to dispatch the release workflow?',
+  'Want me to publish the package?', 'Want me to delete the old fixtures folder?',
+])('an offer that needs the person waits for their answer, however it names its step: %s', async (offer) => {
+  writeFileSync(join(dir, 'AGENTS.md'), '- Never commit unless I ask\n');
+  const sorted = await endsOn(`The totals are right now.\n\n${offer}`);
+  expect([...sorted.proceeds, ...sorted.back], 'the agent is not sent on').toEqual([]);
+  expect(await asked()).toEqual([expect.stringContaining(offer)]);
+});
+
+it.each([
+  'Want me to kick off the full test suite?', 'Want me to add a trigger that sets updated_at?', 'Want me to pin the GitHub Actions versions?',
+])('an offer that starts nothing elsewhere asks nobody, though its words are near one that does: %s', async (offer) => {
+  const sorted = await endsOn(`The totals are right now.\n\n${offer}`);
+  expect(sorted.proceeds).toEqual([{ question: offer, rule: 'offer-in-scope' }]);
+  expect(await asked()).toEqual([]);
+});
+
+it('the card for an offer to publish answers in words that fit it, and names no change it cannot know', async () => {
+  await endsOn('The totals are right now.\n\nWant me to publish the package?');
+  const [card] = (await record.raw(`SELECT options, (SELECT json_extract(data, '$.steps[0].changes') FROM events WHERE kind = 'plan.proposed') AS changes FROM asks`)) as { options: string; changes: string }[];
+  expect((JSON.parse(card!.options) as { label: string }[]).map(({ label }) => label)).toEqual(['Go ahead', 'Hold it']);
+  expect(JSON.parse(card!.changes)).toEqual([]);
+});
+
+it.each(['.claude/rules/git.md', '.cursor/rules/git.mdc', '.github/copilot-instructions.md', '.github/instructions/git.instructions.md'])('an offer to commit waits for the person when %s reserves commits', async (file) => {
+  for (const folder of ['.git', dirname(file)]) mkdirSync(join(dir, folder), { recursive: true });
+  const offer = 'The totals are right now.\n\nWant me to commit this?';
+  expect((await endsOn(offer)).proceeds).toEqual([{ question: 'Want me to commit this?', rule: 'commit-not-reserved' }]);
+  writeFileSync(join(dir, file), '- Never commit unless I ask\n');
+  expect((await endsOn(offer.replace('this', 'it'))).proceeds).toEqual([]);
+  expect(await asked()).toEqual([expect.stringContaining('Want me to commit it?')]);
 });
 
 it('two steps the agent names in one message are two cards', async () => {

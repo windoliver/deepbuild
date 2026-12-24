@@ -232,6 +232,7 @@ export function readRuleFiles(repo: string | undefined, home: string | null = ho
   }
   return out;
 }
+export const ruleFolderFiles = (cwd: string): string[] => readRuleFiles(repoRoot(cwd), null, new Set()).filter((f) => f.file.startsWith('.')).map((f) => f.path);
 
 /** Every rule: each file's, the ones held after an agent removed their line, and the ones you typed; each with its enforcer. */
 export function rulesOf(o: { files: readonly RuleFile[]; typed: readonly { target: string; text: string }[]; held: readonly Held[]; guards: readonly { name: string; rule: string }[]; repo?: string | undefined }): Rule[] {

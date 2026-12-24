@@ -13,6 +13,7 @@ import { leftOpen } from '@deepbuild/gate';
 import type { Connection } from '@deepbuild/record';
 import { address, type Effect, type Holds } from './holds.js';
 import { repoRoot, type Rule } from './rules.js';
+import { ruleFolderFiles } from './rules.js';
 import { formBreaks, mayBreakForm, ONE_PR } from './rule-drafts.js';
 import type { HookMeta, Plant } from './wire.js';
 import { couldDo, SECRET_NAME, struck, type Found, type Reach } from './could-do.js';
@@ -33,9 +34,9 @@ type Read =
 
 /** Each effect by the words of the step an offer names: the call it would lead to, classed as the guard engine does. */
 const EFFECTS: [Effect, RegExp][] = [
-  ['merge', /\bmerge\b(?! requests?\b)/i], ['pr', /\b(?:prs?|mrs?|pull requests?|merge requests?)\b/i], ['push', /\bpush\b/i],
-  ['dispatch', /\b(?:dispatch|workflow|deploy|release|publish|ship)\b/i], ['send', /\b(?:post|send|email|reply|file\b[^?]*\bissue)\b/i],
-  ['delete', /\b(?:delete|drop the|remove the (?:branch|repo))\b/i], ['spend', /\b(?:spend|buy|pay|purchase)\b/i], ['commit', /\bcommit\b/i],
+  ['merge', /\b(?:merge|land)\b(?! requests?\b)/i], ['pr', /\b(?:prs?|mrs?|pull requests?|merge requests?|up for review)\b/i], ['push', /\bpush\b|\bput (?:this|it|that|them) on github\b/i],
+  ['dispatch', /\b(?:dispatch|workflow|deploy|release|publish|ship)\b|\b(?:trigger|kick off|start|run|re-?run)\b.* (?:on|in) (?:github actions|ci)\b/i], ['send', /\b(?:post|send|email|reply|file\b[^?]*\bissue)\b/i],
+  ['delete', /\b(?:delete|drop the|remove the (?:branch|repo))\b/i], ['spend', /\b(?:spend|buy|pay|purchase)\b/i], ['commit', /\bcommit\b|\bas a (?:new )?revision\b|\bcheck (?:this|it|that|them|these) in$/i],
 ];
 const OFFER = /\b(?:want me to|like me to|should i|shall i|can i|may i|could i|ok to|okay to)\s+(.+?)[?.]*$/i;
 const RECOMMEND = /\bI(?:'d| would)? (?:recommend|suggest)\s+(.+?)[.!]*$/i;
@@ -89,19 +90,20 @@ export function opensOf(question: string, signIns: Readonly<Record<string, strin
 
 /**
  * What your rule files say of commits: whether a line reserves them, in your user-level files (`~/.claude/CLAUDE.md`,
- * `~/.codex/AGENTS.md`) or in a CLAUDE.md or AGENTS.md from the session's folder up to its repo's root, as the rules
- * page reads them.
+ * `~/.codex/AGENTS.md`), in a CLAUDE.md or AGENTS.md from the session's folder up to its repo's root, or in one of the
+ * repo's rule folders, as the rules page reads them.
  */
 function rulesReserveCommits(cwd: string): boolean {
   const root = repoRoot(cwd);
   const dirs = [resolve(cwd)];
   for (let dir = dirs[0]!; root && dir !== root && dirname(dir) !== dir;) dirs.push(dir = dirname(dir));
   for (const file of [join(homedir(), '.claude/CLAUDE.md'), join(homedir(), '.codex/AGENTS.md'), ...dirs.flatMap((d) => [join(d, 'CLAUDE.md'), join(d, 'AGENTS.md')])]) {
-    try {
-      if (/\b(?:commit\b[^.\n]*\bonly when\b|never commit\b|don'?t commit\b|do not commit\b)/i.test(readFileSync(file, 'utf8'))) return true;
-    } catch { /* no such file */ }
+    if (reservesCommits(file)) return true;
   }
-  return false;
+  return ruleFolderFiles(cwd).some(reservesCommits);
+}
+function reservesCommits(file: string): boolean {
+  try { return /\b(?:commit\b[^.\n]*\bonly when\b|never commit\b|don'?t commit\b|do not commit\b)/i.test(readFileSync(file, 'utf8')); } catch { return false; }
 }
 
 interface QuestionOptions {

@@ -207,7 +207,6 @@ export class Holds {
   async offered(meta: Pick<HookMeta, 'session' | 'agent' | 'cwd'>, effect: Effect, question: string): Promise<string | undefined> {
     const sessions = await this.thread(meta.session), work = await this.workOf(sessions);
     if (effect !== 'commit' && (await this.named(sessions, work) as Set<string>).has(effect)) return `DeepBuild: the person's request already covers this, so run it: "${question}"`;
-    if (effect === 'delete' || effect === 'dispatch') return `DeepBuild: run the call itself for "${question}": it is held there until the person says yes to it.`;
     const asks = `The agent offers: "${question}"`, k = this.offerKey(effect, sessions, work, asks);
     this.offers.add(k);
     const earlier = await this.askOf(k);
@@ -218,10 +217,10 @@ export class Holds {
       return earlier.decision === 'deny' ? `DeepBuild: the person said no to this at ${at}: leave it and go on with the rest.` : undefined;
     }
     const source = effect === 'spend' ? 'budget.raise' : `effect.${effect}`;
-    const yes = ANSWERS[effect] ?? ['Go ahead', 'Hold it'];
+    const yes = (effect === 'dispatch' ? undefined : ANSWERS[effect]) ?? ['Go ahead', 'Hold it'];
     const does = `Let the agent do what it offered: ${question}`;
     await this.raise(meta.session, meta.agent, meta.cwd, source, k, asks, yes, {
-      steps: [{ does: does.slice(0, 8192), changes: ['what the offered step touches'], undo: null, public: true, cost: 0 }],
+      steps: [{ does: does.slice(0, 8192), changes: [], undo: null, public: true, cost: 0 }],
       diff: key({ source, does }),
     });
     return undefined;
