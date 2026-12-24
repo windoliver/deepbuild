@@ -235,7 +235,7 @@ pub(super) fn extras(kind: &str) -> Vec<P> {
                 json!({"roads": ["lane"]}),
                 json!({"roads": ["lane"], "slope": 45}),
             )
-            .takes("{roads: [road ID], skin?: m = 0.05, slope?: deg = 33}"),
+            .takes("{roads: [road ID], skin?: m (0.05 by default), slope?: deg (33 by default)}"),
             // #537: a terrain plate's overlays tint its cover and rebuild nothing (Builder plate: terrain overlays).
             p(
                 "overlays",
