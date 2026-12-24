@@ -8,7 +8,7 @@ use crate::boil::{self, Boil};
 use crate::drawn::{moved, outlines, polyline, role_color, View};
 use crate::key::KeyBuilder;
 use crate::modules::Drawing;
-use crate::outline::circle;
+use crate::outline::{circle, rect};
 use crate::path::Verb;
 use crate::scene::{object_or_empty, Drawn, Fill, Frame, Layer, Line, Mark, Palette, Refused};
 
@@ -205,6 +205,35 @@ pub fn paper(
     }))
 }
 
+pub fn page(
+    look: &Look,
+    palette: &Palette,
+    view: Option<&View>,
+    size: [f64; 2],
+) -> Result<Option<Layer>, Refused> {
+    let Some(mut layer) = paper(look, palette, view, size)? else {
+        return Ok(None);
+    };
+    let role = look
+        .paper
+        .as_ref()
+        .map_or("ground", |paper| paper.role.as_str());
+    let color = role_color(palette, role, "look/ground/params")?;
+    let sheet = Arc::new(Drawn {
+        mark: Mark::Shape {
+            item: format!("{PAPER}.sheet"),
+            verbs: rect([0.0, 0.0, size[0], size[1]], 0.0),
+            fill: Some((Fill::Solid(color), 1.0)),
+            stroke: None,
+        },
+        clip: None,
+        scopes: Vec::new(),
+    });
+    let ruling = layer.marks.iter().cloned();
+    layer.marks = std::iter::once(sheet).chain(ruling).collect();
+    Ok(Some(unseen(layer, view)))
+}
+
 pub fn unseen(mut layer: Layer, view: Option<&View>) -> Layer {
     let Some(view) = view else {
         return layer;
@@ -224,8 +253,7 @@ pub fn unseen(mut layer: Layer, view: Option<&View>) -> Layer {
     layer
 }
 
-pub fn still(drawing: &Drawing, look: &Look, doc: &Value, boil: Option<(Boil, u32)>) -> Drawing {
-    let mut frame = drawing.frame.clone();
+fn hand_drawn(frame: &mut Frame, look: &Look, doc: &Map<String, Value>, boil: Option<(Boil, u32)>) {
     Pen {
         look,
         items: object_or_empty(doc.get("items")),
@@ -234,7 +262,18 @@ pub fn still(drawing: &Drawing, look: &Look, doc: &Value, boil: Option<(Boil, u3
         zoom: 1.0,
         dressed: false,
     }
-    .draw(&mut frame);
+    .draw(frame);
+}
+
+pub fn draw_at(frame: &mut Frame, look: &Look, doc: &Map<String, Value>, t: i64) {
+    let boil = boil_of(look, deep_canvas::document::seed(doc));
+    let boil = boil.map(|boil| (boil, boil.drawing(t, false)));
+    hand_drawn(frame, look, doc, boil);
+}
+
+pub fn still(drawing: &Drawing, look: &Look, doc: &Value, boil: Option<(Boil, u32)>) -> Drawing {
+    let mut frame = drawing.frame.clone();
+    hand_drawn(&mut frame, look, object_or_empty(Some(doc)), boil);
     Drawing {
         frame,
         runs: drawing.runs.clone(),
@@ -365,7 +404,7 @@ mod tests {
             Mark::Shape { verbs, fill, .. } => fill.as_ref().map(|_| verbs.clone()),
             _ => None,
         });
-        let exact = crate::outline::rect([350.0, 60.0, 120.0, 80.0], 0.0);
+        let exact = rect([350.0, 60.0, 120.0, 80.0], 0.0);
         assert_eq!(fills.collect::<Vec<_>>(), [exact]);
     }
 

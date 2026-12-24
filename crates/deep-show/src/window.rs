@@ -403,6 +403,7 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
     let mut items = Vec::new();
     let mut placeholders = Vec::new();
     let mut badges = Vec::new();
+    let mut started = std::collections::BTreeSet::new();
     for row in hub.bands() {
         let Some(doc) = row.doc.as_ref() else {
             keyed.push((CARD_ORDER.into(), Entry::Card));
@@ -430,6 +431,7 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
             }
         };
         let panel_id = hub.scenario.docs[doc].clone();
+        let lowest = started.insert(panel_id.clone());
         let panel = hub
             .slot(&panel_id)
             .expect("a document's panel is in the scenario");
@@ -565,7 +567,7 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
         } else {
             // #903: a document its session draws shows its tour's pointer over its layers.
             let toured = session_drawn.as_ref().and_then(|_| hub.played_form(doc));
-            let drawn = match session_drawn {
+            let mut drawn = match session_drawn {
                 Some(d) => d,
                 None => match hub.renderer.prepare(
                     &stamped,
@@ -587,6 +589,9 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
                     b[3] * scale,
                 ];
                 items.push(json!({"id": id, "layer": row.layer, "box": at}));
+            }
+            if lowest {
+                drawn.lay_on_page();
             }
             let mut rgba = hub.renderer.raster(&drawn, size, None);
             if let Some(form) = toured {

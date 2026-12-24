@@ -145,6 +145,21 @@ impl Hub<'_> {
         look.map_or(Ok(None), |look| paper_of(&look, &light, None, frame))
     }
 
+    pub(crate) fn page_on(
+        &self,
+        doc: &Value,
+        camera: Option<&View>,
+        frame: [f64; 2],
+    ) -> Result<Option<Layer>, Unfit> {
+        let Some((def, light)) = self.drawing_look(doc, None) else {
+            return Ok(None);
+        };
+        let look = deep_canvas_marks::drawn::read_look(&def, frame).map_err(refused)?;
+        look.map_or(Ok(None), |look| {
+            hand::page(&look, &light, camera, frame).map_err(refused)
+        })
+    }
+
     pub(crate) fn ground_of(
         &mut self,
         doc: &Value,

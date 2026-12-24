@@ -278,17 +278,25 @@ impl<'a> Hub<'a> {
     /// The session's own frame at `t` in its current view, drawn: render-back's snapshot.
     pub fn live_drawn(&mut self, doc: &str, t: i64) -> Option<Drawn> {
         self.load_frame(doc, t);
-        self.renderer.videos = match self.sessions.get(doc)?.document().cloned() {
-            Some(document) => self.videos_at(&document, t, true).1,
+        let document = self.sessions.get(doc)?.document().cloned();
+        self.renderer.videos = match &document {
+            Some(document) => self.videos_at(document, t, true).1,
             None => Default::default(),
         };
         let session = self.sessions.get_mut(doc)?;
         let view = session_view(session, &Map::new());
         session.frame(&mut self.sched, t, &view);
-        let drawing = drawing_of(&self.sched, session)?;
-        self.renderer
-            .prepare_drawing(&drawing, &self.scenario.evidence)
-            .ok()
+        let mut drawing = drawing_of(&self.sched, session)?;
+        if let Some(document) = &document {
+            drawing = self.boiled(document, t, false, drawing);
+        }
+        let evidence = &self.scenario.evidence;
+        let mut drawn = self.renderer.prepare_drawing(&drawing, evidence).ok()?;
+        if let Some(document) = &document {
+            let camera = drawing.camera.as_ref();
+            drawn.page = self.page_on(document, camera, drawn.frame.size).ok()?;
+        }
+        Some(drawn)
     }
 
     /// #223: `path` of an item under a group's warp: its outline as the frame at `t` draws it,

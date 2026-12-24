@@ -1,6 +1,8 @@
 use serde_json::Value;
 
-use super::{drawn_fields, fonts, light_roles, theme, type_of, Look, Refusal, DATA_DISTANCE};
+use super::{
+    drawing_of, drawn_fields, fonts, light_roles, theme, type_of, Look, Refusal, DATA_DISTANCE,
+};
 
 pub fn unguarded(def: &Value, bundled: &[&str]) -> Result<Look, Refusal> {
     light_roles(def, bundled)?;
@@ -21,6 +23,7 @@ pub fn unguarded(def: &Value, bundled: &[&str]) -> Result<Look, Refusal> {
         light_fonts,
         dark_fonts,
         data_distance: DATA_DISTANCE,
+        drawing: drawing_of(def),
         ..Look::default()
     })
 }
