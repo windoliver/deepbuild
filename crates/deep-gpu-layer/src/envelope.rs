@@ -422,7 +422,6 @@ fn opened(
         labels,
         crate::session3::msaa_planted(planted),
         true,
-        false,
     )
     .map_err(|e| refused("no_view", e))?;
     kit.upscale = upscale.map_or(kit.upscale.take(), |u| Some((*u).clone()));

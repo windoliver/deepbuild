@@ -618,7 +618,6 @@ fn view_of(
         labels,
         crate::session3::msaa_planted(planted),
         true,
-        false,
     )
     .map_err(|e| refused("no_view", e))?;
     let plants = Plants::of(planted);
