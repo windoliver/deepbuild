@@ -433,9 +433,11 @@ impl Model {
                 if !diffs.is_empty() {
                     fields.push((copy::text("kinds.field_diff").to_owned(), diffs.join(", ")));
                 }
-                let public = steps.iter().any(|step| step.public)
-                    || subject["target"]["public"].as_bool().unwrap_or(false);
-                fields.push((copy::text("kinds.field_public").to_owned(), yes_no(public)));
+                if steps.iter().any(|step| step.public)
+                    || subject["target"]["public"].as_bool().unwrap_or(false)
+                {
+                    fields.push((copy::text("kinds.field_public").to_owned(), yes_no(true)));
+                }
             }
             Kind::Taste => {
                 let subject = &data["subject"];

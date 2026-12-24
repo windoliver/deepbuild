@@ -19,7 +19,7 @@ import { ulid, type EventInput } from '@deepbuild/record';
 import { run } from './children.js';
 import { FOREIGN } from '@deepbuild/adapters';
 import { adapterOf } from './hookmap.js';
-import { placesItself } from './hub-shared.js';
+import { KEEP_BOTH, placesItself } from './hub-shared.js';
 import type { LeaseView } from '@deepbuild/leases';
 import { PathLeases, realSync } from './path-leases.js';
 import { calledIn } from './rows.js';
@@ -621,8 +621,8 @@ export class Siblings {
     const question = `${pair.join(' and ')} both work on issue #${m.issue} in ${basename(dirname(m.common))}. Keep which?`;
     await this.o.ask(m.id, m.agent, m.cwd, 'issue.twice', {
       kind: 'choice', may_answer: 'verified_channel', question,
-      options: [...pair.map((called, i) => ({ id: `keep-${i}`, label: `Keep ${called}`, decision: 'none' })), { id: 'keep-both', label: 'Keep both', decision: 'none' }],
-      recommended: 'keep-both', default: 'keep-both', fallback: 'you', provisional: false, owner: 'you',
+      options: [...pair.map((called, i) => ({ id: `keep-${i}`, label: `Keep ${called}`, decision: 'none' })), { id: KEEP_BOTH, label: 'Keep both', decision: 'none' }],
+      recommended: KEEP_BOTH, default: KEEP_BOTH, fallback: 'you', provisional: false, owner: 'you',
       key: `issue.twice:${m.common}:${m.issue}`,
     }).catch(() => this.asked.delete(key));
   }
