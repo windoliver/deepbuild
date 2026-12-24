@@ -75,18 +75,18 @@
         "text",
         "vector"
       ],
-      "module_set_digest": "589eeee80b36881766d6fa0ad3e08e1f953f74ddc5f0a8e4f0cd9f9033c0e1bc",
+      "module_set_digest": "8312b7e68fb339e4e68bd039c5a367f1300e3384dbcf8df18f14ad227110889a",
       "wasm": {
         "path": "crates/deep-player/web/dist/full/player_bg.wasm",
-        "sha256": "2d7216519f82114aafd442e5589967909f68000149bf00dfc621f0ba262f8afb",
-        "commit": "1c1367bde30e6b18a0deb761e696c88f51edd40b"
+        "sha256": "f922e957e48142d38f4f6b78a069448dea932aef75a2e4ca5378f6a9856829ac",
+        "commit": "d40b031b3b0fbcb78b3e547c5b0e5b347996ad22"
       },
       "glue": {
         "path": "crates/deep-player/web/dist/full/player.js",
-        "sha256": "b2bee9517e142f33d83742261b50a1e5276c7d4f7c131dab93711ff096496941",
-        "commit": "1c1367bde30e6b18a0deb761e696c88f51edd40b"
+        "sha256": "ef3692a07764d64d72ff1f93696e130e30cebf573ad982bc6d3a763b3de6004f",
+        "commit": "d40b031b3b0fbcb78b3e547c5b0e5b347996ad22"
       },
-      "compressed": 9603213
+      "compressed": 9583790
     }
   }
 }
