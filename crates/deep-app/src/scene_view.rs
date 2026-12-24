@@ -174,6 +174,7 @@ pub struct SceneView {
     asked: Rc<Cell<u64>>,
     room: [u32; 2],
     fresh: bool,
+    steered: u64,
     pub(crate) caught_up: bool,
     items: Vec<Arc<RenderImage>>,
     wake_at: Option<(i64, Task<()>)>,
@@ -203,6 +204,7 @@ impl SceneView {
             asked: Rc::default(),
             room: [0, 0],
             fresh: false,
+            steered: 0,
             caught_up: true,
             items: Vec::new(),
             wake_at: None,
@@ -246,8 +248,11 @@ impl SceneView {
     }
 
     fn ask(&mut self, t: i64, room: [u32; 2]) {
-        (self.fresh, self.room) = (false, room);
         self.asked.set(self.asked.get() + 1);
+        if self.fresh {
+            self.steered = self.asked.get();
+        }
+        (self.fresh, self.room) = (false, room);
         let offsets = self.session.offsets;
         let _ = self.asks.send(Ask::Frame { t, room, offsets });
     }
@@ -338,7 +343,8 @@ impl SceneView {
             false => told.asked_t != Some(t),
         };
         let due = self.fresh || room != self.room || stale;
-        self.caught_up |= !due && !under_way && shown == Some(told.drawn);
+        let steered = !self.fresh && told.answered >= self.steered;
+        self.caught_up |= steered && shown >= Some(told.drawn);
         if due && !under_way {
             self.ask(t, room);
         }
