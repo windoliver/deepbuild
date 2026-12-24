@@ -30,6 +30,7 @@ mod alike;
 mod bytes;
 mod cache;
 mod canonical_in;
+mod canonical_value;
 pub mod core_ops;
 mod doc_key;
 mod outside;
@@ -43,6 +44,7 @@ mod steps;
 mod tree;
 mod view;
 
+use alike::written_alike;
 use doc_key::{doc_key, item_leaf, tree_doc_key, tree_parts};
 
 pub use pool::{ordered, Pool};
@@ -54,12 +56,13 @@ use std::sync::Arc;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
-use crate::canon::{self, NoShape};
+use crate::canon;
 use crate::registry::{Per, Sealed, TableValue};
 
 pub use bytes::Canonical;
 use cache::{Cache, CacheOp, Shard, SHARDS, SPARE};
 use canonical_in::CanonicalBytes;
+pub use canonical_value::{canonical, with_whole_zeros};
 use outside::sources_of;
 use perturb::{perturb_token, perturb_view};
 use queue::Queue;
@@ -244,25 +247,6 @@ impl Hasher {
 /// Lower-case hex SHA-256 of `bytes`.
 pub fn sha256_hex(bytes: &[u8]) -> String {
     canon::sha256_hex(bytes)
-}
-
-/// The canonical bytes of a value as a key reads it: keys sorted, numbers normalized (−0 as +0,
-/// whole numbers as integers), strings NFC. A value with no canonical form (a check refuses it
-/// first) keys by its JSON text.
-pub fn canonical(value: &Value) -> Vec<u8> {
-    canon::canonical_bytes(value, &NoShape)
-        .unwrap_or_else(|_| serde_json::to_vec(value).unwrap_or_default())
-}
-
-/// Stores −0 as +0 everywhere in `value`, as a revision is checked (Content key: canonical
-/// params). Every other number is kept as written.
-fn without_negative_zero(value: &mut Value) {
-    match value {
-        Value::Number(n) if n.as_f64() == Some(0.0) && n.is_f64() => *value = json!(0),
-        Value::Array(list) => list.iter_mut().for_each(without_negative_zero),
-        Value::Object(map) => map.values_mut().for_each(without_negative_zero),
-        _ => {}
-    }
 }
 
 /// A value a frame phase passes: its canonical bytes, its Debug text for diagnostics only, and
@@ -1067,6 +1051,7 @@ pub struct Session {
     look_at: u32,
     seed_at: u32,
     refs_at: u32,
+    arrays_at: u32,
     items_at: u32,
     outside: Outside,
     sources: Option<BTreeSet<String>>,
@@ -1172,6 +1157,7 @@ impl Session {
             look_at: epoch_start,
             seed_at: epoch_start,
             refs_at: epoch_start,
+            arrays_at: epoch_start,
             items_at: epoch_start,
             outside: Outside::default(),
             sources: None,
@@ -1218,7 +1204,7 @@ impl Session {
         }
         (l.envelope, l.items_tree, l.doc_key) = match v {
             // As a load keys it: a copy of the document, its ID taken out.
-            HashVersion::V1 => doc_key(v, &mut (*l.doc).clone(), &l.items),
+            HashVersion::V1 => doc_key(v, &l.doc, &l.items),
             HashVersion::V2 => tree_parts(&l.doc, &l.items),
         };
         let order: Vec<usize> = l
@@ -1284,6 +1270,10 @@ impl Session {
         self.loaded.as_ref().map(|l| l.doc.as_ref())
     }
 
+    pub fn document_held(&self) -> Option<Arc<Value>> {
+        self.loaded.as_ref().map(|l| Arc::clone(&l.doc))
+    }
+
     /// The look's tokens.
     pub fn look(&self) -> &Tokens {
         &self.look
@@ -1317,6 +1307,7 @@ impl Session {
             self.look_at,
             self.seed_at,
             self.refs_at,
+            self.arrays_at,
             self.items_at,
             self.reading_at,
         ]);
@@ -1341,6 +1332,7 @@ impl Session {
         r(&mut self.look_at);
         r(&mut self.seed_at);
         r(&mut self.refs_at);
+        r(&mut self.arrays_at);
         r(&mut self.items_at);
         r(&mut self.reading_at);
         self.view_at.iter_mut().for_each(r);
@@ -1415,14 +1407,20 @@ impl Session {
     /// (operator, item) the last revision had, stamps the items whose content changed, and
     /// runs the check phases. Returns their issues.
     pub fn load(&mut self, s: &mut Scheduler<'_>, doc: &Value) -> Vec<OpIssue> {
+        self.load_held(s, Arc::new(doc.clone()))
+    }
+
+    pub fn load_held(&mut self, s: &mut Scheduler<'_>, doc: Arc<Value>) -> Vec<OpIssue> {
         self.sync_hash(s);
+        let view = self.loaded.is_none().then(|| default_view(&doc));
+        let (threads, sources) = (threads_for(s, &doc), sources_of(&doc));
         let mut next = compile(s, doc, self.loaded.as_ref());
         let epoch = self.bump();
         if self.group_run.len() != s.sealed.ops.len() {
             self.group_run = vec![0; s.sealed.ops.len()];
         }
-        if self.loaded.is_none() {
-            self.view = default_view(doc);
+        if let Some(view) = view {
+            self.view = view;
         }
         match self.loaded.take() {
             None => {
@@ -1431,6 +1429,7 @@ impl Session {
                 }
                 self.items_at = epoch;
                 self.refs_at = epoch;
+                self.arrays_at = epoch;
                 self.seed_at = epoch;
             }
             Some(o) => {
@@ -1458,6 +1457,9 @@ impl Session {
                 }
                 if o.doc_key != next.doc_key {
                     self.refs_at = epoch;
+                    if o.doc.get("arrays") != next.doc.get("arrays") {
+                        self.arrays_at = epoch;
+                    }
                 }
                 if o.seed != next.seed {
                     self.seed_at = epoch;
@@ -1563,9 +1565,9 @@ impl Session {
         self.changes.clear();
         self.log_floor = epoch;
         self.generation += 1;
-        self.threads = threads_for(s, doc);
+        self.threads = threads;
         self.loaded = Some(next);
-        self.sources = Some(sources_of(doc));
+        self.sources = Some(sources);
         let outside_key = self.outside_key_now();
         if outside_key != self.outside_key {
             self.outside_key = outside_key;
@@ -1631,7 +1633,7 @@ impl Session {
             for id in ids {
                 let &at = l.index.get(*id)?;
                 let mut value = items.get(*id)?.clone();
-                without_negative_zero(&mut value);
+                canonical_value::without_negative_zero(&mut value);
                 let was = &l.items[at].value;
                 let same = |p: &str| was.pointer(p) == value.pointer(p);
                 if !["/parent", "/order", "/kind", "/params/asset"]
@@ -1927,6 +1929,16 @@ impl Session {
     /// written to the cache or this session's epochs). The scratch's report holds every
     /// operator's error.
     pub fn probe(&self, s: &mut Scheduler<'_>, doc: &Value, t: i64, frames: bool) -> Session {
+        self.probe_held(s, &Arc::new(doc.clone()), t, frames)
+    }
+
+    pub fn probe_held(
+        &self,
+        s: &mut Scheduler<'_>,
+        doc: &Arc<Value>,
+        t: i64,
+        frames: bool,
+    ) -> Session {
         let mut scratch = Session::new(self.epoch, self.look.clone());
         scratch.outside = self.outside.clone();
         scratch.sources = Some(sources_of(doc));
@@ -1941,7 +1953,7 @@ impl Session {
         scratch.t = t;
         scratch.group_run = vec![0; s.sealed.ops.len()];
         scratch.threads = threads_for(s, doc);
-        scratch.loaded = Some(compile(s, doc, None));
+        scratch.loaded = Some(compile(s, Arc::clone(doc), None));
         if let Some(hook) = s.look_hook {
             hook(&scratch.look);
         }
@@ -2941,30 +2953,13 @@ fn item_key(v: HashVersion, item: &Value) -> Key {
     Hasher::of(v, "self").bytes(&canonical(item)).finish()
 }
 
-/// Whether two values are equal and write their keys in the same order: `==` on a map ignores
-/// the order, which the kept value would carry into what reads it.
-fn written_alike(a: &Value, b: &Value) -> bool {
-    match (a, b) {
-        (Value::Object(x), Value::Object(y)) => {
-            x.len() == y.len()
-                && x.iter()
-                    .zip(y)
-                    .all(|((j, v), (k, w))| j == k && written_alike(v, w))
-        }
-        (Value::Array(x), Value::Array(y)) => {
-            x.len() == y.len() && x.iter().zip(y).all(|(v, w)| written_alike(v, w))
-        }
-        _ => a == b,
-    }
-}
-
 /// Compiles a checked revision into its plan: the nodes each kept operator has, their reads
 /// bound, and the order they visit in. `was` is the revision it follows, if any.
-fn compile(s: &Scheduler<'_>, doc: &Value, was: Option<&Loaded>) -> Loaded {
-    let mut doc = doc.clone();
-    without_negative_zero(&mut doc);
-    let (items, index) = items_of(s.options.hash, &doc, was);
-    let (envelope, items_tree, doc_key) = doc_key(s.options.hash, &mut doc, &items);
+fn compile(s: &Scheduler<'_>, held: Arc<Value>, was: Option<&Loaded>) -> Loaded {
+    let held = with_whole_zeros(held);
+    let doc = &*held;
+    let (items, index) = items_of(s.options.hash, doc, was);
+    let (envelope, items_tree, doc_key) = doc_key(s.options.hash, doc, &items);
     let seed = doc.get("seed").cloned().unwrap_or(Value::Null);
     let mut assets = BTreeSet::new();
     for item in &items {
@@ -2991,7 +2986,7 @@ fn compile(s: &Scheduler<'_>, doc: &Value, was: Option<&Loaded>) -> Loaded {
     let mut nodes: Vec<Node> = Vec::new();
     let mut groups: Vec<Group> = Vec::new();
     let mut node_of: BTreeMap<(usize, Option<usize>), usize> = BTreeMap::new();
-    let mut kept = pool::item_filters(s, &doc, &items, &op_order);
+    let mut kept = pool::item_filters(s, doc, &items, &op_order);
     for &o in &op_order {
         let sop = &sealed.ops[o];
         if sop.op.run.is_none() {
@@ -3000,7 +2995,7 @@ fn compile(s: &Scheduler<'_>, doc: &Value, was: Option<&Loaded>) -> Loaded {
         let mut members: Vec<Option<usize>> = Vec::new();
         match sop.op.per {
             Per::Document => {
-                if sop.op.applies.is_none_or(|f| f(&doc, "", &Value::Null)) {
+                if sop.op.applies.is_none_or(|f| f(doc, "", &Value::Null)) {
                     members.push(None);
                 }
             }
@@ -3247,7 +3242,7 @@ fn compile(s: &Scheduler<'_>, doc: &Value, was: Option<&Loaded>) -> Loaded {
         }
     }
     Loaded {
-        doc: Arc::new(doc),
+        doc: held,
         doc_key,
         seed,
         assets,
