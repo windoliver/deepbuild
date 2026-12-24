@@ -73,6 +73,12 @@ thread_local! {
         const { std::cell::RefCell::new(std::sync::Weak::new()) };
 }
 
+pub fn drawn_of(look: &[u8], doc: &serde_json::Value) -> Option<Arc<hand::Look>> {
+    let def: serde_json::Value = serde_json::from_slice(look).ok()?;
+    let size = [0, 1].map(|i| doc["size"][i].as_f64().unwrap_or(0.0));
+    deep_canvas_marks::drawn::read_look(&def, size).ok()?
+}
+
 impl Draw {
     pub fn new(store: Arc<deep_images::Store>) -> Draw {
         #[cfg(feature = "full")]

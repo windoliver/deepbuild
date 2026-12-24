@@ -3,10 +3,8 @@
 //! here; nothing here reaches the network, a store or anything outside the bundle.
 
 use std::collections::HashMap;
-use std::sync::Arc;
 
 use deep_canvas::registry::Sealed;
-use deep_canvas_marks::hand::Look as Drawn;
 use deep_canvas_marks::look::{self, Look};
 #[cfg(feature = "full")]
 use deep_canvas_scene3d::look::Look3;
@@ -1423,7 +1421,8 @@ impl Player {
         let read = |sha: &str| self.files.get(sha).cloned();
         let played = Played::new(self.sealed, doc, track, &read, look_of(doc, &read))?;
         let mut draw = crate::draw::Draw::new(self.store.clone());
-        draw.drawn = drawn_of(doc, &read);
+        let look = look_asset(doc).and_then(read);
+        draw.drawn = look.and_then(|look| crate::draw::drawn_of(&look, doc));
         #[cfg(feature = "full")]
         {
             draw.look = Some(look3_of(doc, &played.look, &read)?);
@@ -1453,12 +1452,6 @@ fn look_of(doc: &Value, read: &dyn Fn(&str) -> Option<Vec<u8>>) -> Look {
         let def = look::shipped("clean").expect("the clean look ships");
         look::resolve(&def, &bundled).expect("the clean look resolves")
     })
-}
-
-fn drawn_of(doc: &Value, read: &dyn Fn(&str) -> Option<Vec<u8>>) -> Option<Arc<Drawn>> {
-    let def: Value = serde_json::from_slice(&read(look_asset(doc)?)?).ok()?;
-    let size = [0, 1].map(|i| doc["size"][i].as_f64().unwrap_or(0.0));
-    deep_canvas_marks::drawn::read_look(&def, size).ok()?
 }
 
 fn bundled() -> Vec<&'static str> {
