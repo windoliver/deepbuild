@@ -1,5 +1,6 @@
 import type { Expected } from '../422-redraft-ac5/match.ts';
 import { ggx, pastTheDielectricFresnel, perChannel, reflected } from '../422-redraft-ac5/reference.ts';
+import { bareCos } from '../435-redraft2-ac16/lobes.ts';
 import {
   add, anisoDV, charlieD, cross, decodePng, dot, frameOf, imageBytes, length, max3, rayAt, sampleTexture, scale, sheenE, sheenV, sub, trace, traceable,
   transformed, unit, type Frame, type Gltf, type GltfMaterial, type Hit, type Lobes, type Pinhole, type Rgb, type TexRef, type Texture, type Traced, type Tri, type V3,
@@ -22,10 +23,10 @@ export function load(g: Gltf, materials: number[]): Loaded {
   return { traced, textures };
 }
 
-function stretched(anisotropy: { strength: number; rotation: number }, fr: Frame, v: V3, l: V3, alpha: number): number {
+function stretched(m: Lobes, anisotropy: { strength: number; rotation: number }, fr: Frame, v: V3, l: V3, alpha: number): Rgb {
   const [c, s] = [Math.cos(anisotropy.rotation), Math.sin(anisotropy.rotation)];
   const t = add(scale(fr.t, c), scale(fr.b, s)); const b = add(scale(fr.b, c), scale(fr.t, -s));
-  return anisoDV(t, b, fr.n, unit(add(v, l)), v, l, alpha + (1 - alpha) * anisotropy.strength ** 2, alpha);
+  return bareCos(m, fr.n, { along: t, across: b }, v, l, anisoDV(t, b, fr.n, unit(add(v, l)), v, l, alpha + (1 - alpha) * anisotropy.strength ** 2, alpha));
 }
 
 export function sent(m: Lobes, fr: Frame, v: V3, l: V3, widened = 0, sheenByViewOnly = false): Rgb {
@@ -35,7 +36,7 @@ export function sent(m: Lobes, fr: Frame, v: V3, l: V3, widened = 0, sheenByView
     return perChannel((c) => share * (m.translucency?.color[c] ?? 0));
   }
   const alpha = Math.sqrt(m.roughness ** 4 + widened);
-  const body = reflected(m, n, v, l, m.anisotropy ? stretched(m.anisotropy, fr, v, l, alpha) : ggx(n, v, l, alpha), 1 - amount);
+  const body = m.anisotropy ? stretched(m, m.anisotropy, fr, v, l, alpha) : reflected(m, n, v, l, ggx(n, v, l, alpha), 1 - amount);
   if (!m.sheen) return body;
   const { color, roughness } = m.sheen; const E = sheenE(roughness);
   const left = 1 - max3(color) * (sheenByViewOnly ? E(nv) : Math.max(E(nv), E(nl)));

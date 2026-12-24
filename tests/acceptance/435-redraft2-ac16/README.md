@@ -7,6 +7,10 @@ GLOSSARY.md, ADR 0001, the published texts the design names (glTF 2.0's sections
 its Appendix B, and the READMEs of the KHR_materials extensions these samples use) and commit d52bc23a39 of the branch
 worktree-github-issue-1396-2c5b2d, on top of main.
 
+Brought up to the design at commit f4c0b9ff05, which by then says how a stretched highlight reads the DFG table. That
+step read issue #6306 and `tests/acceptance/428-redraft-6306/`, the blind draft written for it, whose `stretchOf` and
+`cosineOnRoundLobe` it imports, and `tests/acceptance/422-redraft-ac5/reference.ts`, and nothing of the implementation.
+
 At the base, `tests/acceptance/428/` and `tests/acceptance/435/materials-redraft-ac16/` were read for their `helpers.ts`,
 `reference.ts` and `samples.ts`, which this suite imports, `crates/deep-canvas-scene3d/src/gltf/walk.rs` and `probe.rs`
 for what `dropped` lists and what the twin drops, and `crates/deep-gpu-layer/src/textures.rs`,
@@ -59,6 +63,17 @@ channel, and a metal's specular × (1 + Fₘ × (1 − E₁(n·v)) ÷ E(n·v)). 
 KHR_materials_sheen and KHR_materials_clearcoat say, and the stretched lobe is KHR_materials_anisotropy's. The sheen,
 stretched, film and absorption functions are imported from `../428/reference.ts`, checked against each extension's text.
 
+A stretched lobe reads the table as the design says from "So it reads the table, toward the view and toward each light, as
+the round lobe that loses about as much" to "and A is E₁ − B": E₁ at roughness √αe and at the cosine on that round lobe, B
+at the direction's own cosine and at its own roughness. `stretchedDfg` is the one copy of that rule, and
+`../428-redraft2-ac1/` uses it too. Only the barn lamp has such a lobe, and its coat lies over it as before. It takes
+the table from `splitAlbedo` in `../422-redraft-ac5/reference.ts`, whose E₁ is within 0.2% of a far finer grid
+at a cosine of 0.25 or more. The quadrature here is up to 0.65% off there, and still serves every round lobe.
+
+This folder first read E at the part's own roughness, whatever its anisotropy. At the 20 pixels of the lamp that a CPU copy
+of the pick takes, that is up to 16.9% too dark, and more than 1% at 17 of them. Over 1,500 pixels it is up to 29% off on
+the lamp's metal and up to 1.7% on its dielectric. The other five samples' references didn't change.
+
 `geometry.ts` derives two steps itself, since `../428/reference.ts` gets them wrong for these files:
 
 - **A normal in world space.** glTF's normal is "a unit XYZ vector perpendicular to the surface", and the inverse
@@ -80,9 +95,10 @@ exact for any correct renderer:
   mapped one;
 - glass at roughness 0.1 or less, with nothing but the backdrop within 8 px of where the ray leaves it.
 
-Readings: the 1% is of the reference, or of 0.02 where the reference is darker, as in the earlier redraft; a metal's lost
-light is the DFG table's at the part's own roughness, whatever its anisotropy; the grain follows the file's tangents where
-it has them; light let through glass keeps 1 − the Fresnel's, or the film's, strongest channel at n·v.
+Readings: the 1% is of the reference, or of 0.02 where the reference is darker, as in the earlier redraft; a stretched
+lobe's Ē is read whole at roughness √αe, where the design puts E₁'s mean without naming B's (B's own mean over the
+hemisphere would move the lamp's dielectric by at most 0.18%, so no pixel is left out for it); the grain follows the
+file's tangents where it has them; light let through glass keeps 1 − the Fresnel's, or the film's, strongest channel at n·v.
 
 ## Run
 

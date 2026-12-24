@@ -1,6 +1,8 @@
 import {
   add, anisoDV, charlieD, dielectricF0, dot, ggxD, max3, schlick, sheenE, sheenV, smithV, unit, type Lobes, type Rgb, type V3,
 } from '../428/reference.ts';
+import { splitAlbedo } from '../422-redraft-ac5/reference.ts';
+import { cosineOnRoundLobe, stretchOf, type Stretch } from '../428-redraft-6306/reference.ts';
 
 export interface Coat { weight: number; roughness: number; n: V3 }
 export interface Grain { along: V3; across: V3 }
@@ -53,6 +55,13 @@ export function metalGain(f0: number, toView: Dfg, mean: Dfg): number {
 
 export const weightedF0 = (m: Lobes): Rgb => dielectricF0(m).map((f) => m.specular * f) as Rgb;
 
+function stretchedDfg(s: Stretch, n: V3, grain: Grain, toward: V3): Dfg {
+  const cosine = Math.min(1, dot(n, toward));
+  const [a, b] = splitAlbedo(cosineOnRoundLobe(s, grain.along, grain.across, n, toward), s.round);
+  const [, added] = splitAlbedo(cosine, Math.hypot(s.along * dot(grain.along, toward), s.across * dot(grain.across, toward), s.round * cosine));
+  return { a: a + b - added, b: added };
+}
+
 function specularDV(m: Lobes, n: V3, grain: Grain, v: V3, l: V3, widened: number): number {
   const h = unit(add(v, l));
   const alpha = m.roughness ** 2;
@@ -62,12 +71,13 @@ function specularDV(m: Lobes, n: V3, grain: Grain, v: V3, l: V3, widened: number
   return anisoDV(grain.along, grain.across, n, h, v, l, Math.hypot(stretched, Math.sqrt(widened)), plain);
 }
 
-export function bareCos(m: Lobes, n: V3, grain: Grain, v: V3, l: V3, widened = 0): Rgb {
+export function bareCos(m: Lobes, n: V3, grain: Grain, v: V3, l: V3, single: number): Rgb {
   const alpha = m.roughness ** 2;
   const nl = dot(n, l);
   const grazing = (1 - dot(v, unit(add(v, l)))) ** 5;
-  const single = specularDV(m, n, grain, v, l, widened);
-  const toView = dfgAt(dot(n, v), alpha); const toLight = dfgAt(nl, alpha); const mean = dfgMean(alpha);
+  const stretch = m.anisotropy && stretchOf(m.roughness, m.anisotropy.strength);
+  const read = (toward: V3): Dfg => (stretch ? stretchedDfg(stretch, n, grain, toward) : dfgAt(dot(n, toward), alpha));
+  const toView = read(v); const toLight = read(l); const mean = dfgMean(stretch ? stretch.round : alpha);
   const f0 = weightedF0(m); const f90 = m.specular;
   const left = (c: number, d: Dfg): number => 1 - albedoOf(f0[c]!, f90, d);
   const dielectric = rgb((c) => (f0[c]! + (f90 - f0[c]!) * grazing) * single + ((m.base[c]! / Math.PI) * left(c, toView) * left(c, toLight)) / left(c, mean));
@@ -94,6 +104,6 @@ function underCoat(coat: Coat, v: V3, l: V3, base: Rgb, widened: number): Rgb {
 }
 
 export function layeredCos(m: Lobes, coat: Coat | null, n: V3, grain: Grain, v: V3, l: V3, widened = 0): Rgb {
-  const sheened = underSheen(m, n, v, l, bareCos(m, n, grain, v, l, widened));
+  const sheened = underSheen(m, n, v, l, bareCos(m, n, grain, v, l, specularDV(m, n, grain, v, l, widened)));
   return coat ? underCoat(coat, v, l, sheened, widened) : sheened;
 }
