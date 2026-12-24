@@ -29,6 +29,7 @@ pub(crate) struct Uses {
     pub(super) pattern: bool,
     pub(super) anisotropy: bool,
     pub(super) coat_normal: bool,
+    pub(super) coat_glow: bool,
     pub(super) sheet: bool,
     pub(super) stacks: bool,
     pub(super) flakes: bool,
@@ -77,6 +78,8 @@ impl Uses {
             uses.flakes |= laid.flakes;
             uses.retro |= laid.retro;
             uses.coat_normal |= op_writes(s, &["coat_normal"]);
+            uses.coat_glow |= (m.spec[3] > 0.0 || op_writes(s, &["coat"]))
+                && (m.emit[..3] != [0.0; 3] || op_writes(s, &["emission"]));
             uses.stacks |= m.info[1] > 0;
         }
         uses.glass_color &= planted & GLASS_IGNORES_BASE_COLOR == 0;
@@ -95,6 +98,7 @@ impl Uses {
              const USES_PATTERN: bool = {};\n\
              const USES_ANISOTROPY: bool = {};\n\
              const USES_COAT_NORMAL: bool = {};\n\
+             const USES_COAT_GLOW: bool = {};\n\
              const USES_SHEET: bool = {};\n\
              const USES_STACKS: bool = {};\n\
              const USES_FLAKES: bool = {};\n\
@@ -106,6 +110,7 @@ impl Uses {
             self.pattern,
             self.anisotropy,
             self.coat_normal,
+            self.coat_glow,
             self.sheet,
             self.stacks,
             self.flakes,

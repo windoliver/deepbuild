@@ -840,12 +840,13 @@ impl Renderer {
             _ => sky.map_or(0.0, |s| (lum(s.ambient[0]) + lum(s.ambient[1])) * 0.5),
         };
         let (lights, sky_share) = light_rows(scene, sky_power, asked.planted);
-        let uses = Uses {
+        let mut uses = Uses {
             sheet: placed.iter().any(|p| p.inst.flags & I_SHEET != 0),
             media: media.count() > 0,
             shaped_lamps: lights.iter().any(|l| l.info[2..] != [0; 2]),
             ..Uses::of(solids.iter().map(|(s, _)| *s).zip(&mats), asked.planted)
         };
+        uses.coat_glow &= !self.planted.final_emission_outside_coat;
         let inv = crate::ao::invert(camera);
         let cam = &scene.camera;
         let shows = crate::left_out::shows_sky(scene);

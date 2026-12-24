@@ -13,6 +13,7 @@ const SHADER: &str = concat!(
     include_str!("brush_shade.wgsl"),
     include_str!("slabs.wgsl"),
     include_str!("slab_shade.wgsl"),
+    include_str!("under_coat.wgsl"),
     include_str!("flake_shade.wgsl"),
     include_str!("aov.wgsl"),
     include_str!("side_passes.wgsl"),

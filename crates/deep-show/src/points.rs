@@ -541,6 +541,7 @@ impl Hub<'_> {
         };
         let shown = self.shown_at(doc, &self.with_outputs(doc, &rev), t);
         let mut form = self.arranged(doc, &shown);
+        self.camera_of(panel, &form, t)?;
         if let Some(pose) = self.scopes.get(panel).map(|s| s.scope.pose()) {
             posed(&mut form, &pose);
         }
@@ -594,7 +595,7 @@ impl Hub<'_> {
         let controls = self
             .forms
             .get(doc)
-            .map(control::controls)
+            .map(|form| control::controls(form))
             .unwrap_or_default();
         for c in &controls {
             if let On::Plate(plate) = &c.on {
@@ -697,7 +698,7 @@ impl Hub<'_> {
         let controls = self
             .forms
             .get(doc)
-            .map(control::controls)
+            .map(|form| control::controls(form))
             .unwrap_or_default();
         for e in track.iter_mut() {
             let k = kept

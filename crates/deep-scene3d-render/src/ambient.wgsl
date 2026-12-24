@@ -366,5 +366,5 @@ fn under_coat(in: MeshOut, n: vec3<f32>, s: Surface, below: vec3<f32>) -> vec3<f
         let sent = dfg_at(nv, rough);
         mirrored = share * (sent.x + sent.y) * layer_mirrored(in, cn, v, rough, !coat_bent, from_env);
     }
-    return below * coat_keeps(share) + mirrored * spec_on();
+    return below * past_coat(share) + mirrored * spec_on();
 }

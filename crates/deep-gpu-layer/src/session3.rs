@@ -125,10 +125,20 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
         slabs_unattenuated: p == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[3])),
         slabs_clear: p == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[4])),
         brush_reads_round: p == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[5])),
-        flakes_as_published: p == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[6])),
-        lamp_from_its_nearest_point: p
+        emission_outside_coat: p == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[6])),
+        emission_under_full_coat: p
             == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[7])),
-        lamp_on_the_base_alone: p == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[8])),
+        emission_dimmed_without_coat: p
+            == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[8])),
+        emission_target_undimmed: p
+            == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[9])),
+        final_emission_outside_coat: p
+            == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[10])),
+        flakes_as_published: p == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[11])),
+        lamp_from_its_nearest_point: p
+            == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[12])),
+        lamp_on_the_base_alone: p
+            == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[13])),
         instanced_skips_velocity: p == Some(Planted::InstancedSkipsVelocity),
         motion: match p {
             Some(Planted::VelocityTargetFourF32) => deep_scene3d_render::motion::Planted::FourF32,

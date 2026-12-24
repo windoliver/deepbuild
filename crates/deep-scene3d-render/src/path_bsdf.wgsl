@@ -304,6 +304,17 @@ fn coat_share(b: Bsdf, mu: f32) -> f32 {
     return b.coat * schlick(vec3<f32>(0.04), 1.0, mu).x;
 }
 
+fn coat_keeps(m: Mat, g: Geo, wo: vec3<f32>) -> f32 {
+    if m.spec.w <= 0.0 || m.info.y > 0u || (m.info.x & (M_UNLIT | M_HAIR)) != 0u {
+        return 0.0;
+    }
+    var n = select(-g.ns, g.ns, dot(g.ng, wo) >= 0.0);
+    if USES_COAT_NORMAL && dot(g.coat_n, g.coat_n) > 0.0 {
+        n = g.coat_n;
+    }
+    return m.spec.w * schlick(vec3<f32>(0.04), 1.0, dot(n, wo)).x;
+}
+
 fn sheen_passes(b: Bsdf, mu: f32) -> f32 {
     return 1.0 - max3(b.sheen) * table_sheen(mu, b.srough);
 }

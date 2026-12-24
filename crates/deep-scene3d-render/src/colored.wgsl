@@ -28,7 +28,7 @@ fn coated(s: Surface) -> bool {
     return s.coat > 0.0 && (HAIR_OVER_BASE || !hair_on(s.k));
 }
 
-fn coat_keeps(share: f32) -> f32 {
+fn past_coat(share: f32) -> f32 {
     var under = 1.0 - share;
     if colored_planted(COAT_SHARE_TWICE) {
         under = under * under;
@@ -43,12 +43,12 @@ fn coat_lobe(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, s: Surface) -> vec4<f32> 
     let cn = select(n, coat_n, coat_bent);
     let share = coat_share(s, max(dot(cn, v), 1e-4));
     let a = max(s.coat_rough * s.coat_rough, 0.002);
-    return vec4<f32>(share * glint(cn, v, l, vec3<f32>(0.0), 0.0, a * a).xyz, coat_keeps(share));
+    return vec4<f32>(share * glint(cn, v, l, vec3<f32>(0.0), 0.0, a * a).xyz, past_coat(share));
 }
 
 fn layers_pass(n: vec3<f32>, v: vec3<f32>, s: Surface) -> f32 {
     let nv = max(dot(select(n, coat_n, coat_bent), v), 1e-4);
-    return coat_keeps(coat_share(s, nv)) * (1.0 - max3(lobe(s.k, 0u).rgb) * s.sheen_ev) * past_flakes(s.k);
+    return past_coat(coat_share(s, nv)) * (1.0 - max3(lobe(s.k, 0u).rgb) * s.sheen_ev) * past_flakes(s.k);
 }
 
 fn film_normal(s: Surface, below: vec3<f32>) -> vec3<f32> {
