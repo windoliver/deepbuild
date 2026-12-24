@@ -1,6 +1,6 @@
 ---
 name: deepbuild-canvas
-description: Teaches writing DeepBuild canvas documents (figures, films, boards and pieces) as JSON, and where to read the craft rules their checks hold them to. Use it to draw in DeepBuild. Generated from DeepBuild 0.0.0's kinds' schemas, module set 06ac72e5d1b827754455651e524ec511bed406e07691fe92af49861ac760e371; never edit by hand.
+description: Teaches writing DeepBuild canvas documents (figures, films, boards and pieces) as JSON, and where to read the craft rules their checks hold them to. Use it to draw in DeepBuild. Generated from DeepBuild 0.0.0's kinds' schemas, module set 8dc51fd592e8812cab517ea5f30efa66ab1bc983ff6dace24dcc23d56c9d834b; never edit by hand.
 version: 0.0.0
 ---
 
@@ -102,7 +102,7 @@ A film's brief names the craft checks it wants, which hold it to the brief's thr
 }
 ```
 
-## Kinds (module set 06ac72e5d1b827754455651e524ec511bed406e07691fe92af49861ac760e371)
+## Kinds (module set 8dc51fd592e8812cab517ea5f30efa66ab1bc983ff6dace24dcc23d56c9d834b)
 
 Each kind as name@major and its line, grouped by the module that draws it. `deep_kinds` gives a kind's fields, each with its type, unit, range and default: op field, path <name@major>.
 
@@ -218,9 +218,9 @@ deep_kinds with op list also gives every other registry's entries, such as the e
 - plate@1: a flat or height-mapped surface from an outline or grid, such as terrain and its covers
 - display@1: a screen in a bezel that shows an inset view, sized in meters
 - hull@1: the convex hull of a set of points or of another item's parts
-- road@1: paves curves as roads with kerbs, pavements, crossings and junctions, banked in bends, with a walk graph
 - surface@1: a surface from formulas in u and v, or an implicit one, with grid lines and colors
 - tree@1: a branching tree grown from a seed: levels, length, radius, split angle and gravity
+- road@1: paves curves as roads with kerbs, pavements, crossings and junctions, banked in bends, with a walk graph
 - curve@1: a smooth path through points in 3D that tubes, sweeps, cameras and objects follow
 - mesh.asset@1: a mesh from a glTF asset by hash and node, shared by every item naming it
 - mesh.sequence@1: a baked sequence of meshes played over time, such as cloth or a splash
