@@ -9,24 +9,26 @@ Status: accepted (#6293).
 - **A final too dark is still refused.** Later scatters only add light, so they never explain a dark final. One comes out darker where live draws no shadow of a cloud on the ground or on the fog beneath it (#1388), and a fog with no end lets no sun in at all: its final is black, 11 EV under live.
 - **One scatter alone isn't live's count.** Live lights a surface as though the air were clear, and lets the sky reach a scatter in a fog undimmed, which stands for the sky's later scatters. A trace that stopped at one scatter and kept the rest of a final's rules put a camera inside a fog under a sky 2.1 EV under live.
 - **So the second trace keeps live's rules as its shaders write them** (`volumes.wgsl`, `smoke_volume.wgsl`). The sky's light comes half from straight above and half from straight below; a smoke dims it along that vertical, a cloud too, at its full density times its coverage whatever gaps its noise leaves, and a fog not at all. For a fog, a lamp's light is dimmed by every fog but one with no end, each at its full density whatever its edge and noise. A cloud or a smoke dims a lamp's light by itself alone. Lamps other than the sun don't light a cloud. Past a surface there is no medium. Nearly right isn't enough: gathering the sky from every side looked right in eleven scenes and read 0.9 EV under live from inside a cloud, and dimming it by a broken cloud's real density read 0.7 EV over.
+- **It walks a cloud in live's own steps.** Live crosses a cloud in 48 equal steps, or the scene's own count. Near the horizon one step is longer than light gets into the cloud, so live reads the light too deep and draws it too dark. Traced exactly, the thick cloud under a sun 10° up read 0.35 EV over live, and a right final of it was refused; with live at 255 steps the same trace read 0.03. The second trace takes the scatter from the same steps, each at live's own odds, and reads 0.03 with live at 48.
 - **`ev` stays the whole final's gap, and `ev_as_live` stands beside it**, in the receipt and in a refusal. A person who asks why a cloud's final is brighter than the canvas reads it in `ev`.
 - **A scene with no medium has one trace and one number.** Its match, its frame hashes and its receipt are what they were.
 - **32 samples, compared over blocks of 8 × 8 pixels.** The mean of a noisy pixel's log lies under the log of its mean. Deep in a cloud under a black sky, 32 samples a pixel read 0.65 EV under live and 1,024 read 0.07. Both frames' light is therefore averaged over a block before its log is taken, and 32 samples then read within 0.02 EV of 1,024. A final that asks for fewer is compared at its own count. `ev` stays a mean over pixels, as it was.
 - **What this gives up.** An error only in the scatters after the first no longer fails the match, since live has nothing to hold them to. The CPU reference holds them in the tests (#1394), and `ev` still shows them.
 
-Of 192 random scenes of one to three media, each a right final, the match passed 144 and now passes 182. The 10 it still refuses are too dark. Live draws one cloud layer, so none of them holds two. Some readings at 32 samples, a final less its live frame in EV:
+Of 192 random scenes of one to three media, each a right final, the match passed 144 and now passes 182. The 10 it still refuses are too dark. Live draws one cloud layer, so none of them holds two. Some readings, a final at 64 samples less its live frame, in EV:
 
 | Scene | whole final | as live counts |
 | --- | --- | --- |
-| #1394's thick cloud, from above | 2.85 | 0.09 |
-| a broken cloud under a blue sky | 2.10 | 0.01 |
-| a castle over broken cloud at dusk | 1.21 | -0.02 |
-| a dense fog in a box in the sun, black sky | 1.95 | 0.04 |
-| a fog with noise and a soft edge | 0.77 | -0.01 |
-| a dense fog in a box under a sky | -0.13 | -0.01 |
-| a camera inside a fog under a sky | 0.25 | 0.00 |
-| a camera inside a cloud under a sky | -0.18 | 0.00 |
+| #1394's thick cloud, from above | 2.88 | 0.02 |
+| that cloud, the sun 5° up | 1.53 | 0.07 |
+| a broken cloud under a blue sky | 2.12 | -0.01 |
+| a castle over broken cloud at dusk | 1.22 | -0.02 |
+| a dense fog in a box in the sun, black sky | 2.04 | 0.04 |
+| a fog with noise and a soft edge | 0.78 | -0.01 |
+| a dense fog in a box under a sky | -0.12 | -0.01 |
+| a camera inside a fog under a sky | 0.27 | 0.00 |
+| a camera inside a cloud under a sky | -0.16 | 0.00 |
 | a dense smoke under a sky | 0.17 | -0.09 |
-| the gallery's Lighthouse, at night | -0.30 | -0.09 |
-| a fog on the ground under an overcast sky, refused | -0.98 | 0.01 |
+| the gallery's Lighthouse, at night | -0.27 | -0.09 |
+| a fog on the ground under an overcast sky, refused | -0.90 | 0.01 |
 | a fog with no end, refused | -11.25 | 0.00 |

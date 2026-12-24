@@ -317,6 +317,25 @@ fn tracked(m: u32, o: vec3<f32>, d: vec3<f32>, tmax: f32, seed: u32) -> Tracked 
     return Tracked(false, tmax, weight);
 }
 
+fn marched_as_live(m: u32, o: vec3<f32>, d: vec3<f32>, tmax: f32, before: f32, seed: u32) -> Tracked {
+    let span = medium_span(m, o, d);
+    let step = (min(span.y, tmax) - span.x) / f32(params.tile.z);
+    let u = walk_unit(seed + m * STREAM_STEP, 0u);
+    let mean = mean_extinction(m);
+    var left = -log(max(1.0 - u.x, 1e-12));
+    for (var i = 0u; i < params.tile.z; i++) {
+        let t = span.x + (f32(i) + u.y) * step;
+        if step <= 0.0 || t >= before {
+            break;
+        }
+        left -= mean * medium_density(m, o + d * t) * step;
+        if left < 0.0 {
+            return Tracked(true, t, medium_extinction(m) / mean);
+        }
+    }
+    return Tracked(false, tmax, vec3<f32>(1.0));
+}
+
 fn fog_collide(o: vec3<f32>, d: vec3<f32>, tmax: f32, seed: u32, count: u32) -> FogHit {
     var out: FogHit;
     out.t = tmax;
@@ -324,7 +343,12 @@ fn fog_collide(o: vec3<f32>, d: vec3<f32>, tmax: f32, seed: u32, count: u32) -> 
     var hit = 0u;
     for (var k = 0u; k < count + hit; k++) {
         let m = select(k, k - count, k >= count);
-        let one = tracked(m, o, d, out.t, seed);
+        var one: Tracked;
+        if as_live() && is_cloud(m) {
+            one = marched_as_live(m, o, d, tmax, out.t, seed);
+        } else {
+            one = tracked(m, o, d, out.t, seed);
+        }
         if one.found {
             hit = m;
             out.found = true;
