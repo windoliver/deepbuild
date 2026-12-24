@@ -54,7 +54,7 @@ fn flake_at(at: vec3<f32>, turn: vec4<f32>, n: vec3<f32>, v: vec3<f32>, foot: f3
     let ct = 1.0 - hash3(cell, seed) * (1.0 - cos_tilt);
     let st = sqrt(max(1.0 - ct * ct, 0.0));
     let phi = 2.0 * PI * hash3(cell, seed + 1u);
-    let tb = onb(own);
+    let tb = onb(select(own, vec3<f32>(own.xy, 0.0), abs(own.z) < 1e-3));
     let tilted = tb[0] * (st * cos(phi)) + tb[1] * (st * sin(phi)) + own * ct;
     let wide = clamp(foot / size - 1.0, 0.0, 1.0);
     let spread = 1.0 - (1.0 + cos_tilt + cos_tilt * cos_tilt) / 3.0;

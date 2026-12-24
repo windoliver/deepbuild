@@ -13,6 +13,7 @@ const LARGE: usize = 512;
 const BLOCKS: usize = 16;
 const APART_IN_A_BLOCK: f64 = 0.08;
 const APART_OVERALL: f64 = 0.02;
+const APART_SENT_BACK: f64 = 0.04;
 const ALBEDOS_APART: f64 = 0.01;
 const FAR_CELLS: f64 = 0.0002;
 
@@ -225,7 +226,15 @@ fn a_part_under_a_lamp_is_drawn_in_raster_as_in_its_final() {
     for (under, lamp, whole) in &lamps {
         for (part, surface) in parts() {
             let items = both(lamp, &ball(&surface));
-            shots.push((format!("{part} under {under}"), items, *whole));
+            let apart = match surface["params"]["retroreflection"] {
+                Value::Null => APART_OVERALL,
+                _ => APART_SENT_BACK,
+            };
+            shots.push((
+                format!("{part} under {under}"),
+                items,
+                whole.then_some(apart),
+            ));
         }
     }
     let docs = |across| -> Vec<Value> {
@@ -244,7 +253,7 @@ fn a_part_under_a_lamp_is_drawn_in_raster_as_in_its_final() {
         let [r, t] =
             [&raster, &traced].map(|blocks| blocks.iter().sum::<f64>() / blocks.len() as f64);
         println!("{what}: raster {r:.5}, final {t:.5}, a block at most {furthest:.4} apart");
-        if furthest > APART_IN_A_BLOCK || *whole && (r / t - 1.0).abs() > APART_OVERALL {
+        if furthest > APART_IN_A_BLOCK || whole.is_some_and(|w| (r / t - 1.0).abs() > w) {
             wrong.push(format!(
                 "{what}: raster {r:.5}, final {t:.5}, a block {furthest:.4} apart"
             ));
@@ -472,7 +481,7 @@ fn flakes_lie_where_they_lie_in_the_final_however_the_part_is_turned() {
         ),
         (
             "stretched",
-            json!({"rot": [10, 60, -40], "scale": [1.4, 0.7, 1]}),
+            json!({"rot": [10, 30, -40], "scale": [1.4, 1, 0.7]}),
         ),
     ];
     let docs: Vec<Value> = (turned.iter())

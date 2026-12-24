@@ -138,7 +138,7 @@ fn lamp_glint(f: Facet, v: vec3<f32>) -> vec2<f32> {
     }
     let flux = select(0.5, -0.5, sum.z < 0.0) * sum;
     let nv = max(dot(f.n, v), 1e-4);
-    let seen = dot(flux, vec3<f32>(f.along.x * dot(v, f.t), f.along.y * dot(v, f.b), nv));
+    let seen = dot(flux, vec3<f32>(f.along.x * dot(v, f.t), f.along.y * dot(v, f.b), dot(f.n, v)));
     if seen <= 0.0 {
         return vec2<f32>(0.0, 1.0);
     }
@@ -164,14 +164,20 @@ fn lamp_behind(v: vec3<f32>) -> bool {
 }
 
 fn nearest_glint(n: vec3<f32>, v: vec3<f32>, a2: f32) -> vec2<f32> {
-    let st = mirrored_place(lamp, lamp_from, reflect(-v, n));
-    let l = normalize(lamp.pos.xyz + lamp.right.xyz * st.x + lamp.up.xyz * st.y - lamp_from);
-    let wide = pow(min(sqrt(sqrt(a2)) + 0.5 * sqrt(lamp_solid / PI), 1.0), 4.0);
+    let round = abs(lamp.right.w - 1.0) < 0.5;
+    let place = mirrored_place(lamp, lamp_from, reflect(-v, n));
+    let st = select(on_lamp(place), place / max(length(place), 1.0), round);
+    let away = lamp.pos.xyz + lamp.right.xyz * st.x + lamp.up.xyz * st.y - lamp_from;
+    let area = select(4.0, PI, round) * length(lamp.right.xyz) * length(lamp.up.xyz);
+    let l = normalize(away);
+    let share = area / max(dot(away, away), 1e-8);
+    let wide = pow(min(sqrt(sqrt(a2)) + 0.5 * sqrt(share / PI), 1.0), 4.0);
     let h = half_way(l, v);
     let nv = max(dot(n, v), 1e-4);
     let nl = max(dot(n, l), 1e-4);
     let vis = 0.5 / (nl * sqrt(nv * nv * (1.0 - wide) + wide) + nv * sqrt(nl * nl * (1.0 - wide) + wide));
-    return vec2<f32>(ggx(n, h, wide) * vis * nl * a2 / wide * lamp_solid, max(dot(v, h), 0.0));
+    let solid = share * max(-dot(l, lamp.dir.xyz), 0.0);
+    return vec2<f32>(ggx(n, h, wide) * vis * nl * a2 / wide * solid, max(dot(v, h), 0.0));
 }
 
 const PICTURE_POINTS: f32 = 16.0;
@@ -204,7 +210,7 @@ fn lamp_color(f: Facet, v: vec3<f32>, stretched: bool) -> vec3<f32> {
     if lamp.right.w < 1.5 {
         return vec3<f32>(1.0);
     }
-    let st = mirrored_place(lamp, lamp_from, reflect(-v, f.n));
+    let st = on_lamp(mirrored_place(lamp, lamp_from, reflect(-v, f.n)));
     let away = lamp.pos.xyz + lamp.right.xyz * st.x + lamp.up.xyz * st.y - lamp_from;
     let wide = 4.0 * f.along.x * length(away);
     if stretched && wide * wide > 4.0 / PICTURE_POINTS * length(lamp.right.xyz) * length(lamp.up.xyz) {
@@ -360,8 +366,8 @@ fn emission_at(li: Light, st: vec2<f32>, footprint: f32) -> vec3<f32> {
     return mix(a, b, lod - f32(k));
 }
 
-fn on_lamp(li: Light, q: vec3<f32>) -> vec2<f32> {
-    return clamp(lamp_place(li, q), vec2<f32>(-1.0), vec2<f32>(1.0));
+fn on_lamp(st: vec2<f32>) -> vec2<f32> {
+    return clamp(st, vec2<f32>(-1.0), vec2<f32>(1.0));
 }
 
 fn mirrored_place(li: Light, p: vec3<f32>, r: vec3<f32>) -> vec2<f32> {
@@ -370,7 +376,7 @@ fn mirrored_place(li: Light, p: vec3<f32>, r: vec3<f32>) -> vec2<f32> {
     if toward < -1e-4 {
         q -= r * (dot(q, li.dir.xyz) / toward);
     }
-    return on_lamp(li, q);
+    return lamp_place(li, q);
 }
 
 fn area_light(li: Light, p: vec3<f32>, n: vec3<f32>, v: vec3<f32>, s: Surface, a2: f32, dfg_v: vec4<f32>) -> vec3<f32> {
@@ -381,7 +387,7 @@ fn area_light(li: Light, p: vec3<f32>, n: vec3<f32>, v: vec3<f32>, s: Surface, a
     let area = select(4.0, PI, abs(li.right.w - 1.0) < 0.5) * length(li.right.xyz) * length(li.up.xyz);
     lamp = li;
     lamp_from = p;
-    lamp_wide = emission_at(li, on_lamp(li, p - li.pos.xyz), 2.0 * depth);
+    lamp_wide = emission_at(li, on_lamp(lamp_place(li, p - li.pos.xyz)), 2.0 * depth);
     lamp_on = true;
     var below = s;
     below.coat = 0.0;
