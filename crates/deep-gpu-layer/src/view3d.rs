@@ -247,7 +247,7 @@ pub(crate) fn play(
     let as_drawn = app.planted == Some(Planted::InsetPremultipliedAsStraight);
     let mut pictures = crate::insets::Pictures::in_looks(&args, &named, as_drawn);
     // Level of detail and the light cut, chosen from each frame's view (#425).
-    let mut selection = Selection::of(app.planted, &args.doc, &args.assets)?;
+    let mut selection = Selection::of(app.planted, &args.doc, &args.assets, finals.is_some())?;
     // #1381: the compute passes drawing began before this frame, and every horizon table a frame
     // has drawn, held so a table baked anew is never one seen before.
     let mut passes_before = deep_gpu::counted::compute_passes();

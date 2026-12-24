@@ -4,7 +4,7 @@ Status: accepted (#6313).
 
 A smooth-shaded solid is drawn as flat faces, and its normals describe a rounded surface that lies above them. On the third level of #425's rock, two metres across, the two are up to 24 mm apart. A shadow map holds the faces. So a point on one face, moved out by a texel and a half of the map, a few millimetres, could still lie behind its own neighbour. The solid then threw a shadow on itself: a black streak with dots beside it, along the line where its own shadow starts.
 
-Decisions in `facet.wgsl`, `local_lit.wgsl`, `tiles.wgsl`, `scene3d.wgsl` and `path.wgsl` in `crates/deep-scene3d-render/src`.
+Decisions in `facet.wgsl`, `local_lit.wgsl`, `tiles.wgsl`, `scene3d.wgsl` and `path.wgsl` in `crates/deep-scene3d-render/src`, and in `lod.rs` in `crates/deep-canvas-scene3d/src`.
 
 ## Where the lookup starts
 
@@ -26,6 +26,14 @@ What each step does, on the rock of #425 at the level its size asks for against 
 | **the same, and 2 × the sine × a texel** | **3, 0, 0, 0, 0, 0, 0 (8)** | **1 (5)** | **37.5, 13.5, 4.4** |
 
 A first version kept the pixel's centre and moved it by a pixel and a half times the sine along the normal. It took the streak away too, and was wrong in three ways: it let light through a roof 2 cm thick onto the pipe under it, thinned the shadows in small hollows, and put dark dots on a ball that stands on a floor under a low sun. The tests hold a pipe under a thin roof for this reason.
+
+## What a coarse level casts
+
+- **Every coarse level casts from inside its own surface by its error** (`resolve` in `lod.rs`). #425 did this only where the light picked a coarser level than the camera. But the simplifier can also fold one face over, so that it faces away from the sun while its normals face it. Such a step throws a real shadow onto the faces beside it. On one rock it was 5 mm high and its shadow 11 mm long: one pixel at 14 m and one at 25 m. No change of where the lookup starts takes that away, and setting the caster inside by 5 mm or more does. The error is at most a pixel of the screen, or a texel of the shadow map where the light picks a coarser level, so a shadow's edge moves by at most that.
+- **The finest level and terrain cast as they are drawn.** Nothing was simplified there, or (#2017) the tiles must meet.
+- **A path-traced final casts from what it shows.** It draws no shadow map, so the size of one no longer picks its geometry. Before, a leveled solid's shadow in a final changed with the sun's `cascades` and `shadow_far`, and a leveled glass solid counted as one that casts none.
+- **The copy that casts is never drawn as a see-through solid.** A half-transparent mesh was drawn twice, and so too dense, wherever its light picked another level.
+- **A kept shadow map asks only for the solids it holds.** Each map's key also listed every such copy in the scene, so a mesh that moved far off had the nearest map drawn again.
 
 ## A lamp's wide filter
 

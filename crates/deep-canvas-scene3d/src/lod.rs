@@ -415,19 +415,20 @@ pub fn resolve(scene: &mut Scene, choices: &[Choice]) {
                 if let Some(mut d) = drawn(&camera, &s, &lod, *show, c.level) {
                     d.mask = mask;
                     // The shadow passes draw the level the light's projection chose (#425).
-                    let shadow = c
-                        .shadow_level
-                        .filter(|_| d.cast_shadow && matches!(show, Show::Full | Show::Proxy))
-                        .and_then(|l| drawn(&camera, &s, &lod, *show, Some(l)))
-                        .filter(|sh| sh.shape != d.shape);
-                    if let Some(mut sh) = shadow {
+                    let shadow = (c.shadow_level)
+                        .filter(|l| *l > 0 && d.cast_shadow)
+                        .filter(|_| matches!(show, Show::Full | Show::Proxy))
+                        .and_then(|l| {
+                            Some((
+                                lod.levels.get(l)?,
+                                drawn(&camera, &s, &lod, *show, Some(l))?,
+                            ))
+                        });
+                    if let Some((level, mut sh)) = shadow {
                         d.cast_shadow = false;
                         sh.mask = mask;
                         sh.cast_only = true;
-                        // The coarser caster drawn inside the surface by its error (at most a
-                        // shadow texel), so none of it stands out of what the camera draws.
-                        let level = c.shadow_level.and_then(|l| lod.levels.get(l));
-                        sh.inset = level.map_or(0.0, |l| l.error * lod.extent);
+                        sh.inset = level.error * lod.extent;
                         layer.solids.push(sh);
                         from.push(nth);
                     }
@@ -649,9 +650,7 @@ mod tests {
         assert!(mesh.len() == 1 && mesh[0] != Shape::Box, "{mesh:?}");
     }
 
-    #[test]
-    fn the_shadow_passes_draw_the_level_the_light_projection_chose() {
-        let mut s = scene(json!({"bands": []}), json!({"class": "work_product"}));
+    fn leveled(s: &mut Scene) -> Arc<Mesh> {
         // Give the ball a second, coarser level over its own vertices: every other triangle.
         let solid = &mut s.layers[0].solids[0];
         let mesh = solid.mesh.clone().expect("a built mesh");
@@ -680,6 +679,30 @@ mod tests {
             proxy_mesh: None,
             tile: None,
         }));
+        mesh
+    }
+
+    #[test]
+    fn a_coarse_level_casts_from_inside_itself_and_the_finest_as_it_is() {
+        let casts = |level: usize| {
+            let mut s = scene(json!({"bands": []}), json!({"class": "work_product"}));
+            leveled(&mut s);
+            let mut choices = select(&s);
+            choices[0].level = Some(level);
+            choices[0].shadow_level = Some(level);
+            resolve(&mut s, &choices);
+            (s.layers[0].solids.iter().filter(|x| x.id == "ball"))
+                .map(|x| (x.cast_only, x.cast_shadow, x.inset))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(casts(0), [(false, true, 0.0)]);
+        assert_eq!(casts(1), [(true, true, 0.2), (false, false, 0.0)]);
+    }
+
+    #[test]
+    fn the_shadow_passes_draw_the_level_the_light_projection_chose() {
+        let mut s = scene(json!({"bands": []}), json!({"class": "work_product"}));
+        let mesh = leveled(&mut s);
         let mut choices = select(&s);
         // At 10 m the camera has about 33 px per m, so level 1's error (0.1 of 2 m) is 6.6 px and
         // it draws level 0; a shadow map of 2 texels per m sees 0.4 texels and draws level 1.

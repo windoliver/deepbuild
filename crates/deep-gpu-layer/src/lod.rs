@@ -34,6 +34,7 @@ pub struct Selection {
     /// The terrain tiles this frame selected afresh (#2017: `counts`' `terrain_tiles_selected`).
     pub tiles_selected: usize,
     pub collections: crate::collection_lod::Collections,
+    traced: bool,
 }
 
 pub struct Chosen {
@@ -53,10 +54,12 @@ impl Selection {
         planted: Option<Planted>,
         doc: &Value,
         assets: &BTreeMap<String, std::path::PathBuf>,
+        traced: bool,
     ) -> Result<Selection, crate::refusal::Refusal> {
         let ignores_edits = planted == Some(Planted::CollectionProxyIgnoresMemberEdit);
         Ok(Selection {
             collections: crate::collection_lod::Collections::of(doc, assets, ignores_edits)?,
+            traced,
             ..Selection::new(planted)
         })
     }
@@ -143,12 +146,11 @@ impl Selection {
         }
         self.last_camera = Some(camera);
         let policy = self.cut(scene);
-        let side = deep_scene3d_render::shadow::SIZE;
-        lod::shadow_levels(
-            scene,
-            &mut choices,
-            deep_scene3d_render::shadow_texels(scene, side),
-        );
+        if !self.traced {
+            let texels =
+                deep_scene3d_render::shadow_texels(scene, deep_scene3d_render::shadow::SIZE);
+            lod::shadow_levels(scene, &mut choices, texels);
+        }
         deep_scene3d_render::proxy::made(scene);
         drawn_triangles(scene, &mut choices);
         lod::resolve(scene, &choices);

@@ -5043,7 +5043,7 @@ impl Renderer {
         batch.clear_colored.clear();
         for (_, s, record, key, op) in &see_through {
             batch.clear.push(&s.id, bytemuck::bytes_of(record));
-            let kind = left_out::kind(cam.draws(&s.id), kind_of(s));
+            let kind = left_out::kind(cam.draws(&s.id) && !s.cast_only, kind_of(s));
             batch.clear_draws.push((*key, kind));
             batch.clear_ops.push(*op);
             batch.clear_colored.push(colored::colors(s));

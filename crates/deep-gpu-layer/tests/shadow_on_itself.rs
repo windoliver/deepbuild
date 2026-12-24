@@ -468,6 +468,96 @@ fn a_leveled_rock_shows_no_speck_where_its_own_shadow_starts() {
     );
 }
 
+fn with_shadow_maps(mut scene: Scene, maps: &Value) -> Scene {
+    let light = scene.doc["items"]["light"]["params"].as_object_mut();
+    let light = light.expect("the light's params");
+    light.insert("shadow".into(), json!(true));
+    light.extend(maps.as_object().expect("the maps' params").clone());
+    scene
+}
+
+fn on_a_wide_floor(dir: &Path, leveled: &str, camera: Value) -> Scene {
+    let floor = block([60.0, 0.1, 60.0], [0.0, -3.0, 0.0], 0.0);
+    let solids = [mesh(leveled), floor];
+    Scene {
+        doc: scene(camera, sun(), &Value::Null, &solids).doc,
+        ..mesh_scene(dir, leveled, 7.0, 1)
+    }
+}
+
+#[test]
+fn a_half_transparent_rock_is_drawn_once_when_its_light_picks_a_coarser_level() {
+    let dir = folder("faded");
+    let rock = written(&dir, bumpy_rock());
+    let leveled = leveled(&dir, &rock);
+    let level_with_it = camera([0.0, 0.0, 7.0], 20.0);
+    let one_far_map = json!({"cascades": 1, "shadow_far": 150});
+    let mut faded = with_shadow_maps(on_a_wide_floor(&dir, &leveled, level_with_it), &one_far_map);
+    faded.doc["items"]["solid0"]["adjust"] = json!({"opacity": 0.5});
+    for solid in ["solid0", "solid1"] {
+        faded.doc["items"][solid]["receive_shadow"] = json!(false);
+    }
+    let change = drawn(&dir, &[faded]).remove(0).largest_change();
+    assert!(
+        change < SHARE_OF_FULL_LIGHT,
+        "a rock no shadow lands on changes by {:.1}% of the full light when it casts one",
+        100.0 * change
+    );
+}
+
+#[test]
+fn a_rock_that_moves_far_off_leaves_the_nearest_shadow_map_as_it_was() {
+    let dir = folder("far-off");
+    let rock = written(&dir, bumpy_rock());
+    let leveled = leveled(&dir, &rock);
+    let floor = block([80.0, 0.1, 80.0], [0.0, -2.0, 0.0], 0.0);
+    let post = block([0.2, 6.0, 0.2], [-1.0, 0.0, 9.0], 0.0);
+    let far_off = mesh_scene(&dir, &leveled, 14.0, 1);
+    let above = camera([0.0, 0.0, 14.0], 20.0);
+    let solids = [mesh(&leveled), floor, post];
+    let shaded = with_shadow_maps(scene(above, sun(), &Value::Null, &solids), &json!({}));
+    let mut doc = shaded.doc;
+    let key = |t: &str, value: f64| json!({"t": t, "value": value, "interp": "linear"});
+    doc["channels"] = json!({"slides": {"target": "items/solid0/at/pos/0", "type": "f32", "keys": {"a": key("0s", 0.0), "b": key("1s", 1.0)}}});
+    let file = dir.join("moves.json");
+    std::fs::write(&file, doc.to_string()).expect("the document is written");
+    let look = deep_canvas_effects::particles::neutral_look(&doc);
+    let call = json!({"call": "view3d", "doc": file, "look": look, "size": SIZE, "fps": 30, "frames": 3, "capture": "none", "lod": true, "cascades": true, "assets": far_off.assets});
+    let reply = answers(&dir, &[call]).remove(0);
+    let level = &reply["frames"][2]["lod"][0]["level"];
+    assert!(level.as_u64() > Some(1), "the rock draws its level {level}");
+    let drawn_again = |frame: usize| {
+        let maps = reply["frames"][frame]["cascades"]["maps"].as_array();
+        let maps = maps.unwrap_or_else(|| panic!("shadow maps, not {reply}"));
+        [&maps[0], &maps[maps.len() - 1]].map(|map| map["drawn"].as_bool())
+    };
+    assert_eq!(
+        [drawn_again(1), drawn_again(2)],
+        [[Some(false), Some(true)]; 2],
+        "whether the nearest and the farthest shadow map are drawn again while the rock moves"
+    );
+}
+
+#[test]
+fn a_final_of_a_leveled_solid_is_the_same_whatever_shadow_maps_its_sun_asks_for() {
+    let dir = folder("traced-level");
+    let rock = written(&dir, bumpy_rock());
+    let leveled = leveled(&dir, &rock);
+    let above = camera([0.0, 3.0, 7.0], 26.0);
+    let traced = on_a_wide_floor(&dir, &leveled, above);
+    let pair = [json!({"cascades": 1, "shadow_far": 150}), json!({})]
+        .map(|maps| with_shadow_maps(traced.clone(), &maps));
+    let how = json!({"class": "export", "lod": true, "export": {"frames": "path_traced", "path": {"samples": 16}, "match": {"iou": 0, "exposure": 100}}});
+    let frame = lit(&dir, &[pair], &how).remove(0);
+    assert!(frame.level > 0, "the rock draws its finest mesh");
+    let apart = (frame.shadowed.iter().zip(&frame.bare)).filter(|(a, b)| a != b);
+    assert_eq!(
+        apart.count(),
+        0,
+        "pixels of a final that the size of its sun's shadow maps moves"
+    );
+}
+
 #[test]
 fn a_rocks_hollows_keep_the_shadow_they_throw() {
     let dir = folder("hollows");

@@ -157,19 +157,6 @@ impl Renderer {
                     colored::hash_color(s, &mut h);
                 }
             }
-            for s in scene
-                .layers
-                .iter()
-                .flat_map(|l| &l.solids)
-                .filter(|s| s.cast_only)
-            {
-                s.id.hash(&mut h);
-                shape_code(s.shape).hash(&mut h);
-                for v in s.model.iter().flatten() {
-                    v.to_bits().hash(&mut h);
-                }
-                s.mask.map(|m| (m.level, m.lower, m.pair)).hash(&mut h);
-            }
             sun_caster.hash(&mut h);
             if !self.planted.cuts_color_only && !self.planted.local.ignores_cut {
                 local::hash_cut(scene, &mut h);
