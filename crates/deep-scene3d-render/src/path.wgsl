@@ -863,6 +863,8 @@ fn all_delta(b: Bsdf) -> bool {
     return true;
 }
 
+const LEAST_IOR: f32 = 1.0001;
+
 fn channel_ior(ior: f32, dispersion: f32, channel: u32) -> f32 {
     if dispersion <= 0.0 || channel > 2u || planted_on(PLANT_ONE_IOR) {
         return ior;
@@ -1145,7 +1147,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
                     l = vec3<f32>(0.0);
                 }
                 b.sheet = USES_SHEET && (row.flags & I_SHEET) != 0u;
-                let ior = channel_ior(b.eta, m.sheen.w, channel);
+                let ior = max(channel_ior(b.eta, m.sheen.w, channel), LEAST_IOR);
                 b.eta = select(1.0 / ior, ior, entering || b.sheet);
                 if entering {
                     b.tint = b.base;

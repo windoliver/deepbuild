@@ -354,6 +354,23 @@ fn a_sheet_of_glass_lets_through_and_reflects_what_a_thin_closed_pane_does_from_
 }
 
 #[test]
+fn a_wall_shows_at_its_full_light_through_frosted_glass_that_bends_none() {
+    let pane = json!({"kind": "mark.box@1", "params": {"size": [4, 4, 0.01]}, "material": "glass"});
+    let behind = |roughness: f64, part: &Value| {
+        let glass = json!({"base_color": [1, 1, 1, 1], "transmission": 1, "roughness": roughness, "ior": 1});
+        before_a_wall(&glass, 0, part.clone())
+    };
+    let [satin, frosted, chalky] = [0.1, 0.3, 1.0].map(|roughness| behind(roughness, &pane));
+    let sheet = behind(0.3, &sheet("u", "v"));
+    let calls = [&satin, &frosted, &chalky, &sheet].map(|doc| (doc, true, 64));
+    let seen = drawn("bends-none", calls).map(|d| d.mean());
+    assert!(
+        seen.iter().all(|light| (light / 0.3 - 1.0).abs() < 0.01),
+        "a wall of 0.3 reads {seen:.4?} through panes of roughness 0.1, 0.3 and 1 and a sheet of 0.3"
+    );
+}
+
+#[test]
 fn a_solid_of_two_glasses_bends_and_absorbs_light_as_a_solid_of_one_does() {
     let glass = |ior: f64| {
         json!({"base_color": [0.5, 1, 1, 1], "transmission": 1, "roughness": 0, "ior": ior,
