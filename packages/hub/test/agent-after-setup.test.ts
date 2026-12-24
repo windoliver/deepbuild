@@ -2,7 +2,8 @@ import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { takeOutOfCodex } from '../src/setup.js';
 import { removeHome } from './hub.js';
 
 const CLI = fileURLToPath(new URL('../../cli/dist/main.js', import.meta.url));
@@ -87,5 +88,32 @@ describe('an agent installed after setup', () => {
     const second = deep(withCodex, 'setup');
     expect(second.status, second.stderr).toBe(0);
     expect(Object.values(files).map(bytes)).toEqual(once);
+  }, 400_000);
+
+  it('stays out once you took DeepBuild out of it, whatever runs setup for you, until you run setup in a terminal or undo it all', () => {
+    const takeOut = () => {
+      vi.stubEnv('HOME', home);
+      takeOutOfCodex(join(home, '.deepbuild'));
+      vi.unstubAllEnvs();
+    };
+    const setupForYou = (): string => {
+      const { status, stderr } = deep(withCodex, 'setup');
+      expect(status, stderr).toBe(0);
+      return stderr;
+    };
+    takeOut();
+    expect(setupForYou()).toContain('you took DeepBuild out of it');
+    expect(bytes(files.hooks) ?? '').not.toContain('deep-hook');
+    expect(doctor().filter((i) => i.item === 'codex.hooks')).toEqual([]);
+
+    const setup = [process.execPath, '--no-warnings', CLI, 'setup'];
+    spawnSync('script', process.platform === 'darwin' ? ['-q', '/dev/null', ...setup] : ['-qec', setup.map((word) => `'${word}'`).join(' '), '/dev/null'], { env: withCodex, cwd: tmp, timeout: 150_000, stdio: 'ignore' });
+    expect(bytes(files.hooks) ?? '', 'you typed deep setup').toContain('deep-hook');
+
+    takeOut();
+    const undone = deep(withCodex, 'setup', '--undo');
+    expect(undone.status, undone.stderr).toBe(0);
+    setupForYou();
+    expect(bytes(files.hooks) ?? '', 'you undid it all, then set it up again').toContain('deep-hook');
   }, 400_000);
 });
