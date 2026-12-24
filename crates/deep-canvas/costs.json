@@ -362,7 +362,7 @@
     },
     "scene3d.held": {
       "source": "declared",
-      "ns_per_px": 0.2
+      "ns_per_px": 0.35
     },
     "scene3d.inset_view": {
       "source": "declared",

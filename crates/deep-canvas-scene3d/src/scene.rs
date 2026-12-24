@@ -2391,14 +2391,12 @@ fn evaluate_one(
             camera: &camera,
             planted: outlines.planted,
             data: &data,
-            held: &held,
         },
         look,
         &mut layers,
     )?;
-    insets
-        .pictures
-        .extend(crate::contributed::pictures(pictured, &camera, &mut layers));
+    let drawn = crate::contributed::pictures(pictured, &camera, &mut layers, &mut held);
+    insets.pictures.extend(drawn);
 
     // A readout sits in the view's top-left corner, its text the template's (#419), filled from
     // the values that move the parts at t; a figure's card stacks its lines below (#504).
@@ -2484,6 +2482,7 @@ fn evaluate_one(
         .iter_mut()
         .chain(held.iter_mut().map(|h| &mut h.layer));
     crate::sets::compile(map, &mut lights, every, &mut probe_items)?;
+    crate::inset::hold(&mut insets.views, |k| items.get(k), &held);
     held.retain(|h| Some(h.lens.camera.as_str()) == camera_id);
     // #1634: a document holds its class's `fill_shaded` fill lights at most, and a light that
     // names no range ends where the shot's exposure cuts it.
@@ -2777,7 +2776,7 @@ fn placed(
                 return refused("ref_unresolved", format!("{path}/anchor"));
             }
             let local_point = vec3(anchor.and_then(|a| a.get("point"))).unwrap_or([0.0; 3]);
-            let point = apply(&world(items, target), local_point);
+            let point = (items.holds).shown_at(target, apply(&world(items, target), local_point));
             // #298: on the safe frame's edge while the point is outside it or behind the eye.
             let within = (camera, safe);
             match clamp::placed((params, path), within, [fw, fh], point, planted)? {
@@ -2819,7 +2818,6 @@ pub fn label_axes(label: &Label, camera: &Camera) -> [Vec3; 2] {
 impl Scene {
     /// Each drawn item's box in px, `[x, y, w, h]`, from its projected extent.
     pub fn boxes(&self) -> Vec<(String, [f64; 4])> {
-        let cam = &self.camera;
         let mut out = Vec::new();
         let boxed = |pts: &[[f64; 2]]| -> Option<[f64; 4]> {
             let (mut x0, mut y0, mut x1, mut y1) = (
@@ -2836,8 +2834,10 @@ impl Scene {
             }
             x0.is_finite().then_some([x0, y0, x1 - x0, y1 - y0])
         };
-        let proj = |p: Vec3| cam.project(p).map(|q| [q[0], q[1]]);
-        for layer in &self.layers {
+        let held: Vec<_> = self.held.iter().map(|h| h.seen(&self.camera)).collect();
+        let held = held.iter().map(|(camera, layer)| (camera, layer));
+        for (cam, layer) in (self.layers.iter().map(|l| (&self.camera, l))).chain(held) {
+            let proj = |p: Vec3| cam.project(p).map(|q| [q[0], q[1]]);
             for s in &layer.solids {
                 let pts: Vec<[f64; 2]> = s.points().into_iter().filter_map(proj).collect();
                 if let Some(b) = boxed(&pts) {

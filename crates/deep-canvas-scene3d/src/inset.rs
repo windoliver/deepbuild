@@ -125,7 +125,6 @@ pub(crate) struct Ctx<'a> {
     pub camera: &'a Camera,
     pub planted: Option<&'a str>,
     pub data: &'a Value,
-    pub held: &'a [crate::held::Held],
 }
 
 /// The insets a scene draws.
@@ -519,6 +518,18 @@ fn window_of(parent: Solid, id: &str, at: Affine3, size: [f64; 2]) -> Solid {
     window
 }
 
+pub(crate) fn hold<'a>(
+    views: &mut [View],
+    get: impl Fn(&str) -> Option<&'a Value>,
+    held: &[crate::held::Held],
+) {
+    for v in views.iter_mut().filter(|v| v.eye.is_none()) {
+        let by = get(&v.id).and_then(|i| i.pointer("/params/view/camera")?.as_str());
+        let of = held.iter().filter(|h| Some(h.lens.camera.as_str()) == by);
+        v.held = of.map(|h| h.keeping(v.keep.as_ref())).collect();
+    }
+}
+
 pub fn face_picture(
     parent: &Solid,
     id: &str,
@@ -717,8 +728,8 @@ pub(crate) fn evaluate(
                         held: Vec::new(),
                     });
                 } else {
-                    let (cam, held) = if eye {
-                        (centred(ctx.camera, &at, size, texels), Vec::new())
+                    let cam = if eye {
+                        centred(ctx.camera, &at, size, texels)
                     } else {
                         let Some(c) = camera else {
                             return refused("bad_input", format!("{path}/view/camera"));
@@ -731,10 +742,7 @@ pub(crate) fn evaluate(
                                 path: format!("{path}/view/camera"),
                             })?;
                         let path = format!("items/{c}/params");
-                        let seen =
-                            crate::leaves_out::camera(ctx.doc, params, texels, ctx.bounds, &path)?;
-                        let by = ctx.held.iter().filter(|h| h.lens.camera == c);
-                        (seen, by.map(|h| h.keeping(keep.as_ref())).collect())
+                        crate::leaves_out::camera(ctx.doc, params, texels, ctx.bounds, &path)?
                     };
                     window.maps = Some(window_maps(view_key(id), InsetMap::Map));
                     out.views.push(View {
@@ -743,7 +751,7 @@ pub(crate) fn evaluate(
                         size: texels,
                         keep,
                         eye: None,
-                        held,
+                        held: Vec::new(),
                     });
                 }
             }

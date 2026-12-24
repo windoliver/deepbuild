@@ -6,6 +6,7 @@ use deep_gpu::degradations::{Bundle, Pipelined as _, Replays as _};
 use deep_gpu::device::Device;
 use deep_gpu::encode::Job;
 
+use crate::targets::{NormalFrame, EMISSION};
 use crate::{
     bind_group, clear, crop_px, culled, fill, glass, op, target, texture2d, texture_entry, ties,
     timed, transmits, v4, Drawn, FrameUniform, LightsUniform, OutlineDraw, PassSet, Profiler,
@@ -74,10 +75,18 @@ struct Group {
 
 struct Kit {
     seed: Option<(wgpu::BindGroupLayout, wgpu::RenderPipeline)>,
-    ids: (wgpu::BindGroupLayout, wgpu::RenderPipeline),
+    ids: wgpu::BindGroupLayout,
     glass: Option<wgpu::RenderPipeline>,
     shade: wgpu::BindGroup,
     status: (wgpu::Buffer, Written),
+    covered: [wgpu::RenderPipeline; 2],
+}
+
+#[derive(Clone)]
+struct Facing {
+    into: wgpu::TextureView,
+    depth: wgpu::TextureView,
+    frames: Vec<NormalFrame>,
 }
 
 #[derive(Default)]
@@ -86,6 +95,7 @@ pub(crate) struct HeldItems {
     kit: Option<Kit>,
     groups: Vec<Group>,
     glass: Option<glass::Glass>,
+    facing: Option<Facing>,
     behind: Option<(wgpu::TextureView, [u32; 2])>,
     status_bind: Option<(wgpu::TextureView, wgpu::BindGroup)>,
     eased: BTreeMap<String, [f64; 3]>,
@@ -95,6 +105,7 @@ pub(crate) struct Pass {
     bundle: Bundle,
     clear: Option<f32>,
     fill: Option<Job>,
+    normals: Option<(NormalFrame, f32)>,
 }
 
 pub(crate) struct Frame {
@@ -104,6 +115,7 @@ pub(crate) struct Frame {
     seed: Option<(wgpu::RenderPipeline, wgpu::BindGroup)>,
     ids: (wgpu::RenderPipeline, wgpu::BindGroup),
     glass: Option<glass::Glass>,
+    facing: Option<Facing>,
     behind: Option<wgpu::TextureView>,
     crop: Option<[u32; 4]>,
 }
@@ -180,21 +192,27 @@ impl Kit {
             },
             count: None,
         });
-        let ids = culled(
-            d,
-            1,
-            HELD_PASS,
-            Some(&layout),
-            &module,
-            ("whole_vs", &[]),
-            Some(("covered_fs", &[target(IDS, None)])),
-            Some(depth_state(true)),
-            None,
-        );
+        let covered = [1, 2].map(|targets| {
+            culled(
+                d,
+                1,
+                HELD_PASS,
+                Some(&layout),
+                &module,
+                ("whole_vs", &[]),
+                Some((
+                    "covered_fs",
+                    &[target(IDS, None), target(EMISSION, None)][..targets],
+                )),
+                Some(depth_state(true)),
+                None,
+            )
+        });
         Kit {
             seed,
-            ids: (group, ids),
+            ids: group,
             glass: None,
+            covered,
             shade: r.ao.unshaded(d),
             status: (uniform::<FrameUniform>(d), Written::default()),
         }
@@ -268,7 +286,8 @@ impl HeldItems {
     }
 
     pub(crate) fn rest(&mut self) {
-        (self.glass, self.behind, self.status_bind) = (None, None, None);
+        (self.glass, self.facing) = (None, None);
+        (self.behind, self.status_bind) = (None, None);
         self.groups.iter_mut().for_each(|g| g.lights_bind = None);
     }
 
@@ -330,7 +349,7 @@ impl Renderer {
         }
         if self.in_hand.kit.is_none() {
             let kit = Kit::new(self, device);
-            let made = 1 + u32::from(kit.seed.is_some());
+            let made = 2 + u32::from(kit.seed.is_some());
             let items = self
                 .in_hand
                 .solids()
@@ -387,6 +406,37 @@ impl Renderer {
                 (device.queue).write_changed(&status.0, &status.1, bytemuck::bytes_of(&behind))
             });
         }
+    }
+
+    pub(crate) fn face_held(&mut self, device: &Device) {
+        let mut held = std::mem::take(&mut self.in_hand);
+        let kept = held.facing.take();
+        let into = self.core.normal.as_ref().map(|t| t.view.clone());
+        if let Some(into) = into.filter(|_| !held.is_empty()) {
+            let size = into.texture().size();
+            let depth = kept
+                .map(|f| f.depth)
+                .filter(|d| d.texture().size() == size)
+                .unwrap_or_else(|| {
+                    let usage = wgpu::TextureUsages::RENDER_ATTACHMENT;
+                    let size = [size.width, size.height];
+                    texture2d(&device.device, HELD_PASS, size, DEPTH, usage)
+                        .counted_view(&Default::default())
+                });
+            let mut frames = Vec::new();
+            for (seen, group) in held.seen.iter().zip(&held.groups) {
+                let solids = seen.camera.drawn_solids(std::slice::from_ref(&seen.layer));
+                let lights = group.lights_bind.as_ref().unwrap_or(&self.lights_bind);
+                let binds = [group.frame.2.clone(), lights.clone()];
+                frames.extend(self.normals_of(device, solids, binds, true));
+            }
+            held.facing = Some(Facing {
+                into,
+                depth,
+                frames,
+            });
+        }
+        self.in_hand = held;
     }
 
     fn held_glass(&mut self, device: &Device) {
@@ -526,13 +576,15 @@ impl Renderer {
         };
         let loads = self.planted.held == Planted::TestsSceneDepth;
         let mut passes = Vec::new();
-        for (seen, group) in held.seen.iter().zip(&mut held.groups) {
+        for (k, (seen, group)) in held.seen.iter().zip(&mut held.groups).enumerate() {
             let batch = self.batches.get(&seen.layer.id);
             let Some(bundle) = batch.and_then(|b| b.bundle.clone()) else {
                 continue;
             };
+            let normals = held.facing.as_ref().and_then(|f| f.frames.get(k));
             passes.push(Pass {
                 bundle,
+                normals: normals.map(|f| (f.clone(), group.far_depth as f32)),
                 clear: (!loads).then_some(group.far_depth as f32),
                 fill: group.fill.as_mut().and_then(|(f, _)| f.job(&self.profiler)),
             });
@@ -559,12 +611,13 @@ impl Renderer {
             held.status_bind = Some((view.clone(), status));
             held.behind = Some((view, t.size));
         }
-        let (layout, pipeline) = &kit.ids;
+        let pipeline = &kit.covered[usize::from(held.facing.is_some())];
         Some(Frame {
             passes,
             seed: (kit.seed.as_ref())
                 .map(|(layout, p)| (p.clone(), bind(layout, entry(0, &t.linear_view)))),
-            ids: (pipeline.clone(), bind(layout, entry(1, &t.drawn.ids_ms))),
+            ids: (pipeline.clone(), bind(&kit.ids, entry(1, &t.drawn.ids_ms))),
+            facing: held.facing.clone(),
             drawn: t.drawn.clone(),
             linear: t.linear.clone(),
             glass: held.glass.clone(),
@@ -680,9 +733,13 @@ impl Frame {
                 load: wgpu::LoadOp::Load,
                 store: wgpu::StoreOp::Store,
             };
+            let ids = into(&self.drawn.ids, wgpu::LoadOp::Load);
+            let facing = self.facing.as_ref();
+            let faced = facing.map(|f| into(&f.into, wgpu::LoadOp::Load));
+            let targets: Vec<_> = std::iter::once(ids).chain(faced).collect();
             let mut covered = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some(HELD_PASS),
-                color_attachments: &[into(&self.drawn.ids, wgpu::LoadOp::Load)],
+                color_attachments: &targets,
                 depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                     view: &self.drawn.depth,
                     depth_ops: Some(load),
@@ -693,6 +750,10 @@ impl Frame {
             covered.uses(&self.ids.0);
             covered.set_bind_group(0, &self.ids.1, &[]);
             covered.draw(0..3, 0..1);
+            drop(covered);
+            if let (Some(f), Some((normals, far))) = (facing, &pass.normals) {
+                normals.record(encoder, &f.into, &f.depth, Some(*far));
+            }
         }
         if let (Some((pipeline, bind)), Some(linear)) =
             (&self.drawn.color_resolve, &self.drawn.color.1)

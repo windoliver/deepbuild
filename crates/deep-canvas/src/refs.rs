@@ -213,7 +213,7 @@ fn kind_decls<'s>(sealed: &'s Sealed, kind: &str) -> &'s [Decl] {
 
 /// Every value at `field` under `v`, with its path below `at`: a `*` takes each key of an
 /// object, and a list where the path ends takes each element.
-fn at_pattern<'v>(v: &'v Value, field: &str, at: &str, out: &mut Vec<(String, &'v Value)>) {
+pub fn at_pattern<'v>(v: &'v Value, field: &str, at: &str, out: &mut Vec<(String, &'v Value)>) {
     let (head, rest) = match field.split_once('/') {
         Some((h, r)) => (h, Some(r)),
         None => (field, None),

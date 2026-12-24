@@ -129,6 +129,7 @@ use deep_canvas_scene3d::light::{self, AlphaMode, LightKind, SHADED};
 use deep_canvas_scene3d::look::{Look3, ToneMap};
 use deep_canvas_scene3d::module::{GEOMETRY_PASS, INSET_VIEW_PASS, OUTPUT_PASS};
 use deep_canvas_scene3d::scene::{Adjust3, Depth, Facing, Layer3, PointShape, Scene, Shape, Solid};
+use deep_canvas_scene3d::spans::{pieces, Sight};
 use deep_canvas_scene3d::{clusters, cut, gpu};
 use deep_gpu::counted::{CountedView as _, Reading};
 use deep_gpu::degradations::{Bundle, Bundled as _, Pipelined as _};
@@ -3467,48 +3468,9 @@ impl Renderer {
             })
             .collect();
         let binds = [self.frame_bind.clone(), self.lights_bind.clone()];
-        self.normal_frame = self.core.normal.is_some().then(|| {
-            let skip = self.planted.instances_skip_normal;
-            let winding = !self.planted.winding_ignores_determinant;
-            let (mut records, mut draws) = (Vec::new(), Vec::new());
-            for s in scene.drawn_solids() {
-                let Some(mesh) = self.meshes.peek(&s.shape) else {
-                    continue;
-                };
-                if s.alpha < 1.0 || skip && s.id.contains('#') {
-                    continue;
-                }
-                let pick = self.picks.get(&s.id).copied().unwrap_or(0);
-                records.push(solid_record(s, pick, 0, winding, false, 0));
-                draws.push((mesh.vertices.clone(), mesh.indices.clone(), mesh.count));
-            }
-            if records.is_empty() {
-                records.push(SolidRecord::zeroed());
-            }
-            let instances = deep_gpu::alloc::outside(|| {
-                let buffer = device.device.create_buffer(&wgpu::BufferDescriptor {
-                    label: Some("scene3d.normal instances"),
-                    size: std::mem::size_of_val(records.as_slice()) as u64,
-                    usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
-                    mapped_at_creation: false,
-                });
-                device
-                    .queue
-                    .write_buffer(&buffer, 0, bytemuck::cast_slice(&records));
-                buffer
-            });
-            targets::NormalFrame {
-                pipe: (self.core).normal_pipe(device, &self.scene_module, &self.row_groups),
-                binds: [
-                    self.frame_bind.clone(),
-                    self.lights_bind.clone(),
-                    (self.core).shown_bind(&device.device, &self.row_groups, &depth),
-                    self.maps.by_index(0).clone(),
-                ],
-                instances,
-                draws,
-            }
-        });
+        let own = [self.frame_bind.clone(), self.lights_bind.clone()];
+        self.normal_frame = self.normals_of(device, scene.drawn_solids(), own, false);
+        self.face_held(device);
         let threshold = self.planted.emission_thresholds_color.then_some(&linear);
         self.emission_frame = self.core.emission_frame(
             device,
@@ -5114,10 +5076,12 @@ impl Renderer {
                 .as_ref()
                 .and_then(|e| Some((e.width, e.hidden.as_ref()?)));
             let spans = style.and_then(|s| {
-                Some((
-                    s,
-                    deep_canvas_scene3d::spans::pieces(scene, l, &mut self.spans)?,
-                ))
+                let sight = through.map_or(Sight::of(scene), |t| Sight {
+                    camera: t.camera,
+                    layers: std::slice::from_ref(layer),
+                    cutaway: None,
+                });
+                Some((s, pieces(sight, l, &mut self.spans)?))
             });
             for (width, hidden, p) in spans
                 .iter()

@@ -4,6 +4,7 @@ use std::sync::Arc;
 use deep_canvas::camera::Vec3;
 use deep_canvas::document::Issue;
 use deep_canvas::ops::{rad, tan};
+use deep_canvas::refs;
 use serde_json::{json, Map, Value};
 
 use crate::lod;
@@ -27,6 +28,25 @@ const DRAWN_ELSEWHERE: [&str; 12] = [
     "effect@1",
     "particles@1",
     crate::volume::KIND,
+];
+const READS_A_PLACE: [&str; 17] = [
+    "at/place/beside",
+    "at/place/onto",
+    "at/align/*/to",
+    "at/fit/to",
+    "params/along/curve",
+    "params/anchor",
+    "params/arc/to",
+    "params/edges/of",
+    "params/emit/anchor",
+    "params/face",
+    "params/from",
+    "params/onto",
+    "params/path",
+    "params/points",
+    "params/to",
+    "params/trail/of",
+    "params/view/through",
 ];
 
 #[derive(Clone, Debug, PartialEq)]
@@ -59,12 +79,17 @@ impl Layer3 {
 
 impl Scene {
     pub fn every_layer(&self) -> impl Iterator<Item = &Layer3> {
-        self.layers.iter().chain(self.held.iter().map(|h| &h.layer))
+        let held = self
+            .held
+            .iter()
+            .chain(self.views.iter().flat_map(|v| &v.held));
+        self.layers.iter().chain(held.map(|h| &h.layer))
     }
 
     pub fn every_layer_mut(&mut self) -> impl Iterator<Item = &mut Layer3> {
-        let held = self.held.iter_mut().map(|h| &mut h.layer);
-        self.layers.iter_mut().chain(held)
+        let views = self.views.iter_mut().flat_map(|v| &mut v.held);
+        let held = self.held.iter_mut().chain(views);
+        self.layers.iter_mut().chain(held.map(|h| &mut h.layer))
     }
 
     pub fn every_solid(&self) -> impl Iterator<Item = &Solid> {
@@ -145,7 +170,6 @@ fn placed(layer: &Layer3, by: &Affine3) -> Layer3 {
         s.model = matmul(by, &s.model);
     }
     for l in &mut out.lines {
-        l.trail = None;
         for s in &mut l.segments {
             (s.a, s.b) = (apply(by, s.a), apply(by, s.b));
         }
@@ -316,6 +340,25 @@ impl Holds {
         self.of.get(id).map(|k| &self.lenses[*k])
     }
 
+    fn mixed<'a>(
+        &self,
+        doc: &'a Map<String, Value>,
+        (id, item): (&str, &'a Value),
+    ) -> Vec<(String, &'a str)> {
+        let mut read = Vec::new();
+        for field in READS_A_PLACE {
+            refs::at_pattern(item, field, &format!("items/{id}"), &mut read);
+        }
+        let named = read.into_iter().filter_map(|(path, v)| {
+            let name = v.as_str()?;
+            Some((path, name.split_once('#').map_or(name, |(owner, _)| owner)))
+        });
+        let known = |name: &str| doc.get("items").is_some_and(|i| i.get(name).is_some());
+        named
+            .filter(|(_, name)| known(name) && self.lens(name) != self.lens(id))
+            .collect()
+    }
+
     pub(crate) fn see(&mut self, id: &str, camera: &Camera) {
         self.seen_by = Some((id.to_string(), camera.clone()));
     }
@@ -395,6 +438,27 @@ pub(crate) fn refusals(doc: &Value) -> Vec<Issue> {
                 false => format!("items/{id}/kind"),
             };
             out.push(issue(id, "out_of_range", path, &what));
+        }
+        for (path, named) in holds.mixed(map, (id, item)) {
+            let what =
+                format!("{id} reads the place of {named}, and a camera holds only one of them");
+            out.push(issue(id, "out_of_range", path, &what));
+        }
+        let copied = item.pointer("/params/of").and_then(Value::as_array);
+        let of = copied.into_iter().flatten().filter_map(Value::as_str);
+        for (k, named) in of.enumerate() {
+            let sequence = map["items"].get(named).and_then(|i| text(i, "kind"));
+            if holds.of.contains_key(id) && sequence == Some("mesh.sequence@1") {
+                let what = format!(
+                    "{named} plays frame by frame, and its copies in {id}, which a camera holds, stand still"
+                );
+                out.push(issue(
+                    id,
+                    "out_of_range",
+                    format!("items/{id}/params/of/{k}"),
+                    &what,
+                ));
+            }
         }
     }
     out

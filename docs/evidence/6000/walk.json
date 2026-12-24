@@ -430,6 +430,7 @@
    "order": "a0019",
    "layer": "main",
    "kind": "group@1",
+   "params": {},
    "at": {
     "pos": [
      29.7,
@@ -489,6 +490,7 @@
    "order": "a0022",
    "layer": "main",
    "kind": "group@1",
+   "params": {},
    "at": {
     "pos": [
      29.7,
@@ -548,6 +550,7 @@
    "order": "a0025",
    "layer": "main",
    "kind": "group@1",
+   "params": {},
    "at": {
     "pos": [
      34.6,
@@ -607,6 +610,7 @@
    "order": "a0028",
    "layer": "main",
    "kind": "group@1",
+   "params": {},
    "at": {
     "pos": [
      0.13,
@@ -626,6 +630,7 @@
    "order": "a0029",
    "layer": "main",
    "kind": "group@1",
+   "params": {},
    "parent": "rig",
    "at": {
     "pos": [
@@ -646,6 +651,7 @@
    "order": "a0030",
    "layer": "main",
    "kind": "group@1",
+   "params": {},
    "parent": "sway",
    "at": {
     "pos": [
@@ -851,6 +857,7 @@
    "order": "a0040",
    "layer": "main",
    "kind": "group@1",
+   "params": {},
    "parent": "kick",
    "at": {
     "pos": [

@@ -1,6 +1,9 @@
+use deep_canvas::document::check_in;
+use deep_canvas::registry::{BuildSet, Registry};
 use deep_canvas_scene3d::frames::Frames;
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::scene::{Labels, Scene};
+use deep_fonts as _;
 use serde_json::{json, Value};
 
 fn eyes_with_a_kit(turned: f64) -> Value {
@@ -58,4 +61,127 @@ fn a_channel_raises_a_held_item_in_the_picture_and_uncovers_what_the_scene_has_t
     let raised = at(&eyes_with_a_kit(0.0), 0.5);
     assert_eq!(named_at(&raised, [50.0, 25.0]), ["torch"]);
     assert_eq!(named_at(&raised, [50.0, 50.0]), ["road"]);
+}
+
+fn item(id: &str, kind: &str, params: Value) -> Value {
+    json!({"id": id, "kind": kind, "layer": "main", "order": id, "name": id, "params": params})
+}
+
+fn refused_at(doc: &Value) -> Vec<String> {
+    let sealed = Registry::new(BuildSet::Full)
+        .with(deep_canvas_motion::module::module())
+        .with(deep_canvas_scene3d::module::module())
+        .seal()
+        .expect("scene3d seals");
+    let issues = check_in(doc, &sealed).issues;
+    let crossed = issues.iter().filter(|i| i.what.contains("camera holds"));
+    crossed.map(|i| i.path.clone()).collect()
+}
+
+#[test]
+fn a_name_that_mixes_a_held_place_with_a_place_in_the_world_is_refused_by_its_field() {
+    let naming = |id: &str| {
+        [
+            (
+                "mark.line@1",
+                json!({"points": [[0, 0, 0], format!("{id}#tip")]}),
+                "points/1",
+            ),
+            (
+                "mark.line@1",
+                json!({"trail": {"of": id, "span": 1}}),
+                "trail/of",
+            ),
+            (
+                "mark.line@1",
+                json!({"edges": {"of": id, "kind": "all"}}),
+                "edges/of",
+            ),
+            (
+                "particles@1",
+                json!({"emit": {"anchor": format!("{id}#tip")}}),
+                "emit/anchor",
+            ),
+            (
+                "effect@1",
+                json!({"kind": "wave_field", "anchor": id}),
+                "anchor",
+            ),
+            (
+                "effect@1",
+                json!({"kind": "arc", "arc": {"to": id}}),
+                "arc/to",
+            ),
+            (
+                "inset@1",
+                json!({"face": format!("{id}#screen"), "size": [1, 1]}),
+                "face",
+            ),
+        ]
+    };
+    for (kind, params, field) in naming("torch") {
+        let mut doc = eyes_with_a_kit(0.0);
+        doc["items"]["spark"] = item("spark", kind, params);
+        assert_eq!(
+            refused_at(&doc),
+            [format!("items/spark/params/{field}")],
+            "{kind}"
+        );
+    }
+    for (kind, params, _) in naming("road") {
+        let mut doc = eyes_with_a_kit(0.0);
+        doc["items"]["spark"] = item("spark", kind, params);
+        assert_eq!(refused_at(&doc), Vec::<String>::new(), "{kind} on the road");
+    }
+    let mut doc = eyes_with_a_kit(0.0);
+    doc["items"]["cord"] = item("cord", "mark.line@1", json!({"points": ["torch", "mug"]}));
+    doc["collections"]["kit"]["members"] = json!(["torch", "mug", "cord"]);
+    assert_eq!(
+        refused_at(&doc),
+        Vec::<String>::new(),
+        "a cord held with its ends"
+    );
+    doc["items"]["cord"]["params"]["points"][1] = json!("road");
+    assert_eq!(refused_at(&doc), ["items/cord/params/points/1"]);
+}
+
+#[test]
+fn an_overlay_tied_to_a_held_item_stands_where_the_picture_shows_the_item() {
+    let mut doc = eyes_with_a_kit(1.0);
+    doc["items"]["box"] = item("box", "frame@1", json!({"box": [0, 0, 10, 10]}));
+    let tied = json!({"frame": "box", "anchor": {"item": "mug"}, "hide": "never"});
+    doc["items"]["tag"] = item("tag", "overlay.frame@1", tied);
+    let origin = at(&doc, 0.0).overlays[0].origin.expect("the tag shows");
+    let places = origin.map(|v| (v * 1e6).round() / 1e6);
+    assert_eq!(places, [25.0, 50.0]);
+}
+
+#[test]
+fn what_is_on_screen_lists_a_held_item_at_its_place_in_the_picture() {
+    let boxes = at(&eyes_with_a_kit(0.0), 0.0).boxes();
+    let [x, y, w, h] = (boxes.iter().find(|(id, _)| id == "mug"))
+        .expect("the mug is listed")
+        .1;
+    assert!(x < 25.0 && x + w > 25.0 && y < 50.0 && y + h > 50.0 && w < 12.0);
+}
+
+#[test]
+fn a_window_on_a_second_camera_shows_the_letters_of_what_that_camera_holds() {
+    let mut doc = eyes_with_a_kit(0.0);
+    doc["items"]["guard"] = doc["items"]["eyes"].clone();
+    doc["items"]["guard"]["id"] = json!("guard");
+    doc["items"]["badge"] = item(
+        "badge",
+        "mark.text@1",
+        json!({"text": "7", "size": 20, "paint": {"fill": {"role": "accent"}}}),
+    );
+    doc["items"]["badge"]["at"] = json!({"pos": [0, 0, -1]});
+    doc["items"]["badge"]["held"] = json!({"camera": "guard"});
+    doc["items"]["road"]["anchors"] = json!({"side": {"pos": [0, 0, 0.05]}});
+    let through = json!({"face": "road#side", "size": [0.1, 0.1], "view": {"camera": "guard"}});
+    doc["items"]["monitor"] = item("monitor", "inset@1", through);
+    let scene = at(&doc, 0.0);
+    let glyphs = &scene.views[0].held[0].layer.labels[0].glyphs;
+    let ready: Vec<bool> = glyphs.iter().map(|g| g.atlas.is_some()).collect();
+    assert_eq!(ready, [true], "the letters ready to draw");
 }
