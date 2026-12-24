@@ -340,6 +340,17 @@ impl Context {
         })
     }
 
+    fn write_outputs(&mut self, t: i64, outputs: &[(String, Vec<Value>)]) -> Result<(), String> {
+        for (form, values) in outputs {
+            if let Some(column) = self.doc["arrays"].get_mut(form) {
+                deep_canvas::columns::write_step(column, t, values);
+            }
+        }
+        self.program =
+            program_any(&self.doc, None).map_err(|r| format!("{} at {}", r.code, r.path))?;
+        Ok(())
+    }
+
     fn read(&self, sha: &str) -> Option<Vec<u8>> {
         self.assets.get(sha).cloned()
     }
@@ -786,6 +797,14 @@ impl Ragdolls {
             rigs.push(rig);
         }
         Ok(Some(Ragdolls { ctx, rigs, step }))
+    }
+
+    pub(crate) fn write_outputs(
+        &mut self,
+        t: i64,
+        outputs: &[(String, Vec<Value>)],
+    ) -> Result<(), String> {
+        self.ctx.write_outputs(t, outputs)
     }
 
     fn t(&self, k: i64) -> i64 {
