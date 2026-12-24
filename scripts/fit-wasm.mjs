@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, statSync } from 'node:fs';
+import { readFileSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -24,5 +24,5 @@ const sysroot = run('rustc', ['--print', 'sysroot']).trim();
 const remap = [[root.replace(/\/$/, ''), '.'], [process.env.CARGO_HOME ?? join(homedir(), '.cargo'), '/cargo'], [sysroot, '/rustc']];
 env.CARGO_ENCODED_RUSTFLAGS = remap.map(([from, to]) => `--remap-path-prefix=${from}=${to}`).join('\x1f');
 run('cargo', ['rustc', '--locked', '--profile', 'dist', '-p', 'deep-physics-rapier', '--lib', '--crate-type', 'cdylib', '--target', TARGET, '--', '-C', 'strip=symbols']);
-copyFileSync(join(target, TARGET, 'dist', 'deep_physics_rapier.wasm'), out);
+writeFileSync(out, readFileSync(join(target, TARGET, 'dist', 'deep_physics_rapier.wasm')));
 console.log(`${out} ${statSync(out).size} bytes`);

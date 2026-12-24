@@ -15,6 +15,8 @@ const start = paths.map((path) => numberAt(world, path));
 
 class Refused extends Error {}
 
+const why = ({ issues, path, what, code }) => (issues ?? [{ path, what: what ?? code }]).map((i) => (i.path ? `${i.path}: ${i.what}` : i.what)).join('; ');
+
 function refuseParams() {
   params.forEach(({ path, min, max }, i) => {
     if (start[i] === null) throw new Refused(`${path} names no number of the world`);
@@ -40,7 +42,7 @@ async function trials(workers, points) {
     const together = points.slice(from, from + workers.length);
     const replies = await Promise.all(together.map((at, k) => ask(workers[k], at)));
     replies.forEach((reply, k) => {
-      if (!reply.ok) throw new Refused(`the world with ${paths.map((p, i) => `${p} = ${together[k][i]}`).join(' and ')} is refused: ${reply.what ?? JSON.stringify(reply)}`);
+      if (!reply.ok) throw new Refused(`a trial with ${paths.map((p, i) => `${p} = ${together[k][i]}`).join(' and ')} is refused: ${why(reply)}`);
     });
     readings.push(...(plant === 'finish-order' ? replies.reverse() : replies).map((r) => r.readings));
   }
