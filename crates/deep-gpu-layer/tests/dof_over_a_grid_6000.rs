@@ -40,11 +40,11 @@ fn look() -> Value {
         "ground_3d": {"kind": "grid", "height": 0, "spacing": 1, "major_every": 5, "width": 1}})
 }
 
-fn live(dir: &Path, name: &str, doc: &Value) -> image::RgbaImage {
+fn drawn(dir: &Path, name: &str, doc: &Value) -> image::RgbaImage {
     let written = dir.join(format!("{name}.json"));
     std::fs::write(&written, doc.to_string()).expect("the document is written");
-    let call = json!({"call": "live", "look": look(), "fps": 60, "frames": 1, "capture": [1],
-        "sessions": [{"session": "view", "writer": "agent:a", "doc": written, "size": SIZE}]});
+    let call = json!({"call": "view3d", "doc": written, "look": look(), "size": SIZE, "fps": 60,
+        "from": 0, "frames": 1, "targets": ["final"]});
     let line = json!({"out": dir, "calls": [call]}).to_string();
     let mut child = Command::new(env!("CARGO_BIN_EXE_deep-gpu"))
         .arg("run")
@@ -55,7 +55,7 @@ fn live(dir: &Path, name: &str, doc: &Value) -> image::RgbaImage {
     writeln!(child.stdin.take().expect("stdin"), "{line}").expect("the scenario is written");
     let out = child.wait_with_output().expect("deep-gpu exits");
     let answer: Value = serde_json::from_slice(&out.stdout).expect("one JSON answer");
-    let picture = answer["replies"][0]["frames"][0]["views"][0]["final"].as_str();
+    let picture = answer["replies"][0]["frames"][0]["final"].as_str();
     let picture = picture.unwrap_or_else(|| panic!("no picture: {answer}"));
     let file = dir.join(format!("{picture}.png"));
     image::open(&file).expect("the frame's PNG").to_rgba8()
@@ -68,11 +68,11 @@ fn changed(a: &image::RgbaImage, b: &image::RgbaImage, columns: std::ops::Range<
 }
 
 #[test]
-fn the_live_window_blurs_what_is_out_of_focus_under_a_ground_grid_and_leaves_a_held_tool_sharp() {
+fn a_lens_blurs_what_is_out_of_focus_over_a_ground_grid_and_leaves_a_held_tool_sharp() {
     let dir: PathBuf = std::env::temp_dir().join(format!("deep-6000-dof-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("the test's folder");
-    let sharp = live(&dir, "sharp", &far_tile_past_a_near_tool(false));
-    let blurred = live(&dir, "blurred", &far_tile_past_a_near_tool(true));
+    let sharp = drawn(&dir, "sharp", &far_tile_past_a_near_tool(false));
+    let blurred = drawn(&dir, "blurred", &far_tile_past_a_near_tool(true));
     let _ = std::fs::remove_dir_all(&dir);
     let tile = changed(&sharp, &blurred, 180..320);
     assert!(tile > 200, "{tile} pixels of the far tile's side changed");

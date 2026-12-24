@@ -8,8 +8,8 @@ use deep_gpu::encode::Job;
 
 use crate::{
     bind_group, clear, crop_px, culled, fill, glass, op, target, texture2d, texture_entry, ties,
-    timed, transmits, v4, Drawn, FrameUniform, LightsUniform, OutlineDraw, Profiler, Renderer,
-    DEPTH, GLASS, IDS, IDS_MS,
+    timed, transmits, v4, Drawn, FrameUniform, LightsUniform, OutlineDraw, PassSet, Profiler,
+    Renderer, DEPTH, GLASS, IDS, IDS_MS,
 };
 
 pub use deep_canvas_scene3d::module::HELD_PASS;
@@ -287,7 +287,10 @@ impl HeldItems {
 
 impl Renderer {
     pub(crate) fn see_held(&mut self, scene: &Scene) {
-        self.in_hand.seen = Seen::of(scene, self.planted.held);
+        self.in_hand.seen = match self.recorded.has(PassSet::HELD) {
+            true => Seen::of(scene, self.planted.held),
+            false => Vec::new(),
+        };
         if self.planted.held == Planted::EasesLogicPerFrame {
             self.in_hand.ease();
         }
