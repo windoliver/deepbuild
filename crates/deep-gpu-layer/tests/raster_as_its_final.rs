@@ -67,6 +67,7 @@ fn frames_from(name: &str, files: &[&[u8]], docs: &[Value], traced: Option<f64>)
         let path = dir.join(format!("doc{k}.json"));
         std::fs::write(&path, doc.to_string()).expect("the document is written");
         let mut look = deep_canvas_effects::particles::neutral_look(doc);
+        look["roles"]["ground"] = json!("#000000");
         if doc["size"][0].as_u64() == Some(LARGE as u64) {
             look["samples"] = json!({"export": 1});
         }
@@ -987,6 +988,40 @@ fn a_lamp_with_a_picture_lights_a_wall_live_as_in_its_final() {
     let lamp = json!({"size": [0.6, 0.04], "emission": sha_of(&strip)});
     shots.push(under(what, wall, "a strip of lights", lamp));
     as_in_their_finals("pictured", &[&picture, &strip], &shots, 0.08);
+}
+
+#[test]
+fn a_drawing_on_a_screen_lights_a_wall_as_a_lamp_of_its_lit_half_does() {
+    let ink = json!({"fill": {"role": "ink"}});
+    let screen = json!({
+        "monitor": {"kind": "display@1", "params": {"size": [0.6, 0.6], "paint": ink}, "at": {"pos": [3, 0, 0]}},
+        "screen": {"kind": "inset@1", "params": {"face": "monitor#screen", "size": [0.5, 0.5], "px_per_unit": 200, "content": {
+            "left": {"kind": "rect@1", "order": "a0", "params": {"box": [0, 0, 50, 100], "paint": ink}},
+        }}},
+    });
+    let lamps = [
+        (
+            json!({"power": 2, "size": [0.6, 0.6], "emission": "screen"}),
+            0.0,
+        ),
+        (json!({"power": 2, "size": [0.3, 0.6]}), 0.15),
+    ];
+    let docs = lamps.map(|(lamp, x)| {
+        let at = json!({"pos": [x, 0, 0.4]});
+        scene(both(&wall_under("light.area@1", &lamp, at), &screen))
+    });
+    let mut wrong = Vec::new();
+    for (seen, traced) in [("live", None), ("in its final", Some(0.0))] {
+        let drawn = frames("drawn-lamp", &docs, traced);
+        let apart = apart(&colors(&drawn[0]), &colors(&drawn[1]));
+        println!("a drawing lit on one half, {seen}: {apart:.4} of its light is elsewhere");
+        if apart.is_nan() || apart > 0.03 {
+            wrong.push(format!(
+                "{seen}, {apart:.3} of a wall's light is elsewhere than under a lamp of the drawing's lit half"
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
 #[test]
