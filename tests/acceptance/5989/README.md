@@ -16,7 +16,7 @@ redraft of this job (design: Dogfooding).
 - At the base, for surfaces only: `crates/deep-canvas-physics/src/doc/{laws,wind,inputs,character,reads}.rs`,
   `inertia.rs`, `crates/deep-physics-rapier/src/{vehicle.rs, planted.rs, runner.rs}`, `scripts/physics-wasm32.mjs`; the
   suites `5987/`, `6008/`, `251/`, `2012/`, `2371/`, `944/`, `5979/` (call shapes), and the helpers imported read only:
-  `1834/`, `5987/`, `2012/`, `538/`, `284/`, `419/`, `428/`, `1921/`.
+  `1834/`, `5987/`, `2012/`, `538/`, `284/`, `419/`, `428/`, `1921/`, `526-redraft-ac15/`.
 
 ## The surface under test
 
@@ -98,6 +98,27 @@ Readings where the issue leaves a choice:
 - "Past `deflect_max`" is judged on a `deflect` written in the document. A `set` past it at run time has no criterion.
 - "Falls as today" is held to a character body without `fly` dropped beside it.
 - A `lift` past `lift_max`, a wing's push on a sleeping body and a wing in a gust have no criterion and no test here.
+
+## The recordings
+
+`recording.ts` draws them, 1280 × 720 at 15 frames a second. A first draft's framing was judged on stills drawn by a
+built program with none of this issue's work, the bodies placed where the wing's force worked out by hand flies them:
+the craft was a few pixels wide as its wheels left, and the glider and the character body were out of frame for seconds.
+This draft was judged the same way on the same program, on a still every half second and on the whole clips.
+
+| Recording | What it shows |
+|---|---|
+| `takeoff.apng`, 20 s to 25 s | an aircraft with a fuselage, wings, a tail and four round wheels, seen from beside the runway as it runs, lifts its front wheels and then its rear ones, and climbs away from its shadow |
+| `banked-turn.apng`, 0 s to 9 s | a glider flying level beside a road, rolling, and turning through some 110°, seen from behind against the horizon with its shadow on the grass |
+| `character-flight.apng`, 0 s to 10 s | a person on the ground, rising to hover above a door's height, flying along a brick wall and coming down onto their feet |
+
+- Each camera is keyed once a frame from the body's own path, baked by `deep-physics` in the same test and averaged over
+  up to half a second each way, so it keeps its subject in frame when the path isn't the one worked out here. It never
+  turns with the body: the glider's bank and turn are read against a horizon that stays level.
+- The person is the measured one of `526-redraft-ac15` (`walkingPerson`), standing as modelled and held still. Its walk is
+  not played.
+- The aircraft's parts hang on a 4 cm box that takes the body's pose. The ailerons are painted, not turned: 5° moves
+  their edge under 3 pixels at this size, so what shows them is the roll.
 
 ## The taste call
 

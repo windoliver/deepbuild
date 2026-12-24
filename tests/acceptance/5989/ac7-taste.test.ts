@@ -3,19 +3,20 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { forGpu } from '../1921/helpers.ts';
-import { REPO, frameOf, inconclusive, isObject, none, readAll, refusal, requireMetal, sha256, str, useBin, useDir, view3d, writeDoc } from '../284/helpers.ts';
+import { REPO, asFile, frameOf, inconclusive, isObject, none, readAll, refusal, requireMetal, sha256, str, useBin, useDir, view3d, writeDoc } from '../284/helpers.ts';
 import { decodePng, encodeApng } from '../419/helpers.ts';
 import { SHOW_LOOK } from '../428/helpers.ts';
 import {
-  AC, TIMEOUT, asTrack, isObjectList, keptText, prebuildShows, presented, putEvidence, runShow, scenario, showCall, showWith, useTemp, type JsonObject, type Kept,
+  AC, TIMEOUT, ask, asTrack, isObjectList, keptText, prebuild, prebuildShows, presented, putEvidence, runShow, scenario, showCall, showWith, statesOf, useTemp, type JsonObject, type Kept,
 } from './helpers.ts';
-import { FPS, SIZE, pilotProgram, pilotedScene, takeoffClip, turnClip, visitClip } from './recording.ts';
-import { AILERON, GLIDER_THRUST, PILOT, SKY, TAKEOFF_TRACK, TRIM, VISIT_TRACK } from './worlds.ts';
+import { FPS, SIZE, films, pilotProgram, pilotedScene } from './recording.ts';
+import { AILERON, GLIDER_THRUST, PILOT, SKY, TRIM, bake } from './worlds.ts';
 
 const ID = AC[7];
 const DOC = '01JB5989D00000000000000001';
 const TASTE = join(REPO, 'tests', 'acceptance', '5989', 'TASTE.json');
 
+prebuild();
 prebuildShows([[]]);
 
 describe(`${ID} the recording of the takeoff, the banked turn and the character's flight, and the one taste call on it`, () => {
@@ -41,9 +42,11 @@ describe(`${ID} the recording of the takeoff, the banked turn and the character'
     const turnTrack = asTrack(firedByLogic());
     requireMetal();
     const out = dir();
-    const clips = [{ ...takeoffClip(), track: TAKEOFF_TRACK }, { ...turnClip(), track: turnTrack }, { ...visitClip(), track: VISIT_TRACK }];
+    const flights = films().map((f) => ({ ...f, track: f.track ?? turnTrack }));
+    const flown = ask(flights.map((f) => bake(f.made(), f.steps, f.track, [f.body])), undefined, 'the flights the cameras follow');
+    const clips = flights.map((f, i) => ({ ...f, ...f.clip(statesOf(flown[i]!, f.body, f.steps + 1, f.name)) }));
     const readings = readAll(gpu(), out, clips.map((c): JsonObject => ({
-      ...view3d({ doc: writeDoc(out, forGpu(c.doc, `${c.name}-5989`)), files: [], fps: FPS, from: c.from, frames: c.frames, size: SIZE, look: SHOW_LOOK, capture: 'every', targets: ['final'] }),
+      ...view3d({ doc: writeDoc(out, forGpu(c.doc, `${c.name}-5989`)), files: c.meshes.map((m) => asFile(out, m)), fps: FPS, from: c.from, frames: c.frames, size: SIZE, look: SHOW_LOOK, capture: 'every', targets: ['final'] }),
       tracks: { [c.world]: c.track },
     })));
     none(clips.flatMap((c, i) => refusal(readings[i]!, c.name)), 'the check run draws its recordings');
