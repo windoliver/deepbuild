@@ -375,7 +375,11 @@ mod tests {
     fn rows(ruled: &Ruled, seen: (f64, Point)) -> Vec<f64> {
         let drawn = ruling(ruled, PAGE, PAGE, seen);
         let of = |r: Ruling| match r {
-            Ruling::Lines { part, runs, .. } if part == "rules" => runs,
+            Ruling::Lines {
+                part: "rules",
+                runs,
+                ..
+            } => runs,
             _ => Vec::new(),
         };
         (drawn.into_iter().flat_map(of))

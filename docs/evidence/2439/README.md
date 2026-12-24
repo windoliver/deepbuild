@@ -1,0 +1,13 @@
+# #2439 evidence: a look's ruled paper and pencil strokes are drawn
+
+The pictures and the film are on `refs/evidence/2439`; `media.json` lists them. "Before" is main at `0f880034dd`, "after" is this change. Both sides are debug builds of the real app programs (`deep-show`, `deep-gpu`), drawn on Dec 24 from the film in `tests/fixtures/films/strokes-and-paper` and from two pages in the `chalk` and `dark_math` looks. Labels are in a strip outside the frame.
+
+| File | Shows |
+|---|---|
+| `app-window.png` | The notebook film's last frame in the app's window, before and after |
+| `app-window-film.mp4` | The whole film in the app's window, before and after, 10 s |
+| `still.png` | The same frame as a still, before and after |
+| `chalk-window.png` | A `chalk` page in the app's window, before and after |
+| `dark-math-window.png` | A `dark_math` page in the app's window, before and after |
+
+The after pictures show the rules, the margin, the grid and the pencil and chalk strokes. The film shows a stroke that draws itself on keep the part it has already drawn.

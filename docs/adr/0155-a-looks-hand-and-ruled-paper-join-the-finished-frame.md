@@ -1,4 +1,4 @@
-# 0152: A look's hand and ruled paper join the finished frame
+# 0155: A look's hand and ruled paper join the finished frame
 
 Status: accepted (#2439).
 
