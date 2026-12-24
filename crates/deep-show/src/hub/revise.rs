@@ -31,6 +31,7 @@ impl Hub<'_> {
         issues.extend(self.inline_vectors(&mut form));
         self.sandbox.inline_layouts(doc_id, &mut form);
         issues.extend(crate::picks::check(&form));
+        issues.extend(crate::frames::unpainted_issues(doc));
         issues.extend(deep_canvas_marks::find::check(
             &form,
             self.scenario.module_planted.as_deref(),
@@ -69,7 +70,7 @@ impl Hub<'_> {
         let shown = self.prompted(doc_id, &form, t);
         let (op_issues, drawing) = self.probe(shown.as_ref().unwrap_or(&form), t, visible, None);
         for i in op_issues.iter().filter(|i| i.code != "undeclared_read") {
-            issues.push(op_issue(i));
+            issues.push(op_issue(self, i));
         }
         if let Some(drawing) = drawing.filter(|_| op_issues.is_empty()) {
             // #499: a video image item draws its frame at the revision's time.

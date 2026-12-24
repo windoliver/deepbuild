@@ -6,6 +6,7 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { Session } from 'node:inspector';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -91,6 +92,24 @@ test('leaves a child', () => {
     for (const until = Date.now() + 5_000; alive(pid) && Date.now() < until;) await new Promise((resolve) => setTimeout(resolve, 50));
     expect(alive(pid), `the child ${pid} the run left is still running`).toBe(false);
   }, 180_000);
+
+  it('what a check printed leaves memory once the check is over', async () => {
+    const checkout = folder({ 'print.mjs': "console.log('printed');\n" });
+    const printed = async (): Promise<WeakRef<object>> => {
+      const { output } = await runCommandCheck(check(checkout, { spec: { ...VITEST, runner: 'node print.mjs' } }));
+      expect(output.stdout, output.stderr).toBe('printed\n');
+      return new WeakRef(output);
+    };
+    const output = await printed();
+    const inspector = new Session();
+    inspector.connect();
+    for (let collected = 0; collected < 20 && output.deref(); collected++) {
+      await new Promise(setImmediate);
+      inspector.post('HeapProfiler.collectGarbage');
+    }
+    inspector.disconnect();
+    expect(output.deref() === undefined, 'the output is let go').toBe(true);
+  }, 60_000);
 
   it('a test named by the credential alone, no longer than the value, is scrubbed from the attempts and failures', async () => {
     // The runner skips scrubbing texts too short to hold any value: a text exactly as long as the value isn't one.
