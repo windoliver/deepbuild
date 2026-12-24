@@ -91,6 +91,7 @@ pub(super) fn declared(id: &str, params: &Map<String, Value>) -> Result<Declared
             "race",
             "roads",
             "behave",
+            "story",
             "source",
             "live",
         ]
@@ -891,23 +892,16 @@ pub fn check_bound(
     history: &mut History,
     services: &[crate::services::Service],
 ) -> Result<Piece, Refused> {
-    let assets = piece
-        .get("assets")
-        .and_then(Value::as_object)
-        .cloned()
-        .unwrap_or_default();
+    check_in(piece, planted, history, &carried(piece), services)
+}
+
+pub(crate) fn carried(piece: &Value) -> impl Fn(&str) -> Option<Vec<u8>> + '_ {
     // The build's first-party packs' assets come with them (#416).
     let first_party = crate::first_party::assets();
-    check_in(
-        piece,
-        planted,
-        history,
-        &|sha| {
-            B64.decode(assets.get(sha).or(first_party.get(sha))?.as_str()?)
-                .ok()
-        },
-        services,
-    )
+    move |sha| {
+        let held = piece["assets"].get(sha).or(first_party.get(sha))?;
+        B64.decode(held.as_str()?).ok()
+    }
 }
 
 /// [`check`], each asset's bytes read by `stored` (a document's from the evidence store, #544)
