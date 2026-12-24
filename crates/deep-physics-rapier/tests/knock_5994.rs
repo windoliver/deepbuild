@@ -7,6 +7,7 @@ const SKIN: &[u8] = include_bytes!("../../../packages/jobs/import/fixtures/scene
 const STEP_RATE: u32 = 120;
 const FLICKS_PER_STEP: i64 = 705_600_000 / STEP_RATE as i64;
 const CENTRE_OVER_FEET: f64 = 0.91;
+const CENTRE_OVER_SKIN: f64 = CENTRE_OVER_FEET - 0.15;
 const PERSON_Z: f64 = 7.0;
 const CAR_SPEED: f64 = 10.0;
 const FRONT: f64 = 1.5;
@@ -59,7 +60,7 @@ impl Street {
             "transport": {"frame_rate": [STEP_RATE, 1], "span": "1s"},
             "items": {
                 "figure": {"kind": "group@1", "at": {"pos": figure}},
-                "skin": {"kind": "mesh.asset@1", "parent": "figure", "at": {"pos": [0, -CENTRE_OVER_FEET, 0]},
+                "skin": {"kind": "mesh.asset@1", "parent": "figure", "at": {"pos": [0, -CENTRE_OVER_SKIN, 0]},
                          "params": {"sha256": sha, "node": {"scene": 0}}}
             },
             "worlds": {"street": {
@@ -178,10 +179,13 @@ fn a_skin_its_character_body_moves_is_drawn_where_its_ragdoll_is() {
     let last = STEPS as usize;
     let bone = &reply["ragdolls"]["doll"]["bones"]["root"][last];
     let simulated = [12, 13, 14].map(|i| bone[i].as_f64().unwrap());
-    let own = &arrays["street.doll.pose_positions"]["steps"][last - start as usize];
-    let own = vector(&own["values"][0][1][0]);
+    let places = &arrays["street.doll.pose_positions"];
+    let names = places["ragdoll"]["bones"].as_array().unwrap();
+    let root = names.iter().position(|n| n == "root").unwrap();
+    let own = &places["steps"][last - start as usize];
+    let own = vector(&own["values"][0][1][root]);
     let mut drawn = vector(&reply["bodies"]["person"][last]["pos"]);
-    drawn[1] -= CENTRE_OVER_FEET;
+    drawn[1] -= CENTRE_OVER_SKIN;
     let drawn = [0, 1, 2].map(|i| drawn[i] + own[i]);
     let off = apart(drawn, simulated);
     assert!(off < 1e-3, "drawn at {drawn:?}, simulated at {simulated:?}");

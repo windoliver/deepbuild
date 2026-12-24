@@ -122,12 +122,10 @@ impl Rapier {
         if !stands || !chassis.is_enabled() {
             return None;
         }
-        let params = &self.world.integration_parameters;
         let walk = self.planned(wk.body);
         let to = *person.position() * *capsule.position_wrt_parent().unwrap_or(&Pose::IDENTITY);
         let sweep = ShapeCastOptions {
-            max_time_of_impact: params.dt,
-            target_distance: params.prediction_distance(),
+            max_time_of_impact: self.world.integration_parameters.dt,
             ..ShapeCastOptions::default()
         };
         let meets = |h: &ColliderHandle| {
