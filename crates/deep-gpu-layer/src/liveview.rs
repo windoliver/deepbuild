@@ -440,6 +440,8 @@ impl Content {
     }
 }
 
+type DrawnAt = ([u32; 2], u32);
+
 pub struct View {
     pub size: [u32; 2],
     slots: Vec<Box<dyn Handoff>>,
@@ -464,7 +466,7 @@ pub struct View {
     pub history: Option<Live>,
     slot_bytes: Option<u64>,
     planted: Planted3,
-    scene_bytes: Option<(([u32; 2], u32), Option<u64>)>,
+    scene_bytes: Option<(DrawnAt, Option<u64>)>,
     /// How the last frame drawn on its own drew, its rung and internal scale: a still scene drawn
     /// so records nothing more (#421; frame history drops at rest, #173).
     still: Option<(Rung, f64)>,
