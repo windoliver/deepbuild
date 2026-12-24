@@ -24,11 +24,11 @@ Of 192 random scenes of one to three media, each a right final, the match passed
 | a broken cloud under a blue sky | 2.12 | -0.01 |
 | a castle over broken cloud at dusk | 1.22 | -0.02 |
 | a dense fog in a box in the sun, black sky | 2.04 | 0.04 |
-| a fog with noise and a soft edge | 0.78 | -0.01 |
-| a dense fog in a box under a sky | -0.12 | -0.01 |
+| a fog with noise and a soft edge | 0.79 | 0.00 |
+| a dense fog in a box under a sky | -0.11 | 0.01 |
 | a camera inside a fog under a sky | 0.27 | 0.00 |
 | a camera inside a cloud under a sky | -0.16 | 0.00 |
-| a dense smoke under a sky | 0.17 | -0.09 |
+| a dense smoke under a sky | 0.27 | 0.00 |
 | the gallery's Lighthouse, at night | -0.27 | -0.09 |
 | a fog on the ground under an overcast sky, refused | -0.90 | 0.01 |
 | a fog with no end, refused | -11.25 | 0.00 |
