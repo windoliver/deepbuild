@@ -3,24 +3,24 @@ const GLOW_UNDER_FULL_COAT: bool = false;
 const GLOW_DIMMED_WITHOUT_COAT: bool = false;
 const TARGET_GLOW_UNDIMMED: bool = false;
 
-fn coat_passes(coat: f32, n: vec3<f32>, p: vec3<f32>) -> f32 {
+fn coat_keeps(coat: f32, n: vec3<f32>, p: vec3<f32>) -> f32 {
     let toward = dot(select(n, coat_n, coat_bent), view_at(p));
-    return 1.0 - coat * schlick3(vec3<f32>(0.04), toward).x;
+    return coat * schlick3(vec3<f32>(0.04), toward).x;
 }
 
 fn coat_over(s: Surface) -> f32 {
     return select(s.coat, 0.0, hair_on(s.k) || slabs_on(s.k));
 }
 
-fn under_coat(in: MeshOut, n: vec3<f32>, s: Surface, glow: vec3<f32>) -> vec3<f32> {
+fn less_coat(lit: vec3<f32>, in: MeshOut, n: vec3<f32>, s: Surface, glow: vec3<f32>) -> vec3<f32> {
     var coat = coat_over(s);
     if GLOW_DIMMED_WITHOUT_COAT || (GLOW_UNDER_FULL_COAT && coat > 0.0) {
         coat = 1.0;
     }
     if coat <= 0.0 || GLOW_OUTSIDE_COAT {
-        return glow;
+        return lit;
     }
-    return glow * coat_passes(coat, n, in.world);
+    return lit - glow * coat_keeps(coat, n, in.world);
 }
 
 fn target_glow(in: MeshOut, front: bool, g: array<vec4<f32>, 2>, glow: vec3<f32>) -> vec3<f32> {
@@ -33,5 +33,5 @@ fn target_glow(in: MeshOut, front: bool, g: array<vec4<f32>, 2>, glow: vec3<f32>
     if (in.flags & MAPS) != 0u {
         m = mapped(in, geometric, m.s, g);
     }
-    return glow * coat_passes(coat_over(m.s), m.n, in.world);
+    return glow * (1.0 - coat_keeps(coat_over(m.s), m.n, in.world));
 }
