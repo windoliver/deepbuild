@@ -886,7 +886,7 @@ mod tests {
         let bursts = json!({"bursts": [{"t": 1, "count": 2}, {"t": 2, "count": 2}]});
         let still = vec![(0.0, 0.0)];
         let one_step = vec![(0.0, 0.0), (29.0, 0.0), (30.0, 1.0)];
-        let blended = vec![(0.0, 0.0), (30.0, 0.0), (31.0, 1.0)];
+        let blended = vec![(0.0, 0.0), (29.0, 0.0), (30.0, 0.0), (31.0, 1.0)];
         let around_births = vec![
             (0.0, 0.0),
             (59.5, 59.0),
@@ -951,6 +951,21 @@ mod tests {
         for shaped in [[(0, lost), (60, FLAT)], [(0, FLAT), (60, lost)]] {
             let posed = frames_and_heights(&sparks_off_a_sheet(&shaped, a_burst_at_1_s()));
             assert!(posed.iter().all(|(_, height)| *height == 0.0), "{posed:?}");
+        }
+    }
+
+    #[test]
+    fn sparks_leave_a_sheet_that_jumps_or_is_lost_from_where_it_is_until_then() {
+        let jump =
+            json!({"step": 30, "changed": [[0, 4]], "values": [[0, up(3.0)]], "cut": [[0, 4]]});
+        let nowhere = [[None::<f64>; 3]; 4];
+        let loss = json!({"step": 30, "changed": [[0, 4]], "values": [[0, nowhere]]});
+        for (change, after) in [(jump, 3.0), (loss, 0.0)] {
+            let mut doc = sparks_off_a_sheet(&[(0, up(1.0)), (30, FLAT)], json!({"rate": 1}));
+            doc["arrays"]["weaver.sheet"]["linear"] = json!(true);
+            doc["arrays"]["weaver.sheet"]["steps"][1] = change;
+            let posed = [(0.0, 1.0), (29.0, 1.0), (30.0, after), (31.0, after)];
+            assert_eq!(frames_and_heights(&doc), posed);
         }
     }
 
@@ -1110,6 +1125,22 @@ mod tests {
                 "kind": kind, "params": params});
             assert_eq!(surface_in(&scene, &doc).poses, alone.poses, "beside {id}");
         }
+    }
+
+    #[test]
+    fn what_leaves_a_wall_with_a_portal_in_it_leaves_it_wherever_the_portal_looks_out() {
+        let mut doc = sparks_off("hall", a_burst_at_1_s());
+        let alone = surface_of(&doc);
+        doc["items"]["exit"] = doc["items"]["hall"].clone();
+        let view = json!({"map": "eye", "through": "exit#front"});
+        doc["items"]["portal"] = json!({"layer": "main", "kind": "inset@1",
+            "params": {"face": "hall#front", "size": [1, 1], "view": view}});
+        for id in ["exit", "portal"] {
+            doc["items"][id]["id"] = json!(id);
+            doc["items"][id]["name"] = json!(id);
+            doc["items"][id]["order"] = json!(id);
+        }
+        assert_eq!(surface_of(&doc).poses, alone.poses);
     }
 
     #[test]

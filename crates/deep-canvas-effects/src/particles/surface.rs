@@ -251,6 +251,7 @@ pub(super) fn drawn_for(doc: &Value, of: &str) -> BTreeSet<String> {
         if drawn.contains(id) || face.as_ref().is_some_and(|on| drawn.contains(on)) {
             drawn.insert(id.clone());
             drawn.extend(face);
+            drawn.extend(item["params"]["view"]["through"].as_str().map(owner));
         }
     }
     drawn

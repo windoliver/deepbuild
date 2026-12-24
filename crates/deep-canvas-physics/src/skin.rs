@@ -266,7 +266,7 @@ pub fn state(array: &Value, t: i64) -> (usize, i64) {
     let shown = by(k);
     match array["hold"].as_bool() {
         Some(false) if by(k + 1) > shown => (shown, rem),
-        None if array["linear"] == true && k > 0 && by(k - 1) < shown => (shown - 1, rem),
+        None if array["linear"] == true && k > 0 && by(k - 1) < shown => (shown - 1, rem + 1),
         _ => (shown, 0),
     }
 }
