@@ -490,12 +490,13 @@ fn a_glow_leaves_through_the_coat_an_operator_lays_and_bends_by_the_coats_own_no
         1.0,
         &json!({
             "lacquer": {"kind": "gpu.material@1", "params": {
-                "kind": "material", "origin": "composed", "about": "A full coat that leans 80 degrees off the view.",
+                "kind": "material", "origin": "composed", "about": "A glow of 1 under a full coat that leans 80 degrees off the view.",
                 "steps": {"full": {"op": "const@1", "args": {"value": 1, "type": "f32"}},
+                          "lit": {"op": "const@1", "args": {"value": [1, 1, 1], "type": "vec3"}},
                           "leaning": {"op": "const@1", "args": {"value": [x, 0, z], "type": "vec3"}}},
-                "outputs": {"coat": "full", "coat_normal": "leaning"}, "cost": {"ns_per_px": 50},
+                "outputs": {"coat": "full", "coat_normal": "leaning", "emission": "lit"}, "cost": {"ns_per_px": 50},
             }},
-            "glow": {"kind": "material@1", "params": {"base_color": [0, 0, 0, 1], "emission": [1, 1, 1], "coat": 0.5, "op": "lacquer"}},
+            "glow": {"kind": "material@1", "params": {"base_color": [0, 0, 0, 1], "coat": 0.5, "op": "lacquer"}},
             "plate": {"kind": "mark.box@1", "params": {"size": [4, 4, 0.01]}, "at": {"pos": [0, 0, 0]}, "material": "glow"},
         }),
     );
