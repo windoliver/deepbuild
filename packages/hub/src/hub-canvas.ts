@@ -597,6 +597,7 @@ export class HubCanvas {
     const revision = { ...held.revision, rect: by.rect, scale: by.scale, layers: by.layers };
     this.presented.delete(doc);
     this.presented.set(doc, { ...held, revision, atScale: new Map([[Number(by.scale), revision]]) });
+    this.untaken = this.untaken.map((untaken) => (untaken === held.revision ? revision : untaken));
   }
 
   async presentAgain(doc: string): Promise<void> {
