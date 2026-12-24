@@ -33,3 +33,20 @@ it('an approved budget cut before its spend event does not prevent startup after
     expect(await record.read({ after: 0, kinds: ['spend.approved'] }), 'no authority is extended past the asked end').toEqual([]);
   } finally { await record.close(); rmSync(dir, { recursive: true, force: true }); }
 });
+
+it('a paid check that never starts gives its price back to its budget', async () => {
+  const dir = mkdtempSync('/tmp/gate-recovery-');
+  const now = () => Date.UTC(2026, 10, 1);
+  const core = { writer: 'core', actor: 'you', scope: 'you' };
+  const record = await openRecord({ path: join(dir, 'record.db'), now });
+  try {
+    const asks = await openAsks({ record, now, deliver: () => undefined });
+    const ledger = await openLedger({ record, asks, now, price: async () => 4 });
+    const budget = await ledger.approve({ ...core, writer: 'app' }, { scope: { kind: 'issue', ref: 'task:item42' }, cap_usd: 4, ends: now() + 86_400_000 });
+    const runs = { start: async () => { throw Error('no room on this Mac'); } };
+    const judging = new StopJudging({ settings: {}, services: { record, raw: record.raw.bind(record), ledger, now, runs }, events: { connection: () => core } } as unknown as StopJudgingOptions);
+    (judging as unknown as { paidChecks: Map<string, unknown> }).paidChecks.set('claim:1', new Map([['chart-review', { paid: 'model', task: 'task:item42' }]]));
+    await expect(judging.runApproved({ claim: 'claim:1', check: 'chart-review', approved: null, command: 'true', commit: 'a'.repeat(40), cwd: dir })).rejects.toThrow('no room on this Mac');
+    expect(await ledger.budget(budget)).toMatchObject({ reserved_usd: 0, left_usd: 4 });
+  } finally { await record.close(); rmSync(dir, { recursive: true, force: true }); }
+});

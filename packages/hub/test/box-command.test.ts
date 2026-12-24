@@ -39,6 +39,15 @@ it('declining a drafted command runs nothing', async () => {
   expect(ran).toEqual([]);
 });
 
+it('a yes that comes after you kept it as it is still runs the command', async () => {
+  const { box: b, ran } = box([{ name: 'Refresh board', action: 'board.refresh' }]);
+  const said = await b.say('run refresh board');
+  b.delivered(String(said.ask), 'keep');
+  b.delivered(String(said.ask), 'apply');
+  await b.say('learn again');
+  expect(ran).toEqual(['board.refresh']);
+});
+
 it('"run" naming no installed command drafts no command', async () => {
   const { box: b, ran } = box([{ name: 'Refresh board', action: 'board.refresh' }]);
   const said = await b.say('run the tests');

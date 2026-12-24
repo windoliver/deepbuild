@@ -1,0 +1,8 @@
+{
+  "packages/hub/src/questions.ts": [
+    {
+      "find": ["  for (const file of [join(homedir(), '.claude/CLAUDE.md'), join(homedir(), '.codex/AGENTS.md'), ...dirs.flatMap((d) => [join(d, 'CLAUDE.md'), join(d, 'AGENTS.md')])]) {"],
+      "wrong": ["  for (const file of [join(homedir(), '.claude/CLAUDE.md'), join(cwd, 'CLAUDE.md'), join(cwd, 'AGENTS.md')]) {"]
+    }
+  ]
+}
