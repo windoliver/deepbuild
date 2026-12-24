@@ -13,9 +13,9 @@ export interface Scene { name: string; title: string; span: number; fps: number;
 
 const START_LEAN = 1;
 const RAMP_FROM = 60;
-const RAMP_TO_N = 1900;
+const RAMP_TO_N = 1600;
 const RAMP_EVERY = 6;
-const HELD_STEPS = 36;
+const HELD_STEPS = 24;
 const RAMP_STEPS = (RAMP_TO_N / 500) * STEP_RATE;
 const ramp = (): JsonObject[] => [
   ...Array.from({ length: Math.ceil(RAMP_STEPS / RAMP_EVERY) + 1 }, (_, i) => entry(RAMP_FROM + i * RAMP_EVERY, 'drive', { force: Math.min(RAMP_TO_N, (500 * i * RAMP_EVERY) / STEP_RATE) })),

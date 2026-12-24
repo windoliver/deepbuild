@@ -3,11 +3,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { decodePng, encodeApng } from '../../419/helpers.ts';
-import { inconclusive, isObject, sceneBake, useTemp } from '../../251/helpers.ts';
+import { inconclusive, isObject, rotate, sceneBake, useTemp } from '../../251/helpers.ts';
 import { LOOK, cleanBuilds, forGpu, gpu, readPng, sha256 } from '../../524/helpers.ts';
 import { kartStates, vehicleStates, wheelsOf, type Pose } from '../../5985/engine/helpers.ts';
 import { AC, TIMEOUT, arr, ask, driverLaps, lapFailures, leanOf, none, obj, prebuildTheRide, show, type JsonObject } from './helpers.ts';
-import { BIKE, FRONT, STEP_RATE } from './bike.ts';
+import { BIKE, FRONT, REAR, STEP_RATE } from './bike.ts';
 import { FALL, FIRST_FRAME, SCENE_WORLD, SIZE, WHEELIE, bends, isBike, sceneOf, type Scene } from './scenes.ts';
 
 prebuildTheRide();
@@ -23,10 +23,15 @@ const HAPPENS: Record<string, (b: Baked) => string[]> = {
     const inBend = states.filter((s) => (bend === 'top' ? s.pos[2] > 50 : s.pos[2] < -5));
     return inBend.some((s) => Math.abs(leanOf(s.rot)) > 20) ? [] : [`bends: the bike never leans 20° in the ${bend} bend`];
   }),
-  wheelie: ({ vehicles }) => {
-    const lifted = vehicles.map((v, k) => wheelsOf(v, `step ${k}`)[FRONT]!['touching'] === false);
-    const last = lifted.lastIndexOf(true);
-    return lifted.filter(Boolean).length >= STEP_RATE / 4 && last < vehicles.length - 1 ? [] : [`wheelie: its front wheel is off the ground for ${lifted.filter(Boolean).length} steps, the last of them step ${last} of ${vehicles.length - 1}`];
+  wheelie: ({ states, vehicles }) => {
+    const wheels = vehicles.map((v, k) => wheelsOf(v, `step ${k}`));
+    const lifted = wheels.filter((w) => w[FRONT]!['touching'] === false && w[REAR]!['touching'] === true).length;
+    const over = states.findIndex((s) => rotate(s.rot, [0, 1, 0])[1] <= 0);
+    return [
+      ...(lifted >= STEP_RATE / 4 ? [] : [`wheelie: the bike rides on its rear wheel alone for ${lifted} steps, not ${STEP_RATE / 4}`]),
+      ...(over < 0 ? [] : [`wheelie: the bike goes over at step ${over}`]),
+      ...(Object.values(wheels[wheels.length - 1]!).every((w) => w['touching'] === true) ? [] : ['wheelie: the bike doesn\'t end on both its wheels']),
+    ];
   },
   'fall-at-rest': ({ states }) => (Math.abs(leanOf(states[states.length - 1]!.rot)) > 45 ? [] : [`fall-at-rest: the bike ends at a lean of ${leanOf(states[states.length - 1]!.rot)}°, not on its side`]),
 };
@@ -57,7 +62,7 @@ function recordedCall(recordings: Record<string, string>): string {
 }
 
 describe(`${ID} one taste call on a recording of the bike through the oval's bends, the wheelie and the fall at rest`, () => {
-  it(`${ID} the three recordings are the renderer's own frames of the driver's first lap, a wheelie that ends on the front wheel and a fall at rest, and the recorded taste call says they look right`, async () => {
+  it(`${ID} the three recordings are the renderer's own frames of the driver's first lap, a wheelie that ends on both wheels and a fall at rest, and the recorded taste call says they look right`, async () => {
     const laps = await driverLaps('balanced');
     none(lapFailures(laps), 'the driver\'s three laps on the bike');
     const scenes: Scene[] = [bends(laps.world, laps.track), WHEELIE, FALL];

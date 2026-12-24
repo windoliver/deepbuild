@@ -17,7 +17,7 @@ function ask(calls: JsonObject[]): JsonObject[] {
 }
 
 const isVehicle = (body: unknown): boolean => (body as JsonObject)['kind'] === 'vehicle';
-const holdsVehicle = (w: PlainWorld): boolean => Object.values(w.world['bodies'] as JsonObject).some(isVehicle);
+const holdsVehicle = (w: PlainWorld): boolean => Object.values((w.world['bodies'] ?? {}) as JsonObject).some(isVehicle);
 
 const kit = (ask([{ call: 'behavior_fixtures' }])[0]!['fixtures'] as unknown as PlainWorld[])
   .map((f): PlainWorld => ({ name: `kit:${f.name}`, world: f.world, track: f.track ?? [], steps: f.steps }));

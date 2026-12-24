@@ -101,9 +101,9 @@ node tests/acceptance/5986/laps/record-base.ts <that checkout>/target/debug/deep
 ## The taste call
 
 Three recordings, drawn by `deep-gpu` from scenes that `scenes.ts` holds: `bends.apng`, the driver's first 20 s, from
-behind the bike; `wheelie.apng`, a drive raised at 500 N/s to 1,900 N, held 0.3 s and let go; `fall-at-rest.apng`, the bike
-with no stand set at a lean of 1°. The bakes are held to what each is for: a lean past 20° in both bends, a front wheel
-off the ground for 0.25 s or more and back on it at the end, and an end past 45° of lean. No picture judges any other
+behind the bike; `wheelie.apng`, a drive raised at 500 N/s to 1,600 N, held 0.2 s and let go; `fall-at-rest.apng`, the bike
+with no stand set at a lean of 1°. The bakes are held to what each is for: a lean past 20° in both bends, a ride
+of 0.25 s or more on the rear wheel alone that never goes over and ends on both wheels, and an end past 45° of lean. No picture judges any other
 criterion.
 
 The test prints each file and its SHA-256 and keeps them in `DEEPBUILD_EVIDENCE_DIR`, or in `<tmp>/deep-5986-taste`.
@@ -137,8 +137,25 @@ The laps and the drawing need macOS on Apple silicon with a Metal device; the go
 
 ## At the base
 
-`balance` is an unknown field there, so every world of the fixture bike with one is refused. No test here was run, at
-the base or elsewhere: no grant came. A probe outside the repository ran the lap judges on rides made up by formula: a
-bike at −atan(v² ÷ (g R)) in the bends passes, one 0.5° off passes, and one held at 0°, one leaning the wrong way and one
-1.2° off each fail in all six bend passes, naming the bend. The twin with `locks` needs nothing the base lacks and is
-expected to pass there; that too is unrun. The folder type-checks.
+`balance` is an unknown field there, so every world of the fixture bike with one is refused. No test here was run
+under vitest, at the base or elsewhere: no grant came.
+
+On December 24, 2026, a probe outside the repository ran the suite's own code with a stand-in for vitest's `expect`, on a
+built `deep-physics` handed to this job as one whose `crates/deep-physics-rapier` and `crates/deep-canvas-physics` are the
+base's:
+
+- `record-base.ts` recorded 28 worlds, twice alike; the 13 that #5985 recorded too have #5985's hashes. That trial isn't
+  the recorded file.
+- The hash test, against the trial, fails only because the fixture bike's `balance` is an unknown field. With two worlds
+  changed in the trial, one's mass by 1 g and one's last input by 0.001, it names those two. The refusals test fails on
+  all four of its worlds, each refused as `unknown_field`.
+- The bike held up by its `locks`, driven by a port of the driver's rule, laps the oval three times in 52.2 s. The twin's
+  judge fails in all six bend passes at 0.00° against −38.7°, and the ride never leaves the ground.
+- On those laps the seek judge finds nothing wrong with the program (with its demand for `lean` and `roll_rate` taken out),
+  and under the base's planted `checkpoint_drops_steer` it names step 600 and `steer`. Their golden is recorded and
+  verified on this Mac, and the judge of the Linux leg refuses that same-machine replay.
+- The three scenes bake. With no `balance`, the bike falls on its side; with its roll and yaw held by `locks`, the wheelie
+  rises 9.6° and ends on both wheels, and the same drive held 0.5 s longer goes over backwards and fails the check on it.
+
+Not tried: the replica's play and the piece's program in it, the Linux leg, the drawing, and anything that needs `balance`.
+The folder type-checks.
