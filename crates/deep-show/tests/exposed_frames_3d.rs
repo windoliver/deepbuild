@@ -337,7 +337,7 @@ fn a_pop_up_is_blurred_once() {
 
 #[test]
 fn a_loops_second_pass_shows_its_first_shot_again() {
-    let second = 705_600_000;
+    let second = 705_600_000_i64;
     let mut card = page("film");
     let flat = json!({"projection": "orthographic", "target": [160, 90, 0], "view_width": 320});
     card["camera"] = json!("cam");
@@ -457,20 +457,20 @@ fn a_film_names_what_it_leaves_out_of_its_look() {
 
 #[test]
 fn an_hdr_film_is_as_bright_as_its_look_says() {
-    let brightest = |stops: i32| {
+    let brightest = |exposure: i32| {
         let root = Root::new();
         let video = json!({"codec": "hevc", "color": "bt2020_pq", "bit_depth": 10});
         let call = json!({"call": "export", "doc": DOC, "out": root.0.join("film.mp4"), "range": ["0s", "0.125s"], "video": video});
-        let looks = [look("plain", json!({"exposure": stops}))];
+        let looks = [look("plain", json!({"exposure": exposure}))];
         let reply = ask(&root, &looks, sliding(), &[call]).remove(0);
         assert_eq!(reply["outcome"], "exported", "{reply}");
         let light = reply["receipt"]["content_light"]["max_cll"].as_f64();
         light.unwrap_or_else(|| panic!("the brightest pixel: {reply}"))
     };
-    let (bright, brighter) = (brightest(0), brightest(1));
+    let [bright, darker] = [0, 1].map(brightest);
     assert!(
-        (brighter / bright - 2.0).abs() < 0.05,
-        "one stop more is twice the light: {bright} and {brighter} nits"
+        (bright / darker - 2.0).abs() < 0.05,
+        "one EV100 more is half the light: {bright} and {darker} nits"
     );
 }
 
