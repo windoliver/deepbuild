@@ -102,10 +102,11 @@ pub(crate) fn operator_inputs(
     map: &Map<String, Value>,
     logic: Option<&Arrays>,
     t: i64,
+    whole: bool,
 ) -> BTreeMap<String, OpArray> {
     let mut out = BTreeMap::new();
     let operators = entries_in(map.get("items"));
-    for (id, item) in operators.filter(|(_, i)| i["kind"] == "gpu.material@1") {
+    for (id, item) in operators.filter(|(_, i)| whole && i["kind"] == "gpu.material@1") {
         for (name, input) in item["params"]["inputs"].as_object().into_iter().flatten() {
             let from = &input["from"]["array"];
             let form = from["source"].as_str().unwrap_or_default();

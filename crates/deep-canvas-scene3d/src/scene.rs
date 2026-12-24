@@ -2519,9 +2519,7 @@ fn evaluate_one(
         readouts,
         readout_lines,
         texels: BTreeMap::new(),
-        op_arrays: whole
-            .then(|| crate::arrays::operator_inputs(map, outlines.logic, t))
-            .unwrap_or_default(),
+        op_arrays: crate::arrays::operator_inputs(map, outlines.logic, t, whole),
         jitter: [0.0; 2],
         cutaway: None,
         crop: None,
