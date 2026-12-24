@@ -308,9 +308,9 @@
    "kind": "sky@1",
    "params": {
     "top": [
-     0.2,
-     0.38,
-     0.72,
+     0.29,
+     0.44,
+     0.68,
      1
     ],
     "low": [
@@ -392,7 +392,7 @@
    "layer": "main",
    "kind": "mesh.asset@1",
    "params": {
-    "sha256": "6cc3b33af755bd756cf0da4114b0c3f45ee3aa9b6757af629c29a8305ec60a32",
+    "sha256": "e2664a63e84bacae9f655801a52a7a43004a24dc96c88f6dd0db2fa9ecb2ff23",
     "node": 0
    },
    "material": "painted",
@@ -411,7 +411,7 @@
    "layer": "main",
    "kind": "mesh.asset@1",
    "params": {
-    "sha256": "27162f59da783a6e69b60402e2e5e2e071465ee55034150e560880297367daa8",
+    "sha256": "7c95640c0d08ebb4639dd3eac069ed39a7cf12be4e4577c1495788bb7c56d00f",
     "node": 0
    },
    "material": "far_hills",
@@ -936,42 +936,42 @@
    "keys": {
     "k00": {
      "t": "0s",
-     "value": 9.6,
+     "value": 9.4,
      "interp": {
       "auto": {}
      }
     },
     "k01": {
-     "t": "0.45s",
-     "value": 9.1,
+     "t": "0.6s",
+     "value": 9.3,
      "interp": {
       "auto": {}
      }
     },
     "k02": {
      "t": "1.3s",
-     "value": 7.45,
+     "value": 8.1,
      "interp": {
       "auto": {}
      }
     },
     "k03": {
      "t": "2.3s",
-     "value": 5.3,
+     "value": 5.8,
      "interp": {
       "auto": {}
      }
     },
     "k04": {
      "t": "3.3s",
-     "value": 3.1,
+     "value": 3.35,
      "interp": {
       "auto": {}
      }
     },
     "k05": {
      "t": "4s",
-     "value": 1.35,
+     "value": 1.5,
      "interp": {
       "auto": {}
      }
@@ -1067,82 +1067,103 @@
    "keys": {
     "k00": {
      "t": "0s",
-     "value": -0.915406774802427,
+     "value": 26.861393382005435,
      "interp": {
       "auto": {}
      }
     },
     "k01": {
-     "t": "2.4s",
-     "value": -0.2886673802439383,
+     "t": "0.7s",
+     "value": 26.129272813992824,
      "interp": {
       "auto": {}
      }
     },
     "k02": {
-     "t": "4.55s",
-     "value": 0,
+     "t": "1.9s",
+     "value": 2.3531812648355084,
      "interp": {
       "auto": {}
      }
     },
     "k03": {
-     "t": "5.25s",
-     "value": 0.9771859076700271,
+     "t": "2.6s",
+     "value": -0.2886673802439383,
      "interp": {
       "auto": {}
      }
     },
     "k04": {
-     "t": "5.7s",
-     "value": 20.34151440948223,
+     "t": "3.9s",
+     "value": -1.9531812648355085,
      "interp": {
       "auto": {}
      }
     },
     "k05": {
-     "t": "6.3s",
-     "value": 28.493859137295672,
+     "t": "4.55s",
+     "value": -13.999999999999998,
      "interp": {
       "auto": {}
      }
     },
     "k06": {
-     "t": "6.7s",
-     "value": 28.477443063204486,
+     "t": "5.15s",
+     "value": -13.145203758004943,
      "interp": {
       "auto": {}
      }
     },
     "k07": {
-     "t": "8.9s",
-     "value": 28.477443063204486,
+     "t": "5.7s",
+     "value": 18.198053071223097,
      "interp": {
       "auto": {}
      }
     },
     "k08": {
+     "t": "6.3s",
+     "value": 28.499317659751053,
+     "interp": {
+      "auto": {}
+     }
+    },
+    "k09": {
+     "t": "6.7s",
+     "value": 28.491279682415986,
+     "interp": {
+      "auto": {}
+     }
+    },
+    "k10": {
+     "t": "8.9s",
+     "value": 28.491279682415986,
+     "interp": {
+      "auto": {}
+     }
+    },
+    "k11": {
      "t": "9.6s",
      "value": 28.48294315653468,
      "interp": {
       "auto": {}
      }
     },
-    "k09": {
+    "k12": {
      "t": "11.2s",
      "value": 28.48294315653468,
      "interp": {
       "auto": {}
      }
     },
-    "k10": {
+    "k13": {
      "t": "12s",
      "value": 28.074617084341824,
      "interp": {
       "auto": {}
      }
     },
-    "k11": {
+    "k14": {
      "t": "12.6s",
      "value": 27.888132820546556,
      "interp": {
@@ -1157,82 +1178,103 @@
    "keys": {
     "k00": {
      "t": "0s",
-     "value": 1.9,
+     "value": 2.6,
      "interp": {
       "auto": {}
      }
     },
     "k01": {
-     "t": "2.4s",
-     "value": 1.55,
+     "t": "0.7s",
+     "value": 2.6,
      "interp": {
       "auto": {}
      }
     },
     "k02": {
-     "t": "4.55s",
-     "value": 1.25,
+     "t": "1.9s",
+     "value": 1.9,
      "interp": {
       "auto": {}
      }
     },
     "k03": {
-     "t": "5.25s",
-     "value": 1.35,
+     "t": "2.6s",
+     "value": 1.55,
      "interp": {
       "auto": {}
      }
     },
     "k04": {
-     "t": "5.7s",
+     "t": "3.9s",
      "value": 1.4,
      "interp": {
       "auto": {}
      }
     },
     "k05": {
-     "t": "6.3s",
-     "value": 1.44,
+     "t": "4.55s",
+     "value": 1.25,
      "interp": {
       "auto": {}
      }
     },
     "k06": {
-     "t": "6.7s",
-     "value": 1.43,
+     "t": "5.15s",
+     "value": 1.35,
      "interp": {
       "auto": {}
      }
     },
     "k07": {
-     "t": "8.9s",
-     "value": 1.43,
+     "t": "5.7s",
+     "value": 1.4,
      "interp": {
       "auto": {}
      }
     },
     "k08": {
+     "t": "6.3s",
+     "value": 1.47,
+     "interp": {
+      "auto": {}
+     }
+    },
+    "k09": {
+     "t": "6.7s",
+     "value": 1.46,
+     "interp": {
+      "auto": {}
+     }
+    },
+    "k10": {
+     "t": "8.9s",
+     "value": 1.46,
+     "interp": {
+      "auto": {}
+     }
+    },
+    "k11": {
      "t": "9.6s",
      "value": 0.2,
      "interp": {
       "auto": {}
      }
     },
-    "k09": {
+    "k12": {
      "t": "11.2s",
      "value": 0,
      "interp": {
       "auto": {}
      }
     },
-    "k10": {
+    "k13": {
      "t": "12s",
      "value": 1.6,
      "interp": {
       "auto": {}
      }
     },
-    "k11": {
+    "k14": {
      "t": "12.6s",
      "value": 1.7,
      "interp": {
@@ -1247,82 +1289,103 @@
    "keys": {
     "k00": {
      "t": "0s",
-     "value": -18.361626973128068,
+     "value": -0.1765640131187265,
      "interp": {
       "auto": {}
      }
     },
     "k01": {
-     "t": "2.4s",
-     "value": -22.795735464378957,
+     "t": "0.7s",
+     "value": -2.1386260061224043,
      "interp": {
       "auto": {}
      }
     },
     "k02": {
-     "t": "4.55s",
-     "value": -27.58,
+     "t": "1.9s",
+     "value": -21.131793407275076,
      "interp": {
       "auto": {}
      }
     },
     "k03": {
-     "t": "5.25s",
-     "value": -27.56294315653468,
+     "t": "2.6s",
+     "value": -22.89573546437896,
      "interp": {
       "auto": {}
      }
     },
     "k04": {
-     "t": "5.7s",
-     "value": -18.550434372851928,
+     "t": "3.9s",
+     "value": -26.131793407275076,
      "interp": {
       "auto": {}
      }
     },
     "k05": {
-     "t": "6.3s",
-     "value": 1.9363877567340002,
+     "t": "4.55s",
+     "value": -23.828711305964283,
      "interp": {
       "auto": {}
      }
     },
     "k06": {
-     "t": "6.7s",
-     "value": 2.473690190911669,
+     "t": "5.15s",
+     "value": -24.302532600049954,
      "interp": {
       "auto": {}
      }
     },
     "k07": {
-     "t": "8.9s",
-     "value": 2.473690190911669,
+     "t": "5.7s",
+     "value": -20.549244407331386,
      "interp": {
       "auto": {}
      }
     },
     "k08": {
+     "t": "6.3s",
+     "value": 1.5454752883429221,
+     "interp": {
+      "auto": {}
+     }
+    },
+    "k09": {
+     "t": "6.7s",
+     "value": 2.0487572831578915,
+     "interp": {
+      "auto": {}
+     }
+    },
+    "k10": {
+     "t": "8.9s",
+     "value": 2.0487572831578915,
+     "interp": {
+      "auto": {}
+     }
+    },
+    "k11": {
      "t": "9.6s",
      "value": 0.37281409232996987,
      "interp": {
       "auto": {}
      }
     },
-    "k09": {
+    "k12": {
      "t": "11.2s",
      "value": 0.37281409232996987,
      "interp": {
       "auto": {}
      }
     },
-    "k10": {
+    "k13": {
      "t": "12s",
      "value": -3.512148974674051,
      "interp": {
       "auto": {}
      }
     },
-    "k11": {
+    "k14": {
      "t": "12.6s",
      "value": -4.471527342897264,
      "interp": {
@@ -2308,13 +2371,13 @@
  "drivers": {
   "bob": {
    "target": "items/eyes/params/position/1",
-   "expr": "1.62 - 0.021 * (smoothstep(0.05, 0.6, t) * (1 - smoothstep(3.9, 4.6, t)) + 0.55 * smoothstep(5.3, 5.6, t) * (1 - smoothstep(6.0, 6.3, t))) * cos(11.62389 * t)",
+   "expr": "1.62 - 0.021 * (smoothstep(0.5, 1.1, t) * (1 - smoothstep(3.9, 4.6, t)) + 0.55 * smoothstep(5.3, 5.6, t) * (1 - smoothstep(6.0, 6.3, t))) * cos(11.62389 * t)",
    "vars": {
     "t": "time"
    }
   },
   "struck": {
-   "target": "items/target_0/at/rot/2",
+   "target": "items/target_2/at/rot/2",
    "expr": "(t >= 7.75 ? 24 * exp(-0.9 * (t - 7.75)) * sin(6.6 * (t - 7.75)) : 0) + (t >= 8.4 ? 24 * exp(-0.9 * (t - 8.4)) * sin(6.6 * (t - 8.4)) : 0)",
    "vars": {
     "t": "time"
@@ -2322,21 +2385,21 @@
   },
   "sway_x": {
    "target": "items/sway/at/pos/0",
-   "expr": "(1 - 0.86 * smoothstep(6.3, 6.8, t) * (1 - smoothstep(8.9, 9.4, t))) * (0.0085 * (smoothstep(0.05, 0.6, t) * (1 - smoothstep(3.9, 4.6, t)) + 0.55 * smoothstep(5.3, 5.6, t) * (1 - smoothstep(6.0, 6.3, t))) * sin(5.81195 * t) + 0.0016 * sin(0.95 * t))",
+   "expr": "(1 - 0.86 * smoothstep(6.3, 6.8, t) * (1 - smoothstep(8.9, 9.4, t))) * (0.0085 * (smoothstep(0.5, 1.1, t) * (1 - smoothstep(3.9, 4.6, t)) + 0.55 * smoothstep(5.3, 5.6, t) * (1 - smoothstep(6.0, 6.3, t))) * sin(5.81195 * t) + 0.0016 * sin(0.95 * t))",
    "vars": {
     "t": "time"
    }
   },
   "sway_y": {
    "target": "items/sway/at/pos/1",
-   "expr": "(1 - 0.86 * smoothstep(6.3, 6.8, t) * (1 - smoothstep(8.9, 9.4, t))) * (0.0065 * (smoothstep(0.05, 0.6, t) * (1 - smoothstep(3.9, 4.6, t)) + 0.55 * smoothstep(5.3, 5.6, t) * (1 - smoothstep(6.0, 6.3, t))) * cos(11.62389 * t - 0.5) + 0.0022 * sin(1.5 * t))",
+   "expr": "(1 - 0.86 * smoothstep(6.3, 6.8, t) * (1 - smoothstep(8.9, 9.4, t))) * (0.0065 * (smoothstep(0.5, 1.1, t) * (1 - smoothstep(3.9, 4.6, t)) + 0.55 * smoothstep(5.3, 5.6, t) * (1 - smoothstep(6.0, 6.3, t))) * cos(11.62389 * t - 0.5) + 0.0022 * sin(1.5 * t))",
    "vars": {
     "t": "time"
    }
   },
   "sway_roll": {
    "target": "items/sway/at/rot/2",
-   "expr": "(1 - 0.86 * smoothstep(6.3, 6.8, t) * (1 - smoothstep(8.9, 9.4, t))) * 1.5 * (smoothstep(0.05, 0.6, t) * (1 - smoothstep(3.9, 4.6, t)) + 0.55 * smoothstep(5.3, 5.6, t) * (1 - smoothstep(6.0, 6.3, t))) * sin(5.81195 * t - 0.3)",
+   "expr": "(1 - 0.86 * smoothstep(6.3, 6.8, t) * (1 - smoothstep(8.9, 9.4, t))) * 1.5 * (smoothstep(0.5, 1.1, t) * (1 - smoothstep(3.9, 4.6, t)) + 0.55 * smoothstep(5.3, 5.6, t) * (1 - smoothstep(6.0, 6.3, t))) * sin(5.81195 * t - 0.3)",
    "vars": {
     "t": "time"
    }

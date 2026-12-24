@@ -41,10 +41,20 @@ fn look() -> Value {
 }
 
 fn drawn(dir: &Path, name: &str, doc: &Value) -> image::RgbaImage {
+    last_of(dir, name, doc, look(), [0, 1])
+}
+
+fn last_of(
+    dir: &Path,
+    name: &str,
+    doc: &Value,
+    look: Value,
+    [from, frames]: [u32; 2],
+) -> image::RgbaImage {
     let written = dir.join(format!("{name}.json"));
     std::fs::write(&written, doc.to_string()).expect("the document is written");
-    let call = json!({"call": "view3d", "doc": written, "look": look(), "size": SIZE, "fps": 60,
-        "from": 0, "frames": 1, "targets": ["final"]});
+    let call = json!({"call": "view3d", "doc": written, "look": look, "size": SIZE, "fps": 60,
+        "from": from, "frames": frames, "capture": "every", "targets": ["final"]});
     let line = json!({"out": dir, "calls": [call]}).to_string();
     let mut child = Command::new(env!("CARGO_BIN_EXE_deep-gpu"))
         .arg("run")
@@ -55,7 +65,9 @@ fn drawn(dir: &Path, name: &str, doc: &Value) -> image::RgbaImage {
     writeln!(child.stdin.take().expect("stdin"), "{line}").expect("the scenario is written");
     let out = child.wait_with_output().expect("deep-gpu exits");
     let answer: Value = serde_json::from_slice(&out.stdout).expect("one JSON answer");
-    let picture = answer["replies"][0]["frames"][0]["final"].as_str();
+    let picture = answer["replies"][0]["frames"]
+        .as_array()
+        .and_then(|f| f.last()?["final"].as_str());
     let picture = picture.unwrap_or_else(|| panic!("no picture: {answer}"));
     let file = dir.join(format!("{picture}.png"));
     image::open(&file).expect("the frame's PNG").to_rgba8()
@@ -78,7 +90,7 @@ fn a_lens_blurs_what_is_out_of_focus_over_a_ground_grid_and_leaves_a_held_tool_s
     assert!(tile > 200, "{tile} pixels of the far tile's side changed");
     let mut tool = 0;
     for (x, y, p) in sharp.enumerate_pixels().filter(|p| p.0 < 140) {
-        let held = p[0] > 40 && p[0] > p[2] * 2;
+        let held = p[0] > 40 && p[0] / 2 > p[2];
         tool += usize::from(held);
         assert!(
             !held || blurred.get_pixel(x, y) == p,
@@ -86,4 +98,21 @@ fn a_lens_blurs_what_is_out_of_focus_over_a_ground_grid_and_leaves_a_held_tool_s
         );
     }
     assert!(tool > 200, "the tool draws on {tool} pixels");
+}
+
+#[test]
+fn a_held_tool_that_moves_before_a_still_scene_leaves_no_trail_in_a_view_that_settles() {
+    let dir: PathBuf = std::env::temp_dir().join(format!("deep-6000-rest-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("the test's folder");
+    let mut doc = far_tile_past_a_near_tool(false);
+    doc["requires"]["modules"]["motion"] = json!("^1");
+    doc["channels"] = json!({"push": {"target": "items/tool/at/pos/0", "type": "f32", "keys": {
+        "k0": {"t": "0s", "value": -0.08}, "k1": {"t": "1s", "value": 0.4}}}});
+    let mut settles = look();
+    settles["samples"] = json!({"live": 1, "export": 8, "at_rest": "settle"});
+    let played = last_of(&dir, "played", &doc, settles.clone(), [0, 5]);
+    let alone = last_of(&dir, "alone", &doc, settles, [4, 1]);
+    let _ = std::fs::remove_dir_all(&dir);
+    let trail = changed(&played, &alone, 0..SIZE[0]);
+    assert_eq!(trail, 0, "{trail} pixels keep the tool's earlier places");
 }
