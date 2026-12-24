@@ -490,6 +490,8 @@ pub(crate) struct Run {
     match_s: Vec<f64>,
     kept: Vec<Kept>,
     pending: Option<Pending>,
+    media: Value,
+    given: Option<Vec<[f32; 4]>>,
     drawn_without: BTreeMap<&'static str, BTreeSet<String>>,
 }
 
@@ -633,6 +635,8 @@ impl Run {
             match_s: Vec::new(),
             kept: Vec::new(),
             pending: None,
+            media: json!({}),
+            given: app.given_light.take(),
             drawn_without: BTreeMap::new(),
         }))
     }
@@ -738,12 +742,18 @@ impl Run {
     ) -> Result<(), Refusal> {
         let position = self.position;
         self.position += 1;
+        if let (Value::Object(all), Value::Object(own)) =
+            (&mut self.media, crate::medium::media(&scene))
+        {
+            all.extend(own);
+        }
         if self.raster {
             return Ok(());
         }
         self.device_kept(app, n)?;
         let key = self.key(n, &scene);
-        let (cached, light, reference, match_s) = match self.cached(&key) {
+        let given = (self.given.take()).map(|light| (String::new(), Vec::new(), light));
+        let (cached, light, reference, match_s) = match given.or_else(|| self.cached(&key)) {
             Some((hash, matched, light)) => (Some((hash, matched)), Some(light), None, 0.0),
             None => {
                 session3::ask_final(app, None);
@@ -796,6 +806,11 @@ impl Run {
             Some(Failure::Submission(why)) => {
                 let what = format!("a submission of frame {} failed: {why}", p.n);
                 return Err(stopped("gpu_failed", p.n, &what));
+            }
+            Some(Failure::Medium { code, item, cell }) => {
+                let broken = json!({"code": code, "item": item, "cell": cell});
+                self.issues.push(broken.clone());
+                return Err(Refusal(broken));
             }
             None => {}
         }
@@ -931,6 +946,7 @@ impl Run {
             "traced": self.traced,
             "keys": self.keys,
             "timing": {"match": per_frame},
+            "media": self.media,
             "tile": self.tile,
             "longest_submission_ms":
                 (!self.traced.is_empty()).then_some(self.longest_submission_ms),
