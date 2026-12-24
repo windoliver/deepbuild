@@ -1,4 +1,6 @@
 use super::{fitted, held, lacks};
+use crate::show::{CanvasPanel, Presented};
+use deep_canvas::scope::{Planted, Scope};
 use deep_gpu::counted::{Reading, Wgpu};
 use deep_gpu::device::{Backend, Gpu};
 use deep_shell::ui::prelude::*;
@@ -7,10 +9,12 @@ use deep_shell::ui::{
     Pixels, Primitive, Window, WindowBounds, WindowId, WindowOptions,
 };
 use deep_shell::Band;
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
+
+static ONE_PANEL: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 fn scene(more: Value) -> Value {
     let mut doc = json!({"requires": {"modules": {"scene3d": "^1", "motion": "^1"}},
@@ -820,6 +824,7 @@ fn a_heightmap_plate_layer_reads_its_heightmap_from_the_panels_evidence_store() 
         "requires": {"modules": {"scene3d": "^1"}}});
     let sha = "e".repeat(64);
     keep(&sha, doc.to_string().as_bytes());
+    let _alone = super::lock(&ONE_PANEL);
     let _panel = crate::show::CanvasPanel::new(dir.clone());
     let gpu = Gpu::open(Backend::Noop).expect("the noop lane opens a device");
     let mut view = super::SceneView::on(dir.clone(), Some(gpu));
@@ -915,6 +920,7 @@ fn the_view_declares_a_documents_operators_first_and_after_a_revision() {
         "requires": {"modules": {"scene3d": "^1", "effects": "^1"}}});
     let mut operated = plain.clone();
     with_operators(&mut operated);
+    let _alone = super::lock(&ONE_PANEL);
     let _panel = crate::show::CanvasPanel::new(dir.clone());
     let gpu = Gpu::open(Backend::Noop).expect("the noop lane opens a device");
     let mut first = super::SceneView::on(dir.clone(), Some(gpu.clone()));
@@ -1072,21 +1078,24 @@ impl Render for Painted {
     }
 }
 
+fn holding(room: [u32; 2], scale: f32) -> WindowOptions {
+    let side = |i: usize| px(room[i] as f32 / scale);
+    WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(bounds(
+            point(px(0.), px(0.)),
+            size(side(0), side(1)),
+        ))),
+        ..WindowOptions::default()
+    }
+}
+
 fn window_painting(
     cx: &mut App,
     room: [u32; 2],
     scale: f32,
     paint: impl Fn(Bounds<Pixels>, &mut Window, &mut App) + 'static,
 ) -> WindowId {
-    let side = |i: usize| px(room[i] as f32 / scale);
-    let options = WindowOptions {
-        window_bounds: Some(WindowBounds::Windowed(bounds(
-            point(px(0.), px(0.)),
-            size(side(0), side(1)),
-        ))),
-        ..WindowOptions::default()
-    };
-    let window = cx.open_window(options, move |window, cx| {
+    let window = cx.open_window(holding(room, scale), move |window, cx| {
         window.set_scale_factor(scale);
         cx.new(|_| Painted(Rc::new(paint)))
     });
@@ -1226,4 +1235,87 @@ fn an_overlay_painted_in_strips_reads_as_the_whole_picture() {
             assert_eq!(whole != ground, !marks.is_empty(), "{name} is drawn");
         }
     }
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn the_panels_axis_markers_stand_by_the_camera_of_the_frame_it_draws() {
+    const S: i64 = 705_600_000;
+    let _alone = super::lock(&ONE_PANEL);
+    let room = [320, 240];
+    let seen_from = |x: f64, channels: Value| {
+        json!({"size": room, "camera": "cam", "channels": channels,
+            "items": {"cam": {"id": "cam", "kind": "camera@1", "layer": "main", "name": "cam", "order": "a0",
+                "params": {"position": [x, 2, 6], "target": [0, 0, 0], "fov": 40, "user": {"turn": 0.25}}}},
+            "layers": {"main": {"writer": "agent-a", "title": "Main", "order": "a0"}},
+            "requires": {"modules": {"scene3d": "^1", "motion": "^1"}}})
+    };
+    let travel = json!({"x": {"target": "items/cam/params/position/0", "type": "f32",
+        "keys": {"k0": {"t": "0s", "value": 0, "interp": "linear"}, "k1": {"t": "2s", "value": 8, "interp": "linear"}}}});
+    let app = App::start(Dispatcher::test());
+    let cx = &mut *app.borrow_mut();
+    let mut plus_markers = |digit: &str, doc: Value| {
+        let dir =
+            std::env::temp_dir().join(format!("deep-app-6302-{digit}-{}", std::process::id()));
+        let sha = digit.repeat(64);
+        let kept = dir.join(&sha[..2]);
+        std::fs::create_dir_all(&kept).expect("a folder");
+        std::fs::write(kept.join(&sha[2..]), doc.to_string()).expect("the document is kept");
+        let rect = [0.0, 0.0, 320.0, 240.0];
+        let scope = Scope::new(&doc, rect, [1600.0, 900.0], Planted::default());
+        let mut state = (scope.expect("its camera reads")).to_json(&doc, None, &Map::new());
+        state["view"]["playhead"] = json!(S);
+        let presented = Presented::from_json(&json!({"doc": digit, "rev": 1, "rect": rect,
+            "layers": [{"layer": "main", "owner": {"writer": "agent-a"}, "band": "agent", "scene": sha}]}));
+        let panel = cx.new(|cx| {
+            let mut panel = CanvasPanel::new(dir.clone());
+            panel.present(presented.expect("the revision reads"), cx);
+            panel.took(&json!({"state": state}));
+            panel
+        });
+        let window = cx.open_window(holding(room, 1.), |_, _| panel.clone());
+        let id = window.expect("a window").window_id();
+        let start = std::time::Instant::now();
+        let mut drawn = 0;
+        let mut discs = Vec::new();
+        while drawn < 2 {
+            assert_eq!(panel.read(cx).refused(), Vec::<Value>::new());
+            assert!(start.elapsed().as_secs() < 60, "the scene is drawn");
+            cx.update_window(id, |window, _| window.refresh());
+            cx.draw_window(id).expect("a frame");
+            let scene = cx.update_window(id, |window, _| {
+                let accent = crate::chrome::of(window).accent;
+                let paints = window.scene().iter().map(move |p| {
+                    let marks =
+                        matches!(&p.paint, Paint::Quad { background, .. } if *background == accent);
+                    let shows = matches!(p.paint, Paint::Surface { .. });
+                    (shows, marks.then(|| p.bounds.center()))
+                });
+                paints.collect::<Vec<_>>()
+            });
+            let scene = scene.expect("the window is open");
+            drawn += u32::from(scene.iter().any(|(shows, _)| *shows));
+            discs = scene.into_iter().filter_map(|(_, at)| at).collect();
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+        let at = |p: &deep_shell::ui::Point<Pixels>| [f32::from(p.x), f32::from(p.y)];
+        discs.iter().map(at).collect::<Vec<_>>()
+    };
+    let moving = plus_markers("a", seen_from(0.0, travel));
+    let still = plus_markers("b", seen_from(4.0, json!({})));
+    let written = plus_markers("c", seen_from(0.0, json!({})));
+    let apart = |a: &[[f32; 2]], b: &[[f32; 2]]| {
+        let far = a
+            .iter()
+            .zip(b)
+            .map(|(a, b)| (a[0] - b[0]).hypot(a[1] - b[1]));
+        far.fold(0.0, f32::max)
+    };
+    assert_eq!([moving.len(), still.len(), written.len()], [3; 3]);
+    assert!(apart(&still, &written) > 5.0, "{still:?} and {written:?}");
+    assert!(
+        apart(&moving, &still) < 0.1,
+        "a second into its move the camera's markers stand at {moving:?}, a still camera's there at {still:?}"
+    );
 }

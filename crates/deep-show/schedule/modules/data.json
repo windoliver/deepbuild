@@ -8,7 +8,8 @@
         "version": "1.0.0",
         "reads": [
           "self",
-          "t"
+          "t",
+          "refs"
         ],
         "writes": [
           "data.columns",

@@ -361,6 +361,17 @@ struct Geo {
     coat_n: vec3<f32>,
 };
 
+fn coat_keeps(m: Mat, g: Geo, wo: vec3<f32>) -> f32 {
+    if m.spec.w <= 0.0 || m.info.y > 0u || (m.info.x & (M_UNLIT | M_HAIR)) != 0u {
+        return 0.0;
+    }
+    var n = select(-g.ns, g.ns, dot(g.ng, wo) >= 0.0);
+    if USES_COAT_NORMAL && dot(g.coat_n, g.coat_n) > 0.0 {
+        n = g.coat_n;
+    }
+    return m.spec.w * schlick(vec3<f32>(0.04), 1.0, dot(n, wo)).x;
+}
+
 const CREASE_COS: f32 = 0.8660254;
 
 fn crease_off(n: vec3<f32>, face: vec3<f32>) -> bool {
@@ -1103,6 +1114,9 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
             let passes = (row.flags & I_LIT_THROUGH) != 0u;
             if any(m.emit.rgb > vec3<f32>(0.0)) {
                 l += beta * m.emit.rgb;
+                if USES_COAT_GLOW {
+                    l -= beta * m.emit.rgb * coat_keeps(m, g, wo_world);
+                }
             }
             if (m.info.x & M_UNLIT) != 0u {
                 let unlit = select(m.base.rgb, g.tint.rgb, g.tint.w > 0.5);
