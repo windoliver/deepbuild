@@ -1,11 +1,11 @@
 // A Claude Code session idle across a hub restart sends no hook, so the hub doesn't know it: its waiter asks again,
 // and your answer still wakes it through that waiter.
 import { spawnSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { ulid } from '../src/wire.js';
 import { client, hookLine, mcp, recorded, reply, session, waiter, withHub } from './hub.js';
 
@@ -72,5 +72,52 @@ it('holds the stop of a session resumed after it ended, with the answer it misse
     await sleep(500);
     const stop = await hook('Stop', { stop_hook_active: false, last_assistant_message: 'Done.' });
     expect(JSON.stringify(stop)).toContain('North');
+  });
+}, 120_000);
+
+it('words sent to a session idle since before the restart wake it', async () => {
+  const id = '7c4d5e60-1111-4222-8333-44445555aaab';
+  await withHub(async (root, home, hub) => {
+    const { work, transcript } = session(home, id);
+    await reply(join(root, 'hub.sock'), hookLine(ulid(Date.now()), 'SessionStart', { session_id: id, transcript_path: transcript, cwd: work, hook_event_name: 'SessionStart', source: 'startup' }, { ppid: process.pid }));
+    expect(await recorded(root, id, 'session.start', 1)).toBe(1);
+    await hub.restart();
+    const handed = waiter(root, id, work);
+    const app = await client(join(root, 'hub.sock'), readFileSync(join(root, 'app', 'hub.token'), 'utf8').trim(), 'app');
+    await vi.waitFor(() => app('session.note', { session: id, text: 'Also fix the footer', request: 'note-1' }), { timeout: 30_000, interval: 250 });
+    expect(JSON.stringify(await handed)).toContain('Also fix the footer');
+  });
+}, 120_000);
+
+it('words for an idle agent nothing can wake are said to wait for its next prompt', async () => {
+  const id = '7c4d5e60-1111-4222-8333-44445555aaac';
+  await withHub(async (root, home) => {
+    const { payload } = session(home, id);
+    const hook = (event: string, extra: Record<string, unknown>) => reply(join(root, 'hub.sock'), hookLine(ulid(Date.now()), event, payload(event, extra), { ppid: process.pid }));
+    await hook('SessionStart', { source: 'startup' });
+    expect(await recorded(root, id, 'session.start', 1)).toBe(1);
+    const app = await client(join(root, 'hub.sock'), readFileSync(join(root, 'app', 'hub.token'), 'utf8').trim(), 'app');
+    const note = (request: string) => app('session.note', { session: id, text: 'Also fix the footer', request });
+    expect(await note('note-1'), 'while it is idle').toHaveProperty('waits', 'next_prompt');
+    await hook('UserPromptSubmit', { prompt: 'fix the header' });
+    expect(await recorded(root, id, 'user.ask', 1)).toBeGreaterThan(0);
+    expect(await note('note-2'), 'while it works').not.toHaveProperty('waits');
+  });
+}, 120_000);
+
+it.each([['codex', '0.170.0'], ['claude-code', '2.1.999']])('words for %s %s at work, which DeepBuild wakes at no turn end, are said to wait for its next prompt', async (agent, version) => {
+  const id = '7c4d5e60-1111-4222-8333-44445555aaad';
+  await withHub(async (root, home) => {
+    const { work, transcript } = session(home, id);
+    const file = agent === 'codex' ? join(home, '.codex', 'sessions', `rollout-${id}.jsonl`) : transcript;
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, `${JSON.stringify(agent === 'codex' ? { timestamp: new Date().toISOString(), type: 'session_meta', payload: { id, cwd: work, cli_version: version, originator: 'codex_cli_rs' } }
+      : { type: 'user', version, sessionId: id, uuid: id, timestamp: new Date().toISOString(), message: { role: 'user', content: 'Go on.' } })}\n`);
+    const hook = (event: string, extra: Record<string, unknown>) => reply(join(root, 'hub.sock'), hookLine(ulid(Date.now()), event, { session_id: id, transcript_path: file, cwd: work, hook_event_name: event, ...(agent === 'codex' ? { model: 'gpt-reserve', permission_mode: 'default', turn_id: 'turn-1' } : {}), ...extra }, { agent, ppid: process.pid }));
+    await hook('SessionStart', { source: 'startup' });
+    await hook('UserPromptSubmit', { prompt: 'fix the header' });
+    expect(await recorded(root, id, 'user.ask', 1)).toBeGreaterThan(0);
+    const app = await client(join(root, 'hub.sock'), readFileSync(join(root, 'app', 'hub.token'), 'utf8').trim(), 'app');
+    expect(await app('session.note', { session: id, text: 'Also fix the footer', request: 'note-1' })).toHaveProperty('waits', 'next_prompt');
   });
 }, 120_000);

@@ -1,10 +1,10 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import { ulid } from '../src/wire.js';
-import { hookLine, mcp, send, withHub } from './hub.js';
+import { client, hookLine, mcp, send, withHub } from './hub.js';
 
 type Obj = Record<string, any>;
 const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { encoding: 'utf8' }).trim();
@@ -115,6 +115,24 @@ describe('what a tool call tells the agent next', () => {
         expect(asked.note, JSON.stringify(asked)).toMatch(/comes to this session by itself/);
         const status = (await own.call('deep_status', {})).value;
         expect(status.asks, JSON.stringify(status.asks)).toMatchObject([{ ask: asked.ask, question }]);
+      } finally {
+        own.close();
+      }
+    }, ANSWERS_AT_ONCE);
+  }, 120_000);
+
+  it('words the person types with an answer reach the agent that waits on it', async () => {
+    await withHub(async (root, home, hub) => {
+      setUp(root);
+      writeFileSync(join(home, 'confirm'), 'confirmed\n');
+      await hub.restart({ ...ANSWERS_AT_ONCE, DEEP_HUB_TEST_CONFIRM: join(home, 'confirm') });
+      const own = await agentIn(root, home, undefined, {});
+      try {
+        const asked = (await own.call('deep_ask', { kind: 'choice', question: 'Which currency should the receipt show?', options: [{ id: 'eur', label: 'Euro' }, { id: 'usd', label: 'Dollar' }], recommended: null })).value;
+        const cli = await client(join(root, 'hub.sock'), readFileSync(join(root, 'control.token'), 'utf8').trim());
+        await cli('ask.answer', { ask: asked.ask, option: 'eur', words: 'with the sign after the number' });
+        const heard = (await own.call('deep_wait', { ask: asked.ask })).value;
+        expect(heard, JSON.stringify(heard)).toMatchObject({ status: 'answered', answer: 'eur', words: 'with the sign after the number' });
       } finally {
         own.close();
       }
