@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use super::*;
 use crate::scene3d::look::PATCH_IN_HELD;
 use crate::states::{keys_unchanged, taken_for_creates};
@@ -1126,14 +1128,17 @@ impl Hub<'_> {
         // with its 2D items over its 3D frame (#1722).
         let three = deep_canvas_scene3d::scene::has_3d(&doc);
         let fit = !issues.iter().any(|i| i.severity == "error" && !i.carried);
-        let shown = fit.then(|| self.frame_anew(&show.doc, &doc, three, show.t));
+        let shown = fit.then(|| Arc::new(self.frame_anew(&show.doc, &doc, three, show.t)));
         if let Some(shown) = &shown {
             // #499: a video image item draws its frame at the revision's time.
             self.renderer.videos = self.videos_at(shown, show.t, false).1;
             let videos = self.renderer.videos.clone();
             let flat = match three {
                 true => self.items2d(shown, show.t),
-                false => (self.drawn_in(shown, &self.look, show.t, videos)).map(Some),
+                false => {
+                    let shown = Arc::clone(shown);
+                    (self.drawn_in(shown, &self.look, show.t, videos)).map(Some)
+                }
             };
             match flat {
                 Ok(d) => drawn = d,

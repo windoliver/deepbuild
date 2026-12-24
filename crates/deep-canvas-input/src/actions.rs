@@ -371,20 +371,22 @@ pub fn label(
     spec.prompt(index, doc, t, layout, &devices(&spec.id))
 }
 
-pub fn prompted(doc: &Value, t: i64, layout: &Layout, devices: Devices) -> Option<Value> {
-    let items = doc.get("items")?.as_object()?;
-    let drawn: Vec<(&String, String)> = items
-        .iter()
-        .filter_map(|(id, item)| Some((id, label(doc, prompt_of(item)?, t, layout, devices)?)))
-        .collect();
-    if drawn.is_empty() {
-        return None;
+pub fn prompts_at(doc: &Value, t: i64, layout: &Layout, devices: Devices) -> Vec<(String, String)> {
+    let items = doc.get("items").and_then(Value::as_object);
+    items
+        .into_iter()
+        .flatten()
+        .filter_map(|(id, item)| {
+            let text = label(doc, prompt_of(item)?, t, layout, devices)?;
+            Some((id.clone(), text))
+        })
+        .collect()
+}
+
+pub fn write_prompts(doc: &mut Value, prompts: &[(String, String)]) {
+    for (id, text) in prompts {
+        doc["items"][id]["params"]["text"] = json!(text);
     }
-    let mut out = doc.clone();
-    for (id, text) in drawn {
-        out["items"][id]["params"]["text"] = json!(text);
-    }
-    Some(out)
 }
 
 pub type Drawn<'a> = &'a mut dyn FnMut(i64) -> Map<String, Value>;

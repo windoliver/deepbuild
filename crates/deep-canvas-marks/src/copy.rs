@@ -7,7 +7,7 @@
 //! Copy tables: `data.copy[locale][table]: {"<i32>": string | {zero, one, two, few, many,
 //! other}, missing: string = ""}`.
 
-use deep_canvas::columns::{element_at, element_path, element_steps};
+use deep_canvas::columns::{array_of, element_at, element_path, element_steps};
 use deep_canvas::document::{entries_in, Issue};
 use serde_json::{json, Map, Value};
 
@@ -804,8 +804,8 @@ impl Frame<'_> {
     /// an array column folded at t through the core's view, else a data column as written.
     fn numbers(&self, set: &Value, name: &str, n: usize) -> Option<(Vec<f64>, i64, String)> {
         let c = set.pointer("/params/columns")?.get(name)?;
-        if c.get("steps").is_some() {
-            let m = deep_canvas::columns::map(c, self.t, None, false)?;
+        if let Some(array) = array_of(self.doc.get("arrays"), c) {
+            let m = deep_canvas::columns::map(c, array, self.t, None, false)?;
             let form = c["array"].as_str().unwrap_or(name).to_string();
             return Some((m.values, m.step, form));
         }
@@ -916,11 +916,9 @@ pub fn column_missing(doc: &Map<String, Value>, t: Option<i64>, locale: &str) ->
     for (id, set) in items.filter(|(_, i)| has_copy_column(&Value::Null, "", i)) {
         for (name, c) in copy_columns(set) {
             let Ok(l) = column(c) else { continue };
-            let Some(key) = set
-                .pointer("/params/columns")
-                .and_then(|c| c.get(l.key))
-                .filter(|k| k.get("steps").is_some())
-            else {
+            let key = set.pointer("/params/columns").and_then(|c| c.get(l.key));
+            let baked = key.and_then(|k| Some((k, array_of(doc.get("arrays"), k)?)));
+            let Some((key, written)) = baked else {
                 let frame = Frame {
                     doc,
                     t: t.unwrap_or(0),
@@ -950,7 +948,7 @@ pub fn column_missing(doc: &Map<String, Value>, t: Option<i64>, locale: &str) ->
             };
             for row in 0..rows {
                 let mut was = true;
-                for (step, v) in element_steps(key, row) {
+                for (step, v) in element_steps(written, row) {
                     let now = has(v);
                     if !now && was && t.is_none_or(|t| t.div_euclid(every) == step) {
                         let m = Missing {

@@ -13,6 +13,7 @@ use vello_cpu::Pixmap;
 
 use super::{Hub, Planted};
 use crate::frames::{drawing_of, Painted};
+use crate::played::{changed, with_columns};
 use crate::query::evaluated_items;
 use crate::snapshot::{Drawn, Renderer, Unfit};
 
@@ -20,15 +21,19 @@ type Areas = BTreeMap<String, [[f64; 2]; 4]>;
 
 impl<'a> Hub<'a> {
     pub(crate) fn loaded(&self, doc: &Value) -> (Scheduler<'a>, DocSession) {
+        self.loaded_held(&Arc::new(doc.clone()))
+    }
+
+    pub(crate) fn loaded_held(&self, doc: &Arc<Value>) -> (Scheduler<'a>, DocSession) {
         let mut sched = Scheduler::new(&self.startup.sealed, self.options());
         let mut session = self.new_session(doc);
-        session.load(&mut sched, doc);
+        session.load_held(&mut sched, Arc::clone(doc));
         (sched, session)
     }
 
     pub(crate) fn drawn_in(
         &self,
-        shown: &Value,
+        shown: Arc<Value>,
         look: &Look,
         t: i64,
         videos: BTreeMap<String, Arc<Pixmap>>,
@@ -44,8 +49,8 @@ impl<'a> Hub<'a> {
         renderer.prepare_drawing(&self.painted_in(shown, look, t)?, evidence)
     }
 
-    fn painted_in(&self, shown: &Value, look: &Look, t: i64) -> Result<Painted, Unfit> {
-        let shown = crate::played::with_columns(Cow::Borrowed(shown), t, t, None);
+    fn painted_in(&self, shown: Arc<Value>, look: &Look, t: i64) -> Result<Painted, Unfit> {
+        let shown = changed(shown, |form| with_columns(Cow::Borrowed(form), t, t, None));
         let tokens = self.tokens_in(&shown, look);
         let mut opened = self.pictures.opened.borrow_mut();
         let kept = opened.take().filter(|(_, held)| *held.look() == tokens);
@@ -57,12 +62,13 @@ impl<'a> Hub<'a> {
         });
         self.give_outside(&mut session);
         let held = (session.document()).is_some_and(|held| written_alike(held, &shown));
+        let view = default_view(&shown);
         let refused = match held {
             true => Vec::new(),
-            false => session.load(&mut sched, &shown),
+            false => session.load_held(&mut sched, shown),
         };
         let undrawn = [deep_logic::module::STATE];
-        session.frame_leaving(&mut sched, t, &default_view(&shown), &undrawn);
+        session.frame_leaving(&mut sched, t, &view, &undrawn);
         if let Some(painted) = drawing_of(&sched, &session).filter(|p| p.drawing.is_some()) {
             *opened = Some((sched, session));
             return Ok(painted);
@@ -76,7 +82,7 @@ impl<'a> Hub<'a> {
 
     pub(super) fn pictured(
         &self,
-        shown: &Value,
+        shown: Arc<Value>,
         look: &Look,
         t: i64,
     ) -> Option<(Map<String, Value>, Areas)> {

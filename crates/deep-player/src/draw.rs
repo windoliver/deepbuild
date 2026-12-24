@@ -391,13 +391,12 @@ impl Draw {
         clear: &dyn Fn() -> Vec<u8>,
     ) -> Option<Frame> {
         let shown = p.shown();
-        let posed = viewed
-            .map(|pose| {
-                let mut doc = shown.clone().into_owned();
-                deep_canvas_scene3d::follow::posed(&mut doc, pose);
-                (doc, None)
-            })
-            .or_else(|| p.posed(&shown));
+        let mut posed = p.posed(&shown);
+        if let Some(pose) = viewed {
+            let mut doc = posed.map_or_else(|| shown.clone().into_owned(), |(doc, _)| doc);
+            deep_canvas_scene3d::follow::posed(&mut doc, pose);
+            posed = Some((doc, None));
+        }
         let (mut scene, look) = match posed {
             Some((doc, motion)) => self.evaluate(p, &doc, px, motion)?,
             None => self.evaluated(p, &shown, px)?,

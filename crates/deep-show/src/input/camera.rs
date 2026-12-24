@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use deep_canvas::columns::{mapped, Read};
 use deep_canvas::document::entries_in;
-use deep_canvas::scope::Event;
+use deep_canvas::scope::{reset_keys, Event};
 use serde_json::{json, Value};
 
 use super::point;
@@ -92,6 +92,7 @@ impl Hub<'_> {
     pub(crate) fn settle_camera(&mut self, panel: &str, at: i64) {
         self.follow_until(panel, at);
         self.keys_left(panel, at);
+        self.turned_camera(panel, at);
         let gliding = self
             .scopes
             .get(panel)
@@ -311,6 +312,40 @@ impl Hub<'_> {
             self.jump(panel, point, ease, None);
         }
         Some(self.taken(panel, serial, Vec::new()))
+    }
+
+    pub(crate) fn reset_view(&mut self, panel: &str, serial: u64) -> Value {
+        let (now, cut) = (self.now, self.scenario.keys.reduced_motion);
+        let shown = self.panel_document(panel);
+        if let (Some((doc, _)), Some(scope)) = (shown, self.scopes.get_mut(panel)) {
+            scope.scope.reset(&doc, now, cut);
+            scope.camera.settled = now;
+        }
+        self.camera_seen(panel, now);
+        self.taken(panel, serial, Vec::new())
+    }
+
+    pub(crate) fn reset_key(
+        &mut self,
+        panel: &str,
+        event: &Event,
+        up: bool,
+        serial: u64,
+    ) -> Option<Value> {
+        let Event::Key {
+            key,
+            cmd: false,
+            alt: false,
+        } = event
+        else {
+            return None;
+        };
+        let form = self.forms.get(&self.panel_doc(panel)?)?;
+        reset_keys(form).find(|bound| bound == key)?;
+        Some(match up {
+            true => self.taken(panel, serial, Vec::new()),
+            false => self.reset_view(panel, serial),
+        })
     }
 
     pub(crate) fn camera_into(&self, panel: &str, form: &mut Value) {

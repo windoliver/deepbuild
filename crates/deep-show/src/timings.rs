@@ -7,7 +7,7 @@
 
 use std::collections::BTreeMap;
 
-use deep_canvas::columns::{map, Mapped};
+use deep_canvas::columns::{array_of, map, Mapped};
 use deep_canvas::document::entries_in;
 use deep_canvas::schedule::{Scheduler, Session};
 use serde_json::{json, Value};
@@ -45,9 +45,11 @@ pub(crate) fn time_remaps(
     for (set, columns) in after {
         let started = std::time::Instant::now();
         for key in columns.keys() {
-            if let Some(column) = doc.pointer(&format!("/items/{set}/{key}")) {
+            let column = doc.pointer(&format!("/items/{set}/{key}"));
+            let read = column.and_then(|c| Some((c, array_of(doc.get("arrays"), c)?)));
+            if let Some((column, array)) = read {
                 let last = before.get(set).and_then(|m| m.get(key));
-                std::hint::black_box(map(column, t, last, false));
+                std::hint::black_box(map(column, array, t, last, false));
             }
         }
         ms.insert(set.clone(), started.elapsed().as_secs_f64() * 1000.0);

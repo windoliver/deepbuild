@@ -537,12 +537,26 @@ fn probed(
                 .filter(|(name, _)| name.starts_with("WEIGHTS_"))
                 .filter_map(|(_, a)| rows.get(a.as_u64()? as usize))
                 .collect();
+            let sets: Vec<[&Rows; 2]> = (0..)
+                .map_while(|k| {
+                    let set = |name: &str| rows.get(at(&format!("{name}_{k}"))? as usize);
+                    Some([set("JOINTS")?, set("WEIGHTS")?])
+                })
+                .collect();
             for v in 0..n {
+                let slots: Vec<(u32, f64)> = sets
+                    .iter()
+                    .flat_map(|[joints, weights]| joints[v].iter().zip(&weights[v]))
+                    .filter(|(_, w)| **w != 0.0)
+                    .map(|(j, w)| (*j as u32, *w))
+                    .collect();
+                let repeated = slots.len() - skinned::merged(&slots).len();
                 let carried = weights
                     .iter()
                     .flat_map(|set| &set[v])
                     .filter(|w| **w != 0.0)
-                    .count();
+                    .count()
+                    - repeated;
                 counts.max_influences = counts.max_influences.max(carried);
                 if carried > skinned::MAX_INFLUENCES {
                     if let Some(set) = past_first_set(prim, &rows, v) {
@@ -622,7 +636,12 @@ fn probed(
     if !warned.is_empty() {
         report["warnings"] = json!(warned);
     }
-    report["contents"] = json!(contents::admitted(&doc, scene as usize, &roots, &im));
+    report["contents"] = json!(contents::admitted(
+        &doc,
+        scene as usize,
+        (&roots, &im),
+        &rows
+    ));
     report["curve_tangents"] = json!(curve_tangents(&doc, &rows));
     if let (Some((_, e)), Some(dropped)) = (admitted, report["dropped"].as_array_mut()) {
         dropped.push(json!({"input": e}));

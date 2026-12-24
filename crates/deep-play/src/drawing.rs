@@ -767,9 +767,8 @@ fn camera_at(
         return None;
     }
     let camera = fields_of(sched, session, id)?;
-    let mut items = doc.get("items")?.as_object()?.clone();
-    items.insert(id.to_string(), camera);
-    drawn::camera_of(doc.as_object()?, &items)
+    let items = doc.get("items")?.as_object()?;
+    drawn::seen_by(&camera, doc.as_object()?, items)
 }
 
 pub fn plan_of<'a>(program: &'a Program, doc: &Value) -> Option<(&'a Plan, usize)> {

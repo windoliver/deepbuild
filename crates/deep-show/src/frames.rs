@@ -256,11 +256,21 @@ impl<'a> Hub<'a> {
         frames: bool,
         readings: Option<&BTreeMap<String, Value>>,
     ) -> (Vec<OpIssue>, Option<Painted>) {
+        self.probe_held(&Arc::new(doc.clone()), t, frames, readings)
+    }
+
+    pub(crate) fn probe_held(
+        &mut self,
+        doc: &Arc<Value>,
+        t: i64,
+        frames: bool,
+        readings: Option<&BTreeMap<String, Value>>,
+    ) -> (Vec<OpIssue>, Option<Painted>) {
         let mut base = self.new_session(doc);
         if let Some(r) = readings {
             base.set_readings(r.clone());
         }
-        let scratch = base.probe(&mut self.sched, doc, t, frames);
+        let scratch = base.probe_held(&mut self.sched, doc, t, frames);
         let drawing = drawing_of(&self.sched, &scratch);
         (scratch.report.issues, drawing)
     }
@@ -268,7 +278,7 @@ impl<'a> Hub<'a> {
     /// The session's own frame at `t` in its current view, drawn: render-back's snapshot.
     pub fn live_drawn(&mut self, doc: &str, t: i64) -> Option<Drawn> {
         self.load_frame(doc, t);
-        self.renderer.videos = match self.sessions.get(doc)?.document().cloned() {
+        self.renderer.videos = match self.sessions.get(doc)?.document_held() {
             Some(document) => self.videos_at(&document, t, true).1,
             None => Default::default(),
         };
@@ -534,7 +544,7 @@ impl<'a> Hub<'a> {
             .and_then(Value::as_bool)
             .unwrap_or(false);
         let program = crate::film::program_of(&self.sched, evaluated);
-        let document = evaluated.document().cloned();
+        let document = evaluated.document_held();
         let sides = match (&program, &document) {
             (Some(p), Some(d)) => crate::film::sides(p, d, t, reduced),
             _ => None,
@@ -594,7 +604,7 @@ impl<'a> Hub<'a> {
                 .map(crate::film_audit::drawn_texts)
                 .unwrap_or_default();
             if let Some(d) = document
-                .as_ref()
+                .as_deref()
                 .filter(|d| deep_canvas_scene3d::scene::has_3d(d))
             {
                 let planted = self.scenario.module_planted.as_deref();
@@ -611,19 +621,19 @@ impl<'a> Hub<'a> {
                     ),
                 }
             }
-            texts.extend(self.disclosed_texts(document.as_ref(), t));
+            texts.extend(self.disclosed_texts(document.as_deref(), t));
             reply["texts"] = Value::Object(texts);
         }
         // #297: what each entry text draws at t.
         if e.shown {
             let d = drawing.as_ref().and_then(|d| d.drawing.as_deref());
-            let doc = document.as_ref().unwrap_or(&Value::Null);
+            let doc = document.as_deref().unwrap_or(&Value::Null);
             let shown = crate::entries::shown_of(doc, d.map(|d| &d.frame), d.map(|d| &*d.runs));
             reply["shown"] = Value::Object(shown);
         }
         if let (false, Some(doc)) = (
             e.rows.is_empty(),
-            document.as_ref().and_then(Value::as_object),
+            document.as_deref().and_then(Value::as_object),
         ) {
             let planted = self.scenario.module_planted.as_deref();
             let session = self.sessions.get(&e.doc);
@@ -641,7 +651,7 @@ impl<'a> Hub<'a> {
             .map(|h| json!({"of": h.of, "bytes": h.bytes}))
             .collect::<Vec<_>>());
         if let Some(drawing) = drawing {
-            let folded = document.as_ref().filter(|doc| {
+            let folded = document.as_deref().filter(|doc| {
                 crate::geometry::popup::has_spreads(doc)
                     || (sides.is_none() && crate::geometry::popup::draws_3d(doc))
             });
@@ -653,7 +663,11 @@ impl<'a> Hub<'a> {
                     .film_png(&drawing, e.size, sides, doc)
                     .map(|(sha, drawn, size)| (sha, Some(drawn), size)),
                 _ => self
-                    .canonical_png(&drawing, document.as_ref().unwrap_or(&Value::Null), e.size)
+                    .canonical_png(
+                        &drawing,
+                        document.as_deref().unwrap_or(&Value::Null),
+                        e.size,
+                    )
                     .map(|(sha, drawn, size)| (sha, Some(drawn), size)),
             };
             match drawn {
@@ -1018,10 +1032,7 @@ impl<'a> Hub<'a> {
                         Some(hash.clone())
                     }
                     (None, _, Some(d)) => {
-                        let doc = self.sessions[&f.doc]
-                            .document()
-                            .cloned()
-                            .unwrap_or_default();
+                        let doc = self.sessions[&f.doc].document_held().unwrap_or_default();
                         self.canonical_png(d, &doc, None)
                             .ok()
                             .map(|(sha, _, _)| sha)

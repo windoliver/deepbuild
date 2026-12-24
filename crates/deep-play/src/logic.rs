@@ -300,15 +300,19 @@ pub fn inline_logic(
 /// them, from `fogged`.
 #[cfg(feature = "logic")]
 fn gate_fog(doc: &mut serde_json::Map<String, Value>) {
-    let (items, me) = (doc.get("items").cloned(), doc.get("match.me").cloned());
-    let arrays = doc.get("arrays").and_then(Value::as_object).cloned();
-    let (Some(items), Some(arrays)) = (items, arrays) else {
-        return;
-    };
     let Some(Value::Object(lists)) = doc.get_mut("occurrences") else {
         return;
     };
-    let fogged = deep_logic::fog::gate(&items, &arrays, lists, &me.unwrap_or(Value::Null));
+    let mut lists = std::mem::take(lists);
+    let arrays = doc.get("arrays").and_then(Value::as_object);
+    let fogged = match (doc.get("items"), arrays) {
+        (Some(items), Some(arrays)) => {
+            let me = doc.get("match.me").unwrap_or(&Value::Null);
+            deep_logic::fog::gate(items, arrays, &mut lists, me)
+        }
+        _ => serde_json::Map::new(),
+    };
+    doc["occurrences"] = Value::Object(lists);
     if !fogged.is_empty() {
         doc.insert("fogged".into(), Value::Object(fogged));
     }

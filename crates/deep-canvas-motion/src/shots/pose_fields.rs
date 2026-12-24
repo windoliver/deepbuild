@@ -1010,6 +1010,73 @@ impl Plan {
     }
 }
 
+fn camera_writers(doc: &Value, camera: &str) -> Vec<(String, String)> {
+    let own = |section: &str| (format!("/{section}"), format!("items/{camera}"));
+    let mut writers = vec![own("channels"), own("drivers")];
+    let placements = doc.get("placements").and_then(Value::as_object);
+    for placement in placements.into_iter().flat_map(Map::values) {
+        let clip = placement["clip"].as_str().unwrap_or_default();
+        let slots = placement.get("slots").and_then(Value::as_object);
+        for (slot, bound) in slots.into_iter().flatten() {
+            let list = bound.as_array().map(Vec::as_slice);
+            if list
+                .unwrap_or(std::slice::from_ref(bound))
+                .iter()
+                .any(|id| id == camera)
+            {
+                writers.push((format!("/clips/{clip}/channels"), format!("slot:{slot}")));
+            }
+        }
+    }
+    writers
+}
+
+fn pose_field<'a>(writer: &'a Value, owner: &str) -> Option<&'a str> {
+    let field = writer["target"].as_str()?.strip_prefix(owner)?;
+    let field = field.strip_prefix("/params/")?;
+    let named = field.split('/').next()?;
+    POSE_FIELDS.contains(&named).then_some(field)
+}
+
+pub fn moves_camera(doc: &Value) -> bool {
+    let Some(camera) = doc.get("camera").and_then(Value::as_str) else {
+        return false;
+    };
+    let shots = doc.get("shots").and_then(Value::as_object);
+    shots.is_some_and(|shots| !shots.is_empty())
+        || camera_writers(doc, camera).iter().any(|(section, owner)| {
+            let writers = doc.pointer(section).and_then(Value::as_object);
+            let mut writers = writers.into_iter().flat_map(Map::values);
+            writers.any(|w| pose_field(w, owner).is_some())
+        })
+}
+
+pub fn camera_at(doc: &Value, t: i64, program: &Program) -> Option<Map<String, Value>> {
+    if !moves_camera(doc) {
+        return None;
+    }
+    let mut state = program.state();
+    program.evaluate(t, Validity::Full, &mut state);
+    let posed = posed_at(doc, t, program, &state);
+    let doc = posed.as_ref().unwrap_or(doc);
+    let id = doc["camera"].as_str()?;
+    let item = doc.pointer(&format!("/items/{id}"))?.clone();
+    let items = Map::from_iter([(id.to_string(), item)]);
+    let camera = crate::wire::evaluated(items, program, &state).remove(id)?;
+    camera["params"].as_object().cloned()
+}
+
+pub fn release_camera(doc: &mut Value, camera: &str) {
+    for (section, owner) in camera_writers(doc, camera) {
+        let writers = doc.pointer_mut(&section).and_then(Value::as_object_mut);
+        for writer in writers.into_iter().flat_map(Map::values_mut) {
+            if let Some(field) = pose_field(writer, &owner) {
+                writer["target"] = json!(format!("{owner}/params/authored/{field}"));
+            }
+        }
+    }
+}
+
 pub fn posed(doc: &Value, t: i64) -> Option<Value> {
     posed_in(doc, t, t)
 }

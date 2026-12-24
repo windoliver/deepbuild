@@ -553,10 +553,12 @@ impl<'a> View<'a> {
             .flatten()
     }
 
-    pub fn last_since_load(&self, own: &str) -> Option<Val> {
-        let ran = self.retained::<bool>();
-        self.retain(true);
-        self.last(own).filter(|_| ran)
+    pub fn last_of_same_arrays(&self, own: &str) -> Option<Val> {
+        let ran = self.node.last_run;
+        let item = self.node.item.map(|i| &self.l.items[i]);
+        let same = self.session.arrays_at <= ran
+            && item.is_none_or(|i| i.changed_at.iter().all(|e| *e <= ran));
+        self.last(own).filter(|_| same)
     }
 
     /// `parent`: on the item's parent, what this operator wrote there to `own`, one of its

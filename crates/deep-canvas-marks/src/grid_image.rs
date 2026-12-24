@@ -10,7 +10,7 @@
 //! The rebuild here is the CPU's; the GPU layer's shader computes the same sums in the same f32
 //! order, so the two agree within one 8-bit level.
 
-use deep_canvas::columns::{excursions_by, mapped, source, Mapped, Read};
+use deep_canvas::columns::{begun_at, excursions_by, mapped, source, Mapped, Read};
 use deep_canvas::document::{entries_in, Issue};
 use deep_canvas::registry::lists::SealedEntry;
 use deep_canvas::registry::Registrar;
@@ -244,10 +244,9 @@ pub fn raised_at(form: &Value, t: i64) -> Vec<Issue> {
         let Some(a) = form["arrays"].get(s.array) else {
             continue;
         };
-        let k = t.div_euclid(a["every"].as_i64().unwrap_or(1).max(1));
         let blank = |e: &[f64]| (s.class(e[0]) == OUT).then_some(e[0]);
-        let begun = excursions_by(a, blank).into_iter();
-        out.extend(begun.filter(|e| e.0 == k).map(|e| out_of_range(id, &s, e)));
+        let begun = begun_at(a, t, blank).into_iter();
+        out.extend(begun.map(|e| out_of_range(id, &s, e)));
     }
     out
 }
@@ -306,7 +305,7 @@ pub(crate) fn register(r: &mut Registrar) {
 fn op(v: &mut View<'_>) -> Result<(), OpError> {
     let t = v.t()?;
     let item = v.item()?;
-    let last = v.last_since_load("data.grid_mapped");
+    let last = v.last_of_same_arrays("data.grid_mapped");
     let last = last.as_ref().and_then(|l| l.as_typed::<Mapped>());
     let planted = v.planted();
     let doc = v.document()?;

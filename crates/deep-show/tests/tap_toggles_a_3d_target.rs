@@ -5,8 +5,8 @@ use serde_json::{json, Value};
 const DOC: &str = "01JC0687T00000000000000001";
 const F: i64 = 705_600_000;
 
-fn replies(calls: Vec<Value>) -> Vec<Value> {
-    let store = common::Store::new("0687-tap");
+fn replies(name: &str, calls: Vec<Value>) -> Vec<Value> {
+    let store = common::Store::new(&format!("0687-{name}"));
     common::replies(&json!({
         "evidence": store.0,
         "sessions": {"s": {"thread": "t", "name": "A", "process": {"pid": 4100, "start": 1000}}},
@@ -33,7 +33,7 @@ fn a_tap_on_a_toggle_s_3d_target_turns_it_over_each_time() {
         calls.push(input("down", t));
         calls.push(input("up", t + F / 20));
     }
-    let r = replies(calls);
+    let r = replies("tap", calls);
     assert_eq!(r[0]["outcome"], "presented", "{}", r[0]);
     let values: Vec<Value> = r[2..]
         .iter()
@@ -45,5 +45,36 @@ fn a_tap_on_a_toggle_s_3d_target_turns_it_over_each_time() {
         values,
         vec![json!(true), json!(false)],
         "two taps on the lamp turn the toggle on, then off"
+    );
+}
+
+#[test]
+fn enter_on_an_axis_marker_faces_that_axis_from_where_a_moved_camera_stands() {
+    let mut doc = common::lamp([800, 450]);
+    doc["controls"] = json!({});
+    doc["items"]["cam"]["params"] = json!({"projection": "perspective", "position": [0, 2, 6],
+        "target": [0, 0, 0], "fov": 40, "user": {"turn": 0.25}});
+    doc["channels"] = json!({"x": {"target": "items/cam/params/position/0", "type": "f32",
+        "keys": {"k0": {"t": "0s", "value": 0, "interp": "linear"},
+                 "k1": {"t": "1s", "value": 8, "interp": "linear"}}}});
+    let key = |code: &str, at: i64| {
+        json!({"call": "input", "panel": "main", "at": at,
+            "event": {"type": "key", "code": code, "key": code, "phase": "down"}})
+    };
+    let calls = vec![
+        json!({"call": "deep_show", "session": "s", "doc": DOC, "document": doc, "include": ["issues"], "at": 1}),
+        key("Tab", 2 * F),
+        key("Enter", 3 * F),
+        json!({"call": "scope", "panel": "main", "at": 4 * F}),
+    ];
+    let r = replies("marker", calls);
+    assert_eq!(r[0]["outcome"], "presented", "{}", r[0]);
+    assert_eq!(r[1]["state"]["focus"], "canvas.axes/+x", "{}", r[1]);
+    let camera = &r[3]["state"]["camera"];
+    let read = |field: &str| camera[field].as_f64().expect("a number");
+    let (azimuth, elevation) = (read("azimuth"), read("elevation"));
+    assert!(
+        (azimuth - 90.0).abs() < 1e-6 && elevation.abs() < 1e-6,
+        "a second after Enter on +X the view stands at {azimuth}, {elevation} degrees"
     );
 }

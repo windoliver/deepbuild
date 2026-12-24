@@ -382,7 +382,8 @@ impl Hub<'_> {
         }
         let named = self.look_of(doc);
         let look = named.as_ref().unwrap_or(&self.look);
-        match self.drawn_in(doc, look, t, self.renderer.videos.clone()) {
+        let shown = Arc::new(doc.clone());
+        match self.drawn_in(shown, look, t, self.renderer.videos.clone()) {
             Err(u) if u.code == "no_drawing" => Ok(None),
             drawn => drawn.map(Some),
         }

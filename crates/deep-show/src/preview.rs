@@ -31,7 +31,7 @@ impl Hub<'_> {
     /// Writes the preview arrays a live frame of `doc` in `panel` at `t` draws into `form`, and
     /// reads its columns again so its readers draw them.
     pub(crate) fn preview_into(&mut self, doc: &str, panel: &str, t: i64, form: &mut Value) {
-        let Some(base) = self.forms.get(doc).cloned().filter(previews) else {
+        let Some(base) = (self.forms.get(doc).cloned()).filter(|form| previews(form)) else {
             return;
         };
         let track = self.track_read(doc);

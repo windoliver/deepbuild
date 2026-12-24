@@ -748,7 +748,7 @@ pub struct Hub<'a> {
     /// #504: each document's one input track (Input track), and the form its session loaded at
     /// its last `deep_show`, before the track and the session's picks (crate::played).
     pub tracks: BTreeMap<String, deep_canvas_input::track::Track>,
-    pub forms: BTreeMap<String, Value>,
+    pub forms: BTreeMap<String, Arc<Value>>,
     pub(crate) loads: BTreeMap<String, bool>,
     pub sessions: BTreeMap<String, DocSession>,
     /// #1250: each piece's live play as the app keeps it for clips, and each panel's cards.

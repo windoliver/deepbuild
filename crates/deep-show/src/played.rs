@@ -10,14 +10,16 @@
 
 use std::borrow::Cow;
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use deep_canvas::document::variants::{self, class_of};
-use deep_canvas::schedule::{Scheduler, Session as DocSession};
+use deep_canvas::schedule::{with_whole_zeros, Scheduler, Session as DocSession};
+use deep_canvas_input::actions::write_prompts;
 use deep_canvas_input::track::{Entry, Writer};
 use deep_canvas_motion::arrange::Arranged;
 use serde_json::{json, Value};
 
-use crate::hub::Hub;
+use crate::hub::{presented::with_slots, Hub};
 
 /// Whether `form` reads `entry`: an entry on a control it no longer has, or naming an option it no
 /// longer offers, stays on the track and is left out of the form, so a revision that renames a
@@ -59,6 +61,17 @@ fn through<'d>(
     }
 }
 
+pub(crate) fn changed(
+    form: Arc<Value>,
+    step: impl for<'f> Fn(&'f Value) -> Cow<'f, Value>,
+) -> Arc<Value> {
+    let changed = match step(&form) {
+        Cow::Owned(changed) => Some(changed),
+        Cow::Borrowed(_) => None,
+    };
+    changed.map_or(form, Arc::new)
+}
+
 /// What a frame at `t` draws of the played form: each variant set's pick and each toggle's value
 /// at `t` applied, the toggle's where it binds, or the form itself when it has neither.
 pub(crate) fn at(form: &Value, t: i64) -> Cow<'_, Value> {
@@ -77,7 +90,28 @@ pub(crate) fn at(form: &Value, t: i64) -> Cow<'_, Value> {
 /// recompiles the items it changes once, on the frame it starts (Variant: an incremental
 /// recompile of the affected items on a switch), and a frame with the same picks loads nothing.
 pub(crate) fn load_at(sched: &mut Scheduler<'_>, session: &mut DocSession, form: &Value, t: i64) {
-    load_columns(sched, session, form, t, t, None);
+    let picks = form.get("variants").is_some() || binds_toggles(form);
+    match arrays_lent(form).filter(|_| picks) {
+        Some(arrays) => {
+            let bare = without_arrays(form);
+            load_columns(sched, session, &bare, Some(arrays), t, t, None);
+        }
+        None => load_columns(sched, session, form, None, t, t, None),
+    }
+}
+
+fn arrays_lent(form: &Value) -> Option<&Value> {
+    let reads = bakes_on_track(form) || writes_columns(form);
+    form.get("arrays").filter(|_| !reads)
+}
+
+fn without_arrays(form: &Value) -> Value {
+    let members = form.as_object().into_iter().flatten();
+    let kept = members.map(|(k, v)| {
+        let v = if k == "arrays" { &Value::Null } else { v };
+        (k.clone(), v.clone())
+    });
+    Value::Object(kept.collect())
 }
 
 #[derive(Default)]
@@ -120,6 +154,7 @@ fn load_columns(
     sched: &mut Scheduler<'_>,
     session: &mut DocSession,
     form: &Value,
+    lent: Option<&Value>,
     t: i64,
     columns: i64,
     drawn: Option<&mut deep_canvas_physics::plot::Drawn>,
@@ -128,9 +163,7 @@ fn load_columns(
         return;
     }
     let shown = with_columns(at(form, t), t, columns, drawn);
-    if session.document() != Some(shown.as_ref()) {
-        session.load(sched, shown.as_ref());
-    }
+    load_changed(sched, session, shown.as_ref(), lent);
 }
 
 pub(crate) fn with_columns<'f>(
@@ -146,6 +179,34 @@ pub(crate) fn with_columns<'f>(
         deep_canvas_scene3d::logic_mesh::write_skins(shown.to_mut(), None, t);
     }
     shown
+}
+
+fn load_changed(
+    sched: &mut Scheduler<'_>,
+    session: &mut DocSession,
+    shown: &Value,
+    lent: Option<&Value>,
+) {
+    let Some(arrays) = lent else {
+        let alike = |held: &Value| std::ptr::eq(held, shown) || held == shown;
+        if !session.document().is_some_and(alike) {
+            session.load(sched, shown);
+        }
+        return;
+    };
+    if !(session.document()).is_some_and(|held| alike_but_arrays(held, shown)) {
+        let mut whole = shown.clone();
+        whole["arrays"] = arrays.clone();
+        session.load_held(sched, Arc::new(whole));
+    }
+}
+
+fn alike_but_arrays(a: &Value, b: &Value) -> bool {
+    let (Some(a), Some(b)) = (a.as_object(), b.as_object()) else {
+        return false;
+    };
+    let alike = |(k, v): (&String, &Value)| b.get(k).is_some_and(|w| k == "arrays" || v == w);
+    a.len() == b.len() && a.iter().all(alike)
 }
 
 impl Hub<'_> {
@@ -221,7 +282,8 @@ impl Hub<'_> {
             .session_state
             .get(doc)
             .and_then(|s| s.get("view"))
-            .and_then(Value::as_object);
+            .and_then(Value::as_object)
+            .filter(|view| !view.is_empty());
         let controls = view.and_then(|_| form.to_mut().get_mut("controls")?.as_object_mut());
         if let (Some(view), Some(controls)) = (view, controls) {
             for (id, c) in controls.iter_mut() {
@@ -254,16 +316,52 @@ impl Hub<'_> {
         Some(self.played(doc, self.forms.get(doc)?).into_owned())
     }
 
-    pub(crate) fn held_form(&self, doc: &str, rev: u64) -> Option<&Value> {
+    pub(crate) fn held_form(&self, doc: &str, rev: u64) -> Option<&Arc<Value>> {
         let current = self.rev_at(doc, i64::MAX) == Some(rev);
         self.forms.get(doc).filter(|_| current)
     }
 
-    pub(crate) fn played_revision(&self, doc: &str, rev: u64, document: &Value) -> Value {
+    fn checked(&self, doc: &str, rev: u64, document: &Value) -> Arc<Value> {
         match self.held_form(doc, rev) {
-            Some(held) => self.played(doc, held).into_owned(),
-            None => (self.played(doc, &self.own_form(doc, document))).into_owned(),
+            Some(held) => Arc::clone(held),
+            None => Arc::new(self.own_form(doc, document)),
         }
+    }
+
+    pub(crate) fn played_revision(&self, doc: &str, rev: u64, document: &Value) -> Arc<Value> {
+        let form = self.checked(doc, rev, document);
+        changed(form, |form| self.played(doc, form))
+    }
+
+    pub(crate) fn still(
+        &self,
+        doc: &str,
+        (rev, document): (u64, &Value),
+        slots: Option<&Value>,
+        t: Option<i64>,
+    ) -> (Arc<Value>, i64) {
+        let form = self.checked(doc, rev, document);
+        let lent = arrays_lent(&form);
+        let bare = lent.map(|_| without_arrays(&form));
+        let played = self.played(doc, bare.as_ref().unwrap_or(&form));
+        let played = through(played, |form| with_slots(form, slots));
+        let t = t.unwrap_or_else(|| self.still_time(doc, &played));
+        let shown = through(played, |form| at(form, t));
+        let alike = |held: &Arc<Value>| match lent {
+            Some(_) => alike_but_arrays(held, &shown),
+            None => **held == *shown,
+        };
+        let session = self.held_form(doc, rev).and(self.sessions.get(doc));
+        let live = session.and_then(DocSession::document_held);
+        let mut held = [Some(Arc::clone(&form)), live].into_iter().flatten();
+        let shown = held.find(alike).unwrap_or_else(|| {
+            let mut shown = shown.into_owned();
+            if let Some(arrays) = lent {
+                shown["arrays"] = arrays.clone();
+            }
+            Arc::new(shown)
+        });
+        (shown, t)
     }
 
     pub(crate) fn frame_anew(&self, doc: &str, document: &Value, three: bool, t: i64) -> Value {
@@ -290,20 +388,25 @@ impl Hub<'_> {
         form
     }
 
-    pub(crate) fn put_form(&mut self, doc: &str, form: Value) -> Option<Value> {
+    fn played_held(&self, doc: &str) -> Option<Arc<Value>> {
+        let stored = Arc::clone(self.forms.get(doc)?);
+        Some(changed(stored, |form| self.played(doc, form)))
+    }
+
+    pub(crate) fn put_form(&mut self, doc: &str, form: Arc<Value>) -> Option<Arc<Value>> {
         self.loads.remove(doc);
-        self.forms.insert(doc.to_string(), form)
+        self.forms.insert(doc.to_string(), with_whole_zeros(form))
     }
 
     /// Before a frame of `doc` at `t`: the session holds what that frame draws.
     pub(crate) fn load_frame(&mut self, doc: &str, t: i64) {
-        let Some(stored) = self.forms.get(doc) else {
+        let Some(stored) = self.forms.get(doc).cloned() else {
             return;
         };
         let loads = match self.loads.get(doc) {
             Some(loads) => *loads,
             None => {
-                let loads = frame_loads(stored);
+                let loads = frame_loads(&stored);
                 self.loads.insert(doc.to_string(), loads);
                 loads
             }
@@ -311,21 +414,23 @@ impl Hub<'_> {
         if !loads {
             return;
         }
-        let Some(form) = self.played_form(doc) else {
-            return;
-        };
+        let prompts = self.prompts_at(doc, &stored, t);
+        let lent = arrays_lent(&stored);
+        let bare = lent.map(|_| without_arrays(&stored));
+        let mut form = self.played(doc, bare.as_ref().unwrap_or(&stored));
+        if !prompts.is_empty() {
+            write_prompts(form.to_mut(), &prompts);
+        }
         let previous = self.planted(crate::hub::Planted::Physics(
             crate::physics::Planted::PreviousColumns,
         ));
-        let shown = self.prompted(doc, &form, t);
         let drawn = series_drawn(self.physics_planted(), &mut self.shown_before, doc);
         if let Some(session) = self.sessions.get_mut(doc) {
-            if let Some(shown) = shown.as_ref().filter(|s| session.document() != Some(*s)) {
-                session.load(&mut self.sched, shown);
+            if !prompts.is_empty() {
+                load_changed(&mut self.sched, session, &form, lent);
             }
             let columns = if previous { session.t() } else { t };
-            let form = shown.as_ref().unwrap_or(&form);
-            load_columns(&mut self.sched, session, form, t, columns, drawn);
+            load_columns(&mut self.sched, session, &form, lent, t, columns, drawn);
         }
     }
 
@@ -352,7 +457,7 @@ impl Hub<'_> {
                 session.load(&mut self.sched, &form);
             }
             let columns = if previous { session.t() } else { t };
-            load_columns(&mut self.sched, session, &form, t, columns, drawn);
+            load_columns(&mut self.sched, session, &form, None, t, columns, drawn);
         }
     }
 
@@ -385,7 +490,7 @@ impl Hub<'_> {
         serial: u64,
     ) -> Result<Option<Value>, Value> {
         let appended = self.enter_quiet(doc, control, value, t, serial)?;
-        let derives = self.forms.get(doc).is_some_and(bakes_on_track);
+        let derives = (self.forms.get(doc)).is_some_and(|form| bakes_on_track(form));
         if !(appended.is_some() && derives && self.rebake(doc, t)) {
             self.replay(doc, t);
         }
@@ -491,14 +596,14 @@ impl Hub<'_> {
     /// The document's session reloaded from its played form, then shown at `t`.
     pub(crate) fn replay(&mut self, doc: &str, t: i64) {
         self.bake_for_actions(doc);
-        let Some(form) = self.played_form(doc) else {
+        let Some(form) = self.played_held(doc) else {
             return;
         };
-        let form = self.prompted(doc, &form, t).unwrap_or(form);
+        let form = self.prompted(doc, &form, t).map_or(form, Arc::new);
         let drawn = series_drawn(self.physics_planted(), &mut self.shown_before, doc);
         if let Some(session) = self.sessions.get_mut(doc) {
-            session.load(&mut self.sched, &form);
-            load_columns(&mut self.sched, session, &form, t, t, drawn);
+            session.load_held(&mut self.sched, Arc::clone(&form));
+            load_columns(&mut self.sched, session, &form, None, t, t, drawn);
         }
     }
 }
@@ -538,6 +643,33 @@ mod tests {
         assert_eq!(fill(2 * S), "g");
         assert_eq!(fill(4 * S), "b");
         assert_eq!(fill(6 * S), "r");
+    }
+
+    #[test]
+    fn a_pick_loads_with_the_arrays_and_a_frame_that_picks_nothing_new_loads_nothing() {
+        let startup = crate::tests::startup_of(deep_canvas::registry::core());
+        let input = json!({"evidence": std::env::temp_dir(), "sessions": {}, "processes": [],
+                           "panels": {}, "docs": {}, "calls": []});
+        let scenario = crate::scenario(input.as_object().expect("an object")).expect("a scenario");
+        let mut hub = Hub::new(&scenario, &startup);
+        let arrays = json!({"road.speed": {"type": "f64", "count": 1, "every": 10,
+            "steps": [{"step": 0, "values": [[0, [4.5]]]}]}});
+        let mut stored = form();
+        stored["arrays"] = arrays.clone();
+        hub.make_current("piece", stored.clone(), 0);
+        hub.enter_quiet("piece", "pick", json!("green"), 2, 1)
+            .expect("the pick enters");
+        let mut held = |t: i64| {
+            hub.load_frame("piece", t);
+            assert_eq!(*hub.forms["piece"], stored, "the stored form after {t}");
+            let held = hub.sessions["piece"].document_held().expect("a document");
+            assert_eq!(held["arrays"], arrays, "the arrays the frame at {t} reads");
+            held
+        };
+        let (first, second, picked, after) = (held(0), held(1), held(2), held(3));
+        let fill = |held: &Value| held["items"]["case"]["params"]["fill"].clone();
+        assert_eq!([fill(&first), fill(&picked)], ["r", "g"]);
+        assert!(Arc::ptr_eq(&first, &second) && Arc::ptr_eq(&picked, &after));
     }
 
     #[test]

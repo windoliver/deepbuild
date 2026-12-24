@@ -1,11 +1,12 @@
 use std::borrow::Cow;
 
-use deep_canvas::camera::three;
+use deep_canvas::camera::{three, Pose};
 use deep_canvas::document::hidden;
 use deep_canvas::scope::follow::{Distance, Settings};
 use deep_canvas::scope::Event;
 use deep_canvas_motion::eval::{written_with, Validity};
 use deep_canvas_motion::program::Program;
+use deep_canvas_motion::shots::{camera_at, moves_camera};
 use deep_canvas_scene3d::follow::{meshes, nearest, sighted, step, Bounds};
 use deep_canvas_scene3d::scene::has_3d;
 use serde_json::{json, Map, Value};
@@ -54,21 +55,42 @@ impl Hub<'_> {
     }
 
     pub(crate) fn shot_camera(&mut self, panel: &str, doc: &str, t: i64) -> Result<(), Value> {
-        let Some(form) = self.forms.get(doc) else {
+        let form = self.forms.get(doc).filter(|form| moves_camera(form));
+        let Some(form) = form.cloned() else {
             return Ok(());
         };
-        let posed = crate::film::posed(&self.played(doc, form), t);
-        let params = posed.as_ref().and_then(|p| {
-            let id = p["camera"].as_str()?;
-            p.pointer(&format!("/items/{id}/params"))?.as_object()
-        });
-        match self.scopes.get_mut(panel) {
-            Some(s) => s
-                .scope
-                .shot_camera(params)
-                .map_err(|r| json!({"code": r.code, "path": r.path})),
-            None => Ok(()),
+        let played = self.played(doc, &form);
+        self.camera_of(panel, &played, t)
+    }
+
+    pub(crate) fn camera_of(&mut self, panel: &str, form: &Value, t: i64) -> Result<(), Value> {
+        let moves = form.as_object().filter(|_| moves_camera(form));
+        let program = moves.and_then(|map| Program::compile(map).ok());
+        let params = program.and_then(|program| camera_at(form, t, &program));
+        let Some(scope) = self.scopes.get_mut(panel).map(|s| &mut s.scope) else {
+            return Ok(());
+        };
+        let read = scope.shot_camera(params.as_ref());
+        read.map_err(|r| json!({"code": r.code, "path": r.path}))
+    }
+
+    pub(crate) fn camera_time(&self, panel: &str, at: i64) -> i64 {
+        let scope = self.scopes.get(panel).map(|s| &s.scope);
+        let held = scope.and_then(|scope| scope.time().or(scope.playhead()));
+        held.unwrap_or(at)
+    }
+
+    pub(super) fn turned_camera(&mut self, panel: &str, at: i64) {
+        let turned = self.scopes.get(panel).is_some_and(|s| s.scope.moved());
+        if let Some(doc) = self.panel_doc(panel).filter(|_| turned) {
+            let _ = self.shot_camera(panel, &doc, self.camera_time(panel, at));
         }
+    }
+
+    pub(crate) fn turned_pose(&mut self, panel: &str, form: &Value, t: i64) -> Option<Pose> {
+        let _ = self.camera_of(panel, form, t);
+        let scope = self.scopes.get(panel).map(|s| &s.scope);
+        scope.filter(|scope| scope.moved()).map(|s| s.pose())
     }
 
     pub(crate) fn placed_where_drawn(&self, panel: &str, doc: &str, t: i64, into: &mut Value) {

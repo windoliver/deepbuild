@@ -85,14 +85,7 @@ impl Hub<'_> {
         let look = Look3::from_roles(self.look.light.clone());
         let evidence = self.scenario.evidence.clone();
         let read = move |sha: &str| crate::evidence::read(&evidence, sha);
-        let plants = Plants {
-            drops_unlisted_item: false,
-            teeth_without_targets: false,
-            shares_matching_mesh: false,
-            drops_volume: false,
-            instances_as_meshes: false,
-            drops_shift: false,
-        };
+        let plants = Plants::default();
         let placed = plan::placed_worlds(&fed, 0);
         let parts = plan::instanced(&fed, &scene, &placed);
         let whole = self.with_skipped(id, &fed);

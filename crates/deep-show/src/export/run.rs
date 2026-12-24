@@ -1,3 +1,5 @@
+use deep_canvas::schedule::with_whole_zeros;
+
 use super::*;
 use crate::scene3d::look::EXPORT_IN_HELD;
 use deep_canvas::document::entries_in;
@@ -394,13 +396,14 @@ impl Hub<'_> {
                 };
                 let file = std::fs::File::create(&temp).map_err(|_| refuse("export_unwritable"))?;
                 let mut run = Run::new(scratch, Vec::new(), false);
-                self.export_frames(&doc, &shard, &mut run, &mut Sink::Raw(file))?;
+                self.export_frames(&Arc::new(doc), &shard, &mut run, &mut Sink::Raw(file))?;
                 drawn = (shard.frames.end - shard.frames.start) as usize;
             }
             return Err(
                 json!({"outcome": "stopped", "state": "BLOCKED", "gate": "readiness", "frames_drawn": drawn, "issues": [issue]}),
             );
         }
+        let mut doc = with_whole_zeros(Arc::new(doc));
         self.begin_sent();
         // #162: the Lottie target writes no frames: its writer reads the document as the frames show it.
         if target == "lottie" {
@@ -492,9 +495,18 @@ impl Hub<'_> {
         }
         let hz = job.sample_rate.unwrap_or_else(|| sample_rate_of(&doc));
         let mix = if target == "video" {
+            let doc = Arc::make_mut(&mut doc);
+            let arrays = doc.get_mut("arrays").map(Value::take);
             let mut d = doc.clone();
+            if let Some(arrays) = arrays {
+                d["arrays"] = arrays;
+            }
             d["transport"]["sample_rate"] = json!(hz);
-            Some(Arc::new(self.mix_of(&d)?))
+            let mix = self.mix_of(&d)?;
+            if let Some(lent) = doc.get_mut("arrays") {
+                *lent = d["arrays"].take();
+            }
+            Some(Arc::new(mix))
         } else {
             None
         };
@@ -554,7 +566,7 @@ impl Hub<'_> {
                 .unwrap_or(Value::Null);
             if let (Some(sel), Some(items)) = (
                 selection.as_array().filter(|s| !s.is_empty()),
-                doc["items"].as_object_mut(),
+                Arc::make_mut(&mut doc)["items"].as_object_mut(),
             ) {
                 items.retain(|id, i| sel.contains(&json!(id)) || i["kind"] == "camera@1");
             }

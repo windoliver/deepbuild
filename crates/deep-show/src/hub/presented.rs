@@ -116,7 +116,7 @@ fn bound_objects(doc: &Value, record: &Record) -> Vec<BoundObject> {
         .collect()
 }
 
-fn with_slots<'d>(doc: &'d Value, slots: Option<&Value>) -> Cow<'d, Value> {
+pub(crate) fn with_slots<'d>(doc: &'d Value, slots: Option<&Value>) -> Cow<'d, Value> {
     let Some(slots) = slots.and_then(Value::as_object) else {
         return Cow::Borrowed(doc);
     };
@@ -315,25 +315,19 @@ impl Hub<'_> {
         slots: Option<&Value>,
         look: &Look,
     ) -> Option<Drawn> {
-        let (shown, at) = self.still(doc, revision, slots);
-        self.drawn_in(&shown, look, at, Default::default()).ok()
-    }
-
-    fn still(&self, doc: &str, revision: &Row, slots: Option<&Value>) -> (Value, i64) {
-        let form = self.played_revision(doc, revision.rev, &revision.doc);
-        let form = with_slots(&form, slots);
-        let at = self.still_time(doc, &form);
-        (crate::played::at(&form, at).into_owned(), at)
+        let (shown, at) = self.still(doc, (revision.rev, &*revision.doc), slots, None);
+        self.drawn_in(shown, look, at, Default::default()).ok()
     }
 
     pub(crate) fn placed_where_pictured(&self, doc: &str, held: &mut Map<String, Value>) {
         let Some(revision) = self.current(doc) else {
             return;
         };
-        let (shown, at) = self.still(doc, revision, self.live_slots(doc, revision.rev));
+        let slots = self.live_slots(doc, revision.rev);
+        let (shown, at) = self.still(doc, (revision.rev, &*revision.doc), slots, None);
         let own = self.look_of(&revision.doc);
         let look = own.as_ref().unwrap_or(&self.look);
-        let Some((items, areas)) = self.pictured(&shown, look, at) else {
+        let Some((items, areas)) = self.pictured(shown, look, at) else {
             return;
         };
         left_in_view(held, &items);

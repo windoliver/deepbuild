@@ -72,6 +72,7 @@ pub fn posed(form: &mut Value, pose: &Pose) {
     else {
         return;
     };
+    deep_canvas_motion::shots::release_camera(form, &cam);
     let Some(p) = form
         .pointer_mut(&format!("/items/{cam}/params"))
         .and_then(Value::as_object_mut)
@@ -83,7 +84,9 @@ pub fn posed(form: &mut Value, pose: &Pose) {
     p.insert("target".into(), json!(pose.target));
     p.insert("roll".into(), json!(pose.roll + turned_roll(pose)));
     if pose.fov > 0.0 {
-        p.insert("fov".into(), json!(pose.fov));
+        if p.get("lens").is_none_or(Value::is_null) {
+            p.insert("fov".into(), json!(pose.fov));
+        }
     } else {
         p.insert("view_width".into(), json!(pose.view_width));
     }

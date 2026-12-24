@@ -359,6 +359,29 @@ fn a_panel_scrubbed_back_shows_where_an_animation_layer_or_a_game_put_a_card() {
 }
 
 #[test]
+fn a_view_turned_by_hand_stays_turned_over_an_earlier_revision_whose_camera_a_layer_moves() {
+    let evidence = Store::new("1721-turned");
+    let mut scene = common::lamp([320, 200]);
+    scene["clips"] = json!({"slide": {"slots": {"who": {"type": "item", "required": true}},
+        "span": "1s", "channels": {"rise": {"target": "slot:who/params/orbit/elevation",
+            "type": "f32", "keys": {"a": {"t": "0s", "value": 10}, "b": {"t": "1s", "value": 30}}}}}});
+    scene["items"]["mover"] = layer("cam");
+    let mut side = open(&evidence, json!([]));
+    side.shown(scene.clone());
+    let untouched = side.view();
+    for (kind, x) in [("down", 40), ("move", 100), ("up", 100)] {
+        side.takes_input(json!({"type": kind, "pos": [x, 100], "mods": []}));
+    }
+    let turned = side.view();
+    assert_ne!(turned, untouched, "the drag turns the view");
+    scene["items"]["lamp"]["params"]["size"] = json!([1, 1, 1]);
+    side.shown(scene);
+    assert_ne!(side.view(), turned, "the panel shows revision 2");
+    side.sets("time", json!(100_000_000));
+    assert_eq!(side.view(), turned, "revision 1 as the viewer turned it");
+}
+
+#[test]
 fn text_beside_a_card_that_a_cue_list_an_animation_layer_or_a_game_moves_can_be_selected() {
     let evidence = Store::new("1721-text");
     for mut document in [

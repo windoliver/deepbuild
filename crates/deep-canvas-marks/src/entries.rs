@@ -10,7 +10,7 @@
 //! Fields: `text: {entry: <control>, player: u8 | <array path>, widest}`; a mark set's text
 //! column `{entry: <control>, player: <column>, widest}`.
 
-use deep_canvas::columns::{element_at, element_path, element_steps};
+use deep_canvas::columns::{array_of, element_at, element_path, element_steps};
 use deep_canvas::document::{elements_in, entries_in, Issue};
 use serde_json::{json, Map, Value};
 use unicode_normalization::UnicodeNormalization;
@@ -270,7 +270,7 @@ impl Frame<'_> {
             let Some(players) = set.pointer("/params/columns").and_then(|c| c.get(column)) else {
                 continue;
             };
-            let numbers = column_numbers(players, n, self.t);
+            let numbers = column_numbers(self.doc, players, n, self.t);
             let mut data = Vec::with_capacity(numbers.len());
             let mut missed = Vec::new();
             for (row, p) in numbers.iter().enumerate() {
@@ -303,9 +303,9 @@ fn as_seat(v: f64) -> i64 {
 
 /// A set's player column as numbers at `t`: a logic array folded through the core's view, else
 /// a data column as written.
-fn column_numbers(c: &Value, n: Option<u64>, t: i64) -> Vec<f64> {
-    if c.get("steps").is_some() {
-        return deep_canvas::columns::map(c, t, None, false).map_or_else(Vec::new, |m| {
+fn column_numbers(doc: &Map<String, Value>, c: &Value, n: Option<u64>, t: i64) -> Vec<f64> {
+    if let Some(array) = array_of(doc.get("arrays"), c) {
+        return deep_canvas::columns::map(c, array, t, None, false).map_or_else(Vec::new, |m| {
             m.values
                 .iter()
                 .zip(&m.hidden)

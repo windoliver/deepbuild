@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file builds deep-gpu or deep-show through scripts/lease into the checkout's target folder (or $CARGO_TARGET_DIR), and ac2-frames.test.ts also builds the merge base's deep-gpu and draws with both on the machine's Metal device", "timed": [], "slow": ["ac2-frames.test.ts"] }

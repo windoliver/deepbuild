@@ -34,7 +34,7 @@ use crate::hub::Hub;
 use plan::{ClipAsk, ClipOut, Plan, Plants};
 use trs::Rows;
 
-pub(crate) const PLANTS: [&str; 30] = [
+pub(crate) const PLANTS: [&str; 31] = [
     "drops_unlisted_item",
     "meshopt_one_step_off",
     "teeth_without_targets",
@@ -65,6 +65,7 @@ pub(crate) const PLANTS: [&str; 30] = [
     "bakes_before_limit",
     "drops_closing_key",
     "resamples_every_clip",
+    "import_keeps_repeated_joint",
 ];
 
 struct Output {
@@ -573,6 +574,7 @@ impl Hub<'_> {
             drops_volume: self.gltf_planted("drops_volume"),
             instances_as_meshes: self.gltf_planted("instances_as_meshes"),
             drops_shift: self.guard_planted(Guard::GltfDropsShift),
+            import_keeps_repeated_joint: self.gltf_planted("import_keeps_repeated_joint"),
         };
         let placed = plan::placed_worlds(doc, t);
         let parts = plan::instanced(doc, &scene, &placed);

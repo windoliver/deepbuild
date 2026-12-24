@@ -69,7 +69,7 @@ impl Hub<'_> {
         let mut form = self
             .forms
             .get(doc)
-            .cloned()
+            .map(|form| (**form).clone())
             .ok_or_else(|| json!({"code": "no_revision"}))?;
         form["match.me"] = me.clone();
         if let Some(p) = self

@@ -28,6 +28,9 @@ use deep_logic::world::{Entry, Record, World};
 use deep_physics_rapier::runner::Run;
 use serde_json::{json, Map, Value};
 
+#[cfg(target_arch = "wasm32")]
+mod camera;
+
 /// Flicks in a second.
 pub const FLICKS: i64 = deep_canvas::camera::FLICKS_PER_SECOND;
 

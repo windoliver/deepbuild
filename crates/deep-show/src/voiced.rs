@@ -46,7 +46,7 @@ impl Hub<'_> {
     /// The media module a copy of `doc`'s match plays: its drawn form's spawns and every asset they
     /// name, decoded; none when it has no spawn.
     pub(crate) fn match_media(&mut self, doc: &str) -> Option<MediaSpec> {
-        let form = self.forms.get(doc)?.clone();
+        let form = (**self.forms.get(doc)?).clone();
         let spawns = form
             .get("spawns")
             .filter(|s| s.as_object().is_some_and(|o| !o.is_empty()))?;

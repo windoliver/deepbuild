@@ -953,7 +953,7 @@ impl hub::Hub<'_> {
             return false;
         }
         self.expansions.insert(doc.to_string(), expansions);
-        match self.forms.get(doc) == Some(&form) {
+        match (self.forms.get(doc)).is_some_and(|stored| **stored == form) {
             true => self.load_frame(doc, t),
             false => self.make_current(doc, form, t),
         }

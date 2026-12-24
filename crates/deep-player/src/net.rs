@@ -924,7 +924,7 @@ mod tests {
             let values = played.probe()["values"].clone();
             for name in ["arena.movers", "arena.shots", "arena.cover", "arena.digest"] {
                 let column = &pair.whole()[name];
-                let own = deep_canvas::columns::map(column, shown.t, None, false)
+                let own = deep_canvas::columns::map(column, column, shown.t, None, false)
                     .expect("the copy's array at its step")
                     .values;
                 assert_eq!(numbers(&values[name]), own, "{name} at step {k}");

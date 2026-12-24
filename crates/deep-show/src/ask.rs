@@ -8,6 +8,7 @@
 //! document has had at any time, so the agent can see the frame you pointed at.
 
 use std::borrow::Cow;
+use std::sync::Arc;
 
 use deep_canvas::document::hidden;
 use deep_canvas::scope::{region_about, Pointed, Precision};
@@ -15,6 +16,7 @@ use deep_canvas::show::Writer;
 use serde_json::{json, Map, Value};
 
 use crate::hub::{Hub, Planted};
+use crate::played::changed;
 use crate::query::evaluated_items;
 use crate::refused;
 
@@ -513,7 +515,7 @@ impl Hub<'_> {
                 document = shown.into();
             }
         } else {
-            document = self.played_revision(doc, rev, &document).into();
+            document = self.played_revision(doc, rev, &document);
         }
         Ok(Back {
             session: session.to_string(),
@@ -540,7 +542,7 @@ impl Hub<'_> {
         if back.three {
             return self.render_back_3d(session, rev, document, t, size, probes);
         }
-        let shown = crate::played::at(document, t);
+        let shown = changed(Arc::clone(document), |form| crate::played::at(form, t));
         // A camera and probes ask about a 3D frame; a 2D one has neither.
         for (asked, path) in [
             (probes.camera.is_some(), "camera"),
@@ -552,7 +554,7 @@ impl Hub<'_> {
             }
         }
         self.begin_render();
-        let mut reply = match self.snapshot(&shown, t, size) {
+        let mut reply = match self.snapshot(shown, t, size) {
             Ok(snap) => json!({
                 "rev": rev, "t": t, "outcome": "presented", "snapshots": [snap],
                 "backends": crate::seams::backends(true),
