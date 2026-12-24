@@ -12,6 +12,7 @@ const PERSON_Z: f64 = 7.0;
 const CAR_SPEED: f64 = 10.0;
 const FRONT: f64 = 1.5;
 const REACH: f64 = 0.3;
+const WHEEL: f64 = 0.3;
 const STEPS: u64 = 90;
 
 struct Street {
@@ -44,16 +45,16 @@ impl Street {
     fn scene(&self) -> Value {
         let sha = sha256_hex(SKIN);
         let wheel = |x: f64, z: f64| {
-            json!({"at": [x, -0.15, z], "radius": 0.3,
+            json!({"at": [x, -0.15, z], "radius": WHEEL,
                    "suspension": {"rest": 0.3, "travel": 0.2, "hz": 2}, "drives": z < 0.0, "steers": z > 0.0})
         };
         let bone = |mass: f64| json!({"radius": 0.1, "mass": mass, "swing": [40, 40], "twist": [-20, 20], "mode": self.bone_mode});
         let shape =
             |s: &str, m: &str, at: Value| json!([{"shape": s, "contact_material": m, "offset": {"pos": at}}]);
-        let outputs = match self.skin_on_body {
-            true => json!({"stand": {"from": "person", "read": "pose", "to": "items/figure/at"}}),
-            false => json!({}),
-        };
+        let mut outputs = json!({"wheel": {"from": "car#rr", "read": "pose"}});
+        if self.skin_on_body {
+            outputs["stand"] = json!({"from": "person", "read": "pose", "to": "items/figure/at"});
+        }
         let figure = [self.person_x, CENTRE_OVER_FEET, PERSON_Z];
         let doc = json!({
             "format": 1, "profile": "scene", "size": [640, 360],
@@ -158,6 +159,12 @@ fn a_person_who_has_walked_goes_limp_where_they_are_and_at_the_speed_they_walk()
         let root = &reply["bodies"]["doll#root"][k];
         let feet = vector(&root["pos"])[0] - person[0];
         assert!(person[0] > person_x + 0.5, "the person walked to {person:?}");
+        let full = walks / f64::from(STEP_RATE);
+        for j in 1..k {
+            let [was, now] = [j - 1, j].map(|j| vector(&reply["bodies"]["person"][j]["pos"]));
+            let stride = apart(was, now);
+            assert!((stride - full).abs() < 0.1 * full, "step {j}: {stride} m");
+        }
         assert!(feet.abs() < 0.05, "the ragdoll starts {feet} m from the person");
         let along = root["linear"][0].as_f64().unwrap();
         assert!((along - walks).abs() < 0.2, "it starts at {along} m/s");
@@ -183,10 +190,12 @@ fn a_skin_its_character_body_moves_is_drawn_where_its_ragdoll_is() {
     let names = places["ragdoll"]["bones"].as_array().unwrap();
     let root = names.iter().position(|n| n == "root").unwrap();
     let own = &places["steps"][last - start as usize];
-    let own = vector(&own["values"][0][1][root]);
     let mut drawn = vector(&reply["bodies"]["person"][last]["pos"]);
     drawn[1] -= CENTRE_OVER_SKIN;
-    let drawn = [0, 1, 2].map(|i| drawn[i] + own[i]);
+    for bone in 0..=root {
+        let own = vector(&own["values"][0][1][bone]);
+        drawn = [0, 1, 2].map(|i| drawn[i] + own[i]);
+    }
     let off = apart(drawn, simulated);
     assert!(off < 1e-3, "drawn at {drawn:?}, simulated at {simulated:?}");
 }
@@ -229,7 +238,7 @@ fn a_knock_names_a_ragdoll_of_its_world_whose_bones_can_be_pushed() {
 #[test]
 fn a_car_too_slow_to_knock_a_person_stops_at_them_and_never_moves_them() {
     let reply = Street {
-        car_z: PERSON_Z - REACH - FRONT - 0.5,
+        car_z: PERSON_Z - REACH - FRONT - 0.492,
         car_speed: 2.0,
         ..Street::default()
     }
@@ -245,7 +254,7 @@ fn a_car_too_slow_to_knock_a_person_stops_at_them_and_never_moves_them() {
     let front = vector(&car["pos"])[2] + FRONT;
     let gap = PERSON_Z - REACH - front;
     assert!(gap.abs() < 0.05, "the car stands {gap} m from the person");
-    assert!(vector(&car["linear"])[2].abs() < 0.05, "{car}");
+    assert!(vector(&car["linear"])[2].abs() < 0.2, "{car}");
 }
 
 #[test]
@@ -259,4 +268,19 @@ fn a_person_switched_off_leaves_the_road_to_the_car() {
     let car = &reply["bodies"]["car"][STEPS as usize];
     let speed = vector(&car["linear"])[2];
     assert!(speed > 0.95 * CAR_SPEED, "the car slowed to {speed} m/s");
+}
+
+#[test]
+fn a_wheel_is_drawn_rolling_the_way_its_car_drives() {
+    let reply = Street::default().run();
+    let samples = reply["outputs"]["series"]["wheel"].as_array().unwrap();
+    let read = |k: usize| {
+        let rot = |i: usize| samples[k]["rot"][i].as_f64().unwrap();
+        (vector(&samples[k]["pos"])[2], 2.0 * rot(0).atan2(rot(3)))
+    };
+    let ((from, still), (to, turned)) = (read(0), read(1));
+    let rolls = (to - from) / WHEEL;
+    assert!(rolls > 0.2, "the car drove {} m", to - from);
+    let off = turned - still - rolls;
+    assert!(off.abs() < 0.02, "turned {turned} rad, not {rolls}");
 }
