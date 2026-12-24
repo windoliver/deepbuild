@@ -1,5 +1,11 @@
 [
   {
+    "name": "6323-below-scale.png",
+    "bytes": 107106,
+    "sha256": "5887bfac24b227664792d3d40e08fdd9b22e411fc94cac170363466724f72805",
+    "commit": "c5c60235ab92fdbe9e1ed11d6a2afad7ab958245"
+  },
+  {
     "name": "6323-counts.png",
     "bytes": 113727,
     "sha256": "798747d2a43dd625d3826673bf0dbbe385f2b16e667a0880fb678e240ef65646",

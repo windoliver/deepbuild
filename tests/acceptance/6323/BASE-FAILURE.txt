@@ -1,0 +1,43 @@
+#6323 below-scale.test.ts at the base, 0f880034dd, before any fix. Both tests fail on their checks.
+
+Command, inside a test grant of the throttle:
+  npx vitest run tests/acceptance/6323/below-scale.test.ts --testTimeout=600000
+Machine: Mac17,10, debug build, Dec 24 2026, load about 10 a core.
+Below is what the tests printed and why they failed. Code frames, repeated diffs and the runner's own lines are left out.
+
+FAIL #6323.1b97ad3e the showpiece opened below full scale at 3456 × 2234 and at 2560 × 1664 never counts more than the device's allocated size grew by, and its count differs between the two sizes by what the device's growth does
+
+Printed:
+3456 × 2234: frame 12 at scale 0.5 with 8 history frames: 917,078,016 B counted, 482,689,024 B grown; 2560 × 1664: frame 12 at scale 0.5 with 8 history frames: 501,612,544 B counted, 264,437,760 B grown
+
+AssertionError: 3456 × 2234: the count passes the device's growth in 12 of 12 frames, at most by 434,388,992 B at frame 1 (917,078,016 B counted, 482,689,024 B grown); 2560 × 1664: the count passes the device's growth in 12 of 12 frames, at most by 237,174,784 B at frame 1 (501,612,544 B counted, 264,437,760 B grown): expected [ …(2) ] to deeply equal []
+
+AssertionError: the larger view counts 415,465,472 B more and the device grew by 218,251,264 B more for it, within 1 MiB and what pipelines pack differently between two starts: expected 197214208 to be less than or equal to 4489216
+
+
+FAIL #6323.1b97ad3e when a rung raises the showpiece from half to full scale in play and another lowers it back, the count moves by what the device's allocated size moves by, within 1 MiB, read from the second time each scale is drawn, since the first time made its pipelines; and at every rung of the ladder the count never passes the device's growth
+
+Printed:
+base: frame 20 at scale 0.5 with 8 history frames: 113,180,672 B counted, 64,798,720 B grown
+scale_1_moving: frame 40 at scale 1 with 8 history frames: 185,139,200 B counted, 193,200,128 B grown
+base: frame 60 at scale 0.5 with 8 history frames: 113,180,672 B counted, 64,798,720 B grown
+scale_1_moving: frame 80 at scale 1 with 8 history frames: 185,139,200 B counted, 193,200,128 B grown
+base: frame 100 at scale 0.5 with 8 history frames: 113,180,672 B counted, 64,798,720 B grown
+samples_4_moving: frame 120 at scale 2 with 8 history frames: 457,244,672 B counted, 688,783,360 B grown
+full_res_effects: frame 140 at scale 2 with 8 history frames: 457,244,672 B counted, 688,783,360 B grown
+shadows_2x: frame 160 at scale 2 with 8 history frames: 457,244,672 B counted, 688,783,360 B grown
+effects_off: frame 180 at scale 0.5 with 8 history frames: 113,180,672 B counted, 64,798,720 B grown
+lod_down: frame 200 at scale 0.5 with 8 history frames: 113,180,672 B counted, 64,798,720 B grown
+internal_scale_down: frame 220 at scale 0.5 with 8 history frames: 113,180,672 B counted, 64,798,720 B grown
+30hz: frame 240 at scale 0.5 with 8 history frames: 113,180,672 B counted, 64,798,720 B grown
+freeze: frame 260 at scale 0.5 with 8 history frames: 113,180,672 B counted, 64,798,720 B grown
+placeholder: frame 280 at scale 0.5 with 8 history frames: 113,180,672 B counted, 64,798,720 B grown
+
+AssertionError: hold 1, base: the count passes the device's growth in 20 of 20 frames, at most by 48,381,952 B at frame 1 (113,180,672 B counted, 64,798,720 B grown); hold 2, scale_1_moving: the count passes the device's growth in 1 of 20 frames, at most by 48,381,952 B at frame 21 (113,180,672 B counted, 64,798,720 B grown); hold 3, base: the count passes the device's growth in 19 of 20 frames, at most by 48,381,952 B at frame 42 (113,180,672 B counted, 64,798,720 B grown); hold 4, scale_1_moving: the count passes the device's growth in 1 of 20 frames, at most by 48,381,952 B at frame 61 (113,180,672 B counted, 64,798,720 B grown); hold 5, base: the count passes the device's growth in 19 of 20 frames, at most by 48,381,952 B at frame 82 (113,180,672 B counted, 64,798,720 B grown); hold 6, samples_4_moving: the count passes the device's growth in 1 of 20 frames, at most by 48,381,952 B at frame 101 (113,180,672 B counted, 64,798,720 B grown); hold 9, effects_off: the count passes the device's growth in 19 of 20 frames, at most by 48,381,952 B at frame 162 (113,180,672 B counted, 64,798,720 B grown); hold 10, lod_down: the count passes the device's growth in 20 of 20 frames, at most by 48,381,952 B at frame 181 (113,180,672 B counted, 64,798,720 B grown); hold 11, internal_scale_down: the count passes the device's growth in 20 of 20 frames, at most by 48,381,952 B at frame 201 (113,180,672 B counted, 64,798,720 B grown); hold 12, 30hz: the count passes the device's growth in 20 of 20 frames, at most by 48,381,952 B at frame 221 (113,180,672 B counted, 64,798,720 B grown); hold 13, freeze: the count passes the device's growth in 20 of 20 frames, at most by 48,381,952 B at frame 241 (113,180,672 B counted, 64,798,720 B grown); hold 14, placeholder: the count passes the device's growth in 20 of 20 frames, at most by 48,381,952 B at frame 261 (113,180,672 B counted, 64,798,720 B grown): expected [ …(12) ] to deeply equal []
+
+AssertionError: the scale goes up: the count moves by 71,958,528 B and the device's allocated size by 128,401,408 B: expected 56442880 to be less than or equal to 1048576
+
+AssertionError: the scale goes back down: the count moves by -71,958,528 B and the device's allocated size by -128,401,408 B: expected 56442880 to be less than or equal to 1048576
+
+Test Files  1 failed (1)
+Tests  2 failed (2)

@@ -45,7 +45,7 @@ Both tests draw the issue's figure: #379's showpiece of 20 boxes under a turning
 - **"A quiet Mac"** can't be arranged by a test. The first half only starts nothing of its own beside the program. The test prints the load per core at the start, between the halves and at the end, so a reader can tell how quiet it was. The count must hold under any load, so the suite needs no `lane.json`.
 - **"Once the pipelines of both scales are made"** is read as the second time each scale is drawn. The first hold at each scale makes that scale's pipelines, so the comparison starts at the third hold and uses the last frame of a hold, when the change has long taken effect.
 - **"At any rung"** is read as every rung of the ladder, the climb rungs too. The view is one that draws below full scale at its base, and its count is held to the growth wherever the ladder takes it.
-- **"When a rung changes its scale in play"** is read on the issue's own figure. No rung below its base changes its scale, because 0.5 is already the lowest, so the change is the climb rung's, up and back.
+- **"When a rung changes its scale in play"** is read on the issue's own figure. No rung below its base changes its scale, because 0.5 is already the lowest, so the change is the climb rung's, up and back. Only the moves between 0.5 and 1 are compared. The three rungs above `scale_1_moving` draw at scale 2, and there the test checks only that the count doesn't pass the growth.
 - **"Counts what it holds at that scale"** has no number in the issue, and the pipelines and the app's own buffers are part of the device's growth without being the view's targets. So the test doesn't ask how close one count is to one growth. It asks that the difference between two sizes, or two scales, is the device's.
 - **The issue's two counts** (917,078,016 B and 501,612,544 B) are what main reports wrongly, and its two growths are one Mac's. Neither is written into the test.
 
@@ -55,28 +55,21 @@ Both tests draw the issue's figure: #379's showpiece of 20 boxes under a turning
 - A count that is steady only when nothing else runs: the second half fails.
 - A count of nothing: the floor fails.
 - Not separated by `same-count.test.ts`: a count that is steady but isn't the device's size. The other three criteria hold it to the device.
-- main below full scale, which counts far more than it holds: the first of `below-scale.test.ts`'s tests fails on the count passing the growth and on the difference between the sizes. The second fails on the count passing the growth, and should fail on the moves.
+- main below full scale, which counts far more than it holds: the first of `below-scale.test.ts`'s tests fails on the count passing the growth and on the difference between the sizes. The second fails on the count passing the growth and on both moves.
 - A count of nothing, or one that leaves out the slots, the history or the targets drawn at the internal scale: the difference between the two sizes is short by them. Leaving out only one target of 8 bytes a pixel is 6,921,728 B short. In play the move between the scales is short too, and a count of nothing is under the floor.
 - main's count less a fixed amount, so it never passes the growth: it still moves by the wrong amount between sizes and between scales.
 - Not separated here: a count that is simply the device's growth. Criterion 1 fails it, because the growth holds the pipeline code that changes between starts.
 - Not separated here: a target of 4 bytes a pixel left out of a view that opens below full scale (3,460,864 B between the two sizes, under the tolerance). In play it moves by 2,764,800 B, which is over 1 MiB and fails.
 
-## What never ran when `same-count.test.ts` was written
+## What ran at the base
 
-The test never ran, at the base or anywhere else. It was queued once under the throttle for 15 minutes and got no grant. Nothing was built, the program and the Rust library the test compiles among them, so how long the 60 starts take isn't known either.
+Both files ran at `0f880034dd` and fail there.
 
-Checked instead:
+**`same-count.test.ts`** got no grant while it was written and ran later. 5 of its 60 starts are off 199,917,568 B, three by +16 pages and two by +42. Its output isn't kept in this folder.
 
-- `tsc` on this folder's `tsconfig.json` is clean, and `alone-lint`, `wait-ratchet`, `comment-ratchet`, `public-text` and `repo-rules` name no file of this suite.
-- A probe gave the check counts made up from the issue's table. It reports the starts that are off and by how much, passes 60 equal counts, and fails 30 of one count beside 30 of another.
+**`below-scale.test.ts`** fails in both tests. `BASE-FAILURE.txt` holds what it printed and its failures.
 
-Expected at the base: the test fails on its last assertion, with starts off in both halves.
+- Opened below full scale, the count passes the device's growth in every frame: 917,078,016 B against 482,689,024 B at 3456 × 2234, and 501,612,544 B against 264,437,760 B at 2560 × 1664. The larger view counts 415,465,472 B more, where the device grew by 218,251,264 B more for it.
+- In play, the count is 113,180,672 B wherever the view draws at 0.5, where the device grew by 64,798,720 B. Between 0.5 and 1 the count moves by 71,958,528 B each way and the device's allocated size by 128,401,408 B.
 
-## What ran of `below-scale.test.ts`
-
-It ran once at the base, in its first draft, and both tests failed.
-
-- The first test failed on both of its checks, for the reason the issue gives. At 3456 × 2234 the count is 917,078,016 B where the device grew by 482,689,024 B, and at 2560 × 1664 it is 501,612,544 B against 264,437,760 B. The larger view counts 415,465,472 B more, and the device grew by 218,251,264 B more for it. This test hasn't changed since.
-- The second test stopped on its own setup. Its first draft took the base rung to draw at full scale at 1280 × 720 and lowered it with `internal_scale_down`. The base rung draws at 0.5 there, so no scale changed and no move was measured. In that run the count was 113,180,672 B at every rung from the base down, where the device had grown by 64,798,720 B.
-
-The second test was then redrafted to climb to `scale_1_moving`. When this was written the redraft had been checked with `tsc` and `vitest list` and hadn't run.
+The second test was redrafted once before that run. Its first draft expected the base rung to draw at full scale at 1280 × 720, and stopped on that setup check because a showpiece's base rung draws at 0.5. The first test didn't change between the two runs and read the same bytes in both.
