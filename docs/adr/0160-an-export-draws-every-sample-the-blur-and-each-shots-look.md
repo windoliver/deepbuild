@@ -1,4 +1,4 @@
-# 0152: An export draws every sample, the blur and each shot's look
+# 0160: An export draws every sample, the blur and each shot's look
 
 Status: accepted (#6313).
 

@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use deep_canvas_scene3d::geom::{Mesh, V3};
-use deep_canvas_scene3d::lod::{bands_at, Mask, Show, OF};
+use deep_canvas_scene3d::lod::{bands_at, largest_scale, Mask, Show, OF};
 use deep_canvas_scene3d::scene::{Scene, Shape, Solid};
 use serde_json::{json, Value};
 
@@ -205,6 +205,11 @@ fn swap(scene: &mut Scene, c: &Collection, p: &Proxy, blend: Option<u32>) {
             pair: true,
         })
     };
+    let members = (scene.layers.iter().flat_map(|l| &l.solids))
+        .filter(|s| c.members.contains(&s.id) && !s.cast_only && blend.is_some());
+    let farthest_off = members
+        .map(|s| s.inset * largest_scale(&s.model))
+        .fold(0.0, f64::max);
     let mut proxy: Option<Solid> = None;
     for layer in &mut scene.layers {
         let mut at = None;
@@ -226,7 +231,7 @@ fn swap(scene: &mut Scene, c: &Collection, p: &Proxy, blend: Option<u32>) {
                 d.maps = None;
                 d.stroke = None;
                 d.cast_only = false;
-                d.inset = 0.0;
+                d.inset = farthest_off;
                 d.mask = mask(true);
                 proxy = Some(d);
                 at = Some(k);

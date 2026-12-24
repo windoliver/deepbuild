@@ -43,7 +43,7 @@ fn transmittance(in: MeshOut) -> vec3<f32> {
     if (in.flags & MAPS) != 0u && has_map(0u) {
         base = base * textureSampleLevel(map_base, sampler_base, map_uv(0u, in.uv), 0.0);
     }
-    let k = in.op.w >> 16u;
+    let k = (in.op.w >> 10u) & 1023u;
     var through = 0.0;
     if k != 0u {
         through = lobe_table[k - 1u].v[3].x;
@@ -55,6 +55,7 @@ fn transmittance(in: MeshOut) -> vec3<f32> {
 
 @vertex
 fn colored_vs(
+    @builtin(vertex_index) vi: u32,
     @location(0) p: vec3<f32>,
     @location(1) n: vec4<f32>,
     @location(2) r0: vec4<f32>,
@@ -81,7 +82,7 @@ fn colored_vs(
 fn colored_out(in: MeshOut, front: bool, light_filter: vec3<f32>) -> vec4<f32> {
     if (front == ((in.flags & MIRRORED) != 0u) && (in.flags & DOUBLE_SIDED) == 0u)
         || ((in.flags & CUT) != 0u && cut_hides(in.world))
-        || !band_keeps(vec2<u32>(in.pos.xy), in.pick, in.mask.x) {
+        || !band_keeps(vec2<u32>(in.pos.xy), in.mask.x) {
         discard;
     }
     var f = clamp(light_filter, vec3<f32>(0.0), vec3<f32>(1.0));
@@ -96,6 +97,9 @@ fn colored_out(in: MeshOut, front: bool, light_filter: vec3<f32>) -> vec4<f32> {
 
 @fragment
 fn colored_fs(in: MeshOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+    if cut_out(in, in.emission.w) {
+        discard;
+    }
     return colored_out(in, front, vec3<f32>(1.0));
 }
 

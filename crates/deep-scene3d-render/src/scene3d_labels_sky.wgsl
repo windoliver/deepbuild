@@ -111,7 +111,7 @@ fn text_vs(
     out.page = (flags >> 3u) & 31u;
     out.later = flags & LATER;
     out.fog = flags & FOG;
-    out.mask = flags >> 10u;
+    out.mask = flags;
     out.world = p.xyz;
     let c = frame.clip * vec4<f32>(p.xyz, 1.0);
     if c.w <= 0.0 {
@@ -164,7 +164,7 @@ fn text_fs(in: TextOut) -> Targets {
 @fragment
 fn image_fs(in: TextOut) -> Targets {
     let t = textureSample(mark_image, atlas_sampler, in.uv);
-    if !band_keeps(vec2<u32>(in.pos.xy), in.pick, in.mask) {
+    if !band_keeps(vec2<u32>(in.pos.xy), in.mask) {
         discard;
     }
     let whole_quad_pick = in.page != 0u;

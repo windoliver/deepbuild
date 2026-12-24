@@ -746,6 +746,50 @@ fn a_ball_that_has_just_begun_to_turn_into_its_box_is_traced_as_the_ball_alone()
 }
 
 #[test]
+fn a_ball_half_way_to_its_box_keeps_its_pattern_when_another_item_appears() {
+    let dir = folder("pattern");
+    let mut room = without_rays(room_where_a_channel_moves(LAMP));
+    let half_way = json!({"bands": [{"below_px": BEAD_PX, "show": "box"}], "margin": 0.5});
+    add(&mut room, "bead", ball([-0.4, 0.4, 0.4], half_way));
+    let mut card = json!({"kind": "mark.box@1", "at": {"pos": [1.2, 0.4, 0.4]}, "params": {"size": [0.5, 0.4, 0.4]}, "material": "plaster"});
+    card["adjust"] = json!({"opacity": 0});
+    add(&mut room, "a-card", card);
+    room["channels"] = json!({"shows": {"target": "items/a-card/adjust/opacity", "type": "f32", "keys": {
+        "hidden": {"t": "0s", "value": 0, "interp": "hold"}, "shown": {"t": "0.2s", "value": 1, "interp": "hold"}}}});
+    let film = frames(&dir, &room, "export", json!({}), [0, LAST + 1]);
+    let unlike: Vec<usize> = (0..=LAST)
+        .filter(|&k| {
+            film[k]["final"] != frames(&dir, &room, "export", json!({}), [k, 1])[0]["final"]
+        })
+        .collect();
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(
+        unlike.is_empty(),
+        "frames {unlike:?} of the film are not the frame drawn alone"
+    );
+}
+
+#[test]
+fn two_cards_on_one_spot_keep_their_order_however_many_small_ones_lie_there() {
+    let dir = folder("cards");
+    let [few, many] = [1, 4200].map(|small| {
+        let mut room = without_rays(room_where_a_channel_moves(LAMP));
+        let card = |size: [f64; 2], material: &str| json!({"kind": "mark.box@1", "at": {"pos": [0, 0, 0.5]}, "params": {"size": [size[0], size[1], 0.02]}, "material": material});
+        for k in 0..small {
+            add(&mut room, &format!("a{k:04}"), card([0.2, 0.2], "plaster"));
+        }
+        for (id, color) in [("first", [1, 0, 0]), ("second", [0, 0, 1])] {
+            let paint = json!({"kind": "material@1", "params": {"base_color": [color[0], color[1], color[2], 1], "unlit": true}});
+            add(&mut room, &format!("paint-{id}"), paint);
+            add(&mut room, id, card([2.4, 1.0], &format!("paint-{id}")));
+        }
+        frames(&dir, &room, "export", json!({}), [0, 1])[0]["final"].clone()
+    });
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(few, many, "the picture with one small card and with 4,200");
+}
+
+#[test]
 fn a_path_traced_final_with_blur_draws_a_still_box_that_stands_in_for_a_ball_at_its_own_size() {
     let dir = folder("final");
     let room = without_rays(room_with_a_ball_and_a_failed_part_drawn_as_their_boxes());

@@ -8,8 +8,8 @@ use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
 use deep_canvas_scene3d::ies::{Distribution, HEIGHT, MOST, WIDTH};
-use deep_canvas_scene3d::light::{Light, SHADED};
-use deep_canvas_scene3d::scene::{Scene, Solid, SolidOp};
+use deep_canvas_scene3d::light::{AlphaMode, Light, SHADED};
+use deep_canvas_scene3d::scene::{Scene, Solid};
 use deep_canvas_scene3d::tiles::{self, ATLAS};
 use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
@@ -153,23 +153,36 @@ pub fn hash_caster(s: &Solid, h: &mut impl Hasher) {
         v.to_bits().hash(h);
     }
     s.mask.map(|m| (m.level, m.lower, m.pair)).hash(h);
+    (s.cast_only, s.inset.to_bits(), s.cut).hash(h);
     if let Some(m) = &s.material {
         (m.alpha_mode as u8, m.lobes.transmission > 0.0, m.casts).hash(h);
+        if m.alpha_mode == AlphaMode::Mask {
+            m.base[3].to_bits().hash(h);
+            hash_holes(s, h);
+        }
     }
     if let Some(o) = &s.op {
-        crate::op::key(o).hash(h);
+        (crate::op::key(o), o.doc_seed).hash(h);
     }
 }
 
-/// `t` when `s` is a caster whose coverage reads it, or one that sways; a skinned caster's pose.
-pub fn hash_time(s: &Solid, planted: Planted, h: &mut impl Hasher) {
-    let moves = |o: &&SolidOp| !planted.ignores_t && crate::op::coverage_moves(o, planted.any_t);
-    if let Some(o) = s.op.as_ref().filter(moves) {
-        o.t.to_bits().hash(h);
+fn hash_holes(s: &Solid, h: &mut impl Hasher) {
+    s.alpha.to_bits().hash(h);
+    let Some(maps) = &s.maps else { return };
+    maps.alpha_cutoff.to_bits().hash(h);
+    if let Some(map) = &maps.base_color {
+        (map.key(), map.uv, map.wrap, map.nearest).hash(h);
+        for v in map.transform.iter().flatten() {
+            v.to_bits().hash(h);
+        }
     }
+}
+
+/// A swaying caster's t, and a skinned one's pose.
+fn hash_pose(s: &Solid, h: &mut impl Hasher) {
     // A swaying caster's shape moves with t on the GPU (#2016).
     if let Some(w) = s.sway {
-        w.t.to_bits().hash(h);
+        (w.t.to_bits(), w.seed).hash(h);
     }
     if let Some(skin) = &s.skin {
         for v in skin.palette.iter().flatten().flatten() {
@@ -184,6 +197,33 @@ pub fn hash_time(s: &Solid, planted: Planted, h: &mut impl Hasher) {
     }
     if let Some(k) = &s.strands {
         k.moved.hash(h);
+    }
+}
+
+pub(crate) fn camera_in(frame: &crate::FrameUniform) -> u64 {
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    let rows = [frame.right, frame.up, frame.viewport, frame.eye];
+    for v in rows.iter().chain(&frame.inverse_clip).flatten() {
+        v.to_bits().hash(&mut h);
+    }
+    h.finish()
+}
+
+pub fn hash_drawn(scene: &Scene, camera: u64, s: &Solid, planted: Planted, h: &mut impl Hasher) {
+    hash_caster(s, h);
+    hash_pose(s, h);
+    let Some(o) = &s.op else { return };
+    let reads = crate::op::coverage_reads(o, crate::colored::colors(s));
+    let time = reads.time || (planted.any_t && crate::op::reads_time(o));
+    if time && !planted.ignores_t {
+        o.t.to_bits().hash(h);
+    }
+    if reads.camera {
+        camera.hash(h);
+    }
+    for name in reads.arrays {
+        let array = scene.op_arrays.get(&format!("{}/{name}", o.id));
+        array.map(|a| &a.words).hash(h);
     }
 }
 
@@ -203,6 +243,7 @@ pub fn hash_cut(scene: &Scene, h: &mut impl Hasher) {
 /// caster meeting its range; the casters it holds.
 fn hash_reads(
     scene: &Scene,
+    camera: u64,
     l: &Light,
     casters: &[shadow::Caster],
     planted: Planted,
@@ -223,8 +264,7 @@ fn hash_reads(
             continue;
         }
         if !planted.stale {
-            hash_caster(s, h);
-            hash_time(s, planted, h);
+            hash_drawn(scene, camera, s, planted, h);
         }
         held.insert(s.id.clone());
     }
@@ -294,6 +334,7 @@ impl Locals {
     pub fn prepare(
         &mut self,
         scene: &Scene,
+        camera: u64,
         kept: &[(usize, f64)],
         casters: &[shadow::Caster],
         planted: Planted,
@@ -305,7 +346,7 @@ impl Locals {
             return false;
         }
         if tiled {
-            return self.prepare_tiles(scene, kept, casters, planted);
+            return self.prepare_tiles(scene, camera, kept, casters, planted);
         }
         if self.tiled.take().is_some() {
             self.keys = [None; SLOTS];
@@ -318,7 +359,7 @@ impl Locals {
             let mut h = std::collections::hash_map::DefaultHasher::new();
             l.id.hash(&mut h);
             (l.kind as u8, side, first).hash(&mut h);
-            let held = hash_reads(scene, l, casters, planted, &mut h);
+            let held = hash_reads(scene, camera, l, casters, planted, &mut h);
             let count = if map.cube { 6 } else { 1 };
             self.list.push(Map {
                 light: i,
@@ -361,6 +402,7 @@ impl Locals {
     fn prepare_tiles(
         &mut self,
         scene: &Scene,
+        camera: u64,
         kept: &[(usize, f64)],
         casters: &[shadow::Caster],
         planted: Planted,
@@ -403,7 +445,7 @@ impl Locals {
             if !planted.tile_key_without_size {
                 (t.size, tiles::origin(t.size, t.first)).hash(&mut h);
             }
-            let held = hash_reads(scene, l, casters, planted, &mut h);
+            let held = hash_reads(scene, camera, l, casters, planted, &mut h);
             let share = kept.iter().find(|k| k.0 == t.light).map_or(1.0, |k| k.1);
             self.list.push(Map {
                 light: t.light,
@@ -799,6 +841,8 @@ pub fn table_layers(l: &deep_canvas_scene3d::light::Light) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
+    use std::collections::hash_map::DefaultHasher;
 
     #[test]
     fn half_floats_keep_what_a_table_holds() {
@@ -823,14 +867,9 @@ mod tests {
         assert_eq!(runs(&owners, Some(&only)), vec![0..1, 2..4]);
     }
 
-    #[test]
-    fn a_skinned_casters_pose_keys_the_shadow_maps_it_casts_into() {
-        use deep_canvas_scene3d::gltf::skinned::Skeleton;
+    fn ball() -> Solid {
         use deep_canvas_scene3d::look::Look3;
         use deep_canvas_scene3d::scene::{evaluate, Labels};
-        use deep_canvas_scene3d::skinning::SolidSkin;
-        use serde_json::json;
-        use std::collections::hash_map::DefaultHasher;
         let look = Look3::read(&json!({"roles": {"block": "#808080", "ground": "#ffffff"}}))
             .expect("the look reads");
         let doc = json!({
@@ -844,9 +883,51 @@ mod tests {
             }
         });
         let scene = evaluate(&doc, 0, &look, &mut Labels::new()).expect("the scene evaluates");
-        let ball = (scene.layers[0].solids.iter())
-            .find(|s| s.id == "ball")
-            .expect("the ball");
+        let ball = (scene.layers[0].solids.iter()).find(|s| s.id == "ball");
+        ball.expect("the ball").clone()
+    }
+
+    #[test]
+    fn the_documents_seed_keys_the_shadow_maps_its_effects_cut() {
+        let under_an_effect = |doc_seed| Solid {
+            op: Some(deep_canvas_scene3d::scene::SolidOp {
+                id: "speckled".into(),
+                item: Arc::new(json!({})),
+                t: 0.0,
+                doc_seed,
+                lobe_inputs: false,
+                wide_fetches: false,
+            }),
+            ..ball()
+        };
+        let key = |s: Solid| {
+            let mut h = DefaultHasher::new();
+            hash_caster(&s, &mut h);
+            h.finish()
+        };
+        assert_eq!(key(under_an_effect(1)), key(under_an_effect(1)));
+        assert_ne!(key(under_an_effect(1)), key(under_an_effect(2)));
+    }
+
+    #[test]
+    fn the_documents_seed_and_the_time_key_the_shadow_maps_a_swaying_plant_casts_into() {
+        let key = |t: f64, seed: u64| {
+            let mut plant = ball();
+            plant.sway = Some(deep_canvas_scene3d::scene::Swaying { t, seed });
+            let mut h = DefaultHasher::new();
+            hash_pose(&plant, &mut h);
+            h.finish()
+        };
+        assert_eq!(key(0.5, 1), key(0.5, 1));
+        assert_ne!(key(0.5, 1), key(0.5, 2));
+        assert_ne!(key(0.5, 1), key(0.6, 1));
+    }
+
+    #[test]
+    fn a_skinned_casters_pose_keys_the_shadow_maps_it_casts_into() {
+        use deep_canvas_scene3d::gltf::skinned::Skeleton;
+        use deep_canvas_scene3d::skinning::SolidSkin;
+        let ball = ball();
         let skeleton = Arc::new(Skeleton {
             bones: Vec::new(),
             parent: Vec::new(),
@@ -880,7 +961,7 @@ mod tests {
         };
         let key = |s: &Solid| {
             let mut h = DefaultHasher::new();
-            hash_time(s, Planted::default(), &mut h);
+            hash_pose(s, &mut h);
             h.finish()
         };
         assert_ne!(key(&posed(0.0)), key(&posed(0.5)));

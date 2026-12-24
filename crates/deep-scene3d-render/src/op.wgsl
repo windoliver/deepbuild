@@ -3,6 +3,8 @@
 // lays each output it sets over the material's own value before the lights shade it; its
 // emission adds after, as a material's does.
 
+const ALPHA_CUTS_NOTHING: u32 = 512u;
+
 var<private> op_frame: OpFrame;
 var<private> op_lift: f32;
 
@@ -41,14 +43,23 @@ fn run_op(in: MeshOut) -> MatOut {
 
 // A shadow pass's fragment under a material operator (#446): the operator's alpha below the mask's
 // cutoff lets the light through, as shadow_fs lets a cut or a band's mask.
+fn op_lets_light_through(in: MeshOut, o: MatOut) -> bool {
+    if (in.op.w & ALPHA_CUTS_NOTHING) != 0u {
+        return false;
+    }
+    let wrote = (o.wrote.x & 2u) != 0u;
+    let faded = clamp(o.base.w, 0.0, 1.0) * bitcast<f32>(in.op.z);
+    let masked = ((in.flags >> 7u) & 3u) == MASK;
+    return cut_out(in, select(in.emission.w, faded, wrote)) || (!masked && wrote && o.base.w < ALPHA_CUTOFF);
+}
+
 @fragment
 fn op_shadow_fs(in: MeshOut) {
     if ((in.flags & CUT) != 0u && cut_hides(in.world))
-        || !band_keeps(vec2<u32>(in.pos.xy), in.pick, in.mask.x) {
+        || !band_keeps(vec2<u32>(in.pos.xy), in.mask.x) {
         discard;
     }
-    let o = run_op_with(in, in.tangent);
-    if (o.wrote.x & 2u) != 0u && o.base.w < ALPHA_CUTOFF {
+    if op_lets_light_through(in, run_op_with(in, in.tangent)) {
         discard;
     }
 }
@@ -56,17 +67,19 @@ fn op_shadow_fs(in: MeshOut) {
 @fragment
 fn op_colored_fs(in: MeshOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
     let o = run_op_with(in, in.tangent);
+    if op_lets_light_through(in, o) {
+        discard;
+    }
     return colored_out(in, front, select(vec3<f32>(1.0), o.light_filter.rgb, (o.wrote.x & 2097152u) != 0u));
 }
 
 @fragment
 fn op_local_shadow_fs(in: MeshOut) -> @builtin(frag_depth) f32 {
     if ((in.flags & CUT) != 0u && cut_hides(in.world))
-        || !band_keeps(vec2<u32>(in.pos.xy), in.pick, in.mask.x) {
+        || !band_keeps(vec2<u32>(in.pos.xy), in.mask.x) {
         discard;
     }
-    let o = run_op_with(in, in.tangent);
-    if (o.wrote.x & 2u) != 0u && o.base.w < ALPHA_CUTOFF {
+    if op_lets_light_through(in, run_op_with(in, in.tangent)) {
         discard;
     }
     return local_depth(in);

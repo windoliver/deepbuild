@@ -272,10 +272,10 @@ const ALPHA_CUTOFF: f32 = 0.5;
 const MAPS: u32 = 8192u;
 const INSET: u32 = 32768u;
 
-// Issue #425: a band's mask in its item's margin, in the record's `tie` above its rank: bit 9 a
-// collection's pair keyed by the pixel alone, 8 masked, 7 the less detailed, 0 to 6 the level.
-const RANK: u32 = 0xfffffu;
-const MASK_SHIFT: u32 = 20u;
+// Issue #425: a band's mask in its item's margin, in the record's `tie` above its rank: bit 31, 30 the
+// less detailed, 23 to 29 the level, 14 to 22 the item's pattern, below them the rank.
+const IN_BLEND: u32 = 0x80000000u;
+const LESS_DETAILED: u32 = 0x40000000u;
 const OF: u32 = 64u;
 // The planted masks (#425's `band_masks_independent`): each band keyed by its own hash.
 const MASKS_INDEPENDENT: bool = false;
@@ -288,20 +288,20 @@ fn band_hash(px: vec2<u32>, key: u32) -> u32 {
 }
 
 // Whether a band's draw keeps pixel `px` of its target: the two bands of one item key the same
-// hash of the pixel and the item's pick ID, the less detailed keeping the buckets below the blend
+// hash of the pixel and of the item's ID, the less detailed keeping the buckets below the blend
 // level and the more detailed the rest, so between them every pixel is kept exactly once, in
 // every pass that draws them.
-fn band_keeps(px: vec2<u32>, key: u32, code: u32) -> bool {
-    if (code & 256u) == 0u {
+fn band_keeps(px: vec2<u32>, tie: u32) -> bool {
+    if tie < IN_BLEND {
         return true;
     }
-    let lower = (code & 128u) != 0u;
-    let k = select(key, 0u, (code & 512u) != 0u);
+    let lower = (tie & LESS_DETAILED) != 0u;
+    let k = (tie >> 14u) & 511u;
     var h = band_hash(px, k);
     if MASKS_INDEPENDENT {
         h = band_hash(px, k ^ select(0x9e3779b9u, 0x7f4a7c15u, lower));
     }
-    let below = (h % OF) < (code & 127u);
+    let below = (h % OF) < ((tie >> 23u) & 127u);
     return below == lower;
 }
 // End of #425's band masks.
@@ -333,14 +333,14 @@ override WHOLE: bool = false;
 
 // The part's lobes' entry, 0 for none.
 fn lobe_index(in: MeshOut) -> u32 {
-    return select(0u, in.op.w >> 16u, LOBES);
+    return select(0u, (in.op.w >> 10u) & 1023u, LOBES);
 }
 
 // A lit color under adjust entry `k` (0: none), in the design's fixed order: exposure, contrast
 // about mid gray, gamma, hue and saturation in OKLCh, brightness, tint, then invert.
 fn adjusted(c0: vec3<f32>, k0: u32) -> vec3<f32> {
     // The lobe table's index rides above the adjust's (#428).
-    let k = k0 & 0xffffu;
+    let k = k0 & 511u;
     if k == 0u {
         return c0;
     }
@@ -473,7 +473,6 @@ struct MeshOut {
     // Invariant, so a fade's color pass meets its own depth pass exactly (#424).
     @builtin(position) @invariant pos: vec4<f32>,
     @location(0) normal: vec3<f32>,
-    @location(1) @interpolate(perspective, centroid) covered: vec3<f32>,
     @location(2) @interpolate(flat) pick: u32,
     @location(3) world: vec3<f32>,
     @location(4) @interpolate(flat) flags: u32,
@@ -610,17 +609,12 @@ fn mesh_out(p: vec3<f32>, n4: vec4<f32>, e: Element, uv: vec4<f32>, tangent: vec
     var out: MeshOut;
     out.op = op;
     out.emission = emission;
-    var q = p;
-    if (flags & INSET) != 0u {
-        q = p - normalize(n) * max(surface.w, 0.0);
-    }
+    let q = inside_itself(p, n, e);
     let world = vec3<f32>(dot(r0.xyz, q) + r0.w, dot(r1.xyz, q) + r1.w, dot(r2.xyz, q) + r2.w);
     out.pos = frame.clip * vec4<f32>(world, 1.0);
     // The shadow pass (light.w < 0) leaves out a solid with `cast_shadow: false` (#420).
     if frame.light.w < 0.0 && (flags & 1u) != 0u {
         out.pos = OFF;
-    } else if (flags & INSET) != 0u {
-        out.pos += frame.clip * vec4<f32>(away_from_the_light(out.pos) * max(-surface.w, 0.0), 0.0);
     }
     // Where the device has no unclipped depth, what lies before the near plane lands on it.
     if frame.light.w < -1.5 {
@@ -637,8 +631,8 @@ fn mesh_out(p: vec3<f32>, n4: vec4<f32>, e: Element, uv: vec4<f32>, tangent: vec
     // Coplanar opaque faces of two solids: the one whose ID ranks later is pushed back by 1/64
     // px of its face's depth slope per rank, past the rasterizer's sub-pixel snapping, so ties
     // draw the same way every frame, whatever the submission order (#421).
-    out.mask.x = tie >> MASK_SHIFT;
-    let rank = tie & RANK;
+    out.mask.x = tie;
+    let rank = tie & select(0xfffffu, 0x3fffu, tie >= IN_BLEND);
     if frame.light.w >= 0.0 && rank > 0u {
         let cos_t = max(abs(dot(cof, normalize(cross(frame.up.xyz, frame.right.xyz)))), 1.0 / 64.0);
         let slope = sqrt(1.0 - cos_t * cos_t) / cos_t / max(frame.viewport.z, 1.0);
@@ -649,7 +643,6 @@ fn mesh_out(p: vec3<f32>, n4: vec4<f32>, e: Element, uv: vec4<f32>, tangent: vec
     }
     out.normal = cof;
     out.object_n = vec4<f32>(n, from_eye_along(cof, world));
-    out.covered = world;
     out.pick = pick;
     out.world = world;
     out.flags = flags;
@@ -2049,7 +2042,8 @@ fn direct(in: MeshOut, n: vec3<f32>, s: Surface, spread: f32, curved: bool) -> D
 // A band inside its item's margin keeps only its mask's pixels (#425), discarded after shading
 // so every derivative the shading takes still sees the whole quad.
 @fragment
-fn mesh_fs(in: MeshOut, @builtin(front_facing) front: bool) -> Targets {
+fn mesh_fs(in: MeshOut, @builtin(front_facing) front: bool, @builtin(sample_mask) samples: u32) -> Targets {
+    covered_samples = samples;
     return mesh(in, front);
 }
 
@@ -2073,7 +2067,7 @@ fn mesh(in: MeshOut, front: bool) -> Targets {
     // part's own space, which a pattern reads.
     let local_n = normalize(cross(dpdx(in.local), dpdy(in.local)) + vec3<f32>(0.0, 1e-9, 0.0));
     let shaded = shade(in, front, local_n, g, false);
-    if !WHOLE && !band_keeps(vec2<u32>(in.pos.xy), in.pick, in.mask.x) {
+    if !WHOLE && !band_keeps(vec2<u32>(in.pos.xy), in.mask.x) {
         discard;
     }
     return shaded;
@@ -2123,7 +2117,8 @@ struct Share {
 // A subsurface part drawn again after the resolve (#481), at the geometry's sample count and
 // tested equal against its depth, so each sample a part shows holds that part's share there.
 @fragment
-fn sss_fs(in: MeshOut, @builtin(front_facing) front: bool) -> Share {
+fn sss_fs(in: MeshOut, @builtin(front_facing) front: bool, @builtin(sample_mask) samples: u32) -> Share {
+    covered_samples = samples;
     return share(in, front, false);
 }
 
@@ -2445,7 +2440,8 @@ struct CutTargets {
 };
 
 @fragment
-fn mesh_cut_fs(in: MeshOut, @builtin(front_facing) front: bool) -> CutTargets {
+fn mesh_cut_fs(in: MeshOut, @builtin(front_facing) front: bool, @builtin(sample_mask) samples: u32) -> CutTargets {
+    covered_samples = samples;
     let g = array<vec4<f32>, 2>(dpdx(in.uv), dpdy(in.uv));
     let local_n = normalize(cross(dpdx(in.local), dpdy(in.local)) + vec3<f32>(0.0, 1e-9, 0.0));
     let slope = fwidth(in.pos.z);
@@ -2467,7 +2463,7 @@ fn mesh_cut_fs(in: MeshOut, @builtin(front_facing) front: bool) -> CutTargets {
     }
     let t = shade(in, front, local_n, g, false);
     // A band inside its margin keeps only its mask's pixels (#425), after shading.
-    if !band_keeps(vec2<u32>(in.pos.xy), in.pick, in.mask.x) {
+    if !band_keeps(vec2<u32>(in.pos.xy), in.mask.x) {
         discard;
     }
     return CutTargets(t.color, t.id, depth);

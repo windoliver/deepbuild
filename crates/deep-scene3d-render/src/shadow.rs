@@ -576,7 +576,13 @@ impl crate::Renderer {
         Some(out)
     }
 
-    pub(crate) fn key_map_key(&self, scene: &Scene, toward: [f64; 3], clip: &[f64; 16]) -> u64 {
+    pub(crate) fn key_map_key(
+        &self,
+        scene: &Scene,
+        camera: u64,
+        toward: [f64; 3],
+        clip: &[f64; 16],
+    ) -> u64 {
         use std::hash::{Hash, Hasher};
         let mut h = std::collections::hash_map::DefaultHasher::new();
         for v in toward.iter().chain(clip) {
@@ -584,8 +590,7 @@ impl crate::Renderer {
         }
         for s in scene.layers.iter().flat_map(|l| &l.solids) {
             (s.cast_shadow, s.cast_only, s.batch).hash(&mut h);
-            crate::local::hash_caster(s, &mut h);
-            crate::local::hash_time(s, self.planted.local, &mut h);
+            crate::local::hash_drawn(scene, camera, s, self.planted.local, &mut h);
         }
         crate::cycle::hash_turns(scene, &mut h);
         crate::local::hash_cut(scene, &mut h);

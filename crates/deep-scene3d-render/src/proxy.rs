@@ -7,6 +7,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use deep_canvas::gauge::{Gauge, Kept, Place};
+use deep_canvas_scene3d::folds::laid_flat;
 use deep_canvas_scene3d::geom::Mesh;
 use deep_canvas_scene3d::lod::{self, Choice, Level, Lod, Proxy};
 use deep_canvas_scene3d::scene::Scene;
@@ -62,6 +63,7 @@ fn proxy_of(mesh: &Mesh, hash: u64, p: Proxy) -> Option<Level> {
             if indices.is_empty() {
                 return None;
             }
+            let indices = laid_flat(&mesh.positions, &mesh.normals, &mesh.indices, indices);
             let leveled = Mesh {
                 lods: vec![(indices, f64::from(error))],
                 ..mesh.clone()

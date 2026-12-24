@@ -367,6 +367,11 @@ fn up_to_plane(p: vec3<f32>, at: vec3<f32>, n: vec3<f32>, side: f32) -> vec3<f32
     return n * (min(side * dot(p - at, n), 0.0) * -side / max(dot(n, n), 1e-12));
 }
 
+fn leaning(n: vec3<f32>, face: vec3<f32>) -> f32 {
+    let along = dot(n, face);
+    return 1.0 - along * along / max(dot(n, n), 1e-12);
+}
+
 fn geometry(h: Hit, ray: Ray) -> Geo {
     let row = insts[h.inst];
     let a = vertex_at(row, h.prim, 0u);
@@ -394,7 +399,12 @@ fn geometry(h: Hit, ray: Ray) -> Geo {
     if any(na != nb) || any(nb != nc) {
         let side = select(-1.0, 1.0, dot(g.ng, ray.d) <= 0.0) * select(-1.0, 1.0, dot(n_o, ng_o) >= 0.0);
         let rise = up_to_plane(po, pa, na, side) * w.x + up_to_plane(po, pb, nb, side) * w.y + up_to_plane(po, pc, nc, side) * w.z;
-        g.rise = h.o2w * vec4<f32>(rise, 0.0);
+        let leans = vec3<f32>(leaning(na, face), leaning(nb, face), leaning(nc, face));
+        g.rise = h.o2w * vec4<f32>(rise * as_round_as_its_normals_say(dot(w, leans)), 0.0);
+        let off_the_finest = mats[row.mat].sss_r.w;
+        if off_the_finest > 0.0 {
+            g.rise *= min(off_the_finest / max(length(g.rise), 1e-9), 1.0);
+        }
     }
     g.uv = vec2<f32>(verts[a * FLOATS + 7u], verts[a * FLOATS + 8u]) * w.x
         + vec2<f32>(verts[b * FLOATS + 7u], verts[b * FLOATS + 8u]) * w.y

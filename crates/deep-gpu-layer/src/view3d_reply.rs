@@ -717,12 +717,11 @@ pub(crate) fn light_reports(
     if args.masks && capture && !noop {
         let mut rows = Vec::new();
         for c in choices.iter().filter(|c| c.bands.len() == 2) {
-            let (Some(level), Some(&(_, key))) =
-                (c.blend, drawn.picks.iter().find(|(id, _)| *id == c.item))
-            else {
+            let shown = drawn.picks.iter().any(|(id, _)| *id == c.item);
+            let Some(level) = c.blend.filter(|_| shown) else {
                 continue;
             };
-            for (pass, size, bytes) in session3::masks(app, key, level) {
+            for (pass, size, bytes) in session3::masks(app, &c.item, level) {
                 let file = write_named(out, &bytes, "u8")?;
                 rows.push(json!({"item": c.item, "pass": pass, "size": size, "file": file}));
             }

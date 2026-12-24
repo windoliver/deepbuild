@@ -1,3 +1,11 @@
+fn bound_out(vi: u32, p: vec3<f32>, n: vec4<f32>, e: Element, uv: vec4<f32>, tangent: vec4<f32>) -> MeshOut {
+    var out = mesh_out(p, n, e, uv, tangent);
+    let b = vi * 6u;
+    out.local = vec3<f32>(op_bound[b], op_bound[b + 1u], op_bound[b + 2u]);
+    out.object_n = vec4<f32>(op_bound[b + 3u], op_bound[b + 4u], op_bound[b + 5u], out.object_n.w);
+    return out;
+}
+
 @vertex
 fn mesh_vs(
     @builtin(vertex_index) vi: u32,
@@ -18,9 +26,5 @@ fn mesh_vs(
     @location(14) tangent: vec4<f32>,
     @location(15) op: vec4<u32>,
 ) -> MeshOut {
-    var out = mesh_out(p, n, Element(r0, r1, r2, color, pick, flags, tie, emission, base, surface, specular, op), uv, tangent);
-    let b = vi * 6u;
-    out.local = vec3<f32>(op_bound[b], op_bound[b + 1u], op_bound[b + 2u]);
-    out.object_n = vec4<f32>(op_bound[b + 3u], op_bound[b + 4u], op_bound[b + 5u], out.object_n.w);
-    return out;
+    return bound_out(vi, p, n, Element(r0, r1, r2, color, pick, flags, tie, emission, base, surface, specular, op), uv, tangent);
 }

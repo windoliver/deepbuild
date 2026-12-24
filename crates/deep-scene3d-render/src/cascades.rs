@@ -130,6 +130,7 @@ impl Renderer {
             .iter()
             .find(|l| l.id == sun.id)
             .map_or(0, |l| l.caster_bit);
+        let camera = local::camera_in(frame);
         for (i, cascade) in c.list.iter().enumerate() {
             use std::hash::{Hash, Hasher};
             let mut h = std::collections::hash_map::DefaultHasher::new();
@@ -142,8 +143,7 @@ impl Renderer {
                 for v in s.model.iter().flatten() {
                     v.to_bits().hash(&mut h);
                 }
-                local::hash_caster(s, &mut h);
-                local::hash_time(s, self.planted.local, &mut h);
+                local::hash_drawn(scene, camera, s, self.planted.local, &mut h);
             }
             cycle::hash_turns(scene, &mut h);
             for (s, corners) in shadow::sun_casters(scene, casters) {
@@ -151,8 +151,7 @@ impl Renderer {
                 if !drawn || !shadow::inside(&cascade.clip, corners) {
                     continue;
                 }
-                local::hash_caster(s, &mut h);
-                local::hash_time(s, self.planted.local, &mut h);
+                local::hash_drawn(scene, camera, s, self.planted.local, &mut h);
                 if !self.planted.colored.has("colored_key_omits_color") {
                     colored::hash_color(s, &mut h);
                 }

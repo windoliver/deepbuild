@@ -709,7 +709,10 @@ pub(crate) fn lod_of(
     });
     let (levels, extent) = match leveled {
         Some((m, h)) => (crate::lod::levels(m, h), m.lod_extent),
-        None => (Vec::new(), 0.0),
+        None => {
+            let sides = [0, 1, 2].map(|k| bounds[1][k] - bounds[0][k]);
+            (Vec::new(), sides.into_iter().fold(0.0, f64::max))
+        }
     };
     // A mesh without levels draws a proxy band as the proxy the renderer makes of it (#2738).
     let proxy_source = match (proxy, mesh) {

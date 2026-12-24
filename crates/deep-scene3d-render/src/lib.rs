@@ -115,7 +115,7 @@ pub mod water;
 mod watering;
 use atlas::AtlasTexture;
 use band_masks::mask_dump_source;
-use mask_code::mask_code;
+use mask_code::{beside_the_tables, mask_code, over_rank, LOBES_SHIFT};
 use scene_source::scene_source;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -205,10 +205,10 @@ deep_gpu::paired! { mask_dump: "mask_dump.wgsl", MaskDump;
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
 struct MaskDump {
-    key: u32,
     code: u32,
     pad0: u32,
     pad1: u32,
+    pad2: u32,
 }
 }
 
@@ -591,7 +591,7 @@ fn solid_record(
     }
     let mut op = op::words(s);
     // Its adjust's entry in the frame's adjust table, 0 for none (#424; Object: adjust).
-    op[3] = adjust;
+    op[3] = adjust | beside_the_tables(s);
     let [r0, r1, r2] = m.map(|r| [r[0] as f32, r[1] as f32, r[2] as f32, r[3] as f32]);
     SolidRecord {
         r0,
@@ -606,7 +606,7 @@ fn solid_record(
         },
         pick,
         flags,
-        tie: tie | mask_code(s.mask) << 20,
+        tie: over_rank(tie, s),
         emission: v4(s.emission, s.alpha),
         base,
         surface,
@@ -618,9 +618,9 @@ fn solid_record(
 /// A record's flag: a cast-only level drawn inside its surface by its inset (#425).
 const INSET: u32 = 1 << 15;
 
-/// The key sun's shadow map texels per m at a world point (#425): the cascade that holds the
-/// point's view depth, none where the scene's sun casts no cascaded shadow or none holds it.
-pub fn shadow_texels(scene: &Scene, size: u32) -> impl Fn([f64; 3]) -> Option<f64> {
+/// The key sun's shadow map texels per m at a view depth (#425): of the cascade that holds it,
+/// none where the scene's sun casts no cascaded shadow or none holds it.
+pub fn shadow_texels(scene: &Scene, size: u32) -> impl Fn(f64) -> Option<f64> {
     let cascades = scene
         .sun
         .as_ref()
@@ -631,13 +631,9 @@ pub fn shadow_texels(scene: &Scene, size: u32) -> impl Fn([f64; 3]) -> Option<f6
             shadow::cascades(scene, &casters, sun.toward, &sun.cascades, size, None, true)
         })
         .unwrap_or_default();
-    let camera = scene.camera.clone();
-    move |p| {
-        let depth = camera.to_view(p)[2];
-        cascades
-            .iter()
-            .find(|c| depth >= c.near && depth <= c.far)
-            .map(|c| f64::from(size) / (2.0 * c.radius.max(1e-9)))
+    move |depth| {
+        let held = cascades.iter().find(|c| depth >= c.near && depth <= c.far);
+        held.map(|c| f64::from(size) / (2.0 * c.radius.max(1e-9)))
     }
 }
 
@@ -2469,7 +2465,8 @@ impl Renderer {
             .collect();
         let planted = self.planted.local;
         let tiled = self.shadowing(scene).tiles;
-        let fresh = self.locals.prepare(scene, &wanted, casters, planted, tiled);
+        let camera = local::camera_in(frame);
+        let fresh = (self.locals).prepare(scene, camera, &wanted, casters, planted, tiled);
         if tiled {
             self.locals.clear(&device.device);
         }
@@ -3660,7 +3657,7 @@ impl Renderer {
         };
         let e = lobe_entry(&lobes, m.pattern_seed, scale, op_writes(s, gpu::SHEEN));
         let k = lobes_at(&self.lobe_table, &e, subsurface_entry(&lobes).as_ref())?;
-        Some((k as u32 + 1) << 16)
+        Some((k as u32 + 1) << LOBES_SHIFT)
     }
 
     /// #1903's wrong programs, each reachable only through `--planted`: a bind group made for
@@ -4396,7 +4393,8 @@ impl Renderer {
             .filter(|s| s.shadow && !cascaded)
             .and_then(|s| shadow::light_clip(scene, s.toward, 0.0));
         if let (Some(clip), Some(sun)) = (self.shadow.clip, &scene.sun) {
-            self.shadow.key = self.key_map_key(scene, sun.toward, &clip);
+            let camera = local::camera_in(&frame);
+            self.shadow.key = self.key_map_key(scene, camera, sun.toward, &clip);
         }
         let scoring = web_time::Instant::now();
         let policy = scene
@@ -4952,7 +4950,7 @@ impl Renderer {
                 }
                 None => return 0,
             };
-            (k as u32 + 1) << 16
+            (k as u32 + 1) << LOBES_SHIFT
         };
         // The planted ties_by_submission: the opaque draws' order turns over each frame.
         let reversed = self.planted.ties_by_submission && self.flip;
@@ -4984,7 +4982,7 @@ impl Renderer {
             // A cast-only level draws no hidden view; the planted row no pass draws does.
             if let Some(v) = view.filter(|_| drawn && (!s.cast_only || !s.cast_shadow)) {
                 let mut again = record;
-                again.op[3] = adjust_of(hidden::adjust(s, v)) | lobes_of(s);
+                again.op[3] = adjust_of(hidden::adjust(s, v)) | lobes_of(s) | beside_the_tables(s);
                 batch.hidden.push(s, slot.0 .1, again, v);
             }
             if clear(s) {
@@ -5876,7 +5874,7 @@ impl Renderer {
             }
             // See-through parts cast as their `shadow` says (the record's no-cast flag).
             if let Some(buffer) = &batch.clear.buffer {
-                for (k, ((shape, _), _)) in batch.clear_draws.iter().enumerate() {
+                for (k, ((shape, maps), _)) in batch.clear_draws.iter().enumerate() {
                     if let Some(mesh) = self.meshes.peek(shape) {
                         let k = k as u32;
                         let owner = batch.clear.owners.get(k as usize);
@@ -5889,31 +5887,14 @@ impl Renderer {
                             count: mesh.count,
                             instances: buffer.clone(),
                             range: k..k + 1,
-                            cuts: None,
-                            mask: false,
+                            cuts: self.shadow_cut(batch.clear_ops[k as usize], *maps, local),
+                            mask: *maps & MASK_BIT != 0,
                         });
                     }
                 }
             }
         }
         draws
-    }
-
-    /// The pipeline and maps a material operator casts through when it cuts or moves it (#446).
-    fn shadow_cut(
-        &self,
-        op: u64,
-        maps: u32,
-        local: usize,
-    ) -> Option<(wgpu::RenderPipeline, wgpu::BindGroup)> {
-        if op == 0 {
-            let mapped = maps & MASK_BIT != 0 && maps & MAPS_INDEX != 0 && self.mask_casts;
-            let p = self.shadow.mask_maps[local].as_ref().filter(|_| mapped)?;
-            return Some((p.clone(), self.maps.by_index(maps & MAPS_INDEX).clone()));
-        }
-        let m = self.materials.get(&op)?.as_ref().ok()?;
-        let bind = self.op_binds.get(&(op, maps & MAPS_INDEX))?;
-        Some((m.shadow.as_ref()?[local].clone(), bind.clone()))
     }
 
     /// Every culled batch's draw into shadow view `k`: its mesh, its records and the row list and
@@ -6910,14 +6891,14 @@ impl Renderer {
     }
 
     /// Which of an item's two bands keep each pixel of `pass`'s target, as that pass's draws
-    /// evaluate their masks (#425): the item's pick ID `key` and its blend `level`, one byte a
+    /// evaluate their masks (#425): the item's ID and its blend `level`, one byte a
     /// pixel (bit 0 the more detailed band, bit 1 the less), rows top-down, with the target's
     /// size; the shadow pass's at its map's size.
     pub fn mask_dump(
         &self,
         device: &Device,
         pass: MaskPass,
-        key: u32,
+        item: &str,
         level: u32,
     ) -> Option<([u32; 2], Vec<u8>)> {
         let size = match pass {
@@ -6959,16 +6940,16 @@ impl Renderer {
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let code = mask_code(Some(deep_canvas_scene3d::lod::Mask {
+        let upper = deep_canvas_scene3d::lod::Mask {
             level,
             lower: false,
             pair: false,
-        }));
+        };
         let dump = MaskDump {
-            key,
-            code,
+            code: mask_code(Some(upper), item),
             pad0: 0,
             pad1: 0,
+            pad2: 0,
         };
         device
             .queue
