@@ -284,3 +284,23 @@ fn a_wheel_is_drawn_rolling_the_way_its_car_drives() {
     let off = turned - still - rolls;
     assert!(off.abs() < 0.02, "turned {turned} rad, not {rolls}");
 }
+
+#[test]
+fn a_knock_comes_alike_in_a_world_whose_logic_writes_outputs_between_its_steps() {
+    let call = json!({"scene": Street::default().scene(), "world": "street"});
+    let played = |writes: bool| {
+        let mut live = Run::new(None).unwrap().live(&call).unwrap();
+        let mut knocked = Vec::new();
+        for step in 0..STEPS as i64 {
+            if writes {
+                live.write_outputs(step * FLICKS_PER_STEP, &[]).unwrap();
+            }
+            let rows = live.step().unwrap().into_iter();
+            knocked.extend(rows.filter(|r| r["kind"] == "knocked"));
+        }
+        (knocked, live.hash())
+    };
+    let alone = played(false);
+    assert_eq!(alone.0.len(), 1, "{:?}", alone.0);
+    assert_eq!(played(true), alone);
+}

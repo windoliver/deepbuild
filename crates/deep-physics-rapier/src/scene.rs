@@ -178,7 +178,9 @@ impl Scene {
             self.program.write_output(form, t, values);
         }
         match &mut self.ragdolls {
-            Some(r) => r.write_outputs(t, outputs),
+            Some(r) => std::sync::Arc::get_mut(r)
+                .ok_or("its ragdolls are held by a step")?
+                .write_outputs(t, outputs),
             None => Ok(()),
         }
     }
