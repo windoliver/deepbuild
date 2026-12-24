@@ -1,7 +1,7 @@
 use bytemuck::Zeroable;
 use deep_canvas_scene3d::light::LightKind;
 use deep_canvas_scene3d::scene::Scene;
-use deep_canvas_scene3d::sky::{Curve, Fog};
+use deep_canvas_scene3d::sky::{Background, Curve, Fog};
 use deep_gpu::device::Device;
 
 use crate::{air, ao, backdrop, env, v4, water, EnvUniform, Renderer};
@@ -17,6 +17,44 @@ pub(crate) struct EnvState {
     pub(crate) pair: Option<wgpu::TextureView>,
     pub(crate) pair_stub: wgpu::TextureView,
     pub(crate) air: air::Air,
+}
+
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Shown {
+    pub(crate) fields: [[f32; 4]; 5],
+    pub(crate) from: [f32; 4],
+    pub(crate) on: [f32; 4],
+}
+
+impl Shown {
+    fn of(u: &EnvUniform, scene: &Scene) -> Self {
+        let [x, y, z, _] = u.eye;
+        let [shows, blur, height, reach] = u.bg;
+        let mip = if blur > 0.0 {
+            (blur * u.k[1]).floor()
+        } else {
+            -1.0
+        };
+        let [mip, height, reach] = if shows == 1.0 {
+            [mip, height, reach]
+        } else {
+            [-1.0, 0.0, 0.0]
+        };
+        let plays = (scene.sky.iter()).any(|s| matches!(s.background, Background::Video { .. }));
+        Self {
+            fields: [u.top, u.low, u.moon, u.sun, u.sun_color],
+            from: [x, y, z, f32::from(u8::from(shows > 0.0 || plays))],
+            on: [mip, height, reach, u.range[2]],
+        }
+    }
+
+    pub(crate) fn lit() -> Self {
+        Self {
+            from: [0.0, 0.0, 0.0, 1.0],
+            on: [-1.0, 0.0, 0.0, 1.0],
+            ..Self::default()
+        }
+    }
 }
 
 impl Renderer {
@@ -273,6 +311,7 @@ impl Renderer {
                 1.0,
             ];
         }
+        self.paths.shown = Shown::of(&u, scene);
         if let Some(under) = water::under(scene, self.planted.water) {
             [u.eye, u.under, u.under_color] = under;
         }

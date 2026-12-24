@@ -70,7 +70,7 @@
   "crates/deep-scene3d-render/src/renderer.rs": 125,
   "crates/deep-scene3d-render/src/resolve.wgsl": 9,
   "crates/deep-scene3d-render/src/scene3d.wgsl": 421,
-  "crates/deep-scene3d-render/src/scene3d_labels_sky.wgsl": 27,
+  "crates/deep-scene3d-render/src/scene3d_labels_sky.wgsl": 25,
   "crates/deep-scene3d-render/src/sea.wgsl": 15,
   "crates/deep-scene3d-render/src/set.rs": 48,
   "crates/deep-scene3d-render/src/shader_layout.rs": 9,
