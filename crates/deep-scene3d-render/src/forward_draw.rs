@@ -101,10 +101,10 @@ pub(super) fn pierced(s: &Solid) -> bool {
 
 pub(super) fn clear_air(scene: &Scene) -> bool {
     scene.water.is_none()
+        && scene.fog_grid().is_none()
         && scene.shadowing.soft.is_none()
         && scene.sky.as_ref().is_none_or(|sky| {
             sky.atmosphere.is_none()
-                && sky.froxels.is_none()
                 && sky.fog_height.is_none()
                 && sky.fog_density == 0.0
                 && !matches!(sky.fog_curve, Curve::Linear { .. })

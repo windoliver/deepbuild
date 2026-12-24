@@ -62,6 +62,7 @@ pub mod logic_mesh;
 pub mod look;
 pub mod measure;
 pub mod measures;
+pub mod medium;
 pub mod memo;
 pub mod mirror;
 pub mod modifiers;

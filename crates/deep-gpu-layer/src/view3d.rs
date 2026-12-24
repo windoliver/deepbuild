@@ -1657,7 +1657,7 @@ pub(crate) fn play(
                 row.put("light_cut", crate::lod::cut_json(&evaluated, &cut));
             }
             view3d_reply::light_reports(
-                &mut row, app, out, &args, &drawn, &choices, capture, noop,
+                &mut row, app, out, &args, &drawn, &choices, &evaluated, capture, noop,
             )?;
             if velocity_on {
                 view3d_reply::motion_targets(&mut row, app);
