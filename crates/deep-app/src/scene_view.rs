@@ -288,7 +288,7 @@ impl SceneView {
 
     pub fn draws_items(&self) -> bool {
         let told = lock(&self.told);
-        told.items.is_some() && told.reason.is_none()
+        told.drawn > 0 && told.reason.is_none()
     }
 
     /// Paints the newest ready slot in `bounds`, from its top left at the size its frame fits there, and returns

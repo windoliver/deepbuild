@@ -1362,3 +1362,68 @@ fn the_panels_axis_markers_stand_by_the_camera_of_the_frame_it_draws() {
         "a second into its move the camera's markers stand at {moving:?}, a still camera's there at {still:?}"
     );
 }
+
+#[cfg(target_os = "macos")]
+#[test]
+fn a_scene_left_with_nothing_flat_shows_no_picture_over_it() {
+    let _alone = super::lock(&ONE_PANEL);
+    let room = [320, 240];
+    let dir = std::env::temp_dir().join(format!("deep-app-nothing-flat-{}", std::process::id()));
+    let keep = |digit: &str, bytes: &[u8]| {
+        let sha = digit.repeat(64);
+        let kept = dir.join(&sha[..2]);
+        std::fs::create_dir_all(&kept).expect("a folder");
+        std::fs::write(kept.join(&sha[2..]), bytes).expect("the bytes are kept");
+        sha
+    };
+    let doc = json!({"size": room, "camera": "cam",
+        "items": {
+            "cam": {"id": "cam", "kind": "camera@1", "layer": "main", "name": "cam", "order": "a0",
+                "params": {"position": [0, 2, 6], "target": [0, 0, 0], "fov": 40}},
+            "label": {"id": "label", "kind": "rect@1", "layer": "main", "name": "Label", "order": "a1",
+                "visible": false, "params": {"box": [20, 20, 60, 40], "paint": {"fill": {"role": "ink"}}}}},
+        "layers": {"main": {"writer": "agent-a", "title": "Main", "order": "a0"}},
+        "requires": {"modules": {"scene3d": "^1", "motion": "^1"}}});
+    let mut png = std::io::Cursor::new(Vec::new());
+    let label = image::RgbaImage::from_pixel(8, 6, image::Rgba([0, 0, 0, 255]));
+    let encoded = label.write_to(&mut png, image::ImageFormat::Png);
+    encoded.expect("a picture");
+    let layer = json!({"layer": "main", "owner": {"writer": "agent-a"}, "band": "agent",
+        "scene": keep("d", doc.to_string().as_bytes()), "picture": keep("e", png.get_ref())});
+    let presented =
+        json!({"doc": "d", "rev": 1, "rect": [0.0, 0.0, 320.0, 240.0], "layers": [layer]});
+    let decoding = Dispatcher::test();
+    let app = App::start(decoding.clone());
+    let panel = app.borrow_mut().new(|cx| {
+        let mut panel = CanvasPanel::new(dir.clone());
+        let presented = Presented::from_json(&presented);
+        panel.present(presented.expect("the revision reads"), cx);
+        panel
+    });
+    decoding.run_until_parked();
+    let cx = &mut *app.borrow_mut();
+    assert_eq!(panel.read(cx).held(), 1, "the picture is decoded");
+    let window = cx.open_window(holding(room, 1.), |_, _| panel.clone());
+    let id = window.expect("a window").window_id();
+    let start = std::time::Instant::now();
+    let pictured = loop {
+        assert_eq!(panel.read(cx).refused(), Vec::<Value>::new());
+        assert!(start.elapsed().as_secs() < 60, "the scene is drawn");
+        cx.update_window(id, |window, _| window.refresh());
+        cx.draw_window(id).expect("a frame");
+        let painted = cx.update_window(id, |window, _| {
+            let any = |of: fn(&Paint) -> bool| window.scene().iter().any(|p| of(&p.paint));
+            let scene = any(|paint| matches!(paint, Paint::Surface { .. }));
+            (scene, any(|paint| matches!(paint, Paint::Image { .. })))
+        });
+        if let (true, pictured) = painted.expect("the window is open") {
+            break pictured;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    };
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(
+        !pictured,
+        "the picture of the label still lies over the scene"
+    );
+}
