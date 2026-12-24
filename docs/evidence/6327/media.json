@@ -28,5 +28,11 @@
     "bytes": 110629,
     "sha256": "3aa819a1e8b04b6f31782d45a45afe2b6d23d8daba6f46c0ba606ab884d2f574",
     "commit": "fef7712f7024a72ebbe130e4765f6925d5384884"
+  },
+  {
+    "name": "fog-web-player.png",
+    "bytes": 203567,
+    "sha256": "3773b68fa9903c49c74a255800e7e3354526d7031734b88b923fbda113c36e41",
+    "commit": "46be8ea84f74f7e85b8c83a592f7c67e8515f7d6"
   }
 ]
