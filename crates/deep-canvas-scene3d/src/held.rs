@@ -215,9 +215,7 @@ fn section<'a>(
         .flatten()
 }
 
-fn named<'a>(
-    doc: &'a Map<String, Value>,
-) -> impl Iterator<Item = (&'static str, &'a String, &'a Value)> {
+fn named(doc: &Map<String, Value>) -> impl Iterator<Item = (&'static str, &String, &Value)> {
     SECTIONS.into_iter().flat_map(|name| {
         section(doc, name)
             .filter(|(_, v)| v.get("held").is_some_and(|h| !h.is_null()))
