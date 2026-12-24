@@ -3,6 +3,8 @@ use std::path::{Path, PathBuf};
 
 use deep_canvas::camera::FLICKS_PER_SECOND;
 use deep_canvas::document::hidden;
+use deep_canvas::refs::{kind, refs, Name, Ref};
+use deep_canvas::registry::Sealed;
 use deep_canvas::schedule::core_ops::Transform;
 use deep_canvas::schedule::{default_view, Scheduler, Session as DocSession};
 use deep_canvas::time as clock;
@@ -94,10 +96,31 @@ fn above<'a>(doc: &'a Value, item: &str) -> Vec<&'a str> {
     chain.take(items.map_or(0, Map::len)).collect()
 }
 
-fn alone(doc: &Value, item: Option<&str>, start: i64) -> Result<Value, Value> {
+fn written<'a>(doc: &'a Value, row: &'a str) -> Option<&'a str> {
+    let (section, id) = row.split_once('/')?;
+    let aim = match section {
+        "items" => return Some(id),
+        "constraints" => "owner",
+        "channels" | "drivers" => "target",
+        _ => return None,
+    };
+    let path = doc[section][id][aim].as_str()?.trim_start_matches('/');
+    let path = path.strip_prefix("items/").unwrap_or(path);
+    path.split(['/', '#']).next()
+}
+
+struct Alone {
+    doc: Value,
+    hiding: Vec<String>,
+}
+
+fn alone(doc: &Value, item: Option<&str>, start: i64, sealed: &Sealed) -> Result<Alone, Value> {
     let mut out = doc.clone();
     let Some(item) = item else {
-        return Ok(out);
+        return Ok(Alone {
+            doc: out,
+            hiding: Vec::new(),
+        });
     };
     let items = doc.get("items").and_then(Value::as_object);
     let Some(items) = items.filter(|items| items.contains_key(item)) else {
@@ -108,32 +131,36 @@ fn alone(doc: &Value, item: Option<&str>, start: i64) -> Result<Value, Value> {
     let own = |id: &str| id == item || camera == Some(id) || above(doc, id).contains(&item);
     let drawn = |id: &str| own(id) || parents.contains(&id);
     let masks = |id: &str| items[id]["kind"] == "mask@1";
-    let ids = || items.keys().map(String::as_str);
-    let shapes = ids().filter(|id| drawn(id) && masks(id));
-    let shapes = shapes.filter_map(|id| items[id]["params"]["shape"].as_str());
-    let shapes = shapes.filter(|shape| items.contains_key(*shape));
-    let scales = ids().filter(|id| items[*id]["kind"] == "scale@1");
-    let read = shapes.chain(scales);
-    let read = read.flat_map(|id| std::iter::once(id).chain(above(doc, id)));
-    let read: BTreeSet<&str> = read.filter(|id| !drawn(id)).collect();
-    let keep = |id: &str| drawn(id) || read.contains(id);
-    let aims = |entry: &Value, field: &str| {
-        let path = entry[field].as_str().unwrap_or("").trim_start_matches('/');
-        let id = path.strip_prefix("items/").unwrap_or(path);
-        let id = id.split(['/', '#']).next().unwrap_or("");
-        !items.contains_key(id) || keep(id)
-    };
-    if let Some(items) = out["items"].as_object_mut() {
-        items.retain(|id, _| keep(id));
+    let named = refs(doc, sealed);
+    let kept = |id: &&str| drawn(id) || items[*id]["kind"] == "scale@1";
+    let mut kept: BTreeSet<&str> = items.keys().map(String::as_str).filter(kept).collect();
+    loop {
+        let reads = |of: &&Ref| written(doc, &of.row).is_some_and(|id| kept.contains(id));
+        let names = named.iter().filter(|of| of.kind != kind::MATERIAL);
+        let names = names.filter(reads);
+        let names = names.filter_map(|named| match &named.name {
+            Name::Item(id) => Some(id.as_str()),
+            _ => None,
+        });
+        let shapes = kept.iter().filter(|id| masks(id));
+        let shapes = shapes.filter_map(|id| items[*id]["params"]["shape"].as_str());
+        let new = |id: &&str| items.contains_key(*id) && !kept.contains(id);
+        let read: Vec<&str> = names.chain(shapes).filter(new).collect();
+        if read.is_empty() {
+            break;
+        }
+        kept.extend(read);
     }
-    let fields = [
-        ("channels", "target"),
-        ("drivers", "target"),
-        ("constraints", "owner"),
-    ];
-    for (section, field) in fields {
+    if let Some(items) = out["items"].as_object_mut() {
+        items.retain(|id, _| kept.contains(id.as_str()));
+    }
+    for section in ["channels", "drivers", "constraints"] {
         if let Some(entries) = out.get_mut(section).and_then(Value::as_object_mut) {
-            entries.retain(|_, entry| aims(entry, field));
+            entries.retain(|id, _| {
+                let row = format!("{section}/{id}");
+                let item = written(doc, &row).filter(|id| items.contains_key(*id));
+                item.is_none_or(|id| kept.contains(id))
+            });
         }
     }
     let played = doc.as_object().and_then(|doc| Program::compile(doc).ok());
@@ -152,12 +179,18 @@ fn alone(doc: &Value, item: Option<&str>, start: i64) -> Result<Value, Value> {
             params.retain(|name, _| !dropped.contains(&name.as_str()));
         }
     }
-    hold_visible(&mut out, &read.into_iter().collect::<Vec<_>>(), false);
+    let read = kept.into_iter().filter(|id| !drawn(id));
+    hold_visible(&mut out, &read.collect::<Vec<_>>(), false);
     let shown = parents.iter().copied();
     let shown = shown.chain((!timed(item)).then_some(item));
     let shown = shown.filter(|id| !masks(id));
     hold_visible(&mut out, &shown.collect::<Vec<_>>(), true);
-    Ok(out)
+    let hides = |id: &&&str| items[**id]["visible"] == false;
+    let hiding = parents.iter().filter(hides).map(|id| id.to_string());
+    Ok(Alone {
+        doc: out,
+        hiding: hiding.collect(),
+    })
 }
 
 fn per_unit(doc: &Value, size: [u32; 2]) -> [f64; 2] {
@@ -172,14 +205,14 @@ fn per_unit(doc: &Value, size: [u32; 2]) -> [f64; 2] {
 fn evaluated(
     sched: &Scheduler<'_>,
     session: &DocSession,
-    doc: &Value,
+    Alone { doc, hiding }: &Alone,
     k: [f64; 2],
 ) -> Option<Rect> {
     let camera = doc.get("camera").and_then(Value::as_str);
     let items = evaluated_items(sched, session, doc.as_object()?);
     let mut out = None;
     for (id, item) in &items {
-        if Some(id.as_str()) == camera || hidden(&items, item) {
+        if Some(id.as_str()) == camera || hiding.contains(id) || hidden(&items, item) {
             continue;
         }
         let world = session
@@ -300,7 +333,8 @@ fn png_pixels(bytes: &[u8]) -> Result<(Vec<u8>, [u32; 2]), String> {
 }
 
 impl Hub<'_> {
-    fn sheet_frames(&mut self, doc: &Value, times: &[i64]) -> Result<Drawn, Value> {
+    fn sheet_frames(&mut self, shown: &Alone, times: &[i64]) -> Result<Drawn, Value> {
+        let doc = &shown.doc;
         let (mut sched, mut session) = self.loaded(doc);
         let flat = !crate::geometry::popup::draws_3d(doc);
         let mut rgba = Vec::with_capacity(times.len());
@@ -313,7 +347,10 @@ impl Hub<'_> {
             size = [u32::from(s[0]), u32::from(s[1])];
             rgba.push(px);
             let k = per_unit(doc, size);
-            bounds.push(flat.then(|| evaluated(&sched, &session, doc, k)).flatten());
+            bounds.push(
+                flat.then(|| evaluated(&sched, &session, shown, k))
+                    .flatten(),
+            );
         }
         Ok(Drawn {
             size,
@@ -326,19 +363,19 @@ impl Hub<'_> {
 
     fn sheet_indexed(
         &mut self,
-        doc: &Value,
+        shown: &Alone,
         times: &[i64],
         ix: &Indexed,
         o: &Options,
     ) -> Result<Drawn, Value> {
-        let k = per_unit(doc, ix.size);
+        let k = per_unit(&shown.doc, ix.size);
         let read = self.index_walk(
-            doc,
+            &shown.doc,
             times,
             |reader, device, marks, items, (sched, session)| {
                 let cells = reader.cells(device, ix, marks, items, !o.separate)?;
                 let (rgba, light) = rgba_of(&cells, ix, o.separate);
-                Ok((rgba, (light, evaluated(sched, session, doc, k))))
+                Ok((rgba, (light, evaluated(sched, session, shown, k))))
             },
         )?;
         let (rgba, (light, bounds)): (Vec<_>, (Vec<_>, Vec<_>)) = read.into_iter().unzip();
@@ -499,7 +536,8 @@ impl Hub<'_> {
             return Err(json!({"code": "empty_range"}));
         }
         let times: Vec<i64> = frames.clone().map(|k| k * frame).collect();
-        let shown = alone(doc, o.item.as_deref(), frames.start * frame)?;
+        let start = frames.start * frame;
+        let shown = alone(doc, o.item.as_deref(), start, &self.startup.sealed)?;
         let drawn = match self.indexed_of(doc) {
             Some(ix) => self.sheet_indexed(&shown, &times, &ix, &o)?,
             None => {
@@ -575,7 +613,7 @@ impl Hub<'_> {
             .fold([0, 0], |m, (_, c)| [m[0].max(c[0]), m[1].max(c[1])]);
         let n = times.len() as u32;
         let grid = Grid::of(n, biggest, o.max)?;
-        let pivot = self.sheet_pivot(&shown, &o, times[0], origin, cell, drawn.per_unit)?;
+        let pivot = self.sheet_pivot(&shown.doc, &o, times[0], origin, cell, drawn.per_unit)?;
         let pages_n = grid.pages();
         let (dir, name) = stem(Path::new(&job.out));
         let named = |stem: &str, page: u32| match page {

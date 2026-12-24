@@ -1323,6 +1323,10 @@ fn a_sprite_sheet_draws_the_item_it_names_whatever_hides_it_on_the_page() {
     let shown = sheet(plain.clone());
     assert!(shown.is_object(), "{shown}");
     let filled = within(card("stage", [0.0, 0.0]));
+    let panel = json!({"box": [0, 0, 240, 120]});
+    let mut panel = within(json!({"id": "stage", "kind": "frame@1", "params": panel}));
+    panel["items"]["stage"]["visible"] = json!(false);
+    assert_eq!(sheet(panel), shown, "a hidden panel takes no room");
     let mut masked = within(json!({"id": "stage", "kind": "mask@1", "params": {"shape": "hole"}}));
     masked["items"]["hole"] = json!({"id": "hole", "kind": "path@1", "name": "hole", "order": "a90",
         "visible": false, "params": {"d": "M 50 50 L 60 50 L 60 60 L 50 60 Z"}});
@@ -1402,10 +1406,20 @@ fn a_sprite_sheet_keeps_what_its_item_leans_on() {
         "params": {"d": "M 50 50 L 60 50 L 60 60 L 50 60 Z"}});
     let window = json!({"id": "window", "kind": "mask@1", "params": {"shape": "hole"}});
     let held = under("window", card("one", [40.0, 40.0]));
+    let mut stand = card("stand", [10.0, 40.0]);
+    stand["visible"] = json!(false);
     let masked = page(
         "A masked card",
-        vec![hole, hero(), under("hero", window), held],
+        vec![stand, hole, hero(), under("hero", window), held],
     );
+    let beside = |id: &str| {
+        let mut document = masked.clone();
+        document["items"][id]["at"] = json!({"place": {"beside": "stand", "side": "e", "gap": 4}});
+        document
+    };
+    let mut driven = masked.clone();
+    driven["drivers"] = json!({"d": {"target": "items/one/at/pos/0", "expr": "x + 44",
+        "vars": {"x": "items/stand/at/pos/0"}}});
     let scale =
         json!({"id": "xs", "kind": "scale@1", "params": {"domain": [0, 10], "range": [20, 300]}});
     let columns = json!({"v": {"dtype": "f64", "len": 2, "data": "AAAAAAAAAEAAAAAAAAAUQA=="},
@@ -1413,7 +1427,13 @@ fn a_sprite_sheet_keeps_what_its_item_leans_on() {
     let dots = json!({"id": "dots", "kind": "marks@1", "params": {"mark": "point", "n": 2, "key": "k",
         "columns": columns, "encode": {"x": {"column": "v", "scale": "xs"}, "y": 80, "size": 8}}});
     let chart = page("A chart", vec![scale, hero(), under("hero", dots)]);
-    for (document, named) in [(masked, "hole"), (chart, "xs")] {
+    for (document, named) in [
+        (masked.clone(), "hole"),
+        (chart, "xs"),
+        (beside("hole"), "stand"),
+        (beside("one"), "stand"),
+        (driven, "stand"),
+    ] {
         let mut inside = document.clone();
         inside["items"][named]["parent"] = json!("hero");
         let shown = sheet(inside);
