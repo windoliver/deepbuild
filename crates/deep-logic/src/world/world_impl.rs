@@ -80,7 +80,8 @@ impl World {
             if !item.assets.is_empty() {
                 let at = item.assets_at as usize;
                 let bytes = item.asset_bytes();
-                runner.memory_mut("memory").expect("a memory")[at..at + bytes.len()]
+                (runner.span_mut("memory", at..at + bytes.len()))
+                    .expect("a memory")
                     .copy_from_slice(&bytes);
             }
             let mut calls = Vec::new();
@@ -140,6 +141,7 @@ impl World {
                 asked: None,
                 dirty: BTreeSet::new(),
                 table: Vec::new(),
+                untabled: BTreeSet::new(),
                 kdirty: BTreeSet::new(),
                 rdirty: BTreeSet::new(),
                 stored: Vec::new(),
@@ -463,8 +465,7 @@ impl World {
             Default::default()
         };
         let l = &mut self.lives[i];
-        let memory = l.runner.memory_mut("memory").expect("a memory");
-        match services::serve(item, k, memory, &seen) {
+        match services::serve(item, k, &mut l.runner, &seen) {
             Ok((pages, n)) => {
                 l.mark(pages.into_iter().map(|p| p as u32));
                 // The time answering what step k asked: 0 when it asked nothing.
@@ -662,8 +663,7 @@ impl World {
         // load are the module's own writes, so no slot counts them as written.
         if let (Some(p), Some(st)) = (&item.pages, l.paged.as_mut()) {
             let started = cpu_ns();
-            let memory = l.runner.memory_mut("memory").expect("a memory");
-            let wrote = st.moves_before(p, k, memory, self.planted.pagers);
+            let wrote = st.moves_before(p, k, &mut l.runner, self.planted.pagers);
             if st.moved > 0 {
                 l.pages_ns = (cpu_ns() - started).max(1);
             }
@@ -861,7 +861,6 @@ impl World {
             report(rec, item, k, l, None, 0, Vec::new(), &Vec::new());
             return None;
         }
-        let memory = l.runner.memory_mut("memory").expect("a memory");
         // The bitmap starts each step with the pages the logic module's own writes touched: the
         // read region, each mirror's copied ranges and each emitted kind's count, zeroed before
         // the step.
@@ -874,12 +873,13 @@ impl World {
                 &mut l.mirrors,
                 snapshot,
                 &mut region,
-                memory,
+                &mut l.runner,
                 &mut touched,
             );
             l.mirror_ns = (started.elapsed().as_nanos() as u64).max(1);
             filled.insert("reads".into(), json!(format!("{lists:016x}")));
         }
+        let memory = l.runner.memory("memory").expect("a memory");
         if !item.services.is_empty() {
             let h = services::results_hash(item, memory);
             filled.insert("services".into(), json!(format!("{h:016x}")));
@@ -896,11 +896,13 @@ impl World {
             filled.insert("slot_table".into(), json!(format!("{h:016x}")));
         }
         l.filled = (!filled.is_empty()).then_some(Value::Object(filled));
-        memory[from..from + size].copy_from_slice(&region);
+        (l.runner.span_mut("memory", from..from + size))
+            .expect("a memory")
+            .copy_from_slice(&region);
         if size > 0 {
             touched.extend(from as u64 / PAGE..=(from + size - 1) as u64 / PAGE);
         }
-        crate::piece::fires::clear(item, memory, &mut touched, PAGE);
+        crate::piece::fires::clear(item, &mut l.runner, &mut touched, PAGE);
         let mut words = vec![0u64; l.names.pages.len()];
         for p in touched {
             if let Some(w) = words.get_mut((p / 64) as usize) {
