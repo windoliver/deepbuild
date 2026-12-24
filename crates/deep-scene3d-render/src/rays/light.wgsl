@@ -151,7 +151,7 @@ fn hit_light(c: Closest, toward: vec3<f32>, second: bool, arrived: Arrived) -> v
         ambient = sky_light(in, n, s);
     }
     ambient += grid_light(in, n, s);
-    return d.color + ambient * occ + m.emission;
+    return less_coat(d.color + ambient * occ + m.emission, in, n, s, m.emission);
 }
 
 fn missed(dir: vec3<f32>) -> vec3<f32> {
