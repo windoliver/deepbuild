@@ -2076,6 +2076,10 @@
           "spec": "* path=../deep-fonts",
           "why": "Issue #4394: the font folder's reader, set before main for this crate's binaries."
         },
+        "deep-threads": {
+          "spec": "* path=../deep-threads",
+          "why": "Issue #1394: the medium calls and the CPU reference split their samples over the host's pool, at DEEP_THREADS threads."
+        },
         "deep-module-catalog": {
           "spec": "* path=../deep-module-catalog",
           "why": "Issue #1895: the one module catalog this host seals its sets from."

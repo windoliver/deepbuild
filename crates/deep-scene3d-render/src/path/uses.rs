@@ -29,6 +29,7 @@ pub(crate) struct Uses {
     pub(super) coat_normal: bool,
     pub(super) sheet: bool,
     pub(super) stacks: bool,
+    pub(super) media: bool,
 }
 
 fn reads_a_color(s: &Solid) -> bool {
@@ -69,6 +70,7 @@ impl Uses {
              const USES_COAT_NORMAL: bool = {};\n\
              const USES_SHEET: bool = {};\n\
              const USES_STACKS: bool = {};\n\
+             const USES_MEDIA: bool = {};\n\
              const PATTERN_MEANS = array<vec3<f32>, {}>({});\n",
             self.glass_color,
             self.pattern,
@@ -76,6 +78,7 @@ impl Uses {
             self.coat_normal,
             self.sheet,
             self.stacks,
+            self.media,
             means.len(),
             means.join(", ")
         )

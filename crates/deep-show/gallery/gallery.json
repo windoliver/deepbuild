@@ -3871,7 +3871,7 @@
     },
     {
       "file": "scene3d_01_lighthouse.json",
-      "hash": "60ecc681917c62923547c88bc3e6d05b49ece83e29027bbb69b825ed30e77a4e",
+      "hash": "328f96daec41f5ec8215f8afa348d00fa193b0e1fde98e5dfc959e856a1c5fed",
       "title": "Lighthouse: signal the boat as the beam sweeps over it",
       "steps": 600,
       "words": [
@@ -3919,7 +3919,7 @@
     },
     {
       "file": "scene3d_02_potter.json",
-      "hash": "957e1b522bc8be8c3cd756b6d23472a524a0d6d535d3e796c674a91430715dc9",
+      "hash": "b30ea849e1904f24d26d443aa45950ffb72372062d245e9f93b93ea9ba2775b1",
       "title": "Potter: pull the clay up into a tall vase",
       "steps": 600,
       "words": [
