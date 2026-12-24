@@ -957,6 +957,15 @@ fn opens_to(a: V2, b: V2, c: V2, m: V2) -> bool {
     }
 }
 
+fn meets(m: V2, p: V2, a: V2, b: V2) -> bool {
+    let apart = |x: f64, y: f64| x.abs() > 1e-12 && y.abs() > 1e-12 && (x > 0.0) != (y > 0.0);
+    let (ends, sides) = (
+        [cross2(m, p, a), cross2(m, p, b)],
+        [cross2(a, b, m), cross2(a, b, p)],
+    );
+    between(a, m, p) || (apart(ends[0], ends[1]) && apart(sides[0], sides[1]))
+}
+
 /// Ear clipping of `outer` with `holes` bridged in, each triangle counter-clockwise, its
 /// corners indexing `outer` then each hole in turn: a polygon of n corners and h holes makes
 /// n + 2h − 2 triangles, fewer where corners lie in a line.
@@ -970,6 +979,18 @@ pub fn triangulate(outer: &[V2], holes: &[Vec<V2>]) -> Vec<[u32; 3]> {
     for h in holes {
         starts.push(points.len() as u32);
         points.extend(h);
+    }
+    let wide = |i: usize| {
+        let low = outer.iter().map(|p| p[i]).fold(f64::MAX, f64::min);
+        outer.iter().map(|p| p[i]).fold(f64::MIN, f64::max) - low
+    };
+    let across = wide(0).max(wide(1));
+    let mut scale = 1.0;
+    while across * scale < 0.5 && scale < 1e9 {
+        scale *= 2.0;
+    }
+    for x in points.iter_mut().flatten() {
+        *x *= scale;
     }
     // Holes bridged in from the rightmost first.
     let mut order: Vec<usize> = (0..holes.len()).collect();
@@ -1041,10 +1062,26 @@ pub fn triangulate(outer: &[V2], holes: &[Vec<V2>]) -> Vec<[u32; 3]> {
         // whose angle opens toward m, or the ring crosses itself and the clipping stops short.
         let (at, n) = (points[ring[pick] as usize], ring.len());
         let corner = |k: usize| points[ring[k] as usize];
-        if let Some(k) = (0..n).find(|&k| {
-            corner(k) == at && opens_to(corner((k + n - 1) % n), at, corner((k + 1) % n), m)
-        }) {
+        let opens = |k: usize| {
+            let next = points[hring[(mi + 1) % hring.len()] as usize];
+            let toward = if corner(k) == m { next } else { m };
+            let (before, after) = (corner((k + n - 1) % n), corner((k + 1) % n));
+            opens_to(before, corner(k), after, toward)
+        };
+        if let Some(k) = (0..n).find(|&k| corner(k) == at && opens(k)) {
             pick = k;
+        }
+        let clear = |k: &usize| {
+            opens(*k) && (0..n).all(|j| !meets(m, corner(*k), corner(j), corner((j + 1) % n)))
+        };
+        if !clear(&pick) {
+            let far = |k: usize| [0, 1].map(|i| corner(k)[i] - m[i]).map(|d| d * d);
+            let far = |k: usize| far(k)[0] + far(k)[1];
+            pick = (0..n)
+                .filter(|&k| corner(k)[0] > m[0] || corner(k) == m)
+                .filter(clear)
+                .min_by(|a, b| far(*a).total_cmp(&far(*b)))
+                .unwrap_or(pick);
         }
         let mut merged = ring[..=pick].to_vec();
         merged.extend(hring[mi..].iter().chain(&hring[..mi]));

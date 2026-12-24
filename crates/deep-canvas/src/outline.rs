@@ -173,7 +173,7 @@ fn probe(ring: &[[f64; 2]]) -> ([f64; 2], [f64; 2]) {
         .iter()
         .fold(0.0f64, |m, p| m.max(p[0].abs()).max(p[1].abs()))
         .max(1e-9);
-    let e = (len * 1e-4).min(scale * 1e-7).max(1e-12);
+    let e = (len * 1e-4).min(scale * 1e-11).max(1e-14);
     let left = [-(b[1] - a[1]) / len * e, (b[0] - a[0]) / len * e];
     (
         [mid[0] + left[0], mid[1] + left[1]],
@@ -212,16 +212,20 @@ pub fn shells(o: &Outlines, ignore_rule: bool) -> Vec<Shell> {
         return out;
     }
     let mut outers: Vec<(&Contour, f64)> = Vec::new();
-    let mut holes: Vec<&Contour> = Vec::new();
+    let mut holes: Vec<(&Contour, [f64; 2])> = Vec::new();
     for c in &rings {
         let (left, right) = probe(&c.points);
         let (l, r) = (o.covers(left), o.covers(right));
         // Which side is the ring's inside depends on its direction.
         let ccw_ring = area2(&c.points) > 0.0;
-        let (inside, outside) = if ccw_ring { (l, r) } else { (r, l) };
+        let (inside, outside, beyond) = if ccw_ring {
+            (l, r, right)
+        } else {
+            (r, l, left)
+        };
         match (inside, outside) {
             (true, false) => outers.push((c, area2(&c.points).abs())),
-            (false, true) => holes.push(c),
+            (false, true) => holes.push((c, beyond)),
             _ => {}
         }
     }
@@ -233,11 +237,11 @@ pub fn shells(o: &Outlines, ignore_rule: bool) -> Vec<Shell> {
             of: c.of.clone(),
         })
         .collect();
-    for h in holes {
+    for (h, beyond) in holes {
         let held = outers
             .iter()
             .enumerate()
-            .filter(|(_, (c, _))| winding(&c.points, h.points[0]) != 0)
+            .filter(|(_, (c, _))| winding(&c.points, beyond) != 0)
             .min_by(|a, b| a.1 .1.total_cmp(&b.1 .1))
             .map(|(k, _)| k);
         if let Some(k) = held {

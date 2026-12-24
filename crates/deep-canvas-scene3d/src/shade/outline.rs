@@ -2,7 +2,7 @@ use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
 use deep_canvas::ops;
-use deep_canvas::outline::{Contour, FillRule, Outlines};
+use deep_canvas::outline::{shells, Contour, FillRule, Outlines, Shell};
 
 use crate::geom::V2;
 
@@ -94,20 +94,17 @@ fn meet(a: &[f64; 4], b: &[f64; 4]) -> bool {
     a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3]
 }
 
-fn meeting(boxes: &[[f64; 4]]) -> Vec<(usize, usize)> {
+fn meeting(boxes: &[[f64; 4]], mut each: impl FnMut(usize, usize)) {
     let mut order: Vec<usize> = (0..boxes.len()).collect();
     order.sort_by(|a, b| boxes[*a][0].total_cmp(&boxes[*b][0]));
-    let mut out = Vec::new();
     for (at, &i) in order.iter().enumerate() {
         let reached = |j: &&usize| boxes[**j][0] <= boxes[i][2];
         for &j in order[at + 1..].iter().take_while(reached) {
             if meet(&boxes[i], &boxes[j]) {
-                out.push((i.min(j), i.max(j)));
+                each(i.min(j), i.max(j));
             }
         }
     }
-    out.sort_unstable();
-    out
 }
 
 fn inside(p: V2, a: V2, b: V2, eps: f64) -> bool {
@@ -121,7 +118,11 @@ fn crossing(a: V2, b: V2, c: V2, d: V2) -> V2 {
     let r = sub(b, a);
     let s = sub(d, c);
     let t = cross(sub(c, a), s) / cross(r, s);
-    [a[0] + r[0] * t, a[1] + r[1] * t]
+    [0, 1].map(|k| match (r[k] == 0.0, s[k] == 0.0) {
+        (true, _) => a[k],
+        (_, true) => c[k],
+        _ => a[k] + r[k] * t,
+    })
 }
 
 fn split(points: &mut Points, segments: &[[usize; 2]]) -> Vec<Vec<usize>> {
@@ -130,7 +131,8 @@ fn split(points: &mut Points, segments: &[[usize; 2]]) -> Vec<Vec<usize>> {
     let boxes: Vec<[f64; 4]> = (segments.iter())
         .map(|s| boxed(points.list[s[0]], points.list[s[1]], eps))
         .collect();
-    for (i, j) in meeting(&boxes) {
+    let mut crossed = Vec::new();
+    meeting(&boxes, |i, j| {
         let [a, b] = segments[i];
         let [c, d] = segments[j];
         let p = |k: usize| points.list[k];
@@ -145,16 +147,19 @@ fn split(points: &mut Points, segments: &[[usize; 2]]) -> Vec<Vec<usize>> {
             }
         }
         if a == c || a == d || b == c || b == d {
-            continue;
+            return;
         }
         let (s1, s2) = (side(p(a), p(b), p(c), eps), side(p(a), p(b), p(d), eps));
         let (s3, s4) = (side(p(c), p(d), p(a), eps), side(p(c), p(d), p(b), eps));
         if s1 * s2 == -1 && s3 * s4 == -1 {
-            let x = crossing(p(a), p(b), p(c), p(d));
-            let k = points.at(x);
-            on[i].push(k);
-            on[j].push(k);
+            crossed.push((i, j, crossing(p(a), p(b), p(c), p(d))));
         }
+    });
+    crossed.sort_unstable_by_key(|&(i, j, _)| (i, j));
+    for (i, j, x) in crossed {
+        let k = points.at(x);
+        on[i].push(k);
+        on[j].push(k);
     }
     on
 }
@@ -613,10 +618,10 @@ fn neighbours(contours: &[Contour], eps: f64) -> Vec<Vec<usize>> {
         }
         k
     };
-    for (i, j) in meeting(&boxes) {
+    meeting(&boxes, |i, j| {
         let (a, b) = (root(&home, i), root(&home, j));
         home[a.max(b)] = a.min(b);
-    }
+    });
     let mut groups: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
     for k in 0..home.len() {
         groups.entry(root(&home, k)).or_default().push(k);
@@ -624,7 +629,19 @@ fn neighbours(contours: &[Contour], eps: f64) -> Vec<Vec<usize>> {
     groups.into_values().collect()
 }
 
-pub(crate) fn merged(o: Outlines) -> Outlines {
+pub(crate) fn shells_by_name(o: &Outlines, ignore_rule: bool) -> Vec<Shell> {
+    (o.contours.chunk_by(|a, b| a.of == b.of))
+        .flat_map(|own| {
+            let own = Outlines {
+                contours: own.to_vec(),
+                rules: o.rules.clone(),
+            };
+            shells(&merged(own), ignore_rule)
+        })
+        .collect()
+}
+
+fn merged(o: Outlines) -> Outlines {
     let extent = (o.contours.iter())
         .flat_map(|c| c.points.iter().flatten())
         .fold(0.0f64, |m, x| m.max(x.abs()));
@@ -648,7 +665,6 @@ pub(crate) fn merged(o: Outlines) -> Outlines {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use deep_canvas::outline::shells;
 
     fn square(x0: f64, y0: f64, x1: f64, y1: f64) -> [[V2; 3]; 2] {
         [
@@ -763,5 +779,102 @@ mod tests {
                 .count();
             assert_eq!(wrong, 0, "case {case}: {rings:?}");
         }
+    }
+
+    fn bar(x: f64, y: f64, wide: f64, tall: f64) -> Vec<V2> {
+        vec![[x, y], [x + wide, y], [x + wide, y + tall], [x, y + tall]]
+    }
+
+    fn turned(at: V2, turn: f64, ring: &[V2]) -> Vec<V2> {
+        let (s, c) = turn.sin_cos();
+        (ring.iter())
+            .map(|p| [at[0] + p[0] * c - p[1] * s, at[1] + p[0] * s + p[1] * c])
+            .collect()
+    }
+
+    fn disc(r: f64) -> Vec<V2> {
+        let turn = |k: u32| (f64::from(k) * 5.625).to_radians();
+        (0..64)
+            .map(|k| [r * turn(k).cos(), r * turn(k).sin()])
+            .collect()
+    }
+
+    #[test]
+    fn a_face_covers_what_its_drawing_fills() {
+        let grid = |n: u32, wide: f64, gap: f64, over: f64| -> Vec<Vec<V2>> {
+            let long = gap * f64::from(n - 1) + wide + 2.0 * over;
+            (0..n)
+                .map(|k| gap * f64::from(k))
+                .flat_map(|t| [bar(t, -over, wide, long), bar(-over, t, long, wide)])
+                .collect()
+        };
+        let mut drawings = Vec::new();
+        for k in 1..13 {
+            let part = f64::from(k) / 10.0;
+            drawings.push((format!("a # of bars {part} wide"), grid(2, part, 3.0, 1.1)));
+            drawings.push((
+                format!("a window of bars {part} wide"),
+                grid(5, part, 1.7, 0.0),
+            ));
+            let mut wheel = vec![disc(10.0), disc(8.3).into_iter().rev().collect()];
+            wheel.extend((0..k + 3).map(|s| {
+                let turn = (360.0 * f64::from(s) / f64::from(k + 3)).to_radians();
+                turned([0.0, 0.0], turn, &bar(0.0, -part / 2.0, 9.5, part))
+            }));
+            drawings.push((format!("a wheel of {} spokes", k + 3), wheel));
+            let third = |x: f64| (x * 1000.0 / 3.0).round() / 1000.0;
+            let plots = (0..k + 2).map(|s| bar(third(f64::from(s)), 0.0, third(1.0), part));
+            drawings.push((format!("{} plots side by side", k + 2), plots.collect()));
+            let hole = disc(8.0).into_iter().rev().collect();
+            let gem = turned(
+                [0.0, 0.0],
+                (f64::from(k) * 5.625).to_radians(),
+                &[[8.0, 0.0], [0.0, 8.0], [-8.0, 0.0], [0.0, -8.0]],
+            );
+            drawings.push((
+                format!("a ring and a gem turned by {k}"),
+                vec![disc(10.0), hole, gem],
+            ));
+        }
+        let mut wrong = Vec::new();
+        for (name, rings) in drawings {
+            for size in [1.0, 0.0001] {
+                let rings: Vec<Vec<V2>> = (rings.iter())
+                    .map(|r| r.iter().map(|p| p.map(|x| x * size)).collect())
+                    .collect();
+                let o = drawn(
+                    &rings.iter().map(Vec::as_slice).collect::<Vec<_>>(),
+                    FillRule::NonZero,
+                );
+                let mut made: Vec<[V2; 3]> = Vec::new();
+                let mut face = 0.0;
+                for shell in shells(&merged(o.clone()), false) {
+                    let corners = [shell.outer.clone(), shell.holes.concat()].concat();
+                    let ears = crate::geom::triangulate(&shell.outer, &shell.holes);
+                    made.extend(ears.iter().map(|t| t.map(|k| corners[k as usize])));
+                    face += area(&shell.outer) + shell.holes.iter().map(|h| area(h)).sum::<f64>();
+                }
+                let held = |p: V2| {
+                    made.iter().any(|t| {
+                        let side = |k: usize| cross(sub(t[(k + 1) % 3], t[k]), sub(p, t[k]));
+                        (0..3).all(|k| side(k) >= 0.0) || (0..3).all(|k| side(k) <= 0.0)
+                    })
+                };
+                let [low, high] = [f64::min, f64::max]
+                    .map(|of| [0, 1].map(|k| rings.iter().flatten().map(|p| p[k]).fold(0.0, of)));
+                let off = (0..2500)
+                    .map(|k| [f64::from(k % 50) + 0.4142, f64::from(k / 50) + 0.4142])
+                    .map(|s| [0, 1].map(|k| low[k] + (high[k] - low[k]) * s[k] / 50.0))
+                    .filter(|p| held(*p) != o.covers(*p))
+                    .count();
+                let whole = made.iter().map(|t| area(t)).sum::<f64>() / face;
+                if off > 0 || (whole - 1.0).abs() > 1e-9 {
+                    wrong.push(format!(
+                        "{name} at {size}: {off} of 2500 points, {whole:.4} of its face"
+                    ));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
     }
 }

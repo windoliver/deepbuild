@@ -588,8 +588,7 @@ fn layered_count(levels: &[Level]) -> (u64, u64) {
     (2 * n + 4 * n * bands, tris + 2 * n * bands)
 }
 
-/// Each corner of a ring moved `d` toward the solid along its mitre (the ring counter-clockwise
-/// for an outline, clockwise for a hole, so the solid lies on its left).
+/// A ring moved `d` into the solid on its left, a notch's corner no farther than a right angle's.
 fn inset(ring: &[V2], d: f64) -> Vec<V2> {
     let n = ring.len();
     let left = |u: V2, v: V2| -> V2 {
@@ -604,7 +603,8 @@ fn inset(ring: &[V2], d: f64) -> Vec<V2> {
             let m = [n1[0] + n2[0], n1[1] + n2[1]];
             let ml = sqrt(m[0] * m[0] + m[1] * m[1]).max(1e-15);
             let m = [m[0] / ml, m[1] / ml];
-            let reach = d / (m[0] * n1[0] + m[1] * n1[1]).max(1e-6);
+            let notch = n1[0] * n2[1] < n1[1] * n2[0];
+            let reach = d / (m[0] * n1[0] + m[1] * n1[1]).max(if notch { 0.707 } else { 1e-6 });
             [p[0] + m[0] * reach, p[1] + m[1] * reach]
         })
         .collect()
@@ -982,8 +982,8 @@ pub fn outlines_of(p: &Value, ctx: &Ctx<'_>) -> Result<deep_canvas::outline::Out
 }
 
 fn shells_of(p: &Value, ctx: &Ctx<'_>) -> Result<Vec<deep_canvas::outline::Shell>, Fault> {
-    let o = crate::shade::outline::merged(outlines_of(p, ctx)?);
-    let shells = deep_canvas::outline::shells(&o, ctx.plants.outline_ignores_rule);
+    let o = outlines_of(p, ctx)?;
+    let shells = crate::shade::outline::shells_by_name(&o, ctx.plants.outline_ignores_rule);
     if shells.is_empty() {
         return Err(bad("outline"));
     }
