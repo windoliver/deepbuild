@@ -50,7 +50,7 @@ const LEAVES_LOSS: &str = "loss_leaves_files_and_drops_frames";
 
 const LOG_FLOOR: f64 = 1e-3;
 const AS_LIVE: &str = "ev_as_live";
-const BLOCK: usize = 8;
+const BLOCK: usize = 32;
 const SAME: f32 = 1e-3;
 
 fn planted(app: Option<Planted>, name: &str) -> bool {
