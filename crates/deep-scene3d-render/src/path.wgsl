@@ -1172,7 +1172,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
                 let tt = normalize(g.tangent - ns * dot(g.tangent, ns));
                 frame = mat3x3<f32>(tt, cross(ns, tt), ns);
             } else if brushed(b) {
-                frame = brush_frame(row, hit, g, ns, m, USES_BRUSHED_GLASS && b.trans > 0.0 && !entering);
+                frame = brush_frame(row, hit, g, ns, m, !entering);
             }
             var wo = to_local(frame, wo_world);
             if !b.fiber {

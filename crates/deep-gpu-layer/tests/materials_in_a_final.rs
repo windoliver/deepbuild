@@ -688,6 +688,39 @@ fn a_glow_seen_through_glass_brushed_at_a_slant_spreads_along_the_brushing() {
 }
 
 #[test]
+fn a_brushed_sheet_of_metal_shows_one_line_of_brushing_from_either_side() {
+    let metal = json!({"base_color": [1, 1, 1, 1], "metallic": 1, "roughness": 0.25,
+                       "anisotropy": {"strength": 0.5, "rotation": 45}});
+    let [front, back] = ["u / 4", "-u / 4"].map(|x| {
+        let glass = json!({"kind": "material@1", "params": metal});
+        let mut doc = seen_from(
+            1.2,
+            1.0,
+            &json!({"glass": glass, "sheet": sheet(x, "v / 4")}),
+        );
+        doc["items"]["cam"]["params"] =
+            json!({"position": [0, 0, 1.2], "target": [0, 0, 0], "fov": 45});
+        doc
+    });
+    let calls = [
+        (&front, false, 1),
+        (&back, false, 1),
+        (&front, true, 256),
+        (&back, true, 256),
+    ];
+    let read = drawn("either side", calls).map(|d| long_axis(&d.red).0);
+    for (frame, front, back) in [
+        ("the real-time frame", read[0], read[1]),
+        ("a final", read[2], read[3]),
+    ] {
+        assert!(
+            (front + 45.0).abs() < 3.0 && (back - 45.0).abs() < 3.0,
+            "in {frame} the brushing lies at {front:.1} degrees from the front and {back:.1} from behind"
+        );
+    }
+}
+
+#[test]
 fn brushed_glass_sends_light_where_its_density_says() {
     const RINGS: usize = 512;
     const SECTORS: usize = 512;

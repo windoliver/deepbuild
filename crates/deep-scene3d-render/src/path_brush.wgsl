@@ -19,12 +19,12 @@ fn stretched_frame(t: vec3<f32>, side: f32, n: vec3<f32>, m: Mat) -> mat3x3<f32>
     return mat3x3<f32>(along, cross(n, along), n);
 }
 
-fn brush_frame(row: Inst, hit: Hit, g: Geo, n: vec3<f32>, m: Mat, from_inside: bool) -> mat3x3<f32> {
+fn brush_frame(row: Inst, hit: Hit, g: Geo, n: vec3<f32>, m: Mat, from_behind: bool) -> mat3x3<f32> {
     let flat = g.tangent - n * dot(n, g.tangent);
     let t = select(basis(n)[0], normalize(flat), dot(flat, flat) > 1e-12);
     let mirrored = dot(hit.o2w[0], cross(hit.o2w[1], hit.o2w[2])) < 0.0;
     let left = verts[vertex_at(row, hit.prim, 0u) * FLOATS + 14u] < 0.0;
-    return stretched_frame(t, select(1.0, -1.0, (left != mirrored) != from_inside), n, m);
+    return stretched_frame(t, select(1.0, -1.0, (left != mirrored) != from_behind), n, m);
 }
 
 fn unwound(wide: f32, w: vec3<f32>) -> vec3<f32> {
