@@ -122,6 +122,7 @@ fn hit_light(c: Closest, toward: vec3<f32>, second: bool, arrived: Arrived) -> v
     hit_at = in.world;
     hit_n = n;
     hit_grid = second;
+    hit_width = footprint(arrived, c.t);
     op_lobes_on = false;
     op_slabs_on = false;
     if (in.flags & MATERIAL) == 0u {

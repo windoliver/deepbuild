@@ -1132,7 +1132,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
                 ns = ng;
             }
             if (USES_FLAKES || USES_RETRO) && !b.fiber && (entering || b.trans <= 0.0 || (row.flags & I_SHEET) != 0u) {
-                lay_flakes(&b, m, hit, g, ns, unbent, ray.d, footprint(arrived, t), depth, group_pair(pseed, sample, g0 + 4u).y);
+                lay_flakes(&b, m, hit, g, ns, unbent, ray.d, footprint(arrived, t), group_pair(pseed, sample, g0 + 4u).y);
             }
             if b.trans > 0.0 {
                 let splits = (m.sheen.w > 0.0 && !planted_on(PLANT_ONE_IOR)) || m.atten.w > 0.0;

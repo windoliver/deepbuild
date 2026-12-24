@@ -1,9 +1,5 @@
-fn flake_seen(m: Mat, hit: Hit, g: Geo, n: vec3<f32>, unbent: vec3<f32>, d: vec3<f32>, width: f32, depth: u32, rough: f32) -> Flake {
-    var pixel = basis(d);
-    if depth == 0u {
-        pixel = mat3x3<f32>(params.right.xyz, params.up.xyz, d);
-    }
-    let foot = width * max(laid_on(unbent, -d, pixel[0]), laid_on(unbent, -d, pixel[1]));
+fn flake_seen(m: Mat, hit: Hit, g: Geo, n: vec3<f32>, unbent: vec3<f32>, d: vec3<f32>, width: f32, rough: f32) -> Flake {
+    let foot = laid_on(unbent, -d, width);
     let own = mat3x3<f32>(unit_axis(hit.o2w[0]), unit_axis(hit.o2w[1]), unit_axis(hit.o2w[2]));
     let turn = turn_of(part_of(hit.o2w[0], hit.o2w[1], hit.o2w[2]).xyz);
     return flake_at((g.p - hit.o2w[3]) * own, turn, n, -d, foot, m.hair2.x, m.hair2.y, rough, bitcast<u32>(m.hair2.z));
@@ -31,13 +27,13 @@ fn hold_flakes(b: ptr<function, Bsdf>, f: Flake, n: vec3<f32>) {
     }
 }
 
-fn lay_flakes(b: ptr<function, Bsdf>, m: Mat, hit: Hit, g: Geo, n: vec3<f32>, unbent: vec3<f32>, d: vec3<f32>, width: f32, depth: u32, u: f32) {
+fn lay_flakes(b: ptr<function, Bsdf>, m: Mat, hit: Hit, g: Geo, n: vec3<f32>, unbent: vec3<f32>, d: vec3<f32>, width: f32, u: f32) {
     let covers = USES_FLAKES && u < m.hair2.w;
     (*b).turned = USES_RETRO && !covers && u < mix(m.hair2.w, 1.0, m.hair.w);
     if covers {
-        become_flake(b, m, flake_seen(m, hit, g, n, unbent, d, width, depth, (*b).crough), n);
+        become_flake(b, m, flake_seen(m, hit, g, n, unbent, d, width, (*b).crough), n);
     } else if USES_FLAKES && USES_STACKS && (*b).stack > 0u && m.hair2.x > 0.0 {
-        hold_flakes(b, flake_seen(m, hit, g, n, unbent, d, width, depth, 0.0), n);
+        hold_flakes(b, flake_seen(m, hit, g, n, unbent, d, width, 0.0), n);
     }
 }
 

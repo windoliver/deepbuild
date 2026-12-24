@@ -566,6 +566,53 @@ fn flakes_fade_over_a_pillar_of_12_sides_as_over_one_of_96() {
 }
 
 #[test]
+fn flakes_behind_clear_glass_fade_as_they_do_without_it() {
+    let paint = material(
+        json!({"base_color": [0, 0, 0, 1], "specular_level": 0, "coat_roughness": 0.3,
+        "flakes": {"weight": 1, "size": 1.55 * 1.1 / SIZE as f64, "tilt": 30, "color": [0.9, 0.9, 0.9]}}),
+    );
+    let mut wrong = Vec::new();
+    for (eye, sun, wall, pane, before) in [
+        (
+            [-4.166, 3.857, -1.942],
+            [-40, 245, 0],
+            [3.0, 3.0, 0.02],
+            [6.0, 6.0, 0.01],
+            [0.0, 0.0, -0.4],
+        ),
+        (
+            [1.942, 5.438, 1.63],
+            [-65, 50, 0],
+            [0.02, 3.0, 3.0],
+            [0.01, 6.0, 6.0],
+            [0.4, 0.0, 0.0],
+        ),
+    ] {
+        let bare = json!({"paint": paint,
+            "cam": {"kind": "camera@1", "params": {"projection": "orthographic", "position": eye, "target": [0, 0, 0],
+                "view_width": 1.1, "near": 0.05, "far": 100}},
+            "sun": {"kind": "light.sun@1", "params": {"illuminance": PI, "angle": 0, "shadow": false}, "at": {"rot": sun}},
+            "wall": {"kind": "mark.box@1", "params": {"size": wall}, "material": "paint"}});
+        let glazed = both(
+            &bare,
+            &json!({"clear": material(json!({"base_color": [1, 1, 1, 1], "roughness": 0, "transmission": 1, "ior": 1})),
+                "pane": {"kind": "mark.box@1", "params": {"size": pane}, "at": {"pos": before}, "material": "clear"}}),
+        );
+        let [bare, glazed] =
+            <[Frame; 2]>::try_from(frames("glazed", &[scene(bare), scene(glazed)], Some(0.0)))
+                .expect("two frames")
+                .map(|frame| greens(&frame).iter().sum::<f64>() / (SIZE * SIZE) as f64);
+        println!("a wall of flakes seen from {eye:?}: {bare:.4}, through a pane {glazed:.4}");
+        if (glazed / bare - 1.0).abs() > 0.02 {
+            wrong.push(format!(
+                "from {eye:?}: {glazed:.4} through a pane and {bare:.4} without it"
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
 fn flakes_over_a_whole_part_hide_what_is_under_them() {
     let under = [
         ("a plastic", json!({})),

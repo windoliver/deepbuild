@@ -81,6 +81,7 @@ var<private> hit_eye: vec3<f32> = vec3<f32>(0.0, 0.0, 1.0);
 var<private> hit_at: vec3<f32> = vec3<f32>(0.0);
 var<private> hit_n: vec3<f32> = vec3<f32>(0.0, 0.0, 1.0);
 var<private> hit_grid: bool = true;
+var<private> hit_width: f32 = 0.0;
 
 fn view_at(p: vec3<f32>) -> vec3<f32> {
     if at_hit {
