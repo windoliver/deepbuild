@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 
 use deep_canvas::schedule::{Hasher, Key};
 use serde_json::{json, Value};
@@ -13,7 +13,7 @@ use crate::geom::{add, area2, cross, scale, sub, unit, Mesh, V2, V3};
 
 const SAME_POINT: f64 = 1e-6;
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Sheet {
     Road,
     Face,
@@ -24,13 +24,8 @@ enum Sheet {
     Cap,
 }
 
-struct Snap<const N: usize>(HashMap<[i64; N], [f64; N]>);
-
-impl<const N: usize> Default for Snap<N> {
-    fn default() -> Self {
-        Snap(HashMap::new())
-    }
-}
+#[derive(Default)]
+struct Snap<const N: usize>(BTreeMap<[i64; N], [f64; N]>);
 
 impl<const N: usize> Snap<N> {
     fn near(&mut self, p: [f64; N]) -> [f64; N] {
@@ -57,7 +52,7 @@ struct Maker {
     sheets: Vec<Sheet>,
     under: BTreeMap<String, Vec<u32>>,
     plan: Snap<2>,
-    heights: HashMap<[u64; 2], Snap<1>>,
+    heights: BTreeMap<[u64; 2], Snap<1>>,
 }
 
 impl Maker {
@@ -148,8 +143,8 @@ impl Maker {
     fn shade(&mut self) {
         let m = &mut self.mesh;
         let key = |sheet: Sheet, p: V3| (sheet, p.map(f64::to_bits));
-        let mut sums: HashMap<(Sheet, [u64; 3]), V3> = HashMap::new();
-        for t in m.indices.chunks_exact(3) {
+        let mut sums: BTreeMap<(Sheet, [u64; 3]), V3> = BTreeMap::new();
+        for t in m.indices.as_chunks::<3>().0 {
             let [a, b, c] = [0, 1, 2].map(|k| m.positions[t[k] as usize]);
             let n = cross(sub(b, a), sub(c, a));
             for i in t {
@@ -262,8 +257,10 @@ fn bottom(maker: &mut Maker, part: &str, laid: &Laid) {
     }
 }
 
+type Strip<'a> = (Sheet, &'a str, fn(&Side) -> [V3; 2]);
+
 fn beside(maker: &mut Maker, name: &str, sides: &[Side], right: bool, skirt: &str) {
-    let strips: [(Sheet, &str, fn(&Side) -> [V3; 2]); 4] = [
+    let strips: [Strip<'_>; 4] = [
         (Sheet::Face, "kerb", |s| [s.edge, s.top]),
         (Sheet::Kerb, "kerb", |s| [s.top, s.back]),
         (Sheet::Pavement, "pavement", |s| [s.back, s.out]),
@@ -372,7 +369,8 @@ fn kernel(points: &[V2]) -> Option<V2> {
 fn over(points: &[V3], at: V2) -> f64 {
     let (mut sum, mut whole) = (0.0, 0.0);
     for p in points {
-        let near = 1.0 / apart(*p, [at[0], 0.0, at[1]]).max(1e-6).powi(2);
+        let gap = apart(*p, [at[0], 0.0, at[1]]).max(1e-6);
+        let near = 1.0 / (gap * gap);
         sum += near * p[1];
         whole += near;
     }

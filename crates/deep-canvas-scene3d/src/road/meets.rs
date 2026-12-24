@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 
 use deep_canvas::heights::Cut;
@@ -423,8 +423,8 @@ fn bits(p: V3) -> [u64; 2] {
 }
 
 impl Footprint {
-    fn low(&self) -> HashMap<[u64; 2], f64> {
-        let mut low = HashMap::new();
+    fn low(&self) -> BTreeMap<[u64; 2], f64> {
+        let mut low = BTreeMap::new();
         for p in self.edges.iter().flat_map(|e| e.ends) {
             let y = low.entry(bits(p)).or_insert(p[1]);
             *y = p[1].min(*y);
@@ -498,7 +498,7 @@ struct Grid {
 }
 
 struct Under {
-    height: HashMap<u32, f64>,
+    height: BTreeMap<u32, f64>,
 }
 
 impl Under {
@@ -517,14 +517,14 @@ impl Grid {
         self.size[k] / ([self.cols, self.rows][k] - 1) as f64
     }
 
-    fn cells(&self, k: usize, lo: f64, hi: f64) -> std::ops::RangeInclusive<usize> {
+    fn cells(&self, k: usize, lo: f64, hi: f64) -> std::ops::Range<usize> {
         let n = [self.cols, self.rows][k] - 1;
         let at = |x: f64| (x + self.size[k] / 2.0) / self.step(k);
         let (a, b) = (at(lo).floor(), at(hi).floor());
         if b < 0.0 || a > n as f64 {
-            return 1..=0;
+            return 0..0;
         }
-        (a.max(0.0) as usize).min(n - 1)..=(b as usize).min(n - 1)
+        (a.max(0.0) as usize).min(n - 1)..(b as usize).min(n - 1) + 1
     }
 
     fn samples(&self, k: usize, lo: f64, hi: f64) -> std::ops::Range<usize> {
@@ -538,7 +538,7 @@ impl Grid {
     }
 
     fn under(&self, foot: &Footprint, read: &mut BTreeSet<usize>) -> Under {
-        let mut height: HashMap<u32, f64> = HashMap::new();
+        let mut height: BTreeMap<u32, f64> = BTreeMap::new();
         for (t, source) in &foot.tops {
             let corners = t.map(nudged);
             let [(x0, x1), (z0, z1)] = [0, 1].map(|k| span(corners.map(|p| p[k])));
@@ -592,7 +592,7 @@ impl Grid {
             under,
             low: foot.low(),
             points: Vec::new(),
-            named: HashMap::new(),
+            named: BTreeMap::new(),
         };
         let mut halves: BTreeMap<u32, Vec<[u32; 3]>> = BTreeMap::new();
         for (half, edges) in crossed {
@@ -650,7 +650,7 @@ fn touches(t: [V2; 3], e: [V2; 2]) -> bool {
     holds(t, e[0]) || holds(t, e[1]) || (0..3).any(|k| crosses([t[k], t[(k + 1) % 3]], e))
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 enum Name {
     Corner([u64; 2]),
     Crossing([u32; 2], usize),
@@ -660,9 +660,9 @@ struct Seam<'a> {
     grid: &'a Grid,
     foot: &'a Footprint,
     under: &'a Under,
-    low: HashMap<[u64; 2], f64>,
+    low: BTreeMap<[u64; 2], f64>,
     points: Vec<V3>,
-    named: HashMap<Name, u32>,
+    named: BTreeMap<Name, u32>,
 }
 
 impl Seam<'_> {
@@ -714,7 +714,7 @@ impl Seam<'_> {
 
     fn patch(&mut self, corners: [u32; 3], edges: &[usize]) -> Option<Vec<[u32; 3]>> {
         let spots = corners.map(|i| self.grid.spot(i));
-        let mut next: HashMap<u32, u32> = HashMap::new();
+        let mut next: BTreeMap<u32, u32> = BTreeMap::new();
         let mut link = |a: u32, b: u32| a == b || next.insert(a, b).is_none();
         for k in 0..3 {
             let (a, b) = (corners[k], corners[(k + 1) % 3]);
@@ -772,9 +772,8 @@ impl Seam<'_> {
         self.filled(next)
     }
 
-    fn filled(&self, mut next: HashMap<u32, u32>) -> Option<Vec<[u32; 3]>> {
-        let mut starts: Vec<u32> = next.keys().copied().collect();
-        starts.sort_unstable();
+    fn filled(&self, mut next: BTreeMap<u32, u32>) -> Option<Vec<[u32; 3]>> {
+        let starts: Vec<u32> = next.keys().copied().collect();
         let (mut outer, mut holes): (Vec<Vec<u32>>, Vec<Vec<u32>>) = Default::default();
         for start in starts {
             let mut walked = Vec::new();

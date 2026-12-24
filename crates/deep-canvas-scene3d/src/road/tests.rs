@@ -1,3 +1,4 @@
+use deep_canvas::ops::sqrt;
 use serde_json::{json, Value};
 
 use super::pieces::tops;
@@ -118,7 +119,7 @@ fn paved_twice(road: &Road) -> Option<V3> {
 fn open_edges(road: &Road) -> usize {
     let points = road.mesh.welded();
     let mut edges = std::collections::BTreeMap::new();
-    for t in road.mesh.indices.chunks_exact(3) {
+    for t in road.mesh.indices.as_chunks::<3>().0 {
         for (a, b) in [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])] {
             let (a, b) = (points[a as usize], points[b as usize]);
             *edges.entry((a.min(b), a.max(b))).or_insert(0) += if a < b { 1 } else { -1 };
@@ -150,9 +151,11 @@ fn shallow_paving(road: &Road) -> Option<(V3, f64)> {
     let mesh = &road.mesh;
     let below: Vec<[V3; 3]> = mesh
         .indices
-        .chunks_exact(3)
+        .as_chunks::<3>()
+        .0
+        .iter()
         .map(|t| [t[0], t[2], t[1]].map(|v| mesh.positions[v as usize]))
-        .filter(|t| facing_up(t))
+        .filter(facing_up)
         .collect();
     let all = tops(mesh, 0..mesh.triangles());
     let near = |t: &[V3; 3], k: usize| {
@@ -212,7 +215,7 @@ fn hole_beside_road(doc: &Value) -> Option<[f64; 2]> {
         (0..3).flat_map(move |k| {
             let (p, q) = (t[k], t[(k + 1) % 3]);
             let d = [q[0] - p[0], q[2] - p[2]];
-            let by = BESIDE / (d[0] * d[0] + d[1] * d[1]).sqrt();
+            let by = BESIDE / sqrt(d[0] * d[0] + d[1] * d[1]);
             [0.21, 0.5, 0.83].map(|f| [p[0] + d[0] * f - d[1] * by, p[2] + d[1] * f + d[0] * by])
         })
     });

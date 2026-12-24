@@ -327,7 +327,7 @@ pub fn of_item(
     }
 }
 
-pub fn samples<'a>(m: &'a Mesh, cols: usize, rows: usize) -> Option<&'a [V3]> {
+pub fn samples(m: &Mesh, cols: usize, rows: usize) -> Option<&[V3]> {
     let n = cols * rows;
     let [points, hem] = beside(m).unwrap_or_default();
     (m.positions.len() == n + points + hem).then(|| &m.positions[..n])
@@ -353,7 +353,7 @@ pub fn apart(m: &Mesh) -> Option<(Mesh, Value)> {
     let (mut kept, mut edge): (Vec<u32>, Vec<u32>) = Default::default();
     let mut faces = Vec::new();
     let top = m.triangles() - m.parts.get(HEM).map_or(0, Vec::len);
-    for (t, corners) in m.indices.chunks_exact(3).take(top).enumerate() {
+    for (t, corners) in m.indices.as_chunks::<3>().0.iter().take(top).enumerate() {
         match corners.iter().all(|i| (*i as usize) < n) {
             true => {
                 kept.extend(corners);

@@ -370,7 +370,7 @@ impl Plan {
             shares.push(f);
             shares.sort_by(f64::total_cmp);
         }
-        let end = last.map(&on_arc);
+        let end = last.map(on_arc);
         let mut line = leg(a, 0)?;
         line.extend(shares.into_iter().map(|f| {
             let mut side = on_arc(f);
