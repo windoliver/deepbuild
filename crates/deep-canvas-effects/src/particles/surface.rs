@@ -232,11 +232,7 @@ pub(super) fn item_of(name: &str) -> &str {
     let mut sections = ["items/", "assemblies/", "data/", "placements/"].into_iter();
     let own = sections.find_map(|section| name.strip_prefix(section));
     let own = own.unwrap_or(name);
-    let own = own.split(['#', '/', '[']).next().unwrap_or(own);
-    match own.rsplit_once('.') {
-        Some((layer, _)) if name.starts_with("placements/") => layer,
-        _ => own,
-    }
+    own.split(['#', '/', '[']).next().unwrap_or(own)
 }
 
 pub(super) const MOVERS: [(&str, &[&str]); 4] = [
@@ -247,21 +243,13 @@ pub(super) const MOVERS: [(&str, &[&str]); 4] = [
 ];
 
 fn moved_by(doc: &Value) -> BTreeMap<&str, Vec<&str>> {
-    let sections = MOVERS.iter().flat_map(|(section, moved)| {
-        entries_in(doc.get(section)).flat_map(|(name, by)| {
-            let moved = moved.iter().flat_map(|field| names(&by[field]));
-            moved.map(|on| (name.as_str(), on))
-        })
-    });
-    let layers = doc["items"].as_object().map(shore::layers);
-    let layers = layers.into_iter().flatten().flat_map(|layer| {
-        let placed = layer.placements.iter();
-        let placed = placed.flat_map(|placed| names(&placed["slots"]));
-        placed.chain([layer.target]).map(move |on| (layer.id, on))
-    });
     let mut by_moved: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
-    for (name, on) in sections.chain(layers) {
-        by_moved.entry(item_of(on)).or_default().push(name);
+    for (section, moved) in MOVERS {
+        for (name, by) in entries_in(doc.get(section)) {
+            for on in moved.iter().flat_map(|field| names(&by[field])) {
+                by_moved.entry(item_of(on)).or_default().push(name);
+            }
+        }
     }
     by_moved
 }
@@ -468,7 +456,7 @@ fn shown(t: f64, array: &Value) -> i64 {
 fn posed_at(times: &Times, keyed: bool, arrays: &[&Value], vertices: u64) -> Vec<f64> {
     let until = if keyed { f64::MAX } else { times.until };
     let until = until.min(times.span);
-    let mut bursts: Vec<f64> = times.at.iter().map(|t| t.max(0.0)).collect();
+    let bursts: Vec<f64> = times.at.iter().map(|t| t.max(0.0)).collect();
     let jumps_after = |a_rest: i64| -> Vec<f64> {
         let at = arrays.iter().flat_map(|array| skin::jumps(array, a_rest));
         let sides = at.flat_map(|t| [t - 1, t]).map(|t| t as f64 / FLICKS);
@@ -498,20 +486,19 @@ fn posed_at(times: &Times, keyed: bool, arrays: &[&Value], vertices: u64) -> Vec
         let turning = (0..wanted.len()).filter(turns);
         turning.map(|k| wanted[k]).collect()
     };
-    let every = wanted(&jumps_after(flicks(times.step)));
     let room = (MOST_VERTICES_POSED / vertices.max(FEWEST_COUNTED_A_POSE)).max(1) as usize;
-    if arrays.is_empty() || every.len() <= room {
-        return every;
+    let writes_then_cuts = [flicks(times.step), i64::MAX].map(jumps_after);
+    for jumps in &writes_then_cuts {
+        let every = wanted(jumps);
+        if arrays.is_empty() || every.len() <= room {
+            return every;
+        }
     }
-    let mut jumps = jumps_after(i64::MAX);
-    let wanted = wanted(&jumps);
-    if bursts.len() > room / 2 {
-        bursts.clear();
-    }
-    if bursts.len() + jumps.len() > room / 2 {
-        jumps.clear();
-    }
-    let kept = [bursts, jumps].concat();
+    let fits = |kept: &Vec<f64>| kept.len() <= room / 2;
+    let bursts = Some(bursts.clone()).filter(fits).unwrap_or_default();
+    let with_bursts = writes_then_cuts.map(|jumps| [&bursts[..], &jumps].concat());
+    let kept = with_bursts.into_iter().find(fits).unwrap_or(bursts);
+    let wanted = wanted(&kept);
     let apart = wanted.len().div_ceil(room - kept.len());
     let last = wanted.len() - 1;
     let stays = |(k, t): &(usize, f64)| k % apart == 0 || *k == last || kept.contains(t);
@@ -677,35 +664,6 @@ mod tests {
 
     use super::{posed_at, Times, FEWEST_COUNTED_A_POSE, FLICKS, MOST_VERTICES_POSED};
 
-    #[test]
-    fn a_sheet_that_never_stops_changing_is_posed_at_each_frame_until_its_poses_fill_their_room() {
-        let bursts = [10.0, 45.005];
-        let posed = |seconds: u32, vertices: u64, keyed: bool| {
-            let changes: Vec<Value> = (0..60 * seconds).map(|k| json!({"step": k})).collect();
-            let sheet = json!({"every": 11_760_000, "steps": changes});
-            let film = f64::from(seconds);
-            let times = Times {
-                at: bursts.to_vec(),
-                span: film,
-                until: film,
-                step: 1.0 / 60.0,
-            };
-            posed_at(&times, keyed, &[&sheet], vertices)
-        };
-        for keyed in [false, true] {
-            assert!(posed(60, 4, keyed).len() > 3600, "a minute, keyed {keyed}");
-            for (seconds, vertices, apart) in [(300, 4, 5.0), (90, 10_000, 27.0)] {
-                let posed = posed(seconds, vertices, keyed);
-                let counted = (posed.len() as u64 - 1) * vertices.max(FEWEST_COUNTED_A_POSE);
-                assert!(counted <= MOST_VERTICES_POSED, "{seconds} s: {counted}");
-                assert!(bursts.iter().all(|t| posed.contains(t)), "{seconds} s");
-                assert!(posed.last().is_some_and(|t| f64::from(seconds) - t < 0.02));
-                let wide = |two: &[f64]| (two[1] - two[0]) * 60.0 > apart + 1e-6;
-                assert!(!posed.windows(2).any(wide), "{seconds} s, keyed {keyed}");
-            }
-        }
-    }
-
     const A_STEP: i64 = 11_760_000;
     const BURSTS: [f64; 2] = [10.0, 45.005];
 
@@ -724,6 +682,27 @@ mod tests {
     fn sides(jumps: std::ops::Range<i64>) -> impl Iterator<Item = f64> {
         let sides = jumps.flat_map(|k| [k * A_STEP - 1, k * A_STEP]);
         sides.map(|t| t as f64 / FLICKS)
+    }
+
+    #[test]
+    fn a_sheet_that_never_stops_changing_is_posed_at_each_frame_until_its_poses_fill_their_room() {
+        let posed = |seconds: u32, vertices: u64, keyed: bool| {
+            let changes: Vec<Value> = (0..60 * seconds).map(|k| json!({"step": k})).collect();
+            let sheet = json!({"every": A_STEP, "steps": changes});
+            posed(&sheet, keyed, f64::from(seconds), vertices)
+        };
+        for keyed in [false, true] {
+            assert!(posed(60, 4, keyed).len() > 3600, "a minute, keyed {keyed}");
+            for (seconds, vertices, apart) in [(300, 4, 5.0), (90, 10_000, 27.0)] {
+                let posed = posed(seconds, vertices, keyed);
+                let counted = (posed.len() as u64 - 1) * vertices.max(FEWEST_COUNTED_A_POSE);
+                assert!(counted <= MOST_VERTICES_POSED, "{seconds} s: {counted}");
+                assert!(BURSTS.iter().all(|t| posed.contains(t)), "{seconds} s");
+                assert!(posed.last().is_some_and(|t| f64::from(seconds) - t < 0.02));
+                let wide = |two: &[f64]| (two[1] - two[0]) * 60.0 > apart + 1e-6;
+                assert!(!posed.windows(2).any(wide), "{seconds} s, keyed {keyed}");
+            }
+        }
     }
 
     #[test]
@@ -747,7 +726,7 @@ mod tests {
     }
 
     #[test]
-    fn what_a_held_sheet_is_rewritten_with_pushes_out_no_real_jump_and_no_film_frame() {
+    fn a_held_sheets_writes_stay_sharp_where_they_push_out_no_real_jump_and_no_film_frame() {
         let rewritten = |every: usize, seconds: i64| {
             let steps = (0..60 * seconds).step_by(every);
             let steps: Vec<Value> = steps.map(|k| json!({"step": k})).collect();
@@ -760,5 +739,8 @@ mod tests {
         let beside_keys = posed(&rewritten(6, 60), true, 60.0, 1);
         let mut film_frames = (0..=3_600).map(|k| f64::from(k) * (1.0 / 60.0));
         assert!(film_frames.all(|t| beside_keys.contains(&t)));
+        let written_once = json!({"every": A_STEP, "steps": [{"step": 0}, {"step": 101}]});
+        let beside_keys = posed(&written_once, true, 4.0, 10_000);
+        assert!(sides(101..102).all(|t| beside_keys.contains(&t)));
     }
 }

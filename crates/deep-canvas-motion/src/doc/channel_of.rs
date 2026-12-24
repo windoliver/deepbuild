@@ -1,7 +1,6 @@
 use super::*;
 
 mod layer_of;
-pub use layer_of::{layers_playing, Layer};
 
 /// A follow channel's `follow` on held keys or a control's value (#489): its source, its model
 /// and its outputs. A `follow` naming `source.control` and its option `values` is #417's.

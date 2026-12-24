@@ -6,22 +6,6 @@ mod scaled_baseline;
 use super::*;
 
 #[test]
-fn a_frame_draws_or_passes_over_every_kind_the_core_holds() {
-    for entry in deep_canvas::kinds::registry().entries() {
-        let kind = format!("{}@1", entry.full_name());
-        if kind.starts_with("test.") {
-            continue;
-        }
-        let doc = json!({"size": [320, 200], "layers": {"main": {"order": "a0"}},
-            "items": {"it": {"kind": kind, "layer": "main", "order": "a0", "params": {}}}});
-        let (doc, items) = (doc.as_object().unwrap(), doc["items"].as_object().unwrap());
-        let drawn = frame(doc, items, &palette(), &Record::default(), 1.0);
-        let code = drawn.err().map(|refused| refused.code);
-        assert!(!matches!(code, Some("module_missing")), "{kind}");
-    }
-}
-
-#[test]
 fn a_reading_groups_its_thousands() {
     let show = |n| Format::default().show(Some(n));
     assert_eq!(show(1234.0), "1,234");

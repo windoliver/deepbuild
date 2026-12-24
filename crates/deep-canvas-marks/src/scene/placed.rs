@@ -135,8 +135,9 @@ pub(super) fn placed(
         // overlay frame and a view overlay, and an inset draws in scene3d's frame (#506).
         "mask@1" | "matte@1" | "group@1" | "camera@1" | "graph@1" | "salience@1" | "sheet@1"
         | "axes3d@1" | "logic@1" | "score.music@1" | "overlay.text@1" | "overlay.controls@1"
-        | "overlay.frame@1" | "overlay.view@1" | "inset@1" | "projection@1" | "particles@1"
-        | "anim.layer@1" => return Ok(None),
+        | "overlay.frame@1" | "overlay.view@1" | "inset@1" | "projection@1" | "particles@1" => {
+            return Ok(None)
+        }
         "star@1" => {
             let p = |k: &str| num(params.get(k));
             let star = Star {

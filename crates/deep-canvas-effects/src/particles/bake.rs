@@ -1015,24 +1015,6 @@ mod tests {
     }
 
     #[test]
-    fn sparks_leave_a_surface_that_only_a_layer_lifts_from_where_it_is() {
-        let key = |t: &str, y: f64| json!({"t": t, "value": y, "interp": "linear"});
-        let up = json!({"target": "slot:it/at/pos/1", "type": "f32",
-            "keys": {"k0": key("0s", 0.0), "k1": key("2s", 3.0)}});
-        let placed = json!([{"clip": "rise", "slots": {"it": "hall"}, "start": "0s"}]);
-        for (mute, height) in [(false, 1.5), (true, 0.0)] {
-            let mut doc = sparks_off("hall", a_burst_at_1_s());
-            doc["clips"] = json!({"rise": {"span": "2s", "channels": {"up": up}}});
-            doc["items"]["nod"] = json!({"id": "nod", "name": "nod", "order": "z", "layer": "main",
-                "kind": "anim.layer@1", "params": {"target": "hall", "order": "a", "mute": mute,
-                "placements": placed}});
-            let surface = surface_of(&doc);
-            let at = |t: f64| surface.point_at(0, [1.0, 0.0, 0.0], t)[1];
-            assert_eq!(at(1.0) - at(0.0), height, "muted: {mute}");
-        }
-    }
-
-    #[test]
     fn a_sheet_that_loses_a_row_at_a_time_counts_as_written_until_all_are_back() {
         let writes = |k: i64, row: usize, places: Value| {
             let past = row + places.as_array().map_or(0, Vec::len);
@@ -1333,7 +1315,6 @@ mod tests {
         let swing = json!({"target": "assemblies/base/value", "expr": "x", "vars": {"x": "items/crank/at/pos/0"}});
         let sway = json!({"target": "items/second/at/pos/2", "expr": "x", "vars": {"x": "controls/volume/value"}});
         let lean = json!({"target": "placements/hop/influence", "expr": "x", "vars": {"x": "game.lean[1]"}});
-        let nudge = json!({"target": "placements/nod.0/influence", "expr": "x", "vars": {"x": "game.lean[1]"}});
         let reach = json!({"owner": "upper", "chain": ["upper", "arm", "hand"], "target": "crank", "bend": 1});
         let one_step = json!({"steps": [{"step": 0}]});
         let slide = |of: &str| {
@@ -1352,8 +1333,7 @@ mod tests {
             "function_tables": {"curve": {"y": [0, 1]}},
             "markers": {"high": {"kind": "stage", "t": {"first": {"vars": {"y": "items/kite/at/pos/1"}}}}},
             "assemblies": {"arm": {"parent": "base"}, "base": {}},
-            "drivers": {"lift": height, "blow": wind, "swing": swing, "sway": sway,
-                "lean": lean, "nudge": nudge},
+            "drivers": {"lift": height, "blow": wind, "swing": swing, "sway": sway, "lean": lean},
             "constraints": {"reach": reach},
             "channels": {"own": slide("hall"), "carrier": slide("vane"), "crank": slide("crank"),
                 "climb": slide("kite"), "other": slide("second"), "apart": apart},
@@ -1380,11 +1360,6 @@ mod tests {
             doc["items"]["game"] = json!({"kind": "logic@1", "params": {"program": "0"}});
             doc["items"]["stage"] =
                 json!({"kind": "mark.box@1", "params": {"size": {"array": "game.score"}}});
-            let placed = json!([{"clip": "rise", "slots": {"it": "hall"}}]);
-            doc["items"]["nod"] = json!({"kind": "anim.layer@1",
-                "params": {"target": "cam", "order": "a", "influence": 0, "placements": placed}});
-            doc["items"]["doze"] = json!({"kind": "anim.layer@1",
-                "params": {"target": "hall", "order": "b", "influence": 0, "mute": true, "placements": []}});
             for (path, value) in changes {
                 *doc.pointer_mut(path).expect("a place in the document") = value.clone();
             }
@@ -1413,10 +1388,6 @@ mod tests {
             ("/channels/climb/keys/k0/value", json!(1), false),
             ("/drivers/lean/expr", json!("x * 2"), false),
             ("/constraints/reach/bend", json!(-1), false),
-            ("/drivers/nudge/expr", json!("x * 2"), false),
-            ("/items/nod/params/influence", json!(1), false),
-            ("/items/doze/params/influence", json!(1), true),
-            ("/items/doze/params/mute", json!(false), false),
             ("/items/game/params/program", json!("1"), false),
             ("/arrays/game.speed/steps/0/step", json!(1), false),
             ("/arrays/game.lean/steps/0/step", json!(1), false),
