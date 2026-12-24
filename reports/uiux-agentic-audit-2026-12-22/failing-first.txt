@@ -1738,3 +1738,156 @@ a_click_that_starts_the_app_opens_that_question_once_the_record_is_read
   assertion `left == right` failed
   left: None
   right: Some("ask/T")
+# The faults they found when they tried to break those fixes, and the ones a third reading found.
+# The hub's, on this change as it was when its pull request opened (fcedd90a26).
+codex-files > DeepBuild taken out of Codex alone > raises nothing that asks to put it back once you approved taking it out
+  AssertionError: expected [ 'codex.hooks' ] to deeply equal []
+holds > what a call that does not run tells the agent > a no to one push holds that push though you said yes to another one, and a target you were never asked about is asked for
+  AssertionError: the person is asked: expected undefined to be 'The agent offers: "Should I push it t…' // Object.is equality
+holds > what a call that does not run tells the agent > a yes to merge #12 lets 12 merge though you said no to #13 since
+  AssertionError: the person is asked: expected undefined to be 'The agent offers: "Should I merge pul…' // Object.is equality
+holds > what a call that does not run tells the agent > a yes to merge #12 lets https://github.com/maya/shop/pull/12 merge though you said no to #13 since
+  AssertionError: the person is asked: expected undefined to be 'The agent offers: "Should I merge pul…' // Object.is equality
+holds > what a call that does not run tells the agent > a yes to an offer to send lets it run, and asks for nothing more
+  AssertionError: expected 'DeepBuild denied this (guard send-nee…' to be undefined
+holds > what a call that does not run tells the agent > a yes to an offer to commit lets it run, and asks for nothing more
+  AssertionError: expected 'DeepBuild denied this (guard commit-n…' to be undefined
+holds > what a call that does not run tells the agent > your answer to one attempt of a work run stands for the next attempt at its issue, and for no other issue's
+  AssertionError: a yes to one attempt's forced push is no yes to push another attempt's branch: the given combination of arguments (undefined and string) is invalid for this assertion. You can use an array, a map, an object, a set, a string, or a weakset instead of a string
+late-failures > a failing check two requests share is told for the older one once nothing more is sent back for the newer one
+  TypeError: actual value must be number or bigint, received "undefined"
+late-failures > a check that starts to fail two requests is told, though nothing more is sent back for the newer of them
+  TypeError: actual value must be number or bigint, received "undefined"
+late-failures > a slow check that fails two requests after the stop wakes the session, though nothing more is sent back for the newer of them
+  AssertionError: expected [] to deeply equal [ StringMatching{…} ]
+staging > your yes to an unstaged discard keeps a copy of a later one that can be staged, and is no yes to drop another stash entry
+  AssertionError: a copy of the work it discards: expected [] to deeply equal [ [ 'a' ] ]
+work-settles > a closed issue's row names the newest of its pull requests
+  AssertionError: expected { issue: 7, word: 'closed', …(2) } to match object { word: 'closed', …(2) }
+work-settles > a merge by hand is no crash though the forge answers 403 for the pull requests at first
+  AssertionError: expected [ { issue: 7, attempt: 1, …(2) } ] to deeply equal []
+work-settles > a merge by hand is no crash though the forge answers 502 for the pull requests at first
+  AssertionError: expected [ { issue: 7, attempt: 1, …(2) } ] to deeply equal []
+work-settles > a hub that has just started works on nothing until the forge shows it the project's pull requests, and says why
+  AssertionError: expected { issue: 7, word: 'queued', …(2) } to match object { word: 'queued', …(1) }
+work-settles > an attempt whose own pull request you close ends saying so, though an earlier one of its branch was merged by hand
+  AssertionError: expected [ Array(2) ] to match object [ Array(2) ]
+work-settles > a branch brought up to date on the forge and merged by hand is not pushed again by the next attempt
+  AssertionError: expected [ 'deep/7' ] to deeply equal []
+# The app's, on the same.
+with_no_question_waiting_the_window_opens_on_the_latest_project_however_long_its_history_takes
+  thread 'with_no_question_waiting_the_window_opens_on_the_latest_project_however_long_its_history_takes' panicked at crates/deep-app/tests/notified.rs:303:5:
+  assertion `left == right` failed
+  left: Some("page/home")
+  right: Some("project/shop")
+what_you_open_before_the_hub_has_answered_opens_once_the_record_is_read
+  thread 'what_you_open_before_the_hub_has_answered_opens_once_the_record_is_read' panicked at crates/deep-app/tests/notified.rs:293:5:
+  assertion `left == right` failed
+  left: ["page/needs-you", "page/home", "page/home"]
+  right: ["ask/01MCBW7YZCGYM6Y0BNSJM4QHVA", "session/S", "ask/01MCBW7YZCGYM6Y0BNSJM4QHVC"]
+a_question_you_picked_is_let_go_once_you_go_back_or_open_a_new_window
+  thread 'a_question_you_picked_is_let_go_once_you_go_back_or_open_a_new_window' panicked at crates/deep-app/tests/notified.rs:324:5:
+  assertion `left == right` failed
+  left: [Some("ask/01MCBW7YZCGYM6Y0BNSJM4QHVC"), Some("ask/01MCBW7YZCGYM6Y0BNSJM4QHVC")]
+  right: [Some("ask/01MCBW7YZCGYM6Y0BNSJM4QHVA"), Some("page/rules")]
+a_question_you_ask_for_takes_the_place_of_the_list_in_a_narrow_window
+  thread 'a_question_you_ask_for_takes_the_place_of_the_list_in_a_narrow_window' panicked at crates/deep-app/tests/notified.rs:346:5:
+  assertion `left == right` failed
+  left: [None, None]
+  right: [Some("ask/01MCBW7YZCGYM6Y0BNSJM4QHVC"), Some("ask/01MCBW7YZCGYM6Y0BNSJM4QHVA")]
+hub_down::tests::a_restart_sets_the_hub_up_again_only_where_setup_had_finished_or_stopped
+  thread 'hub_down::tests::a_restart_sets_the_hub_up_again_only_where_setup_had_finished_or_stopped' panicked at crates/deep-app/src/hub_down.rs:568:9:
+  assertion `left == right` failed
+  left: ([false, true, false], [true, false])
+  right: ([false, true, false], [true, true])
+words::tests::words_given_back_lose_nothing_to_a_key_still_held_and_take_the_next_key_at_their_end
+  thread 'words::tests::words_given_back_lose_nothing_to_a_key_still_held_and_take_the_next_key_at_their_end' panicked at crates/deep-app/src/words.rs:974:13:
+  assertion `left == right` failed: backspace held
+  left: "sindex the title"
+  right: "index the titles"
+needs_you_picked_before_the_hub_answers_opens_the_question_that_is_first_by_then
+  thread 'needs_you_picked_before_the_hub_answers_opens_the_question_that_is_first_by_then' panicked at crates/deep-replica/tests/box_and_menus.rs:506:5:
+  assertion `left == right` failed
+  left: "ask/01MCBW7YZCGYM6Y0BNSJM4QHVB"
+  right: "ask/01MCBW7ZYMG3TCX2E2GEC5NJ2G"
+# The app's that pass there, since an earlier fix covers them: on this change before the first 14 fixes.
+the_menu_bars_count_opens_the_closed_window_on_a_question_you_put_off
+  thread 'the_menu_bars_count_opens_the_closed_window_on_a_question_you_put_off' panicked at crates/deep-app/tests/notified.rs:207:5:
+  assertion `left == right` failed
+  left: Some("project/none")
+  right: Some("ask/01MCBW7YZCGYM6Y0BNSJM4QHVD")
+a_click_on_a_questions_notification_opens_the_closed_window_on_that_question
+  thread 'a_click_on_a_questions_notification_opens_the_closed_window_on_that_question' panicked at crates/deep-app/tests/notified.rs:199:5:
+  assertion `left == right` failed
+  left: Some("ask/01MCBW7YZCGYM6Y0BNSJM4QHVB")
+  right: Some("ask/01MCBW7YZCGYM6Y0BNSJM4QHVC")
+needs_you_opens_the_first_question_however_early_you_ask_for_it
+  thread 'needs_you_opens_the_first_question_however_early_you_ask_for_it' panicked at crates/deep-app/tests/notified.rs:257:5:
+  assertion `left == right` failed
+  left: [Some("page/needs-you"), Some("ask/01MCBW7YZCGYM6Y0BNSJM4QHVA")]
+  right: [Some("ask/01MCBW7YZCGYM6Y0BNSJM4QHVA"), Some("ask/01MCBW7YZCGYM6Y0BNSJM4QHVA")]
+a_question_you_open_while_the_history_is_read_wins_over_the_first_one
+  thread 'a_question_you_open_while_the_history_is_read_wins_over_the_first_one' panicked at crates/deep-app/tests/notified.rs:242:5:
+  assertion `left == right` failed
+  left: [Some("ask/01MCBW7YZCGYM6Y0BNSJM4QHVA"), Some("ask/01MCBW7YZCGYM6Y0BNSJM4QHVA")]
+  right: [Some("ask/01MCBW7YZCGYM6Y0BNSJM4QHVC"), Some("ask/01MCBW7YZCGYM6Y0BNSJM4QHVC")]
+needs_you_in_the_command_list_opens_a_question_while_its_list_has_its_own_window
+  thread 'needs_you_in_the_command_list_opens_a_question_while_its_list_has_its_own_window' panicked at crates/deep-replica/tests/box_and_menus.rs:518:5:
+  assertion `left == right` failed
+  left: "page/rules"
+  right: "ask/01PWASK0000000000000000042"
+a_restart_whose_setup_stops_says_why_and_sets_up_again_when_pressed_again
+  thread 'a_restart_whose_setup_stops_says_why_and_sets_up_again_when_pressed_again' panicked at crates/deep-replica/tests/box_and_menus.rs:371:9:
+  "The restart didn't bring the hub back within 10 s: The hub's login service isn't loaded."
+one_setup_runs_at_a_time_whichever_button_started_it
+  thread 'one_setup_runs_at_a_time_whichever_button_started_it' panicked at crates/deep-replica/tests/box_and_menus.rs:392:5:
+  assertion `left == right` failed
+  left: (true, 2)
+  right: (false, 2)
+# Found by running them, each on this change with that one fault still in it: an agent's facts read for every row, and two claims made in one millisecond.
+status-rows > a session more in a worktree the record holds adds no read to deep status, and every row says what its own read says
+  AssertionError: the reads for 40 sessions, against those for 4 in the same two worktrees: expected { queries: 33, folders: 8 } to deeply equal { queries: 33, folders: 9 }
+late-failures > a failing check two requests share is told for the older one once nothing more is sent back for the newer one
+  TypeError: actual value must be number or bigint, received "undefined"
+late-failures > a check that starts to fail two requests is told, though nothing more is sent back for the newer of them
+  TypeError: actual value must be number or bigint, received "undefined"
+late-failures > a slow check that fails two requests after the stop wakes the session, though nothing more is sent back for the newer of them
+  TypeError: actual value must be number or bigint, received "undefined"
+# What passes on both is shown on broken copies: this change with one thing put wrong, named first.
+a read's time is taken at its end: work-settles > an attempt that opens its pull request and closes while the pull requests are being read is no crash
+  AssertionError: expected [ { issue: 7, attempt: 1, …(2) } ] to deeply equal []
+a deleted branch is asked for its date: work-settles > an attempt that deleted its branch after a merge of it on the forge holds up no other issue of its run
+  AssertionError: expected [ { issue: 7, attempt: 1, …(2) } ] to match object [ { issue: 7, attempt: 1 }, …(1) ]
+any setup adds DeepBuild to Codex again: agent-after-setup > an agent installed after setup > stays out once you took DeepBuild out of it, whatever runs setup for you, until you run setup in a terminal or undo it all
+  AssertionError: expected '' to contain 'you took DeepBuild out of it'
+set up starts beside a restart: one_setup_runs_at_a_time_whichever_button_started_it
+  thread 'one_setup_runs_at_a_time_whichever_button_started_it' panicked at crates/deep-replica/tests/box_and_menus.rs:392:5:
+  assertion `left == right` failed
+  left: (false, 3)
+  right: (false, 2)
+restart is offered beside a setup: one_setup_runs_at_a_time_whichever_button_started_it
+  thread 'one_setup_runs_at_a_time_whichever_button_started_it' panicked at crates/deep-replica/tests/box_and_menus.rs:392:5:
+  assertion `left == right` failed
+  left: (true, 2)
+  right: (false, 2)
+link leaves the window closed: a_link_opens_the_closed_window_on_its_page
+  thread 'a_link_opens_the_closed_window_on_its_page' panicked at crates/deep-app/tests/notified.rs:215:5:
+  assertion `left == right` failed
+  left: None
+  right: Some("ask/01MCBW7YZCGYM6Y0BNSJM4QHVC")
+nothing waits for the record: a_link_that_starts_the_app_opens_its_page_once_the_record_is_read
+  thread 'a_link_that_starts_the_app_opens_its_page_once_the_record_is_read' panicked at crates/deep-app/tests/notified.rs:229:5:
+  assertion `left == right` failed
+  left: Some("page/home")
+  right: Some("ask/01MCBW7YZCGYM6Y0BNSJM4QHVC")
+every page waits for the record: a_link_to_a_page_opens_it_with_nothing_read_yet
+  thread 'a_link_to_a_page_opens_it_with_nothing_read_yet' panicked at crates/deep-app/tests/notified.rs:268:5:
+  assertion `left == right` failed
+  left: Some("page/home")
+  right: Some("page/rules")
+# A fault of main's that 2652 AC1 found once its copy asked the right process: a check's output stayed in the hub. The new test, on main's code.
+regressions > a run keeps nothing it was given secret, takes none of what makes it hermetic from its check, and leaves nothing running > what a check printed leaves memory once the check is over
+  AssertionError: the output is let go: expected false to be true // Object.is equality
+# The suite's own reading of five checks that print 8 MB each, on main at f84b4abd4a, and then here.
+AC1 the hub's retained heap after each command check that printed 8 MB, against its value before it: 7.92 MB, 7.91 MB, 7.94 MB, 7.91 MB, 7.89 MB; median 7.91 MB
+AC1 the hub's retained heap after each command check that printed 8 MB, against its value before it: 75.1 KB, 70.4 KB, 98.0 KB, 63.4 KB, 46.4 KB; median 70.4 KB

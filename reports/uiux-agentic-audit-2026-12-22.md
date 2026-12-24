@@ -9,10 +9,11 @@ loop, guess or pay tokens for nothing.
 
 ## Outcome
 
-- **Read this first: the last 17 fixes are not proven yet.** They are in the code, each with a test, and are the second
-  table under [What two last readers found](#what-two-last-readers-found). My turn for a build or test slot on this Mac
-  has not come since 15:27 on December 23, so none of them has been compiled or run, and neither has the merge with
-  main. Everything before them has run.
+- **Every fix has now been compiled and run on the code merged with main.** The last 17 had not when the pull request
+  opened. All 68 TypeScript test files this change adds or edits ran on the final code. Of their 679 tests 662 pass, 15
+  need pytest, pnpm or Go, which this Mac doesn't have, and two fail on main too. The app's own tests pass, but for two
+  that fail on main. What could not be judged is named under
+  [the last part of Verification](#the-proof-on-the-code-merged-with-main).
 - **Fewer questions reach a person, and a late yes counts.** Nobody is asked about a key a tool printed, a step
   their own request covers, or a second approval where the merge is one. A yes that comes after the deadline now works
   for plug-in permissions, model calls, typed requests and paused runs too. And when you settle what done means after
@@ -43,11 +44,12 @@ loop, guess or pay tokens for nothing.
   down. A run's pull request that you close or merge by hand ends its attempt.
 - **It has been filmed, and the film found faults no test had.** Main and this change went through the same four
   stories. The pictures showed a row for every change a landing judged, a landed run that said its checks would never
-  come, a name every session of a run shared, and five more. Two readers who then saw only the change found 14 more,
-  which are fixed, and 17 when they tried to break those fixes, which are the unproven ones above.
+  come, a name every session of a run shared, and five more. Two readers who then saw only the change found 14 more, and
+  17 when they tried to break those fixes. Two new readers found 17 in those, and running them found three. All are
+  fixed, and the four stories were filmed again on the final build.
+- **The hub lets go of what a check printed.** Main keeps the whole output of the last 64 runs in memory. The old suite
+  that would have told had stopped working, and nobody had noticed. Put right in a copy, it found this.
 - **Last round's two unproven fixes have run, and hold.** The one failure was in a stand-in agent, not in them.
-- **Every other fix that has a test has been seen to work,** some of them only on a copy merged with main, whose #6275
-  makes a busy hub miss fewer hooks. What load stopped, and what never ran, is named under Verification.
 - **The largest gap is still open.** On this Mac DeepBuild would only watch, because it doesn't know the installed agent
   versions (#3538). See the first line under "What is still open".
 
@@ -63,6 +65,7 @@ loop, guess or pay tokens for nothing.
 | Words on the 81 question cards | 3,500 | 3,416 |
 | Lines on them | 561 | 518 |
 | Cards that say "public: no" | 43 | 0 |
+| What the hub's memory grows by at a check that prints 8 MB | 7.9 MB | 70 KB |
 | Words on 113 pages and states | 1,824 | 1,814 |
 | The two tool lists an agent loads, characters | 46,951 | 47,009 |
 
@@ -204,8 +207,7 @@ applied. The last ones are what the pictures showed.
 ### What two last readers found
 
 Two readers saw only the change and what you asked for, one its hub half and one its app half. They found 14 faults,
-most of them in what this change itself adds. These are fixed. Their tests fail before the fix and pass after it, but
-for one: a click that starts the app still opened nothing at 15:15, and its second fix is among the 17 below.
+most of them in what this change itself adds. These are fixed, and their tests fail before the fix and pass after it.
 
 | Before the fix | Now | Where |
 |---|---|---|
@@ -225,8 +227,7 @@ for one: a click that starts the app still opened nothing at 15:15, and its seco
 | "Needs you" opened the question you had just answered, and a line said to resume an agent "from its row", where nothing does that. | It opens the next question. The line says what resuming brings. | `open.rs`, `commands.rs`, `deep-app/copy` |
 
 Then the same two tried to break those fixes and found 17 more, ten in the hub and seven in the app. A star marks a
-fault that came in with a fix. **These are written, each with a test, and not proven:** nothing of them has been
-compiled or run.
+fault that came in with a fix.
 
 | Before the fix | Now | Where |
 |---|---|---|
@@ -247,6 +248,38 @@ compiled or run.
 | Backspace, held to clear a drafted setting, went on into the words it gave back. | It stops there. | `words.rs`, `deep-shell/input.rs` |
 | A click that starts the app opened the oldest open question of its session. | The newest, which its notification is about. | `open.rs` |
 | A link to "Needs you" that starts the app opened Home and stayed there. | It opens the first question. | `open.rs` |
+
+Those 17 first ran on the evening of December 23. Two new readers looked for faults in them meanwhile and found 17 more,
+one of them two tests that passed without their fix. Running them found three, the last rows here. All are fixed, and
+each has a test that fails without its fix. A star marks the same as above.
+
+| Before the fix | Now | Where |
+|---|---|---|
+| \* Your answers to two pushes, two pull requests or two merges were kept as one, so a no to one push could be taken for the yes you gave another. | Each question keeps its own answer. Where your answers differ, the call's own target decides, and one you were never asked about is asked. | `hub/holds.ts` |
+| \* After a yes to one discard, a later attempt's work was thrown away with no copy. A yes to one `git stash drop` covered another entry. | A copy is kept wherever git can make one. The question names the entry by its commit. | `hub/staging.ts` |
+| \* A yes to one attempt's forced push covered another attempt's branch. | The question names the branch, and the yes covers that one. | `hub/holds.ts` |
+| \* After your yes to "Shall I send it?" or "Shall I commit it?" the call was held, and you were asked again. | It runs. | `hub/holds.ts` |
+| A failing check that two or three open tasks share could reach nobody. | It counts as told only once a reply carries it. | `hub/late-failures.ts`, `stop-reply.ts` |
+| Pull requests GitHub refused to list counted as none, and a list read while a merge went through counted as read after it. Either way an attempt could end as a crash. | The last list it gave stands, as old as the moment it was asked for. A hub that has none yet starts nothing, and says why. | `hub/work.ts` |
+| \* An attempt whose own pull request you closed ended as "nothing was committed" if you had merged an earlier one of its branch. A branch you brought up to date on GitHub and merged by hand was pushed again. | It says that you closed it. Nothing is pushed again. | `hub/work.ts` |
+| \* The row of an issue you closed could say that nothing landed when something had. | It names what was merged. | `hub/work.ts` |
+| After you took DeepBuild out of Codex, a card asked to put it back, and the Fix of any other card did. | It stays out until you type `deep setup` in a terminal. [ADR 0045](../docs/adr/0045-deepbuild-repairs-itself-by-a-button.md) | `hub/codex-settings.ts`, `setup.ts`, `box.ts`, `doctor.ts` |
+| \* "Restart" could start a second `deep setup` beside one that was running. | One runs at a time, whichever button started it. | `deep-app/setup.rs`, `hub_down.rs`, `welcome.rs` |
+| \* The words a cleared setting gave back had the caret in front of them, and a key still held deleted them. | The caret is at their end, and a key still held does nothing. | `words.rs`, `deep-shell/input.rs` |
+| What you opened before the hub's first answer was lost. "Needs you" went to Home, and `deep open` or a session said "No match". With no question waiting the window stayed on Home too, if reading took longer than a quarter of a second. | It opens once the record is read. | `open.rs` |
+| In a narrow window a question you asked for opened behind the list. | Its page comes in front. | `open.rs` |
+| A question you had picked came back when you pressed Back, and in a new window. | It is let go. | `open.rs` |
+| Where setup had stopped and its login service was in place, "Restart" didn't set DeepBuild up again. | It does. | `hub_down.rs` |
+| \* "Needs you", picked in ⌘K before the hub answered, opened the question that was first at that moment. | It opens the one that is first once the history is there. | `open.rs`, `commands.rs` |
+| \* `deep status` read an agent's facts for every row. | Only for a row that needs them. | `hub/status.ts` |
+| \* An attempt that had deleted its own branch held up every other issue of its run. | It holds up none, and ends with its session. | `hub/work.ts` |
+| \* Of two claims made in one millisecond the wrong one could count as the newer, and a question then no longer held the agent. | The record's own order decides. | `hub/gate-record.ts` |
+
+An old suite found one more, and it is main's. 2652 has read BLOCKED since the hub began to relaunch itself. Put right
+in a copy, it showed that the hub kept the whole output of its 64 newest runs in memory: 7.9 MB more after each check
+that prints 8 MB. Now only the last 2,000 characters stay, as #2652 meant. The same reading is 70 KB here, 6 KB over
+that suite's limit, and it isn't the output: a check that prints 100 bytes leaves 50 to 70 KB as well. The fix is in
+`checks-command/index.ts`.
 
 ## Rules this changes
 
@@ -283,11 +316,13 @@ refuse.
    This is the largest gap between what is built and what anyone gets. It waits for one decision of yours: may a new
    version be covered without asking you, once its smoke test replays clean? The issue recommends yes, and so do I.
    Until then `deep work` starts no session on this Mac either: a start refuses a version its facts don't cover.
-2. **On a busy Mac the hub often misses the 20 ms it has to acknowledge a hook, and the agent goes on without it.** At a
-   load of about 50 that was 11 of the 12 session starts and prompts I logged, on either tree. ADR 0056 had measured
-   2.25% under load. A call a `block` rule matches is still refused then, but a stop isn't held for its verdict, and a
-   Codex start isn't asked about its hooks. Many agents at once is the normal case here, so real use needs a count of
-   it.
+2. **When the hub misses the 20 ms it has to acknowledge a hook, the agent goes on without it.** This report first said
+   that happens often on a busy Mac: 11 of the 12 session starts and prompts I logged at a load of about 50. That was
+   on the old base, with the tests' slow debug build of the secret scrubber. Counted again on the merged code, one
+   session at a time and at a load of 16 to 38, none of 210 hooks came late once the scrubber ran. With the optimized
+   build an install has it was none of 40, a new hub's first ones among them. ADR 0056 had measured 2.25% under load.
+   Many agents at once is the normal case here, and that is not counted yet. A call a `block` rule matches is refused
+   when the hub is late, but a stop isn't held for its verdict, and a Codex start isn't asked about its hooks.
 3. A card on Slack or paseo can't be answered: nothing lets a person say which account is theirs. That needs your
    account.
 4. `deep doctor` fails for good where a company's own collector takes Claude Code's telemetry. The design's line on it
@@ -535,15 +570,14 @@ purpose again, for the same reason: a security rule should not go in untested.
 
 ### The gaps closed on December 23, and the film
 
-Asked for at 10:49 on December 23. Tests ran from 11:23 to 15:27, at a load of 46 to 373 on 18 shared cores.
-My turn for a slot has not come since, so this section doesn't cover the 17 later fixes.
+Asked for at 10:49 on December 23. Tests ran from 11:23 to 15:27, at a load of 46 to 373 on 18 shared cores. My turn for
+a slot did not come again that afternoon, so this part stops at the readers' first 14 fixes. The next part has the rest.
 
 - **Every gap closed has a test that failed first.** 35 of the new tests fail on main's build for the reason they name,
   and so do four of the app's. Seven cover what an earlier part of this change does, and fail on it as it was before the
   fix. For the faults the two readers found, 15 tests of the hub and five of the app fail on this change as it was
-  before each fix. All of it is in [failing-first.txt](uiux-agentic-audit-2026-12-22/failing-first.txt). Two things have no
-  test: the line about a skipped pack in `deep doctor`, and the words "from its row". A third, a link that finds the
-  window closed, has one that has not run.
+  before each fix. All of it is in [failing-first.txt](uiux-agentic-audit-2026-12-22/failing-first.txt). Two things have
+  no test: the line about a skipped pack in `deep doctor`, and the words "from its row".
 - **Those tests corrected the fixes too.** Four of the 14 fixes were wrong or incomplete when I first called them done:
   one compared a place in the record with a time, one lost its new argument on the way, one missed a Claude Code session
   before its first stop, and one spent a click that starts the app before anything was read. The two readers still broke
@@ -563,8 +597,8 @@ My turn for a slot has not come since, so this section doesn't cover the 17 late
   that import a file it edited and 15 that read what it prints. They found three things. `status-rows` caught an agent's
   facts being read for a session that needed none, now fixed. `detached` and `late-failures` stopped in stand-ins that
   lacked a method, now given one. `shared-runs` needed its played repo trusted, one line. In `changes-read`, "takes an
-  untracked listing past 512 MB" was INCONCLUSIVE twice under load, and the other six pass. 42 tests of `host-changes`
-  run only on Linux. The rest pass.
+  untracked listing past 512 MB" was INCONCLUSIVE twice under load and passed that evening, and the other six pass. 42
+  tests of `host-changes` run only on Linux. The rest pass.
 - **Fails here and on main, the same way:** four of `codex-hub`, whose stops main holds only where a person approved the
   checks; `wiki`, "the one-time choices"; `lookup`, "50 eligible messages"; 2897 AC6 and AC7; and the planted program of
   1018 AC5, for which 2652 AC4 fails. All sixteen of 2018 fail too:
@@ -579,34 +613,81 @@ My turn for a slot has not come since, so this section doesn't cover the 17 late
   test that reads a height map loses a race with its neighbours now and then, in three of five whole runs here and in
   one of six on main's build. 1141's own AC2 was replaced by the redraft that passes, and its AC3 judges only on a
   reference Mac. 1460 `cli` is BLOCKED in its own setup.
-- **Stopped by its hour, still building the app, so never run on this change:** 4437 `preferences` and `select`, 1459
+- **Stopped by its hour, still building the app,** and run in the next part: 4437 `preferences` and `select`, 1459
   `handle` and `voiceover`, 5446, 1807 `decided`, `hold` and `last`, 1808 `card`, `list` and `window`, and 3232 `card`,
   `changes`, `hold`, `hub`, `state` and `window`.
-- **After the readers' 14 fixes** two of the tests that drive the app and one of the two for notifications pass on the
-  fixed app, and fail on the app before them. The app's other suites were not run again on those fixes.
 - **1325 `gate-secret`,** left INCONCLUSIVE above, holds in a copy that reads only what changed under `/tmp` since the
   test began: no credential is written there, and its planted twin is caught. The suite itself still can't finish here.
-- **INCONCLUSIVE:** 2652 AC1, AC2 and AC3. Under load the hub answered a second late and the inspector refused the
-  connection. Its AC5 passes.
+- **Not judged that afternoon:** 2652 AC1, AC2 and AC3, which I put down to load. The next part says what it was. Its
+  AC5 passes.
 - **The film.** Each story was played twice, on main's build and on this one, with a real hub, real checks, real git and
   the app's own code. The agents, GitHub and the people in it are played. The Mac's screen was locked, so the app is
   drawn off screen by the same code that draws its window, without the title bar. Nothing was sent to GitHub, no real
   agent ran, and no file of yours was read or written.
-- **Checks of the source, on the code merged with main.** Of the 49 checks that build nothing, 40 pass. The other nine
-  name only files this change doesn't touch. All 157 changed TypeScript files parse, Rust's formatting is clean, and no
-  file is over its ceiling. The types were last read at 15:10, before the 17 later fixes and the
-  merge, and were clean but for main's one error.
+
+### The proof on the code merged with main
+
+You asked for it again at 17:45 on December 23, and my turn for a slot had still not come. So the proof ran in the
+workspace this repo keeps for proving a change (`scripts/bays.mjs`), which waits in a line of its own. It ran from 17:56
+to 20:57, at a load of 12 to 663, on a copy of this branch with main at `f84b4abd4a` merged in.
+
+- **Every TypeScript test file this change adds or edits ran on the final code:** 67 files, 622 tests, 620 pass. The two
+  that fail are main's: "50 eligible messages" in `lookup` and "the one-time choices" in `wiki`. The memory fix came
+  last. Its file has 57 tests: 42 pass, and 15 need pytest, pnpm or Go, which this Mac doesn't have, and fail on main's
+  code for the same reasons.
+- **So did the app's.** 12 tests of `notified`, 22 of `box_and_menus`, 265 inside the app and 18 inside its replica
+  pass, and so do `card_unseen`, `chrome`, `first_launch`, `headless` and `unseen`. Of the replica's own `headless`, 18
+  of 20 pass, and main's app fails the same two at the same lines: `replica_equals_live_tree` and
+  `session_readout_in_pixels`.
+- **The canvas crates this change edits:** 3 tests of `minted_documents`, 101 of the document's rules and one of the
+  marks' modules pass.
+- **The new tests fail on a wrong program.** 17 of the hub's and seven of the app's fail on this change as it was when
+  the pull request opened, and seven more of the app's on it before the readers' first 14 fixes. Four fail on it with
+  one of the faults that running found. The memory fix's test fails on main's code. For what passes on all of these,
+  eight copies with one thing put wrong are each caught. All of it is in
+  [failing-first.txt](uiux-agentic-audit-2026-12-22/failing-first.txt).
+- **Blind suites near it pass on the final code.** In the hub: 3390 `saved`, `sends` and `overruled`; 347 `ceiling`,
+  `commands` and `staged`; all six of 1294; 6061 `held`; 1335 `breaker`; 236 `dependents`; 5164 `bound`, `end-time` and
+  `plan-share`; 1998 `codex`; and all seven of 23's redraft 1813. In the app: 1459 `handle` and `voiceover`, 1460
+  `doors`, 1461 `opens`, 1462 `actions` and `commands` but for AC12, 1531 `hub-down`, 1807 `decided` and `last`, 1808
+  `card`, `list` and `window`, 2024 `commandk`, 3232 `card`, `changes`, `hold` and `hub`, 4437 `preferences` and
+  `select`, 5445 `sidebar`, and all three of 5446. Many of their planted programs were left out, and what needs the
+  real window, since the screen was locked.
+- **Two suites race in their own set-up, here and on main.** 39's redraft `permission` asks a new hub that is still
+  starting its secret scrubber, in the slow debug build the tests use. Run 40 times side by side, it was BLOCKED 12
+  times on main and 10 times here. With the optimized build an install has, it passed all 29 times. 1807 `hold` copies a
+  hub's record before the hub has written the question's row. Given the same copies, main's app and this one do the
+  same.
+- **These fail or are BLOCKED on main the same way:** 1462 AC12, both of 6110 `held`, and 3232 `state` and `window`,
+  which want an event fixture main no longer publishes.
+- **Three suites I had put down to load were stopped by something else, on main too.** 84 `sort` on offers to commit and
+  2120 `commit-offer` send a session's first prompt right behind its start. That start is what makes a new hub start its
+  secret scrubber ([ADR 0116](../docs/adr/0116-a-scrubber-that-gives-no-answer-is-given-up-on.md)), and the tests run
+  the scrubber's slow debug build, so the prompt misses the hook's 20 ms and is let through. With the optimized build an
+  install has, the second hook was answered in four starts of four. The two suites also approve no checks, and since Dec
+  10 main holds a stop only where a person did. Copies that wait a moment and approve the checks first pass, here and on
+  main. 2652 `ac1` and `ac3` ask the inspector of a process that is gone, since the hub now relaunches itself, and `ac2`
+  approves no checks. Put right in a copy, `ac2` and `ac3` pass here and on main, and `ac1` found the hub keeping what
+  checks print, told under the last table.
+- **The listing past 512 MB passes,** twice beside main's, in 24 to 25 of its 30 seconds.
+- **INCONCLUSIVE:** the planted half of 5167 `budget`, whose real half passes. It counts only at a load under 18.
+- **The film again.** The four stories were played on the final build, and every picture in the pull request is from it.
+  "Before" is main at `658b8cd641`, where this branch began.
+- **Checks of the source.** The types are clean but for main's one error, and so is Rust's formatting. Of the 48 checks
+  that build nothing, 40 pass and eight name only files this change doesn't touch. `repo-rules` finds no secret and no
+  private path. It names one V8 flag in main's `startup-memory.test.ts`, which main has since put right.
 
 ## For whoever merges this
 
 - Suite 2403 compares every English page with the merge base byte for byte. It fails on any change to the app's words,
   and passes again once merged.
-- It is over the 400 lines this repo sets for one change. Next to main and without this report it is 217 files, 7,315
-  lines added and 1,115 removed. 4,837 of the added lines are tests. It has 33 new files: 24 test files and a helper for
-  them, two source files and six decision records. It can be split along the four tables above. The gate rules are one
-  part to look at alone: `gate/src/{floor,open}.ts`, `hub/src/{open-items,stop-judging,gate-record}.ts` and their tests.
-  The work run that lands its work is another: `work.ts`, `landing.ts`, `starts.ts`, `forge-port.ts`, `intake.ts` and
-  `goesOn` in `session-state.ts`, all in `hub/src`, with the tests `work-pushes` and `work-settles`.
+- It is over the 400 lines this repo sets for one change. Next to main, without this report and its list of pictures, it
+  is 223 files, 7,978 lines added and 1,185 removed. 5,309 of the added lines are tests. It has 33 new files: 24 test
+  files and a helper for them, two source files and six decision records. It can be split along the tables above. The
+  gate rules are one part to look at alone: `gate/src/{floor,open}.ts`,
+  `hub/src/{open-items,stop-judging,gate-record}.ts` and their tests. The work run that lands its work is another:
+  `work.ts`, `landing.ts`, `starts.ts`, `forge-port.ts`, `intake.ts` and `goesOn` in `session-state.ts`, all in
+  `hub/src`, with the tests `work-pushes` and `work-settles`.
 - **Three parts are security rules,** and need the closest look. Whose trust a landing uses: `landing-judge.ts`,
   `claimScopes`, `releaseChecks` and `runApproved` in `stop-judging.ts`, `trustMoved`, `onlyWindow` and `onlyCalls` in
   `landing.ts`, the three `unblock` steps in `work.ts` and `COMMITS` in `hub-shared.ts`, with the tests `landing-trust`,
@@ -626,7 +707,7 @@ My turn for a slot has not come since, so this section doesn't cover the 17 late
 - **Main's rule stands for the question about Codex.** This change had made it quieter: asked only once a Codex session
   had run unwatched. #6275, merged the same day, tests that it comes as soon as setup has run and Codex is on your PATH,
   and #1649 asks for that row too. So the quieter rule is dropped. If you want it, it is one line in `stopItems` and a
-  session written first in `doctor-left`. What Fix says it changes for Codex has a test there, not run yet.
+  session written first in `doctor-left`. What Fix says it changes for Codex has a test there.
 - Main is merged in at `f84b4abd4a`. Three files clashed, each where #6275 changed the same lines: `core.ts` where it
   makes `Work`, the end of `doctor.ts`, and the imports, one row and the brief in `work.ts`. The first and the last take
   both sides, and `doctor.ts` takes main's. `work.ts` now has 1,500 lines, which is all a file may have. A merge was
