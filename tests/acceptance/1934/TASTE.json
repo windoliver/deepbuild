@@ -1,0 +1,16 @@
+{
+  "issue": 1934,
+  "criterion": "#1934.6cd0be51",
+  "verdict": "looks_right",
+  "who": "The agent building #1934, under the owner's delegation of taste calls in AGENTS.md",
+  "when": "2026-12-24T15:06:18Z",
+  "note": "The coated plate is a touch dimmer than its twin head-on, a little more at 60 degrees and clearly dimmer at 80; the real-time and traced pictures match at each angle.",
+  "screenshots": {
+    "plate-0-raster.png": "9c3602d60fcffa789e3c0320b231c33a37be1f859d4e5bf6f6d3d95e3890e9d2",
+    "plate-0-traced.png": "402158b9e4c61e61c35c3356a2aa02a114fbc1ec5dae6426995eb004edfa9438",
+    "plate-60-raster.png": "d107847c11a97bc29db5b09059d3619c96ee8946006af59ea85e884ef5fa736e",
+    "plate-60-traced.png": "5685e07644d3ea354b6b88d3eecaadd99328be1ea5ff3a227d31968522e70474",
+    "plate-80-raster.png": "713317fe8b5e543a54d993dddd84324bf5db555621d1313c367cb53652f45851",
+    "plate-80-traced.png": "983fe89b54b874701bb24473ab182e5b786c989257d10532492730448ec500a4"
+  }
+}
