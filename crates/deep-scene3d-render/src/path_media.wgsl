@@ -477,9 +477,11 @@ fn lit_as_live(fog: FogHit, d: vec3<f32>, look: Look, u: vec2<f32>, uc: vec2<f32
         let li = lights[pick_light(params.pick.x + uc.x * lamps)];
         let s = light_sample(li, fog.p, u);
         if s.pdf > 0.0 && (li.pos.w == K_SUN || !is_cloud(fog.medium)) {
-            let clear = lit(fog.p, s.wi, s.dist * 0.9999, li.info.y, depth, sample, look.arrived, TINTS, look.eta_scale > IN_GLASS);
-            let left = lamp_left_as_live(fog, s.wi, min(s.dist, 1e30), seed);
-            sum += s.l * clear.through * left * (medium_phase(fog.g, dot(d, s.wi)) * lamps / (s.pdf * li.pick.x));
+            var left = lamp_left_as_live(fog, s.wi, min(s.dist, 1e30), seed);
+            if !is_cloud(fog.medium) {
+                left *= lit(fog.p, s.wi, s.dist * 0.9999, li.info.y, depth, sample, look.arrived, TINTS, look.eta_scale > IN_GLASS).through;
+            }
+            sum += s.l * left * (medium_phase(fog.g, dot(d, s.wi)) * lamps / (s.pdf * li.pick.x));
         }
     }
     if has_sky() {

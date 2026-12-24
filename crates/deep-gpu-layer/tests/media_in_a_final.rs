@@ -978,6 +978,8 @@ fn a_final_of_a_medium_is_matched_by_light_counted_as_the_live_frame_counts_it()
     let mut dusk = above.clone();
     dusk[2].1["at"]["rot"] = json!([-5, 0, 0]);
     dusk[5].1["params"]["steps"] = json!(12);
+    let mut shaded = above.clone();
+    shaded.push(block("wing", [240.0, 4.0, 4000.0], [100.0, 2900.0, 4000.0]));
     let yard = |from: [f64; 3], air: [f64; 3]| {
         vec![
             perspective(from, [0.0, 1.0, 0.0], 45.0, [0.05, 400.0]),
@@ -1015,6 +1017,7 @@ fn a_final_of_a_medium_is_matched_by_light_counted_as_the_live_frame_counts_it()
     let cases = [
         ("a thick cloud from above", above),
         ("that cloud in 12 steps under a sun 5 degrees up", dusk),
+        ("that cloud in the shadow of a wing", shaded),
         (
             "a dense fog under a sky",
             with(yard(ground, SKY), vec![mist.clone()]),
