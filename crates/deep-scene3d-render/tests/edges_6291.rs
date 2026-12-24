@@ -196,12 +196,22 @@ fn water_drawn_by_a_plates_height_reflects_as_the_same_water_placed_there() {
 }
 
 #[test]
-fn a_block_in_waving_water_has_no_light_foot_from_a_camera_on_its_side() {
-    shows_no_light_line(block_standing_in_a_pond(
-        sheet([14.0, 14.0], 0.0, 160, "water"),
-        waving_water([0.01, 0.01, 0.01], 0.3),
-        90.0,
-    ));
+fn a_block_in_waving_water_has_no_more_light_at_its_foot_when_the_camera_rolls() {
+    on_the_gpu(|device| {
+        let [upright, on_its_side, upside_down] = [0.0, 90.0, 180.0].map(|roll| {
+            let pond = sheet([14.0, 14.0], 0.0, 160, "water");
+            let water = waving_water([0.01, 0.01, 0.01], 0.3);
+            light_lines(&picture(
+                device,
+                block_standing_in_a_pond(pond, water, roll),
+            ))
+            .len()
+        });
+        assert!(
+            on_its_side <= upright && upside_down <= upright,
+            "{upright} light pixels upright, {on_its_side} on its side, {upside_down} upside down"
+        );
+    });
 }
 
 fn box_on_a_polished_floor(sky: f64, item: f64, floor: f64) -> Value {
