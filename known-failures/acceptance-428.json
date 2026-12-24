@@ -7,6 +7,14 @@
    "approval": "#5815, the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask",
    "redraft": "tests/acceptance/428-redraft-5815-a/",
    "retired": true
+  },
+  {
+   "id": "tests/acceptance/428-redraft-6306/ac1.test.ts \u203a AC1 #428.df10ac08 sheen, anisotropy and translucency \u203a AC1 #428.df10ac08 SheenChair, AnisotropyStrengthTest and DiffuseTransmissionTest, fetched by hash and never committed, import their lobes and render within 1% of the CPU reference, a stretched lobe's lost light read from the round lobe the design names; the roughness 1 column equals its strength 0 sphere within 1 code value",
+   "note": "",
+   "reason": "retired by #6279: this test takes a plastic's diffuse from #428's older CPU reference, the formula raster used before #6279 (ADR 0143), so it fails on the work naming SheenChair's fabric, 29,912 of 45,422 pixels over 1% off and none over 2.03%. A blind redraft, tests/acceptance/428-redraft2-ac1/, holds the same samples and the same roughness 1 column to the design's formula, with #6306's rule for a stretched highlight, and passes on the work. The file's second test still runs",
+   "approval": "#6279, whose scope gives a bare part one formula in raster and in finals (ADR 0143); the merge of the PR that adds this entry approves it",
+   "redraft": "tests/acceptance/428-redraft2-ac1/",
+   "retired": true
   }
  ]
 }
