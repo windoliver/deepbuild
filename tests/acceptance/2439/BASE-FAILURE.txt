@@ -1,14 +1,427 @@
-NOT RUN at the base commit 0f880034dd by the job that wrote this suite: no build or test grant came in its time box, so
-nothing below is a result. It is what the base is expected to do. Replace this file with the run's output.
+Run 2026-12-24 at the base commit 0f880034dd, in a copy of its tree with this suite added:
 
-Expected: all 15 tests fail, because the base draws neither the paper's lines nor a hand's stroke.
+    node_modules/.bin/vitest run --no-file-parallelism tests/acceptance/2439
 
-- paper: "the rules", "the margin", "the spine's holes", "the spine's wires", "the grid across" and "the grid down" are
-  wrong at every pixel read. "the bare paper" and "the card over the paper" are not named, which shows the flat page and
-  the cards are drawn.
-- hand, boil and one-geometry: "the hand never moves". "the exact stroke draws no ink" is not named, which shows the exact
-  stroke is drawn.
-- layout: stops at "the rules" on its still, before it asks for the verdict.
-- planted: each fails too, since the base draws the planted look or film as it draws the real one.
+14 of 15 fail, because the base draws neither the paper's lines nor a hand's stroke. The one that passes, "reduced
+motion holds the first drawing", is what the base already does and the change has to keep.
 
-A refused scenario, a missing picture, a cargo error, or any other message is a broken world, not this failure.
+RUN  v5.0.5 <tmp>/base
+
+ ❯ tests/acceptance/2439/hand.test.ts (5 tests | 5 failed) 62865ms
+   ❯ #2439 a stroke in a pencil line is drawn by a hand (5)
+     × it strays from the exact stroke by no more than its wobble and half its width, and a stroke naming an exact line keeps its outline 13291ms
+     × three passes at half opacity are three strokes, darker where they cross and lighter where one runs alone 7056ms
+     × the drawing at a time is the same drawn cold, sought back to, and reached by playing 16382ms
+     × a stroke trimmed on keeps the part already drawn where it was 15582ms
+     × planted: a hand past its wobble, a hand that never moves, a stroke reseeded as it grows and a drawing reseeded by playing each fail 7262ms
+ ❯ tests/acceptance/2439/paper.test.ts (4 tests | 4 failed) 13628ms
+   ❯ #2439 a still draws the look's paper under the layers (4)
+     × the rules, the margin and the spine sit where the look puts them, in its roles, under both cards 5940ms
+     × a 2D camera twice as close on the page's corner shows the same paper twice as large, and the next pages repeat it 1436ms
+     × a paper's grid rules both ways in the rules' line or in role rule at 1 px, and a grid ground in its own role at 1 px 1630ms
+     × planted: paper held still on the frame under the camera, a rule over a card, and rules one way for a grid each fail 1439ms
+ ❯ tests/acceptance/2439/boil.test.ts (3 tests | 2 failed) 21891ms
+   ❯ #2439 a look's boil redraws its strokes and never its paper (3)
+     × a boil of three drawings moves the stroke from one to the next, repeats every third, and leaves the paper alone 14364ms
+     × planted: a cycle of two drawings and paper that boils each fail 2268ms
+ ❯ tests/acceptance/2439/one-geometry.test.ts (2 tests | 2 failed) 15843ms
+   ❯ #2439 the live path, a still and an export draw one paper and one hand (2)
+     × every exported frame is the still at its time, on a ruled page with a boiling pencil stroke 7694ms
+     × the live path draws the still's rules and pencil stroke within anti-aliasing, and another drawing of the stroke or a page with no rules is told apart 4951ms
+ ❯ tests/acceptance/2439/layout.test.ts (1 test | 1 failed) 6245ms
+   ❯ #2439 film.layout reads a look's rules as paper, not strokes (1)
+     × a text standing across a drawn rule passes, and the same check reports a real stroke across it 4859ms
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 14 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/2439/boil.test.ts > #2439 a look's boil redraws its strokes and never its paper > a boil of three drawings moves the stroke from one to the next, repeats every third, and leaves the paper alone
+AssertionError: the boil:
+  drawing 0: the margin: 984 of 984 pixels are wrong; at (60, 0) it is rgb(251, 247, 234), not rgb(242, 205, 199)
+  drawing 0: the spine's holes: 180 of 180 pixels are wrong; at (21, 26) it is rgb(251, 247, 234), not rgb(46, 58, 89)
+  drawing 0: the spine's wires: 204 of 204 pixels are wrong; at (0, 28) it is rgb(251, 247, 234), not rgb(46, 58, 89)
+  drawing 0: the rules: 11244 of 11244 pixels are wrong; at (31, 30) it is rgb(251, 247, 234), not rgb(169, 195, 232)
+  drawing 1: the margin: 984 of 984 pixels are wrong; at (60, 0) it is rgb(251, 247, 234), not rgb(242, 205, 199)
+  drawing 1: the spine's holes: 180 of 180 pixels are wrong; at (21, 26) it is rgb(251, 247, 234), not rgb(46, 58, 89)
+  drawing 1: the spine's wires: 204 of 204 pixels are wrong; at (0, 28) it is rgb(251, 247, 234), not rgb(46, 58, 89)
+  drawing 1: the rules: 11244 of 11244 pixels are wrong; at (31, 30) it is rgb(251, 247, 234), not rgb(169, 195, 232)
+  drawing 2: the margin: 984 of 984 pixels are wrong; at (60, 0) it is rgb(251, 247, 234), not rgb(242, 205, 199)
+  drawing 2: the spine's holes: 180 of 180 pixels are wrong; at (21, 26) it is rgb(251, 247, 234), not rgb(46, 58, 89)
+  drawing 2: the spine's wires: 204 of 204 pixels are wrong; at (0, 28) it is rgb(251, 247, 234), not rgb(46, 58, 89)
+  drawing 2: the rules: 11244 of 11244 pixels are wrong; at (31, 30) it is rgb(251, 247, 234), not rgb(169, 195, 232)
+  drawing 3: the margin: 984 of 984 pixels are wrong; at (60, 0) it is rgb(251, 247, 234), not rgb(242, 205, 199)
+  drawing 3: the spine's holes: 180 of 180 pixels are wrong; at (21, 26) it is rgb(251, 247, 234), not rgb(46, 58, 89)
+  drawing 3: the spine's wires: 204 of 204 pixels are wrong; at (0, 28) it is rgb(251, 247, 234), not rgb(46, 58, 89)
+  drawing 3: the rules: 11244 of 11244 pixels are wrong; at (31, 30) it is rgb(251, 247, 234), not rgb(169, 195, 232)
+  drawing 4: the margin: 984 of 984 pixels are wrong; at (60, 0) it is rgb(251, 247, 234), not rgb(242, 205, 199)
+  drawing 4: the spine's holes: 180 of 180 pixels are wrong; at (21, 26) it is rgb(251, 247, 234), not rgb(46, 58, 89)
+  drawing 4: the spine's wires: 204 of 204 pixels are wrong; at (0, 28) it is rgb(251, 247, 234), not rgb(46, 58, 89)
+  drawing 4: the rules: 11244 of 11244 pixels are wrong; at (31, 30) it is rgb(251, 247, 234), not rgb(169, 195, 232)
+  drawing 5: the margin: 984 of 984 pixels are wrong; at (60, 0) it is rgb(251, 247, 234), not rgb(242, 205, 199)
+  drawing 5: the spine's holes: 180 of 180 pixels are wrong; at (21, 26) it is rgb(251, 247, 234), not rgb(46, 58, 89)
+  drawing 5: the spine's wires: 204 of 204 pixels are wrong; at (0, 28) it is rgb(251, 247, 234), not rgb(46, 58, 89)
+  drawing 5: the rules: 11244 of 11244 pixels are wrong; at (31, 30) it is rgb(251, 247, 234), not rgb(169, 195, 232): expected [ …(24) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "drawing 0: the margin: 984 of 984 pixels are wrong; at (60, 0) it is rgb(251, 247, 234), not rgb(242, 205, 199)",
++   "drawing 0: the spine's holes: 180 of 180 pixels are wrong; at (21, 26) it is rgb(251, 247, 234), not rgb(46, 58, 89)",
++   "drawing 0: the spine's wires: 204 of 204 pixels are wrong; at (0, 28) it is rgb(251, 247, 234), not rgb(46, 58, 89)",
++   "drawing 0: the rules: 11244 of 11244 pixels are wrong; at (31, 30) it is rgb(251, 247, 234), not rgb(169, 195, 232)",
++   "drawing 1: the margin: 984 of 984 pixels are wrong; at (60, 0) it is rgb(251, 247, 234), not rgb(242, 205, 199)",
++   "drawing 1: the spine's holes: 180 of 180 pixels are wrong; at (21, 26) it is rgb(251, 247, 234), not rgb(46, 58, 89)",
++   "drawing 1: the spine's wires: 204 of 204 pixels are wrong; at (0, 28) it is rgb(251, 247, 234), not rgb(46, 58, 89)",
++   "drawing 1: the rules: 11244 of 11244 pixels are wrong; at (31, 30) it is rgb(251, 247, 234), not rgb(169, 195, 232)",
++   "drawing 2: the margin: 984 of 984 pixels are wrong; at (60, 0) it is rgb(251, 247, 234), not rgb(242, 205, 199)",
++   "drawing 2: the spine's holes: 180 of 180 pixels are wrong; at (21, 26) it is rgb(251, 247, 234), not rgb(46, 58, 89)",
++   "drawing 2: the spine's wires: 204 of 204 pixels are wrong; at (0, 28) it is rgb(251, 247, 234), not rgb(46, 58, 89)",
++   "drawing 2: the rules: 11244 of 11244 pixels are wrong; at (31, 30) it is rgb(251, 247, 234), not rgb(169, 195, 232)",
++   "drawing 3: the margin: 984 of 984 pixels are wrong; at (60, 0) it is rgb(251, 247, 234), not rgb(242, 205, 199)",
++   "drawing 3: the spine's holes: 180 of 180 pixels are wrong; at (21, 26) it is rgb(251, 247, 234), not rgb(46, 58, 89)",
++   "drawing 3: the spine's wires: 204 of 204 pixels are wrong; at (0, 28) it is rgb(251, 247, 234), not rgb(46, 58, 89)",
++   "drawing 3: the rules: 11244 of 11244 pixels are wrong; at (31, 30) it is rgb(251, 247, 234), not rgb(169, 195, 232)",
++   "drawing 4: the margin: 984 of 984 pixels are wrong; at (60, 0) it is rgb(251, 247, 234), not rgb(242, 205, 199)",
++   "drawing 4: the spine's holes: 180 of 180 pixels are wrong; at (21, 26) it is rgb(251, 247, 234), not rgb(46, 58, 89)",
++   "drawing 4: the spine's wires: 204 of 204 pixels are wrong; at (0, 28) it is rgb(251, 247, 234), not rgb(46, 58, 89)",
++   "drawing 4: the rules: 11244 of 11244 pixels are wrong; at (31, 30) it is rgb(251, 247, 234), not rgb(169, 195, 232)",
++   "drawing 5: the margin: 984 of 984 pixels are wrong; at (60, 0) it is rgb(251, 247, 234), not rgb(242, 205, 199)",
++   "drawing 5: the spine's holes: 180 of 180 pixels are wrong; at (21, 26) it is rgb(251, 247, 234), not rgb(46, 58, 89)",
++   "drawing 5: the spine's wires: 204 of 204 pixels are wrong; at (0, 28) it is rgb(251, 247, 234), not rgb(46, 58, 89)",
++   "drawing 5: the rules: 11244 of 11244 pixels are wrong; at (31, 30) it is rgb(251, 247, 234), not rgb(169, 195, 232)",
++ ]
+
+ ❯ none tests/acceptance/2439/helpers.ts:32:60
+     30|
+     31| export function none(failures: readonly string[], what: string): void {
+     32|   expect(failures, `${what}:\n  ${failures.join('\n  ')}`).toEqual([]);
+       |                                                            ^
+     33| }
+     34| export function failsNaming(failures: readonly string[], words: string…
+ ❯ tests/acceptance/2439/boil.test.ts:19:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/14]⎯
+
+ FAIL  tests/acceptance/2439/boil.test.ts > #2439 a look's boil redraws its strokes and never its paper > planted: a cycle of two drawings and paper that boils each fail
+AssertionError: paper that boils fails, saying "the bare paper"; its failures: the margin: 984 of 984 pixels are wrong; at (60, 0) it is rgb(251, 247, 234), not rgb(242, 205, 199) | the spine's holes: 180 of 180 pixels are wrong; at (21, 26) it is rgb(251, 247, 234), not rgb(46, 58, 89) | the spine's wires: 204 of 204 pixels are wrong; at (0, 28) it is rgb(251, 247, 234), not rgb(46, 58, 89): expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ failsNaming tests/acceptance/2439/helpers.ts:35:136
+     33| }
+     34| export function failsNaming(failures: readonly string[], words: string…
+     35|   expect(failures.some((f) => f.includes(words)), `${what} fails, sayi…
+       |                                                                                                                                        ^
+     36| }
+     37|
+ ❯ tests/acceptance/2439/boil.test.ts:41:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/14]⎯
+
+ FAIL  tests/acceptance/2439/hand.test.ts > #2439 a stroke in a pencil line is drawn by a hand > it strays from the exact stroke by no more than its wobble and half its width, and a stroke naming an exact line keeps its outline
+AssertionError: the pencil stroke:
+  the hand never moves: 0 inked pixels are off the exact stroke: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the hand never moves: 0 inked pixels are off the exact stroke",
++ ]
+
+ ❯ none tests/acceptance/2439/helpers.ts:32:60
+     30|
+     31| export function none(failures: readonly string[], what: string): void {
+     32|   expect(failures, `${what}:\n  ${failures.join('\n  ')}`).toEqual([]);
+       |                                                            ^
+     33| }
+     34| export function failsNaming(failures: readonly string[], words: string…
+ ❯ tests/acceptance/2439/hand.test.ts:27:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/14]⎯
+
+ FAIL  tests/acceptance/2439/hand.test.ts > #2439 a stroke in a pencil line is drawn by a hand > three passes at half opacity are three strokes, darker where they cross and lighter where one runs alone
+AssertionError: one pass at half opacity is lighter than ink: expected 1 to be less than 0.6
+ ❯ tests/acceptance/2439/hand.test.ts:34:67
+     32|     const alone = median(draw(1));
+     33|     expect(alone, 'one pass at half opacity is lighter than ink').toBe…
+     34|     expect(alone, 'one pass at half opacity is lighter than ink').toBe…
+       |                                                                   ^
+     35|     const three = draw(3);
+     36|     expect(three.filter((c) => c > alone + 0.12).length, 'pixels where…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/14]⎯
+
+ FAIL  tests/acceptance/2439/hand.test.ts > #2439 a stroke in a pencil line is drawn by a hand > the drawing at a time is the same drawn cold, sought back to, and reached by playing
+AssertionError: one drawing for one time:
+  reached by playing: the pictures differ at 1040 pixels, by up to 205: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "reached by playing: the pictures differ at 1040 pixels, by up to 205",
++ ]
+
+ ❯ none tests/acceptance/2439/helpers.ts:32:60
+     30|
+     31| export function none(failures: readonly string[], what: string): void {
+     32|   expect(failures, `${what}:\n  ${failures.join('\n  ')}`).toEqual([]);
+       |                                                            ^
+     33| }
+     34| export function failsNaming(failures: readonly string[], words: string…
+ ❯ tests/acceptance/2439/hand.test.ts:46:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/14]⎯
+
+ FAIL  tests/acceptance/2439/hand.test.ts > #2439 a stroke in a pencil line is drawn by a hand > a stroke trimmed on keeps the part already drawn where it was
+AssertionError: the stroke trimmed on:
+  the hand never moves: 0 inked pixels are off the exact stroke: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the hand never moves: 0 inked pixels are off the exact stroke",
++ ]
+
+ ❯ none tests/acceptance/2439/helpers.ts:32:60
+     30|
+     31| export function none(failures: readonly string[], what: string): void {
+     32|   expect(failures, `${what}:\n  ${failures.join('\n  ')}`).toEqual([]);
+       |                                                            ^
+     33| }
+     34| export function failsNaming(failures: readonly string[], words: string…
+ ❯ tests/acceptance/2439/hand.test.ts:56:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/14]⎯
+
+ FAIL  tests/acceptance/2439/hand.test.ts > #2439 a stroke in a pencil line is drawn by a hand > planted: a hand past its wobble, a hand that never moves, a stroke reseeded as it grows and a drawing reseeded by playing each fail
+AssertionError: a wobble four times the line's fails, saying "the hand strays"; its failures: the hand never moves: 0 inked pixels are off the exact stroke: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ failsNaming tests/acceptance/2439/helpers.ts:35:136
+     33| }
+     34| export function failsNaming(failures: readonly string[], words: string…
+     35|   expect(failures.some((f) => f.includes(words)), `${what} fails, sayi…
+       |                                                                                                                                        ^
+     36| }
+     37|
+ ❯ tests/acceptance/2439/hand.test.ts:65:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/14]⎯
+
+ FAIL  tests/acceptance/2439/layout.test.ts > #2439 film.layout reads a look's rules as paper, not strokes > a text standing across a drawn rule passes, and the same check reports a real stroke across it
+AssertionError: the page under the text:
+  the margin: 984 of 984 pixels are wrong; at (60, 0) it is rgb(251, 247, 234), not rgb(242, 205, 199)
+  the spine's holes: 180 of 180 pixels are wrong; at (21, 26) it is rgb(251, 247, 234), not rgb(46, 58, 89)
+  the spine's wires: 204 of 204 pixels are wrong; at (0, 28) it is rgb(251, 247, 234), not rgb(46, 58, 89)
+  the rules: 9084 of 9084 pixels are wrong; at (31, 30) it is rgb(251, 247, 234), not rgb(169, 195, 232): expected [ …(4) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the margin: 984 of 984 pixels are wrong; at (60, 0) it is rgb(251, 247, 234), not rgb(242, 205, 199)",
++   "the spine's holes: 180 of 180 pixels are wrong; at (21, 26) it is rgb(251, 247, 234), not rgb(46, 58, 89)",
++   "the spine's wires: 204 of 204 pixels are wrong; at (0, 28) it is rgb(251, 247, 234), not rgb(46, 58, 89)",
++   "the rules: 9084 of 9084 pixels are wrong; at (31, 30) it is rgb(251, 247, 234), not rgb(169, 195, 232)",
++ ]
+
+ ❯ none tests/acceptance/2439/helpers.ts:32:60
+     30|
+     31| export function none(failures: readonly string[], what: string): void {
+     32|   expect(failures, `${what}:\n  ${failures.join('\n  ')}`).toEqual([]);
+       |                                                            ^
+     33| }
+     34| export function failsNaming(failures: readonly string[], words: string…
+ ❯ tests/acceptance/2439/layout.test.ts:17:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/14]⎯
+
+ FAIL  tests/acceptance/2439/one-geometry.test.ts > #2439 the live path, a still and an export draw one paper and one hand > every exported frame is the still at its time, on a ruled page with a boiling pencil stroke
+AssertionError: the export:
+  the margin: 984 of 984 pixels are wrong; at (60, 0) it is rgb(251, 247, 234), not rgb(242, 205, 199)
+  the spine's holes: 180 of 180 pixels are wrong; at (21, 26) it is rgb(251, 247, 234), not rgb(46, 58, 89)
+  the spine's wires: 204 of 204 pixels are wrong; at (0, 28) it is rgb(251, 247, 234), not rgb(46, 58, 89)
+  the rules: 10284 of 10284 pixels are wrong; at (31, 30) it is rgb(251, 247, 234), not rgb(169, 195, 232): expected [ …(4) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the margin: 984 of 984 pixels are wrong; at (60, 0) it is rgb(251, 247, 234), not rgb(242, 205, 199)",
++   "the spine's holes: 180 of 180 pixels are wrong; at (21, 26) it is rgb(251, 247, 234), not rgb(46, 58, 89)",
++   "the spine's wires: 204 of 204 pixels are wrong; at (0, 28) it is rgb(251, 247, 234), not rgb(46, 58, 89)",
++   "the rules: 10284 of 10284 pixels are wrong; at (31, 30) it is rgb(251, 247, 234), not rgb(169, 195, 232)",
++ ]
+
+ ❯ none tests/acceptance/2439/helpers.ts:32:60
+     30|
+     31| export function none(failures: readonly string[], what: string): void {
+     32|   expect(failures, `${what}:\n  ${failures.join('\n  ')}`).toEqual([]);
+       |                                                            ^
+     33| }
+     34| export function failsNaming(failures: readonly string[], words: string…
+ ❯ tests/acceptance/2439/one-geometry.test.ts:21:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/14]⎯
+
+ FAIL  tests/acceptance/2439/one-geometry.test.ts > #2439 the live path, a still and an export draw one paper and one hand > the live path draws the still's rules and pencil stroke within anti-aliasing, and another drawing of the stroke or a page with no rules is told apart
+AssertionError: the live path:
+  the margin: 984 of 984 pixels are wrong; at (60, 0) it is rgb(251, 247, 234), not rgb(242, 205, 199)
+  the spine's holes: 180 of 180 pixels are wrong; at (21, 26) it is rgb(251, 247, 234), not rgb(46, 58, 89)
+  the spine's wires: 204 of 204 pixels are wrong; at (0, 28) it is rgb(251, 247, 234), not rgb(46, 58, 89)
+  the rules: 10284 of 10284 pixels are wrong; at (31, 30) it is rgb(251, 247, 234), not rgb(169, 195, 232)
+  the hand never moves: 0 inked pixels are off the exact stroke
+  the pictures differ past anti-aliasing at 2714 pixels: expected [ …(6) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the margin: 984 of 984 pixels are wrong; at (60, 0) it is rgb(251, 247, 234), not rgb(242, 205, 199)",
++   "the spine's holes: 180 of 180 pixels are wrong; at (21, 26) it is rgb(251, 247, 234), not rgb(46, 58, 89)",
++   "the spine's wires: 204 of 204 pixels are wrong; at (0, 28) it is rgb(251, 247, 234), not rgb(46, 58, 89)",
++   "the rules: 10284 of 10284 pixels are wrong; at (31, 30) it is rgb(251, 247, 234), not rgb(169, 195, 232)",
++   "the hand never moves: 0 inked pixels are off the exact stroke",
++   "the pictures differ past anti-aliasing at 2714 pixels",
++ ]
+
+ ❯ none tests/acceptance/2439/helpers.ts:32:60
+     30|
+     31| export function none(failures: readonly string[], what: string): void {
+     32|   expect(failures, `${what}:\n  ${failures.join('\n  ')}`).toEqual([]);
+       |                                                            ^
+     33| }
+     34| export function failsNaming(failures: readonly string[], words: string…
+ ❯ tests/acceptance/2439/one-geometry.test.ts:32:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/14]⎯
+
+ FAIL  tests/acceptance/2439/paper.test.ts > #2439 a still draws the look's paper under the layers > the rules, the margin and the spine sit where the look puts them, in its roles, under both cards
+AssertionError: the notebook page:
+  the margin: 984 of 984 pixels are wrong; at (60, 0) it is rgb(251, 247, 234), not rgb(242, 205, 199)
+  the spine's holes: 180 of 180 pixels are wrong; at (21, 26) it is rgb(251, 247, 234), not rgb(46, 58, 89)
+  the spine's wires: 204 of 204 pixels are wrong; at (0, 28) it is rgb(251, 247, 234), not rgb(46, 58, 89)
+  the rules: 10044 of 10044 pixels are wrong; at (31, 30) it is rgb(251, 247, 234), not rgb(169, 195, 232): expected [ …(4) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the margin: 984 of 984 pixels are wrong; at (60, 0) it is rgb(251, 247, 234), not rgb(242, 205, 199)",
++   "the spine's holes: 180 of 180 pixels are wrong; at (21, 26) it is rgb(251, 247, 234), not rgb(46, 58, 89)",
++   "the spine's wires: 204 of 204 pixels are wrong; at (0, 28) it is rgb(251, 247, 234), not rgb(46, 58, 89)",
++   "the rules: 10044 of 10044 pixels are wrong; at (31, 30) it is rgb(251, 247, 234), not rgb(169, 195, 232)",
++ ]
+
+ ❯ none tests/acceptance/2439/helpers.ts:32:60
+     30|
+     31| export function none(failures: readonly string[], what: string): void {
+     32|   expect(failures, `${what}:\n  ${failures.join('\n  ')}`).toEqual([]);
+       |                                                            ^
+     33| }
+     34| export function failsNaming(failures: readonly string[], words: string…
+ ❯ tests/acceptance/2439/paper.test.ts:13:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/14]⎯
+
+ FAIL  tests/acceptance/2439/paper.test.ts > #2439 a still draws the look's paper under the layers > a 2D camera twice as close on the page's corner shows the same paper twice as large, and the next pages repeat it
+AssertionError: the notebook page's corner:
+  the margin: 2032 of 2032 pixels are wrong; at (360, 0) it is rgb(251, 247, 234), not rgb(242, 205, 199)
+  the spine's holes: 518 of 518 pixels are wrong; at (284, 5) it is rgb(251, 247, 234), not rgb(46, 58, 89)
+  the spine's wires: 420 of 420 pixels are wrong; at (240, 11) it is rgb(251, 247, 234), not rgb(46, 58, 89)
+  the rules: 6252 of 6252 pixels are wrong; at (0, 55) it is rgb(251, 247, 234), not rgb(169, 195, 232): expected [ …(4) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the margin: 2032 of 2032 pixels are wrong; at (360, 0) it is rgb(251, 247, 234), not rgb(242, 205, 199)",
++   "the spine's holes: 518 of 518 pixels are wrong; at (284, 5) it is rgb(251, 247, 234), not rgb(46, 58, 89)",
++   "the spine's wires: 420 of 420 pixels are wrong; at (240, 11) it is rgb(251, 247, 234), not rgb(46, 58, 89)",
++   "the rules: 6252 of 6252 pixels are wrong; at (0, 55) it is rgb(251, 247, 234), not rgb(169, 195, 232)",
++ ]
+
+ ❯ none tests/acceptance/2439/helpers.ts:32:60
+     30|
+     31| export function none(failures: readonly string[], what: string): void {
+     32|   expect(failures, `${what}:\n  ${failures.join('\n  ')}`).toEqual([]);
+       |                                                            ^
+     33| }
+     34| export function failsNaming(failures: readonly string[], words: string…
+ ❯ tests/acceptance/2439/paper.test.ts:18:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/14]⎯
+
+ FAIL  tests/acceptance/2439/paper.test.ts > #2439 a still draws the look's paper under the layers > a paper's grid rules both ways in the rules' line or in role rule at 1 px, and a grid ground in its own role at 1 px
+AssertionError: a grid in the rules' line:
+  the grid down: 8676 of 8676 pixels are wrong; at (36, 3) it is rgb(251, 247, 234), not rgb(232, 163, 163)
+  the grid across: 9297 of 9297 pixels are wrong; at (3, 36) it is rgb(251, 247, 234), not rgb(232, 163, 163)
+  the rules: 4113 of 4113 pixels are wrong; at (3, 50) it is rgb(251, 247, 234), not rgb(232, 163, 163): expected [ …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the grid down: 8676 of 8676 pixels are wrong; at (36, 3) it is rgb(251, 247, 234), not rgb(232, 163, 163)",
++   "the grid across: 9297 of 9297 pixels are wrong; at (3, 36) it is rgb(251, 247, 234), not rgb(232, 163, 163)",
++   "the rules: 4113 of 4113 pixels are wrong; at (3, 50) it is rgb(251, 247, 234), not rgb(232, 163, 163)",
++ ]
+
+ ❯ none tests/acceptance/2439/helpers.ts:32:60
+     30|
+     31| export function none(failures: readonly string[], what: string): void {
+     32|   expect(failures, `${what}:\n  ${failures.join('\n  ')}`).toEqual([]);
+       |                                                            ^
+     33| }
+     34| export function failsNaming(failures: readonly string[], words: string…
+ ❯ tests/acceptance/2439/paper.test.ts:24:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[13/14]⎯
+
+ FAIL  tests/acceptance/2439/paper.test.ts > #2439 a still draws the look's paper under the layers > planted: paper held still on the frame under the camera, a rule over a card, and rules one way for a grid each fail
+AssertionError: paper that ignores the camera fails, saying "the bare paper"; its failures: the margin: 2032 of 2032 pixels are wrong; at (360, 0) it is rgb(251, 247, 234), not rgb(242, 205, 199) | the spine's holes: 518 of 518 pixels are wrong; at (284, 5) it is rgb(251, 247, 234), not rgb(46, 58, 89) | the spine's wires: 420 of 420 pixels are wrong; at (240, 11) it is rgb(251, 247, 234), not rgb(46, 58, 89) | the rules: 6252 of 6252 pixels are wrong; at (0, 55) it is rgb(251, 247, 234), not rgb(169, 195, 232): expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ failsNaming tests/acceptance/2439/helpers.ts:35:136
+     33| }
+     34| export function failsNaming(failures: readonly string[], words: string…
+     35|   expect(failures.some((f) => f.includes(words)), `${what} fails, sayi…
+       |                                                                                                                                        ^
+     36| }
+     37|
+ ❯ tests/acceptance/2439/paper.test.ts:33:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[14/14]⎯
+
+
+ Test Files  5 failed (5)
+      Tests  14 failed | 1 passed (15)
+   Start at  11:47:14
+   Duration  122.83s (tests 100%)
