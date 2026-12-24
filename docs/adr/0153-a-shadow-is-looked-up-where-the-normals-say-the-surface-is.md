@@ -1,4 +1,4 @@
-# 0151: A shadow is looked up where the normals say the surface is
+# 0153: A shadow is looked up where the normals say the surface is
 
 Status: accepted (#6313).
 
