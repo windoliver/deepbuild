@@ -21,6 +21,9 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use deep_canvas::canon::hex;
+use deep_canvas_sandbox::layouts;
+use deep_sandbox_wasmtime::layouts::{judge, program, Judged};
+use deep_sandbox_wasmtime::service::{Budget, Sandbox};
 use serde_json::{json, Value};
 use sha2::Digest as _;
 
@@ -245,12 +248,20 @@ pub(crate) fn of(
     Ok(p)
 }
 
+pub(crate) fn judged(layout: &layouts::Layout, bytes: &[u8]) -> Result<Judged, String> {
+    let sandbox = Sandbox::default();
+    let validator = program(layout, layouts::Planted::default());
+    let budget = Budget::of("validator", None, bytes.len());
+    let rewritten = sandbox
+        .rewrite(&validator, "validator", &budget)
+        .map_err(|_| format!("{}'s validator didn't rewrite", layout.name))?
+        .0;
+    judge(&sandbox, &rewritten, bytes)
+}
+
 /// A `pages@1` asset's pages, refused by the layout's validator under the one subset, naming the
 /// offset and the field, or with a page past `max`.
 fn init_pages(id: &str, bytes: &[u8], max: u32) -> Result<Paged, (String, Value)> {
-    use deep_canvas_sandbox::layouts;
-    use deep_sandbox_wasmtime::layouts::{judge, program, Judged};
-    use deep_sandbox_wasmtime::service::{Budget, Sandbox};
     let layout = layouts::named("pages@1").expect("pages@1 is first-party");
     if bytes.len() as u64 > layout.cap(layouts::Planted::default()) {
         return Err((
@@ -258,16 +269,7 @@ fn init_pages(id: &str, bytes: &[u8], max: u32) -> Result<Paged, (String, Value)
             json!({"code": "over_cap"}),
         ));
     }
-    let sandbox = Sandbox {
-        planted: Default::default(),
-    };
-    let validator = program(&layout, layouts::Planted::default());
-    let budget = Budget::of("validator", None, bytes.len());
-    let rewritten = sandbox
-        .rewrite(&validator, "validator", &budget)
-        .map_err(|_| ("pages@1's validator didn't rewrite".to_string(), json!({})))?
-        .0;
-    match judge(&sandbox, &rewritten, bytes) {
+    match judged(&layout, bytes) {
         Ok(Judged::Valid) => {}
         Ok(Judged::Bad(o)) => {
             let field = (layout.field)(bytes, o.max(0) as u64);

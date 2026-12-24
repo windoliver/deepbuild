@@ -2006,7 +2006,7 @@ impl Renderer {
             fill,
             env,
             sky: false,
-            sky_pipeline: None,
+            behind: Default::default(),
             backdrop: Default::default(),
             clouds: Default::default(),
             puffs: None,
@@ -6032,7 +6032,7 @@ impl Renderer {
         );
         let linear_for_paths = t.linear_view.clone();
         let (ground, clear_depth) = (self.ground, self.clear_depth());
-        let sky = self.sky_draw();
+        let behind = [self.sky_draw(), self.fog_draw()];
         let puffs = self.puff_draw();
         let profiler = self.profiler.clone();
         // The per-pixel resolve after the geometry pass (#424): its lists cleared first, then
@@ -6123,7 +6123,7 @@ impl Renderer {
                     &drawn,
                     ground,
                     clear_depth,
-                    sky.as_ref(),
+                    behind,
                     bundles.iter(),
                     puffs.as_ref(),
                     timestamps,
@@ -7044,7 +7044,7 @@ impl Renderer {
             &t.drawn,
             self.ground,
             self.clear_depth(),
-            self.sky_draw().as_ref(),
+            [self.sky_draw(), self.fog_draw()],
             bundles,
             self.puff_draw().as_ref(),
             timestamps,

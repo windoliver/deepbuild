@@ -980,10 +980,12 @@ impl Hub<'_> {
             {
                 continue;
             }
-            let bytes = crate::evidence::read(&root, &sha).ok_or_else(|| {
-                json!({"outcome": "refused", "code": "asset_missing", "path": path, "sha256": sha,
+            let bytes = crate::evidence::read(&root, &sha)
+                .or_else(|| deep_logic::first_party::asset(&sha).map(<[u8]>::to_vec))
+                .ok_or_else(|| {
+                    json!({"outcome": "refused", "code": "asset_missing", "path": path, "sha256": sha,
                        "why": format!("the document names {sha} at {path}, which the store doesn't hold")})
-            })?;
+                })?;
             shown.asset(&bytes);
             files.put(bytes, None, Map::new());
         }

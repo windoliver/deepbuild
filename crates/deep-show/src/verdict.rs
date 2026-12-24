@@ -25,6 +25,7 @@ mod changes;
 mod film_row;
 mod import_question;
 mod missing;
+mod story_voices;
 mod stylized;
 use brief_sweeps::with_brief_sweeps;
 use film_row::film_row;
@@ -294,6 +295,7 @@ impl<'a> Hub<'a> {
         shapes.extend(self.scene_relations_runs(c));
         shapes.extend(self.film_motion_runs(c));
         shapes.extend(self.document_changes_runs(c));
+        shapes.extend(self.story_voices_runs(c));
         shapes.extend(self.chamfer_rows(c, &mut read));
         // #456: render.review's readings, each from its model in a fresh context.
         let reviews = self.review_rows(claim, c);

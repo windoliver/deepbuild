@@ -28,6 +28,7 @@ const FILES: &[(&str, &[u8])] = gallery! { include_bytes:
     "logic_20_guard" => "json" "wat" "wasm";
     "logic_21_volts" => "json" "wat" "wasm";
     "logic_22_dig" => "json" "wat" "wasm";
+    "logic_23_bell" => "json" "wat" "wasm" "stg";
     "marks2d_01_paddle" => "json" "wat" "wasm";
     "marks2d_02_maze" => "json" "wat" "wasm";
     "marks2d_03_quiz" => "json" "wat" "wasm";
