@@ -1,0 +1,20 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/6318/ac1-runs.test.ts › #6318.5358ac78 a playtest of a document whose item its logic moves › #6318.5358ac78 it runs: the ball lands in the world, the bot's push moves the item from that step on; the same document driven by an output its logic never writes is refused, naming the driver",
+      "note": "",
+      "reason": "retired by its blind redraft, tests/acceptance/6318-redraft-a/: this first draft's driver reads mover.place, which it declares as a scalar i32, and a driver var reads a scalar f64 output or one element of an i32 or f64 one (docs/canvas-primitives.md, logic@1's writes; Read::of in crates/deep-canvas-motion/src/array.rs), so the canvas refuses its document before any assertion and no program passes it; the redraft declares place and late as f64, and its two test files are this draft's byte for byte",
+      "approval": "none in words: proposed in the PR for #6318 and approved by its merge (#3850)",
+      "retired": true,
+      "redraft": "tests/acceptance/6318-redraft-a/ac1-runs.test.ts"
+    },
+    {
+      "id": "tests/acceptance/6318/ac2-follower.test.ts › #6318.6c2aa02b a body that follows an item its logic moves › #6318.6c2aa02b at every step of the playtest the runner stands at the gate where the canvas's bake of the bot's own entries puts it: off when the ball lands, held between pushes, back from the last gate; and a runner one step behind its item, or on an item baked before the bot's push, fails that",
+      "note": "",
+      "reason": "retired by its blind redraft, tests/acceptance/6318-redraft-a/: this first draft's driver reads mover.place, which it declares as a scalar i32, and a driver var reads a scalar f64 output or one element of an i32 or f64 one (docs/canvas-primitives.md, logic@1's writes; Read::of in crates/deep-canvas-motion/src/array.rs), so the canvas refuses its document before any assertion and no program passes it; the redraft declares place and late as f64, and its two test files are this draft's byte for byte",
+      "approval": "none in words: proposed in the PR for #6318 and approved by its merge (#3850)",
+      "retired": true,
+      "redraft": "tests/acceptance/6318-redraft-a/ac2-follower.test.ts"
+    }
+  ]
+}

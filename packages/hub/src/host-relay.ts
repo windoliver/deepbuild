@@ -228,7 +228,7 @@ export class HostRelay {
   private waits({ host, name, port }: Wanted, asked: Asked): string | undefined {
     if (asked.ended) return undefined;
     const plan = `${asked.ask}, the root plan that sets up the relay at ${relayUrl(name, port)} on ${host} and opens port ${port}`;
-    if (asked.answer === 'no') return `you said no to ${plan}, so nothing was installed`;
+    if (asked.answer === 'no') return `${plan}, closed without a yes, so nothing was installed`;
     return asked.answer === 'yes' ? `${plan}, has your yes and hasn't run: run deep host run ${asked.ask} in your own terminal` : `${plan}, waits for your answer`;
   }
   private async refused(wanted: Wanted, asked: Asked | undefined): Promise<Refusal> {

@@ -10,9 +10,9 @@
 //! A step loads the carried state into a fresh instance of the item's rewritten program; the
 //! checked piece behind it is cached per thread by the document's logic content, which a step
 //! only reads. Its items read the played form's input track, the entries of the controls they
-//! read, and the rows of the world occurrence lists they read; a trapped item fails the step
-//! (`logic.trap`). Readings don't reach them here yet: an item that reads one is refused by the
-//! logic module's own check, as a piece without the source is.
+//! read, and what they read of its worlds, occurrence rows and bodies; a trapped item fails the
+//! step (`logic.trap`). A public source's readings don't reach them here yet: an item that reads
+//! one is refused by the logic module's own check, as a piece without the source is.
 
 pub mod tuning;
 
@@ -46,6 +46,7 @@ pub const INTERFACE: &str = "logic@1";
 pub const STATE: &str = "logic.state";
 /// A step at 60 Hz, in flicks: the rate of a document whose items name none.
 const STEP: i64 = 11_760_000;
+
 const SHELL_PARAMS: [(&str, &str); 7] = [
     (
         "screens",
@@ -680,6 +681,7 @@ fn piece_of(
     let mut piece = json!({"seed": seed, "controls": controls, "items": items, "assets": assets});
     crate::play::budget_class(doc, &mut piece);
     crate::play::image_slots(&mut piece);
+    crate::race::parts(doc, &mut piece);
     crate::roads::parts(doc, &mut piece);
     if let Some(libraries) = doc.get("libraries") {
         piece["packs"] = libraries.clone();
@@ -751,7 +753,6 @@ fn step(v: &mut View<'_>) -> Result<(), OpError> {
     let read = |c: &str| piece.items.iter().any(|i| i.reads.iter().any(|r| r == c));
     let takes = piece.items.iter().any(|i| i.carry_in.is_some());
     let keeps = piece.items.iter().any(|i| i.profile.is_some());
-    let mut entries = Vec::new();
     let mut given = Vec::new();
     for e in doc
         .get("track")
@@ -761,15 +762,16 @@ fn step(v: &mut View<'_>) -> Result<(), OpError> {
     {
         let carried = takes && e.get("carry").is_some() || keeps && e.get("profile").is_some();
         if carried || e.get("control").and_then(Value::as_str).is_some_and(read) {
-            entries.push(Entry::parse(e).ok_or_else(|| OpError::new("bad_input", e.to_string()))?);
             given.push(e.clone());
         }
     }
-    for row in crate::track::rows_read_by_logic(doc) {
-        entries.push(Entry::parse(&row).ok_or_else(|| OpError::new("bad_input", row.to_string()))?);
-        given.push(row);
-    }
-    let track = track_of(&entries);
+    given.extend(crate::track::entries_read_by_logic(doc));
+    let track = || {
+        let entries = given.iter().map(|e| {
+            crate::track::entries(e).ok_or_else(|| OpError::new("bad_input", e.to_string()))
+        });
+        Ok::<_, OpError>(track_of(&entries.collect::<Result<Vec<_>, _>>()?.concat()))
+    };
     let mut rec = Record::none();
     let carried = v.carried(STATE).and_then(|s| s.as_typed::<State>());
     let last = LAST.with(|l| l.borrow_mut().take());
@@ -781,13 +783,15 @@ fn step(v: &mut View<'_>) -> Result<(), OpError> {
         }
         (None, _) => World::new(
             piece.clone(),
-            track,
+            track()?,
             false,
             Planted::default(),
             &mut rec,
             None,
         ),
-        (Some(s), _) => World::from_snapshots(piece.clone(), track, &s.items, Planted::default()),
+        (Some(s), _) => {
+            World::from_snapshots(piece.clone(), track()?, &s.items, Planted::default())
+        }
     }
     .map_err(failed)?;
     // #860: the track is the current branch; the seen values it carries in are the host's run's,
