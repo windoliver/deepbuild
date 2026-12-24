@@ -98,7 +98,7 @@ const SCOPES = new Set<string>(['issue', 'resource', 'project', 'work']);
 const CLOSE_KINDS = ['ask.answered', 'ask.defaulted', 'ask.escalated', 'ask.cancelled', 'ask.superseded', 'ask.moot', 'ask.unanswerable'] as const;
 const CLOSES = new Set<string>(CLOSE_KINDS);
 /** The kinds `fold` reads: its switch is on this type, so a case for a kind left out of the list fails to compile. */
-const FOLDED = ['spend.approved', 'spend.reserved', 'spend.charged', 'spend.asked', 'run.finished', 'ask.created', 'decision.applied', ...CLOSE_KINDS] as const;
+const FOLDED = ['spend.approved', 'spend.reserved', 'spend.charged', 'spend.asked', 'run.finished', 'ask.created', 'decision.applied', 'default.undone', ...CLOSE_KINDS] as const;
 type Folded = (typeof FOLDED)[number];
 const RUN = /^run:[0-9A-Za-z]+$/;
 const DECISION = /^decision:[0-9A-Za-z]+$/;
@@ -538,6 +538,9 @@ class BudgetLedger implements Ledger {
         if (e.writer !== 'core') return;
         if (!this.closed.has(String(d.ask))) this.decided.set(String(d.ask), String(d.decision));
         this.closed.add(String(d.ask));
+        return;
+      case 'default.undone':
+        if (e.writer === 'core' && e.subject) this.closed.delete(e.subject);
         return;
       default:
         if (CLOSES.has(e.kind) && e.subject && !isAgent(e.writer)) this.close(e.subject, e);

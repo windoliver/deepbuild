@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/shown-output.ts": [
+    {
+      "find": [
+        "  const shown = plant === 'keeps-output-head' ? parts.map((t) => t.slice(0, 2000)).join('\\n').slice(0, 2000) : parts.map((t) => t.slice(-2000)).join('\\n').slice(-2000);"
+      ],
+      "wrong": [
+        "  const shown = plant !== 'keeps-output-head' ? parts.map((t) => t.slice(0, 2000)).join('\\n').slice(0, 2000) : parts.map((t) => t.slice(-2000)).join('\\n').slice(-2000);"
+      ]
+    }
+  ]
+}
