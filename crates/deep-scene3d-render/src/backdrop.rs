@@ -21,7 +21,7 @@ use deep_gpu::device::Device;
 use crate::env::Equirect;
 use crate::{buffer_entry, culled, target, DEPTH, IDS_MS, SKY_PASS};
 
-const SHADER: &str = include_str!("backdrop.wgsl");
+pub(crate) const SHADER: &str = concat!(include_str!("backdrop.wgsl"), include_str!("around.wgsl"));
 /// The video background's pipeline, drawn in the sky's place (#503).
 pub const PASS: &str = "scene3d.video_background";
 const FOG_BEHIND: &str = "scene3d.fog_behind";
@@ -229,7 +229,7 @@ pub(crate) struct Backdrop {
 
 /// The scene's sky and the video frame it shows behind the scene, when its background is a
 /// video whose frame the host put in the scene's texels.
-fn video_frame(scene: &Scene) -> Option<(&Sky, &Arc<Texels>)> {
+pub(crate) fn video_frame(scene: &Scene) -> Option<(&Sky, &Arc<Texels>)> {
     let sky = scene.sky.as_ref()?;
     if !matches!(sky.background, Background::Video { .. }) {
         return None;
@@ -319,6 +319,11 @@ impl Backdrop {
     pub(crate) fn draw(&self) -> Option<(wgpu::RenderPipeline, wgpu::BindGroup)> {
         let kit = self.kit.as_ref().filter(|_| self.drawn)?;
         Some((kit.pipeline.clone(), self.shown.as_ref()?.2.clone()))
+    }
+
+    pub(crate) fn frame(&self) -> Option<wgpu::TextureView> {
+        let (_, texture, _) = self.shown.as_ref().filter(|_| self.drawn)?;
+        Some(texture.counted_view(&Default::default()))
     }
 }
 
