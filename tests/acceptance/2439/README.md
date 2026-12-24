@@ -24,7 +24,8 @@ function that judges the real one.
 - Ink is a pixel over half way from the ground to the ink color. A hand's reach has 1 px more for anti-aliasing.
 - "Within anti-aliasing": a pixel lies within 24 code values of the range its 3 × 3 neighbors span in the other picture;
   40 pixels of the picture may miss it. The part of a trimmed stroke already drawn may gain or lose 8 pixels. A stroke
-  flattened at another step misses by up to 10 and 1, one with another seed by over 3,000 and 600.
+  flattened at another step missed by up to 20 and 3, one with another seed by over 1,900 and 600, in drawings
+  made by a script from the row.
 
 ## Left out
 
@@ -38,4 +39,6 @@ of a fill under a hand's stroke, and data marks. The brief named five behaviors,
 node scripts/throttle.mjs test --wait 60 -- node_modules/.bin/vitest run --no-file-parallelism tests/acceptance/2439
 ```
 
-`cargo` must be on PATH, and the pictures need macOS's Metal device. `BASE-FAILURE.txt` is the run at the base commit.
+`cargo` must be on PATH, and the pictures need macOS's Metal device. The suite was not run at
+the base commit by the job that wrote it: no build or test grant came in its time box. `BASE-FAILURE.txt` says what is
+expected there.

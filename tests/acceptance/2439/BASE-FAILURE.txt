@@ -1,0 +1,14 @@
+NOT RUN at the base commit 0f880034dd by the job that wrote this suite: no build or test grant came in its time box, so
+nothing below is a result. It is what the base is expected to do. Replace this file with the run's output.
+
+Expected: all 15 tests fail, because the base draws neither the paper's lines nor a hand's stroke.
+
+- paper: "the rules", "the margin", "the spine's holes", "the spine's wires", "the grid across" and "the grid down" are
+  wrong at every pixel read. "the bare paper" and "the card over the paper" are not named, which shows the flat page and
+  the cards are drawn.
+- hand, boil and one-geometry: "the hand never moves". "the exact stroke draws no ink" is not named, which shows the exact
+  stroke is drawn.
+- layout: stops at "the rules" on its still, before it asks for the verdict.
+- planted: each fails too, since the base draws the planted look or film as it draws the real one.
+
+A refused scenario, a missing picture, a cargo error, or any other message is a broken world, not this failure.

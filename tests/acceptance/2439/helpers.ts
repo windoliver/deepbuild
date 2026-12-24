@@ -50,7 +50,7 @@ export function useBins(builds: readonly Build[]): (b: Build) => string {
       else if (r.status !== 0) errors.set(b, r.stderr.slice(-4000));
       else copyFileSync(join(targetDir(), 'debug', b), join(dir, b));
     }
-  });
+  }, 3_600_000);
   afterAll(() => { if (dir) rmSync(dir, { recursive: true, force: true }); });
   return (b) => {
     expect(errors.get(b) ?? '', `${b} builds: cargo build --locked --bin ${b}`).toBe('');

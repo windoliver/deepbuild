@@ -6,7 +6,7 @@ const folder = useFolders();
 const WORDS: Box = [170, 110, 270, 76];
 const ABOVE_THE_RULE: Box = [170, 110, 270, 40];
 const BELOW_THE_RULE: Box = [170, 154, 270, 32];
-const title = words('HHHHHHHH', [180, 124], 48);
+const title = words('HHHHHH', [180, 124], 48);
 const cue: JsonObject = { read: { kind: 'cue', t: '0.5s', name: 'Read' } };
 const look = lookOf(paperGround(NOTEBOOK), { wobble_px: 1, segment_px: 12, passes: 1, opacity: 1 });
 
