@@ -1,5 +1,7 @@
 # NOT RUN on the base 8c715348ca: this file is no base failure. The job that wrote the suite had no build in its worktree
-# and was told not to wait for a grant. The implementer runs it on the base and puts the output here.
+# and was told not to wait for a grant: the one build grant it asked for, to install the packages, didn't come in 10
+# minutes. So the suite isn't typechecked either; each file only parses (`node --check`). The implementer runs both on the
+# base and puts the output here.
 #
 #   node scripts/throttle.mjs test --wait <min> -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/6357 --no-file-parallelism
 #
