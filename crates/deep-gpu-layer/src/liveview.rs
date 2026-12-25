@@ -1263,7 +1263,7 @@ impl View {
         let clip = scene.camera.clip(Depth::Reversed);
         // The instances outputs the frame's instancers draw from (#484).
         self.renderer.feed(self.ops.sources());
-        let solids = || scene.layers.iter().flat_map(|l| &l.solids);
+        let solids = || scene.every_solid();
         let computed = [
             (
                 solids().any(|s| s.skin.is_some()),
