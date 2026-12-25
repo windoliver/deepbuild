@@ -3,25 +3,25 @@
   "criterion": "#475.796c19c5",
   "verdict": "looks_right",
   "who": "Claude (claude-opus-5-6), the owner's delegated taste call (AGENTS.md, Delivery: a taste criterion is delegated; the owner overrules by reopening #475)",
-  "when": "2026-12-25T01:48:43Z",
+  "when": "2026-12-25T23:55:01Z",
   "maker": {
     "agent": {
       "model": "claude-opus-5-6",
-      "session": "8299c2fc-36d5-4de1-9aaa-584fe2ea2edf"
+      "session": "cb3f085f-7f57-473d-8a07-2436889c1425"
     }
   },
   "screenshots": {
-    "rect-penumbra.png": "bc1782b1001ca55d7eb0a4a999d6a89e1ffc94ee012e525a530708f562fd420c",
+    "rect-penumbra.png": "6e70ad0527dc8df6fa4cee011bd27e81ca94b8aaa867eb3da06cd13ddf6fd6fa",
     "ao-foot.png": "6bdd249ff7407eb4ef688ec14b4ae7d32b7de53722670da7e8e47d00509437a4",
-    "arm-shadow.png": "d025d8b969734921a33407e052ab5c8be6e8fb7b88bde9e084f682ade9bd4051",
+    "arm-shadow.png": "0725b0368929504454e9a83ac67c5e489d9ffd45ce020af78fcd7fa12c9f1608",
     "discard-stripes.png": "d9d14abc2aadb768256b817ea1535225bca08b70e56197bdb177419b6ccf5c8e",
-    "arm-raise.apng": "724523ce7cc7308188a7920ef4703928c28dcf1956e6d90be043db496e441c74"
+    "arm-raise.apng": "304c1d8947f75bc9d838a25e5b8e5c98ebb6ad066919a24892e91c0b49838973"
   },
   "seen": {
-    "rect-penumbra.png": "the black block's shadow on the floor has a soft edge about 0.05 m wide all round, as a 0.3 m panel 2 m up gives, and the floor brightens toward the point under the panel; enlarged beside the picture judged on 2026-12-19, the soft edge is smoother: its roughest 16 px block reads 2.1 levels, where it read 3.0",
+    "rect-penumbra.png": "the black block's shadow on the floor has a soft edge about 0.05 m wide all round, as a 0.3 m panel 2 m up gives, and the floor brightens toward the point under the panel; enlarged beside the picture judged on 2026-12-19, the soft edge is smoother: its roughest 16 px block reads 2.1 levels, where it read 3.0; called again for #6188: it differs by at most 5 of 255",
     "ao-foot.png": "the floor darkens smoothly toward the cube's foot on every side and the cube's sides darken toward the floor, with no banding or speckle",
-    "arm-shadow.png": "under a high sun the raised arm casts a thin bar on the floor beside the feet, starting at the body and ending under the hand, and the torso shades the tops of the legs; called again for PR #6299: 394 pixels differ from the picture judged on 2026-12-23, none by more than 11 of 255, most of them along the lower rim of the head, which had shaded itself a little, and nothing differs to the eye; a viewer without captions called the stepped lower edge of the torso's shadow and the hand's end, half white and half grey, small flaws, and both are in the judged picture",
+    "arm-shadow.png": "under a high sun the raised arm casts a thin bar on the floor beside the feet, starting at the body and ending under the hand, and the torso shades the tops of the legs; called again for PR #6299: 394 pixels differ from the picture judged on 2026-12-23, none by more than 11 of 255, most of them along the lower rim of the head, which had shaded itself a little, and nothing differs to the eye; a viewer without captions called the stepped lower edge of the torso's shadow and the hand's end, half white and half grey, small flaws, and both are in the judged picture; called again for #6188: single pixels along edges differ, and the grey specks at the upper corner of the hand's end are gone",
     "discard-stripes.png": "four sharp-edged black stripes of equal width with lit gaps of the same width between them, the plate's kept strips under a sun straight down",
-    "arm-raise.apng": "over 20 frames at 20 fps the arm swings smoothly from the side to above level, and its shadow swings out from the feet with it, with no flicker between frames; called again for PR #6299: all 20 frames differ from the recording judged on 2026-12-23, at most 99 pixels of one by more than 4 of 255 and none by more than 12, and nothing differs to the eye; the same viewer saw the hand's end turn from dark to half white between two frames, as it does in the judged one"
+    "arm-raise.apng": "over 20 frames at 20 fps the arm swings smoothly from the side to above level, and its shadow swings out from the feet with it, with no flicker between frames; called again for PR #6299: all 20 frames differ from the recording judged on 2026-12-23, at most 99 pixels of one by more than 4 of 255 and none by more than 12, and nothing differs to the eye; the same viewer saw the hand's end turn from dark to half white between two frames, as it does in the judged one; called again for #6188: single pixels along edges differ, and the specks at the hand's end are gone"
   }
 }
