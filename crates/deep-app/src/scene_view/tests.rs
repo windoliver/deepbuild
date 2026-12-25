@@ -1,5 +1,7 @@
 use super::{fitted, held, lacks};
+#[cfg(target_os = "macos")]
 use crate::show::{CanvasPanel, Presented};
+#[cfg(target_os = "macos")]
 use deep_canvas::scope::{Planted, Scope};
 use deep_gpu::counted::{Reading, Wgpu};
 use deep_gpu::device::{Backend, Gpu};
@@ -9,7 +11,9 @@ use deep_shell::ui::{
     Pixels, Primitive, Window, WindowBounds, WindowId, WindowOptions,
 };
 use deep_shell::Band;
-use serde_json::{json, Map, Value};
+#[cfg(target_os = "macos")]
+use serde_json::Map;
+use serde_json::{json, Value};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
