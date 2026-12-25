@@ -501,7 +501,9 @@ fn draw(
     let cpu = began.elapsed().as_secs_f64() * 1e3;
     device.queue.submit([encoder.finish()]);
     memory::drain(device);
-    Ok((cpu, timer.read(device)))
+    let read = timer.read(device);
+    deep_gpu::wait::submission_finished();
+    Ok((cpu, read))
 }
 
 /// Each pass the frame ran, by name and the item whose operator runs it: an `op.` pass is its
