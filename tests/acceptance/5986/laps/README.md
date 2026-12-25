@@ -89,8 +89,9 @@ worlds are every fixture of the base's behavior kit that holds a vehicle body (#
 #251's lap as #5985 kept it (`plain-lap`), and three two-wheeled bodies with no `balance`: free, so that it falls; held by
 its `locks`; and held, on tyres.
 
-**The file isn't recorded yet.** No build grant came in this job's 30 minutes, so the hash test reads `BLOCKED` by name
-until these commands write it. They must run on the base's own program:
+The file was recorded on December 24, 2026, on macOS arm64, by the base's own `deep-physics`, built in this job's worktree,
+whose only difference from `d1986341d0` is this folder. It holds 28 worlds and 23,520 steps. Without it the hash test reads
+`BLOCKED` by name. To record it again, on the base's own program:
 
 ```sh
 PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
