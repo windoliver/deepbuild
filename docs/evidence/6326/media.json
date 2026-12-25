@@ -66,6 +66,12 @@
     "commit": "af94a03fc36d556f07f9cc4bb2ea3ae07e170b42"
   },
   {
+    "name": "web-lamps.png",
+    "bytes": 977142,
+    "sha256": "f53256f1de672ccffde93b687ce0750c17fa94e566dd636b6ad3a20da6ed9008",
+    "commit": "b63e4fc7a5526696f5f748e6455abe7ba46fc82e"
+  },
+  {
     "name": "window.mp4",
     "bytes": 1370914,
     "sha256": "8eb00dbf27848880d5ecf9f0125bae396463200b685f002eead6c64380ad7958",
