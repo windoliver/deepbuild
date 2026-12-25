@@ -1,11 +1,10 @@
 use std::collections::BTreeMap;
 use std::f64::consts::{PI, TAU};
-use std::sync::Mutex;
 
 use deep_canvas::camera::FLICKS_PER_SECOND;
-use deep_canvas::gauge::{Gauge, Kept, Place};
 use deep_canvas::ops;
 use deep_canvas::registry::{Raised, Registrar};
+use deep_canvas_scene3d::ies::{HEIGHT, WIDTH};
 use deep_canvas_scene3d::light::{self, Light, LightKind, KINDS};
 use serde_json::{json, Value};
 
@@ -14,7 +13,8 @@ use crate::graph::{self, From, Input, Operator, Sc, Ty};
 use crate::interp::{self, Env, Image, Val};
 use crate::module;
 
-type Sample = ([f64; 3], [f64; 2]);
+pub type Sample = ([f64; 3], [f64; 2]);
+pub type Read<'a> = &'a (dyn Fn(&[Sample]) -> Result<Vec<[f64; 3]>, String> + Sync);
 
 pub const GRID: usize = 64;
 pub const STABLE: f64 = 0.01;
@@ -25,15 +25,13 @@ pub const UNSTABLE: &str = "light_function.unstable";
 const LONGEST_SECONDS: f64 = 86_400.0;
 const SAMPLES_PER_SECOND: f64 = 30.0;
 const MOST_SAMPLES: usize = 128;
-const MOST_THREADS: usize = 16;
+const ROUGH_GRID: usize = 16;
+const FINE_GRID: usize = 128;
+const READ_FINELY: usize = 2;
 const GOLDEN: f64 = 0.618_033_988_749_894_9;
 const BRIGHTEST: f64 = 65_504.0;
 const WITHIN: [f64; 2] = [0.0, 1.0];
 const PAST_THE_FACE: [f64; 2] = [-81.0, 82.0];
-
-static GAUGE: Gauge = Gauge::new("SPREADS", Place::Heap, 64, 1_048_576);
-// cache: entries 64, bytes 1_048_576
-static SPREADS: Mutex<Option<Kept<String, f64>>> = Mutex::new(None);
 
 const PORTS: [(&str, Ty, Option<[f64; 2]>); 4] = [
     ("dir", Ty::V(Sc::F32, 3), Some([-1.0, 1.0])),
@@ -238,19 +236,18 @@ pub fn steady(light: &str, spread: f64) -> Result<(), Value> {
 }
 
 fn spread_over(times: &[f64], c: &Checked, light: &str, shape: Shape) -> Result<f64, String> {
-    let key = format!("{}:{shape:?}:{times:?}:{:?}", seeded(c, light), c.op);
-    let mut held = SPREADS.lock().unwrap_or_else(|e| e.into_inner());
-    let spreads = held.get_or_insert_with(|| Kept::new(&GAUGE));
-    spreads.turn();
-    if let Some(spread) = spreads.get(&key) {
-        return Ok(*spread);
-    }
-    let read = |t: &f64| reading(c, light, shape, (1.0, true, false), *t, &BTreeMap::new());
-    let spread = spread(&over_cores(times, |some| some.iter().map(read).collect())?);
-    let bytes = key.len() as u64;
-    spreads.insert(key, spread, bytes);
-    spreads.evict();
-    Ok(spread)
+    let none = BTreeMap::new();
+    let read = |across: usize, times: &[f64]| {
+        let grid = shape.grid(across, across);
+        let at = |t: &f64| read_on(&grid, c, light, (1.0, true, false), *t, &none);
+        times.iter().map(at).collect::<Result<Vec<_>, _>>()
+    };
+    let mut roughly = read(ROUGH_GRID, times)?;
+    roughly.sort_by(|a, b| luminance(a.mean).total_cmp(&luminance(b.mean)));
+    let brightest = roughly.iter().rev().take(READ_FINELY);
+    let ends = roughly.iter().take(READ_FINELY).chain(brightest);
+    let ends: Vec<f64> = ends.map(|r| r.t).collect();
+    Ok(spread(&read(FINE_GRID, &ends)?))
 }
 
 fn refusal(doc: &Value, id: &str, item: &Value) -> Result<(), Value> {
@@ -410,27 +407,6 @@ fn phase(t: f64, period: u64) -> f64 {
     flicks.rem_euclid(period) / period
 }
 
-fn over_cores<T: Sync, R: Send>(
-    items: &[T],
-    run: impl Fn(&[T]) -> Result<Vec<R>, String> + Sync,
-) -> Result<Vec<R>, String> {
-    let threads = std::thread::available_parallelism()
-        .map_or(1, |n| n.get())
-        .min(MOST_THREADS);
-    let mut bands = items.chunks(items.len().div_ceil(threads).max(1));
-    let first = bands.next().unwrap_or_default();
-    let run = &run;
-    std::thread::scope(|s| {
-        let rest: Vec<_> = bands.map(|band| s.spawn(move || run(band))).collect();
-        let mut all = run(first)?;
-        for band in rest {
-            let band = band.join();
-            all.extend(band.unwrap_or_else(|_| Err("a thread of the pattern panicked".into()))?);
-        }
-        Ok(all)
-    })
-}
-
 fn mean(values: &[[f64; 3]], weights: &[f64]) -> [f64; 3] {
     let total: f64 = weights.iter().sum::<f64>().max(1e-300);
     let mut m = [0.0; 3];
@@ -468,14 +444,24 @@ pub fn reading(
     c: &Checked,
     light: &str,
     shape: Shape,
+    how: (f64, bool, bool),
+    t: f64,
+    images: &BTreeMap<String, &Image>,
+) -> Result<Reading, String> {
+    read_on(&shape.grid(GRID, GRID), c, light, how, t, images)
+}
+
+fn read_on(
+    (samples, weights): &(Vec<Sample>, Vec<f64>),
+    c: &Checked,
+    light: &str,
     (power, flux, by_max): (f64, bool, bool),
     t: f64,
     images: &BTreeMap<String, &Image>,
 ) -> Result<Reading, String> {
-    let (samples, weights) = shape.grid(GRID, GRID);
-    let values = filters(c, light, t, images, &samples)?;
-    let m = mean(&values, &weights);
-    let d = divisor(&values, &weights, flux, by_max);
+    let values = filters(c, light, t, images, samples)?;
+    let m = mean(&values, weights);
+    let d = divisor(&values, weights, flux, by_max);
     Ok(Reading {
         t,
         mean: m,
@@ -501,10 +487,10 @@ pub fn table(
     (flux, by_max): (bool, bool),
     t: f64,
     images: &BTreeMap<String, &Image>,
-    [width, height]: [usize; 2],
+    over: impl Fn(&[Sample], Read<'_>) -> Result<Vec<[f64; 3]>, String>,
 ) -> Result<Vec<[f32; 3]>, String> {
-    let (samples, weights) = shape.grid(height, width);
-    let values = over_cores(&samples, |some| filters(c, light, t, images, some))?;
+    let (samples, weights) = shape.grid(HEIGHT, WIDTH);
+    let values = over(&samples, &|some| filters(c, light, t, images, some))?;
     let d = divisor(&values, &weights, flux, by_max);
     Ok(values.iter().map(|v| v.map(|x| (x / d) as f32)).collect())
 }
@@ -543,7 +529,7 @@ mod tests {
             (true, false),
             t,
             &BTreeMap::new(),
-            [256, 128],
+            |all, read| read(all),
         );
         let lit = lit.expect("a table").into_iter();
         lit.map(|v| v.map(f64::from)).collect()
@@ -670,6 +656,34 @@ mod tests {
         assert!(at(0.25) != at(0.75));
         assert!(at(0.25) == at(1.25));
         assert_eq!(phase(21.0 / 30.0, 493_920_000), 0.0);
+    }
+
+    #[test]
+    fn spots_that_turn_are_steady_and_ones_that_also_pulse_by_three_percent_are_not() {
+        let mul = |a: &str, b: Value| json!({"op": "mul@1", "args": {"a": a, "b": b}});
+        let add = |a: &str, b: Value| json!({"op": "add@1", "args": {"a": a, "b": b}});
+        let of = |op: &str, x: &str| json!({"op": op, "args": {"x": x}});
+        let along = |pick: &str| json!({"op": "split@1", "args": {"x": "dir", "pick": pick}});
+        let spread = |pulse: f64| {
+            let turning = op(json!({
+                "a": mul("t", json!(0.7)), "c": of("cos@1", "a"), "s": of("sin@1", "a"),
+                "x": along("x"), "y": along("y"), "xc": mul("x", json!("c")), "xs": mul("x", json!("s")),
+                "yc": mul("y", json!("c")), "ys": mul("y", json!("s")), "back": mul("xs", json!(-1.0)),
+                "p": add("xc", json!("ys")), "q": add("yc", json!("back")),
+                "pn": mul("p", json!(8.0)), "qn": mul("q", json!(8.0)),
+                "pw": of("sin@1", "pn"), "qw": of("sin@1", "qn"), "wave": mul("pw", json!("qw")),
+                "spot": {"op": "gt@1", "args": {"a": "wave", "b": 0.3}},
+                "beat": mul("s", json!(pulse / 2.0)), "lit": add("beat", json!(1.0)),
+                "on": {"op": "select@1", "args": {"cond": "spot", "t": "lit", "f": 0.0}},
+                "out": gray("on")
+            }));
+            let c = operator(&turning, "spot", "f").expect("a light function");
+            let times = sampled(&json!({"transport": {"span": "60s"}}), &c, MOST_SAMPLES);
+            spread_over(&times, &c, "spot", spot()).expect("a reading")
+        };
+        let [steady, pulsing] = [spread(0.0), spread(0.03)];
+        assert!(steady < STABLE, "{steady}");
+        assert!((0.02..0.04).contains(&pulsing), "{pulsing}");
     }
 
     #[test]

@@ -7,7 +7,7 @@ use deep_canvas::gauge::{Gauge, Kept, Place};
 use deep_canvas_effects::check::Checked;
 use deep_canvas_effects::graph::From;
 use deep_canvas_effects::interp::Image;
-use deep_canvas_effects::light_function::{self as lf, path, Shape};
+use deep_canvas_effects::light_function::{self as lf, path, Read, Sample, Shape};
 use deep_canvas_effects::module::group::operator_in;
 use deep_canvas_scene3d::ies::{Distribution, HEIGHT, MOST, WIDTH};
 use deep_canvas_scene3d::light::{Light, LightKind};
@@ -18,6 +18,7 @@ use crate::lamps::{layer, refused, Shared};
 
 pub const BY_MAX: &str = "normalize_by_max";
 const TABLE_BYTES: u64 = (WIDTH * HEIGHT * 8) as u64;
+const MOST_THREADS: usize = 16;
 
 static GAUGE: Gauge = Gauge::new(
     "FILTERS",
@@ -133,6 +134,23 @@ fn check(doc: &Value, assets: Assets<'_>, planted: Option<&str>) -> Result<Vec<V
     Ok(rows)
 }
 
+fn over_cores(samples: &[Sample], read: Read<'_>) -> Result<Vec<[f64; 3]>, String> {
+    let threads = std::thread::available_parallelism()
+        .map_or(1, |n| n.get())
+        .min(MOST_THREADS);
+    let mut bands = samples.chunks(samples.len().div_ceil(threads).max(1));
+    let first = bands.next().unwrap_or_default();
+    std::thread::scope(|s| {
+        let rest: Vec<_> = bands.map(|band| s.spawn(move || read(band))).collect();
+        let mut all = read(first)?;
+        for band in rest {
+            let band = band.join();
+            all.extend(band.unwrap_or_else(|_| Err("a thread of the pattern panicked".into()))?);
+        }
+        Ok(all)
+    })
+}
+
 fn table(
     c: &Checked,
     images: &Images,
@@ -140,16 +158,8 @@ fn table(
     how: (bool, bool),
     t: f64,
 ) -> Result<Distribution, Value> {
-    let rgb = lf::table(
-        c,
-        &l.id,
-        Shape::of(l),
-        how,
-        t,
-        &lent(images),
-        [WIDTH, HEIGHT],
-    )
-    .map_err(|e| json!({"code": lf::INVALID, "light": l.id, "path": path(&l.id), "what": e}))?;
+    let rgb = lf::table(c, &l.id, Shape::of(l), how, t, &lent(images), over_cores)
+        .map_err(|e| json!({"code": lf::INVALID, "light": l.id, "path": path(&l.id), "what": e}))?;
     Ok(Distribution {
         sha: String::new(),
         lumens: 0.0,
