@@ -194,7 +194,7 @@ fn a_wall_that_touches_a_floor_and_a_ceiling_casts_no_shadow_on_itself_in_a_smal
     stage.block("wall_left", "matte", [0.1, 3.0, 4.2], [-0.05, 1.5, 2.0]);
     let bright = json!({"power": 100, "range": 30, "shadow": true});
     stage.put("lamp", lamp([1.6, 1.2, 1.9], [1.0; 3], bright));
-    assert_rays_change_little(&stage, &["shadows"], -1.5);
+    assert_rays_change_little(&stage, &["shadows"], 1.5);
 }
 
 #[test]

@@ -264,6 +264,7 @@ pub(crate) fn play(
     let mut worlds = view3d_args::worlds(&args.doc)?;
     let mut settle: Vec<Part> = Vec::new();
     let mut settled_on: Option<Scene> = None;
+    let mut was_moving: Option<bool> = None;
     // #173: frame history while the live view moves, your hand's turn, and each frame's
     // 128-bit pixel hash where the determinism check reads it.
     let mut hist = match args.export || noop {
@@ -814,6 +815,11 @@ pub(crate) fn play(
                     .is_some_and(|s| !blur::draws_same(s, &scene))
             {
                 settle.clear();
+            }
+            let is_moving = !args.export && !at_rest;
+            if was_moving != Some(is_moving) {
+                session3::moving(app, is_moving)?;
+                was_moving = Some(is_moving);
             }
             let pixel = if finals.is_some() {
                 1

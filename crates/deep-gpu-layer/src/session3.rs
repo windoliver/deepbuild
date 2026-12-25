@@ -627,6 +627,18 @@ pub fn history(
         .map_err(|e| refused("no_session", e))
 }
 
+pub(crate) fn moving(app: &mut App, moving: bool) -> Result<(), Value> {
+    app.worker
+        .run(move |state| -> Result<(), String> {
+            let s = state.scene3d.as_mut().ok_or("no session")?;
+            s.last = None;
+            let device = s.view.device().clone();
+            lock(&s.shared).setup(&device, move |renderer, _| renderer.rays.moving = moving);
+            Ok(())
+        })
+        .map_err(|e| refused("no_session", e))
+}
+
 /// The core targets the session's frames build (#431): only those its operators read.
 pub fn core_targets(app: &mut App, want: deep_scene3d_render::targets::Want) -> Result<(), Value> {
     app.worker

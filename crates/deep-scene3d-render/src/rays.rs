@@ -210,6 +210,7 @@ static FRAMES_DRAWN: AtomicU32 = AtomicU32::new(0);
 
 pub struct Rays {
     pub on: bool,
+    pub moving: bool,
     pub receipt: Receipt,
     candidates: HashMap<u64, Candidate>,
     discarding: Vec<u64>,
@@ -246,6 +247,7 @@ impl Default for Rays {
     fn default() -> Rays {
         Rays {
             on: false,
+            moving: false,
             receipt: Receipt::default(),
             candidates: HashMap::new(),
             discarding: Vec::new(),
@@ -289,6 +291,13 @@ pub fn input_usage(device: &Device) -> wgpu::BufferUsages {
         wgpu::BufferUsages::BLAS_INPUT | wgpu::BufferUsages::COPY_SRC
     } else {
         wgpu::BufferUsages::empty()
+    }
+}
+
+pub(crate) fn seen_by_compute(e: wgpu::BindGroupLayoutEntry) -> wgpu::BindGroupLayoutEntry {
+    wgpu::BindGroupLayoutEntry {
+        visibility: e.visibility | wgpu::ShaderStages::COMPUTE,
+        ..e
     }
 }
 
