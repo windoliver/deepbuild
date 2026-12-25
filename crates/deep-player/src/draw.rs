@@ -556,28 +556,40 @@ mod lesson_tests {
         pixels
     }
 
+    fn layers(draw: &mut Draw, played: &Played) -> impl PartialEq {
+        let Frame::Scene(scene, _, _, _) = draw.frame(played, [160, 120], &Maps::new(), None)
+        else {
+            panic!("expected a 3D scene");
+        };
+        scene.layers.clone()
+    }
+
     #[test]
-    fn a_slider_moved_after_a_piece_ended_moves_what_it_drives() {
+    fn a_control_used_after_a_piece_ended_moves_what_it_drives() {
         let doc = json!({
-            "format":1, "profile":"board", "title":"Throttle",
-            "description":"A box a slider moves.", "size":[160,90],
+            "format":1, "profile":"scene", "size":[160,120], "camera":"cam",
             "transport":{"span":"1s","frame_rate":[60,1]},
-            "controls":{"throttle":{"kind":"slider","class":"document","label":"Throttle",
-                "role":"slider","range":[0,1],"default":0}},
-            "items":{"box":{"id":"box","kind":"rect@1","name":"Box","order":"a1","at":{"pos":[0,0,0]},
-                "params":{"box":[0,0,8,8],"radius":0,"paint":{"fill":{"role":"ink"}}}}},
-            "drivers":{"x":{"target":"items/box/at/pos/0","expr":"40 * s",
-                "vars":{"s":"controls/throttle/value"}}}
+            "layers":{"main":{"order":"a0","writer":"author","title":"Main"}},
+            "controls":{"push":{"kind":"toggle","class":"document","default":false,
+                "role":"switch","label":"Push the box"}},
+            "items":{
+                "cam":{"id":"cam","kind":"camera@1","layer":"main","order":"a0","params":{
+                    "projection":"perspective","position":[0,0,8],"target":[0,0,0],"fov":40}},
+                "card":{"id":"card","kind":"mark.box@1","layer":"main","order":"a1","at":{"pos":[0,0,0]},
+                    "params":{"size":[1,1,1],"paint":{"fill":{"role":"ink"}}}}
+            },
+            "drivers":{"x":{"target":"items/card/at/pos/0","expr":"2*v",
+                "vars":{"v":"controls/push/value"}}}
         });
         let mut played = board(&doc, &[]);
         let mut draw = Draw::new(Arc::new(deep_images::Store::memory()));
         played.frame(crate::play::FLICKS);
-        let ended = pixels(&mut draw, &played);
+        let ended = layers(&mut draw, &played);
         let sealed = played.sealed;
         played
-            .enter(sealed, "throttle", json!(1), &|_| None)
-            .expect("the slider moves");
-        let moved = pixels(&mut draw, &played);
+            .enter(sealed, "push", json!(true), &|_| None)
+            .expect("the control is used");
+        let moved = layers(&mut draw, &played);
         assert!(moved != ended, "the box stays where it was");
     }
 
@@ -589,7 +601,8 @@ mod lesson_tests {
             "description":"A number that follows a source.", "size":[160,90],
             "transport":{"span":"1s","frame_rate":[60,1]},
             "items":{"n":{"id":"n","kind":"text@1","name":"N","order":"a1","at":{"pos":[16,16,0]},
-                "params":{"text":"","font":"body","size":13,"box":{"w":100,"h":20}}}},
+                "params":{"text":{"counter":{"source":"v"}},"size":13,"box":{"w":100,"h":20},
+                    "widest":"88"}}},
             "bound_values":{"v":{"target":"items/n/params/text","source":READING}}
         });
         let at_the_span = json!({"t":crate::play::FLICKS,"seq":0,"reading":READING,"value":20,
@@ -604,6 +617,12 @@ mod lesson_tests {
         let before = frame(crate::play::FLICKS - 1);
         let ended = frame(crate::play::FLICKS);
         let back = frame(crate::play::FLICKS - 1);
+        let ground = &before[..4];
+        assert!(
+            before.chunks(4).any(|p| p != ground),
+            "the number draws: {}",
+            played.issues()
+        );
         assert!(ended != before, "the span still shows the recorded number");
         assert!(back == before, "the number stays after a seek back");
     }
