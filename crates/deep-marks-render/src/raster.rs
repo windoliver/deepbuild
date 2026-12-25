@@ -800,39 +800,6 @@ fn items_at(
     Ok((items, graphs, moving))
 }
 
-/// The labels of `doc` at `t`, aimed at their targets, against everything else it draws (#399).
-pub fn label_board(
-    doc: &Map<String, Value>,
-    look: &Look,
-    t: i64,
-    vectors: &crate::Vectors,
-) -> Result<crate::graphs::Board, Value> {
-    let (items, graphs, _) = items_at(
-        doc,
-        t,
-        vectors,
-        deep_canvas_vector::Write::Honest,
-        (Default::default(), &Default::default()),
-    )?;
-    let mut bare = items.clone();
-    bare.retain(|_, i| i["kind"] != "label@1");
-    let theme = crate::Theme::Light;
-    let record = Record {
-        pinned: t,
-        ..Record::default()
-    };
-    let under = scene::frame_planted(
-        doc,
-        &bare,
-        (palette_of(look, theme), crate::type_of(look, theme)),
-        &record,
-        1.0,
-        Planted::None,
-    )
-    .map_err(|r| refused(r.code, &r.path))?;
-    crate::graphs::board(doc, &items, &graphs, (&under, crate::type_of(look, theme)))
-}
-
 /// #496: the items whose weight a driver or a channel writes.
 fn driven_weights(doc: &Map<String, Value>) -> Vec<String> {
     let mut out = Vec::new();
@@ -977,15 +944,19 @@ fn draw(req: &Request, kept: &RefCell<asset::Kept>) -> Result<Value, Value> {
     if items.values().any(|i| i["kind"] == "label@1") {
         let mut bare = items.clone();
         bare.retain(|_, i| i["kind"] != "label@1");
-        let under = scene::frame_planted(&req.doc, &bare, (palette, ty), &record, 1.0, req.planted)
-            .map_err(|r| refused(r.code, &r.path))?;
-        let mut board = crate::graphs::board(&req.doc, &items, &graphs, (&under, ty))?;
-        board.draw(&mut bare, req.labels);
+        let look = (palette, ty);
+        labels::laid(req, &items, &graphs, look, &record, &mut bare)?;
         items = bare;
     }
-    let mut frame =
-        scene::frame_planted(&req.doc, &items, (palette, ty), &record, zoom, req.planted)
-            .map_err(|r| refused(r.code, &r.path))?;
+    let mut frame = scene::frame_planted(
+        &req.doc,
+        &items,
+        (palette, ty),
+        &record,
+        req.view.placed(),
+        req.planted,
+    )
+    .map_err(|r| refused(r.code, &r.path))?;
     crate::whole::fills(&mut frame, zoom, req.antialias);
     // #2053: each lit image's normal page, read as stored.
     asset::pages(&mut frame, req.store.as_deref())?;
@@ -997,7 +968,8 @@ fn draw(req: &Request, kept: &RefCell<asset::Kept>) -> Result<Value, Value> {
             .ok()
             .filter(|v| *v > 0)
     };
-    let (Some(w), Some(h)) = (size(frame.size[0]), size(frame.size[1])) else {
+    let part = req.view.part(frame.size);
+    let (Some(w), Some(h)) = (size(part[2]), size(part[3])) else {
         return Err(refused("out_of_range", "size"));
     };
     let level = req
@@ -1013,7 +985,7 @@ fn draw(req: &Request, kept: &RefCell<asset::Kept>) -> Result<Value, Value> {
                 num_threads: 0,
             },
         );
-        ctx.set_transform(Affine::scale(zoom));
+        ctx.set_transform(Affine::scale(zoom) * Affine::translate((-part[0], -part[1])));
         if !req.antialias {
             ctx.set_aliasing_threshold(Some(127));
         }
@@ -1280,7 +1252,11 @@ pub fn geometry(
     item: &str,
     t: i64,
     vectors: &crate::Vectors,
-    (router, planted, zoom): (deep_canvas_graph::view::Router, scene::Planted, f64),
+    (router, planted, (view, pick)): (
+        deep_canvas_graph::view::Router,
+        scene::Planted,
+        (View, Option<(f64, f64)>),
+    ),
     (look, timing): (Option<&Look>, bool),
     (ctx, color_at): (&crate::formulas::Ctx, Option<&[f64]>),
 ) -> Value {
@@ -1304,7 +1280,7 @@ pub fn geometry(
             _ => None,
         };
         let drawn = wrong.map_or(Planted::None, Planted::Geo);
-        let frame = crate::maps::frame(doc, &items, &palette, zoom, drawn)
+        let frame = crate::maps::frame(doc, &items, &palette, view.placed(), drawn)
             .map_err(|r| refused(r.code, &r.path))?;
         let mut subpaths: Vec<Value> = Vec::new();
         for drawn in frame.layers.iter().flat_map(|l| l.marks.iter()) {
@@ -1408,6 +1384,15 @@ pub fn geometry(
                     let missing = data::geo::grid::missing((item, found, &items), frame);
                     answer["missing"] = json!(missing.map_err(story)?);
                 }
+                Some("marks@1") if data::grouped::is_grouped(found) => {
+                    let set = frame.grouped.iter().find(|set| set.id == item);
+                    let rect = view.part(frame.size);
+                    let pick = pick.map(|(x, y)| [x, y]);
+                    let told = set.map(|set| set.report(&view.placed(), rect, pick));
+                    if let (Some(told), Some(answer)) = (told, answer.as_object_mut()) {
+                        answer.extend(told.map_err(story)?);
+                    }
+                }
                 Some("marks@1") => {
                     answer["rows"] =
                         data::rows_report(item, found, &items, &palette, planted).map_err(story)?;
@@ -1508,6 +1493,7 @@ mod composite;
 mod crosshair;
 mod glyphs;
 mod graph_answer;
+mod labels;
 mod path_answer;
 mod pictures;
 mod shaped_apart;
@@ -1517,6 +1503,7 @@ use composite::composite;
 pub use crosshair::crosshair;
 pub(crate) use glyphs::Glyphs;
 use graph_answer::graph_answer;
+pub use labels::label_board;
 pub use path_answer::*;
 pub(crate) use pictures::{picture, premultiplied};
 use shaped_apart::shaped_apart;

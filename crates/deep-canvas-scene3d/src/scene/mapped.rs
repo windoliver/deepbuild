@@ -10,6 +10,7 @@ use deep_canvas_geo::projection::{Projection, RADIUS_KM};
 use deep_canvas_geo::{bucket, px_in_u, Atlas, Placement};
 use deep_canvas_marks::data::{self, geo};
 use deep_canvas_marks::path::Verb;
+use deep_canvas_marks::places::{Facing, View};
 use deep_canvas_marks::scene::{Fill, Mark};
 use serde_json::{json, Map, Value};
 
@@ -17,11 +18,14 @@ use super::rest::{label, origin};
 use super::scattered::items_at;
 use super::*;
 use crate::geom::{triangulate, Mesh, V2};
+use crate::inset::Picture;
 use crate::pointer::Ray;
 
 mod furnished;
+mod heated;
 
 pub use furnished::furnished;
+pub use heated::grouped;
 
 const SAG_PX: f64 = 0.25;
 const PROUD_PX: f64 = 0.5;
@@ -50,6 +54,7 @@ struct Ground {
     lift: Lift,
     flat: Atlas,
     bucket: i32,
+    view: View,
     step: f64,
 }
 
@@ -159,8 +164,21 @@ impl Ground {
         let wide = [0, 1, 2].map(|r| model[r][0] * model[r][0]);
         let scale = ops::sqrt(wide.iter().sum()).max(f64::MIN_POSITIVE);
         let camera = seen(doc, items, size)?;
-        let density = camera.map_or(1.0, |c| density(&c, &model, &lift, scale));
+        let density = (camera.as_ref()).map_or(1.0, |c| density(c, &model, &lift, scale));
         let bucket = bucket(density * scale);
+        let facing = match (&lift, &camera) {
+            (Lift::Sphere(radius), Some(camera)) => Some(facing(camera, &model, *radius)),
+            (Lift::Sphere(radius), None) => Some(Facing {
+                radius: *radius,
+                toward: [0.0; 3],
+                least: f64::NEG_INFINITY,
+            }),
+            _ => None,
+        };
+        let view = View {
+            facing,
+            ..View::seen(density * scale)
+        };
         let step = match &lift {
             Lift::Plane => f64::INFINITY,
             Lift::Sphere(radius) => {
@@ -181,8 +199,18 @@ impl Ground {
                 item: map.to_string(),
             },
             bucket,
+            view,
             step,
         })
+    }
+
+    fn how(&self) -> geo::How<'_> {
+        geo::How {
+            bucket: self.bucket,
+            wrong: None,
+            sheet: Some(&self.flat),
+            view: self.view,
+        }
     }
 
     fn up(&self, p: V2) -> Vec3 {
@@ -293,10 +321,10 @@ impl Ground {
 
     fn mesh(&self, contours: &[Run]) -> (u64, Arc<Mesh>) {
         let key = self.key(contours);
-        let held = || TESSELLATED.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some((_, mesh)) = held().iter().find(|(k, _)| *k == key) {
-            return (key, mesh.clone());
-        }
+        (key, tessellated(key, || self.tessellate(contours)))
+    }
+
+    fn tessellate(&self, contours: &[Run]) -> Mesh {
         let mut mesh = Mesh::default();
         let fine = 1.0 / px_in_u(self.bucket);
         for (outer, holes) in polygons(contours) {
@@ -321,12 +349,20 @@ impl Ground {
                 mesh.tri(from + a, from + b, from + c, 0);
             }
         }
-        let mesh = Arc::new(mesh);
-        let mut kept = held();
-        kept.insert(0, (key, mesh.clone()));
-        kept.truncate(MESHES);
-        (key, mesh)
+        mesh
     }
+}
+
+fn tessellated(key: u64, make: impl FnOnce() -> Mesh) -> Arc<Mesh> {
+    let held = || TESSELLATED.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((_, mesh)) = held().iter().find(|(k, _)| *k == key) {
+        return mesh.clone();
+    }
+    let mesh = Arc::new(make());
+    let mut kept = held();
+    kept.insert(0, (key, mesh.clone()));
+    kept.truncate(MESHES);
+    mesh
 }
 
 fn density(camera: &Camera, model: &Affine3, lift: &Lift, scale: f64) -> f64 {
@@ -346,6 +382,26 @@ fn density(camera: &Camera, model: &Affine3, lift: &Lift, scale: f64) -> f64 {
         }
     };
     camera.px_per_m(near)
+}
+
+fn facing(camera: &Camera, model: &Affine3, radius: f64) -> Facing {
+    let back = crate::cut::inverse(model);
+    let eye = apply(&back, camera.eye);
+    let (toward, least) = if camera.perspective {
+        let far = ops::sqrt(dot(eye, eye));
+        (eye.map(|v| v / far), radius / far)
+    } else {
+        let ahead = [0, 1, 2].map(|i| camera.eye[i] + camera.forward[i]);
+        let ahead = apply(&back, ahead);
+        let toward = [0, 1, 2].map(|i| eye[i] - ahead[i]);
+        let long = ops::sqrt(dot(toward, toward));
+        (toward.map(|v| v / long), 0.0)
+    };
+    Facing {
+        radius,
+        toward,
+        least,
+    }
 }
 
 fn apart(a: V2, b: V2) -> f64 {
@@ -430,7 +486,7 @@ pub(super) fn draw(
     size: [u32; 2],
     look: &Look3,
     labels: &mut Labels,
-    (bounds, layer): (&mut Vec<Vec3>, &mut Layer3),
+    (bounds, layer, pictures): (&mut Vec<Vec3>, &mut Layer3, &mut Vec<Picture>),
 ) -> Result<(), Refused> {
     let path = format!("items/{id}/params");
     let empty = Map::new();
@@ -466,13 +522,8 @@ pub(super) fn draw(
             (bounds, layer),
         );
     }
-    let how = geo::How {
-        bucket: ground.bucket,
-        wrong: None,
-        sheet: Some(&ground.flat),
-    };
     let bound = data::BoundRows::new();
-    let drawing = data::mapped_set((id, item, own), &look.roles, [0.0; 2], &bound, how);
+    let drawing = data::mapped_set((id, item, own), &look.roles, [0.0; 2], &bound, ground.how());
     let drawing = drawing.map_err(|r| Refused {
         code: r.code,
         path: r.path,
@@ -573,6 +624,18 @@ pub(super) fn draw(
                         .push(filled(&ground, &name, item, (key, mesh), (color, alpha)));
                     bounds.extend(layer.solids.last().map(corners_of).into_iter().flatten());
                 }
+            }
+            Mark::Image { grid, .. } => {
+                let heat = grid.as_ref().and_then(|g| g.heat.as_deref());
+                let shell = match (heat, &ground.lift) {
+                    (Some((heat, _)), Lift::Sphere(radius)) => {
+                        heated::shell(&ground, (id, item, own), (heat, *radius), look)?
+                    }
+                    _ => return refused("out_of_range", format!("{path}/mark")),
+                };
+                bounds.extend(corners_of(&shell.0));
+                layer.solids.push(shell.0);
+                pictures.push(shell.1);
             }
             _ => return refused("out_of_range", format!("{path}/mark")),
         }
@@ -776,11 +839,7 @@ pub fn region_under(doc: &Value, set: &str, t: i64, ray: &Ray) -> Option<String>
     let own = doc.get("items").and_then(Value::as_object)?;
     let map = geo::map_of(own.get(set)?, own)?;
     grounded(doc, map, t, |ground, items| {
-        let how = geo::How {
-            bucket: ground.bucket,
-            wrong: None,
-            sheet: Some(&ground.flat),
-        };
+        let how = ground.how();
         geo::picked((set, items.get(set)?, own), ground.met(ray)?, how).ok()?
     })
 }

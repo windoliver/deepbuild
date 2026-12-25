@@ -1478,6 +1478,7 @@ fn evaluate_one(
     let mut curves = BTreeMap::new();
     // #2450: the images a module's marks picture 2D items on, whose pictures wait for the camera.
     let mut pictured = Vec::new();
+    let mut heated = Vec::new();
     // #226: what a module's deforms and kinds read.
     let lookup = |k: &str| items.get(k);
     let ask = crate::contributed::Ask {
@@ -1650,7 +1651,7 @@ fn evaluate_one(
                     layer.lines.push(l);
                 }
                 "marks@1" if mapped::draws(item, map) => {
-                    let into = (&mut bounds, &mut layer);
+                    let into = (&mut bounds, &mut layer, &mut heated);
                     mapped::draw(map, &items, (id, item), size, look, labels, into)?
                 }
                 "mesh.logic@1" | crate::flow3d::KIND => {
@@ -2442,9 +2443,8 @@ fn evaluate_one(
         look,
         &mut layers,
     )?;
-    insets
-        .pictures
-        .extend(crate::contributed::pictures(pictured, &camera, &mut layers));
+    heated.extend(crate::contributed::pictures(pictured, &camera, &mut layers));
+    insets.pictures.extend(heated);
 
     // A readout sits in the view's top-left corner, its text the template's (#419), filled from
     // the values that move the parts at t; a figure's card stacks its lines below (#504).

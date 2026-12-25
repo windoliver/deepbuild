@@ -1,0 +1,17 @@
+# 0165: Many points are gathered by the zoom bucket alone
+
+Decisions in `crates/deep-canvas-marks/src/places/`, `crates/deep-canvas-marks/src/data/grouped/` and `crates/deep-marks-render/src/heat.wgsl` (issue #1192).
+
+A set of 60,000 rows drawn as points is a blot. Clusters, bins and heat say how many rows lie where, and they are only honest if every row is counted once and the count never depends on how the viewer got there.
+
+- **A level is a function of the bucket and the rows, never of the level before.** Each 2× zoom bucket clusters the rows afresh, heaviest first and then by key, and is kept by the rows' hash. Building one level from the last is faster, but then bucket 7 differs between a viewer who zoomed in and one who zoomed out.
+- **The glide starts at the bucket's edge.** At the zoom where bucket b begins, every row still stands where bucket b − 1 put it, and it reaches its own place half a bucket later. The drawing on both sides of the edge is the same, so a zoom never jumps, and a seek into the glide lands on the frame a zoom would have drawn. A still drawn at no stated zoom stands at rest.
+- **A cluster over the antimeridian is one cluster.** Rows near the map's edge also stand past the other edge for the claim, its mean is taken on the unwrapped side, and it draws once, on the side of that mean.
+- **On a globe the gathering is on unit vectors.** Rows behind the globe leave before the claim, so no cluster joins two faces. The mean of the unit vectors is normalized again. Bins and heat keep every row, since a cell or a kernel at the edge of the view would otherwise change its number as the camera moves.
+- **H3 comes from `h3o`,** a Rust port that agrees with the reference library cell for cell. Cells are read and written as H3 writes them, so readings already keyed by cell bin with no coordinates.
+- **Heat is laid on a lattice of the data, not of the view.** Rows spread onto a lattice half a sigma apart through a cubic spline, the lattice is blurred in two passes, and each pixel reads it through the same spline. The lattice stands still while the view pans, so nothing shimmers, and the spline's own width is taken out of the blur, so the peak holds within 1%. On a map the lattice is in degrees and each of its rows blurs by its own width, so a kernel is round on the ground at any latitude.
+- **Heat's domain is the densest place in the whole set.** It is found once for a sigma, by bounding each tile of the lattice and looking only at those that could hold the most. Panning to a quiet corner leaves the colors alone.
+- **The same sums run on the CPU and the GPU.** The CPU path answers `geometry`, stills and checks; the GPU path draws the live view. Its deposits are whole numbers, because adding floats from many threads gives another sum each time.
+- **Heat on a globe is a picture on a shell.** A small flat map of the heat is drawn as an inset's picture is and wrapped round the globe, at most 4,096 texels around. A sigma under about 40 km is softened there.
+- **The count is checked where it is drawn.** `density.conserve` adds up what each bucket draws and names the bucket and the two numbers when they differ. The planted programs drop rows and draw one twice.
+- **A count label is written from the count.** It takes the derived column through the document's number format, so "1,049" can't turn into "1k" by hand, and honest numbers traces it to its rows.

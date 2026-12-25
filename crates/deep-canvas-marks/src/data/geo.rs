@@ -17,6 +17,7 @@ use serde_json::{json, Map, Value};
 use super::encode::{lon_lat, Encoded, Props};
 use super::{dashed, role, rows, BoundRows, Drawing};
 use crate::path::{self, Verb};
+use crate::places::View;
 use crate::scene::{object_or_empty, refuse, Fill, Geometry, Line, Mark, Palette, Refused, Rgb};
 use crate::story::{self, Rows};
 
@@ -30,6 +31,7 @@ pub enum Wrong {
     GhostsEveryBorder,
     BilinearGrid,
     Furniture(deep_canvas_geo::furniture::Wrong),
+    Grouped(super::grouped::Wrong),
 }
 
 impl Wrong {
@@ -39,7 +41,11 @@ impl Wrong {
             "strokes_each_ring" => Wrong::StrokesEachRing,
             "ghosts_every_border" => Wrong::GhostsEveryBorder,
             "bilinear_grid" => Wrong::BilinearGrid,
-            _ => return deep_canvas_geo::furniture::Wrong::named(name).map(Wrong::Furniture),
+            _ => {
+                let grouped = super::grouped::Wrong::named(name).map(Wrong::Grouped);
+                let furniture = deep_canvas_geo::furniture::Wrong::named(name);
+                return grouped.or_else(|| furniture.map(Wrong::Furniture));
+            }
         })
     }
 }
@@ -49,9 +55,17 @@ pub struct How<'a> {
     pub bucket: i32,
     pub wrong: Option<Wrong>,
     pub sheet: Option<&'a Atlas>,
+    pub view: View,
 }
 
 impl How<'_> {
+    pub(super) fn grouped_wrong(&self) -> Option<super::grouped::Wrong> {
+        match self.wrong {
+            Some(Wrong::Grouped(wrong)) => Some(wrong),
+            _ => None,
+        }
+    }
+
     fn dash(&self, dash: &[f64]) -> Vec<f64> {
         let unit = self
             .sheet

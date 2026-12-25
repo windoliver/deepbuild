@@ -780,6 +780,7 @@ pub fn check(doc: &Map<String, Value>, look: &Look, min: Option<f64>) -> Vec<Iss
 
 mod classes;
 pub use classes::recounts;
+pub mod density;
 
 #[cfg(test)]
 mod tests {

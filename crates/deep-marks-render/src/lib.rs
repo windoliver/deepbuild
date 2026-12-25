@@ -103,14 +103,6 @@ impl Theme {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct View {
-    zoom: f64,
-    theme: Theme,
-    /// #1489: reduced motion: an animated image holds the frame the view first showed.
-    reduced: bool,
-}
-
 /// One step of a document session: a whole revision (or the last one), the time of its first
 /// frame, the view, the record, and how many frames it presents.
 #[cfg_attr(
@@ -333,37 +325,6 @@ pub fn record(input: &Map<String, Value>) -> Option<Record> {
         }
     }
     Some(record)
-}
-
-fn view(value: Option<&Value>) -> Option<View> {
-    let Some(value) = value else {
-        return Some(View {
-            zoom: 1.0,
-            theme: Theme::Light,
-            reduced: false,
-        });
-    };
-    let map = value.as_object()?;
-    let zoom = match map.get("zoom") {
-        None => 1.0,
-        Some(z) => z
-            .as_f64()
-            .filter(|z| z.is_finite() && *z > 0.0 && *z <= 16.0)?,
-    };
-    let theme = match map.get("theme").and_then(Value::as_str) {
-        None | Some("light") => Theme::Light,
-        Some("dark") => Theme::Dark,
-        Some(_) => return None,
-    };
-    let reduced = match map.get("reduced_motion") {
-        None => false,
-        Some(r) => r.as_bool()?,
-    };
-    Some(View {
-        zoom,
-        theme,
-        reduced,
-    })
 }
 
 /// The content-addressed store an image is read from by its sha256: a directory whose files are
@@ -865,6 +826,8 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
             let mut checked = checked;
             through.inspect(|through| accepts(&mut checked, *through));
             deep_canvas_marks::sources::judge(&mut checked, &doc, input);
+            let zoom = viewed(input.get("view"))?.zoom;
+            maps::counted(&mut checked, &doc, zoom, wrong_map);
             asset::unstored_atlases(&mut checked, &doc, input.get("evidence"));
             let expand_ms = checked.as_object_mut().and_then(|c| c.remove("expand_ms"));
             if timing {
@@ -888,7 +851,7 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
         }
         let item = input.get("item")?.as_str()?;
         let pick = graphs::point(input.get("pick"))?;
-        let zoom = view(input.get("view"))?.zoom;
+        let view = viewed(input.get("view"))?;
         let t = input.get("t").map_or(Some(0), Value::as_i64)?;
         let color_at: Option<Vec<f64>> = match input.get("color_at") {
             None => None,
@@ -919,7 +882,7 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
                             (_, true) => Planted::HexOtherParity,
                             _ => wrong_map.unwrap_or_default(),
                         },
-                        zoom,
+                        (view, pick),
                     ),
                     (look, timing),
                     (&ctx, color_at.as_deref()),
@@ -937,7 +900,11 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
     };
     // #399: the view's label placement at each stop of a camera path, and a series' crosshair.
     if command == "labels" {
-        let placer = graphs::Placer::named(input.get("planted"))?;
+        let rounds = maps::wrong(input);
+        let placer = match rounds {
+            Some(_) => graphs::Placer::Honest,
+            None => graphs::Placer::named(input.get("planted"))?,
+        };
         let stops = input
             .get("path")?
             .as_array()?
@@ -961,13 +928,26 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
         if let Some(refusal) = refused_by_check(&checked) {
             return Some(Answer::Now(refusal));
         }
-        let mut boards: BTreeMap<i64, graphs::Board> = BTreeMap::new();
+        let counts = graphs::counts(&doc);
+        let mut boards: BTreeMap<(i64, i32), graphs::Board> = BTreeMap::new();
         let mut steps = Vec::with_capacity(stops.len());
         for (zoom, t) in stops {
-            let board = match boards.entry(t) {
+            let at = match counts {
+                true => deep_canvas_graph::labels::bucket(zoom, 1.0),
+                false => 0,
+            };
+            let board = match boards.entry((t, at)) {
                 std::collections::btree_map::Entry::Occupied(b) => b.into_mut(),
                 std::collections::btree_map::Entry::Vacant(slot) => {
-                    match raster::label_board(&doc, &look, t, &vectors) {
+                    let board = |bucket: i32| {
+                        let how = (graphs::stop_zoom(bucket), rounds.unwrap_or_default());
+                        raster::label_board(&doc, &look, t, &vectors, how)
+                    };
+                    let held = match counts {
+                        true => board(at).and_then(|b| Ok(b.then(board(at + 1)?))),
+                        false => board(0),
+                    };
+                    match held {
                         Ok(b) => slot.insert(b),
                         Err(refusal) => return Some(Answer::Now(refusal)),
                     }
@@ -1083,7 +1063,7 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
         let request = raster::Request {
             out: input.get("out")?.as_str()?.to_string(),
             doc,
-            view: view(input.get("view"))?,
+            view: viewed(input.get("view")).filter(|v| v.rect.is_some() || v.zoom <= FARTHEST)?,
             t: input.get("t").map_or(Some(0), Value::as_i64)?,
             record: record(input)?,
             store: store_dir,
@@ -1447,6 +1427,7 @@ mod formulas;
 pub mod gpu;
 mod graphs;
 pub mod grid_gpu;
+mod heat_gpu;
 pub mod layer;
 mod let_through;
 mod live;
@@ -1464,10 +1445,12 @@ mod strips;
 mod terrain;
 #[cfg(target_os = "macos")]
 mod video;
+mod view;
 mod whole;
 pub use counting::{Counting, ALLOCATIONS, SERVICE_ALLOCATIONS};
 use let_through::{accepts, let_through};
 use look_answer::{look_answer, under_more_contrast};
+use view::{view, viewed, View, FARTHEST};
 
 /// #1215: a page point `[x, y]` in document u.
 fn point(v: &Value) -> Option<[f64; 2]> {

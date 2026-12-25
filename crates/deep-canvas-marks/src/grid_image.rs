@@ -19,6 +19,8 @@ use deep_canvas::schedule::{OpError, Val, View};
 use serde_json::{json, Map, Value};
 use sha2::Digest;
 
+use crate::places::heat::{Cells, Heat};
+
 /// Most roles a grid image lists.
 pub const MAX_ROLES: usize = 16;
 
@@ -397,11 +399,34 @@ pub struct Drawn {
     pub planted: Planted,
     /// The step the grid is.
     pub step: i64,
+    pub heat: Option<std::sync::Arc<(Heat, [f64; 4])>>,
 }
 
 impl Drawn {
+    pub fn of_heat(heat: Heat, bounds: [f64; 4]) -> Drawn {
+        Drawn {
+            cols: 1,
+            rows: 1,
+            classes: vec![OUT],
+            sample: Sample::Cells,
+            edge: 0.0,
+            colors: [[0.0; 4]; MAX_ROLES + 1],
+            planted: Planted::None,
+            step: 0,
+            heat: Some(std::sync::Arc::new((heat, bounds))),
+        }
+    }
+
     /// The grid's image at `size` device px, premultiplied RGBA8.
     pub fn pixels(&self, size: [u32; 2]) -> Vec<u8> {
+        if let Some((heat, [x, y, w, h])) = self.heat.as_deref() {
+            let side = [w / f64::from(size[0]), h / f64::from(size[1])];
+            return heat.pixels(&Cells {
+                from: [*x, *y],
+                side,
+                size: size.map(|n| n as usize),
+            });
+        }
         let g = Grid {
             cols: self.cols,
             rows: self.rows,
@@ -426,6 +451,9 @@ impl Drawn {
         h.update(self.edge.to_le_bytes());
         for c in self.colors.iter().flatten() {
             h.update(c.to_le_bytes());
+        }
+        if let Some(held) = &self.heat {
+            h.update(held.0.key.as_bytes());
         }
         h.finalize().iter().map(|b| format!("{b:02x}")).collect()
     }

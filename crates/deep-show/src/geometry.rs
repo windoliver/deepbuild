@@ -365,6 +365,9 @@ impl Hub<'_> {
         if let Some(found) = deep_canvas_scene3d::scene::mapped::furnished(&doc, &ids, t, wrong) {
             return found.unwrap_or_else(|r| json!({"code": r.code, "path": r.path}));
         }
+        if let Some(found) = deep_canvas_scene3d::scene::mapped::grouped(&doc, &ids, t) {
+            return found.unwrap_or_else(|r| json!({"code": r.code, "path": r.path}));
+        }
         let mapped = crate::spatial::regions::geometry_rows(&doc, &ids, || {
             let (look, sealed) = (&self.look.light, &self.startup.sealed);
             crate::scene3d::scene_at(&doc, t, look, sealed, planted.as_deref())

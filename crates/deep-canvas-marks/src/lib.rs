@@ -62,6 +62,7 @@ pub mod pathops;
 pub mod pixel;
 mod place;
 mod placed_items;
+pub mod places;
 pub mod plural;
 pub mod print;
 pub mod relations;

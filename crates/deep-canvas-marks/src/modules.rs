@@ -27,6 +27,7 @@ use serde_json::{json, Map, Value};
 use counter::counter;
 use look_tokens::type_of;
 pub use look_tokens::{look_tokens, theme_of, tokens, THEME_TOKEN, TYPE_TOKEN};
+use points::points_board;
 
 use crate::look::Status;
 use crate::placed_items::{drawn_fields, placed_items};
@@ -131,6 +132,7 @@ mod counter;
 mod decimation;
 mod item;
 mod look_tokens;
+mod points;
 mod runs;
 use decimation::{decimate, decimate_drops_last, decimated_board, is_line_series};
 pub(crate) use item::item_as_written;
@@ -837,6 +839,7 @@ fn register_data(r: &mut Registrar, decimate: fn(&mut View<'_>) -> Result<(), Op
     crate::axes3d::register(r);
     // #225: the vector field, its stream table and flow, and its `follow_stream` entry.
     crate::vector_field::register(r);
+    crate::check::density::register(r);
     // #2776: what each path does with the two kinds drawn as marks in 3D.
     r.paths(include_str!("paths.json"));
     // A scale it can't read raises marks2d's `scale_type` or `bad_scale`, which mark sets and
@@ -948,26 +951,6 @@ fn race_board() -> Value {
             "k0": {"t": "0s", "value": 2000, "interp": "linear"},
             "k1": {"t": "1s", "value": 2001, "interp": "linear"}}}},
         "transport": {"span": "1s"}
-    })
-}
-
-fn points_board() -> Value {
-    json!({
-        "format": 1, "profile": "board", "seed": 388, "title": "Points",
-        "description": "Two points placed through a linear scale, with its axis: the data module's fixture.",
-        "size": [320, 200],
-        "items": {
-            "x": {"id": "x", "kind": "scale@1", "name": "X", "order": "a0",
-                  "params": {"domain": [0, 10], "range": [20, 300]}},
-            // [2.0, 5.0] as little-endian f64.
-            "dots": {"id": "dots", "kind": "marks@1", "name": "Dots", "order": "a1",
-                     "params": {"mark": "point", "n": 2, "key": "k",
-                                "columns": {"v": {"dtype": "f64", "len": 2, "data": "AAAAAAAAAEAAAAAAAAAUQA=="},
-                                            "k": {"dtype": "str", "len": 2, "data": ["a", "b"]}},
-                                "encode": {"x": {"column": "v", "scale": "x"}, "y": 80, "size": 8}}},
-            "axis": {"id": "axis", "kind": "axis@1", "name": "Axis", "order": "a2",
-                     "params": {"scale": "x", "side": "bottom"}, "at": {"pos": [0, 140, 0]}}
-        }
     })
 }
 
@@ -1249,7 +1232,7 @@ fn register_marks2d_with(r: &mut Registrar, planted: relations::Planted) {
     r.code(
         "bad_transform",
         "A mark set's transform that isn't on the closed list, or a field of one it can't read.",
-        "Use periods, standing, reveal or emphasis, with the columns and channels they name.",
+        "Use periods, standing, reveal, emphasis, cluster, bin.hex or heat, with the columns and channels they name.",
         false,
     );
     r.code(

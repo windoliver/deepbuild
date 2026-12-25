@@ -112,6 +112,7 @@ impl Drawn {
                     size: self.frame.size,
                     ground: self.frame.ground,
                     layers: Vec::new(),
+                    grouped: Vec::new(),
                 }
             },
             boxes: if marks {
@@ -751,6 +752,7 @@ impl Renderer {
                     size: painted.size,
                     ground: [255; 3],
                     layers: Vec::new(),
+                    grouped: Vec::new(),
                 },
                 boxes: painted.boxes.iter().map(|b| (b.rect, b.color)).collect(),
                 status,
