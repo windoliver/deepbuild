@@ -235,7 +235,8 @@ pub fn shadow() -> Value {
     let ang = g.mulk(&r, deep_canvas::ops::TAU);
     let ca = g.s("cos@1", json!({"x": ang}));
     let sa = g.s("sin@1", json!({"x": ang}));
-    let lit_bias = g.sub(&lz, "bias");
+    let near = g.sub(&lz, "bias");
+    let lit_bias = g.s("min@1", json!({"a": near, "b": one}));
     let disk = g.ty(
         json!(vogel(SHADOW_TAPS)),
         &format!("array<vec2<f32>, {SHADOW_TAPS}>"),

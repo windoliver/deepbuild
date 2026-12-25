@@ -161,11 +161,19 @@ fn a_wide_ground_leaves_a_posts_shadow_as_it_is() {
     );
 }
 
-fn two_posts(view: Value, casts: bool) -> Value {
+fn two_posts(view: Value, casts: bool, height: f64) -> Value {
     let flat = json!({"terrain": {"height": 0, "size": [60, 60], "spacing": 4}});
     let size = json!({"size": [1, 2, 1]});
-    let post = |id: &str, x: f64| solid(id, "mark.box@1", size.clone(), [x, 1.0, 0.0], "ink");
-    let ground = solid("ground", "plate@1", flat, [0.0; 3], "muted");
+    let post = |id: &str, x: f64| {
+        solid(
+            id,
+            "mark.box@1",
+            size.clone(),
+            [x, height + 1.0, 0.0],
+            "ink",
+        )
+    };
+    let ground = solid("ground", "plate@1", flat, [0.0, height, 0.0], "muted");
     let solids = vec![ground, post("left", -10.0), post("right", 10.0)];
     let mut page = page(view, casts, false, solids);
     page["items"]["sun"]["at"] = json!({"rot": [-20, 0, 0]});
@@ -174,20 +182,22 @@ fn two_posts(view: Value, casts: bool) -> Value {
 
 #[test]
 fn a_low_sun_leaves_the_ground_behind_the_shadows_lit() {
-    let above = |x: f64| {
-        json!({"projection": "perspective", "position": [x, 4, -2.5],
-            "target": [x, 0, -6.5], "fov": 50})
-    };
-    let pages = [(0.0, false), (0.0, true), (10.0, false), (10.0, true)];
-    let [lit, between, lit_tip, tip] = pictures(
-        "low-sun",
-        pages.map(|(x, casts)| two_posts(above(x), casts)),
-    );
-    let dark = [apart(&between, &lit), apart(&tip, &lit_tip)];
-    assert!(
-        dark[0] == 0 && dark[1] > 300,
-        "{dark:?} pixels lie in shadow between the two posts and where one's shadow ends"
-    );
+    for height in [0.0, -2.0] {
+        let above = |x: f64| {
+            json!({"projection": "perspective", "position": [x, height + 4.0, -2.5],
+                "target": [x, height, -6.5], "fov": 50})
+        };
+        let pages = [(0.0, false), (0.0, true), (10.0, false), (10.0, true)];
+        let [lit, between, lit_tip, tip] = pictures(
+            &format!("low-sun{height}"),
+            pages.map(|(x, casts)| two_posts(above(x), casts, height)),
+        );
+        let dark = [apart(&between, &lit), apart(&tip, &lit_tip)];
+        assert!(
+            dark[0] == 0 && dark[1] > 300,
+            "on a ground at {height} m, {dark:?} pixels lie in shadow between the two posts and where one's shadow ends"
+        );
+    }
 }
 
 #[test]
@@ -196,7 +206,7 @@ fn a_ground_seen_from_far_does_not_shade_itself() {
         "target": [0, 0, -4], "fov": 60});
     let [lit, cast] = pictures(
         "far",
-        [false, true].map(|casts| two_posts(far.clone(), casts)),
+        [false, true].map(|casts| two_posts(far.clone(), casts, 0.0)),
     );
     let middle = |p: &RgbaImage| image::imageops::crop_imm(p, 80, 0, 80, SIZE[1]).to_image();
     let dark = [apart(&middle(&cast), &middle(&lit)), apart(&cast, &lit)];
