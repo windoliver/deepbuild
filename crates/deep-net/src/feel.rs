@@ -11,6 +11,7 @@ use serde_json::{json, Value};
 use crate::card::Card;
 use crate::copy::{End, Stepper};
 use crate::kind::Config;
+use crate::link::Transport;
 use crate::play::{play, Ask, Faults, Played, Profile, Spikes};
 
 /// What net.feel's definition gives: never the working agent's.
@@ -102,6 +103,14 @@ impl Feel {
                 ))
             }
         };
+        let transport = match p.get("transport") {
+            None | Some(Value::Null) => None,
+            Some(t) => Some(
+                t.as_str()
+                    .and_then(Transport::named)
+                    .ok_or_else(|| bad("profile/transport", "datagram or websocket"))?,
+            ),
+        };
         let players = seat(input.get("players"), "players")?;
         if players == Some(1) {
             return Err(bad("players", "2 to 8 players"));
@@ -130,6 +139,7 @@ impl Feel {
                 jitter: ms(jitter),
                 spikes,
                 loss,
+                transport,
             },
             seed: input.get("seed").and_then(Value::as_u64).unwrap_or(0),
             items,
@@ -152,11 +162,11 @@ fn listing() -> Value {
     json!({"kind": "net.feel", "fields": [
         {"name": "players", "type": "2 to 8", "default": null, "unset": "the net item's players"},
         {"name": "steps", "type": "u32", "default": 3600},
-        {"name": "profile", "type": "{latency: [ms] (one-way, one per player), jitter: ms, spikes: {every: s, hold: ms, player: 1 to 8 (optional), first: s (optional)}, loss: {rate, seed} (optional)}", "default": {}, "unset": "every message on time"},
+        {"name": "profile", "type": "{latency: [ms] (one-way, one per player), jitter: ms, spikes: {every: s, hold: ms, player: 1 to 8 (optional), first: s (optional)}, loss: {rate, seed} (optional), transport: datagram | websocket (optional)}", "default": {}, "unset": "every message on time"},
         {"name": "seed", "type": "u64", "default": 0},
         {"name": "items", "type": "[item path]", "default": []},
         {"name": "bounds", "type": "{stall: ms per minute, depth_p99: steps, correction_p99: m}", "default": {}},
-    ], "readings": "{copy, stall_ms_per_min, depth: {p50, p99}, correction: {p50, p99}}",
+    ], "readings": "{copy, stall_ms_per_min, depth: {p50, p95, p99}, correction: {p50, p99}}",
     "from": "the brief or the definition, never the working agent"})
 }
 
@@ -264,6 +274,17 @@ pub fn feel<S: Stepper>(
         players: feel.players.unwrap_or(cfg.players),
         ..cfg.clone()
     };
+    let faults = Faults {
+        seed: ask.faults.seed,
+        limits: ask.faults.limits,
+        ..Faults::default()
+    };
+    if feel.profile.transport.is_some() && ask.faults != faults {
+        return Err(
+            json!({"code": "bad_input", "kind": "net.feel", "path": "profile/transport",
+            "what": "a transport is read with no other fault of the test relay's"}),
+        );
+    }
     let ask = Ask {
         steps: feel.steps,
         faults: Faults {
