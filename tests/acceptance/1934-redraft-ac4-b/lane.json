@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; ac4-final-agrees.test.ts builds deep-gpu with the test seam through scripts/lease and traces four finals of 512 × 512 at 4,096 samples with ray queries on the Metal GPU", "slow": ["ac4-final-agrees.test.ts"] }

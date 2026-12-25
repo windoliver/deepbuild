@@ -1,0 +1,20 @@
+{
+  "issue": 6003,
+  "criterion": "#6003.2a7681af",
+  "verdict": "looks_right",
+  "who": "An AI coding agent (Claude Opus 5.6), on the owner's standing delegation of taste criteria (AGENTS.md, Delivery); the owner overrules by reopening",
+  "when": "2026-12-22T14:03:49.000Z",
+  "screenshots": {
+    "before-the-goal.png": "f665d9cc2d60f9b3fb080dce25c16b83f9eb2c22669f8f2cb32d58398ceed031",
+    "replay.png": "79075fcaba75e4459b0e829fa65a5e10b53d0188c0640aa7ca5c28237e0cb20e",
+    "after-the-replay.png": "38ca6ed73025ba66865aee07de319242f008508fbce0a34a56823ba404f3120c",
+    "goal-replay-restart.apng": "f3c0136ef1833c067858fc8cd1b8233b9dd43564d6f38ce985c8fa9b795a9c06"
+  },
+  "note": "Read from this run's three PNGs (900 x 900) and all 185 frames of the recording (450 x 450, 15 a second), with the ball's centre measured in each. Before the goal: the ball has rolled along the grass to the goal line, near the right post, and the keeper stands by the left one. Replay: the goal from behind its net, so left and right are swapped; the ball is in clear view on the grass beside the goal, the Replay tag is top left, and Skip with its key, Enter, is below. After: the ball lies on the ground at the foot of the net, and the tag and the button are gone. In the recording the ball slows as it rolls, crosses the line, reaches the net and stops. The replay shows the same roll from the other side, slower, passing behind the post on the way, and ends with the ball at rest. The last frame before the replay and the first after it are the same picture, pixel for pixel. A second later the ball is back on its spot. The ball shows in every frame, and no frame is blank or half drawn. Weak points, both the test game's own: Enter is small dark text straight on the grass, and the keeper never moves. The recording before this one was judged wrong: its ball stopped in the air short of the net and hung there, so the blind job redrew the ball's path and this run was made on that.",
+  "maker": {
+    "agent": {
+      "model": "claude-opus-5-6",
+      "session": null
+    }
+  }
+}

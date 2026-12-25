@@ -23,6 +23,8 @@ const BUILDER_REFS: &[Decl] = &[
     Decl::new("params/path", Holds::Item, names::TARGET),
     Decl::new("params/along/curve", Holds::Item, names::TARGET),
     Decl::new("params/of", Holds::Item, names::TARGET),
+    Decl::new("params/lines/*/curve", Holds::Item, names::TARGET),
+    Decl::new("params/meets/roads/*", Holds::Item, names::TARGET),
 ];
 
 /// The vertices a builder's item builds, counted from its params without building it (#1801:
@@ -392,6 +394,7 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
     .word_list("modifier.gpu", "modifier", "kind", &gpu);
     r.rule("light.sun", crate::unaimed::unaimed);
     r.rule("light.spot", crate::unaimed::unaimed);
+    r.rule("camera", crate::leaves_out::refusals);
     r.entry(
         "logic.service@1",
         crate::shade::NAME,
@@ -458,12 +461,14 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
                     "from",
                     "video {asset, frames, depth: luma | r, near, far, fov: [deg, deg], step}",
                 ),
+                json_param("vertices", "{of: ID (or ID#part)}"),
                 fog(true),
             ]),
         ),
         &[],
         "",
-    );
+    )
+    .refs(&[Decl::new("params/vertices/of", Holds::Item, names::TARGET)]);
     crate::descriptions::describe(r, "mark.point@1");
     r.kind(
         kind(
@@ -594,6 +599,7 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
             ("light.area@1", "light", "area"),
             ("light.probe@1", "light", "probe"),
             ("material@1", "", "material"),
+            (light::slabs::KIND, "material", "slabs"),
             ("sky@1", "", "sky"),
             ("puff@1", "", "puff"),
         ] {
@@ -780,6 +786,7 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
             ],
         },
     }));
+    light::slabs::register(r);
     // #486: the lobe outputs, occlusion and normal in gpu.output@1, core.bump@1 in gpu.function@1.
     crate::gpu::register(r);
     // #2776: every kind above draws in 3D, and says what each path does with it.

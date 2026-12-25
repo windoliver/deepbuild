@@ -1,0 +1,14 @@
+[
+  {
+    "name": "castle-before-and-after.mp4",
+    "bytes": 2786990,
+    "sha256": "eb4fb836a242e8df2dd8f99f8cff9e970f5533b19b49145150a76e9df889059b",
+    "commit": "7b02fb0bedbfba2dbd9811b35328fb8f12c70449"
+  },
+  {
+    "name": "castle-before-and-after.png",
+    "bytes": 657388,
+    "sha256": "956b35d80404fb6f2e50ec99704ac2f256562fc6734d1f5c4434d586745ceefb",
+    "commit": "7b02fb0bedbfba2dbd9811b35328fb8f12c70449"
+  }
+]

@@ -2,7 +2,7 @@
   "uri": "deep://schedule/core@0.0.0",
   "core": "core@0.0.0",
   "build_set": "r2",
-  "set_digest": "20ba528d42375597217c9a9eeceeff700172e3562e72850c55da80ce294b0a39",
+  "set_digest": "393e956a9ef5f78caf7a335d098e70a6feda30ddf109903312d91138803b8866",
   "runtime_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
   "interfaces": {
     "cells@1": {
@@ -66,7 +66,7 @@
       }
     },
     "effects@1": {
-      "digest": "65f4d440f3a4a58d15b6ba029dd6b8425e142aae86342a722353d9d401d28397",
+      "digest": "03be9e6f55c7fcd4ea3fa59ee1a278924009bfe789dface864b9d4e099bd53ac",
       "reference": "effects",
       "kit": [
         "fixtures",
@@ -246,7 +246,7 @@
       }
     },
     "scene3d@1": {
-      "digest": "1582484c173c72c73458a1258a88a4129be188108da277d3a21371e9ff8278d8",
+      "digest": "01df5cf379eae9d250bbfb9142582805e07b6830b731c04b58095d8f907b9191",
       "reference": "scene3d",
       "kit": [
         "fixtures",
@@ -493,7 +493,8 @@
         "version": "1.0.0",
         "reads": [
           "self",
-          "t"
+          "t",
+          "refs"
         ],
         "writes": [
           "data.columns",

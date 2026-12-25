@@ -10,9 +10,9 @@
 //! A step loads the carried state into a fresh instance of the item's rewritten program; the
 //! checked piece behind it is cached per thread by the document's logic content, which a step
 //! only reads. Its items read the played form's input track, the entries of the controls they
-//! read, and the rows of the world occurrence lists they read; a trapped item fails the step
-//! (`logic.trap`). Readings don't reach them here yet: an item that reads one is refused by the
-//! logic module's own check, as a piece without the source is.
+//! read, and what they read of its worlds, occurrence rows and bodies; a trapped item fails the
+//! step (`logic.trap`). A public source's readings don't reach them here yet: an item that reads
+//! one is refused by the logic module's own check, as a piece without the source is.
 
 pub mod tuning;
 
@@ -46,7 +46,8 @@ pub const INTERFACE: &str = "logic@1";
 pub const STATE: &str = "logic.state";
 /// A step at 60 Hz, in flicks: the rate of a document whose items name none.
 const STEP: i64 = 11_760_000;
-const SHELL_PARAMS: [(&str, &str); 6] = [
+
+const SHELL_PARAMS: [(&str, &str); 7] = [
     (
         "screens",
         "{screen ID → {doc, controls?: {control ID → {kind: press | toggle | slider | choice | drag_along, item: item ID, text?: item ID, row?: u32, does?: resume | back | quit | {go: screen ID} | {start: index | selected} | {select: index} | {set: name}, enabled?: bool | expr, range?: [min, max], increment?: number, options?: [number]}}, focus?: [control ID], prompts?: {item ID → {action: confirm | back | pause | adjust}}, back?: screen ID, modal?: bool, ends?: integer}}",
@@ -65,12 +66,16 @@ const SHELL_PARAMS: [(&str, &str); 6] = [
         "pause",
         "{keys?: [key], pad?: [name], button?: {corner?: top_left | top_right, size?: px}}",
     ),
+    (
+        "replays",
+        "[{on: {kind: <logic ID>.<kind>, where?: expr}, before?: s, after?: s, rate?: number | text (p/q) | [p, q], camera: item ID, move?: hold | pan | orbit | {follow: [[m, m, m]]}, keep?: [item ID], screen: screen ID}] ≤ 8",
+    ),
 ];
 /// The params a logic item takes here: every field the logic check reads (`piece::declared`) and
 /// `fires`, each with the form its reader takes (#1973); `wasm` is the program's bytes, which
 /// whoever holds the evidence store inlines by the program's hash before a frame, as a vector's
 /// outline is.
-const PARAMS: [(&str, &str); 38] = [
+const PARAMS: [(&str, &str); 39] = [
     ("program", "asset ID"),
     ("debug", "asset ID"),
     ("step_rate", "Hz"),
@@ -150,6 +155,10 @@ const PARAMS: [(&str, &str); 38] = [
     (
         "behave",
         "{trees: [{asset: index, state: u32}], sense?: {shapes: index, agents: name, facing: name, targets: name, sight: {radius, lose_radius, half_angle}, max_age: integer}, chosen?: {leaf: name, target: name}}",
+    ),
+    (
+        "story",
+        "{graphs: [{asset: index, state: u32}], copy?: table, voices?: [{engine: name, voice: name}], takes?: [name], items?: [item ID]}",
     ),
     (
         "lanes",
@@ -388,6 +397,9 @@ fn register(r: &mut Registrar) {
     for (kind, description) in [
         ("behave.reach", "judge's behave.reach {runs, seed}: plays the piece runs times, each with the piece seed hash(seed, run), and fails every node of each tree an item's behave names that no run entered."),
         ("sense.agree", "judge's sense.agree: every step, a chosen leaf with needs: seen aimed at a target not in that agent's memory, as brute-force f64 segments against the item's static shapes give it one step later, fails naming the agent, the step, the target and the node."),
+        ("story.reach", "judge's story.reach {runs, seed, play, bot}: plays the piece runs times, each with the piece and its bot seeded by hash(seed, run), and fails every node and every ending of each story.graph@1 an item's story names that no run entered."),
+        ("story.on", "judge's story.on {runs, seed, play, bot}: plays the same runs and fails the first step of each at whose end no objective is open and the story hasn't ended, naming the run, the step and the objective whose closing left none open."),
+        ("story.voices", "a requirement's story.voices {item}: every voiced node's take, held to its speaker's engine and voice, its line in the document's locale, narration.transcript@1 on the take alone, and the node's length within one step."),
         ("tiles.agree", "judge's tiles.agree: at each checkpoint after step 0, the terrain recipe tiles.terrain@1 expanded over the item's terrain array as that step left it; a cell whose tile or flip differs fails, naming the checkpoint, the step, the cell and both tiles."),
     ] {
         r.entry("check.kind.doc@1", kind, json!({"codes": [], "reads": ["document"], "description": description}), "R6");
@@ -666,6 +678,7 @@ fn piece_of(
     let mut piece = json!({"seed": seed, "controls": controls, "items": items, "assets": assets});
     crate::play::budget_class(doc, &mut piece);
     crate::play::image_slots(&mut piece);
+    crate::race::parts(doc, &mut piece);
     crate::roads::parts(doc, &mut piece);
     if let Some(libraries) = doc.get("libraries") {
         piece["packs"] = libraries.clone();
@@ -737,7 +750,6 @@ fn step(v: &mut View<'_>) -> Result<(), OpError> {
     let read = |c: &str| piece.items.iter().any(|i| i.reads.iter().any(|r| r == c));
     let takes = piece.items.iter().any(|i| i.carry_in.is_some());
     let keeps = piece.items.iter().any(|i| i.profile.is_some());
-    let mut entries = Vec::new();
     let mut given = Vec::new();
     for e in doc
         .get("track")
@@ -747,15 +759,16 @@ fn step(v: &mut View<'_>) -> Result<(), OpError> {
     {
         let carried = takes && e.get("carry").is_some() || keeps && e.get("profile").is_some();
         if carried || e.get("control").and_then(Value::as_str).is_some_and(read) {
-            entries.push(Entry::parse(e).ok_or_else(|| OpError::new("bad_input", e.to_string()))?);
             given.push(e.clone());
         }
     }
-    for row in crate::track::rows_read_by_logic(doc) {
-        entries.push(Entry::parse(&row).ok_or_else(|| OpError::new("bad_input", row.to_string()))?);
-        given.push(row);
-    }
-    let track = track_of(&entries);
+    given.extend(crate::track::entries_read_by_logic(doc));
+    let track = || {
+        let entries = given.iter().map(|e| {
+            crate::track::entries(e).ok_or_else(|| OpError::new("bad_input", e.to_string()))
+        });
+        Ok::<_, OpError>(track_of(&entries.collect::<Result<Vec<_>, _>>()?.concat()))
+    };
     let mut rec = Record::default();
     let carried = v.carried(STATE).and_then(|s| s.as_typed::<State>());
     let last = LAST.with(|l| l.borrow_mut().take());
@@ -767,13 +780,13 @@ fn step(v: &mut View<'_>) -> Result<(), OpError> {
         }
         (None, _) => World::new(
             piece.clone(),
-            track,
+            track()?,
             false,
             Planted::default(),
             &mut rec,
             None,
         ),
-        (Some(s), _) => World::from_saved(piece.clone(), track, s.saved(), Planted::default()),
+        (Some(s), _) => World::from_saved(piece.clone(), track()?, s.saved(), Planted::default()),
     }
     .map_err(failed)?;
     // #860: the track is the current branch; the seen values it carries in are the host's run's,

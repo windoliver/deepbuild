@@ -16,7 +16,8 @@ function viewer({ host, canvas, player, draw, notice, box, free }) {
     if (location.hash.startsWith('#match=') || location.hash.startsWith('#token=')) return;
     player.view_snap();
     const url = new URL(location.href);
-    url.hash = `view=${player.view_text()}`;
+    const view = player.view_text();
+    url.hash = view && `view=${view}`;
     history.replaceState(history.state, '', url.href);
     draw();
   };
@@ -67,6 +68,15 @@ function viewer({ host, canvas, player, draw, notice, box, free }) {
     e.preventDefault();
     take('wheel', e, wheeled(e));
   }, { passive: false });
+  canvas.addEventListener('keydown', (e) => {
+    if (!e.isTrusted || e.repeat || e.metaKey || e.ctrlKey || e.altKey || !free()) return;
+    if (!player.view_key(e.key, performance.now(), matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
+    e.preventDefault();
+    draw();
+    clearTimeout(timer);
+    glide();
+    if (frame === null) moved();
+  });
 
   const bar = made('div', { 'data-deep-view': '', role: 'group', 'aria-label': 'View' });
   const share = made('button', { type: 'button', 'data-deep-share': '' }, 'Share');

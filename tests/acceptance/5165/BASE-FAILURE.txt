@@ -1,0 +1,28 @@
+INCONCLUSIVE: no build grant came, so deep-hook, deep-evidence and deep-js-list were never built, the world can't open
+without them, and no test grant was asked. The suite has not run on the base, so no failure is shown here.
+
+Base: 658b8cd641 (main)
+
+Asked on 2026-12-22 (PST), in the worktree, with npm ci and npm run build --workspaces done (exit 0 each):
+
+  00:50:26  PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_TARGET_DIR=<worktree>/target DEEP_LEASE_WAIT=60 scripts/lease cargo build --locked -p deep-hook -p deep-evidence -p deep-js-list
+  01:50:29  exit 3
+            INCONCLUSIVE no grant: no build grant came within 60 min
+              Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+
+To run, once the three are built:
+
+  env -u ANTHROPIC_BASE_URL PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_TARGET_DIR=<worktree>/target node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/5165 --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+node node_modules/typescript/bin/tsc -p tests/acceptance/5165/tsconfig.json: exit 0
+
+Read at the base without a run, which is no test result:
+
+  packages/hub/src/work.ts (scopeOf, work.show) and work-rule.ts (ruleOf) never read a matching clause: a scope with one
+    names #100 by number, so deep work raises start.approval@3 with no reference, which each test's first judgement names
+  packages/hub/src/plant.ts lists none of difference-keeps-unreproduced, difference-adds-unapproved,
+    difference-proposed-again, difference-reads-transcript, difference-ask-each, difference-compares-by-model
+  packages/contracts/schemas: the newest start.approval is @4, with no reference; job.recorded is @1, whose inputs are
+    only issue, design, base and criterion; there is no goal.locked
+  packages/runner/src has no job of kind difference
+  packages/hub/src/inbox.ts: deep inbox answer takes an ask and an option, and no --rows

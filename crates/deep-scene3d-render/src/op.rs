@@ -10,7 +10,46 @@ use deep_canvas_effects::graph::{From, Ty};
 use deep_canvas_effects::{check, emit, graph, interp, module};
 use deep_canvas_scene3d::scene::SolidOp;
 
-use crate::{buffer_entry, draw_pipeline, mesh_buffers};
+use crate::{buffer_entry, culled, draw_pipeline, mesh_buffers, target, IDS, IDS_MS};
+
+fn op_blend_pipeline(
+    d: &deep_gpu::counted::Wgpu,
+    samples: u32,
+    linear: wgpu::TextureFormat,
+    module: &wgpu::ShaderModule,
+    layout: &wgpu::PipelineLayout,
+    forward_z: bool,
+    after_resolve: bool,
+) -> wgpu::RenderPipeline {
+    let (samples, ids) = if after_resolve {
+        (1, IDS)
+    } else {
+        (samples, IDS_MS)
+    };
+    let depth = wgpu::DepthStencilState {
+        depth_write_enabled: Some(false),
+        ..crate::forward_draw::nearest(forward_z)
+    };
+    let targets = [
+        target(linear, Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING)),
+        Some(wgpu::ColorTargetState {
+            format: ids,
+            blend: None,
+            write_mask: wgpu::ColorWrites::empty(),
+        }),
+    ];
+    culled(
+        d,
+        samples,
+        "scene3d material operator see-through",
+        Some(layout),
+        module,
+        ("mesh_vs", &mesh_buffers()),
+        Some(("op_mesh_fs", &targets)),
+        Some(depth),
+        None,
+    )
+}
 
 /// The bind group the operator's inputs take, after the frame, the lights and ambient occlusion:
 /// the texture maps' (#423), at bindings after theirs.
@@ -18,7 +57,13 @@ const INPUTS_GROUP: u32 = 3;
 const INPUTS_BINDING: u32 = 1 + 2 * crate::maps::SLOTS as u32;
 /// A group no layout holds: the operator's frame there becomes a private the entry fills.
 const FRAME_GROUP: u32 = 9;
+pub(crate) const OVERLAY: &str = concat!(
+    include_str!("op_slabs.wgsl"),
+    include_str!("op_overlay.wgsl")
+);
 const ENTRY: &str = include_str!("op.wgsl");
+const ENTRIES: &str = include_str!("op_entries.wgsl");
+const OFFSET_ENTRIES: &str = include_str!("op_offset.wgsl");
 const MOVED: &str = include_str!("op_vertex.wgsl");
 const STILL: &str = "fn op_note_clamped(in: MeshOut) {}\n";
 const BOUND: &str = include_str!("op_bound.wgsl");
@@ -67,9 +112,42 @@ pub(crate) struct MatOp {
     bound: Option<wgpu::Buffer>,
     id: String,
     arrays: Vec<(String, wgpu::Buffer, bool)>,
+    pub checked: check::Checked,
+}
+
+pub(crate) fn words(s: &deep_canvas_scene3d::scene::Solid) -> [u32; 4] {
+    s.op.as_ref().map_or([0; 4], |o| {
+        let alpha = s.material().map_or(1.0, |m| m.base[3]);
+        let opacity = if alpha > 0.0 {
+            (s.alpha / alpha).min(1.0)
+        } else {
+            1.0
+        };
+        [
+            (o.t as f32).to_bits(),
+            deep_canvas_effects::surface::item_seed(o.doc_seed, &s.id),
+            (opacity as f32).to_bits(),
+            0,
+        ]
+    })
 }
 
 impl MatOp {
+    pub fn aov(&self, d: &deep_gpu::counted::Wgpu, forward_z: bool) -> wgpu::RenderPipeline {
+        crate::aov::pipeline(
+            &d.programs(),
+            &self.module,
+            &self.pipeline_layout,
+            forward_z,
+            None,
+            "op_aov_fs",
+        )
+    }
+
+    pub fn arrays(&self) -> impl Iterator<Item = &wgpu::Buffer> {
+        self.arrays.iter().map(|(_, b, _)| b)
+    }
+
     /// Its inputs as entries after the maps' own: `views` one per texture input, in order.
     pub fn entries<'a>(&'a self, views: &[&'a wgpu::TextureView]) -> Vec<wgpu::BindGroupEntry<'a>> {
         let mut out = vec![
@@ -340,7 +418,7 @@ pub(crate) fn coverage_moves(op: &SolidOp, any_t: bool) -> bool {
         }
         return false;
     }
-    o.inputs.keys().chain(o.steps.keys()).any(|name| time(name))
+    check::reads_time(&o)
 }
 
 /// Whether `op` changes nothing its part shades with (#485): no step, no output and no light
@@ -352,14 +430,16 @@ pub(crate) fn changes_nothing(op: &SolidOp, preskinned: bool) -> bool {
         .is_some_and(|o| match preskinned {
             true => {
                 let moved = [graph::VERTEX_OFFSET, graph::VERTEX_NORMAL];
-                o.responses.is_empty() && o.outputs.keys().all(|k| moved.contains(&k.as_str()))
+                o.responses.is_empty()
+                    && !check::discards(&o)
+                    && o.outputs.keys().all(|k| moved.contains(&k.as_str()))
             }
             false => o.steps.is_empty() && o.outputs.is_empty() && o.responses.is_empty(),
         })
 }
 
 /// Whether a solid's material operator reads the opaque scene's copy (#431).
-pub(crate) fn reads_backdrop(op: &SolidOp) -> bool {
+pub fn reads_backdrop(op: &SolidOp) -> bool {
     module::operator_of(&op.id, &op.item)
         .and_then(|i| graph::read(&i).ok())
         .is_some_and(|o| module::backdrop_step(&o.steps).is_some())
@@ -417,24 +497,10 @@ pub(crate) fn light_hash(id: &str) -> u32 {
         .fold(interp::hash1(0), |h, b| interp::hash1(h ^ u32::from(b)))
 }
 
-/// Checks and compiles `op` into the renderer's solid pipeline: `scene` is scene3d.wgsl, `groups`
-/// the frame's, the lights' and ambient occlusion's layouts. Refused with the reason when the
-/// operator check refuses it, it reads a texture or storage (which land with the 3D frame's
-/// targets), or the device rejects its pipeline.
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn compile(
-    d: &deep_gpu::counted::Wgpu,
-    scene: &str,
-    groups: [&wgpu::BindGroupLayout; 4],
-    planted: &crate::Planted,
-    options: emit::Options,
-    samples: u32,
-    linear: wgpu::TextureFormat,
-    (op, bound): (&SolidOp, Option<&wgpu::Buffer>),
-) -> Result<MatOp, String> {
-    let programs = d.programs();
-    let d = &programs;
-    let forward_z = planted.forward_z;
+pub(crate) fn read(
+    op: &SolidOp,
+    flattening: check::Flattening,
+) -> Result<(check::Checked, Vec<TexIn>), String> {
     let item = module::operator_of(&op.id, &op.item).ok_or("not a gpu.material@1 item")?;
     let refused = |issues: Vec<graph::Issue>| {
         let first = issues
@@ -442,14 +508,16 @@ pub(crate) fn compile(
             .map_or(String::new(), |i| format!("{}: {}", i.code, i.message));
         format!("the operator check refuses it: {first}")
     };
+    let options = check::CheckOptions {
+        flattening,
+        ..check_options(op)
+    };
     let checked = graph::read(&item)
-        .and_then(|o| check::check_with(&o, check_options(op)))
+        .and_then(|o| check::check_with(&o, options))
         .map_err(refused)?;
     if checked.op.kind != graph::Kind::Material {
         return Err("not a material operator".into());
     }
-    // An image by its hash and the opaque scene's copy draw in 3D (#431); storage and other
-    // targets land with the 3D frame's targets.
     let texture_of = |from: &From| match from {
         From::Asset(sha) => Some(TexIn::Asset(sha.clone())),
         From::Layers(shas) => Some(TexIn::Layers(shas.clone())),
@@ -479,6 +547,28 @@ pub(crate) fn compile(
         .iter()
         .filter_map(|n| texture_of(&checked.op.inputs[n].from).map(|t| lobe_key(n, t)))
         .collect();
+    Ok((checked, textures))
+}
+
+/// Checks and compiles `op` into the renderer's solid pipeline: `scene` is scene3d.wgsl, `groups`
+/// the frame's, the lights' and ambient occlusion's layouts. Refused with the reason when the
+/// operator check refuses it, it reads a texture or storage (which land with the 3D frame's
+/// targets), or the device rejects its pipeline.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn compile(
+    d: &deep_gpu::counted::Wgpu,
+    scene: &str,
+    groups: [&wgpu::BindGroupLayout; 4],
+    planted: &crate::Planted,
+    options: emit::Options,
+    samples: u32,
+    linear: wgpu::TextureFormat,
+    (op, bound): (&SolidOp, Option<&wgpu::Buffer>),
+) -> Result<MatOp, String> {
+    let programs = d.programs();
+    let d = &programs;
+    let forward_z = planted.forward_z;
+    let (checked, textures) = read(op, planted.flattening)?;
     let [responds, moves] = flags(&checked);
     let moves = moves && bound.is_none();
     let arrays = &checked.storage_inputs;
@@ -548,7 +638,14 @@ pub(crate) fn compile(
         ),
         None => moved,
     };
-    let source = format!("{scene}\n{snippet}\n{answers}\n{ENTRY}\n{moved}");
+    let entries = match checked.op.outputs.contains_key(graph::DEPTH_OFFSET) {
+        true => OFFSET_ENTRIES,
+        false => ENTRIES,
+    };
+    let depth_max = checked.op.depth_max.unwrap_or(0.0) as f32;
+    let source = format!(
+        "{scene}\n{snippet}\n{answers}\nconst OP_DEPTH_MAX: f32 = {depth_max:?};\n{OVERLAY}\n{ENTRY}\n{entries}\n{moved}"
+    );
     let seen = match moves {
         true => wgpu::ShaderStages::VERTEX_FRAGMENT,
         false => wgpu::ShaderStages::FRAGMENT,
@@ -636,9 +733,8 @@ pub(crate) fn compile(
     );
     // As a see-through part (#431): its premultiplied color over what's behind, depth-tested
     // and writing no depth or object ID, as the renderer's blend parts draw.
-    let blend = crate::op_blend_pipeline(d, samples, linear, &module, &layout, forward_z, false);
-    let blend_late =
-        crate::op_blend_pipeline(d, samples, linear, &module, &layout, forward_z, true);
+    let blend = op_blend_pipeline(d, samples, linear, &module, &layout, forward_z, false);
+    let blend_late = op_blend_pipeline(d, samples, linear, &module, &layout, forward_z, true);
     let fade = crate::fade_pipelines(
         d,
         samples,
@@ -748,6 +844,7 @@ pub(crate) fn compile(
         layout: inputs_layout,
         buffer,
         sampler,
+        checked,
     })
 }
 

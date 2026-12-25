@@ -20,8 +20,11 @@ pub(super) fn project_page(
         sessions
             .iter()
             .find(|s| crate::list::project_id(s.project.as_deref()) == a.id)
-            .and_then(|s| s.project.clone())
-            .unwrap_or_else(|| a.id.clone())
+            .map_or_else(
+                || (a.id != crate::list::project_id(None)).then(|| a.id.clone()),
+                |s| s.project.clone(),
+            )
+            .unwrap_or_else(|| copy::text(crate::list::NO_PROJECT).to_owned())
     });
     let empty = empty_now();
     if project.is_none() && FOCUS_BOX.with(Cell::get) {

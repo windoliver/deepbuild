@@ -20,6 +20,7 @@ use deep_canvas_marks::atlas;
 use deep_canvas_scene3d::follow::posed;
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::pointer::{self, Ground, Ray};
+use deep_canvas_scene3d::road;
 use deep_canvas_scene3d::scene::{evaluate_with, placed_at, Labels, Scene};
 use serde_json::{json, Map, Value};
 
@@ -541,6 +542,7 @@ impl Hub<'_> {
         };
         let shown = self.shown_at(doc, &self.with_outputs(doc, &rev), t);
         let mut form = self.arranged(doc, &shown);
+        self.camera_of(panel, &form, t)?;
         if let Some(pose) = self.scopes.get(panel).map(|s| s.scope.pose()) {
             posed(&mut form, &pose);
         }
@@ -574,7 +576,9 @@ impl Hub<'_> {
                 .find(|(id, ..)| id == plate)
                 .map(|(.., m)| m)?,
         };
-        let (shape, centre) = (params.to_string(), [m[0][3], m[1][3], m[2][3]]);
+        let get = road::items_of(form);
+        let shape = road::meets::keyed(&get, plate, params);
+        let centre = [m[0][3], m[1][3], m[2][3]];
         let mut kept = PLATE
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -584,7 +588,7 @@ impl Hub<'_> {
         {
             return Some(heights.clone());
         }
-        let terrain = deep_canvas_scene3d::terrain::build(params, false).ok()?;
+        let terrain = deep_canvas_scene3d::terrain::of_item(&get, plate, params, None).ok()?;
         let heights = Arc::new(terrain.heights(centre));
         *kept = Some((shape, centre, heights.clone()));
         Some(heights)
@@ -594,7 +598,7 @@ impl Hub<'_> {
         let controls = self
             .forms
             .get(doc)
-            .map(control::controls)
+            .map(|form| control::controls(form))
             .unwrap_or_default();
         for c in &controls {
             if let On::Plate(plate) = &c.on {
@@ -697,7 +701,7 @@ impl Hub<'_> {
         let controls = self
             .forms
             .get(doc)
-            .map(control::controls)
+            .map(|form| control::controls(form))
             .unwrap_or_default();
         for e in track.iter_mut() {
             let k = kept

@@ -1,0 +1,22 @@
+{
+  "packages/hub/src/gate-runner.ts": [
+    {
+      "find": [
+        "    this.recent.add(run);"
+      ],
+      "wrong": [
+        "    this.records.set(run, record);",
+        "    this.recent.add(run);"
+      ]
+    },
+    {
+      "find": [
+        "    return (run ? this.records.get(run)?.output.stdout : undefined) ?? '';"
+      ],
+      "wrong": [
+        "    const output = run ? this.records.get(run)?.output : undefined;",
+        "    return output ? shownOf(output, this.o.plant) : '';"
+      ]
+    }
+  ]
+}

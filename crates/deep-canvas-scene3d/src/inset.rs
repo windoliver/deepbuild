@@ -728,8 +728,8 @@ pub(crate) fn evaluate(
                                 code: "ref_unresolved",
                                 path: format!("{path}/view/camera"),
                             })?;
-                        let s = texels.map(f64::from);
-                        crate::scene::camera(params, s, ctx.bounds, &format!("items/{c}/params"))?
+                        let path = format!("items/{c}/params");
+                        crate::leaves_out::camera(ctx.doc, params, texels, ctx.bounds, &path)?
                     };
                     window.maps = Some(window_maps(view_key(id), InsetMap::Map));
                     out.views.push(View {
@@ -785,6 +785,7 @@ fn centred(main: &Camera, at: &Affine3, size: [f64; 2], texels: [u32; 2]) -> Cam
         roll: [1.0, 0.0],
         near: main.near,
         far: main.far,
+        leaves_out: main.leaves_out.clone(),
     };
     let mut half = 1e-9f64;
     for [x, y] in [[-1.0, 1.0], [1.0, 1.0], [1.0, -1.0], [-1.0, -1.0]] {
