@@ -568,6 +568,26 @@ impl Curve {
         a0 + (a1 - a0) * f
     }
 
+    fn nodes_of(&self, span: usize) -> &[Node] {
+        let each = self.nodes.len() / self.spans.len();
+        &self.nodes[span * each..(span + 1) * each]
+    }
+
+    pub(crate) fn place(&self, s: f64) -> (usize, f64) {
+        self.locate(s)
+    }
+
+    pub(crate) fn on_span(&self, span: usize, t: f64) -> (V3, V3) {
+        let b = &self.spans[span];
+        (bezier(b, t), heading(b, t))
+    }
+
+    pub(crate) fn distance(&self, span: usize, t: f64) -> f64 {
+        let nodes = self.nodes_of(span);
+        let k = nodes.partition_point(|n| n.t <= t).max(1) - 1;
+        nodes[k].s + arc(&self.spans[span], nodes[k].t, t)
+    }
+
     /// The span and its parameter at arc length `s`: the span that starts there at a joint, the
     /// last one at the end, and in it a fixed two Newton steps from the table's guess.
     fn locate(&self, s: f64) -> (usize, f64) {
@@ -578,11 +598,11 @@ impl Curve {
             .saturating_sub(1)
             .min(self.spans.len() - 1);
         let span = &self.spans[k];
-        let nodes: Vec<&Node> = self.nodes.iter().filter(|n| n.span == k).collect();
+        let nodes = self.nodes_of(k);
         let j = nodes
             .partition_point(|n| n.s <= s)
             .clamp(1, nodes.len() - 1);
-        let (a, b) = (nodes[j - 1], nodes[j]);
+        let (a, b) = (&nodes[j - 1], &nodes[j]);
         // A fixed ten halvings of the table's interval, then two Newton steps from the guess.
         let (mut lo, mut hi) = (a.t, b.t);
         for _ in 0..10 {

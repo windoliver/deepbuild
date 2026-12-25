@@ -1,0 +1,14 @@
+{
+  "issue": 5991,
+  "criterion": "#5991.a2dcf189",
+  "verdict": "looks_right",
+  "who": "Claude (claude-opus-5-6), the owner's delegated taste call (AGENTS.md, Delivery: a taste criterion is delegated; the owner overrules by reopening #5991)",
+  "when": "2026-12-23",
+  "files": {
+    "junction.png": "5a3dd6145122505a11f0b84fbe01669ddf0851a8706c9b44bf470ee1cda9f3b4",
+    "cut.png": "021b04b4a87c7465057e9f102970312f6252bc60cd7d7cf1ded6213f4351bff0",
+    "fill.png": "4ea81f2047d2ac78dc82c1fcbaa5782728cf3833c3ba0d43d3f37bbd976a29bc",
+    "lap.apng": "8414203e6eb87d88013c5cd53b44d947ade43638b630b06ad5cd4544c7720bfb"
+  },
+  "note": "Junction: four streets close into one surface, the kerbs turn each corner on an arc and drop at the crossings. Cut and fill: the bank meets the road's edge all along both sides, with no gap, float or bury. Lap: for 40 s the car keeps to its lane wherever the fixed camera shows it, which leaves out the loop's two ends. Judged at full size and magnified where a fresh viewer, told nothing, doubted an edge. Left as they are: a kerb face turned from the scene's one sun is pure black, the car is a box without wheels, and the crest of the cut bank is slightly toothed at 1 m ground spacing."
+}
