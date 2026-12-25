@@ -526,3 +526,161 @@ pub(crate) fn judge(
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn put(b: &mut Vec<u8>, at: usize, bytes: &[u8]) {
+        if b.len() < at + bytes.len() {
+            b.resize(at + bytes.len(), 0);
+        }
+        b[at..at + bytes.len()].copy_from_slice(bytes);
+    }
+
+    fn table_bytes(needs: u32, offers: u32, len: Option<usize>) -> Vec<u8> {
+        let mut b = Vec::new();
+        put(&mut b, 0, b"LIFT");
+        put(&mut b, 4, &1u32.to_le_bytes());
+        put(&mut b, 8, &24f64.to_le_bytes());
+        put(&mut b, 40, &needs.to_le_bytes());
+        put(&mut b, 44, &1u32.to_le_bytes());
+        put(&mut b, 48, &offers.to_le_bytes());
+        let at = 64 + 24 * needs as usize + 144;
+        b.resize(len.unwrap_or(at + 80 * offers as usize), 0);
+        for o in 0..offers as usize {
+            let r = at + 80 * o;
+            if r + 32 <= b.len() {
+                put(&mut b, r + 8, &1u32.to_le_bytes());
+            }
+        }
+        b
+    }
+
+    fn graph_bytes(n: u32, links: &[(u32, u32)], len: Option<usize>) -> Vec<u8> {
+        let mut b = Vec::new();
+        put(&mut b, 0, b"NAVG");
+        put(&mut b, 4, &1u32.to_le_bytes());
+        put(&mut b, 64, &n.to_le_bytes());
+        put(&mut b, 68, &(links.len() as u32).to_le_bytes());
+        let at = 72 + 12 * n as usize;
+        b.resize(at, 0);
+        for (i, (a, c)) in links.iter().enumerate() {
+            put(&mut b, at + 16 * i, &a.to_le_bytes());
+            put(&mut b, at + 16 * i + 4, &c.to_le_bytes());
+            put(&mut b, at + 16 * i + 8, &1f32.to_le_bytes());
+        }
+        if let Some(l) = len {
+            b.resize(l, 0);
+        }
+        b
+    }
+
+    fn units_bytes(count: u32, records: usize) -> Vec<u8> {
+        let mut b = count.to_le_bytes().to_vec();
+        b.resize(8 + 144 * records, 0);
+        b
+    }
+
+    fn life(table: Vec<u8>, graph: Vec<u8>, units: Vec<u8>) -> Life {
+        Life {
+            table,
+            graph,
+            units,
+            state: None,
+        }
+    }
+
+    #[test]
+    fn reach_passes_a_whole_level_whose_home_reaches_the_offer() {
+        let l = life(
+            table_bytes(1, 1, None),
+            graph_bytes(1, &[], None),
+            units_bytes(1, 1),
+        );
+        assert_eq!(reach(&l).unwrap()["verdict"], "PASS");
+    }
+
+    #[test]
+    fn reach_refuses_a_table_with_no_needs() {
+        let l = life(
+            table_bytes(0, 1, None),
+            graph_bytes(1, &[], None),
+            units_bytes(1, 1),
+        );
+        assert!(reach(&l).is_err(), "{:?}", reach(&l));
+    }
+
+    #[test]
+    fn reach_refuses_a_table_shorter_than_its_offers_or_past_the_layout_caps() {
+        for t in [
+            table_bytes(1, 2, Some(64 + 24 + 144 + 80)),
+            table_bytes(1, 1025, None),
+            table_bytes(17, 1, None),
+        ] {
+            let l = life(t, graph_bytes(1, &[], None), units_bytes(1, 1));
+            assert!(reach(&l).is_err(), "{:?}", reach(&l));
+        }
+    }
+
+    #[test]
+    fn reach_refuses_a_units_block_shorter_than_its_count_or_over_256() {
+        for u in [units_bytes(2, 1), units_bytes(257, 257)] {
+            let l = life(table_bytes(1, 1, None), graph_bytes(1, &[], None), u);
+            assert!(reach(&l).is_err(), "{:?}", reach(&l));
+        }
+    }
+
+    #[test]
+    fn reach_refuses_a_graph_shorter_than_its_nodes_or_links() {
+        for g in [
+            graph_bytes(100, &[], Some(72)),
+            graph_bytes(1, &[(0, 0), (0, 0)], Some(72 + 12 + 16)),
+        ] {
+            let l = life(table_bytes(1, 1, None), g, units_bytes(1, 1));
+            assert!(reach(&l).is_err(), "{:?}", reach(&l));
+        }
+    }
+
+    #[test]
+    fn apart_is_refused_a_table_with_no_offers() {
+        assert!(table(&table_bytes(1, 0, None)).is_err());
+    }
+
+    fn state_bytes(units: u32, len: usize, need: f64) -> Vec<u8> {
+        let mut m = Vec::new();
+        put(&mut m, 0, b"LIFS");
+        put(&mut m, 8, &units.to_le_bytes());
+        put(&mut m, 12, &1u32.to_le_bytes());
+        put(&mut m, 20, &60u32.to_le_bytes());
+        for u in 0..units as usize {
+            put(&mut m, S_HEAD + S_UNIT * u + F_NEEDS, &need.to_le_bytes());
+        }
+        m.resize(len, 0);
+        m
+    }
+
+    #[test]
+    fn a_state_is_read_only_when_every_unit_is_in_memory_and_every_need_a_number() {
+        assert!(seen(&state_bytes(2, S_HEAD + 2 * S_UNIT, 50.0), 0).valid);
+        assert!(!seen(&state_bytes(2, S_HEAD + S_UNIT, 50.0), 0).valid);
+        assert!(!seen(&state_bytes(2, S_HEAD + 2 * S_UNIT, f64::NAN), 0).valid);
+    }
+
+    #[test]
+    fn bound_blocks_runs_shorter_than_its_window() {
+        let s = seen(&state_bytes(1, S_HEAD + S_UNIT, 5.0), 0);
+        let mut b = Bound::new(&json!({"below": 20, "for": 1}), 24.0);
+        b.start();
+        for k in 0..10 {
+            b.see(0, k, &s);
+        }
+        assert_eq!(b.result(1)["verdict"], "BLOCKED");
+        let mut b = Bound::new(&json!({"below": 20, "for": 1}), 24.0);
+        b.start();
+        for k in 0..61 {
+            b.see(0, k, &s);
+        }
+        assert_eq!(b.result(1)["verdict"], "FAIL");
+    }
+}
