@@ -289,6 +289,22 @@ const FILES: &[(&str, &[u8])] = &[
         include_bytes!("../../gallery/logic_22_dig.wasm"),
     ),
     (
+        "logic_23_bell.json",
+        include_bytes!("../../gallery/logic_23_bell.json"),
+    ),
+    (
+        "logic_23_bell.wat",
+        include_bytes!("../../gallery/logic_23_bell.wat"),
+    ),
+    (
+        "logic_23_bell.wasm",
+        include_bytes!("../../gallery/logic_23_bell.wasm"),
+    ),
+    (
+        "logic_23_bell.stg",
+        include_bytes!("../../gallery/logic_23_bell.stg"),
+    ),
+    (
         "marks2d_01_paddle.json",
         include_bytes!("../../gallery/marks2d_01_paddle.json"),
     ),

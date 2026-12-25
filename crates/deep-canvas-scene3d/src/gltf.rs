@@ -5,6 +5,7 @@
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use serde_json::{json, Value};
 
@@ -292,18 +293,17 @@ pub fn mesh(bytes: &[u8], node: &Value) -> Result<Mesh, Fault> {
                 else {
                     return Err(bad("a level without indices or error"));
                 };
-                let idx: Vec<u32> = index_rows(&doc, bin, &ext, acc as usize)?
-                    .into_iter()
-                    .map(|r| base + r)
-                    .collect();
-                if !idx.len().is_multiple_of(3)
-                    || idx.iter().any(|i| (*i - base) as usize >= positions.len())
+                let rows: Vec<u32> = index_rows(&doc, bin, &ext, acc as usize)?;
+                if !rows.len().is_multiple_of(3)
+                    || rows.iter().any(|r| *r as usize >= positions.len())
                 {
                     return Err(bad("a level's index past its positions"));
                 }
+                let rows = crate::folds::laid_flat(&positions, &normals, &indices, rows);
+                let idx = rows.into_iter().map(|r| base + r);
                 match m.lods.get_mut(k) {
                     Some(l) => l.0.extend(idx),
-                    None => m.lods.push((idx, error)),
+                    None => m.lods.push((idx.collect(), error)),
                 }
             }
         }
@@ -764,7 +764,7 @@ pub struct Node {
 
 pub struct Primitive {
     pub index: usize,
-    pub mesh: Mesh,
+    pub mesh: Arc<Mesh>,
     pub material: Option<usize>,
     pub variants: Vec<(usize, Vec<usize>)>,
 }
@@ -1348,7 +1348,46 @@ fn primitive(
             m.attributes.insert((*name).to_string(), channel);
         }
     }
+    for (name, lanes, i) in own_attributes(doc, prim) {
+        let rows = accessor_in(doc, bin, ext, i, lanes)?;
+        if rows.len() != count {
+            return Err(bad(&format!("{name} that doesn't match its positions")));
+        }
+        for k in 0..lanes {
+            let lane = rows.iter().map(|r| r.get(k).copied().unwrap_or(0.0));
+            m.attributes
+                .insert(attribute_lane(&name, lanes, k), lane.collect());
+        }
+    }
     Ok(m)
+}
+
+pub fn own_attributes(doc: &Value, prim: &Value) -> Vec<(String, usize, usize)> {
+    if probe::planted("drops_app_attributes") {
+        return Vec::new();
+    }
+    let listed = prim.get("attributes").and_then(Value::as_object);
+    let lanes = |i: u64| match doc.pointer(&format!("/accessors/{i}/type"))?.as_str()? {
+        "SCALAR" => Some(1),
+        "VEC2" => Some(2),
+        "VEC3" => Some(3),
+        "VEC4" => Some(4),
+        _ => None,
+    };
+    (listed.into_iter().flatten())
+        .filter(|(name, _)| name.starts_with('_'))
+        .filter_map(|(name, i)| {
+            let i = i.as_u64()?;
+            Some((name.clone(), lanes(i)?, i as usize))
+        })
+        .collect()
+}
+
+pub fn attribute_lane(name: &str, lanes: usize, k: usize) -> String {
+    match lanes {
+        1 => name.to_string(),
+        _ => format!("{name}.{}", ["x", "y", "z", "w"][k.min(3)]),
+    }
 }
 
 #[cfg(test)]

@@ -205,6 +205,25 @@ describe.skipIf(!linux)('a run through the supervisor on Linux', () => {
     }
   }, 60_000);
 
+  test('making a folder that leads to the one the grant writes says it exists and nothing is refused, and one beside it is refused and recorded (#6021)', async () => {
+    const dir = tempDir();
+    const [out, beside] = ['out', 'beside'].map((n) => { mkdirSync(join(dir, n)); return join(dir, n); }) as [string, string];
+    const record = await openRecord({ path: join(dir, 'ledger.db'), now: Date.now });
+    const asks = await openAsks({ record, now: Date.now, deliver: () => undefined });
+    const sup = await openSupervisor({ record, asks, now: Date.now, settings: { asks: { unblock: { deadline_ms: 86_400_000 } } } });
+    try {
+      await sup.start({ run: 'run:MKDIR', argv: ['/bin/sh', '-c', `mkdir ${dir} 2> ${out}/leading; mkdir ${beside} 2> ${out}/beside; mkdir ${out}/new`], cwd: dir, grant: { write: [out] } });
+      const exit = await sup.wait('run:MKDIR');
+      const denied = ((await record.read({ after: 0, limit: 10_000 })) as Event[]).filter((e) => e.kind === 'sandbox.denied').map((e) => (e.data as { operation: string; target: string }).target);
+      expect({ code: exit.code, made: existsSync(join(out, 'new')), leading: readFileSync(join(out, 'leading'), 'utf8'), beside: readFileSync(join(out, 'beside'), 'utf8'), denied }).toEqual({
+        code: 0, made: true, leading: expect.stringContaining('File exists'), beside: expect.stringContaining('Permission denied'), denied: [beside],
+      });
+    } finally {
+      await sup.close();
+      await record.close();
+    }
+  }, 60_000);
+
   test('a run writes its checkout but not the agents\' hook and MCP files in it, and each refusal names the file', async () => {
     const dir = tempDir();
     const checkout = join(dir, 'checkout');

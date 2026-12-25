@@ -45,6 +45,7 @@ fn folds_flat(doc: &Value, read: &Book) -> Result<(), Value> {
         overlaps_only: false,
         assemblies_at_rest: false,
         support: None,
+        planted: None,
     });
     if run.issues.is_empty() && run.refused.is_empty() && run.not_run.is_empty() {
         return Ok(());

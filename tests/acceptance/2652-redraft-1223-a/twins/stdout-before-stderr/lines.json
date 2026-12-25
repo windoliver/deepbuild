@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/shown-output.ts": [
+    {
+      "find": [
+        "  const parts = [o.stderr, o.stdout].filter((t) => t.trim());"
+      ],
+      "wrong": [
+        "  const parts = [o.stdout, o.stderr].filter((t) => t.trim());"
+      ]
+    }
+  ]
+}

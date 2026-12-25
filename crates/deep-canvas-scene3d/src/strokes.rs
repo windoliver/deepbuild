@@ -467,12 +467,7 @@ pub fn targets(
 pub fn lay(scene: &Scene, s: &Strokes, place: &Camera) -> Vec<Dab> {
     let cam = &scene.camera;
     let [w, h] = cam.size;
-    let solids: Vec<&Solid> = scene
-        .layers
-        .iter()
-        .flat_map(|l| &l.solids)
-        .filter(|s| !s.cast_only && s.alpha > 0.0)
-        .collect();
+    let solids: Vec<&Solid> = scene.drawn_solids().filter(|s| s.alpha > 0.0).collect();
     let per_layer = s.density / f64::from(s.layers);
     let mut out = Vec::new();
     for (own, solid) in solids.iter().enumerate() {

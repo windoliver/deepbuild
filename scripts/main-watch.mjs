@@ -20,7 +20,7 @@
 // settled.json there: the acceptance suites of closed issues that were clean in its last 10 runs, which affected.mjs
 // leaves to this job (#3064).
 import { spawnSync } from 'node:child_process';
-import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { homedir, loadavg, tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -33,6 +33,7 @@ const REPEATS = 3;
 const LANES = ['unit', 'lint'];
 const ATTEMPT_HOURS = 4;
 const SETTLED_RUNS = 10;
+const TARGET_LIMIT = 100e9;
 
 const git = (cwd, ...args) => {
   const run = spawnSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 2 ** 28 });
@@ -107,6 +108,50 @@ function prepare() {
   }
 }
 
+function trimTarget() {
+  const target = join(tree, 'target');
+  if (!existsSync(target)) return;
+  const size = (path) => {
+    const du = spawnSync('du', ['-sk', path], { encoding: 'utf8' });
+    const kib = Number(du.stdout?.split(/\s/)[0]);
+    return du.stdout && Number.isFinite(kib) ? kib * 1024 : null;
+  };
+  const gb = (bytes) => `${(bytes / 1e9).toFixed(1)} GB`;
+  try {
+    const used = size(target);
+    if (used === null) return say(`NOTE main-watch: target/ at ${target} couldn't be measured with du, so it stays as it is`);
+    if (used <= TARGET_LIMIT) return;
+    const real = realpathSync(target);
+    const lsof = spawnSync('lsof', ['-n', '-P', '-F', 'n'], { encoding: 'utf8', maxBuffer: 2 ** 30 });
+    if (lsof.error || lsof.status === null || !lsof.stdout) return say(`NOTE main-watch: target/ at ${target} is ${gb(used)}, over ${gb(TARGET_LIMIT)}, but lsof couldn't list the open files, so it stays as it is`);
+    const open = new Set(lsof.stdout.split('\n').filter((line) => line.startsWith(`n${real}/`)).map((line) => line.slice(1)));
+    const above = new Set([...open].flatMap((path) => path.slice(real.length + 1).split('/').slice(0, -1).map((_, k, parts) => join(real, ...parts.slice(0, k + 1)))));
+    let removed = 0, failed = 0;
+    const clear = (dir) => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const path = join(dir, entry.name);
+        try {
+          if (!open.has(path) && !above.has(path)) rmSync(path, { recursive: true, force: true });
+          else if (entry.isDirectory() && !entry.isSymbolicLink()) {
+            clear(path);
+            if (!open.has(path) && !readdirSync(path).length) rmdirSync(path);
+            continue;
+          } else continue;
+          removed++;
+        } catch {
+          failed++;
+        }
+      }
+    };
+    clear(real);
+    const left = size(target);
+    const kept = [...open].map((path) => path.slice(real.length + 1));
+    say(`CLEARED main-watch: target/ at ${target} was ${gb(used)}, over ${gb(TARGET_LIMIT)}; removed ${removed} entries of it before the lanes, leaving ${left === null ? 'a size du couldn\'t read' : gb(left)}${kept.length ? `; kept ${kept.length} a running process has open: ${kept.slice(0, 5).join(', ')}${kept.length > 5 ? ', …' : ''}` : ''}${failed ? `; ${failed} couldn't be removed` : ''}`);
+  } catch (error) {
+    say(`NOTE main-watch: target/ at ${target} wasn't cleared: ${error.message}`);
+  }
+}
+
 // Runs `lanes` (names in checks, or lane objects) of the checkout's own lanes.mjs through its runLanes, in a child so
 // each commit's module loads fresh, and reads the evidence record each lane wrote. A lint lane's failures are its
 // findings, read as affected.mjs reads them when the checkout can load it.
@@ -127,7 +172,7 @@ console.log = (...parts) => {
   if (current) outputs[current] = (outputs[current] ?? '') + line + '\\n';
   print(...parts);
 };
-const status = mod.runLanes(lanes, { cwd });
+const status = mod.runLanes(lanes, { cwd, timedWait: 5 });
 console.log = print;
 const read = (name) => { try { return JSON.parse(readFileSync(join(homedir(), '.deepbuild', 'lanes', tree + '-' + name.replace(/\\W+/g, '-') + '.json'), 'utf8')); } catch { return null; } };
 let lintFindings;
@@ -468,6 +513,7 @@ function run() {
     if (landings < LANDINGS && hours < HOURS) return say(`main-watch: not due: ${landings} of ${LANDINGS} landings since ${short(state.last.head)}, ${hours.toFixed(1)} of ${HOURS} hours`);
   }
   say(`RUN main-watch: the ${LANES.join(' and ')} lanes on main at ${short(head)}`);
+  trimTarget();
   const { failing, listed, unproven, stale, excused, tests } = runAt(head, undefined, true);
   state.last = { head, at: Date.now() };
   writeSettled(state, head, tests);
@@ -545,7 +591,10 @@ function status() {
 }
 
 const command = process.argv[2];
-if (command === 'tick') tick();
+if (command === 'tick') {
+  process.env.CARGO_INCREMENTAL = '0';
+  tick();
+}
 else if (command === 'status') status();
 else {
   console.log('usage: node scripts/main-watch.mjs tick|status');

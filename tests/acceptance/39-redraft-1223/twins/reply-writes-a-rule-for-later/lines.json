@@ -1,0 +1,13 @@
+{
+  "packages/adapters/src/shipped.ts": [
+    {
+      "find": [
+        "    const reply: PermissionRequestOutput = { hookSpecificOutput: { hookEventName: 'PermissionRequest', decision } };"
+      ],
+      "wrong": [
+        "    const updatedPermissions = [{ type: 'addRules', behavior: decision.behavior, destination: 'session' }];",
+        "    const reply: PermissionRequestOutput = { hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { ...decision, updatedPermissions } } };"
+      ]
+    }
+  ]
+}

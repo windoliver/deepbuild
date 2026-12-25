@@ -65,6 +65,7 @@ pub(crate) const WORLD: &str = "world";
 pub struct Bound<'a> {
     pub course: Option<crate::driver::Course>,
     pub path: Option<crate::pilot::Path>,
+    pub rides: crate::walker::Rides,
     pub worlds: Option<&'a mut dyn crate::driver::Worlds>,
 }
 
@@ -156,6 +157,8 @@ pub fn piece_of(form: &Value) -> Option<Value> {
         "controls": form.get("controls").cloned().unwrap_or(json!({})),
         "items": items,
     });
+    crate::race::parts(form, &mut piece);
+    crate::roads::parts(form, &mut piece);
     let reads = world_reads(form);
     if !reads.is_empty() {
         piece["world_reads"] = json!(reads);
@@ -204,7 +207,9 @@ pub fn piece_of(form: &Value) -> Option<Value> {
 /// #182: each character reading a document's worlds declare as outputs, `<world ID>.<body
 /// ID>.<read>` (grounded, sliding or crouched), which a logic item may read; the host steps the
 /// worlds and records each one's values on the track.
-pub const VEHICLE_READS: [&str; 3] = ["pos", "yaw", "speed"];
+pub const VEHICLE_READS: [&str; 5] = ["pos", "yaw", "speed", "engine_speed", "gear"];
+
+pub const WING_READS: [&str; 3] = ["lift", "drag", "alpha"];
 
 pub fn world_reads(form: &Value) -> Vec<String> {
     form.get("worlds")
@@ -219,10 +224,15 @@ pub fn world_reads(form: &Value) -> Vec<String> {
                 .filter_map(move |(_, o)| {
                     let read = o.get("read")?.as_str()?;
                     let from = o.get("from")?.as_str()?;
-                    let vehicle =
-                        doc.pointer(&format!("/bodies/{from}/kind")) == Some(&json!("vehicle"));
-                    (matches!(read, "grounded" | "sliding" | "crouched")
-                        || (vehicle && VEHICLE_READS.contains(&read)))
+                    let kind = doc.pointer(&format!("/bodies/{from}/kind"));
+                    let vehicle = kind == Some(&json!("vehicle"));
+                    let character = kind == Some(&json!("character"));
+                    let force = doc.pointer(&format!("/forces/{from}/kind"));
+                    let wing = force.is_some_and(|k| k == "wing" || k.get("wing").is_some());
+                    (matches!(read, "grounded" | "sliding" | "crouched" | "seated")
+                        || (vehicle && VEHICLE_READS.contains(&read))
+                        || (character && matches!(read, "pos" | "yaw"))
+                        || (wing && WING_READS.contains(&read)))
                     .then(|| format!("{w}.{from}.{read}"))
                 })
         })
@@ -298,17 +308,108 @@ pub(crate) fn full(hashes: &Map<String, Value>, ids: &[String]) -> String {
     sha_hex(&b)
 }
 
-pub(crate) fn worlds_to(
+fn output_columns(form: &Value) -> Map<String, Value> {
+    let remaps = form.get("time_remaps").and_then(Value::as_object);
+    let rates: Vec<&Value> = (remaps.into_iter().flatten())
+        .filter_map(|(_, r)| r.pointer("/map/logic/rate"))
+        .collect();
+    let mut out = Map::new();
+    let items = form.get("items").and_then(Value::as_object);
+    for (id, item) in items.into_iter().flatten() {
+        let hz = item.pointer("/params/step_rate");
+        let hz = hz.map_or(Some(60.0), Value::as_f64);
+        let step = hz.and_then(|hz| deep_canvas::time::step_length(hz).ok());
+        let writes = item.pointer("/params/writes").and_then(Value::as_object);
+        let (Some(step), Some(writes), true) = (step, writes, item["kind"] == "logic@1") else {
+            continue;
+        };
+        for (name, w) in writes {
+            let form = format!("{id}.{name}");
+            if !rates.iter().any(|r| **r == form) {
+                let count = w.get("count").cloned().unwrap_or(json!(1));
+                let linear = w["interpolate"] == "linear";
+                let column = json!({"type": w["type"], "count": count, "every": step, "linear": linear, "steps": []});
+                out.insert(form, column);
+            }
+        }
+    }
+    out
+}
+
+pub fn with_outputs_unwritten(form: &Value) -> Value {
+    let mut form = form.clone();
+    let columns = output_columns(&form);
+    if let Some(fields) = form.as_object_mut() {
+        let arrays = fields.entry("arrays").or_insert_with(|| json!({}));
+        if let Some(arrays) = arrays.as_object_mut() {
+            arrays.extend(columns);
+        }
+    }
+    form
+}
+
+const TURNS_MOST: usize = 64;
+
+pub fn worlds_to(
     w: &mut dyn crate::driver::Worlds,
     world: &mut World,
     t: i64,
     fired: &[Value],
 ) -> Result<(), Value> {
-    for (name, t, value) in w.step_to(t, fired)? {
-        let seq = world.track.get(&name).map_or(0, Vec::len) as u32;
+    let piece = world.piece.clone();
+    let read = w.outputs_read();
+    let (forms, arrays): (Vec<&String>, Vec<(usize, &str)>) = (read.iter())
+        .filter_map(|form| {
+            let (id, name) = form.rsplit_once('.')?;
+            let i = piece.items.iter().position(|i| i.id == id)?;
+            Some((form, (i, name)))
+        })
+        .unzip();
+    if forms.is_empty() {
+        let given = w.step_to(t, fired)?;
+        return give(world, given).map(|_| ());
+    }
+    let mut ran = world.ahead(t, &arrays)?;
+    let (mut fired, mut had_news) = (fired, false);
+    for _ in 0..TURNS_MOST {
+        let outputs: Vec<(String, Vec<Value>)> = (forms.iter().copied().cloned())
+            .zip(ran.iter().cloned())
+            .collect();
+        w.write_outputs(t, &outputs)?;
+        let given = w.step_to(t, std::mem::take(&mut fired))?;
+        let read_at_t =
+            |(_, at, v): &(String, i64, Given)| *at < t || matches!(v, Given::Record(_));
+        let news = given.iter().any(read_at_t);
+        let before = give(world, given)?;
+        if !news && !had_news {
+            return Ok(());
+        }
+        let again = world.ahead(t, &arrays)?;
+        if again == ran {
+            return Ok(());
+        }
+        for (name, len) in before {
+            world.track.entry(name).or_default().truncate(len);
+        }
+        w.step_back()?;
+        (ran, had_news) = (again, news);
+    }
+    let what =
+        "the logic moves a body by what the body does in the same step, so the two never agree";
+    Err(json!({"ok": false, "code": "physics_refused", "t": t, "outputs": forms, "what": what}))
+}
+
+fn give(
+    world: &mut World,
+    given: Vec<(String, i64, Given)>,
+) -> Result<BTreeMap<String, usize>, Value> {
+    let mut before = BTreeMap::new();
+    for (name, t, value) in given {
+        let len = world.track.get(&name).map_or(0, Vec::len);
+        before.entry(name.clone()).or_insert(len);
         world.append(Entry {
             t,
-            seq,
+            seq: len as u32,
             control: name,
             value,
             writer: WORLD.into(),
@@ -317,7 +418,7 @@ pub(crate) fn worlds_to(
             arrived: 0,
         })?;
     }
-    Ok(())
+    Ok(before)
 }
 
 pub(crate) fn fired_at(rec: &Record, items: &[crate::piece::Item], k: i64) -> Vec<Value> {
@@ -792,7 +893,7 @@ pub fn play_bound(
                 call.get("play"),
                 &piece,
                 seed,
-                plants.walker,
+                (&bound.rides, plants.walker),
             )
         })
         .transpose()?
@@ -1013,6 +1114,7 @@ pub fn play_bound(
     let mut changes: Vec<(Vec<Value>, Option<Value>)> = vec![(Vec::new(), None); watched.len()];
     let mut fuel: Vec<Vec<i64>> = vec![Vec::new(); own.len()];
     let mut step_times = Vec::new();
+    let mut legs: Vec<(i64, Value)> = Vec::new();
     let mut frames = Vec::new();
     // Each play's serial and value as the bot's last step left them: 0 before its first.
     let mut serials = vec![0.0; plays.len()];
@@ -1115,6 +1217,10 @@ pub fn play_bound(
             let mut acts = Vec::new();
             if let Some(w) = space_walker.as_mut().filter(|_| k + 1 < until) {
                 acts.extend(w.act(k, &world, iface));
+                let leg = w.leg();
+                if legs.last().is_none_or(|(_, l)| *l != leg) {
+                    legs.push((k, leg));
+                }
             }
             if let Some(f) = fighter.as_mut().filter(|_| k + 1 < until) {
                 acts.extend(f.act(k, &world, iface));
@@ -1123,6 +1229,9 @@ pub fn play_bound(
                 acts.extend(r.act(k, &mut world, iface));
             }
             let mut held = Vec::new();
+            if let Some(w) = space_walker.as_mut() {
+                held.append(&mut w.held);
+            }
             if let Some(d) = driver.as_mut().filter(|_| k + 1 < until) {
                 held.extend(d.act(&world, iface));
             }
@@ -1351,6 +1460,15 @@ pub fn play_bound(
         .collect();
     let nodes = roamer.map(|r| json!({"nodes": r.nodes}));
     let copies = jumper.map(|j| j.copies());
+    let legs: Vec<Value> = legs
+        .into_iter()
+        .map(|(k, mut leg)| {
+            if let Some(o) = leg.as_object_mut() {
+                o.insert("step".into(), json!(k));
+            }
+            leg
+        })
+        .collect();
     let mut reply = json!({
         "ok": true,
         "roamer": nodes,
@@ -1374,6 +1492,9 @@ pub fn play_bound(
     });
     if let Some(c) = copies {
         reply["copies"] = c;
+    }
+    if !legs.is_empty() {
+        reply["legs"] = json!(legs);
     }
     Ok(reply)
 }

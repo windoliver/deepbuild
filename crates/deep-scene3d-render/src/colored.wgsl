@@ -43,7 +43,7 @@ fn transmittance(in: MeshOut) -> vec3<f32> {
     if (in.flags & MAPS) != 0u && has_map(0u) {
         base = base * textureSampleLevel(map_base, sampler_base, map_uv(0u, in.uv), 0.0);
     }
-    let k = in.op.w >> 16u;
+    let k = (in.op.w >> 10u) & 1023u;
     var through = 0.0;
     if k != 0u {
         through = lobe_table[k - 1u].v[3].x;
@@ -55,6 +55,7 @@ fn transmittance(in: MeshOut) -> vec3<f32> {
 
 @vertex
 fn colored_vs(
+    @builtin(vertex_index) vi: u32,
     @location(0) p: vec3<f32>,
     @location(1) n: vec4<f32>,
     @location(2) r0: vec4<f32>,
@@ -81,7 +82,7 @@ fn colored_vs(
 fn colored_out(in: MeshOut, front: bool, light_filter: vec3<f32>) -> vec4<f32> {
     if (front == ((in.flags & MIRRORED) != 0u) && (in.flags & DOUBLE_SIDED) == 0u)
         || ((in.flags & CUT) != 0u && cut_hides(in.world))
-        || !band_keeps(vec2<u32>(in.pos.xy), in.pick, in.mask.x) {
+        || !band_keeps(vec2<u32>(in.pos.xy), in.mask.x) {
         discard;
     }
     var f = clamp(light_filter, vec3<f32>(0.0), vec3<f32>(1.0));
@@ -96,6 +97,9 @@ fn colored_out(in: MeshOut, front: bool, light_filter: vec3<f32>) -> vec4<f32> {
 
 @fragment
 fn colored_fs(in: MeshOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+    if cut_out(in, in.emission.w) {
+        discard;
+    }
     return colored_out(in, front, vec3<f32>(1.0));
 }
 
@@ -118,19 +122,21 @@ fn tint_tap(i: u32, t: Tap) -> vec3<f32> {
     return sum;
 }
 
-fn sun_tint(world: vec3<f32>, n: vec3<f32>, curved: bool) -> vec3<f32> {
+fn sun_tint(place: vec3<f32>, n: vec3<f32>, curved: bool) -> vec3<f32> {
     if !colored_planted(COLORED) {
         return vec3<f32>(1.0);
     }
-    let d = dot(world - lights.view.xyz, lights.forward.xyz);
+    let d = dot(place - lights.view.xyz, lights.forward.xyz);
     for (var i = 0u; i < lights.count.w; i++) {
-        if d <= lights.splits[i] {
+        if cascade_holds(i, d, place) {
             let c = clamp(dot(n, frame.light.xyz), 0.05, 1.0);
             let slope = min(sqrt(1.0 - c * c) / c, 4.0);
             let toward = frame.light.xyz * (1.0 + 1.5 * slope);
-            let p = world + select(toward, n * 1.5, curved) * lights.texels[i];
+            let world = off_facet(place, frame.light.xyz, curved);
+            let drawn_n = facet_normal(place, n, frame.light.xyz, curved);
+            let p = world + select(toward, drawn_n * 1.5, curved) * lights.texels[i];
             let t = cascade_tap(i, p);
-            if !inside_map(t) {
+            if !inside_cascade(t) {
                 return vec3<f32>(1.0);
             }
             return tint_tap(i, t);
@@ -145,9 +151,9 @@ fn shaft_tint(p: vec3<f32>) -> vec3<f32> {
     }
     let d = dot(p - lights.view.xyz, lights.forward.xyz);
     for (var i = 0u; i < lights.count.w; i++) {
-        if d <= lights.splits[i] {
+        if cascade_holds(i, d, p) {
             let t = cascade_tap(i, p);
-            if !inside_map(t) {
+            if !inside_cascade(t) {
                 return vec3<f32>(1.0);
             }
             return tint_tap(i, t);

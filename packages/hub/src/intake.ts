@@ -23,6 +23,7 @@ import type { Delivery } from '@deepbuild/asks';
 import { briefOf, cardOf, headingOf, heldWords, linksOf, pageOf, pageText, repoLink, WORDS, type Brief, type Cost, type Held } from '@deepbuild/briefs';
 import { ulid } from '@deepbuild/record';
 import { bubblewrap, jobObjectWith, seatbelt, whatWindowsNeeds } from '@deepbuild/supervisor';
+import { authEnv } from './forge-port.js';
 import type { IntakeDeps, IntakeService } from './intake-port.js';
 import { rootOf } from './paths.js';
 import { forgeFetch } from '@deepbuild/github';
@@ -132,7 +133,7 @@ export class Intake implements IntakeService {
   async say(words: string, files: readonly string[], sent?: string): Promise<Obj> {
     const text = words.trim();
     if (!text) return { unread: 'Say what you want done, in your own words.' };
-    if (repoLink(text)) return { unread: 'That link is a code project on a forge. Starting from one is not built yet (#1341); add words that say what you want done.' };
+    if (repoLink(text)) return { unread: 'That link is a code project on a forge. Starting from one is not built yet: add words that say what you want done.' };
     const asked = sent === undefined ? undefined : (await this.folds()).get(sent);
     if (asked) return this.again(asked);
     const read: Snapshot[] = [];
@@ -434,7 +435,7 @@ export class Intake implements IntakeService {
     await git(made.folder, ['add', 'brief.md']);
     await git(made.folder, ['commit', '-q', '-m', 'The brief']);
     await git(made.folder, ['remote', 'add', 'origin', made.clone!]);
-    await git(made.folder, ['push', '-q', 'origin', 'main'], token ? { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'http.extraHeader', GIT_CONFIG_VALUE_0: `Authorization: Bearer ${token}` } : {});
+    await git(made.folder, ['push', '-q', 'origin', 'main'], authEnv(token));
   }
   private async issue(repo: string, title: string, criteria: string[], blocked_by: number[]): Promise<number> {
     const body = [...criteria.map((c) => `- [ ] ${c}`), ...(blocked_by.length ? ['', '### Depends on', ...blocked_by.map((n) => `- #${n}`)] : [])].join('\n');
@@ -663,8 +664,8 @@ export class Intake implements IntakeService {
   private async hold(f: Fold, i: number, h: Held): Promise<void> {
     const step = { does: heldWords(h), changes: ['outside DeepBuild: money, a booking or a message'], undo: null, public: true, cost: h.usd };
     const ask = await this.o.asks().raise(YOU, 'brief.held', {
-      kind: 'authority', may_answer: 'trusted_path', question: `${heldWords(h)}. It's due now for "${f.heading}". Your yes to its brief didn't cover it, so nothing is bought, booked, posted or sent until you say so here; you pay or send it yourself.`,
-      options: [{ id: 'allow', label: 'Go ahead', decision: 'allow' }, { id: 'deny', label: 'Not now', decision: 'deny' }],
+      kind: 'authority', may_answer: 'trusted_path', question: `${heldWords(h)}. It's due now for "${f.heading}", and your yes to its brief didn't cover it. DeepBuild never pays, books or sends it: you do.`,
+      options: [{ id: 'allow', label: "I'll do it", decision: 'allow' }, { id: 'deny', label: 'Skip it', decision: 'deny' }],
       recommended: null, deadline: this.o.now() + 7 * DAY, fallback: 'you', default: 'deny', provisional: false, owner: 'you',
       key: sha256(`held:${f.key}:${i}`), pinned_to: { kind: 'evidence', ref: f.key },
     }, { steps: [step], diff: sha256(`held:${f.key}:${i}`) });

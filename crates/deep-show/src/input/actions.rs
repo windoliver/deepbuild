@@ -1,4 +1,5 @@
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use deep_canvas::scope::Event;
 use deep_canvas_input::actions::{self, Device, Live, Wrote};
@@ -413,6 +414,15 @@ impl Hub<'_> {
     }
 
     pub(crate) fn prompted(&self, doc: &str, form: &Value, t: i64) -> Option<Value> {
+        let prompts = self.prompts_at(doc, form, t);
+        (!prompts.is_empty()).then(|| {
+            let mut out = form.clone();
+            actions::write_prompts(&mut out, &prompts);
+            out
+        })
+    }
+
+    pub(crate) fn prompts_at(&self, doc: &str, form: &Value, t: i64) -> Vec<(String, String)> {
         let devices = self.devices_of(doc);
         let of = |control: &str| -> Vec<(i64, Device)> {
             let written = devices.iter().filter(|(_, c, _)| c == control);
@@ -420,7 +430,7 @@ impl Hub<'_> {
                 .map(|(at, _, device)| (*at, device.clone()))
                 .collect()
         };
-        actions::prompted(form, t, &self.scenario.keys.layout, &of)
+        actions::prompts_at(form, t, &self.scenario.keys.layout, &of)
     }
 
     fn prompt_texts_at(&mut self, doc: &str, track: &[Value], t: i64) -> Map<String, Value> {
@@ -452,7 +462,8 @@ impl Hub<'_> {
         if let Err(issue) = self.inline_occurrences(&mut baked, track) {
             return blocked(issue.to_json());
         }
-        let kept = self.put_form(doc, baked.clone());
+        let baked = Arc::new(baked);
+        let kept = self.put_form(doc, Arc::clone(&baked));
         let layout = self.scenario.keys.layout.clone();
         let devices = self.devices_of(doc).to_vec();
         let of = |control: &str| -> Vec<(i64, Device)> {

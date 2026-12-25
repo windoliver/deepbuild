@@ -22,4 +22,5 @@ pub struct Options {
     pub nearest_half: bool,
     pub voronoi_trig_hash: bool,
     pub windowed: bool,
+    pub uniform_scale: bool,
 }

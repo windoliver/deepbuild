@@ -34,6 +34,23 @@ pub const PLANTED: &[&str] = &[
     CAMERA_TWINS[1],
     CAMERA_TWINS[2],
     CAMERA_TWINS[3],
+    SCENE2D_TWINS[0],
+    SCENE2D_TWINS[1],
+    SCENE2D_TWINS[2],
+    SCENE2D_TWINS[3],
+    SCENE2D_TWINS[4],
+    SCENE2D_TWINS[5],
+    SCENE2D_TWINS[6],
+];
+
+const SCENE2D_TWINS: [&str; 7] = [
+    "scene2d_angle_as_written",
+    "scene2d_top_left_at_position",
+    "scene2d_expand_dropped",
+    "scene2d_full_rect_fixed",
+    "scene2d_timer_target_removed",
+    "scene2d_mainloop_target_removed",
+    "scene2d_alias_dropped",
 ];
 
 const SCENE_M: &str = "deepbuild/scene_m";
@@ -65,6 +82,12 @@ const RANGE_AS_RADIUS: &str = "attenuation_radius_in_source_radius";
 /// `manifest` (pack `id`, its recipes inlined) rewritten as the twin `planted` names, when it is
 /// familiar@1's: each recipe's lets of those names given the wrong program's expressions.
 pub fn twin(planted: &str, id: &str, manifest: &mut Value) {
+    if SCENE2D_TWINS.contains(&planted) {
+        if id == SCENE_M && manifest["version"] == "1.3.0" {
+            scene2d_twin(planted, manifest);
+        }
+        return;
+    }
     if CAMERA_TWINS.contains(&planted) {
         if id == SCENE_M {
             camera_twin(planted, manifest);
@@ -318,6 +341,74 @@ fn spot_cone_twin(planted: &str, manifest: &mut Value) {
                 .unwrap_or("")
                 .replace("rad(outer)", "rad(OuterConeAngle)");
             *lm = Value::String(raw);
+        }
+    }
+}
+
+fn scene2d_twin(planted: &str, manifest: &mut Value) {
+    let lets: &[(&str, &str)] = match planted {
+        "scene2d_angle_as_written" => &[("turn", "rotation")],
+        "scene2d_top_left_at_position" => &[("x0", "offset[0]"), ("y0", "offset[1]")],
+        "scene2d_expand_dropped" => &[("wide", "held_w"), ("tall", "held_h")],
+        "scene2d_full_rect_fixed" => &[
+            ("bw", "anchor == 1 ? 1280 : size[0]"),
+            ("bh", "anchor == 1 ? 720 : size[1]"),
+            ("placed", "flow"),
+            ("kept", "start"),
+        ],
+        _ => &[],
+    };
+    for recipe in manifest["recipes"]
+        .as_object_mut()
+        .into_iter()
+        .flat_map(|r| r.values_mut())
+    {
+        for (name, expr) in lets {
+            if let Some(v) = recipe.get_mut("let").and_then(|l| l.get_mut(*name)) {
+                *v = json!(expr);
+            }
+        }
+    }
+    let opened: &[&str] = match planted {
+        "scene2d_expand_dropped" => &["size_flags_horizontal", "size_flags_vertical"],
+        "scene2d_top_left_at_position" => &["centered"],
+        _ => &[],
+    };
+    let params = manifest
+        .pointer_mut("/census/params")
+        .and_then(Value::as_array_mut);
+    for row in params.into_iter().flatten() {
+        if row["param"].as_str().is_some_and(|p| opened.contains(&p)) {
+            if let Some(r) = row.as_object_mut() {
+                r.insert("state".into(), json!("open"));
+                r.remove("target");
+            }
+        }
+    }
+    let word = match planted {
+        "scene2d_timer_target_removed" => "Timer",
+        "scene2d_mainloop_target_removed" => "MainLoop",
+        "scene2d_alias_dropped" => "GridContainer",
+        _ => return,
+    };
+    if planted == "scene2d_alias_dropped" {
+        if let Some(aliases) = manifest["aliases"].as_object_mut() {
+            aliases.shift_remove(word);
+        }
+    }
+    for table in ["names", "params"] {
+        let rows = manifest["census"][table].as_array_mut();
+        for row in rows.into_iter().flatten().filter(|r| r["name"] == word) {
+            if planted == "scene2d_alias_dropped" {
+                if let Some(r) = row.as_object_mut() {
+                    r.insert("state".into(), json!("open"));
+                    r.remove("target");
+                }
+            } else if table == "names" {
+                if let Some(r) = row.as_object_mut() {
+                    r.remove("target");
+                }
+            }
         }
     }
 }

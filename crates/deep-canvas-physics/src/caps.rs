@@ -71,7 +71,7 @@ impl Sweep {
 /// bodies, a character controller, (#251) a vehicle controller, (#2241) belts, a contact
 /// material's `tangent_speed`, (#2310) articulations, the joints of one tree placed from their
 /// own coordinates, (#1931) each closed force law by name, and (#4292) a stall motor's line.
-pub const CLAIMS: [&str; 13] = [
+pub const CLAIMS: [&str; 14] = [
     "ccd",
     "soft_bodies",
     "character_controller",
@@ -85,6 +85,7 @@ pub const CLAIMS: [&str; 13] = [
     "breakables",
     "swing_cones",
     "stall_motors",
+    "wing",
 ];
 
 const RAPIER3D_RATE_MISSES: &[(&str, u32, &str)] = &[
@@ -113,6 +114,8 @@ const RAPIER3D_RATE_MISSES: &[(&str, u32, &str)] = &[
     ("spin_long_axis", 480, "0.17% fast"),
     ("curl", 60, "6.7% wide of its radius"),
     ("float", 60, "1.18 m below its launch height"),
+    ("tyre_four_wheel_lock", 240, "2.14° off its velocity"),
+    ("tyre_four_wheel_lock", 480, "2.26° off its velocity"),
 ];
 
 /// Rapier 0.36.1 in 3D, as the design pins it.
@@ -153,6 +156,7 @@ pub const RAPIER3D: Caps = Caps {
         "Static friction doesn't hold a block on a 30° slope at 60 Hz: at rest it slides 19.3 m in 5 s and 6.8 m in 3 s, and launched down it it travels 18.8% past its answer (friction_static_rest, friction_static_slope_30, friction_static_launch).",
         "A body spun about its long axis turns 0.17% fast at 480 Hz, past the kit's 0.1% (spin_long_axis).",
         "A ball spun 2,880°/s turns at most about 45° a step at 60 Hz, so spin_lift's curl circles 6.7% wide of its radius and its float drops 1.18 m in 2 s, past the kit's 1% and 1 cm (curl, float).",
+        "A car whose brake locks all four tyred wheels at once turns 2.14° off its velocity at 240 Hz and 2.26° at 480 Hz, past the kit's 2° (tyre_four_wheel_lock).",
     ],
     rate_misses: RAPIER3D_RATE_MISSES,
     claims: &CLAIMS,

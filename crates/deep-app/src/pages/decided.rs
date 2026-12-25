@@ -17,6 +17,10 @@ pub(super) fn decided_page(now: u64, chrome: &chrome::Chrome) -> Div {
     }
     content.children(settled.into_iter().map(|settled| {
         let outcome = crate::codes::outcome(settled.outcome, settled.outcome);
+        let outcome = match &settled.answer {
+            Some(answer) => copy::fill("views.decided_as", &[&outcome, answer]),
+            None => outcome,
+        };
         let when = settled
             .at
             .map(|at| states::moment(at, now))

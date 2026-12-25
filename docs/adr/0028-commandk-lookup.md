@@ -7,7 +7,7 @@ Status: accepted (#2024). The design says what ⌘K and `deep open` take and fin
 - **A session is one hit, by its hooks' row.** `packages/reading/src/lookup.ts`, `sessionsWhere`. The archive files a transcript under the session's letters and digits (`transcript.archived` names `session:<letters>`), which the record keeps as a row of its own beside the one the session's hooks made under its ID. The two read as one session: the hooks' row, which holds its agent, repo and list row, with the later `last_seen` of the two.
 - **A session ID or a branch is read only from text written in their characters.** `ID_OR_BRANCH`. A word in any other script is a word, never a prefix of every session's ID.
 - **An ID's prefix counts from 8 letters and digits.** `SHORTEST_ID_PREFIX`. A SHA's prefix of 7 is hex as an ID is, so a shorter ID prefix would name sessions a SHA was pasted for.
-- **A pull request is tied by the core's reading and by its landing.** `references`. `Opened pull request <url>` (`session.reading`, #83), read as `StopJudging.prOf` reads it, and `landing.made`'s `pr`, `issue` and `repo`, through its claim's session.
+- **A pull request is tied by the core's reading and by its landing.** `references`. `Opened pull request <url>` (`session.reading`, #83), read as `StopJudging.prOf` reads it, and `landing.made`'s `pr`, `issue` and `repo`, through the session that made the commit it landed, else its claim's: a landing judges as a session of its own, which has no page to open.
 
 ## What words find
 

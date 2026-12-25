@@ -373,13 +373,11 @@ impl Hub<'_> {
             return;
         };
         let all = containers(&doc);
-        let arrays = self
-            .panel_doc(panel)
-            .and_then(|d| self.forms.get(&d)?.get("arrays").cloned());
+        let form = self.panel_doc(panel).and_then(|d| self.forms.get(&d));
         let now = self.now;
         if let Some(s) = self.scopes.get_mut(panel) {
             let t = s.scope.time().unwrap_or(now);
-            s.ui.sync(&all, arrays.as_ref(), t);
+            s.ui.sync(&all, form.and_then(|form| form.get("arrays")), t);
         }
     }
 

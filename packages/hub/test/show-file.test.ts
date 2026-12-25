@@ -1,8 +1,9 @@
 import { execFileSync } from 'node:child_process';
-import { symlinkSync, truncateSync, writeFileSync } from 'node:fs';
+import { readFileSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, expect, it } from 'vitest';
-import { McpProcess, agentWorld, callTool, cleanup, errorOf, initialize, valueOf, type World } from '../../../tests/acceptance/26/helpers.ts';
+import { McpProcess, agentWorld, callTool, cleanup, errorOf, initialize, rootOf, valueOf, type World } from '../../../tests/acceptance/26/helpers.ts';
+import { client } from './hub.js';
 
 afterAll(cleanup, 30_000);
 
@@ -54,3 +55,30 @@ it('deep_show refuses a file missing, outside the working folder, linked out of 
   const loose = errorOf(await callTool(unbound, 'deep_show', { doc: null, file: 'piece.json', include: ['issues'] }, 60_000), 'deep_show of piece.json bound to no session');
   expect([loose.code, loose.path]).toEqual(['unbound', '/params/arguments/file']);
 }, 180_000);
+
+it('a file whose JSON breaks off names where, and a refused first draft goes in again, corrected, under the document it was given', async () => {
+  const w = await agentWorld({ prompt: 'Show me a board.' });
+  writeFileSync(join(w.wt.path, 'broken.json'), '{"format": 1,,}');
+  const broken = errorOf(await stampedShow(w, { doc: null, file: 'broken.json', include: ['issues'] }), 'deep_show of broken.json');
+  expect(JSON.stringify(broken)).toMatch(/position 13/);
+  const draft = JSON.parse(board(60)) as { items: { bar: { params: Record<string, unknown> } } };
+  delete draft.items.bar.params.box;
+  const refused = (await stampedShow(w, { doc: null, document: JSON.stringify(draft), include: ['issues'] })).value ?? {};
+  expect(refused, JSON.stringify(refused)).toMatchObject({ outcome: 'refused', doc: expect.any(String) });
+  const fixed = valueOf(await stampedShow(w, { doc: refused.doc, document: board(60), include: ['issues'] }), 'deep_show of the corrected draft');
+  expect(fixed.outcome, JSON.stringify(fixed)).toBe('presented');
+  expect(fixed.doc ?? refused.doc, 'the document it was given').toBe(refused.doc);
+}, 120_000);
+
+it('an agent whose piece the app can\'t draw hears so once, with the app\'s reason', async () => {
+  const w = await agentWorld({ prompt: 'Show me a board.' });
+  const shown = valueOf(await stampedShow(w, { doc: null, document: board(60), include: ['issues'] }), 'deep_show of a board');
+  const app = await client(w.hub.socket, readFileSync(join(rootOf(w.home), 'app', 'hub.token'), 'utf8').trim(), 'app');
+  const reason = 'no picture of it is in the store';
+  const heardAfterRefusing = async (layer: string) => {
+    await app('canvas.drawn', { refused: [{ doc: shown.doc, rev: shown.rev, layer, reason }] });
+    return JSON.stringify(await w.agent.hook(w.hub, w.session, 'UserPromptSubmit', { prompt: 'And now?' }));
+  };
+  expect(await heardAfterRefusing('one')).toContain(reason);
+  expect(await heardAfterRefusing('two'), 'its next layer refused for the same reason').not.toContain(reason);
+}, 120_000);

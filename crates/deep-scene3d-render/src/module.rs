@@ -1,7 +1,7 @@
 //! The GPU-layer adapter and its declared pass costs. Public entry remains the crate root.
 
 use crate::{
-    ao, clouds, colored, cull, dof, fill, hdr, history, inset, local, local_tone, lock,
+    ao, clouds, colored, cull, dof, fill, hdr, held_items, history, inset, local, local_tone, lock,
     read_texture, texture2d, After, Planted, Post, Renderer, CASCADE_PASSES, CULL_PASS, FLARE_PASS,
     GEOMETRY_PASS, LABEL_PASS, MIRROR_PASS, MSAA, OUTLINE_PASS, OUTPUT_PASS, SHADOW_PASS,
     SHARPEN_PASS, UPSCALE_PASS, WATER_PASS,
@@ -121,6 +121,8 @@ pub struct Counts {
     /// `light_response.range`).
     pub light_response_range: Vec<(String, f64)>,
     pub offset_clamped: Vec<(String, f64)>,
+    pub normal_invalid: Vec<(String, String, u32, f64)>,
+    pub vertex_steps: Vec<crate::skins::StepsRow>,
     /// The key sun's cascades drawn this frame, by index; a cached one isn't (#422).
     pub cascades_drawn: Vec<u32>,
     pub key_shadow_draws: u32,
@@ -152,6 +154,8 @@ pub struct Counts {
     /// #290: each item whose hidden view this frame draws, in the order they draw: one depth
     /// pass and one blended draw each.
     pub hidden_views: Vec<String>,
+    pub held_clears: Vec<String>,
+    pub held: Vec<held_items::Draw>,
     pub skinning: Vec<crate::skins::Row>,
     pub skinning_gpu_ms: f64,
     pub palette_bytes: u64,
@@ -422,7 +426,9 @@ impl RenderModule for Module3 {
         let mut s = lock(&self.shared);
         let planted = s.planted;
         if !planted.builds_on_first_frame {
-            s.renderer = Some(Renderer::sampled(device, planted, s.samples, s.linear));
+            let mut renderer = Renderer::sampled(device, planted, s.samples, s.linear);
+            renderer.compile_whole(device);
+            s.renderer = Some(renderer);
         }
         Ok(())
     }
@@ -595,6 +601,17 @@ impl Module3 {
                 ns_per_px: 0.5,
                 determinism: Determinism::SameMachine,
             },
+            Pass {
+                name: crate::path::PASS.into(),
+                place: "geometry",
+                order: 0,
+                reads: vec!["depth"],
+                writes: vec!["linear"],
+                keeps: Vec::new(),
+                resolution: Resolution::Full,
+                ns_per_px: 0.0,
+                determinism: Determinism::SameMachine,
+            },
             // #465: the mirror's view and its picture, drawn only while a frame has a mirror.
             Pass {
                 name: MIRROR_PASS.into(),
@@ -678,13 +695,24 @@ impl Module3 {
             // #468: depth of field, after geometry and before bloom, only while a frame has one.
             Pass {
                 name: dof::DOF_PASS.into(),
-                place: "effects",
-                order: 0,
+                place: "geometry",
+                order: 6,
                 reads: vec!["linear", "depth"],
                 writes: vec!["linear"],
                 keeps: Vec::new(),
                 resolution: Resolution::Full,
                 ns_per_px: passes::DOF.ns_per_px as f32,
+                determinism: Determinism::SameMachine,
+            },
+            Pass {
+                name: held_items::HELD_PASS.into(),
+                place: "geometry",
+                order: 7,
+                reads: vec!["linear", "depth", "cascades", "local_maps", "tints"],
+                writes: vec!["linear", "ids", "depth"],
+                keeps: vec![read_back("depth")],
+                resolution: Resolution::Full,
+                ns_per_px: passes::HELD.ns_per_px as f32,
                 determinism: Determinism::SameMachine,
             },
             // #465: the flare, after the effects' bloom, drawn only while a frame has one.

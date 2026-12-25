@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use deep_canvas_scene3d::scene::{Layer3, Scene, Solid};
+use deep_canvas_scene3d::scene::{Layer3, Motion, Scene, Solid};
 
 /// A solid the derived scene holds others in place of: where it stood among its layer's solids,
 /// the solid as given, and how many solids the derived layer holds there.
@@ -27,8 +27,10 @@ pub(crate) struct Kept {
     /// The shadow maps' side the levels were chosen at (0 for the dry scene).
     pub side: u32,
     edits: Edits,
-    /// The given scene's own levels' sources (#506), which a resolve may have set.
+    /// The given scene's own levels' sources (#506) and travels, which a resolve may have set.
     sources: Option<Arc<Vec<Layer3>>>,
+    motion: Option<Arc<Motion>>,
+    velocity: Option<Arc<Motion>>,
 }
 
 /// The edits that make `derived` from `given` by replacing each solid `edited` names with the
@@ -81,6 +83,8 @@ impl Kept {
     pub fn new(given: &Scene, scene: Scene, side: u32, edits: Edits) -> Kept {
         Kept {
             sources: given.sources.clone(),
+            motion: given.motion.clone(),
+            velocity: given.velocity.clone(),
             scene,
             side,
             edits,
@@ -91,6 +95,8 @@ impl Kept {
     pub fn holds(&self, given: &Scene) -> bool {
         if !same_but_layers(given, &self.scene)
             || !arc(&given.sources, &self.sources)
+            || !arc(&given.motion, &self.motion)
+            || !arc(&given.velocity, &self.velocity)
             || given.layers.len() != self.scene.layers.len()
         {
             return false;
@@ -229,13 +235,14 @@ fn same_layer_but_solids(a: &Layer3, b: &Layer3) -> bool {
         && *hidden == b.hidden
 }
 
-/// Every field but the layers and their sources, which the caller reads.
+/// Every field but the layers, their sources and their travels, which the caller reads.
 fn same_but_layers(a: &Scene, b: &Scene) -> bool {
     let Scene {
         size,
         camera,
         ground,
         layers: _,
+        held,
         overlays,
         sun,
         lights,
@@ -243,8 +250,8 @@ fn same_but_layers(a: &Scene, b: &Scene) -> bool {
         others,
         curves,
         pages,
-        motion,
-        velocity,
+        motion: _,
+        velocity: _,
         readouts,
         readout_lines,
         texels,
@@ -291,6 +298,7 @@ fn same_but_layers(a: &Scene, b: &Scene) -> bool {
         && *camera == b.camera
         && *jitter == b.jitter
         && *ground == b.ground
+        && *held == b.held
         && *overlays == b.overlays
         && *sun == b.sun
         && *lights == b.lights
@@ -298,8 +306,6 @@ fn same_but_layers(a: &Scene, b: &Scene) -> bool {
         && *others == b.others
         && *curves == b.curves
         && *pages == b.pages
-        && arc(motion, &b.motion)
-        && arc(velocity, &b.velocity)
         && *readouts == b.readouts
         && *readout_lines == b.readout_lines
         && arcs(texels, &b.texels)

@@ -2,10 +2,14 @@ const HAIR_OVER_BASE: bool = false;
 const HAIR_STEPS: u32 = 64u;
 
 fn hair_on(k: u32) -> bool {
-    return k != 0u && !op_lobes_on && lobe(k, 7u).z < 0.0;
+    return k != 0u && !op_lobes_on && lobe(k, 7u).z == -1.0;
 }
 
 fn fiber_or_lobes(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, s: Surface, a2: f32, dfg_v: vec2<f32>) -> vec3<f32> {
+    if slabs_on(s.k) {
+        let b = slab_lobes(n, v, l, s, a2, 0.0);
+        return (b.diffuse + b.spec) * max(dot(n, l), 0.0);
+    }
     if !hair_on(s.k) {
         return extra_lobes(n, v, l, s, a2, dfg_v);
     }

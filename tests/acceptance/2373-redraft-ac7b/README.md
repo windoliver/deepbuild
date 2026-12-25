@@ -58,15 +58,20 @@ there with the printed hashes under `screenshots`.
 
 ## Twins (`twins.json`, line form)
 
-Each edits `packages/jobs/meshgen` and replaces its `deepbuild.json` digest line with `packageDigest` of the package as
-the twin leaves it (computed under Node 24 from `packages/extension-host/src/digest.ts`).
+Each edits one line of one file under `packages/jobs/meshgen/tool/` and nothing else: no twin finds the `digest` line of
+`packages/jobs/meshgen/deepbuild.json`, whose value changes with every change to the package (#5623). The twin still
+installs because 125's `openWorld` installs a copy of the package whose manifest it restamps with `packageDigest` of
+the copy as the checkout holds it, so the installer's digest check sees the twin's own bytes.
 
-- `snap-block-top-left`: each block takes its top left pixel's color. The recorded result's snapped frame differs from
-  the one the call was made on in 263 pixels, so the call isn't on this run's pictures: `INCONCLUSIVE`, the test fails.
-- `grid-refusal-dropped`: the support floor is 0, so the refused result is snapped and stored: the test fails where
-  the second run must be refused.
-- `drawing-unsnapped`: the job answers the provider's frame as delivered; the 1,024 px frame of 300 colors fails
-  `pixel.grid`, the first run isn't done, and the test fails there.
+- `snap-block-top-left` (`pixel.mjs`): each block takes its top left pixel's color. The recorded result's snapped
+  frame differs from the one the call was made on in 263 pixels, so the call isn't on this run's pictures:
+  `INCONCLUSIVE`, the test fails.
+- `grid-refusal-dropped` (`pixel.mjs`): the snap's `pixel.no_grid` branch is never taken, so the refused result
+  (support 0.718) is snapped and stored as a 64 × 64 frame that passes `pixel.grid`: the test fails where the second
+  run must be refused.
+- `drawing-unsnapped` (`hosted.mjs`): the job never calls its snap and answers the provider's frame as delivered; the
+  1,024 px frame of 300 colors fails `pixel.grid` (`pixel.off_palette`), the first run isn't done, and the test fails
+  there.
 
 ## What this suite does not prove
 

@@ -96,10 +96,10 @@ export async function build(input: BuildInput, ctx: CheckContext): Promise<Check
   };
 
   const freshEditorData = async (): Promise<void> => {
-    const docs = join(unpacked, ENGINE.docsCache.path);
+    const docs = join(unpacked, ENGINE.docsCache);
     await rm(join(unpacked, ENGINE.editorData), { recursive: true, force: true });
     await mkdir(dirname(docs), { recursive: true });
-    await writeFile(docs, Buffer.from(ENGINE.docsCache.base64, 'base64'));
+    await writeFile(docs, Buffer.from(pin.docsCache, 'base64'));
   };
 
   try {

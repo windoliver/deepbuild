@@ -4,14 +4,18 @@
 //! shading, which gives each triangle its own three vertices and normal; and the polygon
 //! triangulation the prisms, caps and plans share. Everything is f64 through the ops module.
 
+use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
+use deep_canvas::geometry_shape::{weld, weld_distance};
 use deep_canvas::ops::sqrt;
 use deep_canvas::schedule::{canonical, Canonical};
 use serde_json::{json, Value};
 
 pub type V3 = [f64; 3];
 pub type V2 = [f64; 2];
+
+const FLAW: f64 = 0.002;
 
 /// What a builder returns: `positions`, `normals` and `indices` (triangle t is
 /// `indices[3t..3t + 3]`, counter-clockwise from outside), each triangle's `faces` entry (two
@@ -52,6 +56,7 @@ pub struct Mesh {
     pub lods: Vec<(Vec<u32>, f64)>,
     /// The extent the levels' errors are fractions of, in the mesh's own m.
     pub lod_extent: f64,
+    pub rounded_as: Option<crate::rounding::RoundedAs>,
     /// Named per-face values, one per triangle (a face's triangles share one).
     pub face_attributes: BTreeMap<String, Vec<f64>>,
     /// The typed attributes kept by element (#1781): every one but a float attribute on points
@@ -72,6 +77,8 @@ pub struct Mesh {
     pub cycle: Option<std::sync::Arc<crate::cycle::Frames>>,
 }
 
+impl Eq for Mesh {}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Chunk {
     pub item: std::sync::Arc<str>,
@@ -80,6 +87,7 @@ pub struct Chunk {
     pub caps: [u32; 2],
     pub revision: u64,
     pub bounds: [V3; 2],
+    pub whole: bool,
 }
 
 /// What a mesh-edge line draws.
@@ -772,6 +780,82 @@ impl Mesh {
             self.closed.insert(format!("solid.{k}"), (tris, genus));
         }
     }
+}
+
+pub fn encloses(piece: &Mesh, item: &[&Mesh]) -> bool {
+    let is_part = piece.chunk.as_ref().is_some_and(|c| !c.whole);
+    is_part || closes(&[piece]) || {
+        let open = item.iter().copied().filter(|m| !closes(&[m]));
+        closes(&open.collect::<Vec<&Mesh>>())
+    }
+}
+
+fn closes(pieces: &[&Mesh]) -> bool {
+    let points: Vec<V3> = (pieces.iter().flat_map(|m| m.positions.iter().copied())).collect();
+    let (at, first) = weld(&points, weld_distance(&points));
+    let place = |v: u32| points[first[v as usize] as usize];
+    let mut faces: Vec<[u32; 3]> = Vec::new();
+    let mut before = 0;
+    for m in pieces {
+        let corners = m.indices.as_chunks::<3>().0.iter();
+        faces.extend(corners.map(|t| t.map(|i| at[before + i as usize])));
+        before += m.positions.len();
+    }
+    let (mut net, mut gross, mut area) = (0.0, 0.0, 0.0);
+    for t in &faces {
+        let [a, b, c] = t.map(place);
+        let volume = dot(a, cross(b, c)) / 6.0;
+        net += volume;
+        gross += volume.abs();
+        area += length(cross(sub(b, a), sub(c, a))) / 2.0;
+    }
+    net.abs() > 1e-9 * gross && opening(&open_edges(&faces), place) <= FLAW * area
+}
+
+fn opening(edges: &BTreeMap<(u32, u32), i64>, place: impl Fn(u32) -> V3) -> f64 {
+    let mut onward: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
+    for (&(a, b), &n) in edges {
+        let (from, to) = if n > 0 { (a, b) } else { (b, a) };
+        let ways = onward.entry(from).or_default();
+        ways.resize(ways.len() + n.unsigned_abs() as usize, to);
+    }
+    let mut area = 0.0;
+    for start in onward.keys().copied().collect::<Vec<u32>>() {
+        let (mut walked, mut at) = (Vec::new(), start);
+        while let Some(to) = onward.get_mut(&at).and_then(Vec::pop) {
+            walked.push(at);
+            at = to;
+            if let Some(k) = walked.iter().rposition(|v| *v == at) {
+                area += spanned(walked.split_off(k).into_iter().map(&place).collect());
+            }
+        }
+    }
+    area
+}
+
+fn spanned(rim: Vec<V3>) -> f64 {
+    let sum = rim.iter().copied().fold([0.0; 3], add);
+    let middle = scale(sum, 1.0 / rim.len() as f64);
+    let beside = rim.iter().cycle().skip(1);
+    (rim.iter().zip(beside))
+        .map(|(a, b)| length(cross(sub(*a, middle), sub(*b, middle))) / 2.0)
+        .sum()
+}
+
+pub fn open_edges(triangles: &[[u32; 3]]) -> BTreeMap<(u32, u32), i64> {
+    let mut balance: BTreeMap<(u32, u32), i64> = BTreeMap::new();
+    for t in triangles {
+        for k in 0..3 {
+            let (a, b) = (t[k], t[(k + 1) % 3]);
+            match a.cmp(&b) {
+                Ordering::Less => *balance.entry((a, b)).or_default() += 1,
+                Ordering::Greater => *balance.entry((b, a)).or_default() -= 1,
+                Ordering::Equal => {}
+            }
+        }
+    }
+    balance.retain(|_, n| *n != 0);
+    balance
 }
 
 /// Each of `n` keys' number among the distinct keys, in order of first appearance, found through

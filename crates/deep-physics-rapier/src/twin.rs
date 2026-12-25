@@ -57,6 +57,10 @@ pub enum Twin {
     LeaveOnce,
     CheckpointWithoutStandsOn,
     CarryTangential,
+    BoardStaysInWorld,
+    LeaveFirstExit,
+    SeatedMoves,
+    CheckpointWithoutSeated,
     FlatOnRapier3d,
     WindNoiseFromSin,
     InertiaIgnored,
@@ -96,4 +100,6 @@ pub enum Twin {
     SlopeByInertia,
     Kit(planted::Kit),
     Breaks(breakable::Plant),
+    Wing(deep_canvas_physics::wing::Planted),
+    FlyThroughWalls,
 }

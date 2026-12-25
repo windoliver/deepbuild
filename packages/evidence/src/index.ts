@@ -10,7 +10,7 @@ import { detect, missingEnd, type MediaType } from './intake.js';
 import { Records } from './records.js';
 import type { Evidence, LayerKey, License, Origin, Redaction, ShareVia, Step, Stored } from './stored.js';
 import { scrubList, scrubPrefix, scrubReach, type Run } from './scrub.js';
-export { scrubText, patternMatches, scrubValues, scrubPrefix } from './scrubbing.js';
+export { scrubText, patternMatches, scrubValues, scrubPrefix, startScrubber } from './scrubbing.js';
 export { helperBuilt, UNSCRUBBED } from './helper.js';
 // The digest and its worker load with the first joined copy that needs a resumable hash, not with every store.
 import type { DigestState } from './digest.js';

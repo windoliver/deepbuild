@@ -31,6 +31,8 @@ test-seam = []
 # `test-spike` (#385) adds `--spike-record <file>`, the Vello GPU spike record a run reads instead of
 # the shipped one; no shipped build has it.
 test-spike = []
+without-edge-filter = ["deep-scene3d-render/without-edge-filter"]
+without-indirect-history = ["deep-scene3d-render/without-indirect-history"]
 
 [dependencies]
 # Issue #4394: the font folder's reader, set before main for this crate's binaries.
@@ -38,6 +40,7 @@ deep-fonts = { path = "../deep-fonts" }
 deep-gpu = { path = "../deep-gpu" }
 deep-oracle = { path = "../deep-oracle" }
 deep-canvas = { path = "../deep-canvas" }
+deep-canvas-loop = { path = "../deep-canvas-loop" }
 deep-module-catalog = { path = "../deep-module-catalog", default-features = false, features = ["gpu-layer-live", "gpu-layer-pack"] }
 deep-canvas-drawn = { path = "../deep-canvas-drawn" }
 deep-canvas-geo = { path = "../deep-canvas-geo" }
@@ -50,6 +53,7 @@ deep-canvas-vector = { path = "../deep-canvas-vector" }
 # headless Vello CPU (deep-marks-render's `layer`), and name the seams' backends that fed a record.
 deep-marks-render = { path = "../deep-marks-render" }
 deep-canvas-seams = { path = "../deep-canvas-seams" }
+deep-threads = { path = "../deep-threads" }
 deep-canvas-scene3d = { path = "../deep-canvas-scene3d" }
 deep-canvas-test-modules = { path = "../deep-canvas-test-modules", optional = true }
 deep-scene3d-render = { path = "../deep-scene3d-render" }

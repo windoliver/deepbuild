@@ -540,6 +540,9 @@ impl Hub<'_> {
         // session state (Control), never to the scope's view.
         let doc_id = self.panel_doc(panel);
         if let (Event::Control { control, value }, Some(id)) = (event, doc_id.as_deref()) {
+            if scope::resets(&doc["controls"][control.as_str()]) {
+                return self.reset_view(panel, serial);
+            }
             if doc
                 .get("controls")
                 .and_then(|c| c.get(control.as_str()))
@@ -604,6 +607,9 @@ impl Hub<'_> {
             if let (true, Some((c, spec)), Some("toggle" | "press")) =
                 (matches!(key.as_str(), "Enter" | "Return"), control, kind)
             {
+                if scope::resets(spec) {
+                    return self.reset_view(panel, serial);
+                }
                 let value = self.pressed_value(id, c, spec);
                 return match self.enter(id, c, value, now, serial) {
                     Ok(entry) => json!({"serial": serial, "state": self.state(panel), "picks": 0,
@@ -611,6 +617,9 @@ impl Hub<'_> {
                     Err(e) => e,
                 };
             }
+        }
+        if let Some(reply) = self.reset_key(panel, event, g.action.up, serial) {
+            return reply;
         }
         if let Some(reply) = (self.goto_key(panel, event, serial)).filter(|_| !g.action.up) {
             return reply;
@@ -685,6 +694,13 @@ impl Hub<'_> {
         // #535: a press meets the mark set rows the panel's document draws now, each a target
         // `<set>#<key>` with its box, stacked over its set.
         let mut doc = doc;
+        let aims = matches!(event, Event::Down { .. } | Event::Key { .. });
+        if let Some(id) = doc_id.as_deref().filter(|_| aims) {
+            let shown = self.camera_time(panel, g.frame.unwrap_or(self.now));
+            if let Err(e) = self.shot_camera(panel, id, shown) {
+                return e;
+            }
+        }
         if matches!(event, Event::Down { .. }) {
             let drawn = self
                 .panel_doc(panel)
@@ -695,11 +711,6 @@ impl Hub<'_> {
                 .and_then(|s| s.scope.time())
                 .or(g.frame)
                 .unwrap_or(self.now);
-            if let Some(id) = doc_id.as_deref().filter(|_| g.frame.is_some()) {
-                if let Err(e) = self.shot_camera(panel, id, t) {
-                    return e;
-                }
-            }
             let quads =
                 self.scenario.module_planted.as_deref() == Some(crate::spatial::HIT_READS_QUADS);
             if let Some(id) = doc_id.as_deref() {
@@ -817,9 +828,10 @@ impl Hub<'_> {
         }
         // A renderer of its own, so the frames' renderer keeps only what they decoded.
         let record = self.record();
+        let look = self.drawn_in(&shown);
         let texts = match shown.as_object() {
             Some(d) => crate::snapshot::Renderer::new()
-                .prepare(d, 0, &self.look, &record, &self.scenario.evidence)
+                .prepare(d, 0, &look, &record, &self.scenario.evidence)
                 .map(|drawn| select::texts(&drawn.frame, &mut deep_text::Shaper::new()))
                 .unwrap_or_default(),
             None => Vec::new(),
@@ -907,8 +919,10 @@ impl Hub<'_> {
             return refused("not_presented");
         };
         let mut viewed = s.scope.view_document(&played, before.as_ref());
-        if s.scope.moved() && deep_canvas_scene3d::scene::has_3d(&viewed) {
-            deep_canvas_scene3d::follow::posed(&mut viewed, &s.scope.pose());
+        if deep_canvas_scene3d::scene::has_3d(&viewed) {
+            if let Some(pose) = self.turned_pose(panel, &viewed, 0) {
+                deep_canvas_scene3d::follow::posed(&mut viewed, &pose);
+            }
         }
         if self.scenario.module_planted.as_deref() == Some(VIEW_SKIPS_INSTANCES) {
             if let Some(items) = viewed.get_mut("items").and_then(Value::as_object_mut) {
@@ -976,6 +990,12 @@ impl Hub<'_> {
             Ok(_) => {
                 self.settle_focus(panel);
                 self.ui_sync(panel);
+                if let Some(doc) = self.panel_doc(panel) {
+                    let shown = self.camera_time(panel, self.now);
+                    if let Err(e) = self.shot_camera(panel, &doc, shown) {
+                        return e;
+                    }
+                }
                 let mut state = self.state(panel);
                 // #549: the app's own Join prompt, null where the piece declares no relay.
                 // #278: the app's own Start, for a piece whose match is a room's: null but for

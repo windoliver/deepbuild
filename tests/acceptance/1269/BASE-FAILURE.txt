@@ -1,0 +1,37 @@
+Issue #1269 acceptance suite at the base 658b8cd641, 2026-12-22, Mac17,10 (18 cores), vitest 5.0.5.
+
+INCONCLUSIVE: the base run never started. No test of this suite has run, at the base or anywhere else.
+
+One test grant was asked for at 00:59 PST, from the worktree root, after `npm ci`:
+
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+    node scripts/throttle.mjs test --wait 30 -- \
+    node node_modules/vitest/vitest.mjs run --root tests/acceptance/1269 --testTimeout=600000 --no-file-parallelism
+
+and answered at 01:29 PST, exit 3:
+
+  INCONCLUSIVE no grant: no test grant came within 30 min
+    Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+
+`scripts/lease cargo build --locked --bin deep-logic`, asked for at 00:42, ended the same way at 01:12, so nothing was
+built either. The machine's load averages at 01:30 were 76, 78 and 102.
+
+What the run should show, read from the base and not observed: 12 tests fail (12) in 6 files, each with the same first
+failure in roadsLib() (helpers.ts), before any program is assembled or any piece is sent:
+
+  AssertionError: a first-party pack declares roads@1 (packs: ...): expected undefined to be defined
+
+The base's crates, packages and scripts hold no `roads@1` and no `roads.*` rule (git grep), `check` refuses a logic item
+field it doesn't know, and no first-party pack names the interface.
+
+Checked without a grant:
+
+- The type check passes.
+- The four scenes' streets and the grid's track import through packages/jobs/import/geo/geo.mjs: 76, 4, 4 and 31 lines,
+  whose shared end points number 35, 1, 1 and 10, as scenes.ts's junctions do. Every approach's shares add up to 1.
+- The programs' text, printed with the assembler stubbed out, has balanced parentheses and the same import, global and
+  data forms as the programs of suites 981, 1181, 1255 and 5990, which run at this base. README's offsets of the write
+  region agree with the base's rule, each array on the next multiple of 8, for the four values of max_vehicles used.
+
+Not checked: #416's assembler has not taken the programs, nothing has linked them or laid out their regions, and no
+piece of this suite has been sent to `check`. The first run on a built tree is the first look at those.

@@ -319,6 +319,7 @@ fn readings_rule(_: &Value, id: &str, item: &Value) -> Vec<Raised> {
         .unwrap_or(2.0);
     let ok = match v {
         Value::Null => true,
+        Value::String(s) if s == "none" => true,
         n => n
             .as_f64()
             .is_some_and(|n| n.fract() == 0.0 && n >= 1.0 && n <= seats),
@@ -791,6 +792,21 @@ mod tests {
         ] {
             let raised = players_rule(&Value::Null, "m", &net(bad.clone()));
             assert_eq!(raised.is_empty(), ok, "{bad}");
+        }
+    }
+
+    #[test]
+    fn readings_come_from_one_of_the_players_or_none_as_its_default_says() {
+        for (from, ok) in [
+            (json!("none"), true),
+            (Value::Null, true),
+            (json!(2), true),
+            (json!(3), false),
+            (json!("everyone"), false),
+        ] {
+            let net = json!({"kind": "net@1", "params": {"relay": "https://r.test", "readings_from": from}});
+            let raised = readings_rule(&Value::Null, "m", &net);
+            assert_eq!(raised.is_empty(), ok, "{from}");
         }
     }
 

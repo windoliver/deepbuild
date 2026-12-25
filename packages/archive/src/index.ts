@@ -242,8 +242,7 @@ export async function openArchive(options: ArchiveOptions): Promise<Archive> {
     keepCopied(session, found);
     return found;
   }
-  // The keys each session was asked to rotate, by hash: never the same question twice.
-  const asked = new Map<string, Set<string>>();
+  const asked = new Set<string>();
   // Each agent's newest hook, read from the record a page of new events at a time.
   const hooked = new Map<string, number>();
 
@@ -327,18 +326,16 @@ export async function openArchive(options: ArchiveOptions): Promise<Archive> {
   }
 
   async function rotateAsk(source: Source, { key, uuid, evidence }: Part['keys'][number] & { evidence: string }): Promise<void> {
-    const session = letters(source.session);
-    const done = asked.get(session) ?? asked.set(session, new Set()).get(session)!;
-    if (done.has(key)) return;
+    if (asked.has(key) || (await record.raw('SELECT 1 FROM asks WHERE key = ? LIMIT 1', [key])).length) return;
     const ts = now();
-    await options.asks.raise({ ...options.connection, session, agent: source.agent }, ROTATE_SOURCE, {
+    await options.asks.raise({ ...options.connection, session: letters(source.session), agent: source.agent }, ROTATE_SOURCE, {
       kind: 'exception', may_answer: 'trusted_path',
       question: `A key was pasted into this session's chat${uuid ? ` (message ${uuid})` : ''}, so the agent and its provider have seen it. Rotate it?`,
       options: [{ id: 'rotated', label: 'I rotated it', decision: 'none' }, { id: 'later', label: 'Not now', decision: 'none' }],
       recommended: 'rotated', deadline: ts + 2 * DAY, fallback: 'you', default: 'later', provisional: false, owner: options.connection.actor,
       key, pinned_to: { kind: 'evidence', ref: evidence },
     });
-    done.add(key);
+    asked.add(key);
   }
 
   /** An agent whose hooks kept landing for a day after its last capture: capture went quiet. */

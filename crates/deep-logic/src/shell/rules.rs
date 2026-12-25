@@ -27,6 +27,7 @@ pub struct State {
     pub done: Vec<bool>,
     pub custom: Vec<f64>,
     pub focus_stack: Vec<i32>,
+    pub replay: Option<i32>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -37,6 +38,7 @@ pub enum Then {
     Opened,
     Closed(usize),
     Refused(usize),
+    Skipped,
 }
 
 /// A key's or a pad button's code in `bindings`: its place in this list, pad buttons from 1000.
@@ -76,7 +78,8 @@ fn code(name: &str) -> i32 {
 /// SHA-256 over the arrays and, while a level is loaded, the level's full-state hash.
 pub fn hash(arrays: &[(&'static str, Value)], level: Option<&str>) -> String {
     let mut b = Vec::new();
-    for (name, v) in arrays {
+    let no_replay = ("replay", json!([-1]));
+    for (name, v) in arrays.iter().filter(|a| **a != no_replay) {
         b.extend(name.as_bytes());
         b.push(b'=');
         b.extend(v.to_string().as_bytes());
@@ -116,6 +119,7 @@ impl State {
             done: vec![false; n],
             custom: shell.settings.custom.iter().map(|c| c.default).collect(),
             focus_stack: vec![-1; LAYERS * 2],
+            replay: (!shell.replays.is_empty()).then_some(-1),
         }
     }
 
@@ -156,6 +160,16 @@ impl State {
         Then::Closed(control.max(0) as usize)
     }
 
+    pub fn start_replay(&mut self, replay: usize, screen: usize) {
+        self.replay = Some(replay as i32);
+        self.screen = screen as i32;
+    }
+
+    pub fn end_replay(&mut self) {
+        self.replay = Some(-1);
+        self.screen = PLAYING;
+    }
+
     fn close_all(&mut self) {
         if self.depth() > 0 {
             self.screen = self.focus_stack[0];
@@ -165,7 +179,7 @@ impl State {
 
     /// The arrays by name, as a logic item's read (`<shell ID>.<name>`).
     pub fn arrays(&self) -> Vec<(&'static str, Value)> {
-        vec![
+        let mut arrays = vec![
             ("screen", json!([self.screen])),
             ("level", json!([self.level])),
             ("selected", json!([self.selected])),
@@ -180,7 +194,9 @@ impl State {
             ("done", json!(self.done)),
             ("custom", json!(self.custom)),
             ("focus_stack", json!(self.focus_stack)),
-        ]
+        ];
+        arrays.extend(self.replay.map(|r| ("replay", json!([r]))));
+        arrays
     }
 
     fn push(&mut self, s: i32) {

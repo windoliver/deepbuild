@@ -1,6 +1,7 @@
 //! Issue #446: the light policy's shadow fields (soft, contact and local shadows).
 
 use super::*;
+use crate::scene::Scene;
 
 /// PCSS or Castaño's filter (Light policy: soft shadows).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -29,6 +30,7 @@ pub struct Rays {
     pub max_roughness: f64,
     pub ao_length: f64,
     pub bounces: u8,
+    pub history: bool,
     pub per_sample: [u8; 4],
     pub class_allows: bool,
 }
@@ -44,6 +46,7 @@ impl Default for Rays {
             max_roughness: 0.6,
             ao_length: 1.0,
             bounces: 1,
+            history: false,
             per_sample: [1; 4],
             class_allows: true,
         }
@@ -52,7 +55,7 @@ impl Default for Rays {
 
 impl Rays {
     pub fn asked(&self) -> bool {
-        self.auto && self.class_allows && (self.shadows || self.ao)
+        self.auto && self.class_allows && (self.shadows || self.ao || self.reflections || self.gi)
     }
 }
 
@@ -117,6 +120,14 @@ impl Shadowing {
 pub struct Shadowed {
     pub kept: Vec<(usize, f64)>,
     pub dropped: Vec<String>,
+}
+
+pub fn in_view(scene: &Scene) -> (Policy, Shadowed) {
+    let policy = (scene.light_cut.clone()).unwrap_or_else(|| policy(&scene.lights, &scene.camera));
+    let scores = scores(&scene.lights, &scene.camera);
+    let key = scene.sun.as_ref().map(|s| s.id.as_str());
+    let shadowed = shadowed(&scene.lights, &policy, &scene.shadowing, &scores, key);
+    (policy, shadowed)
 }
 
 pub fn shadowed(

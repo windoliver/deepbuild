@@ -1,0 +1,26 @@
+{
+  "#5985.ee9c4561": [
+    "brake_unlimited_by_tyre"
+  ],
+  "#5985.7cce00bd": [
+    "tyre_holds_peak_past_it",
+    "tyre_grips_at_peak_any_slip"
+  ],
+  "#5985.eb22aacf": [
+    "handbrake_on_every_braking_wheel"
+  ],
+  "#5985.10edfc41": [
+    "tyre_grip_ignores_ground"
+  ],
+  "#5985.8f6b84e1": [
+    "engine_without_inertia",
+    "engine_without_redline"
+  ],
+  "#5985.ecd8b03b": [
+    "open_differential_held_equal"
+  ],
+  "#5985.782a9e86": [
+    "checkpoint_drops_spin_rate",
+    "checkpoint_drops_engine_speed"
+  ]
+}

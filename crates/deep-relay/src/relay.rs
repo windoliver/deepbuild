@@ -11,15 +11,18 @@
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::io::{ErrorKind, IoSlice, Read, Write};
-use std::net::{TcpListener, TcpStream};
+use std::net::{TcpListener, TcpStream, UdpSocket};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use quinn_proto::ConnectionHandle;
 use rustls::{ServerConfig, ServerConnection, StreamOwned};
 use serde_json::{json, Value};
 
+use crate::datagram;
 use crate::host::{socket_of, Ready, Socket};
+use crate::lines::{Bounds, Lines};
 use crate::wire::{self, Limits, MatchId};
 use crate::ws::{self, Fault, Got};
 
@@ -46,6 +49,7 @@ pub enum Planted {
     ForwardsBySeatAlone,
     ScansEverySocket,
     KeepsClosedBuffers,
+    FramesOnStream,
 }
 
 impl Planted {
@@ -67,6 +71,7 @@ impl Planted {
             "forwards_by_seat_alone" => Planted::ForwardsBySeatAlone,
             "scans_every_socket" => Planted::ScansEverySocket,
             "keeps_closed_buffers" => Planted::KeepsClosedBuffers,
+            "datagram_frames_on_stream" => Planted::FramesOnStream,
             _ => return None,
         })
     }
@@ -134,6 +139,7 @@ struct State {
 pub struct Settings {
     pub limits: Limits,
     pub connections: usize,
+    pub datagrams: Option<UdpSocket>,
 }
 
 impl Default for Settings {
@@ -141,6 +147,7 @@ impl Default for Settings {
         Settings {
             limits: wire::SHIPPED,
             connections: CONNECTIONS,
+            datagrams: None,
         }
     }
 }
@@ -152,6 +159,7 @@ const MESSAGES_A_TURN: usize = 64;
 const ACCEPT_AGAIN_AFTER: Duration = Duration::from_millis(100);
 const BUSY_POLL: Duration = Duration::from_millis(2);
 const LISTENER: u64 = u64::MAX;
+const DATAGRAMS: u64 = u64::MAX - 1;
 
 type Tls = StreamOwned<ServerConnection, TcpStream>;
 
@@ -192,7 +200,7 @@ impl Chunk {
     }
 }
 
-struct Conn {
+struct Stream {
     fd: Socket,
     tls: Tls,
     request: Option<Vec<u8>>,
@@ -201,23 +209,32 @@ struct Conn {
     out_at: usize,
     out_bytes: usize,
     outbox: usize,
+    watched_out: bool,
+}
+
+enum Line {
+    Stream(Box<Stream>),
+    Datagram { at: ConnectionHandle, asked: bool },
+}
+
+struct Conn {
+    line: Line,
     two: bool,
     seat: Option<(MatchId, u8)>,
     knocked: Option<MatchId>,
     rate: Rate,
     opened: Instant,
     unread: bool,
-    watched_out: bool,
     gone: Option<&'static str>,
 }
 
 const UNJOINED: &str = "unjoined";
 const REQUEST_READ_BYTES: usize = 1024;
 
-impl Conn {
-    fn shake(&mut self, state: &State) {
+impl Stream {
+    fn shake(&mut self, state: &State) -> Result<Option<bool>, ()> {
         let Some(request) = self.request.as_mut() else {
-            return;
+            return Ok(None);
         };
         let mut chunk = [0; REQUEST_READ_BYTES];
         let end = loop {
@@ -225,33 +242,24 @@ impl Conn {
                 break end;
             }
             if request.len() > ws::HEAD_BYTES {
-                self.gone = Some("left");
-                return;
+                return Err(());
             }
             match self.tls.read(&mut chunk) {
-                Ok(0) => {
-                    self.gone = Some("left");
-                    return;
-                }
+                Ok(0) => return Err(()),
                 Ok(n) => request.extend_from_slice(&chunk[..n]),
                 Err(e) if e.kind() == ErrorKind::Interrupted => {}
-                Err(e) if e.kind() == ErrorKind::WouldBlock => return,
-                Err(_) => {
-                    self.gone = Some("left");
-                    return;
-                }
+                Err(e) if e.kind() == ErrorKind::WouldBlock => return Ok(None),
+                Err(_) => return Err(()),
             }
         };
         let asked = std::str::from_utf8(&request[..end]).ok();
         let answer = asked.filter(|_| end == request.len());
-        let Some((response, two)) = answer.and_then(|r| ws::upgrade(r, wire::SUBPROTOCOL2)) else {
-            self.gone = Some("left");
-            return;
-        };
+        let upgraded = answer.and_then(|r| ws::upgrade(r, wire::SUBPROTOCOL2));
+        let (response, two) = upgraded.ok_or(())?;
         self.request = None;
-        self.two = two;
         self.queue(Chunk::of(None, Body::Bytes(response.into_bytes())));
-        self.send(Message::Text(hello(state, two).to_string()));
+        self.send(Message::Text(hello(state, two).to_string()))?;
+        Ok(Some(two))
     }
 
     fn wants_out(&self) -> bool {
@@ -267,9 +275,9 @@ impl Conn {
         self.queue(Chunk::of(Some(opcode), body));
     }
 
-    fn send(&mut self, message: Message) {
-        if self.gone.is_some() || self.request.is_some() {
-            return;
+    fn send(&mut self, message: Message) -> Result<(), ()> {
+        if self.request.is_some() {
+            return Ok(());
         }
         let (opcode, body) = match message {
             Message::Text(text) => (ws::TEXT, Body::Bytes(text.into_bytes())),
@@ -277,17 +285,10 @@ impl Conn {
         };
         let chunk = Chunk::of(Some(opcode), body);
         if self.out_bytes + chunk.len() > self.outbox {
-            self.gone = Some("left");
-            return;
+            return Err(());
         }
         self.queue(chunk);
-        self.flush();
-    }
-
-    fn flush(&mut self) {
-        if self.gone.is_none() && self.write_out().is_err() {
-            self.gone = Some("left");
-        }
+        self.write_out()
     }
 
     fn write_out(&mut self) -> Result<(), ()> {
@@ -324,16 +325,99 @@ impl Conn {
         }
     }
 
-    fn joined(&self) -> bool {
-        self.seat.is_some() || self.knocked.is_some()
-    }
-
     fn end(mut self, reason: &str) {
         if self.request.is_none() {
             if reason != "left" {
                 self.push(ws::CLOSE, Body::Bytes(Vec::new()));
             }
             let _ = self.write_out();
+        }
+    }
+}
+
+impl Conn {
+    fn new(line: Line) -> Conn {
+        Conn {
+            line,
+            two: false,
+            seat: None,
+            knocked: None,
+            rate: Rate::default(),
+            opened: Instant::now(),
+            unread: false,
+            gone: None,
+        }
+    }
+
+    fn joined(&self) -> bool {
+        self.seat.is_some() || self.knocked.is_some()
+    }
+
+    fn keep<T>(&mut self, done: Result<T, impl Sized>) -> Option<T> {
+        if done.is_err() && self.gone.is_none() {
+            self.gone = Some("left");
+        }
+        done.ok()
+    }
+
+    fn shake(&mut self, state: &State) {
+        if let Line::Stream(stream) = &mut self.line {
+            let shaken = stream.shake(state);
+            if let Some(Some(two)) = self.keep(shaken) {
+                self.two = two;
+            }
+        }
+    }
+
+    fn flush(&mut self) {
+        if let (Line::Stream(stream), None) = (&mut self.line, self.gone) {
+            let written = stream.write_out();
+            self.keep(written);
+        }
+    }
+
+    fn send(&mut self, message: Message, lines: &mut Option<Lines>, planted: Option<Planted>) {
+        if self.gone.is_some() {
+            return;
+        }
+        let sent = match (&mut self.line, lines) {
+            (Line::Stream(stream), _) => stream.send(message),
+            (Line::Datagram { at, .. }, Some(lines)) => match message {
+                Message::Text(text) => lines.control(*at, text),
+                Message::Binary(frame) if planted == Some(Planted::FramesOnStream) => {
+                    lines.streamed_frame(*at, &frame)
+                }
+                Message::Binary(frame) => lines.frame(*at, &frame),
+            }
+            .map_err(drop),
+            (Line::Datagram { .. }, None) => Err(()),
+        };
+        self.keep(sent);
+    }
+
+    fn greet(&mut self, state: &State, lines: &mut Option<Lines>, as_two: bool) {
+        if let Line::Datagram { asked, .. } = &mut self.line {
+            *asked = true;
+            self.two = as_two;
+            let hello = Message::Text(hello(state, as_two).to_string());
+            self.send(hello, lines, state.planted);
+        }
+    }
+
+    fn next(&mut self, lines: &mut Option<Lines>) -> Result<Got, Fault> {
+        match (&mut self.line, lines) {
+            (Line::Stream(stream), _) => match stream.request {
+                None => stream.reader.read(&mut stream.tls),
+                Some(_) => Err(datagram::waiting()),
+            },
+            (Line::Datagram { at, .. }, Some(lines)) => lines.read(*at),
+            (Line::Datagram { .. }, None) => Err(Fault::Ended),
+        }
+    }
+
+    fn answer(&mut self, opcode: u8, payload: Vec<u8>) {
+        if let Line::Stream(stream) = &mut self.line {
+            stream.push(opcode, Body::Bytes(payload));
         }
     }
 }
@@ -348,6 +432,7 @@ struct Relay {
     unjoined: BTreeSet<u64>,
     accepted: u64,
     connections: usize,
+    lines: Option<Lines>,
 }
 
 impl Relay {
@@ -374,37 +459,40 @@ impl Relay {
         let Ok(tls) = ServerConnection::new(self.tls.clone()) else {
             return;
         };
-        let largest = match self.state.planted {
-            Some(Planted::NoLimits | Planted::AcceptsOversizedFrames) => usize::MAX,
-            _ => self.state.limits.frame_bytes as usize,
-        };
-        let outbox = match self.state.planted {
-            Some(Planted::UnboundedOutbox) => usize::MAX,
-            _ => OUTBOX_BYTES.max(2 * self.state.limits.frame_bytes as usize),
-        };
-        let mut conn = Conn {
-            fd: socket_of(&stream),
+        let Bounds {
+            largest,
+            most_waiting,
+        } = bounds(&self.state);
+        let fd = socket_of(&stream);
+        let mut stream = Stream {
+            fd,
             tls: StreamOwned::new(tls, stream),
             request: Some(Vec::new()),
             reader: ws::Reader::new(true, largest, largest),
             out: VecDeque::new(),
             out_at: 0,
             out_bytes: 0,
-            outbox,
-            two: false,
-            seat: None,
-            knocked: None,
-            rate: Rate::default(),
-            opened: Instant::now(),
-            unread: false,
+            outbox: most_waiting,
             watched_out: false,
-            gone: None,
         };
-        conn.reader.unmasks = self.state.planted != Some(Planted::SkipsUnmasking);
+        stream.reader.unmasks = self.state.planted != Some(Planted::SkipsUnmasking);
+        let mut conn = Conn::new(Line::Stream(Box::new(stream)));
         conn.shake(&self.state);
-        if self.ready.watch(conn.fd, n, true, false).is_ok() {
+        if self.ready.watch(fd, n, true, false).is_ok() {
             self.conns.insert(n, Box::new(conn));
             self.touched.push(n);
+        }
+    }
+
+    fn receive(&mut self, turn: &mut Vec<u64>) {
+        let room = self.connections.saturating_sub(self.conns.len());
+        let Some(lines) = &mut self.lines else {
+            return;
+        };
+        for (n, at) in lines.receive(&mut self.accepted, room, turn) {
+            let line = Line::Datagram { at, asked: false };
+            self.conns.insert(n, Box::new(Conn::new(line)));
+            turn.push(n);
         }
     }
 
@@ -417,26 +505,36 @@ impl Relay {
         }
         let first = self.unjoined.first().and_then(|n| self.conns.get(n));
         let due = first.map(|c| c.opened + JOIN_WITHIN).into_iter();
-        let due = due.chain((listen_from > now).then_some(listen_from)).min();
+        let due = due.chain((listen_from > now).then_some(listen_from));
+        let due = due.chain(self.lines.as_ref().and_then(Lines::due)).min();
         due.map(|at| at.saturating_duration_since(now))
     }
 
     fn read(&mut self, n: u64) {
-        let Relay { conns, state, .. } = self;
+        let Relay {
+            conns,
+            state,
+            lines,
+            ..
+        } = self;
         let Some(conn) = conns.get_mut(&n).filter(|c| c.gone.is_none()) else {
             return;
         };
         self.touched.push(n);
         conn.shake(state);
-        if conn.wants_out() {
-            conn.flush();
-        }
+        conn.flush();
         conn.unread = false;
         for turn in 1..=MESSAGES_A_TURN {
-            if conn.gone.is_some() || conn.request.is_some() {
+            if conn.gone.is_some() {
                 return;
             }
-            match conn.reader.read(&mut conn.tls) {
+            match conn.next(lines) {
+                Ok(Got::Text(text)) if matches!(conn.line, Line::Datagram { asked: false, .. }) => {
+                    match datagram::asked(&text) {
+                        Some(two) => conn.greet(state, lines, two),
+                        None => conn.gone = Some("left"),
+                    }
+                }
                 Ok(Got::Text(text)) => {
                     log(state, n, &text, text.as_bytes());
                     if conn.rate.passed(state) {
@@ -455,11 +553,11 @@ impl Relay {
                     }
                 }
                 Ok(Got::Ping(payload)) => {
-                    conn.push(ws::PONG, Body::Bytes(payload));
+                    conn.answer(ws::PONG, payload);
                     conn.flush();
                 }
                 Ok(Got::Close(payload)) => {
-                    conn.push(ws::CLOSE, Body::Bytes(payload));
+                    conn.answer(ws::CLOSE, payload);
                     conn.gone = Some("left");
                 }
                 Err(fault) if fault.waits() => return,
@@ -474,7 +572,7 @@ impl Relay {
         for (to, message) in std::mem::take(&mut self.state.out) {
             if let Some(conn) = self.conns.get_mut(&to) {
                 answered(&message, &mut conn.seat, &mut conn.knocked);
-                conn.send(message);
+                conn.send(message, &mut self.lines, self.state.planted);
                 self.touched.push(to);
             }
         }
@@ -492,11 +590,13 @@ impl Relay {
                 continue;
             };
             let joined = conn.joined();
-            let writes = conn.wants_out();
-            if conn.gone.is_none() && writes != conn.watched_out {
-                match self.ready.watch(conn.fd, n, true, writes) {
-                    Ok(()) => conn.watched_out = writes,
-                    Err(_) => conn.gone = Some("left"),
+            if let (Line::Stream(stream), None) = (&mut conn.line, conn.gone) {
+                let writes = stream.wants_out();
+                if writes != stream.watched_out {
+                    match self.ready.watch(stream.fd, n, true, writes) {
+                        Ok(()) => stream.watched_out = writes,
+                        Err(_) => conn.gone = Some("left"),
+                    }
                 }
             }
             if conn.gone.is_some() || (!joined && now >= conn.opened + JOIN_WITHIN) {
@@ -519,9 +619,11 @@ impl Relay {
         let Some(mut conn) = self.conns.remove(&n) else {
             return;
         };
-        if self.state.planted == Some(Planted::KeepsClosedBuffers) {
+        if let (Line::Stream(stream), Some(Planted::KeepsClosedBuffers)) =
+            (&mut conn.line, self.state.planted)
+        {
             std::mem::forget(std::mem::replace(
-                &mut conn.reader,
+                &mut stream.reader,
                 ws::Reader::new(true, 0, 0),
             ));
         }
@@ -534,7 +636,15 @@ impl Relay {
         }
         // A copy that left gets the relay's close back once its seat is gone; one closed for its
         // limits is closed here.
-        conn.end(reason);
+        match (conn.line, &mut self.lines) {
+            (Line::Stream(stream), _) => stream.end(reason),
+            (Line::Datagram { at, .. }, Some(lines)) => lines.close(at, reason),
+            (Line::Datagram { .. }, None) => {}
+        }
+    }
+
+    fn is_empty(&self) -> bool {
+        self.conns.is_empty() && self.lines.as_ref().is_none_or(Lines::is_empty)
     }
 
     fn rest(&mut self) {
@@ -544,8 +654,25 @@ impl Relay {
         self.unjoined = BTreeSet::new();
         self.touched = Vec::new();
         self.unread = Vec::new();
+        if let Some(lines) = &mut self.lines {
+            lines.rest();
+        }
         #[cfg(unix)]
         crate::memory::give_back();
+    }
+}
+
+fn bounds(state: &State) -> Bounds {
+    let frame_bytes = state.limits.frame_bytes as usize;
+    Bounds {
+        largest: match state.planted {
+            Some(Planted::NoLimits | Planted::AcceptsOversizedFrames) => usize::MAX,
+            _ => frame_bytes,
+        },
+        most_waiting: match state.planted {
+            Some(Planted::UnboundedOutbox) => usize::MAX,
+            _ => OUTBOX_BYTES.max(2 * frame_bytes),
+        },
     }
 }
 
@@ -562,15 +689,20 @@ pub fn serve(
     if listener.set_nonblocking(true).is_err() {
         return;
     }
+    let state = State {
+        matches: BTreeMap::new(),
+        planted,
+        limits: settings.limits,
+        crossed: false,
+        out: Vec::new(),
+    };
+    let lines = settings
+        .datagrams
+        .and_then(|socket| Lines::new(socket, &tls, bounds(&state)));
     let mut relay = Relay {
+        lines,
         tls: Arc::new(tls),
-        state: State {
-            matches: BTreeMap::new(),
-            planted,
-            limits: settings.limits,
-            crossed: false,
-            out: Vec::new(),
-        },
+        state,
         conns: BTreeMap::new(),
         ready,
         touched: Vec::new(),
@@ -579,6 +711,12 @@ pub fn serve(
         accepted: 0,
         connections: settings.connections,
     };
+    if let Some(lines) = &relay.lines {
+        let watched = relay.ready.watch(lines.socket(), DATAGRAMS, true, false);
+        if watched.is_err() {
+            return;
+        }
+    }
     let scans = matches!(planted, Some(Planted::BusyPoll | Planted::ScansEverySocket));
     let mut listen_from = Instant::now();
     let mut listening = false;
@@ -607,10 +745,19 @@ pub fn serve(
                 listen_from = Instant::now() + ACCEPT_AGAIN_AFTER;
             }
         }
+        let held = !relay.is_empty();
+        if turn.last() == Some(&DATAGRAMS) {
+            turn.pop();
+            relay.receive(&mut turn);
+        }
+        if let Some(lines) = &mut relay.lines {
+            lines.expire(Instant::now(), &mut turn);
+        }
+        turn.sort_unstable();
+        turn.dedup();
         if scans {
             turn = relay.conns.keys().copied().collect();
         }
-        let held = !relay.conns.is_empty();
         for n in turn.drain(..) {
             relay.read(n);
         }
@@ -621,7 +768,10 @@ pub fn serve(
                 break;
             }
         }
-        if held && relay.conns.is_empty() {
+        if let Some(lines) = &mut relay.lines {
+            lines.send(Instant::now());
+        }
+        if held && relay.is_empty() {
             turn = Vec::new();
             relay.rest();
         }

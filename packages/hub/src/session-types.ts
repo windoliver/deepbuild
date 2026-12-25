@@ -24,6 +24,8 @@ export interface Session extends TranscriptReading {
   thread: string;
 }
 
+export interface LandsOn { checkout: string; main: string; head: string; repo?: string; pr?: number; from?: { repo: string; branch: string } | undefined; untrusted?: 'project' | 'head'; headTrusted?: Promise<boolean> }
+
 /**
  * What the core follows of every session by its hooks, checked or not: its attention, its open calls, the commit
  * its worktree had, and its loop: wake-ups and crons it scheduled, background subagents and commands still to report, by call,
@@ -56,7 +58,7 @@ export interface Live {
    * going; and the pull request its turn opened.
    */
   idle?: boolean; resumed?: boolean; cutOff?: boolean; sentOn?: boolean; prOpened?: string | undefined;
-  turn: number; turnTask?: string | undefined; turnAsk?: string | undefined; judged: boolean; claiming?: Promise<string[]> | undefined; deferred?: (() => Promise<string[]>) | undefined; workedSinceClaim?: boolean; claim?: string | undefined; heldClaim?: string | undefined; claimTurn?: number; delivered?: string | undefined;
+  turn: number; turnTask?: string | undefined; turnAsk?: string | undefined; judged: boolean; claiming?: Promise<string[]> | undefined; deferred?: (() => Promise<string[]>) | undefined; workedSinceClaim?: boolean; claim?: string | undefined; heldClaim?: string | undefined; olderClaims?: string[]; claimTurn?: number; delivered?: string | undefined; landsOn?: LandsOn;
 }
 
 /**
@@ -85,10 +87,8 @@ export interface Routes {
    */
   cwd: string; shown: Set<string>; covered: boolean; holding: number; busy: number; ended: number; prompt?: string | undefined; handed?: string[];
   waiter?: { key: number; at: number; since: number; give(reply: Obj): void } | undefined;
-  continued: number; capped: boolean; sendBacks: string[]; later: string[]; wakes?: boolean;
+  continued: number; capped: boolean; sendBacks: string[]; later: string[]; wakes?: boolean; sentBack?: string; woken?: number;
   notices?: string[];
-  /** The claims whose slow checks a stop wasn't held for (#39): each one's verdict goes with the next prompt after it ends. */
-  slowClaims?: string[];
   /** Its waiter is the agent's own package, which places an answer itself, busy or idle, and says what became of each (#40). */
   places?: boolean; placing?: Set<string>;
   /** paseo's plugin, waiting to prompt a session deep-hook gates where deep-hook's own wake isn't there (#55). */

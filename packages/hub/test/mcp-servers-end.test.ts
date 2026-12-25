@@ -26,12 +26,23 @@ afterEach(() => {
   for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-it('keeps a list as it stood when the last page came, whatever follows it in the same chunk', async () => {
+async function listed(server: (dir: string) => object) {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mcp-end-')));
   made.push(dir);
-  writeFileSync(join(dir, 'server.mjs'), SERVER);
-  writeFileSync(join(dir, '.claude.json'), JSON.stringify({ mcpServers: { late: { command: process.execPath, args: [join(dir, 'server.mjs')] } } }));
+  writeFileSync(join(dir, '.claude.json'), JSON.stringify({ mcpServers: { late: server(dir) } }));
   process.env.HOME = dir;
-  const listed = await toolLists(dir);
-  expect(listed.map((l) => [l.server, l.tools.map((t) => t.name)])).toEqual([['late', ['asked']]]);
+  return toolLists(dir);
+}
+
+it('keeps a list as it stood when the last page came, whatever follows it in the same chunk', async () => {
+  const read = await listed((dir) => {
+    writeFileSync(join(dir, 'server.mjs'), SERVER);
+    return { command: process.execPath, args: [join(dir, 'server.mjs')] };
+  });
+  expect(read.map((l) => [l.server, l.tools.map((t) => t.name)])).toEqual([['late', ['asked']]]);
+});
+
+it('reads a server that ends before it lists its tools as unread at once, and says how it ended', async () => {
+  const read = await listed(() => ({ command: '/usr/bin/false' }));
+  expect(read.map((l) => l.unread)).toEqual(['it ended with exit 1 before it listed its tools']);
 });

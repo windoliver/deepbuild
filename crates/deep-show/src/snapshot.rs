@@ -26,8 +26,12 @@ pub fn issue(u: &Unfit) -> Value {
         true => crate::scene3d::look::UNRESOLVED,
         false => "the 3D frame can't be drawn",
     };
-    json!({"code": u.code, "severity": "error", "ids": item.into_iter().collect::<Vec<_>>(),
-           "path": u.path, "what": what})
+    let mut issue = json!({"code": u.code, "severity": "error",
+        "ids": item.into_iter().collect::<Vec<_>>(), "path": u.path, "what": what});
+    if u.path == "camera" {
+        issue["fix"] = json!("Add a camera@1 item and name its ID in `camera`.");
+    }
+    issue
 }
 
 /// #1719: a 3D snapshot that shows next to nothing, by the measure it fails and its share of the

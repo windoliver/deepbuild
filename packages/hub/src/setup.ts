@@ -21,10 +21,11 @@ import { keepOriginal, noteWritten, putBack, saveRecord, setupRecord, strictObje
 import { stopAsYou } from './authority.js';
 import { Confirmer } from './confirm.js';
 import { claudeCommand, claudeJson, claudeSettings, installedRecord, longestDeadline, ourGroups, relations, withHooks, withoutOurs, writeJson } from './claude-settings.js';
-import { codexConfig, codexHooks, codexRelations, fixedHook, forgetEntries, recordedHome, recordedServer, recordEntries, withEntries, withoutEntries, withoutServer, withServer } from './codex-settings.js';
-import { call } from './client.js';
+import { codexConfig, codexHooks, codexRelations, fixedHook, forgetEntries, holdsServer, recordedHome, recordedServer, recordEntries, setTakenOut, takenOut, withEntries, withoutEntries, withoutServer, withServer } from './codex-settings.js';
+import { call, withPrompt } from './client.js';
 import { installShipped } from './installer.js';
-import { deepHook, endpoint, hubControl, installedPrograms, installedRoot, rootOf } from './paths.js';
+import { takeLock } from './lock.js';
+import { deepHook, dropTestSettings, endpoint, hubControl, installedPrograms, installedRoot, rootOf, type Root } from './paths.js';
 import { activePlant as plant } from './plant.js';
 import { covered, listedPlugin, paseoCovered, paseoVersion, pluginProblem, pluginSource, sourceProblem } from './paseo-reading.js';
 import { linger, removeService, startHub } from './service.js';
@@ -33,6 +34,7 @@ import { restoreShipped, restoreShippedEntries, shippedRules } from './guards.js
 import { writeRulesBin } from './rules-bin.js';
 import { Devices } from './trusted.js';
 import { shellQuote as q } from './shell.js';
+import { startOf } from './wire.js';
 import { isRecord as isObj } from '@deepbuild/contracts';
 import type { DoctorItem } from '@deepbuild/contracts';
 
@@ -92,6 +94,8 @@ async function install(cli: string, quiet = false): Promise<Said> {
   const root = installedRoot();
   mkdirSync(root, { recursive: true, mode: 0o700 });
   rmSync(finishedFile(root), { force: true });
+  const codexStaysOut = takenOut(root) && !process.stdin.isTTY;
+  setTakenOut(root, codexStaysOut);
   const done: Row[] = [];
   const later: string[] = [];
   const tell = (text: string) => { if (quiet) later.push(text); else process.stderr.write(text); };
@@ -114,7 +118,8 @@ async function install(cli: string, quiet = false): Promise<Said> {
     }
   }
   // Only the press installs an agent (#1349): the first `deep` command never runs the install row.
-  const rows = plannedRows().filter((r) => !(quiet && r.step === 'install'));
+  const rows = plannedRows().filter((r) => !(quiet && r.step === 'install') && !(codexStaysOut && key(r) === 'hooks:codex'));
+  if (codexStaysOut) tell('Codex was left out of setup: you took DeepBuild out of it. Run deep setup in a terminal to add it again.\n');
   const record = setupRecord(root);
   try {
     // Set up from the app's runtime folder (#1349), that folder becomes a version first, so every entry below names
@@ -400,21 +405,48 @@ function installRules(root: string): number {
 
 /**
  * `deep setup --undo`, once the OS confirms you: the hub and the login service stop first, so no watch puts an entry
- * back; then each file setup wrote gets its original bytes back where you haven't edited it since, and only our parts
- * taken out where you have; the skill goes. ~/.deepbuild stays, with the record, evidence and wiki.
+ * back; then each file setup wrote gets its original bytes back, or only our parts taken out where you edited it since;
+ * one that doesn't parse is left, and kept for the next undo; the skill goes. ~/.deepbuild stays, with the record.
  */
 async function undo(): Promise<number> {
-  // The hub's stop is the confirmation (#1865): it asks the OS inside the hub, once, and stops only then.
-  const why = await stopAsYou('deep setup --undo');
-  if (why) {
-    process.stderr.write(`${why}\n`);
-    return 3;
+  // The hub's stop is the confirmation (#1865): it asks the OS inside the hub, once; with no hub up, this command asks.
+  const root = rootOf(installedRoot());
+  let lock: ReturnType<typeof takeLock>;
+  try {
+    const why = await stopAsYou('deep setup --undo', async (unanswered) => {
+      lock = existsSync(join(root.dir, 'setup.json')) ? takeLock(root.lock) : undefined;
+      return lock ? unconfirmed(root) : unanswered;
+    });
+    if (why) {
+      process.stderr.write(`${why}\n`);
+      return 3;
+    }
+    return takeAllOut(root.dir);
+  } catch (error) {
+    process.stderr.write(`deep setup --undo: ${error instanceof Error ? error.message : String(error)}\n`);
+    return 1;
+  } finally {
+    lock?.release();
   }
-  const root = installedRoot();
+}
+
+async function unconfirmed(root: Root): Promise<string | undefined> {
+  dropTestSettings(root.dir);
+  const { DEEP_HUB_TEST_CONFIRM: stub, DEEP_HUB_TEST_POLKIT: polkit, DEEP_HUB_TEST_HELLO: hello } = process.env;
+  const confirmer = new Confirmer({ devices: new Devices(root.devices), key: root.confirmKey, ...(stub ? { stub } : {}), ...(polkit ? { polkit } : {}), ...(hello ? { hello } : {}) });
+  const command = 'deep setup --undo';
+  const self = { pid: process.pid, start: (await startOf(process.pid)) ?? '' };
+  const why = await withPrompt(() => confirmer.you(command, { handle: `command:${command}`, revision: command, process: self }));
+  return why && `${command} changed nothing: the OS didn't confirm you (${why}). It takes effect only once the OS confirms you; run it again and confirm.`;
+}
+
+function takeAllOut(root: string): number {
   const record = setupRecord(root);
   if (plant() !== 'undo-keeps-login-service') removeService();
   const settingsFile = claudeSettings();
   const userFile = claudeJson();
+  const undone: string[] = [];
+  const left: Record<string, string> = {};
   let yours: string | undefined;
   try {
     const statusline = (JSON.parse(readFileSync(join(root, 'config.json'), 'utf8')) as Obj).statusline;
@@ -424,7 +456,7 @@ async function undo(): Promise<number> {
     const real = target(file);
     if (!existsSync(real)) return undefined;
     const read = strictObject(readFileSync(real, 'utf8'));
-    if ('refused' in read) return `${file} ${read.refused}, so undo left it as it is; take DeepBuild's entries out by hand`;
+    if ('refused' in read) { left[file] = read.refused; return undefined; }
     writeJson(file, without(read.value));
     return `you edited ${file} since setup, so undo took out only DeepBuild's entries`;
   };
@@ -439,43 +471,62 @@ async function undo(): Promise<number> {
   const notes = [
     plant() === 'undo-reserializes' ? hooksOut() : putBack(root, record, settingsFile, hooksOut),
     putBack(root, record, userFile, mcpOut),
-    ...removeCodex(root, record),
-    undoPaseo(root, record),
-    undoPi(root),
+    ...removeCodex(root, record, undone, left),
+    undoPaseo(root, record, undone),
+    undoPi(root, undone),
   ].filter((n): n is string => n !== undefined);
+  if ((record.files[settingsFile] || record.files[userFile]) && !left[settingsFile] && !left[userFile]) undone.unshift('Claude Code');
   // Every other agent file an Agents page sync wrote (#148): its original bytes back where you haven't edited it since.
-  const handled = new Set([settingsFile, userFile, join(homedir(), '.paseo', 'config.json')]);
-  for (const file of Object.keys(record.files).filter((f) => !handled.has(f))) {
-    const note = putBack(root, record, file, () => `you edited ${file} since DeepBuild wrote it, so undo left it as it is; take DeepBuild's entries out by hand`);
-    if (note) notes.push(note);
-  }
+  const handled = new Set([settingsFile, userFile, join(homedir(), '.paseo', 'config.json'), ...Object.keys(left)]);
+  const synced = Object.keys(record.files).filter((f) => !handled.has(f));
+  const edits = synced.filter((file) => putBack(root, record, file, () => (existsSync(target(file)) ? file : undefined)));
+  if (synced.length > edits.length) undone.push('the files its Agents page wrote');
   for (const dir of record.created) rmSync(dir, { recursive: true, force: true });
-  rmSync(installedRecord(root), { force: true });
-  rmSync(join(root, 'setup.json'), { force: true });
+  const again = Object.entries(record.files).filter(([file]) => left[file]);
+  if (again.length) saveRecord(root, { files: Object.fromEntries(again), created: [] });
+  else rmSync(join(root, 'setup.json'), { force: true });
+  if (!left[settingsFile]) rmSync(installedRecord(root), { force: true });
   rmSync(finishedFile(root), { force: true });
   rmSync(stoppedFile(root), { force: true });
+  setTakenOut(root, false);
   for (const note of notes) console.log(note);
-  console.log(`DeepBuild is removed from Claude Code: its hooks, status line forwarder, MCP server, skill and the hub's login service are gone, and your settings are as they were. Your record, evidence and wiki stay in ${root}; deleting that folder is yours to do.`);
-  return 0;
+  const from = undone.length ? `DeepBuild is removed from ${new Intl.ListFormat('en-GB').format(undone)}, and the` : 'The';
+  const asTheyWere = undone.length && !notes.length && !edits.length && !again.length ? '; your settings are as they were' : '';
+  console.log(`${from} hub's login service is gone${asTheyWere}. Your record, evidence and wiki stay in ${root}${again.length ? '' : '; deleting that folder is yours to do'}.`);
+  for (const file of edits) console.log(`Not removed yet: ${file}, which you edited since DeepBuild wrote it; take DeepBuild's entries out by hand.`);
+  for (const [file] of again) console.log(`Not removed yet: ${file} ${left[file]}; fix it, then run deep setup --undo again.`);
+  return edits.length || again.length ? 1 : 0;
 }
 
 /**
  * DeepBuild out of Codex alone, as `deep setup --undo` takes it out (#1998): each Codex file setup wrote gets its bytes
- * from before back where you haven't edited it since, and only our parts taken out where you have; then what setup
- * kept for Codex goes, so nothing watches or restores its entries. The notes say what was left as it is.
+ * from before back where you haven't edited it since, and only our parts taken out where you have; then what setup kept
+ * for Codex goes, so nothing restores its entries, unless a file in `left` still holds them. The notes say the rest.
  */
-export function removeCodex(root: string, record = setupRecord(root)): string[] {
+export function removeCodex(root: string, record = setupRecord(root), undone: string[] = [], left: Record<string, string> = {}): string[] {
   // Codex's files where setup wrote them, and the server as it wrote it, whatever this environment says today.
   const [hooks, config, server] = [join(recordedHome(root), 'hooks.json'), join(recordedHome(root), 'config.toml'), recordedServer(root)];
+  const wrote = [hooks, config].filter((file) => record.files[file]);
   const notes = [
-    putBack(root, record, hooks, () => editedCodex(hooks, (text) => withoutEntries(root, text), "only DeepBuild's entries")),
-    putBack(root, record, config, () => editedCodex(config, (text) => (server ? withoutServer(text, server) : text), "DeepBuild's MCP server if it was as setup wrote it")),
+    putBack(root, record, hooks, () => editedCodex(hooks, (text) => withoutEntries(root, text), "only DeepBuild's entries", left)),
+    putBack(root, record, config, () => editedCodex(config, (text) => (server ? withoutServer(text, server) : text), "DeepBuild's MCP server if it was as setup wrote it", left)),
   ].filter((n): n is string => n !== undefined);
-  delete record.files[hooks];
-  delete record.files[config];
+  for (const file of wrote) if (!left[file]) delete record.files[file];
   if (existsSync(join(root, 'setup.json'))) saveRecord(root, record);
-  forgetEntries(root);
+  if (!left[hooks]) forgetEntries(root, Boolean(left[config]));
+  if (wrote.length && !wrote.some((file) => left[file])) undone.push('Codex');
   return notes;
+}
+export function takeOutOfCodex(root: string): void {
+  removeCodex(root);
+  setTakenOut(root, true);
+}
+export function codexKeeps(root: string): string | undefined {
+  const [hooks, config] = ['hooks.json', 'config.toml'].map((name) => join(recordedHome(root), name)) as [string, string];
+  const text = (file: string): string => (existsSync(target(file)) ? readFileSync(target(file), 'utf8') : '');
+  const read = strictObject(text(hooks) || '{}'), server = recordedServer(root);
+  if ('refused' in read) return `hooks.json ${read.refused}`;
+  return holdsServer(config) && server && withoutServer(text(config), server) === text(config) ? `config.toml holds [mcp_servers.deep], changed since setup wrote it` : undefined;
 }
 
 /**
@@ -538,7 +589,7 @@ function installPi(root: string, pi: string, quiet = false): void {
   execFileSync(pi, ['install', source], { stdio: ['ignore', 'pipe', 'pipe'], timeout: 300_000 });
 }
 /** The package setup added taken out through pi's own manager. */
-function undoPi(root: string): string | undefined {
+function undoPi(root: string, undone: string[]): string | undefined {
   let source: unknown;
   try { source = ((JSON.parse(readFileSync(join(root, 'config.json'), 'utf8')) as Obj).pi as Obj | undefined)?.package; } catch { return undefined; }
   const pi = onPath('pi');
@@ -549,6 +600,7 @@ function undoPi(root: string): string | undefined {
     return `pi didn't remove the package ${source} (${e instanceof Error ? e.message.split('\n')[0] : String(e)}); run pi remove ${source}`;
   }
   editConfig(root, (c) => { delete c.pi; });
+  undone.push('pi');
   return undefined;
 }
 const paseoConfig = (): string => join(homedir(), '.paseo', 'config.json');
@@ -592,7 +644,7 @@ async function installPaseo(root: string, record: ReturnType<typeof setupRecord>
   if (problem) throw Error(`${problem}; deep setup --undo puts ${paseoConfig()} back`);
 }
 /** The plugin taken out through paseo's own manager, and paseo's config.json put back as it was before setup. */
-function undoPaseo(root: string, record: ReturnType<typeof setupRecord>): string | undefined {
+function undoPaseo(root: string, record: ReturnType<typeof setupRecord>, undone: string[]): string | undefined {
   const file = paseoConfig();
   const kept = record.files[file];
   if (!kept) return undefined;
@@ -605,16 +657,21 @@ function undoPaseo(root: string, record: ReturnType<typeof setupRecord>): string
   }
   if (kept.before === null) rmSync(target(file), { force: true });
   else writeThrough(file, readFileSync(join(root, 'originals', kept.before)));
+  if (!note) undone.push('paseo');
   return note;
 }
 
 /** A Codex file you edited since setup: ours taken out, or, one that's gone or no longer reads, left as it is and said. */
-function editedCodex(file: string, without: (text: string) => string, what: string): string {
+function editedCodex(file: string, without: (text: string) => string, what: string, left: Record<string, string>): string | undefined {
   try {
     writeThrough(file, without(readFileSync(target(file), 'utf8')));
-    return `you edited ${file} since setup, so undo took out ${what}`;
+    if (holdsServer(file)) left[file] = 'still holds [mcp_servers.deep], changed since setup wrote it';
+    return left[file] ? undefined : `you edited ${file} since setup, so undo took out ${what}`;
   } catch (e) {
-    return `undo left ${file} as it is: ${e instanceof Error ? e.message : String(e)}`;
+    const why = e instanceof Error ? e.message : String(e);
+    if (!existsSync(target(file)) || !readFileSync(target(file), 'utf8').includes('deep-hook')) return `undo left ${file} as it is: ${why}`;
+    left[file] = why.replace(`${file} `, '');
+    return undefined;
   }
 }
 

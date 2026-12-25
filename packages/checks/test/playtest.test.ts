@@ -13,7 +13,7 @@ import { pieces, playtestKit, reachKit, reachPieces } from '../playtest/kit.ts';
 import { goalTest, outOfRange, ruleTest } from '../playtest/iface.ts';
 import { outcomeOf, rulesRead } from '../playtest/judge.ts';
 import { windowsOf } from '../playtest/soak.ts';
-import type { Play, PlayAnswer } from '../playtest/types.ts';
+import type { Play, PlayAnswer, PlaytestInput } from '../playtest/types.ts';
 
 const REPO = join(import.meta.dirname, '..', '..', '..');
 const out = mkdtempSync(join(tmpdir(), 'deep-playtest-kit-'));
@@ -190,6 +190,36 @@ describe('the playtest plug-in\'s registrations', () => {
     expect([craft.bots.pilot['look_ahead'], craft.bots.pilot['turn_use'], craft.play.craft['units.rot'], craft.play.craft['turn_accel']]).toEqual([
       { type: 'number', default: 12, unit: 'm' }, { type: 'number', default: 0.8, range: [0, 1] }, { type: 'name', required: true }, { type: 'number', unit: 'm/s²', required: true },
     ]);
+  });
+});
+
+describe('the frame bot', () => {
+  it('is asked with the picture a player sees and the listed rows, never a value of the interface, until the tokens its provider states pass its budget', async () => {
+    type Deep = Parameters<typeof register>[0];
+    const picture = 'a'.repeat(64);
+    const play: Play = (_piece, run) => {
+      const { steps } = run.span as { steps: number };
+      const each = (v: number[]) => Array.from({ length: steps }, () => v);
+      return Promise.resolve({
+        steps, step: 11_760_000, track: '', entries: [], values: { rows: each([0, 0, 0]), count: each([1]), cell: each([0, 0]), gold: each([731]) }, trap: null, bot_trap: null, step_times: [], fuel: {}, ceilings: {}, checkpoints: [{ step: 0, hash: '' }], final: '', frames: [],
+        seen: (run.sees ?? []).map((step) => ({ step, sha256: picture, size: [320, 180], machine: { gpu: 'a planted GPU' } })),
+      });
+    };
+    let playtest: Parameters<Deep['registerCheck']>[1] | undefined;
+    const asked: { prompt: string; frame?: string }[] = [];
+    register({
+      registerCheck: (type, runner) => { if (type === 'playtest') playtest = runner; },
+      canvas: { play },
+      source: { ask: (_source, request) => { asked.push(request); return Promise.resolve({ status: 200, body: JSON.stringify({ text: '[0, 0, 0]', usage: { input_tokens: 300, output_tokens: 10 } }) }); } },
+    });
+    const input = {
+      piece: 'doc@1', runs: 1, seed: 7, span: { steps: 91 }, goals: [], bots: [{ model: { provider: 'stand-in@1', sees: 'frame', budget: { tokens: 600 } } }],
+      play: { grid: { cells: 'cell', size: [1, 1], shape: 'square', moves: 4, classes: { open: [0] } }, units: { cell: 'cell', self: 0 }, values: { gold: 'gold' }, actions: { go: { control: 'up', args: 'none' } }, legal: { rows: 'rows', count: 'count' } },
+    } as unknown as PlaytestInput;
+    const { runs } = await playtest!({ play: input }, {}) as unknown as { runs: { seen: unknown[] }[] };
+    expect(asked.map(({ frame }) => frame)).toEqual([picture, picture]);
+    expect(asked.filter(({ prompt }) => !prompt.includes('[[0,0,0]]') || /gold|731/.test(prompt))).toEqual([]);
+    expect(runs[0]!.seen).toHaveLength(2);
   });
 });
 

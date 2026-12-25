@@ -41,6 +41,9 @@ function toLine(event) {
   } else if (event.type === 'test:summary') {
     line.counts = d.counts ?? null;
     line.success = d.success ?? null;
+  } else if (event.type === 'test:diagnostic') {
+    if (!/^score\s+\S/.test(text(d.message) ?? '')) return null;
+    line.message = text(d.message);
   } else if (event.type !== 'test:pass') return null;
   return line;
 }

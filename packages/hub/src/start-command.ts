@@ -4,6 +4,7 @@
 import { resolve } from 'node:path';
 import { call, notAnswered, UNDECIDED_CODES, type Reply } from './client.js';
 import { hubControl } from './paths.js';
+import { visible } from './visible.js';
 import { startOf } from './wire.js';
 
 type Obj = Record<string, unknown>;
@@ -37,6 +38,8 @@ const pairs = (values: string[] | undefined): Record<string, string> | undefined
   }
   return out;
 };
+
+export const toApprove = (r: Record<string, unknown>): string => `${visible(String(r.question))}\nNothing starts until you say yes: deep inbox answer ${String(r.ask)} allow`;
 
 /** `deep start approve ...` or `deep start ...`: 0 asked or started, 1 refused, 2 a usage error, 3 no hub answered. */
 export async function startCommand(args: readonly string[]): Promise<number> {
@@ -80,7 +83,7 @@ export async function startCommand(args: readonly string[]): Promise<number> {
   const r = reply.result;
   if (json) process.stdout.write(`${JSON.stringify(r)}\n`);
   if (approving) {
-    if (!json) process.stdout.write(`${String(r.ask)} asks you to approve the run; answer it with deep inbox answer ${String(r.ask)} allow\n`);
+    if (!json) process.stdout.write(`${toApprove(r)}\n`);
     return 0;
   }
   if (r.status !== 'started') {

@@ -20,14 +20,15 @@ use deep_effects_render::docops::{item_seed, DocOps, Profiled};
 use deep_effects_render::runner::{Frame, LINEAR};
 use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
-use deep_marks_render::gpu::{Options, Vello2d};
+use deep_marks_render::gpu::{Options, Part, Vello2d};
 use deep_scene3d_render::status::{Guard, Stage};
 use serde_json::{json, Map, Value};
 
-use crate::drawn::{self, Page};
+use crate::drawn::{self, Laid, Page};
 use crate::read::{f32_bytes, read_texture};
 use crate::{refused, Planted};
 use deep_gpu::degradations::Pipelined as _;
+use levels::{shown, soft_radius};
 
 /// Flicks a second.
 pub const FLICKS: f64 = 705_600_000.0;
@@ -384,6 +385,7 @@ fn bound(
 /// One composite: `source` over the target (or replacing it inside `cover`'s alpha) within `rect`.
 struct Mix<'a> {
     source: &'a wgpu::TextureView,
+    under: Option<&'a wgpu::TextureView>,
     cover: Option<&'a wgpu::TextureView>,
     mode: u32,
     alpha: f32,
@@ -403,6 +405,7 @@ impl<'a> Mix<'a> {
     fn over(source: &'a wgpu::TextureView, size: [u32; 2]) -> Mix<'a> {
         Mix {
             source,
+            under: None,
             cover: None,
             mode: 0,
             alpha: 1.0,
@@ -414,6 +417,27 @@ impl<'a> Mix<'a> {
             frame: 0,
             rect: [0, 0, size[0], size[1]],
         }
+    }
+
+    fn replacing(source: &'a wgpu::TextureView, size: [u32; 2]) -> Mix<'a> {
+        Mix {
+            under: Some(source),
+            mode: REPLACE,
+            ..Mix::over(source, size)
+        }
+    }
+
+    fn words(&self) -> Vec<u8> {
+        let flags = u32::from(self.decode)
+            | (u32::from(self.cover.is_some() && self.matte == 0) << 1)
+            | self.matte
+            | (u32::from(self.dancing) << 2)
+            | (u32::from(self.straight) << 3);
+        let alpha = self.alpha.to_bits();
+        [self.mode, flags, alpha, self.seed, self.frame, 0, 0, 0]
+            .iter()
+            .flat_map(|w| w.to_le_bytes())
+            .collect()
     }
 }
 
@@ -594,12 +618,9 @@ impl Groups {
             None => (d.create_texture(&wanted), None),
         };
         // Coverage is read filtered, so it goes through a filterable copy.
-        let source = self.take(device, x.size, LINEAR);
+        let source = self.take_as(device, x.size, LINEAR, false);
         let drawn_view = full.counted_view(&Default::default());
-        let copy = Mix {
-            mode: REPLACE,
-            ..Mix::over(&drawn_view, x.size)
-        };
+        let copy = Mix::replacing(&drawn_view, x.size);
         self.composite(device, &source, copy, x.size);
         self.passes_on(device).blit(
             device,
@@ -642,15 +663,7 @@ impl Groups {
         children: &wgpu::TextureView,
         into: &wgpu::Texture,
     ) -> Result<(), Value> {
-        use deep_canvas_drawn::medium::Kind;
-        let page = x
-            .page
-            .ok_or_else(|| refused("bad_input", "a drawn mark needs its look's page"))?;
-        let radius = match &m.kind {
-            Kind::Wash(w) => w.bleed.max(4.0),
-            Kind::Hatch(h) if h.follow == 1 => 24.0,
-            _ => 0.0,
-        };
+        let radius = soft_radius(m);
         let soft = if radius > 0.0 {
             let mut params = Map::new();
             params.insert("radius".into(), json!(radius));
@@ -676,36 +689,24 @@ impl Groups {
             Some(self.collection(x, &m.resist, "coverage")?)
         };
         let resist_view = resist.as_ref().map(|t| t.counted_view(&Default::default()));
-        let out = self.take(x.device, x.size, ACC);
         let rect = x.covers(bounds, m.grow() + radius + 1.0);
-        let linear = x.space == Space::Linear;
-        let device = x.device;
-        let mut seen = m.clone();
-        seen.bounds = x.seen(m.bounds);
-        if let Kind::Lit { lamps, .. } = &mut seen.kind {
-            for l in lamps {
-                let [at_x, at_y, ..] = x.seen([l.at[0], l.at[1], 0.0, 0.0]);
-                l.at = [at_x, at_y];
-            }
-        }
-        self.passes_on(device).medium(
-            device,
-            page,
-            &seen,
-            children,
-            soft.as_ref(),
-            resist_view.as_ref(),
-            linear,
-            &out,
+        let laid = Laid {
+            medium: &x.seen_medium(m),
+            cover: children,
+            soft: soft.as_ref(),
+            resist: resist_view.as_ref(),
             rect,
-        );
+        };
+        let mut encoder = x.device.device.create_command_encoder(&Default::default());
+        let out = self.through(x, &mut encoder, &[laid])?;
         let view = out.counted_view(&Default::default());
-        deep_gpu::spans::done_with(&view);
         let mix = Mix {
             rect,
             ..Mix::over(&view, x.size)
         };
-        self.composite(x.device, into, mix, x.size);
+        self.mixed(x.device, &mut encoder, into, &[mix], x.size);
+        x.device.queue.submit([encoder.finish()]);
+        deep_gpu::spans::done_with(&into.counted_view(&Default::default()));
         self.give(&out);
         if let Some(t) = &resist {
             self.give(t);
@@ -771,57 +772,69 @@ impl Groups {
 
     /// Draws one composite on its own command buffer.
     fn composite(&mut self, device: &Device, into: &wgpu::Texture, m: Mix<'_>, size: [u32; 2]) {
-        let [x, y, w, h] = m.rect;
-        if w == 0 || h == 0 {
+        if !shown(m.rect) {
             return;
         }
+        let mut encoder = device.device.create_command_encoder(&Default::default());
+        self.mixed(device, &mut encoder, into, &[m], size);
+        device.queue.submit([encoder.finish()]);
+        deep_gpu::spans::done_with(&into.counted_view(&Default::default()));
+    }
+
+    fn mixed(
+        &mut self,
+        device: &Device,
+        encoder: &mut wgpu::CommandEncoder,
+        into: &wgpu::Texture,
+        mixes: &[Mix<'_>],
+        size: [u32; 2],
+    ) {
+        let mixes: Vec<&Mix<'_>> = mixes.iter().filter(|m| shown(m.rect)).collect();
+        let Some(first) = mixes.first() else {
+            return;
+        };
         let d = &device.device;
-        let mut encoder = d.create_command_encoder(&Default::default());
         // The pass reads the copy only inside its rect, so only that is copied.
-        let copy = self.take_as(device, size, into.format(), false);
-        encoder.copy_texture_to_texture(from(into, x, y), from(&copy, x, y), whole([w, h]));
-        let back = copy.counted_view(&Default::default());
-        let flags = u32::from(m.decode)
-            | (u32::from(m.cover.is_some() && m.matte == 0) << 1)
-            | m.matte
-            | (u32::from(m.dancing) << 2)
-            | (u32::from(m.straight) << 3);
-        let mut words = Vec::with_capacity(32);
-        words.extend_from_slice(&m.mode.to_le_bytes());
-        words.extend_from_slice(&flags.to_le_bytes());
-        words.extend_from_slice(&m.alpha.to_le_bytes());
-        words.extend_from_slice(&m.seed.to_le_bytes());
-        words.extend_from_slice(&m.frame.to_le_bytes());
-        words.resize(32, 0);
-        let cover = m.cover.unwrap_or(m.source);
-        let group = bound(d, &self.layout, &words, [&back, m.source, cover]);
-        let view = into.counted_view(&Default::default());
-        {
-            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("group composite"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &view,
-                    resolve_target: None,
-                    depth_slice: None,
-                    ops: wgpu::Operations {
-                        load: load_for([x, y, w, h], size),
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                ..Default::default()
-            });
-            pass.uses(if into.format() == ACC {
-                &self.mix
-            } else {
-                &self.mix_linear
-            });
-            pass.set_bind_group(0, &group, &[]);
+        let mut copy = None;
+        for [x, y, w, h] in mixes.iter().filter(|m| m.under.is_none()).map(|m| m.rect) {
+            let copy = copy.get_or_insert_with(|| self.take_as(device, size, into.format(), false));
+            encoder.copy_texture_to_texture(from(into, x, y), from(copy, x, y), whole([w, h]));
+        }
+        let back = copy.as_ref().map(|t| t.counted_view(&Default::default()));
+        let groups: Vec<wgpu::BindGroup> = mixes
+            .iter()
+            .map(|m| {
+                let under = m.under.or(back.as_ref()).unwrap_or(m.source);
+                let textures = [under, m.source, m.cover.unwrap_or(m.source)];
+                bound(d, &self.layout, &m.words(), textures)
+            })
+            .collect();
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("group composite"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: &into.counted_view(&Default::default()),
+                resolve_target: None,
+                depth_slice: None,
+                ops: wgpu::Operations {
+                    load: load_for(first.rect, size),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            ..Default::default()
+        });
+        pass.uses(if into.format() == ACC {
+            &self.mix
+        } else {
+            &self.mix_linear
+        });
+        for (m, group) in mixes.iter().zip(&groups) {
+            let [x, y, w, h] = m.rect;
+            pass.set_bind_group(0, group, &[]);
             pass.set_scissor_rect(x, y, w, h);
             pass.draw(0..3, 0..1);
         }
-        device.queue.submit([encoder.finish()]);
-        deep_gpu::spans::done_with(&view);
-        self.give(&copy);
+        drop(pass);
+        copy.iter().for_each(|t| self.give(t));
     }
 
     /// `marks` in draw order into `into`: each run outside the composited groups by Vello GPU,
@@ -835,13 +848,14 @@ impl Groups {
         let ids = ids(marks);
         let at = |d: &Drawn| d.scopes.iter().position(|s| ids.contains(s.item()));
         let mut i = 0;
+        let mut pieces = Vec::new();
         while i < marks.len() {
             let start = marks[i..]
                 .iter()
                 .position(|d| at(d).is_some())
                 .map_or(marks.len(), |k| i + k);
             if start > i {
-                self.plain(x, &marks[i..start], into)?;
+                pieces.push(x.plain(&marks[i..start]));
             }
             let Some(k) = marks.get(start).and_then(at) else {
                 break;
@@ -851,6 +865,12 @@ impl Groups {
                 .iter()
                 .position(|d| !d.scopes.iter().any(|s| s.item() == group))
                 .map_or(marks.len(), |n| start + n);
+            i = end;
+            if let Some(piece) = x.filled(&marks[start..end], k) {
+                pieces.push(piece);
+                continue;
+            }
+            self.lay(x, std::mem::take(&mut pieces), into)?;
             if matches!(marks[start].scopes[k], Scope::Matte { .. }) {
                 self.matte(x, &marks[start..end], k, into)?;
             } else if late(x.planted, &marks[start].scopes[k]) {
@@ -863,9 +883,8 @@ impl Groups {
             } else {
                 self.group(x, &marks[start..end], k, into)?;
             }
-            i = end;
         }
-        Ok(())
+        self.lay(x, pieces, into)
     }
 
     /// A run of marks by Vello GPU, laid over `into` source-over.
@@ -875,30 +894,8 @@ impl Groups {
         marks: &[Drawn],
         into: &wgpu::Texture,
     ) -> Result<(), Value> {
-        let d = &x.device.device;
-        let picture = self.take(x.device, x.size, x.vello.format());
-        let view = picture.counted_view(&Default::default());
-        let mut encoder = d.create_command_encoder(&Default::default());
-        x.vello.draw(
-            d,
-            &x.device.queue,
-            &mut encoder,
-            marks.iter(),
-            x.size,
-            &view,
-            x.options,
-        )?;
-        x.device.queue.submit([encoder.finish()]);
-        deep_gpu::spans::done_with(&view);
-        // Outside the marks' extent the picture is empty and the layer stays as it is.
-        let mix = Mix {
-            decode: x.space == Space::Linear,
-            rect: x.covers(union(marks), past_marks(marks) + 2.0),
-            ..Mix::over(&view, x.size)
-        };
-        self.composite(x.device, into, mix, x.size);
-        self.give(&picture);
-        Ok(())
+        let run = x.plain(marks);
+        self.lay(x, vec![run], into)
     }
 
     /// One group's run of marks, whose scope is at `k`, into `into`.
@@ -948,17 +945,22 @@ impl Groups {
             let (x0, y0) = (lx.max(laid[0]), ly.max(laid[1]));
             let x1 = (lx + lw).min(laid[0] + laid[2]).max(x0);
             let y1 = (ly + lh).min(laid[1] + laid[3]).max(y0);
-            let picture = self.take(x.device, x.size, x.vello.format());
+            let picture = self.take_as(x.device, x.size, x.vello.format(), false);
             let view = picture.counted_view(&Default::default());
             // The pass lays the lit pixels over a copy of the layer, which it reads only there.
             let lit = [x0, y0, x1 - x0, y1 - y0];
             let back = self.take_as(x.device, x.size, ACC, false);
             let mut encoder = d.create_command_encoder(&Default::default());
-            x.vello.draw(
+            let part = Part {
+                marks: &inside,
+                holds: lit,
+                paints: lit,
+            };
+            x.vello.draw_parts(
                 d,
                 &x.device.queue,
                 &mut encoder,
-                inside.iter(),
+                &[part],
                 x.size,
                 &view,
                 x.options,
@@ -1113,6 +1115,7 @@ impl Groups {
         };
         let mut m = Mix {
             source: &shown,
+            under: None,
             cover: cover.then_some(&view),
             mode: number.unwrap_or(0),
             alpha: *alpha as f32,
@@ -1216,13 +1219,9 @@ impl Groups {
 
     /// `view` read back as f32 bytes.
     fn floats(&mut self, device: &Device, view: &wgpu::TextureView, size: [u32; 2]) -> Vec<u8> {
-        let copy = self.take(device, size, ACC);
+        let copy = self.take_as(device, size, ACC, false);
         // Each texel as it is: one a pass left with color at alpha 0 keeps that color (#161).
-        let mix = Mix {
-            mode: REPLACE,
-            ..Mix::over(view, size)
-        };
-        self.composite(device, &copy, mix, size);
+        self.composite(device, &copy, Mix::replacing(view, size), size);
         let bytes = f32_bytes(&read_texture(device, &copy, 0).1);
         self.give(&copy);
         bytes
@@ -1334,4 +1333,5 @@ fn upload(device: &Device, image: &image::RgbaImage, size: [u32; 2]) -> wgpu::Te
 }
 
 mod compose;
+mod levels;
 mod passes;

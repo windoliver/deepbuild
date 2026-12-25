@@ -285,6 +285,7 @@ interface Pending { id: string; change: string; changes: string[]; undo: string;
 interface RootPlan { host: string; script: string; sha256: string; steps: RootStep[]; approved: boolean; linger?: string; rule?: string; remove?: Pending[]; relay?: RelayPlan }
 /** Where a host's undos are recorded: what each undid and what's left, and the step it stopped at with why. */
 interface Undid { undone: Pending[]; left: Pending[]; stopped: { change: string; target: string | null; backup: string | null; why: string } | null }
+interface Grants { change_as_you: string[]; asked: Record<string, { ask: string; decision: 'allow' | 'deny' | null }> }
 interface HostsOptions {
   root: string; now: () => number; plant: Plant | undefined;
   /** Raises an authority ask from `source` (a host's changes as you, or a root plan): its handle. */
@@ -306,8 +307,7 @@ export class Hosts {
   /** Each host's live followers, by their ssh process. */
   private readonly followers = new Map<string, Set<ChildProcess>>();
   private closed = false;
-  /** The open ask for changes as you on a host, and who waits on its answer. */
-  private readonly asking = new Map<string, { ask?: string; answer: Promise<boolean>; done(yes: boolean): void }>();
+  private readonly asking = new Map<string, { answer: Promise<boolean>; done(yes: boolean): void }>();
   /** Each host's lingering, turned on once before its first run: undefined once on, else why it's off (#1945). */
   private readonly lingered = new Map<string, Promise<string | undefined>>();
   /** A run waiting on a root plan for lingering, by the plan's ask: told when it ran, or when you said no. */
@@ -396,36 +396,45 @@ export class Hosts {
     return { host, facts };
   }
 
+  private grants(): Grants {
+    const none: Grants = { change_as_you: [], asked: {} };
+    try { return { ...none, ...(JSON.parse(readFileSync(join(this.o.root, 'hosts.json'), 'utf8')) as Partial<Grants>) }; } catch { return none; }
+  }
+  private keepAsk(host: string, ask: string, decision: 'allow' | 'deny' | null): void {
+    const { change_as_you, asked } = this.grants();
+    writeFileSync(join(this.o.root, 'hosts.json'), JSON.stringify({ change_as_you: decision === 'allow' ? [...new Set([...change_as_you, host])] : change_as_you, asked: { ...asked, [host]: { ask, decision } } }));
+  }
   /** Changes as you on a host, asked once: resolves once you said yes, now or before; your no refuses, naming the host. */
   async granted(host: string): Promise<void> {
-    const file = join(this.o.root, 'hosts.json');
-    const grants = (): string[] => { try { return (JSON.parse(readFileSync(file, 'utf8')) as { change_as_you: string[] }).change_as_you; } catch { return []; } };
+    const grants = (): string[] => this.grants().change_as_you;
     if (grants().includes(host)) return;
     let open = this.asking.get(host);
-    if (!open) {
+    if (!open && this.grants().asked[host]?.decision !== 'deny') {
       let done!: (yes: boolean) => void;
-      const answer = new Promise<boolean>((resolve) => (done = resolve)).then((yes) => {
-        this.asking.delete(host);
-        if (yes) writeFileSync(file, JSON.stringify({ change_as_you: [...new Set([...grants(), host])] }));
-        return yes;
-      });
+      const answer = new Promise<boolean>((resolve) => (done = resolve)).finally(() => this.asking.delete(host));
       const key = sha(`host.change:${host}`);
       open = { answer, done };
       this.asking.set(host, open);
       const os = await this.facts(host, false).then((f) => String(((f.facts as Record<string, Reading>).system?.value as Obj | undefined)?.os ?? ''), () => '');
-      open.ask = await this.o.raise('host.change', {
+      await this.o.raise('host.change', {
         kind: 'authority', may_answer: 'trusted_path', question: `Let DeepBuild start runs as you on ${host}, as user services under your user there?`,
         options: [{ id: 'allow', label: `Allow on ${host}`, decision: 'allow' }, { id: 'decline', label: "Don't", decision: 'deny' }],
         recommended: null, deadline: this.o.now() + DAY, fallback: 'you', default: 'decline', provisional: false, owner: 'you', key, pinned_to: { kind: 'evidence', ref: key },
       }, { steps: [{ does: `Start runs on ${host} as you: user services under your user, their files under ~/.deepbuild/runs there, never as root`, changes: [`${host}: user services deep-<run token>`], undo: `Stop them with ${os.startsWith('macOS') ? 'launchctl bootout' : 'systemctl --user stop'} on ${host}`, public: false, cost: 0 }], diff: key })
+        .then((ask) => { if (this.grants().asked[host]?.ask !== ask) this.keepAsk(host, ask, null); })
         .catch((error: unknown) => { this.asking.delete(host); throw error; });
     }
-    if (!(await open.answer)) throw new Refused(refusal('denied', '/params/host', `You said no to runs as you on ${host}.`, host));
+    if (!(await open?.answer)) throw new Refused(refusal('denied', '/params/host', `${this.grants().asked[host]!.ask} closed without a yes, so runs as you on ${host} stay off; go on without them.`, host));
   }
   /** Your answer to a host's ask, or to a root plan: true when it was one. */
   answered(ask: string, decision: string): boolean {
     if (this.services.answered(ask, decision)) return true;
-    for (const open of this.asking.values()) if (open.ask === ask) { open.done(decision === 'allow'); return true; }
+    const found = Object.entries(this.grants().asked).find(([, a]) => a.ask === ask);
+    if (found) {
+      this.keepAsk(found[0], ask, decision === 'allow' ? 'allow' : 'deny');
+      this.asking.get(found[0])?.done(decision === 'allow');
+      return true;
+    }
     const plans = this.plans();
     const plan = plans[ask];
     if (!plan) return false;
@@ -547,10 +556,10 @@ export class Hosts {
     if (rule) steps.push({ does: `Allow this one script on ${host} by a sudo rule naming its sha256 digest ${locked.slice(0, 12)}: your user runs its root-only copy with sudo -n and no password, and sudo refuses the file once a byte of it changes`, changes: [rule], undo: `rm -f ${rule}` });
     // The script itself is evidence, so the ask shows the exact bytes your yes locks.
     await this.o.put(bytes, 'root-plan.script', `${host}:${script}`);
-    const question = own?.question ?? `Run this root plan on ${host} as root? ${steps.length} step${steps.length === 1 ? '' : 's'}, from the script ${script} (sha256 ${locked.slice(0, 12)}); only you run it, with deep host run in your own terminal.`;
+    const question = own?.question ?? `Run this root plan on ${host} as root? ${steps.length} step${steps.length === 1 ? '' : 's'}, from the script ${script} (sha256 ${locked.slice(0, 12)}).`;
     const ask = await this.o.raise('host.root_plan', {
-      kind: 'authority', may_answer: 'trusted_path', question,
-      options: [{ id: 'approve', label: 'Run it as root', decision: 'allow' }, { id: 'decline', label: "Don't run it", decision: 'deny' }],
+      kind: 'authority', may_answer: 'trusted_path', question: `${question} Your yes runs nothing: you then run it with deep host run in your own terminal.`,
+      options: [{ id: 'approve', label: "I'll run it", decision: 'allow' }, { id: 'decline', label: "Don't run it", decision: 'deny' }],
       recommended: null, deadline: this.o.now() + DAY, fallback: 'you', default: 'decline', provisional: false, owner: 'you',
       key: sha(`host.root_plan:${host}:${script}:${locked}`), pinned_to: { kind: 'evidence', ref: locked },
     }, { steps: steps.map((s) => ({ does: s.does, changes: s.changes, undo: s.undo, public: false, cost: 0 })), diff: locked });
@@ -673,7 +682,7 @@ export class Hosts {
     }, { linger: user, question: `Run this root plan on ${host} as root? It turns lingering on for ${user}, which ${host}'s policy needs root for (${more.trim().slice(0, 200) || 'loginctl enable-linger was refused'}); the first run there waits for it.` }) as { ask: string };
     const yes = await new Promise<boolean>((done) => this.waiting.set(ask, done));
     this.waiting.delete(ask);
-    if (!yes) return `lingering is off for ${user} on ${host}: you said no to ${ask}, its root plan`;
+    if (!yes) return `lingering is off for ${user} on ${host}: ${ask}, its root plan, closed without a yes`;
     const again = await this.read(host, [], `[ -e "/var/lib/systemd/linger/$(id -un)" ] && echo on || echo off`);
     return again.stdout.trim() === 'on' ? undefined : `lingering is still off for ${user} on ${host} after ${ask} ran`;
   }

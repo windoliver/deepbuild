@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file builds deep-show (ac14-debris.test.ts also deep-physics) with cargo into the checkout's target folder; ac9-budgets.test.ts also builds deep-show's release under scripts/lease and times it with the chest's job tools", "timed": ["ac9-budgets.test.ts"], "slow": ["ac14-sequence.test.ts", "ac14-debris.test.ts", "ac9-budgets.test.ts"] }

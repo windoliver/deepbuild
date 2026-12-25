@@ -1,7 +1,9 @@
 use super::*;
 
+mod extend;
 mod loads;
 mod ring;
+use extend::extend;
 
 impl World {
     /// A fresh instance of `item` running `bytes`. #2662: its own program is compiled once, for
@@ -445,13 +447,24 @@ impl World {
     /// they wrote join the next checkpoint's. A service that can't answer traps `services`.
     pub(super) fn serve(&mut self, i: usize, rec: &mut Record) {
         let item = &self.piece.items[i];
-        let l = &mut self.lives[i];
-        if item.services.is_empty() || l.failed {
+        if item.services.is_empty() || self.lives[i].failed {
             return;
         }
-        let (k, started) = (l.last, web_time::Instant::now());
+        let (k, started) = (self.lives[i].last, web_time::Instant::now());
+        let seen = if services::sees(item) {
+            let lives = self
+                .lives
+                .iter()
+                .map(|l| (l.last, &l.prev[..], &l.arrays[..]));
+            crate::bake::read::shown(&self.piece, lives, k * item.step)
+                .into_iter()
+                .collect()
+        } else {
+            Default::default()
+        };
+        let l = &mut self.lives[i];
         let memory = l.runner.memory_mut("memory").expect("a memory");
-        match services::serve(item, k, memory) {
+        match services::serve(item, k, memory, &seen) {
             Ok((pages, n)) => {
                 l.mark(pages.into_iter().map(|p| p as u32));
                 // The time answering what step k asked: 0 when it asked nothing.
@@ -1479,12 +1492,5 @@ impl World {
                 },
             )
             .collect()
-    }
-}
-
-/// `fields`' entries added to the object `v`.
-pub(super) fn extend(v: &mut Value, fields: Value) {
-    if let (Some(o), Value::Object(f)) = (v.as_object_mut(), fields) {
-        o.extend(f);
     }
 }

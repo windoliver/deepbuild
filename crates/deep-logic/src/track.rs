@@ -453,7 +453,7 @@ pub fn row_bytes(row: &Value, bodies: &[&String]) -> Vec<u8> {
     out
 }
 
-pub fn rows_read_by_logic(form: &Value) -> Vec<Value> {
+pub fn entries_read_by_logic(form: &Value) -> Vec<Value> {
     let items = form.get("items").and_then(Value::as_object);
     let read = |list: &str| {
         items.into_iter().flatten().any(|(_, i)| {
@@ -477,7 +477,66 @@ pub fn rows_read_by_logic(form: &Value) -> Vec<Value> {
             out.push(json!({"t": row["t"], "seq": seq, "row": bytes, "list": list}));
         }
     }
+    out.extend(
+        (form[LOGIC_READS].as_array().into_iter())
+            .flatten()
+            .cloned(),
+    );
     out
+}
+
+pub const LOGIC_READS: &str = "logic_reads";
+
+pub fn readings(name: &str, step: i64, from: i64, values: Vec<Given>) -> Vec<Entry> {
+    let entry = |(k, value)| Entry {
+        t: match from + k as i64 {
+            0 => -1,
+            k => k * step,
+        },
+        seq: 0,
+        control: name.to_string(),
+        value,
+        writer: "physics".to_string(),
+        player: 0,
+        as_of: None,
+        arrived: 0,
+    };
+    values.into_iter().enumerate().map(entry).collect()
+}
+
+pub fn packed(name: &str, step: i64, values: &[Given]) -> Value {
+    let width = values.first().map_or(1, |v| v.bytes().len() / 8);
+    let bytes: Vec<u8> = values.iter().flat_map(Given::bytes).collect();
+    json!({"read": name, "step": step, "width": width, "values": deep_canvas::base64::encode(&bytes)})
+}
+
+fn unpacked(v: &Value) -> Option<Vec<Entry>> {
+    let bytes = deep_canvas::base64::decode(v.get("values")?.as_str()?)?;
+    let numbers = bytes
+        .as_chunks::<8>()
+        .0
+        .iter()
+        .map(|b| f64::from_le_bytes(*b));
+    let numbers: Vec<f64> = numbers.collect();
+    let width = v.get("width")?.as_u64()? as usize;
+    let given = |n: &[f64]| match n {
+        [one] => Given::Number(*one),
+        many => Given::Vector(many.to_vec()),
+    };
+    let values = numbers.chunks_exact(width.max(1)).map(given).collect();
+    Some(readings(
+        v.get("read")?.as_str()?,
+        v.get("step")?.as_i64()?,
+        0,
+        values,
+    ))
+}
+
+pub fn entries(v: &Value) -> Option<Vec<Entry>> {
+    match v.get("read") {
+        Some(_) => unpacked(v),
+        None => Entry::parse(v).map(|e| vec![e]),
+    }
 }
 
 #[cfg(test)]

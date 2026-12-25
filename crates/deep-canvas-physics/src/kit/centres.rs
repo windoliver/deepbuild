@@ -9,7 +9,7 @@
 use serde_json::json;
 
 use super::fixtures::{dynamic, fixture, material, world, G};
-use super::{Fixture, Measure, Tolerance};
+use super::{body_of, reading, Fixture, Measure, Reading, Tolerance, Trace};
 use deep_canvas::ops;
 
 /// The angle, deg, of the turn that takes orientation `a` to `b` (quaternions `[x, y, z, w]`).
@@ -20,6 +20,22 @@ pub(super) fn turn_between(a: [f64; 4], b: [f64; 4]) -> f64 {
     let sin = ops::sqrt(v.iter().map(|x| x * x).sum());
     let cos: f64 = (0..4).map(|i| a[i] * b[i]).sum();
     ops::deg(2.0 * ops::atan2(sin, cos.abs()))
+}
+
+pub(super) fn most_turned(t: &Trace, body: &str) -> Reading {
+    let rots: Vec<[f64; 4]> = t
+        .states
+        .iter()
+        .filter_map(|s| body_of(s, body).map(|b| b.rot))
+        .collect();
+    let turns = rots.iter().map(|q| turn_between(rots[0], *q));
+    let most = turns
+        .enumerate()
+        .reduce(|a, b| if b.1 > a.1 { b } else { a });
+    reading(
+        most.map(|m| m.1),
+        json!({"body": body, "step": most.map(|m| m.0)}),
+    )
 }
 
 /// The box standing 3 s on a slope of `slope`°, its weight 0.25 m above its base when `low`: it

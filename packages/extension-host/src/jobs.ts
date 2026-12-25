@@ -14,8 +14,8 @@ import { toolPlantEnv } from './plant.js';
 import { PLUGIN_KINDS } from './plugin-kinds.js';
 import { NODE_HOME, NODE_LIBS } from './node-runtime.js';
 import type { ImageCall, ImageTool, ServedJob } from './models.js';
-import { secretProxy, type SecretProxy } from './job-proxy.js';
-import { decodeService, type Decode } from './job-decode.js';
+import type { SecretProxy } from './job-proxy.js';
+import type { Decode } from './job-decode.js';
 import { buildOf, counterOf, encodedInputs, fixtureBytes, fixtureInputs, kindData, kindOf, paramsOf, takes, toolOf, urlOf, type HeldJobs, type JobBytes, type JobCall, type JobCounter, type JobKind, type JobTool, type Qualified, type Weight } from './job-kinds.js';
 const PAGE = 1000;
 interface JobsOptions {
@@ -308,7 +308,7 @@ export class JobTools {
     if (held.provider && held.secret) {
       const value = await this.options.secret?.(owner, held.secret);
       if (value === undefined) throw new JobBlocked(`${tool}'s secret ${held.secret} isn't set`, { secret: held.secret, reason: `${owner}'s secret ${held.secret}, which ${tool} calls ${held.provider} with, isn't set` });
-      proxy = await secretProxy(held.provider, value);
+      proxy = await (await import('./job-proxy.js')).secretProxy(held.provider, value);
     }
     try {
       return await this.runTool(folder, held.descriptor, params, inputs, held.provider && call ? { provider: held.provider, ...call, ...(proxy && { via: proxy.via }) } : undefined, stop, watch, usage, true);
@@ -391,7 +391,7 @@ export class JobTools {
     const files = join(this.options.home, 'jobs', 'out', run.slice('run:'.length));
     const plant = process.env.DEEP_5329_PLANT;
     mkdirSync(files, { recursive: true });
-    const decoding = tool.decodes && this.options.decode ? await decodeService(files, this.options.decode) : undefined;
+    const decoding = tool.decodes && this.options.decode ? await (await import('./job-decode.js')).decodeService(files, this.options.decode) : undefined;
     try {
       const out: Buffer[] = [];
       let size = 0;
@@ -410,7 +410,7 @@ export class JobTools {
       if (call) mkdirSync(dirname(call.journal), { recursive: true });
       const started = await supervisor.start({
         run, argv: [process.execPath, join(dir, tool.run.entry)], cwd: dir, inherit: false, input: Buffer.from(JSON.stringify({ ...given, out: files, ...(decoding && { decode: decoding.via }) })),
-        env: { PATH: '/usr/bin:/bin', HOME: dir, DEEP_TARGET_TRIPLE: this.options.triple, ...toolPlantEnv(plant, job ? process.env.DEEP_517_PLANT : undefined, job ? process.env.DEEP_4285_PLANT : undefined, job ? process.env.DEEP_5923_PLANT : undefined), ...(NODE_LIBS.length ? { OPENSSL_CONF: '/dev/null' } : {}) },
+        env: { PATH: '/usr/bin:/bin', HOME: dir, DEEP_TARGET_TRIPLE: this.options.triple, ...toolPlantEnv(job), ...(NODE_LIBS.length ? { OPENSSL_CONF: '/dev/null' } : {}) },
         grant: { read: [NODE_HOME, ...NODE_LIBS, dir], write: [files, ...(call ? [dirname(call.journal)] : [])], ...(call || decoding ? { hosts: [...(call ? [call.via ?? call.provider] : []), ...(decoding ? [decoding.via] : [])] } : {}) },
         output: { stdout: (chunk: Buffer) => { size += chunk.length; if (size <= JOB_OUT) out.push(chunk); }, stderr: watch ? counters : () => undefined },
       });

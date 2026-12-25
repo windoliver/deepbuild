@@ -22,11 +22,13 @@ mod guards;
 mod gzip;
 mod lottie;
 mod mattes;
+mod mesh_files;
 mod page;
 mod paths;
 mod pdf;
 mod planes;
 mod pptx;
+mod printed;
 mod program;
 mod qualify;
 mod reuse;
@@ -42,6 +44,7 @@ pub(crate) mod tools;
 pub(crate) mod ship;
 mod sources;
 mod subset;
+mod usd;
 mod web;
 mod web_gpu;
 mod web_sound;
@@ -67,6 +70,7 @@ use sha2::{Digest, Sha256};
 
 use crate::frames::drawing_of;
 use crate::hub::{EvalTime, Hub, Planted};
+use crate::over3d::Class;
 use crate::snapshot::Unfit;
 use crate::time::{context_of, sample_rate_of};
 use frames::{Run, Sink};
@@ -376,7 +380,7 @@ impl Hub<'_> {
     /// (the drawing's frame when none), over the look's ground when `opaque`. The raster the
     /// still at `t` stores, by construction: 3D writer layers with their 2D items over them, a
     /// film's sides finished and blended, or the canonical 2D raster.
-    pub(crate) fn export_frame(
+    pub(crate) fn export_instant(
         &mut self,
         sched: &mut Scheduler<'_>,
         session: &mut DocSession,
@@ -462,7 +466,7 @@ impl Hub<'_> {
         let doc = shown.as_ref();
         #[allow(unused_mut)]
         let (mut rgba, size) = if crate::geometry::popup::draws_3d(doc) {
-            self.rgba3d(doc, t, &drawing, size)?
+            self.rgba3d(doc, t, &drawing, size, Class::Export)?
         } else {
             let sides = crate::film::program_of(sched, session)
                 .and_then(|p| crate::film::sides(&p, doc, t, false));
@@ -650,6 +654,8 @@ pub struct Job {
     pub mattes: Option<Value>,
     /// #1042: `web: {sources}` (or `video.web`), the web player's public sources.
     pub web: Value,
+    pub print: Option<Value>,
+    pub series: Value,
     pub share: Value,
     /// #231: `purpose: draft`: an export that runs film.blank and frames.finite but not the
     /// delivery decode, stays in the app's store and is never shared, attached or sent.
@@ -701,6 +707,8 @@ impl Default for Job {
             gltf: Value::Null,
             mattes: None,
             web: Value::Null,
+            print: None,
+            series: Value::Null,
             share: Value::Null,
             draft: false,
             readings: Vec::new(),
@@ -923,6 +931,8 @@ pub fn parse(c: &Map<String, Value>) -> Option<Job> {
             .or_else(|| video.and_then(|v| v.get("web")))
             .cloned()
             .unwrap_or(Value::Null),
+        print: c.get("target").and_then(|t| t.get("page")).cloned(),
+        series: c.get("series").cloned().unwrap_or(Value::Null),
         share: c
             .get("share")
             .or_else(|| video.and_then(|v| v.get("share")))

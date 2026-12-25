@@ -1,4 +1,4 @@
-import { isKnownFailure, PROPOSAL_OPTIONS, proposalQuestion } from './unsilenced.js';
+import { isKnownFailure, PROPOSAL_OPTIONS, proposalQuestion, YOURS_OPTIONS } from './unsilenced.js';
 import type { HubEvents, HubRuntime, HookSchedule } from './hub-capabilities.js';
 import type { AnswerDeliveryPort, StopJudgingPort, SessionStatePort, HubControlPort, SessionMemoryPort } from './hub-ports.js';
 import { execFile } from 'node:child_process';
@@ -6,6 +6,7 @@ import { constants, existsSync, realpathSync } from 'node:fs';
 import { open, realpath } from 'node:fs/promises';
 
 import type { NumbersReads } from './numbers-port.js';
+import type { AskTasks } from './ask-tasks.js';
 
 import { isAbsolute, resolve } from 'node:path';
 
@@ -67,11 +68,14 @@ import { sql, letters, noWake, unseenTools, type Obj, isObj, isUnder, asRefused 
 const FAST_LANE_MS = 10_000;
 /** How long deep_kinds asks an agent to wait before it asks again while plug-ins load (#1415). */
 const NOT_READY_RETRY_MS = 250;
+const ASKED_SHOWN = 200;
+const FINDINGS_SHOWN = 5;
+const FINDING_SHOWN = 500;
 const INSTRUCTION_FILE = /^(?!(?:.*\/)?\.\.?(?:\/|$))((?:[\w.-]+\/)*(?:CLAUDE|AGENTS)\.md)(?=$|[\s:(])/;
 const WIKI_CLAIM = /^wiki:[a-z0-9][a-z0-9_-]*(\/[a-z0-9][a-z0-9_-]*)*(#[A-Za-z0-9][A-Za-z0-9._-]*)?$/;
 
 export const batchVerdict = (outcomes: readonly string[], unasked: readonly string[]): string =>
-  outcomes.some((o) => o === 'failed' || o === 'overran') ? 'FAIL' : outcomes.some((o) => o === 'running') ? 'pending' : outcomes.every((o) => o === 'passed') && !unasked.length ? 'PASS' : 'INCONCLUSIVE';
+  outcomes.some((o) => o === 'failed' || o === 'overran') ? 'FAIL' : outcomes.some((o) => o === 'running' || o === 'waiting') ? 'pending' : outcomes.every((o) => o === 'passed') && !unasked.length ? 'PASS' : 'INCONCLUSIVE';
 /** A canvas tool's own refusal, which reaches the agent as the tool answered it, with the protocol's error flag set (#1415). */
 class Answered extends Refused {}
 /**
@@ -106,6 +110,7 @@ interface McpOperationsOptions {
     readonly runs: Runs;
     readonly stacks: Stacks;
     readonly checkouts: Checkouts;
+    readonly tasks: Pick<AskTasks, 'stillOpen'>;
   };
   control: () => Pick<HubControlPort, "attach" | "job">;
   memory: () => Pick<SessionMemoryPort, "replayAddition">;
@@ -152,12 +157,12 @@ export class McpOperations {
     const change = held(params.change, 4000);
     const revived = await revives(this.options.services.raw, change, project, '');
     if (revived) throw refuse('rejected', '/params/arguments/change', `You can't propose \`${revived.direction}\`: the person rejected it (${revived.decision}).`, revived.decision);
-    const question = `Apply this change an outside agent proposed through the MCP gateway to ${target}? ${change}`;
+    const question = `This change to ${target}, which an outside agent proposed through the MCP gateway, is yours to make: ${change}. Did you make it?`;
     const scope = project ? `repo:${letters(project)}` : 'all';
     try {
       const staged = await this.quotes.hold('', id, (params.evidence as { at: string; quote: string }[] | null | undefined) ?? []);
       const ask = await this.options.services.asks.raise(connection, 'deep_propose.choice', {
-        kind: 'choice', may_answer: 'trusted_path', question, options: [{ id: 'apply', label: 'Apply it', decision: 'none' }, { id: 'keep', label: 'Keep it as it is', decision: 'none' }],
+        kind: 'choice', may_answer: 'trusted_path', question, options: YOURS_OPTIONS,
         recommended: 'keep', deadline: ts + 7 * 86_400_000, default: 'keep', fallback: 'you', provisional: false, owner: 'you', key: sha256Hex(canonicalize({ kind: 'propose', target, change, scope } as JsonValue)), pinned_to: cwd ? await this.pinOf(cwd, question) : { kind: 'evidence', ref: sha256Hex(new TextEncoder().encode(question)) },
       });
       await this.options.events.append(connection, { v: 1, id, kind: 'learn.proposed', ts, data: { layer: 'learned', target, diff: `+ ${change}`, evidence: [...staged.evidence, { at: ask, quote: change }], scope, replay: null, applied_by: null, supersedes: null } });
@@ -184,12 +189,14 @@ export class McpOperations {
   /** A held request's exact call and ask, none for a call that ran before; reserve both before raising the ask yields (#2072). */
   private readonly actionAsks = new Map<string, { digest: string; ask: Promise<string | null> }>();
   private readonly hostStarts = new Map<string, Promise<Obj>>();
+  private readonly untold = new Map<string, Promise<string>>();
 
   /** The core forgot the session (#1866): its unspent stamps, its held requests' asks and its clients' limits go. */
   forget(session: string): void {
     this.stamps = this.stamps.filter((s) => s.session !== session);
     for (const key of this.actionAsks.keys()) if (key.startsWith(`${session}|`)) this.actionAsks.delete(key);
     for (const key of this.listed) if (key.startsWith(`${session}\n`)) this.listed.delete(key);
+    for (const key of this.untold.keys()) if (key.startsWith(`${session}|`)) this.untold.delete(key);
   }
 
   /** The test's index@1 fill for the wiki, if it named one; the ledger's own index otherwise. */
@@ -240,12 +247,15 @@ export class McpOperations {
           const given = typeof args.file === 'string' ? { ...args, document: await this.documentInFile(session, args) } : args;
           const call = showCall(minted ? { ...given, doc: minted } : given);
           // Asked once: a draw or patch asked again would make a second revision, and even a read records the one it shows.
-          const shown = asAnswered(await this.fit(limit, false, (room) => canvas.show(session ? { session } : { session: null }, room === undefined ? call : { ...call, room })));
-          return minted ? { doc: minted, ...shown } : shown;
+          const shown = await this.fit(limit, false, (room) => canvas.show(session ? { session } : { session: null }, room === undefined ? call : { ...call, room }));
+          return asAnswered(minted ? { doc: minted, ...shown, ...(shown.outcome === 'refused' ? { note: 'A refused first draft is not kept, so there is nothing to patch: fix the document and send it whole again with this doc.' } : {}) } : shown);
         }
         case 'deep_query': return asAnswered(await this.fit(limit, true, (room) => canvas.query(session ?? null, room === undefined ? args : { ...args, room })));
         case 'deep_kinds': return asAnswered(args.op === 'assets' ? await canvas.kinds(args) : await this.fit(limit, true, (room) => canvas.kinds(room === undefined ? args : { ...args, room })));
-        case 'deep_job': return asAnswered(args.op === 'fetch' ? await canvas.assets(args) : await this.options.control().job(args, context.call, session ? await this.openTask(session) : undefined));
+        case 'deep_job': {
+          const job = asAnswered(args.op === 'fetch' ? await canvas.assets(args) : await this.options.control().job(args, context.call, session ? await this.openTask(session) : undefined));
+          return job.status === 'held' && typeof job.ask === 'string' ? { ...job, reason: `DeepBuild is holding this job: make the same deep_job call again once the person says yes at ${address(job.ask)}.` } : job;
+        }
         case 'deep_root_plan': return await this.options.services.hosts.proposeRoot(args);
         case 'deep_status': return await this.status(session);
         case 'deep_search': return await this.find(String(args.query), session, context, typeof args.file === 'string' ? args.file : undefined, typeof args.cursor === 'string' ? args.cursor : undefined);
@@ -411,9 +421,9 @@ export class McpOperations {
         text = await handle.readFile('utf8');
       } finally { await handle.close(); }
     } catch (error) { throw error instanceof Refused ? error : missing(); }
-    const notObject = () => refuse('type', '/params/arguments/file', `${sent} holds no JSON object; name a file that holds one JSON object's text.`, sent);
+    const notObject = (why = '') => refuse('type', '/params/arguments/file', `${sent} holds no JSON object${why}; name a file that holds one JSON object's text.`, sent);
     let document: unknown;
-    try { document = JSON.parse(text); } catch { throw notObject(); }
+    try { document = JSON.parse(text); } catch (error) { throw notObject(`: ${(error as Error).message}`); }
     if (!isObj(document)) throw notObject();
     return document;
   }
@@ -495,7 +505,7 @@ export class McpOperations {
         if (this.actionAsks.get(key) === approval) this.actionAsks.delete(key);
         return this.callPluginAction(session, args);
       }
-      if (stands === 'deny') return { status: 'declined', ask };
+      if (stands === 'deny') return { status: 'declined', ask, reason: `${ask} closed without a yes, so ${name} didn't run: go on without it.` };
       if (stands !== 'allow') return { status: 'held', ask: stands, reason: `DeepBuild is holding ${name}: call it again with the same request ID once the person says yes at ${address(stands)}.` };
     }
     const result = await this.options.services.extensions!.callAction({
@@ -506,8 +516,8 @@ export class McpOperations {
     if (result.status === 'refused' && !result.started) throw refuse('unavailable', '/params/arguments/action', `${result.reason}; nothing ran.`, name);
     if (listed.declares === 'read') return result.status === 'refused' ? { status: 'failed', reason: result.reason } : result;
     // A change or send's report, and what the hub wrote for it, as its action.reported holds them.
-    const [reported] = (await this.options.services.record.raw(`SELECT r.data AS data FROM events e JOIN events r ON r.kind = 'action.reported' AND json_extract(r.data, '$.call') = json_extract(e.data, '$.call')
-      WHERE e.kind = 'action.entered' AND e.session_id = ? AND json_extract(e.data, '$.request') = ? ORDER BY r.log_pos DESC LIMIT 1`, [session, request])) as { data: string }[];
+    const [reported] = (await this.options.services.record.raw(`SELECT data FROM events WHERE kind = 'action.reported' AND json_extract(data, '$.call') IN
+      (SELECT json_extract(data, '$.call') FROM events WHERE kind = 'action.entered' AND session_id = ? AND json_extract(data, '$.request') = ?) ORDER BY log_pos DESC LIMIT 1`, [session, request])) as { data: string }[];
     const { error: _error, ...report } = reported ? JSON.parse(reported.data) as Obj : {};
     if (result.status === 'refused') return { status: 'failed', reason: result.reason, call: result.call, report: reported ? report : null };
     return { ...result, report: reported ? report : null };
@@ -540,15 +550,16 @@ export class McpOperations {
       });
     }
     const whose = this.options.settings.plant === 'status-lists-every-ask' ? '' : ' AND session_id = ?';
-    const asks = ((await this.options.services.record.raw(`SELECT id, status, default_option, deadline FROM asks WHERE status IN ('open', 'later')${whose} ORDER BY created, id`, whose ? [session] : [])) as { id: string; status: string; default_option: string | null; deadline: number }[])
-      .map((a) => ({ ask: `ask:${a.id}`, state: a.status, default: a.default_option === null ? null : JSON.parse(a.default_option) as unknown, deadline: a.deadline }));
+    const asks = ((await this.options.services.record.raw(`SELECT id, substr(question, 1, ${ASKED_SHOWN}) AS question, status, default_option, deadline FROM asks WHERE status IN ('open', 'later')${whose} ORDER BY created, id`, whose ? [session] : [])) as { id: string; question: string; status: string; default_option: string | null; deadline: number }[])
+      .map((a) => ({ ask: `ask:${a.id}`, question: a.question, state: a.status, default: a.default_option === null ? null : JSON.parse(a.default_option) as unknown, deadline: a.deadline }));
     const open_items = (await this.options.services.record.raw(`SELECT text FROM open_items WHERE closed IS NULL AND (task_ref, text) IN
       (SELECT json_extract(data, '$.task_ref'), json_extract(data, '$.text') FROM events WHERE session_id = ? AND kind = 'open_item.opened') ORDER BY opened, text`, [session])) as { text: string }[];
     // Its tasks' checks with held-out variants (#3229): that each has some, and how many, never what they are kept by.
     const held_out = ((await this.options.services.record.raw(`SELECT d.task_ref, d.requirements FROM definitions d JOIN tasks t ON t.task_ref = d.task_ref
       WHERE d.state IN ('locked', 'revised') AND instr(d.requirements, '"held_out"') > 0 AND t.thread = (SELECT thread_id FROM sessions WHERE id = ?) ORDER BY t.created`, [session])) as { task_ref: string; requirements: string }[])
       .flatMap((d) => (JSON.parse(d.requirements) as { check: string | null; held_out?: unknown[] }[]).flatMap((r) => (r.check && r.held_out?.length ? [{ task_ref: d.task_ref, check: r.check, variants: r.held_out.length }] : [])));
-    const reply = { session, gates, claims, checks: this.checkNames(this.options.state().sessions.get(session)!.cwd), ...(held_out.length ? { held_out } : {}), asks, open_items };
+    const tasks = (await this.options.services.tasks.stillOpen(session)).map((t) => ({ task_ref: t.task_ref, left: t.left.map((r) => ({ id: r.id, text: r.text.replace(/\s+/g, ' ').slice(0, ASKED_SHOWN), check: r.check })) }));
+    const reply = { session, gates, claims, ...(tasks.length ? { tasks } : {}), checks: this.checkNames(this.options.state().sessions.get(session)!.cwd), ...(held_out.length ? { held_out } : {}), asks, open_items };
     // An agent's deep_status is its own session's (#1463): the planted wrong program leaks every session's asks into it.
     if (this.options.settings.plant === 'status-row-leak') return { ...reply, rows: [...this.options.state().rows.values()].filter((p) => p.row.id.startsWith('ask:')).map((p) => p.row) as unknown as Obj[] };
     return reply;
@@ -634,6 +645,7 @@ export class McpOperations {
 
   private unknownCheck(names: string[], check: unknown, run = false): Refused {
     const near = typeof check === 'string' ? nearest(check, names) : undefined;
+    if (!run && !names.length) return refuse('enum', '/params/arguments/check', 'This repo\'s approved .deepbuild/done.yaml names no check, so no task can be proved done here: write the steps in your reply to the person instead.', check);
     return refuse('enum', '/params/arguments/check', near ? `Name ${near} in place of ${String(check)}.` : `Name a check this repo's .deepbuild/done.yaml names: ${names.join(', ') || 'it names none'}.`, check, false, run && names.length ? { tool: 'deep_run', example_args: { check: near ?? 'all', claim: null } } : undefined);
   }
 
@@ -660,7 +672,7 @@ export class McpOperations {
       // A task names a provider or a secret, never a URL: where it goes comes from the trusted path (#84).
       const host = (text: string) => text.replace(/[a-z][a-z0-9+.-]*:\/\/([^/\s]+)\S*/gi, '$1');
       raised = {
-        kind, question, options: [{ id: 'done', label: 'I did it', decision: 'none' }], recommended: 'done', default: 'done',
+        kind, question, options: [{ id: 'done', label: 'I did it', decision: 'none' }], recommended: 'done', default: 'wait',
         steps: (args.steps as string[]).map(host), where: host(String(args.where)), why: args.why, unblocks: [`session:${letters(session)}`], proves: thread ? `thread:${sha256Hex(new TextEncoder().encode(thread.link))}` : args.check, ...(thread ? { thread } : {}),
       };
       // Could the agent do it? A task the check finds a way through goes back, and never reaches you (#84).
@@ -769,12 +781,13 @@ export class McpOperations {
           // Your answer, in the call's reply: delivered into the turn, so its green turn end starts a loop's held checks (#965).
           const live = this.options.state().live.get(session);
           if (row.status === 'answered' && live && this.options.settings.plant !== 'words-only-at-turn-start') live.words ??= 'answer';
-          return { ask: handle, status: row.status, answer: row.answer === null ? null : JSON.parse(row.answer) };
+          const [said] = row.status === 'answered' ? (await this.options.services.record.raw(`SELECT json_extract(data, '$.words') AS words FROM events WHERE kind = 'ask.answered' AND subject = ? ORDER BY log_pos DESC LIMIT 1`, [handle])) as { words: string | null }[] : [];
+          return { ask: handle, status: row.status, answer: row.answer === null ? null : JSON.parse(row.answer), ...(said?.words ? { words: said.words } : {}) };
         }
         if (this.options.kernel.stopping && this.options.settings.plant !== 'stop-answers-waiting') throw refuse('unavailable', '', 'The hub is stopping, and nothing was answered; wait on the ask again once it is back.', handle, true);
         if (this.options.kernel.stopping || Date.now() >= until) {
           if (places) this.options.delivery().askWaits.delete(handle.slice(4));
-          return { ask: handle, status: 'waiting', ...(noWake(this.options.state().sessions.get(session)?.agent) ? { note: 'Still waiting for the person\'s answer; wait again with deep_wait.' } : {}), answer: null, deadline: row.deadline, default: row.default_option === null ? null : JSON.parse(row.default_option) };
+          return { ask: handle, status: 'waiting', ...(noWake(this.options.state().sessions.get(session)?.agent) ? { note: 'Still waiting for the person\'s answer. Go on with what doesn\'t need it. When nothing else is left, end your turn and say what waits: the answer comes with the person\'s next message here.' } : { note: 'Still waiting for the person\'s answer. Go on with other work, or end your turn: the answer comes to this session by itself.' }), answer: null, deadline: row.deadline, default: row.default_option === null ? null : JSON.parse(row.default_option) };
         }
         await wait.woken;
       } finally {
@@ -852,12 +865,12 @@ export class McpOperations {
   async proposeRuleRemoval(session: string, repo: string, target: string, change: string): Promise<Obj> {
     if (this.options.settings.plant === 'hold-raise-fails') throw Error('the planted program hold-raise-fails: the planted raise failed');
     const scrub = (text: string, max: number) => scrubText(text, { held: this.options.settings.held }).slice(0, max);
-    return this.raiseProposal(session, repo, scrub(target, 1000), scrub(change, 4000), []);
+    return this.raiseProposal(session, repo, scrub(target, 1000), scrub(change, 4000), [], true);
   }
 
-  private async raiseProposal(session: string, cwd: string, target: string, change: string, cited: { at: string; quote: string }[]): Promise<Obj> {
-    const question = proposalQuestion(target, change);
-    const options = PROPOSAL_OPTIONS;
+  private async raiseProposal(session: string, cwd: string, target: string, change: string, cited: { at: string; quote: string }[], applies = isKnownFailure(target)): Promise<Obj> {
+    const question = applies ? proposalQuestion(target, change) : `An agent proposes this change to ${target}, for you to make: ${change}. Did you make it?`;
+    const options = applies ? PROPOSAL_OPTIONS : YOURS_OPTIONS;
     const raised = async () => ({ kind: 'choice', may_answer: 'trusted_path', question, options, recommended: 'keep', fallback: 'you', provisional: false, owner: 'you', key: sha256Hex(canonicalize({ kind: 'propose', target, change, session } as JsonValue)), pinned_to: await this.pinOf(cwd, question) });
     const ts = this.options.services.now();
     const id = ulid(ts);
@@ -955,22 +968,26 @@ export class McpOperations {
     const [claim] = (await this.options.services.record.raw(`SELECT id, data FROM events WHERE session_id = ? AND kind = 'claim.made' ${which} ORDER BY log_pos DESC LIMIT 1`, [session])) as { id: string; data: string }[];
     if (!claim) throw refuse('not_found', '/params/arguments/claim', 'Run a check for a claim this session made: claim first with deep_claim.', args.claim, false, { tool: 'deep_claim', example_args: {} });
     if (!await this.options.judging().projectTrusted(cwd)) {
-      throw refuse('unconfirmed', '/params/arguments/check', `${cwd} isn't a project the person trusts, so ${asked} didn't run: its spec checks run only once they trust it, in the app or by Claude Code's or Codex's own trust of it.`, args.check);
+      throw refuse('unconfirmed', '/params/arguments/check', `${cwd} isn't a project the person trusts, so ${asked} didn't run: its spec checks run only once they open the repo in Claude Code or Codex and say they trust it.`, args.check);
     }
     const settled = await Promise.allSettled(wanted.map((name) => this.runOne(session, cwd, name, claim)));
     if (!settled.some((s) => s.status === 'fulfilled')) throw (settled[0] as PromiseRejectedResult).reason;
-    const ran = settled.flatMap((s) => (s.status === 'fulfilled' && typeof s.value.run === 'string' ? [s.value.run] : []));
-    void Promise.all(ran.map((run) => this.options.services.runs.ended(run))).then(() => this.options.judging().ranFor(session, `claim:${claim.id}`))
+    const ran = settled.flatMap((s) => (s.status === 'fulfilled' ? [s.value.began] : []));
+    void Promise.all(ran.map(async (began) => this.options.services.runs.ended(await began))).then(() => this.options.judging().ranFor(session, `claim:${claim.id}`))
       .catch((error: unknown) => process.stderr.write(`deep hub: claim:${claim.id} wasn't judged after its runs: ${error instanceof Error ? error.message : String(error)}\n`));
     const results = settled.map((s, i) => s.status === 'fulfilled'
-      ? { check: s.value.check, run: s.value.run, outcome: s.value.outcome, tests_run: s.value.tests_run, failures: s.value.failures, evidence_hash: s.value.evidence }
+      ? { check: s.value.check, run: s.value.run, outcome: s.value.outcome, tests_run: s.value.tests_run, failures: s.value.failures, evidence_hash: s.value.evidence, ...s.value.why }
       : { check: wanted[i]!, run: null, outcome: 'unrun', tests_run: null, failures: null, evidence_hash: [], remediation: this.forAgent(s.reason, 'deep_run').refusal.remediation });
     const outcomes = results.map((r) => r.outcome);
     const unasked = names.filter((name) => !wanted.includes(name));
     const verdict = batchVerdict(outcomes, unasked);
     const [first] = settled;
     const one = settled.length === 1 && wanted[0] === asked && first?.status === 'fulfilled' ? first.value : undefined;
-    return { claim: `claim:${claim.id}`, ...(one ? { run: one.run, outcome: one.outcome, evidence: one.evidence } : {}), results, verdict, ...(unasked.length ? { unasked } : {}) };
+    const joins = settled.flatMap((s) => (s.status === 'fulfilled' && s.value.joins ? [s.value.check] : [])).join(',');
+    return {
+      claim: `claim:${claim.id}`, ...(one ? { run: one.run, outcome: one.outcome, evidence: one.evidence } : {}), results, verdict, ...(unasked.length ? { unasked } : {}),
+      ...(joins ? { next: { tool: 'deep_run', example_args: { check: joins, claim: `claim:${claim.id}` } } } : {}),
+    };
   }
 
   private deadlineOf(cwd: string, name: string): number | undefined {
@@ -984,8 +1001,7 @@ export class McpOperations {
   }
 
   /** One check the session's spec names, run for one of its claims (its newest by default) at that claim's commit, answered with its outcome. */
-  private async runOne(session: string, cwd: string, name: string, claim: { id: string; data: string }): Promise<{ check: string; run: unknown; outcome: string; tests_run: number | null; failures: number | null; evidence: string[] }> {
-    const args = { check: name };
+  private async runOne(session: string, cwd: string, name: string, claim: { id: string; data: string }): Promise<{ check: string; run: string | null; began: Promise<string>; joins: boolean; outcome: string; tests_run: number | null; failures: number | null; evidence: string[]; why: Obj }> {
     const check = this.checksOf(cwd).get(name);
     const doc = check ? undefined : this.options.services.canvasSide.docChecksOf(cwd).get(name);
     const playtest = this.playtestsOf(cwd).get(name);
@@ -993,44 +1009,60 @@ export class McpOperations {
     const commit = String((JSON.parse(claim.data) as Obj).commit);
     // A document check runs on its current revision (#1723); a host check runs at your remote home (#1942), and a call for a check and claim whose start still waits, as on its grant, joins that start (#5145).
     const at = doc && await this.options.services.canvasSide.docRevision(doc.doc);
-    let run: unknown;
-    if (doc) ({ run } = await this.options.services.runs.start({ check: args.check, claim: `claim:${claim.id}`, commit, argv: ['/bin/sh', '-c', docCommand(doc, at)], command: docCommand(doc, at), spec: docSpec(doc, at) as unknown as Obj, cwd }));
-    else if (check?.host !== undefined) {
+    const command = doc ? docCommand(doc, at) : playtest ? kindCommand(name, playtest) : check!.run;
+    const same = `${session}|${claim.id}|${name}|${command}`;
+    let began = this.untold.get(same);
+    if (check?.host !== undefined) {
       const key = `claim:${claim.id}|${name}`;
       let starting = this.hostStarts.get(key);
       if (!starting) {
-        starting = this.options.services.runs.start({ check: args.check, claim: `claim:${claim.id}`, commit, argv: ['/bin/sh', '-c', check.run], host: check.host, ...(check.changes !== undefined ? { changes: check.changes } : {}) }, deadline)
+        starting = this.options.services.runs.start({ check: name, claim: `claim:${claim.id}`, commit, argv: ['/bin/sh', '-c', check.run], host: check.host, ...(check.changes !== undefined ? { changes: check.changes } : {}) }, deadline)
           .finally(() => this.hostStarts.delete(key));
         this.hostStarts.set(key, starting);
       }
-      ({ run } = await starting);
+      began = starting.then(({ run }) => String(run));
+    } else if (!began) {
+      began = this.start(cwd, name, `claim:${claim.id}`, commit, command, { doc: doc && docSpec(doc, at), playtest, deadline });
+      this.untold.set(same, began);
+      began.catch(() => this.untold.delete(same));
     }
-    else {
-      const tree = await this.options.services.checkouts.checkout({ worktree: cwd, commit, dependencies: DEPENDENCIES, runs: [`claim:${claim.id}`] });
-      const started = this.options.judging().runApproved({ claim: `claim:${claim.id}`, check: String(args.check), approved: null, command: playtest ? kindCommand(name, playtest) : check!.run, commit, cwd: tree.dir, deadline_ms: deadline ?? null, ...(playtest ? { playtest } : {}) });
-      void started.then((ran) => this.options.services.runs.ended(ran)).catch(() => undefined).then(() => this.options.services.checkouts.ended(tree, `claim:${claim.id}`)).catch(() => undefined);
-      run = await started;
-    }
+    const wait = this.askWait(session);
+    const until = Date.now() + wait;
+    let timer: NodeJS.Timeout | undefined;
+    const run = check?.host !== undefined ? await began
+      : await Promise.race([began, new Promise<null>((late) => { timer = setTimeout(late, wait || ASK_WAIT_MS, null); })]).finally(() => clearTimeout(timer));
+    const answer = (outcome: string, d: { evidence?: string[]; tests_run?: number; passed?: number; findings?: string[]; points_to?: string | null } = {}) => ({
+      check: name, run, began, joins: this.untold.has(same), outcome, tests_run: d.tests_run ?? null, failures: d.tests_run === undefined || d.passed === undefined ? null : d.tests_run - d.passed, evidence: (d.evidence ?? []).map((sha) => `ev:${sha}`),
+      why: outcome === 'passed' ? {} : { ...(d.findings?.length ? { findings: d.findings.slice(0, FINDINGS_SHOWN).map((finding) => finding.slice(0, FINDING_SHOWN)) } : {}), ...(d.points_to ? { points_to: d.points_to } : {}) },
+    });
+    if (run === null) return answer('waiting');
     // A run on a host is long work, such as a model download: it answers once started there, and the claim waits for it.
-    const answer = (outcome: string, evidence: string[], counts?: { tests_run?: number; passed?: number }) => ({ check: name, run, claim: `claim:${claim.id}`, outcome, tests_run: counts?.tests_run ?? null, failures: counts?.tests_run === undefined || counts.passed === undefined ? null : counts.tests_run - counts.passed, evidence });
-    if (check?.host !== undefined) return answer('running', []);
+    if (check?.host !== undefined) return answer('running');
     // The run's outcome once it finishes, so the agent needn't poll; past the wait, that it's still running.
-    const until = Date.now() + this.askWait(session);
     for (;;) {
       // Read again only once an event about the run lands, the hub stops or the wait runs out (#823).
-      const wait = this.options.schedule.wakeable(this.options.delivery().settling, String(run), until - Date.now());
+      const landed = this.options.schedule.wakeable(this.options.delivery().settling, run, until - Date.now());
       try {
-        const [done] = (await this.options.services.record.raw(`SELECT data FROM events WHERE kind = 'run.finished' AND subject = ? LIMIT 1`, [String(run)])) as { data: string }[];
+        const [done] = (await this.options.services.record.raw(`SELECT data FROM events WHERE kind = 'run.finished' AND subject = ? LIMIT 1`, [run])) as { data: string }[];
         if (done) {
-          const d = JSON.parse(done.data) as { outcome: string; evidence: string[]; tests_run?: number; passed?: number };
-          return answer(d.outcome, d.evidence.map((sha) => `ev:${sha}`), d);
+          this.untold.delete(same);
+          const d = JSON.parse(done.data) as { outcome: string; evidence: string[]; tests_run?: number; passed?: number; findings?: string[]; points_to?: string | null };
+          return answer(d.outcome, d);
         }
-        if (this.options.kernel.stopping || Date.now() >= until) return answer('running', []);
-        await wait.woken;
+        if (this.options.kernel.stopping || Date.now() >= until) return answer('running');
+        await landed.woken;
       } finally {
-        wait.cancel();
+        landed.cancel();
       }
     }
+  }
+
+  private async start(cwd: string, check: string, claim: string, commit: string, command: string, of: { doc: ReturnType<typeof docSpec> | undefined; playtest: (CheckSpec & Counts) | undefined; deadline: number | undefined }): Promise<string> {
+    if (of.doc) return String((await this.options.services.runs.start({ check, claim, commit, argv: ['/bin/sh', '-c', command], command, spec: of.doc as unknown as Obj, cwd })).run);
+    const tree = await this.options.services.checkouts.checkout({ worktree: cwd, commit, dependencies: DEPENDENCIES, runs: [claim] });
+    const started = this.options.judging().runApproved({ claim, check, approved: null, command, commit, cwd: tree.dir, deadline_ms: of.deadline ?? null, ...(of.playtest ? { playtest: of.playtest } : {}) });
+    void started.then((ran) => this.options.services.runs.ended(ran)).catch(() => undefined).then(() => this.options.services.checkouts.ended(tree, claim)).catch(() => undefined);
+    return started;
   }
 
   private refusedAppend(error: unknown, what: string): Refused {

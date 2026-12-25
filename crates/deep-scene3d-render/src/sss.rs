@@ -543,6 +543,36 @@ impl Subsurface {
 }
 
 impl crate::Renderer {
+    pub(crate) fn share_draws(&self) -> Vec<ShareDraw> {
+        let mut draws = Vec::new();
+        for id in &self.order {
+            for ((shape, maps, op, _), set) in &self.batches[id].solids {
+                let (true, None, Some(buffer), Some(mesh)) = (
+                    set.subsurface,
+                    &set.cull,
+                    &set.buffer,
+                    self.meshes.peek(shape),
+                ) else {
+                    continue;
+                };
+                let (group, own) = match self.see_through_op(*op, *maps) {
+                    Some((m, g)) if m.share.is_some() => (g.clone(), m.share.clone()),
+                    _ => (self.maps.by_index(*maps & crate::MAPS_INDEX).clone(), None),
+                };
+                draws.push((
+                    mesh.vertices.clone(),
+                    mesh.indices.clone(),
+                    mesh.count,
+                    buffer.clone(),
+                    set.len(),
+                    group,
+                    own,
+                ));
+            }
+        }
+        draws
+    }
+
     pub fn subsurface_on(&self) -> bool {
         self.subsurface.is_some() && self.targets.is_some()
     }

@@ -18,7 +18,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 /** When an agent uses each tool, and what its result does not prove. */
 const TOOLS = {
   deep_status: {
-    use: 'Read where your session stands: the hub\'s gates; the checks the repo\'s spec names; your open asks, each with its state, its default and its deadline; your open items; and each of your claims with its runs, its verdict and any run that contradicts what you predicted.',
+    use: 'Read where your session stands: the hub\'s gates; what each of your open tasks has left to prove; the checks the repo\'s spec names; your open asks, each with its state, its default and its deadline; your open items; and each of your claims with its runs, its verdict and any run that contradicts what you predicted.',
     proves: 'Its result does not prove your work is done: only a verdict the checks reached says so, and a claim with no verdict is still open.',
   },
   deep_search: {
@@ -46,7 +46,7 @@ const TOOLS = {
     proves: 'Storing a file does not prove what it shows; a path outside your working folder is answered as one that doesn\'t exist.',
   },
   deep_propose: {
-    use: 'Propose a change you may not make yourself, such as to a wiki page, a rule, a check or a spec, with what it rests on; it waits in the person\'s inbox, and nothing changes until they apply it.',
+    use: 'Propose a change you may not make yourself, such as to a wiki page, a rule, a check or a spec, with what it rests on; it waits in the person\'s inbox for them to make, so go on with the rest meanwhile.',
     proves: 'A proposal does not prove the change is right, and it is never applied by you or any agent.',
   },
   deep_run: {
@@ -243,7 +243,7 @@ function instructions(used) {
     servers: {
       deep: [
         'DeepBuild records this session\'s work; only check results decide when it is done, never your word.',
-        `Begin each task with ${UP_FRONT.join(', ')}, which is loaded already: its reply says where your session stands and what to call next.`,
+        `Begin each task with ${UP_FRONT.join(', ')}, which is loaded already: its reply says where your session stands and what is left to prove.`,
         'Every other deep_* tool loads when you search for it, so name in one search each tool your task needs. By block:',
         ...groups,
       ].join(' '),

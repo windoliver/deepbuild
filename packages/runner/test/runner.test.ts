@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpath
 import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { openAsks, type Asks } from '@deepbuild/asks';
 import { openLedger } from '@deepbuild/budget';
 import { openRecord, ulid, type RecordStore } from '@deepbuild/record';
@@ -187,6 +187,23 @@ it('never lets an older window\'s reading, past its reset, replace the current o
   const rec = await runner.submit({ kind: 'read', agent: 'claude-code', prompt: 'Read.' });
   expect(rec.state).toBe('waiting');
   expect(rec.blocked?.cause).toBe('plan window');
+}, 60_000);
+
+it('takes back its question about the first plan reading once a session reports one', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  try {
+    await open(claude());
+    await runner.submit({ kind: 'read', agent: 'claude-code', prompt: 'Read.' });
+    vi.setSystemTime(Date.now() + 31 * 60_000);
+    await runner.tick();
+    const [asked] = (await events('ask.created')).filter((e) => String((e.data as { question: string }).question).startsWith('No window reading'));
+    const outcome = async () => (await asks.inbox()).find((row) => row.ask === `ask:${asked?.id}`)?.outcome;
+    expect(await outcome(), 'half an hour without a reading asks').toBe('unanswered');
+    await runner.report({ agent: 'claude-code', account: ACCOUNT, rate_limits: limits(5) });
+    expect(await outcome()).not.toBe('unanswered');
+  } finally {
+    vi.useRealTimers();
+  }
 }, 60_000);
 
 it('counts a reading that names no window as no reading', async () => {

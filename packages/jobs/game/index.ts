@@ -58,7 +58,7 @@ export default async function (deep: any): Promise<void> {
     expand: true,
     qualification: { fixtures: [{ name: 'block', params: { class: 'prop', prompt: 'a block', height: 1, budget: 'small_prop' }, inputs: { mesh: [fixture('block.glb')], lod0: fixture('block.glb'), lods: fixture('block-lods.glb') }, expect: { set: expected('block.set.json') } }] },
   });
-  await deep.registerJobTool('asset.game', { tool: 'asset-game@1.0.0', params: RECIPE, run: { dir: 'tool', entry: 'asset.mjs' }, qualification: { same_bytes: true } });
+  await deep.registerJobTool('asset.game', { tool: 'asset-game@1.1.0', params: RECIPE, run: { dir: 'tool', entry: 'asset.mjs' }, qualification: { same_bytes: true } });
   await deep.registerJob('atlas', {
     schema: { params: ATLAS, inputs: { mesh: GLB, source: { ...GLB, many: true } } },
     outputs: { mesh: GLB, receipt: JSON_OUT },
@@ -66,5 +66,5 @@ export default async function (deep: any): Promise<void> {
     output_checks: ['atlas.texels'],
     qualification: { fixtures: [{ name: 'two-faces', params: { size: 8 }, inputs: { mesh: fixture('two-faces.glb') }, expect: { receipt: expected('two-faces.receipt.json') } }] },
   });
-  await deep.registerJobTool('atlas', { tool: 'game-atlas@1.0.0', params: ATLAS, run: { dir: 'tool', entry: 'atlas.mjs' }, qualification: { same_bytes: true } });
+  await deep.registerJobTool('atlas', { tool: 'game-atlas@1.1.0', params: ATLAS, run: { dir: 'tool', entry: 'atlas.mjs' }, qualification: { same_bytes: true } });
 }

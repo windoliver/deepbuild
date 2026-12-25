@@ -227,6 +227,7 @@ pub(super) fn expand_one(
         ("instance", json!(id)),
         ("fw", json!(fw)),
         ("fh", json!(fh)),
+        ("parent_box", parent_box(items, &item, resolved)),
     ];
     let mut env: Vec<(String, Value)> = (scope.into_iter().map(|(k, v)| (k.to_string(), v)))
         .chain(inputs.iter().map(|(k, v)| (k.clone(), v.clone())))
@@ -659,6 +660,9 @@ pub(super) fn expand_one(
                     fields.insert(key.into(), v.clone());
                 }
             }
+            if let (Some(held), None) = (member(&item, "held"), &step.parent) {
+                fields.insert("held".into(), held.clone());
+            }
             let mut params = params;
             for (k, v) in value.iter().flat_map(|(_, given)| given) {
                 params.entry(k.clone()).or_insert_with(|| v.clone());
@@ -987,9 +991,10 @@ pub(super) fn expand_one(
     }
     Some(Expansion {
         instance: id.to_string(),
-        kind: super::super::kind_text(&item)
-            .unwrap_or_default()
-            .to_string(),
+        kind: match super::super::kind_text(&item).unwrap_or_default() {
+            word if !word.contains('@') => format!("{}@{}", recipe.id, recipe.major),
+            kind => kind.to_string(),
+        },
         pack: pack.id.text(),
         key,
         items: derived,
@@ -1002,6 +1007,43 @@ pub(super) fn expand_one(
         report: Map::new(),
         passed,
     })
+}
+
+fn parent_box(items: &Map<String, Value>, item: &Value, resolved: &Resolved<'_>) -> Value {
+    let Some(parent) = member(item, "parent").and_then(Value::as_str) else {
+        let [fw, fh] = resolved.frame;
+        return json!([0.0, 0.0, fw, fh]);
+    };
+    let params = items.get(parent).and_then(|p| member(p, "params"));
+    let read = |key: &str, i: usize| params?.get(key)?.get(i)?.as_f64();
+    let kind = items.get(parent).and_then(|p| member(p, "kind")?.as_str());
+    let lays = |layout: Option<&Value>| layout.and_then(Value::as_str).is_some_and(|l| l != "none");
+    let (lays_out, got) = if kind == Some("frame@1") {
+        let got = [
+            read("box", 0),
+            read("box", 1),
+            read("box", 2),
+            read("box", 3),
+        ];
+        (lays(params.and_then(|p| p.get("layout"))), got)
+    } else {
+        let at = |i| read("position", i).or(Some(0.0));
+        let steps = kind.and_then(|k| resolved.recipe(k)).map(|(_, r)| &r.steps);
+        let lays_out = steps.into_iter().flatten().any(|s| {
+            s.kind == "frame@1"
+                && s.params
+                    .iter()
+                    .any(|(k, t)| k == "layout" && lays(Some(t.source())))
+        });
+        (lays_out, [at(0), at(1), read("size", 0), read("size", 1)])
+    };
+    match got {
+        [Some(_), Some(_), Some(w), Some(h)] if lays_out && w > 0.0 && h > 0.0 => {
+            json!([0.0, 0.0, w, h])
+        }
+        [Some(x), Some(y), Some(w), Some(h)] if w > 0.0 && h > 0.0 => json!([x, y, w, h]),
+        _ => json!([0.0, 0.0, 0.0, 0.0]),
+    }
 }
 
 fn elements_of(

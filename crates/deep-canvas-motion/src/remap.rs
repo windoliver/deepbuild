@@ -8,6 +8,11 @@ use deep_canvas::grammar::FLICKS_PER_SECOND;
 
 use crate::curve::Curve;
 
+mod logic;
+pub use logic::{
+    excursions, item_time, logic, logic_of, pending_of, planted_logic, raised, stored, valid_rate,
+};
+
 /// A rate as a whole fraction, so a long span stays exact.
 pub type Ratio = (i64, i64);
 
@@ -24,6 +29,10 @@ pub enum Piece {
     },
     /// A channel from parent flicks to child flicks.
     Map(Curve),
+    Held {
+        from: f64,
+        rate: f64,
+    },
 }
 
 /// One piece: from parent time `t` it starts at child time `c`; inside a hold or a replay it
@@ -71,6 +80,9 @@ pub enum Pending {
     },
     Scrub {
         control: String,
+    },
+    Logic {
+        rate: String,
     },
 }
 
@@ -151,6 +163,7 @@ impl Seg {
                 curve.sample_into(t, &mut v);
                 v[0].floor() as i64
             }
+            Piece::Held { from, rate } => (from + rate * x as f64).floor() as i64,
         }
     }
 
@@ -171,6 +184,7 @@ impl Seg {
                 curve.rate_into(t, &mut v);
                 v[0] / FLICKS_PER_SECOND as f64
             }
+            Piece::Held { rate, .. } => *rate,
         }
     }
 }

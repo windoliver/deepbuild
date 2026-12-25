@@ -65,8 +65,8 @@ function answerOf(kind: UtilityModel['kind'], reply: unknown): { text: string; u
 }
 
 async function declined(o: UtilityCaller, ask: string): Promise<boolean> {
-  const [close] = (await o.record.raw(`SELECT kind, data FROM events WHERE subject = ? AND kind IN (${CLOSES}) ORDER BY log_pos LIMIT 1`, [ask])) as { kind: string; data: string }[];
-  return close !== undefined && !(close.kind === 'ask.answered' && (JSON.parse(close.data) as { decision?: unknown }).decision === 'allow');
+  const [close] = (await o.record.raw(`SELECT kind, data FROM events WHERE subject = ? AND kind IN (${CLOSES}, 'default.undone') ORDER BY log_pos DESC LIMIT 1`, [ask])) as { kind: string; data: string }[];
+  return close !== undefined && close.kind !== 'default.undone' && !(close.kind === 'ask.answered' && (JSON.parse(close.data) as { decision?: unknown }).decision === 'allow');
 }
 
 async function reserve(o: UtilityCaller, request: RunRequest): Promise<{ usd: number } | { cause: 'budget' | 'price'; ask?: string }> {
@@ -125,7 +125,7 @@ async function callInTurn(o: UtilityCaller, job: UtilityJob): Promise<UtilityRes
   if (held) {
     if (await declined(o, held.ask)) {
       o.asked.delete(waits);
-      return { status: 'BLOCKED', cause: 'budget', run: held.run, ask: held.ask, why: `you declined the budget it asked for (${held.ask})` };
+      return { status: 'BLOCKED', cause: 'budget', run: held.run, ask: held.ask, why: `${held.ask}, the budget it asked for, closed without a yes` };
     }
     const again = await reserve(o, { run: held.run, check, inputs: held.inputs, issue: job.issue });
     if (!('usd' in again)) return blocked(held.run, again.cause, again.ask ?? held.ask);

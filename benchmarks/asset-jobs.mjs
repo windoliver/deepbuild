@@ -122,11 +122,11 @@ async function chain(held, glb) {
   const { mesh: tangents } = await run(timings, held, 'tangents', 'mikktspace@1.0.0', { uv: 'uv1' }, { mesh: unwrapped });
   await run(timings, held, 'simplify', 'meshoptimizer@1.3.0', { levels: [{ ratio: 0.5 }, { ratio: 0.25 }] }, { mesh: tangents });
   await run(timings, held, 'compress', 'gltfpack@1.3.0', {}, { mesh: tangents });
-  await run(timings, held, 'convex', 'coacd-wasm@1.0.11', { max_hulls: 8, max_points: 32, threshold: 0.05 }, { mesh: glb });
-  await run(timings, held, 'impostor', 'impostor-ring@1.0.0', { views: 16, size: 2048, maps: ['base_color'] }, { mesh: glb });
-  const { bone_map: walkerMap } = await run(timings, held, 'bone_map', 'humanoid-map@1.0.0', { profiles: ['humanoid'], require: [] }, { mesh: fixture('walker.glb') });
-  const { bone_map: smallMap } = await run(timings, held, 'bone_map', 'humanoid-map@1.0.0', { profiles: ['humanoid'], require: [] }, { mesh: fixture('small.glb') });
-  await run(timings, held, 'retarget', 'deep-retarget@1.0.0', { from: { asset: sha(fixture('walker.glb')), animation: 'walk' }, to: sha(fixture('small.glb')), profile: 'humanoid' }, { from: fixture('walker.glb'), to: fixture('small.glb'), from_map: walkerMap, to_map: smallMap });
+  await run(timings, held, 'convex', 'coacd-wasm@1.1.0', { max_hulls: 8, max_points: 32, threshold: 0.05 }, { mesh: glb });
+  await run(timings, held, 'impostor', 'impostor-ring@1.1.0', { views: 16, size: 2048, maps: ['base_color'] }, { mesh: glb });
+  const { bone_map: walkerMap } = await run(timings, held, 'bone_map', 'humanoid-map@1.1.0', { profiles: ['humanoid'], require: [] }, { mesh: fixture('walker.glb') });
+  const { bone_map: smallMap } = await run(timings, held, 'bone_map', 'humanoid-map@1.1.0', { profiles: ['humanoid'], require: [] }, { mesh: fixture('small.glb') });
+  await run(timings, held, 'retarget', 'deep-retarget@1.1.0', { from: { asset: sha(fixture('walker.glb')), animation: 'walk' }, to: sha(fixture('small.glb')), profile: 'humanoid' }, { from: fixture('walker.glb'), to: fixture('small.glb'), from_map: walkerMap, to_map: smallMap });
   return timings;
 }
 

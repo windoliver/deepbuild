@@ -53,4 +53,8 @@ export const resumeCommand = (agent: string, session: string): string | undefine
   if (typeof binary !== 'string' || !Array.isArray(args)) return undefined;
   return [binary, ...args.map((arg) => String(arg).replaceAll('{session}', session))].join(' ');
 };
+export const wakesIdle = (agent: string | undefined): boolean => {
+  const caps = adapterOf(agent)?.caps;
+  return caps?.wakeIdle === true && !(caps.steer && caps.startTurn);
+};
 export const takesContext = (agent: string): boolean => !FOREIGN.has(agent) && adapterOf(agent)?.contextReply !== undefined;

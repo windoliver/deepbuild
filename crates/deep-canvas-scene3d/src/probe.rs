@@ -930,6 +930,7 @@ pub fn face(
         roll: [1.0, 0.0],
         near: 0.02,
         far: 0.0,
+        leaves_out: None,
     };
     for layer in &mut s.layers {
         layer.solids.retain(|x| drawn.contains(&x.id));
@@ -956,6 +957,7 @@ pub fn face(
     s.jitter = [0.0; 2];
     s.crop = None;
     s.views.clear();
+    s.held.clear();
     s.mirror = None;
     s.flare = None;
     s.dof = None;

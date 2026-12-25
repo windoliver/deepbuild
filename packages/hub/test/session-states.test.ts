@@ -3,6 +3,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { fixtures, type JsonValue } from '@deepbuild/contracts';
 import { openRecord } from '@deepbuild/record';
 import { expect, it } from 'vitest';
@@ -141,6 +142,37 @@ it('the reading of the sessions appended to is what the full reading gives them,
     for (const S of [A, B]) expect(await sessionStates((sql) => record.raw(sql), now, new Set([S])), S).toEqual(full.filter((r) => r.id === S));
   } finally {
     await record.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+it("a pass over one session walks none of its events to find the rare ones, and reads the same from a database without their index", async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'deep-states-'));
+  const path = join(dir, 'ledger.db');
+  const S = '7c4d5e60-1111-4222-8333-44445555b993';
+  const at = Date.now() - 60_000;
+  const record = await openRecord({ path, now: Date.now });
+  try {
+    const data = (kind: string) => (fixtures(kind)[0] as { data: Record<string, JsonValue> }).data;
+    const hook = { writer: 'hook', actor: 'you', scope: 'you', session: S };
+    await record.append(hook, { v: 1, id: ulid(at), kind: 'session.start', ts: at, data: data('session.start@1') });
+    await record.append(hook, { v: 5, id: ulid(at + 1), kind: 'agent.stop', ts: at + 1, seq: `${BigInt(at + 1) * 1_000_000n}`, subject: `session:${S.replace(/-/g, '')}`, data: data('agent.stop@5') });
+    await record.sync();
+  } finally {
+    await record.close();
+  }
+  const ledger = new DatabaseSync(path);
+  try {
+    const sent = new Set<string>();
+    const states = () => sessionStates(async (sql) => { sent.add(sql); return ledger.prepare(sql).all(); }, at + 60_000, new Set([S]));
+    const indexed = await states();
+    expect(indexed.map((r) => r.id)).toEqual([S]);
+    const walks = [...sent].filter((sql) => !sql.includes('LIMIT 1')).flatMap((sql) => (ledger.prepare(`EXPLAIN QUERY PLAN ${sql}`).all() as { detail: string }[]).map((p) => p.detail)).filter((d) => d.endsWith('USING INDEX events_session (session_id=?)'));
+    expect(walks).toEqual([]);
+    ledger.exec('DROP INDEX events_session_facts');
+    expect(await states()).toEqual(indexed);
+  } finally {
+    ledger.close();
     rmSync(dir, { recursive: true, force: true });
   }
 });

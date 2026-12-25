@@ -102,6 +102,7 @@ pub struct Input {
 
 /// What the card says when you approve with the ask's own steps switched off.
 pub const SWITCH_FIRST: &str = "question.switch_first";
+const FITS_THE_HEADER: usize = 240;
 
 /// What the card did with an input.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -954,6 +955,12 @@ impl Controller {
             Row::Text(text) => !last.contains(text),
             _ => true,
         })
+    }
+
+    pub fn header_rows(&self) -> usize {
+        let question = &self.model.question;
+        let fits = question.chars().count() <= FITS_THE_HEADER && !question.contains('\n');
+        1 + usize::from(fits)
     }
 
     /// The box's send control on an ask's page (#1461), saying what the press does: Say no on an approval, whose words

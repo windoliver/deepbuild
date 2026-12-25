@@ -2,9 +2,28 @@ use deep_canvas_scene3d::light::AlphaMode;
 use deep_canvas_scene3d::scene::{Scene, Solid};
 use deep_gpu::device::Device;
 
-use crate::{created, mesh_buffers, shadow, Renderer, SHADOW_PASS};
+use crate::{created, mesh_buffers, shadow, Renderer, MAPS_INDEX, MASK_BIT, SHADOW_PASS};
 
 impl Renderer {
+    pub(crate) fn shadow_cut(
+        &self,
+        op: u64,
+        maps: u32,
+        local: usize,
+    ) -> Option<(wgpu::RenderPipeline, wgpu::BindGroup)> {
+        let index = maps & MAPS_INDEX;
+        let effect = self.materials.get(&op).and_then(|m| m.as_ref().ok());
+        if let Some(cuts) = effect.and_then(|m| m.shadow.as_ref()) {
+            return Some((
+                cuts[local].clone(),
+                self.op_binds.get(&(op, index))?.clone(),
+            ));
+        }
+        let mapped = maps & MASK_BIT != 0 && index != 0 && self.mask_casts;
+        let p = self.shadow.mask_maps[local].as_ref().filter(|_| mapped)?;
+        Some((p.clone(), self.maps.by_index(index).clone()))
+    }
+
     #[doc(hidden)]
     pub fn ensure_casters(&mut self, device: &Device, scene: &Scene) {
         let mask = |s: &Solid| {

@@ -14,6 +14,7 @@ use deep_canvas::streams::{self, MAX_POINTS, MAX_STREAMS, MAX_TEXT, MAX_VARS};
 use serde_json::{json, Value};
 
 mod shapes2;
+mod story_graph;
 pub use shapes2::{shapes2_bytes, BuiltShape};
 use shapes2::{shapes2_field, shapes2_fixture, shapes2_twins, static_shapes2, SHAPES2_DOC};
 
@@ -180,6 +181,7 @@ pub fn first_party() -> Vec<Layout> {
             fixtures: || vec![bt_tree_bytes(&bt_tree_fixture())],
             field: bt_tree_field,
         },
+        story_graph::layout(),
         Layout {
             name: streams::LAYOUT,
             // The core's maxima allow 32 + 2 × 4,096 + 16 × 76 + 4,096 × (4 + 65,536 × 16) bytes,

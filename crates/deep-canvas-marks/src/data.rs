@@ -18,10 +18,12 @@ mod encode;
 pub mod geo;
 pub mod holds;
 mod legend;
+mod number_runs;
 mod series_rows;
 
 use dash::dashed;
 use encode::{base_of, encoded, prop_number, set_role, Encoded, Props};
+use number_runs::number_runs;
 use series_rows::{series_box, series_len, series_numbers, series_window};
 
 use serde_json::{json, Map, Value};
@@ -74,6 +76,7 @@ impl Column {
 }
 
 pub(crate) fn column_of(c: &Value, n: usize, path: &str) -> Result<Column, Refused> {
+    let written = c;
     let Value::Object(c) = c else {
         return refuse("bad_column", path);
     };
@@ -81,9 +84,7 @@ pub(crate) fn column_of(c: &Value, n: usize, path: &str) -> Result<Column, Refus
         return Ok(Column::Const(v.clone()));
     }
     // #538: a copy column no frame has looked up yet shows nothing; a frame rewrites it.
-    if crate::copy::is_copy_column(&Value::Object(c.clone()))
-        || crate::entries::is_entry(&Value::Object(c.clone()))
-    {
+    if crate::copy::is_copy_column(written) || crate::entries::is_entry(written) {
         return Ok(Column::Texts(vec![String::new(); n]));
     }
     // A table column reaches the module inlined by whoever holds the evidence store, and a
@@ -942,7 +943,8 @@ pub fn rows(
             let column = column_of(c, rows.keys.len(), &format!("{path}/columns/{name}"))?;
             rows.columns.insert(name.clone(), column);
         }
-        rows.hide_missing(columns.keys(), p.get("encode"), items, &path)?;
+        let read = read_columns(item);
+        rows.hide_missing(columns.keys(), read.as_ref(), items, &path)?;
         return Ok(rows);
     }
     if p.get("transforms").is_none() {
@@ -963,7 +965,8 @@ pub fn base_rows(
 ) -> Result<Rows, Refused> {
     let path = format!("items/{id}/params");
     let p = object_or_empty(item.get("params"));
-    if (p.contains_key("rows") && !p.contains_key("n")) || geo::furniture::is_furniture(item) {
+    let tableless = geo::furniture::is_furniture(item) || geo::grid::is_grid(item);
+    if (p.contains_key("rows") && !p.contains_key("n")) || tableless {
         return Ok(Rows::default());
     }
     let columns = object_or_empty(p.get("columns"));
@@ -1049,8 +1052,19 @@ pub fn base_rows(
         hidden,
         ..Rows::default()
     };
-    rows.hide_missing(columns.keys(), p.get("encode"), items, &path)?;
+    let read = read_columns(item);
+    rows.hide_missing(columns.keys(), read.as_ref(), items, &path)?;
     Ok(rows)
+}
+
+fn read_columns(item: &Value) -> Option<Value> {
+    let encode = item.pointer("/params/encode").cloned();
+    if !geo::spikes::is_spikes(item) {
+        return encode;
+    }
+    let mut read = encode.unwrap_or_else(|| json!({}));
+    read["#height"] = item["params"]["height"].clone();
+    Some(read)
 }
 
 /// A mark set's rows as marks, each named `<id>#<key>`; `bound` holds its cells' bound readings.
@@ -1624,29 +1638,6 @@ pub fn series(
         }
     }
     Ok(out)
-}
-
-/// The numbers in a shown string: each run of digits, with the separators between them.
-fn number_runs(text: &str) -> Vec<String> {
-    let chars: Vec<char> = text.chars().collect();
-    let mut out = Vec::new();
-    let mut i = 0;
-    while i < chars.len() {
-        if !chars[i].is_ascii_digit() {
-            i += 1;
-            continue;
-        }
-        let start = i;
-        while i < chars.len()
-            && (chars[i].is_ascii_digit()
-                || (matches!(chars[i], '.' | ',')
-                    && chars.get(i + 1).is_some_and(char::is_ascii_digit)))
-        {
-            i += 1;
-        }
-        out.push(chars[start..i].iter().collect());
-    }
-    out
 }
 
 /// What a table column's cell traces to: the table, its column and data row, the cell's byte

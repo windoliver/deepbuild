@@ -6,6 +6,7 @@ struct FogVolume {
     albedo: vec4<f32>,
     emission: vec4<f32>,
     noise: vec4<f32>,
+    phase: vec4<f32>,
 };
 
 struct Volumes {
@@ -13,7 +14,7 @@ struct Volumes {
     opts: vec4<u32>,
     sky: vec4<f32>,
     fogs: array<FogVolume, 16>,
-    cloud: array<vec4<f32>, 3>,
+    cloud: array<vec4<f32>, 4>,
     origin: vec4<f32>,
 };
 
@@ -25,7 +26,6 @@ const FROXEL_PIECES: u32 = 8u;
 const FROXEL_PIECE_SPREAD: f32 = 1.0 / (12.0 * f32(FROXEL_PIECES * FROXEL_PIECES));
 const FROXEL_NEAREST_CELL: u32 = 1u;
 const FROXEL_NEAREST_SLICE: u32 = 2u;
-const CLOUD_PHASE: f32 = 0.3;
 const CLOUD_SUN_STEPS: u32 = 6u;
 
 struct FroxelOut {
@@ -99,9 +99,26 @@ fn froxel_slice(k: i32, uv: vec2<f32>) -> vec4<f32> {
     return froxel_between(k, uv, 0);
 }
 
+fn froxel_edge(k: f32) -> f32 {
+    let even = env.froxel_span.y;
+    let grown = select(1.0, exp2((k - even) * env.froxel_span.z), k > even);
+    return env.froxel_span.x + min(k, even) * (env.froxel.w / even) * grown;
+}
+
+fn froxel_place(depth: f32) -> f32 {
+    let even = env.froxel_span.y;
+    let d = depth - env.froxel_span.x;
+    if d <= env.froxel.w || env.froxel_span.z < 1e-4 {
+        return d * even / env.froxel.w - 1.0;
+    }
+    let k = even + floor(log2(d / env.froxel.w) / env.froxel_span.z);
+    let edge = froxel_edge(k);
+    return k - 1.0 + (depth - edge) / (froxel_edge(k + 1.0) - edge);
+}
+
 fn froxel_lookup(uv: vec2<f32>, depth: f32) -> vec4<f32> {
     let slices = env.froxel.z;
-    let w = clamp(depth * slices / env.froxel.w - 1.0, -1.0, slices - 1.0);
+    let w = clamp(froxel_place(depth), -1.0, slices - 1.0);
     if (u32(env.froxel_at.z) & (FROXEL_NEAREST_CELL | FROXEL_NEAREST_SLICE)) != 0u {
         return froxel_slice(i32(round(w)), uv);
     }
@@ -141,7 +158,7 @@ fn froxel_world(world: vec3<f32>) -> vec4<f32> {
 }
 
 fn froxel_far(px: vec2<f32>) -> vec4<f32> {
-    return froxel_lookup(px / frame.viewport.xy, env.froxel.w);
+    return froxel_slice(i32(env.froxel.z) - 1, px / frame.viewport.xy);
 }
 
 fn froxels_on() -> bool {
@@ -248,14 +265,14 @@ fn froxel_seen(k: u32, p: vec3<f32>, pa: vec3<f32>, pb: vec3<f32>) -> f32 {
         }
         let d = dot(p - lights.view.xyz, lights.forward.xyz);
         for (var i = 0u; i < lights.count.w; i++) {
-            if d <= lights.splits[i] {
+            if cascade_holds(i, d, p) {
                 let t = cascade_tap(i, p);
-                if !inside_map(t) {
+                if !inside_cascade(t) {
                     return 1.0;
                 }
                 let size = f32(textureDimensions(shadow_map).x);
                 let held = froxel_held(shadow_map, t.uv, size, vec2<i32>(0), i32(i)) + SUN_BIAS_STEPS * SHADOW_STEP;
-                return froxel_share(held, cascade_tap(i, pa).z, cascade_tap(i, pb).z);
+                return froxel_share(held, min(cascade_tap(i, pa).z, 1.0), min(cascade_tap(i, pb).z, 1.0));
             }
         }
         return 1.0;
@@ -357,14 +374,13 @@ fn froxel_light_fs(@builtin(position) pos: vec4<f32>) -> FroxelOut {
     let forward = lights.forward.xyz;
     let along = max(dot(dir, forward), 1e-4);
     let start = dot(o - frame.eye.xyz, forward);
-    let dz = volumes.grid.w / volumes.grid.z;
-    let t0 = max((f32(k) * dz - start) / along, 0.0);
-    let t1 = max((f32(k + 1u) * dz - start) / along, 0.0);
+    let t0 = max((froxel_edge(f32(k)) - start) / along, 0.0);
+    let t1 = max((froxel_edge(f32(k + 1u)) - start) / along, 0.0);
     let piece = (t1 - t0) / f32(FROXEL_PIECES);
     let ambient = volume_ambient();
     let sky_albedo = volumes.sky.rgb;
     let g = volumes.sky.w;
-    let sky_on = env.low.w > 0.5;
+    let sky_on = env.low.w > 0.5 && env.froxel_span.w > 0.5;
     var spans: array<vec2<f32>, 16>;
     for (var i = 0u; i < volumes.opts.y; i++) {
         spans[i] = volume_span(volumes.fogs[i], o, dir);
@@ -380,7 +396,7 @@ fn froxel_light_fs(@builtin(position) pos: vec4<f32>) -> FroxelOut {
         let at = a + piece * volume_hash(cell.x + cell.y * 4099u, k, volumes.opts.x, j);
         var tau = 0.0;
         var source = vec3<f32>(0.0);
-        if sky_on {
+        if sky_on && start + along * b > 0.0 {
             let p = o + dir * at;
             let sigma = sky_fog_sigma(at) * piece + select(0.0, env.fog.w * height_overlap(o, dir, a, b), env.fog.w > 0.0);
             if sigma > 0.0 {
@@ -400,7 +416,7 @@ fn froxel_light_fs(@builtin(position) pos: vec4<f32>) -> FroxelOut {
             let sigma = volume_density(v, p) * (hi - lo);
             if sigma > 0.0 {
                 tau += sigma;
-                source += sigma * (v.albedo.rgb * (volume_lit(p, o + dir * lo, o + dir * hi, dir, 0.0) + ambient) + v.emission.rgb);
+                source += sigma * (v.albedo.rgb * (volume_lit(p, o + dir * lo, o + dir * hi, dir, v.phase.x) + ambient) + v.emission.rgb);
             }
         }
         if tau > 0.0 {
@@ -457,7 +473,7 @@ fn cloud_light(p: vec3<f32>, dir: vec3<f32>) -> vec3<f32> {
             continue;
         }
         let a = arriving(li, p, 0u);
-        sum += a.e * (cloud_sun(p, a.l) * shaft_phase(CLOUD_PHASE, dot(dir, a.l)));
+        sum += a.e * (cloud_sun(p, a.l) * shaft_phase(c[2].y, dot(dir, a.l)));
     }
     let thick = c[0].w * c[0].z;
     var above = frame.sky_top.rgb * frame.sky_top.w;
@@ -468,7 +484,7 @@ fn cloud_light(p: vec3<f32>, dir: vec3<f32>) -> vec3<f32> {
     }
     let up = exp(-thick * max(c[0].y - p.y, 0.0));
     let down = exp(-thick * max(p.y - c[0].x, 0.0));
-    return sum + 0.5 * (above * up + below * down);
+    return c[3].rgb * (sum + 0.5 * (above * up + below * down));
 }
 
 @fragment

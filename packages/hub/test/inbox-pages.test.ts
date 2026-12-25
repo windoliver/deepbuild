@@ -114,3 +114,36 @@ it('inbox.read pages a record of 300 open asks within 64 KiB of asks and rows a 
     expect(handles.filter((h) => !listed.stdout.includes(h)), 'deep inbox lists every open ask').toEqual([]);
   });
 }, 300_000);
+
+it('deep inbox lists what a default decided in the last day, however old the question is', async () => {
+  await withHub(async (root, home, hub) => {
+    let ask = '';
+    await hub.restart({}, async () => {
+      const now = Date.now();
+      let clock = now - 2 * DAY;
+      const record = await openRecord({ path: join(root, 'ledger.db'), now: () => clock });
+      const session = ulid(clock);
+      const you = { writer: 'core', actor: 'you', scope: 'you', session };
+      await record.append({ ...you, writer: 'hook', agent: 'claude-code' }, { v: 1, id: ulid(clock), kind: 'session.start', ts: clock, data: { agent: 'claude-code', worktree: '/work/w', branch: 'b', thread: session } });
+      const id = ulid(++clock);
+      ask = `ask:${id}`;
+      await record.append(you, {
+        v: 6, id, kind: 'ask.created', ts: clock,
+        data: {
+          kind: 'choice', may_answer: 'verified_channel', question: 'Euros or dollars on the receipt?',
+          options: [{ id: 'eur', label: 'Show euros', decision: 'none' }, { id: 'usd', label: 'Show dollars', decision: 'none' }],
+          recommended: null, deadline: now - 3_600_000, fallback: 'you', default: 'eur', provisional: false, owner: 'you', key: 'c'.repeat(64),
+          pinned_to: { kind: 'commit', ref: '1b9d9ab15d6372fa7f019e1632f27774fd80212a' },
+        },
+      });
+      clock = now - 3_600_000;
+      await record.append(you, { v: 1, id: ulid(clock), kind: 'ask.defaulted', subject: ask, ts: clock, data: { answer: 'eur', plan_hash: null, decision: 'none' } });
+      await record.sync();
+      await record.close();
+    });
+    const listed = await deep(home, home, ['inbox']);
+    const line = listed.stdout.split('\n').find((l) => l.includes(ask) && l.includes('decided for you'));
+    expect(line ?? listed.stdout).toMatch(/Euros or dollars on the receipt\?.*Show euros/);
+    expect(line).toContain(`deep undo ${ask}`);
+  });
+}, 120_000);

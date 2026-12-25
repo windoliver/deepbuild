@@ -282,8 +282,55 @@ fn space_names(space: &Value, piece: &Piece) -> Result<Vec<(String, At)>, Value>
         };
         names.push(("links.open".into(), resolve(piece, "links.open", v, open)?));
     }
+    if let Some(ride) = space.get("ride") {
+        names.extend(ride_names(ride, piece)?);
+    }
     Ok(names)
 }
+
+fn ride_names(ride: &Value, piece: &Piece) -> Result<Vec<(String, At)>, Value> {
+    let null = &Value::Null;
+    let vehicles = ride.get("vehicles").and_then(Value::as_array);
+    let n = vehicles.map_or(0, Vec::len);
+    if !(1..=VEHICLES).contains(&n)
+        || vehicles
+            .into_iter()
+            .flatten()
+            .any(|v| v.as_str().is_none_or(str::is_empty))
+    {
+        return Err(missing(
+            "ride.vehicles",
+            format!("it lists {n} vehicles, and a ride lists 1 to {VEHICLES} body IDs"),
+        ));
+    }
+    let seated = resolve(
+        piece,
+        "ride.seated",
+        ride.get("seated").unwrap_or(null),
+        Want::Number,
+    )?;
+    let at = resolve(
+        piece,
+        "ride.at",
+        ride.get("at").unwrap_or(null),
+        Want::Each(Ty::Vec3),
+    )?;
+    let held = piece.items[at.item]
+        .writes
+        .iter()
+        .find(|w| w.name == at.array)
+        .map_or(0, |w| w.count as usize);
+    if held < n {
+        let path = format!("{}.{}", piece.items[at.item].id, at.array);
+        return Err(missing(
+            "ride.at",
+            format!("{path} holds {held} positions, and the ride lists {n} vehicles"),
+        ));
+    }
+    Ok(vec![("ride.seated".into(), seated), ("ride.at".into(), at)])
+}
+
+pub const VEHICLES: usize = 16;
 
 fn craft_names(craft: &Value, piece: &Piece) -> Result<Vec<(String, At)>, Value> {
     let null = &Value::Null;

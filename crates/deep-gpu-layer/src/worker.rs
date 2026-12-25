@@ -250,6 +250,8 @@ impl Worker {
     }
 
     pub fn plant(&self, planted: &str) {
+        deep_canvas_scene3d::gltf::plant(planted);
+        deep_physics_rapier::ragdoll::plant(planted);
         match planted {
             "render_call_never_answers" => {
                 *held(&self.planted) = Some(PlantedCall::NeverAnswers);

@@ -209,7 +209,7 @@ fn asking(ask: &Value, did: Option<&(String, String)>) -> Change {
     Change {
         key: states::handle(ask),
         ask: true,
-        words: crate::question::visible(ask["data"]["question"].as_str().unwrap_or_default()),
+        words: crate::notify::first_line(ask["data"]["question"].as_str().unwrap_or_default()),
         first: did.map(|(_, doing)| doing.clone()),
     }
 }

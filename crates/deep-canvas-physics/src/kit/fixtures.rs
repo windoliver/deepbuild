@@ -598,6 +598,7 @@ pub fn all() -> Vec<Fixture> {
     ]);
     out.extend(super::coupled::all());
     out.extend(super::frames::all());
+    out.extend(super::ragdolls::all());
     out.extend(super::laws::all());
     out.extend(super::still::all());
     out.extend(super::pairs::all());
@@ -608,6 +609,7 @@ pub fn all() -> Vec<Fixture> {
     out.extend(super::soft::all());
     out.extend(super::seams::all());
     out.extend(super::stalls::all());
+    out.extend(super::wings::all());
     out
 }
 

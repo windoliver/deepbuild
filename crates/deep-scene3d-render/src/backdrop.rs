@@ -21,9 +21,10 @@ use deep_gpu::device::Device;
 use crate::env::Equirect;
 use crate::{buffer_entry, culled, target, DEPTH, IDS_MS, SKY_PASS};
 
-const SHADER: &str = include_str!("backdrop.wgsl");
+pub(crate) const SHADER: &str = concat!(include_str!("backdrop.wgsl"), include_str!("around.wgsl"));
 /// The video background's pipeline, drawn in the sky's place (#503).
 pub const PASS: &str = "scene3d.video_background";
+const FOG_BEHIND: &str = "scene3d.fog_behind";
 
 /// The sky's pipeline: a full-screen triangle at the far plane, behind everything, writing no
 /// depth and no object ID.
@@ -38,7 +39,7 @@ pub(crate) fn sky_pipeline(
     behind(
         d,
         samples,
-        linear,
+        target(linear, None),
         SKY_PASS,
         (module, layout),
         forward_z,
@@ -46,12 +47,31 @@ pub(crate) fn sky_pipeline(
     )
 }
 
+#[derive(Default)]
+pub(crate) struct Behind {
+    sky: Option<wgpu::RenderPipeline>,
+    fog: Option<wgpu::RenderPipeline>,
+    fogged: bool,
+}
+
+fn laid_over() -> wgpu::BlendState {
+    let part = |src_factor, dst_factor| wgpu::BlendComponent {
+        src_factor,
+        dst_factor,
+        operation: wgpu::BlendOperation::Add,
+    };
+    wgpu::BlendState {
+        color: part(wgpu::BlendFactor::One, wgpu::BlendFactor::SrcAlpha),
+        alpha: part(wgpu::BlendFactor::Zero, wgpu::BlendFactor::One),
+    }
+}
+
 /// A full-screen triangle's pipeline at the far plane, behind everything, writing no depth and
 /// no object ID, from `module`'s entry points `vs` and `fs`.
 fn behind(
     d: &Wgpu,
     samples: u32,
-    linear: wgpu::TextureFormat,
+    color: Option<wgpu::ColorTargetState>,
     label: &str,
     (module, layout): (&wgpu::ShaderModule, &wgpu::PipelineLayout),
     forward_z: bool,
@@ -68,7 +88,7 @@ fn behind(
         stencil: Default::default(),
         bias: Default::default(),
     };
-    let targets = [target(linear, None), target(IDS_MS, None)];
+    let targets = [color, target(IDS_MS, None)];
     culled(
         d,
         samples,
@@ -148,7 +168,7 @@ impl Kit {
         let pipeline = behind(
             d,
             samples,
-            linear,
+            target(linear, None),
             PASS,
             (&module, &pipeline_layout),
             forward_z,
@@ -209,7 +229,7 @@ pub(crate) struct Backdrop {
 
 /// The scene's sky and the video frame it shows behind the scene, when its background is a
 /// video whose frame the host put in the scene's texels.
-fn video_frame(scene: &Scene) -> Option<(&Sky, &Arc<Texels>)> {
+pub(crate) fn video_frame(scene: &Scene) -> Option<(&Sky, &Arc<Texels>)> {
     let sky = scene.sky.as_ref()?;
     if !matches!(sky.background, Background::Video { .. }) {
         return None;
@@ -300,17 +320,30 @@ impl Backdrop {
         let kit = self.kit.as_ref().filter(|_| self.drawn)?;
         Some((kit.pipeline.clone(), self.shown.as_ref()?.2.clone()))
     }
+
+    pub(crate) fn frame(&self) -> Option<wgpu::TextureView> {
+        let (_, texture, _) = self.shown.as_ref().filter(|_| self.drawn)?;
+        Some(texture.counted_view(&Default::default()))
+    }
 }
 
 impl crate::Renderer {
     /// The sky's draw this frame, when it has one (#422): its pipeline and the solids' groups,
     /// the maps' group 3 since #423; or the video background's pipeline and its own group 3.
     pub(crate) fn sky_draw(&self) -> Option<crate::SkyDraw> {
-        let p = self.sky_pipeline.clone().filter(|_| self.sky)?;
+        let p = self.behind.sky.clone().filter(|_| self.sky)?;
         let maps = || (p, self.maps.by_index(0).clone());
-        let (p, group) = self.backdrop.draw().unwrap_or_else(maps);
+        Some(self.drawn_behind(self.backdrop.draw().unwrap_or_else(maps)))
+    }
+
+    pub(crate) fn fog_draw(&self) -> Option<crate::SkyDraw> {
+        let p = self.behind.fog.clone().filter(|_| self.behind.fogged)?;
+        Some(self.drawn_behind((p, self.maps.by_index(0).clone())))
+    }
+
+    fn drawn_behind(&self, (p, group): (wgpu::RenderPipeline, wgpu::BindGroup)) -> crate::SkyDraw {
         let shade = self.ao.shade().clone();
-        Some((
+        (
             p,
             [
                 self.frame_bind.clone(),
@@ -318,7 +351,27 @@ impl crate::Renderer {
                 shade,
                 group,
             ],
-        ))
+        )
+    }
+
+    pub(crate) fn prepare_fog_behind(&mut self, device: &Device) {
+        let sky_takes_it = self.sky && self.backdrop.draw().is_none();
+        let traced = self.paths.asked.is_some();
+        self.behind.fogged = self.froxel_region.is_some() && !sky_takes_it && !traced;
+        if !self.behind.fogged || self.behind.fog.is_some() {
+            return;
+        }
+        self.behind.fog = Some(behind(
+            &device.device,
+            self.families.samples,
+            target(self.families.linear, Some(laid_over())),
+            FOG_BEHIND,
+            (&self.scene_module, &self.solid_layout),
+            self.planted.forward_z,
+            ("sky_vs", "fog_behind_fs"),
+        ));
+        self.compiled += 1;
+        self.names.push(FOG_BEHIND);
     }
 }
 
@@ -351,10 +404,10 @@ pub(crate) fn equirect(frame: &Texels) -> Equirect {
 
 impl crate::Renderer {
     pub fn compile_sky(&mut self, device: &Device) {
-        if self.sky_pipeline.is_some() {
+        if self.behind.sky.is_some() {
             return;
         }
-        self.sky_pipeline = Some(sky_pipeline(
+        self.behind.sky = Some(sky_pipeline(
             &device.device,
             self.families.samples,
             self.families.linear,

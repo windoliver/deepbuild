@@ -13,7 +13,7 @@ use super::{
 
 pub const IMPORTER: &str = "deep-gltf@1.0.0";
 
-pub const PLANTED: [&str; 58] = [
+pub const PLANTED: [&str; 63] = [
     "admits_required_extension",
     "instancing_ignored",
     "instancing_outside_node",
@@ -58,6 +58,9 @@ pub const PLANTED: [&str; 58] = [
     "mask_bits_by_joint_index",
     "mirror_without_reflected_rotations",
     "mirror_writes_second_clip",
+    "blend2_inverse_distance",
+    "blend2_extrapolates",
+    crate::skinning::BLEND2_OWN_PHASES,
     "morph_bounds_bind_pose",
     "morph_weights_kept_between_frames",
     "targets_count_strict",
@@ -72,6 +75,8 @@ pub const PLANTED: [&str; 58] = [
     "clip_after_pose",
     "blend_toward_next_step",
     "pose_normalizes_long_quat",
+    "bone_boxes_ungrown",
+    "drops_app_attributes",
 ];
 
 // fixed: the one planted program a run names, set once at its start
@@ -588,12 +593,26 @@ fn probed(
                 .filter(|(name, _)| name.starts_with("WEIGHTS_"))
                 .filter_map(|(_, a)| rows.get(a.as_u64()? as usize))
                 .collect();
+            let sets: Vec<[&Rows; 2]> = (0..)
+                .map_while(|k| {
+                    let set = |name: &str| rows.get(at(&format!("{name}_{k}"))? as usize);
+                    Some([set("JOINTS")?, set("WEIGHTS")?])
+                })
+                .collect();
             for v in 0..n {
+                let slots: Vec<(u32, f64)> = sets
+                    .iter()
+                    .flat_map(|[joints, weights]| joints[v].iter().zip(&weights[v]))
+                    .filter(|(_, w)| **w != 0.0)
+                    .map(|(j, w)| (*j as u32, *w))
+                    .collect();
+                let repeated = slots.len() - skinned::merged(&slots).len();
                 let carried = weights
                     .iter()
                     .flat_map(|set| &set[v])
                     .filter(|w| **w != 0.0)
-                    .count();
+                    .count()
+                    - repeated;
                 counts.max_influences = counts.max_influences.max(carried);
                 if carried > skinned::MAX_INFLUENCES {
                     if let Some(set) = past_first_set(prim, &rows, v) {
@@ -665,6 +684,7 @@ fn probed(
     let mut report = report(&doc, sha, &ids, &im, meshes, counts);
     skeleton_report(&skeleton, &mut report);
     report["probe"]["mesh"]["targets"] = json!(super::morph::probed(&doc));
+    report["probe"]["mesh"]["attributes"] = json!(own_attribute_rows(&doc));
     let warned: Vec<Value> = (conformance::warnings(&doc).into_iter())
         .map(|(code, path)| {
             let what = format!(
@@ -677,7 +697,12 @@ fn probed(
     if !warned.is_empty() {
         report["warnings"] = json!(warned);
     }
-    report["contents"] = json!(contents::admitted(&doc, scene as usize, &roots, &im));
+    report["contents"] = json!(contents::admitted(
+        &doc,
+        scene as usize,
+        (&roots, &im),
+        &rows
+    ));
     report["curve_tangents"] = json!(curve_tangents(&doc, &rows));
     if let (Some((_, e)), Some(dropped)) = (admitted, report["dropped"].as_array_mut()) {
         dropped.push(json!({"input": e}));
@@ -989,4 +1014,22 @@ pub fn held(
             })
         })
         .collect()
+}
+
+fn own_attribute_rows(doc: &Value) -> Vec<Value> {
+    let mut out: Vec<Value> = Vec::new();
+    let meshes = doc.get("meshes").and_then(Value::as_array);
+    for (m, mesh) in meshes.into_iter().flatten().enumerate() {
+        let prims = mesh.get("primitives").and_then(Value::as_array);
+        for prim in prims.into_iter().flatten() {
+            for (name, lanes, _) in super::own_attributes(doc, prim) {
+                let ty = ["f32", "vec2", "vec3", "vec4"][lanes - 1];
+                let row = json!({"mesh": m, "name": name, "type": ty});
+                if !out.contains(&row) {
+                    out.push(row);
+                }
+            }
+        }
+    }
+    out
 }

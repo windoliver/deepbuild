@@ -4,8 +4,62 @@
 //! material it shades. #485 adds the light loop's responses `light` and `ambient` and the
 //! `vertex_offset` to `gpu.output@1`, and their defaults `core.light@1` and `core.ambient@1`.
 
+use std::borrow::Cow;
+
 use deep_canvas::registry::Registrar;
 use serde_json::{json, Map, Value};
+
+use crate::light::slabs;
+
+pub const GROUP_KIND: &str = "op.group@1";
+pub const GROUPS: &str = "groups";
+pub const SLAB_MASK: &str = "slab_mask";
+const ON_SLABS: [&str; 4] = ["base_color", "normal", "roughness", SLAB_MASK];
+
+pub fn called(steps: &Value) -> Vec<&str> {
+    let steps = steps.as_object().into_iter().flatten();
+    steps
+        .flat_map(|(_, s)| {
+            let name = (s["op"] == "use@1").then(|| s["args"]["name"].as_str());
+            let mut names = called(&s["args"]["body"]);
+            names.extend(name.flatten());
+            names
+        })
+        .collect()
+}
+
+pub fn grouped<'a>(
+    operator: &'a Value,
+    named: impl Fn(&str) -> Option<&'a Value>,
+) -> Cow<'a, Value> {
+    let mut groups = Map::new();
+    let mut todo = called(&operator["params"]["steps"]);
+    while let Some(name) = todo.pop() {
+        let group = named(name).filter(|g| g["kind"] == GROUP_KIND);
+        let (Some(group), false) = (group, groups.contains_key(name)) else {
+            continue;
+        };
+        todo.extend(called(&group["params"]["steps"]));
+        groups.insert(name.to_string(), group["params"].clone());
+    }
+    if groups.is_empty() {
+        return Cow::Borrowed(operator);
+    }
+    let mut own = operator.clone();
+    own["params"][GROUPS] = Value::Object(groups);
+    Cow::Owned(own)
+}
+
+pub fn misplaced(material: &Value, output: &str) -> Option<&'static str> {
+    let stack = material["kind"] == slabs::KIND;
+    match output {
+        SLAB_MASK if !stack => Some("covers the slabs of a material.slabs@1"),
+        o if stack && !ON_SLABS.contains(&o) => {
+            Some("is none a material.slabs@1 takes: base_color, roughness, normal or slab_mask")
+        }
+        _ => None,
+    }
+}
 
 /// Each material output scene3d fills: its name, its WGSL type and the material field whose lobe
 /// it needs (`None`: none). A lobe output replaces its field per pixel only where the material
@@ -15,6 +69,7 @@ pub const OUTPUTS: &[(&str, &str, Option<&str>)] = &[
     ("coat", "f32", Some("coat")),
     ("coat_normal", "vec3<f32>", Some("coat")),
     ("coat_roughness", "f32", Some("coat")),
+    ("depth_offset", "f32", None),
     ("diffuse_roughness", "f32", Some("diffuse_roughness")),
     ("iridescence", "f32", Some("iridescence/weight")),
     ("iridescence_thickness", "f32", Some("iridescence/weight")),
@@ -23,6 +78,7 @@ pub const OUTPUTS: &[(&str, &str, Option<&str>)] = &[
     ("sheen", "f32", Some("sheen/weight")),
     ("sheen_color", "vec3<f32>", Some("sheen/weight")),
     ("sheen_roughness", "f32", Some("sheen/weight")),
+    (SLAB_MASK, "vec4<f32>", None),
     ("specular_color", "vec3<f32>", Some("specular_color")),
     ("specular_level", "f32", None),
     ("subsurface", "f32", Some("subsurface/weight")),
@@ -66,7 +122,7 @@ pub fn output_type(name: &str) -> Option<&'static str> {
         .or_else(|| MOVED_AND_FILTERED.contains(&name).then_some("vec3<f32>"))
 }
 
-pub const MOVED_AND_FILTERED: &[&str] = &["vertex_offset", "filter"];
+pub const MOVED_AND_FILTERED: &[&str] = &["vertex_offset", "vertex_normal", "filter"];
 
 /// The part's own values a light response reads beside the light's (#485: "the operator's own
 /// outputs"): each as the part's operator left it, or its material's where it wrote none.
@@ -291,6 +347,12 @@ pub fn register(r: &mut Registrar) {
             json!({"kind": "material", "type": ty, "read_as": ty}),
             SINCE,
         );
+        let described = match *name {
+            "depth_offset" => "how far toward the camera depth tests place the part, in m, at most its operator's depth_max; a path-traced final draws the part without it",
+            SLAB_MASK => "how much of each slab of a material.slabs@1 is there, 0 to 1, lowest slab first",
+            _ => continue,
+        };
+        r.entry_described(described);
     }
     // #485: the light loop's responses, each the radiance it reads, and the vertex offset.
     for name in ["light", "ambient", "vertex_offset", "filter"] {
@@ -301,6 +363,13 @@ pub fn register(r: &mut Registrar) {
             SINCE,
         );
     }
+    r.entry(
+        "gpu.output@1",
+        "material.vertex_normal",
+        json!({"kind": "material", "type": "vec3<f32>", "read_as": "vec3<f32>"}),
+        SINCE,
+    )
+    .entry_described("the vertex's normal in bind space, before skinning, which the core normalizes; written with vertex_space: bind");
     for (name, value) in defaults() {
         r.entry("gpu.function@1", name, value, SINCE);
     }

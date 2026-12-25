@@ -1,0 +1,38 @@
+#6161 acceptance suite at its base commit a98f272d5d (origin/main; the suite's own files on top, no implementation)
+Machine: this Mac, Homebrew's node v26.14.0 (/opt/homebrew/bin/node), process.versions.zlib 1.2.12, on the throttle's test grant under a heavy load (the throttle's report read a mean load near 64 on 18 cores).
+Builds: npm ci --offline --ignore-scripts --no-audit --no-fund (exit 0); DEEP_LEASE_WAIT=60 scripts/lease npm run build --workspaces (exit 0; packages/supervisor's build built deep-supervisor with cargo, release).
+deep-hook: PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 DEEP_LEASE_WAIT=120 sh scripts/lease cargo build --locked -j 6 -p deep-hook --bin deep-hook got no build grant: "INCONCLUSIVE no grant: no build grant came within 120 min" (exit 3), so the hub of ac1-install.test.ts could not start.
+
+Run: NO_COLOR=1 node scripts/throttle.mjs test --wait 120 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/6161 --no-file-parallelism
+Result: Test Files 2 failed (2), Tests 3 failed (3).
+
+ac2-atlas-hash.test.ts: both tests fail at their assertion, for the expected reason: each tool's fragment names another atlas asset when its PNG is deflated another way, while the atlas pixels are the same.
+
+- ac2-atlas-hash.test.ts > AC2 #6161.165f8556 the tile-map tool's fragment names the same atlas asset at stagger-odd.tmx, tall-iso.tmx and flame.tmx when another deflate writes its PNG with the same pixels
+    AssertionError: expected [ …(3) ] to deeply equal []
+    "tilemap-import@1.1.0 at stagger-odd.tmx: its fragment names the atlas asset 0a700b5c19233d457277f19c09dd18cc15f6f8cea3f52c9d106aea1681864728 with this Node's deflate (zlib 1.2.12) and 53bd065f4ae1ad7a4053c8efb0425e0d18c67b11b3d4b6ff3ecf453774f58efc with another deflate, where its atlas PNG is 0a700b5c19233d457277f19c09dd18cc15f6f8cea3f52c9d106aea1681864728 and 53bd065f4ae1ad7a4053c8efb0425e0d18c67b11b3d4b6ff3ecf453774f58efc and its pixels, 66 × 34 px, are the same"
+    "tilemap-import@1.1.0 at tall-iso.tmx: its fragment names the atlas asset e156ebbffe38fdef1df2b4a31b74b7bed8eb0405bdc9a60297e9c6b2f9a85a09 with this Node's deflate (zlib 1.2.12) and 7c7d891c49e61218fca13467e591e8f4c3f7c3a5be6e16771471fb7f295b292c with another deflate, where its atlas PNG is e156ebbffe38fdef1df2b4a31b74b7bed8eb0405bdc9a60297e9c6b2f9a85a09 and 7c7d891c49e61218fca13467e591e8f4c3f7c3a5be6e16771471fb7f295b292c and its pixels, 132 × 66 px, are the same"
+    "tilemap-import@1.1.0 at flame.tmx: its fragment names the atlas asset 430438df752220a829659e14f7780fde5476331121eb7837fac924108c520871 with this Node's deflate (zlib 1.2.12) and f0b1164cf5109f909b060ab733fb766c32a884ba3ab629b5be67dcb553fa013b with another deflate, where its atlas PNG is 430438df752220a829659e14f7780fde5476331121eb7837fac924108c520871 and f0b1164cf5109f909b060ab733fb766c32a884ba3ab629b5be67dcb553fa013b and its pixels, 162 × 18 px, are the same"
+- ac2-atlas-hash.test.ts > AC2 #6161.165f8556 the sprite tool's fragment names the same atlas asset at the fixture sheet when another deflate writes its PNG with the same pixels
+    AssertionError: expected [ Array(1) ] to deeply equal []
+    "sprites-import@1.1.0 at sheet: its fragment names the atlas asset d7c3fb29aea1d265157bb67843febe0c4ac71b0327a1a5cd2b3167a0477b25fb with this Node's deflate (zlib 1.2.12) and d8b87e0d9cd1f5e4d5e7bc9356e1a9adb7ab57749166dadf908f4e1ab43acd36 with another deflate, where its atlas PNG is d7c3fb29aea1d265157bb67843febe0c4ac71b0327a1a5cd2b3167a0477b25fb and d8b87e0d9cd1f5e4d5e7bc9356e1a9adb7ab57749166dadf908f4e1ab43acd36 and its pixels, 512 × 64 px, are the same"
+
+The asset this Node's deflate gives at stagger-odd.tmx, 0a700b5c…, is the one the issue's refusal quotes ("it wrote "0a700b5c…", where the fixture expects "694a8434…""); the fixtures expect 694a8434… (stagger-odd.tmx), fd757f65… (tall-iso.tmx), 4ececad7… (flame.tmx) and c45a2c35… (sheet), and this Node's deflate gives none of them.
+
+ac1-install.test.ts: BLOCKED, not yet failed at its assertion. Its hub did not start because no deep-hook is built (above):
+
+- ac1-install.test.ts > AC1 #6161.4a4000d6 deep install packages/jobs/import in a test hub on this Mac's Node qualifies every tool and the import kind lists each of them
+    Error: BLOCKED: the hub didn't start (deep hub run):  deep hub: the core stopped: Error: no deep-hook is built under ~/dev/claude-worktrees/github-issue-6161-7e6ca6/agent-aa7de65a08be96232/target; run cargo build -p deep-hook first
+     ❯ startHub ../1922/helpers.ts:180:36
+     ❯ openWorld ../1922/helpers.ts:351:15
+     ❯ ac1-install.test.ts:6:13
+
+AC1's base run, recorded by the implementing session once a deep-hook was built: the same base files (the blind job's worktree at 0960f695a9, its import package as the base holds it), with this branch's target/debug/deep-hook copied in (crates/deep-hook, deep-contracts, deep-local-socket and Cargo.lock are the same at a98f272d5d and at the branch), on Homebrew's node v26.14.0, zlib 1.2.12, under one test grant at 2026-12-20T18:02:45Z.
+
+Run: NO_COLOR=1 node scripts/throttle.mjs test --wait 240 -- (in that worktree) node node_modules/vitest/vitest.mjs run --root tests/acceptance/6161 --no-file-parallelism ac1-install
+Result: Test Files 1 failed (1), Tests 1 failed (1), at its assertion, for the expected reason: the install exits 1, refused at qualification.
+
+- ac1-install.test.ts > AC1 #6161.4a4000d6 deep install packages/jobs/import in a test hub on this Mac's Node qualifies every tool and the import kind lists each of them
+    AssertionError: deep install packages/jobs/import on node v26.14.0 with zlib 1.2.12: … deepbuild/import@1.0.0, digest d1:e13cf76704fb3205a5a80d5587db94be7ad491e96d4aaabed4bbe9ee08bb2608, unsigned … REFUSED: deepbuild/import's tool tilemap-import@1.1.0 fails import's qualification at the fixture stagger-odd.tmx: its fragment differs from the fixture's at /items/ground/params/atlas/asset: it wrote "0a700b5c19233d457277f19c09dd18cc15f6f8cea3f52c9d106aea1681864728", where the fixture expects "694a8434eb8d804d2551bc6a8f74b019b8abad921bdb61e3e1661e9ee58a4bd4"; and at the fixture tall-iso.tmx: its fragment differs from the fixture's at /items/walls/params/atlas/asset: it wrote "e156ebbffe38fdef1df2b4a31b74b7bed8eb0405bdc9a60297e9c6b2f9a85a09", where the fixture expects "fd757f65eb0ec9987ed8d154a0395439aaff3f18bf020e5f03caa8a8f2c6b461"; and at the fixture flame.tmx: its fragment differs from the fixture's at /items/hearth/params/atlas/asset: it wrote "430438df752220a829659e14f7780fde5476331121eb7837fac924108c520871", where the fixture expects "4ececad73f88e44c282107f4c141bb29dbfb305e78f540ee48f2b2b1341af67f", and it doesn't join import, so deepbuild/import@1.0.0 isn't installed: expected 1 to be +0 // Object.is equality
+    - Expected 0
+    + Received 1

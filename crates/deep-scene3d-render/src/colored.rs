@@ -174,16 +174,16 @@ impl Colored {
         self.texture.as_ref().map(|t| &t.1)
     }
 
-    pub fn ensure(&mut self, device: &Device, on: bool, side: u32) -> bool {
+    pub fn ensure(&mut self, device: &Device, on: bool, side: u32, layers: u32) -> bool {
         if !on {
             self.copied = None;
             return self.texture.take().is_some();
         }
         let side = side.max(air::ATLAS[0]).max(air::ATLAS[1]);
-        if self.texture.as_ref().is_some_and(|t| t.3 == side) {
+        let held = |t: &(_, _, Vec<_>, u32)| t.3 == side && t.2.len() as u32 == layers;
+        if self.texture.as_ref().is_some_and(held) {
             return false;
         }
-        let layers = 5;
         let t = device.device.create_texture(&wgpu::TextureDescriptor {
             label: Some(PASS),
             size: wgpu::Extent3d {

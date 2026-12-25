@@ -50,7 +50,7 @@ pub fn knows(kind: &str) -> bool {
         // A logic item (#544): baked at check into the occurrence lists its readers read; it draws nothing.
         || kind == "logic@1"
         || kind == "projection@1"
-        || !matches!(lookup(&registry(), kind), Lookup::UnknownKind)
+        || !matches!(lookup(&registry(), kind), Lookup::UnknownKind | Lookup::Malformed)
 }
 
 /// The items that draw: of a kind this build knows, visible, and every parent they name there.

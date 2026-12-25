@@ -45,6 +45,9 @@ test('each kind of pasted reference names what the record ties to it, newest fir
   await put({ writer: 'core', session: OLDER }, 'commit.made', { sha: SHA, worktree: dir, branch: 'fix/totals' }, { subject: `session:${lettersOf(OLDER)}` });
   const claim = await put({ writer: 'core', session: OLDER }, 'claim.made', { task_ref: `task:${ulid(t)}`, attempt: 1, commit: SHA, scope: 'task' });
   await put({ writer: 'core' }, 'landing.made', { step: 'landed', repo: 'acme/shop', pr: 77, issue: 2024, head: SHA, main: SHA, commit: SHA, tree: SHA, claim: `claim:${claim}`, outcome: 'PASS', files: [], open: [] });
+  const merged = 'b'.repeat(40);
+  const judging = await put({ writer: 'core', session: 'landacmeshopx7x1' }, 'claim.made', { task_ref: 'task:acmeshop7', attempt: 1, commit: merged, scope: 'session' });
+  await put({ writer: 'core' }, 'landing.made', { step: 'landed', repo: 'acme/shop', pr: 78, issue: 7, head: SHA, main: merged, commit: merged, tree: SHA, claim: `claim:${judging}`, outcome: 'PASS', files: [], open: [] });
   const ask = await put({ writer: 'core', session: OLDER }, 'ask.created', { ...(fixtures('ask.created@1')[0] as { data: Record<string, JsonValue> }).data, question: 'Round totals up or down?' });
   await started(put, dir, NEWER, 'claude-code', 'fix/totals');
   await put({ writer: 'core', session: NEWER }, 'session.reading', { reading: `Opened pull request ${PR}` }, { subject: `session:${lettersOf(NEWER)}` });
@@ -59,6 +62,8 @@ test('each kind of pasted reference names what the record ties to it, newest fir
     expect(await named('#412')).toEqual([`session/${NEWER}`]);
     expect(await named('https://github.com/acme/shop/pull/77')).toEqual([`session/${OLDER}`]);
     expect(await named('https://github.com/acme/shop/issues/2024')).toEqual([`session/${OLDER}`]);
+    expect(await named('https://github.com/acme/shop/pull/78')).toEqual([`session/${OLDER}`]);
+    expect(await named('https://github.com/acme/shop/issues/7')).toEqual([`session/${OLDER}`]);
     expect(await named('https://github.com/other/shop/issues/2024')).toEqual([]);
     expect(await named('#2024')).toEqual([`session/${OLDER}`]);
     expect(await named('fix/totals')).toEqual([`session/${NEWER}`, `session/${OLDER}`]);

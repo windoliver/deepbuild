@@ -12,6 +12,9 @@ pub use joint_constraint_helper::{AngularLimitParams, JointConstraintHelper};
 pub use joint_constraints_set::JointConstraintsSet;
 
 mod any_joint_constraint;
+// DeepBuild patch (windoliver/deepbuild#944)
+#[cfg(feature = "dim3")]
+mod cone_limits;
 mod generic_joint_constraint;
 mod generic_joint_constraint_builder;
 mod joint_constraint_builder;

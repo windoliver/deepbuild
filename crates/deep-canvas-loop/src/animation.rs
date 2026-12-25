@@ -126,10 +126,18 @@ pub fn contacts_report(lowered: &Value, input: &Value) -> Report {
             return out;
         }
     };
+    let planted = input.get("planted").and_then(Value::as_str);
+    if let Some(p) = planted.filter(|p| skinning::CONTACTS_PLANTED.contains(p)) {
+        deep_canvas_scene3d::gltf::plant(p);
+    }
+    let rule = tracks::Rule::of(input, lowered);
+    let read = read(input);
+    let spanned = skinning::with_spans(lowered, &read);
+    let doc = spanned.as_ref().unwrap_or(lowered);
     let posed = lowered["items"][&item]["params"]
         .get("pose")
         .is_some_and(|p| !p.is_null());
-    let ids = match placements(lowered, input, &item, CONTACTS) {
+    let ids = match placements(doc, input, &item, CONTACTS) {
         Ok(ids) => ids,
         Err(_) if posed && input.get("placement").is_none() => Vec::new(),
         Err(b) => {
@@ -137,10 +145,6 @@ pub fn contacts_report(lowered: &Value, input: &Value) -> Report {
             return out;
         }
     };
-    let rule = tracks::Rule::of(input, lowered);
-    let read = read(input);
-    let spanned = skinning::with_spans(lowered, &read);
-    let doc = spanned.as_ref().unwrap_or(lowered);
     let step = tracks::step_seconds(doc);
     let pose = posed.then(|| "pose".to_string()).filter(|_| ids.is_empty());
     for id in ids.into_iter().chain(pose) {

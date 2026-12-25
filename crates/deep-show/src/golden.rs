@@ -105,6 +105,7 @@ impl Hub<'_> {
                 texts: false,
                 shown: false,
                 carried: false,
+                full_hash: false,
                 tour_pointer: false,
                 rows: Default::default(),
             };

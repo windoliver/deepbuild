@@ -104,6 +104,24 @@ it('a "hold" answer to the loop ask holds the pair\'s next prompts without askin
   siblings.stop();
 });
 
+it('a session that starts hears who changed files, three of them named and the rest counted, and of no session with neither an issue nor a change', async () => {
+  const { wa, wb } = world();
+  const siblings = new Siblings(options());
+  for (const n of [1, 2, 3, 4, 5]) {
+    const file = join(wa, `src/part${n}.js`);
+    const edit = hook('a', wa, 'PostToolUse', `a${n}`, { tool_input: { file_path: file, old_string: 'x', new_string: 'y' }, tool_response: { filePath: file, structuredPatch: [patch(1, 1, ['-x', '+y'])] } });
+    await siblings.hook(edit.drafts, edit.meta);
+  }
+  const idle = hook('c', join(wa, '..', 'repo'), 'SessionStart', '');
+  await siblings.hook(idle.drafts, idle.meta);
+  const start = hook('b', wb, 'SessionStart', '');
+  await siblings.hook(start.drafts, start.meta);
+  const told = await siblings.deliver(start.meta, until()) ?? '(nothing)';
+  expect(told).toContain('session a (claude-code) is also in this repo, on issue #7; it changed src/part1.js, src/part2.js, src/part3.js and 2 more (a behavior change).');
+  expect(told).not.toContain('session c');
+  siblings.stop();
+});
+
 it('an edit whose PostToolUse comes before its PreToolUse still tells this session which other session changed the file', async () => {
   const { wa, wb } = world();
   const siblings = new Siblings(options());
@@ -334,6 +352,31 @@ it('after a restart, a "keep which?" ask you answered is not asked again for the
   await new Promise((done) => setTimeout(done, 5_400));
   expect(asked, 'never the same question twice').toHaveLength(1);
   two.stop();
+}, 20_000);
+
+it('two sessions on one issue are named by what each works on, with its agent and the start of its ID', async () => {
+  const { wa } = world();
+  const root = join(wa, '..');
+  const wc = join(root, 'wc');
+  git(join(root, 'repo'), 'worktree', 'add', '-q', '-b', 'c/issue-7', wc);
+  const [first, second] = ['3f2a9c1e-0000-4000-8000-000000000001', '7b0d4e22-0000-4000-8000-000000000002'];
+  let skew = 0;
+  type Asked = { question: string; options: { label: string }[] };
+  let ask!: (asked: Asked) => void;
+  const raised = new Promise<Asked>((resolve) => { ask = resolve; });
+  const siblings = new Siblings(options({
+    now: () => Date.now() + skew,
+    ask: async (_s, _a, _c, _source, asked) => { ask(asked as unknown as Asked); return 'ask:13'; },
+    raw: async (query) => (query.includes('FROM tasks') ? [{ thread: first, title: 'Cart totals' }, { thread: second, title: 'Fix issue #9 in the cart' }] : []),
+  }));
+  for (const [s, w] of [[first, wa], [second, wc]] as const) { const h = hook(s, w, 'PreToolUse', `${s}1`); await siblings.hook(h.drafts, h.meta); }
+  skew = 6_000;
+  const asked = await raised;
+  siblings.stop();
+  const named = asked.options.slice(0, 2).map((o) => o.label.replace(/^Keep /, ''));
+  expect([...named].sort()).toEqual(['"Cart totals" (claude-code 3f2a9c1e)', '"Fix issue #9 in the cart" (claude-code 7b0d4e22)']);
+  expect(asked.question).toBe(`${named.join(' and ')} both work on issue #7 in repo. Keep which?`);
+  expect(asked.options.slice(2).map((o) => o.label)).toEqual(['Keep both']);
 }, 20_000);
 
 it('a session DeepBuild started whose agent has ended, with no SessionEnd, is no peer: the next one on its issue raises no "keep which?"', async () => {

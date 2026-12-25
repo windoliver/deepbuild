@@ -1,0 +1,38 @@
+[
+  {
+    "name": "after-the-replay.png",
+    "bytes": 12164,
+    "sha256": "38ca6ed73025ba66865aee07de319242f008508fbce0a34a56823ba404f3120c",
+    "commit": "72561fc9a7bbcb582b8249a67f691b30f976a3cd"
+  },
+  {
+    "name": "before-the-goal.png",
+    "bytes": 12177,
+    "sha256": "f665d9cc2d60f9b3fb080dce25c16b83f9eb2c22669f8f2cb32d58398ceed031",
+    "commit": "72561fc9a7bbcb582b8249a67f691b30f976a3cd"
+  },
+  {
+    "name": "goal-replay-restart.apng",
+    "bytes": 1967347,
+    "sha256": "f3c0136ef1833c067858fc8cd1b8233b9dd43564d6f38ce985c8fa9b795a9c06",
+    "commit": "72561fc9a7bbcb582b8249a67f691b30f976a3cd"
+  },
+  {
+    "name": "goal-replay-restart.gif",
+    "bytes": 52655,
+    "sha256": "a639b9149d475b98b5c57f38e88d4b9590125246147dbba7240ec9398456c2eb",
+    "commit": "72561fc9a7bbcb582b8249a67f691b30f976a3cd"
+  },
+  {
+    "name": "main-goal-and-play-on.apng",
+    "bytes": 102737,
+    "sha256": "1f2fee11bc04f2a32d4448d8a00035c4fce7b3feba297cb19aa0d44b598a6037",
+    "commit": "72561fc9a7bbcb582b8249a67f691b30f976a3cd"
+  },
+  {
+    "name": "replay.png",
+    "bytes": 18953,
+    "sha256": "79075fcaba75e4459b0e829fa65a5e10b53d0188c0640aa7ca5c28237e0cb20e",
+    "commit": "72561fc9a7bbcb582b8249a67f691b30f976a3cd"
+  }
+]

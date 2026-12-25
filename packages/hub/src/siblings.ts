@@ -19,9 +19,10 @@ import { ulid, type EventInput } from '@deepbuild/record';
 import { run } from './children.js';
 import { FOREIGN } from '@deepbuild/adapters';
 import { adapterOf } from './hookmap.js';
-import { placesItself } from './hub-shared.js';
+import { KEEP_BOTH, placesItself } from './hub-shared.js';
 import type { LeaseView } from '@deepbuild/leases';
 import { PathLeases, realSync } from './path-leases.js';
+import { calledIn } from './rows.js';
 import { gitDirs, headOf } from './session-facts.js';
 import type { Plant } from './plant.js';
 import type { Draft, HookMeta, Hunk } from './wire.js';
@@ -113,6 +114,7 @@ const MERGED = /^Merge pull request #(\d+) from [^/\s]+\/(\S+)$/;
 const MERGE_POLL_MS = 2_000;
 /** The loop rule: more than this many turns started by another session's messages, in the window, with no prompt from you. */
 const LOOP_TURNS = 20;
+const FILES_NAMED = 3;
 const LOOP_MS = 10 * 60_000;
 /** What a prompt held because you answered to hold the loop says. */
 const HOLDING = "DeepBuild held this prompt: as answered, this session's turns that another session's messages start wait for a typed prompt.";
@@ -193,7 +195,7 @@ export class Siblings {
     // A "keep which?" ask already put for a repo and issue, answered or not, is never put again; its question names the issue.
     for (const r of (await this.o.raw(`SELECT session_id, question FROM asks WHERE session_id IS NOT NULL AND question LIKE '% both work on issue #% Keep which?'`)) as { session_id: string; question: string }[]) {
       const m = this.map.get(r.session_id);
-      const issue = /\bissue #(\d+) in /.exec(r.question)?.[1];
+      const issue = /.* both work on issue #(\d+) in /.exec(r.question)?.[1];
       if (m && issue) this.asked.add(`${m.common}\0${issue}`);
     }
   }
@@ -517,10 +519,12 @@ export class Siblings {
       const on = s.issue ? `, on issue #${s.issue}` : '';
       const kinds = new Map<Kind, string[]>();
       for (const path of s.files.keys()) (kinds.get(kindOf(path)) ?? kinds.set(kindOf(path), []).get(kindOf(path))!).push(path);
+      if (!kinds.size && !s.issue) continue;
       if (!kinds.size) kinds.set('behavior', []);
       for (const [type, files] of kinds) {
         const version = files.map((f) => s.files.get(f)!.version).sort().at(-1) ?? 'issue';
-        const changed = files.length ? `; it changed ${files.join(', ')} (a ${type} change)` : ` (a ${type} change), and has changed no file yet`;
+        const more = files.length - FILES_NAMED;
+        const changed = files.length ? `; it changed ${files.slice(0, FILES_NAMED).join(', ')}${more > 0 ? ` and ${more} more` : ''} (a ${type} change)` : ` (a ${type} change), and has changed no file yet`;
         this.queue(m, { type, source: handle(s.id), files, pr: null, key: `start:${s.id}:${type}`, version, text: `DeepBuild: session ${short(s.id)} (${s.agent}) is also in this repo${on}${changed}.` });
       }
     }
@@ -613,12 +617,12 @@ export class Siblings {
     const other = peers.find((s) => lead(s.id) !== lead(m.id));
     if (!other) return void this.exempt.add(seen);
     this.asked.add(key);
-    const pair = [other, m];
-    const question = `Sessions ${pair.map((s) => `${s.id} (${s.agent})`).join(' and ')} both work on issue #${m.issue} in ${basename(dirname(m.common))}. Keep which?`;
+    const pair = await calledIn(this.o.raw, [other, m]);
+    const question = `${pair.join(' and ')} both work on issue #${m.issue} in ${basename(dirname(m.common))}. Keep which?`;
     await this.o.ask(m.id, m.agent, m.cwd, 'issue.twice', {
       kind: 'choice', may_answer: 'verified_channel', question,
-      options: [...pair.map((s, i) => ({ id: `keep-${i}`, label: `Keep ${short(s.id)} (${s.agent}), stop the other`, decision: 'none' })), { id: 'keep-both', label: 'Keep both', decision: 'none' }],
-      recommended: 'keep-both', default: 'keep-both', fallback: 'you', provisional: false, owner: 'you',
+      options: [...pair.map((called, i) => ({ id: `keep-${i}`, label: `Keep ${called}`, decision: 'none' })), { id: KEEP_BOTH, label: 'Keep both', decision: 'none' }],
+      recommended: KEEP_BOTH, default: KEEP_BOTH, fallback: 'you', provisional: false, owner: 'you',
       key: `issue.twice:${m.common}:${m.issue}`,
     }).catch(() => this.asked.delete(key));
   }

@@ -65,7 +65,7 @@ export function judge(spec) {
   const found = [];
   const readings = {};
   const say = (code, text) => found.push(`${code}: ${text}. Fix: ${CODES[code].fix}`);
-  const tool = 'asset-game@1.0.0, this job\'s own tool';
+  const tool = 'asset-game@1.1.0, this job\'s own tool';
   const sourceName = given(inputs.rigged) ? 'rigged' : 'mesh';
   const source = makerOf(chain, sourceName) ?? `the input ${sourceName}, given by hash`;
   const lod0Made = makerOf(chain, 'lod0') ? null : 'the input lod0, given by hash';

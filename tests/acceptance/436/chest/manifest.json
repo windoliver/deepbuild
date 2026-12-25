@@ -1,0 +1,13 @@
+{
+  "issue": 436,
+  "criteria": {
+    "#436.304bfece": { "runners": ["private-runner"] },
+    "#436.f6b46e1f": { "runners": [] },
+    "#436.83ac3ec4": { "runners": ["private-runner"] },
+    "#436.ca9d9474": { "runners": [] },
+    "#436.b4fb0565": { "runners": [] }
+  },
+  "runners": {
+    "private-runner": { "env": "DEEP_PRIVATE_RUNNER", "default": "~/.deepbuild/private-runner", "holds": "serve.mjs" }
+  }
+}

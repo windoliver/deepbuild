@@ -6,6 +6,8 @@
 //! do (#2015), and it reads registry entries through [`Entries`], the sealed ones and those the
 //! document's pinned packs fill.
 
+use std::collections::BTreeMap;
+
 use serde_json::{json, Map, Value};
 
 use super::packs::{Derived, Expansion, Packs, Resolved};
@@ -317,10 +319,12 @@ fn merge_into(doc: &mut Value, sections: &Map<String, Value>) {
 
 /// The document as it draws: each recipe instance replaced by the derived items its expansion
 /// made, which draw in its place, and each cue list by what it expanded to, the sections every
-/// expansion wrote merged in; everything else as the writer sent it.
+/// expansion wrote merged in, `fw` and `fh` lengths in u; everything else as the writer sent it.
 pub fn drawn(doc: &Value, expansions: &[Expansion]) -> Value {
     let mut out = doc.clone();
+    lower_frame_lengths(doc, out.get_mut("items"));
     if let Some(Value::Object(items)) = out.get_mut("items") {
+        let mut roots = BTreeMap::new();
         for e in expansions {
             let hangs = |d: &Value| d.get("parent").and_then(Value::as_str) == Some(&e.instance);
             let carries = e.derived.values().any(hangs);
@@ -331,10 +335,19 @@ pub fn drawn(doc: &Value, expansions: &[Expansion]) -> Value {
                 }
                 _ => {
                     items.shift_remove(&e.instance);
+                    if let Some(root) = root_of(e) {
+                        roots.insert(e.instance.clone(), root);
+                    }
                 }
             }
             for (id, item) in &e.derived {
                 items.insert(id.clone(), item.clone());
+            }
+        }
+        for item in items.values_mut() {
+            let parent = item.get("parent").and_then(Value::as_str);
+            if let Some(root) = parent.and_then(|p| roots.get(p)) {
+                item["parent"] = json!(root);
             }
         }
     }
@@ -343,7 +356,32 @@ pub fn drawn(doc: &Value, expansions: &[Expansion]) -> Value {
     for e in expansions.iter().filter(|e| !e.passed.is_empty()) {
         forward(&mut out, e);
     }
+    if let Some(Value::Object(items)) = out.get_mut("items") {
+        crate::page::lower(items);
+    }
     out
+}
+
+pub fn lower_frame_lengths(doc: &Value, items: Option<&mut Value>) {
+    if let (Some(size), Some(Value::Object(items))) = (super::check::frame_of(doc), items) {
+        for item in items.values_mut() {
+            if let Some(params) = item.get_mut("params") {
+                crate::grammar::lower_frame_literals(params, size);
+            }
+        }
+    }
+}
+
+fn root_of(e: &Expansion) -> Option<String> {
+    let mut roots = e.derived.iter().filter(|(_, d)| {
+        d.get("parent")
+            .and_then(Value::as_str)
+            .is_none_or(|p| !e.derived.contains_key(p))
+    });
+    match (roots.next(), roots.next()) {
+        (Some((root, _)), None) => Some(root.clone()),
+        _ => None,
+    }
 }
 
 fn forward(doc: &mut Value, e: &Expansion) {

@@ -285,6 +285,7 @@ pub enum Placed {
     Arrow { angle: f64, at: [f64; 2] },
     Grid(Vec<GridLine>, Vec<GridLabel>),
     Footprint(Footprint),
+    Outline(Vec<[f64; 2]>),
     Unseen,
 }
 
@@ -797,6 +798,7 @@ pub fn answer(id: &str, placed: &Placed) -> Value {
             "labels": labels.iter().map(|l| json!({"kind": l.kind.name(), "deg": l.deg, "text": l.text, "at": l.at})).collect::<Vec<_>>(),
         }),
         Placed::Footprint(f) => json!({"footprint": points(&f.ground), "clipped": f.clipped}),
+        Placed::Outline(line) => json!({"outline": points(line)}),
         Placed::Unseen => json!({"unseen": true}),
     }
 }

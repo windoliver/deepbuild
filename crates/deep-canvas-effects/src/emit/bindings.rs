@@ -33,6 +33,20 @@ const WINDOW_FIELDS: &str = "    seed: vec4<u32>,
     window_inputs: vec4<u32>,
 ";
 
+pub(super) fn inputs_struct(c: &Checked, name: &str) -> String {
+    let mut m = format!("struct {name} {{\n    unused: vec4<f32>,\n");
+    for (n, i) in &c.op.inputs {
+        if !matches!(i.ty, Ty::Tex(_) | Ty::Tex3(_) | Ty::Storage(..))
+            && !matches!(i.from, From::Time | From::Seed)
+            && !i.bind_read()
+        {
+            let _ = writeln!(m, "    {n}: {},", slot(&i.ty));
+        }
+    }
+    m.push_str("};\n");
+    m
+}
+
 pub(super) fn bindings(c: &Checked, options: Options, m: &mut String) {
     if options.windowed {
         m.push_str(&FRAME.replace("    seed: vec4<u32>,\n", WINDOW_FIELDS));
@@ -47,15 +61,8 @@ pub(super) fn bindings(c: &Checked, options: Options, m: &mut String) {
     if c.op.steps.values().any(|s| s.op == "sample3d@1") {
         m.push_str(SAMPLE3D);
     }
-    m.push_str("struct Inputs {\n    unused: vec4<f32>,\n");
-    for (n, i) in &c.op.inputs {
-        if !matches!(i.ty, Ty::Tex(_) | Ty::Tex3(_) | Ty::Storage(..))
-            && !matches!(i.from, From::Time | From::Seed)
-        {
-            let _ = writeln!(m, "    {n}: {},", slot(&i.ty));
-        }
-    }
-    m.push_str("};\n@group(1) @binding(0) var<uniform> inputs: Inputs;\n");
+    m.push_str(&inputs_struct(c, "Inputs"));
+    m.push_str("@group(1) @binding(0) var<uniform> inputs: Inputs;\n");
     m.push_str("@group(1) @binding(1) var smp: sampler;\n");
     let mut b = 2;
     for name in &c.textures {

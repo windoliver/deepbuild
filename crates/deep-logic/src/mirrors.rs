@@ -277,6 +277,8 @@ mod tests {
             fuel_per_request: 10,
             answer: std::rc::Rc::new(|_, _| Ok(Vec::new())),
             frozen: None,
+            seeing: None,
+            kinds: &[],
         };
         let run = |at: u32, reader: Value| {
             let (w, r) = (program(0), program(at));

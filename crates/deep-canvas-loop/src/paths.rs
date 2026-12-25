@@ -713,6 +713,7 @@ impl Clearance<'_> {
                             .layers
                             .iter()
                             .flat_map(|l| &l.solids)
+                            .filter(|x| s.camera.draws(&x.id))
                             .map(|x| x.id.clone())
                             .collect();
                         let reach = rig.others_reach(a, b, idx.extent(), &ids)?;

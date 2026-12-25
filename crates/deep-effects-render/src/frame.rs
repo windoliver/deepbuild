@@ -552,6 +552,7 @@ impl Effects {
         let draw = self.sparks.as_ref().expect("made above");
         let mut c = *camera;
         c.seed = s.seed;
+        c.t = s.local.unwrap_or(c.t);
         // #508: a preset's particles time as its effect's pass.
         let label = s
             .effect

@@ -36,6 +36,7 @@ pub mod lengths;
 pub mod nav;
 pub mod ops;
 pub mod outline;
+pub mod page;
 pub mod plate;
 pub mod refs;
 pub mod registry;

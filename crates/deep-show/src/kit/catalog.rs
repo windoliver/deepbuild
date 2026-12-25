@@ -71,17 +71,27 @@ pub struct Row {
     pub fixture: String,
 }
 
-/// The fix a code carries: its module's catalog's, else that of the module that catalogs it (a
-/// code two modules raise through one reader, such as a scale's), else the core's.
+/// The fix a code carries: its module's catalog's, else the core's, else that of the module that
+/// catalogs it (a code two modules raise through one reader, such as a scale's).
 pub fn fix_of(hub: &Hub<'_>, module: &str, code: &str) -> String {
     let modules = &hub.startup.sealed.modules;
-    let own = modules
-        .iter()
-        .filter(|m| m.name == module || module.is_empty());
-    own.chain(modules.iter())
-        .flat_map(|m| m.shapes.catalog.iter())
-        .find(|c| c.code == code)
-        .map(|c| c.fix.clone())
+    let fix_in = |of: &dyn Fn(&str) -> bool| {
+        modules
+            .iter()
+            .filter(|m| of(&m.name))
+            .flat_map(|m| m.shapes.catalog.iter())
+            .find(|c| c.code == code)
+            .map(|c| c.fix.clone())
+    };
+    let core = || {
+        CORE_CODES
+            .iter()
+            .any(|(c, _)| *c == code)
+            .then(|| deep_canvas::document::fix_for(code))
+    };
+    fix_in(&|name| name == module)
+        .or_else(core)
+        .or_else(|| fix_in(&|_| true))
         .unwrap_or_else(|| deep_canvas::document::fix_for(code))
 }
 
@@ -260,9 +270,7 @@ fn raised_with(
     if !issues.iter().any(|i| i["severity"] == "error") {
         let (op_issues, drawing) = hub.probe(doc, 0, true, readings);
         for i in op_issues.iter().filter(|i| i.code != "undeclared_read") {
-            let mut issue = op_issue(i);
-            issue.fix = fix_of(hub, &i.module, i.code);
-            issues.push(issue.to_json());
+            issues.push(op_issue(hub, i).to_json());
         }
         if let Some(drawing) = drawing.filter(|_| op_issues.is_empty()) {
             if let Err(Unfit { code, path }) = hub

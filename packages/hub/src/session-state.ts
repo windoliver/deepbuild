@@ -10,7 +10,7 @@ import { UsageTail } from '@deepbuild/readings';
 import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
 
-import { type JsonValue } from '@deepbuild/contracts';
+import { clockTime, type JsonValue } from '@deepbuild/contracts';
 import type { Asks } from '@deepbuild/asks';
 
 import { type EventInput, type RecordStore } from '@deepbuild/record';
@@ -24,9 +24,9 @@ import { clockMoved, sessionStates, statusRows, WAITING_QUIET_MS, type StatusRow
 import { plantedKeeps } from './plant.js';
 import { buildRows, distinctTitles, ENTRY, askInSight, jobRow, listedSessions, listRows, nameIn, orderOf, rowVersion, settle, SHORT, whyOf, type Placed, type Row, type RunningJob } from './rows.js';
 
-import { commitsBetween, headOf } from './session-facts.js';
+import { commitsBetween, headOf, madeIn } from './session-facts.js';
 
-import { GateRunner } from './gate-runner.js';
+import { BACKGROUND_MS, GateRunner } from './gate-runner.js';
 import { Siblings } from './siblings.js';
 
 import { argsOf, parentOf, parents, peerOf, startOf } from './children.js';
@@ -39,7 +39,6 @@ import { MODE_CODES } from './reading-codes.js';
 
 import { isStatusQuestion } from './verdict-chat.js';
 
-import { clockTime } from './promises.js';
 
 import { Stacks } from './stacks.js';
 import { Starts } from './starts.js';
@@ -83,7 +82,7 @@ const transcriptHomes = (agent: string, root: string): string[] => {
   const recorded = sessionHomes(root);
   return recorded.includes(derived) ? recorded : [derived];
 };
-import { DAY, JOB_ROW_MS, sql, letters, QUIET_MS, CALL_GRACE, COMMITS, ENDED_KEPT, manyThreads, type Obj, reusedPids, isObj, isUnder } from "./hub-shared.js";
+import { DAY, JOB_ROW_MS, sql, letters, QUIET_MS, CALL_GRACE, COMMITS, ENDED_KEPT, manyThreads, type Obj, reusedPids, isObj, isUnder, WAKE_GRACE } from "./hub-shared.js";
 
 /** How long a call with no end yet keeps its session at work through quiet hooks (#2021): Claude Code's Bash tool's own limit. */
 const CALL_RUNS_MS = 10 * 60_000;
@@ -108,9 +107,9 @@ interface SessionStateOptions {
     readonly people: People;
     readonly hosts: Hosts;
   };
-  judging: () => Pick<StopJudgingPort, "forget" | "letGo" | "watchEnded">;
+  judging: () => Pick<StopJudgingPort, "forget" | "letGo" | "watchEnded" | "kept">;
   transcripts: () => Pick<TranscriptsPort, "cursors" | "saveCursors" | "writeCursors">;
-  delivery: () => Pick<AnswerDeliveryPort, "answerWaiting" | "answers" | "binds" | "forget">;
+  delivery: () => Pick<AnswerDeliveryPort, "answerWaiting" | "answers" | "binds" | "forget" | "routes">;
   mcp: () => Pick<McpOperationsPort, "forget" | "stamps">;
   memory: () => Pick<SessionMemoryPort, "forget">;
   flags: () => Pick<SessionFlagsPort, "unpushed" | "modelCalled">;
@@ -401,13 +400,14 @@ export class SessionState {
     }
     // Read on the session's own chain, never the core's: a replay at the start would wait on the start it is part of.
     if (meta.cwd && ['SessionStart', 'PostToolUse', 'PostToolUseFailure', 'Stop', 'StopFailure', 'SessionEnd'].includes(meta.event)) {
-      // A call of the session's that makes commits (git commit, merge, cherry-pick, am, revert, rebase) makes the
-      // commits that appear by its end the session's (#29: head trust reads them); any other new head is not.
+      // A call of the session's that makes commits (git commit, merge, pull, cherry-pick, am, revert, rebase) makes the
+      // commits git made there by its end the session's (#29: head trust reads them), whatever ends while it runs.
       const after = drafts.find((d) => d.kind === 'tool.after');
       const made = after !== undefined && typeof after.data.command === 'string' && COMMITS.test(after.data.command);
+      const making = !made && [...live.calls.values()].some((c) => c.ended === undefined && now - (c.at ?? 0) < CALL_RUNS_MS && COMMITS.test(c.what));
       // Once its turn stops, its commits no remote branch holds (#2019).
       const stopped = (meta.event === 'Stop' || meta.event === 'StopFailure') && !meta.fields?.agent_id;
-      const read = (live.reading ?? Promise.resolve()).then(() => this.commits(meta, live, made, verified)).catch(() => undefined);
+      const read = (live.reading ?? Promise.resolve()).then(() => (making ? undefined : this.commits(meta, live, made, verified))).catch(() => undefined);
       live.reading = read.then(() => (stopped ? this.options.flags().unpushed(meta.session, live.agent) : undefined)).catch(() => undefined);
       if (made) return read;
     }
@@ -424,6 +424,13 @@ export class SessionState {
   /** Whether the session has an ask still open for you. */
   async asksYou(session: string): Promise<boolean> {
     return ((await this.options.services.record.raw(`SELECT 1 FROM asks WHERE session_id = ? AND status IN ('open', 'later') LIMIT 1`, [session]).catch(() => [])) as unknown[]).length > 0;
+  }
+
+  goesOn(session: string, stop: { id: string; ts: number; looping: boolean }): boolean {
+    const live = this.live.get(session), route = this.options.delivery().routes.get(session), now = this.options.services.now();
+    return (now - stop.ts < BACKGROUND_MS && (live?.claiming !== undefined || route?.sentBack === stop.id || ((stop.looping || live?.looping === true) && !live?.claimedInTurn)))
+      || now - (route?.woken ?? 0) < WAKE_GRACE
+      || (live?.claim !== undefined && (this.options.judging().kept.get(live.claim)?.laned === false || this.options.services.gate.atWork(live.claim)));
   }
 
   /** Times the session's quiet reading for `due` on the hub's clock, which a stepped test clock brings on (#992). */
@@ -677,8 +684,8 @@ export class SessionState {
       await this.recall(readings.map((r) => r.id), all);
       const built = await this.titled(named, all);
       const changed = settle(this.rows, built, this.rowsFirst);
-      const open = new Set(built.filter((r) => r.id.startsWith('ask:')).map((r) => r.id));
-      const left = [...this.rows.keys()].filter((id) => id.startsWith('ask:') && !open.has(id));
+      const listed = new Set([...built.filter((r) => r.id.startsWith('ask:')).map((r) => r.id), ...read.map((r) => `session:${r.id}`)]);
+      const left = [...this.rows.keys()].filter((id) => (id.startsWith('ask:') || (all && id.startsWith('session:'))) && !listed.has(id));
       this.rowsFirst = false;
       const rowOf = (session: string) => this.options.events.connection('core', { ...(this.projects.get(session) ? { project: this.projects.get(session)! } : {}), ...(this.sessionPeople.get(session) ? { actor: this.sessionPeople.get(session)! } : {}) });
       await Promise.all([
@@ -914,9 +921,9 @@ export class SessionState {
   }
 
   /**
-   * The commits a session made in its worktree since its last hook, each recorded once under it: only those a call of
-   * its own that makes commits brought (`made`), never a head that moved some other way, such as a pull of a
-   * stranger's commits, whatever their author and committer fields say.
+   * The commits a session made in its worktree since its last hook, each recorded once under it: only those made there
+   * by the end of a call of its own that makes commits (`made`), never one a checkout, a pull or a merge brought in,
+   * whatever its author and committer fields say.
    */
   private async commits(meta: HookMeta, live: Live, made: boolean, verified: boolean): Promise<void> {
     // A host's folder is read over SSH (#999): at a start, a stop and a call that makes commits, not at every call's end.
@@ -929,7 +936,8 @@ export class SessionState {
     live.head = head.sha;
     live.unborn = false;
     if ((before === undefined && !first) || before === head.sha || !made) return;
-    for (const sha of first || meta.host ? [head.sha] : await commitsBetween(meta.cwd, before!, head.sha)) {
+    const from = first ? head.sha : before!;
+    for (const sha of await (meta.host ? this.options.services.hosts.sessions.madeIn(meta.host, meta.cwd, from, head.sha) : madeIn(meta.cwd, await commitsBetween(meta.cwd, from, head.sha)))) {
       if (this.committed.has(sha)) continue;
       this.committed.set(sha, meta.session);
       await this.options.events.appendSession(meta.session, live.agent, 'commit.made', { sha, worktree: meta.cwd, branch: head.branch }).catch(() => undefined);

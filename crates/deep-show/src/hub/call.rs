@@ -471,6 +471,7 @@ pub struct Eval {
     pub shown: bool,
     /// #169: the core's carried-state list as the frame leaves it.
     pub carried: bool,
+    pub full_hash: bool,
     /// #903: the tour pointer as the frame draws it.
     pub tour_pointer: bool,
     pub rows: BTreeMap<String, Vec<String>>,

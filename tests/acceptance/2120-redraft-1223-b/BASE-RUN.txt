@@ -1,0 +1,19 @@
+Base 0f880034dd, 2026-12-23, 18 cores, each run through the redraft job's shared line.
+Each test's last result. Vitest printed names for failed tests and counts for passed ones.
+
+Run 2, 22:17: commit-offer.test.ts
+  Test Files  1 failed (1)
+       Tests  1 failed | 1 passed (2)
+    Duration  10.28s
+  PASS          #2120.5a379749, the user-level Codex file
+  INCONCLUSIVE  #2120.5a379749, the root AGENTS.md
+    Error: INCONCLUSIVE: deep-hook couldn't hand Stop to the hub within its budget (deep-hook: spooled
+    01MAKB66BHASGFPTGCRFEN0CCQ, but its sync didn't finish within the hook's 50 ms), 1-minute load 72.9 on 18 cores
+  The root AGENTS.md test judged nothing. It was not run again, since nothing in it had changed.
+
+Run 1, 21:52: commit-offer.test.ts as first written
+  Test Files  1 failed (1)
+       Tests  2 failed (2)
+    Duration  7.05s
+  INCONCLUSIVE  both tests, at a new hub's first hooks: SessionStart at load 111.6, UserPromptSubmit at load 141.3.
+  A session of its own was then sent ahead of the judged ones, to take those two hooks.

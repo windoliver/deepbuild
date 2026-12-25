@@ -483,8 +483,7 @@ export class WorkSources {
       if (x.phase === 'asked') {
         const [row] = (await this.h.record.raw('SELECT status, decision FROM asks WHERE id = ?', [x.ask!.slice(4)])) as { status: string; decision: string | null }[];
         if (row?.decision === 'allow') return await this.send(x, a);
-        if (row?.decision === 'deny') return await this.step(x, 'refused', { ask: x.ask, cause: `you said no to ${x.ask}` });
-        if (row && row.status !== 'open' && row.status !== 'later') return await this.step(x, 'refused', { ask: x.ask, cause: `${x.ask} closed with no yes` });
+        if (row && row.status !== 'open' && row.status !== 'later') return await this.step(x, 'refused', { ask: x.ask, cause: `${x.ask} closed without a yes` });
       }
     } finally {
       this.inFlight.delete(x.key);

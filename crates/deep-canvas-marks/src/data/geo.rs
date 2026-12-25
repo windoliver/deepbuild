@@ -1,4 +1,6 @@
 pub mod furniture;
+pub mod grid;
+pub mod spikes;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -26,6 +28,7 @@ pub enum Wrong {
     StraightGeodesic,
     StrokesEachRing,
     GhostsEveryBorder,
+    BilinearGrid,
     Furniture(deep_canvas_geo::furniture::Wrong),
 }
 
@@ -35,6 +38,7 @@ impl Wrong {
             "straight_geodesic" => Wrong::StraightGeodesic,
             "strokes_each_ring" => Wrong::StrokesEachRing,
             "ghosts_every_border" => Wrong::GhostsEveryBorder,
+            "bilinear_grid" => Wrong::BilinearGrid,
             _ => return deep_canvas_geo::furniture::Wrong::named(name).map(Wrong::Furniture),
         })
     }
@@ -176,7 +180,13 @@ pub fn map_of<'a>(item: &'a Value, items: &'a Map<String, Value>) -> Option<&'a 
     if item["kind"] != "marks@1" {
         return None;
     }
-    let scale = if is_regions(item) || deep_canvas_geo::furniture::is_furniture(item) {
+    let scale = if is_regions(item)
+        || grid::is_grid(item)
+        || deep_canvas_geo::furniture::is_furniture(item)
+    {
+        if let Some(map) = Atlas::beside(items, item) {
+            return Some(map);
+        }
         SCALE
     } else {
         deep_canvas_geo::map::lon_lat_scale(item.pointer("/params/encode/x")?)?.2
@@ -185,6 +195,20 @@ pub fn map_of<'a>(item: &'a Value, items: &'a Map<String, Value>) -> Option<&'a 
         deep_canvas_geo::map::is_map(item) && (scale == SCALE || *id == scale)
     };
     items.iter().find(held).map(|(id, _)| id.as_str())
+}
+
+pub fn map_ratio(id: &str, items: &Map<String, Value>) -> Option<f64> {
+    let ([wide, _], km) = across(id, items)?;
+    let mm = wide / deep_canvas::page::scale_at(items, id)?;
+    Some(km * 1e6 / mm).filter(|n| n.is_finite())
+}
+
+pub fn across(id: &str, items: &Map<String, Value>) -> Option<([f64; 2], f64)> {
+    let frame = items.get(id)?["parent"].as_str()?;
+    let ([x, y, w, h], map) = furniture::framed_map(items, frame)?;
+    let level = y + h / 2.0;
+    let km = deep_canvas::sphere::km(map.back([x, level])?, map.back([x + w, level])?);
+    (map.item == id).then_some(([w, h], km))
 }
 
 pub fn in_space(doc: &Map<String, Value>) -> bool {
@@ -224,7 +248,8 @@ impl Layer {
         else {
             return refuse("asset_missing", path);
         };
-        let Some(map) = Atlas::find(items, SCALE) else {
+        let map = Atlas::beside(items, item).and_then(|map| Atlas::read(map, &items[map]).ok());
+        let Some(map) = map else {
             return refuse("ref_unresolved", format!("{path}: no one projection item"));
         };
         Ok(Layer {
@@ -699,6 +724,9 @@ pub fn load(
     for (id, item) in items {
         let content = item.get("params").and_then(|p| p.get("content"));
         load(object_or_empty(content), read)?;
+        if let Some(sha) = grid::is_grid(item).then(|| grid::sha_of(item)).flatten() {
+            grid::loaded(sha, read, &format!("items/{id}/params"))?;
+        }
         let Some(sha) = is_regions(item).then(|| item["params"]["shapes"]["sha256"].as_str())
         else {
             continue;
@@ -719,7 +747,10 @@ pub fn unread(doc: &Map<String, Value>) -> bool {
 }
 
 fn names_shapes(items: &Map<String, Value>) -> bool {
-    (items.values()).any(|item| is_regions(item) && item["params"]["shapes"].is_string())
+    (items.values()).any(|item| {
+        is_regions(item) && item["params"]["shapes"].is_string()
+            || grid::is_grid(item) && item["params"]["asset"].is_string()
+    })
 }
 
 pub fn with_shapes(
@@ -757,6 +788,10 @@ fn tabled(
     read: &dyn Fn(&str) -> Option<Vec<u8>>,
 ) -> Result<(), Refused> {
     for (id, item) in items.iter_mut() {
+        if grid::is_grid(item) {
+            grid::tabled((id, item), assets, read)?;
+            continue;
+        }
         let Some(name) = item
             .pointer("/params/shapes")
             .and_then(Value::as_str)

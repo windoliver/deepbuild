@@ -9,6 +9,33 @@ use super::{command_of, git_cwd, git_rest, secrets, Call, Hit};
 use crate::shell::reach::{found, spread};
 use crate::shell::{glob as glob_path, lexical, one, real, same_name, Run};
 
+#[derive(Default)]
+pub(super) struct OnDisk {
+    home: Option<PathBuf>,
+    under_home: HashMap<String, Option<PathBuf>>,
+    folders: HashMap<PathBuf, Option<PathBuf>>,
+    spellings: HashMap<(PathBuf, bool), Vec<String>>,
+    linked: HashMap<PathBuf, Vec<PathBuf>>,
+}
+
+impl OnDisk {
+    fn real(&mut self, path: &Path) -> PathBuf {
+        let (true, Some(folder), Some(name)) =
+            (path.is_absolute(), path.parent(), path.file_name())
+        else {
+            return real(path);
+        };
+        let folder = self
+            .folders
+            .entry(folder.to_path_buf())
+            .or_insert_with(|| fs::canonicalize(folder).ok());
+        match folder.as_ref().map(|f| f.join(name)) {
+            Some(at) if fs::symlink_metadata(&at).is_err() => at,
+            _ => real(path),
+        }
+    }
+}
+
 fn spelled(text: &str) -> String {
     if !cfg!(windows) {
         return same_name(text);
@@ -36,16 +63,8 @@ impl Call {
         }
         // Each glob, exception and path is spelled out once, its links resolved, not once per
         // pair of them; a pattern's expansions and a hard link's guarded name are each read too.
-        let mut resolved_home: Option<PathBuf> = None;
-        let mut cache: HashMap<String, Option<PathBuf>> = HashMap::new();
-        let globs: Vec<Vec<String>> = globs
-            .iter()
-            .map(|g| self.glob_spellings(g, &mut resolved_home, &mut cache))
-            .collect();
-        let excepted: Vec<Vec<String>> = but
-            .iter()
-            .map(|g| self.glob_spellings(&g[1..], &mut resolved_home, &mut cache))
-            .collect();
+        let globs: Vec<Vec<String>> = globs.iter().map(|g| self.glob_spellings(g)).collect();
+        let excepted: Vec<Vec<String>> = but.iter().map(|g| self.glob_spellings(&g[1..])).collect();
         let widen = !cfg!(feature = "plant-paths-as-written");
         let dotted = self.runs.iter().any(|r| {
             matches!(
@@ -139,11 +158,9 @@ impl Call {
     }
 
     fn linked_expansions(&self, pattern: &Path) -> Vec<PathBuf> {
-        let mut read = self
+        self.on_disk()
             .linked
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        read.entry(pattern.to_path_buf())
+            .entry(pattern.to_path_buf())
             .or_insert_with(|| {
                 spread(pattern)
                     .into_iter()
@@ -156,12 +173,7 @@ impl Call {
 
     /// A path glob as it is matched whole: as written and, when anchored, with its literal part's
     /// links resolved; one that isn't anchored matches under any folder.
-    fn glob_spellings(
-        &self,
-        pattern: &str,
-        resolved_home: &mut Option<PathBuf>,
-        cache: &mut HashMap<String, Option<PathBuf>>,
-    ) -> Vec<String> {
+    fn glob_spellings(&self, pattern: &str) -> Vec<String> {
         let home_rel = pattern.strip_prefix("~/");
         let pattern = match home_rel {
             Some(rest) => format!("{}/{rest}", self.home.display()),
@@ -180,10 +192,9 @@ impl Call {
                 Some(rel) if !rel.contains("..") => {
                     let rel_cut = rel.find(['*', '?', '[']).unwrap_or(rel.len());
                     let rel_lit = rel[..rel_cut].trim_end_matches('/');
-                    let base = resolved_home
-                        .get_or_insert_with(|| real(&self.home))
-                        .clone();
-                    resolve_under(base, rel_lit, cache)
+                    let mut on_disk = self.on_disk();
+                    let base = on_disk.home.get_or_insert_with(|| real(&self.home)).clone();
+                    resolve_under(base, rel_lit, &mut on_disk.under_home)
                 }
                 _ => real(Path::new(literal.trim_end_matches('/'))),
             };
@@ -213,13 +224,24 @@ impl Call {
             .collect()
     }
 
+    fn on_disk(&self) -> std::sync::MutexGuard<'_, OnDisk> {
+        self.on_disk
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
     /// A path as a glob is matched against it: as written and as its links resolve.
     fn path_spellings(&self, written: &Path, git_folder: bool) -> Vec<String> {
+        let mut on_disk = self.on_disk();
+        let key = (written.to_path_buf(), git_folder);
+        if let Some(known) = on_disk.spellings.get(&key) {
+            return known.clone();
+        }
         // The planted twin matches the path only as written.
         let forms = if cfg!(feature = "plant-paths-as-written") {
             vec![lexical(written)]
         } else {
-            let resolved = real(written);
+            let resolved = on_disk.real(written);
             let in_git_folder = (git_folder && resolved.is_absolute())
                 .then(|| as_in_dot_git(&resolved))
                 .flatten();
@@ -228,10 +250,12 @@ impl Call {
                 .chain(in_git_folder)
                 .collect()
         };
-        forms
+        let spellings: Vec<String> = forms
             .iter()
             .map(|form| spelled(&form.to_string_lossy()))
-            .collect()
+            .collect();
+        on_disk.spellings.insert(key, spellings.clone());
+        spellings
     }
 }
 
@@ -395,8 +419,14 @@ impl Meet<'_> {
         literal || (c != b'/' && !(first && leads && c == b'.' && !self.dotted))
     }
 
-    fn rule_can_be(&self, i: usize, c: u8) -> bool {
-        matches!(self.a[i], Item::One(at) if one(self.rule, at, c).0)
+    fn rule_can_be(&self, i: usize, test: impl Fn(u8) -> bool) -> bool {
+        match self.a[i] {
+            Item::One(at) => match self.rule[at] {
+                b'?' | b'[' | b'\\' => (0..=u8::MAX).any(|c| one(self.rule, at, c).0 && test(c)),
+                literal => test(literal),
+            },
+            _ => false,
+        }
     }
 
     fn from(
@@ -428,16 +458,12 @@ impl Meet<'_> {
             (_, Some(Item::Star(at))) => {
                 self.from((i, j + 1, true), dead_ends)
                     || (i < a.len()
-                        && (0..=u8::MAX).any(|c| {
-                            self.rule_can_be(i, c) && self.path_item_can_be(*at, c, fresh)
-                        })
+                        && self.rule_can_be(i, |c| self.path_item_can_be(*at, c, fresh))
                         && self.from((i + 1, j, false), dead_ends))
             }
             (Some(Item::One(_)), Some(Item::One(at))) => {
-                (0..=u8::MAX).any(|c| {
-                    self.rule_can_be(i, c)
-                        && one(self.path, *at, c).0
-                        && self.path_item_can_be(*at, c, true)
+                self.rule_can_be(i, |c| {
+                    one(self.path, *at, c).0 && self.path_item_can_be(*at, c, true)
                 }) && self.from((i + 1, j + 1, true), dead_ends)
             }
             _ => false,

@@ -164,11 +164,7 @@ pub fn prepare(
 }
 
 fn layers_match(scene: &Scene, texels: &BTreeMap<String, Arc<Texels>>) -> Result<(), Value> {
-    let ops = scene
-        .layers
-        .iter()
-        .flat_map(|l| &l.solids)
-        .filter_map(|s| s.op.as_ref());
+    let ops = scene.every_solid().filter_map(|s| s.op.as_ref());
     for op in ops {
         for (name, i) in op.item["params"]["inputs"]
             .as_object()
@@ -212,9 +208,7 @@ pub fn listed(
     planted: Option<Planted>,
 ) -> Value {
     let parts: BTreeSet<&str> = scene
-        .layers
-        .iter()
-        .flat_map(|l| &l.solids)
+        .every_solid()
         .filter(|s| {
             s.material
                 .as_ref()

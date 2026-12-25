@@ -15,8 +15,7 @@ use super::{
 };
 use crate::cost::{Coefficients, Sizes};
 use crate::grammar::{
-    forms_for, lower_frame_literals, Handle, Id, Path, Refusal, Section, Time, TimeContext,
-    UnitContext, UnitLiteral,
+    forms_for, Handle, Id, Path, Refusal, Section, Time, TimeContext, UnitContext, UnitLiteral,
 };
 use crate::kinds::{
     lookup, parse_kind, parse_required, Entry, Lookup, ParamType, Registry, Version,
@@ -220,13 +219,9 @@ fn lower<'a>(
     let mut notices = Vec::new();
     let mut draws = Vec::new();
     let pool = packs.pool.as_deref();
-    // `fw` and `fh` read the document's design size (Units and axes).
-    if let (Some(size), Some(Value::Object(items))) = (frame_of(doc), items.as_deref_mut()) {
-        for item in items.values_mut() {
-            if let Some(params) = item.get_mut("params") {
-                lower_frame_literals(params, size);
-            }
-        }
+    super::expands::lower_frame_lengths(doc, items.as_deref_mut());
+    if let Some(Value::Object(items)) = items.as_deref_mut() {
+        crate::page::lower(items);
     }
 
     check_envelope(doc, &mut issues);
@@ -521,6 +516,7 @@ fn module_checks(
     issues: &mut Vec<Issue>,
     notices: &mut Vec<Notice>,
 ) -> bool {
+    issues.extend(sealed.document_issues(lowered));
     let Some(items) = member(lowered, "items").and_then(Value::as_object) else {
         return false;
     };
@@ -604,10 +600,8 @@ fn module_checks(
         let Some(c) = o.op.cost else {
             continue;
         };
-        for (id, item) in items {
-            if !o.op.applies.is_none_or(|a| a(lowered, id, item)) {
-                continue;
-            }
+        let applies = o.op.applies_in(lowered);
+        for (id, item) in items.iter().filter(|(id, item)| applies(id, item)) {
             let ms = c(item);
             if ms > 0.0 {
                 any_costs = true;
@@ -1322,7 +1316,7 @@ impl<'a> KindFacts<'a> {
     ) -> Self {
         let instance = resolved.recipe(text).is_some();
         let name = parse_kind(text).filter(|_| !instance).map(|(name, _)| name);
-        let lookup = lookup(kinds, text);
+        let lookup = super::word_kinds::lookup(kinds, text, instance, (sealed, resolved, packs));
         KindFacts {
             instance,
             missing: name.as_deref().and_then(|n| sealed.missing_for_kind(n)),
@@ -1334,7 +1328,7 @@ impl<'a> KindFacts<'a> {
             },
             close: match lookup {
                 Lookup::UnknownKind if !instance => {
-                    let census = super::close::census(text, packs, sealed.close_fault);
+                    let census = super::word_kinds::unnamed(text, packs, sealed, resolved);
                     super::close::kind_names(text, kinds, &census, sealed.close_fault)
                 }
                 _ => Vec::new(),
@@ -1424,15 +1418,14 @@ fn check_item(
         // (channels, markers) needs no declaration, so neither does it.
         let expanded = super::expands::expanded(ctx.sealed, text);
         if !ctx.declared.contains(module) && !by_pack && !expanded {
-            issues.push(Issue::error(
-                "out_of_range",
-                key,
-                at("kind"),
-                json!(text),
-                &format!(
-                    "kind `{text}` is the `{module}` module's, and `requires.modules` does not name it"
-                ),
-            ));
+            let fix = format!("Add `\"{module}\": \"^1\"` to `requires.modules`.");
+            let what = format!(
+                "kind `{text}` is the `{module}` module's, and `requires.modules` does not name it"
+            );
+            issues.push(Issue {
+                fix,
+                ..Issue::error("out_of_range", key, at("kind"), json!(text), &what)
+            });
             return false;
         }
     }
@@ -1633,19 +1626,6 @@ fn check_item(
         );
     }
     true
-}
-
-/// True when following parents from `start` returns to it.
-fn has_cycle(start: &str, parents: &BTreeMap<String, String>) -> bool {
-    let mut at = start;
-    for _ in 0..=parents.len() {
-        match parents.get(at) {
-            Some(next) if next == start => return true,
-            Some(next) => at = next,
-            None => return false,
-        }
-    }
-    false
 }
 
 /// A number an f32 field holds: finite at that width, as the canonical form requires, so a
@@ -1957,6 +1937,8 @@ mod transport;
 use transport::check_transport;
 mod dither;
 use dither::moves_a_dither;
+mod cycle;
+use cycle::has_cycle;
 pub(super) mod costs;
 pub use transport::frame_rate_of;
 

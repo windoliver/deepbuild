@@ -12,7 +12,7 @@ import { hostname } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { channelMayAnswer, duration as askDuration } from '@deepbuild/asks';
-import { canonicalize, type JsonValue } from '@deepbuild/contracts';
+import { canonicalize, codeWords, type JsonValue } from '@deepbuild/contracts';
 import { scrubText } from '@deepbuild/evidence';
 import type { SecretStore } from '@deepbuild/extension-host';
 import { enter, hold, hubSecrets, namesToken, refusedFile, valueOf, type Named } from './held.js';
@@ -402,7 +402,7 @@ export class Channels {
     if (ask.status === 'closed') {
       const chosen = ask.options.find((o) => o.id === ask.answer)?.label ?? ask.answer;
       const held = !ask.hold ? '' : ask.hold.ran ? ` · started after its ${ask.hold.seconds} s hold` : ` · Starts in ${ask.hold.seconds} s`;
-      const said = ask.outcome === 'answered' && chosen ? `Answered: ${summaryOf(chosen)}${held}` : `Closed: ${ask.outcome.replaceAll('_', ' ')}`;
+      const said = ask.outcome === 'answered' && chosen ? `Answered: ${summaryOf(chosen)}${held}` : codeWords('ask.outcome', ask.outcome) ?? `Closed: ${ask.outcome.replaceAll('_', ' ')}`;
       return { ...base, summary: text ? '' : said, answerable: 'closed', options: [], refused: null };
     }
     const refused = text ? null : c.threads.get(ask.handle)?.refused ?? null;

@@ -38,22 +38,31 @@ pub(super) fn dfg_table() -> Vec<[f32; 4]> {
     out
 }
 
-pub(super) fn sheen_table() -> Vec<[f32; 4]> {
-    use std::f64::consts::PI;
-    let l = |x: f64, a: f64| {
+pub(super) fn sheen_d(nh: f64, a: f64) -> f64 {
+    let sin2 = (1.0 - nh * nh).max(1e-7);
+    (2.0 + 1.0 / a) * sin2.powf(0.5 / a) / (2.0 * std::f64::consts::PI)
+}
+
+pub(super) fn sheen_v(nv: f64, nl: f64, a: f64) -> f64 {
+    let l = |x: f64| {
         let t = (1.0 - a) * (1.0 - a);
         let m = |p: f64, q: f64| p + (q - p) * t;
         m(21.5473, 25.3245) / (1.0 + m(3.82987, 3.32435) * x.powf(m(0.19823, 0.16801)))
             + m(-1.97760, -1.27393) * x
             + m(-4.32054, -4.85967)
     };
-    let lambda = |c: f64, a: f64| {
+    let lambda = |c: f64| {
         if c < 0.5 {
-            l(c, a).exp()
+            l(c).exp()
         } else {
-            (2.0 * l(0.5, a) - l(1.0 - c, a)).exp()
+            (2.0 * l(0.5) - l(1.0 - c)).exp()
         }
     };
+    (1.0 / ((1.0 + lambda(nv) + lambda(nl)) * 4.0 * nv * nl)).clamp(0.0, 1.0)
+}
+
+pub(super) fn sheen_table() -> Vec<[f32; 4]> {
+    use std::f64::consts::PI;
     const T: u32 = 128;
     const P: u32 = 64;
     let mut flat = vec![0f32; 2048];
@@ -72,16 +81,11 @@ pub(super) fn sheen_table() -> Vec<[f32; 4]> {
                     let lv = [st * ph.cos(), st * ph.sin(), ct];
                     let h = [v[0] + lv[0], v[1] + lv[1], v[2] + lv[2]];
                     let hl = (h[0] * h[0] + h[1] * h[1] + h[2] * h[2]).sqrt();
-                    let nh = h[2] / hl;
-                    let sin2 = (1.0 - nh * nh).max(1e-7);
-                    let d = (2.0 + 1.0 / a) * sin2.powf(0.5 / a) / (2.0 * PI);
-                    let vis = (1.0 / ((1.0 + lambda(nv, a) + lambda(ct, a)) * 4.0 * nv * ct))
-                        .clamp(0.0, 1.0);
-                    e += d * vis * ct * st;
+                    e += sheen_d(h[2] / hl, a) * sheen_v(nv, ct, a) * ct * st;
                 }
             }
             let dw = (PI / 2.0 / f64::from(T)) * (2.0 * PI / f64::from(P));
-            flat[(j * 64 + i) as usize] = (e * dw).min(1.0) as f32;
+            flat[(j * 64 + i) as usize] = (e * dw) as f32;
         }
     }
     flat.chunks(4).map(|c| [c[0], c[1], c[2], c[3]]).collect()

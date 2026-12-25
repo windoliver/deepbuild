@@ -214,8 +214,10 @@ pub fn view_into(s: &mut Scene, scene: &Scene, m: &Mirror, size: [u32; 2]) {
     crate::refresh::shared(s, scene);
     s.camera.clone_from(&scene.camera);
     let c = &mut s.camera;
+    c.leaves_out = None;
     let k = f64::from(size[0]) / f64::from(scene.size[0]);
     c.eye = point(c.eye);
+    c.target = point(c.target);
     c.forward = vector(c.forward);
     c.up = vector(c.up);
     c.right = vector(c.right).map(|v| -v);
@@ -239,6 +241,7 @@ pub fn view_into(s: &mut Scene, scene: &Scene, m: &Mirror, size: [u32; 2]) {
         labels: false,
     };
     crate::refresh::layers(&mut s.layers, &scene.layers, &keeps);
+    s.held.clear();
     s.views.clear();
     crate::refresh::same(&mut s.light_cut, &scene.light_cut);
     s.sources.clone_from(&scene.sources);
@@ -250,12 +253,8 @@ pub fn view_into(s: &mut Scene, scene: &Scene, m: &Mirror, size: [u32; 2]) {
     crate::views::clip(s, clip, format!("{}#mirror", m.material));
     s.mirror = None;
     // #3034: under water the mirrored eye stands for the path from the eye to the surface, so
-    // all of what this view sees lies in the water; and its points are measured from the
-    // target mirrored with it, which a camera aimed past the surface holds off the plane.
+    // all of what this view sees lies in the water.
     s.under = scene.under.map(|_| f64::INFINITY);
-    if scene.under.is_some() {
-        s.camera.target = point(s.camera.target);
-    }
     s.read_reflection = false;
     // A flare is the lens's, not the reflection's.
     s.flare = None;
@@ -273,13 +272,22 @@ mod tests {
     /// composite reads.
     #[test]
     fn the_mirrored_view_shows_the_reflection_flipped_about_the_centre() {
+        shows_the_reflection_flipped_about_the_centre(json!([0, 0, 0]));
+    }
+
+    #[test]
+    fn the_mirrored_view_holds_for_a_camera_aimed_off_the_mirrors_plane() {
+        shows_the_reflection_flipped_about_the_centre(json!([0.4, 1.2, -0.3]));
+    }
+
+    fn shows_the_reflection_flipped_about_the_centre(target: Value) {
         let look =
             Look3::read(&json!({"roles": {"accent": "#1aa3c8", "ground": "#000000"}})).unwrap();
         let doc = json!({
             "format": 1, "profile": "scene", "title": "T", "size": [320, 180], "camera": "cam",
             "layers": {"main": {"writer": "w", "title": "Main", "order": "a0"}},
             "items": {
-                "cam": {"id": "cam", "kind": "camera@1", "name": "C", "order": "a0", "layer": "main", "params": {"projection": "perspective", "target": [0, 0, 0], "orbit": {"azimuth": 20, "elevation": 25, "distance": 8}, "fov": 40, "roll": 7}},
+                "cam": {"id": "cam", "kind": "camera@1", "name": "C", "order": "a0", "layer": "main", "params": {"projection": "perspective", "target": target, "orbit": {"azimuth": 20, "elevation": 25, "distance": 8}, "fov": 40, "roll": 7}},
                 "glass": {"id": "glass", "kind": "material@1", "name": "M", "order": "a1", "layer": "main", "params": {"roughness": 0, "mirror": {"strength": 1, "plane": "floor"}}},
                 "floor": {"id": "floor", "kind": "mark.box@1", "name": "F", "order": "b0", "layer": "main", "material": "glass", "params": {"size": [6, 0.02, 6]}, "at": {"pos": [0, -0.01, 0]}},
                 "cube": {"id": "cube", "kind": "mark.box@1", "name": "B", "order": "b1", "layer": "main", "params": {"size": 1, "paint": {"fill": {"role": "accent"}}}, "at": {"pos": [0, 1, 0]}}

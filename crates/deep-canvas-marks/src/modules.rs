@@ -337,10 +337,9 @@ fn shape(v: &mut View<'_>) -> Result<(), OpError> {
     }
     let fonts = v.table::<Shapers>("text.fonts")?;
     let Some(shaper_spec) = spec.shaper_spec().map(|s| runs::scoped(s, v.scope())) else {
-        return Err(OpError::new(
-            "out_of_range",
-            format!("items/{id}/params/font"),
-        ));
+        let fonts: Vec<&String> = ty.fonts.keys().collect();
+        let known = json!({"font": spec.font, "fonts": fonts});
+        return Err(OpError::new("out_of_range", format!("items/{id}/params/font")).with(known));
     };
     let shaped = fonts
         .lock()
@@ -1172,13 +1171,13 @@ fn register_marks2d_with(r: &mut Registrar, planted: relations::Planted) {
     r.code(
         "bad_doc",
         "An item missing a field the marks module draws it from, or holding one it can't read.",
-        "Give the item the field its kind draws from, such as a box, a center or path data.",
+        "Write the field at this path in the form its kind reads: `box` is [x, y, width, height], `center` is [x, y] and `d` is SVG path data.",
         false,
     );
     r.code(
         "bad_paint",
         "A paint the marks module can't read: a role that isn't a name, or a malformed gradient or steps.",
-        "Write the paint as a role name, a gradient or steps the paint section defines.",
+        "Put `fill` and `stroke` inside `paint`, each naming a role, a gradient or steps, such as {\"fill\": {\"role\": \"accent\"}}.",
         false,
     );
     r.code(
@@ -1244,7 +1243,7 @@ fn register_marks2d_with(r: &mut Registrar, planted: relations::Planted) {
     r.code(
         "asset_missing",
         "A mark set's column whose sidecar data no store inlined.",
-        "Store the sidecar file, or inline the column's data.",
+        "Store the file with deep_evidence and name the sha256 it answers, or inline the column's data.",
         false,
     );
     r.code(

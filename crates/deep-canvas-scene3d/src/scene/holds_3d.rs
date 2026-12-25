@@ -15,6 +15,14 @@ pub fn has_3d(doc: &Value) -> bool {
     super::mapped::spread(doc) || marks_3d(doc)
 }
 
+pub fn holds_nothing_3d(doc: &Value) -> bool {
+    let kinds = doc.get("items").and_then(Value::as_object);
+    !has_3d(doc)
+        && !(kinds.into_iter().flatten())
+            .filter_map(|(_, item)| item.get("kind")?.as_str())
+            .any(|kind| crate::spec::SCENE3D.contains(&kind))
+}
+
 fn marks_3d(doc: &Value) -> bool {
     doc.get("items")
         .and_then(Value::as_object)

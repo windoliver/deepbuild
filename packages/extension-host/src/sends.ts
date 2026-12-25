@@ -284,7 +284,7 @@ export class Sends {
   }
 
   /** One authority ask for a send no rule covers, its plan naming what differs from your rules for the piece. */
-  private async ask(m: { kind: string; key: string; to: string[] }, f: SendFor, plan: string, rules: Record<string, SendRule>): Promise<string> {
+  private async ask(m: { kind: string; key: string; to: string[]; subject: string; body: string }, f: SendFor, plan: string, rules: Record<string, SendRule>): Promise<string> {
     if (!this.o.asks) throw Error(`deep.send: ${m.key} needs your yes, and this host has no asks core to ask you`);
     const mine = Object.values(rules).filter((r) => r.piece === f.piece);
     const differs = mine.length
@@ -293,22 +293,21 @@ export class Sends {
         ...(r.schedule !== f.schedule ? [f.schedule ? `on the schedule ${f.schedule}, not ${r.schedule ?? 'outside any schedule'} as your rule "${r.sentence}" says` : `outside the schedule ${r.schedule} your rule "${r.sentence}" names`] : []),
       ].join('; ')).filter(Boolean)
       : ['no standing rule of yours covers sends from this piece'];
-    const what = `${f.piece} sends ${m.kind} ${m.key} to ${m.to.join(', ')}${f.schedule ? ` from the schedule ${f.schedule}` : ''}`;
-    const input: PlanInput = { steps: [{ does: `${what}: ${differs.join(' | ')}`, changes: [...m.to, ...(f.schedule ? [f.schedule] : [])], undo: null, public: false, cost: 0 }], diff: plan };
+    const what = `${m.kind} ${m.key} to ${m.to.join(', ')}${f.schedule ? ` from the schedule ${f.schedule}` : ''}`;
+    const input: PlanInput = { steps: [{ does: `${f.piece} sends ${what}: ${differs.join(' | ')}`, changes: [...m.to, ...(f.schedule ? [f.schedule] : [])], undo: null, public: false, cost: 0 }], diff: plan };
     return this.o.asks.raise(CORE, 'action.send', {
-      kind: 'authority', may_answer: 'trusted_path', question: `Let ${what}? It differs from your rules: ${differs.join('; ')}.`,
+      kind: 'authority', may_answer: 'trusted_path', question: `Let ${f.piece} send ${what}? ${mine.length ? `It differs from your rules: ${differs.join('; ')}.` : `It says: “${(m.subject || m.body).replace(/\s+/g, ' ').trim().slice(0, 200)}”.`}`,
       options: [{ id: 'approve', label: 'Send it', decision: 'allow' }, { id: 'decline', label: 'Don\'t', decision: 'deny' }],
       recommended: null, deadline: Math.max(f.until, this.o.now() + 1000), fallback: 'you', default: 'decline', provisional: false, owner: 'you',
       key: sha256Hex(canonicalize({ send: f.piece, key: m.key, plan })), pinned_to: { kind: 'evidence', ref: plan },
     }, input);
   }
-  /** Waits for your answer: 'yes', or why not (you said no, the ask closed at its deadline, its run ended, the hub stopped). */
+  /** Waits for your answer: 'yes', or why not (the ask closed without a yes, its run ended, the hub stopped). */
   private async answer(ask: string, ended: () => boolean): Promise<string> {
     for (;;) {
       const [row] = (await this.o.record.raw('SELECT status, decision FROM asks WHERE id = ?', [ask.slice(4)])) as { status: string; decision: string | null }[];
       if (row?.decision === 'allow') return 'yes';
-      if (row?.decision === 'deny') return `you said no to ${ask}`;
-      if (row && row.status !== 'open' && row.status !== 'later') return `${ask} closed with no yes`;
+      if (row && row.status !== 'open' && row.status !== 'later') return `${ask} closed without a yes`;
       if (ended()) return 'its run ended before you answered';
       if (this.closed) return 'the hub stopped before you answered';
       await new Promise((resolve) => setTimeout(resolve, POLL_MS));
@@ -324,7 +323,7 @@ export class Sends {
       throw Error(`${refused}, and ${named} is no longer the copy installed`);
     }
     if (prior?.status === 'open' || prior?.status === 'later') throw Error(`${refused}; ask:${prior.id} waits for your answer`);
-    if (prior) throw Error(`${refused}, and ask:${prior.id} closed with ${prior.decision === 'deny' ? 'your no' : 'no yes'}, so it isn't asked again`);
+    if (prior) throw Error(`${refused}, and ask:${prior.id} closed without a yes, so it isn't asked again`);
     if (!this.o.asks) throw Error(`${refused}, and this host has no asks core to ask you`);
     const ask = await this.o.asks.raise(CORE, 'extension.grant', {
       kind: 'authority', may_answer: 'trusted_path', question: `Let ${named} reach ${host}? Its send was refused because its grant doesn't name that host.`,

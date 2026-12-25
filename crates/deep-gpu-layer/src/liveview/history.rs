@@ -63,9 +63,9 @@ impl Live {
 
     /// What its window holds on the device, as it reports it (by the formats where it can't).
     pub fn bytes(&self) -> u64 {
-        self.window
-            .as_ref()
-            .map_or(0, |w| w.bytes.unwrap_or(w.estimate()))
+        self.window.as_ref().map_or(0, |w| {
+            w.bytes.unwrap_or(w.estimate()) + w.display_depth_bytes
+        })
     }
 
     /// Its window's row in the memory report: what its formats hold and what the device says.

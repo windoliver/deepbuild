@@ -1,5 +1,5 @@
 {
-  "crates/deep-effects-render/src/chrome.rs": 19,
+  "crates/deep-effects-render/src/chrome.rs": 15,
   "crates/deep-effects-render/src/closed.rs": 15,
   "crates/deep-effects-render/src/closed.wgsl": 45,
   "crates/deep-effects-render/src/cloud.rs": 30,

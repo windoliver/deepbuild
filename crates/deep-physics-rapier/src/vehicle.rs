@@ -35,7 +35,7 @@ use std::f32::consts::PI;
 
 use deep_canvas_physics::backend::{
     about_x, Canonical, ShapeRef, VehicleState, WheelState, HELD_FIELDS, HELD_LINE_FIELDS,
-    WHEEL_FIELDS,
+    HELD_TYRE_FIELDS, HELD_TYRE_LINE_FIELDS, WHEEL_FIELDS,
 };
 use deep_canvas_physics::doc::{self, World};
 use deep_canvas_physics::occurrence::{self, Payload, Raw};
@@ -45,6 +45,8 @@ use rapier3d::math::Rotation;
 use rapier3d::prelude::*;
 
 use crate::v3;
+
+mod grip;
 
 /// The tag that starts the vehicles a checkpoint carries after the world's bytes.
 const TAG: &[u8] = b"deep.vehicles@1";
@@ -87,6 +89,16 @@ pub enum Plant {
     HoldTakesSlip,
     /// #2307: a sleeping chassis left asleep when the body under its wheels moves or wakes.
     StaysAsleep,
+    BrakeUnlimited,
+    CurveHoldsPeak,
+    CurvePeakAtAnySlip,
+    HandbrakeEveryBrake,
+    GripIgnoresGround,
+    NoEngineInertia,
+    NoRedline,
+    OpenHoldsEqual,
+    DropSpinRate,
+    DropEngineSpeed,
 }
 
 /// One vehicle body: its chassis, its wheels as written (by name, the controller's order), the
@@ -105,6 +117,13 @@ struct Car {
     touch: Vec<Option<ColliderHandle>>,
     free: f32,
     pushes: f32,
+    handbrake: f32,
+    throttle: f32,
+    gear: i32,
+    engine: f64,
+    spin: Vec<f64>,
+    slips: Vec<(f64, f64)>,
+    rubber: Vec<Option<(f32, u32)>>,
 }
 
 /// What a checkpoint carries of one body: its controller, held inputs, spin rates and contacts.
@@ -122,6 +141,8 @@ type Kept = (
 pub(crate) struct Vehicles {
     cars: Vec<Car>,
     pub(crate) plant: Plant,
+    rule: Option<doc::Rule>,
+    rows: std::sync::Arc<crate::pairs::Rows>,
 }
 
 /// A controller for `v` on `chassis`, its wheels at rest: each spring k = (m ÷ n) × (2π × hz)²
@@ -263,7 +284,7 @@ fn rays(world: &PhysicsWorld, c: &Car) -> Vec<Option<(Vector, Vector, ColliderHa
 /// dynamic body under a wheel takes each back at the contact, and its own velocity and give join
 /// the rule's. Returns the size of each wheel's whole impulse, by wheel (#2307: what its brake
 /// has left for the step is its share less this).
-fn hold(world: &mut PhysicsWorld, c: &Car, steer: &[f64], most: f32, plant: Plant) -> Vec<f32> {
+fn hold(world: &mut PhysicsWorld, c: &Car, steer: &[f64], most: &[f32], plant: Plant) -> Vec<f32> {
     // Each braking wheel on the ground: its contact, heading (its axle turned by its steer, on
     // the ground's plane, crossed into the normal), the velocity there of a static or kinematic
     // body under it, and a dynamic body under it.
@@ -276,7 +297,7 @@ fn hold(world: &mut PhysicsWorld, c: &Car, steer: &[f64], most: f32, plant: Plan
         .zip(steer)
         .enumerate()
         .filter_map(|(i, ((hit, w), s))| {
-            let (p, n, g) = (*hit).filter(|_| w.brakes)?;
+            let (p, n, g) = (*hit).filter(|_| w.brakes && most[i] > 0.0)?;
             let axle =
                 rot * Rotation::from_axis_angle(Vector::Y, s.to_radians() as f32) * -Vector::X;
             let axle = (axle - n * axle.dot(n)).normalize_or_zero();
@@ -300,7 +321,8 @@ fn hold(world: &mut PhysicsWorld, c: &Car, steer: &[f64], most: f32, plant: Plan
         .collect();
     let mut total = vec![0.0f32; wheels.len()];
     for _ in 0..HOLD_PASSES {
-        for ((p, forward, ground, back, _), sum) in wheels.iter().zip(&mut total) {
+        for ((p, forward, ground, back, i), sum) in wheels.iter().zip(&mut total) {
+            let most = most[*i];
             let rb = &world.bodies[c.chassis];
             let mut denominator = reach(rb, *p, *forward);
             let mut rel = rb.velocity_at_point(*p) - *ground;
@@ -374,7 +396,10 @@ impl Vehicles {
         &mut self,
         w: &World,
         handles: &std::collections::BTreeMap<String, RigidBodyHandle>,
+        (rows, world): (&std::sync::Arc<crate::pairs::Rows>, &PhysicsWorld),
     ) {
+        self.rule = Some(w.friction_rule);
+        self.rows = rows.clone();
         let mut ids: Vec<&String> = w
             .bodies
             .iter()
@@ -388,6 +413,8 @@ impl Vehicles {
                 let (spec, chassis) = (w.bodies[id].vehicle.clone()?, *handles.get(id)?);
                 let ctl = controller(&spec, chassis, self.plant);
                 let turned = vec![0.0; spec.wheels.len()];
+                let rubber = grip::rubber(&spec, w, rows);
+                let idle = spec.engine.as_ref().map_or(0.0, |e| e.idle);
                 Some(Car {
                     id: id.clone(),
                     chassis,
@@ -400,9 +427,17 @@ impl Vehicles {
                     turned,
                     free: 0.0,
                     pushes: 0.0,
+                    handbrake: 0.0,
+                    throttle: 0.0,
+                    gear: 0,
+                    engine: idle / crate::drivetrain::RPM,
+                    spin: vec![0.0; rubber.len()],
+                    slips: vec![(0.0, 0.0); rubber.len()],
+                    rubber,
                 })
             })
             .collect();
+        self.cars.iter_mut().for_each(|c| c.roll(world));
     }
 
     /// The bodies in canonical order.
@@ -458,6 +493,8 @@ impl Vehicles {
         } else {
             c.turned.iter_mut().for_each(|t| *t = 0.0);
         }
+        c.spin.iter_mut().for_each(|t| *t = 0.0);
+        c.slips.iter_mut().for_each(|t| *t = (0.0, 0.0));
         let ended = vec![None; c.touch.len()];
         let before = std::mem::replace(&mut c.touch, ended);
         Some(c.contacts(uses, &before, &[], plant))
@@ -524,6 +561,7 @@ impl Vehicles {
     pub(crate) fn drive(&mut self, id: &str, world: &mut PhysicsWorld) -> Option<()> {
         let plant = self.plant;
         let dt = world.integration_parameters.dt;
+        let (rows, rule) = (self.rows.clone(), self.rule);
         let c = self.car(id)?;
         let h = c.chassis;
         if matches!(plant, Plant::NoHold | Plant::RunsAsleep) {
@@ -538,7 +576,8 @@ impl Vehicles {
             return Some(());
         }
         // #2307: as a drive does, a body that moves under one of its wheels wakes it, on that step.
-        if c.drive != 0.0 || (plant != Plant::StaysAsleep && c.stirred(world)) {
+        let throttled = c.throttle > 0.0 && c.gear != 0;
+        if c.drive != 0.0 || throttled || (plant != Plant::StaysAsleep && c.stirred(world)) {
             world.bodies[h].wake_up(true);
         }
         let rb = &world.bodies[h];
@@ -557,8 +596,15 @@ impl Vehicles {
         };
         // A brake above 0 keeps every wheel from driving, and holds each touching braking wheel
         // first, so the controller works from the velocities it leaves.
-        let braked = if c.brake > 0.0 {
-            hold(world, c, &steer, brake_share * dt, plant)
+        let shares = grip::shares(c, brake_share, plant, world);
+        let most: Vec<f32> = (c.spec.wheels.values().zip(&shares))
+            .map(|(w, s)| match w.tyre {
+                Some(_) if plant != Plant::BrakeUnlimited => 0.0,
+                _ => s * dt,
+            })
+            .collect();
+        let braked = if c.brake > 0.0 || c.handbrake > 0.0 {
+            hold(world, c, &steer, &most, plant)
         } else {
             vec![0.0; c.spec.wheels.len()]
         };
@@ -639,6 +685,8 @@ impl Vehicles {
                 }
             })
             .collect();
+        let loads: Vec<f32> = pushes.iter().map(|p| p.0).collect();
+        let tyred = grip::tyres(c, (&rows, rule, plant), world, &loads, &shares);
         let mut back = Vec::new();
         // #2307: the pull gravity and the world's forces (`push`, which ran first) will add to
         // the chassis over the step, which its touching wheels share: the braking ones along
@@ -654,7 +702,8 @@ impl Vehicles {
         let (touching, braking) = (on(|_| true), on(|w| w.brakes));
         let (up, com) = (*rb.rotation() * Vector::Y, rb.center_of_mass());
         let wheels = c.ctl.wheels().iter().zip(c.spec.wheels.values());
-        for (((w, spec), (load, side, below)), braked) in wheels.zip(pushes).zip(braked) {
+        let wheels = wheels.zip(pushes).zip(braked).zip(tyred).enumerate();
+        for (i, ((((w, spec), (load, side, below)), braked), tyred)) in wheels {
             let r = w.raycast_info();
             if !r.is_in_contact {
                 continue;
@@ -665,22 +714,30 @@ impl Vehicles {
             let forward = n.cross(axle).normalize_or_zero();
             let mut pushed = n * load;
             rb.add_force_at_point(pushed, p, false);
-            // A drive pushes each touching driving wheel along its heading by its share.
-            if c.brake <= 0.0 && spec.drives && c.force() != 0.0 {
-                let drive = forward * (c.force() / drives);
-                rb.add_force_at_point(drive, p, false);
-                pushed += drive;
-            }
-            // Its grip resists the sideways slip up to grip × the load its spring carries; at
-            // the point the controller applies it, lifted toward the centre of mass by its
-            // roll influence of 0.1.
-            let most = spec.grip as f32 * load;
-            let side = (side / dt).clamp(-most, most);
             let q = p - up * (up.dot(p - com) * 0.9);
-            if side != 0.0 {
-                rb.add_force_at_point(axle * side, q, false);
-                pushed += axle * side;
-            }
+            let (most, side, tyre_left) = if let Some(t) = tyred {
+                let push = forward * t.ahead + axle * t.aside;
+                rb.add_force_at_point(push, p, false);
+                pushed += push;
+                (t.peak * load, t.aside, Some(t.left))
+            } else {
+                // A drive pushes each touching driving wheel along its heading by its share.
+                if c.brake <= 0.0 && spec.drives && c.force() != 0.0 {
+                    let drive = forward * (c.force() / drives);
+                    rb.add_force_at_point(drive, p, false);
+                    pushed += drive;
+                }
+                // Its grip resists the sideways slip up to grip × the load its spring carries; at
+                // the point the controller applies it, lifted toward the centre of mass by its
+                // roll influence of 0.1.
+                let most = spec.grip as f32 * load;
+                let side = (side / dt).clamp(-most, most);
+                if side != 0.0 {
+                    rb.add_force_at_point(axle * side, q, false);
+                    pushed += axle * side;
+                }
+                (most, side, None)
+            };
             // #2307: the hold. It also resists its share of the pull along the ground: along
             // its heading up to what its brake has left of its share, at the contact, as its
             // brake does; sideways up to what its grip has left of grip × load, level with the
@@ -689,9 +746,10 @@ impl Vehicles {
             // 10 s); and both together within grip × load.
             let along = pull - n * n.dot(pull);
             let left = match plant {
-                _ if !spec.brakes => 0.0,
+                _ if tyre_left.is_some() => tyre_left.unwrap_or(0.0),
+                _ if !spec.brakes && shares[i] <= 0.0 => 0.0,
                 Plant::HoldPastBrake => f32::MAX,
-                _ => (brake_share - braked / dt).max(0.0),
+                _ => (shares[i] - braked / dt).max(0.0),
             };
             let room = most - side.abs();
             let ahead = (-forward.dot(along) / braking).clamp(-left, left);
@@ -805,11 +863,21 @@ impl Vehicles {
         let mut out = Vec::new();
         for c in &self.cars {
             let mut values = vec![c.drive, c.steer, c.brake];
-            let names: &'static [&'static str] = if c.free > 0.0 {
-                values.push(c.free);
-                &HELD_LINE_FIELDS
-            } else {
-                &HELD_FIELDS
+            let names: &'static [&'static str] = match (c.free > 0.0, c.more()) {
+                (true, false) => {
+                    values.push(c.free);
+                    &HELD_LINE_FIELDS
+                }
+                (false, false) => &HELD_FIELDS,
+                (true, true) => {
+                    values.push(c.free);
+                    c.more_canonical(&mut values);
+                    &HELD_TYRE_LINE_FIELDS
+                }
+                (false, true) => {
+                    c.more_canonical(&mut values);
+                    &HELD_TYRE_FIELDS
+                }
             };
             out.push(Canonical {
                 id: c.id.clone(),
@@ -855,7 +923,7 @@ impl Vehicles {
         let body = crate::frame::encode(&held);
         let out = [TAG, &(body.len() as u64).to_le_bytes(), &body].concat();
         if self.cars.iter().all(|c| c.free == 0.0) {
-            return out;
+            return [out, self.tyre_bytes()].concat();
         }
         let free: Vec<f32> = self.cars.iter().map(|c| c.free).collect();
         let lines = crate::frame::encode(&free);
@@ -864,6 +932,7 @@ impl Vehicles {
             LINE_TAG.to_vec(),
             (lines.len() as u64).to_le_bytes().to_vec(),
             lines,
+            self.tyre_bytes(),
         ]
         .concat()
     }
@@ -886,7 +955,7 @@ impl Vehicles {
             c.free = 0.0;
         }
         let Some(lines) = after.strip_prefix(LINE_TAG) else {
-            return after;
+            return self.tyres_from(after);
         };
         let (len, lines) = lines.split_at(8.min(lines.len()));
         let len = u64::from_le_bytes(len.try_into().unwrap_or([0; 8])) as usize;
@@ -895,7 +964,7 @@ impl Vehicles {
         for (c, free) in self.cars.iter_mut().zip(free) {
             c.free = free;
         }
-        after
+        self.tyres_from(after)
     }
 }
 

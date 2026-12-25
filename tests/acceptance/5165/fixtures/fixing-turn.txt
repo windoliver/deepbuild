@@ -1,0 +1,2 @@
+  await writeFile(`src/i${n}.txt`, `done ${n}\n`);
+  if (!plan.issues?.[String(n)]) await writeFile('bin/slug.mjs', plan.fix);

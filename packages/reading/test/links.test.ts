@@ -125,3 +125,16 @@ test('deep read prints each link on a line, how many it left out and the command
     slicer.close();
   }
 });
+
+test('an answered ask reads back with the words of the option chosen, not its ID', async () => {
+  const { dir } = await recordWithOneSession();
+  const ask = ulid(tick());
+  await records.at(-1)!.append(CORE, { v: 6, id: ask, kind: 'ask.created', ts: t, data: { ...fixture('ask.created@6'), deadline: t + 86_400_000 } });
+  await records.at(-1)!.append(CORE, { v: 7, id: ulid(tick()), kind: 'ask.answered', subject: `ask:${ask}`, ts: t, data: { ...fixture('ask.answered@7'), answer: 'decline', option: 'decline', decision: 'deny' } });
+  const slicer = await openSlicer(dir);
+  try {
+    expect((await slicer.read(`ask:${ask}`)).text).toMatch(/^answer: Do not fund it$/m);
+  } finally {
+    slicer.close();
+  }
+});

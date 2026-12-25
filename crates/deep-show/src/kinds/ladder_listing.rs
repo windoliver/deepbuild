@@ -143,7 +143,7 @@ impl Hub<'_> {
             row["status"] = json!("not_run");
             row["verdict"] = json!("INCONCLUSIVE");
             row["reason"] = json!("no corpus run on this core's module-set digest");
-            row["determinism"] = json!({"cross_machine": blocked(ladder::CROSS_MACHINE_ASK), "web": blocked(ladder::WEB_ASK)});
+            row["determinism"] = json!({"cross_machine": blocked(ladder::CROSS_MACHINE_ISSUE), "web": blocked(ladder::WEB_ISSUE)});
             return row;
         };
         let played = run["played"].as_u64().unwrap_or(0);
@@ -152,7 +152,7 @@ impl Hub<'_> {
             listed if listed["verdict"].is_string() => listed.clone(),
             _ => blocked(ask),
         };
-        row["determinism"] = json!({"cross_machine": mode("cross_machine", ladder::CROSS_MACHINE_ASK), "web": mode("web", ladder::WEB_ASK)});
+        row["determinism"] = json!({"cross_machine": mode("cross_machine", ladder::CROSS_MACHINE_ISSUE), "web": mode("web", ladder::WEB_ISSUE)});
         let open: Vec<(&str, &Value)> = parts(run)
             .into_iter()
             .filter(|(_, v)| *v != "PASS")

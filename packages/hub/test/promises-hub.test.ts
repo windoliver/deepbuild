@@ -2,13 +2,16 @@
 // recorded with its quote, due time, count and end; at its time a session with a waiter is woken through it; one
 // with none hears it at its next prompt, its row saying so meanwhile; and a fourth set is BLOCKED with its owner.
 import { spawn, type ChildProcess } from 'node:child_process';
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterAll, describe, expect, it } from 'vitest';
 import { ulid } from '../src/wire.js';
-import { hookLine, reply, session, waiter, withHub } from './hub.js';
+import { client, hookLine, reply, session, waiter, withHub } from './hub.js';
 
+const confirmFile = join(mkdtempSync(join(tmpdir(), 'deep-promises-')), 'confirm');
+writeFileSync(confirmFile, 'confirmed\n');
 const procs: ChildProcess[] = [];
 afterAll(() => { for (const p of procs) p.kill('SIGTERM'); });
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
@@ -196,6 +199,11 @@ describe('promised checks through the hub', () => {
       expect(events(root, 'promise.set')).toHaveLength(3);
       expect(events(root, 'promise.due')).toHaveLength(3);
       expect(readings(root, id).some((x) => x.startsWith('BLOCKED (cause: promise set 4 times, owner: service)'))).toBe(true);
-    });
+      const cli = await client(join(root, 'hub.sock'), readFileSync(join(root, 'control.token'), 'utf8').trim());
+      await cli('ask.answer', { ask: blocked[0]!.ask, option: 'drop' });
+      await turn(5, 'Now deploying the docs. I will look at the docs in 2 seconds.');
+      const after = await until(() => events(root, 'promise.set'), (e) => e.length > 3);
+      expect(after[3], 'your answer ends it, so a new promise sets a wake-up').toMatchObject({ times_set: 1, quote: 'I will look at the docs in 2 seconds.' });
+    }, { DEEP_HUB_TEST_CONFIRM: confirmFile });
   }, 90_000);
 });

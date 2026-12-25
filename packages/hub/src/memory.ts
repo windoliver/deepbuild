@@ -258,7 +258,7 @@ export async function memoryCommand(args: readonly string[], setUp: () => Promis
   const rejected = reply.result.rejected as Rejected[];
   if (args[0] === '--json') { process.stdout.write(`${JSON.stringify({ lessons, rejected }, null, 2)}\n`); return 0; }
   if (!lessons.length) process.stdout.write('No lessons to keep or remove.\n');
-  for (const l of lessons) process.stdout.write(`${l.rank}. [${l.kind}] ${l.text} (${l.sources.length} source${l.sources.length === 1 ? '' : 's'}) ${l.id}\n`);
-  for (const r of rejected) process.stdout.write(`Rejected \`${r.direction}\` in ${r.scope}: ${r.decision}\n`);
+  for (const l of lessons) process.stdout.write(`${l.rank}. [${l.kind}] ${l.text} (${l.sources.length} source${l.sources.length === 1 ? '' : 's'})  (deep memory keep ${l.id}, or remove ${l.id})\n`);
+  for (const r of rejected) process.stdout.write(`Rejected \`${r.direction}\` in ${r.scope}  (deep memory overrule ${r.decision})\n`);
   return 0;
 }

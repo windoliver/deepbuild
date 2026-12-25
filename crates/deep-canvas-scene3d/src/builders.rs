@@ -12,7 +12,7 @@ use crate::curve::{self, Sampled};
 use crate::geom::{add, area2, cross, dot, length, scale, sub, triangulate, unit, Mesh, V2, V3};
 
 /// The builder kinds, as documents name them.
-pub const KINDS: [&str; 12] = [
+pub const KINDS: [&str; 13] = [
     "hull@1",
     "slab@1",
     "lathe@1",
@@ -24,6 +24,7 @@ pub const KINDS: [&str; 12] = [
     "display@1",
     "surface@1",
     "tree@1",
+    crate::road::KIND,
     // #1781: the fixture builder, whose kind only a test build registers.
     crate::attrs::FIXTURE,
 ];
@@ -261,7 +262,7 @@ pub fn build(kind: &str, params: &Value, ctx: &Ctx<'_>) -> Result<Mesh, Fault> {
         "ball@1" => ball(params, ctx.plants)?,
         "coil@1" => coil(params)?,
         "plate@1" if crate::terrain::of_params(params).is_some() => {
-            crate::terrain::built(params, ctx.planted)?
+            crate::terrain::built(&crate::road::items_of(ctx.doc), ctx.id, params, ctx.planted)?
         }
         "plate@1" => plate(params)?,
         "display@1" => display(params)?,
@@ -275,6 +276,10 @@ pub fn build(kind: &str, params: &Value, ctx: &Ctx<'_>) -> Result<Mesh, Fault> {
             ctx.pool,
         )?,
         "tree@1" => crate::tree::build(params, ctx.plants.tree)?,
+        crate::road::KIND => {
+            let get = crate::road::items_of(ctx.doc);
+            crate::road::built(&get, params, ctx.planted)?.mesh.clone()
+        }
         crate::attrs::FIXTURE => slab(&crate::attrs::fixture_box(), ctx)?,
         _ => return Err("kind".into()),
     };
@@ -459,7 +464,12 @@ pub fn counts(kind: &str, params: &Value, ctx: &Ctx<'_>) -> Result<(u64, u64), F
             tube_count(&coil_tube(params)?, &p)?
         }
         "plate@1" if crate::terrain::of_params(params).is_some() => {
-            return crate::terrain::counted(params, ctx.planted)
+            return crate::terrain::counted(
+                &crate::road::items_of(ctx.doc),
+                ctx.id,
+                params,
+                ctx.planted,
+            )
         }
         "plate@1" => plate_count(params)?,
         "display@1" => {
@@ -474,6 +484,11 @@ pub fn counts(kind: &str, params: &Value, ctx: &Ctx<'_>) -> Result<(u64, u64), F
         }
         "surface@1" => crate::surface::counts(params)?,
         "tree@1" => crate::tree::counts(params)?,
+        crate::road::KIND => {
+            let road = crate::road::built(&crate::road::items_of(ctx.doc), params, ctx.planted)?;
+            let m = &road.mesh;
+            (m.positions.len() as u64, m.triangles() as u64)
+        }
         crate::attrs::FIXTURE => match slab_shape(&crate::attrs::fixture_box(), ctx)? {
             SlabShape::Levels(levels, _) => layered_count(&levels),
             SlabShape::Along(section, path) => sweep_count(&section, &path),
@@ -1843,50 +1858,6 @@ fn plate(p: &Value) -> Result<Mesh, Fault> {
     Ok(m)
 }
 
-fn display_size(p: &Value) -> Result<(V2, f64), Fault> {
-    let size = p
-        .get("size")
-        .and_then(v2s_one)
-        .filter(|s| s[0] > 0.0 && s[1] > 0.0)
-        .ok_or_else(|| bad("size"))?;
-    let bezel = num(p, "bezel", 0.01)?;
-    if bezel < 0.0 || 2.0 * bezel >= size[0].min(size[1]) {
-        return Err(bad("bezel"));
-    }
-    Ok((size, bezel))
-}
-
-/// The display's depth, metres.
-const DISPLAY_DEPTH: f64 = 0.04;
-
-fn display(p: &Value) -> Result<Mesh, Fault> {
-    let (size, bezel) = display_size(p)?;
-    let (x, y) = (size[0] / 2.0, size[1] / 2.0);
-    let rect = [[-x, -y], [x, -y], [x, y], [-x, y]];
-    let mut m = prism(&rect, &[], |q, cap| {
-        [
-            q[0],
-            q[1],
-            if cap == 0 {
-                -DISPLAY_DEPTH / 2.0
-            } else {
-                DISPLAY_DEPTH / 2.0
-            },
-        ]
-    });
-    m.parts
-        .insert("body".into(), (0..m.triangles() as u32).collect());
-    let from = m.triangles();
-    let z = DISPLAY_DEPTH / 2.0 + 1e-4;
-    let (sx, sy) = (x - bezel, y - bezel);
-    m.polygon(
-        &[[-sx, -sy, z], [sx, -sy, z], [sx, sy, z], [-sx, sy, z]],
-        &[],
-    );
-    m.part("screen", from);
-    Ok(m)
-}
-
 /// A plate's `height` field at (x, z), metres: a number, `{wave: {amplitude, wavelength,
 /// direction}}` or `{noise: {amplitude, scale, seed}}` (value noise on a lattice `scale` apart).
 pub(crate) fn height_at(field: &Value, x: f64, z: f64) -> Option<f64> {
@@ -1977,7 +1948,7 @@ fn annotate(m: &mut Mesh, kind: &str, p: &Value, ctx: &Ctx<'_>) -> Result<(), Fa
         m.values.insert("volume".into(), v);
     }
     // A tree keeps its capsule chain per branch (#1636).
-    if kind != "tree@1" && kind != "hull@1" {
+    if !["tree@1", "hull@1", crate::road::KIND].contains(&kind) {
         m.true_shape = true_shape(kind, p, lo, hi)?;
     }
     // uv0 in metres (Builder: uv); uv1 from the builder's own charts where it has known ones.
@@ -2096,6 +2067,8 @@ fn true_shape(kind: &str, p: &Value, lo: V3, hi: V3) -> Result<Vec<Value>, Fault
 
 mod ball;
 use ball::{ball, ball_count};
+mod display;
+use display::{display, display_size};
 
 #[cfg(test)]
 mod tests;

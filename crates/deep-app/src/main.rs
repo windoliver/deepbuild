@@ -294,11 +294,6 @@ fn main() {
             deep_app::chrome::set_scale(deep_app::chrome::system_scale(), cx);
         }
         menu_bar::set_dock_icon();
-        cx.on_system_notification_response(|response, cx| {
-            if response.action_id.is_none() {
-                let _ = deep_app::open::notification(&response.tag, cx);
-            }
-        });
         #[cfg(feature = "test-bound")]
         if let Some(path) = std::env::var_os("DEEP_APP_TEST_BOUND") {
             if let Err(why) = deep_app::bound::load(std::path::Path::new(&path)) {
@@ -435,6 +430,12 @@ fn main() {
                 }
             })
         };
+        let clicked = reopen.clone();
+        cx.on_system_notification_response(move |response, cx| {
+            if response.action_id.is_none() {
+                deep_app::open::notification(&response.tag, &*clicked, cx);
+            }
+        });
         // Every window reads the record; only the one app of a user notifies (#994). The planted build shows the spike's
         // made-up count and no record.
         #[cfg(not(feature = "plant-spike-window"))]
@@ -722,10 +723,7 @@ mod notifications {
                     cx.update(|cx| deep_app::open::through(door, &*reopen, cx));
                 }
                 while let Ok(link) = linked.try_recv() {
-                    cx.update(|cx| {
-                        cx.activate(true);
-                        let _ = deep_app::open::link(&link, cx);
-                    });
+                    cx.update(|cx| deep_app::open::clicked_link(&link, &*reopen, cx));
                 }
                 let was_active = std::mem::replace(&mut active, super::menu_bar::app_active());
                 if notifies && active && !was_active {

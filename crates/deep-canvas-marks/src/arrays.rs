@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 
-use deep_canvas::columns::{data_of, hidden_rows, map, match_me, unseen_rows, Mapped};
+use deep_canvas::columns::{array_of, data_of, hidden_rows, map, match_me, unseen_rows, Mapped};
 use deep_canvas::registry::Registrar;
 use deep_canvas::schedule::core_ops::{Datum, Edit, Edits};
 use deep_canvas::schedule::{OpError, Val, View};
@@ -25,7 +25,7 @@ pub(crate) fn register(r: &mut Registrar) {
     r.operator(
         "columns",
         "items",
-        &["self", "t"],
+        &["self", "t", "refs"],
         &["data.columns", "data.mapped"],
     )
     .applies(reads_array)
@@ -78,15 +78,21 @@ pub const PLANTED: [&str; 6] = [
 ];
 
 /// A mark set whose columns, `alive` or `seen` read an array, which the column view baked.
-fn reads_array(_: &Value, _: &str, item: &Value) -> bool {
-    let p = item.get("params");
-    ["alive", "seen"].iter().any(|k| {
-        p.and_then(|p| p.get(k))
-            .is_some_and(|a| a.get("steps").is_some())
-    }) || p
-        .and_then(|p| p.get("columns"))
-        .and_then(Value::as_object)
-        .is_some_and(|c| c.values().any(|c| c.get("steps").is_some()))
+fn reads_array(doc: &Value, _: &str, item: &Value) -> bool {
+    !readers(doc, &item["params"]).is_empty()
+}
+
+fn readers<'a>(doc: &'a Value, params: &'a Value) -> Vec<(Vec<String>, &'a Value, &'a Value)> {
+    let columns = params["columns"].as_object().into_iter().flatten();
+    columns
+        .map(|(name, c)| (vec!["columns", name.as_str()], c))
+        .chain(["alive", "seen"].map(|k| (vec![k], &params[k])))
+        .filter_map(|(path, column)| {
+            let array = array_of(doc.get("arrays"), column)?;
+            let path = ["params"].into_iter().chain(path).map(str::to_string);
+            Some((path.collect(), column, array))
+        })
+        .collect()
 }
 
 /// The set's array columns at t (`data.columns`), each as its values and hidden rows, and their
@@ -94,32 +100,20 @@ fn reads_array(_: &Value, _: &str, item: &Value) -> bool {
 fn columns(v: &mut View<'_>) -> Result<(), OpError> {
     let t = v.t()?;
     let item = v.item()?;
-    let last = v.last("data.mapped");
+    let last = v.last_of_same_arrays("data.mapped");
     let last = last
         .as_ref()
         .and_then(|l| l.as_typed::<BTreeMap<String, Mapped>>());
     let planted = v.planted();
     let wraps = planted == Some(NARROWING_WRAPS);
     let p = &item["params"];
-    let mut readers: Vec<(Vec<String>, &Value)> = p["columns"]
-        .as_object()
-        .into_iter()
-        .flatten()
-        .filter(|(_, c)| c.get("steps").is_some())
-        .map(|(n, c)| (vec!["params".into(), "columns".into(), n.clone()], c))
-        .collect();
-    for k in ["alive", "seen"] {
-        if p[k].get("steps").is_some() {
-            readers.push((vec!["params".into(), k.into()], &p[k]));
-        }
-    }
     // #552: this copy's player, which the core's column view stamps on the set's `seen` column
     // from the form's `match.me`: the set's content key holds it, so each player's frames cache
     // apart.
     let me = match_me(&p["seen"]["me"]);
     let mut edits = Vec::new();
     let mut mapped = BTreeMap::new();
-    for (path, column) in readers {
+    for (path, column, array) in readers(v.document()?, p) {
         let key = path.join("/");
         let before = last.as_ref().and_then(|l| l.get(&key)).map(|m| {
             let mut m = m.clone();
@@ -141,12 +135,12 @@ fn columns(v: &mut View<'_>) -> Result<(), OpError> {
                 .is_some_and(|b| b.step == t.div_euclid(every) - 1);
         // The planted mapping: a frame right after the frame before it reads that frame's row.
         let read = if late {
-            map(column, t - every, None, wraps).map(|mut m| {
+            map(column, array, t - every, None, wraps).map(|mut m| {
                 m.step += 1;
                 m
             })
         } else {
-            map(column, t, before.as_ref(), wraps)
+            map(column, array, t, before.as_ref(), wraps)
         };
         let Some(m) = read else {
             continue;
@@ -171,4 +165,51 @@ fn columns(v: &mut View<'_>) -> Result<(), OpError> {
     }
     v.write("data.columns", Val::typed(Edits(edits)))?;
     v.write("data.mapped", Val::typed(mapped))
+}
+
+#[cfg(test)]
+mod tests {
+    use deep_canvas::registry::{BuildSet, Registry};
+    use deep_canvas::schedule::{default_view, Options, Scheduler, Session};
+
+    use super::*;
+    use crate::modules::{data, look, marks2d, text, tokens};
+
+    const SECOND: i64 = 705_600_000;
+
+    fn piece(array: &str, a: [f64; 2]) -> Value {
+        let baked = |v: [f64; 2]| {
+            json!({"type": "f64", "count": 2, "every": SECOND, "linear": false,
+                "steps": [{"step": 0, "changed": [[0, 2]], "values": [[0, v]]}]})
+        };
+        json!({"format": 1, "profile": "film", "title": "P", "description": "d", "size": [40, 20],
+            "layers": {"main": {"writer": "agent:t", "title": "Main", "order": "a0"}},
+            "items": {"dots": {"id": "dots", "kind": "marks@1", "layer": "main", "name": "Dots", "order": "a0",
+                "params": {"mark": "dot", "columns": {"v": {"array": array, "type": "f64", "count": 2,
+                    "every": SECOND, "linear": false}}}}},
+            "arrays": {"p.a": baked(a), "p.b": baked([8.0, 9.0])}})
+    }
+
+    #[test]
+    fn a_replaced_array_shows_its_own_rows_at_the_same_time_and_later() {
+        let mut registry = Registry::new(BuildSet::R1);
+        for module in [text(), look(), data(), marks2d()] {
+            registry = registry.with(module);
+        }
+        let sealed = registry.seal().expect("seals");
+        let mut s = Scheduler::new(&sealed, Options::default());
+        let mut session = Session::new(0, tokens(&Default::default()));
+        let mut rows = |doc: &Value, second: i64| {
+            session.load(&mut s, doc);
+            session.frame(&mut s, second * SECOND, &default_view(doc));
+            let mapped = session.value(&s, "data.mapped", Some("dots"));
+            let mapped = mapped.expect("the set's mappings");
+            let columns = mapped.as_typed::<BTreeMap<String, Mapped>>();
+            columns.expect("typed")["params/columns/v"].values.clone()
+        };
+        assert_eq!(rows(&piece("p.a", [2.0, 5.0]), 5), [2.0, 5.0]);
+        assert_eq!(rows(&piece("p.a", [3.0, 6.0]), 5), [3.0, 6.0]);
+        assert_eq!(rows(&piece("p.a", [4.0, 7.0]), 6), [4.0, 7.0]);
+        assert_eq!(rows(&piece("p.b", [4.0, 7.0]), 6), [8.0, 9.0]);
+    }
 }

@@ -22,7 +22,7 @@ pub type Assets<'a> = &'a dyn Fn(&str) -> Option<Vec<u8>>;
 
 /// The scene key that holds, by SHA-256 and as base64, the glTF of each mesh asset a soft volume
 /// is built from.
-const KEPT: &str = "physics.assets";
+pub(crate) const KEPT: &str = "physics.assets";
 
 /// `scene` with the glTF of each `mesh.asset@1` item one of its worlds' soft volumes names as
 /// its source, read by `read` and kept in it for [`expand`]; `scene` itself when `read` holds none.
@@ -57,6 +57,22 @@ pub fn sourced<'a>(scene: &'a Value, read: Assets<'_>) -> Cow<'a, Value> {
             .filter(|i| i["kind"] == "mesh.asset@1")
             .and_then(|i| i.pointer("/params/sha256")?.as_str());
         for sha in named.into_iter().chain(item) {
+            if let Some(bytes) = read(sha) {
+                kept.insert(sha.to_string(), json!(STANDARD.encode(bytes)));
+            }
+        }
+    }
+    let ragdolls = worlds
+        .into_iter()
+        .flatten()
+        .filter_map(|(_, w)| w.get("ragdolls")?.as_object())
+        .flatten();
+    for (_, r) in ragdolls {
+        let skin = r.get("skin").and_then(Value::as_str);
+        let item = skin.and_then(|s| scene.get("items")?.get(s));
+        let sha = item.and_then(|i| i.pointer("/params/sha256")?.as_str());
+        let profile = r.get("profile").and_then(Value::as_str);
+        for sha in sha.into_iter().chain(profile) {
             if let Some(bytes) = read(sha) {
                 kept.insert(sha.to_string(), json!(STANDARD.encode(bytes)));
             }

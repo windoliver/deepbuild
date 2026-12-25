@@ -1,0 +1,20 @@
+The base run of this suite is owed. It was not run by the job that wrote it; the coordinating session runs it.
+
+Base: ee0024e7c9.
+
+What is known without it. The three worlds, sent as `bake` calls straight to the base's deep-physics, are all refused:
+
+  unknown_field   each wheel's `tyre`
+  unknown_field   each wheel's `contact_material`
+  unknown_field   the rear wheels' `handbrake`
+  out_of_range    `inputs/handbrake/kind`
+
+Nothing else in the worlds is refused, and with those fields left out the base bakes and draws the scenes.
+
+So at the base the one test should fail on the first bake's refusal, before a frame is drawn and before a taste call is
+read. A failure anywhere else is not the expected one.
+
+This was written before any base run: replace this note with the run's output.
+
+To run it, build the repository's TypeScript packages first. Without them vitest.config.ts does not load
+("Failed to resolve entry for package @deepbuild/config-eval").

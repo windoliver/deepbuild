@@ -190,6 +190,17 @@ pub fn arrays(
     out
 }
 
+pub(crate) fn placed(array: &Value, t: i64) -> (i64, i64, i64) {
+    let spans = array["clock"].as_array().into_iter().flatten();
+    let span = spans.take_while(|s| s[0].as_i64().is_some_and(|from| from <= t));
+    let t = span.last().map_or(t, |s| {
+        let (child, rate) = (s[1].as_f64().unwrap_or(0.0), s[2].as_f64().unwrap_or(0.0));
+        (child + rate * (t - s[0].as_i64().unwrap_or(0)) as f64).floor() as i64
+    });
+    let every = array["every"].as_i64().unwrap_or(1).max(1);
+    (every, t.div_euclid(every), t.rem_euclid(every))
+}
+
 /// Each row of `array` after step `k`: every step at or before it applied in turn.
 fn fold(array: &Value, k: i64, width: usize) -> Vec<Vec<f64>> {
     let n = array["count"].as_u64().unwrap_or(0) as usize;
@@ -213,8 +224,7 @@ fn fold(array: &Value, k: i64, width: usize) -> Vec<Vec<f64>> {
 /// `array`'s rows as a frame at `t` (flicks) shows them: step k's where t is on it or the array
 /// holds, else lerped (nlerped for a rotation) toward step k + 1's, each value an f32.
 fn at(array: &Value, t: i64, width: usize) -> Vec<Value> {
-    let every = array["every"].as_i64().unwrap_or(1).max(1);
-    let (k, rem) = (t.div_euclid(every), t.rem_euclid(every));
+    let (every, k, rem) = placed(array, t);
     let a = fold(array, k, width);
     let last = array["steps"]
         .as_array()
@@ -246,7 +256,27 @@ fn at(array: &Value, t: i64, width: usize) -> Vec<Value> {
 /// Whether a world of `form` writes an instancer's columns or a readout's value, or draws a soft
 /// body through a skin (#524: skin.rs).
 pub fn writes(form: &Value) -> bool {
-    outputs(form).next().is_some() || crate::skin::writes(form) || crate::plot::plots(form)
+    outputs(form).next().is_some()
+        || crate::skin::writes(form)
+        || crate::plot::plots(form)
+        || !ragdolls(form, i64::MAX).is_empty()
+}
+
+fn ragdolls(form: &Value, t: i64) -> Vec<(String, String, Value)> {
+    let arrays = form.get("arrays").and_then(Value::as_object);
+    let posed = arrays.into_iter().flatten().filter_map(|(name, a)| {
+        let r = a.get("ragdoll")?;
+        let every = a["every"].as_i64().unwrap_or(1).max(1);
+        let first = r["first"].as_i64()?;
+        (t >= first.saturating_mul(every)).then_some(())?;
+        let pose = json!({"array": name, "bones": r["bones"], "blend": "replace"});
+        Some((
+            r["item"].as_str()?.to_string(),
+            r["field"].as_str()?.to_string(),
+            pose,
+        ))
+    });
+    posed.collect()
 }
 
 /// Each output of `form`'s worlds that writes an item's params: its world's ID, its own and the
@@ -278,8 +308,7 @@ fn outputs(form: &Value) -> impl Iterator<Item = (&str, &str, &str, bool)> {
 /// #2248: what a readout's array holds at `t`: its frame's value, mixed toward the next frame's
 /// unless it holds; one number as a number.
 fn value_at(array: &Value, t: i64) -> Value {
-    let every = array["every"].as_i64().unwrap_or(1).max(1);
-    let (k, rem) = (t.div_euclid(every), t.rem_euclid(every));
+    let (every, k, rem) = placed(array, t);
     let ty = WIDTHS.iter().position(|ty| array["type"] == *ty);
     let width = ty.map_or(1, |i| i + 1);
     let row = |k: i64| fold(array, k, width).into_iter().next().unwrap_or_default();
@@ -303,6 +332,11 @@ fn value_at(array: &Value, t: i64) -> Value {
 /// shows, or `{value/<i>}` its part i.
 pub fn write(form: &mut Value, t: i64, drawn: Option<&mut crate::plot::Drawn>) {
     crate::skin::write(form, t);
+    for (item, field, pose) in ragdolls(form, t) {
+        if let Some(params) = form.pointer_mut(&format!("/items/{item}/params")) {
+            params[field] = pose;
+        }
+    }
     crate::plot::write(form, t, drawn);
     readouts(form, t);
     let mut cols = Vec::new();

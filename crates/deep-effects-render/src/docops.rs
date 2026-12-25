@@ -411,6 +411,8 @@ pub struct OutTex {
     made: bool,
 }
 
+type Planned = (Option<Arc<Pre>>, Arc<Plan>);
+
 /// A document's operators.
 pub struct DocOps {
     pub ops: Vec<Op>,
@@ -432,7 +434,8 @@ pub struct DocOps {
     /// Each pass operator's target in the last frame planned, by item.
     drawn: BTreeMap<String, String>,
     /// Each multi-dispatch operator's plan, made once its buffers are known.
-    plans: BTreeMap<String, (Option<Arc<Pre>>, Arc<Plan>)>,
+    plans: BTreeMap<String, Planned>,
+    plan_bytes: u64,
     /// Each indirect dispatch's arguments and the plan that writes them (#484).
     counted: BTreeMap<String, (Arc<Plan>, wgpu::Buffer)>,
     /// The word each storage output with a declared clear starts the frame at, as a buffer to

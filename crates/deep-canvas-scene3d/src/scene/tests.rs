@@ -139,6 +139,66 @@ fn a_bevel_or_a_shade_on_a_3d_item_is_refused() {
 }
 
 #[test]
+fn a_point_on_a_plain_shape_s_vertices_stands_on_every_corner_the_shape_draws() {
+    let look =
+        Look3::read(&json!({"roles": {"ink": "#102030", "block": "#808080", "ground": "#ffffff"}}))
+            .expect("the look reads");
+    let shape = |id: &str, kind: &str, size: [f64; 3], at: Value| {
+        json!({"id": id, "kind": kind, "layer": "main", "name": id, "order": "a1",
+            "params": {"size": size, "paint": {"fill": {"role": "block"}}}, "at": at})
+    };
+    let dots = |id: &str, of: &str| {
+        json!({"id": id, "kind": "mark.point@1", "layer": "main", "name": id, "order": "b0",
+            "params": {"size": 4, "vertices": {"of": of}, "paint": {"fill": {"role": "ink"}}}})
+    };
+    let doc = json!({
+        "format": 1, "profile": "scene", "title": "T", "description": "D", "size": [64, 64],
+        "camera": "cam", "layers": {"main": {"writer": "agent-a", "title": "Main", "order": "a0"}},
+        "items": {
+            "cam": {"id": "cam", "kind": "camera@1", "layer": "main", "name": "C", "order": "a0",
+                "params": {"projection": "perspective", "target": [0, 0, 0], "position": [0, 0, 40], "fov": 40}},
+            "crate": shape("crate", "mark.box@1", [2.0, 4.0, 6.0], json!({"pos": [10, 0, 0], "rot": [0, 90, 0]})),
+            "drum": shape("drum", "mark.cylinder@1", [2.0, 6.0, 2.0], json!({"pos": [0, 5, 0]})),
+            "ball": shape("ball", "mark.sphere@1", [2.0, 2.0, 2.0], json!({"pos": [-8, 0, 0]})),
+            "on_crate": dots("on_crate", "crate"),
+            "on_drum": dots("on_drum", "drum"),
+            "on_ball": dots("on_ball", "ball"),
+        }
+    });
+    let scene = evaluate(&doc, 0, &look, &mut Labels::new()).expect("the scene evaluates");
+    let points = |id: &str| -> Vec<Vec3> {
+        let read = vertices::reading(&scene, id, "points");
+        serde_json::from_value(read.unwrap_or_else(|| panic!("{id} draws no point")))
+            .expect("points are positions")
+    };
+    let mut corners: Vec<[i64; 3]> = (points("on_crate").iter())
+        .map(|p| p.map(|x| (x * 1e6).round() as i64))
+        .collect();
+    corners.sort_unstable();
+    let mut want = Vec::new();
+    for x in [7, 13] {
+        for y in [-2, 2] {
+            for z in [-1, 1] {
+                want.push([x, y, z].map(|v| v * 1_000_000));
+            }
+        }
+    }
+    assert_eq!(corners, want);
+    let rim = points("on_drum");
+    assert!(rim.len() > 24, "{} points on the drum", rim.len());
+    for [x, y, z] in rim {
+        let out = sqrt(x * x + z * z);
+        assert!(((y - 5.0).abs() - 3.0).abs() < 1e-9 && (out < 1e-9 || (out - 1.0).abs() < 1e-9));
+    }
+    let round = points("on_ball");
+    assert!(round.len() > 24, "{} points on the ball", round.len());
+    for [x, y, z] in round {
+        let out = sqrt((x + 8.0) * (x + 8.0) + y * y + z * z);
+        assert!((out - 1.0).abs() < 1e-9, "{:?}", [x, y, z]);
+    }
+}
+
+#[test]
 fn a_child_box_rides_its_parent_once() {
     let look = Look3::read(&json!({"roles": {"block": "#808080", "ground": "#ffffff"}}))
         .expect("the look reads");
@@ -689,12 +749,25 @@ fn a_printed_page_keeps_its_picture_while_only_a_jar_changes() {
             deep_canvas::template::expand(&page, "{data/work:.1} J").expect("work"),
             format!("{work:.1} J")
         );
-        crate::inset::picture_key("page", &page)
+        crate::inset::picture_key("page", &page, &Look3::from_roles(BTreeMap::new()))
     };
     let raised = at(1.0, 14.7, 0.0);
     assert_eq!(raised, at(1.0, 14.7, 0.5));
     assert_ne!(raised, at(0.8, 14.7, 0.0));
     assert_ne!(raised, at(1.0, 11.8, 0.0));
+}
+
+#[test]
+fn a_picture_is_named_for_the_colors_and_the_fonts_it_is_drawn_in() {
+    let page = json!({"items": {}});
+    let named = |ink: &str, serif: &str| {
+        let look = json!({"roles": {"ink": ink}, "fonts": {"serif": {"family": serif}}});
+        crate::inset::picture_key("page", &page, &Look3::read(&look).expect("a look"))
+    };
+    let day = named("#101010", "Inter");
+    assert_eq!(day, named("#101010", "Inter"));
+    assert_ne!(day, named("#203080", "Inter"));
+    assert_ne!(day, named("#101010", "Source Serif 4"));
 }
 
 #[test]
@@ -789,4 +862,160 @@ fn a_skinned_asset_reads_its_posing_time_from_the_clock_it_is_handed_and_none_wi
     let scene = evaluate_sourced(&doc, 0, &look, &mut Labels::new(), &read, bare).unwrap();
     let read_us: Vec<Option<f64>> = scene.posed.iter().map(|p| p.cpu_us).collect();
     assert_eq!(read_us, [None]);
+}
+
+#[test]
+fn a_posed_frame_loops_a_clip_at_the_length_its_asset_gives_it() {
+    let look = crate::look::Look3::read(&json!({"roles": {}})).unwrap();
+    let keys = [0f32, 1.0, 0.0, 0.0, 0.0, 0.0, 2.0, 0.0].map(f32::to_le_bytes);
+    let keys = deep_canvas::base64::encode(&keys.concat());
+    let added = json!({
+        "buffers": [{"byteLength": 32, "uri": format!("data:application/octet-stream;base64,{keys}")}],
+        "bufferViews": [{"buffer": 1, "byteLength": 8}, {"buffer": 1, "byteOffset": 8, "byteLength": 24}],
+        "accessors": [{"bufferView": 3, "componentType": 5126, "count": 2, "type": "SCALAR", "min": [0], "max": [1]},
+                      {"bufferView": 4, "componentType": 5126, "count": 2, "type": "VEC3"}],
+    });
+    let mut file: Value = serde_json::from_slice(&one_skinned_triangle()).unwrap();
+    for (list, more) in added.as_object().unwrap() {
+        let more = more.as_array().unwrap().clone();
+        file[list].as_array_mut().unwrap().extend(more);
+    }
+    file["animations"] = json!([{"name": "hop", "samplers": [{"input": 3, "output": 4}],
+        "channels": [{"sampler": 0, "target": {"node": 1, "path": "translation"}}]}]);
+    let file = file.to_string().into_bytes();
+    let read = |_: &str| Some(file.clone());
+    let doc = json!({"size": [400, 300], "camera": "cam", "transport": {"span": "4s"},
+        "assets": {"rig": {"sha256": "6".repeat(64), "kind": "mesh"}},
+        "clips": {"hop": {"from_asset": {"asset": "rig", "animation": "hop"}}},
+        "placements": {"hops": {"clip": "hop", "slots": {"item": "rig"}, "start": "0s", "repeat": {"count": 4}}},
+        "items": {
+            "rig": {"kind": "mesh.asset@1", "params": {"sha256": "6".repeat(64), "node": {"scene": 0}}},
+            "cam": {"kind": "camera@1", "params": {"projection": "perspective",
+                "position": [0, 2, 10], "target": [0, 0, 0], "fov": 40}}}});
+    let motion = Program::compile(doc.as_object().unwrap()).unwrap();
+    let t = 705_600_000 * 3 / 2;
+    let bare = Outlines::default;
+    let whole = evaluate_sourced(&doc, t, &look, &mut Labels::new(), &read, bare()).unwrap();
+    let posed = evaluate_posed(&doc, &motion, t, &look, &mut Labels::new(), &read, bare()).unwrap();
+    let heights = [whole, posed].map(|scene| scene.posed[0].worlds[1][1][3]);
+    assert_eq!(heights, [1.0, 1.0]);
+}
+
+#[test]
+fn a_curve_whose_points_change_is_sampled_anew() {
+    let look = crate::look::Look3::read(&json!({"roles": {"ink": "#000000"}})).unwrap();
+    let doc = |bend: f64| {
+        json!({"size": [64, 64], "camera": "cam", "items": {
+            "cam": {"id": "cam", "kind": "camera@1", "layer": "main", "order": "a0",
+                "params": {"projection": "perspective", "target": [0, 0, 0], "position": [0, 0, 9], "fov": 40}},
+            "path": {"id": "path", "kind": "curve@1", "layer": "main", "order": "a1",
+                "params": {"mode": "catmull_rom", "points": [[0, 0, 0], [1, bend, 0], [2, 0, 0]]}},
+        }})
+    };
+    let curves = |bend: f64, labels: &mut Labels| {
+        let scene = evaluate(&doc(bend), 0, &look, labels).expect("the scene evaluates");
+        scene.curves.clone()
+    };
+    let mut held = Labels::new();
+    for bend in [1.0, 1.0, 2.0] {
+        let drawn = curves(bend, &mut held);
+        assert!(drawn["path"].len() > 3);
+        assert_eq!(drawn, curves(bend, &mut Labels::new()));
+    }
+}
+
+#[test]
+fn documents_that_differ_anywhere_have_their_own_revision_key() {
+    let ending = |last: f64| {
+        let mut steps = vec![0.5; 40_000];
+        steps.push(last);
+        json!({ "arrays": steps })
+    };
+    let telling = |last: &str| json!({"a": "x".repeat(70_000) + last});
+    let docs = [
+        json!({"a": 1, "b": 2}),
+        json!({"a": 1.0, "b": 2}),
+        json!({"a": "1", "b": 2}),
+        json!({"a": true, "b": 2}),
+        json!({"a": null, "b": 2}),
+        json!({"a": {"b": 2}}),
+        json!({"a": {}, "b": 2}),
+        json!({"a": [1, 2]}),
+        json!({"a": [[1], 2]}),
+        json!({"a": [[1, 2]]}),
+        json!({"a": -1}),
+        json!({ "a": u64::MAX }),
+        json!({"a": "bc"}),
+        json!({"ab": "c"}),
+        ending(0.5),
+        ending(0.25),
+        telling("y"),
+        telling("z"),
+    ];
+    let key = |doc: &Value| revision_key(doc.as_object().unwrap());
+    for (i, doc) in docs.iter().enumerate() {
+        assert!(key(doc) == key(&doc.clone()), "document {i} keys anew");
+        let same = docs[..i].iter().position(|other| key(other) == key(doc));
+        assert_eq!(same, None, "document {i} keys as an earlier one");
+    }
+}
+
+fn a_lid_and_its_two_bevels() -> Vec<u8> {
+    let profile = [
+        ([-0.02, -0.02], -67.5),
+        ([0.0, 0.0], -22.5),
+        ([1.0, 0.0], 22.5),
+        ([1.02, -0.02], 67.5),
+    ];
+    let positions = [0.0, 1.0].map(|deep| profile.map(|([x, y], _)| [x, y, deep]));
+    let normals = profile.map(|(_, lean)| [sin(rad(lean)) as f32, cos(rad(lean)) as f32, 0.0]);
+    let floats = [positions, [normals; 2]];
+    let floats = floats.as_flattened().as_flattened().as_flattened();
+    let faces = [1, 0, 2].map(|k: u16| [k, k + 4, k + 5, k, k + 5, k + 1]);
+    let bytes: Vec<u8> = (floats.iter().flat_map(|x| x.to_le_bytes()))
+        .chain(faces.as_flattened().iter().flat_map(|k| k.to_le_bytes()))
+        .collect();
+    let part = |faces: u32| json!({"attributes": {"POSITION": 0, "NORMAL": 1}, "indices": faces});
+    let read = |from: usize, component: u32, count: u32, kind: &str| json!({"bufferView": 0, "byteOffset": from, "componentType": component, "count": count, "type": kind});
+    let uri = format!(
+        "data:application/octet-stream;base64,{}",
+        deep_canvas::base64::encode(&bytes)
+    );
+    let file = json!({
+        "scenes": [{"nodes": [0]}], "nodes": [{"mesh": 0}],
+        "meshes": [{"primitives": [part(2), part(3)]}],
+        "accessors": [read(0, 5126, 8, "VEC3"), read(96, 5126, 8, "VEC3"), read(192, 5123, 6, "SCALAR"), read(204, 5123, 12, "SCALAR")],
+        "bufferViews": [{"buffer": 0, "byteLength": bytes.len()}],
+        "buffers": [{"byteLength": bytes.len(), "uri": uri}],
+    });
+    file.to_string().into_bytes()
+}
+
+#[test]
+fn a_flat_part_is_sharp_where_a_bevel_of_another_material_leans_its_corners() {
+    let look = crate::look::Look3::read(&json!({"roles": {"accent": "#1aa3c8"}})).unwrap();
+    let read = |_: &str| Some(a_lid_and_its_two_bevels());
+    let split_by_the_file = json!({"params": {"node": {"scene": 0}}});
+    let split_by_the_item =
+        json!({"params": {"node": 0}, "material": "clay", "materials": {"primitive.1": "trim"}});
+    for mut board in [split_by_the_file, split_by_the_item] {
+        board["kind"] = json!("mesh.asset@1");
+        board["params"]["sha256"] = json!("0".repeat(64));
+        let paint = json!({"kind": "material@1", "params": {}});
+        let doc = json!({"size": [400, 300], "camera": "cam", "items": {
+            "board": board, "clay": paint, "trim": paint,
+            "cam": {"kind": "camera@1", "params": {"projection": "perspective",
+                "position": [0, 2, 10], "target": [0, 0, 0], "fov": 40}}}});
+        let scene = evaluate_with(&doc, 0, &look, &mut Labels::new(), &read).expect("a scene");
+        let meshes: Vec<_> = (scene.layers.iter().flat_map(|l| &l.solids))
+            .filter_map(|s| s.mesh.as_ref())
+            .collect();
+        assert_eq!(meshes.len(), 2, "one solid a material");
+        for mesh in meshes {
+            let sharp = crate::rounding::sharp_corners(mesh);
+            for corners in sharp.chunks(4) {
+                assert_eq!(corners, [false, true, true, false]);
+            }
+        }
+    }
 }

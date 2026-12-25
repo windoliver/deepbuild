@@ -1232,6 +1232,7 @@ impl<'a> Prog<'a> {
 mod image;
 pub use image::Image;
 pub mod filters;
+pub(crate) mod fold;
 mod inputs;
 pub use inputs::*;
 mod points;

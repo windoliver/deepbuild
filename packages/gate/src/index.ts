@@ -10,7 +10,7 @@ export { headTrust, pushRecordKit, runPushRecordKit } from './head.js';
 export type { HeadResult, ProviderPush, PushReading, PushRecordReader } from './head.js';
 export { admit, memFree, executeClaim, idleReading, runHeavy, runTiming, setAsideUnderLoad, slot, verdictMemory, type MemoryWait } from './exec.js';
 export type { ExecCheck, Executed } from './exec.js';
-export { baseProof, openCheckouts, OverBudget } from './checkouts.js';
+export { baseProof, errorIn, openCheckouts, OverBudget } from './checkouts.js';
 export type { BaseCheckout, CheckoutPlant, Checkouts, CheckoutsOptions, ClaimInput, ClaimRun, DeclaredSurface, Snapshot, StandIn, TempCheckout } from './checkouts.js';
 export { hiddenReasons, unhidden, waivedByYou } from './silencers.js';
 export type { Added, Silenced } from './silencers.js';

@@ -143,6 +143,7 @@ struct Held {
     jitter: [f64; 2],
     /// Each solid's pick, model and appearance, by pick.
     solids: Vec<(u32, rules::Affine, Appearance)>,
+    lights: u64,
 }
 
 /// The window: its layers at the render size and what each frame in them was drawn from.
@@ -170,6 +171,7 @@ pub struct Window {
     carried_words: Vec<[[f32; 4]; 4]>,
     /// What the layers hold on the device, as it reports them.
     pub bytes: Option<u64>,
+    pub display_depth_bytes: u64,
 }
 
 fn texture(
@@ -273,6 +275,7 @@ impl Window {
             pick_words: Vec::new(),
             carried_words: Vec::new(),
             bytes,
+            display_depth_bytes: 0,
         }
     }
 
@@ -284,6 +287,11 @@ impl Window {
     /// Where the output pass writes layer `layer`'s frame.
     pub fn target(&self, layer: u32) -> &wgpu::TextureView {
         &self.targets[layer as usize]
+    }
+
+    pub(crate) fn held_at(&self, layer: u32) -> ([[f64; 4]; 4], u64) {
+        let h = &self.held[layer as usize];
+        (h.clip, h.lights)
     }
 
     /// Keeps the frame the renderer just drew in `layer`: the output pass wrote its color there
@@ -324,6 +332,7 @@ impl Window {
         h.near = near;
         h.perspective = scene.camera.perspective;
         h.jitter = jitter;
+        h.lights = renderer.rays.lit.key;
         h.solids.clear();
         let picks = renderer.picks();
         for s in scene.layers.iter().flat_map(|l| &l.solids) {
@@ -429,6 +438,10 @@ impl Window {
             }
             self.pick_words[p as usize] = word;
         }
+        let held = now.held.iter().flat_map(|h| h.layer.ids());
+        for &p in held.filter_map(|id| renderer.picks().get(id)) {
+            self.pick_words[p as usize] = 1;
+        }
         let d = &device.device;
         let need = |words: u64| words.max(16);
         let picks_bytes = need(self.pick_words.len() as u64 * 4);
@@ -469,7 +482,11 @@ impl Window {
                     e.layer as f32,
                     h.near as f32,
                     if h.perspective { 1.0 } else { 0.0 },
-                    0.0,
+                    if renderer.lit_rejects(h.lights) {
+                        1.0
+                    } else {
+                        0.0
+                    },
                 ],
                 jitter: [h.jitter[0] as f32, h.jitter[1] as f32, 0.0, 0.0],
             };
@@ -499,13 +516,12 @@ impl Window {
             ));
         }
         if self.lines.as_ref().is_none_or(|l| l.0 != display) {
-            let texture = texture(
-                d,
-                display,
-                1,
-                DEPTH,
-                wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
-            );
+            let usage =
+                wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING;
+            let (texture, bytes) =
+                deep_gpu::memory::across(device, || texture(d, display, 1, DEPTH, usage));
+            self.display_depth_bytes =
+                bytes.unwrap_or(u64::from(display[0]) * u64::from(display[1]) * 4);
             let view = texture.counted_view(&wgpu::TextureViewDescriptor {
                 format: Some(DEPTH),
                 dimension: Some(wgpu::TextureViewDimension::D2),
@@ -540,6 +556,7 @@ impl Window {
 pub struct Frame {
     pub layer: u32,
     pub layers: u32,
+    pub step: i64,
     pub jitter: [f64; 2],
     pub resolve: Option<(History, Vec<rules::Entry>)>,
 }

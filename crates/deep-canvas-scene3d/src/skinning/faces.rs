@@ -164,8 +164,12 @@ fn clip_weights(
                 .collect()
         })
         .collect();
+    let mut unmixed: Option<Vec<Vec<f64>>> = None;
     for (placed, play) in plays {
         let off = muted(placed, mouth);
+        if play.mix && unmixed.is_none() {
+            unmixed = Some(out.clone());
+        }
         let (clips, nodes) = match &play.from {
             Some(b) => (&b.skeleton.clips, Some(&b.nodes)),
             None => (&skeleton.clips, None),
@@ -197,9 +201,10 @@ fn clip_weights(
                         continue;
                     }
                     let w = &mut out[k][i];
+                    let under = (unmixed.as_ref().filter(|_| play.mix)).map_or(*w, |u| u[k][i]);
                     *w = match play.add {
                         true => *w + (v[i] - first.get(i).copied().unwrap_or(v[i])) * play.weight,
-                        false => *w + (v[i] - *w) * play.weight,
+                        false => *w + (v[i] - under) * play.weight,
                     };
                 }
             }
@@ -309,3 +314,6 @@ pub fn kept(
         .map(|w| w.iter().map(|x| at.next().unwrap_or(*x)).collect())
         .collect()
 }
+
+#[cfg(test)]
+mod tests;

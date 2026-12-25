@@ -84,6 +84,17 @@ pub fn column_major(rows: &[[f64; 4]; 4]) -> [f64; 16] {
     std::array::from_fn(|i| rows[i % 4][i / 4])
 }
 
+pub(crate) fn planes_of(view: usize, clip: &[f64; 16]) -> [[f64; 4]; 6] {
+    let [left, right, low, high, nearest, farthest] = planes(clip);
+    let lets_all_through = [0.0, 0.0, 0.0, 1.0];
+    let nearest = if view < CASCADES {
+        nearest
+    } else {
+        lets_all_through
+    };
+    [left, right, low, high, nearest, farthest]
+}
+
 pub fn planes(clip: &[f64; 16]) -> [[f64; 4]; 6] {
     let row = |r: usize| [clip[r], clip[4 + r], clip[8 + r], clip[12 + r]];
     let (x, y, z, w) = (row(0), row(1), row(2), row(3));
@@ -857,7 +868,7 @@ impl Culled {
         view.key = Some(key);
         let [lo, hi] = bounds;
         let params = Params {
-            planes: planes(clip).map(|q| q.map(|v| v as f32)),
+            planes: planes_of(k, clip).map(|q| q.map(|v| v as f32)),
             lo: [lo[0] as f32, lo[1] as f32, lo[2] as f32, 0.0],
             hi: [hi[0] as f32, hi[1] as f32, hi[2] as f32, 0.0],
             n,

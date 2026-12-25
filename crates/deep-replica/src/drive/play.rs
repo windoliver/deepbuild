@@ -24,6 +24,8 @@ use sha2::{Digest, Sha256};
 
 use super::{fail, Fail, Plant};
 
+mod seen;
+
 /// A frame's size in pixels.
 const SIZE: (u32, u32) = (640, 360);
 /// Each byte of the state is a square this many pixels wide, `ROW` to a band.
@@ -157,7 +159,11 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail
     if call.get("shell").is_some_and(|s| !s.is_null()) {
         return super::game_shell::run(call, plant, out).map_err(refusal);
     }
-    let s = Stored::of(call)?;
+    let mut s = Stored::of(call)?;
+    if let Some(p) = plant {
+        super::race::planted(&mut s.piece, p);
+        s.own = s.piece.get("assets").cloned().unwrap_or(json!({}));
+    }
     let (piece, stored) = (&s.piece, |sha: &str| s.get(sha));
     let side = SideView::of(call, &s);
     let plants = Plants {
@@ -190,6 +196,7 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail
             presses_once: plant == Some(Plant::WalkerPressesOnce),
             jitter_by_step: plant == Some(Plant::WalkerJitterByStep),
             boards_closed: plant == Some(Plant::WalkerBoardsClosedRide),
+            boards_from_afar: plant == Some(Plant::WalkerBoardsFromAfar),
         },
         walker_in_piece: plant == Some(Plant::WalkerInPiece),
         roamer_writes_position: plant == Some(Plant::RoamerWritesPosition),
@@ -234,8 +241,11 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail
         .filter_map(Value::as_i64)
         .collect();
     let dir = out.join("frames");
+    let seeing = seen::Seeing::of(call, &stored, dir.clone())?;
+    let mut seen = Vec::new();
     let mut error = None;
     let mut frame = |k: i64, world: &World| -> Option<Value> {
+        seen.extend(seeing.as_ref().and_then(|s| s.at(k, world)));
         let keep = asked.contains(&k);
         if !keep && !cfg!(feature = "test-renders-unkept-frames") {
             return None;
@@ -257,19 +267,29 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail
     };
     let call = &shaped_sticks(call, piece, plant)?;
     let document = call.get("document").filter(|d| !d.is_null());
+    let sourced = document.map(|d| deep_physics_rapier::source::sourced(d, &stored));
+    let document = sourced.as_deref();
     let vehicle = call.pointer("/play/vehicle").filter(|v| !v.is_null());
-    let mut physics = match (document, vehicle) {
-        (Some(d), Some(_)) => super::vehicle::Physics::of(d, &call["play"]).map_err(refusal)?,
-        _ => None,
+    let ride = call.pointer("/play/space/ride").filter(|v| !v.is_null());
+    let seatless = plant == Some(Plant::RideGateSkipsSeat);
+    let mut physics = match document {
+        Some(d) => {
+            super::vehicle::Physics::of(d, &call["play"], piece, seatless).map_err(refusal)?
+        }
+        None => None,
     };
     let mut piece = piece.clone();
     if let (Some(p), Some(d)) = (&physics, document) {
         p.fields(d, &mut piece);
     }
-    let mut beside = match (document, &physics) {
-        (Some(d), None) => deep_play::beside::Beside::of(d, &mut piece).map_err(refusal)?,
-        _ => None,
+    let alone = physics.as_ref().is_some_and(|p| !p.reads_scene());
+    let mut beside = match document.filter(|_| !alone) {
+        Some(d) => deep_play::beside::Beside::of(d, &mut piece).map_err(refusal)?,
+        None => None,
     };
+    if let Some(p) = &mut physics {
+        p.step_in_scene(beside.take());
+    }
     let bound = Bound {
         course: match (document, vehicle) {
             (Some(d), Some(_)) => {
@@ -284,6 +304,12 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail
             (Some(d), Some(_)) => super::vehicle::path(d, call.get("bot")).map_err(refusal)?,
             _ => None,
         },
+        rides: match (document, ride) {
+            (Some(d), Some(_)) => {
+                super::vehicle::rides(d, &call["play"], call.get("bot")).map_err(refusal)?
+            }
+            _ => Default::default(),
+        },
         worlds: match (physics.as_mut(), beside.as_mut()) {
             (Some(p), _) => Some(p as &mut dyn deep_logic::driver::Worlds),
             (None, Some(b)) => Some(b as &mut dyn deep_logic::driver::Worlds),
@@ -292,6 +318,12 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail
     };
     let mut reply =
         play_bound(&piece, &stored, call, plants, &mut frame, bound).map_err(refusal)?;
+    if let Some(p) = &physics {
+        reply["tracks"] = p.tracks();
+    }
+    if let Some(raced) = physics.as_ref().and_then(super::vehicle::Physics::raced) {
+        reply["race"] = raced;
+    }
     let piece = &piece;
     if let Some(e) = error {
         return Err(fail("blocked", format!("{}: {e}", dir.display())));
@@ -302,6 +334,9 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail
     }
     if call.get("recording").and_then(Value::as_bool) == Some(true) {
         reply["recording"] = json!(recording(&reply, &dir)?);
+    }
+    if !seen.is_empty() {
+        reply["seen"] = Value::Array(seen.into_iter().collect::<Result<_, Fail>>()?);
     }
     Ok(reply)
 }

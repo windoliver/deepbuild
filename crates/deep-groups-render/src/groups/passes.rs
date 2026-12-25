@@ -175,12 +175,8 @@ impl Groups {
             }
         }
         // Operators read a filterable target.
-        let input = self.take(x.device, x.size, LINEAR);
-        let mix = Mix {
-            mode: REPLACE,
-            ..Mix::over(color, x.size)
-        };
-        self.composite(x.device, &input, mix, x.size);
+        let input = self.take_as(x.device, x.size, LINEAR, false);
+        self.composite(x.device, &input, Mix::replacing(color, x.size), x.size);
         let color = &input.counted_view(&Default::default());
         let doc = json!({"seed": x.clock.seed, "items": items});
         let key = doc.to_string();

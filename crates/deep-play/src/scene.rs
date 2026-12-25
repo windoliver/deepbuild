@@ -1,11 +1,16 @@
 //! A 3D document's frame as the app's and the web player's scene3d renderers draw it (#378, #172):
 //! the scene evaluated at a time and size, in the look the host gives it, as its camera exposes it.
 
+use std::cell::RefCell;
+use std::sync::Arc;
+
 use deep_canvas_marks::scene::Palette;
 use deep_canvas_motion::program::Program;
 use deep_canvas_scene3d::contributed::Fills;
 use deep_canvas_scene3d::look::Look3;
-use deep_canvas_scene3d::scene::{evaluate_beside, Assets, Beside, Labels, Refused, Scene};
+use deep_canvas_scene3d::scene::{
+    evaluate_beside, program_any, Assets, Beside, Labels, Refused, Scene,
+};
 use serde_json::{Map, Value};
 
 /// `look` exposed as `doc`'s camera's `exposure` says, an EV100 (#1938; Camera `camera@1`: lens),
@@ -80,6 +85,20 @@ pub fn evaluate_held(
     let look = exposed(doc, look);
     let scene = evaluate_beside(doc, &beside, held, t, &look, labels, Some(assets), fills)?;
     Ok((scene, look))
+}
+
+#[derive(Default)]
+pub struct SizedProgram(RefCell<Option<([u16; 2], Arc<Program>)>>);
+
+impl SizedProgram {
+    pub fn of(&self, doc: &Value, size: [u16; 2]) -> Option<Arc<Program>> {
+        let mut held = self.0.borrow_mut();
+        if held.as_ref().is_none_or(|(at, _)| *at != size) {
+            let program = program_any(doc, Some(size.map(u32::from))).ok()?;
+            *held = Some((size, program));
+        }
+        held.as_ref().map(|(_, program)| program.clone())
+    }
 }
 
 #[cfg(feature = "physics")]

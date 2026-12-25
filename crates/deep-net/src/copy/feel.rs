@@ -210,7 +210,7 @@ impl<S: Stepper> Copy<S> {
             "waiting": waiting,
             "stall_ms_per_min": if minutes > 0.0 { ms / minutes } else { 0.0 },
             "stall_ms": ms,
-            "depth": {"p50": percentile(&depths, 50.0), "p99": percentile(&depths, 99.0), "count": depths.len()},
+            "depth": {"p50": percentile(&depths, 50.0), "p95": percentile(&depths, 95.0), "p99": percentile(&depths, 99.0), "count": depths.len()},
             "correction": {"p50": percentile(&all, 50.0), "p99": percentile(&all, 99.0), "count": all.len(), "items": by_item},
         })
     }

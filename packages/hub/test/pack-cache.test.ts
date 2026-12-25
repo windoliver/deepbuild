@@ -12,6 +12,7 @@ it('a document starts its missing asset job; corrupt cached bytes are never a fe
   const document = doc('pad', sha256(A.pad.listed), `${PACK_A}@${PACK_A_VERSION}`);
   const first = await show(w, document);
   expect(first.reply).toMatchObject({ outcome: 'refused', status: 'held' });
+  expect(JSON.stringify(first.reply?.issues)).toMatch(/waits for the person's yes at ask:/);
   const raised = await newAsks(w, before, 'authority');
   expect(raised).toHaveLength(1);
   expect(w.packs.log).toEqual([]);

@@ -376,6 +376,7 @@ export class Canvas {
     });
     this.sending = sent.catch(() => undefined);
     const answer = await (await sent).answer;
+    if (answer.code === 'bad_input') throw refuse('pattern', '/params/arguments', `The canvas core can't read a value of this ${String(call.call)} call. Give t and span as times such as 4.2s, size as [width, height] of whole numbers from 1 to 8192, and cursor as an earlier reply's next.`, String(call.call));
     if (answer.ok !== true || !isObj(answer.reply)) throw refuse('unavailable', '', `The canvas core gave no reply to ${String(call.call)}: ${why(answer)}`, String(call.call), true);
     return { reply: answer.reply, ...(isObj(answer.presented) ? { presented: this.everyLayer(answer.presented, String(call.call)) } : {}) };
   }
@@ -501,7 +502,7 @@ export function showCall(args: Obj): Obj {
   const parse = (key: string): unknown => {
     const v = args[key];
     if (typeof v !== 'string') return v;
-    try { return JSON.parse(v) as unknown; } catch { throw refuse('type', `/params/arguments/${key}`, `Give ${key} as one JSON object's text.`, v.slice(0, 200)); }
+    try { return JSON.parse(v) as unknown; } catch (error) { throw refuse('type', `/params/arguments/${key}`, `Give ${key} as one JSON object's text: ${(error as Error).message}.`, v.slice(0, 200)); }
   };
   const out: Obj = { doc: args.doc };
   for (const key of ['removes', 't', 'size', 'include', 'check', 'claim', ...MODE_FIELDS] as const) if (args[key] !== null && args[key] !== undefined) out[key] = args[key];

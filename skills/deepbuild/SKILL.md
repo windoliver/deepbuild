@@ -24,8 +24,8 @@ Never: Given a verdict by its own agent.
 
 ## Check
 
-- deep_status. Read where your session stands: the hub's gates; the checks the repo's spec names; your open asks, each with its state, its default and its deadline; your open items; and each of your claims with its runs, its verdict and any run that contradicts what you predicted.
-- deep_propose. Propose a change you may not make yourself, such as to a wiki page, a rule, a check or a spec, with what it rests on; it waits in the person's inbox, and nothing changes until they apply it.
+- deep_status. Read where your session stands: the hub's gates; what each of your open tasks has left to prove; the checks the repo's spec names; your open asks, each with its state, its default and its deadline; your open items; and each of your claims with its runs, its verdict and any run that contradicts what you predicted.
+- deep_propose. Propose a change you may not make yourself, such as to a wiki page, a rule, a check or a spec, with what it rests on; it waits in the person's inbox for them to make, so go on with the rest meanwhile.
 - deep_run. Run a check the repo's spec names, for your claim at its commit; it answers with the run's outcome and its evidence once the run finishes.
 
 Never: Edited once protected, or the only cover for a claim when that claim's agent wrote it.

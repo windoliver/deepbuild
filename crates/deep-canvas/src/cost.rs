@@ -1146,6 +1146,98 @@ mod tests {
         );
     }
 
+    thread_local! {
+        static SIZED_FOUND: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    }
+
+    fn sized_ids(doc: &Value) -> BTreeSet<String> {
+        SIZED_FOUND.with(|n| n.set(n.get() + 1));
+        doc["items"]
+            .as_object()
+            .into_iter()
+            .flatten()
+            .filter(|(_, item)| item.pointer("/params/rows").is_some())
+            .map(|(id, _)| id.clone())
+            .collect()
+    }
+
+    fn is_sized(doc: &Value, id: &str, _: &Value) -> bool {
+        sized_ids(doc).contains(id)
+    }
+
+    fn register_found_sized(r: &mut Registrar) {
+        r.array("found.out", "f64", "item", "geometry", "items");
+        r.operator("work", "items", &["core.fields"], &["found.out"])
+            .applies(is_sized)
+            .applies_ids(sized_ids)
+            .cost(|item| {
+                item.pointer("/params/rows")
+                    .and_then(Value::as_f64)
+                    .unwrap_or(0.0)
+            })
+            .run(|v| v.write("found.out", Val::typed(0.0f64)));
+    }
+
+    #[test]
+    fn a_check_finds_the_items_a_costed_operator_applies_to_in_one_pass_not_one_per_item() {
+        use crate::document::{check_in, recheck, recheck_with, Packs, Referrers};
+        let mut found = tick();
+        found.manifest.name = "found".into();
+        found.manifest.feature = "found".into();
+        found.manifest.implements = "found@1".into();
+        found.register = register_found_sized;
+        let sealed = Registry::new(BuildSet::Core)
+            .with(found)
+            .seal()
+            .expect("seals");
+        let mut doc = board(300, false);
+        doc["items"]["namer"]["params"]["rows"] = json!(20);
+        let passes = |run: &mut dyn FnMut()| {
+            SIZED_FOUND.with(|n| n.set(0));
+            run();
+            SIZED_FOUND.with(std::cell::Cell::get)
+        };
+        let mut whole = None;
+        let full = passes(&mut || whole = Some(check_in(&doc, &sealed)));
+        let whole = whole.expect("checked");
+        let warned = whole.issues.iter().find(|i| i.code == "over_budget");
+        assert_eq!(
+            warned.map(|i| i.ids.clone()),
+            Some(vec!["namer".to_string()])
+        );
+        assert!(full <= 2, "{full} passes over 303 items in a check");
+        let changed = BTreeSet::from(["s0".to_string()]);
+        doc["items"]["s0"]["params"]["box"] = json!([0, 0, 2, 2]);
+        let scanned = passes(&mut || {
+            recheck(&mut doc, &whole.issues, &changed, &sealed);
+        });
+        assert!(scanned <= 2, "{scanned} passes over 303 items in a recheck");
+        let referrers = Referrers::of(&doc);
+        let packs = Packs::default();
+        let mut rechecked = None;
+        let indexed = passes(&mut || {
+            rechecked = recheck_with(
+                &mut doc,
+                &whole.issues,
+                &changed,
+                &sealed,
+                &referrers,
+                &packs,
+            );
+        });
+        assert!(
+            indexed <= 2,
+            "{indexed} passes over 303 items in an indexed recheck"
+        );
+        let listed = |issues: &[crate::document::Issue]| -> Vec<Value> {
+            issues.iter().map(crate::document::Issue::to_json).collect()
+        };
+        assert_eq!(
+            rechecked.as_deref().map(listed),
+            Some(listed(&check_in(&doc, &sealed).issues))
+        );
+    }
+
     #[test]
     fn a_file_from_a_build_that_isnt_optimized_is_refused_naming_its_profile() {
         let file = |build: &str| format!(r#"{{"fingerprint": {{}}, {build} "terms": {{}}}}"#);

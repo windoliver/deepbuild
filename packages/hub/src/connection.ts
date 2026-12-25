@@ -28,6 +28,7 @@ export class Conn {
   spool = false;
   first = true;
   done = false;
+  settled = false;
   /** A waiter's connection: its close tells the core the waiter is gone. */
   waiter = false;
   queue: Promise<void> = Promise.resolve();
@@ -40,6 +41,10 @@ export class Conn {
   constructor(readonly id: number, readonly sock: net.Socket) {}
   write(o: object): void {
     if (!this.done && this.sock.writable) this.sock.write(line(o));
+  }
+  settle(reply: string, sent?: (error?: Error | null) => void): void {
+    this.settled = true;
+    this.sock.end(reply, sent);
   }
   end(): void {
     if (this.done) return;

@@ -763,9 +763,8 @@ fn camera_at(
     let camera = session
         .read(sched, "core.fields", Some(id))
         .and_then(|(v, _)| v.as_typed::<Fields>())?;
-    let mut items = doc.get("items")?.as_object()?.clone();
-    items.insert(id.to_string(), camera.to_json());
-    drawn::camera_of(doc.as_object()?, &items)
+    let items = doc.get("items")?.as_object()?;
+    drawn::seen_by(&camera.to_json(), doc.as_object()?, items)
 }
 
 pub fn plan_of<'a>(program: &'a Program, doc: &Value) -> Option<(&'a Plan, usize)> {

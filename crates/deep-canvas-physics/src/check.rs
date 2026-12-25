@@ -305,6 +305,16 @@ fn refused_by(doc: &Value, caps: &Caps) -> Vec<Refusal> {
             }
         }
     }
+    if !claims("wing") {
+        let forces = doc.get("forces").and_then(Value::as_object);
+        for (id, f) in forces.into_iter().flatten() {
+            let kind = &f["kind"];
+            if kind == "wing" || kind.get("wing").is_some() {
+                let what = format!("claims no wings, so force {id} can't run on it");
+                out.push(cap(format!("forces/{id}/kind"), kind, caps, &what));
+            }
+        }
+    }
     if !claims("soft_bodies") {
         if let Some(v) = doc
             .get("soft")

@@ -465,7 +465,7 @@ pub enum Selected {
     Nothing,
 }
 
-fn ask_session(ask: &str) -> String {
+pub(crate) fn ask_session(ask: &str) -> String {
     crate::record::with_view(|view| {
         view.inbox
             .iter()
@@ -549,7 +549,13 @@ pub fn run(name: &str, window: &mut Window, cx: &mut App) {
         "Quit DeepBuild" => cx.quit(),
         "Minimize" => window.minimize_window(),
         "Close Window" => window.remove_window(),
-        "Write in the box" | "Write to it" => crate::words::focus(window, cx),
+        "Write in the box" => crate::words::focus(window, cx),
+        "Write to it" => {
+            if let Some(session) = session_of(&selected) {
+                crate::open::open(&Address::session(&session), window, cx).ok();
+            }
+            crate::words::focus(window, cx);
+        }
         "Undo answer" => crate::card::undo(window, cx),
         "Find" => crate::find::open(window, cx),
         "Bigger" => crate::chrome::keep_scale(crate::chrome::next_step(true), cx),
@@ -599,7 +605,14 @@ pub fn run(name: &str, window: &mut Window, cx: &mut App) {
             }
         }
         "Later" if !cfg!(feature = "plant-no-later") => {
-            if let Selected::Ask { ask, .. } = &selected {
+            let ask = match selected {
+                Selected::Ask { ask, .. } => Some(ask),
+                Selected::Session(session) => needs_you_order()
+                    .into_iter()
+                    .find(|ask| ask_session(ask) == session),
+                Selected::Nothing => None,
+            };
+            if let Some(ask) = ask {
                 hub_write(
                     "ask.later",
                     json!({ "ask": ask }),

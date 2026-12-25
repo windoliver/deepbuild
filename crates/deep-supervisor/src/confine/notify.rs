@@ -1,10 +1,10 @@
 use super::{
-    carries_denied, carries_guard, in_any, may_write, OpenHow, Ports, SeccompNotif,
-    SeccompNotifResp, SeccompNotifSizes, Spec, XattrArgs, NR_CHMOD, NR_CHOWN, NR_CREAT,
-    NR_FCHMODAT2, NR_FUTIMESAT, NR_LCHOWN, NR_LINK, NR_MKDIR, NR_MKNOD, NR_OPEN, NR_REMOVEXATTRAT,
-    NR_RENAME, NR_RENAMEAT, NR_RMDIR, NR_SETXATTRAT, NR_SYMLINK, NR_UNLINK, NR_UTIME, NR_UTIMES,
-    SECCOMP_GET_NOTIF_SIZES, SECCOMP_IOCTL_NOTIF_ID_VALID, SECCOMP_IOCTL_NOTIF_RECV,
-    SECCOMP_IOCTL_NOTIF_SEND, SECCOMP_USER_NOTIF_FLAG_CONTINUE,
+    ancestor_or_self, carries_denied, carries_guard, in_any, may_write, OpenHow, Ports,
+    SeccompNotif, SeccompNotifResp, SeccompNotifSizes, Spec, XattrArgs, NR_CHMOD, NR_CHOWN,
+    NR_CREAT, NR_FCHMODAT2, NR_FUTIMESAT, NR_LCHOWN, NR_LINK, NR_MKDIR, NR_MKNOD, NR_OPEN,
+    NR_REMOVEXATTRAT, NR_RENAME, NR_RENAMEAT, NR_RMDIR, NR_SETXATTRAT, NR_SYMLINK, NR_UNLINK,
+    NR_UTIME, NR_UTIMES, SECCOMP_GET_NOTIF_SIZES, SECCOMP_IOCTL_NOTIF_ID_VALID,
+    SECCOMP_IOCTL_NOTIF_RECV, SECCOMP_IOCTL_NOTIF_SEND, SECCOMP_USER_NOTIF_FLAG_CONTINUE,
 };
 use std::ffi::CString;
 use std::fs::File;
@@ -329,6 +329,22 @@ fn allowed(
     log_denial(v.spec, operation, &real);
     v.refuse(libc::EACCES);
     false
+}
+
+fn is_a_folder_on_the_way_to_a_write(v: &Server<'_>, dirfd: c_int, path_addr: u64) -> bool {
+    let tid = v.req().pid as libc::pid_t;
+    let Some(path) = read_str(tid, path_addr, libc::PATH_MAX as usize) else {
+        return false;
+    };
+    let Ok((real, _)) = locate(tid, dirfd, &path, true, true, false) else {
+        return false;
+    };
+    !may_write(v.spec, &real)
+        && v.spec
+            .write
+            .iter()
+            .any(|root| ancestor_or_self(&real, root))
+        && std::path::Path::new(&real).is_dir()
 }
 
 fn is_loopback(a: &libc::sockaddr_storage) -> bool {
@@ -1239,15 +1255,15 @@ fn handle(v: &mut Server<'_>) {
     }
     if nr == libc::SYS_mkdirat || nr == NR_MKDIR || nr == libc::SYS_mknodat || nr == NR_MKNOD {
         let at = nr == libc::SYS_mkdirat || nr == libc::SYS_mknodat;
-        if allowed(
-            v,
-            if at { a[0] as c_int } else { libc::AT_FDCWD },
-            if at { a[1] } else { a[0] },
-            true,
-            true,
-            false,
-            "file-write-create",
-        ) {
+        let dirfd = if at { a[0] as c_int } else { libc::AT_FDCWD };
+        let path_addr = if at { a[1] } else { a[0] };
+        if (nr == libc::SYS_mkdirat || nr == NR_MKDIR)
+            && is_a_folder_on_the_way_to_a_write(v, dirfd, path_addr)
+        {
+            v.refuse(libc::EEXIST);
+            return;
+        }
+        if allowed(v, dirfd, path_addr, true, true, false, "file-write-create") {
             v.cont();
         }
         return;
