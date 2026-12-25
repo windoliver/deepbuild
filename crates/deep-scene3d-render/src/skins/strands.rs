@@ -80,12 +80,14 @@ impl Grooms {
         let d = &device.device;
         let b = &st.bound;
         let count = b.points() as u32;
+        let rays = crate::rays::input_usage(device);
         let ribbons = d.create_buffer(&wgpu::BufferDescriptor {
             label: Some("scene3d strand ribbons"),
             size: (u64::from(count) * 2 * crate::mesh::FLOATS as u64 * 4).max(4),
             usage: wgpu::BufferUsages::VERTEX
                 | wgpu::BufferUsages::STORAGE
-                | wgpu::BufferUsages::COPY_SRC,
+                | wgpu::BufferUsages::COPY_SRC
+                | rays,
             mapped_at_creation: false,
         });
         let mut indices = Vec::with_capacity(6 * b.points() * self.drawn_times.max(1) as usize);
@@ -129,7 +131,7 @@ impl Grooms {
         let index = d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("scene3d strand ribbon indices"),
             contents: bytemuck::cast_slice(&indices),
-            usage: wgpu::BufferUsages::INDEX,
+            usage: wgpu::BufferUsages::INDEX | rays,
         });
         self.grooms.insert(
             s.shape,

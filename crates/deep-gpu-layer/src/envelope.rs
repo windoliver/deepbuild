@@ -723,10 +723,14 @@ fn play(
             encoded_at.push(encoded);
             presented_at.push(presented);
             if args.report_frames {
-                played
-                    .log
-                    .push(json!({"fixture": fixture, "run": run, "frame": k,
-                    "latched_ns": latched, "encoded_ns": encoded, "presented_ns": presented}));
+                let mut row = frames::timed(gpu, &passes, &intervals);
+                row.extend([("fixture", json!(fixture)), ("run", json!(run))]);
+                row.extend([("frame", json!(k)), ("latched_ns", json!(latched))]);
+                row.extend([
+                    ("encoded_ns", json!(encoded)),
+                    ("presented_ns", json!(presented)),
+                ]);
+                played.log.push(json!(row));
             }
             rows.push(Drawn { gpu, passes });
         }
@@ -1140,6 +1144,7 @@ fn first_frame_wait(app: &App, out: &str, args: &Args, call: &Value) -> Result<V
     }
 }
 
+mod frames;
 mod opens;
 mod percentile;
 mod unstamped;

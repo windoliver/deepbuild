@@ -739,7 +739,7 @@ impl Renderer {
                     continue;
                 }
             };
-            let deforms = s.skin.is_some() || s.sway.is_some();
+            let deforms = crate::skins::strands::deformed(s) || s.sway.is_some();
             let made = self.rays.blas.entry(s.shape).or_insert_with(|| {
                 let size = wgpu::BlasTriangleGeometrySizeDescriptor {
                     vertex_format: wgpu::VertexFormat::Float32x3,
@@ -753,7 +753,11 @@ impl Renderer {
                     d.create_blas(
                         &wgpu::CreateBlasDescriptor {
                             label: Some("scene3d rays blas"),
-                            flags: wgpu::AccelerationStructureFlags::PREFER_FAST_TRACE,
+                            flags: if deforms {
+                                wgpu::AccelerationStructureFlags::PREFER_FAST_BUILD
+                            } else {
+                                wgpu::AccelerationStructureFlags::PREFER_FAST_TRACE
+                            },
                             update_mode: wgpu::AccelerationStructureUpdateMode::Build,
                         },
                         wgpu::BlasGeometrySizeDescriptors::Triangles {

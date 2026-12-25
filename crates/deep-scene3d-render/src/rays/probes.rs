@@ -84,18 +84,18 @@ impl Trace {
             for (i, groups) in self.groups.iter().enumerate() {
                 copy(encoder, &self.cells, &self.scratch.sums);
                 for (k, group) in groups.iter().enumerate() {
-                    let timestamp_writes =
-                        timestamps
-                            .as_ref()
-                            .map(|t| wgpu::RenderPassTimestampWrites {
-                                query_set: t.query_set,
-                                beginning_of_pass_write_index: t
-                                    .beginning_of_pass_write_index
-                                    .filter(|_| (i, k) == (0, 0)),
-                                end_of_pass_write_index: t
-                                    .end_of_pass_write_index
-                                    .filter(|_| (i, k) == (last, 1)),
-                            });
+                    let timestamp_writes = timestamps
+                        .as_ref()
+                        .map(|t| wgpu::RenderPassTimestampWrites {
+                            query_set: t.query_set,
+                            beginning_of_pass_write_index: t
+                                .beginning_of_pass_write_index
+                                .filter(|_| (i, k) == (0, 0)),
+                            end_of_pass_write_index: t
+                                .end_of_pass_write_index
+                                .filter(|_| (i, k) == (last, 1)),
+                        })
+                        .filter(|_| (i, k) == (0, 0) || (i, k) == (last, 1));
                     let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                         label: Some(PASS),
                         color_attachments: &[Some(wgpu::RenderPassColorAttachment {
