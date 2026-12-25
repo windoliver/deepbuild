@@ -127,6 +127,16 @@ prints each file's SHA-256. With no `TASTE.json` in this folder, or one made on 
 `{issue: 5989, criterion, verdict: "looks_right" | "looks_wrong", who, when, recordings: {<file>: <sha256>}}`. The turn's
 entries are the ones the logic item `pilot` fires in the scene's own bake: the thrust, both ailerons and the tail's trim.
 
+## Redraft notes
+
+- **A wing's `at`, December 24, 2026.** The refusals' wings, in `ac6` and in `flatWorld`, left out `at`, and one of them was
+  held to be taken at check. The issue makes `at` required: its Fields line gives every field of a wing a default after `=`
+  but `at: local point, m` and `area: m²`, its Scope puts the wing "at a point", and nothing says where a wing with no
+  `at` would sit. Where the design lets a point be left out it says so, as for a thrust's `at`, "its centre of mass unless
+  written". Each of those wings now writes `at`, the body's centre, in two numbers in the 2D world as its poses are, so the
+  only fault in a refused world is the one it plants. No expected value, path or name changed, and every other wing
+  here already wrote both fields. `BASE-FAILURE.txt` was taken before this, so the wings it quotes have no `at`.
+
 ## Run them
 
 ```sh

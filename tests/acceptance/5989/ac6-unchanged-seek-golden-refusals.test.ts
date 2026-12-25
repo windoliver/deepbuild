@@ -77,7 +77,7 @@ describe(`${ID} unchanged step hashes, the takeoff's seeks and golden, and the r
   }, CONTAINER_TIMEOUT);
 
   it(`${ID} a wing on a static, kinematic or character body, on two bodies or in a 2D world, lift on a body without fly and a deflect past deflect_max are each refused at check, naming the field`, () => {
-    const wing = (bodies: string[], fields: JsonObject = {}): JsonObject => benchWorld({ forces: { [WING]: wingOn(bodies, { area: 1, ...fields }) } });
+    const wing = (bodies: string[], fields: JsonObject = {}): JsonObject => benchWorld({ forces: { [WING]: wingOn(bodies, { at: [0, 0, 0], area: 1, ...fields }) } });
     const rise: JsonObject = { rise: { kind: 'lift', targets: [WALKER] } };
     const taken: [string, JsonObject][] = [
       ['a wing on a dynamic body, its deflect at deflect_max', wing([CRATE], { deflect: 12, deflect_max: 12 })],

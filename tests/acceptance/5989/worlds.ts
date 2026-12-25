@@ -187,7 +187,7 @@ export function flatWorld(withWing: boolean): JsonObject {
     contact_materials: material(0.5),
     shapes: { disc: { kind: 'circle', radius: 0.25 } },
     bodies: { [DISC]: { kind: 'dynamic', shapes: use('disc'), pose: { pos: [0, 2] } } },
-    ...(withWing ? { forces: { [WING]: wingOn([DISC], { area: 1 }) } } : {}),
+    ...(withWing ? { forces: { [WING]: wingOn([DISC], { at: [0, 0], area: 1 }) } } : {}),
   };
 }
 
