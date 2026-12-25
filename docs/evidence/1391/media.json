@@ -42,6 +42,12 @@
     "commit": "50407e0c2fe0db644aa00c9e85901de000820098"
   },
   {
+    "name": "gallery-before-after.png",
+    "bytes": 727158,
+    "sha256": "b462626f0e404b733ee1048f5ede6ddb3b0af4c274777c88f2932c8d7d5701c2",
+    "commit": "7d81f668a4cd7ff95fbebfcbe927d9be5c6dd928"
+  },
+  {
     "name": "lamps-512-before-after.png",
     "bytes": 468195,
     "sha256": "d4196d0bb29727de387d8f7c69d6f5f88441043208d9244399d83c5a32959e18",
