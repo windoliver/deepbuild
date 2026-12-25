@@ -271,6 +271,22 @@ pub fn supported(device: &Device) -> bool {
         .contains(wgpu::Features::EXPERIMENTAL_RAY_QUERY)
 }
 
+pub(crate) struct Readers<'a>(pub(crate) &'a Device);
+
+impl Readers<'_> {
+    pub(crate) fn of<const N: usize>(
+        &self,
+        entries: [wgpu::BindGroupLayoutEntry; N],
+    ) -> [wgpu::BindGroupLayoutEntry; N] {
+        let compute = wgpu::ShaderStages::COMPUTE;
+        let traces = supported(self.0);
+        entries.map(|mut entry| {
+            entry.visibility |= if traces { compute } else { entry.visibility };
+            entry
+        })
+    }
+}
+
 pub fn allowed(device: &Device) -> bool {
     device.rays && supported(device)
 }

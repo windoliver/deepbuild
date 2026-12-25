@@ -1553,14 +1553,9 @@ impl Renderer {
         let uniform = |binding, visibility| {
             buffer_entry(binding, visibility, wgpu::BufferBindingType::Uniform)
         };
-        let by_rays = if rays::supported(device) {
-            wgpu::ShaderStages::COMPUTE
-        } else {
-            wgpu::ShaderStages::empty()
-        };
         let frame_layout = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("scene3d frame"),
-            entries: &[uniform(0, wgpu::ShaderStages::VERTEX_FRAGMENT | by_rays)],
+            entries: &rays::Readers(device).of([uniform(0, wgpu::ShaderStages::VERTEX_FRAGMENT)]),
         });
         let mask_layout = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("scene3d label"),
@@ -1634,7 +1629,7 @@ impl Renderer {
         let draw_layout = layout(&[Some(&frame_layout)]);
         let lights_layout = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("scene3d lights"),
-            entries: &[
+            entries: &rays::Readers(device).of([
                 uniform(0, wgpu::ShaderStages::FRAGMENT),
                 uniform(1, wgpu::ShaderStages::FRAGMENT),
                 wgpu::BindGroupLayoutEntry {
@@ -1740,11 +1735,7 @@ impl Renderer {
                     count: None,
                 },
                 uniform(24, wgpu::ShaderStages::FRAGMENT),
-            ]
-            .map(|entry| wgpu::BindGroupLayoutEntry {
-                visibility: entry.visibility | by_rays,
-                ..entry
-            }),
+            ]),
         });
         let oit = oit::Oit::new(d);
         let glass_stub = texture2d(
