@@ -52,5 +52,11 @@
     "bytes": 9318967,
     "sha256": "96f12c5cc4b3354efce7f31ffca223b4e98bf4f9484d2a4a218bbfe376f07f11",
     "commit": "0cbc25a1aa90807e0cec1f099ad19ce067b04220"
+  },
+  {
+    "name": "turn-web.png",
+    "bytes": 341900,
+    "sha256": "98e8f91e2b4aa3b8af3bc5a56db6f0d890870b70cce6dd6deeba54204f62ab23",
+    "commit": "363b6bfadb4fa64ef7adf7c1c648ac6d97bb222d"
   }
 ]
