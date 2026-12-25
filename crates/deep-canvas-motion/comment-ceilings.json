@@ -43,7 +43,7 @@
   "crates/deep-canvas-motion/src/shots.rs": 119,
   "crates/deep-canvas-motion/src/shots/kinds.rs": 49,
   "crates/deep-canvas-motion/src/shots/pose_fields.rs": 46,
-  "crates/deep-canvas-motion/src/shutter.rs": 12,
+  "crates/deep-canvas-motion/src/shutter.rs": 11,
   "crates/deep-canvas-motion/src/spring.rs": 21,
   "crates/deep-canvas-motion/src/tempo.rs": 42,
   "crates/deep-canvas-motion/src/trail.rs": 74,

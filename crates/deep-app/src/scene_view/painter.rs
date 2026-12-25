@@ -207,7 +207,7 @@ fn picture(
 fn draw_pictures(
     renderer: &mut deep_marks_raster::Renderer,
     pictures: &mut std::collections::BTreeMap<String, Arc<Texels>>,
-    held: &Held,
+    look: &Dressed,
     scene: &mut Scene,
     evidence: &std::path::Path,
 ) -> Result<(), Reason> {
@@ -216,7 +216,7 @@ fn draw_pictures(
     pictures.retain(|k, _| keys.contains(&k));
     for p in &scene.pictures {
         if !pictures.contains_key(&p.key) {
-            let drawn = picture(renderer, sealed, &held.look, p, evidence)?;
+            let drawn = picture(renderer, sealed, look, p, evidence)?;
             pictures.insert(p.key.clone(), Arc::new(drawn));
         }
         (scene.texels).insert(p.key.clone(), pictures[&p.key].clone());
@@ -391,6 +391,7 @@ fn draw_items(
         &shown["assemblies"],
         &shown["controls"],
         size,
+        look.look.digest,
     )
         .hash(&mut hasher);
     for (shift, part) in laid {
@@ -467,7 +468,7 @@ impl Painter {
             pictures,
             items,
         } = self;
-        let look = held.drawn_in(OVERLAYS_IN_CLEAN);
+        let look = held.drawn_in(&held.look, OVERLAYS_IN_CLEAN);
         let look = &*look;
         let Held {
             program,
@@ -480,13 +481,13 @@ impl Painter {
         let laid = laid(parts, scene);
         let over = (laid.as_slice(), placed);
         if flat.is_none() || scene.pictures.is_empty() {
-            draw_pictures(drawer, pictures, held, scene, evidence)?;
+            draw_pictures(drawer, pictures, held.worn(at.0).0, scene, evidence)?;
             return draw_items(page, renderer, items, shown, over, at, evidence);
         }
         std::thread::scope(|threads| {
             let drawn =
                 threads.spawn(move || draw_items(page, renderer, items, shown, over, at, evidence));
-            let pictured = draw_pictures(drawer, pictures, held, scene, evidence);
+            let pictured = draw_pictures(drawer, pictures, held.worn(at.0).0, scene, evidence);
             let drawn = drawn
                 .join()
                 .unwrap_or_else(|_| Err("the 2D items' drawing stopped".into()));
@@ -504,7 +505,7 @@ impl Painter {
     ) -> Result<Option<Arc<RenderImage>>, Reason> {
         let mut state = held.program.state();
         held.program.evaluate(t, Validity::Full, &mut state);
-        let look = held.drawn_in(OVERLAYS_IN_CLEAN);
+        let look = held.drawn_in(&held.look, OVERLAYS_IN_CLEAN);
         let shown = (
             &held.items,
             &held.program,

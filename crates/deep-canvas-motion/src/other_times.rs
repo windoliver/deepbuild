@@ -12,6 +12,7 @@ use crate::eval::{evaluated, Counts, Validity};
 use crate::held::{self, Echo, Turns};
 use crate::kept::Evaluation;
 use crate::program::{Program, State};
+use crate::shots::keep_poses;
 use crate::trail::{self, Placed};
 use crate::wire;
 
@@ -253,8 +254,9 @@ pub(crate) fn edits_of(
 pub(crate) fn shown(
     doc: &Map<String, Value>,
     (program, state): (&Program, &State),
-    items: Map<String, Value>,
+    mut items: Map<String, Value>,
 ) -> Map<String, Value> {
+    keep_poses(doc, &mut items);
     shown_with(doc, (program, state, &Moments::default()), items)
 }
 

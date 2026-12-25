@@ -820,10 +820,9 @@ impl Hub<'_> {
         let texts = match self.draws_3d(&shown) {
             true => Vec::new(),
             false => {
-                let named = self.look_of(&shown);
-                let look = named.as_ref().unwrap_or(&self.look);
+                let look = self.drawn_in(&shown);
                 let (shown, t) = self.still(&doc, (rev, &shown), None, scrubbed.map(|_| 0));
-                let drawn = self.drawn_in(shown, look, t, Default::default());
+                let drawn = self.flat_drawn(shown, &look, t, Default::default());
                 drawn.map_or_else(
                     |_| Vec::new(),
                     |d| select::texts(&d.frame, &mut deep_text::Shaper::new()),
@@ -973,7 +972,7 @@ impl Hub<'_> {
         let own = self.own_look(&doc, BACK_IN_HELD);
         let look = own.as_ref().map_or(&self.look, |(look, _)| look);
         let drawn = self
-            .drawn_in(doc, look, t, videos)
+            .flat_drawn(doc, look, t, videos)
             .map_err(|u| json!({"code": u.code, "path": u.path}))?;
         let size = size.unwrap_or_else(|| crate::snapshot::px(drawn.frame.size));
         let ground = look.light.get("ground").copied().unwrap_or([255; 3]);

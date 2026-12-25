@@ -316,7 +316,7 @@ impl Hub<'_> {
         look: &Look,
     ) -> Option<Drawn> {
         let (shown, at) = self.still(doc, (revision.rev, &*revision.doc), slots, None);
-        self.drawn_in(shown, look, at, Default::default()).ok()
+        self.flat_drawn(shown, look, at, Default::default()).ok()
     }
 
     pub(crate) fn placed_where_pictured(&self, doc: &str, held: &mut Map<String, Value>) {

@@ -89,6 +89,7 @@ pub(crate) fn sides(program: &Program, doc: &Value, t: i64, reduced: bool) -> Op
     let (plan, cam) = plan_of(program, doc)?;
     let mut state = program.state();
     program.evaluate(t, Validity::Full, &mut state);
+    let t = program.shot_position(t);
     let keyed = |c: usize| plan.keyed_pose(c, program, &state);
     let at = at(reduced, &keyed);
     let look = |i: Option<usize>| i.and_then(|i| plan.shots[i].look.clone());
@@ -392,11 +393,12 @@ pub(crate) fn block(
         .and_then(|c| plan.camera(c));
     let mut cameras = Map::new();
     let mut dissolve = Value::Null;
+    let position = program.shot_position(t);
     for (c, camera) in plan.cameras.iter().enumerate() {
-        if camera.own.is_none() && plan.shot_at(c, t).is_none() {
+        if camera.own.is_none() && plan.shot_at(c, position).is_none() {
             continue;
         }
-        let shown = plan.shown(c, t, &at);
+        let shown = plan.shown(c, position, &at);
         // #504: a stage's shot names itself as a timeline shot does.
         let staged = shown
             .stage

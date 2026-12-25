@@ -265,14 +265,14 @@ fn froxel_seen(k: u32, p: vec3<f32>, pa: vec3<f32>, pb: vec3<f32>) -> f32 {
         }
         let d = dot(p - lights.view.xyz, lights.forward.xyz);
         for (var i = 0u; i < lights.count.w; i++) {
-            if d <= lights.splits[i] {
+            if cascade_holds(i, d, p) {
                 let t = cascade_tap(i, p);
-                if !inside_map(t) {
+                if !inside_cascade(t) {
                     return 1.0;
                 }
                 let size = f32(textureDimensions(shadow_map).x);
                 let held = froxel_held(shadow_map, t.uv, size, vec2<i32>(0), i32(i)) + SUN_BIAS_STEPS * SHADOW_STEP;
-                return froxel_share(held, cascade_tap(i, pa).z, cascade_tap(i, pb).z);
+                return froxel_share(held, min(cascade_tap(i, pa).z, 1.0), min(cascade_tap(i, pb).z, 1.0));
             }
         }
         return 1.0;

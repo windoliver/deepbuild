@@ -89,7 +89,7 @@ impl Hub<'_> {
             let (size, opaque) = (shard.size, shard.opaque);
             let (mut at, mut prepared) = (Instant::now(), self.preparing());
             let drawn = if exposes {
-                self.exposed_frame(&mut sched, &mut session, doc, t, size, opaque)
+                self.export_frame(&mut sched, &mut session, doc, t, size, opaque)
             } else {
                 // Planted: the frame is first read with the record as the last drawn frame read
                 // it, so no reading or status binding that changed since tells it apart.

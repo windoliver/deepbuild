@@ -1137,7 +1137,7 @@ impl Hub<'_> {
                 true => self.items2d(shown, show.t),
                 false => {
                     let shown = Arc::clone(shown);
-                    (self.drawn_in(shown, &self.look, show.t, videos)).map(Some)
+                    (self.flat_drawn(shown, &self.look, show.t, videos)).map(Some)
                 }
             };
             match flat {

@@ -656,7 +656,7 @@ fn filled(
         cast_only: false,
         receiver_sets: 0,
         caster_sets: 0,
-        inset: 0.0,
+        inset: Default::default(),
         cast_shadow: casts(item, &None),
         receive_shadow: shadows(item, "receive_shadow"),
         material: None,

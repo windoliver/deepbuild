@@ -12,8 +12,9 @@ use deep_canvas::document::{elements_in, Issue};
 use deep_canvas::gauge::{Gauge, Kept, Place};
 use deep_canvas_effects::interp::Image;
 use deep_canvas_effects::transition::{self, Pass};
+use deep_canvas_motion::looks::Timeline;
 use deep_canvas_motion::program::Program;
-use deep_canvas_motion::shots::{self, Align, Kind};
+use deep_canvas_motion::shots::{self, Align, Kind, Transition};
 use serde_json::{json, Value};
 
 use crate::snapshot::Unfit;
@@ -111,10 +112,30 @@ pub(crate) fn placed(program: Arc<Program>, doc: &Value) -> Arc<Program> {
     let Some(plan) = program.shots.as_deref() else {
         return program;
     };
-    let rate = plan.frame_rate;
+    let moves = reveals(&plan.transitions, plan.frame_rate, doc);
+    if moves.is_empty() {
+        return program;
+    }
+    let mut program = (*program).clone();
+    if let Some(plan) = program.shots.as_mut() {
+        let plan = Arc::make_mut(plan);
+        for (i, at) in moves {
+            shots::placed(&mut plan.transitions[i], at);
+        }
+    }
+    Arc::new(program)
+}
+
+pub(crate) fn place(looks: &mut Timeline, doc: &Value) {
+    for (i, at) in reveals(looks.windows(), looks.rate(), doc) {
+        looks.place(i, at);
+    }
+}
+
+fn reveals(windows: &[Transition], rate: (u32, u32), doc: &Value) -> Vec<(usize, i64)> {
     let mut moves = Vec::new();
     measured(Kept::turn);
-    for (i, tr) in plan.transitions.iter().enumerate() {
+    for (i, tr) in windows.iter().enumerate() {
         let (Kind::Operator(o), Align::Reveal) = (&tr.kind, tr.align) else {
             continue;
         };
@@ -144,21 +165,9 @@ pub(crate) fn placed(program: Arc<Program>, doc: &Value) -> Arc<Program> {
                 v
             }
         };
-        if let Some(at) = offset {
-            moves.push((i, at));
-        }
+        moves.extend(offset.map(|at| (i, at)));
     }
-    if moves.is_empty() {
-        return program;
-    }
-    let mut program = (*program).clone();
-    if let Some(plan) = program.shots.as_mut() {
-        let plan = Arc::make_mut(plan);
-        for (i, at) in moves {
-            shots::placed(&mut plan.transitions[i], at);
-        }
-    }
-    Arc::new(program)
+    moves
 }
 
 /// The pass of operator transition `id` over two finished sides at progress `p`, as 8-bit RGBA.
@@ -171,22 +180,37 @@ pub(crate) fn draw(
     size: [u16; 2],
     roles: &BTreeMap<String, [f64; 3]>,
 ) -> Result<Vec<u8>, Unfit> {
+    let [a, b] = sides.map(|side| image(side, size.map(u32::from)));
+    pass(doc, id, o, p, [&a, &b], roles).map(|px| rgba(&px))
+}
+
+pub(crate) fn image(rgba: &[u8], [w, h]: [u32; 2]) -> Image {
+    let px = rgba.as_chunks::<4>().0.iter();
+    Image {
+        w,
+        h,
+        px: px.map(|c| c.map(|v| f64::from(v) / 255.0)).collect(),
+    }
+}
+
+pub(crate) fn rgba(px: &[[f64; 4]]) -> Vec<u8> {
+    let codes = |v: &f64| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+    px.iter().flatten().map(codes).collect()
+}
+
+pub(crate) fn pass(
+    doc: &Value,
+    id: &str,
+    o: &shots::Operator,
+    p: f64,
+    [a, b]: [&Image; 2],
+    roles: &BTreeMap<String, [f64; 3]>,
+) -> Result<Vec<[f64; 4]>, Unfit> {
     let pass = pass_of(doc, &o.op, &o.reads).map_err(|r| Unfit {
         code: r.first().map_or("operator_kind_rule", |x| x.2),
         path: format!("transitions/{id}/operator"),
     })?;
-    let (w, h) = (u32::from(size[0]), u32::from(size[1]));
-    let image = |rgba: &[u8]| Image {
-        w,
-        h,
-        px: rgba
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .map(|c| [0, 1, 2, 3].map(|k| f64::from(c[k]) / 255.0))
-            .collect(),
-    };
-    let (a, b) = (image(sides[0]), image(sides[1]));
+    let (w, h) = (a.w, a.h);
     // Rows in bands across the cores; each band is the same function of its rows.
     let bands = std::thread::available_parallelism()
         .map_or(1, |n| n.get())
@@ -197,7 +221,7 @@ pub(crate) fn draw(
         let jobs: Vec<_> = (0..bands)
             .map(|k| {
                 let (from, to) = ((k * per).min(h), ((k + 1) * per).min(h));
-                let (pass, a, b) = (&pass, &a, &b);
+                let pass = &pass;
                 s.spawn(move || pass.rows(a, b, p, roles, [w, h], from..to))
             })
             .collect();
@@ -209,11 +233,5 @@ pub(crate) fn draw(
         code: "operator_compile",
         path: format!("transitions/{id}/operator"),
     })?;
-    let mut out = Vec::with_capacity((w * h * 4) as usize);
-    for px in rows.into_iter().flatten() {
-        for v in px {
-            out.push((v.clamp(0.0, 1.0) * 255.0).round() as u8);
-        }
-    }
-    Ok(out)
+    Ok(rows.into_iter().flatten().collect())
 }

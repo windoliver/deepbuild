@@ -492,7 +492,7 @@ impl Hub<'_> {
                 ));
             }
             let (px, s) = self
-                .export_frame(
+                .export_instant(
                     &mut sched,
                     &mut session,
                     doc,

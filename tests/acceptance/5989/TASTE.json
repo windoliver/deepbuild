@@ -2,13 +2,18 @@
   "issue": 5989,
   "criterion": "#5989.5116394f",
   "verdict": "looks_right",
-  "who": "This session's agent, on the owner's standing delegation of taste criteria (AGENTS.md, Delivery: \"A taste criterion ('Shown to you') is delegated\"); the owner overrules by reopening the issue",
-  "when": "2026-12-25T04:15:45Z",
+  "who": "Claude (claude-opus-5-6), the owner's delegated taste call (AGENTS.md, Delivery: a taste criterion is delegated; the owner overrules by reopening #5989)",
+  "when": "2026-12-25T19:40:00Z",
   "recordings": {
-    "takeoff.apng": "96f12c5cc4b3354efce7f31ffca223b4e98bf4f9484d2a4a218bbfe376f07f11",
-    "banked-turn.apng": "b9b05491fcf6919c0aed379dbb699634ae7ab744ec2ef10f3b83ce47b6b256c9",
-    "character-flight.apng": "b13ac259726c73fe98f6a3e4c2a649b718b36531e0730d9ebd774786e9db3a16"
+    "takeoff.apng": "9a9f7a62bc31393512739b9133ea3abe1c3c2c49edaeb743dc39263c408da700",
+    "banked-turn.apng": "83f33cb99739e50682e34d796459eb298620bb70aa9927a1a6a7119f85a302e7",
+    "character-flight.apng": "c5ce815c9dd0ef3a956efecb3765d41e8f0c815f40a36d1957e767558548dfb1"
   },
-  "note": "Each recording was also shown to an agent that knew nothing of the issue, which named each scene unprompted and called all three right. The first character flight was called wrong and redrafted blind: the person's arm entered the wall and nothing showed why they flew. Known weaknesses, not held against it: in the air the person keeps one standing pose, the pack's flames are plain shapes that light nothing around them, and the ailerons are drawn fixed to the wings.",
-  "maker": {"agent":{"model":null,"session":null}}
+  "note": "Judged again on Dec 25, 2026, because PR #6299 changes how a shadow is looked up (ADR 0161). Against the films approved that morning at most 50, 185 and 116 of a frame's 921,600 pixels differ by more than 4 of 255, on the edges of shadows; shapes and motion are the same. An agent that knew nothing of the issue named all three scenes and called the takeoff and the banked turn right. It called the character's flight wrong for one reason: the shadow on the wall holds an arm straight out at neck height while the person's arms seem to hang. The shadow is right. The person stands with both arms spread, and the film's side view hides the arm on the wall's side; seen from where the sun stands, that arm sticks out at neck height and the far foot sits higher, as in the shadow (docs/evidence/1391/flight-shadow-from-the-sun.png). The approved film has the same shadow, so the call stays. Also there before: slightly toothed edges on the shadows under the window frames, a dashed edge on a door, a thin dark line at the wall's foot where the yard lies 8 mm lower, white paint that turns blue in the shade, and, from the first call, one standing pose in the air, flames that light nothing and ailerons fixed to the wings.",
+  "maker": {
+    "agent": {
+      "model": "claude-opus-5-6",
+      "session": "8299c2fc-36d5-4de1-9aaa-584fe2ea2edf"
+    }
+  }
 }

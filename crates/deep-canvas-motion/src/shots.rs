@@ -1284,10 +1284,11 @@ impl Plan {
             indexed: None,
             keyed: &keyed,
         };
-        let shown = self.shown(cam, state.t, &at);
-        let unshot = shown.shot.is_none() && shown.stage.is_none();
-        let pose = unshot.then(|| keyed(cam)).flatten().unwrap_or(shown.pose);
-        Some([pose.position[0], pose.position[1]])
+        let eye = self
+            .shown(cam, program.shot_position(state.t), &at)
+            .pose
+            .position;
+        Some([eye[0], eye[1]])
     }
 }
 
@@ -1309,6 +1310,7 @@ pub fn spans(doc: &Value) -> Option<Vec<(i64, i64)>> {
     )
 }
 
+pub(crate) use pose_fields::keep_poses;
 pub use pose_fields::{
     camera_at, moves_camera, pose_camera, posed, posed_at, posed_in, posed_with, release_camera,
     shown_at, unposed,

@@ -346,12 +346,15 @@ fn draw_list(
 ) -> (Vec<Draw>, Vec<Instance>) {
     let mut draws = Vec::new();
     let mut instances: Vec<Instance> = Vec::new();
-    for s in scene.drawn_solids() {
+    for (key, s) in scene
+        .keyed_solids()
+        .filter(|(_, s)| scene.camera.draws_solid(s))
+    {
         // #458's planted path: an instancer's elements, `<instancer>#<id>`, are left out.
         if s.alpha <= 0.0 || skip_elements && s.id.contains('#') {
             continue;
         }
-        let (Some(m), Some(at)) = (meshes.peek(&s.shape), motion.solids.get(&s.id)) else {
+        let (Some(m), Some(at)) = (meshes.peek(&s.shape), motion.solids.get(&*key)) else {
             continue;
         };
         let sides = at
@@ -902,12 +905,10 @@ fn still_motion(scene: &Scene) -> deep_canvas_scene3d::scene::Motion {
         open: scene.camera.clone(),
         close: scene.camera.clone(),
         solids: scene
-            .layers
-            .iter()
-            .flat_map(|l| &l.solids)
-            .map(|s| {
+            .keyed_solids()
+            .map(|(key, s)| {
                 (
-                    s.id.clone(),
+                    key.into_owned(),
                     deep_canvas_scene3d::scene::MotionSolid {
                         open: s.model,
                         close: s.model,

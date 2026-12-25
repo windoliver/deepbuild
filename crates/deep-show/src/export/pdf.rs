@@ -373,7 +373,7 @@ impl Hub<'_> {
         for s in &stages {
             let t = clock::index(clock::film_time(s.at, 0, frame), frame) * frame;
             let (rgba, size) = self
-                .export_frame(&mut sched, &mut session, doc, t, job.size, true)
+                .export_instant(&mut sched, &mut session, doc, t, job.size, true)
                 .map_err(|u| json!({"code": u.code, "path": u.path, "marker": s.marker}))?;
             let rgb = rgba
                 .as_chunks::<4>()

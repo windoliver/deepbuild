@@ -7,6 +7,7 @@ use crate::curve::Sample;
 use crate::eval::{Local, Validity};
 use crate::other_times::{shown, turned_away};
 use crate::program::{Program, State, TRANSFORM};
+use crate::shots::keep_poses;
 
 pub struct Frame {
     pub t: i64,
@@ -166,6 +167,7 @@ pub fn written_with(
             item["visible"] = json!(false);
         }
     }
+    keep_poses(doc, &mut items);
     items
 }
 

@@ -31,7 +31,7 @@ impl<'a> Hub<'a> {
         (sched, session)
     }
 
-    pub(crate) fn drawn_in(
+    pub(crate) fn flat_drawn(
         &self,
         shown: Arc<Value>,
         look: &Look,

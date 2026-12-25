@@ -51,6 +51,7 @@ pub(crate) fn hashes(doc: &Value, all: bool) -> Vec<(String, String, String)> {
     let mut named: Vec<&str> = Vec::new();
     texts(&doc["items"], &mut named);
     texts(&doc["look"], &mut named);
+    named.extend(deep_canvas_motion::looks::named(doc).into_keys());
     let used = |name: &str| {
         named.iter().any(|s| {
             s.strip_prefix(name)

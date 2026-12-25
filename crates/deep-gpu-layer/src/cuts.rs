@@ -72,11 +72,11 @@ impl Cuts {
     fn sides_of(&self, doc: &Value, composed: &Value) -> Option<Vec<(String, Value)>> {
         let program = Program::compile(doc.as_object()?).ok()?;
         let plan = program.shots.as_deref()?;
-        let t = self.t;
+        let t = program.shot_position(self.t);
         let blends = |w: &&Transition| !matches!(w.kind, Kind::Cut | Kind::Whip { .. });
         let tr = (plan.transitions.iter()).find(|w| w.start <= t && t < w.end && blends(w))?;
         let mut state = program.state();
-        program.evaluate(t, Validity::Full, &mut state);
+        program.evaluate(self.t, Validity::Full, &mut state);
         let keyed = |c: usize| plan.keyed_pose(c, &program, &state);
         let at = At {
             reduced: false,

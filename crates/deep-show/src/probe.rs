@@ -13,6 +13,7 @@ use deep_canvas_scene3d::scene::Camera;
 use serde_json::{json, Map, Value};
 
 use crate::hub::{Hub, Planted};
+use crate::over3d::Class;
 use crate::refused;
 use crate::scene3d::Targets;
 
@@ -198,7 +199,6 @@ impl Hub<'_> {
             Some(Ok(f)) => Some(f),
             None => None,
         };
-        let look = self.look_of(&doc).unwrap_or_else(|| self.look.clone());
         self.renderer.videos = self.videos_at(&doc, t, true).1;
         match self.items2d(&doc, t) {
             Ok(Some(mut d)) => {
@@ -213,7 +213,7 @@ impl Hub<'_> {
             Ok(None) => {}
             Err(u) => return json!({"code": u.code, "path": u.path}),
         }
-        if let Err(u) = self.overlaid3d(&doc, t, size, &scene, &mut rgba, &look) {
+        if let Err(u) = self.overlaid3d(&doc, t, size, &scene, &mut rgba, Class::Back) {
             return json!({"code": u.code, "path": u.path});
         }
         let light = self.light3d(&doc, t, Some(size));

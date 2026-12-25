@@ -415,7 +415,7 @@ pub fn solid(
         receiver_sets: 0,
         caster_sets: 0,
         cast_only: false,
-        inset: 0.0,
+        inset: Default::default(),
         op: None,
         cut: false,
         per_pixel: false,

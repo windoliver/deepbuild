@@ -1,5 +1,9 @@
 use super::*;
 
+fn bundled() -> Vec<&'static str> {
+    deep_text::FACES.iter().map(|f| f.file).collect()
+}
+
 fn resolve(def: &Value) -> Result<Look, Refusal> {
     super::resolve(def, &bundled())
 }
@@ -109,6 +113,10 @@ fn every_shipped_look_gives_each_token_class_and_diff_mark_a_role_the_guard_hold
         listed.sort_unstable();
         assert_eq!(classes, listed, "{id}");
         assert_eq!(look.dark_type.code, look.light_type.code, "{id}");
+        let unguarded = unguarded(&def, &bundled()).unwrap();
+        let ty = light_type(&def, &bundled()).unwrap();
+        assert_eq!([&ty, &unguarded.light_type], [&look.light_type; 2], "{id}");
+        assert_eq!(unguarded.dark_type, look.dark_type, "{id}");
         for mark in DIFF_MARKS {
             let role = def["diff"][mark].as_str().unwrap_or_default();
             assert!(look.light.contains_key(role), "{id}: diff/{mark} in light");

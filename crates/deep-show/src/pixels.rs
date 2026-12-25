@@ -78,7 +78,9 @@ impl Hub<'_> {
         let size = size.unwrap_or_else(|| {
             crate::snapshot::px([0, 1].map(|i| doc["size"][i].as_f64().unwrap_or(1.0)))
         });
-        let posed = self.posed3d(doc, t, size).0;
+        let own = self.sides3d(doc, t).ok()?.own;
+        let doc = own.as_ref().unwrap_or(doc);
+        let posed = self.posed3d(doc, (t, t), size).0;
         let doc = posed.as_ref().unwrap_or(doc);
         let look = self.look3(doc).ok()?.look;
         let exposure = deep_play::scene::exposed(doc, look).exposure;

@@ -431,7 +431,7 @@ impl Content {
     }
 }
 
-type DrawnAt = ([u32; 2], u32);
+type DrawnAt = ([u32; 2], u32, usize);
 
 pub struct View {
     pub size: [u32; 2],
@@ -648,12 +648,12 @@ impl View {
         independent: bool,
     ) -> Result<(), Value> {
         self.regions = None;
-        let Some(timeline) = crate::regions::Timeline::of(doc, |n| named.get(n).map(|x| &x.json))?
+        let Some(timeline) = crate::regions::timeline_of(doc, |n| named.get(n).map(|x| &x.json))?
         else {
             return Ok(());
         };
         let refused = |r: Refused| crate::refused(r.code, r.path);
-        timeline.check(|t| {
+        crate::regions::check(&timeline, |t| {
             let mut scene =
                 deep_canvas_scene3d::scene::evaluate(doc, t, look, labels).map_err(refused)?;
             let volumes = std::mem::take(&mut scene.volumes);
@@ -764,7 +764,8 @@ impl View {
     /// and emission targets, made after it opened and only while read, as the meter counts them.
     pub fn own_bytes(&mut self, device: &Device, look: &Look3) -> Option<u64> {
         let internal = self.renderer.internal_size(self.size);
-        let drawn = (internal, self.renderer.shadow_scale);
+        let maps = self.renderer.sun_maps();
+        let drawn = (internal, self.renderer.shadow_scale, maps);
         let scene = match self.scene_bytes {
             Some((at, bytes)) if at == drawn => bytes,
             _ => self.measure_scene(device, look),
@@ -1060,6 +1061,7 @@ impl View {
         let (Some(r), Content::Scene(frames)) = (&self.regions, &self.frames) else {
             return Ok(None);
         };
+        let t = r.timeline.position(t);
         let sides = r.timeline.sides(t);
         let scene = frames.scene();
         let seen = crate::regions::Seen::Camera(scene.camera.clone());

@@ -2,24 +2,18 @@
   "issue": 307,
   "criterion": "#307.8092462c",
   "verdict": "looks_right",
-  "who": "the implementing session, on the owner's delegation in AGENTS.md (Delivery: a taste criterion is delegated); the owner overrules by reopening",
+  "who": "Claude, on the owner's delegation (AGENTS.md: a taste criterion is delegated; the owner overrules by reopening)",
   "maker": {
     "agent": {
-      "model": null,
-      "session": null
+      "model": "claude-opus-5-6",
+      "session": "8299c2fc-36d5-4de1-9aaa-584fe2ea2edf"
     }
   },
-  "when": "2026-11-30T20:00:02Z",
-  "maker": {
-    "agent": {
-      "model": null,
-      "session": null
-    }
-  },
+  "when": "2026-12-24T22:40:51Z",
   "screenshots": {
-    "walkers-100000.png": "c8f507038b278304c582fbe2195fb27da5c85ab5330f41da742dbf6b11d71e4b",
+    "walkers-100000.png": "57ed5397b3bf19f42b1ff8ca01e1c3a555c4df751787967d00295bdbfcbd3e35",
     "element-phase-0.5-at-2.25s.png": "2b492f6367d6ae7cdf25e7f8b619add3089f6a0e00405bac80af667f44e0a234",
-    "crowd.apng": "488d41e64fce0a801588a46bf82c6e6de70b7867e4426268edb99a039a19634a"
+    "crowd.apng": "721d5d91e1f3ad6668908f67bc212a547ec0a816355ddfad74b8d59e2efb9c26"
   },
-  "note": "A reading by the session that built the change, not the owner's own look. Element: one orange walker of boxes alone on black, mid-stride, its legs apart at two heights and one arm forward, as frame 12 of the walk reads. Walkers: 100,000 lit walkers on a ground under a day sky at 1920 x 1080; near ones read as figures in differing poses, far ones, drawn by their band's mesh of fewer triangles, as an even texture to the horizon, with no holes and no band of half-drawn walkers. Recording: orange, blue and green walkers in rows down a street; frames 0 and 4 of its 16 show each walker's legs and arms at other places, out of step with its neighbours. Read at full size and in crops of the near and far crowd. The impostor band draws a simplified mesh, as every proxy band does; no baked sprite is drawn."
+  "note": "Called again for PR #6299. In the picture of 100,000 walkers 5 pixels differ from main's drawing, 2 of them by more than 4 of 255 and none by more than 10. The recording is main's file; at most 3 pixels of a frame differ from the approved one, each by 1 of 255. The element is the same file. Nothing differs to the eye. A viewer without captions, though with this project's notes loaded, did not see walkers in the big picture but an endless field of copper-brown posts, like a giant brush. It named posts at the right that stand over flat gray without a shadow, light that stops at the field's front edge, and speckle at the horizon. Main's drawing has the same. What follows is the call of November 30. It stands.\n\nA reading by the session that built the change, not the owner's own look. Element: one orange walker of boxes alone on black, mid-stride, its legs apart at two heights and one arm forward, as frame 12 of the walk reads. Walkers: 100,000 lit walkers on a ground under a day sky at 1920 x 1080; near ones read as figures in differing poses, far ones, drawn by their band's mesh of fewer triangles, as an even texture to the horizon, with no holes and no band of half-drawn walkers. Recording: orange, blue and green walkers in rows down a street; frames 0 and 4 of its 16 show each walker's legs and arms at other places, out of step with its neighbours. Read at full size and in crops of the near and far crowd. The impostor band draws a simplified mesh, as every proxy band does; no baked sprite is drawn."
 }

@@ -147,6 +147,7 @@ pub struct Media {
     /// read none of them.
     pub(crate) readings: Vec<Value>,
     pub(crate) readings_until: Option<i64>,
+    pub(crate) frame: Option<i64>,
     /// #231: whether this process has begun an export: its first one's `wall` counts from the
     /// process's start.
     pub(crate) exported: bool,

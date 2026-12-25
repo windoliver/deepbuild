@@ -18,6 +18,7 @@ use serde_json::{json, Value};
 use super::{temp_of, Job};
 use crate::frames::Painted;
 use crate::hub::Hub;
+use crate::over3d::Class;
 
 mod pdf;
 mod png;
@@ -499,7 +500,8 @@ impl Hub<'_> {
         let cut = cut(painted, &|k| keep.is_some_and(|most| k < most));
         let caption = self.renderer.caption.take();
         let drawn = if keep.is_none() {
-            self.rgba3d(doc, t, &cut, Some(px)).map(|(rgba, _)| rgba)
+            self.rgba3d(doc, t, &cut, Some(px), Class::Export)
+                .map(|(rgba, _)| rgba)
         } else {
             let sides = crate::film::program_of(shot.sched, shot.session)
                 .and_then(|p| crate::film::sides(&p, doc, t, false));
