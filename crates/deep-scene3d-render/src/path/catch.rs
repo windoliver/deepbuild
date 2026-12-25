@@ -137,6 +137,10 @@ impl Caught {
         Ok(())
     }
 
+    pub fn share_behind_items(&self, size: [u32; 2]) -> Vec<f32> {
+        carried(size.map(|s| s as usize), &self.share, &self.seen)
+    }
+
     pub fn shade(&self, light: &mut [[f32; 4]], from: &[f32], to: &[f32]) {
         for (at, l) in light.iter_mut().enumerate() {
             let more = to[at] - from[at];
@@ -150,6 +154,26 @@ impl Caught {
             }
         }
     }
+}
+
+fn carried([w, h]: [usize; 2], share: &[f32], seen: &[f32]) -> Vec<f32> {
+    if w * h == 1 || seen.iter().all(|s| *s >= 1.0) {
+        return share.to_vec();
+    }
+    let half = [w.div_ceil(2), h.div_ceil(2)];
+    let cell = |i: usize| i / w / 2 * half[0] + i % w / 2;
+    let mut sums = vec![[0.0f32; 2]; half[0] * half[1]];
+    for (i, (share, seen)) in share.iter().zip(seen).enumerate() {
+        sums[cell(i)][0] += share * seen;
+        sums[cell(i)][1] += seen;
+    }
+    let mean = |[share, seen]: &[f32; 2]| if *seen > 0.0 { share / seen } else { 0.0 };
+    let means: Vec<f32> = sums.iter().map(mean).collect();
+    let known: Vec<f32> = sums.iter().map(|s| s[1].min(1.0)).collect();
+    let around = carried(half, &means, &known);
+    (share.iter().zip(seen).enumerate())
+        .map(|(i, (share, seen))| share * seen + around[cell(i)] * (1.0 - seen))
+        .collect()
 }
 
 impl Traced {

@@ -5,7 +5,7 @@ use std::process::{Command, Stdio};
 
 use serde_json::{json, Value};
 
-const SIDE: usize = 64;
+const SIDE: usize = 96;
 
 type Picture = Vec<[f32; 4]>;
 
@@ -46,16 +46,16 @@ fn film(catches: &str, sky_shown: bool, ball: bool) -> Value {
     })
 }
 
-fn finals(test: &str, films: &[Value]) -> Vec<Picture> {
+fn finals(test: &str, films: &[(Value, Value)]) -> Vec<Picture> {
     let dir = std::env::temp_dir().join(format!("deep-2774-{test}-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("the test's folder");
     let calls: Vec<Value> = (films.iter().enumerate())
-        .map(|(k, film)| {
-            let path = dir.join(format!("doc-{k}.json"));
-            std::fs::write(&path, film.to_string()).expect("the document is written");
-            json!({"call": "view3d", "class": "export", "doc": path, "size": [SIDE, SIDE], "fps": 30, "from": 0, "frames": 1,
+        .map(|(k, (film, path))| {
+            let doc = dir.join(format!("doc-{k}.json"));
+            std::fs::write(&doc, film.to_string()).expect("the document is written");
+            json!({"call": "view3d", "class": "export", "doc": doc, "size": [SIDE, SIDE], "fps": 30, "from": 0, "frames": 1,
                    "look": {"roles": {"ground": "#d9dde3"}}, "capture": "every", "targets": ["linear"], "receipt": true,
-                   "export": {"frames": "path_traced", "path": {"samples": 64, "denoise": "none"}, "match": {"iou": 0, "exposure": 100}}})
+                   "export": {"frames": "path_traced", "path": path, "match": {"iou": 0, "exposure": 100}}})
         })
         .collect();
     let mut child = Command::new(env!("CARGO_BIN_EXE_deep-gpu"))
@@ -83,14 +83,18 @@ fn finals(test: &str, films: &[Value]) -> Vec<Picture> {
     pictures
 }
 
+fn raw(samples: u32) -> Value {
+    json!({"samples": samples, "denoise": "none"})
+}
+
 #[test]
 fn a_catcher_dims_the_sky_seen_through_it_by_the_share_its_shadow_takes() {
     let [bare, sky, both] = finals(
         "sky",
         &[
-            film("shadow_and_ao", false, true),
-            film("none", true, true),
-            film("shadow_and_ao", true, true),
+            (film("shadow_and_ao", false, true), raw(64)),
+            (film("none", true, true), raw(64)),
+            (film("shadow_and_ao", true, true), raw(64)),
         ],
     )
     .try_into()
@@ -119,8 +123,46 @@ fn a_catcher_dims_the_sky_seen_through_it_by_the_share_its_shadow_takes() {
 
 #[test]
 fn a_catcher_with_nothing_on_it_leaves_a_final_empty() {
-    let [bare] = finals("bare", &[film("shadow_and_ao", false, false)])
+    let [bare] = finals("bare", &[(film("shadow_and_ao", false, false), raw(64))])
         .try_into()
         .expect("a final");
     assert!(bare.iter().all(|p| *p == [0.0; 4]), "an open catcher drew");
+}
+
+#[test]
+fn a_cleaned_shadow_keeps_its_share_beside_the_item_that_throws_it() {
+    let ball = film("shadow_and_ao", false, true);
+    let [traced, cleaned] = finals(
+        "beside",
+        &[
+            (ball.clone(), raw(1024)),
+            (ball, json!({"samples": 128, "denoise": "oidn"})),
+        ],
+    )
+    .try_into()
+    .expect("two finals");
+    let on_the_catcher = |p: &[f32; 4]| p[..3] == [0.0; 3];
+    let mut beside = 0;
+    let mut most = (0.0f32, 0, 0);
+    for y in 2..SIDE - 2 {
+        for x in 2..SIDE - 2 {
+            let at = y * SIDE + x;
+            let near =
+                (0..25).any(|k| !on_the_catcher(&traced[at + k / 5 * SIDE + k % 5 - 2 * SIDE - 2]));
+            if !near || !on_the_catcher(&traced[at]) {
+                continue;
+            }
+            beside += 1;
+            let off = (cleaned[at][3] - traced[at][3]).abs();
+            most = if off > most.0 { (off, x, y) } else { most };
+        }
+    }
+    assert!(beside > 50, "only {beside} pixels beside the ball");
+    assert!(
+        most.0 < 0.03,
+        "the cleaned share is {} off beside the ball, at {}, {}",
+        most.0,
+        most.1,
+        most.2
+    );
 }

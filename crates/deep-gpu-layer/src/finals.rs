@@ -278,15 +278,10 @@ fn denoised(
     o: &Oidn,
     size: [u32; 2],
     color: &[[f32; 4]],
-    albedo: &[[f32; 3]],
-    normal: &[[f32; 3]],
+    guides: Option<[&[[f32; 3]]; 2]>,
 ) -> Result<Vec<[f32; 3]>, String> {
     let (w, h) = (size[0] as usize, size[1] as usize);
     let mut color: Vec<[f32; 3]> = color.iter().map(|c| [c[0], c[1], c[2]]).collect();
-    let mut albedo = albedo.to_vec();
-    let mut normal = normal.to_vec();
-    let mut clean_albedo = vec![[0.0f32; 3]; w * h];
-    let mut clean_normal = vec![[0.0f32; 3]; w * h];
     let mut output = vec![[0.0f32; 3]; w * h];
     unsafe {
         let device = (o.new_device)(1);
@@ -306,29 +301,36 @@ fn denoised(
             (o.execute)(filter);
             (o.release_filter)(filter);
         };
-        run(
-            &[
-                (c"albedo", albedo.as_mut_ptr()),
-                (c"output", clean_albedo.as_mut_ptr()),
-            ],
-            &[],
-        );
-        run(
-            &[
-                (c"normal", normal.as_mut_ptr()),
-                (c"output", clean_normal.as_mut_ptr()),
-            ],
-            &[],
-        );
-        run(
-            &[
-                (c"color", color.as_mut_ptr()),
-                (c"albedo", clean_albedo.as_mut_ptr()),
-                (c"normal", clean_normal.as_mut_ptr()),
-                (c"output", output.as_mut_ptr()),
-            ],
-            &[c"hdr", c"cleanAux"],
-        );
+        let light = (c"color", color.as_mut_ptr());
+        let cleaned = (c"output", output.as_mut_ptr());
+        if let Some(guides) = guides {
+            let [mut albedo, mut normal] = guides.map(|g| (g.to_vec(), vec![[0.0f32; 3]; w * h]));
+            run(
+                &[
+                    (c"albedo", albedo.0.as_mut_ptr()),
+                    (c"output", albedo.1.as_mut_ptr()),
+                ],
+                &[],
+            );
+            run(
+                &[
+                    (c"normal", normal.0.as_mut_ptr()),
+                    (c"output", normal.1.as_mut_ptr()),
+                ],
+                &[],
+            );
+            run(
+                &[
+                    light,
+                    (c"albedo", albedo.1.as_mut_ptr()),
+                    (c"normal", normal.1.as_mut_ptr()),
+                    cleaned,
+                ],
+                &[c"hdr", c"cleanAux"],
+            );
+        } else {
+            run(&[light, cleaned], &[]);
+        }
         let mut said: *const c_char = std::ptr::null();
         let error = (o.device_error)(device, &mut said);
         (o.release_device)(device);
@@ -345,9 +347,9 @@ fn denoised(
 }
 
 fn clean_shadow(o: &Oidn, size: [u32; 2], caught: &Caught) -> Result<Vec<f32>, String> {
-    let shadow: Vec<[f32; 4]> = caught.share.iter().map(|s| [*s, *s, *s, 1.0]).collect();
-    let seen: Vec<[f32; 3]> = caught.seen.iter().map(|s| [*s; 3]).collect();
-    let clean = denoised(o, size, &shadow, &seen, &vec![[0.0; 3]; seen.len()])?;
+    let share = caught.share_behind_items(size);
+    let shadow: Vec<[f32; 4]> = share.iter().map(|s| [*s, *s, *s, 1.0]).collect();
+    let clean = denoised(o, size, &shadow, None)?;
     Ok(clean.iter().map(|c| c[1].clamp(0.0, 1.0)).collect())
 }
 
@@ -377,7 +379,7 @@ fn finisher(denoise: bool, app: Option<Planted>) -> Finish {
                 }
                 *kept = Some(t.color.clone());
             }
-            let clean = denoised(oidn()?, t.size, &input, &t.albedo, &t.normal)?;
+            let clean = denoised(oidn()?, t.size, &input, Some([&t.albedo, &t.normal]))?;
             for ((l, c), a) in light.iter_mut().zip(&clean).zip(&t.albedo) {
                 for k in 0..3 {
                     l[k] = if albedo_again { c[k] * a[k] } else { c[k] };
