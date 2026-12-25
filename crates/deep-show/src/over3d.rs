@@ -15,8 +15,15 @@ use deep_canvas_scene3d::scene::Scene;
 use serde_json::{json, Map, Value};
 use vello_cpu::kurbo::Affine;
 
+use crate::film_operator;
 use crate::hub::Hub;
+use crate::scene3d::{Frame3d, Layers};
 use crate::snapshot::{self, Drawn, Unfit};
+use exposed::Sides;
+
+pub(crate) use exposed::{in_look, Class};
+
+mod exposed;
 
 pub(crate) fn inset_refusals(doc: &Value) -> Vec<deep_canvas::document::Issue> {
     let text = |v: &Value, k: &str| v[k].as_str().unwrap_or_default().to_string();
@@ -108,10 +115,11 @@ fn edged(doc: &Value, t: i64, size: [u16; 2]) -> Result<Option<Value>, Unfit> {
 impl Hub<'_> {
     /// Each picture `scene` draws (an inset's, or a module's mark's, #2450), rastered into its
     /// texels under its key and kept by key between frames.
-    pub(crate) fn paint_pictures(&mut self, scene: &mut Scene) -> Result<(), Unfit> {
+    pub(crate) fn paint_pictures(&mut self, doc: &Value, scene: &mut Scene) -> Result<(), Unfit> {
         let record = self.record();
         let keys: Vec<String> = scene.pictures.iter().map(|p| p.key.clone()).collect();
         self.inset_pictures.retain(|k, _| keys.contains(k));
+        let mut look = None;
         for p in &scene.pictures {
             if !self.inset_pictures.contains_key(&p.key) {
                 // #2450: a pictured module's item draws as the core kind its module registered, a
@@ -130,13 +138,12 @@ impl Hub<'_> {
                     }
                 }
                 let map = form.as_object().cloned().unwrap_or_default();
-                let unmapped = deep_canvas_marks::look::Look {
+                let look = look.get_or_insert_with(|| deep_canvas_marks::look::Look {
                     status: None,
-                    ..self.look.clone()
-                };
-                let drawn =
-                    self.renderer
-                        .prepare(&map, 0, &unmapped, &record, &self.scenario.evidence)?;
+                    ..self.drawn_in(doc)
+                });
+                let evidence = &self.scenario.evidence;
+                let drawn = self.renderer.prepare(&map, 0, look, &record, evidence)?;
                 let px = p.size.map(|v| v.min(u32::from(u16::MAX)) as u16);
                 let mut rgba = self.renderer.raster(&drawn, px, None);
                 deep_canvas_scene3d::inset::bleed(&mut rgba, p.size);
@@ -162,6 +169,7 @@ impl Hub<'_> {
         doc: &Value,
         t: i64,
         size: [u16; 2],
+        class: Class,
     ) -> Result<(Vec<u8>, Scene), Unfit> {
         // Insets and view overlays the check refuses draw nothing (#506), as in view3d.
         if let Some(issue) = deep_canvas_scene3d::inset::refusals(doc).into_iter().next() {
@@ -170,9 +178,28 @@ impl Hub<'_> {
                 path: issue["path"].as_str().unwrap_or("items").to_string(),
             });
         }
-        let (posed, held) = self.posed3d(doc, t, size);
-        let doc = posed.as_ref().unwrap_or(doc);
-        let frame = self.evaluate3d_held(doc, t, size, held)?;
+        let Sides { own, next } = self.sides3d(doc, t)?;
+        let next = match &next {
+            Some((next, window)) => Some((self.side3d(next, t, size, class)?.0, window)),
+            None => None,
+        };
+        let (rgba, scene) = self.side3d(own.as_ref().unwrap_or(doc), t, size, class)?;
+        let Some((next, window)) = next else {
+            return Ok((rgba, scene));
+        };
+        let sides = [rgba, next].map(|side| film_operator::image(&side, size.map(u32::from)));
+        let mixed = self.mixed(doc, window, [&sides[0], &sides[1]])?;
+        Ok((film_operator::rgba(&mixed), scene))
+    }
+
+    fn side3d(
+        &mut self,
+        doc: &Value,
+        t: i64,
+        size: [u16; 2],
+        class: Class,
+    ) -> Result<(Vec<u8>, Scene), Unfit> {
+        let frame = self.staged3d(doc, t, size, class)?;
         let rgba = self
             .gpu3()
             .and_then(|g| g.draw(&frame))
@@ -188,27 +215,34 @@ impl Hub<'_> {
         doc: &Value,
         t: i64,
         size: [u16; 2],
-    ) -> Result<crate::scene3d::Layers, Unfit> {
+    ) -> Result<(Layers, Frame3d), Unfit> {
         let edged = edged(doc, t, size)?;
         let doc = edged.as_ref().unwrap_or(doc);
-        let posed = crate::film::posed(doc, t);
-        let doc = posed.as_ref().unwrap_or(doc);
+        let Sides { own, next } = self.sides3d(doc, t)?;
         self.raising_on_export(|hub| {
-            let frame = hub.evaluate3d(doc, t, size)?;
-            #[allow(unused_mut)]
-            let mut layers = hub
-                .gpu3()
-                .and_then(|g| g.draw_layers(frame))
-                .ok_or_else(|| Unfit {
+            let mut side = |doc: &Value| -> Result<(Layers, Frame3d), Unfit> {
+                let mut frame = hub.staged3d(doc, t, size, Class::Export)?;
+                let layers = hub.gpu3().and_then(|g| g.draw_layers(&mut frame));
+                let layers = layers.ok_or_else(|| Unfit {
                     code: "gpu_unavailable",
                     path: String::new(),
                 })?;
+                Ok((layers, frame))
+            };
+            let next = match &next {
+                Some((next, window)) => Some((side(next)?.0, window)),
+                None => None,
+            };
+            let (mut layers, frame) = side(own.as_ref().unwrap_or(doc))?;
+            if let Some((next, window)) = next {
+                layers = hub.mixed_layers(doc, window, [layers, next])?;
+            }
             #[cfg(feature = "test-export-guards")]
             if hub.faults(doc, t, "layers") {
                 crate::export::test_guards::magenta(&mut layers.toned);
                 crate::export::test_guards::linear_magenta(&mut layers.color);
             }
-            Ok(layers)
+            Ok((layers, frame))
         })
     }
 
@@ -284,6 +318,7 @@ impl Hub<'_> {
                 .into_iter()
                 .next()
                 .is_some()
+            || self.exposes3d(doc, t)?
         {
             return Ok(None);
         }
@@ -342,7 +377,7 @@ impl Hub<'_> {
         use crate::scene3d::{Shown, AS_BOXES, BEFORE_CUTAWAY};
         let edged = edged(doc, t, size)?;
         let doc = edged.as_ref().unwrap_or(doc);
-        let (rgba, scene) = self.raising(|hub| hub.painted3d(doc, t, size))?;
+        let (rgba, scene) = self.raising(|hub| hub.painted3d(doc, t, size, Class::Back))?;
         self.keep_settled(doc);
         let plant = self.scenario.module_planted.clone();
         let plant = plant.as_deref();
@@ -405,10 +440,11 @@ impl Hub<'_> {
         t: i64,
         size: [u16; 2],
         drawing: Option<&crate::frames::Painted>,
+        class: Class,
     ) -> Result<Vec<u8>, Unfit> {
         self.raising(|hub| {
             #[allow(unused_mut)]
-            let mut rgba = hub.framed3d(doc, t, size, drawing)?;
+            let mut rgba = hub.framed3d(doc, t, size, drawing, class)?;
             #[cfg(feature = "test-export-guards")]
             if hub.faults(doc, t, "bytes") {
                 crate::export::test_guards::magenta(&mut rgba);
@@ -423,12 +459,13 @@ impl Hub<'_> {
         t: i64,
         size: [u16; 2],
         drawing: Option<&crate::frames::Painted>,
+        class: Class,
     ) -> Result<Vec<u8>, Unfit> {
         let edged = edged(doc, t, size)?;
         let doc = edged.as_ref().unwrap_or(doc);
         let disclosed = self.disclosed(doc, t, size)?;
         let doc = disclosed.as_ref().map_or(doc, |(d, _)| d);
-        let (mut rgba, scene) = self.painted3d(doc, t, size)?;
+        let (mut rgba, scene) = self.painted3d(doc, t, size, class)?;
         let shown = crate::shared::drawable(doc);
         let overlays = deep_canvas_scene3d::views::framed(doc);
         let inside: BTreeSet<String> = overlays
@@ -445,9 +482,9 @@ impl Hub<'_> {
             None => {
                 let part = deep_canvas_marks::scene::items_2d(&shown, |id| !inside.contains(id));
                 let map: &Map<String, Value> = part.as_object().expect("a document is an object");
+                let look = self.drawn_in(doc);
                 let evidence = &self.scenario.evidence;
-                self.renderer
-                    .prepare(map, t, &self.look, &record, evidence)?
+                self.renderer.prepare(map, t, &look, &record, evidence)?
             }
         };
         base.view = None;
@@ -459,8 +496,7 @@ impl Hub<'_> {
         if !clear {
             snapshot::over(&mut rgba, &self.renderer.raster(&base, size, None));
         }
-        let look = self.look.clone();
-        self.overlaid3d(doc, t, size, &scene, &mut rgba, &look)?;
+        self.overlaid3d(doc, t, size, &scene, &mut rgba, class)?;
         Ok(rgba)
     }
 
@@ -474,8 +510,7 @@ impl Hub<'_> {
         let Some((doc, scene)) = over else {
             return Ok(());
         };
-        let look = self.look_of(doc).unwrap_or_else(|| self.look.clone());
-        self.overlaid3d(doc, t, size, scene, rgba, &look)
+        self.overlaid3d(doc, t, size, scene, rgba, Class::Back)
     }
 
     pub(crate) fn unfit_frame(
@@ -509,9 +544,10 @@ impl Hub<'_> {
         size: [u16; 2],
         scene: &Scene,
         rgba: &mut [u8],
-        look: &deep_canvas_marks::look::Look,
+        class: Class,
     ) -> Result<(), Unfit> {
         let mut shown = None;
+        let mut look = None;
         let record = self.record();
         for f in deep_canvas_scene3d::views::framed(doc) {
             let origin = scene.overlays.iter().find(|o| o.id == f.overlay);
@@ -521,6 +557,7 @@ impl Hub<'_> {
             let shown = shown.get_or_insert_with(|| crate::shared::drawable(doc));
             let part = deep_canvas_marks::scene::items_2d(shown, |i| f.items.contains(i));
             let part = part.as_object().expect("a document is an object");
+            let look = look.get_or_insert_with(|| self.drawn_in(doc));
             let evidence = &self.scenario.evidence;
             let mut drawn = self.renderer.prepare(part, t, look, &record, evidence)?;
             let shift = Affine::translate((origin[0] - f.corner[0], origin[1] - f.corner[1]));
@@ -541,7 +578,7 @@ impl Hub<'_> {
             let mut sub = deep_canvas_scene3d::views::document(doc, &p);
             sub["size"] = json!([p.rect[2], p.rect[3]]);
             let rect = [p.rect[2], p.rect[3]].map(|v| v.min(u32::from(u16::MAX)) as u16);
-            let picture = self.framed3d(&sub, t, rect, None)?;
+            let picture = self.framed3d(&sub, t, rect, None, class)?;
             let [r, g, b] = p.border;
             deep_canvas_scene3d::views::lay(&p, &picture, rgba, [w, h], [r, g, b, 255]);
         }
@@ -557,7 +594,7 @@ impl Hub<'_> {
         t: i64,
     ) -> Result<Option<(Vec<u8>, [u16; 2])>, Value> {
         let size = snapshot::px([0, 1].map(|i| doc["size"][i].as_f64().unwrap_or(1.0)));
-        match self.frame3d(doc, t, size, None) {
+        match self.frame3d(doc, t, size, None, Class::Live) {
             Ok(rgba) => Ok(Some((rgba, size))),
             Err(u) if u.code == "unsupported_platform" => Ok(None),
             Err(u) => Err(json!({"code": u.code, "path": u.path})),
