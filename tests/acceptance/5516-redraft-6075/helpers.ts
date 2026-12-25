@@ -8,12 +8,11 @@ import { ACTIONS, FLICKS_PER_STEP, LEVELS, RULES, heldPiece } from './piece.ts';
 export { TIMEOUT } from '../172/helpers.ts';
 
 export const DISPLAY_RATES = [30, 60, 120] as const;
-export const START_STEP = 1;
-export const LAST_STEP = 61;
+export const LAST_STEP = 60;
 
 export interface Pad { name: string; buttons: Record<number, number>; left: [number, number] }
-export interface Plugged { entersAt: number; slots: (Pad | null)[] }
-export interface KeyMove { sentAfterFrameAt: number; down: boolean }
+export interface Plugged { from: number; slots: (Pad | null)[] }
+export interface KeyMove { at: number; down: boolean }
 export interface Session { rate: number; plugged: readonly Plugged[]; keys?: readonly KeyMove[] }
 export interface Row { step: number; levels: Record<string, JsonValue>; hash: JsonValue }
 export interface Played { rows: Row[]; entries: JsonObject[]; blurs: number }
@@ -24,22 +23,19 @@ export const NEUTRAL: Pad = { name: 'First pad', buttons: {}, left: [0, 0] };
 const pageShim = (plugged: readonly Plugged[]): string => `(() => {
   const plugged = ${JSON.stringify(plugged)};
   const real = { now: performance.now.bind(performance), request: requestAnimationFrame.bind(window), cancel: cancelAnimationFrame.bind(window) };
-  const realTimeStamp = Object.getOwnPropertyDescriptor(Event.prototype, 'timeStamp').get;
   const queue = new Map();
   let held = false, at = 0, next = 1e9, blurs = 0;
   const player = () => document.querySelector('deep-player');
   performance.now = () => (held ? at : real.now());
-  Object.defineProperty(Event.prototype, 'timeStamp', { configurable: true, get() { return held ? at : realTimeStamp.call(this); } });
   window.requestAnimationFrame = (run) => { if (!held) return real.request(run); queue.set(next, run); return next++; };
   window.cancelAnimationFrame = (id) => { if (!queue.delete(id)) real.cancel(id); };
   const standard = (pad, index) => pad && {
     id: pad.name, index, connected: true, mapping: 'standard', timestamp: at, vibrationActuator: null, axes: [...pad.left, 0, 0],
     buttons: Array.from({ length: 17 }, (_, button) => { const value = pad.buttons[button] ?? 0; return { pressed: value > 0, touched: value > 0, value }; }),
   };
-  const firstStepNotYetRun = () => Math.floor(player().currentTime * 60) + 1;
   const slotsNow = () => {
-    const step = held ? firstStepNotYetRun() : -1;
-    const slots = plugged.filter(({ entersAt }) => entersAt <= step).at(-1)?.slots ?? [];
+    const step = held ? Math.floor(player().currentTime * 60) : -1;
+    const slots = plugged.filter(({ from }) => from <= step).at(-1)?.slots ?? [];
     return Array.from({ length: 4 }, (_, index) => standard(slots[index] ?? null, index));
   };
   Object.defineProperty(Navigator.prototype, 'getGamepads', { configurable: true, value: slotsNow });
@@ -48,7 +44,7 @@ const pageShim = (plugged: readonly Plugged[]): string => `(() => {
     start() {
       const p = player();
       p.pause();
-      p.currentTime = ${START_STEP + 0.25} / 60;
+      p.currentTime = 0.25 / 60;
       p.play();
       p.querySelector('canvas').focus();
       addEventListener('blur', () => { blurs += 1; }, true);
@@ -77,7 +73,7 @@ async function playFrames(tab: Tab, { rate, keys = [] }: Session, what: string):
   const waiting = [...keys];
   let entries: JsonObject[] = [];
   await tab.evaluate('window.__deep5516.start()');
-  for (let frame = 1; frame <= ((LAST_STEP - START_STEP) * rate) / 60; frame++) {
+  for (let frame = 1; frame <= (LAST_STEP * rate) / 60; frame++) {
     const probe = obj(await tab.evaluate<JsonValue>(`window.__deep5516.frame(${1000 / rate})`), `${what}: probe()`);
     const step = int(probe['step'], `${what}: probe().step`);
     const values = obj(probe['values'], `${what}: probe().values`);
@@ -86,7 +82,7 @@ async function playFrames(tab: Tab, { rate, keys = [] }: Session, what: string):
       hash: obj(probe['step_hash'], `${what}: probe().step_hash`)[RULES] ?? null,
     });
     entries = (probe['entries'] as JsonValue[]).map((entry) => obj(entry, `${what}: an entry of probe().entries`));
-    while (waiting[0] && waiting[0].sentAfterFrameAt <= step) await moveKey(tab, waiting.shift()!.down);
+    while (waiting[0] && waiting[0].at <= step) await moveKey(tab, waiting.shift()!.down);
   }
   expect(rows.at(-1)?.step, `${what}: the player plays to step ${LAST_STEP}`).toBe(LAST_STEP);
   return { rows, entries, blurs: await tab.evaluate<number>('window.__deep5516.blurs()') };
@@ -154,4 +150,4 @@ export const isRepeat = ([, what]: Written): boolean => what.startsWith('repeat 
 
 export const levelsAt = ({ rows }: Played, step: number): Record<string, JsonValue> | undefined => rows.findLast((row) => row.step === step)?.levels;
 export const stateByStep = ({ rows }: Played): Map<number, { levels: Record<string, JsonValue>; hash: string }> =>
-  new Map(rows.filter(({ step }) => step > START_STEP).map(({ step, levels, hash }) => [step, { levels, hash: str(hash, `step ${step}'s hash of the logic state`) }]));
+  new Map(rows.filter(({ step }) => step > 0).map(({ step, levels, hash }) => [step, { levels, hash: str(hash, `step ${step}'s hash of the logic state`) }]));

@@ -6,18 +6,17 @@ const { live, replayed } = usePiece();
 const SOUTH = 0;
 const REMOVED: Pad = { ...NEUTRAL, buttons: { [SOUTH]: 1 }, left: [1, 0] };
 const REPLACEMENT: Pad = { ...REMOVED, name: 'Replacement pad' };
-const PRESSED_AT = 4;
 const MISSING_AT = 30;
 const REPLACED_AT = 40;
 const PLUGGED: Plugged[] = [
-  { entersAt: 0, slots: [NEUTRAL] },
-  { entersAt: PRESSED_AT, slots: [REMOVED] },
-  { entersAt: MISSING_AT, slots: [null] },
-  { entersAt: REPLACED_AT, slots: [REPLACEMENT] },
+  { from: 0, slots: [NEUTRAL] },
+  { from: 2, slots: [REMOVED] },
+  { from: MISSING_AT, slots: [null] },
+  { from: REPLACED_AT, slots: [REPLACEMENT] },
 ];
 const HELD = { held: 1, tilt_x: 64, tilt_y: 0 };
 const LET_GO = { held: 0, tilt_x: 0, tilt_y: 0 };
-const LEVELS_AT = [[21, HELD], [37, LET_GO], [51, HELD]] as const;
+const LEVELS_AT = [[20, HELD], [36, LET_GO], [50, HELD]] as const;
 
 const expectLevels = (played: Played, what: string): void => {
   for (const [step, levels] of LEVELS_AT) expect(levelsAt(played, step), `${what}, the held levels at step ${step}`).toEqual(levels);

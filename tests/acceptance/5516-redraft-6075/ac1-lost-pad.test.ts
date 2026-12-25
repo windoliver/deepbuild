@@ -6,12 +6,12 @@ const { live } = usePiece();
 const SOUTH = 0;
 const RIGHT_TRIGGER = 7;
 const HELD: Pad = { ...NEUTRAL, buttons: { [SOUTH]: 1, [RIGHT_TRIGGER]: 1 }, left: [1, 0] };
-const PRESSED_AT = 4;
+const PRESSED_AT = 2;
 const MISSING_AT = 30;
 const PLUGGED: Plugged[] = [
-  { entersAt: 0, slots: [NEUTRAL] },
-  { entersAt: PRESSED_AT, slots: [HELD] },
-  { entersAt: MISSING_AT, slots: [null] },
+  { from: 0, slots: [NEUTRAL] },
+  { from: PRESSED_AT, slots: [HELD] },
+  { from: MISSING_AT, slots: [null] },
 ];
 
 describe('#5516.306d44a1 a pad lost while it is held', () => {
