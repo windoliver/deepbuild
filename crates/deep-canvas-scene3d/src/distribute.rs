@@ -951,6 +951,7 @@ fn ray(shape: &Shape, o: V3, d: V3) -> Option<(f64, V3)> {
         }
         Shape::Heights(h) => h.ray(o, d),
         Shape::Plate { corners, half } => deep_canvas::plate::ray(corners, *half, o, d),
+        Shape::Prism { top, drop } => deep_canvas::plate::prism_ray(top, *drop, o, d),
     }
 }
 
