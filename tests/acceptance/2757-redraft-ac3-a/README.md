@@ -84,10 +84,22 @@ lamp drawn by the issue's formulas, rounded to half floats, written as the progr
 
 Flat views of 2600 × 1464, 2624 × 1476 and 5196 × 2924 give 1.410, 1.409 and 1.396 for the planted order.
 
-**On the base's own output: not run.** The `deep-gpu` built from the base for this job had not appeared after 30 minutes of
-waiting, so no real frame has been read. That is INCONCLUSIVE, not a pass. The issue's formulas say what it should give:
-the base's flat view blooms round, 1.00 on both counts, 864.4 px out, and that bloom resampled into the mapped frame is
-1.41 times as long across its spoke. `BASE-FAILURE.txt` holds what ran and what each test should meet at the base.
+And on the base's own output. `deep-gpu`, built from the base for this job, drew the suite's document without its `lens`, so
+through a flat 96° view; `drawnFrom` and `shape.ts` read its two frames. The issue's formulas put a flat view's 45° at
+864.4 px and leave its bloom round, and that bloom resampled into the mapped frame 1.41 times as long across its spoke:
+
+| What was read | Center | Longer over shorter axis | Across over along | What the check says |
+|---|---|---|---|---|
+| The base's bloom in its flat frame, held to 864.4 px | 0.1 px off | 1.002 | 1.000 | nothing wrong |
+| The base's lamp in its flat frame, held to the mapped place, 893.1 px | 28.7 px off | not judged | not judged | fails, 28.7 px from its place |
+| The same bloom, resampled by the issue's formulas outside this folder, held to 893.1 px | 0.2 px off | 1.413 | 1.413 | fails, naming the pass |
+
+The base's reply lists `effects.glow` with bloom and not without, and no other pass differs.
+
+**The two tests themselves have not run**, at the base or anywhere: nothing was built through `scripts/lease`. The calls they
+make were given to the base's program by hand, and it refuses both, as it should: the mapped lens as `out_of_range` at
+`items/cam/params/fov`, and the planted name as `bad_input`. No bloom drawn through a mapped lens by a real program has been
+read. `BASE-FAILURE.txt` holds the output.
 
 ## Assumed surfaces
 

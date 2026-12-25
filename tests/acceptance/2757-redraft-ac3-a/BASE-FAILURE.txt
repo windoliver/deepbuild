@@ -6,13 +6,36 @@ $ node node_modules/typescript/bin/tsc -p tests/acceptance/2757-redraft-ac3-a/ts
 (no output)
 exit 0
 
-2. The suite: not run. This job was told to build nothing and to queue for no grant, and to use a deep-gpu built for it from
-the base. That program had not appeared after 30 minutes of waiting. No frame of the base has been read. This is
-INCONCLUSIVE, not a pass and not a recorded failure.
+2. The suite under vitest: not run. This job was told to build nothing and to queue for no grant, so neither test has a result.
 
-3. What the base's source shows each test would meet: read, not run.
+3. The calls the two tests make: run by hand, with a deep-gpu built for this job from the base with the test seam. The
+documents and calls are those that helpers.ts writes. <out> is the folder they name.
 
-- The criterion: a camera with both `lens` and `fov` is refused at `fov`, and a `lens` without `focal_length` at
-  `lens/focal_length` (crates/deep-canvas-scene3d/src/lens.rs), so "the frame with bloom was drawn, not refused" fails.
-- The twin: no list of planted names under crates/ has `lens_blooms_flat_view`, so deep-gpu refuses the run and "exited 0"
-  fails.
+The criterion's call, the lamp through `lens: {mapping: "stereographic"}` beside `fov: 96`, with bloom and without:
+
+$ deep-gpu run < <out>/scenario.json
+{"ok":true,"replies":[{"code":"out_of_range","reason":"items/cam/params/fov"},{"code":"out_of_range","reason":"items/cam/params/fov"}]}
+exit 0
+
+Both frames are refused, since at the base a camera can't have both `lens` and `fov`
+(crates/deep-canvas-scene3d/src/lens.rs), so the test would fail at "the frame with bloom was drawn, not refused". That is the
+expected reason: the base has no mapped lens.
+
+The twin's call, the same document:
+
+$ deep-gpu run --planted lens_blooms_flat_view < <out>/scenario.json
+{"ok":false,"code":"bad_input"}
+exit 2
+
+The base doesn't know the planted name, so the test would fail at "exited 0".
+
+4. The control: run by hand with the same program. The same document without its `lens` draws, exit 0, and the suite's reader
+finds a round bloom where a flat 96° view puts 45°. README.md, "The measurement, tried first", holds the readings:
+
+passes that bloom adds: effects.glow
+bloom, flat frame:      center 1743.43, 174.56; axes 11.096 and 11.074 px; longer over shorter 1.0021; across over along 1.0002
+lamp, flat frame:       center 1743.42, 174.68, which is 28.7 px from the mapped place 1769.4, 162.6
+bloom, resampled:       center 1769.29, 162.49; axes 11.436 and 8.093 px; longer over shorter 1.4131; across over along 1.4131
+
+The last line is the base's bloom resampled by the issue's formulas in a script outside this folder, not a frame any program
+drew. A bloom drawn through a mapped lens has not been read.
