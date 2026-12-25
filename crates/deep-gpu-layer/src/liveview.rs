@@ -19,7 +19,7 @@ use deep_canvas::camera::Offsets;
 use deep_canvas_scene3d::frames::Frames;
 use deep_canvas_scene3d::history::Plan;
 use deep_canvas_scene3d::look::Look3;
-use deep_canvas_scene3d::module::{GEOMETRY_PASS, OUTPUT_PASS};
+use deep_canvas_scene3d::module::OUTPUT_PASS;
 use deep_canvas_scene3d::scene::{Depth, Labels, Refused};
 use deep_effects_render::docops::{item_of_mark, DocOps, Fusing, Pool, Rec, Row, Times};
 use deep_effects_render::runner::Frame;
@@ -464,6 +464,7 @@ pub struct View {
     pub drew: (f64, &'static str),
     /// Frame history (#173), when its look keeps it.
     pub history: Option<Live>,
+    traced: Vec<Arc<deep_canvas_scene3d::bake::Ready>>,
     slot_bytes: Option<u64>,
     planted: Planted3,
     scene_bytes: Option<(DrawnAt, Option<u64>)>,
@@ -570,6 +571,22 @@ impl Times for LiveTimes<'_> {
     }
 }
 
+impl deep_scene3d_render::Clock for LiveTimes<'_> {
+    fn timed(
+        &mut self,
+        label: &str,
+        encoder: &mut wgpu::CommandEncoder,
+        record: &mut dyn FnMut(
+            &mut wgpu::CommandEncoder,
+            Option<wgpu::RenderPassTimestampWrites<'_>>,
+        ),
+    ) {
+        let i = self.timer.start(label, self.session);
+        record(encoder, self.timer.writes(i));
+        self.timer.end(i);
+    }
+}
+
 impl View {
     /// A view of `size` with `slots` slots, drawing `frames`, its fit's scale and window.
     #[allow(clippy::too_many_arguments)]
@@ -625,6 +642,7 @@ impl View {
             hdr: None,
             drew: (1.0, "none"),
             history: None,
+            traced: Vec::new(),
             slot_bytes,
             planted,
             scene_bytes: None,
@@ -802,6 +820,7 @@ impl View {
             copy.log.warming = true;
             if let Content::Scene(frames) = &self.frames {
                 copy.prepare(device, frames.scene(), look);
+                copy.hold_air(device);
             }
             settle();
             copy
@@ -1256,6 +1275,7 @@ impl View {
     ) -> bool {
         #[cfg(not(feature = "test-meter"))]
         let _ = kit;
+        self.trace_grids(device);
         let Content::Scene(frames) = &self.frames else {
             return false;
         };
@@ -1335,10 +1355,8 @@ impl View {
                 outside(|| r.record(encoder, &mut times));
             }
         }
-        let i = timer.start(GEOMETRY_PASS, session);
         self.renderer
-            .record_geometry(device, encoder, timer.writes(i));
-        timer.end(i);
+            .record_geometry(device, encoder, Some(&mut LiveTimes { timer, session }));
         if self.renderer.subsurface_on() {
             let spread = deep_scene3d_render::sss::SPREAD_PASS;
             let a = timer.start(deep_scene3d_render::sss::SHARE_PASS, session);
@@ -1348,6 +1366,7 @@ impl View {
             timer.end(a);
             timer.end(b);
         }
+        (self.renderer).record_air(device, encoder, &mut LiveTimes { timer, session });
         #[cfg(feature = "test-meter")]
         self.test.record(
             device,
@@ -1381,6 +1400,17 @@ impl View {
             self.op_rows = rows;
         }
         true
+    }
+
+    fn trace_grids(&mut self, device: &Device) {
+        let Content::Scene(frames) = &mut self.frames else {
+            return;
+        };
+        let rays = &frames.scene().shadowing.rays;
+        if rays.asked() && rays.gi && deep_scene3d_render::rays::allowed(device) {
+            let grids = crate::probes::traced_grids(frames.scene(), &mut self.traced);
+            frames.light_by(grids);
+        }
     }
 
     fn after(&self, encoder: &mut wgpu::CommandEncoder, slot: usize) {

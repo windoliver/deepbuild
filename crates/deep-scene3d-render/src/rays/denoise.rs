@@ -163,18 +163,14 @@ pub(crate) struct Jobs {
 }
 
 impl Jobs {
-    pub(crate) fn record(
-        &self,
-        profiler: &Option<crate::Profiler>,
-        encoder: &mut wgpu::CommandEncoder,
-    ) {
+    pub(crate) fn record(&self, clock: &mut dyn crate::Clock, encoder: &mut wgpu::CommandEncoder) {
         if let Some(p) = &self.filter {
-            crate::timed(profiler, FILTER_PASS, encoder, |e, t| {
+            clock.timed(FILTER_PASS, encoder, &mut |e, t| {
                 p.record(e, FILTER_PASS, t)
             });
         }
         if let Some(p) = &self.history {
-            crate::timed(profiler, HISTORY_PASS, encoder, |e, t| {
+            clock.timed(HISTORY_PASS, encoder, &mut |e, t| {
                 p.record(e, HISTORY_PASS, t)
             });
         }

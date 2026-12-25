@@ -684,8 +684,7 @@ impl Run {
         }
         for s in scene.layers.iter().flat_map(|l| &l.solids) {
             let Some(op) = s.op.as_ref() else { continue };
-            let params = &op.item["params"];
-            if !params["light"].is_null() || !params["ambient"].is_null() {
+            if deep_scene3d_render::answers_light(op) {
                 let part = part_of(&s.id);
                 return Err(Refusal(json!({
                     "code": "light_response_in_final",

@@ -3,6 +3,7 @@ struct Picked {
     row: i32,
     weight: f32,
     seen: f32,
+    tint: vec3<f32>,
 };
 
 struct TreeLit {
@@ -14,11 +15,11 @@ struct TreeLit {
 fn picked_at(pos: vec4<f32>) -> Picked {
     let weight = ray_seen(pos, 3u);
     if lights.fill_view.z < 0.5 || weight < 0.0 {
-        return Picked(false, -1, 0.0, 1.0);
+        return Picked(false, -1, 0.0, 1.0, vec3<f32>(1.0));
     }
     let z = ray_seen(pos, 2u);
     let row = floor(z);
-    return Picked(true, i32(row), weight, 2.0 * (z - row));
+    return Picked(true, i32(row), weight, 2.0 * (z - row), ray_tint(pos, 3u));
 }
 
 fn tree_lit(in: MeshOut, n: vec3<f32>, v: vec3<f32>, s: Surface, a2: f32, dfg_v: vec2<f32>, p: Picked, catches: bool) -> TreeLit {
@@ -32,7 +33,9 @@ fn tree_lit(in: MeshOut, n: vec3<f32>, v: vec3<f32>, s: Surface, a2: f32, dfg_v:
     if only != 0u && (in.color & only) == 0u {
         return out;
     }
-    let lit = select(1.0, p.seen, (in.flags & NO_RECEIVE) == 0u);
+    let receives = (in.flags & NO_RECEIVE) == 0u;
+    let lit = select(1.0, p.seen, receives);
+    let tint = select(vec3<f32>(1.0), p.tint, receives);
     let table = u32(li.up.w) & 31u;
     if HAS_LIGHT && !catches {
         var a = arriving(li, in.world, u32(li.up.w));
@@ -47,7 +50,7 @@ fn tree_lit(in: MeshOut, n: vec3<f32>, v: vec3<f32>, s: Surface, a2: f32, dfg_v:
         }
         let hash = light_grid[f + 24u];
         let eye = select(v, -v, planted(P_VIEW_AWAY));
-        out.add = response_light(LightIn(to_view(n), to_view(eye), to_view(a.l), a.e, lit, hash,
+        out.add = response_light(LightIn(to_view(n), to_view(eye), to_view(a.l), a.e * tint, lit, hash,
             s.base, in.emission.w, s.metallic, s.rough, s.level)) * p.weight;
         return out;
     }
@@ -73,7 +76,7 @@ fn tree_lit(in: MeshOut, n: vec3<f32>, v: vec3<f32>, s: Surface, a2: f32, dfg_v:
         out.total = dot(add, vec3<f32>(0.2126, 0.7152, 0.0722));
         out.removed = out.total * (1.0 - lit);
     } else {
-        out.add = add * select(lit, 2.0 - lit, planted(P_SHADOW_BRIGHTENS));
+        out.add = add * select(lit, 2.0 - lit, planted(P_SHADOW_BRIGHTENS)) * tint;
     }
     return out;
 }

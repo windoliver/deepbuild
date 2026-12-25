@@ -176,6 +176,10 @@ impl Store {
         }
     }
 
+    pub(crate) fn forget(&mut self) {
+        self.held.clear();
+    }
+
     pub fn upload(&mut self, device: &Device, scene: &Scene) -> bool {
         let grids: Vec<(&Ready, f32)> = scene
             .grids

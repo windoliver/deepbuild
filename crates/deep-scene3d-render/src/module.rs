@@ -43,6 +43,34 @@ pub fn timed(
     }
 }
 
+pub trait Clock {
+    fn timed(
+        &mut self,
+        label: &str,
+        encoder: &mut wgpu::CommandEncoder,
+        record: &mut dyn FnMut(
+            &mut wgpu::CommandEncoder,
+            Option<wgpu::RenderPassTimestampWrites<'_>>,
+        ),
+    );
+}
+
+pub(crate) type Clocked = Box<dyn FnOnce(&mut dyn Clock, &mut wgpu::CommandEncoder) + Send>;
+
+impl Clock for Option<Profiler> {
+    fn timed(
+        &mut self,
+        label: &str,
+        encoder: &mut wgpu::CommandEncoder,
+        record: &mut dyn FnMut(
+            &mut wgpu::CommandEncoder,
+            Option<wgpu::RenderPassTimestampWrites<'_>>,
+        ),
+    ) {
+        timed(self, label, encoder, record);
+    }
+}
+
 pub(crate) fn busy_ms(device: &Device, timer: &Profiler, label: &str) -> Option<f64> {
     let mut t = lock(timer);
     resolve_after_passes(&device.device, &device.queue, label, |encoder| {

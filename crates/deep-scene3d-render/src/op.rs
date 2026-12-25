@@ -445,6 +445,11 @@ pub fn reads_backdrop(op: &SolidOp) -> bool {
         .is_some_and(|o| module::backdrop_step(&o.steps).is_some())
 }
 
+pub fn answers_light(op: &SolidOp) -> bool {
+    let params = &op.item["params"];
+    !params["light"].is_null() || !params["ambient"].is_null()
+}
+
 /// scene3d.wgsl's lines a material operator's light responses replace (#485): its defaults'
 /// stubs, from this line to [`STUBS_END`].
 const STUBS: &str = "// RESPONSES:";

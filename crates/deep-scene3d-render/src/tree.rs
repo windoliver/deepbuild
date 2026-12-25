@@ -97,13 +97,18 @@ impl Renderer {
         key_sun: u32,
     ) -> Vec<(usize, f32)> {
         let picks = self.rays.on && scene.lights.iter().filter(|l| !l.fill).count() > SHADED;
-        let slots = (self.rays).plan_lights(scene, shaded, |k| {
-            let l = &scene.lights[shaded[k].0];
-            match l.kind {
-                LightKind::Sun => key_sun == k as u32 + 1,
-                _ => l.shadow && !picks,
-            }
-        });
+        let slots = (self.rays).plan_lights(
+            scene,
+            shaded,
+            |k| {
+                let l = &scene.lights[shaded[k].0];
+                match l.kind {
+                    LightKind::Sun => key_sun == k as u32 + 1,
+                    _ => l.shadow && !picks,
+                }
+            },
+            self.planted.rays,
+        );
         let members = self.plan_tree(scene, picks, shaded);
         let slotted = (slots.iter().enumerate())
             .filter(|(_, k)| (**k as usize) < shaded.len())
@@ -140,7 +145,10 @@ impl Renderer {
                 continue;
             }
             let keyed = shaded.iter().any(|(k, _)| *k == i);
-            let mask = match l.shadow.then(|| self.rays.refusals(scene, l)) {
+            let mask = match l
+                .shadow
+                .then(|| self.rays.refusals(scene, l, self.planted.rays))
+            {
                 None => 0,
                 Some(Ok(mask)) if scene.shadowing.rays.shadows => mask,
                 Some(held) => {

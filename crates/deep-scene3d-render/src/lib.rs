@@ -70,6 +70,7 @@ mod lanes;
 mod left_out;
 mod lend;
 mod lights_bind;
+mod live_geometry;
 pub mod local;
 pub mod local_tone;
 mod lut;
@@ -147,10 +148,10 @@ use crate::lights_bind::lights_bind;
 pub use crate::mesh::{geometry, tangents_derived, vertices, vertices_packed};
 use crate::mesh::{Mesh, MESHES};
 pub use crate::module::{
-    draw_offscreen, draw_offscreen_texture, timed, AfterFrame, Counts, HdrFrame, Module3,
+    draw_offscreen, draw_offscreen_texture, timed, AfterFrame, Clock, Counts, HdrFrame, Module3,
     PostFrame, Profiler, Shared, LIGHT,
 };
-pub use crate::op::reads_backdrop;
+pub use crate::op::{answers_light, reads_backdrop};
 pub use crate::op::{
     fragment_bindings, FragmentBindings, SCENE_FRAGMENT_SAMPLED_TEXTURES,
     SCENE_FRAGMENT_STORAGE_BUFFERS,
@@ -2462,10 +2463,11 @@ impl Renderer {
         kept: &[(usize, f64)],
         casters: &[shadow::Caster],
     ) {
+        let skips = self.planted.rays.skips_maps && scene.shadowing.rays.asked();
         let wanted: Vec<(usize, f64)> = kept
             .iter()
             .copied()
-            .filter(|&(i, _)| scene.lights[i].kind != LightKind::Sun)
+            .filter(|&(i, _)| scene.lights[i].kind != LightKind::Sun && !skips)
             .collect();
         let planted = self.planted.local;
         let tiled = self.shadowing(scene).tiles;
@@ -3271,6 +3273,9 @@ impl Renderer {
         // #537: the terrain overlays' changed rows, before the batches bind the lights' group.
         let keep = self.planted.overlay_keeps_grid_on_seek;
         let remade = self.insets.ensure(device, scene);
+        if self.planted.rays.traces_still {
+            self.grids.forget();
+        }
         let remade = remade | self.covers.upload(device, scene) | self.grids.upload(device, scene);
         if self.tints.upload(device, &scene.tints, keep) | remade {
             self.rebind_lights(device);
@@ -4264,7 +4269,7 @@ impl Renderer {
         self.forward = cam.forward;
         let rays = self.rays_wanted(device, scene);
         self.plan_ray_ao(look.ao, scene);
-        let rays = rays.then_some((self.rays.ao.is_some(), self.lit_bits()));
+        let rays = rays.then_some((self.rays.ao.is_some(), self.lit_bits(), self.rays.tinted));
         self.compiled += self.ao.prepare(
             device,
             &self.scene_module,
@@ -6313,10 +6318,10 @@ impl Renderer {
         let ao_frame = self.ao_frame();
         self.skinning_per_pass(ao_frame.is_some());
         if let Some(ao) = ao_frame {
-            let profiler = self.profiler.clone();
+            let mut profiler = self.profiler.clone();
             jobs.push((
                 ao::OCCLUSION.into(),
-                Box::new(move |encoder| ao.record(&profiler, encoder)),
+                Box::new(move |encoder| ao.record(&mut profiler, encoder)),
             ));
         }
         // #506: each view inset's view up to its output, before the geometry reads its picture.
@@ -6337,7 +6342,7 @@ impl Renderer {
             self.counts.fill_walked = self.fill.walked;
             jobs.push((fill::PASS.into(), job));
         }
-        jobs.extend(self.froxel_job(device));
+        jobs.extend(self.froxel_job(device).map(|j| self.profiled(j)));
         jobs.push((GEOMETRY_PASS.into(), geometry));
         let traced = self.path_job(device, &linear_for_paths);
         let rastered = traced.is_none();
@@ -6380,24 +6385,9 @@ impl Renderer {
                 jobs.push((WATER_PASS.into(), job));
             }
         }
-        if let (true, Some(s), Some(t)) = (
-            rastered && self.shafting,
-            self.shafter.as_mut(),
-            self.targets.as_ref(),
-        ) {
-            let job = s.job(
-                device,
-                t.size,
-                &t.depth_view,
-                &t.linear_view,
-                &self.frame_bind,
-                &self.lights_bind,
-                &self.profiler,
-            );
-            jobs.push((shafts::SHAFTS_PASS.into(), job));
-        }
         if rastered {
-            jobs.extend(self.volume_job(device));
+            jobs.extend(self.shafts_job(device).map(|j| self.profiled(j)));
+            jobs.extend(self.volume_job(device).map(|j| self.profiled(j)));
             jobs.extend(self.data_volume_job(device));
         }
         // #468: the depth of field over the linear image, before the effects read it.
@@ -7036,59 +7026,6 @@ impl Renderer {
             let spent = device.device.counts().read().since(from);
             let recorded = self.recorded.has(pass.1);
             self.counts.prepared.push((pass.0, recorded, spent));
-        }
-    }
-
-    /// The geometry pass recorded into `encoder` on the calling thread (the live path, issue
-    /// #379), with its timestamp writes when given.
-    pub fn record_geometry(
-        &mut self,
-        device: &Device,
-        encoder: &mut wgpu::CommandEncoder,
-        timestamps: Option<wgpu::RenderPassTimestampWrites<'_>>,
-    ) {
-        for run in std::mem::take(&mut self.cull_runs) {
-            run.record(encoder);
-        }
-        if let Some(job) = self.occlusion_job() {
-            job(encoder);
-        }
-        // #290: the hidden views, which the live path draws as a snapshot does.
-        let hidden = self.hidden_frame(device);
-        if self.targets.is_none() {
-            return;
-        }
-        for (_, job) in self.cascade_jobs() {
-            job(encoder);
-        }
-        let Some(t) = self.targets.as_ref() else {
-            return;
-        };
-        if let Some(ao) = self.ao_frame() {
-            ao.record(&None, encoder);
-        }
-        let bundles = self
-            .order
-            .iter()
-            .filter_map(|id| self.batches.get(id)?.bundle.as_ref());
-        geometry_pass(
-            encoder,
-            &t.drawn,
-            self.ground,
-            self.clear_depth(),
-            [self.sky_draw(), self.fog_draw()],
-            bundles,
-            self.puff_draw().as_ref(),
-            timestamps,
-            None,
-        );
-        if let Some(core) = self.core_draws() {
-            core.record(encoder);
-        }
-        if let Some(h) = &hidden {
-            let crop = self.crop.map(|c| crop_px(c, t.size));
-            let over = [&t.linear_view, &t.drawn.ids];
-            h.record(encoder, over, self.clear_depth(), crop, &self.profiler);
         }
     }
 

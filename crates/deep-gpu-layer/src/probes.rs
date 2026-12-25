@@ -161,11 +161,6 @@ impl Bakes {
             let Some(g) = irradiance(p) else {
                 continue;
             };
-            let (a, b, w) = p.blend;
-            let mut shares = vec![(a, 1.0 - w)];
-            if a != b && w > 0.0 {
-                shares.push((b, w));
-            }
             let job = g
                 .bake
                 .as_ref()
@@ -174,7 +169,7 @@ impl Bakes {
             let mut keys = Vec::new();
             let mut ready = true;
             let mut first = Value::Null;
-            for (i, share) in shares {
+            for (i, share) in shares(p) {
                 let Some((s, q)) = deep_canvas_scene3d::probe::at_time(scene, p, i) else {
                     continue;
                 };
@@ -238,6 +233,37 @@ impl Bakes {
             .or_insert_with(|| Arc::new(bake::traced(s, q, qg, &key)));
         ready.clone()
     }
+}
+
+fn shares(p: &Probe) -> Vec<(usize, f64)> {
+    let (a, b, w) = p.blend;
+    let mut shares = vec![(a, 1.0 - w)];
+    if a != b && w > 0.0 {
+        shares.push((b, w));
+    }
+    shares
+}
+
+pub fn traced_grids(scene: &Scene, held: &mut Vec<Arc<Ready>>) -> Vec<(Arc<Ready>, f32)> {
+    let mut grids = Vec::new();
+    for p in &scene.probes {
+        for (i, share) in shares(p) {
+            let Some((s, q)) = deep_canvas_scene3d::probe::at_time(scene, p, i) else {
+                continue;
+            };
+            let Some(g) = irradiance(q) else {
+                continue;
+            };
+            let key = bake::key(s, q, g, false);
+            let sha = format!("{}{key}", bake::TRACED);
+            let ready = (held.iter().find(|r| r.id == q.id && r.sha == sha))
+                .cloned()
+                .unwrap_or_else(|| Arc::new(bake::traced(s, q, g, &key)));
+            grids.push((ready, share as f32));
+        }
+    }
+    *held = grids.iter().map(|(g, _)| g.clone()).collect();
+    grids
 }
 
 pub(crate) fn report(

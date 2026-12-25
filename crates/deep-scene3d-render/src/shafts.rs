@@ -6,10 +6,10 @@ use deep_gpu::counted::CountedView as _;
 use deep_gpu::counted::Written;
 use deep_gpu::degradations::Pipelined as _;
 use deep_gpu::device::Device;
-use deep_gpu::encode::Job;
 
 pub use deep_canvas_scene3d::module::SHAFTS_PASS;
 
+use crate::module::Clocked;
 use crate::{pipeline, target, texture2d, LINEAR};
 
 pub const MOST: usize = 4;
@@ -277,8 +277,7 @@ impl Pass {
         into: &wgpu::TextureView,
         frame: &wgpu::BindGroup,
         lights: &wgpu::BindGroup,
-        profiler: &Option<crate::Profiler>,
-    ) -> Job {
+    ) -> Clocked {
         let (march, up) = (self.march.clone(), self.up.clone());
         let t = self.targets(device, size, depth);
         let (half, shafts, march_bind, up_bind) = (
@@ -287,14 +286,9 @@ impl Pass {
             t.march_bind.clone(),
             t.up_bind.clone(),
         );
-        let (into, frame, lights, profiler) = (
-            into.clone(),
-            frame.clone(),
-            lights.clone(),
-            profiler.clone(),
-        );
-        Box::new(move |encoder| {
-            crate::timed(&profiler, SHAFTS_PASS, encoder, |encoder, timestamps| {
+        let (into, frame, lights) = (into.clone(), frame.clone(), lights.clone());
+        Box::new(move |clock, encoder| {
+            clock.timed(SHAFTS_PASS, encoder, &mut |encoder, timestamps| {
                 let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                     label: Some(SHAFTS_PASS),
                     color_attachments: &[Some(wgpu::RenderPassColorAttachment {

@@ -55,14 +55,14 @@ pub(crate) struct Trace {
 impl Trace {
     pub(crate) fn record(
         &self,
-        profiler: &Option<crate::Profiler>,
+        clock: &mut dyn crate::Clock,
         encoder: &mut wgpu::CommandEncoder,
         frame: &wgpu::BindGroup,
         lights: &wgpu::BindGroup,
     ) {
         let view = self.scratch.counted_view(&Default::default());
         let last = self.groups.len().saturating_sub(1);
-        crate::timed(profiler, PASS, encoder, |encoder, timestamps| {
+        clock.timed(PASS, encoder, &mut |encoder, timestamps| {
             for (i, group) in self.groups.iter().enumerate() {
                 let timestamp_writes =
                     timestamps

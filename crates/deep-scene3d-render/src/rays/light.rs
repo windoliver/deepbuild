@@ -16,8 +16,8 @@ pub(crate) const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 const SHADER: &str = include_str!("light.wgsl");
 const PLAIN: &str = include_str!("light_plain.wgsl");
 const AT_HITS: &str = include_str!("light_hit.wgsl");
-const STUB: &str = "fn traced_seen(slot: u32) -> f32 {\n    return -1.0;\n}";
-const TRACED: &str = "fn traced_seen(slot: u32) -> f32 {
+const STUB: &str = "fn traced_seen(slot: u32) -> vec4<f32> {\n    return vec4<f32>(-1.0);\n}";
+const TRACED: &str = "fn traced_seen(slot: u32) -> vec4<f32> {
     let lift = 1e-4 + 2e-4 * length(rays.eye.xyz - hit_at) * rays.eye.w;
     return light_seen(rays.lights[slot], hit_at + hit_n * lift, hit_n, hit_h, slot);
 }";
@@ -36,7 +36,7 @@ const RAYS_AT: u32 = 10;
 const TRACED_AT: u32 = 20;
 const MATERIALS_AT: u32 = 21;
 
-pub(crate) type Shade<'a> = [wgpu::BindingResource<'a>; 6];
+pub(crate) type Shade<'a> = [wgpu::BindingResource<'a>; 7];
 
 deep_gpu::paired! { traced_layout: "rays/light.wgsl", Traced;
 #[repr(C)]
@@ -137,18 +137,18 @@ pub(crate) struct Frame {
 impl Frame {
     pub(crate) fn record_all(
         &self,
-        profiler: &Option<crate::Profiler>,
+        clock: &mut dyn crate::Clock,
         encoder: &mut wgpu::CommandEncoder,
         frame: &wgpu::BindGroup,
         lights: &wgpu::BindGroup,
     ) {
         if let Some(t) = &self.trace {
-            t.record(profiler, encoder, frame, lights);
+            t.record(clock, encoder, frame, lights);
         }
-        crate::timed(profiler, PASS, encoder, |encoder, timestamp_writes| {
+        clock.timed(PASS, encoder, &mut |encoder, timestamp_writes| {
             self.record(encoder, frame, lights, timestamp_writes);
         });
-        self.jobs.record(profiler, encoder);
+        self.jobs.record(clock, encoder);
     }
 
     pub(crate) fn record(
@@ -250,6 +250,7 @@ fn layout(d: &deep_gpu::counted::Wgpu) -> wgpu::BindGroupLayout {
             tex(5, float),
             tex(6, float),
             tex(7, float),
+            tex(8, wgpu::TextureSampleType::Uint),
             tex(RAYS_AT, wgpu::TextureSampleType::Depth),
             tex(RAYS_AT + 1, float),
             uniform(RAYS_AT + 2),
@@ -463,7 +464,7 @@ impl Renderer {
         let d = &device.device;
         let group = |probing: &wgpu::Buffer| {
             let entries: Vec<wgpu::BindGroupEntry> = (shade.clone().into_iter())
-                .zip([0, 1, 2, 5, 6, 7])
+                .zip(crate::ao::SHADE_BINDINGS)
                 .chain(rays.clone().into_iter().zip(RAYS_AT..))
                 .chain([
                     (uniform.as_entire_binding(), TRACED_AT),

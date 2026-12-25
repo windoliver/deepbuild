@@ -1163,6 +1163,9 @@ pub(crate) fn with_rays(asked: bool, receipt: Option<Value>, app: &App) -> Optio
     receipt["maps_kept"] = (seen.kept.iter())
         .map(|k| json!({"light": k.light, "item": k.item, "reason": k.reason}))
         .collect();
+    if !seen.default_lobe.is_empty() {
+        receipt["light_response"] = json!({"default_lobe": seen.default_lobe});
+    }
     Some(receipt)
 }
 

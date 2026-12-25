@@ -23,7 +23,8 @@ use serde_json::{json, Value};
 use crate::worker::{Scene3Session, Worker, SLOTS, WORKERS};
 use crate::{effects, refused, App, Planted};
 
-pub(crate) const PLANTED: [&str; 57] = [
+const RESPONSE_SHADOW_ONE: &str = deep_scene3d_render::rays::PLANTED[25];
+pub(crate) const PLANTED: [&str; 65] = [
     "shafts_ignore_shadow",
     "shafts_offset_from_frames_drawn",
     "probe_key_influence_only",
@@ -78,6 +79,14 @@ pub(crate) const PLANTED: [&str; 57] = [
     deep_scene3d_render::rays::PLANTED[9],
     deep_scene3d_render::rays::PLANTED[10],
     deep_scene3d_render::rays::PLANTED[11],
+    deep_scene3d_render::rays::PLANTED[18],
+    deep_scene3d_render::rays::PLANTED[19],
+    deep_scene3d_render::rays::PLANTED[20],
+    deep_scene3d_render::rays::PLANTED[21],
+    deep_scene3d_render::rays::PLANTED[22],
+    deep_scene3d_render::rays::PLANTED[23],
+    deep_scene3d_render::rays::PLANTED[24],
+    RESPONSE_SHADOW_ONE,
     KEEPS_WINDOW_AT_REST,
     LEAVES_OUT_DROPS_SHADOW_CASTERS,
     LEAVES_OUT_REACHES_MIRRORS,
@@ -99,6 +108,7 @@ pub(crate) fn previous_pose(p: Option<Planted>) -> bool {
 }
 
 pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
+    let in_rays = p == Some(Planted::Named(RESPONSE_SHADOW_ONE));
     Planted3 {
         forward_z: p == Some(Planted::ForwardZ),
         hdr: match p {
@@ -317,7 +327,7 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
             Planted::LoopViewAway,
         ]
         .iter()
-        .position(|q| p == Some(*q))
+        .position(|q| p == Some(*q) || (*q == Planted::LoopShadowOne && in_rays))
         .map_or(0, |i| 16 << i)
             // #458's, above #1381's bit: scene3d.wgsl's `P_SUM_CLAMPED` and the two after it, then
             // #2054's `P_WINDOW_SQUARED`.
@@ -1250,6 +1260,7 @@ pub fn draw_on(
             if let Some(&(_, _, slot)) = (s.last.as_ref())
                 .filter(|last| !read_targets && !read_moved && delay == 0 && same(last))
                 .filter(|_| !s.view.trailed())
+                .filter(|_| !(lock(&s.shared).renderer.as_ref()).is_some_and(|r| r.traces_still()))
                 .filter(|_| !lock(&fx2).moves())
             {
                 return still(s, slot, profiler2.is_some(), noop);
