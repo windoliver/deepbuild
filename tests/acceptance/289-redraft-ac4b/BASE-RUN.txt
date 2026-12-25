@@ -1,0 +1,42 @@
+#289 blind redraft b of the fourth criterion: this suite's documents on two programs built from the base a25c0f3dad
+(plus unrelated work), deep-gpu and deep-show, run directly from plain node scripts. The checks' findings below come
+from helpers.ts's own drawnBandProblems and shownBandProblems. Vitest has not loaded or run the test file: the suite's
+own run builds both programs, that build was not made here, and no test grant came. Temporary folders are <tmp>.
+
+What each document answered (view3d: frame 0, straight, and frame 32, bent, by pixel_hash; deep_show: its outcome)
+
+  skinned_arm without the band   view3d     drawn, 11b996ab5f0b0988… straight, df452d166814e0f5… bent
+                                 deep_show  outcome presented, issues []
+  skinned_arm with the band      view3d     drawn, 11b996ab5f0b0988… straight, df452d166814e0f5… bent, lod []
+                                 deep_show  outcome presented, issues []
+  morphed_arm without the band   view3d     drawn, 11b996ab5f0b0988… straight, 505fdeb8fb4086ee… bent
+                                 deep_show  outcome presented, issues []
+  morphed_arm with the band      view3d     drawn, 11b996ab5f0b0988… straight, 505fdeb8fb4086ee… bent, lod []
+                                 deep_show  outcome presented, issues []
+
+So the controls hold and no refusal exists: the base ignores the band on both items and draws them bending in full.
+The scene without the item draws 7c56bfd7e32df777…, so each drawn frame shows its item. The bent frames were looked
+at: a tube on the ground plane turned 90 degrees at its middle, the skinned and the morphed one alike.
+
+What the suite's checks found on the base
+
+  drawnBandProblems  skinned_arm: view3d admits the proxy band and draws the item bending
+  shownBandProblems  skinned_arm: deep_show presents the item with the proxy band
+  drawnBandProblems  morphed_arm: view3d admits the proxy band and draws the item bending
+  shownBandProblems  morphed_arm: deep_show presents the item with the proxy band
+
+The first test therefore fails at the base with these four lines. The second fails because the plant is unknown:
+
+  deep-gpu run --planted admits_posed_proxy exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+
+The shape of a refusal at the base, read from a static ball@1 whose band has below_px -1:
+
+  {"code":"out_of_range","reason":"items/box/lod/bands/0/below_px"}
+
+Two stand-ins, scripts outside the repository around the base deep-gpu, showed that drawnBandProblems tells the
+outcomes apart. They are not the implementation and prove nothing about it:
+
+  one that answers a banded document {"code", "reason": "items/<id>/lod/bands/0/show"}   no problems, both items
+  one that draws a banded document without its clip, the same at every time
+    skinned_arm: view3d admits the proxy band and draws a posed proxy that doesn't bend: one frame straight and bent
+    morphed_arm: view3d admits the proxy band and draws a posed proxy that doesn't bend: one frame straight and bent
