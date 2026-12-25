@@ -915,6 +915,7 @@ mod tests {
                 step,
                 bodies: bodies.clone(),
                 soft: vec![falling],
+                wings: Vec::new(),
             };
             t.step(step, &state);
         }
