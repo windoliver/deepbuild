@@ -17,6 +17,7 @@ pub(super) const BARE_MODULE_KINDS: &[(&str, &str)] = &[
     ("display", "scene3d"),
     ("hull", "scene3d"),
     ("surface", "scene3d"),
+    ("road", "scene3d"),
     // #1636: trees from a seed.
     ("tree", "scene3d"),
     ("curve", "scene3d"),

@@ -1,0 +1,30 @@
+Issue #5991 acceptance suite at the base 708434bda8, 2026-12-23, macOS (darwin).
+
+NOT RUN: INCONCLUSIVE. No grant came in this job's 30 minutes. Nothing below was observed in a run of the suite.
+
+`scripts/lease npm ci` waited for its grant from 12:21 and had none by the end of the job, so this worktree holds no
+node_modules: vitest never started, nothing was built, and the type-check (tsc -p tests/acceptance/5991/tsconfig.json)
+is unrun too. The suite was not run bare.
+
+What was run, without packages:
+  Each file of criteria 1 to 7, by Node alone, with vitest, #2014's helpers and #2009's helpers replaced by stand-ins
+  kept outside the repository that answer from a hand-made mesh, plate and walk graph of each fixture. Every right one
+  passed and every planted one failed its judge as its test asks (14 of 14 tests). Four more wrong ones failed too: kerb
+  corners drawn in 6 chords, roads that stop 5 mm and 1.2 m short of the junction, and a side slope of 36°.
+  The right stand-in for criteria 1 and 2 failed at first, by up to 1.6 mm. It was drawn finer, and the fixture's bank was
+  changed from straight ramps to smoothstep, before it passed. No judge's tolerance was changed.
+  This says the judges can pass and can fail. It says nothing of the program.
+  node scripts/public-text.mjs: PASS. node scripts/repo-rules.mjs, its secrets rule: PASS, no line names 5991.
+  node scripts/alone-lint.mjs and node scripts/wait-ratchet.mjs: no line names 5991.
+
+What each file should fail on at the base, read from the base code, not run:
+
+ac1-sections, ac2-cut-and-fill, ac3-rays, ac4-junctions, ac5-walk, ac6-marks, ac7-segments
+  the real program's tests: `road@1` is no kind of the base's scene3d, so deep_show skips the item with an unknown_kind
+    notice, and "... is presented" fails.
+  the planted tests: road_banks_about_inner_edge, plate_ignores_meets, road_collides_on_plate, road_runs_to_line_end,
+    road_walk_links_mid_block, road_marks_all_documented and road_one_key are no planted names of the base's deep-show,
+    which refuses the scenario (bad_input), and "deep-show run refused the scenario" fails.
+ac8-taste
+  the lap: the track's ground is a mesh shape from the item `roads`, which the base can't build, so no run plays and "the
+    driver laps the loop on the road" fails before any picture is drawn. Off macOS the file is INCONCLUSIVE.
