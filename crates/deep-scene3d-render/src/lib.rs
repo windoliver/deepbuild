@@ -2312,7 +2312,7 @@ impl Renderer {
             depth_ms,
             ids: ids_view.clone(),
             depth: depth_view.clone(),
-            resolve: (self.resolve.clone(), resolve_bind, self.cut_clear),
+            resolve: (self.resolve.clone(), resolve_bind, false),
             accumulates,
             color_resolve,
             at,
@@ -4277,6 +4277,7 @@ impl Renderer {
         if let (Some(clip), Some(sun)) = (self.shadow.clip, &scene.sun) {
             self.shadow.key = self.key_map_key(scene, sun.toward, &clip);
         }
+        self.choose_depth();
         let scoring = web_time::Instant::now();
         let policy = scene
             .light_cut

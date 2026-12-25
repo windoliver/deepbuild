@@ -75,12 +75,15 @@ pub fn light_clip(scene: &Scene, toward: [f64; 3], ground: f64) -> Option<[f64; 
     }
     // A margin for the filter's reach, and depth room in front of the nearest caster.
     let pad = 0.05 * (hi[0] - lo[0]).max(hi[1] - lo[1]).max(0.1);
-    for i in 0..2 {
+    let away = if l[1] > 1e-6 {
+        (l[1] / l[0].hypot(l[2])).min(1.0)
+    } else {
+        1.0
+    };
+    for (i, side) in [1.0, away, 1.0].into_iter().enumerate() {
         lo[i] -= pad;
-        hi[i] += pad;
+        hi[i] += pad * side;
     }
-    lo[2] -= pad;
-    hi[2] += pad;
     let sx = 2.0 / (hi[0] - lo[0]);
     let sy = 2.0 / (hi[1] - lo[1]);
     let sz = 1.0 / (hi[2] - lo[2]);
