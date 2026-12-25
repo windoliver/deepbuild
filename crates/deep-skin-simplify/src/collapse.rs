@@ -55,7 +55,7 @@ pub fn replay(indices: &[u32], pairs: &[[u32; 2]]) -> Vec<u32> {
     let faces = indices.as_chunks::<3>().0.iter();
     faces
         .map(|f| f.map(|v| onto.get(&v).copied().unwrap_or(v)))
-        .filter(|f| solid(f))
+        .filter(solid)
         .flatten()
         .collect()
 }
@@ -73,6 +73,8 @@ struct Point {
     version: u32,
 }
 
+type Ranked = (u64, u32, u32, u32, u64);
+
 struct Collapsing<'a> {
     skin: &'a Skinned,
     posing: &'a Posing,
@@ -81,7 +83,7 @@ struct Collapsing<'a> {
     at: Vec<u32>,
     points: Vec<Point>,
     kept: BTreeMap<u32, Vec<Kept>>,
-    heap: BinaryHeap<Reverse<(u64, u32, u32, u32, u64)>>,
+    heap: BinaryHeap<Reverse<Ranked>>,
 }
 
 pub fn sequence(skin: &Skinned, posing: &Posing, options: &Options<'_>) -> Sequence {

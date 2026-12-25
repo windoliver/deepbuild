@@ -238,7 +238,7 @@ impl Bvh {
     }
 
     pub fn refit(&mut self, tris: Vec<[V3; 3]>) {
-        debug_assert_eq!(tris.len(), self.tris.len());
+        assert_eq!(tris.len(), self.tris.len());
         self.tris = tris;
         for at in (0..self.nodes.len()).rev() {
             let (start, end) = (self.nodes[at].start as usize, self.nodes[at].end as usize);
