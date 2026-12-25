@@ -1,15 +1,12 @@
 Base commit: 658b8cd64158f2614387fa0854ac6945eecf2e83.
 Command: NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/1616 --no-file-parallelism --testTimeout=3600000 --hookTimeout=3600000
 
-Result at the base: NOT RUN. No test of this suite has run yet, on the base or anywhere else.
-  The test grant was asked for from 09:28 to 10:28 UTC on 2026-12-22 (macOS 27.2 arm64, 18 cores, Node 26.14.0, load 45 to 240):
-    INCONCLUSIVE no grant: no test grant came within 60 min
-  deep-show, which wheel-roll.test.ts needs, waited for a build grant from 09:15 to 10:15 UTC:
-    INCONCLUSIVE no grant: no build grant came within 60 min
-  deep-hook and deep-evidence, which vehicle-job.test.ts and typed-radius.test.ts need, weren't built by then either.
-  At 10:40 UTC the compiler cache the machine's builds share had compiles standing for 18 minutes at no CPU, so the builds that held
-  grants weren't moving.
-  Record the run here before the suite counts as failing on the base.
+Result at the base: FAIL, 13 of 13. No grant came on December 22, so it was run on December 24, 2026 at 20:12 and 20:34 PST on
+main's fa2746682c with this folder added (macOS 27.2 arm64, Node v26.14.0, load 30 to 180).
+  vehicle-job.test.ts, all 10 tests: deep_job {op: list} lists no asset-vehicle@1.0.0 for asset.game, only asset-game@1.1.0
+  typed-radius.test.ts, 1 test: the hub doesn't start, DEEP_HUB_PLANT=game-types-wheel-radius names no planted program
+  wheel-roll.test.ts, 2 tests: wheel.roll comes back BLOCKED with module_missing, where PASS and FAIL are wanted
+  At 20:12 the hub had no deep-hook built beside it, so the ten failed on that alone. They were run again at 20:34 with it built.
 
 What the run should print, by reading the base: none of asset-vehicle, wheel.roll, vehicle.parts, wheel.pivot, wheel.physics,
 vehicle.symmetry and game-types-wheel-radius occurs in crates, packages, scripts or docs.

@@ -1,13 +1,15 @@
 Base: be0e43ff02 (main with #6295), December 22, 2026, arm64 Mac.
 
-The suite itself was not run at the base: INCONCLUSIVE, no grant.
-  sh scripts/lease cargo build --locked --bin deep-physics          (10:17 to 10:32)
-  INCONCLUSIVE no grant: no build grant came within 15 min
-  node scripts/throttle.mjs test --wait 9 -- ... vitest run --root tests/acceptance/6269 ...   (10:33 to 10:42)
-  INCONCLUSIVE no grant: no test grant came within 9 min
+Result at the base: FAIL, 4 of 9. No grant came on December 22, so the suite was run on December 24, 2026 at 19:57 PST on main's
+fa2746682c with this folder added (macOS 27.2 arm64, Node v26.14.0, load about 60).
+  AC1  the standing car fails on all four wheels. The twin, the base commit's own runner, is caught, and that test passes.
+  AC2  the car in the air passes. Its twin's test fails: on main a standing car reads its rest length at step 0 too, so nothing tells
+       the two apart.
+  AC3  the pose test fails on step 0's hubs. The hash test and the planted spring_on_whole_mass pass.
+  AC4  the players main ships fail in headless Chrome. The twin, the base commit's game2d, is caught, and that test passes.
 
-No test here has been seen to fail at its own assertion, and no native deep-physics was built. Below is what node
-scripts outside vitest printed, calling this folder's own helpers.ts, cars.ts and player-document.ts as the tests do.
+Below is what node scripts outside vitest printed on December 22, calling this folder's own helpers.ts, cars.ts and
+player-document.ts as the tests do.
 
 The base's runner as its wasm32 build (packages/jobs/game/check/game.wasm at the base commit), 240 steps a car:
 AC1 #6269.a9975739  the standing car fails the judge on all four wheels:
