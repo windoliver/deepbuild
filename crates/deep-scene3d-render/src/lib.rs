@@ -3316,6 +3316,7 @@ impl Renderer {
         self.update_culls(device);
         self.ensure_casters(device, scene);
         let from = device.device.counts().read();
+        let wide = self.targets_size();
         self.motion_frame = self
             .lens
             .over(&self.targets)
@@ -3330,7 +3331,7 @@ impl Renderer {
                     &t.linear_view,
                     r,
                     (t.size, origin),
-                    self.lens.through.as_ref().map(|l| (l, self.targets_size())),
+                    self.lens.through.as_ref().map(|l| (l, wide)),
                 )
             });
         let blur = (motion::MOTION_PASS, PassSet::MOTION);
@@ -3484,8 +3485,7 @@ impl Renderer {
         self.core.ensure(&device.device, (size, target), edges);
         let wanted = self.core.velocity.is_some();
         let skip_elements = self.planted.instanced_skips_velocity;
-        let through = self.lens.through.as_ref();
-        let shown = through.map(|l| (l, self.internal_size(l.size)));
+        let shown = (self.lens.through.as_ref()).map(|l| (l, self.shown_internal()));
         self.velocity_frame = self.motion.target_frame(
             device,
             scene,

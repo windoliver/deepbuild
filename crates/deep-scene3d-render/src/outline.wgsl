@@ -67,9 +67,9 @@ const ARC_STEPS: i32 = 8;
 fn arc_corner(a: vec2<f32>, b: vec2<f32>, reach: f32, k: vec2<f32>) -> vec4<f32> {
     let centre = line_frame.viewport.xy * 0.5;
     let widest = WIDEST_SLOPE * line_frame.viewport.z;
-    let from = a - centre;
+    let away = a - centre;
     let d = b - a;
-    let q = vec3<f32>(dot(d, d), dot(from, d), dot(from, from) - widest * widest);
+    let q = vec3<f32>(dot(d, d), dot(away, d), dot(away, away) - widest * widest);
     var span = vec2<f32>(0.0, 1.0);
     if q.x > 1e-12 {
         let root = q.y * q.y - q.x * q.z;
