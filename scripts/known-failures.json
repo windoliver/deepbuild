@@ -1069,6 +1069,14 @@
       "approval": "none in words: the redraft brief stated the dispute, so the design's swap rule doesn't decide it alone; proposed in the PR for #6000 and approved by its merge (#3850)",
       "redraft": "tests/acceptance/6000-redraft-ac6/",
       "retired": true
+    },
+    {
+      "id": "tests/acceptance/289/draw.test.ts › AC4 #289.a74354c1 no proxy band on an item that bends › AC4 #289.a74354c1 view3d and deep show each refuse a proxy band on a skinned arm and on a morphed finger at items/<id>/lod, and take both items without it",
+      "note": "",
+      "reason": "retired by #289's two blind redrafts of AC4, tests/acceptance/289-redraft-ac4a/ and tests/acceptance/289-redraft-ac4b/: this first-draft test sends deep_show documents its scenario never opens (docs is empty), so every program answers ref_unresolved, for the items without a band too (tests/acceptance/289-redraft-ac4a/DISPUTE.md). Both redrafts open each document first and pass on the work.",
+      "approval": "#289, the design's Dogfooding swap rule: two blind redrafts that pass decide against the test with no ask; the PR's merge gives the owner's approval (#3850).",
+      "redraft": "tests/acceptance/289-redraft-ac4a/",
+      "retired": true
     }
   ]
 }

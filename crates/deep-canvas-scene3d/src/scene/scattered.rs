@@ -737,12 +737,9 @@ fn deforming_lod(
     skin: &crate::skinning::SolidSkin,
     doc: &Map<String, Value>,
 ) -> Result<Option<Arc<crate::lod::Lod>>, Refused> {
-    let bands = item.pointer("/lod/bands").and_then(Value::as_array);
-    let proxy = bands.and_then(|b| b.iter().position(|b| b["show"] == "proxy"));
+    let proxy = crate::lod::proxy_band(item, id);
     let bands = match (proxy, crate::gltf::planted("admits_posed_proxy")) {
-        (Some(k), false) => {
-            return refused("out_of_range", format!("items/{id}/lod/bands/{k}/show"));
-        }
+        (Some(at), false) => return refused("out_of_range", at),
         (Some(_), true) => item,
         (None, _) => &Value::Null,
     };

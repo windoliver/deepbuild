@@ -98,6 +98,9 @@ impl Hub<'_> {
             issues.extend(deep_canvas_scene3d::faces::raised(
                 form, outlines, fills, planted,
             ));
+            let root = &self.scenario.evidence;
+            let read = |sha: &str| crate::evidence::read(root, sha);
+            issues.extend(deep_canvas_scene3d::lod::posed_proxies(form, &read));
         }
         let pictures = deep_images::Store::split(&self.scenario.evidence);
         issues.extend(deep_canvas_marks::nine_patch::check(

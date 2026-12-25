@@ -11,6 +11,7 @@ use crate::{Posing, Skinned, V3};
 const EDGE_WEIGHT: f64 = 10.0;
 const LENGTH_WEIGHT: f64 = 1e-4;
 const TURN: f64 = 0.25;
+const BENT_WEIGHT: f64 = 0.25;
 const LEAST_AREA: f64 = 1e-11;
 
 pub struct Options<'a> {
@@ -273,7 +274,7 @@ impl<'a> Collapsing<'a> {
         let poses = mine.bent.keys().chain(theirs.bent.keys());
         let bent = poses.map(|pose| {
             let place = self.posing.place(self.skin, *pose, to);
-            self.in_pose(from, *pose, place)
+            BENT_WEIGHT * self.in_pose(from, *pose, place)
         });
         bent.fold(mine.bind.squared(self.rest(to)), f64::max)
     }
@@ -294,11 +295,30 @@ impl<'a> Collapsing<'a> {
                 continue;
             }
             let along = sub(self.rest(self.head(from)), self.rest(self.head(onto)));
-            let rank = cost + LENGTH_WEIGHT * ops::sqrt(dot(along, along));
+            let rank =
+                cost * (1.0 + self.tilt(from, onto)) + LENGTH_WEIGHT * ops::sqrt(dot(along, along));
             let version = self.points[from as usize].version;
             let ranked = (rank.to_bits(), from, onto, version, cost.to_bits());
             self.heap.push(Reverse(ranked));
         }
+    }
+
+    fn tilt(&self, from: u32, onto: u32) -> f64 {
+        let to = self.head(onto);
+        let faces = self.solids(from).filter(|(_, a)| !a.contains(&onto));
+        let tilts = faces.map(|(face, around)| {
+            let moved: [u32; 3] =
+                std::array::from_fn(|k| if around[k] == from { to } else { face[k] });
+            let [a, b, c] = moved.map(|v| self.rest(v));
+            let n = cross(sub(b, a), sub(c, a));
+            let long = ops::sqrt(dot(n, n));
+            if long <= 0.0 {
+                return 1.0;
+            }
+            let shades = moved.map(|v| dot(self.skin.normals[v as usize], n) / long);
+            1.0 - shades.into_iter().fold(1.0, f64::min)
+        });
+        tilts.fold(0.0, f64::max)
     }
 
     fn pairs(&self, from: u32, onto: u32) -> Option<Vec<[u32; 2]>> {

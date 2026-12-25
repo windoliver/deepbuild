@@ -680,6 +680,23 @@ pub fn reading(scene: &crate::scene::Scene, id: &str, field: &str) -> Option<Val
     }
 }
 
+pub fn deforms(read: Assets<'_>, params: &Value) -> bool {
+    let scene = match params.get("node") {
+        Some(node) if node.get("scene").is_none() => return skinned_node(read, params),
+        node => node.and_then(|n| n["scene"].as_u64()).unwrap_or(0),
+    };
+    let Some(sha) = params.get("sha256").and_then(Value::as_str) else {
+        return false;
+    };
+    let (Ok(sk), Some(bytes)) = (skeleton(read, sha), read(sha)) else {
+        return false;
+    };
+    crate::gltf::import(&bytes, sha, scene as usize, read).is_ok_and(|file| {
+        let mut drawn = file.nodes.iter();
+        drawn.any(|n| sk.skinned.iter().any(|s| s.node == n.index))
+    })
+}
+
 pub fn skinned_node(read: Assets<'_>, params: &Value) -> bool {
     let (Some(sha), Some(node)) = (
         params.get("sha256").and_then(Value::as_str),

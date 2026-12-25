@@ -6,11 +6,12 @@
 
 use std::sync::Arc;
 
+use deep_canvas::document::Issue;
 use deep_canvas::ops;
 use serde_json::Value;
 
 use crate::geom::{Mesh, V3};
-use crate::scene::{matmul, Affine3, Camera, Layer3, Refused, Scene, Shape, Solid};
+use crate::scene::{matmul, Affine3, Assets, Camera, Layer3, Refused, Scene, Shape, Solid};
 
 /// The blend's buckets: inside a margin the less detailed band keeps `level` of every `OF`
 /// pixels, by a hash of the pixel and the item.
@@ -54,6 +55,31 @@ impl Show {
         .into_iter()
         .find(|b| b.name() == s)
     }
+}
+
+pub(crate) fn proxy_band(item: &Value, id: &str) -> Option<String> {
+    let bands = item.pointer("/lod/bands")?.as_array()?;
+    let k = bands.iter().position(|b| b["show"] == Show::Proxy.name())?;
+    Some(format!("items/{id}/lod/bands/{k}/show"))
+}
+
+pub fn posed_proxies(doc: &Value, read: Assets<'_>) -> Vec<Issue> {
+    let items = doc.get("items").and_then(Value::as_object);
+    let files = (items.into_iter().flatten()).filter(|(_, item)| item["kind"] == "mesh.asset@1");
+    files
+        .filter_map(|(id, item)| {
+            let at = proxy_band(item, id)?;
+            if !crate::skinning::deforms(read, &item["params"]) {
+                return None;
+            }
+            let what = "a proxy doesn't bend, and this item is skinned or morphed";
+            let found = Value::from(Show::Proxy.name());
+            let mut issue = Issue::error("out_of_range", id, at, found, what);
+            issue.fix =
+                "Leave the band out: the simplify job's levels draw this item far off.".into();
+            Some(issue)
+        })
+        .collect()
 }
 
 /// One mesh level: its mesh (the full one's vertices, its own indices), the hash the renderer
