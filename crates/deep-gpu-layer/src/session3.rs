@@ -729,6 +729,14 @@ pub fn ask_final(app: &mut App, asked: Option<AskedFinal>) {
     })
 }
 
+pub fn draw_as_reference(app: &mut App, reference: bool) {
+    app.worker.run(move |state| {
+        if let Some(s) = state.scene3d.as_ref() {
+            lock(&s.shared).setup(s.view.device(), move |r, _| r.paths.reference = reference);
+        }
+    })
+}
+
 pub type TakenFinal = (
     Option<deep_scene3d_render::path::Traced>,
     Option<Vec<[f32; 4]>>,

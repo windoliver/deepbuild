@@ -24,7 +24,7 @@ fn alike(d0: f32, n0: vec4<f32>, q: vec2<i32>) -> f32 {
         return 0.0;
     }
     let n = textureLoad(normal_t, q, 0);
-    let facing = pow(max(dot(n0.xyz, n.xyz), 0.0), 16.0);
+    let facing = pow(max(dot(normalize(n0.xyz), normalize(n.xyz)), 0.0), 16.0);
     let near = exp(-abs(d - d0) / (0.01 * d0 + 1e-6));
     let rough = exp(-8.0 * abs(n.w - n0.w));
     return facing * near * rough;

@@ -8,8 +8,9 @@ use deep_gpu::device::Device;
 use super::denoise::{Denoise, Jobs, Keeps};
 use super::probes;
 use crate::hits::{arrived, Hits, Store};
+use crate::module::{compute_pipeline, dispatched, written};
 use crate::op::OVERLAY;
-use crate::{pipeline, target, texture2d, Renderer};
+use crate::{texture2d, Renderer};
 
 pub(crate) const PASS: &str = "scene3d.ray_light";
 pub(crate) const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
@@ -34,6 +35,7 @@ const SECOND_BOUNCE: u32 = 4;
 const UNTINTED: u32 = 1;
 const RAYS_AT: u32 = 10;
 const TRACED_AT: u32 = 20;
+const LIGHT_AT: u32 = 23;
 const MATERIALS_AT: u32 = 21;
 
 pub(crate) type Shade<'a> = [wgpu::BindingResource<'a>; 6];
@@ -74,9 +76,9 @@ fn traced(r: &Policy, planted: &super::Planted) -> Option<Traced> {
 
 struct Built {
     program: u64,
-    pipeline: wgpu::RenderPipeline,
-    probe: wgpu::RenderPipeline,
-    layout: wgpu::BindGroupLayout,
+    pipeline: wgpu::ComputePipeline,
+    probe: wgpu::ComputePipeline,
+    layouts: [wgpu::BindGroupLayout; 2],
 }
 
 #[derive(Default)]
@@ -126,10 +128,10 @@ fn key(scene: &Scene) -> u64 {
 
 #[derive(Clone)]
 pub(crate) struct Frame {
-    pipeline: wgpu::RenderPipeline,
+    pipeline: wgpu::ComputePipeline,
+    size: wgpu::Extent3d,
     group: wgpu::BindGroup,
     hits: Option<wgpu::BindGroup>,
-    targets: [wgpu::TextureView; 2],
     trace: Option<probes::Trace>,
     jobs: Jobs,
 }
@@ -145,48 +147,29 @@ impl Frame {
         if let Some(t) = &self.trace {
             t.record(profiler, encoder, frame, lights);
         }
-        crate::timed(profiler, PASS, encoder, |encoder, timestamp_writes| {
-            self.record(encoder, frame, lights, timestamp_writes);
+        crate::timed(profiler, PASS, encoder, |encoder, timestamps| {
+            let groups = [
+                Some(frame),
+                Some(lights),
+                Some(&self.group),
+                self.hits.as_ref(),
+            ];
+            let groups = &groups[..3 + usize::from(self.hits.is_some())];
+            dispatched(
+                encoder,
+                PASS,
+                (&self.pipeline, self.size),
+                groups,
+                timestamps,
+            );
         });
         self.jobs.record(profiler, encoder);
-    }
-
-    pub(crate) fn record(
-        &self,
-        encoder: &mut wgpu::CommandEncoder,
-        frame: &wgpu::BindGroup,
-        lights: &wgpu::BindGroup,
-        timestamp_writes: Option<wgpu::RenderPassTimestampWrites<'_>>,
-    ) {
-        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some(PASS),
-            color_attachments: &self.targets.each_ref().map(|view| {
-                Some(wgpu::RenderPassColorAttachment {
-                    view,
-                    resolve_target: None,
-                    depth_slice: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-                        store: wgpu::StoreOp::Store,
-                    },
-                })
-            }),
-            timestamp_writes,
-            ..Default::default()
-        });
-        pass.set_pipeline(&self.pipeline);
-        pass.set_bind_group(0, frame, &[]);
-        pass.set_bind_group(1, lights, &[]);
-        pass.set_bind_group(2, &self.group, &[]);
-        if let Some(hits) = &self.hits {
-            pass.set_bind_group(3, hits, &[]);
-        }
-        pass.draw(0..3, 0..1);
     }
 }
 
 pub(crate) fn targets(d: &deep_gpu::counted::Wgpu, size: [u32; 2]) -> [wgpu::TextureView; 2] {
     let usage = wgpu::TextureUsages::RENDER_ATTACHMENT
+        | wgpu::TextureUsages::STORAGE_BINDING
         | wgpu::TextureUsages::TEXTURE_BINDING
         | wgpu::TextureUsages::COPY_SRC
         | wgpu::TextureUsages::COPY_DST;
@@ -207,6 +190,7 @@ pub(crate) fn source(main: &str, at_hits: Option<&str>) -> String {
     });
     let rays = rays.replacen("enable wgpu_ray_query;", "", 1);
     let main = main.replace(STUB, TRACED);
+    let main = main.replace("dpdx(", "0.0 * (").replace("dpdy(", "0.0 * (");
     match at_hits {
         None => format!(
             "enable wgpu_ray_query;\n{main}\n{rays}\n{}{SHADER}{PLAIN}",
@@ -220,12 +204,15 @@ pub(crate) fn source(main: &str, at_hits: Option<&str>) -> String {
 
 const OWN_BUFFERS: usize = 24;
 
-fn layout(d: &deep_gpu::counted::Wgpu) -> wgpu::BindGroupLayout {
-    let fragment = wgpu::ShaderStages::FRAGMENT;
+fn layout(
+    d: &deep_gpu::counted::Wgpu,
+    outputs: &[(u32, wgpu::TextureFormat)],
+) -> wgpu::BindGroupLayout {
+    let compute = wgpu::ShaderStages::COMPUTE;
     let float = wgpu::TextureSampleType::Float { filterable: false };
     let tex = |binding, sample_type| wgpu::BindGroupLayoutEntry {
         binding,
-        visibility: fragment,
+        visibility: compute,
         ty: wgpu::BindingType::Texture {
             sample_type,
             view_dimension: wgpu::TextureViewDimension::D2,
@@ -233,41 +220,45 @@ fn layout(d: &deep_gpu::counted::Wgpu) -> wgpu::BindGroupLayout {
         },
         count: None,
     };
-    let uniform = |b| crate::buffer_entry(b, fragment, wgpu::BufferBindingType::Uniform);
+    let uniform = |b| crate::buffer_entry(b, compute, wgpu::BufferBindingType::Uniform);
     let storage = |b| {
         crate::buffer_entry(
             b,
-            fragment,
+            compute,
             wgpu::BufferBindingType::Storage { read_only: true },
         )
     };
+    let read = [
+        tex(0, float),
+        uniform(1),
+        tex(2, wgpu::TextureSampleType::Depth),
+        tex(5, float),
+        tex(6, float),
+        tex(7, float),
+        tex(RAYS_AT, wgpu::TextureSampleType::Depth),
+        tex(RAYS_AT + 1, float),
+        uniform(RAYS_AT + 2),
+        wgpu::BindGroupLayoutEntry {
+            binding: RAYS_AT + 3,
+            visibility: compute,
+            ty: wgpu::BindingType::AccelerationStructure {
+                vertex_return: false,
+            },
+            count: None,
+        },
+        storage(RAYS_AT + 4),
+        storage(RAYS_AT + 5),
+        storage(RAYS_AT + 6),
+        uniform(TRACED_AT),
+        storage(MATERIALS_AT),
+        uniform(probes::PROBING_AT),
+    ];
+    let entries: Vec<_> = (read.into_iter())
+        .chain(outputs.iter().map(|&(at, format)| written(at, format)))
+        .collect();
     d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some(PASS),
-        entries: &[
-            tex(0, float),
-            uniform(1),
-            tex(2, wgpu::TextureSampleType::Depth),
-            tex(5, float),
-            tex(6, float),
-            tex(7, float),
-            tex(RAYS_AT, wgpu::TextureSampleType::Depth),
-            tex(RAYS_AT + 1, float),
-            uniform(RAYS_AT + 2),
-            wgpu::BindGroupLayoutEntry {
-                binding: RAYS_AT + 3,
-                visibility: fragment,
-                ty: wgpu::BindingType::AccelerationStructure {
-                    vertex_return: false,
-                },
-                count: None,
-            },
-            storage(RAYS_AT + 4),
-            storage(RAYS_AT + 5),
-            storage(RAYS_AT + 6),
-            uniform(TRACED_AT),
-            storage(MATERIALS_AT),
-            uniform(probes::PROBING_AT),
-        ],
+        entries: &entries,
     })
 }
 
@@ -290,7 +281,7 @@ impl Renderer {
         lit.window = window;
         lit.filtering = traced.is_some()
             && !cfg!(feature = "without-edge-filter")
-            && (window.is_some() || planted.filters_render_back);
+            && (window.is_some() || self.paths.reference || planted.filters_render_back);
         lit.keeps = match (gi && !cfg!(feature = "without-indirect-history"), window) {
             (true, Some(_)) if r.history => Some(Keeps::Window),
             (true, None) if planted.history_in_render_back => Some(Keeps::Held),
@@ -335,17 +326,22 @@ impl Renderer {
         if let Some(k) = built.iter().position(|b| b.program == program) {
             built[k..].rotate_left(1);
         } else {
-            let layout = layout(d);
+            let layouts = [
+                layout(d, &[LIGHT_AT, LIGHT_AT + 1].map(|at| (at, FORMAT))),
+                layout(d, &[(probes::CELLS_AT, probes::FORMAT)]),
+            ];
             let read = at_hits.as_ref().map(|(_, p)| &**p);
-            let pipeline_layout = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-                label: Some(PASS),
-                bind_group_layouts: &[
-                    Some(&self.frame_layout),
-                    Some(&self.lights_layout),
-                    Some(&layout),
-                    read.map(|p| &p.layout),
-                ],
-                immediate_size: 0,
+            let [traced, probed] = layouts.each_ref().map(|own| {
+                d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                    label: Some(PASS),
+                    bind_group_layouts: &[
+                        Some(&self.frame_layout),
+                        Some(&self.lights_layout),
+                        Some(own),
+                        read.map(|p| &p.layout),
+                    ],
+                    immediate_size: 0,
+                })
             });
             let module = d.create_shader_module(wgpu::ShaderModuleDescriptor {
                 label: Some(PASS),
@@ -357,34 +353,15 @@ impl Renderer {
                     .into(),
                 ),
             });
-            let pipeline = pipeline(
-                d,
-                PASS,
-                Some(&pipeline_layout),
-                &module,
-                ("rays_vs", &[]),
-                Some((
-                    "ray_light_fs",
-                    &[target(FORMAT, None), target(FORMAT, None)],
-                )),
-                None,
-            );
-            let probe = crate::pipeline(
-                d,
-                probes::PASS,
-                Some(&pipeline_layout),
-                &module,
-                ("rays_vs", &[]),
-                Some(("probe_trace_fs", &[target(probes::FORMAT, None)])),
-                None,
-            );
+            let pipeline = compute_pipeline(d, PASS, &traced, &module, "ray_light_cs");
+            let probe = compute_pipeline(d, probes::PASS, &probed, &module, "probe_trace_cs");
             self.compiled += 2;
             self.names.extend([PASS, probes::PASS]);
             self.rays.lit.built.push(Built {
                 program,
                 pipeline,
                 probe,
-                layout,
+                layouts,
             });
         }
         let lit = &mut self.rays.lit;
@@ -461,7 +438,7 @@ impl Renderer {
         lit.traced?;
         let (shade, [reflect, indirect]) = self.ao.lit_views()?;
         let d = &device.device;
-        let group = |probing: &wgpu::Buffer| {
+        let group = |own: usize, probing: &wgpu::Buffer, outputs: &[(&wgpu::TextureView, u32)]| {
             let entries: Vec<wgpu::BindGroupEntry> = (shade.clone().into_iter())
                 .zip([0, 1, 2, 5, 6, 7])
                 .chain(rays.clone().into_iter().zip(RAYS_AT..))
@@ -470,11 +447,12 @@ impl Renderer {
                     (materials.as_entire_binding(), MATERIALS_AT),
                     (probing.as_entire_binding(), probes::PROBING_AT),
                 ])
+                .chain((outputs.iter()).map(|&(v, at)| (wgpu::BindingResource::TextureView(v), at)))
                 .map(|(resource, binding)| wgpu::BindGroupEntry { binding, resource })
                 .collect();
             d.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some(PASS),
-                layout: &built.layout,
+                layout: &built.layouts[own],
                 entries: &entries,
             })
         };
@@ -485,7 +463,10 @@ impl Renderer {
             .map(|scratch| probes::Trace {
                 pipeline: built.probe.clone(),
                 groups: (steps.iter())
-                    .map(|p| group(&probes::uniform(d, p)))
+                    .map(|p| {
+                        let view = scratch.counted_view(&Default::default());
+                        group(1, &probes::uniform(d, p), &[(&view, probes::CELLS_AT)])
+                    })
                     .collect(),
                 hits: lit.hit_group.clone(),
                 scratch: scratch.clone(),
@@ -493,9 +474,13 @@ impl Renderer {
             });
         Some(Frame {
             pipeline: built.pipeline.clone(),
-            group: group(lit.probing.as_ref()?),
+            size: reflect.texture().size(),
+            group: group(
+                0,
+                lit.probing.as_ref()?,
+                &[(reflect, LIGHT_AT), (indirect, LIGHT_AT + 1)],
+            ),
             hits: lit.hit_group.clone(),
-            targets: [reflect.clone(), indirect.clone()],
             trace,
             jobs: self.denoise_jobs(device),
         })

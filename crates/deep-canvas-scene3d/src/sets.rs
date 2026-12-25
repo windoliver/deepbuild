@@ -389,7 +389,7 @@ fn rays(doc: &Map<String, Value>, p: Option<&Value>) -> Result<crate::light::Ray
     }
     if let Some(g) = p.get("gi").filter(|g| g.is_object()) {
         out.bounces = match g.get("bounces") {
-            None => 1,
+            None => out.bounces,
             Some(v) => match v.as_u64() {
                 Some(n @ (1 | 2)) => n as u8,
                 _ => return Err(bad("gi/bounces")),

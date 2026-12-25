@@ -294,12 +294,16 @@ fn transmits(base: vec4<f32>, through: f32, blends: bool) -> vec3<f32> {
     return clamp(vec3<f32>(1.0 - a) + a * tau, vec3<f32>(0.0), vec3<f32>(1.0));
 }
 
+fn exits(row: Inst, c: RayIntersection, d: vec3<f32>) -> bool {
+    let a = v3(vertex_at(row, c.primitive_index, 0u), 0u);
+    let face = cross(v3(vertex_at(row, c.primitive_index, 1u), 0u) - a, v3(vertex_at(row, c.primitive_index, 2u), 0u) - a);
+    return dot(face, c.world_to_object * vec4<f32>(d, 0.0)) > 0.0;
+}
+
 fn colored(c: RayIntersection, d: vec3<f32>, arrived: Arrived) -> vec3<f32> {
     let row = insts[c.instance_custom_data];
     let corners = vec3<u32>(vertex_at(row, c.primitive_index, 0u), vertex_at(row, c.primitive_index, 1u), vertex_at(row, c.primitive_index, 2u));
-    let a = v3(corners.x, 0u);
-    let face = cross(v3(corners.y, 0u) - a, v3(corners.z, 0u) - a);
-    if dot(face, c.world_to_object * vec4<f32>(d, 0.0)) <= 0.0 && (row.flags & I_TWO_SIDED) == 0u {
+    if !exits(row, c, d) && (row.flags & I_TWO_SIDED) == 0u {
         return vec3<f32>(1.0);
     }
     let m = mats[row.mat];

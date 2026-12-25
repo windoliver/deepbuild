@@ -65,10 +65,20 @@ fn traced_along(in: MeshOut, r: vec3<f32>, rough: f32, rest: vec3<f32>, scale: f
     if t.w > 0.5 {
         return t.rgb / max(scale, 1e-6);
     }
-    return probe_radiance(in.world, r, rough, rest, in.color);
+    let around = select(rest, hit_gi.rgb / max(scale, 1e-6), hit_gi.w == MET_SURFACE);
+    return probe_radiance(in.world, r, rough, around, in.color);
 }
 
+const MET_NOTHING: f32 = 0.0;
+const MET_SURFACE: f32 = 1.0;
+const MET_SKY: f32 = 2.0;
+
+var<private> hit_gi: vec4<f32> = vec4<f32>(0.0);
+
 fn gathered(in: MeshOut) -> vec4<f32> {
+    if at_hit {
+        return hit_gi;
+    }
     return ray_texel(true, in.pos);
 }
 

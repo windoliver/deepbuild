@@ -13,6 +13,7 @@ use deep_gpu::submission::Submissions;
 use crate::aov::Aov;
 use crate::env_frame::Shown;
 use crate::hits::{self, Hits, Store};
+use crate::module::compute_pipeline;
 use crate::Renderer;
 
 mod media;
@@ -309,24 +310,8 @@ struct Built {
 
 impl Built {
     fn aov(&self, d: &Wgpu) -> wgpu::ComputePipeline {
-        compute(d, &self.pipeline_layout, &self.module, "aov_cs")
+        compute_pipeline(d, PASS, &self.pipeline_layout, &self.module, "aov_cs")
     }
-}
-
-fn compute(
-    d: &Wgpu,
-    layout: &wgpu::PipelineLayout,
-    module: &wgpu::ShaderModule,
-    entry: &str,
-) -> wgpu::ComputePipeline {
-    d.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-        label: Some(PASS),
-        layout: Some(layout),
-        module,
-        entry_point: Some(entry),
-        compilation_options: Default::default(),
-        cache: None,
-    })
 }
 
 #[derive(Default)]
@@ -337,6 +322,7 @@ pub struct Paths {
     pub finish: Option<Finish>,
     pub failed: Option<Failure>,
     pub shutter: Shutter,
+    pub reference: bool,
     blas: BTreeMap<(Shape, bool), (wgpu::Blas, wgpu::BlasTriangleGeometrySizeDescriptor, bool)>,
     enclosing: BTreeMap<Vec<Shape>, bool>,
     built: Vec<Built>,
@@ -749,7 +735,7 @@ impl Renderer {
             let covered = self.covered_at_hit(s, op);
             let passed = covered || mat.base[3] < 1.0;
             let rank = self.ties.ranks.get(&s.id).copied().unwrap_or(0);
-            let two_sided = s.material.as_ref().is_some_and(|m| m.double_sided);
+            let two_sided = s.material.as_ref().is_none_or(|m| m.double_sided);
             let colored = crate::colored::colors(s);
             let flags = [
                 (I_LIT_THROUGH, colored || shadowless),
@@ -932,7 +918,7 @@ impl Renderer {
             bind_group_layouts: &groups,
             immediate_size: 0,
         });
-        let compute = |entry: &str| compute(d, &pipeline_layout, &module, entry);
+        let compute = |entry: &str| compute_pipeline(d, PASS, &pipeline_layout, &module, entry);
         let resolve_module = d.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("scene3d.path.resolve"),
             source: wgpu::ShaderSource::Wgsl(RESOLVE.into()),

@@ -44,7 +44,7 @@ impl Default for Rays {
             gi: true,
             max_roughness: 0.6,
             ao_length: 1.0,
-            bounces: 1,
+            bounces: 2,
             history: false,
             per_sample: [1; 4],
             class_allows: true,
