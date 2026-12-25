@@ -40,15 +40,15 @@
       "module_set_digest": "dcb894e7de0b2e9b75dcd18db960688c4e78056944a70fd7c006c045212f8afe",
       "wasm": {
         "path": "crates/deep-player/web/dist/game2d/player_bg.wasm",
-        "sha256": "8479326a8728efd5b601d77a29b9afdfb09dd71f6bf5a9cee5d4aed1ebb64065",
-        "commit": "ff29a5ac8919eb044bf831d9f998e2471976b6d1"
+        "sha256": "32845d222f44c75049ef243609fc50505c841430d8704f027e67aca9019e42c5",
+        "commit": "64c1687f82e8883109fbe4633031ed624e57ddad"
       },
       "glue": {
         "path": "crates/deep-player/web/dist/game2d/player.js",
-        "sha256": "b16c4d60c7cde4e5d75a3fa1d0e822f32e61e626908d585f64066a31c6df82fe",
-        "commit": "ff29a5ac8919eb044bf831d9f998e2471976b6d1"
+        "sha256": "3fef6c77ceef2bf9a6a93a2df8d29bd01ed34d067571ac9b0697fe5980203997",
+        "commit": "64c1687f82e8883109fbe4633031ed624e57ddad"
       },
-      "compressed": 6140762
+      "compressed": 6165181
     },
     "full": {
       "modules": [
@@ -75,18 +75,18 @@
         "text",
         "vector"
       ],
-      "module_set_digest": "59d8dc69bfdcc49204e1ed83e224495a912938576d1570ac3431718ea8dcaef7",
+      "module_set_digest": "ae040eaf6f05a7903a9185705b11a6a26e3079e136b38c0a654ccaa63db8cc24",
       "wasm": {
         "path": "crates/deep-player/web/dist/full/player_bg.wasm",
-        "sha256": "e86d48ac8fa672f9656130d4318c8c3bbd8e875268fef3691b188d56c55f3e39",
-        "commit": "f76d0133eeed5d15e1ff1c8638fe634023dccb73"
+        "sha256": "b6ece00f36e38e433bc574b2d899cd25cf72a8f82e324bdadc30f7390782ed9b",
+        "commit": "cf584f6d336136178dadffb95e920756e6cec627"
       },
       "glue": {
         "path": "crates/deep-player/web/dist/full/player.js",
-        "sha256": "ff0b7371098c0ac27938de8cbcfe8cb536cb5bfdd0382c9d7357c3b136a84f90",
-        "commit": "f76d0133eeed5d15e1ff1c8638fe634023dccb73"
+        "sha256": "b678d2025309a476230e0398a05bf9f050800fff7cc852399360ee4d9455d2c6",
+        "commit": "cf584f6d336136178dadffb95e920756e6cec627"
       },
-      "compressed": 9753120
+      "compressed": 9781748
     }
   }
 }
