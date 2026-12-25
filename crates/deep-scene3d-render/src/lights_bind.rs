@@ -1,4 +1,7 @@
-use crate::{bind_group, local, oit, EnvState};
+use deep_gpu::device::Device;
+
+use crate::cascades::cascade_stub;
+use crate::{bind_group, local, oit, EnvState, Renderer};
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn lights_bind(
@@ -49,4 +52,59 @@ pub(crate) fn lights_bind(
             probes.as_entire_binding(),
         ],
     )
+}
+
+impl Renderer {
+    pub(crate) fn rebind_lights(&mut self, device: &Device) {
+        let glass = self.glass.as_ref().map(|g| &g.view);
+        self.lights_bind = self.bind_lights(device, &self.lights_buffer, None, glass);
+        self.lights_generation += 1;
+        self.bound = self.shared_bound();
+    }
+
+    pub(crate) fn bind_lights(
+        &self,
+        device: &Device,
+        lights: &wgpu::Buffer,
+        lists: Option<&wgpu::Buffer>,
+        glass: Option<&wgpu::TextureView>,
+    ) -> wgpu::BindGroup {
+        let stub;
+        let cascades = match &self.cascaded.texture {
+            Some((array, _)) => array,
+            None => {
+                stub = cascade_stub(&device.device);
+                &stub
+            }
+        };
+        let local_stub;
+        let locals = match &self.locals.texture {
+            Some((array, _)) => array,
+            None => {
+                local_stub = cascade_stub(&device.device);
+                &local_stub
+            }
+        };
+        lights_bind(
+            &device.device,
+            &self.lights_layout,
+            [
+                lights,
+                &self.dfg_buffer,
+                &self.adjust_buffer,
+                &self.lobe_buffer,
+            ],
+            &self.oit,
+            cascades,
+            &self.env,
+            glass.unwrap_or(&self.glass_stub),
+            locals,
+            &self.ies,
+            lists.unwrap_or(&self.cluster_buffer),
+            [&self.tints.buffer, &self.insets.buffer, &self.covers.buffer],
+            (&self.reflections.view, &self.reflections.buffer),
+            &self.grids,
+            self.colored.view(),
+        )
+    }
 }

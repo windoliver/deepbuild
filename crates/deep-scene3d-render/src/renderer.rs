@@ -155,6 +155,7 @@ pub struct Renderer {
     pub(super) ao: ao::Passes,
     /// The scene3d shader module and the solids' vertex layouts, which the ao prepass shares.
     pub(super) scene_module: wgpu::ShaderModule,
+    pub(super) in_hand: crate::held_items::HeldItems,
     pub(super) families: Families,
     pub(super) output_pipeline: wgpu::RenderPipeline,
     /// The output pass into the finished frame, for the passes after the finish (#382).
