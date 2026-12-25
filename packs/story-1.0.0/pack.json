@@ -1,0 +1,377 @@
+{
+  "name": "story",
+  "version": "1.0.0",
+  "license": "Apache-2.0",
+  "description": "Talk, barks and objectives for story games (#6004): story.lib@1 steps a conversation node by node with choices listed by the values at the step their node is entered, picks a bark for a situation by priority, cooldown and the run's seed without cutting off a line being said, and keeps objectives that name who gave them. Its graph is story.graph@1, copy keys and numbers only; its state is story.state@1. Its reference library is story.ref, and every planted library fails a fixture. Written by scripts/story-pack.mjs; the library is src/story.rs and each program's text is in src/.",
+  "requires": {
+    "core": ">=0.0.0",
+    "modules": {
+      "logic": ">=0.0.0",
+      "sandbox": ">=0.0.0"
+    }
+  },
+  "interfaces": {
+    "story.lib@1": {
+      "exports": [
+        {
+          "name": "story_init",
+          "params": [
+            "i32",
+            "i32",
+            "i32"
+          ],
+          "results": [
+            "i32"
+          ]
+        },
+        {
+          "name": "talk",
+          "params": [
+            "i32",
+            "i32"
+          ],
+          "results": [
+            "i32"
+          ]
+        },
+        {
+          "name": "choose",
+          "params": [
+            "i32",
+            "i32"
+          ],
+          "results": [
+            "i32"
+          ]
+        },
+        {
+          "name": "advance",
+          "params": [
+            "i32"
+          ],
+          "results": [
+            "i32"
+          ]
+        },
+        {
+          "name": "situation",
+          "params": [
+            "i32",
+            "i32",
+            "i32"
+          ],
+          "results": [
+            "i32"
+          ]
+        },
+        {
+          "name": "set",
+          "params": [
+            "i32",
+            "i32",
+            "i32"
+          ],
+          "results": [
+            "i32"
+          ]
+        },
+        {
+          "name": "step",
+          "params": [
+            "i32",
+            "i32"
+          ],
+          "results": [
+            "i32"
+          ]
+        }
+      ],
+      "layout": "story.state@1",
+      "fixtures": [
+        "2d276fc7bda40eef72ae451a81b110c48fb77a6606b0ebf394df40654114a60a",
+        "17dce6c1881357bcfbea6d1355544b30e705deb4ae9cbb19cec2f0e8fc0ed8fa",
+        "1988c53cfce0f757e3a2c8324d31f54aa474475840b9c9a029eceb08b04d0628",
+        "7ad3737f2e3570dca980fffd3991e00b2fba72a3934cc5c302635ed2bcf108cd",
+        "ddde0339808a4449288ef57c9c502218a8d74cc449c1bfad807b2f21c4bddb28"
+      ],
+      "planted": [
+        "a9e9690a36325bb4bd983368ce18f314d7a2e64a7de11f0bca24e054bec4aade",
+        "de4ff1708072b5569cfd83d1eb3a8c3201f3b1c98bb83f36e564d0291caa9309",
+        "a1fbe692d8f03396b1a2cb4c859db7ae866d18d5c97479827f3e88fa621fdac6",
+        "ccf1b9398766b76c7d0c8e4e8d20bf0d64a941e2f241f146333c5ed9f96975dc"
+      ],
+      "plants": {
+        "story_reads_at_start": "a9e9690a36325bb4bd983368ce18f314d7a2e64a7de11f0bca24e054bec4aade",
+        "story_cuts_line": "de4ff1708072b5569cfd83d1eb3a8c3201f3b1c98bb83f36e564d0291caa9309",
+        "story_picks_by_step": "a1fbe692d8f03396b1a2cb4c859db7ae866d18d5c97479827f3e88fa621fdac6",
+        "story_keeps_no_last": "ccf1b9398766b76c7d0c8e4e8d20bf0d64a941e2f241f146333c5ed9f96975dc"
+      },
+      "digest": "c651ca6422aea9d9f457a1176483a29773b1fcffc78a8d32994d9a2f03d08b12"
+    }
+  },
+  "layouts": {
+    "story.graph@1": {
+      "validator": "67c064e2fdd24473c51dcbde77edf72862d32b23762769065ec3d13f8d3eba68",
+      "max_bytes": 4142720,
+      "twins": [
+        "592aad051cec686c4672469ff0b53a043936ba39498e79d0bdf113269dbe798c",
+        "bdf95639f28c26ebddc03562e052c57cbe00e7fee512bb1e6c9125757ac141c1",
+        "0354bfbf3caa06e5586325a3f6ece9eb6de13a46d505a8aa51a8312b94477434",
+        "80b550981d51505aa3fe64795639a83967f6e4be82aeca76d407ec18e73e299a"
+      ],
+      "doc": "A story for a story.lib@1 library (#6004), little-endian; a copy key is an i32, 0 or more, and every unused slot and reserved field is 0. Header (64 bytes): `STG1`, version u32 = 1, then u32 counts from 8: speakers S (at most 64), values V (256), starts T (256), nodes N (4,096), barks B (1,024), objectives O (256), endings E (16). Then speakers[i] of 8 bytes (name key, voice index or -1), values[i] of 16 (i32 min, max, start), starts (T node indices, padded to 8 bytes), nodes[i] of 984: speaker i32; line key 4; take index or -1 at 8; next node or -1 at 12; length f64 at 16 (s, 0 or more); ending or -1 at 24; choice count 28 (at most 8); effect count 32 (at most 4); 4 effects from 40; 8 choices of 112 bytes from 88 (text key; to node or -1 at 4; condition count 8 and effect count 12, at most 4; 4 conditions from 16: value index, cmp u32 0 eq, 1 ne, 2 lt, 3 le, 4 gt, 5 ge, i32 to; 4 effects from 64). An effect is 12 bytes: op u32 (0 set, 1 add, 2 objective), the value's or objective's index, and the number, or 1 open, 2 done, 3 failed. barks[i] of 96: situation; speaker 4; priority 8 (0 to 255); line count 12 (1 to 16); cooldown and wait f64 at 16 and 24 (s, 0 or more); 16 nodes from 32. objectives[i] of 32: source kind 1 speaker, 2 node, 3 item; its index 4; hint key 8; open count 12 (at most 4); 4 objectives from 16. Then E ending keys, padded to 8 bytes, where the bytes end. Every index is inside its count, a value starts within its range, a bark's lines are its own speaker's, and every node is a start, a bark's line, a next or a choice's to."
+    }
+  },
+  "libs": {
+    "story.ref@1.0.0": {
+      "asset": "c17db33e207d5d8021db32e18456e692b3572e8d5433543eb2c068d9d1235c9d",
+      "exports": [
+        "story_init",
+        "talk",
+        "choose",
+        "advance",
+        "situation",
+        "set",
+        "step"
+      ],
+      "fixtures": [
+        "c7eab2c5edec29bb8638c38d94d7e159ea305516d1caecb2f9656841c6ca13e3"
+      ],
+      "implements": [
+        "story.lib@1"
+      ]
+    },
+    "story_reads_at_start@1.0.0": {
+      "asset": "a9e9690a36325bb4bd983368ce18f314d7a2e64a7de11f0bca24e054bec4aade",
+      "exports": [
+        "story_init",
+        "talk",
+        "choose",
+        "advance",
+        "situation",
+        "set",
+        "step"
+      ],
+      "fixtures": [
+        "777b19ab9913458193f26a6914d765151d7909b562934c56545656dab8ee2229"
+      ]
+    },
+    "story_cuts_line@1.0.0": {
+      "asset": "de4ff1708072b5569cfd83d1eb3a8c3201f3b1c98bb83f36e564d0291caa9309",
+      "exports": [
+        "story_init",
+        "talk",
+        "choose",
+        "advance",
+        "situation",
+        "set",
+        "step"
+      ],
+      "fixtures": [
+        "404b3789d7d2c6c296be1066f8eea320a26b95736124f08aec1fab904dec739d"
+      ]
+    },
+    "story_picks_by_step@1.0.0": {
+      "asset": "a1fbe692d8f03396b1a2cb4c859db7ae866d18d5c97479827f3e88fa621fdac6",
+      "exports": [
+        "story_init",
+        "talk",
+        "choose",
+        "advance",
+        "situation",
+        "set",
+        "step"
+      ],
+      "fixtures": [
+        "2dc31a412fba2f73b25cf5ae9017d050946bf1d3ddf51192135c4e03768fe2ae"
+      ]
+    },
+    "story_keeps_no_last@1.0.0": {
+      "asset": "ccf1b9398766b76c7d0c8e4e8d20bf0d64a941e2f241f146333c5ed9f96975dc",
+      "exports": [
+        "story_init",
+        "talk",
+        "choose",
+        "advance",
+        "situation",
+        "set",
+        "step"
+      ],
+      "fixtures": [
+        "5960a59808bbf85fd1cb4f31b5d52a58dfb4d092b8baae751023002a11ff1da3"
+      ]
+    }
+  },
+  "assets": [
+    {
+      "path": "objects/story_ref.wasm",
+      "sha256": "c17db33e207d5d8021db32e18456e692b3572e8d5433543eb2c068d9d1235c9d",
+      "size": 6457
+    },
+    {
+      "path": "objects/story_reads_at_start.wasm",
+      "sha256": "a9e9690a36325bb4bd983368ce18f314d7a2e64a7de11f0bca24e054bec4aade",
+      "size": 6655
+    },
+    {
+      "path": "objects/story_cuts_line.wasm",
+      "sha256": "de4ff1708072b5569cfd83d1eb3a8c3201f3b1c98bb83f36e564d0291caa9309",
+      "size": 6314
+    },
+    {
+      "path": "objects/story_picks_by_step.wasm",
+      "sha256": "a1fbe692d8f03396b1a2cb4c859db7ae866d18d5c97479827f3e88fa621fdac6",
+      "size": 6457
+    },
+    {
+      "path": "objects/story_keeps_no_last.wasm",
+      "sha256": "ccf1b9398766b76c7d0c8e4e8d20bf0d64a941e2f241f146333c5ed9f96975dc",
+      "size": 6437
+    },
+    {
+      "path": "data/talk.stg",
+      "sha256": "c9d52bbfebd3e3b57dd4d196096349bf8adf84934163b898b1fe2d1f1ae5d803",
+      "size": 12056
+    },
+    {
+      "path": "data/barks.stg",
+      "sha256": "19df72ab00931766f8b00ebe06dd960dbe4a3a1407384b46fbfb7deee81c3e9b",
+      "size": 12280
+    },
+    {
+      "path": "objects/drive.wasm",
+      "sha256": "fbc881ba0fd83b53c793ad6277333e5f926364de95a102013f06cde273728907",
+      "size": 1160
+    },
+    {
+      "path": "data/talk.events",
+      "sha256": "f4595843e451eb91e920dfdf645a842044364b5a117446d69cec87901c496bcf",
+      "size": 112
+    },
+    {
+      "path": "fixtures/talk.json",
+      "sha256": "2d276fc7bda40eef72ae451a81b110c48fb77a6606b0ebf394df40654114a60a",
+      "size": 3504
+    },
+    {
+      "path": "data/line_60.events",
+      "sha256": "881afd4a3ef809fdc8798944b54b305bdacc3afe44620c753beb407e914ee8da",
+      "size": 64
+    },
+    {
+      "path": "fixtures/line_60.json",
+      "sha256": "17dce6c1881357bcfbea6d1355544b30e705deb4ae9cbb19cec2f0e8fc0ed8fa",
+      "size": 2860
+    },
+    {
+      "path": "data/line_120.events",
+      "sha256": "e6f457ebb2d842d59256df28d2c27d65cb754c0ed5d585e332141cc783d90842",
+      "size": 64
+    },
+    {
+      "path": "fixtures/line_120.json",
+      "sha256": "1988c53cfce0f757e3a2c8324d31f54aa474475840b9c9a029eceb08b04d0628",
+      "size": 2866
+    },
+    {
+      "path": "data/later.events",
+      "sha256": "e81bd09dc4dba9351f97cae7b3f85b3c79d3b1799ac191430553f29796fe5522",
+      "size": 400
+    },
+    {
+      "path": "fixtures/later.json",
+      "sha256": "7ad3737f2e3570dca980fffd3991e00b2fba72a3934cc5c302635ed2bcf108cd",
+      "size": 1905
+    },
+    {
+      "path": "data/cooldown.events",
+      "sha256": "ed93fff85bf8c042d43c731986afeda193248c44e523d1f709b17d382cf0aa3b",
+      "size": 1952
+    },
+    {
+      "path": "fixtures/cooldown.json",
+      "sha256": "ddde0339808a4449288ef57c9c502218a8d74cc449c1bfad807b2f21c4bddb28",
+      "size": 2590
+    },
+    {
+      "path": "objects/story_ref_own.wasm",
+      "sha256": "584937657bcde02011c992db7976893f2478c921d910308f6cae4be6fe3e4160",
+      "size": 1146
+    },
+    {
+      "path": "data/own.events",
+      "sha256": "a88245a562f6f33b73ad0266228c9fa90c69ba248b56472f25708b3237b02140",
+      "size": 48
+    },
+    {
+      "path": "fixtures/story_ref_own.json",
+      "sha256": "c7eab2c5edec29bb8638c38d94d7e159ea305516d1caecb2f9656841c6ca13e3",
+      "size": 2365
+    },
+    {
+      "path": "objects/story_reads_at_start_own.wasm",
+      "sha256": "e13520a4a2ec6bfbea12d70e100d75585fae497a9e457cb1171250b6a114805f",
+      "size": 1223
+    },
+    {
+      "path": "fixtures/story_reads_at_start_own.json",
+      "sha256": "777b19ab9913458193f26a6914d765151d7909b562934c56545656dab8ee2229",
+      "size": 2398
+    },
+    {
+      "path": "objects/story_cuts_line_own.wasm",
+      "sha256": "ccba684df50aa0da42265692071d91dc53ffb84ebe2fdc4fd8c502e2a063a140",
+      "size": 1188
+    },
+    {
+      "path": "fixtures/story_cuts_line_own.json",
+      "sha256": "404b3789d7d2c6c296be1066f8eea320a26b95736124f08aec1fab904dec739d",
+      "size": 2383
+    },
+    {
+      "path": "objects/story_picks_by_step_own.wasm",
+      "sha256": "fbcdbbabe0192bd1d4a028a99e599a426a8eaa355321a9991ca6c03fa31a8726",
+      "size": 1216
+    },
+    {
+      "path": "fixtures/story_picks_by_step_own.json",
+      "sha256": "2dc31a412fba2f73b25cf5ae9017d050946bf1d3ddf51192135c4e03768fe2ae",
+      "size": 2395
+    },
+    {
+      "path": "objects/story_keeps_no_last_own.wasm",
+      "sha256": "2641bbd365ac89f0e81ad89d506217eb8d13fe8d66b957d557eca51975136a7e",
+      "size": 1216
+    },
+    {
+      "path": "fixtures/story_keeps_no_last_own.json",
+      "sha256": "5960a59808bbf85fd1cb4f31b5d52a58dfb4d092b8baae751023002a11ff1da3",
+      "size": 2395
+    },
+    {
+      "path": "data/no_source.stg",
+      "sha256": "592aad051cec686c4672469ff0b53a043936ba39498e79d0bdf113269dbe798c",
+      "size": 3168
+    },
+    {
+      "path": "data/unreached.stg",
+      "sha256": "bdf95639f28c26ebddc03562e052c57cbe00e7fee512bb1e6c9125757ac141c1",
+      "size": 3168
+    },
+    {
+      "path": "data/past_end.stg",
+      "sha256": "0354bfbf3caa06e5586325a3f6ece9eb6de13a46d505a8aa51a8312b94477434",
+      "size": 3168
+    },
+    {
+      "path": "data/not_theirs.stg",
+      "sha256": "80b550981d51505aa3fe64795639a83967f6e4be82aeca76d407ec18e73e299a",
+      "size": 3168
+    },
+    {
+      "path": "objects/story_graph.wasm",
+      "sha256": "67c064e2fdd24473c51dcbde77edf72862d32b23762769065ec3d13f8d3eba68",
+      "size": 2251
+    }
+  ]
+}

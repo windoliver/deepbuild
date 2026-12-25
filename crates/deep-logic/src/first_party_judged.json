@@ -292,5 +292,25 @@
         "fails": "1f9214bdd0977312508eed6e116db654517a95ac0b273242d33c5bd95e86dba1"
       }
     ]
+  },
+  "story@1.0.0": {
+    "story.lib@1": [
+      {
+        "planted": "a9e9690a36325bb4bd983368ce18f314d7a2e64a7de11f0bca24e054bec4aade",
+        "fails": "2d276fc7bda40eef72ae451a81b110c48fb77a6606b0ebf394df40654114a60a"
+      },
+      {
+        "planted": "de4ff1708072b5569cfd83d1eb3a8c3201f3b1c98bb83f36e564d0291caa9309",
+        "fails": "17dce6c1881357bcfbea6d1355544b30e705deb4ae9cbb19cec2f0e8fc0ed8fa"
+      },
+      {
+        "planted": "a1fbe692d8f03396b1a2cb4c859db7ae866d18d5c97479827f3e88fa621fdac6",
+        "fails": "7ad3737f2e3570dca980fffd3991e00b2fba72a3934cc5c302635ed2bcf108cd"
+      },
+      {
+        "planted": "ccf1b9398766b76c7d0c8e4e8d20bf0d64a941e2f241f146333c5ed9f96975dc",
+        "fails": "ddde0339808a4449288ef57c9c502218a8d74cc449c1bfad807b2f21c4bddb28"
+      }
+    ]
   }
 }
