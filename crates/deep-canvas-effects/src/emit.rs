@@ -3,6 +3,7 @@
 //! graph is ever written, one `let` per step in evaluation order, so the text a GPU compiles
 //! never comes from a document. A pass is a full-screen triangle whose fragment runs the steps.
 
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
 use serde_json::Value;
