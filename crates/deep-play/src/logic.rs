@@ -177,6 +177,22 @@ pub fn column_view(sealed: &Sealed, form: &mut Value, t: i64) -> Vec<Issue> {
     issues
 }
 
+// A play that waits runs on the clock past the transport's span, the answers it takes
+// arriving there: the bake reaches as far as the last entry's clock past the span (#1040).
+#[cfg(feature = "logic")]
+pub fn reach(form: &Value, track: &[Value]) -> i64 {
+    let span = deep_canvas_media::doc::time(form, form.pointer("/transport/span"))
+        .unwrap_or(0)
+        .max(0);
+    let given = track.iter().filter(|e| e.get("present").is_none());
+    let last = given.filter_map(|e| e["t"].as_i64()).max().unwrap_or(0);
+    if last > span {
+        span + last
+    } else {
+        span
+    }
+}
+
 /// Each logic item of `piece` (`form`'s, checked) stepped on `track` over the transport's span,
 /// and its rows written to `occurrences.<logic ID>.occurrences`:
 /// `{t, step, kind, a, b}` and its declared fields by name, as Spawn and motion read a row.
@@ -210,13 +226,7 @@ pub fn inline_logic(
     let track_json = entries.iter().map(Entry::to_json);
     let track_json = Value::Array(track_json.chain(reads.iter().copied().cloned()).collect());
     let track_json = track_json.to_string();
-    let span = deep_canvas_media::doc::time(form, form.pointer("/transport/span"))
-        .unwrap_or(0)
-        .max(0);
-    // A play that waits runs on the clock past the transport's span, the answers it takes
-    // arriving there: the bake reaches as far as the last entry's clock past the span (#1040).
-    let last = entries.iter().map(|e| e.t).max().unwrap_or(0);
-    let reach = if last > span { span + last } else { span };
+    let reach = reach(form, track);
     entries.extend(parsed(reads)?);
     let steps = piece
         .items

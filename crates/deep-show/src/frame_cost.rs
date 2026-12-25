@@ -15,6 +15,7 @@ use sha2::Digest;
 
 use deep_logic::piece::Piece;
 use deep_logic::world::{Record, World};
+use deep_play::logic::reach;
 
 use crate::hub::{flicks, Hub, Planted};
 use crate::kit::lease::{GpuLease, Mode};
@@ -88,6 +89,7 @@ struct Window {
 
 struct Play {
     logic: Option<crate::logic::Played>,
+    logic_end: i64,
     doc: Value,
     board: Option<Value>,
     size: [u16; 2],
@@ -296,8 +298,8 @@ impl Hub<'_> {
     ) -> Result<Play, String> {
         let at = |e: &Value| e["t"].as_i64().unwrap_or(0);
         let rewinds = |e: &Value| e.get("rewind").is_some();
-        let back = track.iter().find(|e| rewinds(e) && at(e) <= end).map(at);
-        let track = track.iter().filter(|e| !rewinds(e));
+        let given = track;
+        let track = track.iter().filter(|e| !rewinds(e) || at(e) <= end);
         let track = &track.cloned().collect::<Vec<Value>>()[..];
         let size = crate::snapshot::px([0, 1].map(|i| doc["size"][i].as_f64().unwrap_or(1.0)));
         let written = self.expanded3d(doc).unwrap_or_else(|| doc.clone());
@@ -314,16 +316,32 @@ impl Hub<'_> {
         let mut logic = self
             .logic_of_baked(&drawn, track, &mut Record::default())
             .map_err(|v| format!("the logic items weren't played: {v}"))?;
+        let closed = deep_canvas_media::doc::time(&drawn, drawn.pointer("/transport/span"));
+        let read = deep_logic::track::entries_read_by_logic(&drawn);
+        let ends = |track: &[Value]| reach(&drawn, &[track, &read[..]].concat()) - 1;
+        let logic_end = match (closed, &logic) {
+            (Some(span), Some(_)) if span > 0 => ends(track),
+            _ => i64::MAX,
+        };
+        if logic_end < end.min(ends(given)) {
+            let latest = given.iter().map(at).max().unwrap_or(0);
+            return Err(format!(
+                "the frames after flick {logic_end} wait for the rewind at flick {latest}, so the window isn't timed"
+            ));
+        }
         if let Some((_, world, _)) = &mut logic {
-            if let Some(back) = back {
+            world.run_through(until.min(logic_end), &mut Record::default());
+            let taken = world.branches.taken;
+            if let Some(back) = track.iter().filter(|e| rewinds(e)).nth(taken) {
                 return Err(format!(
-                    "the rewind at flick {back} isn't played: read a window that ends before it"
+                    "the rewind at flick {} isn't taken before the window, and no one play shows both its sides",
+                    at(back)
                 ));
             }
-            world.run_through(until, &mut Record::default());
         }
         Ok(Play {
             logic,
+            logic_end,
             doc: drawn,
             board,
             size,
@@ -336,6 +354,7 @@ impl Hub<'_> {
         let mut cpu: BTreeMap<(&'static str, String), f64> = BTreeMap::new();
         let mut steps = Vec::new();
         if let Some((piece, world, _)) = &mut run.play.logic {
+            let at = at.min(run.play.logic_end);
             stepped(piece, world, at, &mut cpu, &mut w.fuel, &mut steps)?;
         }
         let (play, board) = (&run.play, run.board.as_ref());
@@ -929,32 +948,138 @@ mod tests {
     }
 
     #[test]
-    fn a_rewind_by_the_windows_end_is_refused_by_name_where_logic_would_take_it() {
-        let root = std::env::temp_dir().join(format!("deep-5876-back-{}", std::process::id()));
+    fn a_window_plays_the_branch_its_frames_ran_on_and_none_a_rewind_falls_inside() {
+        let root = std::env::temp_dir().join(format!("deep-5876-rewind-{}", std::process::id()));
         let doc = counting(&root);
-        let mut plain = doc.clone();
-        plain["items"] = json!({});
-        plain["rewind"].take();
-        let track = [pressed(24), pressed(36), back_two(48)];
-        let [before, inside, past, plain] = on_a_hub(&root, Vec::new(), |hub| {
-            [
-                (&doc, 40, 47),
-                (&doc, 40, 50),
-                (&doc, 60, 70),
-                (&plain, 60, 70),
-            ]
-            .map(|(doc, until, end)| {
-                let play = hub.cost_play(doc, &track, until * STEP, end * STEP);
-                play.err()
+        let mut track = [24, 36, 48, 60, 72].map(pressed);
+        track[3] = back_two(60);
+        let show = json!({"call": "deep_show", "session": "s", "doc": DOC, "document": doc});
+        let [before, inside, after] = on_a_hub(&root, vec![show], |hub| {
+            hub.track_call(DOC, Some(&track));
+            let track = hub.played_track(DOC);
+            [[50, 59], [58, 65], [80, 90]].map(|[until, end]| {
+                let play = hub.cost_play(&doc, &track, until * STEP, end * STEP)?;
+                let (piece, world, _) = play.logic.expect("the counter");
+                let arrays = crate::picks::arrays_of(&world, &piece);
+                let drawn = play.doc["track"].as_array().map_or(0, Vec::len);
+                Ok::<_, String>((arrays["counter.presses"].clone(), drawn))
             })
         });
         std::fs::remove_dir_all(&root).ok();
-        assert_eq!(before, None, "no frame of it has reached the rewind");
+        assert_eq!(before, Ok((json!([3]), 4)), "three presses had run");
+        assert_eq!(
+            after,
+            Ok((json!([2]), 2)),
+            "back to one press, and one more"
+        );
+        let why = inside.expect_err("no one play shows both sides of a rewind");
+        assert!(why.starts_with("the rewind at flick"), "{why}");
+    }
+
+    #[test]
+    fn a_rewind_no_step_has_taken_before_the_window_blocks_it_where_logic_steps() {
+        let root = std::env::temp_dir().join(format!("deep-5876-untaken-{}", std::process::id()));
+        let mut slow = counting(&root);
+        let mut plain = slow.clone();
+        slow["items"]["counter"]["params"]["step_rate"] = json!(10);
+        plain["items"] = json!({});
+        plain["rewind"].take();
+        let track = [pressed(24), pressed(36), pressed(48), back_two(61)];
+        let [slow, plain] = on_a_hub(&root, Vec::new(), |hub| {
+            [slow, plain].map(|doc| hub.cost_play(&doc, &track, 62 * STEP, 65 * STEP).err())
+        });
+        std::fs::remove_dir_all(&root).ok();
+        let why = slow.expect("the rewind is still to come");
+        assert!(why.starts_with("the rewind at flick"), "{why}");
         assert_eq!(plain, None, "with no logic item nothing is rewound");
-        for why in [inside, past] {
-            let why = why.expect("the branch it closes isn't played");
-            assert!(why.starts_with("the rewind at flick"), "{why}");
-        }
+    }
+
+    #[test]
+    fn a_play_that_waits_steps_as_far_past_its_span_as_its_last_entry() {
+        let root = std::env::temp_dir().join(format!("deep-5876-waits-{}", std::process::id()));
+        let doc = counting(&root);
+        let ends = on_a_hub(&root, Vec::new(), |hub| {
+            [pressed(24), pressed(180)].map(|entry| {
+                let play = hub.cost_play(&doc, &[entry], 150 * STEP, 160 * STEP);
+                play.expect("the counter plays").logic_end
+            })
+        });
+        std::fs::remove_dir_all(&root).ok();
+        assert_eq!(ends, [120 * STEP - 1, 300 * STEP - 1]);
+    }
+
+    #[test]
+    fn a_rewind_still_to_come_moves_no_end_and_refuses_the_frames_that_wait_for_it() {
+        let root = std::env::temp_dir().join(format!("deep-5876-later-{}", std::process::id()));
+        let mut doc = counting(&root);
+        doc["items"]["counter"]["params"]["clock"] = json!("fixed");
+        let track = [pressed(60), back_two(180)];
+        let [within, past] = on_a_hub(&root, Vec::new(), |hub| {
+            [[100, 119], [125, 155]].map(|[until, end]| {
+                let play = hub.cost_play(&doc, &track, until * STEP, end * STEP);
+                play.map(|play| play.logic_end)
+            })
+        });
+        std::fs::remove_dir_all(&root).ok();
+        assert_eq!(within, Ok(120 * STEP - 1), "the document's own end");
+        let why = past.expect_err("a play that waits for the rewind steps on to it");
+        assert!(why.starts_with("the frames after flick"), "{why}");
+    }
+
+    fn lifted(root: &Path, height: &str) -> Value {
+        let mut doc = counting(root);
+        doc["controls"]["lift"] = json!({"kind": "slider", "class": "document", "label": "Lift", "range": [0, 1], "default": 0});
+        let driver = json!({"target": "items/lead/at/pos/1", "expr": height, "vars": {"v": "controls/lift/value"}});
+        led(doc, driver)
+    }
+
+    fn lifted_then_back() -> [Value; 2] {
+        let mut lift = pressed(40);
+        lift["control"] = json!("lift");
+        let mut back = back_two(60);
+        back["rewind"] = json!({"to": {"step": 0}});
+        [lift, back]
+    }
+
+    #[test]
+    fn after_a_rewind_logic_reads_the_worlds_its_bake_stepped() {
+        let root = std::env::temp_dir().join(format!("deep-5876-dropped-{}", std::process::id()));
+        let doc = lifted(&root, "-10 * v");
+        let entries = on_a_hub(&root, Vec::new(), |hub| {
+            let play = hub.cost_play(&doc, &lifted_then_back(), 70 * STEP, 80 * STEP);
+            play.expect("the counter plays").logic.expect("its logic").2
+        });
+        std::fs::remove_dir_all(&root).ok();
+        let (t, stands) = last_standing(&entries);
+        assert!(
+            t > 40 * STEP && stands == Some(0.0),
+            "the floor it stood on dropped at 40: {stands:?} at {t}"
+        );
+    }
+
+    #[test]
+    fn logic_steps_as_far_as_its_bake_where_a_worlds_last_reading_is_past_the_span() {
+        let root = std::env::temp_dir().join(format!("deep-5876-reading-{}", std::process::id()));
+        let mut doc = counting(&root);
+        doc["transport"]["span"] = json!("1.01s");
+        doc["items"]["counter"]["params"]["clock"] = json!("fixed");
+        doc["items"]["counter"]["params"]["reads"] = json!(["lab.walker.yaw"]);
+        doc["worlds"] = json!({"lab": {"kind": "physics.world@1", "dimensions": 3, "step_rate": 60,
+            "backend": {"name": "rapier3d", "version": "=0.36.1"},
+            "capacity": {"bodies": 1, "shapes": 1, "joints": 0, "contacts": 8, "particles": 0},
+            "contact_materials": {"m": {"density": 100}},
+            "shapes": {"capsule": {"kind": "capsule", "half_height": 0.6, "radius": 0.3}},
+            "bodies": {"walker": {"kind": "character", "shapes": [{"shape": "capsule", "contact_material": "m"}],
+                "pose": {"pos": [0, 1, 0]}, "character": {}}},
+            "outputs": {"turn": {"from": "walker", "read": "yaw"}}}});
+        let play = on_a_hub(&root, Vec::new(), |hub| {
+            hub.cost_play(&doc, &[], 0, STEP).expect("the walk plays")
+        });
+        std::fs::remove_dir_all(&root).ok();
+        assert_eq!(play.logic_end, 712_656_000 - 1, "the document's own end");
+        let steps = play.doc["arrays"]["counter.steps"]["steps"].as_array();
+        let baked = steps.and_then(|s| s.last()).expect("a baked step");
+        assert_eq!(baked["step"], play.logic_end / STEP, "{baked}");
     }
 
     fn window() -> Window {

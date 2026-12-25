@@ -420,3 +420,11 @@ fn a_logic_item_at_twice_the_frame_rate_runs_two_steps_in_the_first_frame_too() 
     let (_, steps) = traced(&root, quick, "1s", 30);
     assert_eq!(steps.len(), 60, "two steps in each of 30 frames");
 }
+
+#[test]
+fn a_logic_item_steps_no_further_than_its_document() {
+    let root =
+        std::env::temp_dir().join(format!("deep-show-frame-cost-end-{}", std::process::id()));
+    let (_, steps) = traced(&root, game(&root, false), "1.9s", 30);
+    assert_eq!(steps.len(), 6, "the steps from 1.9 s to the end at 2 s");
+}
