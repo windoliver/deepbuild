@@ -1,0 +1,55 @@
+Base commit 590cd351f8f90048ff507f9ce9a750ef77388f6e, Mac17,10 (Apple M5 Max), macOS 27.2, load average 130 to 230.
+
+$ node node_modules/typescript/bin/tsc -p tests/acceptance/477-redraft-ac1b/tsconfig.json
+(no output, exit 0: the suite type-checks)
+
+$ node scripts/throttle.mjs test --wait 10 -- npx vitest run --root tests/acceptance/477-redraft-ac1b ac1-rebuild …
+INCONCLUSIVE no grant: no test grant came within 10 min
+exit 3
+
+The suite's run at the base is INCONCLUSIVE: not run, not a pass. ac1-totals.timed.test.ts was not started.
+
+Instead, the suite's own calls and checks were sent straight to a deep-gpu built from exactly the base with
+--features test-seam, run with --ray-verdicts {"hardware": "yes", "emulated": "yes"}.
+
+1. The suite's document (960 x 600, five 1 s runs, warmup 10, report frames). Accepted and played, not refused, but the
+   base loses its frames: rays and hair strands together raise device errors. ac1-rebuild.test.ts fails on
+     deep-gpu: the device raised a validation error: Validation Error
+       In a CommandEncoder
+         Usage flags BufferUsages(INDEX) of Buffer with 'scene3d strand ribbon indices' label do not contain required
+         usage flags BufferUsages(COPY_SRC)
+     deep-gpu: the device raised a validation error: Validation Error
+       In Queue::submit
+         Blas "scene3d rays blas" is used before it is built (in Tlas "scene3d rays tlas")
+   and the scene's frame time reads BLOCKED with every run's p50, p95 and p99 null.
+   The same at 3472 x 2266 (five 0.1 s runs): accepted, 12 device errors, frame time BLOCKED.
+
+2. The same document with the head's strands taken out, to show the rest is drawn with rays on: no device error, p50 of
+   14.6 to 14.7 ms in an earlier draft's layout. The checks then fail on
+     ray-traced shadows and ambient occlusion: the scene's frame time lists no scene3d.rays (it lists look.history,
+       preskin, scene3d.geometry, scene3d.labels, scene3d.output, scene3d.subsurface_share, scene3d.subsurface_spread)
+     ray-traced reflections and bounce light: the scene's frame time lists no scene3d.ray_light (…)
+     the top-level rebuild: the scene's frame time lists no scene3d.rays_build (…)
+     hair: the scene's frame time lists no scene3d.strands (…)        (its strands were taken out for this probe)
+     a volume: the scene's frame time lists no scene3d.volumes (…)
+     run 1 frame 0 moves the scene and its frame time lists no scene3d.rays_build (it lists no pass)   (300 of 300 frames)
+   A view3d call of that document at the base answers receipt.light "rays" and lists scene3d.rays, scene3d.ray_light,
+   scene3d.rays_filter and scene3d.volumes in passes_ms, so they are drawn, and the envelope doesn't time them.
+
+3. The same document with its strands and rays: "off", to show the strands are drawn: no device error, frames read, and
+   the scene lists scene3d.strands.
+
+4. The planted twin: deep-gpu run --planted ray_rebuild_untimed answers {"ok":false,"code":"bad_input"} and exits 2.
+
+5. Full screen, 3472 x 2266, five 0.1 s runs of a debug build on the loaded machine: readings, never verdicts.
+     strands, rays off     no device error   GPU memory peak 723,304,448 bytes against 512,000,000
+     no strands, rays on   no device error   GPU memory peak 746,782,720 bytes, p50 21.9 to 25.7 ms against 10 ms
+     the suite's document  12 device errors  GPU memory peak 1,132,085,248 bytes, no frame time
+   A document whose own size is 3472 x 2266 is refused: over_budget, "GPU 12.032 ms past 10 ms, GPU memory 692.345 MB past
+   512 MB", so the suite's document is 2560 x 1600, played at 3472 x 2266.
+
+6. The other Macs: docs/evidence/477/envelope.json does not exist, so that test reads BLOCKED, naming Apple M1 and Apple M3.
+
+The checks themselves, on hand-made frame logs: one whose reading covers the rebuild passes; one that lists the rebuild
+and leaves it out of gpu_ms fails on every frame ("reads 4 ms of GPU where its passes, scene3d.rays_build among them,
+cover 4.5 ms").
