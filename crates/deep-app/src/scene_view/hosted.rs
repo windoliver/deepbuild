@@ -30,7 +30,7 @@ pub(super) fn arranged(mut doc: Value) -> Result<Value, Reason> {
 }
 
 pub(super) fn placed(held: &Held, size: [u32; 2]) -> Result<Vec<Placed>, Reason> {
-    let look = held.drawn_in(super::OVERLAYS_IN_CLEAN);
+    let look = held.drawn_in(&held.look, super::OVERLAYS_IN_CLEAN);
     let placed = views::placed(&held.doc, size, Some(&look.look));
     placed.map_err(|r| format!("{}: {}", r.code, r.path).into())
 }
@@ -97,6 +97,12 @@ impl Views {
             doc: Value::Null,
             session: None,
             open,
+        }
+    }
+
+    pub(super) fn free_targets(&mut self) {
+        for sub in self.open.values_mut() {
+            super::free_targets(&sub.opened.1, &mut sub.opened.0);
         }
     }
 

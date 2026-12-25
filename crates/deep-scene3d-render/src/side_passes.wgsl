@@ -1,7 +1,7 @@
 @fragment
 fn shadow_fs(in: MeshOut) {
     if ((in.flags & CUT) != 0u && cut_hides(in.world))
-        || !band_keeps(vec2<u32>(in.pos.xy), in.pick, in.mask.x) {
+        || !band_keeps(vec2<u32>(in.pos.xy), in.mask.x) {
         discard;
     }
 }
@@ -9,7 +9,7 @@ fn shadow_fs(in: MeshOut) {
 @fragment
 fn local_shadow_fs(in: MeshOut) -> @builtin(frag_depth) f32 {
     if ((in.flags & CUT) != 0u && cut_hides(in.world))
-        || !band_keeps(vec2<u32>(in.pos.xy), in.pick, in.mask.x) {
+        || !band_keeps(vec2<u32>(in.pos.xy), in.mask.x) {
         discard;
     }
     return local_depth(in);
@@ -23,7 +23,7 @@ fn local_depth(in: MeshOut) -> f32 {
 fn occluder_fs(in: MeshOut, @builtin(front_facing) front: bool) {
     let material = (in.flags & MATERIAL) != 0u;
     if (in.flags & CUT) != 0u
-        || !band_keeps(vec2<u32>(in.pos.xy), in.pick, in.mask.x)
+        || !band_keeps(vec2<u32>(in.pos.xy), in.mask.x)
         || (material && ((in.flags >> 7u) & 3u) == MASK)
         || (material && front == ((in.flags & MIRRORED) != 0u) && (in.flags & DOUBLE_SIDED) == 0u) {
         discard;
@@ -33,15 +33,14 @@ fn occluder_fs(in: MeshOut, @builtin(front_facing) front: bool) {
 @fragment
 fn shadow_mask_fs(in: MeshOut) {
     if ((in.flags & CUT) != 0u && cut_hides(in.world))
-        || !band_keeps(vec2<u32>(in.pos.xy), in.pick, in.mask.x)
+        || !band_keeps(vec2<u32>(in.pos.xy), in.mask.x)
         || (((in.flags >> 7u) & 3u) == MASK && in.emission.w < ALPHA_CUTOFF) {
         discard;
     }
 }
 
-@fragment
-fn shadow_mask_map_fs(in: MeshOut) {
-    var coverage = in.emission.w;
+fn cut_out(in: MeshOut, alpha: f32) -> bool {
+    var coverage = alpha;
     var cutoff = ALPHA_CUTOFF;
     if (in.flags & MAPS) != 0u {
         cutoff = maps.values.z;
@@ -49,9 +48,14 @@ fn shadow_mask_map_fs(in: MeshOut) {
             coverage = coverage * textureSampleLevel(map_base, sampler_base, map_uv(0u, in.uv), 0.0).a;
         }
     }
+    return ((in.flags >> 7u) & 3u) == MASK && coverage < cutoff;
+}
+
+@fragment
+fn shadow_mask_map_fs(in: MeshOut) {
     if ((in.flags & CUT) != 0u && cut_hides(in.world))
-        || !band_keeps(vec2<u32>(in.pos.xy), in.pick, in.mask.x)
-        || (((in.flags >> 7u) & 3u) == MASK && coverage < cutoff) {
+        || !band_keeps(vec2<u32>(in.pos.xy), in.mask.x)
+        || cut_out(in, in.emission.w) {
         discard;
     }
 }
@@ -59,7 +63,7 @@ fn shadow_mask_map_fs(in: MeshOut) {
 @fragment
 fn local_shadow_mask_fs(in: MeshOut) -> @builtin(frag_depth) f32 {
     if ((in.flags & CUT) != 0u && cut_hides(in.world))
-        || !band_keeps(vec2<u32>(in.pos.xy), in.pick, in.mask.x)
+        || !band_keeps(vec2<u32>(in.pos.xy), in.mask.x)
         || (((in.flags >> 7u) & 3u) == MASK && in.emission.w < ALPHA_CUTOFF) {
         discard;
     }
@@ -68,17 +72,9 @@ fn local_shadow_mask_fs(in: MeshOut) -> @builtin(frag_depth) f32 {
 
 @fragment
 fn local_shadow_mask_map_fs(in: MeshOut) -> @builtin(frag_depth) f32 {
-    var coverage = in.emission.w;
-    var cutoff = ALPHA_CUTOFF;
-    if (in.flags & MAPS) != 0u {
-        cutoff = maps.values.z;
-        if has_map(0u) {
-            coverage = coverage * textureSampleLevel(map_base, sampler_base, map_uv(0u, in.uv), 0.0).a;
-        }
-    }
     if ((in.flags & CUT) != 0u && cut_hides(in.world))
-        || !band_keeps(vec2<u32>(in.pos.xy), in.pick, in.mask.x)
-        || (((in.flags >> 7u) & 3u) == MASK && coverage < cutoff) {
+        || !band_keeps(vec2<u32>(in.pos.xy), in.mask.x)
+        || cut_out(in, in.emission.w) {
         discard;
     }
     return local_depth(in);
@@ -106,10 +102,10 @@ fn shows(in: MeshOut) -> bool {
 }
 
 @fragment
-fn emission_fs(in: MeshOut) -> @location(0) vec4<f32> {
+fn emission_fs(in: MeshOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
     let g = array<vec4<f32>, 2>(dpdx(in.uv), dpdy(in.uv));
     if in.emission.w < 1.0 || ((in.flags & CUT) != 0u && cut_hides(in.world))
-        || !band_keeps(vec2<u32>(in.pos.xy), in.pick, in.mask.x)
+        || !band_keeps(vec2<u32>(in.pos.xy), in.mask.x)
         || (!EMISSION_THROUGH_BIAS && !shows(in)) {
         discard;
     }
@@ -117,12 +113,12 @@ fn emission_fs(in: MeshOut) -> @location(0) vec4<f32> {
     if (in.flags & MAPS) != 0u && has_map(4u) {
         e = e * fetch(4u, map_emission, sampler_emission, in.uv, g).rgb;
     }
-    return vec4<f32>(e, 1.0);
+    return vec4<f32>(target_glow(in, front, g, e), 1.0);
 }
 
 fn solid_normal(in: MeshOut) -> vec4<f32> {
     if in.emission.w < 1.0 || ((in.flags & CUT) != 0u && cut_hides(in.world))
-        || !band_keeps(vec2<u32>(in.pos.xy), in.pick, in.mask.x) {
+        || !band_keeps(vec2<u32>(in.pos.xy), in.mask.x) {
         discard;
     }
     return vec4<f32>(normalize(in.normal), 1.0);
@@ -139,6 +135,11 @@ fn normal_fs(in: MeshOut) -> @location(0) vec4<f32> {
     if !NORMAL_THROUGH_BIAS && !shows(in) {
         discard;
     }
+    return solid_normal(in);
+}
+
+@fragment
+fn held_normal_fs(in: MeshOut) -> @location(0) vec4<f32> {
     return solid_normal(in);
 }
 

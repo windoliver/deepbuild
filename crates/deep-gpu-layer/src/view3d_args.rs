@@ -5,6 +5,7 @@ use std::time::Instant;
 use deep_canvas::camera::Offsets;
 use deep_canvas::document::{apply_ops, check_packed, writer_layer, Issue, Packs, Writing};
 use deep_canvas_marks::look::Status;
+use deep_canvas_motion::program::Program;
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::reading;
 use deep_canvas_scene3d::scene::Scene;
@@ -400,6 +401,7 @@ pub(crate) fn parse(call: &Value, planted: Option<Planted>) -> Result<Args, Valu
                 | "ao"
                 | "normal"
                 | "reflection_hit"
+                | "aov"
                 | "coc"
                 | "checks"
                 | "surface"
@@ -410,7 +412,7 @@ pub(crate) fn parse(call: &Value, planted: Option<Planted>) -> Result<Args, Valu
         )
     }) {
         return Err(bad(
-            "targets are final, linear, ids, pre_tone, pre_curve, dirt, scene, backdrop, depth, reflection, foam, ao, normal, reflection_hit, coc, surface, window_linear, velocity, shadow, shafts and checks",
+            "targets are final, linear, ids, pre_tone, pre_curve, dirt, scene, backdrop, depth, reflection, foam, ao, normal, reflection_hit, aov, coc, surface, window_linear, velocity, shadow, shafts and checks",
         ));
     }
     let export = match call["class"].as_str() {
@@ -891,6 +893,10 @@ pub(crate) fn set_template(doc: &mut Value, item: &str, text: &Value) -> Result<
     }
 }
 
+pub(crate) fn compiled(doc: &Value) -> Option<Program> {
+    doc.as_object().and_then(|doc| Program::compile(doc).ok())
+}
+
 pub(crate) fn worlds(
     doc: &Value,
 ) -> Result<BTreeMap<String, deep_canvas_scene3d::fixtures::World>, Value> {
@@ -943,8 +949,7 @@ pub(crate) fn turn(doc: &Value, scene: &mut Scene, t: i64, azimuth: f64) -> Resu
 
 pub(crate) fn lensed(
     pictures: &mut crate::insets::Pictures,
-    pointer: Option<[f64; 2]>,
-    smallest: f64,
+    (key, look, pointer, smallest): (&Key, &Look3, Option<[f64; 2]>, f64),
     doc: &Value,
     scene: &mut Scene,
 ) -> Result<Option<reading::Lens>, Value> {
@@ -953,8 +958,8 @@ pub(crate) fn lensed(
         focus: None,
     };
     let open = pointer.and_then(|_| reading::open(doc, scene, &viewer, smallest));
-    let lens = open.map(|open| open.staged(doc, scene));
-    pictures.paint(scene)?;
+    let lens = open.map(|open| open.staged(doc, look, scene));
+    pictures.paint(key, scene)?;
     Ok(lens.map(|lens| reading::painted(lens, scene)))
 }
 
@@ -1022,7 +1027,7 @@ fn points_of(call: &Value, name: &str) -> Result<Option<Points>, Value> {
 }
 
 pub fn call(app: &mut App, out: &str, call: &Value) -> Value {
-    match run(app, out, call) {
+    match crate::finals::whole(app, out, call, |app, out| run(app, out, call)) {
         Ok(v) | Err(v) => v,
     }
 }
@@ -1040,7 +1045,7 @@ fn run_view(app: &mut App, out: &str, call: &Value, sub: &mut Option<Sub>) -> Re
     for n in named.values_mut() {
         n.look.reduced_motion = reduced_motion;
     }
-    let mut timeline = crate::regions::Timeline::of(&args.doc, |n| named.get(n).map(|x| &x.json))?;
+    let mut timeline = crate::regions::timeline_of(&args.doc, |n| named.get(n).map(|x| &x.json))?;
     let by_progress = app.planted == Some(Planted::MosaicRevealByProgress);
     let op_passes = crate::op_transition::passes(call, &args.doc, timeline.as_mut(), by_progress)?;
     let finishes = {

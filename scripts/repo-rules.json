@@ -2076,6 +2076,10 @@
           "spec": "* path=../deep-fonts",
           "why": "Issue #4394: the font folder's reader, set before main for this crate's binaries."
         },
+        "deep-threads": {
+          "spec": "* path=../deep-threads",
+          "why": "Issue #1394: the medium calls and the CPU reference split their samples over the host's pool, at DEEP_THREADS threads."
+        },
         "deep-module-catalog": {
           "spec": "* path=../deep-module-catalog",
           "why": "Issue #1895: the one module catalog this host seals its sets from."
@@ -2825,6 +2829,10 @@
         "ring": {
           "spec": "^0.17",
           "why": "Issue #4374: the relay's own RFC 6455 handshake hashes its accept key with SHA-1 and a copy masks its frames from the system's random source, in place of tungstenite; already in the lockfile as rustls's one provider."
+        },
+        "quinn-proto": {
+          "spec": "^0.11.19",
+          "why": "Issue #5761: relay-datagram@1's QUIC (RFC 9000 and its datagrams, RFC 9221), as a state machine with no socket, thread or runtime, so the relay's one thread drives it; rustls with ring as its one provider. Seven crates new to the lockfile."
         }
       }
     },

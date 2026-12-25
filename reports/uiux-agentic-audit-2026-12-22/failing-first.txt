@@ -1,0 +1,1958 @@
+# The new tests on main's own build (658b8cd641), before the fixes. One block a test, as the runner printed it.
+# node node_modules/vitest/vitest.mjs run <file>, on a plain copy of main with the new test files put in.
+# The app's five ran as cargo test -p deep-replica --test box_and_menus with DEEP_DRIVE at main's own app; its eight older tests passed there.
+# Not here: the report says which fixes have no test, and which were shown on main's app and not by a failing test.
+# Three of landing-checks fail on main with a TypeError, since main keeps no such field: the copies at the end cover them.
+
+FAIL crates/deep-replica/tests/box_and_menus.rs > a_question_put_off_waits_under_needs_you_and_home_no_longer_opens_on_it
+  panicked at crates/deep-replica/tests/box_and_menus.rs:307:5
+  assertion `left != right` failed
+    left: "ask/01PWASK0000000000000000042"
+   right: "ask/01PWASK0000000000000000042"
+
+FAIL crates/deep-replica/tests/box_and_menus.rs > a_questions_notification_opens_that_question
+  panicked at crates/deep-replica/tests/box_and_menus.rs:297:5
+  assertion `left == right` failed
+    left: "page/rules"
+   right: "ask/01PWASK0000000000000000042"
+
+FAIL crates/deep-replica/tests/box_and_menus.rs > a_setting_picked_while_a_question_is_open_is_sent_to_deepbuild_and_answers_nothing
+  panicked at crates/deep-replica/tests/box_and_menus.rs:325:5
+  assertion `left == right` failed
+    left: 0
+   right: 1
+
+FAIL crates/deep-replica/tests/box_and_menus.rs > the_command_list_keeps_the_picked_row_in_sight
+  panicked at crates/deep-replica/tests/box_and_menus.rs:343:5
+  the 21st row spans 1086 to 1126, the list 286 to 926
+
+FAIL crates/deep-replica/tests/box_and_menus.rs > the_line_that_says_notifications_are_off_opens_their_settings
+  panicked at crates/deep-replica/tests/box_and_menus.rs:355:5
+  []
+
+FAIL packages/archive/test/secrets.test.ts > keys pasted by field name > asks once about one key wherever it is pasted, and never about one a tool printed
+  AssertionError: expected 3 to be 1 // Object.is equality
+  - Expected
+  + Received
+  - 1
+  + 3
+   ❯ packages/archive/test/secrets.test.ts:41:44
+
+FAIL packages/asks/test/window-room.test.ts > names the reset in the person's own time, never as a machine's timestamp
+  AssertionError: expected 'Your plan\'s limit is reached. The wo…' to match /reset \w+, Nov \d+, .*\d:\d\d/
+  - Expected:
+  /reset \w+, Nov \d+, .*\d:\d\d/
+  + Received:
+  "Your plan's limit is reached. The work waits for it to reset at 2026-11-29T14:00:00.000Z, and nothing is lost."
+   ❯ packages/asks/test/window-room.test.ts:83:20
+
+FAIL packages/gate/test/floor.test.ts > what stands in backticks in a last message > asks no proof for a symbol, a bare file name, a route, a branch or a version
+  AssertionError: expected [ 'file cart.ts', …(4) ] to deeply equal []
+  - Expected
+  + Received
+  - []
+  + [
+  +   "file cart.ts",
+  +   "file console.log",
+  +   "file /api/cart",
+  +   "file origin/main",
+  +   "file v2.1.0",
+  + ]
+   ❯ packages/gate/test/floor.test.ts:44:164
+
+FAIL packages/gate/test/floor.test.ts > what stands in backticks in a last message > takes a file named by its whole path, or read through a command, as read
+  AssertionError: expected [ Array(1) ] to deeply equal []
+  - Expected
+  + Received
+  - []
+  + [
+  +   "file <tmp>",
+  + ]
+   ❯ packages/gate/test/floor.test.ts:47:80
+
+FAIL packages/gate/test/floor.test.ts > what stands in backticks in a last message > takes a run made from another folder or beside other steps as made
+  AssertionError: expected [ 'run npm test' ] to deeply equal []
+  - Expected
+  + Received
+  - []
+  + [
+  +   "run npm test",
+  + ]
+   ❯ packages/gate/test/floor.test.ts:51:82
+
+FAIL packages/gate/test/open.test.ts > the last message hands the person commands only where a shell block holds them
+  AssertionError: prose after a code block: expected [ 'All tests pass now.', …(1) ] to deeply equal []
+  - Expected
+  + Received
+  - []
+  + [
+  +   "All tests pass now.",
+  +   "Next, the docs.",
+  + ]
+   ❯ packages/gate/test/open.test.ts:5:119
+
+FAIL packages/hub/test/answer-after-restart.test.ts > words for an idle agent nothing can wake are said to wait for its next prompt
+  AssertionError: while it is idle: expected { …(3) } to have property "waits" with value 'next_prompt'
+  - Expected:
+  "next_prompt"
+  + Received:
+  undefined
+   ❯ packages/hub/test/answer-after-restart.test.ts:103:54
+   ❯ withHub packages/hub/test/hub.ts:99:5
+   ❯ packages/hub/test/answer-after-restart.test.ts:96:3
+
+FAIL packages/hub/test/answer-after-restart.test.ts > words sent to a session idle since before the restart wake it
+  Error: {"code":"not_found","retryable":false,"remediation":"No session 7c4d5e60-1111-4222-8333-44445555aaab has reached the hub; send the note to one deep status lists.","path":"/params/session","actual":"7c4d5e60-1111-4222-8333-44445555aaab","evidence":[]}
+   ❯ packages/hub/test/hub.ts:142:28
+
+FAIL packages/hub/test/box-command.test.ts > a yes that comes after you kept it as it is still runs the command
+  AssertionError: expected [] to deeply equal [ 'board.refresh' ]
+  - Expected
+  + Received
+  - [
+  -   "board.refresh",
+  - ]
+  + []
+   ❯ packages/hub/test/box-command.test.ts:48:15
+
+FAIL packages/hub/test/codex-stall.test.ts > a Codex agent whose slow check fails the same way at two stops goes on no more: you get one question
+  AssertionError: the second stop: expected 'exit 0, stdout "{\"decision\":\"block…' to be 'one question' // Object.is equality
+  Expected: "one question"
+  Received: "exit 0, stdout "{\"decision\":\"block\",\"reason\":\"watch-only: checks not approved · says done · 1 test · next: DeepBuild\\nDeepBuild sent this claim back: R1 (\\\"the total includes tax\\\") is unproven: its check .deepbuild/checks/slow.sh FAIL: the total includes tax: Expected values to be strictly equal:\\n\\n1 !== 0\\n.\",\"systemMessage\":\…
+   ❯ packages/hub/test/codex-stall.test.ts:23:79
+   ❯ packages/hub/test/late-hub.ts:42:5
+
+FAIL packages/hub/test/codex-stall.test.ts > a Codex stop in a repo whose checks nobody approved holds nothing, and its slow check still runs and is judged
+  AssertionError: timed out after 90000 ms waiting for its slow check to run
+   ❯ waitFor tests/acceptance/39/helpers.ts:249:34
+   ❯ packages/hub/test/codex-stall.test.ts:37:3
+   ❯ packages/hub/test/late-hub.ts:42:5
+
+FAIL packages/hub/test/commit-head.test.ts > a stranger's commits the session only looked at, asking where they left main, are not its own
+  AssertionError: expected 1 to be +0 // Object.is equality
+  - Expected
+  + Received
+  - 0
+  + 1
+   ❯ packages/hub/test/commit-head.test.ts:63:61
+   ❯ withHub packages/hub/test/hub.ts:99:5
+   ❯ packages/hub/test/commit-head.test.ts:50:3
+
+FAIL packages/hub/test/flags.test.ts > a usage limit and a process gone mid-turn read interrupted; a session nothing proves gone reads quiet with no flag
+  AssertionError: nothing to do for the person: expected 'Prompt it again at 2027-01-15 01:00, …' to match /^DeepBuild continues it at/
+  - Expected:
+  /^DeepBuild continues it at/
+  + Received:
+  "Prompt it again at 2027-01-15 01:00, when the limit resets."
+   ❯ packages/hub/test/flags.test.ts:40:61
+
+FAIL packages/hub/test/follow-ups-pass.test.ts > a proven claim passes with its follow-ups on the record, and a TODO taken out of the change closes its item
+  AssertionError: verdict.made at log_pos 59 {"outcome":"BLOCKED","verdict":"verdict:01MAEKRNEJCWRW06SKY3892KXB","claim":"claim:01MAEKRKJC87521KFWP575R1KK","reasons":[".deepbuild/checks/expired-token.sh: runs still to come","unit: missing no deep-js-list is built under target; run cargo build -p deep-js-list first, owner you"],"requirements":[{"req":"req:sessi…
+  Expected: "PASS"
+  Received: "BLOCKED"
+   ❯ packages/hub/test/follow-ups-pass.test.ts:21:107
+
+FAIL packages/hub/test/follow-ups-pass.test.ts > deep inbox answer says a check is confirming the step you took
+  AssertionError: expected 'ask:01MAEKHD4R3RNS8YY08BTQ598V answer…' to match /running ready to confirm it/
+  - Expected:
+  /running ready to confirm it/
+  + Received:
+  "ask:01MAEKHD4R3RNS8YY08BTQ598V answered done; no decision saved
+  "
+   ❯ packages/hub/test/follow-ups-pass.test.ts:48:36
+
+FAIL packages/hub/test/follow-ups-pass.test.ts > deep_status names what an open task has left to prove
+  AssertionError: {"session":"60868c13-e3cf-4d8f-b034-4f9451af9a4c","gates":{"watch_only":false,"reason":null},"claims":[],"checks":["unit"],"asks":[],"open_items":[]}: expected undefined to deeply equal [ { …(2) } ]
+  - Expected:
+  [
+    {
+      "left": [
+        {
+          "check": Any<String>,
+          "id": "R1",
+          "text": "An expired token is rejected with 401",
+        },
+      ],
+      "task_ref": "session:60868c13e3cf4d8fb0344f9451af9a4c#0",
+    },
+  ]
+  + Received:
+  undefined
+   ❯ packages/hub/test/follow-ups-pass.test.ts:35:48
+
+FAIL packages/hub/test/gallery-session.test.ts > Claude Code gets the whole gallery in one reply
+  AssertionError: a second page: expected '56' to be undefined
+  - Expected:
+  undefined
+  + Received:
+  "56"
+   ❯ packages/hub/test/gallery-session.test.ts:42:39
+
+FAIL packages/hub/test/gate-identity.test.ts > #1325 who did it, and a credential across a hub restart > a session's credential stops within 60 s of its end though the hub restarted while it ran
+  Error: timed out after 59969 ms waiting for the credential to stop within 60 s of the session's end
+   ❯ waitFor tests/acceptance/1325/helpers.ts:63:38
+   ❯ packages/hub/test/gate-identity.test.ts:46:5
+
+FAIL packages/hub/test/gateway-scopes.test.ts > a propose token's proposal waits in the owner's inbox as an ask it cannot answer, and its open item lands on the task it names
+  AssertionError: the change is the owner's to make: expected 'Apply this change an outside agent pr…' to match /Did you make it\?$/
+  - Expected:
+  /Did you make it\?$/
+  + Received:
+  "Apply this change an outside agent proposed through the MCP gateway to rule? Run the unit lane once per claim."
+   ❯ packages/hub/test/gateway-scopes.test.ts:98:66
+
+FAIL packages/hub/test/holds.test.ts > what a call that does not run tells the agent > a call whose question died with its session is asked again, and never reads as a no
+  AssertionError: expected 'DeepBuild denied this (guard delete-n…' not to contain 'said no'
+  Expected: "said no"
+  Received: "DeepBuild denied this (guard delete-needs-ask): DeepBuild held this: the person said no to `gh release delete v1 --yes` (unanswerable); it doesn't run. ask/01K742SMW8PC1DP1NDTDH8NBVQ"
+   ❯ packages/hub/test/holds.test.ts:406:22
+
+FAIL packages/hub/test/holds.test.ts > what a call that does not run tells the agent > an offer to do what the person already asked for raises no question; one they never asked for raises its own
+  AssertionError: expected [ { …(2) } ] to deeply equal []
+  - Expected
+  + Received
+  - []
+  + [
+  +   {
+  +     "id": "01K742SPTRMGWJASF298XRM8PM",
+  +     "question": "The agent offers: \"Want me to open the pull request?\"",
+  +   },
+  + ]
+   ❯ packages/hub/test/holds.test.ts:417:28
+
+FAIL packages/hub/test/holds.test.ts > what a call that does not run tells the agent > closing an issue by hand after nobody answered says its default keeps it open, and asks for no wait
+  AssertionError: expected 'DeepBuild denied this (guard close-af…' to contain 'nobody answered ask/01K742SMW8FR4N8RP…'
+  Expected: "nobody answered ask/01K742SMW8FR4N8RP235D0091S"
+  Received: "DeepBuild denied this (guard close-after-pass): task:item7's definition has not passed, with R2 (rounds each line) still open. Finish those, or wait for the person to choose split or accept at ask/01K742SMW8FR4N8RP235D0091S."
+   ❯ packages/hub/test/holds.test.ts:394:18
+
+FAIL packages/hub/test/inbox-pages.test.ts > deep inbox lists what a default decided in the last day, however old the question is
+  AssertionError: expected 'DeepBuild can\'t check Codex\'s work:…' to match /Euros or dollars on the receipt\?.*Sh…/
+  - Expected:
+  /Euros or dollars on the receipt\?.*Show euros/
+  + Received:
+  "DeepBuild can't check Codex's work: its entries there changed or can't run.  unblock  no repo    2s  If you don't answer: Leave it blocked, on Tue 29 Dec at 02:10  ask:01MAEKQ7NK3DV16CJPT92BPS5X
+      answer with done (I did it), wait (Leave it blocked)
+  1 ask needs you
+  "
+   ❯ packages/hub/test/inbox-pages.test.ts:146:35
+   ❯ withHub packages/hub/test/hub.ts:99:5
+   ❯ packages/hub/test/inbox-pages.test.ts:119:3
+
+FAIL packages/hub/test/landing-checks.test.ts > a change only the budget window keeps open is judged by its checks once they ended
+  AssertionError: expected false to be true // Object.is equality
+  - Expected
+  + Received
+  - true
+  + false
+   ❯ packages/hub/test/landing-checks.test.ts:149:39
+
+FAIL packages/hub/test/landing-checks.test.ts > a change only the budget window keeps open, whose verdict adds "sound carried run:01 from claim:00 in land0", lands: true
+   FAIL  packages/hub/test/landing-checks.test.ts > a change only the budget window keeps open, whose verdict adds "sound counts as the agent's own: the claim changed test/a.test.ts, which it loads", lands: true
+  AssertionError: expected false to be true // Object.is equality
+  - Expected
+  + Received
+  - true
+  + false
+   ❯ packages/hub/test/landing-checks.test.ts:193:31
+
+FAIL packages/hub/test/landing-checks.test.ts > a change that only the budget window keeps open stays BLOCKED in a project you have not trusted, naming its folder
+   FAIL  packages/hub/test/landing-checks.test.ts > a change that has a requirement only a check your spec names covers stays BLOCKED in a project you have not trusted, naming its folder
+   FAIL  packages/hub/test/landing-checks.test.ts > a change that fails a check in a project you have not trusted goes back as failed, and says nothing of trust
+  TypeError: Cannot set properties of undefined (setting 'untrusted')
+   ❯ Object.landing packages/hub/test/landing-checks.test.ts:94:57
+   ❯ LandingJudge.judgeMerge packages/hub/src/landing-judge.ts:63:46
+
+FAIL packages/hub/test/landing-checks.test.ts > a change that waits on your answer and fails a check is held, and you are asked nothing
+  AssertionError: expected { …(3) } to deeply equal { held: [ StringContaining{…} ], …(2) }
+  - Expected
+  + Received
+    {
+  -   "asked": [],
+  +   "asked": [
+  +     "req:1#R1",
+  +   ],
+      "held": [
+  -     StringContaining "sound: run:01 failed",
+  +     "the forge refused the merge",
+      ],
+      "landed": [],
+    }
+   ❯ packages/hub/test/landing-checks.test.ts:252:82
+
+FAIL packages/hub/test/landing-checks.test.ts > a change that waits on your answer and has a check with no answer is held, and you are asked nothing
+  AssertionError: expected { …(3) } to deeply equal { held: [ StringContaining{…} ], …(2) }
+  - Expected
+  + Received
+    {
+  -   "asked": [],
+  +   "asked": [
+  +     "req:1#R1",
+  +   ],
+      "held": [
+  -     StringContaining "sound: run:01 overran its deadline",
+  +     "the forge refused the merge",
+      ],
+      "landed": [],
+    }
+   ❯ packages/hub/test/landing-checks.test.ts:252:82
+
+FAIL packages/hub/test/landing-checks.test.ts > a change that waits on your answer is judged only once its checks ended, and by them
+  AssertionError: expected { claim: 'claim:01', …(3) } to match object { outcome: 'FAIL', …(1) }
+  (2 matching properties omitted from actual)
+  - Expected
+  + Received
+    {
+  -   "outcome": "FAIL",
+  -   "reasons": [
+  -     StringContaining "sound",
+  -   ],
+  +   "outcome": "INCONCLUSIVE",
+  +   "reasons": [],
+    }
+   ❯ packages/hub/test/landing-checks.test.ts:140:24
+
+FAIL packages/hub/test/landing-checks.test.ts > a change whose checks did not end in time is judged again the next time
+  AssertionError: expected [ Array(1) ] to deeply equal [ StringContaining{…} ]
+  - Expected
+  + Received
+    [
+  -   StringContaining "sound: run:01 failed",
+  +   "BLOCKED: no verdict was made on its merge with main: its definition did not lock or its checks did not end",
+    ]
+   ❯ packages/hub/test/landing-checks.test.ts:241:24
+
+FAIL packages/hub/test/landing-checks.test.ts > a change's own git hook never runs when its files are checked out to be judged
+  AssertionError: expected true to be false // Object.is equality
+  - Expected
+  + Received
+  - false
+  + true
+   ❯ packages/hub/test/landing-checks.test.ts:215:43
+
+FAIL packages/hub/test/landing-checks.test.ts > a folder left by a hub that died while it judged does not hold up the next landing
+  Error: Command failed: git -C <tmp> worktree add --quiet --detach --force <tmp> 57c128fc2ed023f54df66214d835eee05615663d
+  fatal: '<tmp>' already exists
+
+FAIL packages/hub/test/landing-checks.test.ts > a landing takes the verdict of a check that declares two hours when it ends after one
+  AssertionError: expected undefined to match object { claim: 'claim:01', outcome: 'PASS' }
+  - Expected:
+  {
+    "claim": "claim:01",
+    "outcome": "PASS",
+  }
+  + Received:
+  undefined
+   ❯ packages/hub/test/landing-checks.test.ts:125:24
+
+FAIL packages/hub/test/landing-checks.test.ts > a landing whose check a stopping hub cut short keeps no verdict
+  AssertionError: expected { claim: 'claim:01', …(3) } to be undefined
+  - Expected:
+  undefined
+  + Received:
+  {
+    "claim": "claim:01",
+    "outcome": "INCONCLUSIVE",
+    "reasons": [
+      "sound: a run was stopped before it ended",
+    ],
+    "requirements": [],
+  }
+   ❯ packages/hub/test/landing-checks.test.ts:223:24
+
+FAIL packages/hub/test/landing-checks.test.ts > a verdict still being written again is not read, though an earlier write of it is done
+  AssertionError: expected false to be true // Object.is equality
+  - Expected
+  + Received
+  - true
+  + false
+   ❯ packages/hub/test/landing-checks.test.ts:158:39
+
+FAIL packages/hub/test/landing-trust.test.ts > a check outside the sandbox with its build, and the app a check starts, which can get your credentials > never starts in a project you have not trusted
+  AssertionError: expected { built: true, served: true } to deeply equal { built: false, served: false }
+  - Expected
+  + Received
+    {
+  -   "built": false,
+  -   "served": false,
+  +   "built": true,
+  +   "served": true,
+    }
+   ❯ packages/hub/test/landing-trust.test.ts:111:23
+
+FAIL packages/hub/test/landing-trust.test.ts > a check outside the sandbox with its build, and the app a check starts, which can get your credentials > never starts on another account's push, whoever its commits name: that change is BLOCKED
+  AssertionError: expected 'BLOCKED; .deepbuild/checks/own2.sh: P…' to match /^BLOCKED\b.*untrusted head/s
+  - Expected:
+  /^BLOCKED\b.*untrusted head/s
+  + Received:
+  "BLOCKED; .deepbuild/checks/own2.sh: PASS on 1 clean run; project trust: the repo's spec checks never run until you trust the project, so this claim is watch-only"
+   ❯ packages/hub/test/landing-trust.test.ts:120:59
+
+FAIL packages/hub/test/landing-trust.test.ts > a check outside the sandbox with its build, and the app a check starts, which can get your credentials > starts for a change you pushed, which lands
+  AssertionError: {"landed":[],"held":[{"pr":1,"issue":100,"reason":"BLOCKED; .deepbuild/checks/own1.sh: PASS on 1 clean run; project trust: the repo's spec checks never run until you trust the project, so this claim is watch-only"},{"pr":2,"issue":101,"reason":"BLOCKED; .deepbuild/checks/own2.sh: PASS on 1 clean run; project trust: the repo's spec checks neve…
+  - Expected
+  + Received
+  - [
+  -   1,
+  - ]
+  + []
+   ❯ packages/hub/test/landing-trust.test.ts:115:66
+
+FAIL packages/hub/test/landing-trust.test.ts > a landing runs the checks your repo names > a change that rewrites one is judged by the one main holds
+  AssertionError: expected 'BLOCKED; .deepbuild/checks/own2.sh: P…' to match /^FAIL\b.*sound/s
+  - Expected:
+  /^FAIL\b.*sound/s
+  + Received:
+  "BLOCKED; .deepbuild/checks/own2.sh: PASS on 1 clean run; .deepbuild/checks/own2.sh carried run:01MAG7B93SXMGPEDTDH2TA95D8 from claim:01MAG7B8DGVM5PSKP9639MFA90 in session:landacmeshopx101x2; project trust: the repo's spec checks never run until you trust the project, so this claim is watch-only"
+   ❯ packages/hub/test/landing-trust.test.ts:68:41
+
+FAIL packages/hub/test/landing-trust.test.ts > a landing runs the checks your repo names > a test of its own check that main changed meanwhile isn't taken for the change's doing: once fixed, it lands
+  AssertionError: {"landed":[],"held":[{"pr":2,"issue":101,"reason":"BLOCKED; .deepbuild/checks/own2.sh: PASS on 1 clean run; project trust: the repo's spec checks never run until you trust the project, so this claim is watch-only"},{"pr":3,"issue":102,"reason":"INCONCLUSIVE: req:taskacmeshop102#R1 INCONCLUSIVE; req:taskacmeshop102#R1 is covered at depth unit …
+  - Expected
+  + Received
+  - [
+  -   3,
+  - ]
+  + []
+   ❯ packages/hub/test/landing-trust.test.ts:80:66
+
+FAIL packages/hub/test/landing-trust.test.ts > a landing runs the checks your repo names > in a checkout you have not trusted, a change is BLOCKED, naming that folder, and none of them runs
+  AssertionError: expected 'not held' to match /^BLOCKED\b.*project trust/s
+  - Expected:
+  /^BLOCKED\b.*project trust/s
+  + Received:
+  "not held"
+   ❯ packages/hub/test/landing-trust.test.ts:57:40
+
+FAIL packages/hub/test/landing-trust.test.ts > a landing runs the checks your repo names > once you trust that checkout, the same change is judged again with them and lands, though one of its requirements waits for the budget window
+  AssertionError: expected 0 to be greater than 0
+   ❯ packages/hub/test/landing-trust.test.ts:64:32
+
+FAIL packages/hub/test/landing-trust.test.ts > a landing runs the checks your repo names > one main gained since the change's issue was first judged judges it too
+  AssertionError: expected 'BLOCKED; .deepbuild/checks/own2.sh: P…' to match /^FAIL\b.*hushed/s
+  - Expected:
+  /^FAIL\b.*hushed/s
+  + Received:
+  "BLOCKED; .deepbuild/checks/own2.sh: PASS on 1 clean run; project trust: the repo's spec checks never run until you trust the project, so this claim is watch-only"
+   ❯ packages/hub/test/landing-trust.test.ts:76:39
+
+FAIL packages/hub/test/landing-trust.test.ts > a landing runs the checks your repo names > one that only your release names judges a change too
+  AssertionError: expected 'BLOCKED; .deepbuild/checks/own3.sh: P…' to match /^FAIL\b.*shipped/s
+  - Expected:
+  /^FAIL\b.*shipped/s
+  + Received:
+  "BLOCKED; .deepbuild/checks/own3.sh: PASS on 1 clean run; .deepbuild/checks/own3.sh carried run:01MAG7BCJEQAH504JEJNQJA7AT from claim:01MAG7BBWS413PJ4FNBRBD63WN in session:landacmeshopx102x3; project trust: the repo's spec checks never run until you trust the project, so this claim is watch-only"
+   ❯ packages/hub/test/landing-trust.test.ts:72:35
+
+FAIL packages/hub/test/late-failures.test.ts > a question nobody answered in time wakes the agent that waits on it with the default
+  AssertionError: expected [] to deeply equal [ StringMatching{…} ]
+  - Expected
+  + Received
+  - [
+  -   StringMatching /nobody answered "Euros or dollars on the receipt\?" in time.*Euros\. Go on/,
+  - ]
+  + []
+   ❯ packages/hub/test/late-failures.test.ts:114:42
+
+FAIL packages/hub/test/late-failures.test.ts > a question that is not about this work holds no failure back
+  AssertionError: expected [] to deeply equal [ StringMatching{…} ]
+  - Expected
+  + Received
+  - [
+  -   StringMatching /price FAIL.*2 at 9 make 11, not 18/s,
+  - ]
+  + []
+   ❯ packages/hub/test/late-failures.test.ts:120:19
+   ❯ idle packages/hub/test/late-failures.test.ts:62:20
+
+FAIL packages/hub/test/mods-start.test.ts > starts that arrive while a home's mods are being read share that one read: claude plugin list runs once
+  AssertionError: claude plugin list ran once for the one home: expected 7 to be 1 // Object.is equality
+  - Expected
+  + Received
+  - 1
+  + 7
+   ❯ packages/hub/test/mods-start.test.ts:32:76
+   ❯ withHub packages/hub/test/hub.ts:99:5
+   ❯ packages/hub/test/mods-start.test.ts:15:3
+
+FAIL packages/hub/test/mods.test.ts > a home's mods > Claude Code's own built-in plugins hide no plugin you installed, and one that names a folder is read
+  AssertionError: expected 'claude plugin list names no folder fo…' to deeply equal []
+  - Expected:
+  []
+  + Received:
+  "claude plugin list names no folder for cc-plugin-agents-md@builtin"
+   ❯ packages/hub/test/mods.test.ts:70:41
+
+FAIL packages/hub/test/mods.test.ts > a home's mods > a plugin's own server is listed beside the built-in plugins, so a change to its tools can be held
+  AssertionError: expected [] to deeply equal [ 'plugin:shop:cart' ]
+  - Expected
+  + Received
+  - [
+  -   "plugin:shop:cart",
+  - ]
+  + []
+   ❯ packages/hub/test/mods.test.ts:83:41
+
+FAIL packages/hub/test/pack-cache.test.ts > a document starts its missing asset job; corrupt cached bytes are never a fetched result, online or offline
+  AssertionError: expected '[{"severity":"error","code":"asset.bl…' to match /waits for the person's yes at ask:/
+  - Expected:
+  /waits for the person's yes at ask:/
+  + Received:
+  "[{\"severity\":\"error\",\"code\":\"asset.blocked\",\"ids\":[\"samples/pad.wav\"],\"message\":\"BLOCKED: {\\\"status\\\":\\\"held\\\",\\\"ask\\\":\\\"ask:01MAENG70QSAWTJR6442V31JP9\\\"}\"}]"
+   ❯ packages/hub/test/pack-cache.test.ts:15:47
+
+FAIL packages/hub/test/permission-asks.test.ts > a yes you give after undoing a no installs your permission rules for every agent
+  AssertionError: expected [] to deeply equal [ 'keep-out' ]
+  - Expected
+  + Received
+  - [
+  -   "keep-out",
+  - ]
+  + []
+   ❯ vi.waitFor.timeout packages/hub/test/permission-asks.test.ts:25:48
+
+FAIL packages/hub/test/questions-sorted.test.ts > an offer to take a step the person asked for sends the agent on to take it, and asks nobody
+  AssertionError: expected [ Array(1) ] to deeply equal []
+  - Expected
+  + Received
+  - []
+  + [
+  +   "The agent offers: \"Want me to push it?\"",
+  + ]
+   ❯ packages/hub/test/questions-sorted.test.ts:51:25
+
+FAIL packages/hub/test/questions-sorted.test.ts > work about signing in is a follow-up; signing in somewhere is the step that needs the person
+  AssertionError: expected [ 'The sign-in page styling' ] to deeply equal []
+  - Expected
+  + Received
+  - []
+  + [
+  +   "The sign-in page styling",
+  + ]
+   ❯ packages/hub/test/questions-sorted.test.ts:42:25
+
+FAIL packages/hub/test/reach-scope.test.ts > a signed approval a run needs > is asked of nobody where a merge is the approval
+  AssertionError: expected [ { v: 6, …(9) } ] to deeply equal []
+  - Expected
+  + Received
+  - []
+  + [
+  +   {
+  +     "actor": "you",
+  +     "data": {
+  +       "deadline": 1796040000000,
+  +       "default": "later",
+  +       "fallback": "you",
+  +       "key": "e061f2d61beebb8477ff0597a5da676a67cc7f9ebf5cf5ebc9953fc660daee46",
+  +       "kind": "exception",
+  +       "may_answer": "trusted_path",
+  +       "options": [
+  +         {
+  +           "decision": "none",
+  +           "id": "signed",
+  +           "label": "I signed and pushed the approval",
+  +         },
+  +         {
+  +           "decision": "none",
+  +           "id": "later",
+  +           "label": "Not now",
+
+FAIL packages/hub/test/rules-told-again.test.ts > a hub restart sends a live session none of its rules again
+  AssertionError: expected true to be false // Object.is equality
+  - Expected
+  + Received
+  - false
+  + true
+   ❯ packages/hub/test/rules-told-again.test.ts:191:79
+   ❯ withHub packages/hub/test/hub.ts:99:5
+   ❯ packages/hub/test/rules-told-again.test.ts:185:3
+
+FAIL packages/hub/test/rules-told-again.test.ts > rules that CLAUDE.md brings in with an @ line are not sent to Claude Code a second time
+  AssertionError: expected true to be false // Object.is equality
+  - Expected
+  + Received
+  - false
+  + true
+   ❯ packages/hub/test/rules-told-again.test.ts:180:58
+   ❯ withHub packages/hub/test/hub.ts:99:5
+   ❯ packages/hub/test/rules-told-again.test.ts:177:3
+
+FAIL packages/hub/test/run-answers.test.ts > what a tool call tells the agent next > words the person types with an answer reach the agent that waits on it
+  AssertionError: {"ask":"ask:01MAEKF9G0KV7V7N2CVSXY0GDK","status":"answered","answer":"eur"}: expected { …(3) } to match object { status: 'answered', …(2) }
+  (1 matching property omitted from actual)
+  - Expected
+  + Received
+    {
+      "answer": "eur",
+      "status": "answered",
+  -   "words": "with the sign after the number",
+    }
+   ❯ packages/hub/test/run-answers.test.ts:135:46
+   ❯ withHub packages/hub/test/hub.ts:99:5
+   ❯ packages/hub/test/run-answers.test.ts:125:5
+
+FAIL packages/hub/test/show-file.test.ts > a file whose JSON breaks off names where, and a refused first draft goes in again, corrected, under the document it was given
+  AssertionError: expected '{"code":"type","retryable":false,"rem…' to match /position 13/
+  - Expected:
+  /position 13/
+  + Received:
+  "{\"code\":\"type\",\"retryable\":false,\"remediation\":\"broken.json holds no JSON object; name a file that holds one JSON object's text.\",\"path\":\"/params/arguments/file\",\"actual\":\"broken.json\",\"evidence\":[]}"
+   ❯ packages/hub/test/show-file.test.ts:63:34
+
+FAIL packages/hub/test/show-file.test.ts > an agent whose piece the app can't draw hears so once, with the app's reason
+  AssertionError: expected '{"n":8,"lines":["{\"v\":1,\"hello\":\…' to contain 'no picture of it is in the store'
+  Expected: "no picture of it is in the store"
+  Received: "{"n":8,"lines":["{\"v\":1,\"hello\":\"deep-hub\",\"start\":\"01MAENGDR5NS7DFQMXD8FADJBG\",\"resume\":\"01MAENGDR5NS7DFQMXD8FADJBG\",\"contract\":\"1.0\",\"features\":[\"inbox.read\",\"stream.subscribe\",\"events.read\",\"notifications.report\",\"app.focus\",\"views.shown\",\"views.hidden\",\"row.read\",\"canvas.drawn\",\"canvas.user\",\"find.read\…
+   ❯ packages/hub/test/show-file.test.ts:82:43
+
+FAIL packages/hub/test/stall-progress.test.ts > a stalled claim nobody answers for stays open, with nothing moved out of it
+  AssertionError: expected [ { v: 1, …(12) } ] to deeply equal []
+  - Expected
+  + Received
+  - []
+  + [
+  +   {
+  +     "actor": "you",
+  +     "agent": "claude-code",
+  +     "data": {
+  +       "because": "split",
+  +       "decision": null,
+  +       "follow_up": "File this issue for what the split moved out of task:item42; task:item42 closes with what's proven.",
+  +       "issue": "task:item42",
+  +       "items": [
+  +         {
+  +           "id": "R1",
+  +           "needs": "a check that proves it",
+  +           "text": "A seq sent as a JSON number fails the hook request schema",
+  +         },
+  +       ],
+  +       "task_ref": "task:item42",
+  +       "title": "The rest of task:item42: A seq sent as a JSON number fails the hook request schema",
+  +     },
+  +     "evidence": [],
+
+FAIL packages/hub/test/stall-progress.test.ts > once you accept what is proven, nothing that is left keeps the issue from closing
+  TypeError: w.judging.unproven is not a function
+   ❯ packages/hub/test/stall-progress.test.ts:100:27
+   ❯ world packages/hub/test/stall-progress.test.ts:19:9
+
+FAIL packages/hub/test/starts-kept.test.ts > a process that has since taken an ended session's PID isn't that session: the token goes at the start
+  AssertionError: expected { live: true, revoked: [] } to deeply equal { live: false, revoked: [ 'a-token' ] }
+  - Expected
+  + Received
+    {
+  -   "live": false,
+  -   "revoked": [
+  -     "a-token",
+  -   ],
+  +   "live": true,
+  +   "revoked": [],
+    }
+   ❯ packages/hub/test/starts-kept.test.ts:58:47
+
+FAIL packages/hub/test/starts-kept.test.ts > a session still running when the hub starts again keeps its token until it ends, and loses it then unasked
+  AssertionError: expected [] to deeply equal [ 'a-token' ]
+  - Expected
+  + Received
+  - [
+  -   "a-token",
+  - ]
+  + []
+   ❯ packages/hub/test/starts-kept.test.ts:45:42
+
+FAIL packages/hub/test/tried-again.test.ts > a standing rule you set after a no lets the fetch you declined run
+  AssertionError: expected 'refused' to be 'fetched' // Object.is equality
+  Expected: "fetched"
+  Received: "refused"
+   ❯ packages/hub/test/tried-again.test.ts:142:74
+
+FAIL packages/hub/test/wiki.test.ts > an unclear merge > two folders of one name that are both gone ask nothing
+  AssertionError: expected [ Array(1) ] to deeply equal []
+  - Expected
+  + Received
+  - []
+  + [
+  +   {
+  +     "question": "Setup found two folders named shop: <tmp>, which is no longer on disk, and <tmp> Are they one repo? Until you say, their pages stay apart.",
+  +   },
+  + ]
+   ❯ packages/hub/test/wiki.test.ts:230:106
+   ❯ withHub packages/hub/test/hub.ts:99:5
+   ❯ packages/hub/test/wiki.test.ts:225:5
+
+FAIL packages/hub/test/work-answers.test.ts > a run its breaker paused goes on once you undo the default that kept it paused and say so
+  AssertionError: expected { level: +0, since: +0, …(3) } to match object { raised: 'open' }
+  (4 matching properties omitted from actual)
+  - Expected
+  + Received
+    {
+  -   "raised": "open",
+  +   "raised": "left",
+    }
+   ❯ packages/hub/test/work-answers.test.ts:50:27
+
+FAIL packages/hub/test/work-answers.test.ts > the next attempt's brief carries what the person answered in the last one, and which defaults stand
+  TypeError: work.answersOf is not a function
+   ❯ packages/hub/test/work-answers.test.ts:61:93
+
+FAIL packages/hub/test/work-pushes.test.ts > a change the gate sent back is pushed by the agents' app once the agent has fixed it and its slow check has run
+  AssertionError: #100 has a pull request: {"runs":[{"ask":"ask:01MAFPH0WXNK6DSDD2Q9W6QTR7","repo":"<tmp>","paused":false,"issues":[{"issue":100,"word":"working","waits_on":null,"why":"attempt 1 in claude-code: it unblocks none in the set, then the lowest number; claude-code, the approved agent"}],"queue":{"claims":0,"oldest_ms":null,"claim":null,"bound_ms":30…
+  : expected undefined to be true // Object.is equality
+  - Expected:
+  true
+  + Received:
+  undefined
+   ❯ packages/hub/test/work-pushes.test.ts:90:160
+   ❯ packages/hub/test/late-hub.ts:43:5
+
+FAIL packages/hub/test/work-pushes.test.ts > a work run whose sessions can't reach the forge > DeepBuild pushes what a session committed, opens its pull request and lands it
+  AssertionError: #100 lands: {"runs":[{"ask":"ask:01MAFMM7A9Y2J1T8F068W2EEVS","repo":"<tmp>","paused":false,"issues":[{"issue":100,"word":"working","waits_on":null,"why":"attempt 1 in claude-code: it unblocks none in the set, then the lowest number; claude-code's turn, as the approved agents take turns"},{"issue":101,"word":"working","waits_on":null,"why":"at…
+  [[{"what":"hook PostToolUse","at":1797968767806,"code":0,"stdout":"","stderr":""},{"what":"hook Stop","at":1797968767854,"code":0,"stdout":"","stderr":""},{"what":"stopped","at":1797968767854,"sentBack":false}]]: expected undefined to be true // Object.is equality
+  - Expected:
+  true
+  + Received:
+  undefined
+   ❯ landed packages/hub/test/played-turns.ts:56:158
+   ❯ packages/hub/test/work-pushes.test.ts:30:31
+
+FAIL packages/hub/test/work-pushes.test.ts > a work run whose sessions can't reach the forge > a commit the next attempt amended replaces the one DeepBuild pushed, on the same pull request
+  AssertionError: #102 lands: {"runs":[{"ask":"ask:01MAFMM7A9Y2J1T8F068W2EEVS","repo":"<tmp>","paused":false,"issues":[{"issue":100,"word":"working","waits_on":null,"why":"attempt 1 in claude-code: it unblocks none in the set, then the lowest number; claude-code's turn, as the approved agents take turns"},{"issue":101,"word":"working","waits_on":null,"why":"at…
+  [[{"what":"hook PostToolUse","at":1797968770115,"code":0,"stdout":"","stderr":"deep-hook: spooled 01MAFMMD0WDV042MJ9XNHQ2R9W, but its sync didn't finish within the hook's 50 ms\n"},{"what":"hook Stop","at":1797968770163,"code":0,"stdout":"","stderr":""},{"what":"stopped","at":1797968770163,"sentBack":false}]]: expected undefined to be true // Object.is equal…
+  - Expected:
+  true
+  + Received:
+  undefined
+   ❯ landed packages/hub/test/played-turns.ts:56:158
+   ❯ packages/hub/test/work-pushes.test.ts:49:32
+
+FAIL packages/hub/test/work-pushes.test.ts > a work run whose sessions can't reach the forge > a push the forge refuses is said in the issue's row, keeps its attempt, and goes through once the forge takes it
+  AssertionError: the row names the refusal: {"issue":103,"word":"working","waits_on":null,"why":"attempt 1 in claude-code: it unblocks none in the set, then the lowest number; claude-code's turn, as the approved agents take turns"}: expected undefined to be 'working' // Object.is equality
+  - Expected:
+  "working"
+  + Received:
+  undefined
+   ❯ packages/hub/test/work-pushes.test.ts:57:93
+
+FAIL packages/hub/test/work-pushes.test.ts > a work run whose sessions can't reach the forge > a turn that ends with nothing committed is replaced by an attempt that goes on from its files
+  AssertionError: #101 lands: {"runs":[{"ask":"ask:01MAFMM7A9Y2J1T8F068W2EEVS","repo":"<tmp>","paused":false,"issues":[{"issue":100,"word":"working","waits_on":null,"why":"attempt 1 in claude-code: it unblocks none in the set, then the lowest number; claude-code's turn, as the approved agents take turns"},{"issue":101,"word":"working","waits_on":null,"why":"at…
+  [[{"what":"hook PostToolUse","at":1797968768032,"code":0,"stdout":"","stderr":""},{"what":"hook Stop","at":1797968768048,"code":0,"stdout":"","stderr":""},{"what":"stopped","at":1797968768048,"sentBack":false}]]: expected undefined to be true // Object.is equality
+  - Expected:
+  true
+  + Received:
+  undefined
+   ❯ landed packages/hub/test/played-turns.ts:56:158
+   ❯ packages/hub/test/work-pushes.test.ts:42:38
+
+FAIL packages/hub/test/work-pushes.test.ts > a work run whose sessions can't reach the forge > a work-in-progress commit is never pushed: the next attempt is told to squash it
+  AssertionError: #104 lands: {"runs":[{"ask":"ask:01MAFMM7A9Y2J1T8F068W2EEVS","repo":"<tmp>","paused":false,"issues":[{"issue":100,"word":"working","waits_on":null,"why":"attempt 1 in claude-code: it unblocks none in the set, then the lowest number; claude-code's turn, as the approved agents take turns"},{"issue":101,"word":"working","waits_on":null,"why":"at…
+  [[{"what":"hook PostToolUse","at":1797968772507,"code":0,"stdout":"","stderr":""},{"what":"hook Stop","at":1797968772521,"code":0,"stdout":"","stderr":""},{"what":"stopped","at":1797968772522,"sentBack":false}]]: expected undefined to be true // Object.is equality
+  - Expected:
+  true
+  + Received:
+  undefined
+   ❯ landed packages/hub/test/played-turns.ts:56:158
+   ❯ packages/hub/test/work-pushes.test.ts:64:38
+
+FAIL packages/hub/test/work-pushes.test.ts > a work run whose sessions can't reach the forge > every attempt ends once its change has landed, so none keeps its slot
+  AssertionError: #100 lands: {"runs":[{"ask":"ask:01MAFMM7A9Y2J1T8F068W2EEVS","repo":"<tmp>","paused":false,"issues":[{"issue":100,"word":"working","waits_on":null,"why":"attempt 1 in claude-code: it unblocks none in the set, then the lowest number; claude-code's turn, as the approved agents take turns"},{"issue":101,"word":"working","waits_on":null,"why":"at…
+  [[{"what":"hook PostToolUse","at":1797968767806,"code":0,"stdout":"","stderr":""},{"what":"hook Stop","at":1797968767854,"code":0,"stdout":"","stderr":""},{"what":"stopped","at":1797968767854,"sentBack":false}]]: expected undefined to be true // Object.is equality
+  - Expected:
+  true
+  + Received:
+  undefined
+   ❯ landed packages/hub/test/played-turns.ts:56:158
+   ❯ packages/hub/test/work-pushes.test.ts:71:52
+
+FAIL packages/runner/test/runner.test.ts > takes back its question about the first plan reading once a session reports one
+  AssertionError: expected 'unanswered' not to be 'unanswered' // Object.is equality
+   ❯ packages/runner/test/runner.test.ts:203:33
+
+FAIL packages/runner/test/utility.test.ts > sends a call you allow after undoing the default that declined it
+  AssertionError: expected 'BLOCKED' to be 'done' // Object.is equality
+  Expected: "done"
+  Received: "BLOCKED"
+   ❯ packages/runner/test/utility.test.ts:103:65
+
+FAIL packages/verdicts/test/line.test.ts > verdictLine > an INVALID claim waits on the person: no agent is sent back over one
+  AssertionError: expected 'not verified: R1 · INVALID 0/1 · next…' to match /· next: you$/
+  - Expected:
+  /· next: you$/
+  + Received:
+  "not verified: R1 · INVALID 0/1 · next: agent"
+   ❯ packages/verdicts/test/line.test.ts:39:146
+
+# The follow-up: these cover what a second reader found in the hub's pushing. Main never pushes, so they ran on the first version of
+# that change, before its corrections, which is in no commit.
+
+FAIL packages/hub/test/late-failures.test.ts > a session handed a late failure is still at work until its ten seconds to wake are over
+  AssertionError: its next turn has not begun: expected false to be true // Object.is equality
+  - Expected
+  + Received
+  - true
+  + false
+   ❯ packages/hub/test/late-failures.test.ts:86:51
+   ❯ idle packages/hub/test/late-failures.test.ts:66:20
+
+FAIL packages/hub/test/late-failures.test.ts > a session whose claim is still being set up is still at work until its setup ends
+  AssertionError: its checks are not placed yet: expected false to be true // Object.is equality
+  - Expected
+  + Received
+  - true
+  + false
+   ❯ packages/hub/test/late-failures.test.ts:98:53
+   ❯ idle packages/hub/test/late-failures.test.ts:66:20
+
+FAIL packages/hub/test/work-settles.test.ts > a landing round that could not run is tried again half a minute later
+  AssertionError: expected [] to match object [ { issue: 7, cause: 'PASS' } ]
+  - Expected
+  + Received
+  - [
+  -   {
+  -     "cause": "PASS",
+  -     "issue": 7,
+  -   },
+  - ]
+  + []
+   ❯ packages/hub/test/work-settles.test.ts:145:24
+
+FAIL packages/hub/test/work-settles.test.ts > a later attempt whose checks still run isn't ended on the last one's verdict
+  AssertionError: expected [ Array(2) ] to have a length of 1 but got 2
+  - Expected
+  + Received
+  - 1
+  + 2
+   ❯ packages/hub/test/work-settles.test.ts:159:24
+
+FAIL packages/hub/test/work-settles.test.ts > a push the agents' app gets no token for isn't made as you
+  AssertionError: promise resolved "undefined" instead of rejecting
+  - Expected:
+  Error {
+    "message": "rejected promise",
+  }
+  + Received:
+  undefined
+   ❯ packages/hub/test/work-settles.test.ts:217:87
+
+FAIL packages/hub/test/work-settles.test.ts > a race with room for another attempt still says why a push was refused
+  AssertionError: expected { issue: 7, word: 'working', …(2) } to match object { word: 'working', …(1) }
+  (2 matching properties omitted from actual)
+  - Expected
+  + Received
+    {
+  -   "waits_on": "its push, which failed: Cannot create ref",
+  +   "waits_on": "a free slot",
+      "word": "working",
+    }
+   ❯ packages/hub/test/work-settles.test.ts:194:24
+
+FAIL packages/hub/test/work-settles.test.ts > a turn that died on an error is replaced once nothing continues it, unless its block is yours to clear
+  AssertionError: expected [] to match object [ Array(1) ]
+  - Expected
+  + Received
+  - [
+  -   {
+  -     "cause": "stalled",
+  -     "issue": 7,
+  -     "verdict": "its turn ended on an error: tool_schema_rejected",
+  -   },
+  - ]
+  + []
+   ❯ packages/hub/test/work-settles.test.ts:185:24
+
+FAIL packages/hub/test/work-settles.test.ts > a turn that ended while its loop goes on is pushed after half an hour, also by a hub that has just started
+  AssertionError: expected [ 'deep/7' ] to deeply equal []
+  - Expected
+  + Received
+  - []
+  + [
+  +   "deep/7",
+  + ]
+   ❯ packages/hub/test/work-settles.test.ts:170:18
+
+FAIL packages/hub/test/work-settles.test.ts > every attempt whose change landed ends, though one round landed them all
+  AssertionError: expected [ { issue: 7, attempt: 1, …(2) } ] to match object [ { issue: 7, cause: 'PASS' }, …(1) ]
+  - Expected
+  + Received
+    [
+      {
+  +     "attempt": 1,
+        "cause": "PASS",
+        "issue": 7,
+  -   },
+  -   {
+  -     "cause": "PASS",
+  -     "issue": 8,
+  +     "verdict": "landed at accdaf481459b4f1c1654a4050fa29c3267e233e",
+      },
+    ]
+   ❯ packages/hub/test/work-settles.test.ts:133:24
+
+FAIL packages/hub/test/work-settles.test.ts > the forge is read once for a turn's end, however long its checks go on
+  AssertionError: expected 5 to be 2 // Object.is equality
+  - Expected
+  + Received
+  - 2
+  + 5
+   ❯ packages/hub/test/work-settles.test.ts:209:19
+
+# Broken copies and planted hubs: each is this change with one thing put wrong, named first. The test after it has to fail there.
+# Each with the first line of what the runner printed.
+
+a-carried-run-holds-the-window > a change only the budget window keeps open, whose verdict adds "sound carried run:01 from claim:00 in land0", lands: true
+  AssertionError: expected false to be true // Object.is equality
+a-carried-run-holds-the-window > a change only the budget window keeps open, whose verdict adds "sound counts as the agent's own: the claim changed test/a.test.ts, which it loads", lands: true
+  AssertionError: expected false to be true // Object.is equality
+a-change-runs-its-hook > a change's own git hook never runs when its files are checked out to be judged
+  AssertionError: expected true to be false // Object.is equality
+a-check-can-say-a-note > a change only the budget window keeps open, whose verdict adds "sound: run:01 failed and run:02 passed: it said sound carried run:01 from claim:00 in land0", lands: false
+  AssertionError: expected true to be false // Object.is equality
+a-failed-write-holds-the-next > a verdict is read once its newest write is done, though the one before it failed
+  AssertionError: expected false to be true // Object.is equality
+a-failed-write-holds-the-next > a verdict still being written again is not read, though an earlier write of it is done
+  AssertionError: expected false to be true // Object.is equality
+a-failure-asks-trust > a change that fails a check in a project you have not trusted goes back as failed, and says nothing of trust
+  AssertionError: expected 'BLOCKED' to be 'FAIL' // Object.is equality
+a-left-folder-stays > a folder left by a hub that died while it judged does not hold up the next landing
+  Error: Command failed: git -C <tmp> -c core.hooksPath=/dev/null worktree add --quiet --detach --force <tmp> 26815d9ff752921de3347eb1bf5ea042191809b1
+a-pass-elsewhere-starts-another > a change that passed in another attempt's round while main was red gets no second attempt beside it
+  AssertionError: expected { issue: 7, word: 'queued', …(2) } to match object { word: 'queued', …(1) }
+a-stopping-hub-keeps-its-verdict > a landing whose check a stopping hub cut short keeps no verdict
+  AssertionError: expected { claim: 'claim:01', …(3) } to be undefined
+any-process-with-its-pid > a process that has since taken an ended session's PID isn't that session: the token goes at the start
+  AssertionError: expected { live: true, revoked: [] } to deeply equal { live: false, revoked: [ 'a-token' ] }
+asks-again-what-was-left > a trust question you left waiting isn't asked again, and holds only the changes held for trust
+  AssertionError: expected [ …(2) ] to have a length of 1 but got 2
+asks-again-what-you-answered > an answer you gave while a change was being judged isn't asked for again: that change is judged again first
+  AssertionError: expected [ …(2) ] to have a length of 1 but got 2
+asks-trust-per-change > a race whose changes are all held for trust asks you once, and your answer lets the best of them land
+  AssertionError: expected [ …(2) ] to have a length of 1 but got 2
+asks-trust-per-change > a trust question you left waiting isn't asked again, and holds only the changes held for trust
+  AssertionError: expected [ …(2) ] to have a length of 1 but got 2
+asks-trust-per-change > an answer you gave while a change was being judged isn't asked for again: that change is judged again first
+  AssertionError: expected [ …(2) ] to have a length of 1 but got 2
+asks-trust-per-change > changes held because their project is not trusted ask you once, and your answer lands each, with no attempt started beside one
+  AssertionError: expected [ …(3) ] to have a length of 1 but got 3
+calls-start-another-attempt > a change that waits for your call once your answer had it judged again gets no attempt beside it
+  AssertionError: expected { issue: 7, word: 'sent back', …(2) } to match object { word: 'needs you', waits_on: 'you' }
+keeps-no-verdict > a change whose checks did not end in time is judged again the next time
+  AssertionError: expected [ Array(1) ] to deeply equal [ StringContaining{…} ]
+kept-run-unknown > a session keeps its token though the time zone changed before the hub started again
+  AssertionError: expected { live: false, revoked: [ 'a-token' ] } to deeply equal { live: true, revoked: [] }
+kept-run-unknown > a session still running when the hub starts again keeps its token until it ends, and loses it then unasked
+  AssertionError: expected { live: false, revoked: [ 'a-token' ] } to deeply equal { live: true, revoked: [] }
+lands-then-starts-again > a change that passed in another attempt's round while main was red gets no second attempt beside it
+  AssertionError: expected { issue: 7, word: 'queued', …(2) } to match object { word: 'queued', …(1) }
+lands-then-starts-again > a race whose changes are all held for trust asks you once, and your answer lets the best of them land
+  AssertionError: expected [ Array(2) ] to match object [ { attempt: 1, …(1) }, …(3) ]
+lands-then-starts-again > changes held because their project is not trusted ask you once, and your answer lands each, with no attempt started beside one
+  AssertionError: expected [ { issue: 7, …(3) }, …(2) ] to match object [ { word: 'working', …(1) }, …(2) ]
+next-attempt-told-the-old-reason > your answer has a change judged again once, though what still blocks it is no question for you
+  AssertionError: expected { issue: 7, attempt: 1, …(2) } to match object { attempt: 1, …(2) }
+one-answer-judges-every-pass > a project you trusted once and trust no more asks you again
+  AssertionError: expected [ 'ask:01MAG7459QN9KVRCMGXDJNE3E0' ] to have a length of 2 but got 1
+one-write-clears-the-others > a verdict still being written again is not read, though an earlier write of it is done
+  AssertionError: expected false to be true // Object.is equality
+only-the-window-asks-trust > a change that has a requirement only a check your spec names covers stays BLOCKED in a project you have not trusted, naming its folder
+  AssertionError: expected { claim: 'claim:01', …(5) } to match object { outcome: 'BLOCKED', …(1) }
+pushes-while-its-claim-is-made > a change isn't pushed while the hub still makes the claim of its turn's stop
+  AssertionError: expected [ 'deep/7' ] to deeply equal []
+race-asks-its-breaker-too > a race whose changes are all held for trust asks you once, and your answer lets the best of them land
+  AssertionError: expected [ …(2) ] to have a length of 1 but got 2
+race-forgets-a-change-judged-again > a race whose changes are all held for trust asks you once, and your answer lets the best of them land
+  AssertionError: expected [] to match object [ { attempt: 1, …(1) }, …(3) ]
+race-forgets-a-change-judged-again > your answer has a change judged again once, though what still blocks it is no question for you
+  AssertionError: expected { issue: 7, attempt: 1, …(2) } to match object { attempt: 1, …(2) }
+race-takes-the-first-judged-again > a race whose changes are all held for trust asks you once, and your answer lets the best of them land
+  AssertionError: expected [ Array(2) ] to match object [ { attempt: 1, …(1) }, …(3) ]
+reads-verdict-early > a change only the budget window keeps open is judged by its checks once they ended
+  AssertionError: expected false to be true // Object.is equality
+reads-verdict-early > a verdict still being written again is not read, though an earlier write of it is done
+  AssertionError: expected false to be true // Object.is equality
+reads-verdict-unwritten > a change only the budget window keeps open is judged by its checks once they ended
+  AssertionError: expected false to be true // Object.is equality
+reads-verdict-unwritten > a verdict still being written again is not read, though an earlier write of it is done
+  AssertionError: expected false to be true // Object.is equality
+starts-beside-an-unreached-one > a change that passed in another attempt's round while main was red gets no second attempt beside it
+  AssertionError: expected { issue: 7, word: 'needs you', …(2) } to match object { word: 'queued', …(1) }
+starts-beside-an-unreached-one > changes held because their project is not trusted ask you once, and your answer lands each, with no attempt started beside one
+  AssertionError: expected [ { issue: 7, …(3) }, …(2) ] to match object [ { word: 'working', …(1) }, …(2) ]
+time-zone-ends-a-token > a session keeps its token though the time zone changed before the hub started again
+  AssertionError: expected { live: false, revoked: [ 'a-token' ] } to deeply equal { live: true, revoked: [] }
+trust-question-holds-every-change > a trust question you left waiting isn't asked again, and holds only the changes held for trust
+  AssertionError: expected [ …(3) ] to match object [ { word: 'queued', …(1) }, …(2) ]
+turn-ends-as-recorded > whether a turn has ended goes by when its events happened, not by the order the hub recorded them in
+  AssertionError: expected [ 'deep/8' ] to deeply equal [ 'deep/7' ]
+untrusted-window-passes > a change that has a requirement only a check your spec names covers stays BLOCKED in a project you have not trusted, naming its folder
+  AssertionError: expected { claim: 'claim:01', …(5) } to match object { outcome: 'BLOCKED', …(1) }
+untrusted-window-passes > a change that only the budget window keeps open stays BLOCKED in a project you have not trusted, naming its folder
+  AssertionError: expected { claim: 'claim:01', …(5) } to match object { outcome: 'BLOCKED', …(1) }
+your-answer-stands-for-good > a project you trusted once and trust no more asks you again
+  AssertionError: expected [ 'ask:01MAG75V4Q6VCMESN5GVCPAZ41' ] to have a length of 2 but got 1
+your-own-change-asks-nothing > your own pull request from before the run asks you for the project's trust too, and your answer lands it
+  AssertionError: expected [] to have a length of 1 but got +0
+a hub that counts what main changed as the change's > a test of its own check that main changed meanwhile isn't taken for the change's doing: once fixed, it lands
+  AssertionError: {"landed":[],"held":[{"pr":2,"issue":101,"reason":"FAIL; hushed: failed on every real run: (run); shipped: runs still to come"},{"pr":3,"issue":102,"reason":"INCONCLUSIVE: req:taskacmeshop102#R1 INCONCLUSIVE; req:taskacmeshop102#R1 is covered at depth unit only by the agent's own che…
+a hub that leaves out the checks under release > a test of its own check that main changed meanwhile isn't taken for the change's doing: once fixed, it lands
+  AssertionError: {"landed":[],"held":[{"pr":2,"issue":101,"reason":"FAIL; hushed: failed on every real run: (run)"}],"sent_back":[],"stopped":null}: expected [] to deeply equal [ 3 ]
+a hub that leaves out the checks under release > once you trust that checkout, the same change is judged again with them and lands, though one of its requirements waits for the budget window
+  AssertionError: {"landed":[{"pr":1,"issue":100,"commit":"bf02bca021f277eee51459a6145fb477f71deb3a"},{"pr":3,"issue":102,"commit":"a6f0a0090cceeb1b6ed6661b00fe2f815b652f7d"}],"held":[{"pr":2,"issue":101,"reason":"FAIL; sound: failed on every real run: (run); .deepbuild/checks/own2.sh carried run:01MA…
+a hub that leaves out the checks under release > one that only your release names judges a change too
+  AssertionError: expected 'not held' to match /^FAIL\b.*shipped/s
+a hub that trusts every landing > in a checkout you have not trusted, a change is BLOCKED, naming that folder, and none of them runs
+  AssertionError: expected 'not held' to match /^BLOCKED\b.*project trust/s
+a hub that trusts every landing > never starts in a project you have not trusted
+  AssertionError: expected { built: true, served: true } to deeply equal { built: false, served: false }
+a hub that trusts every landing > never starts on another account's push, whoever its commits name: that change is BLOCKED
+  AssertionError: expected 'not held' to match /^BLOCKED\b.*untrusted head/s
+a hub that trusts every landing > starts for a change you pushed, which lands
+  AssertionError: {"landed":[{"pr":1,"issue":100,"commit":"89ae0b2ccde9467d432f1cae921a2e6f2744d0b4"},{"pr":2,"issue":101,"commit":"de36c594c7a49125c80aa709b4b6af74a9b1bad7"},{"pr":3,"issue":102,"commit":"acaa6121e7c06d034e24fddde8ee35d1c947efcb"}],"held":[],"sent_back":[],"stopped":null}: expected [ …
+
+# The definition that locks after the turn has ended: its new tests on this change before that fix, whose lines are main's.
+# Main itself lacks one method two of them read, so the last block plays the same thing on a real hub of main's build.
+FAIL packages/hub/test/late-fast-lane.test.ts > #2075 late fast-lane handoff > starts a definition's own slow check when it locks after the turn has ended, and is not at work until then
+  AssertionError: the definition's slow check runs, and its verdict follows: expected false to be true // Object.is equality
+FAIL packages/hub/test/late-fast-lane.test.ts > #2075 late fast-lane handoff > holds a late definition's slow check for the same background work, beside the spec's own, which keeps its place
+  AssertionError: the definition's check is held too: expected false to be true // Object.is equality
+a hub of main's build > your answer about the definition comes after the agent has stopped
+  AssertionError: timed out after 30000 ms waiting for the slow check
+  AssertionError: timed out after 10000 ms waiting for the verdict
+# Copies of that fix with one thing put wrong.
+a-lock-starts-nothing > starts a definition's own slow check when it locks after the turn has ended, and is not at work until then
+  AssertionError: the definition's slow check runs, and its verdict follows: expected false to be true // Object.is equality
+a-lock-starts-nothing > holds a late definition's slow check for the same background work, beside the spec's own, which keeps its place
+  AssertionError: the definition's check is held too: expected false to be true // Object.is equality
+a-lock-takes-places-again > holds a late definition's slow check for the same background work, beside the spec's own, which keeps its place
+  AssertionError: the spec's place is not taken again: expected [ 'slow.test.mjs', …(3) ] to deeply equal [ 'slow.test.mjs', 'drafted.test.mjs' ]
+an-earlier-turn-starts-it > leaves a definition's slow check to the next stop when a prompt came before it locked
+  AssertionError: the agent goes on, so the check stays where it is: expected true to be false // Object.is equality
+waiting-for-a-lock-is-work > starts a definition's own slow check when it locks after the turn has ended, and is not at work until then
+  AssertionError: a claim that waits only for its definition is not at work: expected false to be true // Object.is equality
+waiting-for-a-lock-is-work > leaves a definition's slow check to the next stop when a prompt came before it locked
+  AssertionError: the spec's own checks end first: expected false to be true // Object.is equality
+
+# Which folders share a repo's trust, and whose change lands: the new tests on this change before that part.
+# project-trust and landing-yes are not among them: what they test isn't there. The pattern that finds a command that
+# makes commits, main's too, takes twice as long for each further `-c`: 100 ms for 28 of them, and no answer in 8 s for
+# the 60 its test has, where it now takes under 1 ms. Here that test has 12. Where git refuses `update-ref`, a landing
+# asked GitHub to move main to a commit it had never been sent.
+FAIL packages/hub/test/landing-heads.test.ts > another account's change > pushed to a branch of your repo, waits though its checks pass, while yours lands
+  AssertionError: {"ran":{"code":0,"stdout":"{\"landed\":[{\"pr\":1,\"issue\":100,\"commit\":\"62ccc3892020a10de901763cb1e8737301fedd15\"},{\"pr\":2,\"issue\":101,\"commit\":\"75cac6ae4822e6ad763558295ac6128c1c47d669\"}],\"held\":[],\"sent_back\":[],\"stopped\":null}\n","stderr":"","json":{"landed":[{…
+FAIL packages/hub/test/landing-heads.test.ts > another account's change > asks you once whether it may land, and a new push takes the place of the question it leaves behind
+  AssertionError: expected [] to have a length of 1 but got +0
+FAIL packages/hub/test/landing-heads.test.ts > another account's change > lands on your yes, which covers the commit you were asked about and no later push
+  AssertionError: expected { pushed: 'no question', …(2) } to match object { pushed: +0, 'pushed on': +0 }
+FAIL packages/hub/test/landing-heads.test.ts > another account's change > from a fork whose branch has the name of one of yours, is judged by its own commits, never by your branch's, and asks you nothing while it fails
+  AssertionError: {"ran":{"code":0,"stdout":"{\"landed\":[{\"pr\":3,\"issue\":102,\"commit\":\"bd1007490080e6938c54885baa45dbac985a1193\"}],\"held\":[],\"sent_back\":[],\"stopped\":null}\n","stderr":"","json":{"landed":[{"pr":3,"issue":102,"commit":"bd1007490080e6938c54885baa45dbac985a1193"}],"held":[…
+FAIL packages/hub/test/landing-heads.test.ts > another account's change > from a fork, stops nothing of yours: it waits for your yes, and one GitHub no longer has is held on its own
+  AssertionError: git fetch: fatal: couldn't find remote ref refs/heads/elsewhere
+FAIL packages/hub/test/landing-heads.test.ts > another account's change > takes its question back once it no longer merges with what landed meanwhile
+  AssertionError: {"ran":{"code":1,"stdout":"","stderr":"git fetch: fatal: couldn't find remote ref refs/heads/elsewhere\n","json":null,"ms":423},"round":{"landed":[],"held":[],"sent_back":[],"stopped":null,"joined":[]}}: expected [] to deeply equal [ [ 7, [ 'src/x1.ts' ] ] ]
+FAIL packages/hub/test/worktree-trust.test.ts > a folder of a repo you trust > that its checkout lists as a worktree is trusted with it: its claim runs the checks your repo names, and passes
+  AssertionError: expected { outcome: 'BLOCKED', …(2) } to match object { outcome: 'PASS', …(1) }
+FAIL packages/hub/test/worktree-trust.test.ts > a drafted check your repo runs outside the sandbox, on its app > starts neither, nor its build, until you trust the repo: its claim is BLOCKED, and passes once you do
+  AssertionError: expected [ 'built', 'checked', 'served' ] to deeply equal []
+FAIL packages/github/test/trusted.test.ts > a commit the login you sign in with pushed is yours, and one another account pushed is not until you name that account
+  AssertionError: expected false to be true // Object.is equality
+FAIL packages/github/test/trusted.test.ts > a sign-in that GitHub gives no login for makes nothing yours, and one that could not be read says so
+  AssertionError: promise resolved "false" instead of rejecting
+FAIL packages/github/test/trusted.test.ts > a branch you pushed before GitHub's newest changes is read from its own record, where a commit another account pushed first stays theirs
+  AssertionError: expected false to be true // Object.is equality
+FAIL packages/github/test/trusted.test.ts > a branch of yours that another account's pull request builds on is still yours, whichever of the two is asked about first
+  AssertionError: expected false to be true // Object.is equality
+FAIL packages/github/test/trusted.test.ts > what a push brought is asked for once, however often GitHub is asked who made it, and nothing about a commit it named
+  AssertionError: expected [ …(2) ] to have a length of 1 but got 2
+FAIL packages/github/test/trusted.test.ts > a commit another account pushed to its fork before you pushed it to your repo stays theirs
+  AssertionError: expected false to be true // Object.is equality
+FAIL packages/github/test/trusted.test.ts > a pull request whose fork is gone, or that GitHub refuses to show, is nobody's from the day it was opened
+  AssertionError: expected false to be true // Object.is equality
+FAIL packages/github/test/trusted.test.ts > an account is the same however its name is cased
+  AssertionError: expected false to be true // Object.is equality
+FAIL packages/github/test/trusted.test.ts > a push GitHub can't compare, or only in part, is read from the newest commits it left, without those that were there
+  Error: the forge answered 502 for /repos/acme/shop/compare/main...eb1096ed14d6baa9b6b7d9dcbfba94ec1ddfe0ac
+FAIL packages/github/test/trusted.test.ts > a push GitHub can't read now leaves open only whose the commits pushed after it are, since it may have brought them
+  Error: the forge answered 502 for /repos/acme/shop/compare/main...85089435199a156b3960afac1d067949f71c02ce
+FAIL packages/github/test/trusted.test.ts > a push whose commits GitHub has no more holds up nothing
+  AssertionError: expected false to be true // Object.is equality
+FAIL packages/github/test/trusted.test.ts > while GitHub refuses to list your repo's pushes no commit counts as yours, and once it lists them yours does
+  AssertionError: expected false to be true // Object.is equality
+FAIL packages/github/test/trusted.test.ts > while GitHub refuses to list its open pull requests no commit counts as yours, and once it lists them yours does
+  AssertionError: expected false to be true // Object.is equality
+FAIL packages/github/test/trusted.test.ts > a fork's newest push that GitHub doesn't show yet, or refuses to, counts as nobody's only until it does
+  AssertionError: expected false to be true // Object.is equality
+FAIL packages/github/test/trusted.test.ts > a commit another account pushed stays theirs once GitHub shows that no more, also for a hub started since
+  AssertionError: expected false to be true // Object.is equality
+FAIL packages/github/test/trusted.test.ts > a commit a fork that is gone held stays theirs once GitHub shows that no more, also for a hub started since
+  AssertionError: expected false to be true // Object.is equality
+FAIL packages/github/test/trusted.test.ts > a fork GitHub can't read now holds up only what its own pull request holds
+  AssertionError: expected false to be true // Object.is equality
+FAIL packages/github/test/trusted.test.ts > a fork's branch is read again only once its pull request changed
+  AssertionError: expected [ +0, +0 ] to deeply equal [ 1, 1 ]
+FAIL packages/github/test/trusted.test.ts > a fork's record GitHub can't read now is no answer, nor is a rate limit it only words
+  AssertionError: promise resolved "false" instead of rejecting
+FAIL packages/github/test/trusted.test.ts > a landing asks whose the commits are that aren't on the main it lands on, and your sessions' own need no sign-in
+  AssertionError: expected false to be true // Object.is equality
+FAIL packages/hub/test/host-sessions.test.ts > the commits a session made on its host are every one git made there since its last hook, and none it only took in
+  TypeError: sessionsOn.madeIn is not a function
+FAIL packages/hub/test/landing-checks.test.ts > the question about a head stays while its change has no verdict
+  AssertionError: expected [] to deeply equal [ false ]
+FAIL packages/hub/test/landing-checks.test.ts > the question about a head stays while its change waits only on your calls
+  AssertionError: expected [] to deeply equal [ false ]
+FAIL packages/hub/test/landing-checks.test.ts > the question about a head stays while a check gives no clear answer
+  AssertionError: expected [] to deeply equal [ false ]
+FAIL packages/hub/test/landing-checks.test.ts > the question about a head goes once its change fails
+  AssertionError: expected [] to deeply equal [ true ]
+FAIL packages/hub/test/landing-checks.test.ts > the question about a head goes once nothing proves a requirement of its change
+  AssertionError: expected [] to deeply equal [ true ]
+FAIL packages/hub/test/landing-checks.test.ts > the question about a head goes once another attempt won its race, whatever a check says
+  AssertionError: expected [] to deeply equal [ true ]
+FAIL packages/hub/test/landing-checks.test.ts > a change that passes tells the question about its head whether its race is lost: true
+  AssertionError: expected [] to deeply equal [ true ]
+FAIL packages/hub/test/landing-checks.test.ts > a change that passes tells the question about its head whether its race is lost: false
+  AssertionError: expected [] to deeply equal [ false ]
+FAIL packages/hub/test/landing-checks.test.ts > a change that waits only on your calls, judged first in a round that raises none, raises them in the next and lands where nothing it reaches is past a revert
+  Error: Command failed: git -C <tmp> -c user.name=T -c user.email=t@example.invalid -c commit.gpgsign=false --git-dir <tmp> update-ref refs/heads/main cf5c3c67ff395fa53da6974a5c284a6ee38003dd
+FAIL packages/hub/test/landing-checks.test.ts > a change that waits only on your calls, judged first in a round that raises none, raises them in the next and is held where a release ships what it changes
+  Error: Command failed: git -C <tmp> -c user.name=T -c user.email=t@example.invalid -c commit.gpgsign=false --git-dir <tmp> update-ref refs/heads/main d50cdea887a4e8781a5b126ab536d4a8f2ef4b1d
+FAIL packages/hub/test/landing-checks.test.ts > the question about a head goes once its change no longer merges with main
+  AssertionError: expected { files: [ [ 'a.txt' ] ], closed: [] } to deeply equal { files: [ [ 'a.txt' ] ], …(1) }
+FAIL packages/hub/test/landing-checks.test.ts > a change kept as a pass does not land once its head is trusted no more
+  AssertionError: expected { landed: [ { pr: 1, …(2) } ], …(3) } to match object { landed: [], held: [ { …(2) } ] }
+FAIL packages/hub/test/landing-checks.test.ts > a change held while nobody could read who pushed it is judged again once somebody can, and not before
+  AssertionError: expected [ { held: [], judged: 1 }, …(1) ] to deeply equal [ { …(2) }, { …(2) } ]
+FAIL packages/hub/test/landing-checks.test.ts > a change held for its head says each round what holds it now, and is judged once
+  AssertionError: expected [] to deeply equal [ …(2) ]
+FAIL packages/hub/test/landing-checks.test.ts > a change kept as a pass waits while nobody can read who pushed it, and lands on the verdict it has
+  AssertionError: expected [ { …(4) }, …(1) ] to match object [ …(2) ]
+FAIL packages/hub/test/landing-checks.test.ts > changes on branches whose names differ only in case, one of them from main, are each judged on their own commit
+  Error: git fetch: error: You're on a case-insensitive filesystem, and the remote you are
+FAIL packages/hub/test/landing-checks.test.ts > a change that cannot be judged is held alone, and the next one lands
+  Error: git merge-tree: fatal: refusing to merge unrelated histories
+FAIL packages/hub/test/landing-checks.test.ts > a pass whose status GitHub didn't take keeps its verdict, and lands once GitHub takes it
+  Error: the forge refused the verdict's status on 3ad03720a570994ed090d455ae641b56563f23a4: 500
+FAIL packages/hub/test/landing-checks.test.ts > a change that first passes in the round that would land it waits for its race like any other
+  AssertionError: expected { landed: [ { pr: 1, …(2) } ], …(3) } to match object { landed: [], …(1) }
+FAIL packages/hub/test/landing-send-back.test.ts > a change that no longer merges goes back to the attempt whose branch it is, and to no other on its issue
+  AssertionError: expected [ [ 'S1', …(1) ], [ 'S2', …(1) ] ] to deeply equal [ [ 'S2', …(1) ] ]
+FAIL packages/hub/test/work-settles.test.ts > a race goes on to its other attempts while one of its changes waits for you or was left waiting, and lands the best
+  AssertionError: expected { issue: 7, word: 'needs you', …(2) } to match object { waits_on: StringContaining{…} }
+FAIL packages/hub/test/work-settles.test.ts > an attempt's change that waits for your yes to its head shows that question, asks no other, and lands on the yes
+  AssertionError: expected [] to have a length of 1 but got +0
+FAIL packages/hub/test/work-settles.test.ts > another account's pull request shows its question on its issue, and your yes lands it, with no attempt started beside it
+  TypeError: headKey is not a function
+FAIL packages/hub/test/work-settles.test.ts > an attempt whose change is held because nobody could read who pushed it goes on, and lands once it can be read
+  AssertionError: expected [ [], …(1) ] to deeply equal [ [], [] ]
+FAIL packages/hub/test/work-settles.test.ts > another account's pull request alone in a run is judged, asks you by the hub's own question, and says what became of your yes
+  AssertionError: expected 'an open PR from another account links…' to contain 'the network is down'
+FAIL packages/hub/test/work-settles.test.ts > a race's best change that waits for your yes to its head stays its best, and lands on the yes
+  AssertionError: expected { issue: 7, word: 'working', …(2) } to match object { word: 'needs you', …(1) }
+FAIL packages/hub/test/work-settles.test.ts > a fork's branch named like an attempt's is no change of that attempt
+  AssertionError: expected [ +0, …(1) ] to deeply equal [ 1, [] ]
+FAIL packages/hub/test/work-settles.test.ts > each open pull request of an issue is judged again once it moves, and yours lands though another account has one too
+  AssertionError: expected { issue: 7, word: 'queued', …(2) } to match object { word: 'working', …(1) }
+FAIL packages/hub/test/work-settles.test.ts > naming the account that changes wait for lands them in one round with no answer of yours, one you left waiting too
+  RecordError: required at /subject: Add the field the schema requires. (ask.defaulted 01MAHHMRZFB6YXGCWFG089GB8V)
+FAIL packages/hub/test/work-settles.test.ts > a question about a head that a landing leaves open keeps its attempt waiting, whatever that landing says of the change
+  AssertionError: expected [ [AsyncFunction] ] to deeply equal []
+FAIL packages/hub/test/work-settles.test.ts > an attempt whose question went with no answer is judged again before another one starts
+  RecordError: required at /subject: Add the field the schema requires. (ask.moot 01MAHHKVPG4W1Q5MYVV5XRQSX8)
+FAIL packages/hub/test/work-settles.test.ts > a race's best change lands once the account it waits for is named
+  AssertionError: expected { issue: 7, word: 'working', …(2) } to match object { word: 'needs you' }
+FAIL packages/github/test/trusted.test.ts > a pull request of a fork whose commits GitHub doesn't show holds up nothing, and what it held first counts once GitHub shows it
+  AssertionError: expected false to be true // Object.is equality
+FAIL packages/github/test/trusted.test.ts > a pull request whose fork is gone whose commits GitHub doesn't show holds up nothing, and what it held first counts once GitHub shows it
+  AssertionError: expected false to be true // Object.is equality
+FAIL packages/hub/test/commit-head.test.ts > a call that makes commits is known however its command names git, and one that only reads them is not
+  AssertionError: expected [ 'git commit -m x' ] to deeply equal [ 'git commit -m x', …(6) ]
+FAIL packages/hub/test/commit-head.test.ts > of all it brings into its folder, a session made only the commits git made there
+  AssertionError: expected [ Array(6) ] to deeply equal [ 'merged', 'picked', …(4) ]
+# Copies of that part with one thing put wrong, and planted hubs.
+a-conflict-keeps-its-question > the question about a head goes once its change no longer merges with main
+  AssertionError: expected { files: [ [ 'a.txt' ] ], …(1) } to deeply equal { files: [ [ 'a.txt' ] ], …(1) }
+a-failure-keeps-its-question > the question about a head goes once its change fails
+  AssertionError: expected [ false ] to deeply equal [ true ]
+a-failure-keeps-its-question > the question about a head goes once nothing proves a requirement of its change
+  AssertionError: expected [ false ] to deeply equal [ true ]
+a-fork-is-the-attempts > a fork's branch named like an attempt's is no change of that attempt
+  AssertionError: expected [ +0, …(1) ] to deeply equal [ 1, [] ]
+a-gone-question-is-an-answer > an attempt whose question went with no answer is judged again before another one starts
+  AssertionError: expected { issue: 7, word: 'queued', …(2) } to match object { word: 'queued', …(1) }
+a-late-verdict-takes-the-question > a change held for its head says each round what holds it now, and is judged once
+  AssertionError: expected [ …(2) ] to deeply equal [ StringContaining{…}, …(1) ]
+a-late-verdict-takes-the-question > the question about a head stays while its change has no verdict
+  AssertionError: expected [ true ] to deeply equal [ false ]
+a-lost-race-asks-you > once another attempt won its race, the question about a head goes, and none is asked
+  AssertionError: expected [ { …(2) }, { …(2) } ] to deeply equal [ …(2) ]
+a-lost-race-keeps-its-question > once another attempt won its race, the question about a head goes, and none is asked
+  AssertionError: expected [ { …(2) } ] to deeply equal [ ObjectContaining {"status": "moot"} ]
+a-name-changes-nothing > a question about a head that a landing leaves open keeps its attempt waiting, whatever that landing says of the change
+  AssertionError: expected [ [AsyncFunction] ] to deeply equal []
+a-name-changes-nothing > a race's best change lands once the account it waits for is named
+  AssertionError: expected { issue: 7, word: 'needs you', …(2) } to match object { word: 'PASS' }
+a-name-changes-nothing > naming the account that changes wait for lands them in one round with no answer of yours, one you left waiting too
+  AssertionError: expected [ { issue: 7, …(3) }, …(1) ] to match object [ { word: 'working', …(1) }, …(1) ]
+a-race-looks-once > a race's best change lands once the account it waits for is named
+  AssertionError: expected { issue: 7, word: 'needs you', …(2) } to match object { word: 'PASS' }
+a-race-waits-for-you > a race goes on to its other attempts while one of its changes waits for you or was left waiting, and lands the best
+  AssertionError: expected { issue: 7, word: 'needs you', …(2) } to match object { waits_on: StringContaining{…} }
+a-round-for-each > naming the account that changes wait for lands them in one round with no answer of yours, one you left waiting too
+  AssertionError: expected [ { issue: 7, …(3) }, …(1) ] to match object [ { word: 'working', …(1) }, …(1) ]
+a-trusted-head-keeps-its-question > while GitHub can't be read you are asked nothing, and once it names the account as yours the question goes
+  AssertionError: expected [ { …(2) } ] to deeply equal [ ObjectContaining {"status": "moot"} ]
+a-yes-covers-any-push > your yes counts for the commit you were asked about alone, and you are asked about it once
+  AssertionError: expected [ true, true ] to deeply equal [ true, false ]
+an-agents-question-counts > your yes to an agent's question is no yes to this one, whatever key the agent gave it
+  AssertionError: expected true to be false // Object.is equality
+an-older-question-stays > a question about the newest commit stays until nothing is left to answer, and one about an older commit goes at once
+  AssertionError: expected [ { …(2) } ] to match object [ { status: 'moot' } ]
+an-unclear-answer-takes-the-question > the question about a head stays while a check gives no clear answer
+  AssertionError: expected [ true ] to deeply equal [ false ]
+an-unclear-answer-takes-the-question > the question about a head stays while its change waits only on your calls
+  AssertionError: expected [ true ] to deeply equal [ false ]
+an-unclear-landing-ends-the-wait > a question about a head that a landing leaves open keeps its attempt waiting, whatever that landing says of the change
+  AssertionError: expected { issue: 7, word: 'sent back', …(2) } to match object { word: 'needs you', …(1) }
+an-unclear-loser-keeps-its-question > the question about a head goes once another attempt won its race, whatever a check says
+  AssertionError: expected [ false ] to deeply equal [ true ]
+an-unread-head-forgets-its-question > a change held for its head says each round what holds it now, and is judged once
+  AssertionError: expected [ …(2) ] to deeply equal [ …(2) ]
+an-unread-head-stays-held > a change held while nobody could read who pushed it is judged again once somebody can, and not before
+  AssertionError: expected [ { …(2) }, { …(2) } ] to deeply equal [ { …(2) }, { …(2) } ]
+anothers-change-unjudged > another account's pull request alone in a run is judged, asks you by the hub's own question, and says what became of your yes
+  AssertionError: expected 'an open PR from another account links…' to contain 'the network is down'
+anothers-change-unjudged > another account's pull request shows its question on its issue, and your yes lands it, with no attempt started beside it
+  AssertionError: expected [ …(2) ] to match object [ { word: 'needs you', …(1) }, …(1) ]
+asks-about-a-failure > a change that waits on your answer and fails a check is held, and you are asked nothing
+  AssertionError: expected { held: [ [ 'ask:01' ] ], …(2) } to deeply equal { held: [ StringContaining{…} ], …(2) }
+asks-again-what-you-left > its deadline is no yes, and you are not asked about that commit again
+  AssertionError: expected { …(2) } to match object { …(2) }
+asks-again-what-you-left > wait is no yes, and you are not asked about that commit again
+  AssertionError: expected { …(2) } to match object { …(2) }
+asks-again-what-you-left > your yes counts for the commit you were asked about alone, and you are asked about it once
+  AssertionError: expected [ false, false ] to deeply equal [ true, false ]
+asks-its-race-only-first > a change that first passes in the round that would land it waits for its race like any other
+  AssertionError: expected { landed: [ { pr: 1, …(2) } ], …(3) } to match object { landed: [], …(1) }
+asks-while-unread > while GitHub can't be read you are asked nothing, and once it names the account as yours the question goes
+  AssertionError: expected { …(2) } to deeply equal { why: StringContaining{…}, …(2) }
+believes-a-git-file > a repo trusted at its main checkout > copied is not: a copy of a worktree, with its .git file
+  AssertionError: expected true to be false // Object.is equality
+believes-a-git-file > a repo trusted at its main checkout > swapped is not: a listed path that is now a link to another folder
+  AssertionError: expected true to be false // Object.is equality
+calls-it-unjudged > a pass whose status GitHub didn't take keeps its verdict, and lands once GitHub takes it
+  AssertionError: expected { landed: [], …(3) } to match object { landed: [], held: [ { …(2) } ] }
+fetches-into-the-branches > changes on branches whose names differ only in case, one of them from main, are each judged on their own commit
+  AssertionError: expected '99a7c7bfcb83bccb879b10c555ede763b3958…' to be '657015a8b78f4c36959c2827e87b0df22775a…' // Object.is equality
+gh-a-bot-in-a-fork-is-someone > a bot you named is yours in your repo and nobody in a fork, where anyone's workflow pushes under that name
+  AssertionError: expected true to be false // Object.is equality
+gh-a-failed-login-is-nobody > a sign-in that GitHub gives no login for makes nothing yours, and one that could not be read says so
+  AssertionError: promise resolved "false" instead of rejecting
+gh-a-gone-fork-says-nothing > a commit a fork that is gone held stays theirs once GitHub shows that no more, also for a hub started since
+  AssertionError: expected true to be false // Object.is equality
+gh-a-gone-fork-says-nothing > a pull request whose fork is gone whose commits GitHub doesn't show holds up nothing, and what it held first counts once GitHub shows it
+  AssertionError: expected true to be false // Object.is equality
+gh-a-gone-fork-says-nothing > a pull request whose fork is gone, or that GitHub refuses to show, is nobody's from the day it was opened
+  AssertionError: expected true to be false // Object.is equality
+gh-a-gone-fork-was-always-there > a fork's record GitHub can't read now is no answer, nor is a rate limit it only words
+  AssertionError: expected false to be true // Object.is equality
+gh-a-gone-fork-was-always-there > a pull request whose fork is gone, or that GitHub refuses to show, is nobody's from the day it was opened
+  AssertionError: expected false to be true // Object.is equality
+gh-a-gone-push-holds-up-all > a push whose commits GitHub has no more holds up nothing
+  AssertionError: expected false to be true // Object.is equality
+gh-a-late-record-is-nobodys-for-good > a fork GitHub can't read now holds up only what its own pull request holds
+  AssertionError: promise resolved "false" instead of rejecting
+gh-a-late-record-is-nobodys-for-good > a fork's newest push that GitHub doesn't show yet, or refuses to, counts as nobody's only until it does
+  AssertionError: expected false to be true // Object.is equality
+gh-a-late-record-is-nobodys-for-good > a fork's record GitHub can't read now is no answer, nor is a rate limit it only words
+  AssertionError: promise resolved "true" instead of rejecting
+gh-a-refusal-is-nobody > a pull request of a fork whose commits GitHub doesn't show holds up nothing, and what it held first counts once GitHub shows it
+  AssertionError: expected true to be false // Object.is equality
+gh-a-refusal-is-nobody > a pull request whose fork is gone whose commits GitHub doesn't show holds up nothing, and what it held first counts once GitHub shows it
+  AssertionError: expected true to be false // Object.is equality
+gh-a-refusal-is-nobody > while GitHub refuses to list its open pull requests no commit counts as yours, and once it lists them yours does
+  AssertionError: expected true to be false // Object.is equality
+gh-a-refusal-is-nobody > while GitHub refuses to list your repo's pushes no commit counts as yours, and once it lists them yours does
+  AssertionError: expected true to be false // Object.is equality
+gh-a-refused-fork-stops-all > a fork GitHub can't read now holds up only what its own pull request holds
+  Error: the forge answered 502 for /repos/sam/shop/activity?ref=refs%2Fheads%2Fchange&per_page=100
+gh-a-refused-fork-stops-all > a fork's newest push that GitHub doesn't show yet, or refuses to, counts as nobody's only until it does
+  Error: the forge answered 403 for /repos/sam/shop/activity?ref=refs%2Fheads%2Fchange&per_page=100
+gh-a-refused-fork-stops-all > a fork's record GitHub can't read now is no answer, nor is a rate limit it only words
+  Error: the forge answered 403 for /repos/sam/shop/activity?ref=refs%2Fheads%2Fchange&per_page=100
+gh-a-refused-fork-stops-all > a pull request whose fork is gone, or that GitHub refuses to show, is nobody's from the day it was opened
+  Error: the forge answered 403 for /repos/sam/shop/activity?ref=refs%2Fheads%2Fchange&per_page=100
+gh-a-worded-limit-is-a-refusal > a fork's record GitHub can't read now is no answer, nor is a rate limit it only words
+  AssertionError: promise resolved "true" instead of rejecting
+gh-an-old-tip-gone-drops-the-push > a push whose old tip GitHub has no more is still the first of what its new one holds, and nobody's
+  AssertionError: expected true to be false // Object.is equality
+gh-an-old-tip-gone-is-its-pushers > a push whose old tip GitHub has no more is still the first of what its new one holds, and nobody's
+  AssertionError: expected true to be false // Object.is equality
+gh-an-unread-push-came-later > a fork GitHub can't read now holds up only what its own pull request holds
+  AssertionError: promise resolved "true" instead of rejecting
+gh-an-unread-push-came-later > a fork's record GitHub can't read now is no answer, nor is a rate limit it only words
+  AssertionError: promise resolved "true" instead of rejecting
+gh-an-unread-push-came-later > a pull request whose fork is gone, or that GitHub refuses to show, is nobody's from the day it was opened
+  AssertionError: expected true to be false // Object.is equality
+gh-an-unread-push-came-later > a push GitHub can't read now leaves open only whose the commits pushed after it are, since it may have brought them
+  AssertionError: promise resolved "true" instead of rejecting
+gh-an-unread-push-came-later > while GitHub refuses to list its open pull requests no commit counts as yours, and once it lists them yours does
+  AssertionError: expected true to be false // Object.is equality
+gh-an-unread-push-came-later > while GitHub refuses to list your repo's pushes no commit counts as yours, and once it lists them yours does
+  AssertionError: expected true to be false // Object.is equality
+gh-an-unread-push-is-nobodys > a fork GitHub can't read now holds up only what its own pull request holds
+  AssertionError: promise resolved "false" instead of rejecting
+gh-an-unread-push-is-nobodys > a fork's record GitHub can't read now is no answer, nor is a rate limit it only words
+  AssertionError: promise resolved "false" instead of rejecting
+gh-an-unread-push-is-nobodys > a push GitHub can't read now leaves open only whose the commits pushed after it are, since it may have brought them
+  AssertionError: promise resolved "false" instead of rejecting
+gh-an-unshown-head-holds-up-all > a pull request of a fork whose commits GitHub doesn't show holds up nothing, and what it held first counts once GitHub shows it
+  AssertionError: expected false to be true // Object.is equality
+gh-an-unshown-head-holds-up-all > a pull request whose fork is gone whose commits GitHub doesn't show holds up nothing, and what it held first counts once GitHub shows it
+  AssertionError: expected false to be true // Object.is equality
+gh-an-unshown-head-is-settled > a pull request of a fork whose commits GitHub doesn't show holds up nothing, and what it held first counts once GitHub shows it
+  AssertionError: expected true to be false // Object.is equality
+gh-an-unshown-head-is-settled > a pull request whose fork is gone whose commits GitHub doesn't show holds up nothing, and what it held first counts once GitHub shows it
+  AssertionError: expected true to be false // Object.is equality
+gh-asks-the-fork > a commit a fork that is gone held stays theirs once GitHub shows that no more, also for a hub started since
+  AssertionError: expected true to be false // Object.is equality
+gh-asks-the-fork > a commit another account pushed stays theirs once GitHub shows that no more, also for a hub started since
+  AssertionError: expected true to be false // Object.is equality
+gh-asks-the-fork > a commit another account pushed to its fork before you pushed it to your repo stays theirs
+  AssertionError: expected true to be false // Object.is equality
+gh-asks-the-fork > a fork GitHub can't read now holds up only what its own pull request holds
+  AssertionError: promise resolved "true" instead of rejecting
+gh-asks-the-fork > a fork's branch is read again only once its pull request changed
+  AssertionError: expected [ 1, 2 ] to deeply equal [ 1, 1 ]
+gh-asks-the-fork > a fork's newest push that GitHub doesn't show yet, or refuses to, counts as nobody's only until it does
+  AssertionError: expected false to be true // Object.is equality
+gh-asks-the-fork > a fork's record GitHub can't read now is no answer, nor is a rate limit it only words
+  AssertionError: promise resolved "true" instead of rejecting
+gh-asks-the-fork > a pull request of a fork whose commits GitHub doesn't show holds up nothing, and what it held first counts once GitHub shows it
+  AssertionError: expected true to be false // Object.is equality
+gh-asks-the-fork > a pull request whose fork is gone whose commits GitHub doesn't show holds up nothing, and what it held first counts once GitHub shows it
+  AssertionError: expected true to be false // Object.is equality
+gh-asks-the-fork > a pull request whose fork is gone, or that GitHub refuses to show, is nobody's from the day it was opened
+  AssertionError: expected true to be false // Object.is equality
+gh-compares-each-time > what a push brought is asked for once, however often GitHub is asked who made it, and nothing about a commit it named
+  AssertionError: expected [ …(2) ] to have a length of 1 but got 2
+gh-compares-or-nothing > a pull request of a fork whose commits GitHub doesn't show holds up nothing, and what it held first counts once GitHub shows it
+  AssertionError: expected true to be false // Object.is equality
+gh-compares-or-nothing > a pull request whose fork is gone whose commits GitHub doesn't show holds up nothing, and what it held first counts once GitHub shows it
+  AssertionError: expected true to be false // Object.is equality
+gh-compares-or-nothing > a push GitHub can't compare, or only in part, is read from the newest commits it left, without those that were there
+  AssertionError: expected false to be true // Object.is equality
+gh-compares-or-nothing > a push GitHub can't read now leaves open only whose the commits pushed after it are, since it may have brought them
+  AssertionError: promise resolved "true" instead of rejecting
+gh-compares-or-nothing > a push whose old tip GitHub has no more is still the first of what its new one holds, and nobody's
+  AssertionError: expected true to be false // Object.is equality
+gh-forgets-whose-it-was > a commit a fork that is gone held stays theirs once GitHub shows that no more, also for a hub started since
+  AssertionError: expected true to be false // Object.is equality
+gh-forgets-whose-it-was > a commit another account pushed stays theirs once GitHub shows that no more, also for a hub started since
+  AssertionError: expected true to be false // Object.is equality
+gh-logins-by-case > an account is the same however its name is cased
+  AssertionError: expected false to be true // Object.is equality
+gh-measures-from-the-default-branch > a landing asks whose the commits are that aren't on the main it lands on, and your sessions' own need no sign-in
+  AssertionError: expected false to be true // Object.is equality
+gh-measures-from-the-default-branch > a push GitHub can't compare, or only in part, is read from the newest commits it left, without those that were there
+  AssertionError: expected false to be true // Object.is equality
+gh-newest-only > a branch of yours that another account's pull request builds on is still yours, whichever of the two is asked about first
+  AssertionError: expected false to be true // Object.is equality
+gh-newest-only > a branch you pushed before GitHub's newest changes is read from its own record, where a commit another account pushed first stays theirs
+  AssertionError: expected false to be true // Object.is equality
+gh-newest-only > while GitHub refuses to list its open pull requests no commit counts as yours, and once it lists them yours does
+  AssertionError: expected false to be true // Object.is equality
+gh-newest-only > while GitHub refuses to list your repo's pushes no commit counts as yours, and once it lists them yours does
+  AssertionError: expected false to be true // Object.is equality
+gh-no-sign-in-is-untrusted > a landing asks whose the commits are that aren't on the main it lands on, and your sessions' own need no sign-in
+  AssertionError: promise resolved "false" instead of rejecting
+gh-nobody-signs-in > a branch of yours that another account's pull request builds on is still yours, whichever of the two is asked about first
+  AssertionError: expected false to be true // Object.is equality
+gh-nobody-signs-in > a branch you pushed before GitHub's newest changes is read from its own record, where a commit another account pushed first stays theirs
+  AssertionError: expected false to be true // Object.is equality
+gh-nobody-signs-in > a commit a fork that is gone held stays theirs once GitHub shows that no more, also for a hub started since
+  AssertionError: expected false to be true // Object.is equality
+gh-nobody-signs-in > a commit another account pushed stays theirs once GitHub shows that no more, also for a hub started since
+  AssertionError: expected false to be true // Object.is equality
+gh-nobody-signs-in > a commit another account pushed to its fork before you pushed it to your repo stays theirs
+  AssertionError: expected false to be true // Object.is equality
+gh-nobody-signs-in > a commit the login you sign in with pushed is yours, and one another account pushed is not until you name that account
+  AssertionError: expected false to be true // Object.is equality
+gh-nobody-signs-in > a fork GitHub can't read now holds up only what its own pull request holds
+  AssertionError: expected false to be true // Object.is equality
+gh-nobody-signs-in > a fork's record GitHub can't read now is no answer, nor is a rate limit it only words
+  AssertionError: expected false to be true // Object.is equality
+gh-nobody-signs-in > a pull request of a fork whose commits GitHub doesn't show holds up nothing, and what it held first counts once GitHub shows it
+  AssertionError: expected false to be true // Object.is equality
+gh-nobody-signs-in > a pull request whose fork is gone whose commits GitHub doesn't show holds up nothing, and what it held first counts once GitHub shows it
+  AssertionError: expected false to be true // Object.is equality
+gh-nobody-signs-in > a pull request whose fork is gone, or that GitHub refuses to show, is nobody's from the day it was opened
+  AssertionError: expected false to be true // Object.is equality
+gh-nobody-signs-in > a push GitHub can't compare, or only in part, is read from the newest commits it left, without those that were there
+  AssertionError: expected false to be true // Object.is equality
+gh-nobody-signs-in > a push GitHub can't read now leaves open only whose the commits pushed after it are, since it may have brought them
+  AssertionError: expected false to be true // Object.is equality
+gh-nobody-signs-in > a push whose commits GitHub has no more holds up nothing
+  AssertionError: expected false to be true // Object.is equality
+gh-nobody-signs-in > a sign-in that GitHub gives no login for makes nothing yours, and one that could not be read says so
+  AssertionError: promise resolved "false" instead of rejecting
+gh-nobody-signs-in > an account is the same however its name is cased
+  AssertionError: expected false to be true // Object.is equality
+gh-nobody-signs-in > what a push brought is asked for once, however often GitHub is asked who made it, and nothing about a commit it named
+  AssertionError: expected false to be true // Object.is equality
+gh-nobody-signs-in > while GitHub refuses to list its open pull requests no commit counts as yours, and once it lists them yours does
+  AssertionError: expected false to be true // Object.is equality
+gh-nobody-signs-in > while GitHub refuses to list your repo's pushes no commit counts as yours, and once it lists them yours does
+  AssertionError: expected false to be true // Object.is equality
+gh-one-forks-failure-holds-all > a fork GitHub can't read now holds up only what its own pull request holds
+  Error: the forge answered 502 for /repos/sam/shop/activity?ref=refs%2Fheads%2Fchange&per_page=100
+gh-one-forks-failure-holds-all > a pull request of a fork whose commits GitHub doesn't show holds up nothing, and what it held first counts once GitHub shows it
+  AssertionError: expected false to be true // Object.is equality
+gh-one-unread-push-stops-all > a pull request of a fork whose commits GitHub doesn't show holds up nothing, and what it held first counts once GitHub shows it
+  Error: the forge answered 404 for /repos/acme/shop/commits?sha=6066effc3039a6a6b04ead4e86ce89eb7334cea0&per_page=100
+gh-one-unread-push-stops-all > a pull request whose fork is gone whose commits GitHub doesn't show holds up nothing, and what it held first counts once GitHub shows it
+  Error: the forge answered 404 for /repos/acme/shop/commits?sha=759ce5faddd858f49bcb69df8515c0338a848e11&per_page=100
+gh-one-unread-push-stops-all > a push GitHub can't read now leaves open only whose the commits pushed after it are, since it may have brought them
+  Error: the forge answered 502 for /repos/acme/shop/commits?sha=cc25eb7ad5522c5bf5eb28d2f67414295bde83be&per_page=100
+gh-one-unread-push-stops-all > while GitHub refuses to list its open pull requests no commit counts as yours, and once it lists them yours does
+  Error: the forge answered 403 for /repos/acme/shop/pulls?state=open&per_page=100
+gh-one-unread-push-stops-all > while GitHub refuses to list your repo's pushes no commit counts as yours, and once it lists them yours does
+  Error: the forge answered 403 for /repos/acme/shop/activity?per_page=100
+gh-reads-a-fork-once > a fork's branch is read again only once its pull request changed
+  AssertionError: expected [ 1, 1 ] to deeply equal [ 2, 2 ]
+gh-reads-each-fork-each-time > a fork's branch is read again only once its pull request changed
+  AssertionError: expected [ 1, 2 ] to deeply equal [ 1, 1 ]
+gh-settled-whoever-asks-first > a branch of yours that another account's pull request builds on is still yours, whichever of the two is asked about first
+  AssertionError: expected false to be true // Object.is equality
+gh-settles-nothing > a fork GitHub can't read now holds up only what its own pull request holds
+  AssertionError: expected [ …(3) ] to deeply equal []
+gh-settles-nothing > what a push brought is asked for once, however often GitHub is asked who made it, and nothing about a commit it named
+  AssertionError: expected [ …(2) ] to deeply equal []
+gh-takes-half-a-list > a push GitHub can't compare, or only in part, is read from the newest commits it left, without those that were there
+  AssertionError: expected false to be true // Object.is equality
+gh-the-branch-says-who > a branch you pushed before GitHub's newest changes is read from its own record, where a commit another account pushed first stays theirs
+  AssertionError: expected true to be false // Object.is equality
+gh-the-newest-are-all-its-own > a push GitHub can't compare, or only in part, is read from the newest commits it left, without those that were there
+  AssertionError: expected true to be false // Object.is equality
+gh-the-same-head-is-the-same > a fork's branch is read again only once its pull request changed
+  AssertionError: expected [ 2, 2 ] to deeply equal [ 3, 3 ]
+gh-your-own-record-first > a commit a fork that is gone held stays theirs once GitHub shows that no more, also for a hub started since
+  AssertionError: expected true to be false // Object.is equality
+gh-your-own-record-first > a commit another account pushed stays theirs once GitHub shows that no more, also for a hub started since
+  AssertionError: expected true to be false // Object.is equality
+gh-your-own-record-first > a commit another account pushed to its fork before you pushed it to your repo stays theirs
+  AssertionError: expected true to be false // Object.is equality
+gh-your-own-record-first > a pull request of a fork whose commits GitHub doesn't show holds up nothing, and what it held first counts once GitHub shows it
+  AssertionError: expected true to be false // Object.is equality
+gh-your-own-record-first > a pull request whose fork is gone whose commits GitHub doesn't show holds up nothing, and what it held first counts once GitHub shows it
+  AssertionError: expected true to be false // Object.is equality
+gh-your-own-record-first > a pull request whose fork is gone, or that GitHub refuses to show, is nobody's from the day it was opened
+  AssertionError: expected true to be false // Object.is equality
+judges-an-unposted-pass-again > a pass whose status GitHub didn't take keeps its verdict, and lands once GitHub takes it
+  AssertionError: expected { landed: [], held: [], …(2) } to match object { landed: [], held: [ { …(2) } ] }
+judges-an-unread-pass-again > a change kept as a pass waits while nobody can read who pushed it, and lands on the verdict it has
+  AssertionError: expected [ { …(4) }, …(1) ] to match object [ …(2) ]
+judging-says-what-it-said > a change held for its head says each round what holds it now, and is judged once
+  AssertionError: expected [ …(2) ] to deeply equal [ StringContaining{…}, …(1) ]
+keeps-closed-heads > changes on branches whose names differ only in case, one of them from main, are each judged on their own commit
+  AssertionError: expected [ …(2) ] to deeply equal [ '', [ 1, 2, 3 ] ]
+landing-says-what-it-said > a change held for its head says each round what holds it now, and is judged once
+  AssertionError: expected [ { pr: 1, issue: 100, …(2) } ] to match object [ { reason: StringContaining{…} } ]
+landing-says-what-it-said > a pass whose status GitHub didn't take keeps its verdict, and lands once GitHub takes it
+  AssertionError: expected { landed: [ { pr: 1, …(2) } ], …(3) } to match object { landed: [], held: [ { …(2) } ] }
+lands-an-unposted-pass > a pass whose status GitHub didn't take keeps its verdict, and lands once GitHub takes it
+  AssertionError: expected { landed: [ { pr: 1, …(2) } ], …(3) } to match object { landed: [], held: [ { …(2) } ] }
+lands-an-unread-pass > a change kept as a pass waits while nobody can read who pushed it, and lands on the verdict it has
+  AssertionError: expected [ { …(4) }, …(1) ] to match object [ …(2) ]
+lands-anyones-pass > a change held for its head says each round what holds it now, and is judged once
+  AssertionError: expected [] to deeply equal [ …(2) ]
+lands-anyones-pass > a change held while nobody could read who pushed it is judged again once somebody can, and not before
+  AssertionError: expected [ { …(2) }, { …(2) } ] to deeply equal [ { …(2) }, { …(2) } ]
+lands-anyones-pass > a change kept as a pass does not land once its head is trusted no more
+  AssertionError: expected { landed: [ { pr: 1, …(2) } ], …(3) } to match object { landed: [], held: [ { …(2) } ] }
+lands-what-it-kept > a change kept as a pass does not land once its head is trusted no more
+  AssertionError: expected { landed: [ { pr: 1, …(2) } ], …(3) } to match object { landed: [], held: [ { …(2) } ] }
+lands-what-it-kept > a change kept as a pass waits while nobody can read who pushed it, and lands on the verdict it has
+  AssertionError: expected [ { …(4) }, …(1) ] to match object [ …(2) ]
+lands-what-waits-on-your-calls > a change that waits only on your calls, judged first in a round that raises none, raises them in the next and is held where a release ships what it changes
+  Error: Command failed: git -C <tmp> -c user.name=T -c user.email=t@example.invalid -c commit.gpgsign=false --git-dir <tmp> update-ref refs/heads/main 36b4ac9757d7ff38fd0f1b23cc741e05f52d615a
+lands-what-waits-on-your-calls > a change that waits only on your calls, judged first in a round that raises none, raises them in the next and lands where nothing it reaches is past a revert
+  Error: Command failed: git -C <tmp> -c user.name=T -c user.email=t@example.invalid -c commit.gpgsign=false --git-dir <tmp> update-ref refs/heads/main 5f6dd1ad1ab4bf8cf38b77dbca2a8d1885b7772c
+left-is-left-for-good > naming the account that changes wait for lands them in one round with no answer of yours, one you left waiting too
+  AssertionError: expected [ { issue: 7, …(3) }, …(1) ] to match object [ { word: 'working', …(1) }, …(1) ]
+looks-at-yours-alone > each open pull request of an issue is judged again once it moves, and yours lands though another account has one too
+  AssertionError: expected { issue: 7, word: 'working', …(2) } to match object { word: 'needs you', …(1) }
+main-s-words-for-a-commit > a call that makes commits is known however its command names git, and one that only reads them is not
+  AssertionError: expected [ 'git commit -m x' ] to deeply equal [ 'git commit -m x', …(6) ]
+names-no-commit > your yes counts for the commit you were asked about alone, and you are asked about it once
+  AssertionError: expected [ { …(2) } ] to deeply equal [ { …(2) } ]
+never-says-it-is-unread > an attempt whose change is held because nobody could read who pushed it goes on, and lands once it can be read
+  AssertionError: expected { issue: 7, word: 'working', …(2) } to match object { word: 'working', …(1) }
+never-says-the-race-is-lost > a change that passes tells the question about its head whether its race is lost: false
+  AssertionError: expected [ undefined ] to deeply equal [ false ]
+never-says-the-race-is-lost > a change that passes tells the question about its head whether its race is lost: true
+  AssertionError: expected [ undefined ] to deeply equal [ true ]
+never-says-what-holds-it > another account's pull request alone in a run is judged, asks you by the hub's own question, and says what became of your yes
+  AssertionError: expected 'an open PR from another account links…' to contain 'the network is down'
+never-says-you-left-it > its deadline is no yes, and you are not asked about that commit again
+  AssertionError: expected { …(2) } to match object { …(2) }
+never-says-you-left-it > wait is no yes, and you are not asked about that commit again
+  AssertionError: expected { …(2) } to match object { …(2) }
+nothing-proven-keeps-the-question > the question about a head goes once nothing proves a requirement of its change
+  AssertionError: expected [ false ] to deeply equal [ true ]
+once-left-always-left > a change held for its head says each round what holds it now, and is judged once
+  AssertionError: expected [ …(2) ] to deeply equal [ …(2) ]
+one-bad-change-stops-all > a change kept as a pass waits while nobody can read who pushed it, and lands on the verdict it has
+  Error: who pushed 365c336d46b1 couldn't be read (the forge answered 502)
+one-bad-change-stops-all > a change that cannot be judged is held alone, and the next one lands
+  Error: git merge-tree: fatal: refusing to merge unrelated histories
+one-bad-change-stops-all > a pass whose status GitHub didn't take keeps its verdict, and lands once GitHub takes it
+  Error: the forge refused the verdict's status on 1cf8fcd1a7286ef593137f75c409717fe530dfe2: 500
+one-ref-a-branch-name > a change held for its head says each round what holds it now, and is judged once
+  AssertionError: expected [ …(2) ] to deeply equal [ …(2) ]
+one-ref-a-branch-name > a change held while nobody could read who pushed it is judged again once somebody can, and not before
+  AssertionError: expected [ { …(2) }, { …(2) } ] to deeply equal [ { …(2) }, { …(2) } ]
+one-ref-a-branch-name > a change kept as a pass does not land once its head is trusted no more
+  AssertionError: expected { landed: [], …(3) } to match object { landed: [], held: [ { …(2) } ] }
+one-ref-a-branch-name > a change kept as a pass waits while nobody can read who pushed it, and lands on the verdict it has
+  AssertionError: expected [ { landed: [], …(3) }, …(1) ] to match object [ …(2) ]
+one-ref-a-branch-name > a change that cannot be judged is held alone, and the next one lands
+  AssertionError: expected { landed: [], …(3) } to match object { landed: [ { pr: 3 } ], …(1) }
+one-ref-a-branch-name > a change that first passes in the round that would land it waits for its race like any other
+  AssertionError: expected { landed: [], …(3) } to match object { landed: [], …(1) }
+one-ref-a-branch-name > a change that waits on your answer and fails a check is held, and you are asked nothing
+  AssertionError: expected { …(3) } to deeply equal { held: [ StringContaining{…} ], …(2) }
+one-ref-a-branch-name > a change that waits on your answer and has a check with no answer is held, and you are asked nothing
+  AssertionError: expected { …(3) } to deeply equal { held: [ StringContaining{…} ], …(2) }
+one-ref-a-branch-name > a change that waits only on your calls, judged first in a round that raises none, raises them in the next and is held where a release ships what it changes
+  AssertionError: expected { landed: [], …(3) } to match object { landed: [], held: [ { …(2) } ] }
+one-ref-a-branch-name > a change that waits only on your calls, judged first in a round that raises none, raises them in the next and lands where nothing it reaches is past a revert
+  AssertionError: expected { landed: [], …(3) } to match object { landed: [ { pr: 1 } ], held: [] }
+one-ref-a-branch-name > a change whose checks did not end in time is judged again the next time
+  AssertionError: expected [ Array(1) ] to deeply equal [ StringContaining{…} ]
+one-ref-a-branch-name > a pass whose status GitHub didn't take keeps its verdict, and lands once GitHub takes it
+  AssertionError: expected { landed: [], …(3) } to match object { landed: [], held: [ { …(2) } ] }
+one-ref-a-branch-name > changes on branches whose names differ only in case, one of them from main, are each judged on their own commit
+  AssertionError: expected [ { pr: 1, …(2) }, …(2) ] to deeply equal [ { pr: 1, …(2) }, …(2) ]
+posts-each-round > a change that waits only on your calls, judged first in a round that raises none, raises them in the next and lands where nothing it reaches is past a revert
+  AssertionError: expected [ [ 'req:1#R1' ], [ 201, 201 ] ] to deeply equal [ [ 'req:1#R1' ], [ 201 ] ]
+posts-each-round > a pass whose status GitHub didn't take keeps its verdict, and lands once GitHub takes it
+  AssertionError: expected { judged: 1, posts: [ 201, 201, 201 ] } to deeply equal { judged: 1, posts: [ 201 ] }
+race-ends-while-asked > a race's best change lands once the account it waits for is named
+  AssertionError: expected { issue: 7, word: 'needs you', …(2) } to match object { word: 'PASS' }
+race-ends-while-asked > a race's best change that waits for your yes to its head stays its best, and lands on the yes
+  AssertionError: expected { issue: 7, word: 'needs you', …(2) } to match object { word: 'needs you', …(1) }
+race-sits-out-its-wait > a race's best change that waits for your yes to its head stays its best, and lands on the yes
+  AssertionError: expected { issue: 7, word: 'working', …(2) } to match object { word: 'PASS' }
+raises-your-calls-each-round > a change that waits only on your calls, judged first in a round that raises none, raises them in the next and is held where a release ships what it changes
+  AssertionError: expected [ Array(2) ] to deeply equal [ [ 'req:1#R1' ], [] ]
+raises-your-calls-each-round > a change that waits only on your calls, judged first in a round that raises none, raises them in the next and lands where nothing it reaches is past a revert
+  AssertionError: expected [ [ 'req:1#R1', 'req:1#R1' ], …(1) ] to deeply equal [ [ 'req:1#R1' ], [ 201 ] ]
+reads-a-name-as-a-path > a repo trusted at its main checkout > named is not: a folder listed by one beside the repo whose name reads like the repo's own list
+  AssertionError: expected true to be false // Object.is equality
+reads-any-question > another account's pull request alone in a run is judged, asks you by the hub's own question, and says what became of your yes
+  AssertionError: expected { issue: 7, word: 'needs you', …(2) } to match object { word: 'queued', …(1) }
+reasons-heap-up > a change held for its head says each round what holds it now, and is judged once
+  AssertionError: expected [ …(2) ] to deeply equal [ …(2) ]
+sends-back-to-every-attempt > a change that no longer merges goes back to the attempt whose branch it is, and to no other on its issue
+  AssertionError: expected [ [ 'S1', …(1) ], [ 'S2', …(1) ] ] to deeply equal [ [ 'S2', …(1) ] ]
+shows-no-diff > your yes counts for the commit you were asked about alone, and you are asked about it once
+  AssertionError: expected [ Array(1) ] to deeply equal [ Array(1) ]
+shows-yours-alone > each open pull request of an issue is judged again once it moves, and yours lands though another account has one too
+  AssertionError: expected { issue: 7, word: 'working', …(2) } to match object { word: 'needs you', …(1) }
+the-last-commit-on-a-host > the commits a session made on its host are every one git made there since its last hook, and none it only took in
+  AssertionError: expected [ Array(1) ] to deeply equal [ …(2) ]
+unread-ends-the-attempt > an attempt whose change is held because nobody could read who pushed it goes on, and lands once it can be read
+  AssertionError: expected undefined to match object { word: 'working', …(1) }
+yours-comes-as-it-comes > each open pull request of an issue is judged again once it moves, and yours lands though another account has one too
+  AssertionError: expected { issue: 7, word: 'queued', …(2) } to match object { word: 'working', …(1) }
+a hub that believes a folder's own .git file > a folder of a repo you trust > that its checkout lists as a worktree is trusted with it: its claim runs the checks your repo names, and passes
+  AssertionError: expected { outcome: 'PASS', …(2) } to match object { outcome: 'PASS', …(1) }
+a hub that believes a folder's own .git file > a folder of a repo you trust > that only says so, with a copy of a worktree's .git file, is not: none of them runs, and nothing passes
+  AssertionError: expected [ 'unit', …(1) ] to not include 'unit'
+a hub that counts a commit only for the call that ends first > of all it brings into its folder, a session made only the commits git made there
+  AssertionError: expected [ 'merged', 'picked', …(3) ] to deeply equal [ 'merged', 'picked', …(4) ]
+a hub that counts what a merge brings in > of all it brings into its folder, a session made only the commits git made there
+  AssertionError: expected [ Array(6) ] to deeply equal [ 'merged', 'picked', …(4) ]
+a hub that never closes a question about a commit > another account's change > takes its question back once it no longer merges with what landed meanwhile
+  AssertionError: expected [] to include 'ask:01MAHJNWVF83H6P64ZZYBJJHFF'
+a hub that takes a branch's name for what git did > of all it brings into its folder, a session made only the commits git made there
+  AssertionError: expected [ 'pulled', 'merged', 'picked', …(3) ] to deeply equal [ 'merged', 'picked', …(4) ]
+# The gaps closed on December 23, and what the pictures showed.
+# The new tests on main's own build (658b8cd641), with the first line of what the runner printed.
+asks > the resolver gate reads every decision the record holds, however it was written > closes a gone session's ask as unanswerable once the last live session of its thread ends, even by a SessionEnd (#1584)
+  AssertionError: expected [Function] to throw error matching /session SGONE ended at \d{4}-\d\d-\d\…/ but got 'ask:01M5CJXHG0QY460WH4W2QV4MEB can\'t…'
+asks > the resolver gate reads every decision the record holds, however it was written > keeps a work run's question open when its attempt is stopped to wait for the answer
+  AssertionError: expected 'unanswerable' to be 'unanswered' // Object.is equality
+brief > the card > holds every line, the sources' text and the other answer, and plans no held step
+  AssertionError: expected '# Trip\n\nIt makes a plan, in a folde…' to contain '- Book the rail passes, for $1240 at …'
+send-card > a send you have no rule for asks with what it says, and names no rule
+  AssertionError: expected [ Array(1) ] to deeply equal [ Array(1) ]
+send-card > a send nobody answered for in time is refused as closed without a yes, not as your no
+  AssertionError: expected [Function] to throw error including 'deep.send: week-51 wasn\'t sent: ask:…' but got 'deep.send: week-51 wasn\'t sent: you …'
+gate-recovery > a paid check that never starts gives its price back to its budget
+  AssertionError: expected { …(10) } to match object { reserved_usd: +0, left_usd: 4 }
+state-table > why names the check that failed, as the line of its claim does
+  AssertionError: expected { …(8) } to match object { word: 'sent back', …(1) }
+wiki > an unclear merge > several gone folders of one name are one question, and one gone since then is asked about alone
+  AssertionError: expected [ …(3) ] to have a length of 1 but got 3
+lookup > each kind of pasted reference names what the record ties to it, newest first, and one nothing names lists the kinds
+  AssertionError: expected [ 'session/landacmeshopx7x1' ] to deeply equal [ Array(1) ]
+state-table > a stop whose request opened no task says that nothing has checked it, and once its commit lands says so and names the pull request
+  AssertionError: expected [ 'says done', …(2) ] to deeply equal [ 'says done', …(2) ]
+state-table > a session the hub made up to judge a change as is no row, whoever judged it: a landing or a workspace
+  AssertionError: expected [ …(3) ] to deeply equal [ Array(1) ]
+codex-wait > a question Codex still waits on says to go on and how the answer comes, never to wait again at once
+  AssertionError: expected 'Still waiting for the person\'s answe…' to match /go on with what doesn't need it.*en…/is
+land-command > deep work and deep start approve print the whole of what your yes would start, and the line that says yes
+  AssertionError: expected 'Let DeepBuild start sessions without …' to match /up to 50% of each plan window, until …/
+missing-tool > a check whose tool isn't on this Mac tells the agent which one, and asks the person for that and nothing else
+  AssertionError: expected 'not verified: R1 · INVALID 0/1 · 1 te…' to match /unit can't start: `shop-test-runner` …/
+promises-hub > promised checks through the hub > with no route to wake the session, shows the due promise on its row and carries it at its next prompt; a fourth set is BLOCKED
+  AssertionError: your answer ends it, so a new promise sets a wake-up: expected undefined to match object { times_set: 1, …(1) }
+two-requests > a stop after a second request sends back what the first one still lacks, until both are proven
+  AssertionError: not verified: R1 · INVALID 0/1 · 1 test · next: agent: expected 'allow' to be 'deny' // Object.is equality
+no-remembered > after your no the same paid call is refused naming its ask, by a hub started again too, and another price is another question
+  AssertionError: expected { status: 'held', …(1) } to deeply equal { status: 'refused', …(1) }
+no-remembered > after its deadline the same paid call is refused naming its ask, by a hub started again too, and another price is another question
+  AssertionError: expected { status: 'held', …(1) } to deeply equal { status: 'refused', …(1) }
+no-remembered > a yes once the deadline said no runs the paid call once, and your standing rule lifts a no
+  AssertionError: after your yes: expected 'held' to be 'done' // Object.is equality
+no-remembered > after your no the run waiting on a host and the next ones there are refused naming its ask, by a hub started again too
+  AssertionError: asked again: expected 'ask:01MAJ70G6PG0CRRXDQ98CJ6CDG' to be undefined
+no-remembered > after its deadline the run waiting on a host and the next ones there are refused naming its ask, by a hub started again too
+  AssertionError: asked again: expected 'ask:01MAQBSYCGHVE5WGS0XPCQWCSR' to be undefined
+no-remembered > a yes once the deadline said no lets runs start on the host
+  AssertionError: asked again: expected 'ask:01MAQBSYHZ8N1WMQ3ZRYYMJB93' to be undefined
+no-remembered > a deadline that passed while the hub was stopped reaches the paid call that waited on it
+  AssertionError: expected null to be 'deny' // Object.is equality
+comment-report > a verdict made before its pull request is known > gets its one comment on a later pass once the session has opened the pull request, and nothing twice from a delivery built again from its state
+  AssertionError: expected [] to deeply equal [ '#7: **FAIL** on `6ee329f`' ]
+comment-report > a verdict made before its pull request is known > gets its one comment once a person has opened the pull request, after a restart too: the newest verdict's, which later ones edit
+  AssertionError: expected [] to deeply equal [ '#9: **PASS** on `54f8d5f`' ]
+comment-report > a verdict made before its pull request is known > is never put on a pull request of another branch, of a fork or at another commit, and holds back no other while it waits
+  AssertionError: expected [] to deeply equal [ '#7: **PASS** on `e88dd6c`' ]
+comment-report > a verdict made before its pull request is known > costs one list of open pull requests a pass while it waits, shared with the look for conflicts, and none while nothing waits
+  AssertionError: a verdict waits: expected +0 to be 1 // Object.is equality
+comment-report > a verdict made before its pull request is known > waits seven days for its pull request, no longer
+  AssertionError: expected [] to deeply equal [ '#9: **PASS** on `bc3a1fc`' ]
+github > a claim on a stranger's commit > leaves it a stranger's: a session that claims it gets no green
+  AssertionError: expected 'PASS: untrusted head' to contain '729b08b pushed by dev-x'
+setup-undo > deep setup --undo with no hub up asks the OS itself, takes DeepBuild out, and ends with each file it had to leave and the command that finishes it
+  AssertionError: expected 'The hub isn\'t answering, since 11:55…' to match /^deep setup --undo changed nothing: t…/
+install > deep install > an update that drops what another package uses says once which question it waits for, with the command that answers it
+  AssertionError: expected null not to be null
+stream-scope > a row an older hub gave a landing's own session leaves the list once the hub starts again
+  AssertionError: expected [ 'session:landacmeshopx7x1', …(1) ] to not include 'session:landacmeshopx7x1'
+flags > a landing round takes the unpushed flag off a session whose commit it holds at once, not at the next minute's pass
+  AssertionError: expected 'unpushed' to be undefined
+questions-sorted > two steps the agent names in one message are two cards
+  AssertionError: expected [ Array(1) ] to deeply equal [ …(2) ]
+questions-sorted > a step the agent names in words stays open when a check of the repo passes
+  AssertionError: expected [] to deeply equal [ Array(1) ]
+# The app's four on main's code, as cargo test ran them.
+what_became_of_an_answered_question_reads_whole_and_in_line_with_its_page_in_a_narrow_window
+  thread 'what_became_of_an_answered_question_reads_whole_and_in_line_with_its_page_in_a_narrow_window' panicked at crates/deep-replica/tests/box_and_menus.rs:401:5:
+  assertion `left == right` failed
+  left: [String("Cart totals came back three times. Keep trying, or stop here? Answered \"Stop here\" at 21:31 from deep inbox. Nothing is left to answer.")]
+  right: []
+the_long_lines_of_an_agents_page_read_whole_in_a_narrow_window
+  thread 'the_long_lines_of_an_agents_page_read_whole_in_a_narrow_window' panicked at crates/deep-replica/tests/box_and_menus.rs:443:5:
+  assertion `left == right` failed: Cart totals Needs you working: at work A check stopped with an error. It waits for your answer. Session 01PWCART000000000000000002 Issue #42 Branch deep/42-cart-totals Repo shop Cart totals · working Terminal Send
+  left: ["watch-only: this project's checks aren't approved, so when it says done, nothing holds or passes. Open the project once in Claude Code or Codex and say you trust it.", "TypeError: Cannot read properties of undefined (reading 'total') while adding up the cart of a shopper who came back to it the next day"]
+  right: []
+sessions_of_no_project_are_headed_on_their_page_as_they_are_in_the_list
+  thread 'sessions_of_no_project_are_headed_on_their_page_as_they_are_in_the_list' panicked at crates/deep-replica/tests/box_and_menus.rs:452:5:
+  assertion `left == right` failed
+  left: String("none")
+  right: String("No project")
+states::tests::a_landed_change_is_told_on_the_session_that_made_its_commit_and_not_on_the_one_that_judged_it
+  thread 'states::tests::a_landed_change_is_told_on_the_session_that_made_its_commit_and_not_on_the_one_that_judged_it' panicked at crates/deep-app/src/states/tests.rs:157:5:
+  assertion `left == right` failed
+  left: (None, Some(3))
+  right: (Some(3), None)
+# These cover what an earlier part of this change does, so they ran on it as it was before the fix, whose lines are its own.
+work-settles > an attempt goes on beside a question DeepBuild asks of its own reading, and gives up its slot to one its work waits on
+  AssertionError: expected [ …(2) ] to deeply equal [ 'run:01MAJ6MQ6MTD7MPPQN5RB9SSMB' ]
+work-settles > an attempt whose pull request you close without merging ends, and says so
+  AssertionError: expected [] to match object [ Array(1) ]
+landing-heads > another account's change > is told in lines, not in JSON, by deep land
+  AssertionError: expected [ Array(1) ] to deep equally contain StringMatching{…}
+work-settles > an attempt whose pull request you merge by hand ends once no landing claims that merge, and its issue says so
+  AssertionError: expected [] to match object [ { issue: 7, …(2) } ]
+asks > an ask whose attempt was replaced > by one at a task of the same name in another repo (docs5b1c2d3e) is unanswered
+  AssertionError: expected 'moot' to be 'unanswered' // Object.is equality
+work-settles > each attempt is told its issue on a line of its own, which names its session in your list
+  AssertionError: expected [ …(2) ] to deeply equal [ '#7: Save the totals', …(1) ]
+flags > DeepBuild's own push takes the unpushed flag off a session whose commit it holds at once, not at the next minute's pass
+  AssertionError: expected 'unpushed' to be undefined
+# For the faults two last readers found, on this change as it was before each fix.
+two-requests > one check that fails for both requests is sent back once, and counts a round for one of them
+  AssertionError: expected [ …(3) ] to have a length of 2 but got 3
+asks > an ask whose attempt was replaced > stays open when a landing judges that attempt's change, whose claim no session made
+  AssertionError: expected 'moot' to be 'unanswered' // Object.is equality
+flags > a usage limit and a process gone mid-turn read interrupted; a session nothing proves gone reads quiet with no flag
+  AssertionError: nothing can wake Codex: expected 'DeepBuild continues it at 2027-01-15 …' to match /^Prompt it again at \d{4}-\d\d-\d\d \…/
+holds > what a call that does not run tells the agent > your answer to one attempt of a work run stands for the next attempt at its issue, and for no other issue's
+  AssertionError: the given combination of arguments (undefined and string) is invalid for this assertion. You can use an array, a map, an object, a set, a string, or a weakset instead of a string
+tried-again > a yes that comes after nobody answered in time runs the fetch it asked about, in the same hub
+  AssertionError: the later yes is taken: expected false to be true // Object.is equality
+tried-again > a yes that comes after nobody answered in time runs the fetch it asked about, after a hub restart
+  AssertionError: the later yes is taken: expected false to be true // Object.is equality
+work-answers > the next attempt's brief carries what the person answered in the last one, and which defaults stand
+  AssertionError: expected '#7: Save the totals\nWork this issue.…' to contain 'The person answered "The agent offers…'
+work-settles > an agent's own question gives up its attempt's slot, though its first answer is named drop
+  AssertionError: expected [] to match object [ { issue: 7, …(2) } ]
+work-settles > an agent's own question gives up its attempt's slot, though its first answer is named keep-both
+  AssertionError: expected [] to match object [ { issue: 7, …(2) } ]
+work-settles > an agent's own question gives up its attempt's slot, though its first answer is named checked
+  AssertionError: expected [] to match object [ { issue: 7, …(2) } ]
+work-settles > an attempt that goes on from a branch you merged by hand is not ended by that older merge
+  AssertionError: expected [ Array(2) ] to have a length of 1 but got 2
+work-settles > an issue whose change you merged by hand says so, though an earlier pull request of it was closed unmerged
+  AssertionError: expected { issue: 7, word: 'closed', …(2) } to match object { Object (word, waits_on, ...) }
+answer-after-restart > words for codex 0.170.0 at work, which DeepBuild wakes at no turn end, are said to wait for its next prompt
+  AssertionError: expected { …(3) } to have property "waits" with value 'next_prompt'
+answer-after-restart > words for claude-code 2.1.999 at work, which DeepBuild wakes at no turn end, are said to wait for its next prompt
+  AssertionError: expected { …(3) } to have property "waits" with value 'next_prompt'
+setup-undo > deep setup --undo with no hub up asks the OS itself, takes DeepBuild out, and ends with each file it had to leave and the command that finishes it
+  AssertionError: expected [ …(3) ] to deeply equal [ StringMatching{…}, …(2) ]
+needs_you_opens_the_next_question_and_not_the_one_you_just_answered
+  thread 'needs_you_opens_the_next_question_and_not_the_one_you_just_answered' panicked at crates/deep-replica/tests/box_and_menus.rs:399:5:
+  assertion `left == right` failed
+  left: "ask/01MCBW7YZCGYM6Y0BNSJM4QHVB"
+  right: "ask/01MCBW7ZYMG3TCX2E2GEC5NJ2G"
+words_you_were_writing_come_back_once_a_setting_drafted_over_them_is_cleared_or_sent
+  thread 'words_you_were_writing_come_back_once_a_setting_drafted_over_them_is_cleared_or_sent' panicked at crates/deep-replica/tests/box_and_menus.rs:371:5:
+  assertion `left == right` failed: after it is cleared
+  left: ""
+  right: "index the titles too"
+hub_down::tests::a_restart_sets_the_hub_up_again_only_where_setup_had_finished
+  thread 'hub_down::tests::a_restart_sets_the_hub_up_again_only_where_setup_had_finished' panicked at crates/deep-app/src/hub_down.rs:560:9:
+  assertion `left == right` failed
+  left: [true, true, false]
+  right: [false, true, false]
+a_click_on_a_questions_notification_opens_the_closed_window_on_that_question
+  thread 'a_click_on_a_questions_notification_opens_the_closed_window_on_that_question' panicked at crates/deep-app/tests/notified.rs:47:5:
+  assertion `left == right` failed
+  left: None
+  right: Some("ask/T")
+a_click_that_starts_the_app_opens_that_question_once_the_record_is_read
+  thread 'a_click_that_starts_the_app_opens_that_question_once_the_record_is_read' panicked at crates/deep-app/tests/notified.rs:60:5:
+  assertion `left == right` failed
+  left: None
+  right: Some("ask/T")
+# The faults they found when they tried to break those fixes, and the ones a third reading found.
+# The hub's, on this change as it was when its pull request opened (fcedd90a26).
+codex-files > DeepBuild taken out of Codex alone > raises nothing that asks to put it back once you approved taking it out
+  AssertionError: expected [ 'codex.hooks' ] to deeply equal []
+holds > what a call that does not run tells the agent > a no to one push holds that push though you said yes to another one, and a target you were never asked about is asked for
+  AssertionError: the person is asked: expected undefined to be 'The agent offers: "Should I push it t…' // Object.is equality
+holds > what a call that does not run tells the agent > a yes to merge #12 lets 12 merge though you said no to #13 since
+  AssertionError: the person is asked: expected undefined to be 'The agent offers: "Should I merge pul…' // Object.is equality
+holds > what a call that does not run tells the agent > a yes to merge #12 lets https://github.com/maya/shop/pull/12 merge though you said no to #13 since
+  AssertionError: the person is asked: expected undefined to be 'The agent offers: "Should I merge pul…' // Object.is equality
+holds > what a call that does not run tells the agent > a yes to an offer to send lets it run, and asks for nothing more
+  AssertionError: expected 'DeepBuild denied this (guard send-nee…' to be undefined
+holds > what a call that does not run tells the agent > a yes to an offer to commit lets it run, and asks for nothing more
+  AssertionError: expected 'DeepBuild denied this (guard commit-n…' to be undefined
+holds > what a call that does not run tells the agent > your answer to one attempt of a work run stands for the next attempt at its issue, and for no other issue's
+  AssertionError: a yes to one attempt's forced push is no yes to push another attempt's branch: the given combination of arguments (undefined and string) is invalid for this assertion. You can use an array, a map, an object, a set, a string, or a weakset instead of a string
+late-failures > a failing check two requests share is told for the older one once nothing more is sent back for the newer one
+  TypeError: actual value must be number or bigint, received "undefined"
+late-failures > a check that starts to fail two requests is told, though nothing more is sent back for the newer of them
+  TypeError: actual value must be number or bigint, received "undefined"
+late-failures > a slow check that fails two requests after the stop wakes the session, though nothing more is sent back for the newer of them
+  AssertionError: expected [] to deeply equal [ StringMatching{…} ]
+staging > your yes to an unstaged discard keeps a copy of a later one that can be staged, and is no yes to drop another stash entry
+  AssertionError: a copy of the work it discards: expected [] to deeply equal [ [ 'a' ] ]
+work-settles > a closed issue's row names the newest of its pull requests
+  AssertionError: expected { issue: 7, word: 'closed', …(2) } to match object { word: 'closed', …(2) }
+work-settles > a merge by hand is no crash though the forge answers 403 for the pull requests at first
+  AssertionError: expected [ { issue: 7, attempt: 1, …(2) } ] to deeply equal []
+work-settles > a merge by hand is no crash though the forge answers 502 for the pull requests at first
+  AssertionError: expected [ { issue: 7, attempt: 1, …(2) } ] to deeply equal []
+work-settles > a hub that has just started works on nothing until the forge shows it the project's pull requests, and says why
+  AssertionError: expected { issue: 7, word: 'queued', …(2) } to match object { word: 'queued', …(1) }
+work-settles > an attempt whose own pull request you close ends saying so, though an earlier one of its branch was merged by hand
+  AssertionError: expected [ Array(2) ] to match object [ Array(2) ]
+work-settles > a branch brought up to date on the forge and merged by hand is not pushed again by the next attempt
+  AssertionError: expected [ 'deep/7' ] to deeply equal []
+# The app's, on the same.
+with_no_question_waiting_the_window_opens_on_the_latest_project_however_long_its_history_takes
+  thread 'with_no_question_waiting_the_window_opens_on_the_latest_project_however_long_its_history_takes' panicked at crates/deep-app/tests/notified.rs:303:5:
+  assertion `left == right` failed
+  left: Some("page/home")
+  right: Some("project/shop")
+what_you_open_before_the_hub_has_answered_opens_once_the_record_is_read
+  thread 'what_you_open_before_the_hub_has_answered_opens_once_the_record_is_read' panicked at crates/deep-app/tests/notified.rs:293:5:
+  assertion `left == right` failed
+  left: ["page/needs-you", "page/home", "page/home"]
+  right: ["ask/01MCBW7YZCGYM6Y0BNSJM4QHVA", "session/S", "ask/01MCBW7YZCGYM6Y0BNSJM4QHVC"]
+a_question_you_picked_is_let_go_once_you_go_back_or_open_a_new_window
+  thread 'a_question_you_picked_is_let_go_once_you_go_back_or_open_a_new_window' panicked at crates/deep-app/tests/notified.rs:324:5:
+  assertion `left == right` failed
+  left: [Some("ask/01MCBW7YZCGYM6Y0BNSJM4QHVC"), Some("ask/01MCBW7YZCGYM6Y0BNSJM4QHVC")]
+  right: [Some("ask/01MCBW7YZCGYM6Y0BNSJM4QHVA"), Some("page/rules")]
+a_question_you_ask_for_takes_the_place_of_the_list_in_a_narrow_window
+  thread 'a_question_you_ask_for_takes_the_place_of_the_list_in_a_narrow_window' panicked at crates/deep-app/tests/notified.rs:346:5:
+  assertion `left == right` failed
+  left: [None, None]
+  right: [Some("ask/01MCBW7YZCGYM6Y0BNSJM4QHVC"), Some("ask/01MCBW7YZCGYM6Y0BNSJM4QHVA")]
+hub_down::tests::a_restart_sets_the_hub_up_again_only_where_setup_had_finished_or_stopped
+  thread 'hub_down::tests::a_restart_sets_the_hub_up_again_only_where_setup_had_finished_or_stopped' panicked at crates/deep-app/src/hub_down.rs:568:9:
+  assertion `left == right` failed
+  left: ([false, true, false], [true, false])
+  right: ([false, true, false], [true, true])
+words::tests::words_given_back_lose_nothing_to_a_key_still_held_and_take_the_next_key_at_their_end
+  thread 'words::tests::words_given_back_lose_nothing_to_a_key_still_held_and_take_the_next_key_at_their_end' panicked at crates/deep-app/src/words.rs:974:13:
+  assertion `left == right` failed: backspace held
+  left: "sindex the title"
+  right: "index the titles"
+needs_you_picked_before_the_hub_answers_opens_the_question_that_is_first_by_then
+  thread 'needs_you_picked_before_the_hub_answers_opens_the_question_that_is_first_by_then' panicked at crates/deep-replica/tests/box_and_menus.rs:506:5:
+  assertion `left == right` failed
+  left: "ask/01MCBW7YZCGYM6Y0BNSJM4QHVB"
+  right: "ask/01MCBW7ZYMG3TCX2E2GEC5NJ2G"
+# The app's that pass there, since an earlier fix covers them: on this change before the first 14 fixes.
+the_menu_bars_count_opens_the_closed_window_on_a_question_you_put_off
+  thread 'the_menu_bars_count_opens_the_closed_window_on_a_question_you_put_off' panicked at crates/deep-app/tests/notified.rs:207:5:
+  assertion `left == right` failed
+  left: Some("project/none")
+  right: Some("ask/01MCBW7YZCGYM6Y0BNSJM4QHVD")
+a_click_on_a_questions_notification_opens_the_closed_window_on_that_question
+  thread 'a_click_on_a_questions_notification_opens_the_closed_window_on_that_question' panicked at crates/deep-app/tests/notified.rs:199:5:
+  assertion `left == right` failed
+  left: Some("ask/01MCBW7YZCGYM6Y0BNSJM4QHVB")
+  right: Some("ask/01MCBW7YZCGYM6Y0BNSJM4QHVC")
+needs_you_opens_the_first_question_however_early_you_ask_for_it
+  thread 'needs_you_opens_the_first_question_however_early_you_ask_for_it' panicked at crates/deep-app/tests/notified.rs:257:5:
+  assertion `left == right` failed
+  left: [Some("page/needs-you"), Some("ask/01MCBW7YZCGYM6Y0BNSJM4QHVA")]
+  right: [Some("ask/01MCBW7YZCGYM6Y0BNSJM4QHVA"), Some("ask/01MCBW7YZCGYM6Y0BNSJM4QHVA")]
+a_question_you_open_while_the_history_is_read_wins_over_the_first_one
+  thread 'a_question_you_open_while_the_history_is_read_wins_over_the_first_one' panicked at crates/deep-app/tests/notified.rs:242:5:
+  assertion `left == right` failed
+  left: [Some("ask/01MCBW7YZCGYM6Y0BNSJM4QHVA"), Some("ask/01MCBW7YZCGYM6Y0BNSJM4QHVA")]
+  right: [Some("ask/01MCBW7YZCGYM6Y0BNSJM4QHVC"), Some("ask/01MCBW7YZCGYM6Y0BNSJM4QHVC")]
+needs_you_in_the_command_list_opens_a_question_while_its_list_has_its_own_window
+  thread 'needs_you_in_the_command_list_opens_a_question_while_its_list_has_its_own_window' panicked at crates/deep-replica/tests/box_and_menus.rs:518:5:
+  assertion `left == right` failed
+  left: "page/rules"
+  right: "ask/01PWASK0000000000000000042"
+a_restart_whose_setup_stops_says_why_and_sets_up_again_when_pressed_again
+  thread 'a_restart_whose_setup_stops_says_why_and_sets_up_again_when_pressed_again' panicked at crates/deep-replica/tests/box_and_menus.rs:371:9:
+  "The restart didn't bring the hub back within 10 s: The hub's login service isn't loaded."
+one_setup_runs_at_a_time_whichever_button_started_it
+  thread 'one_setup_runs_at_a_time_whichever_button_started_it' panicked at crates/deep-replica/tests/box_and_menus.rs:392:5:
+  assertion `left == right` failed
+  left: (true, 2)
+  right: (false, 2)
+# Found by running them, each on this change with that one fault still in it: an agent's facts read for every row, and two claims made in one millisecond.
+status-rows > a session more in a worktree the record holds adds no read to deep status, and every row says what its own read says
+  AssertionError: the reads for 40 sessions, against those for 4 in the same two worktrees: expected { queries: 33, folders: 8 } to deeply equal { queries: 33, folders: 9 }
+late-failures > a failing check two requests share is told for the older one once nothing more is sent back for the newer one
+  TypeError: actual value must be number or bigint, received "undefined"
+late-failures > a check that starts to fail two requests is told, though nothing more is sent back for the newer of them
+  TypeError: actual value must be number or bigint, received "undefined"
+late-failures > a slow check that fails two requests after the stop wakes the session, though nothing more is sent back for the newer of them
+  TypeError: actual value must be number or bigint, received "undefined"
+# What passes on both is shown on broken copies: this change with one thing put wrong, named first.
+a read's time is taken at its end: work-settles > an attempt that opens its pull request and closes while the pull requests are being read is no crash
+  AssertionError: expected [ { issue: 7, attempt: 1, …(2) } ] to deeply equal []
+a deleted branch is asked for its date: work-settles > an attempt that deleted its branch after a merge of it on the forge holds up no other issue of its run
+  AssertionError: expected [ { issue: 7, attempt: 1, …(2) } ] to match object [ { issue: 7, attempt: 1 }, …(1) ]
+any setup adds DeepBuild to Codex again: agent-after-setup > an agent installed after setup > stays out once you took DeepBuild out of it, whatever runs setup for you, until you run setup in a terminal or undo it all
+  AssertionError: expected '' to contain 'you took DeepBuild out of it'
+set up starts beside a restart: one_setup_runs_at_a_time_whichever_button_started_it
+  thread 'one_setup_runs_at_a_time_whichever_button_started_it' panicked at crates/deep-replica/tests/box_and_menus.rs:392:5:
+  assertion `left == right` failed
+  left: (false, 3)
+  right: (false, 2)
+restart is offered beside a setup: one_setup_runs_at_a_time_whichever_button_started_it
+  thread 'one_setup_runs_at_a_time_whichever_button_started_it' panicked at crates/deep-replica/tests/box_and_menus.rs:392:5:
+  assertion `left == right` failed
+  left: (true, 2)
+  right: (false, 2)
+link leaves the window closed: a_link_opens_the_closed_window_on_its_page
+  thread 'a_link_opens_the_closed_window_on_its_page' panicked at crates/deep-app/tests/notified.rs:215:5:
+  assertion `left == right` failed
+  left: None
+  right: Some("ask/01MCBW7YZCGYM6Y0BNSJM4QHVC")
+nothing waits for the record: a_link_that_starts_the_app_opens_its_page_once_the_record_is_read
+  thread 'a_link_that_starts_the_app_opens_its_page_once_the_record_is_read' panicked at crates/deep-app/tests/notified.rs:229:5:
+  assertion `left == right` failed
+  left: Some("page/home")
+  right: Some("ask/01MCBW7YZCGYM6Y0BNSJM4QHVC")
+every page waits for the record: a_link_to_a_page_opens_it_with_nothing_read_yet
+  thread 'a_link_to_a_page_opens_it_with_nothing_read_yet' panicked at crates/deep-app/tests/notified.rs:268:5:
+  assertion `left == right` failed
+  left: Some("page/home")
+  right: Some("page/rules")
+# A fault of main's that 2652 AC1 found once its copy asked the right process: a check's output stayed in the hub. The new test, on main's code.
+regressions > a run keeps nothing it was given secret, takes none of what makes it hermetic from its check, and leaves nothing running > what a check printed leaves memory once the check is over
+  AssertionError: the output is let go: expected false to be true // Object.is equality
+# The suite's own reading of five checks that print 8 MB each, on main at f84b4abd4a, and then here.
+AC1 the hub's retained heap after each command check that printed 8 MB, against its value before it: 7.92 MB, 7.91 MB, 7.94 MB, 7.91 MB, 7.89 MB; median 7.91 MB
+AC1 the hub's retained heap after each command check that printed 8 MB, against its value before it: 75.1 KB, 70.4 KB, 98.0 KB, 63.4 KB, 46.4 KB; median 70.4 KB
+# Added with the blind redrafts, on the evening of December 23. The code each ran on is this change at 2ba7b8bb44, where these parts are main's.
+# An offer that names its step in other words was answered "proceed".
+questions-sorted > an offer that needs the person is not sent on when it names its step in other words (its name then)
+  Want me to land it on main?                              AssertionError: expected [ { …(2) } ] to deeply equal []
+  Want me to put this up for review on GitHub?             AssertionError: expected [ { …(2) } ] to deeply equal []
+  Want me to trigger the nightly run on GitHub Actions?    AssertionError: expected [ { …(2) } ] to deeply equal []
+  Want me to put this on GitHub?                           AssertionError: expected [ { …(2) } ] to deeply equal []
+  Want me to check this in?                                AssertionError: expected [ { …(2) } ] to deeply equal []
+  Want me to kick off the nightly job on CI?               AssertionError: expected [ { …(2) } ] to deeply equal []
+  Want me to save this as a new revision on the branch?    AssertionError: expected [ { …(2) } ] to deeply equal []
+# An offer to dispatch, deploy, publish or delete was told to run the call itself, "it is held there". Both blind drafts for 84 failed on it, and then this test did.
+84-redraft-1223-a, 84-redraft-1223-b > #84.995fe88a an offer to commit when your rules reserve commits, push, open or merge a PR, or dispatch a workflow is never answered "proceed"
+  "Want me to dispatch the release workflow?" got "PASS 1/1 … DeepBuild: run the call itself for \"Want me to dispatch the release workflow?\": it is held there until the person says yes to it."
+questions-sorted > an offer that needs the person waits for their answer, however it names its step
+  Want me to trigger the nightly run on GitHub Actions?    AssertionError: the agent is not sent on: expected [ Array(1) ] to deeply equal []
+  Want me to kick off the nightly job on CI?               AssertionError: the agent is not sent on: expected [ Array(1) ] to deeply equal []
+  Want me to dispatch the release workflow?                AssertionError: the agent is not sent on: expected [ Array(1) ] to deeply equal []
+  Want me to publish the package?                          AssertionError: the agent is not sent on: expected [ Array(1) ] to deeply equal []
+  Want me to delete the old fixtures folder?               AssertionError: the agent is not sent on: expected [ Array(1) ] to deeply equal []
+# So was an offer to commit where "Never commit unless I ask" stood in a rule file the sorter didn't read.
+questions-sorted > an offer to commit waits for the person when <file> reserves commits
+  .claude/rules/git.md                                     AssertionError: expected [ { …(2) } ] to deeply equal []
+  .cursor/rules/git.mdc                                    AssertionError: expected [ { …(2) } ] to deeply equal []
+  .github/copilot-instructions.md                          AssertionError: expected [ { …(2) } ] to deeply equal []
+  .github/instructions/git.instructions.md                 AssertionError: expected [ { …(2) } ] to deeply equal []
+# The pictures of those questions showed one more: the card for an offer to publish said "Dispatch it", and gave "what the offered step touches" as its change.
+questions-sorted > the card for an offer to publish answers in words that fit it, and names no change it cannot know
+  AssertionError: expected [ 'Dispatch it', 'Hold the dispatch' ] to deeply equal [ 'Go ahead', 'Hold it' ]
+# My own list of other words went too far: three offers that main answers by itself would have asked the person.
+questions-sorted > an offer that starts nothing elsewhere asks nobody, though its words are near one that does
+  Want me to kick off the full test suite?                 AssertionError: expected [] to deeply equal [ { …(2) } ]
+  Want me to add a trigger that sets updated_at?           AssertionError: expected [] to deeply equal [ { …(2) } ]
+  Want me to pin the GitHub Actions versions?              AssertionError: expected [] to deeply equal [ { …(2) } ]
+# A tool server that ends right away was waited for, 10 seconds. Running every test file again at the usual limit showed it.
+mods > a plugin's own server is listed beside the built-in plugins, so a change to its tools can be held
+  Error: Test timed out in 5000ms.
+mcp-servers-end > reads a server that ends before it lists its tools as unread at once, and says how it ended
+  Error: Test timed out in 5000ms.
+  and with a longer limit, AssertionError: expected [ 'no tool list within 10 s' ] to deeply equal [ Array(1) ]
+# The picture of those questions showed another, in the app: two offers open at once kept the closing mark of a quote whose start was cut. The function and its test ran apart from the app, on main's text of it.
+list > each_asks_topic_is_its_question_after_the_words_another_ask_starts_with_too
+  assertion `left == right` failed
+    left: [Some("publish it?\""), Some("call it \"cart\"?\""), Some("\"May I push this?\""), Some("cart\" to Basket?"), Some("till\" to Basket?")]
+   right: [Some("publish it?"), Some("call it \"cart\"?"), Some("\"May I push this?\""), Some("cart\" to Basket?"), Some("till\" to Basket?")]
+# The memory test again, on a first fix that let go of the run's process and not of the timer that closes its pipes a second later.
+regressions > what a check printed leaves memory once the check is over
+  AssertionError: the output is let go: expected false to be true // Object.is equality
+# What a failed check printed is now cut in memory, so what a directive hid is read before the cut. On a copy that doesn't:
+gate-runner > a check that fails with two silencing directives taken out names what each hid, though the run names the second file past what is shown
+  -       "src/a.js: 1:1 error no-undef 1:1 error no-undef 1:1 error no-undef …
+  +       "the command exited 1",
+# What each of five checks leaves on the hub's heap, on all its threads, after full collections and on a hub that has run 70 others first.
+main at 0f880034dd
+  prints nothing, passes: 3.2 KB, 5.9 KB, 2.6 KB, 1.9 KB, 1.2 KB
+  prints 8 MB, passes: 8001.8 KB, 8003.0 KB, 8002.4 KB, 8001.4 KB, 8003.1 KB
+  prints 8 MB, fails: 16002.5 KB, 16001.8 KB, 16004.3 KB, 16003.0 KB, 16002.8 KB
+here
+  prints nothing, passes: 1.6 KB, 4.4 KB, -1.4 KB, -1.3 KB, 0.5 KB
+  prints 8 MB, passes: 2.2 KB, 0.5 KB, 1.0 KB, 1.7 KB, 3.6 KB
+  prints 8 MB, fails: 2.7 KB, 2.6 KB, 1.1 KB, 3.7 KB, 3.5 KB
+# What the hub's threads hold after 24 checks in a row that print 8 MB each and pass, in MB, starting with its value before the first.
+main at 0f880034dd
+  63.1 71.2 79.4 87.4 95.5 103.6 111.7 119.8 127.9 135.9 144.0 152.0 160.1 168.1 176.2 184.2 192.3 200.3 208.4 216.4 224.5 232.5 240.5 248.6 256.6
+here
+  63.0 63.2 63.3 63.3 63.3 63.4 63.4 63.4 63.5 63.5 63.5 63.5 63.6 63.6 63.6 63.6 63.6 63.6 63.6 63.6 63.6 63.6 63.6 63.6 63.6

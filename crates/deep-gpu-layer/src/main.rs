@@ -21,7 +21,6 @@ mod allocations;
 mod axes;
 mod backend_name;
 mod bad_input;
-mod blur;
 mod budget;
 mod buffer_call;
 mod bump_unbounded;
@@ -71,8 +70,10 @@ mod look_ops;
 mod marks2d;
 mod marks2d_call;
 mod material_at;
+mod medium;
 mod merge;
 mod mesh_probe;
+mod moments;
 mod op_arrays;
 mod op_transition;
 mod opframe;
@@ -1185,6 +1186,7 @@ impl Planted {
                         .chain(deep_canvas_scene3d::icons::PLANTED)
                         .chain(worker::PLANTED)
                         .chain(effects::PLANTED)
+                        .chain(deep_canvas_effects::check::FLATTENING_PLANTED)
                         .chain(deep_canvas_scene3d::bake::PLANTED)
                         .chain(emission::PLANTED)
                         .chain(session3::PLANTED)
@@ -1234,6 +1236,7 @@ pub struct App {
     /// #458: the adapter the full lane's configuration names, which only the planted lane reads.
     pub lane_adapter: Option<full_lane::Adapter>,
     pub memo: Arc<deep_canvas_scene3d::memo::Memo>,
+    given_light: Option<Vec<[f32; 4]>>,
 }
 
 impl App {
@@ -1474,6 +1477,7 @@ fn main() {
         rectangle: None,
         lane_adapter: None,
         memo: Arc::default(),
+        given_light: None,
     };
     serve(|out, call| app.call(out, call));
 }

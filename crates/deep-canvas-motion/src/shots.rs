@@ -1343,7 +1343,7 @@ impl Plan {
             indexed: None,
             keyed: &keyed,
         };
-        let eye = self.shown(cam, t, &at).pose.position;
+        let eye = self.shown(cam, program.shot_position(t), &at).pose.position;
         let secs = if reduced {
             program.motion.transport.start
         } else {
@@ -1378,7 +1378,9 @@ pub fn spans(doc: &Value) -> Option<Vec<(i64, i64)>> {
     )
 }
 
-pub use pose_fields::{posed, posed_at, posed_in, posed_with};
+pub use pose_fields::{
+    camera_at, moves_camera, pose_camera, posed, posed_at, posed_in, posed_with, release_camera,
+};
 
 #[cfg(test)]
 mod tests {

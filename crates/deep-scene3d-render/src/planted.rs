@@ -1,8 +1,8 @@
 //! Wrong-program switches used only by the proof binary. Public entry remains the crate root.
 
 use crate::{
-    ao, captures, cull, dof, fill, flare, local, local_tone, mirror, motion, shafts, surface,
-    volumes, water,
+    ao, captures, cull, dof, fill, flare, held_items, local, local_tone, mirror, motion, shafts,
+    surface, volumes, water,
 };
 use deep_gpu::counted::CountedView as _;
 
@@ -30,6 +30,12 @@ pub struct Planted {
     pub hair_over_base: bool,
     pub slabs_unattenuated: bool,
     pub slabs_clear: bool,
+    pub brush_reads_round: bool,
+    pub emission_outside_coat: bool,
+    pub emission_under_full_coat: bool,
+    pub emission_dimmed_without_coat: bool,
+    pub emission_target_undimmed: bool,
+    pub final_emission_outside_coat: bool,
     pub spread_64: bool,
     /// #458: the core velocity target leaves out an instancer's elements.
     pub instanced_skips_velocity: bool,
@@ -45,6 +51,7 @@ pub struct Planted {
     pub absolute_positions: bool,
     /// #431: a material operator's `sample_grad` takes implicit derivatives.
     pub sample_grad_implicit: bool,
+    pub flattening: deep_canvas_effects::check::Flattening,
     pub cull_ignores_offset_max: bool,
     pub ids_without_offset: bool,
     /// #431: the opaque scene's copy is taken after the see-through parts draw.
@@ -180,6 +187,7 @@ pub struct Planted {
     pub occlusion_from_slope: bool,
     /// #290: the hidden view's wrong programs.
     pub hidden: crate::hidden::Planted,
+    pub held: held_items::Planted,
     /// #3016: the mirror's view compiles its own pipelines, listed in a log of its own, as each
     /// renderer did before a scene's views shared them.
     pub mirror_compiles_own: bool,

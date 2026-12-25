@@ -47,8 +47,15 @@ impl Reader {
         }
         let inputs = m.get("inputs").and_then(Value::as_object);
         for (id, i) in inputs.into_iter().flatten() {
-            if i.get("kind").is_some_and(|k| k == "thrust") {
-                let what = format!("{id} is a thrust, which a 2D world never runs: it pushes a body along its own 3D axes");
+            let why = match i.get("kind").and_then(Value::as_str) {
+                Some("thrust") => Some("it pushes a body along its own 3D axes"),
+                Some("lift") => Some("it holds up a character body, which a 2D world never holds"),
+                _ => None,
+            };
+            if let Some(why) = why {
+                let kind = &i["kind"];
+                let kind = kind.as_str().unwrap_or_default();
+                let what = format!("{id} is a {kind}, which a 2D world never runs: {why}");
                 let targets = i.get("targets").unwrap_or(&Value::Null);
                 self.refuse(
                     "physics.unsupported",
@@ -56,6 +63,15 @@ impl Reader {
                     targets,
                     what,
                 );
+            }
+        }
+        let forces = m.get("forces").and_then(Value::as_object);
+        for (id, f) in forces.into_iter().flatten() {
+            let kind = f.get("kind").unwrap_or(&Value::Null);
+            if kind == "wing" || kind.get("wing").is_some() {
+                let what = format!("{id} is a wing, which a 2D world never runs: its lift acts square to the air across a span the world's plane has no room for");
+                let at = format!("forces/{id}/kind");
+                self.refuse("physics.unsupported", at, kind, what);
             }
         }
         if let Some(v) = m.get("mode").filter(|v| *v == "kinematic") {

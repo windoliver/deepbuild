@@ -27,6 +27,9 @@ use deep_logic::world::{track_of, Entry, Record, World};
 use deep_physics_rapier::runner::Run;
 use serde_json::{json, Map, Value};
 
+#[cfg(target_arch = "wasm32")]
+mod camera;
+
 /// Flicks in a second.
 pub const FLICKS: i64 = deep_canvas::camera::FLICKS_PER_SECOND;
 
@@ -70,6 +73,8 @@ pub struct Played {
     doc: Value,
     /// The form's motion program, which a readout's values are evaluated by at the shown time.
     motion: Option<Program>,
+    #[cfg(feature = "full")]
+    sized: deep_play::scene::SizedProgram,
     /// Whether the form has anything a readout says (an item's template or a figure's card), so a
     /// frame of a piece with none evaluates nothing for its readouts.
     reads_out: bool,
@@ -128,7 +133,16 @@ pub struct CopyFrame {
     pub rollbacks: usize,
 }
 
-const UNREAD: [&str; 1] = ["scene3d.lights"];
+const UNREAD: [&str; 8] = [
+    "scene3d.lights",
+    "scene3d.built",
+    "scene3d.livebuilt",
+    "scene3d.marked",
+    "scene3d.shaded",
+    "scene3d.stack",
+    "building.built",
+    "building.shaded",
+];
 
 fn refusal(what: impl Into<String>) -> String {
     what.into()
@@ -182,6 +196,8 @@ impl Played {
             sched,
             session,
             motion,
+            #[cfg(feature = "full")]
+            sized: Default::default(),
             reads_out,
             doc: form,
             track: track.to_vec(),
@@ -351,7 +367,22 @@ impl Played {
         {
             return std::borrow::Cow::Borrowed(&self.doc);
         }
-        std::borrow::Cow::Owned(variants::applied(&self.doc, &picked))
+        variants::applied(&self.doc, &picked)
+    }
+
+    fn hold(&mut self, doc: Value) {
+        self.doc = doc;
+        #[cfg(feature = "full")]
+        {
+            self.sized = Default::default();
+        }
+    }
+
+    #[cfg(feature = "full")]
+    pub(crate) fn program_at(&self, doc: &Value, px: [u16; 2]) -> Option<std::sync::Arc<Program>> {
+        std::ptr::eq(doc, &self.doc)
+            .then(|| self.sized.of(doc, px))
+            .flatten()
     }
 
     #[cfg(feature = "full")]
@@ -401,7 +432,7 @@ impl Played {
     pub fn frame(&mut self, t: i64) {
         if let Some(baked) = self.baked.take() {
             self.session.load(&mut self.sched, &baked);
-            self.doc = baked;
+            self.hold(baked);
             self.copy_shown = None;
             self.replay_shown = None;
             self.t = -1;
@@ -470,7 +501,7 @@ impl Played {
         form["items"] = Value::Object(drawn.collect());
         self.session.load(&mut self.sched, &form);
         form["items"] = items;
-        self.doc = form;
+        self.hold(form);
         self.baked = Some(baked);
     }
 
@@ -1132,8 +1163,12 @@ fn logic(
         Ok(None) => return Ok(none),
         Err(i) => return Err(refusal(format!("{}: {}", i.code, i.to_json()))),
     };
-    let rows = deep_logic::track::rows_read_by_logic(form);
-    let entries: Vec<Entry> = track.iter().chain(&rows).filter_map(Entry::parse).collect();
+    let read = deep_logic::track::entries_read_by_logic(form);
+    let entries = track
+        .iter()
+        .chain(&read)
+        .filter_map(deep_logic::track::entries);
+    let entries: Vec<Entry> = entries.flatten().collect();
     let len = piece.items.first().map_or(FLICKS / 60, |i| i.step).max(1);
     steps.extend(piece.items.iter().map(|i| i.step));
     let count = (span + len - 1) / len;
@@ -1306,6 +1341,59 @@ pub(crate) mod tests {
             !ran.keys().any(|op| op.ends_with("lights")),
             "the light policy ran: {ran:?}"
         );
+    }
+
+    #[cfg(feature = "full")]
+    fn growing_box() -> Played {
+        let sealed: &'static Sealed =
+            // fixed: a test build's sealed module set for this test, made once
+            Box::leak(Box::new(crate::seal::sealed().expect("the sealed set")));
+        let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
+        let clean = deep_canvas_marks::look::shipped("clean").expect("the clean look");
+        let look = deep_canvas_marks::look::resolve(&clean, &bundled).expect("it resolves");
+        let doc = json!({"format": 1, "profile": "scene", "title": "Box", "size": [64, 36],
+            "camera": "cam", "transport": {"span": "2s"},
+            "layers": {"main": {"writer": "author", "title": "Main", "order": "a0"}},
+            "items": {
+                "cam": {"id": "cam", "kind": "camera@1", "layer": "main", "order": "a0", "params": {
+                    "projection": "perspective", "position": [0, 0, 8], "target": [0, 0, 0], "fov": 40}},
+                "box": {"id": "box", "kind": "mark.box@1", "layer": "main", "order": "a1",
+                    "at": {"pos": [0, 0, 0]}, "params": {"size": [1, 1, 1], "paint": {"fill": {"role": "ink"}}}}},
+            "channels": {"grow": {"type": "f32", "target": "items/box/params/size/0", "keys": {
+                "a": {"t": "0s", "value": 1}, "b": {"t": "2s", "value": 2}}}}});
+        Played::new(sealed, &doc, &[], &|_| None, look).expect("plays")
+    }
+
+    #[cfg(feature = "full")]
+    #[test]
+    fn a_frame_builds_no_mesh_which_the_player_never_draws() {
+        let mut played = growing_box();
+        played.frame(FLICKS);
+        let ran = played.session.ran_by_operator(&played.sched);
+        assert!(!ran.is_empty(), "the frame's own operators ran");
+        assert!(
+            !(ran.keys()).any(|op| ["build", "mark", "shade"].iter().any(|b| op.ends_with(b))),
+            "a mesh was built: {ran:?}"
+        );
+    }
+
+    #[cfg(feature = "full")]
+    #[test]
+    fn a_live_frame_draws_with_its_own_documents_program() {
+        let mut played = growing_box();
+        let program = |p: &Played| p.program_at(p.document(), [64, 36]).expect("it compiles");
+        let first = program(&played);
+        assert!(std::sync::Arc::ptr_eq(&first, &program(&played)));
+        let shown = CopyFrame {
+            game: [1; 16],
+            t: 0,
+            rollbacks: 0,
+        };
+        let column = json!({"type": "i32", "count": 1, "every": 1, "steps": []});
+        played.frame_copy(shown, &|| {
+            Some(Map::from_iter([("a.b".to_string(), column.clone())]))
+        });
+        assert!(!std::sync::Arc::ptr_eq(&first, &program(&played)));
     }
 
     fn probe_a_second_after_a_ball_dropped_from(height: f64) -> Value {
