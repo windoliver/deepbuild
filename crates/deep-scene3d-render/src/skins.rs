@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use deep_canvas_scene3d::scene::{Scene, Shape, Solid};
+use deep_canvas_scene3d::scene::{Camera, Layer3, Scene, Shape, Solid};
 use deep_gpu::degradations::Pipelined as _;
 use deep_gpu::device::Device;
 use deep_gpu::stamps::Stamps;
@@ -138,6 +138,8 @@ pub(crate) fn stamped(s: &Option<Stamp>) -> Option<wgpu::ComputePassTimestampWri
         end_of_pass_write_index: Some(*i + 1),
     })
 }
+
+pub(crate) type Drawn<'a> = (&'a Camera, &'a Layer3);
 
 pub(crate) fn full(s: &Solid) -> Shape {
     s.skin.as_ref().map_or(s.shape, |k| k.shape)
@@ -291,7 +293,7 @@ impl Skins {
         );
     }
 
-    pub fn preskin(&mut self, device: &Device, scene: &Scene) {
+    fn preskin(&mut self, device: &Device, layers: &[Drawn]) {
         self.rows.clear();
         self.steps_rows.clear();
         self.raised.clear();
@@ -303,7 +305,7 @@ impl Skins {
             return;
         };
         let mut skinning = Vec::new();
-        for s in scene.layers.iter().flat_map(|l| &l.solids) {
+        for s in layers.iter().flat_map(|(_, l)| &l.solids) {
             let (Some(skin), Some(skinner)) = (&s.skin, self.skinners.get_mut(&full(s))) else {
                 continue;
             };
@@ -477,17 +479,20 @@ impl crate::Renderer {
         self.skins.timed = self.profiler.is_some();
         self.skins.planted = self.planted.skins;
         let previous = self.planted.skins.previous_pose;
+        let layers: Vec<Drawn> = (scene.layers.iter().map(|l| (&scene.camera, l)))
+            .chain(self.in_hand.seen.iter().map(|s| (&s.camera, &s.layer)))
+            .collect();
         if previous {
             let (grooms, skinners) = (&mut self.skins.grooms, &self.skins.skinners);
             grooms.stamp = self.skins.stamps[1].take();
-            grooms.pose(device, scene, &self.meshes, skinners);
+            grooms.pose(device, &layers, &self.meshes, skinners);
         }
-        self.skins.preskin(device, scene);
+        self.skins.preskin(device, &layers);
         self.skins.grooms.planted = self.planted.skins.skin_roots;
         if !previous {
             let (grooms, skinners) = (&mut self.skins.grooms, &self.skins.skinners);
             grooms.stamp = self.skins.stamps[1].take();
-            grooms.pose(device, scene, &self.meshes, skinners);
+            grooms.pose(device, &layers, &self.meshes, skinners);
         }
 
         self.counts.skinning.clone_from(&self.skins.rows);
