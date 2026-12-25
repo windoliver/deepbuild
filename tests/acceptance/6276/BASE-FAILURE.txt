@@ -1,13 +1,15 @@
 Base: be0e43ff02 (main with #6295), December 22, 2026, arm64 Mac.
 
-The suite itself was not run at the base: INCONCLUSIVE, no grant.
-  sh scripts/lease sh <build deep-physics, deep-logic and deep-drive>          (10:19 to 10:34)
-  INCONCLUSIVE no grant: no build grant came within 15 min
-  node scripts/throttle.mjs test --wait 9 -- ... vitest run --root tests/acceptance/6276 ...   (10:33 to 10:42)
-  INCONCLUSIVE no grant: no test grant came within 9 min
+Result at the base: FAIL, 4 of 7. No grant came on December 22, so the suite was run on December 24, 2026 at 19:19 PST on main's
+fa2746682c with this folder added (macOS 27.2 arm64, Node v26.14.0, load 35).
+  ac1-tyres.test.ts: the first test fails, expected [ 'deep-train@1.0.0' ] to deeply equal [ 'deep-train@1.1.0' ]. The twin, the tool
+  as it was at be0e43ff02, is refused with unknown_field at the car's tyre, and that test passes.
+  ac2-behind.test.ts: all three fail. There is no crates/deep-train/built.json, and the lint lane's list holds no scripts/train-tool.mjs.
+  ac3-car-hashes.test.ts: both pass. Main rebuilt its tool on December 24 (#6318), so it knows tyres since then. At be0e43ff02 it
+  didn't, as the twin of AC1 shows.
 
-No test here has been seen to fail at its own assertion. Below is what node scripts outside vitest printed, calling this
-folder's own helpers.ts and car.ts as the tests do.
+Below is what node scripts outside vitest printed at be0e43ff02 on December 22, calling this folder's own helpers.ts and car.ts as the
+tests do.
 
 AC1 #6276.ae007a59  the base's tool, its five files taken from git into a folder of their own, on the test's own piece:
   refused, unknown_field, path bodies/car/vehicle/wheels/fl/tyre: "bodies/car/vehicle/wheels/fl/tyre is not a field
