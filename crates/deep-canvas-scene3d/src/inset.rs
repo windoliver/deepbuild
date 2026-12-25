@@ -518,6 +518,18 @@ fn window_of(parent: Solid, id: &str, at: Affine3, size: [f64; 2]) -> Solid {
     window
 }
 
+pub(crate) fn hold<'a>(
+    views: &mut [View],
+    get: impl Fn(&str) -> Option<&'a Value>,
+    held: &[crate::held::Held],
+) {
+    for v in views.iter_mut().filter(|v| v.eye.is_none()) {
+        let by = get(&v.id).and_then(|i| i.pointer("/params/view/camera")?.as_str());
+        let of = held.iter().filter(|h| Some(h.lens.camera.as_str()) == by);
+        v.held = of.map(|h| h.keeping(v.keep.as_ref())).collect();
+    }
+}
+
 pub fn face_picture(
     parent: &Solid,
     id: &str,
@@ -713,6 +725,7 @@ pub(crate) fn evaluate(
                             by,
                             plane: (n, dot(n, o)),
                         }),
+                        held: Vec::new(),
                     });
                 } else {
                     let cam = if eye {
@@ -738,6 +751,7 @@ pub(crate) fn evaluate(
                         size: texels,
                         keep,
                         eye: None,
+                        held: Vec::new(),
                     });
                 }
             }
