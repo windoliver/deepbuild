@@ -861,14 +861,14 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, global_sample: u32, next_c
             var fog: FogHit;
             if USES_MEDIA {
                 let back = select(0.0, before_near(ray), depth == 0u);
-                fog = fog_collide(ray.o - ray.d * back, ray.d, t + back, mix32(mix32(mix32(pseed, sample), depth), 0x766f6cu), fogs_met(depth));
+                fog = fog_collide(ray.o - ray.d * back, ray.d, t + back, mix32(mix32(mix32(pseed, sample), depth), 0x766f6cu), fogs_met(depth, scattered));
                 if fog.found {
                     t = fog.t - back;
                 }
             }
             if depth > 0u && !(looked && tinted) {
                 let seed = mix32(mix32(mix32(pseed, sample), depth), 0x6c697465u);
-                let reach = Reach(seed, depth, global_sample, arrived, select(AS_SURFACE, BLOCKS, looked), enclosed);
+                let reach = Reach(seed, depth, global_sample, arrived, select(AS_SURFACE, BLOCKS, looked), enclosed, scattered);
                 l += beta * lamps_hit(ray, prev, reach);
             }
             if any(sigma > vec3<f32>(0.0)) {
@@ -897,6 +897,10 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, global_sample: u32, next_c
                     let ul = group_pair(pseed, sample, g0 + 2u);
                     let uc = group_pair(pseed, sample, g0 + 3u);
                     let look = Look(0xffffffffu, eta_scale, false, false, at_surface(arrived, t), vec3<f32>(0.0));
+                    if as_live() {
+                        l += beta * lit_as_live(fog, ray.d, look, ul, uc, pseed, sample, depth, global_sample);
+                        break;
+                    }
                     l += beta * next_event(ph, pframe, to_local(pframe, -ray.d), fog.p, -ray.d, look, ul, uc.x, depth, global_sample);
                     let ud = group_pair(pseed, sample, g0);
                     let z = medium_turn(fog.g, ud.x);
@@ -1283,7 +1287,9 @@ fn next_event(b: Bsdf, frame: mat3x3<f32>, wo: vec3<f32>, p: vec3<f32>, ng: vec3
     }
     var tr = vec3<f32>(1.0);
     if USES_MEDIA {
-        tr = fog_transmittance(o, toward, min(dist, 1e30), mix32(mix32(bitcast<u32>(u.x), bitcast<u32>(u.y)), depth));
+        if !as_live() {
+            tr = fog_transmittance(o, toward, min(dist, 1e30), mix32(mix32(bitcast<u32>(u.x), bitcast<u32>(u.y)), depth));
+        }
     }
     var mis = 1.0;
     if !delta && !clear.tinted {

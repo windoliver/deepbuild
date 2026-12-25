@@ -13,6 +13,7 @@ struct Reach {
     arrived: Arrived,
     casters: u32,
     enclosed: bool,
+    scattered: u32,
 };
 
 struct Lamp {
@@ -108,7 +109,9 @@ fn lamp_hit(row: u32, share: f32, ray: Ray, left: Left, reach: Reach) -> vec3<f3
     }
     var l = lh.l;
     if USES_MEDIA {
-        l *= fog_transmittance(ray.o, ray.d, lh.t, reach.seed + row);
+        if fogs_met(reach.depth, reach.scattered) > 0u {
+            l *= fog_transmittance(ray.o, ray.d, lh.t, reach.seed + row);
+        }
     }
     if left.delta {
         return l;

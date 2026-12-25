@@ -92,13 +92,19 @@ fn seen(
     .map(Some)
 }
 
-fn held(params: &Value, path: &str) -> Result<Arc<Heights>, Refused> {
-    let key = params.to_string();
+fn held(
+    items: &Items<'_>,
+    plate: &str,
+    params: &Value,
+    path: &str,
+) -> Result<Arc<Heights>, Refused> {
+    let get = |id: &str| items.get(id);
+    let key = crate::road::meets::keyed(&get, plate, params);
     let mut kept = PLATES.lock().unwrap_or_else(|e| e.into_inner());
     if let Some((_, heights)) = kept.iter().find(|(k, _)| *k == key) {
         return Ok(heights.clone());
     }
-    let built = crate::terrain::build(params, false).map_err(|_| Refused {
+    let built = crate::terrain::of_item(&get, plate, params, None).map_err(|_| Refused {
         code: "ref_unresolved",
         path: format!("{path}/placement/plate/plate"),
     })?;
@@ -141,7 +147,7 @@ impl Ground {
                 exaggerate,
             } => {
                 let params = items.get(plate).and_then(|p| p.get("params"));
-                let heights = held(params.unwrap_or(&Value::Null), &path)?;
+                let heights = held(items, plate, params.unwrap_or(&Value::Null), &path)?;
                 model = world(items, plate);
                 let flat = Projection::named(&p.name, p.center, p.parallels, *scale);
                 (Lift::Plate(heights, *exaggerate), flat)

@@ -81,6 +81,7 @@ pub mod reading;
 mod recess;
 mod refresh;
 pub mod rest;
+pub mod road;
 pub mod rounding;
 pub mod samples;
 pub mod scene;
@@ -119,7 +120,14 @@ pub mod water;
 
 /// The wrong programs #420's, #441's and #440's criteria plant in scene3d's and the building
 /// module's operators, each reachable only through a proof surface's `planted`.
-pub const PLANTED: [&str; 102] = [
+pub const PLANTED: [&str; 109] = [
+    road::PLANTED[0],
+    road::PLANTED[1],
+    road::PLANTED[2],
+    road::PLANTED[3],
+    road::PLANTED[4],
+    road::PLANTED[5],
+    road::PLANTED[6],
     logic_mesh::REGISTERS_COLLIDER,
     build::KEEPS_MESH_BY_POSITIONS,
     build::SWEEP_KEYED_BY_CURVE_ID,
