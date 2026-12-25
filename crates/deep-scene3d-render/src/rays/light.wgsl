@@ -218,15 +218,18 @@ fn cosine_along(n: vec3<f32>, u: vec2<f32>) -> vec3<f32> {
 
 fn light_along(origin: vec3<f32>, dir: vec3<f32>, index: u32, first: Arrived, bounces: u32, through_grid: bool) -> vec3<f32> {
     var legs: array<Leg, 2>;
-    var leg = Leg(closest(origin, dir, first), dir, first);
+    var from_at = origin;
+    var along = dir;
+    var came = first;
     var n = 0u;
     var h = hit_h;
     var k = index;
     var light = vec3<f32>(0.0);
     var met = MET_SURFACE;
     loop {
+        let leg = Leg(closest(from_at, along, came), along, came);
         if !leg.seen.hit {
-            light = leg.seen.carried * missed(leg.dir);
+            light = leg.seen.carried * missed(along);
             met = MET_SKY;
             break;
         }
@@ -240,7 +243,7 @@ fn light_along(origin: vec3<f32>, dir: vec3<f32>, index: u32, first: Arrived, bo
             break;
         }
         let at = hit_mesh(leg.seen.row, leg.seen.prim, leg.seen.bary);
-        let on = seen_side(at.normal, leg.dir);
+        let on = seen_side(at.normal, along);
         if through_grid {
             let grid = probe_grid_irradiance(at.world, on);
             if any(grid > vec3<f32>(0.0)) {
@@ -251,9 +254,9 @@ fn light_along(origin: vec3<f32>, dir: vec3<f32>, index: u32, first: Arrived, bo
         h *= LEG_STEP;
         k *= LEG_STEP;
         let next = cosine_along(on, ray_pattern(h, k, 13u + n));
-        let arrived = bounced(leg.arrived, at.world, leg.dir, next, false, footprint(leg.arrived, leg.seen.t), 1.0);
-        let lift = 1e-4 + 2e-4 * length(rays.eye.xyz - at.world) * rays.eye.w;
-        leg = Leg(closest(at.world + on * lift, next, arrived), next, arrived);
+        came = bounced(came, at.world, along, next, false, footprint(came, leg.seen.t), 1.0);
+        from_at = at.world + on * (1e-4 + 2e-4 * length(rays.eye.xyz - at.world) * rays.eye.w);
+        along = next;
     }
     while n > 0u {
         n -= 1u;
