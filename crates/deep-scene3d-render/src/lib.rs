@@ -7201,7 +7201,6 @@ pub fn crop_px(crop: [f64; 4], size: [u32; 2]) -> [u32; 4] {
     ]
 }
 
-/// [`full_pass`] inside `scissor`, px of the target.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn full_pass_in(
     encoder: &mut wgpu::CommandEncoder,
