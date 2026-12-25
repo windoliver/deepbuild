@@ -1,19 +1,20 @@
 # KISS and modularity audit, 2026-12-22
 
-Base: main at `658b8cd641`, with main at `8cc4bb8877` merged in after the work. Asked for: audit package by package,
+Base: main at `658b8cd641`, with main at `fa2746682c` merged in after the work. Asked for: audit package by package,
 apply KISS, hill-climb modularity and extensibility, reduce lines, remove unnecessary tests, no regression. Then, on
-December 22: close the gaps, and show it.
+December 22: close the gaps, and show it. And on December 24: draw documents that hold an animation layer.
 
-**The change stands at 41,878 lines of code fewer across 2,173 files**, this report left out. Main's programs and these
+**The change stands at 36,620 lines of code fewer across 2,230 files**, this report left out. Main's programs and these
 gave the same answers wherever both were asked, app walks, exports and the Linux sandbox included, but for the three
 edges under "What behaves differently". Every package, crate and test program builds. Of 1,065 test files and programs
 that touch the change, 966 pass, 73 fail in tests main's own record lists by name, 22 more fail on main too, and 4 need
 something this run lacks. None fails only here.
 
-**48 of main's bugs are fixed**, each named with its commit under "Fixed on the way".
+**87 of main's bugs are fixed**, each named with its commit under "Fixed on the way". Thirty-nine of them came with one
+last request, on December 24: drawing documents that hold an animation layer.
 
-The comparisons and tests above were made before main's sixteen newest pull requests came in. What was asked again
-since is under "Not read, not run".
+The comparisons and tests above were made before main's twenty-five newest pull requests came in. What was asked again
+since is under "Checked again, with all of main in it".
 
 A first session did most of this on December 21 and was cut off before it could report. Its work was moved onto today's
 main, read again in full against main's text, corrected, and carried further with a second pass over every area.
@@ -199,7 +200,7 @@ Fresh readers then took the fixes for cloths, sheets and bare surfaces, each rou
 - **`c83f137199`**: eight. A sheet written once after a rest was blended across a frame instead of jumping, and a
   scroll control could end a replay in one place and not in another, because the rule was written three times. One was
   a guess about programs inside an instance, and nothing shows it. Another was that a surface which only an animation
-  layer moves stood still for its sparks; main refuses such a document as a whole, and so does this. The rest are
+  layer moves stood still for its sparks; main refuses such a document as a whole, and so did this then. The rest are
   corrected (`8b1a54ab40`). It also turned out that one test of this change could not fail. It is repaired, and its
   planted mistake is caught now.
 - **`8b1a54ab40`**: four. An item that one clip only paints counted as moving where another clip moves a slot of the
@@ -208,11 +209,13 @@ Fresh readers then took the fixes for cloths, sheets and bare surfaces, each rou
   asked. All four are corrected (`fd2da83d60`).
 - **`fd2da83d60`**: that commit also let a frame pass over an animation layer, which main refuses by name, and the
   picture was wrong: what the layer moves stood still. Seven more places read only the document's own placements, so
-  the refusal is back and the code for layers is out again ("Found and not fixed", item 8). A sheet that a program
+  the refusal came back and the code for layers went out again. Layers are drawn since, in another way ("Drawing what
+  the check expanded"). A sheet that a program
   holds and rewrites once was blended across that write where its poses don't all fit; it is sharp now. In a sheet with
   so many jumps that they would take more than half of its poses, none stays sharp: that is a limit, and the poses stay
   even. All of it is in `72e4c394f7`. A last look at that commit found no fault. It found that no test held the
-  refusal, and one does now (`c88ed35e40`).
+  refusal, and one does now (`c88ed35e40`). It still holds: a frame of a document that no check has expanded names the
+  layer.
 - **The lint lane, on the last code**: it named three things of this change. The store that keeps a turbulence's paths
   asked the compiler for the size of a value, which the canvas crates don't allow, and its counter didn't state its
   limit. Both are written out now, with the same numbers, so no answer changes (`bf47e296ab`). A test that starts
@@ -224,7 +227,7 @@ Fresh readers then took the fixes for cloths, sheets and bare surfaces, each rou
 Each failed the same way on main's own text, built and asked beside this change.
 
 **Fixed here**, each in a commit of its own (the list is under "Fixed on the way"): `deep-app` on Windows; its tests
-with the `canvas-fixture` feature; twelve hub test files; the five script tests no lane ran; three more test files
+with the `canvas-fixture` feature; twelve hub test files; the five script tests no lane ran; five more test files
 whose own set-up failed; the three waits of `wait-ratchet`; the V8 flag `repo-rules` names; two of `cache-lint`'s five
 findings; the three type errors that stopped `tsc` over the whole repository; and what `canvas-closures drift` found, a
 closure for the word `key` of `sky@1.shafts.lights`. That field's form writes the word where the form language reads a
@@ -321,6 +324,53 @@ compares, printed again last by #6294.
     color and a badge in its ink have to differ by more than 24 steps in 255. Since #1593 the accent of the look they
     use is graphite, six steps from the ink, on main as here. In a scratch copy whose box has another color all three
     pass, with main's program and with this one.
+20. **What the code of December 24 was asked for the first time.** Each fails on main too, in the same words or with the
+    same numbers:
+    - `acceptance_34` of `deep-app` can't set up its own scene after the power cut: "the log should end at 898".
+    - Two timing tests of `tests/acceptance/142`, the contrast test of `1938` (`number_unsourced`), and the test of
+      `1257` that wants a switch under reduced motion to land in one frame: the camera stands 13.86 m off, not 5.20.
+    - The third criterion of `222-oracle` calls itself BLOCKED, over the control frames its own renderer drew. Two tests
+      of `464` do too: they want a second GPU.
+    - The first criterion of `538` wants three colors for ink, accent and ground. The look gives accent the ink's own.
+      The same goes for `a_tap_on_a_board_presents_a_picture_drawn_with_its_entry` of `deep-show`, whose ink text lies on
+      an accent ground, for `1938-redraft-contrast`, and for two tests of `deep-lottie` (`mapper` and `round_trip`).
+    - Four tests of `162`: its repeater, two of its warnings and its last criterion.
+    - Two tests of `543`: the edge pan carries the camera's target to 199.81 and 229.81, not to 140 and 170, and its list
+      of 13 control kinds lacks the fourteenth, `device`, which came later.
+    - Two first drafts of `504`: its board names the role `status`, which the check refuses, and its planted framer
+      passes the check it has to fail. `504-redraft-ac1` and `504-redraft-ac8` replace them, and both pass.
+    - Four first drafts of `402`: two want a serial number from a terminal popped out on the 60 Hz display, one sends a
+      bracketed paste, and one wants a red kept 0.1 from the look's fail color, where it stands 0.083 off. The first
+      three have redrafts, and those pass.
+    - A first draft of `468`, whose wire names a point the check refuses, and one of `169`, whose 24 states draw only 16
+      pictures. `468-redraft-ac3` and both redrafts of `169` pass.
+    - One test of `506`, whose card names a role the check refuses. Three of `507`: two films whose frames don't differ,
+      and a planted fault that names the ninth page, not the fourth. Three of `540`: a replay that answers BLOCKED, its
+      planted twin, and a record that a Linux machine has to write.
+    - One test of `548`: a bake holds other bytes, from byte 142 on, once the pointer has hovered over the board.
+    - Three tests of `1162`: a number without a source, a formula that the accessibility tree names by its text, and
+      pictures that only a full run of its check writes.
+    - All ten of `4217`. They start a release build of `deep-show`, which refuses to run: the kit's ledger holds an older
+      digest of `geo` (#6243).
+    - `acceptance_4234`, `4294` and two redrafts of `4235` in `deep-physics-rapier` compare recorded bytes. Both trees
+      give the same other ones. Two tests of `4363` and two of `4401` there want a release build.
+    - `a_field_no_op_sets_is_put_back_by_a_delete_and_a_create` of `deep-show` expects a repair of two steps, and both
+      programs name one, `unset`.
+    - Two programs of `5364` in `deep-logic` hold an instruction's time, as the `chains` programs above do, and
+      `frame_cost_cpu_rows` of `deep-show` a frame's: it passes about every other time, with either program.
+    - Two redrafts of `5510` want a model that a real converter made, and call themselves BLOCKED without it.
+    - Suites that hold recorded pictures, numbers or answers, where main no longer gives what was recorded: `233` (ten
+      tests), `2132` and `3612` (five each), `3529` and `3530` (three each), `3034`, `3442`, `4213` and `4215` (two each),
+      `1456-redraft-ac2-ac4`, `2140` and `5816-redraft-ac2` (one each), the list of tools in `2898`, and the channel
+      record of `2659`, which differs from main on 13 of its 65 documents.
+    - No verdict on this Mac: `1870-redraft-ac5b` was recorded on another model, `4213-redraft-ac3a` on Linux and
+      `2215-redraft-ac5` from other inputs. `2324` wants Docker. `185`, `418` and `855` build programs with planted
+      parts. `2660`, `2700` and `3524` want a built checkout of the commit they were written at. `4372` holds a scene of
+      10,000 items to times and memory that want a quiet Mac. Side by side both programs give about the same: 200 edits
+      and their undos leave 3.3 to 3.4 MiB behind on main and 3.2 to 3.8 here, against a limit of 4.
+    - Three tests of `deep-replica`: `a_notice_never_covers_the_boxs_send`, `session_readout_in_pixels` and
+      `replica_equals_live_tree`.
+    - A line in a scaled group, exported as Lottie, misses its own fidelity check, with 20.53 dB on both.
 
 ## Fixed on the way
 
@@ -462,6 +512,10 @@ Tests that failed on main through their own set-up, each asserting what it did b
   which left a hub running each time it failed (`e3fc513a10`); `typed-rules-saved`, which had three fixed waits
   (`0d213fd4f5`) and took the workspaces the hub makes for decisions of its own session (`97872b7522`); a V8 flag set
   too late in `startup-memory` (`237afd10f8`).
+- **Reading**: `lookup` opened a second evidence store beside its record's. A store keeps its index in memory, so the
+  record never saw the transcripts (`fb52ff4bd9`).
+- **CLI**: `kinds` runs in a copy of the repository without a canvas core. The copy lacked the `adapters` folder that
+  its packages read (`5c54bee759`).
 - **Scripts**: five test files in `scripts/`, where no lane looks, run in the unit lane now (`7bccb00a1b`), and a test
   fails while one lies there (`be5c31acbc`). `bays` reads a file past 1 MiB, and finds the built library where cargo
   1.100 puts it (`90b6da7447`).
@@ -478,7 +532,7 @@ built; the one of `tests/linux-musl.test.mjs`, also new; and four files that mai
 rebuild is. Two more new tests of `cli-peer` pass on both trees. They guard the way the hub's greeting takes now, and
 each fails on a hub with its one line taken out.
 
-**32 more came with the fixes for cloths, sheets, ribbons, bare surfaces and the health bar**, 76 in all. Three of them
+**32 more came with the fixes for cloths, sheets, ribbons, bare surfaces and the health bar**, 76 up to then. Three of them
 fail on main. The other twenty-nine can't, most of them because main lacks the code they are about: each fails on an
 older state of this change or with its fix taken out, 47 planted mistakes in all, and passes on the last code.
 
@@ -549,9 +603,91 @@ What these fixes change beyond the bug itself:
   what it emits is where the anchor is. No document in the repository names one.
 - When a particle item has two faults, one of them an anchor with no place, the refusal names the anchor first.
 
+**Drawing what the check expanded**, December 24. The owner asked for the animation layer, which this report had listed
+as drawn by nothing. What stood in its way stood in the way of more. The app's picture, a frame read back, the panel's
+view and the text a drag selects were each drawn from the document alone, on a second path beside `deep_show`'s. That
+path ran no program, laid out no graph and expanded nothing. Now each draws the document as the check expanded it, with
+the session's own frame. The reasons are in `docs/adr/0155-every-picture-draws-what-the-check-expanded.md`.
+
+| What went wrong on main | Now | Commit |
+|---|---|---|
+| **No picture drew an animation layer** (`anim.layer@1`), a kind that `deep_kinds` offers to agents. Every picture, export and page refused such a document as `module_missing`, and the app showed an empty panel | The check expands a layer into its placements, as it does a cue list. A card, a walking figure, a camera or a cue that only a layer moves is drawn, exported and played where the timeline puts it | `6b2d6f33a7`, `1baa1e180d` |
+| A layer's mask held back what a clip of the document moves, but not a clip that comes from an asset | It holds back both | `6b2d6f33a7` |
+| A cue list could move an item of another writer. Only a placement written out was refused | It is refused as `not_your_layer`, and the refusal names the cue list and the placement. The same goes for a layer | `1baa1e180d` |
+| **The app had no picture of most flat documents that hold a cue list, a recipe, a logic game, cells or a data table**, or of an item hung from another writer's. Of 519 documents 99 were presented with neither a picture nor a scene | Each has its picture, and no other document lost one | `1baa1e180d` |
+| Eleven more of its pictures were wrong: graphs without their boxes, games without their cards and shapes, labels piled up in a corner, a cut text written out in full | Each shows what `deep_show` shows | `1baa1e180d` |
+| When an agent read a frame of a flat document back, 67 of the 233 that are presented were refused, and 20 more came back as another picture than `deep_show`'s | 229 are `deep_show`'s own. The other four name a camera that is no item, and are refused as on main | `1baa1e180d` |
+| **After the hub restarted, a logic game went on with its numbers exchanged.** The record sorted the names of a game's arrays, and the arrays lie in the order they were written in. Of 77 games 36 gave other numbers, and 22 drew another picture two seconds in | The record keeps the written order inside the fields of a kind that says its order counts. A document stored before this keeps the order it was stored in until it is shown again | `f1a2031741` |
+| A game that was shown again with its arrays in another order kept the old layout | It is laid out anew | `f1a2031741` |
+| A house of walls, roofs and stairs was drawn as an empty flat picture, and the app got no scene of it | It is a 3D scene | `1baa1e180d` |
+| In a frame of a 3D scene that is drawn back or exported, things that an arrangement places stood where they were written: a crate hung in the air | They stand where the arrangement puts them, at an earlier revision too | `1baa1e180d` |
+| A choice you made, such as a variant or a switch, was missing from a 3D frame drawn back and from the display modes, and a clip that starts at a cue didn't play in one | Each takes the same steps as `deep_show`'s own frame | `1baa1e180d` |
+| A title, a graph or a game over a 3D scene was missing from a frame drawn back, or refused it | The session's own drawing of them lies over the frame | `1baa1e180d` |
+| In the app, a scene with an arrangement or another constraint and a title over it was an empty panel that said `ref_unresolved` | The title's own constraints go with it, and the scene's stay with the scene | `1baa1e180d` |
+| A click or a question found a card, a box or a lamp where it was written, not where the picture has it | It finds it where the frame puts it | `1baa1e180d` |
+| Text beside a card that a cue list or a game moves couldn't be selected, nor text that a driver moves, with a slider for instance. And scrubbing such a panel back showed no picture | All three read the session's own frame | `1baa1e180d` |
+| A switch that changes only your own view, such as "show the roof", changed nothing in the app: no new picture came, and a 3D scene was sent without it | The page follows the switch, flat or 3D | `1baa1e180d` |
+| After an input the app's picture came at half its sharpness on a Retina display, and an app that opened later got the page as it was before your inputs | It is as sharp as before, and the later app gets the page as you left it | `08660ae8d1` |
+| The grain of a fill was in the app's picture and in none of the others: not in `deep_show`'s, a frame drawn back or an exported film | The drawing carries it, so all of them have it | `1baa1e180d` |
+| The receipt of a Lottie export named a cue list or a cut of words as a thing that the file can't hold, though the file plays it | It names only what the file lacks | `1baa1e180d` |
+| **Nothing that reads another time than the frame's was in a film.** A flip showed all its children at once, an echo no copies, a flat trail nothing, a band neither drifted nor repeated, and a chart lacked the cues that had landed. That was so in `deep_show`'s picture, an exported film, a printed page and a Lottie file. The app and a frame drawn back had them | Every picture has them, and a print puts them in the item's ink | `6b2d6f33a7`, `1baa1e180d` |
+| Where an echo was drawn, its copies lay behind the whole page, so any floor hid them. A trail in a moved group lay beside its dot, and a band stood still while a channel moved the camera | The copies lie right behind their group, the trail ends at the dot, and the band goes with the camera | `6b2d6f33a7`, `1baa1e180d` |
+| A band that repeats once was drawn a whole repeat to the left | It stands at its own place | `1baa1e180d` |
+| A hidden group still showed what it holds on every flat page, and a flip whose children are groups showed all of them. 3D had it right | A hidden or turned away group hides what it holds: in a picture, a Lottie file, a grid of cells and a scene | `975bfb0838` |
+| A click or a question reached what the page doesn't draw: a hidden card, a solid its group has turned away from, a card at the place it has inside a moved group, or one where its drifting band no longer is | It reaches what is drawn there, and nothing else | `975bfb0838` |
+| A flip or an echo whose times are markers or plain numbers was ignored: the flip showed the wrong child | They read every form of time that a key takes | `975bfb0838` |
+| The trail of a card that a row lays out, or that stands beside another, lay somewhere else, and so did a trail in local space | It ends where its item is drawn | `975bfb0838` |
+| A game's grid of cells stayed where it was written when its group moved, and stayed on the page when its group was hidden | It goes with its group | `975bfb0838` |
+| The film checks failed every title that has a shadow, a glow, a bevel or a halo, for "overlapping" its own effect | A text's own effects aren't a second text | `975bfb0838` |
+| A card in a row, a column or a grid, beside another, or turned couldn't be clicked where it is drawn: the click reached nothing, or another card | It is pressed inside its drawn corners and nowhere else | `6dbc9ce96c` |
+| A filter of the view that named a frame or a group with something in it got an error in place of the view | The frame is hidden with what it holds, and the view's state names them all | `6dbc9ce96c` |
+| A question over a 3D scene named a drawing that isn't shown there | It names only what is drawn | `6dbc9ce96c` |
+| An echo with a lag of centuries stopped the core | It reaches back to the start | `6dbc9ce96c` |
+| Over a 3D scene, a label in a hidden group made the app refuse the whole scene, and a label written hidden never came when the timeline turned it on | Each label shows while the timeline or a switch shows it | `1a648ad2cd` |
+| A button written hidden and turned on later couldn't be clicked | It can be clicked while it is drawn | `1a648ad2cd` |
+| A page to play named a button in a state that doesn't show it, and a click there picked it. A button that the timeline had turned on by then was left out | Each state names the buttons its picture shows, and only those | `1a648ad2cd` |
+| A sprite sheet of a card that the page hides was empty, and the export said it had worked | It draws the item it names | `1a648ad2cd` |
+| The sprite sheet of a chart's marks was blank, and so was that of a card under a mask whose shape is a path beside it | The sheet takes the scales, the path and whatever else the item names along, unseen, each with its whole group or row | `b2e846af7a`, `e42186bade`, `d32fc57d92` |
+| In a view of one item of a 3D scene alone, another item stayed when the timeline sets its visibility | What the view hides leaves the picture | `1a648ad2cd` |
+| A label over a 3D scene stayed on the page after a switch had turned it off | It goes, also when nothing flat is left over the scene | `1a648ad2cd`, `fca96c0072` |
+
+**Eighty-four new tests hold this**: 73 of `deep-show`, five of `deep-canvas-motion`, two each of `deep-canvas` and
+`deep-app`, and one each of `deep-canvas-marks` and the hub. 81 of them fail on main. The other three pass there and
+guard this change itself, and each failed on an earlier state of it: an unplayed tour moves nothing in the app's
+picture or under a click, the film check takes no echo for an overlap and no running band for a cut, and a trail drawn
+with reduced motion first is whole without it. The planted mistakes of `tests/acceptance/3965` still apply and still
+fail.
+
+What this changes beyond the bugs:
+
+- A revision that holds a logic game has another hash than on main, because its fields keep their written order: 61 of
+  the 246 documents that carry one. No module's digest changes.
+- Three documents that build a house are 3D now, with everything that follows from it, such as a camera of their own.
+  So are eight documents of the canvas kit: five floor plans, a house and two doors. Main draws each of them as an
+  empty white picture, and a test of #6297 had recorded those pictures as what the kit draws ("Merging").
+- The timeline's own answer says two things otherwise. An echo's copies no longer carry `draw_order: back`, because
+  they lie right behind the thing they copy. And a flip says when its next key comes, where main says that it never
+  changes.
+- In a debug build and on a busy Mac, a board of 10,000 cards takes 4.3 s to show against 3.7 on main, and a question
+  about it 0.59 s against 0.18, because the pointer now asks the frame where a card stands. A press on the same board
+  takes 1.1 s against 1.8, and a frame drawn back 0.23 against 0.70.
+- An ordinary document costs a few milliseconds more. 44 of the corpus, each three times on both programs in turn,
+  take 2.8 s together to show for the first time against 2.5, 1.0 s against 0.8 to show again with another title, and
+  5.4 s against 5.2 to answer a question with a picture.
+- An input to a flat game draws its picture, which on main nobody drew. In a small game that makes an input 0.11 s
+  against 0.08.
+- The longest piece tried is seven minutes of traffic, whose arrays fill 3 GB of memory. In a debug build and on a
+  busy Mac it takes 13 to 30 s to show against 4 to 17 on main, because its picture is loaded and drawn too. A switch
+  in it takes 8 to 12 s against 3 to 7, a press with its release 17 against 20, and a question 0.4 against 0.8. #6321
+  had made a frame of such a piece cheap. What was left is how often an input loads it: main's session does so twice,
+  and the picture came on top. The session loads once now, and a press on a flat page copies nothing (`b083b2895b`).
+- The app's own 3D view still refuses by name a scene that needs a physics world, a program, a graph or cells, as on
+  main. A test of the app holds that. One that is written hidden and turned on by the timeline later is refused too,
+  where main left it out without a word.
+
 ## Found and not fixed
 
-Met on the way, read and not run, and left as they are:
+Met on the way, and left as they are:
 
 1. **Proofs whose planted wrong program no longer fits main's text**: 155 of 2,070 planted lines, and whole-file copies
    of #490, #491, #881, #2086, #2694, #2700, #2740 and #3282. Each such criterion reads `BLOCKED` when its proof is
@@ -571,13 +707,23 @@ Met on the way, read and not run, and left as they are:
 7. `deep_kinds` hands an agent an example of every kind: one item with the kind's defaults. 44 of the 100 are refused
    as they stand, on main alike, because a field the kind needs has no default, such as the two ends of a wall. What to
    put there is a choice about each kind.
-8. **No picture draws an animation layer** (`anim.layer@1`), a kind that `deep_kinds` offers to agents. The timeline
-   works it out, and everything that draws refuses a document that holds one by name, `module_missing`, as on main.
-   Letting a frame pass over it takes one word, and was tried here: what the layer moves then stood still, because the
-   frame, a skinned figure's own settings, a sprite sheet, a cue, the bones of a glTF file and the steps that leave out
-   hidden or flat items all read the document's own placements alone. A refusal is better than a wrong picture, so it
-   is back. Drawing layers belongs to #3943, which is open. Its builder also meets that a layer's mask doesn't hold
-   back a clip that comes from an asset.
+8. **With several documents in one hub, or a page shown again in another size or as a 3D scene, a press can land in
+   the wrong place, or nowhere.**
+   The app sends a press with its panel and its session, and all documents of a hub share the panel `main`. The core
+   hands it to the oldest document there. It reads the place with the camera and the size of the first page it was
+   shown. And a page is drawn from the panel's top left, while a press is read from its middle, so the two differ
+   unless the panel has the page's shape. All of it is so on main. Setting it right changes the app, the hub and the
+   core together, and 53 acceptance suites send presses, so it is a change of its own.
+9. **The app sends no key to a flat page**, on main alike: a key goes to the core only when a 3D scene is on the page.
+   So a flat game that reads keys can't be played in the app. A press on one works.
+10. **The app shows a flat page as a still picture**, on main alike: the page as it stands at your last input. Moving the
+    playhead doesn't change it, and only 3D scenes play there. A film, a web page and a playable page of it do play. The
+    design wants the app to move a page's parts at every frame, so this is a part of the app that isn't built yet.
+11. **The sprite sheet of a page whose picture needs a game's numbers is blank**, on main alike. A sheet is made before
+    the export puts in the page's inputs, tables and recorded picks. Putting it after them changes what every sheet
+    shows of a tour and of a film that waits, so it needs a look of its own. And the sheet of a solid that names a
+    material is refused, `ref_unresolved`, as on main: a sheet takes the page's lights out, and in their absence the
+    material would be black.
 
 ## Yours to decide
 
@@ -611,14 +757,16 @@ Met on the way, read and not run, and left as they are:
 
 ## Merging
 
-**Main moved by eighteen pull requests** after this change's base: #6295 (road traffic), #6270 (a bot that plays from
-the picture), #6282 (instant replay), #6288 (stacks of slabs), #6275 (the differences a reference shows), #6289 (a
-camera leaves items out of its own picture), #6287 (finals go to the GPU a tile at a time), #6324 with #6285 inside it
-(groups of steps in a material, and a final's glass, patterns and brushed metal), #6315 (a sparse volume), #6312 (a
+**Main moved by twenty-five pull requests** after this change's base: #6295 (road traffic), #6270 (a bot that plays
+from the picture), #6282 (instant replay), #6288 (stacks of slabs), #6275 (the differences a reference shows), #6289
+(a camera leaves items out of its own picture), #6287 (finals go to the GPU a tile at a time), #6324 with #6285 inside
+it (groups of steps in a material, and a final's glass, patterns and brushed metal), #6315 (a sparse volume), #6312 (a
 quiet view holds no targets), #6328 (tests alone), #6294 (one record of a medium for every path), #6310 (proof runs
-keep their reports), #6325 (ray-traced light without grain), #6331 (a physics world fitted to a reading), #6317 (a race
-judged on the canvas) and #6334 (the audit of the interface and of how agents use DeepBuild). They are merged in, the
-later ones in merges of their own:
+keep their reports), #6325 (ray-traced light without grain), #6331 (a physics world fitted to a reading), #6317 (a
+race judged on the canvas), #6334 (the audit of the interface and of how agents use DeepBuild), #6335 (a final's sky
+and ground), #6321 (a long game's frame costs one step), #6319 (a joint named twice), #6339 (a coat dims the glow
+under it), #6320 (a view turned over a moving camera), #6327 (fog covers what stands behind it) and #6332 (the story
+kit). They are merged in, the later ones in merges of their own:
 
 | Merge | Main's files | Conflicts |
 |---|---:|---|
@@ -633,12 +781,16 @@ later ones in merges of their own:
 | #6325 | 33 | 4 in 4 |
 | #6331 | 38 | 2 in 2 |
 | #6334, #6317 | 372 | 61 in 41 |
+| #6335 | 30 | none |
+| #6321, #6319, #6339, #6320 | 170 | 30 in 25 |
+| #6327, #6332 | 111 | 6 in 4 |
 
 Most were both sides adding to one list or one struct. Four calls no longer fitted, which git can't see: three in
 main's new code, to a function this change had renamed or removed, and one in a file only this change has, to a
 function main had changed. So main's new lines were searched for every import, changed argument list, changed type and
-removed name; those four were all it found. The compiler has the last word. After #6334 and #6317 it named nine more:
-eight in the packages and one in a crate.
+removed name; those four were all it found. The compilers have the last word. After #6334 and #6317 they named twelve
+more: eight in the packages and four in the crates. One was a method this change had taken out because nothing called
+it. Main's list of commands scrolls with it now, so it is back.
 
 #6331 brought a tool that carries a built copy of the physics crate, made before this change's fix for a body beside a
 breakable and for an item's eleventh body. In that copy the wind missed both, so a fit and the check that judges it
@@ -657,25 +809,106 @@ change, or #6317 and this change, had both been:
 | `starts.ts` of the hub | #6334's watch over a run that a restarted hub took over, which looks every second. This change had one of its own for the same bug, which looked every ten; it is gone |
 | `hosts.ts`, `hub-ports.ts`, `stop-judging.ts` of the hub, `packages/asks/src/index.ts` | This change's shared helper, with what #6334 adds to it |
 | `play.rs`, `track.rs` of `deep-logic`; `fires.rs`, `beside.rs`, `logic.rs` of `deep-play`; `logic.rs`, `physics.rs` of `deep-show` | #6317's order of settling a race and its gates, on this change's shared readers |
-| Tests | #6334's cases, on this change's shared helpers |
+| Tests | #6334's cases, on this change's shared helpers. The stand-in forge of `work-settles` knew the address of an issue's links only without a page size. This change asks for a hundred links at a time, where GitHub sends thirty, so the stand-in takes both now, as GitHub does |
 
-**The web player.** This change carries the three sets built from it. Nine of the pull requests open now carry rebuilt
-ones too: #6131, #6278, #6281, #6299, #6319, #6320, #6321, #6322 and #6336. Every two of them conflict in the five
-files that build writes. Whichever lands second runs `node scripts/player-merge.mjs`, which merges main in and settles
-those files, and then builds the player again.
+**#6321 and this change had both found the rows that stayed after a mark set's array was replaced.** Main's rule is the
+finer one: rows stay while the array and the set do. It was taken, and this change's test for it stays. Main also keeps
+a checked form in one shared place, and a mark set's column names its array and holds no rows. So a picture of this
+change shares the checked form, or the document the live session holds, and copies a game's arrays only when neither is
+what it shows. After this merge all 2,008 lines of code that main had added were looked up in the merged tree: 29 are
+written otherwise there, each for a reason, and none of the lines main had taken out is left.
 
-**The 47 other pull requests open on December 24 at 07:06 UTC**, each tried against this change in memory. 13 conflict
-with main already. Of the other 34, 15 merge clean and 19 conflict, in 100 places: 13 are in ceiling lists and nine in
-the web player's files. The most are in #6334 (27), #6333 (14) and #6330 (11), then one to eight each.
+**Three things of main's own are put right.** #6332 changed the logic module and left the published schedule and the
+canvas skill's page at the set of modules before it (`67f8175017`). Two tests of `box_and_menus` wrote into one folder
+and failed when they ran side by side (`de9964250b`). One line of #6332 calls a helper this change had simplified in a
+way the linter refuses (`6e4d8faa83`).
 
-So merging this one first costs those nineteen a merge of main. Letting them go first costs this one a merge, a new web
-player and a test run as they land. That has been eleven merges so far, for eighteen pull requests.
+**The web player.** This change carries the three sets built from it. Ten of the pull requests open now carry rebuilt
+ones too: #6131, #6278, #6281, #6299, #6322, #6329, #6333, #6336, #6342 and #6346. Every two of them conflict in the
+five files that build writes. Whichever lands second runs `node scripts/player-merge.mjs`, which merges main in and
+settles those files, and then builds the player again.
+
+**The 44 other pull requests open on December 25 at 04:04 UTC**, each tried against this change in memory. 12 conflict
+with main already. Of the other 32, 13 merge clean and 19 conflict, in 155 places: 21 are in ceiling lists and 28 in
+the web player's files. The most are in #6299 (31), #6278 (20) and #6333 (18), then one to fifteen each.
+
+So merging this one first costs those nineteen a merge of main. Its decision record is number 0155, which #6281,
+#6337, #6342, #6343 and #6346 use too. Whichever lands later takes a new number. Letting them go first costs this one
+a merge, a new web player and a test run as they land. That has been fourteen merges so far, for twenty-five pull
+requests.
 
 The retired test files are a commit of their own, the first, because merging it is what approves their removal (#3850).
 
-## Not read, not run
+**Merging approves one replaced test too** (`390b93777c`). The third criterion of #6297 says that the canvas kit draws the
+same pixels as before. Its record holds eight empty white pictures: five floor plans, a house and two doors, which main
+leaves blank and this change draws. Nobody edits such a test here. A job that saw only the issue, the design and this
+branch's tree drafted the criterion again, as `tests/acceptance/6297-redraft-ac3`: 217 documents, each at five moments.
+It passes here. On main's program it fails and names twelve: those eight, and two walls with openings, a stair and a
+room that a session refuses for a planted fault. The first draft stays as it is and runs by hand only.
 
-**On the tree with main merged in**, all sixteen pull requests up to `8cc4bb8877`
+## Checked again, with all of main in it
+
+**With animation layers drawn, and all of main merged in, up to #6332** (`fcc6b33961`; what follows it is tests and
+texts), on December 24:
+
+- **It answers as main does, but for what it set out to change.** Main's programs at `fa2746682c` and these were asked
+  the same. `deep-show` on 1,853 documents: three answer otherwise, the houses that are 3D scenes now, and the nodes
+  of a logic game carry another internal key, because its fields keep their order. Of the canvas kit's 209 documents
+  eight more are drawn, which main draws as an empty white picture, and none else changes. The exports of 124
+  documents: one Lottie receipt no longer names a cut of words that the file plays. 1,676 drawings of `deep-gpu` are
+  equal, byte for byte, and so are 723 answers and pictures of the app's command list and a baked physics world. 414
+  inputs replayed from recorded sessions give the same replies.
+- **The app's pictures, on 519 documents.** 99 have one that had none, eleven are other pictures, listed above, and
+  none is lost. 229 of the 233 frames drawn back are `deep_show`'s own picture, where main has 146. Five documents
+  that the check refuses are no longer drawn back at their start. 77 games, opened again from the record, all look as
+  before.
+- **1,150 sprite sheets** of 502 documents: 1,104 are main's own. The other 46 were blank there or refused, and none
+  that main draws went blank or changed. 606 more were drawn of random pages, whose item leans on cards, groups and
+  rows beside it. Each shows what the page shows. On main, 87 of 150 don't.
+- **Random pages against twins written out by hand:** 1,781 pages with echoes, bands, flips and hidden groups, the
+  last 360 of them on the last code. All give the same bytes but seven bands, whose twins lack the skew that a turned
+  group in an uneven scale has. 101 such pages exported as film frames: all 1,010 frames are the page's own picture at
+  that moment. Sixteen random walks of edits, on a page that a layer, a cue list, a game and a slider move, leave the
+  running hub with the same pictures as a fresh one.
+- **Random presses and buttons against the picture itself.** A twin has the same fault as its page, so it can't show a
+  wrong press. Here every one of 5,998 presses on 345 random pages picks what the picture shows, and so do 799
+  questions on 40. On main 3,062 of 5,055 presses don't, nor do 462 of 808 questions, and 214 of 273 states of a page
+  to play name other buttons than their picture shows.
+- **Random live pages.** 60 pages, changed 718 times over 1,200 moments: a frame was presented for every change. 148
+  more were drawn though nothing changed.
+- **Rust tests.** All 273 test programs of the canvas crates ran on the merged tree: 2,261 tests pass and 34 fail. 33
+  of those failed before the last merge too, and each is main's ("Red on main") or wants a quiet Mac. The last came
+  with #6332, which had left the published schedule as it was; `67f8175017` puts that right. `deep-app`'s 30 programs
+  ran on the code before that merge: 346 pass, and the five that fail are main's too or want a quiet Mac. Clippy finds
+  nothing in the whole workspace, `tsc` passes, `deep-app` compiles for Windows, and the five programs a release
+  builds for Linux compile for both processors. After the last change to the code the core's 444 tests and 98 of
+  `deep-show` ran again and pass.
+- **Acceptance suites.** The suite of #3965 itself passes unchanged, all 8 tests. With it 115 suites were asked,
+  because they draw, export, play or hold recorded answers: 744 tests pass and 142 don't, and 70 suites pass in full.
+  One of the 142 failed only here, the third criterion of #6297, and is replaced ("Merging"). Every other one fails on
+  main's program too, or can't give a verdict on this Mac ("Red on main").
+- **The hub.** All 97 of its test files: 528 tests pass and three fail. Two of those fail on main in the same words
+  (`limit-stop` and `workspace-landing`), and the third waited for a stuck build cache and passes without it.
+- **The web player is built from this code**, all three sets. Main's sets and these played 523 documents each in
+  Chrome, on one bare page. The two smaller sets give the same pixels for all of them, and the full one for 519. The
+  other four are meant: the sheet that a program shapes, and three houses, which are 3D scenes now. Of 120 random
+  pages with echoes, bands and hidden groups, all 120 play as their twins do. In main's player 23 do. One commit
+  since, `fcc6b33961`, takes a shortcut out of a comparison in the core, which changes no result.
+- Of the lint lane's commands, the ones that name findings name main's. The canvas lint names three places in the
+  renderers, the kit's ledger one digest (#6243), the list of known failures one entry of #2706, the lanes' lint two
+  folders of `5877`, and the ratchet on waits one line of `played_panel.rs` of `deep-app`. This change touches none of
+  them.
+- **Four independent readers** went over the change. The first found ten faults and the second fourteen, four of them
+  this change's own. The third found fourteen more, most of them in the repairs for the second, and an old acceptance
+  suite (`548`) one. The fourth found four, two of them caused by the last repairs, five more in the repairs for
+  those, and three small ones in a last round. Drawing 1,150 sprite sheets on both programs then caught one more
+  before it was committed: games' sheets went blank. Random pages found the last: a sheet cut in the wrong place
+  beside a group or a row. All are fixed, each with a test.
+- **No verdict here:** slides (`pptx`), which want LibreOffice, and the second machine of `408-redraft-ac5`, which
+  wants Docker. The time that suite holds a film check to was read by hand: 112 to 181 ms in a debug build, main's 109
+  to 184.
+
+**The audit alone, on the tree with main's first sixteen pull requests merged in**, up to `8cc4bb8877`
 
 - **It compiles**, asked on the branch's last code: every program and test program. `cargo clippy` over every crate and
   target finds nothing, and neither does `tsc` over the whole repository: main's three type errors are repaired
@@ -737,6 +970,8 @@ The retired test files are a commit of their own, the first, because merging it 
   The last, `vendor-rebase check`, was not run to its end: it reads `vendor/`, where this change touches nothing. The
   lock file is up to date.
 
+## Not read, not run
+
 **Past the repository's limits**
 
 - Testing a change may take an hour here. The two test turns took 75 minutes, the repeats after them fifteen more, and
@@ -748,10 +983,11 @@ The retired test files are a commit of their own, the first, because merging it 
 - **Outside the repository's slots.** Builds and tests wait for a slot here. On December 23 the owner let this pull
   request's skip the queue. They ran on December 24, one build at a time, tests beside it, all at low priority, at
   these times (UTC): 02:16:37 to 02:40:00, 02:41:01 to 03:12:12, 03:21:42 to 03:39:00, 03:43:00 to 04:32:56, 04:35:04
-  to 05:10:30, 05:16:29 to 06:15:50, 06:18:53 to 07:31:12, 07:33:56 to 07:58:08. That is 5 hours and 13 minutes. Three
-  times, for under a minute, a second one ran beside the first by mistake. A fourth such start was stopped after two
-  minutes in which it only waited for the first. Two suites that were asked on main's text turned out to build their
-  own program. They were stopped after four minutes beside the build that ran.
+  to 05:10:30, 05:16:29 to 06:15:50, 06:18:53 to 07:31:12, 07:33:56 to 07:58:08. That is 5 hours and 13 minutes.
+  Animation layers took more, on the same day and in the same way: 16 hours and 54 minutes, in 27 spans between 09:00
+  and 04:11 UTC. Three times, for under a minute, a second one ran beside the first by mistake. A fourth such start
+  was stopped after two minutes in which it only waited for the first. Two suites that were asked on main's text
+  turned out to build their own program. They were stopped after four minutes beside the build that ran.
 
 **Not run**
 

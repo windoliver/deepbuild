@@ -30,6 +30,48 @@
     "commit": "d9f749d4540d20402e35d8f08492fe8d22c07f04"
   },
   {
+    "name": "layer-flash.png",
+    "bytes": 168405,
+    "sha256": "89fc3ab7cb26087eac85e4556b7429dbabd0eb56499964a434e1394323545ac8",
+    "commit": "6b039246147bb38d33a0d3225ec0ebcb5d3bb2d8"
+  },
+  {
+    "name": "layer-game.png",
+    "bytes": 131318,
+    "sha256": "aa2a174824f7c84ab693608dad5b2ba0e132d3e4273a12f6ba65df5e7b2bd037",
+    "commit": "6b039246147bb38d33a0d3225ec0ebcb5d3bb2d8"
+  },
+  {
+    "name": "layer-garden.png",
+    "bytes": 240105,
+    "sha256": "c994bd6f88e715967bd9f8588b6681ee46c38729557dbb5ab82dd5d641b19472",
+    "commit": "6b039246147bb38d33a0d3225ec0ebcb5d3bb2d8"
+  },
+  {
+    "name": "layer-kite.png",
+    "bytes": 182668,
+    "sha256": "970b1ad26175bc52610aa9351177753f322c2a2cf9379e9a79afc035df316db7",
+    "commit": "6b039246147bb38d33a0d3225ec0ebcb5d3bb2d8"
+  },
+  {
+    "name": "layer-restart.png",
+    "bytes": 242742,
+    "sha256": "9887c905781c0c6bf0a5b8e2df83aa5d6b83b494ac1330f06e8ccc4487fa6d19",
+    "commit": "6b039246147bb38d33a0d3225ec0ebcb5d3bb2d8"
+  },
+  {
+    "name": "layer-walk.png",
+    "bytes": 245584,
+    "sha256": "fcab9d6800823c9cd6f6da01b70cfb59907ac867a17c8c85fe94f1b94698c631",
+    "commit": "6b039246147bb38d33a0d3225ec0ebcb5d3bb2d8"
+  },
+  {
+    "name": "layers-before-after.mp4",
+    "bytes": 854542,
+    "sha256": "384c988524e9561677509add3207eb765f44aa52151fc3a3b48624bf1108f564",
+    "commit": "6b039246147bb38d33a0d3225ec0ebcb5d3bb2d8"
+  },
+  {
     "name": "lost-start.png",
     "bytes": 169872,
     "sha256": "9847018995b9eb9ed7d1b08e5d8a7fef04066d470a6fbbcfd044b9c4a09e4d21",
