@@ -213,7 +213,7 @@ struct Stream {
 }
 
 enum Line {
-    Stream(Stream),
+    Stream(Box<Stream>),
     Datagram { at: ConnectionHandle, asked: bool },
 }
 
@@ -476,7 +476,7 @@ impl Relay {
             watched_out: false,
         };
         stream.reader.unmasks = self.state.planted != Some(Planted::SkipsUnmasking);
-        let mut conn = Conn::new(Line::Stream(stream));
+        let mut conn = Conn::new(Line::Stream(Box::new(stream)));
         conn.shake(&self.state);
         if self.ready.watch(fd, n, true, false).is_ok() {
             self.conns.insert(n, Box::new(conn));

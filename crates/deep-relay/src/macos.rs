@@ -82,7 +82,7 @@ pub struct Connection {
 
 enum Line {
     Datagram(Dialed),
-    WebSocket(Socket),
+    WebSocket(Box<Socket>),
 }
 
 struct Socket {
@@ -269,7 +269,7 @@ impl Dialing {
             random,
         };
         Ok(Connection {
-            line: Line::WebSocket(socket),
+            line: Line::WebSocket(Box::new(socket)),
             host: host.clone(),
         })
     }
