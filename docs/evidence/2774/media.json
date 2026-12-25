@@ -1,14 +1,38 @@
 [
   {
-    "name": "preview-final-target.png",
-    "bytes": 1194549,
-    "sha256": "778583214a979fd43f8f6e3e28c5c42a386fbab4fe39af5ca189f0e1713c73b9",
-    "commit": "865d002f7fc9167b54e896d19798820e529b919f"
+    "name": "final-main-and-change.png",
+    "bytes": 1092974,
+    "sha256": "cbe603f8e7773b6f6fca95c72120e7b592fd9cbd71cf86e78a8567878d1700d8",
+    "commit": "d2fb2709748c29c6ae793110a714f0dec7d6e8f8"
   },
   {
-    "name": "preview-real-time.png",
-    "bytes": 501785,
-    "sha256": "dd93e1fef46aed4abe6dcd9f7058504fe9d0c6569b0abd8a3d0bddff723e240b",
-    "commit": "865d002f7fc9167b54e896d19798820e529b919f"
+    "name": "real-time-main-and-change.png",
+    "bytes": 941832,
+    "sha256": "0d061354c5eb935f8334b525ee4c55f8f9da0710148952e37a95d4bd71c936dc",
+    "commit": "d2fb2709748c29c6ae793110a714f0dec7d6e8f8"
+  },
+  {
+    "name": "ruled-page-real-time.png",
+    "bytes": 9069,
+    "sha256": "552f34189429a51004858fa54d6977b0b00018f8fbf888d1da6424599deb911a",
+    "commit": "d2fb2709748c29c6ae793110a714f0dec7d6e8f8"
+  },
+  {
+    "name": "ruled-page-traced.png",
+    "bytes": 11074,
+    "sha256": "cb85692637187b891c853aab89129ac38c1d5c5dfafef888806129c4c363c36d",
+    "commit": "d2fb2709748c29c6ae793110a714f0dec7d6e8f8"
+  },
+  {
+    "name": "white-page-real-time.png",
+    "bytes": 9154,
+    "sha256": "dfde722d786afba80a9843d7d2d0302683c965bcba077affb938a2a865bbb1ea",
+    "commit": "d2fb2709748c29c6ae793110a714f0dec7d6e8f8"
+  },
+  {
+    "name": "white-page-traced.png",
+    "bytes": 11008,
+    "sha256": "ee178c60ec39ce84decce9e1e8934387edf16f9abb45bfe37b86529e8401c4e1",
+    "commit": "d2fb2709748c29c6ae793110a714f0dec7d6e8f8"
   }
 ]
