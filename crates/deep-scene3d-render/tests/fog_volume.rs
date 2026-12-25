@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use deep_canvas::color::srgb_decode;
 use deep_canvas_scene3d::frames::Frames;
 use deep_canvas_scene3d::light::Texels;
 use deep_canvas_scene3d::look::Look3;
@@ -82,8 +83,7 @@ fn a_probe_captures_again_when_a_lamp_that_reaches_only_the_fog_changes() {
 #[test]
 fn fog_covers_a_video_background_as_it_covers_a_sky_of_the_same_color() {
     const CODE: u8 = 188;
-    let encoded = f64::from(CODE) / 255.0;
-    let light = ((encoded + 0.055) / 1.055).powf(2.4);
+    let light = srgb_decode(f64::from(CODE) / 255.0);
     let gpu = Gpu::open(Backend::Gpu).expect("this test runs on the machine's GPU");
     let device = gpu.device();
     let draw = |density: f64, video: bool| {
