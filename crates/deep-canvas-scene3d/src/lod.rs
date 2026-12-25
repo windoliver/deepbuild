@@ -324,7 +324,7 @@ pub fn choose(
         (None, None)
     };
     let mut c = Choice {
-        item: s.id.clone(),
+        item: s.skin.as_ref().map_or(&s.id, |k| &k.item).clone(),
         size_px: size,
         bands,
         blend,
@@ -443,6 +443,7 @@ fn drawn(camera: &Camera, s: &Solid, lod: &Lod, show: Show, level: Option<usize>
             if let Some(l) = proxy_level(lod, level) {
                 d.mesh = Some(l.mesh.clone());
                 d.shape = Shape::Built(l.hash);
+                d.skin = None;
             }
         }
         Show::Box | Show::Dot => {
@@ -509,6 +510,7 @@ pub fn levels(mesh: &Arc<Mesh>, hash: u64) -> Vec<Level> {
         hash,
         error: 0.0,
     }];
+    let tint = |(name, _): &(&String, &Vec<f64>)| name.starts_with("color.");
     for (i, (indices, error)) in mesh.lods.iter().enumerate() {
         let mut m = Mesh {
             positions: mesh.positions.clone(),
@@ -517,6 +519,9 @@ pub fn levels(mesh: &Arc<Mesh>, hash: u64) -> Vec<Level> {
             uv1: mesh.uv1.clone(),
             tangents: mesh.tangents.clone(),
             cycle: mesh.cycle.clone(),
+            attributes: (mesh.attributes.iter().filter(tint))
+                .map(|(name, lane)| (name.clone(), lane.clone()))
+                .collect(),
             ..Mesh::default()
         };
         for t in indices.as_chunks::<3>().0 {

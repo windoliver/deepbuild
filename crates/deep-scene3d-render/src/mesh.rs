@@ -328,16 +328,21 @@ impl Mesh {
     }
 
     fn upload(device: &Device, v: &[f32], i: &[u32], usage: wgpu::BufferUsages) -> Mesh {
-        let d = &device.device;
+        let rays = crate::rays::input_usage(device);
+        let vertices = (device.device).create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("scene3d mesh"),
+            contents: bytemuck::cast_slice(v),
+            // A check reads back what a frame drew from (#2016).
+            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_SRC | usage | rays,
+        });
+        Mesh::over(device, vertices, i)
+    }
+
+    pub fn over(device: &Device, vertices: wgpu::Buffer, i: &[u32]) -> Mesh {
         let rays = crate::rays::input_usage(device);
         Mesh {
-            vertices: d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: Some("scene3d mesh"),
-                contents: bytemuck::cast_slice(v),
-                // A check reads back what a frame drew from (#2016).
-                usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_SRC | usage | rays,
-            }),
-            indices: d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            vertices,
+            indices: (device.device).create_buffer_init(&wgpu::util::BufferInitDescriptor {
                 label: Some("scene3d mesh indices"),
                 contents: bytemuck::cast_slice(i),
                 usage: wgpu::BufferUsages::INDEX | rays,

@@ -6,11 +6,12 @@ use serde_json::{json, Map, Value};
 use deep_canvas_motion::asset_plays::AssetPlay;
 
 use crate::gltf::skinned::{self, Play, Skeleton, M34};
-use crate::scene::Assets;
+use crate::scene::{Assets, Shape};
 
 #[derive(Clone, Debug)]
 pub struct SolidSkin {
     pub item: String,
+    pub shape: Shape,
     pub skeleton: Arc<Skeleton>,
     pub node: usize,
     pub primitive: usize,
@@ -24,6 +25,7 @@ pub struct SolidSkin {
 impl PartialEq for SolidSkin {
     fn eq(&self, o: &SolidSkin) -> bool {
         self.item == o.item
+            && self.shape == o.shape
             && Arc::ptr_eq(&self.skeleton, &o.skeleton)
             && self.node == o.node
             && self.primitive == o.primitive
@@ -38,6 +40,12 @@ impl PartialEq for SolidSkin {
 impl SolidSkin {
     pub fn influences(&self) -> &skinned::SkinnedPrimitive {
         &self.skeleton.skinned[self.node].primitives[self.primitive]
+    }
+
+    pub fn scale(&self) -> f64 {
+        let column = |m: &M34, c: usize| m.iter().map(|r| r[c] * r[c]).sum::<f64>();
+        let columns = (self.palette.iter()).flat_map(|m| (0..3).map(|c| column(m, c)));
+        deep_canvas::ops::sqrt(columns.fold(0.0, f64::max))
     }
 }
 
@@ -568,6 +576,7 @@ impl Posed {
         &self,
         (k, primitive): (usize, usize),
         (bones, reach): (Vec<M34>, f64),
+        shape: Shape,
     ) -> Arc<SolidSkin> {
         let skin = self.skeleton.skinned[k].skin;
         let weights = self.weight_lists();
@@ -581,6 +590,7 @@ impl Posed {
             .unwrap_or([[0.0; 3]; 2]);
         Arc::new(SolidSkin {
             item: self.item.clone(),
+            shape,
             skeleton: self.skeleton.clone(),
             node: k,
             primitive,

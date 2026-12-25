@@ -50,7 +50,7 @@ fn len(a: V3) -> f64 {
 }
 
 /// The squared distance from `p` to triangle `abc` (Ericson, Real-Time Collision Detection 5.1.5).
-fn dist2(p: V3, [a, b, c]: [V3; 3]) -> f64 {
+pub fn dist2(p: V3, [a, b, c]: [V3; 3]) -> f64 {
     let ab = sub(b, a);
     let ac = sub(c, a);
     let ap = sub(p, a);
@@ -205,14 +205,14 @@ struct Build {
 }
 
 /// A bounding-volume hierarchy over a mesh's triangles, for nearest-surface and ray queries.
-pub(crate) struct Bvh {
+pub struct Bvh {
     tris: Vec<[V3; 3]>,
     order: Vec<usize>,
     nodes: Vec<Node>,
 }
 
 impl Bvh {
-    pub(crate) fn new(tris: Vec<[V3; 3]>) -> Bvh {
+    pub fn new(tris: Vec<[V3; 3]>) -> Bvh {
         let mut bvh = Bvh {
             order: (0..tris.len()).collect(),
             // Each leaf holds two triangles or more, so there are fewer nodes than triangles.
@@ -235,6 +235,25 @@ impl Bvh {
             bvh.build(0, bvh.tris.len(), &mut build);
         }
         bvh
+    }
+
+    pub fn refit(&mut self, tris: Vec<[V3; 3]>) {
+        debug_assert_eq!(tris.len(), self.tris.len());
+        self.tris = tris;
+        for at in (0..self.nodes.len()).rev() {
+            let (start, end) = (self.nodes[at].start as usize, self.nodes[at].end as usize);
+            let held = |n: usize| (self.nodes[n].min, self.nodes[n].max);
+            let (min, max) = match self.nodes[at].leaf {
+                true => bounds(
+                    self.order[start..end]
+                        .iter()
+                        .flat_map(|&t| self.tris[t].map(|v| (v, v))),
+                ),
+                false => bounds([held(start), held(end)]),
+            };
+            self.nodes[at].min = min;
+            self.nodes[at].max = max;
+        }
     }
 
     fn build(&mut self, start: usize, end: usize, b: &mut Build) -> usize {
@@ -444,7 +463,7 @@ impl Bvh {
     }
 
     /// The nearest triangle to `p`: its squared distance and its index, the lower on a tie.
-    fn nearest(&self, p: V3) -> (f64, Option<usize>) {
+    pub fn nearest(&self, p: V3) -> (f64, Option<usize>) {
         let mut best = (f64::INFINITY, None);
         if self.nodes.is_empty() {
             return best;

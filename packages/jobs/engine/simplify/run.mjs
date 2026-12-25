@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { itemsOf, primitivesOf, readGlb, Refused, subset, writeMeshes } from './glb.mjs';
+import { simplifySkinned, skinnedItem } from './skinned.mjs';
 
 const require = createRequire(import.meta.url);
 const PLANT = process.env.DEEP_1914_PLANT;
@@ -10,14 +11,18 @@ async function meshopt() {
   return require('./meshopt.cjs')({ wasmBinary: readFileSync(new URL('./meshopt.wasm', import.meta.url)), print: () => {}, printErr: () => {} });
 }
 
-function welded(p) {
+function firsts(p) {
   const names = Object.keys(p.attributes).sort();
   const first = new Map();
-  const remap = Array.from({ length: p.count }, (_, v) => {
+  return Array.from({ length: p.count }, (_, v) => {
     const key = names.map((n) => p.attributes[n].raw.subarray(v * p.attributes[n].size, (v + 1) * p.attributes[n].size).toString('hex')).join('|');
     if (!first.has(key)) first.set(key, v);
     return first.get(key);
   });
+}
+
+function welded(p) {
+  const remap = firsts(p);
   return p.indices.map((i) => remap[i]);
 }
 
@@ -61,15 +66,17 @@ async function simplify(params, bytes) {
   const meshes = new Set(items.map((i) => i.mesh));
   if (meshes.size !== 1) throw new Refused(`simplify takes a .glb that places exactly one mesh, and this one places ${meshes.size}`);
   const primitives = primitivesOf(glb, [...meshes][0]);
+  const item = skinnedItem(glb.json, items);
+  const triangles = primitives.reduce((n, p) => n + p.indices.length / 3, 0);
+  const targets = levelTargets(params, triangles);
+  if (item) return simplifySkinned({ glb, item, primitives, firsts, targets, triangles, params, bytes });
   const indices = primitives.map((p) => (params.weld ? welded(p) : p.indices));
-  const triangles = indices.reduce((n, i) => n + i.length / 3, 0);
   const m = await meshopt();
   const run = (target) => {
     const done = primitives.map((p, k) => simplifyOne(m, p, indices[k], Math.max(1, Math.round((target * indices[k].length) / 3 / triangles)), params));
     return { done, triangles: done.reduce((n, d) => n + d.indices.length / 3, 0), error: Math.max(0, ...done.map((d) => d.error)) };
   };
   const levels = [];
-  const targets = levelTargets(params, triangles);
   if (targets) for (const t of targets) levels.push(run(t));
   else {
     let last = triangles;

@@ -2922,9 +2922,9 @@ impl Renderer {
     /// one that can't draw, which this frame's counts name.
     fn material_op(&mut self, device: &Device, s: &Solid, see_through: bool) -> u64 {
         let Some(o) = &s.op else { return 0 };
-        let bound = self.skins.bound(&s.shape);
+        let bound = self.skins.bound(s);
         let mut key = match bound {
-            Some(_) => op::key_on(o, s.shape),
+            Some(_) => op::key_on(o, skins::full(s)),
             None => op::key(o),
         };
         // The planted missing_lobe_turned_on: a part whose operator writes a lobe its material
