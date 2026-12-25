@@ -678,7 +678,7 @@ pub(crate) fn play(
                 None
             };
             if let Some(win) = app.window.as_ref().filter(|_| args.window.is_some()) {
-                let pictures = crate::insets::overlay_pictures(&pictures, &composed, &scene)?;
+                let pictures = crate::insets::overlay_pictures(&pictures, &composed, t, &scene)?;
                 let mut p = win.paint.borrow_mut();
                 p.overlays.insert(n, pictures);
                 p.current = n;
@@ -1442,7 +1442,7 @@ pub(crate) fn play(
             // #506: each view overlay's frame over its rect; a view overlay's own run keeps its
             // frames for its host.
             if let Some(bytes) = drawn.bytes.as_mut() {
-                pictures.frames_over(&composed, &anchored, bytes, size)?;
+                pictures.frames_over(&composed, t, &anchored, bytes, size)?;
                 leaders_over(&anchored, bytes, size);
                 views::composite(&shown, drawn_k, bytes, size);
                 if let Some(s) = sub.as_mut() {

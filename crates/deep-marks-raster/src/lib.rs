@@ -689,6 +689,7 @@ impl Renderer {
         let items = deep_canvas_marks::atlas::apply(doc, &items, t)
             .or_else(|r| unfit(r.code, r.path))?
             .unwrap_or(items);
+        let items = deep_canvas_marks::copy::apply(doc, &items, t).unwrap_or(items);
         let frame = scene::frame_planted(
             doc,
             &items,
