@@ -133,20 +133,32 @@ fn thin_plots_show_under_an_orthographic_camera_whichever_name_comes_first() {
 }
 
 #[test]
-fn a_built_ground_alone_looks_the_same_whether_its_sun_casts() {
-    for projection in ["perspective", "orthographic"] {
-        let bare = |casts| {
-            let flat = json!({"terrain": {"height": 0, "size": [20, 20], "spacing": 4}});
-            let ground = solid("ground", "plate@1", flat, [0.0; 3], "muted");
-            page(near(projection), casts, false, vec![ground])
-        };
-        let [lit, plain] = pictures(projection, [bare(true), bare(false)]);
-        let dark = apart(&lit, &plain);
-        assert_eq!(
-            dark, 0,
-            "{projection}: {dark} pixels lie in no solid's shadow"
-        );
-    }
+fn a_wide_ground_leaves_a_posts_shadow_as_it_is() {
+    let on = |kind: &str, params: Value| {
+        let view = json!({"projection": "perspective", "position": [4, 9, 5],
+            "target": [0.5, 0.5, 0.5], "fov": 40});
+        let size = json!({"size": [1, 2, 1]});
+        let ground = solid("ground", kind, params, [0.0; 3], "muted");
+        let post = solid("post", "mark.box@1", size, [0.0, 1.0, 0.0], "accent");
+        page(view, true, false, vec![ground, post])
+    };
+    let plate = |height: &str, side: f64| json!({"terrain": {"height": height, "size": [side, side], "spacing": side / 50.0}});
+    let steep = "max(0, abs(position.x) - 20) * 0.7";
+    let across = json!([[-200, -1], [200, -1], [200, 0], [-200, 0]]);
+    let slab = json!({"outline": across, "depth": {"from": -200, "to": 200}});
+    let [narrow, valley, wide] = pictures(
+        "wide",
+        [
+            on("plate@1", plate("0", 20.0)),
+            on("plate@1", plate(steep, 400.0)),
+            on("extrude@1", slab),
+        ],
+    );
+    let moved = [&valley, &wide].map(|p| apart(p, &narrow));
+    assert!(
+        moved.iter().all(|m| *m < 10),
+        "{moved:?} pixels differ from a 20 m ground's, in a valley and on a slab of 400 m"
+    );
 }
 
 #[test]

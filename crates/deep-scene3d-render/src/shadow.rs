@@ -6,7 +6,7 @@
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use deep_canvas_scene3d::geom::{cross, dot};
+use deep_canvas_scene3d::geom::{cross, dot, Mesh};
 use deep_canvas_scene3d::light::{Light, LightKind};
 use deep_canvas_scene3d::scene::{Scene, Solid};
 use deep_gpu::counted::CountedView as _;
@@ -25,14 +25,23 @@ fn normalize(a: [f64; 3]) -> [f64; 3] {
     }
 }
 
-fn corners(s: &Solid) -> [[f64; 3]; 8] {
-    let ends = (s.mesh.as_ref()).map_or([[-0.5; 3], [0.5; 3]], |m| {
-        m.reach().map(|b| b.map(f64::from))
-    });
+const CUBE: [[f64; 3]; 2] = [[-0.5; 3], [0.5; 3]];
+
+fn corners(s: &Solid, ends: [[f64; 3]; 2]) -> [[f64; 3]; 8] {
     std::array::from_fn(|k| {
         let p: [f64; 3] = std::array::from_fn(|a| ends[k >> a & 1][a]);
         (s.model).map(|m| m[0] * p[0] + m[1] * p[1] + m[2] * p[2] + m[3])
     })
+}
+
+fn standing(s: &Solid, ground: f64) -> Option<[[f64; 3]; 8]> {
+    let plate = |m: &Mesh| m.closed.is_empty() && m.parts.contains_key("top");
+    let mesh = (s.mesh.as_deref()).filter(|m| s.cast_shadow && s.batch == 0 && !plate(m))?;
+    let at = corners(s, mesh.reach());
+    let along = |a: usize| at.iter().map(move |p| p[a]);
+    let top = along(1).fold(f64::MIN, f64::max);
+    let width = |a| along(a).fold(f64::MIN, f64::max) - along(a).fold(f64::MAX, f64::min);
+    (4.0 * (top - ground) >= width(0).max(width(2))).then_some(at)
 }
 
 /// The light's world-to-clip matrix, column-major, for a light shining from `toward` (the unit
@@ -52,7 +61,8 @@ pub fn light_clip(scene: &Scene, toward: [f64; 3], ground: f64) -> Option<[f64; 
     };
     for s in scene.layers.iter().flat_map(|layer| &layer.solids) {
         any = true;
-        for p in corners(s) {
+        let built = standing(s, ground).into_iter().flatten();
+        for p in corners(s, CUBE).into_iter().chain(built) {
             take(p);
             if l[1] > 1e-6 && p[1] > ground {
                 let k = (p[1] - ground) / l[1];
@@ -167,7 +177,8 @@ pub fn caster_corners(scene: &Scene, elements: bool, out: &mut Vec<Caster>) {
             continue;
         }
         CASTER_SCANS.fetch_add(u64::from(s.mesh.is_some()), Ordering::Relaxed);
-        out.push(([l as u32, i as u32], corners(s)));
+        let ends = s.mesh.as_ref().map_or(CUBE, |m| m.reach());
+        out.push(([l as u32, i as u32], corners(s, ends)));
     }
 }
 
