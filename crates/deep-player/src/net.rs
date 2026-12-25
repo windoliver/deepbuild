@@ -777,6 +777,8 @@ mod tests {
 
         fn beside_a_falling_block() -> Arena {
             let mut arena = Arena::new();
+            let doc = arena.doc.as_object_mut().expect("a document");
+            doc.remove("drivers");
             let box_of = |half: [f64; 3]| json!({"kind": "box", "half": half});
             let body = |kind: &str, shape: &str, y: f64| json!({"kind": kind, "shapes": [{"shape": shape, "contact_material": "m"}], "pose": {"pos": [0, y, 0]}});
             arena.doc["requires"]["modules"]["physics"] = json!("^1");
@@ -942,6 +944,9 @@ mod tests {
         let arena = Arena::beside_a_falling_block();
         let played = arena.played();
         let mut pair = Pair::new(&arena, &played);
+        if let State::Refused(_, why) = &pair.a.state {
+            panic!("{why}");
+        }
         pair.until(120);
         let (a, b) = (pair.a.probe(), pair.b.probe());
         assert_eq!((&a["end"], &a["hashes"]), (&Value::Null, &b["hashes"]));
