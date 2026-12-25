@@ -484,6 +484,10 @@ pub fn vectors(scene: &Scene, wrong: Option<Wrong>) -> Vectors {
             boxes.insert(id.clone(), None);
         }
     }
+    for id in scene.held.iter().flat_map(|h| h.layer.ids()) {
+        pictured.insert(id.clone(), "held".into());
+        boxes.insert(id.clone(), None);
+    }
     let why = match cam.mapping.bends() {
         true => Some(format!("a {} lens bends its edges", cam.mapping.name())),
         false => (polys.len() > MOST_FACES).then(|| format!("more than {MOST_FACES} faces")),

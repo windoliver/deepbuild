@@ -958,6 +958,7 @@ pub fn face(
     s.jitter = [0.0; 2];
     s.crop = None;
     s.views.clear();
+    s.held.clear();
     s.mirror = None;
     s.flare = None;
     s.dof = None;

@@ -365,6 +365,10 @@
       "ns_per_px": 0.4,
       "bytes_per_px": 28
     },
+    "scene3d.held": {
+      "source": "declared",
+      "ns_per_px": 0.35
+    },
     "scene3d.inset_view": {
       "source": "declared",
       "ns_per_px": 0.5,

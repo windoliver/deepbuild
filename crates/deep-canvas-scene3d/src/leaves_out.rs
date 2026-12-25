@@ -5,7 +5,7 @@ use deep_canvas::registry::Raised;
 use serde_json::{Map, Value};
 
 use crate::inset::{kept, names};
-use crate::scene::{holds_nothing_3d, Camera, Reach, Refused, Scene, Solid};
+use crate::scene::{holds_nothing_3d, Camera, Layer3, Reach, Refused, Scene, Solid};
 
 impl Camera {
     pub fn draws(&self, id: &str) -> bool {
@@ -14,12 +14,15 @@ impl Camera {
             !left.contains(owner)
         })
     }
+
+    pub fn drawn_solids<'a>(&'a self, layers: &'a [Layer3]) -> impl Iterator<Item = &'a Solid> {
+        (layers.iter().flat_map(|l| &l.solids)).filter(|s| !s.cast_only && self.draws(&s.id))
+    }
 }
 
 impl Scene {
     pub fn drawn_solids(&self) -> impl Iterator<Item = &Solid> {
-        (self.layers.iter().flat_map(|l| &l.solids))
-            .filter(|s| !s.cast_only && self.camera.draws(&s.id))
+        self.camera.drawn_solids(&self.layers)
     }
 }
 

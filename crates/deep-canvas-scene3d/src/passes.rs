@@ -6,9 +6,9 @@ use crate::clusters::CELLS;
 use crate::mapped_lens::bends;
 use crate::module::{
     AO_PASS, CASCADE_PASS, COLORED_PASS, CULL_PASS, DATA_VOLUME_PASS, DOF_PASS, FILL_PASS,
-    FLARE_PASS, FROXEL_PASS, GEOMETRY_PASS, INSET_UNLIT_PASS, INSET_VIEW_PASS, LENS_RESAMPLE_PASS,
-    LOCAL_SHADOW_PASS, LOCAL_TONE_PASS, MIRROR_PASS, OBJECT_ID_PASS, PYRAMID_PASS, SHADOW_PASS,
-    SHAFTS_PASS, VOLUME_PASS, WATER_PASS,
+    FLARE_PASS, FROXEL_PASS, GEOMETRY_PASS, HELD_PASS, INSET_UNLIT_PASS, INSET_VIEW_PASS,
+    LENS_RESAMPLE_PASS, LOCAL_SHADOW_PASS, LOCAL_TONE_PASS, MIRROR_PASS, OBJECT_ID_PASS,
+    PYRAMID_PASS, SHADOW_PASS, SHAFTS_PASS, VOLUME_PASS, WATER_PASS,
 };
 
 const CULLED_ITEMS: usize = 256;
@@ -31,6 +31,7 @@ pub const VOLUMES: Terms = Terms::declared(0.6, 0.0, 4.0 + 8.0 + 8.0);
 pub const DATA_VOLUME: Terms = Terms::declared(0.6, 0.0, 4.0);
 pub const LENS_RESAMPLE: Terms = Terms::declared(0.1, 0.0, 8.0 + 4.0 + 4.0);
 pub const DOF: Terms = Terms::declared(0.4, 0.0, 8.0 + 8.0 + 12.0);
+pub const HELD: Terms = Terms::declared(0.35, 0.0, 0.0);
 pub const INSET_VIEW: Terms = Terms::declared(0.5, 0.0, 80.0);
 pub const INSET_UNLIT: Terms = Terms::declared(0.05, 0.0, 0.0);
 pub const FLARE: Terms = Terms::declared(0.1, 0.0, 0.0);
@@ -67,6 +68,7 @@ pub fn declared(pass: &str) -> Option<Terms> {
         DATA_VOLUME_PASS => DATA_VOLUME,
         LENS_RESAMPLE_PASS => LENS_RESAMPLE,
         DOF_PASS => DOF,
+        HELD_PASS => HELD,
         INSET_VIEW_PASS => INSET_VIEW,
         INSET_UNLIT_PASS => INSET_UNLIT,
         FLARE_PASS => FLARE,
@@ -112,6 +114,7 @@ pub fn on(pass: &str) -> Option<PassOn> {
         },
         LENS_RESAMPLE_PASS => |doc, _| bends(doc),
         DOF_PASS => |doc, _| drawn(doc).any(|i| effect(i) == Some("dof")),
+        HELD_PASS => |doc, _| crate::held::holds(doc),
         INSET_VIEW_PASS => {
             |doc, _| drawn(doc).any(|i| kind(i) == "inset@1" && present(param(i, "view")))
         }

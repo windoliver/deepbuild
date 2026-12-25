@@ -912,16 +912,7 @@ pub(super) fn build(inp: &Inputs) -> Result<Plan, String> {
     let cam_id = view_camera(doc);
     if let Some(id) = cam_id {
         let (gltf, world) = camera_json(&scene.camera, id, &mut plan.warnings);
-        let [x, y] = frame_shift(&scene.camera);
-        if [x, y] != [0.0, 0.0] && !inp.plants.drops_shift {
-            plan.warn(id, format!(
-                "lens shift [{x}, {y}] (fractions of the frame) dropped: glTF cameras carry no shift, so the file's camera looks along the unshifted axis"));
-        }
-        if let Some(left) = &scene.camera.leaves_out {
-            let left = Vec::from_iter(left.iter().map(String::as_str)).join(", ");
-            plan.warn(id, format!(
-                "leaves_out dropped: glTF cameras carry no such list, so the file's camera shows {left}"));
-        }
+        dropped::warn(&mut plan, inp, id);
         plan.cameras.push(gltf);
         let n = plan.node(id, id, "camera@1", world);
         n.camera = Some(0);
@@ -1457,5 +1448,6 @@ fn keep_extras(n: &mut NodeOut, node_json: &Value) {
 
 mod asset_skins;
 mod camera;
+mod dropped;
 use asset_skins::{asset_tree, conform_influences, pass_skins};
 use camera::{camera_json, frame_shift};

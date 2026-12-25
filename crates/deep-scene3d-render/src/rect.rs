@@ -1,7 +1,7 @@
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::module::{
-    DATA_VOLUME_PASS, DOF_PASS, FLARE_PASS, INSET_UNLIT_PASS, LENS_RESAMPLE_PASS, LOCAL_TONE_PASS,
-    MIRROR_PASS, OUTPUT_PASS, SHAFTS_PASS, VOLUME_PASS, WATER_PASS,
+    DATA_VOLUME_PASS, DOF_PASS, FLARE_PASS, HELD_PASS, INSET_UNLIT_PASS, LENS_RESAMPLE_PASS,
+    LOCAL_TONE_PASS, MIRROR_PASS, OUTPUT_PASS, SHAFTS_PASS, VOLUME_PASS, WATER_PASS,
 };
 use deep_canvas_scene3d::scene::Scene;
 use deep_gpu::counted::CountedView as _;
@@ -299,6 +299,7 @@ impl crate::Renderer {
                 DOF_PASS,
             ),
             (self.bends(), LENS_RESAMPLE_PASS),
+            (!self.in_hand.is_empty(), HELD_PASS),
             (self.flaring && self.flarer.is_some(), FLARE_PASS),
             (
                 self.toning && self.toner.is_some() && !self.planted.guard_passes_local_tone,

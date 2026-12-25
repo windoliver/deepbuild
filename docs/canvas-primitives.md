@@ -3581,6 +3581,22 @@ For: a game where a player's character dives under the paint or slips behind cov
 
 **Lands:** R6
 
+#### Object: held items
+
+For: a game seen through its player's eyes, whose tool and hands stay whole when the player stands against a wall; a scope whose zoom changes the world and not the hand that holds it
+
+**Fields**
+
+- `held: {camera: ID, fov: deg = 70, depth: [m, m] = [0.01, 2]}` (on a 3D item, beside `at`, or on a collection, for each of its members; `fov` is across the frame's wider side, as a camera's is)
+
+**Semantics:** An item that names `held: {camera, fov, depth}` is placed in that camera's frame and drawn only in its picture, after the scene and its hidden views, in a depth of its own over `depth` and a projection of its own `fov`, shaded by the scene's lights and shadows at its world pose. It casts no shadow, shows in no reflection or capture, and framing checks leave it out as they leave an overlay. The camera's frame has +X right, +Y up and −Z ahead, its roll and shake included, so `at: {pos: [0, 0, -0.3]}` stands 0.3 m before the eye. The item's children go with it, and its `at` moves by channels, clips and logic columns as any item's does, so seeking equals playing. Items with the same three values share one depth and hide each other as they do in the scene; different values draw one after another. The lights, shadow maps, light probes and sky are the scene's own, read at the camera's pose times the item's. What the scene keeps for each of its own pixels, such as ambient occlusion, traced reflections and painted strokes, a held item doesn't read. A look's ink draws a held item's outline and folds and none of what it covers; a step in depth within the item draws no line. In a scene whose solids are all painted, the sun's shadow is laid over the picture by its depth, so a held item takes the shadow at the eye. Depth of field and motion blur leave it sharp. A held part that transmits shows the scene behind it, not another held part; subsurface scattering draws as its fallback, with the notice. A pick or a hit on its pixels names it, and an overlay tied to it stands where the picture shows it. Labels, particles and the see-through effects drawn later stay behind it, a status outline on a scene item still shows over it, and status colors and overlays draw over it. A `held.camera` that names no camera of the document is refused with `ref_unresolved`; one whose lens is mapped (Camera `camera@1`: lens) is refused by its `lens.mapping`; `held` in a 2D document, or on a light, a camera, the sky, a volume or particles, is refused by its field. So is a field that mixes the camera's frame with the world: a line's points, a trail, an emitter's anchor or an inset's face where a camera holds one of the two items and not the other. A held instancer that copies a mesh sequence is refused too. A path-traced final draws it over the traced picture, lit as in play. A glTF export leaves it out and lists it in its warnings.
+
+**Cost:** One depth clear and its own triangles, in its camera's passes and in no other. Budget class: any 3D class.
+
+**It can never:** Sink into a wall or grow with a zoom; cast a shadow; show in a mirror, a water reflection, a probe or another camera; draw over a status color or an overlay; count in a framing check
+
+**Lands:** R6
+
 #### Object: lightmap
 
 For: the house's interiors in hero films and stills, where bounce light should hug corners more closely than a 1 m irradiance grid
@@ -5516,7 +5532,7 @@ A mapped lens is one whose mapping isn't rectilinear. With θ a point's angle of
 
 In real time the 3D layer draws one flat view wide enough to cover the mapped frame, at the size where the frame's center keeps one texel a pixel, and one pass resamples its color, depth and object IDs into the frame. The passes that read neighbouring pixels (depth of field, bloom, flares, motion blur and the finish) run once, on the mapped frame. Depth of field measures each pixel's distance along its own ray, so equal distances from the eye are equally sharp. A final sends each camera path through the mapping itself, with no flat view in between. Picks, overlays anchored in 3D, 3D marks and the points `camera.framing` tests all use the same closed form.
 
-Check refuses, naming the field: a frame corner more than 65° off the axis (naming `fov` and the angle), a mapping on an orthographic or isometric camera, with a `shift` or in a 2D document, and a `fit` or a shot's `frame` through a mapped lens, whose solve is a flat projection's. A shot through one gives its pose or keys it. A full-circle view is its own design (#2214), and so is a stereo pair (#1639).
+Check refuses, naming the field: a frame corner more than 65° off the axis (naming `fov` and the angle), a mapping on an orthographic or isometric camera, with a `shift` or in a 2D document, a camera that holds an item (Object: held items), which draws through a flat lens of its own, and a `fit` or a shot's `frame` through a mapped lens, whose solve is a flat projection's. A shot through one gives its pose or keys it. A full-circle view is its own design (#2214), and so is a stereo pair (#1639).
 
 **Cost:** O(1) per frame. Budget class: any class with a camera. A mapped lens belongs to showpieces and exports: it draws the flat view's pixels, 1.83 times the frame's at 96° stereographic in 16:9, and check's estimate counts them and names the lens among a refused document's top costs.
 

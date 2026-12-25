@@ -17,6 +17,7 @@ fn apply(m: &Affine3, p: V3) -> V3 {
 /// atlas pages are left out: a readout draws over the frame, never in it.
 pub fn draws_same(a: &Scene, b: &Scene) -> bool {
     a.layers == b.layers
+        && a.held == b.held
         && a.camera == b.camera
         && a.sun == b.sun
         && a.lights == b.lights

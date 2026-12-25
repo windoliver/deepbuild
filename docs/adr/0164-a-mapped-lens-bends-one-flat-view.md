@@ -13,3 +13,4 @@ Status: accepted (#2757).
 - **A final asks the lens for each path.** It has no flat view and so no resample to compare with itself. Its lens disk stands across each ray and is scaled so a point's blur has the size the real-time formula gives it.
 - **No frame history through a mapped lens.** The live view's window reprojects by a matrix, and a bent frame has none. Each mapped frame is drawn whole.
 - **A framing solve is refused, not approximated.** `fit` and a shot's `frame` solve a flat projection in closed form. A mapped one needs its own form and its own proof.
+- **A camera with a mapped lens holds no item.** A held item is drawn after the scene and depth of field, into the sampled buffers the geometry used. Through a mapped lens those are the flat view's, and the frame has been read from them by then. Drawing one takes sampled buffers at the frame's size, so check refuses the pair until something needs it.

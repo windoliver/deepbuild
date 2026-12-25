@@ -10,7 +10,7 @@ use deep_canvas::ops;
 use serde_json::Value;
 
 use crate::geom::{Mesh, V3};
-use crate::scene::{matmul, Affine3, Camera, Refused, Scene, Shape, Solid};
+use crate::scene::{matmul, Affine3, Camera, Layer3, Refused, Scene, Shape, Solid};
 
 /// The blend's buckets: inside a margin the less detailed band keeps `level` of every `OF`
 /// pixels, by a hash of the pixel and the item.
@@ -388,43 +388,51 @@ pub fn resolve(scene: &mut Scene, choices: &[Choice]) {
     let mut next = choices.iter();
     let camera = scene.camera.clone();
     for layer in &mut scene.layers {
-        if layer.solids.iter().all(|s| s.lod.is_none()) {
+        resolve_layer(&camera, layer, &mut next);
+    }
+}
+
+pub(crate) fn resolve_layer(
+    camera: &Camera,
+    layer: &mut Layer3,
+    next: &mut std::slice::Iter<'_, Choice>,
+) {
+    if layer.solids.iter().all(|s| s.lod.is_none()) {
+        return;
+    }
+    let solids = std::mem::take(&mut layer.solids);
+    for s in solids {
+        let Some(lod) = s.lod.clone() else {
+            layer.solids.push(s);
             continue;
-        }
-        let solids = std::mem::take(&mut layer.solids);
-        for s in solids {
-            let Some(lod) = s.lod.clone() else {
-                layer.solids.push(s);
-                continue;
-            };
-            let Some(c) = next.next() else { break };
-            let two = c.bands.len() == 2;
-            for (k, show) in c.bands.iter().enumerate() {
-                let mask = c.blend.filter(|_| two).map(|level| Mask {
-                    level,
-                    lower: k == 1,
-                    pair: false,
-                });
-                if let Some(mut d) = drawn(&camera, &s, &lod, *show, c.level) {
-                    d.mask = mask;
-                    // The shadow passes draw the level the light's projection chose (#425).
-                    let shadow = c
-                        .shadow_level
-                        .filter(|_| d.cast_shadow && matches!(show, Show::Full | Show::Proxy))
-                        .and_then(|l| drawn(&camera, &s, &lod, *show, Some(l)))
-                        .filter(|sh| sh.shape != d.shape);
-                    if let Some(mut sh) = shadow {
-                        d.cast_shadow = false;
-                        sh.mask = mask;
-                        sh.cast_only = true;
-                        // The coarser caster drawn inside the surface by its error (at most a
-                        // shadow texel), so none of it stands out of what the camera draws.
-                        let level = c.shadow_level.and_then(|l| lod.levels.get(l));
-                        sh.inset = level.map_or(0.0, |l| l.error * lod.extent);
-                        layer.solids.push(sh);
-                    }
-                    layer.solids.push(d);
+        };
+        let Some(c) = next.next() else { break };
+        let two = c.bands.len() == 2;
+        for (k, show) in c.bands.iter().enumerate() {
+            let mask = c.blend.filter(|_| two).map(|level| Mask {
+                level,
+                lower: k == 1,
+                pair: false,
+            });
+            if let Some(mut d) = drawn(camera, &s, &lod, *show, c.level) {
+                d.mask = mask;
+                // The shadow passes draw the level the light's projection chose (#425).
+                let shadow = c
+                    .shadow_level
+                    .filter(|_| d.cast_shadow && matches!(show, Show::Full | Show::Proxy))
+                    .and_then(|l| drawn(camera, &s, &lod, *show, Some(l)))
+                    .filter(|sh| sh.shape != d.shape);
+                if let Some(mut sh) = shadow {
+                    d.cast_shadow = false;
+                    sh.mask = mask;
+                    sh.cast_only = true;
+                    // The coarser caster drawn inside the surface by its error (at most a
+                    // shadow texel), so none of it stands out of what the camera draws.
+                    let level = c.shadow_level.and_then(|l| lod.levels.get(l));
+                    sh.inset = level.map_or(0.0, |l| l.error * lod.extent);
+                    layer.solids.push(sh);
                 }
+                layer.solids.push(d);
             }
         }
     }

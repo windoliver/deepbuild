@@ -192,6 +192,15 @@ pub(crate) fn refusals(doc: &Value, id: &str, camera: &Value) -> Vec<Raised> {
             what: "lens.mapping is a 3D camera's, and this document is 2D".to_string(),
         })];
     }
+    if let Some(held) = crate::held::held_by(doc, id).filter(|_| optics.mapping.bends()) {
+        return vec![raised(Unfit {
+            field: "lens/mapping",
+            actual: Some(mapping.clone()),
+            what: format!(
+                "{held} is held by this camera, and a held item draws through a flat lens"
+            ),
+        })];
+    }
     let size = (doc.get("size").and_then(Value::as_array))
         .and_then(|s| Some([s.first()?.as_f64()?, s.get(1)?.as_f64()?]))
         .unwrap_or(FRAME);
