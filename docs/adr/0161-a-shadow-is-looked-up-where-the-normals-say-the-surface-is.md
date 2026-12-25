@@ -12,19 +12,16 @@ Decisions in `facet.wgsl`, `local_lit.wgsl`, `tiles.wgsl`, `scene3d.wgsl`, `sun_
 - **At the pixel's centre in a pass with one sample** (`ONE_SAMPLE`). A see-through solid is drawn with four samples, or with one once glass stands beside it, and its shadow must be the same.
 - **Lifted along the face's own plane by the gap to the rounded surface (`facet_gap`).** Each vertex passes its height along its own normal, measured from the eye. Between the vertices that height runs above the face, and the difference is the gap. It is exact for a ball.
 - **By the whole gap only on a face turned from the light.** It takes the whole gap at edge-on and beyond, and less and less up to a fifth of straight on, 11.5° (`FACET_GRAZES`). Lifting every face by its whole gap shrank the shadow of a bar on the ball beside it. Up to a tenth, the fourth level of #425's rock kept one or two dots at 28 and 34 m.
-- **On a face that faces the light, only as far as the shadow's filter reads past the point's own neighbours.** Each lift there also takes the shadow of whatever stands nearer to the face than the lift is high, so a face gets no more than its filter needs:
-  - The plain filter reads nine texels right beside the point, and needs none.
-  - The soft filter reads farther, and tests each texel against the plane of the point's normal. It needs the lift past the crease: 2 × the sine of the angle between the face and its normal × a texel (`NEIGHBOUR_TURNS`). The map holds the neighbour in steps of a texel, and the more the two faces turn, the more of it reaches over the point.
-  - The wide filter reads as far, and compares every texel it reads at one depth. It needs the lift past the crease and up to a texel of the gap.
-- **Not on a face with a corner on an edge** (`sharp_corners` in `rounding.rs`). A mesh can share its normals over an edge: a box with eight corners does, and so does a coin once the simplifier has taken its bevel away. Such normals say round where the surface is not, and the lift let light creep over the edge onto the side turned from it. Each corner is judged where the mesh is made ready for the GPU, and a face with one such corner is looked up without either lift, live and in a final. A corner is on an edge where one of these holds:
+- **A face that faces the light isn't lifted, and is read by its own plane** (`facet_normal`). The lookup moves a texel and a half off the surface, and the soft, the wide and a lamp's filter expect a depth at each texel they read. Both used to go by the smoothed normal. The drawn face leans from it, by up to 26° on a ball of seven segments, so a face steeper to the light than its normal lay behind itself in the map. A texel and a half off its own plane a flat face never shades itself, however it leans, and on a bulging solid the faces beside it lie under that plane. That holds with a corner on an edge too, whose normal can lean 55° from the face. Toward a face turned from the light the plane goes over to the normal's, as the lift comes in, for only its normal says that such a face is lit.
+- **No lift on a face with a corner on an edge** (`sharp_corners` in `rounding.rs`). A mesh can share its normals over an edge: a box with eight corners does, and so does a coin once the simplifier has taken its bevel away. Such normals say round where the surface is not, and the lift let light creep over the edge onto the side turned from it. Each corner is judged where the mesh is made ready for the GPU, and a face with one such corner is looked up without the lift, live and in a final, as before. A corner is on an edge where one of these holds:
   - A face leans more than 41° from the corner's normal. Two faces at a right angle lean 45°, a column of five sides 36° and a ball of 20 faces 37°.
   - A flat face leans more than 4° there. The edge turns the corner's normal, and the flat side beside it has no part in that. A face counts as flat where it bends eight times less than something else that meets the corner, such as a narrow bevel. It also counts as flat where another of its corners stands straight, within half a degree, to every face that meets it. That finds a side drawn in cells, of which only the outermost touch the edge.
   - On a coarse level, an edge's two normals say it bulges more than one and a half times what the level's error and the finest mesh's own bulges there allow. This is a level whose bevel is gone. The first rule can't tell there: it would take the lift from 16% to 48% of the faces of a rock's fifth level.
 - **The corners are judged over the whole solid** (`RoundedAs` in `rounding.rs`). A coarse level, each part of a mesh that is split by material, and each primitive of a file's node are drawn as meshes of their own. By itself a flat side whose bevel has another material looks like a piece of a ball, so each takes its marks from the whole. The two sides of a seam count as one corner, also where a file's normals differ by a rounding error. The marks are made when a mesh first goes to the GPU, and what they were read from is let go then.
 - **The corners are judged and not the pixel.** An earlier version read the mean lean of the three corners in each pixel. A flat side can have corners inside it that stand straight, and in the middle of such a side the mean was small and the light came back.
-- **Terrain has neither lift.** Its normals come from the height map and are finer than its faces, so the height between them says nothing about a rounded surface. All its corners count as lying on an edge.
+- **Terrain is looked up by its normals and isn't lifted.** They come from the height map and are finer than its faces, so the height between them says nothing about a rounded surface. And from the seams of its tiles hang skirts, upright faces that stand in for the ground. Read by their own plane they drew a thin, broken dark line along each seam. So all of terrain's corners count as lying on an edge, and its tiles keep their normals (`terrain` in `read_facet`).
 - **A flat face stays where it is**, and so does a point a ray hits, which has no neighbours on the screen to measure from. Their pictures keep their bytes.
-- **The texel and a half along the normal stays** (#1297). A bias by the normal's slope draws hatched stripes on the faces that graze the sun, because a face is steeper to the light than its normal says.
+- **The texel and a half stays** (#1297), along the face's own plane where the face faces the light. A bias by the normal's slope draws hatched stripes on the faces that graze the sun, because a face can be steeper to the light than its normal says.
 
 What each start does, on the rock of #425 at the level its size asks for against its finest form, on a ball of eight segments under a lamp in the shared map, on the shadow the finest rock throws into its own hollows, on ribbons 3 cm wide and 2 cm off a wall seen from 24 m, and on a grooved wall in a picture of 64 × 48:
 
@@ -38,26 +35,47 @@ What each start does, on the rock of #425 at the level its size asks for against
 | the same, and farther out the longer the way back to the face | 2, 0, 0, 0, 0, 0, 0 (8) | 1 (5) | 36.8, 13.1, 3.9 | 1,156 | 12% |
 | the middle of the samples the face covers, with that lift | 2, 0, 0, 0, 0, 0, 0 (8) | 1 (5) | 37.0, 13.2, 4.1 | 1,054 | 98% |
 | the same, and not on a face with a corner on an edge | 3, 0, 0, 0, 0, 0, 0 (17) | 1 (5) | 37.0, 13.2, 4.1 | 1,054 | 98% |
-| **the same, and on a face that faces the light only as far as the filter reads** | **3, 0, 0, 0, 0, 0, 0 (17)** | **86 (19)** | **39.2, 13.9, 4.2** | **1,068** | **98%** |
+| the same, and on a face that faces the light only as far as the filter reads | 3, 0, 0, 0, 0, 0, 0 (17) | 86 (19) | 39.2, 13.9, 4.2 | 1,068 | 98% |
+| **the same, but a face that faces the light isn't lifted, and is read by its own plane** | **3, 0, 0, 0, 0, 0, 0 (17)** | **0 (1)** | **39.2, 13.9, 4.2** | **1,068** | **98%** |
 
 - The first covered sample is what a `centroid` input gives on an Apple GPU. It lies right beside whatever covers the rest of the pixel, and there that thing's shadow is, so thin shadows came out too strong.
 - The pixel's centre, moved farther out the longer the way back to the face, left the thin shadows right and put white dots into dark grooves.
 - An earlier version still moved the centre by a pixel and a half times the sine along the normal. It let light through a roof 2 cm thick onto the pipe under it, thinned the shadows in small hollows, and put dark dots on a ball that stands on a floor under a low sun. The tests hold a pipe under a thin roof for this reason.
 
-### How far a face that faces the light is lifted
+### A face that faces the light
 
-An earlier version lifted every such face past the crease and by up to a texel of its gap, whatever the filter. #482's hair cards lie a texel or two above each other, and between them it took the thin shadows away. All tests passed. It was seen when every approved picture in which a light casts was drawn again.
+Two earlier versions kept the smoothed normal there and lifted the face instead. The first lifted every such face past the crease and by up to a texel of its gap. #482's hair cards lie a texel or two above each other, and between them it took the thin shadows away. The second lifted it only as far as the shadow's filter reads. It kept most of those shadows, and left a faint grain on #528's closed eyelids. All tests passed both times. It was seen when every approved picture in which a light casts was drawn again.
 
-Each cell holds two things. The first is the light that thin shadows take in seven places of #482's hair, against the same view zoomed in eight times, whose shadow map is as much finer. The second is how many pixels low-sided balls and posts darken on themselves by more than two steps of 255, and the most, under eight suns. For the soft and the wide filter six places of a lamp are added, each with a map of its own and in the shared map:
+Each cell holds two things. The first is the light that thin shadows take in seven places of #482's hair, against the same view zoomed in eight times, whose shadow map is as much finer. The second is how many pixels low-sided balls and posts darken on themselves by more than 2% of the full light, and the most, under eight suns. For the soft and the wide filter six places of a lamp are added, each with a map of its own and in the shared map:
 
-| | Plain filter | Soft | Wide |
+| A face that faces the light is | Plain filter | Soft | Wide |
 | --- | --- | --- | --- |
-| No face is lifted, as before | 94.5%; 38,775 (40%) | 92.6%; 73,792 (39%) | 90.9%; 648,355 (36%) |
-| Faces turned from the light are, and one that faces it is not | **94.5%; 40 (4.6%)** | 92.7%; 6,135 (4.5%) | 91.3%; 240,009 (18%) |
-| One that faces it is lifted past the crease | 91.1%; 0 | **88.2%; 112 (2.8%)** | 88.4%; 28,504 (4.8%) |
-| Past the crease and by up to a texel of its gap | 81.3%; 0 | 76.9%; 0 | **82.0%; 110 (2.9%)** |
+| read by its normals, and none is lifted, as before | 94.5%; 38,775 (40%) | 92.6%; 73,792 (39%) | 90.9%; 648,355 (36%) |
+| read by its normals, and only a face turned from the light is lifted | 94.5%; 40 (4.6%) | 92.7%; 6,135 (4.5%) | 91.3%; 240,009 (18%) |
+| read by its normals, and lifted past the crease | 91.1%; 0 | 88.2%; 112 (2.8%) | 88.4%; 28,504 (4.8%) |
+| read by its normals, and lifted past the crease and by up to a texel of its gap | 81.3%; 0 | 76.9%; 0 | 82.0%; 110 (2.9%) |
+| **read by its own plane, and not lifted** | **94.4%; 1 (2.1%)** | **92.4%; 1 (2.0%)** | **92.4%; 0 (1.9%)** |
 
-What the lookup does now is in bold. Thirty strips of four pieces, bent over a ball, take 100% and 99% of the light from each other that strips of 64 pieces take under the plain and the soft filter. With the last row it was 81%.
+The second version took the third row for the soft filter and the fourth for the wide one. Thirty strips of four pieces, bent over a ball, now take as much light from each other as strips of 64 pieces do, within 1% under each filter. With the fourth row they took 81% of it under the plain filter, and with the second version 69% under the wide one.
+
+It matters as much where sides share the corners of an edge. A box with eight corners, seen from beside the sun so that every side in view faces it, took light from itself under each filter, and so did a column of six sides. An earlier version of the last row left such faces to their normals. The wide filter follows the plane it is given, so there it stained a cone and the rim of a drum more than before. The most that the box and the column take of the full light, and what 20 solids with edges (boxes, cans, a drum, a cone, a tank and hexagonal nuts) take on the sides that face the light, in pixels darkened by more than 3%:
+
+| A face with a corner on an edge is | Box: plain, soft, wide | Column | 20 solids under a sun: plain, soft, wide | Under a lamp's wide filter: in its own map, in the shared one |
+| --- | --- | --- | --- | --- |
+| read by its normals, as before | 21.5%, 17.0%, 26.6% | 0.6%, 3.8%, 8.8% | 1, 141, 7,005 | 4,399, 76,732 |
+| read by its normals, with the wide filter's slope from them | 21.5%, 17.0%, 25.2% | 1.4%, 3.4%, 6.9% | 1, 150, 4,186 | 1,283, 9,251 |
+| **read by its own plane** | **0 under each** | **0.1%, 0, 0** | **0, 0, 0** | **82, 3,322** |
+
+What is left under the lamp is on top of the nuts, up to 25% of the full light. The lamp stands 6° above that face, and there the plane is already half way back to the leaning normal. Kept to the plane at every angle, none of it is left, but then a round solid under a wide light shades itself more, as the next table says.
+
+The way back to the normal matters under wide lights, for their filter reads far along the plane, and a plane seen edge-on tells it nothing. The same balls and posts under a sun 6° wide, and under lamps of 60 cm, both with a `max_penumbra` of 64:
+
+| A face turned from the light is | Wide sun: pixels darkened by more than 2%, the most | Large lamps |
+| --- | --- | --- |
+| as before | 113,579 (39%) | 39,515 (23%) |
+| read by its normals and lifted, and so is one that faces the light past the crease | 32,742 (9.3%) | 6,859 (14%) |
+| read by its own plane, and lifted | 8,915 (14%) | 8,567 (10%) |
+| **read by its normals and lifted, and one that faces the light by its own plane** | **8,298 (5.3%)** | **3,083 (3.2%)** |
 
 And light on the sides turned from the sun, in pixels that a flat box or the finest coin leaves dark. The second box has four quads a side and a sun 5° behind the side seen. The third has a 2 cm bevel, its normals averaged by the angle of each face's corner as modelling programs do, and the same sun:
 
@@ -104,9 +122,10 @@ What each choice does on #425's rock, on five bumpy rocks under three suns at ei
 - **An effect's alpha cuts holes only in a part whose material is opaque or a cutout** (`op_lets_light_through` in `op.wgsl`). The alpha of a blended part, or of glass, says how much light it stops and not where it is missing. The record says which of the two a part is (`ALPHA_CUTS_NOTHING` in `mask_code.rs`), because the renderer draws an opaque part as a blended one once it fades, and its shadow must not change by that. A cutout of glass is cut where its picture is.
 - **A kept map's key names everything the map draws, and nothing it doesn't** (`hash_drawn` in `local.rs`). It left out whether a caster is the light's own copy and how far inside its surface it is drawn, whether the cutaway reaches it, a cutout's edge, opacity and picture, the time where an effect's tint of a colored shadow reads it, the arrays that an effect's cuts, offset or tint read, the camera where a hole or an offset follows it, the document's seed, and the seed a swaying plant leans by. Nor did it look inside an effect's loops: the effect crate's own walk finds what is read there now (`reads_behind` in `check/hit.rs` in `crates/deep-canvas-effects/src`). So a film kept the shadow of the frame before when only one of these changed, and a frame drawn alone did not. It also listed every light's copy in the scene, so a mesh that moved far off had the nearest map drawn again.
 
-## A lamp's wide filter
+## The wide filter
 
-- **Each sample is compared with the depth the face has there** (`lamp_depth_slope`). `soft: {method: pcf}` reads up to six texels across. A lamp's texels are wide, and a face it grazes changes depth by more than the bias between two of them, so a flat floor was hatched and a ball had rings. The sun keeps one depth for the whole filter: its texels are small, and its lookup is moved along the light for a flat face. The slope reaches the filter through `cast_slope`, which only a lamp sets, so the sun's filter is as it was.
+- **Each sample is compared with the depth the face has there** (`lamp_depth_slope`, `receiver_depth_per_texel`). `soft: {method: pcf}` reads up to six texels across, and a face the light grazes changes depth by more than the bias between two of them. A lamp's texels are wide, so a flat floor was hatched and a ball had rings. Under a sun a smooth solid of few faces darkened itself by up to 36%, and a gentle ground in tiles was hatched: 11,932 of the 43,200 pixels of a picture, and none now.
+- **A flat face under a sun keeps one depth for the whole filter:** its texels are small, and its lookup is moved along the light. The slope reaches the filter through `cast_slope`, which is zero wherever nothing sets it.
 
 ## How far the sun's maps reach
 
@@ -142,15 +161,15 @@ What each choice does on #425's rock, on five bumpy rocks under three suns at ei
 ## What stays
 
 - **A thing nearer to a face turned from the light than that face's gap throws no shadow on it.** The gap says how far the drawn face is from the surface it stands for, and nothing tells the two apart inside it. A trellis 2 cm off a tower of 48 sides, whose rounded surface stands up to 6 mm out, shades it with 72% to 97% of its true shadow under a sun, where it was 72% to 99%. Under a lamp, whose texels are wider than those 2 cm, at most 3% of it is left where it was 7%, and nothing under the wide filter, where a bulb's was 34%.
-- **A thing nearer than a texel or two to a face that faces the light loses part of its shadow under the soft and the wide filter.** #482's hair cards keep 88% and 82% of theirs, where they kept 93% and 91%.
-- **In a blend, a thing nearer than half a pixel throws no shadow on either half.** In a frame of such a blend a net 2 cm off a wall lost 719 pixels of full light of its shadow, and loses 1,522 now. The same wall without the net had 790 pixels of dots, and has 24.
+- **In a blend, a thing nearer than half a pixel throws no shadow on either half.** In a frame of such a blend a net 2 cm off a wall lost 719 pixels of full light of its shadow, and loses 1,523 now. The same wall without the net had 790 pixels of dots, and has 24.
+- **Under a very wide light a solid of few sides still darkens itself a little,** by up to 5.3% of the full light on a post of eight sides under a sun 6° wide. Under the sun's own 0.53° and under 2° it is at most 2%.
+- **On deep folds of a coarse mesh the wide filter leaves a faint line.** Curtains of six and of three folds with 48 cells lose 27 and 9 pixels of full light to themselves, where they lost 779 and 572, and with 384 cells none.
 - **A solid whose corners lie on no edge is lit as the round one its normals describe.** A column of six sides, with one quad a side and its normals shared over all of them, gets light on a side the sun has just passed, where it was dark.
-- **A round solid of very few faces keeps faint stripes on its lit side in a flat view**, as on main. Its normals lean far from its faces, and the lookup is lifted along the normal. Where a mesh reaches past the first map such stripes are new, because no shadow was drawn there at all.
 - **A very wide sun's shadow is a little sharper where a flat view's second map holds it.** `max_penumbra` counts texels of the map a place is looked up in, 32 unless the light says otherwise, and the second map's can be the finer ones. Perspective views have the same difference from split to split.
 - **What casts from more than four and a half sides before the first place shown counts as that far away in a flat view's second map.** Under a sun of 0.53° its soft edge stops growing at 42 texels, also where `max_penumbra` allows more.
 - **What a traced reflection shows from outside a flat view is lit where neither map reaches**, as before.
 - **The diagnostic view of the sun's maps colors by depth alone**, so it shows a flat view's two maps as one.
-- **A round side keeps the stair it had where a hard edge leans all its corners.** Of 43,200 pixels 367 are dark on a cone's lit side, where there were 361; on a folded curtain 10,915 and 9,243, where there were 10,569 and 8,700; on a ball of six segments 4,722, where there were 4,623; and on a capsule of eight sides 1,402, where there were 1,372.
+- **A round side keeps the stair it had where a hard edge leans all its corners.** Of 43,200 pixels 349 are dark on a cone's lit side, where there were 361; on a folded curtain 10,925 and 9,241, where there were 10,569 and 8,700; on a ball of six segments 4,722, where there were 4,623; and on a capsule of eight sides 1,401, where there were 1,372.
 - **A level whose own error is a large part of the solid can still be lit past an edge**: its normals may bulge one and a half times as far as that error. Up to 10,248 pixels of a drum with a 3 cm bevel, 264 of a box and 6,634 of a coin are lighter on a coarse level than on the finest mesh. It was 10,252, 264 and 7,233.
 - **Thin bars lose shadow where the light picks a coarser level of them**, which lies inside their surface: of a railing's, 83%, 63% and 36% is left at 3, 12 and 30 m, the same as before.
 - An opaque part whose effect writes an alpha under 0.5 casts nothing, though its picture is solid (#446).
