@@ -50,3 +50,18 @@ fn render_back_through_a_named_camera_draws_its_view_while_shots_pose_another() 
         "render-back through alt draws alt's view, not the shot's camera"
     );
 }
+
+#[test]
+fn a_frame_read_back_while_a_shot_is_on_shows_the_scene_deep_show_presents() {
+    let root = common::temp("read-back-in-a-shot");
+    let calls = json!([
+        {"call": "deep_show", "session": "sess-alpha", "doc": DOC, "document": scene(true, "cam"), "include": ["pixels"]},
+        {"call": "eval", "doc": DOC, "t": 0, "pixels": true},
+    ]);
+    let answer = common::run(&common::scenario(&root, &[DOC], calls));
+    let ink = common::ink(&root, &answer, 0);
+    let _ = std::fs::remove_dir_all(&root);
+    assert!(ink > 0, "the box is in the picture");
+    let [presented, read_back] = [0, 1].map(|i| common::frame_hash(&answer, i));
+    assert_eq!(read_back, presented);
+}
