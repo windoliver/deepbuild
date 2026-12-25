@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; the file builds deep-gpu with the test seam through scripts/lease, draws 10⁶ directions for each of 54 lobes and reads their pdfs back on the Metal GPU", "slow": ["ac19-lobe-samplers.test.ts"] }
