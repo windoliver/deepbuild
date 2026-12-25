@@ -15,6 +15,7 @@ use deep_gpu::encode::Pool;
 use deep_gpu::stamps::resolve_after_passes;
 use deep_gpu::surface::Path;
 use deep_gpu::view::{Config, Ui, View};
+use deep_scene3d_render::held_items::Planted as Held;
 use deep_scene3d_render::status::{self, SharedStage, Stage};
 use deep_scene3d_render::surface::{Surface, Upscale};
 use deep_scene3d_render::{Counts, Module3, Planted as Planted3, Profiler};
@@ -23,7 +24,7 @@ use serde_json::{json, Value};
 use crate::worker::{Scene3Session, Worker, SLOTS, WORKERS};
 use crate::{effects, refused, App, Planted};
 
-pub(crate) const PLANTED: [&str; 55] = [
+pub(crate) const PLANTED: [&str; 62] = [
     "shafts_ignore_shadow",
     "shafts_offset_from_frames_drawn",
     "probe_key_influence_only",
@@ -79,12 +80,21 @@ pub(crate) const PLANTED: [&str; 55] = [
     deep_scene3d_render::rays::PLANTED[10],
     deep_scene3d_render::rays::PLANTED[11],
     KEEPS_WINDOW_AT_REST,
+    LEAVES_OUT_DROPS_SHADOW_CASTERS,
+    LEAVES_OUT_REACHES_MIRRORS,
+    Held::NAMED[0].0,
+    Held::NAMED[1].0,
+    Held::NAMED[2].0,
+    Held::NAMED[3].0,
+    Held::NAMED[4].0,
 ];
 
 pub(crate) const AUTO_BY_NAME: &str = "auto_by_name";
 pub(crate) const AUTO_UNNAMED_AS_HARDWARE: &str = "auto_unnamed_as_hardware";
 pub(crate) const SNAPSHOT_KEY_OMITS_LIGHT: &str = "snapshot_key_omits_light";
 pub(crate) const KEEPS_WINDOW_AT_REST: &str = "window_reuse_at_rest";
+const LEAVES_OUT_DROPS_SHADOW_CASTERS: &str = "leaves_out_drops_shadow_casters";
+const LEAVES_OUT_REACHES_MIRRORS: &str = "leaves_out_reaches_mirrors";
 
 pub use deep_scene3d_render::status::lock;
 
@@ -118,6 +128,18 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
         normal_through_bias: p == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[0])),
         emission_through_bias: p == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[1])),
         hair_over_base: p == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[2])),
+        slabs_unattenuated: p == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[3])),
+        slabs_clear: p == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[4])),
+        brush_reads_round: p == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[5])),
+        emission_outside_coat: p == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[6])),
+        emission_under_full_coat: p
+            == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[7])),
+        emission_dimmed_without_coat: p
+            == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[8])),
+        emission_target_undimmed: p
+            == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[9])),
+        final_emission_outside_coat: p
+            == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[10])),
         instanced_skips_velocity: p == Some(Planted::InstancedSkipsVelocity),
         motion: match p {
             Some(Planted::VelocityTargetFourF32) => deep_scene3d_render::motion::Planted::FourF32,
@@ -128,6 +150,7 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
         exposure_after_tone_map: p == Some(Planted::ExposureAfterToneMap),
         absolute_positions: p == Some(Planted::AbsoluteF32WorldPositions),
         sample_grad_implicit: p == Some(Planted::SampleGradImplicit),
+        flattening: effects::operator_plants(p).1.flattening,
         cull_ignores_offset_max: p == Some(Planted::Named(PLANTED[7])),
         ids_without_offset: p == Some(Planted::Named(PLANTED[8])),
         backdrop_after_see_through: p == Some(Planted::BackdropAfterSeeThrough),
@@ -173,7 +196,9 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
         mirror: deep_scene3d_render::mirror::Planted {
             halves_twice: p == Some(Planted::MirrorHalvesTwice),
             samples_full_frame: p == Some(Planted::MirrorSamplesFullFrame),
+            leaves_out_as_its_camera: p == Some(Planted::Named(LEAVES_OUT_REACHES_MIRRORS)),
         },
+        left_out_casts_nothing: p == Some(Planted::Named(LEAVES_OUT_DROPS_SHADOW_CASTERS)),
         dof: deep_scene3d_render::dof::Planted {
             linear_coc: p == Some(Planted::CocLinearInDistance),
             reads_shared_before_write: p == Some(Planted::DofReadsSharedBeforeWrite),
@@ -213,6 +238,10 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
             stacks_layers: p == Some(Planted::HiddenViewWithoutOwnDepth),
             writes_ids: p == Some(Planted::HiddenViewWritesIds),
             after_status: p == Some(Planted::HiddenViewAfterStatus),
+        },
+        held: match p {
+            Some(Planted::Named(name)) => Held::of(name),
+            _ => Held::None,
         },
         cuts_color_only: p == Some(Planted::CutsColorOnly),
         probe_grid_no_visibility: p
@@ -713,7 +742,7 @@ pub fn ask_final(app: &mut App, asked: Option<AskedFinal>) {
 pub type TakenFinal = (
     Option<deep_scene3d_render::path::Traced>,
     Option<Vec<[f32; 4]>>,
-    Option<String>,
+    Option<deep_scene3d_render::path::Failure>,
 );
 
 pub fn take_final(app: &mut App) -> TakenFinal {
@@ -729,6 +758,15 @@ pub fn take_final(app: &mut App) -> TakenFinal {
         p.asked = None;
         p.finish = None;
         (p.traced.take(), p.light.take(), p.failed.take())
+    })
+}
+
+pub fn aov(app: &App) -> Option<deep_scene3d_render::aov::Aov> {
+    app.worker.run(|state| {
+        let s = state.scene3d.as_ref()?;
+        let device = s.view.device().clone();
+        let shared = lock(&s.shared);
+        shared.renderer.as_ref()?.read_aov(&device)
     })
 }
 
@@ -833,8 +871,7 @@ pub fn sway(
         let Some(r) = shared.renderer.as_ref() else {
             return Vec::new();
         };
-        let solids: Vec<&deep_canvas_scene3d::scene::Solid> =
-            scene.layers.iter().flat_map(|l| &l.solids).collect();
+        let solids: Vec<&deep_canvas_scene3d::scene::Solid> = scene.every_solid().collect();
         ids.into_iter()
             .map(|id| {
                 let read = solids
@@ -860,7 +897,7 @@ pub fn preskin(app: &mut App, scene: Arc<Scene>, ids: Vec<String>) -> Vec<(Strin
         };
         ids.into_iter()
             .map(|id| {
-                let rows = (scene.layers.iter().flat_map(|l| &l.solids))
+                let rows = (scene.every_solid())
                     .filter_map(|s| Some((s, s.skin.as_ref().filter(|k| k.item == id)?)))
                     .filter_map(|(s, k)| {
                         let v = r.read_skinned(&device, s)?;
@@ -892,7 +929,7 @@ pub fn strand_roots(app: &mut App, scene: Arc<Scene>, ids: Vec<String>) -> Vec<(
         };
         ids.into_iter()
             .map(|id| {
-                let roots: Vec<[f64; 3]> = (scene.layers.iter().flat_map(|l| &l.solids))
+                let roots: Vec<[f64; 3]> = (scene.every_solid())
                     .filter(|s| s.strands.as_ref().is_some_and(|k| k.item == id))
                     .filter_map(|s| r.read_strand_roots(&device, s))
                     .flatten()
@@ -1010,6 +1047,7 @@ pub struct Drawn {
     pub velocity: Option<Vec<u8>>,
     /// #458: the solids' world normals while the frame builds that target, f32 RGBA.
     pub geometry_normal: Option<Vec<u8>>,
+    pub aov: Option<deep_scene3d_render::aov::Aov>,
     pub trail: Option<(Vec<deep_gpu::trail::Row>, std::time::Duration)>,
 }
 
@@ -1190,6 +1228,7 @@ fn still(s: &Scene3Session, slot: usize, timed: bool, noop: bool) -> Result<Draw
         coc: None,
         velocity: None,
         geometry_normal: None,
+        aov: None,
         trail: None,
     })
 }
@@ -1367,6 +1406,7 @@ pub fn draw_on(
                 } else {
                     None
                 },
+                aov: None,
                 backdrop: if read_targets && !noop {
                     r.read_backdrop(&device)
                 } else {

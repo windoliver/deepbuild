@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 use crate::deviation::Bvh;
 use crate::geom::{add, cross, dot, length, scale, sub, V3};
-use crate::scene::{apply, Camera, EdgesOf, Hidden, Line, Scene, Shape, Solid};
+use crate::scene::{apply, Camera, EdgesOf, Hidden, Layer3, Line, Scene, Shape, Solid};
 
 /// One stretch of a picked edge: the edge's rank in its line's set, where the stretch starts and
 /// ends in m along the edge from its start, and whether opaque geometry hides it.
@@ -26,6 +26,23 @@ pub struct Span {
 /// How near the camera's side of an edge a surface may come and still hide it, as a share of the
 /// way from the camera: a surface the edge lies on never does.
 const HAIR: f64 = 1e-9;
+
+#[derive(Clone, Copy)]
+pub struct Sight<'a> {
+    pub camera: &'a Camera,
+    pub layers: &'a [Layer3],
+    pub cutaway: Option<&'a crate::cut::Cutaway>,
+}
+
+impl<'a> Sight<'a> {
+    pub fn of(scene: &'a Scene) -> Sight<'a> {
+        Sight {
+            camera: &scene.camera,
+            layers: &scene.layers,
+            cutaway: scene.cutaway.as_ref(),
+        }
+    }
+}
 
 /// The solids that may hide an edge, as triangles in the world.
 struct Occluders<'a> {
@@ -50,11 +67,11 @@ fn keep(at: &mut (f64, f64), g0: f64, g1: f64) {
 impl<'a> Occluders<'a> {
     /// The scene's opaque solids, drawn in the frame passes; `glass` is the planted classifier
     /// that counts an item whose material transmits too.
-    fn new(scene: &'a Scene, glass: bool) -> Occluders<'a> {
+    fn new(sight: Sight<'a>, glass: bool) -> Occluders<'a> {
         let (mut tris, mut cut) = (Vec::new(), Vec::new());
-        let cutaway = scene.cutaway.as_ref();
-        for s in scene.layers.iter().flat_map(|l| &l.solids) {
-            if s.cast_only || !(s.opaque() || (glass && transmits(s))) {
+        let cutaway = sight.cutaway;
+        for s in sight.camera.drawn_solids(sight.layers) {
+            if !(s.opaque() || (glass && transmits(s))) {
                 continue;
             }
             let of = crate::shore::triangles(s);
@@ -302,10 +319,10 @@ pub struct Spans {
 }
 
 /// The spans of each of `edges`' edges in `scene`'s view.
-fn work(scene: &Scene, edges: &EdgesOf, planted: Option<Planted>) -> Spans {
-    let cam = &scene.camera;
+fn work(sight: Sight<'_>, edges: &EdgesOf, planted: Option<Planted>) -> Spans {
+    let cam = sight.camera;
     let occluders = (planted != Some(Planted::CastsNothing))
-        .then(|| Occluders::new(scene, planted == Some(Planted::CountsGlass)));
+        .then(|| Occluders::new(sight, planted == Some(Planted::CountsGlass)));
     let flat = planted == Some(Planted::NoPerspective);
     let world = |[a, b]: [V3; 2]| [apply(&edges.model, a), apply(&edges.model, b)];
     let ranked: Vec<[V3; 2]> = ranked(edges).into_iter().map(world).collect();
@@ -355,9 +372,9 @@ fn work(scene: &Scene, edges: &EdgesOf, planted: Option<Planted>) -> Spans {
 
 /// What `edges`' spans in `scene` depend on: the camera, the edges in the world, and each solid
 /// that may hide them with its place and the cutaway that cuts it.
-fn key(scene: &Scene, edges: &EdgesOf, planted: Option<Planted>) -> [u8; 16] {
+fn key(sight: Sight<'_>, edges: &EdgesOf, planted: Option<Planted>) -> [u8; 16] {
     let mut f: Vec<f64> = Vec::new();
-    let c = &scene.camera;
+    let c = sight.camera;
     if planted != Some(Planted::CacheNoCamera) {
         for v in [c.eye, c.target, c.right, c.up, c.forward] {
             f.extend(v);
@@ -369,10 +386,7 @@ fn key(scene: &Scene, edges: &EdgesOf, planted: Option<Planted>) -> [u8; 16] {
     f.extend(edges.list.iter().flatten().flatten());
     let mut h = deep_canvas::schedule::Hasher::new("scene3d.spans");
     h.int(planted.map_or(0, |p| p as i64 + 1));
-    for s in scene.layers.iter().flat_map(|l| &l.solids) {
-        if s.cast_only {
-            continue;
-        }
+    for s in c.drawn_solids(sight.layers) {
         let (shape, mesh) = match s.shape {
             Shape::Box => (0, 0),
             Shape::Cylinder => (1, 0),
@@ -385,7 +399,7 @@ fn key(scene: &Scene, edges: &EdgesOf, planted: Option<Planted>) -> [u8; 16] {
         h.bytes(&mesh.to_le_bytes());
         f.extend(s.model.iter().flatten());
     }
-    if let Some(cut) = &scene.cutaway {
+    if let Some(cut) = sight.cutaway {
         h.int(i64::from(cut.intersect));
         for (n, o) in &cut.planes {
             f.extend(n);
@@ -405,14 +419,14 @@ pub struct Kept(std::collections::BTreeMap<[u8; 16], Arc<Spans>>);
 /// A mesh-edge line's spans in `scene`'s view (its camera, its solids and its cutaway as they
 /// stand), and whether this call worked them out rather than finding them in `kept`, so a still
 /// view works none out again. `None` for a line with no hidden style.
-pub fn of(scene: &Scene, line: &Line, kept: &mut Kept) -> Option<(Arc<Spans>, bool)> {
+pub fn of(sight: Sight<'_>, line: &Line, kept: &mut Kept) -> Option<(Arc<Spans>, bool)> {
     let edges = line.edges.as_ref()?;
     let planted = edges.hidden.as_ref()?.planted;
-    let key = key(scene, edges, planted);
+    let key = key(sight, edges, planted);
     if let Some(spans) = kept.0.get(&key) {
         return Some((spans.clone(), false));
     }
-    let spans = Arc::new(work(scene, edges, planted));
+    let spans = Arc::new(work(sight, edges, planted));
     if kept.0.len() >= 256 {
         kept.0.clear();
     }
@@ -491,12 +505,12 @@ struct Dashed {
 
 impl Dashed {
     /// `None` for a style with no dash, or one whose dash can't be measured in this view.
-    fn new(scene: &Scene, line: &Line, style: &Hidden, ends: [V3; 2], s: &Span) -> Option<Dashed> {
+    fn new(cam: &Camera, line: &Line, style: &Hidden, ends: [V3; 2], s: &Span) -> Option<Dashed> {
         let dash = if s.hidden { style.dash } else { line.dash };
         if !(dash[0] > 0.0 && dash[1] > 0.0) {
             return None;
         }
-        let ruler = Ruler::new(&scene.camera, line.dash_world, ends)?;
+        let ruler = Ruler::new(cam, line.dash_world, ends)?;
         let (from, to) = (ruler.at(s.from), ruler.at(s.to));
         let origin = match style.planted {
             Some(Planted::DashRestarts) => from,
@@ -546,12 +560,12 @@ pub struct Report {
 /// [`Report`] for `line` in `scene`'s view, its spans from `kept` where they hold; `None` for a
 /// line with no hidden style.
 pub fn report(scene: &Scene, line: &Line, kept: &mut Kept) -> Option<Report> {
-    let (kept, computed) = of(scene, line, kept)?;
+    let (kept, computed) = of(Sight::of(scene), line, kept)?;
     let style = line.edges.as_ref()?.hidden.as_ref()?;
     let mut spans = kept.list.clone();
     let mut dashes = Vec::new();
     for s in &kept.list {
-        let inked = match Dashed::new(scene, line, style, kept.edges[s.edge as usize], s) {
+        let inked = match Dashed::new(&scene.camera, line, style, kept.edges[s.edge as usize], s) {
             Some(d) => d.inked(s),
             None => vec![(s.from, s.to)],
         };
@@ -593,8 +607,8 @@ pub struct Piece {
 /// A line with a hidden style as it draws in `scene`'s view: each span of each edge in its own
 /// style, the visible ones in the line's. The dash a span starts inside draws to its end as a
 /// piece of its own, and the rest of the span dashes from the next dash's start.
-pub fn pieces(scene: &Scene, line: &Line, kept: &mut Kept) -> Option<Vec<Piece>> {
-    let (kept, _) = of(scene, line, kept)?;
+pub fn pieces(sight: Sight<'_>, line: &Line, kept: &mut Kept) -> Option<Vec<Piece>> {
+    let (kept, _) = of(sight, line, kept)?;
     let style = line.edges.as_ref()?.hidden.as_ref()?;
     let mut out = Vec::new();
     for s in &kept.list {
@@ -610,7 +624,7 @@ pub fn pieces(scene: &Scene, line: &Line, kept: &mut Kept) -> Option<Vec<Piece>>
                 cut: [from > 0.0, to < len],
             })
         };
-        let Some(d) = Dashed::new(scene, line, style, ends, s) else {
+        let Some(d) = Dashed::new(sight.camera, line, style, ends, s) else {
             piece(s.from, s.to, true);
             continue;
         };

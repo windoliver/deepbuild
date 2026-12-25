@@ -38,6 +38,7 @@ pub struct Planted {
     /// The overlay looks its picture up by the pixel's place in the internal target over the
     /// frame's full size.
     pub samples_full_frame: bool,
+    pub leaves_out_as_its_camera: bool,
 }
 
 /// The mirror's pass: its own renderer and the pass that lays its picture over the parts.
@@ -183,6 +184,11 @@ impl Mirrorer {
         }
     }
 
+    pub(crate) fn free_targets(&mut self, device: &Device) {
+        self.view.free_targets(device);
+        self.bind = None;
+    }
+
     /// Prepares the mirrored view of `scene`, whose frame draws at `internal`, and this frame's
     /// parameters. `held`: `scene` is the one the frame before prepared, unchanged, so the view
     /// made then is drawn again if it is the size this frame wants (#3024).
@@ -205,7 +211,7 @@ impl Mirrorer {
         };
         // #3024: a held scene draws the view made then at the same size; #3016: any other frame
         // makes the kept view this frame's in place, so no frame copies the scene.
-        let view = match self.mirrored.take() {
+        let mut view = match self.mirrored.take() {
             Some((view, s)) if held && s == size => view,
             Some((mut view, _)) => {
                 deep_canvas_scene3d::mirror::view_into(&mut view, scene, mirror, size);
@@ -213,6 +219,9 @@ impl Mirrorer {
             }
             None => deep_canvas_scene3d::mirror::view(scene, mirror, size),
         };
+        if self.planted.leaves_out_as_its_camera {
+            view.camera.leaves_out = scene.camera.leaves_out.clone();
+        }
         self.view.prepare(device, &view, look);
         self.mirrored = Some((view, size));
         let mut ids: Vec<u32> = mirror

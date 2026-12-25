@@ -6,6 +6,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
+use deep_canvas::camera::Pose;
 use deep_canvas_input::ui::rect;
 use deep_canvas_input::ui::scroll::Scroll;
 use deep_canvas_marks::scene::Rgb;
@@ -13,6 +14,7 @@ use serde_json::{json, Map, Value};
 
 use super::focus::{self, Box4};
 use super::level_controls::{actions_of, zones_of, Action};
+use super::replay::Span;
 use super::rules::{State, Then, PLAYING, QUIT};
 use super::{level_words, Kind, Shell, PAUSE};
 use crate::piece::{check_in, History, Piece};
@@ -20,6 +22,10 @@ use crate::play::{full, piece_of};
 use crate::track::{Entry, Given};
 use crate::world::{track_of, Record, World};
 use crate::Planted;
+
+mod replaying;
+pub use super::input::{inputs_of, Input, Inputs};
+pub use replaying::Replaying;
 
 /// What the replica gives the shell: each screen's evaluated boxes at a size, and frames drawn by the canvas.
 pub trait Screens {
@@ -35,6 +41,14 @@ pub trait Screens {
         doc: &Value,
         size: [f64; 2],
     ) -> Result<(Rgb, BTreeMap<String, Rgb>), Value>;
+    fn replay(&mut self, level: &Value) -> Result<(), Value>;
+    fn posed(&mut self, t: i64, paths: &[String]) -> Posed;
+}
+
+#[derive(Clone, Debug)]
+pub struct Posed {
+    pub camera: Pose,
+    pub values: Map<String, Value>,
 }
 
 /// The replica's planted shells (`DEEP_DRIVE_PLANT`): a pause that lets the level's clock run; focus left on a control
@@ -53,53 +67,11 @@ pub struct Plants {
     pub focus_in_arrays: bool,
     pub opens_ninth_layer: bool,
     pub controls_by_key_order: bool,
-}
-
-/// One device input, as a journey or a replica gives it.
-#[derive(Clone, Debug, PartialEq)]
-pub enum Input {
-    Key(String),
-    Pad(String),
-    Tap([f64; 2]),
-    Drag(Vec<[f64; 2]>),
-}
-
-impl Input {
-    pub fn device(&self) -> &'static str {
-        match self {
-            Input::Key(_) => "keys",
-            Input::Pad(_) => "pad",
-            Input::Tap(_) | Input::Drag(_) => "touch",
-        }
-    }
-    pub fn json(&self) -> Value {
-        match self {
-            Input::Key(k) => json!({"key": k}),
-            Input::Pad(p) => json!({"pad": p}),
-            Input::Tap(p) => json!({"tap": p}),
-            Input::Drag(d) => json!({"drag": d}),
-        }
-    }
-
-    pub fn parse(v: &Value) -> Option<Input> {
-        let point = |p: &Value| Some([p.get(0)?.as_f64()?, p.get(1)?.as_f64()?]);
-        let text = |name: &str| Some(v.get(name)?.as_str()?.to_string());
-        None.or_else(|| text("key").map(Input::Key))
-            .or_else(|| text("pad").map(Input::Pad))
-            .or_else(|| point(v.get("tap")?).map(Input::Tap))
-            .or_else(|| {
-                let points = v.get("drag")?.as_array()?.iter().map(point);
-                points.collect::<Option<_>>().map(Input::Drag)
-            })
-    }
-}
-
-pub type Inputs = BTreeMap<i64, Input>;
-
-pub fn inputs_of(list: &Value) -> Option<Inputs> {
-    let step = |v: &Value| v.get("step")?.as_i64().filter(|k| *k >= 0);
-    let each = |v: &Value| Some((step(v)?, Input::parse(v)?));
-    list.as_array()?.iter().map(each).collect()
+    pub replay_steps_level: bool,
+    pub replay_keys_reach_level: bool,
+    pub replay_ignores_skip: bool,
+    pub replay_draws_held_state: bool,
+    pub replay_framed_at_held_step: bool,
 }
 
 /// A loaded level: its piece and world, the steps it has run, and how a device reaches its actions.
@@ -138,11 +110,19 @@ impl LevelRun {
     }
 
     pub fn shown_at(&self) -> i64 {
-        (self.steps - 1).max(0) * self.step
+        (self.steps - 1) * self.step
     }
 
     pub fn drawn(&self) -> Map<String, Value> {
-        self.world.drawn(self.shown_at())
+        let mut shown = self.world.drawn(self.shown_at());
+        for item in &self.piece.items {
+            for w in &item.writes {
+                if let Some(list) = shown.get_mut(&format!("{}.{}", item.id, w.name)) {
+                    *list = held(w.ty.name(), list.take());
+                }
+            }
+        }
+        shown
     }
 
     /// Every array of the level's logic items now, by `<item>.<array>`.
@@ -204,15 +184,21 @@ pub struct Run<'a> {
     escaped: Option<(usize, usize)>,
     pub refusals: Vec<Value>,
     pub live: bool,
+    pub without_replays: bool,
+    pub paths: Vec<String>,
+    pub rows_from: i64,
+    due: Option<Span>,
+    pub replaying: Option<Replaying>,
 }
 
 #[derive(Clone)]
 pub enum Shown {
     Screens(Vec<Value>, Value),
     Level(usize),
+    Replay(i64, Value),
 }
 
-const STEP: i64 = 705_600_000 / 60;
+pub(super) const STEP: i64 = 705_600_000 / 60;
 const MENU_KEYS: [&str; 9] = [
     "ArrowUp",
     "ArrowDown",
@@ -265,20 +251,27 @@ impl<'a> Run<'a> {
             escaped: None,
             refusals: Vec::new(),
             live: false,
+            without_replays: false,
+            paths: Vec::new(),
+            rows_from: 0,
+            due: None,
+            replaying: None,
         }
     }
 
     pub fn again(self) -> Run<'a> {
-        let live = self.live;
-        let mut run = Run::new(
-            self.shell,
-            self.stored,
-            self.screens,
-            self.plants,
-            self.size,
-        );
-        run.live = live;
-        run
+        Run {
+            live: self.live,
+            without_replays: self.without_replays,
+            paths: self.paths,
+            ..Run::new(
+                self.shell,
+                self.stored,
+                self.screens,
+                self.plants,
+                self.size,
+            )
+        }
     }
 
     pub fn arrays(&self) -> Vec<(&'static str, Value)> {
@@ -296,6 +289,8 @@ impl<'a> Run<'a> {
         let same = self.state.screen == super::TITLE && self.transition == 0;
         self.state = State::new(self.shell);
         self.level = None;
+        self.due = None;
+        self.replaying = None;
         self.transition = 0;
         self.screen_step = 0;
         if !same {
@@ -602,25 +597,25 @@ impl<'a> Run<'a> {
         let Some(s) = self.shown() else {
             return self.level_input(input);
         };
+        let key = input.pressed(&self.shell.pause.pad);
+        if self.replaying.is_some() {
+            if self.plants.replay_keys_reach_level {
+                self.level_action(input);
+            }
+            let skip = match input {
+                Input::Tap(p) => self.control_at(s, *p).map(|_| "confirm"),
+                _ => Some(key).filter(|k| matches!(*k, "confirm" | "back")),
+            };
+            if let Some(skip) = skip {
+                if self.plants.replay_ignores_skip {
+                    return Then::Nothing;
+                }
+                self.write(json!({"shell": skip}));
+                return Then::Skipped;
+            }
+        }
         match input {
-            Input::Key(k) | Input::Pad(k) => {
-                let key = match (input, k.as_str()) {
-                    (Input::Pad(_), "up")
-                    | (Input::Key(_), "ArrowUp")
-                    | (Input::Key(_), "Shift+Tab") => "up",
-                    (Input::Pad(_), "down")
-                    | (Input::Key(_), "ArrowDown")
-                    | (Input::Key(_), "Tab") => "down",
-                    (Input::Pad(_), "left") | (Input::Key(_), "ArrowLeft") => "left",
-                    (Input::Pad(_), "right") | (Input::Key(_), "ArrowRight") => "right",
-                    (Input::Pad(_), "south")
-                    | (Input::Key(_), "Enter")
-                    | (Input::Key(_), "Space")
-                    | (Input::Key(_), " ") => "confirm",
-                    (Input::Pad(_), "east") | (Input::Key(_), "Escape") => "back",
-                    (Input::Pad(p), _) if self.shell.pause.pad.contains(p) => "pause",
-                    _ => "",
-                };
+            Input::Key(_) | Input::Pad(_) => {
                 if key == "back" {
                     self.write(json!({"shell": "back"}));
                     return self.state.back(self.shell);
@@ -685,14 +680,10 @@ impl<'a> Run<'a> {
                 Then::Nothing
             }
             Input::Tap(p) => {
-                let boxes = self.control_boxes(s);
-                let enabled = self.enabled(s);
-                let hit = (0..boxes.len())
-                    .rev()
-                    .find(|i| enabled[*i] && boxes[*i].is_some_and(|b| inside(&b, *p)));
-                let Some(i) = hit else { return Then::Nothing };
+                let Some((i, b)) = self.control_at(s, *p) else {
+                    return Then::Nothing;
+                };
                 let c = self.shell.screens[s].controls[i].clone();
-                let b = boxes[i].expect("a hit box");
                 match c.kind {
                     Kind::Press | Kind::Toggle => self.activate(s, i, None),
                     Kind::Slider => self.activate(s, i, Some(along(&c, &b, p[0]))),
@@ -708,15 +699,9 @@ impl<'a> Run<'a> {
                 let (Some(first), Some(last)) = (points.first(), points.last()) else {
                     return Then::Nothing;
                 };
-                let boxes = self.control_boxes(s);
-                let enabled = self.enabled(s);
-                let hit = (0..boxes.len())
-                    .rev()
-                    .find(|i| enabled[*i] && boxes[*i].is_some_and(|b| inside(&b, *first)));
-                if let Some(i) = hit {
+                if let Some((i, b)) = self.control_at(s, *first) {
                     let c = self.shell.screens[s].controls[i].clone();
                     if matches!(c.kind, Kind::Slider | Kind::DragAlong) {
-                        let b = boxes[i].expect("a hit box");
                         return self.activate(s, i, Some(along(&c, &b, last[0])));
                     }
                 }
@@ -724,6 +709,15 @@ impl<'a> Run<'a> {
                 Then::Nothing
             }
         }
+    }
+
+    fn control_at(&mut self, s: usize, p: [f64; 2]) -> Option<(usize, Box4)> {
+        let boxes = self.control_boxes(s);
+        let enabled = self.enabled(s);
+        let hit = |(i, b): (usize, Option<Box4>)| Some((i, b.filter(|b| inside(b, p))?));
+        (boxes.into_iter().enumerate().rev())
+            .filter(|(i, _)| enabled[*i])
+            .find_map(hit)
     }
 
     /// An input while a level plays: the pause input, or one of the level's actions as its entry at its next step.
@@ -739,8 +733,13 @@ impl<'a> Run<'a> {
             self.state.pause_input();
             return Then::Nothing;
         }
+        self.level_action(input);
+        Then::Nothing
+    }
+
+    fn level_action(&mut self, input: &Input) {
         let Some(level) = self.level.as_mut() else {
-            return Then::Nothing;
+            return;
         };
         let action = match input {
             Input::Key(k) => level.actions.iter().find(|a| a.keys.contains(k)),
@@ -755,7 +754,6 @@ impl<'a> Run<'a> {
         if let Some(a) = action.cloned() {
             level.pending.push((a.control, a.index as f64));
         }
-        Then::Nothing
     }
 
     /// The touch button the shell draws over a level, in the view's pixels.
@@ -903,10 +901,18 @@ impl<'a> Run<'a> {
                 .map_err(|e| json!({"ok": false, "code": "refused", "what": format!("{e:?}")}))?;
         }
         level.world.run_through(k * level.step, &mut level.rec);
-        level.rec.steps.clear();
-        level.rec.wholes.clear();
-        level.rec.ranges.clear();
-        level.rec.fuel.clear();
+        let replays = &self.shell.replays;
+        if replays.is_empty() || self.without_replays {
+            level.rec.steps.clear();
+            level.rec.wholes.clear();
+            level.rec.ranges.clear();
+            level.rec.fuel.clear();
+        } else {
+            if self.due.is_none() && self.replaying.is_none() {
+                self.due = level.heed(replays, k);
+            }
+            level.keep_shown(replays, self.due, k);
+        }
         level.steps += 1;
         if let Some(trap) = level.world.failed().first() {
             return Err(
@@ -940,6 +946,7 @@ impl<'a> Run<'a> {
     }
 
     fn unload(&mut self) {
+        self.due = None;
         if let Some(l) = self.level.take() {
             self.tracks.push(l.given_track());
         }
@@ -975,6 +982,7 @@ impl<'a> Run<'a> {
 
     /// One step: the input, the rules, the level's step while it plays, focus settled, and the step's row.
     pub fn tick(&mut self, input: Option<&Input>) -> Result<(), Value> {
+        let turned = self.turn_replay()?;
         let before = (self.state.screen, self.state.paused);
         if self.live && (input.is_some() || self.shown().is_none()) {
             self.view();
@@ -984,6 +992,7 @@ impl<'a> Run<'a> {
             None => Then::Nothing,
         };
         let mut layered = None;
+        let skipped = then == Then::Skipped;
         match then {
             Then::Load(l) => {
                 if !self.plants.never_loads_level {
@@ -996,6 +1005,7 @@ impl<'a> Run<'a> {
             Then::Leave => self.unload(),
             Then::Opened => layered = Some(None),
             Then::Closed(c) => layered = Some(Some(c)),
+            Then::Skipped => self.end_replay(),
             Then::Nothing | Then::Refused(_) => {}
         }
         if self.state.level < 0 {
@@ -1003,7 +1013,7 @@ impl<'a> Run<'a> {
         }
         if let Some(opener) = layered {
             self.layer(opener);
-        } else if (self.state.screen, self.state.paused) != before {
+        } else if !skipped && (self.state.screen, self.state.paused) != before {
             let resumed = before.0 == PAUSE && self.state.screen == PLAYING;
             self.change();
             if resumed {
@@ -1011,12 +1021,14 @@ impl<'a> Run<'a> {
             }
         } else if self.transition > 0 {
             self.transition -= 1;
-        } else {
+        } else if !turned && !skipped {
             self.screen_step += 1;
         }
-        let plays = self.state.screen == PLAYING && self.transition == 0;
-        let runs =
-            self.level.is_some() && (plays || (self.plants.pause_runs_clock && self.state.paused));
+        let plays = self.state.screen == PLAYING && self.transition == 0 && !skipped;
+        let runs = self.level.is_some()
+            && (plays
+                || (self.plants.pause_runs_clock && self.state.paused)
+                || (self.plants.replay_steps_level && self.replaying.is_some()));
         if runs {
             self.level_step()?;
         }
@@ -1029,7 +1041,9 @@ impl<'a> Run<'a> {
             self.follow();
         }
         self.keeper.keep(self.shell, &self.state, self.step);
-        self.row();
+        if self.step >= self.rows_from {
+            self.row();
+        }
         if self.keep_frames {
             self.keep_frame();
         }
@@ -1159,6 +1173,12 @@ impl<'a> Run<'a> {
         if self.state.screen == QUIT {
             row["quit"] = json!(true);
         }
+        if let Some(i) = self.state.replay {
+            row["replay"] = json!(i);
+            if !self.live {
+                row["replayed"] = self.replayed_row();
+            }
+        }
         if let Some(f) = &self.from {
             row["from"] = json!(f);
         }
@@ -1177,6 +1197,7 @@ impl<'a> Run<'a> {
         let (under, doc) = match shown {
             Shown::Screens(under, doc) => (under, doc),
             Shown::Level(l) => (Vec::new(), self.shell.levels[l].doc.clone()),
+            Shown::Replay(..) => return,
         };
         if let Some(sha) = self.screens.frame(&under, &doc, self.size, veil) {
             self.frames.push(sha);
@@ -1187,6 +1208,9 @@ impl<'a> Run<'a> {
         let shown = match (self.shown(), self.level.as_ref()) {
             (Some(s), _) => {
                 let (under, doc) = self.stacked(s);
+                if let Some(t) = self.replayed_time() {
+                    return Some((Shown::Replay(t, doc), 0.0));
+                }
                 Shown::Screens(under, doc)
             }
             (None, Some(l)) => Shown::Level(l.index),
@@ -1318,15 +1342,16 @@ impl Run<'_> {
                 } else {
                     "i32"
                 };
-                let n = list.len();
-                (
-                    format!("{}.{name}", self.shell.id),
-                    json!({"type": ty, "count": n, "every": STEP, "linear": false,
-                           "steps": [{"step": 0, "changed": [[0, n]], "values": [[0, list]]}]}),
-                )
+                (format!("{}.{name}", self.shell.id), held(ty, list.into()))
             })
             .collect()
     }
+}
+
+fn held(ty: &str, list: Value) -> Value {
+    let n = list.as_array().map_or(0, Vec::len);
+    json!({"type": ty, "count": n, "every": STEP, "linear": false,
+           "steps": [{"step": 0, "changed": [[0, n]], "values": [[0, list]]}]})
 }
 
 fn setting_entry(name: &str, t: i64, seq: u32, v: f64) -> Entry {
@@ -1422,6 +1447,11 @@ pub fn plants_of(name: Option<&str>) -> Plants {
         focus_in_arrays: name == Some("focus-in-arrays"),
         opens_ninth_layer: name == Some("opens-ninth-layer"),
         controls_by_key_order: name == Some("controls-by-key-order"),
+        replay_steps_level: name == Some("replay-steps-level"),
+        replay_keys_reach_level: name == Some("replay-keys-reach-level"),
+        replay_ignores_skip: name == Some("replay-ignores-skip"),
+        replay_draws_held_state: name == Some("replay-draws-held-state"),
+        replay_framed_at_held_step: name == Some("replay-framed-at-held-step"),
     }
 }
 
@@ -1443,7 +1473,8 @@ pub fn play(
             let spec = call.get("shell").cloned().unwrap_or(json!({}));
             return Ok(
                 json!({"shell": {"journey": spec.get("journey"), "device": spec.get("device"), "size": spec.get("size"),
-                                       "refused": {"code": r["code"], "message": r["message"], "level": r.get("level"), "array": r.get("array")},
+                                       "refused": {"code": r["code"], "message": r["message"], "level": r.get("level"), "array": r.get("array"),
+                                                   "replay": r.get("replay"), "name": r.get("name"), "close": r.get("close")},
                                        "steps": [], "screens": {}, "entered": [], "carry": [], "track": [], "recording": null}}),
             );
         }

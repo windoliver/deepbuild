@@ -157,6 +157,7 @@ pub fn piece_of(form: &Value) -> Option<Value> {
         "items": items,
     });
     crate::race::parts(form, &mut piece);
+    crate::roads::parts(form, &mut piece);
     let reads = world_reads(form);
     if !reads.is_empty() {
         piece["world_reads"] = json!(reads);
@@ -301,17 +302,108 @@ pub(crate) fn full(hashes: &Map<String, Value>, ids: &[String]) -> String {
     sha_hex(&b)
 }
 
-pub(crate) fn worlds_to(
+fn output_columns(form: &Value) -> Map<String, Value> {
+    let remaps = form.get("time_remaps").and_then(Value::as_object);
+    let rates: Vec<&Value> = (remaps.into_iter().flatten())
+        .filter_map(|(_, r)| r.pointer("/map/logic/rate"))
+        .collect();
+    let mut out = Map::new();
+    let items = form.get("items").and_then(Value::as_object);
+    for (id, item) in items.into_iter().flatten() {
+        let hz = item.pointer("/params/step_rate");
+        let hz = hz.map_or(Some(60.0), Value::as_f64);
+        let step = hz.and_then(|hz| deep_canvas::time::step_length(hz).ok());
+        let writes = item.pointer("/params/writes").and_then(Value::as_object);
+        let (Some(step), Some(writes), true) = (step, writes, item["kind"] == "logic@1") else {
+            continue;
+        };
+        for (name, w) in writes {
+            let form = format!("{id}.{name}");
+            if !rates.iter().any(|r| **r == form) {
+                let count = w.get("count").cloned().unwrap_or(json!(1));
+                let linear = w["interpolate"] == "linear";
+                let column = json!({"type": w["type"], "count": count, "every": step, "linear": linear, "steps": []});
+                out.insert(form, column);
+            }
+        }
+    }
+    out
+}
+
+pub fn with_outputs_unwritten(form: &Value) -> Value {
+    let mut form = form.clone();
+    let columns = output_columns(&form);
+    if let Some(fields) = form.as_object_mut() {
+        let arrays = fields.entry("arrays").or_insert_with(|| json!({}));
+        if let Some(arrays) = arrays.as_object_mut() {
+            arrays.extend(columns);
+        }
+    }
+    form
+}
+
+const TURNS_MOST: usize = 64;
+
+pub fn worlds_to(
     w: &mut dyn crate::driver::Worlds,
     world: &mut World,
     t: i64,
     fired: &[Value],
 ) -> Result<(), Value> {
-    for (name, t, value) in w.step_to(t, fired)? {
-        let seq = world.track.get(&name).map_or(0, Vec::len) as u32;
+    let piece = world.piece.clone();
+    let read = w.outputs_read();
+    let (forms, arrays): (Vec<&String>, Vec<(usize, &str)>) = (read.iter())
+        .filter_map(|form| {
+            let (id, name) = form.rsplit_once('.')?;
+            let i = piece.items.iter().position(|i| i.id == id)?;
+            Some((form, (i, name)))
+        })
+        .unzip();
+    if forms.is_empty() {
+        let given = w.step_to(t, fired)?;
+        return give(world, given).map(|_| ());
+    }
+    let mut ran = world.ahead(t, &arrays)?;
+    let (mut fired, mut had_news) = (fired, false);
+    for _ in 0..TURNS_MOST {
+        let outputs: Vec<(String, Vec<Value>)> = (forms.iter().copied().cloned())
+            .zip(ran.iter().cloned())
+            .collect();
+        w.write_outputs(t, &outputs)?;
+        let given = w.step_to(t, std::mem::take(&mut fired))?;
+        let read_at_t =
+            |(_, at, v): &(String, i64, Given)| *at < t || matches!(v, Given::Record(_));
+        let news = given.iter().any(read_at_t);
+        let before = give(world, given)?;
+        if !news && !had_news {
+            return Ok(());
+        }
+        let again = world.ahead(t, &arrays)?;
+        if again == ran {
+            return Ok(());
+        }
+        for (name, len) in before {
+            world.track.entry(name).or_default().truncate(len);
+        }
+        w.step_back()?;
+        (ran, had_news) = (again, news);
+    }
+    let what =
+        "the logic moves a body by what the body does in the same step, so the two never agree";
+    Err(json!({"ok": false, "code": "physics_refused", "t": t, "outputs": forms, "what": what}))
+}
+
+fn give(
+    world: &mut World,
+    given: Vec<(String, i64, Given)>,
+) -> Result<BTreeMap<String, usize>, Value> {
+    let mut before = BTreeMap::new();
+    for (name, t, value) in given {
+        let len = world.track.get(&name).map_or(0, Vec::len);
+        before.entry(name.clone()).or_insert(len);
         world.append(Entry {
             t,
-            seq,
+            seq: len as u32,
             control: name,
             value,
             writer: WORLD.into(),
@@ -320,7 +412,7 @@ pub(crate) fn worlds_to(
             arrived: 0,
         })?;
     }
-    Ok(())
+    Ok(before)
 }
 
 pub(crate) fn fired_at(rec: &Record, items: &[crate::piece::Item], k: i64) -> Vec<Value> {

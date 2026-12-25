@@ -1,0 +1,33 @@
+Base 0f880034dd, 2026-12-23, 18 cores, Node v26.14.0, each run through this machine's shared test line, at a one-minute
+load of 47 to 290. Each test's last result.
+
+Run 1, 21:52: kept-runs.test.ts
+  Test Files  1 passed (1)
+       Tests  1 passed (1)
+    Duration  23.48s
+  PASS #2652.a3e2a15d a hub started on 3,000 kept runs of one check with 500 paths each retains under 20 MB for them
+  A probe on the same record read 13.26 MB, with each path's text held once.
+
+Run 2, 21:53: shown-output.test.ts
+  Test Files  1 passed (1)
+       Tests  2 passed (2)
+    Duration  23.73s
+  PASS #2652.71abd7a1 a failed run that printed 100 characters, 2,000, 2,001 or 8 MB is sent back with the last 2,000 it
+       printed, standard error before standard output
+  PASS #2652.71abd7a1 a runner that keeps the first 2,000 characters fails, naming the run
+
+Run 3, 22:20: kept-output.test.ts
+  Test Files  1 failed (1)
+       Tests  2 failed (2)
+    Duration  40.22s
+  FAIL #2652.8e8af2a5 a check that prints 8 MB and passes leaves the hub under 64 KB of heap above what it held before
+       the run
+  AssertionError: a check that printed 8.00 MB and passed grew the hub's retained heap by 8.01 MB, where one that printed
+  nothing grew it by 0.9 KB, each the mean of 3: it must grow by under 64.0 KB: expected 8010186.666666667 to be less
+  than 64000
+  FAIL #2652.8e8af2a5 a check that prints 8 MB and fails leaves the hub under 64 KB of heap above what it held before the
+       run
+  AssertionError: a check that printed 8.00 MB and failed grew the hub's retained heap by 16.01 MB, where one that
+  printed nothing grew it by 0.4 KB, each the mean of 3: it must grow by under 64.0 KB: expected 16009521.666666666 to be
+  less than 64000
+  README, On the base, says what holds the output. On a copy of the built hub that lets go of it, both pass (22:21, 56 s).

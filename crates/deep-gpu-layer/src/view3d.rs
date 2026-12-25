@@ -7,6 +7,7 @@
 //! `timings` each frame reports its GPU time and the GPU memory the device holds. A moving live
 //! view draws through frame history's window (#173, `history`).
 
+mod aov;
 pub(crate) mod budget_notices;
 mod history;
 mod pixels;
@@ -261,7 +262,7 @@ pub(crate) fn play(
     // the samples a live view holds while it settles at rest, and the viewer's session state.
     let mut holds = deep_canvas_scene3d::samples::holds(&args.doc);
     let mut worlds = view3d_args::worlds(&args.doc)?;
-    let mut settle: Vec<(f64, Part)> = Vec::new();
+    let mut settle: Vec<Part> = Vec::new();
     let mut settled_on: Option<Scene> = None;
     // #173: frame history while the live view moves, your hand's turn, and each frame's
     // 128-bit pixel hash where the determinism check reads it.
@@ -562,20 +563,14 @@ pub(crate) fn play(
             // #2760: the planted rings, then the rings the frame draws, as it lists them.
             crate::touches::plant(&mut scene, app.planted, t, &mut touched);
             let rings = (args.rings).then(|| crate::touches::rows(&scene));
-            strokes |= scene
-                .layers
-                .iter()
-                .flat_map(|l| &l.solids)
-                .any(|s| s.stroke.is_some());
+            strokes |= scene.every_solid().any(|s| s.stroke.is_some());
             // #450: the planted trail, then each asked trail as it draws.
             crate::trails::plant(&mut scene, app.planted, t);
             crate::trails::plant_wake(&mut scene, app.planted, t);
             let trails = crate::trails::report(&scene, args.trails.as_deref());
             let probes_shown = row.shade(app, &mut bakes, &mut scene)?;
+            (finals.as_mut()).map_or(Ok(()), |f| f.takes(&mut scene))?;
             let scene = Arc::new(scene);
-            if let Some(f) = finals.as_ref() {
-                f.responses(&scene)?;
-            }
             // #1381: the horizon tables this frame's build baked: those no earlier frame drew.
             let mut baked = 0u32;
             for h in scene
@@ -854,6 +849,7 @@ pub(crate) fn play(
                     if app.planted == Some(Planted::SamplerHoldsCamera) {
                         sc.camera = scene.camera.clone();
                     }
+                    sc.held.clone_from(&scene.held);
                     // `exclude`: those items keep their frame-time evaluation.
                     for l in sc.layers.iter_mut() {
                         for s in l.solids.iter_mut().filter(|s| b.exclude.contains(&s.id)) {
@@ -1026,7 +1022,7 @@ pub(crate) fn play(
             let mut subs = pixels::Sum::default();
             let mut skinned = view3d_reply::Skinned::of(&scene, &timed, drawn_over.as_ref());
             if !settling_now && !windowed {
-                for (k, step) in plan[..n_all as usize].iter().enumerate().skip(first_sub) {
+                for k in first_sub..n_all as usize {
                     let d = session3::draw(
                         app,
                         &opened,
@@ -1038,7 +1034,7 @@ pub(crate) fn play(
                         false,
                     )?;
                     skinned.add(&d.counts);
-                    subs.add(step.weight, &Part::of(&d));
+                    subs.add(&Part::of(&d));
                     // Shown and passed over, so its slot frees for the next.
                     let _ = ui.latch();
                 }
@@ -1155,14 +1151,13 @@ pub(crate) fn play(
             let plain0 = drawn.bytes.clone();
             if settling_now {
                 if settle.len() < n_all as usize {
-                    settle.push((plan[new_k].weight, Part::of(&drawn)));
+                    settle.push(Part::of(&drawn));
                     settled_on = Some((*scene).clone());
                 }
-                let parts: Vec<(f64, &Part)> = settle.iter().map(|(w, d)| (*w, d)).collect();
-                mean(&mut drawn, &parts);
+                mean(&mut drawn, &settle);
             } else if !subs.is_empty() {
                 if first_sub == 1 {
-                    subs.add(plan[0].weight, &Part::of(&drawn));
+                    subs.add(&Part::of(&drawn));
                 }
                 subs.mean_into(&mut drawn);
             }
@@ -1186,8 +1181,9 @@ pub(crate) fn play(
                     &keep,
                 )?;
             }
-            if let Some(f) = finals.as_mut() {
-                f.after(app, &mut drawn)?;
+            match finals.as_mut() {
+                Some(f) => f.after(app, &mut drawn)?,
+                None => aov::read(app, &opened, &args, (n, n_all), &moving, &mut drawn)?,
             }
             // #463: each other look the frame's sides draw, after the frame's own: a region's look
             // inside the bounds where its regions cover pixels of the frame's own depth (grown by
@@ -1543,6 +1539,7 @@ pub(crate) fn play(
             row.put("selection", presented);
             if let Some(bytes) = drawn.gpu_bytes {
                 row.put("gpu_bytes", bytes);
+                crate::finals::report_memory(finals.as_ref(), &mut row);
             }
             let hdr_texels = hdr_headroom.and_then(|_| crate::hdr::read(app));
             if args.export {
@@ -1659,7 +1656,7 @@ pub(crate) fn play(
                 row.put("light_cut", crate::lod::cut_json(&evaluated, &cut));
             }
             view3d_reply::light_reports(
-                &mut row, app, out, &args, &drawn, &choices, capture, noop,
+                &mut row, app, out, &args, &drawn, &choices, &evaluated, capture, noop,
             )?;
             if velocity_on {
                 view3d_reply::motion_targets(&mut row, app);
@@ -1688,13 +1685,11 @@ pub(crate) fn play(
     let (msaa, render_targets, mirror_px) = session3::render_targets(app);
     let receipt = view3d_reply::with_rays(args.receipt, receipt, app);
     session3::close(app);
-    if let Err(r) = result {
-        return Err(view3d_reply::with_imports(r, args.imports, &import_report));
-    }
     let receipt = match finals {
-        Some(f) => f.end(receipt)?,
-        None => receipt,
-    };
+        Some(f) => f.end(result, receipt),
+        None => result.map(|()| receipt),
+    }
+    .map_err(|r| view3d_reply::with_imports(r, args.imports, &import_report))?;
     let below = args.surface.scale < 1.0 && !noop;
     let early = below && app.planted == Some(Planted::StatusBeforeUpscale);
     let internal = if below {

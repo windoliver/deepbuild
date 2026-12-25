@@ -25,6 +25,8 @@ pub use blackbody::temperature;
 use frustum::{dot, frustum, sub};
 mod key;
 pub use key::{key_sun, key_sun_of, BINDS_FIRST_SUN, PLANTED_SUNS, SWAPS_SHADOW_IDS};
+pub(crate) mod slabs;
+pub use slabs::{is_material, Layer, Slab, Slabs};
 
 /// The light kinds (Light and the light policy: `kind`), the field list `light.kind` (#2777).
 pub const KINDS: [&str; 4] = [
@@ -111,6 +113,7 @@ pub struct Lobes {
     pub subsurface_radius: Vec3,
     pub subsurface_thin: bool,
     pub hair: Option<Hair>,
+    pub slabs: Option<Slabs>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -150,6 +153,7 @@ impl Lobes {
             || self.flake_weight > 0.0
             || self.subsurface > 0.0
             || self.hair.is_some()
+            || self.slabs.is_some()
     }
 }
 
@@ -295,7 +299,7 @@ pub const DECODED_CAP: u64 = 64 << 20;
 /// is `operator`, linear data.
 pub fn map_uses(scene: &crate::scene::Scene) -> MapUses {
     let mut out = MapUses::new();
-    for s in scene.layers.iter().flat_map(|l| &l.solids) {
+    for s in scene.every_solid() {
         let inputs =
             s.op.as_ref()
                 .and_then(|o| o.item["params"]["inputs"].as_object());
@@ -313,8 +317,7 @@ pub fn map_uses(scene: &crate::scene::Scene) -> MapUses {
     }
     // An image mark's picture (#1992), color as a base color map is.
     for i in scene
-        .layers
-        .iter()
+        .every_layer()
         .flat_map(|l| &l.images)
         .filter(|i| !i.asset.is_empty())
     {
@@ -329,7 +332,10 @@ pub fn map_uses(scene: &crate::scene::Scene) -> MapUses {
 pub fn material_maps(doc: &Value) -> MapUses {
     let mut uses = MapUses::new();
     let items = doc.get("items").and_then(Value::as_object).into_iter();
-    for (_, i) in items.flatten().filter(|(_, i)| i["kind"] == "material@1") {
+    for (_, i) in items
+        .flatten()
+        .filter(|(_, i)| is_material(i["kind"].as_str()))
+    {
         let p = &i["params"];
         let op = (p["op"].as_str())
             .map(|id| &doc["items"][id])
@@ -684,7 +690,7 @@ pub fn material<'a>(
     let Some(m) = name
         .as_str()
         .and_then(&named)
-        .filter(|m| m.get("kind").and_then(Value::as_str) == Some("material@1"))
+        .filter(|m| is_material(m.get("kind").and_then(Value::as_str)))
     else {
         return Err(Refused {
             code: "ref_unresolved",
@@ -692,6 +698,9 @@ pub fn material<'a>(
         });
     };
     let mat = name.as_str().unwrap_or("");
+    if m["kind"] == slabs::KIND {
+        return slabs::material(mat, m).map(Some);
+    }
     let field = |k: &str| format!("items/{mat}/params/{k}");
     let bad = |code: &'static str, k: &str| Refused {
         code,
@@ -890,6 +899,7 @@ fn lobes(p: &serde_json::Map<String, Value>, base: Vec3) -> Result<Lobes, &'stat
         subsurface_radius: radius,
         subsurface_thin: thin,
         hair: hair(p.get("hair"))?,
+        slabs: None,
     })
 }
 

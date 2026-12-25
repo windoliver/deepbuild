@@ -1,0 +1,255 @@
+{
+  "name": "roads",
+  "version": "1.0.0",
+  "license": "Apache-2.0",
+  "description": "roads@1 (#1269): road traffic as a linked library. graph(s, g) opens its state at s on the table g, roads.table@1, which the check builds from tagged street lines, turn restrictions, signal plans, counts, turning shares and tracks; vehicle(s, lane, before, speed, class) seats one; go(s, k, o) steps to step k and writes each vehicle at o. The reference library follows by the intelligent driver model, changes lanes by MOBIL where the next movement allows, gives way where paths cross, and runs streetcars that dwell at stops. Its fixtures' expected values are worked by hand; its four planted libraries each fail one and are its kind kit's twins. Written by scripts/roads-pack.mjs; the library is src/roads.rs, each program's text is in src/, and the layouts are in LAYOUT.md.",
+  "requires": {
+    "core": ">=0.0.0",
+    "modules": {
+      "logic": ">=0.0.0",
+      "sandbox": ">=0.0.0"
+    }
+  },
+  "interfaces": {
+    "roads@1": {
+      "exports": [
+        {
+          "name": "graph",
+          "params": [
+            "i32",
+            "i32"
+          ],
+          "results": []
+        },
+        {
+          "name": "vehicle",
+          "params": [
+            "i32",
+            "i32",
+            "f64",
+            "f64",
+            "i32"
+          ],
+          "results": []
+        },
+        {
+          "name": "go",
+          "params": [
+            "i32",
+            "i64",
+            "i32"
+          ],
+          "results": []
+        }
+      ],
+      "layout": "roads.table@1",
+      "fixtures": [
+        "26fc46121c796fe389d38148d2aed03de850da3b010c4fc60259c953c34060e9",
+        "333326719187b8b58bfe0f7e5666f831677e0ddf69d226ee850fe0b199a98ace",
+        "5c2ef090e0862249f2954bb59e8d6a048bbecab761ccaa7a4dfe1e5a6e788eb6",
+        "1f9214bdd0977312508eed6e116db654517a95ac0b273242d33c5bd95e86dba1",
+        "2f78997e5c2db5c62a6a650e99816c01303ee56652d3ee55f30f74ffa3ecced9",
+        "de2fcc0a81286282453c1b1f5f0b1b96766a7fbe14c67da9082a13d18ae9f489",
+        "7c6f76560f33999cf60af91733864eb1a9d8d37c8c0319c43e511c5a8763f3e5",
+        "44dbcdcccd70d11ef2fd2c6837f55b61251baf1c7557dc415ce24b9030c74074"
+      ],
+      "planted": [
+        "bb97c7fcb79ae60f4b2607d3df03fb8359c4b7ff38aaf8eebf5a402a2e7e5a86",
+        "09f299f6b0ec8c5384342ae4bdd0f42ec6d19ba6595849221b125a4f1b6b14c2",
+        "bfa471646b3e4bc7e8a27c6cbddcd0ce36eba6403f22110edfe709a96441c791",
+        "b3a3c758fffba34249f0bee86b85bd166dca30a179dbb195a5aa0474077d8345"
+      ],
+      "plants": {
+        "roads_ignores_red": "bb97c7fcb79ae60f4b2607d3df03fb8359c4b7ff38aaf8eebf5a402a2e7e5a86",
+        "roads_drives_backwards": "09f299f6b0ec8c5384342ae4bdd0f42ec6d19ba6595849221b125a4f1b6b14c2",
+        "roads_drops_vehicle": "bfa471646b3e4bc7e8a27c6cbddcd0ce36eba6403f22110edfe709a96441c791",
+        "roads_no_dwell": "b3a3c758fffba34249f0bee86b85bd166dca30a179dbb195a5aa0474077d8345"
+      },
+      "digest": "c3a6874f5d7ca99a60d3f343702fc976791ae4aea087c6f001bb1cf979c62609",
+      "rules": {
+        "roads.red": {},
+        "roads.clear": {},
+        "roads.lanes": {},
+        "roads.conserve": {},
+        "roads.stuck": {},
+        "roads.counts": {},
+        "roads.dwell": {}
+      },
+      "twins": [
+        {
+          "planted": "bb97c7fcb79ae60f4b2607d3df03fb8359c4b7ff38aaf8eebf5a402a2e7e5a86",
+          "example": "333326719187b8b58bfe0f7e5666f831677e0ddf69d226ee850fe0b199a98ace",
+          "expect": "roads.red"
+        },
+        {
+          "planted": "09f299f6b0ec8c5384342ae4bdd0f42ec6d19ba6595849221b125a4f1b6b14c2",
+          "example": "26fc46121c796fe389d38148d2aed03de850da3b010c4fc60259c953c34060e9",
+          "expect": "roads.lanes"
+        },
+        {
+          "planted": "bfa471646b3e4bc7e8a27c6cbddcd0ce36eba6403f22110edfe709a96441c791",
+          "example": "5c2ef090e0862249f2954bb59e8d6a048bbecab761ccaa7a4dfe1e5a6e788eb6",
+          "expect": "roads.conserve"
+        },
+        {
+          "planted": "b3a3c758fffba34249f0bee86b85bd166dca30a179dbb195a5aa0474077d8345",
+          "example": "1f9214bdd0977312508eed6e116db654517a95ac0b273242d33c5bd95e86dba1",
+          "expect": "roads.dwell"
+        }
+      ]
+    }
+  },
+  "libs": {
+    "roads_ref@1.0.0": {
+      "asset": "4b9dece2234ece10ecc3d06646f0ed8fffb3eb91df974551a9baef7bcc233ce3",
+      "exports": [
+        "graph",
+        "vehicle",
+        "go"
+      ],
+      "fixtures": [
+        "fd494058c273c7a50cbd3131786408068f3dac62fc3b215f101b03a63ec5a1d3"
+      ],
+      "implements": [
+        "roads@1"
+      ]
+    }
+  },
+  "assets": [
+    {
+      "path": "objects/roads.wasm",
+      "sha256": "4b9dece2234ece10ecc3d06646f0ed8fffb3eb91df974551a9baef7bcc233ce3",
+      "size": 40427
+    },
+    {
+      "path": "objects/roads_ignores_red.wasm",
+      "sha256": "bb97c7fcb79ae60f4b2607d3df03fb8359c4b7ff38aaf8eebf5a402a2e7e5a86",
+      "size": 39709
+    },
+    {
+      "path": "objects/roads_drives_backwards.wasm",
+      "sha256": "09f299f6b0ec8c5384342ae4bdd0f42ec6d19ba6595849221b125a4f1b6b14c2",
+      "size": 40909
+    },
+    {
+      "path": "objects/roads_drops_vehicle.wasm",
+      "sha256": "bfa471646b3e4bc7e8a27c6cbddcd0ce36eba6403f22110edfe709a96441c791",
+      "size": 41074
+    },
+    {
+      "path": "objects/roads_no_dwell.wasm",
+      "sha256": "b3a3c758fffba34249f0bee86b85bd166dca30a179dbb195a5aa0474077d8345",
+      "size": 39549
+    },
+    {
+      "path": "fixtures/street.shapes",
+      "sha256": "287290fe19e53cdff92ec8874f3879b3a09cc207aac61c0677505f722deea5c3",
+      "size": 432
+    },
+    {
+      "path": "fixtures/wide.shapes",
+      "sha256": "5f7c2f380623827adbbfdf94b7e5b6c5ab2c29820df5fdc19666d76d24705817",
+      "size": 432
+    },
+    {
+      "path": "fixtures/cross.shapes",
+      "sha256": "9d3e9ef68aa8055907767ef2e752ac76daa1f0ed26787431b2e1164af83935f4",
+      "size": 840
+    },
+    {
+      "path": "fixtures/fork.shapes",
+      "sha256": "74a307cee517398f5bd69cbde47a1d6c0db9c300367488c6c7a01325ececd45d",
+      "size": 760
+    },
+    {
+      "path": "objects/one_way.wasm",
+      "sha256": "ad48318034d8b5d3a54a89537ae9a3a6da6f85e3c0cc68ba92026e51607418fd",
+      "size": 469
+    },
+    {
+      "path": "fixtures/one_way.json",
+      "sha256": "26fc46121c796fe389d38148d2aed03de850da3b010c4fc60259c953c34060e9",
+      "size": 3648
+    },
+    {
+      "path": "objects/red.wasm",
+      "sha256": "c7f0ec5af4ad03762cb156b47aeb519a766646dc94c733a4d3991f5a77cbdd53",
+      "size": 320
+    },
+    {
+      "path": "fixtures/red.json",
+      "sha256": "333326719187b8b58bfe0f7e5666f831677e0ddf69d226ee850fe0b199a98ace",
+      "size": 4084
+    },
+    {
+      "path": "objects/crossed.wasm",
+      "sha256": "b65ef92112e4df7446dc5b99b461a3919251562fab4d323f6b95fc1b60b745f2",
+      "size": 543
+    },
+    {
+      "path": "fixtures/crossed.json",
+      "sha256": "5c2ef090e0862249f2954bb59e8d6a048bbecab761ccaa7a4dfe1e5a6e788eb6",
+      "size": 3222
+    },
+    {
+      "path": "objects/dwell.wasm",
+      "sha256": "7af6543d1954ec4094f13f820bac06cb079e7b3b79becd919ec1f4848727d621",
+      "size": 251
+    },
+    {
+      "path": "fixtures/dwell.json",
+      "sha256": "1f9214bdd0977312508eed6e116db654517a95ac0b273242d33c5bd95e86dba1",
+      "size": 3483
+    },
+    {
+      "path": "objects/follow.wasm",
+      "sha256": "a87f476c900713cc83eabc425a907ed7f674f6561ce18d406bef800f96af1e63",
+      "size": 356
+    },
+    {
+      "path": "fixtures/follow.json",
+      "sha256": "2f78997e5c2db5c62a6a650e99816c01303ee56652d3ee55f30f74ffa3ecced9",
+      "size": 4470
+    },
+    {
+      "path": "objects/overtake.wasm",
+      "sha256": "a6c74d02d1ce10309e8560071031db7266a3455a032e5abe43937d512dcd77d8",
+      "size": 356
+    },
+    {
+      "path": "fixtures/overtake.json",
+      "sha256": "de2fcc0a81286282453c1b1f5f0b1b96766a7fbe14c67da9082a13d18ae9f489",
+      "size": 2769
+    },
+    {
+      "path": "objects/change.wasm",
+      "sha256": "4c4d8b2dc33e46025a6eba305363574d15009b9d8e12afba247bf9776ca8d945",
+      "size": 320
+    },
+    {
+      "path": "fixtures/change.json",
+      "sha256": "7c6f76560f33999cf60af91733864eb1a9d8d37c8c0319c43e511c5a8763f3e5",
+      "size": 2779
+    },
+    {
+      "path": "objects/hold.wasm",
+      "sha256": "0309367c0fcd76d06a016aa665cca7ee8a078631db8f24c5c40196208a89df65",
+      "size": 356
+    },
+    {
+      "path": "fixtures/hold.json",
+      "sha256": "44dbcdcccd70d11ef2fd2c6837f55b61251baf1c7557dc415ce24b9030c74074",
+      "size": 2778
+    },
+    {
+      "path": "objects/free.wasm",
+      "sha256": "d0d528f433546ac5d6c9c5394b34a603f1bd5b68939d56c5c34420c6d5a847f7",
+      "size": 326
+    },
+    {
+      "path": "fixtures/free.json",
+      "sha256": "fd494058c273c7a50cbd3131786408068f3dac62fc3b215f101b03a63ec5a1d3",
+      "size": 4820
+    }
+  ]
+}

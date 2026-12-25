@@ -518,6 +518,18 @@ fn window_of(parent: Solid, id: &str, at: Affine3, size: [f64; 2]) -> Solid {
     window
 }
 
+pub(crate) fn hold<'a>(
+    views: &mut [View],
+    get: impl Fn(&str) -> Option<&'a Value>,
+    held: &[crate::held::Held],
+) {
+    for v in views.iter_mut().filter(|v| v.eye.is_none()) {
+        let by = get(&v.id).and_then(|i| i.pointer("/params/view/camera")?.as_str());
+        let of = held.iter().filter(|h| Some(h.lens.camera.as_str()) == by);
+        v.held = of.map(|h| h.keeping(v.keep.as_ref())).collect();
+    }
+}
+
 pub fn face_picture(
     parent: &Solid,
     id: &str,
@@ -713,6 +725,7 @@ pub(crate) fn evaluate(
                             by,
                             plane: (n, dot(n, o)),
                         }),
+                        held: Vec::new(),
                     });
                 } else {
                     let cam = if eye {
@@ -728,8 +741,8 @@ pub(crate) fn evaluate(
                                 code: "ref_unresolved",
                                 path: format!("{path}/view/camera"),
                             })?;
-                        let s = texels.map(f64::from);
-                        crate::scene::camera(params, s, ctx.bounds, &format!("items/{c}/params"))?
+                        let path = format!("items/{c}/params");
+                        crate::leaves_out::camera(ctx.doc, params, texels, ctx.bounds, &path)?
                     };
                     window.maps = Some(window_maps(view_key(id), InsetMap::Map));
                     out.views.push(View {
@@ -738,6 +751,7 @@ pub(crate) fn evaluate(
                         size: texels,
                         keep,
                         eye: None,
+                        held: Vec::new(),
                     });
                 }
             }
@@ -785,6 +799,7 @@ fn centred(main: &Camera, at: &Affine3, size: [f64; 2], texels: [u32; 2]) -> Cam
         roll: [1.0, 0.0],
         near: main.near,
         far: main.far,
+        leaves_out: main.leaves_out.clone(),
     };
     let mut half = 1e-9f64;
     for [x, y] in [[-1.0, 1.0], [1.0, 1.0], [1.0, -1.0], [-1.0, -1.0]] {

@@ -182,7 +182,13 @@ impl Row {
         crate::probes::report(app, &mut self.0, asked, shown, scene)
     }
 
-    pub(crate) fn volumes(&mut self, app: &App, args: &Args, noop: bool) -> Result<(), Value> {
+    pub(crate) fn volumes(
+        &mut self,
+        app: &App,
+        args: &Args,
+        scene: &Scene,
+        noop: bool,
+    ) -> Result<(), Value> {
         if args.volumes {
             let key = session3::volumes_key(app).unwrap_or_default();
             let items: Map<String, Value> =
@@ -190,7 +196,7 @@ impl Row {
             let fog = if key.fog.is_empty() { "none" } else { key.fog };
             self.put(
                 "volumes",
-                json!({"on": key.on, "fog": fog, "march": key.march, "items": items}),
+                json!({"on": key.on, "fog": fog, "march": key.march, "items": items, "media": crate::medium::media(scene)}),
             );
         }
         if let Some(at) = &args.fog_points {
@@ -618,7 +624,7 @@ pub(crate) fn write_named(out: &str, bytes: &[u8], ext: &str) -> Result<String, 
 pub(crate) fn labels_json(scene: &Scene, out: &str) -> Result<(Value, Value), Value> {
     let mut labels = Vec::new();
     let mut sampled = BTreeSet::new();
-    for l in scene.layers.iter().flat_map(|layer| &layer.labels) {
+    for l in scene.every_layer().flat_map(|layer| &layer.labels) {
         let glyphs: Vec<Value> = l
             .glyphs
             .iter()
@@ -655,6 +661,7 @@ pub(crate) fn light_reports(
     args: &Args,
     drawn: &Drawn,
     choices: &[Choice],
+    scene: &Scene,
     capture: bool,
     noop: bool,
 ) -> Result<(), Value> {
@@ -764,7 +771,7 @@ pub(crate) fn light_reports(
             .collect();
         frame.insert("shadows".into(), json!({"passes": passes, "maps": maps}));
     }
-    row.volumes(app, args, noop)
+    row.volumes(app, args, scene, noop)
 }
 
 pub(crate) fn motion_targets(row: &mut Row, app: &mut App) {
@@ -978,6 +985,13 @@ pub(crate) fn captured(
         args.targets.contains("reflection_hit"),
     ) {
         frame.insert("reflection_hit".into(), json!(write_named(out, h, "f32")?));
+    }
+    if let Some(aov) = &drawn.aov {
+        let mut named = serde_json::Map::new();
+        for (output, texels) in aov.targets() {
+            named.insert(output.into(), json!(write_named(out, texels, "f32")?));
+        }
+        frame.insert("aov".into(), named.into());
     }
     if let (Some(v), true) = (&drawn.velocity, args.targets.contains("velocity")) {
         frame.insert("velocity".into(), json!(write_named(out, v, "f32")?));

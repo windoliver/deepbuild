@@ -66,6 +66,10 @@
     "effects/audit-overdraw",
     "effects/audit-unread",
     "effects/composed-in-core-view",
+    "effects/group-cycle",
+    "effects/group-depth",
+    "effects/group-socket",
+    "effects/groups",
     "effects/live-only-material",
     "effects/paint-density-zero",
     "effects/paint-onto-a-camera",
@@ -178,6 +182,8 @@
     "scene3d/rest-no-support",
     "scene3d/ribbon",
     "scene3d/shared-mesh",
+    "scene3d/slabs",
+    "scene3d/slabs-too-deep",
     "scene3d/stack",
     "sheet/variants",
     "text/counter",
@@ -639,9 +645,8 @@
           "task": "#2773"
         },
         "final": {
-          "answer": "refused",
-          "code": "path_undefined",
-          "task": "#2762"
+          "answer": "same",
+          "held_by": "document.determinism"
         },
         "web": {
           "answer": "same",
@@ -1069,6 +1074,28 @@
       }
     },
     {
+      "entry": "material.slabs@1",
+      "registry": "kind@1",
+      "module": "scene3d",
+      "section": "Material: slabs",
+      "paths": {
+        "rays": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#2773"
+        },
+        "final": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#2773"
+        },
+        "web": {
+          "answer": "same",
+          "held_by": "document.determinism"
+        }
+      }
+    },
+    {
       "entry": "material@1",
       "registry": "kind@1",
       "module": "scene3d",
@@ -1294,6 +1321,26 @@
       }
     },
     {
+      "entry": "op.group@1",
+      "registry": "kind@1",
+      "module": "effects",
+      "section": "GPU operator",
+      "paths": {
+        "rays": {
+          "answer": "not_applicable",
+          "why": "It draws nothing itself: a material's operator that calls it takes its steps in and answers for them."
+        },
+        "final": {
+          "answer": "not_applicable",
+          "why": "It draws nothing itself: a material's operator that calls it takes its steps in and answers for them."
+        },
+        "web": {
+          "answer": "not_applicable",
+          "why": "It draws nothing itself: a material's operator that calls it takes its steps in and answers for them."
+        }
+      }
+    },
+    {
       "entry": "plan.sheet@1",
       "registry": "kind@1",
       "module": "building",
@@ -1365,6 +1412,28 @@
       "registry": "kind@1",
       "module": "scene3d",
       "section": "Puff `puff@1`",
+      "paths": {
+        "rays": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#475"
+        },
+        "final": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#178"
+        },
+        "web": {
+          "answer": "same",
+          "held_by": "document.determinism"
+        }
+      }
+    },
+    {
+      "entry": "road@1",
+      "registry": "kind@1",
+      "module": "scene3d",
+      "section": "Builder",
       "paths": {
         "rays": {
           "answer": "refused",

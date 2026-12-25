@@ -1,0 +1,62 @@
+{
+  "v": 1,
+  "id": "01K74FKZVK8Q2X5R7M3N9P4T7A",
+  "kind": "work.compared",
+  "subject": "ask:01K74FKZVK8Q2X5R7M3N9P4T7B",
+  "writer": "core",
+  "actor": "you",
+  "scope": "you",
+  "ts": 1760013451123,
+  "data": {
+    "ask": "ask:01K74FKZVK8Q2X5R7M3N9P4T7B",
+    "commit": "1f7a7a472abf3dd9643fd615f6da379c4acb3e3a",
+    "reference": "ev:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+    "landed": [
+      "#100 PR #7",
+      "#101 PR #8"
+    ],
+    "job": "run:01K74G3B6D8F0H2K4M6P8R0T2V",
+    "run": "run:01K74G4B6D8F0H2K4M6P8R0T2V",
+    "requests": 3,
+    "more": 0,
+    "refused": null,
+    "candidates": [
+      {
+        "key": "fd61a03af4f77d870fc21e05e7e80678095c92d808cfb3b5c279ee04c74aca13",
+        "request": "\"Crème brûlée\"",
+        "answer": "\"creme-brulee\"",
+        "check": ".deepbuild/goal/3b0c44298fc1.test.mjs",
+        "sha256": "60303ae22b998861bce3b28f33eec1be758a213c86c93c076dbe9f558c11c752",
+        "outcome": "proposed",
+        "why": null,
+        "result": "run:01K74G5B6D8F0H2K4M6P8R0T2V",
+        "against": "run:01K74G6B6D8F0H2K4M6P8R0T2V",
+        "decision": null
+      },
+      {
+        "key": "60303ae22b998861bce3b28f33eec1be758a213c86c93c076dbe9f558c11c752",
+        "request": "\"plain\"",
+        "answer": "\"plain\"",
+        "check": ".deepbuild/goal/3b0c44298fc1.test.mjs",
+        "sha256": "60303ae22b998861bce3b28f33eec1be758a213c86c93c076dbe9f558c11c752",
+        "outcome": "dropped",
+        "why": "its check passes on both",
+        "result": "run:01K74G5B6D8F0H2K4M6P8R0T2V",
+        "against": "run:01K74G6B6D8F0H2K4M6P8R0T2V",
+        "decision": null
+      },
+      {
+        "key": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+        "request": "{\"n\":1}",
+        "answer": "2",
+        "check": null,
+        "sha256": null,
+        "outcome": "kept",
+        "why": null,
+        "result": null,
+        "against": null,
+        "decision": "decision:01K74G7B6D8F0H2K4M6P8R0T2V"
+      }
+    ]
+  }
+}

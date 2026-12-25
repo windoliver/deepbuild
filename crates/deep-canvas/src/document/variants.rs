@@ -5,6 +5,7 @@
 //! [`applied`] is the one applier: the GPU layer's warm-up (#432) and the hub's played form both
 //! call it, so a pick draws the same in a session and an export.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{json, Value};
@@ -63,10 +64,23 @@ fn apply_op(doc: &mut Value, op: &Value) {
     }
 }
 
+fn at_path<'d>(doc: &'d Value, path: &str) -> Option<&'d Value> {
+    let mut parts = path.split('/').filter(|p| !p.is_empty());
+    parts.try_fold(doc, |at, p| match at {
+        Value::Array(a) => a.get(p.parse::<usize>().ok()?),
+        _ => at.get(p),
+    })
+}
+
+fn already_set(doc: &Value, op: &Value) -> bool {
+    let held = op["path"].as_str().and_then(|path| at_path(doc, path));
+    op["op"] == "set" && held.map(Value::to_string) == Some(op["value"].to_string())
+}
+
 /// `doc` with each variant set's picked option's patch applied, in set order; a set with no
 /// pick applies its default, and one with neither applies nothing.
-pub fn applied(doc: &Value, picked: &BTreeMap<String, String>) -> Value {
-    let mut out = doc.clone();
+pub fn applied<'d>(doc: &'d Value, picked: &BTreeMap<String, String>) -> Cow<'d, Value> {
+    let mut out = Cow::Borrowed(doc);
     for (set, spec) in doc["variants"].as_object().into_iter().flatten() {
         let name = picked
             .get(set)
@@ -83,7 +97,9 @@ pub fn applied(doc: &Value, picked: &BTreeMap<String, String>) -> Value {
             .into_iter()
             .flatten()
         {
-            apply_op(&mut out, op);
+            if !already_set(&out, op) {
+                apply_op(out.to_mut(), op);
+            }
         }
     }
     out

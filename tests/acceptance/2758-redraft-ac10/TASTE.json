@@ -1,0 +1,18 @@
+{
+  "issue": 2758,
+  "criterion": "#2758.268cc622",
+  "verdict": "looks_right",
+  "who": "Claude (claude-opus-5-6), the owner's delegated taste call (AGENTS.md, Delivery: a taste criterion is delegated; the owner overrules by reopening #2758)",
+  "when": "2026-12-24T00:34:33Z",
+  "screenshots": {
+    "person-own-eyes.png": "534c44a4ce040742278da42a9a968364951b24318d692aa91b58d200e351581f",
+    "person-onlooker.png": "b672a422ea25a6c4416d2807bb5888f6c9aa2e869cd8ecab75082a55be12cc82"
+  },
+  "note": "Drawn on the reference Mac by the suite run of 2026-12-24T00:26Z, with the samples of ADR 0138, and read at full size beside the pictures judged on 2026-12-22, which main still draws byte for byte, with the shoes, the waterline, the hands, the head, the reflection and the shadow's edge enlarged five times. Only edge pixels moved: they now stand 0.52 (own eyes) and 0.91 (onlooker) levels from a picture of 256 samples, where they stood 1.18 and 1.87. Onlooker (1080 by 1080): a person walks over a thin pool toward the paving. The left heel lands with the toes up and the knee nearly straight, the right foot rolls over its ball, the right arm is forward and the left arm back, each opposite its leg, and the head and trunk are upright. Nothing is torn or missing at the shoulders, elbows, hips, knees or ankles. The shadow lies ahead on the paving, head, both arms and all. The whole reflection hangs below, meets both soles, and keeps a little of the shoes', skin's and sweater's color. Own eyes (1080 by 1080): the camera looks down and draws none of the body. The shadow's head, shoulders, trunk and both arms with their hands lie on the paving ahead, clear of each other. In the pool, whole and cut by nothing, is the person from below: a sole, both legs, both arms and hands, and the hips. As in the last call, the reflection hides its head and most of its trunk behind the legs and is nearly black, because water mirrors about 2% of what is straight above it.",
+  "maker": {
+    "agent": {
+      "model": "Opus 5.6",
+      "session": null
+    }
+  }
+}

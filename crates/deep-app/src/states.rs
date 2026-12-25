@@ -603,6 +603,7 @@ pub struct Table {
     agents: Vec<(String, Value)>,
     /// The asks each ask showed beside in its newest showing of several, the core's, in batch order (#1345).
     batches: HashMap<String, Vec<String>>,
+    commits: HashMap<String, String>,
     landed: HashMap<String, u64>,
 }
 
@@ -777,17 +778,20 @@ impl Table {
                 }
             }
         }
+        if let ("commit.made", Some(session)) = (kind, event["session"].as_str()) {
+            let sha = event["data"]["sha"].as_str().unwrap_or_default();
+            self.commits.insert(sha.to_owned(), session.to_owned());
+        }
         if kind == "landing.made" && event["writer"] == "core" && event["data"]["step"] == "landed"
         {
+            let head = event["data"]["head"].as_str().unwrap_or_default();
             let claim = event["data"]["claim"].as_str().unwrap_or_default();
-            let made = self.sessions.iter().find(|(_, own)| {
-                own.claim
-                    .as_ref()
-                    .is_some_and(|(newest, _)| newest == claim)
-                    || own.verdicts.contains_key(claim)
+            let judged = self.sessions.iter().find(|(_, own)| {
+                own.claim.as_ref().is_some_and(|c| c.0 == claim) || own.verdicts.contains_key(claim)
             });
-            if let (Some((session, _)), Some(at)) = (made, event["ts"].as_u64()) {
-                self.landed.insert(session.clone(), at);
+            let made = self.commits.get(head).or(judged.map(|(id, _)| id));
+            if let (Some(session), Some(at)) = (made.cloned(), event["ts"].as_u64()) {
+                self.landed.insert(session, at);
             }
         }
         if kind == "start.started" {

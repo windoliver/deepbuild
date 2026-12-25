@@ -130,7 +130,7 @@ impl Draw {
     }
 
     /// The session's 2D writer layers at `px`, over `ground` when given.
-    fn layers(
+    pub(crate) fn layers(
         &mut self,
         p: &Played,
         px: [u16; 2],
@@ -201,15 +201,19 @@ impl Draw {
                 )
                 .map(|scene| (scene, look))
             }
-            _ => deep_play::scene::evaluate_in(
-                stood.as_ref().unwrap_or(doc),
-                p.t(),
-                look,
-                px,
-                &mut self.labels,
-                &read,
-                fills,
-            ),
+            _ => {
+                let doc = stood.as_ref().unwrap_or(doc);
+                deep_play::scene::evaluate_held(
+                    doc,
+                    p.t(),
+                    look,
+                    px,
+                    &mut self.labels,
+                    &read,
+                    fills,
+                    p.program_at(doc, px).as_deref(),
+                )
+            }
         }
         .ok();
         self.memo.get_mut().take_mapped();
@@ -265,7 +269,7 @@ impl Draw {
     #[cfg(feature = "full")]
     fn ready_images(&mut self, scene: &Scene) {
         use deep_codecs::maps::{ready, Blocks, Role};
-        for image in scene.layers.iter().flat_map(|l| &l.images) {
+        for image in scene.every_layer().flat_map(|l| &l.images) {
             if image.asset.is_empty() || self.images.contains_key(&image.asset) {
                 continue;
             }
@@ -376,7 +380,7 @@ impl Draw {
     /// A 3D frame: the scene evaluated at the session's time, with its 2D writer layers to lay
     /// over it (`clear`'s where it has none); none when the scene is refused.
     #[cfg(feature = "full")]
-    fn scene(
+    pub(crate) fn scene(
         &mut self,
         p: &Played,
         px: [u16; 2],
@@ -385,13 +389,12 @@ impl Draw {
         clear: &dyn Fn() -> Vec<u8>,
     ) -> Option<Frame> {
         let shown = p.shown();
-        let posed = viewed
-            .map(|pose| {
-                let mut doc = shown.clone().into_owned();
-                deep_canvas_scene3d::follow::posed(&mut doc, pose);
-                (doc, None)
-            })
-            .or_else(|| p.posed(&shown));
+        let mut posed = p.posed(&shown);
+        if let Some(pose) = viewed {
+            let mut doc = posed.map_or_else(|| shown.clone().into_owned(), |(doc, _)| doc);
+            deep_canvas_scene3d::follow::posed(&mut doc, pose);
+            posed = Some((doc, None));
+        }
         let (mut scene, look) = match posed {
             Some((doc, motion)) => self.evaluate(p, &doc, px, motion)?,
             None => self.evaluated(p, &shown, px)?,

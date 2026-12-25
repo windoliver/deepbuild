@@ -15,7 +15,7 @@ fn mm(v: f64) -> i32 {
 
 fn plate_source(plate: &Value) -> Result<String, String> {
     let params = plate.get("params").unwrap_or(&Value::Null);
-    let t = deep_canvas_scene3d::terrain::build(params, false)
+    let t = deep_canvas_scene3d::terrain::of_item(&|_| None, "", params, None)
         .map_err(|at| format!("the plate is no terrain plate@1 nav.reach reads: {at}"))?;
     let mut out = Vec::with_capacity(16 + 4 * t.h.len());
     out.extend_from_slice(&(t.cols as u32).to_le_bytes());

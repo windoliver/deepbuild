@@ -1,6 +1,6 @@
 ---
 name: deepbuild-canvas
-description: Teaches writing DeepBuild canvas documents (figures, films, boards and pieces) as JSON, and where to read the craft rules their checks hold them to. Use it to draw in DeepBuild. Generated from DeepBuild 0.0.0's kinds' schemas, module set 3c79c539cd96fc1c36098a984c5c798c0cd3e88b04722e62b2183af912e314d3; never edit by hand.
+description: Teaches writing DeepBuild canvas documents (figures, films, boards and pieces) as JSON, and where to read the craft rules their checks hold them to. Use it to draw in DeepBuild. Generated from DeepBuild 0.0.0's kinds' schemas, module set 255973bdb1ec7665317b7488a9d405ae692f354375731785fdaf516251142da8; never edit by hand.
 version: 0.0.0
 ---
 
@@ -43,7 +43,7 @@ A document is one JSON object. The keys to write first:
 
 Every key the core reads: format, id, profile, title, description, seed, transport, size, safe, aspect, look, camera, locale, light_policy, budget, requires, packs, data, assets, items, collections, assemblies, channels, drivers, constraints, clips, placements, time_remaps, transitions, shots, markers, controls, inputs, bound_values, status_bindings, variants, card, audit, script, record, source, worlds, brief, checks, strips, emitters, buses, processors, spawns, ducking, bakes, tempo_map, sounds, foley_materials, tour, rewind, ports, sources, viewer_tools, shapes, depicts, disclosure. Leave out layers and each item's layer: the hub stamps them from your connection.
 
-An item is {"id": "<its key in items>", "kind": "name@major", "name": "a readable name", "order": "a0", "params": {…}, "at": {"pos": [x, y, z]}}. id, kind, name and order are required; order is a sort key, "a0", "a1" and so on, unique in the document. parent names an item or an assembly. Its keys: id, kind, parent, name, role, params, at, adjust, visible, pickable, order, broken_out, modifiers, materials, material, constraints, cast_shadow, receive_shadow, lod, tone, halo, relations, hidden_view, anchors, certainty, drivers. Its role is one of part, control, label, data, decoration.
+An item is {"id": "<its key in items>", "kind": "name@major", "name": "a readable name", "order": "a0", "params": {…}, "at": {"pos": [x, y, z]}}. id, kind, name and order are required; order is a sort key, "a0", "a1" and so on, unique in the document. parent names an item or an assembly. Its keys: id, kind, parent, name, role, params, at, adjust, visible, pickable, order, broken_out, modifiers, materials, material, constraints, cast_shadow, receive_shadow, lod, tone, halo, relations, hidden_view, held, anchors, certainty, drivers. Its role is one of part, control, label, data, decoration.
 
 Profiles: figure, film, scene, world, view, board, sheet, chart, cells. In 3D, units are metres with +Y up and at.pos is the item's centre; in 2D, px with y down. Times are strings such as "1.5s". A paint is {"fill": {"role": "accent"}}, a look role and never a raw color: accent, ink, muted, raised.
 
@@ -102,7 +102,7 @@ A film's brief names the craft checks it wants, which hold it to the brief's thr
 }
 ```
 
-## Kinds (module set 3c79c539cd96fc1c36098a984c5c798c0cd3e88b04722e62b2183af912e314d3)
+## Kinds (module set 255973bdb1ec7665317b7488a9d405ae692f354375731785fdaf516251142da8)
 
 Each kind as name@major and its line, grouped by the module that draws it. `deep_kinds` gives a kind's fields, each with its type, unit, range and default: op field, path <name@major>.
 
@@ -139,6 +139,7 @@ deep_kinds with op list also gives every other registry's entries, such as the e
 - gpu.material@1: A GPU operator as data whose outputs feed the core's own shading of the part it draws: steps from the closed list, checked, costed and classed before it runs.
 - gpu.pass@1: A GPU operator as data whose color blends into the frame at its place in the chain: steps from the closed list, checked, costed and classed before it runs.
 - gpu.compute@1: A GPU operator as data whose outputs feed later operators or an instancer in the same frame: steps from the closed list, checked, costed and classed before it runs.
+- op.group@1: Steps a material's operators call by name, through typed inputs and outputs: flattened into each caller, up to 4 deep, before it is checked, costed and drawn.
 - paint.layer@1: A texture over named faces that folds the stamps a piece's logic emits, newest past its edge on top, and folds them again on a seek.
 
 ### geo
@@ -205,6 +206,7 @@ deep_kinds with op list also gives every other registry's entries, such as the e
 - light.area@1: light given off by a lit surface, for soft light and glowing screens
 - light.probe@1: captures bounced light and reflections in a part of the scene for the surfaces in it
 - material@1: a surface's look in 3D: color, metal, roughness, texture maps, water, mirror or subsurface
+- material.slabs@1: a surface built from up to 4 layers, such as varnish over wood or a clear coat over flakes, each tinting and dimming what lies under it
 - sky@1: the sky behind a 3D scene: atmosphere, sun, stars, fog and environment light
 - puff@1: a soft cloud sprite lit by the sun, drawn as a depth-sorted soft particle
 - slab@1: a slab from an outline or a size, with thickness, rounded corners, bevel and groove
@@ -218,6 +220,7 @@ deep_kinds with op list also gives every other registry's entries, such as the e
 - hull@1: the convex hull of a set of points or of another item's parts
 - surface@1: a surface from formulas in u and v, or an implicit one, with grid lines and colors
 - tree@1: a branching tree grown from a seed: levels, length, radius, split angle and gravity
+- road@1: paves curves as roads with kerbs, pavements, crossings and junctions, banked in bends, with a walk graph
 - curve@1: a smooth path through points in 3D that tubes, sweeps, cameras and objects follow
 - mesh.asset@1: a mesh from a glTF asset by hash and node, shared by every item naming it
 - mesh.sequence@1: a baked sequence of meshes played over time, such as cloth or a splash

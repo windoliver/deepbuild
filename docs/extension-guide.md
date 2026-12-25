@@ -546,9 +546,9 @@ For a check runner: a canvas revision's evaluated values by stable ID at the tim
 
 ### `deep.canvas.play`
 
-Arrives in R6 · preview · `d1:3dfbdac3821e50ffa753bfa63103a9a73f8ba880acc84c15f5f7efc5c5211072`
+Arrives in R6 · preview · `d1:55cac6f684d2cc61a45d5594d57362fb810d0e2a2c0aa76153427c4afbcd018d`
 
-For a check runner: a piece played headless in a replica on its virtual clock, a step at a time, from a seed and entries the running check's input gives (its seed or hash(it, i) for one of its runs, one of its bots, or a track it gives or a play of this run recorded), as the writer bot, and only for the documents its grant names. It answers the recorded track by hash, the values at the paths asked for at each step, any trap, each step's time and fuel and the frames asked for by hash; frames are evidence, never values. A pass built on plays holds only with every run played, its track among its evidence and values read.
+For a check runner: a piece played headless in a replica on its virtual clock, a step at a time, from a seed and entries the running check's input gives (its seed or hash(it, i) for one of its runs, one of its bots, or a track it gives or a play of this run recorded), as the writer bot, and only for the documents its grant names. It answers the recorded track by hash, the values at the paths asked for at each step, any trap, each step's time and fuel and the frames asked for by hash; frames are evidence, never values. With `sees`, it draws the frames a player sees at those steps through the piece's camera, each by hash with the fingerprint of the machine that drew it. A pass built on plays holds only with every run played, its track among its evidence and values read.
 
 | Parameter | Type | Required |
 |---|---|---|
@@ -567,9 +567,9 @@ For a check runner: how many of its runs it may play at once, as many as it asks
 
 ### `deep.source.ask`
 
-Arrives in R6 · preview · `d1:d0835533deaa7af647e1972af79858f1e2f367ea8118be8b50466f1db38390cb`
+Arrives in R6 · preview · `d1:491f34fe1ed268965c4eb65adae4cf0b13596119c0db55413bd241371e80a9d7`
 
-An extension asks a model source its manifest lists for a reply to a prompt. The hub makes the call, from a recording when replaying, and the extension gets the answer's status and body, or no answer and why; it never reaches the network itself.
+An extension asks a model source its manifest lists for a reply to a prompt, and a running check may add `frame`, the hash of a frame its play drew, which the hub sends as its picture. The hub makes the call, from a recording when replaying, and the extension gets the answer's status and body, or no answer and why; it never reaches the network itself.
 
 | Parameter | Type | Required |
 |---|---|---|
