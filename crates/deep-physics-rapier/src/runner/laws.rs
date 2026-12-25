@@ -6,9 +6,10 @@
 
 use super::*;
 use deep_canvas_physics::kit::Planted;
+use deep_canvas_physics::wing;
 
 /// The planted programs this file runs.
-pub const PLANTED: [&str; 12] = [
+pub const PLANTED: [&str; 16] = [
     "inverse_square_one_over_r",
     "check_admits_force_substeps",
     "magnetic_force_held",
@@ -21,6 +22,10 @@ pub const PLANTED: [&str; 12] = [
     "spin_lift_v_squared",
     "spin_lift_pushes_along_v",
     "kit_without_spin_lift_fixtures",
+    "wing_rises_past_stall",
+    "wing_drag_zero_only",
+    "wing_ignores_deflect",
+    "wing_ignores_body_velocity",
 ];
 
 /// Plants `name`, one of [`PLANTED`], in `run`; false for another name.
@@ -36,6 +41,10 @@ pub fn planted(name: &str, run: &mut Run) -> bool {
         "spin_lift_force_held" => Twin::SpinHeld,
         "spin_lift_v_squared" => Twin::SpinSquared,
         "spin_lift_pushes_along_v" => Twin::SpinAlongV,
+        "wing_rises_past_stall" => Twin::Wing(wing::Planted::KeepsRising),
+        "wing_drag_zero_only" => Twin::Wing(wing::Planted::DragWithoutLift),
+        "wing_ignores_deflect" => Twin::Wing(wing::Planted::IgnoresDeflect),
+        "wing_ignores_body_velocity" => Twin::Wing(wing::Planted::IgnoresBodyVelocity),
         "kit_without_spin_lift_fixtures" => {
             run.kit_planted = Planted::WithoutSpinLift;
             return true;
