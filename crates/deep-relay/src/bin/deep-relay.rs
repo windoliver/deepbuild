@@ -1,8 +1,8 @@
 //! `deep-relay --listen <addr> --cert <pem> --key <pem> [--frames-per-s <n>] [--frame-bytes <n>]
 //! [--connections <n>] [--planted <name>]`: the relay DeepBuild ships, serving relay@1 over https
-//! until it is stopped. Once listening it prints one line, `{"listening": "<addr>", "profile": "<its build's>"}`.
+//! until it is stopped. Once listening it prints one line, `{"listening": "<addr>", "profile": "<its build's>", "datagram": <whether it holds the UDP port of that number too>}`.
 
-use std::net::TcpListener;
+use std::net::{TcpListener, UdpSocket};
 use std::sync::Arc;
 
 use deep_relay::host;
@@ -66,6 +66,7 @@ fn start() -> Result<(), String> {
     tls.session_storage = Arc::new(NoServerSessionStorage {});
     let listener = TcpListener::bind(listen).map_err(|e| format!("{listen}: {e}"))?;
     let addr = listener.local_addr().map_err(|e| e.to_string())?;
+    settings.datagrams = UdpSocket::bind(addr).ok();
     let profile = if cfg!(debug_assertions) {
         "debug"
     } else {
@@ -73,7 +74,7 @@ fn start() -> Result<(), String> {
     };
     println!(
         "{}",
-        serde_json::json!({"listening": addr.to_string(), "profile": profile})
+        serde_json::json!({"listening": addr.to_string(), "profile": profile, "datagram": settings.datagrams.is_some()})
     );
     serve(listener, tls, planted, settings);
     Ok(())

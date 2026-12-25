@@ -743,6 +743,7 @@ impl Hub<'_> {
         report.insert("match".into(), json!(wire::hex(&game)));
         report.insert("link".into(), json!(room.link));
         report.insert("direct".into(), json!(all_direct));
+        report.insert("transport".into(), json!(room.conn.over().name()));
         (Value::Object(report), again)
     }
 }

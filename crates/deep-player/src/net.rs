@@ -120,6 +120,7 @@ fn flicks(ms: f64) -> i64 {
 }
 
 fn keyed(source: &Value, key: &str) -> Vec<(String, Value)> {
+    let key = if key == " " { "Space" } else { key };
     deep_canvas::document::entries_in(source.get("controls"))
         .filter_map(|(id, c)| Some((id.clone(), c.get("keys")?.get(key)?.clone())))
         .collect()
@@ -744,6 +745,15 @@ mod tests {
     use crate::play::Played;
     use deep_canvas::canon::sha256_hex;
     use deep_net::Stepper;
+
+    #[test]
+    fn a_control_bound_to_space_hears_the_browsers_space_bar() {
+        let doc = include_str!("../../deep-show/gallery/net_02_sprint.json");
+        let doc: Value = serde_json::from_str(doc).expect("the sprint");
+        let strides = vec![("stride".to_string(), json!(1))];
+        assert_eq!(keyed(&doc, " "), strides);
+        assert_eq!(keyed(&doc, "a"), []);
+    }
 
     struct Arena {
         sealed: &'static Sealed,

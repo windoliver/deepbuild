@@ -2833,6 +2833,10 @@
         "ring": {
           "spec": "^0.17",
           "why": "Issue #4374: the relay's own RFC 6455 handshake hashes its accept key with SHA-1 and a copy masks its frames from the system's random source, in place of tungstenite; already in the lockfile as rustls's one provider."
+        },
+        "quinn-proto": {
+          "spec": "^0.11.19",
+          "why": "Issue #5761: relay-datagram@1's QUIC (RFC 9000 and its datagrams, RFC 9221), as a state machine with no socket, thread or runtime, so the relay's one thread drives it; rustls with ring as its one provider. Seven crates new to the lockfile."
         }
       }
     },

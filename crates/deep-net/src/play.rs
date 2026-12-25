@@ -13,6 +13,7 @@ use serde_json::{json, Value};
 use crate::card::Card;
 use crate::copy::{Copy, Defect, Planted, Stepper};
 use crate::kind::{Config, FLICKS};
+use crate::link::{Link, Transport};
 
 /// What a player does: an entry on `control` made when match step `step` is the first its copy
 /// hasn't run.
@@ -222,6 +223,62 @@ pub struct Profile {
     pub spikes: Option<Spikes>,
     /// Each delivery's chance of being lost, and the loss's own seed.
     pub loss: Option<(f64, u64)>,
+    pub transport: Option<Transport>,
+}
+
+#[derive(Clone)]
+struct Crossing {
+    from: usize,
+    nth: u64,
+    sent: i64,
+    frame: Vec<u8>,
+}
+
+struct Network {
+    up: Vec<Link<Crossing>>,
+    down: Vec<Link<Crossing>>,
+    sent: Vec<u64>,
+    jitter: i64,
+}
+
+impl Network {
+    fn of(profile: &Profile, players: usize) -> Option<Network> {
+        let transport = profile.transport?;
+        let (rate, seed) = profile.loss.unwrap_or_default();
+        let each = 1.0 - (1.0 - rate).sqrt();
+        let link = |player: usize, down: u64| {
+            let latency = profile.latency.get(player).copied().unwrap_or(0);
+            let seed = seed ^ Seeded::new(2 * player as u64 + down).next_u64();
+            Link::new(transport, latency / 2, each, seed)
+        };
+        Some(Network {
+            up: (0..players).map(|p| link(p, 0)).collect(),
+            down: (0..players).map(|p| link(p, 1)).collect(),
+            sent: vec![0; players],
+            jitter: profile.jitter,
+        })
+    }
+}
+
+impl Crossing {
+    fn key(&self) -> u64 {
+        self.nth << 8 | self.from as u64
+    }
+
+    fn carried(&self, to: usize, delivered: Option<i64>, log: bool) -> Carried {
+        let read = Frame::decode(&self.frame).ok();
+        Carried {
+            player: self.from as u8 + 1,
+            first: read.as_ref().map_or(0, |f| f.first as i64),
+            count: read.as_ref().map_or(0, |f| f.steps.len() as i64),
+            confirmed: read.as_ref().map_or(0, |f| f.confirmed as i64),
+            at: self.sent,
+            delivered,
+            to: to as u8 + 1,
+            bytes: log.then(|| deep_relay::wire::hex(&self.frame)),
+            messages: log.then(|| crate::message::read_frame(&self.frame)),
+        }
+    }
 }
 
 /// Spikes that hold one player's messages for `hold` about every `every`; with `player` and
@@ -362,6 +419,7 @@ impl<S> Played<S> {
 enum Event {
     Tick(usize),
     Deliver(usize, Vec<u8>),
+    Forward(Crossing),
     Show(usize),
     /// #277: a relay message to a copy; a fate befalls a copy; a hidden copy's span ends.
     Control(usize, Value),
@@ -419,6 +477,7 @@ pub fn play<S: Stepper>(
     let mut loss = profile
         .and_then(|p| p.loss)
         .map(|(rate, seed)| (rate, Seeded::new(seed ^ 0x006c_6f73_7332_3830)));
+    let mut network = profile.and_then(|p| Network::of(p, cfg.players as usize));
     let game = game_of(ask.nth);
     let limits = ask.faults.limits.unwrap_or(wire::SHIPPED);
     let mut metered = vec![Metered::default(); cfg.players as usize];
@@ -562,6 +621,27 @@ pub fn play<S: Stepper>(
                     acted = Some(to);
                 }
             }
+            Event::Forward(crossing) => {
+                let Some(network) = &mut network else {
+                    continue;
+                };
+                for to in (0..life.len()).filter(|to| *to != crossing.from) {
+                    if life[to] == Life::Empty {
+                        continue;
+                    }
+                    let jitter = match network.jitter {
+                        0 => 0,
+                        most => (rng.next_u64() % (most as u64 + 1)) as i64,
+                    };
+                    let link = &mut network.down[to];
+                    for (at, one) in link.send(now, crossing.key(), jitter, crossing.clone()) {
+                        played.log.push(one.carried(to, at, ask.log));
+                        if let Some(at) = at {
+                            q.push(at, Event::Deliver(to, one.frame));
+                        }
+                    }
+                }
+            }
             Event::Control(to, m) => match &mut life[to] {
                 Life::Killed | Life::Frozen | Life::Empty => {}
                 Life::Hidden(controls) => controls.push(m),
@@ -633,6 +713,7 @@ pub fn play<S: Stepper>(
                         loss: &mut loss,
                         held_late: &mut held_late,
                         life: &life,
+                        network: &mut network,
                     };
                     carry(&mut played, &mut out, ask, &lat, i, now, frame);
                 }
@@ -723,6 +804,7 @@ pub fn play<S: Stepper>(
                                     loss: &mut loss,
                                     held_late: &mut held_late,
                                     life: &life,
+                                    network: &mut network,
                                 };
                                 carry(&mut played, &mut out, ask, &lat, i, now, frame);
                             }
@@ -856,6 +938,7 @@ struct Out<'a> {
     held_late: &'a mut Vec<(usize, i64, Vec<u8>)>,
     /// #278: a seat nobody holds gets no frame.
     life: &'a [Life],
+    network: &'a mut Option<Network>,
 }
 
 /// Copy `i`'s frame, carried to the match's other copies under the relay's faults.
@@ -896,6 +979,26 @@ fn carry<S: Stepper>(
         None => {}
     }
     let from = at;
+    if let Some(network) = out.network {
+        let crossing = Crossing {
+            from: i,
+            nth: network.sent[i],
+            sent: now,
+            frame,
+        };
+        network.sent[i] += 1;
+        for (at, crossing) in network.up[i].send(from, crossing.key(), 0, crossing.clone()) {
+            match at {
+                Some(at) => out.q.push(at, Event::Forward(crossing)),
+                None => played.log.extend(
+                    (0..out.life.len())
+                        .filter(|to| *to != i && out.life[*to] != Life::Empty)
+                        .map(|to| crossing.carried(to, None, ask.log)),
+                ),
+            }
+        }
+        return;
+    }
     let profile = ask.faults.profile.as_ref();
     for to in (0..played.copies.len()).filter(|to| *to != i && out.life[*to] != Life::Empty) {
         let mut at = from + lat(i) + lat(to);

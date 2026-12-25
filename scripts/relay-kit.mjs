@@ -45,8 +45,8 @@ function startRelay() {
   return new Promise((resolve, reject) => {
     child.once('exit', (code) => reject(Error(`deep-relay exited ${code} before listening`)));
     child.stdout.setEncoding('utf8').once('data', (line) => {
-      const host = JSON.parse(line.split('\n')[0]).listening;
-      resolve({ url: `https://${host}`, stop: () => { child.kill('SIGTERM'); children.delete(child); } });
+      const { listening: host, datagram } = JSON.parse(line.split('\n')[0]);
+      resolve({ url: `https://${host}`, datagram, stop: () => { child.kill('SIGTERM'); children.delete(child); } });
     });
   });
 }
@@ -97,16 +97,20 @@ function protocolChanged(contract) {
 }
 
 const lines = [];
-const report = { status: 'FAIL', suite: 'FAIL', protocol_changed: false, implementations: Object.keys(IMPLEMENTATIONS), interop: [], left_out: [] };
+const report = { status: 'FAIL', suite: 'FAIL', suites: {}, protocol_changed: false, implementations: Object.keys(IMPLEMENTATIONS), interop: [], left_out: [] };
 try {
   makeRelayCertificate(dir, 'deep relay kit throwaway authority');
-  const relay = await startRelay();
-  const suite = await run([bin('deep-relay-suite'), '--relay', relay.url, '--ca', at('ca.pem')]);
-  relay.stop();
-  const verdict = lastJson(suite.stdout);
-  report.suite = verdict?.status === 'PASS' && suite.status === 0 ? 'PASS' : 'FAIL';
-  const failing = Object.entries(verdict?.checks ?? {}).filter(([, c]) => c.status !== 'PASS');
-  lines.push(`${report.suite} relay suite on deep-relay${failing.map(([n, c]) => `\n  ${n}: ${c.failures.slice(0, 3).join('; ')}`).join('')}`);
+  for (const transport of ['websocket', 'datagram']) {
+    const relay = await startRelay();
+    const suite = relay.datagram || transport === 'websocket' ? await run([bin('deep-relay-suite'), '--relay', relay.url, '--ca', at('ca.pem'), '--transport', transport]) : { status: 1, stdout: '' };
+    relay.stop();
+    const verdict = lastJson(suite.stdout);
+    report.suites[transport] = verdict?.status === 'PASS' && suite.status === 0 ? 'PASS' : 'FAIL';
+    const failing = Object.entries(verdict?.checks ?? {}).filter(([, c]) => c.status !== 'PASS');
+    const unopened = verdict ? '' : `\n  ${relay.datagram ? 'the suite gave no report' : 'the relay opened no UDP port'}`;
+    lines.push(`${report.suites[transport]} relay suite on deep-relay over ${transport}${unopened}${failing.map(([n, c]) => `\n  ${n}: ${c.failures.slice(0, 3).join('; ')}`).join('')}`);
+  }
+  report.suite = Object.values(report.suites).every((s) => s === 'PASS') ? 'PASS' : 'FAIL';
 
   let contract = JSON.parse(readFileSync(CONTRACT, 'utf8'));
   if (planted) contract = { ...contract, properties: { ...contract.properties, planted: { type: 'string' } } };
