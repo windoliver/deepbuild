@@ -1,9 +1,27 @@
 [
   {
+    "name": "app-window.mp4",
+    "bytes": 588770,
+    "sha256": "5ce588de104f25bb78abd0162c4416fb3faef681d20a0621227ff68b28735572",
+    "commit": "244462961d335221094913c34c3d611dd12f639f"
+  },
+  {
+    "name": "app-window.png",
+    "bytes": 143072,
+    "sha256": "8bafd0601fbc1c5edc34f44e711efe69833f692854988b211e20d2b9e39f8fac",
+    "commit": "244462961d335221094913c34c3d611dd12f639f"
+  },
+  {
+    "name": "other-scenes.png",
+    "bytes": 163984,
+    "sha256": "98fe72e33da3ab3cc25bbfee962317e447756a2c7e9ff66931e52223fd3be885",
+    "commit": "244462961d335221094913c34c3d611dd12f639f"
+  },
+  {
     "name": "polished-floor.png",
-    "bytes": 42462,
-    "sha256": "c599ebb214b97ec1dc18b9842127c804f7c5bf0720cf466aa7f3500dcac9fc17",
-    "commit": "d446aa111296d3db28c84cb1ef485f965cae329a"
+    "bytes": 57495,
+    "sha256": "093e069d883bc5fd3a84a2197256ac69f45b22cf286fdbfdefb14932802df435",
+    "commit": "244462961d335221094913c34c3d611dd12f639f"
   },
   {
     "name": "pond-before-after.mp4",
@@ -19,14 +37,14 @@
   },
   {
     "name": "pond-edges.png",
-    "bytes": 27495,
-    "sha256": "2c506bc32d42b888cec2917287804829c87afa3ada2f94ee280b4d8f19a98b12",
-    "commit": "d446aa111296d3db28c84cb1ef485f965cae329a"
+    "bytes": 28847,
+    "sha256": "1670218a97e54a39385366ac9b03411c297d8c33d75f34a77d3bd8f899d2fe30",
+    "commit": "244462961d335221094913c34c3d611dd12f639f"
   },
   {
     "name": "web-player.png",
-    "bytes": 69812,
-    "sha256": "eadd82effbdcf515b98324c905a2b000dab9df1e1a4e9cdd16a8b0f54e4b0449",
-    "commit": "cbe8efd7c8f955beb0faf11e0eef228b801a56bc"
+    "bytes": 124493,
+    "sha256": "ceb0bbe722cf2df8fe41d5add8a0b4613591bb990137dd2759e9a95583fe1154",
+    "commit": "244462961d335221094913c34c3d611dd12f639f"
   }
 ]
