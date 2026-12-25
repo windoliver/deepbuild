@@ -342,6 +342,7 @@ impl Fill {
         &mut self,
         device: &Device,
         scene: &Scene,
+        cam: &Camera,
         order: &[(usize, f64)],
         records: &[Record],
         grid: &mut wgpu::Buffer,
@@ -403,7 +404,6 @@ impl Fill {
             self.read.clear();
             return ([[0.0; 4]; 2], remade);
         }
-        let cam = &scene.camera;
         let near = cam.near.max(1e-3);
         let views: Vec<[f64; 3]> = order
             .iter()

@@ -1063,6 +1063,14 @@
       "retired": true
     },
     {
+      "id": "tests/acceptance/6000/ac6-framing.test.ts › AC6 #6000.3543067c framing checks through the camera that holds a box › AC6 #6000.3543067c a kept crate wholly behind the box reads an occluded share of 0, and the camera 0.25 m from the wall passes a clearance of 0.2 m with the box reaching past it",
+      "note": "",
+      "reason": "proposed for retirement by #6000's redraft of AC6, tests/acceptance/6000-redraft-ac6/: this first draft keeps a crate that reaches past the safe frame's margin, so its second scene fails with or without a held box (tests/acceptance/6000-redraft-ac6/README.md). The redraft keeps both crates inside the frame and first checks that its scenes pass with no box held.",
+      "approval": "none in words: the redraft brief stated the dispute, so the design's swap rule doesn't decide it alone; proposed in the PR for #6000 and approved by its merge (#3850)",
+      "redraft": "tests/acceptance/6000-redraft-ac6/",
+      "retired": true
+    },
+    {
       "id": "tests/acceptance/5994/ac4-taste.test.ts › AC4 #5994.31f1310f a recording of the knock at 10 m/s and the one taste call on it › AC4 #5994.31f1310f the check run draws a car knocking a person down at 10 m/s from the renderer's own output, and the recorded call on exactly those pictures says they look right; with none the run is INCONCLUSIVE, never PASS",
       "note": "",
       "reason": "retired by #5994's two blind redrafts of AC4, tests/acceptance/5994-redraft-ac4/ and tests/acceptance/5994-redraft2-ac4/: this first draft's fixed camera cuts the standing person in half and shows no car until after the hit (tests/acceptance/5994-redraft-ac4/DISPUTE.md). Both redrafts hold in numbers that the hit can be seen before they ask for the call.",

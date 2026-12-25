@@ -225,7 +225,7 @@ fn masked(scene: &Scene, group: &[&Matte], ignores_front: bool) -> Scene {
     sc.pictures.clear();
     sc.projected.clear();
     sc.views.clear();
-    for layer in &mut sc.layers {
+    for layer in sc.every_layer_mut() {
         let names = std::mem::take(&mut layer.draw_names);
         let mask = |s: &Solid| -> [f64; 3] {
             let owner = s.id.split('#').next().unwrap_or(&s.id);
