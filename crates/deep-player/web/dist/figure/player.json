@@ -3,10 +3,10 @@
   "set": "figure",
   "files": {
     "player.js": "986f4513980212a43ce248709e5924e6d9a14d58e60e14437710f9423f1ca038",
-    "player_bg.wasm": "fb4f59017fc532e22ffe0ce75d3abb9c6c82943d8cc10081754c38e2da07aa23"
+    "player_bg.wasm": "731485edc1887f14888220f257c2570bfa0a784aa00e3da620d289fec3c4c4ad"
   },
   "core_version": "0.0.0",
-  "set_digest": "5bd5b49dc37ce0abd60bd60cba6205547b0fe9deb27b5b67dd6276cf97bf11d8",
+  "set_digest": "a833a6c760215d86e2267cee55ef85313eee91c51015792bd55f0877f1f5ab38",
   "runtime_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
   "modules": [
     "data",
