@@ -10,7 +10,7 @@ use deep_gpu::encode::Job;
 
 pub use deep_canvas_scene3d::module::SHAFTS_PASS;
 
-use crate::{pipeline, target, texture2d, LINEAR};
+use crate::{pipeline, shadow, target, texture2d, LINEAR};
 
 pub const MOST: usize = 4;
 pub const NAMES: [&str; 2] = [SHAFTS_PASS, "scene3d.shafts_upsample"];
@@ -109,26 +109,25 @@ impl Pass {
             count: None,
         };
         let depth = texture(3, wgpu::TextureSampleType::Depth);
+        let options = wgpu::BindGroupLayoutEntry {
+            binding: 4,
+            visibility: fragment,
+            ty: wgpu::BindingType::Buffer {
+                ty: wgpu::BufferBindingType::Uniform,
+                has_dynamic_offset: false,
+                min_binding_size: None,
+            },
+            count: None,
+        };
         let march_layout = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some(SHAFTS_PASS),
-            entries: &[
-                depth,
-                wgpu::BindGroupLayoutEntry {
-                    binding: 4,
-                    visibility: fragment,
-                    ty: wgpu::BindingType::Buffer {
-                        ty: wgpu::BufferBindingType::Uniform,
-                        has_dynamic_offset: false,
-                        min_binding_size: None,
-                    },
-                    count: None,
-                },
-            ],
+            entries: &[depth, options],
         });
         let up_layout = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some(NAMES[1]),
             entries: &[
                 depth,
+                options,
                 texture(5, wgpu::TextureSampleType::Float { filterable: false }),
             ],
         });
@@ -194,15 +193,28 @@ impl Pass {
         }
     }
 
-    pub fn prepare(&mut self, device: &Device, full: bool, planted: Planted) {
-        self.full = full;
+    pub(crate) fn prepare(
+        &mut self,
+        device: &Device,
+        scene: &Scene,
+        casters: &[shadow::Caster],
+        planted: Planted,
+    ) {
+        self.full = (scene.sky.as_ref())
+            .and_then(|sky| sky.shafts.as_ref())
+            .is_some_and(|shafts| shafts.full);
         self.drawn = self.drawn.wrapping_add(1);
         let salt = if planted.offset_from_frames_drawn {
             self.drawn
         } else {
             0
         };
-        let opts = [salt, u32::from(planted.ignores_shadow), 0, 0];
+        let flat_view_ends = match scene.camera.perspective {
+            true => f32::MAX,
+            false => (shadow::auto_far(scene, casters) - scene.camera.near) as f32,
+        };
+        let ignores_shadow = u32::from(planted.ignores_shadow);
+        let opts = [salt, ignores_shadow, flat_view_ends.to_bits(), 0];
         deep_gpu::alloc::outside(|| {
             device
                 .queue
@@ -251,6 +263,7 @@ impl Pass {
                 layout: &self.up_layout,
                 entries: &[
                     entry(3, wgpu::BindingResource::TextureView(depth)),
+                    entry(4, self.opts.as_entire_binding()),
                     entry(5, wgpu::BindingResource::TextureView(&half)),
                 ],
             });

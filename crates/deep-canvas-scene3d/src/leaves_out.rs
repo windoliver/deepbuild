@@ -15,8 +15,12 @@ impl Camera {
         })
     }
 
+    pub fn draws_solid(&self, s: &Solid) -> bool {
+        !s.cast_only && self.draws(&s.id)
+    }
+
     pub fn drawn_solids<'a>(&'a self, layers: &'a [Layer3]) -> impl Iterator<Item = &'a Solid> {
-        (layers.iter().flat_map(|l| &l.solids)).filter(|s| !s.cast_only && self.draws(&s.id))
+        (layers.iter().flat_map(|l| &l.solids)).filter(|s| self.draws_solid(s))
     }
 }
 

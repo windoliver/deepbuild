@@ -5,6 +5,7 @@
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use serde_json::{json, Value};
 
@@ -292,18 +293,17 @@ pub fn mesh(bytes: &[u8], node: &Value) -> Result<Mesh, Fault> {
                 else {
                     return Err(bad("a level without indices or error"));
                 };
-                let idx: Vec<u32> = index_rows(&doc, bin, &ext, acc as usize)?
-                    .into_iter()
-                    .map(|r| base + r)
-                    .collect();
-                if !idx.len().is_multiple_of(3)
-                    || idx.iter().any(|i| (*i - base) as usize >= positions.len())
+                let rows: Vec<u32> = index_rows(&doc, bin, &ext, acc as usize)?;
+                if !rows.len().is_multiple_of(3)
+                    || rows.iter().any(|r| *r as usize >= positions.len())
                 {
                     return Err(bad("a level's index past its positions"));
                 }
+                let rows = crate::folds::laid_flat(&positions, &normals, &indices, rows);
+                let idx = rows.into_iter().map(|r| base + r);
                 match m.lods.get_mut(k) {
                     Some(l) => l.0.extend(idx),
-                    None => m.lods.push((idx, error)),
+                    None => m.lods.push((idx.collect(), error)),
                 }
             }
         }
@@ -764,7 +764,7 @@ pub struct Node {
 
 pub struct Primitive {
     pub index: usize,
-    pub mesh: Mesh,
+    pub mesh: Arc<Mesh>,
     pub material: Option<usize>,
     pub variants: Vec<(usize, Vec<usize>)>,
 }

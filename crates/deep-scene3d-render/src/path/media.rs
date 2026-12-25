@@ -5,8 +5,8 @@ use deep_gpu::device::Device;
 
 use crate::path::{read_back, v4, Failure};
 
-pub(super) const HALF_HEIGHT: u32 = 0x2000_0000;
-pub(super) const REMOVED: u32 = 0x4000_0000;
+pub(super) const HALF_HEIGHT: u64 = 1 << 32;
+pub(super) const REMOVED: u64 = 1 << 33;
 pub(crate) const MOST: usize = 16;
 const ROWS: usize = 10;
 const CELL_BITS: u32 = 24;
@@ -70,7 +70,7 @@ fn header(m: &Medium, share: f64) -> [[f32; 4]; ROWS] {
 }
 
 impl Media {
-    pub(crate) fn of(scene: &Scene, planted: u32) -> Result<Media, Failure> {
+    pub(crate) fn of(scene: &Scene, planted: u64) -> Result<Media, Failure> {
         if planted & REMOVED != 0 {
             return Ok(Media::default());
         }
