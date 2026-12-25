@@ -20,6 +20,6 @@ The banner is the old one, unchanged.
 
 Both keep the old titles, scenes, checks and expected values, and import the old helpers and scenes from `../214-redraft-5773/`. The twins are the old ones, copied.
 
-`TASTE.json` is absent until a taste call is recorded on this suite's own pictures. Until then `ac9-taste.test.ts` can't pass.
+`TASTE.json` holds the taste call made on this suite's own pictures from the reference Mac (run mac5771f, in `RUNS.txt`). On pictures with other hashes, another Mac's for one, `ac9-taste.test.ts` reads INCONCLUSIVE.
 
 Run: `npx vitest run tests/acceptance/214-redraft-5771`, alone, on a Mac with a GPU. `RUNS.txt` lists what has been read.
