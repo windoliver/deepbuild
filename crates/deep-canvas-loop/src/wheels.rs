@@ -227,6 +227,71 @@ mod tests {
         }
     }
 
+    fn file_of_a_wheel_and_a_body_of(triangles: usize) -> Vec<u8> {
+        let side = (RADIUS / 2.0f64.sqrt()) as f32;
+        let corners = [[-0.1, -side, -side], [0.1, -side, side], [0.1, side, side]];
+        let bytes: Vec<u8> = corners
+            .iter()
+            .flatten()
+            .flat_map(|v: &f32| v.to_le_bytes())
+            .collect();
+        let data = deep_canvas::base64::encode(&bytes.repeat(triangles));
+        let corners = |count: usize| json!({"bufferView": 0, "componentType": 5126, "count": count, "type": "VEC3"});
+        let part =
+            |of: usize| json!({"primitives": [{"attributes": {"POSITION": of}, "material": 0}]});
+        json!({
+            "asset": {"version": "2.0"},
+            "buffers": [{"byteLength": 36 * triangles, "uri": format!("data:application/octet-stream;base64,{data}")}],
+            "bufferViews": [{"buffer": 0, "byteLength": 36 * triangles}],
+            "accessors": [corners(3), corners(3 * triangles)],
+            "materials": [{}],
+            "meshes": [part(0), part(1)],
+            "nodes": [{"name": "wheel", "mesh": 0}, {"name": "body", "mesh": 1}],
+            "scenes": [{"nodes": [0, 1]}],
+        })
+        .to_string()
+        .into_bytes()
+    }
+
+    fn stored_wheel_beside_a_body_of(triangles: usize) -> (Value, Value) {
+        let file = file_of_a_wheel_and_a_body_of(triangles);
+        let sha = deep_canvas::canon::sha256_hex(&file);
+        let mut doc = shot(1.0, 0.0);
+        doc["items"]["wheel"]["kind"] = json!("mesh.asset@1");
+        doc["items"]["wheel"]["params"] = json!({"sha256": sha, "node": "wheel"});
+        let stored = json!({sha: deep_canvas::base64::encode(&file)});
+        let input = json!({"kind": KIND, "wheels": ["wheel"], "assets": stored});
+        (doc, input)
+    }
+
+    #[test]
+    fn a_check_handed_no_file_is_blocked_though_an_earlier_one_read_it() {
+        let (doc, mut input) = stored_wheel_beside_a_body_of(1);
+        assert_eq!(report(&doc, &input).results[0]["frames"], 10);
+        input["assets"] = json!({});
+        let out = report(&doc, &input);
+        assert_eq!((out.results.len(), out.raised.len()), (0, 0));
+        assert_eq!(out.blocked[0]["code"], "asset_missing");
+    }
+
+    #[test]
+    fn ten_times_the_frames_of_a_stored_wheel_cost_no_more_readings_of_its_file() {
+        let (mut doc, input) = stored_wheel_beside_a_body_of(20_000);
+        let mut seconds = |frames: usize| {
+            doc["transport"]["frame_rate"] = json!([frames, 1]);
+            let start = std::time::Instant::now();
+            let out = report(&doc, &input);
+            assert_eq!((&out.blocked, out.raised.len()), (&vec![], 0));
+            assert_eq!(out.results[0]["frames"], frames);
+            start.elapsed().as_secs_f64()
+        };
+        let (short, long) = (seconds(10), seconds(100));
+        assert!(
+            long < 3.0 * short,
+            "{long} s for 100 frames, {short} s for 10"
+        );
+    }
+
     #[test]
     fn a_shot_where_no_wheel_touches_the_ground_is_blocked_not_passed() {
         let out = read(&shot(0.5, 0.02));

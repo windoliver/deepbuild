@@ -40,9 +40,15 @@ pub(crate) struct SharedMesh {
 
 impl From<Mesh> for SharedMesh {
     fn from(mesh: Mesh) -> Self {
+        Arc::new(mesh).into()
+    }
+}
+
+impl From<Arc<Mesh>> for SharedMesh {
+    fn from(mesh: Arc<Mesh>) -> Self {
         Self {
             bounds: Some(mesh.bounds()),
-            mesh: Arc::new(mesh),
+            mesh,
         }
     }
 }

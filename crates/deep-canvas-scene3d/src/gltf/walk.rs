@@ -1,4 +1,5 @@
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 use serde_json::{json, Value};
 
@@ -291,7 +292,7 @@ pub(super) fn import_from(
             }
             primitives.push(Primitive {
                 index: p,
-                mesh: primitive(doc, bin, &ext, prim)?,
+                mesh: Arc::new(primitive(doc, bin, &ext, prim)?),
                 material: prim
                     .get("material")
                     .and_then(Value::as_u64)
