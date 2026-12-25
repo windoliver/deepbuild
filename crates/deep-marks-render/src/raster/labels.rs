@@ -51,13 +51,13 @@ pub(super) fn laid(
     let (base, at) = match graphs::counts(&req.doc) {
         true => {
             let bucket = deep_canvas_graph::labels::bucket(req.view.zoom, 1.0);
-            (graphs::stop_zoom(bucket), req.view.zoom)
+            (graphs::stop_zoom(bucket), req.view.placed())
         }
-        false => (1.0, 1.0),
+        false => (1.0, 1.0.into()),
     };
     let under = scene::frame_planted(&req.doc, bare, look, record, base, req.planted)
         .map_err(|r| refused(r.code, &r.path))?;
     let mut board = graphs::board(&req.doc, items, graphs, (&under, look.1), base)?;
-    board.draw(bare, req.labels, at);
+    board.draw(bare, req.labels, &at);
     Ok(())
 }

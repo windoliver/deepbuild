@@ -149,7 +149,7 @@ fn number(v: Option<&Value>, least: f64) -> Option<f64> {
     v?.as_f64().filter(|v| v.is_finite() && *v > least)
 }
 
-fn size_of(v: Option<&Value>) -> Option<Size> {
+fn across(v: Option<&Value>) -> Option<Size> {
     let held = v?.as_object().filter(|o| o.len() == 1)?;
     let (unit, n) = held.iter().next()?;
     let n = number(Some(n), 0.0)?;
@@ -214,8 +214,8 @@ fn kind_of(name: &str, f: &Map<String, Value>) -> Result<Kind, &'static str> {
                     let n = n.filter(|n| cells::resolution(*n).is_some());
                     Grid::H3(n.ok_or("/grid/h3/resolution")? as u8)
                 }
-                (None, _) => Grid::Plane(size_of(f.get("size")).ok_or("/size")?),
-                (Some(v), _) if v == "plane" => Grid::Plane(size_of(f.get("size")).ok_or("/size")?),
+                (None, _) => Grid::Plane(across(f.get("size")).ok_or("/size")?),
+                (Some(v), _) if v == "plane" => Grid::Plane(across(f.get("size")).ok_or("/size")?),
                 _ => return Err("/grid"),
             };
             Ok(Kind::Hex {
@@ -228,7 +228,7 @@ fn kind_of(name: &str, f: &Map<String, Value>) -> Result<Kind, &'static str> {
             })
         }
         _ => Ok(Kind::Heat {
-            sigma: size_of(f.get("sigma")).ok_or("/sigma")?,
+            sigma: across(f.get("sigma")).ok_or("/sigma")?,
             cell_px: match f.get("grid") {
                 None => 2.0,
                 v => number(v, 0.0).ok_or("/grid")?,

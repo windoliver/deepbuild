@@ -1,6 +1,11 @@
+use std::collections::BTreeSet;
+
+use deep_canvas::ops;
+
 use super::super::LABEL_SIZE;
 use super::{role as role_of, Column, Group, Held, Kind, Measure, Reads, Scale, Wrong};
 use crate::paint;
+use crate::places::cluster::Cluster;
 use crate::places::View;
 use crate::scene::{Align, Fill, Format, Mark, Marks, Refused, TextSpec};
 
@@ -54,7 +59,7 @@ pub fn whole(value: f64, marks: Marks) -> String {
 
 fn brief(value: f64) -> String {
     let shown = if value == 0.0 || (1e-3..1e6).contains(&value.abs()) {
-        let digits = 2 - value.abs().max(1e-9).log10().floor() as i32;
+        let digits = 2 - ops::log10(value.abs().max(1e-9)).floor() as i32;
         format!("{value:.*}", digits.clamp(0, 6) as usize)
     } else {
         format!("{value:.2e}")
@@ -172,6 +177,22 @@ impl Held {
             groups.retain(|g| g.members.len() > 1);
         }
         groups
+    }
+
+    pub fn gliding(&self, bucket: i32) -> BTreeSet<&str> {
+        let Some(level) = self.level(&View::from(ops::powi(2.0, bucket))) else {
+            return BTreeSet::new();
+        };
+        let moves = |c: &&Cluster| {
+            let count = level.run(c).len() as u32;
+            let mut parts = level.parts[c.parts.start as usize..c.parts.end as usize].iter();
+            parts.any(|p| p.was.count != count)
+        };
+        let key = |c: &Cluster| {
+            let first = level.members[level.run(c).start];
+            self.field.keys[first as usize].as_str()
+        };
+        level.clusters.iter().filter(moves).map(key).collect()
     }
 
     pub fn said(&self, template: &str, bucket: i32, marks: Marks) -> Option<Vec<Said>> {
