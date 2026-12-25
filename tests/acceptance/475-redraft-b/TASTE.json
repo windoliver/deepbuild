@@ -3,19 +3,19 @@
   "criterion": "#475.796c19c5",
   "verdict": "looks_right",
   "who": "Claude (claude-opus-5-6), the owner's delegated taste call (AGENTS.md, Delivery: a taste criterion is delegated; the owner overrules by reopening #475)",
-  "when": "2026-12-23T23:01:32Z",
+  "when": "2026-12-25T20:39:00Z",
   "screenshots": {
-    "rect-penumbra.png": "bc1782b1001ca55d7eb0a4a999d6a89e1ffc94ee012e525a530708f562fd420c",
+    "rect-penumbra.png": "6e70ad0527dc8df6fa4cee011bd27e81ca94b8aaa867eb3da06cd13ddf6fd6fa",
     "ao-foot.png": "6bdd249ff7407eb4ef688ec14b4ae7d32b7de53722670da7e8e47d00509437a4",
-    "arm-shadow.png": "7d0acb4a7474b59fcc5f84a88fc28ac0c5b23559d9bc1e1b5ad361f37a21f7ba",
+    "arm-shadow.png": "c8d2f9eb93cebc2346badda9a2cd4b04e1da5fca091fde219aecef39ff31b0ef",
     "discard-stripes.png": "d9d14abc2aadb768256b817ea1535225bca08b70e56197bdb177419b6ccf5c8e",
-    "arm-raise.apng": "6ff122a9807132f923dd85b3b2a34d37b53b8dd1d6dd007f641df5b962a99116"
+    "arm-raise.apng": "67d706c239703ce9dc674813047deba60bc0cad8304d3486f7213237550f604b"
   },
   "seen": {
-    "rect-penumbra.png": "the black block's shadow on the floor has a soft edge about 0.05 m wide all round, as a 0.3 m panel 2 m up gives, and the floor brightens toward the point under the panel; enlarged beside the picture judged on 2026-12-19, the soft edge is smoother: its roughest 16 px block reads 2.1 levels, where it read 3.0",
+    "rect-penumbra.png": "the black block's shadow on the floor has a soft edge about 0.05 m wide all round, as a 0.3 m panel 2 m up gives, and the floor brightens toward the point under the panel; enlarged beside the picture judged on 2026-12-19, the soft edge is smoother: its roughest 16 px block reads 2.1 levels, where it read 3.0; beside the picture judged on 2026-12-23 it differs by at most 5 levels of 255",
     "ao-foot.png": "the floor darkens smoothly toward the cube's foot on every side and the cube's sides darken toward the floor, with no banding or speckle",
-    "arm-shadow.png": "under a high sun the raised arm casts a thin bar on the floor beside the feet, starting at the body and ending under the hand, and the torso shades the tops of the legs",
+    "arm-shadow.png": "under a high sun the raised arm casts a thin bar on the floor beside the feet, starting at the body and ending under the hand, and the torso shades the tops of the legs; beside the picture judged on 2026-12-23 it differs in single pixels along shadow edges",
     "discard-stripes.png": "four sharp-edged black stripes of equal width with lit gaps of the same width between them, the plate's kept strips under a sun straight down",
-    "arm-raise.apng": "over 20 frames at 20 fps the arm swings smoothly from the side to above level, and its shadow swings out from the feet with it, with no flicker between frames"
+    "arm-raise.apng": "over 20 frames at 20 fps the arm swings smoothly from the side to above level, and its shadow swings out from the feet with it, with no flicker between frames; beside the film judged on 2026-12-23 it differs in single pixels along edges"
   }
 }
