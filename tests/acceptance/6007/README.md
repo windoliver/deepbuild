@@ -2,6 +2,49 @@
 
 Written blind from the issue, the design sections it links and base commit `82944da9d0`, before any implementation existed.
 
+## What was read
+
+Issue #6007 and the design sections it names, printed by `node scripts/design-section.mjs --issue 6007`. On the base commit: the suites `6004/` (a pack, its library, layout and judge rules), `1805/` (planted libraries, three hosts), `5992/` and `922/` (a play form, a bot, bands, planted replicas), with the helpers they import from `190/`, `184/`, `273/`, `416/` and `556/`; `packages/checks/playtest/` (`iface.ts`, `bots.ts`, `band.ts`, `run.ts`), and in `crates/deep-logic/src/` `play.rs`, `pilot.rs`, `story.rs`, `first_party.rs` and `module.rs`. No other branch, worktree, pull request, plan or session was opened.
+
+## What the base already does
+
+- `deep-logic` lists first-party packs, links a program to a library, bakes, restores from checkpoints, plans a web run and judges `story.reach` over a bot's runs. It has no pack named `team` and no `team.calls`.
+- The playtest reads the grid, space, side, vehicle and craft forms and holds bands by the Wilson interval. It has no team form and knows no `playmaker`.
+- The gallery holds no `team_01_match`.
+
+So by reading, criteria 1 to 5 fail on the base at the missing pack, 6 and 7 at the missing match, and 7's refusal at a message that doesn't name the playmaker.
+
+That has not been seen: the one try at a base run (`ac5-referee.test.ts`, Dec 25) got no build grant in its 15 minutes, so there is no `BASE-FAILURE.txt`. For the same reason the driver program in `programs.ts` has been read and type-checked but never assembled.
+
+## Criteria and tests
+
+| Criterion | File | What proves it | Its planted twin |
+|---|---|---|---|
+| 1 `#6007.1822e2d2` | `ac1-shape.test.ts` | all 22 targets for 1,000 seeded ball positions, each side in each phase, against the closed form within 1e-9 m | `team_keeps_attack_homes`: only defending targets are off, the first naming the slot and the position |
+| 1 | `ac1-hosts.test.ts` | every step and full-state hash of 5,400 steps with all six exports called, straight and restored from each of 10 checkpoints: macOS arm64 with headless Chrome in one test, Linux x86_64 in another | |
+| 2 `#6007.3f712e5f` | `ac2-mark.test.ts` | the total on 100 seeded 10 against 10 layouts against the least over every assignment within 1e-6 m, and the marks written walk that total | `team_marks_greedy` exceeds it, naming the layout and both totals |
+| 3 `#6007.6ddf1137` | `ac3-paths.test.ts` | the open or closed of every pass on 1,000 seeded layouts against a reference that samples the path every 1 cm | `team_tests_distance` calls a closed path open, naming the layout and the receiver |
+| 4 `#6007.7de9150c` | `ac4-contest.test.ts` | 16 contests of two units at one arrival time, and the same 16 one step later | `team_draws_by_step` changes a winner, naming the contest |
+| 5 `#6007.41399130` | `ac5-referee.test.ts` | the step, code and side of each call at a touchline, on two through passes and over a goal line | `team_tests_centre` names the step, `team_offside_at_reception` the pass |
+| 6 `#6007.b2e13cb6` | `ac6-calls.test.ts` | 20 matches the replica plays, each step's reported call against this suite's own f64 reference, then `team.calls` on the same runs | the match with `post` = 1: `team.calls` fails with exactly the runs, steps and calls the reference finds |
+| 7 `#6007.0bc3d681` | `ac7-playmaker.test.ts` | the playtest's band `win` [0.3, 0.7] and a loss among the first 20; all 20 won against `stands` = 1; the refusal on six other forms | the replica `playmaker-never-plays` wins none and fails the band, naming it |
+
+`rules.ts` writes and reads `team.rules@1` and holds the 4-3-3 table, `reference.ts` the formulas and the referee in f64, `layouts.ts` the seeded layouts, `scripts.ts` the scripted steps, `programs.ts` the one driver program, `helpers.ts` the pack and the runs, `match.ts` the match, its interface and its variants.
+
+**What the seeded cases hold**, by this suite's own reference run in plain Node: the greedy assignment is longer than the least on 98 of the 100 layouts. The 1,000 pass layouts hold 3,732 open and 6,268 closed paths, 5,404 of the closed ones with no opponent within a control radius, after 408 layouts were drawn again for a path too near the boundary. The closed form's band holds 3,165 of the 22,000 targets on side 1 and the pitch's edge 812. Each script, played through a sketch of the possession rules, gives the calls and winners its test expects.
+
+A missing Linux container or browser fails its test as `BLOCKED:`. Criteria 6 and 7 need macOS, where the replica runs.
+
+## Run
+
+```sh
+PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_TARGET_DIR=target CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+  node scripts/throttle.mjs build --wait 120 -- \
+  sh scripts/lease node node_modules/vitest/vitest.mjs run --root tests/acceptance/6007 --no-file-parallelism --testTimeout=600000
+```
+
+It builds `deep-logic` and `deep-drive`, so it runs under a build grant, alone (`lane.json`). `twins.json` names the planted replica; the planted libraries are in the pack.
+
 ## The surface
 
 The issue names the pack, the interface, the library, the layouts, the check, the form and the bot. This section fixes what it leaves open. Every number is little-endian, every length is in metres, every time in seconds, every angle in degrees. A side is `1` or `2`. A **unit** is an index from 0: with `n = per_side`, units `0 … n − 1` are side 1's slots 0 to n − 1 and units `n … 2n − 1` are side 2's. "The lower unit" is the lower index.
@@ -76,7 +119,7 @@ T(P, φ, Q) = |Q − P| ÷ top + |wrap(bearing − φ)| ÷ turn,   bearing = ata
 
 `wrap` brings an angle into (−180, 180]. `T` is 0 when `Q = P`.
 
-**Marking.** The live units of `side` and the live units of the other side are paired so that the sum of the straight-line distances between pairs is least over every assignment; the smaller count is all paired, and the rest mark −1. Any assignment of the least sum is right. `total` is that sum. The presser is `side`'s live unit of least arrival time to the ball, ties to the lower unit. It is marked out of nothing: it has its pair too, and the piece decides which it obeys.
+**Marking.** The live units of `side` and the live units of the other side are paired so that the sum of the straight-line distances between pairs is least over every assignment; the smaller count is all paired, and the rest mark −1. Any assignment of the least sum is right. `total` is that sum. The presser is `side`'s live unit of least arrival time to the ball, ties to the lower unit. The presser has its pair too, and the piece decides which it obeys.
 
 **A path is open** when, for every live opponent `o` and every point `X` of the closed segment from the passer's position to the receiver's, both as they stand now:
 
@@ -84,7 +127,7 @@ T(P, φ, Q) = |Q − P| ÷ top + |wrap(bearing − φ)| ÷ turn,   bearing = ata
 T(o, X) + reaction > |X − passer| ÷ pass
 ```
 
-*Every point* is the whole segment, not a sample of it. The suite's reference samples it every 1 cm with both ends, so it can miss by what the margin `T + reaction − t` can do in half a centimetre: `h ÷ top + h ÷ pass + (h ÷ ρ in degrees) ÷ turn` with `h = 5 mm` and `ρ` the opponent's distance to the segment. A layout with a path whose least margin is within twice that of 0, or with an opponent closer than 0.25 m to a path, is drawn again before the suite uses it. So an exact solution and any search that finds the least margin to a millisecond agree with the reference on every layout used.
+*Every point* is the whole segment, not a sample of it. The suite's reference samples it every 1 cm with both ends, so it can miss by what the margin `T + reaction − t` can do in half a centimetre: `h ÷ top + h ÷ pass + (h ÷ ρ in degrees) ÷ turn` with `h = 5 mm` and `ρ` the nearest opponent's distance to the segment. A layout with a path whose least margin is within twice that of 0, or with an opponent closer than 0.25 m to a path, is drawn again before the suite uses it. So an exact solution and any search that finds the least margin to a millisecond agree with the reference on every layout used.
 
 **Scores** are minus the seconds until the ball is at the goal, by the table's own speeds, with `G` the centre of the goal line the side attacks:
 
@@ -206,7 +249,7 @@ A logic item names its table and its arrays in `params.team`, as `params.story` 
 | `pos` | vec3 × 2n | each unit's `[x, height, y]` |
 | `side`, `alive` | i32 × 2n | |
 | `ball` | vec3 | the ball's centre, `[x, height, y]` |
-| `holder` | i32 | `team.ball`'s |
+| `holder` | i32 | what `team.ball` returned at this step, before a call at the same step makes the ball loose |
 | `event` | i32 × 8 | the step's two events, as `team.ball` took them |
 | `call` | i32 | the code called at this step, 0 at every other |
 
@@ -275,3 +318,11 @@ Its seed is the run's. As shipped, side 2 is the fixture's own: it keeps shape, 
 ```
 
 `pad` is an actions control, `to` a slider from 0 to 21 whose value is the unit, and `aim` a point control on the ground.
+
+### Changes to this section
+
+Added after it was first saved, while the tests were written:
+
+- **Fuel:** the suite's own pieces give an item 10,000,000 fuel a step, and `ac1-hosts` calls all six exports in one step, `team.choose` for 10 receivers and 11 opponents among them.
+- `holder`, as `params.team` and the form's `ball.holder` name it, is what `team.ball` returned: the step of an offside call shows the flagged receiver holding the ball.
+- `ρ` in the path's margin is the nearest opponent's distance, and the sentence on the presser is reworded.
