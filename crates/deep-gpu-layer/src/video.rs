@@ -119,6 +119,10 @@ impl Session {
         Ok(texels)
     }
 
+    pub fn plays(&self, app: &App, doc: &Value, scene: &Scene, between: [i64; 2]) -> bool {
+        plays(&app.made.videos.streams, doc, &named(scene), between)
+    }
+
     /// The scene's point sets from a depth video (#503): each dispatched by the effects'
     /// `points.video@1` over its frame in the scene's texels, on the session's device, and handed
     /// to the renderer for the frame it draws next, which draws their records with the point
@@ -300,6 +304,20 @@ fn refuses(class: Option<Class>, export: bool, points: u64) -> bool {
 /// The frame `frames` shows at `t` (flicks), of a stream whose frames present at `pts` ticks.
 fn index(doc: &Value, frames_v: &Value, t: i64, pts: &[i64], timescale: i64) -> usize {
     frames::frame_at(pts, timescale, media_doc::source_time(doc, frames_v, t))
+}
+
+fn plays(
+    streams: &BTreeMap<String, Stream>,
+    doc: &Value,
+    shown: &[Named],
+    between: [i64; 2],
+) -> bool {
+    (shown.iter()).any(|v| {
+        streams.get(&v.sha).is_some_and(|s| {
+            let [from, to] = between.map(|t| index(doc, &v.frames, t, &s.pts, s.timescale));
+            from != to
+        })
+    })
 }
 
 /// A worker's reply as a refusal naming `at`: its own refusal's code, else `unreadable`.

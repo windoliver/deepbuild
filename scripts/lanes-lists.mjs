@@ -680,9 +680,8 @@ export const redrafted = Object.fromEntries([
   ['tests/acceptance/4440/phone.test.ts', 'tests/acceptance/4440/redraft-ac4-phone/'],
   ['tests/acceptance/5130/ac1-lwo-winding.test.ts', 'tests/acceptance/5130-redraft-a/'],
   ['tests/acceptance/1385/ac7-taste.test.ts', 'tests/acceptance/1385-redraft-ac7/'],
-  ...['178-oracle', '178-oracle-redraft-a'].map((suite) => [`tests/acceptance/${suite}/ac9-glass-furnace.test.ts`, 'tests/acceptance/178-oracle-redraft-b/']),
-  ...['178/ac19-lobes', '178-redraft-a/ac19-lobe-samplers', '178-redraft-b/ac19-lobe-samplers']
-    .map((file) => [`tests/acceptance/${file}.test.ts`, 'tests/acceptance/178-redraft-c/']),
+  ...['178-oracle', '178-oracle-redraft-a'].map((suite) => [`tests/acceptance/${suite}/ac9-glass-furnace.test.ts`, 'tests/acceptance/178-oracle-redraft-b/']), ['tests/acceptance/1391/ac3-furnace-cornell.test.ts', 'tests/acceptance/1391-redraft-ac3/'],
+  ...['178/ac19-lobes', '178-redraft-a/ac19-lobe-samplers', '178-redraft-b/ac19-lobe-samplers'].map((file) => [`tests/acceptance/${file}.test.ts`, 'tests/acceptance/178-redraft-c/']),
   ['tests/acceptance/178-redraft-b/ac1-furnace-cornell.test.ts', 'tests/acceptance/178-redraft-a/'],
   ...['178', '178-ac15-redraft-b'].map((suite) => [`tests/acceptance/${suite}/ac15-delta-albedo.test.ts`, 'tests/acceptance/178-ac15-redraft-a/']),
 ]);
