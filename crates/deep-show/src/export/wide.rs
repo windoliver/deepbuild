@@ -171,7 +171,7 @@ impl Hub<'_> {
         color: Color,
         depth: u32,
     ) -> Result<(Planes, (f64, f64)), Value> {
-        let layers = self
+        let (layers, _) = self
             .layers3d(doc, t, size)
             .map_err(|u| json!({"code": u.code, "path": u.path, "t": t, "frame": k}))?;
         self.unfailed(k)?;

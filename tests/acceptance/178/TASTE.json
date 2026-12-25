@@ -2,19 +2,19 @@
   "issue": 178,
   "criterion": "#178.027ba4ac",
   "verdict": "looks_right",
-  "who": "Claude (Opus 5.6), on the owner's delegation under AGENTS.md (a taste criterion is delegated; the owner overrules by reopening); not the owner's own call",
-  "when": "2026-12-23T02:05:24Z",
+  "who": "Claude, on the owner's delegation (AGENTS.md: a taste criterion is delegated; the owner overrules by reopening)",
+  "when": "2026-12-25T01:48:55Z",
   "screenshots": {
-    "product-final.png": "731a2a17f021c3c540f2f96dd6409b81ced115d22eafc91b4b29afb3de0ef0fa",
-    "product-realtime.png": "6aa71bd5159ec9ef654dbeb637c8209871cd6a72727e9fc8e62b1411ec735242",
+    "product-final.png": "d8097f76b15808622bde6ca74700acedab311eb7a530f72f0896826490a53719",
+    "product-realtime.png": "ae5227dc32247b2cf3b069f9e11cfed7b2a57945af85552970d47470a67640ad",
     "white-furnace.png": "a30204cb61f8a5340166cb0d531236fb4aa25f1a5c7f41d5f17c826bdcc2b80b",
     "glass-prism.png": "55592e9666ff5128c005561ad5fef9595d5ac23e6e7e5dadca19c417ac95b06c"
   },
-  "note": "Checked each whole picture against the issue. product-final.png: the clear glass ball refracts the red cube and the floor behind it and shows the sun's reflections as small points, the gold ball reflects the cube and the sun's highlight, and the cube and the gold ball have soft shadows with darker contact under them. The glass ball has none, because glass casts no shadow by default. product-realtime.png: the same three objects, framing and sun at frame 150, so the two can be compared side by side. It has colored grain in the shadows and on the floor: the test's look takes one sample a pixel and the view has no earlier frame, so the traced light that #476 added shows its noise. white-furnace.png: every pixel white; the furnace's shapes are invisible, as they should be at albedo 1 in a uniform environment of radiance 1. glass-prism.png: the prism splits the white line into separate red, green and blue lines, the order dispersion gives, on black. This call replaces the one of 2026-12-21T03:03:00Z. The final changed because light behind clear glass used to count two or three times: the bright patch in front of the ball and the white specks around it came from that, and they're gone. The real-time frame changed when #476 landed on main; main's program without this change draws the same scene in the same bytes. The other two pictures are the same bytes.",
+  "note": "Called again for PR #6299, which moves 50 pixels of product-final.png by at most 3 of 255 and 8 pixels of product-realtime.png by 1. Nothing differs to the eye, and the other two pictures keep their bytes. A viewer without captions, though with this project's notes loaded, called the final wrong for one thing, the glass ball that throws no shadow, and the live picture wrong for its specks, a white dot in the air, a pale curved line through the cube's shadow and a pale line along the gold ball's lower edge. The judged pictures have all of it. Glass casts no shadow by default. In the live picture the clear ball before an even sky shows as little more than the sun's glint, which is the dot, and its rim, which is the curved line. What follows is the call of December 23. It stands.\n\nChecked each whole picture against the issue. product-final.png: the clear glass ball refracts the red cube and the floor behind it and shows the sun's reflections as small points, the gold ball reflects the cube and the sun's highlight, and the cube and the gold ball have soft shadows with darker contact under them. The glass ball has none, because glass casts no shadow by default. product-realtime.png: the same three objects, framing and sun at frame 150, so the two can be compared side by side. It has colored grain in the shadows and on the floor: the test's look takes one sample a pixel and the view has no earlier frame, so the traced light that #476 added shows its noise. white-furnace.png: every pixel white; the furnace's shapes are invisible, as they should be at albedo 1 in a uniform environment of radiance 1. glass-prism.png: the prism splits the white line into separate red, green and blue lines, the order dispersion gives, on black. This call replaces the one of 2026-12-21T03:03:00Z. The final changed because light behind clear glass used to count two or three times: the bright patch in front of the ball and the white specks around it came from that, and they're gone. The real-time frame changed when #476 landed on main; main's program without this change draws the same scene in the same bytes. The other two pictures are the same bytes.",
   "maker": {
     "agent": {
       "model": "claude-opus-5-6",
-      "session": null
+      "session": "8299c2fc-36d5-4de1-9aaa-584fe2ea2edf"
     }
   }
 }
