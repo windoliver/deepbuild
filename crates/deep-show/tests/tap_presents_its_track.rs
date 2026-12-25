@@ -61,7 +61,7 @@ fn board() -> Value {
         "drivers": {"jj": {"target": "data/j", "expr": "v*120", "vars": {"v": "controls/jar/value"}, "range": [0, 120]}},
         "items": {
             "jar": {"id": "jar", "kind": "rect@1", "name": "jar", "order": "a1",
-                "params": {"box": [0, 0, 800, 600], "paint": {"fill": {"role": "accent"}}}, "at": {"pos": [0, 0, 0]}},
+                "params": {"box": [0, 0, 800, 600], "paint": {"fill": {"role": "muted"}}}, "at": {"pos": [0, 0, 0]}},
             "tag": {"id": "tag", "kind": "text@1", "name": "tag", "order": "a2",
                 "params": {"font": "body", "size": 64, "box": {"w": 600, "h": 90}, "template": "{data/j} J"},
                 "at": {"pos": [40, 130, 0]}}}})

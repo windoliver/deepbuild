@@ -110,45 +110,42 @@ fn another_writers_marker_is_not_read_as_the_working_agents() {
 
 #[test]
 fn a_field_no_op_sets_is_put_back_by_a_delete_and_a_create() {
-    let paint = json!({"id": "oak", "kind": "material@1", "name": "oak", "order": "a0",
-        "params": {"base_color": [0.45, 0.3, 0.16, 1], "roughness": 0.7}});
-    let house = |door_x: f64, rug_paint: Option<&str>| {
+    let house = |door_x: f64, rug_is_smooth: bool| {
         let mut rug = block("rug", -2.0);
-        if let Some(name) = rug_paint {
-            rug["material"] = json!(name);
+        if rug_is_smooth {
+            rug["modifiers"] = json!([{"kind": "mod.subdivide@1"}]);
         }
-        let mut door = block("door", door_x);
-        door["material"] = json!("oak");
-        scene(json!({"oak": paint, "rug": rug, "door": door}), json!({}))
+        let door = block("door", door_x);
+        scene(json!({"rug": rug, "door": door}), json!({}))
     };
     let since = current_hash(
         &run(
             "put-back-since",
             json!({}),
-            vec![show("alpha", house(0.0, None)), revisions()],
+            vec![show("alpha", house(0.0, false)), revisions()],
         )[1],
     );
     let door_only = vec![
-        show("alpha", house(0.0, None)),
-        show("alpha", house(1.0, None)),
+        show("alpha", house(0.0, false)),
+        show("alpha", house(1.0, false)),
         revisions(),
     ];
     let door_only = current_hash(&run("put-back-door", json!({}), door_only)[2]);
 
     let claims = alphas_claim(&since, json!(["door"]));
-    let painted = vec![
-        show("alpha", house(0.0, None)),
-        show("alpha", house(1.0, Some("oak"))),
+    let changed = vec![
+        show("alpha", house(0.0, false)),
+        show("alpha", house(1.0, true)),
         verdict(),
     ];
-    let judged = run("put-back-judged", claims.clone(), painted.clone());
+    let judged = run("put-back-judged", claims.clone(), changed.clone());
     let base = presented(&judged[1]);
     let row = &judged[2]["requirements"][0];
     assert_eq!(row["result"], "FAIL", "{row}");
     let issue = &row["issues"][0];
     assert_eq!(
         (&issue["ids"], &issue["path"]),
-        (&json!(["rug"]), &json!("items/rug/material")),
+        (&json!(["rug"]), &json!("items/rug/modifiers")),
         "{row}"
     );
     let ops = issue["fix_ops"].as_array().expect("the fix as patch ops");
@@ -156,7 +153,7 @@ fn a_field_no_op_sets_is_put_back_by_a_delete_and_a_create() {
     assert_eq!(named, [&json!("delete"), &json!("create")], "{issue}");
 
     let patch = json!({"patch": PATCH, "doc": DOC, "base": base, "reason": "the fix the check names", "ops": ops});
-    let mut fixed = painted[..2].to_vec();
+    let mut fixed = changed[..2].to_vec();
     fixed.push(json!({"call": "deep_show", "session": "alpha", "doc": DOC, "patch": patch}));
     fixed.push(revisions());
     fixed.push(verdict());
