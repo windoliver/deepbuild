@@ -95,6 +95,9 @@ The laps and the drawing need macOS on Apple silicon with a Metal device; the go
 elsewhere. The folder type-checks.
 
 A script outside the repository ran `laps.ts`'s bend judge on made-up poses. Circles of 17, 18.5 and 23 m, to either side,
-read back as their own radius and speed. On a toy bike driven by a copy of the driver's rule at 12 m the judge finds nothing
-wrong, with means within 0.3° and single steps up to 2.3° off. It fails the same ride leaned the other way, leaned 1.5° too
-far, or cut short in the first bend, and it fails a toy bike held upright in all six middle thirds at 0.00°.
+read back as their own radius and speed. A toy bike driven by a copy of the driver's rule at 12 m was tried at six rates of
+answering its lean, 4 to 12 rad/s. At 5, 6 and 7 the judge finds nothing wrong; at 6, the means are within 0.3° and single
+steps up to 2.3° off. At 4 and 8 the toy weaves, its lean swinging by 13° or more inside a middle third, and the judge fails
+it by 1.3° to 2.5° in the mean; at 12 it falls. So a bike that still weaves in mid-bend can fail criterion 5. At a look-ahead
+of 6 m the toy falls at every rate. The judge also fails the ride at 6 leaned the other way, leaned 1.5° too far, or cut
+short in the first bend, and it fails a toy bike held upright in all six middle thirds at 0.00°.
