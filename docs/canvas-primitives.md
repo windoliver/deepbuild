@@ -5183,7 +5183,7 @@ For: a stage spot through a gobo, window light through blinds, a lamp's patterne
 **Fields**
 
 - `function: operator ID | <pack>.<name>@major` (on point, spot and area lights; a material-kind graph whose one output is `filter: vec3`)
-- Inputs, from the core: `dir: vec3` (from the light to the shaded point, in the light's space); `uv: vec2` (dir on the spot's cone or the area light's rectangle, 0..1, which an area light's directions past 45° from its normal leave, down to −81 and up to 82); `t`; the light's `seed`; and the operator's own params, images, splines and phases (one that reads a look's role, a channel or the camera's view is refused, since a light has none of them)
+- Inputs, from the core: `dir: vec3` (from the light to the shaded point, in the light's space); `uv: vec2` (dir on the spot's cone or the area light's rectangle, 0..1, which an area light's directions past 45° from its normal leave, down to −81 and up to 82); `t`; the light's `seed`; and the operator's own params, images, splines and phases (one that reads a look's role, a channel, the camera's view or a surface is refused, since a light has none of them, and so is one with a derivative, which one direction alone can't give). A name the graph gives a step or a loop of its own hides the core's in all of it
 - `normalize: flux | none = flux`
 - At check: `mean: vec3` (the filter's mean over the light's directions on a 64 × 64 grid, in f64, at t = 0 and at each key of a channel it reads)
 - Issues: `light_function.unstable {light, spread}`; `light_function.invalid {light}` (the ID names no such graph, or its steps don't fit)

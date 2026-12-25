@@ -182,12 +182,25 @@ pub fn operator(doc: &Value, light: &str, id: &str) -> Result<Checked, Value> {
             "{id} reads {name}, and a lamp's function is given only dir, uv, t, seed, a phase, and its own params, images and splines"
         )));
     }
-    if check::reads_view(&o) {
+    let lacks = match (check::reads_view(&o), check::hit::reads_surface(&o)) {
+        (true, _) => Some("the camera's view"),
+        (_, true) => Some("a surface"),
+        _ => None,
+    };
+    if let Some(lacks) = lacks {
         return Err(refused(format!(
-            "{id} reads the camera's view, and a lamp's function has none"
+            "{id} reads {lacks}, and a lamp's function has none"
         )));
     }
-    check::check(&o).map_err(|e| refused(first(&e)))
+    let c = check::check(&o).map_err(|e| refused(first(&e)))?;
+    let white = Image {
+        w: 1,
+        h: 1,
+        px: vec![[1.0; 4]],
+    };
+    let images = o.inputs.keys().map(|name| (name.clone(), &white)).collect();
+    filters(&c, light, 0.0, &images, &[([0.0, 0.0, -1.0], [0.5; 2])]).map_err(refused)?;
+    Ok(c)
 }
 
 pub fn at_rest(id: &str, item: &Value) -> Option<Light> {
@@ -273,12 +286,10 @@ fn rule(doc: &Value, id: &str, item: &Value) -> Vec<Raised> {
 }
 
 pub(crate) fn register(r: &mut Registrar) {
-    let lamps = ["light.point", "light.spot", "light.area"];
-    for lamp in lamps {
+    for lamp in ["light.point", "light.spot", "light.area"] {
         r.rule(lamp, rule);
     }
-    r.reads_together(&lamps)
-        .reads_together(&["gpu.material", "op.group"]);
+    r.reads_whole(&["gpu.material", "op.group"]);
     r.code(
         INVALID,
         "A light's function names no gpu.material@1 item whose one output is filter, or one whose steps don't fit.",
@@ -395,7 +406,8 @@ fn filters(
 
 fn phase(t: f64, period: u64) -> f64 {
     let period = period.max(1) as f64;
-    (t * FLICKS_PER_SECOND as f64).rem_euclid(period) / period
+    let flicks = (t * FLICKS_PER_SECOND as f64).round();
+    flicks.rem_euclid(period) / period
 }
 
 fn over_cores<T: Sync, R: Send>(
@@ -614,11 +626,22 @@ mod tests {
         let from = |source: Value| json!({"k": {"type": "vec3<f32>", "from": source}});
         let tinted = json!({"out": {"op": "abs@1", "args": {"x": "k"}}});
         let role = op_given(from(json!({"role": "accent"})), tinted);
-        let seen = op(json!({
-            "eye": {"op": "camera@1", "args": {"of": "position"}},
-            "out": {"op": "abs@1", "args": {"x": "eye"}}
+        let shown = |read: &str, args: Value| {
+            op(
+                json!({"at": {"op": read, "args": args}, "out": {"op": "abs@1", "args": {"x": "at"}}}),
+            )
+        };
+        let seen = shown("camera@1", json!({"of": "position"}));
+        let placed = shown("position@1", json!({"space": "world"}));
+        let blurred = op(json!({
+            "u": across(), "w": {"op": "fwidth@1", "args": {"x": "u"}}, "out": gray("w")
         }));
-        for (doc, named) in [(role, "reads k"), (seen, "camera's view")] {
+        for (doc, named) in [
+            (role, "reads k"),
+            (seen, "camera's view"),
+            (placed, "a surface"),
+            (blurred, "step w"),
+        ] {
             let refused = operator(&doc, "spot", "f").expect_err("refused");
             let what = refused["what"].as_str().unwrap_or_default();
             assert!(
@@ -646,6 +669,7 @@ mod tests {
         let at = |t| shone(&sweep, "spot", spot(), t);
         assert!(at(0.25) != at(0.75));
         assert!(at(0.25) == at(1.25));
+        assert_eq!(phase(21.0 / 30.0, 493_920_000), 0.0);
     }
 
     #[test]

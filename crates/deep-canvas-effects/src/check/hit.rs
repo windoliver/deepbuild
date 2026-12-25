@@ -18,6 +18,15 @@ pub const VIEW: [&str; 9] = [
     "backdrop",
 ];
 
+const SURFACE: [&str; 6] = [
+    "uv0",
+    "position",
+    "normal",
+    "tangent",
+    "surface.curvature",
+    "surface.pointiness",
+];
+
 #[derive(Clone, Debug, Default)]
 pub struct AtHit {
     pub beside: BTreeSet<String>,
@@ -173,8 +182,16 @@ pub fn drawing(op: &Operator) -> BTreeSet<String> {
     feeding(&op.steps, names(op.outputs.values()))
 }
 
+fn named(s: &Step, ops: &[&str]) -> bool {
+    ops.contains(&s.op.split('@').next().unwrap_or(""))
+}
+
 fn views(s: &Step) -> bool {
-    VIEW.contains(&s.op.split('@').next().unwrap_or(""))
+    named(s, &VIEW)
+}
+
+pub(crate) fn reads_surface(op: &Operator) -> bool {
+    any(op, |s| named(s, &SURFACE))
 }
 
 pub fn discard_reads_view(op: &Operator) -> Option<String> {

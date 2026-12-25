@@ -28,25 +28,15 @@ static GAUGE: Gauge = Gauge::new(
 // cache: entries 16, bytes 4_194_304
 static TABLES: Shared<Distribution> = Shared::new(&GAUGE);
 
-static READ: Gauge = Gauge::new("FUNCTIONS", Place::Heap, MOST as u64, 67_108_864);
-// cache: entries 16, bytes 67_108_864
-static FUNCTIONS: Shared<Function> = Shared::new(&READ);
+static READ: Gauge = Gauge::new("FUNCTIONS", Place::Heap, MOST as u64, 1_048_576);
+// cache: entries 16, bytes 1_048_576
+static FUNCTIONS: Shared<Checked> = Shared::new(&READ);
 
-struct Function {
-    checked: Checked,
-    images: BTreeMap<String, Image>,
-}
+static DECODED: Gauge = Gauge::new("IMAGES", Place::Heap, MOST as u64, 134_217_728);
+// cache: entries 16, bytes 134_217_728
+static IMAGES: Shared<Image> = Shared::new(&DECODED);
 
-impl Function {
-    fn images(&self) -> BTreeMap<String, &Image> {
-        self.images.iter().map(|(k, v)| (k.clone(), v)).collect()
-    }
-
-    fn bytes(&self) -> u64 {
-        let texels: usize = self.images.values().map(|i| i.px.len()).sum();
-        (texels * std::mem::size_of::<[f64; 4]>()) as u64
-    }
-}
+type Images = BTreeMap<String, Arc<Image>>;
 
 fn decoded(bytes: &[u8], at: &str) -> Result<Image, Value> {
     let picture = image::load_from_memory(bytes)
@@ -63,17 +53,26 @@ fn decoded(bytes: &[u8], at: &str) -> Result<Image, Value> {
     Ok(Image { w, h, px })
 }
 
-fn function(doc: &Value, light: &str, op: &str, assets: Assets<'_>) -> Result<Function, Value> {
-    let checked = lf::operator(doc, light, op)?;
+fn images(c: &Checked, op: &str, assets: Assets<'_>) -> Result<Images, Value> {
     let mut images = BTreeMap::new();
-    for (name, input) in &checked.op.inputs {
+    for (name, input) in &c.op.inputs {
         if let From::Asset(sha) = &input.from {
             let at = format!("items/{op}/params/inputs/{name}");
-            let bytes = assets(sha).ok_or_else(|| refused("asset_missing", &at))?;
-            images.insert(name.clone(), decoded(&bytes, &at)?);
+            let image = IMAGES.get(sha.clone(), || {
+                let bytes = assets(sha).ok_or_else(|| refused("asset_missing", &at))?;
+                let image = decoded(&bytes, &at)?;
+                let held = std::mem::size_of_val(image.px.as_slice()) as u64;
+                Ok((image, held))
+            })?;
+            images.insert(name.clone(), image);
         }
     }
-    Ok(Function { checked, images })
+    Ok(images)
+}
+
+fn lent(images: &Images) -> BTreeMap<String, &Image> {
+    let images = images.iter();
+    images.map(|(name, i)| (name.clone(), &**i)).collect()
 }
 
 pub fn rows(
@@ -100,18 +99,19 @@ fn check(doc: &Value, assets: Assets<'_>, planted: Option<&str>) -> Result<Vec<V
             return Err(json!({"code": "out_of_range", "light": id, "path": path(id)}));
         };
         let flux = params["normalize"].as_str() != Some("none");
-        let f = function(doc, id, op, assets)?;
-        let images = f.images();
+        let c = lf::operator(doc, id, op)?;
+        let images = images(&c, op, assets)?;
+        let images = lent(&images);
         let how = (
             l.intensity * 4.0 * std::f64::consts::PI,
             flux,
             planted == Some(BY_MAX),
         );
-        let readings = lf::sampled(doc, &f.checked, usize::MAX)
+        let readings = lf::sampled(doc, &c, usize::MAX)
             .into_iter()
             .map(|t| {
                 let started = std::time::Instant::now();
-                lf::reading(&f.checked, id, Shape::of(&l), how, t, &images)
+                lf::reading(&c, id, Shape::of(&l), how, t, &images)
                     .map(|r| (r, started.elapsed().as_secs_f64() * 1e3))
             })
             .collect::<Result<Vec<_>, _>>()
@@ -133,14 +133,20 @@ fn check(doc: &Value, assets: Assets<'_>, planted: Option<&str>) -> Result<Vec<V
     Ok(rows)
 }
 
-fn table(f: &Function, l: &Light, flux: bool, by_max: bool, t: f64) -> Result<Distribution, Value> {
+fn table(
+    c: &Checked,
+    images: &Images,
+    l: &Light,
+    how: (bool, bool),
+    t: f64,
+) -> Result<Distribution, Value> {
     let rgb = lf::table(
-        &f.checked,
+        c,
         &l.id,
         Shape::of(l),
-        (flux, by_max),
+        how,
         t,
-        &f.images(),
+        &lent(images),
         [WIDTH, HEIGHT],
     )
     .map_err(|e| json!({"code": lf::INVALID, "light": l.id, "path": path(&l.id), "what": e}))?;
@@ -162,11 +168,9 @@ pub fn attach(
     assets: Assets<'_>,
     planted: Option<&str>,
 ) -> Result<(), Value> {
-    if scene.lights.iter().all(|l| l.function.is_none()) {
-        return Ok(());
-    }
     let by_max = planted == Some(BY_MAX);
     let seconds = t as f64 / FLICKS_PER_SECOND as f64;
+    IMAGES.with(Kept::turn);
     FUNCTIONS.with(Kept::turn);
     TABLES.with(Kept::turn);
     for i in 0..scene.lights.len() {
@@ -176,16 +180,15 @@ pub fn attach(
         };
         let (kind, cone, flux) = (l.kind, l.cone, lfn.flux);
         let graph = operator_in(doc, &lfn.op, &doc["items"][&lfn.op]).unwrap_or_default();
-        let f = FUNCTIONS.get(format!("{kind:?}:{graph}"), || {
-            let f = function(doc, &l.id, &lfn.op, assets)?;
-            let bytes = f.bytes();
-            Ok((f, bytes))
-        })?;
-        let at = lf::reads_time(&f.checked).then_some(seconds);
-        let drawn_by = lf::seeded(&f.checked, &l.id);
+        let read = format!("{kind:?}:{graph}");
+        let held = read.len() as u64;
+        let c = FUNCTIONS.get(read, || Ok((lf::operator(doc, &l.id, &lfn.op)?, held)))?;
+        let at = lf::reads_time(&c).then_some(seconds);
+        let drawn_by = lf::seeded(&c, &l.id);
         let name = format!("filter:{drawn_by}:{kind:?}:{cone:?}:{flux}:{by_max}:{at:?}:{graph}");
         let made = TABLES.get(name.clone(), || {
-            let mut made = table(&f, l, flux, by_max, at.unwrap_or(0.0))?;
+            let images = images(&c, &lfn.op, assets)?;
+            let mut made = table(&c, &images, l, (flux, by_max), at.unwrap_or(0.0))?;
             made.sha = name;
             Ok((made, TABLE_BYTES))
         })?;
@@ -196,5 +199,6 @@ pub fn attach(
     }
     TABLES.with(|kept| drop(kept.evict()));
     FUNCTIONS.with(|kept| drop(kept.evict()));
+    IMAGES.with(|kept| drop(kept.evict()));
     Ok(())
 }

@@ -55,6 +55,25 @@ impl Referrers {
     }
 }
 
+fn one_of(item: &Value, kinds: &[String]) -> bool {
+    kind_text(item)
+        .and_then(parse_kind)
+        .is_some_and(|(full, _)| kinds.contains(&full))
+}
+
+pub(super) fn reads_whole<'a>(
+    items: &Map<String, Value>,
+    reached: impl Iterator<Item = &'a String>,
+    sealed: &Sealed,
+) -> bool {
+    let modules = sealed.modules.iter();
+    let kinds: Vec<String> = modules
+        .flat_map(|m| m.shapes.rule_reads.whole.clone())
+        .collect();
+    let mut reached = reached.filter_map(|id| items.get(id));
+    !kinds.is_empty() && reached.any(|item| one_of(item, &kinds))
+}
+
 pub(super) fn together(
     items: &Map<String, Value>,
     changed: &BTreeSet<String>,
@@ -62,11 +81,7 @@ pub(super) fn together(
 ) -> BTreeSet<String> {
     let mut out = changed.clone();
     for kinds in sealed.modules.iter().map(|m| &m.shapes.rule_reads.together) {
-        let read = |item: &Value| {
-            kind_text(item)
-                .and_then(parse_kind)
-                .is_some_and(|(full, _)| kinds.contains(&full))
-        };
+        let read = |item: &Value| one_of(item, kinds);
         if !kinds.is_empty() && changed.iter().any(|id| items.get(id).is_none_or(read)) {
             out.extend(
                 items

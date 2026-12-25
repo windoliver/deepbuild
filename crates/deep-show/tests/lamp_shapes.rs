@@ -87,20 +87,22 @@ fn shown(root: &Path, documents: Vec<Value>, include: &[&str]) -> Vec<Value> {
     let asks = documents.map(
         |document| json!({"document": document, "t": "0s", "size": [64, 64], "include": include}),
     );
-    asked(root, asks.collect())
+    asked(root, json!({"panel": "main"}), asks.collect())
 }
 
-fn asked(root: &Path, mut calls: Vec<Value>) -> Vec<Value> {
+fn asked(root: &Path, doc: Value, mut calls: Vec<Value>) -> Vec<Value> {
     for call in &mut calls {
-        call["call"] = json!("deep_show");
-        call["session"] = json!("sess-alpha");
         call["doc"] = json!(DOC);
+        if call.get("call").is_none() {
+            call["call"] = json!("deep_show");
+            call["session"] = json!("sess-alpha");
+        }
     }
     let scenario = json!({
         "evidence": root,
         "sessions": {"sess-alpha": {"thread": "thread-alpha", "name": "Alpha", "process": {"pid": 4100, "start": 1000}}},
         "panels": {"main": {"rect": [0, 0, 640, 640]}},
-        "docs": {DOC: {"panel": "main"}},
+        "docs": {DOC: doc},
         "calls": calls,
     });
     let mut child = Command::new(env!("CARGO_BIN_EXE_deep-show"))
@@ -241,73 +243,101 @@ fn seventeen_lamps_shine_through_one_pattern() {
 #[test]
 fn a_screen_shines_in_the_colors_of_the_look_it_is_drawn_in() {
     let root = store("looks");
-    let clean = include_str!("../../deep-canvas-marks/looks/clean.json");
-    let clean = put(&root, clean.as_bytes());
-    let themed = |theme: &str| {
+    let day = include_str!("../../deep-canvas-marks/looks/clean.json");
+    let day: Value = serde_json::from_str(day).expect("the shipped look reads");
+    let mut night = day.clone();
+    night["themes"]["light"] = day["themes"]["dark"].clone();
+    let worn = [day, night].map(|look| {
         let mut wall = lit_wall("light.area@1", json!({"emission": "screen"}));
-        wall["look"] = json!({"asset": "clean@1", "theme": theme});
-        wall["assets"] = json!({"clean": {"sha256": clean, "license": "Apache-2.0"}});
+        let sha = put(&root, look.to_string().as_bytes());
+        wall["look"] = json!({"asset": "clean@1"});
+        wall["assets"] = json!({"clean": {"sha256": sha, "license": "Apache-2.0"}});
         wall["items"]["screen"]["params"]["content"]["right"] = json!({"kind": "rect@1", "order": "a1",
             "params": {"box": [50, 0, 50, 100], "paint": {"fill": {"role": "ink"}}}});
         wall
-    };
-    let replies = shown(&root, vec![themed("light"), themed("dark")], &DRAWN);
-    let [light, dark] = [0, 1].map(|i| sides(&root, &replies[i]));
+    });
+    let replies = shown(&root, worn.to_vec(), &DRAWN);
+    let [day, night] = [0, 1].map(|i| sides(&root, &replies[i]));
     std::fs::remove_dir_all(&root).ok();
+    assert!(day[0] * 1.2 < day[1], "white on the left half: {day:?}");
     assert!(
-        light[0] * 1.2 < light[1],
-        "white on the left half: {light:?}"
+        night[1] * 1.2 < night[0],
+        "white on the right half: {night:?}"
     );
-    assert!(dark[1] * 1.2 < dark[0], "white on the right half: {dark:?}");
 }
 
 #[test]
-fn a_patch_reads_a_lamp_with_every_graph_its_pattern_calls() {
+fn an_edit_near_a_pattern_is_checked_with_all_its_graphs_read() {
     let root = store("patches");
-    let mut wall = lit_wall("light.spot@1", json!({"function": "faded"}));
-    let mut faded = wall["items"]["half"].clone();
-    faded["id"] = json!("faded");
-    faded["params"] = graph(json!({
+    let group = |steps: Value| {
+        json!({"about": "Passes part of what it is given.", "inputs": {"x": "f32"}, "outputs": {"y": "f32"},
+            "steps": steps})
+    };
+    let mul = |a: &str, b: Value| json!({"op": "mul@1", "args": {"a": a, "b": b}});
+    let call = |name: &str, x: Value| json!({"op": "use@1", "args": {"name": name, "x": x}});
+    let mut coated = graph(json!({"g": call("inner", json!(0.5)), "c": mul("g.y", json!(1))}));
+    coated["outputs"] = json!({"coat": "c"});
+    let faded = graph(json!({
         "u": {"op": "split@1", "args": {"x": "uv", "pick": "x"}},
-        "g": {"op": "use@1", "args": {"name": "dimmed", "x": "u"}},
+        "g": call("dimmed", json!("u")),
         "out": {"op": "compose@1", "args": {"x": "g.y", "y": "g.y", "z": "g.y"}}
     }));
-    let mut dimmed = faded.clone();
-    dimmed["id"] = json!("dimmed");
-    dimmed["kind"] = json!("op.group@1");
-    dimmed["params"] = json!({"about": "Half of what it is given.", "inputs": {"x": "f32"}, "outputs": {"y": "f32"},
-        "steps": {"y": {"op": "mul@1", "args": {"a": "x", "b": 0.5}}}});
-    wall["items"]["faded"] = faded;
-    wall["items"]["dimmed"] = dimmed;
-    let pulsing = json!({
-        "s": {"op": "sin@1", "args": {"x": "now"}}, "now": {"op": "t@1", "args": {}},
-        "a": {"op": "abs@1", "args": {"x": "s"}}, "y": {"op": "mul@1", "args": {"a": "x", "b": "a"}}
-    });
-    let patch = |n: u8, id: &str, at: &str, value: Value| {
+    let dimmed = group(json!({"g": call("inner", json!("x")), "y": mul("g.y", json!(1))}));
+    let added = [
+        ("crane", "frame@1", json!({})),
+        (
+            "inner",
+            "op.group@1",
+            group(json!({"y": mul("x", json!(0.5))})),
+        ),
+        ("dimmed", "op.group@1", dimmed),
+        ("faded", "gpu.material@1", faded),
+        ("coated", "gpu.material@1", coated),
+        ("paint", "material@1", json!({"op": "coated"})),
+    ];
+    let mut wall = lit_wall("light.spot@1", json!({"function": "faded"}));
+    for (n, (id, kind, params)) in added.into_iter().enumerate() {
+        let order = format!("b{n}");
+        wall["items"][id] =
+            json!({"id": id, "name": id, "kind": kind, "order": order, "params": params});
+    }
+    wall["items"]["lamp"]["parent"] = json!("crane");
+    for item in wall["items"].as_object_mut().expect("items").values_mut() {
+        item["layer"] = json!("mine");
+    }
+    wall["layers"] =
+        json!({"mine": {"writer": "agent:thread-alpha", "title": "Mine", "order": "a0"}});
+    let edit = |n: u8, id: &str, at: &str, value: Value| {
         json!({"patch": {"patch": format!("01JB6326P0000000000000000{n}"), "doc": DOC, "base": n, "reason": "test",
             "ops": [{"op": "set", "id": id, "path": format!("items/{id}/{at}"), "value": value}]}})
     };
-    let asks = vec![
-        json!({"document": wall}),
-        patch(1, "lamp", "at/pos", json!([0.1, 0, 1])),
-        patch(2, "dimmed", "params/steps", pulsing),
+    let pulsing = json!({
+        "s": {"op": "sin@1", "args": {"x": "now"}}, "now": {"op": "t@1", "args": {}},
+        "a": {"op": "abs@1", "args": {"x": "s"}}, "y": mul("x", json!("a"))
+    });
+    let read = || json!({"call": "read"});
+    let calls = vec![
+        edit(0, "lamp", "at/pos", json!([0.1, 0, 1])),
+        edit(1, "crane", "at", json!({"pos": [0.1, 0, 0]})),
+        read(),
+        edit(2, "paint", "params/coat", json!(0.5)),
+        read(),
+        edit(3, "inner", "params/steps", pulsing),
     ];
-    let replies = asked(&root, asks);
+    let given = json!({"panel": "main", "document": wall});
+    let replies = asked(&root, given, calls);
     std::fs::remove_dir_all(&root).ok();
+    let outcomes = [0, 1, 3, 5].map(|i| replies[i]["outcome"].clone());
     assert_eq!(
-        replies[1]["outcome"], "applied",
-        "the lamp moves: {}",
-        replies[1]
+        outcomes,
+        ["applied", "applied", "applied", "refused"],
+        "{replies:?}"
     );
-    assert_eq!(replies[2]["outcome"], "refused", "{}", replies[2]);
-    let mut codes = replies[2]["issues"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .map(|i| &i["code"]);
-    assert!(
-        codes.any(|c| c == "light_function.unstable"),
-        "{}",
-        replies[2]
-    );
+    let codes = |reply: &Value| -> Vec<Value> {
+        let issues = reply["issues"].as_array().into_iter().flatten();
+        issues.map(|i| i["code"].clone()).collect()
+    };
+    assert_eq!(codes(&replies[2]), ["operator_kind_rule"]);
+    assert_eq!(codes(&replies[4]), Vec::<Value>::new());
+    assert_eq!(codes(&replies[5]), ["light_function.unstable"]);
 }
