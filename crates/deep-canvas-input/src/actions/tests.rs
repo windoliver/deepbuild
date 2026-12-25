@@ -320,17 +320,17 @@ fn a_prompt_reads_the_key_under_the_layout_then_the_pad_that_wrote_last_then_a_r
     assert_eq!(at(100, &Layout::new()).as_deref(), Some("W"));
     assert_eq!(at(220, &azerty).as_deref(), Some("(✕)"));
     assert_eq!(at(520, &azerty).as_deref(), Some("L"));
-    let shown = prompted(&doc, 220 * STEP, &azerty, &pad).unwrap_or_default();
-    assert_eq!(shown["items"]["hint"]["params"]["text"], "(✕)");
+    let shown = |doc: &Value, t: i64| {
+        let mut shown = doc.clone();
+        write_prompts(&mut shown, &prompts_at(doc, t, &azerty, &pad));
+        shown["items"]["hint"]["params"]["text"].clone()
+    };
+    assert_eq!(shown(&doc, 220 * STEP), "(✕)");
     let prompts = json!({"hint": "jump"})
         .as_object()
         .cloned()
         .unwrap_or_default();
-    let texts = |doc: &Value, t: i64| {
-        let shown = prompted(doc, t, &azerty, &pad).unwrap_or_else(|| doc.clone());
-        let text = shown["items"]["hint"]["params"]["text"].clone();
-        Map::from_iter([("hint".to_string(), text)])
-    };
+    let texts = |doc: &Value, t: i64| Map::from_iter([("hint".to_string(), shown(doc, t))]);
     let agreed = agree(&doc, &prompts, (600, STEP), &azerty, &pad, &mut |t| {
         texts(&doc, t)
     });

@@ -35,6 +35,9 @@ describe('verdictLine', () => {
       .toBe('not verified: R1 · BLOCKED 3/4: secret STRIPE_KEY missing · next: you');
     expect(verdictLine({ outcome: 'INCONCLUSIVE', requirements: [R(1, 'PASS'), R(2, 'INCONCLUSIVE'), R(3, 'PASS')], running: [] })).toBe('not verified: R2 · INCONCLUSIVE 2/3 · next: DeepBuild');
   });
+  it('an INVALID claim waits on the person: no agent is sent back over one', () => {
+    expect(verdictLine({ outcome: 'INVALID', requirements: [R(1, 'INVALID', { smallest: 'the check changed after the claim' })], running: [] })).toMatch(/· next: you$/);
+  });
   it('a BLOCKED line names its cause when no requirement holds it, and a claim with no requirement shows no count', () => {
     const cause = { smallest: 'price also fails on the merge base', points_to: null };
     expect(verdictLine({ outcome: 'BLOCKED', requirements: [], running: [], cause })).toBe('BLOCKED: price also fails on the merge base · next: you');

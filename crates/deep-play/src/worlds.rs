@@ -118,6 +118,58 @@ fn named(form: &Value, id: &str) -> std::collections::BTreeSet<String> {
     named
 }
 
+#[cfg(feature = "logic")]
+pub(crate) fn readings_declared(form: &Value, id: &str) -> Vec<[String; 3]> {
+    let named = deep_logic::play::world_reads(form)
+        .into_iter()
+        .filter_map(|n| {
+            let (body, read) = n.strip_prefix(id)?.strip_prefix('.')?.rsplit_once('.')?;
+            Some([n.clone(), body.to_string(), read.to_string()])
+        });
+    let mut names: Vec<[String; 3]> = named.collect();
+    names.sort();
+    names.dedup();
+    names
+}
+
+#[cfg(feature = "logic")]
+pub(crate) fn read_by_items(form: &Value, id: &str) -> Vec<[String; 3]> {
+    let mut names = readings_declared(form, id);
+    names.retain(|[name, _, _]| crate::beside::read_by_logic(form, name));
+    names
+}
+
+#[cfg(feature = "logic")]
+pub fn values_read(reply: &Value, body: &str, read: &str) -> Vec<deep_logic::world::Given> {
+    use deep_logic::world::Given;
+    let num = |v: &Value| v.as_f64().unwrap_or(0.0);
+    let nums = |v: &Value| -> Vec<f64> { v.as_array().into_iter().flatten().map(num).collect() };
+    let states = match read {
+        "engine_speed" | "gear" => &reply["vehicles"][body],
+        "lift" | "drag" | "alpha" => &reply["wings"][body],
+        _ => &reply["bodies"][body],
+    };
+    let value = |s: &Value| match read {
+        "engine_speed" | "gear" | "lift" | "drag" | "alpha" => Given::Number(num(&s[read])),
+        "pos" => Given::Vector(nums(&s["pos"])),
+        "speed" => Given::Number(deep_canvas::ops::sqrt(
+            nums(&s["linear"]).iter().map(|x| x * x).sum(),
+        )),
+        "yaw" => {
+            let q = nums(&s["rot"]);
+            let at = |i: usize| q.get(i).copied().unwrap_or(0.0);
+            Given::Number(deep_canvas_physics::reading::yaw([0, 1, 2, 3].map(at)))
+        }
+        _ => {
+            let off = matches!(s["character"][read], Value::Null | Value::Bool(false));
+            Given::Number(f64::from(u8::from(!off)))
+        }
+    };
+    (states.as_array().into_iter().flatten())
+        .map(value)
+        .collect()
+}
+
 pub fn kept_series(
     form: &Value,
     id: &str,
@@ -130,6 +182,8 @@ pub fn kept_series(
         .filter_map(|n| Some(n[id.len() + 1..].rsplit_once('.')?.0.to_string()))
         .filter(|b| w.bodies.contains_key(b))
         .collect();
+    #[cfg(feature = "logic")]
+    read.extend(read_by_items(form, id).into_iter().map(|[_, body, _]| body));
     read.extend(soft);
     let every = || w.bodies.keys().cloned().collect();
     if planted.is("play_bake_keeps_every_body") {
@@ -224,6 +278,8 @@ pub fn inline(
     let core = if track.is_empty() { &own[..] } else { track };
     let (mut lists, mut channels, mut arrays) = (Map::new(), Map::new(), Map::new());
     let (mut sampled, mut world_steps) = (Map::new(), Map::new());
+    #[cfg(feature = "logic")]
+    let mut logic_reads = Vec::new();
     let slows = crate::slowed::any(form);
     let whole = host.whole_transform;
     // The scene its worlds are read in: the form, with the assets the host's store holds.
@@ -304,6 +360,17 @@ pub fn inline(
         let stamped = slowed.as_ref().map(|s| s.stamped(rows));
         let rows = stamped.as_deref().unwrap_or(rows);
         lists.insert(format!("{id}.occurrences"), Value::Array(timed(rows, w)));
+        #[cfg(feature = "logic")]
+        {
+            let names = read_by_items(form, id);
+            let by_clock = slowed.as_ref().filter(|_| !names.is_empty());
+            let by_clock = by_clock.map(|s| s.by_document(&reply));
+            let states = by_clock.as_ref().unwrap_or(&reply);
+            logic_reads.extend(names.iter().map(|[name, body, read]| {
+                let values = values_read(states, body, read);
+                deep_logic::track::packed(name, step_flicks(w), &values)
+            }));
+        }
         let refuse = |e| refused(id, e);
         let mut posed = deep_physics_rapier::ragdoll::arrays(&scene, id, step_flicks(w), &reply);
         match slowed {
@@ -364,6 +431,10 @@ pub fn inline(
         }
         if slows {
             doc.insert("world_steps".into(), Value::Object(world_steps));
+        }
+        #[cfg(feature = "logic")]
+        if !logic_reads.is_empty() {
+            doc.insert(deep_logic::track::LOGIC_READS.into(), json!(logic_reads));
         }
     }
     deep_canvas_physics::plot::write(form, 0, None);

@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
-import { openRecord } from '@deepbuild/record';
+import { openRecord, ulid } from '@deepbuild/record';
 import { openAsks } from '@deepbuild/asks';
 import { openLedger } from '@deepbuild/budget';
 import { callUtility } from '../src/utility.js';
@@ -89,6 +89,18 @@ it('raises one ask for an issue and task whose budget has no room, however many 
   expect(new Set(results.map((r) => (r as { ask?: string }).ask)).size).toBe(1);
   expect(await c.kinds('ask.created')).toHaveLength(1);
   expect(c.sent).toEqual([]);
+});
+
+it('sends a call you allow after undoing the default that declined it', async () => {
+  const c = await caller({ budgets: [0.005] });
+  const model = { kind: 'http_chat', url: c.url, model: 'm' } as const;
+  const job = { task: 'title', text: 'A task', issue: 'issue:1' } as const;
+  const { ask } = await callUtility({ ...c.call, model }, job) as { ask: string };
+  const deny = (await c.asks.needsYou()).find((a) => a.ask === ask)!.options.find((o) => o.decision === 'deny')!.id;
+  await c.record.append({ writer: 'core', actor: 'you', scope: 'you' }, { v: 1, id: ulid(Date.now()), kind: 'ask.defaulted', subject: ask, ts: Date.now(), data: { answer: deny, decision: 'deny', plan_hash: null } });
+  await c.asks.undo(card, ask);
+  await c.asks.answer(card, ask, { option: 'approve', plan_hash: (await c.asks.card(ask)).plan!.hash, token: 'click' });
+  expect((await callUtility({ ...c.call, model }, job)).status).toBe('done');
 });
 
 it('sends once for two overlapping calls that waited on one ask you approved, and blocks the other', async () => {

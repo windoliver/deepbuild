@@ -16,6 +16,15 @@ export function hookLine(id: string, event: string, payload: Record<string, unkn
   return `${JSON.stringify({ v: 1, agent: 'claude-code', event, seq, id, pid: process.pid, ppid: process.ppid, matched: [], payload, ...extra })}\n`;
 }
 
+export function sendAndHangUp(socket: string, line: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const sock = net.connect(socket);
+    sock.once('data', () => sock.end(line));
+    sock.once('close', () => resolve());
+    sock.once('error', reject);
+  });
+}
+
 /** Sends one hook request the way deep-hook does: waits for the hello, writes the line, reads the acknowledgement. */
 export function send(socket: string, line: string): Promise<string> {
   return new Promise((resolve, reject) => {

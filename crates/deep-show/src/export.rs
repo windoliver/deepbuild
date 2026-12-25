@@ -70,6 +70,7 @@ use sha2::{Digest, Sha256};
 
 use crate::frames::drawing_of;
 use crate::hub::{EvalTime, Hub, Planted};
+use crate::over3d::Class;
 use crate::snapshot::Unfit;
 use crate::time::{context_of, sample_rate_of};
 use frames::{Run, Sink};
@@ -381,7 +382,7 @@ impl Hub<'_> {
     /// (the drawing's frame when none), over the look's ground when `opaque`. The raster the
     /// still at `t` stores, by construction: 3D writer layers with their 2D items over them, a
     /// film's sides finished and blended, or the canonical 2D raster.
-    pub(crate) fn export_frame(
+    pub(crate) fn export_instant(
         &mut self,
         sched: &mut Scheduler<'_>,
         session: &mut DocSession,
@@ -467,7 +468,7 @@ impl Hub<'_> {
         let doc = shown.as_ref();
         #[allow(unused_mut)]
         let (mut rgba, size) = if crate::geometry::popup::draws_3d(doc) {
-            self.rgba3d(doc, t, &drawing, size)?
+            self.rgba3d(doc, t, &drawing, size, Class::Export)?
         } else {
             let sides = crate::film::program_of(sched, session)
                 .and_then(|p| crate::film::sides(&p, doc, t, false));

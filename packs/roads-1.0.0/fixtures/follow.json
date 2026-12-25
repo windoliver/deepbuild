@@ -1,0 +1,261 @@
+{
+  "name": "follow",
+  "item": {
+    "kind": "logic@1",
+    "params": {
+      "program": "a87f476c900713cc83eabc425a907ed7f674f6561ce18d406bef800f96af1e63",
+      "step_rate": 10,
+      "writes": {
+        "pos": {
+          "type": "vec2",
+          "count": 8
+        },
+        "heading": {
+          "type": "f64",
+          "count": 8
+        },
+        "speed": {
+          "type": "f64",
+          "count": 8
+        },
+        "class": {
+          "type": "i32",
+          "count": 8
+        },
+        "state": {
+          "type": "i32",
+          "count": 8
+        },
+        "lane": {
+          "type": "i32",
+          "count": 8
+        },
+        "alive": {
+          "type": "bool",
+          "count": 8
+        },
+        "entered": {
+          "type": "i32"
+        },
+        "left": {
+          "type": "i32"
+        }
+      },
+      "roads": {
+        "classes": {
+          "car": {
+            "length": 4.5,
+            "v0_scale": 1
+          },
+          "slow": {
+            "length": 4.5,
+            "v0_scale": 0.5
+          },
+          "streetcar": {
+            "length": 24,
+            "v0_scale": 0.8
+          }
+        },
+        "seed": 1,
+        "max_vehicles": 8,
+        "roads": "287290fe19e53cdff92ec8874f3879b3a09cc207aac61c0677505f722deea5c3"
+      },
+      "budget": {
+        "fuel": 10000000,
+        "memory": 2
+      }
+    }
+  },
+  "items": {
+    "map": {
+      "kind": "projection@1",
+      "params": {
+        "kind": "equirectangular",
+        "center": [
+          10,
+          45
+        ],
+        "scale": 1000
+      }
+    }
+  },
+  "track": [],
+  "steps": 50,
+  "expect": {
+    "arrays": {
+      "0": {
+        "pos": [
+          [
+            97.75,
+            0
+          ],
+          [
+            80.42612180922433,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "speed": [
+          6.944444444444445,
+          6.944444444444445,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "alive": [
+          true,
+          true,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ]
+      },
+      "25": {
+        "pos": [
+          [
+            115.11111111111111,
+            0
+          ],
+          [
+            97.78723292033544,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "speed": [
+          6.944444444444445,
+          6.944444444444445,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "alive": [
+          true,
+          true,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ]
+      },
+      "49": {
+        "pos": [
+          [
+            131.77777777777777,
+            0
+          ],
+          [
+            114.4538995870021,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "speed": [
+          6.944444444444445,
+          6.944444444444445,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "alive": [
+          true,
+          true,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ]
+      }
+    },
+    "tolerance": {
+      "abs": 0.001,
+      "rel": 0
+    }
+  },
+  "answer": "A car behind one that keeps 25 km/h, seated at the intelligent driver model's own steady gap for that speed on a 50 km/h street, (s0 + v T) / √(1 − (v / v0)⁴) = 12.82 m: both keep their speed and the gap for 5 s."
+}

@@ -47,6 +47,7 @@ export interface GateOptions {
   hold_ms: number;
   /** Background work held a session's slow checks for 30 minutes and they start now, the work still running (#907). */
   capped?(session: string, checks: string[]): void;
+  waits?(session: string, checks: string[], background: string[]): void;
   /** A run of the claim ended: its verdict as it now stands is read and, once made, recorded (#30). */
   judged?(claim: string): Promise<void>;
   /** The base-commit service (#31): every checkout a claim's checks run in comes from it. */

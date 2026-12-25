@@ -19,7 +19,7 @@ import { Canvas, nameOf, renderStill, showCall, waitForApp, WorldFile, type Canv
 
 import { type Plant } from './plant.js';
 
-import { Libraries, LibraryRefused, LIMIT_MAX, type AssetKind } from './libraries.js';
+import { Libraries, LibraryRefused, LIMIT_MAX, type AssetKind, type FetchReply } from './libraries.js';
 
 import { refuse, ulid } from './wire.js';
 
@@ -29,6 +29,11 @@ import type { Session, CallContext } from './session-types.js';
 type Obj = Record<string, unknown>;
 /** A handle's ID, as the record's tables keep it. */
 const bare = (handle: string): string => handle.replace(/^[a-z_]+:/, '');
+const notFetched = (r: Exclude<FetchReply, { status: 'fetched' }>): string =>
+  r.status === 'held' ? `BLOCKED: its first download waits for the person's yes${r.ask ? ` at ${r.ask}` : ''}; go on with the rest, then call again.`
+    : r.status === 'refused' ? `BLOCKED: ${r.reason}`
+      : r.status === 'pending' ? `BLOCKED: ${r.cause}; call again after ${new Date(r.until).toISOString()}.`
+        : `BLOCKED: ${r.cause}; the person has the step to clear it at ${r.ask}.`;
 /** Whether a document pins a pack, the only way it reaches what a pack fills. */
 const pinsPacks = (document: unknown): boolean => isObj(document) && Array.isArray(document.packs) && document.packs.length > 0;
 interface HubCanvasOptions {
@@ -41,6 +46,7 @@ interface HubCanvasOptions {
   evidence: { stored(put: PutResult, what: string): Promise<Evidence> };
   events: { append(connection: Connection, input: EventInput): Promise<void>; connection(writer: string, extra?: Partial<Connection>): Connection; agentConnection(session: string): Connection };
   agentAbove(peer: CallContext['peer']): Promise<string | undefined>;
+  hear(session: Session, text: string): void;
 }
 /** How many app connections' places are kept: one let go takes each document's newest revision again. */
 const APPS_KEPT = 16;
@@ -374,7 +380,7 @@ export class HubCanvas {
       let kept = this.options.libraries()?.asset(sha, pinned?.pack);
       if (pinned && (!kept || !await this.options.store().verify(sha))) {
         const fetched = await this.options.libraries()!.fetchPack(pinned.pack, pinned.asset.path);
-        if (fetched.status !== 'fetched') return { call, assets, refused: { ...fetched, outcome: 'refused', code: 'asset_blocked', issues: [{ severity: 'error', code: 'asset.blocked', ids: [id], message: `BLOCKED: ${JSON.stringify(fetched)}` }], snapshots: [] } };
+        if (fetched.status !== 'fetched') return { call, assets, refused: { ...fetched, outcome: 'refused', code: 'asset_blocked', issues: [{ severity: 'error', code: 'asset.blocked', ids: [id], message: notFetched(fetched) }], snapshots: [] } };
         kept = fetched.asset;
       }
       if (kept?.pack && (!pinned || pinned.pack !== kept.pack)) kept = undefined;
@@ -538,7 +544,7 @@ export class HubCanvas {
     if (pinsPacks(document)) await libraries.packs.shipped(this.canvas(), pins);
     for (const { pack, asset } of libraries.packs.used(document)) {
       const fetched = await libraries.fetchPack(pack, asset.path);
-      if (fetched.status !== 'fetched') return { ...fetched, outcome: 'refused', code: 'asset_blocked', issues: [{ severity: 'error', code: 'asset.blocked', ids: [asset.path], message: `BLOCKED: ${JSON.stringify(fetched)}` }], snapshots: [] };
+      if (fetched.status !== 'fetched') return { ...fetched, outcome: 'refused', code: 'asset_blocked', issues: [{ severity: 'error', code: 'asset.blocked', ids: [asset.path], message: notFetched(fetched) }], snapshots: [] };
     }
     return undefined;
   }
@@ -652,8 +658,13 @@ export class HubCanvas {
         v: 1, id: ulid(ts), kind: 'layer.refused', ts, subject: `doc:${r.doc}`,
         data: { doc: `doc:${r.doc}`, rev: Number(r.rev), layer: r.layer, reason: r.reason } as JsonValue,
       });
+      if (![...this.refusedLayers].some((k) => k.startsWith(`${String(r.doc)}@`) && k.endsWith(`: ${String(r.reason)}`))) this.tellUndrawn(r.doc, Number(r.rev), r.reason);
       this.refusedLayers.add(key);
     }
+  }
+  private tellUndrawn(doc: string, rev: number, reason: string): void {
+    const shower = this.options.sessions().get(String(this.presented.get(doc)?.revision.session));
+    if (shower) this.options.hear(shower, `DeepBuild: the app can't draw doc:${doc} rev ${rev} (${reason}), so the person sees "Can't draw" in its place. Don't tell them it is on screen: give them a still from deep_show, or draw it without what the reason names.`);
   }
   close(): void { this.canvasCore?.close(); }
 }

@@ -1,26 +1,26 @@
 [
   {
     "name": "blur-move.apng",
-    "bytes": 15710,
-    "sha256": "92b73525dca1a95cce2bc037bf4f0f2c72d0a77635d0ea50af9ffc837da06544",
-    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+    "bytes": 16400,
+    "sha256": "4801ad439d713dfbf561512139347bb3e95996e496eb161826a20fba7099d77c",
+    "commit": "8e07d23f1c68d15dd1b00d84f11919502de2f580"
   },
   {
     "name": "car-lines-blur.png",
-    "bytes": 1283224,
-    "sha256": "a189e4feb6dd243e64e6021252322c2c6a7ff7331448c75f1827450101fe1800",
-    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+    "bytes": 1417099,
+    "sha256": "375565d92fe553371f9ebea295026cde2ffbbfa234e9bb4b1fe8592b783e22ee",
+    "commit": "8e07d23f1c68d15dd1b00d84f11919502de2f580"
   },
   {
     "name": "still-16-samples.png",
-    "bytes": 15110,
-    "sha256": "def9ba5a1503668a4642e5fba004c836c587094982dce2c48d34b6400949c89b",
-    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+    "bytes": 15520,
+    "sha256": "9fa8be2f79abccde2e869fbe8341b7d1c87e408c1210b9dbec40b0c599bab1bd",
+    "commit": "a7a0819ee9fc69995deaf74e42c091061c75a8fd"
   },
   {
     "name": "walker-velocity.png",
-    "bytes": 46277,
-    "sha256": "71515323233701f01231c28e9f15feadcb7250d8799aff1bff2588bfd80aec81",
-    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+    "bytes": 47269,
+    "sha256": "1d577213855c5cb561167ee8e68bb3f0d78b6b2c94ac374b7ce93958c6900ad8",
+    "commit": "8e07d23f1c68d15dd1b00d84f11919502de2f580"
   }
 ]

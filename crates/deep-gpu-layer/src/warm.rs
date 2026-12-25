@@ -84,7 +84,7 @@ pub fn applied(payload: &Value, choices: &Choices) -> Value {
             _ => {}
         }
     }
-    deep_canvas::document::variants::applied(&doc, &picked)
+    deep_canvas::document::variants::applied(&doc, &picked).into_owned()
 }
 
 /// Every combination of the controls' values a viewer can reach: each toggle and press off and
@@ -169,7 +169,13 @@ pub fn times(doc: &Value) -> Vec<i64> {
 /// set, and each casting solid's caster kind while a light casts.
 pub fn feature_sets(scene: &Scene, into: &mut BTreeMap<String, BTreeSet<String>>) {
     let casts = scene.sun.as_ref().is_some_and(|s| s.shadow) || !scene.lights.is_empty();
-    for s in scene.layers.iter().flat_map(|l| &l.solids) {
+    let cast = scene
+        .layers
+        .iter()
+        .flat_map(|l| &l.solids)
+        .map(|s| (s, casts));
+    let held = scene.held.iter().flat_map(|h| &h.layer.solids);
+    for (s, casts) in cast.chain(held.map(|s| (s, false))) {
         let item = created::item_of(&s.id).to_string();
         into.entry(created::feature_set(s))
             .or_default()

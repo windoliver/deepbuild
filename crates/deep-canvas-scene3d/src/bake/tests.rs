@@ -84,3 +84,44 @@ fn growing_an_included_item_changes_the_key_unless_the_key_omits_content_and_the
     );
     assert_eq!(inputs.params["rays"], 256);
 }
+
+#[test]
+fn a_bake_sees_the_walls_a_documents_cutaway_keeps_and_every_wall_under_a_views() {
+    let cut = |document: bool, intersect: bool| {
+        let mut s = rooms([0.8, 0.8, 0.8]);
+        s.set_cutaway(Some(crate::cut::Cutaway {
+            id: "section".into(),
+            planes: vec![([0.0, 1.0, 0.0], 1.0), ([1.0, 0.0, 0.0], 0.1)],
+            intersect,
+            applies_to: None,
+            cap: None,
+            cap_lit: false,
+            shadows_whole: false,
+            document,
+        }));
+        s
+    };
+    let read = |s: &Scene| {
+        let (p, g) = probe(s);
+        let wall = (seen(s, p, g).into_iter())
+            .find(|w| w.solid.id == "wall")
+            .map_or(Vec::new(), |w| w.triangles);
+        let area: f64 = (wall.iter())
+            .map(|t| {
+                let n = cross(sub(t[1], t[0]), sub(t[2], t[0]));
+                deep_canvas::ops::sqrt(dot(n, n)) * 0.5
+            })
+            .sum();
+        let above_the_cut = visibility(s, p, g)[(4 * 6 + 2) * 16 + 7][0];
+        (key(s, p, g, false), area, above_the_cut)
+    };
+    let (whole, all, blocked) = read(&rooms([0.8, 0.8, 0.8]));
+    assert!((all - 29.36).abs() < 1e-9 && (blocked - 0.15).abs() < 1e-4);
+    assert_eq!(read(&cut(false, false)), (whole.clone(), all, blocked));
+    for (intersect, kept) in [(false, 5.04), (true, 19.72)] {
+        let (key, area, sees) = read(&cut(true, intersect));
+        assert_ne!(key, whole);
+        assert!((area - kept).abs() < 1e-9, "{area}, not {kept}");
+        assert_eq!(sees > 1.0, !intersect, "{sees}");
+    }
+}

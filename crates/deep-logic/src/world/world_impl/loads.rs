@@ -205,6 +205,28 @@ impl World {
     /// or after step `k` (those a step from k on reads) are replaced by `entries`.
     pub fn fork(&mut self, entries: &[Entry]) -> Result<World, Failed> {
         let k = self.at().unwrap_or(0);
+        let len = self.piece.items.first().map_or(0, |i| i.step);
+        let mut kept: Vec<Entry> = self
+            .track
+            .values()
+            .flatten()
+            .filter(|e| k > 0 && e.t <= (k - 1) * len)
+            .cloned()
+            .collect();
+        kept.extend(entries.iter().cloned());
+        self.forked(k, track_of(&kept))
+    }
+
+    pub fn ahead(&mut self, t: i64, arrays: &[(usize, &str)]) -> Result<Vec<Vec<Value>>, Failed> {
+        let track = std::mem::take(&mut self.track);
+        let mut world = self.forked(self.at().unwrap_or(0), track)?;
+        world.run_through(t, &mut Record::none());
+        self.track = std::mem::take(&mut world.track);
+        let read = |(i, name): &(usize, &str)| world.array(*i, name).unwrap_or_default();
+        Ok(arrays.iter().map(read).collect())
+    }
+
+    fn forked(&mut self, k: i64, track: Track) -> Result<World, Failed> {
         let mut lives = Vec::new();
         for i in 0..self.lives.len() {
             let item = &self.piece.items[i];
@@ -234,16 +256,6 @@ impl World {
             live.standing = l.standing.clone();
             lives.push(live);
         }
-        let len = self.piece.items.first().map_or(0, |i| i.step);
-        let mut kept: Vec<Entry> = self
-            .track
-            .values()
-            .flatten()
-            .filter(|e| k > 0 && e.t <= (k - 1) * len)
-            .cloned()
-            .collect();
-        kept.extend(entries.iter().cloned());
-        let track = track_of(&kept);
         let branches = Branches {
             stops: self.stops_before(k),
             taken: self

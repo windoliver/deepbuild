@@ -1,4 +1,5 @@
 use deep_canvas_scene3d::frames::Frames;
+use deep_canvas_scene3d::light::SHADED;
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::scene::Labels;
 use deep_gpu::device::{Backend, Device, Gpu};
@@ -32,12 +33,13 @@ fn street_of_eight(rays: &str) -> Value {
         json!({"kind": "mark.box@1", "params": {"size": [120, 20, 0.2]},
             "at": {"pos": [0, 0, -0.1]}, "material": "matte"}),
     );
-    for k in 0..8 {
+    let out_of_reach = (0..SHADED as i32).map(|k| 10_000 + 10 * k);
+    for (k, x) in (0..8).map(|k| 10 * k - 35).chain(out_of_reach).enumerate() {
         put(
             format!("lamp_{k}"),
             json!({"kind": "light.point@1",
                 "params": {"power": if k == 4 { 1600 } else { 400 }, "color": [1, 1, 1], "range": 12, "shadow": false},
-                "at": {"pos": [10 * k - 35, 0, 3]}}),
+                "at": {"pos": [x, 0, 3]}}),
         );
     }
     json!({

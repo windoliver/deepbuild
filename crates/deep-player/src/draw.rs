@@ -6,7 +6,11 @@
 use std::sync::Arc;
 
 #[cfg(feature = "full")]
+use deep_canvas_motion::looks::Worn;
+#[cfg(feature = "full")]
 use deep_canvas_scene3d::contributed::Fills;
+#[cfg(feature = "full")]
+use deep_canvas_scene3d::dress::Dressed;
 #[cfg(feature = "full")]
 use deep_canvas_scene3d::light::{map_uses, Texels};
 #[cfg(feature = "full")]
@@ -63,6 +67,8 @@ pub struct Draw {
     memo: std::cell::RefCell<deep_canvas_scene3d::contributed::Memo>,
     #[cfg(feature = "full")]
     pub look: Option<Look3>,
+    #[cfg(feature = "full")]
+    pub shots: Option<Worn<Dressed>>,
 }
 
 #[cfg(feature = "full")]
@@ -96,6 +102,8 @@ impl Draw {
             memo: Default::default(),
             #[cfg(feature = "full")]
             look: None,
+            #[cfg(feature = "full")]
+            shots: None,
         }
     }
 
@@ -130,7 +138,7 @@ impl Draw {
     }
 
     /// The session's 2D writer layers at `px`, over `ground` when given.
-    fn layers(
+    pub(crate) fn layers(
         &mut self,
         p: &Played,
         px: [u16; 2],
@@ -179,10 +187,10 @@ impl Draw {
             ..Fills::of(p.sealed, None)
         };
         let stood = deep_play::popup::lowered(doc, p.t());
-        let look = self
-            .look
-            .clone()
-            .unwrap_or_else(|| Look3::from_roles(p.look.light.clone()));
+        let own = self.shots.as_ref().and_then(|shots| shots.at(p.t()));
+        let look = (own.map(|own| own.look.clone()))
+            .or_else(|| self.look.clone())
+            .unwrap_or_else(|| Look3::from_roles(p.look.palette("light").into_owned()));
         let result = match motion {
             Some(program)
                 if stood.is_none()
@@ -201,15 +209,19 @@ impl Draw {
                 )
                 .map(|scene| (scene, look))
             }
-            _ => deep_play::scene::evaluate_in(
-                stood.as_ref().unwrap_or(doc),
-                p.t(),
-                look,
-                px,
-                &mut self.labels,
-                &read,
-                fills,
-            ),
+            _ => {
+                let doc = stood.as_ref().unwrap_or(doc);
+                deep_play::scene::evaluate_held(
+                    doc,
+                    p.t(),
+                    look,
+                    px,
+                    &mut self.labels,
+                    &read,
+                    fills,
+                    p.program_at(doc, px).as_deref(),
+                )
+            }
         }
         .ok();
         self.memo.get_mut().take_mapped();
@@ -220,6 +232,9 @@ impl Draw {
     fn paint_pictures(&mut self, p: &Played, scene: &mut Scene) -> Option<()> {
         self.pictures
             .retain(|key, _| scene.pictures.iter().any(|pic| &pic.key == key));
+        let own = self.shots.as_ref().and_then(|shots| shots.at(p.t()));
+        let flat = p.look.palette("light");
+        let (roles, ty) = own.map_or((&*flat, &p.look.light_type), |d| (&d.look.roles, &d.ty));
         for pic in &scene.pictures {
             let slot = self.pictures.entry(pic.key.clone());
             let texels = match slot {
@@ -240,7 +255,7 @@ impl Draw {
                         .prepare_typed(
                             form.as_object()?,
                             0,
-                            (&p.look.light, &p.look.light_type),
+                            (roles, ty),
                             None,
                             &deep_canvas_marks::scene::Record::default(),
                             &self.store,
@@ -265,7 +280,7 @@ impl Draw {
     #[cfg(feature = "full")]
     fn ready_images(&mut self, scene: &Scene) {
         use deep_codecs::maps::{ready, Blocks, Role};
-        for image in scene.layers.iter().flat_map(|l| &l.images) {
+        for image in scene.every_layer().flat_map(|l| &l.images) {
             if image.asset.is_empty() || self.images.contains_key(&image.asset) {
                 continue;
             }
@@ -376,7 +391,7 @@ impl Draw {
     /// A 3D frame: the scene evaluated at the session's time, with its 2D writer layers to lay
     /// over it (`clear`'s where it has none); none when the scene is refused.
     #[cfg(feature = "full")]
-    fn scene(
+    pub(crate) fn scene(
         &mut self,
         p: &Played,
         px: [u16; 2],
@@ -385,13 +400,12 @@ impl Draw {
         clear: &dyn Fn() -> Vec<u8>,
     ) -> Option<Frame> {
         let shown = p.shown();
-        let posed = viewed
-            .map(|pose| {
-                let mut doc = shown.clone().into_owned();
-                deep_canvas_scene3d::follow::posed(&mut doc, pose);
-                (doc, None)
-            })
-            .or_else(|| p.posed(&shown));
+        let mut posed = p.posed(&shown);
+        if let Some(pose) = viewed {
+            let mut doc = posed.map_or_else(|| shown.clone().into_owned(), |(doc, _)| doc);
+            deep_canvas_scene3d::follow::posed(&mut doc, pose);
+            posed = Some((doc, None));
+        }
         let (mut scene, look) = match posed {
             Some((doc, motion)) => self.evaluate(p, &doc, px, motion)?,
             None => self.evaluated(p, &shown, px)?,
