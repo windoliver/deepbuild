@@ -61,9 +61,9 @@
   },
   {
     "name": "match-joins.png",
-    "bytes": 165987,
-    "sha256": "8cdd1aac1db683a3b5a9098999bedeaba7f0fc966a93139ecce740c9807b8409",
-    "commit": "c41235f1991092ebade3c94d93d10a79f95116ce"
+    "bytes": 166762,
+    "sha256": "c0d283244a6455b711e2028d5741da8e00d09e2f8bc15b6033ac70a38fee9b4d",
+    "commit": "897e0144cfd43bf7f41e73fd0fa6b89d23b7534d"
   },
   {
     "name": "newcomer-hulls-1616.png",
