@@ -24,6 +24,12 @@
     "commit": "d2fb2709748c29c6ae793110a714f0dec7d6e8f8"
   },
   {
+    "name": "web-player-main-and-change.png",
+    "bytes": 134530,
+    "sha256": "d8756beff1b8a2afce5ae4e869cd378707be3ab4c4c2b8094718f1cabd41a97e",
+    "commit": "323af4e42323093a1a86981ca4ae43a82d4258bc"
+  },
+  {
     "name": "white-page-real-time.png",
     "bytes": 9154,
     "sha256": "dfde722d786afba80a9843d7d2d0302683c965bcba077affb938a2a865bbb1ea",
