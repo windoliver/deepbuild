@@ -1,0 +1,8 @@
+2026-12-25, Linux aarch64, Node 24.22.0, this folder at the commit that adds it. A diagnostic, not a run of the tests.
+
+- tsc -p tests/acceptance/214-redraft-5771: exit 0.
+- The old and the new terrain, assembled with #544's assembler and stepped in Node's own WebAssembly: all 7,340,032 bytes of memory equal at the start, after init and after each of steps 1 to 400.
+- The Gray-Scott's text and declared writes equal the old program's; only budget.fuel differs, 6,000,000 to 10,000,000.
+- Fuel with every load at one unit, from a deep-logic built before #5771, steps 0 to 319: the old terrain's busiest step 2,274,931, the new one's 1,651,129, the banner's 6,020,234; no trap.
+
+Not read yet: fuel at #5771's units, either test file, either twin, any picture.
