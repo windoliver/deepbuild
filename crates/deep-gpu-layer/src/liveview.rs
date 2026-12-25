@@ -440,7 +440,7 @@ impl Content {
     }
 }
 
-type DrawnAt = ([u32; 2], u32);
+type DrawnAt = ([u32; 2], u32, usize);
 
 pub struct View {
     pub size: [u32; 2],
@@ -773,7 +773,8 @@ impl View {
     /// and emission targets, made after it opened and only while read, as the meter counts them.
     pub fn own_bytes(&mut self, device: &Device, look: &Look3) -> Option<u64> {
         let internal = self.renderer.internal_size(self.size);
-        let drawn = (internal, self.renderer.shadow_scale);
+        let maps = self.renderer.sun_maps();
+        let drawn = (internal, self.renderer.shadow_scale, maps);
         let scene = match self.scene_bytes {
             Some((at, bytes)) if at == drawn => bytes,
             _ => self.measure_scene(device, look),

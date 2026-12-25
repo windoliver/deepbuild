@@ -680,3 +680,45 @@ fn a_towers_shadow_falls_on_the_cut_face_of_a_block_in_a_flat_view() {
         "from outside and inside a block, a tower shades {shaded:?} pixels of its cut face, not {half}"
     );
 }
+
+#[test]
+fn a_view_counts_the_second_shadow_map_that_a_revised_document_brings() {
+    let dir = folder("counted-maps");
+    let bar = written(&dir, slab([8.0, 0.4, 0.4]));
+    let camera = flat_camera([14.0; 3], [0.0; 3], 12.0);
+    let floor = block([20.0, 0.2, 20.0], [0.0, -1.0, 0.0], 0.0);
+    let one_map = scene(camera, sun(), &Value::Null, &[floor]);
+    let one_map = with_shadow_maps(one_map, &json!({}));
+    let mut two_maps = one_map.clone();
+    add(&mut two_maps, "bar", mesh(&bar));
+    let [with_one, with_two] = [("one", &one_map), ("two", &two_maps)].map(|(name, scene)| {
+        let mut sent = scene.doc.clone();
+        let doc = sent.as_object_mut().expect("a document");
+        doc.remove("id");
+        doc.remove("layers");
+        for item in doc["items"].as_object_mut().expect("items").values_mut() {
+            item.as_object_mut().expect("an item").remove("layer");
+        }
+        let file = dir.join(format!("{name}.json"));
+        std::fs::write(&file, sent.to_string()).expect("the document is written");
+        file
+    });
+    let call = json!({
+        "call": "live", "look": deep_canvas_effects::particles::neutral_look(&two_maps.doc),
+        "fps": 30, "frames": 60, "report": ["memory"], "assets": files(&dir, &[&bar]),
+        "sessions": [{"session": "view", "writer": "agent:a", "doc": with_one}],
+        "events": [{"frame": 12, "revise": {"session": "view", "doc": with_two}}],
+    });
+    let reply = answers(&dir, &[call]).remove(0);
+    let _ = std::fs::remove_dir_all(&dir);
+    let counted = |frame: usize| {
+        (reply["frames"][frame]["writers"][0]["count_bytes"].as_u64())
+            .unwrap_or_else(|| panic!("a count at frame {frame}, not {reply}"))
+    };
+    let [before, after] = [counted(10), counted(59)];
+    let a_map = 2048 * 2048 * 2;
+    assert!(
+        after >= before + a_map,
+        "the view counts {before} bytes with one shadow map and {after} with two, of {a_map} bytes each"
+    );
+}

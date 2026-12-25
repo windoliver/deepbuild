@@ -21,6 +21,7 @@ The app's hub makes every film, still and EXR. In a 3D document it drew one samp
 - **A printed page draws them as an export does**, before it scales the picture down to the paper.
 - **A pop-up book is blurred by its 3D picture alone.** It holds no 3D item, so the 2D blur has to look for its spreads as well, or it takes the book for a flat page and blurs it a second time.
 - **The shutter is a share of the export's own frame**, so a 60 fps film of a 24 fps piece is blurred over half of 1/60 s.
+- **What a camera holds stays as the frame has it in every sample** (#6000), in the view and in a film. `blur::hold` puts it back where a moment is evaluated, beside the items a look leaves out of the blur, so a tool in hand is sharp while the world behind it streaks.
 - **Nothing is blurred in a reading hold**, in 3D and in 2D. The design forbids blurring text and status colors there, and before this a 2D film did.
 - **The mean is taken in linear light on the CPU, as in `view3d`.** The design forbids a buffer that adds frames up on the GPU.
 - **Each sample picks its own levels of detail.** `view3d` gives every sample the frame's levels. The app's renderer picks levels as it draws, and a level changes by less than a pixel at its own size.

@@ -41,6 +41,10 @@ pub(super) fn cascade_stub(d: &deep_gpu::counted::Wgpu) -> wgpu::TextureView {
 }
 
 impl Renderer {
+    pub fn sun_maps(&self) -> usize {
+        (self.cascaded.texture.as_ref()).map_or(0, |(_, maps)| maps.len())
+    }
+
     pub(super) fn prepare_cascades(
         &mut self,
         device: &Device,
