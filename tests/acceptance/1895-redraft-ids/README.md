@@ -28,17 +28,15 @@ seals a set. No pull request, issue comment or commit message of the implementat
 | `#1895.3536550c` | One catalog of shipped sets; a planted second list in a host fails; a host sealing a set the catalog doesn't name fails | `one-catalog.test.mjs` › `#1895.3536550c no host lists two or more shipped canvas modules itself` | `second-list-in-gpu-layer`: `crates/deep-gpu-layer/src/main.rs` gains a function building `vec![deep_canvas_marks::modules::text(), deep_canvas_marks::modules::data()]` |
 | `#1895.3536550c` | (same) | `one-catalog.test.mjs` › `#1895.3536550c one catalog crate every host depends on carries every shipped module crate and names the sets core, r1, r2, full, figure and game2d` | `catalog-drops-game2d`: `crates/deep-module-catalog/src/lib.rs` renames its `player.game2d` set to `player.arcade`, so deep-player seals a set the catalog no longer names |
 | `#1895.0e0de3dd` | Every digest that changes is named in the PR with its old and new value, and no other golden moves | `digests-named.test.mjs` › `#1895.0e0de3dd every digest that changes is named in the PR with its old and new value, and no other golden moves` | `ledger-digest-unnamed`: the `cells` digest in `crates/deep-show/kit-ledger.json` moves to a value no PR names. `golden-moved-unnamed`: `crates/deep-logic/src/golden.rs`'s ULP distance gains one, a golden file the PR doesn't name |
-| `#1895.17c1d596` | The canvas kit passes | `kit.test.mjs` › `#1895.17c1d596 the canvas kit passes` | `core-set-unlinked-module`: the catalog's `core` set adds `lettering`, a module no build links, so every build set fails to seal and `deep-show run` stops before the kit reports PASS |
+| `#1895.17c1d596` | The canvas kit passes | not in this folder: `tests/acceptance/1895-redraft-kit/` | see that folder |
 
 Both twins of a criterion are laid for each test tagged with it; each tagged test fails at its assertion on at least
 one of them, and a twin whose lines no longer match reads BLOCKED. Checked by applying each `lines.json` to the files
 above as main holds them and running the first draft's helpers over the result (not through a lane): each twin
 applies at one place per edit and flips its check (`namesFoundIn` finds the planted name, `hostModuleLists` the
-planted list, `setNamesMissingFrom` returns `game2d`, `digestMoves` two moves, `unnamedGoldens` the golden file). The
-kit twin was not run: it needs a kit run.
+planted list, `setNamesMissingFrom` returns `game2d`, `digestMoves` two moves, `unnamedGoldens` the golden file).
 
-Only one tagged test needs the canvas kit (`#1895.17c1d596`), so the kit runs three times in a before lane: on the
-change, on the merge base and on `core-set-unlinked-module`. The other twins name only tests that read files.
+No test in this folder runs the canvas kit; `#1895.17c1d596` is tested in `tests/acceptance/1895-redraft-kit/`.
 
 ## Differences from the first draft
 
@@ -46,8 +44,8 @@ change, on the merge base and on `core-set-unlinked-module`. The other twins nam
   helpers on planted inputs (the `planted twin:` tests) are kept with their inputs and expected values, named
   `1895 planted case: ...` without an ID: a twin can't edit the test paths, so no twin could fail them, and the before
   lane would read them as proving nothing. The planted cases the criteria name are now the twins.
-- `kit.test.mjs`'s ledger test (`1895 the committed kit ledger holds the digests the kit computes now`) carries no ID,
-  so the kit's three runs serve one tagged test; its "the kit did not pass" stop is a plain error, not an assertion.
+- This folder has no kit test: one `node --test` file running the whole kit outlasts the before lane's 20-minute cap
+  per file, so the kit criterion has its own folder, `tests/acceptance/1895-redraft-kit/`.
 - `digests-named.test.mjs` reads the change as the working tree against the merge base (`git diff <base>`), not
   `HEAD` against it, so a twin laid over the checkout is seen; it leaves out this folder's own files, as the first
   draft leaves out its own; it finds the pull request by `gh pr view`, else by searching the head commit in the
@@ -75,8 +73,6 @@ change, on the merge base and on `core-set-unlinked-module`. The other twins nam
 npm ci                                                       # once
 node --test tests/acceptance/1895-redraft-ids/core-names-no-module.test.mjs tests/acceptance/1895-redraft-ids/one-catalog.test.mjs
 node --test tests/acceptance/1895-redraft-ids/digests-named.test.mjs   # needs gh signed in and origin/main
-node --test tests/acceptance/1895-redraft-ids/kit.test.mjs             # the whole canvas kit, over an hour
 ```
 
-`lane.json` keeps the folder alone, for the reason the first draft's gives, with `kit.test.mjs` slow. None of these
-were run on this Mac.
+None of these were run on this Mac.

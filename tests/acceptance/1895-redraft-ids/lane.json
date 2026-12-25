@@ -1,1 +1,0 @@
-{ "alone": true, "why": "shared: target/ and the build slots; kit.test.mjs builds deep-show through scripts/canvas-kit.mjs under the throttle's build grant and runs the whole canvas kit, which rewrites crates/deep-show/kit-ledger.json until the test puts the committed one back, so no other suite may read that ledger beside it", "slow": ["kit.test.mjs"] }
