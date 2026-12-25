@@ -1,0 +1,56 @@
+[
+  {
+    "name": "banked-turn.apng",
+    "bytes": 14032322,
+    "sha256": "b9b05491fcf6919c0aed379dbb699634ae7ab744ec2ef10f3b83ce47b6b256c9",
+    "commit": "0cbc25a1aa90807e0cec1f099ad19ce067b04220"
+  },
+  {
+    "name": "banked-turn.gif",
+    "bytes": 3480711,
+    "sha256": "b304bd058230fef8b687a851ba7c61d526ea78df3715a076440bc43799512469",
+    "commit": "0cbc25a1aa90807e0cec1f099ad19ce067b04220"
+  },
+  {
+    "name": "banked-turn.mp4",
+    "bytes": 1012690,
+    "sha256": "dee8e52ddfff10a36b95ad9f37b0aac977da0db1e1fdc0e1d5c6dfba05c9add1",
+    "commit": "0cbc25a1aa90807e0cec1f099ad19ce067b04220"
+  },
+  {
+    "name": "character-flight.apng",
+    "bytes": 11586571,
+    "sha256": "b13ac259726c73fe98f6a3e4c2a649b718b36531e0730d9ebd774786e9db3a16",
+    "commit": "0cbc25a1aa90807e0cec1f099ad19ce067b04220"
+  },
+  {
+    "name": "character-flight.gif",
+    "bytes": 3297003,
+    "sha256": "e11a6c79e5e3734f35d745404460ffeda226a5d578453eeff5ee6c2cf79109c2",
+    "commit": "0cbc25a1aa90807e0cec1f099ad19ce067b04220"
+  },
+  {
+    "name": "character-flight.mp4",
+    "bytes": 779856,
+    "sha256": "e8238063a9ec85b08d885c341f6e72b4e9020787bbb7aa0881ce6299bbae95cc",
+    "commit": "0cbc25a1aa90807e0cec1f099ad19ce067b04220"
+  },
+  {
+    "name": "takeoff-before-after.gif",
+    "bytes": 1213354,
+    "sha256": "0186bb05bab76b5e0d604ec441d18cbe8d930bd8fca8b1f03d3a998c35320876",
+    "commit": "0cbc25a1aa90807e0cec1f099ad19ce067b04220"
+  },
+  {
+    "name": "takeoff-before-after.mp4",
+    "bytes": 761568,
+    "sha256": "911626ba424d4b858397679dc0c96265353bb6254412fa38c3e9871c2c737d59",
+    "commit": "0cbc25a1aa90807e0cec1f099ad19ce067b04220"
+  },
+  {
+    "name": "takeoff.apng",
+    "bytes": 9318967,
+    "sha256": "96f12c5cc4b3354efce7f31ffca223b4e98bf4f9484d2a4a218bbfe376f07f11",
+    "commit": "0cbc25a1aa90807e0cec1f099ad19ce067b04220"
+  }
+]
