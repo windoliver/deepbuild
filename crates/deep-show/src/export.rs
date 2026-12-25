@@ -159,7 +159,6 @@ pub enum Guard {
     WebAnnouncesEveryFrame,
     /// #2776: the web export reads no refused web answer, so it carries an entry its answer refuses.
     WebCarriesRefused,
-    /// #6229: the web export leaves the effects its page doesn't draw out of its receipt.
     WebOmitsUndrawn,
     /// #6229: the page's player draws no particles item.
     WebDropsParticles,
