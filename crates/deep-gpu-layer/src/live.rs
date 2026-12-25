@@ -29,7 +29,7 @@ type Made = crate::testgpu::Made;
 type Made = ();
 use deep_gpu::compile::{CompileThread, Compiling, THREAD as COMPILE_THREAD};
 use deep_gpu::device::{Backend, Device, Failure, Gpu};
-use deep_gpu::failed::{self, PlantedBuffer, Status};
+use deep_gpu::failed::{self, FailedBuffer, PlantedBuffer, Status};
 use deep_gpu::frame_budget::Verdict;
 use deep_gpu::memory;
 use deep_gpu::meter::{
@@ -1908,10 +1908,8 @@ impl Live {
                 self.fence("submit", Some(s), Some(frame), None);
             }
             memory::drain(&self.device);
-            let frame_failed = !failed::claim(&self.device, |f| {
-                (sent_after + 1..=sent_to).contains(&f.submission)
-            })
-            .is_empty();
+            let ours = |f: &FailedBuffer| (sent_after + 1..=sent_to).contains(&f.submission);
+            let frame_failed = !failed::claim(&self.device, ours).is_empty();
             for &s in &drew {
                 if frame_failed {
                     self.fence("abandon", Some(s), Some(frame), None);
