@@ -87,7 +87,7 @@ for (const [reason, entries] of Object.entries({
     'tests/acceptance/82/', 'tests/acceptance/1202/', 'tests/acceptance/55/', 'tests/acceptance/356/', 'tests/acceptance/24/', 'tests/acceptance/26/', 'tests/acceptance/1632/',
     'tests/acceptance/389/', 'tests/acceptance/394/', 'tests/acceptance/305/', 'tests/acceptance/387/', 'tests/acceptance/855/', 'tests/acceptance/857/', 'tests/acceptance/1487/',
     'tests/acceptance/488/', 'tests/acceptance/489/', 'tests/acceptance/490/', 'tests/acceptance/490-redraft-2/', 'tests/acceptance/490-oracle/',
-    'tests/acceptance/3234-redraft-ac3/', 'tests/acceptance/3234-redraft-ac6/', 'tests/acceptance/5877-redraft-f/',
+    'tests/acceptance/3234-redraft-ac3/', 'tests/acceptance/3234-redraft-ac6/',
     'tests/acceptance/490-oracle-redraft/', 'tests/acceptance/491/', 'tests/acceptance/492/', 'tests/acceptance/492-gaps/', 'tests/acceptance/493/',
     'tests/acceptance/493-redraft-ac7/', 'tests/acceptance/493-redraft-ac12/', 'tests/acceptance/493-redraft-ac18/', 'tests/acceptance/494/', 'tests/acceptance/496/',
     'tests/acceptance/497/', 'tests/acceptance/388/', 'tests/acceptance/373/', 'tests/acceptance/160/', 'tests/acceptance/96/', 'tests/acceptance/670/', 'tests/acceptance/138/',
@@ -167,7 +167,7 @@ for (const [reason, entries] of Object.entries({
     'tests/acceptance/3799/',
   ],
   timing: [
-    'tests/acceptance/2513-redraft-2047/', 'tests/acceptance/5877-redraft-g/',
+    'tests/acceptance/2513-redraft-2047/',
     'packages/hub/test/codex-hub.test.ts', 'packages/hub/test/waiter-bound.test.ts', 'packages/hub/test/mcp-tool-digests.test.ts', 'packages/hub/test/claim-numbers.test.ts',
     'tests/acceptance/896/', 'tests/acceptance/16/', 'tests/acceptance/1098/budgets.test.ts', 'tests/acceptance/1015/budgets.test.ts', 'tests/acceptance/1417-redraft-ac3/',
     'tests/acceptance/1022/', 'tests/acceptance/823/', 'tests/acceptance/14/budgets.test.ts', 'tests/acceptance/42/budgets.test.ts', 'tests/acceptance/62/budgets.test.ts',
@@ -264,7 +264,7 @@ for (const [reason, entries] of Object.entries({
     'tests/acceptance/3570/',
   ],
   'shared: memory': ['tests/acceptance/2645/'],
-  'shared: the cores': ['tests/acceptance/2227/'],
+  'shared: the cores': ['tests/acceptance/2227/', 'tests/acceptance/5877-redraft-f/', 'tests/acceptance/5877-redraft-g/'],
   'shared: the screen': [
     'tests/acceptance/5225/',
     'tests/acceptance/1172/', 'tests/acceptance/1454/', 'tests/acceptance/1459/', 'tests/acceptance/1002/first-screen-redraft/', 'tests/acceptance/994/first-screen-redraft/',
