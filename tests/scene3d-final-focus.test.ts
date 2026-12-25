@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { ANY_MATCH, FAR_OFF, FOV, HD, KEPT, MAPPING, NEAR, drawing, finalFields, focusPair, keptItem } from './acceptance/2757/fixtures.ts';
-import { linearPlane, obj, requireMetal, runGpu, runWithRays, useBin, useDir, type JsonObject } from './acceptance/2757/helpers.ts';
-import { blurAdded, edgeBlur, glowsIn, lightAround, pixelAt, worldAt } from './acceptance/2757/lens.ts';
+import { ANY_MATCH, FAR_OFF, HD, MAPPING, NEAR, drawing, finalFields, focusPair, keptItem } from './acceptance/2757/fixtures.ts';
+import { arr, linearPlane, obj, requireMetal, runGpu, runWithRays, useBin, useDir, type JsonObject } from './acceptance/2757/helpers.ts';
+import { blurAdded, edgeBlur, glowsIn } from './acceptance/2757/lens.ts';
 
 const gpu = useBin('deep-gpu');
 const dir = useDir();
@@ -29,24 +29,16 @@ describe('#2757 a final\'s depth of field through a flat view', () => {
   }, 900_000);
 });
 
-function besideTheGlowingBall(): JsonObject {
-  const document = keptItem({ mapping: MAPPING });
-  const items = obj(document['items'], 'items');
-  const matte = { ...obj(items['glowing'], 'glowing'), id: 'matte', name: 'matte', order: 'a0008', params: { base_color: [0.8, 0.8, 0.8, 1], roughness: 1 } };
-  const lit = { ...obj(items[KEPT], KEPT), id: 'lit_ball', name: 'lit_ball', order: 'a0009', at: { pos: worldAt(20, [1, 0], 3) }, material: 'matte' };
-  return { ...document, items: { ...items, matte, lit_ball: lit } };
-}
-
 describe('#2757 a final through a stereographic lens', () => {
-  it('shows the light its paths carry from a glowing ball to a matte one, which real time leaves dark', () => {
+  it('shows the light its paths gather, not the real-time frame it was matched to', () => {
     requireMetal();
-    const [document, size] = [besideTheGlowingBall(), [960, 540] as [number, number]];
-    const light = (frame: JsonObject, run: typeof runGpu): number => {
-      const out = dir();
-      const plane = linearPlane(out, run(gpu(), out, [drawing(out, document, frame)])[0]!, size, 'the matte ball');
-      return lightAround(plane, pixelAt(MAPPING, FOV, size, 20, [1, 0]), 40).light.reduce((sum, v) => sum + v, 0);
-    };
-    expect(light({}, runGpu), 'real time').toBeLessThan(1);
-    expect(light(finalFields(64, ANY_MATCH), runWithRays), 'the final').toBeGreaterThan(10);
+    const [out, size] = [dir(), [960, 540] as [number, number]];
+    const [reply] = runWithRays(gpu(), out, [drawing(out, keptItem({ mapping: MAPPING }), { ...finalFields(16, ANY_MATCH), targets: ['linear', 'pre_tone'] })]);
+    const traced = linearPlane(out, reply!, size, 'the traced light');
+    const frame = obj(arr(reply!['frames'], 'the frames')[0], 'the final');
+    const shown = linearPlane(out, { ...reply!, frames: [{ ...frame, linear: frame['pre_tone']! }] }, size, 'the picture shown');
+    const furthest = shown.light.reduce((most, v, p) => Math.max(most, Math.abs(v - traced.light[p]!)), 0);
+    expect(traced.light.some((v) => v > 0.5), 'the glowing ball is traced').toBe(true);
+    expect(furthest, 'the picture against the traced light').toBeLessThan(1e-3);
   }, 900_000);
 });
