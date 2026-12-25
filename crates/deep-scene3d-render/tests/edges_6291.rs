@@ -73,7 +73,9 @@ fn picture(device: &Device, mut items: Value) -> Vec<i32> {
     let mut renderer = Renderer::new(device, Planted::default());
     draw_offscreen(device, &mut renderer, frames.scene(), &look, None)
         .expect("the GPU reads the frame back")
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .map(|p| i32::from(p[1]))
         .collect()
 }
