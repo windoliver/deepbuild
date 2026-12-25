@@ -5,9 +5,10 @@
 use std::collections::BTreeMap;
 use std::f32::consts::PI;
 
-use deep_canvas_physics::backend::Targets;
-use deep_canvas_physics::doc::{Buoyancy, Force, ForceKind, Law, Region, Shape, World};
-use deep_canvas_physics::wind::{self, Triangle};
+use deep_canvas_physics::backend::{Targets, WingState};
+use deep_canvas_physics::doc::{Buoyancy, Force, ForceKind, Law, Region, Shape, Wing, World};
+use deep_canvas_physics::wind::{self, Seen, Triangle};
+use deep_canvas_physics::wing;
 use rapier3d::prelude::*;
 
 use crate::planted::Kit;
@@ -52,7 +53,80 @@ pub(crate) fn within(region: &Option<Region>, p: Vector) -> bool {
     }
 }
 
+fn seen(rb: &RigidBody) -> Seen {
+    let q = rb.rotation();
+    Seen {
+        pos: back(rb.translation()),
+        rot: [q.x, q.y, q.z, q.w].map(f64::from),
+        com: back(rb.center_of_mass()),
+        linear: back(rb.linvel()),
+        angular: back(rb.angvel()),
+    }
+}
+
 impl Rapier {
+    fn gusts(&self) -> wind::Noise {
+        match self.twin {
+            Twin::WindNoiseFromSin => planted::noise_from_sin,
+            _ => wind::NOISE,
+        }
+    }
+
+    fn air_at(&self, w: &Wing, p: [f64; 3]) -> [f64; 3] {
+        let named = self
+            .forces
+            .iter()
+            .find(|(id, _)| Some(id) == w.air.as_ref());
+        let blows = named.filter(|(_, f)| within(&f.region, v3(p)));
+        let Some(ForceKind::Wind(air)) = blows.map(|(_, f)| &f.kind) else {
+            return [0.0; 3];
+        };
+        let t = wind::seconds(self.step, self.step_flicks);
+        wind::at(air, t, p, self.gusts())
+    }
+
+    fn lifts(&self, f: &Force) -> Option<(RigidBodyHandle, wing::Push, bool)> {
+        let w = f.wing()?;
+        let h = self.handle_of(f.applies_to.first()?)?;
+        let rb = &self.world.bodies[h];
+        let body = seen(rb);
+        let air = self.air_at(w, wing::point(w, &body));
+        let planted = match self.twin {
+            Twin::Wing(planted) => planted,
+            _ => wing::Planted::None,
+        };
+        let flies = rb.is_enabled() && within(&f.region, rb.translation());
+        let share = if flies { f.strength } else { 0.0 };
+        let push = wing::push(w, air, &body, planted).scaled(share);
+        Some((h, push, air != [0.0; 3]))
+    }
+
+    fn lift(&mut self) {
+        let all: Vec<_> = self
+            .forces
+            .iter()
+            .filter_map(|(_, f)| self.lifts(f))
+            .collect();
+        for (h, push, moving_air_wakes) in all {
+            let rb = &mut self.world.bodies[h];
+            rb.add_force(v3(push.force), moving_air_wakes);
+            rb.add_torque(v3(push.torque), moving_air_wakes);
+        }
+    }
+
+    pub(crate) fn wing_states(&self) -> Vec<WingState> {
+        let forces = self.forces.iter();
+        let wings = forces.filter_map(|(id, f)| Some((id, self.lifts(f)?.1)));
+        wings
+            .map(|(id, push)| WingState {
+                id: id.clone(),
+                lift_newtons: push.lift,
+                drag_newtons: push.drag,
+                alpha_deg: push.alpha,
+            })
+            .collect()
+    }
+
     pub(crate) fn spring_half_kicks(&mut self, targets: &Targets) {
         if self.twin == Twin::Kit(Kit::SpringHeld) {
             return;
@@ -130,10 +204,7 @@ impl Rapier {
             self.world.bodies[*h].reset_torques(false);
         }
         let t = deep_canvas_physics::wind::seconds(self.step, self.step_flicks);
-        let noise = match self.twin {
-            Twin::WindNoiseFromSin => planted::noise_from_sin,
-            _ => deep_canvas_physics::wind::NOISE,
-        };
+        let noise = self.gusts();
         let (twin, dt) = (self.twin, self.world.integration_parameters.dt);
         if twin == Twin::Kit(Kit::SpringHeld) {
             self.world.integration_parameters.num_solver_iterations = 4;
@@ -174,17 +245,9 @@ impl Rapier {
                 let (m, v) = (rb.mass(), rb.linvel());
                 let force = match &f.kind {
                     ForceKind::Wind(_) => {
-                        let q = rb.rotation();
-                        let seen = deep_canvas_physics::wind::Seen {
-                            pos: back(p),
-                            rot: [q.x, q.y, q.z, q.w].map(f64::from),
-                            com: back(rb.center_of_mass()),
-                            linear: back(v),
-                            angular: back(rb.angvel()),
-                        };
                         let on = self.aero.get(id).map_or(&[][..], Vec::as_slice);
                         let (force, torque) =
-                            deep_canvas_physics::wind::push(f, t, &seen, on, noise);
+                            deep_canvas_physics::wind::push(f, t, &seen(rb), on, noise);
                         rb.add_torque(v3(torque) * f.strength as f32, true);
                         v3(force)
                     }
@@ -205,7 +268,9 @@ impl Rapier {
                         };
                         pull
                     }
-                    ForceKind::SpringToPoint { .. } | ForceKind::Buoyancy(_) => continue,
+                    ForceKind::SpringToPoint { .. }
+                    | ForceKind::Buoyancy(_)
+                    | ForceKind::Wing(_) => continue,
                     // #1931: a law takes the strength itself, since a magnetic turn scales its
                     // field, never its push.
                     ForceKind::Law(law) => {
@@ -218,6 +283,7 @@ impl Rapier {
                 rb.add_force(force * f.strength as f32, true);
             }
         }
+        self.lift();
         let winds = self.forces.iter().map(|(_, f)| f);
         let winds = winds.filter(|f| matches!(f.kind, ForceKind::Wind(_)));
         self.soft.blow(winds, t, noise);
