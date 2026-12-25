@@ -1,8 +1,26 @@
 [
   {
+    "name": "bends.apng",
+    "bytes": 8439568,
+    "sha256": "408c329197ec10e1ae72cc92cbd28d6975521a09b181d269e573f2cad20e4b9c",
+    "commit": "4010a98cc0e2845cae42c6941c6ea918485ed90e"
+  },
+  {
     "name": "bike-rides.mp4",
-    "bytes": 2565306,
-    "sha256": "daecf528813bb8b23284b865b128c157364afcc76fd997da51615a6b9d056b99",
-    "commit": "d9fed739d6021dd7d64580f55edd25bb15cfcc54"
+    "bytes": 2486839,
+    "sha256": "ccc4694e7d5c3348d8aac01e68386e3c8159fca75e4720cc0d585186066b61e4",
+    "commit": "4010a98cc0e2845cae42c6941c6ea918485ed90e"
+  },
+  {
+    "name": "fall-at-rest.apng",
+    "bytes": 2298575,
+    "sha256": "6546a42632a39bf8301510d7e4a5e07701e7f16314412817f3d5d74ec27e6559",
+    "commit": "4010a98cc0e2845cae42c6941c6ea918485ed90e"
+  },
+  {
+    "name": "wheelie.apng",
+    "bytes": 3345884,
+    "sha256": "cf167b769b72b83c5fbc847d68748169d522381ea181395edafca45d3217800d",
+    "commit": "4010a98cc0e2845cae42c6941c6ea918485ed90e"
   }
 ]
