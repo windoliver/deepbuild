@@ -433,9 +433,6 @@ fn undrawn_effects(doc: &Value) -> Vec<Value> {
         .collect()
 }
 
-/// Planted (#6229 AC1, AC2): the page's document without its particles items, or with none of the
-/// time remaps that target one, so its player draws them as one that drops them, or one that
-/// ignores their remap, would.
 fn planted_particles(doc: &mut Value, hub: &Hub<'_>) {
     let particles = |doc: &Value, id: &str| {
         let kind = doc
@@ -1056,10 +1053,12 @@ impl Hub<'_> {
             {
                 continue;
             }
-            let bytes = crate::evidence::read(&root, &sha).ok_or_else(|| {
-                json!({"outcome": "refused", "code": "asset_missing", "path": path, "sha256": sha,
+            let bytes = crate::evidence::read(&root, &sha)
+                .or_else(|| deep_logic::first_party::asset(&sha).map(<[u8]>::to_vec))
+                .ok_or_else(|| {
+                    json!({"outcome": "refused", "code": "asset_missing", "path": path, "sha256": sha,
                        "why": format!("the document names {sha} at {path}, which the store doesn't hold")})
-            })?;
+                })?;
             shown.asset(&bytes);
             files.put(bytes, None, Map::new());
         }

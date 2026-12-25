@@ -63,3 +63,18 @@ impl Session {
         alike
     }
 }
+
+pub(super) fn written_alike(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Object(x), Value::Object(y)) => {
+            x.len() == y.len()
+                && x.iter()
+                    .zip(y)
+                    .all(|((j, v), (k, w))| j == k && written_alike(v, w))
+        }
+        (Value::Array(x), Value::Array(y)) => {
+            x.len() == y.len() && x.iter().zip(y).all(|(v, w)| written_alike(v, w))
+        }
+        _ => a == b,
+    }
+}

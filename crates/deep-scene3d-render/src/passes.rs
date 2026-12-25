@@ -142,7 +142,7 @@ pub(super) fn geometry_pass<'a>(
     drawn: &Drawn,
     [r, g, b, a]: [f64; 4],
     clear_depth: f64,
-    sky: Option<&SkyDraw>,
+    behind: [Option<SkyDraw>; 2],
     bundles: impl Iterator<Item = &'a deep_gpu::degradations::Bundle>,
     puffs: Option<&PuffDraw>,
     timestamps: Option<wgpu::RenderPassTimestampWrites<'_>>,
@@ -187,7 +187,7 @@ pub(super) fn geometry_pass<'a>(
             pass.set_scissor_rect(x, y, w, h);
         }
         // The sky first, behind everything (#422).
-        if let Some((pipeline, binds)) = sky {
+        for (pipeline, binds) in behind.iter().flatten() {
             pass.uses(pipeline);
             for (i, b) in binds.iter().enumerate() {
                 pass.set_bind_group(i as u32, b, &[]);

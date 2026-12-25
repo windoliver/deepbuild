@@ -25,8 +25,7 @@ pub type Maps = ();
 
 /// #1042: the light a 3D frame's post stage draws, as the app's frames draw it: the effects'
 /// settings holding the key sun's shadow, which a scene of painted solids casts through that
-/// stage (one of materials shades it in the renderer), and #6229's particles. The other shipped
-/// effects stay off.
+/// stage (one of materials shades it in the renderer), and the particles. Others stay off.
 #[cfg(feature = "full")]
 pub type Light = deep_effects_render::frame::Settings;
 
@@ -134,7 +133,7 @@ impl Draw {
     }
 
     /// The session's 2D writer layers at `px`, over `ground` when given.
-    fn layers(
+    pub(crate) fn layers(
         &mut self,
         p: &Played,
         px: [u16; 2],
@@ -205,15 +204,19 @@ impl Draw {
                 )
                 .map(|scene| (scene, look))
             }
-            _ => deep_play::scene::evaluate_in(
-                stood.as_ref().unwrap_or(doc),
-                p.t(),
-                look,
-                px,
-                &mut self.labels,
-                &read,
-                fills,
-            ),
+            _ => {
+                let doc = stood.as_ref().unwrap_or(doc);
+                deep_play::scene::evaluate_held(
+                    doc,
+                    p.t(),
+                    look,
+                    px,
+                    &mut self.labels,
+                    &read,
+                    fills,
+                    p.program_at(doc, px).as_deref(),
+                )
+            }
         }
         .ok();
         self.memo.get_mut().take_mapped();
@@ -380,7 +383,7 @@ impl Draw {
     /// A 3D frame: the scene evaluated at the session's time, with its 2D writer layers to lay
     /// over it (`clear`'s where it has none); none when the scene is refused.
     #[cfg(feature = "full")]
-    fn scene(
+    pub(crate) fn scene(
         &mut self,
         p: &Played,
         px: [u16; 2],
@@ -389,13 +392,12 @@ impl Draw {
         clear: &dyn Fn() -> Vec<u8>,
     ) -> Option<Frame> {
         let shown = p.shown();
-        let posed = viewed
-            .map(|pose| {
-                let mut doc = shown.clone().into_owned();
-                deep_canvas_scene3d::follow::posed(&mut doc, pose);
-                (doc, None)
-            })
-            .or_else(|| p.posed(&shown));
+        let mut posed = p.posed(&shown);
+        if let Some(pose) = viewed {
+            let mut doc = posed.map_or_else(|| shown.clone().into_owned(), |(doc, _)| doc);
+            deep_canvas_scene3d::follow::posed(&mut doc, pose);
+            posed = Some((doc, None));
+        }
         let (mut scene, look, doc) = match posed {
             Some((doc, motion)) => {
                 let (scene, look) = self.evaluate(p, &doc, px, motion)?;
@@ -407,8 +409,6 @@ impl Draw {
             }
         };
         let seconds = p.t() as f64 / crate::play::FLICKS as f64;
-        // #6229: a `draw: mesh` particles item's live particles at t as an instancer's elements, as
-        // the film's frames draw them (deep_effects_render::scene::staged).
         let fed = particles::meshes(&doc, &scene, seconds, Default::default()).ok()?;
         if let Some(fed) = fed {
             scene = self.evaluate(p, &fed, px, None)?.0;
@@ -432,7 +432,6 @@ impl Draw {
             seed,
             deep_effects_render::scene::Seeding::Item,
         );
-        // #6229: the closed-form particles at each item's own time, under its time remap.
         particles::frame(&mut all, &doc, &scene, seconds, &mut particles::Plain).ok()?;
         let light = Light {
             shadow: all.shadow,

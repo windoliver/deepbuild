@@ -125,6 +125,14 @@ path = "../../tests/acceptance/3016-redraft-metal-b/metal.rs"
 name = "acceptance_3256_twin_shaders"
 path = "../../tests/acceptance/3256/twin_shaders.rs"
 
+[[test]]
+name = "acceptance_3256_redraft_ac2_a"
+path = "../../tests/acceptance/3256-redraft-ac2-a/swapped_frame.rs"
+
+[[test]]
+name = "acceptance_3256_redraft_ac2_b"
+path = "../../tests/acceptance/3256-redraft-ac2-b/swapped_frame.rs"
+
 # Issue #2142: the acceptance tests, written blind in tests/acceptance/2142 (README there).
 [[test]]
 name = "acceptance_2142_fast_path_print"

@@ -1,0 +1,145 @@
+{
+  "name": "hold",
+  "item": {
+    "kind": "logic@1",
+    "params": {
+      "program": "0309367c0fcd76d06a016aa665cca7ee8a078631db8f24c5c40196208a89df65",
+      "step_rate": 10,
+      "writes": {
+        "pos": {
+          "type": "vec2",
+          "count": 8
+        },
+        "heading": {
+          "type": "f64",
+          "count": 8
+        },
+        "speed": {
+          "type": "f64",
+          "count": 8
+        },
+        "class": {
+          "type": "i32",
+          "count": 8
+        },
+        "state": {
+          "type": "i32",
+          "count": 8
+        },
+        "lane": {
+          "type": "i32",
+          "count": 8
+        },
+        "alive": {
+          "type": "bool",
+          "count": 8
+        },
+        "entered": {
+          "type": "i32"
+        },
+        "left": {
+          "type": "i32"
+        }
+      },
+      "roads": {
+        "classes": {
+          "car": {
+            "length": 4.5,
+            "v0_scale": 1
+          },
+          "slow": {
+            "length": 4.5,
+            "v0_scale": 0.5
+          },
+          "streetcar": {
+            "length": 24,
+            "v0_scale": 0.8
+          }
+        },
+        "seed": 1,
+        "max_vehicles": 8,
+        "roads": "74a307cee517398f5bd69cbde47a1d6c0db9c300367488c6c7a01325ececd45d",
+        "shares": [
+          {
+            "junction": "east+north+west",
+            "from": "west",
+            "to": "north",
+            "share": 0
+          },
+          {
+            "junction": "east+north+west",
+            "from": "west",
+            "to": "east",
+            "share": 1
+          }
+        ]
+      },
+      "budget": {
+        "fuel": 10000000,
+        "memory": 2
+      }
+    }
+  },
+  "items": {
+    "map": {
+      "kind": "projection@1",
+      "params": {
+        "kind": "equirectangular",
+        "center": [
+          10,
+          45
+        ],
+        "scale": 1000
+      }
+    }
+  },
+  "track": [],
+  "steps": 81,
+  "expect": {
+    "arrays": {
+      "80": {
+        "heading": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "lane": [
+          3,
+          3,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "alive": [
+          true,
+          true,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "entered": [
+          2
+        ],
+        "left": [
+          0
+        ]
+      }
+    },
+    "tolerance": {
+      "abs": 0.000001,
+      "rel": 0
+    }
+  },
+  "answer": "A car at 50 km/h behind one that keeps 25 km/h, in the lane that goes straight on, beside a free lane that only turns left: both drive straight on, so neither takes the free lane."
+}

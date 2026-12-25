@@ -114,10 +114,12 @@ impl Staged {
 }
 
 fn moves(s: &Settings, doc: Option<&Value>) -> bool {
-    let items = doc.and_then(|d| d["items"].as_object()).into_iter();
-    let mut operators = items
-        .flatten()
-        .filter_map(|(id, item)| graph::read(&module::operator_of(id, item)?).ok());
+    let items = doc.and_then(|d| Some((d, d["items"].as_object()?)));
+    let mut operators = items.into_iter().flat_map(|(d, items)| {
+        items.iter().filter_map(move |(id, item)| {
+            graph::read(&module::group::operator_in(d, id, item)?).ok()
+        })
+    });
     !s.sparks.is_empty()
         || !s.emits.is_empty()
         || operators.any(|o| {
@@ -481,9 +483,11 @@ pub fn settings(
             }
         }
         if let Some(e) = emit_of(scene, o, look, effect_seed(doc_seed, o, seeding)) {
-            emits.push(e);
+            emits.extend(scene.camera.draws(&o.id).then_some(e));
         }
     }
+    let drawn = |id: &str| scene.camera.draws(id);
+    sparks.retain(|sp| drawn(&sp.item) && sp.effect.as_deref().is_none_or(drawn));
     roles.insert("selection".into(), role(look, Some("selection"), "accent"));
     let edges = look.edges.as_ref().map(|e| {
         roles.insert("edges".into(), role(look, Some(&e.role), "ink"));

@@ -160,9 +160,7 @@ pub enum Guard {
     /// #2776: the web export reads no refused web answer, so it carries an entry its answer refuses.
     WebCarriesRefused,
     WebOmitsUndrawn,
-    /// #6229: the page's player draws no particles item.
     WebDropsParticles,
-    /// #6229: the page's player draws each particles item at the document's time, not its remap's.
     WebParticlesIgnoreRemap,
     /// #2856: the web player catches a throw from the core while a piece plays and plays on.
     WebPlaysOnFailure,

@@ -1,0 +1,14 @@
+[
+  {
+    "name": "before-after.png",
+    "bytes": 274032,
+    "sha256": "a35cc6d81c0657d8bce5bb0c855c2666bc0fffbfd6d2faa2d6f0bce6930db91c",
+    "commit": "dc00bead07bdf187491677558c996d38c8392537"
+  },
+  {
+    "name": "playtest-before-after.mp4",
+    "bytes": 951616,
+    "sha256": "44f4b95915fd6a3dd41e97d1efff36dabd7abd8dc06a14214c4be64679a5e738",
+    "commit": "dc00bead07bdf187491677558c996d38c8392537"
+  }
+]

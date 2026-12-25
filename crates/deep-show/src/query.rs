@@ -9,6 +9,7 @@
 
 use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use deep_canvas::document::{check_packed, Expansion};
 use deep_canvas::schedule::core_ops::{Fields, Transform};
@@ -687,8 +688,12 @@ impl Hub<'_> {
 
     /// A fresh session holding `drawn`, evaluated at `t`.
     pub(crate) fn evaluated(&mut self, drawn: &Value, t: i64) -> DocSession {
+        self.evaluated_held(&Arc::new(drawn.clone()), t)
+    }
+
+    pub(crate) fn evaluated_held(&mut self, drawn: &Arc<Value>, t: i64) -> DocSession {
         let mut session = self.new_session(drawn);
-        session.load(&mut self.sched, drawn);
+        session.load_held(&mut self.sched, Arc::clone(drawn));
         let view = default_view(drawn);
         session.frame(&mut self.sched, t, &view);
         session
@@ -729,7 +734,7 @@ impl Hub<'_> {
         let mut values = Map::new();
         let mut keys = Map::new();
         // #504: the reads replay the input track the query names.
-        let baked = (!q.track.is_empty() && crate::played::drivers_read_logic(&revision.drawn))
+        let baked = (!q.track.is_empty() && deep_play::fires::drivers_read_logic(&revision.drawn))
             .then(|| self.baked_held(revision, &q.track))
             .flatten();
         let drawn =

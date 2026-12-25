@@ -231,7 +231,9 @@ impl Outlines {
         let mut slot = 0;
         let mut grid = Cover::default();
         for s in scene.layers.iter().flat_map(|l| &l.solids) {
-            let Some(stroke) = s.stroke else { continue };
+            let Some(stroke) = s.stroke.filter(|_| cam.draws(&s.id)) else {
+                continue;
+            };
             let untested = stroke.exact && planted.status_without_depth;
             let exact = stroke.exact && !planted.status_before_tone_map;
             let flags =

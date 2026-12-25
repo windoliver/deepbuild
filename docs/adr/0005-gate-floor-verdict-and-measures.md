@@ -7,7 +7,9 @@ Status: accepted. Moved from comments in `packages/gate` by #3454's first pass (
 - **A claim's cites are the backticked spans of its final message.** `packages/gate/src/floor.ts`, `citesOf`. Words outside them decide nothing.
 - **A cite resolves first to the run typed as the cite.** `packages/gate/src/floor.ts`, `validityGate`. Only when none was typed so does it take the first run the cite extends with its arguments (#1860).
 - **The cite's own text masks too.** `packages/gate/src/floor.ts`, `validityGate`. Whichever run it matched, `pnpm test || true` proves nothing beside `pnpm test`.
-- **Anything else in backticks that reads as a shell command is a run never made.** `packages/gate/src/floor.ts`, `validityGate`. A cite with white space that starts with a program-like word and resolves to nothing is sent back as a run the session never made.
+- **A command in backticks is a run never made only when it starts with a program.** `packages/gate/src/floor.ts`, `validityGate`. That is one of the listed build and test tools, a program this session ran, or a path. A route, a version or a line of code that has a space in it cites nothing.
+- **One command typed with others is a run of its own.** `packages/gate/src/floor.ts`, `stepsOf`. `cd api && npm test` is cited as `npm test`. The mask rule still reads the whole line, so `npm test | tail -5` proves nothing.
+- **A span cites a file when it resolves to one, or has a folder and an extension.** `packages/gate/src/floor.ts`, `validityGate`. An absolute path inside the checkout reads as the relative one, `.env` files are never cites, and a file named in a command the session ran counts as read.
 - **A package script that isn't a string runs nothing the floor can read.** `packages/gate/src/floor.ts`, `scriptOf`.
 
 ## A claim's verdict record

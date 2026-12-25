@@ -2,7 +2,7 @@
 import { freshCount, type StallCount } from '@deepbuild/gate';
 import type { RecordStore } from '@deepbuild/record';
 import type { HubEvents } from './hub-capabilities.js';
-import { letters } from './hub-shared.js';
+import { KEEP_BOTH, letters } from './hub-shared.js';
 import { ulid, type HookMeta } from './wire.js';
 
 /** Older answers without words/images unambiguously selected an option; @6 records that choice explicitly. */
@@ -12,6 +12,11 @@ const SELECTED_OPTION = `CASE WHEN answered.v >= 6 THEN json_extract(answered.da
 type GateAction = { kind: 'budget.issue'; scope: { kind: 'issue'; ref: string }; runs: number; cap_usd: number; ends: number }
   | { kind: 'claim.stalled'; task: string }
   | { kind: 'switch.off'; repo: string; name: string; deployed: string; task: string; issue: number };
+export const ownReading = (e: string): string => `(${e}.writer = 'core' AND (json_extract(${e}.data, '$.default') IN ('${KEEP_BOTH}', 'stand', 'drop') OR json_extract(${e}.data, '$.options[0].id') = 'checked' OR json_extract(${e}.data, '$.action.kind') = 'switch.off') AND json_extract(${e}.data, '$.subject.point') IS NULL) IS TRUE`;
+export const BESIDE_THE_WORK = `EXISTS (SELECT 1 FROM events e WHERE e.id = asks.id AND e.writer = 'core' AND (${ownReading('e')}
+  OR (json_extract(e.data, '$.action.kind') = 'claim.stalled' AND json_extract(e.data, '$.action.task') IS NOT (SELECT c.subject_ref FROM claims c JOIN events m ON m.id = c.id WHERE c.session_id = asks.session_id ORDER BY m.log_pos DESC LIMIT 1))))`;
+export const UNHEARD = "('unanswerable', 'moot')";
+const VERDICT_WAIT_MS = 5_000;
 export interface GateAsk { ask: string; action: GateAction; session: string; agent: string; status: string; answer: string | null }
 
 export class GateRecord {
@@ -25,7 +30,7 @@ export class GateRecord {
         WHEN 'defaulted' THEN json_extract(a.answer, '$')
         WHEN 'decided' THEN (SELECT json_extract(d.answer, '$') FROM events applied JOIN decisions d ON 'decision:' || d.id = json_extract(applied.data, '$.decision')
           WHERE applied.kind = 'decision.applied' AND json_extract(applied.data, '$.ask') = 'ask:' || e.id ORDER BY applied.log_pos DESC LIMIT 1) END AS answer
-      FROM events e JOIN asks a ON a.id = e.id WHERE e.kind = 'ask.created' AND e.writer = 'core' AND json_extract(e.data, '$.action') IS NOT NULL
+      FROM events e JOIN asks a ON a.id = e.id WHERE e.kind = 'ask.created' AND e.writer = 'core' AND json_extract(e.data, '$.action') IS NOT NULL AND a.status NOT IN ${UNHEARD}
       ${ask ? 'AND e.id = ?' : ''} ORDER BY e.log_pos`, ask ? [ask.slice(4)] : [])) as { id: string; data: string; session: string | null; agent: string | null; status: string; answer: string | null }[];
     return rows.map((r) => ({ ask: `ask:${r.id}`, action: (JSON.parse(r.data) as { action: GateAction }).action, session: r.session ?? '', agent: r.agent ?? 'deep', status: r.status, answer: r.answer }));
   }
@@ -74,8 +79,8 @@ export class GateRecord {
     const [reset] = (await this.o.record().raw(`SELECT COALESCE(MAX(log_pos), 0) AS pos FROM events WHERE kind = 'claim.progress' AND writer = 'core'
       AND json_extract(data, '$.task') = ? AND json_extract(data, '$.stalled') IS NULL`, [task])) as { pos: number }[];
     const since = Math.max(reset?.pos ?? 0, await this.fundedAt(task));
-    return (await this.o.record().raw(`SELECT 1 FROM events WHERE kind = 'ask.created' AND writer = 'core' AND log_pos > ?
-      AND json_extract(data, '$.action.kind') = 'claim.stalled' AND json_extract(data, '$.action.task') = ? LIMIT 1`, [since, task])).length > 0;
+    return (await this.o.record().raw(`SELECT 1 FROM events e JOIN asks a ON a.id = e.id WHERE e.kind = 'ask.created' AND e.writer = 'core' AND e.log_pos > ? AND a.status NOT IN ${UNHEARD}
+      AND json_extract(e.data, '$.action.kind') = 'claim.stalled' AND json_extract(e.data, '$.action.task') = ? LIMIT 1`, [since, task])).length > 0;
   }
 
   async save(meta: HookMeta, claim: string, task: string, count: StallCount): Promise<void> {
@@ -92,16 +97,31 @@ export class GateRecord {
     return row?.subject_ref ?? undefined;
   }
 
-  async sentBack(meta: HookMeta, claim: string, round: number): Promise<void> {
+  async verdictOf(claim: string): Promise<string | undefined> {
     const [verdict] = (await this.o.record().raw(`SELECT handle FROM verdicts WHERE claim_id = ? ORDER BY created DESC LIMIT 1`, [claim.slice(6)])) as { handle: string | null }[];
+    return verdict?.handle ?? undefined;
+  }
+  async verdictBy(claim: string, held: number): Promise<void> {
+    const until = Math.min(held, Date.now() + VERDICT_WAIT_MS);
+    while (!await this.verdictOf(claim) && Date.now() < until) await new Promise((done) => setTimeout(done, 100));
+  }
+
+  async sentBack(meta: HookMeta, claim: string, round: number): Promise<void> {
+    const verdict = await this.verdictOf(claim);
     const ts = this.o.now();
-    if (verdict?.handle) await this.o.events.append(this.o.events.connection('core', { session: meta.session, agent: meta.agent }), { v: 1, id: ulid(ts), kind: 'claim.sent_back', ts, subject: claim, data: { claim, verdict: verdict.handle, round, to: `session:${letters(meta.session)}` } });
+    if (verdict) await this.o.events.append(this.o.events.connection('core', { session: meta.session, agent: meta.agent }), { v: 1, id: ulid(ts), kind: 'claim.sent_back', ts, subject: claim, data: { claim, verdict, round, to: `session:${letters(meta.session)}` } });
   }
 
   /** The requirement IDs a recorded split moved to a follow-up issue. */
   async movedOut(task: string): Promise<Set<string>> {
     const rows = (await this.o.record().raw(`SELECT data FROM events WHERE kind = 'issue.drafted' AND json_extract(data, '$.task_ref') = ? AND json_extract(data, '$.because') = 'split'`, [task])) as { data: string }[];
     return new Set(rows.flatMap((r) => (JSON.parse(r.data) as { items: { id: string }[] }).items.map((i) => i.id)));
+  }
+
+  async stillLeft<T extends { id: string }>(task: string, left: T[]): Promise<T[]> {
+    if (!left.length || await this.accepted(task)) return [];
+    const moved = await this.movedOut(task);
+    return left.filter((q) => !moved.has(q.id));
   }
 
   /** A crash between durable progress and its send-back receipt must not lose or repeat that receipt. */
