@@ -619,18 +619,11 @@ impl DocOps {
     }
 
     pub fn bytes(&self, device: &Device) -> Option<u64> {
-        let sized = |t: &wgpu::Texture| memory::texture(device, t);
-        let held = |h: &Held| match h {
-            Held::Buffer(b) => Some(b.size()),
-            Held::Texture(t) => sized(t),
-        };
-        let steps = self.stepping.iter().flat_map(|s| &s.carried);
-        let carried = steps.flat_map(|c| c.ring.iter().map(|(_, h)| h).chain([&c.prev]));
         let textures = (self.targets.values().map(|t| &t.1))
             .chain(self.textures.values().map(|t| &t.tex))
             .chain(self.images.values().map(|v| v.texture()));
+        let textures: Option<u64> = textures.map(|t| memory::texture(device, t)).sum();
         let buffers = self.storage.values().chain(self.clears.values());
-        let textures: Option<u64> = textures.map(sized).chain(carried.map(held)).sum();
         Some(textures? + buffers.map(wgpu::Buffer::size).sum::<u64>() + self.plan_bytes)
     }
 
