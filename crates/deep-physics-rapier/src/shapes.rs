@@ -1,5 +1,8 @@
+use std::sync::Mutex;
+
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
+use deep_canvas::gauge::{once, Gauge, Kept, Place};
 use deep_canvas_physics::built::{
     self, content_hash, fit::Fit, fit::Fitted, Each, Hulled, Made, Plan, Source,
 };
@@ -9,6 +12,10 @@ use serde_json::{json, Value};
 use crate::glb;
 
 const KEPT: &str = "physics.assets";
+// cache: entries 64, bytes 16_777_216
+static WORKED: Gauge = Gauge::new("shapes::MADE", Place::Heap, 64, 16 << 20);
+// cache: entries 64, bytes 16_777_216
+static MADE: Mutex<Option<Kept<String, Made>>> = Mutex::new(None);
 
 pub const PLANTED: [&str; 5] = [
     "part_from_lod1",
@@ -263,12 +270,43 @@ fn parts_of(from: &Value) -> (Vec<String>, bool) {
     }
 }
 
+struct Asked<'a> {
+    kind: &'static str,
+    found: Source,
+    hash: String,
+    parts: Vec<String>,
+    listed: bool,
+    plan: Plan<'a>,
+}
+
 pub fn resolve(
     scene: Option<&Value>,
     doc: &Value,
     lod: bool,
 ) -> Result<Vec<Resolved>, Vec<Refusal>> {
     let mut out = Vec::new();
+    each(scene, doc, lod, |id, s| {
+        let (made, drawn) = built::make(s.kind, &s.found, &s.parts, s.plan)?;
+        out.push(Resolved {
+            id: id.to_string(),
+            kind: s.kind,
+            source: s.hash,
+            inset: s.plan.inset,
+            listed: s.listed,
+            made,
+            drawn,
+        });
+        Ok(())
+    })?;
+    Ok(out)
+}
+
+fn each(
+    scene: Option<&Value>,
+    doc: &Value,
+    lod: bool,
+    mut take: impl FnMut(&str, Asked<'_>) -> Result<(), String>,
+) -> Result<(), Vec<Refusal>> {
     let mut refused = Vec::new();
     let shapes = doc
         .get("shapes")
@@ -346,28 +384,51 @@ pub fn resolve(
             spread: &spread,
         };
         let (parts, listed) = parts_of(from);
-        match built::make(kind, &found, &parts, plan) {
-            Ok((made, drawn)) => out.push(Resolved {
-                id: id.clone(),
-                kind,
-                source: now,
-                inset,
-                listed,
-                made,
-                drawn,
-            }),
-            Err(what) => refuse(
+        let asked = Asked {
+            kind,
+            found,
+            hash: now,
+            parts,
+            listed,
+            plan,
+        };
+        if let Err(what) = take(id, asked) {
+            refuse(
                 "out_of_range",
                 "from",
                 from,
                 format!("shape {id}'s {who}: {what}"),
-            ),
+            );
         }
     }
     match refused.is_empty() {
-        true => Ok(out),
+        true => Ok(()),
         false => Err(refused),
     }
+}
+
+fn made_once(s: &Asked<'_>) -> Result<Made, String> {
+    let (hash, parts, p) = (&s.hash, &s.parts, &s.plan);
+    let key = format!(
+        "{hash} {} {parts:?} {:?} {:?} {} {}",
+        s.kind, p.max_hulls, p.axis, p.inset, p.axis_aligned
+    );
+    once((&MADE, &WORKED), key, || {
+        let (made, _) = built::make(s.kind, &s.found, &s.parts, s.plan)?;
+        let bytes = match &made {
+            Made::Mesh {
+                vertices,
+                triangles,
+            } => size_of_val(&vertices[..]) + size_of_val(&triangles[..]),
+            Made::Convex { points, .. } => size_of_val(&points[..]),
+            Made::Hulls(hulls) => hulls
+                .iter()
+                .map(|(points, _)| size_of_val(&points[..]))
+                .sum(),
+            Made::Fits(fits) => size_of_val(&fits[..]),
+        };
+        Ok((made, bytes as u64))
+    })
 }
 
 fn pose(f: &Fitted) -> Value {
@@ -390,16 +451,20 @@ pub fn planted_lod() -> bool {
 }
 
 pub fn built(scene: Option<&Value>, doc: &Value) -> Result<Value, Vec<Refusal>> {
-    let resolved = resolve(scene, doc, planted_lod())?;
+    let mut all = Vec::new();
+    each(scene, doc, planted_lod(), |id, s| {
+        all.push((id.to_string(), made_once(&s)?, s.hash));
+        Ok(())
+    })?;
     let mut out = doc.clone();
     let identity = json!({"pos": [0.0, 0.0, 0.0], "rot": [0.0, 0.0, 0.0, 1.0]});
-    for r in resolved {
+    for (id, made, hash) in all {
         let mut put = |name: String, mut shape: Value| {
-            shape["source"] = json!(r.source);
+            shape["source"] = json!(hash);
             out["shapes"][&name] = shape;
             name
         };
-        let shape = match &r.made {
+        let shape = match &made {
             Made::Mesh {
                 vertices,
                 triangles,
@@ -413,7 +478,7 @@ pub fn built(scene: Option<&Value>, doc: &Value) -> Result<Value, Vec<Refusal>> 
                     .enumerate()
                     .map(|(k, (points, radius))| {
                         let name = put(
-                            format!("{}#{k}", r.id),
+                            format!("{id}#{k}"),
                             json!({"kind": "convex", "points": points, "radius": radius}),
                         );
                         json!({"shape": name, "pose": identity})
@@ -425,12 +490,12 @@ pub fn built(scene: Option<&Value>, doc: &Value) -> Result<Value, Vec<Refusal>> 
                 let children: Vec<Value> = fits
                     .iter()
                     .enumerate()
-                    .map(|(k, (_, f))| json!({"shape": put(format!("{}#{k}", r.id), fitted(f)), "pose": pose(f)}))
+                    .map(|(k, (_, f))| json!({"shape": put(format!("{id}#{k}"), fitted(f)), "pose": pose(f)}))
                     .collect();
                 json!({"kind": "compound", "children": children})
             }
         };
-        put(r.id.clone(), shape);
+        put(id.clone(), shape);
     }
     Ok(out)
 }

@@ -1125,6 +1125,7 @@ impl Hub<'_> {
         // record compares with the match.
         if let Some(cfg) = deep_net::Config::of(&form) {
             let doc = self.presented_doc(&l.doc).unwrap_or_default();
+            let doc = self.sourced(&doc);
             let h = crate::matched::replay_hashes(piece.clone(), (&doc, &read), &cfg, l.steps);
             out["hashes"] = h.map_or_else(|e| e, |h| json!(h));
         }

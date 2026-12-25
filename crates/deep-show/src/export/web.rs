@@ -1013,14 +1013,12 @@ impl Hub<'_> {
             shown.asset(&bytes);
             files.put(bytes, None, Map::new());
         }
-        let bundle = std::cell::RefCell::new(&mut files);
-        let read_into_the_bundle = |sha: &str| {
-            let bytes = crate::evidence::read(&root, sha)?;
-            bundle.borrow_mut().put(bytes.clone(), None, Map::new());
-            Some(bytes)
-        };
         for doc in std::iter::once(doc).chain(parts.iter().map(|p| &p.doc)) {
-            deep_physics_rapier::source::sourced(doc, &read_into_the_bundle);
+            for sha in deep_physics_rapier::source::files(doc) {
+                if let Some(bytes) = crate::evidence::read(&root, sha) {
+                    files.put(bytes, None, Map::new());
+                }
+            }
         }
         for bytes in color_transforms {
             files.put(bytes, Some("cube"), Map::new());

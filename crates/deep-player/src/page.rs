@@ -250,14 +250,15 @@ impl Player {
             let piece =
                 deep_play::logic::logic_piece(self.sealed, played.document(), &track, &read, false);
             let piece = piece.ok().flatten();
+            let from: (&Value, deep_physics_rapier::source::Assets<'_>) = (&doc, &read);
             match deep_net::server::item(&doc) {
                 Some(_) => {
                     self.hosted =
-                        crate::net::Hosted::of(self.sealed, &doc, piece, &track, doc_sha, track_sha)
+                        crate::net::Hosted::of(self.sealed, from, piece, &track, doc_sha, track_sha)
                 }
                 None => {
                     self.net =
-                        crate::net::Match::of(self.sealed, &doc, piece, &track, doc_sha, track_sha)
+                        crate::net::Match::of(self.sealed, from, piece, &track, doc_sha, track_sha)
                 }
             }
         }
