@@ -133,7 +133,7 @@ impl Session {
         fx: &Arc<Mutex<Effects>>,
         scene: &Scene,
     ) -> Result<(), Value> {
-        let jobs: Vec<CloudJob> = (scene.layers.iter().flat_map(|l| &l.points))
+        let jobs: Vec<CloudJob> = (scene.every_layer().flat_map(|l| &l.points))
             .filter_map(|p| cloud_job(p, scene.texels.get(&format!("video:{}", p.id))?))
             .collect();
         if jobs.is_empty() && !self.fed {
@@ -200,7 +200,7 @@ fn named(scene: &Scene) -> Vec<Named> {
             });
         }
     }
-    for p in scene.layers.iter().flat_map(|l| &l.points) {
+    for p in scene.every_layer().flat_map(|l| &l.points) {
         if let Some(c) = &p.cloud {
             out.push(Named {
                 id: p.id.clone(),
@@ -216,7 +216,7 @@ fn named(scene: &Scene) -> Vec<Named> {
 
 /// Each point set's world transform by item, which its points are read back through (#503).
 pub fn models(scene: &Scene) -> BTreeMap<String, [[f64; 4]; 3]> {
-    let points = scene.layers.iter().flat_map(|l| &l.points);
+    let points = scene.every_layer().flat_map(|l| &l.points);
     (points.filter_map(|p| Some((p.id.clone(), p.cloud.as_ref()?.model)))).collect()
 }
 

@@ -280,7 +280,7 @@ impl Draw {
     #[cfg(feature = "full")]
     fn ready_images(&mut self, scene: &Scene) {
         use deep_codecs::maps::{ready, Blocks, Role};
-        for image in scene.layers.iter().flat_map(|l| &l.images) {
+        for image in scene.every_layer().flat_map(|l| &l.images) {
             if image.asset.is_empty() || self.images.contains_key(&image.asset) {
                 continue;
             }

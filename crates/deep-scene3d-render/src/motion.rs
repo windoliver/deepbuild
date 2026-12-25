@@ -346,7 +346,10 @@ fn draw_list(
 ) -> (Vec<Draw>, Vec<Instance>) {
     let mut draws = Vec::new();
     let mut instances: Vec<Instance> = Vec::new();
-    for (key, s) in scene.keyed_solids().filter(|(_, s)| scene.draws(s)) {
+    for (key, s) in scene
+        .keyed_solids()
+        .filter(|(_, s)| scene.camera.draws_solid(s))
+    {
         // #458's planted path: an instancer's elements, `<instancer>#<id>`, are left out.
         if s.alpha <= 0.0 || skip_elements && s.id.contains('#') {
             continue;

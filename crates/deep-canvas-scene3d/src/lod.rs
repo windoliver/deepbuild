@@ -11,7 +11,7 @@ use serde_json::Value;
 
 use crate::geom::{Mesh, V3};
 use crate::rounding::RoundedAs;
-use crate::scene::{matmul, Affine3, Camera, Motion, Refused, Scene, Shape, Solid};
+use crate::scene::{matmul, Affine3, Camera, Layer3, Motion, Refused, Scene, Shape, Solid};
 
 /// The blend's buckets: inside a margin the less detailed band keeps `level` of every `OF`
 /// pixels, by a hash of the pixel and the item.
@@ -408,64 +408,74 @@ pub fn resolve(scene: &mut Scene, choices: &[Choice]) {
     for layer in &mut scene.layers {
         let first = before;
         before += layer.solids.len();
-        if layer.solids.iter().all(|s| s.lod.is_none()) {
-            from.extend(first..before);
-            continue;
-        }
-        let solids = std::mem::take(&mut layer.solids);
-        for (nth, s) in (first..).zip(solids) {
-            let Some(lod) = s.lod.clone() else {
-                layer.solids.push(s);
-                from.push(nth);
-                continue;
-            };
-            let Some(c) = next.next() else { break };
-            let two = c.bands.len() == 2;
-            let halves: Vec<Option<Solid>> = (c.bands.iter())
-                .map(|show| drawn(&camera, &s, &lod, *show, c.level))
-                .collect();
-            let beside_another_level = match (&c.bands[..], &halves[..]) {
-                ([Show::Full | Show::Proxy, Show::Full | Show::Proxy], [Some(a), Some(b)])
-                    if a.shape != b.shape =>
-                {
-                    Some(Inset {
-                        m: a.inset.m.max(b.inset.m),
-                        beside_another_level: true,
-                    })
-                }
-                _ => None,
-            };
-            for (k, (show, half)) in c.bands.iter().zip(halves).enumerate() {
-                let mask = c.blend.filter(|_| two).map(|level| Mask {
-                    level,
-                    lower: k == 1,
-                    pair: false,
-                });
-                if let Some(mut d) = half {
-                    d.mask = mask;
-                    d.inset = beside_another_level.unwrap_or(d.inset);
-                    // The shadow passes draw the level the light's projection chose (#425).
-                    let shadow = c
-                        .shadow_level
-                        .filter(|_| d.cast_shadow && matches!(show, Show::Full | Show::Proxy))
-                        .and_then(|l| drawn(&camera, &s, &lod, *show, Some(l)))
-                        .filter(|sh| sh.shape != d.shape);
-                    if let Some(mut sh) = shadow {
-                        d.cast_shadow = false;
-                        sh.mask = mask;
-                        sh.cast_only = true;
-                        layer.solids.push(sh);
-                        from.push(nth);
-                    }
-                    layer.solids.push(d);
-                    from.push(nth);
-                }
-            }
-        }
+        let ranks = resolve_layer(&camera, layer, &mut next);
+        from.extend(ranks.into_iter().map(|rank| first + rank));
     }
     let carried =
         |m: &Option<Arc<Motion>>| (m.as_ref()).map(|m| Arc::new(m.carried(&given, &from, scene)));
     (scene.motion, scene.velocity) = (carried(&scene.motion), carried(&scene.velocity));
+}
+
+pub(crate) fn resolve_layer(
+    camera: &Camera,
+    layer: &mut Layer3,
+    next: &mut std::slice::Iter<'_, Choice>,
+) -> Vec<usize> {
+    if layer.solids.iter().all(|s| s.lod.is_none()) {
+        return (0..layer.solids.len()).collect();
+    }
+    let solids = std::mem::take(&mut layer.solids);
+    let mut from = Vec::with_capacity(solids.len());
+    for (rank, s) in solids.into_iter().enumerate() {
+        let Some(lod) = s.lod.clone() else {
+            layer.solids.push(s);
+            from.push(rank);
+            continue;
+        };
+        let Some(c) = next.next() else { break };
+        let two = c.bands.len() == 2;
+        let halves: Vec<Option<Solid>> = (c.bands.iter())
+            .map(|show| drawn(camera, &s, &lod, *show, c.level))
+            .collect();
+        let beside_another_level = match (&c.bands[..], &halves[..]) {
+            ([Show::Full | Show::Proxy, Show::Full | Show::Proxy], [Some(a), Some(b)])
+                if a.shape != b.shape =>
+            {
+                Some(Inset {
+                    m: a.inset.m.max(b.inset.m),
+                    beside_another_level: true,
+                })
+            }
+            _ => None,
+        };
+        for (k, (show, half)) in c.bands.iter().zip(halves).enumerate() {
+            let mask = c.blend.filter(|_| two).map(|level| Mask {
+                level,
+                lower: k == 1,
+                pair: false,
+            });
+            if let Some(mut d) = half {
+                d.mask = mask;
+                d.inset = beside_another_level.unwrap_or(d.inset);
+                // The shadow passes draw the level the light's projection chose (#425).
+                let shadow = c
+                    .shadow_level
+                    .filter(|_| d.cast_shadow && matches!(show, Show::Full | Show::Proxy))
+                    .and_then(|l| drawn(camera, &s, &lod, *show, Some(l)))
+                    .filter(|sh| sh.shape != d.shape);
+                if let Some(mut sh) = shadow {
+                    d.cast_shadow = false;
+                    sh.mask = mask;
+                    sh.cast_only = true;
+                    layer.solids.push(sh);
+                    from.push(rank);
+                }
+                layer.solids.push(d);
+                from.push(rank);
+            }
+        }
+    }
+    from
 }
 
 /// What one band draws of a solid.

@@ -123,7 +123,7 @@ pub(crate) fn shaded_clear_pipeline(
         Some((
             if per_pixel {
                 "oit_fs"
-            } else if glass && fs == "mesh_fs" {
+            } else if glass && after_resolve && fs == "mesh_fs" {
                 "glass_fs"
             } else {
                 fs

@@ -10,6 +10,7 @@ fn apply(m: &Affine3, p: V3) -> V3 {
 
 pub fn draws_same(a: &Scene, b: &Scene) -> bool {
     lit_same(a, b)
+        && a.held == b.held
         && a.camera == b.camera
         && a.projected == b.projected
         && a.views == b.views
@@ -34,6 +35,7 @@ pub fn same_walls(a: &Scene, b: &Scene) -> bool {
 }
 
 pub fn hold(scene: &mut Scene, at: &Scene, items: &[String]) {
+    scene.held.clone_from(&at.held);
     if items.is_empty() {
         return;
     }
@@ -155,9 +157,11 @@ mod tests {
             )
         };
         let smoke = item("puff@1", 7.0, json!({"radius": 1, "density": 0.6}));
+        let mut tool = block(2.0);
+        tool["held"] = json!({"camera": "cam"});
         let cam = json!({"kind": "camera@1", "layer": "main", "order": "a0", "params": {"projection": "perspective", "position": [0, 0, 9], "target": [0, 0, 0], "fov": 45}});
         let doc = json!({"profile": "scene", "size": [320, 240], "camera": "cam", "layers": {"main": {"writer": "a", "order": "a0"}},
-                         "items": {"cam": cam, "car": block(0.0), "road": block(3.0), "sign": block(5.0), "smoke": smoke, "tow": rope(1.0), "wire": rope(4.0)}});
+                         "items": {"cam": cam, "car": block(0.0), "road": block(3.0), "sign": block(5.0), "smoke": smoke, "tool": tool, "tow": rope(1.0), "wire": rope(4.0)}});
         let look = Look3::read(&json!({"roles": {"ink": "#202020", "muted": "#808080"}}))
             .expect("the look reads");
         let mut scene = evaluate(&doc, 0, &look, &mut Labels::new()).expect("the scene evaluates");
@@ -199,5 +203,14 @@ mod tests {
         ];
         assert_eq!(places(&moment.layers), kept);
         assert_eq!(places(moment.sources.as_ref().expect("the sources")), kept);
+    }
+
+    #[test]
+    fn what_a_camera_holds_stays_as_the_frame_has_it() {
+        let [frame, mut moment] = [0.0, 1.0].map(street);
+        let holds = |scene: &Scene| scene.held[0].layer.solids[0].model[0][3];
+        assert_eq!([&frame, &moment].map(holds), [2.0, 3.0]);
+        hold(&mut moment, &frame, &[]);
+        assert_eq!([&frame, &moment].map(holds), [2.0, 2.0]);
     }
 }
