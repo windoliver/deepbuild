@@ -37,6 +37,10 @@ impl Paint {
         self.0.chunks_at(n, fps)
     }
 
+    pub fn lay(&self, look: &Look3, scene: &mut Scene) -> Result<(), Refusal> {
+        self.0.lay(look, scene).map_err(refused)
+    }
+
     pub fn frame(
         &mut self,
         app: &App,
