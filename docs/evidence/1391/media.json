@@ -42,6 +42,12 @@
     "commit": "50407e0c2fe0db644aa00c9e85901de000820098"
   },
   {
+    "name": "flight-shadow-from-the-sun.png",
+    "bytes": 184755,
+    "sha256": "e18c52883a4159977837a7994e8ced5bc0de4b920c015678db0afc7dfba94d7c",
+    "commit": "dee58022f28ff536ea0b0a0799b537770a6833e2"
+  },
+  {
     "name": "gallery-before-after.png",
     "bytes": 727158,
     "sha256": "b462626f0e404b733ee1048f5ede6ddb3b0af4c274777c88f2932c8d7d5701c2",
