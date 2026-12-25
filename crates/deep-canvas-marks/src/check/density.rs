@@ -36,7 +36,7 @@ pub fn conserved(items: &Map<String, Value>, zoom: f64, wrong: Option<Wrong>) ->
     sets.flat_map(|(id, item)| {
         broken((id, item, items), zoom, wrong)
             .into_iter()
-            .map(|b| Issue {
+            .map(move |b| Issue {
                 fix: FIX.into(),
                 ..Issue::error(
                     b.code,
@@ -56,12 +56,6 @@ pub(crate) fn register(r: &mut Registrar) {
         LOST,
         "A set of clusters, cells or heat draws fewer rows than its view's filter holds at a bucket.",
         "Draw every row the set was given: look for a row left out by its key or its place at the bucket the issue names.",
-        false,
-    );
-    r.code(
-        grouped::TWICE,
-        "A set of clusters or cells draws one row twice.",
-        "Draw each row in one cluster or cell, or on its own, and never both.",
         false,
     );
 }

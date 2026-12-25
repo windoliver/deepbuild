@@ -106,7 +106,10 @@ pub fn claimed(sites: &Sites, order: &[u32], reach: f64, least: usize) -> Claims
         taken.clear();
         taken.push(lead);
         leads[lead as usize] = lead;
-        let low = shelves.cell(from.map(|v| v - reach));
+        let mut low = shelves.cell(from.map(|v| v - reach));
+        if sites.flat {
+            low[2] = shelves.cell(from)[2];
+        }
         for dz in deep {
             for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
                 let slot = shelves.slot([low[0] + dx, low[1] + dy, low[2] + dz]);

@@ -734,6 +734,7 @@ fn kept(frame: &Frame, keep: &dyn Fn(usize) -> bool) -> Frame {
         size: frame.size,
         ground: frame.ground,
         layers,
+        grouped: Vec::new(),
     }
 }
 

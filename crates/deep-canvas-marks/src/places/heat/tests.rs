@@ -74,7 +74,7 @@ fn a_page_reads_the_sum_of_its_rows_kernels() {
 #[test]
 fn a_lone_row_peaks_at_one_over_two_pi_sigma_squared_at_any_latitude() {
     for lat in [0.0, 45.0, -72.0] {
-        for lon in [0.0, 180.0, -179.99] {
+        for lon in [0.0, 180.0, -179.99, 0.022] {
             let heat = heat(
                 field(map(), &[([lon, lat], 3.0)]),
                 ops::deg(10.0 / RADIUS_KM),
@@ -115,7 +115,7 @@ fn heat_beside_the_antimeridian_shows_on_both_edges_and_keeps_its_mass() {
     let Ground::Map(map) = &edge else {
         panic!("a map")
     };
-    let sides = [-179.95, 179.95].map(|lon| map.plane(lon, 0.0));
+    let sides = [-179.999_99, 179.999_99].map(|lon| map.plane(lon, 0.0));
     let read = sides.map(|at| {
         let cells = Cells {
             from: at,
@@ -125,7 +125,7 @@ fn heat_beside_the_antimeridian_shows_on_both_edges_and_keeps_its_mass() {
         f64::from(heat.density(&cells)[0])
     });
     assert!(
-        read[0] > 0.0 && (read[0] / read[1] - 1.0).abs() < 0.02,
+        read[0] > 0.0 && (read[0] / read[1] - 1.0).abs() < 1e-3,
         "{read:?}"
     );
 }

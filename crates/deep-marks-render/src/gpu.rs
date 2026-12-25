@@ -919,6 +919,7 @@ mod tests {
                 colors: [[0.0; 4]; MAX_ROLES + 1],
                 planted: Planted::None,
                 step: 0,
+                heat: None,
             })),
         });
         let square = drawn(Mark::Rect {

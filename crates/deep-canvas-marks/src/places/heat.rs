@@ -226,6 +226,24 @@ impl Lattice {
     }
 }
 
+fn summit(node: [i64; 2], read: &impl Fn([i64; 2]) -> f64) -> f64 {
+    let here = read(node);
+    let rise = |along: [i64; 2]| {
+        let beside = [-1, 1].map(|by| read([0, 1].map(|k| node[k] + by * along[k])));
+        if beside.iter().any(|v| *v <= 0.0 || *v > here) {
+            return 0.0;
+        }
+        let [a, b, c] = [beside[0], here, beside[1]].map(ops::log);
+        let bend = 2.0 * b - a - c;
+        if bend > 0.0 {
+            (a - c) * (a - c) / (8.0 * bend)
+        } else {
+            0.0
+        }
+    };
+    here * ops::exp(rise([1, 0]) + rise([0, 1]))
+}
+
 impl Field {
     pub fn ground_of(&self, i: usize) -> [f64; 2] {
         match self.ground {
@@ -288,14 +306,17 @@ impl Field {
                 break;
             }
             let wider = Window {
-                from: own.from.map(|v| v - 1),
-                size: own.size.map(|v| v + 3),
+                from: own.from.map(|v| v - 2),
+                size: own.size.map(|v| v + 5),
             };
             let nodes = lattice.density(self.some(rows).into_iter(), &wider);
+            let read = |node: [i64; 2]| {
+                let at = node.map(|v| v as f64 * lattice.step);
+                f64::from(lattice.read(&nodes, &wider, at))
+            };
             for k in 0..TILE * TILE {
                 let node = [own.from[0] + k % TILE, own.from[1] + k / TILE];
-                let at = node.map(|v| v as f64 * lattice.step);
-                most = most.max(f64::from(lattice.read(&nodes, &wider, at)));
+                most = most.max(summit(node, &read));
             }
         }
         most

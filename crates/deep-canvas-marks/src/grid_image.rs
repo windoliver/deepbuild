@@ -503,6 +503,7 @@ pub fn marks(
         colors,
         planted: Planted::named(p["rebuild"].as_str()),
         step: p["step"].as_f64().unwrap_or(0.0) as i64,
+        heat: None,
     };
     let [w, h] = s.extent();
     Ok(vec![Mark::Image {
