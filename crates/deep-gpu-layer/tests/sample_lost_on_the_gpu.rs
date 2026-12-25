@@ -47,7 +47,7 @@ fn a_frame_that_lost_one_of_its_samples_on_the_gpu_is_refused_and_not_drawn_dark
     let lost = four_samples(&["--planted", "sample_fails_on_the_gpu"]);
     assert_eq!(lost["code"], "render_failed", "{lost}");
     assert!(
-        lost["message"]
+        lost["reason"]
             .as_str()
             .is_some_and(|m| m.contains("failed")),
         "the refusal names the buffer that failed: {lost}"

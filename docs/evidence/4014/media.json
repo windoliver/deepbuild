@@ -1,32 +1,32 @@
 [
   {
     "name": "castle-before-after.png",
-    "bytes": 1851259,
-    "sha256": "1e18ef0695a632fb3118765405aad06be63a9e8e39c2a7c4e875f6cea86e08d6",
-    "commit": "7e09d14a8f51b05779b205667db3ea62cc4acffb"
+    "bytes": 1863299,
+    "sha256": "08fd70a1806fa0afa2f0f844f6b3e06f36b06b7f12145f2b489a32d9327350d2",
+    "commit": "d0ed4abcf0d8a0a9219495c8214b464f92ca9933"
   },
   {
     "name": "castle-plaza-before-after-final.png",
-    "bytes": 877829,
-    "sha256": "a0d4f1c9bd62f29c121e536422419bd242dc1cfe31b023b4353a27ff14426489",
-    "commit": "7e09d14a8f51b05779b205667db3ea62cc4acffb"
+    "bytes": 886065,
+    "sha256": "e36d4364e2f7dd7accdecc18b1e57d3b2757fdc8df805bc61a030ccaea178dfc",
+    "commit": "d0ed4abcf0d8a0a9219495c8214b464f92ca9933"
   },
   {
     "name": "moving-lamp-before-after.mp4",
-    "bytes": 990516,
-    "sha256": "e68c87caa9739a88b1ea8ed5ee8696e55b90d6894c71937051418c78b99c11e0",
-    "commit": "ecc25077eedba1eeddfbffd5290d5d220a76b580"
+    "bytes": 769188,
+    "sha256": "3053420d6fb8999d5984b3ce407435b25f0058ad600bed41bed94edd826b8dfc",
+    "commit": "d0ed4abcf0d8a0a9219495c8214b464f92ca9933"
   },
   {
     "name": "room-before-after-final-0.png",
-    "bytes": 1133151,
-    "sha256": "7932669914e1fa91899cdd8371735ea1911ffada5099ce3c7317d6502d268268",
-    "commit": "ecc25077eedba1eeddfbffd5290d5d220a76b580"
+    "bytes": 1253554,
+    "sha256": "32d365afb3559fe5516e860dcac1a4f8008134fb13b277ef3b39fdb149b7a36a",
+    "commit": "d0ed4abcf0d8a0a9219495c8214b464f92ca9933"
   },
   {
     "name": "room-before-after-final-10.png",
-    "bytes": 1059278,
-    "sha256": "90f5fa0b891f628e69ef90551b0296bfd6b05bdaac23b495ca2ff33fa66afea7",
-    "commit": "ecc25077eedba1eeddfbffd5290d5d220a76b580"
+    "bytes": 1166286,
+    "sha256": "6ed3549d041dd50f1f59f282e4e156f4923a29f9740213c5135f96a7d45b6429",
+    "commit": "d0ed4abcf0d8a0a9219495c8214b464f92ca9933"
   }
 ]
