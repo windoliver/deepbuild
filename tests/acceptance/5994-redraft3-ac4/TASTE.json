@@ -1,0 +1,17 @@
+{
+  "issue": 5994,
+  "criterion": "#5994.31f1310f",
+  "verdict": "looks_right",
+  "who": "the owner, in the session that built #5994",
+  "when": "2026-12-25T08:32:32Z",
+  "maker": {
+    "person": "the owner"
+  },
+  "screenshots": {
+    "redraft3-before.png": "b418c8b036184a45f2fbe6a7bab3a700696897d5bd169add1faed99563b4558b",
+    "redraft3-knock.png": "7ef12625e78b813d1dafe5889443e6883d25e5fc5d2f108f239694a084d68df7",
+    "redraft3-after.png": "d3ff550080e1fae24742b83bb0f4d9708c4a06f9b15eeebf1b90e6cffbc1d0cb",
+    "redraft3-knock.apng": "db7fe5ad48966cf095c2da63ef04bdab532e49c54764bb4e6add4e7dae7d62ec"
+  },
+  "note": "The owner, asked \"Does the new hit look right to you?\" after being shown the film of this scene beside one with the earlier joints, answered: \"Looks right\"."
+}
