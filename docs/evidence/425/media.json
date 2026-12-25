@@ -1,9 +1,9 @@
 [
   {
     "name": "band-blend.png",
-    "bytes": 19847,
-    "sha256": "aa1fe0b89651acf097532ad19972977194c2582c58321a146baa21bc63e2e993",
-    "commit": "03d14df2b3000dc5763d16e7158e2f3263a63d41"
+    "bytes": 19855,
+    "sha256": "4a788a62122d367c38d00e02981ae505ca1d3461e21fa6c15a0a9822880d6741",
+    "commit": "38780dec34718d5a01e1da10b043f546c301cada"
   },
   {
     "name": "ladder-climb.png",
@@ -13,14 +13,14 @@
   },
   {
     "name": "mesh-levels.png",
-    "bytes": 93360,
-    "sha256": "683aa9e5e7320ffe06e95aeea7efb4980cdc2982422c6eaa86f93a23b491a661",
-    "commit": "03d14df2b3000dc5763d16e7158e2f3263a63d41"
+    "bytes": 100332,
+    "sha256": "9a343e6556a4f4deda3454a35d96b20592746364d0d910133407a77307d0482d",
+    "commit": "38780dec34718d5a01e1da10b043f546c301cada"
   },
   {
     "name": "orbit-zoom.apng",
-    "bytes": 1110114,
-    "sha256": "b618faad528b21de3ad3dd14c77242d870df0d8669ac66a1898e6516692b45a5",
-    "commit": "03d14df2b3000dc5763d16e7158e2f3263a63d41"
+    "bytes": 1110232,
+    "sha256": "7df0d9d5ed75dad0453d559c083a1a61a8c730282425381552969fd4f9bb54a3",
+    "commit": "38780dec34718d5a01e1da10b043f546c301cada"
   }
 ]

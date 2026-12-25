@@ -3,14 +3,14 @@
   "criterion": "#425.e26677a1",
   "verdict": "looks_right",
   "who": "Claude, on the owner's delegation (AGENTS.md: a taste criterion is delegated; the owner overrules by reopening)",
-  "when": "2026-12-24T20:41:30Z",
+  "when": "2026-12-25T02:07:15Z",
   "screenshots": {
-    "mesh-levels.png": "683aa9e5e7320ffe06e95aeea7efb4980cdc2982422c6eaa86f93a23b491a661",
-    "band-blend.png": "aa1fe0b89651acf097532ad19972977194c2582c58321a146baa21bc63e2e993",
+    "mesh-levels.png": "9a343e6556a4f4deda3454a35d96b20592746364d0d910133407a77307d0482d",
+    "band-blend.png": "4a788a62122d367c38d00e02981ae505ca1d3461e21fa6c15a0a9822880d6741",
     "ladder-climb.png": "9abd7456ec1d3e014748a3f9802d32413d1ea90db6b261576b7e41a04412e356",
-    "orbit-zoom.apng": "b618faad528b21de3ad3dd14c77242d870df0d8669ac66a1898e6516692b45a5"
+    "orbit-zoom.apng": "7df0d9d5ed75dad0453d559c083a1a61a8c730282425381552969fd4f9bb54a3"
   },
-  "note": "Judged on PR #6299's final build beside main's drawing of the same scenes and the call of 2026-12-16. The rock changed: the black streak at the third coarse level, the jagged dots above its hollow in the second close-up and the scattered dots near the rim of the far rocks are gone, and the hollow keeps its shadow. The ball's blend into its box and the orbit and zoom look as on main: 0.7% of the blend sheet's pixels, and at most 3.1% of a film frame's, differ from it by more than 4 of 255, along shadow edges and in the blend's dots. The climb is main's to the byte. An outside viewer who knew nothing of the change found the rock's lit side clean in every cell and the film's shadow attached in every frame. What they found odd is in main's pictures too: the hollow's straight edges up close, a step in brightness on the smallest rock, the dots of the blend, and a lamp beside the ball that throws no shadow.",
+  "note": "Judged on PR #6299's final code beside main's drawing of the same scenes and the call of 2026-12-16. The rock changed: the black streak at the third coarse level and the rows of dots on the lit side of the farther rocks are gone, and so is one of the two black patches in the second close-up. The other is the hollow's own shadow, and main draws it too. The ball's blend into its box and the orbit and zoom look as on main: 0.7% of the blend sheet's pixels, and at most 3.1% of a film frame's, differ from it by more than 4 of 255, along shadow edges and in the blend's dots. The climb is main's to the byte. An outside viewer who knew nothing of the change named no streak or dots on the lit side. The two things they called wrong are in main's pictures as well: the hollow's black shadow up close, with a toothed edge and a straight cut below, and a pool of lamp light in the film into which the ball throws no shadow. So are the smaller ones: the dots of the blend, the stepped stub of a cube's shadow, hard triangles on the coarse rock and ragged edges in the climb's smaller view.",
   "maker": {
     "agent": {
       "model": "claude-opus-5-6",
