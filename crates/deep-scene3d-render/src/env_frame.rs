@@ -19,6 +19,56 @@ pub(crate) struct EnvState {
     pub(crate) air: air::Air,
 }
 
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Shown {
+    pub(crate) fields: [[f32; 4]; 5],
+    pub(crate) from: [f32; 4],
+    pub(crate) on: [f32; 4],
+}
+
+impl Shown {
+    fn of(u: &EnvUniform, scene: &Scene) -> Self {
+        let [x, y, z, _] = u.eye;
+        let [shows, blur, height, reach] = u.bg;
+        let mip = if blur > 0.0 {
+            (blur * u.k[1]).floor()
+        } else {
+            -1.0
+        };
+        let [mip, height, reach] = if shows == 1.0 {
+            [mip, height, reach]
+        } else {
+            [-1.0, 0.0, 0.0]
+        };
+        if let Some((sky, _)) = backdrop::video_frame(scene) {
+            let intensity = sky.environment.as_ref().map_or(1.0, |e| e.intensity);
+            return Self {
+                from: [0.0, 0.0, 0.0, 2.0],
+                on: [
+                    -1.0,
+                    0.0,
+                    0.0,
+                    (intensity * sky.background_intensity) as f32,
+                ],
+                ..Self::default()
+            };
+        }
+        Self {
+            fields: [u.top, u.low, u.moon, u.sun, u.sun_color],
+            from: [x, y, z, f32::from(u8::from(shows > 0.0))],
+            on: [mip, height, reach, u.range[2]],
+        }
+    }
+
+    pub(crate) fn lit() -> Self {
+        Self {
+            from: [0.0, 0.0, 0.0, 1.0],
+            on: [-1.0, 0.0, 0.0, 1.0],
+            ..Self::default()
+        }
+    }
+}
+
 impl Renderer {
     pub(crate) fn prepare_env(&mut self, device: &Device, scene: &Scene, camera: &[f64; 16]) {
         let mut u = EnvUniform::zeroed();
@@ -138,18 +188,14 @@ impl Renderer {
                     }
                 }
                 let cube = self.env.cube.as_ref().expect("built above");
+                let [strength, by] = env::strength(e, cube, self.env.to.as_ref());
                 u.sh = cube.sh;
                 if let Some(to) = &self.env.to {
                     u.sh_to = to.sh;
-                    u.m[0] = e.mix.as_ref().map_or(0.0, |m| m.1) as f32;
+                    u.m[0] = by;
                 }
                 let last = (cube.mips - 1) as f32;
-                u.k = [
-                    1.0,
-                    last,
-                    e.intensity as f32,
-                    e.rotation.to_radians() as f32,
-                ];
+                u.k = [1.0, last, strength, e.rotation.to_radians() as f32];
                 u.bg[1] = blur;
             }
         }
@@ -253,15 +299,18 @@ impl Renderer {
                 u.sun_color = v4(l.color.map(|c| c * l.intensity / omega), 0.0);
             }
         }
-        if let (Some((_, cols)), Some(g)) = (
-            self.froxel_region,
-            scene.sky.as_ref().and_then(|s| s.froxels),
-        ) {
+        if let (Some((_, cols)), Some(g)) = (self.froxel_region, scene.fog_grid()) {
             u.froxel = [
-                g.cells[0] as f32,
-                g.cells[1] as f32,
-                g.slices as f32,
-                g.range as f32,
+                g.froxels.cells[0] as f32,
+                g.froxels.cells[1] as f32,
+                g.froxels.slices as f32,
+                g.froxels.range as f32,
+            ];
+            u.froxel_span = [
+                g.from as f32,
+                g.even as f32,
+                g.growth as f32,
+                f32::from(u8::from(g.holds_sky)),
             ];
             u.froxel_at = [
                 cols as f32,
@@ -270,6 +319,7 @@ impl Renderer {
                 1.0,
             ];
         }
+        self.paths.shown = Shown::of(&u, scene);
         if let Some(under) = water::under(scene, self.planted.water) {
             [u.eye, u.under, u.under_color] = under;
         }

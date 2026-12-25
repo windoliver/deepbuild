@@ -259,6 +259,7 @@ CREATE TABLE IF NOT EXISTS events (
 CREATE INDEX IF NOT EXISTS events_session ON events (session_id, log_pos);
 CREATE INDEX IF NOT EXISTS events_session_bounds ON events (session_id, log_pos) WHERE kind IN ('session.start', 'session.end');
 CREATE INDEX IF NOT EXISTS events_kind ON events (kind, log_pos);
+CREATE INDEX IF NOT EXISTS events_session_facts ON events (session_id, kind, log_pos) WHERE kind = 'agent.stop' OR kind = 'session.reading' OR kind = 'session.named' OR kind = 'session.gone' OR kind = 'model.call' OR kind = 'commits.unpushed' OR (kind = 'promise.set' OR kind = 'promise.due' OR kind = 'promise.woken' OR kind = 'promise.blocked' OR kind = 'session.end');
 CREATE INDEX IF NOT EXISTS events_ts ON events (ts);
 CREATE INDEX IF NOT EXISTS events_session_gone ON events (session_id, log_pos) WHERE kind = 'session.gone';
 CREATE INDEX IF NOT EXISTS events_run_key ON events (json_extract(data, '$.key.id')) WHERE kind = 'run.finished';

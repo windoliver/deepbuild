@@ -168,6 +168,14 @@ pub fn then(first: Turn, second: Turn) -> Turn {
     q.map(|c| c / n)
 }
 
+pub fn part(turn: Turn, share: f64) -> Turn {
+    let whole = if turn[0] < 0.0 { -1.0 } else { 1.0 };
+    let [w, x, y, z] = turn.map(|c| c * whole * share);
+    let q = [w + 1.0 - share, x, y, z];
+    let n = sqrt(q.iter().map(|c| c * c).sum());
+    q.map(|c| c / n)
+}
+
 pub fn coast(velocity: f64, decay: f64, seconds: f64) -> f64 {
     -velocity * decay * expm1(-seconds / decay)
 }

@@ -1,0 +1,20 @@
+{
+  "issue": 5991,
+  "criterion": "#5991.a2dcf189",
+  "verdict": "looks_right",
+  "who": "Claude (claude-opus-5-6), the owner's delegated taste call (AGENTS.md, Delivery: a taste criterion is delegated; the owner overrules by reopening #5991)",
+  "when": "2026-12-25",
+  "files": {
+    "junction.png": "d7f19d4cfa8ad9357f732b350ee21289c6b4d885f333c9a25c245cb95123cb04",
+    "cut.png": "8a422fff9233b0490effdf9c3ac3e024ffd3b8d5a708abc2454ada06cf7f3ae7",
+    "fill.png": "52b08e969428e9a6a660f9e39b9c4dfba0094e331d67bb3e7745fcb926467e47",
+    "lap.apng": "3f7e43cd8155bfc3497c8d1f599cefab44e7b056a9ee1fc3e563ac2775d1eefe"
+  },
+  "note": "Judged again on Dec 25, 2026, because PR #6299 changes how a shadow is looked up (ADR 0161). Against main's drawings 549 pixels of the junction, 128 of the cut and 1,181 of the fill differ, of 921,600 each, 247, 18 and 1 of them by more than 4 of 255: the row of dark specks along the pavement's edge is shorter, and a line of dots on the cut's bank is gone. In the lap film the same 613 pixels of ground differ in each of the 400 frames, 51 of them by more than 4, along the grass beside the kerb; the car and its shadow keep main's exact pixels. Junction: four streets close into one surface, the kerbs turn each corner on an arc and drop at the crossings. Cut and fill: the bank meets the road's edge all along both sides, with no gap, float or bury. Lap: for 40 s the car keeps to its lane wherever the fixed camera shows it, which leaves out the loop's two ends. A fresh viewer, told nothing, saw enlarged pairs in an order set by a coin and preferred this version in all four. In the lap they saw no difference. They would hold back the cut, the fill and the lap for the kerb's pure black line, the lap also for the car's pure black shadow, because the car seems to float, and for nicks in the grass on the inner bend, and thought the road should lie in shade beside the dark slopes. Those slopes are banks that face away from the sun: they stay as dark with the sun's shadows switched off, and balls hung over the road do throw shadows on it. Left as they are, on main too: shadows and a kerb face turned from the scene's one sun are pure black, since the scene has no other light; the car is a box without wheels, so it seems to float; the grass edge on the inner bend has small nicks; and the crest of the cut bank is slightly toothed at 1 m ground spacing.",
+  "maker": {
+    "agent": {
+      "model": "claude-opus-5-6",
+      "session": "8299c2fc-36d5-4de1-9aaa-584fe2ea2edf"
+    }
+  }
+}

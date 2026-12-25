@@ -24,6 +24,8 @@ use sha2::{Digest, Sha256};
 
 use super::{fail, Fail, Plant};
 
+mod seen;
+
 /// A frame's size in pixels.
 const SIZE: (u32, u32) = (640, 360);
 /// Each byte of the state is a square this many pixels wide, `ROW` to a band.
@@ -238,8 +240,11 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail
         .filter_map(Value::as_i64)
         .collect();
     let dir = out.join("frames");
+    let seeing = seen::Seeing::of(call, &stored, dir.clone())?;
+    let mut seen = Vec::new();
     let mut error = None;
     let mut frame = |k: i64, world: &World| -> Option<Value> {
+        seen.extend(seeing.as_ref().and_then(|s| s.at(k, world)));
         let keep = asked.contains(&k);
         if !keep && !cfg!(feature = "test-renders-unkept-frames") {
             return None;
@@ -261,6 +266,8 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail
     };
     let call = &shaped_sticks(call, piece, plant)?;
     let document = call.get("document").filter(|d| !d.is_null());
+    let sourced = document.map(|d| deep_physics_rapier::source::sourced(d, &stored));
+    let document = sourced.as_deref();
     let vehicle = call.pointer("/play/vehicle").filter(|v| !v.is_null());
     let ride = call.pointer("/play/space/ride").filter(|v| !v.is_null());
     let seatless = plant == Some(Plant::RideGateSkipsSeat);
@@ -274,10 +281,14 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail
     if let (Some(p), Some(d)) = (&physics, document) {
         p.fields(d, &mut piece);
     }
-    let mut beside = match (document, &physics) {
-        (Some(d), None) => deep_play::beside::Beside::of(d, &mut piece).map_err(refusal)?,
-        _ => None,
+    let alone = physics.as_ref().is_some_and(|p| !p.reads_scene());
+    let mut beside = match document.filter(|_| !alone) {
+        Some(d) => deep_play::beside::Beside::of(d, &mut piece).map_err(refusal)?,
+        None => None,
     };
+    if let Some(p) = &mut physics {
+        p.step_in_scene(beside.take());
+    }
     let bound = Bound {
         course: match (document, vehicle) {
             (Some(d), Some(_)) => {
@@ -322,6 +333,9 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail
     }
     if call.get("recording").and_then(Value::as_bool) == Some(true) {
         reply["recording"] = json!(recording(&reply, &dir)?);
+    }
+    if !seen.is_empty() {
+        reply["seen"] = Value::Array(seen.into_iter().collect::<Result<_, Fail>>()?);
     }
     Ok(reply)
 }

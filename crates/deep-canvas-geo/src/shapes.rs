@@ -23,6 +23,13 @@ pub struct Region {
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
+pub struct Line {
+    pub key: String,
+    pub arcs: Vec<(u32, bool)>,
+    pub rows: std::ops::Range<usize>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Shapes {
     pub arcs: Vec<std::ops::Range<usize>>,
     pub points: Vec<[f64; 2]>,
@@ -30,6 +37,8 @@ pub struct Shapes {
     pub periods: Vec<[f64; 2]>,
     pub columns: Vec<(String, Cells)>,
     pub sides: Vec<Vec<u32>>,
+    pub lines: Vec<Line>,
+    pub line_columns: Vec<(String, Cells)>,
 }
 
 struct Reader<'a> {
@@ -92,6 +101,14 @@ fn span(text: &[u8], from: usize, len: usize) -> Result<String, String> {
         .ok_or_else(|| format!("its text at byte {from} isn't {len} bytes of UTF-8"))
 }
 
+fn wide(ty: u32) -> usize {
+    match ty {
+        0 | 3 | 4 => 8,
+        5 => 1,
+        _ => 4,
+    }
+}
+
 fn cells(bytes: &[u8], ty: u32, text: &[u8]) -> Result<Cells, String> {
     let w = words(bytes);
     Ok(match ty {
@@ -119,12 +136,12 @@ impl Shapes {
         if &head[..8] != MAGIC {
             return Err(format!("it doesn't start with {LAYOUT}'s mark"));
         }
-        let h = words(&head[8..48]);
+        let h = words(&head[8..HEADER]);
         if h[0] != VERSION {
             return Err(format!("it is version {}, not {VERSION}", h[0]));
         }
-        let [arcs, points, regions, polygons, rings, refs, rows, columns, text_len] =
-            [1, 2, 3, 4, 5, 6, 7, 8, 9].map(|i| h[i] as usize);
+        let [arcs, points, regions, polygons, rings, refs, rows, columns, text_len, lines, line_refs, line_rows] =
+            [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(|i| h[i] as usize);
         let mut r = Reader { bytes, at: HEADER };
         let arc_start = r.starts("arc starts", arcs, points)?;
         let points = pairs(&r.numbers("points", points.saturating_mul(2))?);
@@ -140,13 +157,8 @@ impl Shapes {
         let heads = r.words("columns", columns.saturating_mul(4))?;
         let mut values = Vec::with_capacity(columns);
         for c in heads.as_chunks::<4>().0 {
-            let wide = match c[2] {
-                0 | 3 | 4 => 8,
-                5 => 1,
-                _ => 4,
-            };
             r.at = c[3] as usize;
-            values.push(r.section("column values", rows.saturating_mul(wide))?);
+            values.push(r.section("column values", rows.saturating_mul(wide(c[2])))?);
         }
         let text = r.section("text", text_len)?;
         let named = |c: &[u32]| span(text, c[0] as usize, c[1] as usize);
@@ -160,7 +172,32 @@ impl Shapes {
             periods,
             columns,
             sides: vec![Vec::new(); arcs],
+            lines: Vec::with_capacity(lines),
+            line_columns: Vec::new(),
         };
+        if lines > 0 {
+            let line_arc = r.starts("line arcs", lines, line_refs)?;
+            let line_ref = r.words("line references", line_refs)?;
+            let line_key = r.words("line keys", lines.saturating_mul(2))?;
+            let line_row = r.starts("line rows", lines, line_rows)?;
+            r.section("line periods", line_rows.saturating_mul(16))?;
+            for (k, c) in heads.as_chunks::<4>().0.iter().enumerate() {
+                let held = r.section("line values", line_rows.saturating_mul(wide(c[2])))?;
+                (out.line_columns).push((out.columns[k].0.clone(), cells(held, c[2], text)?));
+            }
+            for (l, key) in line_key.as_chunks::<2>().0.iter().enumerate() {
+                let refs: Vec<i32> = (line_ref[line_arc[l]..line_arc[l + 1]].iter())
+                    .map(|w| *w as i32)
+                    .collect();
+                let key = named(key)?;
+                let arcs = out.arcs_of(&format!("line `{key}`"), &refs)?;
+                out.lines.push(Line {
+                    key,
+                    arcs,
+                    rows: line_row[l]..line_row[l + 1],
+                });
+            }
+        }
         let mut taken: BTreeMap<String, Vec<[f64; 2]>> = BTreeMap::new();
         for g in 0..regions {
             let (from, to) = (region_key[g] as usize, region_key[g + 1] as usize);
@@ -215,14 +252,19 @@ impl Shapes {
         }
     }
 
-    fn ring(&self, key: &str, refs: &[i32]) -> Result<Vec<(u32, bool)>, String> {
-        let ring: Vec<(u32, bool)> = refs
+    fn arcs_of(&self, what: &str, refs: &[i32]) -> Result<Vec<(u32, bool)>, String> {
+        let held: Vec<(u32, bool)> = refs
             .iter()
             .map(|r| (r.unsigned_abs().wrapping_sub(1), *r > 0))
             .collect();
-        if ring.iter().any(|(a, _)| *a as usize >= self.arcs.len()) {
-            return Err(format!("a ring of `{key}` names an arc it lacks"));
+        if held.iter().any(|(a, _)| *a as usize >= self.arcs.len()) {
+            return Err(format!("{what} names an arc it lacks"));
         }
+        Ok(held)
+    }
+
+    fn ring(&self, key: &str, refs: &[i32]) -> Result<Vec<(u32, bool)>, String> {
+        let ring = self.arcs_of(&format!("a ring of `{key}`"), refs)?;
         let closes = (0..ring.len()).all(|i| {
             let (_, end) = self.ends(ring[i]);
             let (start, _) = self.ends(ring[(i + 1) % ring.len()]);
@@ -232,6 +274,14 @@ impl Shapes {
             return Err(format!("a ring of `{key}` doesn't close on itself"));
         }
         Ok(ring)
+    }
+
+    pub fn along(&self, (arc, forward): (u32, bool)) -> Vec<[f64; 2]> {
+        let mut run = self.points[self.arcs[arc as usize].clone()].to_vec();
+        if !forward {
+            run.reverse();
+        }
+        run
     }
 
     fn ends(&self, (arc, forward): (u32, bool)) -> (Option<[f64; 2]>, Option<[f64; 2]>) {
@@ -280,4 +330,41 @@ fn kept(sha: &str) -> Option<Arc<Shapes>> {
 
 pub fn read(sha: &str) -> Result<Arc<Shapes>, String> {
     kept(sha).ok_or_else(|| "its host hasn't loaded them".to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ROADS: &[u8] = include_bytes!("../../../packages/jobs/import/fixtures/geo/roads.shapes");
+
+    #[test]
+    fn a_file_the_importer_wrote_gives_its_lines_each_way_with_their_columns() {
+        let shapes = Shapes::decode(ROADS).expect("the importer's own file");
+        let drawn: Vec<(&str, Vec<Vec<[f64; 2]>>)> = (shapes.lines.iter())
+            .map(|l| {
+                let parts = l.arcs.iter().map(|a| shapes.along(*a)).collect();
+                (l.key.as_str(), parts)
+            })
+            .collect();
+        let bend = vec![[0.0, 0.0], [1.0, 1.0], [2.0, 1.0]];
+        let parted = [[[2.0, 1.0], [3.0, 0.0]], [[2.0, 1.0], [2.0, 2.0]]];
+        assert_eq!(
+            drawn,
+            [
+                ("R1", vec![bend.clone()]),
+                ("R2", parted.map(|p| p.to_vec()).to_vec())
+            ]
+        );
+        let (arc, forward) = shapes.lines[0].arcs[0];
+        let back: Vec<[f64; 2]> = bend.into_iter().rev().collect();
+        assert_eq!(shapes.along((arc, !forward)), back);
+        let column = |name: &str| {
+            let held = shapes.line_columns.iter().find(|c| c.0 == name);
+            held.map(|c| c.1.clone())
+        };
+        let codes = ["R1", "R2"].map(str::to_string).to_vec();
+        assert_eq!(column("code"), Some(Cells::Texts(codes)));
+        assert_eq!(column("lanes"), Some(Cells::Numbers(vec![2.0, 1.0])));
+    }
 }

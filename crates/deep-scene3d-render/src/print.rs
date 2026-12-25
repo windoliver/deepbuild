@@ -393,6 +393,10 @@ impl Printer {
             .clone()
     }
 
+    pub(crate) fn rest(&mut self) {
+        self.kept = None;
+    }
+
     /// Records the pass from `source` (the frame as the output encoded it) into `target` of
     /// `format`, and into `linear` when given.
     #[allow(clippy::too_many_arguments)]

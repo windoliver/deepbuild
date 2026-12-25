@@ -24,13 +24,14 @@ import { PIXEL, spritesHold } from './sprites/check.mjs';
 import { onsetsHold } from './midi/check.mjs';
 import { toolpathOutputs } from './gcode/check.mjs';
 import { GEO_CHECKS, geoCheck } from './geo/checks.mjs';
+import { LAYOUT, readSparse } from './vdb/sparse.mjs';
 
 const TOOL = 'lottie-import@1.0.0';
 const URDF_TOOL = 'urdf-import@1.3.0';
 const TABLE_TOOL = 'table-import@1.0.0';
 const TILEMAP_TOOL = 'tilemap-import@1.2.0';
 const NRRD_TOOL = 'nrrd-import@1.0.0';
-const VDB_TOOL = 'vdb-convert@1.0.0';
+const VDB_TOOL = 'vdb-convert@1.1.0';
 const SCENE_TOOL = 'scene-import@1.0.0';
 const MOLECULE_TOOL = 'molecule-import@1.0.0';
 const PALETTE_TOOL = 'palette-import@1.0.0';
@@ -40,6 +41,7 @@ const GCODE_TOOL = 'gcode-import@1.0.0';
 const GEO_TOOL = 'geo-import@1.3.0';
 const GEOTIFF_TOOL = 'geotiff-import@1.2.0';
 const GEOGRID_TOOL = 'geogrid-import@1.0.0';
+const CONTOUR_TOOL = 'contour-build@1.0.0';
 
 const TABLE_FIELDS = {
   member: { type: 'string', minLength: 1 },
@@ -70,7 +72,7 @@ const TILEMAP_FIELDS = {
   images: { 'x-opaque': 'each image source the map names: a list in input order, or an object of each source to its SHA-256' },
 };
 const LOOK = { type: 'string', pattern: '^(generated|[a-z0-9][a-z0-9_-]*@[0-9]+)$', default: 'generated' };
-const VDB_FIELDS = { grid: { type: 'string', minLength: 1 } };
+const VDB_FIELDS = { grid: { type: 'string', minLength: 1 }, layout: { enum: [LAYOUT] }, max_bytes: TABLE_FIELDS.max_bytes };
 const SHA = { type: 'string', pattern: '^[0-9a-f]{64}$' };
 const PALETTE_FIELDS = { file: { enum: ['.gpl', '.hex', '.pal', '.act', '.png'] }, sprite: SHA };
 const YEAR = { type: 'number' };
@@ -101,13 +103,13 @@ const MIDI_FIELDS = {
 };
 const SCENE_FIELDS = { variants: { type: 'object', propertyNames: { pattern: '^.+$' }, additionalProperties: { type: 'string', minLength: 1 } } };
 const MOLECULE_FIELDS = { scale: { type: 'number', exclusiveMinimum: 0 } };
-const PARAMS = { type: 'object', properties: { from: { enum: ['lottie', 'urdf', 'table', 'tilemap', 'nrrd', 'vdb', 'sprites', 'midi', 'palette', 'gcode', 'scene', 'molecule', 'geojson', 'topojson', 'geotiff'], default: 'lottie' }, look: LOOK, ...GEO_FIELDS, ...GEOTIFF_FIELDS, ...TABLE_FIELDS, ...TILEMAP_FIELDS, ...VDB_FIELDS, ...SPRITES_FIELDS, ...MIDI_FIELDS, ...SCENE_FIELDS, ...MOLECULE_FIELDS, ...PALETTE_FIELDS, file: { type: 'string', pattern: '^(\\.(gpl|hex|pal|act|png)|[0-9a-f]{64})$' }, layers: { oneOf: [LAYER_NAMES, LAYERS_MERGED] }, role: GEOGRID_FIELDS.role, unit: GEOGRID_FIELDS.unit, grid: { 'x-opaque': 'a VDB grid\'s name, or where a data grid lands, {origin: [x, y], cell, size: [columns, rows]}; the tool refuses a wrong one by name' } }, additionalProperties: false };
+const PARAMS = { type: 'object', properties: { from: { enum: ['lottie', 'urdf', 'table', 'tilemap', 'nrrd', 'vdb', 'sprites', 'midi', 'palette', 'gcode', 'scene', 'molecule', 'geojson', 'topojson', 'geotiff', LAYOUT], default: 'lottie' }, look: LOOK, ...GEO_FIELDS, ...GEOTIFF_FIELDS, ...TABLE_FIELDS, ...TILEMAP_FIELDS, ...VDB_FIELDS, ...SPRITES_FIELDS, ...MIDI_FIELDS, ...SCENE_FIELDS, ...MOLECULE_FIELDS, ...PALETTE_FIELDS, file: { type: 'string', pattern: '^(\\.(gpl|hex|pal|act|png)|[0-9a-f]{64})$' }, layers: { oneOf: [LAYER_NAMES, LAYERS_MERGED] }, role: GEOGRID_FIELDS.role, unit: GEOGRID_FIELDS.unit, grid: { 'x-opaque': 'a VDB grid\'s name, or where a data grid lands, {origin: [x, y], cell, size: [columns, rows]}; the tool refuses a wrong one by name' } }, additionalProperties: false };
 const LOTTIE_PARAMS = { ...PARAMS, properties: { from: { enum: ['lottie'], default: 'lottie' }, look: LOOK } };
 const URDF_PARAMS = { ...PARAMS, properties: { from: { enum: ['urdf'] }, look: { enum: ['generated'], default: 'generated' } }, required: ['from'] };
 const TABLE_PARAMS = { ...PARAMS, properties: { from: { enum: ['table'] }, look: { enum: ['generated'], default: 'generated' }, ...TABLE_FIELDS }, required: ['from', 'columns'] };
 const TILEMAP_PARAMS = { ...PARAMS, properties: { from: { enum: ['tilemap'] }, look: { enum: ['generated'], default: 'generated' }, ...TILEMAP_FIELDS }, required: ['from'] };
 const NRRD_PARAMS = { ...PARAMS, properties: { from: { enum: ['nrrd'] }, look: { enum: ['generated'], default: 'generated' } }, required: ['from'] };
-const VDB_PARAMS = { ...PARAMS, properties: { from: { enum: ['vdb'] }, look: { enum: ['generated'], default: 'generated' }, ...VDB_FIELDS }, required: ['from'] };
+const VDB_PARAMS = { ...PARAMS, properties: { from: { enum: ['vdb', LAYOUT] }, look: { enum: ['generated'], default: 'generated' }, ...VDB_FIELDS }, required: ['from'] };
 const SCENE_PARAMS = { ...PARAMS, properties: { from: { enum: ['scene'] }, look: { enum: ['generated'], default: 'generated' }, ...SCENE_FIELDS }, required: ['from'] };
 const MOLECULE_PARAMS = { ...PARAMS, properties: { from: { enum: ['molecule'] }, look: { enum: ['generated'], default: 'generated' }, ...MOLECULE_FIELDS }, required: ['from'] };
 const PALETTE_PARAMS = { ...PARAMS, properties: { from: { enum: ['palette'] }, look: { enum: ['generated'], default: 'generated' }, ...PALETTE_FIELDS }, required: ['from'] };
@@ -117,6 +119,17 @@ const GCODE_PARAMS = { ...PARAMS, properties: { from: { enum: ['gcode'] }, look:
 const GEO_PARAMS = { ...PARAMS, properties: { from: { enum: ['geojson', 'topojson'] }, look: { enum: ['generated'], default: 'generated' }, ...GEO_FIELDS }, required: ['from', 'files', 'key'] };
 const GEOTIFF_PARAMS = { ...PARAMS, properties: { from: { enum: ['geotiff'] }, look: { enum: ['generated'], default: 'generated' }, ...GEOTIFF_FIELDS }, required: ['from', 'file', 'projection', 'plate'] };
 const GEOGRID_PARAMS = { ...PARAMS, properties: { from: { enum: ['geotiff'] }, look: { enum: ['generated'], default: 'generated' }, ...GEOGRID_FIELDS }, required: ['from', 'role', 'file', 'unit'] };
+const CONTOUR_PARAMS = {
+  type: 'object',
+  properties: {
+    heights: SHA,
+    interval: { oneOf: [{ type: 'number', exclusiveMinimum: 0 }, { enum: ['auto'] }] },
+    index: { type: 'integer', minimum: 1, maximum: 255, default: 5 },
+    smooth: { 'x-opaque': 'none, or {sigma: m} above 0; the tool refuses any other', default: 'none' },
+  },
+  required: ['heights', 'interval'],
+  additionalProperties: false,
+};
 const INPUTS = { file: { media: 'application/octet-stream' }, look: { media: 'application/json', many: true }, tileset: { media: 'image/png', many: true }, image: { media: 'image/png', many: true }, palette: { media: 'application/json', many: true }, period: { media: 'application/octet-stream', many: true }, document: { media: 'application/json', many: true } };
 const OUTPUTS = ['document', 'report', 'look'];
 const TABLE_OUTPUTS = ['table', 'report'];
@@ -179,6 +192,9 @@ const cellsFixture = (file: string, images: string[], expect: string[], layers?:
 const grid = (name: string, file: string, params: Record<string, string>) => ({
   name, params, inputs: { file: base64(file) }, expect: { report: read(`${name}.report.json`) },
 });
+const sparse = (name: string, file: string, params: Record<string, string>) => ({
+  name, params, inputs: { file: base64(file) }, expect: { grid: base64('ball.vol'), report: read(`${name}.report.json`) },
+});
 const scene = (file: string, params: Record<string, unknown> = {}) => {
   const stem = file.slice(0, file.indexOf('.'));
   return { name: `scene/${file}`, params: { from: 'scene', ...params }, inputs: { file: base64(`scene/${file}`) }, expect: { mesh: base64(`scene/${stem}.glb`), report: read(`scene/${stem}.report.json`) } };
@@ -222,6 +238,10 @@ const COUNTY = {
   columns: { GEO_ID: { from: 'GEO_ID', dtype: 'str', unit: 'text' }, NAME: { from: 'NAME', dtype: 'str', unit: 'text' }, POP: { from: 'POP', dtype: 'i64', unit: 'people', missing: ['(D)'] } },
   key: 'GEO_ID', where: [{ column: 'GEO_ID', prefix: '0500000US' }],
 };
+const contour = (name: string, params: Record<string, unknown>) => ({
+  name: `geo/${name}`, params: { heights: sha('geo/cone.tif'), index: 5, ...params }, inputs: { heights: [base64('geo/cone.tif')] },
+  expect: { shapes: base64(`geo/${name}.shapes`), report: read(`geo/${name}.report.json`) },
+});
 const FIXTURES = [
   fixture('loader', 'loader.json', { from: 'lottie', look: 'generated' }), fixture('loader-clean', 'loader.json', { from: 'lottie', look: 'clean@1' }),
   robot('arm'), robot('axes'), robot('gripper'),
@@ -236,6 +256,7 @@ const FIXTURES = [
   cellsFixture('hex-pointy.tmx', ['hex60.png'], ['report', 'table']), cellsFixture('tall-iso.tmx', ['wall.png'], ['fragment', 'report']),
   cellsFixture('flame.tmx', ['tiles.png'], ['report', 'fragment']),
   grid('scan-u16', 'scan-u16.nrrd', { from: 'nrrd' }), grid('ball', 'ball.vdb', { from: 'vdb', grid: 'density' }),
+  sparse('ball-sparse', 'ball.vdb', { from: 'vdb', layout: LAYOUT }), sparse('ball-vol', 'ball.vol', { from: LAYOUT }),
   scene('chairs.usda'), scene('clip.usdc'), scene('room.usdz', { variants: { color: 'blue' } }), scene('arm.usda'),
   molecule('water.xyz'), molecule('benzene.sdf'), molecule('alanine.pdb'),
   palette('.gpl', 'four-gpl'), palette('.hex'), palette('.pal'), palette('.act'), palette('.png'),
@@ -295,12 +316,13 @@ export default async function (deep: any): Promise<void> {
   await deep.registerCheck('import.toolpath', async (spec: Spec) => (spec?.job?.params?.from !== 'gcode' ? result('import.toolpath') : result('import.toolpath', toolpathOutputs(spec.outputs))));
   await deep.registerCheck('import.scene', async (spec: Spec) => (spec?.job?.params?.from !== 'scene' ? result('import.scene') : result('import.scene', await sceneOutputs(jobFile(spec), spec.outputs ?? {}, spec.job.params))));
   await deep.registerCheck('import.molecule', async (spec: Spec) => (spec?.job?.params?.from !== 'molecule' ? result('import.molecule') : result('import.molecule', moleculeOutputs(jobFile(spec), spec.outputs ?? {}, spec.job.params))));
+  await deep.registerCheck('import.volume', async (spec: Spec) => (![spec?.job?.params?.from, spec?.job?.params?.layout].includes(LAYOUT) ? result('import.volume') : result('import.volume', held(() => { readSparse(Buffer.from(String(spec.outputs?.grid ?? ''), 'base64')); return undefined; }))));
   for (const name of GEO_CHECKS) await deep.registerCheck(name, geoCheck(name));
   await deep.registerJob('import', {
     schema: { params: PARAMS, inputs: INPUTS },
     outputs: { ...Object.fromEntries(OUTPUTS.map((o) => [o, { media: 'application/json' }])), table: { media: 'text/csv' }, tables: { media: 'application/json' }, atlas: { media: 'image/png' }, fragment: { media: 'application/json' }, objects: { media: 'text/csv' }, grid: { media: 'application/octet-stream' }, 'frame.*': { media: 'image/png' }, clips: { media: 'application/json' }, plays: { media: 'application/json' }, slices: { media: 'text/csv' }, anchors: { media: 'application/json' }, ground: { media: 'application/json' }, markers: { media: 'application/json' }, dropped: { media: 'application/json' }, palette: { media: 'application/json' }, record: { media: 'application/json' }, mesh: { media: 'model/gltf-binary' }, atoms: { media: 'text/csv' }, bonds: { media: 'text/csv' }, shapes: { media: 'application/octet-stream' }, heightmap: { media: 'image/png' } },
     key: ['tool', 'params', 'inputs'],
-    output_checks: ['import.document', 'import.colors_mapped', 'import.no_expression', 'import.table', 'import.tilemap', 'import.sprites', 'import.midi', 'import.palette', 'import.toolpath', 'import.scene', 'import.molecule'],
+    output_checks: ['import.document', 'import.colors_mapped', 'import.no_expression', 'import.table', 'import.tilemap', 'import.sprites', 'import.midi', 'import.palette', 'import.toolpath', 'import.scene', 'import.molecule', 'import.volume'],
     qualification: { fixtures: FIXTURES },
   });
   await deep.registerJobTool('import', {
@@ -394,6 +416,19 @@ export default async function (deep: any): Promise<void> {
     run: { dir: 'geo', entry: 'geo.mjs' },
     qualification: { same_bytes: true },
     outputs: GEO_OUTPUTS,
+  });
+  await deep.registerJob('contour.build', {
+    schema: { params: CONTOUR_PARAMS, inputs: { heights: { media: 'image/tiff', many: true } } },
+    outputs: { shapes: { media: 'application/octet-stream' }, report: { media: 'application/json' } },
+    key: ['tool', 'params', 'inputs'],
+    output_checks: [],
+    qualification: { fixtures: [contour('cone-contours', { interval: 'auto', smooth: 'none' }), contour('cone-contours-smooth', { interval: 250, smooth: { sigma: 20_000 } })] },
+  });
+  await deep.registerJobTool('contour.build', {
+    tool: CONTOUR_TOOL,
+    params: CONTOUR_PARAMS,
+    run: { dir: 'geo', entry: 'contour.mjs' },
+    qualification: { same_bytes: true },
   });
   await deep.registerJobTool('import', {
     tool: GEOTIFF_TOOL,

@@ -2,12 +2,12 @@
   "wasm_bindgen": "0.2.129",
   "set": "game2d",
   "files": {
-    "player.js": "95d13822105b326cef0b8b3b9464a4bfb652f782b30613e55a4015923a6279d6",
-    "player_bg.wasm": "3930cf5836d906d2cb47bc306793ea1e6194796fbbd037c17b295bda091fea9a"
+    "player.js": "b32f6ca5603088aac9469e6bdb5ca454bcb02280d668aa545d5535cfd639902d",
+    "player_bg.wasm": "0121f787de1683bcfd58830e856157548be52667cb9b92441666529045de2072"
   },
   "core_version": "0.0.0",
-  "set_digest": "16baa883d10bb0ba1e22ac442ba40ee5b6e1031c495327db69396f580b9f29a4",
-  "runtime_digest": "55a08e379813e20db62f16d37c4933a12fc05ae142e7a3aca651b80c8cc023bc",
+  "set_digest": "dcb894e7de0b2e9b75dcd18db960688c4e78056944a70fd7c006c045212f8afe",
+  "runtime_digest": "e3bc3ce496fd199a58e1ae4391452032553e037f1c1b1852b7438026c8677205",
   "modules": [
     "data",
     "geo",

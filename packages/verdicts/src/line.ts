@@ -2,7 +2,7 @@
 // narrowest chat it goes to, in this order: what wasn't verified, if anything; the outcome and its count; the one
 // cause, with file and line; a taste call answered where none of its pictures was drawn (#3234); the call that spent a
 // held-out variant (#3229); the tests its checks ran (#669); the next step's owner; the receipt. A line that would
-// pass the width shortens the cause first; "not verified", the outcome with its count and the tests run are never dropped.
+// pass the width drops the receipt, then shortens the cause; "not verified", the outcome with its count and the tests run are never dropped.
 import type { Outcome, Result } from './types.js';
 
 /** The narrowest chat: 80 columns in a terminal. */
@@ -11,8 +11,6 @@ export const LINE_WIDTH = 80;
 const DOT = ' · ';
 /** The most send-backs a claim gets before it stalls (design: Stalled claims). */
 export const ROUNDS = 3;
-/** The cause keeps at least this many characters before any later part gives way. */
-const CAUSE_FLOOR = 12;
 /** What joins the outcome to its cause, and what ends a cut cause. */
 const CAUSE_SEP = ': ';
 const ELLIPSIS = '…';
@@ -58,7 +56,7 @@ const columns = (s: string): number => [...s].length;
 
 /** The next step's owner for a verdict. */
 function ownerOf(outcome: Outcome | null): Owner {
-  return outcome === 'FAIL' || outcome === 'INVALID' ? 'agent' : outcome === 'PASS' || outcome === 'BLOCKED' ? 'you' : 'DeepBuild';
+  return outcome === 'FAIL' ? 'agent' : outcome === 'PASS' || outcome === 'BLOCKED' || outcome === 'INVALID' ? 'you' : 'DeepBuild';
 }
 /** "about 4 min", or "about 30 s" under a minute. */
 function about(seconds: number): string {
@@ -83,7 +81,7 @@ function parts(s: LineState): Parts {
       if (longest >= 0) running.push(about(longest));
     }
   } else if (s.outcome === 'FAIL' && !s.watch?.unsent) outcome = `sent back ${Math.max(1, s.round ?? 1)}/${ROUNDS}`;
-  else outcome = `${s.outcome} ${count}`;
+  else outcome = total ? `${s.outcome} ${count}` : s.outcome;
   if (s.queued?.length) {
     running.push(`${s.queued.length} check${s.queued.length === 1 ? '' : 's'} queued`);
     const longest = Math.max(...s.queued.map((q) => q.about_s ?? -1));
@@ -93,8 +91,9 @@ function parts(s: LineState): Parts {
   let cause = '';
   let points = '';
   if (s.outcome === 'FAIL' || s.outcome === 'BLOCKED') {
-    const failing = s.requirements.find((r) => r.outcome === s.outcome && r.smallest) ?? s.requirements.find((r) => r.outcome === s.outcome) ?? s.cause;
-    cause = failing?.smallest ?? '';
+    const own = s.requirements.filter((r) => r.outcome === s.outcome);
+    const failing = own.find((r) => r.smallest) ?? (s.outcome === 'BLOCKED' ? s.cause : undefined) ?? own[0] ?? s.cause;
+    cause = failing?.smallest?.replace(/^\(run\): /, '') ?? '';
     points = failing?.points_to ?? '';
   }
   const tests = s.tests ? `${s.tests} test${s.tests === 1 ? '' : 's'}` : '';
@@ -104,9 +103,9 @@ function parts(s: LineState): Parts {
 }
 
 /**
- * The line for a record state, within `width` columns. Over the width, the cause is cut from its end first, marked
- * `…`, down to a floor; then the receipt, the rest of the cause, where it points and the owner give way, in that
- * order; what wasn't verified and the outcome with its count never do.
+ * The line for a record state, within `width` columns. Over the width, the receipt gives way first, then the cause,
+ * cut from its end and marked `…`, then where it points and the owner; what wasn't verified and the outcome with its
+ * count never do.
  */
 export function verdictLine(s: LineState, width = LINE_WIDTH): string {
   const p = parts(s);
@@ -116,11 +115,11 @@ export function verdictLine(s: LineState, width = LINE_WIDTH): string {
   let line = join(p.cause, all);
   if (columns(line) <= width) return line;
   // How many columns the cause may take with the given parts kept, and the line with it cut to that.
-  const cut = (keep: typeof all, floor: number): string | undefined => {
+  const cut = (keep: typeof all): string | undefined => {
     const whole = join(p.cause, keep);
     if (columns(whole) <= width) return whole;
     const room = width - columns(join('', keep)) - CAUSE_SEP.length - ELLIPSIS.length;
-    if (room < floor) return undefined;
+    if (room < 1) return undefined;
     const kept = [...p.cause].slice(0, room).join('').trimEnd();
     return join(`${kept}${ELLIPSIS}`, keep);
   };
@@ -131,6 +130,5 @@ export function verdictLine(s: LineState, width = LINE_WIDTH): string {
     }
     return line;
   }
-  return cut(all, CAUSE_FLOOR) ?? cut({ ...all, receipt: false }, 1)
-    ?? cut({ points: false, owner: true, receipt: false }, 1) ?? cut({ points: false, owner: false, receipt: false }, 1) ?? join('', { points: false, owner: false, receipt: false });
+  return cut({ ...all, receipt: false }) ?? cut({ points: false, owner: true, receipt: false }) ?? cut({ points: false, owner: false, receipt: false }) ?? join('', { points: false, owner: false, receipt: false });
 }

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: ac10-taste.test.ts builds deep-gpu through scripts/lease and draws on the machine's Metal device, and writes its pictures into docs/evidence/2758/" }

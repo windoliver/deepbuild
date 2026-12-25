@@ -1,8 +1,5 @@
-//! Issue #1434: the shipped operators the app's chrome effects run, as Metal source that naga
-//! writes from the same checked WGSL the GPU layer runs, so chrome carries no shader text of its
-//! own. Each graph is a full-screen pass under the binding contract GPUI's chrome renderer binds:
-//! the frame at buffer 0, the operator's inputs at buffer 1, the core's one sampler at sampler 0
-//! and its texture inputs, in the checked order, at textures 0... An effect's params lay out its
+//! Issue #1434: the shipped operators the app's chrome effects run, in the same checked WGSL the
+//! GPU layer runs, so chrome carries no shader text of its own. An effect's params lay out its
 //! runs: which graph each pass runs, with which inputs, reading the backdrop or an earlier run.
 
 use std::collections::BTreeMap;
@@ -14,18 +11,14 @@ use deep_canvas_effects::lit;
 use deep_canvas_effects::shipped::{frost, FROST_TAPS};
 use serde_json::{json, Value};
 
-use crate::compile::{compile, validate};
+use crate::compile::compile;
 
-/// One graph of a chrome operator, written as Metal source.
 #[derive(Clone, Debug)]
 pub struct Graph {
     /// The shipped graph's id.
     pub label: String,
     pub checked: Checked,
     pub wgsl: String,
-    pub msl: String,
-    pub vertex: String,
-    pub fragment: String,
 }
 
 /// What a run's texture binding reads.
@@ -54,7 +47,7 @@ pub struct Operator {
 /// The shipped operators a chrome effect may name beside chrome-fx@1's (#1436), whose names are the pack's.
 pub const OPERATORS: &[&str] = &["frost@1"];
 
-/// A chrome operator, compiled and written as Metal source; `None` for a name that isn't one.
+/// A chrome operator, compiled; `None` for a name that isn't one.
 pub fn operator(name: &str) -> Option<Result<Operator, String>> {
     if let Some(name) = lit::NAMES.iter().find(|n| **n == name) {
         return lit::graph(name).map(|g| {
@@ -196,69 +189,10 @@ fn pack_operator(name: &str) -> Result<chrome_fx::Operator, String> {
 
 fn graph(graph: &Value) -> Result<Graph, String> {
     let compiled = compile(graph).map_err(|issues| format!("{issues:?}"))?;
-    let module = validate(&compiled.wgsl)?;
-    let info = naga::valid::Validator::new(
-        naga::valid::ValidationFlags::all(),
-        naga::valid::Capabilities::empty(),
-    )
-    .validate(&module)
-    .map_err(|e| e.emit_to_string(&compiled.wgsl))?;
-    let wgsl = compiled.wgsl;
-    let checked = compiled.checked;
-    let bind = |buffer: Option<u8>, texture: Option<u8>, sampler: Option<u8>| {
-        naga::back::msl::BindTarget {
-            buffer,
-            texture,
-            sampler: sampler.map(naga::back::msl::BindSamplerTarget::Resource),
-            ..Default::default()
-        }
-    };
-    let binding = |group, binding| naga::ResourceBinding { group, binding };
-    let mut resources = naga::back::msl::EntryPointResources::default();
-    resources
-        .resources
-        .insert(binding(0, 0), bind(Some(0), None, None));
-    resources
-        .resources
-        .insert(binding(1, 0), bind(Some(1), None, None));
-    resources
-        .resources
-        .insert(binding(1, 1), bind(None, None, Some(0)));
-    for slot in 0..checked.textures.len() {
-        let target = bind(None, Some(slot as u8), None);
-        resources
-            .resources
-            .insert(binding(1, 2 + slot as u32), target);
-    }
-    let mut map = naga::back::msl::EntryPointResourceMap::default();
-    map.insert("fs".into(), resources);
-    map.insert("vs".into(), naga::back::msl::EntryPointResources::default());
-    let options = naga::back::msl::Options {
-        lang_version: (2, 4),
-        per_entry_point_map: map,
-        fake_missing_bindings: false,
-        ..Default::default()
-    };
-    let pipeline = naga::back::msl::PipelineOptions::default();
-    let (msl, translation) = naga::back::msl::write_string(&module, &info, &options, &pipeline)
-        .map_err(|e| format!("naga's Metal writer: {e}"))?;
-    let name = |stage: naga::ShaderStage| -> Result<String, String> {
-        let index = module
-            .entry_points
-            .iter()
-            .position(|e| e.stage == stage)
-            .ok_or("no entry point")?;
-        translation.entry_point_names[index]
-            .clone()
-            .map_err(|e| format!("{e:?}"))
-    };
     Ok(Graph {
-        label: checked.op.id.clone(),
-        vertex: name(naga::ShaderStage::Vertex)?,
-        fragment: name(naga::ShaderStage::Fragment)?,
-        wgsl,
-        msl,
-        checked,
+        label: compiled.checked.op.id.clone(),
+        wgsl: compiled.wgsl,
+        checked: compiled.checked,
     })
 }
 

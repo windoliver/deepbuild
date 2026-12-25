@@ -11,10 +11,16 @@ use deep_gpu::device::Device;
 
 use crate::{op, pipeline, target, texture2d, Renderer};
 
+pub(crate) mod denoise;
+pub(crate) mod light;
+pub(crate) mod probes;
+
 pub const PASS: &str = "scene3d.rays";
 pub const SLOTS: usize = 4;
+// wide-target: one channel holds the picked light's index plus half its visibility; a half float steps by 0.5
+// from light 512 on, so the visibility rounds to all or none, and by 1 from light 1,024 on, so it is lost
 pub const SHADOWS: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Float;
-pub const PLANTED: [&str; 12] = [
+pub const PLANTED: [&str; 18] = [
     "candidate_ignores_discard",
     "candidate_applied_twice",
     "keeps_zero_scale_instance",
@@ -27,14 +33,21 @@ pub const PLANTED: [&str; 12] = [
     "uniform_light_pick",
     "reuse_previous_frame_samples",
     "unstable_split_order",
+    "hit_shader_drops_film",
+    "reflection_fresnel_untinted",
+    "reflections_past_max_roughness",
+    "probe_trace_key_omits_lights",
+    "render_back_runs_edge_filter",
+    "render_back_reads_indirect_history",
 ];
-const SHADER: &str = include_str!("rays.wgsl");
+const SHADER: &str = concat!(include_str!("rays.wgsl"), include_str!("tree_node.wgsl"));
 const CASTS: u32 = 1;
 const SEEN: u32 = 0x80;
 const SETS: u32 = 6;
 const COLORED: u32 = 1;
 const CUT: u32 = 2;
 const DISCARDS: u32 = 4;
+const COVERED: u32 = 8;
 const MOST_OPERATORS: usize = 8;
 const MULTIPLY: wgpu::BlendState = wgpu::BlendState {
     color: wgpu::BlendComponent {
@@ -45,17 +58,6 @@ const MULTIPLY: wgpu::BlendState = wgpu::BlendState {
     alpha: wgpu::BlendComponent::REPLACE,
 };
 const FLOATS: u64 = crate::mesh::FLOATS as u64;
-const VIEW: [&str; 9] = [
-    "camera",
-    "screen_uv",
-    "pixel",
-    "screen_size",
-    "depth",
-    "view_z",
-    "object_id",
-    "normal_target",
-    "backdrop",
-];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Planted {
@@ -71,6 +73,12 @@ pub struct Planted {
     pub uniform_pick: bool,
     pub previous_frame: bool,
     pub unstable_tree: bool,
+    pub drops_film: bool,
+    pub untinted: bool,
+    pub past_max_roughness: bool,
+    pub key_omits_lights: bool,
+    pub filters_render_back: bool,
+    pub history_in_render_back: bool,
 }
 
 impl Planted {
@@ -88,6 +96,12 @@ impl Planted {
             uniform_pick: name == PLANTED[9],
             previous_frame: name == PLANTED[10],
             unstable_tree: name == PLANTED[11],
+            drops_film: name == PLANTED[12],
+            untinted: name == PLANTED[13],
+            past_max_roughness: name == PLANTED[14],
+            key_omits_lights: name == PLANTED[15],
+            filters_render_back: name == PLANTED[16],
+            history_in_render_back: name == PLANTED[17],
         }
     }
 }
@@ -217,6 +231,7 @@ pub struct Rays {
     pub(crate) ao: Option<(u32, f64, f64)>,
     pub(crate) refits: Vec<crate::skins::Row>,
     pub(crate) frame: Option<Frame>,
+    pub(crate) lit: light::Lit,
     pub(crate) tree_lights: Vec<(usize, crate::fill::Record)>,
     pub(crate) tree_nodes: Vec<crate::tree::Node>,
     pub(crate) tree_left_out: Vec<String>,
@@ -245,6 +260,7 @@ impl Default for Rays {
             ao: None,
             refits: Vec::new(),
             frame: None,
+            lit: light::Lit::default(),
             tree_lights: Vec::new(),
             tree_nodes: Vec::new(),
             tree_left_out: Vec::new(),
@@ -362,7 +378,7 @@ fn candidate(o: &SolidOp) -> Candidate {
             continue;
         };
         let word = step.op.split('@').next().unwrap_or("");
-        if VIEW.contains(&word) {
+        if check::VIEW.contains(&word) {
             return Candidate::Keeps("discard_if_reads_view");
         }
         if check::implicit_derivative(step) {
@@ -389,33 +405,9 @@ fn candidate(o: &SolidOp) -> Candidate {
     Candidate::Discards(emit::material(&reduced, emit::Options::default(), [9, 3]))
 }
 
-fn declared(text: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    for line in text.lines().filter(|l| !l.starts_with([' ', '\t', '}'])) {
-        let line = line
-            .rsplit_once(") var")
-            .map_or(line.to_string(), |(_, r)| format!("var{r}"));
-        let rest = ["struct ", "fn ", "const ", "alias ", "var"]
-            .iter()
-            .find_map(|k| line.strip_prefix(k));
-        let Some(rest) = rest else { continue };
-        let rest = rest
-            .split_once('>')
-            .filter(|_| rest.starts_with('<'))
-            .map_or(rest, |(_, r)| r);
-        let name: String = (rest.trim_start().chars())
-            .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
-            .collect();
-        if !name.is_empty() {
-            out.push(name);
-        }
-    }
-    out
-}
-
 fn discards(text: &str, slot: usize) -> String {
     let prefix = format!("r{slot}_");
-    let names: Vec<(String, String)> = (declared(text).into_iter())
+    let names: Vec<(String, String)> = (emit::declared(text).into_iter())
         .map(|n| (n.clone(), format!("{prefix}{n}")))
         .collect();
     let map: Vec<(&str, &str)> = names
@@ -545,7 +537,7 @@ impl Rays {
         self.slots = 0;
         self.lights = [RayLight::default(); SLOTS];
         self.receipt.kept.clear();
-        if !self.on {
+        if !self.on || !scene.shadowing.rays.shadows {
             return chosen;
         }
         for (k, &(i, _)) in shaded.iter().enumerate() {
@@ -649,6 +641,7 @@ impl Renderer {
             }
             _ => None,
         };
+        self.plan_lit(scene);
     }
 
     pub(crate) fn prepare_rays(&mut self, device: &Device, scene: &Scene) {
@@ -657,7 +650,7 @@ impl Renderer {
             return;
         }
         let d = &device.device;
-        let solids: Vec<&Solid> = scene.layers.iter().flat_map(|l| &l.solids).collect();
+        let solids: Vec<&Solid> = scene.traced_solids().collect();
         let mut instances = Vec::with_capacity(solids.len());
         let mut packing = BTreeSet::new();
         self.rays.receipt.left_out.clear();
@@ -666,6 +659,9 @@ impl Renderer {
         self.rays.fresh.clear();
         self.rays.deforming.clear();
         self.rays.refits.clear();
+        self.rays.lit.records.clear();
+        let lit = self.rays.lit.on();
+        let mut seen = Vec::new();
         for s in &solids {
             let mask = solid_mask(s);
             let mask = if s.cast_only { mask & !SEEN } else { mask };
@@ -733,7 +729,18 @@ impl Renderer {
             let slot = self.rays.discarding.iter().position(|k| *k == key);
             if slot.is_some() {
                 flags |= DISCARDS;
+            }
+            if slot.is_some() || lit {
                 packing.insert(s.shape);
+            }
+            if lit {
+                let op = self.op_at_hit(s);
+                if self.covered_at_hit(s, op) {
+                    flags |= COVERED;
+                }
+                seen.push((*s, op));
+                let lobe = self.lobe_slot(s).unwrap_or(0);
+                (self.rays.lit.records).push(crate::solid_record(s, 0, 0, true, false, lobe));
             }
             let m = &s.model;
             let [inv0, inv1, inv2] = inv.map(|r| r.map(|x| x as f32));
@@ -811,6 +818,8 @@ impl Renderer {
         }
         self.rays.instances = instances;
         self.compile_rays(device);
+        let hits = self.hit_rows(&seen, 0);
+        self.prepare_lit(device, hits);
         self.rays.frame = (self.ao.ray_views())
             .and_then(|(depth, normal, _, _)| self.rays_frame(device, depth, normal));
     }
@@ -999,7 +1008,7 @@ impl Renderer {
                     0
                 },
                 ao_rays,
-                if r.shadows { self.rays.slots } else { 0 },
+                self.rays.slots,
             ],
             planted: [
                 u32::from(self.planted.rays.ignores_discard),
@@ -1194,10 +1203,24 @@ impl Renderer {
                     })
                     .collect()
             };
+        let lit = self.lit_frame(
+            device,
+            [
+                wgpu::BindingResource::TextureView(depth),
+                wgpu::BindingResource::TextureView(normal),
+                uniform.as_entire_binding(),
+                tlas.as_binding(),
+                hits.as_entire_binding(),
+                packed.verts.as_entire_binding(),
+                packed.tris.as_entire_binding(),
+            ],
+        );
         Some(Frame {
             traces_ao: r.ao.is_some(),
             pipeline: built.pipeline.clone(),
             group,
+            lit,
+            lights: None,
             ops,
             tlas,
             blas,
@@ -1222,6 +1245,8 @@ pub struct Frame {
     traces_ao: bool,
     pipeline: wgpu::RenderPipeline,
     group: wgpu::BindGroup,
+    lit: Option<light::Frame>,
+    lights: Option<wgpu::BindGroup>,
     ops: Option<wgpu::BindGroup>,
     tlas: wgpu::Tlas,
     blas: Vec<Build>,
@@ -1234,6 +1259,15 @@ pub struct Frame {
 impl Frame {
     pub fn traces_ao(&self) -> bool {
         self.traces_ao
+    }
+
+    pub(crate) fn lit_by(mut self, lights: &wgpu::BindGroup) -> Frame {
+        self.lights = Some(lights.clone());
+        self
+    }
+
+    pub(crate) fn lit_pass(&self) -> Option<(&light::Frame, &wgpu::BindGroup)> {
+        self.lit.as_ref().zip(self.lights.as_ref())
     }
 
     pub fn record(

@@ -1,0 +1,23 @@
+INCONCLUSIVE: no test of this suite has run, at the base or anywhere. This file holds no failing test, because none was
+started: the job that wrote the suite was told not to request a build or test grant.
+
+Base commit 708434bda8 ("Merge pull request #6315 ..."), December 23, 2026.
+
+$ node node_modules/typescript/bin/tsc -p tests/acceptance/6000/tsconfig.json
+(no output, exit 0: the suite type-checks)
+
+What the base's source says each test would meet, read and not observed:
+
+AC1, AC2, AC3, AC4, AC5  No crate reads an item's `held`, and nothing found in the scene reader refuses an unknown item
+    field, so deep-gpu should draw the box as a plain item where its `at` stands in the world, under the ground in AC1,
+    AC2 and AC5, below the frame in AC3 and on the floor in AC4. A test then fails because the frame holds no pixel of
+    held_box or not the pixels it should. AC5's evaluated at.pos already follows the logic item there.
+AC1 to AC5, planted  `deep-gpu run --planted held_...` is no name the base knows: bad_input, "answered the run" fails.
+AC6  camera.framing measures every solid at its world place. The held box stands by the world's origin, 1.1 m under
+    the eye, so a share of 0 and a passed clearance could read right by accident; the planted test then fails, since
+    deep-show reads no scenario `planted` of that name and the check counts nothing. Nobody has seen either row.
+AC7, refusals  deep_show should refuse `held` on any item as unknown_field, so the 3D yard that must be presented isn't,
+    and ghost_cam raises no ref_unresolved. The 2D test may pass at the base: the field is refused there already.
+AC7, merge base  The byte comparison is the base against itself. The held box at the wall, drawn where the base puts it,
+    decides that test's control. The draw rows hold no `held_clear` and no held pass, so the second test fails.
+AC8  INCONCLUSIVE: docs/evidence/6000/scene.json doesn't exist.

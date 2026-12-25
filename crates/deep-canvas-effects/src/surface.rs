@@ -100,7 +100,8 @@ pub fn material_at(
     let op = match light::material_op(&probe, named).map_err(refused)? {
         None => None,
         Some((id, item)) => {
-            let read = module::operator_of(id, item).ok_or("the op is no operator item")?;
+            let item = deep_canvas_scene3d::gpu::grouped(item, named);
+            let read = module::operator_of(id, &item).ok_or("the op is no operator item")?;
             let c = check::read_and_check(&read).map_err(issues)?;
             Some((id, c))
         }

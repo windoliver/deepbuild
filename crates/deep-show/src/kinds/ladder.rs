@@ -19,6 +19,8 @@ pub const PARTS: [(&str, u64); 12] = [
     ("cells", 1979),
 ];
 pub const LEFT_OUT: [&str; 4] = ["graph", "vector", "record", "sheet"];
+pub const CROSS_MACHINE_ISSUE: &str = "#1090";
+pub const WEB_ISSUE: &str = "#172";
 pub const CROSS_MACHINE_ASK: &str = "cross_machine has not run for this example: run the linux/amd64 container lane (node scripts/lane-x86.mjs, #1983) on its golden and give corpus_run the tree, or lend the x86_64 second machine of #1090";
 pub const WEB_ASK: &str = "web has not run for this example: play its web player bundle (#172) in headless Chrome and give corpus_run its step hashes";
 

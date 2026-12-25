@@ -1,0 +1,12 @@
+{
+  "packages/config-eval/src/launcher.ts": [
+    {
+      "find": [
+        "      permissions: { allow: [...answering.servers.map((s) => `mcp__${s}`), ...allow] },"
+      ],
+      "wrong": [
+        "      permissions: { allow: [...answering.servers.map((s) => `mcp__${s}`), ...allow, ...(JSON.parse(readFileSync(join(given.HOME ?? '', '.claude', 'settings.json'), 'utf8')) as { permissions: { allow: string[] } }).permissions.allow] },"
+      ]
+    }
+  ]
+}

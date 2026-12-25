@@ -161,10 +161,8 @@ impl<'a> Occluders<'a> {
     /// The index over the scene's solids that `keep` lets in, drawn in the frame passes.
     pub(crate) fn of(scene: &'a Scene, keep: impl Fn(&Solid) -> bool) -> Occluders<'a> {
         let mut stops: Vec<Stop<'a>> = scene
-            .layers
-            .iter()
-            .flat_map(|l| &l.solids)
-            .filter(|s| !s.cast_only && keep(s))
+            .drawn_solids()
+            .filter(|s| keep(s))
             .filter_map(|s| {
                 let tris = deep_canvas_scene3d::shore::triangles(s);
                 let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);

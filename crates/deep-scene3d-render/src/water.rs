@@ -183,9 +183,9 @@ pub(crate) fn under(scene: &Scene, planted: Planted) -> Option<[[f32; 4]; 3]> {
 }
 
 /// #3034: under water, where a ray that meets nothing ends when the sky's pass draws no
-/// background (`sky`): the color deep water takes.
-pub(crate) fn far(scene: &Scene, sky: bool) -> Option<[f64; 3]> {
-    let under = scene.under.is_some() && !sky;
+/// background: the color deep water takes.
+pub(crate) fn far(scene: &Scene) -> Option<[f64; 3]> {
+    let under = scene.under.is_some() && !crate::left_out::shows_sky(scene);
     Some(deep(scene, scene.water.as_ref().filter(|_| under)?))
 }
 
@@ -697,6 +697,10 @@ impl Waterer {
         }
     }
 
+    pub fn free_targets(&mut self) {
+        (self.bed, self.samples, self.faces, self.parts, self.draws) = Default::default();
+    }
+
     /// This frame's draws: each water part of `scene` with its waves at t, reading the resolved
     /// `ids` and `depth` the job resolves again.
     #[allow(clippy::too_many_arguments)]
@@ -1054,7 +1058,7 @@ impl Waterer {
         let reach: f64 = water.waves.iter().chain(drawn).map(|w| w.amplitude).sum();
         let mut bounds = [[f64::INFINITY; 3], [f64::NEG_INFINITY; 3]];
         for solid in scene.layers.iter().flat_map(|l| &l.solids) {
-            if !water.parts.contains(&solid.id) {
+            if !water.parts.contains(&solid.id) || !scene.camera.draws(&solid.id) {
                 continue;
             }
             let (Shape::Built(hash), Some(mesh)) = (solid.shape, &solid.mesh) else {

@@ -477,6 +477,10 @@
         "deep-play": {
           "spec": "* path=../deep-play",
           "why": "Issue #5923: the replica's play steps a document's worlds beside its logic, its fires in and its occurrence rows out, through the driver the train job's copies step them with."
+        },
+        "deep-player": {
+          "spec": "* path=../deep-player",
+          "why": "Issue #4297: the frame a model bot is shown is drawn by the web player's own code, so it is the frame a player sees."
         }
       },
       "target.'cfg(target_os = \"macos\")'.dependencies": {
@@ -1936,6 +1940,10 @@
     },
     "crates/deep-gpu-layer/Cargo.toml": {
       "dependencies": {
+        "deep-canvas-loop": {
+          "spec": "* path=../deep-canvas-loop",
+          "why": "Issue #476: view3d's render_noise reads render.noise over the frames it captured, so a render-back's variance is read from the frames it drew."
+        },
         "deep-canvas-geo": {
           "spec": "* path=../deep-canvas-geo",
           "why": "Issue #898: the geo canvas module joins the GPU layer's build set, and the live view asks which zoom bucket a map's regions are simplified for."
@@ -2067,6 +2075,10 @@
         "deep-fonts": {
           "spec": "* path=../deep-fonts",
           "why": "Issue #4394: the font folder's reader, set before main for this crate's binaries."
+        },
+        "deep-threads": {
+          "spec": "* path=../deep-threads",
+          "why": "Issue #1394: the medium calls and the CPU reference split their samples over the host's pool, at DEEP_THREADS threads."
         },
         "deep-module-catalog": {
           "spec": "* path=../deep-module-catalog",
@@ -2817,6 +2829,10 @@
         "ring": {
           "spec": "^0.17",
           "why": "Issue #4374: the relay's own RFC 6455 handshake hashes its accept key with SHA-1 and a copy masks its frames from the system's random source, in place of tungstenite; already in the lockfile as rustls's one provider."
+        },
+        "quinn-proto": {
+          "spec": "^0.11.19",
+          "why": "Issue #5761: relay-datagram@1's QUIC (RFC 9000 and its datagrams, RFC 9221), as a state machine with no socket, thread or runtime, so the relay's one thread drives it; rustls with ring as its one provider. Seven crates new to the lockfile."
         }
       }
     },
@@ -3215,6 +3231,10 @@
         "deep-canvas-scene3d": {
           "spec": "* path=../deep-canvas-scene3d",
           "why": "Issue #5990: a race's line is a curve@1 sampled as the canvas samples it, for the course race.lib@1 reads."
+        },
+        "deep-canvas-geo": {
+          "spec": "* path=../deep-canvas-geo",
+          "why": "Issue #1269: roads@1's table is built from a geo.shapes@1 asset's lines, read by the geo module's own reader and placed by its projection."
         },
         "deep-canvas-marks": {
           "spec": "* path=../deep-canvas-marks",

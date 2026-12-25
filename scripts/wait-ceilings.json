@@ -54,7 +54,6 @@
   "tests/acceptance/1100/helpers.ts": 7,
   "tests/acceptance/1100/journey.test.ts": 2,
   "tests/acceptance/1106/helpers.ts": 6,
-  "tests/acceptance/1108/fake-claude.mjs": 2,
   "tests/acceptance/111/budgets.test.ts": 1,
   "tests/acceptance/1113/drain.test.mjs": 1,
   "tests/acceptance/1113/helpers.mjs": 1,

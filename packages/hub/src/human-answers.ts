@@ -14,6 +14,7 @@ import type { HubCanvas } from './hub-canvas.js';
 
 import { dropKept, syncRejected } from './memory.js';
 import { AskTasks } from './ask-tasks.js';
+import { proposalsScope } from './differences.js';
 import { opensOf } from './questions.js';
 import { typed } from './visible.js';
 import { type Reach } from './could-do.js';
@@ -117,7 +118,7 @@ export class HumanAnswers {
       const ids = JSON.stringify(batch.map((r) => r.ask.slice(4)));
       // The planted wrong program reads each ask on the page with a query of its own.
       if (this.options.settings.plant === 'query-per-row') for (const r of batch) await raw('SELECT id FROM asks WHERE id = ?', [r.ask.slice(4)]);
-      const texts = new Map(((await raw('SELECT id, question, options FROM asks WHERE id IN (SELECT value FROM json_each(?))', [ids])) as { id: string; question: string | null; options: string | null }[]).map((r) => [r.id, r]));
+      const texts = new Map(((await raw('SELECT id, question, options, answer FROM asks WHERE id IN (SELECT value FROM json_each(?))', [ids])) as { id: string; question: string | null; options: string | null; answer: string | null }[]).map((r) => [r.id, r]));
       // What each decision answered, for the asks it decided for you (#27).
       const decided = JSON.stringify(batch.flatMap((r) => (r.decision ? [r.decision.slice('decision:'.length)] : [])));
       const saved = new Map(((await raw('SELECT id, answer FROM decisions WHERE id IN (SELECT value FROM json_each(?))', [decided])) as { id: string; answer: string | null }[]).map((d) => [`decision:${d.id}`, d.answer === null ? null : JSON.parse(d.answer) as string]));
@@ -128,10 +129,13 @@ export class HumanAnswers {
         const text = texts.get(row.ask.slice(4));
         const url = this.options.settings.plant === 'link-from-agent-url' ? /https?:\/\/\S+/.exec(text?.question ?? '')?.[0] : undefined;
         const opens = row.kind === 'unblock' && text?.question ? opensOf(text.question, signInCommands()) : undefined;
+        const options = text?.options ? JSON.parse(text.options) as { id: string; label: string }[] : [];
+        const took = row.outcome === 'defaulted' && text?.answer ? JSON.parse(text.answer) as string : undefined;
         return {
           ask: {
-            ...row, ...(opens ? { opens } : {}), ...(url ? { link: url } : {}), question: text?.question ?? '', options: text?.options ? (JSON.parse(text.options) as { id: string }[]).map((o) => o.id) : [], plan: planOf.get(row.ask) ?? null,
+            ...row, ...(opens ? { opens } : {}), ...(url ? { link: url } : {}), question: text?.question ?? '', options: options.map((o) => o.id), plan: planOf.get(row.ask) ?? null,
             ...(row.outcome === 'decided_for_you' && row.decision ? { answer: saved.get(row.decision) ?? null } : {}),
+            ...(took === undefined ? {} : { answer: options.find((o) => o.id === took)?.label ?? took }),
           },
           rows: rowsOf.get(row.ask) ?? [],
         };
@@ -255,9 +259,12 @@ export class HumanAnswers {
       const named = (id: string): string => (context.role === 'cli' && !channel ? typed(id) : id);
       throw new Refused(refusal('enum', '/params/option', `${handle} has no option ${String(input.option)}; its options are ${ask.options.map((o) => named(o.id)).join(', ')}.`, input.option));
     }
+    const proposals = input.rows !== undefined || ask.options.some((o) => o.id === 'keep') ? await proposalsScope(this.options.services.raw, handle) : undefined;
+    if (input.rows !== undefined && (!proposals || channel)) throw new Refused(refusal('type', '/params/rows', `${handle} takes one answer for all of it: only a work run's proposals are answered by row, from deep inbox or the app.`, input.rows));
+    const rows = Array.isArray(input.rows) ? `row${input.rows.length === 1 ? '' : 's'} ${input.rows.join(', ')} of ` : '';
     // A channel's answer was checked by the channels (#65): a paired device's signature over the card it showed, or an account link.
     if (!channel) {
-      await this.options.control().trusted('ask.answer', params, context, `answer “${ask.question.slice(0, 120)}” with ${chosen ? `“${chosen.label.slice(0, 80)}”` : 'your words'}`, handle, await this.revisionOf(handle, ask));
+      await this.options.control().trusted('ask.answer', params, context, `answer ${rows}“${ask.question.slice(0, 120)}” with ${chosen ? `“${chosen.label.slice(0, 80)}”` : 'your words'}`, handle, await this.revisionOf(handle, ask));
       await this.onRevision(handle, revision, params.signature);
     }
     // A paired phone's yes binds the plan its signature names, which the channels checked against the ask's (#1580),
@@ -287,7 +294,7 @@ export class HumanAnswers {
         this.checking.add(handle);
         void this.didIt(handle, claimed, data, record).catch(unran).finally(() => this.checking.delete(handle));
       }
-      return { ask: handle, answer: 'done', scope: null };
+      return { ask: handle, answer: 'done', scope: null, proves: data.proves };
     }
     await record();
     if (claimed) void this.didIt(handle, claimed, data).catch(unran);
@@ -301,7 +308,7 @@ export class HumanAnswers {
     // A yes to a step that can't be undone waits out the hub's hold first, with Undo (#1101).
     const held = chosen?.decision === 'allow' && await this.options.services.asks.holding(handle);
     const [hold] = held ? (await this.options.services.record.raw(`SELECT ts, json_extract(data, '$.until') AS until FROM events WHERE kind = 'approval.held' AND writer = 'core' AND subject = ? ORDER BY log_pos DESC LIMIT 1`, [handle])) as { ts: number; until: number }[] : [];
-    return { ask: handle, answer, scope: saved ? String((JSON.parse(saved.data) as Obj).scope) : null, ...(held ? { held: true, hold_s: hold ? Math.round((hold.until - hold.ts) / 1000) : null } : {}) };
+    return { ask: handle, answer, scope: saved ? String((JSON.parse(saved.data) as Obj).scope) : chosen?.id === 'keep' && proposals ? proposals : null, ...(held ? { held: true, hold_s: hold ? Math.round((hold.until - hold.ts) / 1000) : null } : {}) };
   }
 
   private toolsFound(reach: Reach): string {

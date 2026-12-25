@@ -149,3 +149,50 @@ fn a_full_speed_characters_values_read_the_documents_time() {
         "the readout just after the walk starts",
     );
 }
+
+#[test]
+fn a_slowed_worlds_bodies_engines_and_wings_are_read_at_its_own_time() {
+    let form = at_a_quarter();
+    let world = deep_canvas_physics::doc::read(&form["worlds"]["lab"]).expect("the world reads");
+    let (h, steps) = (SECOND / 120, 480);
+    let slowed = deep_play::slowed::Slowed::of(&form, "lab", &world, h, steps, Default::default())
+        .expect("the world is slowed");
+    let rows: Vec<u64> = (0..=120).collect();
+    let reply = json!({"bodies": {"ball": rows}, "vehicles": {"car": rows}, "wings": {"tail": rows}, "document": {}});
+    let read = slowed.by_document(&reply);
+    for (part, id) in [("bodies", "ball"), ("vehicles", "car"), ("wings", "tail")] {
+        let own = read[part][id].as_array().expect("its rows");
+        assert_eq!(
+            own.len(),
+            481,
+            "{part}: a row for each of the document's steps"
+        );
+        assert_eq!(own[240], json!(60), "{part}: at 2 s the world is at 0.5 s");
+    }
+}
+
+#[cfg(feature = "logic")]
+#[test]
+fn a_logic_item_reads_a_wings_lift_drag_and_angle() {
+    let mut form = at_a_quarter();
+    let lab = &mut form["worlds"]["lab"];
+    lab["bodies"]["ball"]["velocity"] = json!({"linear": [0, 0, 20]});
+    lab["forces"] = json!({"wing": {"applies_to": ["ball"], "kind": {"wing": {
+        "at": [0, 0, 0], "area": 2, "aspect": 8, "deflect": 5}}}});
+    lab["outputs"] = json!({"up": {"from": "wing", "read": "lift"}, "back": {"from": "wing", "read": "drag"},
+                            "tilt": {"from": "wing", "read": "alpha"}, "at": {"from": "ball", "read": "position"}});
+    let mut named = deep_logic::play::world_reads(&form);
+    named.sort();
+    assert_eq!(named, ["lab.wing.alpha", "lab.wing.drag", "lab.wing.lift"]);
+
+    let call = json!({"call": "bake", "world": form["worlds"]["lab"], "steps": 1, "track": [], "read": ["wing"]});
+    let (reply, _) = deep_play::worlds::bakes(None, &[call], Default::default()).remove(0);
+    for (read, want) in [("lift", 213.80), ("drag", 14.44), ("alpha", 5.0)] {
+        let values = deep_play::worlds::values_read(&reply, "wing", read);
+        assert_eq!(values.len(), 2, "{read}: the built state and one step");
+        let deep_logic::world::Given::Number(first) = values[0] else {
+            panic!("{read} is a number");
+        };
+        assert!((first - want).abs() < 0.01, "{read}: {first}, not {want}");
+    }
+}
