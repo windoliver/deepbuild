@@ -1,0 +1,18 @@
+INCONCLUSIVE: no test of this suite ran at the base. This file holds no failing test, because none was started.
+
+Base commit 6097de64ea6e5cf18cfd39d83bca6c30e470320a, macOS 27.2, December 25, 2026.
+
+$ node node_modules/typescript/bin/tsc -p tests/acceptance/2757-redraft-ac3-b/tsconfig.json
+(no output, exit 0: the suite type-checks)
+
+The job was told not to build. A deep-gpu of the base commit was to be handed to it, and had not come after 30 minutes of
+waiting. Two runs were written for it and neither started:
+
+1. The same light through cameras with no mapping: a 2600 x 1464 flat view of the lens's own focal length, which covers the
+   mapped frame, and a flat 96 degree frame of 1920 x 1080. By the issue's formulas the first one's bloom is round at
+   f x tan 45 = 1078.1 px from its center, and 1.41 times as long across its spoke as along it once its pixels are put
+   through r = 2f x tan(angle / 2).
+2. This suite.
+
+What the base's source suggests, read and not run: a lens without focal_length is refused, so the first test fails before a
+frame is drawn, and --planted lens_blooms_flat_view is a name deep-gpu doesn't know, so the second fails at its exit code.
