@@ -153,7 +153,8 @@ fn gridded(id: &str, bytes: &[u8], description: &str) -> Value {
     doc["items"]["cities"]["params"] =
         json!({"mark": "grid", "asset": "cover", "scale": "classes"});
     doc["items"]["classes"] = json!({"id": "classes", "kind": "scale@1", "name": "Classes", "order": "a2",
-        "params": {"type": "classes", "breaks": [1.5], "closed": "left", "roles": ["ink", "muted"]}});
+        "params": {"type": "classes", "breaks": [1.5], "closed": "left", "roles": ["ink", "muted"],
+            "missing": {"role": "ground", "label": "No data"}}});
     doc
 }
 
@@ -164,12 +165,14 @@ fn log_spikes() -> Value {
     };
     let placed = json!({"lon": "lon", "lat": "lat", "scale": "geo"});
     let mut items = json!({
-        "cam": {"kind": "camera@1", "params": {"projection": "orthographic", "position": [0, 300, 1],
-                "target": [0, 0, 0], "view_width": 320, "near": 1, "far": 1000}},
+        "cam": {"kind": "camera@1", "params": {"projection": "orthographic", "position": [0, 140, 140],
+                "target": [0, 0, 0], "view_width": 200, "near": 0.05, "far": 500}},
+        "sun": {"kind": "light.sun@1", "at": {"rot": [-45, 30, 0]},
+                "params": {"illuminance": 3, "color": [1, 1, 1], "shadow": false}},
         "map": {"kind": "projection@1", "at": {"pos": [0, 0, 0]}, "params": {
                 "kind": "equirectangular", "center": [0, 0], "scale": 1,
                 "placement": {"sphere": {"radius": 100}}}},
-        "people": {"kind": "scale@1", "params": {"type": "log", "domain": [1, 1000], "range": [0, 50]}},
+        "people": {"kind": "scale@1", "params": {"type": "log", "domain": [1, 1000], "range": [0, 50], "nice": false}},
         "spikes": {"kind": "marks@1", "params": {"mark": "box", "n": 2, "key": "place",
                 "columns": {"place": {"dtype": "str", "len": 2, "data": ["hamlet", "town"]},
                             "lon": column(&[-0.6, 0.6]), "lat": column(&[0.2, -0.2]),
@@ -185,8 +188,8 @@ fn log_spikes() -> Value {
     }
     json!({"format": 1, "id": "geo-log-spikes", "profile": "figure", "title": "The geo module's fixture geo-log-spikes",
         "description": "Spikes of people per place on a height scale that isn't linear from zero.",
-        "size": [320, 200], "camera": "cam",
-        "requires": {"modules": {"scene3d": "^1", "marks2d": "^1", "geo": "^1"}},
+        "size": [640, 480], "camera": "cam",
+        "requires": {"modules": {"scene3d": "^1", "marks2d": "^1", "effects": "^1", "geo": "^1"}},
         "items": items})
 }
 
