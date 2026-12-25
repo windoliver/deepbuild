@@ -65,9 +65,6 @@ impl Session {
 }
 
 pub fn written_alike(a: &Value, b: &Value) -> bool {
-    if std::ptr::eq(a, b) {
-        return true;
-    }
     match (a, b) {
         (Value::Object(x), Value::Object(y)) => {
             x.len() == y.len()

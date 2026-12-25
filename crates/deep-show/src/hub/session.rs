@@ -61,7 +61,8 @@ impl<'a> Hub<'a> {
             )
         });
         self.give_outside(&mut session);
-        let held = (session.document()).is_some_and(|held| written_alike(held, &shown));
+        let held = (session.document())
+            .is_some_and(|held| std::ptr::eq(held, &*shown) || written_alike(held, &shown));
         let view = default_view(&shown);
         let refused = match held {
             true => Vec::new(),
