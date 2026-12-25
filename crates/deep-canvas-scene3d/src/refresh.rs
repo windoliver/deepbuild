@@ -249,6 +249,7 @@ pub(crate) fn shared(dst: &mut Scene, src: &Scene) {
         camera: _,
         ground,
         layers: _,
+        held: _,
         overlays: _,
         sun,
         lights,

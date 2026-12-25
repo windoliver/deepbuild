@@ -249,10 +249,10 @@ fn bits(
 }
 
 /// Gives each light its sets' bits and each solid the bits of the sets it belongs to.
-pub fn compile(
+pub fn compile<'l>(
     doc: &Map<String, Value>,
     lights: &mut [Light],
-    layers: &mut [Layer3],
+    layers: impl IntoIterator<Item = &'l mut Layer3>,
     probes: &mut [crate::probe::Wanted],
 ) -> Result<(), Refused> {
     let list = |f: fn(&Light) -> &Vec<String>, lights: &[Light]| {
@@ -301,7 +301,7 @@ pub fn compile(
             .filter(|(_, s)| holds(items, s, id))
             .fold(0u32, |w, (k, _)| w | 1 << k)
     };
-    for s in layers.iter_mut().flat_map(|l| &mut l.solids) {
+    for s in layers.into_iter().flat_map(|l| &mut l.solids) {
         s.receiver_sets = word(&receive_sets, &s.id);
         s.caster_sets = word(&cast_sets, &s.id);
     }

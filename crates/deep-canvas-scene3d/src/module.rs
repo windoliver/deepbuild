@@ -67,6 +67,7 @@ pub const MIRROR_PASS: &str = "scene3d.mirror";
 pub const FLARE_PASS: &str = "scene3d.flare";
 /// #468: depth of field over the linear image, after the geometry and before bloom.
 pub const DOF_PASS: &str = "scene3d.dof";
+pub const HELD_PASS: &str = "scene3d.held";
 pub const SHAFTS_PASS: &str = "scene3d.shafts";
 pub const FROXEL_PASS: &str = "scene3d.froxels";
 pub const VOLUME_PASS: &str = "scene3d.volumes";
@@ -403,6 +404,7 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
     r.rule("light.spot", crate::unaimed::unaimed);
     r.rule("light.area", crate::emission::rule);
     r.rule("camera", crate::leaves_out::refusals);
+    r.document_rule(crate::held::refusals);
     r.entry(
         "logic.service@1",
         crate::shade::NAME,
@@ -716,7 +718,8 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
     pass(r, FROXEL_PASS, "shadows");
     pass(r, VOLUME_PASS, "geometry");
     pass(r, DATA_VOLUME_PASS, "geometry");
-    pass(r, DOF_PASS, "effects");
+    pass(r, DOF_PASS, "geometry");
+    pass(r, HELD_PASS, "geometry");
     pass(r, INSET_VIEW_PASS, "shadows");
     pass(r, INSET_UNLIT_PASS, "upscale");
     pass(r, FLARE_PASS, "bloom");

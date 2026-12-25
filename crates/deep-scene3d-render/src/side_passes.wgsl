@@ -146,6 +146,11 @@ fn normal_fs(in: MeshOut) -> @location(0) vec4<f32> {
     return solid_normal(in);
 }
 
+@fragment
+fn held_normal_fs(in: MeshOut) -> @location(0) vec4<f32> {
+    return solid_normal(in);
+}
+
 fn see_through(c: vec3<f32>, alpha: f32, mode: u32) -> vec4<f32> {
     if mode == ADD {
         return vec4<f32>(c * alpha, 0.0);

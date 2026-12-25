@@ -8,7 +8,7 @@ use serde_json::{json, Map, Value};
 use super::chunks::{copy_of, in_chunks, in_threads, SPLIT_FROM};
 use super::pack_kinds::kind_rules;
 use super::packs::{self, Expansion, Packs, Resolved};
-use super::referrers::{reads_whole, together, Referrers};
+use super::referrers::{reads_document, reads_whole, together, Referrers};
 use super::{
     kind_text, member, sort_issues, sort_notices, Issue, Notice, ADJUST_FIELDS, AT_RELATIONS,
     AT_VECTORS, BOX_POINTS, ENVELOPE_KEYS, ID_MAPS, ITEM_KEYS, ITEM_OWN_FIELDS, MAX_DESCRIPTION,
@@ -516,6 +516,7 @@ fn module_checks(
     issues: &mut Vec<Issue>,
     notices: &mut Vec<Notice>,
 ) -> bool {
+    issues.extend(sealed.document_issues(lowered));
     let Some(items) = member(lowered, "items").and_then(Value::as_object) else {
         return false;
     };
@@ -699,7 +700,7 @@ fn budget_check(
 /// document of only them and what they read (their ancestors, the items their params name and the
 /// camera); every other item keeps its issues. `None` when a full check is needed: the document
 /// holds entries of other maps keyed by ID, which read items by path, or what is checked again,
-/// or an outstanding error, is of a kind whose rule reads the whole document. A patch that reached
+/// or an outstanding error, is one a rule reads the whole document for. A patch that reached
 /// beyond items (a layer added) takes a full check, which the caller runs. Checked in the build
 /// `sealed` describes, as [`check_in`] checks. `doc` is lent for the check, which reads its other
 /// members in place (#2700), copying them only when lowering the items writes one (a module
@@ -777,7 +778,8 @@ fn recheck_by(
     let costless = index.is_some_and(|refs| refs.costless);
     let whole =
         index.is_none() && (!maps_empty || sealed.has_costs() || costs::costly(doc, sealed));
-    if whole || packed || member(doc, "budget").is_some() {
+    let ruled = reads_document(doc, (prev_issues, changed), index, sealed);
+    if whole || ruled || packed || member(doc, "budget").is_some() {
         return None;
     }
     let items = member(doc, "items")?.as_object()?;
@@ -1626,19 +1628,6 @@ fn check_item(
     true
 }
 
-/// True when following parents from `start` returns to it.
-fn has_cycle(start: &str, parents: &BTreeMap<String, String>) -> bool {
-    let mut at = start;
-    for _ in 0..=parents.len() {
-        match parents.get(at) {
-            Some(next) if next == start => return true,
-            Some(next) => at = next,
-            None => return false,
-        }
-    }
-    false
-}
-
 /// A number an f32 field holds: finite at that width, as the canonical form requires, so a
 /// document the check passes always has a revision hash.
 fn fits_f32(value: &Value) -> bool {
@@ -1948,6 +1937,8 @@ mod transport;
 use transport::check_transport;
 mod dither;
 use dither::moves_a_dither;
+mod cycle;
+use cycle::has_cycle;
 pub(super) mod costs;
 pub use transport::frame_rate_of;
 

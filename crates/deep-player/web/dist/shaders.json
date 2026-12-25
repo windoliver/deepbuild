@@ -42,6 +42,7 @@
     "crates/deep-scene3d-render/src/grid.wgsl",
     "crates/deep-scene3d-render/src/hair.wgsl",
     "crates/deep-scene3d-render/src/hdr.wgsl",
+    "crates/deep-scene3d-render/src/held_items.wgsl",
     "crates/deep-scene3d-render/src/hidden.wgsl",
     "crates/deep-scene3d-render/src/hit.wgsl",
     "crates/deep-scene3d-render/src/inset.wgsl",
