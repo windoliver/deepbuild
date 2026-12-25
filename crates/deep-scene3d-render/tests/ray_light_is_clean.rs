@@ -198,6 +198,32 @@ fn a_wall_that_touches_a_floor_and_a_ceiling_casts_no_shadow_on_itself_in_a_smal
 }
 
 #[test]
+fn light_that_bounces_on_one_side_of_a_thin_wall_does_not_reach_the_floor_on_the_other() {
+    let mut stage = floor_split_by_a_wall();
+    stage.block("across", "matte", [0.2, 8.0, 2.0], [-2.0, 0.0, 1.0]);
+    let night = json!({"top": [0, 0, 0, 1], "low": [0, 0, 0, 1], "ambient_top": [0, 0, 0], "ambient_low": [0, 0, 0]});
+    stage.put("night", json!({"kind": "sky@1", "params": night}));
+    let bright = json!({"power": 400, "shadow": true});
+    stage.put("lamp", lamp([-1.0, 0.0, 1.0], [1.0; 3], bright));
+    with_rays(|device| {
+        let policy = json!({"rays": "auto", "effects": ["shadows", "gi"]});
+        let picture = stage.drawn(device, policy, json!({"exposure": 2.5}), 4);
+        let brightest = |columns: std::ops::Range<usize>| {
+            (picture[60..180]
+                .iter()
+                .flat_map(|row| &row[columns.clone()]))
+            .map(|pixel| pixel[1])
+            .fold(0.0, f64::max)
+        };
+        let (lit, behind) = (brightest(220..235), brightest(246..262));
+        assert!(
+            lit > 0.3 && behind < 0.01,
+            "the floor reads {lit:.3} on the lamp's side of the wall and {behind:.3} on the other, where no light gets"
+        );
+    });
+}
+
+#[test]
 fn a_sun_keeps_its_shadow_where_rays_draw_only_occlusion() {
     let mut stage = floor_split_by_a_wall();
     stage.put(

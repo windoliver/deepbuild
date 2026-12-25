@@ -2,6 +2,8 @@
 
 const OFF_PLANE: f32 = 32.0;
 const LEAST_SHARE: f32 = 0.1;
+const LEAST_WEIGHT: f32 = 0.01;
+const RISE: f32 = 0.25;
 
 fn probe_pixel(tile: vec2<i32>) -> vec2<i32> {
     let within = vec2<u32>(traced.screen.z & 0xffffu, traced.screen.z >> 16u);
@@ -9,10 +11,19 @@ fn probe_pixel(tile: vec2<i32>) -> vec2<i32> {
     return min(tile * i32(traced.screen.x) + vec2<i32>(within), last);
 }
 
+fn clear_between(a: Place, b: Place) -> bool {
+    let rise = RISE * length(b.p - a.p);
+    let start = a.origin + a.n * rise;
+    let way = b.origin + b.n * rise - start;
+    let far = max(length(way), 1e-6);
+    return !trace(start, way / far, far, AO_MASK).blocked;
+}
+
 fn probed_light(px: vec2<i32>, at: Place) -> vec4<f32> {
     let size = f32(traced.screen.x);
     let within = vec2<f32>(probe_pixel(vec2<i32>(0)));
-    let u = (vec2<f32>(px) - within) / size;
+    let shift = ray_pattern(hit_h, rays.counts.x + traced.counts.w, 14u) - 0.5;
+    let u = (vec2<f32>(px) - within) / size + shift;
     let first = vec2<i32>(floor(u));
     let part = u - floor(u);
     let last = vec2<i32>(textureDimensions(screen_t)) - 1;
@@ -31,6 +42,9 @@ fn probed_light(px: vec2<i32>, at: Place) -> vec4<f32> {
         let near = select(1.0 - part, part, d == vec2<i32>(1));
         let facing = max(dot(at.n, there.n), 0.0);
         let w = near.x * near.y * exp(-OFF_PLANE * off * off) * pow(facing, 8.0);
+        if w < LEAST_WEIGHT || !clear_between(at, there) {
+            continue;
+        }
         sum += w * light.rgb;
         total += w;
     }
