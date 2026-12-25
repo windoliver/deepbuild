@@ -5,10 +5,13 @@
 use std::cell::Cell;
 use std::sync::Arc;
 
+use deep_canvas::document::frame_rate_of;
+use deep_canvas::grammar::FLICKS_PER_SECOND;
 use deep_canvas::schedule::{Scheduler, Session as DocSession};
 use deep_canvas_marks::boil::Boil;
 use deep_canvas_marks::hand::{self, Look};
 use deep_canvas_motion::shutter;
+use deep_canvas_scene3d::samples::{self, Blur};
 use serde_json::Value;
 
 use crate::frames::Painted;
@@ -35,7 +38,7 @@ thread_local! {
 /// A frame's exposure: the look's quantize and its motion blur's shutter and samples.
 struct Exposure {
     quantize: Option<(u32, u32)>,
-    blur: Option<(i64, u32)>,
+    blur: Option<Blur>,
 }
 
 impl Hub<'_> {
@@ -212,16 +215,20 @@ impl Hub<'_> {
             .as_object()
             .and_then(|d| deep_canvas_motion::doc::feel_of(d, rate).ok())
             .and_then(|f| f.quantize);
-        let blur = deep_canvas_scene3d::samples::read_blur(&def)
-            .ok()
-            .flatten()
-            .filter(|b| b.samples > 1)
-            .map(|b| (shutter::shutter(b.shutter_angle, rate), b.samples));
+        let blur = samples::read_blur(&def).ok().flatten();
+        let blur = blur.filter(|b| b.samples > 1);
         (quantize.is_some() || blur.is_some()).then_some(Exposure { quantize, blur })
     }
 
+    pub(crate) fn frame_length(&self, doc: &Value) -> i64 {
+        let own = || doc.get("transport").and_then(frame_rate_of);
+        let of = |(p, q)| deep_canvas::time::frame_length(p, q).ok();
+        let drawn = self.media.frame.or_else(|| own().and_then(of));
+        drawn.unwrap_or(FLICKS_PER_SECOND / 60)
+    }
+
     /// #231: whether an export frame of `doc` is its look's exposure of several drawn frames
-    /// ([`Hub::exposed_frame`]), which is drawn whole and never held.
+    /// ([`Hub::export_frame`]), which is drawn whole and never held.
     pub(crate) fn exposes(&self, sched: &Scheduler<'_>, session: &DocSession, doc: &Value) -> bool {
         let rate = crate::film::program_of(sched, session).map(|p| p.motion.frame_rate);
         !deep_canvas_scene3d::scene::has_3d(doc)
@@ -232,7 +239,7 @@ impl Hub<'_> {
     /// time after the look's quantize, each with its shutter offset after that quantize, averaged
     /// in linear light; one frame drawn at `t` when the look has neither.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn exposed_frame(
+    pub(crate) fn export_frame(
         &mut self,
         sched: &mut Scheduler<'_>,
         session: &mut DocSession,
@@ -241,18 +248,23 @@ impl Hub<'_> {
         size: Option<[u16; 2]>,
         opaque: bool,
     ) -> Result<(Vec<u8>, [u16; 2]), Unfit> {
-        let rate = crate::film::program_of(sched, session).map(|p| p.motion.frame_rate);
-        let exposure = rate.and_then(|r| self.exposure_of(doc, r));
-        let Some(e) = exposure.filter(|_| !deep_canvas_scene3d::scene::has_3d(doc)) else {
-            return self.export_frame(sched, session, doc, t, size, opaque);
+        let program = (crate::film::program_of(sched, session))
+            .filter(|_| !crate::geometry::popup::draws_3d(doc));
+        let exposure = (program.as_ref()).and_then(|p| self.exposure_of(doc, p.motion.frame_rate));
+        let (Some(program), Some(e)) = (program, exposure) else {
+            return self.export_instant(sched, session, doc, t, size, opaque);
         };
-        let (shutter, samples) = e.blur.unwrap_or((0, 1));
+        let in_hold = samples::held(&program, t);
+        let (shutter, samples) = e.blur.filter(|_| !in_hold).map_or((0, 1), |b| {
+            let open = b.shutter_angle / 360.0 * self.frame_length(doc) as f64;
+            (open.round() as i64, b.samples)
+        });
         let requantize = self.planted_named(BLUR_QUANTIZES_SAMPLES);
         let times = shutter::times(t, e.quantize, shutter, samples, requantize);
         let mut frames = Vec::with_capacity(times.len());
         let mut out_size = size.unwrap_or([0, 0]);
         for at in times {
-            let (rgba, s) = self.export_frame(sched, session, doc, at.max(0), size, opaque)?;
+            let (rgba, s) = self.export_instant(sched, session, doc, at.max(0), size, opaque)?;
             out_size = s;
             frames.push(rgba);
         }

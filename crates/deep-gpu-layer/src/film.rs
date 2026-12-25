@@ -53,7 +53,7 @@ use crate::drawn::Page;
 use crate::groups::Clock;
 use crate::marks2d::{close2, open2, show, Frame2, Marks2, Mix2};
 use crate::marks2d_call::{drawn_type, packs_of, page_of};
-use crate::regions::{Seen, Timeline, Volume};
+use crate::regions::{Seen, Volume};
 use crate::view3d_reply::{png, write_named};
 use crate::{frames, parity, refused, App, Planted};
 
@@ -537,12 +537,12 @@ fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
             },
         );
     }
-    let timeline = Timeline::of(&Value::Object(doc.clone()), |n| {
+    let timeline = crate::regions::timeline_of(&Value::Object(doc.clone()), |n| {
         named.get(n).map(|x| &x.def)
     })?;
     if let Some(tl) = &timeline {
         let mut st = program.state();
-        tl.check(|t| {
+        crate::regions::check(tl, |t| {
             program.evaluate(t, eval::Validity::Full, &mut st);
             let mut items = eval::items(&doc, &program, &st);
             let volumes = crate::regions::volumes_2d(&items);
@@ -613,7 +613,7 @@ fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
     let mut build =
         |n: u64, own: Drawing<'_>| -> Result<(Frame2, Rgb, Map<String, Value>), Value> {
             let t = at(n);
-            let sides = timeline.as_ref().map(|tl| tl.sides(t));
+            let sides = timeline.as_ref().map(|tl| tl.sides(tl.position(t)));
             let pick = |key: Option<&str>| key.map_or(own, |l| named[l].drawing());
             type One = (
                 Frame2,
