@@ -1,0 +1,27 @@
+The suite at base 590cd351f8: NOT RUN. Nothing below was observed; it is read from the base's source. The surfaces don't
+exist there, so no binary was built and no test grant was asked for. The first run at the merge base should replace this.
+
+What the source refuses:
+
+- crates/deep-canvas-marks/src/story.rs, `listed`: a set's transforms are `periods`, `standing`, `reveal`, `emphasis` and
+  `match`; any other name is refused `bad_transform` at `items/<set>/params/transforms/0`. data.rs's `base_rows` calls it
+  before it reads `encode`, so every set with `cluster`, `bin.hex` or `heat` stops there.
+- crates/deep-marks-render/src/lib.rs, `parse`: `check` and `geometry` answer `bad_input` to a `planted` they don't know,
+  and `view` refuses a zoom above 16.
+
+What each file would meet first:
+
+ac1-counts.test.ts   2 tests  test 1: geometry's first answer isn't accepted (bad_transform on items/fires); test 2: the
+                              honest check already holds an error
+ac2-glide.test.ts    1 test   geometry's first answer isn't accepted (bad_transform)
+ac3-fan.test.ts      1 test   geometry's first answer isn't accepted (bad_input: its zoom, 48, is past 16)
+ac4-sphere.test.ts   1 test   deep_show doesn't present the globe
+ac5-h3.test.ts       1 test   geometry's answer isn't accepted (bad_transform on items/cells); the reference itself loads
+ac6-heat.test.ts     2 tests  geometry's first answer isn't accepted (bad_transform on items/heat)
+ac7-labels.test.ts   2 tests  geometry's first answer isn't accepted (bad_transform)
+ac8-budget.test.ts   1 test   the live session's document is refused, or its frames hold no clustered bucket
+ac9-taste.test.ts    1 test   raster refuses the clusters' line (bad_transform) before every picture is drawn; with an
+                              implementation and no TASTE.json it reads INCONCLUSIVE
+
+The typecheck exits 0 with no finding: tsc -p on a scratch tsconfig that extends tests/acceptance/1192/tsconfig.json and
+points `vitest` and the type roots at another checkout's node_modules, since this worktree has none installed.
