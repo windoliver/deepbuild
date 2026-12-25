@@ -9,5 +9,8 @@ The pictures and the film are on `refs/evidence/2439`; `media.json` lists them. 
 | `still.png` | The same frame as a still, before and after |
 | `chalk-window.png` | A `chalk` page in the app's window, before and after |
 | `dark-math-window.png` | A `dark_math` page in the app's window, before and after |
+| `web-page.png` | The film exported as a web page and opened in Chromium at 9.5 s, on main's player and on this change's |
 
 The after pictures show the rules, the margin, the grid and the pencil and chalk strokes. The film shows a stroke that draws itself on keep the part it has already drawn.
+
+The web page at 9.5 s and the app's still are the same picture: 0 of 921,600 pixels differ. The page was exported once and the player inside it swapped, so only the player differs between its two sides. That player was built from this branch merged with main at `d1986341d0`.
