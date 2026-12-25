@@ -945,6 +945,22 @@ impl Board {
         [middle[0] * zoom - w / 2.0, middle[1] * zoom - h / 2.0, w, h]
     }
 
+    fn shows(&self, view: &View, target: [f64; 4], label: [f64; 4]) -> bool {
+        let Some([left, top, w, h]) = view.within else {
+            return true;
+        };
+        let [x, y, tw, th] = target;
+        let middle = [x + tw / 2.0, y + th / 2.0];
+        let far = [label[0] + label[2], label[1] + label[3]];
+        [middle, [label[0], label[1]], far].iter().all(|p| {
+            let (x, y) = (
+                self.frame[0] + p[0] / view.zoom - left,
+                self.frame[1] + p[1] / view.zoom - top,
+            );
+            x >= 0.0 && y >= 0.0 && x <= w && y <= h
+        })
+    }
+
     fn bucket(&mut self, bucket: i32, placer: Placer) -> BTreeMap<String, Spot> {
         if let Placer::Along(plant) = placer {
             let cache = self
@@ -1016,14 +1032,16 @@ impl Board {
                     if opacity == 0.0 {
                         continue;
                     }
+                    let target = self.aimed((r, l), zoom);
                     let still = self.base == 1.0 && zoom == 1.0;
                     let (x, y) = match still {
                         true => (*x, *y),
-                        false => {
-                            let t = self.aimed((r, l), zoom);
-                            labels::anchored(*anchor, t, l.w, l.h, l.offset)
-                        }
+                        false => labels::anchored(*anchor, target, l.w, l.h, l.offset),
                     };
+                    let whole = self.shows(view, target, [x, y, l.w, l.h]);
+                    if r.aim != Aim::Named && !whole {
+                        continue;
+                    }
                     let size = (l.h - 2.0).clamp(6.0, 13.0);
                     let mut item = json!({"id": r.id, "kind": "text@1", "name": "Label", "layer": layer,
                                "order": "z0", "at": {"pos": [self.frame[0] + x / zoom, self.frame[1] + y / zoom, 0]},

@@ -615,3 +615,36 @@ fn a_count_is_centered_over_its_dot() {
     assert!((middle - 240.0).abs() <= 1.0, "centered on {middle}");
     std::fs::remove_dir_all(&dir).ok();
 }
+
+#[test]
+fn a_count_the_views_edge_would_cut_is_left_out() {
+    let dir = scratch("deep-raster", "cut-count");
+    let out = dir.join("count.png");
+    let doc = counted(&[("a".to_string(), 519, [240.0, 150.0])], "{count} fires");
+    let drawn = |left: f64, top: f64| {
+        let view = json!({"zoom": 1.5, "rect": [left, top, 200, 100]});
+        let line = json!({"out": out, "doc": doc, "look": look(), "view": view});
+        let answer = run("raster", &line);
+        assert_eq!(answer["ok"], true, "{answer}");
+        let image = image::open(&out).unwrap().to_rgb8();
+        let (x, y) = ((240.0 - left) * 1.5, (150.0 - top) * 1.5);
+        let dot = image.get_pixel(x as u32, y as u32).0 != [255, 255, 255];
+        let above = (0..y as u32 - 14).any(|y| {
+            let mut row = (0..image.width()).map(|x| image.get_pixel(x, y).0);
+            row.any(|p| p != [255, 255, 255])
+        });
+        (dot, above)
+    };
+    assert_eq!(
+        drawn(180.0, 100.0),
+        (true, true),
+        "the dot and its whole count"
+    );
+    assert_eq!(
+        drawn(225.0, 100.0),
+        (true, false),
+        "a count cut at the left"
+    );
+    assert_eq!(drawn(180.0, 135.0), (true, false), "a count cut at the top");
+    std::fs::remove_dir_all(&dir).ok();
+}

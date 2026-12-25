@@ -1,4 +1,5 @@
 use deep_canvas_marks::look::Look;
+use deep_canvas_marks::places::View;
 use deep_canvas_marks::scene::{self, Palette, Planted, Record, Type};
 use serde_json::{Map, Value};
 
@@ -51,7 +52,11 @@ pub(super) fn laid(
     let (base, at) = match graphs::counts(&req.doc) {
         true => {
             let bucket = deep_canvas_graph::labels::bucket(req.view.zoom, 1.0);
-            (graphs::stop_zoom(bucket), req.view.placed())
+            let seen = View {
+                within: req.view.rect,
+                ..req.view.placed()
+            };
+            (graphs::stop_zoom(bucket), seen)
         }
         false => (1.0, 1.0.into()),
     };

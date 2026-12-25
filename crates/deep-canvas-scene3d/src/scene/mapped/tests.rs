@@ -111,7 +111,7 @@ fn a_globe_wears_each_h3_bin_whole_and_facing_out() {
             area += 0.5 * dot(cross(less(b, a), less(c, a)), a) / GLOBE_M;
         }
         let ring = cells::ring(cell).expect("a ring");
-        let whole = cells::area_km2(&ring) * (GLOBE_M / RADIUS_KM).powi(2);
+        let whole = cells::area_km2(&ring) * ops::powi(GLOBE_M / RADIUS_KM, 2);
         assert!(
             (area / whole - 1.0).abs() < 0.01,
             "{name} shows {area} of {whole}"
