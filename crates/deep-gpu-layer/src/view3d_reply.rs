@@ -6,7 +6,8 @@ use deep_canvas::columns::baked::Arrays;
 use deep_canvas_scene3d::hit::Hit;
 use deep_canvas_scene3d::label::PAGE;
 use deep_canvas_scene3d::lod::Choice;
-use deep_canvas_scene3d::module::{GEOMETRY_PASS, OUTPUT_PASS};
+use deep_canvas_scene3d::mapped_lens::bends;
+use deep_canvas_scene3d::module::{GEOMETRY_PASS, LENS_RESAMPLE_PASS, OUTPUT_PASS};
 use deep_canvas_scene3d::scene::{Overlay, Scene};
 use deep_canvas_scene3d::shore::Field;
 use deep_canvas_scene3d::spans::{Kept, Span};
@@ -502,6 +503,10 @@ impl Played {
         passes.push(
             json!({"name": GEOMETRY_PASS, "reads": [], "writes": ["linear", "ids", "depth"]}),
         );
+        if bends(&self.doc) {
+            passes.push(json!({"name": LENS_RESAMPLE_PASS,
+                "reads": ["linear", "depth", "ids"], "writes": ["linear", "ids", "depth"]}));
+        }
         for p in effects.passes() {
             passes.push(
                 json!({"name": p.name, "reads": p.reads, "writes": p.writes, "operator": p.operator}),
