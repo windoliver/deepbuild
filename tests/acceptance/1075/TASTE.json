@@ -2,22 +2,22 @@
   "issue": 1075,
   "criterion": "#1075.a0b01870",
   "verdict": "looks_right",
-  "who": "The #1075 session, as the owner's delegate on a taste criterion (AGENTS.md: a taste criterion is delegated, and the owner overrules by reopening the issue)",
-  "when": "2026-12-16T05:32:19Z",
+  "who": "Claude (claude-opus-5-6), on the owner's standing delegation of taste criteria (AGENTS.md, Delivery); the owner overrules by reopening",
+  "when": "2026-12-25T15:39:00Z",
   "maker": {
     "agent": {
-      "model": null,
-      "session": "the #1075 session"
+      "model": "claude-opus-5-6",
+      "session": null
     }
   },
   "screenshots": {
     "physics_01_ferry.png": "aeeb44932933069fbd8e0d40b8a4d585e96ea271f30868e817844229f340fd6c",
     "physics_02_gap.png": "9ed476eb152e94baf11b22d988c6cb4dbace4a46bfb3bbcc017617bea9364b4d",
-    "physics_03_park.png": "c9cdec87cf36e5f6f2cbe172eff82a3391e0050e7cc3028fe9767527ca30881c",
+    "physics_03_park.png": "2cb5c53bf7eea2cfba8e9b3a929804d62bc22dba8139ff1b284ade8915ba9cce",
     "physics_04_breakout.png": "9a624a538da46493c72fbe0f921d0b487b108a0c48434a614404c32cb9ddd090"
   },
   "recordings": {
     "physics_04_breakout.webm": "eb465217b46d4f50fafe900b46bb1728e984b84b288883381ffc0038b763050b"
   },
-  "note": "The stills and film of the check run pushed to refs/evidence/1075 at 7ab1959841, listed in docs/evidence/1075/media.json. Each still shows its example's story at its golden step: the crate riding the ferry, the hero over the pit with the flag beyond, the kart parked in the bay, and the wall half cleared; the film plays breakout from its link to the end, the wall cleared. An earlier run's stills, black silhouettes and an all-black park, were judged wrong and fixed before this call."
+  "note": "Judged again beside the stills called on 2026-12-16, because one of the four moved: under a flat camera faces that share a plane are now kept apart by 1/64 of a pixel and no longer by a share of the depth (#6311). physics_01_ferry, physics_02_gap and physics_04_breakout are the same files. In physics_03_park 2,644 of 921,600 pixels moved. The yellow bay now meets the back wall it stands against, where a grey line of ground showed between them, and the two side walls end where the bay ends, which is as long as they are. Read at twice its size: the kart stands parked in the bay with its cabin, as before. The film is the one of the check run pushed to refs/evidence/1075 at 7ab1959841. A browser writes another file at each run, and it plays breakout, whose still has not moved."
 }
