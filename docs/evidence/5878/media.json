@@ -34,5 +34,23 @@
     "bytes": 2325959,
     "sha256": "e91cf8b4031c2f50d61b51b14b386c4fbce9503d0b4c5d47b13b8b73e6d97af0",
     "commit": "a63215ec5e637798e74cb59589f0809c2bad3f32"
+  },
+  {
+    "name": "two-bots-split-end.png",
+    "bytes": 9689,
+    "sha256": "cc86b73d6b86add94ef2496d7f9a2f6a928f7e4f0868356a4a889f44d6280150",
+    "commit": "1881b7e62212e25dbe82e49e2122cbecce690aa2"
+  },
+  {
+    "name": "two-bots-split.mp4",
+    "bytes": 2323155,
+    "sha256": "61f473721b89e845f500e77298909d15a91e8450d000e1b87cb344ac1c8476ab",
+    "commit": "1881b7e62212e25dbe82e49e2122cbecce690aa2"
+  },
+  {
+    "name": "web-player-two-pads.mp4",
+    "bytes": 22374,
+    "sha256": "9d5fe161ab4c4a22fccabe705713ea285b586836b39cd99b3f7ac4deb8c01353",
+    "commit": "1881b7e62212e25dbe82e49e2122cbecce690aa2"
   }
 ]
