@@ -219,3 +219,8 @@ No record, or one made on other pictures, is INCONCLUSIVE. `looks_wrong` fails.
 ## At the base
 
 Not run. `BASE-FAILURE.txt` says what each file would meet, read from the base's source.
+
+The tests of AC1 to AC7 were tried once on a throwaway stand-in written to the surface above, under a stub of the test
+runner, to check the tests themselves: all pass on it, with its planted programs failing, and they fail on a globe that
+isn't culled, on a map whose distance doesn't wrap and on a glide that jumps. That is no evidence about the product. AC8
+and AC9 have only been typechecked.
