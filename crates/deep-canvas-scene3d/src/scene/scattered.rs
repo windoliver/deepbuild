@@ -854,7 +854,7 @@ pub(super) fn by_material(
 
 /// Whether the node a `mesh.asset@1` names has a primitive that names one of the file's materials
 /// (#423), so it draws with them rather than with the item's paint.
-pub(super) fn asset_has_materials(read: Assets<'_>, params: &Value) -> bool {
+pub(crate) fn asset_has_materials(read: Assets<'_>, params: &Value) -> bool {
     let Some(bytes) = params.get("sha256").and_then(Value::as_str).and_then(read) else {
         return false;
     };
@@ -1122,6 +1122,7 @@ pub(super) fn asset_scene(
             let hash = u64::from_le_bytes([
                 key[0], key[1], key[2], key[3], key[4], key[5], key[6], key[7],
             ]);
+            let mesh = Arc::new(mesh);
             let skin = match held {
                 Some((ps, k, at)) => {
                     let (bones, grow) = match bind {
@@ -1133,11 +1134,10 @@ pub(super) fn asset_scene(
                         None => (Vec::new(), 0.0),
                     };
                     reach = reach.max(grow);
-                    Some(ps.solid_skin((k, at), (bones, grow), Shape::Built(hash)))
+                    Some(ps.solid_skin((k, at), (bones, grow), (Shape::Built(hash), &mesh)))
                 }
                 None => None,
             };
-            let mesh = Arc::new(mesh);
             let lod = match &skin {
                 Some(k) => deforming_lod(item, id, (&mesh, hash), k, around.doc)?,
                 None => None,

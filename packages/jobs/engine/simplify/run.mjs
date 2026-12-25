@@ -82,7 +82,7 @@ async function simplify(params, bytes) {
     let last = triangles;
     while (last > 12) {
       const level = run(Math.floor(last / params.auto.growth));
-      if (level.error > params.auto.max_error || 1 - level.triangles / last < params.auto.min_gain) break;
+      if (level.triangles >= last || level.error > params.auto.max_error || 1 - level.triangles / last < params.auto.min_gain) break;
       levels.push(level);
       last = level.triangles;
     }

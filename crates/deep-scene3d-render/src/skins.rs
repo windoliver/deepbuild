@@ -64,6 +64,7 @@ type Held = (Vec<[[f32; 4]; 3]>, Vec<Moving>, Option<bind::State>);
 struct Skinner {
     item: String,
     drawn: wgpu::Buffer,
+    first: Shape,
     levels: BTreeSet<Shape>,
     params: wgpu::Buffer,
     bind_pose: wgpu::Buffer,
@@ -276,6 +277,7 @@ impl Skins {
             Skinner {
                 item: skin.item.clone(),
                 drawn: drawn.clone(),
+                first: s.shape,
                 levels: BTreeSet::from([s.shape]),
                 params,
                 bind_pose,
@@ -444,6 +446,9 @@ impl crate::Renderer {
         s: &Solid,
         m: &deep_canvas_scene3d::geom::Mesh,
     ) {
+        if let Some(skinner) = self.skins.skinner(s) {
+            self.meshes.touch(&skinner.first);
+        }
         if self.meshes.touch(&s.shape) && (self.skins.holds(s) || self.skins.grooms.holds(&s.shape))
         {
             return;
@@ -463,7 +468,7 @@ impl crate::Renderer {
                 (mesh, bytes)
             }
             None => {
-                let v = crate::mesh::vertices(m);
+                let v = crate::mesh::vertices(s.skin.as_ref().map_or(m, |k| &k.mesh));
                 let mesh = crate::mesh::Mesh::swaying(device, &v, &m.indices);
                 self.skins.planted = self.planted.skins;
                 self.skins.add(device, s, &v, &mesh.vertices);

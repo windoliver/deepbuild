@@ -97,7 +97,7 @@ fn held(x: f64, [lo, hi]: [f64; 2]) -> f32 {
 }
 
 fn attributes(c: &check::Checked, s: &Solid, vertices: usize) -> Vec<[f32; 4]> {
-    let mesh = s.mesh.as_deref();
+    let mesh = s.skin.as_ref().map(|k| &k.mesh);
     let mut out = Vec::new();
     for input in c.op.inputs.values().filter(|i| i.bind_read()) {
         let From::Attribute { name, lanes, .. } = &input.from else {

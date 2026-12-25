@@ -825,6 +825,28 @@ fn one_skinned_triangle() -> Vec<u8> {
 }
 
 #[test]
+fn a_proxy_band_is_refused_on_an_asset_that_draws_bending_and_only_there() {
+    let plain: Value = serde_json::from_slice(&one_skinned_triangle()).unwrap();
+    let mut dressed = plain.clone();
+    dressed["materials"] = json!([{}]);
+    dressed["meshes"][0]["primitives"][0]["material"] = json!(0);
+    let refused = |(sha, file): (&str, &Value), params: Value, more: Value| {
+        let read = |_: &str| Some(file.to_string().into_bytes());
+        let mut item = json!({"kind": "mesh.asset@1", "params": {"sha256": sha.repeat(64)}, "lod": {"bands": [{"below_px": 40, "show": "proxy"}]}});
+        (item["params"].as_object_mut().unwrap()).extend(params.as_object().unwrap().clone());
+        (item.as_object_mut().unwrap()).extend(more.as_object().unwrap().clone());
+        crate::lod::posed_proxies(&json!({"items": {"rig": item}}), &read).len()
+    };
+    let (plain, dressed) = (("7", &plain), ("8", &dressed));
+    let none = || json!({});
+    assert_eq!(refused(plain, json!({"node": {"scene": 0}}), none()), 1);
+    assert_eq!(refused(plain, json!({"node": 0}), none()), 1);
+    assert_eq!(refused(plain, none(), none()), 0);
+    assert_eq!(refused(dressed, none(), none()), 1);
+    assert_eq!(refused(dressed, none(), json!({"material": "clay"})), 0);
+}
+
+#[test]
 fn a_skinned_asset_reads_its_posing_time_from_the_clock_it_is_handed_and_none_without_one() {
     let look = crate::look::Look3::read(&json!({"roles": {}})).unwrap();
     let file = one_skinned_triangle();

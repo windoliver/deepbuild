@@ -175,7 +175,8 @@ pub fn call(call: &Value) -> Result<Value, String> {
                 let level = levels.at((last as f64 / growth) as usize);
                 let triangles = level.indices.len() / 3;
                 let saved = 1.0 - triangles as f64 / last as f64;
-                if level.bent.posed > most || level.error > most || saved < gain {
+                let stuck = triangles >= last || saved < gain;
+                if stuck || level.bent.posed > most || level.error > most {
                     break;
                 }
                 last = triangles;

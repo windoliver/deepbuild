@@ -57,6 +57,12 @@ function made(call) {
   try { return bend(call).levels; } catch (e) { throw new Refused(e.message); }
 }
 
+function played(json, from, levels) {
+  for (const animation of json.animations ?? []) {
+    animation.channels = animation.channels.flatMap((c) => (c.target.node === from && c.target.path === 'weights' ? levels.map((node) => ({ ...c, target: { ...c.target, node } })) : [c]));
+  }
+}
+
 export function simplifySkinned({ glb, item, primitives, firsts, targets, triangles, params, bytes }) {
   const starts = primitives.map((_, k) => primitives.slice(0, k).reduce((n, p) => n + p.count, 0));
   const kept = params.keep.filter((n) => primitives.every((p) => p.attributes[n]));
@@ -70,8 +76,11 @@ export function simplifySkinned({ glb, item, primitives, firsts, targets, triang
   if (PLANT === 'flips-triangle') levels.forEach((l) => l.indices.splice(0, 2, l.indices[1], l.indices[0]));
   if (PLANT === 'log-leaves-one-out') levels.forEach((l) => l.log.pop());
   const out = file(glb, primitives);
-  const node = out.json.nodes[item.node];
-  const mesh = out.json.meshes[node.mesh];
+  const node = { ...out.json.nodes[item.node] };
+  const mesh = out.json.meshes[item.mesh];
+  out.json.meshes = [];
+  for (const n of out.json.nodes.filter((n) => n.mesh !== undefined)) for (const key of ['mesh', 'skin', 'weights']) delete n[key];
+  const drawn = levels.map((_, i) => out.json.nodes.length + i);
   const scene = out.json.scenes?.[out.json.scene ?? 0];
   levels.forEach((level, i) => {
     const faces = primitives.map(() => []);
@@ -90,9 +99,9 @@ export function simplifySkinned({ glb, item, primitives, firsts, targets, triang
       })),
     });
     out.json.nodes.push({ name: `lod${i + 1}`, mesh: out.json.meshes.length - 1, skin: node.skin, ...(node.weights ? { weights: node.weights } : {}) });
-    scene?.nodes?.push(out.json.nodes.length - 1);
+    scene?.nodes?.push(drawn[i]);
   });
-  for (const key of ['mesh', 'skin', 'weights']) delete node[key];
+  played(out.json, item.node, drawn);
   const told = levels.map((l, i) => ({
     level: i + 1, triangles: l.indices.length / 3, vertices: new Set(l.indices).size, error: l.error, bind_error: l.bind_error,
     posed_error: PLANT === 'bind-pose-only' ? l.bind_error : l.posed_error, worst_joint: l.worst_joint,

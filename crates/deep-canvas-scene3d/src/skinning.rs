@@ -5,13 +5,15 @@ use serde_json::{json, Map, Value};
 
 use deep_canvas_motion::asset_plays::AssetPlay;
 
+use crate::geom::Mesh;
 use crate::gltf::skinned::{self, Play, Skeleton, M34};
-use crate::scene::{Assets, Shape};
+use crate::scene::{asset_has_materials, Assets, Shape};
 
 #[derive(Clone, Debug)]
 pub struct SolidSkin {
     pub item: String,
     pub shape: Shape,
+    pub mesh: Arc<Mesh>,
     pub skeleton: Arc<Skeleton>,
     pub node: usize,
     pub primitive: usize,
@@ -576,7 +578,7 @@ impl Posed {
         &self,
         (k, primitive): (usize, usize),
         (bones, reach): (Vec<M34>, f64),
-        shape: Shape,
+        (shape, mesh): (Shape, &Arc<Mesh>),
     ) -> Arc<SolidSkin> {
         let skin = self.skeleton.skinned[k].skin;
         let weights = self.weight_lists();
@@ -591,6 +593,7 @@ impl Posed {
         Arc::new(SolidSkin {
             item: self.item.clone(),
             shape,
+            mesh: mesh.clone(),
             skeleton: self.skeleton.clone(),
             node: k,
             primitive,
@@ -680,10 +683,12 @@ pub fn reading(scene: &crate::scene::Scene, id: &str, field: &str) -> Option<Val
     }
 }
 
-pub fn deforms(read: Assets<'_>, params: &Value) -> bool {
-    let scene = match params.get("node") {
-        Some(node) if node.get("scene").is_none() => return skinned_node(read, params),
-        node => node.and_then(|n| n["scene"].as_u64()).unwrap_or(0),
+pub fn deforms(read: Assets<'_>, item: &Value) -> bool {
+    let params = &item["params"];
+    let scene = match params.get("node").map(|n| n.get("scene")) {
+        Some(Some(scene)) => scene.as_u64().unwrap_or(0),
+        None if item.get("material").is_none() && asset_has_materials(read, params) => 0,
+        _ => return skinned_node(read, params),
     };
     let Some(sha) = params.get("sha256").and_then(Value::as_str) else {
         return false;

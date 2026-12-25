@@ -69,7 +69,7 @@ pub fn posed_proxies(doc: &Value, read: Assets<'_>) -> Vec<Issue> {
     files
         .filter_map(|(id, item)| {
             let at = proxy_band(item, id)?;
-            if !crate::skinning::deforms(read, &item["params"]) {
+            if !crate::skinning::deforms(read, item) {
                 return None;
             }
             let what = "a proxy doesn't bend, and this item is skinned or morphed";

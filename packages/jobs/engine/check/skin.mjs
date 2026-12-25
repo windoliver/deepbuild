@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { bend } from './bend.mjs';
 import { itemsOf, primitivesOf, readGlb } from './glb.mjs';
 
@@ -34,6 +35,40 @@ function ownVertices(level, held, source, starts) {
   return null;
 }
 
+function stored({ json, bin }, index) {
+  const viewed = (part) => {
+    const { byteOffset = 0, byteLength, byteStride } = json.bufferViews[part.bufferView] ?? {};
+    return { ...part, bufferView: { byteStride, bytes: bin.subarray(byteOffset, byteOffset + (byteLength ?? 0)) } };
+  };
+  const { sparse, ...a } = json.accessors[index];
+  return [viewed(a), ...(sparse ? [sparse.count, viewed(sparse.indices), viewed(sparse.values)] : [])];
+}
+
+function bending({ json, bin }, at) {
+  const { mesh, skin, weights } = json.nodes[at];
+  const read = (a) => stored({ json, bin }, a);
+  const { joints, skeleton, inverseBindMatrices: binds } = json.skins?.[skin] ?? {};
+  return {
+    joints, skeleton, binds: binds === undefined ? null : read(binds),
+    morphs: [weights ?? json.meshes[mesh].weights, json.meshes[mesh].extras?.targetNames, json.meshes[mesh].primitives.map((p) => (p.targets ?? []).map((t) => Object.entries(t).map(([name, a]) => [name, read(a)])))],
+    played: (json.animations ?? []).map(({ channels, samplers }) => channels.filter((c) => c.target.node === at && c.target.path === 'weights').map((c) => [read(samplers[c.sampler].input), read(samplers[c.sampler].output), samplers[c.sampler].interpolation])),
+  };
+}
+
+function ownBody(node, lods, glb, item) {
+  const [held, want] = [bending(lods, lods.json.nodes.indexOf(node)), bending(glb, item.node)];
+  const same = (key) => isDeepStrictEqual(held[key], want[key]);
+  if (!held.joints) return `${node.name} has no skin, so no joint bends it`;
+  if (!same('joints') || !same('skeleton')) return `${node.name}'s skin lists the joints ${held.joints.join(', ')}, and the input's ${want.joints.join(', ')}`;
+  if (!same('binds')) return `${node.name}'s skin has inverse bind matrices that aren't the input's`;
+  const place = ({ mesh: _mesh, skin: _skin, weights: _weights, ...n }) => n;
+  const moved = glb.json.nodes.findIndex((n, i) => !isDeepStrictEqual(place(lods.json.nodes[i] ?? {}), place(n)));
+  if (moved >= 0) return `${node.name} hangs on joints that aren't the input's: node ${moved}, ${glb.json.nodes[moved].name ?? 'unnamed'}, differs`;
+  if (!same('morphs')) return `${node.name}'s morph targets aren't the input's`;
+  if (!same('played')) return `${node.name} doesn't play the input's morph weights`;
+  return null;
+}
+
 export function checkSkin(params, input, outputs) {
   const glb = readGlb(input);
   const item = itemsOf(glb.json).find((i) => glb.json.nodes[i.node].skin !== undefined);
@@ -54,7 +89,8 @@ export function checkSkin(params, input, outputs) {
   const drawn = levels.map((held) => held.flatMap((p, k) => p.indices.map((v) => v + (starts[k] ?? 0))));
   const { levels: measured, dominant, joints, bend: angle } = bend({ glb: Buffer.from(input).toString('base64'), node: item.node, posed: params.posed, measure: drawn.map((l) => l.filter((v) => v < starts.at(-1) + source.at(-1).count)) });
   const readings = {};
-  nodes.forEach(({ name }, i) => {
+  nodes.forEach((node, i) => {
+    const { name } = node;
     const told = receipt.levels[i] ?? {};
     const log = logs[i] ?? [];
     const bent = measured[i];
@@ -62,6 +98,9 @@ export function checkSkin(params, input, outputs) {
     readings[`${name}.posed_error`] = bent.posed_error;
     const own = ownVertices(name, levels[i], source, starts);
     if (own) found.push(own);
+    const body = ownBody(node, lods, glb, item);
+    if (body) found.push(body);
+    if (!drawn[i].length) found.push(`${name} has no triangles, so there is nothing of it to measure`);
     if (createHash('sha256').update(JSON.stringify(log)).digest('hex') !== told.collapse_log) found.push(`${name}'s collapse log isn't the one its receipt names`);
     const crossed = log.filter(([from, onto]) => dominant[from] !== dominant[onto]);
     if (params.skin === 'aware' && crossed.length) {

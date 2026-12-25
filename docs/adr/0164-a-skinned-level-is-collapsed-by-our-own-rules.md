@@ -13,6 +13,9 @@ A far level of a character has to bend where the full one does. A simplifier tha
 - **A seam moves as one.** Vertices at one place collapse together, each along its own edge, or not at all, so a texture seam or a material's border can't open. A chart never loses its last triangle.
 - **The posed error starts from the bind error.** A level that is already wrong at rest can't look better by bending.
 - **All of an item's levels draw from one pre-skin.** The skinner is keyed by the full mesh, and a level holds only its indices. Two levels in one frame, the camera's and the shadow's, skin the vertices once.
+- **That pre-skin reads the full mesh's own vertices,** whichever level draws first. Tangents a file leaves out are derived from triangles, so a far level's few triangles would shade the near mesh wrong.
+- **The level file holds levels alone.** Its first meshes are the levels in order, as an unskinned one's are, and the full mesh isn't among them. The skeleton and its clips stay, and a clip of morph weights plays on every level.
+- **The check compares what bends a level, too.** Its joints, inverse binds, morph targets and morph clips have to be the input's, or a level measured right would still draw wrong.
 - **A level is chosen by the larger of its two errors.** A character at rest draws the level it would need mid-stride, so nothing changes shape when it starts to move.
 - **A `proxy` band on an item that bends is refused twice.** `deep_show` refuses it when a document or a patch is checked, so its writer hears of it; a render refuses it too, for a document no `deep_show` admitted. Both ask one rule in `lod.rs`.
 - **A band other than `proxy` on a skinned item is still not read.** It wasn't before this issue, and a scene file's unskinned nodes would keep drawing beside it.

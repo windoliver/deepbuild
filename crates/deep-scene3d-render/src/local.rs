@@ -870,6 +870,7 @@ mod tests {
             s.skin = Some(Arc::new(SolidSkin {
                 item: "ball".into(),
                 shape: ball.shape,
+                mesh: ball.mesh.clone().unwrap_or_default(),
                 skeleton: skeleton.clone(),
                 node: 0,
                 primitive: 0,
