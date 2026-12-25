@@ -596,3 +596,22 @@ fn a_count_stands_nearest_its_own_dot() {
     }
     assert!(placed > 5, "{placed} placed");
 }
+
+#[test]
+fn a_count_is_centered_over_its_dot() {
+    let dir = scratch("deep-raster", "count");
+    let out = dir.join("count.png");
+    let doc = counted(&[("a".to_string(), 12, [240.0, 150.0])], "{count} fires");
+    let answer = run("raster", &json!({"out": out, "doc": doc, "look": look()}));
+    assert_eq!(answer["ok"], true, "{answer}");
+    let image = image::open(&out).unwrap().to_rgb8();
+    let dark = |x: &u32| (100..136).any(|y| image.get_pixel(*x, y)[0] < 128);
+    let (first, last) = (
+        (0..480).find(dark).expect("a label"),
+        (0..480).rev().find(dark).expect("a label"),
+    );
+    let middle = f64::from(first + last + 1) / 2.0;
+    assert!(last - first > 30, "{first} to {last}");
+    assert!((middle - 240.0).abs() <= 1.0, "centered on {middle}");
+    std::fs::remove_dir_all(&dir).ok();
+}

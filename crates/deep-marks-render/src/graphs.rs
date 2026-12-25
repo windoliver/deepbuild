@@ -1030,6 +1030,13 @@ impl Board {
                                "params": {"text": r.text, "font": "body", "size": size / zoom,
                                           "box": {"w": l.w / zoom, "h": l.h / zoom},
                                           "paint": {"fill": {"role": "ink"}}}});
+                    if r.aim != Aim::Named {
+                        item["params"]["align"] = json!(match anchor {
+                            Anchor::E => "start",
+                            Anchor::W => "end",
+                            _ => "center",
+                        });
+                    }
                     if opacity < 1.0 {
                         item["adjust"] = json!({"opacity": opacity});
                     }
