@@ -1140,8 +1140,6 @@ impl Live {
             .frames
             .take()
             .expect("a pending revision holds its frames");
-        // The view's own targets and pipelines are a build too: one out-of-memory scope round
-        // them, popped once they're made.
         let scope =
             deep_gpu::device::push_scope(&self.device.device, wgpu::ErrorFilter::OutOfMemory);
         match ses.view.as_mut() {
@@ -2319,14 +2317,15 @@ impl Live {
     }
 
     /// The writers' counts, the cache and the device, after the frame's queue drained.
-    fn memory(&self) -> Value {
+    fn memory(&mut self) -> Value {
         let mut writers: BTreeMap<&str, (u64, Vec<Value>)> = BTreeMap::new();
         // Each core target the writer's views hold (#431), at what the meter counts and the
         // device's own size for it.
         let mut targets: BTreeMap<&str, Vec<Value>> = BTreeMap::new();
-        for s in self.sessions.iter().filter(|s| s.state == State::Live) {
+        for s in self.sessions.iter_mut().filter(|s| s.state == State::Live) {
             let e = writers.entry(s.writer.as_str()).or_insert((0, Vec::new()));
-            e.0 += s.view.as_ref().and_then(View::own_bytes).unwrap_or(0);
+            let own = |v: &mut View| v.own_bytes(&self.device, &self.args.look);
+            e.0 += s.view.as_mut().and_then(own).unwrap_or(0);
             let rows = targets.entry(s.writer.as_str()).or_default();
             for (target, bytes, device_bytes) in s
                 .view
