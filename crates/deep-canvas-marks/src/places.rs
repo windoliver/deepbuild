@@ -66,9 +66,11 @@ impl View {
 #[derive(Clone, Debug)]
 pub enum Ground {
     Page,
-    Map(Projection),
+    Map(Box<Projection>),
     Ball { radius: f64 },
 }
+
+type Levels = Vec<((Rule, i32), Arc<Level>)>;
 
 #[derive(Debug)]
 pub struct Field {
@@ -80,7 +82,7 @@ pub struct Field {
     pub keys: Vec<String>,
     weights: Option<Vec<f64>>,
     order: Vec<u32>,
-    levels: Mutex<Vec<((Rule, i32), Arc<Level>)>>,
+    levels: Mutex<Levels>,
     cuts: Mutex<Vec<(Cut, Arc<Cells>)>>,
     mosts: Mutex<Vec<(u64, f64)>>,
 }

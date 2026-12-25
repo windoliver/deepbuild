@@ -282,9 +282,9 @@ fn grouped(field: &Field, reach: f64, least: usize) -> Grouped {
         of[i as usize] = c;
         let (heap, turn) = (&mut heaps[c as usize], claims.turns[i as usize]);
         let (at, w) = (shifted(i, turn), field.weight(i));
-        for k in 0..3 {
-            heap.heavy[k] += at[k] * w;
-            heap.plain[k] += at[k];
+        for (k, v) in at.into_iter().enumerate() {
+            heap.heavy[k] += v * w;
+            heap.plain[k] += v;
         }
         heap.sum += w;
         heap.count += 1;

@@ -58,7 +58,7 @@ fn a_cluster_over_the_antimeridian_stands_on_the_side_of_its_mean() {
     let map = Projection::named("equirectangular", [0.0; 2], [0.0; 2], 0.01);
     let map = map.unwrap().unwrap();
     let at = [[179.9, 0.0], [-179.6, 0.0], [-179.7, 0.0], [0.0, 0.0]];
-    let field = field(Ground::Map(map.clone()), &at);
+    let field = field(Ground::Map(Box::new(map.clone())), &at);
     let rule = Rule {
         radius: 40.0,
         least: 2,

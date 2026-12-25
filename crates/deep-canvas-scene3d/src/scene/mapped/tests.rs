@@ -1,3 +1,4 @@
+use deep_canvas::color::srgb_decode;
 use deep_canvas_geo::cells;
 
 use super::{apply, evaluate, json, ops, Labels, Look3, Scene, Value, Vec3, RADIUS_KM};
@@ -94,6 +95,12 @@ fn a_globe_wears_each_h3_bin_whole_and_facing_out() {
         let cell = cells::cell_at(p, two).expect("a cell");
         let name = format!("set#{}", cells::written(cell));
         let solid = solids.iter().find(|s| s.id == name).expect("its bin");
+        let under = |light: f64| {
+            let own = solid.color.map(|c| srgb_decode(f64::from(c) / 255.0));
+            [0, 1, 2].map(|i| own[i] * light + solid.emission[i])
+        };
+        assert_eq!(under(0.0), under(1.0), "{name} changes with the light");
+        assert!(under(0.0).iter().all(|c| *c > 0.0), "{name} is black");
         let mesh = solid.mesh.as_ref().expect("a mesh");
         let mut area = 0.0;
         for t in mesh.indices.chunks(3) {

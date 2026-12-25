@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
+use deep_canvas::color::srgb_decode;
 use deep_canvas::heights::Heights;
 use deep_canvas::ops;
 use deep_canvas_geo::layer::inside;
@@ -664,10 +665,12 @@ pub(super) fn draw(
                     if mesh.indices.is_empty() {
                         continue;
                     }
-                    layer
-                        .solids
-                        .push(filled(&ground, &name, item, (key, mesh), (color, alpha)));
-                    bounds.extend(layer.solids.last().map(corners_of).into_iter().flatten());
+                    let solid = filled(&ground, &name, item, (key, mesh), (color, alpha));
+                    bounds.extend(corners_of(&solid));
+                    layer.solids.push(match gathered {
+                        true => legible(solid),
+                        false => solid,
+                    });
                 }
             }
             Mark::Image { grid, .. } => {
@@ -753,6 +756,14 @@ fn cross(a: Vec3, b: Vec3) -> Vec3 {
 
 fn dot(a: Vec3, b: Vec3) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+fn legible(solid: Solid) -> Solid {
+    Solid {
+        color: [0; 3],
+        emission: solid.color.map(|c| srgb_decode(f64::from(c) / 255.0)),
+        ..solid
+    }
 }
 
 fn filled(

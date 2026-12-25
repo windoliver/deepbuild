@@ -239,11 +239,13 @@ impl Order {
     }
 }
 
+type Coming = (i32, f64, Receiver<(Arrived, Ready)>);
+
 pub(super) struct Maps {
     pub mapped: bool,
     pub bucket: i32,
     pub level: f64,
-    coming: Option<(i32, f64, Receiver<(Arrived, Ready)>)>,
+    coming: Option<Coming>,
     ready: Ready,
 }
 

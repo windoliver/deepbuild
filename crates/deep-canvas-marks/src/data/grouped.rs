@@ -103,7 +103,7 @@ struct Through {
 #[derive(Clone, Debug)]
 enum Reads<T> {
     Fixed(T),
-    By(Through),
+    By(Box<Through>),
 }
 
 #[derive(Debug)]
@@ -294,18 +294,18 @@ fn through(
     kind: &Kind,
     items: &Map<String, Value>,
     path: &str,
-) -> Result<Through, Refused> {
+) -> Result<Box<Through>, Refused> {
     let name = e["column"].as_str().unwrap_or_default();
     let held = kind.columns().iter().find(|c| c.0 == name);
     let Some((_, column)) = held else {
         return refuse("ref_unresolved", format!("{path}/column"));
     };
     let Some(id) = e.get("scale").and_then(Value::as_str) else {
-        return Ok(Through {
+        return Ok(Box::new(Through {
             column: *column,
             scale: None,
             settles: None,
-        });
+        }));
     };
     let mut item = match items.get(id) {
         Some(item) if item["kind"] == "scale@1" => item.clone(),
@@ -316,11 +316,11 @@ fn through(
     if settles.is_some() {
         item["params"]["domain"] = json!([0.0, 1.0]);
     }
-    Ok(Through {
+    Ok(Box::new(Through {
         column: *column,
         scale: Some(Scale::read(id, &item, items)?),
         settles,
-    })
+    }))
 }
 
 impl Scale {
@@ -370,7 +370,10 @@ fn placed(
 ) -> Result<(Ground, Option<Arc<Atlas>>), Refused> {
     match (props.get("x"), props.get("y"), &how.view.facing) {
         (Some(Encoded::Geo { map, axis: 0, .. }), Some(Encoded::Geo { axis: 1, .. }), None) => {
-            Ok((Ground::Map(map.projection.clone()), Some(map.clone())))
+            Ok((
+                Ground::Map(Box::new(map.projection.clone())),
+                Some(map.clone()),
+            ))
         }
         (
             Some(Encoded::Geo { map, axis: 0, .. }),
@@ -465,7 +468,7 @@ pub fn read(
             Some(facing) => Ground::Ball {
                 radius: facing.radius,
             },
-            None => Ground::Map(map.projection.clone()),
+            None => Ground::Map(Box::new(map.projection.clone())),
         };
         (ground, Some(map))
     } else {

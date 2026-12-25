@@ -16,6 +16,7 @@ use std::cell::RefCell;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use deep_canvas_graph::view::Router;
 use deep_canvas_marks::data;
 use deep_canvas_marks::light;
 use deep_canvas_marks::look::Look;
@@ -792,7 +793,7 @@ fn items_at(
     t: i64,
     vectors: &crate::Vectors,
     write: deep_canvas_vector::Write,
-    (router, ctx): (deep_canvas_graph::view::Router, &crate::formulas::Ctx),
+    (router, ctx): (Router, &crate::formulas::Ctx),
 ) -> Result<(Map<String, Value>, crate::graphs::Graphs, Moving), Value> {
     let (items, _, moving) = crate::formulas::evaluated(doc, t, vectors, ctx)?;
     let items = deep_canvas_vector::lower_items(&items, vectors, write);
@@ -1245,6 +1246,8 @@ fn painted(source: &Pixmap, part: &deep_canvas_marks::fx::Part, scale: f32) -> P
     deep_marks_vello::image(out, size, 1.0, &Default::default())
 }
 
+type Asked = (Router, Planted, (View, Option<(f64, f64)>));
+
 /// An item's outline at `t` as subpaths of verbs and points in u, its offset applied, with its
 /// box and box points (#221).
 pub fn geometry(
@@ -1252,11 +1255,7 @@ pub fn geometry(
     item: &str,
     t: i64,
     vectors: &crate::Vectors,
-    (router, planted, (view, pick)): (
-        deep_canvas_graph::view::Router,
-        scene::Planted,
-        (View, Option<(f64, f64)>),
-    ),
+    (router, planted, (view, pick)): Asked,
     (look, timing): (Option<&Look>, bool),
     (ctx, color_at): (&crate::formulas::Ctx, Option<&[f64]>),
 ) -> Value {

@@ -24,7 +24,7 @@ fn field(ground: Ground, given: &[([f64; 2], f64)]) -> Arc<Field> {
 
 fn map() -> Ground {
     let map = Projection::named("equirectangular", [0.0; 2], [0.0; 2], KM);
-    Ground::Map(map.expect("an entry").expect("a map"))
+    Ground::Map(Box::new(map.expect("an entry").expect("a map")))
 }
 
 fn heat(field: Arc<Field>, sigma: f64) -> Heat {
