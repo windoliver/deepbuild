@@ -421,16 +421,20 @@ pub(crate) fn pictures(
     pictured: Vec<(String, String, Value)>,
     camera: &crate::scene::Camera,
     layers: &mut [Layer3],
+    held: &mut [crate::held::Held],
 ) -> Vec<crate::inset::Picture> {
     let mut out = Vec::new();
     for (id, of, mut item) in pictured {
-        let mut images = layers.iter_mut().flat_map(|l| l.images.iter_mut());
-        let Some(image) = images.find(|i| i.id == id) else {
+        let in_hand = (held.iter_mut()).map(|h| (Some(&h.lens), &mut h.layer));
+        let every = layers.iter_mut().map(|l| (None, l)).chain(in_hand);
+        let mut images = every.flat_map(|(lens, l)| l.images.iter_mut().map(move |i| (lens, i)));
+        let Some((lens, image)) = images.find(|(_, i)| i.id == id) else {
             continue;
         };
-        let px = match image.world {
-            true => camera.px_per_m(camera.to_view(image.pos)[2]),
-            false => 1.0,
+        let px = match (image.world, lens) {
+            (true, Some(lens)) => lens.through(camera).px_per_m(-image.pos[2]),
+            (true, None) => camera.px_per_m(camera.to_view(image.pos)[2]),
+            (false, _) => 1.0,
         };
         let h = f64::from(deep_text::raster_size(image.size[1] * px)).round();
         let w = (h * image.size[0] / image.size[1]).round();

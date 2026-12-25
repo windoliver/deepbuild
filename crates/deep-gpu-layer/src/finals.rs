@@ -49,6 +49,8 @@ pub const PLANTED: [&str; 9] = [
 const LEAVES_LOSS: &str = "loss_leaves_files_and_drops_frames";
 
 const LOG_FLOOR: f64 = 1e-3;
+const AS_LIVE: &str = "ev_as_live";
+const BLOCK: usize = 32;
 const SAME: f32 = 1e-3;
 
 fn planted(app: Option<Planted>, name: &str) -> bool {
@@ -843,8 +845,10 @@ impl Run {
                     (Some(r), Some(t)) => matched(n, r, t, p.sky.as_deref()),
                     _ => Vec::new(),
                 };
+                let as_live = traced.as_ref().and_then(|t| t.as_live.as_ref());
+                let traced_s = as_live.map_or(0.0, |l| l.ms / 1e3);
                 self.match_s
-                    .push(p.match_s + started.elapsed().as_secs_f64());
+                    .push(p.match_s + traced_s + started.elapsed().as_secs_f64());
                 let part = (self.store.as_ref())
                     .map(|store| Part::write(store, &p.key, bytes))
                     .transpose()
@@ -855,12 +859,16 @@ impl Run {
         for m in &matched {
             let iou = m["iou"].as_f64().unwrap_or(0.0);
             let ev = m["ev"].as_f64().unwrap_or(0.0);
+            let most = self.asked.exposure;
+            let scattered = ev > most && m[AS_LIVE].as_f64().is_some_and(|ev| ev.abs() <= most);
             let outlined = m["item"].as_str() != p.sky.as_deref();
             if (outlined && iou < self.asked.iou)
-                || ev.abs() > self.asked.exposure
+                || (ev.abs() > most && !scattered)
                 || !ev.is_finite()
             {
-                self.issues.push(json!({"check": "final.match", "frame": n, "item": m["item"], "iou": iou, "ev": ev}));
+                let mut issue = m.clone();
+                issue["check"] = json!("final.match");
+                self.issues.push(issue);
             }
         }
         if let Some((still, frame)) = &self.asked.oracle {
@@ -1001,15 +1009,23 @@ fn matched(n: u64, reference: &Reference, traced: &Traced, sky: Option<&str>) ->
             counts.entry(i).or_default()[2] += pixels;
         }
     }
-    let pictures = || reference.light.iter().zip(&traced.color);
     let over = |light: &[f32; 4]| -> [f32; 3] {
         std::array::from_fn(|k| light[k] + (1.0 - light[3]) * traced.ground[k])
     };
-    let drawn = || pictures().filter(move |(live, c)| c[3] > 0.0 || !same(live, &traced.ground));
-    let ev = mean_log(drawn().map(|(_, light)| luminance(over(light))))
-        - mean_log(drawn().map(|(live, _)| luminance(*live)));
+    let drawn = |color: &[[f32; 4]]| -> Vec<Option<[f64; 2]>> {
+        (reference.light.iter().zip(color))
+            .map(|(live, light)| {
+                (light[3] > 0.0 || !same(live, &traced.ground))
+                    .then(|| [luminance(*live), luminance(over(light))])
+            })
+            .collect()
+    };
+    let ev = gap(drawn(&traced.color).iter().flatten());
+    let as_live = (traced.as_live.as_ref())
+        .map(|l| gap(in_blocks(&drawn(&l.color), traced.size[0] as usize).iter()));
     let empty = |id: &u32| !items.contains_key(id);
-    let behind = (reference.ids.iter().zip(&traced.ids).zip(pictures()))
+    let behind = (reference.ids.iter().zip(&traced.ids))
+        .zip(reference.light.iter().zip(&traced.color))
         .filter(|((a, b), _)| sky.is_some() && empty(a) && empty(b))
         .map(|(_, (live, light))| farthest(live, &over(light)));
     let sky_ev = median(behind.collect());
@@ -1019,7 +1035,11 @@ fn matched(n: u64, reference: &Reference, traced: &Traced, sky: Option<&str>) ->
         .map(|(item, c)| {
             let iou = c[2] as f64 / (c[0] + c[1] - c[2]) as f64;
             let ev = if Some(item) == sky { sky_ev } else { ev };
-            json!({"frame": n, "item": item, "iou": iou, "ev": ev})
+            let mut row = json!({"frame": n, "item": item, "iou": iou, "ev": ev});
+            if let Some(ev) = as_live {
+                row[AS_LIVE] = json!(ev);
+            }
+            row
         })
         .collect()
 }
@@ -1051,6 +1071,24 @@ pub(crate) fn report_memory(finals: Option<&Run>, row: &mut Row) {
 
 fn luminance(c: [f32; 3]) -> f64 {
     0.2126 * f64::from(c[0]) + 0.7152 * f64::from(c[1]) + 0.0722 * f64::from(c[2])
+}
+
+fn in_blocks(pixels: &[Option<[f64; 2]>], width: usize) -> Vec<[f64; 2]> {
+    let mean = |rows: &[Option<[f64; 2]>], x: usize| {
+        let block = (rows.chunks(width)).flat_map(|row| row[x..width.min(x + BLOCK)].iter());
+        let (sum, count) = (block.flatten())
+            .fold(([0.0; 2], 0.0), |([a, b], count), [live, light]| {
+                ([a + live, b + light], count + 1.0)
+            });
+        (count > 0.0).then(|| sum.map(|v| v / count))
+    };
+    (pixels.chunks(width * BLOCK))
+        .flat_map(|rows| (0..width).step_by(BLOCK).filter_map(move |x| mean(rows, x)))
+        .collect()
+}
+
+fn gap<'a>(pixels: impl Iterator<Item = &'a [f64; 2]> + Clone) -> f64 {
+    mean_log(pixels.clone().map(|p| p[1])) - mean_log(pixels.map(|p| p[0]))
 }
 
 fn mean_log(values: impl Iterator<Item = f64>) -> f64 {
@@ -1272,6 +1310,31 @@ mod tests {
     fn a_small_item_on_the_plain_ground_is_judged_by_its_own_light() {
         assert!(ev(&on_the_ground(1.0), "ball").abs() < 1e-6);
         assert!((ev(&on_the_ground(2.0), "ball") - 1.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn a_medium_on_the_plain_ground_is_counted_as_live_over_that_ground() {
+        let puff = |bright: f32| -> Vec<[f32; 4]> {
+            let light = [0.2 * bright, 0.2 * bright, 0.2 * bright, 1.0];
+            (0..100)
+                .map(|k| if k < 5 { light } else { [0.0; 4] })
+                .collect()
+        };
+        let as_live = |bright: f32| {
+            let (reference, mut traced) = pictures(
+                |k| if k < 5 { (BALL, [0.2; 3]) } else { (0, GROUND) },
+                |k| (if k < 5 { BALL } else { 0 }, puff(8.0)[k]),
+            );
+            traced.size = [10, 10];
+            traced.as_live = Some(path::AsLive {
+                color: puff(bright),
+                ms: 0.0,
+            });
+            let rows = matched(0, &reference, &traced, None);
+            rows[0][AS_LIVE].as_f64().expect("a medium's row")
+        };
+        assert!(as_live(1.0).abs() < 1e-6);
+        assert!((as_live(2.0) - 1.0).abs() < 0.01);
     }
 
     #[test]

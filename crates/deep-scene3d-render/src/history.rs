@@ -438,6 +438,10 @@ impl Window {
             }
             self.pick_words[p as usize] = word;
         }
+        let held = now.held.iter().flat_map(|h| h.layer.ids());
+        for &p in held.filter_map(|id| renderer.picks().get(id)) {
+            self.pick_words[p as usize] = 1;
+        }
         let d = &device.device;
         let need = |words: u64| words.max(16);
         let picks_bytes = need(self.pick_words.len() as u64 * 4);
