@@ -43,7 +43,11 @@ impl Hub<'_> {
         self.media.exports += 1;
         let unpictured = ["page", "web", "gltf", "dieline", "lottie"];
         let pictured = job.print.is_some() || !unpictured.contains(&job.codec.as_str());
-        let undrawn = pictured.then(|| self.undrawn(&doc)).unwrap_or_default();
+        let undrawn = if pictured {
+            self.undrawn(&doc)
+        } else {
+            Vec::new()
+        };
         // #231: the receipt's `wall` runs from the command to the file, and its `prepare` holds
         // what the export compiles and decodes from here on.
         let began = self.began();
