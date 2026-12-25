@@ -109,7 +109,6 @@ fn frame<'a>(
         // Any depth target stands for the key light's map.
         shadow: Some(depth),
         clip,
-        lens: [0.0, 1.0],
         eye,
         near,
         light_clip: Some(light_clip),

@@ -200,7 +200,6 @@ pub struct PostFrame<'a> {
     pub shadow: Option<&'a wgpu::TextureView>,
     /// World to clip, column-major (reversed Z, no far plane).
     pub clip: [f64; 16],
-    pub lens: [f32; 2],
     pub eye: [f64; 3],
     pub near: f64,
     /// World to the shadow map's clip space, column-major (depth 0 nearest the light).

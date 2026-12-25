@@ -274,6 +274,7 @@ pub struct Drawn {
     grain: wgpu::TextureView,
     empty: wgpu::TextureView,
     teeth: BTreeMap<String, wgpu::TextureView>,
+    lens: [f32; 2],
 
     last: Option<(String, wgpu::Texture)>,
 }
@@ -489,6 +490,7 @@ impl Drawn {
             grain,
             empty,
             teeth: BTreeMap::new(),
+            lens: [0.0, 1.0],
             last: None,
         }
     }
@@ -996,7 +998,7 @@ impl Drawn {
             frame.eye[2] as f32,
             scale,
         ]);
-        let [mapping, x, y] = crate::runner::lens_of(frame.lens, frame.size);
+        let [mapping, x, y] = crate::runner::lens_of(self.lens, frame.size);
         words.extend([item, mapping as u32, x.to_bits(), y.to_bits()].map(f32::from_bits));
         let (t, a, c) = rim.map_or(([0.0; 3], 0.0, [0.0; 3]), |r| (r.toward, r.amount, r.color));
         words.extend([t[0] as f32, t[1] as f32, t[2] as f32, a as f32]);
@@ -1202,6 +1204,7 @@ pub struct Post3 {
     pub frame: Arc<std::sync::Mutex<Frame3>>,
     pub fx: Arc<std::sync::Mutex<crate::frame::Effects>>,
     drawn: Option<Drawn>,
+    lens: [f32; 2],
     scratch: Option<wgpu::Texture>,
     targets: BTreeMap<(String, String), wgpu::Texture>,
 }
@@ -1217,6 +1220,7 @@ impl Post3 {
             frame,
             fx,
             drawn: None,
+            lens: [0.0, 1.0],
             scratch: None,
             targets: BTreeMap::new(),
         }
@@ -1268,6 +1272,11 @@ impl Post for Post3 {
         self.inner.shadows()
     }
 
+    fn through(&mut self, lens: [f32; 2]) {
+        self.lens = lens;
+        self.inner.through(lens);
+    }
+
     fn written(&self, pass: &str) -> Option<wgpu::Texture> {
         self.inner.written(pass)
     }
@@ -1288,6 +1297,7 @@ impl Post for Post3 {
         let mut first = None;
         if f3.page.is_some() {
             let drawn = self.drawn.get_or_insert_with(|| Drawn::new(device));
+            drawn.lens = self.lens;
             let same = self
                 .scratch
                 .as_ref()
@@ -1461,6 +1471,6 @@ pub fn frame3(
 mod tests {
     #[test]
     fn the_passes_shader_validates() {
-        crate::compile::validate(&with_lens(include_str!("drawn.wgsl"))).unwrap();
+        crate::compile::validate(&super::with_lens(include_str!("drawn.wgsl"))).unwrap();
     }
 }

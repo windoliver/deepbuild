@@ -228,10 +228,6 @@ const OUTLINE: &str = include_str!("outline.wgsl");
 const BUSY: &str = include_str!("busy.wgsl");
 const LABEL: &str = include_str!("label.wgsl");
 const RESOLVE: &str = include_str!("resolve.wgsl");
-
-pub(crate) fn marks_source() -> String {
-    [OUTPUT, OUTLINE, LABEL, deep_canvas::lens::WGSL].join("\n")
-}
 /// The pass that draws the key light's shadow map, in the frame's shadows place.
 pub const SHADOW_PASS: &str = "scene3d.shadow";
 /// The camera's occluders drawn depth-only before the pyramid is built from them (#1637).
@@ -276,6 +272,7 @@ pub trait Post: Send {
         Vec::new()
     }
     fn shadows(&self) -> bool;
+    fn through(&mut self, _lens: [f32; 2]) {}
     /// The passes' encodes, in frame order, and the linear target the output pass reads in place
     /// of the geometry's.
     fn jobs(
@@ -1908,7 +1905,7 @@ impl Renderer {
         // core's depth target to test against (#386).
         let outline_module = d.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some(OUTLINE_PASS),
-            source: wgpu::ShaderSource::Wgsl(marks_source().into()),
+            source: wgpu::ShaderSource::Wgsl(lens_resample::marks_source().into()),
         });
         let outline_layout = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some(OUTLINE_PASS),

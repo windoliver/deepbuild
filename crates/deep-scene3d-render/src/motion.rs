@@ -538,7 +538,7 @@ impl MotionPass {
     /// The core velocity target's draw for `scene` at `size` (#431), from the scene's evaluations
     /// at t ± s/2, or no travel where it has none; `None`, letting go of the draw's buffers, in a
     /// frame where nothing reads the target (`wanted`).
-    pub fn target_frame(
+    pub(crate) fn target_frame(
         &mut self,
         device: &Device,
         scene: &Scene,
@@ -652,7 +652,7 @@ impl MotionPass {
     /// The frame's velocity pass and resolve for `scene` drawn at `size`, its solids' meshes at t
     /// from `meshes`; `None` when the scene doesn't blur by velocity.
     #[allow(clippy::too_many_arguments)]
-    pub fn prepare(
+    pub(crate) fn prepare(
         &mut self,
         device: &Device,
         scene: &Scene,
@@ -1002,7 +1002,10 @@ mod tests {
         ] {
             let frames = played(&doc, None, |renderer, scene| {
                 if blur {
-                    scene.motion = Some(std::sync::Arc::new(super::still_motion(scene)));
+                    scene.motion = Some(std::sync::Arc::new(super::still_motion(
+                        scene,
+                        &scene.camera,
+                    )));
                 }
                 renderer.core.want.velocity = target;
             });

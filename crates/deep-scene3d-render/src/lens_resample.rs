@@ -13,6 +13,16 @@ use crate::{
 
 const SOURCE: &str = include_str!("lens_resample.wgsl");
 
+pub(crate) fn marks_source() -> String {
+    [
+        crate::OUTPUT,
+        crate::OUTLINE,
+        crate::LABEL,
+        deep_canvas::lens::WGSL,
+    ]
+    .join("\n")
+}
+
 pub(crate) fn source() -> String {
     [SOURCE, deep_canvas::lens::WGSL].join("\n")
 }
@@ -460,11 +470,6 @@ impl Renderer {
             } else {
                 self.shown_clip()
             },
-            lens: if wide {
-                [0.0, 1.0]
-            } else {
-                [self.lens.mapping(), self.lens.focal(t.size)]
-            },
             eye: self.camera.1,
             near: self.camera.2,
             light_clip: self.shadow.clip,
@@ -476,6 +481,11 @@ impl Renderer {
             crop: self.crop.map(|c| crate::crop_px(c, t.size)),
             rect: t.rect,
         };
+        post.through(if wide {
+            [0.0, 1.0]
+        } else {
+            [self.lens.mapping(), self.lens.focal(t.size)]
+        });
         post.jobs(device, &frame)
     }
 

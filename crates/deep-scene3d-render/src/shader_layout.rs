@@ -115,7 +115,7 @@ pub(crate) fn lane() -> &'static Lane {
             Module::new(&["output.wgsl"], crate::OUTPUT),
             Module::new(
                 &["output.wgsl", "outline.wgsl", "label.wgsl"],
-                crate::marks_source(),
+                crate::lens_resample::marks_source(),
             ),
             Module::new(
                 &["output.wgsl", "hdr.wgsl"],

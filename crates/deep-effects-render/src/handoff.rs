@@ -84,6 +84,7 @@ pub struct Effects {
     pub(crate) linear: wgpu::TextureFormat,
     pub(crate) used: usize,
     pub(crate) crop: Option<[u32; 4]>,
+    pub(crate) lens: [f32; 2],
     pub(crate) window: Option<(Rect, [u32; 2], Vec<wgpu::TextureView>)>,
     pub(crate) bound: Vec<Option<(String, Bound)>>,
     pub(crate) passes: usize,
