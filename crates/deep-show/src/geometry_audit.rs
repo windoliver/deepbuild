@@ -150,7 +150,7 @@ fn boundary_edges(mesh: &deep_canvas_scene3d::geom::Mesh, m: &Affine3) -> Vec<[V
 /// its true shapes: `{id, gap}` in m, how far it falls along -Y before it meets a part under it,
 /// 0 when it rests on or in one, and null when nothing is under it. A reading, never a check.
 pub(crate) fn resting(doc: &Value, t: i64) -> Value {
-    let Ok(solids) = solids_at(doc, t, &BTreeSet::new()) else {
+    let Ok(solids) = solids_at(doc, t, &BTreeSet::new(), None) else {
         return json!([]);
     };
     let rows: Vec<Value> = (0..solids.len())
@@ -166,8 +166,9 @@ pub(crate) fn solids_at(
     doc: &Value,
     t: i64,
     moved: &BTreeSet<String>,
+    planted: Option<&str>,
 ) -> Result<Vec<Solid>, String> {
-    placed_solids(doc, t, moved, &mut meshes::Meshes::default())
+    placed_solids(doc, t, moved, &mut meshes::Meshes::new(planted))
 }
 
 fn placed_solids(
@@ -306,7 +307,7 @@ fn placed_solids(
                     }));
                     continue;
                 }
-                let (shapes, ends) = built_shapes(doc, item, mesh, m);
+                let (shapes, ends) = built_shapes(doc, id, item, mesh, m);
                 (shapes, ends, built.seat(item, m))
             }
             "mesh.asset@1" => {
@@ -868,6 +869,7 @@ pub(crate) struct Audit<'a> {
     /// #504's planted sweep: the control stepped, every assembly posed at its rest value.
     pub assemblies_at_rest: bool,
     pub support: Option<Planted>,
+    pub planted: Option<&'a str>,
 }
 
 impl Audit<'_> {
@@ -1026,7 +1028,7 @@ impl Audit<'_> {
             match state.as_str() {
                 // With no assemblies there is nothing to take apart: apart is rest.
                 "rest" | "apart" | "take_apart" if state == "rest" || !assemblies => {
-                    match solids_at(doc, t0, &moved) {
+                    match solids_at(doc, t0, &moved, self.planted) {
                         Ok(s) => {
                             for f in wrong_support::at_rest(self.support, &s, &cfg) {
                                 push(&f, state, t0, None, &mut issues);
@@ -1079,7 +1081,7 @@ impl Audit<'_> {
                                 (0..n).map(|k| 180.0 * k as f64 / (n - 1) as f64).collect();
                             let (opened, angle) = angle_as_control(doc, &id);
                             let mut failed: Option<String> = None;
-                            let mut meshes = meshes::Meshes::default();
+                            let mut meshes = meshes::Meshes::new(self.planted);
                             let mut state_at = |v: f64| {
                                 let at = with_control(&opened, &angle, v);
                                 let mut all = placed_solids(&at, t0, &moved, &mut meshes)
@@ -1204,7 +1206,7 @@ impl Audit<'_> {
                                     }
                                 }
                             }
-                            solids_at(&swept, t0, &moved).unwrap_or_else(|why| {
+                            solids_at(&swept, t0, &moved, self.planted).unwrap_or_else(|why| {
                                 failed.get_or_insert(format!("{state}:{id} at {v}: {why}"));
                                 Vec::new()
                             })
@@ -1249,8 +1251,7 @@ impl Audit<'_> {
                         .map(|k| (k * step) as f64)
                         .chain([span as f64])
                         .collect();
-                    let (swept, failed) =
-                        samples::over_time(doc, p, &frames, &moved, &cfg, self.samples_only);
+                    let (swept, failed) = samples::over_time(doc, p, &frames, &moved, &cfg, self);
                     out.not_run.extend(failed);
                     for (v, faults) in &swept.failed {
                         for f in faults {
@@ -1401,6 +1402,7 @@ impl crate::hub::Hub<'_> {
                     overlaps_only,
                     assemblies_at_rest,
                     support,
+                    planted: self.scenario.module_planted.as_deref(),
                 });
                 j.ms += run.ms;
                 for mut i in run.issues {
