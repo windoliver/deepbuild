@@ -16,7 +16,7 @@ pub(super) fn road() -> Spec {
                 json!([{"curve": "rail"}]),
                 json!([{"curve": "rail", "width": 5}]),
             )
-            .takes("[{curve: curve ID, width?: m, lanes?: u8, lane?: m (3.5 by default), kind?: street | path}] ≤ 256"),
+            .takes("[{curve: curve ID, width?: m, lanes?: u8, lane?: m (3.5 by default), kind?: street | `path`}] ≤ 256"),
             ranged(from_default("join", "m", "m", G, 0.5, 1), 0.0, 100.0),
             from_default("bank", "deg | expression over u", "deg", G, 0, 4).takes("deg | expr"),
             without_default(
