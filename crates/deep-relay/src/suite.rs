@@ -11,7 +11,9 @@ use std::time::{Duration, Instant};
 use rustls::RootCertStore;
 use serde_json::{json, Value};
 
-use crate::macos::{check_hello, check_hello_as, platform_authorities, Connection, Event, Limits};
+use crate::macos::{
+    check_hello, check_hello_as, platform_authorities, Connection, Event, Limits, Over,
+};
 use crate::wire::{self, Frame, MatchId};
 
 /// The relay suite's reader: every frame a copy of `game` received, read field by field. Each
@@ -76,6 +78,7 @@ struct Copy {
     sent: Vec<Vec<u8>>,
     received: Vec<Vec<u8>>,
     controls: Vec<Value>,
+    streamed: usize,
 }
 
 impl Copy {
@@ -98,6 +101,7 @@ impl Copy {
             }
             wait = Duration::from_millis(1);
         }
+        self.streamed = conn.needlessly_streamed();
         Ok(())
     }
 
@@ -146,6 +150,7 @@ struct Run {
     relay: String,
     ca: Vec<u8>,
     roots: RootCertStore,
+    over: Over,
     copies: Vec<Copy>,
     hello: Value,
     limits: Limits,
@@ -161,7 +166,13 @@ const FLOOD_FOR: Duration = Duration::from_secs(6);
 
 impl Run {
     fn open(&self, protocol: Option<&str>) -> Result<(Connection, Value), String> {
-        Connection::open_with(&self.relay, &self.ca, self.roots.clone(), protocol)
+        Connection::open_with(
+            &self.relay,
+            &self.ca,
+            self.roots.clone(),
+            protocol,
+            self.over,
+        )
     }
 
     fn fail(&mut self, check: &'static str, failure: String) {
@@ -213,6 +224,7 @@ impl Run {
             sent: vec![],
             received: vec![],
             controls: vec![],
+            streamed: 0,
         };
         let mut join = json!({"match": wire::hex(&game), "players": players, "open": open});
         if let Some(min) = min {
@@ -366,6 +378,13 @@ impl Run {
                     ));
                 }
             }
+            if c.streamed > 0 {
+                failures.push(format!(
+                    "copy {i} of match {} was sent {} frames on its stream, each small enough for a datagram",
+                    wire::hex(&c.game),
+                    c.streamed
+                ));
+            }
             if c.join.get("player").is_some() {
                 for p in &peers {
                     let theirs: Vec<&Vec<u8>> = c
@@ -393,12 +412,13 @@ impl Run {
 }
 
 /// The relay suite against the relay `relay` names, trusting the PEM authorities `ca`, or the platform's: its report.
-pub fn run(relay: &str, ca: Option<&[u8]>) -> Value {
+pub fn run(relay: &str, ca: Option<&[u8]>, over: Over) -> Value {
     let host = crate::macos::host(relay);
     let mut run = Run {
         relay: relay.to_string(),
         ca: ca.unwrap_or_default().to_vec(),
         roots: ca.map_or_else(platform_authorities, |_| RootCertStore::empty()),
+        over,
         copies: vec![],
         hello: Value::Null,
         limits: wire::SHIPPED,
@@ -441,6 +461,7 @@ pub fn run(relay: &str, ca: Option<&[u8]>) -> Value {
     json!({
         "suite": "relay@1",
         "relay": host,
+        "transport": over.name(),
         "hello": {"protocol": run.hello["protocol"], "digest": run.hello["digest"]},
         "limits": run.hello["limits"],
         "status": if pass { "PASS" } else { "FAIL" },
