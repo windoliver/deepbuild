@@ -1,6 +1,5 @@
 use std::sync::{Arc, Mutex};
 
-use deep_canvas::ops;
 use deep_canvas_geo::line::unit_vector;
 use deep_canvas_geo::projection::{wrapped, Projection};
 
