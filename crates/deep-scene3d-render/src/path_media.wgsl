@@ -6,6 +6,7 @@ struct FogHit {
     albedo: vec3<f32>,
     emission: vec3<f32>,
     g: f32,
+    medium: u32,
 };
 
 struct Flight {
@@ -44,7 +45,14 @@ const FIELD_GRID: f32 = 3.0;
 const BROKEN_EXCEEDED: u32 = 1u;
 const BROKEN_UNFINISHED: u32 = 2u;
 
-fn fogs_met(depth: u32) -> u32 {
+fn as_live() -> bool {
+    return params.tile.z != 0u;
+}
+
+fn fogs_met(depth: u32, scattered: u32) -> u32 {
+    if as_live() && scattered > 0u {
+        return 0u;
+    }
     return u32(select(params.media.w, params.pick.w, depth == 0u));
 }
 
@@ -309,6 +317,25 @@ fn tracked(m: u32, o: vec3<f32>, d: vec3<f32>, tmax: f32, seed: u32) -> Tracked 
     return Tracked(false, tmax, weight);
 }
 
+fn marched_as_live(m: u32, o: vec3<f32>, d: vec3<f32>, tmax: f32, before: f32, seed: u32) -> Tracked {
+    let span = medium_span(m, o, d);
+    let step = (min(span.y, tmax) - span.x) / f32(params.tile.z);
+    let u = walk_unit(seed + m * STREAM_STEP, 0u);
+    let mean = mean_extinction(m);
+    var left = -log(max(1.0 - u.x, 1e-12));
+    for (var i = 0u; i < params.tile.z; i++) {
+        let t = span.x + (f32(i) + u.y) * step;
+        if step <= 0.0 || t >= before {
+            break;
+        }
+        left -= mean * medium_density(m, o + d * t) * step;
+        if left < 0.0 {
+            return Tracked(true, t, medium_extinction(m) / mean);
+        }
+    }
+    return Tracked(false, tmax, vec3<f32>(1.0));
+}
+
 fn fog_collide(o: vec3<f32>, d: vec3<f32>, tmax: f32, seed: u32, count: u32) -> FogHit {
     var out: FogHit;
     out.t = tmax;
@@ -316,7 +343,12 @@ fn fog_collide(o: vec3<f32>, d: vec3<f32>, tmax: f32, seed: u32, count: u32) -> 
     var hit = 0u;
     for (var k = 0u; k < count + hit; k++) {
         let m = select(k, k - count, k >= count);
-        let one = tracked(m, o, d, out.t, seed);
+        var one: Tracked;
+        if as_live() && is_cloud(m) {
+            one = marched_as_live(m, o, d, tmax, out.t, seed);
+        } else {
+            one = tracked(m, o, d, out.t, seed);
+        }
         if one.found {
             hit = m;
             out.found = true;
@@ -331,28 +363,35 @@ fn fog_collide(o: vec3<f32>, d: vec3<f32>, tmax: f32, seed: u32, count: u32) -> 
         out.albedo = medium_albedo(hit);
         out.emission = medium_row(hit, 6u).rgb;
         out.g = medium_row(hit, 5u).w;
+        out.medium = hit;
     }
     return out;
+}
+
+fn left_by(m: u32, before: vec3<f32>, o: vec3<f32>, d: vec3<f32>, tmax: f32, seed: u32) -> vec3<f32> {
+    var tr = before;
+    var f = flight_of(m, o, d, tmax, seed);
+    let taken = medium_extinction(m) > vec3<f32>(0.0);
+    while flight_on(m, &f) {
+        tr *= vec3<f32>(1.0) - sampled_extinction(m, f, d) / f.bound;
+        let left = select(vec3<f32>(0.0), tr, taken);
+        let most = max(left.r, max(left.g, left.b));
+        if most >= TRACK_ROULETTE {
+            continue;
+        }
+        if flight_pick(&f) * TRACK_ROULETTE >= most {
+            tr = select(tr, vec3<f32>(0.0), taken);
+            break;
+        }
+        tr = select(tr, tr * (TRACK_ROULETTE / most), taken);
+    }
+    return tr;
 }
 
 fn fog_transmittance(o: vec3<f32>, d: vec3<f32>, tmax: f32, seed: u32) -> vec3<f32> {
     var tr = vec3<f32>(1.0);
     for (var m = 0u; m < u32(params.media.w); m++) {
-        var f = flight_of(m, o, d, tmax, seed);
-        let taken = medium_extinction(m) > vec3<f32>(0.0);
-        while flight_on(m, &f) {
-            tr *= vec3<f32>(1.0) - sampled_extinction(m, f, d) / f.bound;
-            let left = select(vec3<f32>(0.0), tr, taken);
-            let most = max(left.r, max(left.g, left.b));
-            if most >= TRACK_ROULETTE {
-                continue;
-            }
-            if flight_pick(&f) * TRACK_ROULETTE >= most {
-                tr = select(tr, vec3<f32>(0.0), taken);
-                break;
-            }
-            tr = select(tr, tr * (TRACK_ROULETTE / most), taken);
-        }
+        tr = left_by(m, tr, o, d, tmax, seed);
         if all(tr <= vec3<f32>(0.0)) {
             return tr;
         }
@@ -371,4 +410,83 @@ fn medium_turn(g: f32, u: f32) -> f32 {
     }
     let s = (1.0 - g * g) / (1.0 - g + 2.0 * g * u);
     return clamp((1.0 + g * g - s * s) / (2.0 * g), -1.0, 1.0);
+}
+
+fn mean_extinction(m: u32) -> f32 {
+    return dot(medium_extinction(m), vec3<f32>(1.0 / 3.0));
+}
+
+fn is_cloud(m: u32) -> bool {
+    return medium_row(m, 0u).w == REGION_SLAB;
+}
+
+fn is_fog(m: u32) -> bool {
+    return !is_cloud(m) && medium_row(m, 8u).x != FIELD_GRID;
+}
+
+fn lamp_left_as_live(fog: FogHit, d: vec3<f32>, tmax: f32, seed: u32) -> vec3<f32> {
+    if !is_fog(fog.medium) {
+        return left_by(fog.medium, vec3<f32>(1.0), fog.p, d, tmax, seed);
+    }
+    var tau = 0.0;
+    for (var m = 0u; m < u32(params.media.w); m++) {
+        if is_fog(m) && medium_row(m, 0u).w != REGION_WORLD {
+            let span = medium_span(m, fog.p, d);
+            tau += mean_extinction(m) * max(min(span.y, tmax) - span.x, 0.0);
+        }
+    }
+    return vec3<f32>(exp(-tau));
+}
+
+fn sky_left_as_live(fog: FogHit, side: f32, seed: u32) -> vec3<f32> {
+    let m = fog.medium;
+    if is_fog(m) {
+        return vec3<f32>(1.0);
+    }
+    if !is_cloud(m) {
+        return left_by(m, vec3<f32>(1.0), fog.p, vec3<f32>(0.0, side, 0.0), 1e30, seed);
+    }
+    let field = medium_row(m, 8u);
+    let thick = mean_extinction(m) * select(1.0, field.y, field.x == FIELD_CLOUD);
+    let above = select(fog.p.y - field.z, field.w - fog.p.y, side > 0.0);
+    return vec3<f32>(exp(-thick * max(above, 0.0)));
+}
+
+fn sky_as_live(fog: FogHit, side: f32, u: vec2<f32>, us: vec2<f32>, seed: u32) -> vec3<f32> {
+    let left = sky_left_as_live(fog, side, seed);
+    if params.env.x <= 0.5 {
+        return left * sky_radiance(vec3<f32>(0.0, side, 0.0));
+    }
+    let r = sqrt(u.x);
+    let away = vec3<f32>(r * cos(2.0 * PI * u.y), side * sqrt(1.0 - u.x), r * sin(2.0 * PI * u.y));
+    var sum = sky_radiance(away) * power_heuristic(abs(away.y) / PI, sky_pdf(away));
+    let s = sky_sample(us);
+    if s.pdf > 0.0 && s.d.y * side > 0.0 {
+        let even = abs(s.d.y) / PI;
+        sum += sky_radiance(s.d) * (even * power_heuristic(s.pdf, even) / s.pdf);
+    }
+    return left * sum;
+}
+
+fn lit_as_live(fog: FogHit, d: vec3<f32>, look: Look, u: vec2<f32>, uc: vec2<f32>, pseed: u32, sample: u32, depth: u32) -> vec3<f32> {
+    let g0 = 3u + depth * 5u;
+    let seed = mix32(mix32(mix32(pseed, sample), depth), 0x6c697665u);
+    let lamps = 1.0 - params.pick.x;
+    var sum = vec3<f32>(0.0);
+    if params.path.z > 0u {
+        let li = lights[pick_light(params.pick.x + uc.x * lamps)];
+        let s = lamp_sample(li, fog.p, u);
+        if s.pdf > 0.0 && (li.pos.w == K_SUN || !is_cloud(fog.medium)) {
+            var left = lamp_left_as_live(fog, s.wi, min(s.dist, 1e30), seed);
+            if !is_cloud(fog.medium) {
+                left *= lit(fog.p, s.wi, s.dist * 0.9999, li.info.y, depth, sample, look.arrived, TINTS, look.eta_scale > IN_GLASS).through;
+            }
+            sum += s.l * left * (medium_phase(fog.g, dot(d, s.wi)) * lamps / (s.pdf * li.pick.x));
+        }
+    }
+    if has_sky() {
+        let side = select(-1.0, 1.0, uc.y < 0.5);
+        sum += sky_as_live(fog, side, group_pair(pseed, sample, g0), group_pair(pseed, sample, g0 + 1u), seed + 1u);
+    }
+    return sum;
 }

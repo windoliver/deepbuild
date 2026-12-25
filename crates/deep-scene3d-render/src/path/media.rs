@@ -1,5 +1,6 @@
 use deep_canvas_scene3d::medium::{records, Field, Medium, Overflow, Region};
 use deep_canvas_scene3d::scene::Scene;
+use deep_canvas_scene3d::volume::Kind;
 use deep_gpu::device::Device;
 
 use crate::path::{read_back, v4, Failure};
@@ -14,6 +15,7 @@ const CELL_BITS: u32 = 24;
 pub(crate) struct Media {
     pub(crate) rows: Vec<[f32; 4]>,
     pub(crate) seen: usize,
+    pub(crate) steps_as_live: u32,
     items: Vec<(String, [u32; 3])>,
 }
 
@@ -97,8 +99,16 @@ impl Media {
                 media.len()
             )));
         }
+        let steps_as_live = (scene.media.items.iter())
+            .filter(|v| scene.camera.draws(&v.id))
+            .find_map(|v| match &v.kind {
+                Kind::Cloud(c) => Some(c.steps),
+                _ => None,
+            })
+            .unwrap_or(1);
         let mut out = Media {
             seen,
+            steps_as_live,
             ..Media::default()
         };
         for m in &media {

@@ -26,3 +26,13 @@ fn shaped(li: PLight, place: vec3<f32>, p: vec3<f32>) -> vec3<f32> {
     }
     return light;
 }
+
+fn lamp_sample(li: PLight, p: vec3<f32>, u: vec2<f32>) -> LightSample {
+    var s = light_sample(li, p, u);
+    if USES_SHAPED_LAMPS {
+        if s.pdf > 0.0 {
+            s.l *= shaped(li, p + s.wi * s.dist, p);
+        }
+    }
+    return s;
+}

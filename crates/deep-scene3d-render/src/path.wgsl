@@ -994,7 +994,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
             var fog: FogHit;
             if USES_MEDIA {
                 let back = select(0.0, before_near(ray), depth == 0u);
-                fog = fog_collide(ray.o - ray.d * back, ray.d, t + back, mix32(mix32(mix32(pseed, sample), depth), 0x766f6cu), fogs_met(depth));
+                fog = fog_collide(ray.o - ray.d * back, ray.d, t + back, mix32(mix32(mix32(pseed, sample), depth), 0x766f6cu), fogs_met(depth, scattered));
                 if fog.found {
                     t = fog.t - back;
                 }
@@ -1018,7 +1018,9 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
                     }
                     var through = vec3<f32>(1.0);
                     if USES_MEDIA {
-                        through = fog_transmittance(ray.o, ray.d, lh.t, mix32(mix32(mix32(pseed, sample), depth), 0x6c697465u + i));
+                        if fogs_met(depth, scattered) > 0u {
+                            through = fog_transmittance(ray.o, ray.d, lh.t, mix32(mix32(mix32(pseed, sample), depth), 0x6c697465u + i));
+                        }
                     }
                     l += beta * lh.l * through * mis;
                 }
@@ -1049,6 +1051,10 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
                     let ul = group_pair(pseed, sample, g0 + 2u);
                     let uc = group_pair(pseed, sample, g0 + 3u);
                     let look = Look(0xffffffffu, eta_scale, false, false, at_surface(arrived, t));
+                    if as_live() {
+                        l += beta * lit_as_live(fog, ray.d, look, ul, uc, pseed, sample, depth);
+                        break;
+                    }
                     l += beta * next_event(ph, pframe, to_local(pframe, -ray.d), fog.p, -ray.d, look, ul, uc.x, depth, sample);
                     let ud = group_pair(pseed, sample, g0);
                     let z = medium_turn(fog.g, ud.x);
@@ -1406,7 +1412,7 @@ fn next_event(b: Bsdf, frame: mat3x3<f32>, wo: vec3<f32>, p: vec3<f32>, ng: vec3
         if !receives(li, look.receivers) {
             return vec3<f32>(0.0);
         }
-        let s = light_sample(li, p, u);
+        let s = lamp_sample(li, p, u);
         if s.pdf <= 0.0 {
             return vec3<f32>(0.0);
         }
@@ -1414,9 +1420,6 @@ fn next_event(b: Bsdf, frame: mat3x3<f32>, wo: vec3<f32>, p: vec3<f32>, ng: vec3
         pdf = s.pdf * li.pick.x;
         radiance = s.l;
         dist = s.dist;
-        if USES_SHAPED_LAMPS {
-            radiance *= shaped(li, p + wi_world * dist, p);
-        }
         delta = s.delta;
         mask = li.info.y;
     }
@@ -1434,7 +1437,9 @@ fn next_event(b: Bsdf, frame: mat3x3<f32>, wo: vec3<f32>, p: vec3<f32>, ng: vec3
     }
     var tr = vec3<f32>(1.0);
     if USES_MEDIA {
-        tr = fog_transmittance(o, wi_world, min(dist, 1e30), mix32(mix32(bitcast<u32>(u.x), bitcast<u32>(u.y)), depth));
+        if !as_live() {
+            tr = fog_transmittance(o, wi_world, min(dist, 1e30), mix32(mix32(bitcast<u32>(u.x), bitcast<u32>(u.y)), depth));
+        }
     }
     var mis = 1.0;
     if !delta && !clear.tinted {
