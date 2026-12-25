@@ -18,7 +18,9 @@ mod chains;
 use chains::{cover_uses, map_use, operator_use};
 pub use chains::{lobe_texels, Chain, MapUse, MapUses};
 mod shadowing;
-pub use shadowing::{shadowed, Contact, Rays, Shadowed, Shadowing, Soft, MOST_POINTS, MOST_SPOTS};
+pub use shadowing::{
+    shadowed, Contact, Rays, ScreenProbes, Shadowed, Shadowing, Soft, MOST_POINTS, MOST_SPOTS,
+};
 mod blackbody;
 mod frustum;
 pub use blackbody::temperature;

@@ -188,7 +188,8 @@ impl Bakes {
                 let Some((_, sha)) = found else {
                     ready &= traces;
                     if traces {
-                        grids.push((self.traced(s, q, qg), share as f32));
+                        let still = self.still((s, q, qg), &key);
+                        grids.push((self.traced(scene, p, g, &still), share as f32));
                     }
                     continue;
                 };
@@ -222,21 +223,28 @@ impl Bakes {
         Ok(Shown { rows })
     }
 
-    fn traced(&mut self, s: &Scene, q: &Probe, qg: &Irradiance) -> Arc<Ready> {
-        let key = match self.omits_lights {
-            true => {
-                let mut dark = s.clone();
-                dark.lights.clear();
-                bake::key(&dark, q, qg, self.omit)
-            }
-            false => bake::key(s, q, qg, self.omit),
-        };
-        let at = (q.id.clone(), key.clone(), bake::TRACED.to_string());
+    fn still(&mut self, (s, q, qg): (&Scene, &Probe, &Irradiance), key: &str) -> Arc<Ready> {
+        let at = (q.id.clone(), key.to_string(), bake::TRACED.to_string());
         let ready = self
             .held
             .entry(at)
-            .or_insert_with(|| Arc::new(bake::traced(s, q, qg, &key)));
+            .or_insert_with(|| Arc::new(bake::traced(s, q, qg, key)));
         ready.clone()
+    }
+
+    fn traced(&self, drawn: &Scene, p: &Probe, g: &Irradiance, still: &Ready) -> Arc<Ready> {
+        let key = match self.omits_lights {
+            true => {
+                let mut dark = drawn.clone();
+                dark.lights.clear();
+                bake::key(&dark, p, g, self.omit)
+            }
+            false => bake::key(drawn, p, g, self.omit),
+        };
+        Arc::new(Ready {
+            sha: format!("{}{key}", bake::TRACED),
+            ..still.clone()
+        })
     }
 }
 

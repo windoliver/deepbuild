@@ -23,7 +23,7 @@ use serde_json::{json, Value};
 use crate::worker::{Scene3Session, Worker, SLOTS, WORKERS};
 use crate::{effects, refused, App, Planted};
 
-pub(crate) const PLANTED: [&str; 57] = [
+pub(crate) const PLANTED: [&str; 58] = [
     "shafts_ignore_shadow",
     "shafts_offset_from_frames_drawn",
     "probe_key_influence_only",
@@ -69,6 +69,7 @@ pub(crate) const PLANTED: [&str; 57] = [
     deep_scene3d_render::rays::PLANTED[15],
     deep_scene3d_render::rays::PLANTED[16],
     deep_scene3d_render::rays::PLANTED[17],
+    deep_scene3d_render::rays::PLANTED[18],
     deep_scene3d_render::skins::PLANTED[3],
     deep_scene3d_render::skins::PLANTED[4],
     deep_scene3d_render::skins::PLANTED[5],

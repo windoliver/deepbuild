@@ -59,6 +59,10 @@ impl Ties {
         }
     }
 
+    pub(crate) fn deepest(&self) -> u32 {
+        self.ranks.values().copied().max().unwrap_or(0)
+    }
+
     fn holds_set(&self, scene: &Scene) -> bool {
         let own = || {
             scene
