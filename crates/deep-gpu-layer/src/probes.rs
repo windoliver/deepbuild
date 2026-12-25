@@ -322,8 +322,8 @@ pub(crate) fn points(app: &App, scene: &Scene, at: &[[f64; 2]]) -> Result<Value,
             Some(sub) => format!("{}#{sub}", h.item),
             None => h.item.clone(),
         };
-        let solids = scene.layers.iter().flat_map(|l| &l.solids);
-        solids
+        scene
+            .every_solid()
             .filter(|s| s.id == id || s.id == h.item)
             .map(|s| s.receiver_sets)
             .next()

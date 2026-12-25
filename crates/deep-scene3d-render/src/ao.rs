@@ -449,6 +449,30 @@ impl Passes {
         self.shading().0
     }
 
+    pub fn unshaded(&self, d: &deep_gpu::counted::Wgpu) -> wgpu::BindGroup {
+        let zeroed = d.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("scene3d ao off"),
+            size: std::mem::size_of::<AoUniform>() as u64,
+            usage: wgpu::BufferUsages::UNIFORM,
+            mapped_at_creation: false,
+        });
+        shade_group(
+            d,
+            self.binds_rays,
+            "scene3d ao off",
+            &self.shade_layout,
+            [
+                wgpu::BindingResource::TextureView(&self.white),
+                zeroed.as_entire_binding(),
+                wgpu::BindingResource::TextureView(&self.off_depth),
+                wgpu::BindingResource::TextureView(&self.white_rays),
+                wgpu::BindingResource::TextureView(&self.dark),
+                wgpu::BindingResource::TextureView(&self.dark),
+                wgpu::BindingResource::TextureView(&self.untinted),
+            ],
+        )
+    }
+
     pub fn shade_and_records(
         &self,
         d: &deep_gpu::counted::Wgpu,

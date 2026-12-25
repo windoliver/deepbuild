@@ -397,6 +397,7 @@ fn fast_path(map: &Map<String, Value>, program: &Program, scene: &Scene) -> Opti
         || !scene.lights.is_empty()
         || !scene.others.is_empty()
         || scene.water.is_some()
+        || !scene.held.is_empty()
         || scene.layers.iter().any(|l| !l.puffs.is_empty())
         // A builder's solid isn't a unit mesh its size scales (#420).
         || scene.layers.iter().any(|l| l.solids.iter().any(|s| s.mesh.is_some()))

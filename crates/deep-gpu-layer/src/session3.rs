@@ -15,6 +15,7 @@ use deep_gpu::encode::Pool;
 use deep_gpu::stamps::resolve_after_passes;
 use deep_gpu::surface::Path;
 use deep_gpu::view::{Config, Ui, View};
+use deep_scene3d_render::held_items::Planted as Held;
 use deep_scene3d_render::status::{self, SharedStage, Stage};
 use deep_scene3d_render::surface::{Surface, Upscale};
 use deep_scene3d_render::{Counts, Module3, Planted as Planted3, Profiler};
@@ -24,7 +25,7 @@ use crate::worker::{Scene3Session, Worker, SLOTS, WORKERS};
 use crate::{effects, refused, App, Planted};
 
 const RESPONSE_SHADOW_ONE: &str = deep_scene3d_render::rays::PLANTED[25];
-pub(crate) const PLANTED: [&str; 65] = [
+pub(crate) const PLANTED: [&str; 70] = [
     "shafts_ignore_shadow",
     "shafts_offset_from_frames_drawn",
     "probe_key_influence_only",
@@ -90,6 +91,11 @@ pub(crate) const PLANTED: [&str; 65] = [
     KEEPS_WINDOW_AT_REST,
     LEAVES_OUT_DROPS_SHADOW_CASTERS,
     LEAVES_OUT_REACHES_MIRRORS,
+    Held::NAMED[0].0,
+    Held::NAMED[1].0,
+    Held::NAMED[2].0,
+    Held::NAMED[3].0,
+    Held::NAMED[4].0,
 ];
 
 pub(crate) const AUTO_BY_NAME: &str = "auto_by_name";
@@ -242,6 +248,10 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
             stacks_layers: p == Some(Planted::HiddenViewWithoutOwnDepth),
             writes_ids: p == Some(Planted::HiddenViewWritesIds),
             after_status: p == Some(Planted::HiddenViewAfterStatus),
+        },
+        held: match p {
+            Some(Planted::Named(name)) => Held::of(name),
+            _ => Held::None,
         },
         cuts_color_only: p == Some(Planted::CutsColorOnly),
         probe_grid_no_visibility: p
@@ -871,8 +881,7 @@ pub fn sway(
         let Some(r) = shared.renderer.as_ref() else {
             return Vec::new();
         };
-        let solids: Vec<&deep_canvas_scene3d::scene::Solid> =
-            scene.layers.iter().flat_map(|l| &l.solids).collect();
+        let solids: Vec<&deep_canvas_scene3d::scene::Solid> = scene.every_solid().collect();
         ids.into_iter()
             .map(|id| {
                 let read = solids
@@ -898,7 +907,7 @@ pub fn preskin(app: &mut App, scene: Arc<Scene>, ids: Vec<String>) -> Vec<(Strin
         };
         ids.into_iter()
             .map(|id| {
-                let rows = (scene.layers.iter().flat_map(|l| &l.solids))
+                let rows = (scene.every_solid())
                     .filter_map(|s| Some((s, s.skin.as_ref().filter(|k| k.item == id)?)))
                     .filter_map(|(s, k)| {
                         let v = r.read_skinned(&device, s)?;
@@ -930,7 +939,7 @@ pub fn strand_roots(app: &mut App, scene: Arc<Scene>, ids: Vec<String>) -> Vec<(
         };
         ids.into_iter()
             .map(|id| {
-                let roots: Vec<[f64; 3]> = (scene.layers.iter().flat_map(|l| &l.solids))
+                let roots: Vec<[f64; 3]> = (scene.every_solid())
                     .filter(|s| s.strands.as_ref().is_some_and(|k| k.item == id))
                     .filter_map(|s| r.read_strand_roots(&device, s))
                     .flatten()

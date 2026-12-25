@@ -67,17 +67,23 @@ impl Renderer {
         }
     }
 
-    pub fn record_air(
+    pub fn record_air_and_held(
         &mut self,
         device: &Device,
         encoder: &mut wgpu::CommandEncoder,
         clock: &mut dyn Clock,
     ) {
+        let hides = self.hidden.is_some() && self.batches.values().any(|b| !b.hidden.is_empty());
+        let mut repainted = hides || self.subsurface_on();
         for (_, job) in [self.shafts_job(device), self.volume_job(device)]
             .into_iter()
             .flatten()
         {
             job(clock, encoder);
+            repainted = true;
+        }
+        if let Some(held) = self.held_frame(device) {
+            held.record(encoder, repainted, &None);
         }
     }
 
