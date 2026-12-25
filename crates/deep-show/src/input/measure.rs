@@ -343,11 +343,50 @@ impl Hub<'_> {
         let Some((plate, px)) = self.board_rgba("measure-readout", items, [w, h], px) else {
             return;
         };
-        let room = |i: usize| (i64::from(size[i]) - i64::from(px[i])).max(0);
-        let at = [
-            ((by[0] + 12.0 * k) as i64).clamp(0, room(0)),
-            (by[1] as i64 - i64::from(px[1]) / 2).clamp(0, room(1)),
-        ];
-        over_at(rgba, size, &plate, px, at);
+        let along = a.zip(b).map(|(a, b)| [b[0] - a[0], b[1] - a[1]]);
+        over_at(rgba, size, &plate, px, readout_at(by, along, px, size, k));
+    }
+}
+
+fn readout_at(by: [f64; 2], along: Option<[f64; 2]>, px: [u16; 2], size: [u16; 2], k: f64) -> [i64; 2] {
+    let _ = along;
+    let room = |i: usize| (i64::from(size[i]) - i64::from(px[i])).max(0);
+    [
+        ((by[0] + 12.0 * k) as i64).clamp(0, room(0)),
+        (by[1] as i64 - i64::from(px[1]) / 2).clamp(0, room(1)),
+    ]
+}
+
+#[cfg(test)]
+mod tests {
+    fn covers(at: [i64; 2], px: [u16; 2], p: [f64; 2]) -> bool {
+        let (x, y) = (p[0] as i64, p[1] as i64);
+        (at[0]..at[0] + i64::from(px[0])).contains(&x) && (at[1]..at[1] + i64::from(px[1])).contains(&y)
+    }
+
+    #[test]
+    fn the_readout_plate_leaves_every_point_of_the_measure_line_visible() {
+        let (size, px, k) = ([3024, 1964], [1036, 72], 2.0);
+        for (a, b) in [
+            ([740.0, 1570.0], [2320.0, 1570.0]),
+            ([1500.0, 300.0], [1500.0, 1700.0]),
+            ([600.0, 1700.0], [2000.0, 300.0]),
+            ([600.0, 300.0], [2000.0, 1700.0]),
+            ([2320.0, 1570.0], [740.0, 1570.0]),
+        ] {
+            let by = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
+            let at = super::readout_at(by, Some([b[0] - a[0], b[1] - a[1]]), px, size, k);
+            let hidden = (0..=100)
+                .map(|i| f64::from(i) / 100.0)
+                .map(|t| [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t])
+                .find(|p| covers(at, px, *p));
+            assert_eq!(hidden, None, "the plate at {at:?} hides the line {a:?} to {b:?}");
+        }
+    }
+
+    #[test]
+    fn the_readout_plate_of_a_hover_sits_right_of_the_point() {
+        let at = super::readout_at([1800.0, 980.0], None, [1200, 40], [3024, 1964], 2.0);
+        assert_eq!(at, [1824, 960]);
     }
 }
