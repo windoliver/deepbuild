@@ -3,12 +3,12 @@
   "criterion": "#484.b58c79f0",
   "verdict": "looks_right",
   "who": "Claude, on the owner's delegation (AGENTS.md: a taste criterion is delegated; the owner overrules by reopening)",
-  "when": "2026-12-24T21:06:18Z",
+  "when": "2026-12-25T01:40:23Z",
   "screenshots": {
-    "forest.png": "910fe15f2ea683142962ae7a5440aef3e513d4cbabb2589363f7324ae1277f91",
+    "forest.png": "88df304f323616b2c8b2fc965a14ba972414bd863029336f8034ba828c34c286",
     "crowd.png": "2a66bca6ed29fdc8dd08c94b095fbbe406c2b62de69e52709001b14bb72d83bd"
   },
-  "note": "Called again for PR #6299. Main's own shadow changes since the call of November 6 had moved the forest, and this PR moves 14,278 of its 518,400 pixels further, 3,148 of them by more than 4 of 255. The crowd keeps its approved bytes. Beside the approved forest it has the same trees in the same places, and the broken dark streaks on the farther cones are softer. The faint rows of darker dots on the cones' lit sides, which show only when enlarged, were there before. An agent that saw no captions and no older picture called the forest fine at normal size, except that the crown tree at the right edge seems to float: the picture's edge cuts it off, and its shadow lies apart from it, as in the approved picture. The dark drops it saw on the round trees are pine tips, as the first call says.",
+  "note": "Called again for PR #6299. Main's own shadow changes since the call of November 6 had moved the forest, and this PR moves 37,285 of its 518,400 pixels further, 13,030 of them by more than 4 of 255 and none by more than 50. The crowd keeps its approved bytes. Beside the approved forest it has the same trees in the same places; what moved are the edges of the shadows that the trees throw on each other. In seven places those shadows lie as close to a view zoomed in eight times as main's do: 18.7% of the shade falls elsewhere here, 19.1% there. A viewer without captions, though with this project's notes loaded, saw a dense toy forest whose shadows agree with each other. It named small teal drops on the round trees, which are pine tips, as the first call says, and rows of darker dots along the right edge of the nearer cones. Those rows are in main's drawing as well, and they stay with the sun's shadow switched off, so they are shading and not shadow.",
   "maker": {
     "agent": {
       "model": "claude-opus-5-6",

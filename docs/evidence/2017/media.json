@@ -25,9 +25,9 @@
   },
   {
     "name": "vase-on-table.png",
-    "bytes": 20569,
-    "sha256": "36d80ea021051b0908182ea60f6c23dbb9d4e6883c62a909784435987b00dab4",
-    "commit": "61b99b5b3b1ceff2661971920515ebd88ea3fe5a"
+    "bytes": 20560,
+    "sha256": "497e93883d733960d4d147eb1a78abcafc36df986d72af0cc2122e600f8fcd75",
+    "commit": "55aaf4611b222db9b20d6b3c174ef000098dc57c"
   },
   {
     "name": "wind-rolling.apng",

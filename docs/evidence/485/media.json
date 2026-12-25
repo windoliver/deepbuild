@@ -1,9 +1,9 @@
 [
   {
     "name": "cel-sphere.png",
-    "bytes": 11670,
-    "sha256": "c2a8c375cb747a875fe75f66138f9d6612dfb849bba52ab620adbf222ac5eb23",
-    "commit": "6462ff30853b98669d57c77ea80d507e5c6c0e59"
+    "bytes": 11635,
+    "sha256": "0ece2cd21d459f63b4f37e87d37ef9dd382e7cc9e45d459a1e39bc53f728113f",
+    "commit": "23f12935eec0add3ec02b279180ae3fc80b1eaec"
   },
   {
     "name": "room-32-lights-ev9-probe.png",

@@ -19,15 +19,15 @@
   },
   {
     "name": "person-onlooker.png",
-    "bytes": 270364,
-    "sha256": "3fc3ea080ec1ceb644b06486699a51b86335d266821066b8370d75c52714725e",
-    "commit": "c91cad1dde13844c1703874d88a33ee073f3ea5f"
+    "bytes": 270356,
+    "sha256": "3352a4d296872cb40aafd35c04531da0acc507865c90420f64628f8c60bd94c4",
+    "commit": "31723ff3e8c0bbc74951002ac3a485e64a75ddc4"
   },
   {
     "name": "person-own-eyes.png",
-    "bytes": 199216,
-    "sha256": "35a9198db5946cd650c8307ca5a150f9907dcb05cf05852e00ed5dc870564663",
-    "commit": "c91cad1dde13844c1703874d88a33ee073f3ea5f"
+    "bytes": 199204,
+    "sha256": "95170f126d04f51051a75b1754b58441dca702fef55cfc4875484f73d90c4d8a",
+    "commit": "31723ff3e8c0bbc74951002ac3a485e64a75ddc4"
   },
   {
     "name": "walk-end.png",

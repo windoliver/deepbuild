@@ -7,8 +7,8 @@
   },
   {
     "name": "forest.png",
-    "bytes": 1047950,
-    "sha256": "910fe15f2ea683142962ae7a5440aef3e513d4cbabb2589363f7324ae1277f91",
-    "commit": "a8a978aaffdd07455d1b303d3115bb1a2adaf182"
+    "bytes": 1047812,
+    "sha256": "88df304f323616b2c8b2fc965a14ba972414bd863029336f8034ba828c34c286",
+    "commit": "86fea39002469dfbf6d9ec64797db95bec0bade5"
   }
 ]

@@ -7,9 +7,9 @@
   },
   {
     "name": "lod-proxy-sizes.png",
-    "bytes": 68979,
-    "sha256": "34280e10d9ccd746c50270cb238dc7c9afcb6039a83d1fde73582229828bdb4b",
-    "commit": "7b23de33f93346a83aade3b60ef4780d0336f676"
+    "bytes": 69298,
+    "sha256": "44aa6b1b29f2edb529740fa5eecd14335b11755b8d8e188dbcd240c4fad4168f",
+    "commit": "5ce9a36b6a1426de14a8ef7dee947212fddec7d8"
   },
   {
     "name": "merge-proxy.png",

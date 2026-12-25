@@ -3,7 +3,7 @@
   "criterion": "#6093.ccbf29a8",
   "verdict": "looks_right",
   "who": "Claude, on the owner's delegation (AGENTS.md: a taste criterion is delegated; the owner overrules by reopening)",
-  "when": "2026-12-24T21:06:18Z",
+  "when": "2026-12-25T01:40:23Z",
   "maker": {
     "agent": {
       "model": "claude-opus-5-6",
@@ -11,7 +11,7 @@
     }
   },
   "screenshots": {
-    "storybook-castle-middle.png": "6614c35742b5aee427b0dfb5c35382de2929e9e305746ac2300107b7330f5f37"
+    "storybook-castle-middle.png": "ad542a255fcae9edf455d01802bda865c033a4b3359980a22dfd4330ff629b8b"
   },
-  "note": "Called again for PR #6299: 2,720 of the picture's 1,024,000 pixels changed, most of them on the dark hill at the bottom, 117 by more than 4 of 255 and none by more than 27. Main still draws the picture judged on December 19. An agent that saw no captions and no older picture read it as a fairy-tale castle at night, with a moon, stars, trees, lamps along a path, a fountain and a glowing trail that winds round the towers, and called it mostly clear. What it found odd is in the judged picture too: one pale blue tier on a pine at each side, lamps that hardly light the ground around them, and a trail that shows as separate dashes where the castle hides its back half."
+  "note": "Called again for PR #6299: 1,819 of the picture's 1,024,000 pixels changed, most of them on the dark hill at the bottom, 51 by more than 4 of 255 and none by more than 12. Main still draws the picture judged on December 19. A viewer without captions, though with this project's notes loaded, read it as a fairy-tale castle at night, with a trail winding round it, a moon, dark firs and lanterns, and found the shadows on the ground right. It named a pale blue patch on a fir at each side, lanterns that light nothing under them, a speckled paving round the fountain, one stray light pixel above a bush at the lower left, and stairs in the moon's edge. The judged picture has them all."
 }

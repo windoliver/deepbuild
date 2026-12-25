@@ -55,8 +55,8 @@
   },
   {
     "name": "storybook-castle-middle.png",
-    "bytes": 862684,
-    "sha256": "6614c35742b5aee427b0dfb5c35382de2929e9e305746ac2300107b7330f5f37",
-    "commit": "839f0d6853426a23f40c8025edc8e1d054f4436c"
+    "bytes": 862677,
+    "sha256": "ad542a255fcae9edf455d01802bda865c033a4b3359980a22dfd4330ff629b8b",
+    "commit": "a5d98096eb2f1b233df1e2ecb2533a90bc9ff726"
   }
 ]
