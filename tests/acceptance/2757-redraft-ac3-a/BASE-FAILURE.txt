@@ -1,0 +1,18 @@
+#2757 criterion 3 (#2757.2c8609a6) at the base 6097de64ea, December 25, 2026, node v26.14.0, macOS 27.2.
+
+1. The type check: run, passes.
+
+$ node node_modules/typescript/bin/tsc -p tests/acceptance/2757-redraft-ac3-a/tsconfig.json
+(no output)
+exit 0
+
+2. The suite: not run. This job was told to build nothing and to queue for no grant, and to use a deep-gpu built for it from
+the base. That program had not appeared after 30 minutes of waiting. No frame of the base has been read. This is
+INCONCLUSIVE, not a pass and not a recorded failure.
+
+3. What the base's source shows each test would meet: read, not run.
+
+- The criterion: a camera with both `lens` and `fov` is refused at `fov`, and a `lens` without `focal_length` at
+  `lens/focal_length` (crates/deep-canvas-scene3d/src/lens.rs), so "the frame with bloom was drawn, not refused" fails.
+- The twin: no list of planted names under crates/ has `lens_blooms_flat_view`, so deep-gpu refuses the run and "exited 0"
+  fails.
