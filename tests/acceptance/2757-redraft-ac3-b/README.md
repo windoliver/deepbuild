@@ -68,11 +68,21 @@ On made-up frames, where a script outside this folder ran the base's bloom steps
 
 With other lights (8 to 12 px wide, radiance 50 to 4,000) and other spokes (20° to 27°), the right order read 1.005 at most.
 
-## At the base: not run
+On bloom the base drew, through cameras with no mapping, the same light 45° off the axis on the same spoke:
 
-No `deep-gpu` of the base commit was at hand within this job's time, so nobody has seen these documents drawn, and the
-checker has not read bloom the base drew. The table above is made-up frames alone. BASE-FAILURE.txt says what was prepared
-and what the base's source suggests.
+| Frame | Across ÷ along | Long ÷ short | Verdict |
+|---|---|---|---|
+| a 2600 × 1464 flat view with the lens's own f, which covers the mapped frame | 0.992 | 1.008 | round, within 2 px of f·tan 45° = 1,078.1 px, where a flat view draws it |
+| that frame's pixels put through r = 2f·tan(θ ÷ 2) by the outside script: the twin's order | 1.412 | 1.412 | fails, naming the bloom pass |
+| a flat 96° frame of 1920 × 1080 | 0.994 | 1.006 | round, but fails the criterion 28.6 px from its place |
+
+So the base's bloom is round on a flat view, as the issue's formulas say, and those formulas make 1.41 of it. The flat 96°
+frame reads the same to three decimals in the made-up table.
+
+## At the base
+
+Both tests fail, as BASE-FAILURE.txt records: the base refuses the camera, and it doesn't know the twin's name. No program
+with a mapped lens has been seen by this suite, so its first test has not yet been seen to pass.
 
 ## Running it
 
