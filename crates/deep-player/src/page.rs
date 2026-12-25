@@ -1421,8 +1421,7 @@ impl Player {
         let read = |sha: &str| self.files.get(sha).cloned();
         let played = Played::new(self.sealed, doc, track, &read, look_of(doc, &read))?;
         let mut draw = crate::draw::Draw::new(self.store.clone());
-        let look = look_asset(doc).and_then(read);
-        draw.drawn = look.and_then(|look| crate::draw::drawn_of(&look, doc));
+        draw.drawn = crate::draw::drawn_of(look_asset(doc).and_then(read), doc);
         #[cfg(feature = "full")]
         {
             draw.look = Some(look3_of(doc, &played.look, &read)?);

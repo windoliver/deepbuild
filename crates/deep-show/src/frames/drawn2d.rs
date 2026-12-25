@@ -111,6 +111,11 @@ fn unit_roles(light: &Palette) -> BTreeMap<String, [f64; 3]> {
         .collect()
 }
 
+fn drawing_in(doc: &Value, def: Value) -> Option<(Value, Palette)> {
+    let light = crate::scene3d::look::resolved(doc, &def).ok()?.light;
+    (def["basis"] == "drawing").then_some((def, light))
+}
+
 impl Hub<'_> {
     /// A paper's tooth read from an image is the evidence store's file of that hash.
     fn tooth_files(&self, from: Option<&str>) -> Map<String, Value> {
@@ -124,11 +129,7 @@ impl Hub<'_> {
 
     fn drawing_look(&self, doc: &Value, side: Option<&Side>) -> Option<(Value, Palette)> {
         let (def, light) = match side.and_then(|s| s.look.as_deref()) {
-            Some(name) => {
-                let def = self.look_named(doc, name)?;
-                let light = crate::scene3d::look::resolved(doc, &def).ok()?.light;
-                (def, light)
-            }
+            Some(name) => return drawing_in(doc, self.look_named(doc, name)?),
             None => {
                 doc.pointer("/look/asset")?;
                 (self.look_def.clone()?, self.look.light.clone())
@@ -151,7 +152,8 @@ impl Hub<'_> {
         camera: Option<&View>,
         frame: [f64; 2],
     ) -> Result<Option<Layer>, Unfit> {
-        let Some((def, light)) = self.drawing_look(doc, None) else {
+        let own = (self.look_def_of(doc)).and_then(|def| drawing_in(doc, def));
+        let Some((def, light)) = own else {
             return Ok(None);
         };
         let look = deep_canvas_marks::drawn::read_look(&def, frame).map_err(refused)?;
