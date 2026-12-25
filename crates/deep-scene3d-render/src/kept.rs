@@ -238,6 +238,7 @@ fn same_but_layers(a: &Scene, b: &Scene) -> bool {
         camera,
         ground,
         layers: _,
+        held,
         overlays,
         sun,
         lights,
@@ -293,6 +294,7 @@ fn same_but_layers(a: &Scene, b: &Scene) -> bool {
         && *camera == b.camera
         && *jitter == b.jitter
         && *ground == b.ground
+        && *held == b.held
         && *overlays == b.overlays
         && *sun == b.sun
         && *lights == b.lights

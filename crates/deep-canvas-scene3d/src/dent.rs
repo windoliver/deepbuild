@@ -112,14 +112,14 @@ pub(crate) fn onto(
 pub fn drawn(scene: &Scene) -> Option<Scene> {
     let dented = |s: &Solid| s.dent.is_some();
     let sources = scene.sources.iter().flat_map(|s| s.iter());
-    let mut layers = scene.layers.iter().chain(sources);
+    let mut layers = scene.every_layer().chain(sources);
     if !layers.any(|l| l.solids.iter().any(dented)) {
         return None;
     }
     let mut out = scene.clone();
-    let sources = out.sources.as_mut().map(Arc::make_mut);
-    for s in (out.layers.iter_mut())
-        .chain(sources.into_iter().flatten())
+    let mut sources = out.sources.take();
+    for s in (out.every_layer_mut())
+        .chain(sources.iter_mut().flat_map(Arc::make_mut))
         .flat_map(|l| &mut l.solids)
     {
         if let Some(d) = s.dent.take() {
@@ -128,6 +128,7 @@ pub fn drawn(scene: &Scene) -> Option<Scene> {
             s.lod.clone_from(&d.lod);
         }
     }
+    out.sources = sources;
     Some(out)
 }
 
@@ -211,5 +212,20 @@ mod tests {
         }
         let refused = scene(dented(24)).expect_err("24 offsets for 25 vertices");
         assert_eq!(refused.path, "items/panel/dent/offsets");
+    }
+
+    #[test]
+    fn a_dent_reaches_a_panel_the_camera_holds() {
+        let mut panel = dented(25);
+        panel["held"] = json!({"camera": "cam", "fov": 40, "depth": [0.05, 10]});
+        panel["at"] = json!({"pos": [0, 0, -5], "rot": [90, 0, 0]});
+        let scene = scene(panel).unwrap();
+        let middle = |s: &Scene| {
+            let mesh = s.held[0].layer.solids[0].mesh.as_ref();
+            mesh.expect("a mesh").positions[MIDDLE][1]
+        };
+        assert_eq!(middle(&scene), 0.0, "the mesh every check reads");
+        let shown = drawn(&scene).expect("a held panel draws dented");
+        assert_eq!(middle(&shown), -DEEP);
     }
 }
