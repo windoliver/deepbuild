@@ -13,4 +13,4 @@ The pictures and the film are on `refs/evidence/2439`; `media.json` lists them. 
 
 The after pictures show the rules, the margin, the grid and the pencil and chalk strokes. The film shows a stroke that draws itself on keep the part it has already drawn.
 
-The web page at 9.5 s and the app's still are the same picture: 0 of 921,600 pixels differ. The page was exported once and the player inside it swapped, so only the player differs between its two sides. That player was built from this branch merged with main at `d1986341d0`. The committed player, built on main at `fa2746682c`, draws the same page, again with 0 pixels off the still.
+The web page at 9.5 s and the app's still are the same picture: 0 of 921,600 pixels differ. The page was exported once and the player inside it swapped, so only the player differs between its two sides. That player was built from this branch merged with main at `d1986341d0`. The committed player, built on main at `590cd351f8`, draws the same page, again with 0 pixels off the still.
