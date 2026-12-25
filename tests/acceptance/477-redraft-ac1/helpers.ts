@@ -15,12 +15,12 @@ export const RUNS = 5;
 export const FPS = 60;
 export const SHOWPIECE_GPU_MS = 10;
 export const SHOWPIECE_BYTES = 512_000_000;
-export const TOP_LEVEL = 'scene3d.rays_top_level';
-const RAY_PASSES = ['scene3d.rays', 'scene3d.ray_light', 'scene3d.probe_trace', TOP_LEVEL];
+export const RAYS_BUILD = 'scene3d.rays_build';
+const RAY_PASSES = ['scene3d.rays', 'scene3d.ray_light', 'scene3d.probe_trace', RAYS_BUILD];
 const OTHER_PASSES = ['preskin', 'scene3d.geometry', 'scene3d.subsurface_share', 'scene3d.subsurface_spread'];
 const RAYS_ON_HARDWARE = { hardware: 'yes', emulated: 'no' };
 
-export type Planted = 'frame_time_leaves_out_top_level';
+export type Planted = 'ray_rebuild_untimed';
 export interface EnvelopeRun { size: [number, number]; seconds: number; warmup: number; frames: boolean; volume: boolean; planted?: Planted }
 export interface Command { args: string[]; input: string }
 
@@ -103,15 +103,15 @@ export function rebuildsNotCounted(reply: JsonObject, framesPerRun: number): str
     const gpu = f['gpu_ms'] === null ? INVALID : num(f['gpu_ms'], `${at}: gpu_ms`);
     times[num(f['run'], `${at}: run`) - 1]?.push(gpu);
     const passes = f['passes'].map((p) => obj(p, `${at}: a pass`));
-    const rebuild = passes.findIndex((p) => p['name'] === TOP_LEVEL);
-    if (rebuild < 0) { problems.push(`${at} moves its boxes and times no ${TOP_LEVEL}`); continue; }
+    const rebuild = passes.findIndex((p) => p['name'] === RAYS_BUILD);
+    if (rebuild < 0) { problems.push(`${at} moves its boxes and times no ${RAYS_BUILD}`); continue; }
     if (gpu === INVALID) continue;
     const intervals = passes.map((p): Interval => [num(p['begin_ms'], `${at}: begin_ms`), num(p['end_ms'], `${at}: end_ms`)]);
-    if (!(intervals[rebuild]![1] > intervals[rebuild]![0])) problems.push(`${at} reads no time for ${TOP_LEVEL}`);
+    if (!(intervals[rebuild]![1] > intervals[rebuild]![0])) problems.push(`${at} reads no time for ${RAYS_BUILD}`);
     const covered = lengthCovered(intervals);
     if (Math.abs(covered - gpu) > READING_STEP_MS) {
       const without = lengthCovered(intervals.filter((_, k) => k !== rebuild));
-      problems.push(`${at} reads ${gpu} ms where its passes cover ${covered} ms${Math.abs(without - gpu) <= READING_STEP_MS ? `: it leaves out ${TOP_LEVEL}` : ''}`);
+      problems.push(`${at} reads ${gpu} ms where its passes cover ${covered} ms${Math.abs(without - gpu) <= READING_STEP_MS ? `: it leaves out ${RAYS_BUILD}` : ''}`);
     }
   }
   const runs = arr(frameTimeOf(sceneRow(reply))['runs'], 'frame_time.runs').map((r, i) => obj(r, `runs[${i}]`)['p95_ms']);
@@ -142,14 +142,20 @@ export function judgeTotals(row: JsonObject, quiet: Quiet): { status: Status; sa
   return { status: verdicts.every((v) => v === 'PASS') ? 'PASS' : 'INCONCLUSIVE', said };
 }
 
-export function readingProblems(reading: JsonObject, at: string): string[] {
+export const RECORD = 'docs/evidence/477/envelope.json';
+const within = (row: JsonObject): boolean => Number(row['frame_p95_ms']) <= SHOWPIECE_GPU_MS && Number(row['gpu_memory_bytes']) <= SHOWPIECE_BYTES;
+export function recordProblems(machines: JsonObject[]): string[] {
   const problems: string[] = [];
-  if (reading['verdict'] !== undefined) problems.push(`${at} carries a verdict, and a reading never passes or fails`);
-  const runs = Array.isArray(reading['runs']) ? reading['runs'] : [];
-  const p95s = runs.map((r) => obj(r, `${at}: a run`)['p95_ms']);
-  if (p95s.length !== RUNS || p95s.some((v) => typeof v !== 'number')) problems.push(`${at} has no five runs' p95: ${shown(reading['runs'])}`);
-  if (typeof reading['peak_bytes'] !== 'number') problems.push(`${at} has no GPU memory: ${shown(reading['peak_bytes'])}`);
-  const passes = Array.isArray(reading['passes']) ? reading['passes'] : [];
-  problems.push(...RAY_PASSES.filter((n) => !passes.includes(n)).map((n) => `${at} was taken without ${n}`));
+  const references = machines.filter((m) => m['role'] === 'reference');
+  if (references.length !== 1 || references[0]!['status'] !== 'measured') problems.push(`${RECORD} holds ${references.length} reference rows, not one that was measured`);
+  for (const m of machines) {
+    const chip = str(m['chip'], `${RECORD}: chip`);
+    const numbers = [m['frame_p95_ms'] ?? null, m['gpu_memory_bytes'] ?? null];
+    if (m['status'] !== 'measured' && m['status'] !== 'BLOCKED') problems.push(`${chip} is neither measured nor BLOCKED: ${shown(m['status'])}`);
+    if (m['status'] === 'measured' && numbers.some((n) => typeof n !== 'number')) problems.push(`${chip} is measured with no p95 or no GPU memory: ${shown(numbers)}`);
+    if (m['role'] !== 'reference' && m['verdict'] !== undefined) problems.push(`${chip} carries a verdict, and a reading never passes or fails`);
+    if (m['role'] === 'reference' && m['verdict'] === undefined) problems.push(`${chip}, the reference Mac, has no verdict`);
+    if (m['verdict'] === 'PASS' && !within(m)) problems.push(`${chip} reads PASS over the class's totals: ${shown(numbers)}`);
+  }
   return problems;
 }

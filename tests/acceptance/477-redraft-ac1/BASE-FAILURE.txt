@@ -12,6 +12,9 @@ exit 3
 
 The run at the base is INCONCLUSIVE: not run, not a pass. No test file started. ac1-totals.timed.test.ts wasn't queued.
 
+The rebuild's pass, the planted program and the record's shape were renamed after that queued run. The checks below were
+run again on the saved reply under the new names, and the planted name was sent again.
+
 Probes: each test's exact call, sent straight to a base deep-gpu built with --features test-seam:
   deep-gpu run --ray-verdicts <tmp>/verdicts.json < <tmp>/input
 The adapter grants ray_query, ray class hardware. These are readings on a loaded machine that the call itself marks as
@@ -22,7 +25,7 @@ off a reference Mac's conditions; no number here is a budget result.
    passesNotRun:
      scene3d.rays isn't among the scene's timed passes: preskin, scene3d.strands, look.history, scene3d.geometry,
        scene3d.output, scene3d.subsurface_share, scene3d.subsurface_spread
-     and the same for scene3d.ray_light, scene3d.probe_trace and scene3d.rays_top_level
+     and the same for scene3d.ray_light, scene3d.probe_trace and scene3d.rays_build
    rebuildsNotCounted, 300 of 300 timed frames:
      run 1, frame 0 logs no GPU time over its passes: {"fixture":"scene","run":1,"frame":0,"latched_ns":0,...}
    So the test fails for the expected reason: the base times no ray pass and no top-level rebuild.
@@ -36,7 +39,7 @@ off a reference Mac's conditions; no number here is a budget result.
      rays off, hair on: peak 438,091,776 B, run 5 p50 30.6 ms, p95 39.0 ms
      rays on, the same head without hair: peak 381,550,592 B, run 5 p50 6.6 ms, p95 11.7 ms
 
-2. The planted frame_time_leaves_out_top_level: {"ok":false,"code":"bad_input"}, so the twin's test fails.
+2. The planted ray_rebuild_untimed: {"ok":false,"code":"bad_input"}, so the twin's test fails.
 
 3. The readings: docs/evidence/477/ doesn't exist at the base, so the test fails on the missing record.
 
