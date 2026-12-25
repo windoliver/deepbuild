@@ -19,7 +19,10 @@ pub(crate) mod probes;
 pub const PASS: &str = "scene3d.rays";
 pub const BUILD_PASS: &str = "scene3d.rays_build";
 pub const SLOTS: usize = 4;
+// wide-target: one channel holds the picked light's index plus half its visibility; a half float steps by 0.5
+// from light 512 on, so the visibility rounds to all or none, and by 1 from light 1,024 on, so it is lost
 pub const SHADOWS: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Float;
+// wide-target: each lane packs one light's glass color, ten bits a channel, and a half float holds one channel of it
 pub const TINTS: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Uint;
 pub const PLANTED: [&str; 26] = [
     "candidate_ignores_discard",
@@ -49,7 +52,7 @@ pub const PLANTED: [&str; 26] = [
     "ray_rebuild_untimed",
     "ray_response_shadow_one",
 ];
-const SHADER: &str = include_str!("rays.wgsl");
+const SHADER: &str = concat!(include_str!("rays.wgsl"), include_str!("tree_node.wgsl"));
 const CASTS: u32 = 1;
 const SEEN: u32 = 0x80;
 const SETS: u32 = 6;
@@ -705,7 +708,7 @@ impl Renderer {
             return;
         }
         let d = &device.device;
-        let solids: Vec<&Solid> = scene.layers.iter().flat_map(|l| &l.solids).collect();
+        let solids: Vec<&Solid> = scene.traced_solids().collect();
         let mut instances = Vec::with_capacity(solids.len());
         let mut packing = BTreeSet::new();
         self.rays.receipt.left_out.clear();

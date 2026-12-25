@@ -75,7 +75,7 @@ fn traced_along(in: MeshOut, r: vec3<f32>, rough: f32, rest: vec3<f32>, scale: f
     if t.w > 0.5 {
         return t.rgb / max(scale, 1e-6);
     }
-    return probe_radiance(in.world, r, rough, rest, in.color);
+    return probe_radiance(in.world, r, rough, rest, in.mask.w);
 }
 
 fn gathered(in: MeshOut) -> vec4<f32> {

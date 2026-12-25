@@ -659,10 +659,11 @@ fn compile_sky(app: &mut App) -> Result<(), Value> {
         .map_err(|e| refused("no_session", e))
 }
 
-/// Each pass's band masks of the item picked as `key` at blend `level`, as the last frame's
+/// Each pass's band masks of the item called `item` at blend `level`, as the last frame's
 /// draws evaluate them (#425): `(pass, size, one byte a pixel)`.
-pub fn masks(app: &mut App, key: u32, level: u32) -> Vec<(&'static str, [u32; 2], Vec<u8>)> {
+pub fn masks(app: &mut App, item: &str, level: u32) -> Vec<(&'static str, [u32; 2], Vec<u8>)> {
     use deep_scene3d_render::MaskPass;
+    let item = item.to_string();
     app.worker.run(move |state| {
         let Some(s) = state.scene3d.as_ref() else {
             return Vec::new();
@@ -680,7 +681,7 @@ pub fn masks(app: &mut App, key: u32, level: u32) -> Vec<(&'static str, [u32; 2]
         ]
         .into_iter()
         .filter_map(|(name, pass)| {
-            let (size, bytes) = r.mask_dump(&device, pass, key, level)?;
+            let (size, bytes) = r.mask_dump(&device, pass, &item, level)?;
             Some((name, size, bytes))
         })
         .collect()

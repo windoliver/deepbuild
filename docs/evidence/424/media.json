@@ -1,26 +1,26 @@
 [
   {
     "name": "additive-beams.png",
-    "bytes": 8495,
-    "sha256": "d89d318182c0b127da110b25f331b6cd6ad92cfafd17a6c2ac9c859466a9b3f3",
-    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+    "bytes": 11435,
+    "sha256": "178dfacfb7610c49c950712fa422d6b3f6420eadaad96d6c18d0e3b0886df098",
+    "commit": "92bc574fce9a408b86a641c1b0993a00a80add51"
   },
   {
     "name": "cutaway-section.png",
-    "bytes": 10697,
-    "sha256": "d1d8d79d6b52929c93a00847e579bd7cd067fd1f6b17e7c78550382e15d7d8ed",
-    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+    "bytes": 10006,
+    "sha256": "bf1231b3dccdafb1e28927d4b01a52d6d4859f4ab612ca73ed9fe155d5b75054",
+    "commit": "92bc574fce9a408b86a641c1b0993a00a80add51"
   },
   {
     "name": "cutaway-shells.png",
-    "bytes": 7073,
-    "sha256": "3c5bc1a2da5e05d5f74ef473617f2b424135b5b650e066d21f29b307c0d153d8",
-    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+    "bytes": 8834,
+    "sha256": "8c8928a1c5beb995d9c032daac0603d5d1ff75c31fb8b8ce6881fa84c1def095",
+    "commit": "92bc574fce9a408b86a641c1b0993a00a80add51"
   },
   {
     "name": "engine-block.png",
-    "bytes": 16164,
-    "sha256": "dd69dd9c050e9bb2e1d3c68cf7525b391bce9f4e11c3c857b3c2ca533c1b68f8",
-    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+    "bytes": 21353,
+    "sha256": "0fb653fd20bdd2d9acfc6244623082620e35d89270aef018acb0485e4af417ff",
+    "commit": "92bc574fce9a408b86a641c1b0993a00a80add51"
   }
 ]
