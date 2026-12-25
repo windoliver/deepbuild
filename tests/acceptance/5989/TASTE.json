@@ -1,0 +1,14 @@
+{
+  "issue": 5989,
+  "criterion": "#5989.5116394f",
+  "verdict": "looks_right",
+  "who": "This session's agent, on the owner's standing delegation of taste criteria (AGENTS.md, Delivery: \"A taste criterion ('Shown to you') is delegated\"); the owner overrules by reopening the issue",
+  "when": "2026-12-25T04:15:45Z",
+  "recordings": {
+    "takeoff.apng": "96f12c5cc4b3354efce7f31ffca223b4e98bf4f9484d2a4a218bbfe376f07f11",
+    "banked-turn.apng": "b9b05491fcf6919c0aed379dbb699634ae7ab744ec2ef10f3b83ce47b6b256c9",
+    "character-flight.apng": "b13ac259726c73fe98f6a3e4c2a649b718b36531e0730d9ebd774786e9db3a16"
+  },
+  "note": "Each recording was also shown to an agent that knew nothing of the issue, which named each scene unprompted and called all three right. The first character flight was called wrong and redrafted blind: the person's arm entered the wall and nothing showed why they flew. Known weaknesses, not held against it: in the air the person keeps one standing pose, the pack's flames are plain shapes that light nothing around them, and the ailerons are drawn fixed to the wings.",
+  "maker": {"agent":{"model":null,"session":null}}
+}
