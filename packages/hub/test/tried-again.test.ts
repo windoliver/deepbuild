@@ -4,11 +4,12 @@
 // follow but names no cursor is a read cut short. Each class is the hub's own. What it is given stands in for the
 // runner, the record, the extension host and the forge.
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
 import { Acceptance } from '../src/acceptance.js';
+import { Jobs } from '../src/jobs.js';
 import { Libraries } from '../src/libraries.js';
 import { OpenItems } from '../src/open-items.js';
 
@@ -68,6 +69,43 @@ it('a fetch under a standing rule whose job throws past its own catch can be fet
   }
 });
 
+it('a library the person got back online asks again the next time it is away, and one left blocked does not', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'tried-again-'));
+  try {
+    const raised: string[] = [];
+    const host = { libraries: () => [{ name: 'ext.shelf.library' }], libraryCall: async () => ({ value: null, noAnswer: true }) };
+    const libraries = new Libraries({ root, now: Date.now, host: () => host, raise: async (source: string) => raised.push(source) && `ask:${raised.length}` } as never);
+    libraries.turn('ext.shelf.library', true);
+    const fetched = async () => (await libraries.fetch('ext.shelf.library', 'chair') as { ask?: string }).ask;
+    expect([await fetched(), await fetched()], 'one cause asks once while its ask is open').toEqual(['ask:1', 'ask:1']);
+    libraries.answered('ask:1', 'none', 'done');
+    expect(await fetched(), 'it is away again after "I did it"').toBe('ask:2');
+    libraries.answered('ask:2', 'none', 'wait');
+    expect(await fetched(), 'the person left it blocked').toBe('ask:2');
+    expect(raised).toEqual(['library.unblock', 'library.unblock']);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+it('a tool the person installed asks again the next time it is missing, and one left blocked does not', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'tried-again-'));
+  try {
+    const raised: string[] = [];
+    const kind = { kind: 'test.draw', plugin: 'test', descriptor: { schema: { params: {}, inputs: {} }, outputs: { frame: {} }, key: [], output_checks: [], outside: true, qualification: { fixtures: [] } }, tools: [] };
+    const jobs = new Jobs({ root, now: Date.now, host: () => ({ jobs: () => [kind] }), raise: async (source: string) => raised.push(source) && `ask:${raised.length}` } as never);
+    const ran = async () => (await jobs.run({ kind: 'test.draw', tool: 'drawer@1.0.0', params: '{}', inputs: [] })).ask;
+    expect([await ran(), await ran()], 'one cause asks once while its ask is open').toEqual(['ask:1', 'ask:1']);
+    jobs.answered('ask:1', 'none', 'done');
+    expect(await ran(), 'it is missing again after "I did it"').toBe('ask:2');
+    jobs.answered('ask:2', 'none', 'wait');
+    expect(await ran(), 'the person left it blocked').toBe('ask:2');
+    expect(raised).toEqual(['job.unblock', 'job.unblock']);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 it('a page of review threads that says more follow and names no cursor is a read cut short: nothing opens from it', async () => {
   const appended: unknown[] = [];
   const pages: unknown[] = [];
@@ -84,4 +122,53 @@ it('a page of review threads that says more follow and names no cursor is a read
   await items.atClaim({ session: 's1', agent: 'claude-code', task: 'task:1', cwd: tmpdir(), base: 'HEAD', message: 'Done.', transcript: undefined, pr: 'https://github.com/acme/shop/pull/5', same: true });
   expect(pages, 'the pages asked for').toHaveLength(1);
   expect(appended, 'open items recorded from the page').toEqual([]);
+});
+
+it.each([['in the same hub', false], ['after a hub restart', true]])('a yes that comes after nobody answered in time runs the fetch it asked about, %s', async (_when, restarted) => {
+  const root = mkdtempSync(join(tmpdir(), 'tried-again-'));
+  try {
+    const sha = 'c'.repeat(64);
+    const picked = {
+      file: { path: '/files/chair.bin', bytes: 3, sha256: sha }, sidecars: [], upstream: { url: 'https://shelf.example/chair', version: '1', modified: '2026-11-01' },
+      license: { id: 'CC0-1.0', terms: 'https://creativecommons.org/publicdomain/zero/1.0/', shareable: true, credit: null },
+    };
+    const raised: string[] = [];
+    const host = { libraries: () => [{ name: 'ext.shelf.library' }], libraryCall: async () => ({ value: picked, noAnswer: false }), assetFile: async () => sha };
+    const open = () => new Libraries({ root, now: Date.now, host: () => host, keep: async () => sha, keepFile: async () => sha, has: async () => false, raise: async (source: string) => raised.push(source) && `ask:${raised.length}` } as never);
+    const first = open();
+    first.turn('ext.shelf.library', true);
+    await first.fetch('ext.shelf.library', 'chair');
+    first.answered('ask:1', 'deny', 'decline');
+    const libraries = restarted ? open() : first;
+    expect(await libraries.fetch('ext.shelf.library', 'chair')).toEqual({ status: 'refused', reason: 'ask:1 closed without a yes, so nothing was fetched' });
+    expect(libraries.answered('ask:1', 'allow', 'fetch'), 'the later yes is taken').toBe(true);
+    await vi.waitFor(async () => expect((await libraries.fetch('ext.shelf.library', 'chair')).status).toBe('fetched'));
+    expect((await open().fetch('ext.shelf.library', 'chair')).status, 'and kept').toBe('fetched');
+    expect(raised).toEqual(['library.fetch']);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+it('a standing rule you set after a no lets the fetch you declined run', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'tried-again-'));
+  try {
+    const sha = 'c'.repeat(64);
+    const picked = {
+      file: { path: '/files/chair.bin', bytes: 3, sha256: sha }, sidecars: [], upstream: { url: 'https://shelf.example/chair', version: '1', modified: '2026-11-01' },
+      license: { id: 'CC0-1.0', terms: 'https://creativecommons.org/publicdomain/zero/1.0/', shareable: true, credit: null },
+    };
+    const host = { libraries: () => [{ name: 'ext.shelf.library' }], libraryCall: async () => ({ value: picked, noAnswer: false }), assetFile: async () => sha };
+    const libraries = new Libraries({ root, now: Date.now, host: () => host, keep: async () => sha, keepFile: async () => sha, has: async () => false, raise: async () => 'ask:1' } as never);
+    libraries.turn('ext.shelf.library', true);
+    expect((await libraries.fetch('ext.shelf.library', 'chair')).status).toBe('held');
+    libraries.answered('ask:1', 'deny');
+    expect((await libraries.fetch('ext.shelf.library', 'chair')).status).toBe('refused');
+    libraries.rule('ext.shelf.library', ['CC0-1.0']);
+    const saved = JSON.parse(readFileSync(join(root, 'libraries.json'), 'utf8')) as { held: object; declined: object };
+    expect([saved.held, saved.declined], 'no closed question is left holding it').toEqual([{}, {}]);
+    expect((await libraries.fetch('ext.shelf.library', 'chair')).status).toBe('fetched');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

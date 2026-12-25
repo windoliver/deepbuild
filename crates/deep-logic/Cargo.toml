@@ -17,6 +17,7 @@ deep-canvas-sandbox = { path = "../deep-canvas-sandbox" }
 # #194: logic.tuning moves a catalog's tuning rows in their table.layout@1 bytes.
 deep-catalog = { path = "../deep-catalog" }
 deep-policy = { path = "../deep-policy", default-features = false }
+deep-canvas-geo = { path = "../deep-canvas-geo" }
 deep-canvas-physics = { path = "../deep-canvas-physics" }
 deep-canvas-scene3d = { path = "../deep-canvas-scene3d" }
 deep-canvas-marks = { path = "../deep-canvas-marks" }

@@ -42,6 +42,22 @@ function hubSocket(cwd: string): string {
   return typeof address === 'string' && address.startsWith('unix:') ? address.slice(5) : join(root, 'hub.sock');
 }
 
+const PICTURE_CAP = 5 * 1024 * 1024;
+const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+function pictures(shots: unknown, cwd: string): Obj[] {
+  if (!Array.isArray(shots)) return [];
+  return [...new Set(shots.map((shot) => (shot as Obj | null)?.sha256))].flatMap((sha) => {
+    if (typeof sha !== 'string' || !/^[0-9a-f]{64}$/.test(sha)) return [];
+    try {
+      const file = join(dirname(hubSocket(cwd)), 'evidence', sha.slice(0, 2), sha.slice(2));
+      if (statSync(file).size > PICTURE_CAP) return [];
+      const bytes = readFileSync(file);
+      return bytes.subarray(0, PNG.length).equals(PNG) ? [{ type: 'image', data: bytes.toString('base64'), mimeType: 'image/png' }] : [];
+    } catch { return []; }
+  });
+}
+
 /** The deep-hook setup recorded in ~/.deepbuild/config.json; none before setup. */
 function hookBinary(): string | undefined {
   try {
@@ -430,14 +446,15 @@ export default function deepbuild(pi: Pi): void {
         signal?.addEventListener('abort', stop, { once: true });
         try {
           const reply = await Promise.race([client.call('mcp.call', { tool: tool.name, arguments: params }), gone]);
-          if ('error' in reply) throw Error(JSON.stringify(reply.error));
+          if ('error' in reply) throw Error(JSON.stringify({ ...(reply.error as Obj), ...(reply.next ? { next: reply.next } : {}) }));
           // The call that returns an answer is what delivers it: only now has the session got it.
           const got = reply.result as { ask?: string; status?: string } | undefined;
           if (got?.status === 'answered' && got.ask && !delivered.has(got.ask.slice(4))) {
             delivered.add(got.ask.slice(4));
             void report([got.ask.slice(4)], 'steer', 'delivered');
           }
-          return { content: [{ type: 'text', text: JSON.stringify(reply.result) }], details: reply.result };
+          const shown = tool.name === 'deep_show' ? pictures((reply.result as Obj | undefined)?.snapshots, ctx?.cwd ?? '') : [];
+          return { content: [{ type: 'text', text: JSON.stringify(reply.result) }, ...shown], details: reply.result };
         } finally {
           signal?.removeEventListener('abort', stop);
         }

@@ -19,9 +19,11 @@ import { CONTINUATION_CAP } from './claude-settings.js';
 
 import { AskTasks } from './ask-tasks.js';
 
-import { Holds } from './holds.js';
+import { address, Holds } from './holds.js';
 
 import { adapterOf, registry } from './hookmap.js';
+import { wakesIdle } from './socket-adapters.js';
+import { watched } from './watch.js';
 
 import { forgeOf, type Root } from './paths.js';
 
@@ -65,7 +67,7 @@ interface AnswerDeliveryOptions {
   };
   state: () => Pick<SessionStatePort, "acks" | "attention" | "live" | "midTurn" | "onScreen" | "projects" | "sessionPeople" | "sessions" | "startOf" | "turnsStarted" | "waiterUnbound">;
   mcp: () => Pick<McpOperationsPort, "pinOf">;
-  judging: () => Pick<StopJudgingPort, "delivery" | "landedLine" | "lineStanding" | "openedPr">;
+  judging: () => Pick<StopJudgingPort, "delivery" | "landedLine" | "late" | "lineStanding" | "openedPr">;
   control: () => Pick<HubControlPort, "trusted" | "briefAnswered">;
   memory: () => Pick<SessionMemoryPort, "syncStanding" | "permissionsAnswered">;
   events: Pick<HubEvents, "appendSession" | "appendReading" | "connection" | "append">;
@@ -132,6 +134,8 @@ export class AnswerDelivery {
    */
   readonly prompts = new Map<string, string>();
 
+  private readonly beforeJobs: Delivery[] = [];
+
   answers!: Answers;
 
   /** paseo's plugin (#55): the token each agent's DeepBuild MCP server binds by, to the agent's own session. */
@@ -159,7 +163,7 @@ export class AnswerDelivery {
   readonly typedAt = new Map<string, number>();
 
   /** Each session's promised check (#120): its state as the record has it, the timer for its due time, and whether its one ask was raised. */
-  readonly promises = new Map<string, PromiseState & { timer?: NodeJS.Timeout | undefined; asked?: boolean; handed?: boolean }>();
+  readonly promises = new Map<string, PromiseState & { timer?: NodeJS.Timeout | undefined; asked?: boolean; ask?: string | undefined; handed?: boolean }>();
 
   /** resolver-decisions with no ledger, asked whether a saved decision covers a prompt before anything is raised (#23). */
   precheck!: Resolver;
@@ -170,10 +174,10 @@ export class AnswerDelivery {
   /** Held stops, each woken when an answer for its session is ready to deliver. */
   readonly waiting = new Map<string, Set<() => void>>();
 
-  /** A change that no longer merges goes back to its own attempt (#1331): each session that worked its issue hears it, and no person is asked. */
-  async landingSendBack(r: { checkout: string; issue: number; pr: number; files: string[]; text: string }): Promise<void> {
+  /** A change that no longer merges goes back to its own attempt (#1331): each session started on its issue and its branch hears it, and no person is asked. */
+  async landingSendBack(r: { checkout: string; issue: number; pr: number; branch: string; files: string[]; text: string }): Promise<void> {
     const rows = (await this.options.services.record.raw(`SELECT DISTINCT json_extract(data, '$.session') AS session FROM events WHERE kind = 'start.session' AND json_extract(data, '$.run') IN
-      (SELECT subject FROM events WHERE kind = 'start.started' AND json_extract(data, '$.issue') = ? AND json_extract(data, '$.repo') = ?)`, [r.issue, realpathSync(r.checkout)])) as { session: string | null }[];
+      (SELECT subject FROM events WHERE kind = 'start.started' AND json_extract(data, '$.issue') = ? AND json_extract(data, '$.repo') = ? AND json_extract(data, '$.branch') = ?)`, [r.issue, realpathSync(r.checkout), r.branch])) as { session: string | null }[];
     for (const { session } of rows) {
       const live = session ? this.options.state().live.get(session) : undefined;
       if (session && live) { this.later(session, live.cwd, r.text); this.offer(session); }
@@ -241,7 +245,7 @@ export class AnswerDelivery {
     const [next] = promisesIn(text, now);
     if (!next) return;
     const current = this.promises.get(meta.session);
-    // BLOCKED stands until the session ends: no further wake-up is set, and the one ask is not asked again.
+    // BLOCKED stands until its one ask is answered or the session ends: no further wake-up is set meanwhile.
     if (current?.status === 'blocked') return;
     clearTimeout(current?.timer);
     const state = setPromise(current, next, ulid(now));
@@ -339,7 +343,7 @@ export class AnswerDelivery {
 
   promiseDueFor(session: string): boolean { return this.promises.get(session)?.status === 'due'; }
 
-  private async promiseBlocked(session: string, agent: string, cwd: string, p: PromiseState & { asked?: boolean }): Promise<void> {
+  private async promiseBlocked(session: string, agent: string, cwd: string, p: PromiseState & { asked?: boolean; ask?: string | undefined }): Promise<void> {
     const owner = ownerOf(p.quote);
     let ask: string | null = null;
     if (!p.asked) {
@@ -349,6 +353,7 @@ export class AnswerDelivery {
       // It carries its own deadline and default, as the hub's other asks do, so no settings it lacks refuse it (#1829).
       const raised = { kind: 'choice', may_answer: 'trusted_path', question, options, recommended: 'drop', deadline: this.options.services.now() + 2 * 86_400_000, default: 'drop', fallback: 'you', provisional: false, owner: 'you', key: sha256Hex(canonicalize({ kind: 'promise', session, quote: p.quote } as JsonValue)), pinned_to: await this.options.mcp().pinOf(cwd, question) };
       ask = await this.options.services.asks.raise(this.options.events.connection('core', { session, agent }), 'promise.blocked', raised).catch(() => null);
+      p.ask = ask ?? undefined;
     }
     await this.options.events.appendSession(session, agent, 'promise.blocked', { promise: p.id, status: 'BLOCKED', quote: p.quote, cause: blockedCause(p), owner, ask });
     await this.options.events.appendReading(session, agent, blockedReading(p, owner));
@@ -376,8 +381,11 @@ export class AnswerDelivery {
         p.handed = row.kind === 'promise.due' && d.route === 'wake';
         if (p.handed) handedAt.set(row.session, Number(row.ts));
       }
-      if (row.kind === 'promise.blocked' && p) p.asked = true;
+      if (row.kind === 'promise.blocked' && p) Object.assign(p, { asked: true, ask: typeof d.ask === 'string' ? d.ask : undefined });
     }
+    const asked = [...this.promises.values()].flatMap((p) => (p.ask ? [p.ask.slice(4)] : []));
+    const over = new Set(((await this.options.services.record.raw(`SELECT id FROM asks WHERE status NOT IN ('open', 'later') AND id IN (${asked.map(() => '?').join(', ')})`, asked)) as { id: string }[]).map((r) => `ask:${r.id}`));
+    for (const [session, p] of this.promises) if (p.ask && over.has(p.ask)) this.promises.delete(session);
     for (const [session, p] of this.promises) {
       if (of !== undefined && session !== of) continue;
       if (p.status === 'set') this.armPromise(session);
@@ -537,7 +545,11 @@ export class AnswerDelivery {
     if (typeof session !== 'string' || !session) throw refuse('type', '/params/session', 'Name the session by its ID, as its hooks carry it.', session);
     if (typeof text !== 'string' || !text.trim() || text.length > 8192) throw refuse('type', '/params/text', 'Send the note\'s words as a string of 1 to 8192 characters.', text);
     if (typeof request !== 'string' || !/^[0-9A-Za-z_-]{1,64}$/.test(request)) throw refuse('type', '/params/request', 'Give the delivery\'s request ID: 1 to 64 letters, digits, - or _.', request);
-    if (!this.options.state().live.has(session)) throw refuse('not_found', '/params/session', `No session ${session} has reached the hub; send the note to one deep status lists.`, session);
+    const live = this.options.state().live.get(session), route = this.routes.get(session);
+    if (!live && !route?.waiter) throw refuse('not_found', '/params/session', `No session ${session} has reached the hub; send the note to one deep status lists.`, session);
+    const watch = (await watched((q) => this.options.services.record.raw(q), ` AND w.session_id = '${sql(session)}'`)).sessions.get(session);
+    const wakes = wakesIdle(live?.agent ?? this.options.state().sessions.get(session)?.agent) && (!watch || watch.cause === 'checks') && route?.covered !== false && !route?.capped && route?.wakes !== false;
+    const reached = wakes && (live?.state === 'working' || live?.state === 'waiting' || route?.waiter);
     // A request ID applies once: a retried send changes nothing, after delivery too, as the record keeps every note (#1577).
     const known = await this.options.services.record.raw(`SELECT 1 FROM events WHERE kind = 'session.note' AND json_extract(data, '$.request') = ? LIMIT 1`, [request]);
     if (!known.length) {
@@ -547,10 +559,10 @@ export class AnswerDelivery {
         .catch((error: unknown) => { throw refuse('unavailable', '/params/text', `Your words weren't saved, so they weren't sent: ${error instanceof Error ? error.message : String(error)}. Send them again.`, request, true); });
       this.notes.set(session, [...(this.notes.get(session) ?? []), { session, text, request, ...this.senderOf(session, person ?? 'you') }]);
       // Your words, sent while a turn runs or between turns: the next green turn end starts a loop's held checks (#965).
-      if (this.options.settings.plant !== 'words-only-at-turn-start') this.options.state().live.get(session)!.words = 'words';
+      if (live && this.options.settings.plant !== 'words-only-at-turn-start') live.words = 'words';
       this.offer(session);
     }
-    return { session, request };
+    return { session, request, ...(reached ? {} : { waits: 'next_prompt' }) };
   }
 
   // ---- Answers back to a session (#25): through a held stop, its waiter, or the context of its next prompt or start.
@@ -694,13 +706,29 @@ export class AnswerDelivery {
     }
   }
 
+  private async tellDefault(delivery: Delivery): Promise<void> {
+    const cwd = this.options.state().live.get(delivery.session)?.cwd;
+    const [asked] = cwd ? (await this.options.services.record.raw(`SELECT a.question, a.options FROM asks a JOIN events e ON e.id = a.id WHERE a.id = ? AND a.status = 'defaulted' AND a.provisional = 0 AND a.kind IN ('taste', 'choice') AND e.writer <> 'core'`, [delivery.ask.slice(4)])) as { question: string; options: string }[] : [];
+    if (!cwd || !asked) return;
+    const label = (JSON.parse(asked.options) as { id: string; label: string }[]).find((o) => o.id === delivery.option)?.label ?? delivery.option;
+    this.later(delivery.session, cwd, `DeepBuild: nobody answered "${asked.question}" in time, so its default applies: ${label}. Go on with it; the person can still change it at ${address(delivery.ask)}.`);
+    this.offer(delivery.session);
+  }
+
+  jobsReady(): void {
+    const { libraries, jobKinds } = this.options.services;
+    for (const { ask, decision, option } of this.beforeJobs.splice(0)) if (!libraries?.answered(ask, decision, option)) jobKinds?.answered(ask, decision, option);
+  }
+
   /** An answer the asks core recorded: a stop of its session held now takes it, else its waiter if the session is idle. */
   answered(delivery: Delivery): void {
     // A permission prompt's answer goes back through the prompt it holds (#23).
     this.permits.get(delivery.ask)?.(delivery);
     if (this.prompts.delete(delivery.ask)) return;
+    for (const [session, p] of this.promises) if (p.ask === delivery.ask) this.promises.delete(session);
+    if (!this.options.services.jobKinds) this.beforeJobs.push(delivery);
     // Your answer to a library fetch's authority ask (#1731), which no session raised: a yes runs the fetch's job.
-    if (this.options.services.libraries?.answered(delivery.ask, delivery.decision)) return;
+    if (this.options.services.libraries?.answered(delivery.ask, delivery.decision, delivery.option)) return;
     // Your answer to a brief's card (#1342), which no session raised: a yes makes the project and starts its run.
     if (this.options.control().briefAnswered(delivery)) return;
     // Your answer to a paid job call's authority ask (#1922): a yes lets that call run once.
@@ -712,6 +740,7 @@ export class AnswerDelivery {
     this.options.services.acceptance?.answered(delivery);
     this.options.judging().delivery(delivery);
     void this.answers.waitsOnTask(delivery).catch(() => undefined);
+    if (!this.settling.has(delivery.ask)) void this.tellDefault(delivery).catch(() => undefined);
     const asker = this.options.state().sessions.get(delivery.session);
     if (placesItself(asker?.agent) || this.routes.get(delivery.session)?.places) return void this.options.schedule.queue(() => this.placeOrRefuse(delivery.session)).catch(() => undefined);
     // Inside paseo, with neither deep-hook's waiter nor paseo's plugin there to take it, the answer waits on the row (#55).
@@ -757,7 +786,8 @@ export class AnswerDelivery {
       }
       const rows = await this.answers.waitingFor(session);
       const notes = this.notes.get(session) ?? [];
-      if (!rows.length && !notes.length && !r.later.length) return;
+      r.later.push(...await this.options.judging().late.toWake(session));
+      if (r.waiter !== waiter || !idle() || (!rows.length && !notes.length && !r.later.length)) return;
       if (this.options.settings.plant === 'waiter-checks-every-5s') {
         // The planted waiter asks every 5 s instead of being told.
         const due = 5000 - ((Date.now() - waiter.at) % 5000);
@@ -1099,7 +1129,7 @@ export class AnswerDelivery {
       return { session, text: this.answerText(rows) };
     }
     return new Promise((give) => {
-      const waiter = { key: Number(context.waiter ?? 0), at: Date.now(), since, give: (reply: Obj) => give(reply) };
+      const waiter = { key: Number(context.waiter ?? 0), at: Date.now(), since, give: (reply: Obj) => { if (reply.text) r.woken = this.options.services.now(); give(reply); } };
       const old = r.waiter;
       if (old && this.options.settings.plant !== 'waiter-per-stop') {
         if (old.since > since) return give({ exit: 'replaced by a newer waiter' });

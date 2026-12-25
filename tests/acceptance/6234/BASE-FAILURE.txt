@@ -1,0 +1,32 @@
+Base commit 19e3a414dd344f856fe18bf5bce65da4a4b798b8, macOS, Node v22.22.1.
+
+1. The tree scan, run here:
+
+$ node node_modules/vitest/vitest.mjs run --root tests/acceptance/6234 -t "no suite in this checkout"
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/6234
+ ❯ hard-link.test.ts (2 tests | 1 failed | 1 skipped) 3039ms
+   × #6234.7575e520 no suite in this checkout makes a hard link to process.execPath 3038ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  hard-link.test.ts > #6234.7575e520 no suite in this checkout makes a hard link to process.execPath
+AssertionError: #6234.7575e520 no suite makes a hard link to process.execPath; these lines do: tests/acceptance/1108/helpers.ts:146: expected [ Array(1) ] to deeply equal []
+- Expected
++ Received
+- []
++ [
++   "tests/acceptance/1108/helpers.ts:146",
++ ]
+ ❯ hard-link.test.ts:15:119
+     13|     for (const at of hardLinksIn(text)) found.push(`${path}:${at}`);
+     14|   }
+     15|   expect(found, `#6234.7575e520 no suite makes a hard link to process.…
+       |                                                                                                                       ^
+     16| }, 300_000);
+     17|
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 skipped (2)
+   Start at  16:36:45
+   Duration  3.12s (tests 99%, transform 1%)
+
+2. The planted lint test was not run on this machine: it runs every node command of the lint lane in a scratch copy, scripts/repo-rules.mjs among them, and the drafting job's machine rules forbid running that script here. Its scratch copy was built and read by hand with scripts/wait-ratchet.mjs, scripts/comment-ratchet.mjs and scripts/twins-lint.mjs (17,007 suite files copied in 17 s; two commits, origin/main at the first). On the base no lint lane script reads a hard link to process.execPath, so the expected failure is its first #6234.7575e520 assertion: "a lint in the lint lane fails and names tests/acceptance/99623401/helpers.ts ... expected [] not to deeply equal []".

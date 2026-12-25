@@ -392,6 +392,7 @@ fn camera() -> Entry {
                 json_param("reduced_motion", "hold", json!("hold")),
                 module_param("near", "scene3d", "m | auto", json!("auto")),
                 module_param("far", "scene3d", "m | auto", json!("auto")),
+                module_param("leaves_out", "scene3d", "[ID | collection]", json!([])),
                 module_param(
                     "dof",
                     "scene3d",

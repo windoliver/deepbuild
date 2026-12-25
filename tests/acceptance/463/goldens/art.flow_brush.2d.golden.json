@@ -1,10 +1,10 @@
 {
  "fixture": "art.flow_brush.2d",
  "fingerprint": {
-  "os": "27.2 (26B8119)",
-  "gpu": "Apple M5 Max",
+  "os": "27.2.1 (26B7131)",
+  "gpu": "Apple M6",
   "driver": "Metal",
   "wgpu": "30.0.1"
  },
- "pixels": "4ed1a62c0c7b61be684c12adf0136fea75b2e697a7eeefc6a6d4ee8fd63f0097"
+ "pixels": "adef939e9f9b152074233a4a80fb8eb362eea5a551bbd6eefbd3d33b0a93c9eb"
 }

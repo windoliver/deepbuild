@@ -35,10 +35,20 @@ describe('verdictLine', () => {
       .toBe('not verified: R1 · BLOCKED 3/4: secret STRIPE_KEY missing · next: you');
     expect(verdictLine({ outcome: 'INCONCLUSIVE', requirements: [R(1, 'PASS'), R(2, 'INCONCLUSIVE'), R(3, 'PASS')], running: [] })).toBe('not verified: R2 · INCONCLUSIVE 2/3 · next: DeepBuild');
   });
+  it('an INVALID claim waits on the person: no agent is sent back over one', () => {
+    expect(verdictLine({ outcome: 'INVALID', requirements: [R(1, 'INVALID', { smallest: 'the check changed after the claim' })], running: [] })).toMatch(/· next: you$/);
+  });
+  it('a BLOCKED line names its cause when no requirement holds it, and a claim with no requirement shows no count', () => {
+    const cause = { smallest: 'price also fails on the merge base', points_to: null };
+    expect(verdictLine({ outcome: 'BLOCKED', requirements: [], running: [], cause })).toBe('BLOCKED: price also fails on the merge base · next: you');
+    expect(verdictLine({ outcome: 'BLOCKED', requirements: [R(1, 'BLOCKED'), R(2, 'PASS')], running: [], cause })).toBe('not verified: R1 · BLOCKED 1/2: price also fails on the merge base · next: you');
+    expect(verdictLine({ outcome: 'PASS', requirements: [], running: [], tests: 12 })).toBe('PASS · 12 tests · next: you');
+  });
   it('the receipt part is the address of the claim\'s page when the line has one, and the first part to give way', () => {
     const four = [R(1, 'PASS'), R(2, 'PASS'), R(3, 'PASS'), R(4, 'PASS')];
     expect(verdictLine({ outcome: 'PASS', requirements: four, running: [], tests: 212, receipt: RECEIPT })).toBe(`PASS 4/4 · 212 tests · next: you · ${RECEIPT}`);
     expect(verdictLine({ outcome: 'PASS', requirements: four, running: [], receipt: RECEIPT }, 40)).toBe('PASS 4/4 · next: you');
+    expect(verdictLine({ outcome: 'BLOCKED', requirements: [R(1, 'BLOCKED', { smallest: 'missing cargo, owner agent' })], running: [], receipt: RECEIPT })).toBe('not verified: R1 · BLOCKED 0/1: missing cargo, owner agent · next: you');
   });
   it('a long cause is cut from its end, marked, and the rest of the line stays', () => {
     const cause = 'receipt shows $18.00 where $17.64 was expected after the 2% member discount on the subtotal of $18.00 before tax, with tax then added at 8% on the discounted amount';

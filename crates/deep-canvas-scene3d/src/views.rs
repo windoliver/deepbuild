@@ -279,6 +279,7 @@ pub fn moved(camera: &Camera, by: &Affine3) -> Camera {
         right: turn(camera.right),
         up: turn(camera.up),
         forward: turn(camera.forward),
+        leaves_out: (camera.leaves_out.clone()).filter(|_| apply(camera.eye) == camera.eye),
         ..camera.clone()
     }
 }
@@ -382,6 +383,7 @@ mod tests {
             roll: [1.0, 0.0],
             near: 0.1,
             far: 100.0,
+            leaves_out: None,
         }
     }
 
@@ -404,5 +406,21 @@ mod tests {
             let b = m.project(q).unwrap();
             assert!((0..3).all(|k| (a[k] - b[k]).abs() < 1e-9), "{a:?} {b:?}");
         }
+    }
+
+    #[test]
+    fn an_eye_inset_leaves_out_what_its_viewer_does_only_from_the_viewers_own_eye() {
+        let viewer = Camera {
+            leaves_out: Some(std::sync::Arc::new(["body".to_string()].into())),
+            ..camera()
+        };
+        let shifted = |x: f64| {
+            let mut by = [[0.0; 4]; 3];
+            (0..3).for_each(|k| by[k][k] = 1.0);
+            by[0][3] = x;
+            moved(&viewer, &by)
+        };
+        assert!(!shifted(0.0).draws("body"));
+        assert!(shifted(0.5).draws("body"));
     }
 }

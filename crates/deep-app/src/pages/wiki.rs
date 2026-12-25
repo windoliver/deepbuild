@@ -8,6 +8,14 @@ pub(super) fn rules_page(now: u64, chrome: &chrome::Chrome) -> Div {
     let files = crate::rules::read(&crate::hub::root().join("wiki").join("rules.md"));
     let rules: Vec<&crate::rules::Rule> = files.iter().flat_map(|f| &f.rules).collect();
     let text_only = rules.iter().filter(|r| r.text_only()).count();
+    if rules.is_empty() {
+        return div()
+            .children(crate::rows::hub_down_line(now, chrome))
+            .child(
+                label("rules-count", copy::text("views.rules_empty"))
+                    .text_color(chrome.ink_secondary),
+            );
+    }
     let mut row: usize = 0;
     div()
         .flex()

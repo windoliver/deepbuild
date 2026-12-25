@@ -23,7 +23,7 @@ use serde_json::{json, Value};
 use crate::worker::{Scene3Session, Worker, SLOTS, WORKERS};
 use crate::{effects, refused, App, Planted};
 
-pub(crate) const PLANTED: [&str; 49] = [
+pub(crate) const PLANTED: [&str; 57] = [
     "shafts_ignore_shadow",
     "shafts_offset_from_frames_drawn",
     "probe_key_influence_only",
@@ -63,6 +63,12 @@ pub(crate) const PLANTED: [&str; 49] = [
     SNAPSHOT_KEY_OMITS_LIGHT,
     deep_scene3d_render::skins::UPLOADS_EVERY_ITEM,
     deep_scene3d_render::rays::PLANTED[8],
+    deep_scene3d_render::rays::PLANTED[12],
+    deep_scene3d_render::rays::PLANTED[13],
+    deep_scene3d_render::rays::PLANTED[14],
+    deep_scene3d_render::rays::PLANTED[15],
+    deep_scene3d_render::rays::PLANTED[16],
+    deep_scene3d_render::rays::PLANTED[17],
     deep_scene3d_render::skins::PLANTED[3],
     deep_scene3d_render::skins::PLANTED[4],
     deep_scene3d_render::skins::PLANTED[5],
@@ -73,12 +79,16 @@ pub(crate) const PLANTED: [&str; 49] = [
     deep_scene3d_render::rays::PLANTED[10],
     deep_scene3d_render::rays::PLANTED[11],
     KEEPS_WINDOW_AT_REST,
+    LEAVES_OUT_DROPS_SHADOW_CASTERS,
+    LEAVES_OUT_REACHES_MIRRORS,
 ];
 
 pub(crate) const AUTO_BY_NAME: &str = "auto_by_name";
 pub(crate) const AUTO_UNNAMED_AS_HARDWARE: &str = "auto_unnamed_as_hardware";
 pub(crate) const SNAPSHOT_KEY_OMITS_LIGHT: &str = "snapshot_key_omits_light";
 pub(crate) const KEEPS_WINDOW_AT_REST: &str = "window_reuse_at_rest";
+const LEAVES_OUT_DROPS_SHADOW_CASTERS: &str = "leaves_out_drops_shadow_casters";
+const LEAVES_OUT_REACHES_MIRRORS: &str = "leaves_out_reaches_mirrors";
 
 pub use deep_scene3d_render::status::lock;
 
@@ -112,6 +122,18 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
         normal_through_bias: p == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[0])),
         emission_through_bias: p == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[1])),
         hair_over_base: p == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[2])),
+        slabs_unattenuated: p == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[3])),
+        slabs_clear: p == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[4])),
+        brush_reads_round: p == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[5])),
+        emission_outside_coat: p == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[6])),
+        emission_under_full_coat: p
+            == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[7])),
+        emission_dimmed_without_coat: p
+            == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[8])),
+        emission_target_undimmed: p
+            == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[9])),
+        final_emission_outside_coat: p
+            == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[10])),
         instanced_skips_velocity: p == Some(Planted::InstancedSkipsVelocity),
         motion: match p {
             Some(Planted::VelocityTargetFourF32) => deep_scene3d_render::motion::Planted::FourF32,
@@ -122,6 +144,7 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
         exposure_after_tone_map: p == Some(Planted::ExposureAfterToneMap),
         absolute_positions: p == Some(Planted::AbsoluteF32WorldPositions),
         sample_grad_implicit: p == Some(Planted::SampleGradImplicit),
+        flattening: effects::operator_plants(p).1.flattening,
         cull_ignores_offset_max: p == Some(Planted::Named(PLANTED[7])),
         ids_without_offset: p == Some(Planted::Named(PLANTED[8])),
         backdrop_after_see_through: p == Some(Planted::BackdropAfterSeeThrough),
@@ -167,7 +190,9 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
         mirror: deep_scene3d_render::mirror::Planted {
             halves_twice: p == Some(Planted::MirrorHalvesTwice),
             samples_full_frame: p == Some(Planted::MirrorSamplesFullFrame),
+            leaves_out_as_its_camera: p == Some(Planted::Named(LEAVES_OUT_REACHES_MIRRORS)),
         },
+        left_out_casts_nothing: p == Some(Planted::Named(LEAVES_OUT_DROPS_SHADOW_CASTERS)),
         dof: deep_scene3d_render::dof::Planted {
             linear_coc: p == Some(Planted::CocLinearInDistance),
             reads_shared_before_write: p == Some(Planted::DofReadsSharedBeforeWrite),
@@ -707,7 +732,7 @@ pub fn ask_final(app: &mut App, asked: Option<AskedFinal>) {
 pub type TakenFinal = (
     Option<deep_scene3d_render::path::Traced>,
     Option<Vec<[f32; 4]>>,
-    Option<String>,
+    Option<deep_scene3d_render::path::Failure>,
 );
 
 pub fn take_final(app: &mut App) -> TakenFinal {
@@ -723,6 +748,15 @@ pub fn take_final(app: &mut App) -> TakenFinal {
         p.asked = None;
         p.finish = None;
         (p.traced.take(), p.light.take(), p.failed.take())
+    })
+}
+
+pub fn aov(app: &App) -> Option<deep_scene3d_render::aov::Aov> {
+    app.worker.run(|state| {
+        let s = state.scene3d.as_ref()?;
+        let device = s.view.device().clone();
+        let shared = lock(&s.shared);
+        shared.renderer.as_ref()?.read_aov(&device)
     })
 }
 
@@ -1004,6 +1038,7 @@ pub struct Drawn {
     pub velocity: Option<Vec<u8>>,
     /// #458: the solids' world normals while the frame builds that target, f32 RGBA.
     pub geometry_normal: Option<Vec<u8>>,
+    pub aov: Option<deep_scene3d_render::aov::Aov>,
     pub trail: Option<(Vec<deep_gpu::trail::Row>, std::time::Duration)>,
 }
 
@@ -1086,6 +1121,47 @@ pub fn probe_irradiance(app: &App, at: Vec<([f64; 3], [f64; 3])>) -> Result<Vec<
         .map_err(|e| refused("render_failed", e))
 }
 
+pub fn rays_allowed(app: &App) -> bool {
+    app.backend != Backend::Noop
+        && app
+            .worker
+            .run(move |state| {
+                (state.scene3d.as_ref())
+                    .filter(|s| deep_scene3d_render::rays::allowed(s.view.device()))
+                    .map(|_| ())
+            })
+            .is_some()
+}
+
+pub fn traced_probes(app: &App) -> Vec<String> {
+    if app.backend == Backend::Noop {
+        return Vec::new();
+    }
+    app.worker.run(move |state| {
+        let Some(s) = state.scene3d.as_ref() else {
+            return Vec::new();
+        };
+        let shared = lock(&s.shared);
+        (shared.renderer.as_ref()).map_or_else(Vec::new, |r| r.traced_probes())
+    })
+}
+
+pub fn gi_points(
+    app: &App,
+    at: Vec<([f64; 3], [f64; 2])>,
+    size: [u32; 2],
+) -> Option<Vec<[f64; 3]>> {
+    if app.backend == Backend::Noop {
+        return None;
+    }
+    app.worker.run(move |state| {
+        let s = state.scene3d.as_mut()?;
+        let device = s.view.device().clone();
+        let shared = lock(&s.shared);
+        shared.renderer.as_ref()?.gi_points(&device, &at, size)
+    })
+}
+
 pub fn shafts(app: &App) -> Result<Vec<u8>, Value> {
     app.worker
         .run(move |state| -> Result<Vec<u8>, String> {
@@ -1143,6 +1219,7 @@ fn still(s: &Scene3Session, slot: usize, timed: bool, noop: bool) -> Result<Draw
         coc: None,
         velocity: None,
         geometry_normal: None,
+        aov: None,
         trail: None,
     })
 }
@@ -1320,6 +1397,7 @@ pub fn draw_on(
                 } else {
                     None
                 },
+                aov: None,
                 backdrop: if read_targets && !noop {
                     r.read_backdrop(&device)
                 } else {

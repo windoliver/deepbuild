@@ -11,6 +11,7 @@ pub const SEED: u32 = 1;
 pub const OMITS_CONTENT: &str = "bake_key_omits_content";
 pub const NO_VISIBILITY: &str = "probe_grid_no_visibility";
 pub const PLANTED: [&str; 2] = [OMITS_CONTENT, NO_VISIBILITY];
+pub const TRACED: &str = "traced:";
 pub const OPEN: f32 = 1.0e4;
 pub const VISIBILITY: usize = 8;
 
@@ -415,6 +416,19 @@ pub fn ready(
         bias: g.bias,
         cells,
     })
+}
+
+pub fn traced(scene: &Scene, p: &Probe, g: &Irradiance, key: &str) -> Ready {
+    let cells = (visibility(scene, p, g).iter())
+        .flat_map(|v| [0.0; 12].into_iter().chain(v.iter().copied()))
+        .collect();
+    Ready {
+        id: p.id.clone(),
+        sha: format!("{TRACED}{key}"),
+        grid: grid(p, g),
+        bias: g.bias,
+        cells,
+    }
 }
 
 #[cfg(test)]

@@ -346,9 +346,9 @@ fn draw_list(
 ) -> (Vec<Draw>, Vec<Instance>) {
     let mut draws = Vec::new();
     let mut instances: Vec<Instance> = Vec::new();
-    for s in scene.layers.iter().flat_map(|l| &l.solids) {
+    for s in scene.drawn_solids() {
         // #458's planted path: an instancer's elements, `<instancer>#<id>`, are left out.
-        if s.cast_only || s.alpha <= 0.0 || skip_elements && s.id.contains('#') {
+        if s.alpha <= 0.0 || skip_elements && s.id.contains('#') {
             continue;
         }
         let (Some(m), Some(at)) = (meshes.peek(&s.shape), motion.solids.get(&s.id)) else {

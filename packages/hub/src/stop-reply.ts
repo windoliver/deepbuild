@@ -1,6 +1,6 @@
 import type { HubEvents, HubRuntime, HookSchedule } from './hub-capabilities.js';
 import type { AnswerDeliveryPort, SessionStatePort } from './hub-ports.js';
-import { noWake, backgrounded } from './hub-shared.js';
+import { noWake } from './hub-shared.js';
 import { ulidTime } from './wire.js';
 import type { Sorted, Questions } from './questions.js';
 import { STOP_HOLD_MS, HOLD_MARGIN_MS } from './claude-settings.js';
@@ -25,7 +25,7 @@ kernel: Pick<HubRuntime, "blocked">;
 schedule: Pick<HookSchedule, "queue" | "askingSoon" | "abandoned">;
 
 delivery: () => Pick<AnswerDeliveryPort, "deliver" | "handed" | "offer" | "unwoken" | "answers">;
- judging: () => Pick<StopJudgingPort, "judging" | "laneOf" | "claimRequirements" | "requirementsOf" | "verdictWrites" | "completion" | "prDelivery" | "noWorkOnce" | "stallGate" | "sizedAt" | "idleOrResumed" | "questionHolds" | "slowStop" | "provisionalCarried" | "smallestOf" | "stopHold" | "stillNeeded" | "judgedLine" | "heldLine" | "lanes">;
+ judging: () => Pick<StopJudgingPort, "late" | "judging" | "laneOf" | "claimRequirements" | "requirementsOf" | "verdictWrites" | "completion" | "prDelivery" | "noWorkOnce" | "stallGate" | "sizedAt" | "idleOrResumed" | "questionHolds" | "slowStop" | "provisionalCarried" | "smallestOf" | "stopHold" | "stillNeeded" | "judgedLine" | "heldLine" | "lanes">;
 state: () => Pick<SessionStatePort, "live">;
 }
 
@@ -55,7 +55,8 @@ export class StopReply {
     // Codex's hold may run as long as its Stop timeout lets a slow check, but an answer waits no longer than anyone's.
     const held = until;
     until = noWake(meta.agent) ? Math.min(until, Date.now() + STOP_HOLD_MS) : until;
-    const lane = judged?.claim ? await this.options.judging().laneOf(judged.claim, until) : undefined;
+    const told = new Set<string>();
+    const lane = judged?.claim ? await this.options.judging().laneOf(judged.claim, until, !noWake(meta.agent), told) : undefined, failing = lane?.sendBack;
     // What the stop ends on, sorted before the stall rule reads whether a question holds its send-back (#84).
     const message = meta.fields?.last_assistant_message?.trim() ?? '';
     // A test's planted sorter answers its question first: what it answered "proceed" is sorted no further (#321).
@@ -86,24 +87,28 @@ export class StopReply {
       if (back) lane.sendBack = back;
       else delete lane.sendBack;
     }
+    if (!failing || !lane?.sendBack?.includes(failing)) told.clear();
+    const older = delivered === undefined ? await this.olderFailures(meta, judged?.olderClaims ?? [], until, told) : undefined;
+    if (older && lane) lane.sendBack = lane.sendBack ? `${lane.sendBack}\n\n${older}` : older;
     // Size and scope (#324): a reading, never a verdict; what it sends back once rides with a failing check's send-back,
     // and only in time for this reply: past the hold's margin it is recorded and sent nothing.
     // A stop whose snapshot changed nothing is no new size: its last reading stands (#82).
     const sized = judged?.claim && lane?.changed !== false ? await this.options.judging().sizedAt(judged.claim, meta, held + HOLD_MARGIN_MS / 2) : undefined;
     // A no-work stop that leaves an ask open, and the stop after the app's resume prompt (#82): sent on once.
-    const nudge = await this.options.schedule.queue(() => this.options.judging().idleOrResumed(meta, judged, Boolean(lane?.sendBack || sized))).catch(() => undefined);
+    const nudge = await this.options.schedule.queue(() => this.options.judging().idleOrResumed(meta, judged, Boolean(lane?.sendBack || sized || older))).catch(() => undefined) ?? (lane ? undefined : older);
     if (nudge) block = nudge;
     let proceeded = false;
     let questionMs = 0;
     // The turn's end as the gate reads it, given once: at a stop held for its slow checks, which start with it (#39), or
     // with the reply. Its loop reading and background work are the session's then (#965, #907).
     let ended: Promise<void> | undefined;
-    const turnEnds = (): Promise<void> => ended ??= this.turnEnd(meta, judged?.claim ?? null, stopAt);
+    const turnEnds = (): Promise<void> => ended ??= this.turnEnd(meta, judged, stopAt);
     try {
       const questionHeld = judged?.claim ? await this.options.judging().questionHolds(meta.session) : false;
       if (lane && !lane.sendBack && !sized && judged?.claim && noWake(meta.agent) && lane.slow.length && !questionHeld) {
         const failed = await this.options.judging().slowStop(meta, r, judged.claim, held, turnEnds);
-        if (failed) lane.sendBack = failed;
+        const back = failed && await this.options.judging().stallGate(meta, judged.claim, failed).catch(() => failed);
+        if (back) lane.sendBack = back;
         // An answer that ended the hold is delivered below, with the wait an answer gets.
         until = Math.min(held, Date.now() + STOP_HOLD_MS);
       }
@@ -139,10 +144,11 @@ export class StopReply {
         questionMs = this.options.services.now() - waited;
       }
     } finally {
-      this.options.schedule.abandoned.delete(meta.id);
+      const abandoned = this.options.schedule.abandoned.delete(meta.id);
       r.holding--;
       if (block) {
         r.continued++;
+        if (!abandoned) r.sentBack = meta.id;
         const kept = this.options.state().live.get(meta.session);
         if (kept) kept.sentOn = true;
         r.busy = Date.now();
@@ -156,17 +162,17 @@ export class StopReply {
     // looping session's wait in their places for the loop to pause, or for a claim or your words (#965), and work in
     // the background holds them until it ends, at most 30 minutes (#907). Decided before the line, which names them.
     const live = this.options.state().live.get(meta.session);
-    const background = [...(live?.background.values() ?? [])].map((b) => b.what);
     // A stop let through with its claim pending or INCONCLUSIVE: the claim stays open, and an open item names each run
     // or answer still needed (#82).
     if (!block && judged?.claim) await this.options.judging().stillNeeded(meta, judged.claim).catch(() => undefined);
     if (!block && !proceeded) {
       await turnEnds();
       if (live) live.words = undefined;
-      if (lane && judged?.claim && background.length && lane.slow.length) await this.options.events.appendReading(meta.session, meta.agent, `${lane.slow.join(', ')} ${lane.slow.length === 1 ? 'waits' : 'wait'} for ${backgrounded(background)} in the background, and ${lane.slow.length === 1 ? 'starts' : 'start'} once it ends or 30 minutes from this stop.`).catch(() => undefined);
     }
     // The verdict in the chat: one line at every judged stop, as the verdict stands once the hold is over, first in a send-back's reason too (#83).
     if (judged?.claim) await this.options.judging().verdictWrites.get(judged.claim)?.catch(() => undefined);
+    if (judged?.claim && lane?.sendBack) this.options.judging().late.delete(judged.claim);
+    else if (judged?.claim) await this.options.judging().late.follow(meta.session, judged.claim, lane?.unjudged);
     let line = judged ? await this.options.judging().judgedLine(judged).catch(async (e: unknown) => {
       await this.options.events.appendReading(meta.session, meta.agent, `This stop's verdict line could not be read from the record: ${e instanceof Error ? e.message : String(e)}`).catch(() => undefined);
       return undefined;
@@ -196,12 +202,27 @@ export class StopReply {
   }
   async unheld(meta: HookMeta, stepped: () => number): Promise<void> {
     const judged = await this.options.schedule.queue(() => this.options.judging().judging(meta)).catch(() => undefined);
-    if (judged?.claim) await this.turnEnd(meta, judged.claim, ulidTime(meta.id) + stepped());
+    if (judged?.claim) await this.turnEnd(meta, judged, ulidTime(meta.id) + stepped());
   }
-  private async turnEnd(meta: HookMeta, claim: string | null, stopAt: number): Promise<void> {
+  private async olderFailures(meta: HookMeta, claims: readonly string[], until: number, told: Set<string>): Promise<string | undefined> {
+    const judging = this.options.judging();
+    const failures: string[] = [];
+    for (const claim of claims) {
+      const said = new Set(told);
+      const lane = await judging.laneOf(claim, until, !noWake(meta.agent), said);
+      const back = await judging.stallGate(meta, claim, lane?.sendBack).catch(() => lane?.sendBack);
+      if (back) {
+        failures.push(back);
+        for (const check of said) told.add(check);
+      } else await judging.late.follow(meta.session, claim, lane?.unjudged);
+    }
+    return failures.join('\n\n') || undefined;
+  }
+  private async turnEnd(meta: HookMeta, judged: { claim?: string | undefined; olderClaims?: string[] } | undefined, stopAt: number): Promise<void> {
     const live = this.options.state().live.get(meta.session);
     const due = live?.due && live.due.at > this.options.services.now() ? live.due : null;
     const starter = live?.claimedInTurn ? 'claim' as const : live?.words ?? null;
-    await this.options.services.gate.turnEnded(claim, [...(live?.background.values() ?? [])].map((b) => b.what), stopAt, { session: meta.session, origin: live?.turnFrom, due, starter }).catch(() => undefined);
+    for (const claim of [judged?.claim ?? null, ...judged?.olderClaims ?? []])
+      await this.options.services.gate.turnEnded(claim, [...(live?.background.values() ?? [])].map((b) => b.what), stopAt, { session: meta.session, origin: live?.turnFrom, due, starter }).catch(() => undefined);
   }
 }

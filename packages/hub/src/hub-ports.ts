@@ -41,6 +41,7 @@ import { UsageTail } from '@deepbuild/readings';
 import { type StatusRow } from './status.js';
 import { type Placed, type Row, type RunningJob } from './rows.js';
 
+import { type CarriedBy } from './rules-heard.js';
 import { type IndexFill } from './search.js';
 
 import type { Stamp } from './session-types.js';
@@ -137,10 +138,10 @@ export interface StopJudgingPort {
   noWorkOnce(session: string, claim: string): Promise<boolean>;
   idleOrResumed(meta: HookMeta, judged: Live | undefined, sentBack: boolean): Promise<string | undefined>;
   backgroundCapped(session: string, checks: string[]): Promise<void>;
-  laneOf(claim: string, until: number): Promise<{ fast: string[]; slow: string[]; readyAt: number; budgetCost?: string[]; changed?: boolean; sendBack?: string } | undefined>;
+  laneOf(claim: string, until: number, slowToo: boolean, said?: Set<string>): Promise<{ fast: string[]; slow: string[]; unjudged: string[]; readyAt: number; budgetCost?: string[]; changed?: boolean; sendBack?: string } | undefined>;
   sizedAt(claim: string, meta: HookMeta, deadline: number): Promise<string | undefined>;
   slowStop(meta: HookMeta, r: Routes, claim: string, held: number, turnEnds: () => Promise<void>): Promise<string | undefined>;
-  slowVerdicts(r: Routes): string | undefined;
+  late: { follow(session: string, claim: string, unjudged?: readonly string[]): Promise<void>; delete(claim: string): void; atPrompt(session: string): string | undefined; toWake(session: string): Promise<string[]> };
   stopHold(meta: HookMeta, r: Routes, until: number): Promise<string | undefined>;
   claimed(session: string, claim: string): void;
   stateOf(claim: string): Promise<ClaimState | undefined>;
@@ -163,6 +164,7 @@ export interface StopJudgingPort {
   judged(claim: string): Promise<void>;
   letGo(session: string): void;
   keeps(claim: string): boolean;
+  readonly kept: ReadonlyMap<string, { laned: boolean }>;
   forget(session: string): void;
   runApproved(r: { claim: string; check: string; approved: string | null; command: string; commit: string; cwd: string; lane?: 'fast' | 'slow'; expected_ms?: number | null; deadline_ms?: number | null; env?: Record<string, string>; hosts?: string[]; standIns?: string[]; references?: { path: string; sha256: string }[]; overlay?: Record<string, string>; variant?: Variant; key?: RunKey; stack?: StackWant; gate?: true; playtest?: CheckSpec }): Promise<string>;
   invalid(claim: string, commit: string, reason: string, outcome?: 'INVALID' | 'INCONCLUSIVE'): Promise<void>;
@@ -175,7 +177,7 @@ export interface StopJudgingPort {
 /** The memory capabilities consumed by another hub domain. */
 export interface SessionMemoryPort {
   tasted: Map<string, Set<string>>;
-  ruleState: Map<string, { given: Set<string>; full: boolean; editing: Map<string, RuleFileBefore[]> }>;
+  ruleState: Map<string, { given: CarriedBy; typed: Set<string>; full: boolean; editing: Map<string, RuleFileBefore[]> }>;
   firstPrompted: Set<string>;
   forget(session: string): void;
   judgeRules(): Promise<void>;
@@ -183,7 +185,7 @@ export interface SessionMemoryPort {
   lessons(): Promise<Lesson[]>;
   ruleStateOf(session: string): void;
   startRules(meta: HookMeta): Promise<Piece[] | undefined>;
-  promptRules(meta: HookMeta, prompt: string, from: string | undefined): Promise<Piece[] | undefined>;
+  promptRules(meta: HookMeta): Promise<Piece[] | undefined>;
   ruleHook(meta: HookMeta): Promise<void>;
   syncRules(): Promise<Obj>;
   draftRules(): Promise<Obj>;

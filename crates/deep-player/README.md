@@ -23,7 +23,6 @@ It ships as a few fixed module sets (#1490), each a Cargo feature of its name an
 - `src/page.rs`'s view members and `web/view.js`: the viewer's camera in the link (#1270). The page pans and zooms the canvas's own scope (`deep_canvas::scope`), writes `#view=` with `history.replaceState` once the view has been still 0.5 s, reads it once ready, and holds the Share button and the Go to field over the piece's places. None of it writes an entry or reaches the piece; `probe()` lists the view as `view` and the camera as `camera`.
 - `src/pads.rs` and `web/element.js`'s `#pads`: the gamepad backend (#541). After each frame the page hands every pad it reports as `standard` to the player, which reads it through the input module's web row and writes the entries at the first step not yet run; a pad with any other mapping is never read, and raises `control.pad_unmapped` once, which `probe()` lists as `raised` beside the track's `entries` and `track_hash`.
 - `web/element.js`'s `#openSound`, `#decodeSounds` and `#hear`, `web/worklet.js` and `web/sound.wasm`: a piece's sound (#294). The page decodes each sound file with the sound module (`crates/deep-player-sound`) before `ready` and hands the samples to an audio worklet, which mixes the app's own mix of the piece by clock time; while the page's sound runs, the player's clock is the sound's. None of it is in the module sets.
-- `src/cxx.rs`: C++'s allocation operators for the 3D module's mesh simplifier on wasm32.
 
 ## What it may import
 

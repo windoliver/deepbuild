@@ -9,7 +9,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gitEnv, headTrust } from '@deepbuild/gate';
-import { commitsOf, defaultBranch, firstPushes, ForgeRefused, githubPushReader, namesRef, openPulls, pushesWithForks, refChanges, repoOf, restOf, type Push, type RefChange, type Rest } from './pushes.js';
+import { commitsOf, defaultBranch, firstPushes, ForgeRefused, githubPushReader, missedBy, namesRef, openPulls, pushesOf, pushesWithForks, refChanges, refused, repoOf, restOf, type Push, type PushReads, type RefChange, type Rest } from './pushes.js';
 import { changeOf, heldIn, type Store } from './change.js';
 import { postComment, type GitHubSettings } from './comment.js';
 import { CONTEXT } from './rules.js';
@@ -26,6 +26,7 @@ const RECHECK_MS = 5000;
 const SKEW_MS = 2000;
 /** How long a verdict waits for a pushed commit: as long as DeepBuild keeps an unheld snapshot. */
 const HELD_MS = 30 * 86_400_000;
+const AWAITING_PULL_MS = 7 * 86_400_000;
 /** How far back a call may have started and still be running at a push. */
 const LONGEST_CALL_MS = 6 * 3600_000;
 
@@ -61,19 +62,22 @@ export interface GitHub {
   verdicts(): void;
   /** One read of the repos sessions work in, resolving whether a repo is still watched. */
   pass(): Promise<boolean>;
+  trusted(repo: string, cwd: string, sha: string, landing?: { main: string; from?: { repo: string; branch: string } | undefined }): Promise<boolean>;
 }
 /** A verdict on its way to a status. `sha`, once a pushed commit has its snapshot's tree. */
 interface Going { outcome: string; claim: string; repo: string; cwd: string; at: number; sha?: string }
-interface State { after: number | null; held: Record<string, Going>; seen: Record<string, number> }
-/** What a read of one repo keeps: its pushed commits by SHA and by tree. */
-interface Watch { base?: string; pushes: Map<string, Push>; trees: Map<string, string>; recheck: boolean; told: Set<string>; complaint?: string }
+interface AwaitingPull extends Going { sha: string; branch: string; pull?: number }
+interface State { after: number | null; held: Record<string, Going>; awaitingPull: Record<string, AwaitingPull>; seen: Record<string, number>; theirs: Record<string, Record<string, Push>> }
+/** What a read of one repo keeps: its pushed commits by SHA and by tree, and by the ref change that brought them, and which of them no push still to be read can have brought first. */
+interface Watch { base?: string; pushes: Map<string, Push>; trees: Map<string, string>; brought: PushReads['brought']; settled: Set<string>; recheck: boolean; told: Set<string>; complaint?: string }
 
 /** The status a verdict posts: green only for a PASS on a head that isn't untrusted, its open items in the description while they fit. */
-function describeStatus(outcome: string, open: string[], untrusted: boolean): { state: 'success' | 'pending' | 'failure' | 'error'; description: string } {
+function describeStatus(outcome: string, open: string[], untrusted: boolean, theirs?: { commit: string; pusher: string | null }): { state: 'success' | 'pending' | 'failure' | 'error'; description: string } {
   const state = untrusted ? 'pending' : outcome === 'PASS' ? 'success' : outcome === 'FAIL' ? 'failure' : outcome === 'INVALID' ? 'error' : 'pending';
-  const word = `${outcome}${untrusted ? ': untrusted head' : ''}`;
+  const whose = theirs ? `: ${theirs.commit.slice(0, 7)}${theirs.pusher ? ` pushed by ${theirs.pusher}; if that's you, add it to github.yours` : ''}` : '';
+  const word = `${outcome}${untrusted ? `: untrusted head${whose}` : ''}`;
   const named = open.length ? `${word}; open: ${open.join('; ').replace(/\s+/g, ' ')}` : word;
-  return { state, description: named.length <= DESCRIPTION_MAX ? named : `${word}; ${open.length} open item${open.length === 1 ? '' : 's'}` };
+  return { state, description: (named.length <= DESCRIPTION_MAX ? named : `${word}; ${open.length} open item${open.length === 1 ? '' : 's'}`).slice(0, DESCRIPTION_MAX) };
 }
 
 const git = (cwd: string, args: string[], env: Record<string, string> = {}): Promise<{ code: number; out: string }> => new Promise((done) => {
@@ -87,14 +91,14 @@ const noEntriesUnlessLimited = (error: unknown): Push[] => {
   if (error instanceof ForgeRefused && error.retryAt !== undefined) throw error;
   return [];
 };
-const noEntriesIfRefused = (error: unknown): Push[] => {
-  if (error instanceof ForgeRefused && error.status < 500 && error.retryAt === undefined) return [];
+const noEntriesIfRefused = (error: unknown): never[] => {
+  if (refused(error)) return [];
   throw error;
 };
 
 export function openGitHub(o: GitHubOptions): GitHub {
   const reader = githubPushReader();
-  const state: State = { after: null, held: {}, seen: {} };
+  const state: State = { after: null, held: {}, awaitingPull: {}, seen: {}, theirs: {} };
   try { Object.assign(state, JSON.parse(readFileSync(o.state, 'utf8'))); } catch { /* none yet */ }
   const save = (): void => {
     writeFileSync(`${o.state}.tmp`, JSON.stringify(state));
@@ -103,12 +107,16 @@ export function openGitHub(o: GitHubOptions): GitHub {
   const watches = new Map<string, Watch>();
   const watch = (repo: string): Watch => {
     let w = watches.get(repo);
-    if (!w) watches.set(repo, w = { pushes: new Map(), trees: new Map(), recheck: true, told: new Set() });
+    if (!w) {
+      watches.set(repo, w = { pushes: new Map(), trees: new Map(), brought: new Map(), settled: new Set(), recheck: true, told: new Set() });
+      keep(w, Object.values(state.theirs[repo] ?? {}));
+    }
     return w;
   };
   const keep = (w: Watch, pushes: Push[]): void => {
     for (const p of firstPushes(pushes)) {
-      if (!w.pushes.has(p.commit)) w.pushes.set(p.commit, p);
+      const had = w.pushes.get(p.commit);
+      if (!had || p.at < had.at) w.pushes.set(p.commit, p);
       if (p.tree && !w.trees.has(p.tree)) w.trees.set(p.tree, p.commit);
     }
   };
@@ -124,29 +132,71 @@ export function openGitHub(o: GitHubOptions): GitHub {
     return origins.get(cwd);
   };
   const reading = async (): Promise<Rest | undefined> => { const token = await o.reads(); return token ? restOf(o.api, token) : undefined; };
+  const logins = new Map<string, string[]>();
+  const strangers = new Map<string, { commit: string; pusher: string | null }>();
+  const signedIn = async (token: string): Promise<string[]> => {
+    if (!logins.has(token)) {
+      const { body } = await restOf(o.api, token)('GET', '/user');
+      logins.set(token, isObj(body) && typeof body.login === 'string' ? [body.login] : []);
+    }
+    return logins.get(token)!;
+  };
   const ruleOn = (repo: string): boolean => o.settings().delivery[repo] === 'on';
 
-  /** Whether the gate's rule trusts `sha`'s head: every commit since the default branch came from a session or is pushed by an account you named. */
-  const trusted = async (v: Going, sha: string): Promise<boolean> => {
-    const rest = await reading();
-    if (!rest) return false;
-    const w = watch(v.repo);
-    const base = `refs/remotes/origin/${w.base ??= await defaultBranch(rest, v.repo)}`;
-    const since = await git(v.cwd, ['rev-list', `${base}..${sha}`]);
+  /** Whether the gate's rule trusts `sha`'s head: every commit since the main it lands on, else the default branch, came from a session or was pushed first by your login or an account you named. */
+  const trusted: GitHub['trusted'] = async (repo, cwd, sha, landing) => {
+    const token = await o.reads();
+    const rest = token ? restOf(o.api, token) : undefined;
+    const w = watch(repo);
+    const base = landing?.main ?? (rest && `refs/remotes/origin/${w.base ??= await defaultBranch(rest, repo)}`);
+    if (!base) return false;
+    const since = await git(cwd, ['rev-list', `${base}..${sha}`]);
     if (since.code !== 0) return false;
     const shas = lines(since.out);
     const rows = shas.length ? await o.raw(`SELECT sha FROM commits WHERE worktree IS NOT NULL AND sha IN (${shas.map(() => '?').join(', ')})`, shas) as { sha: string }[] : [];
     const recorded = rows.map((r) => r.sha);
     const others = shas.filter((c) => !recorded.includes(c));
     if (!others.length) return true;
-    if (others.some((c) => !w.pushes.has(c))) keep(w, await pushesWithForks(rest, v.repo).catch(noEntriesIfRefused));
-    return headTrust({ repo: v.cwd, base, head: sha, recorded, yours: o.settings().yours, provider: [...w.pushes.values()], reader }).trusted;
+    if (!token || !rest) throw Error('DeepBuild has no GitHub sign-in to read it with');
+    const from = landing?.from;
+    const read = (c: string): string => (from ? `${c} ${from.repo} ${from.branch}` : c);
+    const asked = others.filter((c) => !w.settled.has(read(c)));
+    const open = new Set<string>();
+    if (asked.length) {
+      const main = w.base ??= await defaultBranch(rest, repo);
+      const reads: PushReads = { brought: w.brought, missed: [] };
+      keep(w, await pushesWithForks(rest, repo, main, reads));
+      if (from) keep(w, await pushesOf(rest, repo, main, reads, from.repo, `refs/heads/${from.branch}`).catch(missedBy(reads)));
+      let failed: unknown;
+      for (const c of asked) {
+        const missed = reads.missed.filter((m) => m.at <= (w.pushes.get(c)?.at ?? Infinity) && (m.of?.has(c) ?? true));
+        failed ??= missed.find((m) => m.error !== undefined && !refused(m.error))?.error;
+        if (missed.length) open.add(c);
+        else if (w.pushes.has(c) && !reads.missed.some((m) => m.at === Infinity)) w.settled.add(read(c));
+      }
+      if (failed) throw failed;
+    }
+    const yours = [...o.settings().yours, ...await signedIn(token).catch(noEntriesIfRefused)];
+    const { commits } = headTrust({ repo: cwd, base, head: sha, recorded, yours, provider: [...w.pushes.values()], reader });
+    const stranger = commits.find((c) => !c.trusted);
+    if (stranger) strangers.set(sha, stranger);
+    const theirs = commits.flatMap((c) => (c.trusted || state.theirs[repo]?.[c.commit] ? [] : w.pushes.get(c.commit) ?? []));
+    if (theirs.length) {
+      state.theirs[repo] = { ...state.theirs[repo], ...Object.fromEntries(theirs.map((p) => [p.commit, { ...p, tree: null }])) };
+      save();
+    }
+    return commits.every((c) => c.trusted && !open.has(c.commit));
   };
-  const comment = async (v: Going): Promise<void> => {
+  const comment = async (v: AwaitingPull): Promise<void> => {
     if (!o.comments) return;
     try {
-      const [row] = await o.raw(`SELECT json_extract(e.data, '$.reading') AS reading FROM events e JOIN claims c ON c.session_id = e.session_id WHERE c.id = ? AND e.kind = 'session.reading' AND json_extract(e.data, '$.reading') LIKE 'Opened pull request %' ORDER BY e.log_pos DESC LIMIT 1`, [v.claim.slice(6)]) as { reading: string }[];
-      const pull = Number(prOf(row?.reading ?? '', v.repo));
+      const [row] = v.pull ? [] : await o.raw(`SELECT json_extract(e.data, '$.reading') AS reading FROM events e JOIN claims c ON c.session_id = e.session_id WHERE c.id = ? AND e.kind = 'session.reading' AND json_extract(e.data, '$.reading') LIKE 'Opened pull request %' ORDER BY e.log_pos DESC LIMIT 1`, [v.claim.slice(6)]) as { reading: string }[];
+      const pull = v.pull ?? Number(prOf(row?.reading ?? '', v.repo));
+      const key = `${v.repo} ${v.branch}`;
+      if (v.at >= (state.awaitingPull[key]?.at ?? 0)) {
+        delete state.awaitingPull[key];
+        if (!pull && v.branch && v.branch !== watch(v.repo).base) state.awaitingPull[key] = v;
+      }
       if (!pull) return;
       const token = await o.comments(v.repo);
       const change = token ? await changeOf(o.raw, v.claim, o.evidence ? heldIn(o.evidence.store, o.evidence.dir) : async () => undefined) : undefined;
@@ -161,16 +211,16 @@ export function openGitHub(o: GitHubOptions): GitHub {
     if (!ruleOn(v.repo)) return true;
     if (Date.now() < limited) return false;
     const done = await status(v, sha);
-    if (done) await comment(v);
+    if (done) await comment({ ...v, sha, branch: (await git(v.cwd, ['branch', '--show-current'])).out });
     return done;
   };
   const status = async (v: Going, sha: string): Promise<boolean> => {
     try {
       const token = await o.posts(v.repo);
-      if (!token) { process.stderr.write(`deep hub: no gate identity (github.gate in your settings) or GH_TOKEN, so ${v.claim}'s status on ${sha} wasn't posted\n`); return true; }
+      if (!token) { process.stderr.write(`deep hub: no gate identity (github.gate in your settings), GH_TOKEN or gh sign-in, so ${v.claim}'s status on ${sha} wasn't posted\n`); return true; }
       const open = await o.raw(`SELECT text FROM open_items WHERE closed IS NULL AND task_ref = (SELECT subject_ref FROM claims WHERE id = ?)`, [v.claim.slice(6)]) as { text: string }[];
-      const untrusted = !await trusted(v, sha);
-      await restOf(o.api, token)('POST', `/repos/${v.repo}/statuses/${sha}`, { context: CONTEXT, ...describeStatus(v.outcome, open.map((r) => r.text), untrusted) });
+      const untrusted = !await trusted(v.repo, v.cwd, sha);
+      await restOf(o.api, token)('POST', `/repos/${v.repo}/statuses/${sha}`, { context: CONTEXT, ...describeStatus(v.outcome, open.map((r) => r.text), untrusted, strangers.get(sha)) });
       return true;
     } catch (error) {
       if (!(error instanceof ForgeRefused) || error.status >= 500) return false;
@@ -233,6 +283,11 @@ export function openGitHub(o: GitHubOptions): GitHub {
       save();
     }
     if (rows.length === 100) again = true;
+    for (const v of Object.values(state.awaitingPull)) {
+      if (!v.pull || Date.now() < limited) continue;
+      await comment(v);
+      save();
+    }
   };
   function kick(): void {
     if (draining) { again = true; return; }
@@ -283,14 +338,14 @@ export function openGitHub(o: GitHubOptions): GitHub {
     }
   };
   /** Tells each session whose branch's open pull request no longer merges, once per pair of commits. */
-  const conflicts = async (rest: Rest, repo: string, w: Watch, sessions: GitHubSession[]): Promise<void> => {
+  const conflicts = async (rest: Rest, repo: string, w: Watch, sessions: GitHubSession[], open: () => Promise<Obj[]>): Promise<void> => {
     const onBranch = new Map<string, GitHubSession[]>();
     for (const s of sessions) {
       const branch = (await git(s.cwd, ['branch', '--show-current'])).out;
       if (branch) onBranch.set(branch, [...onBranch.get(branch) ?? [], s]);
     }
     if (!onBranch.size) return;
-    for (const pull of await openPulls(rest, repo)) {
+    for (const pull of await open()) {
       const head = isObj(pull.head) ? pull.head : {};
       const working = onBranch.get(String(head.ref));
       if (!working || (isObj(head.repo) && head.repo.full_name !== repo)) continue;
@@ -306,7 +361,7 @@ export function openGitHub(o: GitHubOptions): GitHub {
       w.told.add(key);
       const files = await conflicted(working[0]!.cwd, baseRef, String(head.ref), base, String(body.head.sha));
       const where = files.length ? ` in ${files.join(', ')}` : '';
-      for (const s of working) o.hear(s, `DeepBuild: pull request #${String(pull.number)} now conflicts with ${baseRef}${where}. Merge ${baseRef} into your branch, resolve it and push.`);
+      for (const s of working) o.hear(s, `DeepBuild: pull request #${String(pull.number)} now conflicts with ${baseRef}${where}. Merge ${baseRef} into your branch, resolve it and commit, then push unless DeepBuild pushes your branch.`);
     }
   };
   const readRepo = async (rest: Rest, repo: string, sessions: GitHubSession[]): Promise<void> => {
@@ -316,15 +371,21 @@ export function openGitHub(o: GitHubOptions): GitHub {
     // Only while a session has worked in the repo: GitHub's second may hold a session's first moment.
     const [first] = changes.length && sessions.length ? await o.raw(`SELECT MIN(ts) AS since FROM events WHERE session_id IN (${sessions.map(() => '?').join(', ')})`, sessions.map((s) => s.id)) as { since: number | null }[] : [];
     for (const change of changes) {
-      keep(w, await commitsOf(rest, repo, false, w.base!, change).catch(noEntriesUnlessLimited));
+      keep(w, await commitsOf(rest, repo, w.base!, change).catch(noEntriesUnlessLimited));
       if (first?.since != null && change.at >= first.since - 1000) await unguard(change, sessions);
       if (change.after !== ZERO) await o.pushed(repo, { ref: change.ref, commit: change.after, pusher: change.pusher });
       state.seen[repo] = change.id;
       save();
     }
     for (const v of Object.entries(state.held).filter(([tree, h]) => h.repo === repo && !h.sha && w.trees.has(tree))) v[1].sha = w.trees.get(v[0])!;
-    if (changes.length || w.recheck) { w.recheck = false; await conflicts(rest, repo, w, sessions); }
+    let listed: Promise<Obj[]> | undefined;
+    const open = (): Promise<Obj[]> => listed ??= openPulls(rest, repo);
+    if (changes.length || w.recheck) { w.recheck = false; await conflicts(rest, repo, w, sessions, open); }
     if (w.recheck) setTimeout(() => void pass(), RECHECK_MS).unref();
+    for (const v of Object.values(state.awaitingPull).filter((a) => a.repo === repo)) {
+      const pull = (await open()).find(({ head }) => isObj(head) && isObj(head.repo) && head.repo.full_name === repo && head.ref === v.branch && head.sha === v.sha);
+      if (pull) v.pull = Number(pull.number);
+    }
   };
   let passing = false;
   const pass = async (): Promise<boolean> => {
@@ -333,7 +394,8 @@ export function openGitHub(o: GitHubOptions): GitHub {
     let watched = false;
     try {
       for (const [tree, h] of Object.entries(state.held)) if (Date.now() - h.at > HELD_MS) delete state.held[tree];
-      const repos = new Map<string, GitHubSession[]>(Object.values(state.held).map((h) => [h.repo, []]));
+      for (const [key, v] of Object.entries(state.awaitingPull)) if (Date.now() - v.at > AWAITING_PULL_MS) delete state.awaitingPull[key];
+      const repos = new Map<string, GitHubSession[]>([...Object.values(state.held), ...Object.values(state.awaitingPull)].map((v) => [v.repo, []]));
       for (const s of o.sessions()) {
         const repo = await originOf(s.cwd);
         if (repo) repos.set(repo, [...repos.get(repo) ?? [], s]);
@@ -356,5 +418,5 @@ export function openGitHub(o: GitHubOptions): GitHub {
     return watched;
   };
   kick();
-  return { verdicts: kick, pass };
+  return { verdicts: kick, pass, trusted };
 }

@@ -164,10 +164,11 @@ impl Row {
 
     pub(crate) fn shade(
         &mut self,
+        app: &App,
         bakes: &mut crate::probes::Bakes,
         scene: &mut Scene,
     ) -> Result<crate::probes::Shown, Value> {
-        bakes.shade(scene, &mut self.0)
+        bakes.shade(app, scene, &mut self.0)
     }
 
     pub(crate) fn probes(
@@ -181,7 +182,13 @@ impl Row {
         crate::probes::report(app, &mut self.0, asked, shown, scene)
     }
 
-    pub(crate) fn volumes(&mut self, app: &App, args: &Args, noop: bool) -> Result<(), Value> {
+    pub(crate) fn volumes(
+        &mut self,
+        app: &App,
+        args: &Args,
+        scene: &Scene,
+        noop: bool,
+    ) -> Result<(), Value> {
         if args.volumes {
             let key = session3::volumes_key(app).unwrap_or_default();
             let items: Map<String, Value> =
@@ -189,7 +196,7 @@ impl Row {
             let fog = if key.fog.is_empty() { "none" } else { key.fog };
             self.put(
                 "volumes",
-                json!({"on": key.on, "fog": fog, "march": key.march, "items": items}),
+                json!({"on": key.on, "fog": fog, "march": key.march, "items": items, "media": crate::medium::media(scene)}),
             );
         }
         if let Some(at) = &args.fog_points {
@@ -654,6 +661,7 @@ pub(crate) fn light_reports(
     args: &Args,
     drawn: &Drawn,
     choices: &[Choice],
+    scene: &Scene,
     capture: bool,
     noop: bool,
 ) -> Result<(), Value> {
@@ -763,7 +771,7 @@ pub(crate) fn light_reports(
             .collect();
         frame.insert("shadows".into(), json!({"passes": passes, "maps": maps}));
     }
-    row.volumes(app, args, noop)
+    row.volumes(app, args, scene, noop)
 }
 
 pub(crate) fn motion_targets(row: &mut Row, app: &mut App) {
@@ -885,6 +893,34 @@ pub(crate) fn captured(
     window_name: Option<String>,
 ) -> Result<(), Value> {
     let frame = &mut row.0;
+    if let (Some(noise), Some(bgra), Some((linear, ids))) =
+        (&args.noise, &drawn.bytes, &drawn.targets)
+    {
+        noise.borrow_mut().push(deep_canvas::registry::Frame {
+            t: frame.get("frame").and_then(Value::as_i64).unwrap_or(0),
+            size,
+            linear: linear
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|b| f32::from_le_bytes(*b))
+                .collect(),
+            rgba: bgra
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .flat_map(|p| [p[2], p[1], p[0], p[3]])
+                .collect(),
+            ids: ids
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|b| u32::from_le_bytes(*b))
+                .collect(),
+            picks: drawn.picks.iter().map(|(id, p)| (*p, id.clone())).collect(),
+            ..Default::default()
+        });
+    }
     if let (Some(bgra), true) = (&drawn.bytes, args.targets.contains("final")) {
         frame.insert("final".into(), json!(write_final(out, bgra, size)?));
     }
@@ -949,6 +985,13 @@ pub(crate) fn captured(
         args.targets.contains("reflection_hit"),
     ) {
         frame.insert("reflection_hit".into(), json!(write_named(out, h, "f32")?));
+    }
+    if let Some(aov) = &drawn.aov {
+        let mut named = serde_json::Map::new();
+        for (output, texels) in aov.targets() {
+            named.insert(output.into(), json!(write_named(out, texels, "f32")?));
+        }
+        frame.insert("aov".into(), named.into());
     }
     if let (Some(v), true) = (&drawn.velocity, args.targets.contains("velocity")) {
         frame.insert("velocity".into(), json!(write_named(out, v, "f32")?));

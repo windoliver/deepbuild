@@ -35,7 +35,7 @@ import { probeSignIn } from './sign-in.js';
 import { lostIn } from './rule-load.js';
 import { readRuleFiles } from './rules.js';
 import { isRecord as isObj } from '@deepbuild/contracts';
-import { codexHooks, hooksDisabled, installedCodex, modified, readTrust, recordedHome, trustProblems } from './codex-settings.js';
+import { codexHooks, hooksDisabled, installedCodex, modified, readTrust, recordedHome, takenOut, trustProblems } from './codex-settings.js';
 import type { Item } from './doctor-item.js';
 
 export type { Item } from './doctor-item.js';
@@ -155,7 +155,7 @@ export async function doctorItems(env: NodeJS.ProcessEnv, options: { prompt: boo
       const refused = packs.filter((p) => p.state === 'refused');
       const unchecked = packs.filter((p) => p.state === 'not_checked');
       for (const p of refused) add('canvas.packs', 'deepbuild', 'pack_refused', 'fail', `the release's pack ${named(p)} failed the pack check, so it isn't installed: ${JSON.stringify(p.issues).slice(0, 600)}`, `Fix packs/${String(p.folder)} so it passes the pack check, or reinstall DeepBuild; then restart the hub.`);
-      if (!refused.length && unchecked.length) add('canvas.packs', 'deepbuild', 'not_checked', 'skip', `the canvas core hasn't checked ${unchecked.map(named).join(', ')} since the hub started`, 'Run deep_kinds once, or show a document that names a pack, then `deep doctor` again.');
+      if (!refused.length && unchecked.length) add('canvas.packs', 'deepbuild', 'not_checked', 'skip', `the canvas core hasn't checked ${unchecked.map(named).join(', ')} yet`, 'Nothing to run: the first drawing that uses a pack checks them.');
       if (!refused.length && !unchecked.length) add('canvas.packs', 'deepbuild', 'healthy', 'ok', `the release's ${packs.length} packs passed the pack check and are installed`, 'Nothing to do.');
       // What macOS says of the app's notifications (#994): only the app can read it, so with no reading it isn't checked.
       items.push(notificationsItem(reply.result.notifications));
@@ -221,7 +221,7 @@ export async function doctorItems(env: NodeJS.ProcessEnv, options: { prompt: boo
 function rulesItems(repo: string): Item[] {
   if (!existsSync(join(repo, '.git'))) return [];
   const p = plant();
-  const lost = lostIn(repo, readRuleFiles(repo, null).map((f) => dirname(f.path)), { perFile: p === 'doctor-sums-per-file', linesOnly: p === 'doctor-counts-lines-only' });
+  const lost = lostIn(repo, [repo, ...readRuleFiles(repo, null).map((f) => dirname(f.path))], { perFile: p === 'doctor-sums-per-file', linesOnly: p === 'doctor-counts-lines-only' });
   if (!lost.length) return [{ item: 'rules.not_loaded', agent: 'deepbuild', code: 'healthy', level: 'ok', evidence: `every rule line in ${repo} reaches each agent its facts cover, by the agent's own loading`, fix: 'Nothing to do.' }];
   return lost.map((l) => ({ item: 'rules.not_loaded', agent: l.agent, code: 'not_loaded', level: 'fail', evidence: l.why, fix: `${l.fix} Until then DeepBuild sends these rules to ${l.name}'s sessions itself where they fit.` }));
 }
@@ -330,8 +330,8 @@ function mcpItem(): Item {
 }
 
 export async function stopItems(env: NodeJS.ProcessEnv, cwd: string, notifications: unknown): Promise<Item[]> {
-  const claude = installed(installedRoot()) !== undefined;
-  return [...hookItems(env, cwd).filter((i) => claude || i.agent !== 'claude-code'), ...(claude ? [mcpItem()] : []), ...programItems(), await diskItem(installedRoot()), notificationsItem(notifications)];
+  const setUp = installed(installedRoot()) !== undefined;
+  return [...(setUp ? [...hookItems(env, cwd), mcpItem()] : []), ...programItems(), await diskItem(installedRoot()), notificationsItem(notifications)];
 }
 
 export function stopInputs(env: NodeJS.ProcessEnv, cwd: string): { read: string[]; run: string[] } {
@@ -379,7 +379,7 @@ export function hookItems(env: NodeJS.ProcessEnv, cwd: string): Item[] {
     for (const u of changed.length ? [] : gone) add('codex.hooks', agent, 'hook_program_missing', 'fail', `${describe(u)}, so those hooks can't run`, 'Run `deep setup`, which builds deep-hook and points the entries at it.');
     if (!changed.length && !gone.length) add('codex.hooks', agent, 'healthy', 'ok', `DeepBuild's entries are in ${join(recordedHome(root), 'hooks.json')} as setup wrote them`, 'Nothing to do.');
   } else {
-    const binary = onPath(facts(agent).process.binary);
+    const binary = takenOut(root) ? undefined : onPath(facts(agent).process.binary);
     if (binary) {
       const since = lstatSync(binary).mtimeMs;
       const sessions = join(dirname(codexHooks()), 'sessions');
@@ -605,8 +605,9 @@ export async function doctorCommand(args: readonly string[], also: () => Promise
   // A person reads `Fix:` only where something needs fixing, and how to check an item that wasn't (#1455).
   const fixes = (i: Item) => i.level === 'warn' || i.level === 'fail' || (plant() === 'doctor-healthy-fix' && i.item === 'hub.socket');
   const next = (i: Item) => (fixes(i) ? `\n  Fix: ${i.fix}` : i.code === 'not_checked' ? `\n  To check: ${i.fix}` : '');
+  const last = (i: Item) => (i.code === 'not_checked' ? 1 : i.level === 'warn' ? 2 : i.level === 'fail' ? 3 : 0);
   if (json && repairs) console.log(JSON.stringify({ fixes: repairs, items }));
-  else for (const i of items) {
+  else for (const i of json ? items : [...items].sort((a, b) => last(a) - last(b))) {
     const state = i.code === 'not_checked' ? 'not checked' : i.level.toUpperCase();
     // Its state once, in words; its code name is the JSON's (#1812).
     console.log(json ? JSON.stringify(i) : `${agents[i.agent] ?? i.agent} ${i.item}: ${state}\n  ${i.evidence}${next(i)}`);

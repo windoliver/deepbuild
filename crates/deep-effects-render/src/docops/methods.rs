@@ -1,5 +1,6 @@
 use super::*;
 use deep_gpu::counted::CountedView as _;
+use deep_gpu::memory;
 
 impl DocOps {
     pub fn empty() -> DocOps {
@@ -15,6 +16,7 @@ impl DocOps {
             blitted: None,
             drawn: BTreeMap::new(),
             plans: BTreeMap::new(),
+            plan_bytes: 0,
             early: BTreeSet::new(),
             counted: BTreeMap::new(),
             clears: BTreeMap::new(),
@@ -616,6 +618,23 @@ impl DocOps {
         view
     }
 
+    pub fn bytes(&self, device: &Device) -> Option<u64> {
+        let textures = (self.targets.values().map(|t| &t.1))
+            .chain(self.textures.values().map(|t| &t.tex))
+            .chain(self.images.values().map(|v| v.texture()));
+        let textures: Option<u64> = textures.map(|t| memory::texture(device, t)).sum();
+        let buffers = self.storage.values().chain(self.clears.values());
+        Some(textures? + buffers.map(wgpu::Buffer::size).sum::<u64>() + self.plan_bytes)
+    }
+
+    pub(crate) fn free_targets(&mut self) {
+        self.targets.clear();
+        self.slots.clear();
+        self.blitted = None;
+        self.core.clear();
+        self.collections.clear();
+    }
+
     pub(super) fn blit_runner(&mut self, device: &Device) -> Arc<Runner> {
         self.blit
             .get_or_insert_with(|| {
@@ -770,15 +789,18 @@ impl DocOps {
     }
 
     /// The multi-dispatch plan of a compute operator, made once its buffers are known.
-    pub(super) fn plan_of(
-        &mut self,
-        device: &Device,
-        item: &str,
-        c: &Checked,
-    ) -> Option<(Option<Arc<Pre>>, Arc<Plan>)> {
+    pub(super) fn plan_of(&mut self, device: &Device, item: &str, c: &Checked) -> Option<Planned> {
         if let Some(p) = self.plans.get(item) {
             return Some(p.clone());
         }
+        self.kernels(device);
+        let (made, bytes) = memory::across(device, || self.made_plan(device, item, c));
+        self.plan_bytes += bytes.unwrap_or(0);
+        self.plans.insert(item.to_string(), made.clone()?);
+        made
+    }
+
+    fn made_plan(&mut self, device: &Device, item: &str, c: &Checked) -> Option<Planned> {
         let k = self.kernels(device);
         let d = &device.device;
         let (id, s) = c.op.steps.iter().next()?;
@@ -861,9 +883,7 @@ impl DocOps {
                 }
             }
         };
-        let made = (made.0, Arc::new(made.1));
-        self.plans.insert(item.to_string(), made.clone());
-        Some(made)
+        Some((made.0, Arc::new(made.1)))
     }
 
     /// Plans the frame's operators over `color`, the frame's linear color at `size` (`ids` and

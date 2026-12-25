@@ -53,6 +53,11 @@ const GPU_ONLY: &[(&str, &str, &str)] = &[
         "a material operator's frame, which the effects core's emitter declares and writes, outside this crate",
     ),
     (
+        "hits.rs",
+        "HitInputs",
+        "the inputs of the operators a ray can hit, which `written` declares from each operator's own list, with no host struct",
+    ),
+    (
         "skins/bind.rs",
         "OpFrame",
         "a bind-space operator's frame in the pre-skin, which the effects core's emitter declares and the pre-skin's vertex steps write, outside this crate",
@@ -68,6 +73,7 @@ const SCENE: &[&str] = &[
     "sun_plane.wgsl",
     "cycle.wgsl",
     "area.wgsl",
+    "sky.wgsl",
     "scene3d_labels_sky.wgsl",
     "tiles.wgsl",
     "fog.wgsl",
@@ -75,6 +81,7 @@ const SCENE: &[&str] = &[
     "shafts.wgsl",
     "volumes.wgsl",
     "data_volume.wgsl",
+    "smoke_volume.wgsl",
     "oklab.wgsl",
     "reflect_probes.wgsl",
     "ao_shade.wgsl",
@@ -103,7 +110,7 @@ pub(crate) fn lane() -> &'static Lane {
                 &["mask_dump.wgsl"],
                 crate::mask_dump_source(&scene).expect("the scene's band masks"),
             ),
-            Module::new(SCENE, scene),
+            Module::new(SCENE, scene.clone()),
             Module::new(&["output.wgsl"], crate::OUTPUT),
             Module::new(
                 &["output.wgsl", "outline.wgsl", "label.wgsl"],
@@ -120,12 +127,38 @@ pub(crate) fn lane() -> &'static Lane {
             Module::new(&["sss.rs"], crate::sss::SHADER),
             Module::new(&["rays.wgsl"], crate::rays::shader(&[], false)),
             Module::new(
+                Box::leak(
+                    [
+                        SCENE,
+                        &["rays.wgsl", "rays/light.wgsl", "hit.wgsl", "hits.rs"],
+                    ]
+                    .concat()
+                    .into_boxed_slice(),
+                ),
+                crate::rays::light::source(
+                    &scene,
+                    Some(&crate::hits::written(&[], 1, Default::default())),
+                ),
+            ),
+            Module::new(
+                &["path.wgsl", "path_media.wgsl", "path_probe.wgsl"],
+                crate::path::probe_shader(Default::default()),
+            ),
+            Module::new(
+                &["path.wgsl", "path_media.wgsl", "hit.wgsl", "hits.rs"],
+                crate::path::shader_at_hits(
+                    &crate::hits::written(&[], 1, Default::default()),
+                    Default::default(),
+                ),
+            ),
+            Module::new(
                 &["reflect_probes.wgsl", "probe_points.wgsl"],
                 concat!(
                     include_str!("reflect_probes.wgsl"),
                     include_str!("probe_points.wgsl")
                 ),
             ),
+            Module::new(&["backdrop.wgsl", "around.wgsl"], crate::backdrop::SHADER),
             Module::new(
                 &["grid.wgsl", "grid_points.wgsl"],
                 concat!(include_str!("grid.wgsl"), include_str!("grid_points.wgsl")),
@@ -134,7 +167,6 @@ pub(crate) fn lane() -> &'static Lane {
         modules.extend(alone![
             "air.wgsl",
             "ao.wgsl",
-            "backdrop.wgsl",
             "cull.wgsl",
             "diag.wgsl",
             "dof.wgsl",

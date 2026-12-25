@@ -76,11 +76,10 @@ pub fn evaluate_posed(
         return evaluate_any(doc, t, look, labels, Some(assets), outlines);
     }
     check_motion(map)?;
-    let beside = Beside::default();
-    evaluate_compiled(
+    evaluate_beside(
         doc,
-        &beside,
-        motion,
+        &Beside::default(),
+        Some(motion),
         t,
         look,
         labels,
@@ -123,10 +122,9 @@ pub fn revision_key(doc: &Map<String, Value>) -> deep_canvas::schedule::Key {
 
 fn revision_hasher(doc: &Map<String, Value>) -> deep_canvas::schedule::Hasher {
     let mut h = deep_canvas::schedule::Hasher::new("scene3d.compiled");
-    for (k, v) in doc {
-        h.text(k);
-        fingerprint(&mut h, v);
-    }
+    let mut gathered = Vec::new();
+    fingerprint_fields(&mut h, &mut gathered, doc);
+    h.bytes(&gathered);
     h
 }
 
@@ -159,39 +157,53 @@ fn compiled_once(
     Ok(program)
 }
 
-fn fingerprint(h: &mut deep_canvas::schedule::Hasher, v: &Value) {
+const GATHERED: usize = 1 << 16;
+
+fn gather(h: &mut deep_canvas::schedule::Hasher, gathered: &mut Vec<u8>, bytes: &[u8]) {
+    if gathered.len() + bytes.len() > GATHERED {
+        h.bytes(gathered);
+        gathered.clear();
+    }
+    if bytes.len() > GATHERED {
+        h.bytes(bytes);
+    } else {
+        gathered.extend_from_slice(bytes);
+    }
+}
+
+fn fingerprint_fields(
+    h: &mut deep_canvas::schedule::Hasher,
+    gathered: &mut Vec<u8>,
+    fields: &Map<String, Value>,
+) {
+    for (k, v) in fields {
+        gather(h, gathered, &(k.len() as u64).to_le_bytes());
+        gather(h, gathered, k.as_bytes());
+        fingerprint(h, gathered, v);
+    }
+}
+
+fn fingerprint(h: &mut deep_canvas::schedule::Hasher, gathered: &mut Vec<u8>, v: &Value) {
+    let (kind, bits) = match v {
+        Value::Null => (0, 0),
+        Value::Bool(b) => (1, u64::from(*b)),
+        Value::Number(n) => match (n.as_i64(), n.as_u64()) {
+            (Some(i), _) => (2, i as u64),
+            (None, Some(u)) => (3, u),
+            (None, None) => (4, n.as_f64().unwrap_or(f64::NAN).to_bits()),
+        },
+        Value::String(s) => (5, s.len() as u64),
+        Value::Array(a) => (6, a.len() as u64),
+        Value::Object(o) => (7, o.len() as u64),
+    };
+    let mut field = [kind; 9];
+    field[1..].copy_from_slice(&bits.to_le_bytes());
+    gather(h, gathered, &field);
     match v {
-        Value::Null => {
-            h.int(0);
-        }
-        Value::Bool(b) => {
-            h.int(1).int(i64::from(*b));
-        }
-        Value::Number(n) => {
-            match (n.as_i64(), n.as_u64()) {
-                (Some(i), _) => h.int(2).int(i),
-                (None, Some(u)) => h.int(3).bytes(&u.to_le_bytes()),
-                (None, None) => h
-                    .int(4)
-                    .bytes(&n.as_f64().unwrap_or(f64::NAN).to_bits().to_le_bytes()),
-            };
-        }
-        Value::String(s) => {
-            h.int(5).text(s);
-        }
-        Value::Array(a) => {
-            h.int(6).bytes(&a.len().to_le_bytes());
-            for x in a {
-                fingerprint(h, x);
-            }
-        }
-        Value::Object(o) => {
-            h.int(7).bytes(&o.len().to_le_bytes());
-            for (k, x) in o {
-                h.text(k);
-                fingerprint(h, x);
-            }
-        }
+        Value::String(s) => gather(h, gathered, s.as_bytes()),
+        Value::Array(a) => a.iter().for_each(|x| fingerprint(h, gathered, x)),
+        Value::Object(o) => fingerprint_fields(h, gathered, o),
+        _ => {}
     }
 }
 
@@ -764,7 +776,7 @@ pub(super) fn by_material(
         }
         let material = |m: &&str| {
             let kind = items.get(m).and_then(|i| i.get("kind"));
-            kind.and_then(Value::as_str) == Some("material@1")
+            light::is_material(kind.and_then(Value::as_str))
         };
         m.as_str().filter(material).ok_or_else(unresolved)?;
     }
@@ -1067,17 +1079,15 @@ pub(super) fn asset_scene(
             };
             let mat_id = format!("{id}#material{}", drawn.map_or(-1, |m| m as i64));
             let keyed = posed.as_ref().and_then(|ps| ps.materials.get(drawn?));
-            let mut fields = drawn
+            let fields = drawn
                 .and_then(|m| imported.materials.get(m))
                 .map(|m| keyed.unwrap_or(&m.params))
                 .map_or_else(|| serde_json::json!({"metallic": 1.0, "roughness": 1.0, "base_color": [1, 1, 1, 1]}), Value::clone);
-            if let Some(chosen) = chosen_material(items, (id, item), node_id)? {
-                fields = chosen;
-            }
+            let mut mat_item = chosen_material(items, (id, item), node_id)?
+                .unwrap_or_else(|| serde_json::json!({"kind": "material@1", "params": fields}));
             for (field, value) in overrides.and_then(Value::as_object).into_iter().flatten() {
-                fields[field] = value.clone();
+                mat_item["params"][field] = value.clone();
             }
-            let mat_item = serde_json::json!({"kind": "material@1", "params": fields});
             let holder = serde_json::json!({"material": mat_id});
             let named = |n: &str| (n == mat_id).then_some(&mat_item);
             let material = light::material(&holder, named, look, id)?;
@@ -1168,25 +1178,25 @@ pub(super) fn asset_scene(
         let Some(scalp) = scalp else {
             return refused("out_of_range", format!("{at}/strands/root"));
         };
-        let mut fields = (bound.material)
+        let fields = (bound.material)
             .and_then(|m| imported.materials.get(m))
             .map_or_else(
                 || serde_json::json!({"roughness": 1.0}),
                 |m| m.params.clone(),
             );
-        if let Some(chosen) = chosen_material(items, (id, item), &asked.from)? {
-            fields = chosen;
-        }
+        let mut mat_item = chosen_material(items, (id, item), &asked.from)?
+            .unwrap_or_else(|| serde_json::json!({"kind": "material@1", "params": fields}));
         let overrides = params.get("overrides").and_then(|o| o.get(&asked.from));
         for (field, value) in overrides.and_then(Value::as_object).into_iter().flatten() {
-            fields[field] = value.clone();
+            mat_item["params"][field] = value.clone();
         }
-        fields["double_sided"] = Value::Bool(true);
         let mat_id = format!("{id}#strands");
-        let mat_item = serde_json::json!({"kind": "material@1", "params": fields});
         let holder = serde_json::json!({"material": mat_id});
         let named = |n: &str| (n == mat_id).then_some(&mat_item);
-        let material = light::material(&holder, named, look, id)?;
+        let mut material = light::material(&holder, named, look, id)?;
+        if let Some(m) = &mut material {
+            m.double_sided = true;
+        }
         let color = (material.as_ref())
             .map_or([204; 3], |m| [m.base[0], m.base[1], m.base[2]].map(encode8));
         let solid =
@@ -1229,13 +1239,12 @@ fn chosen_material(
     let material = name
         .as_str()
         .and_then(|n| items.get(n))
-        .filter(|m| m.get("kind").and_then(Value::as_str) == Some("material@1"));
+        .filter(|m| light::is_material(m.get("kind").and_then(Value::as_str)));
     match material {
-        Some(m) => Ok(Some(
-            m.get("params")
-                .cloned()
-                .unwrap_or_else(|| serde_json::json!({})),
-        )),
+        Some(m) => Ok(Some(serde_json::json!({
+            "kind": m["kind"],
+            "params": m.get("params").cloned().unwrap_or_else(|| serde_json::json!({})),
+        }))),
         None => refused("ref_unresolved", path),
     }
 }
@@ -1322,7 +1331,7 @@ fn op_of(
     let own = motion.item_time(id, eval::position(motion, t).0) - motion.transport.start;
     Ok(Some(SolidOp {
         id: op.to_string(),
-        item: Arc::new(op_item.clone()),
+        item: Arc::new(crate::gpu::grouped(op_item, |g| items.get(g)).into_owned()),
         t: own as f64 / deep_canvas::camera::FLICKS_PER_SECOND as f64,
         doc_seed: deep_canvas::document::seed(map),
         lobe_inputs: false,
