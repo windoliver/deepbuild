@@ -154,10 +154,10 @@ impl Grooms {
         }
     }
 
-    pub(super) fn pose(
+    pub(super) fn pose<'a>(
         &mut self,
         device: &Device,
-        layers: &[Drawn],
+        layers: impl Iterator<Item = Drawn<'a>>,
         meshes: &deep_canvas::gauge::Kept<Shape, crate::mesh::Mesh>,
         skinners: &BTreeMap<Shape, Skinner>,
     ) {
@@ -182,9 +182,7 @@ impl Grooms {
             })
         });
         let mut work = Vec::new();
-        let solids = layers
-            .iter()
-            .flat_map(|(c, l)| l.solids.iter().map(move |s| (*c, s)));
+        let solids = layers.flat_map(|(c, l)| l.solids.iter().map(move |s| (c, s)));
         for (camera, s) in solids {
             let (Some(st), Some(g)) = (&s.strands, self.grooms.get_mut(&s.shape)) else {
                 continue;

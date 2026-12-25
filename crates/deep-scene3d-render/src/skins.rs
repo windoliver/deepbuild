@@ -273,7 +273,7 @@ impl Skins {
         );
     }
 
-    fn preskin(&mut self, device: &Device, layers: &[Drawn]) {
+    fn preskin<'a>(&mut self, device: &Device, layers: impl Iterator<Item = Drawn<'a>>) {
         self.rows.clear();
         self.steps_rows.clear();
         self.raised.clear();
@@ -285,7 +285,7 @@ impl Skins {
             return;
         };
         let mut skinning = Vec::new();
-        for s in layers.iter().flat_map(|(_, l)| &l.solids) {
+        for s in layers.flat_map(|(_, l)| &l.solids) {
             let (Some(skin), Some(skinner)) = (&s.skin, self.skinners.get_mut(&s.shape)) else {
                 continue;
             };
@@ -449,20 +449,19 @@ impl crate::Renderer {
         self.skins.timed = self.profiler.is_some();
         self.skins.planted = self.planted.skins;
         let previous = self.planted.skins.previous_pose;
-        let layers: Vec<Drawn> = (scene.layers.iter().map(|l| (&scene.camera, l)))
-            .chain(self.in_hand.seen.iter().map(|s| (&s.camera, &s.layer)))
-            .collect();
+        let layers = (scene.layers.iter().map(|l| (&scene.camera, l)))
+            .chain(self.in_hand.seen.iter().map(|s| (&s.camera, &s.layer)));
         if previous {
             let (grooms, skinners) = (&mut self.skins.grooms, &self.skins.skinners);
             grooms.stamp = self.skins.stamps[1].take();
-            grooms.pose(device, &layers, &self.meshes, skinners);
+            grooms.pose(device, layers.clone(), &self.meshes, skinners);
         }
-        self.skins.preskin(device, &layers);
+        self.skins.preskin(device, layers.clone());
         self.skins.grooms.planted = self.planted.skins.skin_roots;
         if !previous {
             let (grooms, skinners) = (&mut self.skins.grooms, &self.skins.skinners);
             grooms.stamp = self.skins.stamps[1].take();
-            grooms.pose(device, &layers, &self.meshes, skinners);
+            grooms.pose(device, layers, &self.meshes, skinners);
         }
 
         self.counts.skinning.clone_from(&self.skins.rows);
