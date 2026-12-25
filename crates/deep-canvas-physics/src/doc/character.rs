@@ -31,6 +31,7 @@ pub struct Character {
     pub board: Board,
     pub knock: Option<Knock>,
     pub document_rate: bool,
+    pub lift_max: Option<f64>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -91,7 +92,7 @@ impl Character {
 }
 
 /// The fields of `character` and their defaults, as `deep_kinds` lists them.
-pub const FIELDS: [(&str, &str); 16] = [
+pub const FIELDS: [(&str, &str); 17] = [
     ("slope_limit", "deg = 45"),
     ("step.height", "m = 0.3"),
     ("step.width", "m = the capsule's radius"),
@@ -117,7 +118,18 @@ pub const FIELDS: [(&str, &str); 16] = [
         "ragdoll ID (required when knock is written)",
     ),
     ("rate", "world | document = world"),
+    (
+        "fly.lift_max",
+        "m/s² = 20 (optional): the most its lift input holds",
+    ),
 ];
+
+impl Body {
+    pub fn flies(&self) -> bool {
+        let own = self.character.as_ref();
+        own.is_some_and(|c| c.lift_max.is_some())
+    }
+}
 
 impl Reader {
     /// Body `p`'s `character` when its kind is character: one capsule, no follow, and the
@@ -189,6 +201,7 @@ impl Reader {
                 "board",
                 "knock",
                 "rate",
+                "fly",
             ],
         );
         let sp = join(&cp, "step");
@@ -219,6 +232,11 @@ impl Reader {
         };
         let board = self.board(c, &cp);
         let knock = self.knock(c, &cp);
+        let fp = join(&cp, "fly");
+        let lift_max = c.get("fly").map(|v| {
+            let fly = &self.obj(v, &fp, &["lift_max"]);
+            self.num(fly, "lift_max", &fp, 20.0, 0.0, f64::MAX)
+        });
         let document_rate =
             self.word(c, "rate", &cp, "world", &["world", "document"]) == "document";
         let (radius, half_height) = capsule?;
@@ -258,6 +276,7 @@ impl Reader {
             board,
             knock,
             document_rate,
+            lift_max,
         })
     }
 

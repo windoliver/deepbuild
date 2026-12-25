@@ -1,7 +1,7 @@
 {
   "id": "deepbuild/train",
   "version": "1.0.0",
-  "digest": "d1:53b325c1e6f55dca2502e46a2b8f28f6d4a706aced94058c68d2be675c497ff7",
+  "digest": "d1:6a9871a5b83ceb02486795165a7f6611df4ff6b28a8500acfc0b01bf5f1cac84",
   "jobs": [
     "train"
   ],

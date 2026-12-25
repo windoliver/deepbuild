@@ -16,7 +16,7 @@ use deep_canvas_physics::kit::Planted;
 use serde_json::{json, Value};
 
 /// The planted programs this file runs.
-pub const PLANTED: [&str; 22] = [
+pub const PLANTED: [&str; 23] = [
     "slope_limit_ignored",
     "checkpoint_drops_vertical",
     "kit_passes_excluded",
@@ -39,6 +39,7 @@ pub const PLANTED: [&str; 22] = [
     "knock_keeps_character",
     "knock_without_floor",
     "checkpoint_drops_knock",
+    "flight_skips_controller",
 ];
 
 /// Plants `name`, one of [`PLANTED`], in `run`; false for another name.
@@ -77,6 +78,7 @@ pub fn planted(name: &str, run: &mut Run) -> bool {
         "knock_keeps_character" => Twin::KnockKeepsCharacter,
         "knock_without_floor" => Twin::KnockWithoutFloor,
         "checkpoint_drops_knock" => Twin::CheckpointWithoutKnock,
+        "flight_skips_controller" => Twin::FlyThroughWalls,
         _ => return false,
     };
     true
