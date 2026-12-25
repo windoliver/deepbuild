@@ -408,6 +408,9 @@ impl Reader {
                 Some(format!("its front wheel, {front}, doesn't steer"))
             }
             [_, (rear, r)] if r.steers => Some(format!("its rear wheel, {rear}, steers")),
+            [(front, f), (rear, r)] if f.tyre.is_some() != r.tyre.is_some() => {
+                Some(format!("only one of {front} and {rear} has a tyre"))
+            }
             [_, _] => None,
             _ => Some(format!("it has {}", rows.len())),
         };

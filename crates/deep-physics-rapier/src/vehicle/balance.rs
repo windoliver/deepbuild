@@ -3,6 +3,7 @@ use deep_canvas_physics::backend::{BalanceState, BALANCE_FIELDS};
 use deep_canvas_physics::reading;
 
 use super::*;
+use crate::tyre::{Curve, Patch};
 
 const TAG: &[u8] = b"deep.balance@1";
 const LEANS: f64 = 3.0;
@@ -11,6 +12,8 @@ const FOOT: f64 = 10.0;
 const GRIP_USED: f64 = 0.9;
 const STEER_USED: f64 = 0.6;
 const ROOM_USED: f64 = 0.7;
+const TYRES_GRIP_USED: f64 = 0.8;
+const TYRES_ROOM_USED: f64 = 0.25;
 const LEAST_SPEED: f64 = 0.5;
 const LEAST_UPRIGHT: f64 = 0.1;
 const PASSES: usize = 16;
@@ -34,7 +37,15 @@ pub(super) struct Contact {
     pub(super) under: Option<RigidBodyHandle>,
 }
 
+struct Tyres {
+    front: Patch,
+    spin: f64,
+    drift: f64,
+    rear_push: f64,
+}
+
 struct Ride {
+    tyres: Option<Tyres>,
     height: f64,
     ahead: f64,
     length: f64,
@@ -59,6 +70,13 @@ impl Ride {
         self.speed * self.speed * ops::tan(steer) / (self.gravity * self.wheelbase)
     }
 
+    fn used(&self) -> (f64, f64) {
+        match self.tyres {
+            Some(_) => (TYRES_GRIP_USED, TYRES_ROOM_USED),
+            None => (GRIP_USED, ROOM_USED),
+        }
+    }
+
     fn holds(&self, steer_max: f64) -> f64 {
         let ends = [self.ahead, self.length - self.ahead];
         let carried = self
@@ -67,7 +85,7 @@ impl Ride {
             .zip(ends)
             .map(|(load, across)| load * self.length / (across * self.mass * self.gravity));
         let grip = self.grip * carried.fold(1.0, f64::min).max(0.0);
-        (GRIP_USED * grip).min(STEER_USED * self.turns(steer_max))
+        (self.used().0 * grip).min(STEER_USED * self.turns(steer_max))
     }
 
     fn steer(
@@ -84,10 +102,18 @@ impl Ride {
         let off = wanted - lean;
         let swept = (ops::sin(wanted) - sin).abs();
         let room = holds * swept + ops::cos(wanted) - cos;
-        let stops = ROOM_USED * ops::sqrt((2.0 * self.share() * self.gravity * room).max(0.0));
+        let speed = ops::sqrt((2.0 * self.share() * self.gravity * room).max(0.0));
+        let stops = self.used().1 * speed;
         let rate = (LEANS * off.abs()).min(stops).copysign(off);
         let roll = ROLLS * (rate - roll_rate);
         let most = self.grip * self.gravity;
+        if let Some(t) = &self.tyres {
+            let tips = self.mass * self.gravity * self.height * sin;
+            let push = (tips - self.inertia * roll) / (self.height * cos);
+            let push = push.clamp(-self.mass * most, self.mass * most) - t.rear_push;
+            let points = t.drift + t.front.angle_for(t.spin, push);
+            return ops::atan(ops::tan(points.clamp(-steer_max, steer_max)) * cos);
+        }
         let push = ((self.gravity * sin - roll / self.share()) / cos).clamp(-most, most);
         let r = self.yaw_rate;
         let swing = r * r * self.height * sin;
@@ -179,24 +205,49 @@ impl Car {
         let inverse = rb.mass_properties().effective_world_inv_inertia;
         let gravity = -f64::from(world.gravity.y * rb.gravity_scale());
         let wheels = self.spec.wheels.values().zip(&self.rubber).zip(&hits);
-        let grips = wheels.filter_map(|((w, own), hit)| {
-            let g = world.colliders.get((*hit)?.2);
-            Some(grip::peak(own.filter(|_| w.tyre.is_some()), w, g, on))
+        let peaks: Vec<Option<f64>> = wheels
+            .map(|((w, own), hit)| {
+                let g = world.colliders.get((*hit)?.2);
+                Some(grip::peak(own.filter(|_| w.tyre.is_some()), w, g, on))
+            })
+            .collect();
+        let load = |i: usize| f64::from(self.ctl.wheels()[i].wheel_suspension_force);
+        let patch = |i: usize, at: Vector| {
+            let w = self.spec.wheels.values().nth(i)?;
+            let under = hits[i].map_or(Vector::ZERO, |(p, _, g)| carried(world, g, p));
+            let slip = rb.velocity_at_point(at) - under;
+            Some(Patch {
+                along: f64::from(heading.dot(slip)),
+                across: f64::from(left.dot(slip)),
+                load: peaks[i].map_or(0.0, |_| load(i)),
+                peak: peaks[i].unwrap_or(0.0),
+                ..Patch::new(w.tyre.as_ref()?, w.radius, Curve::Falls)
+            })
+        };
+        let patches = patch(front, fore_at).zip(patch(1 - front, aft_at));
+        let tyres = patches.map(|(fore, aft)| Tyres {
+            front: Patch {
+                along: ops::hypot(fore.along, fore.across),
+                ..fore
+            },
+            spin: self.spin[front],
+            drift: ops::atan2(fore.across, fore.along),
+            rear_push: aft.push(self.spin[1 - front]).1,
         });
         let ride = Ride {
+            tyres,
             height: f64::from((arm - line * line.dot(arm)).length()),
             ahead: f64::from(line.dot(arm)),
             length: f64::from((fore_at - aft_at).length()),
             wheelbase: self.spec.wheelbase(),
-            loads: [front, 1 - front]
-                .map(|i| f64::from(self.ctl.wheels()[i].wheel_suspension_force)),
+            loads: [front, 1 - front].map(load),
             inertia: 1.0 / f64::from(line.dot(inverse * line)),
             mass: f64::from(rb.mass()),
             gravity,
             speed: f64::from(heading.dot(rb.linvel() - ground)),
             rear_speed: f64::from(heading.dot(rb.velocity_at_point(aft_at) - ground)),
             yaw_rate: f64::from(rb.angvel().y),
-            grip: grips.fold(f64::MAX, f64::min),
+            grip: peaks.iter().flatten().copied().fold(f64::MAX, f64::min),
         };
         if gravity <= 0.0 || (fore.is_none() && aft.is_none()) {
             return None;

@@ -154,16 +154,16 @@ fn ridden(
     super::vehicle(fixture(name, w, steps, m, answer, within), track)
 }
 
-fn turning(name: &str, m: Measure, answer: (f64, Tolerance)) -> Fixture {
+fn on_tyres(mut w: Value) -> Value {
+    for name in ["front", "rear"] {
+        w["bodies"]["bike"]["vehicle"]["wheels"][name]["tyre"] = json!({"inertia": 0.4});
+    }
+    w
+}
+
+fn turning(name: &str, w: Value, m: Measure, answer: (f64, Tolerance)) -> Fixture {
     let track = json!([entry(0, "steer", json!({"angle": 4}))]);
-    ridden(
-        name,
-        bike(10.0, 0.0, json!({}), true),
-        1800,
-        m,
-        answer,
-        track,
-    )
+    ridden(name, w, 1800, m, answer, track)
 }
 
 fn tipping() -> f64 {
@@ -185,18 +185,19 @@ pub fn all() -> Vec<Fixture> {
         })
     };
     let most = |from, to| Measure::Bikes(BikeMeasure::Most { from, to });
+    let circle = || Measure::Circle {
+        body: "bike",
+        point: [0.0; 3],
+        step: 360,
+    };
+    let wide = (radius, Tolerance::Relative(0.03));
+    let turns = || bike(10.0, 0.0, json!({}), true);
     vec![
-        turning(
-            "balance_circle",
-            Measure::Circle {
-                body: "bike",
-                point: [0.0; 3],
-                step: 360,
-            },
-            (radius, Tolerance::Relative(0.03)),
-        ),
+        turning("balance_circle", turns(), circle(), wide),
+        turning("balance_circle_tyres", on_tyres(turns()), circle(), wide),
         turning(
             "balance_lean",
+            turns(),
             Measure::Bikes(BikeMeasure::Leans {
                 from: 360,
                 to: 1800,
