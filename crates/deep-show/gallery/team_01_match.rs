@@ -47,6 +47,7 @@ const FEET: f64 = 0.45;
 const ROLLS: f64 = 4.5;
 const FALLS: f64 = 9.81;
 const BOUNCES: f64 = 0.45;
+const NET: f64 = 2.0;
 const SHOT: f64 = 25.0;
 const ARRIVES: f64 = 9.0;
 const LEAST_PASS: f64 = 15.0;
@@ -797,6 +798,14 @@ fn ball_moves(m: &mut Match, table: u32, k: i32) {
     b.vel[2] = if flies { b.vel[2] - FALLS * DT } else { 0.0 };
     for a in 0..3 {
         b.at[a] += b.vel[a] * DT;
+    }
+    if m.dead >= 0 && m.code == GOAL {
+        let (back, side) = (lf(table + 24) / 2.0 + NET - r, lf(table + 40) / 2.0 - r);
+        if abs(b.at[0]) > back {
+            b.at[0] = if b.at[0] > 0.0 { back } else { -back };
+            b.vel = [0.0, 0.0, min(b.vel[2], 0.0)];
+        }
+        b.at[1] = clamp(b.at[1], -side, side);
     }
     if b.at[2] < r {
         b.at[2] = r;
