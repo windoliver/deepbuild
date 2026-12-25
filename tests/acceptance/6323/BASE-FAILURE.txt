@@ -41,3 +41,45 @@ AssertionError: the scale goes back down: the count moves by -71,958,528 B and t
 
 Test Files  1 failed (1)
 Tests  2 failed (2)
+
+
+#6323 operators.test.ts at the base, 0f880034dd, before any fix. Both tests fail on their checks.
+
+Run with vitest inside a test grant of the throttle:
+  tests/acceptance/6323/operators.test.ts
+Debug build, Dec 24 2026.
+Below is what the tests printed and why they failed. Code frames, stack lines and the runner's own lines are left out.
+
+FAIL #6323.80e0264c three more passes, and one pass's iterate over full-size targets in place of quarter-size ones, each add to the count what they add to the device's allocated size, and the count never passes the device's growth
+
+Printed:
+small: 89,194,496 B counted, 101,875,712 B grown
+three more passes: 89,194,496 B counted, 127,729,664 B grown
+full-size iterate targets: 89,194,496 B counted, 116,064,256 B grown
+three more passes against small: 0 B more counted, 25,853,952 B more grown
+full-size iterate targets against small: 0 B more counted, 14,188,544 B more grown
+
+AssertionError: three more passes: the count grows by 0 B and the device's allocated size by 25,853,952 B, within 1 MiB and what pipelines pack differently between two starts: expected 25853952 to be less than or equal to 4489216
+
+AssertionError: full-size iterate targets: the count grows by 0 B and the device's allocated size by 14,188,544 B, within 1 MiB and what pipelines pack differently between two starts: expected 14188544 to be less than or equal to 4489216
+
+
+FAIL #6323.80e0264c a larger storage buffer, a larger 2D texture and a larger 3D texture that compute operators write each add to the count what they add to the device's allocated size, and the count never passes the device's growth
+
+Printed:
+small: 89,194,496 B counted, 93,257,728 B grown
+a larger storage buffer: 89,194,496 B counted, 110,034,944 B grown
+a larger 2D texture: 89,194,496 B counted, 110,100,480 B grown
+a larger 3D texture: 89,194,496 B counted, 110,166,016 B grown
+a larger storage buffer against small: 0 B more counted, 16,777,216 B more grown
+a larger 2D texture against small: 0 B more counted, 16,842,752 B more grown
+a larger 3D texture against small: 0 B more counted, 16,908,288 B more grown
+
+AssertionError: a larger storage buffer: the count grows by 0 B and the device's allocated size by 16,777,216 B, within 1 MiB and what pipelines pack differently between two starts: expected 16777216 to be less than or equal to 4489216
+
+AssertionError: a larger 2D texture: the count grows by 0 B and the device's allocated size by 16,842,752 B, within 1 MiB and what pipelines pack differently between two starts: expected 16842752 to be less than or equal to 4489216
+
+AssertionError: a larger 3D texture: the count grows by 0 B and the device's allocated size by 16,908,288 B, within 1 MiB and what pipelines pack differently between two starts: expected 16908288 to be less than or equal to 4489216
+
+Test Files  1 failed (1)
+Tests  2 failed (2)
