@@ -75,7 +75,7 @@ const SHELL_PARAMS: [(&str, &str); 7] = [
 /// `fires`, each with the form its reader takes (#1973); `wasm` is the program's bytes, which
 /// whoever holds the evidence store inlines by the program's hash before a frame, as a vector's
 /// outline is.
-const PARAMS: [(&str, &str); 39] = [
+const PARAMS: [(&str, &str); 40] = [
     ("program", "asset ID"),
     ("debug", "asset ID"),
     ("step_rate", "Hz"),
@@ -159,6 +159,10 @@ const PARAMS: [(&str, &str); 39] = [
     (
         "story",
         "{graphs: [{asset: index, state: u32}], copy?: table, voices?: [{engine: name, voice: name}], takes?: [name], items?: [item ID]}",
+    ),
+    (
+        "team",
+        "{rules: index, pos: name, side: name, alive: name, ball: name, holder: name, event: name, call: name}",
     ),
     (
         "lanes",
@@ -400,6 +404,7 @@ fn register(r: &mut Registrar) {
         ("story.reach", "judge's story.reach {runs, seed, play, bot}: plays the piece runs times, each with the piece and its bot seeded by hash(seed, run), and fails every node and every ending of each story.graph@1 an item's story names that no run entered."),
         ("story.on", "judge's story.on {runs, seed, play, bot}: plays the same runs and fails the first step of each at whose end no objective is open and the story hasn't ended, naming the run, the step and the objective whose closing left none open."),
         ("story.voices", "a requirement's story.voices {item}: every voiced node's take, held to its speaker's engine and voice, its line in the document's locale, narration.transcript@1 on the take alone, and the node's length within one step."),
+        ("team.calls", "judge's team.calls {runs, seed, play, bot}: plays the piece runs times as story.reach does, and recomputes each step's call in f64 from the arrays an item's team names, its team.rules@1 table and its step rate; the first step of a run whose call isn't the recomputed one fails, naming the run, the step and both calls."),
         ("tiles.agree", "judge's tiles.agree: at each checkpoint after step 0, the terrain recipe tiles.terrain@1 expanded over the item's terrain array as that step left it; a cell whose tile or flip differs fails, naming the checkpoint, the step, the cell and both tiles."),
     ] {
         r.entry("check.kind.doc@1", kind, json!({"codes": [], "reads": ["document"], "description": description}), "R6");
