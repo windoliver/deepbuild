@@ -785,6 +785,7 @@ fn centred(main: &Camera, at: &Affine3, size: [f64; 2], texels: [u32; 2]) -> Cam
         roll: [1.0, 0.0],
         near: main.near,
         far: main.far,
+        mapping: Default::default(),
         leaves_out: main.leaves_out.clone(),
     };
     let mut half = 1e-9f64;

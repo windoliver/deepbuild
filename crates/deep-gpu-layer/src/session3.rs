@@ -15,6 +15,7 @@ use deep_gpu::encode::Pool;
 use deep_gpu::stamps::resolve_after_passes;
 use deep_gpu::surface::Path;
 use deep_gpu::view::{Config, Ui, View};
+use deep_scene3d_render::lens_resample;
 use deep_scene3d_render::status::{self, SharedStage, Stage};
 use deep_scene3d_render::surface::{Surface, Upscale};
 use deep_scene3d_render::{Counts, Module3, Planted as Planted3, Profiler};
@@ -98,8 +99,17 @@ pub(crate) fn previous_pose(p: Option<Planted>) -> bool {
         .contains(&p)
 }
 
+pub(crate) fn lens_planted(p: Option<Planted>) -> lens_resample::Planted {
+    match p {
+        Some(Planted::Named(name)) => lens_resample::Planted::named(name),
+        _ => lens_resample::Planted::None,
+    }
+}
+
 pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
+    let lens = lens_planted(p);
     Planted3 {
+        lens,
         forward_z: p == Some(Planted::ForwardZ),
         hdr: match p {
             Some(Planted::ClipsAtOne) => 1,
@@ -196,6 +206,7 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
         dof: deep_scene3d_render::dof::Planted {
             linear_coc: p == Some(Planted::CocLinearInDistance),
             reads_shared_before_write: p == Some(Planted::DofReadsSharedBeforeWrite),
+            along_axis: lens == lens_resample::Planted::DofAlongAxis,
         },
         local_tone: deep_scene3d_render::local_tone::Planted {
             edge_blind: p == Some(Planted::LocalBaseIgnoresEdges),

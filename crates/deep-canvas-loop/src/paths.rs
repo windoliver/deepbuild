@@ -496,7 +496,7 @@ fn auto_clearance(scene: &Scene, half_only: bool) -> Option<f64> {
         return None;
     }
     let n = cam.near;
-    let [w, h] = cam.size;
+    let [w, h] = cam.flat().size;
     let half = n * sqrt((w / 2.0) * (w / 2.0) + (h / 2.0) * (h / 2.0)) / cam.scale;
     Some(if half_only {
         half
@@ -1155,7 +1155,7 @@ fn raster(
 
 /// What the depth of field reads at a time: each kept item's centre, the CoC's `k` and focus
 /// distance, and an orthographic view's own CoC where it is one.
-type Lens = (Vec<Option<V3>>, f64, f64, bool, f64);
+type Lens = (Vec<Option<V3>>, f64, f64, bool, f64, bool);
 
 /// focus_coc_max: the circle of confusion at each kept item's centre, from the lens in closed
 /// form at its evaluated depth, read at each sample; between samples bounded from the box that
@@ -1210,10 +1210,18 @@ fn focus(
                     .then(|| std::array::from_fn(|j| (lo[j] + hi[j]) / 2.0))
             })
             .collect();
-        Some((centres, dof.k, dof.focus, dof.orthographic, dof.ortho_coc))
+        let bends = s.camera.mapping.bends();
+        Some((
+            centres,
+            dof.k,
+            dof.focus,
+            dof.orthographic,
+            dof.ortho_coc,
+            bends,
+        ))
     };
     let coc = |t: i64, k: usize| -> Option<f64> {
-        let (centres, kk, s, ortho, oc) = read(t)?;
+        let (centres, kk, s, ortho, oc, bends) = read(t)?;
         if ortho {
             return Some(oc);
         }
@@ -1221,7 +1229,11 @@ fn focus(
         let p = rig.pose(t)?;
         let f: V3 = std::array::from_fn(|j| p.target[j] - p.eye[j]);
         let l = sqrt(f[0] * f[0] + f[1] * f[1] + f[2] * f[2]);
-        let d = (0..3).map(|j| (c[j] - p.eye[j]) * f[j] / l).sum::<f64>();
+        let d = if bends {
+            dist(c, p.eye)
+        } else {
+            (0..3).map(|j| (c[j] - p.eye[j]) * f[j] / l).sum::<f64>()
+        };
         (d > 0.0).then(|| kk * (d - s).abs() / d)
     };
     // Whether a channel or driver writes the lens, the aperture, the field of view or the dof.
@@ -1277,7 +1289,7 @@ fn focus(
                         if moving || optics_move {
                             return None;
                         }
-                        let (centres, kk, s, ortho, oc) = read(a)?;
+                        let (centres, kk, s, ortho, oc, bends) = read(a)?;
                         if ortho {
                             return Some(oc);
                         }
@@ -1286,13 +1298,16 @@ fn focus(
                         let u: [Iv; 3] = std::array::from_fn(|j| Iv::point(c[j]).sub(e[j]));
                         let v: [Iv; 3] = std::array::from_fn(|j| Iv::point(tg[j]).sub(e[j]));
                         let dot = (0..3).fold(Iv::point(0.0), |acc, j| acc.add(u[j].mul(v[j])));
-                        let len = deep_canvas::interval::sqrt(
-                            (0..3).fold(Iv::point(0.0), |acc, j| acc.add(v[j].sqr())),
-                        );
+                        let long = |of: &[Iv; 3]| {
+                            deep_canvas::interval::sqrt(
+                                (0..3).fold(Iv::point(0.0), |acc, j| acc.add(of[j].sqr())),
+                            )
+                        };
+                        let len = long(&v);
                         if len.lo <= 0.0 {
                             return None;
                         }
-                        let d = dot.div(len);
+                        let d = if bends { long(&u) } else { dot.div(len) };
                         (d.lo > 0.0 && d.is_bounded())
                             .then(|| kk * (1.0 - s / d.lo).abs().max((1.0 - s / d.hi).abs()))
                     };

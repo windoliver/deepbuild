@@ -48,7 +48,7 @@ fn label_vs(
     );
     // The glyph's quad is in whole pixels at this size off the label's centre less the fraction
     // of its half box, which lands its box's top left on a pixel corner (label.rs).
-    let anchor = round(line_px(c) - vec2<f32>(ax_r.w, ax_u.w));
+    let anchor = round(line_onto_frame(line_px(c)) - vec2<f32>(ax_r.w, ax_u.w));
     let top_left = anchor + round(rect.xy * p.w);
     let size = round(rect.zw * p.w);
     out.corner = top_left;

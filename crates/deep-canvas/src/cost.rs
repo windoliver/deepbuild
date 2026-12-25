@@ -740,6 +740,7 @@ pub(crate) fn estimate_by(
         }
         out.by_op.push((op.key.clone(), op_ns / 1e6));
     }
+    let mut spreads: Vec<(&str, f64, f64)> = Vec::new();
     for m in &sealed.modules {
         let kinds: Vec<String> = m
             .shapes
@@ -781,6 +782,14 @@ pub(crate) fn estimate_by(
                 gpu_ns: own_ns,
                 bytes: t.bytes_per_px * px,
             });
+            if let Some(spread) = &pass.spread {
+                let more = (spread.times)(doc) - 1.0;
+                spreads.push((
+                    spread.by,
+                    t.pixels_ns(px) * more,
+                    t.bytes_per_px * px * more,
+                ));
+            }
             let mut charged = Vec::with_capacity(drawn.len());
             for &i in &drawn {
                 let ns = t.ns_per_vertex * f.drawn[i] + t.ns_per_item;
@@ -792,6 +801,14 @@ pub(crate) fn estimate_by(
                 parts[i].bytes += t.bytes_per_item;
             }
             out.by_pass.push((pass.name.clone(), charged));
+        }
+    }
+    for (by, ns, held) in spreads {
+        if let Some(pass) = out.passes.iter_mut().find(|p| p.id == by) {
+            pass.gpu_ns += ns;
+            pass.bytes += held;
+            gpu_ns += ns;
+            bytes += held;
         }
     }
     let mut costs: BTreeMap<&str, Vec<_>> = BTreeMap::new();

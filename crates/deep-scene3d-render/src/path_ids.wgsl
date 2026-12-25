@@ -144,7 +144,7 @@ fn raster_item(px: vec2<u32>, at: vec2<f32>) -> u32 {
         vec2<f32>(0.0, NUDGE),
         vec2<f32>(0.0, -NUDGE),
     );
-    let p = vec2<f32>(px) + at;
+    let p = straightened(vec2<f32>(px) + at);
     let ray = camera_ray(px, at, vec2<f32>(0.5));
     var direct: IdHit;
     var best = 3.0e38;

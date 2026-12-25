@@ -118,6 +118,7 @@ pub(super) fn draw(
 }
 
 pub(super) fn cull(layers: &mut [Layer3], camera: &Camera) {
+    let camera = &camera.flat();
     let [w, h] = camera.size;
     let chunk = |s: &Solid| s.mesh.as_ref().is_some_and(|m| m.chunk.is_some());
     for solid in layers.iter_mut().flat_map(|l| &mut l.solids) {

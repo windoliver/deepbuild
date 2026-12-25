@@ -269,6 +269,7 @@ pub struct Renderer {
     /// works none out again.
     pub(super) spans: deep_canvas_scene3d::spans::Kept,
     pub(super) targets: Option<Targets>,
+    pub(super) lens: crate::lens_resample::Stage,
     /// The batches this frame draws, in layer order.
     pub(super) order: Vec<String>,
     pub(super) ground: [f64; 4],

@@ -930,6 +930,7 @@ pub fn face(
         roll: [1.0, 0.0],
         near: 0.02,
         far: 0.0,
+        mapping: Default::default(),
         leaves_out: None,
     };
     for layer in &mut s.layers {

@@ -135,7 +135,7 @@ pub enum EmissionFrame {
     },
 }
 
-fn made(
+pub(crate) fn made(
     d: &deep_gpu::counted::Wgpu,
     label: &str,
     size: [u32; 2],

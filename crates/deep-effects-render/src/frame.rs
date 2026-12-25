@@ -18,7 +18,7 @@ use deep_scene3d_render::{timed, Post, PostFrame};
 use crate::compile::{compile_with, Compiled};
 pub use crate::handoff::{Effects, Emit, Haze, Settings, Sparks};
 use crate::reference::{target, texture, upload, Camera};
-use crate::runner::{stage_key, Frame, Groups, Runner, Window, LINEAR};
+use crate::runner::{lens_of, stage_key, with_lens, Frame, Groups, Runner, Window, LINEAR};
 use crate::slot::{regroup, Bind, Slot};
 use crate::uniforms::Of;
 
@@ -411,7 +411,7 @@ impl Effects {
         let d = &device.device;
         let module = d.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some(SPARKS),
-            source: wgpu::ShaderSource::Wgsl(include_str!("particles.wgsl").into()),
+            source: wgpu::ShaderSource::Wgsl(with_lens(include_str!("particles.wgsl"))),
         });
         let additive = wgpu::BlendState {
             color: wgpu::BlendComponent {
@@ -616,7 +616,7 @@ impl Effects {
                 ],
                 None => [0.0; 5],
             })
-            .chain([keys.len() as f32, 0.0, 0.0])
+            .chain([keys.len() as f32, camera.lens[0], 0.0])
             .chain(stops.iter().map(|st| st.0 as f32))
             .chain(
                 stops
@@ -624,7 +624,8 @@ impl Effects {
                     .flat_map(|st| [st.1[0] as f32, st.1[1] as f32, st.1[2] as f32, 0.0]),
             )
             .chain((0..12).map(|k| keys.get(k).map_or(1.0, |x| x.0) as f32))
-            .chain((0..12).map(|k| keys.get(k).map_or(0.0, |x| x.1) as f32));
+            .chain((0..12).map(|k| keys.get(k).map_or(0.0, |x| x.1) as f32))
+            .chain([camera.lens[1], camera.lens[2], 0.0, 0.0]);
         for v in floats {
             uni.extend_from_slice(&v.to_le_bytes());
         }
@@ -1003,6 +1004,7 @@ impl Post for Effects {
             near: frame.near,
             t: s.t,
             seed: 0,
+            lens: lens_of(frame.lens, size),
         };
         let mut jobs: Vec<(String, Job)> = Vec::new();
         let mut cur = frame.linear.clone();

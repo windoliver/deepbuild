@@ -109,7 +109,7 @@ fn posed_into(params: &mut Map<String, Value>, pose: &Pose) {
     params.insert("roll".into(), json!(pose.roll));
     if !pose.perspective() {
         params.insert("view_width".into(), json!(pose.view_width));
-    } else if !params.contains_key("lens") {
+    } else if !deep_canvas::lens::sets_focal_length(params.get("lens")) {
         params.insert("fov".into(), json!(pose.fov));
     }
 }

@@ -211,7 +211,7 @@ for (const [reason, entries] of Object.entries({
     'tests/acceptance/268-redraft-ac4/', 'tests/acceptance/968/', 'tests/acceptance/481/', 'tests/acceptance/486/', 'tests/acceptance/377/', 'tests/acceptance/378/',
     'tests/acceptance/420/', 'tests/acceptance/421/', 'tests/acceptance/423/', 'tests/acceptance/424/', 'tests/acceptance/430/', 'tests/group-compositor.test.ts',
     'tests/acceptance/446/', 'tests/acceptance/419/', 'tests/acceptance/428/', 'tests/acceptance/1297/', 'tests/acceptance/422/', 'tests/acceptance/426/', 'tests/acceptance/425/',
-    'tests/acceptance/427/', 'tests/scene3d-shading.test.ts', 'tests/scene3d-contact.test.ts', 'tests/scene3d-culled-casters.test.ts', 'tests/acceptance/1640/',
+    'tests/acceptance/427/', 'tests/scene3d-shading.test.ts', 'tests/scene3d-contact.test.ts', 'tests/scene3d-final-focus.test.ts', 'tests/scene3d-culled-casters.test.ts', 'tests/acceptance/1640/',
     'tests/acceptance/1782/', 'tests/acceptance/443/', 'tests/acceptance/671/', 'tests/acceptance/1162/', 'tests/acceptance/406/', 'tests/acceptance/806/', 'tests/acceptance/379/',
     'tests/acceptance/1413/', 'tests/acceptance/380/', 'tests/acceptance/382/', 'tests/acceptance/386/', 'tests/acceptance/1174/', 'tests/acceptance/1173/',
     'tests/acceptance/429/', 'tests/acceptance/431/', 'tests/acceptance/432/', 'tests/acceptance/483/', 'tests/acceptance/484/', 'tests/acceptance/252/', 'tests/acceptance/1993/',

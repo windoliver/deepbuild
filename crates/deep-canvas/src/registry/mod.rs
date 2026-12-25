@@ -23,6 +23,7 @@ mod implementation;
 mod known;
 pub mod lists;
 pub(crate) mod operators;
+mod pass_terms;
 pub mod paths;
 mod priced;
 mod report;
@@ -50,6 +51,7 @@ pub use closed_lists::closed_lists;
 use cycles::cycle_among;
 pub use implementation::{Equivalence, Implementation, Pin, StateClass};
 use known::KNOWN_MODULES;
+pub use pass_terms::{PassOn, Spread};
 pub use report::{Report, ReportRun};
 pub use rules::{HostRule, ItemRules, PlantedRule, Services};
 pub use semver::{Range, Semver};
@@ -546,9 +548,8 @@ pub struct Pass {
     pub steps: Vec<String>,
     pub declared: Option<crate::cost::Terms>,
     pub on: Option<PassOn>,
+    pub spread: Option<Spread>,
 }
-
-pub type PassOn = fn(&Value, &Value) -> bool;
 
 /// A document check kind a canvas module registers, which joins the core's in the document
 /// check registry `check.kind.doc@1`: its run over a whole document, on request, and the codes
@@ -953,21 +954,8 @@ impl Registrar {
             steps: Vec::new(),
             declared: None,
             on: None,
+            spread: None,
         });
-        self
-    }
-
-    pub fn pass_declares(&mut self, terms: Option<crate::cost::Terms>) -> &mut Self {
-        if let Some(last) = self.passes.last_mut() {
-            last.declared = terms;
-        }
-        self
-    }
-
-    pub fn pass_on(&mut self, on: Option<PassOn>) -> &mut Self {
-        if let Some(last) = self.passes.last_mut() {
-            last.on = on;
-        }
         self
     }
 

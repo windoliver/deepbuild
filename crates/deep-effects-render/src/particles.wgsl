@@ -18,7 +18,7 @@ struct Draw {
     kind: vec4<f32>,
     // A ribbon's (#450): the item's count, its segments, its width in px, its taper and its fade.
     ribbon: vec4<f32>,
-    // A ribbon's fade, then (#508) how many opacity keys draw piecewise linear (0: `life.zw`).
+    // A ribbon's fade, (#508) how many opacity keys draw piecewise linear (0: `life.zw`), the lens's mapping.
     ribbon_fade: vec4<f32>,
     // Each color stop's place in life, and its linear color.
     at: vec4<f32>,
@@ -26,6 +26,7 @@ struct Draw {
     // #508: up to 12 opacity keys, each its place in life and its value.
     fade_at: array<vec4<f32>, 3>,
     fade_v: array<vec4<f32>, 3>,
+    half_view: vec4<f32>,
 };
 
 @group(0) @binding(0) var<uniform> draw: Draw;
@@ -51,6 +52,10 @@ struct Out {
     @location(6) head: f32,
 };
 
+fn seen(p: vec3<f32>) -> vec4<f32> {
+    return lens_clip(draw.clip * vec4<f32>(p, 1.0), draw.half_view.xy, draw.ribbon_fade.z);
+}
+
 // One row of the columns: its place and its age over its life.
 fn row(r: u32) -> vec4<f32> {
     let b = r * 8u;
@@ -69,8 +74,8 @@ fn ribbon_vs(vi: u32, ii: u32, k: vec2<f32>) -> Out {
     let head = row(e);
     let a = row(j * count + e);
     let b = row((j + 1u) * count + e);
-    let ca = draw.clip * vec4<f32>(a.xyz, 1.0);
-    let cb = draw.clip * vec4<f32>(b.xyz, 1.0);
+    let ca = seen(a.xyz);
+    let cb = seen(b.xyz);
     out.at = vec2<f32>(0.0, k.y);
     out.life = head.w;
     out.alpha = 1.0;
@@ -122,7 +127,7 @@ fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> Out {
     out.life = life;
     out.alpha = 1.0;
     out.head = 0.0;
-    let c = draw.clip * vec4<f32>(p, 1.0);
+    let c = seen(p);
     if life < 0.0 || c.w <= 0.0 {
         out.pos = vec4<f32>(2.0, 2.0, 2.0, 1.0);
         return out;
@@ -134,7 +139,7 @@ fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> Out {
     var ax = vec2<f32>(1.0, 0.0);
     var ext = vec2<f32>(half_px, half_px);
     if draw.kind.x == 3.0 {
-        let c2 = draw.clip * vec4<f32>(p + v * (1.0 / 30.0), 1.0);
+        let c2 = seen(p + v * (1.0 / 30.0));
         if c2.w > 0.0 {
             let d = (c2.xy / c2.w - c.xy / c.w) * 0.5 * draw.view.xy;
             let len = length(d);

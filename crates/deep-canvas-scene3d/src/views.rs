@@ -383,6 +383,7 @@ mod tests {
             roll: [1.0, 0.0],
             near: 0.1,
             far: 100.0,
+            mapping: Default::default(),
             leaves_out: None,
         }
     }

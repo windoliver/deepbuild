@@ -13,6 +13,7 @@ use deep_gpu::submission::Submissions;
 use crate::aov::Aov;
 use crate::env_frame::Shown;
 use crate::hits::{self, Hits, Store};
+use crate::lens_resample::Planted as LensPlanted;
 use crate::Renderer;
 
 mod media;
@@ -50,7 +51,9 @@ const FROM_NEIGHBOR: u32 = 0x8_0000;
 const EVERY_SUN_FROM_THE_FIRST: u32 = 0x80_0000;
 const SHEET_FOR_SOLID: u32 = 0x100_0000;
 const SKY_SHOWS_AMBIENT: u32 = 0x8000_0000;
-const SOURCES: [&str; 20] = [
+const SOURCES: [&str; 22] = [
+    deep_canvas::lens::WGSL,
+    include_str!("path_lens.wgsl"),
     include_str!("path_sobol.wgsl"),
     include_str!("path_bsdf.wgsl"),
     include_str!("brush.wgsl"),
@@ -715,6 +718,23 @@ pub fn read_back<T: Pod>(device: &Device, buffer: &wgpu::Buffer, offset: u64, si
 }
 
 impl Renderer {
+    fn thin_lens(&self, scene: &Scene) -> [f64; 2] {
+        let dof = scene.dof.as_deref().filter(|d| !d.orthographic);
+        dof.map_or([0.0; 2], |d| {
+            [d.k * d.focus / (2.0 * scene.camera.scale), d.focus]
+        })
+    }
+
+    fn mapped_paths(&self) -> [u32; 2] {
+        let through = self.lens.through.as_ref();
+        let mapping = through.map_or(0, |l| l.camera.mapping as u32);
+        match self.planted.lens {
+            LensPlanted::FinalTracesFlatView => [0, 0],
+            LensPlanted::DofAlongAxis => [mapping, 0],
+            _ => [mapping, u32::from(mapping > 0)],
+        }
+    }
+
     pub(crate) fn plan_paths(&mut self, scene: &Scene, camera: &[f64; 16]) {
         self.paths.plan = None;
         let Some(asked) = self.paths.asked else {
@@ -836,12 +856,14 @@ impl Renderer {
         } else {
             Shown::lit()
         };
+        let [aperture, focus] = self.thin_lens(scene);
+        let [mapping, along_ray] = self.mapped_paths();
         let params = Params {
             inv: std::array::from_fn(|c| std::array::from_fn(|k| inv[c * 4 + k] as f32)),
             view: std::array::from_fn(|c| std::array::from_fn(|k| camera[c * 4 + k] as f32)),
             eye: v4(cam.eye, cam.near),
-            forward: v4(cam.forward, 0.0),
-            right: v4(cam.right, 0.0),
+            forward: v4(cam.forward, aperture),
+            right: v4(cam.right, focus),
             up: v4(cam.up, f64::from(u8::from(cam.perspective))),
             size: [0; 4],
             seed: [
@@ -880,7 +902,7 @@ impl Renderer {
                 media.count() as f32,
             ],
             ground: self.ground.map(|v| v as f32),
-            tile: [asked.tile[0], asked.tile[1], 0, 0],
+            tile: [asked.tile[0], asked.tile[1], mapping, along_ray],
             shown_top: shown.fields[0],
             shown_low: shown.fields[1],
             shown_moon: shown.fields[2],

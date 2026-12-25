@@ -898,7 +898,8 @@ fn group_pair(pseed: u32, sample: u32, group: u32) -> vec2<f32> {
 fn camera_ray(px: vec2<u32>, jitter: vec2<f32>, lens: vec2<f32>) -> Ray {
     let w = f32(params.size.x);
     let h = f32(params.size.y);
-    let ndc = vec2<f32>((f32(px.x) + jitter.x) / w * 2.0 - 1.0, 1.0 - (f32(px.y) + jitter.y) / h * 2.0);
+    let at = straightened(vec2<f32>(f32(px.x) + jitter.x, f32(px.y) + jitter.y));
+    let ndc = vec2<f32>(at.x / w * 2.0 - 1.0, 1.0 - at.y / h * 2.0);
     let near = params.inv * vec4<f32>(ndc, 1.0, 1.0);
     let mid = params.inv * vec4<f32>(ndc, 0.5, 1.0);
     let a = near.xyz / near.w;
@@ -907,10 +908,12 @@ fn camera_ray(px: vec2<u32>, jitter: vec2<f32>, lens: vec2<f32>) -> Ray {
     ray.o = a;
     ray.d = normalize(b - a);
     if params.forward.w > 0.0 {
-        let focus = params.right.w / max(dot(ray.d, params.forward.xyz), 1e-6);
+        var focus = params.right.w;
+        if params.tile.w == 0u {
+            focus /= max(dot(ray.d, params.forward.xyz), 1e-6);
+        }
         let focal = params.eye.xyz + ray.d * focus;
-        let disk = concentric(lens) * params.forward.w;
-        ray.o = params.eye.xyz + params.right.xyz * disk.x + params.up.xyz * disk.y;
+        ray.o = params.eye.xyz + on_disk(ray.d, lens);
         ray.d = normalize(focal - ray.o);
     }
     if planted_on(PLANT_CAMERA_OFF) {
@@ -940,6 +943,12 @@ fn first_arrival(ray: Ray) -> Arrived {
     if params.up.w > 0.5 {
         a.spread = dot(ray.d, params.forward.xyz) / params.pick.z;
         a.width = max(dot(ray.o - params.eye.xyz, params.forward.xyz), 0.0) / params.pick.z;
+        if params.tile.z != 0u {
+            let c = max(dot(ray.d, params.forward.xyz), 1e-6);
+            let stretch = lens_stretch(vec2<f32>(sqrt(max(1.0 - c * c, 0.0)) / c, 0.0), mapping());
+            a.spread /= stretch.y;
+            a.width /= stretch.y;
+        }
     }
     return a;
 }

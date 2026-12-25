@@ -27,6 +27,7 @@ pub struct Held {
 impl Renderer {
     pub fn free_targets(&mut self, device: &Device) {
         self.targets = None;
+        self.lens.rest();
         self.pre_tone = None;
         self.post_bind = None;
         self.output_written = None;
@@ -133,6 +134,10 @@ fn view(scene: &Scene, planted: &Planted, recorded: PassSet) -> Held {
         if planted.estimate_counts_occluders_depth {
             per_px += (samples * texel(DEPTH)) as f64;
         }
+    }
+    per_px *= scene.camera.flat_px();
+    if scene.camera.mapping.bends() {
+        per_px += (texel(LINEAR) + texel(IDS) + texel(DEPTH)) as f64;
     }
     let solids = scene
         .layers

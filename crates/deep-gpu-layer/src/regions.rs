@@ -712,7 +712,8 @@ pub fn mix(
             frame.eye = v4(c.eye, if c.perspective { 1.0 } else { 0.0 });
             frame.right = v4(c.right, c.scale);
             frame.up = v4(c.up, c.near);
-            frame.forward = v4(c.forward, c.far);
+            let mapping = f64::from(c.mapping as u8);
+            frame.forward = v4(c.forward, if c.perspective { mapping } else { c.far });
             frame.view = [f(c.centre[0]), f(c.centre[1]), f(c.roll[0]), f(c.roll[1])];
         }
         Seen::Page { k, offset, .. } => {
@@ -827,7 +828,7 @@ pub(crate) fn source(raw: bool) -> String {
     } else {
         "texture_2d<f32>;\nfn view_z(at: vec2<i32>) -> f32 { return textureLoad(depth, at, 0).r; }"
     };
-    SOURCE.replace("DEPTH;", depth)
+    SOURCE.replace("DEPTH;", depth) + deep_canvas::lens::WGSL
 }
 
 fn pipeline(device: &Wgpu, raw: bool) -> (wgpu::BindGroupLayout, wgpu::RenderPipeline) {

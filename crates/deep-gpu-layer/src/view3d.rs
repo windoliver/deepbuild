@@ -33,7 +33,7 @@ use deep_scene3d_render::surface;
 
 pub const FLICKS_PER_SECOND: u64 = 705_600_000;
 
-use pixels::{clicked, crop_share, dirt_target, leaders_over, mean, Part};
+use pixels::{anchored, clicked, crop_share, dirt_target, leaders_over, mean, Part};
 
 pub(crate) fn play(
     app: &mut App,
@@ -266,7 +266,7 @@ pub(crate) fn play(
     let mut settled_on: Option<Scene> = None;
     // #173: frame history while the live view moves, your hand's turn, and each frame's
     // 128-bit pixel hash where the determinism check reads it.
-    let mut hist = match args.export || noop {
+    let mut hist = match args.export || noop || deep_canvas_scene3d::mapped_lens::bends(&args.doc) {
         true => None,
         false => history::Run::of(&args.look, args.history.cap, args.fps, app.planted)?,
     };
@@ -1063,7 +1063,7 @@ pub(crate) fn play(
                 _ => [false, false],
             };
             let keeping = sub.is_some() && keeps.contains(&true);
-            let anchored = scene.overlays.clone();
+            let anchored = anchored(app.planted, &scene);
             if let (Some(s), true) = (sub.as_ref(), keeping) {
                 let main = s.main_at(size);
                 let bare = Fills {

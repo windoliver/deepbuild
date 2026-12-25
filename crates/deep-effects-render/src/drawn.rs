@@ -13,6 +13,8 @@ use deep_gpu::encode::Job;
 use deep_scene3d_render::{Post, PostFrame};
 use serde_json::{json, Map, Value};
 
+use crate::runner::with_lens;
+
 fn refused(code: &str, reason: impl Into<String>) -> Value {
     json!({"code": code, "reason": reason.into()})
 }
@@ -392,7 +394,7 @@ impl Drawn {
         let d = &device.device;
         let module = d.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("drawn"),
-            source: wgpu::ShaderSource::Wgsl(include_str!("drawn.wgsl").into()),
+            source: wgpu::ShaderSource::Wgsl(with_lens(include_str!("drawn.wgsl"))),
         });
         let texture = |binding, filterable| wgpu::BindGroupLayoutEntry {
             binding,
@@ -941,7 +943,7 @@ impl Drawn {
         });
         let module = d.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("drawn 3d"),
-            source: wgpu::ShaderSource::Wgsl(include_str!("drawn.wgsl").into()),
+            source: wgpu::ShaderSource::Wgsl(with_lens(include_str!("drawn.wgsl"))),
         });
         let pipeline = |entry: &str| {
             d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -994,7 +996,8 @@ impl Drawn {
             frame.eye[2] as f32,
             scale,
         ]);
-        words.extend([item, 0, 0, 0].map(f32::from_bits));
+        let [mapping, x, y] = crate::runner::lens_of(frame.lens, frame.size);
+        words.extend([item, mapping as u32, x.to_bits(), y.to_bits()].map(f32::from_bits));
         let (t, a, c) = rim.map_or(([0.0; 3], 0.0, [0.0; 3]), |r| (r.toward, r.amount, r.color));
         words.extend([t[0] as f32, t[1] as f32, t[2] as f32, a as f32]);
         words.extend([c[0] as f32, c[1] as f32, c[2] as f32, 1.0]);
@@ -1458,6 +1461,6 @@ pub fn frame3(
 mod tests {
     #[test]
     fn the_passes_shader_validates() {
-        crate::compile::validate(include_str!("drawn.wgsl")).unwrap();
+        crate::compile::validate(&with_lens(include_str!("drawn.wgsl"))).unwrap();
     }
 }
