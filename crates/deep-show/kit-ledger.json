@@ -1,7 +1,7 @@
 {
   "core": {
     "version": "0.0.0",
-    "digest": "85ec0c27ae7766f9b5773ae165eab3c351170d887c9452b609e62010b92e9e74",
+    "digest": "255973bdb1ec7665317b7488a9d405ae692f354375731785fdaf516251142da8",
     "verdict": "PASS",
     "parts": {
       "fixtures": "PASS",
@@ -68,7 +68,7 @@
   },
   "effects": {
     "version": "1.0.0",
-    "digest": "c2e7de12ea5a966f6f25f3df4c5d162b580772c642432d883a38574601cb7214",
+    "digest": "03be9e6f55c7fcd4ea3fa59ee1a278924009bfe789dface864b9d4e099bd53ac",
     "verdict": "PASS",
     "parts": {
       "fixtures": "PASS",
@@ -85,7 +85,7 @@
   },
   "export": {
     "version": "1.0.0",
-    "digest": "ef6ca657f67e94e12a469246caa873e16ae5f67a0980efb650a0ecb04496ff32",
+    "digest": "287b76d8edb4326ce6362c24cc44af25bb4dc30dba1d0b2ee9bcaddeb09caea0",
     "verdict": "PASS",
     "parts": {
       "fixtures": "PASS",
@@ -153,7 +153,7 @@
   },
   "logic": {
     "version": "1.0.0",
-    "digest": "cb342c3fe60f06a39d0d84e8c604218f2b71fa95ad304a47ea8b1cff4ce4cc7a",
+    "digest": "1c74d8b8ce86018f355f49e9476f2c19c4c4609527d7d7c09b880dd3d62a9523",
     "verdict": "PASS",
     "parts": {
       "fixtures": "PASS",
@@ -275,7 +275,7 @@
   },
   "physics": {
     "version": "1.0.0",
-    "digest": "c6d97eb30b7057f3364f177d5d6ba6060701a79d695e70cde49173acba100bac",
+    "digest": "c87969d5008401c67c9c672d63297a456718052049e760374f14e76b7cf6d849",
     "verdict": "PASS",
     "parts": {
       "fixtures": "PASS",
@@ -328,7 +328,7 @@
   },
   "sandbox": {
     "version": "1.0.0",
-    "digest": "c11db0f2d8caf60b188419171170bf2aea66360343bcdb0cc82d3cb9c0dea5ec",
+    "digest": "553bfd4b6f8ded4672c938c313c40eba94e34d019cf40466d4550913961c6d9f",
     "verdict": "PASS",
     "parts": {
       "clean_rebuild": "PASS",
@@ -340,7 +340,7 @@
   },
   "scene3d": {
     "version": "1.0.0",
-    "digest": "c6f31d73bfc6c095de5c2ea017b3a242b9a857b3ba0c71ec5df62bb58f47da28",
+    "digest": "01df5cf379eae9d250bbfb9142582805e07b6830b731c04b58095d8f907b9191",
     "verdict": "PASS",
     "parts": {
       "fixtures": "PASS",

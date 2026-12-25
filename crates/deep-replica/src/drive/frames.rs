@@ -301,7 +301,8 @@ impl Replica {
             ));
         };
         let tag = posted["session"].as_str().unwrap_or_default().to_owned();
-        let _ = self.cx.update(|cx| deep_app::open::notification(&tag, cx));
+        self.cx
+            .update(|cx| deep_app::open::notification(&tag, &|_| {}, cx));
         self.tick();
         Ok(json!({"notification": {
             "t": posted["t"], "ask": posted["ask"], "session": posted["session"], "text": posted["text"],

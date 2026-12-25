@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::sync::Mutex;
 
 use deep_canvas_marks::drawn::read_look;
 use deep_canvas_marks::scene::{Palette, Type};
@@ -6,6 +7,7 @@ use deep_gpu::device::{Backend, Device, Gpu};
 use deep_groups_render::frame2::{page_of, Frames2};
 use serde_json::{json, Map, Value};
 
+static TURN: Mutex<()> = Mutex::new(());
 const SIZE: [u32; 2] = [640, 360];
 const FILLS: [Option<&str>; 5] = [
     Some("inked"),
@@ -63,6 +65,15 @@ fn document(leaves: &[Leaf], layer_of: impl Fn(usize) -> String) -> Map<String, 
 }
 
 fn draw(frames: &mut Frames2, device: &Device, doc: &Map<String, Value>) -> Vec<u8> {
+    draw_at(frames, device, doc, SIZE)
+}
+
+fn draw_at(
+    frames: &mut Frames2,
+    device: &Device,
+    doc: &Map<String, Value>,
+    size: [u32; 2],
+) -> Vec<u8> {
     let palette: Palette = [
         ("ground", [244, 236, 216]),
         ("ink", [27, 29, 34]),
@@ -84,7 +95,7 @@ fn draw(frames: &mut Frames2, device: &Device, doc: &Map<String, Value>) -> Vec<
         ..Type::default()
     };
     let items = doc["items"].as_object().cloned().expect("items");
-    let drawn = frames.rgba(device, doc, items, (&palette, &ty), Some(&page), 0, SIZE);
+    let drawn = frames.rgba(device, doc, items, (&palette, &ty), Some(&page), 0, size);
     drawn.expect("the frame draws")
 }
 
@@ -117,6 +128,7 @@ fn apart(count: u32, masked: bool) -> Vec<Leaf> {
 
 #[test]
 fn leaves_drawn_together_read_as_each_drawn_over_the_last() {
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let gpu = Gpu::open(Backend::Gpu).expect("this test runs on the machine's GPU");
     let device = gpu.device();
     let mut frames = Frames2::new(&device);
@@ -139,6 +151,7 @@ fn leaves_drawn_together_read_as_each_drawn_over_the_last() {
 
 #[test]
 fn leaves_apart_from_each_other_cost_no_more_submissions_than_a_few() {
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let gpu = Gpu::open(Backend::Gpu).expect("this test runs on the machine's GPU");
     let device = gpu.device();
     let mut frames = Frames2::new(&device);
@@ -154,6 +167,7 @@ fn leaves_apart_from_each_other_cost_no_more_submissions_than_a_few() {
 
 #[test]
 fn leaves_each_under_a_soft_mask_hold_no_more_textures_than_a_few() {
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let gpu = Gpu::open(Backend::Gpu).expect("this test runs on the machine's GPU");
     let device = gpu.device();
     let textures = |count: u32| {
@@ -163,4 +177,25 @@ fn leaves_each_under_a_soft_mask_hold_no_more_textures_than_a_few() {
         device.device.counts().read().since(before).textures
     };
     assert_eq!(textures(40), textures(4));
+}
+
+#[test]
+fn a_page_drawn_at_another_size_keeps_none_of_the_last_sizes_images() {
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let gpu = Gpu::open(Backend::Gpu).expect("this test runs on the machine's GPU");
+    let device = gpu.device();
+    let mut frames = Frames2::new(&device);
+    let page = document(&scattered(12), |_| "main".into());
+    let held = || deep_gpu::memory::allocated(&device).expect("Metal says what it holds");
+    let small = draw(&mut frames, &device, &page);
+    let before = held();
+    let large = SIZE.map(|side| side * 4);
+    draw_at(&mut frames, &device, &page, large);
+    assert_eq!(draw(&mut frames, &device, &page), small);
+    let one_large_image = u64::from(large[0] * large[1]) * 8;
+    let kept = held().saturating_sub(before);
+    assert!(
+        kept < one_large_image,
+        "{kept} bytes more than before the large page"
+    );
 }

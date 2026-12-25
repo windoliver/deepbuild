@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import fc from 'fast-check';
@@ -30,6 +30,32 @@ describe('a claim with a fenced code block', () => {
   it('reads no cite out of the fence, and still finds an inline cite of a run never made after it', () => {
     const message = 'The fix:\n\n```js\nreturn totalCents - Math.round((totalCents * coupon.percent) / 100);\n```\n\n`npm test` passes; `npm run lint` is clean.';
     expect(runFindings(message, ran('deep lease -- npm test'))).toEqual(['npm run lint']);
+  });
+});
+
+describe('what stands in backticks in a last message', () => {
+  mkdirSync(join(checkout, 'src'));
+  writeFileSync(join(checkout, 'src', 'cart.ts'), 'one\ntwo\n');
+  writeFileSync(join(checkout, 'README.md'), 'shop\n');
+  const cited = (message: string, read: string[], runs: SessionRun[]) =>
+    validityGate({ claim: { claim: 'claim:01K74G0A1B2C3D4E5F6G7H8J9K', message }, checkout, deliverables: [], session: { read, ran: runs } }).map((f) => `${f.kind} ${f.ref}`);
+
+  it('asks no proof for a symbol, a bare file name, a route, a branch or a version', () => {
+    expect(cited('`total()` in `cart.ts` returns `number`, logs with `console.log`, and serves `/api/cart` from `origin/main` at `v2.1.0`.', ['src/cart.ts'], [])).toEqual([]);
+  });
+  it('takes a file named by its whole path, or read through a command, as read', () => {
+    expect(cited(`Changed \`${checkout}/src/cart.ts\`.`, ['src/cart.ts'], [])).toEqual([]);
+    expect(cited('See `src/cart.ts:2`.', [], ran('sed -n 1,80p src/cart.ts'))).toEqual([]);
+  });
+  it('takes a run made from another folder or beside other steps as made', () => {
+    expect(cited('`npm test` passes.', [], ran('cd packages/shop && npm test'))).toEqual([]);
+    expect(cited('`npm test` passes.', [], ran('npm test && git log | head -3'))).toEqual([]);
+  });
+  it('still asks for a run never made, one whose failure was hidden, a file never read and a line past its end', () => {
+    expect(cited('`npm run lint` is clean.', [], ran('npm test'))).toEqual(['run npm run lint']);
+    expect(cited('`npm test` passes.', [], ran('npm test | tail -5'))).toHaveLength(1);
+    expect(cited('`README.md` says so.', [], ran('npm test'))).toHaveLength(1);
+    expect(cited('See `src/cart.ts:9`.', ['src/cart.ts'], [])).toHaveLength(1);
   });
 });
 

@@ -326,6 +326,38 @@
       }
     ]
   },
+  "story.graph@1": {
+    "program": "67c064e2fdd24473c51dcbde77edf72862d32b23762769065ec3d13f8d3eba68",
+    "twins": [
+      {
+        "asset": "592aad051cec686c4672469ff0b53a043936ba39498e79d0bdf113269dbe798c",
+        "valid": false,
+        "offset": 3136
+      },
+      {
+        "asset": "bdf95639f28c26ebddc03562e052c57cbe00e7fee512bb1e6c9125757ac141c1",
+        "valid": false,
+        "offset": 1072
+      },
+      {
+        "asset": "0354bfbf3caa06e5586325a3f6ece9eb6de13a46d505a8aa51a8312b94477434",
+        "valid": false,
+        "offset": 180
+      },
+      {
+        "asset": "80b550981d51505aa3fe64795639a83967f6e4be82aeca76d407ec18e73e299a",
+        "valid": false,
+        "offset": 3072
+      }
+    ],
+    "fixtures": [
+      {
+        "asset": "e9fe65b5ce8264bee9fcb75296136453786d8444b22133de4a642b759254b0ed",
+        "valid": true,
+        "offset": null
+      }
+    ]
+  },
   "streams@1": {
     "program": "ed6be561b2b731c298789f079bfc07d5f0054bb1d7f9c6d9459844cbf8dd8ce3",
     "twins": [

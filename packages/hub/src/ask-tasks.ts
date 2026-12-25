@@ -48,6 +48,7 @@ import { headOf } from './session-facts.js';
 import { approvedChecks } from './spec-checks.js';
 import type { WorkspaceService, WorkspacesProvider } from './workspaces-port.js';
 import { derivedId, type Plant } from './wire.js';
+import { goalCheckOf, goalHolds, goalRequirement } from './goal.js';
 
 type Obj = Record<string, unknown>;
 const sql = (s: string) => s.replace(/'/g, "''");
@@ -398,8 +399,9 @@ export class AskTasks {
 
   /** Locks the definition handed for a task, without what outside text added, or asks you first about a formless surface; with none handed it waits. */
   private async lock(t: Opening): Promise<void> {
-    let handed = (await this.json<Handed>(this.o.drafts, 'drafts')).find((d) => (t.item ? d.issue === t.item.source_id : d.ask === t.text));
-    const drafted = handed !== undefined;
+    const goal = t.item && await goalCheckOf(this.o.raw, t.item.source_id);
+    let handed: Handed | undefined = goal ? { requirements: [goalRequirement(goal)] } : (await this.json<Handed>(this.o.drafts, 'drafts')).find((d) => (t.item ? d.issue === t.item.source_id : d.ask === t.text));
+    const drafted = !goal && handed !== undefined;
     if (!handed && t.item) handed = await this.fromCriteria({ ...t, item: t.item });
     if (!handed) return;
     // While the account's window is at your reserve the drafting job waits, and so does the lock (design: Timing and cost).
@@ -440,11 +442,11 @@ export class AskTasks {
       const references: { path: string; sha256: string }[] = [];
       for (const path of Array.isArray(r.references) ? r.references.filter((p): p is string => typeof p === 'string' && p !== '') : []) references.push({ path, sha256: await this.approve(t.session, t.cwd, path, t.onto) });
       const targets = Array.isArray(r.targets) ? r.targets.filter((p): p is string => typeof p === 'string' && p !== '') : [];
-      const bytes = check && !reused.has(check) ? await this.held(t.session, t.cwd, check, t.onto) : undefined;
+      const bytes = check && !goal && !reused.has(check) ? await this.held(t.session, t.cwd, check, t.onto) : undefined;
       const document = check ? reused.get(check) ?? (bytes !== undefined && docCheckIn(bytes) !== undefined) : false;
       requirements.push({
         id: String(r.id), text: String(r.text), source_line: String(r.source_line), refuted_by: String(r.refuted_by), check,
-        check_sha256: check && bytes ? await this.o.keep(bytes, check) : null, on_base: String(r.on_base ?? (document ? 'passes' : 'fails')),
+        check_sha256: goal?.sha256 ?? (check && bytes ? await this.o.keep(bytes, check) : null), on_base: String(r.on_base ?? (document ? 'passes' : 'fails')),
         asserts: (r.asserts as string[] | undefined) ?? [], depth: String(r.depth), oracle: String(r.oracle), near_misses: (r.near_misses as string[] | undefined) ?? [],
         author: authorOf(String(r.source_line)), surface: surfaceOf(r.surface),
         ...(typeof r.expected_ms === 'number' ? { expected_ms: r.expected_ms } : {}), ...(typeof r.deadline_ms === 'number' ? { deadline_ms: r.deadline_ms } : {}),
@@ -809,7 +811,7 @@ export class AskTasks {
     // A stand-in recorded since the lock is the base run's finding, not the definition: the hash leaves it out.
     for (const { stand_in: _found, ...r } of stored) {
       const bytes = r.check ? await this.bytesOf(session, cwd, r.check) : undefined;
-      const now = bytes ? sha256Hex(bytes) : null;
+      const now = bytes ? sha256Hex(bytes) : r.check && await goalHolds(this.o.raw, r.check, r.check_sha256) ? r.check_sha256 : null;
       if (r.check && now !== r.check_sha256) changed.push({ check: r.check, approved: r.check_sha256, now });
       const references: { path: string; sha256: string }[] = [];
       for (const ref of r.references ?? []) {

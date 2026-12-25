@@ -1,0 +1,275 @@
+{
+  "title": "work.compared@1",
+  "description": "One pass over a work run's result and the reference its approval named (#5165): what was compared, and each candidate difference with its check's two runs. A candidate is proposed only when its check failed on the result and passed on the reference; it changes nothing until you approve it. Only the core appends it.",
+  "x-since": "R6",
+  "x-stability": "stable",
+  "x-feeds": [],
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1,
+      "description": "The kind's schema version."
+    },
+    "id": {
+      "type": "string",
+      "format": "ulid",
+      "description": "The event's ULID, its identity."
+    },
+    "kind": {
+      "const": "work.compared"
+    },
+    "subject": {
+      "type": "string",
+      "pattern": "^ask:[0-9A-Za-z]+$",
+      "description": "The run's approval."
+    },
+    "writer": {
+      "const": "core",
+      "description": "Only the core appends this kind."
+    },
+    "actor": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The person behind it, from the credential."
+    },
+    "scope": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Who may see it."
+    },
+    "ts": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991,
+      "description": "Milliseconds since the Unix epoch."
+    },
+    "seq": {
+      "type": "string",
+      "format": "seq",
+      "description": "Order within the session: ns since the epoch when the hook started."
+    },
+    "log_pos": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991,
+      "description": "Its position in the event log, assigned by the hub at append."
+    },
+    "data": {
+      "type": "object",
+      "properties": {
+        "ask": {
+          "type": "string",
+          "pattern": "^ask:[0-9A-Za-z]+$",
+          "maxLength": 8192,
+          "description": "The run's approval: the start.approve ask it was raised as."
+        },
+        "commit": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$",
+          "maxLength": 8192,
+          "description": "The result: the default branch's head the pass compared."
+        },
+        "reference": {
+          "type": "string",
+          "pattern": "^(ev:[0-9a-f]{64}|[0-9a-f]{40})$",
+          "maxLength": 8192,
+          "description": "The reference's handle, as the approval holds it."
+        },
+        "landed": {
+          "type": "array",
+          "maxItems": 10000,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8192
+          },
+          "description": "Each of the run's issues with its landing, as the pass began: a later landing starts the next pass."
+        },
+        "job": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^run:[0-9A-Za-z]+$",
+          "maxLength": 8192,
+          "description": "The headless job that proposed the requests, or null: a recording holds its own, so its pass has no job and no model call."
+        },
+        "run": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^run:[0-9A-Za-z]+$",
+          "maxLength": 8192,
+          "description": "The run that put the requests to the programs, or null when it never started."
+        },
+        "requests": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "How many requests were compared."
+        },
+        "more": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "How many more differed than one pass proposes."
+        },
+        "refused": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 8192,
+          "description": "Why the pass couldn't look, or null."
+        },
+        "candidates": {
+          "type": "array",
+          "maxItems": 1000,
+          "description": "Each difference the pass weighed.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$",
+                "maxLength": 8192,
+                "description": "What a decision to keep it is saved under: the command, the request and the reference's answer."
+              },
+              "request": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 8192,
+                "description": "The request, as JSON, a long one cut."
+              },
+              "answer": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "minLength": 1,
+                "maxLength": 8192,
+                "description": "The reference's answer, as JSON, a long one cut; null when it gave none."
+              },
+              "check": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "minLength": 1,
+                "maxLength": 8192,
+                "description": "Its check: the path in the repo; null when none was written."
+              },
+              "sha256": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "pattern": "^[0-9a-f]{64}$",
+                "maxLength": 8192,
+                "description": "The SHA-256 of the check's bytes."
+              },
+              "outcome": {
+                "type": "string",
+                "enum": [
+                  "proposed",
+                  "dropped",
+                  "kept"
+                ],
+                "description": "proposed: its check failed on the result and passed on the reference; dropped: it did not; kept: a decision of yours keeps the difference.",
+                "x-closure": {
+                  "closed": "a candidate's three outcomes",
+                  "reopens": "a new major of this schema",
+                  "mark": "exhaustive"
+                }
+              },
+              "why": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "minLength": 1,
+                "maxLength": 8192,
+                "description": "dropped: why."
+              },
+              "result": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "pattern": "^run:[0-9A-Za-z]+$",
+                "maxLength": 8192,
+                "description": "The check's run on the result, or null when it never ran."
+              },
+              "against": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "pattern": "^run:[0-9A-Za-z]+$",
+                "maxLength": 8192,
+                "description": "The check's run on the reference, or null when it never ran."
+              },
+              "decision": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "pattern": "^decision:[0-9A-Za-z]+$",
+                "maxLength": 8192,
+                "description": "kept: the decision that keeps it."
+              }
+            },
+            "required": [
+              "key",
+              "request",
+              "answer",
+              "check",
+              "sha256",
+              "outcome",
+              "why",
+              "result",
+              "against",
+              "decision"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "ask",
+        "commit",
+        "reference",
+        "landed",
+        "job",
+        "run",
+        "requests",
+        "more",
+        "refused",
+        "candidates"
+      ],
+      "additionalProperties": false
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$",
+        "description": "A SHA-256, in lower-case hex."
+      }
+    }
+  },
+  "required": [
+    "v",
+    "id",
+    "kind",
+    "subject",
+    "writer",
+    "actor",
+    "scope",
+    "ts",
+    "data"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: permission.test.ts starts real hubs from packages/cli/dist, with deep-hook, deep-show, deep-evidence and deep-js-list from target/debug, and judges replies deep-hook gives up on after 20 ms", "slow": ["permission.test.ts"] }

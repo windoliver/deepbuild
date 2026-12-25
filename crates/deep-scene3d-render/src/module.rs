@@ -424,7 +424,9 @@ impl RenderModule for Module3 {
         let mut s = lock(&self.shared);
         let planted = s.planted;
         if !planted.builds_on_first_frame {
-            s.renderer = Some(Renderer::sampled(device, planted, s.samples, s.linear));
+            let mut renderer = Renderer::sampled(device, planted, s.samples, s.linear);
+            renderer.compile_whole(device);
+            s.renderer = Some(renderer);
         }
         Ok(())
     }

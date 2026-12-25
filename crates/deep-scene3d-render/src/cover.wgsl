@@ -185,6 +185,6 @@ fn overlaid(s0: Surface, in: MeshOut, local_n: vec3<f32>, n: vec3<f32>) -> Surfa
 }
 
 fn overlaid_paint(base: vec3<f32>, in: MeshOut, local_n: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
-    let painted = Surface(base, 0.0, 0.5, 0.5, vec3<f32>(1.0), 0.0, 0.0, 0u, vec3<f32>(0.0), vec3<f32>(0.0), 0.0, 0.0);
+    let painted = Surface(base, 0.0, 0.5, 0.5, vec3<f32>(1.0), 0.0, 0.0, 0u, vec3<f32>(0.0), vec3<f32>(0.0), 0.0, vec2<f32>(0.0), 0.0);
     return overlaid(painted, in, local_n, n).base;
 }

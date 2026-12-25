@@ -38,6 +38,20 @@ fn look_of(doc: &Value) -> Look3 {
     Look3::from_roles(out)
 }
 
+pub(crate) const PLANTED_LEAVES_OUT_BY_ANY_CAMERA: &str = "leaves_out_by_any_camera";
+
+fn leave_out_what_any_camera_does(doc: &mut Value) {
+    let named: Vec<Value> = (doc["items"].as_object().into_iter().flatten())
+        .filter(|(_, item)| item["kind"] == "camera@1")
+        .filter_map(|(_, camera)| camera.pointer("/params/leaves_out")?.as_array())
+        .flatten()
+        .cloned()
+        .collect();
+    if let Some((id, _)) = camera_of(doc) {
+        doc["items"][id]["params"]["leaves_out"] = Value::Array(named);
+    }
+}
+
 /// `doc` at `t` as scene3d evaluates it, its assets read from the check input's `assets`; what
 /// it refuses, as a blocked row of `kind`.
 pub(crate) fn evaluate(doc: &Value, input: &Value, t: i64, kind: &str) -> Result<Scene, Value> {
@@ -63,6 +77,9 @@ pub(crate) fn evaluate(doc: &Value, input: &Value, t: i64, kind: &str) -> Result
         if mark && item.get("material").is_none() && item.pointer("/params/paint").is_none() {
             item["params"]["paint"] = json!({"fill": {"role": "ink"}});
         }
+    }
+    if input["planted"] == PLANTED_LEAVES_OUT_BY_ANY_CAMERA {
+        leave_out_what_any_camera_does(&mut doc);
     }
     scene::evaluate_with(&doc, t, &look_of(&doc), &mut Labels::new(), &read)
         .map_err(|r| blocked(r.code, kind, &[], &r.path))

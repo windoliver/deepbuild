@@ -60,6 +60,7 @@ pub mod separation;
 pub mod services;
 pub mod shell;
 mod sight;
+pub mod story;
 pub mod tiles;
 pub mod track;
 pub mod train;
