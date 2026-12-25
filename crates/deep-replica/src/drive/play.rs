@@ -210,6 +210,9 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail
             ignores_turn_use: plant == Some(Plant::PilotIgnoresTurnUse),
             wings_level: plant == Some(Plant::PilotWingsLevel),
         },
+        playmaker: deep_logic::playmaker::Plants {
+            never_plays: plant == Some(Plant::PlaymakerNeverPlays),
+        },
         fighter: deep_logic::fighter::Plants {
             skips_sight: plant == Some(Plant::FighterSkipsSight),
             reaction_in_steps: plant == Some(Plant::FighterReactionInSteps),

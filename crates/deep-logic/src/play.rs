@@ -52,6 +52,7 @@ pub struct Plants {
     pub roamer_writes_position: bool,
     pub driver: crate::driver::Plants,
     pub pilot: crate::pilot::Plants,
+    pub playmaker: crate::playmaker::Plants,
     pub fighter: crate::fighter::Plants,
     pub live_fallback_answers: bool,
     pub live_endpoint_unchecked: bool,
@@ -633,22 +634,7 @@ pub(crate) fn gesture(
             }]
         }
         Some("point") => {
-            let button = match action.button.as_deref() {
-                _ if plants.orders_on_primary => "primary",
-                Some(b) => b,
-                None => control
-                    .pointer("/buttons/0")
-                    .and_then(Value::as_str)
-                    .unwrap_or("primary"),
-            };
-            let held = |name: &str| {
-                action
-                    .mods
-                    .iter()
-                    .any(|m| m == name || (name == "meta" && m == "command"))
-            };
-            let mods = json!({"shift": held("shift"), "ctrl": held("ctrl"), "alt": held("alt"), "meta": held("meta")});
-            let (field, at) = if action.args == "ground" {
+            let at = if matches!(action.args.as_str(), "ground" | "point") {
                 let y = control
                     .pointer("/on/plane/y")
                     .and_then(Value::as_f64)
@@ -660,15 +646,7 @@ pub(crate) fn gesture(
             } else {
                 ("cell", json!([a, b]))
             };
-            ["press", "release"]
-                .iter()
-                .filter_map(|phase| {
-                    crate::point::Point::parse(
-                        &json!({"phase": phase, "button": button, "mods": mods, field: at}),
-                    )
-                    .map(Given::Point)
-                })
-                .collect()
+            crate::point::gesture(control, action, plants.orders_on_primary, at)
         }
         _ if control.get("verb").and_then(Value::as_str) == Some("pick")
             && control.get("rows").is_some() =>
@@ -945,6 +923,14 @@ pub fn play_bound(
         })
         .transpose()?
         .flatten();
+    let mut playmaker = crate::playmaker::Playmaker::of(
+        bot,
+        iface.as_ref(),
+        call.get("play"),
+        &piece,
+        seed,
+        plants.playmaker,
+    )?;
     // #1048: a model bot's replies so far (the call's `rows`), each a row it chose after a step,
     // `[step, action, a, b]`, the run's first step 0; one the piece doesn't list at that step
     // sends no entry.
@@ -1219,6 +1205,9 @@ pub fn play_bound(
             }
             if let Some(r) = roamer.as_mut().filter(|_| k + 1 < until) {
                 acts.extend(r.act(k, &mut world, iface));
+            }
+            if let Some(p) = playmaker.as_mut().filter(|_| k + 1 < until) {
+                acts.extend(p.act(k, &world, iface, &controls));
             }
             let mut held = Vec::new();
             if let Some(w) = space_walker.as_mut() {
