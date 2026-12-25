@@ -238,7 +238,7 @@ mod tests {
         unsafe { msg_send![&*stick, setValueForXAxis: x, yAxis: y] }
     }
 
-    #[test]
+    #[std::prelude::v1::test]
     fn two_controllers_each_send_their_own_slots_events_and_a_returning_one_takes_its_slot_back() {
         let (tell, _heard) = unbounded();
         let mut pads = Pads::default();
