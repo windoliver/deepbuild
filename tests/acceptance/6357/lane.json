@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file but budget.test.ts starts the real hub through ../1332/helpers.ts, which runs deep-hook, deep-evidence, deep-show and deep-js-list from this checkout's target/debug", "slow": ["wait.test.ts", "other-issues.test.ts", "left-behind.test.ts"] }
