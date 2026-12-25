@@ -10,5 +10,17 @@
     "bytes": 1303842,
     "sha256": "11aacf685141aa515d963058adf9d01867afe9e71784aac583e29bd35f27d283",
     "commit": "0552e1991f0440536b2ff2b5b9c7350d9a6b3d4f"
+  },
+  {
+    "name": "sun-6293-film.mp4",
+    "bytes": 1640616,
+    "sha256": "d1f4c8f74699fc1773aa49f0924a3ba69abdd4441c421ed5bab62874460f66f7",
+    "commit": "bcc963504e729860c3d9a4c5fe2e57053c30132e"
+  },
+  {
+    "name": "sun-6293-still.png",
+    "bytes": 1861245,
+    "sha256": "534984745cb8532a310d6b556e5a92a1e38df3f2b41fb2b1ccbca90ff957ea4c",
+    "commit": "bcc963504e729860c3d9a4c5fe2e57053c30132e"
   }
 ]
