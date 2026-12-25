@@ -113,7 +113,7 @@ fn slab_mirrored(in: MeshOut, c: Slab, n: vec3<f32>, v: vec3<f32>, s: Surface, f
     if c.kind != SLAB_FLAKE && abs(rough - max(in.surface.y, 0.045)) < 1e-3 {
         return traced_along(in, r, rough, rest, scale);
     }
-    return probe_radiance(in.world, r, rough, rest, in.color);
+    return probe_radiance(in.world, r, rough, rest, in.mask.w);
 }
 
 fn slab_ambient(in: MeshOut, n: vec3<f32>, v: vec3<f32>, s: Surface, from_env: bool, scale: f32) -> Lobes {
