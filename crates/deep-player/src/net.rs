@@ -23,7 +23,7 @@ use crate::play::CopyFrame;
 
 pub struct Match {
     cfg: Config,
-    /// #551: the document, whose worlds the copy steps beside its logic items.
+    /// #551: the played form, whose worlds the copy steps beside its logic items.
     source: Value,
     card: Card,
     piece: Option<Rc<Piece>>,
@@ -149,7 +149,7 @@ pub struct Hosted {
 impl Hosted {
     pub fn of(
         sealed: &Sealed,
-        (source, read): (&Value, Assets<'_>),
+        (source, form, read): (&Value, &Value, Assets<'_>),
         piece: Option<Piece>,
         track: &[Value],
         document: &str,
@@ -159,7 +159,7 @@ impl Hosted {
         let card = Card::of(sealed, source, document.to_string(), recorded.to_string());
         Some(Hosted {
             cfg,
-            source: sourced(source, read).into_owned(),
+            source: sourced(form, read).into_owned(),
             piece: piece.map(Rc::new),
             track: track.to_vec(),
             runtime: card.runtime,
@@ -298,7 +298,7 @@ impl Match {
     /// of their files in the bundle.
     pub fn of(
         sealed: &Sealed,
-        (source, read): (&Value, Assets<'_>),
+        (source, form, read): (&Value, &Value, Assets<'_>),
         piece: Option<Piece>,
         track: &[Value],
         document: &str,
@@ -306,7 +306,7 @@ impl Match {
     ) -> Option<Match> {
         let cfg = Config::of(source).filter(|c| !c.host.is_empty())?;
         Some(Match {
-            source: sourced(source, read).into_owned(),
+            source: sourced(form, read).into_owned(),
             card: Card::of(sealed, source, document.to_string(), recorded.to_string()),
             cfg,
             piece: piece.map(Rc::new),
@@ -777,8 +777,6 @@ mod tests {
 
         fn beside_a_falling_block() -> Arena {
             let mut arena = Arena::new();
-            let doc = arena.doc.as_object_mut().expect("a document");
-            doc.remove("drivers");
             let box_of = |half: [f64; 3]| json!({"kind": "box", "half": half});
             let body = |kind: &str, shape: &str, y: f64| json!({"kind": kind, "shapes": [{"shape": shape, "contact_material": "m"}], "pose": {"pos": [0, y, 0]}});
             arena.doc["requires"]["modules"]["physics"] = json!("^1");
@@ -815,7 +813,7 @@ mod tests {
                     .expect("a logic piece");
             let mut live = Match::of(
                 self.sealed,
-                (&self.doc, &read),
+                (&self.doc, played.document(), &read),
                 Some(piece),
                 &[],
                 "document",
@@ -952,7 +950,7 @@ mod tests {
         assert_eq!((&a["end"], &a["hashes"]), (&Value::Null, &b["hashes"]));
         assert!(a["hashes"].as_array().is_some_and(|h| !h.is_empty()), "{a}");
         let ask = json!({"steps": 60, "len": 11_760_000, "window": 1});
-        let part = budget(arena.sealed, &arena.doc, &[], &arena.read(), &ask);
+        let part = budget(arena.sealed, played.document(), &[], &arena.read(), &ask);
         assert_eq!(part["error"], Value::Null, "{part}");
     }
 

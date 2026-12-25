@@ -250,7 +250,8 @@ impl Player {
             let piece =
                 deep_play::logic::logic_piece(self.sealed, played.document(), &track, &read, false);
             let piece = piece.ok().flatten();
-            let from: (&Value, deep_physics_rapier::source::Assets<'_>) = (&doc, &read);
+            let from: (&Value, &Value, deep_physics_rapier::source::Assets<'_>) =
+                (&doc, played.document(), &read);
             match deep_net::server::item(&doc) {
                 Some(_) => {
                     self.hosted =
