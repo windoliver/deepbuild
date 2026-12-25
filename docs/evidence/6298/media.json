@@ -10,5 +10,11 @@
     "bytes": 118470,
     "sha256": "ce68f5d6ce0f7d9fe5084eaa54c68f9ba26006e2e32507a8a363d87fd5fc79e6",
     "commit": "7e78080fa72e2acee5d358f154873202628dac23"
+  },
+  {
+    "name": "seek-before-after.mp4",
+    "bytes": 134390,
+    "sha256": "9c23e9889acfb4a308b3a6eaa7bbfe112cfad721624ebf42e9a5f73c21a83b61",
+    "commit": "1d6a096b722da8454331778d0acb6b4ed71fec9a"
   }
 ]
