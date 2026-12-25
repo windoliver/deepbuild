@@ -102,7 +102,7 @@ pub struct Core {
     pub normal: Option<Target>,
     alone: [Option<Target>; 3],
     emission_pipe: Option<wgpu::RenderPipeline>,
-    normal_pipe: Option<wgpu::RenderPipeline>,
+    normal_pipe: [Option<wgpu::RenderPipeline>; 2],
     threshold_pipe: Option<wgpu::RenderPipeline>,
     shown: Option<(wgpu::BindGroupLayout, wgpu::PipelineLayout)>,
 }
@@ -386,9 +386,21 @@ impl Core {
         device: &Device,
         module: &wgpu::ShaderModule,
         groups: &[wgpu::BindGroupLayout; 4],
+        held: bool,
     ) -> wgpu::RenderPipeline {
         let layout = self.shown_layout(&device.device, groups).1.clone();
-        self.normal_pipe
+        let (entry, depth) = match held {
+            true => (
+                "held_normal_fs",
+                wgpu::DepthStencilState {
+                    depth_write_enabled: Some(true),
+                    bias: Default::default(),
+                    ..own_depth()
+                },
+            ),
+            false => ("normal_fs", own_depth()),
+        };
+        self.normal_pipe[usize::from(held)]
             .get_or_insert_with(|| {
                 pipeline(
                     &device.device,
@@ -396,8 +408,8 @@ impl Core {
                     Some(&layout),
                     module,
                     ("mesh_vs", &crate::mesh_buffers()),
-                    Some(("normal_fs", &[target(EMISSION, None)])),
-                    Some(own_depth()),
+                    Some((entry, &[target(EMISSION, None)])),
+                    Some(depth),
                 )
             })
             .clone()
@@ -411,7 +423,12 @@ impl NormalFrame {
         encoder: &mut wgpu::CommandEncoder,
         view: &wgpu::TextureView,
         depth: &wgpu::TextureView,
+        over: Option<f32>,
     ) {
+        let color = match over {
+            Some(_) => wgpu::LoadOp::Load,
+            None => wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+        };
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("scene3d.normal"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -419,13 +436,16 @@ impl NormalFrame {
                 resolve_target: None,
                 depth_slice: None,
                 ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                    load: color,
                     store: wgpu::StoreOp::Store,
                 },
             })],
             depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                 view: depth,
-                depth_ops: None,
+                depth_ops: over.map(|far| wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(far),
+                    store: wgpu::StoreOp::Discard,
+                }),
                 stencil_ops: None,
             }),
             ..Default::default()

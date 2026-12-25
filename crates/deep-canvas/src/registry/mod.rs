@@ -29,6 +29,7 @@ mod report;
 mod rules;
 mod semver;
 mod shapes;
+mod tool_entry;
 
 mod kind_shape;
 use kind_shape::kind_shape_fault;
@@ -54,6 +55,7 @@ pub use report::{Report, ReportRun};
 pub use rules::{HostRule, ItemRules, PlantedRule, Services};
 pub use semver::{Range, Semver};
 use shapes::module_shapes;
+pub use tool_entry::ToolEntry;
 
 /// The core's version, as `core@<version>` names it in every reply; it is the `deep-canvas`
 /// crate's version, written here since the lint keeps `env!` out of a scope crate.
@@ -610,13 +612,6 @@ pub const CORE_CHECK_KINDS: [&str; 14] = [
     "kind_rules",
 ];
 
-/// An entry in an existing agent tool.
-#[derive(Clone, Debug)]
-pub struct ToolEntry {
-    pub tool: String,
-    pub entry: String,
-}
-
 /// What one module registers, in the order its register call gave them; the seal sorts.
 #[derive(Clone, Debug, Default)]
 pub struct Registrar {
@@ -635,6 +630,7 @@ pub struct Registrar {
     pub planted_rules: Vec<(String, PlantedRule)>,
     pub host_rules: Vec<(String, HostRule)>,
     pub issue_rules: Vec<(String, rules::IssueRule)>,
+    pub document_rules: Vec<rules::DocumentRule>,
     /// Its kinds' CPU cost per item, by kind (`family.name`).
     pub costs: Vec<(String, Cost)>,
     pub bytes: Vec<(String, Bytes)>,

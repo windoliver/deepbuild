@@ -562,11 +562,7 @@ pub(crate) fn play(
             // #2760: the planted rings, then the rings the frame draws, as it lists them.
             crate::touches::plant(&mut scene, app.planted, t, &mut touched);
             let rings = (args.rings).then(|| crate::touches::rows(&scene));
-            strokes |= scene
-                .layers
-                .iter()
-                .flat_map(|l| &l.solids)
-                .any(|s| s.stroke.is_some());
+            strokes |= scene.every_solid().any(|s| s.stroke.is_some());
             // #450: the planted trail, then each asked trail as it draws.
             crate::trails::plant(&mut scene, app.planted, t);
             crate::trails::plant_wake(&mut scene, app.planted, t);
@@ -852,6 +848,7 @@ pub(crate) fn play(
                     if app.planted == Some(Planted::SamplerHoldsCamera) {
                         sc.camera = scene.camera.clone();
                     }
+                    sc.held.clone_from(&scene.held);
                     // `exclude`: those items keep their frame-time evaluation.
                     for l in sc.layers.iter_mut() {
                         for s in l.solids.iter_mut().filter(|s| b.exclude.contains(&s.id)) {

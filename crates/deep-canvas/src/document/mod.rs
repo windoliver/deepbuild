@@ -195,6 +195,7 @@ pub const ITEM_KEYS: &[&str] = &[
     "relations",
     // Object: hidden view (#290): `{opacity: channel = 0, color: role | base = base}`.
     "hidden_view",
+    "held",
     "anchors",
     "certainty",
     "drivers",

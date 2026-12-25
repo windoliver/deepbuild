@@ -516,6 +516,7 @@ fn module_checks(
     issues: &mut Vec<Issue>,
     notices: &mut Vec<Notice>,
 ) -> bool {
+    issues.extend(sealed.document_issues(lowered));
     let Some(items) = member(lowered, "items").and_then(Value::as_object) else {
         return false;
     };
@@ -1624,19 +1625,6 @@ fn check_item(
     true
 }
 
-/// True when following parents from `start` returns to it.
-fn has_cycle(start: &str, parents: &BTreeMap<String, String>) -> bool {
-    let mut at = start;
-    for _ in 0..=parents.len() {
-        match parents.get(at) {
-            Some(next) if next == start => return true,
-            Some(next) => at = next,
-            None => return false,
-        }
-    }
-    false
-}
-
 /// A number an f32 field holds: finite at that width, as the canonical form requires, so a
 /// document the check passes always has a revision hash.
 fn fits_f32(value: &Value) -> bool {
@@ -1946,6 +1934,8 @@ mod transport;
 use transport::check_transport;
 mod dither;
 use dither::moves_a_dither;
+mod cycle;
+use cycle::has_cycle;
 pub(super) mod costs;
 pub use transport::frame_rate_of;
 

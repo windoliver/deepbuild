@@ -13,6 +13,14 @@ pub(crate) fn blocked(code: &str, kind: &str, ids: &[String], path: &str) -> Val
 
 pub(crate) const PLANTED_LEAVES_OUT_BY_ANY_CAMERA: &str = "leaves_out_by_any_camera";
 
+pub(crate) const PLANTED_COUNTS_HELD_ITEMS: &str = "framing_counts_held_items";
+
+fn count_what_a_camera_holds(scene: &mut Scene) {
+    let held = std::mem::take(&mut scene.held);
+    let placed = held.iter().map(|h| h.seen(&scene.camera).1);
+    scene.layers.extend(placed);
+}
+
 fn leave_out_what_any_camera_does(doc: &mut Value) {
     let named: Vec<Value> = (doc["items"].as_object().into_iter().flatten())
         .filter(|(_, item)| item["kind"] == "camera@1")
@@ -54,8 +62,12 @@ pub(crate) fn evaluate(doc: &Value, input: &Value, t: i64, kind: &str) -> Result
     if input["planted"] == PLANTED_LEAVES_OUT_BY_ANY_CAMERA {
         leave_out_what_any_camera_does(&mut doc);
     }
-    scene::evaluate_with(&doc, t, &colorless(&doc), &mut Labels::new(), &read)
-        .map_err(|r| blocked(r.code, kind, &[], &r.path))
+    let mut scene = scene::evaluate_with(&doc, t, &colorless(&doc), &mut Labels::new(), &read)
+        .map_err(|r| blocked(r.code, kind, &[], &r.path))?;
+    if input["planted"] == PLANTED_COUNTS_HELD_ITEMS {
+        count_what_a_camera_holds(&mut scene);
+    }
+    Ok(scene)
 }
 
 /// `doc` with a stand-in camera where it names none, for what reads no camera, such as an

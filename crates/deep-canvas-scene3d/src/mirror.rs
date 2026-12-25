@@ -202,6 +202,7 @@ pub fn view_into(s: &mut Scene, scene: &Scene, m: &Mirror, size: [u32; 2]) {
         labels: false,
     };
     crate::refresh::layers(&mut s.layers, &scene.layers, &keeps);
+    s.held.clear();
     s.views.clear();
     crate::refresh::same(&mut s.light_cut, &scene.light_cut);
     s.sources.clone_from(&scene.sources);

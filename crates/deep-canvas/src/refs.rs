@@ -135,12 +135,19 @@ const ITEM_FIELDS: &[Decl] = &[
     Decl::new("relations/seated_on", Item, kind::CONSTRAINT),
     Decl::new("relations/joined_to", Item, kind::CONSTRAINT),
     Decl::new("relations/fixed_to", Item, kind::CONSTRAINT),
+    Decl::new("held/camera", Item, kind::TARGET),
 ];
 
 /// The fields of the sections keyed by ID that name something (Document envelope; Channel;
 /// Driver; Constraint; Clip; Bound value; Status binding; Shot; Collections).
 const SECTION_FIELDS: &[(&str, &[Decl])] = &[
-    ("collections", &[Decl::new("members", Item, kind::TARGET)]),
+    (
+        "collections",
+        &[
+            Decl::new("members", Item, kind::TARGET),
+            Decl::new("held/camera", Item, kind::TARGET),
+        ],
+    ),
     ("channels", &[Decl::new("target", Path, kind::TARGET)]),
     (
         "drivers",
@@ -215,7 +222,7 @@ fn kind_decls<'s>(sealed: &'s Sealed, kind: &str) -> &'s [Decl] {
 
 /// Every value at `field` under `v`, with its path below `at`: a `*` takes each key of an
 /// object, and a list where the path ends takes each element.
-fn at_pattern<'v>(v: &'v Value, field: &str, at: &str, out: &mut Vec<(String, &'v Value)>) {
+pub fn at_pattern<'v>(v: &'v Value, field: &str, at: &str, out: &mut Vec<(String, &'v Value)>) {
     let (head, rest) = match field.split_once('/') {
         Some((h, r)) => (h, Some(r)),
         None => (field, None),
