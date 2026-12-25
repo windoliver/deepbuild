@@ -418,12 +418,8 @@ fn light_fallbacks(doc: &Value) -> Vec<Value> {
         .collect()
 }
 
-/// The kinds whose effects the web player's sets don't draw yet: its 3D frame hands the effects'
-/// post stage only the key sun's shadow (crates/deep-player/README.md).
 const UNDRAWN: [&str; 3] = ["effect@1", "particles@1", "particles.stepped@1"];
 
-/// #6229: each item of `doc` whose effect the page doesn't draw, as the receipt's `stand_in`
-/// lists it, naming the item, so a page that leaves an effect out says so.
 fn undrawn_effects(doc: &Value) -> Vec<Value> {
     let items = doc["items"].as_object().into_iter().flatten();
     items
