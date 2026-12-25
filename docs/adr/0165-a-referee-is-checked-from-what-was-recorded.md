@@ -1,4 +1,4 @@
-# 0164: A referee is checked from what was recorded
+# 0165: A referee is checked from what was recorded
 
 Decisions in `packs/team-1.0.0`, `crates/deep-logic/src/team.rs`, `crates/deep-logic/src/playmaker.rs` and `scripts/team-match.mjs` (issue #6007).
 
