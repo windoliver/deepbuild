@@ -1,6 +1,6 @@
 use deep_canvas_input::actions::{controls, Spec};
 use deep_canvas_input::keys::Bound;
-use deep_shell::ui::Keystroke;
+use deep_shell::ui::{Keystroke, Modifiers};
 use serde_json::{json, Value};
 
 use super::Replica;
@@ -104,7 +104,15 @@ impl Routed {
 }
 
 fn code(stroke: &str) -> Option<String> {
-    deep_app::key_code(stroke).map(|(code, _)| code)
+    let pressed = Keystroke::parse_with_os(stroke, deep_app::actions::host()).ok()?;
+    let besides_shift = Modifiers {
+        shift: false,
+        ..pressed.modifiers
+    };
+    if besides_shift.modified() {
+        return None;
+    }
+    deep_app::key_code(&pressed.key).map(|(code, _)| code)
 }
 
 impl Replica {
