@@ -311,13 +311,11 @@ impl Stage {
             size: scene.size,
         });
         self.through.as_ref()?;
-        let camera = scene.camera.flat();
-        Some(Scene {
-            size: camera.size.map(|n| n as u32),
-            crop: None,
-            camera,
-            ..scene.clone()
-        })
+        let mut flat = scene.clone();
+        flat.camera = scene.camera.flat();
+        flat.size = flat.camera.size.map(|n| n as u32);
+        flat.crop = None;
+        Some(flat)
     }
 
     pub fn rest(&mut self) {

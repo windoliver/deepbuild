@@ -21,8 +21,8 @@ mod media;
 mod probe;
 pub mod tiles;
 mod uses;
-#[cfg(test)]
 use bounds::bounds;
+#[cfg(test)]
 pub(crate) use probe::probe_shader;
 pub use probe::{lobe_draws, lobe_values, probe_material, sampler_values, LOBE_NAMES};
 use tiles::{area, grid, Accumulators, Cell};

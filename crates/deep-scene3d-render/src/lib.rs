@@ -4220,7 +4220,7 @@ impl Renderer {
         let perspective = if cam.perspective { 1.0 } else { 0.0 };
         let frame = FrameUniform {
             clip,
-            right: v4(cam.right, self.lens.mapping()),
+            right: v4(cam.right, f64::from(self.lens.mapping())),
             up: v4(cam.up, if look.drawn.is_some() { 1.0 } else { 0.0 }),
             viewport: [
                 internal[0] as f32,
