@@ -43,21 +43,21 @@
   },
   {
     "name": "held-open.png",
-    "bytes": 255147,
-    "sha256": "2e0a7f44136669a3fd6d7e34289d8e1a518bafb5755f371799c865b87a60e774",
-    "commit": "1d4f1a3b7fe1d181723e220b6d01536f31882caf"
+    "bytes": 255159,
+    "sha256": "d06e3b3b3793acc98862921008f31631fd31ef2c8db41efd05165025e82c0469",
+    "commit": "2f903bf84d885a7cb80a4a39678bccf9acc7ed8e"
   },
   {
     "name": "held-roof.png",
-    "bytes": 724685,
-    "sha256": "53ce916070e588bb97a5bde046d82671dc0f8eff9eb556d999db7d9a576ad00d",
-    "commit": "1d4f1a3b7fe1d181723e220b6d01536f31882caf"
+    "bytes": 724675,
+    "sha256": "15d0d49b66e4ec4f8951c829a5dbe961cb2b95dc953a9e23e2cd56a4152a1185",
+    "commit": "2f903bf84d885a7cb80a4a39678bccf9acc7ed8e"
   },
   {
     "name": "held-scope.png",
-    "bytes": 373176,
-    "sha256": "01351bfafd33cd5508f7052032924f1dd13adecfd76cf363a491aaa58fd2561a",
-    "commit": "1d4f1a3b7fe1d181723e220b6d01536f31882caf"
+    "bytes": 373180,
+    "sha256": "9f2bcf57b05ce41732dd4c3f0248248d51b584a3d846da605c7bea915bd5eb3d",
+    "commit": "2f903bf84d885a7cb80a4a39678bccf9acc7ed8e"
   },
   {
     "name": "held-walk.mp4",
@@ -69,6 +69,6 @@
     "name": "held-wall.png",
     "bytes": 366960,
     "sha256": "4b54888d2e1c6a71c2495fb0f7c028911a8f0ab3d7cc9a8c79a42ea9c448ade4",
-    "commit": "1d4f1a3b7fe1d181723e220b6d01536f31882caf"
+    "commit": "2f903bf84d885a7cb80a4a39678bccf9acc7ed8e"
   }
 ]

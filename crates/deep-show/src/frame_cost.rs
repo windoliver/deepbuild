@@ -19,7 +19,9 @@ use deep_logic::world::{Record, World};
 use crate::hub::{flicks, Hub, Planted};
 use crate::kit::lease::{GpuLease, Mode};
 use crate::maps::Programs;
+use crate::over3d::in_look;
 use crate::played::{frame_form, reads, with_track};
+use crate::snapshot::Unfit;
 
 const WINDOW: u64 = 120;
 const PAGE_BYTES: usize = 3_000;
@@ -409,22 +411,32 @@ impl Hub<'_> {
             return Ok(Posed::Board(items));
         }
         std::mem::swap(self.programs.get_mut(), programs);
-        let (doc, motion) = self.frame_of(play, at);
+        let framed = self.frame_of(play, at);
         std::mem::swap(self.programs.get_mut(), programs);
+        let (doc, motion) =
+            framed.map_err(|u| format!("the frame at {at} wasn't posed: {} {}", u.code, u.path))?;
         cpu.insert(("module", "motion".into()), ms_since(began));
         let began = Instant::now();
         let frame = self
-            .evaluate3d_held(&doc, at, play.size, motion)
+            .evaluate3d_held(&doc, at, play.size, motion.as_deref())
             .map_err(|u| format!("the frame at {at} wasn't evaluated: {} {}", u.code, u.path))?;
         drop(doc);
         cpu.insert(("module", "scene3d".into()), ms_since(began));
         Ok(Posed::Scene(Box::new(frame)))
     }
 
-    fn frame_of<'p>(&self, play: &'p Play, at: i64) -> (Cow<'p, Value>, Option<Arc<Program>>) {
+    fn frame_of<'p>(
+        &mut self,
+        play: &'p Play,
+        at: i64,
+    ) -> Result<(Cow<'p, Value>, Option<Arc<Program>>), Unfit> {
         let shown = frame_form(&play.doc, at);
-        let (posed, motion) = self.posed3d(&shown, at, play.size);
-        (posed.map_or(shown, Cow::Owned), motion)
+        let shown = match self.looks3d(&play.doc)? {
+            Some(looks) => Cow::Owned(in_look(&shown, looks.shown(at))),
+            None => shown,
+        };
+        let (posed, motion) = self.posed3d(&shown, (at, at), play.size);
+        Ok((posed.map_or(shown, Cow::Owned), motion))
     }
 
     fn gpu_passes(
@@ -810,7 +822,7 @@ mod tests {
             let play = hub
                 .cost_play(&falling(), &[], at - STEP, at)
                 .expect("the ball falls");
-            let (doc, motion) = hub.frame_of(&play, at);
+            let (doc, motion) = hub.frame_of(&play, at).expect("the frame is posed");
             (
                 doc.into_owned(),
                 motion.expect("the scene's motion compiles"),
@@ -843,7 +855,10 @@ mod tests {
             let play = hub
                 .cost_play(&lidded, &track, 0, 10 * STEP)
                 .expect("the entry nothing reads is left out");
-            [9 * STEP, 10 * STEP].map(|at| hub.frame_of(&play, at).0["items"]["ball"].clone())
+            [9 * STEP, 10 * STEP].map(|at| {
+                let (doc, _) = hub.frame_of(&play, at).expect("the frame is posed");
+                doc["items"]["ball"].clone()
+            })
         });
         std::fs::remove_dir_all(&root).ok();
         assert_eq!(before["visible"], true, "before the entry: {before}");
