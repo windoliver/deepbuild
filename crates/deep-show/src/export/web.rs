@@ -48,6 +48,7 @@ const ELEMENT: &str = concat!(
     include_str!("../../../deep-player/web/gate.js"),
     include_str!("../../../deep-player/web/bundle.js"),
     include_str!("../../../deep-player/web/host.js"),
+    include_str!("../../../deep-player/web/relay.js"),
     include_str!("../../../deep-player/web/element.js")
 );
 const ADDS_FILE: &str =
@@ -471,7 +472,7 @@ fn index_html(
     .to_string();
     // #549: a piece whose net item declares a relay may reach that one host, and no other.
     let relay = relay
-        .map(|host| format!(" wss://{host}"))
+        .map(|host| format!(" https://{host} wss://{host}"))
         .unwrap_or_default();
     // #1042: and each public source it declares, by its origin.
     let mut origins: Vec<String> = (sources.iter())
