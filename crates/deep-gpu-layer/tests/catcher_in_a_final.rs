@@ -47,6 +47,10 @@ fn film(catches: &str, sky_shown: bool, ball: bool) -> Value {
 }
 
 fn finals(test: &str, films: &[(Value, Value)]) -> Vec<Picture> {
+    answered(test, films).1
+}
+
+fn answered(test: &str, films: &[(Value, Value)]) -> (Value, Vec<Picture>) {
     let dir = std::env::temp_dir().join(format!("deep-2774-{test}-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("the test's folder");
     let calls: Vec<Value> = (films.iter().enumerate())
@@ -54,7 +58,7 @@ fn finals(test: &str, films: &[(Value, Value)]) -> Vec<Picture> {
             let doc = dir.join(format!("doc-{k}.json"));
             std::fs::write(&doc, film.to_string()).expect("the document is written");
             json!({"call": "view3d", "class": "export", "doc": doc, "size": [SIDE, SIDE], "fps": 30, "from": 0, "frames": 1,
-                   "look": {"roles": {"ground": "#d9dde3"}}, "capture": "every", "targets": ["linear"], "receipt": true,
+                   "look": {"roles": {"ground": "#d9dde3"}}, "capture": "every", "targets": ["linear"], "receipt": true, "volumes": true,
                    "export": {"frames": "path_traced", "path": path, "match": {"iou": 0, "exposure": 100}}})
         })
         .collect();
@@ -80,7 +84,7 @@ fn finals(test: &str, films: &[(Value, Value)]) -> Vec<Picture> {
         })
         .collect();
     std::fs::remove_dir_all(&dir).expect("the test's folder is removed");
-    pictures
+    (answer, pictures)
 }
 
 fn raw(samples: u32) -> Value {
@@ -165,4 +169,28 @@ fn a_cleaned_shadow_keeps_its_share_beside_the_item_that_throws_it() {
         most.1,
         most.2
     );
+}
+
+#[test]
+fn a_catcher_in_a_fog_is_counted_as_the_live_frame_counts_it() {
+    let in_a_fog = |roofed: bool| {
+        let mut film = film("shadow", false, true);
+        film["items"]["fog"] = json!({"id": "fog", "name": "fog", "layer": "main", "order": "b0", "kind": "volume@1",
+            "params": {"kind": "fog", "shape": "box", "size": [6, 3, 6], "edge": 0, "density": 1,
+                       "medium": {"sigma_a": [0.3, 0.3, 0.3], "sigma_s": [0.1, 0.1, 0.1]}},
+            "at": {"pos": [0, 1.5, 0]}});
+        if roofed {
+            film["items"]["roof"] = json!({"id": "roof", "name": "roof", "layer": "main", "order": "b1", "kind": "mark.box@1",
+                "params": {"size": [30, 0.1, 30]}, "at": {"pos": [0, 6, 0]}, "material": "red"});
+        }
+        film
+    };
+    let films = [(in_a_fog(false), raw(64)), (in_a_fog(true), raw(64))];
+    let (answer, _) = answered("fog", &films);
+    for (k, name) in ["in the sun", "under a roof"].into_iter().enumerate() {
+        let row = &answer["replies"][k]["receipt"]["final"]["match"][0];
+        let gap = (row["ev_as_live"].as_f64())
+            .unwrap_or_else(|| panic!("a catcher in a fog {name} is matched as live: {answer}"));
+        assert!(gap.abs() < 0.15, "{name}: {gap:.3} EV off live, {row}");
+    }
 }

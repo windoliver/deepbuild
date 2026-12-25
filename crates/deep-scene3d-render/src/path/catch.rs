@@ -4,8 +4,9 @@ use deep_canvas::color::srgb_encode;
 use deep_canvas_scene3d::scene::Solid;
 use deep_gpu::device::Device;
 
+use super::placed::Placed;
 use super::tiles::Cell;
-use super::{read_back, Inst, Mat, Placed, Traced, I_LEFT_OUT};
+use super::{read_back, Inst, Mat, Traced, I_LEFT_OUT};
 
 pub(super) const BYTES: u64 = 32;
 

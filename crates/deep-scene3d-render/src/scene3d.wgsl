@@ -2257,7 +2257,7 @@ fn shade(in0: MeshOut, front: bool, local_n: vec3<f32>, g: array<vec4<f32>, 2>, 
         }
         let d = direct(in, facing, s, m.spread, curved);
         if (in.flags & CATCH) != 0u {
-            return targets(vec4<f32>(0.0, 0.0, 0.0, caught_share(in, facing, s, d) * alpha * in.base.w), in.pick);
+            return targets(caught_shadow(in, caught_share(in, facing, s, d) * alpha * in.base.w), in.pick);
         }
         if (keyed || frame.up.w > 0.5) && lights.count.x == 0u && lights.fill.x < 0.5 && frame.sky_top.w <= 0.0 && env.k.x <= 0.0 && !HAS_LIGHT && !HAS_AMBIENT {
             let key = 0.45 * occlusion(in.pos.xy, in.world, normalize(in.normal), s.base) + 0.55 * max(dot(facing, frame.light.xyz), 0.0);

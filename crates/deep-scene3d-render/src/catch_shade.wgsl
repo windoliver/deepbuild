@@ -67,3 +67,7 @@ fn caught_share(in: MeshOut, n: vec3<f32>, s: Surface, d: Direct) -> f32 {
     }
     return (d.removed * d.open + ambient * covered) / open;
 }
+
+fn caught_shadow(in: MeshOut, share: f32) -> vec4<f32> {
+    return vec4<f32>(fogged(vec3<f32>(0.0), in.world) * share, share);
+}

@@ -53,7 +53,9 @@ fn reaching(at: Receiver, wi: vec3<f32>, light: vec3<f32>, dist: f32, mask: u32)
     let o = spawn(at.p, at.ng, wi);
     var seen = light * lit(o, wi, dist * 0.9999, mask, 0u, at.sample, at.arrived, TINTS, false).through;
     if USES_MEDIA {
-        seen *= fog_transmittance(o, wi, min(dist, 1e30), mix32(at.seed, bitcast<u32>(wi.x)));
+        if !as_live() {
+            seen *= fog_transmittance(o, wi, min(dist, 1e30), mix32(at.seed, bitcast<u32>(wi.x)));
+        }
     }
     return vec2<f32>(open, luminance(seen));
 }
@@ -97,7 +99,7 @@ fn catch_shadow(px: vec2<u32>, pseed: u32, sample: u32, pixel: u32, seen: PathOu
     let seed = mix32(pseed, sample);
     if USES_MEDIA {
         let back = before_near(ray);
-        if fog_collide(ray.o - ray.d * back, ray.d, h.t + back, mix32(mix32(seed, 0u), 0x766f6cu), fogs_met(0u)).found {
+        if fog_collide(ray.o - ray.d * back, ray.d, h.t + back, mix32(mix32(seed, 0u), 0x766f6cu), fogs_met(0u, 0u)).found {
             return;
         }
     }
