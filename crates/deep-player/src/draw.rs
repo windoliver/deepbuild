@@ -509,10 +509,6 @@ mod lesson_tests {
 
     #[test]
     fn a_piece_that_ends_with_its_clip_holds_the_picture_of_its_last_flick() {
-        let sealed = Box::leak(Box::new(crate::seal::sealed().expect("sealed set")));
-        let bundled: Vec<_> = deep_text::FACES.iter().map(|f| f.file).collect();
-        let clean = deep_canvas_marks::look::shipped("clean").expect("clean look");
-        let look = deep_canvas_marks::look::resolve(&clean, &bundled).expect("resolved look");
         let doc = json!({
             "format":1, "profile":"scene", "size":[160,120], "camera":"cam",
             "transport":{"span":"1s","frame_rate":[60,1]},
@@ -528,21 +524,88 @@ mod lesson_tests {
                     "k0":{"t":"0s","value":-2,"interp":"linear"},"k1":{"t":"1s","value":2,"interp":"linear"}}}}}},
             "placements":{"p":{"clip":"slide","slots":{"target":"card"},"start":"0s"}}
         });
-        let mut played = Played::new(sealed, &doc, &[], &|_| None, look).expect("played");
+        let mut played = board(&doc, &[]);
         let mut draw = Draw::new(Arc::new(deep_images::Store::memory()));
         let mut frame = |t| {
             played.frame(t);
-            let Frame::Scene(_, _, _, pixels) = draw.frame(&played, [160, 120], &Maps::new(), None)
+            let Frame::Scene(scene, _, _, _) = draw.frame(&played, [160, 120], &Maps::new(), None)
             else {
                 panic!("expected a 3D scene");
             };
-            pixels.to_vec()
+            scene.layers.clone()
         };
         let start = frame(0);
         let last = frame(crate::play::FLICKS - 1);
         let end = frame(crate::play::FLICKS);
-        assert_ne!(start, last, "the clip slides the box");
+        assert!(start != last, "the clip slides the box");
         assert!(end == last, "at the span the box is back at its own place");
+    }
+
+    fn board(doc: &serde_json::Value, track: &[serde_json::Value]) -> Played {
+        let sealed = Box::leak(Box::new(crate::seal::sealed().expect("sealed set")));
+        let bundled: Vec<_> = deep_text::FACES.iter().map(|f| f.file).collect();
+        let clean = deep_canvas_marks::look::shipped("clean").expect("clean look");
+        let look = deep_canvas_marks::look::resolve(&clean, &bundled).expect("resolved look");
+        Played::new(sealed, doc, track, &|_| None, look).expect("played")
+    }
+
+    fn pixels(draw: &mut Draw, played: &Played) -> Vec<u8> {
+        let Frame::Pixels(pixels) = draw.frame(played, [160, 90], &Maps::new(), None) else {
+            panic!("expected a 2D frame");
+        };
+        pixels
+    }
+
+    #[test]
+    fn a_slider_moved_after_a_piece_ended_moves_what_it_drives() {
+        let doc = json!({
+            "format":1, "profile":"board", "title":"Throttle",
+            "description":"A box a slider moves.", "size":[160,90],
+            "transport":{"span":"1s","frame_rate":[60,1]},
+            "controls":{"throttle":{"kind":"slider","class":"document","label":"Throttle",
+                "role":"slider","range":[0,1],"default":0}},
+            "items":{"box":{"id":"box","kind":"rect@1","name":"Box","order":"a1","at":{"pos":[0,0,0]},
+                "params":{"box":[0,0,8,8],"radius":0,"paint":{"fill":{"role":"ink"}}}}},
+            "drivers":{"x":{"target":"items/box/at/pos/0","expr":"40 * s",
+                "vars":{"s":"controls/throttle/value"}}}
+        });
+        let mut played = board(&doc, &[]);
+        let mut draw = Draw::new(Arc::new(deep_images::Store::memory()));
+        played.frame(crate::play::FLICKS);
+        let ended = pixels(&mut draw, &played);
+        let sealed = played.sealed;
+        played
+            .enter(sealed, "throttle", json!(1), &|_| None)
+            .expect("the slider moves");
+        let moved = pixels(&mut draw, &played);
+        assert!(moved != ended, "the box stays where it was");
+    }
+
+    #[test]
+    fn a_reading_that_came_at_the_span_shows_there_and_not_a_flick_before() {
+        const READING: &str = "reading:01JB6220R00000000000000001";
+        let doc = json!({
+            "format":1, "profile":"board", "title":"Gauge",
+            "description":"A number that follows a source.", "size":[160,90],
+            "transport":{"span":"1s","frame_rate":[60,1]},
+            "items":{"n":{"id":"n","kind":"text@1","name":"N","order":"a1","at":{"pos":[16,16,0]},
+                "params":{"text":"","font":"body","size":13,"box":{"w":100,"h":20}}}},
+            "bound_values":{"v":{"target":"items/n/params/text","source":READING}}
+        });
+        let at_the_span = json!({"t":crate::play::FLICKS,"seq":0,"reading":READING,"value":20,
+            "as_of":2_000_000,"writer":"you","player":1});
+        let mut played = board(&doc, &[at_the_span]);
+        played.set_recorded([(READING.into(), json!({"value":10,"as_of":1000}))].into());
+        let mut draw = Draw::new(Arc::new(deep_images::Store::memory()));
+        let mut frame = |t| {
+            played.frame(t);
+            pixels(&mut draw, &played)
+        };
+        let before = frame(crate::play::FLICKS - 1);
+        let ended = frame(crate::play::FLICKS);
+        let back = frame(crate::play::FLICKS - 1);
+        assert!(ended != before, "the span still shows the recorded number");
+        assert!(back == before, "the number stays after a seek back");
     }
 
     #[test]

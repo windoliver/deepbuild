@@ -779,7 +779,7 @@ impl Player {
         Value::Array(out).to_string()
     }
 
-    /// What the player holds at its shown time, as JSON; it writes nothing and changes no state.
+    /// What the player holds at the time asked for, as JSON; it writes nothing and changes no state.
     pub fn probe(&mut self) -> String {
         self.viewing();
         let mut out = self.played.as_ref().map(Played::probe).unwrap_or_default();
