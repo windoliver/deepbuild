@@ -196,9 +196,7 @@ pub(crate) fn refusals(doc: &Value, id: &str, camera: &Value) -> Vec<Raised> {
         return vec![raised(Unfit {
             field: "lens/mapping",
             actual: Some(mapping.clone()),
-            what: format!(
-                "{held} is held by this camera, and a held item draws through a flat lens"
-            ),
+            what: format!("the camera holds {held}, which draws through a flat lens of its own, and lens.mapping is {}", optics.mapping.name()),
         })];
     }
     let size = (doc.get("size").and_then(Value::as_array))
