@@ -1,0 +1,9 @@
+{
+  "#5989.09de767d": ["wing_rises_past_stall"],
+  "#5989.e6f5e8ed": ["wing_drag_zero_only"],
+  "#5989.31e2dc93": ["wing_ignores_deflect"],
+  "#5989.20979f86": ["wing_ignores_body_velocity"],
+  "#5989.71d4c987": ["flight_skips_controller"],
+  "#5989.3b06f24c": [],
+  "#5989.5116394f": []
+}
