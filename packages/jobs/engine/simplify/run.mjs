@@ -96,7 +96,7 @@ async function simplify(params, bytes) {
   }));
   const receipt = { triangles_in: triangles, levels: levels.map((l, i) => ({ triangles: l.triangles, vertices: lods[i].reduce((n, q) => n + q.attributes.POSITION.count, 0), error: l.error })) };
   const nodes = lods.map((_, i) => ({ name: `lod${i + 1}`, mesh: i }));
-  return { lods: writeMeshes(nodes, lods, glb.json.materials ? { materials: glb.json.materials } : {}, glb), receipt: Buffer.from(`${JSON.stringify(receipt)}\n`) };
+  return { lods: writeMeshes(nodes, lods, glb.json.materials ? { materials: glb.json.materials } : {}, glb), receipt: Buffer.from(`${JSON.stringify(receipt)}\n`), collapses: Buffer.from('{"levels":null}\n') };
 }
 
 const chunks = [];
