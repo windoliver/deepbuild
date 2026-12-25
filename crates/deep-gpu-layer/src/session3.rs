@@ -634,9 +634,11 @@ pub(crate) fn moving(app: &mut App, moving: bool) -> Result<(), Value> {
     app.worker
         .run(move |state| -> Result<(), String> {
             let s = state.scene3d.as_mut().ok_or("no session")?;
-            s.last = None;
-            let device = s.view.device().clone();
-            lock(&s.shared).setup(&device, move |renderer, _| renderer.rays.moving = moving);
+            let mut shared = lock(&s.shared);
+            if moving != (shared.renderer.as_ref()).is_some_and(|r| r.rays.moving) {
+                s.last = None;
+                shared.setup(s.view.device(), move |r, _| r.rays.moving = moving);
+            }
             Ok(())
         })
         .map_err(|e| refused("no_session", e))

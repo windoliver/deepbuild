@@ -264,7 +264,6 @@ pub(crate) fn play(
     let mut worlds = view3d_args::worlds(&args.doc)?;
     let mut settle: Vec<Part> = Vec::new();
     let mut settled_on: Option<Scene> = None;
-    let mut was_moving: Option<bool> = None;
     // #173: frame history while the live view moves, your hand's turn, and each frame's
     // 128-bit pixel hash where the determinism check reads it.
     let mut hist = match args.export || noop {
@@ -785,16 +784,14 @@ pub(crate) fn play(
             // adds samples frame by frame until it holds the export's; frame history turns settle
             // on, and while the view moves draws through its window instead (#173).
             let settling_view = !args.export && (looks.settle || hist.is_some()) && !noop;
-            let planned = match hist.as_mut() {
-                Some(h) => {
-                    let mut still = |tk: i64, step: i64| -> Result<bool, Refusal> {
-                        let before = at_time((tk - step, tk - step), &mut labels)?;
-                        Ok(blur::draws_same(&before, &at_time((tk, tk), &mut labels)?))
-                    };
-                    Some(h.plan(t, reach, azimuth, &mut still)?)
-                }
-                None => None,
-            };
+            let mut planned = None;
+            if let Some(h) = hist.as_mut() {
+                let mut still = |tk: i64, step: i64| -> Result<bool, Refusal> {
+                    let before = at_time((tk - step, tk - step), &mut labels)?;
+                    Ok(blur::draws_same(&before, &at_time((tk, tk), &mut labels)?))
+                };
+                planned = Some(h.plan(t, reach, azimuth, &mut still)?);
+            }
             let windowed = planned
                 .as_ref()
                 .is_some_and(|(_, p)| !matches!(p, deep_canvas_scene3d::history::Plan::Plain));
@@ -816,11 +813,7 @@ pub(crate) fn play(
             {
                 settle.clear();
             }
-            let is_moving = !args.export && !at_rest;
-            if was_moving != Some(is_moving) {
-                session3::moving(app, is_moving)?;
-                was_moving = Some(is_moving);
-            }
+            session3::moving(app, !args.export && !at_rest)?;
             let pixel = if finals.is_some() {
                 1
             } else if args.export {

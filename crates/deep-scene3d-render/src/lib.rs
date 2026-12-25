@@ -3106,8 +3106,7 @@ impl Renderer {
             self.ensure_rows(device, scene);
         }
         self.see_held(scene);
-        // Each solid's rank by ID across the frame: coplanar opaque ties go to the first (#421),
-        // ranked from where the solids stand this frame, so seeking equals playing (#149, #450).
+        // Each solid's rank by ID across the frame: coplanar opaque ties go to the first (#421).
         if !self.planted.ties_by_submission {
             self.ties.rank(&scene.layers, None);
         }
