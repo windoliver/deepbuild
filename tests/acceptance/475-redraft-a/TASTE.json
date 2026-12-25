@@ -3,19 +3,19 @@
   "criterion": "#475.796c19c5",
   "verdict": "looks_right",
   "who": "Claude (claude-opus-5-6), the owner's delegated taste call (AGENTS.md, Delivery: a taste criterion is delegated; the owner overrules by reopening #475)",
-  "when": "2026-12-23T23:01:32Z",
+  "when": "2026-12-25T01:48:43Z",
   "screenshots": {
     "rect-penumbra.png": "b6c4d9b9eb62680edc97cc4e6d73031195f128c3b47cfad76683ce9082b7eb05",
     "ao-foot.png": "df31bcad78bba425b223862d9daed96f9e4535060bbd875913e144159051794f",
-    "arm-shadow.png": "5b5d3385ee70848df5ccd21ec8cd6e0c52f8837e7f4a3987fbe2dcb9b27371ba",
+    "arm-shadow.png": "75893b335ab9d21a69a6654c6a8b06b14683ffbe18401021b8804fe7a2bc7928",
     "discard-stripes.png": "8fcf024099b483f097f81f8b052df32b5f14d0796a83cca11d0e0061b58c68ec",
-    "arm-raise.apng": "97acd6ccab068725197f68fd250f344b60f5eb6f1352970ae046aa8ddf8d4f4b"
+    "arm-raise.apng": "7e9682bca643d73045cbe7c8926d52bd2cfeef15b57d928619d8b53e8445e05b"
   },
   "seen": {
     "rect-penumbra.png": "the black block's shadow on the floor has a soft edge about 0.05 m wide all round, as a 0.3 m panel 2 m up gives, and the floor brightens toward the point under the panel",
     "ao-foot.png": "the floor darkens smoothly toward the cube's foot on every side and the cube's sides darken toward the floor, with no banding or speckle",
-    "arm-shadow.png": "under a high sun the raised arm casts a thin bar on the floor beside the feet, starting at the body and ending under the hand, and the torso shades the tops of the legs",
+    "arm-shadow.png": "under a high sun the raised arm casts a thin bar on the floor beside the feet, starting at the body and ending under the hand, and the torso shades the tops of the legs; called again for PR #6299: 322 pixels differ from the picture judged on 2026-12-23, none by more than 7 of 255, at the rims of the tubes, and nothing differs to the eye; a viewer without captions called the stepped lower edge of the torso's shadow and the hand's end, half white and half grey, small flaws, and both are in the judged picture",
     "discard-stripes.png": "four black stripes of equal width with lit gaps of the same width between them, the plate's kept strips under a sun straight down; enlarged, the left and right edges are two pixels wide and the top and bottom ones four, as in the picture judged on 2026-12-19",
-    "arm-raise.apng": "over 20 frames at 20 fps the arm swings smoothly from the side to above level, and its shadow swings out from the feet with it, with no flicker between frames"
+    "arm-raise.apng": "over 20 frames at 20 fps the arm swings smoothly from the side to above level, and its shadow swings out from the feet with it, with no flicker between frames; called again for PR #6299: all 20 frames differ from the recording judged on 2026-12-23, at most 57 pixels of one by more than 4 of 255 and none by more than 16, and nothing differs to the eye; the same viewer saw the hand's end turn from dark to half white between two frames, as it does in the judged one"
   }
 }
