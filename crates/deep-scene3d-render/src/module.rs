@@ -604,7 +604,7 @@ impl Module3 {
             Pass {
                 name: crate::path::PASS.into(),
                 place: "geometry",
-                order: 0,
+                order: 7,
                 reads: vec!["depth"],
                 writes: vec!["linear"],
                 keeps: Vec::new(),

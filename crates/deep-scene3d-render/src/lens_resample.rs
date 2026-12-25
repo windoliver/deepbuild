@@ -502,7 +502,10 @@ impl Renderer {
         if self.planted.lens == Planted::BloomsFlatView {
             if let Some(post) = post.take() {
                 let (glow, glowing) = self.post_jobs(device, post, true);
-                jobs.extend(glow);
+                jobs.extend(
+                    glow.into_iter()
+                        .map(|(_, job)| (LENS_RESAMPLE_PASS.into(), job)),
+                );
                 if let Some(wide) = glowing {
                     resample = self.resample_of(device, resample, &wide);
                 }
