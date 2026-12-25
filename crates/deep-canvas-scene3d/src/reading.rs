@@ -5,6 +5,7 @@ use serde_json::{json, Map, Value};
 
 use crate::inset::Picture;
 use crate::light::Texels;
+use crate::look::Look3;
 use crate::pointer;
 use crate::scene::{Affine3, Scene, Solid};
 
@@ -313,7 +314,7 @@ impl Open {
         })
     }
 
-    fn picture(&self, k: f64) -> Picture {
+    fn picture(&self, k: f64, look: &Look3) -> Picture {
         let [_, _, w, h] = self.card;
         let plate = json!({"id": "plate", "kind": "rect@1", "name": "Plate", "layer": "inset", "order": "a0",
             "params": {"box": [0.5, 0.5, w - 1.0, h - 1.0],
@@ -331,7 +332,7 @@ impl Open {
             "layers": {"inset": {"writer": "inset", "title": "Inset", "order": "a0"}}, "items": items});
         let mut hash = deep_canvas::schedule::Hasher::new("scene3d.reading");
         hash.text(&document.to_string());
-        hash.text(&format!("{size:?}"));
+        hash.text(&format!("{size:?}")).key(&look.digest);
         let hex: String = hash.finish().0[..8]
             .iter()
             .map(|b| format!("{b:02x}"))
@@ -344,9 +345,9 @@ impl Open {
         }
     }
 
-    pub fn staged(&self, doc: &Value, scene: &mut Scene) -> Lens {
+    pub fn staged(&self, doc: &Value, look: &Look3, scene: &mut Scene) -> Lens {
         let k = scale_of(doc, scene);
-        let picture = self.picture(k);
+        let picture = self.picture(k, look);
         let key = picture.key.clone();
         scene.pictures.push(picture);
         Lens {

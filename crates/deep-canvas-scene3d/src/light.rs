@@ -18,7 +18,9 @@ mod chains;
 use chains::{cover_uses, map_use, operator_use};
 pub use chains::{lobe_texels, Chain, MapUse, MapUses};
 mod shadowing;
-pub use shadowing::{shadowed, Contact, Rays, Shadowed, Shadowing, Soft, MOST_POINTS, MOST_SPOTS};
+pub use shadowing::{
+    in_view, shadowed, Contact, Rays, Shadowed, Shadowing, Soft, MOST_POINTS, MOST_SPOTS,
+};
 mod blackbody;
 mod frustum;
 pub use blackbody::temperature;
@@ -299,7 +301,7 @@ pub const DECODED_CAP: u64 = 64 << 20;
 /// is `operator`, linear data.
 pub fn map_uses(scene: &crate::scene::Scene) -> MapUses {
     let mut out = MapUses::new();
-    for s in scene.layers.iter().flat_map(|l| &l.solids) {
+    for s in scene.every_solid() {
         let inputs =
             s.op.as_ref()
                 .and_then(|o| o.item["params"]["inputs"].as_object());
@@ -317,8 +319,7 @@ pub fn map_uses(scene: &crate::scene::Scene) -> MapUses {
     }
     // An image mark's picture (#1992), color as a base color map is.
     for i in scene
-        .layers
-        .iter()
+        .every_layer()
         .flat_map(|l| &l.images)
         .filter(|i| !i.asset.is_empty())
     {

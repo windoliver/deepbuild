@@ -1,9 +1,10 @@
 use std::collections::BTreeMap;
 
-use deep_canvas_scene3d::scene::{Scene, Shape};
+use deep_canvas_scene3d::scene::{Camera, Scene, Shape};
 use deep_gpu::degradations::Pipelined as _;
 use deep_gpu::device::Device;
 
+use crate::held_items::Seen;
 use crate::planted::Planted;
 use crate::records::SegmentRecord;
 use crate::set::Set;
@@ -226,15 +227,18 @@ impl Cover {
 }
 
 impl Outlines {
-    pub(super) fn trace(&mut self, scene: &Scene, planted: Planted) {
-        let cam = &scene.camera;
+    pub(super) fn trace(&mut self, scene: &Scene, held: &[Seen], planted: Planted) {
+        let own = scene.layers.iter().map(|l| (&scene.camera, l, false));
+        let held = held.iter().map(|s| (&s.camera, &s.layer, true));
+        let drawn = own.chain(held);
+        let solids = drawn.flat_map(|(cam, l, held)| l.solids.iter().map(move |s| (cam, s, held)));
         let mut slot = 0;
         let mut grid = Cover::default();
-        for s in scene.layers.iter().flat_map(|l| &l.solids) {
+        for (cam, s, held) in solids {
             let Some(stroke) = s.stroke.filter(|_| cam.draws(&s.id)) else {
                 continue;
             };
-            let untested = stroke.exact && planted.status_without_depth;
+            let untested = held || stroke.exact && planted.status_without_depth;
             let exact = stroke.exact && !planted.status_before_tone_map;
             let flags =
                 OUTLINED | if exact { EXACT } else { 0 } | if untested { UNTESTED } else { 0 };
@@ -257,7 +261,11 @@ impl Outlines {
                 }
                 None => silhouette(&s.model, cam),
             };
-            for [a, b] in edges {
+            for ends in edges {
+                let [a, b] = match held {
+                    true => ends.map(|p| over(&scene.camera, cam, p)),
+                    false => ends,
+                };
                 let record = SegmentRecord {
                     a: v4(a, stroke.width),
                     b: v4(b, stroke.width),
@@ -272,6 +280,18 @@ impl Outlines {
         }
         self.contours.truncate(slot);
     }
+}
+
+fn over(camera: &Camera, held: &Camera, p: [f64; 3]) -> [f64; 3] {
+    let from = [0, 1, 2].map(|k| p[k] - camera.eye[k]);
+    let along = |a: [f64; 3]| from[0] * a[0] + from[1] * a[1] + from[2] * a[2];
+    let wider = held.scale / camera.scale;
+    let ahead = along(camera.forward);
+    let clear = (2.0 * camera.near / held.near).max(1.0);
+    [0, 1, 2].map(|k| {
+        let aside = from[k] - camera.forward[k] * ahead;
+        camera.eye[k] + (camera.forward[k] * ahead + aside * wider) * clear
+    })
 }
 
 type PlacedShape = (Shape, [[u64; 4]; 3]);
@@ -419,7 +439,7 @@ impl Renderer {
         let o = &mut self.outlines;
         o.strokes.begin();
         o.statuses.begin();
-        o.trace(scene, self.planted);
+        o.trace(scene, &self.in_hand.seen, self.planted);
         let (mut next, mut written) = (self.next_generation, 0);
         o.strokes.finish(device, &mut next, &mut written);
         o.statuses.finish(device, &mut next, &mut written);
