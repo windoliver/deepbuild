@@ -18,7 +18,6 @@ use std::path::{Path, PathBuf};
 use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
 use deep_logic::play::{piece_of, play_bound, Bound, Plants};
 use deep_logic::world::World;
-use deep_physics_rapier::source::sourced;
 use image::{GrayImage, ImageFormat, Luma};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -267,8 +266,8 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail
     };
     let call = &shaped_sticks(call, piece, plant)?;
     let document = call.get("document").filter(|d| !d.is_null());
-    let document = document.map(|d| sourced(d, &stored));
-    let document = document.as_deref();
+    let sourced = document.map(|d| deep_physics_rapier::source::sourced(d, &stored));
+    let document = sourced.as_deref();
     let vehicle = call.pointer("/play/vehicle").filter(|v| !v.is_null());
     let ride = call.pointer("/play/space/ride").filter(|v| !v.is_null());
     let seatless = plant == Some(Plant::RideGateSkipsSeat);

@@ -2,15 +2,13 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use deep_canvas_physics::backend::{Backend, Input, Targets};
 use deep_canvas_physics::caps::RAPIER3D;
-use deep_canvas_physics::check::check;
 use deep_canvas_physics::doc::{number_fields, resolved, Character, World};
 use deep_canvas_physics::reading::yaw;
-use deep_canvas_physics::roles::TABLE;
 use deep_logic::driver::{Course, Worlds};
 use deep_logic::pilot::Path;
 use deep_logic::walker::Rides;
 use deep_logic::world::Given;
-use deep_physics_rapier::{bound, Rapier};
+use deep_physics_rapier::Rapier;
 use deep_play::beside::Beside;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -128,8 +126,9 @@ fn not_vehicle(form: &Value, w: &Value) -> Value {
 }
 
 fn checked(document: &Value, w: &Value) -> Result<World, Value> {
-    bound::expand(Some(document), w)
-        .and_then(|w| check(&w, &RAPIER3D, &TABLE))
+    let table = &deep_canvas_physics::roles::TABLE;
+    deep_physics_rapier::bound::expand(Some(document), w)
+        .and_then(|w| deep_canvas_physics::check::check(&w, &RAPIER3D, table))
         .map_err(|r| refused(format!("the vehicle form's world is refused: {r:?}")))
 }
 
