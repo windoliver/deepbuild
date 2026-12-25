@@ -3,7 +3,7 @@
   "criterion": "#1373.fccf350b",
   "verdict": "looks_right",
   "who": "the owner's delegation, judged by the implementing agent: AGENTS.md delegates a taste criterion, and the owner typed in the #1373 session (d01412ed) on 2026-12-25 'keep going until merge it and close this issue', then '你做这这些。' in answer to a list that named this taste call",
-  "when": "2026-12-25T13:30:00Z",
+  "when": "2026-12-25T13:24:30Z",
   "screenshots": {
     "measure-plate.png": "11eba33ecd9dfea287ffb6d089000ad60803c6e4f37b4a39c24f8b3f61613a41",
     "hover-cone.png": "7a12e375d12add4c3a49b5429023e391db27a6eeb53205dee487a47c87b4730a"
