@@ -77,6 +77,35 @@ export function microfacetReflection(roughness: number, viewDegrees: number): Cl
   };
 }
 
+export function roughRefraction(roughness: number, viewDegrees: number, ior: number): ClosedForm {
+  const alpha = alphaOf(roughness); const vx = Math.sin(radians(viewDegrees)); const vz = Math.cos(radians(viewDegrees));
+  const seen = 2 / (1 + Math.sqrt(1 + ((alpha * vx) / vz) ** 2));
+  return {
+    name: `a rough refraction at roughness ${roughness}, view ${viewDegrees}°, a step at cos θ ${(-vz / ior).toPrecision(4)}`, masses: [], total: 1, light: 0.8,
+    at: ([x, y, z]) => {
+      const [hx, hy, hz] = [-(vx + ior * x), -ior * y, -(vz + ior * z)]; const long = Math.hypot(hx, hy, hz);
+      const nh = hz / long; const vh = (vx * hx + vz * hz) / long; const lh = -(x * hx + y * hy + z * hz) / long;
+      if (nh <= 0 || vh <= 0 || lh <= 0) return [0, 0];
+      const visible = (seen * vh * alpha * alpha) / (vz * Math.PI * (nh * nh * (alpha * alpha - 1) + 1) ** 2);
+      const pdf = (visible * ior * ior * lh) / (vh - ior * lh) ** 2;
+      return [pdf, 0.8 * pdf];
+    },
+  };
+}
+
+export function tiltedHemisphere(tiltDegrees: number): ClosedForm {
+  const sine = Math.sin(radians(tiltDegrees)); const cosine = Math.cos(radians(tiltDegrees));
+  const turnAt = (z: number): number => (Math.abs(z) === 1 ? (z < 0 ? 0 : Math.PI) : Math.acos(Math.min(1, Math.max(-1, (-cosine * z) / (sine * Math.sqrt(1 - z * z))))));
+  const masses = Array.from({ length: COS_CELLS * PHI_CELLS }, (_, cell) => {
+    const i = Math.floor(cell / PHI_CELLS); const j = Math.min(cell % PHI_CELLS, PHI_CELLS - 1 - (cell % PHI_CELLS));
+    const [low, high] = [cosEdge(i), cosEdge(i + 1)]; const [from, to] = [(j * RIM) / PHI_CELLS, ((j + 1) * RIM) / PHI_CELLS];
+    const within = (phi: number): number => Math.min(to, Math.max(from, phi)); const [whole, none] = [within(turnAt(low)), within(turnAt(high))];
+    const partly = high * (none - whole) + Math.asin(sine * Math.sin(none)) - Math.asin(sine * Math.sin(whole));
+    return { name: `cell ${cell}`, mass: ((high - low) * (whole - from) + partly) / RIM, cells: [cell, cell + 1] as [number, number] };
+  });
+  return { name: `a hemisphere tilted ${tiltDegrees}°, a step along its rim`, masses, total: 1, light: 0.5, at: ([x, , z]) => (sine * x + cosine * z > 0 ? [1 / RIM, 0.5 / RIM] : [0, 0]) };
+}
+
 export function throughF32(form: ClosedForm, directions: Float32Array): Float32Array {
   const out = new Float32Array((directions.length / 3) * 2);
   for (let k = 0; k * 3 < directions.length; k++) {

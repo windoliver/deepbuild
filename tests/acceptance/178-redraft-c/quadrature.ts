@@ -5,142 +5,229 @@ export const DRAWS = 1_000_000;
 export const cosEdge = (i: number): number => (2 * i) / COS_CELLS - 1;
 
 const NODES = [-0.96049126870802028342, -0.77459666924148337704, -0.43424374934680255800, 0, 0.43424374934680255800, 0.77459666924148337704, 0.96049126870802028342];
-const FINE = [0.10465622602646726519, 0.26848808986833344073, 0.40139741477596222291, 0.45091653865847414235, 0.40139741477596222291, 0.26848808986833344073, 0.10465622602646726519];
-const COARSE = [0, 5 / 9, 0, 8 / 9, 0, 5 / 9, 0];
+const WEIGHTS = [0.10465622602646726519, 0.26848808986833344073, 0.40139741477596222291, 0.45091653865847414235, 0.40139741477596222291, 0.26848808986833344073, 0.10465622602646726519];
 const SIDE = NODES.length;
-export const NODES_PER_BOX = SIDE * SIDE;
-const WIDEST_BOX = 0.04;
+const LAST = SIDE - 1;
+const fifth = (x: number): number => (63 * x ** 5 - 70 * x ** 3 + 15 * x) / 8;
+const sixth = (x: number): number => (231 * x ** 6 - 315 * x ** 4 + 105 * x ** 2 - 5) / 16;
+const FIFTH = NODES.map((x, k) => WEIGHTS[k]! * fifth(x));
+const SIXTH = NODES.map((x, k) => WEIGHTS[k]! * sixth(x));
+const STEP_BOUND = 3;
+const END_GAP = (1 - NODES[LAST]!) / 2;
+const END_SPACING = (NODES[LAST]! - NODES[LAST - 1]!) / 2;
+const WIDEST = 0.05;
 const GOLDEN = (Math.sqrt(5) - 1) / 2;
-const CELL_TOLERANCE = 0.1;
-const AIM = 0.3;
-const MOST_ROUNDS = 8;
-const COARSE_ROUNDS = 4;
-const MOST_BOXES_A_ROUND = 40_000;
 
-interface Box { cell: number; theta: [number, number]; phi: [number, number] }
-interface Measured extends Box { pdf: number; pdfByTheta: number; pdfByPhi: number; light: number; lightByTheta: number; lightByPhi: number }
+const CELL_TOLERANCE = 0.1;
+const TOTAL_TOLERANCE = 5e-5;
+const AIM = 0.3;
+const MOST_ROUNDS = 20;
+const MOST_SPANS_A_ROUND = 300_000;
+const NEGLIGIBLE = 1e-13;
+
+type Pair = [number, number];
+const FIELDS = 17;
+const [RING, FROM, TO, SUM, FIFTH_AT, SIXTH_AT, FIRST_AT, LAST_AT, FIRST_SLOPE, LAST_SLOPE] = [0, 1, 2, 3, 5, 7, 9, 11, 13, 15];
+interface Line { phi: number; spans: Float64Array }
+interface Piece { from: number; to: number; column: number; lines: Line[] }
+interface Unread { line: Line; at: number }
+interface Fault { size: number; grainy: boolean; cell: number; piece: number; line: number; at: number }
 export interface Ask { index: number; directions: Float32Array }
 export type Evaluate = (asks: Ask[]) => Float32Array[];
+export interface Lobe { lightTolerance: number; grain: number }
 export interface Integral { cells: Float64Array; total: number; totalError: number; light: number; lightError: number; converged: boolean; why: string; rounds: number; directions: number }
 
-function pieces([from, to]: [number, number], n: number, stagger = 0): [number, number][] {
-  const at = (k: number): number => (k === n ? to : k === 0 ? from : from + ((to - from) * (k + stagger)) / n);
-  return Array.from({ length: n }, (_, k) => [at(k), at(k + 1)]);
-}
-function split(box: Box, thetaParts: number, phiParts: number, staggerOf = (_: number): number => 0): Box[] {
-  return pieces(box.phi, phiParts).flatMap((phi, k) => pieces(box.theta, thetaParts, staggerOf(k)).map((theta) => ({ cell: box.cell, theta, phi })));
-}
-function firstBoxes(): Box[] {
-  const boxes: Box[] = [];
-  for (let i = 0; i < COS_CELLS; i++) {
-    const theta: [number, number] = [Math.acos(cosEdge(i + 1)), Math.acos(cosEdge(i))];
-    const widestSine = theta[0] < Math.PI / 2 && theta[1] > Math.PI / 2 ? 1 : Math.max(Math.sin(theta[0]), Math.sin(theta[1]));
-    for (let j = 0; j < PHI_CELLS; j++) {
-      const phi: [number, number] = [(2 * Math.PI * j) / PHI_CELLS, (2 * Math.PI * (j + 1)) / PHI_CELLS];
-      const staggerOf = (k: number): number => (((j + k / 8) * GOLDEN) % 1) / 2 - 0.25;
-      boxes.push(...split({ cell: i * PHI_CELLS + j, theta, phi }, Math.ceil((theta[1] - theta[0]) / WIDEST_BOX), Math.ceil(((phi[1] - phi[0]) * widestSine) / WIDEST_BOX), staggerOf));
-    }
+function measure(out: Float64Array, at: number, values: Float64Array): void {
+  const width = out[at + TO]! - out[at + FROM]!;
+  for (let c = 0; c < 2; c++) {
+    let sum = 0; let five = 0; let six = 0;
+    for (let k = 0; k < SIDE; k++) { const v = values[k * 2 + c]!; sum += WEIGHTS[k]! * v; five += FIFTH[k]! * v; six += SIXTH[k]! * v; }
+    out[at + SUM + c] = (sum * width) / 2; out[at + FIFTH_AT + c] = (five * width) / 2; out[at + SIXTH_AT + c] = (six * width) / 2;
+    out[at + FIRST_AT + c] = values[c]!; out[at + LAST_AT + c] = values[LAST * 2 + c]!;
+    out[at + FIRST_SLOPE + c] = (values[2 + c]! - values[c]!) / (END_SPACING * width); out[at + LAST_SLOPE + c] = (values[LAST * 2 + c]! - values[(LAST - 1) * 2 + c]!) / (END_SPACING * width);
   }
-  return boxes;
 }
-function directionsOf(boxes: Box[]): Float32Array {
-  const out = new Float32Array(boxes.length * NODES_PER_BOX * 3);
-  let at = 0;
-  for (const { theta, phi } of boxes) {
-    for (const a of NODES) {
-      const t = (theta[0] + theta[1]) / 2 + (a * (theta[1] - theta[0])) / 2; const sine = Math.sin(t); const cosine = Math.cos(t);
-      for (const b of NODES) {
-        const p = (phi[0] + phi[1]) / 2 + (b * (phi[1] - phi[0])) / 2;
-        out[at++] = sine * Math.cos(p); out[at++] = sine * Math.sin(p); out[at++] = cosine;
-      }
-    }
+const blend = (mix: Pair, from: Float64Array, at: number): number => mix[0] * from[at]! + mix[1] * from[at + 1]!;
+const mass = (mix: Pair, from: Float64Array, at: number): number => Math.abs(mix[0] * from[at]!) + Math.abs(mix[1] * from[at + 1]!);
+const endGap = (from: Float64Array, at: number): number => END_GAP * (from[at + TO]! - from[at + FROM]!);
+const withinError = (mix: Pair, from: Float64Array, at: number): number => STEP_BOUND * Math.hypot(blend(mix, from, at + FIFTH_AT), blend(mix, from, at + SIXTH_AT));
+function hiddenStep(mix: Pair, before: Float64Array, b: number, after: Float64Array, a: number, grain: number): number {
+  const jump = Math.abs(blend(mix, after, a + FIRST_AT) - blend(mix, before, b + LAST_AT));
+  const slope = Math.max(Math.abs(blend(mix, before, b + LAST_SLOPE)), Math.abs(blend(mix, after, a + FIRST_SLOPE)));
+  const smooth = 3 * (endGap(before, b) + endGap(after, a)) * slope;
+  return jump > smooth + grain * Math.max(mass(mix, before, b + LAST_AT), mass(mix, after, a + FIRST_AT)) ? jump : 0;
+}
+
+function lineOf(phi: number, spans: [number, number, number][], unread: Unread[]): Line {
+  const line = { phi, spans: new Float64Array(spans.length * FIELDS) };
+  spans.forEach((span, k) => { line.spans.set(span, k * FIELDS); unread.push({ line, at: k * FIELDS }); });
+  return line;
+}
+function parted(ring: number, from: number, to: number, parts: number, stagger = 0): [number, number, number][] {
+  const edge = (k: number): number => (k === 0 ? from : k === parts ? to : from + ((to - from) * (k + stagger)) / parts);
+  return Array.from({ length: parts }, (_, k) => [ring, edge(k), edge(k + 1)]);
+}
+function firstPieces(unread: Unread[]): Piece[] {
+  const parts = Math.ceil((2 * Math.PI) / PHI_CELLS / WIDEST); let lines = 0;
+  return Array.from({ length: PHI_CELLS * parts }, (_, k) => {
+    const edge = (n: number): number => (2 * Math.PI * n) / (PHI_CELLS * parts); const [from, to] = [edge(k), edge(k + 1)];
+    return {
+      from, to, column: Math.floor(k / parts), lines: NODES.map((x) => {
+        const stagger = ((++lines * GOLDEN) % 1) / 2 - 0.25; const spans: [number, number, number][] = [];
+        for (let ring = COS_CELLS - 1; ring >= 0; ring--) {
+          const [top, bottom] = [Math.acos(cosEdge(ring + 1)), Math.acos(cosEdge(ring))];
+          spans.push(...parted(ring, top, bottom, Math.ceil((bottom - top) / WIDEST), stagger));
+        }
+        return lineOf((from + to) / 2 + (x * (to - from)) / 2, spans, unread);
+      }),
+    };
+  });
+}
+function directionsOf(unread: Unread[]): Float32Array {
+  const out = new Float32Array(unread.length * SIDE * 3); let n = 0;
+  for (const { line, at } of unread) {
+    const middle = (line.spans[at + FROM]! + line.spans[at + TO]!) / 2; const half = (line.spans[at + TO]! - line.spans[at + FROM]!) / 2;
+    const [cosPhi, sinPhi] = [Math.cos(line.phi), Math.sin(line.phi)];
+    for (const x of NODES) { const theta = middle + x * half; const sine = Math.sin(theta); out[n++] = sine * cosPhi; out[n++] = sine * sinPhi; out[n++] = Math.cos(theta); }
   }
   return out;
 }
-function measured(boxes: Box[], values: Float32Array): Measured[] {
-  return boxes.map((box, k) => {
-    const area = ((box.theta[1] - box.theta[0]) * (box.phi[1] - box.phi[0])) / 4;
-    const sum = [0, 0, 0, 0, 0, 0];
-    for (let a = 0; a < SIDE; a++) {
-      const sine = area * Math.sin((box.theta[0] + box.theta[1]) / 2 + (NODES[a]! * (box.theta[1] - box.theta[0])) / 2);
-      for (let c = 0; c < 2; c++) {
-        let fine = 0; let coarse = 0;
-        for (let b = 0; b < SIDE; b++) {
-          const v = values[((k * SIDE + a) * SIDE + b) * 2 + c]!;
-          fine += FINE[b]! * v; coarse += COARSE[b]! * v;
-        }
-        sum[c * 3]! += sine * FINE[a]! * fine; sum[c * 3 + 1]! += sine * COARSE[a]! * fine; sum[c * 3 + 2]! += sine * FINE[a]! * coarse;
+function read(unread: Unread[], values: Float32Array): void {
+  const weighted = new Float64Array(SIDE * 2);
+  unread.forEach(({ line, at }, n) => {
+    const middle = (line.spans[at + FROM]! + line.spans[at + TO]!) / 2; const half = (line.spans[at + TO]! - line.spans[at + FROM]!) / 2;
+    for (let k = 0; k < SIDE; k++) { const sine = Math.sin(middle + NODES[k]! * half); for (let c = 0; c < 2; c++) weighted[k * 2 + c] = values[(n * SIDE + k) * 2 + c]! * sine; }
+    measure(line.spans, at, weighted);
+  });
+}
+function ringsOf(piece: Piece): Float64Array {
+  const sums = new Float64Array(COS_CELLS * SIDE * 2); const rings = new Float64Array(COS_CELLS * FIELDS);
+  piece.lines.forEach(({ spans }, k) => { for (let at = 0; at < spans.length; at += FIELDS) for (let c = 0; c < 2; c++) sums[(spans[at + RING]! * SIDE + k) * 2 + c]! += spans[at + SUM + c]!; });
+  for (let ring = 0; ring < COS_CELLS; ring++) { rings.set([ring, piece.from, piece.to], ring * FIELDS); measure(rings, ring * FIELDS, sums.subarray(ring * SIDE * 2, (ring + 1) * SIDE * 2)); }
+  return rings;
+}
+function faultsOf(pieces: Piece[], rings: Float64Array[], mix: Pair, grain: number): Fault[] {
+  const faults: Fault[] = [];
+  const add = (size: number, whole: number, cell: number, piece: number, line: number, at: number): void => {
+    if (size > NEGLIGIBLE) faults.push({ size, grainy: size <= grain * whole, cell, piece, line, at });
+  };
+  pieces.forEach((piece, p) => {
+    piece.lines.forEach(({ spans }, k) => {
+      const share = (WEIGHTS[k]! * (piece.to - piece.from)) / 2; let carried = 0;
+      for (let at = 0; at < spans.length; at += FIELDS) {
+        const jump = at + FIELDS < spans.length ? hiddenStep(mix, spans, at, spans, at + FIELDS, grain) : 0;
+        add(share * (withinError(mix, spans, at) + (carried + jump) * endGap(spans, at)), share * mass(mix, spans, at + SUM), spans[at + RING]! * PHI_CELLS + piece.column, p, k, at);
+        carried = jump;
       }
-    }
-    const [pdf, pdfT, pdfP, light, lightT, lightP] = sum as [number, number, number, number, number, number];
-    return { ...box, pdf, pdfByTheta: pdf - pdfT, pdfByPhi: pdf - pdfP, light, lightByTheta: light - lightT, lightByPhi: light - lightP };
-  });
-}
-
-interface Weighed { box: Measured; byTheta: number; byPhi: number }
-const sizeOf = (w: Weighed): number => Math.hypot(w.byTheta, w.byPhi);
-const together = (list: Weighed[]): number => Math.sqrt(list.reduce((s, w) => s + sizeOf(w) ** 2, 0));
-function worstUntilWithin(list: Weighed[], limit: number): Weighed[] {
-  const sorted = [...list].sort((a, b) => sizeOf(b) - sizeOf(a));
-  let left = sorted.reduce((s, w) => s + sizeOf(w) ** 2, 0); let n = 0;
-  while (n < sorted.length && left > limit * limit) left -= sizeOf(sorted[n++]!) ** 2;
-  return sorted.slice(0, n);
-}
-function assess(boxes: Measured[], lightTolerance: number): { integral: Omit<Integral, 'rounds' | 'directions'>; open: Weighed[] } {
-  const cells = new Float64Array(CELLS); const byCell: Measured[][] = Array.from({ length: CELLS }, () => []);
-  let light = 0; let total = 0;
-  for (const b of boxes) { cells[b.cell]! += b.pdf; total += b.pdf; light += b.light; byCell[b.cell]!.push(b); }
-  const open: Weighed[] = []; const wide: string[] = [];
-  if (!Number.isFinite(total + light)) return { integral: { cells, total, totalError: 0, light, lightError: 0, converged: true, why: '' }, open };
-  let totalSquared = 0;
-  byCell.forEach((list, cell) => {
-    const tolerance = (CELL_TOLERANCE * Math.sqrt(Math.max(1, DRAWS * cells[cell]!))) / DRAWS;
-    const weighed = list.map((box) => ({ box, byTheta: box.pdfByTheta / tolerance, byPhi: box.pdfByPhi / tolerance }));
-    const error = together(weighed); totalSquared += (error * tolerance) ** 2;
-    if (error > AIM) open.push(...worstUntilWithin(weighed, AIM / 2));
-    if (error > 1) wide.push(`cell ${cell} is open by ${error.toPrecision(3)} tolerances`);
-  });
-  const ratio = total > 0 ? light / total : 0;
-  const weighed = boxes.map((box) => ({ box, byTheta: (box.lightByTheta - ratio * box.pdfByTheta) / lightTolerance, byPhi: (box.lightByPhi - ratio * box.pdfByPhi) / lightTolerance }));
-  const lightError = together(weighed);
-  if (lightError > AIM) open.push(...worstUntilWithin(weighed, AIM / 2));
-  if (lightError > 1) wide.push(`the albedo is open by ${lightError.toPrecision(3)} tolerances`);
-  return { integral: { cells, total, totalError: Math.sqrt(totalSquared), light, lightError: lightError * lightTolerance, converged: wide.length === 0, why: wide.slice(0, 3).join(', ') }, open };
-}
-function refined(open: Weighed[], round: number): { gone: Set<Measured>; boxes: Box[] } {
-  const worst = new Map<Measured, Weighed>();
-  for (const w of open) if (!worst.has(w.box) || sizeOf(worst.get(w.box)!) < sizeOf(w)) worst.set(w.box, w);
-  const gone = new Set<Measured>(); const boxes: Box[] = [];
-  for (const w of [...worst.values()].sort((a, b) => sizeOf(b) - sizeOf(a))) {
-    if (boxes.length >= MOST_BOXES_A_ROUND) break;
-    const parts = sizeOf(w) > 30 || round >= COARSE_ROUNDS ? 4 : 2; const theta = Math.abs(w.byTheta); const phi = Math.abs(w.byPhi);
-    gone.add(w.box);
-    boxes.push(...split(w.box, theta >= 0.2 * phi ? parts : 1, phi >= 0.2 * theta ? parts : 1));
-  }
-  return { gone, boxes };
-}
-
-export function integrate(lightTolerances: number[], evaluate: Evaluate, mostRounds = MOST_ROUNDS): Integral[] {
-  const start = firstBoxes(); const shared = directionsOf(start);
-  const kept: Measured[][] = lightTolerances.map(() => []);
-  const done: Integral[] = [];
-  let asks = lightTolerances.map((_, index) => ({ index, directions: shared, boxes: start }));
-  const spent = lightTolerances.map(() => 0);
-  for (let round = 1; asks.length > 0; round++) {
-    const values = evaluate(asks.map(({ index, directions }) => ({ index, directions })));
-    const next: typeof asks = [];
-    asks.forEach(({ index, directions, boxes }, k) => {
-      if (values[k]!.length !== boxes.length * NODES_PER_BOX * 2) throw new Error(`case ${index}: ${values[k]!.length} values for ${boxes.length * NODES_PER_BOX} directions`);
-      kept[index] = kept[index]!.concat(measured(boxes, values[k]!));
-      spent[index]! += directions.length / 3;
-      const { integral, open } = assess(kept[index]!, lightTolerances[index]!);
-      done[index] = { ...integral, rounds: round, directions: spent[index]! };
-      if (open.length === 0 || round === mostRounds) return;
-      const { gone, boxes: finer } = refined(open, round);
-      kept[index] = kept[index]!.filter((b) => !gone.has(b));
-      next.push({ index, directions: directionsOf(finer), boxes: finer });
     });
-    asks = next;
+    const here = rings[p]!; const after = rings[(p + 1) % pieces.length]!; const ahead = rings[(p + pieces.length - 1) % pieces.length]!;
+    for (let at = 0; at < here.length; at += FIELDS) {
+      const jumps = hiddenStep(mix, here, at, after, at, grain) + hiddenStep(mix, ahead, at, here, at, grain);
+      add(withinError(mix, here, at) + jumps * endGap(here, at), mass(mix, here, at + SUM), here[at + RING]! * PHI_CELLS + piece.column, p, -1, at);
+    }
+  });
+  return faults;
+}
+
+interface Chosen { fault: Fault; excess: number }
+function errorOf(faults: Fault[]): number {
+  let leaning = 0; let scattered = 0;
+  for (const f of faults) if (f.grainy) scattered += f.size ** 2; else leaning += f.size;
+  return leaning + Math.sqrt(scattered);
+}
+function worstUntilWithin(faults: Fault[], limit: number): Chosen[] {
+  const sorted = [...faults].sort((a, b) => b.size - a.size); let n = 0;
+  let leaning = 0; let scattered = 0;
+  for (const f of sorted) if (f.grainy) scattered += f.size ** 2; else leaning += f.size;
+  while (n < sorted.length && leaning + Math.sqrt(Math.max(0, scattered)) > limit) { const f = sorted[n++]!; if (f.grainy) scattered -= f.size ** 2; else leaning -= f.size; }
+  return sorted.slice(0, n).map((fault) => ({ fault, excess: (fault.size * n) / limit }));
+}
+type Assessed = Omit<Integral, 'rounds' | 'directions'>;
+function assess(pieces: Piece[], { lightTolerance, grain }: Lobe): { integral: Assessed; chosen: Chosen[] } {
+  const rings = pieces.map(ringsOf); const cells = new Float64Array(CELLS); let total = 0; let light = 0;
+  pieces.forEach((piece, p) => {
+    const here = rings[p]!;
+    for (let at = 0; at < here.length; at += FIELDS) { cells[here[at + RING]! * PHI_CELLS + piece.column]! += here[at + SUM]!; total += here[at + SUM]!; light += here[at + SUM + 1]!; }
+  });
+  if (!Number.isFinite(total + light)) return { integral: { cells, total, totalError: 0, light, lightError: 0, converged: true, why: '' }, chosen: [] };
+  const chosen: Chosen[] = []; const wide: string[] = [];
+  const hold = (faults: Fault[], tolerance: number, what: string): number => {
+    const error = errorOf(faults);
+    if (error > AIM * tolerance) chosen.push(...worstUntilWithin(faults, (AIM * tolerance) / 2));
+    if (error > tolerance) wide.push(`${what} is open by ${(error / tolerance).toPrecision(3)} tolerances`);
+    return error;
+  };
+  const faults = faultsOf(pieces, rings, [1, 0], grain); const byCell: Fault[][] = Array.from({ length: CELLS }, () => []);
+  for (const f of faults) byCell[f.cell]!.push(f);
+  byCell.forEach((list, cell) => hold(list, (CELL_TOLERANCE * Math.sqrt(Math.max(5, DRAWS * cells[cell]!))) / DRAWS, `cell ${cell}`));
+  hold(faults.filter((f) => !f.grainy), TOTAL_TOLERANCE, 'the total');
+  const lightError = hold(faultsOf(pieces, rings, [total > 0 ? -light / total : 0, 1], grain), lightTolerance, 'the albedo');
+  return { integral: { cells, total, totalError: errorOf(faults), light, lightError, converged: wide.length === 0, why: wide.slice(0, 3).join(', ') }, chosen };
+}
+
+const partsFor = (excess: number, most: number): number => Math.min(most, excess > 100 ? 8 : excess > 5 ? 4 : 2);
+function refined(pieces: Piece[], chosen: Chosen[], unread: Unread[]): Piece[] {
+  const inner = new Map<Line, Map<number, number>>(); const innerSize = new Map<number, number>(); const outer = new Map<number, Chosen>();
+  let spans = 0;
+  for (const c of [...chosen].sort((a, b) => b.fault.size - a.fault.size)) {
+    const { piece, line, at, size } = c.fault;
+    if (line < 0) { if ((outer.get(piece)?.fault.size ?? 0) < size) outer.set(piece, c); continue; }
+    if (spans > MOST_SPANS_A_ROUND) continue;
+    const key = pieces[piece]!.lines[line]!; const parts = partsFor(c.excess, 8); const known = inner.get(key) ?? new Map<number, number>();
+    if (!known.has(at)) innerSize.set(piece, (innerSize.get(piece) ?? 0) + size);
+    known.set(at, Math.max(parts, known.get(at) ?? 0)); inner.set(key, known); spans += parts;
+  }
+  return pieces.flatMap((piece, p) => {
+    const cut = (line: Line): [number, number, number][][] => {
+      const plan = inner.get(line); const out: [number, number, number][][] = [];
+      for (let at = 0; at < line.spans.length; at += FIELDS) out.push(parted(line.spans[at + RING]!, line.spans[at + FROM]!, line.spans[at + TO]!, plan?.get(at) ?? 1));
+      return out;
+    };
+    const split = outer.get(p);
+    if (split && split.fault.size > (innerSize.get(p) ?? 0) && spans <= MOST_SPANS_A_ROUND) {
+      const parts = partsFor(split.excess, 8); const edge = (k: number): number => (k === parts ? piece.to : piece.from + ((piece.to - piece.from) * k) / parts);
+      return Array.from({ length: parts }, (_, k) => ({
+        from: edge(k), to: edge(k + 1), column: piece.column, lines: NODES.map((x) => {
+          const phi = (edge(k) + edge(k + 1)) / 2 + (x * (edge(k + 1) - edge(k))) / 2;
+          const nearest = piece.lines.reduce((a, b) => (Math.abs(b.phi - phi) < Math.abs(a.phi - phi) ? b : a)); const plan = cut(nearest).flat();
+          spans += plan.length;
+          return lineOf(phi, plan, unread);
+        }),
+      }));
+    }
+    for (const line of piece.lines) {
+      if (!inner.has(line)) continue;
+      const plan = cut(line); const old = line.spans; let to = 0;
+      const next = new Float64Array(plan.reduce((s, parts) => s + parts.length, 0) * FIELDS);
+      plan.forEach((parts, k) => {
+        if (parts.length === 1) { next.set(old.subarray(k * FIELDS, (k + 1) * FIELDS), to); to += FIELDS; return; }
+        for (const span of parts) { next.set(span, to); unread.push({ line, at: to }); to += FIELDS; }
+      });
+      line.spans = next;
+    }
+    return [piece];
+  });
+}
+
+export function integrate(lobes: Lobe[], evaluate: Evaluate, mostRounds = MOST_ROUNDS): Integral[] {
+  const done: Integral[] = []; const spent = lobes.map(() => 0); let shared: Float32Array | null = null;
+  let open = lobes.map((lobe, index) => {
+    const unread: Unread[] = []; const pieces = firstPieces(unread);
+    shared ??= directionsOf(unread);
+    return { index, lobe, pieces, unread, directions: shared };
+  });
+  for (let round = 1; open.length > 0; round++) {
+    const values = evaluate(open.map(({ index, directions }) => ({ index, directions })));
+    open = open.flatMap(({ index, lobe, pieces, unread, directions }, k) => {
+      if (values[k]!.length * 3 !== directions.length * 2) throw new Error(`lobe ${index}: ${values[k]!.length} values for ${directions.length / 3} directions`);
+      read(unread, values[k]!);
+      spent[index]! += directions.length / 3;
+      const { integral, chosen } = assess(pieces, lobe);
+      done[index] = { ...integral, rounds: round, directions: spent[index]! };
+      if (chosen.length === 0 || round === mostRounds) return [];
+      const next: Unread[] = []; const finer = refined(pieces, chosen, next);
+      return [{ index, lobe, pieces: finer, unread: next, directions: directionsOf(next) }];
+    });
   }
   return done;
 }

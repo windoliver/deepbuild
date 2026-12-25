@@ -2,8 +2,8 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { AC, TIMEOUT, failsNaming, inconclusive, none, runGpu, shown, str, tilde, useDir, useGpu, type JsonObject, type Planted } from '../178/helpers.ts';
-import { alphaOf, microfacetReflection, poleLobe, throughF32, tiltedLobe } from './closed-forms.ts';
-import { CASES, ROUGHNESSES, VIEWS, judge, nameOf, standardError, tally, type Case, type Tally } from './judge.ts';
+import { alphaOf, microfacetReflection, poleLobe, roughRefraction, throughF32, tiltedHemisphere, tiltedLobe } from './closed-forms.ts';
+import { CASES, ROUGHNESSES, VIEWS, f32Scale, judge, nameOf, standardError, tally, type Case, type Tally } from './judge.ts';
 import { DRAWS, integrate, type Ask } from './quadrature.ts';
 
 const MIRROR_WITHIN = 0.02;
@@ -33,7 +33,7 @@ function judged(bin: string, out: string, cases: Case[], planted?: Planted): Jud
     const replies = runGpu(bin, out, asks.map(({ index, directions }) => lobeCall(cases[index]!, { mode: 'eval', directions: fileOf(directions) })), options);
     return asks.map(({ index, directions }, k) => floatsOf(out, replies[k]!, 'values', (directions.length / 3) * 2, `${nameOf(cases[index]!)} evaluated`));
   };
-  const integrals = integrate(tallies.map((t) => standardError(t) / 2 + 1e-4 * Math.abs(t.mean) + Number.MIN_VALUE), evaluate);
+  const integrals = integrate(tallies.map((t, k) => ({ lightTolerance: standardError(t) / 2 + 1e-4 * Math.abs(t.mean) + Number.MIN_VALUE, grain: f32Scale(cases[k]!.roughness) })), evaluate);
   const verdicts = cases.map((c, k) => judge(c, tallies[k]!, integrals[k]!));
   const said = (field: 'open' | 'distribution' | 'mean'): string[] => verdicts.flatMap((v) => v[field] ?? []);
   return { open: said('open'), distribution: said('distribution'), mean: said('mean'), tallies };
@@ -47,26 +47,29 @@ function awayFromMirror(cases: Case[], tallies: Tally[]): string[] {
   });
 }
 
-test(`${AC[19]}: the quadrature holds closed-form lobes as sharp as the sharpest lobe here, cell by cell, far under what 10⁶ draws resolve`, () => {
-  const forms = ROUGHNESSES.flatMap((roughness) => {
+test(`${AC[19]}: the quadrature holds closed-form lobes as sharp as the sharpest lobe here, and steps inside a cell, far under what 10⁶ draws resolve and within the error it reports`, () => {
+  const lobes = ROUGHNESSES.flatMap((roughness) => {
     const alpha = alphaOf(roughness); const reflected = 2 * alpha; const refracted = alpha / 3;
     return VIEWS.flatMap((view) => {
       const sine = Math.sin((view * Math.PI) / 180); const cosine = Math.cos((view * Math.PI) / 180);
-      const lobes = view === 0 ? [poleLobe(1, reflected), poleLobe(-1, refracted)] : [tiltedLobe(cosine, reflected), tiltedLobe(-Math.sqrt(1 - (sine / 1.5) ** 2), refracted)];
-      return [...lobes, microfacetReflection(roughness, view)];
+      const heavy = view === 0 ? [poleLobe(1, reflected), poleLobe(-1, refracted)] : [tiltedLobe(cosine, reflected), tiltedLobe(-Math.sqrt(1 - (sine / 1.5) ** 2), refracted)];
+      return [...heavy, microfacetReflection(roughness, view), roughRefraction(roughness, view, 1.5)].map((form) => ({ form, roughness }));
     });
   });
-  const integrals = integrate(forms.map(() => 1e-4), (asks) => asks.map(({ index, directions }) => throughF32(forms[index]!, directions)));
-  const failures = forms.flatMap((form, k) => {
+  const cases = [...lobes, { form: tiltedHemisphere(45), roughness: 1 }];
+  const integrals = integrate(cases.map(({ roughness }) => ({ lightTolerance: 1e-4, grain: f32Scale(roughness) })), (asks) => asks.map(({ index, directions }) => throughF32(cases[index]!.form, directions)));
+  const failures = cases.flatMap(({ form, roughness }, k) => {
     const g = integrals[k]!; const wrong: string[] = []; let shift = 0;
     if (!g.converged) wrong.push(`did not converge: ${g.why}`);
     for (const { name, mass, cells } of form.masses) {
       const off = DRAWS * (g.cells.slice(...cells).reduce((s, m) => s + m, 0) - mass);
       shift += off ** 2 / Math.max(5, DRAWS * mass);
-      if (!(Math.abs(off) <= 0.5 * Math.sqrt(DRAWS * mass + 1))) wrong.push(`${name} is off by ${off.toPrecision(3)} draws of ${(DRAWS * mass).toPrecision(4)}`);
+      if (!(Math.abs(off) <= 0.2 * Math.sqrt(DRAWS * mass + 1))) wrong.push(`${name} is off by ${off.toPrecision(3)} draws of ${(DRAWS * mass).toPrecision(4)}`);
     }
-    if (!(shift <= 0.5)) wrong.push(`its cells shift χ² by ${shift.toPrecision(3)}`);
-    if (!(Math.abs(g.total - form.total) <= 2e-4)) wrong.push(`the total is ${g.total}, not ${form.total}`);
+    if (!(shift <= 0.2)) wrong.push(`its cells shift χ² by ${shift.toPrecision(3)}`);
+    const off = Math.abs(g.total - form.total);
+    if (!(off <= 2e-4)) wrong.push(`the total is ${g.total}, not ${form.total}`);
+    if (!(off <= g.totalError + f32Scale(roughness))) wrong.push(`the total is ${off.toExponential(2)} off, and it reports ${g.totalError.toExponential(2)}`);
     if (!(Math.abs(g.light - form.light) <= 2e-4)) wrong.push(`the albedo is ${g.light}, not ${form.light}`);
     return wrong.map((w) => `${form.name}: ${w}`);
   });
