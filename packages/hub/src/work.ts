@@ -99,7 +99,7 @@ interface Attempt { attempt: number; run: string; agent: string; model: string |
 interface Scored { score: number | null; claim: string | null }
 interface Stop { id: string; ts: number; looping: boolean; blocked: boolean; failed: string | undefined }
 interface Race { bound: number; settled: boolean; room: boolean; best: Attempt | undefined; read: Awaited<ReturnType<NonNullable<WorkOptions['score']>>> }
-interface Refusal { reason: string; wait: number; next: number }
+interface Refusal { reason: string; attempts: number; wait: number; next: number }
 interface OpenAsk { handle: string; session: string; writer: string; provisional: boolean }
 /** A call on an issue's change (#1345) as it stands: open, or closed with the option it took and how. */
 interface CallRow { handle: string; issue: number; head: string; text: string; open: boolean; answer: string | null; how: string | null; words: string | null }
@@ -1080,7 +1080,7 @@ export class Work {
       const order = `${rule ? (milestone ? `its milestone ${milestone.title} is the earliest ready; ` : 'it is in no milestone, so after those in one; ') : ''}${blocked.length ? `it unblocks ${blocked.map((m) => `#${m}`).join(', ')}` : 'it unblocks none in the set'}, then the lowest number`;
       // A standing run's issue joins on the record before it starts: its start is checked against that.
       if (rule && !before.has(n)) { const r = rows.get(n)!; await this.o.appendCore('work.state', { ask: run.ask, issue: n, word: r.word, waits_on: r.waits_on, why: r.why }, { subject: run.ask }); before.set(n, r); }
-      const r = await this.start(run.ask, approval, n, issues.get(n)!, list, order, space !== undefined, calls.filter((x) => x.issue === n && x.answer === SEND_BACK && !x.open).at(-1)).catch((error: unknown) => this.failed(run.ask, approval.repo, n, agent, error));
+      const r = await this.start(run.ask, approval, n, issues.get(n)!, list, order, space !== undefined, calls.filter((x) => x.issue === n && x.answer === SEND_BACK && !x.open).at(-1)).catch((error: unknown) => this.failed(run.ask, approval.repo, n, list.length, agent, error));
       if (r.started) { rows.set(n, { issue: n, word: 'working', waits_on: null, why: r.why }); free--; }
       else rows.set(n, { ...rows.get(n)!, waits_on: r.why });
     }
@@ -1202,6 +1202,7 @@ export class Work {
     const racing = approval.attempts !== undefined && !task;
     const turnOf = approval.agents[k % approval.agents.length]!;
     const own = ownKey(ask, n);
+    if (this.refusals.get(own)?.attempts !== k) this.refusals.delete(own);
     const waiting = this.refusedYet(racing ? [own] : [own, turnOf]);
     if (waiting) return { started: false, why: waiting };
     const last = list.at(-1);
@@ -1220,7 +1221,7 @@ export class Work {
     const prompt = tried?.prompt ?? this.brief(n, given, list, tree?.branch, task, back, ends, await this.answersOf(list));
     const turn = racing ? `${agent}, a try no earlier attempt of its race made` : approval.agents.length > 1 ? `${agent}'s turn, as the approved agents take turns` : `${agent}, the approved agent`;
     const r = await this.o.starts().runStart({ ask, repo: approval.repo, issue: n, agent, prompt, told: this.told(own, agent), ...(tree ? { worktree: tree } : {}) });
-    if (r.status !== 'started') return { started: false, why: this.refuse(r.bound === 'version' ? agent : own, r.reason) };
+    if (r.status !== 'started') return { started: false, why: this.refuse(r.bound === 'version' ? agent : own, r.reason, k) };
     this.refusals.delete(own);
     this.refusals.delete(agent);
     this.snapshots.set(r.run, before ?? `${(await this.o.starts().treeOf(r.run)).base}\n`);
@@ -1235,9 +1236,9 @@ export class Work {
     this.lately.set(what, { at: this.o.now(), value });
     return value;
   }
-  private refuse(key: string, reason: string): string {
+  private refuse(key: string, reason: string, attempts: number): string {
     const wait = Math.min(2 * (this.refusals.get(key)?.wait ?? RETRY_MS / 2), RETRY_MAX_MS);
-    this.refusals.set(key, { reason, wait, next: this.o.now() + wait });
+    this.refusals.set(key, { reason, attempts, wait, next: this.o.now() + wait });
     return refusedFor(reason);
   }
   private refusedYet(keys: string[]): string | undefined {
@@ -1253,12 +1254,12 @@ export class Work {
     const r = [this.refusals.get(ownKey(ask, row.issue)), ...this.refusals.values()].find((x) => x && refusedFor(x.reason) === row.waits_on);
     return r ? { ...row, waits_on: `its next try at ${clockTime(r.next)}; ${row.waits_on}` } : row;
   }
-  private async failed(ask: string, repo: string, issue: number, agent: string, error: unknown): Promise<{ started: false; why: string }> {
+  private async failed(ask: string, repo: string, issue: number, attempts: number, agent: string, error: unknown): Promise<{ started: false; why: string }> {
     if (this.o.plant === 'start-throw-ends-pass') throw error;
     const reason = error instanceof Error ? error.message : String(error);
     const own = ownKey(ask, issue);
     await this.o.starts().refused('version', reason, `the work run ${ask}`, { repo, issue, agent }, this.told(own));
-    return { started: false, why: this.refuse(own, reason) };
+    return { started: false, why: this.refuse(own, reason, attempts) };
   }
   private nextTry(n: number, issue: Issue, list: Attempt[], agents: string[], ends: DeadEnd[]): { agent: string; prompt: string } | { waits: string } {
     const last = list.at(-1);
