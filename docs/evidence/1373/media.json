@@ -1,0 +1,26 @@
+[
+  {
+    "name": "after-fix-hover-cone.png",
+    "bytes": 343987,
+    "sha256": "7a12e375d12add4c3a49b5429023e391db27a6eeb53205dee487a47c87b4730a",
+    "commit": "0a195db103deff279902109053a2f8aa67ed331c"
+  },
+  {
+    "name": "after-fix-measure-plate.png",
+    "bytes": 154505,
+    "sha256": "11eba33ecd9dfea287ffb6d089000ad60803c6e4f37b4a39c24f8b3f61613a41",
+    "commit": "0a195db103deff279902109053a2f8aa67ed331c"
+  },
+  {
+    "name": "before-fix-hover-cone.png",
+    "bytes": 343987,
+    "sha256": "7a12e375d12add4c3a49b5429023e391db27a6eeb53205dee487a47c87b4730a",
+    "commit": "a0fa1abc5487c2db50272186bfc935e3ad250a6c"
+  },
+  {
+    "name": "before-fix-measure-plate.png",
+    "bytes": 154261,
+    "sha256": "cde37d96cbe69b37e424b6faf71e189cb9305945577a0888e3641c62ad00e382",
+    "commit": "a0fa1abc5487c2db50272186bfc935e3ad250a6c"
+  }
+]
