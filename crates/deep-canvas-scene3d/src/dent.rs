@@ -36,6 +36,7 @@ fn applied(mesh: &Mesh, offsets: &[V3]) -> Mesh {
     let old = crate::skin::face_sums(mesh, &group, groups);
     let mut out = Mesh {
         lods: Vec::new(),
+        rounded_as: None,
         ..mesh.clone()
     };
     for (p, o) in out.positions.iter_mut().zip(offsets) {
@@ -212,6 +213,23 @@ mod tests {
         }
         let refused = scene(dented(24)).expect_err("24 offsets for 25 vertices");
         assert_eq!(refused.path, "items/panel/dent/offsets");
+    }
+
+    #[test]
+    fn a_dented_parts_corners_are_read_from_its_own_shape_not_from_the_whole_as_built() {
+        use crate::rounding::{sharp_corners, RoundedAs};
+        let panel = Arc::new(mesh(&scene(json!({})).unwrap()).clone());
+        let part = Mesh {
+            rounded_as: Some(RoundedAs::of(&panel)),
+            ..Mesh::clone(&panel)
+        };
+        let sunk_by = |deep: f64| {
+            let mut offsets = vec![[0.0; 3]; 25];
+            offsets[MIDDLE] = [0.0, -deep, 0.0];
+            sharp_corners(&applied(&part, &offsets))
+        };
+        assert_eq!(sunk_by(0.01), [false; 25], "a shallow dent stays round");
+        assert!(sunk_by(DEEP)[MIDDLE], "the bottom of a deep one is sharp");
     }
 
     #[test]
