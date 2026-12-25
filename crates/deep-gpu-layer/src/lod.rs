@@ -5,7 +5,7 @@
 //! session state, read the wall clock or an earlier frame, or the drawn frame's scale; the shipped
 //! selection reads only the view.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::time::{Duration, Instant};
 
 use deep_canvas_scene3d::light::{self, Policy};
@@ -13,6 +13,7 @@ use deep_canvas_scene3d::lod::{self, bands_at, errors_px, level_at, Choice, Show
 use deep_canvas_scene3d::scene::{Camera, Scene};
 use serde_json::{json, Value};
 
+use crate::collection_lod::Bands;
 use crate::Planted;
 
 /// A band change fades over this much of the host's clock in the planted program.
@@ -33,7 +34,12 @@ pub struct Selection {
     /// The terrain tiles this frame selected afresh (#2017: `counts`' `terrain_tiles_selected`).
     pub tiles_selected: usize,
     pub collections: crate::collection_lod::Collections,
-    pub collection_rows: Vec<Value>,
+    traced: bool,
+}
+
+pub struct Chosen {
+    pub items: Vec<Choice>,
+    collections: Vec<Bands>,
 }
 
 impl Selection {
@@ -48,21 +54,23 @@ impl Selection {
         planted: Option<Planted>,
         doc: &Value,
         assets: &BTreeMap<String, std::path::PathBuf>,
+        traced: bool,
     ) -> Result<Selection, crate::refusal::Refusal> {
         let ignores_edits = planted == Some(Planted::CollectionProxyIgnoresMemberEdit);
         Ok(Selection {
             collections: crate::collection_lod::Collections::of(doc, assets, ignores_edits)?,
+            traced,
             ..Selection::new(planted)
         })
     }
 
-    pub fn rows(&self, choices: &[Choice]) -> Value {
-        rows(choices, &self.collection_rows)
+    pub fn rows(&self, chosen: &Chosen) -> Value {
+        rows(&chosen.items, &self.collections.rows(&chosen.collections))
     }
 
     /// The frame's choices and light cut: computed, drawn into `scene`, and returned for the
     /// report. `scale` is the internal scale the frame draws at; `noop` that no GPU draws it.
-    pub fn apply(&mut self, scene: &mut Scene, scale: f64, noop: bool) -> (Vec<Choice>, Policy) {
+    pub fn apply(&mut self, scene: &mut Scene, scale: f64, noop: bool) -> (Chosen, Policy) {
         let key = read_by_selection(scene);
         let mut choices = match &self.last {
             Some((k, chosen)) if *k == key => {
@@ -138,17 +146,41 @@ impl Selection {
         }
         self.last_camera = Some(camera);
         let policy = self.cut(scene);
-        let side = deep_scene3d_render::shadow::SIZE;
-        lod::shadow_levels(
-            scene,
-            &mut choices,
-            deep_scene3d_render::shadow_texels(scene, side),
-        );
+        if !self.traced {
+            let texels =
+                deep_scene3d_render::shadow_texels(scene, deep_scene3d_render::shadow::SIZE);
+            lod::shadow_levels(scene, &mut choices, texels);
+        }
         deep_scene3d_render::proxy::made(scene);
         drawn_triangles(scene, &mut choices);
         lod::resolve(scene, &choices);
-        self.collection_rows = self.collections.apply(scene);
-        (choices, policy)
+        let chosen = Chosen {
+            items: choices,
+            collections: self.collections.apply(scene),
+        };
+        (chosen, policy)
+    }
+
+    pub fn follow(&self, scene: &mut Scene, Chosen { items, collections }: &Chosen) {
+        deep_scene3d_render::proxy::made(scene);
+        let leveled = (scene.layers.iter().flat_map(|l| &l.solids)).filter(|s| s.lod.is_some());
+        if leveled.map(|s| &s.id).eq(items.iter().map(|c| &c.item)) {
+            lod::resolve(scene, items);
+        } else {
+            let mut held: BTreeMap<&str, VecDeque<&Choice>> = BTreeMap::new();
+            for c in items {
+                held.entry(&c.item).or_default().push_back(c);
+            }
+            let mut followed = lod::select(scene);
+            for own in &mut followed {
+                let held = held.get_mut(own.item.as_str());
+                if let Some(choice) = held.and_then(VecDeque::pop_front) {
+                    *own = choice.clone();
+                }
+            }
+            lod::resolve(scene, &followed);
+        }
+        self.collections.follow(scene, collections);
     }
 
     /// The light cut at the scene's view: the policy's, or the planted one held by session
@@ -422,4 +454,35 @@ pub fn cut_json(scene: &Scene, policy: &Policy) -> Value {
             .map(|&(i, _)| json!({"light": scene.lights[i].id, "range": scene.lights[i].range}))
             .collect::<Vec<_>>(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use deep_canvas_scene3d::look::Look3;
+    use deep_canvas_scene3d::scene::{evaluate, Labels};
+
+    fn balls_seen_from(distance: f64, names: &[&str]) -> Scene {
+        let cam = json!({"kind": "camera@1", "layer": "main", "order": "a0", "params": {"projection": "perspective", "position": [0, 0, distance], "target": [0, 0, 0], "fov": 40}});
+        let ball = json!({"kind": "ball@1", "layer": "main", "order": "a1", "params": {"radius": 1}, "lod": {"bands": [{"below_px": 60, "show": "box"}]}});
+        let mut doc = json!({"profile": "scene", "size": [320, 240], "camera": "cam", "layers": {"main": {"writer": "a", "order": "a0"}}, "items": {"cam": cam}});
+        for name in names {
+            doc["items"][*name] = ball.clone();
+        }
+        let look = Look3::read(&json!({"roles": {"ink": "#202020", "muted": "#808080"}}))
+            .expect("the look reads");
+        evaluate(&doc, 0, &look, &mut Labels::new()).expect("the scene evaluates")
+    }
+
+    #[test]
+    fn a_moment_keeps_its_frames_levels_while_another_item_fades_in() {
+        let mut selection = Selection::new(None);
+        let (chosen, _) = selection.apply(&mut balls_seen_from(9.0, &["near"]), 1.0, false);
+        let mut moment = balls_seen_from(20.0, &["fading", "near"]);
+        selection.follow(&mut moment, &chosen);
+        let boxed: Vec<(&str, bool)> = (moment.layers[0].solids.iter())
+            .map(|s| (s.id.as_str(), s.mesh.is_none()))
+            .collect();
+        assert_eq!(boxed, [("fading", true), ("near", false)]);
+    }
 }

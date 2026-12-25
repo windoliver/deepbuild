@@ -7,10 +7,13 @@ use std::collections::BTreeMap;
 
 use serde_json::Value;
 
+use deep_canvas::schedule::{Hasher, Key};
 use deep_canvas_marks::color_transform::{self, Transform};
 pub use deep_canvas_marks::finish::exposure_scale;
 pub use deep_canvas_marks::finish::ToneMap;
 use deep_canvas_marks::finish::{self, read_grade, read_tone_map, Grade, DEBAND_MAX_LSB};
+
+use crate::samples::{self, Blur, Samples};
 
 /// The look's basis: physical looks deband by default, drawings don't.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -178,6 +181,7 @@ impl Local {
 pub struct Look3 {
     /// Role → its color, sRGB-encoded.
     pub roles: BTreeMap<String, [u8; 3]>,
+    pub digest: Key,
     pub ground: [u8; 3],
     pub tone_map: ToneMap,
     /// Linear light's scale: 1 ÷ (1.2 × 2^EV100), the saturation-based photometric exposure.
@@ -198,9 +202,9 @@ pub struct Look3 {
     /// Look: samples, `live`: the sub-samples a live frame is the mean of (#423), 1 by default.
     pub live_samples: u32,
     /// Look: samples in full (#419): live, export, settling, the filter and what samples vary.
-    pub samples: crate::samples::Samples,
+    pub samples: Samples,
     /// Motion blur (#419), `None` with it off.
-    pub blur: Option<crate::samples::Blur>,
+    pub blur: Option<Blur>,
     /// Frame history (#173), a live view's alone.
     pub history: crate::history::History,
     /// A drawing look's drawn fields (#149): its light, paper, lines and fills.
@@ -232,6 +236,9 @@ impl Look3 {
     pub fn from_roles(roles: BTreeMap<String, [u8; 3]>) -> Look3 {
         let ground = roles.get("ground").copied().unwrap_or([255, 255, 255]);
         Look3 {
+            digest: Hasher::new("scene3d.look")
+                .text(&format!("{roles:?}"))
+                .finish(),
             roles,
             ground,
             tone_map: ToneMap::None,
@@ -245,7 +252,7 @@ impl Look3 {
             deband: None,
             filter_taps: 8,
             live_samples: 1,
-            samples: crate::samples::Samples::default(),
+            samples: Samples::default(),
             blur: None,
             history: crate::history::History::default(),
             drawn: None,
@@ -256,6 +263,23 @@ impl Look3 {
             lens: None,
             color_transform: None,
         }
+    }
+
+    pub fn of_session(look: &deep_canvas_marks::look::Look) -> Look3 {
+        let mut own = Look3::from_roles(look.palette("light").into_owned());
+        own.digest = Hasher::new("scene3d.look")
+            .text(&format!("{look:?}"))
+            .finish();
+        own
+    }
+
+    pub fn shutter(&self) -> Option<Blur> {
+        let time_only = || Blur {
+            samples: 1,
+            ..Blur::default()
+        };
+        let own = self.blur.clone();
+        own.or_else(|| self.samples.vary.time.then(time_only))
     }
 
     /// A `look@1` object: its roles through its palette, its ground, tone map and exposure.
@@ -285,6 +309,7 @@ impl Look3 {
             }
         }
         let mut out = Look3::from_roles(roles);
+        out.digest = Hasher::new("scene3d.look").text(&look.to_string()).finish();
         out.strokes = crate::strokes::read(look)?.map(std::sync::Arc::new);
         out.motifs = deep_canvas_motion::motif::parse(look)
             .map_err(|r| format!("{}: {}", r.code, r.path))?;
@@ -329,9 +354,9 @@ impl Look3 {
             Some(Some(n @ (1 | 2 | 4 | 8))) => n as u8,
             Some(_) => return Err("filter_taps is 1, 2, 4 or 8".into()),
         };
-        out.samples = crate::samples::read_samples(look)?;
+        out.samples = samples::read_samples(look)?;
         out.live_samples = out.samples.live;
-        out.blur = crate::samples::read_blur(look)?;
+        out.blur = samples::read_blur(look)?;
         out.history = crate::history::read_history(look)?;
         out.ao = match look.get("ao") {
             None | Some(Value::Null) => None,

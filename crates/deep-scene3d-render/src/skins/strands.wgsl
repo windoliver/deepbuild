@@ -46,7 +46,7 @@ fn skinned_at(i: u32) -> vec3<f32> {
 
 fn put(v: u32, p: vec3<f32>, n: vec3<f32>, uv: vec2<f32>, t: vec3<f32>) {
     let o = v * FLOATS;
-    let row = array<f32, 15>(p.x, p.y, p.z, n.x, n.y, n.z, -1.0, uv.x, uv.y, uv.x, uv.y, t.x, t.y, t.z, 1.0);
+    let row = array<f32, 15>(p.x, p.y, p.z, n.x, n.y, n.z, 0.5, uv.x, uv.y, uv.x, uv.y, t.x, t.y, t.z, 1.0);
     for (var k = 0u; k < FLOATS; k++) {
         ribbons[o + k] = row[k];
     }
