@@ -25,6 +25,7 @@ use serde_json::{json, Value};
 use super::{lottie, temp_of, Guard, Job};
 use crate::frames::{drawing_of, Painted};
 use crate::hub::Hub;
+use crate::over3d::Class;
 
 mod fidelity;
 
@@ -892,7 +893,8 @@ impl Hub<'_> {
         };
         let caption = self.renderer.caption.take();
         let drawn = if under && deep_canvas_scene3d::scene::has_3d(doc) {
-            self.rgba3d(doc, t, &cut, Some(size)).map(|(rgba, _)| rgba)
+            self.rgba3d(doc, t, &cut, Some(size), Class::Export)
+                .map(|(rgba, _)| rgba)
         } else {
             let sides = crate::film::program_of(sched, session)
                 .and_then(|p| crate::film::sides(&p, doc, t, false));
@@ -929,7 +931,7 @@ impl Hub<'_> {
             v
         };
         let (settled, _) = self
-            .export_frame(sched, session, doc, t, Some(size), true)
+            .export_instant(sched, session, doc, t, Some(size), true)
             .map_err(|u| at(json!({"code": u.code, "path": u.path})))?;
         let sched: &Scheduler<'_> = sched;
         let session: &DocSession = session;

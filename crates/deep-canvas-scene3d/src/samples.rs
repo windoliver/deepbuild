@@ -3,6 +3,8 @@
 //! index alone, so a frame is a function of the document, t and N, and nothing comes from an
 //! earlier frame.
 
+use deep_canvas::grammar::FLICKS_PER_SECOND;
+use deep_canvas_motion::program::Program;
 use serde_json::Value;
 
 /// The reconstruction filter a frame's sub-samples are spread by.
@@ -91,6 +93,12 @@ impl Blur {
     /// The shutter in seconds at `fps`.
     pub fn shutter_s(&self, fps: f64) -> f64 {
         self.shutter_angle / 360.0 / fps
+    }
+
+    pub fn times(&self, t: i64, fps: f64, plan: &[Sub]) -> Vec<i64> {
+        let open = self.shutter_s(fps) * FLICKS_PER_SECOND as f64;
+        let at = |s: &Sub| t + (s.time * open).round() as i64;
+        plan.iter().map(at).collect()
     }
 }
 
@@ -308,20 +316,15 @@ pub fn read_blur(look: &Value) -> Result<Option<Blur>, String> {
     Ok(Some(b))
 }
 
-/// The reading holds of a document (Marker: `kind: hold`), each [start, end] in flicks: motion
+pub fn asked(look: &Value) -> bool {
+    let set = |k: &str| look.get(k).is_some_and(|v| !v.is_null());
+    set("samples") || set("vary") || matches!(read_blur(look), Ok(Some(_)))
+}
+
+/// Whether a reading hold of a document (Marker: `kind: hold`) shows at the clock `t`: motion
 /// blur never spans one.
-pub fn holds(doc: &Value) -> Vec<(i64, i64)> {
-    let Some(map) = doc.as_object() else {
-        return Vec::new();
-    };
-    let Ok(program) = deep_canvas_motion::program::Program::compile(map) else {
-        return Vec::new();
-    };
-    program
-        .motion
-        .markers
-        .iter()
-        .filter(|m| m.kind == "hold")
-        .map(|m| (m.start, m.end))
-        .collect()
+pub fn held(program: &Program, t: i64) -> bool {
+    let t = program.position(t).0;
+    let mut holds = program.motion.markers.iter().filter(|m| m.kind == "hold");
+    holds.any(|m| t >= m.start && t <= m.end)
 }
