@@ -7,6 +7,10 @@ use deep_canvas_input::track::Track;
 use deep_canvas_marks::scene::{self, Palette, Type};
 use deep_canvas_motion::eval;
 use deep_canvas_motion::program::Program;
+use deep_canvas_physics::doc::Refusal;
+use deep_canvas_physics::track::read;
+use deep_canvas_scene3d::skinning::solve::from_euler_degrees;
+use deep_canvas_scene3d::skinning::tracks::quat_angle;
 use deep_gpu::others;
 use deep_gpu::spans::Spans;
 use deep_groups_render::frame2::Frames2;
@@ -15,12 +19,18 @@ use sha2::Digest;
 
 use deep_logic::piece::Piece;
 use deep_logic::world::{Record, World};
+use deep_physics_rapier::runner::{Live, Run as Physics};
+use deep_physics_rapier::scene::Scene;
+use deep_play::derive::track_of;
 use deep_play::logic::reach;
+use deep_play::slowed::{copy_rates, Slowed};
 
 use crate::hub::{flicks, Hub, Planted};
 use crate::kit::lease::{GpuLease, Mode};
 use crate::maps::Programs;
+use crate::physics::kept;
 use crate::played::{frame_form, reads, with_track};
+use crate::stepped::steps_of;
 
 const WINDOW: u64 = 120;
 const PAGE_BYTES: usize = 3_000;
@@ -59,6 +69,7 @@ fn spans(window: u64) -> bool {
 
 const ITEMS_PER_PASS: usize = 3;
 const STEP: i64 = deep_canvas::camera::FLICKS_PER_SECOND / 60;
+const STILL: f64 = 1e-4;
 const ESTIMATES: &str = "saves_ms, and an item row's share, are the cost model's estimates; every other time is measured";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -90,6 +101,7 @@ struct Window {
 struct Play {
     logic: Option<crate::logic::Played>,
     logic_end: i64,
+    worlds: Vec<Stepping>,
     doc: Value,
     board: Option<Value>,
     size: [u16; 2],
@@ -101,6 +113,12 @@ struct Run {
     programs: Programs,
     began: Instant,
     window: Window,
+}
+
+struct Stepping {
+    id: String,
+    live: Live,
+    last: u64,
 }
 
 struct Board {
@@ -153,7 +171,7 @@ impl Hub<'_> {
         let against = match read["against"].as_u64() {
             None => None,
             Some(r) => match self.query_doc(doc_id, Some(r)) {
-                Some((_, d)) => Some(d),
+                Some(held) => Some(held),
                 None => return said(&mut out, "BLOCKED", format!("revision {r} isn't held")),
             },
         };
@@ -175,11 +193,18 @@ impl Hub<'_> {
             let why = "the window runs past the last flick".to_string();
             return said(&mut out, "BLOCKED", why);
         };
-        let mut documents = vec![(doc, track.as_slice())];
-        documents.extend(against.as_ref().map(|d| (d, after_track.as_slice())));
-        let plays: Result<Vec<Play>, String> = documents
+        let mut documents = vec![(rev, doc, track.as_slice())];
+        documents.extend(
+            against
+                .as_ref()
+                .map(|(r, d)| (*r, d, after_track.as_slice())),
+        );
+        let plays: Result<Vec<(u64, Play)>, String> = documents
             .into_iter()
-            .map(|(doc, track)| self.cost_play(doc, track, t - step, last))
+            .map(|(rev, doc, track)| {
+                let play = self.cost_play(doc, track, t - step, last);
+                play.map(|play| (rev, play)).map_err(of_revision(rev))
+            })
             .collect();
         let plays = match plays {
             Ok(plays) => plays,
@@ -254,21 +279,23 @@ impl Hub<'_> {
 
     fn measure(
         &mut self,
-        plays: Vec<Play>,
+        plays: Vec<(u64, Play)>,
         t: i64,
         step: i64,
         window: u64,
     ) -> Result<Vec<Window>, String> {
         let mut runs = Vec::new();
-        for play in plays {
-            runs.push(self.cost_run(play, t)?);
+        for (rev, play) in plays {
+            let run = self.cost_run(play, t).map_err(of_revision(rev))?;
+            runs.push((rev, run));
         }
         for k in 0..window as i64 {
-            for run in &mut runs {
-                self.cost_frame(run, t + k * step)?;
+            for (rev, run) in &mut runs {
+                self.cost_frame(run, t + k * step)
+                    .map_err(of_revision(*rev))?;
             }
         }
-        Ok(runs.into_iter().map(|run| run.window).collect())
+        Ok(runs.into_iter().map(|(_, run)| run.window).collect())
     }
 
     fn cost_run(&mut self, play: Play, t: i64) -> Result<Run, String> {
@@ -311,7 +338,7 @@ impl Hub<'_> {
             doc["track"] = json!([]);
         }
         let drawn = self
-            .baked_form(doc, track)
+            .baked_form(doc.clone(), track)
             .map_err(|v| format!("the document wasn't baked: {v}"))?;
         let mut logic = self
             .logic_of_baked(&drawn, track, &mut Record::default())
@@ -339,13 +366,79 @@ impl Hub<'_> {
                 ));
             }
         }
+        let mut played = drawn.clone();
+        played["track"] = doc["track"].clone();
+        let worlds = self.worlds_played(&doc, &played, track, [until, end])?;
         Ok(Play {
             logic,
             logic_end,
+            worlds,
             doc: drawn,
             board,
             size,
         })
+    }
+
+    fn worlds_played(
+        &self,
+        doc: &Value,
+        settled: &Value,
+        track: &[Value],
+        [until, end]: [i64; 2],
+    ) -> Result<Vec<Stepping>, String> {
+        let planted = self.physics_planted();
+        let physics = Physics::new(None)
+            .expect("the unplanted runner")
+            .planting(planted);
+        let mut scene = self.sourced(doc).into_owned();
+        copy_rates(settled, &mut scene);
+        if let Some(fires) = settled.get("logic_fires") {
+            scene["logic_fires"] = fires.clone();
+        }
+        let played = self.sourced(settled);
+        let span =
+            deep_canvas_media::doc::time(&scene, scene.pointer("/transport/span")).unwrap_or(0);
+        let mut worlds = Vec::new();
+        for (id, world) in scene["worlds"].as_object().into_iter().flatten() {
+            if span <= 0 {
+                return Err(format!(
+                    "world {id} has no end to step to, as the document's span gives none above 0, so it isn't timed"
+                ));
+            }
+            let mut live = physics
+                .live(&json!({"scene": scene, "world": id}))
+                .map_err(|e| format!("world {id} wasn't built to step: {e}"))?;
+            let h = live.step_flicks();
+            let steps = steps_of(&scene, world, span, h);
+            if Slowed::of(&scene, id, live.world(), h, steps, planted).is_some() {
+                return Err(format!(
+                    "world {id} steps at a logic item's rate, which this read doesn't time"
+                ));
+            }
+            let shown = steps.min(end.saturating_add(h - 1) / h);
+            let seen = |form: &Value| {
+                let read = Scene::read(form, id, live.world());
+                read.map_or(Value::Null, |scene| scene.key_reads(shown as u64))
+            };
+            if !alike(&seen(&scene), &seen(&played)) {
+                return Err(format!(
+                    "world {id} reads other values once its scene is baked, so it isn't timed"
+                ));
+            }
+            let refused =
+                |r: Box<Refusal>| format!("world {id} refused its inputs: {} {}", r.code, r.path);
+            let kept = kept(&scene, id, live.world(), track, planted).map_err(refused)?;
+            let inputs = read(live.world(), &track_of(&kept), false).map_err(refused)?;
+            live.inputs(inputs);
+            let mut world = Stepping {
+                id: id.clone(),
+                live,
+                last: steps as u64,
+            };
+            world_stepped(&mut world, until)?;
+            worlds.push(world);
+        }
+        Ok(worlds)
     }
 
     fn cost_frame(&mut self, run: &mut Run, at: i64) -> Result<(), String> {
@@ -357,6 +450,13 @@ impl Hub<'_> {
             let at = at.min(run.play.logic_end);
             stepped(piece, world, at, &mut cpu, &mut w.fuel, &mut steps)?;
         }
+        for world in &mut run.play.worlds {
+            let ran = cpu.entry(("world", world.id.clone())).or_default();
+            for ms in world_stepped(world, at)? {
+                *ran += ms;
+                steps.push(("world", world.id.clone(), ms));
+            }
+        }
         let (play, board) = (&run.play, run.board.as_ref());
         let posed = self.posed(play, board, &mut run.programs, at, &mut cpu)?;
         let cpu_ms = ms_since(frame_began);
@@ -365,8 +465,10 @@ impl Hub<'_> {
         w.spans
             .push(span(&format!("frame {at}"), "frame", ts, cpu_ms, 1));
         let mut step_at = ts;
-        for (id, ms) in steps {
-            w.spans.push(span(&id, "step", step_at, ms, 1));
+        for (kind, id, ms) in steps {
+            let mut ran = span(&id, "step", step_at, ms, 1);
+            ran["args"] = json!({"id": id, "kind": kind});
+            w.spans.push(ran);
             step_at += ms * 1e3;
         }
         for (row, ms) in cpu {
@@ -486,6 +588,10 @@ impl Hub<'_> {
     }
 }
 
+fn of_revision(rev: u64) -> impl Fn(String) -> String {
+    move |why| format!("revision {rev}: {why}")
+}
+
 fn ms_since(began: Instant) -> f64 {
     began.elapsed().as_secs_f64() * 1e3
 }
@@ -494,13 +600,53 @@ fn span(name: &str, cat: &str, ts: f64, ms: f64, tid: u32) -> Value {
     json!({"name": name, "cat": cat, "ph": "X", "ts": ts, "dur": ms * 1e3, "pid": 1, "tid": tid})
 }
 
+fn placed(read: &[Value]) -> Option<([f64; 3], [f64; 4])> {
+    let read: Vec<f64> = read.iter().map(Value::as_f64).collect::<Option<_>>()?;
+    match read[..] {
+        [x, y, z, a, b, c] => Some(([x, y, z], from_euler_degrees([a, b, c]))),
+        [x, y, z, a, b, c, d] => Some(([x, y, z], [a, b, c, d])),
+        _ => None,
+    }
+}
+
+fn alike(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Array(a), Value::Array(b)) => match (placed(a), placed(b)) {
+            (Some((p, q)), Some((r, s))) => {
+                p.iter().zip(r).all(|(p, r)| (p - r).abs() <= STILL) && quat_angle(q, s) <= STILL
+            }
+            _ => a.len() == b.len() && a.iter().zip(b).all(|(a, b)| alike(a, b)),
+        },
+        (Value::Object(a), Value::Object(b)) => {
+            a.len() == b.len() && a.iter().all(|(k, a)| b.get(k).is_some_and(|b| alike(a, b)))
+        }
+        _ => match (a.as_f64(), b.as_f64()) {
+            (Some(a), Some(b)) => (a - b).abs() <= STILL,
+            _ => a == b,
+        },
+    }
+}
+
+fn world_stepped(world: &mut Stepping, at: i64) -> Result<Vec<f64>, String> {
+    let Stepping { id, live, last } = world;
+    let step = live.step_flicks();
+    let mut each = Vec::new();
+    while live.steps < *last && (live.steps as i64) * step < at {
+        let began = Instant::now();
+        live.step()
+            .map_err(|e| format!("world {id} refused step {}: {e}", live.steps + 1))?;
+        each.push(ms_since(began));
+    }
+    Ok(each)
+}
+
 fn stepped(
     piece: &Piece,
     world: &mut World,
     at: i64,
     cpu: &mut BTreeMap<(&'static str, String), f64>,
     fuel: &mut BTreeMap<String, Vec<f64>>,
-    steps: &mut Vec<(String, f64)>,
+    steps: &mut Vec<(&'static str, String, f64)>,
 ) -> Result<(), String> {
     let mut rec = Record::default();
     rec.ns = Some(Vec::new());
@@ -522,7 +668,7 @@ fn stepped(
     for (i, ns) in rec.ns.take().unwrap_or_default() {
         let ms = ns as f64 / 1e6;
         all_steps += ms;
-        steps.push((piece.items[i].id.clone(), ms));
+        steps.push(("logic", piece.items[i].id.clone(), ms));
         *cpu.entry(("logic", piece.items[i].id.clone())).or_default() += ms;
     }
     cpu.insert(("module", "logic".into()), (all - all_steps).max(0.0));
@@ -552,6 +698,7 @@ fn cpu_rows(w: &Window, e: &deep_canvas::cost::Estimate) -> Vec<(f64, Option<f64
             let cpu_ms = mean(times);
             let saves = match *kind {
                 "logic" => e.items.iter().find(|i| &i.id == id).map(|i| i.cpu_ns / 1e6),
+                "world" => None,
                 _ => module_saves(id),
             };
             let mut row = json!({"kind": kind, "id": id, "cpu_ms": round(cpu_ms),
@@ -772,7 +919,7 @@ mod tests {
     }
 
     #[test]
-    fn a_game_reads_the_contacts_that_clear_its_wall() {
+    fn a_world_and_the_logic_beside_it_end_as_the_bake_and_the_won_game_do() {
         let root = std::env::temp_dir().join(format!("deep-5876-fires-{}", std::process::id()));
         let program = include_bytes!("../gallery/physics_04_breakout.wasm");
         crate::evidence::put(&root, program).expect("the program");
@@ -783,15 +930,28 @@ mod tests {
             json!({"t": 87 * STEP, "control": "move", "value": 1.46, "writer": "you", "player": 1, "seq": 0}),
         ];
         let show = json!({"call": "deep_show", "session": "s", "doc": DOC, "document": bricks});
-        let arrays = on_a_hub(&root, vec![show], |hub| {
+        let (baked, hash, arrays) = on_a_hub(&root, vec![show], |hub| {
+            let baked = hub.physics_bake(&crate::physics::Bake {
+                doc: DOC.into(),
+                world: "court".into(),
+                track: track.to_vec(),
+            });
             let (_, doc) = hub.query_doc(DOC, None).expect("the shown revision");
             let play = hub
                 .cost_play(&doc, &track, 3_600 * STEP, 3_600 * STEP)
                 .expect("the game plays to its end");
             let (piece, game, _) = play.logic.expect("the game's logic");
-            crate::picks::arrays_of(&game, &piece)
+            let arrays = crate::picks::arrays_of(&game, &piece);
+            (baked, play.worlds[0].live.hash(), arrays)
         });
         std::fs::remove_dir_all(&root).ok();
+        let inputs = baked["inputs"].as_array().expect("the bake's inputs");
+        assert!(
+            inputs.iter().any(|i| i["from"] == "logic:game"),
+            "the game fires into the court: {inputs:?}"
+        );
+        let hashes = baked["step_hashes"].as_array().expect("the step hashes");
+        assert_eq!(hashes.last(), Some(&json!(hash)));
         assert_eq!(
             (&arrays["game.bricks"], &arrays["game.won"]),
             (&json!([0]), &json!([1])),
@@ -867,6 +1027,55 @@ mod tests {
         std::fs::remove_dir_all(&root).ok();
         assert_eq!(before["visible"], true, "before the entry: {before}");
         assert_eq!(after["visible"], false, "from the entry on: {after}");
+    }
+
+    fn following(path: &str) -> Value {
+        json!({"kind": "physics.world@1", "dimensions": 3, "step_rate": 60,
+            "backend": {"name": "rapier3d", "version": "=0.36.1"},
+            "capacity": {"bodies": 1, "shapes": 1, "joints": 0, "contacts": 0, "particles": 0},
+            "contact_materials": {"m": {"density": 100}}, "shapes": {"slab": {"kind": "box", "half": [1, 0.1, 1]}},
+            "bodies": {"paddle": {"kind": "kinematic", "shapes": [{"shape": "slab", "contact_material": "m"}],
+                "pose": {"pos": [0, 2, 0]}, "follow": path}}})
+    }
+
+    #[test]
+    fn a_world_that_follows_what_another_world_moves_is_refused_by_name() {
+        let root = std::env::temp_dir().join(format!("deep-5876-follows-{}", std::process::id()));
+        let followed = |item: &str| {
+            let mut doc = falling();
+            doc["items"]["handle"] = json!({"id": "handle", "name": "handle", "order": "a2", "kind": "mark.box@1",
+                "params": {"size": [0.1, 0.1, 0.1], "paint": {"fill": {"role": "ink"}}}, "parent": "ball"});
+            doc["worlds"]["hall"] = following(&format!("items/{item}/at/pos"));
+            doc
+        };
+        let mut still = followed("handle");
+        still["items"]["ball"]["at"] = json!({"pos": [0, 2.1, 0]});
+        still["worlds"]["drop"]["bodies"]["ball"]["kind"] = json!("static");
+        still["worlds"]["drop"]["bodies"]["ball"]["pose"] = json!({"pos": [0, 2.1, 0]});
+        let [moved, ridden, still] = on_a_hub(&root, Vec::new(), |hub| {
+            [followed("ball"), followed("handle"), still]
+                .map(|doc| hub.cost_play(&doc, &[], STEP, 30 * STEP).err())
+        });
+        std::fs::remove_dir_all(&root).ok();
+        for why in [moved, ridden] {
+            let why = why.expect("a follower isn't stepped");
+            assert!(why.starts_with("world hall reads other values"), "{why}");
+        }
+        assert_eq!(still, None, "the ball the paddle follows never moves");
+    }
+
+    #[test]
+    fn a_followed_pose_is_the_same_however_its_turn_is_written() {
+        let pose = |x: f64, turn: [f64; 3]| json!({"values": [[[x, 2.0, 0.0, turn[0], turn[1], turn[2]]]]});
+        let still = pose(0.0, [0.0, 120.0, 0.0]);
+        assert!(alike(&still, &pose(0.0, [180.0, 60.0, 180.0])));
+        assert!(!alike(&still, &pose(0.0, [0.0, 121.0, 0.0])), "a degree on");
+        assert!(!alike(&still, &pose(0.01, [180.0, 60.0, 180.0])), "1 cm on");
+        let motor = |turn: f64| json!({"values": [[[turn]]]});
+        assert!(
+            !alike(&motor(120.0), &motor(60.0)),
+            "one angle a motor reads"
+        );
     }
 
     const COUNTS_PRESSES: &str = "0061736d0100000001050160017e0003030200000504010101010617047f004180080b7f004180100b7f0141000b7f0141000b072f05066d656d6f727902000872656164735f61740300097772697465735f6174030104696e69740000047374657000010a290202000b2400230241016a240223034180082802006a2403418010230236020041881023033602000b0028046e616d65020e020001000473656564010100016b07110202057374657073030770726573736573";
@@ -1080,6 +1289,69 @@ mod tests {
         let steps = play.doc["arrays"]["counter.steps"]["steps"].as_array();
         let baked = steps.and_then(|s| s.last()).expect("a baked step");
         assert_eq!(baked["step"], play.logic_end / STEP, "{baked}");
+    }
+
+    #[test]
+    fn a_world_that_follows_what_a_rewound_control_moved_is_timed_as_its_bake_ran() {
+        let root = std::env::temp_dir().join(format!("deep-5876-lifted-{}", std::process::id()));
+        let mut doc = lifted(&root, "v");
+        doc["items"]["counter"]["params"]["reads"] = json!(["press"]);
+        doc["worlds"] = json!({"hall": following("items/lead/at/pos")});
+        let play = on_a_hub(&root, Vec::new(), |hub| {
+            hub.cost_play(&doc, &lifted_then_back(), 70 * STEP, 80 * STEP)
+        });
+        std::fs::remove_dir_all(&root).ok();
+        let play = play.expect("its bake read the move the rewind closed");
+        assert_eq!(
+            play.doc["track"],
+            json!([]),
+            "and its frames draw none of it"
+        );
+    }
+
+    #[test]
+    fn a_world_of_a_document_with_no_end_is_refused_by_name() {
+        let root = std::env::temp_dir().join(format!("deep-5876-open-{}", std::process::id()));
+        let spans = [json!("open"), json!("auto"), json!(0), Value::Null];
+        let refused = on_a_hub(&root, Vec::new(), |hub| {
+            spans.map(|span| {
+                let mut doc = falling();
+                match span {
+                    Value::Null => doc["transport"] = json!({"frame_rate": [60, 1]}),
+                    span => doc["transport"]["span"] = span,
+                }
+                hub.cost_play(&doc, &[], STEP, 30 * STEP).err()
+            })
+        });
+        std::fs::remove_dir_all(&root).ok();
+        for why in refused {
+            let why = why.expect("its bake steps no world");
+            assert!(why.starts_with("world drop has no end"), "{why}");
+        }
+    }
+
+    #[test]
+    fn a_world_that_steps_at_a_logic_items_rate_is_refused_by_name() {
+        let root = std::env::temp_dir().join(format!("deep-5876-slowed-{}", std::process::id()));
+        let doc = json!({
+            "transport": {"span": "4s", "frame_rate": [60, 1]}, "items": {},
+            "worlds": {"lab": {"kind": "physics.world@1",
+                "capacity": {"bodies": 1, "shapes": 1, "joints": 0, "contacts": 0, "particles": 0},
+                "shapes": {"ball": {"kind": "sphere", "radius": 0.5}}, "contact_materials": {"m": {"density": 100}},
+                "bodies": {"ball": {"kind": "dynamic", "shapes": [{"shape": "ball", "contact_material": "m"}]}}}},
+            "time_remaps": {"slow": {"target": "lab", "map": {"logic": {"rate": "rules.rate"}}}}});
+        let mut settled = doc.clone();
+        settled["arrays"] = json!({"rules.rate": {"type": "f64", "count": 1, "every": STEP, "linear": false,
+            "steps": [{"step": 0, "changed": [[0, 1]], "values": [[0, [0.25]]]}]}});
+        let refused = on_a_hub(&root, Vec::new(), |hub| {
+            hub.worlds_played(&doc, &settled, &[], [STEP; 2]).err()
+        });
+        std::fs::remove_dir_all(&root).ok();
+        let why = refused.expect("a slowed world isn't timed");
+        assert!(
+            why.contains("world lab steps at a logic item's rate"),
+            "{why}"
+        );
     }
 
     fn window() -> Window {
