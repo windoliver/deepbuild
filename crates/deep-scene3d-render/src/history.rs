@@ -171,6 +171,7 @@ pub struct Window {
     carried_words: Vec<[[f32; 4]; 4]>,
     /// What the layers hold on the device, as it reports them.
     pub bytes: Option<u64>,
+    pub display_depth_bytes: u64,
 }
 
 fn texture(
@@ -274,6 +275,7 @@ impl Window {
             pick_words: Vec::new(),
             carried_words: Vec::new(),
             bytes,
+            display_depth_bytes: 0,
         }
     }
 
@@ -510,13 +512,12 @@ impl Window {
             ));
         }
         if self.lines.as_ref().is_none_or(|l| l.0 != display) {
-            let texture = texture(
-                d,
-                display,
-                1,
-                DEPTH,
-                wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
-            );
+            let usage =
+                wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING;
+            let (texture, bytes) =
+                deep_gpu::memory::across(device, || texture(d, display, 1, DEPTH, usage));
+            self.display_depth_bytes =
+                bytes.unwrap_or(u64::from(display[0]) * u64::from(display[1]) * 4);
             let view = texture.counted_view(&wgpu::TextureViewDescriptor {
                 format: Some(DEPTH),
                 dimension: Some(wgpu::TextureViewDimension::D2),
