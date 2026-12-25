@@ -1,4 +1,4 @@
-# 0164: A mapped lens bends one flat view
+# 0168: A mapped lens bends one flat view
 
 Status: accepted (#2757).
 
