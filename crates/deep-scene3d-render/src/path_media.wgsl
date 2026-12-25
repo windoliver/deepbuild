@@ -468,20 +468,21 @@ fn sky_as_live(fog: FogHit, side: f32, u: vec2<f32>, us: vec2<f32>, seed: u32) -
     return left * sum;
 }
 
-fn lit_as_live(fog: FogHit, d: vec3<f32>, look: Look, u: vec2<f32>, uc: vec2<f32>, pseed: u32, sample: u32, depth: u32) -> vec3<f32> {
+fn lit_as_live(fog: FogHit, d: vec3<f32>, look: Look, u: vec2<f32>, uc: vec2<f32>, pseed: u32, sample: u32, depth: u32, global_sample: u32) -> vec3<f32> {
     let g0 = 3u + depth * 5u;
     let seed = mix32(mix32(mix32(pseed, sample), depth), 0x6c697665u);
     let lamps = 1.0 - params.pick.x;
     var sum = vec3<f32>(0.0);
     if params.path.z > 0u {
-        let li = lights[pick_light(params.pick.x + uc.x * lamps)];
+        let chosen = pick_lamp(fog.p, vec3<f32>(0.0), params.pick.x + uc.x * lamps);
+        let li = lights[chosen.row];
         let s = light_sample(li, fog.p, u);
-        if s.pdf > 0.0 && (li.pos.w == K_SUN || !is_cloud(fog.medium)) {
+        if s.pdf * chosen.pdf > 0.0 && (li.pos.w == K_SUN || !is_cloud(fog.medium)) {
             var left = lamp_left_as_live(fog, s.wi, min(s.dist, 1e30), seed);
             if !is_cloud(fog.medium) {
-                left *= lit(fog.p, s.wi, s.dist * 0.9999, li.info.y, depth, sample, look.arrived, TINTS, look.eta_scale > IN_GLASS).through;
+                left *= lit(fog.p, s.wi, s.dist * 0.9999, li.info.y, depth, global_sample, look.arrived, TINTS, look.eta_scale > IN_GLASS).through;
             }
-            sum += s.l * left * (medium_phase(fog.g, dot(d, s.wi)) * lamps / (s.pdf * li.pick.x));
+            sum += s.l * left * (medium_phase(fog.g, dot(d, s.wi)) * lamps / (s.pdf * chosen.pdf));
         }
     }
     if has_sky() {
