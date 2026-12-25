@@ -12,6 +12,8 @@ pub type HostRule = fn(&Value, &str, &Value, &Services) -> Vec<Raised>;
 
 pub type IssueRule = fn(&Value, &str, &Value, Option<&str>) -> Vec<crate::document::Issue>;
 
+pub type DocumentRule = fn(&Value) -> Vec<crate::document::Issue>;
+
 #[derive(Clone, Default)]
 pub struct Services(BTreeMap<TypeId, Arc<dyn Any + Send + Sync>>);
 
@@ -47,12 +49,24 @@ impl Registrar {
         self.issue_rules.push((kind.into(), rule));
         self
     }
+
+    pub fn document_rule(&mut self, rule: DocumentRule) -> &mut Self {
+        self.document_rules.push(rule);
+        self
+    }
 }
 
 impl Sealed {
     pub fn lend<T: Any + Send + Sync>(mut self, service: T) -> Sealed {
         self.services.lend(service);
         self
+    }
+
+    pub fn document_issues(&self, doc: &Value) -> Vec<crate::document::Issue> {
+        (self.modules.iter())
+            .flat_map(|m| &m.shapes.document_rules)
+            .flat_map(|rule| rule(doc))
+            .collect()
     }
 
     pub fn rules_for<'s>(&'s self, full: &str) -> Vec<(&'s SealedModule, Rule)> {
