@@ -108,6 +108,12 @@
     "commit": "8f6c4a3dab30f96f57df572a893bcf1ac9ade2f2"
   },
   {
+    "name": "road-page.png",
+    "bytes": 125035,
+    "sha256": "f2ccd96fca20d8e31402f79026e89e77b6f8855fb95d7d27494441683767f343",
+    "commit": "f31e1d3f0f7eefc0ad51be72854ca9acfabc9d6b"
+  },
+  {
     "name": "typed-radius-1616.png",
     "bytes": 441264,
     "sha256": "0aba0c9be46c4d8df442153e6e74d60500cf6c44fb38fa75209c8380255cd1ff",
