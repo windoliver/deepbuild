@@ -18,3 +18,10 @@ Status: accepted (#2888).
 ## The biases in depth steps
 
 - **A bias is a count of the format's steps.** `SHADOW_STEP` is one step of 16-bit depth, 1 ÷ 65,535. The sun's comparisons subtract `SUN_BIAS_STEPS` (7) steps, the 1e-4 they subtracted before, rounded up to whole steps. A local map's bias, `local_bias`, is half its texel along the ray in steps, rounded up, and never under `LOCAL_BIAS_STEPS` (2): a stored depth is rounded to the nearest step, so a bias of one step alone can tie with it. The tiles' fixed `1e-5`, under one step, takes the same rule. The light shafts' lookups (`shaft_seen`) sample points in the air, with no surface texel to bias by, so they subtract the floors: `SUN_BIAS_STEPS` for the sun and `LOCAL_BIAS_STEPS` for a local map.
+
+## What the key sun's single map is fitted to
+
+- **A page without materials, and one with them under an orthographic camera, have one map, which `shadow::light_clip` fits.** A box counts by its size. Every other solid counts as a cube of 1 m at its place, and a built shape that stands counts by its true size as well (`standing`): it casts, it is no plate, and its top is at least a quarter as high above the ground as it is wide. Until #6311 the cube was all a built shape had, so a house threw only a corner of its shadow.
+- **Why not every shape by its true size.** The map has 2,048 texels whatever it covers, and the filter's tolerance is a share of its depth. Fitted to a built ground of 400 m, it draws a post's shadow as a blot that has left the post's foot. So what lies low leaves the map as it is, and so does a plate or a terrain however steep: it is what shadows fall on.
+- **Why the cube stays.** Without it a small part would have a tighter map than before, with a smaller tolerance. The depth the filter reads can be half a pixel off, so the part would then shade itself.
+- **What this gives up.** A long low shape, such as a wall more than four times as long as it is high, still throws only the middle of its shadow.
