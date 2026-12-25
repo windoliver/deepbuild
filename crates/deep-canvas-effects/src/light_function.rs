@@ -653,9 +653,9 @@ mod tests {
 
     #[test]
     fn a_function_that_reads_a_phase_moves_and_comes_back_after_its_period() {
-        let phase = json!({"p": {"type": "f32", "from": {"phase": {"period": FLICKS_PER_SECOND}}}});
+        let given = json!({"p": {"type": "f32", "from": {"phase": {"period": FLICKS_PER_SECOND}}}});
         let sweep = op_given(
-            phase,
+            given,
             json!({
                 "u": across(),
                 "past": {"op": "gt@1", "args": {"a": "u", "b": "p"}},
