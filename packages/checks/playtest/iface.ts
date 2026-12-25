@@ -119,7 +119,7 @@ export function declared(play: PlayIface): { name: string; at: Name; row?: numbe
       const at = (form as Record<string, Name | undefined> | undefined)?.[k];
       if (at === undefined || seen.has(k)) continue;
       seen.add(k);
-      out.push({ name: k, at, row: form?.self ?? 0 });
+      out.push({ name: k, at, row: (form && 'self' in form ? form.self : undefined) ?? 0 });
     }
   }
   if (play.team) {
