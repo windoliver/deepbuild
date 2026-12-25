@@ -50,6 +50,8 @@ const DAY = 86_400_000;
 const PASS_MS = 2_000;
 /** How long the forge's answers stand between passes, unless something the run did changed them. */
 const FORGE_MS = 30_000;
+const RETRY_MS = 10_000;
+const RETRY_MAX_MS = 5 * 60_000;
 /** How soon the forge is read again for an attempt whose turn ended with no PR read yet: it may have just opened one. */
 const PR_MS = 5_000;
 const CONTINUE_MS = 10 * 60_000;
@@ -97,6 +99,7 @@ interface Attempt { attempt: number; run: string; agent: string; model: string |
 interface Scored { score: number | null; claim: string | null }
 interface Stop { id: string; ts: number; looping: boolean; blocked: boolean; failed: string | undefined }
 interface Race { bound: number; settled: boolean; room: boolean; best: Attempt | undefined; read: Awaited<ReturnType<NonNullable<WorkOptions['score']>>> }
+interface Refusal { reason: string; wait: number; next: number }
 interface OpenAsk { handle: string; session: string; writer: string; provisional: boolean }
 /** A call on an issue's change (#1345) as it stands: open, or closed with the option it took and how. */
 interface CallRow { handle: string; issue: number; head: string; text: string; open: boolean; answer: string | null; how: string | null; words: string | null }
@@ -140,6 +143,8 @@ const git = (cwd: string, ...args: string[]): Promise<string> =>
   new Promise((done, fail) => execFile('git', ['-C', cwd, ...args], { encoding: 'utf8', env: gitEnv(), timeout: 30_000 }, (error, out, err) => (error ? fail(Error(String(err || error.message).trim())) : done(String(out).trim()))));
 const real = (p: string): string => { try { return realpathSync(p); } catch { return p; } };
 const key = (o: Obj): string => sha256Hex(canonicalize(o as JsonValue));
+const ownKey = (ask: string, issue: number): string => `${ask} #${issue}`;
+const refusedFor = (reason: string): string => `its start was refused: ${reason}`;
 const ANSWERS = "'ask.answered', 'ask.defaulted'";
 const CLOSES = `${ANSWERS}, 'ask.cancelled', 'ask.moot', 'ask.superseded', 'ask.unanswerable', 'decision.applied'`;
 const lastClose = (what: string, kinds: string): string => `(SELECT CASE y.kind WHEN 'default.undone' THEN NULL ELSE ${what} END FROM events y WHERE y.subject = 'ask:' || c.id AND y.kind IN (${kinds}, 'default.undone') ORDER BY y.log_pos DESC LIMIT 1)`;
@@ -162,6 +167,8 @@ export class Work {
   /** Each attempt's worktree as it started: a turn that ends with it unchanged replaced the attempt. */
   private readonly snapshots = new Map<string, string>();
   private readonly over = new Map<string, number>();
+  private readonly refusals = new Map<string, Refusal>();
+  private readonly lately = new Map<string, { at: number; value: unknown }>();
   private readonly sent = new Map<string, { head: string; at: number; failed: string | undefined }>();
   /** Each call's claims and requirements as this hub judged them, by the call's handle: your answer reaches each (#1345). */
   private readonly asked = new Map<string, { claim: string; req: string }[]>();
@@ -233,7 +240,7 @@ export class Work {
     const out = [];
     const queue = await this.checks.reading();
     for (const r of await this.runs(params.repo)) {
-      let rows = await this.rows(r.ask);
+      let rows = (await this.rows(r.ask)).map((row) => this.withNextTry(r.ask, row));
       // The planted wrong program takes each issue's word from the newest comment on it that says one.
       if (this.o.plant === 'state-from-comment' && r.repo) {
         const slug = await this.slugOf(r.repo);
@@ -844,7 +851,7 @@ export class Work {
     if (!approval) return;
     // A workspace's run reads its tasks from the record, and never a forge.
     const space = this.o.spaces().idAt(approval.repo);
-    const repo = space ?? await this.slugOf(approval.repo);
+    const repo = space ?? await this.keptLately(`origin of ${approval.repo}`, () => this.slugOf(approval.repo));
     this.repos.set(run.ask, repo);
     // A standing run (#1335) takes its set from its rule each pass, as the forge holds the issues then.
     const rule = space ? null : approval.rule ?? null;
@@ -894,7 +901,7 @@ export class Work {
       }
     }
     const landed = space ? await this.finishedIn(space) : await this.landed(repo);
-    const baseline = space ? new Set<number>() : await this.baseline(approval.repo);
+    const baseline = space ? new Set<number>() : await this.keptLately(`baseline of ${approval.repo}`, () => this.baseline(approval.repo));
     const login = space ? undefined : await this.login();
     const closedWith = (n: number) => { const its = pulls.filter((p) => p.issue === n).sort((a, b) => b.pr - a.pr), byHand = its.find((p) => p.merged); return { byHand, unmerged: its.find((p) => p.open && p.pr > (byHand?.pr ?? 0)) }; };
     /** Whether a blocker is done for its dependents, else what they wait for. */
@@ -1065,14 +1072,15 @@ export class Work {
       if (stopped || free <= 0) { rows.set(n, { ...rows.get(n)!, waits_on: stopped ?? this.unsent(attempts.get(n) ?? [], pulls) ?? 'a free slot' }); continue; }
       // At its plan share a run starts nothing until the next window, and asks nothing (#1335).
       const list = attempts.get(n) ?? [];
-      const held = starts.planHeld(approval, approval.agents[list.length % approval.agents.length]!);
+      const agent = approval.agents[list.length % approval.agents.length]!;
+      const held = starts.planHeld(approval, agent);
       if (held ?? queued) { rows.set(n, { ...rows.get(n)!, waits_on: held ?? queued! }); continue; }
       const blocked = unblocks(n);
       const milestone = milestones.get(n);
       const order = `${rule ? (milestone ? `its milestone ${milestone.title} is the earliest ready; ` : 'it is in no milestone, so after those in one; ') : ''}${blocked.length ? `it unblocks ${blocked.map((m) => `#${m}`).join(', ')}` : 'it unblocks none in the set'}, then the lowest number`;
       // A standing run's issue joins on the record before it starts: its start is checked against that.
       if (rule && !before.has(n)) { const r = rows.get(n)!; await this.o.appendCore('work.state', { ask: run.ask, issue: n, word: r.word, waits_on: r.waits_on, why: r.why }, { subject: run.ask }); before.set(n, r); }
-      const r = await this.start(run.ask, approval, n, issues.get(n)!, list, order, space !== undefined, calls.filter((x) => x.issue === n && x.answer === SEND_BACK && !x.open).at(-1));
+      const r = await this.start(run.ask, approval, n, issues.get(n)!, list, order, space !== undefined, calls.filter((x) => x.issue === n && x.answer === SEND_BACK && !x.open).at(-1)).catch((error: unknown) => this.failed(run.ask, approval.repo, n, agent, error));
       if (r.started) { rows.set(n, { issue: n, word: 'working', waits_on: null, why: r.why }); free--; }
       else rows.set(n, { ...rows.get(n)!, waits_on: r.why });
     }
@@ -1192,6 +1200,10 @@ export class Work {
   private async start(ask: string, approval: Approval, n: number, issue: Issue, list: Attempt[], order: string, task = false, back?: CallRow): Promise<{ started: boolean; why: string }> {
     const k = list.length;
     const racing = approval.attempts !== undefined && !task;
+    const turnOf = approval.agents[k % approval.agents.length]!;
+    const own = ownKey(ask, n);
+    const waiting = this.refusedYet(racing ? [own] : [own, turnOf]);
+    if (waiting) return { started: false, why: waiting };
     const last = list.at(-1);
     // A next attempt goes on where the last one left off, unless that one's change landed: it starts again from main (#1345).
     const tree = !racing && last && !LANDED.has(last.ended?.cause ?? '') ? await this.o.starts().treeOf(last.run) : undefined;
@@ -1200,17 +1212,53 @@ export class Work {
     const ends = list.length ? await this.o.deadEnds.of(ask, n) : [];
     const tried = racing ? this.nextTry(n, issue, list, approval.agents, ends) : undefined;
     if (tried && 'waits' in tried) return { started: false, why: tried.waits };
-    const agent = tried?.agent ?? approval.agents[k % approval.agents.length]!;
+    const agent = tried?.agent ?? turnOf;
+    const held = this.refusedYet([agent]);
+    if (held) return { started: false, why: held };
     const goal = task ? await goalCheckOf(this.o.raw, `${this.repos.get(ask)!}#${n}`) : undefined;
     const given = goal ? { ...issue, body: `${issue.body}\n\n${theCheck(goal.check, await this.o.compare.fetch(goal.sha256))}` } : issue;
     const prompt = tried?.prompt ?? this.brief(n, given, list, tree?.branch, task, back, ends, await this.answersOf(list));
     const turn = racing ? `${agent}, a try no earlier attempt of its race made` : approval.agents.length > 1 ? `${agent}'s turn, as the approved agents take turns` : `${agent}, the approved agent`;
-    const r = await this.o.starts().runStart({ ask, repo: approval.repo, issue: n, agent, prompt, ...(tree ? { worktree: tree } : {}) });
-    if (r.status !== 'started') return { started: false, why: `its start was refused: ${r.reason}` };
+    const r = await this.o.starts().runStart({ ask, repo: approval.repo, issue: n, agent, prompt, told: this.told(own, agent), ...(tree ? { worktree: tree } : {}) });
+    if (r.status !== 'started') return { started: false, why: this.refuse(r.bound === 'version' ? agent : own, r.reason) };
+    this.refusals.delete(own);
+    this.refusals.delete(agent);
     this.snapshots.set(r.run, before ?? `${(await this.o.starts().treeOf(r.run)).base}\n`);
     const reason = `${order}; ${turn}`;
     await this.o.appendCore('work.attempt', { ask, step: 'started', issue: n, attempt: k + 1, run: r.run, agent, model: null, worktree: r.worktree, branch: r.branch, reason, cause: 'none', verdict: null, brief: sha256Hex(new TextEncoder().encode(prompt)), score: null, claim: null }, { subject: ask, v: 3 });
     return { started: true, why: `attempt ${k + 1} in ${agent}: ${reason}` };
+  }
+  private async keptLately<T>(what: string, read: () => Promise<T>): Promise<T> {
+    const kept = this.lately.get(what);
+    if (kept && this.o.now() - kept.at < FORGE_MS) return kept.value as T;
+    const value = await read();
+    this.lately.set(what, { at: this.o.now(), value });
+    return value;
+  }
+  private refuse(key: string, reason: string): string {
+    const wait = Math.min(2 * (this.refusals.get(key)?.wait ?? RETRY_MS / 2), RETRY_MAX_MS);
+    this.refusals.set(key, { reason, wait, next: this.o.now() + wait });
+    return refusedFor(reason);
+  }
+  private refusedYet(keys: string[]): string | undefined {
+    if (this.o.plant === 'refused-start-no-wait') return undefined;
+    const holding = this.o.plant === 'refused-agent-holds-run' ? [...this.refusals.keys()] : keys;
+    const r = holding.map((k) => this.refusals.get(k)).find((x) => x && this.o.now() < x.next);
+    return r && refusedFor(r.reason);
+  }
+  private told(...keys: string[]): string[] {
+    return keys.flatMap((k) => this.refusals.get(k)?.reason ?? []);
+  }
+  private withNextTry(ask: string, row: Row): Row {
+    const r = [this.refusals.get(ownKey(ask, row.issue)), ...this.refusals.values()].find((x) => x && refusedFor(x.reason) === row.waits_on);
+    return r ? { ...row, waits_on: `its next try at ${clockTime(r.next)}; ${row.waits_on}` } : row;
+  }
+  private async failed(ask: string, repo: string, issue: number, agent: string, error: unknown): Promise<{ started: false; why: string }> {
+    if (this.o.plant === 'start-throw-ends-pass') throw error;
+    const reason = error instanceof Error ? error.message : String(error);
+    const own = ownKey(ask, issue);
+    await this.o.starts().refused('version', reason, `the work run ${ask}`, { repo, issue, agent }, this.told(own));
+    return { started: false, why: this.refuse(own, reason) };
   }
   private nextTry(n: number, issue: Issue, list: Attempt[], agents: string[], ends: DeadEnd[]): { agent: string; prompt: string } | { waits: string } {
     const last = list.at(-1);
