@@ -326,7 +326,7 @@ impl Hub<'_> {
         if lines.is_empty() {
             return;
         }
-        // A plate beside the line's middle, or the hover, kept inside the frame.
+        // A plate beside the line's middle, clear of the line, or beside the hover, kept inside the frame.
         let widest = lines.iter().map(|l| l.chars().count()).max().unwrap_or(0);
         let (w, h) = (widest as f64 * 7.3 + 16.0, 16.0 * lines.len() as f64 + 8.0);
         let paint = json!({"fill": {"role": "ground"}, "stroke": {"role": "accent", "width": 1}});
@@ -348,20 +348,32 @@ impl Hub<'_> {
     }
 }
 
-fn readout_at(by: [f64; 2], along: Option<[f64; 2]>, px: [u16; 2], size: [u16; 2], k: f64) -> [i64; 2] {
-    let _ = along;
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn readout_at(
+    by: [f64; 2],
+    along: Option<[f64; 2]>,
+    px: [u16; 2],
+    size: [u16; 2],
+    k: f64,
+) -> [i64; 2] {
     let room = |i: usize| (i64::from(size[i]) - i64::from(px[i])).max(0);
-    [
-        ((by[0] + 12.0 * k) as i64).clamp(0, room(0)),
-        (by[1] as i64 - i64::from(px[1]) / 2).clamp(0, room(1)),
-    ]
+    let (gap, [w, h]) = (12.0 * k, px.map(f64::from));
+    let right = by[0] + gap + w <= f64::from(size[0]) || by[0] - gap - w < 0.0;
+    let x = if right { by[0] + gap } else { by[0] - gap - w };
+    let y = match along {
+        None => by[1] - h / 2.0,
+        Some([dx, dy]) if (dx * dy > 0.0) == right || dx * dy == 0.0 => by[1] - gap - h,
+        Some(_) => by[1] + gap,
+    };
+    [(x as i64).clamp(0, room(0)), (y as i64).clamp(0, room(1))]
 }
 
 #[cfg(test)]
 mod tests {
     fn covers(at: [i64; 2], px: [u16; 2], p: [f64; 2]) -> bool {
         let (x, y) = (p[0] as i64, p[1] as i64);
-        (at[0]..at[0] + i64::from(px[0])).contains(&x) && (at[1]..at[1] + i64::from(px[1])).contains(&y)
+        (at[0]..at[0] + i64::from(px[0])).contains(&x)
+            && (at[1]..at[1] + i64::from(px[1])).contains(&y)
     }
 
     #[test]
@@ -380,7 +392,10 @@ mod tests {
                 .map(|i| f64::from(i) / 100.0)
                 .map(|t| [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t])
                 .find(|p| covers(at, px, *p));
-            assert_eq!(hidden, None, "the plate at {at:?} hides the line {a:?} to {b:?}");
+            assert_eq!(
+                hidden, None,
+                "the plate at {at:?} hides the line {a:?} to {b:?}"
+            );
         }
     }
 
