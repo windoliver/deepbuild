@@ -1,0 +1,149 @@
+{
+  "name": "line_120",
+  "item": {
+    "kind": "logic@1",
+    "params": {
+      "program": "fbc881ba0fd83b53c793ad6277333e5f926364de95a102013f06cde273728907",
+      "writes": {
+        "node": {
+          "type": "i32",
+          "count": 1
+        },
+        "speaker": {
+          "type": "i32",
+          "count": 1
+        },
+        "line": {
+          "type": "i32",
+          "count": 1
+        },
+        "choices": {
+          "type": "i32",
+          "count": 8
+        },
+        "saying": {
+          "type": "i32",
+          "count": 3
+        },
+        "said": {
+          "type": "i32",
+          "count": 3
+        },
+        "values": {
+          "type": "i32",
+          "count": 1
+        },
+        "objectives": {
+          "type": "i32",
+          "count": 4
+        },
+        "journal": {
+          "type": "i32",
+          "count": 4
+        },
+        "dropped": {
+          "type": "i32",
+          "count": 1
+        },
+        "ended": {
+          "type": "i32",
+          "count": 1
+        },
+        "moved": {
+          "type": "i32"
+        },
+        "repeats": {
+          "type": "i32"
+        }
+      },
+      "assets": [
+        "19df72ab00931766f8b00ebe06dd960dbe4a3a1407384b46fbfb7deee81c3e9b",
+        "e6f457ebb2d842d59256df28d2c27d65cb754c0ed5d585e332141cc783d90842"
+      ],
+      "step_rate": 120,
+      "budget": {
+        "fuel": 10000000,
+        "memory": 16
+      }
+    }
+  },
+  "track": [],
+  "steps": 481,
+  "expect": {
+    "arrays": {
+      "0": {
+        "saying": [
+          100,
+          -1,
+          -1
+        ],
+        "said": [
+          480,
+          -1,
+          -1
+        ]
+      },
+      "120": {
+        "saying": [
+          100,
+          -1,
+          -1
+        ],
+        "dropped": [
+          0
+        ]
+      },
+      "239": {
+        "saying": [
+          100,
+          -1,
+          -1
+        ],
+        "dropped": [
+          0
+        ]
+      },
+      "240": {
+        "saying": [
+          100,
+          -1,
+          -1
+        ],
+        "dropped": [
+          1
+        ]
+      },
+      "479": {
+        "saying": [
+          100,
+          -1,
+          -1
+        ],
+        "dropped": [
+          1
+        ]
+      },
+      "480": {
+        "saying": [
+          101,
+          -1,
+          -1
+        ],
+        "said": [
+          600,
+          -1,
+          -1
+        ],
+        "dropped": [
+          1
+        ]
+      }
+    },
+    "tolerance": "exact",
+    "names": {
+      "saying": "speaker",
+      "said": "speaker"
+    }
+  },
+  "answer": "Speaker 0 says a 4.0 s line from step 0 at 120 Hz. At step 120 two situations come: the one with priority 200 may wait 4 s and starts at step 480, when the line ends; the one with priority 50 may wait 1 s and is dropped at step 240, counted once. A library that cuts the playing line says the new one at step 120."
+}
