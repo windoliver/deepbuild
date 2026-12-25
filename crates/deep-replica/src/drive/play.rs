@@ -268,6 +268,8 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail
     };
     let call = &shaped_sticks(call, piece, plant)?;
     let document = call.get("document").filter(|d| !d.is_null());
+    let sourced = document.map(|d| deep_physics_rapier::source::sourced(d, &stored));
+    let document = sourced.as_deref();
     let vehicle = call.pointer("/play/vehicle").filter(|v| !v.is_null());
     let ride = call.pointer("/play/space/ride").filter(|v| !v.is_null());
     let seatless = plant == Some(Plant::RideGateSkipsSeat);

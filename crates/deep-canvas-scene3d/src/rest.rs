@@ -72,6 +72,10 @@ pub fn moved(shape: &Shape, d: V3) -> Shape {
             corners: corners.iter().map(|p| add(*p, d)).collect(),
             half: *half,
         },
+        Shape::Prism { top, drop } => Shape::Prism {
+            top: top.iter().map(|p| add(*p, d)).collect(),
+            drop: *drop,
+        },
     }
 }
 
@@ -104,6 +108,10 @@ pub fn turned(shape: &Shape, m: &[V3; 3], pivot: V3) -> Shape {
         Shape::Plate { corners, half } => Shape::Plate {
             corners: corners.iter().map(|p| turned_point(m, pivot, *p)).collect(),
             half: *half,
+        },
+        Shape::Prism { top, drop } => Shape::Prism {
+            top: top.iter().map(|p| turned_point(m, pivot, *p)).collect(),
+            drop: dir(*drop),
         },
     }
 }
@@ -171,6 +179,7 @@ fn reach(shape: &Shape, axis: V3) -> f64 {
             .map(|(c, r)| dot(h.at(c, r), axis))
             .fold(f64::NEG_INFINITY, f64::max),
         Shape::Plate { corners, half } => deep_canvas::plate::reach(corners, *half, axis),
+        Shape::Prism { top, drop } => deep_canvas::plate::prism_reach(top, *drop, axis),
     }
 }
 

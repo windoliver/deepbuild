@@ -29,6 +29,7 @@ pub struct View {
     /// `map: eye`: its camera follows the viewing camera's eye and its picture is drawn at the
     /// frame's own pixels; the face's outward normal and offset, moved through `through`.
     pub eye: Option<Eye>,
+    pub held: Vec<crate::held::Held>,
 }
 
 /// An eye inset's moving parts: the transform taking the inset's face to `through` (identity
@@ -376,6 +377,7 @@ pub fn seen_into(s: &mut Scene, scene: &Scene, v: &View) {
     };
     let layers = scene.sources.as_deref().unwrap_or(&scene.layers);
     crate::refresh::layers(&mut s.layers, layers, &keeps);
+    crate::refresh::same(&mut s.held, &v.held);
     s.sources = None;
     // An eye inset's view follows the viewing camera as it is now, at the frame's own size.
     let (camera, size) = match &v.eye {

@@ -39,6 +39,10 @@ pub enum Shape {
         corners: Arc<[V3]>,
         half: f64,
     },
+    Prism {
+        top: Arc<[V3]>,
+        drop: V3,
+    },
 }
 
 /// Where a scene's item sits (Geometry audit: scenes): its geometry's hash, the corners of its own
@@ -217,6 +221,16 @@ impl Shape {
             }
             Shape::Heights(h) => h.aabb(),
             Shape::Plate { corners, half } => crate::plate::bounds(corners, *half),
+            Shape::Prism { top, drop } => crate::plate::prism_bounds(top, *drop),
+        }
+    }
+
+    pub(crate) fn hull(&self) -> Option<crate::plate::Hull> {
+        match self {
+            Shape::Obb { c, axes, half } => Some(crate::plate::of_box(*c, axes, *half)),
+            Shape::Plate { corners, half } => Some(crate::plate::of_plate(corners, *half)),
+            Shape::Prism { top, drop } => Some(crate::plate::of_prism(top, *drop)),
+            Shape::Ball { .. } | Shape::Capsule { .. } | Shape::Heights(_) => None,
         }
     }
 }
@@ -382,6 +396,18 @@ pub fn depth(x: &Shape, y: &Shape) -> f64 {
         (Plate { corners, half }, Capsule { a, b, r })
         | (Capsule { a, b, r }, Plate { corners, half }) => {
             r - least_along(|t| crate::plate::signed_distance(lerp(*a, *b, t), corners, *half))
+        }
+        (Prism { top, drop }, Ball { c, r }) | (Ball { c, r }, Prism { top, drop }) => {
+            r - crate::plate::prism_distance(*c, top, *drop)
+        }
+        (Prism { top, drop }, Capsule { a, b, r }) | (Capsule { a, b, r }, Prism { top, drop }) => {
+            r - least_along(|t| crate::plate::prism_distance(lerp(*a, *b, t), top, *drop))
+        }
+        (Prism { .. }, _) | (_, Prism { .. }) => {
+            let hulls = x.hull().zip(y.hull());
+            hulls.map_or(f64::NEG_INFINITY, |(a, b)| {
+                crate::plate::least_overlap(&a, &b)
+            })
         }
     }
 }

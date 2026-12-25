@@ -24,10 +24,22 @@ impl Built {
     }
 }
 
-#[derive(Default)]
-pub(super) struct Meshes(BTreeMap<String, Built>);
+pub(super) struct Meshes {
+    kept: BTreeMap<String, Built>,
+    run: deep_canvas_scene3d::stack::Run,
+}
 
 impl Meshes {
+    pub(super) fn new(planted: Option<&str>) -> Meshes {
+        Meshes {
+            kept: BTreeMap::new(),
+            run: deep_canvas_scene3d::stack::Run {
+                planted: planted.map(str::to_string),
+                ..Default::default()
+            },
+        }
+    }
+
     pub(super) fn get(
         &mut self,
         doc: &Value,
@@ -40,12 +52,11 @@ impl Meshes {
             && item.get("modifiers").is_none()
             && item.get("skin").is_none();
         if !reusable
-            || !self.0.get(id).is_some_and(|last| {
+            || !self.kept.get(id).is_some_and(|last| {
                 last.kind == kind && last.params.as_ref() == Some(&item["params"])
             })
         {
-            let run = deep_canvas_scene3d::stack::Run::default();
-            let built = deep_canvas_scene3d::build::built(doc, id, item, &run, secs)
+            let built = deep_canvas_scene3d::build::built(doc, id, item, &self.run, secs)
                 .map_err(|p| format!("out_of_range at items/{id}/{p}"))?;
             let Some(mesh) = built.mesh.filter(|m| m.triangles() > 0) else {
                 return Ok(None);
@@ -65,8 +76,8 @@ impl Meshes {
                 edges: boundary_edges(&mesh, &identity),
                 mesh,
             };
-            self.0.insert(id.to_string(), value);
+            self.kept.insert(id.to_string(), value);
         }
-        Ok(self.0.get(id))
+        Ok(self.kept.get(id))
     }
 }
