@@ -920,7 +920,7 @@ pub fn play_bound(
     {
         entries.retain(|e| e.t <= from * step);
     }
-    if !entries.iter().any(|e| e.control == crate::track::SEAT) {
+    if steps > 0 && !entries.iter().any(|e| e.control == crate::track::SEAT) {
         entries.extend(seat(first * step)?);
     }
     for (player, p) in (parties.iter()).filter_map(|(n, b)| Some((*n, b.get("policy")?))) {
