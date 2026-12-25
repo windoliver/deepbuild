@@ -1,12 +1,11 @@
-$ nice -n 10 node node_modules/vitest/vitest.mjs run --root tests/acceptance/6297-redraft-ac3 --testTimeout=600000 --no-file-parallelism --reporter=verbose
+$ NO_COLOR=1 NODE_OPTIONS=--import=<tmp>/no-cargo.mjs nice -n 10 node node_modules/vitest/vitest.mjs run --root tests/acceptance/6297-redraft-ac3 --testTimeout=600000 --no-file-parallelism --reporter=verbose
 
  RUN  v5.0.5 <tmp>/tests/acceptance/6297-redraft-ac3
 
- ✓ kit-pixels.test.ts > #6297.812b10af Every document of the canvas kit draws the same pixels as before > #6297.812b10af every document of the canvas kit draws, at five times over its span, the pixels it drew at the base 20075ms
- ✓ kit-pixels.test.ts > #6297.812b10af Every document of the canvas kit draws the same pixels as before > #6297.812b10af the planted twin, a program that stays on each run's first frame and lost a document of the canvas kit, fails the same comparison, which names every document that moves and the lost one, and no other 14729ms
+ ✓ kit-pixels.test.ts > #6297.812b10af Every document of the canvas kit draws the same pixels as before > #6297.812b10af every document of the canvas kit draws, at five times over its span, the pixels it drew at the base 28549ms
+ ✓ kit-pixels.test.ts > #6297.812b10af Every document of the canvas kit draws the same pixels as before > #6297.812b10af the planted twin, a program that stays on each run's first frame and lost a document of the canvas kit, fails the same comparison, which names every document that moves and the lost one, and no other 30082ms
 
  Test Files  1 passed (1)
       Tests  2 passed (2)
-   Start at  19:54:35
-   Duration  35.31s (tests 100%)
-
+   Start at  05:50:52
+   Duration  59.66s (tests 100%)

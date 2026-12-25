@@ -1,8 +1,10 @@
 # Acceptance test for #6297, criterion 3, drafted again: the canvas kit draws the same pixels as before
 
 It proves that each of the canvas kit's 217 documents draws, at five times over its span, the pixels it drew at commit
-`fcc6b33961`. A blind job drafted it from the issue, the design and that commit's tree. The implementing agent doesn't
-edit these files (AGENTS.md, Proof); a dispute goes to a blind redraft (design: Dogfooding).
+`949c31acb8`. Two blind jobs made it. The first drafted the test from the issue, the design and the tree of commit
+`fcc6b33961`, and recorded what that commit draws. The second took the record again, because repairs of the renderer had
+changed on purpose what eight documents draw. It changed the record, `BASE-RUN.txt` and this page, and no code. The
+implementing agent doesn't edit these files (AGENTS.md, Proof); a dispute goes to a blind redraft (design: Dogfooding).
 
 | Criterion | Test file |
 | --- | --- |
@@ -10,21 +12,25 @@ edit these files (AGENTS.md, Proof); a dispute goes to a blind redraft (design: 
 
 ## What was read
 
-- The brief of this redraft, issue #6297, `AGENTS.md`, `GLOSSARY.md`.
-- `docs/technical-design.md`: Dogfooding; Criteria to tests; Wrong programs; the canvas conformance kit.
-  `docs/canvas-primitives.md`: a document's `seed`. `docs/adr/0155`.
-- At the base commit, for call shapes only: `crates/deep-show/src`, the 3D renderer's `rays.rs`,
-  `scripts/canvas-kit.mjs`, `scripts/lanes-lists.mjs`, and the suites 467, 535, 1051, 1986, 2386-redraft-ac6-hashes,
-  3083 and 4372.
+- The brief of each job, issue #6297, `AGENTS.md`, `GLOSSARY.md`.
+- By the first job, `docs/technical-design.md`: Dogfooding; Criteria to tests; Wrong programs; the canvas conformance
+  kit. `docs/canvas-primitives.md`: a document's `seed`. `docs/adr/0155`. At its base commit, for call shapes only:
+  `crates/deep-show/src`, the 3D renderer's `rays.rs`, `scripts/canvas-kit.mjs`, `scripts/lanes-lists.mjs`, and the
+  suites 467, 535, 1051, 1986, 2386-redraft-ac6-hashes, 3083 and 4372.
+- By the second job, `docs/technical-design.md`: Dogfooding; Criteria to tests. `docs/canvas-primitives.md`: a camera's
+  `projection`; One word per idea. `docs/adr/0155`. At its base commit, this folder and the helpers of the suites 535
+  and 1986. It also looked at the pictures that the programs of `fcc6b33961`, of its base commit and of two commits
+  between them draw.
 
-The first draft (`tests/acceptance/6297`), `reports/`, the git history, other branches, worktrees, pull requests and
-sessions were not opened.
+Neither job opened the first draft (`tests/acceptance/6297`), `reports/`, the git history, other branches, worktrees,
+pull requests or sessions. The second job did see the titles of seven commits of the implementing branch, which its
+session shows by itself, and the message of one of them.
 
 ## What "before" is
 
-"Before" is what commit `fcc6b33961fa672f84db010527e2a74d659bf8bb` draws. That commit holds #6297's own change and
-`docs/adr/0155` (every picture draws what the check expanded). The ADR changed on purpose what some of these documents
-draw, so a record from an older commit doesn't hold.
+"Before" is what commit `949c31acb860804eaa53ac0fae46e6752976cf51` draws. That commit holds #6297's own change,
+`docs/adr/0155` (every picture draws what the check expanded) and the three repairs described below. The ADR and the
+repairs changed on purpose what some of these documents draw, so a record from an older commit doesn't hold.
 
 `base-pixels.json` is the record: the commit, the machine, and one document a line. Without it both tests fail with
 `BLOCKED: …`. A document's line says:
@@ -39,6 +45,71 @@ The record holds 217 documents. 195 of them draw 975 pictures, and 22 draw nothi
 
 The canvas kit lists 221 fixtures: 209 are a document, 8 are a script of calls that holds one, and 4 hold none, so
 there is nothing to draw: `clean-rebuild-fuzz.scene`, `patch-fuzz.scene`, `repair-loop.scene`, `agent-decision.scene`.
+
+## Why the record was taken again
+
+The first record says what commit `fcc6b33961` draws. Three repairs of the renderer came after it, all made on purpose.
+
+1. **Faces at the same depth.** Where two faces lie at the same depth, the renderer pushes one of them back a little, so
+   that they don't flicker. Under a flat camera (orthographic or isometric) it pushed too far: a thin tile on a ground
+   could vanish, and where two bodies meet the wrong face could show. The push is now a small part of a pixel. Under a
+   perspective camera nothing changed.
+2. **The far side of the shadow map.** On a page without materials, the shadows of a sun that casts come from one map.
+   Ground behind the map's far side read as shadow, so lit ground could get a dark band. The filter that reads the map
+   now takes the far side's depth for everything behind the far side. Ground there is lit unless something in the map
+   stands before it, under any sun and at any height.
+3. **The depth a shadow is read at.** On such a page that filter reads the map through the finished depth. It took the
+   depth of a pixel's first covered sample for the depth at the pixel's center, so ground seen at a slant from far could
+   shade itself, as dark dots or a dark field. The depth is now the one at the center, where one item covers the pixel
+   whole.
+
+At `949c31acb8` eight documents draw something else than the first record says. The second job drew each with the
+programs of both commits at the five times and compared the pixels. The largest difference is that of one color channel,
+on a scale of 255.
+
+| Document | Repair | Pixels that differ | Largest difference | Where they lie |
+| --- | --- | --- | --- | --- |
+| `plan-wall-off-ink.figure` (building) | 1 | 64 of 172,800 | 3 | the upright edge where the inner wall meets the wall behind it, and one pixel where their tops meet |
+| `plan-share-low.figure` (building) | 1 | 30 of 172,800 | 3 | the same edge, and four pixels where the tops of the walls meet |
+| `house.figure` (building) | 1 | 38 of 172,800 | 7 | the foot of the wall on the floor |
+| `opening-crosses-junction.figure` (building) | 1 | 3 of 172,800 | 4 | where the tops of the walls meet, and the window's lower edge |
+| `loop-scale-door.figure` (scene3d) | 1 | 2 of 76,800 | 6 | where the door, taller than its wall, meets the wall's top |
+| `garden.figure` (scene3d) | 1 | 481 of 172,800 | 84 | the edges of the bushes, the flowers and the table |
+| `moving-garden.figure` (scene3d) | 1 | 470, 556, 425, 428 and 543 of 172,800 | 84, 111, 85, 85 and 85 | the same edges, and the foot of the vase |
+| `shadowed-box.figure` (effects) | 3 | 338 of 172,800 | 22 | the edge of the box's shadow on the floor (231), and of its own shadow on its dark side (107) |
+
+`moving-garden.figure` has a number for each of the five times, since it moves. The other seven don't move.
+
+The first repair explains the first seven. All seven have an isometric camera.
+
+- The pixels that differ stand alone or in lines one pixel wide, on edges that both pictures show. In none of the
+  pictures do two by two pixels differ together. No body is gone or new, and no face has another color. In the first
+  five documents a person sees no difference. In the two gardens it shows only when enlarged, as edges that are a part
+  of a pixel fuller.
+- Seen through a perspective camera, each of the seven draws the same pixels with both programs, at all five times.
+- With the ground hidden, `garden.figure` draws the same pixels with both programs, and `moving-garden.figure` differs
+  only where a bush touches the table, in 19 pixels at most.
+- A trial scene of 49 boxes at known places on a ground differs in 484 pixels. Rays cast through it show that at each of
+  them the two nearest faces lie less than 0.1 m apart: a box and the ground, or two faces of one box at its edge.
+
+The third repair explains `shadowed-box.figure`. It is the only document of the canvas kit that draws something, has a
+sun that casts and holds no material.
+
+- Only edges of the shadow differ, and a person sees that only when enlarged. The shadow's edges on the floor moved by
+  0.75 pixels at most, and those of the box's own shadow by 0.5. The box, the lit floor and the inside of the shadow
+  kept their colors.
+- Rays cast from the sun give the place where each edge on the floor belongs. The three edges lay 0.24, 0.44 and 0.52
+  pixels from it on average, and now lie 0.00, 0.07 and 0.24 pixels from it.
+- The same page draws the same pixels with both programs when its sun casts nothing, when it holds a material, and when
+  the camera looks straight down, where no ground is seen at a slant.
+
+The second repair shows in no document of the canvas kit. `shadowed-box.figure` is the only one where it could, and the
+first program drew none of its lit ground dark. So the second job tried the repair on 30 pages of its own, each with a
+box over a plate at one of five heights, under a sun at 15 to 85 degrees, and compared them with rays cast from the sun.
+The first program drew lit ground dark on 24 of them. The program of `949c31acb8` does so on none, and draws the box's
+shadow where the rays put it. Pixels within two of an edge weren't judged.
+
+The other 209 documents draw what the first record says, 22 with an isometric camera among them.
 
 ## What fails
 
@@ -131,8 +202,9 @@ names, and takes one document off the canvas kit's list. #6297 reads a run's arr
 every step, and the likely wrong program there draws another step than the one asked for. The same comparison must name
 the 19 documents that move and the lost one, and no other.
 
-Checked once, outside the suite: one item moved by 1 px on `board.board` (marks2d), and one by 0.02 in `stack.figure`
-(scene3d) and in the refused `opening-near-end.figure` (building). Each time the comparison named that document alone.
+The first job checked once, outside the suite: one item moved by 1 px on `board.board` (marks2d), and one by 0.02 in
+`stack.figure` (scene3d) and in the refused `opening-near-end.figure` (building). Each time the comparison named that
+document alone.
 
 ## Run
 
@@ -143,8 +215,9 @@ node scripts/throttle.mjs test --wait 60 -- scripts/lease node node_modules/vite
 node node_modules/typescript/bin/tsc --noEmit -p tests/acceptance/6297-redraft-ac3/tsconfig.json
 ```
 
-The suite builds `deep-show` once with 535's `prebuild(['full'])`. Each test then takes 15 to 20 seconds.
-`BASE-RUN.txt` is the run at the base commit: both tests pass.
+The suite builds `deep-show` once with 535's `prebuild(['full'])`. Each test then takes 15 to 45 seconds, by how busy
+the machine is. `BASE-RUN.txt` is the run at the base commit: both tests pass. The program was built
+before it, and a preload outside this folder, `no-cargo.mjs`, kept the run from building it again.
 
 `record-base.ts` wrote the record, in a checkout of the base commit with its `deep-show` built:
 
@@ -152,13 +225,14 @@ The suite builds `deep-show` once with 535's `prebuild(['full'])`. Each test the
 node tests/acceptance/6297-redraft-ac3/record-base.ts target/debug/deep-show
 ```
 
-## What this job chose, and why
+## What was chosen, and why
 
 - **Five times over the span.** At time 0 a program that reads another step than the one asked for still looks right. A
   document that names no span is drawn over one second.
-- **A session first, the hub's copy second.** A session fills in what the hub's copy lacks: `readers.board` (logic) and
-  `stored-paint.figure` (vector) draw something else from the hub's copy. A document a session refuses can only be drawn
-  from the hub's copy, and 33 of those 122 show content there. The test draws each document the recorded way.
+- **A session first, the hub's copy second.** A session fills in what the hub's copy lacks: `readers.board` (logic),
+  `stored-paint.figure` (vector) and `code-derived-item.scene` (framework) draw something else from the hub's copy. A
+  document a session refuses can only be drawn from the hub's copy, and 33 of those 122 show content there. The test
+  draws each document the recorded way.
 - **The hash of the pixels, not of the file.** The same pixels can be packed into another PNG.
 - **Each document's ID comes from its name.** A document that names no seed gets a hash of its ID, and the seed moves
   the grain in four pictures: `shadowed-box`, `audit-bounds`, `audit-count-peak` and `audit-gpu-ms` (effects). IDs that
