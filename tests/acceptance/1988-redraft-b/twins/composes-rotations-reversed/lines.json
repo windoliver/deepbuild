@@ -8,5 +8,15 @@
         "        const want = turned(joint.channels.reduceRight((q, c, k) => (c.rotation ? quatMul(q, about(c.axis, own[k])) : q), [0, 0, 0, 1]));"
       ]
     }
+  ],
+  "packages/jobs/asset-tools/deepbuild.json": [
+    {
+      "find": [
+        "  \"digest\": \"d1:e43432c88482f0d5cd95399e811e806db69e38f79d82e82168e6bdf89e93f474\","
+      ],
+      "wrong": [
+        "  \"digest\": \"d1:25a0d026c181e888463fb79dcbeee6dc73599902fa8273de759b7ab598d4b902\","
+      ]
+    }
   ]
 }

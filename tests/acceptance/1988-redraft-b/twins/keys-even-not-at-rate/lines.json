@@ -8,5 +8,15 @@
         "      const off = times.findIndex((t, k) => Math.abs(t - k * (times[1] ?? 0)) > KEY_TOLERANCE);"
       ]
     }
+  ],
+  "packages/jobs/asset-tools/deepbuild.json": [
+    {
+      "find": [
+        "  \"digest\": \"d1:e43432c88482f0d5cd95399e811e806db69e38f79d82e82168e6bdf89e93f474\","
+      ],
+      "wrong": [
+        "  \"digest\": \"d1:8ebe137f6cbd0f9206be89f98a8ed58830b83e9fa218688326e916edffb58444\","
+      ]
+    }
   ]
 }

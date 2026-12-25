@@ -8,5 +8,15 @@
         "const MODE_RATES = [30, 120, 100, 60, 50, 48, 24, 30, 30000 / 1001, 30000 / 1001, 25, 24, 1000, 24000 / 1001, null, 96, 72, 60000 / 1001, 120000 / 1001];"
       ]
     }
+  ],
+  "packages/jobs/asset-tools/deepbuild.json": [
+    {
+      "find": [
+        "  \"digest\": \"d1:e43432c88482f0d5cd95399e811e806db69e38f79d82e82168e6bdf89e93f474\","
+      ],
+      "wrong": [
+        "  \"digest\": \"d1:223f4049541f0fadcff9564b52567ffd03b09777a429b58eefb24ac48d9eafdc\","
+      ]
+    }
   ]
 }
