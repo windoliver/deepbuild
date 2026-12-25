@@ -273,7 +273,7 @@ fn rule(doc: &Value, id: &str, item: &Value) -> Vec<Raised> {
     let unstable = r["code"] == UNSTABLE;
     let spread = 100.0 * r["spread"].as_f64().unwrap_or_default();
     vec![Raised {
-        actual: Some(r["spread"].clone()).filter(|_| unstable),
+        actual: unstable.then(|| r["spread"].clone()),
         code: if unstable { UNSTABLE } else { INVALID },
         severity: "error",
         path: path(id),
