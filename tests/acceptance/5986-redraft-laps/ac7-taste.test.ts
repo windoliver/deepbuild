@@ -8,8 +8,8 @@ import { LOOK, cleanBuilds, forGpu, gpu, readPng, sha256 } from '../524/helpers.
 import { kartStates, vehicleStates, wheelsOf, type Pose } from '../5985/engine/helpers.ts';
 import { TIMEOUT, arr, ask, lapFailures, leanOf, none, obj, prebuildTheRide, show, type JsonObject } from '../5986/laps/helpers.ts';
 import { BIKE, FRONT, REAR, STEP_RATE } from '../5986/laps/bike.ts';
-import { FALL, FIRST_FRAME, SCENE_WORLD, SIZE, WHEELIE, bends, isBike, sceneOf, type Scene } from '../5986/laps/scenes.ts';
 import { AC, driverLaps } from './laps.ts';
+import { FALL, FIRST_FRAME, SCENE_WORLD, SIZE, WHEELIE, bends, isBike, sceneOf, sunkParts, type Placed, type Scene } from './scenes.ts';
 
 prebuildTheRide();
 cleanBuilds();
@@ -18,7 +18,7 @@ const temp = useTemp();
 const ID = AC[7];
 const LEAST_SHARE = 0.01;
 
-interface Baked { states: Pose[]; vehicles: JsonObject[] }
+interface Baked { places: Record<string, Placed[]>; states: Pose[]; vehicles: JsonObject[] }
 const HAPPENS: Record<string, (b: Baked) => string[]> = {
   bends: ({ states }) => (['top', 'bottom'] as const).flatMap((bend) => {
     const inBend = states.filter((s) => (bend === 'top' ? s.pos[2] > 50 : s.pos[2] < -5));
@@ -70,9 +70,12 @@ describe(`${ID} one taste call on a recording of the bike through the oval's ben
     const bakes = ask(scenes.map((s) => sceneBake(sceneOf(s, null), SCENE_WORLD, s.span * STEP_RATE, { track: s.track, frame_rate: `${STEP_RATE}/1`, read: [BIKE] })));
     const baked = scenes.map((s, i): Baked => {
       expect(bakes[i]!['ok'], `the ${s.name} scene's world is baked, not refused: ${show(bakes[i])}`).toBe(true);
-      return { states: kartStates(bakes[i]!, s.span * STEP_RATE + 1, s.name), vehicles: vehicleStates(bakes[i]!, s.span * STEP_RATE + 1, s.name) };
+      const drawn = obj(obj(bakes[i]!['outputs'], `${s.name}: outputs`)['series'], `${s.name}: outputs.series`);
+      const places = Object.fromEntries(['hull', `hub_${FRONT}`, `hub_${REAR}`].map((id) => [id, arr(drawn[id], `${s.name}: outputs.series.${id}`) as unknown as Placed[]]));
+      return { places, states: kartStates(bakes[i]!, s.span * STEP_RATE + 1, s.name), vehicles: vehicleStates(bakes[i]!, s.span * STEP_RATE + 1, s.name) };
     });
     none(scenes.flatMap((s, i) => HAPPENS[s.name]!(baked[i]!)), 'each recording\'s bake holds what the recording is for');
+    none(scenes.flatMap((s, i) => sunkParts(s.name, sceneOf(s, null), baked[i]!.places)), 'the floor holds up every part of the bike that is drawn');
     if (process.platform !== 'darwin') inconclusive(`the renderer draws its frames on macOS's Metal device; this is ${process.platform}`);
 
     const out = temp();

@@ -8,6 +8,10 @@ Written first, blind, that day, from the issue as amended, the design sections i
 `tests/acceptance/5986/laps/` on it (commit `9a85f5d6be`), by a job that saw no implementation and no other worktree,
 branch or pull request. The implementer doesn't edit these files (AGENTS.md, Proof); a dispute goes to a blind redraft.
 
+Criterion 7's scenes were redrawn later that day, by the same job and as blind: someone new to the project, shown stills of
+the first recordings, had named faults that came from the scenes. "The recordings' scenes" below says what changed. The
+other two criteria's files are as they were.
+
 ## Files
 
 | Criterion | File | Test | What fails it |
@@ -17,7 +21,7 @@ branch or pull request. The implementer doesn't edit these files (AGENTS.md, Pro
 | AC6 `#5986.0e4d4f58`, the parts that start from the laps | `ac6-seeks` | seeks | a restore from a checkpoint whose step hash or vehicle state differs from the straight run's, naming the first step and the fields; the state holding no `lean` or no `roll_rate` |
 | | | golden | not recorded on macOS; the linux/amd64 replay not PASS, `machines: different`, step for step equal |
 | | | twin `checkpoint_drops_balance` | no failure naming a step and `lean` or `roll_rate` |
-| AC7 `#5986.d182e3ea` | `ac7-taste` | taste | a recording's bake without what it is for; a frame not drawn, or with the bike on under 1% of it; no call on these recordings (INCONCLUSIVE); `looks_wrong` |
+| AC7 `#5986.d182e3ea` | `ac7-taste` | taste | a recording's bake without what it is for; a drawn part of the bike more than 2 cm under the floor; a frame not drawn, or with the bike on under 1% of it; no call on these recordings (INCONCLUSIVE); `looks_wrong` |
 
 The IDs are `scripts/proof-change.mjs`'s, taken from the issue's text; only criterion 5's changed.
 
@@ -35,18 +39,20 @@ Criterion 5 names no planted program. Its twin is a wrong world the base can alr
 Imported, because the amendment doesn't touch it:
 
 - `bike.ts`: the fixture bike, its `balance` and the upright bike's `locks`.
-- `scenes.ts`: the three scenes, their cameras, the wheelie's ramp and the fall.
+- `scenes.ts`: the road and its lines, the sky and light, the bends and the wheelie with their cameras, the fall's start.
 - `helpers.ts`: the oval's world (`ovalWorld`, a checkpoint every 300 steps); the bake of the driver's inputs
   (`replayed`); the judges of the three laps, of the bake matching the replica and the `lean` readings, of `lean_max` and
   the contacts, and of the seeks.
 
-Written here, in `laps.ts`, because it no longer holds or isn't exported there:
+Written here, in `laps.ts` and `scenes.ts`, because it no longer holds or isn't exported there:
 
 - `driverLaps`: the ride, with `look_ahead: 12` in the driver and no other parameter but its line. The program's forces are
   #923's scaled by the bike's mass, 400 N of drive and 800 N of brake, since #923's 2,000 N would lift the bike's wheel.
 - `bendFailures`: the lean in the bends, against the curve ridden.
 
-`ac7-taste.test.ts` is the earlier file on the new laps: a test file exports nothing to import.
+- The bike as it is drawn, the fall's world and the check of the floor.
+
+`ac7-taste.test.ts` is the earlier file on the new laps and scenes: a test file exports nothing to import.
 
 ## Readings where the issue leaves a choice
 
@@ -69,13 +75,41 @@ Written here, in `laps.ts`, because it no longer holds or isn't exported there:
 - **"A seek from each checkpoint"**: every checkpoint the laps' bake keeps before its end.
 - **The golden** is recorded in the test, on macOS, and replayed in the lane's linux/amd64 image; none is stored.
 
+## The recordings' scenes
+
+**The bike** is drawn from one table of parts in `scenes.ts`. A fork runs from the bar to the front axle on both sides of the
+wheel, and two arms run from under a plain engine block to the rear axle. All of them follow the body's pose. An axle block
+12 cm high at each wheel covers the few centimetres a wheel moves on its spring. The bar sits further back than before, over
+a fork raked 23°. There is no rider: the issue leaves the rider's rig out.
+
+**The fall's world** holds what is drawn: each part of the table is also a collision box of its size and place, and each
+wheel a drum 0.18 m in radius and 0.12 m wide. The bike's mass, inertia, wheels and `balance` are `bike.ts`'s, and
+`centre_of_mass` is written as the body's origin, where it was, since more shapes would move it. The bends and the wheelie
+keep their worlds: the bends are the laps' own, and in both only the wheels come near the floor. The added shapes don't touch
+the floor in a ride: at 45° of lean the lowest is 4.2 cm above it, 3.4 cm with the springs pressed as a steady bend at 45°
+presses them, and the wheelie baked with them rides as without them, within 3 µm.
+
+**The floor check** (`sunkParts`) takes the baked poses the picture is drawn from and each part's size, and fails when a part
+is more than 2 cm under the floor, under two pixels at these cameras. It names the recording, the part, the step and the
+depth. A part of the body is judged at every step. A wheel's own parts, its tyre, rim, spoke and hub, are judged at the last
+step, where the bike ends up. In between the physics puts the wheel's centre line on the floor, not its edge, so a leaned
+tyre always dips a little, and a turned one more. The tyre is now rounded, a sphere flattened to 0.11 m, and the spoke stays
+inside the rim, so a tyre at 45° dips 0.35 cm where the square one dipped 4.2 cm.
+
+**The landing is not softened.** Restitution stays 0. A 200 kg bike lands with a thud, and what looked wrong was a flat box
+stopping at once. With its parts solid, the bike lands on the bar's end and its wheels, rocks up and settles.
+
+**The fall's camera** stands about a sixth nearer, along the same line. Propped on its bar the bike shows the camera its thin
+side. In the scratch drawing below it filled as little as 1.05% of a frame from the old place, too near the 1% the test asks,
+and fills 1.5% or more from the new one.
+
 ## The taste call
 
-`bends.apng` is the driver's first 20 s on the new laps; `wheelie.apng` and `fall-at-rest.apng` are the earlier suite's
-scenes. The test prints each file and its SHA-256 and keeps them in `DEEPBUILD_EVIDENCE_DIR`, or in
-`<tmp>/deep-5986-taste`. `DEEPBUILD_TASTE_5986` names the record, in the form `tests/acceptance/5986/laps/README.md` gives
-under "The taste call", with `"criterion": "#5986.d182e3ea"`. No record, or one made on other recordings, reads
-`INCONCLUSIVE` and fails the test; `looks_wrong` fails it.
+`bends.apng` is the driver's first 20 s on the new laps, `wheelie.apng` a drive raised until the front wheel lifts, and
+`fall-at-rest.apng` the bike with no stand set at a lean of 1°. The test prints each file and its SHA-256 and
+keeps them in `DEEPBUILD_EVIDENCE_DIR`, or in `<tmp>/deep-5986-taste`. `DEEPBUILD_TASTE_5986` names the record, in the form
+`tests/acceptance/5986/laps/README.md` gives under "The taste call", with `"criterion": "#5986.d182e3ea"`. No record, or one
+made on other recordings, reads `INCONCLUSIVE` and fails the test; `looks_wrong` fails it.
 
 ## Run them
 
@@ -101,3 +135,21 @@ steps up to 2.3° off. At 4 and 8 the toy weaves, its lean swinging by 13° or m
 it by 1.3° to 2.5° in the mean; at 12 it falls. So a bike that still weaves in mid-bend can fail criterion 5. At a look-ahead
 of 6 m the toy falls at every rate. The judge also fails the ride at 6 leaned the other way, leaned 1.5° too far, or cut
 short in the first bend, and it fails a toy bike held upright in all six middle thirds at 0.00°.
+
+The new scenes were baked on the base's own `deep-physics`, with `balance` left out of the bike:
+
+| Scene | Lowest part of the body | Lowest part of a wheel | The check |
+|---|---|---|---|
+| the fall, new | 0.03 cm under, step 124 | 1.0 cm under in the fall, step 87; 2.0 cm above at the end | passes |
+| the fall, as first drawn | the bar, 25.2 cm under, step 104 | 6.6 cm under in the fall | fails: `fall-at-rest: bar lies 0.252 m under the floor at step 104`, and the tank and the seat |
+| the new bike in the first fall's world | the bar, 25.3 cm under | | fails |
+| the wheelie, new, its roll and yaw held by `locks` | 19 cm above | 1.4 cm under for a step as the front wheel lands | passes |
+
+The new fall is the first one's, to within 0.1 mm, until a lean of 68°, where the wheels' drums first touch. The body lands
+at 0.77 s, rocks to 81° and lies still from 1.2 s at a lean of 76.8°, on the end of its bar and both wheels. Started at 0.8° or
+1.3°, leaned the other way, braked, or steered 5° or 10°, it ends at the same lean and passes. A front wheel still turned 20°
+when the bike lies down is 2.5 cm in the floor, one turned 35° is 8.0 cm in it, and the check fails, naming the tyre. Poses
+made up for a steady bend at 0°, 20°, 40° and 45° pass.
+
+The stills were looked at through a small ray caster in a scratch folder, not the renderer. `deep-gpu` drew nothing, no bake
+here had a `balance`, and the bends were never baked.
