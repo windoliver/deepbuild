@@ -1,4 +1,4 @@
-# 0164: A gathered ray goes on from what it meets
+# 0165: A gathered ray goes on from what it meets
 
 Status: accepted (#6188).
 
