@@ -107,10 +107,7 @@ impl Rules {
 impl Frame {
     fn read(world: &World, at: usize, names: &Map<String, Value>) -> Option<Frame> {
         let array = |k: &str| world.array(at, names.get(k)?.as_str()?);
-        let ints = |k: &str| {
-            let read = array(k)?.iter().map(Value::as_i64).collect::<Option<_>>();
-            read as Option<Vec<i64>>
-        };
+        let ints = |k: &str| -> Option<Vec<i64>> { array(k)?.iter().map(Value::as_i64).collect() };
         let place = |v: &Value| -> Option<[f64; 3]> {
             let of = |i: usize| v.get(i).and_then(Value::as_f64);
             Some([of(0)?, of(2)?, of(1)?])
