@@ -40,5 +40,11 @@
     "bytes": 134277,
     "sha256": "6a7127aa1091715c5023ac95332b7c82897ac0a01acb7f65005b50f0f49ac6a6",
     "commit": "8098bb3e33728ae94cb3cb9370082628fadba1d4"
+  },
+  {
+    "name": "web-export.png",
+    "bytes": 373413,
+    "sha256": "8e0ecb0adee1e9de6a28b5971b3f7b42b89cd24e5d6452a921141904a54248bb",
+    "commit": "e223737f731adb3be00b86434fe9fa16a50be737"
   }
 ]
