@@ -13,6 +13,7 @@ use crate::{op, pipeline, target, texture2d, Renderer};
 
 pub(crate) mod denoise;
 pub(crate) mod light;
+mod marks;
 pub(crate) mod probes;
 
 pub const PASS: &str = "scene3d.rays";
@@ -56,6 +57,7 @@ const COLORED: u32 = 1;
 const CUT: u32 = 2;
 const DISCARDS: u32 = 4;
 const COVERED: u32 = 8;
+const TWO_SIDED: u32 = 16;
 const APPLIED_TWICE: u32 = 1;
 const HELD_AS_OPAQUE: u32 = 2;
 const FIRST_COLOR_ONLY: u32 = 3;
@@ -249,7 +251,7 @@ pub struct Rays {
     >,
     fresh: Vec<Shape>,
     deforming: BTreeSet<Shape>,
-    tlas: Option<(u32, wgpu::Tlas)>,
+    tlas: Option<(u32, wgpu::Tlas, Arc<AtomicBool>)>,
     instances: Vec<Instance>,
     hits: Option<(u64, wgpu::Buffer)>,
     packed: Option<Packed>,
@@ -265,6 +267,7 @@ pub struct Rays {
     pub(crate) tree_left_out: Vec<String>,
     nodes: Option<wgpu::Buffer>,
     seeded: Option<[u32; 2]>,
+    marks: Option<marks::Marks>,
 }
 
 impl Default for Rays {
@@ -295,6 +298,7 @@ impl Default for Rays {
             tree_left_out: Vec::new(),
             nodes: None,
             seeded: None,
+            marks: None,
         }
     }
 }
@@ -778,6 +782,9 @@ impl Renderer {
             if crate::colored::colors(s) {
                 flags |= COLORED;
             }
+            if s.material.as_ref().is_some_and(|m| m.double_sided) {
+                flags |= TWO_SIDED;
+            }
             if s.cut && scene.cutaway.is_some() {
                 flags |= CUT;
             }
@@ -846,7 +853,7 @@ impl Renderer {
             .collect();
         self.rays.receipt.built = built.iter().map(|s| format!("{s:?}")).collect();
         let count = instances.len().max(1) as u32;
-        if self.rays.tlas.as_ref().is_none_or(|(n, _)| *n < count) {
+        if self.rays.tlas.as_ref().is_none_or(|(n, ..)| *n < count) {
             let tlas = deep_gpu::alloc::outside(|| {
                 d.create_tlas(&wgpu::CreateTlasDescriptor {
                     label: Some("scene3d rays tlas"),
@@ -855,7 +862,8 @@ impl Renderer {
                     update_mode: wgpu::AccelerationStructureUpdateMode::Build,
                 })
             });
-            self.rays.tlas = Some((count.next_power_of_two(), tlas));
+            let built = Arc::new(AtomicBool::new(false));
+            self.rays.tlas = Some((count.next_power_of_two(), tlas, built));
         }
         let rows: Vec<Hit> = instances.iter().map(|i| i.hit).collect();
         let bytes = (rows.len().max(1) * std::mem::size_of::<Hit>()) as u64;
@@ -877,6 +885,9 @@ impl Renderer {
         }
         self.rays.instances = instances;
         self.compile_rays(device);
+        if device.timestamps.period_ns.is_some() && self.rays.marks.is_none() {
+            self.rays.marks = Some(marks::Marks::new(&device.device));
+        }
         let hits = self.hit_rows(&seen, 0);
         self.prepare_lit(device, hits);
         self.rays.frame = (self.ao.ray_views())
@@ -1097,7 +1108,12 @@ impl Renderer {
             for (k, (n, o)) in c.planes.iter().enumerate().take(4) {
                 u.cut[k] = v4(*n, *o);
             }
-            u.cut_info = [c.planes.len() as u32, u32::from(c.intersect), 0, 0];
+            u.cut_info = [
+                c.planes.len() as u32,
+                u32::from(c.intersect),
+                u32::from(c.shadows_whole),
+                0,
+            ];
         }
         let buffer = self.rays.uniform.get_or_insert_with(|| {
             deep_gpu::alloc::outside(|| {
@@ -1152,8 +1168,13 @@ impl Renderer {
         normal: &wgpu::TextureView,
     ) -> Option<Frame> {
         let r = &self.rays;
-        let (Some((_, built)), Some((_, tlas)), Some((_, hits)), Some(uniform), Some(packed)) =
-            (&r.built, &r.tlas, &r.hits, &r.uniform, &r.packed)
+        let (
+            Some((_, built)),
+            Some((_, tlas, whole)),
+            Some((_, hits)),
+            Some(uniform),
+            Some(packed),
+        ) = (&r.built, &r.tlas, &r.hits, &r.uniform, &r.packed)
         else {
             return None;
         };
@@ -1284,6 +1305,7 @@ impl Renderer {
         );
         Some(Frame {
             traces_ao: r.ao.is_some(),
+            marks: (r.marks.as_ref()).map(|m| m.around(d, &tlas, whole.load(Ordering::Acquire))),
             untimed_build: self.planted.rays.untimed_build,
             pipeline: built.pipeline.clone(),
             group,
@@ -1291,6 +1313,7 @@ impl Renderer {
             lights: None,
             ops,
             tlas,
+            whole: whole.clone(),
             blas,
             copies,
             verts: packed.verts.clone(),
@@ -1311,6 +1334,7 @@ type Build = (
 #[derive(Clone)]
 pub struct Frame {
     traces_ao: bool,
+    marks: Option<marks::Around>,
     untimed_build: bool,
     pipeline: wgpu::RenderPipeline,
     group: wgpu::BindGroup,
@@ -1318,6 +1342,7 @@ pub struct Frame {
     lights: Option<wgpu::BindGroup>,
     ops: Option<wgpu::BindGroup>,
     tlas: wgpu::Tlas,
+    whole: Arc<AtomicBool>,
     blas: Vec<Build>,
     copies: Vec<(wgpu::Buffer, wgpu::Buffer, u32, u32, u64, u64)>,
     verts: wgpu::Buffer,
@@ -1380,23 +1405,15 @@ impl Frame {
             false => &mut *clock,
         };
         builds.timed(BUILD_PASS, encoder, &mut |encoder, stamps| {
-            let edge = |encoder: &mut wgpu::CommandEncoder, starts: bool| {
-                let Some(w) = &stamps else { return };
-                deep_gpu::counted::compute_pass();
-                drop(encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
-                    label: Some(BUILD_PASS),
-                    timestamp_writes: Some(wgpu::ComputePassTimestampWrites {
-                        query_set: w.query_set,
-                        beginning_of_pass_write_index:
-                            w.beginning_of_pass_write_index.filter(|_| starts),
-                        end_of_pass_write_index: w.end_of_pass_write_index.filter(|_| !starts),
-                    }),
-                }));
+            let build = |encoder: &mut wgpu::CommandEncoder| {
+                encoder.build_acceleration_structures(&entries, [&self.tlas]);
             };
-            edge(encoder, true);
-            encoder.build_acceleration_structures(&entries, [&self.tlas]);
-            edge(encoder, false);
+            match &self.marks {
+                Some(marks) => marks.time(encoder, stamps.as_ref(), build),
+                None => build(encoder),
+            }
         });
+        self.whole.store(true, Ordering::Release);
         for (.., done) in &self.blas {
             done.store(true, Ordering::Release);
         }

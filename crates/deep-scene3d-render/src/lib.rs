@@ -2466,11 +2466,10 @@ impl Renderer {
         kept: &[(usize, f64)],
         casters: &[shadow::Caster],
     ) {
-        let skips = self.planted.rays.skips_maps && scene.shadowing.rays.asked();
         let wanted: Vec<(usize, f64)> = kept
             .iter()
             .copied()
-            .filter(|&(i, _)| scene.lights[i].kind != LightKind::Sun && !skips)
+            .filter(|&(i, _)| scene.lights[i].kind != LightKind::Sun)
             .collect();
         let planted = self.planted.local;
         let tiled = self.shadowing(scene).tiles;

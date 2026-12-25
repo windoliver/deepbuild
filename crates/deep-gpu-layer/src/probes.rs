@@ -169,6 +169,7 @@ impl Bakes {
             let mut keys = Vec::new();
             let mut ready = true;
             let mut first = Value::Null;
+            let baked = grids.len();
             for (i, share) in shares(p) {
                 let Some((s, q)) = deep_canvas_scene3d::probe::at_time(scene, p, i) else {
                     continue;
@@ -181,10 +182,7 @@ impl Bakes {
                     .and_then(|bakes| bakes.iter().find(|(inputs, _)| *inputs == key));
                 keys.push(key.clone());
                 let Some((_, sha)) = found else {
-                    ready &= traces;
-                    if traces {
-                        grids.push((self.traced(s, q, qg), share as f32));
-                    }
+                    ready = false;
                     continue;
                 };
                 let at = (p.id.clone(), key, sha.clone());
@@ -203,6 +201,12 @@ impl Bakes {
                 }
                 grids.push((self.held[&at].clone(), share as f32));
             }
+            if traces && !ready {
+                let key = bake::key(scene, p, g, self.omit);
+                grids.truncate(baked);
+                grids.push((self.traced(scene, p, g, &key), 1.0));
+                (keys, first, ready) = (vec![key], Value::Null, true);
+            }
             settling |= !ready;
             rows.push(json!({
                 "id": p.id, "type": "irradiance", "key": keys.first(), "captured": false,
@@ -217,15 +221,17 @@ impl Bakes {
         Ok(Shown { rows })
     }
 
-    fn traced(&mut self, s: &Scene, q: &Probe, qg: &Irradiance) -> Arc<Ready> {
+    fn traced(&mut self, s: &Scene, q: &Probe, qg: &Irradiance, key: &str) -> Arc<Ready> {
         let key = match self.omits_lights {
             true => {
                 let mut dark = s.clone();
                 dark.lights.clear();
                 bake::key(&dark, q, qg, self.omit)
             }
-            false => bake::key(s, q, qg, self.omit),
+            false => key.to_string(),
         };
+        self.held
+            .retain(|(id, k, kind), _| *id != q.id || *k == key || kind != bake::TRACED);
         let at = (q.id.clone(), key.clone(), bake::TRACED.to_string());
         let ready = self
             .held
@@ -247,20 +253,15 @@ fn shares(p: &Probe) -> Vec<(usize, f64)> {
 pub fn traced_grids(scene: &Scene, held: &mut Vec<Arc<Ready>>) -> Vec<(Arc<Ready>, f32)> {
     let mut grids = Vec::new();
     for p in &scene.probes {
-        for (i, share) in shares(p) {
-            let Some((s, q)) = deep_canvas_scene3d::probe::at_time(scene, p, i) else {
-                continue;
-            };
-            let Some(g) = irradiance(q) else {
-                continue;
-            };
-            let key = bake::key(s, q, g, false);
-            let sha = format!("{}{key}", bake::TRACED);
-            let ready = (held.iter().find(|r| r.id == q.id && r.sha == sha))
-                .cloned()
-                .unwrap_or_else(|| Arc::new(bake::traced(s, q, g, &key)));
-            grids.push((ready, share as f32));
-        }
+        let Some(g) = irradiance(p) else {
+            continue;
+        };
+        let key = bake::key(scene, p, g, false);
+        let sha = format!("{}{key}", bake::TRACED);
+        let ready = (held.iter().find(|r| r.id == p.id && r.sha == sha))
+            .cloned()
+            .unwrap_or_else(|| Arc::new(bake::traced(scene, p, g, &key)));
+        grids.push((ready, 1.0));
     }
     *held = grids.iter().map(|(g, _)| g.clone()).collect();
     grids

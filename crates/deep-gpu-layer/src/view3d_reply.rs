@@ -666,6 +666,12 @@ pub(crate) fn light_reports(
     noop: bool,
 ) -> Result<(), Value> {
     let frame = &mut row.0;
+    if args.instances {
+        frame.insert(
+            "top_level".into(),
+            json!({"instances": drawn.rays.instances}),
+        );
+    }
     if args.clusters && capture {
         let rows: Vec<Value> = session3::clusters(app)
             .into_iter()
@@ -1123,12 +1129,6 @@ pub(crate) fn captured(
     }
     if let Some(name) = window_name {
         frame.insert("window".into(), json!(name));
-    }
-    if args.instances {
-        frame.insert(
-            "top_level".into(),
-            json!({"instances": drawn.rays.instances}),
-        );
     }
     if args.finite {
         let floats = (drawn.targets.iter().map(|(l, _)| l)).chain(&drawn.ao);

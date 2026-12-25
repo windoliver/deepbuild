@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use deep_canvas_scene3d::light::{self, LightKind};
 use deep_canvas_scene3d::scene::Scene;
 use deep_gpu::encode::Job;
@@ -70,6 +72,8 @@ impl Renderer {
     }
 
     fn stale_local_face_jobs(&self, jobs: &mut Vec<(String, Job)>) {
+        let nothing = BTreeSet::new();
+        let skips = self.planted.rays.skips_maps && self.rays.on;
         for &slot in &self.locals.stale {
             let m = &self.locals.list[slot];
             for &(offset, _) in &m.map.faces {
@@ -80,7 +84,14 @@ impl Renderer {
                 let tile = tile.zip(self.locals.clearing());
                 let label = format!("{}.{}", local::TIMED, self.locals.label(slot));
                 let job = self
-                    .depth_job(label, view, frame, Some(&m.casters), None, tile)
+                    .depth_job(
+                        label,
+                        view,
+                        frame,
+                        Some(if skips { &nothing } else { &m.casters }),
+                        None,
+                        tile,
+                    )
                     .0;
                 jobs.push((local::PASS.to_string(), job));
             }

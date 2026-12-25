@@ -41,6 +41,7 @@ struct Hit {
 const COLORED: u32 = 1u;
 const CUT: u32 = 2u;
 const DISCARDS: u32 = 4u;
+const TWO_SIDED: u32 = 16u;
 
 const SUN: u32 = 0u;
 const RECT: u32 = 3u;
@@ -212,11 +213,12 @@ fn trace(origin: vec3<f32>, dir: vec3<f32>, t_max: f32, mask: u32) -> Carried {
     rayQueryInitialize(&rq, scene_as, RayDesc(0u, mask, 0.0, t_max, origin, dir));
     var carried = vec3<f32>(1.0);
     var opaque = false;
+    let whole = rays.cut_info.z != 0u && mask != AO_MASK;
     while rayQueryProceed(&rq) {
         let c = rayQueryGetCandidateIntersection(&rq);
         let row = hits[c.instance_custom_data];
         let at = origin + dir * c.t;
-        if (row.flags & CUT) != 0u && cut_hides(at) {
+        if (row.flags & CUT) != 0u && !whole && cut_hides(at) {
             continue;
         }
         if (row.flags & DISCARDS) != 0u && rays.planted.x == 0u {
@@ -225,6 +227,9 @@ fn trace(origin: vec3<f32>, dir: vec3<f32>, t_max: f32, mask: u32) -> Carried {
             }
         }
         if (row.flags & COLORED) != 0u && rays.planted.y != HELD_AS_OPAQUE {
+            if c.front_face && (row.flags & TWO_SIDED) == 0u {
+                continue;
+            }
             if rays.planted.y == FIRST_COLOR_ONLY && any(carried != vec3<f32>(1.0)) {
                 continue;
             }
