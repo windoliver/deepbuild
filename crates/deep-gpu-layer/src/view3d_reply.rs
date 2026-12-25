@@ -624,7 +624,7 @@ pub(crate) fn write_named(out: &str, bytes: &[u8], ext: &str) -> Result<String, 
 pub(crate) fn labels_json(scene: &Scene, out: &str) -> Result<(Value, Value), Value> {
     let mut labels = Vec::new();
     let mut sampled = BTreeSet::new();
-    for l in scene.layers.iter().flat_map(|layer| &layer.labels) {
+    for l in scene.every_layer().flat_map(|layer| &layer.labels) {
         let glyphs: Vec<Value> = l
             .glyphs
             .iter()

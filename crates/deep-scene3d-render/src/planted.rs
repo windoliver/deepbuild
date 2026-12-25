@@ -1,8 +1,8 @@
 //! Wrong-program switches used only by the proof binary. Public entry remains the crate root.
 
 use crate::{
-    ao, captures, cull, dof, fill, flare, local, local_tone, mirror, motion, shafts, surface,
-    volumes, water,
+    ao, captures, cull, dof, fill, flare, held_items, local, local_tone, mirror, motion, shafts,
+    surface, volumes, water,
 };
 use deep_gpu::counted::CountedView as _;
 
@@ -190,6 +190,7 @@ pub struct Planted {
     pub occlusion_from_slope: bool,
     /// #290: the hidden view's wrong programs.
     pub hidden: crate::hidden::Planted,
+    pub held: held_items::Planted,
     /// #3016: the mirror's view compiles its own pipelines, listed in a log of its own, as each
     /// renderer did before a scene's views shared them.
     pub mirror_compiles_own: bool,
