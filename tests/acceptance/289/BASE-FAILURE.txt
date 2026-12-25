@@ -1,0 +1,23 @@
+Base commit 590cd351f8, 2026-12-25. No test of this suite was run at the base: the machine gave no grant.
+
+node scripts/throttle.mjs test --wait 10 -- node node_modules/vitest/vitest.mjs run tests/acceptance/289/tool.test.ts
+  INCONCLUSIVE no grant: no test grant came within 10 min
+
+scripts/lease cargo build --locked -p deep-gpu-layer --bin deep-gpu   (DEEP_LEASE_WAIT=10)
+  INCONCLUSIVE no grant: no build grant came within 10 min
+
+So the hub, the drawing, deep show, the character's budget and the pictures are unrun too, and the documents of
+draw.test.ts and taste.test.ts have not been tried on the base's renderer.
+
+Read in the base's code, not seen in a run: packages/jobs/engine/simplify/run.mjs answers the outputs lods and receipt
+and no collapses, so tool.test.ts should stop at "wrote no collapses"; packages/jobs/engine/index.ts takes neither skin nor
+posed and registers no simplify.skin; crates/deep-gpu-layer/src/simplify.rs replies with no lod_posed_errors.
+
+Tried outside vitest, with this folder's own figures.ts, skin.ts and tool.ts:
+  the arm: 5,000 triangles, 2,502 vertices, extent 1
+  whole rings collapsed by hand, 10 kept: 500 triangles, 0 collapses across the elbow, replay equal, posed error 0.0154
+  the same log without its first collapse: replay not equal
+  rings 0, 20, 79 and 99 kept: 200 triangles, 0 collapses across the elbow, posed error 0.1237 at the elbow
+  the base's meshoptimizer on positions alone, at an error of 0.04: 500 triangles, bind error 0.0057, posed error 0.1384 at
+  the elbow
+  the character: 87 joints, 40,000 triangles, every joint dominant somewhere
