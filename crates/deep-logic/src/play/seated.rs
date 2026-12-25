@@ -6,7 +6,7 @@ use super::{gesture, refused, Bound, Plants};
 use crate::driver::{Act, Driver, Hold};
 use crate::fighter::Fighter;
 use crate::grid_bot::{Bot as GridBot, Iface};
-use crate::jumper::{Copier, Jumper};
+use crate::jumper::Jumper;
 use crate::piece::Piece;
 use crate::pilot::Pilot;
 use crate::roamer::Roamer;

@@ -2449,7 +2449,8 @@ pub fn track(doc: &Map<String, Value>) -> Result<Option<Vec<crate::input::Entry>
         Some(_) => return refuse("bad_doc", "track"),
     };
     let mut out = Vec::with_capacity(list.len());
-    for (i, e) in list.iter().enumerate() {
+    let moves = |(_, e): &(usize, &Value)| e.get("seat").is_none();
+    for (i, e) in list.iter().enumerate().filter(moves) {
         let at = |f: &str| format!("track/{i}/{f}");
         let Some(t) = e.get("t").and_then(Value::as_i64) else {
             return refuse("bad_doc", at("t"));
