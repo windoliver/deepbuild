@@ -2,7 +2,6 @@ override ONE_SAMPLE: bool = false;
 
 const FACET_GRAZES: f32 = 0.2;
 const FARTHER_THAN_ANY_FACE: f32 = 1e10;
-const NEIGHBOUR_TURNS: f32 = 2.0;
 const UNITS_PER_M_APART: f32 = 512.0;
 const OTHER_HALF_COUNTS: f32 = 4.0;
 const SHARE_OF_A_PIXEL: f32 = 0.5;
@@ -14,7 +13,6 @@ var<private> facet_place: vec3<f32>;
 var<private> facet_start: vec3<f32>;
 var<private> facet_plane: vec3<f32>;
 var<private> facet_gap: f32;
-var<private> facet_crease: f32;
 var<private> facet_under_its_other_half: f32;
 var<private> cast_slope: vec2<f32>;
 
@@ -48,12 +46,12 @@ fn read_facet(in: MeshOut, n: vec3<f32>) {
     let area = length(plane);
     let sag = start.w - from_eye_along(normal, start.xyz);
     let sharp = abs(sag) > FARTHER_THAN_ANY_FACE;
+    let terrain = (maps.has.w & 1u) != 0u;
     facet_place = in.world;
     facet_start = start.xyz;
-    facet_plane = select(n, plane / area * select(-1.0, 1.0, dot(plane, n) >= 0.0), area > 0.0);
+    facet_plane = select(n, plane / area * select(-1.0, 1.0, dot(plane, n) >= 0.0), area > 0.0 && !terrain);
     let above = select(-sag, sag, dot(in.normal, n) >= 0.0) / (1.0 + length(normal));
     facet_gap = select(max(above, 0.0), 0.0, sharp);
-    facet_crease = select(length(cross(facet_plane, normalize(normal))), 0.0, sharp);
     let levels_apart = unpack2x16float((in.op.w >> 17u) & 0x7ff0u).x / UNITS_PER_M_APART;
     let less_detailed = f32((in.mask.x >> 23u) & 127u) / 64.0;
     let other_half = select(less_detailed, 1.0 - less_detailed, (in.mask.x & LESS_DETAILED) != 0u);
@@ -61,14 +59,20 @@ fn read_facet(in: MeshOut, n: vec3<f32>) {
     facet_under_its_other_half = saturate(OTHER_HALF_COUNTS * other_half) * min(levels_apart, SHARE_OF_A_PIXEL * pixel);
 }
 
-fn off_facet(place: vec3<f32>, toward: vec3<f32>, curved: bool, texel: f32) -> vec3<f32> {
+fn facet_turned_from(toward: vec3<f32>) -> f32 {
+    return saturate(1.0 - dot(facet_plane, toward) / FACET_GRAZES);
+}
+
+fn off_facet(place: vec3<f32>, toward: vec3<f32>, curved: bool) -> vec3<f32> {
     if !curved || any(place != facet_place) {
         return place;
     }
-    let turned_away = saturate(1.0 - dot(facet_plane, toward) / FACET_GRAZES);
-    let reads_past_its_neighbours = lights.soft.x > 0.5;
-    let reads_at_one_depth = reads_past_its_neighbours && lights.soft.x < 1.5;
-    let lift = max(facet_gap * turned_away, select(0.0, min(facet_gap, texel), reads_at_one_depth));
-    let past_the_crease = select(0.0, NEIGHBOUR_TURNS * facet_crease * texel, reads_past_its_neighbours);
-    return facet_start + facet_plane * (lift + past_the_crease) + toward * facet_under_its_other_half;
+    return facet_start + facet_plane * facet_gap * facet_turned_from(toward) + toward * facet_under_its_other_half;
+}
+
+fn facet_normal(place: vec3<f32>, n: vec3<f32>, toward: vec3<f32>, curved: bool) -> vec3<f32> {
+    if !curved || any(place != facet_place) {
+        return n;
+    }
+    return normalize(mix(facet_plane, n, facet_turned_from(toward)));
 }

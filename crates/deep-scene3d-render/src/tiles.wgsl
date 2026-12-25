@@ -72,8 +72,9 @@ fn tile_lit(l: Local, place: vec3<f32>, n: vec3<f32>, curved: bool, px: vec2<f32
     let texel = 2.0 * l.info.z * dist / l.size.z;
     let fixed = 2.0 * l.info.z * dist / lights.local_size.x;
     let bias = local_bias(l, texel);
-    let world = off_facet(place, -ray, curved, max(texel, fixed));
-    let p = world + n * 1.5 * texel - ray * texel;
+    let world = off_facet(place, -ray, curved);
+    let drawn_n = facet_normal(place, n, -ray, curved);
+    let p = world + drawn_n * 1.5 * texel - ray * texel;
     let t = local_tap(l, p);
     if !inside_map(t) {
         return 1.0;
@@ -82,7 +83,7 @@ fn tile_lit(l: Local, place: vec3<f32>, n: vec3<f32>, curved: bool, px: vec2<f32
     let grid = select(lights.local_size.x, l.size.z, l.size.w > 0.5);
     var lit = 1.0;
     if lights.soft.x > 0.5 && lights.soft.x < 1.5 {
-        cast_slope = lamp_depth_slope(l, t, p, n, ray, fixed);
+        cast_slope = lamp_depth_slope(l, t, p, drawn_n, ray, fixed);
         lit = tile_castano(l, t.uv, t.z - bias, t.layer, grid);
         cast_slope = vec2<f32>(0.0);
     } else if lights.soft.x < 0.5 {
@@ -109,7 +110,7 @@ fn tile_lit(l: Local, place: vec3<f32>, n: vec3<f32>, curved: bool, px: vec2<f32
         var below = select(0.0, 1.0, covered);
         for (var j = 0u; j < taps; j++) {
             let v = vogel(j, taps, turn) * search;
-            let q = local_tap(l, on_plane(p, b[0] * v.x + b[1] * v.y, n, ray));
+            let q = local_tap(l, on_plane(p, b[0] * v.x + b[1] * v.y, drawn_n, ray));
             let d = tile_depth(l, q.uv, q.layer);
             if d < q.z - bias {
                 sum += local_distance(l, d);
@@ -130,7 +131,7 @@ fn tile_lit(l: Local, place: vec3<f32>, n: vec3<f32>, curved: bool, px: vec2<f32
             lit = 0.0;
             for (var j = 0u; j < count; j++) {
                 let v = vogel(j, count, turn) * radius;
-                let q = local_tap(l, on_plane(p, b[0] * v.x + b[1] * v.y, n, ray));
+                let q = local_tap(l, on_plane(p, b[0] * v.x + b[1] * v.y, drawn_n, ray));
                 lit += tile_cmp(l, q.uv, q.z - bias, q.layer);
             }
             lit /= f32(count);

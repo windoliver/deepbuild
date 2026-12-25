@@ -1527,7 +1527,8 @@ fn castano(map: texture_depth_2d_array, uv: vec2<f32>, z: f32, layer: i32, size:
 // penumbra sizes), Castaño's filter, or the share of a 3 × 3 texel neighbourhood that doesn't
 // block it, the point first biased by `curved` (1 outside the cascade).
 fn cascade_lit(i: u32, place: vec3<f32>, n: vec3<f32>, curved: bool, px: vec2<f32>) -> f32 {
-    let world = off_facet(place, frame.light.xyz, curved, lights.texels[i]);
+    let world = off_facet(place, frame.light.xyz, curved);
+    let drawn_n = facet_normal(place, n, frame.light.xyz, curved);
     if planted(SUN_ACNE) {
         let t = cascade_tap(i, world);
         if !inside_map(t) {
@@ -1538,21 +1539,24 @@ fn cascade_lit(i: u32, place: vec3<f32>, n: vec3<f32>, curved: bool, px: vec2<f3
     // A flat face is biased toward the sun by a texel, and every filter reads each texel against
     // the face's own plane there (#4808, #4858), so the point keeps its place in the map, and a cut
     // face beside a kept edge isn't shadowed (#424).
-    let p = world + select(frame.light.xyz, n * 1.5, curved) * lights.texels[i];
+    let p = world + select(frame.light.xyz, drawn_n * 1.5, curved) * lights.texels[i];
     let t = cascade_tap(i, p);
     if !inside_cascade(t) {
         return 1.0;
     }
     let size = f32(textureDimensions(shadow_map).x);
     if !CLEAR_CUT && lights.soft.x > 1.5 {
-        return sun_pcss(i, p, n, t, size, px, curved);
+        return sun_pcss(i, p, drawn_n, t, size, px, curved);
     }
     if !curved {
         return receiver_plane_filter(i, t, n, size, !CLEAR_CUT && lights.soft.x > 0.5);
     }
     let z = min(t.z, 1.0) - SUN_BIAS_STEPS * SHADOW_STEP;
     if !CLEAR_CUT && lights.soft.x > 0.5 {
-        return castano(shadow_map, t.uv, z, i32(i), size);
+        cast_slope = receiver_depth_per_texel(i, drawn_n, size) * size;
+        let lit = castano(shadow_map, t.uv, z, i32(i), size);
+        cast_slope = vec2<f32>(0.0);
+        return lit;
     }
     // Four bilinear comparisons half a texel apart: a 3 × 3 texel tent.
     let texel = 0.5 / size;

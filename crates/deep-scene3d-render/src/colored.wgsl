@@ -132,8 +132,9 @@ fn sun_tint(place: vec3<f32>, n: vec3<f32>, curved: bool) -> vec3<f32> {
             let c = clamp(dot(n, frame.light.xyz), 0.05, 1.0);
             let slope = min(sqrt(1.0 - c * c) / c, 4.0);
             let toward = frame.light.xyz * (1.0 + 1.5 * slope);
-            let world = off_facet(place, frame.light.xyz, curved, lights.texels[i]);
-            let p = world + select(toward, n * 1.5, curved) * lights.texels[i];
+            let world = off_facet(place, frame.light.xyz, curved);
+            let drawn_n = facet_normal(place, n, frame.light.xyz, curved);
+            let p = world + select(toward, drawn_n * 1.5, curved) * lights.texels[i];
             let t = cascade_tap(i, p);
             if !inside_cascade(t) {
                 return vec3<f32>(1.0);

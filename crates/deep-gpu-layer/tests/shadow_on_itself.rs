@@ -45,25 +45,81 @@ fn a_rounded_solid_of_few_facets_throws_no_shadow_on_itself() {
     };
     let beside = [1.2, 4.2, 2.2];
     let balls = [(8, [2.0, 6.0, 3.0]), (9, beside), (12, beside)];
+    let mut wide_sun = sun_from([-35, 50, 0]);
+    wide_sun["params"]["angle"] = json!(6);
+    let on_steep_faces = [
+        ("a high sun", sun_from([-75, 10, 0]), Value::Null),
+        (
+            "a soft sun",
+            sun_from([-45, -20, 0]),
+            json!({"soft": {"method": "pcss"}}),
+        ),
+        (
+            "a sun six degrees wide",
+            wide_sun,
+            json!({"soft": {"method": "pcss", "max_penumbra": 64}}),
+        ),
+    ];
     let (names, scenes): (Vec<String>, Vec<Scene>) = (balls.into_iter())
-        .flat_map(|(segments, above)| {
-            lights(above).map(|(name, light, policy)| {
-                let before = camera([0.0, 0.0, 5.0], 26.0);
-                let seen = scene(before, light, &policy, &[ball(segments)]);
-                (format!("one of {segments} segments under {name}"), seen)
-            })
+        .flat_map(|(segments, above)| lights(above).map(|light| (segments, light)))
+        .chain(on_steep_faces.map(|light| (7, light)))
+        .map(|(segments, (name, light, policy))| {
+            let before = camera([0.0, 0.0, 5.0], 26.0);
+            let seen = scene(before, light, &policy, &[ball(segments)]);
+            (format!("one of {segments} segments under {name}"), seen)
         })
         .unzip();
     let frames = drawn(&folder("ball"), &scenes);
-    let stained: Vec<String> = (names.iter().zip(&frames))
-        .map(|(name, lit)| (name, lit.largest_change()))
-        .filter(|(_, change)| *change > TWO_STEPS_OF_255)
-        .map(|(name, change)| format!("{name}: {:.1}%", 100.0 * change))
-        .collect();
+    let stained = darkened_by_more_than(TWO_STEPS_OF_255, &names, &frames);
     assert!(
         stained.is_empty(),
-        "balls darken themselves, by this share of the full light: {}",
-        stained.join(", ")
+        "balls darken themselves, by this share of the full light: {stained}"
+    );
+}
+
+fn darkened_by_more_than(share: f64, names: &[String], frames: &[Lit]) -> String {
+    let darkened: Vec<String> = (names.iter().zip(frames))
+        .map(|(name, lit)| (name, lit.largest_change()))
+        .filter(|(_, change)| *change > share)
+        .map(|(name, change)| format!("{name}: {:.1}%", 100.0 * change))
+        .collect();
+    darkened.join(", ")
+}
+
+fn filters_of_a_sun() -> [(&'static str, Value); 3] {
+    [
+        ("the plain filter", Value::Null),
+        ("a soft sun", json!({"soft": {"method": "pcss"}})),
+        ("a sun's wide filter", json!({"soft": {"method": "pcf"}})),
+    ]
+}
+
+#[test]
+fn a_box_and_a_column_whose_sides_share_their_corners_throw_no_shadow_on_themselves() {
+    let dir = folder("edges");
+    let solids = [
+        ("a box", box_sharing_corners([0.6, 0.4, 0.5], 1)),
+        ("a column", hexagonal_column(4)),
+    ];
+    let (names, scenes): (Vec<String>, Vec<Scene>) = (solids.into_iter())
+        .flat_map(|(name, solid)| {
+            let file = written(&dir, solid);
+            filters_of_a_sun().map(|(filter, policy)| {
+                let mut turned = mesh(&file);
+                turned["at"]["rot"] = json!([20, 35, 0]);
+                let before = camera([0.0, 0.0, 6.0], 20.0);
+                let mut seen = scene(before, sun_from([-35, 20, 0]), &policy, &[turned]);
+                seen.assets = files(&dir, &[&file]);
+                (format!("{name} under {filter}"), seen)
+            })
+        })
+        .unzip();
+    let frames = drawn(&dir, &scenes);
+    let _ = std::fs::remove_dir_all(&dir);
+    let stained = darkened_by_more_than(TWO_STEPS_OF_255, &names, &frames);
+    assert!(
+        stained.is_empty(),
+        "every side in view faces the sun, and is darkened by this share of the full light: {stained}"
     );
 }
 
@@ -84,15 +140,11 @@ fn a_lamps_wide_filter_leaves_a_flat_face_it_grazes_as_it_was() {
     let scenes = cases
         .map(|(_, policy, solid)| scene(from_above(), low(), policy, std::slice::from_ref(solid)));
     let frames = drawn(&folder("flat"), &scenes);
-    let hatched: Vec<String> = (cases.iter().zip(&frames))
-        .map(|((name, ..), lit)| (name, lit.largest_change()))
-        .filter(|(_, change)| *change > SHARE_OF_FULL_LIGHT)
-        .map(|(name, change)| format!("{name}: {:.1}%", 100.0 * change))
-        .collect();
+    let names = cases.map(|(name, ..)| name.to_string());
+    let hatched = darkened_by_more_than(SHARE_OF_FULL_LIGHT, &names, &frames);
     assert!(
         hatched.is_empty(),
-        "a lamp's shadow darkens a face nothing stands before, by this share of the full light: {}",
-        hatched.join(", ")
+        "a lamp's shadow darkens a face nothing stands before, by this share of the full light: {hatched}"
     );
 }
 
@@ -116,10 +168,7 @@ fn another_solids_shadow_lands_on_few_facets_as_it_does_on_many() {
 fn strips_of_few_pieces_throw_the_thin_shadows_on_each_other_that_smooth_ones_throw() {
     let dir = folder("strips");
     let strips = [4, 64].map(|pieces| strips_bent_over_a_ball(&dir, pieces));
-    let filters = [
-        ("the plain filter", Value::Null),
-        ("a soft sun", json!({"soft": {"method": "pcss"}})),
-    ];
+    let filters = filters_of_a_sun();
     let scenes = filters.each_ref().map(|(_, policy)| {
         strips.each_ref().map(|name| {
             let solids = [ball(128), mesh(name)];
@@ -142,6 +191,31 @@ fn strips_of_few_pieces_throw_the_thin_shadows_on_each_other_that_smooth_ones_th
         lost.is_empty(),
         "the light that strips of 4 pieces take from each other, of what strips of 64 take, in pixels of full light: {}",
         lost.join(", ")
+    );
+}
+
+#[test]
+fn a_ground_in_tiles_is_lit_where_two_of_its_levels_meet_and_where_the_sun_grazes_it() {
+    let dir = folder("ground");
+    let waves = |height: &str| {
+        let ground =
+            json!({"height": height, "size": [64, 64], "spacing": 0.5, "tile": 8, "lod_levels": 4});
+        json!({"kind": "plate@1", "params": {"terrain": ground}, "material": "clay"})
+    };
+    let short = waves("0.5 * sin(position.x * 0.3) * cos(position.z * 0.25)");
+    let long = waves("0.5 * sin(position.x * 0.15) * cos(position.z * 0.12)");
+    let wide = json!({"soft": {"method": "pcf"}});
+    let from_above = camera([0.0, 7.0, 40.0], 50.0);
+    let scenes = [
+        scene(from_above.clone(), sun(), &Value::Null, &[short]),
+        scene(from_above, sun_from([-35, 30, 0]), &wide, &[long]),
+    ];
+    let frames = drawn(&dir, &scenes);
+    let _ = std::fs::remove_dir_all(&dir);
+    let dark = [frames[0].pixels_changed(), frames[1].pixels_changed()];
+    assert!(
+        dark.iter().all(|pixels| *pixels < FEW_PIXELS_ALONG_AN_EDGE),
+        "{dark:?} pixels of a sunlit ground are dark: under a high sun, and in the wide filter of a low one"
     );
 }
 
