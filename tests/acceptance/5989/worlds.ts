@@ -1,4 +1,5 @@
 import type { JsonObject } from '../1834/helpers.ts';
+import { CYCLE_S, PATH } from '../526-redraft-ac15/gait.ts';
 
 export type V3 = [number, number, number];
 
@@ -222,6 +223,10 @@ export function gliderWorld(byLogic: boolean, outputs: JsonObject = {}): JsonObj
 
 export const VISITOR = 'visitor';
 export const VISIT_SECONDS = 10;
+export const VISIT_X = 0.95;
+export const WALK_PACE = PATH.stride / CYCLE_S;
+export const WALK_IN = { stops: 120, stood: 150 };
+export const WALK_OFF = { starts: 1092, strides: 1128 };
 export function visitWorld(outputs: JsonObject = {}): JsonObject {
   return world({
     contact_materials: material(0.5),
@@ -229,13 +234,22 @@ export function visitWorld(outputs: JsonObject = {}): JsonObject {
     bodies: {
       [FLOOR]: { kind: 'static', shapes: use(FLOOR), pose: { pos: [0, -0.5, 0] } },
       wall: { kind: 'static', shapes: use(CLIFF), pose: { pos: [2.25, 3, 6] } },
-      [VISITOR]: person([0, STANDING, 0], true),
+      [VISITOR]: person([VISIT_X, STANDING, -0.95], true),
     },
     inputs: { go: { kind: 'move', targets: [VISITOR] }, rise: { kind: 'lift', targets: [VISITOR] } },
     outputs,
   });
 }
+const ahead = (step: number, speed: number): JsonObject => entry(step, 'move', VISITOR, { velocity: [0, 0, speed] });
+const EASE = 6;
+const eased = (from: number, to: number, before: number, after: number): JsonObject[] => {
+  const count = (to - from) / EASE;
+  return Array.from({ length: count }, (_, i) => ahead(from + EASE * i, before + ((after - before) * (i + 1)) / count));
+};
 export const VISIT_TRACK: JsonObject[] = [
-  lift(60, VISITOR, 14.715), lift(150, VISITOR, 4.905), lift(240, VISITOR, 9.81), entry(360, 'move', VISITOR, { velocity: [1, 0, 3] }),
-  entry(840, 'move', VISITOR, { velocity: [0, 0, 0] }), lift(840, VISITOR, 8.81),
-];
+  ahead(0, WALK_PACE), ...eased(WALK_IN.stops, WALK_IN.stood, WALK_PACE, 0),
+  lift(168, VISITOR, 5), lift(192, VISITOR, 12.81), lift(264, VISITOR, 9.81), lift(318, VISITOR, 6.81), lift(390, VISITOR, 9.81),
+  ...eased(504, 564, 0, 3), ...eased(768, 828, 3, 0),
+  lift(798, VISITOR, 6.81), lift(846, VISITOR, 9.81), lift(980, VISITOR, 12.81), lift(1010, VISITOR, 9.81), lift(1050, VISITOR, 4), lift(1062, VISITOR, 0),
+  ...eased(WALK_OFF.starts, WALK_OFF.strides, 0, WALK_PACE),
+].sort((a, b) => Number(a['step']) - Number(b['step']));

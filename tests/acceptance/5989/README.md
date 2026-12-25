@@ -110,13 +110,17 @@ This draft was judged the same way on the same program, on a still every half se
 |---|---|
 | `takeoff.apng`, 20 s to 25 s | an aircraft with a fuselage, wings, a tail and four round wheels, seen from beside the runway as it runs, lifts its front wheels and then its rear ones, and climbs away from its shadow |
 | `banked-turn.apng`, 0 s to 9 s | a glider flying level beside a road, rolling, and turning through some 110°, seen from behind against the horizon with its shadow on the grass |
-| `character-flight.apng`, 0 s to 10 s | a person on the ground, rising to hover above a door's height, flying along a brick wall and coming down onto their feet |
+| `character-flight.apng`, 0 s to 10 s | a person with a pack on their back walks to a painted ring, lights the pack, rises to hover before the upper windows, leans forward and flies along a brick wall past its doors, brakes, comes down on a second ring and walks on |
 
 - Each camera is keyed once a frame from the body's own path, baked by `deep-physics` in the same test and averaged over
   up to half a second each way, so it keeps its subject in frame when the path isn't the one worked out here. It never
   turns with the body: the glider's bank and turn are read against a horizon that stays level.
-- The person is the measured one of `526-redraft-ac15` (`walkingPerson`), standing as modelled and held still. Its walk is
-  not played.
+- The person is the measured one of `526-redraft-ac15` (`walkingPerson`). On the ground they play that asset's own `walk`,
+  in and out of its standing pose by the placement's `influence`, and the clip's own travel is taken off so that the body
+  alone carries them: the body walks at the clip's pace, 1.34 m every 1.07 s. In the air they hold the standing pose.
+- The whole figure leans about the body's centre, by 9° for each m/s and 3° for each m/s² of the baked path, and only off
+  the ground. Each flame is as long as the held `lift` is strong. A body that never flies shows neither lean nor flight.
+- The body's centre flies 1.05 m from the wall, so no part of the person reaches it. The world still holds the wall.
 - The aircraft's parts hang on a 4 cm box that takes the body's pose. The ailerons are painted, not turned: 5° moves
   their edge under 3 pixels at this size, so what shows them is the roll.
 
@@ -136,6 +140,15 @@ entries are the ones the logic item `pilot` fires in the scene's own bake: the t
   written". Each of those wings now writes `at`, the body's centre, in two numbers in the 2D world as its poses are, so the
   only fault in a refused world is the one it plants. No expected value, path or name changed, and every other wing
   here already wrote both fields. `BASE-FAILURE.txt` was taken before this, so the wings it quotes have no `at`.
+
+- **The character's flight, December 24, 2026.** Recorded from the real program, the scene had two faults: the drawn arm
+  went into the wall, since the person is 0.64 m wide to each side and the capsule that stops at the wall 0.3 m, and a
+  figure held still in the air gave no reason for its flight. `visitWorld`, `VISIT_TRACK` and `visitFilm` are redrawn: a
+  walk in and out, a pack with flames, a lean from the body's own motion, a line 1.05 m from the wall and a closer
+  camera. The takeoff's and the turn's worlds, tracks and documents are byte for byte what they were. Checked on a built
+  program without this issue's work, the flight worked out by hand: over all 150 frames, from the bones the renderer
+  reads, the person stays 0.37 m clear of the wall, its doors and its windows, and their soles above the ground. No
+  criterion, expected value or other test changed.
 
 ## Run them
 

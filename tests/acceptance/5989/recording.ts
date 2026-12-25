@@ -1,10 +1,10 @@
 import { assemble } from '../538/helpers.ts';
 import { FLICKS, camera, markBox, sceneDoc, type JsonObject, type Program } from '../1834/helpers.ts';
-import { walkingPerson } from '../526-redraft-ac15/person.ts';
+import { posing, walkingPerson } from '../526-redraft-ac15/person.ts';
 import { sha256 } from '../284/helpers.ts';
 import {
-  AILERON, CRAFT, CRAFT_ANGLE, GLIDER, GLIDER_FIRES, GLIDER_THRUST, LEVEL_AT, PILOT, RATE, ROLL_AT, SKY, STANDING, TAKEOFF_STEPS, TAKEOFF_TRACK, TRIM, TURN_SECONDS,
-  VISITOR, VISIT_SECONDS, VISIT_TRACK, WHEELS, WHEEL_RADIUS, gliderWorld, takeoffWorld, visitWorld, type V3,
+  AILERON, CRAFT, CRAFT_ANGLE, G, GLIDER, GLIDER_FIRES, GLIDER_THRUST, LEVEL_AT, PILOT, RATE, ROLL_AT, SKY, STANDING, TAKEOFF_STEPS, TAKEOFF_TRACK, TRIM, TURN_SECONDS,
+  VISITOR, VISIT_SECONDS, VISIT_TRACK, VISIT_X, WALK_IN, WALK_OFF, WALK_PACE, WHEELS, WHEEL_RADIUS, gliderWorld, takeoffWorld, visitWorld, type V3,
 } from './worlds.ts';
 
 export const FPS = 15;
@@ -101,13 +101,13 @@ function followed(path: Path, view: View, from: number, to: number): JsonObject 
 
 export interface Film { name: string; world: string; body: string; steps: number; track?: JsonObject[]; made: (outputs?: JsonObject) => JsonObject; clip: (path: Path) => Clip }
 export interface Clip { doc: JsonObject; from: number; frames: number; meshes: Buffer[] }
-interface Shooting { title: string; from: number; to: number; view: View; items: Record<string, JsonObject>; outputs: JsonObject; meshes?: Record<string, Buffer> }
+interface Shooting { title: string; from: number; to: number; view: View; items: Record<string, JsonObject>; outputs: JsonObject; meshes?: Record<string, Buffer>; moves?: (path: Path) => JsonObject; extra?: JsonObject }
 const film = (f: Omit<Film, 'clip'>, s: Shooting): Film => ({
   ...f,
   clip: (path) => ({
     from: s.from * FPS, frames: (s.to - s.from) * FPS, meshes: Object.values(s.meshes ?? {}),
     doc: sceneDoc(s.title, `${s.to}s`, { cam: { kind: 'camera@1', params: { projection: 'perspective', position: s.view.eye, target: s.view.aim, fov: s.view.fov, near: 0.1, far: 1500 } }, ...STAGE, ...s.items }, {
-      seed: 5989, size: SIZE, requires: { modules: { scene3d: '^1', physics: '^1' } }, worlds: { [f.world]: f.made(s.outputs) }, channels: followed(path, s.view, s.from, s.to),
+      seed: 5989, size: SIZE, requires: { modules: { scene3d: '^1', physics: '^1' } }, worlds: { [f.world]: f.made(s.outputs) }, channels: { ...followed(path, s.view, s.from, s.to), ...s.moves?.(path) }, ...s.extra,
       ...(s.meshes ? { assets: Object.fromEntries(Object.entries(s.meshes).map(([id, glb]) => [id, { sha256: sha256(glb), kind: 'mesh', license: LICENSE }])) } : {}),
     }),
   }),
@@ -148,18 +148,85 @@ function turnFilm(): Film {
     },
   });
 }
+const SOLES_UP = 0.002;
+const STEP_UP = 0.02;
+const TURN_ON = 0.2 * RATE;
+const WALK_IN_FROM = 2.1;
+const WALK_OFF_FROM = 3.1;
+const MOUTH: V3 = [0.1, -0.31, -0.24];
+const flicks = (seconds: number): number => Math.round(seconds * FLICKS);
+const keyedBy = (target: string, seconds: number, value: (step: number, frame: number) => V3): JsonObject => ({
+  target, type: 'vec3',
+  keys: Object.fromEntries(Array.from({ length: seconds * FPS + 1 }, (_, n) => [`k${String(n).padStart(4, '0')}`, { t: (n * FLICKS) / FPS, value: value((n * RATE) / FPS, n), interp: 'linear' }])),
+});
+const walkingShare = (k: number): number => {
+  const share = k < WALK_OFF.starts ? (WALK_IN.stood - k) / (WALK_IN.stood - WALK_IN.stops) : (k - WALK_OFF.starts) / (WALK_OFF.strides - WALK_OFF.starts);
+  return Math.max(0, Math.min(1, share));
+};
+function leanAt(path: Path, k: number): number {
+  const z = (step: number): number => path[Math.max(0, Math.min(path.length - 1, step))]!.pos[2]!;
+  const speed = (z(k + TURN_ON) - z(k - TURN_ON)) / 0.4;
+  const push = (z(k + TURN_ON) - 2 * z(k) + z(k - TURN_ON)) / 0.04;
+  return Math.max(0, Math.min(1, (path[k]!.pos[1]! - STANDING) / 0.5)) * (9 * speed + 3 * push);
+}
+const thrustAt = (k: number): number => {
+  const held = VISIT_TRACK.filter((e) => e['kind'] === 'lift' && Number(e['step']) <= k).at(-1);
+  return held ? Number((held['data'] as JsonObject)['accel']) / G : 0;
+};
 function visitFilm(): Film {
   const person = walkingPerson();
-  const rows = Object.fromEntries(Array.from({ length: 11 }, (_, i) => [`joint_${i}`, box([0.02, 0.04, 16], 'mortar', [2.006, 0.5 * (i + 1), 6])]));
-  const piers = Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`pier_${i}`, box([0.02, 6, 0.06], 'mortar', [2.005, 3, -2 + 2 * i])]));
+  const weight = (...keys: [number, number][]): JsonObject => ({ keys: Object.fromEntries(keys.map(([step, value], i) => [`k${i}`, { t: flicks(step / RATE), value, interp: 'linear' }])) });
+  const walk = (from: number, start: number, end: number, influence: JsonObject): JsonObject =>
+    ({ clip: 'walk', slots: { item: 'person' }, start: flicks(start / RATE), in: flicks(from), span: flicks((end - start) / RATE), influence, blend: 'replace' });
+  const facade = Object.assign({}, ...Array.from({ length: 8 }, (_, i) => -1 + 2 * i).map((z, i) => ({
+    ...([-1, 3, 5, 9].includes(z) ? { [`door_${i}`]: box([0.04, 2.1, 1], 'dark', [1.99, 1.05, z]) } : {}),
+    [`frame_${i}`]: box([0.05, 1.3, 1.1], 'white', [1.985, 3.7, z]), [`pane_${i}`]: box([0.06, 1.14, 0.94], 'pane', [1.985, 3.7, z]),
+  }))) as Record<string, JsonObject>;
+  const pad = (id: string, z: number): Record<string, JsonObject> => ({ [`${id}_ring`]: tube([1.7, 0.02, 1.7], 'chalk', [VISIT_X, -0.015, z]), [`${id}_middle`]: tube([1.45, 0.02, 1.45], 'slate', [VISIT_X, -0.012, z]) });
+  const pack = Object.assign({ harness: box([0.16, 0.4, 0.1], 'dark', [0, 0.02, -0.14]) }, ...([['left', 1], ['right', -1]] as const).map(([name, side]) => {
+    const at = (y: number, z: number): V3 => [side * MOUTH[0], y, z];
+    return {
+      [`${name}_tank`]: tube([0.17, 0.4, 0.17], 'white', at(0.02, -0.19)), [`${name}_dome`]: ball([0.17, 0.16, 0.17], 'orange', at(0.22, -0.19)), [`${name}_band`]: tube([0.176, 0.05, 0.176], 'orange', at(-0.08, -0.19)),
+      [`${name}_neck`]: ball([0.17, 0.12, 0.17], 'dark', at(-0.18, -0.19)), [`${name}_nozzle`]: tube([0.13, 0.12, 0.13], 'dark', at(MOUTH[1] + 0.05, MOUTH[2])),
+      [`${name}_flame`]: ball([0.01, 0.01, 0.01], 'flame', at(MOUTH[1], MOUTH[2])), [`${name}_core`]: ball([0.01, 0.01, 0.01], 'core', at(MOUTH[1], MOUTH[2])),
+    };
+  })) as Record<string, JsonObject>;
   return film({ name: 'character-flight', world: 'yard', body: VISITOR, steps: VISIT_SECONDS * RATE, track: VISIT_TRACK, made: visitWorld }, {
-    title: 'The character body in flight', from: 0, to: VISIT_SECONDS, view: { eye: [-10, 1.3, 5.5], aim: [0, 1.06, 0.4], follows: [1, 0.365, 1], fov: 41 },
+    title: 'The character body in flight', from: 0, to: VISIT_SECONDS, view: { eye: [-6.6, 0.95, -2.1], aim: [0, 0.6, 0.45], follows: [1, 0.66, 1], fov: 52 },
     outputs: { [VISITOR]: poseTo(VISITOR, VISITOR) }, meshes: { person },
     items: {
-      sun: sunFrom([-48, -60, 0], 40), ground: box([200, 1, 200], 'grass', [0, -0.53, 0]), yard: box([12, 1, 30], 'slate', [-3, -0.5, 6]), wall: box([0.5, 6, 16], 'brick', [2.25, 3, 6]), ...rows, ...piers,
-      ...Object.fromEntries([1.5, 5.25, 9].map((z, i) => [`door_${i}`, box([0.04, 2.1, 1], 'dark', [1.99, 1.05, z])])),
-      [VISITOR]: box([0.06, 0.06, 0.06], 'dark', [0, 0, 0]),
-      person: { kind: 'mesh.asset@1', params: { sha256: sha256(person), node: { scene: 0 } }, parent: VISITOR, at: { pos: [0, -STANDING, 0] } },
+      flame: { kind: 'material@1', params: { base_color: [1, 0.16, 0.01, 1], alpha: 0.7, alpha_mode: 'blend', unlit: true, shadow: 'none' } }, core: { kind: 'material@1', params: { base_color: [1, 0.85, 0.4, 1], unlit: true, shadow: 'none' } }, pane: paint([0.2, 0.33, 0.45], 0.2),
+      sun: sunFrom([-48, -60, 0], 40), ground: box([200, 1, 200], 'grass', [0, -0.53, 0]), yard: box([12, 1, 30], 'slate', [-3, -0.508, 6]), wall: box([0.5, 6, 16], 'brick', [2.25, 3, 6]), ...facade, ...pad('leaving', 0.43), ...pad('landing', 7.03),
+      [VISITOR]: box([0.02, 0.02, 0.02], 'dark', [0, 0, 0]), figure: box([0.02, 0.02, 0.02], 'dark', [0, 0, 0], { parent: VISITOR }),
+      person: { kind: 'mesh.asset@1', params: { sha256: sha256(person), node: { scene: 0 } }, parent: 'figure', at: { pos: [0, SOLES_UP - STANDING, 0] } },
+      ...pack,
+    },
+    moves: (path) => {
+      const hips = posing(person).at(0).bones['hips']![14]!;
+      const placed = (k: number): V3 => {
+        const [share, local] = [walkingShare(k), k < WALK_OFF.starts ? WALK_IN_FROM + k / RATE : WALK_OFF_FROM + (k - WALK_OFF.starts) / RATE];
+        return [0, SOLES_UP - STANDING + 4 * share * (1 - share) * STEP_UP, -share * (hips + WALK_PACE * local)];
+      };
+      const burning = (side: 1 | -1, part: string, wide: number, long: number): [string, JsonObject][] => {
+        const size = (k: number, n: number): number => thrustAt(k) * (n % 2 === (side + 1) / 2 ? 1 : 0.88);
+        const [across, down] = [(k: number, n: number) => 0.01 + wide * Math.min(1, 2 * size(k, n)), (k: number, n: number) => 0.01 + long * size(k, n)];
+        return [
+          [`${part}_size`, keyedBy(`items/${part}/params/size`, VISIT_SECONDS, (k, n) => [across(k, n), down(k, n), across(k, n)])],
+          [`${part}_place`, keyedBy(`items/${part}/at/pos`, VISIT_SECONDS, (k, n) => [side * MOUTH[0], MOUTH[1] - down(k, n) / 2 + 0.03, MOUTH[2]])],
+        ];
+      };
+      return {
+        lean: keyedBy('items/figure/at/rot', VISIT_SECONDS, (k) => [leanAt(path, k), 0, 0]), hips: keyedBy('items/person/at/pos', VISIT_SECONDS, placed),
+        ...Object.fromEntries(([['left', 1], ['right', -1]] as const).flatMap(([name, side]) => [...burning(side, `${name}_flame`, 0.13, 0.62), ...burning(side, `${name}_core`, 0.075, 0.34)])),
+      };
+    },
+    extra: {
+      clips: { walk: { from_asset: { asset: 'person', animation: 'walk' } } },
+      placements: {
+        walk_in: walk(WALK_IN_FROM, 0, WALK_IN.stood, weight([WALK_IN.stops, 1], [WALK_IN.stood, 0])),
+        walk_off: walk(WALK_OFF_FROM, WALK_OFF.starts, VISIT_SECONDS * RATE, weight([WALK_OFF.starts, 0], [WALK_OFF.strides, 1])),
+      },
+      constraints: Object.fromEntries(Object.keys(pack).map((part) => [`${part}_worn`, { owner: part, kind: 'child_of', parent: 'person#chest' }])),
     },
   });
 }
