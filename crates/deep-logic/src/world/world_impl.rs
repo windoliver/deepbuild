@@ -845,6 +845,7 @@ impl World {
                     crate::profile::fill_read(item, &self.track, e, k, &mut region)
                 }
                 Read::Seats => seats::fill(&self.track, (before, t), item.step, &mut region[at..]),
+                Read::LocalSeats => seats::fill_local(&self.track, t, &mut region[at..]),
                 Read::Mirror(_) | Read::None => {}
             }
         }
