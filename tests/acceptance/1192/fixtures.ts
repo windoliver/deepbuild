@@ -146,14 +146,16 @@ export function crowdDoc(): JsonObject {
 
 export const GLOBE_M = 10;
 const GLOBE_FRAME: Xy = [800, 600];
+const GLOBE_FOV = 40;
+export const radiiAt = (pxPerM: number): number => 1 + GLOBE_FRAME[0] / 2 / Math.tan((GLOBE_FOV / 2) * RAD) / pxPerM / GLOBE_M;
 export const unitAt = (lon: number, lat: number): V3 => [Math.cos(lat * RAD) * Math.sin(lon * RAD), Math.sin(lat * RAD), Math.cos(lat * RAD) * Math.cos(lon * RAD)];
 export interface Eye { lon: number; lat: number; radii: number }
-const eyeCam = ({ lon, lat, radii }: Eye): Cam => ({ kind: 'perspective', position: unitAt(lon, lat).map((v) => v * radii * GLOBE_M) as V3, target: [0, 0, 0], fov: 40, size: GLOBE_FRAME });
+const eyeCam = ({ lon, lat, radii }: Eye): Cam => ({ kind: 'perspective', position: unitAt(lon, lat).map((v) => v * radii * GLOBE_M) as V3, target: [0, 0, 0], fov: GLOBE_FOV, size: GLOBE_FRAME });
 export function globeDoc(id: string, title: string, eye: Eye, items: JsonObject[], body = false): JsonObject {
   const sphere: JsonObject = projection(1, [0, 0, 0], { sphere: { radius: GLOBE_M } });
   return doc3(id, title, GLOBE_FRAME, {
     cam: cameraItem(eyeCam(eye)), sky: DAY_SKY, sun: sunItem(3, 50),
-    ...(body ? { sea: unlit([0.03, 0.06, 0.1]), body: { kind: 'mark.sphere@1', params: { size: [1.99 * GLOBE_M, 1.99 * GLOBE_M, 1.99 * GLOBE_M] }, at: { pos: [0, 0, 0] }, material: 'sea' } } : {}),
+    ...(body ? { sea: unlit([0.8, 0.83, 0.86]), body: { kind: 'mark.sphere@1', params: { size: [1.99 * GLOBE_M, 1.99 * GLOBE_M, 1.99 * GLOBE_M] }, at: { pos: [0, 0, 0] }, material: 'sea' } } : {}),
     map: sphere, ...Object.fromEntries(items.map((item) => [String(item['id']), item])),
   }, { requires: { modules: { scene3d: '^1', marks2d: '^1', effects: '^1', geo: '^1' } } });
 }

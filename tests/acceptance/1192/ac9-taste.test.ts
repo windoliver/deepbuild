@@ -2,7 +2,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { frameAt, framesOf, view3d, writeJson } from '../506/helpers.ts';
-import { CROWD, LOOK, PICTURE_PAGE, VILLAGE, clusterSet, countLabels, figure, fireRows, globeDoc, gpuLook, heatSet, hexSet, pictureMap, ramp, rawPoints, villageAt, type Eye } from './fixtures.ts';
+import { CROWD, LOOK, PICTURE_PAGE, VILLAGE, clusterSet, countLabels, figure, fireRows, globeDoc, gpuLook, heatSet, hexSet, pictureMap, radiiAt, ramp, rawPoints, villageAt, type Eye } from './fixtures.ts';
 import { AC, REPO, TIMEOUT, gpu, inconclusive, obj, removeTemps, render, requireMetal, sha256, temp, type JsonObject, type JsonValue } from './helpers.ts';
 
 afterAll(removeTemps);
@@ -17,24 +17,23 @@ const settledAt = (bucket: number): number => 2 ** (bucket + 1) * (1 - 2 ** -16)
 const FILM_ZOOM = settledAt(4);
 
 const ROWS = fireRows();
+const DOTS: JsonObject = { id: 'dots', kind: 'scale@1', name: 'dots', params: { type: 'log', domain: [1, CROWD], range: [8, 48], nice: false } };
 const VIEWS: Record<string, JsonObject[]> = {
   points: [rawPoints('fires', ROWS)],
-  clusters: [clusterSet('fires', ROWS, {}, 'spot', { column: 'count', scale: 'dots' })],
+  clusters: [DOTS, clusterSet('fires', ROWS, {}, 'spot', { column: 'count', scale: 'dots' })],
   bins: [ramp('per_area'), hexSet('fires', ROWS, { grid: { h3: { resolution: 2 } }, value: 'count', per_area: true }, 'per_area')],
   heat: [ramp('density'), heatSet('fires', ROWS, { sigma: { km: 150 } }, 'density')],
 };
-const dotScale = (uPerPx: number): JsonObject => ({ id: 'dots', kind: 'scale@1', name: 'dots', params: { type: 'log', domain: [1, CROWD], range: [8 * uPerPx, 48 * uPerPx], nice: false } });
 const PLANE: [string, string, number, number][] = [['points', 'points', 1, 1], ['clusters-far', 'clusters', settledAt(0), 1], ['clusters-near', 'clusters', settledAt(2), settledAt(2)], ['clusters-close', 'clusters', FILM_ZOOM, FILM_ZOOM], ['bins', 'bins', 1, 1], ['heat', 'heat', 1, 1]];
-const GLOBE: [string, string, number][] = [['points', 'points', 3], ['clusters-far', 'clusters', 4], ['clusters-near', 'clusters', 2], ['clusters-close', 'clusters', 1.3], ['bins', 'bins', 3], ['heat', 'heat', 3]];
+const GLOBE: [string, string, number][] = [['points', 'points', 3], ['clusters-far', 'clusters', radiiAt(settledAt(4))], ['clusters-near', 'clusters', radiiAt(settledAt(5))], ['clusters-close', 'clusters', radiiAt(settledAt(7))], ['bins', 'bins', 3], ['heat', 'heat', 3]];
 const NAMES = [...PLANE.map(([name]) => `plane-${name}.png`), ...GLOBE.map(([name]) => `globe-${name}.png`)];
 
-const planeItems = (view: string, zoom: number): JsonObject[] => (view === 'clusters' ? [dotScale(1 / zoom), ...VIEWS[view]!, countLabels('counts', 'fires')] : VIEWS[view]!);
+const planeItems = (view: string): JsonObject[] => [pictureMap(), ...VIEWS[view]!, ...(view === 'clusters' ? [countLabels('counts', 'fires')] : [])];
 const planeFrame = (out: string, view: string, zoom: number, closeness: number): JsonObject => ({
   out, look: LOOK, t: 0,
-  doc: figure(`doc-1192-plane-${view}`, `Fires as ${view} on a plane`, PICTURE_PAGE, [pictureMap(), ...planeItems(view, zoom)], { budget: { class: 'data_view' } }),
+  doc: figure(`doc-1192-plane-${view}`, `Fires as ${view} on a plane`, PICTURE_PAGE, planeItems(view), { budget: { class: 'data_view' } }),
   view: { zoom, rect: [villageAt[0] * (1 - 1 / closeness), villageAt[1] * (1 - 1 / closeness), PICTURE_PAGE[0] / closeness, PICTURE_PAGE[1] / closeness] },
 });
-const globeItems = (view: string): JsonObject[] => (view === 'clusters' ? [dotScale(1), ...VIEWS[view]!] : VIEWS[view]!);
 
 function drawPictures(): Record<string, string> {
   requireMetal();
@@ -43,7 +42,7 @@ function drawPictures(): Record<string, string> {
   const out = temp('gpu');
   const globe = gpu(out, GLOBE.map(([name, view, radii]) => {
     const eye: Eye = { lon: VILLAGE[0], lat: VILLAGE[1], radii };
-    const doc = globeDoc(`doc-1192-globe-${name}`, `Fires as ${view} on a globe`, eye, globeItems(view), true);
+    const doc = globeDoc(`doc-1192-globe-${name}`, `Fires as ${view} on a globe`, eye, VIEWS[view]!, true);
     return view3d({ doc: writeJson(out, `globe-${name}`, doc), look: gpuLook(), size: doc['size'] as [number, number] });
   }));
   GLOBE.forEach(([name], i) => {

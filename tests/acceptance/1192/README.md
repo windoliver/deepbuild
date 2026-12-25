@@ -27,7 +27,9 @@ They sit in the base's list, `params.transforms: [{<name>: {<fields>}}]`, one tr
 - `{"cluster": {radius, min_points, weight, max_bucket}}`: `radius` a plain number of px (40 when absent), `weight` a
   column's name or `1`†, `max_bucket` a bucket's index†. On a set with `mark: "point"`†. `encode.size` is a constant or
   `{"column": "count", "scale": …}` through a numeric `scale@1` whose `domain` the document writes†; a row that draws on
-  its own has a `count` of 1, as in the issue's sum over clusters and unclustered rows.
+  its own has a `count` of 1, as in the issue's sum over clusters and unclustered rows. On a set with this transform
+  `encode.size` is px on screen at every zoom, on a page as on a globe†: `radius` keeps its marks px apart, and the design's
+  `size` is "u or px", px "where a size must stay constant on screen". Every other set on a page keeps the base's u.
 - `{"bin.hex": {size, grid, value, per_area}}`: `size` `{"px": n}` or `{"km": n}`†, the distance between neighbouring
   cells' centers†, left out with an H3 grid, whose resolution gives it†; `grid` `"plane"` or `{"h3": {"resolution": n}}`;
   `value` `"count"`, `{"sum": "<column>"}` or `{"mean": "<column>"}`†. On a set with `mark: "area"`†.
@@ -117,10 +119,10 @@ members' unit vectors × the radius.
   bucket clustered in the run, `ms` its wall time and `ui_thread` whether it ran on the UI thread, as #898's `simplified`.
   Heat's cost is in `frames[].gpu_ms`.
 - `deep-canvas-render raster {out, doc, look, t, view: {zoom, rect}}` takes `view.rect`† as in 4; the PNG is `w · zoom ×
-  h · zoom` px. It is a final frame: it draws its own zoom's bucket, never an earlier one's. A dot's `size` stays in
-  document u, as the base draws it on a page, so it is `size · zoom` px wide. The count labels drawn are the ones `labels`
-  answers for `view.zoom`, each placed one in its `box`, in px of the view, less `rect`'s corner times the zoom: one text
-  size at every zoom†.
+  h · zoom` px. It is a final frame: it draws its own zoom's bucket, never an earlier one's. A
+  cluster set's dot is `size` px wide at any zoom, as in 1, and a raw point `size · zoom`, as the base draws it. The count
+  labels drawn are the ones `labels` answers for `view.zoom`, each placed one in its `box`, in px of the view, less `rect`'s
+  corner times the zoom: one text size at every zoom†.
 - `deep-gpu run` `view3d` draws the globe with #506's fields. A dot's `size` is px there, as the base draws a map's dots in a
   scene. No count label is asked for on a globe.
 
@@ -172,7 +174,10 @@ AC2 to AC5, AC8 and AC9 have no planted program: the issue's Proof names four, a
 - **The cluster pictures** (AC9): a dot's size is the logarithm of its `count`, 8 px for 1 to 48 px for 60,000. On the plane
   every cluster also has a count label, placed or folded, and each picture is drawn a 65,536th short of a bucket's upper
   edge, where by section 3 every member is at its own cluster's place however late a program glides: buckets 0, 2 and 4,
-  just under 2×, 8× and 32×. The globe's three cameras fall inside their buckets, so marks there may be mid-glide.
+  just under 2×, 8× and 32×. The globe's three cameras stand as short of the upper edges of buckets 4, 5 and 7, by section
+  2's px per u at the nearest point: 4.434, 2.717 and 1.429 radii out.
+- **The globe's body** (AC9): a pale gray sphere, unlit, just inside the map's. The dots and the whole of the heat's and the
+  bins' ramp stand apart from it, so a person sees where they begin. It is in no other criterion's document.
 
 ## The H3 reference
 
@@ -209,8 +214,8 @@ tests/acceptance/1192/tsconfig.json`.
   placed.
 - "Screenshots of ... clusters": a dot of one size says nothing of how many rows it holds, and the issue gives a cluster its
   `count` "for scales and labels", so the pictures use both. The scale is a log because the base has no square root.
-- A dot on a page is in document u and would grow with the view, so each picture and each frame of the zoom has the same
-  document but for the size scale's range, divided by its zoom. One document zoomed in the app grows its dots.
+- A cluster's dot in document u would double at each bucket while clusters stay about `radius` px apart, so its `size` is px
+  (section 1), and the three plane cluster pictures and every frame of the zoom are one document.
 - The base draws no `label@1` in a scene, and the issue names no surface for one there, so on the globe the size alone shows
   the count.
 - Not driven, because no criterion names it: `weight` as a column, `min_points` above 2, `sum` and `mean`, `size` in km,
