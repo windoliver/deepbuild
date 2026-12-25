@@ -1,6 +1,6 @@
 use deep_canvas_scene3d::module::{
-    DOF_PASS, FLARE_PASS, INSET_UNLIT_PASS, INSET_VIEW_PASS, LOCAL_TONE_PASS, MIRROR_PASS,
-    WATER_PASS,
+    DOF_PASS, FLARE_PASS, HELD_PASS, INSET_UNLIT_PASS, INSET_VIEW_PASS, LOCAL_TONE_PASS,
+    MIRROR_PASS, WATER_PASS,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -17,7 +17,8 @@ impl PassSet {
     pub const DOF: PassSet = PassSet(1 << 7);
     pub const LOCAL_TONE: PassSet = PassSet(1 << 8);
     pub const VIEWS: PassSet = PassSet(1 << 9);
-    pub const ALL: PassSet = PassSet((1 << 10) - 1);
+    pub const HELD: PassSet = PassSet(1 << 10);
+    pub const ALL: PassSet = PassSet((1 << 11) - 1);
 
     pub const fn has(self, pass: PassSet) -> bool {
         self.0 & pass.0 == pass.0
@@ -32,6 +33,7 @@ impl PassSet {
             (PassSet::LOCAL_TONE, LOCAL_TONE_PASS),
             (PassSet::VIEWS, INSET_VIEW_PASS),
             (PassSet::VIEWS, INSET_UNLIT_PASS),
+            (PassSet::HELD, HELD_PASS),
         ];
         charged
             .into_iter()
