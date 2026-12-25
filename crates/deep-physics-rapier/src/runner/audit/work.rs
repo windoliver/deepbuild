@@ -24,13 +24,10 @@ impl Work {
             last: BTreeMap::new(),
             sums: BTreeMap::new(),
         };
-        for j in joints
-            .iter()
-            .filter(|j| {
-                let motor = w.joints.get(&j.id).and_then(|d| d.motor.as_ref());
-                motor.is_some_and(|m| m.pose.is_none())
-            })
-        {
+        for j in joints.iter().filter(|j| {
+            let motor = w.joints.get(&j.id).and_then(|d| d.motor.as_ref());
+            motor.is_some_and(|m| m.pose.is_none())
+        }) {
             if let Some(c) = j.coordinate {
                 work.last.insert(j.id.clone(), c);
                 work.sums.insert(j.id.clone(), vec![0.0]);

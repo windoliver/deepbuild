@@ -264,7 +264,7 @@ enum Limit {
 }
 
 impl Limit {
-    fn hinge(h: &Value, bp: &str, dir: V3, skin: &R3) -> Result<Limit, Refusal> {
+    fn hinge(h: &Value, bp: &str, dir: V3, skin: &R3) -> Result<Limit, Box<Refusal>> {
         let p = format!("{bp}/hinge");
         let num = |k: &str| h.get(k).and_then(Value::as_f64);
         let toward: Option<Vec<f64>> = (h.get("toward").and_then(Value::as_array))
@@ -272,23 +272,24 @@ impl Limit {
         let (Some([x, y, z]), Some(min), Some(max)) = (toward.as_deref(), num("min"), num("max"))
         else {
             let what = format!("{p} needs toward, the way the bone folds as [x, y, z] in its skin's space, and its min and max in degrees; a ragdoll's joint is never given a default");
-            return Err(refusal("physics.missing_field", p, h, what));
+            return Err(Box::new(refusal("physics.missing_field", p, h, what)));
         };
         let across = cross(dir, turn(skin, [*x, *y, *z]));
         if length(across) <= 1e-6 * length([*x, *y, *z]) {
             let what = format!(
                 "{p}/toward runs along the bone or has no length, so it names no way to fold"
             );
-            return Err(refusal(
+            let toward = format!("{p}/toward");
+            return Err(Box::new(refusal(
                 "out_of_range",
-                format!("{p}/toward"),
+                toward,
                 &h["toward"],
                 what,
-            ));
+            )));
         }
         if min > max {
             let what = format!("{p} has min {min} above max {max}, so no fold is inside them");
-            return Err(refusal("out_of_range", p, h, what));
+            return Err(Box::new(refusal("out_of_range", p, h, what)));
         }
         Ok(Limit::Hinge {
             axis: unit(across),
@@ -625,7 +626,7 @@ impl Rig {
             let limit = match hinge.map(|h| Limit::hinge(h, &bp, dir, &rotation_of(&model))) {
                 Some(Ok(hinge)) => hinge,
                 Some(Err(refused)) => {
-                    out.push(refused);
+                    out.push(*refused);
                     Limit::Cone { swing, twist }
                 }
                 None => Limit::Cone { swing, twist },
