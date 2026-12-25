@@ -36,8 +36,8 @@ function markSet(id: string, rows: Rows, params: JsonObject, encode: JsonObject 
   return { id, kind: 'marks@1', name: id, params: { n: rows.length, key: 'key', columns: columnsOf(rows), encode: { ...encodeOf(rows), ...encode }, ...params } };
 }
 export const rawPoints = (id: string, rows: Rows): JsonObject => markSet(id, rows, { mark: 'point', paint: { fill: { role: 'spot' } } }, { size: 3 });
-export const clusterSet = (id: string, rows: Rows, cluster: JsonObject = {}, role = 'spot'): JsonObject =>
-  markSet(id, rows, { mark: 'point', transforms: [{ cluster }], paint: { fill: { role } } }, { size: 14 });
+export const clusterSet = (id: string, rows: Rows, cluster: JsonObject = {}, role = 'spot', size: JsonValue = 14): JsonObject =>
+  markSet(id, rows, { mark: 'point', transforms: [{ cluster }], paint: { fill: { role } } }, { size });
 export const hexSet = (id: string, rows: Rows, bin: JsonObject, scale: string): JsonObject =>
   markSet(id, rows, { mark: 'area', transforms: [{ 'bin.hex': bin }] }, { role: { column: 'value', scale } });
 export const heatSet = (id: string, rows: Rows, heat: JsonObject, scale: string): JsonObject =>

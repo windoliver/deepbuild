@@ -25,7 +25,9 @@ They sit in the base's list, `params.transforms: [{<name>: {<fields>}}]`, one tr
 `key` and `x` and `y` encoded either as plain columns (document u) or as `{lon, lat, scale: "geo"}`.
 
 - `{"cluster": {radius, min_points, weight, max_bucket}}`: `radius` a plain number of px (40 when absent), `weight` a
-  column's name or `1`†, `max_bucket` a bucket's index†. On a set with `mark: "point"`†.
+  column's name or `1`†, `max_bucket` a bucket's index†. On a set with `mark: "point"`†. `encode.size` is a constant or
+  `{"column": "count", "scale": …}` through a numeric `scale@1` whose `domain` the document writes†; a row that draws on
+  its own has a `count` of 1, as in the issue's sum over clusters and unclustered rows.
 - `{"bin.hex": {size, grid, value, per_area}}`: `size` `{"px": n}` or `{"km": n}`†, the distance between neighbouring
   cells' centers†, left out with an H3 grid, whose resolution gives it†; `grid` `"plane"` or `{"h3": {"resolution": n}}`;
   `value` `"count"`, `{"sum": "<column>"}` or `{"mean": "<column>"}`†. On a set with `mark: "area"`†.
@@ -115,8 +117,12 @@ members' unit vectors × the radius.
   bucket clustered in the run, `ms` its wall time and `ui_thread` whether it ran on the UI thread, as #898's `simplified`.
   Heat's cost is in `frames[].gpu_ms`.
 - `deep-canvas-render raster {out, doc, look, t, view: {zoom, rect}}` takes `view.rect`† as in 4; the PNG is `w · zoom ×
-  h · zoom` px. It is a final frame: it draws its own zoom's bucket, never an earlier one's.
-- `deep-gpu run` `view3d` draws the globe with #506's fields.
+  h · zoom` px. It is a final frame: it draws its own zoom's bucket, never an earlier one's. A dot's `size` stays in
+  document u, as the base draws it on a page, so it is `size · zoom` px wide. The count labels drawn are the ones `labels`
+  answers for `view.zoom`, each placed one in its `box`, in px of the view, less `rect`'s corner times the zoom: one text
+  size at every zoom†.
+- `deep-gpu run` `view3d` draws the globe with #506's fields. A dot's `size` is px there, as the base draws a map's dots in a
+  scene. No count label is asked for on a globe.
 
 ### 9. The planted programs†
 
@@ -160,8 +166,13 @@ AC2 to AC5, AC8 and AC9 have no planted program: the issue's Proof names four, a
   in eight around a hot spot the pan brings into view. The integral sums density × the cell's area on the sphere.
 - **The crowd** (AC7): 60,000 rows in plain u three times side by side on 1,920 × 640 u: clusters, 48 px hexes, heat with
   σ = 12 px. 1,049 rows stand at one point with no other within 140 u, so one cluster and one bin count exactly 1,049.
-- **The fires** (AC9): 60,000 seeded points in 90 belts and one village of 12 rows 0.9° apart, which the zoom ends on: at
-  16× they stand 51 px apart and draw on their own.
+- **The fires** (AC9): 60,000 seeded points in 90 belts and one village of 12 rows 0.9° apart, with no other within 9°,
+  which the zoom ends on. The rows are 3.2 u apart and 40 px is 2.5 u at bucket 4, so there each draws on its own, and at
+  that bucket's upper edge, just under 32×, each is at its own place, 102 px from the next.
+- **The cluster pictures** (AC9): a dot's size is the logarithm of its `count`, 8 px for 1 to 48 px for 60,000. On the plane
+  every cluster also has a count label, placed or folded, and each picture is drawn a 65,536th short of a bucket's upper
+  edge, where by section 3 every member is at its own cluster's place however late a program glides: buckets 0, 2 and 4,
+  just under 2×, 8× and 32×. The globe's three cameras fall inside their buckets, so marks there may be mid-glide.
 
 ## The H3 reference
 
@@ -196,6 +207,12 @@ tests/acceptance/1192/tsconfig.json`.
   load average above the core count, before or after, makes the reading INCONCLUSIVE.
 - "Every count label": each cluster and cell has one, placed or folded as labels@1 finds room; the two of 1,049 must be
   placed.
+- "Screenshots of ... clusters": a dot of one size says nothing of how many rows it holds, and the issue gives a cluster its
+  `count` "for scales and labels", so the pictures use both. The scale is a log because the base has no square root.
+- A dot on a page is in document u and would grow with the view, so each picture and each frame of the zoom has the same
+  document but for the size scale's range, divided by its zoom. One document zoomed in the app grows its dots.
+- The base draws no `label@1` in a scene, and the issue names no surface for one there, so on the globe the size alone shows
+  the count.
 - Not driven, because no criterion names it: `weight` as a column, `min_points` above 2, `sum` and `mean`, `size` in km,
   readings already keyed by cell ID, a domain written in the document, the legend's text, a set whose heat is checked by
   `density.conserve`, bins across the antimeridian.
@@ -203,10 +220,11 @@ tests/acceptance/1192/tsconfig.json`.
 ## The taste call
 
 `ac9-taste.test.ts` writes to `target/acceptance/1192/`, from the canvas's own frames: `plane-points.png`,
-`plane-clusters-1x.png`, `plane-clusters-4x.png`, `plane-clusters-16x.png`, `plane-bins.png`, `plane-heat.png`,
+`plane-clusters-far.png`, `plane-clusters-near.png`, `plane-clusters-close.png`, `plane-bins.png`, `plane-heat.png`,
 `globe-points.png`, `globe-clusters-far.png`, `globe-clusters-near.png`, `globe-clusters-close.png`, `globe-bins.png`,
-`globe-heat.png`, and the recording as `zoom/0001.png` to `zoom/0121.png`, 1× to 16×. It prints their hashes; `zoom`'s is
-the SHA-256 of its frames' hashes, one a line. No other test reads a picture. The call goes in
+`globe-heat.png`, and the recording as `zoom/0001.png` to `zoom/0121.png`, 1× to just under 32×, 24 frames a bucket. The far
+picture is the whole earth at just under 2×, 2,560 × 1,280 px; the near and close ones are 1,280 × 640 px around the village.
+It prints their hashes; `zoom`'s is the SHA-256 of its frames' hashes, one a line. No other test reads a picture. The call goes in
 `tests/acceptance/1192/TASTE.json`, made by whoever the owner delegates it to, never by this job:
 
 ```json
@@ -222,5 +240,7 @@ Not run. `BASE-FAILURE.txt` says what each file would meet, read from the base's
 
 The tests of AC1 to AC7 were tried once on a throwaway stand-in written to the surface above, under a stub of the test
 runner, to check the tests themselves: all pass on it, with its planted programs failing, and they fail on a globe that
-isn't culled, on a map whose distance doesn't wrap and on a glide that jumps. That is no evidence about the product. AC8
-and AC9 have only been typechecked.
+isn't culled, on a map whose distance doesn't wrap and on a glide that jumps. AC9 was tried the same way after its pictures
+were redrawn, on a stand-in that only sketches dots: every line was accepted, the last frame held the village's 12 rows at
+their own places, and with no TASTE.json it ended INCONCLUSIVE. None of that is evidence about the product. AC8 has only been
+typechecked.
