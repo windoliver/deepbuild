@@ -25,7 +25,7 @@ export async function chestTangents(name: string): Promise<Chest> {
   const w = await h.worldWith(name, [h.UNWRAP, h.ENGINE]);
   const chest = h.writeInput(w, 'chest.glb', chestGlb());
   const unwrap = await done(w, 'unwrap', 'xatlas@1.1.0', { uv: 'uv1', texel_density: 256, resolution: 1024, padding: 32 }, [{ name: 'mesh', path: chest.path }]);
-  const tangents = await done(w, 'tangents', 'mikktspace@1.0.0', { uv: 'uv1' }, [{ name: 'mesh', sha256: unwrap.outputs.mesh! }]);
+  const tangents = await done(w, 'tangents', 'mikktspace@1.0.1', { uv: 'uv1' }, [{ name: 'mesh', sha256: unwrap.outputs.mesh! }]);
   const bytes = h.stored(w, tangents, 'mesh');
   return { w, sha: tangents.outputs.mesh!, bytes, glb: readGlb(bytes) };
 }

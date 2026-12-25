@@ -21,7 +21,7 @@ export const JOBS = {
     params: { levels: [{ ratio: 0.5 }], auto: { growth: 2, min_gain: 0.25, max_error: 0.05 }, error: 0.01, lock_border: false, keep: [], weld: false },
   },
   remesh: { plugin: 'packages/jobs/asset-tools', tool: 'deep-remesh@1.1.0', mesh: 'mesh', params: { mode: 'isotropic', faces: 96, keep: ['uv0'], sharp: 30, max_error: 0.005 } },
-  tangents: { plugin: 'packages/jobs/engine', tool: 'mikktspace@1.0.0', mesh: 'mesh', params: { uv: 'uv0' } },
+  tangents: { plugin: 'packages/jobs/engine', tool: 'mikktspace@1.0.1', mesh: 'mesh', params: { uv: 'uv0' } },
 } as const;
 export type Kind = keyof typeof JOBS;
 export const KINDS = Object.keys(JOBS) as Kind[];

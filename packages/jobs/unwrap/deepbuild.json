@@ -14,7 +14,7 @@
   "job_tools": [
     {
       "kind": "unwrap",
-      "tool": "planar-unwrap@1.0.0"
+      "tool": "planar-unwrap@1.0.1"
     },
     {
       "kind": "unwrap",

@@ -18,7 +18,7 @@ export const NODE = process.execPath;
 export const UNWRAP = join(REPO, 'packages/jobs/unwrap');
 export const ENGINE = join(REPO, 'packages/jobs/engine');
 const HERE = fileURLToPath(new URL('./', import.meta.url));
-export const TOOLS = { unwrap: 'planar-unwrap@1.0.0', xatlas: 'xatlas@1.1.0', tangents: 'mikktspace@1.0.0' } as const;
+export const TOOLS = { unwrap: 'planar-unwrap@1.0.1', xatlas: 'xatlas@1.1.0', tangents: 'mikktspace@1.0.1' } as const;
 export const CONSTRAINTS = 'unwrap.constraints';
 export const TANGENT_CHECK = 'geometry.tangents';
 

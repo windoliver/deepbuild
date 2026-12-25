@@ -72,7 +72,7 @@ function plan(params, inputs, { given, plant }) {
   if (!given.lod0) out.push(named('lod0', lod0));
   const count0 = uncut?.length ? faceCount(readGlb(uncut, 'lod0')) : 0;
   const levels = budget.triangles.slice(1).map((t) => (count0 ? { ratio: Math.min(1, t / count0) } : { ratio: 1, max_triangles: t }));
-  if (!given.lods) out.push(named('lods', job('simplify', 'meshoptimizer@1.3.1', { levels, error: 1, lock_border: true, keep: ['TEXCOORD_1'] }, [named('mesh', given.lod0 ?? lod0)], 'lods')));
+  if (!given.lods) out.push(named('lods', job('simplify', 'meshoptimizer@1.3.1', { levels, error: 1, lock_border: true, keep: ['TEXCOORD_1'], weld: true }, [named('mesh', given.lod0 ?? lod0)], 'lods')));
   return out;
 }
 

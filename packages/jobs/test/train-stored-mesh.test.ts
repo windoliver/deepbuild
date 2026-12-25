@@ -1,7 +1,11 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
-import { caller, compiled } from '../train/tool/logic.mjs';
+
+type Answer = { ok: boolean; ran: { gained: number }[] };
+const TOOL = fileURLToPath(new URL('../train/tool/logic.mjs', import.meta.url));
+const { caller, compiled } = await import(TOOL) as { caller: (module: WebAssembly.Module) => (asked: object) => Answer; compiled: () => WebAssembly.Module };
 
 const BLOCK = readFileSync(new URL('../game/fixtures/block.glb', import.meta.url));
 const HOW_HIGH_THE_CAR_IS = Buffer.from('AGFzbQEAAAABBQFgAX4AAwMCAAAFBAEBAQEGDQJ/AEEAC38AQYCAAgsHLwUGbWVtb3J5AgAIcmVhZHNfYXQDAAl3cml0ZXNfYXQDAQRpbml0AAAEc3RlcAABChwCAgALFwBBgIACQQE2AgBBiIACQQgrAwA5AwAL', 'base64');
@@ -50,7 +54,7 @@ function heightsOfACarThatSettles(chassis: object, offset: number[]): number {
   expect(opened.ok, JSON.stringify(opened)).toBe(true);
   const episodes = ask({ call: 'episodes', q: [], epsilon: 1, episodes: [0], cap: 90 });
   expect(episodes.ok, JSON.stringify(episodes)).toBe(true);
-  return episodes.ran[0].gained / 90;
+  return episodes.ran[0]!.gained / 90;
 }
 
 it('a car shaped by a stored mesh settles in training as one shaped by a box does', () => {

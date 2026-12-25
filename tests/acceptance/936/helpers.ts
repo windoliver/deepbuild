@@ -13,7 +13,7 @@ const NODE = process.execPath;
 export const GAME = join(REPO, 'packages/jobs/game');
 const PLUGINS = [join(REPO, 'packages/jobs/asset-tools'), join(REPO, 'packages/jobs/engine'), join(REPO, 'packages/jobs/unwrap'), GAME];
 export const TOOLS = {
-  'asset.game': 'asset-game@1.2.0', atlas: 'game-atlas@1.2.0', remesh: 'deep-remesh@1.1.0', simplify: 'meshoptimizer@1.3.1', unwrap: 'planar-unwrap@1.0.0',
+  'asset.game': 'asset-game@1.2.0', atlas: 'game-atlas@1.2.0', remesh: 'deep-remesh@1.1.0', simplify: 'meshoptimizer@1.3.1', unwrap: 'planar-unwrap@1.0.1',
 } as const;
 export const TIMEOUT = 3_600_000;
 export const AC = {

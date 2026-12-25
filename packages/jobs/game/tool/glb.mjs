@@ -33,8 +33,15 @@ export function writeGlb(json, bin) {
   return Buffer.concat([head, ...chunk(JSON_CHUNK, text), ...(data.length ? chunk(BIN_CHUNK, data) : [])]);
 }
 
-export function values({ json, bin }, index) {
+function stored({ json }, index) {
   const a = json.accessors?.[index];
+  if (a?.sparse) throw new Refused(`the accessor ${index} is stored as sparse changes; write every number out first`);
+  return a;
+}
+
+export function values(glb, index) {
+  const { json, bin } = glb;
+  const a = stored(glb, index);
   const width = WIDTH[a?.type];
   const component = COMPONENT[a?.componentType];
   if (!a || !width || !component) throw new Refused(`the accessor ${index} isn't one the asset tool reads`);
@@ -95,8 +102,9 @@ export function triangles(glb) {
   return out;
 }
 
-function raw({ json, bin }, index) {
-  const { bufferView, byteOffset = 0, type, componentType, count } = json.accessors[index];
+function raw(glb, index) {
+  const { json, bin } = glb;
+  const { bufferView, byteOffset = 0, type, componentType, count } = stored(glb, index);
   const view = json.bufferViews[bufferView];
   const size = COMPONENT[componentType][1] * WIDTH[type];
   const start = (view.byteOffset ?? 0) + byteOffset;

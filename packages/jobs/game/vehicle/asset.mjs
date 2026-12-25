@@ -40,7 +40,7 @@ function plan(params, budget, inputs, given) {
   let car = joined();
   if (trianglesIn(parts.flatMap((p) => p.primitives)) > most) car = joined({ triangles: most }, { lods: simplified(car, { levels: RUNGS }) });
   const square = { texel_density: budget.texel[1] * 0.95, resolution: budget.texture, padding: 4 };
-  const flat = job('unwrap', 'planar-unwrap@1.0.0', { uv: 'uv1', rotate_charts: false, ...square }, { mesh: job('parts.lay', PARTS, square, { mesh: car }) });
+  const flat = job('unwrap', 'planar-unwrap@1.0.1', { uv: 'uv1', rotate_charts: false, ...square }, { mesh: job('parts.lay', PARTS, square, { mesh: car }) });
   const lod0 = given.lod0 ?? job('parts.sew', PARTS, {}, { mesh: car, flat });
   return named({ lod0, lods: simplified(lod0, { keep: ['TEXCOORD_1'], levels: RUNGS }) });
 }
@@ -84,25 +84,35 @@ function disc(wheel, { hub: [, y, z], radius, width: [x0, x1] }, sides) {
   }).filter(({ p }) => p);
   const most = (looks) => {
     const [first] = wheel.primitives;
-    const own = [...Map.groupBy(looks, ({ p }) => p).values()].reduce((a, b) => (b.length >= a.length ? b : a), [{ p: first, point: first.attributes.POSITION[0] }]);
-    const { p, point } = own[own.length >> 1];
-    const off = p.attributes.POSITION.map((q) => Math.hypot(...sub(q, point)));
-    return { p, i: off.reduce((a, d, i) => (d < off[a] ? i : a), 0) };
+    return [...Map.groupBy(looks, ({ p }) => p).values()].reduce((a, b) => (b.length >= a.length ? b : a), [{ p: first, point: first.attributes.POSITION[0] }]);
   };
-  const piece = ({ p, i }, points, order) => {
-    const { POSITION, NORMAL, ...worn } = p.attributes;
-    return { material: p.material, attributes: { POSITION: points, ...Object.fromEntries(Object.entries(worn).map(([name, rows]) => [name, points.map(() => rows[i])])) }, order };
+  const nearest = (points, to) => { const off = points.map((q) => Math.hypot(...sub(q, to))); return off.reduce((a, d, i) => (d < off[a] ? i : a), 0); };
+  const piece = (looks, facing, points, order) => {
+    const { material, flat, attributes: { POSITION, NORMAL, ...worn } } = looks[0].p;
+    const vertices = looks.map(({ point }) => nearest(POSITION, point));
+    const [at, corners] = [new Map(), []];
+    const drawn = order.map((v, n) => {
+      const face = order.slice(n - (n % 3), n - (n % 3) + 3).map((k) => points[k]);
+      const shown = vertices[nearest(looks.map(({ point }) => point), [0, 1, 2].map((k) => mean(face.map((q) => q[k]))))];
+      const corner = Object.fromEntries([['POSITION', points[v]], ['NORMAL', facing(points[v])], ...Object.entries(worn).map(([name, rows]) => [name, rows[shown]])]);
+      const key = JSON.stringify(corner);
+      if (!at.has(key)) at.set(key, corners.push(corner) - 1);
+      return at.get(key);
+    });
+    return { material, flat, attributes: Object.fromEntries(Object.keys(corners[0]).map((name) => [name, corners.map((corner) => corner[name])])), order: drawn };
   };
   const side = (x, out, turned) => {
     const between = (low, high) => seen((k) => [[x + out * radius, ...round(Math.sqrt(low ** 2 + ((k + 0.5) / LOOKS) * (high ** 2 - low ** 2)), k)], [-out, 0, 0]]);
     const middle = new Set(between(0, radius / 2).map(({ p }) => p));
-    middle.delete(most(between(0.8 * radius, 0.95 * radius)).p);
+    middle.delete(most(between(0.8 * radius, 0.95 * radius))[0].p);
     const reach = [...middle].flatMap((p) => p.attributes.POSITION).reduce((m, [, py, pz]) => Math.max(m, Math.hypot(py - y, pz - z)), 0);
     const edge = reach > 0 && reach < 0.95 * radius ? reach : (2 / 3) * radius;
-    return [piece(most(between(edge, 0.95 * radius)), [...ring(x, radius, sides), ...ring(x, edge, half)], turned(wall)), piece(most(between(0, edge)), ring(x, edge, half), turned(fan))];
+    const outward = () => [out, 0, 0];
+    return [piece(most(between(edge, 0.95 * radius)), outward, [...ring(x, radius, sides), ...ring(x, edge, half)], turned(wall)), piece(most(between(0, edge)), outward, ring(x, edge, half), turned(fan))];
   };
   const tyre = most(seen((k) => [[x0 + ((k + 0.5) / LOOKS) * (x1 - x0), ...round(2 * radius, k)], [0, -Math.cos(k * GOLDEN), -Math.sin(k * GOLDEN)]]));
-  return [piece(tyre, [...ring(x0, radius, sides), ...ring(x1, radius, sides)], tread), ...side(x0, -1, (order) => order.toReversed()), ...side(x1, 1, (order) => order)];
+  const radial = ([, py, pz]) => [0, (py - y) / radius, (pz - z) / radius];
+  return [piece(tyre, radial, [...ring(x0, radius, sides), ...ring(x1, radius, sides)], tread), ...side(x0, -1, (order) => order.toReversed()), ...side(x1, 1, (order) => order)];
 }
 
 function bodyOf(wheels, body, shape, budget) {

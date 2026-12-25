@@ -7,7 +7,7 @@ type V = number[];
 type Files = Record<string, Buffer>;
 interface Primitive { material?: number; attributes: Record<string, V[]>; order: number[] }
 interface Node { name: string; translation?: V; children?: Node[]; primitives?: Primitive[] }
-interface Glb { json: { nodes: { name: string; mesh?: number; children?: number[] }[]; scenes: { nodes: number[] }[]; materials?: object[]; extensionsUsed?: string[] }; bin: Buffer }
+interface Glb { json: { nodes: { name: string; mesh?: number; children?: number[] }[]; scenes: { nodes: number[] }[]; materials?: object[]; extensionsUsed?: string[]; extensionsRequired?: string[] }; bin: Buffer }
 interface Planned { sha256?: string; job?: { kind: string; tool: string; params: string; inputs: (Planned & { name: string })[] }; output?: string }
 interface Schema { properties?: Record<string, { default?: unknown }> }
 interface Made { params: object; mesh: Buffer; inputs: Files; outputs: Files; chain: { input: string; kind: string; tool: string; key: string }[] }
@@ -46,9 +46,9 @@ function ran(...job: Parameters<typeof answered>): Files {
   return Object.fromEntries(Object.entries(outputs!).map(([name, b]) => [name, Buffer.from(b, 'base64')]));
 }
 
-function made(mesh: Buffer, params: object): Made {
+function made(mesh: Buffer, params: object, tool = 'asset-vehicle@1.0.0'): Made {
   const ask = { given: { mesh: { sha256: digest(mesh) } } };
-  const plan = JSON.parse(ran('asset.game', 'asset-vehicle@1.0.0', params, { mesh, '#plan': Buffer.from(JSON.stringify(ask)) })['plan']!.toString()) as (Planned & { name: string })[];
+  const plan = JSON.parse(ran('asset.game', tool, params, { mesh, '#plan': Buffer.from(JSON.stringify(ask)) })['plan']!.toString()) as (Planned & { name: string })[];
   const held = new Map<string, Files>();
   const chain: Made['chain'] = [];
   const planned = ({ job, output }: Planned, input: string): Buffer => {
@@ -60,7 +60,7 @@ function made(mesh: Buffer, params: object): Made {
     return held.get(key)![output!]!;
   };
   const inputs = { mesh, ...Object.fromEntries(plan.map((input) => [input.name, planned(input, input.name)])) };
-  return { params, mesh, inputs, chain, outputs: ran('asset.game', 'asset-vehicle@1.0.0', params, inputs) };
+  return { params, mesh, inputs, chain, outputs: ran('asset.game', tool, params, inputs) };
 }
 const judged = ({ params, inputs, outputs, chain }: Made): ReturnType<typeof judge> => judge({ job: { params, inputs: base64(inputs), chain }, outputs: base64(outputs) });
 
@@ -93,6 +93,10 @@ const spoked = (): Primitive[] => {
   const [marks, tyre] = split(turned([[-0.1, 0.22], [-0.1, 0.305], [-0.1, 0.325], [-0.1, R], [0.1, R], [0.1, 0.325], [0.1, 0.305], [0.1, 0.22]]), (band, sector) => band % 4 === 1 || (sector + 1) % 32 < 3);
   const [spokes, rim] = split([...turned([[0.1, 0.22], [0.08, 0.12]]), ...turned([[-0.08, 0.12], [-0.1, 0.22]])], (_, sector) => (sector + 1) % 8 < 3);
   return [primitive(4, marks!), primitive(1, tyre!), primitive(0, spokes!), primitive(2, rim!), primitive(3, [...turned([[0.08, 0.12], [0.09, 0]]), ...turned([[-0.09, 0], [-0.08, 0.12]])])];
+};
+const painted = (): Primitive[] => {
+  const p = primitive(1, wheel().flatMap(facesOf));
+  return [{ ...p, attributes: { ...p.attributes, TEXCOORD_0: p.attributes['POSITION']!.map(([, y, z]) => [y!, z!]) } }];
 };
 const coated = { json: { materials: Array.from({ length: 5 }, (_, i) => (i ? {} : { extensions: { [CLEARCOAT]: { clearcoatFactor: 1 } } })), extensionsUsed: [CLEARCOAT] } as unknown as Glb['json'], bin: Buffer.alloc(0) };
 interface Json { nodes: (Omit<Node, 'children'> & { scale?: V; mesh?: number; children?: number[] })[]; scenes: { nodes: number[] }[]; meshes: { primitives: { mode?: number; attributes?: object }[] }[]; accessors: { bufferView?: number; count?: number; sparse?: object }[]; materials: object[]; images?: object[]; extensionsRequired: string[] }
@@ -154,6 +158,23 @@ describe('asset.game makes a car over its triangle budget into a set that keeps 
     const wheels = wheelsAt(3, readGlb(made(car(4, (p) => p, spoked), within(TRIANGLES)).outputs['asset']!));
     expect(wheels.map((wheel) => wheel.map((p) => p.material))).toEqual([0, 0, 0, 0].map(() => [1, 1, 2, 1, 2]));
     expect(rimsOf(wheels)).toEqual([220, 220, 220, 220]);
+  });
+
+  it('paints each face of a wheel at LOD 3 with what the drawn wheel shows there, where tyre and rim share one texture', () => {
+    const wheels = wheelsAt(3, readGlb(made(car(4, (p) => p, painted), within(TRIANGLES)).outputs['asset']!));
+    const off = wheels.flat().flatMap(({ attributes: { POSITION: at, TEXCOORD_0: uv }, order }) => Array.from({ length: order.length / 3 }, (_, i) => {
+      const face = [0, 1, 2].map((k) => order[3 * i + k]!);
+      const middle = (rows: V[], axis: number): number => face.reduce((sum, v) => sum + rows[v]![axis]! / 3, 0);
+      return Math.hypot(middle(uv!, 0) - middle(at!, 1), middle(uv!, 1) - middle(at!, 2));
+    }));
+    expect(off.length).toBe(4 * 68);
+    expect(Math.max(...off)).toBeLessThan(R / 2);
+  });
+
+  it('shades the tread of a wheel at LOD 3 round, though each of its faces shows its own point of the texture', () => {
+    const wheels = wheelsAt(3, readGlb(made(car(4, (p) => p, painted), within(TRIANGLES)).outputs['asset']!));
+    const off = wheels.flatMap(([tread]) => tread!.attributes['NORMAL']?.map((n, v) => Math.hypot(...n.map((x, k) => x - [0, 1 / R, 1 / R][k]! * tread!.attributes['POSITION']![v]![k]!))) ?? [1]);
+    expect(Math.max(...off)).toBeLessThan(1e-6);
   });
 
   it('keeps every level within its budget, wheels that can\'t be cut further included', () => {
@@ -329,14 +350,38 @@ describe('parts.lay lays a mesh flat for the unwrap job', () => {
     const square = { texel_density: 64, resolution: 128, padding: 4 };
     const panels = [1.25, 0.375, 0.75].flatMap((wide, i) => quads([0, wide].map((y) => [[2 * i, y, 0], [2 * i + 1, y, 0]])));
     const { mesh } = ran('parts.lay', 'game-parts@1.0.0', square, { mesh: writeGlb([{ name: 'panels', primitives: [primitive(0, panels)] }]) });
-    const { receipt } = ran('unwrap', 'planar-unwrap@1.0.0', { uv: 'uv1', rotate_charts: false, ...square }, { mesh: mesh! });
+    const { receipt } = ran('unwrap', 'planar-unwrap@1.0.1', { uv: 'uv1', rotate_charts: false, ...square }, { mesh: mesh! });
     expect((JSON.parse(receipt!.toString()) as { extent_px: number }).extent_px).toBeLessThanOrEqual(square.resolution);
   });
 });
 
-it('asset.game declares the extensions a prop\'s materials use, which the unwrap job before it leaves out', () => {
-  const mesh = writeGlb([{ name: 'crate', primitives: [primitive(0, boxed([0, 0.5, 0], [1, 1, 1]))] }], coated);
-  const { mesh: lod0 } = ran('unwrap', 'xatlas@1.1.0', { uv: 'uv1', texel_density: 128, resolution: 1024, padding: 4 }, { mesh });
-  const { asset } = ran('asset.game', 'asset-game@1.2.0', { class: 'prop', prompt: 'a crate', height: 1, budget: 'small_prop' }, { mesh, lod0: lod0!, lods: lod0! });
-  expect(readGlb(asset!).json.extensionsUsed).toEqual([CLEARCOAT]);
+describe('a prop', () => {
+  const PROP = { class: 'prop', prompt: 'a crate', height: 1, budget: 'small_prop' };
+  const LAID = { uv: 'uv1', texel_density: 128, resolution: 1024, padding: 4 };
+  const domed = ([x, y, z]: V): V => { const by = 1 + 0.02 * (0.75 - x! ** 2 - (y! - 0.5) ** 2 - z! ** 2); return [x! * by, 0.5 + (y! - 0.5) * by, z! * by]; };
+  const crate = (stored = (p: Primitive): Primitive => p, across = 1): Buffer => writeGlb([{ name: 'crate', primitives: [stored(primitive(0, boxed([0, 0.5, 0], [1, 1, 1], across).map((face) => face.map(domed))))] }], coated);
+  const needing = (mesh: Buffer): Buffer => changed(mesh, ({ extensionsRequired }) => { extensionsRequired.push(CLEARCOAT, 'KHR_mesh_quantization'); });
+
+  it('declares the extensions its materials use, and requires those its source required, in every job that writes a mesh', () => {
+    const mesh = needing(crate(flatShaded));
+    const { mesh: laid } = ran('unwrap', 'xatlas@1.1.0', LAID, { mesh });
+    const { mesh: planar } = ran('unwrap', 'planar-unwrap@1.0.1', LAID, { mesh });
+    const { mesh: shaded } = ran('tangents', 'mikktspace@1.0.1', { uv: 'uv1' }, { mesh: laid! });
+    const { lods } = ran('simplify', 'meshoptimizer@1.3.1', { levels: [{ ratio: 1 }] }, { mesh: laid! });
+    const { asset } = ran('asset.game', 'asset-game@1.2.0', PROP, { mesh, lod0: laid!, lods: lods! });
+    expect([laid, planar, shaded, lods].map((made) => { const { extensionsUsed, extensionsRequired } = readGlb(made!).json; return [extensionsUsed, extensionsRequired]; })).toEqual([0, 0, 0, 0].map(() => [[CLEARCOAT], [CLEARCOAT]]));
+    expect(readGlb(asset!).json.extensionsUsed).toEqual([CLEARCOAT]);
+  });
+
+  it('is thinned as far when its faces share no corner', () => {
+    const [shared, parted] = [(p: Primitive): Primitive => p, apart].map((stored) => made(crate(stored, 11), PROP, 'asset-game@1.2.0'));
+    const levels = ({ outputs }: Made): number[] => (JSON.parse(outputs['set']!.toString()) as { lods: { triangles: number }[] }).lods.map(({ triangles }) => triangles);
+    expect(judged(parted!).found).toEqual([]);
+    expect(levels(parted!)).toEqual(levels(shared!));
+  });
+
+  it('is refused by name when its vertices are stored as sparse changes', () => {
+    const mesh = changed(crate(), ({ accessors }) => { accessors[0]!.sparse = { count: 1, indices: { bufferView: 1, componentType: 5125 }, values: { bufferView: 0 } }; });
+    expect(answered('asset.game', 'asset-game@1.2.0', PROP, { mesh, '#plan': Buffer.from(JSON.stringify({ given: { mesh: { sha256: digest(mesh) } } })) }).refused).toMatch(/accessor 0.*sparse/);
+  });
 });

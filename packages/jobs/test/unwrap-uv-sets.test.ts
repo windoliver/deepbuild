@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const UNWRAP = join(import.meta.dirname, '..', 'unwrap');
-const TOOLS = { 'planar-unwrap@1.0.0': join(UNWRAP, 'tool', 'unwrap.mjs'), 'xatlas@1.1.0': join(UNWRAP, 'xatlas', 'unwrap.mjs') };
+const TOOLS = { 'planar-unwrap@1.0.1': join(UNWRAP, 'tool', 'unwrap.mjs'), 'xatlas@1.1.0': join(UNWRAP, 'xatlas', 'unwrap.mjs') };
 const PARAMS = { uv: 'uv1', texel_density: 64, resolution: 256, padding: 4, rotate_charts: true, by_material: false };
 
 interface Gltf { meshes: { primitives: { attributes: Record<string, number> }[] }[]; accessors: { bufferView: number; byteOffset?: number; count: number }[]; bufferViews: { byteOffset?: number; byteStride?: number }[] }

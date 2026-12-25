@@ -119,7 +119,7 @@ async function chain(held, glb) {
   const maps = await run(timings, held, 'bake', 'deep-bake@1.0.0', { from: 'document', mode: 'atlas', maps: ['base_color', 'normal', 'metallic', 'roughness', 'emission'], size: 1024, uv: 'uv1', padding: 16 }, { document: [Buffer.from(JSON.stringify(document))], mesh: [unwrapped], source: [] });
   const { orm } = await run(timings, held, 'pack', 'deep-pack@1.0.0', { orm: { r: 1, g: 'roughness', b: 'metallic' } }, { roughness: maps.roughness, metallic: maps.metallic });
   await run(timings, held, 'texture.encode', 'ktx@4.4.2', {}, { base_color: maps.base_color, emission: maps.emission, normal: maps.normal, orm });
-  const { mesh: tangents } = await run(timings, held, 'tangents', 'mikktspace@1.0.0', { uv: 'uv1' }, { mesh: unwrapped });
+  const { mesh: tangents } = await run(timings, held, 'tangents', 'mikktspace@1.0.1', { uv: 'uv1' }, { mesh: unwrapped });
   await run(timings, held, 'simplify', 'meshoptimizer@1.3.1', { levels: [{ ratio: 0.5 }, { ratio: 0.25 }] }, { mesh: tangents });
   await run(timings, held, 'compress', 'gltfpack@1.3.0', {}, { mesh: tangents });
   await run(timings, held, 'convex', 'coacd-wasm@1.1.0', { max_hulls: 8, max_points: 32, threshold: 0.05 }, { mesh: glb });

@@ -13,14 +13,16 @@ async function meshopt() {
 }
 
 function welded(p) {
-  const names = Object.keys(p.attributes).sort();
+  const names = Object.keys(p.attributes).filter((name) => name !== '_SOURCE').sort();
   const first = new Map();
-  const remap = Array.from({ length: p.count }, (_, v) => {
+  const kept = [];
+  const at = Array.from({ length: p.count }, (_, v) => {
     const key = names.map((n) => p.attributes[n].raw.subarray(v * p.attributes[n].size, (v + 1) * p.attributes[n].size).toString('hex')).join('|');
-    if (!first.has(key)) first.set(key, v);
+    if (!first.has(key)) first.set(key, kept.push(v) - 1);
     return first.get(key);
   });
-  return p.indices.map((i) => remap[i]);
+  const attributes = Object.fromEntries(Object.entries(p.attributes).map(([name, a]) => [name, { ...subset(a, kept), values: kept.map((v) => a.values[v]) }]));
+  return { ...p, attributes, count: kept.length, indices: p.indices.map((i) => at[i]) };
 }
 
 function simplifyOne(m, p, indices, target, params, held) {
@@ -56,8 +58,8 @@ async function simplify(params, bytes) {
   const items = itemsOf(glb.json);
   const meshes = new Set(items.map((i) => i.mesh));
   if (meshes.size !== 1) throw new Refused(`simplify takes a .glb that places exactly one mesh, and this one places ${meshes.size}`);
-  const primitives = primitivesOf(glb, [...meshes][0]);
-  const drawn = primitives.map((p) => (params.weld ? welded(p) : p.indices));
+  const primitives = primitivesOf(glb, [...meshes][0]).map((p) => (params.weld ? welded(p) : p));
+  const drawn = primitives.map((p) => p.indices);
   const triangles = drawn.reduce((n, i) => n + i.length / 3, 0);
   const m = await meshopt();
   const points = primitives.map((p) => p.attributes.POSITION.values);

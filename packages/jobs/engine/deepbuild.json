@@ -30,7 +30,7 @@
     },
     {
       "kind": "tangents",
-      "tool": "mikktspace@1.0.0"
+      "tool": "mikktspace@1.0.1"
     },
     {
       "kind": "pack",

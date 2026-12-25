@@ -76,7 +76,7 @@ export async function runChestJobs(): Promise<ChestJobs> {
   const maps = job('bake', 'deep-bake@1.0.0', { from: 'document', mode: 'atlas', maps: ['base_color', 'normal', 'metallic', 'roughness', 'emission'], size: 1024, uv: 'uv1', padding: 16 }, { document: [Buffer.from(JSON.stringify(looksOnly()))], mesh: [unwrapped['mesh']!], source: [] });
   const packed = job('pack', 'deep-pack@1.0.0', { orm: { r: 1, g: 'roughness', b: 'metallic' } }, { roughness: maps['roughness']!, metallic: maps['metallic']! });
   job('texture.encode', 'ktx@4.4.2', {}, { base_color: maps['base_color']!, emission: maps['emission']!, normal: maps['normal']!, orm: packed['orm']! });
-  const shaded = job('tangents', 'mikktspace@1.0.0', { uv: 'uv1' }, { mesh: unwrapped['mesh']! });
+  const shaded = job('tangents', 'mikktspace@1.0.1', { uv: 'uv1' }, { mesh: unwrapped['mesh']! });
   job('simplify', 'meshoptimizer@1.3.1', { levels: [{ ratio: 1, max_triangles: 1600 }, { ratio: 1, max_triangles: 500 }] }, { mesh: shaded['mesh']! });
   job('compress', 'gltfpack@1.3.0', {}, { mesh: shaded['mesh']! });
   return { files: { mesh: shaded['mesh']!, base_color: maps['base_color']!, normal: maps['normal']!, emission: maps['emission']!, orm: packed['orm']! }, ms, peakBytes: peak, runs };

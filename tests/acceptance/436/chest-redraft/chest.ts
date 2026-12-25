@@ -29,7 +29,7 @@ export async function chestChain(): Promise<Chain> {
     [{ name: 'document', path: doc.path }, byHash('mesh', unwrap.outputs['mesh'])], chain);
   const pack = await done(w, 'pack', 'deep-pack@1.0.0', { orm: { r: 1, g: 'roughness', b: 'metallic' } }, [byHash('roughness', bake.outputs['roughness']), byHash('metallic', bake.outputs['metallic'])], chain);
   await done(w, 'texture.encode', 'ktx@4.4.2', {}, [byHash('base_color', bake.outputs['base_color']), byHash('emission', bake.outputs['emission']), byHash('normal', bake.outputs['normal']), byHash('orm', pack.outputs['orm'])], chain);
-  const tangents = await done(w, 'tangents', 'mikktspace@1.0.0', { uv: 'uv1' }, [byHash('mesh', unwrap.outputs['mesh'])], chain);
+  const tangents = await done(w, 'tangents', 'mikktspace@1.0.1', { uv: 'uv1' }, [byHash('mesh', unwrap.outputs['mesh'])], chain);
   await done(w, 'simplify', 'meshoptimizer@1.3.1', { levels: LODS.map((max_triangles) => ({ ratio: 1, max_triangles })) }, [byHash('mesh', tangents.outputs['mesh'])], chain);
   return chain;
 }

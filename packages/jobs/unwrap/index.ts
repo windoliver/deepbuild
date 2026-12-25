@@ -70,7 +70,7 @@ export default async function (deep: any): Promise<void> {
     },
   });
   await deep.registerJobTool('unwrap', {
-    tool: 'planar-unwrap@1.0.0',
+    tool: 'planar-unwrap@1.0.1',
     params: PARAMS,
     run: { dir: 'tool', entry: 'unwrap.mjs' },
     honours: ['pins', 'lock'],
