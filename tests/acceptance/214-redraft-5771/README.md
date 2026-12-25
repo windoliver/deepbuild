@@ -9,6 +9,8 @@ Since #5771 (`docs/adr/0113-loads-in-the-fuel.md`) a scalar load charges 5 fuel 
 | Gray-Scott | `budget.fuel` 6,000,000 | the same program text at 10,000,000, the cap (`reaction.ts`) |
 | Terrain | one cell at a time; `init` counts 11,553,354 units, over the cap of 10,000,000 | 16 cells at a time, at most 7,130,153 by count, at the same 10,000,000 (`terrain.ts`) |
 
+The two counts are instructions in the programs' text times their units, not readings. By them, the old picture test and the old Gray-Scott tests run out of fuel since #5771 and are expected to fail.
+
 The banner is the old one, unchanged.
 
 | File | Criterion | Against the old file |
