@@ -18,7 +18,7 @@ use deep_canvas_physics::backend::Backend;
 use deep_canvas_physics::caps::RAPIER3D;
 use deep_canvas_scene3d::geom::Mesh;
 use deep_canvas_scene3d::scene::Affine3;
-use deep_canvas_scene3d::{build, terrain, tracks};
+use deep_canvas_scene3d::{build, road, terrain, tracks};
 use deep_physics_rapier::Rapier;
 use serde_json::{json, Map, Value};
 
@@ -66,11 +66,24 @@ fn along(o: V3, d: V3, k: f64) -> V3 {
 /// The plate's surface as one static body holding its height-field shape, built on the pinned
 /// backend; `None` when the backend refuses it.
 fn collision(t: &terrain::Terrain, centre: V3) -> Option<Rapier> {
+    let shape = json!({"kind": "heightfield", "cols": t.cols, "rows": t.rows, "heights": t.h, "scale": [t.size[0], 1, t.size[1]]});
+    stood(&json!({"terrain": shape}), centre)
+}
+
+fn meshed<'t>(tris: impl IntoIterator<Item = &'t [V3; 3]>) -> Value {
+    let vertices: Vec<V3> = tris.into_iter().flatten().copied().collect();
+    let indices: Vec<u32> = (0..vertices.len() as u32).collect();
+    json!({"kind": "mesh", "vertices": vertices, "triangles": indices.as_chunks::<3>().0})
+}
+
+fn stood(shapes: &Value, centre: V3) -> Option<Rapier> {
+    let names = shapes.as_object()?.keys();
+    let on: Vec<Value> = names.map(|s| json!({"shape": s})).collect();
     let world = json!({
         "kind": "physics.world@1", "dimensions": 3, "step_rate": 60, "substeps": 1, "gravity": [0, 0, 0],
-        "mode": "dynamic", "capacity": {"bodies": 1, "shapes": 1, "joints": 0, "contacts": 0, "particles": 0}, "backend": {"name": RAPIER3D.backend, "version": format!("={}", RAPIER3D.version)},
-        "shapes": {"terrain": {"kind": "heightfield", "cols": t.cols, "rows": t.rows, "heights": t.h, "scale": [t.size[0], 1, t.size[1]]}},
-        "bodies": {"ground": {"kind": "static", "shapes": [{"shape": "terrain"}], "pose": {"pos": centre}}}
+        "mode": "dynamic", "capacity": {"bodies": 1, "shapes": on.len(), "joints": 0, "contacts": 0, "particles": 0}, "backend": {"name": RAPIER3D.backend, "version": format!("={}", RAPIER3D.version)},
+        "shapes": shapes,
+        "bodies": {"ground": {"kind": "static", "shapes": on, "pose": {"pos": centre}}}
     });
     let w =
         deep_canvas_physics::check::check(&world, &RAPIER3D, &deep_canvas_physics::roles::TABLE)
@@ -145,10 +158,15 @@ impl Hub<'_> {
                 .collect()
         });
         let centre = apply(&m, [0.0; 3]);
+        let get = road::items_of(&doc);
+        let planted = self.scenario.module_planted.as_deref();
+        if item.get("kind").and_then(Value::as_str) == Some(road::KIND) {
+            return paved(&doc, (&r.item, &tris), &r.rays, planted);
+        }
         let mut plate = item
             .get("params")
             .filter(|p| terrain::of_params(p).is_some())
-            .and_then(|p| terrain::build(p, false).ok());
+            .and_then(|p| terrain::of_item(&get, &r.item, p, planted).ok());
         let surface: Option<Heights> = plate.as_ref().map(|t| t.heights(centre));
         // #3036: a plate that keeps tracks is met as a frame at t draws it; the planted plate's
         // physics shape takes the heights it draws there, one a sample.
@@ -165,7 +183,11 @@ impl Hub<'_> {
                 }
             }
         }
-        let physics = plate.as_ref().and_then(|t| collision(t, centre));
+        let met = plate.as_ref().filter(|t| t.cut.is_some());
+        let physics = match met {
+            Some(_) => stood(&json!({"terrain": meshed(&tris)}), [0.0; 3]),
+            None => plate.as_ref().and_then(|t| collision(t, centre)),
+        };
         let rays: Vec<Value> = r
             .rays
             .iter()
@@ -186,7 +208,67 @@ impl Hub<'_> {
                 json!({"drawn": drawn, "physics": hit, "pick": pick})
             })
             .collect();
-        let shape = plate.map(|t| json!({"kind": "heightfield", "samples": [t.cols, t.rows]}));
+        let shape = plate.map(|t| {
+            let kind = if t.cut.is_some() {
+                "mesh"
+            } else {
+                "heightfield"
+            };
+            json!({"kind": kind, "samples": [t.cols, t.rows]})
+        });
         json!({"shape": shape, "rays": rays})
     }
+}
+
+fn first(rays: &[(V3, V3)], hit: impl Fn(V3, V3) -> Option<f64>) -> Vec<Option<V3>> {
+    rays.iter()
+        .map(|&(o, d)| hit(o, d).map(|k| along(o, d, k)))
+        .collect()
+}
+
+fn paved(
+    doc: &Value,
+    (id, tris): (&str, &[[V3; 3]]),
+    rays: &[(V3, V3)],
+    planted: Option<&str>,
+) -> Value {
+    let get = road::items_of(doc);
+    let placed = deep_canvas_scene3d::scene::placed_at(doc, 0).unwrap_or_default();
+    let grounds: Vec<Heights> = placed
+        .iter()
+        .filter_map(|(plate, item, m)| {
+            let params = item.get("params")?;
+            road::meets::roads(params).find(|r| *r == id)?;
+            let t = terrain::of_item(&get, plate, params, planted).ok()?;
+            Some(t.heights(apply(m, [0.0; 3])))
+        })
+        .collect();
+    let mut shapes = Map::new();
+    let whole = planted == Some(road::COLLIDES_ON_PLATE);
+    for (k, ground) in grounds.iter().enumerate() {
+        let drawn: Vec<[V3; 3]> = ground.triangles(!whole).collect();
+        shapes.insert(format!("ground{k}"), meshed(&drawn));
+    }
+    if !whole {
+        shapes.insert("road".into(), meshed(tris));
+    }
+    let physics = stood(&Value::Object(shapes), [0.0; 3]);
+    let nearest = |o: V3, d: V3| {
+        let met = tris.iter().filter_map(|t| meet(o, d, t));
+        met.min_by(f64::total_cmp)
+    };
+    let drawn = first(rays, nearest);
+    let hits = first(rays, |o, d| physics.as_ref()?.ray(o, d, REACH));
+    let picks = first(rays, |o, d| {
+        let under = grounds.iter().filter_map(|g| Some(g.ray(o, d)?.0));
+        under.chain(nearest(o, d)).min_by(f64::total_cmp)
+    });
+    let rows = drawn.into_iter().zip(hits).zip(picks);
+    let rays: Vec<Value> = rows
+        .map(|((drawn, physics), pick)| {
+            let pick = pick.map(|p| p.map(|x| (x * 1024.0).round() / 1024.0));
+            json!({"drawn": drawn, "physics": physics, "pick": pick})
+        })
+        .collect();
+    json!({"shape": {"kind": "mesh"}, "rays": rays})
 }

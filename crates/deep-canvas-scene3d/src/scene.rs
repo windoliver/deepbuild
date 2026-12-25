@@ -793,7 +793,7 @@ pub(crate) fn num(v: Option<&Value>) -> Option<f64> {
     v.and_then(Value::as_f64).filter(|x| x.is_finite())
 }
 
-fn vec3(v: Option<&Value>) -> Option<Vec3> {
+pub(crate) fn vec3(v: Option<&Value>) -> Option<Vec3> {
     let a = v?.as_array()?;
     if a.len() != 3 {
         return None;

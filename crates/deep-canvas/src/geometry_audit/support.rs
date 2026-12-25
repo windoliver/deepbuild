@@ -39,6 +39,10 @@ pub(super) fn moved_by(s: &Shape, v: V3) -> Shape {
             corners: corners.iter().map(go).collect(),
             half: *half,
         },
+        Shape::Prism { top, drop } => Shape::Prism {
+            top: top.iter().map(go).collect(),
+            drop: *drop,
+        },
     }
 }
 
@@ -110,7 +114,7 @@ impl Plane {
                 out.extend(self.ring(*b, *r));
                 out
             }
-            Shape::Heights(_) | Shape::Plate { .. } => {
+            Shape::Heights(_) | Shape::Plate { .. } | Shape::Prism { .. } => {
                 let [lo, hi] = s.aabb();
                 corners_of(lo, hi)
             }
@@ -124,7 +128,7 @@ impl Plane {
             Shape::Capsule { a, b, r } => {
                 vec![add(*a, scale(self.up, -r)), add(*b, scale(self.up, -r))]
             }
-            Shape::Heights(_) | Shape::Plate { .. } => {
+            Shape::Heights(_) | Shape::Plate { .. } | Shape::Prism { .. } => {
                 let [lo, hi] = s.aabb();
                 corners_of(lo, hi)
             }
@@ -316,7 +320,7 @@ pub(super) fn centre(s: &Solid) -> Centre {
                 scale(add(*a, *b), 0.5),
                 std::f64::consts::PI * r * r * (len(sub(*b, *a)) + 4.0 / 3.0 * r),
             ),
-            Shape::Heights(_) | Shape::Plate { .. } => {
+            Shape::Heights(_) | Shape::Plate { .. } | Shape::Prism { .. } => {
                 let [lo, hi] = bounds(s);
                 return Centre {
                     at: scale(add(lo, hi), 0.5),

@@ -1772,6 +1772,18 @@ Every field list of the sealed listing, generated from it with its closure (Regi
 | `puff@1.light.sun` | `none` | closed: determinism | never: none lights a puff by no sun | the key sun |
 | `puff@1.near_fade` | `auto` | closed: determinism | a puff's near fade needs deriving by another rule than auto's | a distance in m |
 
+#### Field lists: `road`
+
+| Field list | Words | Closure | Reopens if | Instead |
+|---|---|---|---|---|
+| `road@1.kerb` | `none` | closed: determinism | never: none leaves the road without kerbs | `{height, width}` |
+| `road@1.lines.kind` | `street`, `path` | closed: determinism | a line needs a default width or an edge neither a street nor a path has | the line's own `width` |
+| `road@1.pavement` | `none` | closed: determinism | never: none leaves the road without pavements | `{width}` |
+| `road@1.shade` | `smooth`, `flat`, `by_angle` | closed: determinism | a surface needs normals none of smooth, flat or by-angle gives | a `mod.normals@1` step on the item's modifier stack |
+| `road@1.uv0` | `natural`, `box`, `planar`, `cylinder`, `sphere` | closed: determinism | a texture needs a projection none of the five gives | an imported mesh's own uv0 |
+| `road@1.uv0.cylinder.axis` | `x`, `y`, `z` | closed: determinism | never: the three axes of the item's own frame name every cylindrical projection | turn the item with `at.rot` |
+| `road@1.uv0.planar.axis` | `x`, `y`, `z` | closed: determinism | never: the three axes of the item's own frame name every planar projection | turn the item with `at.rot` |
+
 #### Field lists: `score`
 
 | Field list | Words | Closure | Reopens if | Instead |
@@ -3509,7 +3521,7 @@ Also decided: decimation is M4 per pixel column, not one point per pixel; salien
 ## Builders, recipes, looks and cameras
 
 - **Evaluation.** A scene is a document of typed items, evaluated at a time into a copy that never writes back. Work is scheduled per component (params, builder, modifiers, local transform, parent, constraints, world), compiled once per change into a flat order, so a driver that reads back across items is not a false cycle.
-- **Trusted builders.** Ten trusted builders make geometry. Building kinds (walls, openings, slabs, roofs, stairs) are the building canvas module's trusted builders, which declare what they read. Recipes compose builders and stay loop-free.
+- **Trusted builders.** Eleven trusted builders make geometry. Building kinds (walls, openings, slabs, roofs, stairs) are the building canvas module's trusted builders, which declare what they read. Recipes compose builders and stay loop-free.
 - **Units.** Meters, degrees and flicks throughout; lumens, lux, kelvin and EV100 for light.
 
 #### Object
@@ -3613,7 +3625,7 @@ For: the house's interiors in hero films and stills, where bounce light should h
 
 - `build(kind@v, params, reads, seed) → {positions, normals, uv0, indices, attributes: {name → (domain, type, array)}, parts: {name → (domain, indices)}, anchors: {name → frame}, values: {name → number}, true_shape: [analytic or convex pieces], bounds}`
 - `representations: mesh | plan | export`
-- The ten trusted builders:
+- The eleven trusted builders:
 - `slab {outline: polygon, m | size: vec3, m; thickness: m; radius: m = 0; bevel: m = 0; groove: {depth, width} (optional); along: path + range (optional)}`
 - `lathe {outline: [[r, y, smooth]], m; axis = y; segments: u16 = 32; sweep: deg = 360; from: deg = 0 (where the sweep starts, from +x toward +z); caps: none | flat | cut = flat; closed: bool = false; ribs: {count, depth, span} (optional); bands: [{y0, y1, material}] (optional); thread: {pitch, depth: m} (optional); rim: polygon, m (optional; each ring follows this plan instead of a circle)}`
 - `extrude {outline; holes = []; depth: m | {from, to, up}; bevel: m = 0; twist: deg = 0; levels: [[z, polygon]] (optional, in place of outline, holes, depth and bevel: a prism through each polygon at its height, rising, each with the first's point count)}`
@@ -3624,6 +3636,7 @@ For: the house's interiors in hero films and stills, where bounce light should h
 - `surface {fn: {x, y, z: expressions over u, v}, u: [f64, f64], v: [f64, f64], vars: {name → path | control | channel}, tolerance: m = 0.002, max: [u16, u16] = [256, 256], closed: {u, v: auto | bool} = auto, two_sided: bool = true, color: {by: u | v | x | y | z | expression, ramp: [role] ≤ 8, domain: [f64, f64]} | checker {roles: [role] ≤ 4, cells: [u16, u16]} (optional)}` (Builder `surface`: surfaces from a formula)
 - `display {size: [m, m]; bezel: m; screen: inset ID}`
 - `hull {points: vec3 column, m ≤ 4,096 | of: ID[#part]}` (Builder `hull`: convex hulls)
+- `road {lines: [{curve, width | lanes}] ≤ 256, bank, kerb, pavement, corner, crossings, segment}` (Builder `road`)
 - Plus `mesh.asset {sha256 (glTF), node}`
 - Every param declares type, unit, default, hard range, `live`, and a cost class (transform or rebuild).
 
@@ -3644,6 +3657,7 @@ For: the house's interiors in hero films and stills, where bounce light should h
 | `hull@1` | `refused` `path_undefined` (#475) | `refused` `path_undefined` (#178) | `same`, held by `document.determinism` |
 | `lathe@1` | `refused` `path_undefined` (#475) | `refused` `path_undefined` (#178) | `same`, held by `document.determinism` |
 | `plate@1` | `refused` `path_undefined` (#475) | `refused` `path_undefined` (#178) | `same`, held by `document.determinism` |
+| `road@1` | `refused` `path_undefined` (#475) | `refused` `path_undefined` (#178) | `same`, held by `document.determinism` |
 | `slab@1` | `refused` `path_undefined` (#475) | `refused` `path_undefined` (#178) | `same`, held by `document.determinism` |
 | `surface@1` | `refused` `path_undefined` (#475) | `refused` `path_undefined` (#178) | `same`, held by `document.determinism` |
 | `tree@1` | `refused` `path_undefined` (#475) | `refused` `path_undefined` (#178) | `same`, held by `document.determinism` |
@@ -3689,7 +3703,7 @@ For: crystals and gems, a faceted rock, and the convex hull as a math film's sub
 
 #### Builder `extrude`: sweep along a curve
 
-For: rails, moldings, picture frames, curbed roads, flat cables and tapered blades: one outline carried along a path
+For: rails, moldings, picture frames, flat cables and tapered blades: one outline carried along a path
 
 **Fields**
 
@@ -3702,6 +3716,24 @@ For: rails, moldings, picture frames, curbed roads, flat cables and tapered blad
 **Cost:** O(outline points × rings) per build, within the builder cap; nothing per frame unless a param is bound to time. Budget class: every 3D class.
 
 **It can never:** Sweep more than one outline (a loft stays out); take Frenet frames; scale a ring to 0 or below; leave a seam on a closed curve; stretch a miter past 4.
+
+**Lands:** R6, with curve@1
+
+#### Builder `road`
+
+For: streets and squares on a hillside, a racing loop, a game's town block, a real district paved from its street lines
+
+**Fields**
+
+- `road {lines: [{curve: ID, width: m (optional), lanes: u8 (optional), lane: m = 3.5, kind: street | path = street}] ≤ 256, join: m = 0.5, bank: deg | expression over u = 0, kerb: {height: m = 0.15, width: m = 0.3} | none, pavement: {width: m = 2} | none, corner: m = 4, crossings: [{line, at: 0..1, width: m = 4}], segment: m = 2,000}`; a street with no tag takes 2 lanes, a path 2 m with no kerb
+- Parts: `line.<line>.seg.<segment>.<carriageway | kerb | pavement | crossing>` (lines from 0, segments from 1) and `node.<node>.<junction | kerb | pavement>`
+- Output `road`: `{segments: [{line, segment, from: m, to: m, key}], nodes: [{node, at: vec3}], walk: {sha256, bytes (base64 of a nav.graph@2)}}`
+
+**Semantics:** The builder paves curve@1 lines. A line's cross-section lies level across the road, turned by `bank` about the centre line and never by the curve's own frame, so the surface over a line's point is the line's height there; a positive bank lifts the left edge, facing along the line, and `u` is the fraction of the line's length. A bank past 45° is refused. Kerbs stand `height` over the carriageway's edge and the pavement lies beyond them, falling away at the same tilt. Where a crossing lies, its kerbs drop to 0 across its width and rise again over 1 m either side; a crossing asked for inside a junction moves along its line to the nearest place clear of it. Lines whose ends lie within `join` of each other meet at a node, and an end within `join` of another line's middle splits that line there. A node is one mesh, bounded by its roads' edges cut back to where their neighbours' edges meet, its kerbs turning each corner on an arc of radius `corner`, its pavements easing between two roads' heights and running out where they reach a path's edge; a line too short for its two nodes is refused, naming it. The mesh is closed, 0.3 m deep, so a `mesh` shape built `from` the road collides exactly where it draws (Shapes from sources). Pavements, a node's footways and crossings are also written as polygons of a nav.graph@2 in mesh form, tagged `pavement` or `crossing` and linked only where they share an edge, so `nav.reach` finds no way over a carriageway but a crossing. A line longer than `segment` builds in segments of at most that length, each with its own content key over the spans, bank and crossings that shape it, their seams on shared points; an edit rebuilds its segment and its neighbours' seams. In a document that depicts a real place, a line with neither `width` nor `lanes` took a default, so its parts are marked `inferred`; a tagged line's parts are `documented`, and a node's are when every line that meets there is (Certainty and disclosure). A road carries its parts' marks itself and needs none on the item.
+
+**Cost:** O(rings) at build, a ring where the surface would stray 1 mm in plan or 0.1 mm in height, and at least one each 16 m; a junction adds its corners' arcs; an edit rebuilds up to three segments. Nothing per frame. Budget class: every 3D class.
+
+**It can never:** Collide where it doesn't draw, or draw where it doesn't collide; link a walk across a carriageway except at a crossing; mark a defaulted width `documented`; turn with the curve's own frame; draw lane paint or signs; bridge or tunnel; run in a frame.
 
 **Lands:** R6, with curve@1
 
@@ -3769,13 +3801,14 @@ For: the castle on its hill, the city's edge, physics labs with slopes
 - On a cover entry: `projection: uv | triplanar | auto = auto`; `where` over `aspect`, `curvature` and `class: [id]` (from a `class_map` asset) beside slope, height and noise; `modify: [{wet | dust, where, amount}]`; `albedo: ground image` (a georegistered image draped in ground meters)
 - `horizon: {azimuths: 16, size: 257}` (a stored payload, baked with the plate or its height tiles)
 - `tracks: {items: collection, width: m, depth: m, span: s | all = all, darken: 0..1 = 0.2} | none = none`
+- `meets: {roads: [item ID], skin: m = 0.05, slope: deg = 33}` (on a plate with `terrain`: the roads the ground is cut and filled to meet)
 - Check `ground.registered {plate, image}`
 
-**Semantics:** A large height field split into tiles whose level of detail follows the camera and morphs between levels as a pure function of the view, so no frame depends on an earlier one. Cover blends materials by fields of slope, height and noise rather than by painting. Collision uses the physics height-field shape on the same samples. Up to two overlays tint its cover from a piece's logic grids each frame, with no rebuild (Builder plate: terrain overlays). Levels are chosen and morphed by the tile's projected error, as a chunked plate's height tiles are (Level of detail: chunks streamed by view). With `auto`, a cover turns triplanar above 35° of slope, weighted from the geometric normal, never the shaded one, so a cliff's texels keep their size. `aspect` reads the compass facing and `curvature` a true Laplacian of the heights, and `modify` changes a cover rather than replacing it: wet darkens base color and lowers roughness by its amount. Thresholds and amounts may read channels, so a snow line or a rain's wetting is a closed form of t and nothing accumulates over frames. The horizon bake traces in f64, through a min-max pyramid over the tile and its neighbors, the highest ground each texel sees along each azimuth; the sun's visibility from it multiplies the key light beyond the last cascade, fading in over that cascade's far tenth, and one minus the mean squared sine of its angles is the cover's sky occlusion. A ground image is a mip pyramid in ground meters selected with its height tile, and past one texture it pages through an atlas with a page table per family (albedo, normal, mask), each family with its own share of the budget, so one never evicts another. Pages are chosen on the CPU from each selected tile's footprint, a pure function of the view, never from an earlier frame's feedback, and upload highest priority first within a per-frame budget; an export with a missing page is BLOCKED with `chunk_missing`. `ground.registered` scores the image against its plate at half-pixel offsets out to ±4 px, passes only where offset zero beats its four neighbors, and records the margin. With `tracks`, at t the plate reads each named item's position at whole multiples of the document's frame interval over the last `span` s, through the chain a trail reads (Particles: space and paths), never an earlier frame; `all` reaches back to the document's start, and no span reaches further back than the document's own. Where the item's lowest point was no more than 2 cm over the surface, the drawn surface lowers about the path between those samples by up to `depth` across `width` in a raised-cosine profile, the whole depth on the path and half of it a quarter of the width out, and its base color darkens by `darken` there, less toward the profile's edge; the color is each vertex's own, so a cover that samples maps keeps its color. It is a closed form of t, so seeking equals playing. Tracks are drawing only: the physics shape, picks, `rest_on` and every measure read the plate as it was built. The samples alive at one time are each item's over the span, so more than 4,096 on one plate are refused at check, naming the plate and the count; a host that checks a document raises `over_budget` with `actual: {plate, count}`.
+**Semantics:** A large height field split into tiles whose level of detail follows the camera and morphs between levels as a pure function of the view, so no frame depends on an earlier one. Cover blends materials by fields of slope, height and noise rather than by painting. Collision uses the physics height-field shape on the same samples. Up to two overlays tint its cover from a piece's logic grids each frame, with no rebuild (Builder plate: terrain overlays). Levels are chosen and morphed by the tile's projected error, as a chunked plate's height tiles are (Level of detail: chunks streamed by view). With `auto`, a cover turns triplanar above 35° of slope, weighted from the geometric normal, never the shaded one, so a cliff's texels keep their size. `aspect` reads the compass facing and `curvature` a true Laplacian of the heights, and `modify` changes a cover rather than replacing it: wet darkens base color and lowers roughness by its amount. Thresholds and amounts may read channels, so a snow line or a rain's wetting is a closed form of t and nothing accumulates over frames. The horizon bake traces in f64, through a min-max pyramid over the tile and its neighbors, the highest ground each texel sees along each azimuth; the sun's visibility from it multiplies the key light beyond the last cascade, fading in over that cascade's far tenth, and one minus the mean squared sine of its angles is the cover's sky occlusion. A ground image is a mip pyramid in ground meters selected with its height tile, and past one texture it pages through an atlas with a page table per family (albedo, normal, mask), each family with its own share of the budget, so one never evicts another. Pages are chosen on the CPU from each selected tile's footprint, a pure function of the view, never from an earlier frame's feedback, and upload highest priority first within a per-frame budget; an export with a missing page is BLOCKED with `chunk_missing`. `ground.registered` scores the image against its plate at half-pixel offsets out to ±4 px, passes only where offset zero beats its four neighbors, and records the margin. With `tracks`, at t the plate reads each named item's position at whole multiples of the document's frame interval over the last `span` s, through the chain a trail reads (Particles: space and paths), never an earlier frame; `all` reaches back to the document's start, and no span reaches further back than the document's own. Where the item's lowest point was no more than 2 cm over the surface, the drawn surface lowers about the path between those samples by up to `depth` across `width` in a raised-cosine profile, the whole depth on the path and half of it a quarter of the width out, and its base color darkens by `darken` there, less toward the profile's edge; the color is each vertex's own, so a cover that samples maps keeps its color. It is a closed form of t, so seeking equals playing. Tracks are drawing only: the physics shape, picks, `rest_on` and every measure read the plate as it was built. The samples alive at one time are each item's over the span, so more than 4,096 on one plate are refused at check, naming the plate and the count; a host that checks a document raises `over_budget` with `actual: {plate, count}`. With `meets`, the ground is graded to the roads it names (Builder `road`): each sample under a road's footprint takes the road's surface height less `skin`; outside, a sample at horizontal distance d from the footprint's nearest edge, of height h, keeps its height when it lies within h ± d × tan(`slope`) and otherwise takes the nearer bound, and every other sample keeps its bytes. The drawn ground is split along the footprint's outline, so between samples it neither covers the road nor opens a gap beside it, and drawing, picks, `rest_on`, the geometry audit and a `mesh` shape built `from` the plate read that same surface; under a road there is no ground, so a tyre track stops at its edge and a height read there gives none. The plate's content key covers the parts of each named road that cross it or shape it, and no others.
 
 **Cost:** As a plate per visible vertex, with LOD holding visible triangles near a fixed count; build O(samples) per content key. Tracks read one position per sample alive, at most 4,096 a plate, and at each frame whose samples differ from the last one's place the plate's drawn vertices again on the CPU and upload them, O(vertices) (estimate). Budget class: work product, showpiece, export.
 
-**It can never:** Be painted or sculpted; read a heightmap from a URL; exceed 4,097 × 4,097 samples in one plate, or in one height tile of a chunk tree; push back, pile up or sink a body under a track; change what a wheel grips, a pick meets or a measure reads by a track; keep a track from an earlier frame; read more than 4,096 track samples alive on one plate.
+**It can never:** Be painted or sculpted; read a heightmap from a URL; exceed 4,097 × 4,097 samples in one plate, or in one height tile of a chunk tree; push back, pile up or sink a body under a track; change what a wheel grips, a pick meets or a measure reads by a track; keep a track from an earlier frame; read more than 4,096 track samples alive on one plate; leave a sample above a road it meets; change a sample a road's side slope doesn't reach.
 
 **Paths**
 

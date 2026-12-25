@@ -5,9 +5,20 @@
 //! a cell and not only at its samples; everything under the surface, within the plate's
 //! rectangle, is solid. All math is f64 on the CPU.
 
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
 use crate::camera::{cross, dot, length as len, sub};
 use crate::geometry_audit::{least_along as least, lerp, Shape, V3};
 use crate::ops::sqrt;
+
+const ON_EDGE: f64 = 1e-9;
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Cut {
+    pub points: Vec<V3>,
+    pub halves: BTreeMap<u32, Vec<[u32; 3]>>,
+}
 
 /// A plate's heights placed in the world.
 #[derive(Clone, Debug, PartialEq)]
@@ -21,6 +32,7 @@ pub struct Heights {
     pub rows: usize,
     /// Row by row, a row along +X and rows along +Z, metres above `centre`.
     pub h: Vec<f64>,
+    pub cut: Option<Arc<Cut>>,
     low: f64,
     high: f64,
 }
@@ -76,7 +88,7 @@ fn over(t: &[V3; 3], x: f64, z: f64) -> (f64, bool) {
     let u = ((x - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (z - a[2])) / det;
     let v = ((b[0] - a[0]) * (z - a[2]) - (x - a[0]) * (b[2] - a[2])) / det;
     let y = a[1] + u * (b[1] - a[1]) + v * (c[1] - a[1]);
-    (y, u >= 0.0 && v >= 0.0 && u + v <= 1.0)
+    (y, u >= -ON_EDGE && v >= -ON_EDGE && u + v <= 1.0 + ON_EDGE)
 }
 
 /// The signed distance from `p` to the solid under triangle `t` (its prism down to −∞): negative
@@ -121,6 +133,7 @@ fn prism_depth(x: &Shape, t: &[V3; 3], floor: f64) -> f64 {
         Shape::Plate { corners, half } => {
             hull_under(&crate::plate::of_plate(corners, *half), t, floor)
         }
+        Shape::Prism { top, drop } => hull_under(&crate::plate::of_prism(top, *drop), t, floor),
         Shape::Heights(_) => f64::NEG_INFINITY,
     }
 }
@@ -175,8 +188,58 @@ impl Heights {
             cols,
             rows,
             h,
+            cut: None,
             low,
             high,
+        })
+    }
+
+    pub fn cut_by(mut self, cut: Option<Arc<Cut>>) -> Heights {
+        for p in cut.iter().flat_map(|c| &c.points) {
+            self.low = self.low.min(p[1]);
+            self.high = self.high.max(p[1]);
+        }
+        self.cut = cut;
+        self
+    }
+
+    pub fn point(&self, i: u32) -> V3 {
+        let (i, samples) = (i as usize, self.cols * self.rows);
+        match &self.cut {
+            Some(cut) if i >= samples => {
+                let (q, c) = (cut.points[i - samples], self.centre);
+                [q[0] + c[0], q[1] + c[1], q[2] + c[2]]
+            }
+            _ => self.at(i % self.cols, i / self.cols),
+        }
+    }
+
+    pub fn half(&self, c: usize, r: usize, far: bool) -> Vec<[V3; 3]> {
+        let whole = || vec![self.cell(c, r, false)[usize::from(far)]];
+        let Some(cut) = &self.cut else {
+            return whole();
+        };
+        let half = 2 * (r * (self.cols - 1) + c) + usize::from(far);
+        match cut.halves.get(&(half as u32)) {
+            Some(kept) => kept.iter().map(|t| t.map(|i| self.point(i))).collect(),
+            None => whole(),
+        }
+    }
+
+    fn drawn(&self, c: usize, r: usize) -> impl Iterator<Item = [V3; 3]> {
+        let whole = self.cut.is_none().then(|| self.cell(c, r, false));
+        let kept = match whole {
+            Some(_) => Vec::new(),
+            None => [self.half(c, r, false), self.half(c, r, true)].concat(),
+        };
+        whole.into_iter().flatten().chain(kept)
+    }
+
+    pub fn triangles(&self, cut: bool) -> impl Iterator<Item = [V3; 3]> + '_ {
+        let cells = (0..self.rows - 1).flat_map(|r| (0..self.cols - 1).map(move |c| (c, r)));
+        cells.flat_map(move |(c, r)| match cut {
+            true => self.drawn(c, r).collect(),
+            false => self.cell(c, r, false).to_vec(),
         })
     }
 
@@ -247,13 +310,16 @@ impl Heights {
     }
 
     /// The surface's height at (x, z) in the world, on the cell's triangle that holds it; `None`
-    /// outside the plate.
+    /// outside the plate and where its ground is cut away.
     pub fn height(&self, x: f64, z: f64) -> Option<f64> {
         let (c, r) = self.cell_at(x, z)?;
         let (u, v) = self.grid(x, z);
         let far = (u - c as f64) + (v - r as f64) > 1.0;
-        let tris = self.cell(c, r, false);
-        Some(over(&tris[usize::from(far)], x, z).0)
+        if self.cut.is_none() {
+            return Some(over(&self.cell(c, r, false)[usize::from(far)], x, z).0);
+        }
+        let mut found = self.half(c, r, far).into_iter().map(|t| over(&t, x, z));
+        found.find(|(_, inside)| *inside).map(|(y, _)| y)
     }
 
     /// Its world bounds: the plate's rectangle from its lowest sample to its highest.
@@ -305,7 +371,7 @@ impl Heights {
         let mut deepest = f64::NEG_INFINITY;
         for r in rs[0]..=rs[1] {
             for c in cs[0]..=cs[1] {
-                for t in self.cell(c, r, false) {
+                for t in self.drawn(c, r) {
                     deepest = deepest.max(prism_depth(x, &t, floor));
                 }
             }
@@ -320,6 +386,7 @@ impl Heights {
         let m = (self.size[0] / (self.cols - 1) as f64).max(self.size[1] / (self.rows - 1) as f64);
         match self.near_depth(x, m) {
             Some(d) if d >= -m => d,
+            Some(f64::NEG_INFINITY) => -m,
             Some(d) => self.near_depth(x, -d).map_or(d, |w| w.max(d)),
             None => {
                 let ([lo, hi], [plo, phi]) = (x.aabb(), self.aabb());
@@ -367,7 +434,7 @@ impl Heights {
         let mut best: Option<(f64, V3)> = None;
         for r in rs[0]..=rs[1] {
             for c in cs[0]..=cs[1] {
-                for t in self.cell(c, r, false) {
+                for t in self.drawn(c, r) {
                     let Some(k) = meet(o, d, &t) else { continue };
                     if best.is_none_or(|(b, _)| k < b) {
                         best = unit(cross(sub(t[1], t[0]), sub(t[2], t[0])))

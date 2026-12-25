@@ -264,6 +264,8 @@ mod extras;
 use extras::extras;
 mod mesh_asset;
 use mesh_asset::mesh_asset;
+mod road;
+mod tree;
 
 /// `mesh.sequence@1 {frames: [sha256 (glTF)], frame_rate, start, interpolate}`: frame
 /// ⌊(t − start) × frame_rate⌋ of its per-frame meshes from the asset store (#419's form; #1729
@@ -1015,49 +1017,8 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
             reads: None,
             fixture: json!({"it": item("coil@1", json!({"radius": 0.2, "pitch": 0.05, "wire": 0.01, "turns": 3, "paint": {"fill": {"role": "accent"}}}))}),
         },
-        "tree@1" => Spec {
-            kind: "tree@1",
-            module: "scene3d",
-            params: vec![
-                from_default("seed", "u32", "", G, 0, 1),
-                ranged(p("levels", "u8", "", json!(4), G, json!(3), json!(4)), 1.0, 5.0),
-                ranged(from_default("length", "m", "m", G, 4, 3), 0.001, 1000.0),
-                ranged(
-                    from_default("radius", "m", "m", G, 0.15, 0.2),
-                    0.0001,
-                    100.0,
-                ),
-                ranged(
-                    from_default("exponent", "f32", "", G, 2.0, 2.5),
-                    1.0,
-                    4.0,
-                ),
-                ranged(from_default("split", "u8", "", G, 3, 2), 1.0, 8.0),
-                ranged(
-                    from_default("angle", "deg", "deg", G, 40, 30),
-                    0.0,
-                    90.0,
-                ),
-                ranged(
-                    from_default("roll", "deg", "deg", G, 137.5, 90),
-                    -360.0,
-                    360.0,
-                ),
-                ranged(
-                    from_default("gravity", "f32", "", G, 0, 0.4),
-                    -4.0,
-                    4.0,
-                ),
-                without_default("leaves", "{per_twig: u8 ≤ 64, size: m}", "", G, json!({"per_twig": 4, "size": 0.1}), json!({"per_twig": 6, "size": 0.15}))
-                .takes("{per_twig: u8, size: m}"),
-                ranged(from_default("segments", "u16", "", G, 8, 6), 3.0, 64.0),
-                ranged(from_default("rings", "u16", "", G, 8, 6), 2.0, 64.0),
-                shade(),
-                paint(),
-            ],
-            reads: None,
-            fixture: json!({"it": item("tree@1", json!({"seed": 1, "levels": 3, "length": 2, "radius": 0.1, "leaves": {"per_twig": 4, "size": 0.1}, "paint": {"fill": {"role": "accent"}}}))}),
-        },
+        "tree@1" => tree::tree(),
+        crate::road::KIND => road::road(),
         "plate@1" => Spec {
             kind: "plate@1",
             module: "scene3d",
@@ -1200,7 +1161,7 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
 }
 
 /// scene3d's kinds, in the order the `kinds` call lists them.
-pub const SCENE3D: [&str; 30] = [
+pub const SCENE3D: [&str; 31] = [
     "mark.box@1",
     "mark.cylinder@1",
     "mark.sphere@1",
@@ -1228,6 +1189,7 @@ pub const SCENE3D: [&str; 30] = [
     "hull@1",
     "surface@1",
     "tree@1",
+    crate::road::KIND,
     "curve@1",
     "mesh.asset@1",
     "mesh.sequence@1",

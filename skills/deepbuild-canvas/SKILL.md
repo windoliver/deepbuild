@@ -220,6 +220,7 @@ deep_kinds with op list also gives every other registry's entries, such as the e
 - hull@1: the convex hull of a set of points or of another item's parts
 - surface@1: a surface from formulas in u and v, or an implicit one, with grid lines and colors
 - tree@1: a branching tree grown from a seed: levels, length, radius, split angle and gravity
+- road@1: paves curves as roads with kerbs, pavements, crossings and junctions, banked in bends, with a walk graph
 - curve@1: a smooth path through points in 3D that tubes, sweeps, cameras and objects follow
 - mesh.asset@1: a mesh from a glTF asset by hash and node, shared by every item naming it
 - mesh.sequence@1: a baked sequence of meshes played over time, such as cloth or a splash

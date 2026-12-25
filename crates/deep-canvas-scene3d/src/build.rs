@@ -66,7 +66,7 @@ impl Canonical for Shaded {
     }
 }
 
-/// cache: entries 29, bytes 4_194_304
+/// cache: entries 30, bytes 4_194_304
 static SPECS: OnceLock<BTreeMap<&'static str, Arc<Spec>>> = OnceLock::new();
 
 pub fn spec_of(kind: &str) -> Option<Arc<Spec>> {
@@ -117,6 +117,12 @@ pub fn has_shading(_: &Value, _: &str, item: &Value) -> bool {
 /// disabled modifier reads nothing").
 pub(crate) fn refs(item: &Value, planted: Option<&str>) -> Vec<String> {
     let mut out = stack::refs(item, planted);
+    let params = item.get("params").unwrap_or(&Value::Null);
+    match kind_of(item) {
+        crate::road::KIND => out.extend(crate::road::curves(params).map(str::to_string)),
+        "plate@1" => out.extend(crate::road::meets::roads(params).map(str::to_string)),
+        _ => {}
+    }
     for at in ["/params/path", "/params/along/curve", "/params/of"] {
         if let Some(p) = item.pointer(at).and_then(Value::as_str) {
             out.push(p.split('#').next().unwrap_or(p).to_string());
@@ -130,14 +136,30 @@ pub(crate) fn refs(item: &Value, planted: Option<&str>) -> Vec<String> {
 pub const KEEPS_MESH_BY_POSITIONS: &str = "mesh_key_positions_indices";
 pub const SWEEP_KEYED_BY_CURVE_ID: &str = "sweep_keyed_on_curve_id";
 
-fn keyed_build(doc: &Value, _: &str, item: &Value, planted: Option<&str>) -> Value {
+fn met_key(doc: &Value, id: &str, item: &Value, planted: Option<&str>) -> Option<String> {
+    let params = item.get("params").filter(|_| kind_of(item) == "plate@1")?;
+    let get = crate::road::items_of(doc);
+    let met = crate::road::meets::of(&get, id, params, planted).ok()??;
+    Some(met.key.hex())
+}
+
+fn keyed_build(doc: &Value, id: &str, item: &Value, planted: Option<&str>) -> Value {
     let kind = kind_of(item);
+    let met = met_key(doc, id, item, planted);
+    let params = item.get("params").unwrap_or(&Value::Null);
+    let roads: Vec<&str> = (met.iter())
+        .flat_map(|_| crate::road::meets::roads(params))
+        .collect();
     let read: Map<String, Value> = refs(item, planted)
         .into_iter()
+        .filter(|id| !roads.contains(&id.as_str()))
         .filter_map(|id| Some((id.clone(), doc.get("items")?.get(&id)?.clone())))
         .collect();
     let mut key = json!({"kind": kind, "params": spec::params_of(item, kind, true, planted),
            "modifiers": item.get("modifiers"), "refs": read});
+    if let Some(met) = met {
+        key["meets"] = json!(met);
+    }
     // #226: what a module's deform reads, never where it is placed.
     if let Some(reads) = crate::contributed::keyed(doc, item) {
         key["reads"] = reads;

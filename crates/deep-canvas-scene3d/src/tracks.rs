@@ -328,7 +328,7 @@ fn low(shape: &True) -> f64 {
             c[1] - (0..3).map(|j| axes[j][1].abs() * half[j]).sum::<f64>()
         }
         True::Heights(h) => h.aabb()[0][1],
-        True::Plate { .. } => shape.aabb()[0][1],
+        True::Plate { .. } | True::Prism { .. } => shape.aabb()[0][1],
     }
 }
 
@@ -414,10 +414,12 @@ pub(crate) fn of(
     let Some((size, [cols, rows])) = grid else {
         return Ok((built, hash));
     };
-    let own = built.positions.len() == cols * rows;
-    let h: Vec<f64> = match own {
-        true => built.positions.iter().map(|q| q[1]).collect(),
-        false => crate::terrain::build(params, false).map_or(Vec::new(), |t| t.h),
+    let held = crate::terrain::samples(&built, cols, rows);
+    let own = held.is_some();
+    let h: Vec<f64> = match held {
+        Some(held) => held.iter().map(|q| q[1]).collect(),
+        None => crate::terrain::of_item(&|id| items.get(id), &plate.id, params, None)
+            .map_or(Vec::new(), |t| t.h),
     };
     let Some(surface) = Heights::new(apply(&plate.model, [0.0; 3]), size, cols, rows, h) else {
         return Ok((built, hash));

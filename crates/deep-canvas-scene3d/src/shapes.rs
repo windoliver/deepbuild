@@ -43,14 +43,14 @@ pub fn placed_box(m: &Affine3, lo: V3, hi: V3) -> Shape {
 /// #2014: a terrain plate's true shape, the surface its samples make split as they are drawn,
 /// moved by `m`'s translation (a plate is ground: nothing turns or scales it); none for another
 /// item.
-fn terrain(item: &Value, m: &Affine3) -> Result<Option<Shape>, String> {
+fn terrain(doc: &Value, id: &str, item: &Value, m: &Affine3) -> Result<Option<Shape>, String> {
     let Some(params) = item
         .get("params")
         .filter(|p| crate::terrain::of_params(p).is_some())
     else {
         return Ok(None);
     };
-    let t = crate::terrain::build(params, false)?;
+    let t = crate::terrain::of_item(&crate::road::items_of(doc), id, params, None)?;
     Ok(Some(Shape::Heights(std::sync::Arc::new(
         t.heights(apply(m, [0.0; 3])),
     ))))
@@ -97,6 +97,15 @@ pub fn pieces(
     mesh: &crate::geom::Mesh,
     m: &Affine3,
 ) -> Vec<(String, Vec<Shape>, Vec<Joint>)> {
+    if crate::road::row(mesh).is_some() {
+        return crate::road::prisms(mesh)
+            .into_iter()
+            .map(|(part, own)| {
+                let own = own.iter().map(|p| placed(p, m)).collect();
+                (format!("{id}#{part}"), own, Vec::new())
+            })
+            .collect();
+    }
     let scale = (0..3).map(|j| length(column(m, j))).fold(0.0, f64::max);
     let mut out: Vec<(String, Vec<Shape>, Vec<Joint>)> = mesh
         .true_shape
@@ -159,15 +168,20 @@ pub fn pieces(
 /// the chain it carries, or the box around its mesh where nothing simpler is exact.
 pub fn built(
     doc: &Value,
+    id: &str,
     item: &Value,
     mesh: &crate::geom::Mesh,
     m: &Affine3,
 ) -> (Vec<Shape>, Vec<V3>) {
-    if let Ok(Some(surface)) = terrain(item, m) {
+    if let Ok(Some(surface)) = terrain(doc, id, item, m) {
         return (vec![surface], Vec::new());
     }
     let [lo, hi] = mesh.bounds();
     let scale = (0..3).map(|j| length(column(m, j))).fold(0.0, f64::max);
+    if crate::road::row(mesh).is_some() {
+        let prisms = crate::road::prisms(mesh).into_values().flatten();
+        return (prisms.map(|p| placed(&p, m)).collect(), Vec::new());
+    }
     let mut ends = Vec::new();
     let mut shapes = Vec::new();
     for piece in &mesh.true_shape {
@@ -258,7 +272,7 @@ pub fn of(
                 .is_some() =>
         {
             let surface =
-                terrain(item, m).map_err(|p| format!("out_of_range at items/{id}/{p}"))?;
+                terrain(doc, id, item, m).map_err(|p| format!("out_of_range at items/{id}/{p}"))?;
             (surface.into_iter().collect(), Vec::new())
         }
         k if crate::builders::KINDS.contains(&k) => {
@@ -268,7 +282,7 @@ pub fn of(
             let Some(mesh) = made.mesh.filter(|m| m.triangles() > 0) else {
                 return Ok(None);
             };
-            built(doc, item, &mesh, m)
+            built(doc, id, item, &mesh, m)
         }
         _ => return Ok(None),
     }))
@@ -308,6 +322,10 @@ pub fn placed(shape: &Shape, m: &Affine3) -> Shape {
         Shape::Plate { corners, half } => Shape::Plate {
             corners: corners.iter().map(|p| apply(m, *p)).collect(),
             half: half * scale,
+        },
+        Shape::Prism { top, drop } => Shape::Prism {
+            top: top.iter().map(|p| apply(m, *p)).collect(),
+            drop: turn(m, *drop),
         },
     }
 }

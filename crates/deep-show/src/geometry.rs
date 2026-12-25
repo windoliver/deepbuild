@@ -7,7 +7,7 @@ use deep_canvas::schedule::{Hasher, Val};
 use deep_canvas_scene3d::build::{spec_of, Built};
 use deep_canvas_scene3d::builders::{self, Ctx, Plants};
 use deep_canvas_scene3d::geom::{EdgeKind, Mesh};
-use deep_canvas_scene3d::stack;
+use deep_canvas_scene3d::{road, stack, terrain};
 use serde_json::{json, Map, Value};
 
 use crate::clock_ms;
@@ -78,15 +78,12 @@ pub struct Geometry {
     /// session's frame path, the rows read from the played frame at `t`; none is a clean
     /// evaluation at `t` (a seek).
     pub play: Option<i64>,
+    pub only: Option<Vec<String>>,
 }
 
 pub fn parse(c: &Map<String, Value>) -> Option<Geometry> {
-    let items = crate::optional(c.get("items"), |v| {
-        v.as_array()?
-            .iter()
-            .map(|i| i.as_str().map(str::to_string))
-            .collect()
-    })?;
+    let items = crate::optional(c.get("items"), crate::query::names)?;
+    let only = crate::optional(c.get("only"), crate::query::names)?;
     let built = match c.get("stage").map(Value::as_str) {
         None | Some(Some("final")) => false,
         Some(Some("built")) => true,
@@ -120,6 +117,7 @@ pub fn parse(c: &Map<String, Value>) -> Option<Geometry> {
         t: crate::time::eval_time(c.get("t"))?,
         built,
         estimate_only,
+        only,
     })
 }
 
@@ -135,6 +133,40 @@ fn has_geometry(kind: &str) -> bool {
 }
 
 const ASSET: &str = "mesh.asset@1";
+
+fn beside(mesh: &Mesh) -> (Option<Mesh>, Vec<(&'static str, Value)>) {
+    let road = road::row(mesh).map(|r| ("road", r.clone()));
+    match terrain::apart(mesh) {
+        Some((own, met)) => (Some(own), vec![(terrain::MEETS, met)]),
+        None => (None, road.into_iter().collect()),
+    }
+}
+
+const LEAN: [&str; 5] = ["positions", "indices", "parts", "road", terrain::MEETS];
+
+fn lean(id: &str, kind: &str, mesh: &Mesh, only: &[String]) -> Option<Value> {
+    if !only.iter().all(|f| LEAN.contains(&f.as_str())) {
+        return None;
+    }
+    let (own, fields) = beside(mesh);
+    let mesh = own.as_ref().unwrap_or(mesh);
+    let mut row = json!({"id": id, "kind": kind});
+    for field in only {
+        let value = match field.as_str() {
+            "positions" => Some(json!(mesh.positions)),
+            "indices" => Some(json!(mesh.indices)),
+            "parts" => Some(json!(mesh.parts)),
+            name => fields
+                .iter()
+                .find(|(f, _)| *f == name)
+                .map(|(_, v)| v.clone()),
+        };
+        if let Some(value) = value {
+            row[field.as_str()] = value;
+        }
+    }
+    Some(row)
+}
 
 /// A `curve@1` row (#441): its length and closure, and at each u of `at` its point, frame and
 /// d²P/du²; with `timings`, how long its arc-length table took (#2017).
@@ -634,6 +666,11 @@ impl Hub<'_> {
             } else {
                 b.mesh.as_ref()
             };
+            let slim = mesh.zip(g.only.as_ref()).filter(|_| !g.timings);
+            if let Some(row) = slim.and_then(|(m, only)| lean(id, &b.kind, m, only)) {
+                out.push(row);
+                continue;
+            }
             // A built row counts the builder's mesh: its vertices, and its welded points, edges
             // and faces (#2017).
             let builder = g.built
@@ -677,6 +714,8 @@ impl Hub<'_> {
                 row["build_ms"] = json!(ms);
             }
             if let Some(m) = mesh {
+                let (own, fields) = beside(m);
+                let m = own.as_ref().unwrap_or(m);
                 if let (Value::Object(r), Value::Object(mut mj)) = (&mut row, m.to_json()) {
                     // A sweep's or a tube's rings stand on the row itself (#441).
                     let rings = mj
@@ -696,7 +735,11 @@ impl Hub<'_> {
                             Some((k, v))
                         })
                         .collect();
+                    if let Some(o) = mj.get_mut("outputs").and_then(Value::as_object_mut) {
+                        o.remove("road");
+                    }
                     r.extend(mj);
+                    r.extend(fields.into_iter().map(|(k, v)| (k.to_string(), v)));
                     if let Some(rings) = rings {
                         r.insert("rings".into(), rings);
                     }
@@ -747,6 +790,11 @@ impl Hub<'_> {
                 }
             }
             out.push(row);
+        }
+        if let Some(only) = &g.only {
+            for row in out.iter_mut().filter_map(Value::as_object_mut) {
+                row.retain(|k, _| k == "id" || k == "kind" || only.iter().any(|f| f == k));
+            }
         }
         json!({"builds": builds, "items": out})
     }

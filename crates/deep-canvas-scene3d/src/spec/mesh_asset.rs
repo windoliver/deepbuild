@@ -20,7 +20,7 @@ pub(super) fn mesh_asset() -> Spec {
             from_default("weights", "{target name: channel}", "", G, Value::Null, json!({"smile": 0.6}))
             .takes("{target name: channel}"),
             from_default("visemes", "{set, map, fade: ms, influence: channel}", "ms", G, Value::Null, json!({"set": "narration", "map": {"A": "jaw_open"}, "fade": 60, "influence": 1}))
-            .takes("{set, map: {viseme: target name | {target name: weight}}, fade: ms = 60, influence: channel = 1}"),
+            .takes("{set?, map: {viseme → name | {target → ratio}}, fade?: ms (60 by default), influence?: 0..1 (1 by default)}"),
             shade(),
             paint(),
         ],

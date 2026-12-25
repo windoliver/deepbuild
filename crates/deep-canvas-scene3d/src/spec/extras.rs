@@ -146,6 +146,16 @@ pub(super) fn extras(kind: &str) -> Vec<P> {
             // #1381: a terrain plate's horizon table, baked with it (Builder plate: terrain).
             without_default("horizon", "horizon", "", G, json!({"azimuths": 16, "size": 17}), json!({"azimuths": 16, "size": 33}))
             .takes("{azimuths: 16, size: 2..257 = 257}"),
+            p(
+                "meets",
+                "{roads: [road ID], skin: m, slope: deg}",
+                "",
+                Value::Null,
+                G,
+                json!({"roads": ["lane"]}),
+                json!({"roads": ["lane"], "slope": 45}),
+            )
+            .takes("{roads: [road ID], skin?: m (0.05 by default), slope?: deg (33 by default)}"),
             // #537: a terrain plate's overlays tint its cover and rebuild nothing (Builder plate: terrain overlays).
             from_default("overlays", "[overlay] ≤ 2", "", S, Value::Null, json!([]))
             .takes("[{grid: <logic>.<name>, size: [cols, rows: u16], origin?: [m, m], cell?: m, roles: [role | none] ≤ 16, opacity?: 0..1}] ≤ 2"),

@@ -584,7 +584,7 @@ fn plate(
     let Some(memo) = ask.memo.filter(|_| crate::builders::KINDS.contains(&kind)) else {
         return crate::scene::mesh_of(doc, id, item, seconds, fills).map(SharedMesh::from);
     };
-    let key = mesh_key((doc, item), seconds, fills.planted);
+    let key = mesh_key((doc, id, item), seconds, fills.planted);
     if let Some((_, m)) = memo.borrow().meshes.get(id).filter(|m| m.0 == key) {
         return Ok(m.clone());
     }
@@ -601,7 +601,11 @@ fn placeless(item: &Value) -> Value {
     own
 }
 
-fn mesh_key((doc, item): (&Value, &Value), seconds: f64, planted: Option<&str>) -> String {
+fn mesh_key(
+    (doc, id, item): (&Value, &str, &Value),
+    seconds: f64,
+    planted: Option<&str>,
+) -> String {
     let names = |i: &Value| {
         let mut out = crate::build::refs(i, planted);
         out.extend(
@@ -638,6 +642,8 @@ fn mesh_key((doc, item): (&Value, &Value), seconds: f64, planted: Option<&str>) 
         .filter(|v| v.is_object())
         .and_then(|_| doc.get("copy"));
     let time = (vars || crate::stack::reads_time_by_kind(item)).then_some(seconds);
+    let met = item.get("params").filter(|p| p.get("meets").is_some());
+    let met = met.map(|p| crate::road::meets::keyed(&crate::road::items_of(doc), id, p));
     serde_json::to_string(&(
         placeless(item),
         read,
@@ -645,6 +651,7 @@ fn mesh_key((doc, item): (&Value, &Value), seconds: f64, planted: Option<&str>) 
         copy,
         vars.then_some(doc),
         time,
+        met,
     ))
     .expect("mesh inputs are JSON")
 }

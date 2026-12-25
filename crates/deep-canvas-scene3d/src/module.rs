@@ -24,6 +24,8 @@ const BUILDER_REFS: &[Decl] = &[
     Decl::new("params/path", Holds::Item, names::TARGET),
     Decl::new("params/along/curve", Holds::Item, names::TARGET),
     Decl::new("params/of", Holds::Item, names::TARGET),
+    Decl::new("params/lines/*/curve", Holds::Item, names::TARGET),
+    Decl::new("params/meets/roads/*", Holds::Item, names::TARGET),
 ];
 
 /// The vertices a builder's item builds, counted from its params without building it (#1801:

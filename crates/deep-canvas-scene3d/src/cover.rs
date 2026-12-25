@@ -381,10 +381,10 @@ fn of<'a>(
     let t = crate::terrain::of_params(params).ok_or_else(|| bad(at.clone()))?;
     let (size, [cols, rows]) = crate::terrain::grid(t, false).map_err(|_| bad(at.clone()))?;
     let built;
-    let h: Vec<f64> = if mesh.positions.len() == cols * rows {
-        mesh.positions.iter().map(|p| p[1]).collect()
+    let h: Vec<f64> = if let Some(held) = crate::terrain::samples(mesh, cols, rows) {
+        held.iter().map(|p| p[1]).collect()
     } else {
-        built = crate::terrain::build(params, false).map_err(|_| bad(at.clone()))?;
+        built = crate::terrain::of_item(&named, id, params, None).map_err(|_| bad(at.clone()))?;
         built.h.clone()
     };
     let ground = Ground {
@@ -558,7 +558,7 @@ impl Cover {
     pub fn reading(&self, x: f64, z: f64, plant: Plant) -> Option<Reading> {
         let at = self
             .corners(x, z)
-            .filter(|_| self.mesh.positions.len() == self.cols * self.rows)?;
+            .filter(|_| crate::terrain::samples(&self.mesh, self.cols, self.rows).is_some())?;
         let p = at.map(|(s, _)| self.mesh.positions[s]);
         let (a, b) = (sub(p[1], p[0]), sub(p[2], p[0]));
         let mut geometric = cross(a, b);

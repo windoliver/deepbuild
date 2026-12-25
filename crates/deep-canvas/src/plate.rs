@@ -154,15 +154,7 @@ pub fn reach(corners: &[V3], half: f64, axis: V3) -> f64 {
         + (dot(n, axis) * half).abs()
 }
 
-pub fn ray(corners: &[V3], half: f64, o: V3, d: V3) -> Option<(f64, V3)> {
-    let first = *corners.first()?;
-    let n = normal(corners);
-    let faces = [
-        (add(first, scaled(n, half)), n),
-        (sub(first, scaled(n, half)), scaled(n, -1.0)),
-    ]
-    .into_iter()
-    .chain(outward(corners, n));
+fn through(faces: impl Iterator<Item = (V3, V3)>, o: V3, d: V3) -> Option<(f64, V3)> {
     let (mut near, mut far, mut entered) = (f64::NEG_INFINITY, f64::INFINITY, [0.0; 3]);
     for (at, out) in faces {
         let (height, along) = (dot(sub(o, at), out), dot(d, out));
@@ -183,6 +175,80 @@ pub fn ray(corners: &[V3], half: f64, o: V3, d: V3) -> Option<(f64, V3)> {
         }
     }
     (near <= far && near >= 0.0).then_some((near, entered))
+}
+
+pub fn ray(corners: &[V3], half: f64, o: V3, d: V3) -> Option<(f64, V3)> {
+    let first = *corners.first()?;
+    let n = normal(corners);
+    let faces = [
+        (add(first, scaled(n, half)), n),
+        (sub(first, scaled(n, half)), scaled(n, -1.0)),
+    ];
+    through(faces.into_iter().chain(outward(corners, n)), o, d)
+}
+
+fn prism_faces(top: &[V3], drop: V3) -> Vec<(V3, V3)> {
+    let Some(first) = top.first() else {
+        return Vec::new();
+    };
+    let n = normal(top);
+    let mut faces = vec![(*first, n), (add(*first, drop), scaled(n, -1.0))];
+    faces.extend(outward(top, scaled(drop, -1.0)));
+    faces
+}
+
+pub fn of_prism(top: &[V3], drop: V3) -> Hull {
+    Hull {
+        points: top.iter().flat_map(|p| [*p, add(*p, drop)]).collect(),
+        normals: prism_faces(top, drop)
+            .into_iter()
+            .skip(1)
+            .map(|(_, n)| n)
+            .collect(),
+        edges: sides(top)
+            .map(|(a, b)| sub(b, a))
+            .chain([drop])
+            .filter_map(unit)
+            .collect(),
+    }
+}
+
+pub fn prism_bounds(top: &[V3], drop: V3) -> [V3; 2] {
+    let mut out = [[f64::INFINITY; 3], [f64::NEG_INFINITY; 3]];
+    for p in top.iter().flat_map(|p| [*p, add(*p, drop)]) {
+        for k in 0..3 {
+            out[0][k] = out[0][k].min(p[k]);
+            out[1][k] = out[1][k].max(p[k]);
+        }
+    }
+    out
+}
+
+pub fn prism_distance(p: V3, top: &[V3], drop: V3) -> f64 {
+    let inside = prism_faces(top, drop)
+        .into_iter()
+        .map(|(at, n)| dot(sub(p, at), n))
+        .fold(f64::NEG_INFINITY, f64::max);
+    if inside <= 0.0 {
+        return inside;
+    }
+    let under: Vec<V3> = top.iter().map(|q| add(*q, drop)).collect();
+    let walls = sides(top).map(|(a, b)| vec![a, b, add(b, drop), add(a, drop)]);
+    walls
+        .chain([top.to_vec(), under])
+        .map(|face| signed_distance(p, &face, 0.0))
+        .fold(f64::INFINITY, f64::min)
+}
+
+pub fn prism_reach(top: &[V3], drop: V3, axis: V3) -> f64 {
+    top.iter()
+        .map(|p| dot(*p, axis))
+        .fold(f64::NEG_INFINITY, f64::max)
+        + dot(drop, axis).max(0.0)
+}
+
+pub fn prism_ray(top: &[V3], drop: V3, o: V3, d: V3) -> Option<(f64, V3)> {
+    through(prism_faces(top, drop).into_iter(), o, d)
 }
 
 #[cfg(test)]
