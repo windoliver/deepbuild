@@ -1,5 +1,11 @@
 [
   {
+    "name": "app-shadows.png",
+    "bytes": 158194,
+    "sha256": "bff9a3c4192c7e6781625453ebfb9c9b3fd34ecb4b0e1ac1baeeb79c04dc385f",
+    "commit": "93b9eb822b5efa03e617788ce1c49da1016712a4"
+  },
+  {
     "name": "app-tour.png",
     "bytes": 175219,
     "sha256": "7ec5379ff8bc2a1a19e19a4bf6bb5094bac8198cdff0431a7d82843f7a0b13c9",
@@ -22,6 +28,12 @@
     "bytes": 162193,
     "sha256": "d5e274ea09383c4fc89e65627c0eff2e29ad31c19012bc11fce917b98f27e9ca",
     "commit": "d9f749d4540d20402e35d8f08492fe8d22c07f04"
+  },
+  {
+    "name": "judged-again.png",
+    "bytes": 107333,
+    "sha256": "d848681fac55e0e188d401023e32734191fc2c71d95b45d56b234f598fac0352",
+    "commit": "0902661dc019aa506e60ce4a54fe6ee03031b094"
   },
   {
     "name": "late-stop.png",
@@ -100,6 +112,12 @@
     "bytes": 256202,
     "sha256": "3c1a010f0a41c6ecf127ab418ada4e80ba5e685cf6a24b57edb0136ba3c25443",
     "commit": "446c6da34ef6f30fd9447a1ce4a239f84f4885a1"
+  },
+  {
+    "name": "tiles-and-shadows.png",
+    "bytes": 63762,
+    "sha256": "3e9dbe7f8fbdea6987a4acc970f99c8d2df18904c01e130cce158ab5238bf6e8",
+    "commit": "5e8e1fa55b063138fd1149f6ff24960ccc4ae5aa"
   },
   {
     "name": "train-puffs.png",

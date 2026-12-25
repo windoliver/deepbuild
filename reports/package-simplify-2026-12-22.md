@@ -1,19 +1,20 @@
 # KISS and modularity audit, 2026-12-22
 
-Base: main at `658b8cd641`, with main at `fa2746682c` merged in after the work. Asked for: audit package by package,
+Base: main at `658b8cd641`, with main at `a25c0f3dad` merged in after the work. Asked for: audit package by package,
 apply KISS, hill-climb modularity and extensibility, reduce lines, remove unnecessary tests, no regression. Then, on
 December 22: close the gaps, and show it. And on December 24: draw documents that hold an animation layer.
 
-**The change stands at 36,620 lines of code fewer across 2,230 files**, this report left out. Main's programs and these
+**The change stands at 36,177 lines of code fewer across 2,254 files**, this report left out. Main's programs and these
 gave the same answers wherever both were asked, app walks, exports and the Linux sandbox included, but for the three
 edges under "What behaves differently". Every package, crate and test program builds. Of 1,065 test files and programs
 that touch the change, 966 pass, 73 fail in tests main's own record lists by name, 22 more fail on main too, and 4 need
 something this run lacks. None fails only here.
 
-**87 of main's bugs are fixed**, each named with its commit under "Fixed on the way". Thirty-nine of them came with one
-last request, on December 24: drawing documents that hold an animation layer.
+**94 of main's bugs are fixed**, each named with its commit under "Fixed on the way". Thirty-nine of them came with
+one last request, on December 24: drawing documents that hold an animation layer. The last seven showed when main's
+newest changes were checked.
 
-The comparisons and tests above were made before main's twenty-five newest pull requests came in. What was asked again
+The comparisons and tests above were made before main's twenty-nine newest pull requests came in. What was asked again
 since is under "Checked again, with all of main in it".
 
 A first session did most of this on December 21 and was cut off before it could report. Its work was moved onto today's
@@ -235,9 +236,12 @@ type, so no program offers it, and the line was never read (`7181455103`).
 
 **Repaired on main since**: `deep-gpu`'s `host` call, which refused every document since #1369, by #6287 (this change
 had a repair of its own, and main's stands); the shader list `shader_layout::closed` asks for, by #6288; the design's
-line for `deep.canvas.replicas`, which `acceptance_3016_noop` missed; `acceptance_3256_twin_shaders`, which #6287 lists
-as known and holds by two new tests; and the snapshot that `the_published_schedule_matches_its_committed_snapshot`
-compares, printed again last by #6294.
+line for `deep.canvas.replicas`, which `acceptance_3016_noop` missed; `acceptance_3256_twin_shaders`, which #6287
+lists as known and holds by two new tests; the snapshot that `the_published_schedule_matches_its_committed_snapshot`
+compares, printed again last by #6294; and two tests of forms,
+`every_structured_field_prints_forms_that_take_its_own_values` and `projection_placement_closure_898`. #6330 wrote the
+forms of `mesh.asset@1.visemes` and `projection@1.placement` in the form language, which windoliver/deepbuild#6221
+does too.
 
 **Fixed in pull requests that are open**, so left to them:
 
@@ -249,36 +253,33 @@ compares, printed again last by #6294.
 2. **`scripts/canvas-lint.mjs`**, 2 findings, the sRGB curves in `finals.rs` and `path.rs`: windoliver/deepbuild#6299
    fixes both.
 3. **`wide-target-lint`**, 3, and the other three of `cache-lint`: windoliver/deepbuild#6299.
-4. **Two tests of forms**: `every_structured_field_prints_forms_that_take_its_own_values` and
-   `projection_placement_closure_898`. The forms of `mesh.asset@1.visemes` and `projection@1.placement` aren't written
-   in the form language. windoliver/deepbuild#6221 rewrites both.
 
 **Still red, and nobody's yet:**
 
-5. `loads-lint` names `tests/acceptance/284/helpers.ts:186`, `alone-lint` the folders `5877-redraft-f` and `-g`, and
+4. `loads-lint` names `tests/acceptance/284/helpers.ts:186`, `alone-lint` the folders `5877-redraft-f` and `-g`, and
    `twins-lint` 728 planted twins that hold whole files where only the wrong lines belong. These folders are written by
    a job that doesn't see the code, and only that job changes them.
-6. `known-failures-check`: main's entry for a test of #2706 lapsed on December 24. The check asks to fix the test, or
+5. `known-failures-check`: main's entry for a test of #2706 lapsed on December 24. The check asks to fix the test, or
    to take the entry out and let the test fail. A change to that list takes your signed approval. The taste lane names
-   16 records whose maker is prose. The `field lists` lane finds one row too many, for `projection@1.placement`
-   (#6221), and entries of six registries without a description or with one that is too long. `catalogue-drift` names
-   33 words in the design and the open issues that the catalogue doesn't hold.
+   16 records whose maker is prose. The `field lists` lane finds entries of six registries without a description or
+   with one that is too long. `catalogue-drift` names 33 words in the design and the open issues that the catalogue
+   doesn't hold.
 
 **Tests**
 
-7. **39 Rust test programs** fail in the tests main's own recorded runs list. Twelve more failed in the same tests on
-   both trees, run at the same moment. Seven of them are named above: two are fixed here (`heightmap_plate`, whose call
-   main has repaired since, and `box_and_menus`), three on main, two in #6221. Of the other five:
+6. **39 Rust test programs** fail in the tests main's own recorded runs list. Twelve more failed in the same tests on
+   both trees, run at the same moment. Seven of them are named above: two are fixed here (`heightmap_plate`, whose
+   call main has repaired since, and `box_and_menus`) and five on main. Of the other five:
    - `acceptance_2662_redraft_5409_goldens` is retired, and the ledger says why.
    - The `chains` programs of #5335, #5365, #5367 and #5408 in `deep-logic` hold an instruction's time on this Mac
      against a limit recorded on another model. windoliver/deepbuild#6242 gives loads a price of their own.
 
    `busy_disk` of `deep-hook` fails now and then on a busy disk, on main too. `lists_1477` and `deep_shell_macros` are
    no failures: the first is a tool that wants a command, and the second needs a library path that only cargo sets.
-8. **`work-show-race`** of the hub: the played agent pushes before the hub has recorded which session its run started,
+7. **`work-show-race`** of the hub: the played agent pushes before the hub has recorded which session its run started,
    so the hub asks you about the push and the race waits for good. In a run on both at once the question came 23 ms too
    early on main and 26 ms here. #6275, merged since, makes the gate wait.
-9. **Hub tests that fail alike on both trees**, run at the same moment. Four causes:
+8. **Hub tests that fail alike on both trees**, run at the same moment. Four causes:
     - Since #1833 the hub holds a stop only in a repository whose checks you approved. Two tests of `loop-starters`,
       two of `codex-hub` and one of `loop-transcript` play in repositories that approve none, so their stops get an
       empty reply. Their set-up approves the checks now, as #5939 did for five others (`8505e82ea7`, `10fa3db52b`).
@@ -292,39 +293,39 @@ compares, printed again last by #6294.
 
     One test of `codex-hub` comes and goes: the hub asking Codex for its trust. It failed in four of eight repeats on
     main and six here, and a probe of its steps at the same moments succeeded 6 times in 16 on main and 9 here.
-10. **`tests/acceptance/902/ac08-kit.test.ts`** compares each row of the gear pack's answers with the time in it, so no
+9. **`tests/acceptance/902/ac08-kit.test.ts`** compares each row of the gear pack's answers with the time in it, so no
     two runs are equal. Built in two processes, all ten examples give the same meshes and differ in nothing but that
     time, with main's own pack too.
-11. **One more place reads cargo's old folder.** Since cargo 1.100 the intermediate files are no longer in
+10. **One more place reads cargo's old folder.** Since cargo 1.100 the intermediate files are no longer in
     `target/debug/deps`. `tests/acceptance/1117/seal.test.mjs` looks there, in a folder that only its own job changes.
     `bays`, which did too, is fixed here.
-12. **`tests/acceptance/2570-redraft-5/exiting.test.mjs`** holds a hub at its exit by the name of the socket it closes,
+11. **`tests/acceptance/2570-redraft-5/exiting.test.mjs`** holds a hub at its exit by the name of the socket it closes,
     `hub.sock`. Since `090d46672d` a hub listens under another name and renames it, so the hold never takes and the
     scene waits in vain. Only the job that wrote the folder changes it.
-13. **`tests/acceptance/4289/ac2-spin.test.ts`** wants the stack of a spinning program within a second and a half.
+12. **`tests/acceptance/4289/ac2-spin.test.ts`** wants the stack of a spinning program within a second and a half.
     macOS's own `sample` reads it, and on this Mac, its screen locked and its developer mode off, `sample` gave no
     answer in 98 seconds. It fails on main in the same words.
-14. **`tests/acceptance/16/roles.test.ts`** stops an installed hub on the token alone, twice. Since #1865 that asks you
+13. **`tests/acceptance/16/roles.test.ts`** stops an installed hub on the token alone, twice. Since #1865 that asks you
     first, and `16-redraft-1865` holds the corrected steps. 44 of its 46 tests pass on both trees.
-15. **`regressions` of checks-command** fails 15 of its 56 tests on both trees: they want pytest, pnpm or Go, which
+14. **`regressions` of checks-command** fails 15 of its 56 tests on both trees: they want pytest, pnpm or Go, which
     this Mac doesn't have.
-16. **`tests/acceptance/2330/lifecycle.test.mjs`** can't start: it compiles the command's own modules and doesn't know
+15. **`tests/acceptance/2330/lifecycle.test.mjs`** can't start: it compiles the command's own modules and doesn't know
     `better-sqlite3`, which they load now. A copy that knows it answers alike on both trees. The three tests of a hub
     that still answers, or never does, pass. One timing has no verdict on a busy Mac, and two expect older words.
-17. **The first test of `tests/acceptance/806/unbound.test.ts`** wants a refused `deep_show` to come back without the
+16. **The first test of `tests/acceptance/806/unbound.test.ts`** wants a refused `deep_show` to come back without the
     error flag. Since #1415 every refusal sets it, and `806-redraft-ac3` holds the corrected test, which passes here.
-18. **Three first drafts that later ones replace.** Since #2892 a web page's bundle holds the player packed.
+17. **Three first drafts that later ones replace.** Since #2892 a web page's bundle holds the player packed.
     `tests/acceptance/1490/picks.test.ts` still looks for the unpacked one, and so does the second test of
     `172/hashes.test.ts`. `172/images.test.ts` holds a time to a limit on Macs that don't include this one, which #4688
     changed. The corrected suites are `1490-redraft-2892`, `172-redraft-2892` and `172-redraft-4688`. The first two
     pass here. The third holds times to limits, and this Mac is too warm and busy for a verdict. Its first frames come
     after 0.4 to 0.6 and 0.8 to 0.9 seconds, against a limit of three. A frame of its lab takes 20.8 to 24.2 ms in a
     pass over it, against a limit of 16.7, and main's web player, timed in turn with this one, takes 22.7 to 24.1.
-19. **The three tests of `tests/acceptance/1722`** stop at the check of their own drawing: a box in the look's accent
+18. **The three tests of `tests/acceptance/1722`** stop at the check of their own drawing: a box in the look's accent
     color and a badge in its ink have to differ by more than 24 steps in 255. Since #1593 the accent of the look they
     use is graphite, six steps from the ink, on main as here. In a scratch copy whose box has another color all three
     pass, with main's program and with this one.
-20. **What the code of December 24 was asked for the first time.** Each fails on main too, in the same words or with the
+19. **What the code of December 24 was asked for the first time.** Each fails on main too, in the same words or with the
     same numbers:
     - `acceptance_34` of `deep-app` can't set up its own scene after the power cut: "the log should end at 898".
     - Two timing tests of `tests/acceptance/142`, the contrast test of `1938` (`number_unsourced`), and the test of
@@ -685,6 +686,69 @@ What this changes beyond the bugs:
   main. A test of the app holds that. One that is written hidden and turned on by the timeline later is refused too,
   where main left it out without a word.
 
+**Seven faults that checking main's newest changes brought to light**, December 25. Checking #6330's merge meant
+looking at grounds and roads in the sun, and the first four showed there. The fifth showed when the pages of #6333
+were compared, the sixth in the Rust tests, and the last when pictures were drawn while other programs made the GPU
+fault. None comes from this change.
+
+| What went wrong on main | Now | Commit |
+|---|---|---|
+| **Thin tiles on a ground vanished under a flat camera** when the ground's ID sorts before theirs. Faces that share a plane keep an order by a small push away from the camera. The push was a share of the depth, which is right where things shrink with distance. Under an orthographic camera it came to tens of centimetres. It has been so since `747b511516` (#421) | It is a distance there, the same 1/64 of a pixel, in the drawing and in the path tracer's item IDs | `6719c6d09e`, `6b3d8ec9c1` |
+| **On a page without materials a built shape cast its shadow as if it were a 1 m cube.** The one map of the sun's shadows was fitted to such cubes, so a house threw only a corner of its shadow. With materials the same happened under a flat camera | A built shape that stands up from the ground, at least a quarter as high as it is wide, counts by its true size as well. A plate, a terrain and whatever lies low count as before, so a wide ground leaves every shadow as sharp as it was | `2cf28dd775` |
+| **A dark band lay across lit ground behind whatever casts**, on a page without materials, unless the sun stood almost overhead. The one map of the sun's shadows has a far side, and ground behind it read as shadow. Behind a small scene the band is a thin line, behind a wide one it is metres wide | The shadow filter takes the far side's depth for everything behind it, so that ground is lit unless something stands before it. The map is as it was | `949c31acb8` |
+| **Ground seen from far shaded itself**, on a page without materials: a dark or dotted field in front of what casts. The filter takes the depth it is given for the one at a pixel's centre. It was the one of the pixel's first sample, up to 0.4 pixels off, which on ground seen at a slant is more than the filter's tolerance once a pixel covers some centimetres | On such a page the depth is the one at the centre, as it already was on a page with a cut | `e0464b659a` |
+| **A frame read back from a 3D page was blank** while a shot is on and its camera looks straight ahead. Reading a frame back asked first whether the camera can film a flat page. Such a camera can, so only the page's flat items were drawn. The picture `deep_show` returns was right all along | It asks first whether the page is 3D, as exports, slides and comparisons do. The code is three lines shorter for it | `9291f3b13e` |
+| **Preparing a frame of a 3D page took memory each time**, since #6333. #1562 rules that out for a page that plays, and its test has failed on main since then. Each frame gathered the layers to skin into a new list, also on pages that hold nothing | The layers are handed over as they are walked | `5c41d77b3d` |
+| **A picture with parts missing counted as good.** When any program makes the GPU fault, macOS throws away the work that other programs have in flight. #1552 made a frame notice that, but not for the groups it is drawn through (painted looks, blurs, masks): they send their work while the frame's layers are made, and the frame noted where its own work begins after that. While six such faults came within seven minutes, `film2d` and `view3d` drew a lighthouse without its roof, a boat without its shadow and strips of sea as bare paper, each with a hash, on main and here | The frame notes it before its layers are made, so it shows nothing and the next one draws whole. The record names the thread that sent a piece of work, so another view's failure stays with that view. The app draws its 3D scenes through the same view | `1b65ad355f` |
+
+Five tests in `solids_on_a_ground` of `deep-gpu-layer` hold the first four faults. Four of them fail on main's
+program: 0 pixels of the tiles show where 979 should, 1,603 pixels around a built block differ from the same box's,
+and between two posts 20 m apart, where nothing shades the ground, 10,560 pixels lie in shadow seen from near and
+3,760 seen from far. The fifth fails on my first repair of the shadow, which measured the ground as well and blurred a
+post's shadow on a ground of 200 m and more; `2cf28dd775` corrects that. My first repair of the band moved the map's edge
+instead: it helped ground at height 0 only, and it broke a test of #4429 that holds the map bit for bit. `949c31acb8`
+replaces it.
+
+A separate job compared 30 more pages with rays cast from the sun, a box over a plate at five heights under suns from
+15° to 85°. Main draws lit ground dark on 24 of them. Here none has a dark spot, and the box's shadow lies where the
+rays put it.
+
+Twelve pages made to break the rule (hills, raised floors, a long wall, a coin, a house beside a small post) differ
+from main's in 181 to 9,552 of 126,000 pixels. Each was drawn four times as large as well, and beside that picture
+this change is the closer one on all twelve: its mean error on those pixels is 0.3 to 8.2 of 255, main's 7.3 to 36.1.
+On three of them main cuts a shadow that is whole here.
+
+Of the 123 documents here with a flat camera five draw otherwise, in 7 to 1,036 pixels, and each is right now: a
+crane's back wall gets its top edge, two boxes that touch no longer show a line of ground between them, and the trees
+of two gardens stand on theirs. Of all 1,853 documents twelve draw something else than on main: these five, the three
+houses that are 3D scenes now, two staged shots that main leaves blank, and two painted pages in the sun, whose shadow
+edges move by less than a pixel. All 1,676 drawings of `deep-gpu` and 150 of roads are main's, byte for byte.
+
+Two suites hold pictures that these repairs move, and those count on one Mac only. `152/ac1-goldens` and
+`463/ac1-goldens` keep the hashes of 52 pictures of the printed and painted looks, recorded on the M6 reference Mac on
+December 21 (#6256). On any other Mac they say `INCONCLUSIVE`, so no run here can fail them. The 26 flat pictures are
+main's. The 26 of a 3D scene are not: its sun casts on a page without materials, so the depth is the one at a pixel's
+centre now. In 23 of them 263 to 20,317 of 2,073,600 pixels change, along the edges of shadows. In `dab`, `dot` and
+`flow_brush` about half a million do, because these looks place their marks by that depth, and each mark sits 0.375
+pixels further on. Main's program gives 17 of the 26 recorded hashes even on this Mac, and this change gives none. So
+both suites will fail on the M6 once this is merged, until the 26 are recorded again there. The other pictures
+recorded on another Mac stay as they are: #422's castle gives the same four frames on both programs, and the sun of
+#1870's box casts no shadow.
+
+The read-back has a test of its own, `a_frame_read_back_while_a_shot_is_on_shows_the_scene_deep_show_presents`, which
+fails on main. Two tests in `failed_groups` of `deep-gpu` hold the last fault. One fails on main: the frame with a
+failed group reads as drawn. The other fails when the frame only notes its beginning earlier, without the thread.
+#6299, which is open, changes the same lines of the shadow map and keeps the cubes alone.
+
+Three recorded judgements were made again, because one or more of their stills moved: `829` (at most 9 of 518,400
+pixels in any frame), `1977` (the crane, 1,594 of 57,600) and `1075` (the park, 2,644 of 921,600). All three have a
+flat camera, and what moved is the first fault above put right. They are recorded under the owner's delegation, with
+[main's stills beside
+these](https://github.com/windoliver/deepbuild/blob/0902661dc019aa506e60ce4a54fe6ee03031b094/docs/evidence/6311/judged-again.png?raw=true).
+The suites pass with the new records. On main the one of `1977` is the owner's own call, and `scripts/taste.mjs` says
+`PASS` for it. It takes mine for a reading that waits for the owner's word, as it does for the two others on main as
+well.
+
 ## Found and not fixed
 
 Met on the way, and left as they are:
@@ -724,9 +788,30 @@ Met on the way, and left as they are:
     shows of a tour and of a film that waits, so it needs a look of its own. And the sheet of a solid that names a
     material is refused, `ref_unresolved`, as on main: a sheet takes the page's lights out, and in their absence the
     material would be black.
+12. On a page without materials, a long low shape, a wall more than four times as long as it is high, still throws
+    only the part of its shadow that main draws. Its true size would blur the shadows of what stands beside it.
+13. **The flash check doesn't see a 3D scene**, on main alike. `film.flicker` draws a film's flat items alone, so a scene
+    whose sun goes on and off four times a second passes, and a flat page that strobes the same way fails. Drawing each
+    frame in 3D for the check, twice for every film, is work of its own.
+14. With materials under a flat camera, a shadow that falls on ground below height 0 is cut short, on main alike. The
+    scene's own filter takes everything behind the shadow map's far side for lit.
+15. **A still that `deep-show` draws outside an export doesn't notice failed GPU work**, on main alike: the pictures kept as
+    evidence, a frame read back, the pixel check, probes and measures. Exports and `deep-gpu` do. It shows by reading the
+    code and wasn't seen. After such a failure the renderer has to be made anew as well, which is work of its own. In a
+    view, too, what a failed frame uploaded (glyphs, meshes, kept textures) isn't sent again before three frames in a row
+    have failed, which is #1552's rule. And the `live` call of `deep-gpu`, which times frames for tests, still notes a
+    frame's beginning after its layers are made, as the view did.
+16. **Main's `deep-gpu` made the GPU fault itself, twice**, on December 25 at 15:13 and 15:14 UTC, while suites ran on it:
+    a shader read from address 0, then from address 128. The GPU was overloaded, and another session's program faulted in
+    the same way in those minutes. This change's program ran the same suites and has no such entry in the system's
+    reports. The cause isn't known. To provoke the fault would throw away the work of the other sessions on this Mac.
 
 ## Yours to decide
 
+- **26 recorded pictures want recording again, on the M6, after the merge**: the 3D ones of `tests/acceptance/152/goldens`
+  and `tests/acceptance/463/goldens`. As in #6256 it takes your word. Remove the 26 `*.3d.golden.json` files, then run
+  `node tests/acceptance/152/record-goldens.mjs` and the command under "The goldens" in `tests/acceptance/463/README.md`.
+  Each writes only what is missing. #6281, which is open, moves the same 26, so once is enough when both have landed.
 - **wgpu descriptors, about −2,400 lines.** Some 500 places in six GPU crates write a descriptor out in full where
   every field but two or three is the default. A shared helper would touch about 100 files at once. The session's
   permission check stopped it, so it waits for you.
@@ -757,7 +842,7 @@ Met on the way, and left as they are:
 
 ## Merging
 
-**Main moved by twenty-five pull requests** after this change's base: #6295 (road traffic), #6270 (a bot that plays
+**Main moved by twenty-nine pull requests** after this change's base: #6295 (road traffic), #6270 (a bot that plays
 from the picture), #6282 (instant replay), #6288 (stacks of slabs), #6275 (the differences a reference shows), #6289
 (a camera leaves items out of its own picture), #6287 (finals go to the GPU a tile at a time), #6324 with #6285 inside
 it (groups of steps in a material, and a final's glass, patterns and brushed metal), #6315 (a sparse volume), #6312 (a
@@ -765,8 +850,10 @@ quiet view holds no targets), #6328 (tests alone), #6294 (one record of a medium
 keep their reports), #6325 (ray-traced light without grain), #6331 (a physics world fitted to a reading), #6317 (a
 race judged on the canvas), #6334 (the audit of the interface and of how agents use DeepBuild), #6335 (a final's sky
 and ground), #6321 (a long game's frame costs one step), #6319 (a joint named twice), #6339 (a coat dims the glow
-under it), #6320 (a view turned over a moving camera), #6327 (fog covers what stands behind it) and #6332 (the story
-kit). They are merged in, the later ones in merges of their own:
+under it), #6320 (a view turned over a moving camera), #6327 (fog covers what stands behind it), #6332 (the story
+kit), #6330 (roads, and ground cut to meet them), #6338 (a view's memory is counted at the size it draws), #6340 (a
+final of a cloud is held to live's own count of its light) and #6333 (what a camera holds draws in a depth of its
+own). They are merged in, the later ones in merges of their own:
 
 | Merge | Main's files | Conflicts |
 |---|---:|---|
@@ -784,6 +871,9 @@ kit). They are merged in, the later ones in merges of their own:
 | #6335 | 30 | none |
 | #6321, #6319, #6339, #6320 | 170 | 30 in 25 |
 | #6327, #6332 | 111 | 6 in 4 |
+| #6330 | 85 | 24 in 19 |
+| #6338, #6340 | 33 | 1 in 1 |
+| #6333 | 138 | 22 in 18 |
 
 Most were both sides adding to one list or one struct. Four calls no longer fitted, which git can't see: three in
 main's new code, to a function this change had renamed or removed, and one in a file only this change has, to a
@@ -811,6 +901,16 @@ change, or #6317 and this change, had both been:
 | `play.rs`, `track.rs` of `deep-logic`; `fires.rs`, `beside.rs`, `logic.rs` of `deep-play`; `logic.rs`, `physics.rs` of `deep-show` | #6317's order of settling a race and its gates, on this change's shared readers |
 | Tests | #6334's cases, on this change's shared helpers. The stand-in forge of `work-settles` knew the address of an issue's links only without a page size. This change asks for a hundred links at a time, where GitHub sends thirty, so the stand-in takes both now, as GitHub does |
 
+**#6330 gives the road and the tree a parameter table in a file of its own.** Main writes both in its long form, where
+a default stands twice. Here they name it once, as the other tables of this change do. The road's bank is a formula,
+and main compiled it with a type that this change had folded into the core's one reader of formulas. The compiler
+named that, and nothing else.
+
+**#6333 moves the placement of items to a file of its own**, and with it a copy of the matrix that this change reads
+from the motion crate; the copy is gone again. It also writes to the item list in the middle of a scene's evaluation,
+where a closure of this change still held that list. The compiler named it, and the closure takes the list as an
+argument now.
+
 **#6321 and this change had both found the rows that stayed after a mark set's array was replaced.** Main's rule is the
 finer one: rows stay while the array and the set do. It was taken, and this change's test for it stays. Main also keeps
 a checked form in one shared place, and a mark set's column names its array and holds no rows. So a picture of this
@@ -818,37 +918,106 @@ change shares the checked form, or the document the live session holds, and copi
 what it shows. After this merge all 2,008 lines of code that main had added were looked up in the merged tree: 29 are
 written otherwise there, each for a reason, and none of the lines main had taken out is left.
 
-**Three things of main's own are put right.** #6332 changed the logic module and left the published schedule and the
+**Seven things of main's own are put right.** #6332 changed the logic module and left the published schedule and the
 canvas skill's page at the set of modules before it (`67f8175017`). Two tests of `box_and_menus` wrote into one folder
 and failed when they ran side by side (`de9964250b`). One line of #6332 calls a helper this change had simplified in a
-way the linter refuses (`6e4d8faa83`).
+way the linter refuses (`6e4d8faa83`). A road's `kind` is `street` or `path`, but the form #6330 publishes names
+`path` the type, which is any text; it names the word now (`28a5de4a2e`). And #6340 changed two shaders of the web
+player and landed without the rebuilt one, so main's own check of the player is red. This change's sets hold them
+(`3142828a68`). Two tests of `deep-show` had gone stale and fail on main as well (`7f87c386a3`).
+`a_tap_on_a_board_presents_a_picture_drawn_with_its_entry` colored a board like the entry a tap plays on it, so the
+picture could not change. `a_field_no_op_sets_is_put_back_by_a_delete_and_a_create` used a field that an operation
+sets now. Each takes another value and holds its behavior again.
 
-**The web player.** This change carries the three sets built from it. Ten of the pull requests open now carry rebuilt
-ones too: #6131, #6278, #6281, #6299, #6322, #6329, #6333, #6336, #6342 and #6346. Every two of them conflict in the
-five files that build writes. Whichever lands second runs `node scripts/player-merge.mjs`, which merges main in and
-settles those files, and then builds the player again.
+**The web player.** This change carries the three sets built from it. Twelve of the pull requests open now carry
+rebuilt ones too: #6131, #6278, #6281, #6299, #6322, #6336, #6337, #6342, #6343, #6344, #6345 and #6346. Every two of
+them conflict in the five files that build writes. Whichever lands second runs `node scripts/player-merge.mjs`, which
+merges main in and settles those files, and then builds the player again.
 
-**The 44 other pull requests open on December 25 at 04:04 UTC**, each tried against this change in memory. 12 conflict
-with main already. Of the other 32, 13 merge clean and 19 conflict, in 155 places: 21 are in ceiling lists and 28 in
-the web player's files. The most are in #6299 (31), #6278 (20) and #6333 (18), then one to fifteen each.
+**The 41 other pull requests open on December 25 at 16:06 UTC**, each tried against this change in memory. 12 conflict
+with main already. Of the other 29, 13 merge clean and 16 conflict, in 132 places: 10 are in ceiling lists and 25 in
+the web player's files. The most are in #6299 (30), #6278 (20) and #6281 (19), then one to fourteen each.
 
-So merging this one first costs those nineteen a merge of main. Its decision record is number 0155, which #6281,
-#6337, #6342, #6343 and #6346 use too. Whichever lands later takes a new number. Letting them go first costs this one
-a merge, a new web player and a test run as they land. That has been fourteen merges so far, for twenty-five pull
+So merging this one first costs those sixteen a merge of main. Its decision record is number 0155, which #6281, #6337,
+#6342, #6343 and #6346 use too. Whichever lands later takes a new number. Letting them go first costs this one a
+merge, a new web player and a test run as they land. That has been seventeen merges so far, for twenty-nine pull
 requests.
 
 The retired test files are a commit of their own, the first, because merging it is what approves their removal (#3850).
 
-**Merging approves one replaced test too** (`390b93777c`). The third criterion of #6297 says that the canvas kit draws the
-same pixels as before. Its record holds eight empty white pictures: five floor plans, a house and two doors, which main
-leaves blank and this change draws. Nobody edits such a test here. A job that saw only the issue, the design and this
-branch's tree drafted the criterion again, as `tests/acceptance/6297-redraft-ac3`: 217 documents, each at five moments.
-It passes here. On main's program it fails and names twelve: those eight, and two walls with openings, a stair and a
-room that a session refuses for a planted fault. The first draft stays as it is and runs by hand only.
+**Merging approves one replaced test too** (`390b93777c`). The third criterion of #6297 says that the canvas kit draws
+the same pixels as before. Its record holds eight empty white pictures: five floor plans, a house and two doors, which
+main leaves blank and this change draws. Nobody edits such a test here. A job that saw only the issue, the design and
+this branch's tree drafted the criterion again, as `tests/acceptance/6297-redraft-ac3`: 217 documents, each at five
+moments. It passes here. On main's program it fails and names twelve: those eight, and two walls with openings, a
+stair and a room that a session refuses for a planted fault. The first draft stays as it is and runs by hand only. Its
+record was taken again on December 25 (`72d09e74c4`), because repairs of this change draw eight of the 217 documents
+otherwise on purpose: seven with a flat camera, at the edges where two faces meet, and one painted page along its
+shadow's edge. A second job, told only what each repair is for, compared the pictures of both programs, traced each
+difference to its cause, and wrote it into the folder's README.
 
 ## Checked again, with all of main in it
 
-**With animation layers drawn, and all of main merged in, up to #6332** (`fcc6b33961`; what follows it is tests and
+**With main's four newest pull requests merged in as well** (#6330, #6338, #6340 and #6333), on December 25, up to
+`949c31acb8`. The repair on failed GPU work came after that; what was asked again for it stands at the end of the
+point on the suites:
+
+- **It answers as main does, but for what it set out to change.** Main's programs at `a25c0f3dad` and these were asked
+  the same again. Of 1,853 documents twelve draw something else, each on purpose: the three houses that are 3D scenes
+  now, two staged shots that main leaves blank, five pages with a flat camera, and two painted pages in the sun, whose
+  shadow edges move by less than a pixel. The keys of a logic game's nodes differ too, and nothing else does. 95 pages
+  with roads, 60 of them random networks of five to eleven roads over hills, give the same 549 answers: the issues,
+  the audit, the roads' and the ground's meshes, 41 rays at each, the verdicts. 244 physics worlds (3,274 answers),
+  1,676 drawings of `deep-gpu` and 150 of its drawings of roads are equal too. The exports of 124 documents are, but
+  for two with a flat camera, which show what "Fixed on the way" says.
+- **What main added and what this change adds work together.** A road, or the ground under it, that an animation layer
+  moves or reshapes is drawn and built as the page with the same clip placed plainly is, at three moments. An item
+  that a camera holds, moved by a layer, is drawn as with the plain clip and as with a channel of its own, at four
+  moments in three rooms. 49 pages with held items look as main draws them in 52 of 54 pictures. The other two are
+  blank on main when read back, because a shot is on; here they show their scene.
+- **The app's own pictures** were compared on the code of `949c31acb8`. Of 519 documents 273 are refused, the same
+  ones on both sides. Of the other 246 main leaves 99 empty, and each of them has a picture here. 122 have main's,
+  eleven differ as said, 14 stored 3D scenes hold the same content in another order of fields, and none is lost.
+- **Rust tests.** With #6333 merged in, 420 programs give 3,221 passes and 59 failures. 58 of the 59 failed before
+  that merge too. 57 of these fail on main as well or have no verdict on this Mac. Most are named under "Red on main".
+  The others: `1397_ledger` and `3799_release` fail on main with the same message, a kernel step that no row of the
+  ledger names. Two redrafts of `2656` compare pictures drawn on another chip. `1141_memory` wants a reference Mac,
+  and `acceptance_34` calls itself BLOCKED in its own setup. The 58th, `2142_dead_export`, found crates in its folder
+  that an earlier run had built with another compiler; in a clean folder it passes, as on main. The 59th is the memory
+  test of #1562, which #6333 broke; it passes since `5c41d77b3d`. The two tests of `deep-show` that had gone stale
+  pass again. The programs that the drawing repairs reach were run once more on them: 163 programs give 2,245 passes
+  and 12 failures, all of them among the 58.
+- **Acceptance suites.** Of the 116 suites main's merge reaches, 961 tests pass, 408 fail and 12 are skipped; none
+  fails only here. On the programs of `949c31acb8` 177 suites were asked once more beside main's, those with a picture
+  or a film first: 1,247 tests pass, 814 fail and 38 are skipped. 32 suites pass whole, 135 fail the same tests on
+  main's program, by name, one fails fewer and one is skipped whole. Five named a test that fails only here, each with
+  its reason: two pass when asked again on a calmer Mac (`3524`, `435`), one plants a fault that goes unseen on main
+  as well when asked alone (`508`), one is the first draft of #6297's third criterion, which its redraft replaces, and
+  `829` held a judgement that is made again. Three ran past the time limit and were asked file by file, with the same
+  result on both programs: `1381` passes 8 of 8 tests, `1637` 7 of 8 and `945` 19 of 27. The failing ones lack what
+  this Mac hasn't got (a reference Mac at rest, Docker, a checkout with history, a recorded call on exactly these
+  pictures), want a planted build, or are red on main. A comparison by test name misses a picture that moved where the
+  test has no verdict on this Mac, so the pictures were compared too. All 243 suites that keep a judgement of pictures
+  were asked, 187 of them by their picture test alone: 72 pass, 115 fail on both. The hashes they print are main's,
+  but for the 26 pictures and the three judgements under "Fixed on the way", and for views of the app that show the
+  time. The last repair, on failed GPU work, came after that round. With it 52 frames of 27 calls are the same, byte
+  for byte, the three judged suites pass, and so do the suites on failed GPU work with their own planted programs: 13
+  of 13 tests in three files of #1552 and 4 of 4 of #5607. `deep-gpu` passes its 121 tests, and four crates beside it
+  their 413.
+- **The web player is built from this code** (`3142828a68`), all three sets, and main's check of its shaders passes
+  again. In Chrome each set was put beside main's own on all 523 documents. The small and the middle set draw every
+  one exactly as main's. The full one draws 507 exactly, and the other 16 are those this change means to draw
+  otherwise: a sheet that a program lowers, two machine figures, three houses, two gardens, a crane, a park and six
+  painted pages in the sun. The sets load in the same time and are 0.2 to 0.9% larger, packed: 2,970,242, 6,141,763
+  and 9,788,342 bytes against 2,943,477, 6,129,675 and 9,753,623.
+- **Clippy finds nothing** in the whole workspace. Of the 49 light checks 42 pass, and the 7 that don't say what they
+  say on main: `alone-lint`, `cache-lint`, `known-failures-check`, `loads-lint`, `taste`, `wait-ratchet` and
+  `wide-target-lint`. Two more build first: `canvas-lint` names the three places it names on main, and `kit-ledger`
+  the row of the `geo` module, which is stale on main too (#6243, and #6265 repairs it).
+- **Outside the repository's slots**, as the owner allowed: 44 builds, one after the other, 5 hours and 50 minutes in
+  all, between 08:37 and 16:16 UTC on December 25. The tests ran beside them, everything at low priority.
+
+**Before that, with animation layers drawn and main up to #6332 merged in** (`fcc6b33961`; what follows it is tests and
 texts), on December 24:
 
 - **It answers as main does, but for what it set out to change.** Main's programs at `fa2746682c` and these were asked
@@ -964,11 +1133,11 @@ texts), on December 24:
   frame time and #6284's comparison with its own base commit, which 1,676 drawings compared with main stand in for. Of
   #1490 three of four tests pass and of #172 five of seven; later drafts replace the other three, and of the tests in
   those drafts the three without a time limit pass. #1722 stops at the check of its own drawing, on main too ("Red on
-  main", 18 and 19). The suites ran before the last of those four commits, some before all four. None of the four
+  main", 17 and 18). The suites ran before the last of those four commits, some before all four. None of the four
   changes an answer. The replay that #6280 names passes on the very last code, with the Mac at load 420.
 - The lint lane has 57 commands. On the last code 47 pass, and nine give the findings under "Red on main" and no other.
-  The last, `vendor-rebase check`, was not run to its end: it reads `vendor/`, where this change touches nothing. The
-  lock file is up to date.
+  The last, `vendor-rebase check`, was not run to its end. This change touches one file in `vendor/`, `wgpu-hal`'s
+  record of failed buffers, and on that crate alone the check finds nothing. The lock file is up to date.
 
 ## Not read, not run
 
@@ -997,6 +1166,8 @@ texts), on December 24:
 - **The windowed programs of `deep-shell`, `deep-live` and `deep-app`.** They open real windows on the owner's screen.
   The app was driven without a window instead.
 - **PowerPoint decks** were compared up to `blocked`, because this Mac has no LibreOffice.
+- **`tests/acceptance/1552/over-limit.test.ts`** makes the GPU fault on purpose. That would throw away the work of the
+  other sessions on this Mac. The suite's three other files pass.
 - **Benchmarks on a release build**, against their own budgets. In their place the programs themselves were built as a
   release builds them and compared ("Checked"): the same answers for the same work. That comparison found one fault of
   this change: `deep-show` had grown by 4.2 MB. The packs' table was a `const`, which the compiler copies into each
