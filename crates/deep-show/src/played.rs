@@ -150,6 +150,23 @@ fn load_columns(
     if form.get("variants").is_none() && !writes && !skins && !binds_toggles(form) {
         return;
     }
+    let shown = written_at(form, [writes, skins], t, columns, drawn);
+    load_changed(sched, session, shown.as_ref(), lent);
+}
+
+pub(crate) fn frame_form(form: &Value, t: i64) -> Cow<'_, Value> {
+    let writes = deep_canvas_physics::written::writes(form);
+    let skins = !deep_canvas_scene3d::logic_mesh::skins(form).is_empty();
+    written_at(form, [writes, skins], t, t, None)
+}
+
+fn written_at<'f>(
+    form: &'f Value,
+    [writes, skins]: [bool; 2],
+    t: i64,
+    columns: i64,
+    drawn: Option<&mut deep_canvas_physics::plot::Drawn>,
+) -> Cow<'f, Value> {
     let mut shown = at(form, t);
     if writes {
         deep_canvas_physics::written::write(shown.to_mut(), columns, drawn);
@@ -157,7 +174,7 @@ fn load_columns(
     if skins {
         deep_canvas_scene3d::logic_mesh::write_skins(shown.to_mut(), None, t);
     }
-    load_changed(sched, session, shown.as_ref(), lent);
+    shown
 }
 
 fn load_changed(

@@ -390,3 +390,33 @@ fn a_window_that_runs_past_the_last_flick_is_blocked() {
     let why = all[1]["why"].as_str().expect("why");
     assert!(why.contains("past the last flick"), "{why}");
 }
+
+fn traced(root: &PathBuf, document: Value, of: &str, window: u64) -> (Value, Vec<Value>) {
+    let mut read = frame_cost(None);
+    read["of"] = json!({"t": of});
+    read["window"] = json!(window);
+    read["trace"] = json!(true);
+    let all = replies(root, &[document], vec![read]);
+    let (shown, reply) = (&all[0], &all[1]);
+    assert_eq!(shown["outcome"], "presented", "{shown}");
+    assert_eq!(reply["status"], "MEASURED", "{reply}");
+    let sha = reply["trace"].as_str().expect("a trace hash");
+    let trace: Value = serde_json::from_slice(
+        &std::fs::read(root.join(&sha[..2]).join(&sha[2..])).expect("the trace in the store"),
+    )
+    .expect("trace JSON");
+    std::fs::remove_dir_all(root).ok();
+    let events = trace["traceEvents"].as_array().expect("events").iter();
+    let steps = events.filter(|e| e["cat"] == "step").cloned().collect();
+    (reply.clone(), steps)
+}
+
+#[test]
+fn a_logic_item_at_twice_the_frame_rate_runs_two_steps_in_the_first_frame_too() {
+    let root =
+        std::env::temp_dir().join(format!("deep-show-frame-cost-rate-{}", std::process::id()));
+    let mut quick = game(&root, false);
+    quick["items"]["tick"]["params"]["step_rate"] = json!(120);
+    let (_, steps) = traced(&root, quick, "1s", 30);
+    assert_eq!(steps.len(), 60, "two steps in each of 30 frames");
+}
