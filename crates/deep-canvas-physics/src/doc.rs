@@ -3,7 +3,7 @@
 //! Joint, Force). A field the reader doesn't know, a value out of its range or a reference to
 //! nothing is refused at its path; nothing is dropped silently (invariant 2).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use deep_canvas::document::{elements_in, entries_in};
 use serde_json::{Map, Value};
@@ -165,12 +165,7 @@ pub enum ForceKind {
     /// #1931: a closed law (`doc/laws.rs`).
     Law(Law),
     Buoyancy(Buoyancy),
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum Region {
-    Box { center: [f64; 3], half: [f64; 3] },
-    Sphere { center: [f64; 3], radius: f64 },
+    Wing(Wing),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -209,7 +204,7 @@ pub struct World {
     pub groups: Vec<String>,
     pub shapes: BTreeMap<String, Shape>,
     pub edges: BTreeMap<String, EdgeRule>,
-    pub sourced: std::collections::BTreeSet<String>,
+    pub sourced: BTreeSet<String>,
     /// #2098: a 2D world's shapes, which hold its bodies' in `shapes`' place.
     pub flat: BTreeMap<String, Flat>,
     pub bodies: BTreeMap<String, Body>,
@@ -248,10 +243,12 @@ mod materials;
 mod mesh;
 mod pairs;
 mod reads;
+mod region;
 mod soft;
 mod solver;
 mod vehicle;
 mod wind;
+mod wing;
 pub use buoyancy::{floats, Buoyancy};
 pub use centre::bounds;
 pub(crate) use centre::{apply, matrix, mul};
@@ -266,6 +263,7 @@ pub use line::Line;
 pub use pairs::{row_naming, Pair};
 pub use reads::{probe_pose, probe_shape, Output, Read, Skin, Solve, READS};
 pub use reads::{Formula, Reduce, Sampled};
+pub use region::Region;
 pub use soft::{sides, Pin, Soft, SoftShape, Stiffness, Tear, OPEN_MESH};
 pub use solver::{most_contact_hz, Sleep, Solver};
 pub use vehicle::{
@@ -273,6 +271,7 @@ pub use vehicle::{
     MOST_WHEELS,
 };
 pub use wind::{Gust, Velocity, Wind};
+pub use wing::{Wing, FIELDS as WING_FIELDS};
 
 /// The world document's own fields; `kind` names it.
 const WORLD_KEYS: &[&str] = &[
@@ -340,6 +339,8 @@ struct Reader {
     seed: u64,
     flats: BTreeMap<String, Flat>,
     planted: crate::Planted,
+    winds: BTreeSet<String>,
+    wings: BTreeSet<String>,
 }
 
 fn join(path: &str, key: &str) -> String {
@@ -635,6 +636,7 @@ impl Reader {
             .get("soft")
             .and_then(Value::as_object)
             .map_or(Vec::new(), |o| o.keys().collect());
+        self.winds = wing::winds(m);
         for (id, v) in self.map(m, "forces") {
             let known = (&bodies, &soft_ids[..]);
             if let Some(f) = self.force(v, &format!("forces/{id}"), known, &groups) {
@@ -646,6 +648,10 @@ impl Reader {
         let soft = self.softs(m, &bodies, &materials, &groups);
         let breakables = self.breakables(m, &materials, &groups);
         let contact_pairs = self.pairs(m, &materials, &soft);
+        let wings = forces
+            .iter()
+            .filter(|(_, f)| matches!(f.kind, ForceKind::Wing(_)));
+        self.wings = wings.map(|(id, _)| id.clone()).collect();
         let mut outputs = BTreeMap::new();
         for (id, v) in self.map(m, "outputs") {
             if let Some(o) = self.output(v, &format!("outputs/{id}"), &bodies, &joints, &soft) {
@@ -1405,30 +1411,13 @@ impl Reader {
                 self.law(name, fields, &kp)
             }
             "buoyancy" => self.buoyancy(fields, &kp),
+            "wing" => self.wing(fields, &kp),
             _ => {
-                self.refuse("out_of_range", kp, k, "a force's kind must be uniform, drag, wind, spring_to_point, buoyancy, inverse_square, magnetic, lennard_jones or spin_lift".into());
+                self.refuse("out_of_range", kp, k, "a force's kind must be uniform, drag, wind, spring_to_point, buoyancy, inverse_square, magnetic, lennard_jones, spin_lift or wing".into());
                 return None;
             }
         };
-        let region = f.get("region").and_then(|r| {
-            let rp = join(p, "region");
-            let m = &self.obj(r, &rp, &["box", "sphere"]);
-            if let Some(b) = m.get("box") {
-                let bm = &self.obj(b, &join(&rp, "box"), &["center", "half"]);
-                Some(Region::Box {
-                    center: self.vec3(bm, "center", &join(&rp, "box"), [0.0; 3]),
-                    half: self.vec3(bm, "half", &join(&rp, "box"), [0.5; 3]),
-                })
-            } else if let Some(s) = m.get("sphere") {
-                let sm = &self.obj(s, &join(&rp, "sphere"), &["center", "radius"]);
-                Some(Region::Sphere {
-                    center: self.vec3(sm, "center", &join(&rp, "sphere"), [0.0; 3]),
-                    radius: self.num(sm, "radius", &join(&rp, "sphere"), 0.5, 0.0, f64::MAX),
-                })
-            } else {
-                None
-            }
-        });
+        let region = self.region(f, p);
         let (strength, set_by) = self.strength(f, p);
         let mut applies_to = Vec::new();
         for (i, t) in elements_in(f.get("applies_to")).enumerate() {
@@ -1454,6 +1443,9 @@ impl Reader {
             }
         }
         applies_to.sort();
+        if let ForceKind::Wing(_) = kind {
+            self.lifted(p, &applies_to, bodies);
+        }
         Some(Force {
             kind,
             region,

@@ -1188,6 +1188,7 @@ impl Backend for Rapier {
             step: self.step,
             bodies,
             soft: self.soft.read(&self.world),
+            wings: self.wing_states(),
         }
     }
 

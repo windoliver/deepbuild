@@ -10,7 +10,8 @@
 //! now are. Two stop at each other, each keeping its own offset, and neither moves the other.
 
 use deep_canvas_physics::backend::{
-    Canonical, CharacterState, ShapeRef, Targets, CHARACTER_FIELDS, PLATFORM_FIELDS, SEATED_FIELDS,
+    Canonical, CharacterState, ShapeRef, Targets, CHARACTER_FIELDS, LIFTED_FIELDS, PLATFORM_FIELDS,
+    SEATED_FIELDS,
 };
 use deep_canvas_physics::doc::{BodyKind, Character, OnLeave, World};
 use deep_canvas_physics::occurrence::{code, Payload, Raw};
@@ -94,6 +95,7 @@ impl Walker {
         self.state.vertical = 0.0;
         self.state.stands_on = None;
         self.state.carried = [0.0; 3];
+        self.state.lift = 0.0;
         self.set = None;
         self.drift = Vector::ZERO;
         ended
@@ -283,6 +285,10 @@ impl Rapier {
                 wk.set = None;
                 wk.placed = true;
                 wk.swept = None;
+            }
+            "lift" if wk.state.seated.is_none() => {
+                let accel = d.get("accel").and_then(Value::as_f64).unwrap_or(0.0);
+                wk.state.lift = accel.clamp(0.0, wk.conf.lift_max.unwrap_or(0.0)) as f32;
             }
             "crouch" => wk.crouch = d.get("on").and_then(Value::as_bool).unwrap_or(true),
             "board" => wk.boarding = d.get("body").and_then(Value::as_str).map(String::from),
@@ -791,6 +797,13 @@ impl Rapier {
         let wk = &self.walkers[i];
         let mut vertical = match wk.set {
             Some(v) => v,
+            None if wk.state.lift > 0.0 => {
+                let up = (wk.state.lift - self.fall * wk.gravity_scale) * dt;
+                match wk.state.grounded {
+                    true => up.max(0.0),
+                    false => wk.state.vertical + up,
+                }
+            }
             None if wk.state.grounded => 0.0,
             None => wk.state.vertical - self.fall * wk.gravity_scale * dt,
         };
@@ -824,7 +837,8 @@ impl Rapier {
         let walkable = wk.conf.walkable() as f32;
         let snap =
             (wk.conf.snap > 0.0 && self.twin != Twin::IgnoresSnap).then_some(wk.conf.snap as f32);
-        let (mut moved, mut met) = if self.twin == Twin::PlainKinematic {
+        let through_walls = self.twin == Twin::FlyThroughWalls && wk.state.lift > 0.0;
+        let (mut moved, mut met) = if self.twin == Twin::PlainKinematic || through_walls {
             (desired, Vec::new())
         } else if let Some(n) = alone {
             (desired - n * desired.dot(n), Vec::new())
@@ -995,7 +1009,13 @@ impl Rapier {
                     values: vec![place(b) as f32],
                     names: &SEATED_FIELDS,
                 });
-                std::iter::once(own).chain(platform).chain(seated)
+                let lifted = (s.lift != 0.0).then(|| Canonical {
+                    id: format!("{}#lift", s.id),
+                    values: vec![s.lift],
+                    names: &LIFTED_FIELDS,
+                });
+                let held = platform.into_iter().chain(seated).chain(lifted);
+                std::iter::once(own).chain(held)
             })
             .collect()
     }
@@ -1035,6 +1055,9 @@ impl Rapier {
                 if let (Some(on), false) = (&s.seated, self.twin == Twin::CheckpointWithoutSeated) {
                     v["seated"] = json!(on);
                 }
+                if s.lift != 0.0 {
+                    v["lift"] = json!(s.lift.to_bits());
+                }
                 v
             })
             .collect();
@@ -1066,6 +1089,7 @@ impl Rapier {
                 s.wants[k] = bits(x);
             }
             s.vertical = bits(&v["vertical"]);
+            s.lift = bits(&v["lift"]);
             s.stands_on = v["stands_on"].as_str().map(String::from);
             s.seated = v["seated"].as_str().map(String::from);
             s.carried = [0.0; 3];

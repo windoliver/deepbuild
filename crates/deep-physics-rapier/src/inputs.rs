@@ -175,7 +175,8 @@ impl Rapier {
                 let Some((_, f)) = force else {
                     return Err(no_target(i, "force"));
                 };
-                f.strength = num(d, "value");
+                let field = d.get("path").and_then(Value::as_str);
+                f.set(field.unwrap_or("strength"), num(d, "value"));
                 continue;
             }
             let Some(h) = self.handle_of(&i.target) else {
@@ -416,7 +417,12 @@ impl Rapier {
     /// the bytes it always did.
     pub(crate) fn strength_bytes(&self) -> Vec<u8> {
         let set = self.forces.iter().filter(|(_, f)| f.set_by.is_some());
-        let bits: BTreeMap<&String, u64> = set.map(|(id, f)| (id, f.strength.to_bits())).collect();
+        let set = set.map(|(id, f)| (id.clone(), f.strength.to_bits()));
+        let turned = self.forces.iter().filter_map(|(id, f)| {
+            let w = f.wing().filter(|w| w.deflect_by.is_some())?;
+            Some((format!("{id}/deflect"), w.deflect.to_bits()))
+        });
+        let bits: BTreeMap<String, u64> = set.chain(turned).collect();
         if bits.is_empty() {
             return Vec::new();
         }
@@ -433,6 +439,9 @@ impl Rapier {
         for (id, f) in &mut self.forces {
             if let Some(b) = bits.get(id.as_str()) {
                 f.strength = f64::from_bits(*b);
+            }
+            if let Some(b) = bits.get(&format!("{id}/deflect")) {
+                f.set("deflect", f64::from_bits(*b));
             }
         }
         rest

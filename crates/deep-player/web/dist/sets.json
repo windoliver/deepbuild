@@ -37,7 +37,7 @@
         "sandbox",
         "text"
       ],
-      "module_set_digest": "49c67242d1033fce84d254d14693fb31eb955db7726eeb375cbe0170fba08dce",
+      "module_set_digest": "dcb894e7de0b2e9b75dcd18db960688c4e78056944a70fd7c006c045212f8afe",
       "wasm": {
         "path": "crates/deep-player/web/dist/game2d/player_bg.wasm",
         "sha256": "9f2b0cf63d6226dbf0594a23e88beb83ccc51e64c7f67d2df58d83b359755ca3",

@@ -11,7 +11,7 @@ use deep_canvas::ops;
 use crate::backend::rotate;
 use crate::doc::{Body, BodyKind, Force, ForceKind, Refusal, Shape, Wind, World};
 
-type V3 = [f64; 3];
+pub(crate) type V3 = [f64; 3];
 
 /// The noise a gust reads: the closed function list's, or a planted one.
 pub type Noise = fn(&[f64], u32) -> f64;

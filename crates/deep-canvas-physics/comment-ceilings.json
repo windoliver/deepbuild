@@ -10,7 +10,7 @@
   "crates/deep-canvas-physics/src/doc/data.rs": 17,
   "crates/deep-canvas-physics/src/doc/dims.rs": 28,
   "crates/deep-canvas-physics/src/doc/heightfield.rs": 4,
-  "crates/deep-canvas-physics/src/doc/inputs.rs": 55,
+  "crates/deep-canvas-physics/src/doc/inputs.rs": 53,
   "crates/deep-canvas-physics/src/doc/laws.rs": 17,
   "crates/deep-canvas-physics/src/doc/reads.rs": 75,
   "crates/deep-canvas-physics/src/doc/shape.rs": 9,
@@ -43,7 +43,7 @@
   "crates/deep-canvas-physics/src/small.rs": 19,
   "crates/deep-canvas-physics/src/through.rs": 87,
   "crates/deep-canvas-physics/src/through/solid.rs": 58,
-  "crates/deep-canvas-physics/src/track.rs": 34,
+  "crates/deep-canvas-physics/src/track.rs": 32,
   "crates/deep-canvas-physics/src/wind.rs": 30,
   "crates/deep-canvas-physics/src/written.rs": 41
 }

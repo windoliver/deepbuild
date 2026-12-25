@@ -201,6 +201,8 @@ pub fn piece_of(form: &Value) -> Option<Value> {
 /// worlds and records each one's values on the track.
 pub const VEHICLE_READS: [&str; 5] = ["pos", "yaw", "speed", "engine_speed", "gear"];
 
+pub const WING_READS: [&str; 3] = ["lift", "drag", "alpha"];
+
 pub fn world_reads(form: &Value) -> Vec<String> {
     deep_canvas::document::entries_in(form.get("worlds"))
         .flat_map(|(w, doc)| {
@@ -210,9 +212,12 @@ pub fn world_reads(form: &Value) -> Vec<String> {
                 let kind = doc.pointer(&format!("/bodies/{from}/kind"));
                 let vehicle = kind == Some(&json!("vehicle"));
                 let character = kind == Some(&json!("character"));
+                let force = doc.pointer(&format!("/forces/{from}/kind"));
+                let wing = force.is_some_and(|k| k == "wing" || k.get("wing").is_some());
                 (matches!(read, "grounded" | "sliding" | "crouched" | "seated")
                     || (vehicle && VEHICLE_READS.contains(&read))
-                    || (character && matches!(read, "pos" | "yaw")))
+                    || (character && matches!(read, "pos" | "yaw"))
+                    || (wing && WING_READS.contains(&read)))
                 .then(|| format!("{w}.{from}.{read}"))
             })
         })

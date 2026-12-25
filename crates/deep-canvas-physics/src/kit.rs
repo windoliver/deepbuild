@@ -41,6 +41,7 @@ mod tilted;
 mod turns;
 mod vehicles;
 pub mod walks;
+mod wings;
 
 pub use fixtures::{all, test_capped};
 pub use vehicles::car_world;

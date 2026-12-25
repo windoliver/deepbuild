@@ -4,7 +4,7 @@
 
 use serde_json::{Map, Value};
 
-use super::{join, BodyKind, Reader, Shape, ShapeUse};
+use super::{join, Body, BodyKind, Reader, Shape, ShapeUse};
 use std::collections::BTreeMap;
 
 /// What a character body is, besides a body: the controller's limits and its jump.
@@ -30,6 +30,7 @@ pub struct Character {
     pub on_leave: OnLeave,
     pub board: Board,
     pub document_rate: bool,
+    pub lift_max: Option<f64>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -84,7 +85,7 @@ impl Character {
 }
 
 /// The fields of `character` and their defaults, as `deep_kinds` lists them.
-pub const FIELDS: [(&str, &str); 14] = [
+pub const FIELDS: [(&str, &str); 15] = [
     ("slope_limit", "deg = 45"),
     ("step.height", "m = 0.3"),
     ("step.width", "m = the capsule's radius"),
@@ -105,7 +106,18 @@ pub const FIELDS: [(&str, &str); 14] = [
     ("board.reach", "m = 1.5"),
     ("board.leave_below", "m/s = 0.5"),
     ("rate", "world | document = world"),
+    (
+        "fly.lift_max",
+        "m/s² = 20 (optional): the most its lift input holds",
+    ),
 ];
+
+impl Body {
+    pub fn flies(&self) -> bool {
+        let own = self.character.as_ref();
+        own.is_some_and(|c| c.lift_max.is_some())
+    }
+}
 
 impl Reader {
     /// Body `p`'s `character` when its kind is character: one capsule, no follow, and the
@@ -176,6 +188,7 @@ impl Reader {
                 "platform",
                 "board",
                 "rate",
+                "fly",
             ],
         );
         let (sp, step) = &self.part(c, "step", &cp, &["height", "width"]);
@@ -194,6 +207,11 @@ impl Reader {
             _ => OnLeave::AddVelocity,
         };
         let board = self.board(c, &cp);
+        let fp = join(&cp, "fly");
+        let lift_max = c.get("fly").map(|v| {
+            let fly = &self.obj(v, &fp, &["lift_max"]);
+            self.num(fly, "lift_max", &fp, 20.0, 0.0, f64::MAX)
+        });
         let document_rate =
             self.word(c, "rate", &cp, "world", &["world", "document"]) == "document";
         let (radius, half_height) = capsule?;
@@ -232,6 +250,7 @@ impl Reader {
             on_leave,
             board,
             document_rate,
+            lift_max,
         })
     }
 

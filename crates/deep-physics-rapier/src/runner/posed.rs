@@ -100,6 +100,9 @@ impl Run {
         if !t.vehicles.is_empty() {
             reply["vehicles"] = Value::Object(t.vehicles);
         }
+        if !t.wings.is_empty() {
+            reply["wings"] = Value::Object(t.wings);
+        }
         if let Some(s) = scene.as_ref().filter(|s| !s.frames.is_empty()) {
             reply["frames"] = Value::Object(s.frames.clone());
         }

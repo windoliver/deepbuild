@@ -14,7 +14,7 @@ use super::{data, join, Body, BodyKind, Force, Reader, Refusal};
 /// `move {velocity}`, `jump {height}`, `launch {vertical}`, `place {pose}` and `crouch {on}`;
 /// #251 a vehicle body's, `place` too; #2371 `set`, `activate` and `blast`, and a poke's
 /// `address`, `radius` and `falloff`; #5987 `thrust`.
-const KINDS: [(&str, &[(&str, Field)]); 22] = [
+const KINDS: [(&str, &[(&str, Field)]); 23] = [
     (
         "grab",
         &[
@@ -94,6 +94,7 @@ const KINDS: [(&str, &[(&str, Field)]); 22] = [
             ("torque", Field::Fired([0.0; 3])),
         ],
     ),
+    ("lift", &[("accel", Field::Num(0.0, 0.0))]),
     ("start", &[]),
     ("board", &[("body", Field::Body)]),
     ("leave", &[]),
@@ -133,8 +134,6 @@ enum Field {
     From,
     /// #182, #251: where a place puts its body, a pose `{pos, rot}`.
     Pose,
-    /// #2371: what a set sets, the word `strength`: a force's, the one field the design marks
-    /// settable.
     Path,
     /// #2371: where a poke lands in place of its point, a body's anchor written `ID#anchor`.
     Address,
@@ -252,6 +251,9 @@ fn unfit(kind: &str, id: &str, n: &str, b: &Body) -> Option<String> {
         ("throttle" | "shift", Some(v)) if v.engine.is_none() => {
             format!("{kind} turns a vehicle body's engine, and {n} has none")
         }
+        ("lift", _) if !b.flies() => {
+            format!("{id} is a lift, which holds up a character body with fly, and {n} has no fly")
+        }
         ("thrust", _) if b.kind != BodyKind::Dynamic || character => {
             let is = match b.kind {
                 BodyKind::Static => "static",
@@ -332,7 +334,7 @@ fn field(kind: &str, key: &str, v: &Value, path: &str) -> Result<Value, Box<Refu
             _ => false,
         },
         Field::Pose => pose(v),
-        Field::Path => v == "strength",
+        Field::Path => v == "strength" || v == "deflect",
         Field::Address => v.as_str().and_then(anchor_of).is_some(),
         Field::Ray => v.get("origin").is_some_and(three) && v.get("dir").is_some_and(three),
         Field::Line => v.as_f64().is_some_and(|x| x > 0.0 && x.is_finite()),
@@ -350,7 +352,7 @@ fn field(kind: &str, key: &str, v: &Value, path: &str) -> Result<Value, Box<Refu
                 "a position [x, y, z], a pose {pos, rot}, pose or a body's anchor ID#anchor".into()
             }
             Field::Pose => "a pose {pos, rot}".into(),
-            Field::Path => "strength, the field of a force a set sets".into(),
+            Field::Path => "strength or a wing's deflect, the fields of a force a set sets".into(),
             Field::Address => "a body's anchor, written ID#anchor".into(),
             Field::Ray => "a ray {origin, dir}, three numbers each".into(),
             Field::Line => "a number above 0".into(),
@@ -546,18 +548,18 @@ impl Reader {
                 );
             }
             let mut targets = Vec::new();
+            let set = defaults.get("path").and_then(Value::as_str);
+            let set = set.unwrap_or_default();
             for (i, t) in elements_in(o.get("targets")).enumerate() {
                 let at = format!("{p}/targets/{i}");
                 let named = t.as_str().filter(|n| match kind {
-                    "set" => forces
-                        .get(*n)
-                        .is_some_and(|f| f.set_by.as_ref() == Some(id)),
+                    "set" => forces.get(*n).is_some_and(|f| f.set_from(set) == Some(id)),
                     "start" => bodies.keys().any(|b| b.starts_with(&format!("{n}#"))),
                     _ => bodies.contains_key(*n),
                 });
                 let Some(n) = named else {
                     let what = match kind {
-                        "set" => format!("{t} names no force of this world whose strength is {id}"),
+                        "set" => format!("{t} names no force of this world whose {set} is {id}"),
                         "start" => format!("{t} names no ragdoll of this world"),
                         _ => format!("{t} names no body of this world"),
                     };
@@ -606,21 +608,25 @@ impl Reader {
         inputs: &BTreeMap<String, Input>,
     ) {
         for (id, f) in forces.iter_mut() {
-            let Some(name) = &f.set_by else { continue };
-            let by = inputs
-                .get(name)
-                .filter(|i| i.kind == "set" && i.targets.contains(id));
-            match by.and_then(|i| i.defaults.get("value")?.as_f64()) {
-                Some(value) => f.strength = value,
-                None => {
+            for field in ["strength", "deflect"] {
+                let Some(name) = f.set_from(field).cloned() else {
+                    continue;
+                };
+                let by = inputs
+                    .get(&name)
+                    .filter(|i| i.kind == "set" && i.targets.contains(id));
+                let Some(value) = by.and_then(|i| i.defaults.get("value")?.as_f64()) else {
                     let what = format!("{name} is not a set input of this world that targets {id}");
-                    self.refuse(
-                        "ref_unresolved",
-                        format!("forces/{id}/strength"),
-                        &json!(name),
-                        what,
-                    );
+                    let at = format!("forces/{id}/{field}");
+                    self.refuse("ref_unresolved", at, &json!(name), what);
+                    continue;
+                };
+                if let Some(most) = f.past_deflect_max(field, value) {
+                    let at = format!("inputs/{name}/value");
+                    let what = format!("{at} is {value}°, and wing {id} deflects at most its deflect_max, {most}° either way");
+                    self.refuse("out_of_range", at, &json!(value), what);
                 }
+                f.set(field, value);
             }
         }
     }

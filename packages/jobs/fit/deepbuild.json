@@ -1,7 +1,7 @@
 {
   "id": "deepbuild/fit",
   "version": "1.0.0",
-  "digest": "d1:5125d8555a96205505292cf90647fdd22979c977cbd289b25d1750b1715f4a83",
+  "digest": "d1:c6df573482ad560c65f8042cdb1f04915d5009950bf90e564ace9bafc5af4d1f",
   "checks": [
     "fit.patch"
   ],

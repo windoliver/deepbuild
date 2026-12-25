@@ -1,5 +1,6 @@
 use crate::runner::contact::Small;
 use crate::{breakable, planted};
+use deep_canvas_physics::wing;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Twin {
@@ -101,6 +102,8 @@ pub enum Twin {
     SlopeByInertia,
     Kit(planted::Kit),
     Breaks(breakable::Plant),
+    Wing(wing::Planted),
+    FlyThroughWalls,
 }
 
 impl Twin {
@@ -178,6 +181,11 @@ impl Twin {
             "spin_lift_pushes_along_v" => Twin::SpinAlongV,
             "check_admits_force_substeps" => Twin::SubstepsAdmitted,
             "slip_read_from_end_state" => Twin::SlipFromEndState,
+            "flight_skips_controller" => Twin::FlyThroughWalls,
+            "wing_rises_past_stall" => Twin::Wing(wing::Planted::KeepsRising),
+            "wing_drag_zero_only" => Twin::Wing(wing::Planted::DragWithoutLift),
+            "wing_ignores_deflect" => Twin::Wing(wing::Planted::IgnoresDeflect),
+            "wing_ignores_body_velocity" => Twin::Wing(wing::Planted::IgnoresBodyVelocity),
             _ => return None,
         })
     }
