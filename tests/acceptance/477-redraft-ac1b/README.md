@@ -5,8 +5,8 @@ Written blind, before any implementation was seen, from issue #477 (its first cr
 sections) and base commit `590cd351f8`. No other branch, worktree or pull request was read. The implementer never edits
 these files; a dispute goes to this job's blind redraft (AGENTS.md, Proof).
 
-Three names were handed to this job as fixed by the issue's landed suite, and are used as given: the pass
-`scene3d.rays_build`, the planted program `ray_rebuild_untimed` and the record `docs/evidence/477/envelope.json`.
+These names were handed to this job as contract facts, and are used as given: the pass `scene3d.rays_build`, the planted
+program `ray_rebuild_untimed`, the record `docs/evidence/477/envelope.json` and the frame log's `gpu_ms` and `passes`.
 
 ## Run them
 
@@ -41,8 +41,8 @@ the envelope's own five-run verdict. Tests assert the status is PASS, so INCONCL
 
 1. **The envelope's frame log.** With `report: ["frames"]`, each row of the reply's `frames` keeps the base's fields and
    gains `"gpu_ms": number | null` (the frame's GPU reading, null when its timestamps are invalid) and `"passes":
-   [{"item": id | null, "name": string, "from_ms": number, "to_ms": number}]`, each pass's interval on the frame's own
-   GPU clock. `gpu_ms` is the time the union of those intervals covers.
+   [{"name": string, "begin_ms": number, "end_ms": number}]`, every interval on one clock. `gpu_ms` is the time the
+   union of those intervals covers. The field names are given; that an invalid reading is null is this job's reading.
 2. **Pass names in the envelope.** The scene row's `frame_time.passes` names the passes inside the 3D scene as
    `view3d`'s `passes_ms` does at the base: `scene3d.rays` (shadows and ambient occlusion), `scene3d.ray_light`
    (reflections and bounce light), `scene3d.volumes`, `scene3d.labels`, beside today's `preskin`, `scene3d.strands`,

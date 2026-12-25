@@ -56,7 +56,7 @@ export function missingPasses(row: JsonObject): string[] {
 interface Interval { name: string; from: number; to: number }
 function intervalsOf(frame: JsonObject): Interval[] {
   if (!Array.isArray(frame['passes'])) return [];
-  return frame['passes'].filter(isObject).map((p) => ({ name: str(p['name'], 'a pass: name'), from: num(p['from_ms'], 'a pass: from_ms'), to: num(p['to_ms'], 'a pass: to_ms') }));
+  return frame['passes'].filter(isObject).map((p) => ({ name: str(p['name'], 'a pass: name'), from: num(p['begin_ms'], 'a pass: begin_ms'), to: num(p['end_ms'], 'a pass: end_ms') }));
 }
 function covered(passes: Interval[]): number {
   let total = 0; let end = -Infinity;
