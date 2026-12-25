@@ -57,6 +57,7 @@
     "core/board",
     "data/columns",
     "data/decimated",
+    "data/heat-over-a-pole",
     "data/match",
     "data/points",
     "data/race",

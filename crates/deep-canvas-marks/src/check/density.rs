@@ -5,7 +5,7 @@ use serde_json::{json, Map, Value};
 use crate::data::grouped::{self, counts, Broken, Wrong, LOST};
 use crate::scene::{object_or_empty, Marks};
 
-const FIX: &str = "Every row inside the view's filter is drawn once: in one cluster or cell, or on its own. Give the set the rows it drew twice or left out under their own keys, then check again.";
+const FIX: &str = "For heat, take a smaller sigma or leave out the rows close to a pole, where a kernel can't lie whole. Clusters and cells count every row they are given, so a difference there is the canvas's own fault: report it with the document.";
 
 fn what(broken: &Broken) -> String {
     let actual = &broken.actual;
@@ -50,14 +50,41 @@ pub fn conserved(items: &Map<String, Value>, zoom: f64, wrong: Option<Wrong>) ->
     .collect()
 }
 
+fn over_a_pole() -> Value {
+    json!({
+        "format": 1, "profile": "board", "seed": 1192, "title": "Heat over a pole",
+        "description": "One reading beside the North Pole, its heat wider than the way to the pole.",
+        "size": [320, 200],
+        "items": {
+            "geo": {"id": "geo", "kind": "projection@1", "name": "Map", "order": "a0",
+                    "params": {"kind": "equirectangular", "center": [0, 0], "scale": 0.0075},
+                    "at": {"pos": [160, 100, 0]}},
+            "ramp": {"id": "ramp", "kind": "scale@1", "name": "Ramp", "order": "a1",
+                     "params": {"type": "linear", "range": ["muted", "accent"]}},
+            "warm": {"id": "warm", "kind": "marks@1", "name": "Warm", "order": "a2",
+                     "params": {"mark": "area", "n": 1,
+                                "columns": {"lon": {"const": 10}, "lat": {"const": 89}},
+                                "encode": {"x": {"lon": "lon", "lat": "lat", "scale": "geo"},
+                                           "y": {"lon": "lon", "lat": "lat", "scale": "geo"},
+                                           "role": {"column": "density", "scale": "ramp"}},
+                                "transforms": [{"heat": {"sigma": {"km": 500}}}]}}
+        }
+    })
+}
+
 pub(crate) fn register(r: &mut Registrar) {
     r.rule("marks", rule);
     r.code(
         LOST,
-        "A set of clusters, cells or heat draws fewer rows than its view's filter holds at a bucket.",
-        "Draw every row the set was given: look for a row left out by its key or its place at the bucket the issue names.",
+        "A set's clusters, cells or heat draw less than its rows hold at a zoom bucket; heat does where a kernel reaches over a pole.",
+        FIX,
         false,
     );
+    r.fixture("heat-over-a-pole", over_a_pole(), None)
+        .planted()
+        .sidecar(
+            json!({"codes": [LOST, "unknown_kind"], "checks": [{"kind": "document.validate"}]}),
+        );
 }
 
 fn rule(doc: &Value, id: &str, item: &Value) -> Vec<Raised> {

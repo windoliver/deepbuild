@@ -13,6 +13,10 @@ pub fn wrong(input: &Map<String, Value>) -> Option<Planted> {
     Wrong::named(input.get("planted")?.as_str()?).map(Planted::Geo)
 }
 
+pub fn miscounts(planted: Option<Planted>) -> bool {
+    matches!(planted, Some(Planted::Geo(Wrong::Grouped(_))))
+}
+
 pub fn counted(checked: &mut Value, doc: &Map<String, Value>, zoom: f64, planted: Option<Planted>) {
     let wrong = match planted {
         Some(Planted::Geo(Wrong::Grouped(wrong))) => Some(wrong),

@@ -807,6 +807,7 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
             && !(unwrapped && command == "check")
             && !(straight && command == "geometry")
             && !((square || parity || wrong_map.is_some()) && command == "geometry")
+            && !(maps::miscounts(wrong_map) && command == "check")
             && !(terrain_plant.is_some() && command == "check")
             && formula_plant.is_none()
             && !deep_canvas_marks::sources::planted(input)

@@ -80,8 +80,7 @@ impl Lattice {
             return 1.0;
         }
         let round = ops::cos(ops::rad((row as f64 * self.step).clamp(-90.0, 90.0)));
-        let least = ops::rad(self.sigma * self.step);
-        ops::sqrt(round * round + least * least)
+        round.max(ops::rad(self.sigma * self.step))
     }
 
     pub fn spreads(&self, row: i64) -> [f64; 2] {

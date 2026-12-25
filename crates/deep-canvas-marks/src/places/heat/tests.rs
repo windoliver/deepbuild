@@ -138,3 +138,17 @@ fn a_ramp_fades_out_below_an_eighth_of_its_domain() {
         [0, 128, 255, 255]
     );
 }
+
+#[test]
+fn a_wide_kernel_keeps_its_mass_until_it_reaches_over_a_pole() {
+    let kept =
+        |lat: f64, km: f64| field(map(), &[([10.0, lat], 1.0)]).mass(ops::deg(km / RADIUS_KM));
+    for (lat, km) in [(0.0, 1_000.0), (60.0, 500.0), (80.0, 150.0), (-85.0, 100.0)] {
+        assert!(
+            (kept(lat, km) - 1.0).abs() < 1e-3,
+            "{lat} {km}: {}",
+            kept(lat, km)
+        );
+    }
+    assert!(kept(89.0, 500.0) < 0.9);
+}
