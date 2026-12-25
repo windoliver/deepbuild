@@ -20,7 +20,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   DIMS, FRAME, GOLDENS, LOOKS, TIMEOUT, ac, drawCall, drawnFrame, failsNaming, goldenCall, goldenName, inconclusive, label, none,
-  obj, onReferenceMac, packLooks, requireGpu, run, scene, sha256, show, str, useBins, useDir, verdictOf, writeJson,
+  obj, onReferenceMac, packLooks, referenceModelNames, requireGpu, run, scene, sha256, show, str, useBins, useDir, verdictOf, writeJson,
   type Dim, type Drawn, type Planted, type Verdict,
 } from './helpers.ts';
 
@@ -68,7 +68,7 @@ const noGolden = (v: Verdict): boolean => v.verdict === 'BLOCKED' && v.reason ==
 
 /** `DEEP_463_RECORD_GOLDENS=1`: writes each missing golden once, on a reference Mac, never a blank frame's; then INCONCLUSIVE. */
 function record(all: readonly Verdict[]): never {
-  if (!onReferenceMac()) inconclusive('goldens are recorded on a reference Mac (Mac15,7, Mac15,12 or Mac17,10), and this is not one');
+  if (!onReferenceMac()) inconclusive(`goldens are recorded on a reference Mac (${referenceModelNames()}), and this is not one`);
   mkdirSync(GOLDENS, { recursive: true });
   let written = 0;
   for (const v of all.filter(noGolden)) {

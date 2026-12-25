@@ -19,11 +19,15 @@ export async function askForApproval(o: ApprovalNeed): Promise<string | null> {
   let base = '';
   for (const ref of ['@{upstream}', 'origin/HEAD']) if (!base) base = await said('merge-base', 'HEAD', ref).catch(() => '');
   if (!base || base === commit) return null;
+  const approvers = await said('show', `${base}:.deepbuild/approvers`).catch(() => '');
+  if (approvers.split('\n').filter((line) => line.trim() && !line.startsWith('#')).join() === 'merge') return null;
   const files = (await said('diff', '--name-only', base, commit)).split('\n').filter(Boolean);
   const stat = await said('diff', '--stat', base, commit);
   const patch = await said('diff', base, commit);
   const lead = `Approve commit ${commit.slice(0, 12)}'s change to ${files.join(', ')}? A signed approval this run needs, which only a person on .deepbuild/approvers can give.`;
-  const sign = `To approve it, sign and push a tag with your key on that list: git -c gpg.format=ssh tag -s deep/approved/<name> -m '${files.map((f) => `Approves: ${f}`).join('\n')}' ${commit} && git push origin refs/tags/deep/approved/<name>`;
+  const tag = `deep/approved/${commit.slice(0, 12)}`;
+  const lines = files.map((f) => `-m 'Approves: ${f.replaceAll("'", `'\\''`)}'`).join(' ');
+  const sign = `To approve it, sign and push a tag with your key on that list: git -c gpg.format=ssh -c user.signingkey=~/.ssh/deepbuild_approver tag -s ${tag} ${lines} ${commit} && git push origin refs/tags/${tag}`;
   const room = QUESTION_MAX - lead.length - sign.length - stat.length - 8;
   const shown = patch.length > room ? `${patch.slice(0, Math.max(0, room - 40))}\n… the rest of the diff is in the commit` : patch;
   const question = [lead, stat, shown, sign].join('\n\n').slice(0, QUESTION_MAX);

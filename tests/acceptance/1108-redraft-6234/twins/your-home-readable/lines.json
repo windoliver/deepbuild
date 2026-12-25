@@ -1,0 +1,12 @@
+{
+  "packages/config-eval/src/launcher.ts": [
+    {
+      "find": [
+        "      read: [...installReads(cli), box],"
+      ],
+      "wrong": [
+        "      read: [...installReads(cli), box, given.HOME ?? box],"
+      ]
+    }
+  ]
+}

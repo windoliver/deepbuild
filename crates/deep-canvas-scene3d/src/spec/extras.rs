@@ -73,6 +73,105 @@ pub(super) fn extras(kind: &str) -> Vec<P> {
                 json!([[1, 0], [0.3, 0.95], [-0.8, 0.6], [-0.8, -0.6], [0.3, -0.95]]),
             ),
         ],
+        "sky@1" => vec![
+            p(
+                "froxels",
+                "{cells, slices, range: m}",
+                "",
+                Value::Null,
+                S,
+                Value::Null,
+                json!({"cells": [80, 45], "slices": 48, "range": 60}),
+            )
+            .takes("{cells?: [u16, u16], slices?: u8, range?: m}"),
+            p(
+                "shafts",
+                "{lights, steps, resolution, phase}",
+                "",
+                Value::Null,
+                S,
+                Value::Null,
+                json!({"steps": 12}),
+            )
+            .takes("{lights?: key | [light ID], steps?: u8, resolution?: half | full, phase?: f32}"),
+            p(
+                "atmosphere",
+                "none | physical",
+                "",
+                json!("none"),
+                S,
+                json!("none"),
+                json!("physical"),
+            ),
+            p(
+                "planet",
+                "{ground_radius: m, ground_albedo}",
+                "",
+                Value::Null,
+                S,
+                Value::Null,
+                json!({"ground_radius": 3_390_000}),
+            )
+            .takes("{ground_radius?: m | text, ground_albedo?: linear RGB}"),
+            p(
+                "rayleigh",
+                "{scattering, scale_height: m}",
+                "",
+                Value::Null,
+                S,
+                Value::Null,
+                json!({"scale_height": 4_000}),
+            )
+            .takes("{scattering?: linear RGB, scale_height?: m | text}"),
+            p(
+                "mie",
+                "{scattering, absorption, g, scale_height: m}",
+                "",
+                Value::Null,
+                S,
+                Value::Null,
+                json!({"g": 0.5}),
+            )
+            .takes("{scattering?: 1/m, absorption?: 1/m, g?: f32, scale_height?: m | text}"),
+            p(
+                "ozone",
+                "{absorption, center: m, width: m}",
+                "",
+                Value::Null,
+                S,
+                Value::Null,
+                json!({"center": 20_000}),
+            )
+            .takes("{absorption?: linear RGB, center?: m, width?: m | text}"),
+            p(
+                "multi_scattering",
+                "f32",
+                "",
+                json!(1),
+                S,
+                json!(1),
+                json!(0.5),
+            ),
+            p(
+                "aerial_perspective",
+                "{scale, start: m}",
+                "",
+                Value::Null,
+                S,
+                Value::Null,
+                json!({"scale": 2}),
+            )
+            .takes("{scale?: f32, start?: m}"),
+            p(
+                "sun_disk",
+                "bool",
+                "",
+                json!(true),
+                S,
+                json!(true),
+                json!(false),
+            ),
+        ],
         "extrude@1" => vec![ranged(
             p("bevel", "m", "m", json!(0), G, json!(0), json!(0.05)),
             0.0,
@@ -127,6 +226,16 @@ pub(super) fn extras(kind: &str) -> Vec<P> {
                 json!({"azimuths": 16, "size": 33}),
             )
             .takes("{azimuths: 16, size: 2..257 = 257}"),
+            p(
+                "meets",
+                "{roads: [road ID], skin: m, slope: deg}",
+                "",
+                Value::Null,
+                G,
+                json!({"roads": ["lane"]}),
+                json!({"roads": ["lane"], "slope": 45}),
+            )
+            .takes("{roads: [road ID], skin?: m (0.05 by default), slope?: deg (33 by default)}"),
             // #537: a terrain plate's overlays tint its cover and rebuild nothing (Builder plate: terrain overlays).
             p(
                 "overlays",

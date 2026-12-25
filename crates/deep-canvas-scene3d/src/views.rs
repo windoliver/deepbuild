@@ -29,6 +29,7 @@ pub struct View {
     /// `map: eye`: its camera follows the viewing camera's eye and its picture is drawn at the
     /// frame's own pixels; the face's outward normal and offset, moved through `through`.
     pub eye: Option<Eye>,
+    pub held: Vec<crate::held::Held>,
 }
 
 /// An eye inset's moving parts: the transform taking the inset's face to `through` (identity
@@ -279,6 +280,7 @@ pub fn moved(camera: &Camera, by: &Affine3) -> Camera {
         right: turn(camera.right),
         up: turn(camera.up),
         forward: turn(camera.forward),
+        leaves_out: (camera.leaves_out.clone()).filter(|_| apply(camera.eye) == camera.eye),
         ..camera.clone()
     }
 }
@@ -332,6 +334,7 @@ pub fn seen_into(s: &mut Scene, scene: &Scene, v: &View) {
     };
     let layers = scene.sources.as_deref().unwrap_or(&scene.layers);
     crate::refresh::layers(&mut s.layers, layers, &keeps);
+    crate::refresh::same(&mut s.held, &v.held);
     s.sources = None;
     // An eye inset's view follows the viewing camera as it is now, at the frame's own size.
     let (camera, size) = match &v.eye {
@@ -382,6 +385,7 @@ mod tests {
             roll: [1.0, 0.0],
             near: 0.1,
             far: 100.0,
+            leaves_out: None,
         }
     }
 
@@ -404,5 +408,21 @@ mod tests {
             let b = m.project(q).unwrap();
             assert!((0..3).all(|k| (a[k] - b[k]).abs() < 1e-9), "{a:?} {b:?}");
         }
+    }
+
+    #[test]
+    fn an_eye_inset_leaves_out_what_its_viewer_does_only_from_the_viewers_own_eye() {
+        let viewer = Camera {
+            leaves_out: Some(std::sync::Arc::new(["body".to_string()].into())),
+            ..camera()
+        };
+        let shifted = |x: f64| {
+            let mut by = [[0.0; 4]; 3];
+            (0..3).for_each(|k| by[k][k] = 1.0);
+            by[0][3] = x;
+            moved(&viewer, &by)
+        };
+        assert!(!shifted(0.0).draws("body"));
+        assert!(shifted(0.5).draws("body"));
     }
 }

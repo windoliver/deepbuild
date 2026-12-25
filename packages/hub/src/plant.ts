@@ -42,6 +42,7 @@ export type Plant =
   // change though it reaches a release or a published page.
   | 'lands-as-pass' | 'lands-unreversible'
   | 'dead-end-drops-evidence-handles' | 'dead-end-note-to-wiki' | 'dead-end-approach-as-fact' | 'dead-end-kept-after-pass' | 'dead-end-entries-written-slowly'
+  | 'difference-keeps-unreproduced' | 'difference-adds-unapproved' | 'difference-proposed-again' | 'difference-reads-transcript' | 'difference-ask-each' | 'difference-compares-by-model'
   // #1349's: a setup that installs another agent than the one the first screen named.
   | 'installs-other-agent'
   // #1342's: a flow that asks whether the work is a workspace or a repo before its card, one that makes the project
@@ -548,6 +549,7 @@ const PLANTS: readonly string[] = [
   'workspace-calls-forge',
   'lands-as-pass', 'lands-unreversible',
   'dead-end-drops-evidence-handles', 'dead-end-note-to-wiki', 'dead-end-approach-as-fact', 'dead-end-kept-after-pass', 'dead-end-entries-written-slowly',
+  'difference-keeps-unreproduced', 'difference-adds-unapproved', 'difference-proposed-again', 'difference-reads-transcript', 'difference-ask-each', 'difference-compares-by-model',
   'asks-which-home', 'creates-before-approval', 'repo-public-by-default', 'empty-list-while-researching', 'job-exits-read-as-zero',
   'installs-other-agent', 'closes-on-return',
   'fix-leaves-item-failing', 'fix-exit-code-trusted', 'second-item-list', 'starts-on-full-disk', 'offline-spends-attempts', 'clear-takes-record-file',

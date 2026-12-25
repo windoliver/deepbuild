@@ -403,7 +403,9 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
     let mut items = Vec::new();
     let mut placeholders = Vec::new();
     let mut badges = Vec::new();
+    let held = (hub.look.clone(), hub.look_def.clone());
     for row in hub.bands() {
+        (hub.look, hub.look_def) = held.clone();
         let Some(doc) = row.doc.as_ref() else {
             keyed.push((CARD_ORDER.into(), Entry::Card));
             continue;
@@ -468,6 +470,7 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
             Some((Value::Object(form), at)) => (form, at, false),
             _ => (stamped, t, unshared),
         };
+        hub.take_look(&Value::Object(stamped.clone()));
         let mut reason = None;
         let device = scale;
         let rgba = if deep_canvas_scene3d::scene::has_3d(&Value::Object(stamped.clone())) {
@@ -488,8 +491,7 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
                 false => Value::Object(stamped.clone()),
             };
             hub.settle_camera(&panel_id, t);
-            let viewed = hub.scopes.get(&panel_id).filter(|s| s.scope.moved());
-            if let Some(pose) = viewed.map(|s| s.scope.pose()) {
+            if let Some(pose) = hub.turned_pose(&panel_id, &live, t) {
                 deep_canvas_scene3d::follow::posed(&mut live, &pose);
             }
             hub.lens_into(&panel_id, &mut live, t);
@@ -648,6 +650,7 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
             },
         ));
     }
+    (hub.look, hub.look_def) = held;
     if hub.scenario.planted == Some(Planted::SortsByOrderKeyAlone) {
         keyed.sort_by(|a, b| a.0.cmp(&b.0));
     }

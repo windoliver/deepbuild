@@ -10,19 +10,21 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameS
 import { homedir } from 'node:os';
 import { basename, delimiter, isAbsolute, join } from 'node:path';
 import type { JsonObject } from '@deepbuild/adapters';
-import { isRecord as isObj, canonicalize, sha256Hex, type JsonValue } from '@deepbuild/contracts';
+import { isRecord as isObj, canonicalize, clockTime, sha256Hex, type JsonValue } from '@deepbuild/contracts';
 import type { Asks } from '@deepbuild/asks';
 import type { AppKey, SessionCredentials } from './forge-port.js';
 import { TERMINAL_PROTOCOL } from '@deepbuild/extension-host';
 import { alive, HELPER, type Supervisor } from '@deepbuild/supervisor';
 import { writeThrough } from './agent-files.js';
-import { parents } from './children.js';
+import { argsOf, parents, startOf } from './children.js';
 import { coverage, coveredBy } from './adapter-facts.js';
 import { registry } from './hookmap.js';
 import { refusal, Refused, ulid, type Plant } from './wire.js';
 import { repoOf } from './paths.js';
 import { ROLES, type Rule } from './work-rule.js';
 import { CHECK_WAIT_MS, minutes } from './check-queue.js';
+import { goalsOf, numberOf } from './goal.js';
+import type { Reference } from './reference.js';
 
 type Obj = Record<string, unknown>;
 const letters = (id: string): string => id.replace(/[^0-9A-Za-z]/g, '');
@@ -33,6 +35,7 @@ const FIRST_EVENT_MS = 60_000;
 const CREDENTIALS = ['.ssh', '.aws', '.gnupg', '.config/gh', '.netrc', '.docker', '.kube', 'Library/Keychains', '.codex/auth.json', '.claude/.credentials.json'];
 /** The agents a start can name, and the name their facts and binary go by. */
 const AGENTS: Record<string, string> = { 'claude-code': 'claude', codex: 'codex' };
+const REFERENCE_KINDS: Record<Reference['kind'], string> = { program: 'a program it keeps as it is now', recording: 'a recording it keeps as it is now', implementation: 'an implementation at the commit it is on now' };
 const WALLS = ['writes', 'credentials', 'network'] as const;
 type Walls = Record<(typeof WALLS)[number], boolean>;
 interface Sandbox { sandboxed: boolean; walls: Walls }
@@ -42,9 +45,9 @@ const NONE: Sandbox = { sandboxed: false, walls: { writes: false, credentials: f
  * A run you approved, as `start.approval` records it, and the ask whose yes makes it count. A standing run's (#1335)
  * names a rule instead of a set: an issue joins it once the run found it meets the rule and is ready.
  */
-interface Approval { ask: string; at: number; repo: string; issues: number[]; rule?: Rule | null; agents: string[]; homes: Record<string, string>; modes: Record<string, string>; at_once: number; plan_share: number; until: number | null; check_wait_ms?: number; attempts?: number; hosts: string[] }
+interface Approval { ask: string; at: number; repo: string; issues: number[]; rule?: Rule | null; agents: string[]; homes: Record<string, string>; modes: Record<string, string>; at_once: number; plan_share: number; until: number | null; check_wait_ms?: number; attempts?: number; reference?: Reference; hosts: string[] }
 /** A start the hub made: its approval, its agent's process, the session its first hook named, and its sandbox. */
-interface Started { run: string; ask: string; agent: string; pid?: number; dir?: string; session?: string; sandbox: Sandbox; ended: boolean; timer?: NodeJS.Timeout; worktree?: string; token?: string; model?: string; adopted?: number }
+interface Started { run: string; ask: string; agent: string; pid?: number; dir?: string; session?: string; sandbox: Sandbox; ended: boolean; timer?: NodeJS.Timeout; worktree?: string; token?: string; model?: string; look?: NodeJS.Timeout }
 /** What a commit on a session's branch writes outside its worktree, and the rest of the repo's git folder it may not (#1666). */
 interface GitFolders { writes: string[]; closed: string[] }
 /** A session's own forge credential while it lives, and the login GitHub records its pushes as. */
@@ -65,7 +68,7 @@ interface StartsOptions {
   supervisor: () => Supervisor;
   asks: () => Asks;
   raw(query: string, params?: readonly (string | number | bigint | null)[]): Promise<unknown[]>;
-  appendCore(kind: string, data: Obj, extra?: { subject?: string; v?: number }, who?: { actor?: string; project?: string }): Promise<void>;
+  appendCore(kind: string, data: Obj, extra?: { subject?: string; v?: number; evidence?: string[] }, who?: { actor?: string; project?: string }): Promise<void>;
   /** The agent session whose process is above the caller's, or undefined: the peer check. */
   agentAbove(peer: Caller['peer']): Promise<string | undefined>;
   /** The most used live plan window of the account an agent runs on in a home, in percent. */
@@ -87,7 +90,7 @@ const real = (p: string): string => { try { return realpathSync(p); } catch { re
  * The default branch's ref in a checkout: origin/HEAD, else origin's main or master as last fetched; a workspace with no
  * remote and no forge (#1347) has its own main. '' when there is none.
  */
-async function defaultRef(dir: string): Promise<string> {
+export async function defaultRef(dir: string): Promise<string> {
   const git = (...args: string[]) => exec('git', ['-C', dir, ...args]).then((o) => o.trim());
   const head = await git('symbolic-ref', '--quiet', 'refs/remotes/origin/HEAD').catch(() => '');
   if (head) return head;
@@ -100,6 +103,7 @@ async function defaultRef(dir: string): Promise<string> {
 
 export class Starts {
   private readonly started = new Map<string, Started>();
+  private readonly linking = new Map<string, Promise<string | undefined>>();
   /** The logins GitHub records the agents' app's pushes as. */
   private readonly agentLogins = new Set<string>();
   constructor(private readonly o: StartsOptions) {}
@@ -124,11 +128,11 @@ export class Starts {
       if (kept) { s.token = kept.token; if (kept.login) this.agentLogins.add(kept.login); }
       const status = await this.o.supervisor().status(s.run).catch(() => undefined);
       // This supervisor has no exit to wait for on a run the last hub started: it lives while the process the
-      // supervisor tracked for it does (#1332), read each time its liveness is asked.
-      const [tracked] = status?.state === 'running' ? (await this.o.raw(`SELECT json_extract(data, '$.pid') AS pid FROM events WHERE kind = 'process.tracked' AND json_extract(data, '$.run') = ? ORDER BY log_pos LIMIT 1`, [s.run])) as { pid: number }[] : [];
-      if (tracked && alive(tracked.pid)) {
+      // supervisor tracked for it does (#1332), looked at until it's gone.
+      const [tracked] = status?.state === 'running' ? (await this.o.raw(`SELECT json_extract(data, '$.pid') AS pid, json_extract(data, '$.start') AS start FROM events WHERE kind = 'process.tracked' AND json_extract(data, '$.run') = ? ORDER BY log_pos LIMIT 1`, [s.run])) as { pid: number; start: string }[] : [];
+      if (tracked && alive(tracked.pid) && ([undefined, tracked.start].includes(await startOf(tracked.pid)) || (await argsOf(tracked.pid)).includes(s.dir))) {
         s.ended = false;
-        s.adopted = tracked.pid;
+        s.look = setInterval(() => { if (!alive(tracked.pid)) this.over(s); }, 1000).unref();
         // One whose agent hasn't hooked yet waits for its first hook as at its start: linked by its agent's PID, ended
         // as never started if none comes in 60 s. This hub heard nothing while it was down.
         if (!s.session) {
@@ -140,7 +144,13 @@ export class Starts {
     }
   }
   close(): void {
-    for (const s of this.started.values()) clearTimeout(s.timer);
+    for (const s of this.started.values()) { clearTimeout(s.timer); clearInterval(s.look); }
+  }
+  private over(s: Started): void {
+    s.ended = true;
+    clearTimeout(s.timer);
+    clearInterval(s.look);
+    this.endCredential(s);
   }
 
   /** What a session's row shows of its start: its run and what its agent's sandbox holds. */
@@ -188,7 +198,6 @@ export class Starts {
   /** Whether a started run's agent still runs. */
   live(run: string): boolean {
     const s = this.started.get(run);
-    if (s?.adopted !== undefined && !s.ended && !alive(s.adopted)) { s.ended = true; this.endCredential(s); }
     return s !== undefined && !s.ended;
   }
   /** The session a started run's first hook named. */
@@ -214,12 +223,15 @@ export class Starts {
 
   // ---- The approval.
 
-  /** `deep start approve`: one authority ask bound to the run's bounds, and its record; nothing counts until you answer it. */
-  async approve(params: Obj, caller: Caller): Promise<{ ask: string }> {
+  async yours(caller: Caller): Promise<void> {
     if (caller.role !== 'cli' && caller.role !== 'gateway') throw new Refused(refusal('role', '/method', 'Ask for a run from your own terminal, with deep start approve.', 'start.approve'));
     const agent = await this.o.agentAbove(caller.peer);
     if (agent) throw new Refused(refusal('role', '/method', `Nothing was asked: this deep command runs inside agent session ${agent}'s process tree, and no session asks for a run of its own. Ask from your own terminal.`, 'start.approve'));
-    const { bounds, sandbox, versions } = await this.drafted(params);
+  }
+  /** `deep start approve`: one authority ask bound to the run's bounds, and its record; nothing counts until you answer it. */
+  async approve(params: Obj, caller: Caller, reference?: Reference): Promise<{ ask: string; question?: string }> {
+    await this.yours(caller);
+    const { bounds, sandbox, versions } = await this.drafted(params, reference);
     const { repo, issues, rule, agents, homes, modes, at_once, plan_share, until, check_wait_ms, attempts, hosts } = bounds;
     const now = this.o.now();
     const which = rule ? `for each issue that meets the rule "${rule.words}" as the forge holds it, read from structure alone: ${ruleSaid(rule)}` : `for issue${issues.length === 1 ? '' : 's'} ${issues.join(', ')}`;
@@ -241,12 +253,13 @@ export class Starts {
       // A standing run (#1335): what joins, and what stops it.
       ...(rule ? [`An issue joins only once it has acceptance criteria, a design link that resolves and dependencies that read; one that doesn't is named on the run's page. It runs until you pause it, or until ${IN_A_ROW_WORDS} pause it with one ask, and says each week what it landed, left and spent.`] : []),
       `${agents.map((a) => `${modeWords(a)}, in ${homes[a] ?? String(this.launchOf(a)!.defaultHome)}`).join('; ')}.`,
-      `At most ${String(at_once)} at once, up to ${plan_share}% of each plan window${until !== null ? `, until ${new Date(until as number).toISOString()}` : ', with no end'}.`,
+      `At most ${String(at_once)} at once, up to ${plan_share}% of each plan window${until !== null ? `, until ${clockTime(until as number)}` : ', with no end'}.`,
       ...(check_wait_ms !== undefined ? [`No new attempt starts while a claim has waited more than ${minutes(check_wait_ms)} for its checks.`] : []),
       ...(attempts !== undefined ? [`Each issue is a race, tried up to ${attempts} times, each attempt in another agent, model or brief; of the attempts that PASS, the best score lands.`] : []),
+      ...(reference ? [`Once every issue lands, the answers of \`${reference.command}\` on the result are compared with ${reference.name}, ${REFERENCE_KINDS[reference.kind]}; each difference that reproduces as a failing check waits for your answer as a row of one ask.`] : []),
       `Each in its own worktree from the default branch; commands reach ${hosts.length ? hosts.join(', ') : 'no host'} beside the agent's own API. ${agents.map(held).join('. ')}.`,
       // A work run (#1332) lands what it works: each session's push and PR are part of what you approve.
-      ...(params.lands === true ? ['Each session pushes its own branch and opens a pull request for its issue, which lands only on its own PASS.'] : []),
+      ...(params.lands === true ? ["DeepBuild pushes each session's branch and opens a pull request for its issue, which lands only on its own PASS."] : []),
       // A workspace's run (#1347) has no forge: each task's change finishes on the workspace's own main.
       ...(params.lands === 'workspace' ? ["Each task's change finishes on the workspace's own main, only on its own PASS; no forge is read or written."] : []),
     ].join(' ');
@@ -260,11 +273,11 @@ export class Starts {
       diff: key,
     });
     await this.recordApproval(ask, bounds, sandbox);
-    return { ask };
+    return caller.role === 'cli' ? { ask, question } : { ask };
   }
 
   /** A run's bounds from its params, refused where one is out of range, with what each agent's own sandbox holds at the version installed now. */
-  private async drafted(params: Obj): Promise<{ bounds: { repo: string; issues: number[]; rule?: Rule; agents: string[]; homes: Record<string, string>; modes: Record<string, string>; at_once: number; plan_share: number; until: number | null; check_wait_ms?: number; attempts?: number; hosts: string[] }; sandbox: Record<string, Sandbox>; versions: Record<string, string> }> {
+  private async drafted(params: Obj, reference?: Reference): Promise<{ bounds: { repo: string; issues: number[]; rule?: Rule; agents: string[]; homes: Record<string, string>; modes: Record<string, string>; at_once: number; plan_share: number; until: number | null; check_wait_ms?: number; attempts?: number; reference?: Reference; hosts: string[] }; sandbox: Record<string, Sandbox>; versions: Record<string, string> }> {
     const repo = await this.repoOf(params.repo);
     const list = (v: unknown, at: string): string[] => {
       if (!Array.isArray(v) || !v.length || !v.every((x) => typeof x === 'string' && x)) throw new Refused(refusal('type', at, `Give ${at.slice(8)} as a list of names.`, v));
@@ -294,7 +307,7 @@ export class Starts {
     const attempts = params.attempts;
     if (attempts !== undefined && (!Number.isSafeInteger(attempts) || (attempts as number) < 1 || (attempts as number) > 1000)) throw new Refused(refusal('type', '/params/attempts', 'Say how many times each issue may be tried: 1 to 1000.', attempts));
     if (rule && until !== null) throw new Refused(refusal('type', '/params/until', 'A standing run has no end date: it runs until you pause it or its breaker trips.', until));
-    const bounds = { repo, issues, ...(rule ? { rule } : {}), agents, homes, modes, at_once: at_once as number, plan_share, until: until as number | null, ...(params.lands !== undefined ? { check_wait_ms: (params.check_wait_ms as number | undefined) ?? CHECK_WAIT_MS } : {}), ...(attempts !== undefined ? { attempts: attempts as number } : {}), hosts };
+    const bounds = { repo, issues, ...(rule ? { rule } : {}), agents, homes, modes, at_once: at_once as number, plan_share, until: until as number | null, ...(params.lands !== undefined ? { check_wait_ms: (params.check_wait_ms as number | undefined) ?? CHECK_WAIT_MS } : {}), ...(attempts !== undefined ? { attempts: attempts as number } : {}), ...(reference ? { reference } : {}), hosts };
     // What each agent's own sandbox holds at the version installed now, so the ask shows it.
     const sandbox: Record<string, Sandbox> = {};
     const versions: Record<string, string> = {};
@@ -306,25 +319,26 @@ export class Starts {
     return { bounds, sandbox, versions };
   }
   /** A run your yes on another card already approved (#1342's brief): its bounds recorded under that card's ask, with no ask of its own. */
-  async approved(ask: string, params: Obj): Promise<void> {
-    const { bounds, sandbox } = await this.drafted(params);
+  async approved(ask: string, params: Obj, reference?: Reference): Promise<void> {
+    const { bounds, sandbox } = await this.drafted(params, reference);
     await this.recordApproval(ask, bounds, sandbox);
   }
   private recordApproval(ask: string, bounds: Awaited<ReturnType<Starts['drafted']>>['bounds'], sandbox: Record<string, Sandbox>): Promise<void> {
     const worked = bounds.check_wait_ms !== undefined;
-    return this.o.appendCore('start.approval', { ask, ...bounds, ...(worked ? { rule: bounds.rule ?? null } : {}), sandbox }, { subject: ask, ...(bounds.attempts !== undefined ? { v: 4 } : worked ? { v: 3 } : bounds.rule ? { v: 2 } : {}) });
+    return this.o.appendCore('start.approval', { ask, ...bounds, ...(worked ? { rule: bounds.rule ?? null } : {}), sandbox }, { subject: ask, ...(bounds.reference ? { v: 5, evidence: bounds.reference.kind === 'implementation' ? [] : [bounds.reference.handle.slice(3)] } : bounds.attempts !== undefined ? { v: 4 } : worked ? { v: 3 } : bounds.rule ? { v: 2 } : {}) });
   }
 
   /** The approvals on the record for a repo, newest first: each `start.approval` whose ask you answered yes on the trusted path. */
   private async approvals(repo: string): Promise<Approval[]> {
     const rows = (await this.o.raw(`SELECT a.ts AS ts, a.data AS data, (SELECT y.data FROM events y WHERE y.kind = 'ask.answered' AND y.subject = a.subject ORDER BY y.log_pos LIMIT 1) AS answer
       FROM events a WHERE a.kind = 'start.approval' ORDER BY a.log_pos DESC`)) as { ts: number; data: string; answer: string | null }[];
+    const goals = await goalsOf(this.o.raw);
     return rows.flatMap((row) => {
       const d = JSON.parse(row.data) as Approval;
       const answer = row.answer ? JSON.parse(row.answer) as Obj : undefined;
       // Only your yes counts: a token the trusted path minted, verified, never text typed in a session.
       const yes = answer?.decision === 'allow' && typeof answer.token === 'string' && answer.verified !== false && answer.via !== 'session';
-      return yes && d.repo === repo ? [{ ...d, at: row.ts }] : [];
+      return yes && d.repo === repo ? [{ ...d, issues: [...new Set([...d.issues, ...(goals.get(d.ask) ?? []).map((c) => numberOf(c.task))])], at: row.ts }] : [];
     });
   }
 
@@ -465,7 +479,7 @@ export class Starts {
     }
     s.pid = launched.pid;
     // The session's own credential ends with it: revoked as soon as its agent's process is gone.
-    void this.o.supervisor().wait(run).then(() => { s.ended = true; clearTimeout(s.timer); this.endCredential(s); }, () => { s.ended = true; this.endCredential(s); });
+    void this.o.supervisor().wait(run).catch(() => undefined).then(() => this.over(s));
     await this.o.appendCore('start.started', { run, ask: approval.ask, repo, issue, agent, version: found.version, home, mode, worktree: tree.path, branch: tree.branch, base: tree.base, sandbox }, { subject: run });
     s.timer = setTimeout(() => void this.neverStarted(s).catch(() => undefined), FIRST_EVENT_MS);
     return { status: 'started', run, worktree: tree.path, branch: tree.branch, agent, version: found.version, mode, sandbox };
@@ -473,9 +487,9 @@ export class Starts {
 
   /** The first bound of an approval a start falls outside, or undefined when it fits. */
   private async outside(a: Approval, issue: number, agent: string, mode: string, asks: string): Promise<{ bound: string; reason: string } | undefined> {
-    if (this.pastEnd(a)) return { bound: 'end', reason: `The run ${a.ask} approved ended at ${new Date(a.until!).toISOString()}, so issue ${issue} doesn't start.` };
+    if (this.pastEnd(a)) return { bound: 'end', reason: `The run ${a.ask} approved ended at ${clockTime(a.until!)}, so issue ${issue} doesn't start.` };
     const paused = await this.pausedBy(a.ask);
-    if (paused) return { bound: 'end', reason: `${paused.actor} paused the run ${a.ask} at ${new Date(paused.ts).toISOString()}, so issue ${issue} doesn't start.` };
+    if (paused) return { bound: 'end', reason: `${paused.actor} paused the run ${a.ask} at ${clockTime(paused.ts)}, so issue ${issue} doesn't start.` };
     // A standing run's issue (#1335) is in it once the run found it meets the rule and ready, and recorded its state.
     if (a.rule) {
       const [joined] = (await this.o.raw(`SELECT 1 AS x FROM events WHERE kind = 'work.state' AND subject = ? AND json_extract(data, '$.issue') = ? LIMIT 1`, [a.ask, issue])) as unknown[];
@@ -516,13 +530,19 @@ export class Starts {
   }
 
   /**
-   * A hook's process, read when a session's first hook arrives: the started run whose terminal its agent runs under,
-   * now that session's; the core records `start.session` before the hook's own events.
+   * A hook's process, read when a session's first hook or held call arrives, whichever is first: the started run whose
+   * terminal its agent runs under, now that session's; the core records `start.session` before the hook's own events.
    */
   async sessionOf(session: string, pid: number, agent: string, model?: string): Promise<string | undefined> {
+    const linking = this.linking.get(session) ?? this.link(session, pid, agent).finally(() => this.linking.delete(session));
+    this.linking.set(session, linking);
+    const run = await linking;
     // The model a started session's agent reports in its hooks (#1332): its attempt records it.
     const linked = model ? this.runOf(session) : undefined;
     if (linked && model) linked.model = model;
+    return run;
+  }
+  private async link(session: string, pid: number, agent: string): Promise<string | undefined> {
     const waiting = [...this.started.values()].filter((s) => !s.ended && !s.session && s.pid !== undefined);
     if (!waiting.length || this.runOf(session)) return undefined;
     const up = await parents();
@@ -532,7 +552,6 @@ export class Starts {
       const s = waiting.find((w) => w.pid === p);
       if (!s) continue;
       s.session = session;
-      if (model) s.model = model;
       clearTimeout(s.timer);
       await this.o.appendCore('start.session', { run: s.run, session, agent }, { subject: s.run });
       return s.run;
@@ -597,11 +616,16 @@ export class Starts {
     if (made.login) this.agentLogins.add(made.login);
     return { token: made.token, login: made.login };
   }
+  async asAgent<T>(repo: string, work: (token: string | undefined) => Promise<T>): Promise<T> {
+    const made = await this.credential(repo, {});
+    if (!made && this.o.agentsApp()) throw Error("the forge gave your agents' app no token");
+    try { return await work(made?.token); } finally { this.endCredential({ run: 'a push', ...(made ? { token: made.token } : {}) }); }
+  }
   private keptCredential(s: Started): Credential | undefined {
     try { return JSON.parse(readFileSync(join(s.dir!, 'credential'), 'utf8')) as Credential; } catch { return undefined; }
   }
   /** A session's credential revoked: the forge takes it no more. A revoke that fails leaves it to expire within the hour, said on stderr. */
-  private endCredential(s: Started): void {
+  private endCredential(s: Pick<Started, 'run' | 'dir' | 'token'>): void {
     const token = s.token;
     if (!token) return;
     delete s.token;
@@ -610,14 +634,14 @@ export class Starts {
   }
 
   /**
-   * A push GitHub recorded as the agents' app's (#1325): the session whose commit it carried, or the one live started
+   * A push GitHub recorded as the agents' app's (#1325), or one the hub made for `run`: the session whose commit it carried, or the one live started
    * session whose worktree holds it, and the person who approved that session's run. Its author and committer fields
    * are never read: the record of who made the commit and of the run say who did it.
    */
-  async pushed(change: { ref: string; commit: string; pusher: string | null }): Promise<void> {
-    if (!change.pusher || !this.agentLogins.has(change.pusher)) return;
+  async pushed(change: { ref: string; commit: string; pusher: string | null }, run: string | undefined): Promise<void> {
+    if (!change.pusher || !(run || this.agentLogins.has(change.pusher))) return;
     const rows = (await this.o.raw(`SELECT session_id FROM commits WHERE sha = ? AND session_id IS NOT NULL`, [change.commit])) as { session_id: string }[];
-    let s = rows.map((r) => this.runOf(r.session_id)).find((x) => x !== undefined);
+    let s = run ? this.started.get(run) : rows.map((r) => this.runOf(r.session_id)).find((x) => x !== undefined);
     if (!s) {
       const holding: Started[] = [];
       for (const x of this.started.values()) {

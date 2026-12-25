@@ -67,8 +67,9 @@ export class Workspaces {
     for (const s of this.spaces.values()) nameWorkspace(s.folder, s.id);
   }
   private named(id: string): Space {
-    const s = this.spaces.get(id);
-    if (!s) throw Error(`no workspace ${id}`);
+    const all = [...this.spaces.values()], called = all.filter((s) => s.name === id);
+    const s = this.spaces.get(id) ?? (called.length === 1 ? called[0] : undefined);
+    if (!s) throw Error(`no workspace ${id}${all.length ? `: ${called.length ? `${called.length} have that name, so give the ID. ` : ''}they are ${all.map((a) => `${a.name} (${a.id})`).join(', ')}` : ''}`);
     return s;
   }
   private at(folder: string): Space | undefined {

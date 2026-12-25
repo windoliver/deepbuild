@@ -1,6 +1,6 @@
 {
   "crates/deep-groups-render/src/frame2.rs": 19,
-  "crates/deep-groups-render/src/groups.rs": 100,
+  "crates/deep-groups-render/src/groups.rs": 99,
   "crates/deep-groups-render/src/groups.wgsl": 12,
   "crates/deep-groups-render/src/groups/compose.rs": 12,
   "crates/deep-groups-render/src/groups/passes.rs": 21,

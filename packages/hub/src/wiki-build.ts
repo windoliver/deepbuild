@@ -93,7 +93,7 @@ function credentialsOf(command: string): { text: string; quote: string }[] {
 interface Position { count: number; last: string | null }
 interface Unread { session: string; project: string | null; messages: Message[]; from: number }
 interface Row { id: string; project: string | null; transcript: string; agent: string | null }
-/** Two folders of one name, one of them gone, and the ask whose key names the pair. */
+/** Two folders of one name, one of them gone, and the key of the ask that names them. */
 interface Pair { gone: string; live: string; key: string }
 
 export function openWikiBuild(o: WikiBuildOptions): WikiBuild {
@@ -310,8 +310,8 @@ export function openWikiBuild(o: WikiBuildOptions): WikiBuild {
   }
 
   /**
-   * Two folders of one name, one of them gone: the pages stay apart and you are asked once, naming both paths. Resolves with
-   * each such pair; one you answered "Same repo" is merged by `merged`.
+   * Folders of one name, some of them gone: the pages stay apart and you are asked once for each still there, naming every
+   * path. Resolves with each such pair; one you answered "Same repo" is merged by `merged`.
    */
   async function unclear(sessions: Row[]): Promise<Pair[]> {
     const pairs: Pair[] = [];
@@ -326,24 +326,26 @@ export function openWikiBuild(o: WikiBuildOptions): WikiBuild {
         const cwd = cwdOf(Buffer.from(await o.store.read(sha)).toString('utf8'));
         if (cwd) cwds.set(p, { cwd, sha });
       }
-      for (const gone of projects) {
-        const g = cwds.get(gone);
-        if (!g || existsSync(g.cwd)) continue;
-        for (const other of projects) {
-          const x = cwds.get(other);
-          if (!x || other === gone) continue;
-          const key = sha256(`wiki.merge:${[g.cwd, x.cwd].sort().join('\n')}`);
-          pairs.push({ gone, live: other, key });
-          if (((await record.raw("SELECT 1 FROM events WHERE kind = 'ask.created' AND json_extract(data, '$.key') = ? LIMIT 1", [key])) as unknown[]).length) continue;
-          const ts = now();
-          await o.asks.raise(o.core, 'wiki.merge', {
-            kind: 'exception', may_answer: 'trusted_path',
-            question: `Setup found two folders named ${basename(g.cwd)}: ${g.cwd}, which is no longer on disk, and ${x.cwd}. Are they one repo? Until you say, their pages stay apart.`,
-            options: [{ id: 'apart', label: 'Keep them apart', decision: 'none' }, { id: 'same', label: 'Same repo', decision: 'none' }, { id: 'later', label: 'Not now', decision: 'none' }],
-            recommended: 'apart', deadline: ts + 2 * 86_400_000, fallback: 'you', default: 'later', provisional: false, owner: o.core.actor,
-            key, pinned_to: { kind: 'evidence', ref: g.sha },
-          });
+      const here = [...projects].filter((p) => cwds.has(p) && existsSync(cwds.get(p)!.cwd));
+      const lost = [...projects].filter((p) => cwds.has(p) && !here.includes(p));
+      for (const live of here) {
+        const at = cwds.get(live)!.cwd;
+        const unasked: { cwd: string; sha: string }[] = [];
+        for (const gone of lost) {
+          const folder = cwds.get(gone)!;
+          const [asked] = (await record.raw("SELECT key FROM asks WHERE question LIKE 'Setup found %' AND instr(question, ?) AND instr(question, ?) LIMIT 1", [` ${folder.cwd},`, ` ${at}.`])) as { key: string }[];
+          if (asked) pairs.push({ gone, live, key: asked.key });
+          else if (unasked.length < 40) unasked.push(folder);
         }
+        if (!unasked.length) continue;
+        const [name, paths] = [basename(at), unasked.map((f) => f.cwd)];
+        await o.asks.raise(o.core, 'wiki.merge', {
+          kind: 'exception', may_answer: 'trusted_path',
+          question: `Setup found ${paths.length === 1 ? `two folders named ${name}: ${paths[0]}, which is no longer on disk, and` : `${paths.length} folders named ${name} that are no longer on disk, ${paths.join(', ')}, and one that is:`} ${at}. Are they one repo? Until you say, their pages stay apart.`,
+          options: [{ id: 'apart', label: 'Keep them apart', decision: 'none' }, { id: 'same', label: 'Same repo', decision: 'none' }, { id: 'later', label: 'Not now', decision: 'none' }],
+          recommended: 'apart', deadline: now() + 2 * 86_400_000, fallback: 'you', default: 'later', provisional: false, owner: o.core.actor,
+          key: sha256(`wiki.merge:${[...paths, at].sort().join('\n')}`), pinned_to: { kind: 'evidence', ref: unasked[0]!.sha },
+        });
       }
     }
     return pairs;

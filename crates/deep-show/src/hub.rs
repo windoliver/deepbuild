@@ -747,7 +747,7 @@ pub struct Hub<'a> {
     /// #504: each document's one input track (Input track), and the form its session loaded at
     /// its last `deep_show`, before the track and the session's picks (crate::played).
     pub tracks: BTreeMap<String, deep_canvas_input::track::Track>,
-    pub forms: BTreeMap<String, Value>,
+    pub forms: BTreeMap<String, Arc<Value>>,
     pub(crate) loads: BTreeMap<String, bool>,
     pub sessions: BTreeMap<String, DocSession>,
     /// #1250: each piece's live play as the app keeps it for clips, and each panel's cards.
@@ -802,7 +802,7 @@ pub struct Hub<'a> {
     pub first_orders: BTreeMap<String, Vec<String>>,
     pub(crate) compares: std::cell::RefCell<BTreeMap<String, Vec<Value>>>,
     pub(crate) layer_pictures: std::cell::RefCell<presented::LayerPictures>,
-    // cache: entries 4 sizes of the last revision drawn in 3D, bytes their motion programs
+    // cache: entries 4 motion programs and one document's looks, bytes theirs
     pub(crate) programs: std::cell::RefCell<crate::maps::Programs>,
     /// The displays, the windows on them and the card's placement (#400).
     pub placement: Placement,

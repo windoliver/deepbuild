@@ -33,8 +33,8 @@ export async function retain(o: RetentionOptions): Promise<void> {
 }
 
 async function claimedOrAsked(o: RetentionOptions, among: string): Promise<string[]> {
-  const rows = (await o.raw(`SELECT j.value AS hash FROM events e, json_each(e.evidence) j WHERE e.kind IN ('claim.made', 'ask.created') AND e.evidence IS NOT NULL
-    AND j.value IN (SELECT value FROM json_each(?)) AND (e.kind = 'claim.made' OR e.id IN (SELECT id FROM asks WHERE status IN ('open', 'later')))`, [among])) as { hash: string }[];
+  const rows = (await o.raw(`SELECT j.value AS hash FROM events e, json_each(e.evidence) j WHERE e.kind IN ('claim.made', 'ask.created', 'start.approval', 'work.compared', 'goal.locked') AND e.evidence IS NOT NULL
+    AND j.value IN (SELECT value FROM json_each(?)) AND (e.kind != 'ask.created' OR e.id IN (SELECT id FROM asks WHERE status IN ('open', 'later')))`, [among])) as { hash: string }[];
   return rows.map((r) => r.hash);
 }
 

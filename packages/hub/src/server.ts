@@ -30,6 +30,7 @@ import { listenAt, listening } from './listen-at.js';
 import { ASKING, asksOf } from './rule-asks.js';
 import { hearsScopedRules } from './rule-load.js';
 import { handleOf as ruleHandle, noticeText } from './rules.js';
+import { LateHooks, untell, type CarriedBy } from './rules-heard.js';
 import { listenOnlyToYou } from './local-socket.js';
 import { dropTestSettings, endpoint, installedRoot, real, repoOf, rootOf, type Root } from './paths.js';
 import { shedFirstReads, shedStartup } from './settle.js';
@@ -312,7 +313,7 @@ class Hub {
     this.identity = identityAt(join(this.root.dir, 'hub.key'), 'deep-hub');
     this.resume = keptResumeId(this.root.dir, this.root.ledger) ?? this.start;
     this.helloLine = line({ hello: 'deep-hub', start: this.start, resume: this.resume, contract: contractOf(this.plant), features: FEATURES, generation: writerGeneration(this.root.ledger), hub: this.identity.id });
-    this.core = this.plant === 'commit-on-event-loop' ? await coreInline(options, frame, fatal, asking, acking, scrub, forgot) : coreWorker(options, frame, fatal, asking, acking, scrub, forgot, (at) => replay.heard(at));
+    this.core = this.plant === 'commit-on-event-loop' ? await coreInline(options, frame, fatal, asking, acking, scrub, forgot) : coreWorker(options, frame, fatal, asking, acking, scrub, forgot, (at) => replay.heard(at), (hook) => { this.lateHooks.add(hook.id); untell(this.rulesHeard.get(hook.session), hook); });
     this.parsers = this.plant === 'parse-on-event-loop' ? await parserInline(held, this.plant, this.root.dir) : parserPool(held, this.plant, this.root.dir);
     // Shipped entries back first (#3913), then read once before any hook, so a rules.json spoiled later is written again.
     try { if (existsSync(join(this.root.dir, 'setup-finished.json'))) restoreShippedEntries(this.root.dir); } catch (error) { process.stderr.write(`deep hub: the shipped guard entries couldn't be written back to rules.json: ${(error as Error).message}\n`); }
@@ -621,8 +622,8 @@ class Hub {
     if (this.plant === 'git-in-hook-handler') {
       try { execFileSync('git', ['rev-parse', '--show-toplevel'], { stdio: 'ignore' }); } catch { /* the plant only needs the call */ }
     }
-    // A deep-hook gone before its acknowledgement spooled the request marked late: that copy is the one recorded.
-    if (conn.done || !conn.sock.writable) return;
+    // A deep-hook gone before its acknowledgement spools the request marked late: that copy is the one recorded, or this one where none comes.
+    if (conn.done || !conn.sock.writable) return this.lost || conn.host || conn.remote ? undefined : this.core.post({ op: 'unspooled', drafts: parsed.drafts, meta: parsed.meta });
     conn.done = true;
     // With its lock lost the hub acknowledges nothing: closed with no ack, deep-hook fails open and spools the hook.
     if (this.lost) return void conn.sock.end();
@@ -643,8 +644,14 @@ class Hub {
     // The planted wrong program consults your standing rules before the guards: their blocks wait for the gate.
     let ruled = this.plant === 'decision-before-guard' && this.gated(meta, parsed.drafts)?.decided ? EMPTY_REPLY : this.reply(meta);
     // A rule you scoped to paths, at the session's first call inside its scope (#344): its words ride this reply.
-    const notice = meta.watchOnly ? undefined : this.rulesAt(meta, parsed.scoped, ruled, parsed.drafts);
-    if (notice) ruled = withWaits(ruled, meta.event, { context: notice });
+    const notices = meta.watchOnly ? [] : this.rulesAt(meta, parsed.scoped, ruled, parsed.drafts);
+    if (notices.length) {
+      ruled = withWaits(ruled, meta.event, { context: noticeText(notices) });
+      conn.sock.once('close', (failed) => {
+        if (conn.settled && !failed && !this.lateHooks.has(meta.id)) this.core.post({ op: 'told', session: meta.session, rules: notices.map(ruleHandle) });
+        else untell(this.rulesHeard.get(meta.session), meta);
+      });
+    }
     // The long waits (#120): each hook shows the waits its call's start or end, and takes the lines waiting for it.
     if (!meta.watchOnly) {
       const now = this.now();
@@ -684,7 +691,7 @@ class Hub {
     // A resumed session's calls go to the gate until the core says whether its cut-off turn left a send to match (#85, #1033).
     if (meta.event === 'SessionStart' && meta.fields?.source === 'resume') this.resend.add(meta.session);
     const hold = prompted ? Date.now() + this.permissionHold(meta) : gated ? Date.now() + (gated.stage !== undefined ? STAGE_HOLD_MS : GATE_HOLD_MS) + (before ? EXTENSION_HOLD_MS : 0) : before ? Date.now() + EXTENSION_HOLD_MS : held;
-    if (hold === null) conn.sock.end(line({ ack: meta.id, hold_until_ms: null }) + ruled);
+    if (hold === null) conn.settle(line({ ack: meta.id, hold_until_ms: null }) + ruled);
     else conn.sock.write(line({ ack: meta.id, hold_until_ms: hold }));
     // The writer is the connection's, whatever the payload says. Posted in the same step as the reply, before any
     // other line is read, so a deep_* call that follows this hook finds its stamp.
@@ -698,7 +705,7 @@ class Hub {
     else if (gated) void this.gateReply(conn, meta, gated, hold!, before?.data, ruled);
     else if (before) void this.extensionReply(conn, meta, before.data, hold!, ruled);
     else if (held !== null) void this.coreReply(conn, meta, held, ruled);
-    else if (meta.event === 'Stop' && !blocked && !meta.watchOnly && !this.off && !this.approved.has(meta.session) && adapterOf(meta.agent)?.caps.holdStop && !keepsCodexSettings(meta.agent)) this.core.post({ op: 'unheld', meta });
+    else if (meta.event === 'Stop' && !blocked && !meta.watchOnly && !this.off && !this.approved.has(meta.session) && adapterOf(meta.agent)?.caps.holdStop) this.core.post({ op: 'unheld', meta });
   }
 
   private versionHeard(meta: HookMeta): void {
@@ -805,7 +812,7 @@ class Hub {
     if (decision === 'none') return void conn.sock.end(EMPTY_REPLY);
     if (decision === 'deny') this.waits.drop(meta.session, meta.toolUse);
     const request = { payload: { permission_suggestions: meta.call?.suggestions ?? [] } } as unknown as HookRequestLine;
-    const words = decision === 'deny' ? `DeepBuild denied this by your saved decision ${because ?? ''}`.trim() : null;
+    const words = decision === 'deny' ? `DeepBuild denied this by the person's saved decision ${because ?? ''}`.trim() : null;
     const reply = adapterOf(meta.agent)!.permissionReply!({ ask: '', session: meta.session, option: because ?? null, label: null, decision, for: 'call', words, provisional: false, undoes: null }, request) as Obj;
     // The planted wrong program picks the agent's own "always allow", writing a lasting rule into its settings.
     if (this.plant === 'permission-always-allow' && decision === 'allow' && isObj(reply.hookSpecificOutput) && isObj(reply.hookSpecificOutput.decision)) {
@@ -834,7 +841,7 @@ class Hub {
     }
     // A saved decision answers the card: the call runs with its questions and the decided options, never blocked (#84).
     if (!('late' in gate) && gate.answers) {
-      const output = { hookEventName: 'PreToolUse', permissionDecision: 'allow', permissionDecisionReason: 'DeepBuild answered this from your saved decision.', updatedInput: { questions: meta.call?.input.questions, answers: gate.answers } };
+      const output = { hookEventName: 'PreToolUse', permissionDecision: 'allow', permissionDecisionReason: "DeepBuild answered this from the person's saved decision.", updatedInput: { questions: meta.call?.input.questions, answers: gate.answers } };
       return void conn.sock.end(line({ exit: 0, stdout: JSON.stringify({ hookSpecificOutput: output }), stderr: '' }));
     }
     // Your standing rule's yes, and why: Claude Code's explicit allow, never past a permission mode that denies the call;
@@ -842,31 +849,25 @@ class Hub {
     const allow = 'late' in gate || !this.rewrites(meta.agent) ? undefined : gate.allow;
     const allowed = allow === undefined ? undefined : { allow, past: !DENYING_MODES.has(meta.call?.mode ?? '') || this.plant === 'decision-over-mode' };
     if (before !== undefined) return this.extensionReply(conn, meta, before, hold, ruled, allowed);
-    conn.sock.end(allowed ? allowReply(allowed.allow, allowed.past, ruled) : ruled);
+    conn.settle(allowed ? allowReply(allowed.allow, allowed.past, ruled) : ruled);
   }
 
-  /** The scoped rules each session heard since its start, compaction or resume, by rule ID (#344). */
-  private rulesHeard = new Map<string, Set<string>>();
+  private readonly lateHooks = new LateHooks();
+  private rulesHeard = new Map<string, CarriedBy>();
   private rulesLoaded = new Map<string, Set<string>>();
-  /**
-   * Your rules at a hook, said here so no call waits on the core (#344): a session's start, compaction or resume lets
-   * each scoped rule be heard once more; a PreToolUse inside a rule's scope carries it once, and an Edit or Write of a
-   * rule file has the file's rules read before it runs. The parser read both (`scoped`); they go to the core on the
-   * hook's meta, to record.
-   */
-  private rulesAt(meta: HookMeta, scoped: Scoped | undefined, ruled: string, drafts: readonly Draft[]): string | undefined {
-    if (!meta.session || !hearsScopedRules(meta.agent)) return undefined;
+  private rulesAt(meta: HookMeta, scoped: Scoped | undefined, ruled: string, drafts: readonly Draft[]): Scoped['rules'] {
+    if (!meta.session || !hearsScopedRules(meta.agent)) return [];
     const loaded = this.rulesLoaded.get(meta.session) ?? new Set<string>();
     for (const d of drafts) if (d.kind === 'session.loaded') this.rulesLoaded.set(meta.session, loaded.add((d.data.files as { path: string }[])[0]!.path));
-    if (meta.event === 'SessionStart' || meta.event === 'SessionEnd') { this.rulesHeard.delete(meta.session); if (meta.event === 'SessionEnd') this.rulesLoaded.delete(meta.session); return undefined; }
-    if (!scoped) return undefined;
+    if (meta.event === 'SessionStart' || meta.event === 'SessionEnd') { this.rulesHeard.delete(meta.session); if (meta.event === 'SessionEnd') this.rulesLoaded.delete(meta.session); return []; }
+    if (!scoped) return [];
     const blocked = ruled !== EMPTY_REPLY && (JSON.parse(ruled) as { exit: number }).exit !== 0;
-    const heard = this.rulesHeard.get(meta.session) ?? new Set<string>();
+    const heard: CarriedBy = this.rulesHeard.get(meta.session) ?? new Map();
     this.rulesHeard.set(meta.session, heard);
     const notices = blocked ? [] : scoped.rules.filter((r) => !heard.has(r.id) && !loaded.has(r.path));
-    for (const r of notices) heard.add(r.id);
-    if (notices.length || scoped.before.length) meta.rules = { notices: notices.map(ruleHandle), ...(scoped.before.length ? { before: scoped.before } : {}) };
-    return notices.length ? noticeText(notices) : undefined;
+    for (const r of notices) heard.set(r.id, meta.id);
+    if (scoped.before.length) meta.rulesBefore = scoped.before;
+    return notices;
   }
 
   /**
@@ -932,22 +933,20 @@ class Hub {
   /** The core's reply to a held hook, written by its hold, with the settled reply kept even if the core can't answer. */
   private async coreReply(conn: Conn, meta: HookMeta, hold: number, ruled: string): Promise<void> {
     // A deep-hook that gave up on the hub before reading its reply has let the hook through: nothing is held for it (#27).
-    let replied = false;
-    conn.sock.once('close', () => { if (!replied) this.core.post({ op: 'hook-gone', id: meta.id, session: meta.session }); });
+    conn.sock.once('close', (failed) => { if (!conn.settled || failed) this.core.post({ op: 'hook-gone', id: meta.id, session: meta.session }); });
     let timer: NodeJS.Timeout | undefined;
     const late = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), Math.max(0, hold - Date.now() - HOLD_MARGIN)); });
     const asked = this.core.request({ op: 'hook-reply', meta, until: hold - HOLD_MARGIN * 5 }).catch(() => null) as Promise<{ context?: string; block?: string; message?: string } | null>;
     const reply = await Promise.race([asked, late]).finally(() => clearTimeout(timer));
     await this.lateReply(hold);
     if (!conn.sock.writable) return;
-    replied = true;
     // A core reply past the hold isn't written: an answer it handed the agent reads stalled and goes by the next route (#906).
     if (!reply) this.core.post({ op: 'hook-gone', id: meta.id, session: meta.session });
     // With DeepBuild off every gate is watch-only: a status answer shows beside the prompt, never in its place.
     const shown = reply && this.off && meta.event === 'UserPromptSubmit' && reply.block ? { ...(reply.context ? { context: reply.context } : {}), message: reply.block } : reply;
     const watch = meta.event === 'SessionStart' && !meta.watchOnly && meta.session && this.watches(meta.agent) ? [this.ticker(meta.session)] : undefined;
-    const sent = (error?: Error | null) => { if (reply && adapterOf(meta.agent)?.caps.replyUnseen === true) this.core.post({ op: 'hook-gone', id: meta.id, session: meta.session, ...(error ? {} : { sent: true as const }) }); };
-    conn.sock.end(shown || watch ? coreReplyLine(meta.agent, meta.event, shown ?? {}, ruled, watch) : ruled, sent);
+    const sent = (error?: Error | null) => { if (!error && reply && adapterOf(meta.agent)?.caps.replyUnseen === true) this.core.post({ op: 'hook-gone', id: meta.id, session: meta.session, sent: true }); };
+    conn.settle(shown || watch ? coreReplyLine(meta.agent, meta.event, shown ?? {}, ruled, watch) : ruled, sent);
   }
 
   /**
@@ -964,7 +963,8 @@ class Hub {
     const fitted = reply?.context.length && !reply.denies.length ? ((await this.core.request({ op: 'context-fit', meta, parts: contextParts(reply, ruled, allowed?.allow), join: '\n' }).catch(() => undefined)) as string | undefined) : undefined;
     // Your standing rule's yes stands unless an extension denies the call (#23): its allow, their context after its words.
     const out = allowed && !reply?.denies.length ? allowReply(allowed.allow, allowed.past, ruled, reply ?? undefined, fitted) : reply ? agentReply(meta.agent, reply, ruled, fitted) : ruled;
-    if (conn.sock.writable) conn.sock.end(out);
+    if (!conn.sock.writable) return;
+    if (reply?.denies.length) conn.sock.end(out); else conn.settle(out);
   }
 
   /**
@@ -1314,7 +1314,7 @@ class Hub {
       case 'mcp.revoke': {
         const gateway = this.gateway;
         if (!gateway?.on) return conn.write({ id, error: refusal('unavailable', '/method', 'The MCP gateway is off: set mcp.gateway.listen in this hub\'s config.json and restart the hub.', method) });
-        if (method === 'mcp.revoke' && !gateway.tokens.holderOf(params.token_id)) return conn.write({ id, error: refusal('not_found', '/params/token_id', 'No gateway token this hub issued has that token_id.', params.token_id) });
+        if (method === 'mcp.revoke' && !gateway.tokens.holderOf(params.token_id)) return conn.write({ id, error: refusal('not_found', '/params/token_id', 'No gateway token this hub issued has that token_id: deep inbox lists them.', params.token_id) });
         return void reply(this.core.request({ op: 'call', method, params, context: { role: conn.name, ...(conn.peer ? { peer: conn.peer } : {}) } }).then(() => {
           if (method === 'mcp.pair') return gateway.tokens.pair(params.scope as GatewayScope);
           const revoked = gateway.tokens.revoke(params.token_id)!;

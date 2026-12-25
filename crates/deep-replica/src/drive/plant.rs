@@ -74,6 +74,11 @@ pub enum Plant {
     ShellFocusResetsOnBack,
     ShellFocusEscapesModal,
     ShellControlsByKeyOrder,
+    ShellReplayStepsLevel,
+    ShellReplayKeysReachLevel,
+    ShellReplayIgnoresSkip,
+    ShellReplayDrawsHeldState,
+    ShellReplayFramedAtHeldStep,
     /// The process's footprint read fails, as the system call does on any error (#1431 criterion 2).
     FootprintReadFails,
     /// A reader that gives 0 for a footprint read that failed (#1431 criterion 2).
@@ -184,6 +189,11 @@ impl Plant {
             "focus-resets-on-back" => Some(Plant::ShellFocusResetsOnBack),
             "focus-escapes-modal" => Some(Plant::ShellFocusEscapesModal),
             "controls-by-key-order" => Some(Plant::ShellControlsByKeyOrder),
+            "replay-steps-level" => Some(Plant::ShellReplayStepsLevel),
+            "replay-keys-reach-level" => Some(Plant::ShellReplayKeysReachLevel),
+            "replay-ignores-skip" => Some(Plant::ShellReplayIgnoresSkip),
+            "replay-draws-held-state" => Some(Plant::ShellReplayDrawsHeldState),
+            "replay-framed-at-held-step" => Some(Plant::ShellReplayFramedAtHeldStep),
             "footprint-read-fails" => Some(Plant::FootprintReadFails),
             "footprint-reads-zero" => Some(Plant::FootprintReadsZero),
             "leaks-ungauged-buffer" => Some(Plant::LeaksUngaugedBuffer),

@@ -161,10 +161,10 @@ export interface HookMeta {
   /** Set by the server on a hook whose agent's hook program the last check found can't run (#993): its gates watch-only. */
   cantRun?: boolean;
   /**
-   * Set by the server on a PreToolUse (#344): the scoped rules its reply carried as notices, by handle, and an edited
-   * rule file's rules before the call ran, for the core to record and to compare after the call.
+   * Set by the server on a PreToolUse (#344): an edited rule file's rules before the call ran, for the core to compare
+   * after the call.
    */
-  rules?: { notices: string[]; before?: { file: string; scope: string; rules: string[] }[] };
+  rulesBefore?: { file: string; scope: string; rules: string[] }[];
   /** A shell call's command line; only the matches-text plant reads it. */
   command?: string;
   inbox?: string;
@@ -206,6 +206,7 @@ export interface HookMeta {
   loop?: { scheduled: number | null } | { cron: string; due: number | null; recurring: boolean } | { cancelled: string } | { background: 'subagent' | 'command'; call: string; what: string }
     | { monitor: string; what: string; command: string; timeout: number | null } | { stopped: string };
 }
+export type HookRef = Pick<HookMeta, 'session' | 'id' | 'event'>;
 /** One run of an edit's changed lines (#352): where it starts once the runs above it are applied, the lines it removes and adds there, and the new lines it changed. */
 export interface Hunk { oldStart: number; oldLines: number; newLines: number; changed: number[] }
 /** The effect classes no "proceed" covers (#321). */

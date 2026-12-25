@@ -144,7 +144,8 @@ fn names(v: &Value, id: &str) -> bool {
 
 impl Hub<'_> {
     fn object_id_frame(&mut self, doc: &str, track: &[Value], t: i64) -> Result<String, Value> {
-        let mut form = self.forms.get(doc).cloned().ok_or(Value::Null)?;
+        let stored = self.forms.get(doc).ok_or(Value::Null)?;
+        let mut form = (**stored).clone();
         self.inline_occurrences(&mut form, track)
             .map_err(|issue| issue.to_json())?;
         let record = self.record();
@@ -249,6 +250,7 @@ impl Hub<'_> {
                 );
             }
         }
+        super::ladder_files::keep(&self.scenario.evidence, &held.document);
         let Some(doc) = self.scenario.docs.keys().next().cloned() else {
             return unplayed(name, golden, "the scenario holds no document to play it in");
         };

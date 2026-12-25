@@ -114,6 +114,7 @@ fn items_noting(
         _ => Map::new(),
     };
     let mut items = evaluated_noting(items, program, state, unwritten);
+    keep_pose(doc, &mut items);
     crate::held::apply(doc, program, state, &mut items);
     crate::trail::flat(doc, program, state, &mut items);
     items
@@ -134,6 +135,7 @@ pub fn items_where(
         _ => Map::new(),
     };
     let mut items = evaluated(items, program, state);
+    keep_pose(doc, &mut items);
     crate::held::apply(doc, program, state, &mut items);
     crate::trail::flat(doc, program, state, &mut items);
     items
@@ -164,7 +166,28 @@ pub fn written_with(
             .collect(),
         _ => Map::new(),
     };
-    evaluated(items, program, state)
+    let mut items = evaluated(items, program, state);
+    keep_pose(doc, &mut items);
+    items
+}
+
+fn keep_pose(doc: &Map<String, Value>, items: &mut Map<String, Value>) {
+    let Some(id) = doc.get("posed").and_then(Value::as_str) else {
+        return;
+    };
+    let own = doc
+        .get("items")
+        .and_then(|items| items.get(id)?.get("params"));
+    let drawn = items.get_mut(id).and_then(|cam| cam.get_mut("params"));
+    let (Some(own), Some(Value::Object(drawn))) = (own, drawn) else {
+        return;
+    };
+    for field in ["position", "target", "orbit", "roll", "fov", "view_width"] {
+        match own.get(field) {
+            Some(value) => drawn.insert(field.into(), value.clone()),
+            None => drawn.remove(field),
+        };
+    }
 }
 
 pub(crate) fn evaluated(

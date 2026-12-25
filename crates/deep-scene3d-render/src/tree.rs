@@ -2,18 +2,18 @@ use std::collections::BTreeSet;
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 use bytemuck::{Pod, Zeroable};
-use deep_canvas_scene3d::light::{LightKind, MOST_FILL};
+use deep_canvas_scene3d::light::{LightKind, MOST_FILL, SHADED};
 use deep_canvas_scene3d::scene::Scene;
 
 use crate::{fill, op, Renderer};
 
 pub const ROWS: usize = MOST_FILL;
 pub const LEAF: u32 = u32::MAX;
-const FAR: f64 = 1e30;
+pub const FAR: f64 = 1e30;
 
 type Fill = (Vec<(usize, f64)>, Vec<fill::Record>);
 
-deep_gpu::paired! { tree_node: "rays.wgsl", Node;
+deep_gpu::paired! { tree_node: "tree_node.wgsl", Node;
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
 pub struct Node {
@@ -94,12 +94,17 @@ impl Renderer {
         &mut self,
         scene: &Scene,
         shaded: &[(usize, f64)],
-        shadowed: impl Fn(usize) -> bool,
+        key_sun: u32,
     ) -> Vec<(usize, f32)> {
-        let tree = self.rays.on;
-        let local = |k: usize| scene.lights[shaded[k].0].kind != LightKind::Sun;
-        let slots = (self.rays).plan_lights(scene, shaded, |k| shadowed(k) && !(tree && local(k)));
-        let members = self.plan_tree(scene, tree, shaded);
+        let picks = self.rays.on && scene.lights.iter().filter(|l| !l.fill).count() > SHADED;
+        let slots = (self.rays).plan_lights(scene, shaded, |k| {
+            let l = &scene.lights[shaded[k].0];
+            match l.kind {
+                LightKind::Sun => key_sun == k as u32 + 1,
+                _ => l.shadow && !picks,
+            }
+        });
+        let members = self.plan_tree(scene, picks, shaded);
         let slotted = (slots.iter().enumerate())
             .filter(|(_, k)| (**k as usize) < shaded.len())
             .map(|(slot, k)| (*k as usize, slot as f32 + 1.0));
@@ -109,12 +114,17 @@ impl Renderer {
         slotted.chain(treed).collect()
     }
 
-    fn plan_tree(&mut self, scene: &Scene, tree: bool, shaded: &[(usize, f64)]) -> BTreeSet<usize> {
+    fn plan_tree(
+        &mut self,
+        scene: &Scene,
+        picks: bool,
+        shaded: &[(usize, f64)],
+    ) -> BTreeSet<usize> {
         let mut members = BTreeSet::new();
         self.rays.tree_lights.clear();
         self.rays.tree_nodes.clear();
         self.rays.tree_left_out.clear();
-        if !tree {
+        if !picks {
             return members;
         }
         let mut lights: Vec<usize> = (0..scene.lights.len())

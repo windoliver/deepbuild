@@ -324,15 +324,16 @@ export class HostSources {
    * hub makes the call (from a recording when replaying), and the plug-in gets the answer's status and body, or no
    * answer, never the network.
    */
-  async ask(ext: Ext, name: unknown, request: unknown): Promise<{ status: number | null; body: string; why?: string }> {
+  async ask(ext: Ext, name: unknown, request: unknown, picture: (frame: unknown) => Promise<Buffer>): Promise<{ status: number | null; body: string; why?: string }> {
     const id = ext.entry.id;
     if (!(ext.manifest.sources ?? []).some((s) => s.name === name && s.variant === 'model')) throw Error(`deep.source.ask: ${String(name)} isn't a model source ${id}'s manifest lists`);
-    const r = (typeof request === 'object' && request !== null ? request : {}) as { provider?: unknown; prompt?: unknown };
+    const r = (typeof request === 'object' && request !== null ? request : {}) as { provider?: unknown; prompt?: unknown; frame?: unknown };
     if (typeof r.provider !== 'string' || typeof r.prompt !== 'string') throw Error('deep.source.ask takes {provider, prompt}');
+    const png = r.frame === undefined ? undefined : await picture(r.frame);
     // The provider's host is its name's, name@version; the grant must name it for a live call.
     const host = (ext.entry.grant.hosts ?? []).find((h) => h.host === (r.provider as string).split('@')[0]) ?? null;
     try {
-      const answer = await this.sources.ask(id, name as string, host, r.prompt);
+      const answer = await this.sources.ask(id, name as string, host, r.prompt, png);
       return { status: answer.status, body: answer.body };
     } catch (e) {
       if (e instanceof NoAnswer) return { status: null, body: '', why: e.message };
@@ -930,7 +931,7 @@ export class Sources {
    * answered, whatever its request: a prompt holds a run's state, so a recording is a model's answers in order. Live,
    * it's a POST of the prompt to the provider's host, which the grant must name, under that host's quota, recorded.
    */
-  async ask(owner: string, name: string, host: { host: string; quota: { calls: number; per_ms: number } } | null, body: string): Promise<HttpAnswer> {
+  async ask(owner: string, name: string, host: { host: string; quota: { calls: number; per_ms: number } } | null, prompt: string, png?: Buffer): Promise<HttpAnswer> {
     const replay = this.options.replay;
     if (replay) {
       const at = replay.calls.findIndex((c, i) => !this.replayed.has(i) && c.source === name);
@@ -942,7 +943,10 @@ export class Sources {
     }
     if (!host) throw new NoAnswer(`${name}'s provider is at no host the grant names`);
     const perDay = Math.max(1, Math.round((host.quota.calls * DAY) / Math.max(1, host.quota.per_ms)));
-    return this.workFetch(owner, name, { host: host.host, secret: null, auth: null, quota: { per_minute: host.quota.calls, per_day: perDay } }, { method: 'POST', path: '/', headers: { 'content-type': 'text/plain' }, body });
+    const asked = png
+      ? { headers: { 'content-type': 'application/json' }, body: JSON.stringify({ prompt, frame: { media_type: 'image/png', data: png.toString('base64') } }) }
+      : { headers: { 'content-type': 'text/plain' }, body: prompt };
+    return this.workFetch(owner, name, { host: host.host, secret: null, auth: null, quota: { per_minute: host.quota.calls, per_day: perDay } }, { method: 'POST', path: '/', ...asked });
   }
 
   /** A networked asset job's file: quota on each bounded range, resumable on no answer, admitted only by its hash. */

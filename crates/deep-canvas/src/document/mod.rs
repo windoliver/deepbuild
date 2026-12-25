@@ -191,6 +191,7 @@ pub const ITEM_KEYS: &[&str] = &[
     "relations",
     // Object: hidden view (#290): `{opacity: channel = 0, color: role | base = base}`.
     "hidden_view",
+    "held",
     "anchors",
     "certainty",
     "drivers",
@@ -572,6 +573,7 @@ pub fn fix_for(code: &str) -> String {
         "derived_item" => "Patch the instance's inputs, or break the item out first with `break_out {instance, item}`.",
         "out_of_range" => "Give the field a value of its type inside its range.",
         "ref_unresolved" => "Name an ID the document holds, or remove the reference.",
+        "asset_missing" | "unknown_asset" => "Store the file with deep_evidence, then name the sha256 it answers.",
         "cycle" => "Give the item a parent that does not descend from it.",
         "not_your_layer" => "Patch only items in your own layer.",
         "stale_base" => "Read the current revision and send the patch again on it.",

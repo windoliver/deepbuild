@@ -1,3 +1,5 @@
+use deep_canvas::schedule::with_whole_zeros;
+
 use super::*;
 use crate::scene3d::look::EXPORT_IN_HELD;
 
@@ -39,6 +41,13 @@ impl Hub<'_> {
             self.media.exports
         ));
         self.media.exports += 1;
+        let unpictured = ["page", "web", "gltf", "dieline", "lottie"];
+        let pictured = job.print.is_some() || !unpictured.contains(&job.codec.as_str());
+        let undrawn = if pictured {
+            self.undrawn(&doc)
+        } else {
+            Vec::new()
+        };
         // #231: the receipt's `wall` runs from the command to the file, and its `prepare` holds
         // what the export compiles and decodes from here on.
         let began = self.began();
@@ -51,6 +60,7 @@ impl Hub<'_> {
             .map_or_else(|_| Vec::new(), |r| self.encode_fallbacks(job, r));
         self.end_render(result.as_mut().ok(), encoded);
         self.media.readings = Vec::new();
+        self.media.frame = None;
         self.media.captions = None;
         // #518: an encode job the export opened and didn't finish is ended first, so its tool
         // has let go of what it wrote before that is removed.
@@ -70,6 +80,10 @@ impl Hub<'_> {
         let handed = self.media.handed.take();
         let mut reply = match result {
             Ok(mut receipt) => {
+                if !undrawn.is_empty() {
+                    let warnings = receipt["warnings"].as_array().cloned();
+                    receipt["warnings"] = json!([warnings.unwrap_or_default(), undrawn].concat());
+                }
                 // #525: the receipt names the runtime digest, so two backends' evidence never mixes.
                 if self.scenario.planted != Some(Planted::ReceiptOmitsRuntimeDigest) {
                     receipt["runtime_digest"] = json!(self.startup.sealed.runtime_digest);
@@ -218,6 +232,7 @@ impl Hub<'_> {
             .unwrap_or((60, 1));
         let frame = clock::frame_length(p, q)
             .map_err(|why| json!({"code": "bad_rate", "frame_rate": [p, q], "why": why}))?;
+        self.media.frame = Some(frame);
         let tc = timecode::of_rate(p, q, job.drop_frame).map_err(|why| {
             json!({"code": "drop_frame_rate", "frame_rate": format!("{p}/{q}"), "why": format!("drop_frame: {why}")})
         })?;
@@ -394,13 +409,14 @@ impl Hub<'_> {
                 };
                 let file = std::fs::File::create(&temp).map_err(|_| refuse("export_unwritable"))?;
                 let mut run = Run::new(scratch, Vec::new(), false);
-                self.export_frames(&doc, &shard, &mut run, &mut Sink::Raw(file))?;
+                self.export_frames(&Arc::new(doc), &shard, &mut run, &mut Sink::Raw(file))?;
                 drawn = (shard.frames.end - shard.frames.start) as usize;
             }
             return Err(
                 json!({"outcome": "stopped", "state": "BLOCKED", "gate": "readiness", "frames_drawn": drawn, "issues": [issue]}),
             );
         }
+        let mut doc = with_whole_zeros(Arc::new(doc));
         self.begin_sent();
         // #162: the Lottie target writes no frames: its writer reads the document as the frames show it.
         if target == "lottie" {
@@ -492,9 +508,18 @@ impl Hub<'_> {
         }
         let hz = job.sample_rate.unwrap_or_else(|| sample_rate_of(&doc));
         let mix = if target == "video" {
+            let doc = Arc::make_mut(&mut doc);
+            let arrays = doc.get_mut("arrays").map(Value::take);
             let mut d = doc.clone();
+            if let Some(arrays) = arrays {
+                d["arrays"] = arrays;
+            }
             d["transport"]["sample_rate"] = json!(hz);
-            Some(Arc::new(self.mix_of(&d)?))
+            let mix = self.mix_of(&d)?;
+            if let Some(lent) = doc.get_mut("arrays") {
+                *lent = d["arrays"].take();
+            }
+            Some(Arc::new(mix))
         } else {
             None
         };
@@ -554,7 +579,7 @@ impl Hub<'_> {
                 .unwrap_or(Value::Null);
             if let (Some(sel), Some(items)) = (
                 selection.as_array().filter(|s| !s.is_empty()),
-                doc["items"].as_object_mut(),
+                Arc::make_mut(&mut doc)["items"].as_object_mut(),
             ) {
                 items.retain(|id, i| sel.contains(&json!(id)) || i["kind"] == "camera@1");
             }

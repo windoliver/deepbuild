@@ -73,6 +73,39 @@ it('a claim is a state: says done until its verdict, PASS under new work, sent b
   });
 });
 
+const HEAD = 'a'.repeat(40);
+const judging = (commit: string): Data => ({ ...data('claim.made@3'), task_ref: 'task:acmeshop101', commit });
+
+it('a stop whose request opened no task says that nothing has checked it, and once its commit lands says so and names the pull request', async () => {
+  await world(async (w) => {
+    await w.hook('session.start', 1, data('session.start@1'));
+    await w.hook('user.ask', 1, { ...prompt('Work issue #101: Say two.'), from: 'unknown' });
+    await w.hook('agent.stop', 1, stop());
+    await w.core('claim.made', 2, { task_ref: `session:${S.replace(/-/g, '')}#0`, attempt: 1, commit: HEAD, scope: 'session', predictions: [] });
+    const said = await w.read();
+    expect([said.state, said.plain, said.waits_on]).toEqual(['says done', 'it says done, and nothing has checked it yet', null]);
+    const claim = `claim:${await w.core('claim.made', 3, judging('b'.repeat(40)), undefined, 'landacmeshopx101x1')}`;
+    const landing = (step: string, outcome: string): Promise<string> =>
+      w.core('landing.made', 1, { step, repo: 'acme/shop', pr: 7, issue: 101, head: HEAD, main: 'c'.repeat(40), commit: 'b'.repeat(40), tree: null, claim, outcome, files: [], open: [] }, claim);
+    await landing('judged', 'PASS');
+    expect((await w.read()).state).toBe('says done');
+    await landing('landed', 'PASS');
+    const landed = await w.read();
+    expect([landed.state, landed.plain, landed.waits_on]).toEqual(['PASS', 'it said done, its checks agree, and it was added to the project as #7', null]);
+    expect(landed.facts.map((f) => f.kind)).toEqual(['claim.made', 'landing.made']);
+    await landing('landed', 'INCONCLUSIVE');
+    expect((await w.read()).state).toBe('finished');
+  });
+});
+
+it('a session the hub made up to judge a change as is no row, whoever judged it: a landing or a workspace', async () => {
+  await world(async (w) => {
+    await w.hook('session.start', 1, data('session.start@1'));
+    for (const id of ['landacmeshopx101x1', `task01MAJ7C6ZHEMMR5T6RY7TF6Y4Mx2x${w.now()}x1`]) await w.core('claim.made', 3, judging(HEAD), undefined, id);
+    expect((await sessionStates(w.query, w.now() + 1)).map((r) => r.id)).toEqual([S]);
+  });
+});
+
 it('an open ask outranks a stale verdict, and a verdict that is not PASS or FAIL names who it waits for and the evidence', async () => {
   await world(async (w) => {
     await w.hook('session.start', 1, data('session.start@1'));
@@ -153,6 +186,32 @@ it('why is the same reading: a session by the start of its ID, its row\'s word a
     expect((why as { lacked: { row: string; fact: string }[] }).lacked.map((l) => l.row)).toEqual(['needs you', 'stuck', 'flagged', 'sent back', 'BLOCKED', 'INVALID', 'INCONCLUSIVE', 'stale', 'says done']);
     expect((why as { lacked: { row: string; fact: string }[] }).lacked.every((l) => l.fact.length > 0)).toBe(true);
     expect(await whyOf(w.query, w.now() + 1, 'ffff', rows)).toHaveProperty('refused');
+  });
+});
+
+it('why names the check that failed, as the line of its claim does', async () => {
+  await world(async (w) => {
+    await w.hook('session.start', 1, data('session.start@1'));
+    await w.hook('user.ask', 1, prompt('fix the flaky checkout test'));
+    await w.hook('agent.stop', 1, stop());
+    const claim = await w.core('claim.made', 3, data('claim.made@3'));
+    await w.core('verdict.made', 1, verdict(claim, 'FAIL', '01K74G4B6D8F0H2K4M6P8R0T3V'));
+    const rows = await buildRows(w.query, await sessionStates(w.query, w.now() + 1), []);
+    const why = await whyOf(w.query, w.now() + 1, '7c4d5e60', rows);
+    expect(why).toMatchObject({ word: 'sent back', verdict: expect.stringMatching(/^sent back .*validate\.ts:12 · next: agent$/) });
+  });
+});
+
+it('why takes a session as the terminal prints it: the ID deep read takes, the start of its address, or the name in the list', async () => {
+  await world(async (w) => {
+    await w.hook('session.start', 1, data('session.start@1'));
+    await w.hook('user.ask', 1, prompt('fix the flaky checkout test'));
+    const rows = await buildRows(w.query, await sessionStates(w.query, w.now() + 1), []);
+    const letters = S.replaceAll('-', '');
+    for (const shown of [`session:${letters}`, letters.slice(0, 14), `session/${S}`, rows[0]!.title]) {
+      expect(await whyOf(w.query, w.now() + 1, shown, rows), shown).toMatchObject({ id: `session:${S}` });
+    }
+    expect(await whyOf(w.query, w.now() + 1, 'nosuch', rows)).toEqual({ refused: 'No session has that ID or name: deep status lists them.' });
   });
 });
 

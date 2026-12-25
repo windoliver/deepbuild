@@ -389,7 +389,8 @@ pub fn effects(
     let cam = &scene.camera;
     let doc_seed = deep_canvas::document::seed(doc);
     let mut out = Map::new();
-    for o in scene.others.iter().filter(|o| o.kind == "effect@1") {
+    let effects = scene.others.iter().filter(|o| o.kind == "effect@1");
+    for o in effects.filter(|o| cam.draws(&o.id)) {
         let Some(kind) = o.params["kind"]
             .as_str()
             .filter(|k| effect::KINDS.contains(k))

@@ -32,3 +32,11 @@ it('says that a canvas core was ended for a reply that repeated no ID', async ()
     expect(refused).toMatchObject({ error: { code: 'unavailable', retryable: true, remediation: expect.stringMatching(/ended it \(canvas_core_exited\): its reply repeated no ID/) } });
   }, { NODE_OPTIONS: `--import=${fileURLToPath(new URL('./canvas-2122-boundary.mjs', import.meta.url))}`, DEEP_3824_CANVAS_NO_ID: '1' });
 }, 60_000);
+
+it('says which values the canvas could not read, and never to send the same call again', async () => {
+  await withHub(async (root) => {
+    const token = readFileSync(join(root, 'control.token'), 'utf8').trim();
+    const refused = await call(join(root, 'hub.sock'), token, 'canvas.revisions', { doc: 'missing' }).catch((error: Error) => ({ transportError: error.message }));
+    expect(refused).toMatchObject({ error: { code: 'pattern', retryable: false, remediation: expect.stringMatching(/times such as 4\.2s.*\[width, height\]/) } });
+  }, { NODE_OPTIONS: `--import=${fileURLToPath(new URL('./canvas-2122-boundary.mjs', import.meta.url))}`, DEEP_CANVAS_UNREADABLE: '1' });
+}, 60_000);

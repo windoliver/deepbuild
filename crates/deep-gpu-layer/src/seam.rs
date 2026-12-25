@@ -12,6 +12,8 @@ use crate::effects::{exact_bits, family};
 use crate::fixtures;
 use crate::{refused, App};
 
+const SUBMISSION_SPIKE: &str = include_str!("../../../docs/spikes/1392/record.json");
+
 /// The seam's fields of the `adapter` reply: the device's granted features read from the device.
 pub fn adapter(gpu: &Gpu, reply: &mut Value) {
     let Some(c) = gpu.seam() else { return };
@@ -29,6 +31,15 @@ pub fn adapter(gpu: &Gpu, reply: &mut Value) {
     o.insert("withheld".into(), json!(c.withheld));
     o.insert("quirks".into(), json!({"digest": c.quirks}));
     o.insert("instance_flags".into(), json!(c.instance_flags.bits()));
+    o.insert("submission_limit_ms".into(), submission_limit(&c.adapter));
+}
+
+fn submission_limit(adapter: &seam::Identity) -> Value {
+    match adapter.clock {
+        Some(clock) => json!(clock.limit_ms),
+        None => serde_json::from_str::<Value>(SUBMISSION_SPIKE)
+            .map_or(Value::Null, |record| record["limit_ms"].clone()),
+    }
 }
 
 /// `{"call": "gated", "feature"}`: every fixture the table lists for a gated feature, on this
@@ -172,6 +183,13 @@ pub fn test_adapters(path: &str) -> Option<Vec<(seam::Identity, Vec<&'static str
                 memory: a["memory"].as_u64()?,
                 test: true,
                 ray_class: a["ray_class"].as_str().map(String::from),
+                clock: match (&a["ns_per_path"], &a["submission_limit_ms"]) {
+                    (Value::Null, Value::Null) => None,
+                    (ns, limit) => Some(seam::Clock {
+                        ns_per_path: ns.as_u64()?,
+                        limit_ms: limit.as_u64()?,
+                    }),
+                },
             };
             Some((id, features))
         })

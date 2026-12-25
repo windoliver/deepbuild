@@ -1,10 +1,10 @@
 {
  "fixture": "art.neon_tape.3d",
  "fingerprint": {
-  "os": "27.2 (26B8119)",
-  "gpu": "Apple M5 Max",
+  "os": "27.2.1 (26B7131)",
+  "gpu": "Apple M6",
   "driver": "Metal",
   "wgpu": "30.0.1"
  },
- "pixels": "6709bf4ff36a88011b63974b71e8af1d2b4ed161b575a6ff92af109dfe9dc18a"
+ "pixels": "cf8307d8172c2deb6375711632ea7ac5e2e840159a3139b644859a3aa2789c60"
 }

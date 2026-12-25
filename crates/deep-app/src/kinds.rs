@@ -66,7 +66,9 @@ impl Kind {
             "authority" => Kind::BatchedAuthority,
             "taste" => Kind::Taste,
             "unblock" => Kind::Unblock,
-            "choice" if has("split") && has("fund") && has("accept") => Kind::StalledClaim,
+            "choice" | "exception" if has("split") && has("fund") && has("accept") => {
+                Kind::StalledClaim
+            }
             "choice" => Kind::Choice,
             "exception" => Kind::Exception,
             _ => Kind::Definition,
@@ -374,8 +376,6 @@ impl Model {
         match kind {
             Kind::BatchedAuthority => {
                 let subject = &data["subject"];
-                field(&mut fields, "kinds.field_effect", &subject["effect"]);
-                field(&mut fields, "kinds.field_target", &subject["target"]["ref"]);
                 // A batch of several shows every member's plan, one step each, in batch order; the ask's own
                 // plan alone outside one. A batch of one is a batch.
                 let members = batch_of(events, handle);
@@ -429,17 +429,15 @@ impl Model {
                 if let [one] = steps.as_mut_slice() {
                     one.on = one.on || !crate::plain::planted("single-step-switch");
                 }
+                diffs.retain(|change| !steps.iter().any(|step| step.does.contains(change)));
                 if !diffs.is_empty() {
                     fields.push((copy::text("kinds.field_diff").to_owned(), diffs.join(", ")));
                 }
-                let public = steps.iter().any(|step| step.public)
-                    || subject["target"]["public"].as_bool().unwrap_or(false);
-                fields.push((copy::text("kinds.field_public").to_owned(), yes_no(public)));
-                let undoable = !steps.is_empty() && steps.iter().all(|step| step.undoable);
-                fields.push((
-                    copy::text("kinds.field_undoable").to_owned(),
-                    yes_no(undoable),
-                ));
+                if steps.iter().any(|step| step.public)
+                    || subject["target"]["public"].as_bool().unwrap_or(false)
+                {
+                    fields.push((copy::text("kinds.field_public").to_owned(), yes_no(true)));
+                }
             }
             Kind::Taste => {
                 let subject = &data["subject"];
@@ -481,10 +479,18 @@ impl Model {
                     .map(text)
                     .collect::<Vec<_>>()
                     .join("; ");
-                fields.push((copy::text("kinds.field_steps").to_owned(), steps_named));
-                field(&mut fields, "kinds.field_where", &data["where"]);
-                field(&mut fields, "kinds.field_why", &data["why"]);
-                field(&mut fields, "kinds.field_proves", &data["proves"]);
+                let mut said = vec![text(&data["question"])];
+                for (name, value) in [
+                    ("kinds.field_steps", steps_named),
+                    ("kinds.field_where", text(&data["where"])),
+                    ("kinds.field_why", text(&data["why"])),
+                    ("kinds.field_proves", proof_named(&text(&data["proves"]))),
+                ] {
+                    if !value.is_empty() && !said.contains(&value) {
+                        fields.push((copy::text(name).to_owned(), value.clone()));
+                        said.push(value);
+                    }
+                }
                 if let Some(cost) = usd(&data["cost_usd"]) {
                     fields.push((copy::text("kinds.field_cost").to_owned(), cost));
                 }
@@ -503,7 +509,6 @@ impl Model {
                 }
             }
             Kind::Choice | Kind::Definition => {
-                field(&mut fields, "kinds.field_point", &data["subject"]["point"]);
                 field(&mut fields, "kinds.field_requirement", &data["requirement"]);
                 if let Some((from, to, checks)) = moved(events, ask) {
                     fields.push((
@@ -915,12 +920,12 @@ fn same_scope<'a>(events: &'a [Value], ask: &Value) -> Option<(String, Vec<&'a V
     }
     let key = data["key"].as_str()?;
     let session = text(&ask["session"]);
-    // As the core: an ask raised in no session, or another's unblock, saves no decision.
-    if session.is_empty() || theirs(ask) {
+    if session.is_empty() || saves_nothing(ask) {
         return None;
     }
     let repo = project_of(events, &session);
-    let words = match repo {
+    let this_call_alone = data["kind"] == "authority" && data["subject"].is_null();
+    let words = match repo.filter(|_| !this_call_alone) {
         Some(repo) => copy::fill("kinds.saves_for_project", &[&repo]),
         None => copy::text("kinds.saves_for_task").to_owned(),
     };
@@ -928,8 +933,7 @@ fn same_scope<'a>(events: &'a [Value], ask: &Value) -> Option<(String, Vec<&'a V
         .into_iter()
         .filter(|open| states::handle(open) != states::handle(ask))
         .filter(|open| open["data"]["key"] == key)
-        // Nor does a decision answer another's unblock or an exception that holds asks.
-        .filter(|open| !theirs(open) && !is_fold(events, open))
+        .filter(|open| !saves_nothing(open) && !is_fold(events, open))
         .filter(|open| match repo {
             // A repo-scoped decision answers the asks of that repo's sessions only, as the core's resolver does.
             Some(repo) => project_of(events, &text(&open["session"]))
@@ -961,9 +965,13 @@ fn is_fold(events: &[Value], ask: &Value) -> bool {
     ask["writer"] == "core" && ask["data"]["key"] == key.as_str()
 }
 
-/// An unblock someone else owns: theirs to take, never answered for you.
-fn theirs(ask: &Value) -> bool {
-    ask["data"]["kind"] == "unblock" && ask["data"]["owner"] != ask["actor"]
+fn proof_named(proves: &str) -> String {
+    let is_code = proves == "next-stop" || proves.contains(':') && !proves.contains(' ');
+    if is_code { "" } else { proves }.to_owned()
+}
+
+fn saves_nothing(ask: &Value) -> bool {
+    ask["data"]["kind"] == "unblock" || ask["data"]["subject"]["effect"] == "action.send"
 }
 
 /// The project a session started in, as its latest `session.start` carries it: the repo the core saves a decision for.

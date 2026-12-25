@@ -405,6 +405,7 @@ impl Held {
                     Some(KEEPS_FIRST_BOUNDS) => first,
                     _ => bounds,
                 },
+                whole: spec.chunks == 1,
             });
             slot.drawn = Some((Arc::new(mesh), spread(mix(key, at))));
         }

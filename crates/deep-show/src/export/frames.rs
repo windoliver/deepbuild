@@ -29,14 +29,14 @@ impl Hub<'_> {
     /// frame stops the export, naming the frame.
     pub(super) fn export_frames(
         &mut self,
-        doc: &Value,
+        doc: &Arc<Value>,
         shard: &Shard,
         run: &mut Run,
         sink: &mut Sink,
     ) -> Result<(), Value> {
         let mut sched = Scheduler::new(&self.startup.sealed, self.options());
         let mut session: DocSession = self.new_session(doc);
-        session.load(&mut sched, doc);
+        session.load_held(&mut sched, Arc::clone(doc));
         // #231: a look's exposure of several drawn frames is drawn whole, never held.
         let exposes = self.exposes(&sched, &session, doc);
         let mut held: Option<reuse::Shown> = None;
@@ -92,7 +92,7 @@ impl Hub<'_> {
             let (size, opaque) = (shard.size, shard.opaque);
             let (mut at, mut prepared) = (Instant::now(), self.preparing());
             let drawn = if exposes {
-                self.exposed_frame(&mut sched, &mut session, doc, t, size, opaque)
+                self.export_frame(&mut sched, &mut session, doc, t, size, opaque)
             } else {
                 // Planted: the frame is first read with the record as the last drawn frame read
                 // it, so no reading or status binding that changed since tells it apart.
