@@ -1,9 +1,9 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use deep_canvas::camera::FLICKS_PER_SECOND;
 use deep_canvas::document::hidden;
-use deep_canvas::refs::{kind, refs, Name, Ref};
+use deep_canvas::refs::{kind, refs, Name};
 use deep_canvas::registry::Sealed;
 use deep_canvas::schedule::core_ops::Transform;
 use deep_canvas::schedule::{default_view, Scheduler, Session as DocSession};
@@ -96,6 +96,10 @@ fn above<'a>(doc: &'a Value, item: &str) -> Vec<&'a str> {
     chain.take(items.map_or(0, Map::len)).collect()
 }
 
+fn up<'a>(doc: &'a Value, item: &'a str) -> impl Iterator<Item = &'a str> {
+    std::iter::once(item).chain(above(doc, item))
+}
+
 fn written<'a>(doc: &'a Value, row: &'a str) -> Option<&'a str> {
     let (section, id) = row.split_once('/')?;
     let aim = match section {
@@ -128,28 +132,48 @@ fn alone(doc: &Value, item: Option<&str>, start: i64, sealed: &Sealed) -> Result
     };
     let parents = above(doc, item);
     let camera = doc.get("camera").and_then(Value::as_str);
-    let own = |id: &str| id == item || camera == Some(id) || above(doc, id).contains(&item);
+    let own = |id: &str| camera == Some(id) || up(doc, id).any(|at| at == item);
     let drawn = |id: &str| own(id) || parents.contains(&id);
     let masks = |id: &str| items[id]["kind"] == "mask@1";
+    let ids = || items.keys().map(String::as_str);
+    let used = |id: &&str| camera == Some(*id) || items[*id]["kind"] == "scale@1";
+    let used = ids().filter(used).flat_map(|id| up(doc, id));
+    let mut kept: BTreeSet<&str> = ids().filter(|id| drawn(id)).chain(used).collect();
     let named = refs(doc, sealed);
-    let kept = |id: &&str| drawn(id) || items[*id]["kind"] == "scale@1";
-    let mut kept: BTreeSet<&str> = items.keys().map(String::as_str).filter(kept).collect();
-    loop {
-        let reads = |of: &&Ref| written(doc, &of.row).is_some_and(|id| kept.contains(id));
-        let names = named.iter().filter(|of| of.kind != kind::MATERIAL);
-        let names = names.filter(reads);
-        let names = names.filter_map(|named| match &named.name {
-            Name::Item(id) => Some(id.as_str()),
-            _ => None,
-        });
-        let shapes = kept.iter().filter(|id| masks(id));
-        let shapes = shapes.filter_map(|id| items[*id]["params"]["shape"].as_str());
-        let new = |id: &&str| items.contains_key(*id) && !kept.contains(id);
-        let read: Vec<&str> = names.chain(shapes).filter(new).collect();
-        if read.is_empty() {
-            break;
+    let (mut names, mut holds) = (BTreeMap::new(), BTreeMap::new());
+    for of in &named {
+        let (Some(by), Name::Item(id)) = (written(doc, &of.row), &of.name) else {
+            continue;
+        };
+        let (from, to, all) = match of.kind {
+            kind::MATERIAL => continue,
+            kind::PARENT => (id.as_str(), by, &mut holds),
+            _ => (by, id.as_str(), &mut names),
+        };
+        all.entry(from).or_insert_with(Vec::new).push(to);
+    }
+    for id in ids().filter(|id| masks(id)) {
+        let shape = items[id]["params"]["shape"].as_str();
+        names.entry(id).or_default().extend(shape);
+    }
+    let other = |id: &&str| items.contains_key(*id) && !drawn(id);
+    let row = |id: &&str| items[*id]["params"]["layout"].is_string();
+    let row = parents.iter().copied().rfind(row);
+    let mut whole = BTreeSet::new();
+    let mut read: Vec<&str> = kept.iter().copied().collect();
+    while let Some(id) = read.pop() {
+        let named = names.get(id).into_iter().flatten();
+        let groups = named.filter_map(|id| up(doc, id).take_while(other).last());
+        let mut held: Vec<&str> = groups.collect();
+        if !held.is_empty() {
+            held.extend(row);
         }
-        kept.extend(read);
+        while let Some(id) = held.pop() {
+            if whole.insert(id) {
+                held.extend(holds.get(id).into_iter().flatten());
+                read.extend(kept.insert(id).then_some(id));
+            }
+        }
     }
     if let Some(items) = out["items"].as_object_mut() {
         items.retain(|id, _| kept.contains(id.as_str()));

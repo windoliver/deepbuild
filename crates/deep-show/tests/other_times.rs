@@ -1396,28 +1396,48 @@ fn a_sprite_sheet_draws_the_item_it_names_whatever_hides_it_on_the_page() {
 
 #[test]
 fn a_sprite_sheet_keeps_what_its_item_leans_on() {
-    let sheet = |document: Value| {
-        let sheet = json!({"video": {"codec": "sheet"}, "target": "sheet", "sheet": {"item": "hero"},
+    let sheet = |document: Value, item: &str| {
+        let sheet = json!({"video": {"codec": "sheet"}, "target": "sheet", "sheet": {"item": item},
             "range": ["0s", "0.2s"], "frame_rate": [10, 1]});
         exported("other-times-leans", document, sheet)["receipt"]["sheet"].take()
     };
+    let hidden = |mut item: Value| {
+        item["visible"] = json!(false);
+        item
+    };
+    let whole_page = |mut document: Value| {
+        let row = document["items"]["hero"].get("parent").cloned();
+        let shown = ["cam", "hero", "window", "one", "dots", "box"].map(|id| json!(id));
+        let items = document["items"].as_object_mut().expect("the items");
+        for (id, item) in items.iter_mut() {
+            if !shown.contains(&json!(id)) && row != Some(json!(id)) {
+                item["visible"] = json!(false);
+            }
+            if item.get("parent").is_none() {
+                item["parent"] = json!("all");
+            }
+        }
+        let mut all = group("all", json!({}));
+        (all["name"], all["order"]) = (json!("all"), json!("b"));
+        items.insert("all".into(), all);
+        document
+    };
     let hero = || group("hero", json!({}));
-    let hole = json!({"id": "hole", "kind": "path@1", "visible": false,
-        "params": {"d": "M 50 50 L 60 50 L 60 60 L 50 60 Z"}});
-    let window = json!({"id": "window", "kind": "mask@1", "params": {"shape": "hole"}});
-    let held = under("window", card("one", [40.0, 40.0]));
-    let mut stand = card("stand", [10.0, 40.0]);
-    stand["visible"] = json!(false);
-    let masked = page(
-        "A masked card",
-        vec![stand, hole, hero(), under("hero", window), held],
-    );
-    let beside = |id: &str| {
-        let mut document = masked.clone();
+    let masked = |mut items: Vec<Value>, one: Value| {
+        items.push(hidden(json!({"id": "hole", "kind": "path@1",
+            "params": {"d": "M 50 50 L 60 50 L 60 60 L 50 60 Z"}})));
+        let window = json!({"id": "window", "kind": "mask@1", "params": {"shape": "hole"}});
+        items.extend([under("hero", window), under("window", one)]);
+        page("A masked card", items)
+    };
+    let one = || card("one", [40.0, 40.0]);
+    let stand = || hidden(card("stand", [10.0, 40.0]));
+    let beside = |id: &str, items: Vec<Value>| {
+        let mut document = masked(items, one());
         document["items"][id]["at"] = json!({"place": {"beside": "stand", "side": "e", "gap": 4}});
         document
     };
-    let mut driven = masked.clone();
+    let mut driven = masked(vec![stand(), hero()], one());
     driven["drivers"] = json!({"d": {"target": "items/one/at/pos/0", "expr": "x + 44",
         "vars": {"x": "items/stand/at/pos/0"}}});
     let scale =
@@ -1426,18 +1446,44 @@ fn a_sprite_sheet_keeps_what_its_item_leans_on() {
         "k": {"dtype": "str", "len": 2, "data": ["a", "b"]}});
     let dots = json!({"id": "dots", "kind": "marks@1", "params": {"mark": "point", "n": 2, "key": "k",
         "columns": columns, "encode": {"x": {"column": "v", "scale": "xs"}, "y": 80, "size": 8}}});
-    let chart = page("A chart", vec![scale, hero(), under("hero", dots)]);
+    let solid = under("hero", solid("box", 0.0));
+    let mut rigged = scene(vec![group("rig", json!({})), hero(), solid]);
+    rigged["items"]["cam"]["parent"] = json!("rig");
+    let line = json!({"id": "line", "kind": "frame@1", "at": {"pos": [10, 45, 0]},
+        "params": {"layout": "row", "gap": 4, "padding": 2}});
+    let cell = |id: &str, kind: &str, width: f64| json!({"id": id, "kind": kind, "parent": "line", "params": {"box": [0, 0, width, 20]}});
+    let first = cell("first", "rect@1", 12.0);
+    let block = vec![
+        group("stand", json!({})),
+        under("stand", card("inner", [10.0, 40.0])),
+        hero(),
+    ];
+    let row = vec![
+        line.clone(),
+        first.clone(),
+        cell("stand", "rect@1", 14.0),
+        hero(),
+    ];
+    let in_a_row = vec![line, first, cell("hero", "frame@1", 60.0), stand()];
     for (document, named) in [
-        (masked.clone(), "hole"),
-        (chart, "xs"),
-        (beside("hole"), "stand"),
-        (beside("one"), "stand"),
-        (driven, "stand"),
+        (masked(vec![hero()], one()), "a path"),
+        (
+            page("A chart", vec![scale, hero(), under("hero", dots)]),
+            "a scale",
+        ),
+        (
+            beside("hole", vec![stand(), hero()]),
+            "a card, for its path",
+        ),
+        (beside("one", vec![stand(), hero()]), "a card"),
+        (driven, "a card, in a driver"),
+        (beside("hole", block), "a group"),
+        (beside("hole", row), "a card of a row"),
+        (beside("hole", in_a_row), "a card outside its own row"),
+        (rigged, "the camera's group"),
     ] {
-        let mut inside = document.clone();
-        inside["items"][named]["parent"] = json!("hero");
-        let shown = sheet(inside);
-        assert!(shown.is_object(), "{shown}");
-        assert_eq!(sheet(document), shown, "what names {named}");
+        let shown = sheet(whole_page(document.clone()), "all");
+        assert!(shown.is_object(), "{named}: {shown}");
+        assert_eq!(sheet(document, "hero"), shown, "what names {named}");
     }
 }
