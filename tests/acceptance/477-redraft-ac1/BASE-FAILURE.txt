@@ -1,0 +1,50 @@
+Base commit 590cd351f8f90048ff507f9ce9a750ef77388f6e, Mac17,10, macOS 27.2, load average 170 to 300.
+
+$ node node_modules/typescript/bin/tsc -p tests/acceptance/477-redraft-ac1/tsconfig.json
+(no output, exit 0: the suite type-checks)
+
+$ PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+    node scripts/throttle.mjs test --wait 8 -- npx vitest run --root tests/acceptance/477-redraft-ac1 ac1-top-level \
+    --testTimeout=7200000 --hookTimeout=7200000
+INCONCLUSIVE no grant: no test grant came within 8 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+exit 3
+
+The run at the base is INCONCLUSIVE: not run, not a pass. No test file started. ac1-totals.timed.test.ts wasn't queued.
+
+Probes: each test's exact call, sent straight to a base deep-gpu built with --features test-seam:
+  deep-gpu run --ray-verdicts <tmp>/verdicts.json < <tmp>/input
+The adapter grants ray_query, ray class hardware. These are readings on a loaded machine that the call itself marks as
+off a reference Mac's conditions; no number here is a budget result.
+
+1. ac1-top-level.test.ts, 1280 x 720, 5 x 1 s after 10 frames, with the volume: accepted, exit 0, 310 frames logged.
+   What the test's own checks say of that reply:
+   passesNotRun:
+     scene3d.rays isn't among the scene's timed passes: preskin, scene3d.strands, look.history, scene3d.geometry,
+       scene3d.output, scene3d.subsurface_share, scene3d.subsurface_spread
+     and the same for scene3d.ray_light, scene3d.probe_trace and scene3d.rays_top_level
+   rebuildsNotCounted, 300 of 300 timed frames:
+     run 1, frame 0 logs no GPU time over its passes: {"fixture":"scene","run":1,"frame":0,"latched_ns":0,...}
+   So the test fails for the expected reason: the base times no ray pass and no top-level rebuild.
+
+   The base has a second fault this scene shows. Hair and rays together raise device errors in every frame, so nothing is
+   drawn and frame_time reads BLOCKED:
+     Usage flags BufferUsages(INDEX) of Buffer with 'scene3d strand ribbon indices' label do not contain required usage
+       flags BufferUsages(COPY_SRC)
+     Blas ... "scene3d rays blas" is used before it is built (in Tlas ... "scene3d rays tlas")
+   The document itself draws, one part of that pair at a time, 1 s runs, no device error:
+     rays off, hair on: peak 438,091,776 B, run 5 p50 30.6 ms, p95 39.0 ms
+     rays on, the same head without hair: peak 381,550,592 B, run 5 p50 6.6 ms, p95 11.7 ms
+
+2. The planted frame_time_leaves_out_top_level: {"ok":false,"code":"bad_input"}, so the twin's test fails.
+
+3. The readings: docs/evidence/477/ doesn't exist at the base, so the test fails on the missing record.
+
+4. ac1-totals.timed.test.ts, its document at 3472 x 2266, played 5 x 1 s and not 5 x 60 s: accepted, exit 0, and the same
+   device errors, frame_time BLOCKED, peak 1,090,469,888 B. The same four ray passes are missing, which fails the test
+   before it judges a total. The document draws with no device error:
+     rays off, hair on: peak 692,289,536 B, run 5 p50 43.4 ms, p95 51.9 ms
+     rays on, the same head without hair: peak 705,249,280 B, run 5 p50 10.3 ms, p95 11.1 ms
+   With the volume the check refuses this size: over_budget, GPU 12.418 ms past 10 ms, GPU memory 708.080 MB past 512 MB.
+   At this size the base is over the class's 512,000,000 B with no rays at all: a camera, a sky, a sun and one box under
+   the suite's look read a peak of 712,065,024 B, and 578,338,816 B with no frame history and no ambient occlusion.
