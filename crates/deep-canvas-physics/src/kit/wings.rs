@@ -26,7 +26,7 @@ fn drag_coefficient(lift: f64, aspect: f64) -> f64 {
 }
 
 fn headwind() -> Value {
-    json!({"kind": {"wind": {"velocity": [0, 0, -AIRSPEED]}}, "applies_to": []})
+    json!({"kind": {"wind": {"velocity": [0, 0, -AIRSPEED], "coupling": {"kind": "aero_triangles", "coefficient": 1}}}, "applies_to": []})
 }
 
 fn held_down(name: &str, deg: f64, lift_coefficient: f64) -> Fixture {
@@ -37,7 +37,7 @@ fn held_down(name: &str, deg: f64, lift_coefficient: f64) -> Fixture {
         "shapes": {"floor": {"kind": "box", "half": [50, 0.1, 50]}, "craft": {"kind": "box", "half": [1, 0.1, 1]}},
         "bodies": {"floor": floor("m"), "craft": dynamic("craft", "m", [0.0, 0.1, 0.0], json!({"mass": mass}))},
         "forces": {"breeze": headwind(), "wing": {"kind": wing, "applies_to": ["craft"]}},
-        "outputs": {"held": {"from": "craft", "read": "contact_force"}},
+        "outputs": {"held": {"from": "craft", "read": "contact_force", "with": "floor"}},
     }));
     let q = hold(AIRSPEED, area);
     let measure = Measure::Force {
@@ -86,9 +86,19 @@ fn tail() -> Fixture {
 fn takeoff() -> Fixture {
     let (mass, area, aspect, drive) = (600.0, 12.0, 6.0, 1200.0);
     let lift_coefficient = LIFT_SLOPE * ops::rad(6.0);
+    let (radius, rest, half_base) = (0.2, 0.15, 3.5);
     let mut w = super::vehicles::car_world(0.0);
     w["shapes"]["floor"]["half"] = json!([20, 0.1, 1000]);
-    w["bodies"]["car"]["mass"] = json!(mass);
+    w["shapes"]["chassis"]["half"] = json!([0.9, 0.1, 3.75]);
+    let car = &mut w["bodies"]["car"];
+    car["mass"] = json!(mass);
+    car["pose"]["pos"] = json!([0, rest + radius, 0]);
+    for (wheel, end) in [("fl", 1.0), ("fr", 1.0), ("rl", -1.0), ("rr", -1.0)] {
+        let wheel = &mut car["vehicle"]["wheels"][wheel];
+        wheel["at"][2] = json!(end * half_base);
+        wheel["radius"] = json!(radius);
+        wheel["suspension"] = json!({"rest": rest, "travel": 0.1, "hz": 3, "damping_ratio": 0.3});
+    }
     let wing =
         json!({"wing": {"at": [0, 0, 0], "chord": nose_up(6.0), "area": area, "aspect": aspect}});
     w["forces"] = json!({"wing": {"kind": wing, "applies_to": ["car"]}});
