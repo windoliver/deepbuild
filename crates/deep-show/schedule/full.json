@@ -2,7 +2,7 @@
   "uri": "deep://schedule/core@0.0.0",
   "core": "core@0.0.0",
   "build_set": "full",
-  "set_digest": "c5fe8d87e14d889d681bbe658c7b61b7fbc563d1cead4495ccd26774e68bc309",
+  "set_digest": "8dc51fd592e8812cab517ea5f30efa66ab1bc983ff6dace24dcc23d56c9d834b",
   "runtime_digest": "e3bc3ce496fd199a58e1ae4391452032553e037f1c1b1852b7438026c8677205",
   "interfaces": {
     "building@1": {
@@ -156,7 +156,7 @@
       }
     },
     "geo@1": {
-      "digest": "62b1fe5d9f0ca58543db1eca8d287648f58dbab861cb520e79029c025e3a1456",
+      "digest": "12eb8b219926054878ea4fda7b74b6fd72619ede60b9037774688e7f3963b4ce",
       "reference": "geo",
       "kit": [
         "fixtures",
@@ -246,7 +246,7 @@
       }
     },
     "logic@1": {
-      "digest": "1c74d8b8ce86018f355f49e9476f2c19c4c4609527d7d7c09b880dd3d62a9523",
+      "digest": "cb25d819b6f9a609c73d1891599d21ee7bff92758ce05e98058c306090bb2381",
       "reference": "logic",
       "kit": [
         "fixtures",
@@ -653,7 +653,7 @@
       }
     },
     "sandbox@1": {
-      "digest": "553bfd4b6f8ded4672c938c313c40eba94e34d019cf40466d4550913961c6d9f",
+      "digest": "c11db0f2d8caf60b188419171170bf2aea66360343bcdb0cc82d3cb9c0dea5ec",
       "reference": "sandbox",
       "kit": [
         "fixtures",
@@ -694,7 +694,7 @@
       }
     },
     "scene3d@1": {
-      "digest": "b2cb924c1fc68bfee10da49d7c30b644f7b0cadea75e5d7f80d24b7e9fb0e783",
+      "digest": "01df5cf379eae9d250bbfb9142582805e07b6830b731c04b58095d8f907b9191",
       "reference": "scene3d",
       "kit": [
         "fixtures",

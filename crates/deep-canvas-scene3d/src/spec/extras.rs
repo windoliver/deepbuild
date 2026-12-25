@@ -226,6 +226,16 @@ pub(super) fn extras(kind: &str) -> Vec<P> {
                 json!({"azimuths": 16, "size": 33}),
             )
             .takes("{azimuths: 16, size: 2..257 = 257}"),
+            p(
+                "meets",
+                "{roads: [road ID], skin: m, slope: deg}",
+                "",
+                Value::Null,
+                G,
+                json!({"roads": ["lane"]}),
+                json!({"roads": ["lane"], "slope": 45}),
+            )
+            .takes("{roads: [road ID], skin?: m (0.05 by default), slope?: deg (33 by default)}"),
             // #537: a terrain plate's overlays tint its cover and rebuild nothing (Builder plate: terrain overlays).
             p(
                 "overlays",

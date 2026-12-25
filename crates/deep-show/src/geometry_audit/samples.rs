@@ -1,4 +1,4 @@
-use super::{reach, reach_over_time, solids_at, Config, Program, Solid, TRANSFORM};
+use super::{reach, reach_over_time, solids_at, Audit, Config, Program, Solid, TRANSFORM};
 use deep_canvas::geometry_audit::{sweep, Swept};
 use deep_canvas_motion::eval::Validity;
 use serde_json::Value;
@@ -10,7 +10,7 @@ pub(super) fn over_time(
     frames: &[f64],
     moved: &BTreeSet<String>,
     cfg: &Config,
-    samples_only: bool,
+    audit: &Audit,
 ) -> (Swept, Option<String>) {
     let reuse = crate::scene3d::slot_driven(doc)
         && p.assemblies.is_empty()
@@ -31,7 +31,7 @@ pub(super) fn over_time(
             }
             std::mem::swap(&mut previous, &mut current);
         }
-        let parts = solids_at(doc, v as i64, moved).unwrap_or_else(|why| {
+        let parts = solids_at(doc, v as i64, moved, audit.planted).unwrap_or_else(|why| {
             failed.get_or_insert(format!("loop at {v}: {why}"));
             Vec::new()
         });
@@ -51,7 +51,7 @@ pub(super) fn over_time(
     let mut old = Vec::new();
     let mut values = Vec::new();
     let mut bound = |a: f64, b: f64, parts: &[Solid]| {
-        if samples_only {
+        if audit.samples_only {
             return vec![Some(0.); parts.len()];
         }
         if !reuse {

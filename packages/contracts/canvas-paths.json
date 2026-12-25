@@ -66,6 +66,10 @@
     "effects/audit-overdraw",
     "effects/audit-unread",
     "effects/composed-in-core-view",
+    "effects/group-cycle",
+    "effects/group-depth",
+    "effects/group-socket",
+    "effects/groups",
     "effects/live-only-material",
     "effects/paint-density-zero",
     "effects/paint-onto-a-camera",
@@ -1405,6 +1409,28 @@
       "registry": "kind@1",
       "module": "scene3d",
       "section": "Puff `puff@1`",
+      "paths": {
+        "rays": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#475"
+        },
+        "final": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#178"
+        },
+        "web": {
+          "answer": "same",
+          "held_by": "document.determinism"
+        }
+      }
+    },
+    {
+      "entry": "road@1",
+      "registry": "kind@1",
+      "module": "scene3d",
+      "section": "Builder",
       "paths": {
         "rays": {
           "answer": "refused",
