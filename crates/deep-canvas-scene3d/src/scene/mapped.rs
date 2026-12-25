@@ -23,12 +23,15 @@ use crate::pointer::Ray;
 
 mod furnished;
 mod heated;
+#[cfg(test)]
+mod tests;
 
 pub use furnished::furnished;
 pub use heated::grouped;
 
 const SAG_PX: f64 = 0.25;
 const PROUD_PX: f64 = 0.5;
+const HALVINGS: u32 = 40;
 const COARSEST: f64 = 0.35;
 const FINEST: f64 = std::f64::consts::PI / 1024.0;
 const MESHES: usize = 12;
@@ -56,6 +59,7 @@ struct Ground {
     bucket: i32,
     view: View,
     step: f64,
+    camera: Option<Camera>,
 }
 
 pub(super) fn draws(item: &Value, doc: &Map<String, Value>) -> bool {
@@ -201,6 +205,7 @@ impl Ground {
             bucket,
             view,
             step,
+            camera,
         })
     }
 
@@ -237,6 +242,40 @@ impl Ground {
 
     fn world(&self, p: V2) -> Option<Vec3> {
         self.at(p, 0.0).map(|p| apply(&self.model, p))
+    }
+
+    fn clear(&self, place: Vec3, r: f64) -> Vec3 {
+        let (Lift::Sphere(radius), Some(camera)) = (&self.lift, &self.camera) else {
+            return place;
+        };
+        let Some([x, y, depth]) = camera.project(place) else {
+            return place;
+        };
+        let wide = [0, 1, 2].map(|i| self.model[i][0]);
+        let radius = radius * ops::sqrt(dot(wide, wide));
+        let centre = origin(&self.model);
+        let middle = camera.to_view(centre)[2];
+        let meets = |at: f64| {
+            let level = [0, 1, 2].map(|i| centre[i] + camera.forward[i] * (at - middle));
+            camera.project(level).is_some_and(|[cx, cy, _]| {
+                let off = middle - at;
+                let round = ops::sqrt((radius * radius - off * off).max(0.0));
+                ops::hypot(x - cx, y - cy) <= r + round * camera.px_per_m(at)
+            })
+        };
+        let (mut free, mut held) = ((middle - radius).max(camera.near), depth);
+        if !meets(free) {
+            for _ in 0..HALVINGS {
+                let half = (free + held) / 2.0;
+                if meets(half) {
+                    held = half;
+                } else {
+                    free = half;
+                }
+            }
+        }
+        let proud = 2.0 * PROUD_PX / camera.px_per_m(free);
+        camera.unproject(x, y, (free - proud).max(camera.near))
     }
 
     fn met(&self, ray: &Ray) -> Option<V2> {
@@ -522,6 +561,7 @@ pub(super) fn draw(
             (bounds, layer),
         );
     }
+    let gathered = data::grouped::is_grouped(item);
     let bound = data::BoundRows::new();
     let drawing = data::mapped_set((id, item, own), &look.roles, [0.0; 2], &bound, ground.how());
     let drawing = drawing.map_err(|r| Refused {
@@ -555,6 +595,11 @@ pub(super) fn draw(
             } => {
                 let Some(pos) = ground.world(center) else {
                     continue;
+                };
+                bounds.push(pos);
+                let pos = match gathered {
+                    true => ground.clear(pos, r + 1.0),
+                    false => pos,
                 };
                 bounds.push(pos);
                 layer.points.push(Point {

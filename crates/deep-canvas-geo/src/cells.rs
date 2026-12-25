@@ -42,7 +42,7 @@ pub fn center(cell: u64) -> Option<[f64; 2]> {
 
 pub fn ring(cell: u64) -> Option<Vec<[f64; 2]>> {
     let cell = CellIndex::try_from(cell).ok()?;
-    Some(cell.boundary().iter().copied().map(degrees).collect())
+    Some(cell.boundary().iter().rev().copied().map(degrees).collect())
 }
 
 fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {

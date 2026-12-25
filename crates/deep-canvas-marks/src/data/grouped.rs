@@ -19,6 +19,7 @@ use crate::scene::{
 use crate::story::{self, Rows};
 
 pub mod counts;
+pub mod price;
 
 pub const NAMES: [&str; 3] = ["cluster", "bin.hex", "heat"];
 pub const LOST: &str = "density.lost";
@@ -620,12 +621,11 @@ fn stands(
 fn arc(ring: &[[f64; 2]]) -> Vec<[f64; 2]> {
     let mut out = Vec::with_capacity(ring.len());
     for (i, from) in ring.iter().enumerate() {
-        let (a, b) = (
-            deep_canvas_geo::line::unit_vector(*from),
-            deep_canvas_geo::line::unit_vector(ring[(i + 1) % ring.len()]),
-        );
+        let to = ring[(i + 1) % ring.len()];
+        let [a, b] = [*from, to].map(deep_canvas_geo::line::unit_vector);
         let wide = ops::hypot(ops::hypot(b[0] - a[0], b[1] - a[1]), b[2] - a[2]);
-        let steps = (ops::deg(wide) / ARC_DEG).ceil().max(1.0) as u32;
+        let turn = deep_canvas_geo::projection::wrapped(to[0] - from[0]).abs();
+        let steps = (ops::deg(wide).max(turn) / ARC_DEG).ceil().max(1.0) as u32;
         out.push(*from);
         out.extend((1..steps).map(|k| {
             let t = f64::from(k) / f64::from(steps);

@@ -549,7 +549,10 @@ fn facts<'e>(
             .find(|(k, _)| k == full)
             .and_then(|(_, v)| v(doc, id, item));
         f.drawn.push(drawn.unwrap_or(c.vertices));
-        f.counts.push(c);
+        f.counts.push(match drawn {
+            Some(vertices) if full == "marks" => Counts { vertices, ..c },
+            _ => c,
+        });
         f.applies.extend(applies.iter().map(|a| a(id, item)));
         let mut named = Vec::new();
         if let Some(p) = item.get("parent").and_then(Value::as_str) {

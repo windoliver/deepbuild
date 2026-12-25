@@ -169,3 +169,45 @@ fn a_count_label_says_every_row_it_counts() {
     assert_eq!(texts(None, "{speed} fires"), None);
     assert_eq!(texts(None, "fires"), None);
 }
+
+#[test]
+fn a_gathered_set_is_priced_by_the_marks_its_first_frame_draws() {
+    let crowd: Vec<[f64; 3]> = (0..20_000)
+        .map(|i| {
+            let turn = |step: f64| (f64::from(i) * step).fract() - 0.5;
+            [
+                359.0 * turn(0.754_877_666),
+                179.0 * turn(0.569_840_291),
+                1.0,
+            ]
+        })
+        .collect();
+    let h3 = json!({"h3": {"resolution": 1}});
+    for (transform, mark, corners) in [
+        (json!({"cluster": {}}), "point", 4),
+        (
+            json!({"bin.hex": {"size": {"px": 30}, "value": "count"}}),
+            "area",
+            6,
+        ),
+        (
+            json!({"bin.hex": {"grid": h3, "value": "count"}}),
+            "area",
+            6,
+        ),
+        (json!({"heat": {"sigma": {"km": 300}}}), "area", 4),
+    ] {
+        let items = items(&crowd, mark, transform.clone());
+        let doc = json!({"items": items});
+        let priced = price::vertices(&doc, "fires", &items["fires"]);
+        let palette = ["cold", "hot", "ink"].map(|role| (role.to_string(), [90; 3]));
+        let set = Held {
+            palette: Palette::from_iter(palette),
+            ..held(&items, None)
+        };
+        let drawn = set.drawn(&View::from(1.0)).expect("it draws");
+        let marks = drawn.marks.len();
+        assert!(marks < 5_000, "{transform}: {marks}");
+        assert_eq!(priced, Some((marks * corners) as f64), "{transform}");
+    }
+}

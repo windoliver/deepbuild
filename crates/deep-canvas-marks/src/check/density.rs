@@ -2,7 +2,7 @@ use deep_canvas::document::Issue;
 use deep_canvas::registry::{Raised, Registrar};
 use serde_json::{json, Map, Value};
 
-use crate::data::grouped::{self, counts, Broken, Wrong, LOST};
+use crate::data::grouped::{self, counts, price, Broken, Wrong, LOST};
 use crate::scene::{object_or_empty, Marks};
 
 const FIX: &str = "For heat, take a smaller sigma or leave out the rows close to a pole, where a kernel can't lie whole. Clusters and cells count every row they are given, so a difference there is the canvas's own fault: report it with the document.";
@@ -55,6 +55,7 @@ fn over_a_pole() -> Value {
         "format": 1, "profile": "board", "seed": 1192, "title": "Heat over a pole",
         "description": "One reading beside the North Pole, its heat wider than the way to the pole.",
         "size": [320, 200],
+        "requires": {"modules": {"geo": "^1"}},
         "items": {
             "geo": {"id": "geo", "kind": "projection@1", "name": "Map", "order": "a0",
                     "params": {"kind": "equirectangular", "center": [0, 0], "scale": 0.0075},
@@ -74,6 +75,7 @@ fn over_a_pole() -> Value {
 
 pub(crate) fn register(r: &mut Registrar) {
     r.rule("marks", rule);
+    r.vertices("marks", price::vertices);
     r.code(
         LOST,
         "A set's clusters, cells or heat draw less than its rows hold at a zoom bucket; heat does where a kernel reaches over a pole.",
