@@ -103,6 +103,10 @@ impl Routed {
     }
 }
 
+fn code(stroke: &str) -> Option<String> {
+    deep_app::key_code(stroke).map(|(code, _)| code)
+}
+
 impl Replica {
     pub(super) fn input_routed(&mut self, kind: &str, act: &Value, locator: &Value) -> u64 {
         let canvas = self.canvas.clone();
@@ -129,8 +133,8 @@ impl Replica {
             .all(|k| Keystroke::parse_with_os(k, deep_app::actions::host()).is_ok());
         let rows: Vec<Value> = match kind {
             "press" if sent => {
-                let codes = strokes.iter().filter_map(|k| deep_app::key_code(k));
-                codes.flat_map(|(code, _)| at.key(&code, locator)).collect()
+                let codes = strokes.iter().filter_map(|k| code(k));
+                codes.flat_map(|code| at.key(&code, locator)).collect()
             }
             "hover" => at.look(locator),
             _ => Vec::new(),
@@ -143,3 +147,6 @@ impl Replica {
         when
     }
 }
+
+#[cfg(test)]
+mod tests;
