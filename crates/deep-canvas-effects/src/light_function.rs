@@ -250,12 +250,22 @@ fn spread_over(times: &[f64], c: &Checked, light: &str, shape: Shape) -> Result<
     Ok(spread(&read(FINE_GRID, &ends)?))
 }
 
+fn read_for_another(doc: &Value, l: &Light, op: &str, c: &Checked) -> bool {
+    let of_its_shape = |(id, item): (&String, &Value)| {
+        *id < l.id
+            && item["params"]["function"] == op
+            && at_rest(id, item).is_some_and(|other| Shape::of(&other) == Shape::of(l))
+    };
+    let mut items = doc["items"].as_object().into_iter().flatten();
+    seeded(c, &l.id).is_empty() && items.any(of_its_shape)
+}
+
 fn refusal(doc: &Value, id: &str, item: &Value) -> Result<(), Value> {
     let (Some(l), Some(op)) = (at_rest(id, item), item["params"]["function"].as_str()) else {
         return Ok(());
     };
     let c = operator(doc, id, op)?;
-    if !reads_time(&c) || !c.textures.is_empty() {
+    if !reads_time(&c) || !c.textures.is_empty() || read_for_another(doc, &l, op, &c) {
         return Ok(());
     }
     let spread = spread_over(&sampled(doc, &c, MOST_SAMPLES), &c, id, Shape::of(&l))
@@ -686,15 +696,41 @@ mod tests {
         assert!((0.02..0.04).contains(&pulsing), "{pulsing}");
     }
 
-    #[test]
-    fn a_filter_pulsing_with_t_spreads_fully_and_a_steady_one_not_at_all() {
-        let pulse = op(json!({
+    fn pulsing(middle: Value) -> Value {
+        op(json!({
             "w": {"op": "mul@1", "args": {"a": "t", "b": TAU}},
             "s": {"op": "sin@1", "args": {"x": "w"}},
             "h": {"op": "mul@1", "args": {"a": "s", "b": 0.5}},
-            "v": {"op": "add@1", "args": {"a": "h", "b": 0.5}},
-            "out": {"op": "compose@1", "args": {"x": "v", "y": "v", "z": "v"}}
-        }));
+            "m": middle,
+            "v": {"op": "add@1", "args": {"a": "h", "b": "m"}},
+            "out": gray("v")
+        }))
+    }
+
+    fn half() -> Value {
+        json!({"op": "const@1", "args": {"value": 0.5, "type": "f32"}})
+    }
+
+    #[test]
+    fn lamps_of_one_shape_on_one_pattern_are_read_once_and_every_other_lamp_by_itself() {
+        let refused = |middle: Value| {
+            let mut doc = pulsing(middle);
+            for (id, outer) in [("wide", 60.0), ("right", 40.0), ("left", 40.0)] {
+                doc["items"][id] = json!({"id": id, "kind": "light.spot@1",
+                    "params": {"function": "f", "outer": outer}});
+            }
+            let ids = ["left", "panel", "right", "spot", "wide"];
+            let refuses = |id: &&str| !rule(&doc, id, &doc["items"][*id]).is_empty();
+            ids.into_iter().filter(refuses).collect::<Vec<_>>()
+        };
+        assert_eq!(refused(half()), ["left", "panel", "spot", "wide"]);
+        let own = json!({"op": "noise.value@1", "args": {"p": "uv", "seed": "seed"}});
+        assert_eq!(refused(own), ["left", "panel", "right", "spot", "wide"]);
+    }
+
+    #[test]
+    fn a_filter_pulsing_with_t_spreads_fully_and_a_steady_one_not_at_all() {
+        let pulse = pulsing(half());
         let c = operator(&pulse, "spot", "f").expect("a light function");
         assert!(reads_time(&c));
         let images = BTreeMap::new();
