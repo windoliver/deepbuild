@@ -1,5 +1,6 @@
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::Mutex;
+use std::thread::ThreadId;
 
 #[cfg(target_os = "macos")]
 use crate::device::Backend;
@@ -15,6 +16,7 @@ pub struct FailedBuffer {
     pub poll: u32,
     pub label: Option<String>,
     pub error: String,
+    pub thread: Option<ThreadId>,
 }
 
 impl FailedBuffer {
@@ -92,7 +94,7 @@ pub fn last_submission(device: &Device) -> u64 {
     0
 }
 
-pub fn claim(device: &Device, ours: impl Fn(u64) -> bool) -> Vec<FailedBuffer> {
+pub fn claim(device: &Device, ours: impl Fn(&FailedBuffer) -> bool) -> Vec<FailedBuffer> {
     let mut unclaimed = device.unclaimed.0.lock().unwrap_or_else(|e| e.into_inner());
     #[cfg(target_os = "macos")]
     if let Some(hal) = metal(device) {
@@ -103,9 +105,10 @@ pub fn claim(device: &Device, ours: impl Fn(u64) -> bool) -> Vec<FailedBuffer> {
             poll: f.poll,
             label: f.label,
             error: f.error,
+            thread: f.thread,
         }));
     }
-    let (claimed, left): (Vec<_>, Vec<_>) = unclaimed.drain(..).partition(|f| ours(f.submission));
+    let (claimed, left): (Vec<_>, Vec<_>) = unclaimed.drain(..).partition(ours);
     let skip = left.len().saturating_sub(UNCLAIMED);
     unclaimed.extend(left.into_iter().skip(skip));
     claimed

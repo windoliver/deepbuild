@@ -1908,8 +1908,10 @@ impl Live {
                 self.fence("submit", Some(s), Some(frame), None);
             }
             memory::drain(&self.device);
-            let frame_failed =
-                !failed::claim(&self.device, |at| at > sent_after && at <= sent_to).is_empty();
+            let frame_failed = !failed::claim(&self.device, |f| {
+                (sent_after + 1..=sent_to).contains(&f.submission)
+            })
+            .is_empty();
             for &s in &drew {
                 if frame_failed {
                     self.fence("abandon", Some(s), Some(frame), None);
