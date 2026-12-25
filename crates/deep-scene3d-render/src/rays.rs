@@ -796,7 +796,7 @@ impl Renderer {
             if slot.is_some() || lit {
                 packing.insert(s.shape);
             }
-            if lit && mask & SEEN != 0 && s.op.as_ref().is_some_and(|o| op::answers_light(o)) {
+            if lit && mask & SEEN != 0 && s.op.as_ref().is_some_and(op::answers_light) {
                 self.rays.receipt.default_lobe.push(s.id.clone());
             }
             if lit {

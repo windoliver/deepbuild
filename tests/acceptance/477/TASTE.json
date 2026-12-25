@@ -1,0 +1,13 @@
+{
+  "issue": 477,
+  "criterion": "#477.2e6a79cf",
+  "verdict": "looks_right",
+  "who": "Claude (claude-opus-5-6), the owner's delegated taste call (AGENTS.md, Delivery: a taste criterion is delegated; the owner overrules by reopening #477)",
+  "when": "2026-12-25T18:33:59Z",
+  "screenshots": {
+    "cel-mirror.png": "5badb07f961fc370a0a42bfefcf72adaa2de51aa54b5b11d807fbb6b2d9e4925",
+    "colored-panes.png": "f72c82cf7f9449dd1cc571ebb6cc2a522a6b25509fd74314fe37d7d994140908",
+    "caustic-pane.png": "48086836851345124ba1eff13f53b7c699d14e26a21afc3f200e824bc785ab31"
+  },
+  "note": "Drawn on the reference Mac by the suite run of 2026-12-25T18:16Z. cel-mirror.png: seen directly, the sphere shows two flat bands and black where the post's shadow and the far side are; in the floor the same sphere shades smoothly with a highlight, and the post's shadow falls in the same place. The lit part of the reflection ends in a straight soft edge because the mirrored eye sees the sphere side-on to the sun. colored-panes.png: the two panes tint the floor pink and green, and brown where both lie in the way, with clean edges. caustic-pane.png: the checker of light and dark squares lies on the floor in perspective, none missing. A reader who wasn't told what the pictures test found the two floors clean but flat, since the fixtures draw no sky and no visible glass, couldn't tell what the first one shows, since only the sphere is lit, and saw faint grain round its reflection: the scatter of 64 samples at the least roughness the renderer draws."
+}
