@@ -116,6 +116,7 @@
     "crates/deep-scene3d-render/src/tiles.wgsl",
     "crates/deep-scene3d-render/src/tint.wgsl",
     "crates/deep-scene3d-render/src/tree_shade.wgsl",
+    "crates/deep-scene3d-render/src/under_coat.wgsl",
     "crates/deep-scene3d-render/src/viewer_dropped.wgsl",
     "crates/deep-scene3d-render/src/viewer_kept.wgsl",
     "crates/deep-scene3d-render/src/volumes.wgsl",
