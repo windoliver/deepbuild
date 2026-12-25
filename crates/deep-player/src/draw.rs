@@ -600,7 +600,9 @@ mod lesson_tests {
             "format":1, "profile":"board", "title":"Gauge",
             "description":"A number that follows a source.", "size":[160,90],
             "transport":{"span":"1s","frame_rate":[60,1]},
-            "items":{"n":{"id":"n","kind":"text@1","name":"N","order":"a1","at":{"pos":[16,16,0]},
+            "layers":{"main":{"order":"a0","writer":"author","title":"Main"}},
+            "items":{"n":{"id":"n","kind":"text@1","name":"N","layer":"main","order":"a1",
+                "at":{"pos":[16,16,0]},
                 "params":{"text":{"counter":{"source":"v"}},"size":13,"box":{"w":100,"h":20},
                     "widest":"88"}}},
             "bound_values":{"v":{"target":"items/n/params/text","source":READING}}
