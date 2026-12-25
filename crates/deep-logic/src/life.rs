@@ -77,7 +77,18 @@ fn table(b: &[u8]) -> Result<Table, Value> {
         u32_at(b, 44) as usize,
         u32_at(b, 48) as usize,
     );
+    if !(1..=16).contains(&needs)
+        || !(1..=16).contains(&temperaments)
+        || !(1..=1024).contains(&offers)
+    {
+        return Err(bad(
+            "life.table holds 1 to 16 needs, 1 to 16 temperaments and 1 to 1,024 offers",
+        ));
+    }
     let at = 64 + 24 * needs + 144 * temperaments;
+    if b.len() < at + 80 * offers {
+        return Err(bad("life.table ends before its offers do"));
+    }
     let offers = (0..offers)
         .map(|o| {
             let r = at + 80 * o;
@@ -111,6 +122,9 @@ fn walk_links(g: &[u8]) -> Result<(usize, Walks), Value> {
     let (n, m) = (u32_at(g, 64) as usize, u32_at(g, 68) as usize);
     let links = 72 + tags + n * if v2 { 16 } else { 12 };
     let size = if v2 { 24 } else { 16 };
+    if g.len() < links + size * m {
+        return Err(bad("life.graph ends before its nodes and links do"));
+    }
     let mut next = vec![Vec::new(); n];
     for l in 0..m {
         let r = links + size * l;
@@ -161,6 +175,9 @@ pub(crate) fn reach(l: &Life) -> Result<Value, Value> {
     let t = table(&l.table)?;
     let (n, next) = walk_links(&l.graph)?;
     let units = u32_at(&l.units, 0) as usize;
+    if units > 256 || l.units.len() < 8 + 144 * units {
+        return Err(bad("life.units holds at most 256 units, each in the block"));
+    }
     if units == 0 {
         return Ok(
             json!({"verdict": "BLOCKED", "fails": [], "why": "life.reach reads the units block, and it holds no unit"}),
@@ -220,18 +237,23 @@ fn seen(memory: &[u8], state: usize) -> Seen {
     let units = (u32_at(memory, state + 8) as usize).min(256);
     let needs = (u32_at(memory, state + 12) as usize).min(16);
     let unit = |u: usize| state + S_HEAD + S_UNIT * u;
+    let needs_at: Vec<f64> = (0..units)
+        .flat_map(|u| (0..needs).map(move |n| (u, n)))
+        .map(|(u, n)| f64_at(memory, unit(u) + F_NEEDS + 8 * n))
+        .collect();
     Seen {
-        valid: u32_at(memory, state) == u32::from_le_bytes(*b"LIFS") && units > 0,
+        valid: u32_at(memory, state) == u32::from_le_bytes(*b"LIFS")
+            && units > 0
+            && needs > 0
+            && memory.len() >= unit(units)
+            && needs_at.iter().all(|v| v.is_finite()),
         units,
         needs,
         rate: u32_at(memory, state + 20) as f64,
         temperament: (0..units)
             .map(|u| u32_at(memory, unit(u) + F_TEMPER))
             .collect(),
-        needs_at: (0..units)
-            .flat_map(|u| (0..needs).map(move |n| (u, n)))
-            .map(|(u, n)| f64_at(memory, unit(u) + F_NEEDS + 8 * n))
-            .collect(),
+        needs_at,
         choice: (0..units)
             .map(|u| i32_at(memory, unit(u) + F_CHOICE))
             .collect(),
@@ -265,6 +287,8 @@ struct Bound {
     below: f64,
     hours: f64,
     length: f64,
+    span: i64,
+    steps: i64,
     from: Vec<Option<i64>>,
     done: Vec<bool>,
     fails: Vec<Value>,
@@ -276,6 +300,8 @@ impl Bound {
             below: params.get("below").and_then(Value::as_f64).unwrap_or(20.0),
             hours: params.get("for").and_then(Value::as_f64).unwrap_or(1.0),
             length,
+            span: 0,
+            steps: 0,
             from: Vec::new(),
             done: Vec::new(),
             fails: Vec::new(),
@@ -293,6 +319,8 @@ impl Bound {
             self.done = vec![false; s.needs_at.len()];
         }
         let span = (self.hours * s.rate * self.length / 24.0).round() as i64;
+        self.span = self.span.max(span);
+        self.steps = self.steps.max(k + 1);
         for (i, v) in s.needs_at.iter().enumerate() {
             if *v < self.below {
                 let start = *self.from[i].get_or_insert(k);
@@ -309,6 +337,10 @@ impl Bound {
     }
 
     fn result(self, runs: u64) -> Value {
+        if self.fails.is_empty() && self.steps <= self.span {
+            return json!({"verdict": "BLOCKED", "fails": [], "runs": runs,
+                "why": format!("life.bound's window is {} steps and its runs read {} steps", self.span, self.steps)});
+        }
         json!({"verdict": if self.fails.is_empty() { "PASS" } else { "FAIL" }, "fails": self.fails, "runs": runs})
     }
 }
