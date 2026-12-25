@@ -89,7 +89,7 @@ export class SessionMemory {
   tasted = new Map<string, Set<string>>();
 
   /** What each session was given of your rules (#344): the set's handles, each with the hook whose reply carried it, whether its next prompt carries every rule you typed, and a rule file's lines before an agent's edit. */
-  ruleState = new Map<string, { given: CarriedBy; typed: Set<string>; full: boolean; editing: Map<string, RuleFileBefore[]> }>();
+  ruleState = new Map<string, { given: CarriedBy; restored: boolean; typed: Set<string>; full: boolean; editing: Map<string, RuleFileBefore[]> }>();
 
   /** Each repo's rule files, read at most once a few seconds, so a call's notice reads no folder tree. */
   private ruleFiles = new Map<string, FilesRead>();
@@ -162,8 +162,10 @@ export class SessionMemory {
     const held = await this.heldRules();
     const read = repo ? cachedRuleFiles(this.ruleFiles, repo, held.flatMap((h) => (h.repo === repo ? foldersAbove(h.file) : []))) : [];
     const lost = repo ? cachedLost(this.ruleLost, repo, read, own) : [];
-    for (const r of rulesOf({ files: [...read, ...readRuleFiles(undefined)], typed: [], held, guards: [], repo })) {
-      if (r.scope === 'all' && reaches(r, own, lost)) lines.set(ruleHandle(r), r.text);
+    const files = [...read, ...readRuleFiles(undefined)];
+    const imported = new Set(files.flatMap((f) => (f.native === own && f.scope === 'all' ? f.imports ?? [] : [])));
+    for (const r of rulesOf({ files, typed: [], held, guards: [], repo })) {
+      if (r.scope === 'all' && !imported.has(r.path ?? '') && reaches(r, own, lost)) lines.set(ruleHandle(r), r.text);
     }
     for (const e of await this.options.services.record.startSlice(session)) lines.set(e.target, e.text);
     // A rule you typed whose save is still on its way is in every session's set already (#2539, #344).
@@ -173,7 +175,7 @@ export class SessionMemory {
 
   ruleStateOf(session: string) {
     let st = this.ruleState.get(session);
-    if (!st) this.ruleState.set(session, (st = { given: new Map(), typed: new Set(), full: false, editing: new Map() }));
+    if (!st) this.ruleState.set(session, (st = { given: new Map(), restored: false, typed: new Set(), full: false, editing: new Map() }));
     return st;
   }
 
@@ -236,6 +238,7 @@ export class SessionMemory {
     const st = this.ruleStateOf(meta.session);
     const set = await this.startSet(meta.session, meta.cwd, meta.agent);
     st.given = new Map(set.handles.map((h) => [h, meta.id]));
+    st.restored = true;
     st.typed.clear();
     await this.delivered(meta.session, 'start', set.handles);
     return set.lines.size ? [{ text: SLICE_HEAD, keep: true }, ...rulePieces(RULES_HEAD, [...set.lines])] : undefined;
@@ -287,6 +290,11 @@ export class SessionMemory {
   async promptRules(meta: HookMeta): Promise<Piece[] | undefined> {
     const st = this.ruleStateOf(meta.session);
     const set = await this.startSet(meta.session, meta.cwd, meta.agent);
+    if (!st.restored) {
+      const [last] = (await this.options.services.record.raw(`SELECT json_extract(data, '$.rules') AS rules FROM events WHERE session_id = ? AND kind = 'session.rules_delivered' AND json_extract(data, '$.via') <> 'notice' ORDER BY log_pos DESC LIMIT 1`, [meta.session])) as { rules: string }[];
+      for (const h of last ? JSON.parse(last.rules) as string[] : []) st.given.set(h, '');
+      st.restored = true;
+    }
     const fresh = set.handles.filter((h) => !st.given.has(h));
     if (!fresh.length && !st.full && set.handles.length === st.given.size) return undefined;
     const typedAll = await this.typedRules();
@@ -465,7 +473,7 @@ export class SessionMemory {
     const asked = this.permissionAsks();
     const batch = asked[ask];
     if (!batch) return false;
-    if (batch.answered) return true;
+    if (batch.answered === 'allow') return true;
     batch.answered = decision;
     writeFileSync(join(this.options.services.root.dir, PERMISSION_ASKS), `${JSON.stringify(asked, null, 2)}\n`);
     if (decision !== 'allow') return true;

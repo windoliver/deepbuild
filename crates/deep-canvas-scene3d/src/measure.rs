@@ -39,8 +39,7 @@ pub fn place(scene: &Scene, at: [f64; 2], target: &str, snap: f64) -> Option<Poi
     let (o, d) = ray(&scene.camera, at);
     // The nearest triangle kept: how far, its corners, whether its back faces the ray, its cut.
     let mut best: Option<(f64, [V3; 3], bool, Option<&Cutaway>)> = None;
-    let solids = scene.layers.iter().flat_map(|l| &l.solids);
-    for s in solids.filter(|s| s.id == target && !s.cast_only) {
+    for s in scene.drawn_solids().filter(|s| s.id == target) {
         let cut = scene.cutaway.as_ref().filter(|_| s.cut);
         let m = &s.model;
         let world = |q: V3| -> V3 {
@@ -406,8 +405,7 @@ pub fn anchors(scene: &Scene, doc: &Value) -> Vec<(String, V3)> {
     // Each part's order, its ID and its anchors.
     type Part<'a> = (&'a str, &'a str, Vec<(String, V3)>);
     let mut parts: Vec<Part> = Vec::new();
-    let solids = scene.layers.iter().flat_map(|l| &l.solids);
-    for s in solids.filter(|s| !s.cast_only) {
+    for s in scene.drawn_solids() {
         let item = doc.pointer(&format!("/items/{}", s.id));
         let (Some(item), Some(mesh)) = (item, s.mesh.as_ref()) else {
             continue;

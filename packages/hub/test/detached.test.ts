@@ -42,8 +42,8 @@ function runs(journal: Record<string, unknown>, lives: () => Promise<boolean>): 
     appendAsCore: async () => undefined, appendCore: closed,
     store: () => ({ connect: () => ({ text: () => sink }) }),
     host: () => ({ start: async () => ({ status: 'started' }), wait: async () => ({ code: 0 }) }),
-    supervisor: () => ({ cleanup: async () => undefined, lives }),
-    leases: () => ({ lease: async () => ({ status: 'granted', lease: { id: 'lease:1' } }), release: async () => undefined }),
+    supervisor: () => ({ cleanup: async () => undefined, lives, used: () => undefined }),
+    leases: () => ({ kinds: async () => [], leases: async () => [], ask: async () => ({ status: 'granted', leases: [{ id: 'lease:1' }] }), release: async () => undefined }),
   } as never);
 }
 

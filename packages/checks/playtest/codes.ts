@@ -138,8 +138,8 @@ export const CODES = {
     fix: 'Keep the marks in the shell\'s profile record, read it at launch, and empty it on start fresh.',
   },
   'shell.replay': {
-    meaning: 'A level\'s track, replayed with no shell, couldn\'t be played, or differed from the run in a value it reads at a step or in its final full-state hash.',
-    fix: 'Give a level its settings only as entries on its own track, so the level replays alone as it played under the shell.',
+    meaning: 'A level\'s track, replayed with no shell, couldn\'t be played, or differed from the run in a value it reads at a step or in its final full-state hash; or, in the replay journey, a level stepped while its replay showed, a press that skips a replay didn\'t end it, or the level\'s track or a step\'s full-state hash differed from a run with no replays.',
+    fix: 'Give a level its settings only as entries on its own track, so the level replays alone as it played under the shell, and draw a replay from the level\'s bake while the level holds.',
   },
   'shell.unlock': {
     meaning: 'A level of a game shell was open before its turn: at the start beyond level 1, or past the next one when a level was completed.',

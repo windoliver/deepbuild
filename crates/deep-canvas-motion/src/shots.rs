@@ -301,6 +301,7 @@ pub enum Move {
     LensZoom,
     /// Tracks item `.0` (an index in the program's items) and never moves back.
     FollowForward(usize),
+    Follow(Path),
 }
 
 impl Move {
@@ -431,10 +432,12 @@ fn regions_of(s: &Map<String, Value>, path: &str) -> Result<Vec<Region>, Refused
 }
 
 mod kinds;
+mod path;
 pub use kinds::{
     placed, reveal_offset, Align, Center, Dip, Iris, IrisAt, Operator, Radius, Under,
     READS as OPERATOR_READS,
 };
+use path::Path;
 
 /// The transition kinds (Transition); whip is #493's, operator, iris and the dip's fields #466's.
 #[derive(Clone, Debug, PartialEq)]
@@ -1261,6 +1264,14 @@ impl Shot {
                     },
                 }
             }
+            Move::Follow(path) => {
+                let position = path.at(u);
+                Pose {
+                    position,
+                    target: if f.flat { position } else { f.target },
+                    ..*f
+                }
+            }
             Move::FollowForward(_) => {
                 let xs = self.follow.as_deref().unwrap_or(&[]);
                 let k = (t - self.start) as f64 / FOLLOW_STEP as f64;
@@ -1367,7 +1378,9 @@ pub fn spans(doc: &Value) -> Option<Vec<(i64, i64)>> {
     )
 }
 
-pub use pose_fields::{posed, posed_at, posed_in, posed_with};
+pub use pose_fields::{
+    camera_at, moves_camera, posed, posed_at, posed_in, posed_with, release_camera,
+};
 
 #[cfg(test)]
 mod tests {

@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { openAsks, type Asks } from '@deepbuild/asks';
@@ -9,7 +9,7 @@ const DAY = 86_400_000;
 const who = { actor: 'you', scope: 'you' };
 const core: Connection = { writer: 'core', ...who };
 const card: Connection = { writer: 'app', ...who };
-const before = { HOME: process.env.HOME, CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR };
+const before = { HOME: process.env.HOME, PATH: process.env.PATH, CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR };
 
 let home: string;
 let now: number;
@@ -42,17 +42,18 @@ afterEach(async () => {
 });
 
 const HOOKS = "DeepBuild can't check Claude Code's work: its entries are missing from Claude Code's settings or can't run.";
-const hooks = async (): Promise<string[]> => {
+const CODEX = "DeepBuild can't check Codex's work: its entries there changed or can't run.";
+const hooks = async (question: string): Promise<string[]> => {
   const open = (await asks.needsYou()).map((c) => c.ask);
-  const raised = await record.raw(`SELECT id FROM events WHERE kind = 'ask.created' AND json_extract(data, '$.question') = ? ORDER BY log_pos`, [HOOKS]) as { id: string }[];
+  const raised = await record.raw(`SELECT id FROM events WHERE kind = 'ask.created' AND json_extract(data, '$.question') = ? ORDER BY log_pos`, [question]) as { id: string }[];
   return raised.map((r) => `ask:${r.id}`).filter((handle) => open.includes(handle));
 };
-const tick = async (): Promise<string[]> => {
+const tick = async (question = HOOKS): Promise<string[]> => {
   now += 1000;
   doctor.stopInputsMayHaveChanged();
   await doctor.tick();
   await asks.tick();
-  return hooks();
+  return hooks(question);
 };
 
 it('a broken item you leave blocked is not asked about again before the time its card named', async () => {
@@ -72,4 +73,27 @@ it('a broken item you say you fixed is asked about again while it still fails', 
   const [again] = await tick();
   expect(again).toBeDefined();
   expect(again).not.toBe(first);
+});
+
+it('Codex on your PATH raises a task once setup has run, and none before', async () => {
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'codex'), '#!/bin/sh\n', { mode: 0o755 });
+  process.env.PATH = bin;
+  const setUp = join(home, '.deepbuild', 'claude-hooks.json');
+  const written = readFileSync(setUp);
+  rmSync(setUp);
+  expect(await tick(CODEX)).toEqual([]);
+  writeFileSync(setUp, written);
+  expect(await tick(CODEX)).toHaveLength(1);
+});
+
+it("Fix on a Codex that Set up never reached says that it changes Codex's settings", async () => {
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'codex'), '#!/bin/sh\n', { mode: 0o755 });
+  process.env.PATH = bin;
+  await tick(CODEX);
+  const asked = await record.raw(`SELECT json_extract(data, '$.fix.changes') AS changes FROM events WHERE kind = 'ask.created' AND json_extract(data, '$.question') = ?`, [CODEX]) as { changes: string }[];
+  expect(asked.map((a) => a.changes)).toEqual([expect.stringContaining("DeepBuild's entries go into Codex's settings beside yours")]);
 });

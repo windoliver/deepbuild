@@ -176,6 +176,10 @@ const ENVELOPE_FIELDS: &[Decl] = &[Decl::new("camera", Item, kind::TARGET)];
 /// The params of the kinds marks2d draws with no registry entry (`deep_canvas_marks::scene::KINDS`)
 /// that name something: the core declares them, as a module declares its own kinds'.
 const CORE_KINDS: &[(&str, &[Decl])] = &[
+    (
+        "camera@1",
+        &[Decl::new("params/leaves_out", Item, kind::TARGET)],
+    ),
     ("image@1", &[Decl::new("params/asset", Asset, kind::ASSET)]),
     (
         "nine_patch@1",

@@ -210,6 +210,10 @@ impl Pass {
         });
     }
 
+    pub(crate) fn rest(&mut self) {
+        self.targets = None;
+    }
+
     fn targets(&mut self, device: &Device, size: [u32; 2], depth: &wgpu::TextureView) -> &Targets {
         let full = self.full;
         let kept = (self.targets.as_ref())

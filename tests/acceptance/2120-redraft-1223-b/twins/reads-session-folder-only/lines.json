@@ -1,0 +1,21 @@
+{
+  "packages/hub/src/questions.ts": [
+    {
+      "find": ["import { basename, dirname, extname, join, resolve } from 'node:path';"],
+      "wrong": ["import { basename, extname, join } from 'node:path';"]
+    },
+    {
+      "find": ["import { repoRoot, type Rule } from './rules.js';"],
+      "wrong": ["import type { Rule } from './rules.js';"]
+    },
+    {
+      "find": [
+        "  const root = repoRoot(cwd);",
+        "  const dirs = [resolve(cwd)];",
+        "  for (let dir = dirs[0]!; root && dir !== root && dirname(dir) !== dir;) dirs.push(dir = dirname(dir));",
+        "  for (const file of [join(homedir(), '.claude/CLAUDE.md'), join(homedir(), '.codex/AGENTS.md'), ...dirs.flatMap((d) => [join(d, 'CLAUDE.md'), join(d, 'AGENTS.md')])]) {"
+      ],
+      "wrong": ["  for (const file of [join(homedir(), '.claude/CLAUDE.md'), join(cwd, 'CLAUDE.md'), join(cwd, 'AGENTS.md')]) {"]
+    }
+  ]
+}

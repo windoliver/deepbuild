@@ -1,0 +1,43 @@
+FAIL at the base, exit 1: the first test passes, the second reads INCONCLUSIVE. README.md, "At the base", says what each
+picture shows.
+
+Base 658b8cd64158f2614387fa0854ac6945eecf2e83 plus the first draft, c777b3f03ca142bd7619c0165b93e621113c9765, and this
+folder. Mac17,10, macOS 27.2, December 22, 2026.
+
+$ node_modules/.bin/vitest run --root tests/acceptance/2758-redraft-ac10 --testTimeout=1200000 --hookTimeout=7200000 \
+    --no-file-parallelism
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-2758-51cb3d/agent-a4589b5c547bad3e5/tests/acceptance/2758-redraft-ac10
+
+stdout | ac10-taste.test.ts > AC10 #2758.268cc622 a person who walks naturally, their shadow on the ground ahead and their shape in a pond > AC10 #2758.268cc622 the run writes the person's shadow on the ground ahead of them and their shape in the pond, through their own camera, which leaves them out, and through a second one, from the renderer's own output, and the recorded call on exactly those says they look right
+AC10 #2758.268cc622: written from this run's pixels:
+  docs/evidence/2758/person-own-eyes.png  8954259b6d05e7c3e074a20cd58cb54ef7c2ebd346c86f83eaeb8fce04785178
+  docs/evidence/2758/person-onlooker.png  396d3d0ec800a7e841d2f144ed7420c73335d451eca2c9192dfb81b095452651
+
+ ❯ ac10-taste.test.ts (2 tests | 1 failed) 59586ms
+   ❯ AC10 #2758.268cc622 a person who walks naturally, their shadow on the ground ahead and their shape in a pond (2)
+     × AC10 #2758.268cc622 the run writes the person's shadow on the ground ahead of them and their shape in the pond, through their own camera, which leaves them out, and through a second one, from the renderer's own output, and the recorded call on exactly those says they look right 46212ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac10-taste.test.ts > AC10 #2758.268cc622 a person who walks naturally, their shadow on the ground ahead and their shape in a pond > AC10 #2758.268cc622 the run writes the person's shadow on the ground ahead of them and their shape in the pond, through their own camera, which leaves them out, and through a second one, from the renderer's own output, and the recorded call on exactly those says they look right
+AssertionError: INCONCLUSIVE: no taste call is recorded: show the owner
+  docs/evidence/2758/person-own-eyes.png  8954259b6d05e7c3e074a20cd58cb54ef7c2ebd346c86f83eaeb8fce04785178
+  docs/evidence/2758/person-onlooker.png  396d3d0ec800a7e841d2f144ed7420c73335d451eca2c9192dfb81b095452651
+and record the answer in tests/acceptance/2758-redraft-ac10/TASTE.json; this is not a pass
+ ❯ inconclusive ../2758/helpers.ts:48:10
+     46|
+     47| export function inconclusive(reason: string): never {
+     48|   expect.fail(`INCONCLUSIVE: ${tilde(reason)}; this is not a pass`);
+       |          ^
+     49| }
+     50| export function blocked(reason: string): never {
+ ❯ ac10-taste.test.ts:47:29
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 passed (2)
+   Start at  12:02:19
+   Duration  63.86s (tests 94%, import 6%)

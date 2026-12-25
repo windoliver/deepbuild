@@ -290,8 +290,8 @@ pub struct Gpu3 {
     touched: std::sync::atomic::AtomicBool,
     records: bool,
     device: Arc<Device>,
-    renderer: Renderer,
-    coverage: Option<Renderer>,
+    renderer: Box<Renderer>,
+    coverage: Option<Box<Renderer>>,
     /// The post stage's passes, built on first use and kept, with what each frame sets in them.
     post: Post3,
     fx: Arc<Mutex<Effects>>,
@@ -303,6 +303,7 @@ pub struct Gpu3 {
     reducer: Option<Arc<Reducer>>,
     counter: Option<Arc<deep_scene3d_render::exposure::finite::Counter>>,
     pub(crate) settled: Option<Result<Value, Value>>,
+    pub(crate) used: Option<std::time::Instant>,
     /// The build's outline sources and module fills (#226), and the planted module program.
     outlines: Vec<deep_canvas::registry::SealedOutline>,
     fills: Vec<deep_canvas::contributed::Sealed>,
@@ -317,6 +318,12 @@ impl Gpu3 {
     pub fn device(&self) -> &Arc<Device> {
         self.touch();
         &self.device
+    }
+
+    pub fn free_targets(&mut self) {
+        self.renderer.free_targets(&self.device);
+        self.post.rest();
+        (self.printer, self.frames2, self.used) = (None, None, None);
     }
 
     /// #157's planted lost device: the device is lost now, as the platform would lose it.
@@ -337,7 +344,7 @@ impl Gpu3 {
         }
         let gpu = Gpu::start(Backend::Gpu, &degradations::startup()).ok()?;
         let device = gpu.recover().ok()?;
-        let renderer = Renderer::new(&device, wrong);
+        let renderer = Box::new(Renderer::new(&device, wrong));
         let fx = Arc::new(Mutex::new(Effects::new(
             Default::default(),
             Default::default(),
@@ -359,6 +366,7 @@ impl Gpu3 {
             reducer: None,
             counter: None,
             settled: None,
+            used: None,
             outlines: sealed.outlines.clone(),
             fills: sealed.fills.clone(),
             planted,
@@ -605,7 +613,7 @@ impl Gpu3 {
             single_sample: true,
             ..Planted::default()
         };
-        let r = (self.coverage).get_or_insert_with(|| Renderer::new(&device, one_sample));
+        let r = (self.coverage).get_or_insert_with(|| Box::new(Renderer::new(&device, one_sample)));
         r.core.want = Want::default();
         deep_scene3d_render::draw_offscreen_texture(&device, r, scene, look, None);
         r.read_pre_tone(&device)
@@ -939,7 +947,8 @@ pub fn scene_with(
 
 impl crate::hub::Hub<'_> {
     pub fn gpu3(&mut self) -> Option<&mut Gpu3> {
-        self.gpu3
+        let gpu = self
+            .gpu3
             .get_or_insert_with(|| {
                 Gpu3::open(
                     &self.startup.sealed,
@@ -953,7 +962,9 @@ impl crate::hub::Hub<'_> {
                     },
                 )
             })
-            .as_mut()
+            .as_mut()?;
+        gpu.used = Some(std::time::Instant::now());
+        Some(gpu)
     }
 }
 
@@ -988,6 +999,7 @@ pub(crate) fn slot_driven(doc: &serde_json::Value) -> bool {
                             | "sky@1"
                             | "material@1"
                             | "gpu.material@1"
+                            | "op.group@1"
                             | "cutaway@1"
                             | "puff@1"
                             | "mark.box@1"

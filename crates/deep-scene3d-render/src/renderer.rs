@@ -76,7 +76,7 @@ pub struct Renderer {
     /// Whether this frame has a sky, which draws first; its pipeline once compiled (#422); the
     /// video background that draws in its place (#503).
     pub(super) sky: bool,
-    pub(super) sky_pipeline: Option<wgpu::RenderPipeline>,
+    pub(super) behind: backdrop::Behind,
     pub(super) backdrop: backdrop::Backdrop,
     /// This frame's point sets from a depth video, as the effects wrote them (#503).
     pub(super) clouds: clouds::Clouds,
@@ -131,7 +131,8 @@ pub struct Renderer {
     /// compiled the first time one draws; and whether this frame has one (#424).
     pub(super) cut_pipeline: [Option<wgpu::RenderPipeline>; 2],
     pub(super) cut_clear: bool,
-    pub(super) whole: [Option<wgpu::RenderPipeline>; 3],
+    pub(super) whole: [[[Option<lanes::Made>; 3]; 2]; 3],
+    pub(super) clear_air: bool,
     /// The GPU cull's kernels and the pipelines that read a row list, compiled the first time a
     /// batch needs them (#484); the groups those pipelines lay out; this frame's stale views.
     pub(super) rows: Option<Rows>,

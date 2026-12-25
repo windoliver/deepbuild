@@ -183,10 +183,13 @@ impl Store {
             .take(MOST)
             .map(|(g, w)| (g.as_ref(), *w))
             .collect();
-        let held: Vec<String> = grids
+        let mut held: Vec<String> = grids
             .iter()
             .map(|(g, w)| format!("{}:{}:{}", g.id, g.sha, w.to_bits()))
             .collect();
+        if grids.iter().any(|(g, _)| g.sha.starts_with(TRACED)) {
+            held.push(crate::hits::read_at_hits(scene).to_string());
+        }
         self.traced.clear();
         if held == self.held {
             return false;

@@ -1,0 +1,26 @@
+[
+  {
+    "name": "before-and-after.png",
+    "bytes": 1177863,
+    "sha256": "cc1b08e47ac2bbdd8b411a65c2fc0205f4282c6c10c5ebce85a0c7f5b5188566",
+    "commit": "0f091e2afe1a11ef93497b548e8b420aae8be3c8"
+  },
+  {
+    "name": "before-shelf-final.png",
+    "bytes": 762729,
+    "sha256": "71c907f281ad8ca5c1284a91ce4a67678b03aed7b42edb91a431cd4cad1e50fe",
+    "commit": "0f091e2afe1a11ef93497b548e8b420aae8be3c8"
+  },
+  {
+    "name": "shelf-final.png",
+    "bytes": 746987,
+    "sha256": "c4b73288bfd0d9235b3f28ee8d688f47fc49863bda57ecb182a0ad2f3709f0ad",
+    "commit": "0f091e2afe1a11ef93497b548e8b420aae8be3c8"
+  },
+  {
+    "name": "shelf-realtime.png",
+    "bytes": 939635,
+    "sha256": "8ddca2af4d1094cc6500a892d6dab431bf0d48772320545e023df14db9e44843",
+    "commit": "0f091e2afe1a11ef93497b548e8b420aae8be3c8"
+  }
+]

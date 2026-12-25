@@ -28,6 +28,14 @@ pub struct Planted {
     pub normal_through_bias: bool,
     pub emission_through_bias: bool,
     pub hair_over_base: bool,
+    pub slabs_unattenuated: bool,
+    pub slabs_clear: bool,
+    pub brush_reads_round: bool,
+    pub emission_outside_coat: bool,
+    pub emission_under_full_coat: bool,
+    pub emission_dimmed_without_coat: bool,
+    pub emission_target_undimmed: bool,
+    pub final_emission_outside_coat: bool,
     pub spread_64: bool,
     /// #458: the core velocity target leaves out an instancer's elements.
     pub instanced_skips_velocity: bool,
@@ -43,6 +51,7 @@ pub struct Planted {
     pub absolute_positions: bool,
     /// #431: a material operator's `sample_grad` takes implicit derivatives.
     pub sample_grad_implicit: bool,
+    pub flattening: deep_canvas_effects::check::Flattening,
     pub cull_ignores_offset_max: bool,
     pub ids_without_offset: bool,
     /// #431: the opaque scene's copy is taken after the see-through parts draw.
@@ -200,6 +209,7 @@ pub struct Planted {
     pub rays: crate::rays::Planted,
     pub cascade_2_bias_doubled: bool,
     pub tone_map_changed: bool,
+    pub left_out_casts_nothing: bool,
 }
 
 impl Planted {

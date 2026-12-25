@@ -97,6 +97,9 @@ fn ambient_irradiance2(n: vec3<f32>, from_env: bool) -> array<vec3<f32>, 2> {
 // by its albedo over both, and the flakes' mirror rays mixed in by weight.
 fn ambient_lobes(in: MeshOut, n: vec3<f32>, v: vec3<f32>, s: Surface, from_env: bool) -> vec3<f32> {
     let k = s.k;
+    if slabs_on(k) {
+        return stack_ambient(in, n, v, s, from_env);
+    }
     var fiber = vec3<f32>(0.0);
     if hair_on(k) {
         let both = ambient_irradiance2(n, from_env);
@@ -108,10 +111,10 @@ fn ambient_lobes(in: MeshOut, n: vec3<f32>, v: vec3<f32>, s: Surface, from_env: 
     }
     let rough = clamp(s.rough, 0.045, 1.0);
     let nv = max(dot(n, v), 1e-4);
-    let dfg_v = dfg_at(nv, rough);
-    let off = from_env && (lights.count.z & NO_COMP) != 0u;
     let L = entry_of(k);
     let x1 = L[1];
+    let dfg_v = select(dfg_at(nv, rough), s.brush_ev, x1.x != 0.0);
+    let off = from_env && (lights.count.z & NO_COMP) != 0u;
     let tr = L[2];
     let film = L[5];
     let irid = L[4].w;
@@ -227,6 +230,9 @@ fn grid_light(in: MeshOut, n: vec3<f32>, s: Surface) -> vec3<f32> {
         return e;
     }
     let v = view_at(in.world);
+    if slabs_on(s.k) {
+        return slab_ambient(in, n, v, s, env.k.x > 0.0, 1.0).diffuse * e / 3.14159265;
+    }
     let dfg_v = dfg_at(max(dot(n, v), 1e-4), clamp(s.rough, 0.045, 1.0));
     let spec = dielectric_f0(s) * dfg_v.x + dielectric_f90(s) * dfg_v.y;
     return s.base * (1.0 - s.metallic) * (1.0 - spec) * e / 3.14159265;

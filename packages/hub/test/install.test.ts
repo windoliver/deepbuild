@@ -6,8 +6,8 @@ import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } 
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
-import { canonicalize } from '@deepbuild/contracts';
+import { describe, expect, it, vi } from 'vitest';
+import { canonicalize, d1Digest } from '@deepbuild/contracts';
 import { packageDigest } from '@deepbuild/extension-host';
 import { withHub } from './hub.js';
 
@@ -251,6 +251,44 @@ describe('deep install', () => {
         expect(changed.stderr).toMatch(/acme\/late changed since you confirmed it/);
         expect(changed.status).toBe(1);
         expect(installed(root)).toEqual([]);
+      }, { DEEP_HUB_TEST_CONFIRM: confirm });
+    } finally {
+      rmSync(confirm, { force: true });
+    }
+  }, 120_000);
+
+  it('an update that drops what another package uses says once which question it waits for, with the command that answers it', async () => {
+    const confirm = join('/tmp', `deep-install-waits-${process.pid}`);
+    writeFileSync(confirm, 'confirmed');
+    try {
+      await withHub(async (root, home) => {
+        const quote = { interface: 'ext.prices.quote@1', minor: 0 };
+        const digest = d1Digest({ type: 'object' });
+        install(home, pkg(home, 'acme/prices', { conflicts: [], provides: [{ ...quote, kind: 'reading', digests: { 0: digest } }] }));
+        install(home, pkg(home, 'acme/stocks', { conflicts: [], uses: [{ ...quote, digest }] }));
+        expect(installed(root)).toEqual(['acme/prices', 'acme/stocks']);
+        const version = () => (JSON.parse(readFileSync(join(root, 'extensions', 'installed.json'), 'utf8')) as Record<string, { version: string }>)['acme/prices']!.version;
+        const next = pkg(join(home, 'next'), 'acme/prices', { version: '2.0.0', conflicts: [] });
+        const updating = spawn(process.execPath, [CLI, 'install', next], { env: { ...process.env, HOME: home }, stdio: ['ignore', 'pipe', 'pipe'] });
+        const closed = new Promise((done) => updating.once('close', done));
+        let said = '';
+        for (const stream of [updating.stdout, updating.stderr]) stream.setEncoding('utf8').on('data', (d: string) => (said += d));
+        try {
+          const answer = await vi.waitFor(() => {
+            const waits = /^Waiting for you: Install acme\/prices 2\.0\.0\? .*acme\/stocks.* Answer with `deep (inbox answer ask:\w+ approve)`\.$/m.exec(said);
+            expect(waits, said).not.toBeNull();
+            return waits![1]!;
+          }, { timeout: 30_000, interval: 100 });
+          expect(version(), 'nothing is installed before the answer').toBe('1.2.0');
+          const answered = spawnSync(process.execPath, [CLI, ...answer.split(' ')], { env: { ...process.env, HOME: home }, encoding: 'utf8', timeout: 60_000 });
+          expect(answered.status, answered.stderr).toBe(0);
+          await closed;
+          expect(said).toContain('Installed acme/prices@2.0.0');
+          expect(version()).toBe('2.0.0');
+          expect(said.match(/Waiting for you/g)).toHaveLength(1);
+        } finally {
+          updating.kill('SIGKILL');
+        }
       }, { DEEP_HUB_TEST_CONFIRM: confirm });
     } finally {
       rmSync(confirm, { force: true });

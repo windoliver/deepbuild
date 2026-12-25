@@ -1,16 +1,20 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::{c_char, c_void, CStr};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
-use deep_canvas_scene3d::scene::Scene;
-use deep_scene3d_render::path::{self, Final, Finish, Traced};
+use deep_canvas_effects::{check, graph, module};
+use deep_canvas_scene3d::scene::{Scene, Solid};
+use deep_canvas_scene3d::{gpu, light};
+use deep_gpu::seam::Clock;
+use deep_scene3d_render::path::{self, tiles, Failure, Final, Finish, Traced};
 use serde_json::{json, Value};
 
 use crate::frames::hex;
 use crate::refusal::Refusal;
 use crate::session3::{self, Drawn, Opened};
 use crate::view3d_args::Args;
+use crate::view3d_reply::Row;
 use crate::{App, Planted};
 
 const SHUTTER: usize = 8;
@@ -30,7 +34,7 @@ pub(crate) fn shutter(
         .collect()
 }
 
-pub const PLANTED: [&str; 7] = [
+pub const PLANTED: [&str; 9] = [
     "seed_from_render_order",
     "nan_in_frame_12",
     "final_falls_back_to_raster",
@@ -38,9 +42,14 @@ pub const PLANTED: [&str; 7] = [
     "denoiser_reads_previous_frame",
     "denoise_multiplies_albedo_again",
     "final_key_omits_denoise",
+    "final_untiled",
+    LEAVES_LOSS,
 ];
 
+const LEAVES_LOSS: &str = "loss_leaves_files_and_drops_frames";
+
 const LOG_FLOOR: f64 = 1e-3;
+const SAME: f32 = 1e-3;
 
 fn planted(app: Option<Planted>, name: &str) -> bool {
     matches!(app, Some(Planted::Named(n)) if n == name)
@@ -392,6 +401,34 @@ struct Kept {
     matched: Vec<Value>,
 }
 
+struct Staging(PathBuf);
+
+impl Drop for Staging {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+pub(crate) fn whole(
+    app: &mut App,
+    out: &str,
+    call: &Value,
+    run: impl FnOnce(&mut App, &str) -> Result<Value, Value>,
+) -> Result<Value, Value> {
+    if call["export"]["frames"] != "path_traced" || planted(app.planted, LEAVES_LOSS) {
+        return run(app, out);
+    }
+    let unwritten = |e: std::io::Error| crate::refused("not_written", e.to_string());
+    let staging = Staging(Path::new(out).join(format!(".final-{}", std::process::id())));
+    std::fs::create_dir_all(&staging.0).map_err(unwritten)?;
+    let reply = run(app, &staging.0.to_string_lossy())?;
+    for file in std::fs::read_dir(&staging.0).map_err(unwritten)? {
+        let file = file.map_err(unwritten)?;
+        std::fs::rename(file.path(), Path::new(out).join(file.file_name())).map_err(unwritten)?;
+    }
+    Ok(reply)
+}
+
 struct Part(PathBuf);
 
 impl Part {
@@ -412,7 +449,7 @@ impl Drop for Part {
 struct Reference {
     ids: Vec<u32>,
     picks: Vec<(String, u32)>,
-    log: f64,
+    light: Vec<[f32; 3]>,
 }
 
 impl Reference {
@@ -422,10 +459,9 @@ impl Reference {
         Some(Reference {
             ids: path::unpacked(&ids),
             picks: drawn.picks,
-            log: mean_log(pixels.map(|p| {
-                let c: [f32; 4] = bytemuck::pod_read_unaligned(p);
-                luminance([c[0], c[1], c[2]])
-            })),
+            light: pixels
+                .map(|p| bytemuck::pod_read_unaligned(&p[..12]))
+                .collect(),
         })
     }
 }
@@ -439,6 +475,11 @@ pub(crate) struct Run {
     store: Option<PathBuf>,
     base_key: Value,
     finish: Finish,
+    tile: [u32; 2],
+    clock: Option<Clock>,
+    longest_submission_ms: f64,
+    trace_peak_bytes: Option<u64>,
+    epoch: Option<u64>,
     position: u32,
     keys: Vec<String>,
     hashes: Vec<String>,
@@ -449,6 +490,9 @@ pub(crate) struct Run {
     match_s: Vec<f64>,
     kept: Vec<Kept>,
     pending: Option<Pending>,
+    media: Value,
+    given: Option<Vec<[f32; 4]>>,
+    drawn_without: BTreeMap<&'static str, BTreeSet<String>>,
 }
 
 struct Pending {
@@ -456,7 +500,17 @@ struct Pending {
     key: String,
     cached: Option<(String, Vec<Value>)>,
     reference: Option<Reference>,
+    sky: Option<String>,
     match_s: f64,
+}
+
+fn stopped(code: &str, n: u64, what: &str) -> Refusal {
+    Refusal(json!({
+        "code": code,
+        "reason": what,
+        "frame": n,
+        "issues": [{"code": code, "frame": n, "what": what}],
+    }))
 }
 
 fn store_path(store: &Path, hash: &str) -> PathBuf {
@@ -465,6 +519,52 @@ fn store_path(store: &Path, hash: &str) -> PathBuf {
 
 fn record_path(store: &Path, key: &str) -> PathBuf {
     store.join("finals").join(format!("{key}.json"))
+}
+
+fn part_of(id: &str) -> &str {
+    id.split('#').next().unwrap_or(id)
+}
+
+fn brushed_glass(s: &Solid) -> bool {
+    let writes = |output| (s.op.as_ref()).is_some_and(|o| gpu::writes(&o.item, &[output]));
+    s.material.as_ref().is_some_and(|m| {
+        (m.lobes.transmission > 0.0 || writes("transmission"))
+            && (m.lobes.anisotropy != 0.0 || writes("anisotropy"))
+    })
+}
+
+fn discards_by_the_view(part: &str, id: &str, op: &Value) -> Result<(), Refusal> {
+    let read = module::operator_of(id, op).and_then(|o| graph::read(&o).ok());
+    let Some(step) = read.and_then(|o| check::discard_reads_view(&o)) else {
+        return Ok(());
+    };
+    Err(Refusal(json!({
+        "code": "view_discard_in_final",
+        "part": part,
+        "operator": id,
+        "step": step,
+        "reason": format!("{part} casts a shadow and {id}'s discard_if reads {step}, which has no meaning on a shadow path: discard by the part's own position, normal or uv, or set its cast_shadow to false"),
+    })))
+}
+
+fn casters_discard_by_their_own(args: &Args) -> Result<(), Refusal> {
+    let items = &args.doc["items"];
+    let named = |id: &str| items.get(id);
+    for (part, item) in items.as_object().into_iter().flatten() {
+        let by_part = item["materials"].as_object().into_iter().flatten();
+        for m in std::iter::once(&item["material"]).chain(by_part.map(|(_, m)| m)) {
+            let holder = json!({ "material": m });
+            let Ok(Some((id, op))) = light::material_op(&holder, named) else {
+                continue;
+            };
+            let material = light::material(&holder, named, &args.look, part);
+            let casts = matches!(&material, Ok(Some(m)) if m.casts || m.colored);
+            if casts && item["cast_shadow"] != false {
+                discards_by_the_view(part, id, op)?;
+            }
+        }
+    }
+    Ok(())
 }
 
 impl Run {
@@ -478,6 +578,7 @@ impl Run {
             Some(reason) => return Err(Refusal::new("blocked", reason)),
             None => false,
         };
+        casters_discard_by_their_own(args)?;
         let denoiser = match asked.denoise {
             true => Some(oidn().map_err(|e| Refusal::new("blocked", e))?),
             false => None,
@@ -506,10 +607,18 @@ impl Run {
                 "denoise": if omits { Value::Null } else { denoise },
             },
             "planted": named,
-            "shader": hex(path::shader().as_bytes()),
         });
+        let tile = match planted(app.planted, "final_untiled") {
+            true => args.size,
+            false => tiles::tile(args.size),
+        };
         Ok(Some(Run {
             finish: finisher(asked.denoise, app.planted),
+            tile,
+            clock: (app.worker).run(|state| state.gpu.seam().and_then(|c| c.adapter.clock)),
+            longest_submission_ms: 0.0,
+            trace_peak_bytes: None,
+            epoch: app.worker.run(|state| Some(state.gpu.epoch())),
             raster,
             planted: app.planted,
             bits,
@@ -527,10 +636,47 @@ impl Run {
             match_s: Vec::new(),
             kept: Vec::new(),
             pending: None,
+            media: json!({}),
+            given: app.given_light.take(),
+            drawn_without: BTreeMap::new(),
         }))
     }
 
-    pub(crate) fn responses(&self, scene: &Scene) -> Result<(), Refusal> {
+    pub(crate) fn takes(&mut self, scene: &mut Scene) -> Result<(), Refusal> {
+        self.responses(scene)?;
+        let mut read = BTreeSet::new();
+        for s in scene.layers.iter_mut().flat_map(|l| &mut l.solids) {
+            let part = part_of(&s.id);
+            let mut lists = |what: &'static str| {
+                let parts = self.drawn_without.entry(what).or_default();
+                parts.insert(part.to_string());
+            };
+            if brushed_glass(s) {
+                lists("anisotropy");
+            }
+            let Some(op) = s.op.as_mut() else { continue };
+            if s.cast_shadow && read.insert(op.id.clone()) {
+                discards_by_the_view(part, &op.id, &op.item)?;
+            }
+            if deep_scene3d_render::reads_backdrop(op) {
+                lists("backdrop");
+            }
+            if op.item["params"]["outputs"][graph::DEPTH_OFFSET].is_null() {
+                continue;
+            }
+            lists(graph::DEPTH_OFFSET);
+            let params = &mut Arc::make_mut(&mut op.item)["params"];
+            if let Some(outputs) = params["outputs"].as_object_mut() {
+                outputs.remove(graph::DEPTH_OFFSET);
+            }
+            if let Some(params) = params.as_object_mut() {
+                params.remove("depth_max");
+            }
+        }
+        Ok(())
+    }
+
+    fn responses(&self, scene: &Scene) -> Result<(), Refusal> {
         if planted(self.planted, "default_lobe_for_light_response") {
             return Ok(());
         }
@@ -538,7 +684,7 @@ impl Run {
             let Some(op) = s.op.as_ref() else { continue };
             let params = &op.item["params"];
             if !params["light"].is_null() || !params["ambient"].is_null() {
-                let part = s.id.split('#').next().unwrap_or(&s.id);
+                let part = part_of(&s.id);
                 return Err(Refusal(json!({
                     "code": "light_response_in_final",
                     "part": part,
@@ -550,9 +696,22 @@ impl Run {
         Ok(())
     }
 
-    fn key(&self, n: u64) -> String {
+    fn device_kept(&self, app: &App, n: u64) -> Result<(), Refusal> {
+        let now = (app.worker).run(|state| Some((state.gpu.epoch(), state.gpu.device().is_lost())));
+        match now {
+            Some((epoch, lost)) if lost || Some(epoch) != self.epoch => Err(stopped(
+                "device_lost",
+                n,
+                &format!("the GPU device was lost at frame {n}"),
+            )),
+            _ => Ok(()),
+        }
+    }
+
+    fn key(&self, n: u64, scene: &Scene) -> String {
         let mut k = self.base_key.clone();
         k["frame"] = json!(n);
+        k["shader"] = json!(hex(path::shader_for(scene).as_bytes()));
         hex(k.to_string().as_bytes())
     }
 
@@ -584,11 +743,20 @@ impl Run {
     ) -> Result<(), Refusal> {
         let position = self.position;
         self.position += 1;
+        let own = crate::medium::media(&scene);
+        let sky = path::shown_sky(&scene)
+            .filter(|_| own == json!({}))
+            .map(str::to_string);
+        if let (Value::Object(all), Value::Object(own)) = (&mut self.media, own) {
+            all.extend(own);
+        }
         if self.raster {
             return Ok(());
         }
-        let key = self.key(n);
-        let (cached, light, reference, match_s) = match self.cached(&key) {
+        self.device_kept(app, n)?;
+        let key = self.key(n, &scene);
+        let given = (self.given.take()).map(|light| (String::new(), Vec::new(), light));
+        let (cached, light, reference, match_s) = match given.or_else(|| self.cached(&key)) {
             Some((hash, matched, light)) => (Some((hash, matched)), Some(light), None, 0.0),
             None => {
                 session3::ask_final(app, None);
@@ -612,6 +780,9 @@ impl Run {
             frame,
             planted: self.bits,
             batch: self.asked.batch,
+            tile: self.tile,
+            clock: self.clock,
+            aov: args.targets.contains("aov"),
         };
         session3::ask_final(
             app,
@@ -622,6 +793,7 @@ impl Run {
             key,
             cached,
             reference,
+            sky,
             match_s,
         });
         Ok(())
@@ -631,9 +803,20 @@ impl Run {
         let Some(p) = self.pending.take() else {
             return Ok(());
         };
-        let (traced, light, failed) = session3::take_final(app);
-        if let Some(reason) = failed {
-            return Err(Refusal::new("blocked", reason));
+        let (mut traced, light, failed) = session3::take_final(app);
+        self.device_kept(app, p.n)?;
+        match failed {
+            Some(Failure::Blocked(reason)) => return Err(Refusal::new("blocked", reason)),
+            Some(Failure::Submission(why)) => {
+                let what = format!("a submission of frame {} failed: {why}", p.n);
+                return Err(stopped("gpu_failed", p.n, &what));
+            }
+            Some(Failure::Medium { code, item, cell }) => {
+                let broken = json!({"code": code, "item": item, "cell": cell});
+                self.issues.push(broken.clone());
+                return Err(Refusal(broken));
+            }
+            None => {}
         }
         let Some(light) = light else {
             return Err(Refusal::new(
@@ -642,6 +825,8 @@ impl Run {
             ));
         };
         let n = p.n;
+        drawn.aov = traced.as_mut().and_then(|t| t.aov.take());
+        self.trace_peak_bytes = traced.as_ref().and_then(|t| t.peak_bytes);
         if light.iter().any(|c| c.iter().any(|v| !v.is_finite())) {
             self.issues
                 .push(json!({"check": "frames.finite", "frame": n}));
@@ -651,9 +836,11 @@ impl Run {
             Some((hash, matched)) => (hash, matched, None),
             None => {
                 self.traced.push(n);
+                let ms = traced.as_ref().map_or(0.0, |t| t.longest_submission_ms);
+                self.longest_submission_ms = self.longest_submission_ms.max(ms);
                 let started = std::time::Instant::now();
                 let matched = match (p.reference.as_ref(), traced.as_ref()) {
-                    (Some(r), Some(t)) => matched(n, r, t),
+                    (Some(r), Some(t)) => matched(n, r, t, p.sky.as_deref()),
                     _ => Vec::new(),
                 };
                 self.match_s
@@ -668,7 +855,11 @@ impl Run {
         for m in &matched {
             let iou = m["iou"].as_f64().unwrap_or(0.0);
             let ev = m["ev"].as_f64().unwrap_or(0.0);
-            if iou < self.asked.iou || ev.abs() > self.asked.exposure || !ev.is_finite() {
+            let outlined = m["item"].as_str() != p.sky.as_deref();
+            if (outlined && iou < self.asked.iou)
+                || ev.abs() > self.asked.exposure
+                || !ev.is_finite()
+            {
                 self.issues.push(json!({"check": "final.match", "frame": n, "item": m["item"], "iou": iou, "ev": ev}));
             }
         }
@@ -702,29 +893,43 @@ impl Run {
         Ok(())
     }
 
-    pub(crate) fn end(self, receipt: Option<Value>) -> Result<Option<Value>, Refusal> {
-        if self.raster {
-            return Ok(receipt);
-        }
-        if !self.issues.is_empty() {
-            return Err(Refusal(json!({"code": "failed", "issues": self.issues})));
-        }
-        if let Some(store) = &self.store {
-            for k in &self.kept {
-                let at = store_path(store, &k.hash);
-                let record = record_path(store, &k.key);
-                for dir in [at.parent(), record.parent()].into_iter().flatten() {
-                    std::fs::create_dir_all(dir)
-                        .map_err(|e| Refusal::new("not_written", e.to_string()))?;
-                }
-                if let Some(part) = &k.part {
-                    std::fs::rename(&part.0, &at)
-                        .map_err(|e| Refusal::new("not_written", e.to_string()))?;
-                }
-                let r = json!({"hash": k.hash, "match": k.matched});
-                std::fs::write(&record, r.to_string())
-                    .map_err(|e| Refusal::new("not_written", e.to_string()))?;
+    fn keep(&self) -> std::io::Result<()> {
+        let Some(store) = &self.store else {
+            return Ok(());
+        };
+        for k in &self.kept {
+            let at = store_path(store, &k.hash);
+            let record = record_path(store, &k.key);
+            for dir in [at.parent(), record.parent()].into_iter().flatten() {
+                std::fs::create_dir_all(dir)?;
             }
+            if let Some(part) = &k.part {
+                std::fs::rename(&part.0, &at)?;
+            }
+            let r = json!({"hash": k.hash, "match": k.matched});
+            std::fs::write(&record, r.to_string())?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn end(
+        self,
+        drawn: Result<(), Refusal>,
+        receipt: Option<Value>,
+    ) -> Result<Option<Value>, Refusal> {
+        if self.raster {
+            return drawn.map(|()| receipt);
+        }
+        if planted(self.planted, LEAVES_LOSS) && drawn.is_err() {
+            return drawn.map(|()| None);
+        }
+        if self.issues.is_empty() {
+            let kept = self.keep();
+            drawn?;
+            kept.map_err(|e| Refusal::new("not_written", e.to_string()))?;
+        } else {
+            drawn?;
+            return Err(Refusal(json!({"code": "failed", "issues": self.issues})));
         }
         let Some(mut receipt) = receipt else {
             return Ok(None);
@@ -749,16 +954,23 @@ impl Run {
             "traced": self.traced,
             "keys": self.keys,
             "timing": {"match": per_frame},
+            "media": self.media,
+            "tile": self.tile,
+            "longest_submission_ms":
+                (!self.traced.is_empty()).then_some(self.longest_submission_ms),
         });
         if self.asked.oracle.is_some() {
             f["oracle"] = json!(self.oracle);
+        }
+        if !self.drawn_without.is_empty() {
+            f["drawn_without"] = json!(self.drawn_without);
         }
         receipt["final"] = f;
         Ok(Some(receipt))
     }
 }
 
-fn matched(n: u64, reference: &Reference, traced: &Traced) -> Vec<Value> {
+fn matched(n: u64, reference: &Reference, traced: &Traced, sky: Option<&str>) -> Vec<Value> {
     if reference.ids.len() != traced.ids.len() {
         return Vec::new();
     }
@@ -773,11 +985,12 @@ fn matched(n: u64, reference: &Reference, traced: &Traced) -> Vec<Value> {
     }
     *pairs.entry(last).or_default() += run;
     let items: BTreeMap<u32, &str> = (reference.picks.iter())
-        .map(|(id, pick)| (*pick, id.split('#').next().unwrap_or(id)))
+        .map(|(id, pick)| (*pick, part_of(id)))
         .collect();
     let mut counts: BTreeMap<&str, [u64; 3]> = BTreeMap::new();
     for ((a, b), pixels) in pairs {
-        let (raster, path) = (items.get(&a).copied(), items.get(&b).copied());
+        let named = |id: &u32| items.get(id).copied().or(sky);
+        let (raster, path) = (named(&a), named(&b));
         if let Some(i) = raster {
             counts.entry(i).or_default()[0] += pixels;
         }
@@ -788,16 +1001,52 @@ fn matched(n: u64, reference: &Reference, traced: &Traced) -> Vec<Value> {
             counts.entry(i).or_default()[2] += pixels;
         }
     }
-    let light = traced.color.iter().map(|c| luminance([c[0], c[1], c[2]]));
-    let ev = mean_log(light) - reference.log;
+    let pictures = || reference.light.iter().zip(&traced.color);
+    let over = |light: &[f32; 4]| -> [f32; 3] {
+        std::array::from_fn(|k| light[k] + (1.0 - light[3]) * traced.ground[k])
+    };
+    let drawn = || pictures().filter(move |(live, c)| c[3] > 0.0 || !same(live, &traced.ground));
+    let ev = mean_log(drawn().map(|(_, light)| luminance(over(light))))
+        - mean_log(drawn().map(|(live, _)| luminance(*live)));
+    let empty = |id: &u32| !items.contains_key(id);
+    let behind = (reference.ids.iter().zip(&traced.ids).zip(pictures()))
+        .filter(|((a, b), _)| sky.is_some() && empty(a) && empty(b))
+        .map(|(_, (live, light))| farthest(live, &over(light)));
+    let sky_ev = median(behind.collect());
     counts
         .into_iter()
         .filter(|(_, c)| c[0] + c[1] > 0)
         .map(|(item, c)| {
             let iou = c[2] as f64 / (c[0] + c[1] - c[2]) as f64;
+            let ev = if Some(item) == sky { sky_ev } else { ev };
             json!({"frame": n, "item": item, "iou": iou, "ev": ev})
         })
         .collect()
+}
+
+fn same(a: &[f32; 3], b: &[f32; 3]) -> bool {
+    (a.iter().zip(b)).all(|(a, b)| (a - b).abs() <= SAME * b.abs())
+}
+
+fn farthest(live: &[f32; 3], light: &[f32; 3]) -> f64 {
+    let log = |v: &f32| (f64::from(*v).max(0.0) + LOG_FLOOR).log2();
+    (live.iter().zip(light).map(|(a, b)| log(b) - log(a)))
+        .max_by(|a, b| a.abs().total_cmp(&b.abs()))
+        .unwrap_or(0.0)
+}
+
+fn median(mut values: Vec<f64>) -> f64 {
+    let middle = values.len() / 2;
+    match values.is_empty() {
+        true => 0.0,
+        false => *values.select_nth_unstable_by(middle, f64::total_cmp).1,
+    }
+}
+
+pub(crate) fn report_memory(finals: Option<&Run>, row: &mut Row) {
+    if let Some(bytes) = finals.and_then(|f| f.trace_peak_bytes) {
+        row.put("trace_peak_bytes", bytes);
+    }
 }
 
 fn luminance(c: [f32; 3]) -> f64 {
@@ -900,10 +1149,10 @@ pub(crate) fn lobe(app: &mut App, out: &str, call: &Value) -> Value {
     ) else {
         return crate::refusal::refused(
             "bad_input",
-            "final_lobe takes {lobe, roughness 0..1, view in degrees under 90, mode}",
+            "final_lobe takes {lobe, roughness 0..1, anisotropy, view in degrees under 90, mode}",
         );
     };
-    let Some(material) = path::probe_material(lobe, roughness) else {
+    let Some(material) = path::probe_material(lobe, roughness, &call["anisotropy"]) else {
         return crate::refusal::refused(
             "bad_input",
             "lobe is diffuse, specular, coat, sheen, transmission or fiber",
@@ -952,5 +1201,90 @@ pub(crate) fn lobe(app: &mut App, out: &str, call: &Value) -> Value {
             }
         }
         _ => crate::refusal::refused("bad_input", "mode is draw or eval"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const GROUND: [f32; 3] = [0.7, 0.8, 0.9];
+    const SKY: [f32; 3] = [0.2, 0.4, 0.8];
+    const BALL: u32 = 7;
+
+    fn pictures(
+        live: impl Fn(usize) -> (u32, [f32; 3]),
+        light: impl Fn(usize) -> (u32, [f32; 4]),
+    ) -> (Reference, Traced) {
+        let (ids, shown) = (0..100).map(live).unzip();
+        let (found, color) = (0..100).map(light).unzip();
+        let reference = Reference {
+            ids,
+            picks: vec![("ball".into(), BALL)],
+            light: shown,
+        };
+        let traced = Traced {
+            ids: found,
+            color,
+            ground: GROUND,
+            ..Traced::default()
+        };
+        (reference, traced)
+    }
+
+    fn on_the_ground(bright: f32) -> Vec<Value> {
+        let (reference, traced) = pictures(
+            |k| match k < 5 {
+                true => (BALL, [0.2; 3]),
+                false => (0, GROUND),
+            },
+            |k| match k < 5 {
+                true => (BALL, [0.2 * bright, 0.2 * bright, 0.2 * bright, 1.0]),
+                false => (0, [0.0; 4]),
+            },
+        );
+        matched(0, &reference, &traced, None)
+    }
+
+    fn before_the_sky(shown: impl Fn(usize) -> [f32; 3]) -> Vec<Value> {
+        let (reference, traced) = pictures(
+            |k| match k < 30 {
+                true => (BALL, [0.2; 3]),
+                false => (0, SKY),
+            },
+            |k| match k < 30 {
+                true => (BALL, [0.2, 0.2, 0.2, 1.0]),
+                false => {
+                    let [r, g, b] = shown(k);
+                    (0, [r, g, b, 1.0])
+                }
+            },
+        );
+        matched(0, &reference, &traced, Some("sky"))
+    }
+
+    fn ev(rows: &[Value], item: &str) -> f64 {
+        let row = rows.iter().find(|r| r["item"] == item);
+        row.and_then(|r| r["ev"].as_f64()).expect("a row")
+    }
+
+    #[test]
+    fn a_small_item_on_the_plain_ground_is_judged_by_its_own_light() {
+        assert!(ev(&on_the_ground(1.0), "ball").abs() < 1e-6);
+        assert!((ev(&on_the_ground(2.0), "ball") - 1.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn a_sky_as_bright_in_other_colors_is_named() {
+        let grey = luminance(SKY) as f32;
+        let rows = before_the_sky(|_| [grey; 3]);
+        assert!(ev(&rows, "ball").abs() < 0.01, "{rows:?}");
+        assert!(ev(&rows, "sky").abs() > 0.33, "{rows:?}");
+    }
+
+    #[test]
+    fn a_sky_partly_behind_puffs_is_judged_by_the_rest() {
+        let rows = before_the_sky(|k| if k < 60 { [0.9; 3] } else { SKY });
+        assert!(ev(&rows, "sky").abs() < 1e-6, "{rows:?}");
     }
 }

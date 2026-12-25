@@ -78,7 +78,7 @@ fn points(scene: &Scene, keep: &[String]) -> Result<Vec<(String, Vec<Vec3>)>, Va
                 .layers
                 .iter()
                 .flat_map(|l| &l.solids)
-                .filter(|s| scene::is_of(&s.id, id))
+                .filter(|s| scene.camera.draws(&s.id) && scene::is_of(&s.id, id))
                 .flat_map(|s| s.points())
                 .collect();
             if pts.is_empty() {
