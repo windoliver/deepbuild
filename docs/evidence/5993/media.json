@@ -1,9 +1,9 @@
 [
   {
     "name": "before.png",
-    "bytes": 134277,
-    "sha256": "6a7127aa1091715c5023ac95332b7c82897ac0a01acb7f65005b50f0f49ac6a6",
-    "commit": "8098bb3e33728ae94cb3cb9370082628fadba1d4"
+    "bytes": 134276,
+    "sha256": "74e658c17cff91252114f9a8ca74a91dc27ca0d642dd074ad7ee2bbc8d7e7a68",
+    "commit": "6484cbb5828ec4d292d381107fafc50f66b699a4"
   },
   {
     "name": "crash-before-after.mp4",
@@ -13,9 +13,9 @@
   },
   {
     "name": "dented.png",
-    "bytes": 146676,
-    "sha256": "3101e7d5a19e4356d1572990e961df2003bf27efdbd21fcd84f3a592150ee974",
-    "commit": "8098bb3e33728ae94cb3cb9370082628fadba1d4"
+    "bytes": 146675,
+    "sha256": "fe2980128a7533f54b138ef9887c6c636fc5700579abd48dd24fd10348b5b534",
+    "commit": "6484cbb5828ec4d292d381107fafc50f66b699a4"
   },
   {
     "name": "door-before-after.mp4",
@@ -25,9 +25,9 @@
   },
   {
     "name": "door.png",
-    "bytes": 123286,
-    "sha256": "b2695829f41f8123a785f19b47938fe2d49ea06eb9aa717513cf25f654775f5d",
-    "commit": "8098bb3e33728ae94cb3cb9370082628fadba1d4"
+    "bytes": 123285,
+    "sha256": "7b3ef19b9fccfbca088a2829a529338a0a28a26e3c91c1d8ce72371299b5935f",
+    "commit": "6484cbb5828ec4d292d381107fafc50f66b699a4"
   },
   {
     "name": "nose-before-after.png",
@@ -37,9 +37,9 @@
   },
   {
     "name": "repaired.png",
-    "bytes": 134277,
-    "sha256": "6a7127aa1091715c5023ac95332b7c82897ac0a01acb7f65005b50f0f49ac6a6",
-    "commit": "8098bb3e33728ae94cb3cb9370082628fadba1d4"
+    "bytes": 134276,
+    "sha256": "74e658c17cff91252114f9a8ca74a91dc27ca0d642dd074ad7ee2bbc8d7e7a68",
+    "commit": "6484cbb5828ec4d292d381107fafc50f66b699a4"
   },
   {
     "name": "web-export.png",
