@@ -10,7 +10,8 @@ use deep_canvas::ops;
 use serde_json::Value;
 
 use crate::geom::{Mesh, V3};
-use crate::scene::{matmul, Affine3, Camera, Layer3, Refused, Scene, Shape, Solid};
+use crate::rounding::RoundedAs;
+use crate::scene::{matmul, Affine3, Camera, Layer3, Motion, Refused, Scene, Shape, Solid};
 
 /// The blend's buckets: inside a margin the less detailed band keeps `level` of every `OF`
 /// pixels, by a hash of the pixel and the item.
@@ -121,6 +122,12 @@ pub struct Mask {
     pub level: u32,
     pub lower: bool,
     pub pair: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Inset {
+    pub m: f64,
+    pub beside_another_level: bool,
 }
 
 /// An item's `lod` field (`{bands: [{below_px, show, params}], margin = 0.1}`), or none.
@@ -265,14 +272,7 @@ pub fn nearest_px_per_m(camera: &Camera, model: &Affine3, bounds: [V3; 2]) -> f6
     if !camera.perspective {
         return camera.scale;
     }
-    let [lo, hi] = bounds;
-    let depth = (0..8)
-        .map(|c| {
-            let p = [0, 1, 2].map(|k| if c & (1 << k) == 0 { lo[k] } else { hi[k] });
-            camera.to_view(crate::scene::apply(model, p))[2]
-        })
-        .fold(f64::INFINITY, f64::min)
-        .max(camera.near);
+    let depth = nearest_depth(camera, model, bounds);
     let [w, h] = camera.size;
     let [cx, cy] = camera.centre;
     let corner = [(0.0, 0.0), (w, 0.0), (0.0, h), (w, h)]
@@ -283,12 +283,25 @@ pub fn nearest_px_per_m(camera: &Camera, model: &Affine3, bounds: [V3; 2]) -> f6
     camera.px_per_m(depth) * ops::sqrt(1.0 + corner * corner)
 }
 
+fn nearest_depth(camera: &Camera, model: &Affine3, [lo, hi]: [V3; 2]) -> f64 {
+    (0..8)
+        .map(|c| {
+            let p = [0, 1, 2].map(|k| if c & (1 << k) == 0 { lo[k] } else { hi[k] });
+            camera.to_view(crate::scene::apply(model, p))[2]
+        })
+        .fold(f64::INFINITY, f64::min)
+        .max(camera.near)
+}
+
+pub fn largest_scale(model: &Affine3) -> f64 {
+    (0..3)
+        .map(|c| ops::sqrt((0..3).map(|r| model[r][c] * model[r][c]).sum::<f64>()))
+        .fold(0.0, f64::max)
+}
+
 /// Each level's error at `px_per_m` px per m, device px.
 fn errors_at(model: &Affine3, lod: &Lod, px_per_m: f64) -> Vec<f64> {
-    let scale = (0..3)
-        .map(|c| ops::sqrt((0..3).map(|r| model[r][c] * model[r][c]).sum::<f64>()))
-        .fold(0.0, f64::max);
-    let k = lod.extent * scale * px_per_m;
+    let k = lod.extent * largest_scale(model) * px_per_m;
     lod.levels.iter().map(|l| l.error * k).collect()
 }
 
@@ -339,14 +352,14 @@ pub fn choose(
 }
 
 /// Each leveled choice's shadow level: the coarsest level whose error, projected through the
-/// key light's shadow map at the item's centre (`texels_per_m`, none where no map covers it),
-/// is at most lod_px, and never finer than the level the camera draws, which is what receives
-/// the shadow: a finer caster would shadow the coarser surface it stands out of. Choices are in
-/// `select`'s order.
+/// key light's shadow map where the item is nearest (`texels_per_m` at its view depth), is at
+/// most lod_px, and never finer than the level the camera draws, which receives the shadow: a
+/// finer caster would shadow the coarser surface it stands out of. None where no map holds the
+/// item's centre. Choices are in `select`'s order.
 pub fn shadow_levels(
     scene: &Scene,
     choices: &mut [Choice],
-    texels_per_m: impl Fn(V3) -> Option<f64>,
+    texels_per_m: impl Fn(f64) -> Option<f64>,
 ) {
     let solids = scene
         .layers
@@ -355,12 +368,14 @@ pub fn shadow_levels(
         .filter_map(|s| Some((s, s.lod.as_ref()?)));
     for ((s, lod), c) in solids.zip(choices.iter_mut()) {
         // A terrain tile casts as it draws, so its shadow lands on its own surface (#2017).
-        if c.level.is_none() || lod.tile.is_some() {
+        let Some(own) = c.level.filter(|_| lod.tile.is_none()) else {
             continue;
-        }
+        };
         let (centre, _) = world_bounds(&s.model, lod);
-        c.shadow_level = texels_per_m(centre)
-            .map(|k| level_at(&errors_at(&s.model, lod, k), lod.lod_px).max(c.level.unwrap_or(0)));
+        let nearest = nearest_depth(&scene.camera, &s.model, lod.bounds);
+        c.shadow_level = texels_per_m(scene.camera.to_view(centre)[2])
+            .and_then(|_| texels_per_m(nearest))
+            .map(|k| level_at(&errors_at(&s.model, lod, k), lod.lod_px).max(own));
     }
 }
 
@@ -384,37 +399,64 @@ pub fn resolve(scene: &mut Scene, choices: &[Choice]) {
     if scene.sources.is_none() && !scene.views.is_empty() {
         scene.sources = Some(std::sync::Arc::new(scene.layers.clone()));
     }
+    let moves = scene.motion.is_some() || scene.velocity.is_some();
+    let given = if moves { scene.places() } else { Vec::new() };
+    let mut from: Vec<usize> = Vec::with_capacity(given.len());
+    let mut before = 0;
     let mut next = choices.iter();
     let camera = scene.camera.clone();
     for layer in &mut scene.layers {
-        resolve_layer(&camera, layer, &mut next);
+        let first = before;
+        before += layer.solids.len();
+        let ranks = resolve_layer(&camera, layer, &mut next);
+        from.extend(ranks.into_iter().map(|rank| first + rank));
     }
+    let carried =
+        |m: &Option<Arc<Motion>>| (m.as_ref()).map(|m| Arc::new(m.carried(&given, &from, scene)));
+    (scene.motion, scene.velocity) = (carried(&scene.motion), carried(&scene.velocity));
 }
 
 pub(crate) fn resolve_layer(
     camera: &Camera,
     layer: &mut Layer3,
     next: &mut std::slice::Iter<'_, Choice>,
-) {
+) -> Vec<usize> {
     if layer.solids.iter().all(|s| s.lod.is_none()) {
-        return;
+        return (0..layer.solids.len()).collect();
     }
     let solids = std::mem::take(&mut layer.solids);
-    for s in solids {
+    let mut from = Vec::with_capacity(solids.len());
+    for (rank, s) in solids.into_iter().enumerate() {
         let Some(lod) = s.lod.clone() else {
             layer.solids.push(s);
+            from.push(rank);
             continue;
         };
         let Some(c) = next.next() else { break };
         let two = c.bands.len() == 2;
-        for (k, show) in c.bands.iter().enumerate() {
+        let halves: Vec<Option<Solid>> = (c.bands.iter())
+            .map(|show| drawn(camera, &s, &lod, *show, c.level))
+            .collect();
+        let beside_another_level = match (&c.bands[..], &halves[..]) {
+            ([Show::Full | Show::Proxy, Show::Full | Show::Proxy], [Some(a), Some(b)])
+                if a.shape != b.shape =>
+            {
+                Some(Inset {
+                    m: a.inset.m.max(b.inset.m),
+                    beside_another_level: true,
+                })
+            }
+            _ => None,
+        };
+        for (k, (show, half)) in c.bands.iter().zip(halves).enumerate() {
             let mask = c.blend.filter(|_| two).map(|level| Mask {
                 level,
                 lower: k == 1,
                 pair: false,
             });
-            if let Some(mut d) = drawn(camera, &s, &lod, *show, c.level) {
+            if let Some(mut d) = half {
                 d.mask = mask;
+                d.inset = beside_another_level.unwrap_or(d.inset);
                 // The shadow passes draw the level the light's projection chose (#425).
                 let shadow = c
                     .shadow_level
@@ -425,32 +467,32 @@ pub(crate) fn resolve_layer(
                     d.cast_shadow = false;
                     sh.mask = mask;
                     sh.cast_only = true;
-                    // The coarser caster drawn inside the surface by its error (at most a
-                    // shadow texel), so none of it stands out of what the camera draws.
-                    let level = c.shadow_level.and_then(|l| lod.levels.get(l));
-                    sh.inset = level.map_or(0.0, |l| l.error * lod.extent);
                     layer.solids.push(sh);
+                    from.push(rank);
                 }
                 layer.solids.push(d);
+                from.push(rank);
             }
         }
     }
+    from
 }
 
 /// What one band draws of a solid.
 fn drawn(camera: &Camera, s: &Solid, lod: &Lod, show: Show, level: Option<usize>) -> Option<Solid> {
     let mut d = s.clone();
     match show {
-        Show::Full => {
-            if let Some(l) = level.and_then(|l| lod.levels.get(l)) {
+        Show::Full | Show::Proxy => {
+            let level = match show {
+                Show::Full => level.and_then(|l| lod.levels.get(l)),
+                _ => proxy_level(lod, level),
+            };
+            if let Some(l) = level {
                 d.mesh = Some(l.mesh.clone());
                 d.shape = Shape::Built(l.hash);
-            }
-        }
-        Show::Proxy => {
-            if let Some(l) = proxy_level(lod, level) {
-                d.mesh = Some(l.mesh.clone());
-                d.shape = Shape::Built(l.hash);
+                if lod.tile.is_none() {
+                    d.inset.m = l.error * lod.extent;
+                }
             }
         }
         Show::Box | Show::Dot => {
@@ -512,38 +554,51 @@ fn proxy_level(lod: &Lod, level: Option<usize>) -> Option<&Level> {
 /// A mesh's levels as the simplify job stored them (`Mesh::lods`), each a mesh over the full
 /// one's vertices keyed by `hash`'s level, the full mesh first at error 0.
 pub fn levels(mesh: &Arc<Mesh>, hash: u64) -> Vec<Level> {
-    let mut out = vec![Level {
+    let finest = Level {
         mesh: mesh.clone(),
         hash,
         error: 0.0,
-    }];
-    for (i, (indices, error)) in mesh.lods.iter().enumerate() {
-        let mut m = Mesh {
-            positions: mesh.positions.clone(),
-            normals: mesh.normals.clone(),
-            uv0: mesh.uv0.clone(),
-            uv1: mesh.uv1.clone(),
-            tangents: mesh.tangents.clone(),
-            cycle: mesh.cycle.clone(),
-            ..Mesh::default()
-        };
-        for t in indices.as_chunks::<3>().0 {
-            m.tri(t[0], t[1], t[2], 0);
-        }
-        out.push(Level {
-            mesh: Arc::new(m),
-            hash: hash ^ ((i as u64 + 1) << 56) ^ (i as u64 + 1),
-            error: *error,
-        });
+    };
+    let whole = RoundedAs::of(mesh);
+    let coarse = (mesh.lods.iter().zip(1u64..)).map(|((i, off), k)| {
+        let hash = hash ^ (k << 56) ^ k;
+        coarser((mesh, &whole), i, *off, mesh.lod_extent, hash)
+    });
+    std::iter::once(finest).chain(coarse).collect()
+}
+
+pub fn coarser(
+    (mesh, whole): (&Mesh, &RoundedAs),
+    indices: &[u32],
+    error: f64,
+    extent: f64,
+    hash: u64,
+) -> Level {
+    let mut m = Mesh {
+        positions: mesh.positions.clone(),
+        normals: mesh.normals.clone(),
+        uv0: mesh.uv0.clone(),
+        uv1: mesh.uv1.clone(),
+        tangents: mesh.tangents.clone(),
+        cycle: mesh.cycle.clone(),
+        rounded_as: Some(whole.off_by(error * extent)),
+        ..Mesh::default()
+    };
+    for t in indices.as_chunks::<3>().0 {
+        m.tri(t[0], t[1], t[2], 0);
     }
-    out
+    Level {
+        mesh: Arc::new(m),
+        hash,
+        error,
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::look::Look3;
-    use crate::scene::{evaluate, Labels};
+    use crate::scene::{evaluate, Labels, MotionSolid};
     use serde_json::json;
 
     /// A 64-segment ball 10 m from the camera, with `lod` as given, under `budget`.
@@ -588,9 +643,63 @@ mod tests {
         assert_eq!(px(4.0), LOD_PX);
     }
 
+    fn rounded(x: f64) -> f64 {
+        (x * 1e6).round() / 1e6
+    }
+
     #[test]
-    fn the_shadow_passes_draw_the_level_the_light_projection_chose() {
-        let mut s = scene(json!({"bands": []}), json!({"class": "work_product"}));
+    fn a_ball_and_the_box_it_turns_into_travel_together_each_at_its_own_size() {
+        let half_way = json!({"bands": [{"below_px": 88, "show": "box"}], "margin": 0.1});
+        let mut s = scene(half_way, json!({"class": "work_product"}));
+        let [open, close] = [-1.0, 1.0].map(|x| {
+            let mut place = ball(&s).model;
+            place[0][3] = x;
+            place
+        });
+        let travel = MotionSolid {
+            open,
+            close,
+            meshes: None,
+        };
+        s.velocity = Some(Arc::new(Motion {
+            open: s.camera.clone(),
+            close: s.camera.clone(),
+            solids: [("ball".to_string(), travel)].into(),
+            taps: 16,
+            max_px: 32.0,
+            tile_px: 20,
+        }));
+        let choices = select(&s);
+        assert_eq!(choices[0].bands, [Show::Full, Show::Box]);
+        resolve(&mut s, &choices);
+        let solids = &s.velocity.as_ref().expect("the travel").solids;
+        let placed: Vec<[(f64, f64); 3]> = (s.keyed_solids())
+            .map(|(key, drawn)| (&solids[&*key], drawn.model))
+            .map(|(m, at)| [m.open, at, m.close].map(|place| [place[0][0], place[0][3]]))
+            .map(|places| places.map(|[size, x]| (rounded(size), rounded(x))))
+            .collect();
+        let moved = |size: f64| [(size, -1.0), (size, 0.0), (size, 1.0)];
+        assert_eq!(placed, [moved(1.0), moved(2.0)]);
+    }
+
+    #[test]
+    fn a_ray_meets_the_finer_shape_of_a_pair_and_the_coarser_where_the_finer_draws_nothing() {
+        let shapes = |finer: &str| -> Vec<Shape> {
+            let bands = json!([{"below_px": 1000, "show": finer}, {"below_px": 88, "show": "box"}]);
+            let lod = json!({"bands": bands, "margin": 0.1});
+            let mut s = scene(lod, json!({"class": "work_product"}));
+            let choices = select(&s);
+            assert_eq!(choices[0].bands.len(), 2);
+            resolve(&mut s, &choices);
+            s.traced_solids().map(|s| s.shape).collect()
+        };
+        assert_eq!(shapes("label_only"), [Shape::Box]);
+        assert_eq!(shapes("none"), [Shape::Box]);
+        let mesh = shapes("proxy");
+        assert!(mesh.len() == 1 && mesh[0] != Shape::Box, "{mesh:?}");
+    }
+
+    fn leveled(s: &mut Scene) -> Arc<Mesh> {
         // Give the ball a second, coarser level over its own vertices: every other triangle.
         let solid = &mut s.layers[0].solids[0];
         let mesh = solid.mesh.clone().expect("a built mesh");
@@ -619,6 +728,91 @@ mod tests {
             proxy_mesh: None,
             tile: None,
         }));
+        mesh
+    }
+
+    fn change(s: &mut Scene, change: impl Fn(&mut Lod)) {
+        let lod = s.layers[0].solids[0].lod.as_mut();
+        change(Arc::make_mut(lod.expect("the ball's levels")));
+    }
+
+    fn what_casts_and_how_far_off(level: usize, of: impl Fn(&mut Lod)) -> Vec<(bool, f64, bool)> {
+        let mut s = scene(json!({"bands": []}), json!({"class": "work_product"}));
+        leveled(&mut s);
+        change(&mut s, of);
+        let mut choices = select(&s);
+        choices[0].level = Some(level);
+        shadow_levels(&s, &mut choices, |_| Some(1000.0));
+        resolve(&mut s, &choices);
+        (s.layers[0].solids.iter().filter(|x| x.id == "ball"))
+            .map(|x| {
+                let Inset {
+                    m,
+                    beside_another_level,
+                } = x.inset;
+                (x.cast_shadow && !x.cast_only, m, beside_another_level)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_drawn_level_casts_as_it_is_drawn_and_tells_how_far_off_the_finest_it_is() {
+        let as_it_is = |_: &mut Lod| {};
+        let finest = what_casts_and_how_far_off(0, as_it_is);
+        assert_eq!(finest, [(true, 0.0, false)]);
+        let coarse = what_casts_and_how_far_off(1, as_it_is);
+        assert_eq!(coarse, [(true, 0.2, false)]);
+        let proxy = what_casts_and_how_far_off(0, |lod| {
+            lod.bands = vec![(4000.0, Show::Proxy)];
+            lod.proxy = Some(Proxy {
+                ratio: 0.5,
+                error: None,
+            });
+        });
+        assert_eq!(proxy, [(true, 0.2, false)]);
+        let blended_with = |level: usize, other: Show| {
+            what_casts_and_how_far_off(level, |lod| {
+                lod.bands = vec![(66.0, other)];
+                lod.margin = 0.9;
+                lod.proxy = Some(Proxy {
+                    ratio: 0.5,
+                    error: None,
+                });
+            })
+        };
+        assert_eq!(blended_with(0, Show::Proxy), [(true, 0.2, true); 2]);
+        assert_eq!(blended_with(1, Show::Proxy), [(true, 0.2, false); 2]);
+        let (level, boxed) = ((true, 0.2, false), (true, 0.0, false));
+        assert_eq!(blended_with(1, Show::Box), [level, boxed]);
+        let tile_of_a_terrain = what_casts_and_how_far_off(1, |lod| lod.tile = Some([0, 0]));
+        assert_eq!(tile_of_a_terrain, [(true, 0.0, false)]);
+    }
+
+    #[test]
+    fn a_light_picks_the_level_its_map_shows_where_the_solid_is_nearest() {
+        let mut s = scene(json!({"bands": []}), json!({"class": "work_product"}));
+        leveled(&mut s);
+        change(&mut s, |lod| lod.levels[1].error = 0.005);
+        for row in &mut s.layers[0].solids[0].model {
+            row[2] *= 8.0;
+        }
+        let picked = |texels_per_m: fn(f64) -> Option<f64>| {
+            let mut choices = select(&s);
+            choices[0].level = Some(0);
+            shadow_levels(&s, &mut choices, texels_per_m);
+            choices[0].shadow_level
+        };
+        assert_eq!(picked(|_| Some(2.0)), Some(1));
+        let finer_beside_the_camera = |depth| Some(if depth < 5.0 { 1000.0 } else { 2.0 });
+        assert_eq!(picked(finer_beside_the_camera), Some(0));
+        let only_beside_the_camera = |depth| (depth < 5.0).then_some(2.0);
+        assert_eq!(picked(only_beside_the_camera), None);
+    }
+
+    #[test]
+    fn the_shadow_passes_draw_the_level_the_light_projection_chose() {
+        let mut s = scene(json!({"bands": []}), json!({"class": "work_product"}));
+        let mesh = leveled(&mut s);
         let mut choices = select(&s);
         // At 10 m the camera has about 33 px per m, so level 1's error (0.1 of 2 m) is 6.6 px and
         // it draws level 0; a shadow map of 2 texels per m sees 0.4 texels and draws level 1.
@@ -653,9 +847,9 @@ mod tests {
             Some(mesh.triangles() / 2)
         );
         assert!(
-            (caster.inset - 0.2).abs() < 1e-12,
+            (caster.inset.m - 0.2).abs() < 1e-12,
             "inset by its error, {}",
-            caster.inset
+            caster.inset.m
         );
         assert_eq!(
             seen.mesh.as_ref().map(|m| m.triangles()),

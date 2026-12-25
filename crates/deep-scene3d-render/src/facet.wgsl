@@ -1,0 +1,78 @@
+override ONE_SAMPLE: bool = false;
+
+const FACET_GRAZES: f32 = 0.2;
+const FARTHER_THAN_ANY_FACE: f32 = 1e10;
+const UNITS_PER_M_APART: f32 = 512.0;
+const OTHER_HALF_COUNTS: f32 = 4.0;
+const SHARE_OF_A_PIXEL: f32 = 0.5;
+const SAMPLES_ACROSS: vec4<f32> = vec4<f32>(-0.125, 0.375, -0.375, 0.125);
+const SAMPLES_DOWN: vec4<f32> = vec4<f32>(-0.375, -0.125, 0.125, 0.375);
+
+var<private> covered_samples: u32;
+var<private> facet_place: vec3<f32>;
+var<private> facet_start: vec3<f32>;
+var<private> facet_plane: vec3<f32>;
+var<private> facet_gap: f32;
+var<private> facet_under_its_other_half: f32;
+var<private> cast_slope: vec2<f32>;
+
+fn from_eye_along(n: vec3<f32>, world: vec3<f32>) -> f32 {
+    return dot(world - frame.eye.xyz, n);
+}
+
+fn plane_offset(n: vec3<f32>, world: vec3<f32>, sharp: bool) -> f32 {
+    return from_eye_along(n, world) + select(0.0, FARTHER_THAN_ANY_FACE * FARTHER_THAN_ANY_FACE, sharp);
+}
+
+fn inside_itself(p: vec3<f32>, n: vec3<f32>, e: Element) -> vec3<f32> {
+    if (e.flags & INSET) == 0u || dot(n, n) == 0.0 {
+        return p;
+    }
+    return p - normalize(n) * e.surface.w;
+}
+
+fn middle_of_the_covered_samples() -> vec2<f32> {
+    let covered = vec4<f32>((vec4<u32>(covered_samples) >> vec4<u32>(0u, 1u, 2u, 3u)) & vec4<u32>(1u));
+    let middle = vec2<f32>(dot(covered, SAMPLES_ACROSS), dot(covered, SAMPLES_DOWN)) / max(dot(covered, vec4<f32>(1.0)), 1.0);
+    return select(middle, vec2<f32>(0.0), ONE_SAMPLE);
+}
+
+fn read_facet(in: MeshOut, n: vec3<f32>) {
+    let off = middle_of_the_covered_samples();
+    let place = vec4<f32>(in.world, in.object_n.w);
+    let start = place + dpdx(place) * off.x + dpdy(place) * off.y;
+    let normal = in.normal + dpdx(in.normal) * off.x + dpdy(in.normal) * off.y;
+    let plane = cross(dpdx(in.world), dpdy(in.world));
+    let area = length(plane);
+    let sag = start.w - from_eye_along(normal, start.xyz);
+    let sharp = abs(sag) > FARTHER_THAN_ANY_FACE;
+    let terrain = (maps.has.w & 1u) != 0u;
+    facet_place = in.world;
+    facet_start = start.xyz;
+    facet_plane = select(n, plane / area * select(-1.0, 1.0, dot(plane, n) >= 0.0), area > 0.0 && !terrain);
+    let above = select(-sag, sag, dot(in.normal, n) >= 0.0) / (1.0 + length(normal));
+    facet_gap = select(max(above, 0.0), 0.0, sharp);
+    let levels_apart = unpack2x16float((in.op.w >> 17u) & 0x7ff0u).x / UNITS_PER_M_APART;
+    let less_detailed = f32((in.mask.x >> 23u) & 127u) / 64.0;
+    let other_half = select(less_detailed, 1.0 - less_detailed, (in.mask.x & LESS_DETAILED) != 0u);
+    let pixel = frame.px.x / px_per_m(frame.clip * vec4<f32>(in.world, 1.0));
+    facet_under_its_other_half = saturate(OTHER_HALF_COUNTS * other_half) * min(levels_apart, SHARE_OF_A_PIXEL * pixel);
+}
+
+fn facet_turned_from(toward: vec3<f32>) -> f32 {
+    return saturate(1.0 - dot(facet_plane, toward) / FACET_GRAZES);
+}
+
+fn off_facet(place: vec3<f32>, toward: vec3<f32>, curved: bool) -> vec3<f32> {
+    if !curved || any(place != facet_place) {
+        return place;
+    }
+    return facet_start + facet_plane * facet_gap * facet_turned_from(toward) + toward * facet_under_its_other_half;
+}
+
+fn facet_normal(place: vec3<f32>, n: vec3<f32>, toward: vec3<f32>, curved: bool) -> vec3<f32> {
+    if !curved || any(place != facet_place) {
+        return n;
+    }
+    return normalize(mix(facet_plane, n, facet_turned_from(toward)));
+}

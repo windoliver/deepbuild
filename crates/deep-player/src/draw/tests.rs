@@ -236,6 +236,86 @@ fn an_overlay_frames_soft_edge_keeps_its_color_where_nothing_lies_under_it() {
     );
 }
 
+#[test]
+fn a_shot_draws_in_the_look_it_names_and_so_does_its_screen() {
+    let chalk = deep_canvas_marks::look::shipped("chalk").expect("the chalk look ships");
+    let bytes = chalk.to_string().into_bytes();
+    let sha = sha256_hex(&bytes);
+    let store = Arc::new(deep_images::Store::memory());
+    let item = |id: &str, order: &str, kind: &str, params: Value| json!({"id": id, "name": id, "order": order, "kind": kind, "params": params});
+    let note = json!({"kind": "rect@1", "order": "a0", "params": {"box": [0, 0, 400, 400], "paint": {"fill": {"role": "ink"}}}});
+    let doc = on_a_writer_layer(json!({
+        "format": 1, "id": "shot-looks", "profile": "scene", "title": "A shot in a look of its own",
+        "description": "A fixture.", "size": [160, 120], "camera": "cam", "transport": {"span": "2s"},
+        "requires": {"modules": {"scene3d": "^1"}},
+        "assets": {"night": {"sha256": sha}},
+        "shots": {
+            "one": {"start": "0s", "end": "1s", "camera": "cam"},
+            "two": {"start": "1s", "end": "2s", "camera": "cam", "look": "night"},
+        },
+        "items": {
+            "cam": item("cam", "a0", "camera@1", json!({"projection": "perspective", "position": [0, 0, 4], "target": [0, 0, 0], "fov": 40})),
+            "board": item("board", "a1", "mark.box@1", json!({"size": [2, 1.4, 0.2], "paint": {"fill": {"role": "ground"}}})),
+            "page": item("page", "a2", "inset@1", json!({"face": "board#front", "size": [1.6, 1], "px_per_unit": 250, "content": {"note": note}})),
+        },
+    }));
+    let read = move |of: &str| (of == sha).then(|| bytes.clone());
+    let mut played = played(&doc, &store);
+    let mut draw = Draw::new(store);
+    draw.shots = crate::worn::of_shots(&doc, &read).expect("the shot's look reads");
+    let mut inks = |t: i64| {
+        played.frame(t);
+        let Frame::Scene(scene, look, ..) = draw.frame(&played, [160, 120], &Maps::new(), None)
+        else {
+            panic!("the canvas is blank");
+        };
+        let page = &scene.texels[&scene.pictures[0].key];
+        let [w, h] = page.size.map(|n| n as usize);
+        let middle = page.data[4 * (h / 2 * w + w / 2)..][..3].to_vec();
+        (look.roles["ink"].to_vec(), middle)
+    };
+    let (day, night) = (inks(0), inks(FLICKS));
+    let faces: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
+    let roles = |def: &Value| {
+        let light = deep_canvas_marks::look::light_roles(def, &faces).expect("the roles read");
+        light["ink"].to_vec()
+    };
+    let clean = deep_canvas_marks::look::shipped("clean").expect("the clean look ships");
+    assert_eq!(day, (roles(&clean), roles(&clean)));
+    assert_eq!(night, (roles(&chalk), roles(&chalk)));
+    assert_ne!(day, night);
+}
+
+#[test]
+fn a_screen_with_see_through_ink_draws_that_ink_over_the_ground() {
+    let store = Arc::new(deep_images::Store::memory());
+    let item = |id: &str, order: &str, kind: &str, params: Value| json!({"id": id, "name": id, "order": order, "kind": kind, "params": params});
+    let note = json!({"kind": "rect@1", "order": "a0", "params": {"box": [0, 0, 400, 400], "paint": {"fill": {"role": "ink_secondary"}}}});
+    let doc = on_a_writer_layer(json!({
+        "format": 1, "id": "screen-6313", "profile": "scene", "title": "A screen with see-through ink",
+        "description": "A #6313 fixture.", "size": [160, 120], "camera": "cam", "transport": {"span": "1s"},
+        "requires": {"modules": {"scene3d": "^1"}},
+        "items": {
+            "cam": item("cam", "a0", "camera@1", json!({"projection": "perspective", "position": [0, 0, 4], "target": [0, 0, 0], "fov": 40})),
+            "board": item("board", "a1", "mark.box@1", json!({"size": [2, 1.4, 0.2], "paint": {"fill": {"role": "ground"}}})),
+            "page": item("page", "a2", "inset@1", json!({"face": "board#front", "size": [1.6, 1], "px_per_unit": 250, "content": {"note": note}})),
+        },
+    }));
+    let played = played(&doc, &store);
+    let frame = Draw::new(store).frame(&played, [160, 120], &Maps::new(), None);
+    let Frame::Scene(scene, ..) = frame else {
+        panic!("the canvas is blank");
+    };
+    let page = scene.pictures.iter().find(|p| p.id == "page");
+    let page = &scene.texels[&page.expect("the page's picture").key];
+    let [w, h] = page.size.map(|n| n as usize);
+    let middle = 4 * (h / 2 * w + w / 2);
+    assert_eq!(
+        page.data[middle..middle + 3],
+        played.look.palette("light")["ink_secondary"]
+    );
+}
+
 fn turned_view(doc: &Value) -> deep_canvas::camera::Pose {
     use deep_canvas::scope::{Planted, Scope};
     let rect = [0.0, 0.0, WIDE as f64, HIGH as f64];

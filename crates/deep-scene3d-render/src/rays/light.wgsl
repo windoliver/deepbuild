@@ -99,7 +99,7 @@ fn closest(origin: vec3<f32>, dir: vec3<f32>, arrived: Arrived) -> Closest {
 }
 
 fn painted_light(in: MeshOut, n: vec3<f32>) -> vec3<f32> {
-    let albedo = select(paint(in.color), in.tangent.rgb, tinted_by_vertex(in));
+    let albedo = select(paint(in.mask.w), in.tangent.rgb, tinted_by_vertex(in));
     let facing = max(dot(n, frame.light.xyz), 0.0);
     var ambient = vec3<f32>(select(0.45, 0.25, frame.light.w > 0.0));
     var direct = select(0.55 * facing, 0.75 * frame.light.w * facing, frame.light.w > 0.0);
