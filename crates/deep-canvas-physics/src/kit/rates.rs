@@ -250,6 +250,9 @@ fn tags(doc: &Value) -> BTreeSet<String> {
         if wheels.is_some_and(|w| w.values().any(|w| w.get("tyre").is_some())) {
             out.insert("tyre".into());
         }
+        if b["vehicle"].get("balance").is_some() {
+            out.insert("balance".into());
+        }
         let spin = &b["velocity"]["angular"];
         if spin
             .as_array()
@@ -338,6 +341,17 @@ mod tests {
         let warned = |wheel| named(&car(wheel)).contains(&"tyre_four_wheel_lock".to_string());
         assert!(warned(json!({"tyre": {}})));
         assert!(!warned(json!({"grip": 1})));
+    }
+
+    #[test]
+    fn a_60_hz_vehicle_reads_the_wheel_lift_warning_only_with_balance() {
+        let warned = |vehicle| {
+            let doc = json!({"step_rate": 60, "bodies": {"floor": {"kind": "static"},
+                             "bike": {"kind": "vehicle", "vehicle": vehicle}}});
+            named(&doc).contains(&"balance_stoppie".to_string())
+        };
+        assert!(warned(json!({"wheels": {}, "balance": {}})));
+        assert!(!warned(json!({"wheels": {}})));
     }
 
     #[test]

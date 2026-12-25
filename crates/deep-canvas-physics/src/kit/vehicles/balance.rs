@@ -64,11 +64,12 @@ fn leans(states: &[State]) -> Option<Vec<f64>> {
 }
 
 fn lifted(vehicles: &[Vec<VehicleState>], wheel: &str, from: usize) -> Option<usize> {
-    (from..vehicles.len()).find(|&k| {
+    let touching = |k: usize| {
         let bike = vehicles[k].iter().find(|v| v.id == "bike");
         let wheel = bike.and_then(|v| v.wheels.iter().find(|w| w.name == wheel));
-        wheel.is_some_and(|w| !w.touching)
-    })
+        wheel.is_some_and(|w| w.touching)
+    };
+    (from + 1..vehicles.len()).find(|&k| touching(k - 1) && !touching(k))
 }
 
 pub(in crate::kit) fn balanced(

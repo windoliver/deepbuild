@@ -115,6 +115,7 @@ const RAPIER3D_RATE_MISSES: &[(&str, u32, &str)] = &[
     ("float", 60, "1.18 m below its launch height"),
     ("tyre_four_wheel_lock", 240, "2.14° off its velocity"),
     ("tyre_four_wheel_lock", 480, "2.26° off its velocity"),
+    ("balance_stoppie", 60, "7.0% past its answer"),
 ];
 
 /// Rapier 0.36.1 in 3D, as the design pins it.
@@ -156,6 +157,7 @@ pub const RAPIER3D: Caps = Caps {
         "A body spun about its long axis turns 0.17% fast at 480 Hz, past the kit's 0.1% (spin_long_axis).",
         "A ball spun 2,880°/s turns at most about 45° a step at 60 Hz, so spin_lift's curl circles 6.7% wide of its radius and its float drops 1.18 m in 2 s, past the kit's 1% and 1 cm (curl, float).",
         "A car whose brake locks all four tyred wheels at once turns 2.14° off its velocity at 240 Hz and 2.26° at 480 Hz, past the kit's 2° (tyre_four_wheel_lock).",
+        "A braked bike lifts its rear wheel at 7.0% more force than it should at 60 Hz, past the kit's 5% (balance_stoppie).",
     ],
     rate_misses: RAPIER3D_RATE_MISSES,
     claims: &CLAIMS,
