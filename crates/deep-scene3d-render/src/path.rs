@@ -13,14 +13,16 @@ use deep_gpu::submission::Submissions;
 use crate::aov::Aov;
 use crate::env_frame::Shown;
 use crate::hits::{self, Hits, Store};
-use crate::lens_resample::Planted as LensPlanted;
 use crate::Renderer;
 
+mod bounds;
+mod lens;
 mod media;
 mod probe;
 pub mod tiles;
 mod uses;
 #[cfg(test)]
+use bounds::bounds;
 pub(crate) use probe::probe_shader;
 pub use probe::{lobe_draws, lobe_values, probe_material, sampler_values, LOBE_NAMES};
 use tiles::{area, grid, Accumulators, Cell};
@@ -34,6 +36,7 @@ const EVERY_LIGHT: u32 = 0x7f;
 const SETS: u32 = 6;
 const SKY_FLOATS: u64 = 4129;
 const RAYS_PER_BATCH: u64 = 1 << 24;
+const SAMPLES_AS_LIVE: u32 = 32;
 const M_UNLIT: u32 = 1;
 const M_HAIR: u32 = 2;
 const M_BLEND: u32 = 4;
@@ -168,7 +171,14 @@ pub struct Traced {
     pub hits: Vec<f32>,
     pub ids: Vec<u32>,
     pub aov: Option<Aov>,
+    pub as_live: Option<AsLive>,
     pub ground: [f32; 3],
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct AsLive {
+    pub color: Vec<[f32; 4]>,
+    pub ms: f64,
 }
 
 pub fn shown_sky(scene: &Scene) -> Option<&str> {
@@ -510,23 +520,6 @@ fn seed_of(id: &str) -> u32 {
     h
 }
 
-fn bounds(scene: &Scene) -> f64 {
-    let solids = || scene.layers.iter().flat_map(|l| &l.solids);
-    let n = solids().count().max(1) as f64;
-    let mut c = [0.0; 3];
-    for s in solids() {
-        for (k, c) in c.iter_mut().enumerate() {
-            *c += s.model[k][3] / n;
-        }
-    }
-    solids()
-        .map(|s| {
-            let d: f64 = (0..3).map(|k| (s.model[k][3] - c[k]).powi(2)).sum();
-            d.sqrt() + scale_of(&s.model) * 2.0
-        })
-        .fold(1.0, f64::max)
-}
-
 fn light_rows(scene: &Scene, sky_power: f64, planted: u32) -> (Vec<PLight>, f32) {
     let radius = bounds(scene);
     let area = std::f64::consts::PI * radius * radius;
@@ -718,23 +711,6 @@ pub fn read_back<T: Pod>(device: &Device, buffer: &wgpu::Buffer, offset: u64, si
 }
 
 impl Renderer {
-    fn thin_lens(&self, scene: &Scene) -> [f64; 2] {
-        let dof = scene.dof.as_deref().filter(|d| !d.orthographic);
-        dof.map_or([0.0; 2], |d| {
-            [d.k * d.focus / (2.0 * scene.camera.scale), d.focus]
-        })
-    }
-
-    fn mapped_paths(&self) -> [u32; 2] {
-        let through = self.lens.through.as_ref();
-        let mapping = through.map_or(0, |l| l.camera.mapping as u32);
-        match self.planted.lens {
-            LensPlanted::FinalTracesFlatView => [0, 0],
-            LensPlanted::DofAlongAxis => [mapping, 0],
-            _ => [mapping, u32::from(mapping > 0)],
-        }
-    }
-
     pub(crate) fn plan_paths(&mut self, scene: &Scene, camera: &[f64; 16]) {
         self.paths.plan = None;
         let Some(asked) = self.paths.asked else {
@@ -857,7 +833,6 @@ impl Renderer {
             Shown::lit()
         };
         let [aperture, focus] = self.thin_lens(scene);
-        let [mapping, along_ray] = self.mapped_paths();
         let params = Params {
             inv: std::array::from_fn(|c| std::array::from_fn(|k| inv[c * 4 + k] as f32)),
             view: std::array::from_fn(|c| std::array::from_fn(|k| camera[c * 4 + k] as f32)),
@@ -902,7 +877,7 @@ impl Renderer {
                 media.count() as f32,
             ],
             ground: self.ground.map(|v| v as f32),
-            tile: [asked.tile[0], asked.tile[1], mapping, along_ray],
+            tile: [asked.tile[0], asked.tile[1], 0, self.mapped_paths()],
             shown_top: shown.fields[0],
             shown_low: shown.fields[1],
             shown_moon: shown.fields[2],
@@ -1251,23 +1226,25 @@ impl Renderer {
             })
         };
         let params = uniform(bytemuck::bytes_of(&plan.params));
+        plan.params.tile[2] = plan.media.steps_as_live;
+        let params_as_live = uniform(bytemuck::bytes_of(&plan.params));
         let samples = plan.asked.samples.max(1);
         let per = match plan.asked.batch {
             0 => (RAYS_PER_BATCH / area(size).max(1)).clamp(1, 64) as u32,
             b => b,
         };
-        let left = match self.paths.light {
-            Some(_) => 0,
-            None => samples.div_ceil(per),
+        let given = self.paths.light.is_some();
+        let batches_of = |samples: u32| -> Vec<[u32; 2]> {
+            (0..samples.div_ceil(per))
+                .map(|b| [b * per, per.min(samples - b * per)])
+                .collect()
         };
-        let batches: Vec<[u32; 2]> = (0..left)
-            .map(|b| [b * per, per.min(samples - b * per)])
-            .collect();
+        let batches = batches_of(if given { 0 } else { samples });
         let built = self.paths.built.last().expect("built above");
         let env = self.env.pair.as_ref().unwrap_or(&self.env.pair_stub);
         let video = (self.backdrop.frame())
             .unwrap_or_else(|| crate::env::Prefilter::stub_of(d, wgpu::TextureViewDimension::D2));
-        let group = |[first, count]: [u32; 2], [x, y]: [u32; 2]| {
+        let group = |params: &wgpu::Buffer, [first, count]: [u32; 2], [x, y]: [u32; 2]| {
             let batch = uniform(bytemuck::bytes_of(&[first, count, x, y]));
             let list: Vec<wgpu::BindGroupEntry> = vec![
                 (0, params.as_entire_binding()),
@@ -1298,7 +1275,7 @@ impl Renderer {
             })
         };
         {
-            let g = group([0, 0], [0, 0]);
+            let g = group(&params, [0, 0], [0, 0]);
             let mut pass = encoder.begin_compute_pass(&Default::default());
             pass.set_bind_group(0, &g, &[]);
             if let Some(hits) = &hit_group {
@@ -1312,9 +1289,10 @@ impl Renderer {
         submissions.complete(encoder, PASS, 0)?;
         let over = |encoder: &mut wgpu::CommandEncoder,
                     pipeline: &wgpu::ComputePipeline,
+                    params: &wgpu::Buffer,
                     batch: [u32; 2],
                     cell: Cell| {
-            let g = group(batch, cell.at);
+            let g = group(params, batch, cell.at);
             let mut pass = encoder.begin_compute_pass(&Default::default());
             pass.set_pipeline(pipeline);
             pass.set_bind_group(0, &g, &[]);
@@ -1334,30 +1312,49 @@ impl Renderer {
             tile,
             splits,
         };
-        for cell in grid(size, tile) {
+        let mut as_live = (plan.media.count() > 0 && !given)
+            .then(|| Traced::blank(samples.min(SAMPLES_AS_LIVE), size));
+        let trace = |submissions: &mut Submissions,
+                     params: &wgpu::Buffer,
+                     batches: &[[u32; 2]],
+                     cell: Cell| {
             let mut encoder =
                 d.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some(PASS) });
             encoder.clear_buffer(&accum, 0, None);
             encoder.clear_buffer(&aux, 0, None);
-            over(&mut encoder, &built.ids, [0, 0], cell);
+            over(&mut encoder, &built.ids, params, [0, 0], cell);
             submissions.complete(encoder, PASS, 0)?;
-            for &batch in &batches {
+            for &batch in batches {
                 let mut encoder =
                     d.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some(PASS) });
-                over(&mut encoder, &built.path, batch, cell);
+                over(&mut encoder, &built.path, params, batch, cell);
                 let paths = area(cell.size) * u64::from(batch[1]);
                 submissions.complete(encoder, PASS, paths)?;
             }
-            plan.media.unbroken(device, &ids, tile_pixels * 4)?;
+            plan.media.unbroken(device, &ids, tile_pixels * 4)
+        };
+        for cell in grid(size, tile) {
+            if let Some(as_live) = &mut as_live {
+                let started = std::time::Instant::now();
+                let batches = batches_of(as_live.samples);
+                trace(&mut submissions, &params_as_live, &batches, cell)?;
+                accumulators.read_into(device, cell, as_live)?;
+                as_live.ms += started.elapsed().as_secs_f64() * 1e3;
+            }
+            trace(&mut submissions, &params, &batches, cell)?;
             accumulators.read_into(device, cell, &mut traced)?;
             if let Some(aov) = &mut traced.aov {
                 let mut encoder =
                     d.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some(PASS) });
-                over(&mut encoder, &built.aov(d), [0, 0], cell);
+                over(&mut encoder, &built.aov(d), &params, [0, 0], cell);
                 submissions.complete(encoder, PASS, 0)?;
                 accumulators.read_aov(device, cell, size[0], aov)?;
             }
         }
+        traced.as_live = as_live.map(|t| AsLive {
+            color: t.color,
+            ms: t.ms,
+        });
         traced.longest_submission_ms = submissions.longest_ms;
         traced.peak_bytes = submissions.peak_bytes;
         traced.ms = started.elapsed().as_secs_f64() * 1e3;

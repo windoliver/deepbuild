@@ -1,0 +1,51 @@
+#6293 acceptance suite at the base 0f880034dd (the suite's own commit 67ba0e6b07 on top of it), on the reference Mac (macOS 27.2).
+
+$ node node_modules/typescript/bin/tsc -p tests/acceptance/6293/tsconfig.json
+(no output: the type check passes)
+
+$ PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 600 -- npx vitest run --root tests/acceptance/6293 --testTimeout=600000 --hookTimeout=7200000 --no-file-parallelism
+(queued at 18:04 on 2026-12-23, granted at 03:13 on 2026-12-24, exit 1; 77 minutes, the leased build of deep-gpu and its wait included)
+
+RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-6293-bf2d15/agent-a67da7ec8e8cfcb0e/tests/acceptance/6293
+
+ ❯ final-match.test.ts (5 tests | 1 failed) 4629005ms
+   ❯ AC1 #6293.a9a2e175 the thick cloud passes (2)
+     × AC1 #6293.a9a2e175 the thick cloud's final, holding all its scattered light, is answered at the default limits with its silhouette matched 7229ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  final-match.test.ts > AC1 #6293.a9a2e175 the thick cloud passes > AC1 #6293.a9a2e175 the thick cloud's final, holding all its scattered light, is answered at the default limits with its silhouette matched
+AssertionError: the thick cloud's final was answered, not refused, failed or blocked: {"code":"failed","issues":[{"check":"final.match","frame":0,"item":"mast","iou":0.9971098265895953,"ev":2.902045350401739}]}: expected 'failed' to be undefined
+
+- Expected:
+undefined
+
++ Received:
+"failed"
+
+ ❯ answered helpers.ts:123:98
+    121|
+    122| function answered(reply: JsonObject, what: string): JsonObject {
+    123|   expect(reply['code'], `${what} was answered, not refused, failed or …
+       |                                                                                                  ^
+    124|   expect(reply['error'], `${what} was answered without an error: ${sho…
+    125|   return reply;
+ ❯ passedMatches helpers.ts:134:25
+ ❯ final-match.test.ts:17:21
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 4 passed (5)
+   Start at  03:13:38
+   Duration  4629.26s (tests 100%)
+
+Read against what each test names:
+
+- AC1, the thick cloud's final: FAILS for the criterion's reason. final.match refuses frame 0 at 2.902 EV against 0.33, the
+  number docs/evidence/1394/thick-cloud.json holds. The mast's IoU is 0.9971, over 0.99, so exposure is the only cause.
+- AC1, planted path_cut_short: passes. The short final's picture falls under the floor the whole one must pass.
+- AC2, planted final_light_1ev_bright on both clouds: passes. The base refuses every bright final; the test holds that
+  through the change.
+- AC3, both tests: pass. They hold what the base does with no medium.
