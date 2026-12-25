@@ -1,0 +1,18 @@
+{
+  "issue": 477,
+  "machines": [
+    {
+      "chip": "Apple M5 Max",
+      "role": "reference",
+      "status": "measured",
+      "frame_p95_ms": 276.8,
+      "gpu_memory_bytes": 1203142656,
+      "verdict": "FAIL",
+      "seconds_per_run": 1,
+      "load_average": 93,
+      "note": "Five runs of 1 s, not of 60 s: the full run was stopped after an hour under load. The memory is over the class's 512,000,000 bytes whatever the load; the frame time was read while other programs used the GPU and judges nothing. With rays off the same scene peaked at 795,328,512 bytes and read 374.2 ms."
+    },
+    { "chip": "Apple M1", "status": "BLOCKED" },
+    { "chip": "Apple M3", "status": "BLOCKED" }
+  ]
+}
