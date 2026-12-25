@@ -238,13 +238,13 @@ impl Slowed {
 
     pub fn by_document(&self, reply: &Value) -> Value {
         let mut out = self.document_reply(reply);
-        for (id, rows) in out["bodies"].as_object_mut().into_iter().flatten() {
-            if self.walks(id) {
-                continue;
+        for read in ["bodies", "vehicles", "wings"] {
+            let kept = out.get_mut(read).and_then(Value::as_object_mut);
+            for (_, rows) in kept.into_iter().flatten().filter(|(id, _)| !self.walks(id)) {
+                let at = |j: u64| rows[self.runs.partition_point(|m| *m <= j)].clone();
+                let each: Vec<Value> = (0..=self.steps as u64).map(at).collect();
+                *rows = json!(each);
             }
-            let at = |j: u64| rows[self.runs.partition_point(|m| *m <= j)].clone();
-            let each: Vec<Value> = (0..=self.steps as u64).map(at).collect();
-            *rows = json!(each);
         }
         out
     }

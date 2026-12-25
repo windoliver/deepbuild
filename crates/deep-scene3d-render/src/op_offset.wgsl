@@ -27,7 +27,8 @@ fn op_depth(in: MeshOut) -> f32 {
 }
 
 @fragment
-fn op_mesh_fs(in: MeshOut, @builtin(front_facing) front: bool) -> OffsetTargets {
+fn op_mesh_fs(in: MeshOut, @builtin(front_facing) front: bool, @builtin(sample_mask) samples: u32) -> OffsetTargets {
+    covered_samples = samples;
     let t = op_mesh(in, front);
     return OffsetTargets(t.color, t.id, op_depth(in));
 }
@@ -39,7 +40,8 @@ fn op_glass_fs(in: MeshOut, @builtin(front_facing) front: bool) -> OffsetResolve
 }
 
 @fragment
-fn op_sss_fs(in: MeshOut, @builtin(front_facing) front: bool) -> OffsetShare {
+fn op_sss_fs(in: MeshOut, @builtin(front_facing) front: bool, @builtin(sample_mask) samples: u32) -> OffsetShare {
+    covered_samples = samples;
     let s = share(op_overlay(in, run_op(in)), front, true);
     return OffsetShare(s.share, s.profile, s.size, op_depth(in));
 }

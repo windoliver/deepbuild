@@ -369,6 +369,8 @@ fn a_frame_no_post_module_reads_the_key_lights_map_in_holds_no_map() {
     let floor = json!({"kind": "plate@1", "params": {"grid": [1, 1], "size": [40, 40], "paint": {"fill": {"role": "accent"}}}, "at": {"pos": [0, 0, 0]}});
     let painted = scene(true, floor, &[]);
     assert!(!painted.cascaded(), "painted solids keep the single map");
+    held(&device, &[(&painted, true), (&painted, false)]);
+    deep_gpu::side::settle();
     let never = held(&device, &[(&painted, false), (&painted, false)]);
     let read = held(&device, &[(&painted, true)]);
     let once = held(

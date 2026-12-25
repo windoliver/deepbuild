@@ -98,7 +98,7 @@ fn a_frame_draws_a_body_where_its_worlds_steps_leave_it() {
         let play = hub
             .cost_play(&falling(), &[], at - STEP, at)
             .expect("the ball falls");
-        let (doc, motion) = hub.frame_of(&play, at);
+        let (doc, motion) = hub.frame_of(&play, at).expect("the frame is posed");
         (
             doc.into_owned(),
             motion.expect("the scene's motion compiles"),
@@ -131,7 +131,10 @@ fn a_frame_shows_the_tracks_toggle_and_leaves_out_an_entry_of_no_control() {
         let play = hub
             .cost_play(&lidded, &track, 0, 10 * STEP)
             .expect("the entry nothing reads is left out");
-        [9 * STEP, 10 * STEP].map(|at| hub.frame_of(&play, at).0["items"]["ball"].clone())
+        [9 * STEP, 10 * STEP].map(|at| {
+            let (doc, _) = hub.frame_of(&play, at).expect("the frame is posed");
+            doc["items"]["ball"].clone()
+        })
     });
     std::fs::remove_dir_all(&root).ok();
     assert_eq!(before["visible"], true, "before the entry: {before}");
