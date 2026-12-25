@@ -341,6 +341,8 @@ fn a_scene_with_no_label_holds_no_glyph_atlas() {
         scene(false, floor(), &[("tag", tag())]),
     );
     assert!(!tagged.layers[0].labels.is_empty(), "the tag draws a label");
+    held(&device, &[(&bare, false), (&tagged, false)]);
+    deep_gpu::side::settle();
     let without = held(&device, &[(&bare, false)]);
     let with = held(&device, &[(&tagged, false)]);
     assert!(
