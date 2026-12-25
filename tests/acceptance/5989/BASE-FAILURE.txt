@@ -1,0 +1,378 @@
+tests/acceptance/5989 (ac1 to ac6) at merge base fa2746682c, macOS arm64, 2026-12-24 19:21, run once by the coordinating session: vitest
+5.0.5, one file at a time, a test timeout of 600000 ms. All 14 tests that ran fail; 2 were skipped.
+
+The job that wrote this suite didn't run it here: this is that run's log, with its checkout's path cut.
+
+Programs. No cargo ran: a stand-in for `cargo build` copied programs already built.
+  deep-physics  built from fa2746682c, as the coordinating session reports (ac1 to ac6). ac6's first test compares it with itself.
+  deep-show     NOT the merge base's: an earlier build, its file written at 12:07 that day, before fa2746682c was committed (14:38),
+                from a commit this job doesn't know. Only ac6's deep_kinds test uses it, so that one failure shows what an older
+                deep-show lists. Main's source at fa2746682c holds no wing kind and no lift_max, read and not run.
+
+Why each fails, all for want of the feature:
+  the seven that play or seek this suite's worlds as they are (ac1 to ac5's first tests, ac6's seek, ac6's refusals): the base
+    refuses a force of kind wing (out_of_range at forces/<ID>/kind), a set of deflect (out_of_range at inputs/elevator/path),
+    character.fly (unknown_field) and an input of kind lift (out_of_range at inputs/rise/kind).
+  the five planted ones: the base knows none of the names; exit 2, {"ok":false,"code":"bad_input"}.
+  ac6's step hashes: it stops at its first check, that this build takes a world with a wing. No hash was compared.
+  ac6's deep_kinds: no entry for wing or lift, no field fly.lift_max.
+
+Not run: ac6's golden in wasm32 and on Linux x86_64 (the 2 skipped, left out by name) and ac7 (left out).
+
+ RUN  v5.0.5 ~/<checkout>/target/base-run-5989/tests/acceptance/5989
+
+ ❯ ac6-unchanged-seek-golden-refusals.test.ts (6 tests | 4 failed | 2 skipped) 4367ms
+   ❯ #5989.3b06f24c unchanged step hashes, the takeoff's seeks and golden, and the refusals at check (6)
+     × #5989.3b06f24c every world with no wing and no fly gives step hashes byte-identical to the merge base's, the behavior kit's worlds among them 554ms
+     × #5989.3b06f24c a seek from each checkpoint of the takeoff equals playing by step hash 7ms
+     × #5989.3b06f24c a wing on a static, kinematic or character body, on two bodies or in a 2D world, lift on a body without fly and a deflect past deflect_max are each refused at check, naming the field 8ms
+     × #5989.3b06f24c deep_kinds lists the wing, the character's fly and the lift input with their fields and defaults 2645ms
+ ❯ ac3-deflection.test.ts (2 tests | 2 failed) 453ms
+   ❯ #5989.31e2dc93 a tail wing 4 m behind the centre of a body free only to turn about X (2)
+     × #5989.31e2dc93 deflected 10° by a set entry it turns the body at 0.817°/s about X after one step, within 1% 286ms
+     × #5989.31e2dc93 a planted wing that ignores deflect (wing_ignores_deflect) reads 0 and fails, naming the input 5ms
+ ❯ ac5-character-flight.test.ts (2 tests | 2 failed) 419ms
+   ❯ #5989.71d4c987 character bodies with fly (2)
+     × #5989.71d4c987 one hovers within 1 mm for 5 s under 9.81, one rises 2.453 m in 1 s from the ground under 14.715, within 2%, one falls and reads grounded under 0 as a body without fly does, and one flying at 10 m/s stops at the wall, never inside it 277ms
+     × #5989.71d4c987 a planted flight that moves the capsule without the controller (flight_skips_controller) passes into the wall and fails, naming the shape 4ms
+ ❯ ac2-drag.test.ts (2 tests | 2 failed) 431ms
+   ❯ #5989.e6f5e8ed the same box on a floor of friction 0 (2)
+     × #5989.e6f5e8ed its acceleration downwind over its first step reads D ÷ m, 0.1444 m/s² at 5° and 0.5156 m/s² at 15°, within 1% 276ms
+     × #5989.e6f5e8ed a planted drag with no part that follows the lift (wing_drag_zero_only) reads 0.0980 m/s² at 15° and fails, naming the wing 5ms
+ ❯ ac4-takeoff.test.ts (2 tests | 2 failed) 467ms
+   ❯ #5989.20979f86 a 600 kg vehicle body with a 12 m² wing driven down a runway by 1,200 N in still air (2)
+     × #5989.20979f86 every wheel writes contact_end by the step its speed reaches 39.11 m/s, within 3%, and none before 37.9 m/s 311ms
+     × #5989.20979f86 a planted wing that reads the wind but not the body's own velocity (wing_ignores_body_velocity) never lifts it and fails, naming the body 4ms
+ ❯ ac1-lift-and-stall.test.ts (2 tests | 2 failed) 451ms
+   ❯ #5989.09de767d a box on a floor with a wing at its centre of mass in a wind that applies to no body (2)
+     × #5989.09de767d the floor presses the box with m g − L, 767.2 N with the chord at 5° to the wind, 339.6 N at 15° and 467.9 N at 20°, past the stall, each within 1% 282ms
+     × #5989.09de767d a planted curve that keeps rising past the stall (wing_rises_past_stall) reads 125.8 N at 20° and fails, naming the wing and the angle 5ms
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 14 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac1-lift-and-stall.test.ts > #5989.09de767d a box on a floor with a wing at its centre of mass in a wind that applies to no body > #5989.09de767d the floor presses the box with m g − L, 767.2 N with the chord at 5° to the wind, 339.6 N at 15° and 467.9 N at 20°, past the stall, each within 1%
+AssertionError: the box with its wing at 5° is baked: {"ok":false,"issues":[{"check":"document.validate","code":"out_of_range","severity":"error","ids":["lifter"],"path":"forces/lifter/kind","actual":{"wing":{"at":[0,0,0],"chord":[0,0.08715574274765817,0.9961946980917455],"area":2,"lift_slope":5,"stall":15,"aspect":8,"air":"breeze"}},"t":null,"what":"a force's kind must be uniform, drag, wind, spring_to_point, buoyancy, inverse_square, magnetic, lennard_jones or spin_lift","fix":"Give the field a value of its type inside its range."},{"check":"document.validate","code":"physics.missing_field","severity":"error","ids":["wing_lift"],"path":"outputs/wing_lift/read","actual":"lift","t":null,"what":"outputs/wing_lift needs a read: one of pose, position, angle, velocity, joint_coordinate, joint_force, motor_force, contact_count, energy, particle_positions, grounded, sliding, crouched, seated, speed, mass, acceleration, acceleration_size, contact_force, contact_friction, angular_velocity, joint_velocity, pos, yaw, slip_ratio, slip_angle, engine_speed, gear","fix":"Add the field."},{"check":"document.validate","code":"physics.missing_field","severity":"error","ids":["wing_drag"],"path":"outputs/wing_drag/read","actual":"drag","t":null,"what":"outputs/wing_drag needs a read: one of pose, position, angle, velocity, joint_coordinate, joint_force, motor_force, contact_count, energy, particle_positions, grounded, sliding, crouched, seated, speed, mass, acceleration, acceleration_size, contact_force, contact_friction, angular_velocity, joint_: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ seriesOf helpers.ts:46:59
+     44|
+     45| function seriesOf(reply: JsonObject, id: string, steps: number, what: …
+     46|   expect(reply['ok'], `${what} is baked: ${show(reply)}`).toBe(true);
+       |                                                           ^
+     47|   const s = arr(obj(obj(reply['outputs'], `${what}: outputs`)['series'…
+     48|   expect(s.length, `${what}: outputs.series.${id} holds the built stat…
+ ❯ numbersOf helpers.ts:52:10
+ ❯ helpers.ts:84:26
+ ❯ pressesAt helpers.ts:82:15
+ ❯ ac1-lift-and-stall.test.ts:12:12
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/14]⎯
+
+ FAIL  ac1-lift-and-stall.test.ts > #5989.09de767d a box on a floor with a wing at its centre of mass in a wind that applies to no body > #5989.09de767d a planted curve that keeps rising past the stall (wing_rises_past_stall) reads 125.8 N at 20° and fails, naming the wing and the angle
+AssertionError: deep-physics --planted wing_rises_past_stall (the box on the floor of friction 0.5) exits 0; stdout: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ physics ../1918/helpers.ts:115:119
+    113|   if (run.error && code !== 'EPIPE') throw Error(`${what}: ${run.error…
+    114|   const stdout = run.stdout ?? '';
+    115|   expect(run.status, `${what} exits 0; stdout: ${stdout.slice(0, 1000)…
+       |                                                                                                                       ^
+    116|   const lines = stdout.split('\n').filter((l) => l !== '');
+    117|   expect(lines.length, `${what}: one reply per call`).toBe(calls.lengt…
+ ❯ ask helpers.ts:35:10
+ ❯ pressesAt helpers.ts:81:19
+ ❯ ac1-lift-and-stall.test.ts:17:21
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/14]⎯
+
+ FAIL  ac2-drag.test.ts > #5989.e6f5e8ed the same box on a floor of friction 0 > #5989.e6f5e8ed its acceleration downwind over its first step reads D ÷ m, 0.1444 m/s² at 5° and 0.5156 m/s² at 15°, within 1%
+AssertionError: the box with its wing at 5° on the floor of friction 0 is baked: {"ok":false,"issues":[{"check":"document.validate","code":"out_of_range","severity":"error","ids":["lifter"],"path":"forces/lifter/kind","actual":{"wing":{"at":[0,0,0],"chord":[0,0.08715574274765817,0.9961946980917455],"area":2,"lift_slope":5,"stall":15,"aspect":8,"air":"breeze"}},"t":null,"what":"a force's kind must be uniform, drag, wind, spring_to_point, buoyancy, inverse_square, magnetic, lennard_jones or spin_lift","fix":"Give the field a value of its type inside its range."},{"check":"document.validate","code":"physics.missing_field","severity":"error","ids":["wing_lift"],"path":"outputs/wing_lift/read","actual":"lift","t":null,"what":"outputs/wing_lift needs a read: one of pose, position, angle, velocity, joint_coordinate, joint_force, motor_force, contact_count, energy, particle_positions, grounded, sliding, crouched, seated, speed, mass, acceleration, acceleration_size, contact_force, contact_friction, angular_velocity, joint_velocity, pos, yaw, slip_ratio, slip_angle, engine_speed, gear","fix":"Add the field."},{"check":"document.validate","code":"physics.missing_field","severity":"error","ids":["wing_drag"],"path":"outputs/wing_drag/read","actual":"drag","t":null,"what":"outputs/wing_drag needs a read: one of pose, position, angle, velocity, joint_coordinate, joint_force, motor_force, contact_count, energy, particle_positions, grounded, sliding, crouched, seated, speed, mass, acceleration, acceleration_size, contact_force, contact_friction, angular_velocity, joint_: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ seriesOf helpers.ts:46:59
+     44|
+     45| function seriesOf(reply: JsonObject, id: string, steps: number, what: …
+     46|   expect(reply['ok'], `${what} is baked: ${show(reply)}`).toBe(true);
+       |                                                           ^
+     47|   const s = arr(obj(obj(reply['outputs'], `${what}: outputs`)['series'…
+     48|   expect(s.length, `${what}: outputs.series.${id} holds the built stat…
+ ❯ helpers.ts:109:15
+ ❯ driftsAt helpers.ts:107:15
+ ❯ ac2-drag.test.ts:12:12
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/14]⎯
+
+ FAIL  ac2-drag.test.ts > #5989.e6f5e8ed the same box on a floor of friction 0 > #5989.e6f5e8ed a planted drag with no part that follows the lift (wing_drag_zero_only) reads 0.0980 m/s² at 15° and fails, naming the wing
+AssertionError: deep-physics --planted wing_drag_zero_only (the box on the floor of friction 0) exits 0; stdout: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ physics ../1918/helpers.ts:115:119
+    113|   if (run.error && code !== 'EPIPE') throw Error(`${what}: ${run.error…
+    114|   const stdout = run.stdout ?? '';
+    115|   expect(run.status, `${what} exits 0; stdout: ${stdout.slice(0, 1000)…
+       |                                                                                                                       ^
+    116|   const lines = stdout.split('\n').filter((l) => l !== '');
+    117|   expect(lines.length, `${what}: one reply per call`).toBe(calls.lengt…
+ ❯ ask helpers.ts:35:10
+ ❯ driftsAt helpers.ts:106:19
+ ❯ ac2-drag.test.ts:17:21
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/14]⎯
+
+ FAIL  ac3-deflection.test.ts > #5989.31e2dc93 a tail wing 4 m behind the centre of a body free only to turn about X > #5989.31e2dc93 deflected 10° by a set entry it turns the body at 0.817°/s about X after one step, within 1%
+AssertionError: the tail wing is baked: {"ok":false,"issues":[{"check":"document.validate","code":"out_of_range","severity":"error","ids":["tail"],"path":"forces/tail/kind","actual":{"wing":{"at":[0,0,-4],"area":1,"lift_slope":5,"air":"breeze","deflect":"elevator"}},"t":null,"what":"a force's kind must be uniform, drag, wind, spring_to_point, buoyancy, inverse_square, magnetic, lennard_jones or spin_lift","fix":"Give the field a value of its type inside its range."},{"check":"document.validate","code":"out_of_range","severity":"error","ids":[],"path":"inputs/elevator/path","actual":"deflect","t":null,"what":"inputs/elevator/path must be strength, the field of a force a set sets","fix":"Give the field a value of its type inside its range."},{"check":"document.validate","code":"ref_unresolved","severity":"error","ids":[],"path":"inputs/elevator/targets/0","actual":"tail","t":null,"what":"\"tail\" names no force of this world whose strength is elevator","fix":"Name an ID the document holds, or remove the reference."},{"check":"document.validate","code":"physics.missing_field","severity":"error","ids":[],"path":"inputs/elevator/targets","actual":["tail"],"t":null,"what":"inputs/elevator must target at least one force","fix":"Add the field."}]}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ statesOf ../2009/helpers.ts:174:59
+    172| /** An accepted bake's states of body `id`: index j is the state after…
+    173| export function statesOf(reply: JsonObject, id: string, count: number,…
+    174|   expect(reply['ok'], `${what} is baked: ${show(reply)}`).toBe(true);
+       |                                                           ^
+    175|   const series = arr(obj(reply['bodies'], `${what}: bodies`)[id], `${w…
+    176|   expect(series.length, `${what}: bodies.${id} holds ${count} states (…
+ ❯ tailTurn helpers.ts:125:10
+ ❯ ac3-deflection.test.ts:11:25
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/14]⎯
+
+ FAIL  ac3-deflection.test.ts > #5989.31e2dc93 a tail wing 4 m behind the centre of a body free only to turn about X > #5989.31e2dc93 a planted wing that ignores deflect (wing_ignores_deflect) reads 0 and fails, naming the input
+AssertionError: deep-physics --planted wing_ignores_deflect (the tail wing) exits 0; stdout: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ physics ../1918/helpers.ts:115:119
+    113|   if (run.error && code !== 'EPIPE') throw Error(`${what}: ${run.error…
+    114|   const stdout = run.stdout ?? '';
+    115|   expect(run.status, `${what} exits 0; stdout: ${stdout.slice(0, 1000)…
+       |                                                                                                                       ^
+    116|   const lines = stdout.split('\n').filter((l) => l !== '');
+    117|   expect(lines.length, `${what}: one reply per call`).toBe(calls.lengt…
+ ❯ ask helpers.ts:35:10
+ ❯ tailTurn helpers.ts:124:19
+ ❯ ac3-deflection.test.ts:15:18
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/14]⎯
+
+ FAIL  ac4-takeoff.test.ts > #5989.20979f86 a 600 kg vehicle body with a 12 m² wing driven down a runway by 1,200 N in still air > #5989.20979f86 every wheel writes contact_end by the step its speed reaches 39.11 m/s, within 3%, and none before 37.9 m/s
+AssertionError: the takeoff is baked: {"ok":false,"issues":[{"check":"document.validate","code":"out_of_range","severity":"error","ids":["lifter"],"path":"forces/lifter/kind","actual":{"wing":{"at":[0,0,0],"chord":[0,0.10452846326765347,0.9945218953682733],"area":12}},"t":null,"what":"a force's kind must be uniform, drag, wind, spring_to_point, buoyancy, inverse_square, magnetic, lennard_jones or spin_lift","fix":"Give the field a value of its type inside its range."}]}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ statesOf ../2009/helpers.ts:174:59
+    172| /** An accepted bake's states of body `id`: index j is the state after…
+    173| export function statesOf(reply: JsonObject, id: string, count: number,…
+    174|   expect(reply['ok'], `${what} is baked: ${show(reply)}`).toBe(true);
+       |                                                           ^
+    175|   const series = arr(obj(reply['bodies'], `${what}: bodies`)[id], `${w…
+    176|   expect(series.length, `${what}: bodies.${id} holds ${count} states (…
+ ❯ takeoffOf helpers.ts:138:18
+ ❯ ac4-takeoff.test.ts:12:28
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/14]⎯
+
+ FAIL  ac4-takeoff.test.ts > #5989.20979f86 a 600 kg vehicle body with a 12 m² wing driven down a runway by 1,200 N in still air > #5989.20979f86 a planted wing that reads the wind but not the body's own velocity (wing_ignores_body_velocity) never lifts it and fails, naming the body
+AssertionError: deep-physics --planted wing_ignores_body_velocity (the takeoff) exits 0; stdout: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ physics ../1918/helpers.ts:115:119
+    113|   if (run.error && code !== 'EPIPE') throw Error(`${what}: ${run.error…
+    114|   const stdout = run.stdout ?? '';
+    115|   expect(run.status, `${what} exits 0; stdout: ${stdout.slice(0, 1000)…
+       |                                                                                                                       ^
+    116|   const lines = stdout.split('\n').filter((l) => l !== '');
+    117|   expect(lines.length, `${what}: one reply per call`).toBe(calls.lengt…
+ ❯ ask helpers.ts:35:10
+ ❯ takeoffOf helpers.ts:137:19
+ ❯ ac4-takeoff.test.ts:16:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/14]⎯
+
+ FAIL  ac5-character-flight.test.ts > #5989.71d4c987 character bodies with fly > #5989.71d4c987 one hovers within 1 mm for 5 s under 9.81, one rises 2.453 m in 1 s from the ground under 14.715, within 2%, one falls and reads grounded under 0 as a body without fly does, and one flying at 10 m/s stops at the wall, never inside it
+AssertionError: the characters that fly is baked: {"ok":false,"issues":[{"check":"document.validate","code":"unknown_field","severity":"error","ids":["hoverer"],"path":"bodies/hoverer/character/fly","actual":{"lift_max":20},"t":null,"what":"bodies/hoverer/character/fly is not a field here; the fields are slope_limit, step, snap, offset, jump, crouch, platform, board, rate","fix":"Remove the field, or require the kind's minor that defines it."},{"check":"document.validate","code":"unknown_field","severity":"error","ids":["climber"],"path":"bodies/climber/character/fly","actual":{"lift_max":20},"t":null,"what":"bodies/climber/character/fly is not a field here; the fields are slope_limit, step, snap, offset, jump, crouch, platform, board, rate","fix":"Remove the field, or require the kind's minor that defines it."},{"check":"document.validate","code":"unknown_field","severity":"error","ids":["faller"],"path":"bodies/faller/character/fly","actual":{"lift_max":20},"t":null,"what":"bodies/faller/character/fly is not a field here; the fields are slope_limit, step, snap, offset, jump, crouch, platform, board, rate","fix":"Remove the field, or require the kind's minor that defines it."},{"check":"document.validate","code":"unknown_field","severity":"error","ids":["flyer"],"path":"bodies/flyer/character/fly","actual":{"lift_max":20},"t":null,"what":"bodies/flyer/character/fly is not a field here; the fields are slope_limit, step, snap, offset, jump, crouch, platform, board, rate","fix":"Remove the field, or require the kind's minor th: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ statesOf ../2009/helpers.ts:174:59
+    172| /** An accepted bake's states of body `id`: index j is the state after…
+    173| export function statesOf(reply: JsonObject, id: string, count: number,…
+    174|   expect(reply['ok'], `${what} is baked: ${show(reply)}`).toBe(true);
+       |                                                           ^
+    175|   const series = arr(obj(reply['bodies'], `${what}: bodies`)[id], `${w…
+    176|   expect(series.length, `${what}: bodies.${id} holds ${count} states (…
+ ❯ of helpers.ts:159:39
+ ❯ flightOf helpers.ts:161:14
+ ❯ ac5-character-flight.test.ts:11:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/14]⎯
+
+ FAIL  ac5-character-flight.test.ts > #5989.71d4c987 character bodies with fly > #5989.71d4c987 a planted flight that moves the capsule without the controller (flight_skips_controller) passes into the wall and fails, naming the shape
+AssertionError: deep-physics --planted flight_skips_controller (the characters that fly) exits 0; stdout: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ physics ../1918/helpers.ts:115:119
+    113|   if (run.error && code !== 'EPIPE') throw Error(`${what}: ${run.error…
+    114|   const stdout = run.stdout ?? '';
+    115|   expect(run.status, `${what} exits 0; stdout: ${stdout.slice(0, 1000)…
+       |                                                                                                                       ^
+    116|   const lines = stdout.split('\n').filter((l) => l !== '');
+    117|   expect(lines.length, `${what}: one reply per call`).toBe(calls.lengt…
+ ❯ ask helpers.ts:35:10
+ ❯ flightOf helpers.ts:158:19
+ ❯ ac5-character-flight.test.ts:16:31
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/14]⎯
+
+ FAIL  ac6-unchanged-seek-golden-refusals.test.ts > #5989.3b06f24c unchanged step hashes, the takeoff's seeks and golden, and the refusals at check > #5989.3b06f24c every world with no wing and no fly gives step hashes byte-identical to the merge base's, the behavior kit's worlds among them
+AssertionError: this build takes a world with a wing and the merge base refuses it, so the two builds differ: expected [ false, true ] to deeply equal [ true, true ]
+
+- Expected
++ Received
+
+  [
+-   true,
++   false,
+    true,
+  ]
+
+ ❯ ac6-unchanged-seek-golden-refusals.test.ts:30:170
+     28|     const base = baseBin();
+     29|     const [taken, refused] = [ask([checkCall(takeoffWorld())], undefin…
+     30|     expect([errorsIn(taken).length === 0, errorsIn(refused).length > 0…
+       |                                                                                                                                                                          ^
+     31|     const kit = isObjectList(onBase(base, [{ call: 'behavior_fixtures'…
+     32|     expect(kit.length, 'the merge base\'s kit holds its fixtures').toB…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/14]⎯
+
+ FAIL  ac6-unchanged-seek-golden-refusals.test.ts > #5989.3b06f24c unchanged step hashes, the takeoff's seeks and golden, and the refusals at check > #5989.3b06f24c a seek from each checkpoint of the takeoff equals playing by step hash
+AssertionError: the takeoff, played straight answers ok: {"ok":false,"issues":[{"check":"document.validate","code":"out_of_range","severity":"error","ids":["lifter"],"path":"forces/lifter/kind","actual":{"wing":{"at":[0,0,0],"chord":[0,0.10452846326765347,0.9945218953682733],"area":12}},"t":null,"what":"a force's kind must be uniform, drag, wind, spring_to_point, buoyancy, inverse_square, magnetic, lennard_jones or spin_lift","fix":"Give the field a value of its type inside its range."}]}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ hashes ../5987/helpers.ts:320:63
+    318| const HEX16 = /^[0-9a-f]{16}$/;
+    319| export function hashes(reply: JsonObject | undefined, count: number, w…
+    320|   expect(reply?.['ok'], `${what} answers ok: ${show(reply)}`).toBe(tru…
+       |                                                               ^
+    321|   const h = arr(reply!['step_hashes'], `${what}: step_hashes`);
+    322|   expect(h.length, `${what}: step_hashes holds ${count} hashes`).toBe(…
+ ❯ ac6-unchanged-seek-golden-refusals.test.ts:63:30
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/14]⎯
+
+ FAIL  ac6-unchanged-seek-golden-refusals.test.ts > #5989.3b06f24c unchanged step hashes, the takeoff's seeks and golden, and the refusals at check > #5989.3b06f24c a wing on a static, kinematic or character body, on two bodies or in a 2D world, lift on a body without fly and a deflect past deflect_max are each refused at check, naming the field
+AssertionError: the worlds taken and the refusals naming their field: expected [ …(9) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "a wing on a dynamic body, its deflect at deflect_max is refused: {\"check\":\"document.validate\",\"code\":\"out_of_range\",\"severity\":\"error\",\"ids\":[\"lifter\"],\"path\":\"forces/lifter/kind\",\"actual\":{\"wing\":{\"area\":1,\"deflect\":12,\"deflect_max\":12}},\"t\":null,\"what\":\"a force's kind must be uniform, drag, wind, spring_to_point, buoyancy, inverse_square, magnetic, lennard_jones or spin_lift\",\"fix\":\"Give the field a value of its type inside its range.\"}",
++   "lift on a body with fly is refused: {\"check\":\"document.validate\",\"code\":\"unknown_field\",\"severity\":\"error\",\"ids\":[\"walker\"],\"path\":\"bodies/walker/character/fly\",\"actual\":{\"lift_max\":20},\"t\":null,\"what\":\"bodies/walker/character/fly is not a field here; the fields are slope_limit, step, snap, offset, jump, crouch, platform, board, rate\",\"fix\":\"Remove the field, or require the kind's minor that defines it.\"}",
++   "lift on a body with fly is refused: {\"check\":\"document.validate\",\"code\":\"out_of_range\",\"severity\":\"error\",\"ids\":[],\"path\":\"inputs/rise/kind\",\"actual\":\"lift\",\"t\":null,\"what\":\"inputs/rise/kind must be one of grab, launch, move, jump, place, crouch, poke, release, set, activate, deactivate, blast, drive, steer, brake, handbrake, throttle, shift, thrust, start, board, leave\",\"fix\":\"Give the field a value of its type inside its range.\"}",
++   "a wing on a static body is refused, but no error at /(^|\\/)applies_to(\\/|$)/ names lifter and slab: [{\"check\":\"document.validate\",\"code\":\"out_of_range\",\"severity\":\"error\",\"ids\":[\"lifter\"],\"path\":\"forces/lifter/kind\",\"actual\":{\"wing\":{\"area\":1}},\"t\":null,\"what\":\"a force's kind must be uniform, drag, wind, spring_to_point, buoyancy, inverse_square, magnetic, lennard_jones or spin_lift\",\"fix\":\"Give the field a value of its type inside its range.\"}]",
++   "a wing on a kinematic body is refused, but no error at /(^|\\/)applies_to(\\/|$)/ names lifter and cart: [{\"check\":\"document.validate\",\"code\":\"out_of_range\",\"severity\":\"error\",\"ids\":[\"lifter\"],\"path\":\"forces/lifter/kind\",\"actual\":{\"wing\":{\"area\":1}},\"t\":null,\"what\":\"a force's kind must be uniform, drag, wind, spring_to_point, buoyancy, inverse_square, magnetic, lennard_jones or spin_lift\",\"fix\":\"Give the field a value of its type inside its range.\"}]",
++   "a wing on a character body is refused, but no error at /(^|\\/)applies_to(\\/|$)/ names lifter and walker: [{\"check\":\"document.validate\",\"code\":\"out_of_range\",\"severity\":\"error\",\"ids\":[\"lifter\"],\"path\":\"forces/lifter/kind\",\"actual\":{\"wing\":{\"area\":1}},\"t\":null,\"what\":\"a force's kind must be uniform, drag, wind, spring_to_point, buoyancy, inverse_square, magnetic, lennard_jones or spin_lift\",\"fix\":\"Give the field a value of its type inside its range.\"}]",
++   "a wing on two bodies is refused, but no error at /(^|\\/)applies_to(\\/|$)/ names lifter: [{\"check\":\"document.validate\",\"code\":\"out_of_range\",\"severity\":\"error\",\"ids\":[\"lifter\"],\"path\":\"forces/lifter/kind\",\"actual\":{\"wing\":{\"area\":1}},\"t\":null,\"what\":\"a force's kind must be uniform, drag, wind, spring_to_point, buoyancy, inverse_square, magnetic, lennard_jones or spin_lift\",\"fix\":\"Give the field a value of its type inside its range.\"}]",
++   "lift on a body without fly is refused, but no error at /^(inputs|bodies)\\// names fly and walker: [{\"check\":\"document.validate\",\"code\":\"out_of_range\",\"severity\":\"error\",\"ids\":[],\"path\":\"inputs/rise/kind\",\"actual\":\"lift\",\"t\":null,\"what\":\"inputs/rise/kind must be one of grab, launch, move, jump, place, crouch, poke, release, set, activate, deactivate, blast, drive, steer, brake, handbrake, throttle, shift, thrust, start, board, leave\",\"fix\":\"Give the field a value of its type inside its range.\"}]",
++   "a deflect past deflect_max is refused, but no error at /(^|\\/)deflect$/ names lifter: [{\"check\":\"document.validate\",\"code\":\"out_of_range\",\"severity\":\"error\",\"ids\":[\"lifter\"],\"path\":\"forces/lifter/kind\",\"actual\":{\"wing\":{\"area\":1,\"deflect\":13,\"deflect_max\":12}},\"t\":null,\"what\":\"a force's kind must be uniform, drag, wind, spring_to_point, buoyancy, inverse_square, magnetic, lennard_jones or spin_lift\",\"fix\":\"Give the field a value of its type inside its range.\"}]",
++ ]
+
+ ❯ ac6-unchanged-seek-golden-refusals.test.ts:102:78
+    100|       ...refused.flatMap(([what, , path, words], i) => refusalFailures…
+    101|     ];
+    102|     expect(failures, 'the worlds taken and the refusals naming their f…
+       |                                                                              ^
+    103|   }, TIMEOUT);
+    104|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[13/14]⎯
+
+ FAIL  ac6-unchanged-seek-golden-refusals.test.ts > #5989.3b06f24c unchanged step hashes, the takeoff's seeks and golden, and the refusals at check > #5989.3b06f24c deep_kinds lists the wing, the character's fly and the lift input with their fields and defaults
+AssertionError: the kind, the field and the input: expected [ …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the physics module's row lists no entry for wing",
++   "body@1.character: lists no field fly.lift_max; its fields are character.slope_limit, character.step.height, character.step.width, character.snap, character.offset, character.jump.height, character.crouch.height, character.platform.carry, character.platform.on_leave, character.board.seat, character.board.exits, character.board.reach, character.board.leave_below, character.rate",
++   "the physics module's row lists no entry for lift",
++ ]
+
+ ❯ ac6-unchanged-seek-golden-refusals.test.ts:109:99
+    107|     const physicsRow = isObjectList(reply!['modules']).find((m) => m['…
+    108|     expect(physicsRow !== undefined, `deep_kinds op: list has the phys…
+    109|     expect(kindFailures(isObjectList(physicsRow!['lists'])), 'the kind…
+       |                                                                                                   ^
+    110|   }, TIMEOUT);
+    111| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[14/14]⎯
+
+
+ Test Files  6 failed (6)
+      Tests  14 failed | 2 skipped (16)
+   Start at  19:21:22
+   Duration  7.49s (tests 98%, import 2%)
+
+    Isolate  6 workers spawned · ~118ms startup each (spawn + environment, per file)
+             at least ~591ms faster with isolate: false — reuses workers across files instead of one per file

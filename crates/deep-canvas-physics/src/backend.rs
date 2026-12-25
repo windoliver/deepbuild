@@ -79,6 +79,7 @@ pub struct State {
     /// Its soft bodies by ID (#524).
     pub soft: Vec<SoftState>,
     pub panels: Vec<PanelState>,
+    pub wings: Vec<WingState>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -86,6 +87,14 @@ pub struct PanelState {
     pub id: String,
     pub offsets: std::sync::Arc<[[f32; 3]]>,
     pub deepest: f64,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct WingState {
+    pub id: String,
+    pub lift_newtons: f64,
+    pub drag_newtons: f64,
+    pub alpha_deg: f64,
 }
 
 /// #524: one soft body as a step left it: each particle of its lattice, in address order.
@@ -168,6 +177,8 @@ pub const PLATFORM_FIELDS: [&str; 4] = ["stands_on", "carried.x", "carried.y", "
 
 pub const SEATED_FIELDS: [&str; 1] = ["seated"];
 
+pub const LIFTED_FIELDS: [&str; 1] = ["lift"];
+
 /// #182: one character body's own state as a step left it (Body `body@1`: character: State).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct CharacterState {
@@ -184,6 +195,7 @@ pub struct CharacterState {
     pub stands_on: Option<String>,
     pub carried: [f32; 3],
     pub seated: Option<String>,
+    pub lift: f32,
 }
 
 /// One body's, one particle's (`<soft>#<address>`), one vehicle body's own or one wheel's

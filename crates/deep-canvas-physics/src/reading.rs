@@ -121,6 +121,7 @@ fn raw(
     let body = || s.bodies.iter().find(|b| b.id == from);
     let joint = || joints.iter().find(|j| j.id == from);
     let walker = || walkers.iter().find(|c| c.id == from);
+    let wing = || s.wings.iter().find(|x| x.id == from);
     let flag = |on: bool| vec![f64::from(u8::from(on))];
     Some(match read {
         Read::Position => body()?.pos.to_vec(),
@@ -150,6 +151,9 @@ fn raw(
         Read::Sliding => flag(walker()?.sliding),
         Read::Crouched => flag(walker()?.crouched),
         Read::Seated => flag(walker()?.seated.is_some()),
+        Read::Lift => vec![wing()?.lift_newtons],
+        Read::Drag => vec![wing()?.drag_newtons],
+        Read::Alpha => vec![wing()?.alpha_deg],
         Read::Pose
         | Read::ParticlePositions
         | Read::Expr
@@ -427,6 +431,7 @@ mod tests {
             step: 0,
             bodies: vec![ball],
             soft: Vec::new(),
+            wings: Vec::new(),
             panels: Vec::new(),
         }
     }
@@ -549,6 +554,7 @@ mod tests {
             step: 1,
             bodies: Vec::new(),
             soft: vec![soft],
+            wings: Vec::new(),
             panels: Vec::new(),
         };
         let of = |id: &str| {

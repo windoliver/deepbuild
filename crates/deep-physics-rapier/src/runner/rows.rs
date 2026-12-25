@@ -1,8 +1,23 @@
 use crate::Rapier;
-use deep_canvas_physics::backend::Backend;
+use deep_canvas_physics::backend::{Backend, WingState};
 use deep_canvas_physics::bake::read::Poses;
 use deep_canvas_physics::doc::World;
 use serde_json::{json, Map, Value};
+
+fn is_wing(w: &World, id: &str) -> bool {
+    w.forces.get(id).is_some_and(|f| f.wing().is_some())
+}
+
+pub(super) fn wings(call: &Value, w: &World) -> Map<String, Value> {
+    let read = call.get("read").and_then(Value::as_array);
+    let wanted = |id: &String| read.is_none_or(|r| r.iter().any(|x| x == id.as_str()));
+    let ids = w.forces.keys().filter(|id| is_wing(w, id) && wanted(id));
+    ids.map(|id| (id.clone(), json!([]))).collect()
+}
+
+pub(super) fn wing(s: &WingState) -> Value {
+    json!({"lift": s.lift_newtons, "drag": s.drag_newtons, "alpha": s.alpha_deg})
+}
 
 pub(super) fn series(
     call: &Value,
@@ -23,7 +38,7 @@ pub(super) fn series(
     if named
         .iter()
         .flatten()
-        .filter(|id| !super::dents::is_panel(w, id))
+        .filter(|id| !super::dents::is_panel(w, id) && !is_wing(w, id))
         .any(|id| !all.iter().any(|a| a == id) && !w.soft.contains_key(*id))
     {
         return None;

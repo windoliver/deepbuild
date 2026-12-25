@@ -1279,6 +1279,9 @@ mod tests {
             "lab.kart.engine_speed",
             "lab.kart.gear",
             "lab.kart#bonnet.dent",
+            "lab.flap.lift",
+            "lab.flap.drag",
+            "lab.flap.alpha",
             "lab.walker.grounded",
         ];
         let params = json!({"program": sha, "reads": reads, "writes": {"a": {"type": "f64"}}});
@@ -1291,7 +1294,10 @@ mod tests {
         let entries = checked.items[0].layout.entries.iter();
         let read = entries.filter(|e| reads.contains(&e.name.as_str()));
         let types: Vec<&str> = read.map(|e| e.ty.as_str()).collect();
-        assert_eq!(types, ["f64", "f64", "f64", "f64", "i32"]);
+        assert_eq!(
+            types,
+            ["f64", "f64", "f64", "f64", "f64", "f64", "f64", "i32"]
+        );
     }
 
     #[test]

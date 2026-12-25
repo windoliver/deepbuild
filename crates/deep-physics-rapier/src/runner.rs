@@ -378,6 +378,7 @@ struct Trace {
     /// #251: each named vehicle body's own state every `every` steps; each wheel output's
     /// reading after each step, and the wheel each pose output reads (runner/vehicle.rs).
     vehicles: Map<String, Value>,
+    wings: Map<String, Value>,
     wheels: BTreeMap<String, Vec<Vec<f64>>>,
     posed: BTreeMap<String, String>,
     /// #2035: by body, each state a place's step ended in (cut.rs).
@@ -710,6 +711,11 @@ impl Run {
                     v.push(walk::with_character(state(&s), &s.id, &walkers, w));
                 }
             }
+            for s in &read.wings {
+                if let Some(Value::Array(v)) = t.wings.get_mut(&s.id) {
+                    v.push(rows::wing(s));
+                }
+            }
             for s in read.soft {
                 if let Some(Value::Array(v)) =
                     t.particles.get_mut(&s.id).map(|p| &mut p["positions"])
@@ -819,6 +825,7 @@ impl Run {
             particles,
             fast: deep_canvas_physics::fast::FastBodies::new(&w, self.caps.sweep, self.lint),
             vehicles: vehicle::named(call, &b),
+            wings: rows::wings(call, &w),
             crash: dents::Crash::of(call, &w),
             change: change(frame),
             written: b.written_issues(&w),
@@ -988,6 +995,7 @@ impl Run {
                     bodies,
                     particles,
                     vehicles: vehicle::named(call, &b),
+                    wings: rows::wings(call, &w),
                     crash: dents::Crash::of(call, &w),
                     ..Trace::default()
                 };
@@ -1005,6 +1013,9 @@ impl Run {
                 t.crash.reply(&mut reply, call);
                 if !t.vehicles.is_empty() {
                     reply["vehicles"] = Value::Object(t.vehicles);
+                }
+                if !t.wings.is_empty() {
+                    reply["wings"] = Value::Object(t.wings);
                 }
                 Some(reply)
             }

@@ -84,6 +84,7 @@ impl Clock {
             step: 0,
             bodies: Vec::new(),
             soft: Vec::new(),
+            wings: Vec::new(),
             panels: Vec::new(),
         };
         let walked = |s: &BodyState| self.walkers.contains(&s.id);

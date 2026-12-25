@@ -104,4 +104,6 @@ pub enum Twin {
     LatchDisablesJoint,
     Kit(planted::Kit),
     Breaks(breakable::Plant),
+    Wing(deep_canvas_physics::wing::Planted),
+    FlyThroughWalls,
 }

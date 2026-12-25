@@ -147,10 +147,13 @@ pub fn values_read(reply: &Value, body: &str, read: &str) -> Vec<deep_logic::wor
     let states = match read {
         "engine_speed" | "gear" => &reply["vehicles"][body],
         "dent" => &reply["panels"][body],
+        "lift" | "drag" | "alpha" => &reply["wings"][body],
         _ => &reply["bodies"][body],
     };
     let value = |s: &Value| match read {
-        "engine_speed" | "gear" | "dent" => Given::Number(num(&s[read])),
+        "engine_speed" | "gear" | "dent" | "lift" | "drag" | "alpha" => {
+            Given::Number(num(&s[read]))
+        }
         "pos" => Given::Vector(nums(&s["pos"])),
         "speed" => Given::Number(deep_canvas::ops::sqrt(
             nums(&s["linear"]).iter().map(|x| x * x).sum(),

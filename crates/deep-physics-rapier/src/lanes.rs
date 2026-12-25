@@ -610,6 +610,7 @@ impl Lanes {
             step: states[0].step,
             bodies,
             soft: Vec::new(),
+            wings: Vec::new(),
             panels: Vec::new(),
         }
     }
