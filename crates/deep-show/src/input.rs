@@ -831,9 +831,10 @@ impl Hub<'_> {
         }
         // A renderer of its own, so the frames' renderer keeps only what they decoded.
         let record = self.record();
+        let look = self.drawn_in(&shown);
         let texts = match shown.as_object() {
             Some(d) => crate::snapshot::Renderer::new()
-                .prepare(d, 0, &self.look, &record, &self.scenario.evidence)
+                .prepare(d, 0, &look, &record, &self.scenario.evidence)
                 .map(|drawn| select::texts(&drawn.frame, &mut deep_text::Shaper::new()))
                 .unwrap_or_default(),
             None => Vec::new(),
