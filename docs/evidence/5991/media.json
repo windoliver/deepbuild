@@ -7,27 +7,27 @@
   },
   {
     "name": "cut.png",
-    "bytes": 142170,
-    "sha256": "021b04b4a87c7465057e9f102970312f6252bc60cd7d7cf1ded6213f4351bff0",
-    "commit": "dbe26f8ef8f8200ad51f5ddd8e475eca3cb83ec8"
+    "bytes": 142122,
+    "sha256": "8a422fff9233b0490effdf9c3ac3e024ffd3b8d5a708abc2454ada06cf7f3ae7",
+    "commit": "d21bd9aaa8dd0313ee1d146963caa5672d40d5bd"
   },
   {
     "name": "fill.png",
-    "bytes": 135461,
-    "sha256": "4ea81f2047d2ac78dc82c1fcbaa5782728cf3833c3ba0d43d3f37bbd976a29bc",
-    "commit": "dbe26f8ef8f8200ad51f5ddd8e475eca3cb83ec8"
+    "bytes": 135405,
+    "sha256": "52b08e969428e9a6a660f9e39b9c4dfba0094e331d67bb3e7745fcb926467e47",
+    "commit": "d21bd9aaa8dd0313ee1d146963caa5672d40d5bd"
   },
   {
     "name": "junction.png",
-    "bytes": 108542,
-    "sha256": "5a3dd6145122505a11f0b84fbe01669ddf0851a8706c9b44bf470ee1cda9f3b4",
-    "commit": "dbe26f8ef8f8200ad51f5ddd8e475eca3cb83ec8"
+    "bytes": 108243,
+    "sha256": "d7f19d4cfa8ad9357f732b350ee21289c6b4d885f333c9a25c245cb95123cb04",
+    "commit": "d21bd9aaa8dd0313ee1d146963caa5672d40d5bd"
   },
   {
     "name": "lap.apng",
-    "bytes": 57251851,
-    "sha256": "8414203e6eb87d88013c5cd53b44d947ade43638b630b06ad5cd4544c7720bfb",
-    "commit": "dbe26f8ef8f8200ad51f5ddd8e475eca3cb83ec8"
+    "bytes": 57227851,
+    "sha256": "3f7e43cd8155bfc3497c8d1f599cefab44e7b056a9ee1fc3e563ac2775d1eefe",
+    "commit": "d21bd9aaa8dd0313ee1d146963caa5672d40d5bd"
   },
   {
     "name": "roads-before-after.mp4",
