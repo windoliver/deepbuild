@@ -101,7 +101,7 @@
   },
   "geo": {
     "version": "1.0.0",
-    "digest": "f4ac06278ab39dff3d0e1b7e9c607f8fb269564dda7efa500032c100ce47fb3e",
+    "digest": "12eb8b219926054878ea4fda7b74b6fd72619ede60b9037774688e7f3963b4ce",
     "verdict": "PASS",
     "parts": {
       "fixtures": "PASS",
