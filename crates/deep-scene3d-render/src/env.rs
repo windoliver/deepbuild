@@ -6,7 +6,7 @@
 use bytemuck::{Pod, Zeroable};
 use deep_canvas_scene3d::atmosphere::{self, Tables};
 use deep_canvas_scene3d::sky::AirSun;
-use deep_canvas_scene3d::sky::{Sky, Source};
+use deep_canvas_scene3d::sky::{Environment, Sky, Source};
 use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
 use deep_gpu::side::{later, Later};
@@ -19,6 +19,7 @@ pub const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 /// Samples per texel for every mip above the first.
 const SAMPLES: u32 = 256;
 const FAST_SAMPLES: u32 = 32;
+const HALF_MAX: f32 = 65_504.0;
 /// The smallest mip's face, in px.
 const SMALLEST: u32 = 8;
 
@@ -184,6 +185,7 @@ pub struct Cube {
     /// How many of its mips hold their lobe (all, but for a planted wrong program).
     pub filled: u32,
     pub sh: [[f32; 4]; 9],
+    pub scale: f32,
     pub fast: bool,
     pub hash: Option<u64>,
 }
@@ -342,10 +344,11 @@ impl Prefilter {
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         });
+        let scale = half_scale(source);
         for (m, level) in levels.iter().enumerate() {
             let mut bytes = Vec::with_capacity(level.rgb.len() * 8);
             for c in &level.rgb {
-                for v in [c[0], c[1], c[2], 1.0] {
+                for v in [c[0] / scale, c[1] / scale, c[2] / scale, 1.0] {
                     bytes.extend_from_slice(&f32_to_f16(v).to_le_bytes());
                 }
             }
@@ -489,7 +492,9 @@ impl Prefilter {
             filled,
             fast,
             hash,
-            sh: sh9(&levels[levels.iter().position(|l| l.size[0] <= 128).unwrap_or(0)]),
+            sh: sh9(&levels[levels.iter().position(|l| l.size[0] <= 128).unwrap_or(0)])
+                .map(|k| k.map(|v| v / scale)),
+            scale,
         }
     }
 
@@ -612,6 +617,30 @@ pub(crate) fn f16_to_f32(h: u16) -> f32 {
         (e, f) => sign | ((e + 127 - 15) << 23) | (f << 13),
     };
     f32::from_bits(bits)
+}
+
+fn half_scale(source: &Equirect) -> f32 {
+    let finite = source.rgb.iter().flatten().filter(|v| v.is_finite());
+    let brightest = finite.fold(0.0, |most: f32, v| most.max(*v));
+    let mut scale = 1.0;
+    while brightest / scale > HALF_MAX {
+        scale *= 2.0;
+    }
+    scale
+}
+
+fn mixed_scale([a, b]: [f64; 2], by: f64) -> [f64; 2] {
+    if a == b {
+        return [a, by];
+    }
+    let scale = a * (1.0 - by) + b * by;
+    [scale, b * by / scale]
+}
+
+pub(crate) fn strength(e: &Environment, cube: &Cube, to: Option<&Cube>) -> [f32; 2] {
+    let scales = [cube, to.unwrap_or(cube)].map(|c| f64::from(c.scale));
+    let [scale, by] = mixed_scale(scales, e.mix.as_ref().map_or(0.0, |m| m.1));
+    [(e.intensity * scale) as f32, by as f32]
 }
 
 /// An f32 as an IEEE half, rounded to nearest.
@@ -858,6 +887,15 @@ mod tests {
             let e = irradiance(&c, n);
             assert!((e[0] - 1.0).abs() < 1e-3, "{n:?}: {e:?}");
         }
+    }
+
+    #[test]
+    fn maps_stored_at_different_scales_mix_as_their_true_light_does() {
+        let (bright, plain, by) = (240_000.0, 3.0, 0.25);
+        let [scale, stored_by] = mixed_scale([4.0, 1.0], by);
+        let mixed = scale * (bright / 4.0 * (1.0 - stored_by) + plain * stored_by);
+        let wanted = bright * (1.0 - by) + plain * by;
+        assert!((mixed - wanted).abs() < 1e-6, "{mixed}, not {wanted}");
     }
 
     #[test]

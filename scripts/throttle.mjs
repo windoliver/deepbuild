@@ -24,6 +24,12 @@ const POLL_MS = 200, LEND_MS = 1_000;
 // A CLI grant's default bound, in minutes: the longest full run seen on the Spark was about 9 hours. And the minutes a drained top-level timed request stops the machine with under half the cores idle before it stands aside (#3934, #4609).
 const HOLD = 720, ASIDE_MIN = 5;
 const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+const READING_MS = 10_000;
+function reading(command, args, options) {
+  const run = spawnSync(command, args, { ...options, encoding: 'utf8', timeout: READING_MS, killSignal: 'SIGKILL' });
+  if (run.error?.code === 'ETIMEDOUT') throw Object.assign(Error(`${command} gave no answer within ${READING_MS / 1000} s`), { code: 'HUNG' });
+  return run;
+}
 
 // A run on the Spark is a unit capped at 24 GiB (MemoryMax), so one more run needs that much memory available; a run
 // on the Mac, whose whole process tree measured 2.6 GiB, is budgeted 8 GiB (#2980). A test grant younger than 5
@@ -56,7 +62,7 @@ export function roomForTest(held, readings, now = Date.now(), run = false, ceili
 let listed = null;
 function processes({ fresh = false } = {}) {
   if (!fresh && listed && performance.now() - listed.at < 2_000) return listed.procs;
-  const listing = spawnSync('ps', ['-A', '-o', 'pid=,ppid=,stat=,lstart='], { encoding: 'utf8', maxBuffer: 1 << 26, env: { ...process.env, TZ: 'UTC', LC_ALL: 'C' } });
+  const listing = reading('ps', ['-A', '-o', 'pid=,ppid=,stat=,lstart='], { maxBuffer: 1 << 26, env: { ...process.env, TZ: 'UTC', LC_ALL: 'C' } });
   if (listing.status !== 0) throw Error(`ps failed: ${listing.stderr.trim()}`);
   const table = new Map();
   for (const line of listing.stdout.split('\n')) {
@@ -101,7 +107,7 @@ export function killTree(tree, signal = 'SIGKILL') {
 function commands(pids) {
   const env = { ...process.env, LC_ALL: 'C' };
   delete env.COLUMNS;
-  const listing = spawnSync('ps', ['-ww', '-o', 'pid=,args=', '-p', pids.join(',')], { encoding: 'utf8', env });
+  const listing = reading('ps', ['-ww', '-o', 'pid=,args=', '-p', pids.join(',')], { env });
   // ps exits 1 when none of the pids is left, which lists nothing; anything else is a ps that couldn't run.
   if (listing.status > 1 || listing.error) throw Error(`ps failed: ${listing.error?.message ?? listing.stderr.trim()}`);
   return new Map(listing.stdout.split('\n').map((line) => line.match(/^\s*(\d+)\s+(.*)$/)).filter(Boolean).map(([, pid, args]) => [Number(pid), args]));
@@ -149,7 +155,7 @@ function folder() {
 export function machineReadings() {
   let memory = freemem();
   if (process.platform === 'darwin') {
-    const read = spawnSync('/usr/sbin/sysctl', ['-n', 'kern.memorystatus_level'], { encoding: 'utf8' });
+    const read = reading('/usr/sbin/sysctl', ['-n', 'kern.memorystatus_level']);
     const level = Number(read.stdout?.trim());
     if (read.status !== 0 || !read.stdout?.trim() || !(level >= 0 && level <= 100)) throw Error(`sysctl kern.memorystatus_level read ${JSON.stringify(read.stdout ?? '')} (${read.error?.message ?? read.stderr?.trim() ?? ''})`);
     memory = Math.floor((level * totalmem()) / 100);
@@ -450,11 +456,22 @@ function idleOver(now) {
 export function acquire(cls, { wait = 30, stall, window = false, run, turns = true } = {}) {
   if (!SLOTS[cls]) throw Error(`no throttle class ${cls}; the classes are ${Object.keys(SLOTS).join(', ')}`);
   const pid = process.pid;
-  // A readings variable the table can't take is refused before anything is asked.
-  readings();
   const bound = (stall ?? wait) * 60_000, asked = Date.now();
   let deadline = asked + bound, polled = asked, hands;
-  let request = locked((table, procs) => {
+  const pastHangs = (act) => {
+    for (;;) {
+      try {
+        return act();
+      } catch (error) {
+        if (error.code !== 'HUNG') throw error;
+        if (Date.now() > deadline) throw Object.assign(error, { waited: true });
+        sleep(POLL_MS);
+      }
+    }
+  };
+  // A readings variable the table can't take is refused before anything is asked.
+  pastHangs(readings);
+  let request = pastHangs(() => locked((table, procs) => {
     const held = inherited(table, procs, chain(procs, pid));
     const id = randomBytes(8).toString('hex'), start = procs.get(pid).start, seq = () => (table.seq = (table.seq ?? 0) + 1);
     if (held.length && (cls === 'build' || cls === 'test' || (cls === 'timed' && held.some((grant) => grant.class === 'timed')))) {
@@ -479,7 +496,7 @@ export function acquire(cls, { wait = 30, stall, window = false, run, turns = tr
     const entry = { id, class: cls, pid, start, nested: held.length > 0, window, limit: SLOTS[cls], seq: seq(), ...cls === 'test' && run !== undefined && { run: true, disk: run } };
     table.requests.push(entry);
     return entry;
-  });
+  }));
   if (request.pass) return { class: cls, token: process.env.DEEP_THROTTLE, pass: true };
   if (request.granted) return { class: cls, id: request.granted.id, token: `${cls}:${request.granted.id}`, pass: false };
   const place = request.nested ? {} : { checkout: checkout() };
@@ -494,7 +511,7 @@ export function acquire(cls, { wait = 30, stall, window = false, run, turns = tr
   // process ends, as after any error. The CLI reads it as the timeout it is.
   const look = (act) => {
     try {
-      return locked(act);
+      return pastHangs(() => locked(act));
     } catch (error) {
       if (error.code !== 'ENOSPC') throw error;
       if (Date.now() > deadline) throw Object.assign(error, { waited: true });
@@ -1210,7 +1227,11 @@ if (import.meta.main && process.argv[2] !== 'load') {
   if (turn) {
     try {
       pipe = lender(turn);
-      pipe.look();
+      try {
+        pipe.look();
+      } catch (error) {
+        if (error.code !== 'HUNG') throw error;
+      }
     } catch (error) {
       try { release(grant); } catch {}
       console.log(`BLOCKED throttle: ${error.message}\n  Fix: Repair what the line names: mkfifo runnable, the temporary folder this user's to write.`);

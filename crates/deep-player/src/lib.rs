@@ -20,3 +20,5 @@ mod page;
 mod shell;
 #[cfg(all(feature = "full", not(target_arch = "wasm32")))]
 pub mod still;
+#[cfg(feature = "full")]
+mod worn;
