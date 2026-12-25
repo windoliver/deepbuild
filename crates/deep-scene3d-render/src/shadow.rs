@@ -25,6 +25,16 @@ fn normalize(a: [f64; 3]) -> [f64; 3] {
     }
 }
 
+fn corners(s: &Solid) -> [[f64; 3]; 8] {
+    let ends = (s.mesh.as_ref()).map_or([[-0.5; 3], [0.5; 3]], |m| {
+        m.reach().map(|b| b.map(f64::from))
+    });
+    std::array::from_fn(|k| {
+        let p: [f64; 3] = std::array::from_fn(|a| ends[k >> a & 1][a]);
+        (s.model).map(|m| m[0] * p[0] + m[1] * p[1] + m[2] * p[2] + m[3])
+    })
+}
+
 /// The light's world-to-clip matrix, column-major, for a light shining from `toward` (the unit
 /// direction to the light) over `scene`'s solids, their shadows landing on the plane
 /// y = `ground`; `None` when the scene has no solid.
@@ -41,19 +51,8 @@ pub fn light_clip(scene: &Scene, toward: [f64; 3], ground: f64) -> Option<[f64; 
         }
     };
     for s in scene.layers.iter().flat_map(|layer| &layer.solids) {
-        let m = s.model;
         any = true;
-        for corner in 0..8 {
-            let c = [
-                if corner & 1 == 0 { -0.5 } else { 0.5 },
-                if corner & 2 == 0 { -0.5 } else { 0.5 },
-                if corner & 4 == 0 { -0.5 } else { 0.5 },
-            ];
-            let p = [
-                m[0][0] * c[0] + m[0][1] * c[1] + m[0][2] * c[2] + m[0][3],
-                m[1][0] * c[0] + m[1][1] * c[1] + m[1][2] * c[2] + m[1][3],
-                m[2][0] * c[0] + m[2][1] * c[1] + m[2][2] * c[2] + m[2][3],
-            ];
+        for p in corners(s) {
             take(p);
             if l[1] > 1e-6 && p[1] > ground {
                 let k = (p[1] - ground) / l[1];
@@ -167,24 +166,8 @@ pub fn caster_corners(scene: &Scene, elements: bool, out: &mut Vec<Caster>) {
         if !s.cast_shadow || !elements && s.batch != 0 {
             continue;
         }
-        let [lo, hi] = s.mesh.as_ref().map_or([[-0.5; 3], [0.5; 3]], |m| {
-            CASTER_SCANS.fetch_add(1, Ordering::Relaxed);
-            let b = m.reach();
-            [b[0].map(f64::from), b[1].map(f64::from)]
-        });
-        let m = s.model;
-        let mut corners = [[0.0; 3]; 8];
-        for (k, c) in corners.iter_mut().enumerate() {
-            let p = [
-                if k & 1 == 0 { lo[0] } else { hi[0] },
-                if k & 2 == 0 { lo[1] } else { hi[1] },
-                if k & 4 == 0 { lo[2] } else { hi[2] },
-            ];
-            for r in 0..3 {
-                c[r] = m[r][0] * p[0] + m[r][1] * p[1] + m[r][2] * p[2] + m[r][3];
-            }
-        }
-        out.push(([l as u32, i as u32], corners));
+        CASTER_SCANS.fetch_add(u64::from(s.mesh.is_some()), Ordering::Relaxed);
+        out.push(([l as u32, i as u32], corners(s)));
     }
 }
 
