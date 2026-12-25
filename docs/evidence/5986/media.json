@@ -18,6 +18,18 @@
     "commit": "4010a98cc0e2845cae42c6941c6ea918485ed90e"
   },
   {
+    "name": "web-page-main-player.png",
+    "bytes": 4256,
+    "sha256": "fb2702680f59425bb7966dad732510e6292043981c2eee5e3b0995edcd2081d7",
+    "commit": "e3fd9dc64bca6158d5aabac82b73576a603545d5"
+  },
+  {
+    "name": "web-page-rebuilt-player.png",
+    "bytes": 74612,
+    "sha256": "9f8b8ac4cedabd7a8d5aaf47656aafa33e8f8d52ccb2cc3103c9ae965bb87c06",
+    "commit": "e3fd9dc64bca6158d5aabac82b73576a603545d5"
+  },
+  {
     "name": "wheelie.apng",
     "bytes": 3345884,
     "sha256": "cf167b769b72b83c5fbc847d68748169d522381ea181395edafca45d3217800d",
