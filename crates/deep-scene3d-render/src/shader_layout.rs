@@ -131,12 +131,22 @@ pub(crate) fn lane() -> &'static Lane {
                 .concat(),
             ),
             Module::new(&["sss.rs"], crate::sss::SHADER),
-            Module::new(&["rays.wgsl"], crate::rays::shader(&[], false)),
             Module::new(
+                &["rays.wgsl", "tree_node.wgsl"],
+                crate::rays::shader(&[], false),
+            ),
+            Module::new(
+                // fixed: one list of file names, built once by the layout lane
                 Box::leak(
                     [
                         SCENE,
-                        &["rays.wgsl", "rays/light.wgsl", "hit.wgsl", "hits.rs"],
+                        &[
+                            "rays.wgsl",
+                            "tree_node.wgsl",
+                            "rays/light.wgsl",
+                            "hit.wgsl",
+                            "hits.rs",
+                        ],
                     ]
                     .concat()
                     .into_boxed_slice(),
@@ -147,11 +157,26 @@ pub(crate) fn lane() -> &'static Lane {
                 ),
             ),
             Module::new(
-                &["path.wgsl", "path_media.wgsl", "path_probe.wgsl"],
+                &[
+                    "path.wgsl",
+                    "path_media.wgsl",
+                    "tree_node.wgsl",
+                    "path_lamps.wgsl",
+                    "path_stop.wgsl",
+                    "path_probe.wgsl",
+                ],
                 crate::path::probe_shader(Default::default()),
             ),
             Module::new(
-                &["path.wgsl", "path_media.wgsl", "hit.wgsl", "hits.rs"],
+                &[
+                    "path.wgsl",
+                    "path_media.wgsl",
+                    "tree_node.wgsl",
+                    "path_lamps.wgsl",
+                    "path_stop.wgsl",
+                    "hit.wgsl",
+                    "hits.rs",
+                ],
                 crate::path::shader_at_hits(
                     &crate::hits::written(&[], 1, Default::default()),
                     Default::default(),

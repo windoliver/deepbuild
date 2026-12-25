@@ -14,6 +14,7 @@ const SHADER: &str = concat!(
     include_str!("aov.wgsl"),
     include_str!("side_passes.wgsl"),
     include_str!("lines.wgsl"),
+    include_str!("facet.wgsl"),
     include_str!("local_lit.wgsl"),
     include_str!("sun_plane.wgsl"),
     include_str!("colored.wgsl"),

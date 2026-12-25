@@ -144,7 +144,7 @@ fn view(scene: &Scene, planted: &Planted, recorded: PassSet) -> Held {
     let records = solids * std::mem::size_of::<SolidRecord>() as u64;
     let map = u64::from(shadow::SIZE).pow(2) * texel(shadow::FORMAT);
     let shadows = if scene.cascaded() {
-        u64::from(shadow::cascade_layers(scene)) * map
+        u64::from(shadow::cascade_layers(scene, &mut Default::default())) * map
     } else if scene.sun.as_ref().is_some_and(|s| s.shadow) {
         map
     } else {

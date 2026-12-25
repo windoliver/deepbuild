@@ -2,8 +2,8 @@ use std::borrow::Cow;
 
 use deep_canvas_motion::eval::Validity;
 use deep_canvas_motion::program::{self, Program};
-use deep_canvas_motion::shots::{self, At, Kind, Pose, Transition};
-use serde_json::{json, Map, Value};
+use deep_canvas_motion::shots::{self, At, Kind, Transition};
+use serde_json::Value;
 
 use crate::view3d::FLICKS_PER_SECOND;
 use crate::view3d_args::Args;
@@ -72,11 +72,11 @@ impl Cuts {
     fn sides_of(&self, doc: &Value, composed: &Value) -> Option<Vec<(String, Value)>> {
         let program = Program::compile(doc.as_object()?).ok()?;
         let plan = program.shots.as_deref()?;
-        let t = self.t;
+        let t = program.shot_position(self.t);
         let blends = |w: &&Transition| !matches!(w.kind, Kind::Cut | Kind::Whip { .. });
         let tr = (plan.transitions.iter()).find(|w| w.start <= t && t < w.end && blends(w))?;
         let mut state = program.state();
-        program.evaluate(t, Validity::Full, &mut state);
+        program.evaluate(self.t, Validity::Full, &mut state);
         let keyed = |c: usize| plan.keyed_pose(c, &program, &state);
         let at = At {
             reduced: false,
@@ -89,27 +89,9 @@ impl Cuts {
             .map(|i| {
                 let id = &plan.cameras[plan.shots[i].camera].id;
                 let mut side = composed.clone();
-                side["camera"] = json!(id);
-                let params = side.pointer_mut(&format!("/items/{id}/params"))?;
-                posed_into(params.as_object_mut()?, &plan.side(i, t, &at));
+                shots::pose_camera(&mut side, id, &plan.side(i, t, &at))?;
                 Some((plan.shots[i].id.clone(), side))
             })
             .collect()
-    }
-}
-
-fn posed_into(params: &mut Map<String, Value>, pose: &Pose) {
-    for k in ["orbit", "view_width", "kick"] {
-        params.remove(k);
-    }
-    if !pose.flat {
-        params.insert("position".into(), json!(pose.position));
-    }
-    params.insert("target".into(), json!(pose.target));
-    params.insert("roll".into(), json!(pose.roll));
-    if !pose.perspective() {
-        params.insert("view_width".into(), json!(pose.view_width));
-    } else if !deep_canvas::lens::sets_focal_length(params.get("lens")) {
-        params.insert("fov".into(), json!(pose.fov));
     }
 }
