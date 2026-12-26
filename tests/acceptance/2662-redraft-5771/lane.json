@@ -1,1 +1,1 @@
-{ "alone": true, "why": "both Rust files run through cargo, building deep-logic's tests into this checkout's target/, and live_record.rs reads a process-wide count of record values while a live view steps on its own threads", "timed": [], "slow": [] }
+{ "alone": true, "why": "binary: both Rust files run through cargo, building deep-logic's tests into this checkout's target/, and live_record.rs reads a process-wide count of record values while a live view steps on its own threads", "timed": [], "slow": [] }

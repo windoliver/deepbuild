@@ -1,1 +1,1 @@
-{ "alone": true, "why": "live.rs counts the record values deep-logic builds in its process while a live view steps on its own logic thread, and golden.rs records and verifies a golden; both build deep-logic tests through cargo into this checkout target/", "timed": [], "slow": [] }
+{ "alone": true, "why": "binary: live.rs counts the record values deep-logic builds in its process while a live view steps on its own logic thread, and golden.rs records and verifies a golden; both build deep-logic tests through cargo into this checkout target/", "timed": [], "slow": [] }

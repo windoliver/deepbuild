@@ -1,1 +1,1 @@
-{ "alone": true, "why": "unchanged.rs builds deep-logic tests through cargo into this checkout target/ and rewrites and runs 300 seeded programs on wasmtime against base.json, recorded at the base", "timed": [], "slow": [] }
+{ "alone": true, "why": "binary: unchanged.rs builds deep-logic tests through cargo into this checkout target/ and rewrites and runs 300 seeded programs on wasmtime against base.json, recorded at the base", "timed": [], "slow": [] }
