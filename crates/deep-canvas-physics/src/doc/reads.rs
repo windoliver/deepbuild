@@ -3,7 +3,7 @@
 //! primitives: Body, Joint, Contact material, Physics output); and #2248's: what a series that
 //! takes an output samples of it, a fold of particles, and an `expr` over named reads.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use deep_canvas::expr::Expr;
 use serde_json::{Map, Value};
@@ -46,10 +46,13 @@ pub enum Read {
     EngineSpeed,
     Gear,
     Lean,
+    Lift,
+    Drag,
+    Alpha,
 }
 
 /// Each read's name, and whether it reads a joint rather than a body.
-pub const READS: [(&str, Read, bool); 29] = [
+pub const READS: [(&str, Read, bool); 32] = [
     ("pose", Read::Pose, false),
     ("position", Read::Position, false),
     ("angle", Read::Angle, false),
@@ -79,6 +82,9 @@ pub const READS: [(&str, Read, bool); 29] = [
     ("engine_speed", Read::EngineSpeed, false),
     ("gear", Read::Gear, false),
     ("lean", Read::Lean, false),
+    ("lift", Read::Lift, false),
+    ("drag", Read::Drag, false),
+    ("alpha", Read::Alpha, false),
 ];
 
 impl Read {
@@ -114,6 +120,10 @@ impl Read {
 
     pub fn of_engine(self) -> bool {
         matches!(self, Read::EngineSpeed | Read::Gear)
+    }
+
+    pub fn of_wing(self) -> bool {
+        matches!(self, Read::Lift | Read::Drag | Read::Alpha)
     }
 
     pub fn of_change(self) -> bool {
@@ -198,6 +208,7 @@ impl Output {
         self.sampled.is_some()
             || self.reduce.is_some()
             || self.read.of_change()
+            || self.read.of_wing()
             || matches!(
                 self.read,
                 Read::Expr
@@ -287,9 +298,12 @@ fn subject(
     id: &str,
     bodies: &BTreeMap<String, Body>,
     joints: &BTreeMap<String, Joint>,
+    wings: &BTreeSet<String>,
 ) -> bool {
     if read.of_joint() {
         joints.contains_key(id)
+    } else if read.of_wing() {
+        wings.contains(id)
     } else if read.of_character() {
         bodies
             .get(id)
@@ -339,6 +353,8 @@ fn subject_name(read: Read) -> &'static str {
         "vehicle body with balance"
     } else if read.of_tyre() {
         "vehicle body's wheel"
+    } else if read.of_wing() {
+        "wing force"
     } else {
         "body"
     }
@@ -625,7 +641,7 @@ impl Reader {
                             bodies,
                             soft,
                         ) => {}
-                Some(read) if subject(read, from, bodies, joints) => {
+                Some(read) if subject(read, from, bodies, joints, &self.wings) => {
                     if let Some(what) = speedless_joint(read, from, joints, self.planted) {
                         self.refuse("out_of_range", join(&np, "from"), &r["from"], what);
                     }
@@ -774,7 +790,7 @@ impl Reader {
             return None;
         }
         let found = from.as_str().filter(|id| {
-            subject(read, id, bodies, joints)
+            subject(read, id, bodies, joints, &self.wings)
                 || (wheel(id).is_some()
                     && (read.of_tyre() || matches!(read, Read::Pose | Read::ContactCount)))
         });

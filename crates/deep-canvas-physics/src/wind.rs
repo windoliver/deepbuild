@@ -10,7 +10,7 @@ use deep_canvas::ops;
 use crate::backend::rotate;
 use crate::doc::{Body, BodyKind, Force, ForceKind, Refusal, Shape, Wind, World};
 
-type V3 = [f64; 3];
+pub(crate) type V3 = [f64; 3];
 
 /// The noise a gust reads: the closed function list's, or a planted one.
 pub type Noise = fn(&[f64], u32) -> f64;
@@ -22,11 +22,11 @@ pub fn seconds(step: u64, step_flicks: i64) -> f64 {
     (step as i64 * step_flicks) as f64 / deep_canvas::grammar::FLICKS_PER_SECOND as f64
 }
 
-fn dot(a: V3, b: V3) -> f64 {
+pub(crate) fn dot(a: V3, b: V3) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
-fn cross(a: V3, b: V3) -> V3 {
+pub(crate) fn cross(a: V3, b: V3) -> V3 {
     [
         a[1] * b[2] - a[2] * b[1],
         a[2] * b[0] - a[0] * b[2],
