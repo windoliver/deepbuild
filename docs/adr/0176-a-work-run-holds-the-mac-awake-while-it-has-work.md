@@ -1,4 +1,4 @@
-# 0173: A work run holds the Mac awake while it has work
+# 0176: A work run holds the Mac awake while it has work
 
 Decisions in `run-awake.ts`, `turn-ended.ts` and `work.ts` of `packages/hub/src` and in `packages/supervisor/src/awake.ts`, from #6365.
 
