@@ -485,3 +485,104 @@ fn a_screen_line_whose_scale_is_not_a_number_is_bad_input_and_writes_nothing() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+fn stroke_in(look: &str, sha: &str) -> Value {
+    json!({"format": 1, "profile": "figure", "title": "Page",
+        "description": "A stroke on a notebook page.", "size": [320, 180],
+        "requires": {"modules": {"marks2d": "^1"}},
+        "look": {"asset": format!("{look}@1")},
+        "assets": {look: {"sha256": sha, "license": "Apache-2.0"}},
+        "items": {"line": {"id": "line", "kind": "path@1", "name": "Line", "order": "a1",
+            "params": {"d": "M 80 90 L 300 110", "paint": {"stroke": {"role": "ink", "width": 6}}}}}})
+}
+
+#[test]
+fn a_notebook_page_in_the_apps_panel_is_its_still_ruled_and_drawn_by_hand() {
+    let full = BuildSet::Full;
+    let sealed = assemble(full, modules(full));
+    let startup = startup_of(sealed.seal().expect("the shipped set seals"));
+    let evidence = std::env::temp_dir().join(format!("deep-2439-panel-{}", std::process::id()));
+    let look = include_bytes!("../../deep-canvas-marks/looks/notebook_pencil.json");
+    let look = evidence::put(&evidence, look).expect("the look is kept");
+    let id = "01JB2439E00000000000000001";
+    let document = stroke_in("notebook_pencil", &look);
+    let line = json!({"evidence": evidence, "window": [320, 180],
+        "sessions": {"s": {"thread": "t", "name": "Agent: t", "process": {"pid": 4100, "start": 1000}}},
+        "processes": [{"pid": 1, "ppid": 0, "start": 0}, {"pid": 4100, "ppid": 1, "start": 1000}],
+        "panels": {"main": {"rect": [0, 0, 320, 180]}}, "docs": {id: {"panel": "main"}},
+        "calls": [{"call": "deep_show", "session": "s", "doc": id, "document": document},
+                  {"call": "eval", "doc": id, "t": 0, "pixels": true}]});
+    let (_, scenario) = read_line(&line.to_string()).expect("a scenario");
+    let mut hub = hub::Hub::new(&scenario, &startup);
+    let replies = hub.run_calls();
+    let kept = |sha: &Value| {
+        let sha = sha
+            .as_str()
+            .unwrap_or_else(|| panic!("a picture: {replies:?}"));
+        let png = evidence::read(&evidence, sha).expect("a kept picture");
+        image::load_from_memory(&png).expect("a png").to_rgba8()
+    };
+    let still = kept(&replies[1]["snapshots"][0]["sha256"]);
+    let presented = hub
+        .presented_revision(id, 1.0)
+        .expect("a presented revision");
+    let panel = kept(&presented["layers"][0]["picture"]);
+    let _ = std::fs::remove_dir_all(&evidence);
+    assert_ne!(
+        still.get_pixel(200, 48),
+        still.get_pixel(200, 47),
+        "no rule at 48 px"
+    );
+    let apart = still
+        .pixels()
+        .zip(panel.pixels())
+        .filter(|(a, b)| a != b)
+        .count();
+    assert_eq!(
+        apart, 0,
+        "pixels of the panel's picture that are not the still's"
+    );
+}
+
+#[test]
+fn a_notebook_page_in_a_window_keeps_its_rules_when_a_plain_page_is_shown_after_it() {
+    let full = BuildSet::Full;
+    let sealed = assemble(full, modules(full));
+    let startup = startup_of(sealed.seal().expect("the shipped set seals"));
+    let evidence = std::env::temp_dir().join(format!("deep-2439-window-{}", std::process::id()));
+    let kept = |look: &[u8]| evidence::put(&evidence, look).expect("the look is kept");
+    let notebook = include_bytes!("../../deep-canvas-marks/looks/notebook_pencil.json");
+    let clean = include_bytes!("../../deep-canvas-marks/looks/clean.json");
+    let pages = [
+        (
+            "01JB2439E00000000000000001",
+            stroke_in("notebook_pencil", &kept(notebook)),
+        ),
+        (
+            "01JB2439E00000000000000002",
+            stroke_in("clean", &kept(clean)),
+        ),
+    ];
+    let show = |(id, document): &(&str, Value)| json!({"call": "deep_show", "session": "s", "doc": id, "document": document});
+    let calls: Vec<Value> = pages.iter().map(show).collect();
+    let line = json!({"evidence": evidence, "window": [640, 180],
+        "sessions": {"s": {"thread": "t", "name": "Agent: t", "process": {"pid": 4100, "start": 1000}}},
+        "processes": [{"pid": 1, "ppid": 0, "start": 0}, {"pid": 4100, "ppid": 1, "start": 1000}],
+        "panels": {"left": {"rect": [0, 0, 320, 180]}, "right": {"rect": [320, 0, 320, 180]}},
+        "docs": {pages[0].0: {"panel": "left"}, pages[1].0: {"panel": "right"}},
+        "calls": calls});
+    let (_, scenario) = read_line(&line.to_string()).expect("a scenario");
+    let mut hub = hub::Hub::new(&scenario, &startup);
+    let replies = hub.run_calls();
+    let mut ruled = |id: &str, panel: &str| {
+        let drawn = hub.window_drawn(id, panel, 0);
+        let mut drawn = drawn.unwrap_or_else(|| panic!("a drawn page: {replies:?}"));
+        drawn.lay_on_page();
+        let rgba = hub.renderer.raster(&drawn, [320, 180], None);
+        let at = |y: usize| rgba[(y * 320 + 200) * 4..][..4].to_vec();
+        at(48) != at(47)
+    };
+    let seen = [ruled(pages[0].0, "left"), ruled(pages[1].0, "right")];
+    let _ = std::fs::remove_dir_all(&evidence);
+    assert_eq!(seen, [true, false], "a rule at 48 px on each page");
+}

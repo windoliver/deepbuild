@@ -228,7 +228,7 @@ pub struct Run {
 
 /// The points of `outline` resampled no more than `step` u apart, with an end repeated when it
 /// closes, so a profile's width has a point to land on anywhere along the line.
-fn fine(outline: &Outline, step: f64) -> Vec<Point> {
+pub(crate) fn fine(outline: &Outline, step: f64) -> Vec<Point> {
     let mut points = outline.points.clone();
     if outline.closed && !points.is_empty() {
         points.push(points[0]);

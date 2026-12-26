@@ -5,9 +5,12 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use deep_canvas_marks::drawn::View;
+use deep_canvas_marks::scene::Layer;
 use serde_json::{json, Value};
 
 use crate::evidence;
+use crate::frames::drawn2d::paper_of;
 use crate::hub::{Hub, Show};
 use crate::snapshot::{self, Drawn, Renderer, Unfit};
 
@@ -140,6 +143,10 @@ impl Hub<'_> {
         .map_err(|_| ())?;
         let cpu = drawn_inks.is_none();
         let base = drawn.only(|i| cpu && !inked.iter().any(|k| k.as_str() == i));
+        let base = match self.paper_under(def, drawn).filter(|_| cpu) {
+            Some(paper) => base.over(paper),
+            None => base,
+        };
         let (base, _) = self
             .renderer
             .raster_batched(&base, size, Some(ground), instanced);
@@ -171,6 +178,19 @@ impl Hub<'_> {
         );
         let gpu = self.gpu3().ok_or(())?;
         gpu.print(&params, &base, &covs, px).ok_or(()).map(Some)
+    }
+
+    fn paper_under(&self, def: &Value, drawn: &Drawn) -> Option<Layer> {
+        let look = deep_canvas_marks::drawn::read_look(def, drawn.frame.size).ok()??;
+        let camera = drawn.view.map(|at| {
+            let [k, _, _, _, x, y] = at.as_coeffs();
+            View {
+                target: [0.0, 0.0],
+                k,
+                center: [x, y],
+            }
+        });
+        paper_of(&look, &self.look.light, camera.as_ref(), drawn.frame.size).ok()?
     }
 
     /// #157: the look an exported frame prints through: `look` (a look asset the document names)
