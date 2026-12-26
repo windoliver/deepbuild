@@ -101,11 +101,7 @@ pub(crate) fn bake(
         .map_err(
             |e| json!({"code": "physics_refused", "reason": format!("worlds/{id}"), "what": e}),
         )?;
-        arrays.extend(deep_canvas_physics::skin::arrays(
-            id,
-            &w,
-            &reply["particles"],
-        ));
+        arrays.extend(deep_canvas_physics::skin::arrays(id, &w, &reply));
         let mut items = doc["items"].as_object().cloned().unwrap_or_default();
         let shown = deep_physics_rapier::channels::breakables(
             id,
