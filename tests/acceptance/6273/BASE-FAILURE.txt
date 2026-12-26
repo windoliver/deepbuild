@@ -1,0 +1,21 @@
+Base commit: be0e43ff02caa783400528e5e793cc969ce5746e, with only tests/acceptance/6273 and 6274 added.
+Command: NO_COLOR=1 node scripts/throttle.mjs test --wait 15 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/6273 --no-file-parallelism --testTimeout=600000 --hookTimeout=600000
+
+Result at the base: FAIL, 6 of 10. No grant came on December 22, so it was run on December 24, 2026 at 19:19 PST on main's fa2746682c
+with this folder added (macOS 27.2 arm64, Node v26.14.0, load 35).
+  simplify.test.ts, the four tests on meshoptimizer@1.3.1, fail:
+    packages/jobs/engine registers no meshoptimizer@1.3.1 for simplify, only simplify meshoptimizer@1.3.0
+  simplify.test.ts, the four tests on the base's meshoptimizer@1.3.0: pass
+  hatchback.test.ts, both tests, fail: 0 tools of asset.game take the class vehicle
+  The class comes with #1616, in the same pull request, and isn't on main.
+
+Checked in plain Node, with no hub and no test runner, on this suite's own meshes, runner and measures at the base:
+  meshoptimizer@1.3.0 with simplify's defaults, each level as triangles, faces of no area, edges of three faces or more:
+    panel  0   1599 0 0    800 2 0    400 0 0   simplify.shading: lod2 adds degenerate_faces 0 -> 2
+    panel 17   1600 0 0    799 1 0    399 1 0   simplify.shading: lod2 and lod3 add degenerate_faces 0 -> 1
+    panel 33   1600 2 0    800 2 0    400 2 0   simplify.shading: lod1, lod2 and lod3 add degenerate_faces 0 -> 2
+    tube         71 0 2                         simplify.shading: lod1 adds non_manifold_edges 0 -> 2 and non_manifold_vertices 0 -> 4
+  Every panel level is one sheet with no hole (vertices - edges + faces = 1).
+  asset.game on asset-vehicle@1.0.0 plans parts.snap twice for the hatchback, each before a simplify on meshoptimizer@1.3.0. Run step by
+  step with chain.ts, its eight distinct steps and the delivered set pass their output checks, in 37 s under load.
+Typecheck: node node_modules/typescript/bin/tsc -p tests/acceptance/6273/tsconfig.json reports no error.
