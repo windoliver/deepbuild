@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; ac16.test.ts builds deep-gpu with cargo through scripts/lease and draws six Khronos samples twice on macOS's Metal device", "slow": ["ac16.test.ts"] }

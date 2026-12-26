@@ -79,7 +79,7 @@ fn shaft_light(o: vec3<f32>, end: vec3<f32>, cell: vec2<f32>) -> vec3<f32> {
             for (var j = 0u; j < n; j++) {
                 let k = lights.shaft_lights[j];
                 let li = lights.items[k];
-                let a = arriving(li, p, u32(li.up.w + 0.5));
+                let a = arriving_from(li, p, vec3<f32>(0.0));
                 let seen = shaft_seen(k, p);
                 let tint = select(vec3<f32>(1.0), shaft_tint(p), li.pos.w < 0.5 && shaft_opts.y == 0u);
                 sum += a.e * tint * (keep * sigma * seen * shaft_phase(g, dot(dir, a.l)) * dx);
