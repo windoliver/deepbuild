@@ -13,9 +13,9 @@
   },
   {
     "name": "mid-swing-aware-left-ignore-right.png",
-    "bytes": 245713,
-    "sha256": "b3c821732929aeb67329b5bbb1b0fec9647e94b856e626f721b41ed81f699078",
-    "commit": "6d6b3cf2d8c919ff4e3aad3ad8838684ff872d97"
+    "bytes": 245746,
+    "sha256": "ed7521be4218804be0a4476e5a6f52b72e3b0813b25449a39a3e7bb9f1d27986",
+    "commit": "408721d93c1e6430bea887d40bf24b6feca48a25"
   },
   {
     "name": "six-walkers-main-above-this-change-below.png",
@@ -25,8 +25,8 @@
   },
   {
     "name": "toe-off-aware-left-ignore-right.png",
-    "bytes": 237942,
-    "sha256": "62ed87b77b59512417fcf6407ae85d16fa2f29f9c82cce0eed5606bd9f312c97",
-    "commit": "6d6b3cf2d8c919ff4e3aad3ad8838684ff872d97"
+    "bytes": 237816,
+    "sha256": "a960e2b0bea49cbc572fb16c2699214967c173a5e48e040ada8aced107aba1fb",
+    "commit": "408721d93c1e6430bea887d40bf24b6feca48a25"
   }
 ]
