@@ -3,6 +3,12 @@
   "criterion": "#2757.4ff20276",
   "verdict": "looks_right",
   "who": "Claude, on the owner's delegation (AGENTS.md: a taste criterion is delegated; the owner overrules by reopening)",
+  "maker": {
+    "agent": {
+      "model": "claude-opus-5-6",
+      "session": null
+    }
+  },
   "when": "2026-12-26T12:01:01Z",
   "screenshots": {
     "castle-flat-realtime.png": "14d80c7b376022d5225f0aa6ded96d830ec0191fa852a269d3ec4a6d93436d9d",
