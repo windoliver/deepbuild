@@ -2,7 +2,7 @@
   "issue": 1373,
   "criterion": "#1373.fccf350b",
   "verdict": "looks_right",
-  "who": "the owner's delegation, judged by the implementing agent: AGENTS.md delegates a taste criterion, and the owner typed in the #1373 session (d01412ed) on 2026-12-25 'keep going until merge it and close this issue', then '你做这这些。' in answer to a list that named this taste call",
+  "who": "the owner's delegation, judged by the implementing agent: the owner typed in the #1373 session (transcript d01412ed, line 3835, 2026-12-25T09:47:36Z) '你做这这些。' in answer to a three-item list whose third item was this AC6 taste call, after typing 'keep going until merge it and close this issue'; AGENTS.md line 34 says the same of every taste criterion: 'record the call as the owner's delegation'",
   "when": "2026-12-25T13:24:30Z",
   "screenshots": {
     "measure-plate.png": "11eba33ecd9dfea287ffb6d089000ad60803c6e4f37b4a39c24f8b3f61613a41",
