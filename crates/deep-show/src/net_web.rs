@@ -68,6 +68,11 @@ impl Hub<'_> {
                 .ok_or_else(|| json!(format!("the store holds no {sha}, which {path} names")))?;
             put(bytes);
         }
+        for sha in deep_physics_rapier::source::files(&presented) {
+            if let Some(bytes) = crate::evidence::read(&root, sha) {
+                put(bytes);
+            }
+        }
         let math = deep_canvas_vector::formula::in_document(&presented).then_some(&deep_text::MATH);
         let fonts = deep_text::FACES
             .iter()

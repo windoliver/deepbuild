@@ -81,7 +81,9 @@ impl Hub<'_> {
         if !deep_canvas_scene3d::scene::has_3d(&fed) {
             return Err("a glTF export writes a 3D scene, and this document has none".into());
         }
-        let scene = self.scene_with_assets(&fed, 0).map_err(|v| v.to_string())?;
+        let scene = self
+            .scene_with_assets(&fed, 0, &Default::default())
+            .map_err(|v| v.to_string())?;
         let look = Look3::from_roles(self.look.light.clone());
         let evidence = self.scenario.evidence.clone();
         let read = move |sha: &str| crate::evidence::read(&evidence, sha);

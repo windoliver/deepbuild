@@ -55,6 +55,7 @@ pub struct Plants {
     pub roamer_writes_position: bool,
     pub driver: crate::driver::Plants,
     pub pilot: crate::pilot::Plants,
+    pub playmaker: crate::playmaker::Plants,
     pub fighter: crate::fighter::Plants,
     pub live_fallback_answers: bool,
     pub live_endpoint_unchecked: bool,
@@ -219,8 +220,10 @@ pub fn world_reads(form: &Value) -> Vec<String> {
                 let character = kind == Some(&json!("character"));
                 let force = doc.pointer(&format!("/forces/{from}/kind"));
                 let wing = force.is_some_and(|k| k == "wing" || k.get("wing").is_some());
-                (matches!(read, "grounded" | "sliding" | "crouched" | "seated")
-                    || (vehicle && VEHICLE_READS.contains(&read))
+                (matches!(
+                    read,
+                    "grounded" | "sliding" | "crouched" | "seated" | "dent"
+                ) || (vehicle && VEHICLE_READS.contains(&read))
                     || (character && matches!(read, "pos" | "yaw"))
                     || (wing && WING_READS.contains(&read)))
                 .then(|| format!("{w}.{from}.{read}"))
@@ -596,22 +599,7 @@ pub(crate) fn gesture(
             }]
         }
         Some("point") => {
-            let button = match action.button.as_deref() {
-                _ if plants.orders_on_primary => "primary",
-                Some(b) => b,
-                None => control
-                    .pointer("/buttons/0")
-                    .and_then(Value::as_str)
-                    .unwrap_or("primary"),
-            };
-            let held = |name: &str| {
-                action
-                    .mods
-                    .iter()
-                    .any(|m| m == name || (name == "meta" && m == "command"))
-            };
-            let mods = json!({"shift": held("shift"), "ctrl": held("ctrl"), "alt": held("alt"), "meta": held("meta")});
-            let (field, at) = if action.args == "ground" {
+            let at = if matches!(action.args.as_str(), "ground" | "point") {
                 let y = control
                     .pointer("/on/plane/y")
                     .and_then(Value::as_f64)
@@ -623,15 +611,7 @@ pub(crate) fn gesture(
             } else {
                 ("cell", json!([a, b]))
             };
-            ["press", "release"]
-                .iter()
-                .filter_map(|phase| {
-                    crate::point::Point::parse(
-                        &json!({"phase": phase, "button": button, "mods": mods, field: at}),
-                    )
-                    .map(Given::Point)
-                })
-                .collect()
+            crate::point::gesture(control, action, plants.orders_on_primary, at)
         }
         _ if control.get("verb").and_then(Value::as_str) == Some("pick")
             && control.get("rows").is_some() =>

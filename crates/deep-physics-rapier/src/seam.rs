@@ -6,6 +6,7 @@ use deep_canvas_physics::doc::{Body, BodyKind, Shape, World};
 use rapier3d::parry::shape::{Compound, CompoundFlags, HeightField, TriMeshFlags};
 use rapier3d::prelude::*;
 
+use crate::exact_ray::Hulls;
 use crate::{Rapier, Refusal};
 
 pub mod lint;
@@ -37,7 +38,12 @@ impl Seam {
 }
 
 pub type Parts = HashMap<ColliderHandle, Vec<(u32, bool)>>;
-pub(crate) type Part<'a> = (u32, bool, Pose, &'a dyn rapier3d::parry::shape::Shape);
+pub(crate) type Part<'a> = (
+    u32,
+    Option<&'a Hulls>,
+    Pose,
+    &'a dyn rapier3d::parry::shape::Shape,
+);
 
 static PLANT: OnceLock<Seam> = OnceLock::new();
 
@@ -176,7 +182,8 @@ impl Rapier {
         uses: &[usize],
     ) {
         let exact = |i: &usize| w.sourced.contains(&b.shapes[*i].shape);
-        self.exact.extend(exact(&uses[0]).then_some(c));
+        self.exact
+            .extend(uses.iter().any(exact).then(|| (c, OnceLock::new())));
         let body = id.to_string();
         self.uses.insert(
             c,
@@ -199,13 +206,18 @@ impl Rapier {
         }
     }
 
-    pub(crate) fn parts_of<'a>(&self, h: ColliderHandle, c: &'a Collider) -> Option<Vec<Part<'a>>> {
-        let uses = self.parts.get(&h)?;
+    pub(crate) fn parts_of<'a>(
+        &'a self,
+        h: ColliderHandle,
+        c: &'a Collider,
+    ) -> Option<Vec<Part<'a>>> {
+        let (uses, hulls) = (self.parts.get(&h)?, self.exact_hulls(h, c));
         let compound = c.shape().as_compound()?;
         let each = compound.shapes().iter().enumerate().zip(uses);
         let parts = each.map(|((i, (p, s)), (_, exact))| {
             let u = self.part_use(h, i as u32).unwrap_or_default();
-            (u, *exact, *c.position() * *p, s.as_ref())
+            let exact = hulls.filter(|_| *exact).map(|hulls| &hulls[i..=i]);
+            (u, exact, *c.position() * *p, s.as_ref())
         });
         Some(parts.collect())
     }

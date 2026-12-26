@@ -170,6 +170,23 @@ describe('the playtest plug-in\'s registrations', () => {
     expect([craft.bots.pilot['look_ahead'], craft.bots.pilot['turn_use'], craft.play.craft['units.rot'], craft.play.craft['turn_accel']]).toEqual([
       { type: 'number', default: 12, unit: 'm' }, { type: 'number', default: 0.8, range: [0, 1] }, { type: 'name', required: true }, { type: 'number', unit: 'm/s²', required: true },
     ]);
+    const team = params.get('playtest') as { bots: { playmaker: Record<string, object> }; play: { team: Record<string, object> } };
+    expect([team.bots.playmaker['side'], team.bots.playmaker['reaction'], team.bots.playmaker['pass_error'], team.play.team['ball.holder'], team.play.team['switch']]).toEqual([
+      { type: 'integer', required: true }, { type: 'number', default: 0.25, unit: 's' }, { type: 'number', default: 3, unit: '°' }, { type: 'name', required: true }, { type: 'action', required: true },
+    ]);
+  });
+});
+
+describe('the team form\'s refusals', () => {
+  it('refuses every other bot that plays a form, naming the bot and the team form', () => {
+    const play = { team: { units: { pos: 'm.pos', side: 'm.side', alive: 'm.alive' } } } as unknown as Parameters<typeof refusal>[1];
+    for (const [name, bot] of Object.entries({
+      legal: { legal: {} }, explorer: { explorer: {} }, jumper: { jumper: { to: ['end'] } }, walker: { walker: { to: ['end'] } },
+      driver: { driver: { line: 'line' } }, pilot: { pilot: { line: 'line' } },
+    })) {
+      const said = refusal(bot as Parameters<typeof refusal>[0], play) ?? 'taken';
+      expect([said.includes(`the ${name} bot`), said.includes('the team form')], said).toEqual([true, true]);
+    }
   });
 });
 

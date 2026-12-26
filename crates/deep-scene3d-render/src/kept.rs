@@ -176,6 +176,7 @@ fn same_solid(a: &Solid, b: &Solid) -> bool {
         sway,
         skin,
         strands,
+        dent,
     } = a;
     *id == b.id
         && *shape == b.shape
@@ -205,6 +206,7 @@ fn same_solid(a: &Solid, b: &Solid) -> bool {
         && *sway == b.sway
         && *skin == b.skin
         && *strands == b.strands
+        && arc(dent, &b.dent)
 }
 
 fn same_layer_but_solids(a: &Layer3, b: &Layer3) -> bool {

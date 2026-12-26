@@ -26,9 +26,10 @@ use crate::contributed::SharedMesh;
 pub use crate::label::Labels;
 use crate::label::{AtlasPage, Glyph, WORLD_EM_PX};
 pub use crate::light::{Light, Material};
+use crate::memo::{Memo, Stored};
 use crate::skinning::{props, Around};
 use crate::sway_shear::{rest_of, shear_of, swaying_shape};
-use crate::{icons::Units, light, look::Look3, memo::Memo, slots::place, trail::frame_interval};
+use crate::{icons::Units, light, look::Look3, slots::place, trail::frame_interval};
 
 /// Why a document can't be drawn: a closed-list code and the path it names.
 #[derive(Clone, Debug, PartialEq)]
@@ -79,8 +80,9 @@ pub fn is_3d(kind: &str) -> bool {
     KINDS.contains(&kind) || crate::builders::KINDS.contains(&kind)
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Shape {
+    #[default]
     Box,
     Cylinder,
     Sphere,
@@ -89,7 +91,7 @@ pub enum Shape {
 }
 
 /// An object: one instance record, a 3×4 world matrix (rows), its paint and its item.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Solid {
     pub id: String,
     pub shape: Shape,
@@ -146,6 +148,7 @@ pub struct Solid {
     pub sway: Option<Swaying>,
     pub skin: Option<Arc<crate::skinning::SolidSkin>>,
     pub strands: Option<Arc<crate::strands::Strands>>,
+    pub dent: Option<Arc<crate::dent::Dented>>,
 }
 
 /// A swaying solid's time and noise (#2016): the document's seconds and its seed, which with its
@@ -1254,7 +1257,7 @@ pub(crate) fn evaluate_compiled(
             program,
             at,
             look,
-            &mut Labels::new(),
+            &mut Labels::reading(labels.files().clone()),
             assets,
             alone,
         )
@@ -1347,6 +1350,8 @@ fn evaluate_one(
     // document and program they were read from.
     let memo = std::cell::RefCell::new(std::mem::take(&mut labels.places));
     let kept = labels.memo().clone();
+    let files = labels.files().clone();
+    let stored = assets.map(|read| (read, &*files));
     if crate::trail::samples(doc_items) {
         memo.borrow_mut().of(map, program);
     }
@@ -1554,13 +1559,7 @@ fn evaluate_one(
                             shape,
                             &path,
                         )?,
-                        mesh: None,
                         lod: lod_of(item, &path, [[-0.5; 3], [0.5; 3]], None, map)?,
-                        mask: None,
-                        cast_only: false,
-                        receiver_sets: 0,
-                        caster_sets: 0,
-                        inset: Default::default(),
                         cast_shadow: casts(item, &material),
                         receive_shadow: shadows(item, "receive_shadow"),
                         material: material.map(Arc::new),
@@ -1568,19 +1567,12 @@ fn evaluate_one(
                         alpha: surface.alpha,
                         emission: surface.emission,
                         op: solid_op(&items, map, program, t, id, item)?,
-                        cut: false,
-                        per_pixel: false,
-                        adjust: None,
-                        batch: 0,
-                        row: 0,
-                        sway: None,
-                        skin: None,
-                        strands: None,
+                        ..Default::default()
                     });
                 }
                 "mark.line@1" if params.get("edges").is_some_and(|e| !e.is_null()) => {
                     let l = edge_line(
-                        doc, &items, id, params, look, seconds, outlines, assets, &kept,
+                        doc, &items, id, params, look, seconds, outlines, stored, &kept,
                     )?;
                     bounds.extend(l.segments.iter().flat_map(|s| [s.a, s.b]));
                     layer.lines.push(l);
@@ -1595,19 +1587,14 @@ fn evaluate_one(
                 }
                 "mesh.asset@1" if assets.is_none() => {}
                 "mesh.asset@1"
-                    if params.pointer("/node/scene").is_some()
-                        || (item.get("material").is_none()
-                            && asset_has_materials(assets.expect("matched above"), params))
-                        || crate::skinning::skinned_node(
-                            assets.expect("matched above"),
-                            params,
-                        ) =>
+                    if drawn_by_its_file(stored.expect("matched above"), params, item) =>
                 {
-                    let (read, model) = (assets.expect("matched above"), world(&items, id));
+                    let (read, model) = (stored.expect("matched above"), world(&items, id));
                     let near = |o: &str| items.get(o).map(|v| (world(&items, o), v));
                     let lists = (&items, &Around::new(map, &near, outlines));
-                    let (solids, file_lights, drawn_as, pose) =
+                    let (mut solids, file_lights, drawn_as, pose) =
                         asset_scene(read, (id, params, item), lists, &model, look, (program, t))?;
+                    crate::dent::onto(&mut solids, (id, item, map))?;
                     posed.extend(pose);
                     part_materials.extend(drawn_as.into_iter().map(|(s, m)| ((id.clone(), s), m)));
                     for s in solids {
@@ -1660,7 +1647,6 @@ fn evaluate_one(
                         ];
                         bounds.extend(corners(&model));
                         layer.solids.push(Solid {
-                            maps: None,
                             id: format!("{id}#{}", b.id),
                             shape: Shape::Sphere,
                             model,
@@ -1669,29 +1655,12 @@ fn evaluate_one(
                                 (None, Some(m)) => [m.base[0], m.base[1], m.base[2]].map(encode8),
                                 (None, None) => paint(look, params, &path)?,
                             },
-                            stroke: None,
-                            mesh: None,
-                            lod: None,
-                            mask: None,
-                            cast_only: false,
-                            receiver_sets: 0,
-                            caster_sets: 0,
-                            inset: Default::default(),
                             cast_shadow: casts(item, &material),
                             receive_shadow: shadows(item, "receive_shadow"),
                             material: material.map(Arc::new),
-                            sort_bias: 0.0,
                             alpha: surface.alpha,
                             emission: surface.emission,
-                            op: None,
-                            cut: false,
-                            per_pixel: false,
-                            adjust: None,
-                            batch: 0,
-                            row: 0,
-                            sway: None,
-                            skin: None,
-                            strands: None,
+                            ..Default::default()
                         });
                     }
                 }
@@ -1701,7 +1670,7 @@ fn evaluate_one(
                     || k == "mesh.sequence@1"
                     || k == "fixture.skin@1" =>
                 {
-                    let (mesh, shared) = match (k, assets) {
+                    let (mesh, shared) = match (k, stored) {
                         ("mesh.asset@1", Some(read)) => {
                             let (mesh, key) = asset_mesh(read, id, params, item)?;
                             (mesh.into(), key)
@@ -1710,7 +1679,7 @@ fn evaluate_one(
                         ("fixture.skin@1", _) => {
                             (crate::fixtures::skin(params, &path)?.into(), None)
                         }
-                        ("mesh.sequence@1", Some(read)) => (
+                        ("mesh.sequence@1", Some((read, _))) => (
                             crate::fixtures::sequence(params, t, &path, read)?.into(),
                             None,
                         ),
@@ -1782,11 +1751,6 @@ fn evaluate_one(
                             )?,
                             lod: lod_of(item, &path, mesh.bounds(), Some((&mesh.mesh, hash)), map)?,
                             mesh: Some(mesh.mesh),
-                            mask: None,
-                            cast_only: false,
-                            receiver_sets: 0,
-                            caster_sets: 0,
-                            inset: Default::default(),
                             cast_shadow: casts(holder, &material),
                             receive_shadow: shadows(item, "receive_shadow"),
                             material: material.map(Arc::new),
@@ -1794,14 +1758,8 @@ fn evaluate_one(
                             alpha: surface.alpha,
                             emission: surface.emission,
                             op: solid_op(&items, map, program, t, id, holder)?,
-                            cut: false,
-                            per_pixel: false,
-                            adjust: None,
-                            batch: 0,
-                            row: 0,
                             sway,
-                            skin: None,
-                            strands: None,
+                            ..Default::default()
                         }))
                     };
                     let before = layer.solids.len();
@@ -1830,6 +1788,7 @@ fn evaluate_one(
                     if layer.solids.len() == before {
                         continue;
                     }
+                    crate::dent::onto(&mut layer.solids[before..], (id, item, map))?;
                     let last = layer.solids.last().expect("just pushed");
                     covers.extend(last.cover(k, params, &whole, &items, look)?);
                     // #224: a surface's grid lines, along its mesh's edges.
@@ -1840,7 +1799,7 @@ fn evaluate_one(
                     }
                     // #2017: a plate with levels draws as its tiles, each at the level its error
                     // projected at the view chooses; one split by material draws whole.
-                    if k == "plate@1" && uniform(&model) && whole.is_none() {
+                    if k == "plate@1" && uniform(&model) && whole.is_none() && last.dent.is_none() {
                         let plate = layer.solids.last_mut().expect("just pushed");
                         // #3036: its tracks lower and darken what it draws, tiles and all.
                         let read = (doc, lowered_doc, program, t);

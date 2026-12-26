@@ -3,7 +3,8 @@ use deep_canvas_physics::occurrence::{self, Row};
 use deep_canvas_physics::query;
 use serde_json::{json, Value};
 
-use super::{dims, probe, Plan, Run, Stop, Trace, NO_TRACK};
+use super::{dims, probe, refused, Plan, Run, Stop, Trace, NO_TRACK};
+use crate::source::KEPT;
 
 const SPAN_S: i64 = 60;
 
@@ -59,6 +60,8 @@ impl Until {
 impl Run {
     pub(super) fn readings(&self, call: &Value) -> Option<Value> {
         let (world, probes) = (call.get("world")?, call.get("probes")?.as_array()?);
+        let held = json!({KEPT: call.get("assets")});
+        let world = &or_answer!(crate::bound::expand(Some(&held), world).map_err(|e| refused(&e)));
         let (w, mut b) = or_answer!(self.build(world).and_then(dims::solid("physics.query")));
         let h = occurrence::step_flicks(&w);
         let span = world.get("span").and_then(Value::as_i64);

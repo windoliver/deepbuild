@@ -342,7 +342,7 @@ const names = [
   // #1819's: a runner whose job is done, each output an empty record, when its tool's host doesn't answer.
   'job-host-down-done',
   'job-chain-last-output', 'job-reencode-no-ask', 'job-key-no-data', 'bone-map-require-only', 'clip-profile-copy',
-  'game-skips-remesh', 'game-capsule-from-bounds', 'game-rotates-vertices',
+  'game-skips-remesh', 'game-capsule-from-bounds', 'game-rotates-vertices', 'game-types-wheel-radius',
   // #509's: a hub that keeps the speech kind's tools as a list in code, the three first-party names, and so lists and runs no other.
   'job-speech-tools-enum',
   'gen-keeps-invalid', 'gen-skips-issue-budget', 'gen-calls-while-held', 'gen-keeps-url', 'gen-downloads-again', 'gen-terms-unchecked',

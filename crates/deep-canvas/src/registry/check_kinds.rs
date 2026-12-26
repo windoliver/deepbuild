@@ -17,6 +17,7 @@ pub(super) const MODULE_CHECK_KINDS: &[(&str, &str)] = &[
     ("story.reach", "logic"),
     ("story.on", "logic"),
     ("story.voices", "logic"),
+    ("team.calls", "logic"),
     ("net.rollback", "net"),
     ("net.desync", "net"),
     ("net.budget", "net"),
@@ -31,5 +32,6 @@ pub(super) const MODULE_CHECK_KINDS: &[(&str, &str)] = &[
     ("anim.agree", "loop"),
     ("animation.loop", "loop"),
     ("animation.limits", "loop"),
+    ("wheel.roll", "loop"),
     ("render.review", "loop"),
 ];

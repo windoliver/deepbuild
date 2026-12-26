@@ -83,13 +83,7 @@ pub(super) fn draw(
             model,
             color: solid_color(look, params, &path, surface.color, &material)?,
             stroke: inked(stroke(look, params, shape, &path)?, &material, shape, &path)?,
-            lod: None,
             mesh: Some(piece.mesh),
-            mask: None,
-            cast_only: false,
-            receiver_sets: 0,
-            caster_sets: 0,
-            inset: Default::default(),
             cast_shadow: casts(&holder, &material),
             receive_shadow: shadows(item, "receive_shadow"),
             material: material.map(std::sync::Arc::new),
@@ -97,14 +91,7 @@ pub(super) fn draw(
             alpha: surface.alpha,
             emission: surface.emission,
             op: solid_op(items, map, program, t, id, &holder)?,
-            cut: false,
-            per_pixel: false,
-            adjust: None,
-            batch: 0,
-            row: 0,
-            sway: None,
-            skin: None,
-            strands: None,
+            ..Default::default()
         };
         bounds.extend(corners_of(&solid));
         layer.solids.push(solid);

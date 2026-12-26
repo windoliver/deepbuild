@@ -291,6 +291,49 @@ fn the_arabic_run_draws_differently_once_the_look_leaves_out_its_arabic_face() {
 }
 
 #[test]
+fn copy_a_logic_array_picks_shows_its_words_at_the_time_it_is_drawn() {
+    let tenth = 705_600_000 / 10;
+    let look = Look {
+        light: [
+            ("ground".to_string(), [255, 255, 255]),
+            ("ink".to_string(), [0, 0, 0]),
+        ]
+        .into(),
+        ..Look::default()
+    };
+    let doc = json!({"format": 1, "size": [200, 40],
+        "layers": {"main": {"writer": "agent-a", "order": "a0"}},
+        "data": {"copy": {"en": {"calls": {"0": "In play", "1": "Goal!"}}}},
+        "arrays": {"match.shown": {"type": "i32", "count": 1, "every": tenth, "linear": false, "steps": [
+            {"step": 0, "changed": [[0, 1]], "values": [[0, [0]]]},
+            {"step": 3, "changed": [[0, 1]], "values": [[0, [1]]]}]}},
+        "items": {
+        "call": {"id": "call", "kind": "text@1", "layer": "main", "name": "Call", "order": "a1",
+            "params": {"text": {"copy": "calls[match.shown]"}, "font": "body", "size": 20},
+            "at": {"pos": [10, 10, 0]}}}});
+    let words = |t: i64| {
+        let drawn = Renderer::new()
+            .prepare(
+                doc.as_object().unwrap(),
+                t,
+                &look,
+                &Record::default(),
+                Path::new("."),
+            )
+            .expect("the call draws");
+        let marks = drawn.frame.layers.iter().flat_map(|l| &l.marks);
+        marks
+            .filter_map(|m| match &m.mark {
+                Mark::Text { spec, .. } => Some(spec.text.clone()),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(words(0), ["In play"]);
+    assert_eq!(words(3 * tenth), ["Goal!"]);
+}
+
+#[test]
 fn a_notebook_page_is_ruled_under_an_opaque_picture_and_its_strokes_are_a_hands() {
     let def = deep_canvas_marks::look::shipped("notebook_pencil").expect("the look ships");
     let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();

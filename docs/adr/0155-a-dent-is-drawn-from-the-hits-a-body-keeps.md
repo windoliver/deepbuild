@@ -1,0 +1,12 @@
+# 0155: a dent is drawn from the hits a body keeps
+
+Decisions in `crates/deep-canvas-physics/src/doc/dents.rs`, `crates/deep-physics-rapier/src/{dents,latch,panels}.rs` and `crates/deep-canvas-scene3d/src/dent.rs`, from #5993.
+
+- **A body keeps its hits, not its offsets.** The state is each hit since the last repair, its point and inward direction in the body's own frame and its speed, in `f64`. Offsets are worked out from that list, so a checkpoint grows by 56 bytes a hit and not by a mesh, and a restored world makes the same offsets to the last bit. A hit that moves no vertex is not kept.
+- **A step's hits are sorted by their bits before they are kept.** Rapier can list a step's contacts in another order after a restore, and floating-point sums depend on order.
+- **The point goes into the body's frame by the pose after the step.** A `hit` row's point is where the bodies touch at the end of its step, so an earlier pose would put it off the panel by a step's travel.
+- **A repair reads as 0 at its own step.** An input stamped k applies at the start of the step from state k, so state k itself still holds the hits. The offsets and the output read state k with the repair's rule applied, since "from its step on" includes it. A logic item reads what the earlier steps left, the value before the repair, because a repair it fires at k cannot have been known when it read k.
+- **A panel's vertices are read once, at time 0.** The world's scene places the panel on the body, and the resolved vertices travel in the world document the backend checks. A run whose host cannot read a panel's stored mesh is refused, naming the panel, since a missing panel would read as undented.
+- **Only the renderer sees a dented mesh.** A solid keeps its own mesh and carries the dented one beside it; the renderer and the vector export swap it in as they take the scene. The operator output `vertex_offset` also moves what a pick reads; a dent does not, because the issue says it never changes a pick.
+- **A normal turns by how its faces turned.** The new normal is the old one plus the change of its smooth group's face normal, so an untouched vertex keeps its bytes and a bevel's weighted normals survive a dent beside it.
+- **A given latch is one bit in the joint's own state.** It sits beside the hinge's turn count in Rapier's `user_data`, so every checkpoint already carries it, and the step hash adds a byte only for a joint that has given, which leaves every other world's hashes as they were.

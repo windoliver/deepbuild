@@ -206,7 +206,7 @@ impl Slowed {
         (reply, poses): (&Value, &Poses),
     ) -> Map<String, Value> {
         let mut out = written::arrays(id, &self.part(w, false), form, reply, poses);
-        out.extend(skin::arrays(id, w, &reply["particles"]));
+        out.extend(skin::arrays(id, w, reply));
         self.clock_arrays(&mut out);
         let mut walked = self.document_reply(reply);
         walked["outputs"]["frame_rate"] = reply["document"]["outputs"]["frame_rate"].clone();
@@ -236,7 +236,7 @@ impl Slowed {
 
     pub fn by_document(&self, reply: &Value) -> Value {
         let mut out = self.document_reply(reply);
-        for read in ["bodies", "vehicles", "wings"] {
+        for read in ["bodies", "vehicles", "wings", "panels"] {
             let kept = out.get_mut(read).and_then(Value::as_object_mut);
             for (_, rows) in kept.into_iter().flatten().filter(|(id, _)| !self.walks(id)) {
                 let at = |j: u64| rows[self.runs.partition_point(|m| *m <= j)].clone();

@@ -1202,7 +1202,7 @@ impl<'a> Hub<'a> {
                                     }
                                     return out;
                                 }
-                                run(&played, &input)
+                                run(&self.sourced(&played), &input)
                             })
                             .unwrap_or_default(),
                     };

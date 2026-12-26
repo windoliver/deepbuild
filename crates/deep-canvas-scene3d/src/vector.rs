@@ -388,6 +388,8 @@ fn plain(line: &Line) -> bool {
 }
 
 pub fn vectors(scene: &Scene, wrong: Option<Wrong>) -> Vectors {
+    let dented = crate::dent::drawn(scene);
+    let scene = dented.as_ref().unwrap_or(scene);
     let cam = &scene.camera;
     let eye = if cam.perspective {
         Eye::At(cam.eye)

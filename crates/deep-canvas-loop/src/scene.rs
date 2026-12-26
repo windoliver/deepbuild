@@ -1,7 +1,10 @@
 //! What the loop's checks on evaluated data share (#1938): the document evaluated on the CPU at a
 //! checked time, the times a check input names, and the kept items it is about.
 
+use std::sync::{Arc, Mutex, PoisonError};
+
 use deep_canvas::grammar::{Time, TimeContext};
+use deep_canvas_scene3d::memo::Files;
 use deep_canvas_scene3d::scene::{self, Labels, Scene};
 use deep_canvas_scene3d::shade::colorless;
 use serde_json::{json, Value};
@@ -30,6 +33,22 @@ fn leave_out_what_any_camera_does(doc: &mut Value) {
         .collect();
     if let Some((id, _)) = camera_of(doc) {
         doc["items"][id]["params"]["leaves_out"] = Value::Array(named);
+    }
+}
+
+type Handed = Vec<(String, usize)>;
+
+// cache: entries 1, bytes 269_484_032
+static READ: Mutex<Option<(Handed, Arc<Files>)>> = Mutex::new(None);
+
+fn files_of(input: &Value) -> Arc<Files> {
+    let handed = input["assets"].as_object().into_iter().flatten();
+    let named = handed.map(|(sha, held)| (sha.clone(), held.as_str().map_or(0, str::len)));
+    let named: Handed = named.collect();
+    let mut held = READ.lock().unwrap_or_else(PoisonError::into_inner);
+    match &*held {
+        Some((names, files)) if *names == named => files.clone(),
+        _ => held.insert((named, Arc::default())).1.clone(),
     }
 }
 
@@ -62,7 +81,8 @@ pub(crate) fn evaluate(doc: &Value, input: &Value, t: i64, kind: &str) -> Result
     if input["planted"] == PLANTED_LEAVES_OUT_BY_ANY_CAMERA {
         leave_out_what_any_camera_does(&mut doc);
     }
-    let mut scene = scene::evaluate_with(&doc, t, &colorless(&doc), &mut Labels::new(), &read)
+    let mut labels = Labels::reading(files_of(input));
+    let mut scene = scene::evaluate_with(&doc, t, &colorless(&doc), &mut labels, &read)
         .map_err(|r| blocked(r.code, kind, &[], &r.path))?;
     if input["planted"] == PLANTED_COUNTS_HELD_ITEMS {
         count_what_a_camera_holds(&mut scene);

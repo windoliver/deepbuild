@@ -162,6 +162,8 @@ deep_gpu::named! {
         /// #2776: the web export reads no refused web answer, so it carries an entry its answer refuses.
         WebCarriesRefused = "web_export_carries_refused",
         WebOmitsUndrawn = "web_export_omits_undrawn",
+        WebDropsParticles = "web_drops_particles",
+        WebParticlesIgnoreRemap = "web_particles_ignore_remap",
         /// #2856: the web player catches a throw from the core while a piece plays and plays on.
         WebPlaysOnFailure = "web_plays_on_failure",
         /// #2856: the web player leaves the index page's line that it hasn't started in place.

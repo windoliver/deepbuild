@@ -18,9 +18,12 @@ export function readGlb(bytes, what) {
   return { json, bin };
 }
 
+const extensionsIn = (value) => Object.entries(Object(value)).flatMap(([key, held]) => [...(key === 'extensions' ? Object.keys(held) : []), ...(typeof held === 'object' ? extensionsIn(held) : [])]);
+
 export function writeGlb(json, bin) {
   const pad = (buf, fill) => Buffer.concat([buf, Buffer.alloc((4 - (buf.length % 4)) % 4, fill)]);
-  const text = pad(Buffer.from(JSON.stringify(json), 'utf8'), 0x20);
+  const used = new Set([...(json.extensionsUsed ?? []), ...extensionsIn([json.materials, json.textures, json.samplers, json.images])]);
+  const text = pad(Buffer.from(JSON.stringify({ ...json, ...(used.size && { extensionsUsed: [...used] }) }), 'utf8'), 0x20);
   const data = pad(Buffer.from(bin), 0);
   const head = Buffer.alloc(12);
   head.writeUInt32LE(MAGIC, 0);
@@ -30,8 +33,15 @@ export function writeGlb(json, bin) {
   return Buffer.concat([head, ...chunk(JSON_CHUNK, text), ...(data.length ? chunk(BIN_CHUNK, data) : [])]);
 }
 
-export function values({ json, bin }, index) {
+function stored({ json }, index) {
   const a = json.accessors?.[index];
+  if (a?.sparse) throw new Refused(`the accessor ${index} is stored as sparse changes; write every number out first`);
+  return a;
+}
+
+export function values(glb, index) {
+  const { json, bin } = glb;
+  const a = stored(glb, index);
   const width = WIDTH[a?.type];
   const component = COMPONENT[a?.componentType];
   if (!a || !width || !component) throw new Refused(`the accessor ${index} isn't one the asset tool reads`);
@@ -92,8 +102,9 @@ export function triangles(glb) {
   return out;
 }
 
-function raw({ json, bin }, index) {
-  const { bufferView, byteOffset = 0, type, componentType, count } = json.accessors[index];
+function raw(glb, index) {
+  const { json, bin } = glb;
+  const { bufferView, byteOffset = 0, type, componentType, count } = stored(glb, index);
   const view = json.bufferViews[bufferView];
   const size = COMPONENT[componentType][1] * WIDTH[type];
   const start = (view.byteOffset ?? 0) + byteOffset;

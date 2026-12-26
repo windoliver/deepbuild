@@ -122,6 +122,7 @@ deep_gpu::named! {
         PilotIgnoresCurvature = "pilot-ignores-curvature",
         PilotIgnoresTurnUse = "pilot-ignores-turn-use",
         PilotWingsLevel = "pilot-wings-level",
+        PlaymakerNeverPlays = "playmaker-never-plays",
         RaceIgnoresCurvature = "race_ignores_curvature",
         RaceNeverPasses = "race_never_passes",
         RaceIgnoresCarsAhead = "race_ignores_cars_ahead",

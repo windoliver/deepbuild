@@ -11,6 +11,7 @@ struct RayLight {
 struct Rays {
     inv: mat4x4<f32>,
     eye: vec4<f32>,
+    forward: vec4<f32>,
     size: vec4<f32>,
     counts: vec4<u32>,
     planted: vec4<u32>,
@@ -74,6 +75,12 @@ fn world_at(p: vec2<i32>, d: f32) -> vec3<f32> {
     );
     let w = rays.inv * vec4<f32>(ndc, d, 1.0);
     return w.xyz / w.w;
+}
+
+fn drawn_at(p: vec2<i32>, d: f32, n: vec3<f32>) -> vec3<f32> {
+    let cos_t = max(abs(dot(n, rays.forward.xyz)), 1.0 / 64.0);
+    let pushed = min(rays.forward.w * sqrt(1.0 - cos_t * cos_t) / cos_t, 0.5);
+    return world_at(p, d / (1.0 - pushed));
 }
 
 fn hilbert(p: vec2<u32>) -> u32 {
@@ -422,9 +429,9 @@ fn rays_fs(@builtin(position) pos: vec4<f32>) -> Out {
     if d <= 0.0 {
         return Out(vec4<f32>(1.0), vec4<f32>(1.0, 1.0, -1.0, -1.0));
     }
-    let p = world_at(px, d);
-    let to_eye = select(normalize(rays.eye.xyz), normalize(rays.eye.xyz - p), rays.eye.w > 0.5);
     var n = normalize(textureLoad(normal_t, px, 0).xyz);
+    let p = drawn_at(px, d, n);
+    let to_eye = select(normalize(rays.eye.xyz), normalize(rays.eye.xyz - p), rays.eye.w > 0.5);
     n = select(n, -n, dot(n, to_eye) < 0.0);
     let lift = 1e-4 + 2e-4 * length(rays.eye.xyz - p) * rays.eye.w;
     let origin = p + n * lift;

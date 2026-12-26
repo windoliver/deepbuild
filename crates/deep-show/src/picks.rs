@@ -1067,7 +1067,7 @@ impl Hub<'_> {
         let replay = self.against_record(&l.doc, &held, &hashes, &piece, len);
         let mut checkpoints = rec.checkpoints.clone();
         checkpoints.extend(crate::physics::saves::world_checkpoints(&baked, l.steps));
-        let mut handles = deep_physics_rapier::cast::handles(&form);
+        let mut handles = deep_physics_rapier::cast::handles(&self.sourced(&form));
         if let (Some(h), Value::Object(more)) = (
             handles.as_object_mut(),
             deep_canvas_scene3d::shade::Handles::of(&form).to_json(),
@@ -1098,6 +1098,7 @@ impl Hub<'_> {
         // record compares with the match.
         if let Some(cfg) = deep_net::Config::of(&form) {
             let doc = self.presented_doc(&l.doc).unwrap_or_default();
+            let doc = self.sourced(&doc);
             let h = crate::matched::replay_hashes(piece.clone(), (&doc, &read), &cfg, l.steps);
             out["hashes"] = h.map_or_else(|e| e, |h| json!(h));
         }

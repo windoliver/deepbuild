@@ -116,6 +116,14 @@ pub fn drawn(form: &Value, when: impl Fn(&str, &Value) -> Option<i64>) -> Map<St
         let Some(fields) = item.as_object_mut() else {
             continue;
         };
+        if skin["as"] == "dent" {
+            let still = |o: &Value| elements_in(Some(o)).all(|x| *x == 0.0);
+            if !positions.iter().all(still) {
+                fields.insert("dent".into(), json!({ "offsets": positions }));
+                out.insert(id.to_string(), item);
+            }
+            continue;
+        }
         fields.remove("at");
         fields.remove("parent");
         if skin["as"] == "path" {

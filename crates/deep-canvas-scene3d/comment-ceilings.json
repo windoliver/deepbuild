@@ -66,7 +66,7 @@
   "crates/deep-canvas-scene3d/src/sets.rs": 31,
   "crates/deep-canvas-scene3d/src/shapes.rs": 26,
   "crates/deep-canvas-scene3d/src/shore.rs": 64,
-  "crates/deep-canvas-scene3d/src/skin.rs": 18,
+  "crates/deep-canvas-scene3d/src/skin.rs": 17,
   "crates/deep-canvas-scene3d/src/sky.rs": 48,
   "crates/deep-canvas-scene3d/src/slots.rs": 79,
   "crates/deep-canvas-scene3d/src/spans.rs": 90,

@@ -44,7 +44,7 @@ fn seed(id: &str) -> [f64; 3] {
 }
 
 /// The solids that draw `id` (its own or its parts), drawn in the frame passes.
-fn solids_of<'a>(scene: &'a Scene, id: &'a str) -> impl Iterator<Item = &'a Solid> + 'a {
+pub(crate) fn solids_of<'a>(scene: &'a Scene, id: &'a str) -> impl Iterator<Item = &'a Solid> + 'a {
     scene
         .layers
         .iter()

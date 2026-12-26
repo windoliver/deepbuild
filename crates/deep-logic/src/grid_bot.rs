@@ -369,6 +369,53 @@ fn craft_names(craft: &Value, piece: &Piece) -> Result<Vec<(String, At)>, Value>
     Ok(names)
 }
 
+fn team_names(team: &Value, play: &Value, piece: &Piece) -> Result<Vec<(String, At)>, Value> {
+    let null = &Value::Null;
+    let ints = |count| Want::I32 { count, every: 1 };
+    let (some, one, a_side) = (ints(None), ints(Some(1)), ints(Some(2)));
+    let mut names = Vec::new();
+    for (label, at, want) in [
+        ("units.pos", "/units/pos", Want::Each(Ty::Vec3)),
+        ("units.side", "/units/side", some),
+        ("units.alive", "/units/alive", some),
+        ("controlled", "/controlled", a_side),
+        ("ball.pos", "/ball/pos", Want::Each(Ty::Vec3)),
+        ("ball.vel", "/ball/vel", Want::Each(Ty::Vec3)),
+        ("ball.holder", "/ball/holder", one),
+        ("score", "/score", a_side),
+        ("call", "/call", one),
+    ] {
+        let v = team.pointer(at).unwrap_or(null);
+        names.push((label.to_string(), resolve(piece, label, v, want)?));
+    }
+    for (label, at) in [
+        ("pitch", "/pitch"),
+        ("goals[\"1\"]", "/goals/1"),
+        ("goals[\"2\"]", "/goals/2"),
+    ] {
+        let corner = |k: &str| {
+            let v = team.pointer(&format!("{at}/{k}")).and_then(Value::as_array);
+            v.is_some_and(|c| c.len() == 3 && c.iter().all(Value::is_number))
+        };
+        if !(corner("min") && corner("max")) {
+            return Err(missing(
+                label,
+                "it's {min, max}, two corners in metres".into(),
+            ));
+        }
+    }
+    for field in ["move", "pass", "shoot", "tackle", "switch"] {
+        let name = team.get(field).and_then(Value::as_str).unwrap_or(field);
+        if play.pointer("/actions").and_then(|a| a.get(name)).is_none() {
+            return Err(missing(
+                name,
+                format!("the team form's {field} is an action the interface doesn't declare"),
+            ));
+        }
+    }
+    Ok(names)
+}
+
 impl Iface {
     /// The interface `play` resolved against `piece`, or `play.missing` naming the first declared
     /// name the piece publishes no array of the right type for.
@@ -398,8 +445,9 @@ impl Iface {
         if let Some(side) = play.get("side") {
             names.extend(side_names(side, piece, side_pos_takes_vec3)?);
         }
-        let forms: Vec<&str> = ["grid", "space", "vehicle", "craft"]
+        let forms: Vec<&str> = ["grid", "space", "side", "vehicle", "craft", "team"]
             .into_iter()
+            .filter(|k| *k != "side" || play.get("team").is_some())
             .filter(|k| play.get(*k).is_some())
             .collect();
         if forms.len() > 1 {
@@ -425,6 +473,9 @@ impl Iface {
         }
         if let Some(craft) = play.get("craft") {
             names.extend(craft_names(craft, piece)?);
+        }
+        if let Some(team) = play.get("team") {
+            names.extend(team_names(team, play, piece)?);
         }
         let legal = |k: &str| play.pointer(&format!("/legal/{k}"));
         let rows = play

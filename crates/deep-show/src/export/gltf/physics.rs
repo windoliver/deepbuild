@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 
 use deep_canvas::document::entries_in;
 use deep_canvas_physics::doc::{BodyKind, Pose, Read, Rot, Shape, World};
+use deep_physics_rapier::source::{sourced, Assets};
 use serde_json::{json, Map, Value};
 
 pub(super) const BODY: &str = "OMI_physics_body";
@@ -184,7 +185,8 @@ fn offset(p: &Pose) -> ([f64; 3], Q) {
     (p.pos, quaternion(&p.rot))
 }
 
-pub(super) fn read(form: &Value, from: &str, rule: Rule) -> Physics {
+pub(super) fn read(form: &Value, from: &str, rule: Rule, stored: Assets<'_>) -> Physics {
+    let form = &*sourced(form, stored);
     let mut out = Physics::default();
     for (id, doc) in entries_in(form.get("worlds")).filter(|(id, _)| id.as_str() == from) {
         let read = deep_physics_rapier::bound::expand(Some(form), doc)
@@ -429,6 +431,33 @@ mod tests {
             (count("body"), count("shape"), held[0]["body"].as_str()),
             (1, 2, Some("dynamic"))
         );
+    }
+
+    #[test]
+    fn a_world_with_a_body_shaped_by_a_stored_mesh_writes_its_bodies() {
+        let block = include_bytes!("../../../../../packages/jobs/game/fixtures/block.glb");
+        let sha = deep_canvas::canon::sha256_hex(block);
+        let stored = |s: &str| (s == sha).then(|| block.to_vec());
+        let body = |shape: &str, y: f64| {
+            json!({"kind": "static", "shapes": [{"shape": shape, "contact_material": "m"}],
+                "pose": {"pos": [0, y, 0]}})
+        };
+        let form = json!({"items": {}, "worlds": {"yard": {
+            "kind": "physics.world@1", "dimensions": 3, "step_rate": 60,
+            "backend": {"name": "rapier3d", "version": "=0.36.1"},
+            "capacity": {"bodies": 2, "shapes": 2, "joints": 0, "contacts": 8, "particles": 0},
+            "contact_materials": {"m": {"density": 1000}},
+            "shapes": {"slab": {"kind": "box", "half": [5, 0.5, 5]},
+                "hull": {"kind": "convex", "from": {"asset": sha}}},
+            "bodies": {"block": body("hull", 2.0), "floor": body("slab", -0.5)}
+        }}});
+        let rule = Rule {
+            radius: false,
+            full_height: false,
+        };
+        let written = read(&form, "yard", rule, &stored);
+        let ids: Vec<&str> = written.bodies.iter().map(|b| b.id.as_str()).collect();
+        assert_eq!(ids, ["block", "floor"], "{:?}", written.unwritten);
     }
 
     #[test]

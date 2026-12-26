@@ -872,7 +872,7 @@ mod tests {
     #[test]
     fn a_job_whose_tool_fails_fails_the_export_naming_the_job() {
         let a = asked(
-            json!({"jobs": {"lods": {"kind": "simplify", "tool": "meshoptimizer@1.3.0", "params": {}, "input": "chest", "out": "lods"}}}),
+            json!({"jobs": {"lods": {"kind": "simplify", "tool": "meshoptimizer@1.3.1", "params": {}, "input": "chest", "out": "lods"}}}),
         );
         let scratch = std::env::temp_dir().join(format!("deep-jobs-{}", std::process::id()));
         let failed = run(

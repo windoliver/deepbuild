@@ -464,8 +464,8 @@ impl Gpu {
     }
 
     /// Draws `scene` in `look` onto the canvas with scene3d's renderer, as the app's 3D frames are
-    /// drawn, through the effects' post stage where `light` holds a shadow (#1042), and `over`
-    /// (the 2D writer layers, straight RGBA with no ground) over it.
+    /// drawn, through the effects' post stage where `light` holds a shadow (#1042) or particles
+    /// (#6229), and `over` (the 2D writer layers, straight RGBA with no ground) over it.
     #[cfg(feature = "full")]
     pub fn show3d(
         &mut self,
@@ -485,7 +485,7 @@ impl Gpu {
             deep_scene3d_render::Renderer::new(&deep, deep_scene3d_render::Planted::default())
         });
         renderer.prepare(&deep, scene, look);
-        let post = light.shadow.is_some().then(|| {
+        let post = (light.shadow.is_some() || !light.sparks.is_empty()).then(|| {
             let fx = self.fx.get_or_insert_with(|| {
                 deep_effects_render::frame::Effects::new(Default::default(), Default::default())
             });

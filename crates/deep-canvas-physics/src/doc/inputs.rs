@@ -14,7 +14,7 @@ use super::{data, join, Body, BodyKind, Force, Reader, Refusal};
 /// `move {velocity}`, `jump {height}`, `launch {vertical}`, `place {pose}` and `crouch {on}`;
 /// #251 a vehicle body's, `place` too; #2371 `set`, `activate` and `blast`, and a poke's
 /// `address`, `radius` and `falloff`; #5987 `thrust`.
-const KINDS: [(&str, &[(&str, Field)]); 23] = [
+const KINDS: [(&str, &[(&str, Field)]); 24] = [
     (
         "grab",
         &[
@@ -98,6 +98,7 @@ const KINDS: [(&str, &[(&str, Field)]); 23] = [
     ("start", &[]),
     ("board", &[("body", Field::Body)]),
     ("leave", &[]),
+    ("repair", &[]),
 ];
 
 pub const CHARACTER_INPUTS: [&str; 2] = ["board", "leave"];
@@ -253,6 +254,9 @@ fn unfit(kind: &str, id: &str, n: &str, b: &Body) -> Option<String> {
         }
         ("lift", _) if !b.flies() => {
             format!("{id} is a lift, which holds up a character body with fly, and {n} has no fly")
+        }
+        ("repair", _) if b.dents.is_none() => {
+            format!("{id} repairs a body's dents, and {n} has none to take")
         }
         ("thrust", _) if b.kind != BodyKind::Dynamic || character => {
             let is = match b.kind {

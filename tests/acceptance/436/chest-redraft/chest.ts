@@ -24,13 +24,13 @@ export async function chestChain(): Promise<Chain> {
   const glb = hub.writeInput(w, 'chest.glb', chestGlb());
   const doc = hub.writeInput(w, 'chest-document.json', Buffer.from(JSON.stringify(chestDocument())));
   const byHash = (name: string, sha: string | undefined): hub.Input => ({ name, sha256: sha ?? '' });
-  const unwrap = await done(w, 'unwrap', 'xatlas@1.0.0', { uv: 'uv1', texel_density: 256, resolution: 1024, padding: 32 }, [{ name: 'mesh', path: glb.path }], chain);
+  const unwrap = await done(w, 'unwrap', 'xatlas@1.1.0', { uv: 'uv1', texel_density: 256, resolution: 1024, padding: 32 }, [{ name: 'mesh', path: glb.path }], chain);
   const bake = await done(w, 'bake', 'deep-bake@1.0.0', { from: 'document', mode: 'atlas', maps: ['base_color', 'normal', 'metallic', 'roughness', 'emission'], size: 1024, uv: 'uv1', padding: 16 },
     [{ name: 'document', path: doc.path }, byHash('mesh', unwrap.outputs['mesh'])], chain);
   const pack = await done(w, 'pack', 'deep-pack@1.0.0', { orm: { r: 1, g: 'roughness', b: 'metallic' } }, [byHash('roughness', bake.outputs['roughness']), byHash('metallic', bake.outputs['metallic'])], chain);
   await done(w, 'texture.encode', 'ktx@4.4.2', {}, [byHash('base_color', bake.outputs['base_color']), byHash('emission', bake.outputs['emission']), byHash('normal', bake.outputs['normal']), byHash('orm', pack.outputs['orm'])], chain);
-  const tangents = await done(w, 'tangents', 'mikktspace@1.0.0', { uv: 'uv1' }, [byHash('mesh', unwrap.outputs['mesh'])], chain);
-  await done(w, 'simplify', 'meshoptimizer@1.3.0', { levels: LODS.map((max_triangles) => ({ ratio: 1, max_triangles })) }, [byHash('mesh', tangents.outputs['mesh'])], chain);
+  const tangents = await done(w, 'tangents', 'mikktspace@1.0.1', { uv: 'uv1' }, [byHash('mesh', unwrap.outputs['mesh'])], chain);
+  await done(w, 'simplify', 'meshoptimizer@1.3.1', { levels: LODS.map((max_triangles) => ({ ratio: 1, max_triangles })) }, [byHash('mesh', tangents.outputs['mesh'])], chain);
   return chain;
 }
 

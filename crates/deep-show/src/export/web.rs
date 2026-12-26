@@ -395,7 +395,7 @@ fn light_fallbacks(doc: &Value) -> Vec<Value> {
         .collect()
 }
 
-const UNDRAWN: [&str; 3] = ["effect@1", "particles@1", "particles.stepped@1"];
+const UNDRAWN: [&str; 2] = ["effect@1", "particles.stepped@1"];
 
 fn undrawn_effects(doc: &Value) -> Vec<Value> {
     let items = doc["items"].as_object().into_iter().flatten();
@@ -408,6 +408,36 @@ fn undrawn_effects(doc: &Value) -> Vec<Value> {
                 "receipt": "the effect left out of the page"})
         })
         .collect()
+}
+
+fn planted_particles(doc: &mut Value, hub: &Hub<'_>) {
+    let particles = |doc: &Value, id: &str| {
+        let kind = doc
+            .pointer(&format!("/items/{id}/kind"))
+            .and_then(Value::as_str);
+        kind.is_some_and(|k| k.starts_with("particles"))
+    };
+    let ids: Vec<String> = doc["items"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter(|(id, _)| particles(doc, id))
+        .map(|(id, _)| id.clone())
+        .collect();
+    if hub.planted(Planted::Export(Guard::WebDropsParticles)) {
+        for id in &ids {
+            doc["items"].as_object_mut().map(|items| items.remove(id));
+        }
+    }
+    if hub.planted(Planted::Export(Guard::WebParticlesIgnoreRemap)) {
+        if let Some(remaps) = doc.get_mut("time_remaps").and_then(Value::as_object_mut) {
+            remaps.retain(|_, r| {
+                !r["target"]
+                    .as_str()
+                    .is_some_and(|t| ids.iter().any(|i| i == t))
+            });
+        }
+    }
 }
 
 /// The page `manifest`'s media paths as the bundle names them, by `names`.
@@ -787,6 +817,7 @@ impl Hub<'_> {
     /// `video.codec: web`: the web player's bundle of `doc`, written as a folder at `job.out`.
     pub(super) fn export_web(&mut self, job: &Job, doc: &Value) -> Result<Value, Value> {
         let mut by_hash = doc.clone();
+        planted_particles(&mut by_hash, self);
         let parts = shells::parts(&mut by_hash, &self.scenario.evidence)?;
         let doc = &by_hash;
         let documents: Vec<&Value> = std::iter::once(doc)
@@ -1016,6 +1047,13 @@ impl Hub<'_> {
                 })?;
             shown.asset(&bytes);
             files.put(bytes, None, Map::new());
+        }
+        for doc in std::iter::once(doc).chain(parts.iter().map(|p| &p.doc)) {
+            for sha in deep_physics_rapier::source::files(doc) {
+                if let Some(bytes) = crate::evidence::read(&root, sha) {
+                    files.put(bytes, None, Map::new());
+                }
+            }
         }
         for bytes in color_transforms {
             files.put(bytes, Some("cube"), Map::new());
@@ -1349,7 +1387,7 @@ impl Hub<'_> {
 
 #[cfg(test)]
 mod tests {
-    use super::gpu_needs;
+    use super::{gpu_needs, undrawn_effects};
     use serde_json::{json, Value};
 
     fn with_images(images: usize, light: bool) -> Value {
@@ -1389,6 +1427,32 @@ mod tests {
             "imageop": {"kind": "gpu.material@1", "params": op},
             "facem": {"kind": "material@1", "params": {"base_color": [1, 1, 1, 1], "op": "imageop"}},
         }})
+    }
+
+    #[test]
+    fn the_web_receipt_names_a_stepped_particles_item_the_page_leaves_out_and_not_a_closed_form_one(
+    ) {
+        let doc = json!({"items": {
+            "embers": {"kind": "particles@1", "params": {}},
+            "swarm": {"kind": "particles.stepped@1", "params": {}},
+            "bolt": {"kind": "effect@1", "params": {}},
+        }});
+        let named: std::collections::BTreeSet<(String, String)> = undrawn_effects(&doc)
+            .iter()
+            .map(|s| {
+                (
+                    s["item"].as_str().unwrap_or("").to_string(),
+                    s["entry"].as_str().unwrap_or("").to_string(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            named,
+            std::collections::BTreeSet::from([
+                ("bolt".to_string(), "effect@1".to_string()),
+                ("swarm".to_string(), "particles.stepped@1".to_string())
+            ])
+        );
     }
 
     #[test]

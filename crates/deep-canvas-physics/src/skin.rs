@@ -152,8 +152,9 @@ fn auto(soft: &Soft, first: &[[f64; 3]], material: Option<&String>) -> Option<Va
 
 /// The arrays world `id`'s skins write, `<world>.<output>.positions`, from its bake's
 /// `particles` (each soft body's positions after each step from step 0, `{addresses, positions}`).
-pub fn arrays(id: &str, w: &World, particles: &Value) -> Map<String, Value> {
-    let mut out = Map::new();
+pub fn arrays(id: &str, w: &World, reply: &Value) -> Map<String, Value> {
+    let mut out = dents(id, w, &reply["dents"]);
+    let particles = &reply["particles"];
     for (oid, o, soft) in skins(w) {
         let Some(steps) = particles
             .pointer(&format!("/{}/positions", o.from))
@@ -209,6 +210,26 @@ pub fn arrays(id: &str, w: &World, particles: &Value) -> Map<String, Value> {
         );
     }
     out
+}
+
+fn dents(id: &str, w: &World, bodies: &Value) -> Map<String, Value> {
+    let bodies = bodies.as_object().into_iter().flatten();
+    let panels = bodies.flat_map(|(body, items)| {
+        let items = items.as_object().into_iter().flatten();
+        items.map(move |(item, rows)| (body, item, rows))
+    });
+    let array = |(body, item, rows): (&String, &String, &Value)| {
+        let rows = rows.as_array()?;
+        let count = rows.first()?["offsets"].as_array()?.len();
+        let steps: Vec<Value> = rows
+            .iter()
+            .map(|r| json!({"step": r["step"], "changed": [[0, count]], "values": [[0, r["offsets"]]]}))
+            .collect();
+        let array = json!({"type": "vec3", "count": count, "every": step_flicks(w), "linear": false,
+                           "hold": true, "steps": steps, "skin": {"item": item, "as": "dent"}});
+        Some((format!("{id}.{body}.{item}.dent"), array))
+    };
+    panels.filter_map(array).collect()
 }
 
 /// Whether `form` holds a skin's array.

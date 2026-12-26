@@ -15,5 +15,6 @@ pub(super) const INSTALLED: &[(&str, &str)] = gallery! { include_str:
     "paint-stamp" => "json" "wat";
     "arena-match" => "json" "wat";
     "shot-spread" => "json" "wat";
+    "team_01_match" => "json" "rs";
     "figure" => "json";
 };

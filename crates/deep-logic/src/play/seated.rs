@@ -9,6 +9,7 @@ use crate::grid_bot::{Action, Bot as GridBot, Iface};
 use crate::jumper::Jumper;
 use crate::piece::Piece;
 use crate::pilot::Pilot;
+use crate::playmaker::Playmaker;
 use crate::roamer::Roamer;
 use crate::track::SEAT;
 use crate::trained::{policy_of, Trained};
@@ -86,6 +87,7 @@ pub(super) struct Seated {
     pub(super) roamer: Option<Roamer>,
     driver: Option<Driver>,
     pilot: Option<Pilot>,
+    playmaker: Option<Playmaker>,
     walker: Option<GridBot>,
     trained: Option<Trained>,
     chosen: BTreeMap<i64, [i32; 3]>,
@@ -152,6 +154,7 @@ impl Seated {
             roamer: Roamer::of(seat, call.get("roam"), plants.roamer_writes_position)?,
             driver: Driver::of(seat, bound.course.as_ref(), plants.driver)?,
             pilot: Pilot::of(seat, bound.path.as_ref(), plants.pilot)?,
+            playmaker: Playmaker::of(seat, plants.playmaker)?,
             walker,
             trained,
             chosen,
@@ -210,6 +213,9 @@ impl Seated {
         }
         if let Some(r) = self.roamer.as_mut().filter(|_| k + 1 < until) {
             acts.extend(r.act(k, world, iface));
+        }
+        if let Some(p) = self.playmaker.as_mut().filter(|_| k + 1 < until) {
+            acts.extend(p.act(k, world, iface, controls));
         }
         let mut held = Vec::new();
         if let Some(w) = self.space_walker.as_mut() {

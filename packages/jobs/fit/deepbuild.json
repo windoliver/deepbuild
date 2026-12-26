@@ -11,7 +11,7 @@
   "job_tools": [
     {
       "kind": "fit.world",
-      "tool": "deep-fit@1.0.0"
+      "tool": "deep-fit@1.1.0"
     }
   ],
   "requires": {

@@ -144,8 +144,8 @@ impl Rapier {
         (h1, c1): (ColliderHandle, &Collider),
         (h2, c2): (ColliderHandle, &Collider),
     ) -> Vec<Sub> {
-        fn whole(c: &Collider) -> Vec<(u32, bool, Pose, &dyn rapier3d::parry::shape::Shape)> {
-            vec![(0, false, *c.position(), c.shape())]
+        fn whole(c: &Collider) -> Vec<crate::seam::Part<'_>> {
+            vec![(0, None, *c.position(), c.shape())]
         }
         let (a, b) = (
             self.parts_of(h1, c1).unwrap_or_else(|| whole(c1)),
@@ -456,7 +456,7 @@ impl Rapier {
             let Some(j) = self.world.impulse_joints.get_mut(h, false) else {
                 continue;
             };
-            j.data.user_data = joints::packed(next, joints::turns(u));
+            j.data.user_data = joints::packed(u, next, joints::turns(u));
             if next >= b.over_steps {
                 j.data.set_enabled(false);
                 out.push(row("break", id, None, Payload::Break { force, torque }));

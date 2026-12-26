@@ -1080,6 +1080,7 @@ pub(crate) fn slot_driven(doc: &serde_json::Value) -> bool {
         || items.values().any(|item| {
             item.get("modifiers").is_some()
                 || item.get("skin").is_some()
+                || item.get("dent").is_some()
                 || deep_canvas_scene3d::vars::reads(item)
                 || item.pointer("/params/reveal").is_some()
                 || !matches!(

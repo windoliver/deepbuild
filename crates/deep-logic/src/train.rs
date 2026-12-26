@@ -11,6 +11,7 @@ use serde_json::{json, Value};
 
 use crate::driver::Worlds;
 use crate::grid_bot::Iface;
+use crate::module::STORED;
 use crate::piece::{History, Piece};
 use crate::play::{checkpoints, fired_at, gesture, piece_of, worlds_to, WORLD};
 use crate::trained::{number, observed, place, Place};
@@ -77,10 +78,12 @@ fn open(call: &Value, beside: Beside) -> Result<Trainer, Value> {
     let mut stepped = None;
     if let Some(form) = given.get("document") {
         document = piece_of(form).ok_or_else(|| bad("piece: a document with no logic item"))?;
+        let mut form = form.clone();
         if let Some(assets) = given.get("assets") {
             document["assets"] = assets.clone();
+            form[STORED] = assets.clone();
         }
-        stepped = beside(form, &mut document)?.map(|_| form.clone());
+        stepped = beside(&form, &mut document)?.map(|_| form);
     }
     let play = call
         .get("play")

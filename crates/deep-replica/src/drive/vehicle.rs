@@ -268,7 +268,7 @@ impl Physics {
         let bodies = rapier.read().bodies;
         let judges = (races.into_iter())
             .filter(|race| race.world == *id)
-            .map(|race| Judge::of(race, &bodies))
+            .map(|race| Judge::of(race, &bodies, &world))
             .collect();
         Ok(Some(Physics {
             id: id.clone(),
@@ -313,13 +313,15 @@ impl Physics {
         let reads = self.reads.iter().filter_map(|(from, read)| {
             let name = format!("{}.{from}.{read}", self.id);
             let wing = || state.wings.iter().find(|w| &w.id == from);
-            let flown = match read.as_str() {
+            let panel = || state.panels.iter().find(|p| &p.id == from);
+            let number = match read.as_str() {
+                "dent" => Some(panel()?.deepest),
                 "lift" => Some(wing()?.lift_newtons),
                 "drag" => Some(wing()?.drag_newtons),
                 "alpha" => Some(wing()?.alpha_deg),
                 _ => None,
             };
-            if let Some(x) = flown {
+            if let Some(x) = number {
                 return Some((name, t, Given::Number(x)));
             }
             let b = state.bodies.iter().find(|b| &b.id == from)?;
