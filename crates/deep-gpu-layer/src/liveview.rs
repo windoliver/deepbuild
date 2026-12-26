@@ -867,10 +867,19 @@ impl View {
         }
     }
 
-    pub fn simplified(&self) -> Option<serde_json::Value> {
-        match &self.frames {
-            Content::Flat(flat) => flat.simplified(std::thread::current().id()),
-            Content::Scene(_) => None,
+    pub(crate) fn told_of_maps(&self, row: &mut serde_json::Value) {
+        let Content::Flat(flat) = &self.frames else {
+            return;
+        };
+        let ui = std::thread::current().id();
+        let told = [
+            ("simplified", flat.simplified(ui)),
+            ("clustered", flat.clustered(ui)),
+        ];
+        for (name, rows) in told {
+            if let Some(rows) = rows {
+                row[name] = rows;
+            }
         }
     }
 

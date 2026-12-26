@@ -16,13 +16,15 @@ pub mod classes;
 mod dash;
 mod encode;
 pub mod geo;
+pub mod grouped;
 pub mod holds;
 mod legend;
 mod number_runs;
 mod series_rows;
 
 use dash::dashed;
-use encode::{base_of, encoded, prop_number, set_role, Encoded, Props};
+use encode::{base_of, encoded, prop_number, scaled_color, set_role, Encoded, Props};
+pub use legend::legend;
 use number_runs::number_runs;
 use series_rows::{series_box, series_len, series_numbers, series_window};
 
@@ -932,7 +934,8 @@ pub fn rows(
         let source = match of.as_str().and_then(|s| Some((s, items.get(s)?))) {
             Some((s, set))
                 if set.get("kind").and_then(Value::as_str) == Some("marks@1")
-                    && story::rows_of(set).is_none() =>
+                    && story::rows_of(set).is_none()
+                    && !grouped::is_grouped(set) =>
             {
                 (s, set)
             }
@@ -1086,6 +1089,9 @@ pub fn mapped_set(
     bound: &BoundRows,
     how: geo::How,
 ) -> Result<Drawing, Refused> {
+    if let Some(held) = grouped::read((id, item, items), Some(palette), pos, bound, how)? {
+        return held.drawn(&how.view);
+    }
     let path = format!("items/{id}/params");
     let p = object_or_empty(item.get("params"));
     let rows = rows(id, item, items, bound)?;
@@ -1173,17 +1179,9 @@ pub fn mapped_set(
                 scale: Some(scale),
             }) => {
                 let c = decoded.get(column);
-                if scale.ramp() {
-                    return match c.and_then(|c| c.number(i)) {
-                        Some(v) => Ok(crate::paint::rgb_of(scale.lab(v, palette, &rpath)?)),
-                        None => refuse("bad_encode", rpath),
-                    };
-                }
                 let text = c.and_then(|c| c.text(i));
-                match scale.role(c.and_then(|c| c.number(i)), text.as_deref()) {
-                    Some(r) => role(palette, r, &rpath),
-                    None => refuse("bad_encode", rpath),
-                }
+                let number = c.and_then(|c| c.number(i));
+                scaled_color(scale, number, text.as_deref(), palette, &rpath)
             }
             Some(_) => refuse("bad_encode", rpath),
         }
@@ -1985,20 +1983,6 @@ pub fn axis(
         });
     }
     Ok(Drawing { marks, fades })
-}
-
-pub fn legend(
-    id: &str,
-    item: &Value,
-    items: &Map<String, Value>,
-    palette: &Palette,
-    pos: [f64; 2],
-) -> Result<Vec<Mark>, Refused> {
-    if !classes::classed(item) {
-        return legend::ordinal(id, item, items, palette, pos);
-    }
-    let scale = Scale::read(id, item, items)?;
-    Ok(classes::key(id, &scale, items, palette, pos)?.0)
 }
 
 #[cfg(test)]

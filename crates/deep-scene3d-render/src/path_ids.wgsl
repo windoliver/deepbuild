@@ -11,11 +11,13 @@ fn msaa_at(n: u32, k: u32) -> vec2<f32> {
     return at[k];
 }
 
+const TIE_STEP: f32 = 2.384e-7;
+
 struct IdHit {
     hit: Hit,
     clear: bool,
     item: u32,
-    push: f32,
+    pushed: vec2<f32>,
 };
 
 fn hit_of(c: RayIntersection) -> Hit {
@@ -31,18 +33,23 @@ fn hit_of(c: RayIntersection) -> Hit {
     return h;
 }
 
-fn tie_push(c: RayIntersection) -> f32 {
+fn tie_pushed(c: RayIntersection) -> vec2<f32> {
     let rank = rank_of(c.instance_custom_data);
     if rank == 0u {
-        return 1.0;
+        return vec2<f32>(1.0, 0.0);
     }
     var r: Ray;
     let g = geometry(hit_of(c), r);
     let axis = normalize(cross(params.up.xyz, params.right.xyz));
     let cos_t = max(abs(dot(g.ns, axis)), 1.0 / 64.0);
-    let slope = sqrt(1.0 - cos_t * cos_t) / cos_t / max(params.pick.z, 1e-6);
-    let k = f32(rank) * (2.384e-7 + slope / 64.0 / select(max(c.t, 1e-6), 1.0, params.up.w > 0.5));
-    return 1.0 / max(1.0 - k, 1e-6);
+    let slope = sqrt(1.0 - cos_t * cos_t) / cos_t / max(params.pick.z, 1e-6) / 64.0;
+    let even = vec2<f32>(TIE_STEP, slope * length(vec3<f32>(params.view[0].z, params.view[1].z, params.view[2].z)));
+    return vec2<f32>(1.0, 0.0) - f32(rank) * select(even, vec2<f32>(TIE_STEP + slope, 0.0), params.up.w > 0.5);
+}
+
+fn raster_depth(p: vec3<f32>, pushed: vec2<f32>) -> f32 {
+    let c = params.view * vec4<f32>(as_seen(p), 1.0);
+    return c.z / c.w * pushed.x + pushed.y;
 }
 
 fn id_hit(o: vec3<f32>, d: vec3<f32>, skip: u32) -> IdHit {
@@ -50,22 +57,34 @@ fn id_hit(o: vec3<f32>, d: vec3<f32>, skip: u32) -> IdHit {
     rayQueryInitialize(&rq, scene_as, RayDesc(FORCE_NO_OPAQUE, SEEN_MASK, 0.0, 1e30, o, d));
     let arrived = first_arrival(Ray(o, d));
     var out: IdHit;
-    var best = 3.0e38;
+    var inside: IdHit;
+    var best = -1.0;
+    var nearest = 3.0e38;
     while rayQueryProceed(&rq) {
         let c = rayQueryGetCandidateIntersection(&rq);
         let row = insts[c.instance_custom_data];
         if !in_time(c.instance_custom_data) || (row.flags & skip) != 0u || alpha_passes(c, 0u, 0u, arrived) {
             continue;
         }
-        let push = tie_push(c);
-        let t = c.t * push;
-        if t < best {
-            best = t;
-            out.hit = hit_of(c);
-            out.clear = (row.flags & I_CLEAR) != 0u;
-            out.item = row.item;
-            out.push = push;
+        let undrawn = (row.flags & (I_TWO_SIDED | I_CLEAR)) == 0u && exits(row, c, d);
+        if c.t < nearest {
+            nearest = c.t;
+            inside.hit.found = undrawn;
         }
+        let pushed = tie_pushed(c);
+        let depth = raster_depth(o + d * c.t, pushed);
+        let seen = IdHit(hit_of(c), (row.flags & I_CLEAR) != 0u, row.item, pushed);
+        if undrawn {
+            if c.t == nearest {
+                inside = seen;
+            }
+        } else if depth > best {
+            best = depth;
+            out = seen;
+        }
+    }
+    if inside.hit.found {
+        return inside;
     }
     return out;
 }
@@ -126,14 +145,14 @@ fn raster_covers(h: IdHit, p: vec2<f32>) -> i32 {
     return select(0, 1, inside_edge(a, b) && inside_edge(b, c) && inside_edge(c, a));
 }
 
-fn plane_t(h: IdHit, ray: Ray) -> f32 {
+fn plane_depth(h: IdHit, ray: Ray) -> f32 {
     let a = corner_of(h, 0u);
     let n = cross(corner_of(h, 1u) - a, corner_of(h, 2u) - a);
     let dn = dot(n, ray.d);
     if dn == 0.0 {
-        return 3.0e38;
+        return -1.0;
     }
-    return dot(n, a - ray.o) / dn;
+    return raster_depth(ray.o + ray.d * (dot(n, a - ray.o) / dn), h.pushed);
 }
 
 fn raster_item(px: vec2<u32>, at: vec2<f32>) -> u32 {
@@ -147,7 +166,7 @@ fn raster_item(px: vec2<u32>, at: vec2<f32>) -> u32 {
     let p = straightened(vec2<f32>(px) + at);
     let ray = camera_ray(px, at, vec2<f32>(0.5));
     var direct: IdHit;
-    var best = 3.0e38;
+    var best = -1.0;
     var item = 0u;
     var covered = false;
     var empty = false;
@@ -165,9 +184,9 @@ fn raster_item(px: vec2<u32>, at: vec2<f32>) -> u32 {
         if covers == 0 || (covers < 0 && j != 0u) {
             continue;
         }
-        let t = plane_t(h, ray) * h.push;
-        if t < best {
-            best = t;
+        let depth = plane_depth(h, ray);
+        if depth > best {
+            best = depth;
             item = h.item;
             covered = true;
         }
@@ -199,5 +218,5 @@ fn ids_cs(@builtin(global_invocation_id) id: vec3<u32>) {
     if seen.hit.found && seen.clear {
         item = seen.item;
     }
-    ids_out[tile_index(id.xy)] = item;
+    ids_out[tile_index(id.xy)] = catcher_item(mid, seen.hit, item);
 }

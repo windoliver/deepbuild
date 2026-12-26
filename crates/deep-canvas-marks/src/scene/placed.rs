@@ -1,7 +1,9 @@
 use super::*;
 
 mod enlarged;
+mod grouped;
 use enlarged::{closer, enlarged, zoomed};
+pub use grouped::Grouped;
 
 pub(super) fn placed(
     ctx: &ItemCtx<'_>,
@@ -95,6 +97,7 @@ pub(super) fn placed(
     let mut after: Vec<Mark> = Vec::new();
     // The rows a transform left below full opacity, each through its own pass.
     let mut fades: BTreeMap<String, f64> = BTreeMap::new();
+    let mut grouped: Option<Grouped> = None;
     // #1966: how far a code item's gutter reaches left of its text, inside its mask.
     let mut reach = 0.0;
     let mut marks: Vec<Mark> = match kind {
@@ -102,7 +105,7 @@ pub(super) fn placed(
         // camera is the view a document is seen through, not a mark (#378: a 3D figure's
         // camera). A graph, a salience level and a sheet are the graph, record and sheet
         // modules' (#388), which lay them out and draw nothing yet.
-        "scale@1" => match data::legend(id, item, ctx.items, ctx.palette, pos)? {
+        "scale@1" => match data::legend(id, item, ctx.items, ctx.palette, (pos, &ctx.view))? {
             legend if legend.is_empty() => return Ok(None),
             legend => legend,
         },
@@ -344,22 +347,36 @@ pub(super) fn placed(
             let grown = data::geo::map_of(item, ctx.items)
                 .filter(|_| place.scale != [1.0, 1.0])
                 .map(|_| place.upright());
-            let mut drawing = data::mapped_set(
-                (id, item, ctx.items),
-                ctx.palette,
-                grown.map_or(pos, |_| [0.0, 0.0]),
-                ctx.row_readings
-                    .get(id.as_str())
-                    .unwrap_or(&data::BoundRows::new()),
-                data::geo::How {
-                    bucket: grown.map_or(ctx.bucket, |place| closer(ctx.bucket, &place)),
-                    wrong: match ctx.planted {
-                        Planted::Geo(wrong) => Some(wrong),
-                        _ => None,
-                    },
-                    sheet: None,
+            let of = (id.as_str(), item, ctx.items);
+            let at = grown.map_or(pos, |_| [0.0, 0.0]);
+            let none = data::BoundRows::new();
+            let bound = ctx.row_readings.get(id.as_str()).unwrap_or(&none);
+            let how = data::geo::How {
+                bucket: grown.map_or(ctx.bucket, |place| closer(ctx.bucket, &place)),
+                wrong: match ctx.planted {
+                    Planted::Geo(wrong) => Some(wrong),
+                    _ => None,
                 },
-            )?;
+                sheet: None,
+                view: ctx.view,
+            };
+            let held = data::grouped::read(of, Some(ctx.palette), at, bound, how)?;
+            let mut drawing = match held {
+                Some(held) => {
+                    let set = Grouped {
+                        id: id.clone(),
+                        held: Arc::new(held),
+                        grown,
+                        camera,
+                        clip: None,
+                        scopes: Vec::new(),
+                    };
+                    let drawing = set.held.drawn(&set.seen(&ctx.view))?;
+                    grouped = Some(set);
+                    drawing
+                }
+                None => data::mapped_set(of, ctx.palette, at, bound, how)?,
+            };
             if let Some(place) = grown {
                 let marks = drawing.marks.into_iter();
                 drawing.marks = marks.map(|mark| enlarged(mark, &place)).collect();
@@ -662,7 +679,11 @@ pub(super) fn placed(
         fx.halos = halos;
         with_fx(id, &fx.enlarged(grown), drawn_marks)
     };
+    if let Some(set) = &mut grouped {
+        (set.clip, set.scopes) = (clip, scopes.clone());
+    }
     Ok(Some(Placed {
+        grouped,
         keys: Vec::new(),
         layer: layer.to_string(),
         order: order.to_string(),
