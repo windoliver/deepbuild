@@ -199,5 +199,5 @@ fn ids_cs(@builtin(global_invocation_id) id: vec3<u32>) {
     if seen.hit.found && seen.clear {
         item = seen.item;
     }
-    ids_out[tile_index(id.xy)] = item;
+    ids_out[tile_index(id.xy)] = catcher_item(mid, seen.hit, item);
 }

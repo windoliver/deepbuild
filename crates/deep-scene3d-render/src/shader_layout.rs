@@ -87,6 +87,7 @@ const SCENE: &[&str] = &[
     "ao_shade.wgsl",
     "tree_shade.wgsl",
     "ambient.wgsl",
+    "catch_shade.wgsl",
     "tint.wgsl",
     "cover.wgsl",
     "caps.wgsl",

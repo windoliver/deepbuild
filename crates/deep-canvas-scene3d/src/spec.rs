@@ -860,7 +860,7 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
             ),
             p(
                 "catch",
-                "none | shadow",
+                "none | shadow | shadow_and_ao",
                 "",
                 json!("none"),
                 S,
