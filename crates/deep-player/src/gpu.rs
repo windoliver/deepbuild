@@ -130,6 +130,8 @@ pub struct Gpu {
     device: wgpu::Device,
     queue: wgpu::Queue,
     surface: wgpu::Surface<'static>,
+    #[cfg(feature = "full")]
+    format: wgpu::TextureFormat,
     pipeline: wgpu::RenderPipeline,
     /// The same pipeline blending a straight-alpha picture over what the canvas holds: the 2D
     /// writer layers over a 3D frame.
@@ -374,6 +376,8 @@ pub async fn open_gpu(canvas: web_sys::HtmlCanvasElement, needs: String) -> Resu
         device,
         queue,
         surface,
+        #[cfg(feature = "full")]
+        format,
         pipeline,
         over,
         #[cfg(feature = "full")]
