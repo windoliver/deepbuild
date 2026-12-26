@@ -71,11 +71,12 @@ export class Silence {
       const at = this.o.now();
       const spent = await this.o.spent(quiet.map(([run]) => this.o.pidOf(run)));
       const awake = this.o.awake();
+      const slept = await Promise.all(quiet.map(([, w]) => (w.last ? 0 : this.o.slept(w.word, at))));
       quiet.forEach(([run, w], i) => {
         if (this.watches.get(run) !== w) return;
         const now = spent[i] === undefined ? undefined : { at, awake, spent: spent[i] };
-        if (moved[i]) this.watches.set(run, { ...read(fresh(w.of, at, w.bytes), now), looked: at });
-        else Object.assign(w, read(w, now));
+        if (moved[i]) this.watches.set(run, { ...read(fresh(w.of, at, w.bytes), now, 0), looked: at });
+        else Object.assign(w, read(w, now, slept[i]!));
       });
     } finally {
       this.looking = false;
@@ -102,9 +103,9 @@ export class Silence {
 
 const fresh = (of: Asked, word: number, bytes: number | undefined): Watch => ({ of, word, bytes, looked: 0, worked: false, unread: false });
 
-function read(w: Watch, now: Reading | undefined): Watch {
+function read(w: Watch, now: Reading | undefined, slept: number): Watch {
   if (!now) return { ...w, unread: true };
   const worked = w.last !== undefined && now.spent - w.last.spent > WORKING_SHARE_OF_A_CORE * (now.awake - w.last.awake);
-  const still = w.last && !worked ? w.still! : now.at - w.word < LOOK_MS && !worked ? w.word : now.at;
+  const still = w.last && !worked ? w.still! : now.at - w.word - slept < LOOK_MS && !worked ? w.word : now.at;
   return { ...w, unread: false, last: now, still, worked: w.worked || worked };
 }

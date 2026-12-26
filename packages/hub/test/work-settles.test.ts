@@ -997,6 +997,7 @@ it('an attempt stopped by its spent plan window waits for the next one, and ends
   const seven = await attempt(7);
   git(seven.worktree, 'reset', '-q', '--hard', 'main');
   await turnEnds(seven, { outcome: 'failed', cause: 'plan_window_spent', owner: 'service', signature: 'sig:0123456789abcdef', plan_resets: now + 60 * MIN });
+  await append('ask.created', { ...askSources().find((row) => row.source === 'stop.block')!.fixture.ask as Obj, proves: 'plan_window_spent@sig:0123456789abcdef', deadline: now + 1000 * MIN, key: '7'.repeat(64) }, { v: 6, session: seven.session, by: 'core' });
   await pass(31 * MIN);
   await pass(28 * MIN);
   expect(stopped).toEqual([]);

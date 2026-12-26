@@ -44,7 +44,7 @@ import { goalCheckOf, goalsOf, numberOf } from './goal.js';
 import { clauseOf, REFERENCE_FORM, referenceOf, type Reference } from './reference.js';
 import { letters } from './hub-shared.js';
 import type { Silence } from './silence.js';
-import { CONTINUE_MS, turnEnded, wakes, type Stop } from './turn-end.js';
+import { CONTINUE_MS, turnEnded, wakes, windowNotice, type Stop } from './turn-end.js';
 
 type Obj = Record<string, unknown>;
 const DAY = 86_400_000;
@@ -382,7 +382,7 @@ export class Work {
   private async openAsks(attempts: Map<number, Attempt[]>): Promise<OpenAsk[]> {
     const sessions = this.sessionsOf([...attempts.values()].flat());
     const rows = sessions.length ? (await this.o.raw(`SELECT c.id AS id, c.session_id AS session, c.writer AS writer, json_extract(c.data, '$.key') AS key, json_extract(c.data, '$.provisional') AS provisional FROM events c WHERE c.kind = 'ask.created'
-      AND c.session_id IN (${sessions.map(() => '?').join(', ')}) AND NOT (${ownReading('c')}) AND ${lastClose('1', CLOSES)} IS NULL`, sessions)) as { id: string; session: string; writer: string; key: string | null; provisional: number | null }[] : [];
+      AND c.session_id IN (${sessions.map(() => '?').join(', ')}) AND NOT (${ownReading('c')}) AND NOT (${windowNotice('c')}) AND ${lastClose('1', CLOSES)} IS NULL`, sessions)) as { id: string; session: string; writer: string; key: string | null; provisional: number | null }[] : [];
     const readings = new Map<string, Set<string>>();
     for (const r of rows) if (!readings.has(r.session)) readings.set(r.session, await this.o.sized(r.session));
     return rows.filter((r) => !readings.get(r.session)!.has(r.key ?? '')).map((r) => ({ handle: `ask:${r.id}`, session: r.session, writer: r.writer, provisional: r.provisional === 1 }));
