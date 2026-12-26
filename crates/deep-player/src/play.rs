@@ -302,7 +302,7 @@ impl Played {
         (t, seq)
     }
 
-    /// The piece made again on its track with `entry`, the shown time kept.
+    /// The piece made again on its track with `entry`, the asked time kept.
     fn again(
         &mut self,
         sealed: &'static Sealed,
@@ -793,7 +793,7 @@ impl Played {
             .unwrap_or(0)
     }
 
-    /// The saves asked for by the steps the shown time has reached since the last call, in step
+    /// The saves asked for by the steps the asked time has reached since the last call, in step
     /// order: each `{at, item, slot, step, ended, deep_hash}`, `at` its place for [`Self::save`].
     pub fn due(&mut self) -> Vec<Value> {
         let k = self.step_at();
@@ -883,7 +883,7 @@ impl Played {
         declares(&self.doc, field)
     }
 
-    /// The records the steps the shown time has reached since the last call wrote, in step
+    /// The records the steps the asked time has reached since the last call wrote, in step
     /// order: each `{at, item, step, hash, layout}`, `at` its place for [`Self::record`]. A record
     /// of step k is written once step k ends.
     pub fn records_due(&mut self) -> Vec<Value> {
@@ -939,7 +939,7 @@ impl Played {
         Ok(json!({"record": name}))
     }
 
-    /// #276: the profile records the steps the shown time has reached since the last call wrote,
+    /// #276: the profile records the steps the asked time has reached since the last call wrote,
     /// in step order: each `{at, item, step, hash}`, `at` its place for [`Self::profile`]. A
     /// record of step k is written once step k ends.
     pub fn profiles_due(&mut self) -> Vec<Value> {
