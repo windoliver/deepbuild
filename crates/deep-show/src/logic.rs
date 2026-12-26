@@ -303,7 +303,15 @@ impl Hub<'_> {
     ) -> Result<Option<Played>, Value> {
         let derives = !track.is_empty() && crate::physics::derives_inputs(form);
         let baked = derives.then(|| self.baked_on(form, track)).flatten();
-        let form = baked.as_ref().unwrap_or(form);
+        self.logic_of_baked(baked.as_ref().unwrap_or(form), track, rec)
+    }
+
+    pub(crate) fn logic_of_baked(
+        &self,
+        form: &Value,
+        track: &[Value],
+        rec: &mut Record,
+    ) -> Result<Option<Played>, Value> {
         let piece = match self.logic_piece(form, track) {
             Ok(Some(p)) => Rc::new(p),
             Ok(None) => return Ok(None),
