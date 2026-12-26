@@ -807,7 +807,7 @@ impl Hub<'_> {
         cut.status = painted.status.clone().filter(|_| status);
         let caption = self.renderer.caption.take();
         let drawn = if under && deep_canvas_scene3d::scene::has_3d(doc) {
-            self.rgba3d(doc, t, &cut, Some(size), Class::Export)
+            self.rgba3d(doc, (t, false), &cut, Some(size), Class::Export)
                 .map(|(rgba, _)| rgba)
         } else {
             let sides = crate::film::program_of(sched, session)

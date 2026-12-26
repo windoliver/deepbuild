@@ -165,11 +165,16 @@ pub enum Count {
     Mean,
 }
 
-/// The relative luminance, in linear light, of an sRGB pixel (WCAG's, through the core's sRGB
+/// The relative luminance, in linear light, of each sRGB pixel (WCAG's, through the core's sRGB
 /// decode).
-pub fn luminance(r: u8, g: u8, b: u8) -> f32 {
-    let c = |v: u8| crate::color::srgb_decode(f64::from(v) / 255.0);
-    (0.2126 * c(r) + 0.7152 * c(g) + 0.0722 * c(b)) as f32
+pub fn luminances(rgba: &[u8]) -> Vec<f32> {
+    let decoded: [f64; 256] =
+        std::array::from_fn(|byte| crate::color::srgb_decode(byte as f64 / 255.0));
+    let light = |&[r, g, b, _]: &[u8; 4]| {
+        let [r, g, b] = [r, g, b].map(|byte| decoded[usize::from(byte)]);
+        (0.2126 * r + 0.7152 * g + 0.0722 * b) as f32
+    };
+    rgba.as_chunks::<4>().0.iter().map(light).collect()
 }
 
 /// The shares of the view whose samples brighten and darken from `a` to `b` by more than the

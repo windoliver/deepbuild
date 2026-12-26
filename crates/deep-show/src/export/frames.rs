@@ -95,7 +95,7 @@ impl Hub<'_> {
                 // it, so no reading or status binding that changed since tells it apart.
                 self.media.readings_until = drawn_at.filter(|_| across);
                 let mut painted = self
-                    .export_evaluated(&mut sched, &mut session, doc, t)
+                    .export_evaluated(&mut sched, &mut session, doc, (t, false))
                     .map_err(unfit)?;
                 // #231: a frame that shows what the frame before it showed, through the same
                 // view and before that frame's `valid_until`, is that frame again.
@@ -104,7 +104,7 @@ impl Hub<'_> {
                 let mut again = holds(&shown);
                 if !again && self.media.readings_until.take().is_some() {
                     painted = self
-                        .export_evaluated(&mut sched, &mut session, doc, t)
+                        .export_evaluated(&mut sched, &mut session, doc, (t, false))
                         .map_err(unfit)?;
                     shown = self.frame_shown(&sched, &session, doc, t, &painted, opaque);
                     again = holds(&shown);

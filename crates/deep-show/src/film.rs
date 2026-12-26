@@ -29,6 +29,12 @@ pub(crate) fn program_of(sched: &Scheduler<'_>, session: &DocSession) -> Option<
 
 pub(crate) use deep_play::drawing::plan_of;
 
+pub(crate) fn scene_time(program: Option<&Program>, t: i64, reduced: bool) -> i64 {
+    let transport = program.map(|p| p.motion.transport);
+    let held = transport.filter(|shown| reduced && shown.holds);
+    held.map_or(t, |shown| shown.start)
+}
+
 /// One side a frame draws: its camera and the look it is finished in.
 pub(crate) struct Side {
     pub pose: Pose,

@@ -6,15 +6,18 @@ use std::cell::Cell;
 use std::sync::Arc;
 
 use deep_canvas::document::frame_rate_of;
+use deep_canvas::film_audit::luminances;
 use deep_canvas::grammar::FLICKS_PER_SECOND;
 use deep_canvas::schedule::{Scheduler, Session as DocSession};
 use deep_canvas_marks::boil::Boil;
+use deep_canvas_motion::program::Program;
 use deep_canvas_motion::shutter;
 use deep_canvas_scene3d::samples::{self, Blur};
 use serde_json::Value;
 
 use crate::frames::Painted;
 use crate::hub::Hub;
+use crate::over3d::Class;
 use crate::snapshot::Unfit;
 
 /// #466's wrong programs that live in deep-show: a scenario names one in `planted`.
@@ -32,6 +35,13 @@ pub const PLANTED: [&str; 4] = [
 thread_local! {
     /// The planted boil's count of frames drawn since the process began playing.
     static DRAWN: Cell<u32> = const { Cell::new(0) };
+}
+
+pub(crate) struct Reel {
+    pub(crate) form: Arc<Value>,
+    in_3d: bool,
+    rests_at: Option<i64>,
+    px: [u16; 2],
 }
 
 /// A frame's exposure: the look's quantize and its motion blur's shutter and samples.
@@ -170,43 +180,71 @@ impl Hub<'_> {
         painted
     }
 
-    /// The flicker check's `reseed` rule (Flicker check): the frames `sample` of `drawn`, drawn
-    /// again cold after it played, at `px`; the first whose luminance differs from its played
-    /// frame's, or `None`. A boil, paper or fill seeded by time and IDs draws the same.
+    pub(crate) fn reel(&self, form: Value, px: [u16; 2]) -> Result<Reel, Unfit> {
+        let baked = self.baked_or_refused(&self.arranged_anew(form));
+        let mut form = baked.map_err(|issue| Unfit {
+            code: issue.code,
+            path: issue.path,
+        })?;
+        let _ = self.column_view(&mut form, 0);
+        crate::tour::inline(&mut form);
+        let program = form.as_object().and_then(|doc| Program::compile(doc).ok());
+        let transport = program.map(|program| program.motion.transport);
+        Ok(Reel {
+            in_3d: self.draws_3d(&form),
+            rests_at: transport.filter(|t| t.holds).map(|t| t.start),
+            form: Arc::new(form),
+            px,
+        })
+    }
+
+    pub(crate) fn reel_frame(
+        &mut self,
+        reel: &Reel,
+        (sched, session): (&mut Scheduler<'_>, &mut DocSession),
+        (t, reduced): (i64, bool),
+    ) -> Result<Vec<u8>, Unfit> {
+        let t = reel.rests_at.filter(|_| reduced).unwrap_or(t);
+        let painted = self.export_evaluated(sched, session, &reel.form, (t, reduced))?;
+        let refused = session.report.issues.first();
+        if let (None, Some(issue)) = (&painted.drawing, refused) {
+            return Err(Unfit {
+                code: issue.code,
+                path: issue.path.clone(),
+            });
+        }
+        let shown = session.document_held();
+        let shown = shown.as_ref().unwrap_or(&reel.form);
+        if reel.in_3d {
+            let drawn = self.rgba3d(shown, (t, reduced), &painted, Some(reel.px), Class::Live);
+            return drawn.map(|(rgba, _)| rgba);
+        }
+        let program = crate::film::program_of(sched, session);
+        let sides = program.and_then(|p| crate::film::sides(&p, shown, t, reduced));
+        let drawn = self.shown_rgba(&painted, Some(reel.px), sides.as_ref(), shown);
+        drawn.map(|(rgba, ..)| rgba)
+    }
+
+    /// The flicker check's `reseed` rule (Flicker check): the frames `sample` of `reel`, drawn
+    /// again cold after it played; the first whose luminance differs from its played frame's, or
+    /// `None`. A boil, paper or fill seeded by time and IDs draws the same.
     pub(crate) fn reseeded(
         &mut self,
-        drawn: &Value,
+        reel: &Reel,
+        reduced: bool,
         played: &[Vec<f32>],
         times: &[i64],
-        px: [u16; 2],
-        reduced: bool,
-    ) -> Option<usize> {
+    ) -> Result<Option<usize>, Unfit> {
         let n = played.len();
         let sample = [n / 3, n / 2, n.saturating_sub(1)];
-        for &k in sample.iter().filter(|&&k| k < n) {
-            let t = times[k];
-            let session = self.evaluated(drawn, t);
-            let Some(painted) = crate::frames::drawing_of(&self.sched, &session) else {
-                continue;
-            };
-            let painted = self.boiled(drawn, t, reduced, painted);
-            let program = crate::film::program_of(&self.sched, &session);
-            let sides = program
-                .as_deref()
-                .and_then(|p| crate::film::sides(p, drawn, t, reduced));
-            let shown = self.shown_rgba(&painted, Some(px), sides.as_ref(), drawn);
-            let Ok((rgba, ..)) = shown else { continue };
-            let lit: Vec<f32> = rgba
-                .as_chunks::<4>()
-                .0
-                .iter()
-                .map(|c| deep_canvas::film_audit::luminance(c[0], c[1], c[2]))
-                .collect();
-            if lit != played[k] {
-                return Some(k);
+        for k in sample.into_iter().filter(|&k| k < n) {
+            let (mut sched, mut session) = self.loaded_held(&reel.form);
+            let sought = self.reel_frame(reel, (&mut sched, &mut session), (times[k], reduced))?;
+            if luminances(&sought) != played[k] {
+                return Ok(Some(k));
             }
         }
-        None
+        Ok(None)
     }
 
     /// The look's quantize and motion blur, for a 2D film that has either.

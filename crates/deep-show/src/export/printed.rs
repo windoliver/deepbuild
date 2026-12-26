@@ -500,7 +500,7 @@ impl Hub<'_> {
         let cut = cut(painted, &|k| keep.is_some_and(|most| k < most));
         let caption = self.renderer.caption.take();
         let drawn = if keep.is_none() {
-            self.rgba3d(doc, t, &cut, Some(px), Class::Export)
+            self.rgba3d(doc, (t, false), &cut, Some(px), Class::Export)
                 .map(|(rgba, _)| rgba)
         } else {
             let sides = crate::film::program_of(shot.sched, shot.session)
@@ -652,7 +652,7 @@ impl Hub<'_> {
         (page, sheet, format): (&str, &Sheet, &str),
     ) -> Result<Printed, Value> {
         let painted = self
-            .export_evaluated(sched, session, doc, t)
+            .export_evaluated(sched, session, doc, (t, false))
             .map_err(unfit)?;
         let shot = Shot {
             sched,

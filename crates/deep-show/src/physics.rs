@@ -648,12 +648,17 @@ impl Hub<'_> {
     /// them (programs not yet inlined), kept by the form's hash so each played form of a page's
     /// listing bakes once however many times its rest, key and frame ask.
     pub(crate) fn baked_once(&self, form: &Value) -> Option<Value> {
+        self.baked_or_refused(form).ok()
+    }
+
+    pub(crate) fn baked_or_refused(&self, form: &Value) -> Result<Value, Box<Issue>> {
         use deep_canvas::gauge::{Gauge, Kept, Place};
         use std::cell::RefCell;
         static GAUGE: Gauge = Gauge::new("BAKED", Place::Heap, 64, 67_108_864);
         thread_local! {
             // cache: entries 64, bytes 67_108_864
-            static BAKED: RefCell<Kept<String, Option<Value>>> = RefCell::new(Kept::new(&GAUGE));
+            static BAKED: RefCell<Kept<String, Result<Value, Box<Issue>>>> =
+                RefCell::new(Kept::new(&GAUGE));
         }
         let text = form.to_string();
         let key = deep_canvas::canon::sha256_hex(text.as_bytes());
@@ -667,10 +672,7 @@ impl Hub<'_> {
         }
         let mut out = form.clone();
         let track = form["track"].as_array().cloned().unwrap_or_default();
-        let baked = self
-            .inline_occurrences(&mut out, &track)
-            .is_ok()
-            .then_some(out);
+        let baked = self.inline_occurrences(&mut out, &track).map(|()| out);
         let bytes = baked.as_ref().map_or(0, |b| b.to_string().len()) + key.len();
         BAKED.with(|b| {
             let mut b = b.borrow_mut();

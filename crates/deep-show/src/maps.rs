@@ -115,7 +115,10 @@ impl Hub<'_> {
         size: [u16; 2],
     ) -> (Option<Value>, Option<Arc<Program>>) {
         match self.program3d(doc, size) {
-            Some(held) => (posed_with(doc, &held, t, at), Some(held)),
+            Some(held) => {
+                let posed = posed_with(doc, &held, (t, at), self.reduced_motion);
+                (posed, Some(held))
+            }
             None => (posed_in(doc, t, at), None),
         }
     }
@@ -149,7 +152,8 @@ impl Hub<'_> {
     ) -> Result<(T, Dressed), Unfit> {
         let evidence = self.scenario.evidence.clone();
         let read = move |sha: &str| crate::evidence::read(&evidence, sha);
-        let dressed = self.look3(doc)?;
+        let mut dressed = self.look3(doc)?;
+        dressed.look.reduced_motion = self.reduced_motion;
         let gpu = self
             .gpu3()
             .ok_or_else(|| unfit("unsupported_platform", ""))?;

@@ -13,13 +13,14 @@ use std::collections::BTreeMap;
 use deep_canvas::craft::{self as measure, Cam, Move};
 use deep_canvas::document::{elements_in, entries_in};
 use deep_canvas_motion::eval::Validity;
-use deep_canvas_motion::program::Planted as MotionPlanted;
-use deep_canvas_motion::shots::{At, Kind, Pose};
+use deep_canvas_motion::program::{Planted as MotionPlanted, Program};
+use deep_canvas_motion::shots::{shown_at, At, Kind, Pose};
 use serde_json::{json, Map, Value};
 
 use super::{audit, time_of, Played};
 use crate::hub::{Claim, Hub};
 use crate::shared::FLICKS;
+use crate::snapshot::Unfit;
 
 mod example;
 mod sound;
@@ -119,7 +120,7 @@ struct Ctx {
     /// The form its frames draw from, as the hub's own session loads it.
     form: Value,
     film: Option<Option<Film>>,
-    played: Option<Option<Played>>,
+    played: Option<Result<Option<Played>, Unfit>>,
     sounds: Option<Result<Vec<sound::Sound>, String>>,
 }
 
@@ -385,58 +386,42 @@ fn look_of(drawn: &Value, shot: &str) -> String {
     id.split('@').next().unwrap_or("").to_string()
 }
 
+fn undrawn(u: &Unfit) -> String {
+    format!(
+        "a frame of the film can't be drawn: {} at {}",
+        u.code, u.path
+    )
+}
+
+fn pose_at(form: &Value, program: &Program, t: i64) -> Option<Pose> {
+    let mut state = program.state();
+    program.evaluate(t, Validity::Full, &mut state);
+    Some(shown_at(form, (t, false), program, &state)?.1)
+}
+
 impl Hub<'_> {
-    /// `drawn`'s analysis frames, as made, under its own look, with the pairs `film`'s cuts and
-    /// transitions leave out; None when a frame can't be drawn.
-    fn analysis(&mut self, drawn: &Value, film: &Film) -> Option<Analysis> {
+    /// `drawn`'s analysis frames, as made, under the hub's look, with the pairs `film`'s cuts and
+    /// transitions leave out.
+    fn analysis(&mut self, drawn: &Value, film: &Film) -> Result<Analysis, Unfit> {
         let (p, q) = crate::time::rate_of(drawn);
         let count = (film.span / film.frame).max(1) as usize;
         let (w, h) = (
             measure::ANALYSIS_WIDTH as usize,
             measure::analysis_height(film.size[0], film.size[1]),
         );
-        let px = [w as u16, h as u16];
-        let kept = self.with_look_of(drawn);
-        let mut session = self.evaluated(drawn, film.start);
-        let view = deep_canvas::schedule::default_view(drawn);
-        let program = crate::film::program_of(&self.sched, &session);
+        let reel = self.reel(drawn.clone(), [w as u16, h as u16])?;
+        let (mut sched, mut session) = self.loaded_held(&reel.form);
         let mut frames = Vec::new();
         let mut times = Vec::new();
-        let mut cams: Vec<Option<[f64; 9]>> = Vec::new();
-        let mut ok = true;
+        let mut cams = Vec::new();
         for j in measure::slots(count, f64::from(p) / f64::from(q)) {
             let t = film.start + j as i64 * film.frame;
-            session.frame(&mut self.sched, t, &view);
-            let Some(painted) = crate::frames::drawing_of(&self.sched, &session) else {
-                ok = false;
-                break;
-            };
-            let sides = program
-                .as_deref()
-                .and_then(|p| crate::film::sides(p, drawn, t, false));
-            let shown = self.shown_rgba(&painted, Some(px), sides.as_ref(), drawn);
-            let Ok((rgba, ..)) = shown else {
-                ok = false;
-                break;
-            };
+            let rgba = self.reel_frame(&reel, (&mut sched, &mut session), (t, false))?;
             frames.push(measure::gray(&rgba));
             times.push(t);
-            cams.push(sides.as_ref().and_then(|s| s.sides.first()).map(|s| {
-                let p = &s.pose;
-                [
-                    p.position[0],
-                    p.position[1],
-                    p.position[2],
-                    p.target[0],
-                    p.target[1],
-                    p.target[2],
-                    p.fov,
-                    p.view_width,
-                    p.roll,
-                ]
-            }));
+            let program = crate::film::program_of(&sched, &session);
+            cams.push(program.and_then(|program| pose_at(&reel.form, &program, t)));
         }
-        self.look_back(kept);
         let cuts: Vec<bool> = times
             .windows(2)
             .map(|p| film.cuts.iter().any(|&(c, _, _)| p[0] < c && c <= p[1]))
@@ -447,7 +432,7 @@ impl Hub<'_> {
             .map(|(p, cut)| *cut || film.joins.iter().any(|&(_, s, e)| s < p[1] && p[0] < e))
             .collect();
         let still = cams.windows(2).map(|c| c[0] == c[1]).collect();
-        ok.then_some(Analysis {
+        Ok(Analysis {
             frames,
             w,
             h,
@@ -654,11 +639,14 @@ impl Hub<'_> {
         }
     }
 
-    fn played_of<'c>(&mut self, ctx: &'c mut Ctx) -> Option<&'c Played> {
-        if ctx.played.is_none() {
-            ctx.played = Some(self.film_played(&ctx.form, false));
+    fn played_of<'c>(&mut self, ctx: &'c mut Ctx) -> Result<&'c Played, String> {
+        let form = &ctx.form;
+        let played = (ctx.played).get_or_insert_with(|| self.film_played(form, false));
+        match played {
+            Ok(Some(played)) => Ok(played),
+            Ok(None) => Err("the film can't be played".into()),
+            Err(u) => Err(undrawn(u)),
         }
-        ctx.played.as_ref().and_then(Option::as_ref)
     }
 
     /// ends and text_led: a shot is text-led when, in at least half its frames, a text with at
@@ -678,8 +666,9 @@ impl Hub<'_> {
         }) else {
             return Found::default();
         };
-        let Some(played) = self.played_of(ctx) else {
-            return Found::blocked(name, "the film can't be played");
+        let played = match self.played_of(ctx) {
+            Ok(played) => played,
+            Err(why) => return Found::blocked(name, &why),
         };
         // Each shot: whether it is text-led, and the first frame its text shows.
         let led: Vec<Option<i64>> = shots
@@ -849,8 +838,9 @@ impl Hub<'_> {
                 .or(spans.first())
                 .map_or(String::new(), |(id, _)| id.clone())
         };
-        let Some(played) = self.played_of(ctx) else {
-            return Found::blocked(name, "the film can't be played");
+        let played = match self.played_of(ctx) {
+            Ok(played) => played,
+            Err(why) => return Found::blocked(name, &why),
         };
         let mut out = Found::default();
         let mut flagged: Vec<String> = Vec::new();
@@ -943,9 +933,11 @@ impl Hub<'_> {
         let Some(film) = ctx.film.take().flatten() else {
             return Found::default();
         };
+        let kept = self.with_look_of(&drawn);
         let analysis = self.analysis(&drawn, &film);
+        self.look_back(kept);
         let mut out = Found::default();
-        if let Some(a) = analysis {
+        if let Ok(a) = &analysis {
             let band = if film.size[0] >= film.size[1] {
                 0.15
             } else {
@@ -1024,10 +1016,9 @@ impl Hub<'_> {
             }
             out.measure =
                 json!({"share": share, "fast": m.fast, "counted": m.counted, "blank_runs": runs});
-        } else {
-            out.blocked.push(
-                json!({"code": "craft.motion_share", "why": "a frame of the film can't be drawn"}),
-            );
+        } else if let Err(u) = &analysis {
+            out.blocked
+                .push(json!({"code": "craft.motion_share", "why": undrawn(u)}));
         }
         ctx.film = Some(Some(film));
         out

@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use deep_canvas::document::elements_in;
-use deep_canvas::film_audit::{flashes, luminance, Count, Flicker};
+use deep_canvas::film_audit::{flashes, luminances, Count, Flicker};
 use deep_canvas_marks::look::{self, Look};
 use deep_logic::piece::{check_in, setting_read, History, Piece};
 use deep_logic::shell::run::Screens;
@@ -359,7 +359,7 @@ fn flashes_under_reduced(
     rects.sort_by(|a, b| a.0.cmp(&b.0));
     let size = vec3(doc.get("size"));
     let ground = look.light.get("ground").copied().unwrap_or([255; 3]);
-    let lum = |c: [u8; 3]| luminance(c[0], c[1], c[2]);
+    let rgba = |[r, g, b]: [u8; 3]| [r, g, b, 255];
     let mut reduced = vec![Entry {
         t: 0,
         seq: 0,
@@ -387,7 +387,7 @@ fn flashes_under_reduced(
                     .map(str::to_string)
             })
             .collect();
-        let mut px = vec![lum(ground); GRID[0] * GRID[1]];
+        let mut px = vec![rgba(ground); GRID[0] * GRID[1]];
         for (key, role, b, shown) in &rects {
             let id = key.split('\u{0}').nth(1).unwrap_or("");
             let flipped = flips
@@ -407,12 +407,12 @@ fn flashes_under_reduced(
                     let x = (gx as f64 + 0.5) / GRID[0] as f64 * size[0];
                     let y = (gy as f64 + 0.5) / GRID[1] as f64 * size[1];
                     if x >= b[0] && x < b[0] + b[2] && y >= b[1] && y < b[1] + b[3] {
-                        px[gy * GRID[0] + gx] = lum(c);
+                        px[gy * GRID[0] + gx] = rgba(c);
                     }
                 }
             }
         }
-        frames.push(px);
+        frames.push(luminances(px.as_flattened()));
         picked.push(now);
     }
     let rate = (deep_canvas::grammar::FLICKS_PER_SECOND / step).max(1) as usize;
