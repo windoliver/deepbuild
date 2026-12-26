@@ -1,6 +1,6 @@
 # DeepBuild: parallel proof
 
-> How this repository's own proof tooling shares two machines between many agent sessions without letting one session's load, build or stale copy change another's verdict. It covers what runs on the Mac and what on the Spark, fixed-path build workspaces called bays, the cost cuts inside one proof run, a per-machine throttle table, the split of the unit lane's `alone` block, remote lanes, machine hygiene, how the tooling issues are shaped, and the budget windows that measure every merged commit on a reference Mac. It is the design the proof tooling issues T0–T10 build on.
+> How this repository's own proof tooling shares two machines between many agent sessions without letting one session's load, build or stale copy change another's verdict. It covers what runs on the Mac and what on the Spark, fixed-path build workspaces called bays, the cost cuts inside one proof run, a per-machine throttle table, the split of the unit lane's `alone` block, remote lanes, machine hygiene, how the tooling issues are shaped, the budget windows that measure every merged commit on a reference Mac, and what Proctor, a host this repository doesn't own, may run. It is the design the proof tooling issues T0–T13 build on.
 
 This is the repository's tooling, not the product. The product's own lease for builds in users' repos is #1015, and nothing here imports it. The checks and their verdicts are those of [How we know version 0 works](technical-design.md#how-we-know-version-0-works); this page changes where and when they run, never what they accept. Each step's issue holds its criteria; this page holds the reasons.
 
@@ -351,6 +351,9 @@ Each step lands as its own issue, in this order of dependencies, with one criter
 | T8 | #1121 | T9b | 27 of 27 crates build on the Spark, and its `cargo test` is INCONCLUSIVE (platform), not PASS |
 | T7 | #1122 | T8, T9b, T1, T2 | A PR's merged unit verdict equals a full Mac run on the same tree |
 | T10 | #1116 | TD, T5, T9a, T9b | Three commits merged between windows get three records, each against its own merge base |
+| T11 | #5033 | section 14, #3697 | A step's process attached to a grant counts under that grant in a load sample, within 0.5 of a core, not in `outside` |
+| T12 | #5034 | section 14, windoliver/proctor#12, windoliver/proctor#22, windoliver/proctor#58 | A record signed with a key other than `scripts/proctor-key.pub` reads `BLOCKED lane-remote`, and `~/.deepbuild/lanes/` gains no file |
+| T13 | #5035 | section 14, T11, #5032, windoliver/proctor#33, windoliver/proctor#49, windoliver/proctor#58 | With Proctor stopped, the command runs under the grant, and a line and a `proctor-fallback` log entry say so |
 
 T9 is one design step split in two issues to stay under 400 lines: T9a names the timed tests and routes them through the throttle, and T9b holds the skip rules and the evidence record.
 
@@ -416,3 +419,71 @@ What each machine holds at once, with the throttle and the bays in place:
 | timed | 1, exclusive of everything; budgets count only in a budget window on a reference Mac | 1, exclusive of everything; its timings are readings |
 
 A session waiting for a grant keeps thinking and editing; only its next build, test or proof waits. When the Mac's single bay pair is held, a second Mac session's proof waits for it or runs on the Spark by remote lane. The limits are the starting values T5 sets, and each test number is a ceiling (#2924): the first test grant always starts, and each one past it only while the memory available, less 24 GiB for each test grant still settling (under 5 minutes old), still leaves 24 GiB for one more capped run, without the load (section 6, #3694). That is the Spark, whose runs are units capped at 24 GiB. The Mac reads the memory available from `kern.memorystatus_level`, and budgets 8 GiB a run in place of the 24 (#2980). An `affected.mjs` run's test grant is its admission, decided by the same rules and only while the disk holds room for its shards above the floor; once admitted, its jobs take turns with every other admitted run's on the pool of job tokens, a token to the run whose jobs have had the least time so far, and never more of their jobs or compiles run at once than the pool (#3221, section 6). A plain test request is admitted the same way and takes a turn as a run of one job (#3694). The trust this gives up: none in what a test proves, since a job still runs alone in its shard; a run's time depends on the runs beside it, as it already did through the load; and an admitted run holds its shards' disk while it waits its turn. The build number is a ceiling too (#3549): a build asked for under no grant is admitted as a run is, the first always and each one past it only while fewer than the ceiling are held and the memory available, less a run's for each build still settling, leaves a run's memory for one more, without the load. An admitted build then takes a turn on the same pool, a run of one job, and its compiles draw on the pool. The trust that gives up: none in what a build produces, since each cargo builds in its own checkout's `target/`; a build's time depends on the builds and runs beside it; and several builds hold memory at once, which the memory rule admits them by. A change to any of these is a change to `throttle.mjs` and needs a signed approval tag.
+
+## 14. An outside host: Proctor
+
+Proctor (windoliver/proctor) is a scheduler and a separate judge for agent builds and checks, and this repository is its first caller. It is a host this repository uses and doesn't own, so "Not proposed: a scheduler or cluster of DeepBuild's own" stands ([Scale later](technical-design.md#scale)). This section says what Proctor may run, how it shares a machine with the throttle, and how its records count. Each path opens when its issue in section 12 lands. How a Proctor result counts at the product's gate is a separate decision, [ADR 0103](adr/0103-a-result-an-outside-judge-signed-counts-only-by-policy.md).
+
+**It runs three things only:**
+
+| Path | What runs | The trust it gives up | With no Proctor |
+|---|---|---|---|
+| 1. A lane (#5034) | A remote lane whose far end runs in a Proctor step (section 8). The near end chooses it per run with `--host proctor`, a name kept for this use and never an ssh host | Another program composes the tree and returns the record. The far end still verifies the tree, and the record counts only under the pinned key (below) | `BLOCKED lane-remote`, and the lane doesn't run here in its place |
+| 2. A session's build (#5035) | A build sent through `scripts/lease`, while the machine's switch is on | Another program runs the command and places its outputs in the checkout, where a later lane may find them, as it finds what a session's own build left. The command's result is never a verdict | `scripts/lease` runs the command under the throttle, as today, and says so in a line and in the throttle's log. It never falls back silently |
+| 3. A measured run (no issue yet) | One started inside a Proctor window. It waits for owner decision 3 (section 14a) and gets its own issue then. #5033 gives it the mechanism: a request from an attached step passes through on a held timed grant | Proctor chooses when the run starts, and the timed grant covers a process outside its holder's tree. The run still reads the cores left idle over it (#4609) | `BLOCKED` with no figure, as when the throttle's table can't be used |
+
+It never runs the budget window, which agents never run (section 12a), or the main watch (section 12b).
+
+**Sharing a machine with the throttle:**
+
+- **A step runs as the machine's owner.** On a machine with a throttle table, a Proctor step for this repository runs as that machine's owner. Its own requests therefore ask the machine's table, as section 6 requires: the table is found from the password database, never `HOME`.
+- **A step for `scripts/lease` runs under the script's grant.** The script attaches the step's root process to the grant it took, by PID and start (#5033), so the step counts there.
+- **The rest is outside load.** Proctor's own runs that no caller asked for through the table read as `outside`.
+
+**Built on the OS, with nothing added.** On one machine nothing is copied, and nothing goes through a network stack:
+
+- **Reaching Proctor.** Over a Unix domain socket in the owner's home, never TCP.
+- **Sending the tree.** Each file of the exact tree goes to the step as an APFS clone (`clonefile(2)`; a reflink on Linux). The ignored files, such as `target/` and `node_modules/`, are never sent.
+- **Git objects.** The step's `.git` borrows the checkout's objects through `alternates`, as a bay's does (section 4).
+- **Outputs.** Returned outputs come back as clones too.
+- **Another machine.** Bytes are sent only to another machine.
+- **Signatures.** Checked with `node:crypto`'s Ed25519. The DSSE envelope is plain JSON.
+- **No new dependency.** No package, service or daemon of DeepBuild's own is added.
+
+Proctor's added cost is a reading in each issue: the time from submit to the command's start, and the bytes written to set up a step.
+
+**The pinned key.** The public key that Proctor's signatures must verify against lives in the repository, as `scripts/proctor-key.pub`. #5034 adds it and puts it on the guard's list, so changing it needs a signed approval tag. It never lives in a file under the home folder, which any agent running as this user can write.
+
+**The switch.** `~/.deepbuild/proctor.json` holds two keys:
+
+| Key | Holds |
+|---|---|
+| `socket` | The path of Proctor's Unix socket on the machine |
+| `lease` | `true` or `false`, the switch for path 2 |
+
+The file is the owner's, set by hand as sccache's config is (section 4), and agents never edit it. The near end reads it at each run, so a study's arms can alternate by day or by issue (windoliver/proctor#83). With no file, the switch is off and path 1 reads as with no Proctor. No verdict rests on the file: a `socket` that names another program reaches one that can't sign for the pinned key.
+
+**How its records count.** Proctor returns a lane's record with a signed statement over the record's SHA-256, the lane and the tree. Once the signature verifies against the pinned key, the record counts as a remote lane's and merges by section 8's rules, within owner decision 1 (section 14a). A record whose signature doesn't verify, or no record at all, is `BLOCKED lane-remote`.
+
+**The trust it gives up,** beyond each path's own above:
+
+- **The tree.** Another program composes it. The far end verifies the shipped commit, merge base and tree, as section 8's does.
+- **The signing key.** The record's signing key is Proctor's, pinned in the repository under the guard. A signature says Proctor returned this record. It doesn't say the step was out of reach of the owner's other processes, agents among them; a lane run in a session's worktree isn't either.
+- **The step's home.** A step on this machine runs with a `HOME` of its own, so the far end's own record stays inside the step and never reaches the machine's `~/.deepbuild/lanes/` unsigned. The throttle still finds the machine's table through the password database (section 6).
+
+**Not here, and why:**
+
+- **Proctor's per-test selection in place of the merge train's one `affected.mjs` run** (section 6a), with a selected-out test reported as "not reached". It waits for windoliver/proctor#87 to show 0 misses against full runs, then gets its own issue.
+- **The product's `deep lease` and the hub's HeavyQueue** sending work to Proctor, as a `host@1` host. That is product work for R6, not this repository's tooling.
+- **Proctor's resource use in `run.finished@4`.** Only the hub writes records. Until an issue says how, the lease script's entry in the throttle's log carries Proctor's times.
+
+### 14a. Owner decisions
+
+Four questions are the owner's. None was answered as of 2026-12-17. Until one is, the stricter reading beside it holds and the work named last waits for it. An answer is recorded here with its date.
+
+| Question | Until it is answered | What waits for it |
+|---|---|---|
+| 1. Is a Proctor run on the reference Mac a Mac record for the lint verdict and for section 8's platform merge, or a reading? | A reading: it gives no lint verdict and is never the Mac's record in a merge | Path 1 on a reference Mac, as a verdict. `mergeRecords` reads any `darwin` record as a Mac's, so #5034 lands with the answer, or with `lanes.mjs` leaving such a record out. A record from another platform doesn't wait |
+| 2. May a lane reuse a Proctor result keyed by the files a step read rather than by the whole tree (windoliver/proctor#43, windoliver/proctor#105)? If so, which lanes? | No: a result counts only for the exact tree, as every kept result here does (section 7b) | Reuse across trees on path 1, for every lane. A lane run on its own tree doesn't wait |
+| 3. perf judges by 20 rounds that alternate change and merge base. Does that rule stay inside a Proctor window, or may Proctor's paired rounds, A/A floor and sequential stop decide (windoliver/proctor#27, windoliver/proctor#28)? | perf keeps its 20 rounds, under the throttle's timed grant and outside Proctor | Path 3, all of it |
+| 4. Who may change the switch in `proctor.json` while a measured study runs? It decides arms, not verdicts | Only the owner, by hand, as at any other time | A study in which a script or an agent alternates path 2's arms. Path 2 itself doesn't wait |
