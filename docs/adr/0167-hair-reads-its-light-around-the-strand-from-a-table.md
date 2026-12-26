@@ -1,0 +1,11 @@
+# 0167: hair reads its light around the strand from a table
+
+Status: accepted (follows #482 and #477). The design states the fiber lobe under Subsurface and hair (`docs/technical-design.md`); the decisions below are the ones written nowhere else.
+
+- **The sum across a strand's width is done once a material, not once a lamp and pixel.** `crates/deep-scene3d-render/src/hair_table.wgsl`. How light spreads around a strand depends on the material, on the angle the strand is seen at and on the angle around it between the lamp and the eye. A compute pass sums 256 steps for each pair of angles into a table of 256 by 32, and shading looks two values up. It had summed 64 steps for every lamp and every pixel, which took about 11 ms of a 27 ms frame in #477's envelope.
+- **The table is nearer the published lobe than the sum it replaces.** At the 64 pairs of directions #482 samples, the 64 steps strayed by up to 1.28% and the table by 0.3%. The narrower the spread, the worse the steps did: 15% at an azimuthal roughness of 0.1 and 58% at 0.07, drawn as ribs around the strand.
+- **It shares the array the lamps' patterns are in.** The scene's fragment shader already binds 16 textures and 8 storage buffers, the most a browser has to offer, so a binding of its own would shut the web player out. The array holds half floats, filters, and has room: two hairs a layer, after the patterns. It has as many layers as a frame needs, where it had 16 from the first pattern.
+- **A table is filled again only when its hair or its place changes.** `Tables::fill` compares the frame's hairs with those it holds, so a still material costs nothing and a hair color keyed over time fills one small table a frame.
+- **The share of even light a strand returns is summed at four points.** They are the eight of a Gauss rule, whose halves mirror each other, and stray by 0.04% where 64 even steps strayed by 0.22%.
+- **The spread along the strand uses a fitted Bessel function.** Two polynomials (Abramowitz and Stegun, 9.8.1 and 9.8.2) replace a series of 31 terms run three times a lamp. The material's constant part is worked out on the CPU. Together they stray by less than 0.02%.
+- **Path-traced finals keep their own lobe.** They pick one point across the strand's width a ray (`path_fiber.wgsl`), so they have no sum to replace.

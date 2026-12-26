@@ -3,6 +3,7 @@ const SHADER: &str = concat!(
     include_str!("op_outputs.wgsl"),
     include_str!("pattern.wgsl"),
     include_str!("thin_film.wgsl"),
+    include_str!("hair_fiber.wgsl"),
     include_str!("hair.wgsl"),
     include_str!("sheen.wgsl"),
     include_str!("brush.wgsl"),

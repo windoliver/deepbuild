@@ -56,6 +56,7 @@ pub mod flare;
 mod forward_draw;
 mod glass;
 mod grids;
+mod hair;
 pub mod hdr;
 pub mod held;
 pub mod held_items;
@@ -2025,6 +2026,7 @@ impl Renderer {
             adjusts: Vec::new(),
             lobe_buffer,
             lobe_table: Vec::new(),
+            hairs: Vec::new(),
             glass: None,
             glass_stub,
             subsurface: None,
@@ -3098,6 +3100,11 @@ impl Renderer {
             self.ensure_rows(device, scene);
         }
         self.see_held(scene);
+        let solids = scene.layers.iter().flat_map(|l| &l.solids);
+        self.hairs = hair::laid(
+            solids.chain(self.in_hand.solids()),
+            scene.distributions.len(),
+        );
         // Each solid's rank by ID across the frame: coplanar opaque ties go to the first (#421).
         if !self.planted.ties_by_submission {
             self.ties.rank(&scene.layers, None);
@@ -3565,7 +3572,8 @@ impl Renderer {
             1.0
         };
         let e = lobe_entry(&lobes, m.pattern_seed, scale, op_writes(s, gpu::SHEEN));
-        let k = lobes_at(&self.lobe_table, &e, subsurface_entry(&lobes).as_ref())?;
+        let sub = subsurface_entry(&lobes, &self.hairs);
+        let k = lobes_at(&self.lobe_table, &e, sub.as_ref())?;
         Some((k as u32 + 1) << LOBES_SHIFT)
     }
 
@@ -4346,7 +4354,7 @@ impl Renderer {
         self.prepare_locals(device, scene, &frame, &shadowed.kept, &casters);
         self.casters = casters;
         let dropped = shadowed.dropped;
-        if self.ies.upload(device, &scene.distributions) {
+        if (self.ies).upload(device, &scene.distributions, &self.hairs) {
             self.rebind_lights(device);
         }
         let plan = self.plan_volumes(scene);
@@ -4852,7 +4860,7 @@ impl Renderer {
             k as u32 + 1
         };
         // Its lobes' entry in the frame's lobe table, 0 for none (#428), above the adjust's.
-        let (lobe_table, off) = (&mut self.lobe_table, self.volumes_off);
+        let (lobe_table, hairs, off) = (&mut self.lobe_table, &self.hairs, self.volumes_off);
         let mut lobes_of = |s: &Solid| -> u32 {
             let off = off || through.is_some() && spreads(s);
             let lobes = s.material.as_ref().map(|m| drawn_lobes(s, &m.lobes, off));
@@ -4869,7 +4877,7 @@ impl Renderer {
                 1.0
             };
             let e = lobe_entry(&lobes, m.pattern_seed, scale, op_writes(s, gpu::SHEEN));
-            let sub = subsurface_entry(&lobes);
+            let sub = subsurface_entry(&lobes, hairs);
             let k = match lobes_at(lobe_table, &e, sub.as_ref()) {
                 Some(k) => k,
                 None if lobe_table.len() + usize::from(sub.is_some()) < LOBE_ENTRIES => {
