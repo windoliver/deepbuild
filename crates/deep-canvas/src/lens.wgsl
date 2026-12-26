@@ -22,14 +22,13 @@ fn lens_straight(bent: vec2<f32>, mapping: f32) -> vec2<f32> {
     return bent * (tan(angle) / angle);
 }
 
-fn lens_stretch(straight: vec2<f32>, mapping: f32) -> vec2<f32> {
-    let squared = dot(straight, straight);
-    let bent = lens_bent(straight, mapping);
-    if mapping < 0.5 || squared < 1e-12 {
-        return vec2<f32>(1.0);
+fn lens_stretch(straight: vec2<f32>, mapping: f32) -> f32 {
+    if mapping < 0.5 {
+        return 1.0;
     }
+    let bent = lens_bent(straight, mapping);
     let growth = select(1.0, 1.0 + 0.25 * dot(bent, bent), mapping < 1.5);
-    return vec2<f32>((1.0 + squared) / growth, sqrt(squared / dot(bent, bent)));
+    return (1.0 + dot(straight, straight)) / growth;
 }
 
 fn lens_onto(px: vec2<f32>, size: vec2<f32>, focal: f32, mapping: f32) -> vec2<f32> {

@@ -14,6 +14,8 @@ struct LensMap {
 @group(0) @binding(3) var wide_ids: texture_2d<u32>;
 @group(0) @binding(4) var wide_depth: texture_depth_2d;
 
+const TAP_LEAN: f32 = 0.35;
+
 struct Mapped {
     @location(0) color: vec4<f32>,
     @location(1) id: u32,
@@ -38,24 +40,19 @@ fn nearest(at: vec2<f32>) -> vec2<i32> {
     return vec2<i32>(clamp(floor(at), vec2<f32>(0.0), map.wide_size - 1.0));
 }
 
+fn between_texels(at: vec2<f32>) -> vec4<f32> {
+    return textureSampleLevel(wide_linear, between, at / map.wide_size, 0.0);
+}
+
 @fragment
 fn lens_resample_fs(@builtin(position) pos: vec4<f32>) -> Mapped {
     let straight = straight_at(pos.xy);
     let at = wide_at(straight);
-    let stretch = lens_stretch(straight, map.mapping) - 1.0;
-    let slope = length(straight);
-    let out = select(vec2<f32>(1.0, 0.0), straight / max(slope, 1e-9), slope > 1e-6);
-    let around = vec2<f32>(-out.y, out.x);
-    var sum = vec4<f32>(0.0);
-    for (var i = 0; i < 4; i++) {
-        let along = out * (f32(i) - 1.5) / 3.0 * stretch.x;
-        for (var j = 0; j < 2; j++) {
-            let across = around * (f32(j) - 0.5) * stretch.y;
-            sum += textureSampleLevel(wide_linear, between, (at + along + across) / map.wide_size, 0.0);
-        }
-    }
+    let out = straight / max(length(straight), 1e-9);
+    let apart = out * TAP_LEAN * (lens_stretch(straight, map.mapping) - 1.0);
+    let color = 0.5 * (between_texels(at - apart) + between_texels(at + apart));
     let texel = nearest(at);
-    return Mapped(sum / 8.0, textureLoad(wide_ids, texel, 0).r, textureLoad(wide_depth, texel, 0));
+    return Mapped(color, textureLoad(wide_ids, texel, 0).r, textureLoad(wide_depth, texel, 0));
 }
 
 @fragment
