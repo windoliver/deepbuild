@@ -1063,6 +1063,14 @@
       "retired": true
     },
     {
+      "id": "tests/acceptance/5993/ac1-one-hit.test.ts › AC1 #5993.02cafc78 one hit at 10 m/s dents the bonnet by the rule and changes nothing else › AC1 #5993.02cafc78 the vertex at the hit point moves 0.070 m inward within 1 mm, one 0.175 m from it 0.0175 m and one past 0.35 m not at all; the body's shapes, mass and wheel rays read as they do with no dents, through a second crash",
+      "note": "",
+      "reason": "proposed for retirement by #5993's two redrafts of AC1, tests/acceptance/5993-redraft-ac1/ and tests/acceptance/5993-redraft-ac1b/: this first draft asks the mass output for exactly 1,000 kg, and the merge base reads 999.9999389648438 kg for the same car with no dents, since a mass is held as a 32-bit inverse. Both redrafts ask for the same mass before and after a hit, bit for bit, and 1,000 kg to the gram.",
+      "approval": "none in words: the redraft briefs stated the dispute, so the design's swap rule doesn't decide it alone; proposed in the PR for #5993 and approved by its merge (#3850)",
+      "redraft": "tests/acceptance/5993-redraft-ac1/",
+      "retired": true
+    },
+    {
       "id": "tests/acceptance/6000/ac6-framing.test.ts › AC6 #6000.3543067c framing checks through the camera that holds a box › AC6 #6000.3543067c a kept crate wholly behind the box reads an occluded share of 0, and the camera 0.25 m from the wall passes a clearance of 0.2 m with the box reaching past it",
       "note": "",
       "reason": "proposed for retirement by #6000's redraft of AC6, tests/acceptance/6000-redraft-ac6/: this first draft keeps a crate that reaches past the safe frame's margin, so its second scene fails with or without a held box (tests/acceptance/6000-redraft-ac6/README.md). The redraft keeps both crates inside the frame and first checks that its scenes pass with no box held.",

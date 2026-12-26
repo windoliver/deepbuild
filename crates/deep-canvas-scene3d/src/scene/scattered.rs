@@ -1181,6 +1181,7 @@ pub(super) fn asset_scene(
                 sway: None,
                 skin,
                 strands: None,
+                dent: None,
             };
             drawn_as.push((solid.shape, mat_id.clone()));
             let rooted = |b: &crate::strands::Bound| {
