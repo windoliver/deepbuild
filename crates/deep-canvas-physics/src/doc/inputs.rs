@@ -13,7 +13,7 @@ use super::{data, join, Body, BodyKind, Force, Reader, Refusal};
 /// `move {velocity}`, `jump {height}`, `launch {vertical}`, `place {pose}` and `crouch {on}`;
 /// #251 a vehicle body's, `place` too; #2371 `set`, `activate` and `blast`, and a poke's
 /// `address`, `radius` and `falloff`; #5987 `thrust`.
-const KINDS: [(&str, &[(&str, Field)]); 23] = [
+const KINDS: [(&str, &[(&str, Field)]); 24] = [
     (
         "grab",
         &[
@@ -97,6 +97,7 @@ const KINDS: [(&str, &[(&str, Field)]); 23] = [
     ("start", &[]),
     ("board", &[("body", Field::Body)]),
     ("leave", &[]),
+    ("repair", &[]),
 ];
 
 pub const CHARACTER_INPUTS: [&str; 2] = ["board", "leave"];
@@ -604,6 +605,10 @@ impl Reader {
                             ),
                             _ => format!("{kind} turns a vehicle body's engine, and {n} has none"),
                         };
+                        self.refuse("out_of_range", format!("{p}/targets/{i}"), t, what);
+                    }
+                    Some(n) if kind == "repair" && bodies[n].dents.is_none() => {
+                        let what = format!("{id} repairs a body's dents, and {n} has none to take");
                         self.refuse("out_of_range", format!("{p}/targets/{i}"), t, what);
                     }
                     Some(n)
