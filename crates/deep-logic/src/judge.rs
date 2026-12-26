@@ -133,15 +133,6 @@ impl Logic {
                 rules,
                 &mut out,
             )?;
-            life::judge(
-                &piece,
-                piece_v,
-                &entries,
-                self.planted,
-                steps,
-                rules,
-                &mut out,
-            )?;
             let seeded = Seeded {
                 piece: &piece,
                 piece_v,
@@ -149,6 +140,7 @@ impl Logic {
                 planted: self.planted,
                 steps,
             };
+            life::judge(&seeded, rules, &mut out)?;
             story::judge(&seeded, rules, &mut out)?;
             team::judge(&seeded, rules, &mut out)?;
         }

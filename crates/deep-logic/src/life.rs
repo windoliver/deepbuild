@@ -1,14 +1,14 @@
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
-use std::rc::Rc;
 
+use deep_canvas_sandbox::layouts;
+use deep_sandbox_wasmtime::layouts::Judged;
 use serde_json::{json, Map, Value};
 
-use crate::behave::run_seed;
-use crate::piece::{Item, Piece};
-use crate::track::Entry;
-use crate::world::{track_of, Record, World};
-use crate::{bad, Planted};
+use crate::bad;
+use crate::pages::judged;
+use crate::piece::Item;
+use crate::seeded::{Ran, Seeded};
 
 const S_HEAD: usize = 64;
 const S_UNIT: usize = 256;
@@ -72,23 +72,26 @@ fn table(b: &[u8]) -> Result<Table, Value> {
     if u32_at(b, 0) != u32::from_le_bytes(*b"LIFT") || u32_at(b, 4) != 1 {
         return Err(bad("life.table names life.table@1 bytes"));
     }
+    let layout = layouts::named("life.table@1").expect("life.table@1 is first-party");
+    if b.len() as u64 > layout.cap(layouts::Planted::default()) {
+        return Err(bad("life.table passes life.table@1's cap"));
+    }
+    match judged(&layout, b).map_err(|e| bad(&format!("life.table: {e}")))? {
+        Judged::Valid => {}
+        Judged::Bad(o) => {
+            let field = (layout.field)(b, o.max(0) as u64);
+            return Err(bad(&format!(
+                "life.table@1 refuses life.table at offset {o}, {field}"
+            )));
+        }
+        Judged::Trap(t) => return Err(bad(&format!("life.table@1's validator trapped: {t}"))),
+    }
     let (needs, temperaments, offers) = (
         u32_at(b, 40) as usize,
         u32_at(b, 44) as usize,
         u32_at(b, 48) as usize,
     );
-    if !(1..=16).contains(&needs)
-        || !(1..=16).contains(&temperaments)
-        || !(1..=1024).contains(&offers)
-    {
-        return Err(bad(
-            "life.table holds 1 to 16 needs, 1 to 16 temperaments and 1 to 1,024 offers",
-        ));
-    }
     let at = 64 + 24 * needs + 144 * temperaments;
-    if b.len() < at + 80 * offers {
-        return Err(bad("life.table ends before its offers do"));
-    }
     let offers = (0..offers)
         .map(|o| {
             let r = at + 80 * o;
@@ -114,17 +117,14 @@ fn walk_links(g: &[u8]) -> Result<(usize, Walks), Value> {
         return Err(bad("life.graph names nav.graph@1 or @2 bytes"));
     }
     let v2 = u32_at(g, 4) >= 2;
-    let tags = if v2 {
-        4 + 32 * u32_at(g, 72) as usize
-    } else {
-        0
-    };
-    let (n, m) = (u32_at(g, 64) as usize, u32_at(g, 68) as usize);
+    let tags = if v2 { 4 + 32 * u32_at(g, 72) as u64 } else { 0 };
+    let (n, m) = (u32_at(g, 64) as u64, u32_at(g, 68) as u64);
     let links = 72 + tags + n * if v2 { 16 } else { 12 };
     let size = if v2 { 24 } else { 16 };
-    if g.len() < links + size * m {
+    if (g.len() as u64) < links + size * m {
         return Err(bad("life.graph ends before its nodes and links do"));
     }
+    let (n, m, links, size) = (n as usize, m as usize, links as usize, size as usize);
     let mut next = vec![Vec::new(); n];
     for l in 0..m {
         let r = links + size * l;
@@ -204,25 +204,6 @@ pub(crate) fn reach(l: &Life) -> Result<Value, Value> {
     Ok(json!({"verdict": if fails.is_empty() { "PASS" } else { "FAIL" }, "fails": fails}))
 }
 
-struct Runs {
-    runs: u64,
-    seed: u64,
-}
-
-fn runs_of(piece: &Piece, params: &Value, rule: &str) -> Result<Runs, Value> {
-    let runs = params.get("runs").and_then(Value::as_u64).unwrap_or(20);
-    let seed = match params.get("seed") {
-        None => piece.seed as u64,
-        Some(Value::String(s)) => s
-            .parse()
-            .map_err(|_| bad(&format!("{rule}.seed is a u64")))?,
-        Some(v) => v
-            .as_u64()
-            .ok_or_else(|| bad(&format!("{rule}.seed is a u64")))?,
-    };
-    Ok(Runs { runs, seed })
-}
-
 struct Seen {
     valid: bool,
     units: usize,
@@ -260,29 +241,6 @@ fn seen(memory: &[u8], state: usize) -> Seen {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-fn play(
-    piece: &Rc<Piece>,
-    entries: &[Entry],
-    planted: Planted,
-    steps: i64,
-    seed: i64,
-    item: usize,
-    state: usize,
-    each: &mut dyn FnMut(i64, &Seen),
-) -> Result<(), Value> {
-    let mut p = (**piece).clone();
-    p.seed = seed;
-    let mut rec = Record::default();
-    let mut world = World::new(Rc::new(p), track_of(entries), true, planted, &mut rec, None)?;
-    world.run(steps, &mut rec, &mut |world, k| {
-        if k > 0 {
-            each(k - 1, &seen(world.lives[item].memory(), state));
-        }
-    });
-    Ok(())
-}
-
 struct Bound {
     below: f64,
     hours: f64,
@@ -294,18 +252,31 @@ struct Bound {
     fails: Vec<Value>,
 }
 
+fn number(params: &Value, name: &str, or: f64) -> Result<f64, Value> {
+    match params.get(name) {
+        None => Ok(or),
+        Some(v) => (v.as_f64())
+            .filter(|x| x.is_finite())
+            .ok_or_else(|| bad(&format!("life.bound.{name} is a number"))),
+    }
+}
+
 impl Bound {
-    fn new(params: &Value, length: f64) -> Bound {
-        Bound {
-            below: params.get("below").and_then(Value::as_f64).unwrap_or(20.0),
-            hours: params.get("for").and_then(Value::as_f64).unwrap_or(1.0),
+    fn new(params: &Value, length: f64) -> Result<Bound, Value> {
+        let hours = number(params, "for", 1.0)?;
+        if hours < 0.0 {
+            return Err(bad("life.bound.for is 0 or more game hours"));
+        }
+        Ok(Bound {
+            below: number(params, "below", 20.0)?,
+            hours,
             length,
             span: 0,
             steps: 0,
             from: Vec::new(),
             done: Vec::new(),
             fails: Vec::new(),
-        }
+        })
     }
 
     fn start(&mut self) {
@@ -400,6 +371,7 @@ impl Apart {
     fn result(self, runs: u64) -> Value {
         let units = self.temperament.len();
         let mut fails = Vec::new();
+        let mut alone = 0;
         for u in 0..units {
             let own = self.temperament[u];
             let own_d = self.distance(u, own);
@@ -412,24 +384,30 @@ impl Apart {
                 });
             match (own_d, nearest) {
                 (Some(o), Some((d, _))) if o < d => {}
-                (Some(_), None) => {}
+                (Some(_), None) => alone += 1,
                 (_, Some((_, m))) => fails.push(json!({"unit": u, "temperaments": [own, m]})),
                 (None, None) => fails.push(json!({"unit": u, "temperaments": [own, own]})),
             }
         }
-        json!({"verdict": if fails.is_empty() { "PASS" } else { "FAIL" }, "fails": fails,
-            "runs": runs, "units": units, "nearest_own": units - fails.len()})
+        let nearest_own = units - fails.len() - alone;
+        let mut out = json!({"verdict": if fails.is_empty() { "PASS" } else { "FAIL" }, "fails": fails,
+            "runs": runs, "units": units, "nearest_own": nearest_own});
+        if out["fails"] == json!([]) && alone > 0 {
+            out["verdict"] = json!("BLOCKED");
+            out["why"] = json!(format!("life.apart sets each unit beside the other temperaments' units, and {alone} of {units} units had none to be set beside"));
+        }
+        out
     }
 }
 
-#[allow(clippy::too_many_arguments)]
+fn same_runs(a: &Value, b: &Value) -> bool {
+    ["runs", "seed", "bot"].iter().all(|k| a.get(k) == b.get(k))
+}
+
 fn seeded(
-    piece: &Rc<Piece>,
-    entries: &[Entry],
-    planted: Planted,
-    steps: i64,
+    s: &Seeded,
     rules: &Value,
-    item: usize,
+    item: &Item,
     l: &Life,
     state: usize,
     out: &mut Map<String, Value>,
@@ -437,89 +415,68 @@ fn seeded(
     let t = table(&l.table)?;
     let bound = rules.get("life.bound");
     let apart = rules.get("life.apart");
-    let b_runs = bound.map(|p| runs_of(piece, p, "life.bound")).transpose()?;
-    let a_runs = apart.map(|p| runs_of(piece, p, "life.apart")).transpose()?;
-    let shared =
-        matches!((&b_runs, &a_runs), (Some(b), Some(a)) if b.runs == a.runs && b.seed == a.seed);
-    let mut b = bound.map(|p| Bound::new(p, t.length));
+    let mut b = bound.map(|p| Bound::new(p, t.length)).transpose()?;
     let mut a = apart.map(|_| Apart::new(&t));
-    let mut plays: Vec<(Runs, bool, bool)> = Vec::new();
-    if shared {
-        plays.push((b_runs.unwrap(), true, true));
-    } else {
-        if let Some(r) = b_runs {
-            plays.push((r, true, false));
-        }
-        if let Some(r) = a_runs {
-            plays.push((r, false, true));
-        }
-    }
-    let (mut b_count, mut a_count) = (0, 0);
+    let plays: Vec<(&Value, bool, bool)> = match (bound, apart) {
+        (Some(p), Some(q)) if same_runs(p, q) => vec![(p, true, true)],
+        _ => (bound.map(|p| (p, true, false)).into_iter())
+            .chain(apart.map(|q| (q, false, true)))
+            .collect(),
+    };
+    let (mut b_ran, mut a_ran): (Option<Ran>, Option<Ran>) = (None, None);
     let mut read = 0u64;
     let mut unread = false;
-    for (r, to_b, to_a) in plays {
-        if to_b {
-            b_count = r.runs;
-        }
-        if to_a {
-            a_count = r.runs;
-        }
-        for run in 0..r.runs {
+    for (p, to_b, to_a) in plays {
+        let mut last = None;
+        let ran = s.runs(item, p, &mut |run, k, world, at| {
+            let seen = seen(world.lives[at].memory(), state);
+            read += 1;
+            unread |= !seen.valid;
             if let (true, Some(b)) = (to_b, b.as_mut()) {
-                b.start();
+                if last != Some(run) {
+                    b.start();
+                    last = Some(run);
+                }
+                b.see(run as u64, k, &seen);
             }
-            play(
-                piece,
-                entries,
-                planted,
-                steps,
-                run_seed(r.seed, run),
-                item,
-                state,
-                &mut |k, s| {
-                    read += 1;
-                    unread |= !s.valid;
-                    if let (true, Some(b)) = (to_b, b.as_mut()) {
-                        b.see(run, k, s);
-                    }
-                    if let (true, Some(a)) = (to_a, a.as_mut()) {
-                        a.see(s);
-                    }
-                },
-            )?;
+            if let (true, Some(a)) = (to_a, a.as_mut()) {
+                a.see(&seen);
+            }
+        })?;
+        match (to_b, to_a) {
+            (true, true) => {
+                a_ran = Some(Ran {
+                    count: ran.count,
+                    trap: ran.trap.clone(),
+                });
+                b_ran = Some(ran);
+            }
+            (true, false) => b_ran = Some(ran),
+            _ => a_ran = Some(ran),
         }
     }
-    let blocked = |rule: &str, runs: u64| json!({"verdict": "BLOCKED", "fails": [], "runs": runs, "why": format!("{rule} read no life.state@1 with units at life.state after a step of a run: {} steps, {runs} runs", steps.max(0))});
     let unread = unread || read == 0;
-    if let Some(b) = b {
-        let v = if unread || b_count == 0 {
-            blocked("life.bound", b_count)
+    let blocked = |rule: &str, runs: u32| json!({"verdict": "BLOCKED", "fails": [], "runs": runs, "why": format!("{rule} read no life.state@1 with units at life.state after a step of a run: {} steps, {runs} runs", s.steps.max(0))});
+    if let (Some(b), Some(ran)) = (b, b_ran) {
+        let v = if unread {
+            blocked("life.bound", ran.count)
         } else {
-            b.result(b_count)
+            ran.unless_trapped(b.result(ran.count as u64))
         };
         out.insert("life.bound".into(), v);
     }
-    if let Some(a) = a {
-        let v = if unread || a_count == 0 {
-            blocked("life.apart", a_count)
+    if let (Some(a), Some(ran)) = (a, a_ran) {
+        let v = if unread {
+            blocked("life.apart", ran.count)
         } else {
-            a.result(a_count)
+            ran.unless_trapped(a.result(ran.count as u64))
         };
         out.insert("life.apart".into(), v);
     }
     Ok(())
 }
 
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn judge(
-    piece: &Rc<Piece>,
-    piece_v: &Value,
-    entries: &[Entry],
-    planted: Planted,
-    steps: i64,
-    rules: &Value,
-    out: &mut Map<String, Value>,
-) -> Result<(), Value> {
+pub(crate) fn judge(s: &Seeded, rules: &Value, out: &mut Map<String, Value>) -> Result<(), Value> {
     let asked: Vec<&str> = ["life.reach", "life.bound", "life.apart"]
         .into_iter()
         .filter(|r| rules.get(*r).is_some())
@@ -527,8 +484,8 @@ pub(crate) fn judge(
     if asked.is_empty() {
         return Ok(());
     }
-    for (i, item) in piece.items.iter().enumerate() {
-        let Some(l) = declared(piece_v, item)? else {
+    for item in &s.piece.items {
+        let Some(l) = declared(s.piece_v, item)? else {
             continue;
         };
         let mut got = Map::new();
@@ -537,7 +494,7 @@ pub(crate) fn judge(
         }
         if asked.iter().any(|r| *r != "life.reach") {
             match l.state {
-                Some(s) => seeded(piece, entries, planted, steps, rules, i, &l, s, &mut got)?,
+                Some(at) => seeded(s, rules, item, &l, at, &mut got)?,
                 None => {
                     for rule in asked.iter().filter(|r| **r != "life.reach") {
                         got.insert(rule.to_string(), json!({"verdict": "BLOCKED", "fails": [],
@@ -578,11 +535,13 @@ mod tests {
         put(&mut b, 40, &needs.to_le_bytes());
         put(&mut b, 44, &1u32.to_le_bytes());
         put(&mut b, 48, &offers.to_le_bytes());
+        put(&mut b, 64 + 24 * needs as usize + 136, &24f64.to_le_bytes());
         let at = 64 + 24 * needs as usize + 144;
         b.resize(len.unwrap_or(at + 80 * offers as usize), 0);
         for o in 0..offers as usize {
             let r = at + 80 * o;
             if r + 32 <= b.len() {
+                put(&mut b, r + 4, &1u32.to_le_bytes());
                 put(&mut b, r + 8, &1u32.to_le_bytes());
             }
         }
@@ -702,13 +661,13 @@ mod tests {
     #[test]
     fn bound_blocks_runs_shorter_than_its_window() {
         let s = seen(&state_bytes(1, S_HEAD + S_UNIT, 5.0), 0);
-        let mut b = Bound::new(&json!({"below": 20, "for": 1}), 24.0);
+        let mut b = Bound::new(&json!({"below": 20, "for": 1}), 24.0).unwrap();
         b.start();
         for k in 0..10 {
             b.see(0, k, &s);
         }
         assert_eq!(b.result(1)["verdict"], "BLOCKED");
-        let mut b = Bound::new(&json!({"below": 20, "for": 1}), 24.0);
+        let mut b = Bound::new(&json!({"below": 20, "for": 1}), 24.0).unwrap();
         b.start();
         for k in 0..61 {
             b.see(0, k, &s);
