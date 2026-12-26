@@ -14,6 +14,7 @@ fn file_of_two_plates(width: f32) -> Vec<u8> {
     let bytes: Vec<u8> = numbers.flat_map(|v| v.to_le_bytes()).collect();
     let data = deep_canvas::base64::encode(&bytes);
     let plate = |color: usize| json!({"primitives": [{"attributes": {"POSITION": 0, "COLOR_0": 1}, "material": color}]});
+    let part = |color: usize| json!({"attributes": {"POSITION": 0}, "material": color});
     let column = |view: usize| json!({"bufferView": view, "componentType": 5126, "count": 3, "type": "VEC3"});
     let file = json!({
         "asset": {"version": "2.0"},
@@ -22,9 +23,9 @@ fn file_of_two_plates(width: f32) -> Vec<u8> {
         "accessors": [column(0), column(1)],
         "materials": [{"pbrMetallicRoughness": {"baseColorFactor": [1, 1, 1, 1]}},
                       {"pbrMetallicRoughness": {"baseColorFactor": [0.25, 0.25, 0.25, 1]}}],
-        "meshes": [plate(0), plate(1)],
-        "nodes": [{"name": "bright", "mesh": 0}, {"name": "dim", "mesh": 1}],
-        "scenes": [{"nodes": [0, 1]}],
+        "meshes": [plate(0), plate(1), {"primitives": [part(0), part(1)]}],
+        "nodes": [{"name": "bright", "mesh": 0}, {"name": "dim", "mesh": 1}, {"name": "in_two_parts", "mesh": 2}],
+        "scenes": [{"nodes": [0, 1, 2]}],
     });
     file.to_string().into_bytes()
 }
@@ -106,6 +107,24 @@ fn parts_of_stored_files_are_read_on_the_first_frame_and_never_again() {
     assert!(read_first > 0);
     for (scene, read_again) in &later {
         assert_eq!((drawn(scene), *read_again), (first.clone(), 0));
+    }
+}
+
+#[test]
+fn a_node_in_two_parts_is_the_same_two_meshes_on_every_frame() {
+    let (mut doc, files) = five_parts_of_two_files();
+    doc["items"]["wide_bright"]["params"]["node"] = json!("in_two_parts");
+    let frames = three_frames_of(&doc, &files).map(|(scene, _)| {
+        let solids = scene.layers.into_iter().flat_map(|layer| layer.solids);
+        let own = solids.filter(|solid| solid.id == "wide_bright");
+        own.filter_map(|solid| solid.mesh).collect::<Vec<_>>()
+    });
+    for (frame, meshes) in frames.iter().enumerate() {
+        assert_eq!(meshes.len(), 2);
+        for (part, (mesh, first)) in meshes.iter().zip(&frames[0]).enumerate() {
+            let same = Arc::ptr_eq(mesh, first);
+            assert!(same, "part {part} is another copy on frame {frame}");
+        }
     }
 }
 
