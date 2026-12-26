@@ -1,0 +1,18 @@
+{
+  "packages/hub/src/stop-judging.ts": [
+    {
+      "find": [
+        "    const names = releaseSpec(approved).checks;",
+        "    if (!names.length) return [];",
+        "    const merged = lands ? { commit: head } : await mergedWithMain(cwd, head);",
+        "    const checks = checksIn(approved);"
+      ],
+      "wrong": [
+        "    const checks = checksIn(approved);",
+        "    const names = releaseSpec(approved).checks.filter((name) => checks.has(name));",
+        "    if (!names.length) return [];",
+        "    const merged = lands ? { commit: head } : await mergedWithMain(cwd, head);"
+      ]
+    }
+  ]
+}
