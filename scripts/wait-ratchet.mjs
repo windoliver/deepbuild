@@ -5,7 +5,7 @@
 // start`, `process.hrtime`, Rust's `.elapsed()`, `.duration_since(…)` or `Instant::now() - start`), or a name bound to
 // one, inside an assertion's parentheses (`assert…(`, `expect(`, `ok(`). A timer or clock check that only bounds a wait,
 // so all it can do is turn a hang into a failure, is allowed with its reason: a `// deadline: <why>` comment on its line
-// or in the `//` lines just above, one marker for one finding. So is a pause that only paces a bounded poll (the owner's rule, 2026-12-26, #5876): a `sleep(…)` call in the braces of a loop that compares a clock (`Date.now() < end`, `start.elapsed() > limit`), and the `Atomics.wait` that a function declared as `sleep`, or an arrow bound to that name, is made of. Strings and comments are not code.
+// or in the `//` lines just above, one marker for one finding. So is a pause that only paces a bounded poll (the owner's rule, 2026-12-26, #5876): a `sleep(…)` call in a loop whose own header, or an `if` in its own braces, compares a clock (`Date.now() < end`, `start.elapsed() > limit`), with nothing but `if`, `else` and `try` braces between the call and that loop, and the `Atomics.wait` that a function declared as `sleep`, or an arrow or function bound to that name, is made of; a timer called through an imported name is never one. Strings and comments are not code.
 // scripts/wait-ceilings.json, and a package's or crate's own wait-ceilings.json (#3937), list the files with their counts. A count may drop, and its ceiling drops with it in
 // the same change; it never rises above its ceiling, a ceiling never rises above the merge base's with origin/main, and
 // a file the merge base doesn't list starts at zero, so a suite drafted after this landed has none.
@@ -36,12 +36,14 @@ const DEADLINE = /\/\/\s*deadline:\s*\S/;
 const LOOP = /^\s*(?:[\w$]+\s*:\s*)?(?:while|for)\s*(?:await\s*)?\(/;
 const RUST_LOOP = /^\s*(?:'\w+\s*:\s*)?(?:while|for)\s+(?!await\b)[^(\s]|(?:^|[\s=(:])loop\s*$/;
 const DO = /^\s*(?:[\w$]+\s*:\s*)?do\s*$/;
-const NOW = String.raw`(?:(?:Date|performance)\s*\.\s*now\s*\(\s*\)|Instant\s*::\s*now\s*\(\s*\)|\.\s*elapsed\s*\(\s*\))`;
-const BOUNDED = new RegExp(String.raw`${NOW}\s*(?:-\s*[\w$.]+\s*)?[<>]|[<>]=?\s*${NOW}`);
-const PAUSE = /\b(?:function|fn)\s+sleep\s*[(<]/;
-const ARROW = /^\s*(?:export\s+)?(?:const|let|var)\s+sleep\s*(?::[^=]*)?=\s*(?:async\s*)?(?:\([^()]*\)|[\w$]+)\s*(?::[^=]*)?=>\s*(?:void\s+)?$/;
-const BLIND = 'tests/acceptance/';
-const TWIN = /^tests\/acceptance\/(?:[^/]+\/)*twins\//;
+const NOW = String.raw`(?:(?:Date|performance)\s*\.\s*now\s*\(\s*\)|Instant\s*::\s*now\s*\(\s*\)|\.\s*elapsed\s*\(\s*\))(?:\s*\.\s*\w+\s*\([^()]*\))*`;
+const COMPARES = String.raw`(?<![=<>-])[<>](?![<>])=?`;
+const BOUNDED = new RegExp(String.raw`${NOW}\s*(?:-\s*[\w$.]+\s*)?\)?\s*${COMPARES}|${COMPARES}\s*\(?\s*[\w$.]*?${NOW}`);
+const CHECKED = new RegExp(String.raw`\bif\b[^{};]*?(?:${BOUNDED.source})`);
+const PLAIN = /^\s*(?:(?:else\s+)?if\b|else\s*$|try\s*$|catch\b|finally\s*$)/;
+const PAUSE = /\b(?:function|fn)\s+sleep\s*[(<]|\bsleep\s*(?::[^=]*)?=\s*(?:async\s+)?(?:function\b[^{]*|\([^()]*\)\s*(?::[^=]*)?=>\s*)$/;
+const ARROW = /^\s*(?:export\s+)?(?:const|let|var)\s+sleep\s*(?::[^=]*)?=\s*(?:async\s*)?(?:\([^()]*\)|[\w$]+)\s*(?::[^=]*)?=>\s*\(?\s*(?:void\s+)?$/;
+
 // Character tests by code, not by RegExp: the stripper runs them on every character of every test file.
 const isWord = (c) => (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c === '_' || c === '$';
 const isSpace = (c) => c === ' ' || c === '\n' || c === '\t' || c === '\r';
@@ -160,9 +162,9 @@ const uncommented = (text, strip) => {
 const siblings = (path) => listing.filter((other) => other !== path && other.startsWith(ABSENCE.folder) && SCRIPT.test(other) && !TWIN.test(other) && existsSync(join(root, other)));
 
 function pacesABoundedPoll(code) {
-  const loops = [];
-  const pauses = [];
+  const blocks = [];
   const open = [];
+  const closed = [];
   const heads = [[0, 0]];
   let head = 0;
   let nested = 0;
@@ -175,33 +177,56 @@ function pacesABoundedPoll(code) {
     }
     return -1;
   };
+  const without = (spans, from, to) => {
+    let text = '';
+    let at = from;
+    for (const [start, end] of spans) {
+      text += code.slice(at, start + 1);
+      at = end;
+    }
+    return text + code.slice(at, to);
+  };
   for (let i = 0; i < code.length; i++) {
     const c = code[i];
     if (c === '(' || c === '[') nested++;
     else if (c === ')' || c === ']') nested--;
     else if (c === ';' && nested <= 0) starts(i + 1);
     else if (c === '{' && code[i - 1] !== '$') {
-      open.push({ from: head, head: code.slice(head, i), nested });
+      open.push({ from: head, head: code.slice(head, i), at: i, nested, parent: open.at(-1) });
       nested = 0;
       starts(i + 1);
     } else if (c === '}' && open.length) {
       const block = open.pop();
       nested = block.nested;
       if (nested > 0) { head = block.from; heads.push([i + 1, head]); } else starts(i + 1);
-      if (nested > 0) continue;
-      let to = i;
-      if (DO.test(block.head)) {
-        const tail = /^\s*while\s*\(/.exec(code.slice(i + 1));
-        to = tail ? closes(i + tail[0].length) : -1;
+      const inside = closed.findLastIndex(([start]) => start < block.at) + 1;
+      const held = closed.findLastIndex(([start]) => start < block.from) + 1;
+      block.to = i;
+      block.plain = nested <= 0 && PLAIN.test(block.head);
+      block.pause = PAUSE.test(block.head);
+      const does = DO.test(block.head);
+      block.loop = nested <= 0 && (does || RUST_LOOP.test(block.head) || (LOOP.test(block.head) && /\)\s*$/.test(block.head)));
+      if (block.loop) {
+        const tail = does && /^\s*while\s*\(/.exec(code.slice(i + 1, i + 200));
+        const end = tail ? closes(i + tail[0].length) : -1;
+        const header = without(closed.slice(held, inside), block.from, block.at) + (end < 0 ? '' : code.slice(i + 1, end + 1));
+        block.bounded = BOUNDED.test(header) || CHECKED.test(without(closed.slice(inside), block.at, i));
       }
-      const loop = DO.test(block.head) || RUST_LOOP.test(block.head) || (LOOP.test(block.head) && /\)\s*$/.test(block.head));
-      if (loop && to >= 0 && BOUNDED.test(code.slice(block.from, to + 1))) loops.push([block.from + block.head.length, i]);
-      if (PAUSE.test(block.head)) pauses.push([block.from, i]);
+      closed.length = inside;
+      closed.push([block.at, i]);
+      blocks.push(block);
     }
   }
-  const within = (spans, at) => spans.some(([from, to]) => from <= at && at <= to);
+  blocks.sort((a, b) => a.at - b.at);
+  const around = (at) => {
+    let block = blocks.findLast((b) => b.at <= at);
+    while (block && block.to < at) block = block.parent;
+    return block;
+  };
   const defines = (at) => ARROW.test(code.slice(heads.findLast(([from]) => from <= at)[1], at));
-  return (at, atomics) => (atomics ? within(pauses, at) || defines(at) : within(loops, at));
+  const pauses = (block) => Boolean(block) && (block.pause || pauses(block.parent));
+  const paces = (block) => Boolean(block) && (block.loop ? block.bounded : block.plain && paces(block.parent));
+  return (at, atomics) => (atomics ? pauses(around(at)) || defines(at) : paces(around(at)));
 }
 
 /** Each finding in one file's text: its 1-based line, column and what it is. */
