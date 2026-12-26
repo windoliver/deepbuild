@@ -1,0 +1,76 @@
+{
+  "name": "contests",
+  "item": {
+    "kind": "logic@1",
+    "params": {
+      "program": "2dac40b8f8055123e1b607d1d87cb28f0200fad9b01b61ddaa5c9331e38e14b3",
+      "writes": {
+        "targets": {
+          "type": "f64",
+          "count": 44
+        },
+        "total": {
+          "type": "f64"
+        },
+        "presser": {
+          "type": "i32"
+        },
+        "marks": {
+          "type": "i32",
+          "count": 22
+        },
+        "best": {
+          "type": "i32"
+        },
+        "shot": {
+          "type": "i32"
+        },
+        "open": {
+          "type": "i32",
+          "count": 22
+        },
+        "holder": {
+          "type": "i32",
+          "count": 1
+        },
+        "call": {
+          "type": "i32",
+          "count": 1
+        },
+        "to": {
+          "type": "i32",
+          "count": 1
+        },
+        "score": {
+          "type": "i32",
+          "count": 2
+        },
+        "moved": {
+          "type": "i32"
+        }
+      },
+      "assets": [
+        "04a167bab48edba91a8aa27058cb63184b2b89c3e6f291d3db8eec80788b6715",
+        "f0d841737a454e9c8b769b15775a4734341eb0c80c25924b51ab1e815e006401"
+      ],
+      "step_rate": 10,
+      "budget": {
+        "fuel": 10000000,
+        "memory": 16
+      }
+    }
+  },
+  "track": [],
+  "steps": 19,
+  "expect": {
+    "arrays": {
+      "18": {
+        "moved": [
+          0
+        ]
+      }
+    },
+    "tolerance": "exact"
+  },
+  "answer": "Two units half a metre either side of the ball reach it together 18 times, and the same steps are played again one step later: each contest is drawn from the run's seed and its own number, so every one is won by the same unit. A draw from the step's number moves some."
+}

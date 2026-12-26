@@ -52,6 +52,16 @@ impl Renderer {
         std::mem::swap(&mut self.log.warming, &mut view.log.warming);
     }
 
+    pub(super) fn forget_undrawn_shadow_maps(&mut self) {
+        self.cascaded.keys = [None; 4];
+        self.locals.forget();
+        self.shadow.drawn = None;
+        let mirrored = self.mirrorer.iter_mut().map(|m| &mut m.view);
+        for view in mirrored.chain(self.views.values_mut()) {
+            view.forget_undrawn_shadow_maps();
+        }
+    }
+
     /// Each view drawn beside this one in its last frame, by name (`mirror`, `inset <id>`, and
     /// `inset <id> mirror` for an inset's own mirror), with its own counts this frame and its own
     /// pipeline log: what it made itself, never what it drew from this view's.

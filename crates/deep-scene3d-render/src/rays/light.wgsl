@@ -2,6 +2,7 @@ struct Traced {
     counts: vec4<u32>,
     params: vec4<f32>,
     planted: vec4<u32>,
+    screen: vec4<u32>,
 };
 
 struct LightOut {
@@ -187,6 +188,8 @@ fn visible_normal(ve: vec3<f32>, a: f32, u: vec2<f32>) -> vec3<f32> {
     return normalize(vec3<f32>(a * nh.x, a * nh.y, max(nh.z, 1e-6)));
 }
 
+const UNANSWERED: f32 = 0.25;
+
 fn reflected_light(origin: vec3<f32>, n: vec3<f32>, v: vec3<f32>, rough: f32, arrived: Arrived, foot: f32) -> vec4<f32> {
     let count = traced.counts.x;
     let tbn = basis(n);
@@ -205,9 +208,15 @@ fn reflected_light(origin: vec3<f32>, n: vec3<f32>, v: vec3<f32>, rough: f32, ar
         taken += 1u;
     }
     if taken == 0u {
-        return vec4<f32>(0.0);
+        return vec4<f32>(0.0, 0.0, 0.0, UNANSWERED);
     }
     return vec4<f32>(sum / f32(taken), 1.0);
+}
+
+fn cosine_dir(u: vec2<f32>) -> vec3<f32> {
+    let sin_t = sqrt(u.y);
+    let phi = 6.2831853 * u.x;
+    return vec3<f32>(sin_t * cos(phi), sin_t * sin(phi), sqrt(1.0 - u.y));
 }
 
 fn gathered_light(origin: vec3<f32>, n: vec3<f32>, v: vec3<f32>, arrived: Arrived, foot: f32) -> vec4<f32> {
@@ -217,39 +226,57 @@ fn gathered_light(origin: vec3<f32>, n: vec3<f32>, v: vec3<f32>, arrived: Arrive
     var sum = vec3<f32>(0.0);
     for (var i = 0u; i < count; i++) {
         let u = ray_pattern(hit_h, (rays.counts.x + traced.counts.w) * count + i, 13u);
-        let cos_t = sqrt(1.0 - u.y);
-        let sin_t = sqrt(u.y);
-        let phi = 6.2831853 * u.x;
-        let dir = tbn * vec3<f32>(sin_t * cos(phi), sin_t * sin(phi), cos_t);
+        let dir = tbn * cosine_dir(u);
         sum += radiance(origin, dir, second, bounced(arrived, origin, -v, dir, false, foot, 1.0));
     }
     return vec4<f32>(sum / f32(max(count, 1u)), 1.0);
 }
 
+struct Place {
+    seen: bool,
+    d: f32,
+    p: vec3<f32>,
+    n: vec3<f32>,
+    rough: f32,
+    to_eye: vec3<f32>,
+    origin: vec3<f32>,
+};
+
+fn place_at(px: vec2<i32>) -> Place {
+    let d = textureLoad(depth_t, px, 0);
+    let texel = textureLoad(normal_t, px, 0);
+    var n = normalize(texel.xyz);
+    let p = drawn_at(px, d, n);
+    let to_eye = select(normalize(rays.eye.xyz), normalize(rays.eye.xyz - p), rays.eye.w > 0.5);
+    n = select(n, -n, dot(n, to_eye) < 0.0);
+    let lift = 1e-4 + 2e-4 * length(rays.eye.xyz - p) * rays.eye.w;
+    return Place(d > 0.0, d, p, n, texel.w, to_eye, p + n * lift);
+}
+
 @fragment
 fn ray_light_fs(@builtin(position) pos: vec4<f32>) -> LightOut {
     let px = vec2<i32>(pos.xy);
-    let d = textureLoad(depth_t, px, 0);
+    let at = place_at(px);
     var out = LightOut(vec4<f32>(0.0), vec4<f32>(0.0));
-    if d <= 0.0 {
+    if !at.seen {
         return out;
     }
-    let p = world_at(px, d);
-    let to_eye = select(normalize(rays.eye.xyz), normalize(rays.eye.xyz - p), rays.eye.w > 0.5);
-    let texel = textureLoad(normal_t, px, 0);
-    var n = normalize(texel.xyz);
-    n = select(n, -n, dot(n, to_eye) < 0.0);
-    let lift = 1e-4 + 2e-4 * length(rays.eye.xyz - p) * rays.eye.w;
-    let origin = p + n * lift;
     hit_h = hilbert(vec2<u32>(px));
     hit_starts(pos.xy);
-    let arrived = at_pixel(to_eye);
-    let foot = footprint(arrived, length(rays.eye.xyz - p));
-    if (traced.counts.z & TRACES_REFLECTIONS) != 0u && texel.w <= traced.params.x {
-        out.reflect = reflected_light(origin, n, to_eye, texel.w, arrived, foot);
+    let arrived = at_pixel(at.to_eye);
+    let foot = footprint(arrived, length(rays.eye.xyz - at.p));
+    if (traced.counts.z & TRACES_REFLECTIONS) != 0u && at.rough <= traced.params.x {
+        out.reflect = reflected_light(at.origin, at.n, at.to_eye, at.rough, arrived, foot);
     }
     if (traced.counts.z & TRACES_GI) != 0u {
-        out.indirect = vec4<f32>(gathered_light(origin, n, to_eye, arrived, foot).rgb, 1.0 + d);
+        var light = vec4<f32>(0.0);
+        if traced.screen.x != 0u {
+            light = probed_light(px, at);
+        }
+        if light.w < 0.5 {
+            light = gathered_light(at.origin, at.n, at.to_eye, arrived, foot);
+        }
+        out.indirect = vec4<f32>(light.rgb, 1.0 + at.d);
     }
     return out;
 }
@@ -259,8 +286,8 @@ struct Probing {
 };
 
 @group(2) @binding(22) var<uniform> probing: Probing;
-@group(2) @binding(23) var probe_out: texture_storage_2d<rgba32float, write>;
-@group(2) @binding(24) var probe_parts: texture_2d<f32>;
+@group(2) @binding(25) var probe_out: texture_storage_2d<rgba32float, write>;
+@group(2) @binding(26) var probe_parts: texture_2d<f32>;
 
 const PROBE_THREADS: u32 = 65536u;
 const PART_RAYS: u32 = 8u;

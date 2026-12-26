@@ -388,7 +388,8 @@ fn a_view_whose_labels_fill_more_glyph_pages_draws_them_as_a_new_view_does() {
             let beside = json!({ "title": title });
             seen_with(&mut labels, LARGE, "off", "shadows", VIEW_WIDTH, beside)
         };
-        let (short, long) = (written("A"), written("ABCDEFGHIJKLMNOPQRSTUVWXYZ"));
+        let every_letter: String = ('0'..='Z').chain('a'..='z').chain('À'..='ÿ').collect();
+        let (short, long) = (written("A"), written(&every_letter));
         assert!(
             long.pages.len() > short.pages.len().max(2),
             "the longer title's glyphs fill {} pages after {}",
@@ -440,4 +441,48 @@ fn a_thinned_groom_covers_its_scalp_evenly_where_a_file_deals_its_strands_out_pa
             widest / apart
         );
     }
+}
+
+#[test]
+fn a_view_below_full_size_draws_water_and_a_mirror_as_a_check_does() {
+    with_rays(|device| {
+        let pane = |material: Value| {
+            json!({
+                "sheen": {"kind": "material@1", "params": material},
+                "pane": {"kind": "plate@1", "params": {"grid": [16, 16], "size": [12, 12]}, "material": "sheen",
+                    "at": {"pos": [0, 0, 1], "rot": [90, 0, 0]}},
+                "post": {"kind": "mark.box@1", "params": {"size": [3, 5, 1]}, "material": "matte",
+                    "at": {"pos": [0, 0, 2], "rot": [0, 0, 28]}},
+                "glow": {"kind": "material@1", "params": {"base_color": [0.9, 0.7, 0.3, 1], "unlit": true}},
+                "board_behind_the_eye": {"kind": "mark.box@1", "params": {"size": [9, 9, 1]}, "material": "glow",
+                    "at": {"pos": [0, 0, 8]}},
+            })
+        };
+        let water = json!({"base_color": [0.1, 0.3, 0.4, 1], "roughness": 0.05, "water": {}});
+        let mirror = json!({"base_color": [0, 0, 0, 1], "roughness": 0,
+            "mirror": {"strength": 1, "blur": 0, "plane": "pane"}});
+        let seen = |beside| floor_seen(SIZE, "off", "shadows", VIEW_WIDTH, beside);
+        let plain = seen(pane(json!({"base_color": [0, 0, 0, 1], "roughness": 0})));
+        let below = |recorded, scene: &Scene| {
+            let mut renderer = of_a_view_below_full_size(device);
+            renderer.recorded = recorded;
+            drawn_by(device, &mut renderer, scene)
+        };
+        for (what, material) in [("water", water), ("mirror", mirror)] {
+            let scene = seen(pane(material));
+            assert!(
+                scene.water.is_some() || scene.mirror.is_some(),
+                "the scene holds the {what}"
+            );
+            let live = below(PassSet::DRAWN, &scene);
+            assert!(
+                channels_apart(&live, &below(PassSet::DRAWN, &plain)) * 10 > live.len(),
+                "the {what} shows"
+            );
+            assert!(
+                live == below(PassSet::ALL, &scene),
+                "a view below full size draws the {what} differently from a check"
+            );
+        }
+    });
 }

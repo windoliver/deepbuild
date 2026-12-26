@@ -21,6 +21,21 @@ pub struct Contact {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ScreenProbes {
+    pub tile_px: u32,
+    pub rays_per_probe: u32,
+}
+
+impl Default for ScreenProbes {
+    fn default() -> ScreenProbes {
+        ScreenProbes {
+            tile_px: 16,
+            rays_per_probe: 16,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Rays {
     pub auto: bool,
     pub shadows: bool,
@@ -29,6 +44,7 @@ pub struct Rays {
     pub gi: bool,
     pub max_roughness: f64,
     pub ao_length: f64,
+    pub screen_probes: Option<ScreenProbes>,
     pub bounces: u8,
     pub history: bool,
     pub per_sample: [u8; 4],
@@ -45,7 +61,8 @@ impl Default for Rays {
             gi: true,
             max_roughness: 0.6,
             ao_length: 1.0,
-            bounces: 1,
+            screen_probes: Some(ScreenProbes::default()),
+            bounces: 2,
             history: false,
             per_sample: [1; 4],
             class_allows: true,

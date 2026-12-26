@@ -1416,6 +1416,7 @@ struct Families {
     image_group: wgpu::BindGroupLayout,
     forward_z: bool,
     samples: u32,
+    first_sample: bool,
     linear: wgpu::TextureFormat,
     line: Option<wgpu::RenderPipeline>,
     point: Option<wgpu::RenderPipeline>,
@@ -1556,7 +1557,7 @@ impl Renderer {
         };
         let frame_layout = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("scene3d frame"),
-            entries: &[uniform(0, wgpu::ShaderStages::VERTEX_FRAGMENT)],
+            entries: &[uniform(0, wgpu::ShaderStages::VERTEX_FRAGMENT)].map(rays::seen_by_compute),
         });
         let mask_layout = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("scene3d label"),
@@ -1736,7 +1737,8 @@ impl Renderer {
                     count: None,
                 },
                 uniform(24, wgpu::ShaderStages::FRAGMENT),
-            ],
+            ]
+            .map(rays::seen_by_compute),
         });
         let oit = oit::Oit::new(d);
         let glass_stub = texture2d(
@@ -2070,6 +2072,7 @@ impl Renderer {
                 image_group,
                 forward_z: planted.forward_z,
                 samples,
+                first_sample,
                 linear,
                 line: None,
                 point: None,
@@ -2210,8 +2213,9 @@ impl Renderer {
         p
     }
 
-    fn ensure_targets(&mut self, device: &Device, size: [u32; 2]) {
+    fn ensure_targets(&mut self, device: &Device, size: [u32; 2], samples_read: bool) {
         let in_tile = self.drawn_below()
+            && !samples_read
             && self.in_hand.is_empty()
             && self.accumulate.is_none()
             && self.color_resolve.is_some();
@@ -3017,6 +3021,8 @@ impl Renderer {
     /// relative to that origin; `None` where it draws as it stands. The planted renderer uploads
     /// every position as the world has it.
     pub(crate) fn placed(&mut self, scene: &Scene) -> Option<Scene> {
+        let dented = deep_canvas_scene3d::dent::drawn(scene);
+        let scene = dented.as_ref().unwrap_or(scene);
         let moved = if self.planted.absolute_positions {
             None
         } else {
@@ -3024,7 +3030,7 @@ impl Renderer {
         };
         self.origin = moved.as_ref().map_or([0.0; 3], |_| origin::of(scene));
         let casting = self.casting_held(moved.as_ref().unwrap_or(scene));
-        casting.or(moved)
+        casting.or(moved).or(dented)
     }
 
     /// [`Renderer::prepare`] for a scene already placed about its origin; `held` when it is a
@@ -3092,6 +3098,10 @@ impl Renderer {
             self.ensure_rows(device, scene);
         }
         self.see_held(scene);
+        // Each solid's rank by ID across the frame: coplanar opaque ties go to the first (#421).
+        if !self.planted.ties_by_submission {
+            self.ties.rank(&scene.layers, None);
+        }
         self.prepare_frame(device, scene, look);
         let from = device.device.counts().read();
         self.prepare_views(device, scene, look);
@@ -3191,11 +3201,6 @@ impl Renderer {
         }
         let resolve = ("scene3d.resolve", PassSet::PER_PIXEL);
         self.spent(device, resolve, wants_per_pixel, from);
-        // Each solid's rank by ID across the frame: coplanar opaque ties go to the first (#421),
-        // ranked from where the solids stand this frame, so seeking equals playing (#149, #450).
-        if !self.planted.ties_by_submission {
-            self.ties.rank(&scene.layers, None);
-        }
         self.flip = !self.flip;
         self.adjusts.clear();
         self.lobe_table.clear();
@@ -3288,10 +3293,9 @@ impl Renderer {
         {
             Some(m) => {
                 let (planted, internal) = (self.planted, self.internal());
-                let mut mirrorer = self
-                    .mirrorer
-                    .take()
-                    .unwrap_or_else(|| Box::new(mirror::Mirrorer::new(device, planted)));
+                let mut mirrorer = self.mirrorer.take().unwrap_or_else(|| {
+                    Box::new(mirror::Mirrorer::new(device, planted, &self.families))
+                });
                 // A water's own mirror lays its picture in the water's pass, not over its parts.
                 let overlay = scene
                     .water
@@ -3414,6 +3418,9 @@ impl Renderer {
         let dof = (dof::DOF_PASS, PassSet::DOF);
         self.spent(device, dof, scene.dof.is_some(), from);
         self.prepare_rays(device, scene);
+        if self.log.warming {
+            self.forget_undrawn_shadow_maps();
+        }
         self.log_new();
     }
 
@@ -4087,7 +4094,7 @@ impl Renderer {
         // them, and the upscale returns the frame to `scene.size` (#386).
         self.size = scene.size;
         let internal = self.internal();
-        self.ensure_targets(device, internal);
+        self.ensure_targets(device, internal, held::reads_samples(scene, self.recorded));
         let reads = lobe_table::reads_sheen;
         let mut solids = scene.layers.iter().flat_map(|l| &l.solids);
         if !self.sheen_written && (solids.any(reads) || self.in_hand.solids().any(reads)) {
@@ -4338,13 +4345,6 @@ impl Renderer {
         }
         self.prepare_locals(device, scene, &frame, &shadowed.kept, &casters);
         self.casters = casters;
-        // A warm-up's prepare (#432) records no pass, so its maps stay undrawn: keyed as drawn,
-        // the frame after it would sample empty maps (#2186). The next frame draws them.
-        if self.log.warming {
-            self.cascaded.keys = [None; 4];
-            self.locals.forget();
-            self.shadow.drawn = None;
-        }
         let dropped = shadowed.dropped;
         if self.ies.upload(device, &scene.distributions) {
             self.rebind_lights(device);
@@ -6271,13 +6271,13 @@ impl Renderer {
         // #465: the mirror's view and its picture over the mirror's parts, before the effects.
         let mirrored = (rastered && self.mirroring && self.targets.is_some())
             .then(|| self.mirrorer.take())
-            .flatten();
-        if let (Some(mut m), Some(t)) = (mirrored, self.targets.as_ref()) {
-            let (linear, ids) = (t.linear_view.clone(), t.ids_view.clone());
+            .flatten()
+            .zip(self.targets.as_ref().map(|t| t.drawn.clone()));
+        if let Some((mut m, drawn)) = mirrored {
             let reflection = self.reflection.as_ref().map(|r| r.1.clone());
             let (keep, profiler) = (self.planted.keeps_mirror, self.profiler.clone());
             self.lend(&mut m.view);
-            jobs.extend(m.jobs(device, slot, &linear, &ids, reflection, &profiler, keep));
+            jobs.extend(m.jobs(device, slot, &drawn, reflection, &profiler, keep));
             self.lend(&mut m.view);
             self.mirrorer = Some(m);
         }
@@ -6289,9 +6289,6 @@ impl Renderer {
         ) {
             let (drawn, clear, rect) = (t.drawn.clone(), self.clear_depth(), w.rect());
             let targets = water::Targets {
-                linear: (t.linear.clone(), t.linear_view.clone()),
-                ids_ms: t.drawn.ids_ms.clone(),
-                depth_ms: t.drawn.depth_ms.clone(),
                 reflection: self.reflection.as_ref().map(|r| r.1.clone()),
                 foam: self.foam.as_ref().map(|f| f.1.clone()),
                 normal: self.normal.as_ref().map(|n| n.1.clone()),

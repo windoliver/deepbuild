@@ -3,7 +3,7 @@ use deep_gpu::counted::CountedView as _;
 
 pub const PASS: &str = "scene3d.probe_trace";
 pub(crate) const PROBING_AT: u32 = 22;
-pub(crate) const OUT_AT: u32 = 23;
+pub(crate) const OUT_AT: u32 = 25;
 // wide-target: the pass is copied back over the grids' texture and passes their visibility distances through, up to
 // bake.rs's OPEN, 1e4 m, where a half float steps by 8 m
 pub(crate) const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Float;
@@ -37,6 +37,25 @@ pub(crate) fn uniform(d: &deep_gpu::counted::Wgpu, p: &Probing) -> wgpu::Buffer 
 }
 
 const PART_ROWS: u32 = 96;
+
+pub(crate) fn own_entries() -> [wgpu::BindGroupLayoutEntry; 2] {
+    let read = wgpu::BindingType::Texture {
+        sample_type: wgpu::TextureSampleType::Float { filterable: false },
+        view_dimension: wgpu::TextureViewDimension::D2,
+        multisampled: false,
+    };
+    let written = wgpu::BindingType::StorageTexture {
+        access: wgpu::StorageTextureAccess::WriteOnly,
+        format: FORMAT,
+        view_dimension: wgpu::TextureViewDimension::D2,
+    };
+    [(OUT_AT, written), (OUT_AT + 1, read)].map(|(binding, ty)| wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility: wgpu::ShaderStages::FRAGMENT,
+        ty,
+        count: None,
+    })
+}
 
 #[derive(Clone)]
 pub(crate) struct Scratch {

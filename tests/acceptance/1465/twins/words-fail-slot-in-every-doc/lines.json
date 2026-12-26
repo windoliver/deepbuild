@@ -1,0 +1,12 @@
+{
+  "scripts/word-list.mjs": [
+    {
+      "find": [
+        "  const never = words.filter((word) => word.in.includes(audience));"
+      ],
+      "wrong": [
+        "  const never = words;"
+      ]
+    }
+  ]
+}

@@ -102,10 +102,15 @@ pub fn of(scene: &Scene) -> Held {
     of_planted(scene, &Planted::default())
 }
 
+pub(crate) fn reads_samples(scene: &Scene, recorded: PassSet) -> bool {
+    scene.water.is_some() && recorded.has(PassSet::WATER)
+        || scene.mirror.is_some() && recorded.has(PassSet::MIRROR)
+}
+
 pub fn live(scene: &Scene, recorded: PassSet, scale: f64, rays: bool) -> Held {
     let mut held = held(scene, &Planted::default(), recorded);
     let below = scale < 1.0 && !recorded.has(PassSet::READ_BACK);
-    if below && scene.held.is_empty() {
+    if below && scene.held.is_empty() && !reads_samples(scene, recorded) {
         held.per_px -= (u64::from(MSAA) * texel(LINEAR)) as f64;
     }
     let solids = || scene.layers.iter().flat_map(|l| &l.solids);

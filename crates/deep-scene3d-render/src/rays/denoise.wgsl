@@ -67,8 +67,8 @@ fn filter_fs(@builtin(position) pos: vec4<f32>) -> Pair {
         }
     }
     var out = own;
-    if own.reflect.w > 0.5 && wr > 0.0 {
-        out.reflect = vec4<f32>(r / wr, own.reflect.w);
+    if own.reflect.w > 0.0 && wr > 0.0 {
+        out.reflect = vec4<f32>(r / wr, 1.0);
     }
     if own.indirect.w > 0.5 && wg > 0.0 {
         out.indirect = vec4<f32>(g / wg, own.indirect.w);

@@ -477,6 +477,7 @@ pub fn solid(
         row: 0,
         skin: None,
         sway: None,
+        dent: None,
         strands: Some(Arc::new(Strands {
             item: id.to_string(),
             asked,

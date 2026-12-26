@@ -12,6 +12,7 @@ use deep_canvas_scene3d::scene::Scene;
 use deep_effects_render::frame::{self as fx, Effects};
 use deep_gpu::device::Backend;
 use deep_gpu::encode::Pool;
+use deep_gpu::failed::{PlantedBuffer, Status};
 use deep_gpu::stamps::resolve_after_passes;
 use deep_gpu::surface::Path;
 use deep_gpu::view::{Config, Ui, View};
@@ -24,86 +25,13 @@ use serde_json::{json, Value};
 use crate::worker::{Scene3Session, Worker, SLOTS, WORKERS};
 use crate::{effects, refused, App, Planted};
 
-const RESPONSE_SHADOW_ONE: &str = deep_scene3d_render::rays::PLANTED[25];
-pub(crate) const PLANTED: [&str; 70] = [
-    "shafts_ignore_shadow",
-    "shafts_offset_from_frames_drawn",
-    "probe_key_influence_only",
-    "probe_key_omits_lights",
-    "probe_capture_ignores_far",
-    "probe_parallax_none",
-    crate::particles::light_fn::BY_MAX,
-    "cull_ignores_offset_max",
-    "ids_without_offset",
-    "texture_per_frame",
-    "sampler_per_frame",
-    "view_per_frame",
-    "mask_cutoff_fixed",
-    "mask_spread_by_level",
-    "mask_hash_by_pixel",
-    deep_scene3d_render::skins::PLANTED[0],
-    deep_scene3d_render::skins::PLANTED[1],
-    deep_scene3d_render::skins::PLANTED[2],
-    deep_scene3d_render::skins::strands::PLANTED[0],
-    deep_scene3d_render::skins::strands::PLANTED[1],
-    crate::view3d::budget_notices::FALLBACK_EVERY_FRAME[0],
-    deep_scene3d_render::skins::strands::PLANTED[2],
-    deep_scene3d_render::sss::PLANTED,
-    crate::view3d::budget_notices::FALLBACK_EVERY_FRAME[1],
-    deep_scene3d_render::skins::strands::PLANTED[3],
-    deep_scene3d_render::skins::strands::PLANTED[4],
-    deep_scene3d_render::rays::PLANTED[0],
-    deep_scene3d_render::rays::PLANTED[1],
-    deep_scene3d_render::rays::PLANTED[2],
-    deep_scene3d_render::rays::PLANTED[3],
-    deep_scene3d_render::rays::PLANTED[4],
-    deep_scene3d_render::rays::PLANTED[5],
-    deep_scene3d_render::rays::PLANTED[6],
-    deep_scene3d_render::rays::PLANTED[7],
-    AUTO_BY_NAME,
-    AUTO_UNNAMED_AS_HARDWARE,
-    SNAPSHOT_KEY_OMITS_LIGHT,
-    deep_scene3d_render::skins::UPLOADS_EVERY_ITEM,
-    deep_scene3d_render::rays::PLANTED[8],
-    deep_scene3d_render::rays::PLANTED[12],
-    deep_scene3d_render::rays::PLANTED[13],
-    deep_scene3d_render::rays::PLANTED[14],
-    deep_scene3d_render::rays::PLANTED[15],
-    deep_scene3d_render::rays::PLANTED[16],
-    deep_scene3d_render::rays::PLANTED[17],
-    deep_scene3d_render::skins::PLANTED[3],
-    deep_scene3d_render::skins::PLANTED[4],
-    deep_scene3d_render::skins::PLANTED[5],
-    deep_scene3d_render::skins::PLANTED[6],
-    deep_scene3d_render::skins::PLANTED[7],
-    deep_scene3d_render::skins::PLANTED[8],
-    deep_scene3d_render::rays::PLANTED[9],
-    deep_scene3d_render::rays::PLANTED[10],
-    deep_scene3d_render::rays::PLANTED[11],
-    deep_scene3d_render::rays::PLANTED[18],
-    deep_scene3d_render::rays::PLANTED[19],
-    deep_scene3d_render::rays::PLANTED[20],
-    deep_scene3d_render::rays::PLANTED[21],
-    deep_scene3d_render::rays::PLANTED[22],
-    deep_scene3d_render::rays::PLANTED[23],
-    deep_scene3d_render::rays::PLANTED[24],
-    RESPONSE_SHADOW_ONE,
-    KEEPS_WINDOW_AT_REST,
-    LEAVES_OUT_DROPS_SHADOW_CASTERS,
-    LEAVES_OUT_REACHES_MIRRORS,
-    Held::NAMED[0].0,
-    Held::NAMED[1].0,
-    Held::NAMED[2].0,
-    Held::NAMED[3].0,
-    Held::NAMED[4].0,
-];
-
-pub(crate) const AUTO_BY_NAME: &str = "auto_by_name";
-pub(crate) const AUTO_UNNAMED_AS_HARDWARE: &str = "auto_unnamed_as_hardware";
-pub(crate) const SNAPSHOT_KEY_OMITS_LIGHT: &str = "snapshot_key_omits_light";
-pub(crate) const KEEPS_WINDOW_AT_REST: &str = "window_reuse_at_rest";
-const LEAVES_OUT_DROPS_SHADOW_CASTERS: &str = "leaves_out_drops_shadow_casters";
-const LEAVES_OUT_REACHES_MIRRORS: &str = "leaves_out_reaches_mirrors";
+mod planted;
+pub(crate) use planted::{
+    AUTO_BY_NAME, AUTO_UNNAMED_AS_HARDWARE, KEEPS_WINDOW_AT_REST, PLANTED, SNAPSHOT_KEY_OMITS_LIGHT,
+};
+use planted::{
+    LEAVES_OUT_DROPS_SHADOW_CASTERS, LEAVES_OUT_REACHES_MIRRORS, RESPONSE_SHADOW_ONE, SAMPLE_FAILS,
+};
 
 pub use deep_scene3d_render::status::lock;
 
@@ -150,6 +78,12 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
             == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[9])),
         final_emission_outside_coat: p
             == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[10])),
+        final_ignores_rotation: p
+            == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[11])),
+        final_reflects_round: p == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[12])),
+        final_refracts_round: [13, 14]
+            .map(|i| Some(Planted::Named(deep_scene3d_render::targets::PLANTED[i])))
+            .contains(&p),
         instanced_skips_velocity: p == Some(Planted::InstancedSkipsVelocity),
         motion: match p {
             Some(Planted::VelocityTargetFourF32) => deep_scene3d_render::motion::Planted::FourF32,
@@ -186,6 +120,7 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
             ),
             tint_by_depth: p == Some(Planted::WaterBelowTintByDepth),
             planar_mirror: p == Some(Planted::WaterPlanarMirror),
+            resolved_bed: p == Some(Planted::Named("water_reads_resolved_bed")),
         },
         flare: deep_scene3d_render::flare::Planted {
             fixed_ghosts: p == Some(Planted::FlareFixedGhosts),
@@ -631,6 +566,20 @@ pub fn history(
                 });
                 r.frame_history.frame = frame;
             });
+            Ok(())
+        })
+        .map_err(|e| refused("no_session", e))
+}
+
+pub(crate) fn moving(app: &mut App, moving: bool) -> Result<(), Value> {
+    app.worker
+        .run(move |state| -> Result<(), String> {
+            let s = state.scene3d.as_mut().ok_or("no session")?;
+            let mut shared = lock(&s.shared);
+            if moving != (shared.renderer.as_ref()).is_some_and(|r| r.rays.moving) {
+                s.last = None;
+                shared.setup(s.view.device(), move |r, _| r.rays.moving = moving);
+            }
             Ok(())
         })
         .map_err(|e| refused("no_session", e))
@@ -1257,6 +1206,7 @@ pub fn draw_on(
     read_moved: bool,
 ) -> Result<Drawn, Value> {
     let noop = on.backend == Backend::Noop;
+    let fails = on.planted == Some(Planted::Named(SAMPLE_FAILS)) && scene.sample == 1;
     let (fx2, profiler2, stage) = (
         opened.fx.clone(),
         opened.profiler.clone(),
@@ -1291,6 +1241,12 @@ pub fn draw_on(
             if delay > 0 {
                 s.view.hold_next();
             }
+            let failure = PlantedBuffer {
+                label: SAMPLE_FAILS.into(),
+                statuses: vec![Status::Error],
+            };
+            let plants = fails.then(|| (n, vec![failure]));
+            s.view.plant_buffers(plants.into_iter().collect());
             let mut waits = 0;
             let mut drawn = loop {
                 if let Some(d) = s.view.render(n)? {
@@ -1317,6 +1273,9 @@ pub fn draw_on(
                     s.view.wait_free(&mut waits)?;
                 };
                 s.view.wait_done(drawn.slot);
+            }
+            if let Some(buffer) = s.view.failure(drawn.slot) {
+                return Err(buffer.describe());
             }
             // #485: the light responses that returned a negative or non-finite value; #1634: the
             // clusters that dropped a fill light.

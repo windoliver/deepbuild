@@ -799,7 +799,7 @@ pub(super) fn edge_line(
     look: &Look3,
     seconds: f64,
     outlines: Outlines<'_>,
-    assets: Option<Assets<'_>>,
+    assets: Option<Stored<'_>>,
     memo: &crate::memo::Memo,
 ) -> Result<Line, Refused> {
     let path = format!("items/{id}/params");
@@ -840,7 +840,7 @@ pub(super) fn edge_line(
         // A glTF asset's mesh, read as its solid is (#1640).
         (Some("mesh.asset@1"), Some(read)) => {
             let params = item.get("params").unwrap_or(&Value::Null);
-            asset_mesh(read, target, params, item)?.0
+            Arc::unwrap_or_clone(asset_mesh(read, target, params, item)?.0)
         }
         _ => mesh_of(doc, target, item, seconds, outlines)?,
     };

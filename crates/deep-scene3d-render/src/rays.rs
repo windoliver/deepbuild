@@ -14,7 +14,11 @@ use crate::{op, pipeline, target, texture2d, Renderer};
 pub(crate) mod denoise;
 pub(crate) mod light;
 mod marks;
+mod planted;
 pub(crate) mod probes;
+pub(crate) mod screen;
+
+pub use planted::{Planted, PLANTED};
 
 pub const PASS: &str = "scene3d.rays";
 pub const BUILD_PASS: &str = "scene3d.rays_build";
@@ -32,34 +36,6 @@ pub fn shadows_format(scene: &Scene) -> wgpu::TextureFormat {
 }
 // wide-target: each lane packs one light's glass color, ten bits a channel, and a half float holds one channel of it
 pub const TINTS: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Uint;
-pub const PLANTED: [&str; 26] = [
-    "candidate_ignores_discard",
-    "candidate_applied_twice",
-    "keeps_zero_scale_instance",
-    "refit_rest_pose",
-    "refit_skins_itself",
-    "shadow_rays_to_centre",
-    "ao_rays_unbounded",
-    "seed_from_frames_drawn",
-    "ao_rays_without_offset",
-    "uniform_light_pick",
-    "reuse_previous_frame_samples",
-    "unstable_split_order",
-    "hit_shader_drops_film",
-    "reflection_fresnel_untinted",
-    "reflections_past_max_roughness",
-    "probe_trace_key_omits_lights",
-    "render_back_runs_edge_filter",
-    "render_back_reads_indirect_history",
-    "candidate_commits_colored",
-    "candidate_keeps_first_colored",
-    "rays_past_shadow_filter",
-    "shadow_rays_without_mask",
-    "rays_skip_shadow_map",
-    "traces_while_still",
-    "ray_rebuild_untimed",
-    "ray_response_shadow_one",
-];
 const SHADER: &str = concat!(include_str!("rays.wgsl"), include_str!("tree_node.wgsl"));
 const CASTS: u32 = 1;
 const SEEN: u32 = 0x80;
@@ -83,67 +59,6 @@ const MULTIPLY: wgpu::BlendState = wgpu::BlendState {
     alpha: wgpu::BlendComponent::REPLACE,
 };
 const FLOATS: u64 = crate::mesh::FLOATS as u64;
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Planted {
-    pub ignores_discard: bool,
-    pub applies_twice: bool,
-    pub keeps_singular: bool,
-    pub rest_pose: bool,
-    pub refit_skins: bool,
-    pub to_centre: bool,
-    pub unbounded_ao: bool,
-    pub seed_from_frames: bool,
-    pub ao_from_surface: bool,
-    pub uniform_pick: bool,
-    pub previous_frame: bool,
-    pub unstable_tree: bool,
-    pub drops_film: bool,
-    pub untinted: bool,
-    pub past_max_roughness: bool,
-    pub key_omits_lights: bool,
-    pub filters_render_back: bool,
-    pub history_in_render_back: bool,
-    pub colored_opaque: bool,
-    pub first_colored: bool,
-    pub past_shadow_filter: bool,
-    pub ignores_mask: bool,
-    pub skips_maps: bool,
-    pub traces_still: bool,
-    pub untimed_build: bool,
-}
-
-impl Planted {
-    pub fn named(name: &str) -> Planted {
-        Planted {
-            ignores_discard: name == PLANTED[0],
-            applies_twice: name == PLANTED[1],
-            keeps_singular: name == PLANTED[2],
-            rest_pose: name == PLANTED[3],
-            refit_skins: name == PLANTED[4],
-            to_centre: name == PLANTED[5],
-            unbounded_ao: name == PLANTED[6],
-            seed_from_frames: name == PLANTED[7],
-            ao_from_surface: name == PLANTED[8],
-            uniform_pick: name == PLANTED[9],
-            previous_frame: name == PLANTED[10],
-            unstable_tree: name == PLANTED[11],
-            drops_film: name == PLANTED[12],
-            untinted: name == PLANTED[13],
-            past_max_roughness: name == PLANTED[14],
-            key_omits_lights: name == PLANTED[15],
-            filters_render_back: name == PLANTED[16],
-            history_in_render_back: name == PLANTED[17],
-            colored_opaque: name == PLANTED[18],
-            first_colored: name == PLANTED[19],
-            past_shadow_filter: name == PLANTED[20],
-            ignores_mask: name == PLANTED[21],
-            skips_maps: name == PLANTED[22],
-            traces_still: name == PLANTED[23],
-            untimed_build: name == PLANTED[24],
-        }
-    }
-}
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Kept {
@@ -190,6 +105,7 @@ deep_gpu::paired! { rays_uniform: "rays.wgsl", Rays;
 struct Uniform {
     inv: [[f32; 4]; 4],
     eye: [f32; 4],
+    forward: [f32; 4],
     size: [f32; 4],
     counts: [u32; 4],
     planted: [u32; 4],
@@ -247,6 +163,7 @@ static FRAMES_DRAWN: AtomicU32 = AtomicU32::new(0);
 
 pub struct Rays {
     pub on: bool,
+    pub moving: bool,
     pub receipt: Receipt,
     candidates: HashMap<u64, Candidate>,
     discarding: Vec<u64>,
@@ -285,6 +202,7 @@ impl Default for Rays {
     fn default() -> Rays {
         Rays {
             on: false,
+            moving: false,
             receipt: Receipt::default(),
             candidates: HashMap::new(),
             discarding: Vec::new(),
@@ -330,6 +248,13 @@ pub fn input_usage(device: &Device) -> wgpu::BufferUsages {
         wgpu::BufferUsages::BLAS_INPUT | wgpu::BufferUsages::COPY_SRC
     } else {
         wgpu::BufferUsages::empty()
+    }
+}
+
+pub(crate) fn seen_by_compute(e: wgpu::BindGroupLayoutEntry) -> wgpu::BindGroupLayoutEntry {
+    wgpu::BindGroupLayoutEntry {
+        visibility: e.visibility | wgpu::ShaderStages::COMPUTE,
+        ..e
     }
 }
 
@@ -1092,12 +1017,17 @@ impl Renderer {
         } else {
             0
         };
+        let px = cam.scale * f64::from(size[1]) / f64::from(scene.size[1]);
         let mut u = Uniform {
             inv: {
                 let inv = crate::ao::invert(clip);
                 std::array::from_fn(|c| std::array::from_fn(|k| inv[c * 4 + k] as f32))
             },
             eye,
+            forward: v4(
+                cam.forward,
+                f64::from(self.ties.deepest()) / (64.0 * px.max(1.0)),
+            ),
             size: [
                 size[0] as f32,
                 size[1] as f32,

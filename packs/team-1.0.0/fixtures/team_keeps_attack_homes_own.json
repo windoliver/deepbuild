@@ -1,0 +1,111 @@
+{
+  "name": "team_keeps_attack_homes_own",
+  "item": {
+    "kind": "logic@1",
+    "params": {
+      "program": "3fd3809a1c7b071d7d75cc0195471373279b9b62cd8970ad15febcebfc4a17ef",
+      "writes": {
+        "targets": {
+          "type": "f64",
+          "count": 44
+        },
+        "total": {
+          "type": "f64"
+        },
+        "presser": {
+          "type": "i32"
+        },
+        "marks": {
+          "type": "i32",
+          "count": 22
+        },
+        "best": {
+          "type": "i32"
+        },
+        "shot": {
+          "type": "i32"
+        },
+        "open": {
+          "type": "i32",
+          "count": 22
+        },
+        "holder": {
+          "type": "i32",
+          "count": 1
+        },
+        "call": {
+          "type": "i32",
+          "count": 1
+        },
+        "to": {
+          "type": "i32",
+          "count": 1
+        },
+        "score": {
+          "type": "i32",
+          "count": 2
+        },
+        "moved": {
+          "type": "i32"
+        }
+      },
+      "assets": [
+        "04a167bab48edba91a8aa27058cb63184b2b89c3e6f291d3db8eec80788b6715",
+        "8bcf42a29b29bbe7ef7b8f503698616be95744c412c39b9dadfd9d133e701537"
+      ],
+      "step_rate": 10,
+      "budget": {
+        "fuel": 10000000,
+        "memory": 16
+      },
+      "links": [
+        {
+          "name": "team_keeps_attack_homes@1.0.0",
+          "asset": "f68faf7e87ee3e055691f540d5a92a0316d6d17fbf13267a99de7e4deddf541a"
+        }
+      ]
+    }
+  },
+  "track": [],
+  "steps": 3,
+  "expect": {
+    "arrays": {
+      "0": {
+        "holder": [
+          0
+        ],
+        "call": [
+          0
+        ],
+        "to": [
+          1
+        ]
+      },
+      "1": {
+        "holder": [
+          -1
+        ],
+        "call": [
+          0
+        ]
+      },
+      "2": {
+        "holder": [
+          -1
+        ],
+        "call": [
+          2
+        ],
+        "to": [
+          2
+        ],
+        "score": [
+          0,
+          0
+        ]
+      }
+    },
+    "tolerance": "exact"
+  },
+  "answer": "team_keeps_attack_homes by its own name: side 1 restarts at step 0, plays the ball away at step 1, and it leaves the side of the pitch at step 2, a throw-in for side 2."
+}
