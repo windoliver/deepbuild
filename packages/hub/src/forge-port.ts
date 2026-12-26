@@ -1,7 +1,6 @@
 // Forge observation and credentials. Gate and session identities remain separate capabilities.
 import type { Fetch, Graphql } from './issue-source.js';
 import type { Pr } from './pr-links.js';
-import type { Raw } from './ready.js';
 
 export const authEnv = (token: string | undefined): NodeJS.ProcessEnv => ({
   GIT_TERMINAL_PROMPT: '0', ...(token ? { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'http.extraHeader', GIT_CONFIG_VALUE_0: `Authorization: Basic ${Buffer.from(`x-access-token:${token}`).toString('base64')}` } : {}),
@@ -35,7 +34,6 @@ export interface ForgeReads {
   pullFor(repo: string, branch: string): Promise<string | null | undefined>;
   pull(pr: Pr): Promise<{ state: 'open' | 'checks running' | 'merged' | 'released'; closes: number | undefined } | undefined>;
   nextIssue(pr: Pr, issue: number): Promise<{ number: number; url: string } | null>;
-  ready(repo: string): Promise<Raw | undefined>;
 }
 export interface ForgeProvider extends SessionCredentials {
   open(options: ForgeOptions): ForgeObserver;

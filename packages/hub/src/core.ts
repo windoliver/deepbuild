@@ -76,7 +76,7 @@ import type { ForgeObserver } from './forge-port.js';
 
 import { ISSUE_LINK, ISSUE_UNREAD, readIssue, recordedFetch, recordedGraphql } from './issue-source.js';
 import { OpenItems } from './open-items.js';
-import { isStatusQuestion, newestClaim, statusAnswer } from './verdict-chat.js';
+import { isNextQuestion, isStatusQuestion, newestClaim, statusAnswer } from './verdict-chat.js';
 import { apiHost, networkCheck, reachable, slackThreads } from './reach.js';
 import { serverErrorStop } from './server-error.js';
 import { signInCheck } from './sign-in.js';
@@ -2410,7 +2410,7 @@ export class Core {
     // as open too.
     const defaulted = this.options.plant === 'needs-you-counts-defaulted' ? Number(((await this.record.raw(`SELECT COUNT(*) AS n FROM asks WHERE status = 'defaulted'`)) as { n: number }[])[0]?.n ?? 0) : 0;
     const needsYou = (await this.asks.inbox()).filter((a) => a.status === 'shown' || a.status === 'later').length + defaulted;
-    return (await this.control.whatsNext(meta.session, live?.cwd || meta.cwd)) ?? statusAnswer(state, { session: meta.session, agent: live?.agent ?? meta.agent, worktree: live?.cwd || meta.cwd, needsYou, now: this.now(), lastStop: stop?.at ?? null, state: claim ? undefined : live?.state });
+    return (isNextQuestion(prompt) ? await this.control.whatsNext(meta.session, live?.cwd || meta.cwd) : undefined) ?? statusAnswer(state, { session: meta.session, agent: live?.agent ?? meta.agent, worktree: live?.cwd || meta.cwd, needsYou, now: this.now(), lastStop: stop?.at ?? null, state: claim ? undefined : live?.state });
   }
 
   /**

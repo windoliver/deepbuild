@@ -3,7 +3,6 @@
 // with the token given; a forge that doesn't answer within the receipt's budget leaves the state unknown, never a guess.
 import { isRecord as isObj } from '@deepbuild/contracts/json';
 import { closingIssues, partOfIssue, type Pr } from './pr-links.js';
-import type { Raw, Task } from './ready.js';
 
 export { closesIssue, isPrCreate, isPrEdit, parsePrUrl } from './pr-links.js';
 
@@ -24,6 +23,8 @@ function dependsOn(body: string): number[] {
   return m ? [...m[1]!.matchAll(/^\s*[-*]\s*#(\d+)/gm)].map((x) => Number(x[1])) : [];
 }
 interface Issue { number: number; state: string; body: string; url: string }
+export interface Task { number: number; title: string; url: string; milestone: { number: number; title: string; due: number | null } | null; blockers: number[] | { unread: string } }
+export interface Raw { open: Task[]; linked: [number, number][] }
 const issueOf = (i: Obj): Issue => ({ number: Number(i.number), state: String(i.state), body: typeof i.body === 'string' ? i.body : '', url: typeof i.html_url === 'string' ? i.html_url : '' });
 
 export class Forge {
@@ -174,33 +175,42 @@ export class Forge {
     const root = `/repos/${repo}`;
     try {
       const listed = (await this.all(`${root}/issues?state=open&per_page=100`)).filter(isObj).filter((i) => !('pull_request' in i));
-      const open: Task[] = [];
+      const open = new Set(listed.map((x) => Number(x.number)));
+      const states = new Map<number, string>();
+      const stateOf = async (n: number): Promise<string> => {
+        if (open.has(n)) return 'open';
+        if (!states.has(n)) states.set(n, await this.get(`${root}/issues/${n}`).then((got) => (isObj(got) ? String(got.state) : 'unknown'), (e: unknown) => { if (!/answered 404/.test(String(e))) throw e; return 'missing'; }));
+        return states.get(n)!;
+      };
+      const tasks: Task[] = [];
       for (const x of listed) {
         const i = issueOf(x);
         const m = isObj(x.milestone) ? x.milestone : null;
-        const links = await this.all(`${root}/issues/${i.number}/dependencies/blocked_by?per_page=100`).then((l) => l.filter(isObj).map((b) => Number(b.number)), (e: unknown) => {
+        const summary = isObj(x.issue_dependencies_summary) ? x.issue_dependencies_summary.total_blocked_by : undefined;
+        const links = summary === 0 ? [] : await this.all(`${root}/issues/${i.number}/dependencies/blocked_by?per_page=100`).then((l) => l.filter(isObj), (e: unknown) => {
           const status = /answered (\d+)/.exec(String(e))?.[1];
           if (!status) throw e;
-          return { unread: `#${i.number}'s blocked-by links, which the forge answered ${status} for` };
+          return `#${i.number}'s blocked-by links, which the forge answered ${status} for`;
         });
-        open.push({
+        let blockers: Task['blockers'] = typeof links === 'string' ? { unread: links } : links.filter((b) => b.state !== 'closed').map((b) => Number(b.number));
+        for (const d of dependsOn(i.body)) {
+          if (!Array.isArray(blockers)) break;
+          const state = await stateOf(d);
+          if (state === 'missing') blockers = { unread: `#${i.number}'s Depends on #${d}, which the forge answered 404 for` };
+          else if (state !== 'closed' && !blockers.includes(d)) blockers.push(d);
+        }
+        tasks.push({
           number: i.number, title: String(x.title ?? ''), url: i.url,
           milestone: m ? { number: Number(m.number), title: String(m.title ?? ''), due: typeof m.due_on === 'string' ? Date.parse(m.due_on) : null } : null,
-          blockers: Array.isArray(links) ? [...new Set([...links, ...dependsOn(i.body)])].sort((a, b) => a - b) : links,
+          blockers: Array.isArray(blockers) ? blockers.sort((a, b) => a - b) : blockers,
         });
-      }
-      const known = new Set(open.map((t) => t.number));
-      const closed: number[] = [];
-      for (const n of new Set(open.flatMap((t) => (Array.isArray(t.blockers) ? t.blockers.filter((b) => !known.has(b)) : [])))) {
-        const got = await this.get(`${root}/issues/${n}`).catch((e: unknown) => { if (!/answered 404/.test(String(e))) throw e; return undefined; });
-        if (isObj(got) && got.state === 'closed') closed.push(n);
       }
       const linked: [number, number][] = [];
       for (const p of (await this.all(`${root}/pulls?state=open&per_page=100`)).filter(isObj)) {
         const body = typeof p.body === 'string' ? p.body : '';
         for (const n of new Set([...closingIssues(body), ...[partOfIssue(body) ?? []].flat()])) linked.push([n, Number(p.number)]);
       }
-      return { open, closed, linked };
+      return { open: tasks, linked };
     } catch { return undefined; }
   }
   /**

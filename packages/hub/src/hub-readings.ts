@@ -29,6 +29,7 @@ import { parsePrUrl } from './pr-links.js';
 
 import { LogReads } from './log-reads.js';
 import { Ready } from './ready.js';
+import { Forge } from './forge.js';
 import type { Libraries } from './libraries.js';
 import type { HubCanvas } from './hub-canvas.js';
 
@@ -36,6 +37,8 @@ import { copySynced, synced, type Durable } from './vfs.js';
 import { refuse, Refused, refusal, ulid, type CoreOptions } from './wire.js';
 
 import { DAY, ghToken, SECRETS_TTL, type Obj, isObj, misjudged } from "./hub-shared.js";
+
+const READING_MS = 60_000;
 
 interface HubReadingsOptions {
  settings: CoreOptions & { forge: string };
@@ -65,7 +68,7 @@ state: () => Pick<SessionStatePort, "live">;
 export class HubReadings {
  constructor(private readonly options: HubReadingsOptions) {}
   private readonly ready = new Ready({
-    forge: async () => this.options.services.forge(this.options.settings.forge, process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN ?? await ghToken()),
+    forge: async () => new Forge(this.options.settings.forge, process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN ?? await ghToken(), READING_MS),
     live: () => this.options.state().live, plant: () => this.options.settings.plant, now: () => this.options.services.now(),
     appendCore: (kind, data) => this.options.events.appendCore(kind, data as Obj),
   });
