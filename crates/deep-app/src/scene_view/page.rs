@@ -94,7 +94,9 @@ impl Page {
 
     fn frame(&mut self, t: i64, still: bool) -> (i64, bool, Vec<deep_canvas::schedule::OpIssue>) {
         let mut refused = self.load(t, still);
-        let stood = self.program().map(|program| stands(&program, t, still));
+        let stood = self
+            .program()
+            .map(|program| stands(&program, (t, still), 0));
         let (at, rests) = stood.unwrap_or((t, false));
         if at != t {
             refused.extend(self.load(at, still));
@@ -150,7 +152,7 @@ impl Page {
             p.swap(0, 2);
         }
         let ends = |next: &i64| match &program {
-            Some(program) => within_the_transport(program, *next) == *next,
+            Some(program) => within_the_transport(program, *next, 0) == *next,
             None => true,
         };
         let next = changes_next(&self.sched, &self.session, t).filter(ends);

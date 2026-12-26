@@ -806,6 +806,33 @@ fn a_flat_page_rests_where_its_motion_ends_under_reduced_motion() {
 }
 
 #[test]
+fn a_flat_page_comes_to_rest_at_the_end_of_its_timeline_and_not_just_before_it() {
+    let keys = |interp: &str| {
+        let first = json!({"t": "0s", "value": 60, "interp": interp});
+        json!({"a": first, "b": {"t": "1s", "value": 200}})
+    };
+    let mut keyed = page(vec![card("card", 20.0, 100.0)]);
+    keyed["transport"]["span"] = json!("1s");
+    let mut clipped = keyed.clone();
+    keyed["channels"] = json!({"jumps": {"target": "items/card/at/pos/0", "type": "f32",
+        "keys": keys("hold")}});
+    let x = json!({"target": "slot:card/at/pos/0", "type": "f32", "keys": keys("linear")});
+    clipped["clips"] = json!({"slides": {"slots": {"card": {"type": "rect@1", "required": true}},
+        "span": "auto", "channels": {"x": x}}});
+    clipped["placements"] =
+        json!({"slide": {"clip": "slides", "slots": {"card": "card"}, "start": "0s"}});
+    for reduces_motion in [false, true] {
+        for (name, page, end) in [("keyed", &keyed, 200.0), ("clipped", &clipped, 20.0)] {
+            let mut stage = Stage::open(name, None, reduces_motion);
+            stage.show("a", page);
+            stage.card_comes_to(end);
+            stage.rests(20);
+            assert_eq!(stage.cards(), [end], "{name}");
+        }
+    }
+}
+
+#[test]
 fn a_flat_page_never_runs_its_tour_under_reduced_motion() {
     let mut toured = page(vec![card("card", 20.0, 100.0)]);
     toured["requires"]["modules"]["input"] = json!("^1");
@@ -842,6 +869,24 @@ fn a_press_names_the_page_under_it_and_the_moment_that_page_shows() {
     assert!(
         (left - there).abs() <= 1.0,
         "the card is drawn at {left}, the press says {t}, when it is at {there}"
+    );
+}
+
+#[test]
+fn a_press_lands_on_the_same_place_of_a_page_whose_panel_was_made_smaller() {
+    let mut stage = Stage::open("smaller", None, false);
+    stage.show("a", &standing(200.0));
+    stage.draws(&[200.0]);
+    assert_eq!(
+        stage.press([220.0, 120.0])["event"]["pos"],
+        json!([220.0, 120.0])
+    );
+    let [wide, high] = SIDES.map(|side| px(side as f32 / 2.0));
+    stage.cx.simulate_resize(stage.window, size(wide, high));
+    stage.rests(10);
+    assert_eq!(
+        stage.press([110.0, 60.0])["event"]["pos"],
+        json!([220.0, 120.0])
     );
 }
 

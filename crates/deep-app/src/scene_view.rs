@@ -653,25 +653,25 @@ fn load(doc: Value, session: Option<&Look>, read: Assets<'_>) -> Result<Held, Re
     })
 }
 
-fn within_the_transport(program: &Program, t: i64) -> i64 {
+fn within_the_transport(program: &Program, t: i64, short_of_its_end: i64) -> i64 {
     let transport = program.motion.transport;
     match transport.span {
         Some(span) if span > 0 && !transport.ping_pong => {
-            let last = transport.start + span - 1;
-            let past = |t: i64| (program.position(t).0 - last).max(0);
-            match program.options.input.iter().any(|entry| past(entry.t) > 0) {
+            let end = transport.start + span;
+            let at = |t: i64| program.position(t).0;
+            match program.options.input.iter().any(|entry| at(entry.t) >= end) {
                 true => t,
-                false => t - past(t),
+                false => t - (at(t) + short_of_its_end - end).max(0),
             }
         }
         _ => t,
     }
 }
 
-fn stands(program: &Program, t: i64, still: bool) -> (i64, bool) {
+fn stands(program: &Program, (t, still): (i64, bool), short_of_its_end: i64) -> (i64, bool) {
     let rests = still && program.motion.transport.holds;
     let t = if rests { program.rests_at() } else { t };
-    (within_the_transport(program, t), rests)
+    (within_the_transport(program, t, short_of_its_end), rests)
 }
 
 fn evaluated(
@@ -860,7 +860,7 @@ fn render(
         // The frame at `t`: evaluated as render-back evaluates it, drawn into a free slot and waited for here, never
         // on the UI thread. With no free slot the frame is skipped.
         let drawn = scene.as_ref().map_err(Reason::clone).and_then(|held| {
-            let (t, rests) = stands(&held.program, t, still);
+            let (t, rests) = stands(&held.program, (t, still), 1);
             let size = fitted(&held.doc, room);
             view.resize(size);
             let px = size.map(|side| u16::try_from(side).unwrap_or(u16::MAX));
@@ -930,7 +930,8 @@ fn render(
             } else {
                 state.valid_until
             };
-            let until = until.filter(|v| !rests && within_the_transport(&held.program, *v) == *v);
+            let plays = |v: &i64| within_the_transport(&held.program, *v, 1) == *v;
+            let until = until.filter(|v| !rests && plays(v));
             let until = until.map(|until| boiling(held.hand.as_ref(), (t, still), until));
             let seen = next.0.camera.clone();
             let drawn = drawn.map(|d| (d.frame, d.size, t, seen));
