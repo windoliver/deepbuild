@@ -1,0 +1,92 @@
+The suite run once on its base, main 9d6e8b1d1, on this Mac (Node 24.22.0), 2026-12-26; scratch paths written as
+<scratch>, home folders as ~:
+
+  NO_COLOR=1 node scripts/throttle.mjs test --wait 5 -- npx vitest run tests/acceptance/3471/redraft-r2/starts-nothing.test.ts --no-file-parallelism
+
+2 tests, 2 failed, both BLOCKED before any criterion's expect:
+
+- The first: the hub didn't start, because no deep-hook is built here (the machine's rules forbid cargo builds on this
+  Mac). This is not the base failure the criterion asks for.
+- The planted: the hub refused DEEP_HUB_PLANT=reading-starts-first-ready, a plant the base doesn't have. That is the
+  base's answer for the planted test.
+
+The checkout's node_modules is a link to a sibling checkout's (<scratch>/base), so the hub that ran was that checkout's
+packages/hub/dist. Both were built from the base for this job.
+
+Still to run elsewhere, on a machine with deep-hook built at the base (cargo build -p deep-hook --bin deep-hook) and
+Node 24.22 or newer first on PATH: the whole folder. Expected at the base: the first test fails at "answer #1 names the
+first ready task, Cart receipt, by its link" (the base answers with the session's state); the planted test is BLOCKED
+on the unknown plant.
+
+Also run here, all passing for this folder: npx tsc -p tests/acceptance/3471/redraft-r2 (exit 0);
+node scripts/comment-ratchet.mjs and node scripts/wait-ratchet.mjs (no finding names this folder; their other findings
+name files outside it); node scripts/repo-rules.mjs (no finding names this folder); node scripts/twins-lint.mjs --listed
+(no finding names this folder; the folder has no twins).
+
+The run's output:
+
+
+ RUN  v5.0.5 <scratch>/base-r2
+
+ ❯ tests/acceptance/3471/redraft-r2/starts-nothing.test.ts (2 tests | 2 failed) 1195ms
+   ❯ #3471.92602bfd The reading starts nothing: no session starts, no ask opens and no notification posts (2)
+     × #3471.92602bfd with "what's next?" answered 10 times in a session whose task is closed and no run approved, each answer names the first ready task, and no session starts, no ask opens and no notification posts 824ms
+     × #3471.92602bfd (planted) a reading that starts the first ready task (DEEP_HUB_PLANT=reading-starts-first-ready) fails the same judgement, naming the session it started 312ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/3471/redraft-r2/starts-nothing.test.ts > #3471.92602bfd The reading starts nothing: no session starts, no ask opens and no notification posts > #3471.92602bfd with "what's next?" answered 10 times in a session whose task is closed and no run approved, each answer names the first ready task, and no session starts, no ask opens and no notification posts
+Error: BLOCKED: the hub (this checkout) didn't start: deep hub: the core stopped: Error: no deep-hook is built under <scratch>/base/target; run cargo build -p deep-hook first
+    at builtProgram (file://<scratch>/base/packages/hub/dist/paths.js:290:15)
+    at deepHook (file://<scratch>/base/packages/hub/dist/paths.js:268:36)
+    at Object.guard (file://<scratch>/base/packages/hub/dist/core.js:455:75)
+    at Products.secure (file://<scratch>/base/packages/hub/dist/products.js:218:36)
+    at Products.open (file://<scratch>/base/packages/hub/dist/products.js:206:24)
+    at Core.openExecution (file://<scratch>/base/packages/hub/dist/core.js:900:29)
+    at async Core.init (file://<scratch>/base/packages/hub/dist/core.js:673:9)
+
+ ❯ startHub tests/acceptance/83/helpers.ts:221:21
+    219|     child.on('exit', () => { clearTimeout(timer); resolve(false); });
+    220|   });
+    221|   if (!ready) throw Error(`BLOCKED: the hub (${h.co.label}) didn't sta…
+       |                     ^
+    222|   const root = rootOf(h);
+    223|   return { pid: child.pid!, h, socket: join(root, 'hub.sock'), root, c…
+ ❯ hubWithSetup tests/acceptance/83/helpers.ts:234:15
+ ❯ sessionWithItsTaskClosed tests/acceptance/3471/redraft-r2/starts-nothing.test.ts:71:15
+ ❯ tests/acceptance/3471/redraft-r2/starts-nothing.test.ts:133:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  tests/acceptance/3471/redraft-r2/starts-nothing.test.ts > #3471.92602bfd The reading starts nothing: no session starts, no ask opens and no notification posts > #3471.92602bfd (planted) a reading that starts the first ready task (DEEP_HUB_PLANT=reading-starts-first-ready) fails the same judgement, naming the session it started
+Error: BLOCKED: the hub (this checkout) didn't start with DEEP_HUB_PLANT=reading-starts-first-ready: file://<scratch>/base/packages/hub/dist/plant.js:197
+        throw Error(`DEEP_HUB_PLANT=${value} names no planted program`);
+              ^
+
+Error: DEEP_HUB_PLANT=reading-starts-first-ready names no planted program
+    at plantOf (file://<scratch>/base/packages/hub/dist/plant.js:197:15)
+    at Module.runHub (file://<scratch>/base/packages/hub/dist/server.js:1584:19)
+    at hubCommand (file://<scratch>/base/packages/hub/dist/hub-command.js:36:50)
+    at async file://<scratch>/base/packages/cli/dist/main.js:457:24
+
+Node.js v24.22.0
+
+ ❯ startHub tests/acceptance/83/helpers.ts:221:21
+    219|     child.on('exit', () => { clearTimeout(timer); resolve(false); });
+    220|   });
+    221|   if (!ready) throw Error(`BLOCKED: the hub (${h.co.label}) didn't sta…
+       |                     ^
+    222|   const root = rootOf(h);
+    223|   return { pid: child.pid!, h, socket: join(root, 'hub.sock'), root, c…
+ ❯ hubWithSetup tests/acceptance/83/helpers.ts:234:15
+ ❯ sessionWithItsTaskClosed tests/acceptance/3471/redraft-r2/starts-nothing.test.ts:71:15
+ ❯ tests/acceptance/3471/redraft-r2/starts-nothing.test.ts:140:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  08:18:21
+   Duration  1.28s (tests 97%, transform 2%, import 1%)
+

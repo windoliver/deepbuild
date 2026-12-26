@@ -1,0 +1,48 @@
+What ran on the base, 9d6e8b1d142c120bbf15821c0928294838b64801 (origin/main), on the drafting Mac, 2026-12-26.
+Home paths are written as ~.
+
+Not run here: starts-nothing.test.ts. Both tests drive the Claude Code stand-in through deep-hook, and deep-hook
+(target/debug/deep-hook) is not built in this checkout. This machine may not run cargo, so #83's setup() would throw
+BLOCKED before any criterion is judged. Their base run has to happen on another machine (below).
+
+1. Typecheck: passes.
+
+  npx tsc -p tests/acceptance/3471/redraft-r1
+  TypeScript compilation completed
+
+2. Ratchets, with the suite's files added intent-to-add so git lists them:
+
+  node scripts/comment-ratchet.mjs   no finding names tests/acceptance/3471 (its 2 FAIL lines name
+                                     crates/deep-canvas-physics/src/doc.rs and crates/deep-canvas-scene3d/src/skin.rs,
+                                     both main's)
+  node scripts/wait-ratchet.mjs      no finding names tests/acceptance/3471 (its 4 FAIL lines name
+                                     packages/hub/test/typed-rules-saved.test.ts and others, all main's)
+  node scripts/twins-lint.mjs --listed
+                                     PASS twins: 728 whole-file twins left, each named in scripts/whole-file-twins.json
+                                     (this suite plants through DEEP_HUB_PLANT and has no twins folder)
+
+3. The planted test's first step on the base: a hub started with the plant this suite names. Node 24.22.0, HOME a
+   fresh temporary folder:
+
+  DEEP_HUB_PLANT=next-starts-first-ready node packages/cli/dist/main.js hub run
+  exit 1
+  Error: DEEP_HUB_PLANT=next-starts-first-ready names no planted program
+      at plantOf (.../packages/hub/dist/plant.js:197:15)
+      at Module.runHub (.../packages/hub/dist/server.js:1584:19)
+
+  So on the base, #83's startHub throws "BLOCKED: the hub (this checkout) didn't start with
+  DEEP_HUB_PLANT=next-starts-first-ready", and the wrong-program test fails before it asks.
+
+4. Fixture forge smoke check: node imported forge.ts and fetched /repos/acme/shop/issues?state=open (200, newest
+   first, with bodies holding "### Depends on"), /issues/12/dependencies/blocked_by (200, [#11]), /milestones (200, the
+   milestone with due_on), and /repos/x/y (404).
+
+Still to run, on a machine with deep-hook built (cargo build --locked -p deep-hook) and the workspaces built:
+
+  npx vitest run --root tests/acceptance/3471/redraft-r1 --no-file-parallelism
+
+Expected on the base, from its code:
+- test 1 fails at its first answer, on "answer 1 of 10 is the reading: it names the first ready issue,
+  https://github.com/acme/shop/issues/11". The base's answer is #83's status answer: state, time, next, needs you,
+  work, session, resume, deep:// link.
+- test 2 fails in idleAsker, on BLOCKED: the hub didn't start with the unknown plant (step 3).
