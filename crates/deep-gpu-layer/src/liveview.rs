@@ -9,8 +9,10 @@
 
 mod every_pass;
 mod history;
+mod times;
 
 pub use history::Live;
+use times::LiveTimes;
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -20,9 +22,9 @@ use deep_canvas::camera::Offsets;
 use deep_canvas_scene3d::frames::Frames;
 use deep_canvas_scene3d::history::Plan;
 use deep_canvas_scene3d::look::Look3;
-use deep_canvas_scene3d::module::OUTPUT_PASS;
+use deep_canvas_scene3d::module::{LENS_RESAMPLE_PASS, OUTPUT_PASS};
 use deep_canvas_scene3d::scene::{Depth, Labels, Refused};
-use deep_effects_render::docops::{item_of_mark, DocOps, Fusing, Pool, Rec, Row, Times};
+use deep_effects_render::docops::{item_of_mark, DocOps, Fusing, Pool, Rec, Row};
 use deep_effects_render::runner::Frame;
 use deep_gpu::alloc::outside;
 use deep_gpu::counted::CountedView as _;
@@ -555,49 +557,6 @@ fn refusal(v: &Value) -> Refused {
     }
 }
 
-/// The live meter's timer as the operators' [`Times`], each pass charged to `session`.
-struct LiveTimes<'a> {
-    timer: &'a mut Timer,
-    session: usize,
-}
-
-impl Times for LiveTimes<'_> {
-    fn start(&mut self, mark: &Arc<str>, _: &mut wgpu::CommandEncoder) -> Option<usize> {
-        self.timer.start(mark.clone(), self.session)
-    }
-    fn render(&self, i: Option<usize>) -> Option<wgpu::RenderPassTimestampWrites<'_>> {
-        self.timer.writes(i)
-    }
-    fn compute(&self, i: Option<usize>) -> Option<wgpu::ComputePassTimestampWrites<'_>> {
-        self.timer
-            .writes(i)
-            .map(|w| wgpu::ComputePassTimestampWrites {
-                query_set: w.query_set,
-                beginning_of_pass_write_index: w.beginning_of_pass_write_index,
-                end_of_pass_write_index: w.end_of_pass_write_index,
-            })
-    }
-    fn end(&mut self, i: Option<usize>, _: &mut wgpu::CommandEncoder) {
-        self.timer.end(i);
-    }
-}
-
-impl deep_scene3d_render::Clock for LiveTimes<'_> {
-    fn timed(
-        &mut self,
-        label: &str,
-        encoder: &mut wgpu::CommandEncoder,
-        record: &mut dyn FnMut(
-            &mut wgpu::CommandEncoder,
-            Option<wgpu::RenderPassTimestampWrites<'_>>,
-        ),
-    ) {
-        let i = self.timer.start(label, self.session);
-        record(encoder, self.timer.writes(i));
-        self.timer.end(i);
-    }
-}
-
 impl View {
     /// A view of `size` with `slots` slots, drawing `frames`, its fit's scale and window.
     #[allow(clippy::too_many_arguments)]
@@ -901,10 +860,19 @@ impl View {
         }
     }
 
-    pub fn simplified(&self) -> Option<serde_json::Value> {
-        match &self.frames {
-            Content::Flat(flat) => flat.simplified(std::thread::current().id()),
-            Content::Scene(_) => None,
+    pub(crate) fn told_of_maps(&self, row: &mut serde_json::Value) {
+        let Content::Flat(flat) = &self.frames else {
+            return;
+        };
+        let ui = std::thread::current().id();
+        let told = [
+            ("simplified", flat.simplified(ui)),
+            ("clustered", flat.clustered(ui)),
+        ];
+        for (name, rows) in told {
+            if let Some(rows) = rows {
+                row[name] = rows;
+            }
         }
     }
 
@@ -1344,12 +1312,14 @@ impl View {
         let planned = (!self.ops.ops.is_empty()).then(|| {
             // Column-major, as the operators' frame holds it.
             let flat: [f64; 16] = std::array::from_fn(|i| clip[i % 4][i / 4]);
+            let lens = [scene.camera.mapping as u8 as f32, scene.camera.scale as f32];
             let frame = Frame {
                 clip: flat.map(|x| x as f32),
                 inverse_clip: deep_effects_render::reference::inverse(&flat).map(|x| x as f32),
                 eye: [0.0; 4],
                 t: (t as f64 / deep_canvas::grammar::FLICKS_PER_SECOND as f64) as f32,
                 seed: 0,
+                lens: deep_effects_render::runner::lens_of(lens, scene.size),
                 window: None,
             };
             let roles: BTreeMap<String, [f64; 3]> = look
@@ -1407,6 +1377,11 @@ impl View {
                 timer.end(b);
             }
             (self.renderer).record_air_and_held(device, encoder, &mut LiveTimes { timer, session });
+            if self.renderer.bends() {
+                let i = timer.start(LENS_RESAMPLE_PASS, session);
+                self.renderer.record_lens(encoder, timer.writes(i));
+                timer.end(i);
+            }
             Vec::new()
         };
         #[cfg(feature = "test-meter")]

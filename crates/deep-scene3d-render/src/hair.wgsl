@@ -10,19 +10,33 @@ fn hair_on(k: u32) -> bool {
     return k != 0u && !op_lobes_on && lobe(k, 7u).z == -1.0;
 }
 
-fn fiber_or_lobes(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, s: Surface, a2: f32, dfg_v: vec2<f32>) -> vec3<f32> {
+fn part_lobes(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, s: Surface, a2: f32, dfg_v: vec4<f32>) -> Lobes {
     if slabs_on(s.k) {
-        let b = slab_lobes(n, v, l, s, a2, 0.0);
-        return (b.diffuse + b.spec) * max(dot(n, l), 0.0);
+        return slab_lobes(n, v, l, s, a2);
     }
     if !hair_on(s.k) {
         return extra_lobes(n, v, l, s, a2, dfg_v);
     }
-    let f = hair_lobe(s.k, s.t, v, l);
+    var out = Lobes(vec3<f32>(0.0), vec3<f32>(0.0));
     if HAIR_OVER_BASE {
-        return f + extra_lobes(n, v, l, s, a2, dfg_v);
+        out = extra_lobes(n, v, l, s, a2, dfg_v);
     }
-    return f;
+    out.diffuse += hair_lobe(s.k, s.t, v, l);
+    return out;
+}
+
+fn fiber_or_lobes(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, s: Surface, a2: f32, dfg_v: vec4<f32>) -> vec3<f32> {
+    let b = part_lobes(n, v, l, s, a2, dfg_v);
+    return b.diffuse + b.spec;
+}
+
+fn lobes_along(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, s: Surface, a2: f32, dfg_v: vec4<f32>) -> Lobes {
+    if s.k != 0u {
+        return part_lobes(n, v, l, s, a2, dfg_v);
+    }
+    let b = lobes(n, v, l, s, a2, dfg_v);
+    let nl = max(dot(n, l), 0.0);
+    return Lobes(b.diffuse * nl, b.spec * nl);
 }
 
 fn hair_entry(k: u32, i: u32) -> vec4<f32> {
@@ -49,13 +63,12 @@ fn hair_shifted(sin_o: f32, cos_o: f32, s: f32, c: f32) -> vec2<f32> {
     return vec2<f32>(sin_o * c + cos_o * s, abs(cos_o * c - sin_o * s));
 }
 
-struct HairAround {
-    reflected: f32,
-    through: vec3<f32>,
-    inside: vec3<f32>,
-};
-
-fn hair_around(k: u32, sin_o: f32, phi: f32) -> HairAround {
+fn hair_around(k: u32, sin_o: f32, phi: f32, across: f32) -> HairAround {
+    if across > 0.0 {
+        let e0 = hair_entry(k, 0u);
+        let s = hair_entry(k, 1u).w;
+        return hair_summed(e0.rgb, e0.w, sin_o, phi, sqrt(s * s + 3.0 * across / (PI * PI)), 64u);
+    }
     let layer = i32(hair_entry(k, 4u).x);
     let size = vec2<f32>(textureDimensions(ies_tables));
     let angles = 0.5 * size.y;
@@ -66,15 +79,23 @@ fn hair_around(k: u32, sin_o: f32, phi: f32) -> HairAround {
     return HairAround(through.a, through.rgb, inside.rgb);
 }
 
+fn hair_whole(v: vec3<f32>) -> vec3<f32> {
+    return 1.0 / v + log(v) + log(1.0 - exp(-2.0 / v));
+}
+
 fn hair_lobe(k: u32, t: vec3<f32>, v: vec3<f32>, l: vec3<f32>) -> vec3<f32> {
     let sin_o = clamp(dot(v, t), -1.0, 1.0);
     let cos_o = sqrt(max(0.0, 1.0 - sin_o * sin_o));
     let sin_i = clamp(dot(l, t), -1.0, 1.0);
     let cos_i = sqrt(max(0.0, 1.0 - sin_i * sin_i));
     let cos_phi = (dot(l, v) - sin_i * sin_o) / max(cos_i * cos_o, 1e-6);
-    let np = hair_around(k, sin_o, acos(clamp(cos_phi, -1.0, 1.0)));
-    let v3 = hair_entry(k, 1u);
-    let whole = hair_entry(k, 5u);
+    let spread = lamp_spread(l, t);
+    let np = hair_around(k, sin_o, acos(clamp(cos_phi, -1.0, 1.0)), spread.y);
+    let v3 = hair_entry(k, 1u).xyz + spread.x;
+    var whole = hair_entry(k, 5u).xyz;
+    if spread.x > 0.0 {
+        whole = hair_whole(v3);
+    }
     let sa = hair_entry(k, 2u);
     let ca = hair_entry(k, 3u);
     let r = hair_shifted(sin_o, cos_o, -sa.y, ca.y);

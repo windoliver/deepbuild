@@ -8,6 +8,7 @@ use std::cell::RefCell;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use deep_canvas_marks::places::heat::{Cells, Heat};
 use deep_canvas_marks::scene::{Drawn, Scope};
 use deep_gpu::counted::CountedView as _;
 use deep_marks_vello::Canvas;
@@ -210,6 +211,11 @@ impl Canvas for Gpu<'_> {
     ) -> Option<ImageSource> {
         let device = (self.device, &mut *self.encoder);
         Some(self.grids.source(device, item, grid, size))
+    }
+
+    fn heat_source(&mut self, item: &str, heat: &Heat, cells: &Cells) -> Option<ImageSource> {
+        let device = (self.device, &mut *self.encoder);
+        self.grids.heat(device, item, heat, cells)
     }
 }
 
@@ -913,6 +919,7 @@ mod tests {
                 colors: [[0.0; 4]; MAX_ROLES + 1],
                 planted: Planted::None,
                 step: 0,
+                heat: None,
             })),
         });
         let square = drawn(Mark::Rect {

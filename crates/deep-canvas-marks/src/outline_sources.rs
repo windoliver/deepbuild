@@ -40,7 +40,7 @@ fn text_of(o: &Value, doc: &Value) -> Result<String, Refusal> {
 
 /// The glyph outlines of a `{text}` outline's run, shaped as the same text in a 2D writer layer
 /// at `size` (a pixel of the run is a meter of the title), each glyph's commands y down from the
-/// first baseline, set by `align` about x = 0. `own_advance` is
+/// top of the first line, set by `align` about x = 0. `own_advance` is
 /// #443's planted extrude, which sets each glyph at the sum of the advances before it, unkerned.
 pub fn glyph_run(
     o: &Value,
@@ -64,13 +64,14 @@ pub fn glyph_run(
             "a text outline it can't set",
         )
     })?;
-    let shaper_spec = spec.shaper_spec().ok_or_else(|| {
+    let mut shaper_spec = spec.shaper_spec().ok_or_else(|| {
         refusal(
             "out_of_range",
             "params/outline/font",
             "a font role the look lacks",
         )
     })?;
+    shaper_spec.line_height = Some((1.3 * size) as f32);
     let mut shaper = deep_text::Shaper::new();
     let missing = shaper.missing(&shaper_spec, &text);
     if let Some(g) = missing.first() {
@@ -373,4 +374,33 @@ pub fn path_fixture() -> Value {
         rule_of(&params),
         0.001,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::scene::TextSpec;
+
+    #[test]
+    fn a_title_of_any_size_has_its_lines_where_flat_text_has_them() {
+        let lines = |glyphs: Vec<deep_text::outlines::GlyphOutline>, size: f64| -> Vec<f64> {
+            glyphs.iter().map(|g| g.origin[1] / size).collect()
+        };
+        let label = TextSpec::label("Two\nlines".into(), 100.0);
+        let spec = label.shaper_spec().expect("the body font");
+        let run = deep_text::Shaper::new().shape(&spec);
+        let flat = lines(deep_text::outlines::glyph_outlines(&run), 100.0);
+        for size in [0.02, 0.2, 0.36, 0.44, 1.0, 7.5] {
+            let title = json!({"text": "Two\nlines", "size": size});
+            let glyphs = glyph_run(&title, &json!({}), size, false).expect("the title shapes");
+            let title = lines(glyphs, size);
+            assert_eq!(title.len(), flat.len());
+            for (a, b) in title.iter().zip(&flat) {
+                assert!(
+                    (a - b).abs() < 1e-5,
+                    "at size {size}: {title:?}, flat {flat:?}"
+                );
+            }
+        }
+    }
 }

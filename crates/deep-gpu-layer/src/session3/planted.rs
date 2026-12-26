@@ -3,14 +3,13 @@ use deep_scene3d_render::held_items::Planted as Held;
 pub(super) const RESPONSE_SHADOW_ONE: &str = deep_scene3d_render::rays::PLANTED[25];
 pub(super) const SAMPLE_FAILS: &str = "sample_fails_on_the_gpu";
 pub(crate) const PLANTED: [&str; 73] = [
-    SAMPLE_FAILS,
     "shafts_ignore_shadow",
     "shafts_offset_from_frames_drawn",
     "probe_key_influence_only",
     "probe_key_omits_lights",
     "probe_capture_ignores_far",
     "probe_parallax_none",
-    crate::particles::light_fn::BY_MAX,
+    deep_effects_render::light_fn::BY_MAX,
     "cull_ignores_offset_max",
     "ids_without_offset",
     "texture_per_frame",
@@ -76,6 +75,7 @@ pub(crate) const PLANTED: [&str; 73] = [
     Held::NAMED[2].0,
     Held::NAMED[3].0,
     Held::NAMED[4].0,
+    SAMPLE_FAILS,
 ];
 
 pub(crate) const AUTO_BY_NAME: &str = "auto_by_name";

@@ -57,7 +57,7 @@ fn place(
     } else {
         s
     };
-    let (x, y) = (vx * s, -vy * s);
+    let [x, y] = camera.mapping.bent([vx * s, -vy * s], camera.scale);
     let [c, sn] = camera.roll;
     let p = [
         camera.centre[0] + x * c - y * sn,

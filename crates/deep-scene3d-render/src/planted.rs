@@ -22,6 +22,7 @@ pub struct Planted {
     pub clears_whole_target: bool,
     pub guard_passes_local_tone: bool,
     pub guard_refuses_dof: bool,
+    pub lens: crate::lens_resample::Planted,
     pub motion: motion::Planted,
     /// #431: the emission target is the color target's excess over 1, never the emitted radiance.
     pub emission_thresholds_color: bool,
@@ -36,6 +37,10 @@ pub struct Planted {
     pub emission_dimmed_without_coat: bool,
     pub emission_target_undimmed: bool,
     pub final_emission_outside_coat: bool,
+    pub catch: crate::path::CatchPlanted,
+    pub flakes_as_published: bool,
+    pub lamp_from_its_nearest_point: bool,
+    pub lamp_on_the_base_alone: bool,
     pub final_ignores_rotation: bool,
     pub final_reflects_round: bool,
     pub final_refracts_round: bool,

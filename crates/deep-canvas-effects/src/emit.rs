@@ -3,6 +3,7 @@
 //! graph is ever written, one `let` per step in evaluation order, so the text a GPU compiles
 //! never comes from a document. A pass is a full-screen triangle whose fragment runs the steps.
 
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
 use serde_json::Value;
@@ -19,7 +20,7 @@ pub const FRAME: &str = "struct Frame {
     eye: vec4<f32>,
     // The output's width and height in px, and their reciprocals.
     size: vec4<f32>,
-    // x: t in seconds; the rest unused.
+    // x: t in seconds; y: the lens's mapping; zw: half the view over its focal length.
     time: vec4<f32>,
     // x: the item's seed.
     seed: vec4<u32>,
@@ -298,6 +299,13 @@ fn cast(expr: &str, from: &Ty, to: &Ty) -> String {
     }
 }
 
+fn step_named<'a>(steps: &'a BTreeMap<String, Step>, name: &str) -> Option<&'a Step> {
+    steps.get(name).or_else(|| {
+        let bodies = steps.values().filter_map(|s| s.body.as_deref());
+        bodies.filter_map(|b| step_named(&b.steps, name)).next()
+    })
+}
+
 struct W<'a> {
     c: &'a Checked,
     out: String,
@@ -393,6 +401,15 @@ impl W<'_> {
             Some(Arg::Ref(name, None)) => self.c.op.inputs.get(name),
             _ => None,
         }
+    }
+
+    fn camera_matrix(&self, s: &Step, port: &str) -> Option<&str> {
+        let Some(Arg::Ref(name, None)) = s.args.get(port) else {
+            return None;
+        };
+        let camera = step_named(&self.c.op.steps, name).filter(|s| s.op.starts_with("camera@"))?;
+        let bends = self.c.op.kind == Kind::Pass && matches!(self.arg_ty(s, "b"), Ty::V(_, 4));
+        camera.fields.get("of")?.as_str().filter(|_| bends)
     }
 
     fn layer(&self, s: &Step) -> String {
@@ -616,7 +633,23 @@ impl W<'_> {
             "div" => bin(self, "/"),
             "rem" => bin(self, "%"),
             "mul" => match self.arg_ty(s, "a") {
-                Ty::Mat(_) => format!("{} * {}", self.raw(s, "a"), self.raw(s, "b")),
+                Ty::Mat(_) => {
+                    let (a, b) = (self.raw(s, "a"), self.raw(s, "b"));
+                    let through = match self.camera_matrix(s, "a") {
+                        Some("clip") => {
+                            format!("lens_clip({a} * {b}, frame.time.zw, frame.time.y)")
+                        }
+                        Some("inverse_clip") => {
+                            format!("{a} * lens_unclip({b}, frame.time.zw, frame.time.y)")
+                        }
+                        _ => format!("{a} * {b}"),
+                    };
+                    let bends = through.contains("lens_");
+                    if bends && !self.globals.contains(deep_canvas::lens::WGSL) {
+                        self.globals.push_str(deep_canvas::lens::WGSL);
+                    }
+                    through
+                }
                 _ => bin(self, "*"),
             },
             // WGSL's min and max as the spec defines them, "e2 if e2 < e1, else e1" (and the

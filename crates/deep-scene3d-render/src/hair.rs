@@ -1,5 +1,5 @@
 use deep_canvas_scene3d::ies::{HEIGHT, WIDTH};
-use deep_canvas_scene3d::scene::Solid;
+use deep_canvas_scene3d::scene::Scene;
 use deep_gpu::counted::CountedView as _;
 use deep_gpu::degradations::Pipelined as _;
 use deep_gpu::device::Device;
@@ -19,9 +19,11 @@ pub(crate) fn layers(first: usize, hairs: &[LobeEntry]) -> usize {
     (first + hairs.len()).min(LAYERS)
 }
 
-pub(crate) fn laid<'a>(solids: impl Iterator<Item = &'a Solid>, first: usize) -> Vec<LobeEntry> {
+pub(crate) fn laid(scene: &Scene, in_hand: &crate::held_items::HeldItems) -> Vec<LobeEntry> {
+    let first = scene.distributions.len();
+    let solids = scene.layers.iter().flat_map(|l| &l.solids);
     let mut hairs = Vec::new();
-    for hair in solids.filter_map(|s| s.material.as_ref()?.lobes.hair) {
+    for hair in (solids.chain(in_hand.solids())).filter_map(|s| s.material.as_ref()?.lobes.hair) {
         let mut fiber = hair_entry(&hair);
         if laid_among(&hairs, &fiber).is_none() {
             fiber.v[4][0] = (first + hairs.len()).min(LAYERS - 1) as f32;

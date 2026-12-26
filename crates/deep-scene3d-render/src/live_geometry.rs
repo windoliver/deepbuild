@@ -4,7 +4,7 @@ use deep_canvas_scene3d::scene::Scene;
 use deep_gpu::device::Device;
 use deep_gpu::encode::Job;
 
-use crate::passes::geometry_pass;
+use crate::passes::{geometry_pass, resolve_samples};
 use crate::targets::lens;
 use crate::{crop_px, Clock, Profiler, Renderer, GEOMETRY_PASS};
 
@@ -57,6 +57,7 @@ impl Renderer {
                 None,
             );
         });
+        resolve_samples(encoder, &t.drawn, self.clear_depth(), &None);
         if let Some(core) = self.core_draws() {
             core.record(encoder);
         }

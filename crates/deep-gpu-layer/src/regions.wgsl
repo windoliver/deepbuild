@@ -11,7 +11,7 @@
 
 struct Frame {
     // 3D: the camera as `Camera::unproject` reads it: eye (w: perspective), right (w: scale in
-    // px), up (w: near), forward (w: an orthographic view's far), centre and roll (cos, sin).
+    // px), up (w: near), forward (w: an orthographic view's far, a perspective one's lens mapping), centre and roll (cos, sin).
     eye: vec4<f32>,
     right: vec4<f32>,
     up: vec4<f32>,
@@ -188,6 +188,11 @@ fn unproject(x: f32, y: f32, z: f32) -> vec3<f32> {
     let dy = y - frame.view.y;
     let rx = dx * c + dy * sn;
     let ry = -dx * sn + dy * c;
+    if perspective() && frame.forward.w > 0.5 {
+        let slope = lens_straight(vec2<f32>(rx, ry) / frame.right.w, frame.forward.w) * z;
+        return frame.eye.xyz + frame.right.xyz * slope.x - frame.up.xyz * slope.y
+            + frame.forward.xyz * z;
+    }
     let s = select(frame.right.w, frame.right.w / z, perspective());
     return frame.eye.xyz + frame.right.xyz * (rx / s) - frame.up.xyz * (ry / s)
         + frame.forward.xyz * z;

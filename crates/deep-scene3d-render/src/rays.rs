@@ -9,7 +9,8 @@ use deep_canvas_scene3d::scene::{Scene, Shape, Solid, SolidOp};
 use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
 
-use crate::{op, pipeline, target, texture2d, Renderer};
+use crate::module::{compute_pipeline, dispatched, written};
+use crate::{op, texture2d, Renderer};
 
 pub(crate) mod denoise;
 pub(crate) mod light;
@@ -50,14 +51,8 @@ const HELD_AS_OPAQUE: u32 = 2;
 const FIRST_COLOR_ONLY: u32 = 3;
 const MOST_OPERATORS: usize = 8;
 const FILTERS: &str = "writes_shadow_filter";
-const MULTIPLY: wgpu::BlendState = wgpu::BlendState {
-    color: wgpu::BlendComponent {
-        src_factor: wgpu::BlendFactor::Zero,
-        dst_factor: wgpu::BlendFactor::Src,
-        operation: wgpu::BlendOperation::Add,
-    },
-    alpha: wgpu::BlendComponent::REPLACE,
-};
+const WRITES_SHADOWS: &str = "shadows_out: texture_storage_2d<rgba32float";
+const WRITES_SHADOWS_OF_TWO: &str = "shadows_out: texture_storage_2d<rg16float";
 const FLOATS: u64 = crate::mesh::FLOATS as u64;
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -105,7 +100,6 @@ deep_gpu::paired! { rays_uniform: "rays.wgsl", Rays;
 struct Uniform {
     inv: [[f32; 4]; 4],
     eye: [f32; 4],
-    forward: [f32; 4],
     size: [f32; 4],
     counts: [u32; 4],
     planted: [u32; 4],
@@ -154,7 +148,7 @@ struct Packed {
 }
 
 struct Built {
-    pipeline: wgpu::RenderPipeline,
+    pipeline: wgpu::ComputePipeline,
     layout: wgpu::BindGroupLayout,
     ops_layout: Option<wgpu::BindGroupLayout>,
 }
@@ -190,6 +184,7 @@ pub struct Rays {
     lights: [RayLight; SLOTS],
     slots: u32,
     pub(crate) ao: Option<(u32, f64, f64)>,
+    keeps_ao: bool,
     pub(crate) refits: Vec<crate::skins::Row>,
     pub(crate) frame: Option<Frame>,
     pub(crate) lit: light::Lit,
@@ -223,6 +218,7 @@ impl Default for Rays {
             lights: [RayLight::default(); SLOTS],
             slots: 0,
             ao: None,
+            keeps_ao: false,
             refits: Vec::new(),
             frame: None,
             lit: light::Lit::default(),
@@ -287,7 +283,8 @@ fn transmit(s: &Solid) -> [f32; 4] {
     } else {
         1.0
     };
-    let tau = |c: f64| if t > 0.0 { t * c } else { c };
+    let past_flakes = 1.0 - m.lobes.flake_weight;
+    let tau = |c: f64| past_flakes * if t > 0.0 { t * c } else { c };
     let c = |k: usize| ((1.0 - a) + a * tau(m.base[k])).clamp(0.0, 1.0) as f32;
     [c(0), c(1), c(2), 1.0]
 }
@@ -646,6 +643,7 @@ impl Renderer {
             }
             _ => None,
         };
+        self.rays.keeps_ao = self.rays.ao.is_none() && ao.is_some_and(|a| a.strength > 0.0);
         self.plan_lit(scene);
     }
 
@@ -761,7 +759,8 @@ impl Renderer {
                 }
                 seen.push((*s, op));
                 let lobe = self.lobe_slot(s).unwrap_or(0);
-                (self.rays.lit.records).push(crate::solid_record(s, 0, 0, true, false, lobe));
+                let tie = self.ties.ranks.get(&s.id).copied().unwrap_or(0);
+                (self.rays.lit.records).push(crate::solid_record(s, 0, tie, true, false, lobe));
             }
             let m = &s.model;
             let [inv0, inv1, inv2] = inv.map(|r| r.map(|x| x as f32));
@@ -845,8 +844,7 @@ impl Renderer {
         }
         let hits = self.hit_rows(&seen, 0);
         self.prepare_lit(device, hits);
-        self.rays.frame = (self.ao.ray_views())
-            .and_then(|(depth, normal, _, _)| self.rays_frame(device, depth, normal));
+        self.rays.frame = (self.ao.ray_views()).and_then(|views| self.rays_frame(device, views));
     }
 
     fn traced_mesh(&self, shape: &Shape) -> Option<&crate::mesh::Mesh> {
@@ -905,17 +903,17 @@ impl Renderer {
             .collect();
         let d = &device.device;
         let float = wgpu::TextureSampleType::Float { filterable: false };
-        let fragment = wgpu::ShaderStages::FRAGMENT;
+        let compute = wgpu::ShaderStages::COMPUTE;
         let storage = |binding| {
             crate::buffer_entry(
                 binding,
-                fragment,
+                compute,
                 wgpu::BufferBindingType::Storage { read_only: true },
             )
         };
         let tex = |binding, sample_type| wgpu::BindGroupLayoutEntry {
             binding,
-            visibility: fragment,
+            visibility: compute,
             ty: wgpu::BindingType::Texture {
                 sample_type,
                 view_dimension: wgpu::TextureViewDimension::D2,
@@ -928,10 +926,10 @@ impl Renderer {
             entries: &[
                 tex(0, wgpu::TextureSampleType::Depth),
                 tex(1, float),
-                crate::buffer_entry(2, fragment, wgpu::BufferBindingType::Uniform),
+                crate::buffer_entry(2, compute, wgpu::BufferBindingType::Uniform),
                 wgpu::BindGroupLayoutEntry {
                     binding: 3,
-                    visibility: fragment,
+                    visibility: compute,
                     ty: wgpu::BindingType::AccelerationStructure {
                         vertex_return: false,
                     },
@@ -942,11 +940,14 @@ impl Renderer {
                 storage(6),
                 storage(7),
                 storage(8),
-            ],
+                written(9, crate::ao::VISIBILITY),
+                written(10, shadows),
+                written(11, TINTS),
+            ][..11 + usize::from(keys.1)],
         });
         let ops_layout = (!discarding.is_empty()).then(|| {
             let entries: Vec<_> = (0..keys.0.len() as u32)
-                .map(|b| crate::buffer_entry(b, fragment, wgpu::BufferBindingType::Uniform))
+                .map(|b| crate::buffer_entry(b, compute, wgpu::BufferBindingType::Uniform))
                 .collect();
             d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
                 label: Some("scene3d rays operators"),
@@ -962,30 +963,17 @@ impl Renderer {
             bind_group_layouts: &groups,
             immediate_size: 0,
         });
+        let text = shader(&discarding, self.planted.rays.ao_from_surface);
+        let text = match shadows {
+            SHADOWS_OF_TWO => text.replacen(WRITES_SHADOWS, WRITES_SHADOWS_OF_TWO, 1),
+            _ => text,
+        };
         let module = d.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some(PASS),
-            source: wgpu::ShaderSource::Wgsl(
-                shader(&discarding, self.planted.rays.ao_from_surface).into(),
-            ),
+            source: wgpu::ShaderSource::Wgsl(text.into()),
         });
-        let targets = [
-            target(crate::ao::VISIBILITY, Some(MULTIPLY)),
-            target(shadows, None),
-            target(TINTS, None),
-        ];
-        let writes = match keys.1 {
-            true => ("rays_tinted_fs", &targets[..]),
-            false => ("rays_fs", &targets[..2]),
-        };
-        let pipeline = pipeline(
-            d,
-            PASS,
-            Some(&pipeline_layout),
-            &module,
-            ("rays_vs", &[]),
-            Some(writes),
-            None,
-        );
+        let entry = ["rays_cs", "rays_tinted_cs"][usize::from(keys.1)];
+        let pipeline = compute_pipeline(d, PASS, &pipeline_layout, &module, entry);
         self.compiled += 1;
         self.names.push(PASS);
         self.rays.built = Some((
@@ -1013,7 +1001,9 @@ impl Renderer {
         let eye = if cam.perspective {
             v4(cam.eye, 1.0)
         } else {
-            v4([-cam.forward[0], -cam.forward[1], -cam.forward[2]], 0.0)
+            let pixel = 1.0 / self.pixels_a_meter(scene);
+            let lift = 2.4e-7 * (cam.far - cam.near) + pixel / 128.0;
+            v4(cam.forward.map(|f| -f * lift / 2e-4), 0.0)
         };
         let (ao_rays, length, strength) = self.rays.ao.unwrap_or((0, 0.0, 0.0));
         let seed = if self.planted.rays.seed_from_frames {
@@ -1021,17 +1011,12 @@ impl Renderer {
         } else {
             0
         };
-        let px = cam.scale * f64::from(size[1]) / f64::from(scene.size[1]);
         let mut u = Uniform {
             inv: {
                 let inv = crate::ao::invert(clip);
                 std::array::from_fn(|c| std::array::from_fn(|k| inv[c * 4 + k] as f32))
             },
             eye,
-            forward: v4(
-                cam.forward,
-                f64::from(self.ties.deepest()) / (64.0 * px.max(1.0)),
-            ),
             size: [
                 size[0] as f32,
                 size[1] as f32,
@@ -1060,7 +1045,7 @@ impl Renderer {
                 u32::from(self.planted.rays.unbounded_ao),
             ],
             cut: [[0.0; 4]; 4],
-            cut_info: [0; 4],
+            cut_info: [0, 0, u32::from(self.rays.keeps_ao), 0],
             tree: [
                 self.rays.tree_nodes.len() as u32,
                 self.rays.tree_lights.len() as u32,
@@ -1073,12 +1058,9 @@ impl Renderer {
             for (k, (n, o)) in c.planes.iter().enumerate().take(4) {
                 u.cut[k] = v4(*n, *o);
             }
-            u.cut_info = [
-                c.planes.len() as u32,
-                u32::from(c.intersect),
-                u32::from(c.shadows_whole),
-                0,
-            ];
+            u.cut_info[0] = c.planes.len() as u32;
+            u.cut_info[1] = u32::from(c.intersect);
+            u.cut_info[3] = u32::from(c.shadows_whole);
         }
         let buffer = self.rays.uniform.get_or_insert_with(|| {
             deep_gpu::alloc::outside(|| {
@@ -1129,8 +1111,7 @@ impl Renderer {
     pub(crate) fn rays_frame(
         &self,
         device: &Device,
-        depth: &wgpu::TextureView,
-        normal: &wgpu::TextureView,
+        (depth, normal, raw, shadows, tints): crate::ao::RayViews<'_>,
     ) -> Option<Frame> {
         let r = &self.rays;
         let (
@@ -1203,7 +1184,19 @@ impl Renderer {
                     binding: 8,
                     resource: nodes.as_entire_binding(),
                 },
-            ],
+                wgpu::BindGroupEntry {
+                    binding: 9,
+                    resource: wgpu::BindingResource::TextureView(raw),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 10,
+                    resource: wgpu::BindingResource::TextureView(shadows),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 11,
+                    resource: wgpu::BindingResource::TextureView(tints.unwrap_or(shadows)),
+                },
+            ][..11 + usize::from(tints.is_some())],
         });
         let ops = built.ops_layout.as_ref().map(|layout| {
             let buffers: Vec<wgpu::Buffer> = (r.discarding.iter())
@@ -1273,6 +1266,7 @@ impl Renderer {
             marks: (r.marks.as_ref()).map(|m| m.around(d, &tlas, whole.load(Ordering::Acquire))),
             untimed_build: self.planted.rays.untimed_build,
             pipeline: built.pipeline.clone(),
+            size: depth.texture().size(),
             group,
             lit,
             lights: None,
@@ -1301,7 +1295,8 @@ pub struct Frame {
     traces_ao: bool,
     marks: Option<marks::Around>,
     untimed_build: bool,
-    pipeline: wgpu::RenderPipeline,
+    pipeline: wgpu::ComputePipeline,
+    size: wgpu::Extent3d,
     group: wgpu::BindGroup,
     lit: Option<light::Frame>,
     lights: Option<wgpu::BindGroup>,
@@ -1329,13 +1324,7 @@ impl Frame {
         self.lit.as_ref().zip(self.lights.as_ref())
     }
 
-    pub(crate) fn record(
-        &self,
-        clock: &mut dyn crate::Clock,
-        encoder: &mut wgpu::CommandEncoder,
-        targets: [Option<&wgpu::TextureView>; 3],
-        keep: bool,
-    ) {
+    pub(crate) fn record(&self, clock: &mut dyn crate::Clock, encoder: &mut wgpu::CommandEncoder) {
         for (vertices, indices, v, x, vb, ib) in &self.copies {
             encoder.copy_buffer_to_buffer(
                 vertices,
@@ -1382,41 +1371,14 @@ impl Frame {
         for (.., done) in &self.blas {
             done.store(true, Ordering::Release);
         }
-        let attachments: Vec<_> = (targets.into_iter().flatten().enumerate())
-            .map(|(k, view)| {
-                let clear = [
-                    wgpu::Color::WHITE,
-                    wgpu::Color::WHITE,
-                    wgpu::Color::TRANSPARENT,
-                ][k];
-                Some(wgpu::RenderPassColorAttachment {
-                    view,
-                    resolve_target: None,
-                    depth_slice: None,
-                    ops: wgpu::Operations {
-                        load: if keep && k == 0 {
-                            wgpu::LoadOp::Load
-                        } else {
-                            wgpu::LoadOp::Clear(clear)
-                        },
-                        store: wgpu::StoreOp::Store,
-                    },
-                })
-            })
-            .collect();
-        clock.timed(PASS, encoder, &mut |encoder, timestamp_writes| {
-            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some(PASS),
-                color_attachments: &attachments,
-                timestamp_writes,
-                ..Default::default()
-            });
-            pass.set_pipeline(&self.pipeline);
-            pass.set_bind_group(0, &self.group, &[]);
-            if let Some(ops) = &self.ops {
-                pass.set_bind_group(1, ops, &[]);
-            }
-            pass.draw(0..3, 0..1);
+        clock.timed(PASS, encoder, &mut |encoder, timestamps| {
+            dispatched(
+                encoder,
+                PASS,
+                (&self.pipeline, self.size),
+                &[Some(&self.group), self.ops.as_ref()][..1 + usize::from(self.ops.is_some())],
+                timestamps,
+            );
         });
     }
 }
@@ -1427,6 +1389,6 @@ pub(crate) fn traced_target(
     size: [u32; 2],
     format: wgpu::TextureFormat,
 ) -> wgpu::TextureView {
-    let usage = wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING;
+    let usage = wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::TEXTURE_BINDING;
     texture2d(d, label, size, format, usage).counted_view(&Default::default())
 }

@@ -99,7 +99,7 @@ pub(crate) fn fallbacks_of(
     out
 }
 
-pub(crate) fn subsurface_entry(l: &light::Lobes, hairs: &[LobeEntry]) -> Option<LobeEntry> {
+fn subsurface_entry(l: &light::Lobes, hairs: &[LobeEntry]) -> Option<LobeEntry> {
     if let Some(s) = &l.slabs {
         return Some(slab_entry(s, 0.0));
     }
@@ -117,6 +117,23 @@ pub(crate) fn subsurface_entry(l: &light::Lobes, hairs: &[LobeEntry]) -> Option<
         v[1] = c(l.subsurface_radius, f32::from(u8::from(l.subsurface_thin)));
         LobeEntry { v }
     })
+}
+
+pub(crate) fn lobe_entries(
+    s: &Solid,
+    m: &light::Material,
+    l: &light::Lobes,
+    hairs: &[LobeEntry],
+) -> (LobeEntry, Option<LobeEntry>) {
+    let scale = match s.mesh {
+        Some(_) => crate::det::det(&s.model).abs().cbrt(),
+        None => 1.0,
+    };
+    let apart = crate::op_writes(s, crate::gpu::SHEEN);
+    (
+        lobe_entry(l, m.pattern_seed, scale, apart),
+        subsurface_entry(l, hairs),
+    )
 }
 
 pub(crate) fn lobes_at(
