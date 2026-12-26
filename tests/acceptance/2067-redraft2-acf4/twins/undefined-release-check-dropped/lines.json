@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/stop-judging.ts": [
+    {
+      "find": [
+        "    const names = releaseSpec(approved).checks;"
+      ],
+      "wrong": [
+        "    const names = releaseSpec(approved).checks.filter((name) => checksIn(approved).has(name));"
+      ]
+    }
+  ]
+}

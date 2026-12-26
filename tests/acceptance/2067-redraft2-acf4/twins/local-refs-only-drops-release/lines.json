@@ -1,0 +1,31 @@
+{
+  "packages/hub/src/release.ts": [
+    {
+      "find": [
+        "  for (const ref of ['refs/heads/main', 'refs/heads/master', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main', 'refs/remotes/origin/master']) {"
+      ],
+      "wrong": [
+        "  for (const ref of ['refs/heads/main', 'refs/heads/master']) {"
+      ]
+    }
+  ],
+  "packages/hub/src/stop-judging.ts": [
+    {
+      "find": [
+        "    const merged = lands ? { commit: head } : await mergedWithMain(cwd, head);"
+      ],
+      "wrong": [
+        "    const merged = lands ? { commit: head } : await mergedWithMain(cwd, head);",
+        "    if ('missing' in merged && names.length > 0) return [];"
+      ]
+    },
+    {
+      "find": [
+        "      const missing = [...spec.checks.filter((name) => !checks.has(name)).map((name) => `release check ${name} isn't defined in checks`), ...('missing' in merged ? [merged.missing] : [])];"
+      ],
+      "wrong": [
+        "      const missing = spec.checks.filter((name) => !checks.has(name)).map((name) => `release check ${name} isn't defined in checks`);"
+      ]
+    }
+  ]
+}

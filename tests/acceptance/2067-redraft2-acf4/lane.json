@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: hub ports and the machine's check slots; each of its four files starts a hub, drives a Claude Code session through target/debug/deep-hook and waits up to 150 s for a release check's slow-lane run on a PR's merge with the main line", "slow": ["trunk.test.ts", "no-main-line.test.ts", "undefined-check.test.ts", "local-main.test.ts"] }
