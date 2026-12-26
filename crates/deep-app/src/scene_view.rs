@@ -17,6 +17,8 @@ use std::time::{Duration, Instant};
 use deep_canvas::camera::{Offsets, NO_TURN};
 use deep_canvas::registry::{BuildSet, Registry, Sealed};
 use deep_canvas_effects::particles::spec::Refusal;
+use deep_canvas_marks::boil::Boil;
+use deep_canvas_marks::hand;
 use deep_canvas_marks::scene::Record;
 use deep_canvas_motion::eval::Validity;
 use deep_canvas_motion::program::{Program, State};
@@ -556,12 +558,32 @@ fn fitted(doc: &Value, room: [u32; 2]) -> [u32; 2] {
     [0, 1].map(|i| ((side(i) * scale).round() as u32).clamp(1, room[i]))
 }
 
+type Hand = (Arc<hand::Look>, u64);
+
+fn hand_of(def: &Value, doc: &Value) -> Option<Hand> {
+    let page = [0, 1].map(|i| doc["size"][i].as_f64().unwrap_or(0.0));
+    let look = deep_canvas_marks::drawn::read_look(def, page).ok()??;
+    Some((look, deep_canvas::document::seed(doc)))
+}
+
+fn drawing_at(hand: Option<&Hand>, (t, still): (i64, bool)) -> Option<(Boil, u32)> {
+    let boil = hand.and_then(|(look, seed)| hand::boil_of(look, *seed))?;
+    Some((boil, boil.drawing(t, still)))
+}
+
+fn boiling(hand: Option<&Hand>, (t, still): (i64, bool), until: i64) -> i64 {
+    let boil = drawing_at(hand.filter(|_| !still), (t, still));
+    let next = boil.and_then(|(boil, _)| boil.next(t));
+    next.map_or(until, |next| next.min(until))
+}
+
 struct Held {
     doc: Value,
     program: Program,
     sized: deep_play::scene::SizedProgram,
     look: Dressed,
     dirt: Dirt,
+    hand: Option<Hand>,
     shots: Shots,
     items: Option<Map<String, Value>>,
     parts: Vec<painter::Part>,
@@ -610,6 +632,7 @@ fn load(doc: Value, session: Option<&Look>, read: Assets<'_>) -> Result<Held, Re
     let (look, dirt) = dressed(&doc, session, read)?;
     let shots = of_shots(&doc, read)?;
     let session = session.cloned();
+    let hand = hand_of(&look.json, &doc);
     let items = flat(&doc);
     let parts = painter::parts(&doc);
     let shown = items.iter().chain(parts.iter().map(|(_, part)| part));
@@ -620,6 +643,7 @@ fn load(doc: Value, session: Option<&Look>, read: Assets<'_>) -> Result<Held, Re
         sized: Default::default(),
         look,
         dirt,
+        hand,
         shots,
         items,
         parts,
@@ -850,10 +874,13 @@ fn render(
                 &mut maps,
             )?;
             let placed = hosted::placed(held, size)?;
-            let at = (t, size);
+            let at = ((t, still), size);
             #[cfg(feature = "canvas-fixture")]
             let at = (
-                at.0 * i64::from(!crate::canvas_fixture::draws_items_at_zero()),
+                (
+                    at.0 .0 * i64::from(!crate::canvas_fixture::draws_items_at_zero()),
+                    still,
+                ),
                 size,
             );
             let items = painter.paint(held, &mut frame_at.scene, &state, at, &placed, &evidence)?;
@@ -904,6 +931,7 @@ fn render(
                 state.valid_until
             };
             let until = until.filter(|v| !rests && within_the_transport(&held.program, *v) == *v);
+            let until = until.map(|until| boiling(held.hand.as_ref(), (t, still), until));
             let seen = next.0.camera.clone();
             let drawn = drawn.map(|d| (d.frame, d.size, t, seen));
             Ok((drawn, until, (items, laid)))

@@ -156,7 +156,7 @@ impl Views {
                 held,
                 &mut staged.scene,
                 &state,
-                (t, size),
+                ((t, still), size),
                 &[],
                 &self.evidence,
             )?;

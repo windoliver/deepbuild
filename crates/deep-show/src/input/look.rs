@@ -61,8 +61,8 @@ impl Hub<'_> {
             return;
         };
         viewer.look.camera = false;
-        if let Some(live) = viewer.live.as_mut() {
-            live.unlock();
+        if let Some(players) = viewer.players.as_mut() {
+            players.keys().unlock();
         }
         viewer.look.turns.push(Turn {
             t,
@@ -99,7 +99,7 @@ impl Hub<'_> {
         if g.synthetic || !shown_alone || self.look_locked(panel) || self.card_asked().is_some() {
             return false;
         }
-        self.live_with(panel, doc, |_, _, _| Vec::new());
+        self.live_with(doc, serial, |_, _, _| Vec::new());
         let now = self.now;
         let Some(scope) = self.scopes.get_mut(panel) else {
             return false;
@@ -108,7 +108,8 @@ impl Hub<'_> {
         let in_view = within(scope.scope.rect(), pos);
         let walks = scope.scope.walks_or_flies();
         let viewer = &mut scope.actions;
-        let looks = viewer.live.as_mut().filter(|_| in_view).and_then(|live| {
+        let looks = viewer.players.as_mut().filter(|_| in_view).and_then(|p| {
+            let live = p.keys();
             let control = live.looks_with(button)?.to_string();
             live.lock_on(button).then_some(control)
         });
@@ -152,7 +153,7 @@ impl Hub<'_> {
             }
             Event::Motion => {
                 let motion = Motion::read(g.action.motion?, g.action.unaccelerated);
-                let wrote = self.live_with(panel, &doc, |live, _, t| {
+                let wrote = self.live_with(&doc, serial, |live, _, t| {
                     live.motion(motion, t, serial as u32)
                 });
                 self.action_entries(panel, &doc, wrote, None)
@@ -164,7 +165,7 @@ impl Hub<'_> {
             }
             Event::Key { .. } if g.action.code.as_deref() == Some(RELEASE_KEY) && !g.action.up => {
                 self.look_locked(panel).then_some(())?;
-                let wrote = self.live_with(panel, &doc, |live, _, t| {
+                let wrote = self.live_with(&doc, serial, |live, _, t| {
                     live.esc(t, serial as u32).unwrap_or_default()
                 });
                 let silent = self.planted_as(super::actions::PLANTED[0]);

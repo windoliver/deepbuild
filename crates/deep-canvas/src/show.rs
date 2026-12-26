@@ -128,7 +128,7 @@ impl Band {
     }
 }
 
-const JSON_EXACT_INTEGER: u64 = (1 << 53) - 1;
+pub const JSON_EXACT_INTEGER: u64 = (1 << 53) - 1;
 
 /// `payload` as `writer`'s document `doc`: the envelope with `id`, one layer for the writer,
 /// titled `title`, and every item in it. A payload that names a layer or a writer (a `layers`

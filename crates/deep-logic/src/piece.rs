@@ -289,6 +289,7 @@ pub enum Read {
     Profile,
     /// #277: `net.seats`, the seat entries stamped since the item's last step.
     Seats,
+    LocalSeats,
     /// A write entry.
     None,
 }

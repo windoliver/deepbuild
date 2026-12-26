@@ -149,7 +149,10 @@ pub fn event(v: &Value) -> Option<Event> {
         // #542: a paste, and the input seam's test backend's input method.
         "paste" => Event::Paste(v.get("text")?.as_str()?.to_string()),
         "ime" => Event::Ime(v.get("marked")?.as_str()?.to_string()),
-        "pad" => actions::raw(v).pad.map(|_| Event::Pad)?,
+        "pad" => {
+            let raw = actions::raw(v);
+            (raw.pad.is_some() || raw.connected.is_some()).then_some(Event::Pad)?
+        }
         "motion" => actions::raw(v).motion.map(|_| Event::Motion)?,
         "device" => actions::raw(v).device.map(|_| Event::Device)?,
         "control" => Event::Control {

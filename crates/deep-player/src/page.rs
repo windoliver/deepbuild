@@ -14,6 +14,8 @@ use wasm_bindgen::prelude::*;
 
 use crate::play::{Played, FLICKS};
 
+mod pointer;
+
 fn fail(what: impl std::fmt::Display) -> JsValue {
     JsValue::from_str(&what.to_string())
 }
@@ -394,7 +396,7 @@ impl Player {
             crate::draw::Frame::Pixels(rgba) => gpu.show(&rgba, size),
             #[cfg(feature = "full")]
             crate::draw::Frame::Scene(scene, look, light, over) => {
-                let drew = gpu.show3d(&scene, &look, &light, &over, size);
+                let drew = gpu.show3d(&scene, &look, &light, &over, &draw.laid, size);
                 if self.measure.on {
                     self.measured = Some(scene);
                 } else if drew
@@ -422,40 +424,6 @@ impl Player {
             self.disclosing = None;
         }
         json!({"line": self.line}).to_string()
-    }
-
-    /// An entry of the page's own pointer or keys on control `control` at the shown time, its
-    /// value JSON: the input track gains it, and the piece plays on from it as the app's does.
-    pub fn input(&mut self, control: &str, value: &str) -> Result<(), JsValue> {
-        let value: Value = serde_json::from_str(value).map_err(fail)?;
-        let read = |sha: &str| self.files.get(sha).cloned();
-        if let Some(p) = self.played.as_mut() {
-            p.enter(self.sealed, control, value, &read).map_err(fail)?;
-        }
-        Ok(())
-    }
-
-    pub fn look_control(&self) -> Option<String> {
-        let doc = self.played.as_ref()?.document();
-        let controls = doc.get("controls")?.as_object()?;
-        let look = |(_, c): &(&String, &Value)| {
-            c.get("kind") == Some(&json!("actions")) && c.get("look").is_some_and(Value::is_object)
-        };
-        controls.iter().find(look).map(|(id, _)| id.clone())
-    }
-
-    pub fn look(&mut self, dx: f64, dy: f64, raw: bool) -> Result<(), JsValue> {
-        let Some(control) = self.look_control() else {
-            return Ok(());
-        };
-        let units = |px: f64| (px * deep_canvas_input::look::UNITS_PER_PX).round() as i32;
-        self.looks += u32::from(self.played.is_some());
-        let serial = self.looks;
-        self.write(|_, _, t| {
-            vec![json!({"t": t, "control": control, "value": {"dx": units(dx), "dy": units(dy), "raw": raw},
-                "writer": "you", "serial": serial, "player": 1})]
-        })
-        .map(drop)
     }
 
     pub fn pad(&mut self, slot: u32, buttons: Vec<f64>, axes: Vec<f64>) -> Result<(), JsValue> {
@@ -1362,8 +1330,8 @@ impl Player {
     fn staged(&self, doc: &Value, track: &[Value]) -> Result<(Played, crate::draw::Draw), String> {
         let read = |sha: &str| self.files.get(sha).cloned();
         let played = Played::new(self.sealed, doc, track, &read, look_of(doc, &read))?;
-        #[allow(unused_mut)]
         let mut draw = crate::draw::Draw::new(self.store.clone());
+        draw.drawn = crate::draw::drawn_of(look_asset(doc).and_then(read), doc);
         #[cfg(feature = "full")]
         {
             draw.look = Some(look3_of(doc, &played.look, &read)?);

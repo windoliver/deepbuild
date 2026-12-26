@@ -6,7 +6,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use deep_canvas_marks::drawn::{self, View};
-use deep_canvas_marks::scene::{Palette, Type};
+use deep_canvas_marks::hand::{self, Look};
+use deep_canvas_marks::scene::{Layer, Palette, Refused, Type};
 use deep_canvas_motion::eval;
 use deep_canvas_motion::program::Program;
 use deep_groups_render::drawn::Page;
@@ -18,20 +19,51 @@ use crate::frames::Painted;
 use crate::hub::Hub;
 use crate::snapshot::{self, Drawn, Renderer, Unfit};
 
-pub(crate) enum Ground {
+pub(crate) struct Ground {
+    sheet: Sheet,
+    paper: Option<Layer>,
+}
+
+enum Sheet {
     Flat(Option<[u8; 3]>),
-    Sheet(Vec<u8>),
+    Textured(Vec<u8>),
 }
 
 impl Ground {
+    fn flat(color: Option<[u8; 3]>) -> Ground {
+        Ground {
+            sheet: Sheet::Flat(color),
+            paper: None,
+        }
+    }
+
     pub(crate) fn raster(self, renderer: &mut Renderer, part: &Drawn, size: [u16; 2]) -> Vec<u8> {
-        match self {
-            Ground::Flat(color) => renderer.raster(part, size, color),
-            Ground::Sheet(mut rgba) => {
+        let ruled = self.paper.map(|paper| part.over(paper));
+        let part = ruled.as_ref().unwrap_or(part);
+        match self.sheet {
+            Sheet::Flat(color) => renderer.raster(part, size, color),
+            Sheet::Textured(mut rgba) => {
                 snapshot::over(&mut rgba, &renderer.raster(part, size, None));
                 rgba
             }
         }
+    }
+}
+
+pub(crate) fn paper_of(
+    look: &Look,
+    light: &Palette,
+    camera: Option<&View>,
+    frame: [f64; 2],
+) -> Result<Option<Layer>, Unfit> {
+    let paper = hand::paper(look, light, camera, frame).map_err(refused)?;
+    Ok(paper.map(|paper| hand::unseen(paper, camera)))
+}
+
+fn refused(r: Refused) -> Unfit {
+    Unfit {
+        code: r.code,
+        path: r.path,
     }
 }
 
@@ -79,6 +111,11 @@ fn unit_roles(light: &Palette) -> BTreeMap<String, [f64; 3]> {
         .collect()
 }
 
+fn drawing_in(doc: &Value, def: Value) -> Option<(Value, Palette)> {
+    let light = crate::scene3d::look::resolved(doc, &def).ok()?.light;
+    (def["basis"] == "drawing").then_some((def, light))
+}
+
 impl Hub<'_> {
     /// A paper's tooth read from an image is the evidence store's file of that hash.
     fn tooth_files(&self, from: Option<&str>) -> Map<String, Value> {
@@ -92,17 +129,37 @@ impl Hub<'_> {
 
     fn drawing_look(&self, doc: &Value, side: Option<&Side>) -> Option<(Value, Palette)> {
         let (def, light) = match side.and_then(|s| s.look.as_deref()) {
-            Some(name) => {
-                let def = self.look_named(doc, name)?;
-                let light = crate::scene3d::look::resolved(doc, &def).ok()?.light;
-                (def, light)
-            }
+            Some(name) => return drawing_in(doc, self.look_named(doc, name)?),
             None => {
                 doc.pointer("/look/asset")?;
                 (self.look_def.clone()?, self.look.light.clone())
             }
         };
         (def["basis"] == "drawing").then_some((def, light))
+    }
+
+    pub(crate) fn paper_on(&self, doc: &Value, frame: [f64; 2]) -> Result<Option<Layer>, Unfit> {
+        let Some((def, light)) = self.drawing_look(doc, None) else {
+            return Ok(None);
+        };
+        let look = deep_canvas_marks::drawn::read_look(&def, frame).map_err(refused)?;
+        look.map_or(Ok(None), |look| paper_of(&look, &light, None, frame))
+    }
+
+    pub(crate) fn page_on(
+        &self,
+        doc: &Value,
+        camera: Option<&View>,
+        frame: [f64; 2],
+    ) -> Result<Option<Layer>, Unfit> {
+        let own = (self.look_def_of(doc)).and_then(|def| drawing_in(doc, def));
+        let Some((def, light)) = own else {
+            return Ok(None);
+        };
+        let look = deep_canvas_marks::drawn::read_look(&def, frame).map_err(refused)?;
+        look.map_or(Ok(None), |look| {
+            hand::page(&look, &light, camera, frame).map_err(refused)
+        })
     }
 
     pub(crate) fn ground_of(
@@ -117,16 +174,23 @@ impl Hub<'_> {
         let flat = self.look.light.get("ground").copied().unwrap_or([255; 3]);
         let looked = opaque.then(|| self.drawing_look(doc, side)).flatten();
         let (Some((def, light)), Some(map)) = (looked, doc.as_object()) else {
-            return Ok(Ground::Flat(opaque.then_some(flat)));
+            return Ok(Ground::flat(opaque.then_some(flat)));
         };
-        let refused = |r: deep_canvas_marks::scene::Refused| Unfit {
-            code: r.code,
-            path: r.path,
-        };
-        let look = deep_canvas_marks::drawn::read_look(&def, drawn.frame.size).map_err(refused)?;
-        let Some((look, paper)) = look.as_deref().and_then(|l| Some((l, l.paper.as_ref()?))) else {
+        let frame = drawn.frame.size;
+        let camera = side.map(|s| pose_view(&s.pose, frame)).or(drawing.camera);
+        let look = deep_canvas_marks::drawn::read_look(&def, frame).map_err(refused)?;
+        let Some(look) = look.as_deref() else {
             let ground = light.get("ground").copied().unwrap_or(flat);
-            return Ok(Ground::Flat(Some(ground)));
+            return Ok(Ground::flat(Some(ground)));
+        };
+        let ruled = paper_of(look, &light, camera.as_ref(), frame)?;
+        let on = |sheet| Ground {
+            sheet,
+            paper: ruled,
+        };
+        let Some(paper) = look.paper.as_ref() else {
+            let ground = light.get("ground").copied().unwrap_or(flat);
+            return Ok(on(Sheet::Flat(Some(ground))));
         };
         let from = paper.tooth.as_ref().and_then(|t| t.from.as_deref());
         let assets = self.tooth_files(from);
@@ -136,10 +200,8 @@ impl Hub<'_> {
         let items = items_at(map, drawing, ids);
         let lamps = drawn::screen_lamps(look, &items, &light).map_err(refused)?;
         if !page.textured() && lamps.is_empty() {
-            return Ok(Ground::Flat(light.get(&paper.role).copied()));
+            return Ok(on(Sheet::Flat(light.get(&paper.role).copied())));
         }
-        let frame = drawn.frame.size;
-        let camera = side.map(|s| pose_view(&s.pose, frame)).or(drawing.camera);
         let mut page = seen_at(&page, camera, drawn.scale(size));
         page.lamps = lamps;
         let _ = self.gpu3();
@@ -151,9 +213,9 @@ impl Hub<'_> {
         let frames2 = gpu.frames2.get_or_insert_with(|| Frames2::new(&device));
         let sheet = frames2.sheet_rgba(&device, &page, size.map(u32::from));
         self.work_unfailed()?;
-        Ok(sheet
+        Ok(on(sheet
             .map_err(unfit)?
-            .map_or(Ground::Flat(Some(flat)), Ground::Sheet))
+            .map_or(Sheet::Flat(Some(flat)), Sheet::Textured)))
     }
 
     pub(crate) fn drawn_inks(

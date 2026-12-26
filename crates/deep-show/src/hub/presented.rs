@@ -47,6 +47,7 @@ struct KeptPicture {
     plays: [Value; 3],
     looked: Looked,
     slots: Option<Value>,
+    lowest: bool,
     picture: String,
     moves: bool,
     page: Option<Map<String, Value>>,
@@ -293,6 +294,7 @@ impl Hub<'_> {
                             && k.look == *look
                             && k.plays == plays
                             && k.looked.pictures_as(&looked)
+                            && k.lowest == leads
                     };
                     if let Some(kept) = pictures.kept.get(&key).filter(unchanged) {
                         return Some((kept.picture.clone(), kept.moves));
@@ -308,7 +310,13 @@ impl Hub<'_> {
                         })
                         .as_ref()?;
                     let (frame, moves) = (&frame.0, frame.1);
-                    let own = three.is_none().then(|| of_layer(frame, form, &b.layer));
+                    let own = three.is_none().then(|| {
+                        let mut own = of_layer(frame, form, &b.layer);
+                        if leads {
+                            own.lay_on_page();
+                        }
+                        own
+                    });
                     let shown = own.as_ref().unwrap_or(frame);
                     let png = snapshot::png(renderer.raster(shown, size, None), size);
                     log_rasterized(Some(doc), Some(revision.rev), &b.layer, scale);
@@ -322,6 +330,7 @@ impl Hub<'_> {
                         plays,
                         looked,
                         slots: slots.cloned(),
+                        lowest: leads,
                         picture: picture.clone(),
                         moves,
                         page: None,
@@ -391,6 +400,8 @@ impl Hub<'_> {
         if let Some(pose) = self.turned_page(doc, &page, at) {
             let [x, y, _] = pose.target;
             drawn.turn(&page, [x, y], pose.view_width);
+            let camera = drawn.camera();
+            drawn.page = (self.page_on(&page, camera.as_ref(), drawn.frame.size)).ok()?;
         }
         let opened = self.pictures.opened.borrow();
         let next = (opened.as_ref()).and_then(|(sched, session)| changes_next(sched, session, at));

@@ -2,12 +2,15 @@
 
 use std::cell::RefCell;
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use deep_app::show::{CanvasPanel, Presented};
+use deep_canvas_marks::look;
+use deep_canvas_marks::scene::Record;
+use deep_marks_raster::Renderer;
 use deep_shell::ui::{
     div, point, px, size, AnyWindowHandle, AppContext as _, Context, Entity, HeadlessAppContext,
     IntoElement, Modifiers, MouseButton, MouseDownEvent, Paint, ParentElement as _, PlatformInput,
@@ -15,6 +18,7 @@ use deep_shell::ui::{
 };
 use serde_json::{json, Map, Value};
 
+const NOTEBOOK: &[u8] = include_bytes!("../../deep-canvas-marks/looks/notebook_pencil.json");
 const SECONDS: i64 = 705_600_000;
 const SIDES: [f64; 2] = [320.0, 240.0];
 static ONE_HUB: Mutex<()> = Mutex::new(());
@@ -117,6 +121,37 @@ fn card_sliding_from(left: i64, over: &str) -> Value {
             "params": {"box": [left, 100, 40, 40], "paint": {"fill": {"role": "accent"}}}}}})
 }
 
+fn on_notebook_paper(mut page: Value) -> Value {
+    let kept = json!({"sha256": "0".repeat(64), "license": "Apache-2.0"});
+    page["assets"] = json!({"notebook_pencil": kept});
+    page["look"] = json!({"asset": "notebook_pencil@1"});
+    page
+}
+
+fn stroke() -> Value {
+    json!({"id": "stroke", "kind": "path@1", "params": {"d": "M 60 60 L 280 80",
+        "paint": {"stroke": {"role": "ink", "width": 6}}}})
+}
+
+fn stroke_and_card(left: f64) -> Value {
+    page(vec![stroke(), card("card", left, 100.0)])
+}
+
+fn as_a_still(page: &Value, t: i64, like: &RenderImage) -> Vec<u8> {
+    let def = serde_json::from_slice(NOTEBOOK).expect("a look");
+    let look = look::resolve_in(&def, &look::bundled(), look::Distance::WhereStatusShows);
+    let (doc, record) = (page.as_object().expect("a page"), Record::default());
+    let mut renderer = Renderer::new();
+    let drawn = renderer.prepare(doc, t, &look.expect("it reads"), &record, Path::new("."));
+    let mut drawn = drawn.expect("the still draws");
+    drawn.lay_on_page();
+    let side = |side: i32| u16::try_from(side).expect("a side in px");
+    let (wide, high) = (like.size(0).width.0, like.size(0).height.0);
+    let mut pixels = renderer.raster(&drawn, [side(wide), side(high)], None);
+    pixels.chunks_exact_mut(4).for_each(|p| p.swap(0, 2));
+    pixels
+}
+
 impl Stage {
     fn open(name: &str, playhead: Option<i64>, reduces_motion: bool) -> Stage {
         let alone = ONE_HUB.lock().unwrap_or_else(|e| e.into_inner());
@@ -167,7 +202,8 @@ impl Stage {
     fn played(&self, page: &Value) -> Value {
         let last = page["track"].as_array().and_then(|track| track.last());
         let from = last.map_or(json!(0), |entry| entry["t"].clone());
-        json!({"page": self.keep(page.to_string().as_bytes()), "from": from})
+        let look = page.get("look").map(|_| self.keep(NOTEBOOK));
+        json!({"page": self.keep(page.to_string().as_bytes()), "from": from, "look": look})
     }
 
     fn inked_all_over(&self, shade: u8) -> Value {
@@ -478,6 +514,86 @@ fn a_trail_on_a_flat_page_lies_between_where_its_dot_was_and_where_it_is() {
             "{ends:?} at {t} s: {first} to {last}"
         );
     }
+}
+
+#[test]
+fn a_page_in_a_drawn_look_lies_on_its_ruled_paper_under_its_hand_at_five_moments() {
+    let moving = on_notebook_paper(sliding(stroke_and_card(20.0), "card"));
+    let mut stage = Stage::open("paper", Some(0), false);
+    let mut strokes: Vec<Vec<u8>> = Vec::new();
+    for eighths in [0, 1, 2, 7, 12] {
+        let t = eighths * SECONDS / 8;
+        let drawn = stage.drawn_at(&moving, t);
+        let left = slid(eighths as f64 / 8.0);
+        let still = as_a_still(&on_notebook_paper(stroke_and_card(left)), t, &drawn);
+        let drawn = drawn.as_bytes(0).expect("its pixels");
+        assert!(
+            drawn == still,
+            "at {eighths} eighths of a second it isn't the still"
+        );
+        assert!(
+            drawn.chunks_exact(4).all(|p| p[3] == 255),
+            "it has no paper"
+        );
+        let stroke = drawn[..drawn.len() * 2 / 5].to_vec();
+        if !strokes.contains(&stroke) {
+            strokes.push(stroke);
+        }
+    }
+    assert_eq!(strokes.len(), 3, "the look's three drawings come in turn");
+}
+
+#[test]
+fn a_looks_wobble_goes_on_while_its_page_plays_and_rests_with_it() {
+    let mut jumping = on_notebook_paper(stroke_and_card(20.0));
+    let key = |t: &str, value: i64| json!({"t": t, "value": value, "interp": "hold"});
+    let keys = json!({"a": key("0s", 20), "b": key("2s", 260)});
+    let target = "items/card/at/pos/0";
+    jumping["channels"] = json!({"jump": {"target": target, "type": "f32", "keys": keys}});
+    let ends = |drawing: i64, like: &RenderImage| {
+        let page = on_notebook_paper(stroke_and_card(260.0));
+        as_a_still(&page, drawing * SECONDS / 8, like)
+    };
+
+    let mut stage = Stage::open("wobble", None, false);
+    stage.show("a", &jumping);
+    let start = Instant::now();
+    let mut waiting: Vec<Vec<u8>> = Vec::new();
+    let mut ended: Option<[Vec<u8>; 3]> = None;
+    loop {
+        assert!(
+            start.elapsed() < Duration::from_secs(20),
+            "the card never jumps"
+        );
+        stage.passes();
+        let Some(drawn) = stage.pages().pop() else {
+            continue;
+        };
+        let pixels = drawn.as_bytes(0).expect("its pixels").to_vec();
+        let ended = ended.get_or_insert_with(|| [0, 1, 2].map(|k| ends(k, &drawn)));
+        if ended.contains(&pixels) {
+            break;
+        }
+        if !waiting.contains(&pixels) {
+            waiting.push(pixels);
+        }
+    }
+    assert!(
+        waiting.len() > 1,
+        "the strokes stood still for the two seconds before the jump"
+    );
+    stage.rests(60);
+    drop(stage);
+
+    let mut stage = Stage::open("held", None, true);
+    stage.show("a", &jumping);
+    stage.passes();
+    stage.rests(20);
+    let drawn = stage.pages().pop().expect("the page is drawn");
+    assert!(
+        drawn.as_bytes(0).expect("its pixels") == ends(0, &drawn),
+        "under reduced motion it isn't its last moment in the first drawing"
+    );
 }
 
 #[test]

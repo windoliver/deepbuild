@@ -306,10 +306,11 @@ impl Entry {
                 .iter()
                 .position(|s| seat.get("state") == Some(&json!(s)))?;
             let player = seat.get("player")?.as_u64()? as u32;
+            let writer = v.get("writer").map_or(Some("net"), Value::as_str)?;
             return Some(Entry {
                 seq,
                 player,
-                ..Entry::by("net", t, SEAT, state as f64 + 1.0)
+                ..Entry::by(writer, t, SEAT, state as f64 + 1.0)
             });
         }
         if let Some(bytes) = v.get("bytes").and_then(Value::as_str) {

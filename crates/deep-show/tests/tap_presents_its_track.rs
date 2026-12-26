@@ -478,6 +478,59 @@ fn a_page_that_was_dragged_comes_again_with_the_view_it_is_seen_in() {
     );
 }
 
+fn on_notebook_paper(store: &common::Store, mut page: Value) -> Value {
+    let look = include_str!("../../deep-canvas-marks/looks/notebook_pencil.json");
+    let look = serde_json::from_str(look).expect("a look");
+    let kept = json!({"sha256": store.keep(&look), "license": "Apache-2.0"});
+    page["assets"] = json!({"notebook_pencil": kept});
+    page["look"] = json!({"asset": "notebook_pencil@1"});
+    page
+}
+
+#[test]
+fn a_second_page_on_the_panel_lies_on_its_own_ruled_paper_and_a_drag_takes_that_along() {
+    let mut panel = Panel::open("press-paper");
+    let plain = || page([800, 600], [380, 210, 200, 120], "flip");
+    let ruled = on_notebook_paper(&panel.store, plain());
+    let rules = |panel: &Panel, presented: &Value| -> Vec<u32> {
+        let layers = presented["layers"].as_array().expect("the page's layers");
+        let layer = layers.iter().find(|l| l["doc"] == SECOND);
+        let sha = layer.and_then(|layer| layer["picture"].as_str());
+        let picture = common::picture(&panel.store.0, sha.expect("a picture")).to_rgba8();
+        let at = |y: u32| picture.get_pixel(700, y).0;
+        let papers = |y: &u32| at(*y)[3] == 255;
+        assert!(
+            (0..picture.height()).all(|y| papers(&y)),
+            "it lies on no paper"
+        );
+        let sheet = at(20);
+        (0..picture.height()).filter(|y| at(*y) != sheet).collect()
+    };
+    panel.show(DOC, plain());
+    let shown = panel.show(SECOND, ruled);
+    let before = rules(&panel, &shown);
+    let mut presented = Value::Null;
+    for (kind, pos) in [
+        ("down", [100, 100]),
+        ("move", [160, 130]),
+        ("up", [160, 130]),
+    ] {
+        let reply = panel.input(Some(SECOND), json!({"type": kind, "pos": pos}));
+        if !reply["presented"].is_null() {
+            presented = reply["presented"].clone();
+        }
+    }
+    let after = rules(&panel, &presented);
+    let went: Vec<u32> = (before.iter().map(|y| y + 30))
+        .filter(|y| *y < 600)
+        .collect();
+    assert!(went.len() > 10, "it has no rules: {before:?}");
+    assert!(
+        went.iter().all(|y| after.contains(y)),
+        "rules at {before:?} went to {after:?}, the pointer by 30"
+    );
+}
+
 #[test]
 fn a_drag_on_a_page_whose_camera_moves_goes_with_the_pointer() {
     let mut panned = page([800, 600], [380, 210, 200, 120], "flip");

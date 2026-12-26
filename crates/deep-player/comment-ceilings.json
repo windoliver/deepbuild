@@ -3,7 +3,7 @@
   "crates/deep-player/src/gpu.rs": 30,
   "crates/deep-player/src/lib.rs": 3,
   "crates/deep-player/src/net.rs": 76,
-  "crates/deep-player/src/page.rs": 129,
+  "crates/deep-player/src/page.rs": 127,
   "crates/deep-player/src/play.rs": 128,
   "crates/deep-player/src/seal.rs": 7,
   "crates/deep-player/web/element.js": 163

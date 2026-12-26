@@ -395,6 +395,21 @@ fn light_fallbacks(doc: &Value) -> Vec<Value> {
         .collect()
 }
 
+const UNDRAWN: [&str; 3] = ["effect@1", "particles@1", "particles.stepped@1"];
+
+fn undrawn_effects(doc: &Value) -> Vec<Value> {
+    let items = doc["items"].as_object().into_iter().flatten();
+    items
+        .filter_map(|(id, i)| Some((id, i["kind"].as_str()?)))
+        .filter(|(_, kind)| UNDRAWN.contains(kind))
+        .map(|(id, kind)| {
+            json!({"item": id, "entry": kind, "path": "web",
+                "draws": "nothing: the web player doesn't draw this effect",
+                "receipt": "the effect left out of the page"})
+        })
+        .collect()
+}
+
 /// The page `manifest`'s media paths as the bundle names them, by `names`.
 fn renamed(manifest: &mut Value, names: &BTreeMap<String, String>) {
     let swap = |v: &mut Value| {
@@ -802,6 +817,9 @@ impl Hub<'_> {
             }
             by_answer.extend(answers);
             stand_ins.extend(stands);
+            if !self.planted(Planted::Export(Guard::WebOmitsUndrawn)) {
+                stand_ins.extend(undrawn_effects(doc));
+            }
         }
         let lacks = |set: &Set| -> BTreeMap<String, String> {
             let held = set.modules();

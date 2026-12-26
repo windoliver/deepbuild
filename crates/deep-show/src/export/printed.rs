@@ -691,6 +691,19 @@ impl Hub<'_> {
             }],
             pictures: Vec::new(),
         };
+        if let Some(paper) = self.paper_on(shown, frame.size).map_err(unfit)? {
+            let paper = Frame {
+                layers: vec![paper],
+                ..kept(frame, &|_| false)
+            };
+            for ink in plan::plan(&paper, &BTreeMap::new(), &BTreeMap::new(), &mut |_| None) {
+                let mut laid = laid_of(ink, &laying.place);
+                if let Some(Laid::Fill { item, .. } | Laid::Stroke { item, .. }) = &mut laid {
+                    *item = page.to_string();
+                }
+                laying.laid.extend(laid);
+            }
+        }
         self.lay_view(&shot, shown, page, &mut laying)?;
         let noisy: BTreeMap<String, String> = shown["items"]
             .as_object()

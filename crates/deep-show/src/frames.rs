@@ -23,8 +23,14 @@ use crate::hub::{Call, Eval, EvalTime, Frames, Hub, Show, INTERFACE_RUNS, SEAL_R
 use crate::over3d::Class;
 use crate::snapshot::{self, Drawn, Unfit};
 
+type Held = (
+    Option<*const Drawing>,
+    Option<*const StatusDrawing>,
+    Option<deep_canvas_marks::drawn::View>,
+);
+
 pub(crate) mod disclosure;
-mod drawn2d;
+pub(crate) mod drawn2d;
 pub(crate) mod slowed;
 
 /// An operator's error as a revision's issue.
@@ -279,17 +285,25 @@ impl<'a> Hub<'a> {
     /// The session's own frame at `t` in its current view, drawn: render-back's snapshot.
     pub fn live_drawn(&mut self, doc: &str, t: i64) -> Option<Drawn> {
         self.load_frame(doc, t);
-        self.renderer.videos = match self.sessions.get(doc)?.document_held() {
-            Some(document) => self.videos_at(&document, t, true).1,
+        let document = self.sessions.get(doc)?.document_held();
+        self.renderer.videos = match &document {
+            Some(document) => self.videos_at(document, t, true).1,
             None => Default::default(),
         };
         let session = self.sessions.get_mut(doc)?;
         let view = session_view(session, &Map::new());
         session.frame(&mut self.sched, t, &view);
-        let drawing = drawing_of(&self.sched, session)?;
-        self.renderer
-            .prepare_drawing(&drawing, &self.scenario.evidence)
-            .ok()
+        let mut drawing = drawing_of(&self.sched, session)?;
+        if let Some(document) = &document {
+            drawing = self.boiled(document, t, false, drawing);
+        }
+        let evidence = &self.scenario.evidence;
+        let mut drawn = self.renderer.prepare_drawing(&drawing, evidence).ok()?;
+        if let Some(document) = &document {
+            let camera = drawing.camera.as_ref();
+            drawn.page = self.page_on(document, camera, drawn.frame.size).ok()?;
+        }
+        Some(drawn)
     }
 
     /// #223: `path` of an item under a group's warp: its outline as the frame at `t` draws it,
@@ -928,7 +942,7 @@ impl<'a> Hub<'a> {
         let mut pending: Option<(&Value, Vec<Pending>)> = None;
         let mut revised = Value::Null;
         // The last frame's drawing and its hash: an unchanged drawing isn't drawn again.
-        let mut last: Option<(Option<*const Drawing>, Option<*const StatusDrawing>, String)> = None;
+        let mut last: Option<(Option<Held>, String)> = None;
         let mut out = Vec::with_capacity(f.count);
         let mut revised_now = false;
         let mut seen = BTreeMap::new();
@@ -1021,11 +1035,10 @@ impl<'a> Hub<'a> {
             revised_now = false;
             if f.pixels {
                 let drawing = drawing_of(&self.sched, &self.sessions[&f.doc]);
-                let ptrs = drawing.as_ref().map_or((None, None), |d| {
-                    (
-                        d.drawing.as_ref().map(Arc::as_ptr),
-                        d.status.as_ref().map(Arc::as_ptr),
-                    )
+                let shown = self.sessions[&f.doc].document_held().unwrap_or_default();
+                let held = drawing.as_ref().map(|d| {
+                    let ptrs = (d.drawing.as_ref(), d.status.as_ref());
+                    (ptrs.0.map(Arc::as_ptr), ptrs.1.map(Arc::as_ptr), d.camera)
                 });
                 // #1561: a drawn look's frame is the GPU's, drawn again whatever the drawing,
                 // since its camera moves the page under marks that hold still.
@@ -1033,16 +1046,16 @@ impl<'a> Hub<'a> {
                 let drawn = drawing.as_ref().and_then(|d| self.drawn_png(&f.doc, t, d));
                 #[cfg(not(target_os = "macos"))]
                 let drawn: Option<Result<String, Unfit>> = None;
-                let hash = match (drawn, &last, &drawing) {
+                let hash = match (drawn, &last, drawing) {
                     (Some(kept), ..) => Some(kept),
-                    (None, Some((a, b, hash)), Some(d))
-                        if (*a, *b) == ptrs && d.boxes.is_empty() =>
+                    (None, Some((before, hash)), Some(d))
+                        if *before == held && d.boxes.is_empty() && !self.has_boil(&shown) =>
                     {
                         Some(Ok(hash.clone()))
                     }
                     (None, _, Some(d)) => {
-                        let doc = self.sessions[&f.doc].document_held().unwrap_or_default();
-                        Some(self.canonical_png(d, &doc, None).map(|(sha, _, _)| sha))
+                        let d = self.boiled(&shown, t, false, d);
+                        Some(self.canonical_png(&d, &shown, None).map(|(sha, _, _)| sha))
                     }
                     (None, _, None) => None,
                 };
@@ -1051,7 +1064,7 @@ impl<'a> Hub<'a> {
                 }
                 let hash = hash.and_then(Result::ok);
                 if let Some(hash) = &hash {
-                    last = Some((ptrs.0, ptrs.1, hash.clone()));
+                    last = Some((held, hash.clone()));
                 }
                 frame["pixel_hash"] = json!(hash);
             }

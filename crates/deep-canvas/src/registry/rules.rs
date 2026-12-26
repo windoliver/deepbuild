@@ -1,5 +1,5 @@
 use std::any::{Any, TypeId};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use serde_json::Value;
@@ -13,6 +13,13 @@ pub type HostRule = fn(&Value, &str, &Value, &Services) -> Vec<Raised>;
 pub type IssueRule = fn(&Value, &str, &Value, Option<&str>) -> Vec<crate::document::Issue>;
 
 pub type DocumentRule = fn(&Value) -> Vec<crate::document::Issue>;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct FurtherView {
+    pub id: String,
+    pub px: f64,
+    pub keep: Option<BTreeSet<String>>,
+}
 
 #[derive(Clone, Default)]
 pub struct Services(BTreeMap<TypeId, Arc<dyn Any + Send + Sync>>);

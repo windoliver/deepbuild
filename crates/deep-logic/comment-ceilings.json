@@ -31,7 +31,7 @@
   "crates/deep-logic/src/piece/checks.rs": 63,
   "crates/deep-logic/src/piece/fires.rs": 17,
   "crates/deep-logic/src/planted.rs": 32,
-  "crates/deep-logic/src/play.rs": 86,
+  "crates/deep-logic/src/play.rs": 80,
   "crates/deep-logic/src/play/from.rs": 18,
   "crates/deep-logic/src/play/off.rs": 8,
   "crates/deep-logic/src/point.rs": 41,

@@ -229,6 +229,7 @@ type Shown<'a> = (
     &'a Program,
     &'a State,
     &'a Dressed,
+    Option<&'a Hand>,
     &'a std::collections::BTreeSet<String>,
 );
 
@@ -364,9 +365,9 @@ fn draw_items(
     page: &mut Page,
     renderer: &mut deep_marks_raster::Renderer,
     kept: &mut Option<(u64, Overlay)>,
-    (flat, program, state, look, read_assemblies): Shown<'_>,
+    (flat, program, state, look, hand, read_assemblies): Shown<'_>,
     (laid, placed): Over<'_>,
-    (t, size): (i64, [u32; 2]),
+    ((t, still), size): ((i64, bool), [u32; 2]),
     evidence: &std::path::Path,
 ) -> Result<Option<Overlay>, Reason> {
     if flat.is_none() && laid.is_empty() && placed.is_empty() {
@@ -385,12 +386,14 @@ fn draw_items(
         && items
             .values()
             .all(|item| item.pointer("/params/paint/fill/noise").is_none());
+    let boil = drawing_at(hand, (t, still));
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     (
         Value::from(items),
         &shown["assemblies"],
         &shown["controls"],
         size,
+        boil.map(|(_, drawing)| drawing),
         look.look.digest,
     )
         .hash(&mut hasher);
@@ -404,7 +407,7 @@ fn draw_items(
         return Ok(Some(overlay.clone()));
     }
     let mut prepare = |map: &Map<String, Value>| {
-        renderer
+        let mut drawn = renderer
             .prepare_typed(
                 map,
                 t,
@@ -413,7 +416,19 @@ fn draw_items(
                 &Record::default(),
                 evidence,
             )
-            .map_err(|u| Reason::from(format!("{}: {}", u.code, u.path)))
+            .map_err(|u| Reason::from(format!("{}: {}", u.code, u.path)))?;
+        if let Some((look, seed)) = hand {
+            hand::Pen {
+                look,
+                items: deep_canvas_marks::scene::object_or_empty(map.get("items")),
+                seed: *seed,
+                boil,
+                zoom: 1.0,
+                dressed: false,
+            }
+            .draw(&mut drawn.frame);
+        }
+        Ok::<_, Reason>(drawn)
     };
     let drawn = flat.as_ref().map(&mut prepare).transpose()?;
     let visible = laid
@@ -457,7 +472,7 @@ impl Painter {
         held: &Held,
         scene: &mut Scene,
         state: &State,
-        at: (i64, [u32; 2]),
+        at: ((i64, bool), [u32; 2]),
         placed: &[deep_canvas_scene3d::views::Placed],
         evidence: &std::path::Path,
     ) -> Result<Option<Overlay>, Reason> {
@@ -473,21 +488,22 @@ impl Painter {
         let Held {
             program,
             items: flat,
+            hand,
             read_assemblies,
             parts,
             ..
         } = held;
-        let shown = (flat, program, state, look, read_assemblies);
+        let shown = (flat, program, state, look, hand.as_ref(), read_assemblies);
         let laid = laid(parts, scene);
         let over = (laid.as_slice(), placed);
         if flat.is_none() || scene.pictures.is_empty() {
-            draw_pictures(drawer, pictures, held.worn(at.0).0, scene, evidence)?;
+            draw_pictures(drawer, pictures, held.worn(at.0 .0).0, scene, evidence)?;
             return draw_items(page, renderer, items, shown, over, at, evidence);
         }
         std::thread::scope(|threads| {
             let drawn =
                 threads.spawn(move || draw_items(page, renderer, items, shown, over, at, evidence));
-            let pictured = draw_pictures(drawer, pictures, held.worn(at.0).0, scene, evidence);
+            let pictured = draw_pictures(drawer, pictures, held.worn(at.0 .0).0, scene, evidence);
             let drawn = drawn
                 .join()
                 .unwrap_or_else(|_| Err("the 2D items' drawing stopped".into()));
@@ -511,6 +527,7 @@ impl Painter {
             &held.program,
             &state,
             &*look,
+            held.hand.as_ref(),
             &held.read_assemblies,
         );
         let drawn = draw_items(
@@ -519,7 +536,7 @@ impl Painter {
             &mut self.items,
             shown,
             (&[], &[]),
-            (t, size),
+            ((t, false), size),
             evidence,
         );
         Ok(drawn?.map(|over| over.image))

@@ -88,7 +88,7 @@ pub fn input(on: &Surface, event: Value) -> Option<Value> {
     if event["type"] == "down" {
         PRESSED.with(|p| *p.borrow_mut() = Some(on.clone()));
     }
-    let hid = crate::trusted_input::input_from_hardware();
+    let hid = event["type"] == "pad" || crate::trusted_input::input_from_hardware();
     call(Some(on), event, hid)
 }
 

@@ -487,6 +487,18 @@ impl CanvasPanel {
         }
     }
 
+    #[cfg(target_os = "macos")]
+    pub(crate) fn pad(&mut self, mut event: Value, cx: &mut Context<Self>) {
+        let Some(now) = self.now() else {
+            return;
+        };
+        let Some((session, on)) = self.aimed() else {
+            return;
+        };
+        event["at"] = json!(now);
+        self.send(session, on, event, cx);
+    }
+
     fn read_camera(&mut self, cx: &mut Context<Self>) {
         let Some(now) = self.now() else {
             return;

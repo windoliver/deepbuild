@@ -1111,6 +1111,7 @@ dependencies = [
  "deep-canvas",
  "deep-canvas-cells",
  "deep-canvas-effects",
+ "deep-canvas-input",
  "deep-canvas-marks",
  "deep-canvas-motion",
  "deep-canvas-scene3d",

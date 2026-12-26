@@ -18,6 +18,8 @@ struct Page {
     untoured: Arc<Value>,
     sched: Scheduler<'static>,
     session: deep_canvas::schedule::Session,
+    hand: Option<Hand>,
+    paper: Option<deep_canvas_marks::scene::Palette>,
     loaded: Option<Loaded>,
 }
 
@@ -57,12 +59,17 @@ impl Page {
         let theme = form.as_object().map_or("light", document_theme);
         let mut session = deep_canvas::schedule::Session::new(0, look_tokens(&look, theme));
         session.set_readings(played.readings.clone());
+        let named = form.pointer(ASSET).and(look.drawing.as_deref());
+        let hand = named.and_then(|def| hand_of(def, &form));
+        let ruled = named.filter(|def| def["basis"] == "drawing");
         let form = Arc::new(form);
         Ok(Page {
             untoured: untoured(&form).map_or_else(|| Arc::clone(&form), Arc::new),
             form,
             sched: Scheduler::new(sealed, Default::default()),
             session,
+            hand,
+            paper: ruled.map(|_| look.light.clone()),
             loaded: None,
         })
     }
@@ -108,15 +115,19 @@ impl Page {
     ) -> Result<Drawn, Reason> {
         let (t, rests, refused) = self.frame(t, still);
         let drawing = drawing_of(&self.sched, &self.session, &program_of);
-        let Some(painted) = drawing.filter(|p| p.drawing.is_some()) else {
+        let Some(mut painted) = drawing.filter(|p| p.drawing.is_some()) else {
             let issue = refused.iter().chain(&self.session.report.issues).next();
             let why = issue.map(|i| format!("{}: {}", i.code, i.path));
             return Err(why.unwrap_or_else(|| "no_drawing".into()).into());
         };
-        let mut drawn = (renderer.prepare_drawing(&painted, evidence))
-            .map_err(|u| format!("{}: {}", u.code, u.path))?;
         let program = self.program();
         let shown = self.session.document().unwrap_or(&self.form);
+        if let (Some((look, _)), Some(d)) = (&self.hand, painted.drawing.as_mut()) {
+            let boil = drawing_at(self.hand.as_ref(), (t, still));
+            *d = Arc::new(hand::still(d, look, shown, boil));
+        }
+        let mut drawn = (renderer.prepare_drawing(&painted, evidence))
+            .map_err(|u| format!("{}: {}", u.code, u.path))?;
         if *offsets != Offsets::default() {
             let camera = program.as_ref().and_then(|p| camera_at(shown, t, p));
             let panel = [0.0, 0.0, f64::from(room[0]), f64::from(room[1])];
@@ -124,6 +135,12 @@ impl Page {
                 let [x, y, _] = pose.target;
                 drawn.turn(shown, [x, y], pose.view_width);
             }
+        }
+        if let Some((look, light)) = self.hand.as_ref().zip(self.paper.as_ref()) {
+            let camera = drawn.camera();
+            drawn.page = hand::page(&look.0, light, camera.as_ref(), drawn.frame.size)
+                .map_err(|r| format!("{}: {}", r.code, r.path))?;
+            drawn.lay_on_page();
         }
         let px = room.map(|side| u16::try_from(side).unwrap_or(u16::MAX));
         let mut bgra = renderer.raster(&drawn, px, None);
@@ -137,7 +154,8 @@ impl Page {
         let next = changes_next(&self.sched, &self.session, t).filter(ends);
         Ok(Drawn {
             t,
-            until: next.filter(|_| !rests),
+            until: (next.filter(|_| !rests))
+                .map(|next| boiling(self.hand.as_ref(), (t, still), next)),
             items: Overlay::of(bgra, px.map(u32::from)),
         })
     }

@@ -157,6 +157,12 @@ fn evaluate(app: &App, call: &Value) -> Result<Evaluated, Value> {
     };
     let mut frame = scene::frame_planted(&flat_doc, &flat, (&palette, &ty), &record, 1.0, planted)
         .map_err(|r| refused(r.code, r.path))?;
+    let (look, held) = (
+        (ty.drawn.as_deref(), &palette),
+        call["reduced_motion"] == true,
+    );
+    deep_canvas_marks::hand::live(&mut frame, look, (&doc, &flat), view.as_ref(), (t, held))
+        .map_err(|r| refused(r.code, r.path))?;
     let store = call["store"].as_str().map(PathBuf::from);
     gpu::pages(&mut frame, store.as_deref())?;
     let layers = frame

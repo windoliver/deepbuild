@@ -725,8 +725,10 @@ impl Hub<'_> {
             d
         });
         let doc = reseeded.as_ref().unwrap_or(doc);
-        let shown = crate::played::at(doc, times.last().copied().unwrap_or(0));
+        let last = times.last().copied().unwrap_or(0);
+        let shown = crate::played::at(doc, last);
         let doc = shown.as_ref();
+        let drawing = self.boiled(doc, last, false, drawing);
         let (mut rgba, size) = if deep_canvas_scene3d::scene::has_3d(doc) {
             // A 3D writer layer: its 3D frame at the last time, its 2D items drawn over it (#1162).
             let last = times.last().copied().unwrap_or(0);

@@ -50,7 +50,11 @@ impl<'a> Hub<'a> {
             let doc = shown.as_object().expect("a document is an object");
             return renderer.prepare(doc, t, look, &self.record(), evidence);
         }
-        renderer.prepare_drawing(&self.painted_in(shown, look, t)?, evidence)
+        let painted = self.painted_in(Arc::clone(&shown), look, t)?;
+        let painted = self.boiled(&shown, t, self.reduced_motion, painted);
+        let mut drawn = renderer.prepare_drawing(&painted, evidence)?;
+        drawn.page = self.page_on(&shown, painted.camera.as_ref(), drawn.frame.size)?;
+        Ok(drawn)
     }
 
     fn painted_in(&self, shown: Arc<Value>, look: &Look, t: i64) -> Result<Painted, Unfit> {
