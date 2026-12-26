@@ -12,6 +12,7 @@ use deep_canvas_scene3d::scene::Scene;
 use deep_effects_render::frame::{self as fx, Effects};
 use deep_gpu::device::Backend;
 use deep_gpu::encode::Pool;
+use deep_gpu::failed::{PlantedBuffer, Status};
 use deep_gpu::stamps::resolve_after_passes;
 use deep_gpu::surface::Path;
 use deep_gpu::view::{Config, Ui, View};
@@ -22,10 +23,13 @@ use deep_scene3d_render::surface::{Surface, Upscale};
 use deep_scene3d_render::{Counts, Module3, Planted as Planted3, Profiler};
 use serde_json::{json, Value};
 
+use crate::plants::{lens_planted, previous_pose};
 use crate::worker::{Scene3Session, Worker, SLOTS, WORKERS};
 use crate::{effects, refused, App, Planted};
 
-pub(crate) const PLANTED: [&str; 62] = [
+const SAMPLE_FAILS: &str = "sample_fails_on_the_gpu";
+pub(crate) const PLANTED: [&str; 65] = [
+    SAMPLE_FAILS,
     "shafts_ignore_shadow",
     "shafts_offset_from_frames_drawn",
     "probe_key_influence_only",
@@ -71,6 +75,7 @@ pub(crate) const PLANTED: [&str; 62] = [
     deep_scene3d_render::rays::PLANTED[15],
     deep_scene3d_render::rays::PLANTED[16],
     deep_scene3d_render::rays::PLANTED[17],
+    deep_scene3d_render::rays::PLANTED[18],
     deep_scene3d_render::skins::PLANTED[3],
     deep_scene3d_render::skins::PLANTED[4],
     deep_scene3d_render::skins::PLANTED[5],
@@ -83,6 +88,7 @@ pub(crate) const PLANTED: [&str; 62] = [
     KEEPS_WINDOW_AT_REST,
     LEAVES_OUT_DROPS_SHADOW_CASTERS,
     LEAVES_OUT_REACHES_MIRRORS,
+    "water_reads_resolved_bed",
     Held::NAMED[0].0,
     Held::NAMED[1].0,
     Held::NAMED[2].0,
@@ -98,19 +104,6 @@ const LEAVES_OUT_DROPS_SHADOW_CASTERS: &str = "leaves_out_drops_shadow_casters";
 const LEAVES_OUT_REACHES_MIRRORS: &str = "leaves_out_reaches_mirrors";
 
 pub use deep_scene3d_render::status::lock;
-
-pub(crate) fn previous_pose(p: Option<Planted>) -> bool {
-    [19, 24, 25]
-        .map(|i| Some(Planted::Named(PLANTED[i])))
-        .contains(&p)
-}
-
-pub(crate) fn lens_planted(p: Option<Planted>) -> lens_resample::Planted {
-    match p {
-        Some(Planted::Named(name)) => lens_resample::Planted::named(name),
-        _ => lens_resample::Planted::None,
-    }
-}
 
 pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
     let lens = lens_planted(p);
@@ -150,6 +143,12 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
             == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[9])),
         final_emission_outside_coat: p
             == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[10])),
+        final_ignores_rotation: p
+            == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[11])),
+        final_reflects_round: p == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[12])),
+        final_refracts_round: [13, 14]
+            .map(|i| Some(Planted::Named(deep_scene3d_render::targets::PLANTED[i])))
+            .contains(&p),
         instanced_skips_velocity: p == Some(Planted::InstancedSkipsVelocity),
         motion: match p {
             Some(Planted::VelocityTargetFourF32) => deep_scene3d_render::motion::Planted::FourF32,
@@ -186,6 +185,7 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
             ),
             tint_by_depth: p == Some(Planted::WaterBelowTintByDepth),
             planar_mirror: p == Some(Planted::WaterPlanarMirror),
+            resolved_bed: p == Some(Planted::Named("water_reads_resolved_bed")),
         },
         flare: deep_scene3d_render::flare::Planted {
             fixed_ghosts: p == Some(Planted::FlareFixedGhosts),
@@ -632,6 +632,20 @@ pub fn history(
                 });
                 r.frame_history.frame = frame;
             });
+            Ok(())
+        })
+        .map_err(|e| refused("no_session", e))
+}
+
+pub(crate) fn moving(app: &mut App, moving: bool) -> Result<(), Value> {
+    app.worker
+        .run(move |state| -> Result<(), String> {
+            let s = state.scene3d.as_mut().ok_or("no session")?;
+            let mut shared = lock(&s.shared);
+            if moving != (shared.renderer.as_ref()).is_some_and(|r| r.rays.moving) {
+                s.last = None;
+                shared.setup(s.view.device(), move |r, _| r.rays.moving = moving);
+            }
             Ok(())
         })
         .map_err(|e| refused("no_session", e))
@@ -1258,6 +1272,7 @@ pub fn draw_on(
     read_moved: bool,
 ) -> Result<Drawn, Value> {
     let noop = on.backend == Backend::Noop;
+    let fails = on.planted == Some(Planted::Named(SAMPLE_FAILS)) && scene.sample == 1;
     let (fx2, profiler2, stage) = (
         opened.fx.clone(),
         opened.profiler.clone(),
@@ -1291,6 +1306,12 @@ pub fn draw_on(
             if delay > 0 {
                 s.view.hold_next();
             }
+            let failure = PlantedBuffer {
+                label: SAMPLE_FAILS.into(),
+                statuses: vec![Status::Error],
+            };
+            let plants = fails.then(|| (n, vec![failure]));
+            s.view.plant_buffers(plants.into_iter().collect());
             let mut waits = 0;
             let mut drawn = loop {
                 if let Some(d) = s.view.render(n)? {
@@ -1317,6 +1338,9 @@ pub fn draw_on(
                     s.view.wait_free(&mut waits)?;
                 };
                 s.view.wait_done(drawn.slot);
+            }
+            if let Some(buffer) = s.view.failure(drawn.slot) {
+                return Err(buffer.describe());
             }
             // #485: the light responses that returned a negative or non-finite value; #1634: the
             // clusters that dropped a fill light.

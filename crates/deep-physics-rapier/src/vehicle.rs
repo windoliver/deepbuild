@@ -175,7 +175,7 @@ fn controller(
             max_suspension_force: f32::MAX,
         };
         // Its axle along −X, so the heading the controller rolls along, the ground's normal
-        // crossed with the axle, is +Z; a wheel rolling forward spins about −X.
+        // crossed with the axle, is +Z.
         ctl.add_wheel(
             v3(w.at),
             -Vector::Y,
@@ -793,13 +793,13 @@ impl Vehicles {
         world: &PhysicsWorld,
     ) -> Vec<(String, [f64; 3], [f64; 4], bool)> {
         let mut out = Vec::new();
-        for (c, v) in self.cars.iter().zip(self.read()) {
+        for (c, v) in self.cars.iter().zip(self.read(world)) {
             let chassis = world.bodies[c.chassis].position();
             for (spec, state) in c.spec.wheels.values().zip(v.wheels) {
                 let hub = *chassis * (v3(spec.at) - Vector::Y * state.length as f32);
-                // Turned by its steer about the chassis's up, then by its spin about its axle (−X),
+                // Turned by its steer about the chassis's up, then by its spin about its axle (X),
                 // on pinned math so every machine draws it alike.
-                let [x, y, z, w4] = turn(state.steer, -state.spin);
+                let [x, y, z, w4] = turn(state.steer, state.spin);
                 let q =
                     chassis.rotation * Rotation::from_xyzw(x as f32, y as f32, z as f32, w4 as f32);
                 let f = |x: f32| f64::from(x);
@@ -816,7 +816,7 @@ impl Vehicles {
     }
 
     /// Each vehicle body's own state.
-    pub(crate) fn read(&self) -> Vec<VehicleState> {
+    pub(crate) fn read(&self, world: &PhysicsWorld) -> Vec<VehicleState> {
         self.cars
             .iter()
             .map(|c| {
@@ -828,21 +828,14 @@ impl Vehicles {
                     .zip(c.spec.wheels.iter())
                     .zip(steer)
                     .zip(&c.turned)
-                    .zip(&c.touch)
-                    .map(|((((w, (name, spec)), s), t), touch)| {
-                        let r = w.raycast_info();
-                        WheelState {
-                            name: name.clone(),
-                            spin: f64::from(w.rotation).to_degrees(),
-                            spin_rate: f64::from(*t).to_degrees(),
-                            touching: touch.is_some(),
-                            length: if r.is_in_contact {
-                                f64::from(r.suspension_length)
-                            } else {
-                                spec.rest
-                            },
-                            steer: s,
-                        }
+                    .zip(c.lengths(world))
+                    .map(|((((w, (name, spec)), s), t), at)| WheelState {
+                        name: name.clone(),
+                        spin: f64::from(w.rotation).to_degrees(),
+                        spin_rate: f64::from(*t).to_degrees(),
+                        touching: at.0,
+                        length: at.1.unwrap_or(spec.rest),
+                        steer: s,
                     })
                     .collect();
                 VehicleState {
@@ -969,6 +962,45 @@ impl Vehicles {
 }
 
 impl Car {
+    fn lengths(&self, world: &PhysicsWorld) -> Vec<(bool, Option<f64>)> {
+        let cast = |w: &Wheel| w.raycast_info().contact_normal_ws != Vector::ZERO;
+        if !self.ctl.wheels().iter().any(cast) {
+            return self.placed(world);
+        }
+        let read = self.ctl.wheels().iter().zip(&self.touch);
+        read.map(|(w, touch)| {
+            let r = w.raycast_info();
+            let length = r.is_in_contact.then_some(f64::from(r.suspension_length));
+            (touch.is_some(), length)
+        })
+        .collect()
+    }
+
+    fn placed(&self, world: &PhysicsWorld) -> Vec<(bool, Option<f64>)> {
+        let pose = *world.bodies[self.chassis].position();
+        let down = pose.rotation * -Vector::Y;
+        let filter = meets(world, self.chassis);
+        let met: Vec<&Collider> = world
+            .colliders
+            .iter()
+            .filter(|(h, co)| co.is_enabled() && filter.test(&world.bodies, *h, co))
+            .map(|(_, co)| co)
+            .collect();
+        let wheels = self.spec.wheels.values();
+        wheels
+            .map(|w| {
+                let ray = Ray::new(pose * v3(w.at), down);
+                let reach = (w.rest + w.radius) as f32;
+                let hits = met
+                    .iter()
+                    .filter_map(|co| co.shape().cast_ray(co.position(), &ray, reach, true));
+                let near = hits.min_by(f32::total_cmp).map(f64::from);
+                let length = near.map(|d| (d - w.radius).max(w.rest - w.travel));
+                (length.is_some(), length)
+            })
+            .collect()
+    }
+
     fn force(&self) -> f32 {
         if self.free > 0.0 {
             self.pushes
@@ -1139,6 +1171,59 @@ mod tests {
             .iter()
             .any(|r| Some(r.kind) == wake && r.a == "car");
         (slept, row && !asleep(&b, "car"))
+    }
+
+    fn hubs(at: f64, steps: usize) -> (Vec<(f64, bool)>, Rapier) {
+        let wheel = |x: f64, z: f64| json!({"at": [x, 0, z], "radius": 0.35, "suspension": {"rest": 0.3, "travel": 0.2, "hz": 2}});
+        let doc = json!({
+            "kind": "physics.world@1", "dimensions": 3, "step_rate": 120, "substeps": 4,
+            "gravity": [0, -9.81, 0], "mode": "dynamic",
+            "capacity": {"bodies": 2, "shapes": 2, "joints": 0, "contacts": 64, "particles": 0},
+            "contact_materials": {"m": {"friction": 0.8, "restitution": 0, "density": 1000}},
+            "shapes": {"floor": {"kind": "box", "half": [50, 0.1, 50]},
+                       "chassis": {"kind": "box", "half": [0.8, 0.1, 1.8]}},
+            "bodies": {
+                "floor": {"kind": "static", "shapes": [{"shape": "floor", "contact_material": "m"}],
+                          "pose": {"pos": [0, -0.1, 0]}},
+                "car": {"kind": "vehicle", "shapes": [{"shape": "chassis", "contact_material": "m"}],
+                        "mass": 1200, "pose": {"pos": [0, at, 0]},
+                        "vehicle": {"wheels": {"fl": wheel(0.8, 1.25), "fr": wheel(-0.8, 1.25),
+                                               "rl": wheel(0.8, -1.25), "rr": wheel(-0.8, -1.25)}}}}
+        });
+        let w = deep_canvas_physics::check::check(&doc, &RAPIER3D, &TABLE)
+            .unwrap_or_else(|e| panic!("{e:?}"));
+        let mut b = Rapier::default();
+        b.build(&w).unwrap();
+        for _ in 0..steps {
+            b.step(&[], &Targets::default()).unwrap();
+        }
+        let poses = b.vehicles.wheel_poses(&b.world);
+        (poses.iter().map(|p| (p.1[1], p.3)).collect(), b)
+    }
+
+    #[test]
+    fn a_car_reads_its_hubs_and_contacts_as_placed_before_its_first_step() {
+        let sag = 9.81 / (4.0 * std::f64::consts::PI).powi(2);
+        let stands = 0.35 + 0.3 - sag;
+        let ((placed, b), (stepped, _)) = (hubs(stands, 0), hubs(stands, 1));
+        for ((at, touching), (then, _)) in placed.iter().zip(&stepped) {
+            assert!(
+                (at - then).abs() < 1e-4 && (at - 0.35).abs() < 1e-4,
+                "{at} m, then {then} m"
+            );
+            assert!(touching);
+        }
+        assert!(b
+            .vehicles()
+            .iter()
+            .flat_map(|v| &v.wheels)
+            .all(|w| w.touching));
+        for (at, touching) in hubs(2.0, 0).0 {
+            assert!(
+                (at - 1.7).abs() < 1e-6 && !touching,
+                "{at} m, touching {touching}"
+            );
+        }
     }
 
     #[test]

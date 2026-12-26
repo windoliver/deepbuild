@@ -57,7 +57,7 @@ const FROM_NEIGHBOR: u64 = 0x8_0000;
 const EVERY_SUN_FROM_THE_FIRST: u64 = 0x80_0000;
 const SHEET_FOR_SOLID: u64 = 0x100_0000;
 const SKY_SHOWS_AMBIENT: u64 = 1 << 34;
-const SOURCES: [&str; 26] = [
+const SOURCES: [&str; 27] = [
     deep_canvas::lens::WGSL,
     include_str!("path_lens.wgsl"),
     include_str!("path_sobol.wgsl"),
@@ -65,6 +65,7 @@ const SOURCES: [&str; 26] = [
     include_str!("brush.wgsl"),
     include_str!("path_brush.wgsl"),
     include_str!("path_sheet.wgsl"),
+    include_str!("path_brushed_glass.wgsl"),
     include_str!("path_pattern.wgsl"),
     include_str!("pattern.wgsl"),
     include_str!("path_fiber.wgsl"),
@@ -611,6 +612,9 @@ impl Renderer {
                 continue;
             }
             let mut mat = mat_of(s);
+            if self.planted.final_ignores_rotation {
+                mat.sss[3] = 0.0;
+            }
             let glass = uses::transmits(s, &mat);
             let shadowless = glass && !s.cast_shadow;
             let sheet = asked.planted & SHEET_FOR_SOLID == 0
@@ -689,6 +693,8 @@ impl Renderer {
         let mut uses = Uses {
             sheet: placed.iter().any(|p| p.inst.flags & I_SHEET != 0),
             media: media.count() > 0,
+            reflects_round: self.planted.final_reflects_round,
+            refracts_round: self.planted.final_refracts_round,
             ..Uses::of(solids.iter().map(|(s, _)| *s).zip(&mats), asked.planted)
         };
         uses.coat_glow &= !self.planted.final_emission_outside_coat;

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: its one file brings the debug deep-physics build up to date with cargo and runs it from target/, as tests/acceptance/5993/ does", "slow": ["ac1-one-hit.test.ts"] }

@@ -1,0 +1,20 @@
+#5993 at the base d1986341d0: the suite NOT RUN (INCONCLUSIVE, no test grant in 20 minutes)
+
+Type check: npx tsc -p tests/acceptance/5993/tsconfig.json -> exit 0
+Build: not run
+
+Run:
+PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_TARGET_DIR=$PWD/target node scripts/throttle.mjs test --wait 20 -- npx vitest run --root tests/acceptance/5993 --testTimeout=600000 --hookTimeout=7200000 --no-file-parallelism
+
+INCONCLUSIVE no grant: no test grant came within 20 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+exit 3
+
+Instead, this suite's scenes were given to a copy of the debug deep-physics that main's watch had built at 8cc4bb8877 (older than the base):
+- check of AC1's to AC3's scene, of AC5's and of AC6's drawn crash: ok, with unknown_field at bodies/kart/dents
+- check of AC4's world and of AC6's drawn door: ok, with unknown_field at joints/hinge/latch
+- bake of AC4's world: refused, unknown_field at joints/hinge/latch
+- --planted dent_uncapped: bad_input, exit 2
+- the same scenes without the new fields bake; README.md has what they read
+
+So each test is written to fail at the base on a field it lacks, and each planted twin on a name it lacks. No test of this suite has been seen to fail or pass.

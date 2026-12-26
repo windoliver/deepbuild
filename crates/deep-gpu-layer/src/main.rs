@@ -85,6 +85,7 @@ mod pass_trail;
 mod passes;
 mod physics;
 mod planted_doc;
+mod plants;
 mod plugin;
 mod print2d;
 mod probes;

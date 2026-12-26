@@ -5,7 +5,8 @@ use deep_scene3d_render::lens_resample::Planted as LensPlanted;
 
 use deep_effects_render::samples::{Part, Sum};
 
-use crate::session3::{self, Drawn};
+use crate::plants::lens_planted;
+use crate::session3::Drawn;
 use crate::{App, Planted};
 
 pub(super) type Click = ([f64; 2], Option<String>, Vec<Hit>);
@@ -23,7 +24,7 @@ fn place_by_flat_view(camera: &Camera, overlays: &mut [Overlay]) {
 
 pub(super) fn anchored(planted: Option<Planted>, scene: &Scene) -> Vec<Overlay> {
     let mut overlays = scene.overlays.clone();
-    if session3::lens_planted(planted) == LensPlanted::OverlayByFlatView {
+    if lens_planted(planted) == LensPlanted::OverlayByFlatView {
         place_by_flat_view(&scene.camera, &mut overlays);
     }
     overlays

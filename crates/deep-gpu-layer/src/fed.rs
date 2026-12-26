@@ -15,7 +15,8 @@ use std::sync::Arc;
 use deep_canvas::columns::baked::{self, Arrays, BakedStep};
 use deep_canvas_scene3d::contributed::{Fills, Memo};
 use deep_canvas_scene3d::logic_mesh::{self, Bake};
-use deep_canvas_scene3d::scene::{placed_at, Assets, Refused, Scene};
+use deep_canvas_scene3d::memo::Files;
+use deep_canvas_scene3d::scene::{placed_at, Assets, Labels, Refused, Scene};
 use deep_canvas_scene3d::{points, shade, slots};
 use deep_logic::piece::{check_in, History};
 use deep_logic::services::Service;
@@ -116,6 +117,7 @@ fn recorded(doc: &Value, id: &str, item: &Value) -> bool {
 fn shade_service(doc: &Value, assets: &BTreeMap<String, PathBuf>) -> Service {
     let (form, assets) = (doc.clone(), assets.clone());
     let (handles, look) = (shade::Handles::of(doc), shade::colorless(doc));
+    let files = Arc::<Files>::default();
     let seeing = move |t: i64, asked: &[u8], seen: &Arrays| {
         let mut doc = form.clone();
         let written = seen.iter().map(|(name, a)| (name.clone(), a.to_json()));
@@ -131,7 +133,7 @@ fn shade_service(doc: &Value, assets: &BTreeMap<String, PathBuf>) -> Service {
             logic: Some(seen),
             ..Fills::of(sealed, None)
         };
-        let mut labels = deep_canvas_scene3d::scene::Labels::new();
+        let mut labels = Labels::reading(files.clone());
         let scene = crate::particles::evaluate_sourced(&doc, t, &look, &mut labels, &read, fills)
             .map_err(|r| format!("the scene at t {t} is refused: {r}"))?;
         shade::answer(&scene, &handles, asked, shade::Planted::default())
@@ -196,7 +198,8 @@ pub(crate) fn bake(
     });
     let read = |sha: &str| std::fs::read(assets.get(sha)?).ok();
     // #213: physics.cast@1 answers the logic items' requests on the document's worlds.
-    let caster = std::cell::RefCell::new(Caster::new(doc, &[], false));
+    let scene = deep_physics_rapier::source::sourced(doc, &read);
+    let caster = std::cell::RefCell::new(Caster::new(&scene, &[], false));
     let cast = Service {
         name: cast::NAME.into(),
         request: cast::REQUEST as u32,
@@ -423,7 +426,7 @@ pub(crate) fn values(
             "strands" => deep_canvas_scene3d::strands::reading(
                 scene,
                 id,
-                crate::session3::previous_pose(planted),
+                crate::plants::previous_pose(planted),
             ),
             _ => deep_canvas_scene3d::skinning::reading(scene, id, field),
         }
