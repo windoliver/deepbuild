@@ -1,0 +1,20 @@
+[
+  {
+    "name": "cornell-final.png",
+    "bytes": 658273,
+    "sha256": "3026b0032e82207976b1f4dcb87962aae02355cbd6e6973017359c71f8870af7",
+    "commit": "21a539976b1e5250427f260fdb4ccdb361185069"
+  },
+  {
+    "name": "cornell-live-changed.png",
+    "bytes": 869730,
+    "sha256": "c13eb27f2adcf1d85bf069c1cded42e748fe0d63da4c7dec53bb08c1ad717216",
+    "commit": "21a539976b1e5250427f260fdb4ccdb361185069"
+  },
+  {
+    "name": "cornell-live-main.png",
+    "bytes": 390720,
+    "sha256": "064f82e93f66177d047853c87e53aefc5b95e5cbaea9fb874ae004e3c6a7ae8d",
+    "commit": "21a539976b1e5250427f260fdb4ccdb361185069"
+  }
+]
