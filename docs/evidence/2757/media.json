@@ -3,42 +3,42 @@
     "name": "castle-equidistant-final.png",
     "bytes": 537394,
     "sha256": "1030db4c4b351bd0538f2f0f5e5f3b0d22a7c3aaf121efc5e966fc2ca05bcac5",
-    "commit": "d3e6d1dad9ff20b7aea49cfc4e8e51bcee2cf08f"
+    "commit": "f1512bcf796ec13c8ed4ac65a222e4201feda112"
   },
   {
     "name": "castle-equidistant-realtime.png",
-    "bytes": 283719,
-    "sha256": "34ac5fca3d85b2b228f5b94307a7961579814178f8e0f5d8396bb8dd169eba14",
-    "commit": "d3e6d1dad9ff20b7aea49cfc4e8e51bcee2cf08f"
+    "bytes": 284231,
+    "sha256": "151a2ca8ca8aab7b23fb88c34a3a01c1cad25cd52c69d6ec5ad5fdd3e124b32f",
+    "commit": "f1512bcf796ec13c8ed4ac65a222e4201feda112"
   },
   {
     "name": "castle-flat-final.png",
     "bytes": 517438,
     "sha256": "1fa9aab8343cc4bc6fd80b341ecc46abe097cb72e550ff0a52b8d0a937799058",
-    "commit": "d3e6d1dad9ff20b7aea49cfc4e8e51bcee2cf08f"
+    "commit": "f1512bcf796ec13c8ed4ac65a222e4201feda112"
   },
   {
     "name": "castle-flat-realtime.png",
     "bytes": 264623,
     "sha256": "14d80c7b376022d5225f0aa6ded96d830ec0191fa852a269d3ec4a6d93436d9d",
-    "commit": "d3e6d1dad9ff20b7aea49cfc4e8e51bcee2cf08f"
+    "commit": "f1512bcf796ec13c8ed4ac65a222e4201feda112"
   },
   {
     "name": "castle-lenses.mp4",
-    "bytes": 1394519,
-    "sha256": "cdece2e008973dc2f396cc9209d2abec31b7dcbac82bb9406c90b1d5df534710",
-    "commit": "d3e6d1dad9ff20b7aea49cfc4e8e51bcee2cf08f"
+    "bytes": 1394187,
+    "sha256": "0312c53385ce4ec4bdb18bd0468aa59afc2aabf9cf7c4ae7284ab120725a5aec",
+    "commit": "f1512bcf796ec13c8ed4ac65a222e4201feda112"
   },
   {
     "name": "castle-stereographic-final.png",
     "bytes": 529709,
     "sha256": "cf231f261529ddb4f0f1837716d044ffc480bcdc7eca43be7cf803c69b0ff0d2",
-    "commit": "d3e6d1dad9ff20b7aea49cfc4e8e51bcee2cf08f"
+    "commit": "f1512bcf796ec13c8ed4ac65a222e4201feda112"
   },
   {
     "name": "castle-stereographic-realtime.png",
-    "bytes": 280794,
-    "sha256": "d19e70b488c22868ca618351acfe233c41393cb74fd684b2baafef3291490004",
-    "commit": "d3e6d1dad9ff20b7aea49cfc4e8e51bcee2cf08f"
+    "bytes": 281019,
+    "sha256": "4730908a132399990717045bd79a5f9d640aa6ef1825635287ad4ee6f173462a",
+    "commit": "f1512bcf796ec13c8ed4ac65a222e4201feda112"
   }
 ]
