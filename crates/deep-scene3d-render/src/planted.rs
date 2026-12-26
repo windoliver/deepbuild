@@ -36,6 +36,7 @@ pub struct Planted {
     pub emission_dimmed_without_coat: bool,
     pub emission_target_undimmed: bool,
     pub final_emission_outside_coat: bool,
+    pub catch: crate::path::CatchPlanted,
     pub final_ignores_rotation: bool,
     pub final_reflects_round: bool,
     pub final_refracts_round: bool,

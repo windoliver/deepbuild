@@ -1726,6 +1726,7 @@ fn surface_of(in: MeshOut, local_n: vec3<f32>) -> Surface {
 struct Direct {
     color: vec3<f32>,
     removed: f32,
+    open: f32,
 };
 
 // A sun's, a point's or a spot's light at `p`: the direction to it, and its illuminance facing
@@ -2041,7 +2042,7 @@ fn direct(in: MeshOut, n: vec3<f32>, s: Surface, spread: f32, curved: bool) -> D
     if planted(P_SUM_CLAMPED) {
         out = min(out, vec3<f32>(1.0));
     }
-    return Direct(out, select(0.0, removed / total, total > 0.0));
+    return Direct(out, select(0.0, removed / total, total > 0.0), total);
 }
 
 // A band inside its item's margin keeps only its mask's pixels (#425), discarded after shading
@@ -2255,10 +2256,8 @@ fn shade(in0: MeshOut, front: bool, local_n: vec3<f32>, g: array<vec4<f32>, 2>, 
             return targets(see_through(unlit, alpha, mode), in.pick);
         }
         let d = direct(in, facing, s, m.spread, curved);
-        // A shadow catcher writes black, as opaque as the share of light its shadow removes, at
-        // its strength.
         if (in.flags & CATCH) != 0u {
-            return targets(vec4<f32>(0.0, 0.0, 0.0, d.removed * alpha * in.base.w), in.pick);
+            return targets(caught_shadow(in, caught_share(in, facing, s, d) * alpha * in.base.w), in.pick);
         }
         if (keyed || frame.up.w > 0.5) && lights.count.x == 0u && lights.fill.x < 0.5 && frame.sky_top.w <= 0.0 && env.k.x <= 0.0 && !HAS_LIGHT && !HAS_AMBIENT {
             let key = 0.45 * occlusion(in.pos.xy, in.world, normalize(in.normal), s.base) + 0.55 * max(dot(facing, frame.light.xyz), 0.0);

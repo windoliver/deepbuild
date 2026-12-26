@@ -2,6 +2,7 @@ use bytemuck::{Pod, Zeroable};
 use deep_canvas_scene3d::light::{Light, LightKind};
 use deep_canvas_scene3d::scene::Scene;
 
+use super::catch::catch_strength;
 use super::{v4, CASTS, EVERY_SUN_FROM_THE_FIRST, SETS};
 use crate::tree::{build, Entry, Node, FAR, LEAF};
 
@@ -51,7 +52,10 @@ fn caster_mask(bit: u32) -> u32 {
 }
 
 fn bounds(scene: &Scene) -> f64 {
-    let solids = || scene.layers.iter().flat_map(|l| &l.solids);
+    let solids = || {
+        let all = scene.layers.iter().flat_map(|l| &l.solids);
+        all.filter(|s| catch_strength(s).is_none())
+    };
     let n = solids().count().max(1) as f64;
     let mut c = [0.0; 3];
     for s in solids() {

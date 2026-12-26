@@ -7,6 +7,8 @@ use crate::op_writes;
 pub(super) const GLASS_IGNORES_BASE_COLOR: u64 = 0x200_0000;
 pub(super) const WITHOUT_PATTERN: u64 = 0x400_0000;
 pub(super) const ROUND_HIGHLIGHT: u64 = 0x40_0000;
+const CATCHER: &str = include_str!("../path_catch.wgsl");
+const NO_CATCHER: &str = include_str!("../path_no_catcher.wgsl");
 
 pub(super) const PATTERN_MEANS: [[f32; 3]; PATTERNS.len()] = [
     [0.9937, 0.1, 0.25],
@@ -34,6 +36,7 @@ pub(crate) struct Uses {
     pub(super) sheet: bool,
     pub(super) stacks: bool,
     pub(super) media: bool,
+    pub(super) catchers: bool,
 }
 
 fn reads_a_color(s: &Solid) -> bool {
@@ -84,7 +87,7 @@ impl Uses {
              const USES_SHEET: bool = {};\n\
              const USES_STACKS: bool = {};\n\
              const USES_MEDIA: bool = {};\n\
-             const PATTERN_MEANS = array<vec3<f32>, {}>({});\n",
+             const PATTERN_MEANS = array<vec3<f32>, {}>({});\n{}",
             self.glass_color,
             self.pattern,
             self.anisotropy,
@@ -97,7 +100,8 @@ impl Uses {
             self.stacks,
             self.media,
             means.len(),
-            means.join(", ")
+            means.join(", "),
+            if self.catchers { CATCHER } else { NO_CATCHER },
         )
     }
 }

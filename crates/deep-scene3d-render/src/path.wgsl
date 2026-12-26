@@ -1348,6 +1348,7 @@ fn trace_half(px: vec2<u32>, pixel: u32, half: u32, pseed: u32) {
             split += vec4<f32>(r.split.xyz, 0.0);
             counts[u32(r.split.w)] += 1.0;
         }
+        catch_shadow(px, pseed, half_index(global_sample), global_sample, pixel, r);
     }
     accum[pixel] = sum + partial;
     aux[pixel * 2u] = albedo;

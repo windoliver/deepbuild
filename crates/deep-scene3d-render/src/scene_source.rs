@@ -34,6 +34,7 @@ const SHADER: &str = concat!(
     include_str!("ao_shade.wgsl"),
     include_str!("tree_shade.wgsl"),
     include_str!("ambient.wgsl"),
+    include_str!("catch_shade.wgsl"),
     include_str!("tint.wgsl"),
     include_str!("cover.wgsl"),
     include_str!("caps.wgsl"),

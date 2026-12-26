@@ -23,6 +23,8 @@ pub use shadowing::{
     MOST_SPOTS,
 };
 mod blackbody;
+mod catch;
+pub use catch::Catch;
 mod frustum;
 pub use blackbody::temperature;
 use frustum::{dot, frustum, sub};
@@ -63,8 +65,7 @@ pub struct Material {
     /// see-through part.
     pub casts: bool,
     pub colored: bool,
-    /// Its shadow catcher (Material: shadow catcher): the strength, when it catches.
-    pub catch: Option<f64>,
+    pub catch: Option<Catch>,
     pub unlit: bool,
     pub double_sided: bool,
     /// Its extra lobes (#428), each off at its zero.
@@ -750,8 +751,7 @@ pub fn material<'a>(
     };
     let catch = match word("catch", "none") {
         Some("none") => None,
-        Some("shadow") => Some(at("catch_strength", 1.0).clamp(0.0, 1.0)),
-        // No 3D ambient occlusion exists to catch yet.
+        Some(c @ ("shadow" | "shadow_and_ao")) => Some(Catch::of(c, at("catch_strength", 1.0))),
         _ => return Err(bad("out_of_range", "catch")),
     };
     let pattern = match word("pattern", "none") {

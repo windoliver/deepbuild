@@ -41,6 +41,7 @@ pub(crate) struct Accumulators<'a> {
     pub light: &'a wgpu::Buffer,
     pub aux: &'a wgpu::Buffer,
     pub ids: &'a wgpu::Buffer,
+    pub caught: Option<&'a wgpu::Buffer>,
     pub tile: [u32; 2],
     pub halves: u64,
     pub splits: bool,
@@ -134,6 +135,17 @@ impl Accumulators<'_> {
                     let at = from as usize + k;
                     let pixel = [cell.at[0] + x, cell.at[1] + y];
                     traced.keep(pixel, light[at][0], seen[k], split[k], ids[at]);
+                }
+            }
+        }
+        if let (Some(from), Some(caught)) = (self.caught, traced.caught.as_mut()) {
+            let shadows: Vec<[[f32; 4]; 2]> = self.summed(device, from, 0, held)?;
+            let width = traced.size[0] as usize;
+            for (k, (shadow, [light])) in shadows.into_iter().zip(&light).enumerate() {
+                let (x, y) = (k % stride as usize, k / stride as usize);
+                if x < cell.size[0] as usize {
+                    let at = (cell.at[1] as usize + y) * width + cell.at[0] as usize + x;
+                    caught.keep(at, light[3].max(1.0), shadow, &mut traced.color[at]);
                 }
             }
         }

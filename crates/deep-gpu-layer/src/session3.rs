@@ -110,6 +110,7 @@ pub(crate) fn previous_pose(p: Option<Planted>) -> bool {
 }
 
 pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
+    let named = |n| p == Some(Planted::Named(n));
     Planted3 {
         forward_z: p == Some(Planted::ForwardZ),
         hdr: match p {
@@ -137,14 +138,11 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
         slabs_clear: p == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[4])),
         brush_reads_round: p == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[5])),
         emission_outside_coat: p == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[6])),
-        emission_under_full_coat: p
-            == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[7])),
-        emission_dimmed_without_coat: p
-            == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[8])),
-        emission_target_undimmed: p
-            == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[9])),
-        final_emission_outside_coat: p
-            == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[10])),
+        emission_under_full_coat: named(deep_scene3d_render::targets::PLANTED[7]),
+        emission_dimmed_without_coat: named(deep_scene3d_render::targets::PLANTED[8]),
+        emission_target_undimmed: named(deep_scene3d_render::targets::PLANTED[9]),
+        final_emission_outside_coat: named(deep_scene3d_render::targets::PLANTED[10]),
+        catch: deep_scene3d_render::path::CatchPlanted::of(named),
         final_ignores_rotation: p
             == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[11])),
         final_reflects_round: p == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[12])),

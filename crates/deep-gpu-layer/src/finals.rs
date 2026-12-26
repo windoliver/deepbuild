@@ -7,7 +7,7 @@ use deep_canvas_effects::{check, graph, module};
 use deep_canvas_scene3d::light;
 use deep_canvas_scene3d::scene::Scene;
 use deep_gpu::seam::Clock;
-use deep_scene3d_render::path::{self, tiles, Failure, Final, Finish, Stop, Traced};
+use deep_scene3d_render::path::{self, tiles, Caught, Failure, Final, Finish, Stop, Traced};
 use serde_json::{json, Map, Value};
 
 use crate::frames::hex;
@@ -74,6 +74,7 @@ pub(crate) struct Asked {
     roulette_after: u32,
     denoise: bool,
     batch: u32,
+    alpha: bool,
     stop: Option<Stop>,
     iou: f64,
     exposure: f64,
@@ -126,6 +127,11 @@ pub(crate) fn asked(
         Some("oidn") => true,
         Some(_) => return Err(bad("export.path.denoise is none or oidn")),
     };
+    let alpha = match export["video"]["alpha"].as_str() {
+        None => false,
+        Some("straight") => true,
+        Some(_) => return Err(bad("export.video.alpha is straight: a PNG holds no other")),
+    };
     let unit = |k: &str, d: f64| -> Result<f64, Refusal> {
         match &export["match"][k] {
             Value::Null => Ok(d),
@@ -151,6 +157,7 @@ pub(crate) fn asked(
         roulette_after: whole("roulette_after", 3, 0, 255)?,
         denoise,
         batch: whole("batch", 0, 1, 65_536)?,
+        alpha,
         stop,
         iou: unit("iou", 0.99)?,
         exposure: unit("exposure", 0.33)?,
@@ -299,15 +306,10 @@ fn denoised(
     o: &Oidn,
     size: [u32; 2],
     color: &[[f32; 4]],
-    albedo: &[[f32; 3]],
-    normal: &[[f32; 3]],
+    guides: Option<[&[[f32; 3]]; 2]>,
 ) -> Result<Vec<[f32; 3]>, String> {
     let (w, h) = (size[0] as usize, size[1] as usize);
     let mut color: Vec<[f32; 3]> = color.iter().map(|c| [c[0], c[1], c[2]]).collect();
-    let mut albedo = albedo.to_vec();
-    let mut normal = normal.to_vec();
-    let mut clean_albedo = vec![[0.0f32; 3]; w * h];
-    let mut clean_normal = vec![[0.0f32; 3]; w * h];
     let mut output = vec![[0.0f32; 3]; w * h];
     unsafe {
         let device = (o.new_device)(1);
@@ -327,29 +329,36 @@ fn denoised(
             (o.execute)(filter);
             (o.release_filter)(filter);
         };
-        run(
-            &[
-                (c"albedo", albedo.as_mut_ptr()),
-                (c"output", clean_albedo.as_mut_ptr()),
-            ],
-            &[],
-        );
-        run(
-            &[
-                (c"normal", normal.as_mut_ptr()),
-                (c"output", clean_normal.as_mut_ptr()),
-            ],
-            &[],
-        );
-        run(
-            &[
-                (c"color", color.as_mut_ptr()),
-                (c"albedo", clean_albedo.as_mut_ptr()),
-                (c"normal", clean_normal.as_mut_ptr()),
-                (c"output", output.as_mut_ptr()),
-            ],
-            &[c"hdr", c"cleanAux"],
-        );
+        let light = (c"color", color.as_mut_ptr());
+        let cleaned = (c"output", output.as_mut_ptr());
+        if let Some(guides) = guides {
+            let [mut albedo, mut normal] = guides.map(|g| (g.to_vec(), vec![[0.0f32; 3]; w * h]));
+            run(
+                &[
+                    (c"albedo", albedo.0.as_mut_ptr()),
+                    (c"output", albedo.1.as_mut_ptr()),
+                ],
+                &[],
+            );
+            run(
+                &[
+                    (c"normal", normal.0.as_mut_ptr()),
+                    (c"output", normal.1.as_mut_ptr()),
+                ],
+                &[],
+            );
+            run(
+                &[
+                    light,
+                    (c"albedo", albedo.1.as_mut_ptr()),
+                    (c"normal", normal.1.as_mut_ptr()),
+                    cleaned,
+                ],
+                &[c"hdr", c"cleanAux"],
+            );
+        } else {
+            run(&[light, cleaned], &[]);
+        }
         let mut said: *const c_char = std::ptr::null();
         let error = (o.device_error)(device, &mut said);
         (o.release_device)(device);
@@ -365,6 +374,13 @@ fn denoised(
     Ok(output)
 }
 
+fn clean_shadow(o: &Oidn, size: [u32; 2], caught: &Caught) -> Result<Vec<f32>, String> {
+    let share = caught.share_behind_items(size);
+    let shadow: Vec<[f32; 4]> = share.iter().map(|s| [*s, *s, *s, 1.0]).collect();
+    let clean = denoised(o, size, &shadow, None)?;
+    Ok(clean.iter().map(|c| c[1].clamp(0.0, 1.0)).collect())
+}
+
 fn finisher(denoise: bool, app: Option<Planted>) -> Finish {
     let previous: Mutex<Option<Vec<[f32; 4]>>> = Mutex::new(None);
     let reads_previous = planted(app, "denoiser_reads_previous_frame");
@@ -373,7 +389,11 @@ fn finisher(denoise: bool, app: Option<Planted>) -> Finish {
     Arc::new(move |asked: &Final, t: &Traced| {
         let mut light = t.color.clone();
         if denoise {
-            let mut input = t.color.clone();
+            if let Some(caught) = &t.caught {
+                let clean = clean_shadow(oidn()?, t.size, caught)?;
+                caught.shade(&mut light, &caught.share, &clean);
+            }
+            let mut input = light.clone();
             if reads_previous {
                 let mut kept = previous
                     .lock()
@@ -387,7 +407,7 @@ fn finisher(denoise: bool, app: Option<Planted>) -> Finish {
                 }
                 *kept = Some(t.color.clone());
             }
-            let clean = denoised(oidn()?, t.size, &input, &t.albedo, &t.normal)?;
+            let clean = denoised(oidn()?, t.size, &input, Some([&t.albedo, &t.normal]))?;
             for ((l, c), a) in light.iter_mut().zip(&clean).zip(&t.albedo) {
                 for k in 0..3 {
                     l[k] = if albedo_again { c[k] * a[k] } else { c[k] };
@@ -847,6 +867,7 @@ impl Run {
             tile: self.tile,
             clock: self.clock,
             aov: args.targets.contains("aov"),
+            straight: self.asked.alpha,
         };
         session3::ask_final(
             app,
@@ -958,6 +979,14 @@ impl Run {
             .filter(|(l, _)| l.len() == bytes.len())
         {
             linear.copy_from_slice(bytes);
+        }
+        if let (true, Some(pixels)) = (self.asked.alpha, drawn.bytes.as_mut()) {
+            for (p, c) in pixels.as_chunks_mut::<4>().0.iter_mut().zip(&light) {
+                *p = match (c[3].clamp(0.0, 1.0) * 255.0).round() as u8 {
+                    0 => [0; 4],
+                    a => [p[0], p[1], p[2], a],
+                };
+            }
         }
         if let Some(m) = &maps {
             for (names, bytes, kind) in [(0, &m.samples, "u32"), (1, &m.error, "f32")] {
