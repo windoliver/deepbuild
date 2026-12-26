@@ -3135,7 +3135,7 @@ For: text-mode games and simulations: a dungeon drawn in glyphs, a survival map 
 - `code: {class → role}`; `diff: {added, removed, changed → role}` (every shipped look defines both, so code needs no colors of its own: Text text@1: code)
 - `lines: {name → {kind: exact | wobble | pencil | marker | brush | chalk | crayon, from: line name, passes, opacity, spread, width: px, wobble_px, segment_px, weight, cap, dash: [px]}}`
 - `fills: {name → {kind: flat | gradient | hatch | paper | halftone | ink | wash | spatter, …, offset, seed: document | item}}` (Look look@1: drawn fills)
-- `ground: {kind: paper | flat | grid, params, anchors (rule:n)}`, with paper's params `paper {role, rules: {pitch, first, width: px, role, opacity}, margin: {x, width: px, role, opacity}, spine: {kind: spiral | none, x, pitch, hole, wire: px}, fibres: {count, length: [px, px], role, opacity, light_every}, specks: {count, radius: [px, px], opacity}, edge_shade: {role, opacity, band}, grid: px | null, seed: document | item}` (tooth, age and anchor: Look look@1: paper)
+- `ground: {kind: paper | flat | grid, params, anchors (rule:n)}`, with paper's params `paper {role, rules: {pitch, first, width: px, role, opacity}, margin: {x, width: px, role, opacity}, spine: {kind: spiral | none, x, pitch, hole, wire: px}, fibres: {count, length: [px, px], role, opacity, light_every}, specks: {count, radius: [px, px], opacity}, edge_shade: {role, opacity, band}, grid: px | null, seed: document | item}` (tooth, age and anchor: Look look@1: paper; rules, margin, spine and grid: Look look@1: ruled paper and hand-drawn lines)
 - `light`, `separations` and `captions` (the rows below)
 - `lit: {lamps[], shadow, materials: {role → material}}`; on a chrome surface `height` and `material: metal | plastic | glass | paper` (lit chrome: surfaces lit by the look's lamps, with soft shadows computed from their real rounded shapes, the pointer as an optional lamp, thick glass that refracts the backdrop, and emissive surfaces bound to a reading that change only on events; a lit control may be a 3D item in a chrome slot, drawn by the scene renderer with the canvas's look and tone map. Highlights pass paper white only on an XDR display, while snapshots, exports and checks stay SDR. Text keeps its contrast floor, lamps hold still under reduced motion, the degrade ladder drops pointer light first, and nothing lights a status mark, the question card or a prompt. Only a look you picked carries it; the shipped clean look has none)
 - `fonts: {name → {family, file, license, embed: bool, single_line: bool}}`
@@ -3422,6 +3422,28 @@ For: ink, brush, pencil and engraved lines whose width follows pressure: tapers,
 **Cost:** O(points) at check per stroke; nothing extra per frame beyond the stroke. Budget class: any class with 2D marks.
 
 **It can never:** Reseed with playback; draw a status role; drop a stroke that tapers under 1 device px.
+
+**Lands:** R6, with films
+
+#### Look `look@1`: ruled paper and hand-drawn lines
+
+For: a notebook page, squared paper, a math board or a chalkboard: ruled ground under the drawing, and strokes a hand drew
+
+**Fields**
+
+- `ground.params` of `kind: paper`: `rules: {pitch: px, first: px = 0, width: px = 1, role = rule, opacity: 0..1 = 1} | null`, `margin: {x: px, width: px = 1, role = margin, opacity: 0..1 = 1} | null`, `spine: {kind: spiral | none = none, x: px, pitch: px, hole: px, wire: px} | null`, `grid: px | null`; of `kind: grid`: `{pitch: px, role = grid}`
+- `lines: {name → {kind, wobble_px: px = 0, segment_px: px = 12, passes: u8 = 1, opacity: 0..1 = 1, width: px}}`
+- Every pitch, `grid` and `segment_px` is at least 1, `wobble_px` runs from 0 to 64, `passes` from 1 to 8, and no width, position or hole is below 0. A value outside is `out_of_range`, naming the field, when the look is checked
+
+**Semantics:** The rules, the margin, the spine and the grid are paper, not strokes. They draw over the paper's color or texture and under every layer, so film.layout never reads one as a stroke crossing a text, an export with alpha leaves them out, and the boil never moves them. The app's panel stacks each 2D layer as a picture with no ground, so the lowest one carries the paper's color and its lines. They sit on the page, measured from its top left corner, and repeat page by page as its folds do. Rule n fills the page's width from `first + n × pitch` down to `first + n × pitch + width`, for each n from 0 whose top is on the page, so a text on `rule:n` stands on the rule's top edge. The margin fills the page's height from `x` to `x + width`. `grid` rules both ways from each multiple of its pitch inside the page, in the rules' role, width and opacity, or in role `rule` at 1 px where the paper has no rules; a ground of `kind: grid` is the same at 1 px in its own role over the look's ground. A spiral punches a hole `hole` px across, centered on `x`, every `pitch` px from half a pitch down, and runs a wire `wire` px wide from it to the page's left edge, both in ink. They move and scale with a 2D camera; with `anchor: frame` they hold still on the frame. Lines less than 4 px apart on the frame fade, and at 2 px none draws.
+
+A stroke draws in the line its paint names, or in the look's line named `line` when it names none. A line of `kind: exact` draws a stroke's exact outline. Any other kind is a hand's: it draws the stroke `passes` times, each at the line's `opacity`, with every point moved by up to `wobble_px` on each axis. That offset runs smoothly along the stroke's arc length and takes a new seeded value every `segment_px`. It comes from the document's seed, the item's ID, the pass and the arc length, never from time or playback, so a stroke trimmed on doesn't swim and seeking equals playing. A stroke that gives a width keeps it, and one that gives none takes the line's. A fill under the stroke keeps its exact outline. Only an item's own `paint.stroke` is a hand's: a `marks@1` item, a series, an axis and a scale keep their exact geometry, since their shape is data.
+
+The boil moves the points of every stroke of an item's own, a hand's or an exact line's, by up to `amount_px`, the same way along the same arc length, from a seed that adds the drawing's index ⌊t × hz⌋ mod `cycle`. The wobble and the paper are the same in every drawing, and reduced motion holds drawing 0. The offsets and the paper's lines are built once on the CPU, from evaluated geometry, so the live view, a still and an export draw the same ones.
+
+**Cost:** O(points × passes) per hand-drawn stroke when it or the boil's drawing changes; at most two paths for the rules and the margin, two for a grid and two for a spine per frame. Budget class: any class with 2D marks.
+
+**It can never:** Draw a rule over a layer; take a status role; change a data mark; reseed with playback; draw a rule under 1 device px without scaling its alpha by its width.
 
 **Lands:** R6, with films
 
