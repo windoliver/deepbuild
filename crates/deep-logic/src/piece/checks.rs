@@ -92,6 +92,7 @@ pub(super) fn declared(id: &str, params: &Map<String, Value>) -> Result<Declared
             "roads",
             "behave",
             "story",
+            "team",
             "source",
             "live",
         ]

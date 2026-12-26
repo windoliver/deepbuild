@@ -1411,6 +1411,7 @@ struct Families {
     image_group: wgpu::BindGroupLayout,
     forward_z: bool,
     samples: u32,
+    first_sample: bool,
     linear: wgpu::TextureFormat,
     line: Option<wgpu::RenderPipeline>,
     point: Option<wgpu::RenderPipeline>,
@@ -2066,6 +2067,7 @@ impl Renderer {
                 image_group,
                 forward_z: planted.forward_z,
                 samples,
+                first_sample,
                 linear,
                 line: None,
                 point: None,
@@ -3290,10 +3292,9 @@ impl Renderer {
         {
             Some(m) => {
                 let (planted, internal) = (self.planted, self.internal());
-                let mut mirrorer = self
-                    .mirrorer
-                    .take()
-                    .unwrap_or_else(|| Box::new(mirror::Mirrorer::new(device, planted)));
+                let mut mirrorer = self.mirrorer.take().unwrap_or_else(|| {
+                    Box::new(mirror::Mirrorer::new(device, planted, &self.families))
+                });
                 // A water's own mirror lays its picture in the water's pass, not over its parts.
                 let overlay = scene
                     .water
@@ -6272,13 +6273,13 @@ impl Renderer {
         // #465: the mirror's view and its picture over the mirror's parts, before the effects.
         let mirrored = (rastered && self.mirroring && self.targets.is_some())
             .then(|| self.mirrorer.take())
-            .flatten();
-        if let (Some(mut m), Some(t)) = (mirrored, self.targets.as_ref()) {
-            let (linear, ids) = (t.linear_view.clone(), t.ids_view.clone());
+            .flatten()
+            .zip(self.targets.as_ref().map(|t| t.drawn.clone()));
+        if let Some((mut m, drawn)) = mirrored {
             let reflection = self.reflection.as_ref().map(|r| r.1.clone());
             let (keep, profiler) = (self.planted.keeps_mirror, self.profiler.clone());
             self.lend(&mut m.view);
-            jobs.extend(m.jobs(device, slot, &linear, &ids, reflection, &profiler, keep));
+            jobs.extend(m.jobs(device, slot, &drawn, reflection, &profiler, keep));
             self.lend(&mut m.view);
             self.mirrorer = Some(m);
         }
@@ -6290,9 +6291,6 @@ impl Renderer {
         ) {
             let (drawn, clear, rect) = (t.drawn.clone(), self.clear_depth(), w.rect());
             let targets = water::Targets {
-                linear: (t.linear.clone(), t.linear_view.clone()),
-                ids_ms: t.drawn.ids_ms.clone(),
-                depth_ms: t.drawn.depth_ms.clone(),
                 reflection: self.reflection.as_ref().map(|r| r.1.clone()),
                 foam: self.foam.as_ref().map(|f| f.1.clone()),
                 normal: self.normal.as_ref().map(|n| n.1.clone()),

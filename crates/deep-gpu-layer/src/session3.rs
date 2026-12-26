@@ -26,7 +26,7 @@ use crate::worker::{Scene3Session, Worker, SLOTS, WORKERS};
 use crate::{effects, refused, App, Planted};
 
 const SAMPLE_FAILS: &str = "sample_fails_on_the_gpu";
-pub(crate) const PLANTED: [&str; 64] = [
+pub(crate) const PLANTED: [&str; 65] = [
     SAMPLE_FAILS,
     "shafts_ignore_shadow",
     "shafts_offset_from_frames_drawn",
@@ -86,6 +86,7 @@ pub(crate) const PLANTED: [&str; 64] = [
     KEEPS_WINDOW_AT_REST,
     LEAVES_OUT_DROPS_SHADOW_CASTERS,
     LEAVES_OUT_REACHES_MIRRORS,
+    "water_reads_resolved_bed",
     Held::NAMED[0].0,
     Held::NAMED[1].0,
     Held::NAMED[2].0,
@@ -186,6 +187,7 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
             ),
             tint_by_depth: p == Some(Planted::WaterBelowTintByDepth),
             planar_mirror: p == Some(Planted::WaterPlanarMirror),
+            resolved_bed: p == Some(Planted::Named("water_reads_resolved_bed")),
         },
         flare: deep_scene3d_render::flare::Planted {
             fixed_ghosts: p == Some(Planted::FlareFixedGhosts),

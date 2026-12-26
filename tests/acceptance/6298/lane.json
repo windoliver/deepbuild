@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: ac1-seek.test.ts compares how long one seek takes in two exported pages in headless Chrome, so another suite beside it would take the cores it times; both files build deep-show with cargo into this checkout's target/", "timed": ["ac1-seek.test.ts"], "slow": ["ac2-hashes.test.ts"] }
