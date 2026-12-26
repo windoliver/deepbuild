@@ -1,6 +1,9 @@
+use deep_canvas::document::Issue;
 use deep_canvas_geo::{furniture, Atlas};
+use deep_canvas_marks::check::density;
 use deep_canvas_marks::data::geo::furniture as placed;
 use deep_canvas_marks::data::geo::Wrong;
+use deep_canvas_marks::places::View;
 use deep_canvas_marks::scene::{self, Frame, Palette, Planted, Record, Refused, Type};
 use serde_json::{json, Map, Value};
 
@@ -10,15 +13,36 @@ pub fn wrong(input: &Map<String, Value>) -> Option<Planted> {
     Wrong::named(input.get("planted")?.as_str()?).map(Planted::Geo)
 }
 
+pub fn miscounts(planted: Option<Planted>) -> bool {
+    matches!(planted, Some(Planted::Geo(Wrong::Grouped(_))))
+}
+
+pub fn counted(checked: &mut Value, doc: &Map<String, Value>, zoom: f64, planted: Option<Planted>) {
+    let wrong = match planted {
+        Some(Planted::Geo(Wrong::Grouped(wrong))) => Some(wrong),
+        _ => None,
+    };
+    let items = scene::object_or_empty(doc.get("items"));
+    let (counts, mut issues) = density::numbers(doc, zoom, wrong);
+    issues.extend(density::conserved(items, zoom, wrong));
+    if let Some(numbers) = checked["numbers"].as_array_mut() {
+        numbers.extend(counts);
+    }
+    if let (false, Some(list)) = (issues.is_empty(), checked["issues"].as_array_mut()) {
+        list.extend(issues.iter().map(Issue::to_json));
+        checked["ok"] = json!(false);
+    }
+}
+
 pub fn frame(
     doc: &Map<String, Value>,
     items: &Map<String, Value>,
     palette: &Palette,
-    zoom: f64,
+    view: View,
     planted: Planted,
 ) -> Result<Frame, Refused> {
     let look = (palette, &Type::default());
-    scene::frame_planted(doc, items, look, &Record::default(), zoom, planted)
+    scene::frame_planted(doc, items, look, &Record::default(), view, planted)
 }
 
 pub fn carried(

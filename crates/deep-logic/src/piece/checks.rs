@@ -2,8 +2,7 @@ use super::*;
 
 mod series_read;
 mod setting_read;
-use series_read::reading_max;
-pub(crate) use series_read::series_read;
+pub(crate) use series_read::{reading_max, series_read};
 pub use setting_read::setting_read;
 
 /// The fields each item declares, before its program is checked.
@@ -852,7 +851,8 @@ pub(super) fn sources_of(piece: &Value) -> Result<Sources, Refused> {
         let read = match name.rsplit('.').next() {
             Some("pos") => Read::Centre,
             Some(
-                "yaw" | "speed" | "engine_speed" | "gear" | "dent" | "lift" | "drag" | "alpha",
+                "yaw" | "speed" | "lean" | "engine_speed" | "gear" | "dent" | "lift" | "drag"
+                | "alpha",
             ) => Read::Number,
             _ => Read::World,
         };

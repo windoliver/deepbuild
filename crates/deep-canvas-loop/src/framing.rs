@@ -401,7 +401,7 @@ fn level_ops(doc: &Value, scene: &Scene) -> Option<(Vec<Value>, f64)> {
     let (cam_id, item) = scene::camera_of(doc)?;
     let params = item.get("params")?;
     let cam = &scene.camera;
-    if !cam.perspective {
+    if !cam.perspective || cam.mapping.bends() {
         return None;
     }
     let f = cam.forward;
@@ -462,7 +462,7 @@ fn target(doc: &Value, cam: &Camera, o: &Opts, middle: bool) -> Option<([f64; 2]
 /// lands inside the target: exact, since a point's offset from the frame centre scales by one
 /// over its depth.
 fn pull_back(doc: &Value, scene: &Scene, keep: &[String], o: &Opts, middle: bool) -> Option<f64> {
-    let cam = &scene.camera;
+    let cam = Some(&scene.camera).filter(|c| !c.mapping.bends())?;
     let (lo, hi) = target(doc, cam, o, middle)?;
     let [co, sn] = cam.roll;
     let mut need = f64::NEG_INFINITY;

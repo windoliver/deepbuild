@@ -1,8 +1,8 @@
 use bytemuck::{Pod, Zeroable};
-use deep_gpu::counted::CountedView as _;
 
 pub const PASS: &str = "scene3d.probe_trace";
 pub(crate) const PROBING_AT: u32 = 22;
+pub(crate) const CELLS_AT: u32 = 27;
 // wide-target: the pass is copied back over the grids' texture and passes their visibility distances through, up to
 // bake.rs's OPEN, 1e4 m, where a half float steps by 8 m
 pub(crate) const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Float;
@@ -41,13 +41,13 @@ pub(crate) fn scratch(d: &deep_gpu::counted::Wgpu, cells: &wgpu::Texture) -> wgp
         PASS,
         [s.width, s.height],
         FORMAT,
-        wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+        wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::COPY_SRC,
     )
 }
 
 #[derive(Clone)]
 pub(crate) struct Trace {
-    pub(crate) pipeline: wgpu::RenderPipeline,
+    pub(crate) pipeline: wgpu::ComputePipeline,
     pub(crate) groups: Vec<wgpu::BindGroup>,
     pub(crate) hits: Option<wgpu::BindGroup>,
     pub(crate) scratch: wgpu::Texture,
@@ -62,7 +62,6 @@ impl Trace {
         frame: &wgpu::BindGroup,
         lights: &wgpu::BindGroup,
     ) {
-        let view = self.scratch.counted_view(&Default::default());
         let last = self.groups.len().saturating_sub(1);
         crate::timed(profiler, PASS, encoder, |encoder, timestamps| {
             for (i, group) in self.groups.iter().enumerate() {
@@ -78,30 +77,14 @@ impl Trace {
                                 .end_of_pass_write_index
                                 .filter(|_| i == last),
                         });
-                {
-                    let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                        label: Some(PASS),
-                        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                            view: &view,
-                            resolve_target: None,
-                            depth_slice: None,
-                            ops: wgpu::Operations {
-                                load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-                                store: wgpu::StoreOp::Store,
-                            },
-                        })],
-                        timestamp_writes,
-                        ..Default::default()
-                    });
-                    pass.set_pipeline(&self.pipeline);
-                    pass.set_bind_group(0, frame, &[]);
-                    pass.set_bind_group(1, lights, &[]);
-                    pass.set_bind_group(2, group, &[]);
-                    if let Some(hits) = &self.hits {
-                        pass.set_bind_group(3, hits, &[]);
-                    }
-                    pass.draw(0..3, 0..1);
-                }
+                let groups = [Some(frame), Some(lights), Some(group), self.hits.as_ref()];
+                crate::module::dispatched(
+                    encoder,
+                    PASS,
+                    (&self.pipeline, self.scratch.size()),
+                    &groups[..3 + usize::from(self.hits.is_some())],
+                    timestamp_writes,
+                );
                 encoder.copy_texture_to_texture(
                     self.scratch.as_image_copy(),
                     self.cells.as_image_copy(),

@@ -355,6 +355,11 @@
       "ns_per_px": 0.6,
       "bytes_per_px": 4
     },
+    "scene3d.lens_resample": {
+      "source": "declared",
+      "ns_per_px": 0.1,
+      "bytes_per_px": 16
+    },
     "scene3d.dof": {
       "source": "declared",
       "ns_per_px": 0.4,

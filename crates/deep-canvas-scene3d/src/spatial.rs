@@ -134,6 +134,7 @@ fn comb(a: Vec3, x: f64, b: Vec3, y: f64) -> Vec3 {
 /// The six planes of a camera's view between its near and far: its screen's edges through the
 /// eye (or, orthographic, along the view), with the roll and shift its pixels have.
 fn planes(cam: &Camera) -> [Plane; 6] {
+    let cam = &cam.flat();
     let [c, s] = cam.roll;
     // The world directions of the screen's x (right) and y (down) axes.
     let x = comb(cam.right, c, cam.up, s);

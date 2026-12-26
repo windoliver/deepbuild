@@ -446,3 +446,11 @@ exec sleep 60
   const rec = await runner.run({ kind: 'read', agent: 'claude-code', prompt: 'Read.', output_timeout_ms: 2000, deadline_ms: 600_000 });
   expect([rec.state, rec.stop?.cause]).toEqual(['stopped', 'timed_out']);
 }, 30_000);
+
+it('says when a start held at a share of the plan may go: once the last window at that share resets', async () => {
+  await open(claude());
+  const env = { HOME: join(dir, 'home') };
+  const [soon, later] = [resets(), resets() + 86_400];
+  await runner.report({ agent: 'claude-code', account: ACCOUNT, rate_limits: { five_hour: { used_percentage: 90, resets_at: soon }, seven_day: { used_percentage: 60, resets_at: later } } });
+  expect([50, 80, 95].map((share) => runner.windowFreeAt('claude-code', env, share))).toEqual([later * 1000, soon * 1000, null]);
+}, 60_000);
