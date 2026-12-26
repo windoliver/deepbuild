@@ -7,15 +7,15 @@
   },
   {
     "name": "arm-raise.apng",
-    "bytes": 406399,
-    "sha256": "6ff122a9807132f923dd85b3b2a34d37b53b8dd1d6dd007f641df5b962a99116",
-    "commit": "86adea7c9fee94826a4931881ee15272a0fa4a49"
+    "bytes": 405494,
+    "sha256": "11fbe94fd9be380f66ab1e9848f25ae78c51a9967f0ba1d9ffcba118cfa5ec54",
+    "commit": "3fed2f58da8568f474a7a997c3d842e9949d7051"
   },
   {
     "name": "arm-shadow.png",
-    "bytes": 103239,
-    "sha256": "7d0acb4a7474b59fcc5f84a88fc28ac0c5b23559d9bc1e1b5ad361f37a21f7ba",
-    "commit": "86adea7c9fee94826a4931881ee15272a0fa4a49"
+    "bytes": 103207,
+    "sha256": "928c8f1628235383a3b8eb68a469629c122af3e8e9a76f6de2efa20a9bec4577",
+    "commit": "3fed2f58da8568f474a7a997c3d842e9949d7051"
   },
   {
     "name": "discard-stripes.png",

@@ -19,7 +19,8 @@ use chains::{cover_uses, map_use, operator_use};
 pub use chains::{lobe_texels, Chain, MapUse, MapUses};
 mod shadowing;
 pub use shadowing::{
-    in_view, shadowed, Contact, Rays, Shadowed, Shadowing, Soft, MOST_POINTS, MOST_SPOTS,
+    in_view, shadowed, Contact, Rays, ScreenProbes, Shadowed, Shadowing, Soft, MOST_POINTS,
+    MOST_SPOTS,
 };
 mod blackbody;
 mod frustum;

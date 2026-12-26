@@ -1,16 +1,12 @@
-use std::rc::Rc;
-
 use deep_canvas_sandbox::layouts;
 use deep_sandbox_wasmtime::layouts::Judged;
 use serde_json::{json, Map, Value};
 
+use crate::bad;
 use crate::behave::put;
 use crate::pages::judged;
-use crate::piece::{carried, h64, Item, Piece};
-use crate::play::play;
-use crate::track::Entry;
-use crate::world::{track_of, Record, World};
-use crate::{bad, Planted};
+use crate::piece::Item;
+use crate::seeded::{Ran, Seeded};
 
 const HEADER: usize = 64;
 const NODE: usize = 984;
@@ -43,19 +39,12 @@ struct Watched {
 }
 
 struct Runs {
-    count: u32,
+    ran: Ran,
     graphs: Vec<Watched>,
-    trap: Option<Value>,
 }
 
 fn i32_at(b: &[u8], at: usize) -> i32 {
     i32::from_le_bytes(b[at..at + 4].try_into().expect("4 bytes"))
-}
-
-fn run_seed(seed: u64, run: u32) -> u64 {
-    let mut b = seed.to_le_bytes().to_vec();
-    b.extend(run.to_le_bytes());
-    h64(&b) >> 11
 }
 
 impl Graph {
@@ -151,100 +140,23 @@ impl Watched {
     }
 }
 
-fn runs(
-    piece_v: &Value,
-    piece: &Piece,
-    item: &Item,
-    track: &[Entry],
-    planted: Planted,
-    steps: i64,
-    params: &Value,
-) -> Result<Runs, Value> {
-    let count = match params.get("runs") {
-        None => 20,
-        Some(n) => (n.as_u64().and_then(|n| u32::try_from(n).ok()))
-            .filter(|n| *n > 0)
-            .ok_or_else(|| bad("runs is 1 or more"))?,
-    };
-    let seed = match params.get("seed") {
-        None => piece.seed as u64,
-        Some(Value::String(s)) => s.parse().map_err(|_| bad("seed is a u64"))?,
-        Some(v) => v.as_u64().ok_or_else(|| bad("seed is a u64"))?,
-    };
-    let declared = &piece_v["items"][&item.id]["params"];
+fn runs(seeded: &Seeded, item: &Item, params: &Value) -> Result<Runs, Value> {
+    let declared = seeded.declared(item);
     let mut graphs = (declared["story"]["graphs"].as_array().into_iter().flatten())
         .map(|g| watched(item, declared, g))
         .collect::<Result<Vec<_>, _>>()?;
-    let at = piece.items.iter().position(|i| i.id == item.id);
-    let at = at.expect("the item is the piece's");
-    let mut trap = None;
-    for run in 0..count {
-        let seed = run_seed(seed, run);
-        let entries = match params.get("bot").filter(|b| !b.is_null()) {
-            None => track.to_vec(),
-            Some(_) => {
-                let mut call = params.clone();
-                call["seed"] = json!(seed);
-                call["piece_seed"] = json!("run");
-                call["span"] = json!({"steps": steps});
-                let played = play(
-                    piece_v,
-                    &carried(piece_v),
-                    &call,
-                    Default::default(),
-                    &mut |_, _| None,
-                )?;
-                (played["entries"].as_array().into_iter().flatten())
-                    .map(Entry::parse)
-                    .collect::<Option<_>>()
-                    .ok_or_else(|| bad("track"))?
-            }
-        };
-        let mut piece = piece.clone();
-        piece.seed = seed as i64;
-        let mut rec = Record::none();
-        let mut world = World::new(
-            Rc::new(piece),
-            track_of(&entries),
-            true,
-            planted,
-            &mut rec,
-            None,
-        )?;
+    let ran = seeded.runs(item, params, &mut |run, step, world, at| {
         for g in &mut graphs {
-            g.objectives.fill(0);
-        }
-        for step in 0..steps {
-            world.run_through(step * item.step, &mut rec);
-            let memory = world.lives[at].memory();
-            for g in &mut graphs {
-                g.read(run, step, memory);
+            if step == 0 {
+                g.objectives.fill(0);
             }
+            g.read(run, step, world.lives[at].memory());
         }
-        let trapped = rec.traps.iter().find(|t| t["item"] == json!(item.id));
-        trap = trap.or_else(|| trapped.map(|t| json!({"run": run, "trap": t})));
-    }
-    Ok(Runs {
-        count,
-        graphs,
-        trap,
-    })
+    })?;
+    Ok(Runs { ran, graphs })
 }
 
 impl Runs {
-    fn rule(&self, fails: Vec<Value>) -> Value {
-        let mut out = json!({"verdict": "PASS", "runs": self.count, "fails": fails});
-        if out["fails"] != json!([]) {
-            out["verdict"] = json!("FAIL");
-        } else if let Some(trap) = &self.trap {
-            out["verdict"] = json!("BLOCKED");
-            out["why"] = json!(format!(
-                "a run trapped, so it says nothing of the steps after: {trap}"
-            ));
-        }
-        out
-    }
-
     fn reach(&self) -> Value {
         let missing = |(g, graph): (usize, &Watched)| {
             let rows = |what: &'static str, seen: &[bool]| {
@@ -255,7 +167,8 @@ impl Runs {
             };
             [rows("node", &graph.entered), rows("ending", &graph.ended)].concat()
         };
-        self.rule(self.graphs.iter().enumerate().flat_map(missing).collect())
+        self.ran
+            .rule(self.graphs.iter().enumerate().flat_map(missing).collect())
     }
 
     fn on(&self) -> Value {
@@ -267,22 +180,18 @@ impl Runs {
             };
             graph.idle.iter().map(named).collect::<Vec<_>>()
         };
-        self.rule(self.graphs.iter().enumerate().flat_map(idle).collect())
+        self.ran
+            .rule(self.graphs.iter().enumerate().flat_map(idle).collect())
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn judge(
-    piece: &Piece,
-    piece_v: &Value,
-    track: &[Entry],
-    planted: Planted,
-    steps: i64,
+    seeded: &Seeded,
     rules: &Value,
     out: &mut Map<String, Value>,
 ) -> Result<(), Value> {
-    for item in &piece.items {
-        if piece_v["items"][&item.id]["params"].get("story").is_none() {
+    for item in &seeded.piece.items {
+        if seeded.declared(item).get("story").is_none() {
             continue;
         }
         let mut ran: Option<(&Value, Runs)> = None;
@@ -297,12 +206,12 @@ pub(crate) fn judge(
             let (_, runs) = match same {
                 Some(same) => ran.insert(same),
                 None => {
-                    let runs = runs(piece_v, piece, item, track, planted, steps, params)?;
+                    let runs = runs(seeded, item, params)?;
                     ran.insert((params, runs))
                 }
             };
-            let judged = if runs.graphs.is_empty() || steps == 0 {
-                json!({"verdict": "BLOCKED", "runs": runs.count, "fails": [], "why": format!("{name} reads the graphs the item's story names, over at least one step")})
+            let judged = if runs.graphs.is_empty() || seeded.steps == 0 {
+                json!({"verdict": "BLOCKED", "runs": runs.ran.count, "fails": [], "why": format!("{name} reads the graphs the item's story names, over at least one step")})
             } else {
                 read(runs)
             };

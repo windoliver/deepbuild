@@ -2,8 +2,10 @@
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Command, Stdio};
 
+use deep_canvas::{base64, canon::sha256_hex};
 use serde_json::{json, Value};
 
+const CAR: &[u8] = include_bytes!("../../../packages/jobs/game/fixtures/car.glb");
 const STEPS: usize = 90;
 const WHERE_THE_CAR_IS_SHA: &str =
     "11636cbb6cbd4aa52ea3a565560508a474973a264f772db5a5f15bd6460c69bd";
@@ -58,7 +60,7 @@ fn a_car_and_a_gate_its_own_place_moves(car_x: f64, gate: &Gate) -> Value {
     })
 }
 
-fn played(car_x: f64, gate: &Gate) -> Value {
+fn played(document: &Value) -> Value {
     let test = std::thread::current().name().unwrap().to_owned();
     let out = std::env::temp_dir().join(format!("deep-drive-{}-{test}", std::process::id()));
     let mut child = Command::new(env!("CARGO_BIN_EXE_deep-drive"))
@@ -76,9 +78,9 @@ fn played(car_x: f64, gate: &Gate) -> Value {
         serde_json::from_str::<Value>(&line).unwrap()
     };
     assert_eq!(read()["ready"], true);
-    let call = json!({"call": "play", "document": a_car_and_a_gate_its_own_place_moves(car_x, gate),
+    let call = json!({"call": "play", "document": document,
         "seed": 1, "span": {"steps": STEPS}, "values": ["rivals.along"],
-        "assets": {WHERE_THE_CAR_IS_SHA: WHERE_THE_CAR_IS}});
+        "assets": {WHERE_THE_CAR_IS_SHA: WHERE_THE_CAR_IS, sha256_hex(CAR): base64::encode(CAR)}});
     writeln!(stdin, "{call}").unwrap();
     let reply = read();
     let _ = child.kill();
@@ -98,7 +100,8 @@ fn places_read(reply: &Value) -> Vec<f64> {
 fn a_played_car_is_held_back_by_the_gate_its_own_place_moves() {
     let [held, free] = [true, false].map(|follows| {
         let ahead = 1.8;
-        places_read(&played(0.0, &Gate { ahead, follows }))[STEPS - 1]
+        let gate = Gate { ahead, follows };
+        places_read(&played(&a_car_and_a_gate_its_own_place_moves(0.0, &gate)))[STEPS - 1]
     });
     assert!(
         free > 21.0,
@@ -114,7 +117,8 @@ fn a_played_car_is_held_back_by_the_gate_its_own_place_moves() {
 fn a_race_beside_a_gate_it_never_meets_is_played_and_judged_as_without_one() {
     let [beside, alone] = [true, false].map(|follows| {
         let ahead = 40.0;
-        played(3.3, &Gate { ahead, follows })
+        let gate = Gate { ahead, follows };
+        played(&a_car_and_a_gate_its_own_place_moves(3.3, &gate))
     });
     assert!(
         !alone["race"][0]["off"].is_null(),
@@ -132,6 +136,39 @@ fn a_race_beside_a_gate_it_never_meets_is_played_and_judged_as_without_one() {
             beside[k],
             alone[k - 1],
             alone[k]
+        );
+    }
+}
+
+#[test]
+fn a_raced_car_shaped_by_a_stored_mesh_is_played_and_judged_as_one_shaped_by_a_box() {
+    let ahead = 40.0;
+    for follows in [true, false] {
+        let shaped = |chassis: Value, lift: f64| {
+            let mut document = a_car_and_a_gate_its_own_place_moves(3.9, &Gate { ahead, follows });
+            let world = &mut document["worlds"]["track"];
+            world["shapes"]["chassis"] = chassis;
+            world["bodies"]["kart"]["shapes"][0]["offset"] = json!({"pos": [0, lift, 0]});
+            played(&document)
+        };
+        let plain = shaped(json!({"kind": "box", "half": [0.2, 0.25, 0.8]}), 0.45);
+        let body = json!({"asset": sha256_hex(CAR), "part": ["body"]});
+        let stored = shaped(json!({"kind": "convex", "from": body}), 0.0);
+        let most = |reply: &Value| reply["race"][0]["off"]["most"].as_f64();
+        for reply in [&plain, &stored] {
+            let half_the_track_less_half_the_car =
+                most(reply).expect("the car starts off the track");
+            assert!((half_the_track_less_half_the_car - 3.8).abs() < 1e-6);
+        }
+        assert_eq!(
+            stored["race"][0]["off"]["step"],
+            plain["race"][0]["off"]["step"]
+        );
+        let [stored, plain] = [&stored, &plain].map(|r| places_read(r)[STEPS - 1]);
+        assert!(plain > 21.0, "the car drives on: {plain} m");
+        assert!(
+            (stored - plain).abs() < 1e-3,
+            "{stored} m as the stored mesh, {plain} m as a box"
         );
     }
 }

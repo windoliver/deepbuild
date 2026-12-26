@@ -13,7 +13,7 @@ use crate::roles::{self, Row};
 pub const BACKEND_CAP: &str = "physics.backend_cap";
 
 /// The codes this module adds to the check catalog: each with its meaning and fix.
-pub const CODES: [(&str, &str, &str); 18] = [
+pub const CODES: [(&str, &str, &str); 19] = [
     (BACKEND_CAP, "The backend this build pins can't run the field as written; the issue names the field and the backend.", "Set the field to what the backend runs (most often 0), or use a construct the backend has."),
     ("physics.unsupported", "The field is in physics.world@1 but this backend interface doesn't run it yet; the issue names the issue that brings it.", "Remove the field until that issue lands."),
     ("physics.missing_field", "A required world field is missing.", "Add the field."),
@@ -32,7 +32,10 @@ pub const CODES: [(&str, &str, &str); 18] = [
     (MOTOR_STEP, "A motor written with stall and free_speed can change its joint's speed by more than a quarter of its free speed in one step, at its stall over the inertia it turns, so the step can't follow its line; the issue names the joint, that change and the free speed.", "Raise the step rate, lower the stall, or give the body it turns more inertia."),
     (ARTICULATION_GAP, "An articulated joint's two anchors are written more than 1 mm apart, and its second body starts where its coordinates put it; the issue names the joint and the gap in metres.", "Write the second body's pose so that its anchor lies on the first body's."),
     (crate::scale::INERTIA_SCALE, "A dynamic body's written inertia is more than 10 times, or under a tenth of, the moment its shapes give at its mass about the same centre and axis, as a moment in the wrong unit or a placeholder is; a warning, since a body's shapes needn't hold all its mass. The issue names the body, the axis, both moments and their ratio.", "Write the body's moments in kg·m², or leave inertia out so its shapes give it."),
+    (HULL_REFUSED, "The backend makes no solid of a hull, given as points or cut from a source, most often because it is far thinner than it is long; the issue names the shape, the hull and its thickness.", "Give the shape a part or points as thick as it needs to collide, about 1/500 of its length or more, or fit it with a box or a capsule."),
 ];
+
+pub const HULL_REFUSED: &str = "physics.hull_refused";
 
 /// #2310: the code of an articulated joint that makes a body the `b` of two, or closes a loop;
 /// and of one whose two anchors are written more than 1 mm apart, which the backend raises as it

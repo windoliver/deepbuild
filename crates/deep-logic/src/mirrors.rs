@@ -6,6 +6,7 @@
 //! were pending and the whole array was copied. The pending ranges are the reader's state, kept in
 //! its checkpoints, so a seek gives the next step the same mirror and the same list as play.
 
+use deep_sandbox_wasmtime::Runner;
 use serde_json::{json, Value};
 
 use crate::bake::Range;
@@ -206,14 +207,14 @@ pub(crate) fn pend(mut held: Held, lives: &mut [Live]) {
 }
 
 /// Before a step of `item`: each mirror's pending ranges, taken, written as its list into `region`
-/// and copied from the writer's arrays as the steps before left them (`snapshot`) into `memory`.
+/// and copied from the writer's arrays as the steps before left them (`snapshot`) into memory.
 /// The pages it wrote go to `touched`; the lists' hash is returned, for logic.determinism.
 pub(crate) fn fill(
     item: &Item,
     pending: &mut [Pending],
     snapshot: &[Vec<u8>],
     region: &mut [u8],
-    memory: &mut [u8],
+    runner: &mut Runner,
     touched: &mut Vec<u64>,
 ) -> u64 {
     let mut lists = Vec::new();
@@ -239,7 +240,9 @@ pub(crate) fn fill(
         let src = &snapshot[m.item][m.offset as usize..][..m.size() as usize];
         for r in runs.iter().filter(|r| r[1] > r[0]) {
             let (a, b) = ((r[0] * m.elem) as usize, (r[1] * m.elem) as usize);
-            memory[m.at as usize + a..m.at as usize + b].copy_from_slice(&src[a..b]);
+            (runner.span_mut("memory", m.at as usize + a..m.at as usize + b))
+                .expect("a memory")
+                .copy_from_slice(&src[a..b]);
             let (first, last) = (u64::from(m.at) + a as u64, u64::from(m.at) + b as u64 - 1);
             touched.extend(first / PAGE..=last / PAGE);
         }

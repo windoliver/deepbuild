@@ -1,11 +1,13 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { CODES } from './codes.mjs';
-import { closestDistance, evaluate, faces, local, open, point, unturned } from './evaluate.mjs';
+import { evaluate, faces, local, open, point, samplesOf, surface, unturned } from './evaluate.mjs';
+import { judgeVehicle, unfit } from './vehicle.mjs';
 import { physics, shading } from './wasm.mjs';
 
-const CLASSES = JSON.parse(readFileSync(new URL('../tool/classes.json', import.meta.url), 'utf8'));
+const CLASSES = Object.assign({}, ...['tool', 'vehicle'].map((dir) => JSON.parse(readFileSync(new URL(`../${dir}/classes.json`, import.meta.url), 'utf8'))));
 const FORWARD = { '+z': [0, 0, 1], '-z': [0, 0, -1], '+x': [1, 0, 0], '-x': [-1, 0, 0] };
+const TURNED = { '+z': [0, 0, 0, 1], '-z': [0, 1, 0, 0], '+x': [0, -Math.SQRT1_2, 0, Math.SQRT1_2], '-x': [0, Math.SQRT1_2, 0, Math.SQRT1_2] };
 const ARM = /shoulder|clavicle|arm|elbow|wrist|hand|finger|thumb/;
 const SAMPLES = 256;
 const bytes = (v) => Buffer.from(String(Array.isArray(v) ? v[0] ?? '' : v ?? ''), 'base64');
@@ -19,20 +21,12 @@ function makerOf(chain, input, kind) {
   return hit ? `${hit.kind} on ${hit.tool} (key ${hit.key})` : null;
 }
 
-function errorOf(lod, source) {
+function errorOf(lod, source, leavesOut) {
   const all = source.flat();
   const diag = Math.hypot(...[0, 1, 2].map((k) => span(all, k)[1] - span(all, k)[0])) || 1;
-  const areas = lod.map(([a, b, c]) => Math.hypot(...[[1, 2], [2, 0], [0, 1]].map(([i, j]) => (b[i] - a[i]) * (c[j] - a[j]) - (b[j] - a[j]) * (c[i] - a[i]))) / 2);
-  const total = areas.reduce((s, x) => s + x, 0);
-  let [sum, t, walked] = [0, 0, areas[0] ?? 0];
-  for (let k = 0; k < SAMPLES && lod.length; k += 1) {
-    while (walked < ((k + 0.5) / SAMPLES) * total && t < lod.length - 1) walked += areas[++t];
-    let [r1, r2] = [(k * 0.6180339887) % 1, (k * 0.7548776662) % 1];
-    if (r1 + r2 > 1) [r1, r2] = [1 - r1, 1 - r2];
-    const [a, b, c] = lod[t];
-    sum += closestDistance([0, 1, 2].map((i) => a[i] + r1 * (b[i] - a[i]) + r2 * (c[i] - a[i])), source);
-  }
-  return lod.length ? sum / SAMPLES / diag : 0;
+  const [from, to] = leavesOut ? [source, lod] : [lod, source];
+  const near = surface(to);
+  return samplesOf(from, SAMPLES).reduce((s, p) => s + near(p), 0) / SAMPLES / diag;
 }
 
 function imageSize(asset, image) {
@@ -65,7 +59,8 @@ export function judge(spec) {
   const found = [];
   const readings = {};
   const say = (code, text) => found.push(`${code}: ${text}. Fix: ${CODES[code].fix}`);
-  const tool = 'asset-game@1.1.0, this job\'s own tool';
+  const vehicle = params.class === 'vehicle';
+  const tool = `${vehicle ? 'asset-vehicle@1.0.0' : 'asset-game@1.2.0'}, this job's own tool`;
   const sourceName = given(inputs.rigged) ? 'rigged' : 'mesh';
   const source = makerOf(chain, sourceName) ?? `the input ${sourceName}, given by hash`;
   const lod0Made = makerOf(chain, 'lod0') ? null : 'the input lod0, given by hash';
@@ -73,7 +68,14 @@ export function judge(spec) {
   const unwrapped = lod0Made ?? makerOf(chain, 'lod0', 'unwrap') ?? 'no unwrap job';
   const simplified = makerOf(chain, 'lods', 'simplify') ?? 'the input lods, given by hash';
   const atlas = makerOf(chain, 'lod0', 'atlas');
-  const lod0From = lod0Made ?? remeshed ?? `${unwrapped}, on ${source} with no remesh job before it`;
+  const cut = makerOf(chain, 'lod0', 'simplify');
+  const partsFrom = cut ? `${cut}, on ${source}` : source;
+  const wrong = vehicle && unfit(open(bytes(inputs.mesh), 'the generation mesh'), params);
+  if (wrong) {
+    say(wrong[0], `${wrong[1]}; it comes from ${source}`);
+    return { found, readings };
+  }
+  const lod0From = lod0Made ?? remeshed ?? `${unwrapped}, on ${partsFrom} with no remesh job before it`;
   const assetBytes = bytes(spec.outputs.asset);
   const asset = open(assetBytes, 'the asset');
   const set = JSON.parse(bytes(spec.outputs.set).toString('utf8'));
@@ -103,10 +105,11 @@ export function judge(spec) {
     }
   });
 
-  const placeSource = local(root);
   const sourceGlb = open(bytes(given(inputs.rigged) ? inputs.rigged : given(inputs.mesh) ? inputs.mesh : inputs.lod0), 'the generation mesh');
-  const sourceFaces = faces(sourceGlb.json.scenes[sourceGlb.json.scene ?? 0].nodes.flatMap((r) => evaluate(sourceGlb, r))).map((f) => f.map((v) => point(placeSource, v)));
-  const errors = levels.map((parts) => errorOf(faces(parts), sourceFaces));
+  const sourceParts = sourceGlb.json.scenes[sourceGlb.json.scene ?? 0].nodes.flatMap((r) => evaluate(sourceGlb, r));
+  const placeSource = vehicle ? local({ rotation: TURNED[params.forward ?? '+z'], translation: [0, -span(sourceParts.flatMap((p) => p.positions), 1)[0], 0] }) : local(root);
+  const sourceFaces = faces(sourceParts).map((f) => f.map((v) => point(placeSource, v)));
+  const errors = levels.map((level) => errorOf(faces(level), sourceFaces, vehicle));
   errors.forEach((e, i) => { readings[`lod${i}_error`] = e; });
   for (let i = 1; i < errors.length; i += 1) if (!(errors[i] > errors[i - 1])) say('lod.error', `LOD ${i}'s screen-space error ${errors[i].toPrecision(3)} doesn't rise above LOD ${i - 1}'s ${errors[i - 1].toPrecision(3)}; LOD ${i} comes from ${simplified}`);
 
@@ -116,7 +119,7 @@ export function judge(spec) {
 
   const materials = new Set(lod0.map((p) => p.material ?? -1)).size;
   readings.materials = materials;
-  if (materials > budget.materials_max) say('materials_max', `LOD 0 of ${name} carries ${materials} materials, over ${params.budget}'s materials_max ${budget.materials_max}; fix: bake them into one atlas (the recipe's bake: "atlas" runs the atlas job on uv1). they come from ${atlas ?? source}`);
+  if (materials > budget.materials_max) say('materials_max', `LOD 0 of ${name} carries ${materials} materials, over ${params.budget}'s materials_max ${budget.materials_max}; fix: ${vehicle ? 'draw its parts with fewer' : 'bake them into one atlas (the recipe\'s bake: "atlas" runs the atlas job on uv1)'}. they come from ${atlas ?? source}`);
 
   const height = ys[1] - ys[0];
   readings.ground_m = ys[0];
@@ -133,7 +136,9 @@ export function judge(spec) {
   const same = made.join() === kept.join();
   const meshHash = (hs) => createHash('sha256').update(hs.join()).digest('hex');
   const lod0Sha = createHash('sha256').update(bytes(inputs.lod0)).digest('hex');
-  if (!facesZ || !same) say('facing', `the asset ${name}${facesZ ? '' : ` doesn't face +Z: its root node turns ${params.forward ?? '+z'} to [${turned.map((v) => round(v))}]`}${same ? '' : `${facesZ ? '' : ', and'} its LOD 0 vertices (hash ${meshHash(kept)}) aren't those of the lod0 input ${lod0Sha} (hash ${meshHash(made)}): they were turned`}; turn it under a new root node, never by rotating vertices (${tool})`);
+  if (vehicle) {
+    if (!(errors[0] <= 0.01)) say('facing', `LOD 0 of ${name} lies ${round(errors[0], 4)} of its diagonal from the given mesh turned from ${params.forward ?? '+z'} to +Z, over 0.01 (${tool})`);
+  } else if (!facesZ || !same) say('facing', `the asset ${name}${facesZ ? '' : ` doesn't face +Z: its root node turns ${params.forward ?? '+z'} to [${turned.map((v) => round(v))}]`}${same ? '' : `${facesZ ? '' : ', and'} its LOD 0 vertices (hash ${meshHash(kept)}) aren't those of the lod0 input ${lod0Sha} (hash ${meshHash(made)}): they were turned`}; turn it under a new root node, never by rotating vertices (${tool})`);
 
   const meshNodes = [...new Set(lod0.map((p) => p.node))];
   const sha = createHash('sha256').update(assetBytes).digest('hex');
@@ -159,6 +164,8 @@ export function judge(spec) {
   }
   if (readings.hidden_share > budget.hidden_max) say('hidden_max', `${hidden} of LOD 0's ${triangles} triangles (${round(readings.hidden_share, 4)}) can't be seen from outside ${name}, over ${params.budget}'s hidden_max ${budget.hidden_max}: the hidden faces ${results.flatMap((r) => r.ids?.hidden_faces ?? []).join(', ')}; they come from ${lod0From}`);
   if (readings.islands > budget.islands_max) say('islands_max', `LOD 0 of ${name} is ${readings.islands} separate pieces, over ${params.budget}'s islands_max ${budget.islands_max}, the smallest ${results.flatMap((r) => r.ids?.smallest_island ?? []).join(', ')}; they come from ${lod0From}`);
+
+  if (vehicle) judgeVehicle({ mesh: sourceGlb, asset, assetBytes, sha, levels, name, params, set, source: partsFrom, tool, simplified, say, readings });
 
   if (params.class === 'prop') {
     if (!set.shape) say('physics.agree', `the prop ${name} declares no static shape; its set comes from ${tool}`);

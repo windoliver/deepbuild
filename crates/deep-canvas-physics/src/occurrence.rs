@@ -13,7 +13,7 @@ use serde_json::{json, Map, Value};
 use crate::doc::World;
 
 /// The physics kinds, each's `kind: u8` its index here (Occurrence list: Physics kinds).
-pub const KINDS: [&str; 16] = [
+pub const KINDS: [&str; 17] = [
     "contact_begin",
     "contact_end",
     "hit",
@@ -30,6 +30,7 @@ pub const KINDS: [&str; 16] = [
     "leave",
     "board_refused",
     "leave_refused",
+    "knocked",
 ];
 
 /// A kind's `u8`, or `None` for a name that isn't a physics kind.
@@ -74,6 +75,12 @@ pub enum Payload {
     },
     Refused {
         why: &'static str,
+    },
+    Knocked {
+        vehicle: String,
+        character: String,
+        speed: f32,
+        point: [f32; 3],
     },
     /// #523: `crossing {t: flick, output, level, direction: ±1}`: an output's reading passing a
     /// level it watches, at a time interpolated between steps and floored to a flick.
@@ -167,6 +174,7 @@ fn canonical(mut raw: Raw, rank: &BTreeMap<String, u32>) -> Raw {
         | Payload::Tear { .. }
         | Payload::Fault { .. }
         | Payload::Refused { .. }
+        | Payload::Knocked { .. }
         | Payload::Crossing { .. } => {}
     }
     raw
@@ -250,6 +258,10 @@ pub fn bytes(rows: &[Row], rank: &BTreeMap<String, u32>) -> Vec<u8> {
             Payload::Refused { why } => {
                 out.push(WHYS.iter().position(|w| w == why).unwrap_or(0) as u8)
             }
+            Payload::Knocked { speed, point, .. } => {
+                f32s(&mut out, &[*speed]);
+                f32s(&mut out, point);
+            }
             Payload::Crossing {
                 t,
                 output,
@@ -331,6 +343,17 @@ pub fn json(row: &Row) -> Value {
         Payload::Refused { why } => {
             m.insert("why".into(), json!(why));
         }
+        Payload::Knocked {
+            vehicle,
+            character,
+            speed,
+            point,
+        } => {
+            m.insert("vehicle".into(), json!(vehicle));
+            m.insert("character".into(), json!(character));
+            m.insert("speed".into(), json!(f64::from(*speed)));
+            m.insert("point".into(), v3(*point));
+        }
         Payload::Crossing {
             t,
             output,
@@ -359,7 +382,15 @@ pub fn row(v: &Value) -> Option<Row> {
         ])
     };
     let index = |k: &str| v.get(k).and_then(Value::as_u64).map(|x| x as u32);
-    let payload = if v.get("speed").is_some() {
+    let named = |k: &str| v.get(k).and_then(Value::as_str).map(String::from);
+    let payload = if let Some(vehicle) = named("vehicle") {
+        Payload::Knocked {
+            vehicle,
+            character: named("character")?,
+            speed: f("speed")?,
+            point: f3("point")?,
+        }
+    } else if v.get("speed").is_some() {
         Payload::Hit {
             point: f3("point")?,
             normal: f3("normal")?,

@@ -160,6 +160,7 @@ pub enum Guard {
     WebAnnouncesEveryFrame,
     /// #2776: the web export reads no refused web answer, so it carries an entry its answer refuses.
     WebCarriesRefused,
+    WebOmitsUndrawn,
     /// #2856: the web player catches a throw from the core while a piece plays and plays on.
     WebPlaysOnFailure,
     /// #2856: the web player leaves the index page's line that it hasn't started in place.
@@ -325,6 +326,7 @@ pub(crate) fn planted(name: &str) -> Option<Planted> {
         "web_no_tree" => Planted::Export(G::WebNoTree),
         "web_announces_every_frame" => Planted::Export(G::WebAnnouncesEveryFrame),
         "web_export_carries_refused" => Planted::Export(G::WebCarriesRefused),
+        "web_export_omits_undrawn" => Planted::Export(G::WebOmitsUndrawn),
         "web_plays_on_failure" => Planted::Export(G::WebPlaysOnFailure),
         "web_element_leaves_line" => Planted::Export(G::WebElementLeavesLine),
         "web_stores_player_as_is" => Planted::Export(G::WebStoresPlayerAsIs),

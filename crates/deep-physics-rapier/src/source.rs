@@ -10,6 +10,7 @@
 //! asset's bytes in the scene it hands over ([`sourced`]); an asset it doesn't hold is refused.
 
 use std::borrow::Cow;
+use std::collections::BTreeSet;
 
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
@@ -24,60 +25,37 @@ pub type Assets<'a> = &'a dyn Fn(&str) -> Option<Vec<u8>>;
 /// is built from.
 pub(crate) const KEPT: &str = "physics.assets";
 
+pub fn files(scene: &Value) -> BTreeSet<&str> {
+    let item = |id: Option<&Value>| scene.get("items")?.get(id?.as_str()?);
+    let mesh = |id| item(id).filter(|i| i["kind"] == "mesh.asset@1");
+    let worlds = scene.get("worlds").and_then(Value::as_object);
+    let mut out = BTreeSet::new();
+    for (_, w) in worlds.into_iter().flatten() {
+        let rows = |key: &str| w.get(key).and_then(Value::as_object).into_iter().flatten();
+        for (_, s) in rows("soft").filter(|(_, s)| s["shape"] == "volume") {
+            out.extend(mesh(s.get("from")).and_then(held_by));
+        }
+        for from in rows("shapes").filter_map(|(_, s)| s.get("from")) {
+            out.extend(from.get("asset").and_then(Value::as_str));
+            out.extend(mesh(from.get("item")).and_then(held_by));
+        }
+        for (_, r) in rows("ragdolls") {
+            out.extend(item(r.get("skin")).and_then(held_by));
+            out.extend(r.get("profile").and_then(Value::as_str));
+        }
+    }
+    out
+}
+
+fn held_by(item: &Value) -> Option<&str> {
+    item.pointer("/params/sha256")?.as_str()
+}
+
 /// `scene` with the glTF of each `mesh.asset@1` item one of its worlds' soft volumes names as
 /// its source, read by `read` and kept in it for [`expand`]; `scene` itself when `read` holds none.
 pub fn sourced<'a>(scene: &'a Value, read: Assets<'_>) -> Cow<'a, Value> {
-    let worlds = scene.get("worlds").and_then(Value::as_object);
-    let soft = worlds
-        .into_iter()
-        .flatten()
-        .filter_map(|(_, w)| w.get("soft")?.as_object())
-        .flatten();
-    let mut kept: Map<String, Value> = soft
-        .filter_map(|(_, s)| {
-            let item = scene.get("items")?.get(s.get("from")?.as_str()?)?;
-            let sha = item.pointer("/params/sha256")?.as_str()?;
-            let asset = s["shape"] == "volume" && item["kind"] == "mesh.asset@1";
-            let bytes = asset.then(|| read(sha)).flatten()?;
-            Some((sha.to_string(), json!(STANDARD.encode(bytes))))
-        })
-        .collect();
-    let shapes = worlds
-        .into_iter()
-        .flatten()
-        .filter_map(|(_, w)| w.get("shapes")?.as_object())
-        .flatten();
-    for (_, s) in shapes {
-        let from = s.get("from");
-        let named = from.and_then(|f| f.get("asset")).and_then(Value::as_str);
-        let item = from
-            .and_then(|f| f.get("item"))
-            .and_then(Value::as_str)
-            .and_then(|i| scene.get("items")?.get(i))
-            .filter(|i| i["kind"] == "mesh.asset@1")
-            .and_then(|i| i.pointer("/params/sha256")?.as_str());
-        for sha in named.into_iter().chain(item) {
-            if let Some(bytes) = read(sha) {
-                kept.insert(sha.to_string(), json!(STANDARD.encode(bytes)));
-            }
-        }
-    }
-    let ragdolls = worlds
-        .into_iter()
-        .flatten()
-        .filter_map(|(_, w)| w.get("ragdolls")?.as_object())
-        .flatten();
-    for (_, r) in ragdolls {
-        let skin = r.get("skin").and_then(Value::as_str);
-        let item = skin.and_then(|s| scene.get("items")?.get(s));
-        let sha = item.and_then(|i| i.pointer("/params/sha256")?.as_str());
-        let profile = r.get("profile").and_then(Value::as_str);
-        for sha in sha.into_iter().chain(profile) {
-            if let Some(bytes) = read(sha) {
-                kept.insert(sha.to_string(), json!(STANDARD.encode(bytes)));
-            }
-        }
-    }
+    let read = |sha: &str| Some((sha.to_string(), json!(STANDARD.encode(read(sha)?))));
+    let kept: Map<String, Value> = files(scene).into_iter().filter_map(read).collect();
     if kept.is_empty() {
         return Cow::Borrowed(scene);
     }

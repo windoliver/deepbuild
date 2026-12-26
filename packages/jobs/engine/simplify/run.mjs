@@ -1,27 +1,31 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { around, faults, welded as weldedAt, withoutFlats, withoutSpares } from './faults.mjs';
 import { itemsOf, primitivesOf, readGlb, Refused, subset, writeMeshes } from './glb.mjs';
 
 const require = createRequire(import.meta.url);
 const PLANT = process.env.DEEP_1914_PLANT;
 const LOCK_BORDER = 1;
+const STEP = 1.1;
 
 async function meshopt() {
   return require('./meshopt.cjs')({ wasmBinary: readFileSync(new URL('./meshopt.wasm', import.meta.url)), print: () => {}, printErr: () => {} });
 }
 
 function welded(p) {
-  const names = Object.keys(p.attributes).sort();
+  const names = Object.keys(p.attributes).filter((name) => name !== '_SOURCE').sort();
   const first = new Map();
-  const remap = Array.from({ length: p.count }, (_, v) => {
+  const kept = [];
+  const at = Array.from({ length: p.count }, (_, v) => {
     const key = names.map((n) => p.attributes[n].raw.subarray(v * p.attributes[n].size, (v + 1) * p.attributes[n].size).toString('hex')).join('|');
-    if (!first.has(key)) first.set(key, v);
+    if (!first.has(key)) first.set(key, kept.push(v) - 1);
     return first.get(key);
   });
-  return p.indices.map((i) => remap[i]);
+  const attributes = Object.fromEntries(Object.entries(p.attributes).map(([name, a]) => [name, { ...subset(a, kept), values: kept.map((v) => a.values[v]) }]));
+  return { ...p, attributes, count: kept.length, indices: p.indices.map((i) => at[i]) };
 }
 
-function simplifyOne(m, p, indices, target, params) {
+function simplifyOne(m, p, indices, target, params, held) {
   const put = (data) => {
     const at = m._malloc(Math.max(data.byteLength, 4));
     m.HEAPU8.set(new Uint8Array(data.buffer, data.byteOffset, data.byteLength), at);
@@ -33,20 +37,14 @@ function simplifyOne(m, p, indices, target, params) {
   const error = m._malloc(4);
   const options = params.lock_border ? LOCK_BORDER : 0;
   const kept = params.keep.filter((n) => p.attributes[n]);
-  let count;
-  if (kept.length) {
-    const width = kept.reduce((n, a) => n + p.attributes[a].values[0].length, 0);
-    const attrs = put(Float32Array.from(Array.from({ length: p.count }, (_, v) => kept.flatMap((a) => p.attributes[a].values[v])).flat()));
-    const weights = put(new Float32Array(width).fill(1));
-    count = m._meshopt_simplifyWithAttributes(dest, from, indices.length, positions, p.count, 12, attrs, width * 4, weights, width, 0, target * 3, params.error, options, error);
-    m._free(attrs);
-    m._free(weights);
-  } else {
-    count = m._meshopt_simplify(dest, from, indices.length, positions, p.count, 12, target * 3, params.error, options, error);
-  }
+  const width = kept.reduce((n, a) => n + p.attributes[a].values[0].length, 0);
+  const attrs = put(Float32Array.from(Array.from({ length: p.count }, (_, v) => kept.flatMap((a) => p.attributes[a].values[v])).flat()));
+  const weights = put(new Float32Array(width).fill(1));
+  const locks = put(held);
+  const count = m._meshopt_simplifyWithAttributes(dest, from, indices.length, positions, p.count, 12, attrs, width * 4, weights, width, locks, target * 3, params.error, options, error);
   const out = Array.from(new Uint32Array(m.HEAPU8.buffer, dest, count));
   const result = new Float32Array(m.HEAPU8.buffer, error, 1)[0];
-  for (const at of [positions, from, dest, error]) m._free(at);
+  for (const at of [positions, from, dest, error, attrs, weights, locks]) m._free(at);
   return { indices: out, error: result };
 }
 
@@ -60,21 +58,69 @@ async function simplify(params, bytes) {
   const items = itemsOf(glb.json);
   const meshes = new Set(items.map((i) => i.mesh));
   if (meshes.size !== 1) throw new Refused(`simplify takes a .glb that places exactly one mesh, and this one places ${meshes.size}`);
-  const primitives = primitivesOf(glb, [...meshes][0]);
-  const indices = primitives.map((p) => (params.weld ? welded(p) : p.indices));
-  const triangles = indices.reduce((n, i) => n + i.length / 3, 0);
+  const primitives = primitivesOf(glb, [...meshes][0]).map((p) => (params.weld ? welded(p) : p));
+  const drawn = primitives.map((p) => p.indices);
+  const triangles = drawn.reduce((n, i) => n + i.length / 3, 0);
   const m = await meshopt();
-  const run = (target) => {
-    const done = primitives.map((p, k) => simplifyOne(m, p, indices[k], Math.max(1, Math.round((target * indices[k].length) / 3 / triangles)), params));
-    return { done, triangles: done.reduce((n, d) => n + d.indices.length / 3, 0), error: Math.max(0, ...done.map((d) => d.error)) };
+  const points = primitives.map((p) => p.attributes.POSITION.values);
+  const surface = { points: points.flat(), normals: primitives.flatMap((p) => p.attributes.NORMAL?.values ?? p.attributes.POSITION.values.map(() => null)), vertex: weldedAt(points.flat()) };
+  const starts = primitives.map((_, k) => primitives.slice(0, k).reduce((n, p) => n + p.count, 0));
+  const inWhole = (k, order) => order.map((v) => starts[k] + v);
+  const every = primitives.map((_, k) => k);
+  const without = withoutSpares(surface, every.flatMap((k) => inWhole(k, drawn[k])));
+  const indices = every.map((k) => without.map((v) => v - starts[k]).filter((v) => v >= 0 && v < primitives[k].count));
+  const meet = primitives.some((p, k) => surface.vertex.slice(starts[k], starts[k] + p.count).some((v) => v < starts[k]));
+  const counted = (own, orders) => faults(surface, own.flatMap((k) => inWhole(k, orders[k])));
+  const given = Object.fromEntries([...every.map((k) => [k]), ...(meet ? [every] : [])].map((own) => [own, counted(own, indices)]));
+  const foldsIn = (own, orders) => counted(own, orders).flatMap((places, i) => (places.length > given[own][i].length ? places : []));
+  const hold = (held, k, places) => {
+    const free = around(surface.vertex, inWhole(k, indices[k]), places).map((v) => v - starts[k]).filter((v) => !held[k][v]);
+    for (const v of free) held[k][v] = 1;
+    return free.length > 0;
+  };
+  const cut = (k, target, held) => {
+    const made = simplifyOne(m, primitives[k], indices[k], target, params, held);
+    return { ...made, indices: withoutFlats(points[k], made.indices) };
+  };
+  const unfolded = (k, target, most, start) => {
+    const held = { [k]: start.slice() };
+    for (;;) {
+      const made = cut(k, target, held[k]);
+      if (made.indices.length >= most) return;
+      const folds = foldsIn([k], { [k]: made.indices });
+      if (!folds.length) return made;
+      if (!hold(held, k, folds)) return;
+    }
+  };
+  const asGiven = (k) => cut(k, indices[k].length / 3, new Uint8Array(primitives[k].count));
+  const reduced = (k, target, above, held) => {
+    const within = above && target < above.target ? above : { target: Infinity };
+    let best = within.made;
+    const most = () => best?.indices.length ?? indices[k].length;
+    for (let at = target; at < within.target && 3 * at < most(); at = Math.ceil(STEP * at)) best = unfolded(k, at, most(), held) ?? best;
+    return best ?? asGiven(k);
+  };
+  const run = (target, above) => {
+    const share = (k, of) => Math.max(1, Math.round((of * indices[k].length) / 3 / triangles));
+    const held = primitives.map((p) => new Uint8Array(p.count));
+    const made = (k) => reduced(k, share(k, target), above && { target: share(k, above.target), made: above.done[k] }, held[k]);
+    let done = every.map(made);
+    while (meet) {
+      const folds = foldsIn(every, done.map((d) => d.indices));
+      if (!folds.length) break;
+      const near = every.filter((k) => hold(held, k, folds));
+      done = near.length ? done.map((d, k) => (near.includes(k) ? made(k) : d)) : (above?.done ?? every.map(asGiven));
+      if (!near.length) break;
+    }
+    return { target, done, triangles: done.reduce((n, d) => n + d.indices.length / 3, 0), error: Math.max(0, ...done.map((d) => d.error)) };
   };
   const levels = [];
   const targets = levelTargets(params, triangles);
-  if (targets) for (const t of targets) levels.push(run(t));
+  if (targets) for (const t of targets) levels.push(run(t, levels.at(-1)));
   else {
     let last = triangles;
     while (last > 12) {
-      const level = run(Math.floor(last / params.auto.growth));
+      const level = run(Math.floor(last / params.auto.growth), levels.at(-1));
       if (level.error > params.auto.max_error || 1 - level.triangles / last < params.auto.min_gain) break;
       levels.push(level);
       last = level.triangles;

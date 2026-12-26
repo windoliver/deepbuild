@@ -301,7 +301,7 @@ impl Physics {
         let bodies = rapier.read().bodies;
         let judges = (races.into_iter())
             .filter(|race| race.world == *id)
-            .map(|race| Judge::of(race, &bodies))
+            .map(|race| Judge::of(race, &bodies, &world))
             .collect();
         Ok(Some(Physics {
             id: id.clone(),

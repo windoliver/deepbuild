@@ -138,6 +138,26 @@
       "source": "arena-match.wat"
     },
     {
+      "file": "team_01_match.json",
+      "hash": "43e5ac5a921ba9a9111ad94db7db758ed94f59aed9d7f154249376c5ec03e2d5",
+      "title": "Match: eleven a side round one ball",
+      "steps": 10830,
+      "words": [
+        "team",
+        "sport",
+        "match",
+        "pass",
+        "shot",
+        "offside",
+        "corner",
+        "referee",
+        "formation",
+        "logic",
+        "game"
+      ],
+      "source": "team_01_match.rs"
+    },
+    {
       "file": "shot-spread.json",
       "hash": "63eaec2607aab6e224cc7cf59319db424a195a85c58ba6af9648b957d2ffad81",
       "title": "Logic: each shot's spread keyed by its seat and number",

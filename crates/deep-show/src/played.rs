@@ -425,6 +425,9 @@ impl Hub<'_> {
         let mut appended = None;
         match class_of(c) {
             "document" => {
+                let Some((t, player)) = self.seated(doc, t) else {
+                    return Ok(None);
+                };
                 let entry = Entry {
                     t,
                     seq: 0,
@@ -433,7 +436,7 @@ impl Hub<'_> {
                     samples: None,
                     writer: Writer::You,
                     serial: Some(serial as u32),
-                    player: None,
+                    player,
                     device: None,
                 };
                 appended = Some(entry.to_json());

@@ -232,6 +232,7 @@ type Shown<'a> = (
     &'a Program,
     &'a State,
     &'a Dressed,
+    Option<&'a (Arc<hand::Look>, u64)>,
     &'a std::collections::BTreeSet<String>,
 );
 
@@ -367,7 +368,7 @@ fn draw_items(
     page: &mut Page,
     renderer: &mut deep_marks_raster::Renderer,
     kept: &mut Option<(u64, Overlay)>,
-    (flat, program, state, look, read_assemblies): Shown<'_>,
+    (flat, program, state, look, hand, read_assemblies): Shown<'_>,
     (laid, placed): Over<'_>,
     (t, size): (i64, [u32; 2]),
     evidence: &std::path::Path,
@@ -388,12 +389,17 @@ fn draw_items(
         && items
             .values()
             .all(|item| item.pointer("/params/paint/fill/noise").is_none());
+    let boil = hand.and_then(|(look, seed)| {
+        let boil = hand::boil_of(look, *seed)?;
+        Some((boil, boil.drawing(t, false)))
+    });
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     (
         Value::from(items),
         &shown["assemblies"],
         &shown["controls"],
         size,
+        boil.map(|(_, drawing)| drawing),
         look.look.digest,
     )
         .hash(&mut hasher);
@@ -407,7 +413,7 @@ fn draw_items(
         return Ok(Some(overlay.clone()));
     }
     let mut prepare = |map: &Map<String, Value>| {
-        renderer
+        let mut drawn = renderer
             .prepare_typed(
                 map,
                 t,
@@ -416,7 +422,19 @@ fn draw_items(
                 &Record::default(),
                 evidence,
             )
-            .map_err(|u| Reason::from(format!("{}: {}", u.code, u.path)))
+            .map_err(|u| Reason::from(format!("{}: {}", u.code, u.path)))?;
+        if let Some((look, seed)) = hand {
+            hand::Pen {
+                look,
+                items: deep_canvas_marks::scene::object_or_empty(map.get("items")),
+                seed: *seed,
+                boil,
+                zoom: 1.0,
+                dressed: false,
+            }
+            .draw(&mut drawn.frame);
+        }
+        Ok::<_, Reason>(drawn)
     };
     let drawn = flat.as_ref().map(&mut prepare).transpose()?;
     let visible = laid
@@ -476,11 +494,12 @@ impl Painter {
         let Held {
             program,
             items: flat,
+            hand,
             read_assemblies,
             parts,
             ..
         } = held;
-        let shown = (flat, program, state, look, read_assemblies);
+        let shown = (flat, program, state, look, hand.as_ref(), read_assemblies);
         let laid = laid(parts, scene);
         let over = (laid.as_slice(), placed);
         if flat.is_none() || scene.pictures.is_empty() {
@@ -514,6 +533,7 @@ impl Painter {
             &held.program,
             &state,
             &*look,
+            held.hand.as_ref(),
             &held.read_assemblies,
         );
         let drawn = draw_items(

@@ -34,6 +34,7 @@ impl Live {
     }
 
     pub fn write_outputs(&mut self, t: i64, outputs: &[(String, Vec<Value>)]) -> Result<(), Value> {
+        self.b.limp = None;
         let Some(scene) = &mut self.scene else {
             return Ok(());
         };

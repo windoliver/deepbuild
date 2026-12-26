@@ -7,6 +7,8 @@ use deep_canvas::schedule::{Options, Scheduler, Session};
 use deep_logic::module::{State, STATE};
 use serde_json::{json, Value};
 
+const CAR: &[u8] = include_bytes!("../../../packages/jobs/game/fixtures/car.glb");
+
 const POINTS_IN_THE_COURSE_AND_WHERE_THE_CAR_IS: &str = r#"(module
     (memory (export "memory") 2 2)
     (global (export "reads_at") i32 (i32.const 0))
@@ -68,14 +70,18 @@ fn played(changed: impl Fn(&mut Value)) -> (Sealed, Value) {
         .expect("the logic, sandbox and physics modules seal together");
     let mut document = one_car_on_its_line(&sha);
     changed(&mut document);
-    let read = |s: &str| (s == sha).then(|| bytes.clone());
+    let read = |s: &str| match s {
+        _ if s == sha => Some(bytes.clone()),
+        _ if s == sha256_hex(CAR) => Some(CAR.to_vec()),
+        _ => None,
+    };
     let form = deep_play::form::played(&sealed, &document, &[], &read)
         .unwrap_or_else(|i| panic!("the document is refused: {}", i.to_json()));
     (sealed, form)
 }
 
-fn arrays_at(seconds: f64) -> impl Fn(&str) -> f64 {
-    let (sealed, form) = played(|_| ());
+fn arrays_at(seconds: f64, changed: impl Fn(&mut Value)) -> impl Fn(&str) -> f64 {
+    let (sealed, form) = played(changed);
     let mut scheduler = Scheduler::new(&sealed, Options::default());
     let mut session = Session::new(0, Default::default());
     session.load(&mut scheduler, &form);
@@ -90,18 +96,39 @@ fn arrays_at(seconds: f64) -> impl Fn(&str) -> f64 {
 
 #[test]
 fn a_documents_race_runs_on_the_documents_own_line_and_the_places_its_car_reaches() {
-    let start = arrays_at(0.0);
+    let start = arrays_at(0.0, |_| ());
     assert_eq!(start("points"), 201.0, "100 m of line, a point every 0.5 m");
     assert_eq!(
         start("along"),
         20.0,
         "the car stands where its world puts it"
     );
-    let later = arrays_at(1.5);
+    let later = arrays_at(1.5, |_| ());
     assert!(
         later("along") > 21.0,
         "the car drives on along z, to {} m after 1.5 s at full drive",
         later("along")
+    );
+}
+
+#[test]
+fn a_raced_car_shaped_by_a_stored_mesh_drives_as_one_shaped_by_a_box() {
+    let shape = |chassis: Value, lift: f64| {
+        arrays_at(1.5, move |d| {
+            let world = &mut d["worlds"]["track"];
+            world["shapes"]["chassis"] = chassis.clone();
+            let kart = &mut world["bodies"]["kart"];
+            kart["shapes"][0]["offset"] = json!({"pos": [0, lift, 0]});
+            kart["centre_of_mass"] = json!([0, 0.6, 0]);
+        })("along")
+    };
+    let plain = shape(json!({"kind": "box", "half": [0.2, 0.25, 0.8]}), 0.45);
+    let body = json!({"asset": sha256_hex(CAR), "part": ["body"]});
+    let stored = shape(json!({"kind": "convex", "from": body}), 0.0);
+    assert!(plain > 21.0, "the car drives on along z, to {plain} m");
+    assert!(
+        (stored - plain).abs() < 1e-3,
+        "{stored} m as the stored mesh, {plain} m as a box"
     );
 }
 

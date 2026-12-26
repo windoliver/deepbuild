@@ -758,6 +758,7 @@ pub(crate) fn estimate_by(
                     && kinds.iter().any(|x| x == f.fulls[i])
             })
             .collect();
+        let further = m.shapes.further_views.map_or_else(Vec::new, |of| of(doc));
         for pass in &m.shapes.passes {
             let charged = match pass.on {
                 Some(on) if !coefficients.charges_every_pass => {
@@ -790,6 +791,21 @@ pub(crate) fn estimate_by(
                 by_item[i] += ns;
                 parts[i].gpu_ns += ns;
                 parts[i].bytes += t.bytes_per_item;
+            }
+            for view in &further {
+                let Some(at) = ids.iter().position(|id| *id == view.id) else {
+                    continue;
+                };
+                let kept = |i: &&usize| view.keep.as_ref().is_none_or(|k| k.contains(ids[**i]));
+                let items: f64 = (drawn.iter().filter(kept))
+                    .map(|&i| t.ns_per_vertex * f.drawn[i] + t.ns_per_item)
+                    .sum();
+                let ns = t.ns_per_pass + t.pixels_ns(view.px) + items;
+                gpu_ns += ns;
+                bytes += t.bytes_per_px * view.px;
+                by_item[at] += ns;
+                parts[at].gpu_ns += ns;
+                parts[at].bytes += t.bytes_per_px * view.px;
             }
             out.by_pass.push((pass.name.clone(), charged));
         }

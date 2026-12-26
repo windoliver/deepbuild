@@ -7,6 +7,7 @@ const SPACING: f64 = 0.5;
 const FLICKS: f64 = 705_600_000.0;
 const HEAD: usize = 40;
 const CAR: usize = 64;
+const LARGER_THAN_ANY: [f64; 3] = [1e6; 3];
 
 #[derive(Clone, Debug)]
 pub struct Car {
@@ -18,7 +19,6 @@ pub struct Car {
     pub wheelbase: f64,
     pub grip: f64,
     pub steer_max: f64,
-    pub half_width: f64,
 }
 
 #[derive(Clone, Debug)]
@@ -107,8 +107,20 @@ fn course(points: &[[f64; 3]], closed: bool) -> (Vec<[f64; 2]>, f64) {
     (sampled, length)
 }
 
+fn with_a_box_for_each_sourced_shape(world: &Value) -> Value {
+    let mut out = world.clone();
+    let shapes = out.get_mut("shapes").and_then(Value::as_object_mut);
+    for (_, shape) in shapes.into_iter().flatten() {
+        if shape.get("from").is_some() {
+            *shape = json!({"kind": "box", "half": LARGER_THAN_ANY});
+        }
+    }
+    out
+}
+
 fn read_world(world: &Value) -> Result<doc::World, String> {
-    let expanded = roles::expand(world, &roles::TABLE).map_err(|r| format!("{r:?}"))?;
+    let world = with_a_box_for_each_sourced_shape(world);
+    let expanded = roles::expand(&world, &roles::TABLE).map_err(|r| format!("{r:?}"))?;
     doc::read(&expanded.doc).map_err(|r| format!("{r:?}"))
 }
 
@@ -142,9 +154,9 @@ fn car_of(v: &Value, i: usize, world: &doc::World) -> Result<Car, Value> {
             .filter(|e| *e >= 0.0)
             .ok_or_else(|| bad("gives line_error in metres, 0 or more".into()))?,
     };
-    let half_width = doc::bounds(&world.shapes, &held.shapes)
-        .map(|(lo, hi)| lo[0].abs().max(hi[0].abs()))
-        .ok_or_else(|| bad(format!("names {body}, whose shapes have no width")))?;
+    if doc::bounds(&world.shapes, &held.shapes).is_none() {
+        return Err(bad(format!("names {body}, whose shapes have no width")));
+    }
     let grips = vehicle.wheels.values().map(|w| w.grip);
     Ok(Car {
         body: body.into(),
@@ -155,7 +167,6 @@ fn car_of(v: &Value, i: usize, world: &doc::World) -> Result<Car, Value> {
         wheelbase: vehicle.wheelbase(),
         grip: grips.fold(f64::INFINITY, f64::min),
         steer_max: vehicle.steer_max,
-        half_width,
     })
 }
 

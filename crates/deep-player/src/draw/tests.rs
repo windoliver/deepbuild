@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use deep_canvas::registry::Sealed;
+use deep_canvas_scene3d::scene::Scene;
 use serde_json::{json, Value};
 
 use super::{Draw, Frame, Maps};
@@ -9,6 +10,7 @@ use crate::play::{sha256_hex, Played, FLICKS};
 const MAP: &[u8] = include_bytes!("../../../deep-canvas-scene3d/fixtures/pillow-16-bit-33x17.png");
 const OVERLAY_FRAME: &str =
     include_str!("../../../../tests/acceptance/3807/fixtures/overlay-frame.json");
+const BLOCK: &[u8] = include_bytes!("../../../../packages/jobs/game/fixtures/block.glb");
 const CLEAR_RIGHT_HALF: &[u8] = include_bytes!("../../fixtures/clear-right-half-4x4.png");
 const WIDE: usize = 640;
 const HIGH: usize = 480;
@@ -142,6 +144,47 @@ fn on_a_writer_layer(mut doc: Value) -> Value {
         item["layer"] = json!("main");
     }
     doc
+}
+
+#[test]
+fn a_view_draws_a_stored_block_from_the_one_mesh_its_page_holds() {
+    let store = Arc::new(deep_images::Store::memory());
+    store.hold(BLOCK.to_vec());
+    let camera = |at: [f64; 3]| json!({"kind": "camera@1", "params": {"position": at, "target": [0, 0, 0], "fov": 40}});
+    let view =
+        |of: &str| json!({"kind": "overlay.view@1", "params": {"camera": of, "size": [0.5, 0.5]}});
+    let mut doc = json!({"format": 1, "profile": "scene", "title": "A block in two views",
+        "description": "One stored block, seen from the front and from the side.",
+        "size": [WIDE, HIGH], "camera": "front", "transport": {"span": "1s"},
+        "requires": {"modules": {"scene3d": "^1"}}, "items": {
+            "front": camera([0.0, 2.0, 8.0]), "side": camera([8.0, 2.0, 0.0]),
+            "block": {"kind": "mesh.asset@1", "params": {"sha256": sha256_hex(BLOCK), "node": 0}},
+            "from_the_front": view("front"), "from_the_side": view("side")}});
+    let named = doc["items"].as_object_mut().expect("items");
+    for (place, (id, item)) in named.iter_mut().enumerate() {
+        item["id"] = json!(id);
+        item["name"] = json!(id);
+        item["order"] = json!(format!("a{place}"));
+    }
+    let played = played(&on_a_writer_layer(doc), &store);
+    let mut draw = Draw::new(store);
+    let size = [WIDE as u32, HIGH as u32];
+    let Frame::Scene(page, ..) = draw.frame(&played, size, &Maps::new(), None) else {
+        panic!("a 3D frame");
+    };
+    let block = |scene: &Scene| {
+        let mut solids = scene.layers.iter().flat_map(|layer| &layer.solids);
+        solids
+            .find(|s| s.id == "block")
+            .and_then(|s| s.mesh.clone())
+    };
+    let held = block(&page).expect("the page draws the block");
+    assert_eq!(draw.laid.len(), 2);
+    for view in &draw.laid {
+        let drawn = block(&view.scene).expect("the view draws the block");
+        let same = Arc::ptr_eq(&drawn, &held);
+        assert!(same, "view {} holds a copy of its own", view.at.id);
+    }
 }
 
 fn alpha(over: &[u8], x: f64, y: f64) -> u8 {

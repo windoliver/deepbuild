@@ -1,4 +1,7 @@
+use std::sync::Arc;
+
 use deep_canvas_scene3d::look::Look3;
+use deep_canvas_scene3d::memo::Files;
 use deep_canvas_scene3d::scene::{evaluate_with, Labels};
 use deep_canvas_scene3d::skinning::tracks;
 use serde_json::Value;
@@ -15,7 +18,11 @@ impl Hub<'_> {
         let evidence = self.scenario.evidence.clone();
         let read = move |sha: &str| crate::evidence::read(&evidence, sha);
         let doc = form.clone();
-        let mut evaluate = |t: i64| evaluate_with(&doc, t, &look, &mut Labels::new(), &read);
+        let files = Arc::<Files>::default();
+        let mut evaluate = |t: i64| {
+            let labels = &mut Labels::reading(files.clone());
+            evaluate_with(&doc, t, &look, labels, &read)
+        };
         let Ok(lists) = tracks::plant_lists(&doc, &read, &mut evaluate) else {
             return;
         };

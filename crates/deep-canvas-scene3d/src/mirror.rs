@@ -33,6 +33,18 @@ pub struct Mirror {
     pub blur: f64,
 }
 
+impl Mirror {
+    pub fn plane_in(&self, scene: &Scene) -> (Vec3, f64) {
+        scene
+            .layers
+            .iter()
+            .flat_map(|l| &l.solids)
+            .find(|p| p.id == self.plane)
+            .and_then(|p| plane_of(p, scene.camera.eye))
+            .unwrap_or((self.normal, self.offset))
+    }
+}
+
 fn dot(a: Vec3, b: Vec3) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
@@ -196,13 +208,7 @@ pub fn view(scene: &Scene, m: &Mirror, size: [u32; 2]) -> Scene {
 /// is, so a frame copies nothing new for the mirror.
 pub fn view_into(s: &mut Scene, scene: &Scene, m: &Mirror, size: [u32; 2]) {
     // The plane where its part stands at t, seen from the eye at t.
-    let (n, offset) = scene
-        .layers
-        .iter()
-        .flat_map(|l| &l.solids)
-        .find(|p| p.id == m.plane)
-        .and_then(|p| plane_of(p, scene.camera.eye))
-        .unwrap_or((m.normal, m.offset));
+    let (n, offset) = m.plane_in(scene);
     let point = |p: Vec3| {
         let d = 2.0 * (dot(n, p) - offset);
         [p[0] - d * n[0], p[1] - d * n[1], p[2] - d * n[2]]

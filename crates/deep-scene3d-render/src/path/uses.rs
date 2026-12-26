@@ -26,6 +26,9 @@ pub(crate) struct Uses {
     pub(super) glass_color: bool,
     pub(super) pattern: bool,
     pub(super) anisotropy: bool,
+    pub(super) brushed_glass: bool,
+    pub(super) reflects_round: bool,
+    pub(super) refracts_round: bool,
     pub(super) coat_normal: bool,
     pub(super) coat_glow: bool,
     pub(super) sheet: bool,
@@ -51,7 +54,9 @@ impl Uses {
             let white = m.base[..3] == [1.0; 3] && !pattern && !reads_a_color(s);
             uses.glass_color |= transmits(s, m) && !white;
             uses.pattern |= pattern;
-            uses.anisotropy |= m.film[3] != 0.0 || op_writes(s, &["anisotropy"]);
+            let brushed = m.film[3] != 0.0 || op_writes(s, &["anisotropy"]);
+            uses.anisotropy |= brushed;
+            uses.brushed_glass |= brushed && transmits(s, m);
             uses.coat_normal |= op_writes(s, &["coat_normal"]);
             uses.coat_glow |= (m.spec[3] > 0.0 || op_writes(s, &["coat"]))
                 && (m.emit[..3] != [0.0; 3] || op_writes(s, &["emission"]));
@@ -60,6 +65,7 @@ impl Uses {
         uses.glass_color &= planted & GLASS_IGNORES_BASE_COLOR == 0;
         uses.pattern &= planted & WITHOUT_PATTERN == 0;
         uses.anisotropy &= planted & ROUND_HIGHLIGHT == 0;
+        uses.brushed_glass &= uses.anisotropy;
         uses
     }
 
@@ -70,6 +76,9 @@ impl Uses {
             "const USES_GLASS_COLOR: bool = {};\n\
              const USES_PATTERN: bool = {};\n\
              const USES_ANISOTROPY: bool = {};\n\
+             const USES_BRUSHED_GLASS: bool = {};\n\
+             const REFLECTS_ROUND: bool = {};\n\
+             const REFRACTS_ROUND: bool = {};\n\
              const USES_COAT_NORMAL: bool = {};\n\
              const USES_COAT_GLOW: bool = {};\n\
              const USES_SHEET: bool = {};\n\
@@ -79,6 +88,9 @@ impl Uses {
             self.glass_color,
             self.pattern,
             self.anisotropy,
+            self.brushed_glass,
+            self.reflects_round,
+            self.refracts_round,
             self.coat_normal,
             self.coat_glow,
             self.sheet,

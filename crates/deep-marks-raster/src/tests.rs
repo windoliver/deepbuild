@@ -293,3 +293,81 @@ fn the_arabic_run_draws_differently_once_the_look_leaves_out_its_arabic_face() {
         "the run draws from the Arabic fallback face, not the body face's missing glyphs"
     );
 }
+
+#[test]
+fn copy_a_logic_array_picks_shows_its_words_at_the_time_it_is_drawn() {
+    let tenth = 705_600_000 / 10;
+    let look = Look {
+        light: [
+            ("ground".to_string(), [255, 255, 255]),
+            ("ink".to_string(), [0, 0, 0]),
+        ]
+        .into(),
+        ..Look::default()
+    };
+    let doc = json!({"format": 1, "size": [200, 40],
+        "layers": {"main": {"writer": "agent-a", "order": "a0"}},
+        "data": {"copy": {"en": {"calls": {"0": "In play", "1": "Goal!"}}}},
+        "arrays": {"match.shown": {"type": "i32", "count": 1, "every": tenth, "linear": false, "steps": [
+            {"step": 0, "changed": [[0, 1]], "values": [[0, [0]]]},
+            {"step": 3, "changed": [[0, 1]], "values": [[0, [1]]]}]}},
+        "items": {
+        "call": {"id": "call", "kind": "text@1", "layer": "main", "name": "Call", "order": "a1",
+            "params": {"text": {"copy": "calls[match.shown]"}, "font": "body", "size": 20},
+            "at": {"pos": [10, 10, 0]}}}});
+    let words = |t: i64| {
+        let drawn = Renderer::new()
+            .prepare(
+                doc.as_object().unwrap(),
+                t,
+                &look,
+                &Record::default(),
+                Path::new("."),
+            )
+            .expect("the call draws");
+        let marks = drawn.frame.layers.iter().flat_map(|l| &l.marks);
+        marks
+            .filter_map(|m| match &m.mark {
+                Mark::Text { spec, .. } => Some(spec.text.clone()),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(words(0), ["In play"]);
+    assert_eq!(words(3 * tenth), ["Goal!"]);
+}
+
+#[test]
+fn a_notebook_page_is_ruled_under_an_opaque_picture_and_its_strokes_are_a_hands() {
+    let def = deep_canvas_marks::look::shipped("notebook_pencil").expect("the look ships");
+    let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
+    let look = deep_canvas_marks::look::resolve(&def, &bundled).expect("the look resolves");
+    let doc = |named: Value| {
+        json!({"format": 1, "size": [320, 180], "look": named,
+        "layers": {"main": {"writer": "agent-a", "order": "a0"}},
+        "items": {"line": {"id": "line", "kind": "path@1", "layer": "main", "name": "Line", "order": "a1",
+            "params": {"d": "M 80 90 L 300 110", "paint": {"stroke": {"role": "ink", "width": 6}}}}}})
+    };
+    let mut r = Renderer::new();
+    let mut prepared = |named: Value| {
+        let doc = doc(named);
+        let doc = doc.as_object().expect("an object");
+        let drawn = r.prepare(doc, 0, &look, &Record::default(), Path::new("."));
+        drawn.expect("the page draws")
+    };
+    let mut page = prepared(json!({"asset": "notebook_pencil@1"}));
+    let plain = prepared(Value::Null);
+    let ground = Some(look.light["ground"]);
+    let pixel = |rgba: &[u8], x: usize, y: usize| rgba[(y * 320 + x) * 4..][..4].to_vec();
+    let over = r.raster(&page, [320, 180], ground);
+    let clear = r.raster(&page, [320, 180], None);
+    let exact = r.raster(&plain, [320, 180], None);
+    assert_ne!(pixel(&over, 200, 48), pixel(&over, 200, 47), "a rule");
+    assert_eq!(pixel(&clear, 200, 48)[3], 0, "no rule with no ground");
+    assert_ne!(clear, exact, "the stroke is a hand's");
+    page.lay_on_page();
+    assert!(
+        over == r.raster(&page, [320, 180], None),
+        "laid on its page"
+    );
+}

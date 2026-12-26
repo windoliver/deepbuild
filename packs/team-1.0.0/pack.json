@@ -1,0 +1,449 @@
+{
+  "name": "team",
+  "version": "1.0.0",
+  "license": "Apache-2.0",
+  "description": "Two sides round one ball (#6007): team.lib@1 gives each side its targets in attack and in defence, pairs every marker so the distances sum to the least and picks the presser, tests every pass and the shot against each opponent's arrival along the whole path, settles who has the ball, and calls goals, throw-ins, corners, goal kicks, offside, fouls and periods. The game's numbers are its team.rules@1 table; its state is team.state@1. Its reference library is team.ref, and every planted library fails a fixture. Written by scripts/team-pack.mjs; the library is src/team.rs and each program's text is in src/.",
+  "requires": {
+    "core": ">=0.0.0",
+    "modules": {
+      "logic": ">=0.0.0",
+      "sandbox": ">=0.0.0"
+    }
+  },
+  "interfaces": {
+    "team.lib@1": {
+      "exports": [
+        {
+          "name": "team.init",
+          "params": [
+            "i32",
+            "i32",
+            "i32"
+          ],
+          "results": [
+            "i32"
+          ]
+        },
+        {
+          "name": "team.shape",
+          "params": [
+            "i32",
+            "i32",
+            "i32",
+            "i32",
+            "i32"
+          ],
+          "results": [
+            "i32"
+          ]
+        },
+        {
+          "name": "team.mark",
+          "params": [
+            "i32",
+            "i32",
+            "i32",
+            "i32",
+            "i32"
+          ],
+          "results": [
+            "i32"
+          ]
+        },
+        {
+          "name": "team.choose",
+          "params": [
+            "i32",
+            "i32",
+            "i32",
+            "i32"
+          ],
+          "results": [
+            "i32"
+          ]
+        },
+        {
+          "name": "team.ball",
+          "params": [
+            "i32",
+            "i32",
+            "i32",
+            "i32",
+            "i32"
+          ],
+          "results": [
+            "i32"
+          ]
+        },
+        {
+          "name": "team.referee",
+          "params": [
+            "i32",
+            "i32",
+            "i32",
+            "i32",
+            "i32"
+          ],
+          "results": [
+            "i32"
+          ]
+        }
+      ],
+      "layout": "team.state@1",
+      "fixtures": [
+        "bd6768f6b484fee79a7857aaa2d3a16027911a5175f7fb282e1bdf555d9825b2",
+        "8be41d3981e42ea98478ea520936cc47d8e34f7cc63ba47d71908d60a1203e57",
+        "7f360a8e624bf3f8351ea33094308fb962b28b5536aaaf3fad0e34ea10f51d02",
+        "1fd03d160a26afd04f0d4da889b16ebaf38389e5de48f696e806d8a6dfeea9b6",
+        "657f271ef55616a739876d08fc87bda3230966313d67744b76bd3f304e24275f",
+        "ca8679fe1995cd0064cc4b257b101d3f5456254de789a80b805660a15fe56f4e"
+      ],
+      "planted": [
+        "f68faf7e87ee3e055691f540d5a92a0316d6d17fbf13267a99de7e4deddf541a",
+        "844ea78bda55e5858ac57dc2d32be6730c92a0f3dfcfb3480bca609a826326d9",
+        "72b75c0fe9a1671daff64d9c11532244da3efcd816bf4c1ce580f6966716ffe9",
+        "17d7e5f2785853e4a81fe1307f5dfdd0b90fb3a44027ca14d31d10ba15884caa",
+        "6e27b416c81748d8f36dd81afd74e2672ed9e8ca3442703d670643a0687c9051",
+        "934f5bc099f5ab801f04318d70caa09f47769c718b08619a0f6911343e9fd7b1"
+      ],
+      "plants": {
+        "team_keeps_attack_homes": "f68faf7e87ee3e055691f540d5a92a0316d6d17fbf13267a99de7e4deddf541a",
+        "team_marks_greedy": "844ea78bda55e5858ac57dc2d32be6730c92a0f3dfcfb3480bca609a826326d9",
+        "team_tests_distance": "72b75c0fe9a1671daff64d9c11532244da3efcd816bf4c1ce580f6966716ffe9",
+        "team_draws_by_step": "17d7e5f2785853e4a81fe1307f5dfdd0b90fb3a44027ca14d31d10ba15884caa",
+        "team_tests_centre": "6e27b416c81748d8f36dd81afd74e2672ed9e8ca3442703d670643a0687c9051",
+        "team_offside_at_reception": "934f5bc099f5ab801f04318d70caa09f47769c718b08619a0f6911343e9fd7b1"
+      },
+      "digest": "16404005da95bfaa41c7fb2fc97827ee3f26ee88ebe064344ba64daad5cfd49c"
+    }
+  },
+  "layouts": {
+    "team.rules@1": {
+      "validator": "97a763cf3edcc4d70239cf20c51656977eab2f2ac0398573dd01a5df4284f8c7",
+      "max_bytes": 1024,
+      "twins": [
+        "751ca6d336ffa768053379d6880dbac1f696446e6025d4f95dc4137dad3f8032",
+        "0e03673bc549686a9f8daa3a2cd7226e289baddfefa10ee7c6e71ecc8ea05cf8",
+        "a5902b13f87af2a02c01d7a263e0d81dec31e965056a33b68dabd6a3e8d26f20",
+        "5d253bab76db5d9d4749a830ae51a72f157232bd8ed8fb829ee4e8b5fd565f62",
+        "ba7c759c809f4d4fa4396fbbf9125eb434ed97d2e1384473075ea9f667a53b39"
+      ],
+      "doc": "The rules of a two-sided ball game for a team.lib@1 library (#6007), little-endian; metres, seconds and degrees, the pitch centred on the origin, side 1 attacking +x. Header (144 bytes): `TMR1`, version u32 = 1, then u32 per_side at 8 (1 to 11 units a side), offside at 12 (0 or 1), the count of periods at 16 (1 to 4) and a reserved 0 at 20; then f64 pitch length and width at 24, goal width and height at 40, ball radius at 56, a unit's top speed at 64 (m/s) and turn at 72 (deg/s), a pass's speed at 80 (m/s), an opponent's reaction at 88 (s, 0 or more), the radius (m) at 96 and ball speed (m/s) at 104 within which a unit controls the ball, and 4 periods from 112 (s), unused ones 0. Then per_side slots of 80 bytes as side 1 plays them, unit i of a side taking slot i: home in attack x, y; home in defence x, y at 16; pull toward the ball x, y at 32 (0 to 1); and the band the target stays in, min x, y at 48 and max x, y at 64. Side 2 plays the same slots turned half way round. The goal is narrower than the pitch, every home is on the pitch, and no band's min is above its max."
+    }
+  },
+  "libs": {
+    "team.ref@1.0.0": {
+      "asset": "296a10a73a72a951c89a4187a869bc00b7f5e1040b25fa24e97f51eefe9c5a27",
+      "exports": [
+        "team.init",
+        "team.shape",
+        "team.mark",
+        "team.choose",
+        "team.ball",
+        "team.referee"
+      ],
+      "fixtures": [
+        "2d1c11d2d416b28bf090c0cb3116fba64a1f3acb41b7ea16e50ef2c312d89116"
+      ],
+      "implements": [
+        "team.lib@1"
+      ]
+    },
+    "team_keeps_attack_homes@1.0.0": {
+      "asset": "f68faf7e87ee3e055691f540d5a92a0316d6d17fbf13267a99de7e4deddf541a",
+      "exports": [
+        "team.init",
+        "team.shape",
+        "team.mark",
+        "team.choose",
+        "team.ball",
+        "team.referee"
+      ],
+      "fixtures": [
+        "ae0a50687735722727424322eb640e982970219d430637c82ac97a13159a12f3"
+      ]
+    },
+    "team_marks_greedy@1.0.0": {
+      "asset": "844ea78bda55e5858ac57dc2d32be6730c92a0f3dfcfb3480bca609a826326d9",
+      "exports": [
+        "team.init",
+        "team.shape",
+        "team.mark",
+        "team.choose",
+        "team.ball",
+        "team.referee"
+      ],
+      "fixtures": [
+        "50a874e29d3de086677ec1e44967c125b518559f28f96afe15ca3bfd4263c5cb"
+      ]
+    },
+    "team_tests_distance@1.0.0": {
+      "asset": "72b75c0fe9a1671daff64d9c11532244da3efcd816bf4c1ce580f6966716ffe9",
+      "exports": [
+        "team.init",
+        "team.shape",
+        "team.mark",
+        "team.choose",
+        "team.ball",
+        "team.referee"
+      ],
+      "fixtures": [
+        "509c437334ef36f6018920b840098d85dc6afce0938750d911333a9d40c96c4f"
+      ]
+    },
+    "team_draws_by_step@1.0.0": {
+      "asset": "17d7e5f2785853e4a81fe1307f5dfdd0b90fb3a44027ca14d31d10ba15884caa",
+      "exports": [
+        "team.init",
+        "team.shape",
+        "team.mark",
+        "team.choose",
+        "team.ball",
+        "team.referee"
+      ],
+      "fixtures": [
+        "66375c6d9d5debff0eeeb2ec0ff0567f0a4110bafb607acdead5ba9350a8e829"
+      ]
+    },
+    "team_tests_centre@1.0.0": {
+      "asset": "6e27b416c81748d8f36dd81afd74e2672ed9e8ca3442703d670643a0687c9051",
+      "exports": [
+        "team.init",
+        "team.shape",
+        "team.mark",
+        "team.choose",
+        "team.ball",
+        "team.referee"
+      ],
+      "fixtures": [
+        "4e726d3a8ae9f16c42070d82e741160a6e72e5efbe3bf4ced2c07e520e0c02a9"
+      ]
+    },
+    "team_offside_at_reception@1.0.0": {
+      "asset": "934f5bc099f5ab801f04318d70caa09f47769c718b08619a0f6911343e9fd7b1",
+      "exports": [
+        "team.init",
+        "team.shape",
+        "team.mark",
+        "team.choose",
+        "team.ball",
+        "team.referee"
+      ],
+      "fixtures": [
+        "e98bd0cc641609320246814ed11b190db77949201fb9c054b4a1b0ed16ca8ca6"
+      ]
+    }
+  },
+  "assets": [
+    {
+      "path": "objects/team_ref.wasm",
+      "sha256": "296a10a73a72a951c89a4187a869bc00b7f5e1040b25fa24e97f51eefe9c5a27",
+      "size": 13954
+    },
+    {
+      "path": "objects/team_keeps_attack_homes.wasm",
+      "sha256": "f68faf7e87ee3e055691f540d5a92a0316d6d17fbf13267a99de7e4deddf541a",
+      "size": 13715
+    },
+    {
+      "path": "objects/team_marks_greedy.wasm",
+      "sha256": "844ea78bda55e5858ac57dc2d32be6730c92a0f3dfcfb3480bca609a826326d9",
+      "size": 13499
+    },
+    {
+      "path": "objects/team_tests_distance.wasm",
+      "sha256": "72b75c0fe9a1671daff64d9c11532244da3efcd816bf4c1ce580f6966716ffe9",
+      "size": 13097
+    },
+    {
+      "path": "objects/team_draws_by_step.wasm",
+      "sha256": "17d7e5f2785853e4a81fe1307f5dfdd0b90fb3a44027ca14d31d10ba15884caa",
+      "size": 13952
+    },
+    {
+      "path": "objects/team_tests_centre.wasm",
+      "sha256": "6e27b416c81748d8f36dd81afd74e2672ed9e8ca3442703d670643a0687c9051",
+      "size": 13978
+    },
+    {
+      "path": "objects/team_offside_at_reception.wasm",
+      "sha256": "934f5bc099f5ab801f04318d70caa09f47769c718b08619a0f6911343e9fd7b1",
+      "size": 13941
+    },
+    {
+      "path": "data/rules.tmr",
+      "sha256": "04a167bab48edba91a8aa27058cb63184b2b89c3e6f291d3db8eec80788b6715",
+      "size": 384
+    },
+    {
+      "path": "objects/drive.wasm",
+      "sha256": "2dac40b8f8055123e1b607d1d87cb28f0200fad9b01b61ddaa5c9331e38e14b3",
+      "size": 1191
+    },
+    {
+      "path": "data/shape.frames",
+      "sha256": "1b9f2fc31e1df429da03d2b20742ee29b87a1b13f0b1441851744db0933d65ad",
+      "size": 1056
+    },
+    {
+      "path": "fixtures/shape.json",
+      "sha256": "bd6768f6b484fee79a7857aaa2d3a16027911a5175f7fb282e1bdf555d9825b2",
+      "size": 3712
+    },
+    {
+      "path": "data/marks.frames",
+      "sha256": "57979547a49328264926639cd9a9cacced4aa1b16c83f1ac452bae1a887dd3f7",
+      "size": 704
+    },
+    {
+      "path": "fixtures/marks.json",
+      "sha256": "8be41d3981e42ea98478ea520936cc47d8e34f7cc63ba47d71908d60a1203e57",
+      "size": 2742
+    },
+    {
+      "path": "data/paths.frames",
+      "sha256": "fb4447bd9ecf8445b119e6493dd205ab7b6c8c3b8c95eed1aa652614d31b8312",
+      "size": 704
+    },
+    {
+      "path": "fixtures/paths.json",
+      "sha256": "7f360a8e624bf3f8351ea33094308fb962b28b5536aaaf3fad0e34ea10f51d02",
+      "size": 2735
+    },
+    {
+      "path": "data/contests.frames",
+      "sha256": "f0d841737a454e9c8b769b15775a4734341eb0c80c25924b51ab1e815e006401",
+      "size": 6688
+    },
+    {
+      "path": "fixtures/contests.json",
+      "sha256": "1fd03d160a26afd04f0d4da889b16ebaf38389e5de48f696e806d8a6dfeea9b6",
+      "size": 1719
+    },
+    {
+      "path": "data/lines.frames",
+      "sha256": "47e49b5deb6a881c2a1e092e8c9dfbbf43a6794d014ec7a909d5e9fca026304c",
+      "size": 7392
+    },
+    {
+      "path": "fixtures/lines.json",
+      "sha256": "657f271ef55616a739876d08fc87bda3230966313d67744b76bd3f304e24275f",
+      "size": 3492
+    },
+    {
+      "path": "data/offside.frames",
+      "sha256": "9be626208747eef791da168ab8e4de9c5b1aaff702035d85b07477a2b10f2958",
+      "size": 2464
+    },
+    {
+      "path": "fixtures/offside.json",
+      "sha256": "ca8679fe1995cd0064cc4b257b101d3f5456254de789a80b805660a15fe56f4e",
+      "size": 2455
+    },
+    {
+      "path": "objects/team_ref_own.wasm",
+      "sha256": "6ffe6e9f6c97851ce962d8ea20776eeca03e7c14c0751bb0544abfc021fbbe47",
+      "size": 1179
+    },
+    {
+      "path": "data/own.frames",
+      "sha256": "8bcf42a29b29bbe7ef7b8f503698616be95744c412c39b9dadfd9d133e701537",
+      "size": 1056
+    },
+    {
+      "path": "fixtures/team_ref_own.json",
+      "sha256": "2d1c11d2d416b28bf090c0cb3116fba64a1f3acb41b7ea16e50ef2c312d89116",
+      "size": 2161
+    },
+    {
+      "path": "objects/team_keeps_attack_homes_own.wasm",
+      "sha256": "3fd3809a1c7b071d7d75cc0195471373279b9b62cd8970ad15febcebfc4a17ef",
+      "size": 1269
+    },
+    {
+      "path": "fixtures/team_keeps_attack_homes_own.json",
+      "sha256": "ae0a50687735722727424322eb640e982970219d430637c82ac97a13159a12f3",
+      "size": 2206
+    },
+    {
+      "path": "objects/team_marks_greedy_own.wasm",
+      "sha256": "608c6a485d79bdd76d7ec19b22d671e555c12c5cb6ea34e5e4bb9f0ce9711d91",
+      "size": 1233
+    },
+    {
+      "path": "fixtures/team_marks_greedy_own.json",
+      "sha256": "50a874e29d3de086677ec1e44967c125b518559f28f96afe15ca3bfd4263c5cb",
+      "size": 2188
+    },
+    {
+      "path": "objects/team_tests_distance_own.wasm",
+      "sha256": "f2c794c97e051d50070b876b04c4282d51bd422682a00ee5f10f99cbc615eeca",
+      "size": 1245
+    },
+    {
+      "path": "fixtures/team_tests_distance_own.json",
+      "sha256": "509c437334ef36f6018920b840098d85dc6afce0938750d911333a9d40c96c4f",
+      "size": 2194
+    },
+    {
+      "path": "objects/team_draws_by_step_own.wasm",
+      "sha256": "6c82d36d1e55d6cff1d7e8b6945fec2b567a380b3bd77d8718ab47d24f68b1cf",
+      "size": 1239
+    },
+    {
+      "path": "fixtures/team_draws_by_step_own.json",
+      "sha256": "66375c6d9d5debff0eeeb2ec0ff0567f0a4110bafb607acdead5ba9350a8e829",
+      "size": 2191
+    },
+    {
+      "path": "objects/team_tests_centre_own.wasm",
+      "sha256": "6621644676925663e0bf7b45570f58270f74d2b7757bd9a925bafd0b7e5d18d2",
+      "size": 1233
+    },
+    {
+      "path": "fixtures/team_tests_centre_own.json",
+      "sha256": "4e726d3a8ae9f16c42070d82e741160a6e72e5efbe3bf4ced2c07e520e0c02a9",
+      "size": 2188
+    },
+    {
+      "path": "objects/team_offside_at_reception_own.wasm",
+      "sha256": "2f1274b960b7cc13b4949fd379952e4b58007668055e59443db2847fefc85068",
+      "size": 1281
+    },
+    {
+      "path": "fixtures/team_offside_at_reception_own.json",
+      "sha256": "e98bd0cc641609320246814ed11b190db77949201fb9c054b4a1b0ed16ca8ca6",
+      "size": 2212
+    },
+    {
+      "path": "data/no_units.tmr",
+      "sha256": "751ca6d336ffa768053379d6880dbac1f696446e6025d4f95dc4137dad3f8032",
+      "size": 384
+    },
+    {
+      "path": "data/no_ball.tmr",
+      "sha256": "0e03673bc549686a9f8daa3a2cd7226e289baddfefa10ee7c6e71ecc8ea05cf8",
+      "size": 384
+    },
+    {
+      "path": "data/pulls_past.tmr",
+      "sha256": "a5902b13f87af2a02c01d7a263e0d81dec31e965056a33b68dabd6a3e8d26f20",
+      "size": 384
+    },
+    {
+      "path": "data/band_backwards.tmr",
+      "sha256": "5d253bab76db5d9d4749a830ae51a72f157232bd8ed8fb829ee4e8b5fd565f62",
+      "size": 384
+    },
+    {
+      "path": "data/cut_short.tmr",
+      "sha256": "ba7c759c809f4d4fa4396fbbf9125eb434ed97d2e1384473075ea9f667a53b39",
+      "size": 304
+    },
+    {
+      "path": "objects/team_rules.wasm",
+      "sha256": "97a763cf3edcc4d70239cf20c51656977eab2f2ac0398573dd01a5df4284f8c7",
+      "size": 861
+    }
+  ]
+}

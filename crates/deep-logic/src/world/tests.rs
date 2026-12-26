@@ -79,3 +79,40 @@ fn globals_differing_only_in_a_v128_encode_differently_for_the_step_and_full_sta
     v128.extend((1u128 << 127).to_le_bytes());
     assert!(encode_globals(&other).ends_with(&v128));
 }
+
+const A_PAGE_A_STEP: &str = r#"(module (memory (export "memory") 8 8)
+  (global (export "reads_at") i32 (i32.const 0)) (global (export "writes_at") i32 (i32.const 1024))
+  (func (export "init") (param i64)) (func (export "step") (param $k i64)
+    (i64.store (i32.mul (i32.add (i32.const 1) (i32.wrap_i64 (i64.rem_u (local.get $k) (i64.const 7)))) (i32.const 65536))
+      (i64.add (local.get $k) (i64.const 1)))))"#;
+
+#[test]
+fn a_steps_snapshot_holds_its_memory_as_it_is_and_shares_every_page_the_step_left_alone() {
+    let bytes = wat::parse_str(A_PAGE_A_STEP).expect("a program");
+    let sha = rewrite::hash(&bytes);
+    let piece = json!({"seed": 0, "assets": {&sha: B64.encode(&bytes)},
+        "items": {"e": {"kind": "logic@1", "params": {"program": sha, "checkpoint": {"every": 4}}}}});
+    let piece = Rc::new(check(&piece, &Planted::default(), &mut History::new()).expect("a piece"));
+    let mut rec = Record::default();
+    let mut world = World::new(
+        piece.clone(),
+        track_of(&[]),
+        false,
+        Planted::default(),
+        &mut rec,
+        None,
+    )
+    .expect("the program starts");
+    let mut before = world.snapshot().remove(0).memory;
+    for k in 0..20 {
+        world.run_through(k * piece.items[0].step, &mut rec);
+        let now = world.snapshot().remove(0).memory;
+        assert!(flat(&now) == world.lives[0].memory(), "step {k}");
+        let copied: Vec<usize> = (0..8)
+            .filter(|p| !std::sync::Arc::ptr_eq(&now[*p], &before[*p]))
+            .collect();
+        let (seed, written) = (0, 1 + k as usize % 7);
+        assert_eq!(copied, vec![seed, written], "step {k}");
+        before = now;
+    }
+}

@@ -2,9 +2,9 @@
 //! `shapes` hold one capsule and no `follow`; `character` sets its slope limit, step, snap,
 //! offset, jump and an optional crouching capsule, each with the design's default.
 
-use serde_json::{Map, Value};
+use serde_json::{json, Map, Value};
 
-use super::{join, Body, BodyKind, Reader, Shape, ShapeUse};
+use super::{join, Body, BodyKind, Input, Reader, Shape, ShapeUse};
 use std::collections::BTreeMap;
 
 /// What a character body is, besides a body: the controller's limits and its jump.
@@ -29,8 +29,15 @@ pub struct Character {
     pub carry: bool,
     pub on_leave: OnLeave,
     pub board: Board,
+    pub knock: Option<Knock>,
     pub document_rate: bool,
     pub lift_max: Option<f64>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Knock {
+    pub speed: f64,
+    pub ragdoll: String,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -85,7 +92,7 @@ impl Character {
 }
 
 /// The fields of `character` and their defaults, as `deep_kinds` lists them.
-pub const FIELDS: [(&str, &str); 15] = [
+pub const FIELDS: [(&str, &str); 17] = [
     ("slope_limit", "deg = 45"),
     ("step.height", "m = 0.3"),
     ("step.width", "m = the capsule's radius"),
@@ -105,6 +112,11 @@ pub const FIELDS: [(&str, &str); 15] = [
     ("board.exits", "[anchor name] ≤ 4 = [exit_left, exit_right]"),
     ("board.reach", "m = 1.5"),
     ("board.leave_below", "m/s = 0.5"),
+    ("knock.speed", "m/s = 4"),
+    (
+        "knock.ragdoll",
+        "ragdoll ID (required when knock is written)",
+    ),
     ("rate", "world | document = world"),
     (
         "fly.lift_max",
@@ -187,6 +199,7 @@ impl Reader {
                 "crouch",
                 "platform",
                 "board",
+                "knock",
                 "rate",
                 "fly",
             ],
@@ -218,6 +231,7 @@ impl Reader {
             _ => OnLeave::AddVelocity,
         };
         let board = self.board(c, &cp);
+        let knock = self.knock(c, &cp);
         let fp = join(&cp, "fly");
         let lift_max = c.get("fly").map(|v| {
             let fly = &self.obj(v, &fp, &["lift_max"]);
@@ -260,9 +274,65 @@ impl Reader {
             carry,
             on_leave,
             board,
+            knock,
             document_rate,
             lift_max,
         })
+    }
+
+    fn knock(&mut self, c: &Map<String, Value>, cp: &str) -> Option<Knock> {
+        let kp = join(cp, "knock");
+        let v = c.get("knock").filter(|v| !v.is_null() && *v != "none")?;
+        let k = &self.obj(v, &kp, &["speed", "ragdoll"]);
+        let speed = self.num(k, "speed", &kp, 4.0, 0.0, f64::MAX);
+        let path = join(&kp, "ragdoll");
+        let Some(named) = k.get("ragdoll") else {
+            let what = format!("{path} must name the ragdoll a knock starts");
+            self.refuse("physics.missing_field", path, &Value::Null, what);
+            return None;
+        };
+        let Some(ragdoll) = named.as_str().filter(|s| !s.is_empty()) else {
+            let what = format!("{path} must be a ragdoll ID");
+            self.refuse("out_of_range", path, named, what);
+            return None;
+        };
+        Some(Knock {
+            speed,
+            ragdoll: ragdoll.into(),
+        })
+    }
+
+    pub(super) fn knocks(
+        &mut self,
+        bodies: &BTreeMap<String, Body>,
+        inputs: &BTreeMap<String, Input>,
+    ) {
+        let starts = |ragdoll: &String| {
+            let mut starts = inputs.values().filter(|i| i.kind == "start");
+            starts.any(|i| i.targets.contains(ragdoll))
+        };
+        for (id, b) in bodies {
+            let Some(knock) = b.character.as_ref().and_then(|c| c.knock.as_ref()) else {
+                continue;
+            };
+            let (path, named) = (
+                format!("bodies/{id}/character/knock/ragdoll"),
+                &knock.ragdoll,
+            );
+            if !starts(named) {
+                let what = format!("{named} names no ragdoll of this world");
+                self.refuse("ref_unresolved", path, &json!(named), what);
+                continue;
+            }
+            let bones = format!("{named}#");
+            let held = bodies
+                .iter()
+                .find(|(b, of)| b.starts_with(&bones) && of.kind == BodyKind::Kinematic);
+            if let Some((bone, _)) = held {
+                let what = format!("a knock starts {named}, whose bone {bone} is kinematic; a body that follows its clip takes no share of a car's momentum");
+                self.refuse("out_of_range", path, &json!(named), what);
+            }
+        }
     }
 
     fn board(&mut self, c: &Map<String, Value>, cp: &str) -> Board {

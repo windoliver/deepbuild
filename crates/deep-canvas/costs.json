@@ -333,7 +333,7 @@
     "scene3d.water": {
       "source": "declared",
       "ns_per_px": 0.3,
-      "bytes_per_px": 12
+      "bytes_per_px": 16
     },
     "scene3d.shafts": {
       "source": "declared",

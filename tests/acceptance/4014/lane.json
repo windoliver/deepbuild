@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; every file builds deep-gpu with the test seam through scripts/lease and draws with rays on the Metal GPU, and ac3-gather-time.test.ts reads GPU times", "timed": ["ac3-gather-time.test.ts"], "slow": ["ac1-corner-bounce.test.ts", "ac2-ac4-play-and-seek.test.ts"] }

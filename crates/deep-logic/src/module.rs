@@ -37,13 +37,14 @@ use crate::bake::handed;
 use crate::piece::{self, History, Piece};
 use crate::provenance;
 use crate::services::Service;
-use crate::world::{carry_of, track_of, Entry, Record, Snapshot, World};
+use crate::world::{carry_of, flat, track_of, Entry, Record, Snapshot, World};
 use crate::Planted;
 
 /// The interface this module implements, apart from the logic item kind of that name.
 pub const INTERFACE: &str = "logic@1";
 /// The array the step operator carries: every logic item's state after the last step.
 pub const STATE: &str = "logic.state";
+pub(crate) const STORED: &str = "physics.assets";
 /// A step at 60 Hz, in flicks: the rate of a document whose items name none.
 const STEP: i64 = 11_760_000;
 
@@ -75,7 +76,7 @@ const SHELL_PARAMS: [(&str, &str); 7] = [
 /// `fires`, each with the form its reader takes (#1973); `wasm` is the program's bytes, which
 /// whoever holds the evidence store inlines by the program's hash before a frame, as a vector's
 /// outline is.
-const PARAMS: [(&str, &str); 39] = [
+const PARAMS: [(&str, &str); 40] = [
     ("program", "asset ID"),
     ("debug", "asset ID"),
     ("step_rate", "Hz"),
@@ -159,6 +160,10 @@ const PARAMS: [(&str, &str); 39] = [
     (
         "story",
         "{graphs: [{asset: index, state: u32}], copy?: table, voices?: [{engine: name, voice: name}], takes?: [name], items?: [item ID]}",
+    ),
+    (
+        "team",
+        "{rules: index, pos: name, side: name, alive: name, ball: name, holder: name, event: name, call: name}",
     ),
     (
         "lanes",
@@ -400,6 +405,7 @@ fn register(r: &mut Registrar) {
         ("story.reach", "judge's story.reach {runs, seed, play, bot}: plays the piece runs times, each with the piece and its bot seeded by hash(seed, run), and fails every node and every ending of each story.graph@1 an item's story names that no run entered."),
         ("story.on", "judge's story.on {runs, seed, play, bot}: plays the same runs and fails the first step of each at whose end no objective is open and the story hasn't ended, naming the run, the step and the objective whose closing left none open."),
         ("story.voices", "a requirement's story.voices {item}: every voiced node's take, held to its speaker's engine and voice, its line in the document's locale, narration.transcript@1 on the take alone, and the node's length within one step."),
+        ("team.calls", "judge's team.calls {runs, seed, play, bot}: plays the piece runs times as story.reach does, and recomputes each step's call in f64 from the arrays an item's team names, its team.rules@1 table and its step rate; the first step of a run whose call isn't the recomputed one fails, naming the run, the step and both calls."),
         ("tiles.agree", "judge's tiles.agree: at each checkpoint after step 0, the terrain recipe tiles.terrain@1 expanded over the item's terrain array as that step left it; a cell whose tile or flip differs fails, naming the checkpoint, the step, the cell and both tiles."),
     ] {
         r.entry("check.kind.doc@1", kind, json!({"codes": [], "reads": ["document"], "description": description}), "R6");
@@ -554,7 +560,6 @@ fn rate(doc: &Value) -> Option<i64> {
 #[derive(Debug)]
 pub struct State {
     items: Vec<Snapshot>,
-    saved: OnceLock<Value>,
     /// Which step wrote it: the thread's world that is still at this state, if any, continues it.
     token: u64,
     pub arrays: BTreeMap<String, Vec<Value>>,
@@ -563,9 +568,21 @@ pub struct State {
 }
 
 impl State {
-    /// The items' state as plain data, as [`World::saved`] gives it.
-    pub fn saved(&self) -> &Value {
-        self.saved.get_or_init(|| World::saved_of(&self.items))
+    fn hashed_memory(&self) -> impl Iterator<Item = (&Snapshot, [std::ops::Range<usize>; 2])> {
+        self.items.iter().zip(&self.reads).map(|(item, (at, len))| {
+            let size = item.memory.len() * piece::PAGE as usize;
+            (item, [0..size.min(*at), size.min(at + len)..size])
+        })
+    }
+}
+
+fn hashed_fields(item: &Snapshot, memory: &[u8], out: &mut Vec<u8>) {
+    let fields = item.json(memory);
+    for (k, v) in fields.as_object().into_iter().flatten() {
+        if k != "next" {
+            out.extend(canonical(&Value::String(k.clone())));
+            out.extend(canonical(v));
+        }
     }
 }
 
@@ -575,21 +592,20 @@ impl Canonical for State {
     /// plays that carry the same state hash equal whatever clock brought them there (Carried
     /// state; #1040's pages).
     fn encode(&self, out: &mut Vec<u8>) {
-        for (i, item) in self.saved().as_array().into_iter().flatten().enumerate() {
-            let fields = item.as_object().into_iter().flatten();
-            for (k, v) in fields.filter(|(k, _)| *k != "next") {
-                out.extend(canonical(&Value::String(k.clone())));
-                match (k.as_str(), v.as_str(), self.reads.get(i)) {
-                    ("memory", Some(hex), Some(&(at, len))) => {
-                        // Two hex digits a byte.
-                        let (from, to) = ((2 * at).min(hex.len()), (2 * (at + len)).min(hex.len()));
-                        let masked = format!("{}{}", &hex[..from], &hex[to..]);
-                        out.extend(canonical(&Value::String(masked)));
-                    }
-                    _ => out.extend(canonical(v)),
-                }
-            }
+        for (item, spans) in self.hashed_memory() {
+            let memory = flat(&item.memory);
+            hashed_fields(item, &spans.map(|span| &memory[span]).concat(), out);
         }
+    }
+
+    fn canonical_len(&self) -> usize {
+        self.hashed_memory()
+            .map(|(item, spans)| {
+                let mut besides_memory = Vec::new();
+                hashed_fields(item, &[], &mut besides_memory);
+                besides_memory.len() + 2 * spans.iter().map(|span| span.len()).sum::<usize>()
+            })
+            .sum()
     }
 }
 
@@ -701,7 +717,14 @@ fn piece_of(
     }
     // A service answers on the document's worlds, so a piece that asks one is the document's.
     let key = match asks {
-        true => sha256_hex(&canonical(&json!([piece, doc]))),
+        true => {
+            let named = |(k, v): (&String, &Value)| match v.as_object() {
+                Some(held) if k == STORED => (k.clone(), json!(held.keys().collect::<Vec<_>>())),
+                _ => (k.clone(), v.clone()),
+            };
+            let doc = doc.as_object().into_iter().flatten().map(named).collect();
+            sha256_hex(&canonical(&json!([piece, Value::Object(doc)])))
+        }
         false => sha256_hex(&canonical(&piece)),
     };
     if let Some(p) = PIECES.with(|c| c.borrow().get(&key).cloned()) {
@@ -769,7 +792,7 @@ fn step(v: &mut View<'_>) -> Result<(), OpError> {
         });
         Ok::<_, OpError>(track_of(&entries.collect::<Result<Vec<_>, _>>()?.concat()))
     };
-    let mut rec = Record::default();
+    let mut rec = Record::none();
     let carried = v.carried(STATE).and_then(|s| s.as_typed::<State>());
     let last = LAST.with(|l| l.borrow_mut().take());
     let mut world = match (&carried, last) {
@@ -786,7 +809,9 @@ fn step(v: &mut View<'_>) -> Result<(), OpError> {
             &mut rec,
             None,
         ),
-        (Some(s), _) => World::from_saved(piece.clone(), track()?, s.saved(), Planted::default()),
+        (Some(s), _) => {
+            World::from_snapshots(piece.clone(), track()?, &s.items, Planted::default())
+        }
     }
     .map_err(failed)?;
     // #860: the track is the current branch; the seen values it carries in are the host's run's,
@@ -814,7 +839,6 @@ fn step(v: &mut View<'_>) -> Result<(), OpError> {
         STATE,
         Val::typed(State {
             items: world.snapshot(),
-            saved: OnceLock::new(),
             token,
             arrays,
             reads: (piece.items.iter())
@@ -1315,6 +1339,35 @@ mod tests {
             let (a, b) = (on.array(0, &w.name), restored.array(0, &w.name));
             assert!(a.is_some() && a == b, "{}: {a:?} against {b:?}", w.name);
         }
+    }
+
+    #[test]
+    fn a_carried_state_counts_its_canonical_bytes_without_its_read_region() {
+        let piece = FIXTURE.with(Rc::clone);
+        let mut rec = Record::none();
+        let mut world = World::new(
+            piece.clone(),
+            track_of(&[]),
+            false,
+            Planted::default(),
+            &mut rec,
+            None,
+        )
+        .expect("the fixture starts");
+        world.run_through(3 * piece.items[0].step, &mut rec);
+        let whole = 2 * world.snapshot()[0].memory.len() * piece::PAGE as usize;
+        let [all, but_a_region] = [(0, 0), (40, 24)].map(|reads| {
+            let state = State {
+                items: world.snapshot(),
+                token: 0,
+                arrays: BTreeMap::new(),
+                reads: vec![reads],
+            };
+            assert_eq!(state.canonical_len(), state.canonical_bytes().len());
+            state.canonical_len()
+        });
+        assert!(all > whole);
+        assert_eq!(but_a_region, all - 2 * 24);
     }
 
     #[test]

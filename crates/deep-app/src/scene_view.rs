@@ -16,6 +16,7 @@ use std::time::{Duration, Instant};
 use deep_canvas::camera::{Offsets, NO_TURN};
 use deep_canvas::registry::{BuildSet, Registry, Sealed};
 use deep_canvas_effects::particles::spec::Refusal;
+use deep_canvas_marks::hand;
 use deep_canvas_marks::scene::Record;
 use deep_canvas_motion::eval::Validity;
 use deep_canvas_motion::program::{Program, State};
@@ -517,6 +518,7 @@ struct Held {
     sized: deep_play::scene::SizedProgram,
     look: Dressed,
     dirt: Dirt,
+    hand: Option<(Arc<hand::Look>, u64)>,
     shots: Shots,
     items: Option<Map<String, Value>>,
     parts: Vec<painter::Part>,
@@ -565,6 +567,10 @@ fn load(doc: Value, session: Option<&Look>, read: Assets<'_>) -> Result<Held, Re
     let (look, dirt) = dressed(&doc, session, read)?;
     let shots = of_shots(&doc, read)?;
     let session = session.cloned();
+    let page = [0, 1].map(|i| doc["size"][i].as_f64().unwrap_or(0.0));
+    let hand = deep_canvas_marks::drawn::read_look(&look.json, page);
+    let hand = hand.ok().flatten();
+    let hand = hand.map(|look| (look, deep_canvas::document::seed(&doc)));
     let items = flat(&doc);
     let parts = painter::parts(&doc);
     let shown = items.iter().chain(parts.iter().map(|(_, part)| part));
@@ -575,6 +581,7 @@ fn load(doc: Value, session: Option<&Look>, read: Assets<'_>) -> Result<Held, Re
         sized: Default::default(),
         look,
         dirt,
+        hand,
         shots,
         items,
         parts,

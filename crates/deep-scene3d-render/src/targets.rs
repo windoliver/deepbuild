@@ -16,7 +16,7 @@ pub mod lens;
 /// The emission target's format: linear radiance, half floats.
 pub const EMISSION: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 
-pub const PLANTED: [&str; 11] = [
+pub const PLANTED: [&str; 15] = [
     "normal_hidden_face_through_bias",
     "emission_hidden_face_through_bias",
     "hair_lobe_over_base",
@@ -28,6 +28,10 @@ pub const PLANTED: [&str; 11] = [
     "emission_dimmed_without_coat",
     "emission_target_undimmed",
     "final_emission_outside_coat",
+    "final_ignores_rotation",
+    "final_stretches_refraction_only",
+    "final_stretches_reflection_only",
+    "final_refracts_round",
 ];
 
 pub(crate) fn planted_source(source: &str, planted: &crate::Planted) -> String {

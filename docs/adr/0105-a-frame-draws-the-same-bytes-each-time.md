@@ -20,6 +20,7 @@ Status: accepted (#5607). The design states the rule under Determinism class and
 ## An export reads the record of failed buffers
 
 - **An export draws outside a view, so nothing read the record of [0092](0092-a-failed-command-buffer-reads-through-a-carried-hal-patch.md) for it.** It now reads it after each frame's draw and hash and once after the last hash, in the first pass and in the second, and stops as `gpu_failed` with the failed buffer's label. A digest comes back a frame late, so the export keeps each frame's last submission and names the frame whose work failed.
+- **A `view3d` frame is refused the same way (#4014).** It averages its samples as they come back, and a sample whose buffer failed comes back empty. It was counted as black: under load, 5 frames of a 96-frame film at 16 samples came out one sixteenth darker, with no error.
 - **The read comes before the comparison of hashes**, so a failed second draw says `gpu_failed` and not `export.fidelity`.
 
 ## A refusal says what differs

@@ -16,7 +16,7 @@ use deep_canvas_physics::kit::Planted;
 use serde_json::{json, Value};
 
 /// The planted programs this file runs.
-pub const PLANTED: [&str; 20] = [
+pub const PLANTED: [&str; 23] = [
     "slope_limit_ignored",
     "checkpoint_drops_vertical",
     "kit_passes_excluded",
@@ -36,6 +36,9 @@ pub const PLANTED: [&str; 20] = [
     "leave_takes_first_exit",
     "seated_applies_moves",
     "checkpoint_drops_seated",
+    "knock_keeps_character",
+    "knock_without_floor",
+    "checkpoint_drops_knock",
     "flight_skips_controller",
 ];
 
@@ -72,6 +75,9 @@ pub fn planted(name: &str, run: &mut Run) -> bool {
         "leave_takes_first_exit" => Twin::LeaveFirstExit,
         "seated_applies_moves" => Twin::SeatedMoves,
         "checkpoint_drops_seated" => Twin::CheckpointWithoutSeated,
+        "knock_keeps_character" => Twin::KnockKeepsCharacter,
+        "knock_without_floor" => Twin::KnockWithoutFloor,
+        "checkpoint_drops_knock" => Twin::CheckpointWithoutKnock,
         "flight_skips_controller" => Twin::FlyThroughWalls,
         _ => return false,
     };
@@ -131,6 +137,9 @@ pub(super) fn with_character(
                                     "sliding": c.sliding, "crouched": c.crouched, "touching": touching,
                                     "stands_on": c.stands_on, "carried": c.carried,
                                     "seated": c.seated});
+        if let Some(k) = c.knocked {
+            state["character"]["knocked"] = json!(k);
+        }
     }
     state
 }

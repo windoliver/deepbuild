@@ -19,9 +19,17 @@ fn show(document: Value) -> Value {
     // #548: the programs the gallery's logic examples run, in the evidence store by their bytes' hash.
     for f in std::fs::read_dir(gallery()).expect("the gallery").flatten() {
         let name = f.file_name().to_string_lossy().into_owned();
-        if [".wasm", ".png", ".bin", ".stg", ".wav", ".words.json"]
-            .iter()
-            .any(|e| name.ends_with(e))
+        if [
+            ".wasm",
+            ".png",
+            ".bin",
+            ".stg",
+            ".tmr",
+            ".wav",
+            ".words.json",
+        ]
+        .iter()
+        .any(|e| name.ends_with(e))
         {
             let bytes = std::fs::read(f.path()).expect("a program");
             let sha: String = sha2::Sha256::digest(&bytes)

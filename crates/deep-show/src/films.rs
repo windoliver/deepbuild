@@ -9,6 +9,7 @@ use deep_canvas::document::frame_rate_of;
 use deep_canvas::grammar::FLICKS_PER_SECOND;
 use deep_canvas::schedule::{Scheduler, Session as DocSession};
 use deep_canvas_marks::boil::Boil;
+use deep_canvas_marks::hand::{self, Look};
 use deep_canvas_motion::shutter;
 use deep_canvas_scene3d::samples::{self, Blur};
 use serde_json::Value;
@@ -114,11 +115,16 @@ impl Hub<'_> {
         }
     }
 
+    pub(crate) fn drawn_look_of(&self, doc: &Value) -> Option<Arc<Look>> {
+        let size = [0, 1].map(|i| doc["size"][i].as_f64().unwrap_or(0.0));
+        let look = deep_canvas_marks::drawn::read_look(&self.look_def_of(doc)?, size);
+        look.ok().flatten()
+    }
+
     /// The look's boil for `doc`, when its look defines one.
-    fn boil_of(&self, doc: &Value) -> Option<Boil> {
-        let def = self.look_def_of(doc)?;
+    fn boil_of(&self, look: &Look, doc: &Value) -> Option<Boil> {
         let seed = deep_canvas::document::seed(doc);
-        let mut b = deep_canvas_marks::boil::read(&def, seed).ok().flatten()?;
+        let mut b = hand::boil_of(look, seed)?;
         if self.planted_named(BOIL_IGNORES_CYCLE) {
             b.cycle = 0;
         }
@@ -127,11 +133,12 @@ impl Hub<'_> {
 
     /// Whether `doc`'s look boils.
     pub(crate) fn has_boil(&self, doc: &Value) -> bool {
-        self.boil_of(doc).is_some()
+        self.drawn_look_of(doc)
+            .is_some_and(|look| self.boil_of(&look, doc).is_some())
     }
 
-    /// `painted` at `t` with the look's boil on its stroked lines: drawing ⌊t × hz⌋ mod cycle,
-    /// held under reduced motion.
+    /// `painted` at `t` with its strokes drawn by the look's hand and boil: drawing ⌊t × hz⌋ mod
+    /// cycle, held under reduced motion.
     pub(crate) fn boiled(
         &self,
         doc: &Value,
@@ -139,29 +146,20 @@ impl Hub<'_> {
         reduced: bool,
         mut painted: Painted,
     ) -> Painted {
-        let Some(boil) = self.boil_of(doc) else {
+        let Some(look) = self.drawn_look_of(doc) else {
             return painted;
         };
-        let k = if self.planted_named(BOIL_FOLLOWS_PLAYBACK) {
-            DRAWN.with(|d| {
-                let k = d.get();
-                d.set(k + 1);
-                k
-            })
-        } else {
-            boil.drawing(t, reduced)
+        let boil = self.boil_of(&look, doc);
+        if look.hands.is_empty() && boil.is_none() {
+            return painted;
+        }
+        let drawing = |boil: Boil| match self.planted_named(BOIL_FOLLOWS_PLAYBACK) {
+            true => DRAWN.with(|d| d.replace(d.get() + 1)),
+            false => boil.drawing(t, reduced),
         };
         if let Some(d) = painted.drawing.as_mut() {
-            let mut frame = d.frame.clone();
-            boil.frame(&mut frame, k);
-            *d = Arc::new(deep_canvas_marks::modules::Drawing {
-                frame,
-                runs: d.runs.clone(),
-                animated: d.animated.clone(),
-                built: d.built,
-                damage: Vec::new(),
-                basis: None,
-            });
+            let boil = boil.map(|boil| (boil, drawing(boil)));
+            *d = Arc::new(hand::still(d, &look, doc, boil));
         }
         painted
     }

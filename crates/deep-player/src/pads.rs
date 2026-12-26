@@ -1,7 +1,9 @@
 use std::collections::BTreeMap;
 
 use deep_canvas_input::actions::{Live, Wrote};
+use deep_canvas_input::local::{Players, FIELD};
 use deep_canvas_input::pads::Row;
+use deep_canvas_input::track::SEAT;
 use serde_json::{json, Value};
 
 #[derive(Default)]
@@ -13,7 +15,7 @@ struct Pad {
 
 #[derive(Default)]
 pub struct Pads {
-    live: Option<Live>,
+    players: Option<Players>,
     pads: BTreeMap<u32, Pad>,
     serial: u32,
 }
@@ -34,9 +36,18 @@ fn entry(
         control,
         value,
         serial,
+        player,
     }: Wrote,
 ) -> Value {
-    json!({"t": t, "control": control, "value": value, "writer": "you", "serial": serial, "player": 1})
+    let player = player.unwrap_or(1);
+    if control == SEAT {
+        return json!({"t": t, "seat": value, "writer": "you", "serial": serial, "player": player});
+    }
+    json!({"t": t, "control": control, "value": value, "writer": "you", "serial": serial, "player": player})
+}
+
+fn players<'a>(held: &'a mut Option<Players>, doc: &Value) -> &'a mut Players {
+    held.get_or_insert_with(|| Players::of(doc, None))
 }
 
 impl Pads {
@@ -48,38 +59,62 @@ impl Pads {
         axes: &[f64],
         t: i64,
     ) -> Vec<Value> {
+        let fresh = !self.pads.contains_key(&slot);
         let pad = self.pads.entry(slot).or_default();
         let pressed = changed(buttons, &mut pad.buttons);
         let readings = pad.row.web(&pressed, &changed(axes, &mut pad.axes));
-        let live = self.live.get_or_insert_with(|| Live::of(doc));
-        let mut wrote = live.due(t);
+        let players = players(&mut self.players, doc);
+        let mut wrote = players.due(t);
+        if fresh {
+            wrote.extend(players.back(doc, slot, t, self.serial));
+        }
         if !readings.is_empty() {
             self.serial += 1;
         }
         for reading in &readings {
-            wrote.extend(live.pad_of(slot, doc, reading, t, self.serial));
+            wrote.extend(players.by_pad(doc, slot, reading, t, self.serial));
         }
         wrote.into_iter().map(entry).collect()
     }
 
     pub fn key(&mut self, doc: &Value, code: &str, down: bool, t: i64) -> Vec<Value> {
-        let live = self.live.get_or_insert_with(|| Live::of(doc));
         self.serial += 1;
-        let wrote = live.key(doc, code, down, t, self.serial);
+        let serial = self.serial;
+        self.by_keys(doc, t, |live, at| live.key(doc, code, down, at, serial))
+    }
+
+    pub fn by_keys(
+        &mut self,
+        doc: &Value,
+        t: i64,
+        act: impl FnOnce(&mut Live, i64) -> Vec<Wrote>,
+    ) -> Vec<Value> {
+        let players = players(&mut self.players, doc);
+        let wrote = players.by_keys(doc, t, self.serial, act);
         wrote.into_iter().map(entry).collect()
     }
 
+    pub fn pointer(&mut self, doc: &Value, t: i64) -> Option<u8> {
+        let (_, player) = players(&mut self.players, doc).pointer_at(t)?;
+        Some(player.unwrap_or(1))
+    }
+
     pub fn due(&mut self, t: i64) -> Vec<Value> {
-        let Some(live) = self.live.as_mut() else {
+        let Some(players) = self.players.as_mut() else {
             return Vec::new();
         };
-        live.due(t).into_iter().map(entry).collect()
+        players.due(t).into_iter().map(entry).collect()
     }
 
     pub fn gone(&mut self, doc: &Value, slot: u32, t: i64) -> Vec<Value> {
         let Some(pad) = self.pads.get(&slot) else {
             return Vec::new();
         };
+        if doc.get(FIELD).is_some() {
+            self.pads.remove(&slot);
+            let wrote = players(&mut self.players, doc).gone(slot, t, self.serial);
+            return wrote.into_iter().map(entry).collect();
+        }
         let (buttons, axes) = (vec![0.0; pad.buttons.len()], vec![0.0; pad.axes.len()]);
         let wrote = self.read(doc, slot, &buttons, &axes, t);
         self.pads.remove(&slot);

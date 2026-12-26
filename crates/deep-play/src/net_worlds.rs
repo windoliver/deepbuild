@@ -8,6 +8,7 @@
 use std::collections::BTreeMap;
 
 use deep_physics_rapier::runner::{Live, Run};
+pub use deep_physics_rapier::source::sourced;
 use deep_physics_rapier::{Recorder, RingPlant};
 use serde_json::{json, Value};
 

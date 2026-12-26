@@ -42,7 +42,7 @@ pub struct Scene {
     /// #2288: each instancer a `<body>#*` output writes that is moved or turned, with its world
     /// `pos` and `rot` (a quaternion) at t = 0: the frame its columns hold each body's pose in.
     pub frames: Map<String, Value>,
-    pub ragdolls: Option<crate::ragdoll::Ragdolls>,
+    pub ragdolls: Option<std::sync::Arc<crate::ragdoll::Ragdolls>>,
 }
 
 fn refusal(code: &'static str, path: String, actual: Value, what: String) -> Refusal {
@@ -147,7 +147,7 @@ impl Scene {
             return Err(out);
         }
         let step = deep_canvas_physics::occurrence::step_flicks(w);
-        let ragdolls = crate::ragdoll::Ragdolls::read(doc, id, step)?;
+        let ragdolls = crate::ragdoll::Ragdolls::read(doc, id, step)?.map(std::sync::Arc::new);
         Ok(Scene {
             program,
             reads,
@@ -178,7 +178,9 @@ impl Scene {
             self.program.write_output(form, t, values);
         }
         match &mut self.ragdolls {
-            Some(r) => r.write_outputs(t, outputs),
+            Some(r) => std::sync::Arc::get_mut(r)
+                .ok_or("its ragdolls are held by a step")?
+                .write_outputs(t, outputs),
             None => Ok(()),
         }
     }
