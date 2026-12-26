@@ -196,22 +196,28 @@ fn a_catcher_in_a_fog_is_counted_as_the_live_frame_counts_it() {
 }
 
 #[test]
-fn a_final_that_stops_early_waits_until_the_caught_shadow_is_clean() {
+fn a_final_that_stops_early_draws_the_caught_shadow_as_clean_as_asked() {
     let ball = film("shadow_and_ao", false, true);
-    let stop = json!({"noise": 0.01, "min": 16, "every": 16});
+    let noise = 0.003;
+    let stop = json!({"noise": noise, "min": 16, "every": 16});
     let stopping = json!({"samples": 4096, "denoise": "none", "stop": stop});
     let films = [(ball.clone(), raw(4096)), (ball, stopping)];
     let (answer, pictures) = answered("stop", &films);
     let took = &answer["replies"][1]["receipt"]["final"]["samples"];
     let median = took["median"].as_f64().expect("the samples its tiles took");
     assert!(median < 4096.0, "no tile stopped early: {took}");
-    let mut off = Vec::new();
-    for (whole, stopped) in pictures[0].iter().zip(&pictures[1]) {
-        if whole[..3] == [0.0; 3] && (0.05..0.95).contains(&whole[3]) {
-            off.push(stopped[3] - whole[3]);
-        }
+    let [whole, stopped] = pictures.try_into().expect("two finals");
+    let light = |p: &[f32; 4]| 0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2];
+    let over_white = |p: &[f32; 4]| (light(p) + 1.0 - p[3] + 1e-3).ln();
+    let mut tiles = [0.0f32; (SIDE / 16) * (SIDE / 16)];
+    for at in 0..SIDE * SIDE {
+        let (x, y) = (at % SIDE, at / SIDE);
+        let off = (over_white(&stopped[at]) - over_white(&whole[at])).abs();
+        tiles[y / 16 * (SIDE / 16) + x / 16] += off / 256.0;
     }
-    assert!(off.len() > 100, "only {} half-shaded pixels", off.len());
-    let grain = (off.iter().map(|d| d * d).sum::<f32>() / off.len() as f32).sqrt();
-    assert!(grain < 0.02, "the caught shadow is {grain} off, {took}");
+    let most = tiles.into_iter().fold(0.0, f32::max);
+    assert!(
+        most < 2.0 * noise,
+        "a tile is {most} off, with {noise} asked: {took}"
+    );
 }
