@@ -40,9 +40,17 @@ export function unreadSpec(text: string): ClaimCheck[] {
 }
 
 /** Git with none of this process's git settings, so a run reads the repo alone. */
-function git(cwd: string, args: string[], env: Record<string, string> = {}): Promise<{ ok: boolean; code: number | string | null; out: string }> {
+function readGit(cwd: string, args: string[], env: Record<string, string> = {}): Promise<{ ok: boolean; code: number | string | null; out: string }> {
   const base = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_'))) as Record<string, string>;
-  return new Promise((done) => execFile('git', ['--no-lazy-fetch', '-C', cwd, '-c', 'core.hooksPath=/dev/null', ...args], { env: { ...base, ...env }, timeout: 20_000 }, (error, out) => done({ ok: !error, code: error ? error.code ?? null : 0, out: String(out ?? '').trim() })));
+  return new Promise((done) => execFile('git', ['-C', cwd, '-c', 'core.hooksPath=/dev/null', ...args], { env: { ...base, GIT_NO_LAZY_FETCH: '1', ...env }, timeout: 20_000 }, (error, out) => done({ ok: !error, code: error ? error.code ?? null : 0, out: String(out ?? '').trim() })));
+}
+
+let lazyFetchOff: Promise<boolean> | undefined;
+const turnsLazyFetchOff = (): Promise<boolean> => (lazyFetchOff ??= new Promise((done) => execFile('git', ['--no-lazy-fetch', 'version'], { timeout: 20_000 }, (error) => done(!error))));
+
+async function git(cwd: string, args: string[], env: Record<string, string> = {}): Promise<{ ok: boolean; code: number | string | null; out: string }> {
+  if (!(await turnsLazyFetchOff()) && (await readGit(cwd, ['config', '--get-regexp', '^(extensions\\.partialclone|remote\\..*\\.promisor)$'])).code !== 1) return { ok: false, code: 'lazy-fetch', out: '' };
+  return readGit(cwd, args, env);
 }
 
 /** Local main/master first; otherwise origin's last-fetched default, then its main/master. Never fetch. */

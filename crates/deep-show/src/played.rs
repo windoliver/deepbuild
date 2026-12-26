@@ -25,7 +25,7 @@ use crate::hub::{presented::with_slots, Hub};
 /// Whether `form` reads `entry`: an entry on a control it no longer has, or naming an option it no
 /// longer offers, stays on the track and is left out of the form, so a revision that renames a
 /// stage never refuses the document for what you picked before it.
-fn reads(form: &Value, entry: &Value) -> bool {
+pub(crate) fn reads(form: &Value, entry: &Value) -> bool {
     // #507: present mode's own entries steer the timeline, whatever the form's controls.
     if entry.get("present").is_some() {
         return true;
@@ -183,6 +183,10 @@ fn load_columns(
     }
     let shown = with_columns(at(form, t), t, columns, drawn);
     load_changed(sched, session, shown.as_ref(), lent);
+}
+
+pub(crate) fn frame_form(form: &Value, t: i64) -> Cow<'_, Value> {
+    with_columns(at(form, t), t, t, None)
 }
 
 pub(crate) fn with_columns<'f>(

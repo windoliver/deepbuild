@@ -1313,22 +1313,21 @@ fn watchdog(start: Instant) {
     std::thread::spawn(move || {
         sleep_until(start, WATCHDOG);
         // The route may lengthen the watchdog's time once the payload is read: it waits whatever the route says by then.
-        loop {
-            let due = Duration::from_millis(WATCH_MS.load(Ordering::SeqCst));
-            if start.elapsed() >= due {
-                break;
-            }
-            std::thread::sleep((due - start.elapsed()).min(Duration::from_millis(5)));
-        }
         // A call a fail_closed entry may hold is decided by its match, not the clock: the watchdog gives the hook
         // until RULING_LIMIT to read the call and match it, and only past that denies it unchecked. Any hook gets
         // until then to make its request, so a call that came is spooled, not lost.
-        while !ACKED.load(Ordering::SeqCst)
-            && start.elapsed() < RULING_LIMIT
-            && (RULING.load(Ordering::SeqCst) && !RULED.load(Ordering::SeqCst)
-                || pending().is_none())
-        {
-            std::thread::sleep(STEP);
+        loop {
+            let ruling = start.elapsed() < RULING_LIMIT
+                && (RULING.load(Ordering::SeqCst) && !RULED.load(Ordering::SeqCst)
+                    || pending().is_none());
+            let due = Duration::from_millis(WATCH_MS.load(Ordering::SeqCst));
+            if ACKED.load(Ordering::SeqCst) || (start.elapsed() >= due && !ruling) {
+                break;
+            }
+            std::thread::sleep(
+                due.saturating_sub(start.elapsed())
+                    .clamp(STEP, Duration::from_millis(5)),
+            );
         }
         if ACKED.load(Ordering::SeqCst) || DECIDED.swap(true, Ordering::SeqCst) {
             return;
